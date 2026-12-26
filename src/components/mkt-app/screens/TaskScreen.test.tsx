@@ -52,13 +52,34 @@ it('a stage: accepted and begun on its page, filled in — No kept as an answer 
   await press('Submit for approval')
   expect([say.mock.calls.at(-1), actions.submit.mock.calls.length]).toEqual([['Fill in Caption, Checked'], 0])
   await press('No')
-  expect(actions.saveWork).toHaveBeenLastCalledWith('p1', null, { vals: { Checked: false } })
+  expect(actions.saveWork).toHaveBeenLastCalledWith('p1', 0, { vals: { Checked: false } })
   const caption = screen.getByRole('textbox', { name: 'Caption' })
   fireEvent.change(caption, { target: { value: 'New price' } })
   await act(async () => { fireEvent.blur(caption) })
-  expect(actions.saveWork).toHaveBeenLastCalledWith('p1', null, { vals: { Caption: 'New price' } })
+  expect(actions.saveWork).toHaveBeenLastCalledWith('p1', 0, { vals: { Caption: 'New price' } })
   await press('Submit for approval')
   expect([actions.submit.mock.calls, onDone.mock.calls.length]).toEqual([[['p1', null]], 1])
+})
+
+// 2026-12-27, found by the review: without a signal the step was never answered, and every button stayed off.
+it('no signal: it is said and the buttons come back; pressed twice it is handed on once, and never without the last words', async () => {
+  read.readTaskNow.mockResolvedValue(page(SITI))
+  actions.take.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(ok(page(SITI, { status: 'accepted', startedAt: '2026-12-24T01:00:00Z', work: { vals: { Checked: true } } })))
+  await open('TSK-CAR-2612-001')
+  await press('Start')
+  expect([say.mock.calls, (screen.getByRole('button', { name: 'Start' }) as HTMLButtonElement).disabled]).toEqual([[['It could not be sent. Check the connection and try again.']], false])
+  await press('Start')
+  fireEvent.change(screen.getByRole('textbox', { name: 'Caption' }), { target: { value: 'New price' } })
+  actions.saveWork.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  await press('Submit for approval')
+  expect([say.mock.calls.length, actions.submit.mock.calls.length]).toEqual([2, 0])
+  let kept = () => {}
+  actions.saveWork.mockImplementationOnce(() => new Promise(r => { kept = () => r({ ok: true }) }))
+  actions.submit.mockResolvedValue(ok())
+  await press('Submit for approval')
+  await press('Submit for approval')
+  await act(async () => kept())
+  expect(actions.submit.mock.calls).toEqual([['p1', null]])
 })
 
 it('a sub-task by its own ID: accepted, a note, sent to whoever gave it — who approves it', async () => {

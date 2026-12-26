@@ -72,6 +72,17 @@ describe('the doer, working their stage', () => {
     expect(taskScreenView(page('s-siti', bare), MAY, NOW, { [NOTE]: 'Both sizes done' }).fill).toEqual({ text: 'All filled', done: true })
   })
 
+  // 2026-12-27: a quick task's table is asked for since that day, and the phone said only *Fill in Shot list*.
+  it('a table is filled in on a computer, and says so — to its person', () => {
+    const form = [{ label: 'Caption', type: 'Text' }, { label: 'Shot list', type: 'Table', cols: [{ name: 'Visual', type: 'Text' }] }]
+    const at = (work: Record<string, unknown>, me = 's-siti') => taskScreenView(page(me, { spec: { form }, work }), MAY, NOW)
+    const table = (v: ReturnType<typeof at>) => { const f = v.fields.find(x => x.type === 'Table')!; return [f.edit, f.filled, f.filled ? f.display : f.empty ?? null] }
+    expect([table(at({})), missingWords(at({}))?.text]).toEqual([[false, false, 'Fill in on a computer'], 'Fill in Caption · Fill in Shot list on a computer'])
+    const filled = { vals: { Caption: 'New price', 'Shot list': { rows: [['Logo'], ['Price']] } } }
+    expect([table(at(filled)), missingWords(at(filled))]).toEqual([[false, true, '2 rows'], null])
+    expect(table(at({}, 's-rachel'))).toEqual([false, false, null])
+  })
+
   it('a field given to somebody else says with whom; back, it is there to review', () => {
     const given = (status: string) => [{ id: 't1', code: 'TSK-CAR-2610-001-S1', project: 'p1', stage: 0, title: 'Caption', field: 'Caption', assignee: 's-rachel', dueOn: '2026-10-27', status, startedAt: '2026-10-24T01:00:00Z' }]
     const out = taskScreenView(page('s-siti', {}, [], given('working')), MAY, NOW)

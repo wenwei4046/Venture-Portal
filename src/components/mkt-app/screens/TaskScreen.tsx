@@ -20,13 +20,16 @@ import s from '../mkt-app.module.css'
 // (…-S1) opens that sub-task: accepted, begun, filled in and sent by its person, reviewed by whoever gave it.
 
 export type Done<T = object> = ({ ok: true } & T) | { ok: false; reason: string }
+/** What a step answers — a connection lost on the way, too. */
+const heard = <T,>(step: Promise<Done<T>>): Promise<Done<T>> => step.catch(() => ({ ok: false as const, reason: 'It could not be sent. Check the connection and try again.' }))
 type PageDone = Done<{ page: MktTaskPage | null }>
 
 type Patch = { vals?: Record<string, string | boolean | string[] | null>; notes?: string }
 export interface TaskActions {
   /** Accept, or start: the stage that is theirs — or, by its id, their sub-task. */
   take: (project: string, part: string | null, start: boolean) => Promise<PageDone>
-  saveWork: (project: string, part: string | null, work: Patch) => Promise<Done>
+  /** `at`: the stage it was typed on, by its place — or, by its id, the sub-task. */
+  saveWork: (project: string, at: number | string, work: Patch) => Promise<Done>
   submit: (project: string, pick?: string | null) => Promise<PageDone>
   /** A sub-task sent to whoever gave it. */
   deliver: (project: string, part: string) => Promise<PageDone>
@@ -64,7 +67,7 @@ export default function TaskScreen(p: TaskScreenProps) {
   // The moment the page was read: what is late, and by how much, as of then.
   const [now, setNow] = useState(() => new Date())
   const saved = useRef<Record<string, FlowValue>>({})
-  const saving = useRef<Promise<unknown>[]>([])
+  const saving = useRef<Promise<boolean>[]>([])
 
   useEffect(() => {
     let live = true
@@ -106,16 +109,18 @@ export default function TaskScreen(p: TaskScreenProps) {
   /** A field left: sent when it differs from what is saved — only that one (a cleared one as null). */
   const save = (f: FieldView, value: FlowValue = typed[f.id] ?? f.value) => {
     if (sameAnswer(value, saved.current[f.id] ?? empty(f.type))) return
-    const job = p.actions.saveWork(project, part, f.id === NOTE ? { notes: String(value) } : { vals: { [labelOf(f.id)]: workValue(value) } }).then(r => {
+    const job = heard(p.actions.saveWork(project, part ?? page.project.cur, f.id === NOTE ? { notes: String(value) } : { vals: { [labelOf(f.id)]: workValue(value) } })).then(r => {
       if (r.ok) saved.current[f.id] = value
       else p.say(r.reason)
+      return r.ok
     })
     saving.current.push(job)
     void job.finally(() => { saving.current = saving.current.filter(j => j !== job) })
   }
+  /** Everything typed is kept: true. */
   const flush = async () => {
     for (const f of v.fields) if (f.edit && f.id in typed) save(f, typed[f.id])
-    await Promise.all(saving.current)
+    return (await Promise.all(saving.current)).every(Boolean)
   }
 
   const finish = (r: PageDone, words: string) => {
@@ -129,7 +134,7 @@ export default function TaskScreen(p: TaskScreenProps) {
   const take = async (start: boolean) => {
     if (busy) return
     setBusy(true)
-    const r = await p.actions.take(project, part, start)
+    const r = await heard(p.actions.take(project, part, start))
     setBusy(false)
     if (!r.ok) return p.say(r.reason)
     if (r.page) setPage(r.page)
@@ -139,7 +144,10 @@ export default function TaskScreen(p: TaskScreenProps) {
 
   const submit = async () => {
     if (busy) return
-    await flush()
+    setBusy(true)
+    const kept = await flush()
+    setBusy(false)
+    if (!kept) return
     const miss = missingWords(v)
     if (miss) {
       setBad(miss.ids)
@@ -147,13 +155,13 @@ export default function TaskScreen(p: TaskScreenProps) {
     }
     if (part) {
       setBusy(true)
-      return void p.actions.deliver(project, part).then(r => finish(r, `Sent · ${v.approvers[0]} is told`))
+      return void heard(p.actions.deliver(project, part)).then(r => finish(r, `Sent · ${v.approvers[0]} is told`))
     }
     const send = (pick: string | null) => {
       setBusy(true)
       const levels = page.stages[page.project.cur]?.levels ?? []
       const product = page.project.kind === 'deliverable' || page.project.kind === 'product'
-      void p.actions.submit(project, pick).then(r => finish(r, levels.length
+      void heard(p.actions.submit(project, pick)).then(r => finish(r, levels.length
         ? `Submitted · ${v.approvers.join(' or ') || 'the approver'} is told`
         : `Stage complete · +${product ? 20 : 10} XP · +1 snack`))
     }
@@ -164,7 +172,7 @@ export default function TaskScreen(p: TaskScreenProps) {
   const doerName = v.doer || 'them'
   const decide = (approve: boolean) => {
     if (busy) return
-    const answer = (yes: boolean, reason?: string) => (part ? p.actions.review(project, part, yes, reason) : p.actions.decide(project, yes, reason))
+    const answer = (yes: boolean, reason?: string) => heard(part ? p.actions.review(project, part, yes, reason) : p.actions.decide(project, yes, reason))
     if (approve) {
       setBusy(true)
       void answer(true).then(r => finish(r, `Approved · ${doerName} is told`))
@@ -184,11 +192,11 @@ export default function TaskScreen(p: TaskScreenProps) {
     if (!d || busy) return
     if (approve) {
       setBusy(true)
-      void p.actions.review(project, d.id, true).then(r => finish(r, `Approved · ${firstOf(d.who)} is told`))
+      void heard(p.actions.review(project, d.id, true)).then(r => finish(r, `Approved · ${firstOf(d.who)} is told`))
       return
     }
     p.askReason(`Back to ${firstOf(d.who)} · ${d.title}`, async reason => {
-      const r = await p.actions.review(project, d.id, false, reason)
+      const r = await heard(p.actions.review(project, d.id, false, reason))
       if (!r.ok) return r.reason
       p.say(`Sent back to ${firstOf(d.who)}`)
       p.onDone()
@@ -199,7 +207,7 @@ export default function TaskScreen(p: TaskScreenProps) {
   const nudge = () => {
     if (nudged || busy || !v.nudge) return
     setBusy(true)
-    void p.actions.nudge(project).then(r => {
+    void heard(p.actions.nudge(project)).then(r => {
       setBusy(false)
       if (!r.ok) return p.say(r.reason)
       setNudged(true)
@@ -268,7 +276,7 @@ export default function TaskScreen(p: TaskScreenProps) {
                   {f.edit ? (
                     <FieldInput f={f} bad={bad.includes(f.id)} onSet={value => set(f, value)} onSave={value => save(f, value)} />
                   ) : f.display || !f.filled ? (
-                    <div className={s.roText} data-empty={f.filled ? 'false' : 'true'}>{f.filled ? f.display : 'Not filled in yet'}</div>
+                    <div className={s.roText} data-empty={f.filled ? 'false' : 'true'}>{f.filled ? f.display : f.empty ?? 'Not filled in yet'}</div>
                   ) : null}
                 </div>
               ))}

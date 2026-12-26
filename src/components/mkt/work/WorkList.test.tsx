@@ -70,6 +70,27 @@ describe('one list of everything', () => {
     open.mockRestore()
   })
 
+  // 2026-12-27, found by the review: every card is a link, which went on before the list heard the press.
+  it('the press that closes a list opens nothing, a card neither; the next one does', async () => {
+    draw('card')
+    const card = () => row(BACKDROP)
+    const link = vi.fn()
+    card().addEventListener('click', link)
+    fireEvent.contextMenu(card())
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    fireEvent.pointerDown(card())
+    expect(screen.queryByRole('menu')).toBeNull()
+    const closing = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+    await act(async () => { card().dispatchEvent(closing) })
+    expect([closing.defaultPrevented, link.mock.calls.length, sessionStorage.length]).toEqual([true, 0, 0])
+    // Opened with the keys straight after, it opens.
+    fireEvent.contextMenu(card())
+    fireEvent.pointerDown(card())
+    fireEvent.keyDown(card(), { key: 'Enter' })
+    await act(async () => { card().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })) })
+    expect([link.mock.calls.length, sessionStorage.length]).toEqual([1, 1])
+  })
+
   it('cards instead of a list, kept for the next visit', async () => {
     draw()
     await press(screen.getByRole('button', { name: 'Card' }))
@@ -92,6 +113,8 @@ describe('a right click', () => {
     expect(screen.getByRole('status')).toHaveTextContent(`${BACKDROP} → Hafiz`)
     fireEvent.contextMenu(row('Pick 5 photos from the last fair'))
     await press(screen.getByRole('menuitem', { name: 'Pass to' }))
+    // Never to whoever gave it.
+    expect(screen.getByRole('option', { name: /Rachel/ })).toBeDisabled()
     await press(screen.getByRole('option', { name: /Mei/ }))
     expect(actions.changeMktSubtask).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-021', 'TSK-HC-2612-021-S2', { staff: sampleStaff('Mei') })
   })
@@ -107,6 +130,22 @@ describe('a right click', () => {
     await press(screen.getByRole('button', { name: 'Undo' }))
     expect(actions.restoreMktProject).toHaveBeenCalledExactlyOnceWith('b1')
     expect(row(BACKDROP)).toBeTruthy()
+  })
+
+  it('says how much goes with it, though the search shows it alone', async () => {
+    draw()
+    const more = async () => {
+      fireEvent.contextMenu(row(BACKDROP))
+      await press(screen.getByRole('menuitem', { name: 'Delete' }))
+      const said = screen.getByRole('menuitem', { name: new RegExp(`Delete ${BACKDROP}`) }).textContent
+      fireEvent.keyDown(window, { key: 'Escape' })
+      return said
+    }
+    const whole = await more()
+    expect(whole).toMatch(/and \d+ more$/)
+    fireEvent.change(screen.getAllByRole('searchbox')[0], { target: { value: 'Rachel' } })
+    expect(row(WALL)).toBeUndefined()
+    expect(await more()).toBe(whole)
   })
 
   it('refused, it stays and the reason is said; a sub-task is taken back for good', async () => {

@@ -248,12 +248,13 @@ const listed = (files: Listed): Listed => (Array.isArray(files) ? files : []).sl
   path: String(f?.path ?? '').slice(0, 1100), name: String(f?.name ?? '').slice(0, 300), field: f?.field ? String(f.field).slice(0, 200) : null,
 }))
 
-/** Your stage's work: only what changed — a field cleared is sent as null. Nothing is drawn again for it: the page that typed
- * it keeps it, with when it was saved (task/useWork.ts). */
-export async function saveMktWork(project: string, work: Omit<MktWorkPatch, 'files'>): Promise<Done<{ missing: string[]; at: string }>> {
+/** Your stage's work: only what changed — a field cleared is sent as null. `stage`: the one it was typed on; over by now, it is
+ * refused, never written on the next. Nothing is drawn again for it: the page that typed it keeps it, with when it was saved
+ * (task/useWork.ts). */
+export async function saveMktWork(project: string, stage: number, work: Omit<MktWorkPatch, 'files'>): Promise<Done<{ missing: string[]; at: string }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
-  const { data, error } = await (await client()).rpc('mkt_stage_save', { p_project: project, p_work: work ?? {} })
+  const { data, error } = await (await client()).rpc('mkt_stage_save', { p_project: project, p_work: { ...(work ?? {}), stage } })
   if (error) return { ok: false, reason: words(error, 'Your work could not be saved. Please try again.') }
   const missing = Array.isArray((data as { missing?: unknown })?.missing) ? ((data as { missing: unknown[] }).missing.map(String)) : []
   return { ok: true, missing, at: new Date().toISOString() }
@@ -262,14 +263,15 @@ export async function saveMktWork(project: string, work: Omit<MktWorkPatch, 'fil
 /** Your stage's files (②b-2e, mig 20261025113000): the whole list — those already the stage's, the ones just sent to
  * the bucket under stage/ — each a File field's (field: its label) or the stage's own Files (null); one left out is
  * taken off. Answered with the task as it now stands (each file's size, who sent it, when). */
-export async function saveMktStageFiles(project: string, files: { path: string; name: string; field: string | null }[]): Promise<Done<{ page: MktTaskPage | null }>> {
+export async function saveMktStageFiles(project: string, stage: number, files: Listed): Promise<Done<{ page: MktTaskPage | null; at: string }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   const db = await client()
-  const { error } = await db.rpc('mkt_stage_save', { p_project: project, p_work: { files: listed(files) } })
+  const { error } = await db.rpc('mkt_stage_save', { p_project: project, p_work: { files: listed(files), stage } })
   if (error) return { ok: false, reason: words(error, 'The files could not be saved. Please try again.') }
+  const at = new Date().toISOString()
   freshen()
-  return { ok: true, page: await fresh(db, project) }
+  return { ok: true, page: await fresh(db, project), at }
 }
 
 /** Hand your stage on: to its approver, or — none — completed. `pick`: who takes the next stage, when it is yours to pick. */

@@ -1,21 +1,25 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { saveMktStageFiles, saveMktSubtask, saveMktWork, type MktWorkPatch } from '@/lib/marketing/actions'
 import { LIB_MAX_BYTES, STAGE_MAX_FILES, stagePath, subtaskPath } from '@/lib/marketing/library'
 import type { MktTaskPage } from '@/lib/marketing/task'
 import type { TaskDoc } from '@/lib/marketing/task-doc'
-import { EMPTY_WORK, tableRows, type StageWork, type WorkLink } from '@/lib/marketing/tasks'
+import { EMPTY_WORK, filledRows, tableRows, type StageFile, type StageWork, type WorkLink } from '@/lib/marketing/tasks'
 import { createClient } from '@/lib/supabase/client'
 
-// What its person fills in on the stage in hand — or on a sub-task — kept as it is typed: only what changed, one save after
-// another, a moment after the typing stops or at once when something is picked. What is kept comes from the page; what is
-// typed lies over it until it is saved, so a page drawn again meanwhile never takes a word back — nor does the same page
-// opened again within five minutes, which the router shows as it was read before the typing.
+// What its person fills in on the stage in hand — or on a sub-task — kept as it is typed: only what changed, a moment after
+// the typing stops or at once when something is picked. One change after another, each made on what the one before it left:
+// files and links are sent as whole lists, so of two made at once the second would take the first back. What is kept comes
+// from the page; what is typed lies over it until it is saved, so a page drawn again meanwhile never takes a word back — nor
+// does the same page opened again within five minutes, which the router shows as it was read before the typing.
 
 export type Answer = string | boolean | string[]
 interface Typed { vals: Record<string, Answer | null>; notes?: string }
+/** A link put on, or taken off. */
+interface Linked { url: string; on: boolean }
+type Listed = NonNullable<MktWorkPatch['files']>
 
 export interface Work {
   /** As it stands here. */
@@ -23,101 +27,150 @@ export interface Work {
   /** A field's answer, null for none; `atOnce`: picked, not typed. */
   answer: (label: string, v: Answer | null, atOnce?: boolean) => void
   note: (v: string) => void
-  setLinks: (list: WorkLink[]) => void
-  /** Everything typed is kept: true. */
+  /** A link of a stage that asks for nothing by name: put on, or taken off. */
+  link: (url: string, on: boolean) => void
+  /** Everything changed here is kept: true. */
   flush: () => Promise<boolean>
   /** Files of this computer, for a File field or — null — the stage itself. */
   send: (field: string | null, files: FileList | File[]) => void
   drop: (path: string) => void
-  sending: { field: string | null; says: string } | null
+  /** Files on their way up, in words, by their field ('' for the stage's own). */
+  sending: Readonly<Record<string, string>>
 }
 
+export const UNSAVED = 'It could not be saved. Please try again.'
 const WAIT = 700
 const NONE: Typed = { vals: {} }
 const empty = (t: Typed) => t.notes === undefined && !Object.keys(t.vals).length
-/** What this window saved, by its hand and version, and when: it lies over a page read before then. */
-const saved = new Map<string, Typed & { at: string; links?: WorkLink[] }>()
+/** What this window saved, by its hand and version: each part with when it was, to lie over a page read before then. */
+type Since<T> = readonly [T, string]
+interface Kept { vals: Record<string, Since<Answer | null>>; notes?: Since<string>; links?: Since<WorkLink[]>; files?: Since<StageFile[]> }
+const saved = new Map<string, Kept>()
 const withVals = (w: StageWork, vals: Typed['vals']): StageWork['vals'] => {
   const next = { ...w.vals }
   for (const [label, v] of Object.entries(vals)) if (v === null) delete next[label]; else next[label] = v
   return next
 }
+const withLinks = (list: WorkLink[], changes: readonly Linked[]): WorkLink[] => changes.reduce(
+  (l, c) => (!c.on ? l.filter(x => x.url !== c.url) : l.some(x => x.url === c.url) ? l : [...l, { url: c.url, label: '' }]), list,
+)
 const read = (w: StageWork, key: string, at: string): StageWork => {
   const mine = saved.get(key)
-  return !mine || mine.at <= at ? w : { ...w, vals: withVals(w, mine.vals), notes: mine.notes ?? w.notes, links: mine.links ?? w.links }
+  if (!mine) return w
+  const or = <T,>(part: Since<T> | undefined, was: T): T => (part && part[1] > at ? part[0] : was)
+  const vals = Object.fromEntries(Object.entries(mine.vals).flatMap(([label, [v, when]]) => (when > at ? [[label, v]] : [])))
+  return { vals: withVals(w, vals), notes: or(mine.notes, w.notes), links: or(mine.links, w.links), files: or(mine.files, w.files) }
 }
-const keep = (key: string, at: string, more: Partial<Typed & { links: WorkLink[] }>) => {
-  const was = saved.get(key)
-  saved.set(key, { ...was, ...more, at, vals: { ...was?.vals, ...more.vals } })
+const keep = (key: string, at: string, { vals, notes, links, files }: Partial<Typed & { links: WorkLink[]; files: StageFile[] }>) => {
+  const was = saved.get(key) ?? { vals: {} }
+  const more = Object.fromEntries(Object.entries(vals ?? {}).map(([label, v]) => [label, [v, at] as const]))
+  saved.set(key, { ...was, vals: { ...was.vals, ...more }, ...(notes === undefined ? {} : { notes: [notes, at] }), ...(links ? { links: [links, at] } : {}), ...(files ? { files: [files, at] } : {}) })
 }
 /** Its files as they are sent back whole. */
-const listOf = (w: StageWork) => w.files.map(f => ({ path: f.path, name: f.name, field: f.field }))
+const listOf = (w: StageWork): Listed => w.files.map(f => ({ path: f.path, name: f.name, field: f.field }))
+/** What the stage in hand, or the sub-task, holds on a page read since. */
+const workIn = (page: MktTaskPage, d: TaskDoc): StageWork | undefined => (d.part ? page.subtasks.find(x => x.id === d.part) : page.stages.find(x => x.idx === d.stages[d.at]?.idx))?.work
+
+/** A state whose newest value can be read before it is drawn. */
+function useNewest<T>(first: () => T): readonly [T, RefObject<T>, (next: T) => void] {
+  const [value, set] = useState(first)
+  const newest = useRef(value)
+  useLayoutEffect(() => { newest.current = value }, [value])
+  const put = useCallback((next: T) => {
+    newest.current = next
+    set(() => next)
+  }, [])
+  return [value, newest, put]
+}
 
 export function useWork({ doc, at, onPage, say }: {
   doc: TaskDoc
   /** When the page was read. */
   at: string
-  onPage: (next: MktTaskPage) => void
+  /** The task read again with a change of its files, and when. */
+  onPage: (next: MktTaskPage, at: string) => void
   say: (words: string) => void
 }): Work {
   const stage = doc.act === 'do' ? doc.stages[doc.at] : undefined
   const from = stage?.work ?? EMPTY_WORK
-  const [base, setBase] = useState(() => read(from, doc.key, at))
+  const [base, held, putBase] = useNewest(() => read(from, doc.key, at))
+  const [typed, typing, putTyped] = useNewest<Typed>(() => NONE)
+  const [linked, linking, putLinked] = useNewest<readonly Linked[]>(() => [])
   const [seen, setSeen] = useState(from)
-  const [typed, setTyped] = useState<Typed>(NONE)
   const [key, setKey] = useState(doc.key)
   // Another hand or version: nothing typed is left. The page drawn again: what it brought.
   if (key !== doc.key) {
     setKey(doc.key)
-    setTyped(NONE)
+    putTyped(NONE)
+    putLinked([])
   }
   if (seen !== from) {
     setSeen(from)
-    setBase(read(from, doc.key, at))
+    putBase(read(from, doc.key, at))
   }
 
-  const live = useRef({ doc, onPage, say, typed, base })
-  live.current = { doc, onPage, say, typed, base }
+  const live = useRef({ doc, onPage, say })
+  live.current = { doc, onPage, say }
   const timer = useRef(0)
-  const chain = useRef<Promise<boolean>>(Promise.resolve(true))
-  const [sending, setSending] = useState<Work['sending']>(null)
+  const chain = useRef<Promise<unknown>>(Promise.resolve())
+  /** Changes on their way, and how many were refused. */
+  const out = useRef({ going: 0, refused: 0 })
+  const [sending, setSending] = useState<Work['sending']>({})
 
-  const save = useCallback((d: TaskDoc, patch: Omit<MktWorkPatch, 'files'>) => (d.part ? saveMktSubtask(d.project, d.part, patch) : saveMktWork(d.project, patch)), [])
-
-  const flush = useCallback((): Promise<boolean> => {
-    window.clearTimeout(timer.current)
-    timer.current = 0
-    const { typed: now, doc: d } = live.current
-    if (empty(now)) return chain.current.then(() => empty(live.current.typed))
-    const form = d.stages[d.at]?.form ?? []
+  /** The next change, once those before it are through: its answer is drawn, a refusal said — unless the stage is over by then. */
+  const turn = useCallback((send: (d: TaskDoc) => Promise<{ ok: true; draw?: () => void } | { ok: false; reason: string }>): Promise<boolean> => {
+    const { doc: d } = live.current
+    const here = () => live.current.doc.key === d.key
+    out.current.going += 1
     const run = chain.current.then(async () => {
-      const table = (label: string) => form.find(f => f.type === 'Table' && f.label === label)
-      const vals = Object.fromEntries(Object.entries(now.vals).map(([label, v]) => {
-        const f = table(label)
-        if (!f) return [label, typeof v === 'string' ? v.trim() || null : Array.isArray(v) && !v.length ? null : v]
-        // Rows left empty at its foot are nothing yet.
-        const rows = tableRows(v)
-        while (rows.length > (f.rows?.length ?? 0) && !rows.at(-1)?.some(c => c.trim())) rows.pop()
-        return [label, rows.length ? { rows } : null]
-      }))
-      const r = await save(d, { vals, ...(now.notes === undefined ? {} : { notes: now.notes }) }).catch(() => ({ ok: false as const, reason: 'It could not be saved. Please try again.' }))
-      if (r.ok) keep(d.key, r.at, now)
-      if (live.current.doc.key !== d.key) return r.ok
-      if (!r.ok) {
-        live.current.say(r.reason)
-        return false
-      }
-      setBase(b => ({ ...b, vals: withVals(b, now.vals), notes: now.notes ?? b.notes }))
-      // What was typed on meanwhile stays, to be saved next.
-      setTyped(t => ({
-        vals: Object.fromEntries(Object.entries(t.vals).filter(([label, v]) => v !== now.vals[label])),
-        ...(t.notes !== undefined && t.notes !== now.notes ? { notes: t.notes } : {}),
-      }))
-      return true
+      const r = here() ? await send(d).catch(() => ({ ok: false as const, reason: UNSAVED })) : { ok: false as const, reason: '' }
+      out.current.going -= 1
+      if (!r.ok) out.current.refused += 1
+      if (!here()) return r.ok
+      if (r.ok) r.draw?.()
+      else live.current.say(r.reason)
+      return r.ok
     })
     chain.current = run
     return run
-  }, [save])
+  }, [])
+  const save = useCallback((d: TaskDoc, patch: Omit<MktWorkPatch, 'files'>) => (d.part ? saveMktSubtask(d.project, d.part, patch) : saveMktWork(d.project, d.stages[d.at].idx, patch)), [])
+
+  /** What is typed by then. */
+  const words = useCallback(async (d: TaskDoc) => {
+    const now = typing.current
+    if (empty(now)) return { ok: true as const }
+    const form = d.stages[d.at]?.form ?? []
+    const vals = Object.fromEntries(Object.entries(now.vals).map(([label, v]) => {
+      const table = form.find(f => f.type === 'Table' && f.label === label)
+      if (!table) return [label, typeof v === 'string' ? v.trim() || null : Array.isArray(v) && !v.length ? null : v]
+      const rows = filledRows(tableRows(v), table.rows?.length)
+      return [label, rows.length ? { rows } : null]
+    }))
+    const r = await save(d, { vals, ...(now.notes === undefined ? {} : { notes: now.notes }) })
+    if (!r.ok) return r
+    return {
+      ok: true as const,
+      draw: () => {
+        keep(d.key, r.at, now)
+        putBase({ ...held.current, vals: withVals(held.current, now.vals), notes: now.notes ?? held.current.notes })
+        // What was typed on meanwhile stays, to be saved next.
+        const { vals: more, notes } = typing.current
+        putTyped({ vals: Object.fromEntries(Object.entries(more).filter(([label, v]) => v !== now.vals[label])), ...(notes !== undefined && notes !== now.notes ? { notes } : {}) })
+      },
+    }
+  }, [save, held, putBase, typing, putTyped])
+
+  const flush = useCallback(async (): Promise<boolean> => {
+    window.clearTimeout(timer.current)
+    timer.current = 0
+    const { refused } = out.current
+    do {
+      if (!empty(typing.current)) void turn(words)
+      await chain.current
+    } while (out.current.refused === refused && !empty(typing.current))
+    return out.current.refused === refused
+  }, [turn, words, typing])
 
   const later = useCallback((atOnce: boolean) => {
     window.clearTimeout(timer.current)
@@ -125,74 +178,81 @@ export function useWork({ doc, at, onPage, say }: {
   }, [flush])
 
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (!empty(live.current.typed)) e.preventDefault() }
+    const warn = (e: BeforeUnloadEvent) => { if (!empty(typing.current) || out.current.going) e.preventDefault() }
     window.addEventListener('beforeunload', warn)
     return () => {
       window.removeEventListener('beforeunload', warn)
       if (timer.current) void flush()
     }
-  }, [flush])
+  }, [flush, typing])
 
-  /** The whole list of files as it now is; answered with the task, its files' sizes and who sent them. */
-  const keepFiles = useCallback(async (d: TaskDoc, files: { path: string; name: string; field: string | null }[]) => {
-    const r = await (d.part ? saveMktSubtask(d.project, d.part, { files }) : saveMktStageFiles(d.project, files))
-      .catch(() => ({ ok: false as const, reason: 'The files could not be saved. Please try again.' }))
-    if (!r.ok) live.current.say(r.reason)
-    else if (r.page) live.current.onPage(r.page)
-    return r.ok
-  }, [])
+  /** The whole list of files, changed from what it is by then; answered with the task, its files' sizes and who sent them. */
+  const keepFiles = useCallback((change: (was: Listed) => Listed) => turn(async d => {
+    const was = listOf(held.current)
+    const files = change(was)
+    if (files.length === was.length) return { ok: true }
+    const r = await (d.part ? saveMktSubtask(d.project, d.part, { files }) : saveMktStageFiles(d.project, d.stages[d.at].idx, files))
+    if (!r.ok) return r
+    return {
+      ok: true,
+      draw: () => {
+        const now = (r.page && workIn(r.page, d)?.files)
+          ?? files.map(f => held.current.files.find(x => x.path === f.path) ?? { ...f, size: 0, mime: '', by: '', at: null })
+        keep(d.key, r.at, { files: now })
+        putBase({ ...held.current, files: now })
+        if (r.page) live.current.onPage(r.page, r.at)
+      },
+    }
+  }), [turn, held, putBase])
 
   const send = useCallback(async (field: string | null, list: FileList | File[]) => {
     const { doc: d, say: tell } = live.current
+    const at = field ?? ''
     const db = createClient() as unknown as SupabaseClient
     const fit = [...list].filter(f => {
       if (f.size > LIB_MAX_BYTES) tell(`${f.name} is over 2 GB. Add it as a link.`)
       return f.size <= LIB_MAX_BYTES
     })
-    const room = STAGE_MAX_FILES - live.current.base.files.length
+    const room = STAGE_MAX_FILES - held.current.files.length
     if (fit.length > room) tell(`At most ${STAGE_MAX_FILES} files`)
     const picked = fit.slice(0, Math.max(0, room))
-    const sent: { path: string; name: string; field: string | null }[] = []
+    const sent: Listed = []
+    out.current.going += 1
     for (const [k, f] of picked.entries()) {
-      setSending({ field, says: picked.length > 1 ? `Uploading ${k + 1} of ${picked.length}` : 'Uploading' })
+      setSending(s => ({ ...s, [at]: picked.length > 1 ? `Uploading ${k + 1} of ${picked.length}` : 'Uploading' }))
       const path = (d.part ? subtaskPath : stagePath)(f.name, crypto.randomUUID())
-      const put = await db.storage.from('marketing').upload(path, f, { contentType: f.type || undefined })
+      const put = await db.storage.from('marketing').upload(path, f, { contentType: f.type || undefined }).catch(() => ({ error: { message: '' } }))
       if (put.error) tell(put.error.message || `${f.name} could not be uploaded.`)
       else sent.push({ path, name: f.name, field })
     }
-    // Refused, what was just sent is taken back.
-    if (sent.length && !(await keepFiles(d, [...listOf(live.current.base), ...sent]))) await db.storage.from('marketing').remove(sent.map(x => x.path))
-    setSending(null)
-  }, [keepFiles])
+    // Refused, or the stage over by now: what was just sent is taken back.
+    if (sent.length && !(live.current.doc.key === d.key && await keepFiles(was => [...was, ...sent]))) await db.storage.from('marketing').remove(sent.map(x => x.path))
+    out.current.going -= 1
+    setSending(s => Object.fromEntries(Object.entries(s).filter(([k]) => k !== at)))
+  }, [keepFiles, held])
 
   return useMemo<Work>(() => {
     const put = (next: Typed, atOnce = false) => {
-      setTyped(next)
-      live.current.typed = next
+      putTyped(next)
       later(atOnce)
     }
     return {
-      now: { ...base, vals: withVals(base, typed.vals), notes: typed.notes ?? base.notes },
-      answer: (label, v, atOnce) => put({ ...live.current.typed, vals: { ...live.current.typed.vals, [label]: v } }, atOnce),
-      note: v => put({ ...live.current.typed, notes: v }),
-      setLinks: links => {
-        const { doc: d, base: was } = live.current
-        setBase(b => ({ ...b, links }))
-        chain.current = chain.current.then(async () => {
-          const r = await save(d, { links }).catch(() => ({ ok: false as const, reason: 'It could not be saved. Please try again.' }))
-          if (r.ok) {
-            keep(d.key, r.at, { links })
-            return true
-          }
-          live.current.say(r.reason)
-          setBase(b => ({ ...b, links: was.links }))
-          return false
-        })
+      now: { ...base, vals: withVals(base, typed.vals), notes: typed.notes ?? base.notes, links: withLinks(base.links, linked) },
+      answer: (label, v, atOnce) => put({ ...typing.current, vals: { ...typing.current.vals, [label]: v } }, atOnce),
+      note: v => put({ ...typing.current, notes: v }),
+      link: (url, on) => {
+        const change = { url, on }
+        putLinked([...linking.current, change])
+        void turn(async d => {
+          const links = withLinks(held.current.links, [change])
+          const r = await save(d, { links })
+          return r.ok ? { ok: true, draw: () => { keep(d.key, r.at, { links }); putBase({ ...held.current, links }) } } : r
+        }).then(() => putLinked(linking.current.filter(x => x !== change)))
       },
       flush,
       send: (field, files) => void send(field, files),
-      drop: path => void keepFiles(live.current.doc, listOf(live.current.base).filter(f => f.path !== path)),
+      drop: path => void keepFiles(was => was.filter(f => f.path !== path)),
       sending,
     }
-  }, [base, typed, sending, flush, send, keepFiles, later, save])
+  }, [base, typed, linked, sending, flush, send, keepFiles, later, save, turn, held, typing, linking, putBase, putTyped, putLinked])
 }

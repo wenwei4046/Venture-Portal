@@ -62,6 +62,7 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name }) a
 const press = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el, { detail: 1 }) }) }
 const stage = (name: string) => screen.getByRole('region', { name })
 const said = () => screen.getByRole('status').textContent
+const wait = (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
 
 beforeEach(() => {
   for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(moves), ...Object.values(router), bucket.upload, bucket.remove]) f.mockReset()
@@ -96,10 +97,10 @@ describe('from one state to the next', () => {
     fireEvent.change(notes, { target: { value: '28 s' } })
     fireEvent.change(notes, { target: { value: '28 s cut ' } })
     expect(actions.saveMktWork).not.toHaveBeenCalled()
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledExactlyOnceWith('p1', { vals: { 'Edit notes': '28 s cut' } }), { timeout: 2000 })
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledExactlyOnceWith('p1', 1, { vals: { 'Edit notes': '28 s cut' } }), { timeout: 2000 })
     // No is an answer, kept at once.
     await press(within(screen.getByRole('group', { name: 'Music licensed' })).getByRole('button', { name: 'No' }))
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { 'Music licensed': false } }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Music licensed': false } }))
     expect(button('Send to Rachel').title).toBe('Fill in Draft video')
   })
 
@@ -112,7 +113,7 @@ describe('from one state to the next', () => {
     expect((screen.getByRole('textbox', { name: 'Edit notes' }) as HTMLTextAreaElement).value).toBe('Two endings')
     actions.submitMktStage.mockResolvedValue({ ok: true, page: page(ALI, { status: 'review', ver: 1, work: FULL }) })
     await press(button('Send to Rachel'))
-    expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { 'Edit notes': 'Two endings' } })
+    expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Edit notes': 'Two endings' } })
     expect(actions.submitMktStage).toHaveBeenCalledExactlyOnceWith('p1', null)
     expect(screen.getByText('Approval')).toBeInTheDocument()
     // It waits: read, no longer filled in.
@@ -162,6 +163,12 @@ describe('from one state to the next', () => {
     await press(button('Nudge'))
     expect([actions.nudgeMkt.mock.calls, said()]).toEqual([[['p1']], 'Nudged Ali'])
     unmount()
+    // Nobody to nudge: its day has not come, or the stage has nobody yet.
+    for (const [edit, project] of [[{ status: 'todo', startedAt: null }, { startsOn: '2027-01-06' }], [{ owner: null, status: 'todo', startedAt: null }, {}]] as [Row, Row][]) {
+      const none = draw(page(RACHEL, edit, { project }), MANAGER)
+      expect(screen.queryByRole('button', { name: 'Nudge' })).toBeNull()
+      none.unmount()
+    }
     draw(page(ALI), { edit: false, approve: false, manage: false, create: false })
     expect(within(stage('Edit')).queryAllByRole('button')).toEqual([])
     expect(screen.queryByRole('textbox')).toBeNull()
@@ -176,7 +183,7 @@ describe('what a stage asks for', () => {
     await waitFor(() => expect(actions.saveMktStageFiles).toHaveBeenCalled())
     const [path, sent] = bucket.upload.mock.calls[0]
     expect([/^stage\/[0-9a-f-]{36}\/cut\.mp4$/.test(path), sent]).toEqual([true, file])
-    expect(actions.saveMktStageFiles).toHaveBeenCalledWith('p1', [{ path, name: 'cut.mp4', field: 'Draft video' }])
+    expect(actions.saveMktStageFiles).toHaveBeenCalledWith('p1', 1, [{ path, name: 'cut.mp4', field: 'Draft video' }])
     expect(bucket.remove).not.toHaveBeenCalled()
     actions.saveMktStageFiles.mockResolvedValueOnce({ ok: false, reason: 'At most 20 files.' })
     await act(async () => { fireEvent.change(screen.getByLabelText('Upload Draft video'), { target: { files: [file] } }) })
@@ -187,7 +194,7 @@ describe('what a stage asks for', () => {
   it('or a link; one there is taken off with ×', async () => {
     draw(page(ALI, { work: FULL }), STAFF)
     await press(button(/^Remove cut.mp4/))
-    expect(actions.saveMktStageFiles).toHaveBeenCalledWith('p1', [])
+    expect(actions.saveMktStageFiles).toHaveBeenCalledWith('p1', 1, [])
     await press(within(stage('Edit')).getByRole('button', { name: 'Add video or link' }))
     await press(screen.getByRole('menuitem', { name: 'Paste link' }))
     const link = screen.getByRole('textbox', { name: 'Paste link' })
@@ -195,7 +202,7 @@ describe('what a stage asks for', () => {
     expect(button('Add').disabled).toBe(true)
     fireEvent.change(link, { target: { value: 'https://drive.google.com/cut' } })
     await press(button('Add'))
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledWith('p1', { vals: { 'Draft video': 'https://drive.google.com/cut' } }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledWith('p1', 1, { vals: { 'Draft video': 'https://drive.google.com/cut' } }))
   })
 
   it('a choice: ticked one after another, a missing one added on the spot; a shared list keeps it for everybody', async () => {
@@ -204,12 +211,12 @@ describe('what a stage asks for', () => {
     await press(button('Location'))
     await press(screen.getByRole('menuitemcheckbox', { name: 'LRT' }))
     await press(screen.getByRole('menuitemcheckbox', { name: 'Showroom' }))
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { Location: ['Showroom', 'LRT'] } }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { Location: ['Showroom', 'LRT'] } }))
     actions.addMktOption.mockResolvedValue({ ok: true, list: 'Locations', option: 'Studio A', opts: ['Showroom', 'LRT', 'Studio A'] })
     await press(screen.getByRole('menuitem', { name: 'Add an option' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Add an option' }), { target: { value: 'studio  a' } })
     await press(button('Add'))
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { Location: ['Showroom', 'LRT', 'Studio A'] } }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { Location: ['Showroom', 'LRT', 'Studio A'] } }))
     expect(actions.addMktOption).toHaveBeenCalledWith('Locations', 'studio a')
     // Its own options: added to this task alone.
     taskActions.addMktStageOption.mockResolvedValue({ ok: true, option: 'Warm', page: null })
@@ -218,7 +225,7 @@ describe('what a stage asks for', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Add an option' }), { target: { value: 'Warm' } })
     await press(button('Add'))
     expect(taskActions.addMktStageOption).toHaveBeenCalledWith('p1', 1, 'Mood', 'Warm')
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { Mood: 'Warm' } }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { Mood: 'Warm' } }))
   })
 
   it('a table: its names and what the template wrote stand, a cell is typed, a row more is asked for', async () => {
@@ -230,10 +237,138 @@ describe('what a stage asks for', () => {
     fireEvent.change(within(table).getByRole('textbox', { name: 'Ending, Visual' }), { target: { value: 'Price' } })
     await press(within(table).getByRole('button', { name: 'Ending, OK' }))
     await press(screen.getByRole('option', { name: 'No' }))
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { 'Shot list': { rows: [['Opening', 'Logo', ''], ['Ending', 'Price', 'false']] } } }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Shot list': { rows: [['Opening', 'Logo', ''], ['Ending', 'Price', 'false']] } } }))
     await press(button('Row'))
     expect(within(table).getAllByRole('row')).toHaveLength(4)
     expect(button('Send to Rachel').title).toBe('Fill in Shot list')
+  })
+})
+
+// 2026-12-27, found by the review: files and links are saved as whole lists, and two made at once took each other back.
+describe('changes made at once', () => {
+  const PNG = (name: string, field: string | null = 'Photos') => ({ path: `stage/${name}/${name}.png`, name: `${name}.png`, size: 9, mime: 'image/png', field })
+  /** The database as mkt_stage_save keeps a stage, and one Server Action after another, as Next sends them. */
+  const keeper = (edit: Row, files: Row[] = []) => {
+    const work: { files: Row[]; links: Row[] } = { files, links: [] }
+    const arrived = new Set(files.map(f => f.path))
+    let line: Promise<unknown> = Promise.resolve()
+    const next = <T,>(ms: number, run: () => T): Promise<T> => {
+      const p = line.then(() => new Promise(r => setTimeout(r, ms))).then(run)
+      line = p
+      return p
+    }
+    actions.saveMktStageFiles.mockImplementation((_: string, __: number, list: Row[]) => next(60, () => {
+      if (list.some(f => !arrived.has(f.path))) return { ok: false, reason: 'That file has not arrived — upload it again.' }
+      for (const f of work.files) if (!list.some(x => x.path === f.path)) arrived.delete(f.path)
+      work.files = list.map(f => work.files.find(x => x.path === f.path) ?? { ...f, size: 1, mime: 'image/png' })
+      return { ok: true, at: clock(), page: page(ALI, { ...edit, work: { ...work } }) }
+    }))
+    actions.saveMktWork.mockImplementation((_: string, __: number, w: { links?: Row[] }) => next(30, () => {
+      if (w.links) work.links = w.links
+      return { ok: true, missing: [], at: clock() }
+    }))
+    return { work, arrived, names: () => work.files.map(f => f.name) }
+  }
+  const removes = () => screen.queryAllByRole('button', { name: /^Remove / }).map(b => b.getAttribute('aria-label'))
+
+  it('a file in each of two fields, the second up before the first is kept: both stay', async () => {
+    const edit = { spec: { form: [{ label: 'Photos', type: 'File' }, { label: 'Clip', type: 'File' }] } }
+    const db = keeper(edit)
+    bucket.upload.mockImplementation(async (path: string, f: File) => {
+      await new Promise(r => setTimeout(r, f.name === 'one.png' ? 5 : 30))
+      db.arrived.add(path)
+      return { data: { path }, error: null }
+    })
+    draw(page(ALI, edit), STAFF)
+    const file = (n: string) => new File(['x'], n, { type: 'image/png' })
+    await act(async () => { fireEvent.change(screen.getByLabelText('Upload Photos'), { target: { files: [file('one.png')] } }) })
+    await act(async () => { fireEvent.change(screen.getByLabelText('Upload Clip'), { target: { files: [file('two.png')] } }) })
+    // While one is on its way the stage is not handed on without it.
+    expect([button('Send to Rachel').disabled, screen.getAllByText('Uploading').length]).toEqual([true, 2])
+    await waitFor(() => expect(db.names()).toEqual(['one.png', 'two.png']))
+    await waitFor(() => expect(removes()).toEqual(['Remove one.png', 'Remove two.png']))
+    expect([bucket.remove.mock.calls.length, screen.queryByRole('status')]).toEqual([0, null])
+  })
+
+  it('two taken off one after the other: both go, the third stays; one pressed twice is asked for once', async () => {
+    const edit = { spec: { form: [{ label: 'Photos', type: 'File' }] } }
+    const files = [PNG('a'), PNG('b'), PNG('c')]
+    const db = keeper(edit, files)
+    draw(page(ALI, { ...edit, work: { files } }), STAFF)
+    await press(button('Remove a.png'))
+    await press(button('Remove a.png'))
+    await press(button('Remove b.png'))
+    await waitFor(() => expect(db.names()).toEqual(['c.png']))
+    await waitFor(() => expect(removes()).toEqual(['Remove c.png']))
+    expect([actions.saveMktStageFiles.mock.calls.length, screen.queryByRole('status')]).toEqual([2, null])
+  })
+
+  it('a link pasted while a file is being taken off stays, and the next one does not drop it', async () => {
+    const files = [PNG('a', null)]
+    const db = keeper({ spec: { form: [] } }, files)
+    draw(page(ALI, { spec: { form: [] }, work: { files } }), STAFF)
+    const paste = async (url: string) => {
+      await press(button('Add file'))
+      await press(screen.getByRole('menuitem', { name: 'Paste link' }))
+      fireEvent.change(screen.getByRole('textbox', { name: 'Paste link' }), { target: { value: url } })
+      await press(button('Add'))
+    }
+    await press(button('Remove a.png'))
+    await paste('https://drive.google.com/one')
+    await wait(130)
+    expect([db.names(), db.work.links.map(l => l.url), removes()]).toEqual([[], ['https://drive.google.com/one'], ['Remove drive.google.com/one']])
+    await paste('https://drive.google.com/two')
+    await waitFor(() => expect(db.work.links.map(l => l.url)).toEqual(['https://drive.google.com/one', 'https://drive.google.com/two']))
+  })
+
+  it('handed on once, however often it is pressed while the last words are being kept', async () => {
+    const own = (idx: number, name: string, status: string) => ({ project: 'p1', idx, name, owner: ALI, sla: 1, ver: 0, status, startedAt: status === 'accepted' ? '2026-12-24T01:00:00Z' : null, dueOn: `2026-12-2${7 + idx}`, spec: { form: [] }, work: {} })
+    const at = (cur: number) => page(ALI, {}, { project: { cur }, stages: [own(0, 'Shoot', cur ? 'done' : 'accepted'), own(1, 'Edit', cur ? 'accepted' : 'planned')] })
+    let kept = () => {}
+    actions.saveMktWork.mockImplementation(() => new Promise(r => { kept = () => r({ ok: true, missing: [], at: clock() }) }))
+    actions.submitMktStage.mockResolvedValue({ ok: true, page: at(1) })
+    draw(at(0), STAFF)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'All raw files are in the drive' } })
+    await press(button('Next'))
+    expect(button('Next').disabled).toBe(true)
+    await press(button('Next'))
+    await act(async () => kept())
+    expect([actions.saveMktWork.mock.calls, actions.submitMktStage.mock.calls]).toEqual([[['p1', 0, { vals: {}, notes: 'All raw files are in the drive' }]], [['p1', null]]])
+    // The next stage is asked for afresh: nothing of the last one stands in it.
+    expect((screen.getByRole('textbox', { name: 'Note' }) as HTMLTextAreaElement).value).toBe('')
+  })
+
+  it('a table: a row left empty asks for nothing, though it stays on the page', async () => {
+    const form = [{ id: 'f1', label: 'Shot list', type: 'Table', req: true, cols: [{ id: 'c1', name: 'Visual', type: 'Text', req: true }, { id: 'c2', name: 'Voice', type: 'Text' }] }]
+    draw(page(ALI, { spec: { form } }), STAFF)
+    const table = screen.getByRole('table', { name: 'Shot list' })
+    expect(button('Send to Rachel').title).toBe('Fill in Shot list')
+    fireEvent.change(within(table).getByRole('textbox', { name: 'Row 1, Visual' }), { target: { value: 'Logo' } })
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Shot list': { rows: [['Logo', '']] } } }), { timeout: 2000 })
+    expect([button('Send to Rachel').disabled, within(table).getAllByRole('row').length]).toEqual([false, 4])
+    await press(button('Row'))
+    expect([button('Send to Rachel').disabled, within(table).getAllByRole('row').length]).toEqual([false, 5])
+  })
+})
+
+describe('an answer taken back', () => {
+  it('a choice, a day, a person: picked, then Clear — which stands only where there is one', async () => {
+    const form = [{ label: 'Mood', type: 'Select', opts: ['Bright', 'Calm'] }, { label: 'Goes up', type: 'Date' }, { label: 'Model', type: 'Person' }]
+    draw(page(ALI, { spec: { form }, work: { vals: { Mood: 'Calm', 'Goes up': '2026-12-30' } } }), STAFF)
+    await press(button('Mood'))
+    await press(screen.getByRole('menuitem', { name: 'Clear' }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { Mood: null } }))
+    await press(button('Goes up'))
+    await press(within(screen.getByRole('dialog', { name: 'Goes up' })).getByRole('button', { name: 'Clear' }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Goes up': null } }))
+    expect(button('Goes up').textContent).toBe('Choose date')
+    await press(button('Model'))
+    expect(screen.queryByRole('option', { name: 'Clear' })).toBeNull()
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    await press(button('Model'))
+    await press(screen.getByRole('option', { name: 'Clear' }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { Model: null } }))
+    expect(button('Send to Rachel').title).toBe('Fill in Mood, Goes up, Model')
   })
 })
 
@@ -296,7 +431,7 @@ describe('a part for somebody else', () => {
     await press(screen.getByRole('menuitem', { name: 'Create sub-task' }))
     await press(screen.getByRole('option', { name: /Mei/ }))
     await press(button('Create'))
-    expect(actions.saveMktWork).toHaveBeenCalledWith('p1', { vals: { 'Edit notes': 'Start with the logo' } })
+    expect(actions.saveMktWork).toHaveBeenCalledWith('p1', 1, { vals: { 'Edit notes': 'Start with the logo' } })
     expect(actions.addMktSubtask).toHaveBeenCalledExactlyOnceWith('p1', 'Edit notes', MEI, '2026-12-28', 'Edit notes')
     await press(button('Create sub-task, Draft video'))
     expect(screen.getByRole('dialog', { name: 'Create sub-task' })).toHaveTextContent('Draft video')
@@ -341,6 +476,8 @@ describe('a part for somebody else', () => {
     unmount()
     draw(page(ALI, {}, { subtasks: [PART()] }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
     await press(within(stage('Delivery')).getByRole('button', { name: 'Mei' }))
+    // Never to whoever gave it.
+    expect(screen.getByRole('option', { name: /Ali/ })).toBeDisabled()
     await press(screen.getByRole('option', { name: /Rachel/ }))
     expect(actions.changeMktSubtask).toHaveBeenLastCalledWith('p1', 't1', { staff: RACHEL })
     await press(within(stage('Delivery')).getByRole('button', { name: '28 Dec' }))
@@ -355,6 +492,30 @@ describe('a part for somebody else', () => {
     await press(screen.getByRole('menuitem', { name: 'Take back Subtitles' }))
     expect(actions.removeMktSubtask).toHaveBeenCalledExactlyOnceWith('p1', 't1')
     expect(router.replace).toHaveBeenCalledWith('/marketing/projects/TSK-CAR-2612-014')
+  })
+})
+
+// 2026-12-27: the Workflow Builder's Celebration was played by the page this one replaced, and by nothing since.
+describe('the last stage finished', () => {
+  const last = (more: Row, project: Row = {}) => page(ALI, {}, {
+    project: { cur: 0, ...project },
+    stages: [{ project: 'p1', idx: 0, name: 'Post', owner: ALI, sla: 1, ver: 0, status: 'accepted', startedAt: '2026-12-24T01:00:00Z', dueOn: '2026-12-28', spec: { form: [] }, work: { notes: 'Up' }, ...more }],
+  })
+  it('what its workflow plays then, until it is pressed; a task made on the spot ends quietly', async () => {
+    const wf = { wf: { category: 'Reels', tname: 'Standard', version: 1 }, finish: { notify: [], celebration: 'confetti', gifPath: null, picText: '', close: true } }
+    const done = { status: 'done', ver: 1, doneAt: '2026-12-24T09:00:00Z' }
+    actions.submitMktStage.mockResolvedValue({ ok: true, page: last(done, { ...wf, status: 'done', doneAt: '2026-12-24T09:00:00Z' }) })
+    const { unmount } = draw(last({}, wf), STAFF)
+    expect(screen.queryByTestId('tf-celebration')).toBeNull()
+    await press(button('Finish'))
+    expect(screen.getByTestId('tf-celebration')).toHaveTextContent('Reels is done. Ali each get +60 XP.')
+    await press(button('Close the celebration'))
+    expect(screen.queryByTestId('tf-celebration')).toBeNull()
+    unmount()
+    actions.submitMktStage.mockResolvedValue({ ok: true, page: last(done, { status: 'done', doneAt: '2026-12-24T09:00:00Z' }) })
+    draw(last({}), STAFF)
+    await press(button('Finish'))
+    expect([screen.queryByTestId('tf-celebration'), screen.queryByRole('button', { name: 'Finish' })]).toEqual([null, null])
   })
 })
 

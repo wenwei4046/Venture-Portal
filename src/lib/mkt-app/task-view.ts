@@ -34,6 +34,8 @@ export interface FieldView {
   options: string[]
   display: string
   filled: boolean
+  /** What it says while it is not, in place of *Not filled in yet*: where its person fills it in. */
+  empty?: string
   /** What was uploaded or linked for it, each to be opened — whoever says yes has to see it. */
   opens: { name: string; href: string }[]
   /** Only read: a block of the canvas. */
@@ -108,6 +110,9 @@ function needs(form: readonly FormField[], work: StageWork, idx: number, sid: st
 }
 const noteField = (work: StageWork, edit: boolean): FieldView =>
   ({ id: NOTE, label: 'Note', type: 'Text', req: false, edit, value: work.notes, options: [], display: work.notes, filled: !!work.notes.trim(), opens: [] })
+/** A table is filled in on a computer: here its rows are counted, and its person is told where. */
+const tableShown = (n: number, mine: boolean, todo: boolean, note = '') =>
+  (mine ? { text: `${n} row${n === 1 ? '' : 's'}`, filled: !todo && n > 0, empty: 'Fill in on a computer' } : { text: note || `${n} row${n === 1 ? '' : 's'}`, filled: n > 0 })
 const isLink = (v: FlowValue): v is string => typeof v === 'string' && /^https?:\/\/\S+$/i.test(v.trim())
 const filesFor = (work: StageWork, field: string | null) => work.files.filter(x => (x.field ?? null) === field).map(x => ({ name: x.name, href: fileRoute('marketing', x.path) }))
 /** What was given with the work and for no field of it. */
@@ -193,7 +198,7 @@ export function taskScreenView(
     const value: FlowValue = task.values[f.id] ?? (f.type === 'Multi-select' ? [] : '')
     const out = f.stage === at.cur ? given.get(f.label) : undefined
     const shown = out ? { text: `With ${firstOf(nameOf(out.assignee))}${out.dueOn ? `, due ${shortDay(out.dueOn)}` : ''}`, filled: true }
-      : f.type === 'Table' ? { text: tableNote(task, f, mine), filled: (task.rows[f.id] ?? []).length > 0 }
+      : f.type === 'Table' ? tableShown((task.rows[f.id] ?? []).length, mine && f.stage === at.cur, missing.some(m => m.id === f.id), tableNote(task, f, false))
       : value === false ? { text: 'No', filled: true } : fieldDisplay(task, f)
     const edit = mine && !out && f.stage === at.cur && f.type !== 'Note' && f.type !== 'Table'
     const work = f.stage != null && !out ? page.stages[f.stage]?.work : undefined
@@ -206,6 +211,7 @@ export function taskScreenView(
       value,
       options: form && (f.type === 'Select' || f.type === 'Multi-select') ? choiceOptions(form, lists, value) : [],
       ...(work ? shownOf(work, f.label, value, edit, shown) : { display: shown.text, filled: shown.filled, opens: [] }),
+      ...('empty' in shown ? { empty: shown.empty } : {}),
       ...(note ? { note } : {}),
     }
   })
@@ -284,9 +290,9 @@ export function partScreenView(page: MktTaskPage, t: TaskSubtask, may: AppMay, n
       : mine && t.status === 'revising' ? { icon: '↩️', title: `${giver} asked for changes`, text: why ? `“${why}”` : '', tone: 'late' as const }
       : mine ? { icon: '✏️', title: 'Your turn', text: '', tone: 'me' as const }
       : t.status === 'approved' ? { icon: '✅', title: 'Approved', text: '', tone: 'done' as const } : wait(t.status === 'ready' ? giver : doer))
-  const says = (f: FormField): { text: string; filled: boolean } => {
+  const says = (f: FormField): { text: string; filled: boolean; empty?: string } => {
     const v = work.vals[f.label]
-    if (f.type === 'Table') { const n = tableRows(v).length; return { text: `${n} row${n === 1 ? '' : 's'}`, filled: n > 0 } }
+    if (f.type === 'Table') return tableShown(tableRows(v).length, mine, missing.some(m => m.id === `0:${f.label}`))
     const words = v === true ? 'Yes' : v === false ? 'No' : answerWords(v)
     return { text: words, filled: !!words }
   }
@@ -303,16 +309,22 @@ export function partScreenView(page: MktTaskPage, t: TaskSubtask, may: AppMay, n
     fields: sent.form.length ? sent.form.map(f => {
       const value = (work.vals[f.label] ?? (f.type === 'Multi-select' ? [] : '')) as FlowValue
       const edit = mine && f.type !== 'Table'
-      return { id: `0:${f.label}`, label: f.label, type: f.type, req: true, edit, value, options: choiceOptions(f, lists, value), ...shownOf(work, f.label, value, edit, says(f)) }
+      const shown = says(f)
+      return { id: `0:${f.label}`, label: f.label, type: f.type, req: true, edit, value, options: choiceOptions(f, lists, value), ...shownOf(work, f.label, value, edit, shown), ...(shown.empty ? { empty: shown.empty } : {}) }
     }) : [noteField(work, mine), ...givenField(work)],
     fill: mine ? fill : null, mine, take: TAKES[doc.act] ?? [], missing: mine ? missing : [], submit: mine ? `Send to ${giver}` : null, decide: doc.act === 'ok', delivery: null, nudge: null,
     nextLine: doc.act === 'ok' ? `${doer} is told either way` : '', doer, approvers: [giver], pick: null, done: t.status === 'approved',
   }
 }
 
-/** The fields still empty, as the toast names them ("Fill in Caption, Post date"). */
-export const missingWords = (v: Pick<TaskScreenView, 'missing'>): { ids: string[]; text: string } | null =>
-  v.missing.length ? { ids: v.missing.map(m => m.id), text: `Fill in ${v.missing.map(m => m.label).join(', ')}` } : null
+/** The fields still empty, as the toast names them ("Fill in Caption, Post date") — a table on a computer. */
+export function missingWords(v: Pick<TaskScreenView, 'missing' | 'fields'>): { ids: string[]; text: string } | null {
+  if (!v.missing.length) return null
+  const far = v.missing.filter(m => v.fields.some(f => f.id === m.id && f.type === 'Table'))
+  const names = (list: typeof far) => list.map(m => m.label).join(', ')
+  const near = v.missing.filter(m => !far.includes(m))
+  return { ids: v.missing.map(m => m.id), text: [near.length ? `Fill in ${names(near)}` : '', far.length ? `Fill in ${names(far)} on a computer` : ''].filter(Boolean).join(' · ') }
+}
 
 /** A field's value as `saveMktWork` takes it: words, a tick, picks — an emptied one as null (only what changed is sent). */
 export function workValue(v: FlowValue): string | boolean | string[] | null {

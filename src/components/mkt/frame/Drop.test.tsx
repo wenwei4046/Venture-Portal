@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import Bar, { FrameProvider, WORK_LIST } from './Bar'
+import DayPick from './DayPick'
 import { DropHost, useDrop, type DropList } from './Drop'
 
 // 2026-12-26 — Marketing View v2: one list for every choice, every + and every right click (note 01). It opens at what was
@@ -103,6 +104,33 @@ describe('the one list', () => {
     expect(screen.getByRole('dialog', { name: 'Sub-task' })).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('goes with its page', () => {
+    const { rerender } = render(<DropHost at="/marketing/projects"><Opener list={LIST} /></DropHost>)
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+    rerender(<DropHost at="/marketing/projects"><Opener list={LIST} /></DropHost>)
+    expect(screen.getByRole('listbox')).toBeInTheDocument()
+    rerender(<DropHost at="/marketing/calendar"><Opener list={LIST} /></DropHost>)
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('a month: the focus on its day — or, late, on the first that can be picked, which Tab finds too; Clear where the day may go', () => {
+    const [set, clear] = [vi.fn(), vi.fn()]
+    const month = (day: string | null, more = {}): DropList => ({ label: 'Due', body: () => <DayPick day={day} today="2026-12-27" pick={set} {...more} /> })
+    const tabs = () => screen.getAllByRole('option').filter(d => d.tabIndex === 0).map(d => d.getAttribute('aria-label'))
+    draw(month('2026-12-29'))
+    expect([document.activeElement?.getAttribute('aria-label'), tabs(), screen.queryByRole('button', { name: 'Clear' })]).toEqual(['29 Dec', ['29 Dec'], null])
+    cleanup()
+    draw(month('2026-12-14'))
+    expect([document.activeElement?.getAttribute('aria-label'), tabs()]).toEqual(['27 Dec', ['27 Dec']])
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowRight' })
+    expect(tabs()).toEqual(['28 Dec'])
+    cleanup()
+    draw(month('2026-12-14', { from: null, clear }))
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('14 Dec')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(clear).toHaveBeenCalledOnce()
   })
 
   it('a list of pages is links, a list of things to do runs them', () => {

@@ -49,6 +49,8 @@ export interface WorkRow {
   idx: number
   part: string | null
   staff: string | null
+  /** Whoever gave a sub-task: it is never passed to them. */
+  giver: string | null
   may: { pass: boolean; remove: boolean }
 }
 
@@ -139,7 +141,7 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     return made({
       key: p.id, kind: 'task', code: p.trackId, name: p.title, href: taskHref(p.trackId), co: co(p.sub), who: first(doer), stand,
       due: due ?? '', day: due ? shortDay(due) : '–', minutes: minutesOf(p), steps: taskSteps(p, stages, stand, first),
-      task: p.id, under: p.parent ?? p.series, idx: p.cur, part: null, staff: s?.owner ?? null,
+      task: p.id, under: p.parent ?? p.series, idx: p.cur, part: null, staff: s?.owner ?? null, giver: null,
       may: { pass: viewer.manage && !!s && p.status === 'active' && !isSeries(p) && inHand(stand), remove: viewer.manage || (viewer.own && ownTask(p, viewer.me)) },
     })
   })
@@ -153,7 +155,7 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     return [made({
       key: t.id, kind: 'part', code: t.code, name: t.title, href: taskHref(t.code), co: co(p.sub), who: first(t.assignee), stand,
       due: due ?? '', day: due ? shortDay(due) : '–', minutes: null, steps: partSteps(t, stand, first, byLogin.get(t.by ?? '') ?? '', giver),
-      task: p.id, under: p.parent ?? p.series, idx: t.stage, part: t.id, staff: t.assignee,
+      task: p.id, under: p.parent ?? p.series, idx: t.stage, part: t.id, staff: t.assignee, giver,
       may: { pass: theirs && inHand(stand), remove: theirs && stand.lane !== 'done' },
     }, p.title)]
   })
@@ -161,7 +163,7 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     const lane: Lane = m.tone === 'done' ? 'done' : m.tone === 'red' ? 'back' : m.tone === 'waiting' ? 'ok' : 'way'
     return made({
       key: m.id, kind: 'min', code: m.code, name: m.title, href: `${m.href}?minutes=1`, co: null, who: calledName(m.by) || '–', stand: standOf({ lane, part: 0.5 }, now),
-      due: m.day, day: m.day ? shortDay(m.day) : '–', minutes: null, steps: [], task: m.of, under: null, idx: 0, part: null, staff: null, may: { pass: false, remove: false },
+      due: m.day, day: m.day ? shortDay(m.day) : '–', minutes: null, steps: [], task: m.of, under: null, idx: 0, part: null, staff: null, giver: null, may: { pass: false, remove: false },
     }, m.find)
   })
   // A task, then what it was split into: they stand together while nothing else tells them apart.

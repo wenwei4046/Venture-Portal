@@ -31,7 +31,8 @@
 --     mkt_replace_person     ba42f8cade37d5e222809f81aef82dd5
 --   written whole, from the copy production runs:
 --     mkt_stages_engine_v2   68de302339de790b4c6a3e0072cc3616
---     mkt_stage_save         29cf53201ed1ecaedd931cbab4e8b42f  (its keeping of the work moved, unchanged, to mkt_work_keep)
+--     mkt_stage_save         29cf53201ed1ecaedd931cbab4e8b42f  (its keeping of the work moved, unchanged, to mkt_work_keep;
+--                            what was typed on a stage that is over is refused)
 --     mkt_subtask_add        2e7caff1c599c749c4d4d1c23e8f6934
 --     mkt_subtask_deliver    92bf9c1dafc1b389b8cfb0e4d18af2ec
 --     mkt_subtask_review     8a363f17b9c18bacea6d5748c2a33106
@@ -382,6 +383,10 @@ BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.edit'], 'Working on a stage is not open to your account.');
   v_p := public.mkt_open_project(p_project);
   SELECT * INTO v_s FROM public.mkt_stages WHERE project_id = v_p.id AND idx = v_p.cur FOR UPDATE;
+  -- The stage it was typed on, said with it (26 Dec 2026): over by now, nothing of it is written on the next.
+  IF p_work ? 'stage' AND p_work -> 'stage' IS DISTINCT FROM to_jsonb(v_s.idx) THEN
+    RAISE EXCEPTION 'That stage was handed on. Look at it again.' USING ERRCODE = 'PT409';
+  END IF;
   IF v_me IS NULL OR v_s.owner_staff IS DISTINCT FROM v_me THEN
     RAISE EXCEPTION 'This stage is not yours.' USING ERRCODE = '42501';
   END IF;

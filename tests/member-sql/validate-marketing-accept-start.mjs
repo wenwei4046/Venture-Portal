@@ -98,6 +98,12 @@ check([await missing([T], { T: { rows: [['Opening', 'door'], ['Ending', '']] } }
 check([await missing([{ label: 'OK?', type: 'Checkbox' }], {}), await missing([{ label: 'OK?', type: 'Checkbox' }], { 'OK?': false }), await missing([{ label: 'OK?', type: 'Checkbox' }], { 'OK?': true })],
   [['OK?'], [], []], 'No is an answer')
 
+// Typed on a stage that is over by then: refused, never written on the next (26 Dec 2026 — found by the review, 27 Dec).
+await no(U.mei, `SELECT public.mkt_stage_save($1, '{"notes":"late words","stage":1}')`, [t1.id], /That stage was handed on/, 'a save says which stage it was typed on')
+await save(U.mei, { notes: 'x', stage: 0 })
+await save(U.mei, { notes: '', stage: 0 })
+check(Object.keys(await peek1(`SELECT work FROM public.mkt_stages WHERE project_id = $1 AND idx = 0`, [t1.id])).sort(), ['files', 'links', 'notes', 'vals'], '…and nothing else of it is kept')
+
 // ── A sub-task for one field ────────────────────────────────────────────────────────────────────────────────────────
 const put = (name, size = 2048, type = 'application/pdf') => q(`INSERT INTO public.file_objects (bucket_id, name, metadata) VALUES ('marketing', $1, $2)`, [name, JSON.stringify({ size, mimetype: type })])
 const there = name => peek1(`SELECT count(*)::int FROM public.file_objects WHERE bucket_id = 'marketing' AND name = $1`, [name])

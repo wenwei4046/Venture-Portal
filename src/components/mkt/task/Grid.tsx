@@ -5,7 +5,7 @@ import type { MktMate } from '@/lib/marketing/work-list'
 import type { TaskCol } from '@/lib/marketing/task'
 import { tableRows, type FormCol, type FormField } from '@/lib/marketing/tasks'
 import DayPick from '../frame/DayPick'
-import { useDrop } from '../frame/Drop'
+import { clearLine, useDrop } from '../frame/Drop'
 import { Icon, type IconName } from '../frame/icons'
 import t from './page.module.css'
 
@@ -61,11 +61,11 @@ export default function Grid({ f, value, extra, sid, edit }: {
         <button
           type="button" aria-label={label} aria-haspopup="menu" className={v ? t.full : undefined}
           onClick={e => choose(e, type === 'Date' ? {
-            label, body: ({ close }) => <DayPick day={DAY.test(v) ? v : null} today={edit.today} from={null} pick={d => { close(true); put(r, c, d, true) }} />,
+            label, body: ({ close }) => <DayPick day={DAY.test(v) ? v : null} today={edit.today} from={null} pick={d => { close(true); put(r, c, d, true) }} clear={() => { close(true); put(r, c, '', true) }} />,
           } : type === 'Checkbox' ? {
-            label, now: v, pick: x => put(r, c, x, true), items: [{ v: 'true', name: 'Yes' }, { v: 'false', name: 'No' }],
+            label, now: v, pick: x => put(r, c, x, true), items: [{ v: 'true', name: 'Yes' }, { v: 'false', name: 'No' }, ...clearLine(!!v, () => put(r, c, '', true))],
           } : {
-            label, now: v, pick: x => put(r, c, x, true), items: edit.mates.map(m => ({ v: m.name, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue } })),
+            label, now: v, pick: x => put(r, c, x, true), items: [...edit.mates.map(m => ({ v: m.name, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue } })), ...clearLine(!!v, () => put(r, c, '', true))],
           })}
         >
           <Icon name={sign} /><span>{says(type, v) || (type === 'Checkbox' ? 'Yes / No' : type)}</span>

@@ -201,7 +201,7 @@ export function missingWork(form: readonly FormField[], work: StageWork, sid: st
   // and filled in at this stage (or any) filled on every row.
   const tables = form.filter(f => f.type === 'Table')
   const tableOut = tables.filter(f => {
-    const rows = tableRows(work.vals[f.label])
+    const rows = filledRows(tableRows(work.vals[f.label]), f.rows?.length)
     if (typeof f.req !== 'boolean') {
       const cols = f.cols ?? []
       return !rows.some(r => r.some(c => c.trim())) || (f.rows ?? []).some((_, i) => cols.some((_, j) => !(rows[i]?.[j] ?? '').trim()))
@@ -234,6 +234,10 @@ export function tableRows(v: unknown): string[][] {
   if (isObj(x)) x = x.rows
   return Array.isArray(x) ? x.filter(Array.isArray).map(r => r.map(c => (typeof c === 'string' ? c : c === true ? 'true' : ''))) : []
 }
+
+/** A table's rows as they are kept: those it came with, and of the ones its person added those with something in them — a row
+ * left empty is nothing yet. */
+export const filledRows = (rows: readonly string[][], preset = 0): string[][] => rows.filter((r, i) => i < preset || r.some(c => c.trim()))
 
 export const EMPTY_WORK: StageWork = { notes: '', links: [], vals: {}, files: [] }
 

@@ -37,7 +37,7 @@ export default function MktAppLive({ data, platform }: { data: MktAppData; platf
   const [picking, setPicking] = useState(false)
   const actions = useMemo<MktAppActions>(() => ({
     take: (project, part, start) => (part ? takeMktSubtask(project, part, start) : start ? startMktStage(project) : acceptMktStage(project)),
-    saveWork: (project, part, work) => (part ? saveMktSubtask(project, part, work) : saveMktWork(project, work)),
+    saveWork: (project, at, work) => (typeof at === 'string' ? saveMktSubtask(project, at, work) : saveMktWork(project, at, work)),
     submit: submitMktStage,
     deliver: deliverMktSubtask,
     decide: decideMktStage,

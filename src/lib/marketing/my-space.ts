@@ -17,7 +17,7 @@ import {
   type MktSub,
 } from './board'
 import { actorsNow, lateDays, PIC_ID, tileOf, turnOf, type FlowAt, type FlowStage } from './flow'
-import { stageLane, standOf, subtaskLane } from './stand'
+import { stageLane, standOf, subtaskStand } from './stand'
 
 export type CardTone = 'red' | 'waiting' | 'done' | 'draft'
 export type CardAction = 'accept' | 'open' | 'review' | 'none'
@@ -58,13 +58,6 @@ export interface PlateColumn {
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
-
-/** "Overdue 1 day" — a due date passed; null while it is not. */
-function late(due: string | null, today: string): string | null {
-  if (!due || !today) return null
-  const d = daysBetween(due, today)
-  return d > 0 ? `Overdue ${plural(d, 'day')}` : null
-}
 
 /** A running task in the shared rules' terms: its stages (doer, levels, due, done) and where it stands now. */
 export function flowOfStages(stages: readonly MktStage[], cur: MktStage): { stages: FlowStage[]; at: FlowAt } {
@@ -148,22 +141,23 @@ export function plateColumns(board: MktBoard, me: string | null = board.me, now:
       // The current stage's subtasks: the viewer's own to do, or theirs out with others.
       if (s.status !== 'accepted' && s.status !== 'changes' && s.status !== 'todo') continue
       for (const t of ix.subtasksOf(p.id, s.idx)) {
-        const tLate = t.status === 'approved' ? null : late(t.dueOn, today)
-        const sub = (extra: Partial<PlateCard> & Pick<PlateCard, 'key' | 'tone' | 'label' | 'action'>) =>
-          base({ trackId: t.code || p.trackId, title: t.title, parent: p.title, stage: null, due: t.dueOn, ...extra })
-        const lane = subtaskLane(t)
-        const before = lane === 'new' ? 'Assigned' : lane === 'todo' ? 'Pending' : null
+        // It stands as the Work List says it does (stand.ts): its days late, or that nobody accepted it, in red.
+        const stand = subtaskStand(t, now)
+        const behind = stand.late ? `Overdue ${plural(stand.late, 'day')}` : null
+        const tone: CardTone = stand.sign === 'late' ? 'red' : 'waiting'
+        const sub = (extra: Partial<PlateCard> & Pick<PlateCard, 'key' | 'label' | 'action'>) =>
+          base({ trackId: t.code || p.trackId, title: t.title, parent: p.title, stage: null, due: t.dueOn, late: stand.late, tone, ...extra })
+        const words = stand.lane === 'way' ? 'In progress' : stand.says
         if (t.assignee === me && !owner && t.status !== 'ready' && t.status !== 'approved') {
-          const words = t.status === 'revising' ? `Revising · returned ${plural(t.returns, 'time')}` : before ?? 'In progress'
-          turn_.push(sub({ key: `sub:${t.id}`, kind: 'subtask', tone: tLate ? 'red' : 'waiting', label: tLate ?? words, action: 'open', nowWith: null }))
+          turn_.push(sub({ key: `sub:${t.id}`, kind: 'subtask', label: behind ?? (t.status === 'revising' ? `Revising · returned ${plural(t.returns, 'time')}` : words), action: 'open', nowWith: null }))
         } else if (t.assignee === me && !owner && t.status === 'ready') {
-          waiting.push(sub({ key: `sub:${t.id}`, kind: 'waiting', tone: 'waiting', label: `Waiting for ${first(s.owner)} to review`, action: 'open', nowWith: first(s.owner) }))
+          const wait = `Waiting for ${first(s.owner)} to review`
+          waiting.push(sub({ key: `sub:${t.id}`, kind: 'waiting', label: behind ? `Overdue · ${wait}` : wait, action: 'open', nowWith: first(s.owner) }))
         } else if (owner && t.assignee !== me && t.status !== 'approved') {
-          const who = first(t.assignee)
-          const words = t.status === 'ready' ? 'Ready' : t.status === 'revising' ? 'Revising' : t.dueOn ? `${before ?? 'In progress'} · due ${shortDay(t.dueOn)}` : before ?? 'In progress'
+          const back = t.status === 'ready'
           delegated.push(sub({
-            key: `sub:${t.id}`, kind: 'delegated', tone: tLate && t.status !== 'ready' ? 'red' : 'waiting', label: tLate && t.status !== 'ready' ? tLate : words,
-            action: t.status === 'ready' ? 'review' : 'none', assignee: who,
+            key: `sub:${t.id}`, kind: 'delegated', assignee: first(t.assignee), action: back ? 'review' : 'none',
+            label: back ? (behind ? `${behind} · Ready` : 'Ready') : behind ?? (t.status === 'revising' ? 'Revising' : t.dueOn ? `${words} · due ${shortDay(t.dueOn)}` : words),
           }))
         }
       }

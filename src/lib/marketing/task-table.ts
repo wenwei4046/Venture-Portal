@@ -4,11 +4,11 @@
 // (what they are on, not given out by them, that waits for somebody else). Read only: a row opens its task. Who is on what is my-space.ts's
 // reckoning (plateColumns); this adds the owner's side and says it as rows. Pure.
 
-import { daysBetween, indexBoard, runsStages, waitsNow, type MktBoard, type MktProject, type MktStage, type MktSubtask } from './board'
+import { indexBoard, runsStages, waitsNow, type MktBoard, type MktProject, type MktStage, type MktSubtask } from './board'
 import { lateDays, PIC_ID } from './flow'
 import { groupTone, toneBg } from './groups'
 import { plateColumns, type PlateColumn } from './my-space'
-import { stageLane, subtaskLane, type Lane } from './stand'
+import { stageLane, standOf, subtaskStand, type Stand } from './stand'
 
 export type TaskView = 'mine' | 'assigned' | 'pending'
 export type TaskSort = 'project' | 'status' | 'title' | 'due' | 'assignee'
@@ -45,8 +45,10 @@ export interface TaskRow {
 
 export type TaskTableData = Record<TaskView, TaskRow[]>
 
-/** Accept, then Start (2026-12-26): with somebody who has not accepted it, then accepted and not begun. */
-const NOT_YET: Partial<Record<Lane, [string, TaskRow['tone']]>> = { new: ['Assigned', 'draft'], todo: ['Pending', 'draft'] }
+/** Accept, then Start (2026-12-26): with somebody who has not accepted it — in red after four working hours — then accepted
+ * and not begun; undefined once it is. */
+const notYet = (s: Stand): [string, TaskRow['tone']] | undefined => (s.lane === 'new' ? (s.sign === 'late' && !s.late ? [s.says, 'red'] : ['Assigned', 'draft'])
+  : s.lane === 'todo' ? ['Pending', 'draft'] : undefined)
 
 /** A stage and a subtask said as rows, as the viewer reads them. */
 function rowMaker(board: MktBoard, now: Date) {
@@ -71,7 +73,7 @@ function rowMaker(board: MktBoard, now: Date) {
       s.status === 'changes' ? ['Changes requested', 'red']
         : waits.includes(me) ? ['Needs your approval', 'waiting']
           : s.status === 'review' ? [`Waiting for ${names || 'approval'}`, 'waiting']
-            : !s.owner ? ['Not started', 'draft'] : NOT_YET[stageLane(s)] ?? ['In progress', 'progress']
+            : !s.owner ? ['Not started', 'draft'] : notYet(standOf({ lane: stageLane(s), due: s.dueOn, came: s.enteredAt }, now)) ?? ['In progress', 'progress']
     return {
       ...base(p), key: `${p.id}:${s.idx}`, title: p.title, detail: `Stage ${s.idx + 1}/${ix.stagesOf(p.id).length} · ${s.name}`,
       status, tone, due: s.dueOn, late: lateDays(s.dueOn, now), assignee: who(s.owner),
@@ -79,14 +81,12 @@ function rowMaker(board: MktBoard, now: Date) {
   }
   const subRow = (p: MktProject, t: MktSubtask): TaskRow => {
     const owner = ix.stagesOf(p.id).find(x => x.idx === t.stage)?.owner ?? null
+    const stand = subtaskStand(t, now)
     const [status, tone]: [string, TaskRow['tone']] =
       t.status === 'ready' ? [owner === me ? 'Needs your review' : `Waiting for ${first(owner)}`, 'waiting']
-        : t.status === 'revising' ? ['Revising', 'red'] : NOT_YET[subtaskLane(t)] ?? ['In progress', 'progress']
+        : t.status === 'revising' ? ['Revising', 'red'] : notYet(stand) ?? ['In progress', 'progress']
     return {
-      ...base(p), trackId: t.code || p.trackId, key: `sub:${t.id}`, title: t.title, detail: p.title, status, tone, due: t.dueOn,
-      // Delivered: it waits for its review, its maker is not late.
-      late: t.dueOn && board.today && t.status !== 'ready' ? Math.max(0, daysBetween(t.dueOn, board.today)) : 0,
-      assignee: who(t.assignee),
+      ...base(p), trackId: t.code || p.trackId, key: `sub:${t.id}`, title: t.title, detail: p.title, status, tone, due: t.dueOn, late: stand.late, assignee: who(t.assignee),
     }
   }
   return { stageNow, stageRow, subRow }

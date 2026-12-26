@@ -57,14 +57,15 @@ export function MktOpened({ children }: { children: ReactNode }) {
  * Working Buddies stay in Marketing's own view.
  */
 export default function MktPage({ look, children }: { look: Look; children: ReactNode }) {
-  const framed = mktFramedPage(usePathname() ?? '')
+  const pathname = usePathname() ?? ''
+  const framed = mktFramedPage(pathname)
   const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look) }), [look])
   return (
     <div className={`${MKT_GROUND} contents`} style={ground.style} data-mkt-shell="" data-density={look.density}>
       <BuddiesHere.Provider value={false}>
         {framed ? (
           <GroundProvider value={ground}>
-            <DropHost>
+            <DropHost at={pathname}>
               <MktBare look={look}>{children}</MktBare>
             </DropHost>
           </GroundProvider>

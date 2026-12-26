@@ -107,7 +107,8 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
     setSort({ by: left.by, down: left.down })
     top.current = left.top
   }, [])
-  const rows = useMemo(() => sortWork(findWork(sent.filter(r => !gone.some(g => goesWith(r, g))), tab, q), sort.by, sort.down), [sent, gone, tab, q, sort])
+  const all = useMemo(() => sent.filter(r => !gone.some(g => goesWith(r, g))), [sent, gone])
+  const rows = useMemo(() => sortWork(findWork(all, tab, q), sort.by, sort.down), [all, tab, q, sort])
   useLayoutEffect(() => {
     if (top.current === null || !scroller.current) return
     scroller.current.scrollTop = top.current
@@ -125,12 +126,11 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
     try { sessionStorage.setItem(LEFT, JSON.stringify(left)) } catch { /* a private window: the list opens afresh */ }
   }, [tab, q, sort])
 
-  /** A press anywhere on a row opens it; the one that closed a list opens nothing. */
+  /** A press anywhere on a row opens it. */
   const press = (e: MouseEvent<HTMLElement>) => {
     const row = (e.target as Element).closest<HTMLElement>('[data-row]')
     const r = row && at.get(row.dataset.row ?? '')
     if (!r) return
-    if (shut()) return e.preventDefault()
     keep()
     if ((e.target as Element).closest('a') || e.defaultPrevented) return
     if (e.metaKey || e.ctrlKey) window.open(r.href, '_blank')
@@ -178,12 +178,13 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
         name: 'Pass to', icon: 'user',
         do: next => next({
           label: 'Pass to', now: r.staff ?? '', pick: v => pass(r, v),
-          items: mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: !!r.part && !m.login })),
+          items: mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: !!r.part && (!m.login || m.id === r.giver) })),
         }),
       })
     }
     if (r.may.remove) {
-      const with_ = rows.filter(x => x.key !== r.key && goesWith(x, r)).length
+      // Everything that goes with it, on screen or not.
+      const with_ = all.filter(x => x.key !== r.key && goesWith(x, r)).length
       const name = r.part ? 'Take back' : 'Delete'
       items.push({
         name, icon: r.part ? 'back' : 'trash', gap: items.length > 0,
@@ -207,6 +208,13 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
 
   const hands = {
     ...menu,
+    // The press that closed a list opens nothing: stopped here, before a row's own link hears it.
+    onClickCapture: (e: MouseEvent<HTMLElement>) => {
+      menu.onClickCapture(e)
+      if (!shut()) return
+      e.preventDefault()
+      e.stopPropagation()
+    },
     onClick: press,
     onPointerOver: peek.over,
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => { menu.onPointerMove(e); peek.over(e) },

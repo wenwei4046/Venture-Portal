@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  formFromRow, isPicLevel, missingWork, moveStage, PIC_BOTH, PIC_LEVEL, picStages, removeStage, stageDates, stageProblems, stagesPayload, slaFor, starterStages, workFromRow,
+  filledRows, formFromRow, isPicLevel, missingWork, moveStage, PIC_BOTH, PIC_LEVEL, picStages, removeStage, stageDates, stageProblems, stagesPayload, slaFor, starterStages, workFromRow,
   type DraftStage, type FormField,
 } from './tasks'
 import { defaultRule, periodText, recurDays, recurPreview, ruleFromRow, rulePayload, ruleText, type RecurRule } from './recur'
@@ -84,6 +84,14 @@ describe('what a stage still needs', () => {
     const left = (rows: string[][]) => missingWork(form, { notes: '', links: [], vals: { 'Shot list': JSON.stringify(rows) }, files: [] })
     expect(left([['Opening', 'Old sofa'], ['Ending', '']])).toEqual(['Shot list'])
     expect(left([['Opening', 'Old sofa'], ['Ending', 'Logo'], ['', '']])).toEqual([])
+  })
+  // 2026-12-27: a table of three blank rows kept the button grey once one was filled in — the page held rows the database had not.
+  it('a table with a column asked for: on every row with something in it, a row left empty is nothing yet', () => {
+    const form: FormField[] = [{ label: 'Shot list', type: 'Table', req: true, cols: [{ name: 'Visual', type: 'Text', req: true }, { name: 'Voice', type: 'Text' }] }]
+    const left = (rows: string[][]) => missingWork(form, { notes: '', links: [], vals: { 'Shot list': JSON.stringify(rows) }, files: [] })
+    expect([left([['', ''], ['', '']]), left([['Logo', ''], ['', ''], ['', '']]), left([['Logo', ''], ['', 'Voice only']])]).toEqual([['Shot list'], [], ['Shot list']])
+    // Those it came with stay, empty or not.
+    expect(filledRows([['Opening', ''], ['', ''], ['', ''], ['Extra', '']], 2)).toEqual([['Opening', ''], ['', ''], ['Extra', '']])
   })
   const FILE = (field: string | null) => ({ path: 'stage/x/a.png', name: 'a.png', size: 1, mime: 'image/png', field, by: 'Ali', at: null })
   it('a File field: a link or a file of its own (②b-2e)', () => {

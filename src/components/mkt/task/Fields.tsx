@@ -13,7 +13,7 @@ import type { FormField, WorkLink } from '@/lib/marketing/tasks'
 import type { MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import DayPick from '../frame/DayPick'
-import { useDrop, type DropItem, type DropList } from '../frame/Drop'
+import { clearLine, useDrop, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Sign } from '../frame/State'
@@ -75,14 +75,13 @@ function FileBox({ field, work, say }: { field: FormField | null; work: Work; sa
   const files = work.now.files.filter(x => (x.field ?? null) === label)
   const v = label ? work.now.vals[label] : undefined
   const links: WorkLink[] = label ? (typeof v === 'string' && v ? [{ url: v, label: '' }] : []) : work.now.links
-  const setLink = (url: string) => (label ? work.answer(label, url, true) : work.setLinks([...work.now.links, { url, label: '' }]))
-  const dropLink = (url: string) => (label ? work.answer(label, null, true) : work.setLinks(work.now.links.filter(l => l.url !== url)))
-  const busy = work.sending?.field === label && !!work.sending
+  const link = (url: string, on: boolean) => (label ? work.answer(label, on ? url : null, true) : work.link(url, on))
+  const busy = work.sending[label ?? '']
   const room = work.now.files.length < STAGE_MAX_FILES
   const sign = askSign(field ?? { type: 'File', label: '' })
   const items: DropItem[] = [
     { name: 'Upload', icon: 'up', off: !room, do: () => pick.current?.click() },
-    ...(label && links.length ? [] : [{ name: 'Paste link', icon: 'link' as const, do: (next: (l: DropList) => void) => next(lineList({ label: 'Paste link', hint: 'https://…', go: 'Add', ok: linkOk, add: setLink })) }]),
+    ...(label && links.length ? [] : [{ name: 'Paste link', icon: 'link' as const, do: (next: (l: DropList) => void) => next(lineList({ label: 'Paste link', hint: 'https://…', go: 'Add', ok: linkOk, add: url => link(url, true) })) }]),
   ]
   const hands = {
     onDragOver: (e: DragEvent) => { e.preventDefault(); setOver(true) },
@@ -92,9 +91,9 @@ function FileBox({ field, work, say }: { field: FormField | null; work: Work; sa
   return (
     <div {...hands}>
       {files.map(x => <Paper key={x.path} sign={x.mime.startsWith('image/') ? 'photo' : x.mime.startsWith('video/') ? 'video' : 'file'} href={fileRoute('marketing', x.path)} name={x.name} drop={() => work.drop(x.path)} />)}
-      {links.map(l => <Paper key={l.url} sign="link" href={l.url} name={l.label || linkPlace(l.url)} drop={() => dropLink(l.url)} />)}
-      <button type="button" className={`${t.ans} ${t.box}${over ? ` ${t.over2}` : ''}`} aria-haspopup="menu" disabled={busy} onClick={e => choose(e, { label: label ?? 'File', items })}>
-        <Icon name={sign} /><span>{busy ? work.sending?.says : { photo: 'Add photo', video: 'Add video or link' }[sign as string] ?? 'Add file'}</span>
+      {links.map(l => <Paper key={l.url} sign="link" href={l.url} name={l.label || linkPlace(l.url)} drop={() => link(l.url, false)} />)}
+      <button type="button" className={`${t.ans} ${t.box}${over ? ` ${t.over2}` : ''}`} aria-haspopup="menu" disabled={!!busy} onClick={e => choose(e, { label: label ?? 'File', items })}>
+        <Icon name={sign} /><span>{busy ? busy : { photo: 'Add photo', video: 'Add video or link' }[sign as string] ?? 'Add file'}</span>
       </button>
       <input ref={pick} type="file" multiple hidden aria-label={`Upload ${label ?? 'files'}`} accept={{ photo: 'image/*,.heic,.pdf', video: undefined }[sign as string]}
         onChange={e => { if (e.target.files?.length) work.send(label, [...e.target.files]); e.target.value = '' }} />
@@ -127,7 +126,8 @@ function Choice({ field, work, help }: { field: FormField; work: Work; help: Fie
       label: field.label, find: opts.length > 8, ...(many ? { has: (o: string) => now.includes(o) } : { now: now[0] ?? '' }),
       items: [
         ...opts.map((o): DropItem => ({ v: o, name: o, do: next => { const to = many ? togglePick(now, o, opts) : [o]; put(to); if (many) next(list(to)) } })),
-        ...(more ? [{ name: 'Add an option', icon: 'plus' as const, gap: opts.length > 0, do: (next: (l: DropList) => void) => next(lineList({ label: 'Add an option', hint: 'New option', go: 'Add', ok: x => !!optionWords(x), add: x => void add(x, opts, now) })) }] : []),
+        ...(many ? [] : clearLine(!!now.length, () => put([]))),
+        ...(more ? [{ name: 'Add an option', icon: 'plus' as const, gap: opts.length > 0 && (many || !now.length), do: (next: (l: DropList) => void) => next(lineList({ label: 'Add an option', hint: 'New option', go: 'Add', ok: x => !!optionWords(x), add: x => void add(x, opts, now) })) }] : []),
       ],
     }
   }
@@ -160,7 +160,7 @@ function Answer({ field, work, help, sid }: { field: FormField; work: Work; help
     const day = /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null
     return (
       <button type="button" className={`${t.ans} ${t.box}${day ? ` ${t.full}` : ''}`} aria-label={field.label} aria-haspopup="dialog"
-        onClick={e => choose(e, { label: field.label, body: ({ close }) => <DayPick day={day} today={help.today} from={null} pick={d => { close(true); work.answer(field.label, d, true) }} /> })}>
+        onClick={e => choose(e, { label: field.label, body: ({ close }) => <DayPick day={day} today={help.today} from={null} pick={d => { close(true); work.answer(field.label, d, true) }} clear={() => { close(true); work.answer(field.label, null, true) }} /> })}>
         <Icon name="date" /><span>{day ? shortDay(day) : 'Choose date'}</span>
       </button>
     )
@@ -168,7 +168,7 @@ function Answer({ field, work, help, sid }: { field: FormField; work: Work; help
   if (field.type === 'Person') {
     return (
       <button type="button" className={`${t.ans} ${t.box}${text ? ` ${t.full}` : ''}`} aria-label={field.label} aria-haspopup="listbox"
-        onClick={e => choose(e, { label: field.label, now: text, pick: x => work.answer(field.label, x, true), items: help.mates.map(m => ({ v: m.name, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue } })) })}>
+        onClick={e => choose(e, { label: field.label, now: text, pick: x => work.answer(field.label, x, true), items: [...help.mates.map(m => ({ v: m.name, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue } })), ...clearLine(!!text, () => work.answer(field.label, null, true))] })}>
         <Icon name="user" /><span>{text || 'Choose person'}</span>
       </button>
     )

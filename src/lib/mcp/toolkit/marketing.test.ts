@@ -61,8 +61,8 @@ const ANSWERS: Record<string, unknown> = {
     today: '2026-12-25', me: 'mei', team, sub: carres,
     project: { ...task, brief: 'A3 and A4', picLink: { pic: 'Jason', whatsapp: '0123456789', link: CODE }, posted: {}, free: [{ id: 'f1', type: 'check', text: 'Ask for the logo', done: true, by: 'Mei' }] },
     stages: [
-      { ...draft, spec: { form: [{ label: 'Key visual', type: 'File' }, { label: 'Sizes', type: 'Table', cols: [{ name: 'Size', type: 'Text' }, { name: 'By', type: 'Person' }] }, { label: 'Checked', type: 'Checkbox' }, { label: 'Where', type: 'Multi-select', opts: ['LRT'] }] },
-        work: { vals: { 'Key visual': 'https://drive.google.com/file/d/OPENTOALL/view', Sizes: { rows: [['A3', 'ali'], ['', '']] }, Checked: true, Where: ['Showroom', 'LRT'] }, notes: 'Blue version', links: [{ url: 'https://www.dropbox.com/s/OPENTOALL', label: 'Mood board' }],
+      { ...draft, spec: { form: [{ label: 'Key visual', type: 'File' }, { label: 'Sizes', type: 'Table', cols: [{ name: 'Size', type: 'Text' }, { name: 'By', type: 'Person' }] }, { label: 'Checked', type: 'Checkbox' }, { label: 'Paid post', type: 'Checkbox' }, { label: 'Where', type: 'Multi-select', opts: ['LRT'] }] },
+        work: { vals: { 'Key visual': 'https://drive.google.com/file/d/OPENTOALL/view', Sizes: { rows: [['A3', 'ali'], ['', '']] }, Checked: true, 'Paid post': false, Where: ['Showroom', 'LRT'] }, notes: 'Blue version', links: [{ url: 'https://www.dropbox.com/s/OPENTOALL', label: 'Mood board' }],
           files: [{ path: `stage/${TASK}/kv.png`, name: 'kv.png', size: 5, mime: 'image/png', field: 'Key visual', by: 'Ali', at: '2026-12-09T02:00:00Z' }] } },
       art,
     ],
@@ -235,7 +235,7 @@ describe('one project', () => {
       track_id: 'TSK-CAR-2612-009', kind: 'Quick task · Ads', subsidiary: 'Carres', status: 'Waiting for approval', days_late: 3, now_with: 'Mei', owner: 'TAN MEI LING', what_to_do: 'A3 and A4', free_space: '[done] Ask for the logo',
       stages: [
         { stage: 1, name: 'Draft', state: 'Done', finished: '2026-12-09 11:00', notes: 'Blue version', links: ['Mood board (Dropbox)'],
-          answers: [{ field: 'Key visual', answer: 'kv.png, Google Drive' }, { field: 'Sizes', answer: [{ Size: 'A3', By: 'ALI BIN ABU' }] }, { field: 'Checked', answer: 'Yes' }, { field: 'Where', answer: 'Showroom, LRT' }] },
+          answers: [{ field: 'Key visual', answer: 'kv.png, Google Drive' }, { field: 'Sizes', answer: [{ Size: 'A3', By: 'ALI BIN ABU' }] }, { field: 'Checked', answer: 'Yes' }, { field: 'Paid post', answer: 'No' }, { field: 'Where', answer: 'Showroom, LRT' }] },
         { stage: 2, state: 'Waiting for approval', approval: 'Mei', days_late: 3, version: 2 },
       ],
       subtasks: [{ track_id: 'TSK-CAR-2612-009-S1', subtask: 'Thumbnail', stage: 'Final art', due: '2026-12-20', status: 'Delivered, waiting for its review', delivered: ['thumb.png'] }],

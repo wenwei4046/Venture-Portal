@@ -105,7 +105,7 @@ describe('My Space columns', () => {
       { assignee: AINA, title: 'Shot reference board', status: 'ready' },
       { assignee: AINA, title: 'Approved one', status: 'approved' },
     ])
-    const cols = plateColumns(board('2026-10-22', MEI, p))
+    const cols = cols_(board('2026-10-22', MEI, p))
     expect(titles(cols, 'delegated')).toEqual([
       'Storyboard sketch | In progress · due 25 Oct | none',
       'Shot reference board | Ready | review',
@@ -114,7 +114,7 @@ describe('My Space columns', () => {
     // A small task of its own: its card opens its own page.
     expect(cardHref(cols[1].cards[0])).toBe('/marketing/projects/MKT-CAR-2610-001-S1')
     // …and on Aina's side: hers to do, and the one she delivered, waiting for Mei.
-    const hers = plateColumns(board('2026-10-22', AINA, p))
+    const hers = cols_(board('2026-10-22', AINA, p))
     expect(titles(hers, 'turn')).toEqual(['Storyboard sketch | In progress | open'])
     expect(titles(hers, 'waiting')).toEqual(['Shot reference board | Waiting for Mei to review | open'])
     // Given to her and not accepted, then accepted and not begun.
@@ -122,6 +122,21 @@ describe('My Space columns', () => {
     const [given, accepted] = [fresh('todo'), fresh('working')]
     expect([titles(cols_(board('2026-10-22', AINA, given)), 'turn'), titles(cols_(board('2026-10-22', AINA, accepted)), 'turn')]).toEqual([['Thumbnail | Assigned | open'], ['Thumbnail | Pending | open']])
     expect(titles(cols_(board('2026-10-22', MEI, given)), 'delegated')).toEqual(['Thumbnail | Assigned · due 25 Oct | none'])
+  })
+
+  // 2026-12-27: it read *In progress*, *Assigned* or *Ready* here while the Work List said the same sub-task in red.
+  it('a subtask stands as the Work List says: late from 18:00 of its day, not accepted after four working hours, sent late is late', () => {
+    const at = (time: string, me: string, t: Record<string, unknown>) => {
+      const p = project([{ owner: MEI, status: 'accepted' }], {}, [{ assignee: AINA, title: 'Thumbnail', createdAt: '2026-10-22T01:00:00Z', ...t }])
+      return plateColumns(board('2026-10-22', me, p), me, new Date(`2026-10-22T${time}Z`)).flatMap(c => c.cards.filter(x => x.key.startsWith('sub:')).map(x => `${c.key} | ${x.label} | ${x.tone} | ${x.late}`))
+    }
+    const [today, sent] = [{ dueOn: '2026-10-22' }, { dueOn: '2026-10-20', status: 'ready' }]
+    expect([at('09:59:00', AINA, today), at('11:05:00', AINA, today)]).toEqual([['turn | In progress | waiting | 0'], ['turn | Overdue 1 day | red | 1']])
+    const given = { status: 'todo', startedAt: null, dueOn: '2026-10-28' }
+    expect([at('04:00:00', AINA, given), at('06:30:00', AINA, given), at('06:30:00', MEI, given)]).toEqual([
+      ['turn | Assigned | waiting | 0'], ['turn | Not accepted | red | 0'], ['delegated | Not accepted · due 28 Oct | red | 0'],
+    ])
+    expect([at('04:00:00', AINA, sent), at('04:00:00', MEI, sent)]).toEqual([['waiting | Overdue · Waiting for Mei to review | red | 2'], ['delegated | Overdue 2 days · Ready | red | 2']])
   })
 
   it('leaves out a paused project and a series pattern; a stage of theirs still ahead waits', () => {

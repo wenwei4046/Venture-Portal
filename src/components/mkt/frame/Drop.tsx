@@ -82,17 +82,30 @@ export const useDrop = () => useContext(DropContext)
 const FAR = 16
 const HOLD = 560
 
-/** Holds the list that is open. */
-export function DropHost({ children }: { children: ReactNode }) {
+/** Takes the answer back, where there is one: the last line of a list that picks one. */
+export const clearLine = (on: boolean, take: () => void): DropItem[] => (on ? [{ name: 'Clear', icon: 'x', gap: true, do: take }] : [])
+
+/** Holds the list that is open. `at`: the page it is on — another page, and it goes. */
+export function DropHost({ at, children }: { at?: string; children: ReactNode }) {
   const [open, setOpen] = useState<Open | null>(null)
+  const [page, setPage] = useState(at)
+  if (page !== at) {
+    setPage(at)
+    setOpen(null)
+  }
   const now = useRef<Open | null>(null)
   now.current = open
   const shut = useRef(false)
   useEffect(() => {
-    // Heard before the list's own ear closes it.
+    // Heard before the list's own ear closes it. A key pressed since is no part of that press.
     const press = () => { shut.current = !!now.current }
+    const key = () => { shut.current = false }
     document.addEventListener('pointerdown', press, true)
-    return () => document.removeEventListener('pointerdown', press, true)
+    document.addEventListener('keydown', key, true)
+    return () => {
+      document.removeEventListener('pointerdown', press, true)
+      document.removeEventListener('keydown', key, true)
+    }
   }, [])
   const close = useCallback((back = false) => {
     const by = now.current?.by
@@ -172,7 +185,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     const again = drawn.current && el.contains(document.activeElement)
     drawn.current = true
     if (!again) {
-      const on = el.querySelector<HTMLElement>('input, [aria-selected="true"], [aria-current]') ?? el.querySelector<HTMLElement>('[data-opt]:not(:disabled)') ?? el
+      const on = el.querySelector<HTMLElement>('input, [aria-selected="true"]:not(:disabled), [aria-current]') ?? el.querySelector<HTMLElement>('[data-opt]:not(:disabled), [data-day][tabindex="0"]') ?? el
       on.focus({ preventScroll: true })
       el.querySelector<HTMLElement>('[aria-selected="true"], [aria-current]')?.scrollIntoView?.({ block: 'nearest' })
     }

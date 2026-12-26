@@ -78,6 +78,10 @@ describe('a task under way', () => {
     expect(sentTo('mkt_subtask_add')).toEqual([{ p_project: TASK, p_title: 'Cut-out of the sofa', p_assignee: SITI, p_due: '2026-12-30', p_field: null }])
     await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2027-01-06' })).rejects.toThrow('from today to 2027-01-05, the stage’s own.')
     await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'me', due: '2026-12-30' })).rejects.toThrow('A subtask goes to somebody else on the team.')
+    // The stage's own day passed: today, as the page and the database take it.
+    stage = art({ dueOn: '2026-12-23' })
+    expect(await settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2026-12-26' })).toMatchObject({ due: '2026-12-26' })
+    await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2026-12-27' })).rejects.toThrow('due is today')
     for (const at of [{ status: 'review', ver: 1 }, { status: 'todo', startedAt: null }]) {
       stage = art(at)
       await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2026-12-30' })).rejects.toThrow('Final art takes a subtask once it is started, and until it is submitted.')

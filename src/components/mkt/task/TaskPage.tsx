@@ -30,7 +30,7 @@ import DayPick from '../frame/DayPick'
 import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon, type IconName } from '../frame/icons'
-import { MvWindow } from '../frame/Layer'
+import { Layer, MvWindow } from '../frame/Layer'
 import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
@@ -38,8 +38,9 @@ import { GONE } from '../work/gone'
 import Fields from './Fields'
 import { giveList, lineList } from './GiveSub'
 import Stage, { Mark, Record } from './Stage'
+import TaskFlowCelebration from './TaskFlowCelebration'
 import TaskMinutes from './TaskMinutes'
-import { useWork } from './useWork'
+import { UNSAVED, useWork } from './useWork'
 import t from './page.module.css'
 
 // One task on one page, one line from the first stage to the last (Marketing View v2, 2026-12-26 — note 06): what was handed
@@ -48,7 +49,6 @@ import t from './page.module.css'
 // log, who is told, Delete — stands behind the dots, and under a right click anywhere on the page.
 
 type Answered = { ok: true; page?: MktTaskPage | null } | { ok: false; reason: string }
-const UNSAVED = 'It could not be saved. Please try again.'
 /** After every day there is, as days are written. */
 const JUST_NOW = '9'
 /** Where the bar ends: a stage brought into view stands under it. */
@@ -85,10 +85,13 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     setPage(initial)
     setReadAt(at)
   }
-  /** The task as a change left it: newer than anything typed before. */
-  const show = (next: MktTaskPage) => {
+  // The last stage finished here: what its workflow plays then.
+  const [cheer, setCheer] = useState(false)
+  /** The task as a change left it: newer than anything typed before, unless it says when it was read. */
+  const show = (next: MktTaskPage, when = JUST_NOW) => {
+    if (next.project.finish && next.project.status === 'done' && page.project.status !== 'done') setCheer(true)
     setPage(next)
-    setReadAt(JUST_NOW)
+    setReadAt(when)
   }
   const [lists, setLists] = useState(firstLists)
   const [papers, setPapers] = useState(files)
@@ -132,6 +135,12 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     if (done) say(done)
     return true
   }
+  /** Sent once what is typed is kept — the buttons are off from the press on, so a second press sends nothing more. */
+  const runKept = async (send: () => Promise<Answered>, done?: string) => {
+    setBusy(true)
+    if (await work.flush()) await run(send, done)
+    else setBusy(false)
+  }
 
   // ── Where one stands on the page ──
   const scroller = useRef<HTMLDivElement>(null)
@@ -163,10 +172,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   }, [view, doc.at])
 
   // ── The buttons ──
-  const send = async (pick: string | null) => {
-    if (!(await work.flush())) return
-    await run(() => (doc.part ? deliverMktSubtask(doc.project, doc.part) : submitMktStage(doc.project, pick)))
-  }
+  const send = (pick: string | null) => runKept(() => (doc.part ? deliverMktSubtask(doc.project, doc.part) : submitMktStage(doc.project, pick)))
   const go = (e: SyntheticEvent<HTMLElement>) => {
     if (doc.act === 'accept' || doc.act === 'start') return void run(() => (doc.part ? takeMktSubtask(doc.project, doc.part, true) : startMktStage(doc.project)))
     if (asking) return void run(() => (doc.part ? reviewMktSubtask(doc.project, doc.part, false, why.trim()) : decideMktStage(doc.project, false, why.trim())))
@@ -184,11 +190,13 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   }
   const left = cur && doc.act === 'do' ? missingWork(cur.form, work.now, cur.sid) : []
   const out = cur?.subs.filter(u => u.stand.lane !== 'done') ?? []
-  const held = left.length ? `Fill in ${left.join(', ')}` : out.length ? `${out.map(u => u.name).join(', ')}: not back yet` : ''
+  const held = left.length ? `Fill in ${left.join(', ')}` : out.length ? `${out.map(u => u.name).join(', ')}: not back yet` : Object.values(work.sending)[0] ?? ''
 
   // ── Who, and by when ──
+  /** Whoever gave a sub-task: it is never passed to them. */
+  const giver = sub ? page.stages.find(s => s.idx === sub.stage)?.owner : null
   const people = (fits: (m: MktMate) => boolean = () => true): DropItem[] =>
-    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: !!doc.part && !m.login }))
+    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: !!doc.part && (!m.login || m.id === giver) }))
   const nameOf = (id: string) => mates.find(m => m.id === id)?.name ?? 'Somebody'
   const pickWho = (g: DocStage) => (e: SyntheticEvent<HTMLElement>) => choose(e, {
     label: 'Assignee', now: g.staff ?? '', items: people(), pick: v => {
@@ -225,11 +233,10 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     const due = cur?.day && cur.day > today ? cur.day : today
     return giveList({
       draft: { name: '', who: null, due }, field: field?.label ?? null, icon: field ? 'user' : 'plus', mates, owner: cur?.staff ?? null, today, until: cur?.day ? due : null, end,
-      create: d => void (async () => {
-        if (!d.who || !(await work.flush())) return
-        const name = field?.label ?? d.name.trim()
-        await run(() => addMktSubtask(doc.project, name, d.who as string, d.due, field?.label ?? null), `${name} → ${nameOf(d.who)}`)
-      })(),
+      create: ({ who, name: typed, due: by }) => {
+        const name = field?.label ?? typed.trim()
+        if (who) void runKept(() => addMktSubtask(doc.project, name, who, by, field?.label ?? null), `${name} → ${nameOf(who)}`)
+      },
     })
   }
 
@@ -340,8 +347,10 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     ...contents.map(x => ({ key: x.id, icon: 'cards' as const, name: x.title, title: [x.code, x.overall].join(', '), href: '/marketing/content' })),
   ]
 
-  const waiting = !doc.part && doc.at >= 0 && (doc.act === '' || doc.act === 'wait') && can.manage && !!cur && !series && p.status === 'active'
-    && !(doc.sent && cur.log.filter(l => l.look === 'now').every(l => l.pic))
+  /** Whom a nudge goes to: whoever has the stage, or has to say yes to it. Nobody before its day, nor the PIC. */
+  const waitsOn = doc.sent ? cur?.log.find(l => l.look === 'now' && l.seat?.staff)?.seat?.staff : cur?.staff
+  const waiting = !doc.part && doc.at >= 0 && (doc.act === '' || doc.act === 'wait') && can.manage && !series && p.status === 'active'
+    && !(p.startsOn && p.startsOn > today) && !!waitsOn && mates.find(m => m.id === waitsOn)?.login !== false
   const footOf = (g: DocStage) => {
     if (g.at !== 'now' || !(doc.act === 'do' || doc.act === 'ok' || doc.act === 'accept' || doc.act === 'start' || waiting)) return null
     return (
@@ -376,6 +385,12 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
             <Window name={page.minutes.title || page.minutes.template.name} close={() => setWin(null)}><TaskMinutes page={page} doc={page.minutes} can={can} onPage={x => x && show(x)} say={say} /></Window>
           ) : win === 'ads' && ads ? (
             <Window name="Ads report" close={() => setWin(null)}><AdsReport project={p.id} title={p.title} initial={ads} edit={can.edit} say={say} /></Window>
+          ) : null}
+          {cheer && p.finish ? (
+            <Layer>
+              <TaskFlowCelebration kind={p.finish.celebration} gif={p.finish.gifPath ? fileRoute('marketing', p.finish.gifPath) : null} category={p.wf?.category || p.title}
+                finished={null} team={[...new Set(doc.stages.flatMap(g => (g.staff ? [g.who] : [])))].join(', ')} onClose={() => setCheer(false)} />
+            </Layer>
           ) : null}
           {sheet ? <ProjectSheet project={p.id} track={p.trackId} title={p.title} page={page} tab={sheet} manage={can.manage} onClose={() => setSheet(null)} /> : null}
         </>

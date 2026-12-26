@@ -124,11 +124,12 @@ export default function MktShell({
   const role = me ? me.role || titleWords(me.title ?? '') || 'Marketing' : 'Marketing view'
 
   const { tabs, ...title } = mktTitle(pathname, search)
-  // The list a task is opened from: its ‹ leads back there, and that list's row stays lit.
+  // The list a task is opened from: its ‹ leads back there, and that list's row stays lit. New Task is no list: one just made
+  // there leads back to where New Task was opened.
   const [came, setCame] = useState<Came>(FROM_WORK)
   const task = mktTaskPage(pathname)
   useEffect(() => {
-    if (!task) setCame({ href: `${pathname}${query ? `?${query}` : ''}`, label: title.title, key: mktNavActive(pathname, new URLSearchParams(query)) })
+    if (!task && pathname !== '/marketing/new') setCame({ href: `${pathname}${query ? `?${query}` : ''}`, label: title.title, key: mktNavActive(pathname, new URLSearchParams(query)) })
   }, [task, pathname, query, title.title])
   // A company's own page is called by its name.
   const company = /^\/marketing\/subsidiaries\/([^/]+)$/.exec(pathname)?.[1]
@@ -161,7 +162,7 @@ export default function MktShell({
   return (
     <div className={`${MKT_GROUND} ${s.root}${folded ? ` ${s.folded}` : ''}`} style={ground.style} data-mkt-shell="" data-density={look.density} data-mv-room="">
       <GroundProvider value={ground}>
-        <DropHost>
+        <DropHost at={pathname}>
           <FrameProvider value={frame}>
             <div className="print:hidden contents">
               {panel === 'menu' ? <div className={s.dim} onClick={close} aria-hidden="true" /> : null}

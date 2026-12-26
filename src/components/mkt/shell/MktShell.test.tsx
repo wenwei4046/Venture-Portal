@@ -50,6 +50,7 @@ vi.mock('@/components/layout/ViewAsPersonPicker', () => ({ default: () => null }
 vi.mock('@/components/layout/ViewingAsBanner', () => ({ default: ({ name }: { name: string }) => <p>Viewing as {name}</p> }))
 vi.mock('@/components/layout/RouteFreshener', () => ({ default: () => null }))
 
+import { useFrame } from '../frame/Bar'
 import MktShell from './MktShell'
 import { flash, resetToast } from '@/components/hrv/toast'
 
@@ -71,7 +72,8 @@ const NOTICES = [
 ]
 
 function Page() {
-  return <p>{useFinView() ? 'in Finance’s view' : 'in Marketing’s'}</p>
+  const { came } = useFrame()
+  return <><p>{useFinView() ? 'in Finance’s view' : 'in Marketing’s'}</p><p data-testid="came">{came.label} {came.href}</p></>
 }
 const draw = (user: User = josiah()) =>
   render(<MktShell user={user} navUser={user} initialCollapsed={false} initialLook={DEFAULT_LOOK}><Page /></MktShell>)
@@ -111,6 +113,22 @@ describe('where a page stands', () => {
     draw()
     expect(screen.getByRole('main')).toHaveClass('sheet')
     expect(screen.queryByTestId('buddies')).toBeNull()
+  })
+
+  // 2026-12-27: a task just made was headed *New Task*, and its ‹ led back to the empty form.
+  it('a task’s ‹ leads to the list it was opened from; one just made, to where New Task was', () => {
+    nav.path = '/marketing/calendar'
+    const { rerender } = draw()
+    const go = (path: string) => {
+      nav.path = path
+      rerender(<MktShell user={josiah()} navUser={josiah()} initialCollapsed={false} initialLook={DEFAULT_LOOK}><Page /></MktShell>)
+      return screen.getByTestId('came').textContent
+    }
+    expect(go('/marketing/projects/TSK-CAR-2612-001')).toBe('Calendar /marketing/calendar')
+    go('/marketing/new')
+    expect(go('/marketing/projects/TSK-CAR-2612-002')).toBe('Calendar /marketing/calendar')
+    go('/marketing')
+    expect(go('/marketing/projects/TSK-CAR-2612-003')).toBe('My Space /marketing')
   })
 
   it('a company’s own page is called by its name', () => {

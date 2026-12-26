@@ -177,7 +177,7 @@ async function taskAnswer(page: MktTaskPage) {
     const v = work.vals[f.label]
     if (f.type === 'Table') return tableOf(team, [...(f.cols ?? []), ...extraColsOf(p, f)].map(c => c.name), tableRows(v))
     if (f.type === 'File') return [...work.files.filter(x => x.field === f.label).map(x => x.name), ...(typeof v === 'string' && v.trim() ? [linkWords({ url: v, label: '' })] : [])].join(', ')
-    return typeof v === 'boolean' ? (v ? 'Yes' : '') : cut(answerWords(v))
+    return typeof v === 'boolean' ? (v ? 'Yes' : 'No') : cut(answerWords(v))
   }
   const answersOf = (form: readonly FormField[], work: StageWork) => form.filter(f => f.type !== 'Note').flatMap(f => {
     const answer = answerOf(f, work)
