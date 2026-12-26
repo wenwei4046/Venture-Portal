@@ -176,7 +176,7 @@ export const REVENUE_APP: readonly PortalTool[] = [
       if (conts) {
         const { period, staff, figures } = await contsInsight(ctx, a, who, conts)
         const f = figures(staff ? [staff] : null), sellers = [...new Map(figures(null).orders.flatMap(o => o.holders).map(h => [h.id, h.name]))].map(([id, name]) => ({ name, f: figures([id]) }))
-        const totals = (x: typeof f) => ({ sales: r2(x.sales), sales_orders: x.orders.length, received: r2(x.received), 
+        const totals = (x: typeof f) => ({ sales: r2(x.sales), sales_orders: x.orders.length, received: r2(x.received),
           // Rules' own payment tranches (2026-12-26), else the ERP's 1st and last payment.
           ...(conts.tranches ? { first_tranche_in: x.first.orders.length, ...(x.last ? { last_tranche_in: x.last.orders.length } : {}) } : { first_payment_in: x.first.orders.length, paid_in_full: x.last?.orders.length ?? 0 }) })
         return {
