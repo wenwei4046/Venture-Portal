@@ -7,7 +7,7 @@ import { sampleMine } from '@/test/mkt-sample-claims'
 // 2026-12-27 — the desk the claims being written lie on (Marketing View v2, note 12): nothing typed is lost when a window closes,
 // a page is left, an answer is slow or never comes; nothing goes twice; and what one login types is nobody else's.
 
-const actions = vi.hoisted(() => ({ saveRequest: vi.fn(), cancelRequest: vi.fn() }))
+const actions = vi.hoisted(() => ({ saveRequest: vi.fn(), discardDraft: vi.fn() }))
 vi.mock('@/lib/payment-requests/actions', () => actions)
 const upload = vi.hoisted(() => ({ uploadRequestFile: vi.fn(), removeRequestUpload: vi.fn() }))
 vi.mock('@/lib/payment-requests/upload', () => upload)
@@ -32,7 +32,7 @@ beforeEach(() => {
   upload.uploadRequestFile.mockImplementation(async (f: File) => sent(f.name))
   upload.removeRequestUpload.mockResolvedValue(undefined)
   actions.saveRequest.mockImplementation(async (_, p: SavePayload, submit: boolean) => ({ ok: true, data: saved(p, submit) }))
-  actions.cancelRequest.mockImplementation(async (id: string) => ({ ok: true, data: { ...parseRequests(sampleMine())[0], id, status: 'cancelled' } }))
+  actions.discardDraft.mockImplementation(async (id: string) => ({ ok: true, data: { ...parseRequests(sampleMine())[0], id, status: 'cancelled' } }))
 })
 afterEach(() => clearDesk())
 const words = (id: string, description: string, amount = '10') => change(id, p => ({ ...p, draft: { ...p.draft, items: [{ description, amount }] } }))
@@ -157,6 +157,16 @@ describe('one that is a request already', () => {
     expect(await sendPaper(row().id)).toMatchObject({ ok: true })
     expect([asked(0)[1].seen, asked(1)[1].seen, asked(1)[1].items[0].description]).toEqual(['v0', undefined, 'Fuel alone'])
   })
+  it('sent meanwhile from another computer: said, as it stands now, and nothing of it waits here any more', async () => {
+    openPaper(row())
+    words(row().id, 'Fuel alone')
+    actions.saveRequest.mockResolvedValueOnce({ ok: false, reason: 'This request is with Finance.', now: { ...row(), status: 'with_finance' } })
+    expect(await closePaper(row().id)).toMatchObject({ ok: false, reason: 'This request is with Finance.', now: { status: 'with_finance' } })
+    expect(onDesk(row().id)).toBeUndefined()
+    const leaving = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(leaving)
+    expect(leaving.defaultPrevented).toBe(false)
+  })
   it('a file taken off is taken off there; one just put on is taken out of the bucket again', async () => {
     openPaper(row())
     const { id, files } = row()
@@ -171,7 +181,7 @@ describe('one that is a request already', () => {
   it('emptied and closed, or thrown away, the draft goes', async () => {
     openPaper(row())
     expect(await dropPaper(row().id)).toMatchObject({ ok: true, row: { status: 'cancelled' } })
-    expect(actions.cancelRequest).toHaveBeenCalledWith(row().id)
+    expect(actions.discardDraft).toHaveBeenCalledWith(row().id)
   })
   it('changed somewhere else and then thrown away: the one the database holds goes, not this paper alone', async () => {
     openPaper(row())
@@ -179,7 +189,7 @@ describe('one that is a request already', () => {
     actions.saveRequest.mockResolvedValueOnce({ ok: false, reason: 'It was changed somewhere else since you opened it.', stale: true })
     await closePaper(row().id)
     expect(await dropPaper(row().id)).toMatchObject({ ok: true, row: { status: 'cancelled' } })
-    expect(actions.cancelRequest).toHaveBeenCalledWith(row().id)
+    expect(actions.discardDraft).toHaveBeenCalledWith(row().id)
   })
   it('an answer lost, the next a no, then thrown away: whatever the first one made goes too', async () => {
     const id = freshPaper('claim')
@@ -188,7 +198,7 @@ describe('one that is a request already', () => {
     await sendPaper(id)
     await sendPaper(id)
     await dropPaper(id)
-    expect(actions.cancelRequest).toHaveBeenCalledWith(id)
+    expect(actions.discardDraft).toHaveBeenCalledWith(id)
   })
   it('one the database never had is thrown away here alone', async () => {
     const id = freshPaper('claim')
@@ -196,7 +206,7 @@ describe('one that is a request already', () => {
     actions.saveRequest.mockResolvedValueOnce({ ok: false, reason: 'At most thirty a day.' })
     await sendPaper(id)
     expect(await dropPaper(id)).toEqual({ ok: true, row: null })
-    expect(actions.cancelRequest).not.toHaveBeenCalled()
+    expect(actions.discardDraft).not.toHaveBeenCalled()
   })
   it('thrown away right after its window closed: what was on its way there is taken back too', async () => {
     const id = freshPaper('claim')
@@ -204,7 +214,7 @@ describe('one that is a request already', () => {
     const closing = closePaper(id)
     await dropPaper(id)
     await closing
-    expect(actions.cancelRequest).toHaveBeenCalledWith(id)
+    expect(actions.discardDraft).toHaveBeenCalledWith(id)
     expect(onDesk(id)).toBeUndefined()
   })
 })

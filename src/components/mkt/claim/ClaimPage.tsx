@@ -110,7 +110,10 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   const discard = (id: string) => {
     setGone(was => new Set(was).add(id))
     void dropPaper(id).then(r => {
-      if (r.ok) return r.row ? answer(id, { row: r.row }) : undefined
+      if (r.ok) {
+        if (r.row) answer(id, { row: r.row })
+        return r.row && standOf(r.row) ? tell('It was sent already') : undefined
+      }
       setGone(was => new Set([...was].filter(x => x !== id)))
       tell(r.reason)
     })
@@ -121,6 +124,10 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     const p = onDesk(id)
     if (p && !p.back && isUsed(p)) tell('Draft kept', () => discard(id), 'Discard')
     void closePaper(id).then(r => {
+      if (!r.ok && r.now) {
+        answer(id, { row: r.now })
+        return tell(r.reason)
+      }
       // It lies on the desk still, and on its tile.
       if (!r.ok) return here.current ? tell(`Not kept yet. ${r.reason}`, () => left(id), 'Try again') : flash('Not kept yet. It waits on Claim', FLASH_LONG)
       if (r.row) answer(id, { row: r.row })
@@ -181,7 +188,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   // ── Writing one ──
   const mayWrite = !!write && 'ctx' in write
   const drafts = (kind: RequestKind): { id: string; name: string; rm: number; day: string }[] => {
-    const held = [...desk.papers.values()].filter(p => p.draft.kind === kind && !p.back && isUsed(p) && !gone.has(p.id))
+    const held = [...desk.papers.values()].filter(p => p.draft.kind === kind && !p.back && isUsed(p) && !gone.has(p.id) && rows.every(r => r.id !== p.id || canEdit(r)))
     const kept = rows.filter(r => r.mine && r.status === 'draft' && r.kind === kind && !gone.has(r.id) && !desk.papers.has(r.id))
     return [
       ...held.map(p => ({ id: p.id, name: p.draft.items.map(i => i.description.trim()).filter(Boolean).join(', '), rm: paperTotal(p), day: '' })),
@@ -207,7 +214,12 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     mark(true)
     const r = await sendPaper(id)
     mark(false)
-    if (!r.ok) return tell(r.reason)
+    if (!r.ok) {
+      // Sent from somewhere else meanwhile: here it is.
+      if (r.now) answer(id, { row: r.now })
+      if (r.now && live.current?.id === id) goTo(standOf(r.now) ? { on: 'read', id } : null, !!standOf(r.now))
+      return tell(r.reason)
+    }
     if (!r.row) return
     const { row } = r
     answer(id, { row })
@@ -242,7 +254,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     router.refresh()
   }
   const at = () => new Date().toISOString()
-  const yes = (r: PaymentRequest) => act('yes', approveRequests([r.id]), () => decided(r, { status: 'with_finance', approvedAt: at(), approvedByName: me }, 'Approved. With Finance now'))
+  const yes = (r: PaymentRequest) => act('yes', approveRequests([r.id], { [r.id]: r.updatedAt }), () => decided(r, { status: 'with_finance', approvedAt: at(), approvedByName: me }, 'Approved. With Finance now'))
   const no = (r: PaymentRequest, why: string) =>
     act('no', sendBackRequests([r.id], why), () => decided(r, { status: 'rejected', rejectedStage: 'approval', rejectedAt: at(), rejectReason: why, rejectedByName: me }, `Sent back to ${senderOf(r, names)}`))
   const cancel = (r: PaymentRequest) => act('cancel', cancelRequest(r.id), row => {

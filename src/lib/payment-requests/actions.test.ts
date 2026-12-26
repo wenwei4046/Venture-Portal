@@ -9,7 +9,7 @@ vi.mock('@/lib/auth', () => ({ requireActionOn: mocks.requireActionOn, requireAu
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ rpc: mocks.rpc }) }))
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }))
 
-import { approveRequests, saveRequest, sendBackRequests } from './actions'
+import { approveRequests, discardDraft, saveRequest, sendBackRequests } from './actions'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -33,6 +33,19 @@ describe('approveRequests', () => {
     expect(await approveRequests([A])).toEqual({ ok: false, reason: 'A request is no longer waiting for your approval — reload and try again.' })
     expect(await approveRequests(['nope'])).toEqual({ ok: false, reason: 'Which requests? Reload the page and try again.' })
     expect(await approveRequests([])).toEqual({ ok: false, reason: 'Which requests? Reload the page and try again.' })
+  })
+
+  // 2026-12-27: sent back by one manager, changed and sent again, while the other had the old amount in front of them.
+  it('on the version that was read: another amount since is not approved unread', async () => {
+    const now = (updatedAt: string) => ({ data: { departmentName: 'Marketing', canApprove: true, approvers: [], requests: [{ id: A, status: 'pending_approval', kind: 'claim', updatedAt }] }, error: null })
+    mocks.rpc.mockImplementation(async (fn: string) => (fn === 'payment_requests_for_approval' ? now('v2') : { data: 1, error: null }))
+    expect(await approveRequests([A], { [A]: 'v1' })).toEqual({ ok: false, reason: 'It was changed since you opened it. Please read it again.', stale: true })
+    expect(mocks.rpc.mock.calls.map(c => c[0])).toEqual(['payment_requests_for_approval'])
+    expect(await approveRequests([A], { [A]: 'v2' })).toEqual({ ok: true, data: { approved: 1 } })
+    // One that is not there any more is the database's to refuse, in its words; a page that names no version asks nothing.
+    await approveRequests([B], { [B]: 'v1' })
+    await approveRequests([A])
+    expect(mocks.rpc.mock.calls.map(c => c[0])).toEqual(['payment_requests_for_approval', 'payment_requests_for_approval', 'payment_request_approve', 'payment_requests_for_approval', 'payment_request_approve', 'payment_request_approve'])
   })
 
   it('writes nothing while viewing as somebody', async () => {
@@ -68,5 +81,36 @@ describe('saveRequest', () => {
     expect(await saveRequest(A, said, true)).toEqual({ ok: false, reason: 'Add the receipt first.' })
     mocks.rpc.mockResolvedValue({ data: null, error: { code: '23505', message: 'duplicate key value violates …' } })
     expect(await saveRequest(A, said, true)).toEqual({ ok: false, reason: 'The request could not be saved. Please try again.' })
+  })
+  it('sent meanwhile from another computer: refused, and answered as it stands now', async () => {
+    const own = (status: string) => [{ id: B, status: 'draft', kind: 'claim', mine: true }, { id: A, status, kind: 'claim', mine: true, requestNo: 'PRQ-2612-0020' }]
+    let status = 'with_finance'
+    mocks.rpc.mockImplementation(async (fn: string) => (fn === 'my_payment_requests' ? { data: own(status), error: null } : { data: null, error: { code: '22023', message: 'This request is with Finance — it can no longer be changed. Cancel it to send another.' } }))
+    expect(await saveRequest(A, said, true)).toMatchObject({ ok: false, now: { id: A, status: 'with_finance', requestNo: 'PRQ-2612-0020' } })
+    // Another refusal of one that is still a draft says nothing of it.
+    status = 'draft'
+    expect('now' in (await saveRequest(A, said, true))).toBe(false)
+  })
+})
+
+describe('discardDraft', () => {
+  const list = (status: string) => mocks.rpc.mockImplementation(async (fn: string) => (fn === 'my_payment_requests' ? { data: [{ id: A, status, kind: 'claim' }], error: null } : { data: { id: A, status: 'cancelled', kind: 'claim' }, error: null }))
+  it('a draft goes; one that was sent since — from another window — stays sent, and is answered as it stands', async () => {
+    list('draft')
+    expect(await discardDraft(A)).toMatchObject({ ok: true, data: { status: 'cancelled' } })
+    expect(mocks.rpc).toHaveBeenCalledWith('payment_request_cancel', { p_request: A })
+    mocks.rpc.mockClear()
+    for (const status of ['pending_approval', 'with_finance', 'rejected']) {
+      list(status)
+      expect(await discardDraft(A)).toMatchObject({ ok: true, data: { status } })
+    }
+    expect(mocks.rpc).not.toHaveBeenCalledWith('payment_request_cancel', expect.anything())
+  })
+  it('one that is not there, and one while viewing as somebody: nothing goes', async () => {
+    list('draft')
+    expect((await discardDraft(B)).ok).toBe(false)
+    mocks.requireActionOn.mockResolvedValue({ id: 'sia', viewingAs: { id: 'x', name: 'X' } })
+    expect((await discardDraft(A)).ok).toBe(false)
+    expect(mocks.rpc).not.toHaveBeenCalledWith('payment_request_cancel', expect.anything())
   })
 })

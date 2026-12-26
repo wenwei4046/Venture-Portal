@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { blankPaper, isUsed, paperOf, paperPayload, paperWords, turned, type Paper, type PaperFile } from '@/lib/marketing/claim-form'
-import { cancelRequest, saveRequest } from '@/lib/payment-requests/actions'
+import { discardDraft, saveRequest } from '@/lib/payment-requests/actions'
 import { PR_BUCKET, PR_LIMITS, prContentType, prFileRefusal, type PaymentRequest, type RequestKind } from '@/lib/payment-requests/model'
 import { removeRequestUpload, uploadRequestFile } from '@/lib/payment-requests/upload'
 import { fileRoute } from '@/lib/storage/browser'
@@ -174,7 +174,8 @@ export function cutFile(id: string, key: string) {
 
 // ── Kept, sent, thrown away ─────────────────────────────────────────────────
 
-export type Saved = { ok: true; row: PaymentRequest | null } | { ok: false; reason: string }
+/** `now`: it can be written on no more, sent or cancelled from somewhere else — as it stands; its paper is gone. */
+export type Saved = { ok: true; row: PaymentRequest | null } | { ok: false; reason: string; now?: PaymentRequest }
 export const LOST = 'No answer. Please try again.'
 
 /** One save of a paper at a time, each on what the one before left. */
@@ -201,9 +202,10 @@ async function save(id: string, submit: boolean): Promise<Saved> {
   const p = desk.papers.get(id)
   const payload = p && paperPayload(p)
   if (!p || !payload) return { ok: true, row: null }
-  const r = await saveRequest(p.seen ? p.id : null, payload, submit).catch(() => { u.unsure = true; return { ok: false as const, reason: LOST, stale: undefined } })
+  const r = await saveRequest(p.seen ? p.id : null, payload, submit).catch(() => { u.unsure = true; return { ok: false as const, reason: LOST, stale: undefined, now: undefined } })
   if (!r.ok) {
-    if (!r.stale) return { ok: false, reason: r.reason }
+    if (r.now) forget(id)
+    if (!r.stale) return { ok: false, reason: r.reason, ...(r.now ? { now: r.now } : {}) }
     // Changed somewhere else since it was read: pressed again, what stands here goes over it.
     u.unsure = true
     change(id, x => ({ ...x, seen: null }))
@@ -248,7 +250,7 @@ export async function sendPaper(id: string): Promise<Saved> {
   return r
 }
 
-/** A draft nobody wants any more. */
+/** A draft nobody wants any more. The one that was sent meanwhile stays sent: answered as it stands. */
 export async function dropPaper(id: string): Promise<Saved> {
   const u = under.get(id)
   await u?.line
@@ -257,7 +259,7 @@ export async function dropPaper(id: string): Promise<Saved> {
   forget(id)
   // Never kept: there is nothing of it anywhere else.
   if (p && !p.seen && !u?.unsure) return { ok: true, row: null }
-  const r = await cancelRequest(id).catch(() => ({ ok: false as const, reason: LOST }))
+  const r = await discardDraft(id).catch(() => ({ ok: false as const, reason: LOST }))
   if (r.ok) return { ok: true, row: r.data }
   return u?.unsure ? { ok: true, row: null } : r
 }

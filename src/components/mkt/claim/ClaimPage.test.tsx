@@ -7,7 +7,7 @@ import { claimId, sampleClaimPage } from '@/test/mkt-sample-claims'
 // one beside its invoice, a yes and a no, one being written — and that nothing typed is lost, nothing goes twice, and what is
 // open stands in the address. The sums and the words are lib/marketing/claims.test.ts; the desk under it papers.test.ts.
 
-const actions = vi.hoisted(() => ({ saveRequest: vi.fn(), cancelRequest: vi.fn(), approveRequests: vi.fn(), sendBackRequests: vi.fn() }))
+const actions = vi.hoisted(() => ({ saveRequest: vi.fn(), cancelRequest: vi.fn(), discardDraft: vi.fn(), approveRequests: vi.fn(), sendBackRequests: vi.fn() }))
 vi.mock('@/lib/payment-requests/actions', () => actions)
 const upload = vi.hoisted(() => ({ uploadRequestFile: vi.fn(), removeRequestUpload: vi.fn() }))
 vi.mock('@/lib/payment-requests/upload', () => upload)
@@ -57,7 +57,7 @@ beforeEach(() => {
   upload.uploadRequestFile.mockImplementation(async (f: File) => ({ ok: true, file: { path: `me/1/${f.name}`, name: f.name, contentType: 'application/pdf', size: 9 } }))
   upload.removeRequestUpload.mockResolvedValue(undefined)
   actions.saveRequest.mockImplementation(async (_: string | null, p: SavePayload, submit: boolean) => ({ ok: true, data: saved(p, submit) }))
-  actions.cancelRequest.mockImplementation(async (id: string) => ({ ok: true, data: { ...(all.find(r => r.id === id) ?? all[0]), id, status: 'cancelled', updatedAt: '2026-12-24T19:00:00+08:00' } }))
+  for (const cancel of [actions.cancelRequest, actions.discardDraft]) cancel.mockImplementation(async (id: string) => ({ ok: true, data: { ...(all.find(r => r.id === id) ?? all[0]), id, status: 'cancelled', updatedAt: '2026-12-24T19:00:00+08:00' } }))
   actions.approveRequests.mockResolvedValue({ ok: true, data: { approved: 1 } })
   actions.sendBackRequests.mockResolvedValue({ ok: true, data: { sentBack: 1 } })
 })
@@ -221,7 +221,8 @@ describe('a yes, and a no', () => {
     expect(inWin('Approving')).toBeDisabled()
     await press(inWin('Approving'))
     await act(async () => { answer({ ok: true, data: { approved: 1 } }) })
-    expect(actions.approveRequests.mock.calls).toEqual([[[claimId('PRQ-2612-0018')]]])
+    // On the version that was read.
+    expect(actions.approveRequests.mock.calls).toEqual([[[claimId('PRQ-2612-0018')], { [claimId('PRQ-2612-0018')]: no('PRQ-2612-0018').updatedAt }]])
     expect([win(), said(), cards().slice(0, 2), heard.mock.calls.length]).toEqual([null, 'Approved. With Finance now', ['To approve: 19 16', 'With Finance: 18 17 15 13'], 1])
     window.removeEventListener('mkt:shell-reload', heard)
   })
@@ -448,7 +449,7 @@ describe('a draft', () => {
     expect(actions.saveRequest).toHaveBeenCalledTimes(1)
     await press(button('Discard'))
     await settle()
-    expect(actions.cancelRequest).toHaveBeenCalledWith(id)
+    expect(actions.discardDraft).toHaveBeenCalledWith(id)
     expect(tile('claim').querySelector('small')?.textContent).toBe('Paid to me')
   })
   it('blank, nothing is kept', async () => {
@@ -525,6 +526,40 @@ describe('a draft', () => {
     await press(inWin('Submit claim'))
     await settle()
     expect([asked(1)[1].seen, asked(1)[1].id, said()]).toEqual([undefined, draft.id, 'Claim sent to Finance'])
+  })
+})
+
+describe('sent from another computer while it lay open here', () => {
+  const draft: PaymentRequest = { ...no('PRQ-2612-0017'), status: 'draft', requestNo: null, submittedAt: null, updatedAt: '2026-12-24T10:00:00+08:00' }
+  const rows = all.map(r => (r.id === draft.id ? draft : r))
+  const sent = { ...no('PRQ-2612-0017'), updatedAt: '2026-12-24T18:30:00+08:00' }
+  it('Submit says so and shows it as it stands; no draft of it is left', async () => {
+    actions.saveRequest.mockResolvedValueOnce({ ok: false, reason: 'This request is with Finance — it can no longer be changed. Cancel it to send another.', now: sent })
+    draw({ rows }, { at: `?write=${draft.id}` })
+    await type(field('What for'), 'Fuel alone')
+    await press(inWin('Submit claim'))
+    await settle()
+    expect([said().slice(0, 28), win()?.getAttribute('aria-label'), window.location.search]).toEqual(['This request is with Finance', 'Fuel and toll, hall visit', `?open=${draft.id}`])
+    await press(inWin('Close'))
+    expect([tile('claim').querySelector('small')?.textContent, cards()[1]]).toEqual(['Paid to me', 'With Finance: 17 15 13'])
+  })
+  it('Discard never cancels it: it was sent already, and stands in the list', async () => {
+    actions.discardDraft.mockResolvedValueOnce({ ok: true, data: sent })
+    draw({ rows }, { at: `?write=${draft.id}` })
+    await press(inWin('Discard this draft'))
+    await press(menuItem('Discard it'))
+    await settle()
+    expect([win(), said(), cards()[1], actions.cancelRequest.mock.calls.length]).toEqual([null, 'It was sent already', 'With Finance: 17 15 13', 0])
+  })
+  it('the page read again, the paper that still lies here is no draft any more', async () => {
+    actions.saveRequest.mockResolvedValue({ ok: false, reason: 'No.' })
+    const { again } = draw({ rows }, { at: `?write=${draft.id}` })
+    await type(field('What for'), 'Fuel alone')
+    await press(inWin('Close'))
+    await settle()
+    expect(tile('claim').querySelector('small')?.textContent).toMatch(/^Draft/)
+    again({ rows: all.map(r => (r.id === draft.id ? sent : r)) })
+    expect(tile('claim').querySelector('small')?.textContent).toBe('Paid to me')
   })
 })
 
