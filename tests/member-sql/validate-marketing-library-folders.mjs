@@ -4,7 +4,7 @@
 // runs, twice. No live I/O.
 import { id, MAKER, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
 
-const m = await marketingDb({ until: '20261227050000' })
+const m = await marketingDb({ until: '20261227080000' })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
 // ── It starts from production's bodies (md5(prosrc) without \r, read 2026-12-27) ────────────────────────────────────
