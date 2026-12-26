@@ -16,12 +16,14 @@
 .see > :is(button, a):focus-visible { outline-color: rgb(var(--mv-white)); }
 .see > :is(button, a) > svg { width: 20px; height: 20px; }
 .x { right: 16px; top: 16px; }
-.dl { right: 68px; top: 16px; }
-.out { right: 120px; top: 16px; }
+.dl { right: 16px; top: 68px; }
+.out { right: 16px; top: 120px; }
 .left { left: 16px; top: calc(50% - 22px); }
 .right { right: 16px; top: calc(50% - 22px); }
 @media (max-width: 640px) {
   .see { padding: 72px 12px 64px; }
   .left, .right { top: auto; bottom: 10px; }
+  .dl { right: 68px; top: 16px; }
+  .out { right: 120px; top: 16px; }
   .see > small { left: 68px; right: 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

@@ -24,8 +24,8 @@ const UNSENT = 'It could not be sent. Please try again.'
 const NEAR = 20_000
 const FAR = 60_000
 
-/** On its way: it stands in its conversation meanwhile. */
-interface Sending { page: string; thread: string; spot: TalkSpot | null; say: TalkSay }
+/** On its way: it stands in its conversation meanwhile, or — a new one, or one that was taken back since — where that stands. */
+interface Sending { page: string; thread: string; spot: TalkSpot; say: TalkSay }
 
 /** A page's conversations with what is still on its way. */
 function withSending(read: TalkDoc | null, sending: readonly Sending[]): TalkDoc | null {
@@ -36,7 +36,7 @@ function withSending(read: TalkDoc | null, sending: readonly Sending[]): TalkDoc
     const was = threads.find(t => t.id === s.thread)
     if (was?.says.some(m => m.id === s.say.id)) continue
     const now: TalkThread = was ? { ...was, doneAt: null, doneBy: null, says: [...was.says, s.say] }
-      : { ...(s.spot ?? WHOLE), id: s.thread, gone: null, doneAt: null, doneBy: null, fresh: false, says: [s.say] }
+      : { ...s.spot, id: s.thread, gone: null, doneAt: null, doneBy: null, fresh: false, says: [s.say] }
     threads = [now, ...threads.filter(t => t !== was)]
   }
   return { ...doc, threads }
@@ -175,7 +175,10 @@ export default function Talk({ page = null, first = null, start = null, children
     if (key) void load(key)
   }, [markRead, load])
   /** Somebody else took back all that was said in it: the window stays, with what is being typed. */
-  const gone = !!open && 'id' in open && !!doc && !doc.threads.some(t => t.id === open.id)
+  const stands = open && 'id' in open ? doc?.threads.find(t => t.id === open.id) : undefined
+  const gone = !!open && 'id' in open && !!doc && !stands
+  const stood = useRef(WHOLE)
+  if (stands) stood.current = { part: stands.part, name: stands.name, x: stands.x, y: stands.y, quote: stands.quote }
   /** Off it goes; false: it stays where it was typed. */
   const send = (words: string, draft: string): boolean => {
     if (!open) return false
@@ -194,7 +197,7 @@ export default function Talk({ page = null, first = null, start = null, children
     const people = doc?.people ?? []
     const spot = 'id' in open ? null : fresh ? { part: fresh.part, name: fresh.name, x: fresh.x, y: fresh.y, quote: fresh.quote } : WHOLE
     const mine: TalkSay = { id: before?.say ?? crypto.randomUUID(), by: doc?.me ?? null, who: people.find(p => p.id === doc?.me)?.name ?? 'Me', mine: true, body: words, names: namedIn(words, people), at: new Date().toISOString() }
-    const item: Sending = { page: key, thread, spot, say: mine }
+    const item: Sending = { page: key, thread, spot: spot ?? stood.current, say: mine }
     const was = open
     setSending(l => [...l, item])
     if (!('id' in open)) setOpen({ id: thread, from: fresh?.anchor })
@@ -255,7 +258,7 @@ export default function Talk({ page = null, first = null, start = null, children
   // ── The parts that are on the page ──
   const parts = useRef(new Map<string, number>())
   const [drawn, setDrawn] = useState(0)
-  const stands = useCallback((part: string) => {
+  const standing = useCallback((part: string) => {
     const all = parts.current
     all.set(part, (all.get(part) ?? 0) + 1)
     setDrawn(n => n + 1)
@@ -333,13 +336,13 @@ export default function Talk({ page = null, first = null, start = null, children
           x: spot?.x ?? null, y: spot?.y ?? null, anchor: anchorOn(on, at), large: !!el.closest('[data-see]'),
         })] : []),
         ...(at.words ? [{ name: 'Copy', icon: 'copy' as const, do: () => void copy(at.words).then(() => say('Copied'), () => undefined) }] : []),
-        ...(file ? [{ name: 'Open original', icon: 'out' as const, gap: true, do: () => openFile(file.href) }, { name: 'Download', icon: 'dl' as const, do: () => saveFile(file.href, file.name) }] : []),
+        ...(file ? [{ name: 'Open original', icon: 'open' as const, gap: true, do: () => openFile(file.href) }, { name: 'Download', icon: 'dl' as const, do: () => saveFile(file.href, file.name) }] : []),
         ...(link ? [{ name: 'Copy link', icon: 'link' as const, do: () => void copy(link.href).then(() => say('Copied'), () => say(link.href)) }] : []),
       ]
       return lines.map((o, i) => (i ? o : { ...o, gap: false }))
     }
     return {
-      uid, show, stands,
+      uid, show, stands: standing,
       menu: (el, at, own) => {
         const mine = items(el, at)
         if (!mine.length) return own
@@ -349,7 +352,7 @@ export default function Talk({ page = null, first = null, start = null, children
       },
       row: (el, at, of) => (onlyLooking() ? [] : [comment({ ...WHOLE, page: of.code, title: of.name, to: '', anchor: anchorOn(el, at), large: false })]),
     }
-  }, [uid, show, stands, load, say])
+  }, [uid, show, standing, load, say])
   const state = useMemo<TalkState>(() => ({ doc, by, open }), [doc, by, open])
 
   return (

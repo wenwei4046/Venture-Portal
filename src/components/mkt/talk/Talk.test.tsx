@@ -87,6 +87,8 @@ const type = (words: string, at = words.length) => {
   return box
 }
 const flush = () => act(async () => { await new Promise(r => setTimeout(r, 0)) })
+/** One comes back to the page: it is read again. */
+const again = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); await new Promise(r => setTimeout(r, 0)) })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -220,8 +222,7 @@ describe('a conversation', () => {
     expect(within(window_()).getByText('And the price?')).toBeInTheDocument()
     expect(reads()).toEqual([[id(101)]])
     more(5, 'RM 500?')
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
-    await flush()
+    await again()
     expect(within(window_()).getByText('RM 500?')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Siti: RM 500?' }).className).toMatch(/new/)
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -234,14 +235,17 @@ describe('a conversation', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
     type('Yes, and the')
     page = row([])
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
-    await flush()
+    await again()
     expect(within(window_()).getByText('This comment was deleted')).toBeInTheDocument()
     expect(within(window_()).getByText('Artwork')).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Reply' })).toHaveValue('Yes, and the')
     page = row([t1({ says: [], fresh: false })])
     fireEvent.keyDown(type('Yes, and the price'), { key: 'Enter' })
+    // On its way too it is on its photo, which is lit; not on the page as a whole.
+    const lit = () => [...document.querySelectorAll('[data-lit]')].map(x => x.getAttribute('data-testid'))
+    expect([lit(), screen.getByTestId('shot').contains(screen.getByRole('button', { name: 'Rachel: Yes, and the price' }))]).toEqual([['shot'], true])
     await flush()
+    expect(lit()).toEqual(['shot'])
     expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ do: 'say', thread: T1, body: 'Yes, and the price' }))
     expect(screen.queryByText('This comment was deleted')).toBeNull()
     expect(within(window_()).getAllByRole('listitem')).toHaveLength(1)

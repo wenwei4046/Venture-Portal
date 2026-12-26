@@ -62,7 +62,7 @@ export default function See({ list, at, onAt, onClose, over, hands }: {
         {x.file ? (
           <>
             <a className={s.dl} href={savedAs(x.file, x.name)} download={x.name} title="Download" aria-label="Download"><Icon name="dl" /></a>
-            <a className={s.out} href={x.file} target="_blank" rel="noreferrer" title="Open original" aria-label="Open original"><Icon name="out" /></a>
+            <a className={s.out} href={x.file} target="_blank" rel="noreferrer" title="Open original" aria-label="Open original"><Icon name="open" /></a>
           </>
         ) : null}
         <button type="button" className={s.x} title="Close" aria-label="Close" onClick={onClose}><Icon name="x" /></button>

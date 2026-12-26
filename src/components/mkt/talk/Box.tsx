@@ -214,7 +214,7 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
     }
   }, [place, look])
   // Its part is lit while it stands open.
-  const stood = !!t
+  const stood = t?.part ?? ''
   useEffect(() => {
     if (all) return
     const { el } = by()
