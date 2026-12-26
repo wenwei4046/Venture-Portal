@@ -75,7 +75,7 @@ export function previewDoc(d: FlowDoc, look: Look, nameOf: (id: string) => strin
   return {
     key: `${cur?.sid ?? 'done'}:${eye}`, project: '', part: null, code: '', name: task?.name ?? '', brief: task?.brief ?? '', due: days.at(-1) ?? '',
     stand: standOf({ lane, part: at / Math.max(1, d.stages.length) }, new Date(0)), over: null, at, act: !cur ? '' : sent ? 'ok' : 'do', sent, asked: null, stages,
-    go: { says, stamp: sent || !!first, pick: null }, back: null, splits: false,
+    go: { says, stamp: sent || !!first, pick: null }, back: null, splits: false, rings: false,
   }
 }
 

@@ -9,7 +9,7 @@ import { pushSoon } from '@/lib/push/outbox'
 import { createClient } from '@/lib/supabase/server'
 import { correctionOk, projectLogFromRow, type ProjectLog } from './audit'
 import { billingFromRow, clientBillFromRow, type BillingPage } from './billing'
-import { subFromRow, type MktSub } from './board'
+import { subFromRow, type MktSub, type StageAt } from './board'
 import { metaAdInsights, type MetaFig } from '@/lib/member/crm-ad-names-meta'
 import {
   adsPageFromRow, adsPatchOf, adsPeriod, adsValuesOf, choicesFromRow, crmFromRow, metaSum, type AdsChoice, type AdsCrm, type AdsMeta,
@@ -53,6 +53,12 @@ export type Done<T = object> = ({ ok: true } & T) | { ok: false; reason: string 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 const words = (error: { message?: string } | null, fallback: string) => (error?.message?.trim() ? error.message.trim() : fallback)
+/** A step says which stage it is for — the one its screen showed: handed on by then, nothing is done (mkt_stage_step). A screen
+ * that does not say means whatever is in hand, as before. */
+const HANDED_ON = 'That stage was handed on. Look at it again.'
+const isAt = (at: StageAt) => [at.stage, at.ver, at.level ?? 0].every(n => Number.isInteger(n) && n >= 0)
+const meant = (project: string, step: 'accept' | 'start' | 'submit' | 'approve' | 'changes', at: StageAt) =>
+  ({ p_project: project, p_step: step, p_stage: at.stage, p_ver: at.ver, p_level: at.level })
 /** Where asking again is safe — a save has its key, a task what it is made from —, no answer is thrown as none, and the page asks
  * again. */
 function heard(error: { message?: string; code?: string } | null) {
@@ -182,22 +188,24 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
 }
 
 /** Accept the stage that is yours. */
-export async function acceptMktStage(project: string): Promise<Done<{ page: MktTaskPage | null }>> {
+export async function acceptMktStage(project: string, at?: StageAt | null): Promise<Done<{ page: MktTaskPage | null }>> {
   await requireActionOn(['/marketing', '/marketing/projects/[id]'], 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   const db = await client()
-  const { error } = await db.rpc('mkt_stage_accept', { p_project: project })
+  if (at && !isAt(at)) return { ok: false, reason: HANDED_ON }
+  const { error } = at ? await db.rpc('mkt_stage_step', meant(project, 'accept', at)) : await db.rpc('mkt_stage_accept', { p_project: project })
   if (error) return { ok: false, reason: words(error, 'The stage could not be accepted. Please try again.') }
   freshen()
   return { ok: true, page: await fresh(db, project) }
 }
 
 /** Start the stage that is yours: it is on the way from now — accepted with it, when it was not yet. */
-export async function startMktStage(project: string): Promise<Done<{ page: MktTaskPage | null }>> {
+export async function startMktStage(project: string, at?: StageAt | null): Promise<Done<{ page: MktTaskPage | null }>> {
   await requireActionOn(['/marketing', '/marketing/projects/[id]'], 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   const db = await client()
-  const { error } = await db.rpc('mkt_stage_start', { p_project: project })
+  if (at && !isAt(at)) return { ok: false, reason: HANDED_ON }
+  const { error } = at ? await db.rpc('mkt_stage_step', meant(project, 'start', at)) : await db.rpc('mkt_stage_start', { p_project: project })
   if (error) return { ok: false, reason: words(error, 'The stage could not be started. Please try again.') }
   freshen()
   return { ok: true, page: await fresh(db, project) }
@@ -278,12 +286,13 @@ export async function saveMktStageFiles(project: string, stage: number, files: L
 }
 
 /** Hand your stage on: to its approver, or — none — completed. `pick`: who takes the next stage, when it is yours to pick. */
-export async function submitMktStage(project: string, pick?: string | null): Promise<Done<{ page: MktTaskPage | null }>> {
+export async function submitMktStage(project: string, pick?: string | null, at?: StageAt | null): Promise<Done<{ page: MktTaskPage | null }>> {
   await requireActionOn(['/marketing', '/marketing/projects/[id]'], 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   if (pick != null && !isId(pick)) return { ok: false, reason: 'Pick who takes the next stage.' }
   const db = await client()
-  const { error } = await db.rpc('mkt_stage_submit', { p_project: project, p_pick: pick ?? null })
+  if (at && !isAt(at)) return { ok: false, reason: HANDED_ON }
+  const { error } = at ? await db.rpc('mkt_stage_step', { ...meant(project, 'submit', at), p_pick: pick ?? null }) : await db.rpc('mkt_stage_submit', { p_project: project, p_pick: pick ?? null })
   if (error) return { ok: false, reason: words(error, 'The stage could not be handed on. Please try again.') }
   freshen()
   return { ok: true, page: await fresh(db, project) }
@@ -292,11 +301,13 @@ export async function submitMktStage(project: string, pick?: string | null): Pro
 /** The approver's answer: approve, or request changes with a reason. Somebody named on the level decides — Marketing ·
  * Approve, or Edit (the team's: anybody may be named an approver since 2026-11-14 — the user: "被选上当审批人就能审");
  * mkt_stage_decide asks the same and that the level waits for them. */
-export async function decideMktStage(project: string, approve: boolean, reason?: string): Promise<Done<{ page: MktTaskPage | null }>> {
+export async function decideMktStage(project: string, approve: boolean, reason?: string, at?: StageAt | null): Promise<Done<{ page: MktTaskPage | null }>> {
   await requireAnyActionOn('/marketing/projects/[id]', ['marketing', 'approve'], ['marketing', 'edit'])
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   const db = await client()
-  const { error } = await db.rpc('mkt_stage_decide', { p_project: project, p_approve: approve === true, p_reason: reason ?? null })
+  if (at && !isAt(at)) return { ok: false, reason: HANDED_ON }
+  const { error } = at ? await db.rpc('mkt_stage_step', { ...meant(project, approve === true ? 'approve' : 'changes', at), p_reason: reason ?? null })
+    : await db.rpc('mkt_stage_decide', { p_project: project, p_approve: approve === true, p_reason: reason ?? null })
   if (error) return { ok: false, reason: words(error, 'The answer could not be saved. Please try again.') }
   freshen()
   return { ok: true, page: await fresh(db, project) }

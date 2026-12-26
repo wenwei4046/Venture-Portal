@@ -3,7 +3,7 @@
 // them — or by the week it was accepted for. A month at a time, so that what is done does not pile up. What each task is comes
 // from the server (space-tasks.ts); the page reckons its lanes, its words and its next step here, and again every minute. Pure.
 
-import { addDays, addMonths, mondayOf, MONTH_NAMES, shortDay, WEEKDAYS, weekdayOf } from './board'
+import { addDays, addMonths, mondayOf, MONTH_NAMES, shortDay, WEEKDAYS, weekdayOf, type StageAt } from './board'
 import { PIC_ID } from './flow'
 import { standOf, type Lane, type Stand } from './stand'
 import { stampWords, type WorkRow } from './work-list'
@@ -51,6 +51,8 @@ export interface SpaceTask {
   /** Who has to say yes now (staff ids, 'pic'), and at which level; none while somebody works on it. */
   waits: string[]
   level: number
+  /** Which version of the stage it is: one more each time it is handed in. */
+  ver: number
   /** Since when it is with whoever has it, and since when what was handed in waits. */
   came: string | null
   sent: string | null
@@ -441,6 +443,13 @@ export function lineOf(t: SpaceTask, faces: Faces, now: Date): { sub: string; wh
 /** Late, or not accepted: what a shut lane says of itself. */
 export const badOf = (list: readonly SpaceTask[], now: Date) => list.filter(t => standNow(t, now).sign === 'late').length
 
+/** How a task stands, in one word: every step changes it, and nothing else does. */
+export const stateOf = (t: SpaceTask) => [t.at, t.lane, t.ver, t.level, t.waits.join('+'), t.stages[t.at]?.who ?? '', t.done ? 'done' : ''].join('|')
+/** Its last nudge, the same way. */
+export const nudgeOf = (t: SpaceTask) => t.nudge?.at ?? ''
+/** The stage its card shows: what a step on it is meant for. */
+export const seenAt = (t: SpaceTask): StageAt => ({ stage: t.row.idx, ver: t.ver, level: t.level })
+
 // ── A step ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Who looks: their staff id, what they may do, and whether the space is their own. */
@@ -485,14 +494,14 @@ export function stepOn(t: SpaceTask, what: SpaceStep, me: string, at: string, pi
   const had = { ...t, had: true, nudge: null, from: null, missing: [], open: 0 }
   const s = t.stages[t.at]
   const level = s.yes.findIndex(l => l.length > 0)
-  if (level >= 0) return { ...had, lane: 'ok', waits: s.yes[level], level, sent: at }
+  if (level >= 0) return { ...had, lane: 'ok', waits: s.yes[level], level, ver: t.ver + 1, sent: at }
   const stages = t.stages.map((x, i) => (i === t.at ? { ...x, doneAt: at } : pick && i === t.at + 1 ? { ...x, who: pick } : x))
   const next = stages[t.at + 1]
   if (!next) return { ...had, stages, done: at, lane: 'done' }
   // A sub-task goes to whoever gave it, for their yes.
   if (next.review) return { ...had, stages, at: t.at + 1, lane: 'ok', waits: next.who ? [next.who] : [], level: 0, sent: at }
   return {
-    ...had, stages, at: t.at + 1, came: at, sent: null,
+    ...had, row: { ...t.row, idx: t.row.idx + 1, staff: next.who }, stages, at: t.at + 1, ver: 0, level: 0, came: at, sent: null,
     // The same person's next stage begins at once; what it asks for is not known yet.
     ...(next.who === me ? { lane: 'way' as const, missing: ['…'] } : { lane: 'new' as const }),
   }

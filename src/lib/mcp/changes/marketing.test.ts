@@ -121,7 +121,8 @@ describe('a task under way', () => {
     const { s, words } = await card('decide_marketing_stage', { task: TRACK, decision: 'ask_for_changes', reason: 'Bigger logo' })
     expect(words).toBe(`Ask for changes to Final art\nTask: ${TRACK} · Raya visual\nDone by: ALI BIN ABU\nVersion: v2\nFiles: raya.png\nLinks: Canva (canva.com)\nNotes: Blue one\nChanges: Bigger logo\nALI BIN ABU is told.`)
     await run('decide_marketing_stage', s)
-    expect(sentTo('mkt_stage_decide')).toEqual([{ p_project: TASK, p_approve: false, p_reason: 'Bigger logo' }])
+    // For the version that was shown: a newer one by then is refused.
+    expect(sentTo('mkt_stage_step')).toEqual([{ p_project: TASK, p_step: 'changes', p_stage: 0, p_ver: 2, p_level: null, p_reason: 'Bigger logo' }])
     await expect(settle('decide_marketing_stage', { task: TRACK, decision: 'ask_for_changes' })).rejects.toThrow('Give reason: what to change.')
     // Its changes go back to the stage before: whoever did that one is told.
     before = [art({ name: 'Copy', owner: SITI, status: 'done' })]

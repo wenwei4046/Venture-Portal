@@ -126,6 +126,14 @@ export interface MktStage {
   doneAt: string | null
 }
 
+/** A stage as a screen showed it: its number, its version, the approval it waited for (null: whichever). A step meant for
+ * another one by now is refused (`mkt_stage_step`, mig 20261227020000). */
+export interface StageAt {
+  stage: number
+  ver: number
+  level: number | null
+}
+
 /** A file a subtask's delivery holds — sent to the bucket under subtask/ (mig 20261025101000). */
 export interface MktDeliveryFile {
   path: string
@@ -167,6 +175,8 @@ export interface MktSubtask {
   /** When it was last sent, and which version that was. */
   sentAt: string | null
   v: number
+  /** When it was approved. */
+  okAt?: string | null
 }
 
 export interface MktHoliday {
@@ -403,6 +413,8 @@ export function subtaskFromRow(t: Record<string, unknown>): MktSubtask {
     startedAt: strOrNull(t.startedAt),
     sentAt: strOrNull(t.sentAt) ?? delivery?.at ?? null,
     v: Math.max(0, int(t.v, delivery?.v ?? 0)),
+    // Its approval is the last thing written on it.
+    ...(t.status === 'approved' && t.updatedAt ? { okAt: strOrNull(t.updatedAt) } : {}),
   }
 }
 

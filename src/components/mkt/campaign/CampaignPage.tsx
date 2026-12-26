@@ -174,7 +174,7 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
           {lines.map(l => (
             <CampTask
               key={l.id} line={l} open={opened.open.includes(l.id)} read={opened.readOf(l.id)} can={can} mates={mates} scroller={scroller}
-              onFlip={() => opened.flip(l.id)} onWarm={() => opened.warm(l.id)} onPage={onTask}
+              onFlip={() => opened.flip(l.id)} onWarm={() => opened.warm(l.id)} onPage={onTask} onAgain={() => opened.again(l.id)}
             />
           ))}
           {mayLink ? <button type="button" className={s.addTask} aria-haspopup="menu" onClick={e => choose(e, tasks())}><Icon name="plus" />Task</button> : null}
