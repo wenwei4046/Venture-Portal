@@ -151,5 +151,11 @@ describe('what makes them move', () => {
     expect(box.style.paddingBottom).toBe(`${HEADS + 8}px`)
     corner?.stop()
     expect(box.style.paddingBottom).toBe('8px')
+    // One that ends in an empty foot of its own (New Task's preview, Tracking's side) has its room already.
+    const real = window.getComputedStyle
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, part) => (el === box && part === '::after' ? { height: '72px' } as CSSStyleDeclaration : real.call(window, el, part)))
+    await start()
+    expect(box.style.paddingBottom).toBe('8px')
+    vi.restoreAllMocks()
   })
 })

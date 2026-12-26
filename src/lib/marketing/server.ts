@@ -25,7 +25,7 @@ import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceCountsFromRow, replacePlacesFromRow, type ReplaceCount, type ReplacePlaces } from './replace'
 import { buddyFromRow, type BuddyData } from './buddy/data'
 import { homesOf, type Homes } from './home/room'
-import { lobbyFromRow, spaceFromRow, trophiesFromRow, visitFromRow, type LobbyMate, type Space, type TrophyStats, type Visit } from './space'
+import { lobbyFromRow, spaceFromRow, trophiesFromRow, type LobbyMate, type Space, type TrophyStats } from './space'
 import { spaceWorkFromRow, type SpaceWork } from './space-tasks'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
 import { runsAsked, trackingFromRow, trackRuns, type Tracking, type TrackRuns } from './tracking'
@@ -335,14 +335,6 @@ export async function readLobby(): Promise<LobbyMate[]> {
   const { data, error } = await db.rpc('mkt_lobby')
   if (error) throw new Error(error.message)
   return lobbyFromRow(data)
-}
-
-/** A teammate's space for a visit (⑦-4): null for anybody off the roster or without a login. */
-export async function readVisit(staff: string): Promise<Visit | null> {
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_space_of', { p_staff: staff })
-  if (error) throw new Error(error.message)
-  return visitFromRow(data)
 }
 
 /** Everybody's homes (27 Dec 2026, mig 20261227130000): one's own — its room, its models with their files, its trophies this

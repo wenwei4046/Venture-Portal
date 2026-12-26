@@ -96,7 +96,7 @@ export function keepCorner(host: CornerHost): Corner {
     if (next === 'away') host.hush()
   }
   /** A box that scrolls by itself under them ends a little higher, so its last line is never behind them. The page's own
-   * scroller has its room already (frame.module.css). */
+   * scroller has its room already (frame.module.css), and so has a box that ends in an empty foot of its own (`::after`). */
   function pad(from: Element | undefined) {
     let el = from as HTMLElement | null | undefined
     while (el && !el.matches(GROUND)) {
@@ -104,7 +104,7 @@ export function keepCorner(host: CornerHost): Corner {
       if (/auto|scroll/.test(c.overflowY) && el.scrollHeight - (el === padded ? HEADS : 0) > el.clientHeight + 4) break
       el = el.parentElement
     }
-    if (!el || el.matches(GROUND) || el.hasAttribute('data-mv-scroll')) el = null
+    if (!el || el.matches(GROUND) || el.hasAttribute('data-mv-scroll') || parseFloat(getComputedStyle(el, '::after').height) >= HEADS) el = null
     if (el === padded) return
     if (padded) padded.style.paddingBottom = was
     padded = el ?? null

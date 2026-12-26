@@ -344,7 +344,6 @@ const FOOD_OF: Record<BuddyTask['kind'], FoodKind[]> = {
   meet: [],
 }
 export const FOODS: readonly FoodKind[] = ['toast', 'popcorn', 'icecream', 'boba', 'cake', 'durian']
-export const FOOD_EMOJI: Record<FoodKind, string> = { toast: '🍞', popcorn: '🍿', icecream: '🍦', boba: '🧋', cake: '🍰', durian: '🥭' }
 /** Everyone eats everything; two of them love each. */
 export const LOVES: Record<BuddyKind, FoodKind> = {
   rat: 'toast',

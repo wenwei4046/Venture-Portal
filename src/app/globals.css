@@ -7911,30 +7911,16 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   /* The Library's six categories (`Library.dc.html`). */
   --mk-cat-brand: oklch(0.55 0.12 300); --mk-cat-product: oklch(0.50 0.08 175); --mk-cat-photo: oklch(0.58 0.12 50);
   --mk-cat-video: oklch(0.48 0.04 240); --mk-cat-content: oklch(0.62 0.10 80); --mk-cat-minutes: oklch(0.55 0.01 60);
-  /* A card just put on somebody's plate; My Space's first cover. */
+  /* A card just put on somebody's plate. */
   --mk-new-bg: 255 251 244; --mk-new-line: 214 180 140;
-  --mk-cover: linear-gradient(135deg, oklch(0.86 0.07 60), oklch(0.84 0.07 20) 50%, oklch(0.82 0.06 330));
-  /* My Space's own look (⑦-1, `My Space Bento.dc.html`): the board's five backgrounds, the five accents (lettering on
-     an accent: dark on orange, white on the rest), the four covers and the Notes tile. */
-  --mk-sp-linen: 246 244 240; --mk-sp-mint: 238 246 241; --mk-sp-lilac: 243 240 248; --mk-sp-sand: 244 233 218; --mk-sp-white: 255 255 255;
-  --mk-sp-orange: #EC9B55; --mk-sp-walnut: rgb(90 62 43); --mk-sp-blue: oklch(0.52 0.12 235); --mk-sp-green: oklch(0.52 0.13 150);
-  --mk-sp-pink: oklch(0.55 0.15 350);
+  /* My Space on the phone app (⑦-1): its four covers, a tint, its accent; the lobby. */
+  --mk-sp-lilac: 243 240 248; --mk-sp-orange: #EC9B55;
   --mk-sp-cover-0: linear-gradient(135deg, oklch(0.86 0.07 60), oklch(0.84 0.07 20) 50%, oklch(0.82 0.06 330));
   --mk-sp-cover-1: linear-gradient(135deg, oklch(0.87 0.06 200), oklch(0.84 0.07 160));
   --mk-sp-cover-2: linear-gradient(135deg, oklch(0.38 0.06 280), oklch(0.52 0.09 320));
   --mk-sp-cover-3: linear-gradient(135deg, oklch(0.92 0.06 95), oklch(0.85 0.08 55));
-  --mk-sp-notes: 255 249 222;
-  /* ⑦-2 — the room's walls, its floors (two tones each), the window's frame and skies, the line under the wall. */
-  --mk-room-peach: #f3dcc8; --mk-room-sage: #dfe6d3; --mk-room-sky: #d9e6f0; --mk-room-blush: #f1d9df; --mk-room-cream: #efe6d8;
-  --mk-room-night: #2f2b3d;
-  --mk-floor-oak: #e9cfa8; --mk-floor-oak-2: #dcbd92; --mk-floor-walnut: #b98a62; --mk-floor-walnut-2: #a57650;
-  --mk-floor-tile: #f2efe9; --mk-floor-tile-2: #e0d9cd; --mk-floor-grass: #cfe3b5; --mk-floor-grass-2: #b9d49c;
-  --mk-floor-carpet: #d9cfe6; --mk-floor-carpet-2: #c8bcda;
-  --mk-room-frame: #ffffff; --mk-room-frame-night: #4b4560; --mk-room-base: rgb(255 255 255 / .5); --mk-room-base-night: #1f1c2b;
   --mk-lobby-wall: #efe6d8; --mk-lobby-floor: #e9dfcf; --mk-lobby-floor-2: #e1d4c0;
   --mk-on-ink: 246 238 230;
-  --mk-sky-day: linear-gradient(#fbe3b0, #cfe4f2); --mk-sky-evening: linear-gradient(#f5a97f, #6f6aa8);
-  --mk-sky-night: linear-gradient(#2c3a66, #56679c);
 
   --mk-today-ink: 246 238 230;
   --mk-shadow-sm: 0 1px 2px rgb(51 36 27 / .04);
