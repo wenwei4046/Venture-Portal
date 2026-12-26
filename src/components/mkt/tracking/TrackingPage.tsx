@@ -42,13 +42,15 @@ export default function TrackingPage({ data, runs, co, now, may }: {
   const router = useRouter()
   const { choose } = useDrop()
   const { say, said } = useSay()
-  const { at, go, turn, back } = useTrackAt()
+  // The days and the company asked for that are not here yet: they are said in the bar at once.
+  const [waiting, start] = useTransition()
+  const [wish, setWish] = useOptimistic<{ days: Days; co: string | null } | null>(null)
+  const again = useRef(wish)
+  const { at, go, turn, back } = useTrackAt(() => { again.current = wish })
   const t = useMemo(() => trackOf(data, runs, co, new Date(now)), [data, runs, co, now])
   const k: FigureKey = at.page === 't' || at.page === 'f' ? at.page : 'p'
 
-  // ── The days and the company: asked of the server, said in the bar at once ──
-  const [waiting, start] = useTransition()
-  const [wish, setWish] = useOptimistic<{ days: Days; co: string | null } | null>(null)
+  // ── The days and the company: asked of the server ──
   const days = wish?.days ?? runs.days
   const whose = wish ? wish.co : t.co?.code ?? null
   const ask = (next: { days?: Days; co?: string | null }) => {
@@ -64,6 +66,14 @@ export default function TrackingPage({ data, runs, co, now, may }: {
       router.replace(`${window.location.pathname}${q.size ? `?${q}` : ''}`, { scroll: false })
     })
   }
+
+  // A step taken meanwhile is there at once; Next drops what it was fetching for it, so it is asked for again.
+  useLayoutEffect(() => {
+    const was = again.current
+    again.current = null
+    if (was) ask(was)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once a step is on the page
+  }, [at])
 
   // ── A nudge: said at once, taken back if it could not go ──
   const [rung, setRung] = useState<ReadonlySet<string>>(new Set())

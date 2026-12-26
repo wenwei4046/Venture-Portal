@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
 import type { Mood, SidePage, TrackSort } from '@/lib/marketing/tracking'
 
@@ -54,26 +54,31 @@ export function writeAt(was: URLSearchParams, at: TrackAt): string {
   return s ? `?${s}` : ''
 }
 
-export function useTrackAt() {
+/** `moved`: told after every step of ours — Next drops whatever it was fetching for the address before it. */
+export function useTrackAt(moved: () => void) {
   const params = useSearchParams()
   const at = useMemo(() => readAt(new URLSearchParams(params.toString())), [params])
   /** The addresses one came by, the last on top; and the one that is on. */
   const trail = useRef<string[]>([])
   const here = useRef('')
   const leaving = useRef(false)
+  const tell = useRef(moved)
+  useLayoutEffect(() => { tell.current = moved })
 
   useEffect(() => {
     here.current = window.location.search
-    const moved = () => {
+    const popped = () => {
+      const ours = leaving.current
       leaving.current = false
       const to = window.location.search
       const i = trail.current.lastIndexOf(to)
       if (i >= 0) trail.current.length = i
       else trail.current.push(here.current)
       here.current = to
+      if (ours) tell.current()
     }
-    window.addEventListener('popstate', moved)
-    return () => window.removeEventListener('popstate', moved)
+    window.addEventListener('popstate', popped)
+    return () => window.removeEventListener('popstate', popped)
   }, [])
   const put = useCallback((to: string, deeper: boolean) => {
     const now = window.location.search
@@ -81,6 +86,7 @@ export function useTrackAt() {
     if (deeper) trail.current.push(now)
     window.history[deeper ? 'pushState' : 'replaceState'](null, '', to || window.location.pathname)
     here.current = window.location.search
+    tell.current()
   }, [])
   const next = (to: Partial<TrackAt>) => {
     const q = new URLSearchParams(window.location.search)

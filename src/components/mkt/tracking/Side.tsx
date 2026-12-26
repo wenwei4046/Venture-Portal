@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { sayDays, type Days } from '@/lib/marketing/range'
 import {
   agoWords, answerTime, answerTimes, chartOf, d1, daysByCo, dayWords, doneIn, dueWords, figOf, heroOf, hoursWords, isFree, jobsOf, jobWords, kindsOf, many, nextFree, percent,
-  TEAM, waitsFor, waitsLong, type Figure as FigureKey, type Mood, type SidePage, type Somebody, type Track, type TrackDone, type TrackJob,
+  TEAM, waitsFor, waitsLong, type Figure as FigureKey, type Mood, type SidePage, type Somebody, type Track, type TrackDone, type TrackJob, type TrackPerson,
 } from '@/lib/marketing/tracking'
 import { taskHref } from '@/lib/marketing/work-list'
 import { useDrop, type DropItem } from '../frame/Drop'
@@ -82,7 +82,7 @@ interface LineProps {
   tip?: string
   dot?: Mood
   face?: Pick<Somebody, 'name' | 'hue'>
-  faces?: readonly Pick<Somebody, 'name' | 'hue'>[]
+  faces?: readonly TrackPerson[]
   /** 0–1: a thin bar under the words. */
   bar?: number
   on?: boolean
@@ -109,7 +109,7 @@ function Line({ name, sub, v, tone, tip, dot, face, faces, bar, on, two, href, f
         {sub ? <small>{sub}</small> : null}
         {bar !== undefined ? <span className={s.thin}><i style={{ width: `${(bar * 100).toFixed(1)}%` }} /></span> : null}
       </div>
-      {faces?.length ? <span className={s.faces}>{faces.map(x => <Letter key={x.name} of={x} />)}</span> : null}
+      {faces?.length ? <span className={s.faces}>{faces.map(x => <Letter key={x.id} of={x} />)}</span> : null}
       {v ? <span className={`${s.val}${tone ? ` ${s[tone]}` : ''}`}>{v}</span> : null}
       {bell}
       {more ? <Icon name="right" /> : null}

@@ -1,3 +1,4 @@
+import { Suspense, use, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { sampleStaff } from '@/test/mkt-sample'
@@ -231,6 +232,23 @@ describe('the next four weeks, the days, the company', () => {
     await press(screen.getAllByTitle('Dates')[0])
     await press(screen.getByRole('button', { name: 'This month' }))
     expect(nav.router.replace).toHaveBeenLastCalledWith(`/marketing/tracking?who=${id('Ali')}`, { scroll: false })
+  })
+
+  it('somebody pressed before the answer is in: there at once, and the company is asked for again', async () => {
+    let answer = () => {}
+    let wait: (p: Promise<void>) => void = () => {}
+    const Server = () => { const [p, set] = useState<Promise<void> | null>(null); wait = set; if (p) use(p); return null }
+    const slow = () => wait(new Promise<void>(done => { answer = done }))
+    nav.router.replace.mockImplementationOnce(slow).mockImplementationOnce(slow)
+    render(<DropHost><TrackingPage {...sampleTracking()} may /><Suspense><Server /></Suspense></DropHost>)
+    await press(screen.getAllByTitle('Company')[0])
+    await press(within(screen.getByRole('listbox', { name: 'Company' })).getByRole('option', { name: /Carres/ }))
+    await press(name('Ali'))
+    expect([side().getAttribute('aria-label'), window.location.search]).toEqual(['Ali', `?who=${id('Ali')}`])
+    expect(nav.router.replace.mock.calls.map(c => c[0])).toEqual(['/marketing/tracking?co=CAR', `/marketing/tracking?who=${id('Ali')}&co=CAR`])
+    await act(async () => { answer() })
+    await press(name('Mei'))
+    expect(nav.router.replace).toHaveBeenCalledTimes(2)
   })
 
   it('nobody and nothing: still a page', () => {
