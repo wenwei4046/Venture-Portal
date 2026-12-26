@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { kindOfUpload, LIB_MAX_BYTES, listedName, type LibFile, type LibKind } from '@/lib/marketing/library'
 import { fileMktLib, type LibNew } from '@/lib/marketing/library-actions'
 import { bring, LARGE } from './send'
+import { askTwice } from './twice'
 
 // What is on its way into the Library's folders. It stands beside the pages, not in one: somebody who opens another page
 // while a film goes up comes back to it, filed or still going. Leaving the portal meanwhile asks first.
@@ -70,7 +71,7 @@ async function carry(folder: string, batch: readonly Going[], filed?: Filed): Pr
   said.forEach((r, i) => { if (!r.ok) fail([ids[i]], r.reason) })
   const came = said.flatMap((r, i) => (r.ok ? [{ id: ids[i], file: { ...r.file, name: listedName(r.file.name) } satisfies LibNew }] : []))
   if (!came.length) return []
-  const put = await fileMktLib(folder, came.map(x => x.file)).catch(() => ({ ok: false as const, reason: 'It could not be added. Please try again.' }))
+  const put = await askTwice(() => fileMktLib(folder, came.map(x => x.file))).catch(() => ({ ok: false as const, reason: 'It could not be added. Please try again.' }))
   if (!put.ok) {
     fail(came.map(x => x.id), put.reason)
     return []

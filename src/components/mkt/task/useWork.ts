@@ -7,6 +7,7 @@ import type { MktTaskPage } from '@/lib/marketing/task'
 import type { TaskDoc } from '@/lib/marketing/task-doc'
 import { EMPTY_WORK, filledRows, tableRows, type StageFile, type StageWork, type WorkLink } from '@/lib/marketing/tasks'
 import { bring, takeBack } from '../library/send'
+import { askTwice } from '../library/twice'
 
 // What its person fills in on the stage in hand — or on a sub-task — kept as it is typed: only what changed, a moment after
 // the typing stops or at once when something is picked. One change after another, each made on what the one before it left:
@@ -41,8 +42,6 @@ export interface Work {
 
 export const UNSAVED = 'It could not be saved. Please try again.'
 const WAIT = 700
-/** How long it rests before it asks again for an answer that was lost. */
-const REST = 1200
 const NONE: Typed = { vals: {} }
 const empty = (t: Typed) => t.notes === undefined && !Object.keys(t.vals).length
 /** The same file in the same place: one of the Library's may answer two fields. */
@@ -199,9 +198,8 @@ export function useWork({ doc, at, onPage, say }: {
     const was = listOf(held.current)
     const files = change(was)
     if (files.length === was.length && files.every((f, i) => same(f, was[i]))) return { ok: true }
-    const send = () => (d.part ? saveMktSubtask(d.project, d.part, { files }) : saveMktStageFiles(d.project, d.stages[d.at].idx, files))
     // The whole list: sent once more where an answer was lost, it is kept as it was, or kept now.
-    const r = await send().catch(() => new Promise(done => window.setTimeout(done, REST)).then(send))
+    const r = await askTwice(() => (d.part ? saveMktSubtask(d.project, d.part, { files }) : saveMktStageFiles(d.project, d.stages[d.at].idx, files)))
     if (!r.ok) return r
     return {
       ok: true,

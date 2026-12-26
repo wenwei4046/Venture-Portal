@@ -70,6 +70,8 @@ const box = () => screen.getByRole('dialog')
 const open = async (name: string) => { await press(card(name).querySelector<HTMLElement>('[data-do="open"]')!); return box() }
 const pick = async (name: string | RegExp) => press(screen.queryByRole('menuitem', { name }) ?? screen.getByRole('option', { name }))
 const written = (label: string) => (screen.queryByRole('textbox', { name: label }) as HTMLInputElement | null)?.value ?? null
+/** What stands under words that were not saved. */
+const nowThere = () => screen.queryByText('As it is now')?.nextElementSibling?.textContent ?? null
 const type = async (label: string, v: string, end = 'Enter') => {
   const el = screen.getByRole('textbox', { name: label })
   await act(async () => { fireEvent.change(el, { target: { value: v } }) })
@@ -237,11 +239,11 @@ describe('one file', () => {
       has('One day')
       await type('Script', ROLLED)
       expect([said(), written('Script')]).toEqual(['Mei changed this meanwhile.', ROLLED])
-      await waitFor(() => expect(screen.getByTitle('As it is now').textContent).toBe('One day'))
+      await waitFor(() => expect(nowThere()).toBe('One day'))
       act_.editMktLib.mockResolvedValueOnce({ ok: true, file: null })
       await type('Script', ROLLED)
       expect(act_.editMktLib).toHaveBeenLastCalledWith(expect.any(String), { script: ROLLED }, { script: 'One day' })
-      expect([written('Script'), within(box()).getByRole('button', { name: ROLLED }).title, screen.queryByTitle('As it is now')]).toEqual([null, 'Correct it', null])
+      expect([written('Script'), within(box()).getByRole('button', { name: ROLLED }).title, nowThere()]).toEqual([null, 'Correct it', null])
     })
 
     it('the line broken: there again too — and in their place where only the answer was lost', async () => {
@@ -250,7 +252,7 @@ describe('one file', () => {
       act_.editMktLib.mockRejectedValue(new Error('Failed to fetch'))
       await type('Script', ROLLED)
       await waitFor(() => expect(written('Script')).toBe(ROLLED))
-      expect([said(), screen.queryByTitle('As it is now')]).toEqual(['It could not be saved. Please try again.', null])
+      expect([said(), nowThere()]).toEqual(['It could not be saved. Please try again.', null])
       has(ROLLED)
       await type('Script', ROLLED)
       await waitFor(() => expect(within(box()).getByRole('button', { name: ROLLED })).toBeInTheDocument())
@@ -322,11 +324,28 @@ describe('folders and several at once', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Folder name')
     act_.newMktFolder.mockResolvedValueOnce({ ok: false, reason: 'That folder is there already.' })
     await type('Folder name', 'Cut-outs')
-    expect([said(), (screen.getByRole('textbox', { name: 'Folder name' }) as HTMLInputElement).value]).toEqual(['That folder is there already.', 'Cut-outs'])
+    expect([said(), written('Folder name'), document.activeElement?.getAttribute('aria-label')]).toEqual(['That folder is there already.', 'Cut-outs', 'Folder name'])
+    // Pressed into the search, it is tried once more; not made, it does not take them out of the search again.
+    act_.newMktFolder.mockResolvedValueOnce({ ok: false, reason: 'That folder is there already.' })
+    const find = screen.getAllByRole('searchbox')[0]
+    await act(async () => find.focus())
+    expect([act_.newMktFolder.mock.calls.length, written('Folder name'), document.activeElement === find]).toEqual([2, 'Cut-outs', true])
     act_.newMktFolder.mockResolvedValueOnce({ ok: true, folder: { id: 'new-one', name: 'Cut-outs', color: 'oklch(0.62 0.13 20)', sub: 'co-2990', parent: null } })
     await type('Folder name', 'Cut-outs')
     expect(act_.newMktFolder).toHaveBeenLastCalledWith('co-2990', null, 'Cut-outs')
     expect(dirs().filter(d => d === 'Cut-outs')).toEqual(['Cut-outs'])
+  })
+
+  it('a folder’s new name, refused, stands in its line of the list as it was typed', async () => {
+    draw('?co=2990', all, { list: true })
+    await press(button('More for Campaign'))
+    await pick('Rename')
+    act_.editMktLib.mockResolvedValueOnce({ ok: false, reason: 'That folder is there already.' })
+    await type('Folder name', 'Brand')
+    expect([said(), written('Folder name')]).toEqual(['That folder is there already.', 'Brand'])
+    await type('Folder name', 'Brand days')
+    expect(act_.editMktLib).toHaveBeenLastCalledWith(sampleId('n2990.camp'), { name: 'Brand days' }, { name: 'Campaign' })
+    expect([written('Folder name'), screen.queryByRole('button', { name: 'Brand days' }) !== null]).toEqual([null, true])
   })
 
   it('a company without folders is offered the usual ones, and they can be taken back', async () => {
@@ -438,10 +457,10 @@ describe('a company’s page', () => {
     await press(button('Vision'))
     act_.saveMktCompany.mockResolvedValueOnce({ ok: false, reason: 'Mei changed this company meanwhile.' })
     await type('Vision', 'Rest first')
-    expect([said(), written('Vision'), screen.queryByTitle('As it is now')]).toEqual(['Mei changed this company meanwhile.', 'Rest first', null])
+    expect([said(), written('Vision'), nowThere()]).toEqual(['Mei changed this company meanwhile.', 'Rest first', null])
     // The page comes back with Mei’s: hers is there to be looked at, his words are still in the box.
     rerender(page('?co=2990', all, {}, t => ({ ...t, subs: t.subs.map(c => (c.code === '2990' ? { ...c, vision: 'Sleep well' } : c)) })))
-    expect([written('Vision'), screen.getByTitle('As it is now').textContent]).toEqual(['Rest first', 'Sleep well'])
+    expect([written('Vision'), nowThere()]).toEqual(['Rest first', 'Sleep well'])
     act_.saveMktCompany.mockResolvedValueOnce({ ok: true, co: {} })
     await type('Vision', 'Rest first')
     expect(act_.saveMktCompany).toHaveBeenLastCalledWith('co-2990', { vision: 'Rest first' }, { vision: 'Sleep well' })

@@ -422,6 +422,12 @@ BEGIN
   IF NOT FOUND OR v_path !~ '^library/[0-9a-f-]{36}/[^/]+$' THEN
     RAISE EXCEPTION '% has not arrived. Upload it again.', v_name USING ERRCODE = 'P0002';
   END IF;
+  -- Asked for once more, its answer lost on the way: it is the file that is there, never a second one.
+  SELECT x.id INTO v_id FROM public.mkt_lib_files x
+   WHERE x.path = v_path AND x.folder_id = p_folder AND x.created_by = auth.uid() AND x.trashed_at IS NULL;
+  IF FOUND THEN
+    RETURN v_id;
+  END IF;
   IF EXISTS (SELECT 1 FROM public.mkt_lib_files x WHERE v_path IN (x.path, x.preview, x.look)) THEN
     RAISE EXCEPTION '% is in the Library already.', v_name USING ERRCODE = '23505';
   END IF;

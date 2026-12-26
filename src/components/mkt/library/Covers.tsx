@@ -72,8 +72,9 @@ export function Cover({ of, tone, book, children }: { of: LibFace; tone?: string
 
 // ── A name being written ────────────────────────────────────────────────────────────
 
-/** Whether somebody is writing in a box now: nothing that opens by itself takes that from them. */
-export const typing = () => !!document.activeElement?.matches('input, textarea')
+/** Whether somebody has gone on to something else by now, a box or a button: a box that opens by itself does not take them
+ * from it. */
+export const elsewhere = () => !!document.activeElement?.matches('input, textarea, select, button, a[href]')
 
 /** Enter or a press elsewhere keeps it, Esc leaves it as it was. What is half written by an input method is not kept yet.
  * `typed`: what a save did not take, there again. */
@@ -90,7 +91,7 @@ export function NameIn({ value, typed, label, most, placeholder, onKeep, onLeave
   const box = useRef<HTMLInputElement>(null)
   const over = useRef(false)
   useLayoutEffect(() => {
-    if (typed !== undefined && typing()) return
+    if (typed !== undefined && elsewhere()) return
     const el = box.current
     el?.focus({ preventScroll: true })
     el?.select()

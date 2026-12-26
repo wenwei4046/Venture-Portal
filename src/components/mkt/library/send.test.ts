@@ -154,6 +154,18 @@ describe('into a folder', () => {
     act(() => letGo(result.current[0].id))
     expect(result.current).toEqual([])
   })
+  it('its answer lost as it is filed, it is asked for once more: the same list, so never a second one', async () => {
+    const filed = vi.fn(async (_: string, list: { name: string }[]) => ({ ok: true, files: list.map(f => ({ id: f.name, name: f.name })) }))
+    actions.fileMktLib.mockImplementation(filed)
+    actions.fileMktLib.mockRejectedValueOnce(new Error('Failed to fetch'))
+    const going = sendTo('dir', [file('a.png')], vi.fn())
+    expect([(await going.came).map(f => f.name), stillOut(going.ids).length]).toEqual([['a'], 0])
+    expect([actions.fileMktLib.mock.calls.length, actions.fileMktLib.mock.calls[1]]).toEqual([2, actions.fileMktLib.mock.calls[0]])
+    // Refused is an answer: it is not asked twice.
+    actions.fileMktLib.mockResolvedValueOnce({ ok: false, reason: 'That folder is not there any more.' })
+    const other = sendTo('dir', [file('b.png')], vi.fn())
+    expect([await other.came, stillOut(other.ids).map(g => g.failed), actions.fileMktLib.mock.calls.length]).toEqual([[], ['That folder is not there any more.'], 3])
+  })
   it('over 2 GB is refused before it is sent', async () => {
     const big = file('film.mov', 'video/quicktime')
     Object.defineProperty(big, 'size', { value: 3 * 1024 ** 3 })

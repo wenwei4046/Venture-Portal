@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { byCampaign, dirTone, kindName, libDay, missingName, placeOfUse, readingOf, readSource, type LibCo, type LibDir, type LibFile, type LibPage, type ReadKey } from '@/lib/marketing/library'
 import f from '../frame/frame.module.css'
 import { Icon, type IconName } from '../frame/icons'
-import { beside, CoLogo, Cover, typing } from './Covers'
+import { beside, CoLogo, Cover, elsewhere } from './Covers'
 import { readList } from './read'
 import { leaveWords, useUnsaved, wordsKey, type Unsaved } from './unsaved'
 import { useLib } from './useLibrary'
@@ -47,7 +47,7 @@ export function WordsIn({ label, value, typed, most, className, onKeep, onLeave 
   // Those stand beside what is there now: written once more, they go over that.
   if (typed !== undefined) was.current = value
   useLayoutEffect(() => {
-    if (typed !== undefined && typing()) return
+    if (typed !== undefined && elsewhere()) return
     box.current?.focus({ preventScroll: true })
     box.current?.setSelectionRange(draft.length, draft.length)
     // As it opens alone.
@@ -83,7 +83,7 @@ export function WordsIn({ label, value, typed, most, className, onKeep, onLeave 
 }
 
 /** Beside words that were not saved: what somebody else has put there since. */
-export const NowThere = ({ now, held, className }: { now: string; held?: Unsaved; className?: string }) => (held && now !== held.was ? <span className={className} title="As it is now">{now || '–'}</span> : null)
+export const NowThere = ({ now, held, className }: { now: string; held?: Unsaved; className?: string }) => (held && now !== held.was ? <><small className={s.nowThere}>As it is now</small><span className={className}>{now || '–'}</span></> : null)
 
 function Fact({ icon, logo, name, tip, tone, href }: { icon?: IconName; logo?: ReactNode; name?: string; tip: string; tone?: string; href?: string }) {
   const inner = <>{logo}{icon ? <Icon name={icon} /> : null}{name ? <span>{name}</span> : null}</>
@@ -114,7 +114,7 @@ export function FileReads({ file, onBack, onClose }: { file: LibFile; onBack?: (
     setBusy(false)
   }
   const part = (key: ReadKey | 'name', name: string, text: string, must: boolean) => {
-    const held = key === 'name' ? undefined : unsaved[wordsKey(file.id, key)]
+    const held = key === 'name' || !mayWrite ? undefined : unsaved[wordsKey(file.id, key)]
     const on = key === 'name' ? named : writing === key || !!held
     if (!text && !must && !on) return null
     const open = key === 'name' ? () => lib.name({ what: 'file', id: file.id, name: file.name }) : () => write(key)

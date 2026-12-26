@@ -316,7 +316,7 @@ function Companies({ lib, take, api, colours }: { lib: Lib; take: Take; api: Dro
         {naming?.what === 'newco' && naming.list ? (
           <div className={s.coRow}>
             <span className={`${s.coLogo} ${s.coBare}`}><Icon name="photo" /></span>
-            <NameIn value={naming.name} label="Company name" placeholder="Company name" most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
+            <NameIn value={naming.name} typed={naming.typed} label="Company name" placeholder="Company name" most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
           </div>
         ) : null}
       </div>

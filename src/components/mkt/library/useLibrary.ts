@@ -48,12 +48,12 @@ export function useOwnPlace(first: LibAt): Place {
 }
 /** Whose name is being written: a file's, a folder's, a company's — or that of one being made. `typed`: what was, and was not
  * saved: it stands in the box again. */
-export type Naming =
-  | { what: 'file' | 'dir'; id: string; name: string; typed?: string }
-  | { what: 'new'; id: 'new'; name: string; sub: string; parent: string | null }
+export type Naming = { name: string; typed?: string } & (
+  | { what: 'file' | 'dir'; id: string }
+  | { what: 'new'; id: 'new'; sub: string; parent: string | null }
   /** `list`: in the list of the companies, not where the company stands on the page. */
-  | { what: 'co'; id: string; name: string; typed?: string; list?: boolean }
-  | { what: 'newco'; id: 'newco'; name: string; list?: boolean }
+  | { what: 'co'; id: string; list?: boolean }
+  | { what: 'newco'; id: 'newco'; list?: boolean })
 /** Where files, or folders, go: a folder — or a company, for a folder at its top. */
 export interface Spot { folder: string | null; sub: string }
 const TRY = 'It could not be saved. Please try again.'
@@ -313,7 +313,7 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
     name(null)
     if (!n) return
     /** Not saved: what was typed stands there again, to be sent once more. */
-    const again = (typed: string) => { if (live.current.here === here) name(now => now ?? { ...n, ...(n.what === 'new' || n.what === 'newco' ? { name: typed } : { typed }) } as Naming) }
+    const again = (typed: string) => { if (live.current.here === here) name(now => now ?? { ...n, typed }) }
     if (n.what === 'new') return void makeFolder(n.sub, n.parent, as || n.name).then(id => { if (!id) again(as || n.name) })
     if (n.what === 'newco') {
       if (!as) return
