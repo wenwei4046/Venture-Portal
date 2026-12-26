@@ -2,7 +2,7 @@ import type { Booking, RoomsPeople, RoomsRange } from '@/lib/rooms/model'
 import type { PageRoute } from '@/lib/page-tabs'
 import type { Card } from '../card'
 import { change, mayDo, type PortalChange } from '../change'
-import { ToolProblem, needText, optionalDay, text, wholeNumber } from '../tool'
+import { ToolProblem, needDay, needText, optionalDay, text, wholeNumber } from '../tool'
 import { dayWords, list, plain, theOne } from './shape'
 
 /** Meeting Rooms (2026-12-26): booking, moving and cancelling one's own meeting — Admin › Meeting Rooms' drawer. */
@@ -82,7 +82,7 @@ export const ROOMS: readonly PortalChange[] = [
     may,
     input: {
       room: needText('The room’s name; meeting_rooms lists them.'),
-      day: needText('YYYY-MM-DD.'),
+      day: needDay(),
       from: needText('HH:MM, on a half hour from 08:00.'),
       to: needText('HH:MM, on a half hour up to 20:00.'),
       title: needText('What the meeting is.'),

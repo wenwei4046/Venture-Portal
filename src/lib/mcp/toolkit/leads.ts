@@ -48,7 +48,7 @@ const placesOf = (brands: Places['brands'], outlets: LeadOutlet[]): Places => {
   const names = new Map([...brands, ...outlets].map(x => [x.id, x.name])), nameOf = (id: string | null | undefined) => (id ? names.get(id) ?? null : null)
   return { brands, outlets, brand: nameOf, outlet: nameOf }
 }
-async function readPlaces(): Promise<{ config: LeadConfig; places: Places }> {
+export async function readPlaces(): Promise<{ config: LeadConfig; places: Places }> {
   const { loadLeadConfig, loadOutlets } = await import('@/lib/leads/server')
   const [config, outlets] = await Promise.all([loadLeadConfig(), loadOutlets()])
   return { config: got(config), places: placesOf(got(config).brands, orNone(outlets, [])) }
@@ -98,6 +98,21 @@ const headOf = (places: Places, c: LeadContact) => ({
   brand: places.brand(c.brandId), outlet: places.outlet(c.outletId), channel: CHANNEL_LABEL[c.channel], ad: adLabel(c) ? cut(adLabel(c), 80) : null,
 })
 const whereOf = (places: Places, c: LeadContact) => places.outlet(c.outletId) ?? `${places.brand(c.brandId) ?? 'No brand'} · no outlet`
+
+/** The conversation that is meant, by its id, a phone number or a name; several of them: asked back, each with its id. */
+export async function leadOf(asked: string, placesNow: () => Promise<Places> = async () => (await readPlaces()).places): Promise<string> {
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(asked)) return asked.toLowerCase()
+  const { readMoreChats } = await import('@/lib/leads/actions')
+  const digits = asked.replace(/\D/g, '').replace(/^60(?=1)/, '0'), number = findPhone(asked) ?? (digits.length >= 5 && !/\p{L}/u.test(asked) ? digits : null)
+  // The search takes a moment to look before; every chat is before this one.
+  const all = got(await readMoreChats(number ?? asked, '9999-12-31T00:00:00Z')).filter(c => (number ? (c.phone ?? '').includes(number) : finds(asked, c.name)))
+  const same = all.filter(c => c.name.trim().toLowerCase() === asked.toLowerCase()), found = same.length ? same : all
+  if (found.length === 1) return found[0].id
+  if (!found.length) throw new ToolProblem(`No enquiry is from ${asked}. A Messenger customer goes by their Facebook name; lead_customers lists them by days, outlet and ad.`)
+  const places = await placesNow()
+  const some = found.slice(0, 10).map(c => `${c.name}${c.phone ? ` ${formatPhone(c.phone)}` : ''} at ${whereOf(places, c)}, last wrote ${dayOf(c.lastAt)} (id ${c.id})`)
+  throw new ToolProblem(`${found.length} enquiries match ${asked}. Give the id of one: ${some.join('; ')}${found.length > 10 ? '; …' : ''}`)
+}
 
 const STATUS = {
   no_phone: 'nophone', not_handed_over: 'new', handed_over: 'handed', contacted: 'contacted', appointment: 'appt', came: 'came', closed: 'closed', lost: 'lost',
@@ -297,22 +312,11 @@ export const LEADS: readonly PortalTool[] = [
     may: opens,
     input: { customer: needText('Their name, their phone number, or the id from another Lead View tool.'), messages: wholeNumber('How many of the newest messages: 30, up to 200.', 1, 200, 30) },
     async run(a, ctx) {
-      const [{ loadThread }, { readMoreChats, readRuleOf }, { bylineOf, inMessengerOrder, isMediaPlaceholder, mediaKind, noteOf, phoneLabel }, { answeringNow, ruleReply, ruleSource }] = await Promise.all([
+      const [{ loadThread }, { readRuleOf }, { bylineOf, inMessengerOrder, isMediaPlaceholder, mediaKind, noteOf, phoneLabel }, { answeringNow, ruleReply, ruleSource }] = await Promise.all([
         import('@/lib/leads/server'), import('@/lib/leads/actions'), import('@/lib/leads/inbox'), import('@/lib/leads/rule-of'),
       ])
       const reading = startRead(readPlaces())
-      const oneOf = async (asked: string): Promise<string> => {
-        const digits = asked.replace(/\D/g, '').replace(/^60(?=1)/, '0'), number = findPhone(asked) ?? (digits.length >= 5 && !/\p{L}/u.test(asked) ? digits : null)
-        // The search takes a moment to look before; every chat is before this one.
-        const all = got(await readMoreChats(number ?? asked, '9999-12-31T00:00:00Z')).filter(c => (number ? (c.phone ?? '').includes(number) : finds(asked, c.name)))
-        const same = all.filter(c => c.name.trim().toLowerCase() === asked.toLowerCase()), found = same.length ? same : all
-        if (found.length === 1) return found[0].id
-        if (!found.length) throw new ToolProblem(`No enquiry is from ${asked}. A Messenger customer goes by their Facebook name; lead_customers lists them by days, outlet and ad.`)
-        const { places } = await reading
-        const some = found.slice(0, 10).map(c => `${c.name}${c.phone ? ` ${formatPhone(c.phone)}` : ''} at ${whereOf(places, c)}, last wrote ${dayOf(c.lastAt)} (id ${c.id})`)
-        throw new ToolProblem(`${found.length} enquiries match ${asked}. Give the id of one: ${some.join('; ')}${found.length > 10 ? '; …' : ''}`)
-      }
-      const id = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(a.customer) ? a.customer.toLowerCase() : await oneOf(a.customer)
+      const id = await leadOf(a.customer, async () => (await reading).places)
       const [{ places }, read, rule] = await Promise.all([reading, loadThread(id), readRuleOf(id)])
       const thread = got(read)
       if (!thread) throw new ToolProblem('That conversation is gone, or it is not open to this account.')
@@ -370,7 +374,7 @@ export const LEADS: readonly PortalTool[] = [
         days, ...totals(visits),
         by_outlet: by(v => places.outlet(v.outletId) ?? 'Another outlet'), by_salesperson: by(v => v.salesPerson.trim() || 'Not written'), by_source: by(v => sourceLabel(v.source)),
         rows: visits.map(v => said({
-          came: v.visitOn, outlet: places.outlet(v.outletId), customer: v.name, phone: phoneText(v.phone), salesperson: v.salesPerson, brand: v.brand, source: sourceLabel(v.source),
+          id: v.id, came: v.visitOn, outlet: places.outlet(v.outletId), customer: v.name, phone: phoneText(v.phone), salesperson: v.salesPerson, brand: v.brand, source: sourceLabel(v.source),
           asked_about: cut(v.products, 120), price_offered: v.priceOffered === null ? null : r2(Number(v.priceOffered)), status: statusLabel(v.status),
           bought: v.purchaseOn, order: v.orderNo, items: cut(v.items, 160), sales: v.sales === null ? null : r2(Number(v.sales)), repeat_customer: v.repeat || null,
           remarks: cut([v.remarks, v.purchaseReason, v.purchaseRemarks].filter(Boolean).join(' · '), 160), conversation_id: v.contactId,
