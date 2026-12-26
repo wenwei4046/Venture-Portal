@@ -1,6 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { askOf, libAt, libIx, pageFromRow, treeFromRow, type LibAsk } from '@/lib/marketing/library'
+import { askOf, libAt, libIx, pageFromRow, treeFromRow, type LibAsk, type LibFile, type LibTree } from '@/lib/marketing/library'
 import { sampleId, sampleLibList, sampleLibTree } from '@/test/mkt-sample-library'
 
 // 2026-12-27 — the Library (Marketing View v2, note 14), walked on the handoff's own sample: company → folder → file, a
@@ -27,28 +27,38 @@ vi.mock('next/navigation', async () => {
 const read = vi.hoisted(() => ({ readList: vi.fn(), readTree: vi.fn(), readHistory: vi.fn() }))
 vi.mock('./read', () => read)
 const sent = vi.hoisted(() => ({ bring: vi.fn(), bringDress: vi.fn() }))
-vi.mock('./send', () => sent)
+vi.mock('./send', () => ({ ...sent, LARGE: 40 * 1024 * 1024 }))
 const zip = vi.hoisted(() => ({ saveFile: vi.fn(), saveZip: vi.fn() }))
 vi.mock('./zip', () => zip)
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
 
 import { DropHost } from '../frame/Drop'
 import Library from './Library'
+import { letGo, useGoing } from './sending'
+import { leaveWords, useUnsaved } from './unsaved'
 
 const PHOTOS = sampleId('n2990.photo')
-const MAKOTO = sampleId('f057')
+const [MAKOTO, FENRIR] = ['f057', 'f076'].map(sampleId)
 const all = { edit: true, manage: true }
 let gone: string[] = []
-/** The page as the server sends it for an address. */
-function draw(query = '', can = all, more: Partial<Parameters<typeof Library>[0]> = {}) {
-  window.history.replaceState(null, '', `/marketing/library${query}`)
-  const tree = treeFromRow(sampleLibTree({ gone }))
+/** The page as the server sends it for an address; `as`: what the companies and folders are by then. */
+function page(query = '', can = all, more: Partial<Parameters<typeof Library>[0]> = {}, as = (t: LibTree) => t) {
+  const tree = as(treeFromRow(sampleLibTree({ gone })))
   const p = new URLSearchParams(query)
   const ix = libIx(tree)
   const ask = askOf(ix, libAt(ix, { co: p.get('co'), folder: p.get('folder'), bin: p.get('bin') }))
   const props = { sent: { tree, first: { ask, page: pageFromRow(sampleLibList(ask as never, { gone })) } }, can, list: false, first: '', open: null, ...more }
-  return render(<DropHost><Library {...props} /></DropHost>)
+  return <DropHost><Library {...props} /></DropHost>
 }
+function draw(...[query = '', ...rest]: Parameters<typeof page>) {
+  window.history.replaceState(null, '', `/marketing/library${query}`)
+  return render(page(query, ...rest))
+}
+/** What the database has of its files by then. */
+const now = (how: (f: LibFile) => LibFile) => read.readList.mockImplementation(async (ask: LibAsk) => {
+  const p = pageFromRow(sampleLibList(ask as never, { gone }))
+  return { ...p, files: p.files.map(how) }
+})
 const button = (name: string | RegExp, at: HTMLElement = document.body) => within(at).getByRole('button', { name })
 const press = (el: HTMLElement) => act(async () => { fireEvent.click(el, { detail: 1 }) })
 const key = (k: string, el: Element = document.activeElement ?? document.body) => act(async () => { fireEvent.keyDown(el, { key: k }) })
@@ -59,6 +69,7 @@ const dirs = () => [...document.querySelectorAll('[data-dir] b')].map(b => b.tex
 const box = () => screen.getByRole('dialog')
 const open = async (name: string) => { await press(card(name).querySelector<HTMLElement>('[data-do="open"]')!); return box() }
 const pick = async (name: string | RegExp) => press(screen.queryByRole('menuitem', { name }) ?? screen.getByRole('option', { name }))
+const written = (label: string) => (screen.queryByRole('textbox', { name: label }) as HTMLInputElement | null)?.value ?? null
 const type = async (label: string, v: string, end = 'Enter') => {
   const el = screen.getByRole('textbox', { name: label })
   await act(async () => { fireEvent.change(el, { target: { value: v } }) })
@@ -75,6 +86,13 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  // What stands beside the pages: words not saved, files on their way. One test's are not the next one's.
+  const { result } = renderHook(() => ({ words: useUnsaved(), going: useGoing() }))
+  act(() => {
+    Object.keys(result.current.words).forEach(leaveWords)
+    result.current.going.forEach(g => letGo(g.id))
+  })
+  cleanup()
 })
 
 describe('company, folder, file', () => {
@@ -138,23 +156,27 @@ describe('one file', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Makoto, Photo')
   })
 
-  it('a new name goes with the one it was read under; refused, it is said and the old one stands', async () => {
+  it('a new name goes with the one it was read under; refused, it stands in its box again, to go over what is there now', async () => {
     draw(`?folder=${PHOTOS}`)
     const w = await open('Makoto')
     await press(within(w).getByRole('button', { name: 'Makoto' }))
     await type('Name', 'Makoto, clay')
     expect(act_.editMktLib).toHaveBeenCalledExactlyOnceWith(MAKOTO, { name: 'Makoto, clay' }, { name: 'Makoto' })
     expect(card('Makoto, clay')).toBeTruthy()
-    act_.editMktLib.mockResolvedValueOnce({ ok: false, reason: 'Mei changed this name just now.' })
-    await press(within(box()).getByRole('button', { name: 'Makoto, clay' }))
-    await type('Name', 'Mine')
-    expect(said()).toBe('Mei changed this name just now.')
-    expect(card('Mine')).toBeUndefined()
     // Esc leaves it as it was, and the window open.
-    await press(within(box()).getByRole('button', { name: /^Makoto/ }))
-    const n = act_.editMktLib.mock.calls.length
+    await press(within(box()).getByRole('button', { name: 'Makoto, clay' }))
     await type('Name', 'Never', 'Escape')
-    expect([act_.editMktLib.mock.calls.length, screen.queryByRole('dialog') !== null]).toEqual([n, true])
+    expect([act_.editMktLib.mock.calls.length, screen.queryByRole('dialog') !== null]).toEqual([1, true])
+    await press(button('Close', box()))
+    await press(button('Fenrir', await open('Fenrir')))
+    act_.editMktLib.mockResolvedValueOnce({ ok: false, reason: 'Mei changed this name just now.' })
+    now(f => (f.id === FENRIR ? { ...f, name: 'Fenrir, oak' } : f))
+    await type('Name', 'Mine')
+    expect([said(), written('Name'), card('Mine')]).toEqual(['Mei changed this name just now.', 'Mine', undefined])
+    await waitFor(() => expect(card('Fenrir, oak')).toBeTruthy())
+    await type('Name', 'Mine')
+    expect(act_.editMktLib).toHaveBeenLastCalledWith(FENRIR, { name: 'Mine' }, { name: 'Fenrir, oak' })
+    expect([card('Mine') !== undefined, written('Name')]).toEqual([true, null])
   })
 
   it('moved: out of this folder at once, and Undo puts it back where the database says it was', async () => {
@@ -193,6 +215,74 @@ describe('one file', () => {
     expect(within(box()).getByRole('heading', { name: 'AI can read this' })).toBeInTheDocument()
     await press(within(box()).getByRole('button', { name: 'Back' }))
     expect(within(box()).getByRole('button', { name: 'Move' })).toBeInTheDocument()
+  })
+
+  // 2026-12-27, found by the review: a refusal, or a line that broke, threw away what was typed.
+  describe('words a save did not take', () => {
+    const ROLLED = 'Rolled price, one day only'
+    const leaves = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    /** What an AI reads in a film that has no script yet, its box open. */
+    const script = async () => {
+      await press(button('What AI reads', await open('卷价格')))
+      await waitFor(() => expect(within(box()).getByRole('heading', { name: 'AI sees only the cover' })).toBeInTheDocument())
+      const add = within(box()).queryByRole('button', { name: 'Add' })
+      if (add) await press(add)
+    }
+    const has = (words: string) => now(f => (f.name === '卷价格' && f.reads ? { ...f, reads: { ...f.reads, script: words }, known: !!words } : f))
+
+    it('stand in their box again, beside what somebody else wrote; sent once more, they go over that', async () => {
+      draw(`?folder=${sampleId('n2990.video')}`)
+      await script()
+      act_.editMktLib.mockResolvedValueOnce({ ok: false, reason: 'Mei changed this meanwhile.' })
+      has('One day')
+      await type('Script', ROLLED)
+      expect([said(), written('Script')]).toEqual(['Mei changed this meanwhile.', ROLLED])
+      await waitFor(() => expect(screen.getByTitle('As it is now').textContent).toBe('One day'))
+      act_.editMktLib.mockResolvedValueOnce({ ok: true, file: null })
+      await type('Script', ROLLED)
+      expect(act_.editMktLib).toHaveBeenLastCalledWith(expect.any(String), { script: ROLLED }, { script: 'One day' })
+      expect([written('Script'), within(box()).getByRole('button', { name: ROLLED }).title, screen.queryByTitle('As it is now')]).toEqual([null, 'Correct it', null])
+    })
+
+    it('the line broken: there again too — and in their place where only the answer was lost', async () => {
+      draw(`?folder=${sampleId('n2990.video')}`)
+      await script()
+      act_.editMktLib.mockRejectedValue(new Error('Failed to fetch'))
+      await type('Script', ROLLED)
+      await waitFor(() => expect(written('Script')).toBe(ROLLED))
+      expect([said(), screen.queryByTitle('As it is now')]).toEqual(['It could not be saved. Please try again.', null])
+      has(ROLLED)
+      await type('Script', ROLLED)
+      await waitFor(() => expect(within(box()).getByRole('button', { name: ROLLED })).toBeInTheDocument())
+      expect([said(), written('Script'), leaves()]).toEqual(['It is saved', null, true])
+    })
+
+    it('are found again after the window was closed over them, or the page left; leaving the portal asks first, Esc leaves them', async () => {
+      const { unmount } = draw(`?folder=${sampleId('n2990.video')}`)
+      await script()
+      act_.editMktLib.mockResolvedValue({ ok: false, reason: 'It could not be saved. Please try again.' })
+      await type('Script', ROLLED)
+      expect(leaves()).toBe(false)
+      await press(button('Close', box()))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      unmount()
+      draw(`?folder=${sampleId('n2990.video')}`)
+      await script()
+      expect(written('Script')).toBe(ROLLED)
+      await key('Escape', screen.getByRole('textbox', { name: 'Script' }))
+      expect([written('Script'), leaves(), act_.editMktLib.mock.calls.length, screen.queryByRole('dialog') !== null]).toEqual([null, true, 1, true])
+    })
+
+    it('a box nobody wrote in saves nothing: what an AI put there meanwhile stays', async () => {
+      draw(`?folder=${sampleId('n2990.video')}`)
+      await script()
+      const film = pageFromRow(sampleLibList({ in: 'folder', folder: sampleId('n2990.video') })).files.find(f => f.name === '卷价格')!
+      act_.readMktFile.mockResolvedValue({ ok: true, file: { ...film, known: true, asked: true, reads: { script: 'Three mattresses, rolled' } } })
+      await press(button('Let AI read it', box()))
+      expect(written('Script')).toBe('')
+      await act(async () => { fireEvent.blur(screen.getByRole('textbox', { name: 'Script' })) })
+      expect([act_.editMktLib.mock.calls.length, within(box()).getByRole('button', { name: 'Three mattresses, rolled' }).title]).toEqual([0, 'Correct it'])
+    })
   })
 
   it('on a task: the open ones, its own company’s first', async () => {
@@ -265,6 +355,21 @@ describe('folders and several at once', () => {
     expect(screen.queryByRole('toolbar')).toBeNull()
   })
 
+  // 2026-12-27, found by the review: Undo put Tasks back as a folder like the others, and the next task made a second one.
+  it('Tasks moved away and brought back is the folder of the tasks again', async () => {
+    const TASKS = sampleId('n2990.camp')
+    const was = [{ id: TASKS, folder: null, sub: 'co-2990', tasks: true }]
+    act_.moveMktLib.mockResolvedValue({ ok: true, was })
+    draw('?co=2990', all, {}, t => ({ ...t, folders: t.folders.map(d => (d.id === TASKS ? { ...d, name: 'Tasks', tasks: true } : d)) }))
+    await press(button('More for Tasks'))
+    await pick('Move')
+    await pick('Brand')
+    expect(act_.moveMktLib).toHaveBeenCalledExactlyOnceWith([{ id: TASKS, folder: sampleId('n2990.brand'), sub: 'co-2990' }])
+    await press(button('Undo'))
+    await waitFor(() => expect(act_.moveMktLib).toHaveBeenLastCalledWith(was))
+    expect(dirs()).toContain('Tasks')
+  })
+
   it('dragged onto a folder, it moves there', async () => {
     draw('?co=2990')
     const from = cards()[0]
@@ -288,7 +393,7 @@ describe('from the disk', () => {
     await act(async () => { fireEvent.change(screen.getByLabelText('Upload files'), { target: { files: [png('Lobby_day 1.png'), png('lost.png')] } }) })
     await waitFor(() => expect(card('Lobby day 1')).toBeTruthy())
     expect(act_.fileMktLib).toHaveBeenCalledExactlyOnceWith(PHOTOS, [expect.objectContaining({ name: 'Lobby day 1', path: 'library/k/a.png' })])
-    expect([cards()[0] === card('Lobby day 1'), said()]).toEqual([true, 'Lobby day 1 is saved'])
+    expect([cards()[0] === card('Lobby day 1'), said()]).toEqual([true, 'lost did not arrive'])
     await press(button('Leave lost'))
     expect(screen.queryByRole('button', { name: 'Send lost again' })).toBeNull()
   })
@@ -325,6 +430,22 @@ describe('a company’s page', () => {
     await type('Vision', 'Rest first')
     expect(act_.saveMktCompany).toHaveBeenCalledExactlyOnceWith('co-2990', { vision: 'Rest first' }, { vision: '' })
     expect(button(/^Vision/).textContent).toContain('Rest first')
+  })
+
+  // The same review as a file’s words, above.
+  it('a vision a save did not take stands in its box again, beside what somebody else wrote', async () => {
+    const { rerender } = draw('?co=2990')
+    await press(button('Vision'))
+    act_.saveMktCompany.mockResolvedValueOnce({ ok: false, reason: 'Mei changed this company meanwhile.' })
+    await type('Vision', 'Rest first')
+    expect([said(), written('Vision'), screen.queryByTitle('As it is now')]).toEqual(['Mei changed this company meanwhile.', 'Rest first', null])
+    // The page comes back with Mei’s: hers is there to be looked at, his words are still in the box.
+    rerender(page('?co=2990', all, {}, t => ({ ...t, subs: t.subs.map(c => (c.code === '2990' ? { ...c, vision: 'Sleep well' } : c)) })))
+    expect([written('Vision'), screen.getByTitle('As it is now').textContent]).toEqual(['Rest first', 'Sleep well'])
+    act_.saveMktCompany.mockResolvedValueOnce({ ok: true, co: {} })
+    await type('Vision', 'Rest first')
+    expect(act_.saveMktCompany).toHaveBeenLastCalledWith('co-2990', { vision: 'Rest first' }, { vision: 'Sleep well' })
+    expect([written('Vision'), button(/^Vision/).textContent]).toEqual([null, 'VisionRest first'])
   })
 
   it('its colour: one of ten, said, and taken back', async () => {

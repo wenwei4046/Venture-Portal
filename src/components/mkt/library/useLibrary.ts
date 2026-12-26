@@ -572,14 +572,17 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
       // The words in their box again, beside whatever stands there now — which is they, where only the answer was lost.
       keepWords(at, { text, was })
       const now = await readWhole(f.id)
-      if (now && (now.reads?.[key] ?? '') === text) leaveWords(at)
+      if (now && (now.reads?.[key] ?? '') === text) {
+        leaveWords(at)
+        tell('It is saved')
+      }
       return
     }
     if (!r.file) return
     const next = r.file
     hold(next)
     files.change(x => (x.id === next.id ? { ...x, known: next.known } : x))
-  }, [hold, save, readWhole, files])
+  }, [hold, save, readWhole, files, tell])
   const readAgain = useCallback(async (f: LibFile) => {
     const r = await save(() => readMktFile(f.id), () => undefined)
     if (!r) return

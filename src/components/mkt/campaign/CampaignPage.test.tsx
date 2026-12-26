@@ -278,13 +278,17 @@ describe('its photos', () => {
     }
     await ask()
     expect(library.asked).toMatchObject({ co: base.sub, taken: ['lib-key'], kinds: ['photo', 'video', 'paper', 'zip'] })
-    await act(async () => library.asked!.onDone([{ id: 'lib-2', kind: 'paper', name: 'Terms', path: 'library/u/terms.pdf', preview: null, mime: 'application/pdf', size: 5, by: 'Mei', at: '' }], ['lib-key']))
+    await act(async () => library.asked!.onDone([{ id: 'lib-2', kind: 'paper', name: 'Terms', path: 'library/u/terms.pdf', preview: null, mime: 'application/pdf', size: 5, by: 'Mei', at: '' }], ['lib-key'], []))
     await waitFor(() => expect(sent()).toEqual([{ files: { add: [{ lib: 'lib-2' }], drop: ['key'] } }]))
     expect([db.upload.mock.calls.length, screen.queryByRole('dialog', { name: 'Library' }), screen.queryByRole('link', { name: 'Key visual' })]).toEqual([0, null, null])
     // Closed with nothing changed: nothing is sent.
     await ask()
-    await act(async () => library.asked!.onDone([], []))
+    await act(async () => library.asked!.onDone([], [], []))
     expect(sent()).toHaveLength(1)
+    // What was sent up in it and had not arrived as it was closed is not on the campaign: that is said.
+    await ask()
+    await act(async () => library.asked!.onDone([], [], ['Lobby', 'Menu']))
+    expect([sent().length, said()]).toEqual([1, '2 files are not on the campaign, they have not arrived yet'])
   })
 
   it('not taken by the campaign, it is taken back out of the bucket', async () => {
