@@ -11,7 +11,7 @@ import { canDo } from '@/lib/permission-actions'
 import { startRead } from '@/lib/start-read'
 import MySpace from '@/components/mkt/myspace/MySpace'
 import VisitSpace from '@/components/mkt/myspace/VisitSpace'
-import { MktFormer } from '@/components/mkt/shell/MktPage'
+import { MktFormer } from '@/components/mkt/shell/MktFormer'
 import SpaceTools from '@/components/mkt/space/SpaceTools'
 
 // My Space's third view, Home (Marketing View v2, note 03), still in its former dress until it is built: the board its owner

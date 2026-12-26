@@ -27,6 +27,8 @@ vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/marketing/campaigns/x' }))
 vi.mock('../audit/read', () => ({ readProjectLog: vi.fn(async () => ({ log: null })) }))
+const library = vi.hoisted(() => ({ asked: null as null | { co: string | null; kinds?: readonly string[]; taken?: readonly string[]; onDone: (add: unknown[], off: string[], late: string[]) => void } }))
+vi.mock('../library/Pick', () => ({ default: (p: NonNullable<typeof library.asked>) => { library.asked = p; return <div role="dialog" aria-label="Library" /> } }))
 
 import { resetToast, useCurrentToast } from '@/components/hrv/toast'
 import { DropHost } from '../frame/Drop'
@@ -262,6 +264,31 @@ describe('its photos', () => {
     await pass(0)
     expect(sent().at(-1)).toEqual({ files: { drop: [expect.any(String)] } })
     expect(screen.queryByRole('link', { name: 'Plan A.pdf' })).toBeNull()
+  })
+
+  // Marketing View v2, PR 10 (note 14): from the Library too, which keeps it.
+  it('or the Library’s, picked in its window on this company: named, never sent again; taken off there, off it', async () => {
+    const own = { id: 'key', lib: 'lib-key', name: 'Key visual', path: 'library/u/key.pdf', preview: null, size: 9, mime: 'application/pdf', by: 'Aina', at: '' }
+    draw({ files: [own] })
+    const ask = async () => {
+      await press(screen.getByRole('button', { name: 'Add a photo' }))
+      await press(screen.getByRole('menuitem', { name: 'Library' }))
+      vi.useRealTimers()
+      await screen.findByRole('dialog', { name: 'Library' })
+    }
+    await ask()
+    expect(library.asked).toMatchObject({ co: base.sub, taken: ['lib-key'], kinds: ['photo', 'video', 'paper', 'zip'] })
+    await act(async () => library.asked!.onDone([{ id: 'lib-2', kind: 'paper', name: 'Terms', path: 'library/u/terms.pdf', preview: null, mime: 'application/pdf', size: 5, by: 'Mei', at: '' }], ['lib-key'], []))
+    await waitFor(() => expect(sent()).toEqual([{ files: { add: [{ lib: 'lib-2' }], drop: ['key'] } }]))
+    expect([db.upload.mock.calls.length, screen.queryByRole('dialog', { name: 'Library' }), screen.queryByRole('link', { name: 'Key visual' })]).toEqual([0, null, null])
+    // Closed with nothing changed: nothing is sent.
+    await ask()
+    await act(async () => library.asked!.onDone([], [], []))
+    expect(sent()).toHaveLength(1)
+    // What was sent up in it and had not arrived as it was closed is not on the campaign: that is said.
+    await ask()
+    await act(async () => library.asked!.onDone([], [], ['Lobby', 'Menu']))
+    expect([sent().length, said()]).toEqual([1, '2 files are not on the campaign, they have not arrived yet'])
   })
 
   it('not taken by the campaign, it is taken back out of the bucket', async () => {

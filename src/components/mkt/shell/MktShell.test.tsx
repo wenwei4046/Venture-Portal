@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
 }))
 // next/font, which only Next's compiler can run.
 vi.mock('../fonts', () => ({
-  nunito: { variable: '' }, plex: { variable: '' }, playfair: { variable: '' }, dmSerif: { variable: '' }, grotesk: { variable: '' }, lookFamily: (f: string) => f,
+  nunito: { variable: '' }, plex: { variable: '' }, lookFamily: (f: string) => f,
 }))
 const shell = vi.hoisted(() => ({ data: null as unknown, notices: [] as unknown[], reload: vi.fn() }))
 vi.mock('./useMktShell', () => ({

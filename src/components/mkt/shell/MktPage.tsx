@@ -6,19 +6,18 @@ import { LOOK_SIZES, LOOK_ZOOM, type Look } from '@/lib/marketing/look'
 import { mktFramedPage } from '@/lib/marketing/nav'
 import { BuddiesHere } from '../buddy/here'
 import NewCampaign from '../campaign/NewCampaign'
-import { dmSerif, grotesk, lookFamily, nunito, playfair, plex } from '../fonts'
-import Bar, { useFrame, type BarProps } from '../frame/Bar'
+import { lookFamily, nunito, plex } from '../fonts'
 import { DropHost } from '../frame/Drop'
-import f from '../frame/frame.module.css'
 import { GroundProvider } from '../frame/Layer'
 import s from './shell.module.css'
 
 // What a page of Marketing's own stands on, in whichever view it is opened (2026-12-24 — the user, of Performance in the
 // Principal's view: "should not be like this in principal view"). Marketing's shell stands on it whole; any other view's
-// shell puts the page on it (`MktPage`, from PortalFrame), so no page carries the tokens by itself.
+// shell puts the page on it (`MktPage`, from PortalFrame), so no page carries the tokens by itself. No page imports this file: it
+// carries New Campaign, whose writes would be the page's then (MktFormer.tsx is what a page takes).
 
 /** Marketing's tokens (`.mkt-shell`, globals.css), its faces, and its words' size, ink and line. */
-export const MKT_GROUND = `mkt-shell ${s.ground} ${nunito.variable} ${plex.variable} ${playfair.variable} ${dmSerif.variable} ${grotesk.variable}`
+export const MKT_GROUND = `mkt-shell ${s.ground} ${nunito.variable} ${plex.variable}`
 
 /** The Appearance chosen in Marketing's Settings, as its pages read it. */
 export const groundStyle = (look: Look) =>
@@ -32,25 +31,6 @@ export function MktCard({ children }: { children: ReactNode }) {
 /** Where a page of the new look stands: the whole place, its words grown with the size chosen. */
 export function MktBare({ look, children }: { look: Look; children: ReactNode }) {
   return <main className={`${s.bare} route-surface page-enter`} style={{ '--mv-zoom': LOOK_ZOOM[look.size] } as CSSProperties} data-mkt-own="">{children}</main>
-}
-
-/** A page still in its former dress at an address of the new look (a product project, its plan): under a bar of its own, on
- * the white card — in another view's frame, on the card alone, as every page of the former dress there; `always`: with its
- * bar there too, where the bar is the way to the page's other views. */
-export function MktFormer({ children, always, ...bar }: BarProps & { always?: boolean; children: ReactNode }) {
-  const own = useFrame().bell !== null
-  return (
-    <div className={s.stand}>
-      {own || always ? <div className={`${f.mv} ${s.bar} print:hidden`} data-mv=""><Bar {...bar} /></div> : null}
-      <div className={own ? s.frame : s.plain} data-hrv-overlay=""><div className={s.content}>{children}</div></div>
-    </div>
-  )
-}
-
-/** …opened from a list: called by it, its ‹ leading back there. */
-export function MktOpened({ children }: { children: ReactNode }) {
-  const { came } = useFrame()
-  return <MktFormer title={came.label} back={came}>{children}</MktFormer>
 }
 
 /**

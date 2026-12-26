@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import Bar, { FrameProvider, WORK_LIST } from './Bar'
 import DayPick from './DayPick'
-import { DropHost, useDrop, type DropList } from './Drop'
+import { DropHost, useDrop, type DropItem, type DropList } from './Drop'
 
 // 2026-12-26 — Marketing View v2: one list for every choice, every + and every right click (note 01). It opens at what was
 // pressed, closes on a pick, a press elsewhere, Esc or its opener scrolled away, and only then: what stands under it stays.
@@ -134,6 +134,44 @@ describe('the one list', () => {
     expect(screen.getByRole('dialog', { name: 'Sub-task' })).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  // 2026-12-27 — the Library's lists: folders in folders, of every company.
+  it('leads on and back; what is typed is looked for over all there is, each line saying whose it is', () => {
+    const CAR = { code: 'CAR', name: 'Carres' }
+    const all: DropItem[] = [{ v: 'y', name: 'Logos', of: CAR, words: 'Carres Brand Logos' }, { v: 'z', name: 'Logos', of: { code: 'HK', name: 'Hookka' }, words: 'Hookka Logos' }]
+    const more = vi.fn()
+    const of = (items: DropItem[]): DropList => ({ label: 'Move to', title: 'Move to', more: { label: 'Add or change a company', do: more }, find: true, fit: true, end: true, all, pick, items })
+    const cos = () => of([{ name: 'Carres', co: CAR, way: 'next', do: next => next(dirs()) }])
+    const dirs = () => of([{ name: 'Carres', co: CAR, way: 'back', do: next => next(cos()) }, { v: 'x', name: 'Brand', icon: 'dir', tone: 'teal' }, { ...all[0], icon: 'dir', deep: 1 }])
+    draw(cos())
+    const lines = () => screen.getAllByRole('option').map(x => x.textContent)
+    const marks = () => screen.getAllByRole('option').map(x => x.querySelector('[data-co]')?.getAttribute('data-co') ?? null)
+    fireEvent.click(screen.getByRole('button', { name: 'Add or change a company' }))
+    expect(more).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('option', { name: /Carres/ }))
+    // Whose a folder is stands beside it only where they are of many.
+    expect([lines(), marks()]).toEqual([['Carres', 'Brand', 'Logos'], ['CAR', null, null]])
+    expect(document.querySelector<SVGElement>('[data-icon="dir"]')?.style.color).toBe('teal')
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: 'logos' } })
+    expect([lines(), marks()]).toEqual([['Logos', 'LogosHOOKKA'], ['CAR', null]])
+    fireEvent.change(box, { target: { value: 'logos hook' } })
+    fireEvent.click(screen.getByRole('option'))
+    expect(pick).toHaveBeenCalledExactlyOnceWith('z')
+  })
+
+  it('opens at a thing the page names, and closes when it is asked there again', () => {
+    function Page() {
+      const { open } = useDrop()
+      return <button type="button" onClick={() => open(screen.getByText('A company'), LIST)}>Drop files</button>
+    }
+    render(<DropHost><Page /><p>A company</p></DropHost>)
+    const drop = screen.getByRole('button', { name: 'Drop files' })
+    fireEvent.click(drop)
+    expect(screen.getByRole('listbox', { name: 'Who' })).toBeInTheDocument()
+    fireEvent.click(drop)
+    expect(screen.queryByRole('listbox')).toBeNull()
   })
 
   it('goes with its page', () => {

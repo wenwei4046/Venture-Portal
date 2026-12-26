@@ -31,6 +31,8 @@ export const MKT_LOOK_COOKIE = 'vp-mkt-look'
 /** `card` while the Work List is seen as cards. */
 export const MKT_WORK_COOKIE = 'vp-mkt-work'
 
+/** `list` while the Library is seen as a list. */
+export const MKT_LIB_COOKIE = 'vp-mkt-lib'
 /** `week` while My Space is seen by week. */
 export const MKT_SPACE_COOKIE = 'vp-mkt-space'
 /** The days chosen on a page of Performance, kept for the next one until the day is over (lib/marketing/range.ts). */
