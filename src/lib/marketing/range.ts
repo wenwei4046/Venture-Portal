@@ -129,6 +129,13 @@ export function barsOf(days: Days, today: string, first: string): Bars {
   return { unit, thin, list }
 }
 
+/** The first day of the month a page has to have read from to draw some days: they, what they are held against, their bars. */
+export function reachOf(days: Days, today: string, first: string): string {
+  const far = [days.from, daysBefore(days, first)?.from, barsOf(days, today, first).list[0]?.from].filter((d): d is string => !!d).sort()[0]
+  const month = addMonths(far, 0)
+  return month < first ? first : month
+}
+
 // ── The days as an address keeps them, and as they go along from page to page ──
 
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/

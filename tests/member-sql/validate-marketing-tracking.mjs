@@ -11,12 +11,12 @@ const own = m.peek
 
 // HR's side of it, as 20261015030100_attendance.sql makes it (the columns this reads).
 await db.exec(`
-  ALTER TABLE public.hr_staff_costs ADD COLUMN hire_date date;
-  CREATE TABLE public.att_day_marks (staff_id uuid NOT NULL REFERENCES public.hr_staff_costs(id), day date NOT NULL,
+  ALTER TABLE public.hr_staff_costs ADD COLUMN IF NOT EXISTS hire_date date;
+  CREATE TABLE IF NOT EXISTS public.att_day_marks (staff_id uuid NOT NULL REFERENCES public.hr_staff_costs(id), day date NOT NULL,
     code text NOT NULL CHECK (code ~ '^[A-Z]{1,2}$'), note text NOT NULL, by_name text NOT NULL DEFAULT 'HR', PRIMARY KEY (staff_id, day));
-  CREATE TABLE public.att_day_overrides (day date PRIMARY KEY, code text NOT NULL CHECK (code IN ('H', 'CH', 'SO', 'WD')),
+  CREATE TABLE IF NOT EXISTS public.att_day_overrides (day date PRIMARY KEY, code text NOT NULL CHECK (code IN ('H', 'CH', 'SO', 'WD')),
     name text NOT NULL DEFAULT '', by_name text NOT NULL DEFAULT 'HR');
-  CREATE TABLE public.att_requests (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), ref text NOT NULL UNIQUE, staff_id uuid NOT NULL REFERENCES public.hr_staff_costs(id),
+  CREATE TABLE IF NOT EXISTS public.att_requests (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), ref text NOT NULL UNIQUE, staff_id uuid NOT NULL REFERENCES public.hr_staff_costs(id),
     kind text NOT NULL, leave_code text, date_from date, date_to date, days numeric(6,2), reason text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'pending');`)
 
 const ask = async (from, to, { co = null, spans = [], who = U.josiah } = {}) => {
@@ -68,7 +68,7 @@ await act(U.siti, `SELECT public.mkt_subtask_take($1, true)`, [part.subtask])
 await act(U.siti, `SELECT public.mkt_subtask_save($1, '{"notes":"Matt"}')`, [part.subtask])
 await act(U.siti, `SELECT public.mkt_subtask_deliver($1)`, [part.subtask])
 r = await around()
-check([jobOf(r, part.code).lane, jobOf(r, part.code).waits, jobOf(r, part.code).part === part.subtask], ['ok', [S.ali], true], 'delivered: it waits for whoever gave it')
+check([jobOf(r, part.code).lane, jobOf(r, part.code).waits, jobOf(r, part.code).part === part.subtask, jobOf(r, part.code).since !== null], ['ok', [S.ali], true, true], 'delivered: it waits for whoever gave it, since then')
 await act(U.ali, `SELECT public.mkt_subtask_review($1, true, NULL)`, [part.subtask])
 r = await around()
 check([jobOf(r, part.code), r.answers.map(a => [a.name, a.n])], [undefined, [['Ali', 1], ['SIA', 2]]], 'approved: out of everybody’s hands, an answer of Ali’s')
