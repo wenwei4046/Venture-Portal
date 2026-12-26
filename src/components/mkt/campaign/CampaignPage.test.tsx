@@ -27,7 +27,7 @@ vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/marketing/campaigns/x' }))
 vi.mock('../audit/read', () => ({ readProjectLog: vi.fn(async () => ({ log: null })) }))
-const library = vi.hoisted(() => ({ asked: null as null | { co: string | null; kinds?: readonly string[]; taken?: readonly string[]; onDone: (add: unknown[], off: string[]) => void } }))
+const library = vi.hoisted(() => ({ asked: null as null | { co: string | null; kinds?: readonly string[]; taken?: readonly string[]; onDone: (add: unknown[], off: string[], late: string[]) => void } }))
 vi.mock('../library/Pick', () => ({ default: (p: NonNullable<typeof library.asked>) => { library.asked = p; return <div role="dialog" aria-label="Library" /> } }))
 
 import { resetToast, useCurrentToast } from '@/components/hrv/toast'

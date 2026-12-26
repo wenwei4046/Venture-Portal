@@ -11,7 +11,7 @@ const db = vi.hoisted(() => ({ rpc: vi.fn(), upload: vi.fn(), remove: vi.fn() })
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc, storage: { from: () => ({ upload: db.upload, remove: db.remove }) } }) }))
 const nav = vi.hoisted(() => ({ path: '/marketing/calendar', push: vi.fn(), replace: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => nav, usePathname: () => nav.path }))
-const library = vi.hoisted(() => ({ asked: null as null | { co: string | null; taken?: readonly string[]; onDone: (add: unknown[], off: string[]) => void } }))
+const library = vi.hoisted(() => ({ asked: null as null | { co: string | null; taken?: readonly string[]; onDone: (add: unknown[], off: string[], late: string[]) => void } }))
 vi.mock('../library/Pick', () => ({ default: (p: NonNullable<typeof library.asked>) => { library.asked = p; return <div role="dialog" aria-label="Library" /> } }))
 
 import { guardHolds } from '@/lib/app-update'
