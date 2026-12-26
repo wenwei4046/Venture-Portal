@@ -184,7 +184,8 @@ export const talkName = (t: Pick<TalkThread, 'name' | 'gone'>) => [t.gone, t.nam
 export interface Size { w: number; h: number }
 /** Where the whole photo lies in the box that shows it, in the box's own measure: one that is cropped begins outside it. */
 export function laidIn(box: Size, ratio: number, fit: 'cover' | 'contain'): Size & { x: number; y: number } {
-  const r = ratio > 0 && Number.isFinite(ratio) ? ratio : box.w / box.h || 1
+  // Not here yet, a picture has no shape, and its box may have no height.
+  const r = [ratio, box.w / box.h].find(n => n > 0 && Number.isFinite(n)) ?? 1
   const w = fit === 'cover' ? Math.max(box.w, box.h * r) : Math.min(box.w, box.h * r)
   const h = w / r
   return { x: (box.w - w) / 2, y: (box.h - h) / 2, w, h }

@@ -197,17 +197,17 @@ describe('a right click', () => {
 // 2026-12-27 — note 07: a comment on a row is about the whole of what it is; a small bubble says how many are open there.
 describe('comments', () => {
   const BANNER = 'Outlet year-end clearance banner'
-  const reads = () => db.rpc.mockImplementation(async (fn: string, a?: { p_key: string }) => ({ data: fn === 'mkt_talk_counts' ? sampleTalkCounts() : sampleTalk(a?.p_key ?? ''), error: null }))
+  const reads = (me?: string) => db.rpc.mockImplementation(async (fn: string, a?: { p_key: string }) => ({ data: fn === 'mkt_talk_counts' ? sampleTalkCounts(me) : sampleTalk(a?.p_key ?? '', me), error: null }))
   const lines = () => screen.getAllByRole('menuitem').map(x => x.textContent)
   const right = (el: HTMLElement) => { fireEvent.pointerDown(el, { button: 2 }); fireEvent.contextMenu(el, { button: 2 }) }
 
   it('how many are open on each, blue while one is unread; pressed, its page with that one, and the list stays as it was', async () => {
-    reads()
+    reads('Ali')
     draw()
     await act(async () => { await Promise.resolve() })
     const bubble = within(row(BANNER)).getAllByRole('img', { name: '1 comment' })[0]
-    expect(bubble.className).toMatch(/nNew/)
-    expect(within(row('CNY sofa subscription reels')).getAllByRole('img', { name: '1 comment' })[0].className).not.toMatch(/nNew/)
+    expect(bubble.className).not.toMatch(/nNew/)
+    expect(within(row('CNY sofa subscription reels')).getAllByRole('img', { name: '1 comment' })[0].className).toMatch(/nNew/)
     expect(within(row(BACKDROP)).queryByRole('img', { name: /comment/ })).toBeNull()
     await press(bubble)
     expect(router.push).toHaveBeenCalledExactlyOnceWith(`/marketing/projects/TSK-2990-2612-009#talk-${sampleTalkCounts().rows ? (sampleTalkCounts().rows as { one: string }[])[0].one : ''}`)

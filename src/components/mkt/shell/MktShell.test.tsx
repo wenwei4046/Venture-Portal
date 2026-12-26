@@ -204,7 +204,7 @@ describe('the bar', () => {
   describe('a comment', () => {
     const ONE = '0b5f1c3e-0000-4000-8000-000000000001'
     const comment = (id: string, title: string, body: string, at: string, more = {}) =>
-      ({ id, title, body, ref: 'TSK-2990-2612-009', at, read: false, type: 'comment', refKind: 'mkt_project', talk: { thread: ONE, code: 'TSK-2990-2612-009', page: 'Outlet banner' }, ...more })
+      ({ id, title, body, ref: 'TSK-2990-2612-009', at, read: false, type: 'comment', refKind: 'mkt_project', talk: { thread: ONE, code: 'TSK-2990-2612-009', page: 'Outlet banner', by: null }, ...more })
     const open = async () => {
       draw()
       fireEvent.click(screen.getByRole('button', { name: 'Notifications, 2 new' }))

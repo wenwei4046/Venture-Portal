@@ -39,11 +39,13 @@ function partOf(t: Said): string {
 }
 const threadOf = (t: Said, i: number, me: string): Row => ({
   id: uuid(i + 1), part: partOf(t), name: t.name, x: t.x ?? null, y: t.y ?? null, quote: null, gone: null, doneAt: t.done ? at(t.says[t.says.length - 1][1]) : null, doneBy: t.done ? t.says[0][0] : null,
-  fresh: !!t.fresh && t.to === me,
+  fresh: !!t.fresh && toldTo(t, me),
   says: t.says.map(([who, when, body], k) => ({
     id: uuid(100 * (i + 1) + k), by: sampleStaff(who), who, mine: who === me, body, names: rowsOf(sampleBoard().team).filter(p => body.includes(`@${p.first}`)).map(p => p.id), at: at(when),
   })),
 })
+/** Whoever it was to; Rachel, who has to say yes to the reels' Edit, hears of that one too. */
+const toldTo = (t: Said, who: string) => t.to === who || who === 'Rachel'
 const last = (t: Said) => t.says[t.says.length - 1][1]
 const of = (code: string) => TALKS.map((t, i) => ({ t, i })).filter(x => x.t.doc === code).sort((a, b) => last(b.t).localeCompare(last(a.t)))
 
@@ -59,7 +61,7 @@ export function sampleTalk(code: string, me = 'Rachel'): Row {
 /** mkt_talk_counts(). */
 export function sampleTalkCounts(me = 'Rachel'): Row {
   const open = TALKS.map((t, i) => ({ t, i })).filter(x => !x.t.done)
-  const mine = open.filter(x => x.t.fresh && x.t.to === me).sort((a, b) => last(b.t).localeCompare(last(a.t)))
+  const mine = open.filter(x => x.t.fresh && toldTo(x.t, me)).sort((a, b) => last(b.t).localeCompare(last(a.t)))
   return {
     rows: [...new Set(open.map(x => x.t.doc))].map((doc): Row => {
       const here = open.filter(x => x.t.doc === doc)

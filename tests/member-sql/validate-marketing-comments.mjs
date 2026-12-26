@@ -67,7 +67,7 @@ check(p.threads.map(x => [x.id, x.part, x.name, x.x, x.y, x.quote, x.gone, x.don
 check(p.threads[0].says.map(x => [x.who, x.by, x.mine, x.body, x.names]), [['Siti', S.siti, true, 'Sofa moved left.\n\nOK?', []]], 'what was said, its words tidied, its lines kept')
 check(await told(), { mei: 1 }, 'Mei has the stage: one line to her, nobody else, never the writer')
 check((await lines(U.mei)).map(x => [x.title, x.body, x.kind, x.ref, x.read, x.pushed]), [['Siti commented on Artwork', 'Sofa moved left. OK?', 'mkt_project', t.track, false, false]], 'who, on what, and the words; a phone may be told')
-check((await lines(U.mei))[0].data, { type: 'comment', track: t.track, on: 'task', thread: c1, say: p.threads[0].says[0].id, name: 'CNY banner' }, 'and the very place it is about')
+check((await lines(U.mei))[0].data, { type: 'comment', track: t.track, on: 'task', thread: c1, say: p.threads[0].says[0].id, name: 'CNY banner', by: p.threads[0].says[0].by }, 'and the very place it is about')
 
 p = await talk(t.track, U.mei)
 check([p.threads[0].fresh, p.threads[0].says[0].mine], [true, false], 'unread to whom it told')

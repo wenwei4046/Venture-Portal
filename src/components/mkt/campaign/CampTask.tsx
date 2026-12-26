@@ -56,7 +56,7 @@ export default function CampTask({ line, on, open, read, can, mates, scroller, o
   const inner = (
     <>
       <Sign look={line.stand} part={line.stand.part} />
-      <span className={s.what}><span>{line.name}</span><TalkCount id={line.id} code={line.code} /></span>
+      <span className={s.what}><span>{line.name}</span><TalkCount id={line.id} code={line.code} className={s.talks} /></span>
       <span className={s.stage}>{line.stage}</span>
       <span className={s.who}>{line.who}</span>
       <time className={line.stand.late ? s.late : undefined} title={line.stand.late ? line.stand.says : undefined}>{line.day}</time>

@@ -103,7 +103,7 @@ export default function MktNotices({ memos, onMemo, onRead, onClose }: {
               className={`${s.note}${n.read ? '' : ` ${s.fresh}`}`}
               onClick={e => go(e, n)}
             >
-              {w.who ? <Face letter={initialOf(w.who)} hue={personHue(w.who)} /> : <b className={s.sign} data-tone={w.tone} aria-hidden="true"><Icon name={w.icon} /></b>}
+              {w.who ? <Face letter={initialOf(w.who)} hue={personHue(n.talk?.by ?? w.who)} /> : <b className={s.sign} data-tone={w.tone} aria-hidden="true"><Icon name={w.icon} /></b>}
               <span>
                 <b>{w.who ? <strong>{w.who}</strong> : null}{w.who ? ' ' : ''}{w.did}</b>
                 <small>{w.what}{n.refKind === 'mkt_quote' && n.ref ? quoteWords(quotes[n.ref]) : ''}</small>

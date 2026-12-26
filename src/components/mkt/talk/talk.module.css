@@ -79,6 +79,7 @@
   field-sizing: content; scrollbar-width: none;
 }
 @supports (field-sizing: content) { .write > textarea { height: auto; } }
+.write > textarea:focus-visible { outline: 0; }
 .write > textarea::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
 .send { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; color: rgb(var(--mv-white)); background: rgb(var(--mv-ink)); transition: opacity .15s; }
 .send:disabled { opacity: .22; cursor: default; }
@@ -93,10 +94,12 @@
 }
 button.mark:hover { transform: translateY(-1px) scale(1.06); }
 .mark > b { width: 22px; height: 22px; font-size: 10.5px; }
-.mark > small { padding: 0 6px 0 4px; font-size: 11px; line-height: 1; font-weight: 650; font-variant-numeric: tabular-nums; }
+.mark > small, .rest { font-size: 11px; line-height: 1; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mark > small { padding: 0 6px 0 4px; }
+.rest { padding: 2px 7px; }
 .new { box-shadow: 0 0 0 2px var(--mv-run), 0 3px 9px -2px rgb(var(--mv-black) / .3); }
 @keyframes talkIn { from { opacity: 0; transform: scale(.4); } }
-.pin { position: absolute; z-index: 1; translate: 0 -100%; }
+.pin { position: absolute; z-index: 1; width: max-content; translate: 0 -100%; }
 .pins { position: absolute; inset: 0; pointer-events: none; }
 .pins > * { pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) { .mark { animation: none; transition: none; } }
@@ -129,5 +132,5 @@ button.mark:hover { transform: translateY(-1px) scale(1.06); }
   .mark > b { width: 28px; height: 28px; font-size: 12px; }
   .all { min-width: 40px; height: 40px; }
   .people > button { height: 44px; }
-  .cut { width: 36px; height: 36px; }
+  .cut { width: 36px; height: 36px; margin-block: -9px; }
 }

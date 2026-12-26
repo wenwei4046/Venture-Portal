@@ -53,8 +53,8 @@ export interface MktNotice {
   type: string | null
   /** What it opens: a project, or (2026-10-29, the claim process's PR ③) a payment request on the Claim page. */
   refKind: 'mkt_project' | 'payment_request' | 'mkt_quote'
-  /** A comment (2026-12-27): its conversation, the page it stands on by its ID, and what that page is called. */
-  talk?: { thread: string; code: string; page: string }
+  /** A comment (2026-12-27): its conversation, the page it stands on by its ID, what that page is called, and whose it is. */
+  talk?: { thread: string; code: string; page: string; by: string | null }
 }
 
 export interface MktSearchHit {
@@ -139,7 +139,7 @@ export function mktNoticesFromRow(v: unknown): MktNotice[] {
     .map(n => ({
       id: str(n.id), title: str(n.title), body: str(n.body), ref: strOrNull(n.ref), at: str(n.at), read: n.read === true,
       type: isObj(n.data) ? strOrNull(n.data.type) : null,
-      talk: isObj(n.data) && n.data.type === 'comment' && str(n.data.thread) && str(n.ref) ? { thread: str(n.data.thread), code: str(n.ref), page: str(n.data.name) } : undefined,
+      talk: isObj(n.data) && n.data.type === 'comment' && str(n.data.thread) && str(n.ref) ? { thread: str(n.data.thread), code: str(n.ref), page: str(n.data.name), by: strOrNull(n.data.by) } : undefined,
       refKind: n.refKind === 'payment_request' ? ('payment_request' as const) : n.refKind === 'mkt_quote' ? ('mkt_quote' as const) : ('mkt_project' as const),
     }))
 }

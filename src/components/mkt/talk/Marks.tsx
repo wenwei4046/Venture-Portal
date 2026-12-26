@@ -31,13 +31,24 @@ function Mark({ t, pin }: { t: TalkThread; pin?: CSSProperties }) {
   )
 }
 
+/** As many conversations as one part shows; what is over is in the list of them all. */
+const MOST = 6
 /** The marks of a part, where they stand in it. The part itself carries `data-part` with the same key. */
 export function Marks({ part, className }: { part: string; className?: string }) {
-  const { stands } = useTalk()
+  const { stands, show, uid } = useTalk()
   const { by } = useTalkState()
   useLayoutEffect(() => stands(part), [stands, part])
   const here = by.get(part)
-  return here ? <span className={`${s.marks}${className ? ` ${className}` : ''}`}>{here.map(t => <Mark key={t.id} t={t} />)}</span> : null
+  if (!here) return null
+  // The latest ones: what was just written is among them.
+  const seen = here.length > MOST ? here.slice(1 - MOST) : here
+  const rest = here.length - seen.length
+  return (
+    <span className={`${s.marks}${className ? ` ${className}` : ''}`}>
+      {seen.map(t => <Mark key={t.id} t={t} />)}
+      {rest ? <button type="button" className={`${s.mark} ${s.rest}`} data-of={uid} title={`${rest} more`} aria-label={`${rest} more`} aria-haspopup="dialog" onClick={e => { e.preventDefault(); e.stopPropagation(); show({ list: true }) }}>+{rest}</button> : null}
+    </span>
+  )
 }
 
 /** From the left and the top of what it stands in, whatever stands between. */

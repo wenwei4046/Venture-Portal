@@ -120,9 +120,9 @@ describe("Marketing's shell", () => {
 
   // 2026-12-27 — note 07: comments, each a line that leads to its conversation.
   it('a comment: who and on what, its words as they were written; those not read first, a conversation once', () => {
-    const row = (id: string, title: string, body: string, thread: string, read = false) => ({ id, title, body, ref: 'CMP-CAR-2612-001', refKind: 'mkt_project', at: '', read, data: { type: 'comment', thread, name: 'CNY sofa', on: 'campaign' } })
+    const row = (id: string, title: string, body: string, thread: string, read = false) => ({ id, title, body, ref: 'CMP-CAR-2612-001', refKind: 'mkt_project', at: '', read, data: { type: 'comment', thread, name: 'CNY sofa', on: 'campaign', by: 's-jason' } })
     const list = mktNoticesFromRow([{ id: 'o', title: 'Your turn: Edit', ref: 'p1', at: '', read: false, data: { type: 'open' } }, row('b', 'JASON replied on Offer', 'TSK-1-2 · is it?', 't1'), row('a', 'JASON commented on Offer', 'First month only?', 't1', true), row('z', 'MEI commented on Theme', 'Fine', 't2', true)])
-    expect(list[1].talk).toEqual({ thread: 't1', code: 'CMP-CAR-2612-001', page: 'CNY sofa' })
+    expect(list[1].talk).toEqual({ thread: 't1', code: 'CMP-CAR-2612-001', page: 'CNY sofa', by: 's-jason' })
     expect(foldNotices(list).map(n => [n.id, n.ids, n.read])).toEqual([['b', ['b', 'a'], false], ['o', ['o'], false], ['z', ['z'], true]])
     expect(noticeWords(list[1])).toEqual({ who: 'Jason', did: 'replied on Offer', what: 'TSK-1-2 · is it?', icon: 'talk', tone: 'plain' })
     expect(noticeWords(list[2])).toMatchObject({ who: 'Jason', did: 'commented on Offer', what: 'First month only?' })

@@ -71,6 +71,8 @@ describe('a spot on a photo stands on the same spot of it wherever it is shown',
   it('a photo that says no size is taken as its tile', () => {
     expect(pinAt({ x: 0.25, y: 0.75 }, { w: 72, h: 48 }, NaN, 'cover')).toEqual({ left: 25, top: 75 })
     expect(pinAt({ x: 0.25, y: 0.75 }, { w: 0, h: 0 }, 0, 'cover')).toEqual({ left: 0, top: 0 })
+    // On its way in: as wide as its place, and no height yet.
+    expect([pinAt({ x: 0.25, y: 0.75 }, { w: 300, h: 0 }, NaN, 'contain'), pinAt({ x: 0.25, y: 0.75 }, { w: 300, h: 0 }, NaN, 'cover')]).toEqual([{ left: 50, top: 0 }, { left: 25, top: 0 }])
   })
 })
 

@@ -113,6 +113,16 @@ describe('what stands on a page', () => {
   })
 })
 
+describe('many on one part', () => {
+  it('the latest five stand there, the rest are a number that opens the list of all', async () => {
+    await draw(Array.from({ length: 9 }, (_, i) => t1({ id: id(20 + i), part: ART, x: null, y: null, says: [say(i, 'Siti', `Comment ${i}`)] })))
+    const field = within(screen.getByTestId('field'))
+    expect(field.getAllByRole('button', { name: /^Siti: / }).map(b => b.getAttribute('aria-label'))).toEqual([4, 5, 6, 7, 8].map(i => `Siti: Comment ${i}`))
+    fireEvent.click(field.getByRole('button', { name: '4 more' }))
+    expect(within(window_('Comments')).getAllByText(/^Comment \d$/)).toHaveLength(9)
+  })
+})
+
 describe('a conversation', () => {
   it('opens beside its mark: what was said, whom it names told apart; pressing it is reading it, once', async () => {
     await draw([t1({ says: [say(1, 'Siti', '@Rachel bigger price?', { names: ['rachel'] })] })])

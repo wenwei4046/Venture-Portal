@@ -9,6 +9,7 @@ import { mktMates, partOf, taskHref } from '@/lib/marketing/work-list'
 import AssignmentPlan from '@/components/mkt/plan/AssignmentPlan'
 import ProductProject from '@/components/mkt/project/ProductProject'
 import { MktOpened } from '@/components/mkt/shell/MktPage'
+import { Talk, TalkAll } from '@/components/mkt/talk'
 import TaskPage from '@/components/mkt/task/TaskPage'
 
 export const dynamic = 'force-dynamic'
@@ -62,5 +63,10 @@ export default async function MarketingProjectPage({ params, searchParams }: {
   const product = await readProductProject(page?.project.id ?? key)
   if (!product) notFound()
   const ads = await readAdsPage(product.project.id)
-  return <MktOpened><ProductProject key={product.project.id} initial={product} can={{ edit: can.edit, manage: can.manage, create: can.create }} ads={ads} /></MktOpened>
+  // Its comments are behind the bubble in the bar: its parts have no marks in the former dress.
+  return (
+    <Talk key={product.project.id} page={product.project.track}>
+      <MktOpened tools={<TalkAll />}><ProductProject initial={product} can={{ edit: can.edit, manage: can.manage, create: can.create }} ads={ads} /></MktOpened>
+    </Talk>
+  )
 }

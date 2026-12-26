@@ -213,7 +213,7 @@ BEGIN
          left(s.by_name || CASE WHEN EXISTS (SELECT 1 FROM public.mkt_thread_says b WHERE b.thread_id = s.thread_id AND b.seq < s.seq) THEN ' replied' ELSE ' commented' END
               || ' on ' || coalesce(nullif(t.part_name, ''), p_page ->> 'name'), 200),
          left(regexp_replace(s.body, '\s+', ' ', 'g'), 400), 'mkt_project', p_page ->> 'code',
-         jsonb_build_object('type', 'comment', 'track', p_page ->> 'code', 'on', p_page ->> 'kind', 'thread', t.id, 'say', s.id, 'name', p_page ->> 'name'),
+         jsonb_build_object('type', 'comment', 'track', p_page ->> 'code', 'on', p_page ->> 'kind', 'thread', t.id, 'say', s.id, 'name', p_page ->> 'name', 'by', s.by_staff),
          s.at, CASE WHEN p_again THEN now() END
     FROM public.mkt_thread_says s
     JOIN public.mkt_threads t ON t.id = s.thread_id

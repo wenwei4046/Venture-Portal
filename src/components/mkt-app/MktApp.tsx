@@ -192,6 +192,8 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
     setVisit(null)
   }
   const openTask = (key: string, talk: string | null = null) => push({ k: 'task', key, talk })
+  /** Its notice's conversation stood open: from now on the screen comes back without it. */
+  const talked = () => setStack(st => st.map((x, i) => (i === st.length - 1 && 'talk' in x && x.talk ? { ...x, talk: null } : x)))
   /** What a notice is about, by its ID: a task, a sub-task — or a campaign, minutes. */
   const openPage = (code: string, talk: string | null, name = '') => (/^(CMP|MIN)-/i.test(code) ? push({ k: 'talk', code, name, talk }) : openTask(code, talk))
 
@@ -393,12 +395,12 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
 
       <div className={s.push} data-open={top ? 'true' : 'false'} role={top ? 'dialog' : undefined} aria-hidden={top ? undefined : true} inert={top ? undefined : true}>
         {shown?.k === 'talk' ? (
-          <AppTalk key={`${stack.length}:${shown.code}`} code={shown.code} thread={shown.talk}>
+          <AppTalk key={`${stack.length}:${shown.code}`} on={!!top} code={shown.code} thread={shown.talk} onSeen={talked}>
             <StubScreen emoji={/^MIN-/i.test(shown.code) ? '📝' : '📢'} title={/^MIN-/i.test(shown.code) ? 'Minutes' : 'Campaign'} label={shown.name || shown.code} tools={<TalkAll />} onBack={pop} />
           </AppTalk>
         ) : null}
         {shown?.k === 'task' ? (
-          <AppTalk key={`${stack.length}:${shown.key}`} code={shown.key} thread={shown.talk ?? null}>
+          <AppTalk key={`${stack.length}:${shown.key}`} on={!!top} code={shown.key} thread={shown.talk ?? null} onSeen={talked}>
             <TaskScreen taskKey={shown.key} may={d.may} actions={actions} say={say} onDone={afterStep} refresh={actions.refresh} onBack={pop}
               askReason={(to, send) => openSheet({ k: 'reason', title: 'Request changes', to, send: async r => { const no = await send(r); if (!no) setSheet(null); return no } })}
               askPick={(stage, people, pick) => openSheet({ k: 'pick', stage, people, pick: id => closeSheetThen(() => pick(id)) })} />

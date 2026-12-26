@@ -173,6 +173,7 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
 .task > span:not(:first-child) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(var(--mv-grey)); }
 .task > .what { display: flex; align-items: center; gap: 8px; font-weight: 550; color: rgb(var(--mv-ink)) !important; }
 .what > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.what > .talks { margin-bottom: 2px; }
 .task > time { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .late { font-weight: 600; color: rgb(var(--mv-late)); }
 .chev { width: 15px !important; height: 15px !important; color: rgb(var(--mv-grey)); transition: rotate .2s; }

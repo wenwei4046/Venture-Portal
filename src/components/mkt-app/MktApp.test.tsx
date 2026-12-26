@@ -254,7 +254,7 @@ describe('the Marketing app', () => {
   // 2026-12-27 — Marketing View v2, note 07.
   describe('a comment’s notice', () => {
     const T1 = '0b5f1c3e-0000-4000-8000-000000000001'
-    const notice = (ref: string, more = {}) => ({ id: 'n1', title: 'SITI commented on Artwork', body: 'Sofa moved left. OK?', ref, at: '2026-11-26T03:00:00Z', read: false, type: 'comment', refKind: 'mkt_project' as const, talk: { thread: T1, code: ref, page: 'CNY sofa' }, ...more })
+    const notice = (ref: string, more = {}) => ({ id: 'n1', title: 'SITI commented on Artwork', body: 'Sofa moved left. OK?', ref, at: '2026-11-26T03:00:00Z', read: false, type: 'comment', refKind: 'mkt_project' as const, talk: { thread: T1, code: ref, page: 'CNY sofa', by: null }, ...more })
     const older = { id: 'n0', title: 'Your turn: Design', body: '', ref: P1, at: '2026-11-26T03:30:00Z', read: false, type: 'open', refKind: 'mkt_project' as const }
     const settle = () => act(async () => { await new Promise(r => setTimeout(r, 0)) })
     beforeEach(() => {
@@ -286,6 +286,23 @@ describe('the Marketing app', () => {
       expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument()
       // Looked at: read.
       expect(talk.writeMktTalk).toHaveBeenCalledExactlyOnceWith({ do: 'read', threads: [T1] })
+      // Back again: the task goes, and nothing of it stays over what is under it.
+      await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 60)) })
+      await settle()
+      expect(screen.queryByRole('dialog', { name: 'Comment' })).toBeNull()
+      expect(screen.getByText('Notifications')).toBeInTheDocument()
+    })
+
+    it('left for another task and come back to, the conversation does not open again', async () => {
+      reads.task.mockResolvedValue(null)
+      open(notice('TSK-CAR-2611-001'))
+      await settle()
+      expect(screen.getByRole('dialog', { name: 'Comment' })).toBeInTheDocument()
+      await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 60)) })
+      await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 60)) })
+      fireEvent.click(screen.getByRole('button', { name: /Your turn/ }))
+      await settle()
+      expect(screen.queryByRole('dialog', { name: 'Comment' })).toBeNull()
     })
 
     it('on a campaign, which the phone has no screen for yet: its name and the conversation', async () => {

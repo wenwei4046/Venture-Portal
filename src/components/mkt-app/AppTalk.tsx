@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { GroundProvider } from '@/components/mkt/frame/Layer'
 import { Talk, useTalk, useTalkState } from '@/components/mkt/talk'
 import { BackStep } from './kit'
@@ -10,16 +10,30 @@ import { BackStep } from './kit'
 
 const GROUND = { className: 'mkt-shell', style: {} }
 
-function Back() {
+function Back({ onSeen }: { onSeen: () => void }) {
   const { show } = useTalk()
-  const { open } = useTalkState()
+  const open = !!useTalkState().open
+  const seen = useRef(onSeen)
+  seen.current = onSeen
+  useEffect(() => { if (open) seen.current() }, [open])
   return open ? <BackStep k="mkt-app-talk" onBack={() => show(null)} /> : null
 }
 
-export default function AppTalk({ code, thread, children }: { /** The page's ID, or its database id. */ code: string; /** The one a notice is about: it stands open. */ thread: string | null; children: ReactNode }) {
+export default function AppTalk({ on, code, thread, onSeen, children }: {
+  /** Its screen is on top: one that slides out has none. */
+  on: boolean
+  /** The page's ID, or its database id. */
+  code: string
+  /** The one a notice is about: it stands open. */
+  thread: string | null
+  /** It did: coming back to this screen does not open it again. */
+  onSeen: () => void
+  children: ReactNode
+}) {
+  if (!on) return children
   return (
     <GroundProvider value={GROUND}>
-      <Talk page={code} start={thread}><Back />{children}</Talk>
+      <Talk page={code} start={thread}><Back onSeen={onSeen} />{children}</Talk>
     </GroundProvider>
   )
 }
