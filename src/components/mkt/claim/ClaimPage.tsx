@@ -139,6 +139,8 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
       if (moved && live.current?.id === id) goTo({ on: 'write', id: at }, true)
       const first = moved ? `${moved.reason}. ` : ''
       const see = moved && standOf(moved.row) ? () => goTo({ on: 'read', id: moved.row.id }) : undefined
+      // Emptied, and not to be thrown away: it is the draft it was.
+      if (!saved.ok && !onDesk(at)) return tell(saved.reason)
       // It lies on the desk still, and on its tile.
       if (!saved.ok) return here.current ? tell(`${first}Not kept yet. ${saved.reason}`, () => left(at), 'Try again') : flash(`${first}${ended?.unsent ? 'Not sent' : 'Not kept yet'}. It waits on Claim`, FLASH_LONG)
       if (what === 'sent') return saved.row && tell(sentTo(saved.row))

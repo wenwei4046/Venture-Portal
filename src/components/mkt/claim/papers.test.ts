@@ -182,6 +182,20 @@ describe('its answer was lost: it is there, and nobody here knows', () => {
     expect(c).toMatchObject({ left: 'draft', saved: { ok: true, row: { status: 'draft', byHeadcount: true } }, moved: { reason: 'Sent already, with no split', row: { id: other, status: 'with_finance', byHeadcount: false } } })
     expect([c.id === other, onDesk(c.id), names(db.rows.get(c.id)!)]).toEqual([false, undefined, ['Invoice.pdf']])
   })
+  it('a draft opened again and sent as it was kept: closed after it, it is asked for — sent is never called a draft', async () => {
+    const row = draft()
+    openPaper(row)
+    db.lose()
+    expect(await sendPaper(row.id)).toEqual({ ok: false, reason: LOST })
+    expect(asks()).toBe(true)
+    expect(await closePaper(row.id)).toMatchObject({ left: 'sent', saved: { ok: true, row: { id: row.id, status: 'with_finance' } } })
+    // That press never got there: it is the draft it was.
+    db = claimDatabase([row])
+    actions.saveRequest.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    openPaper(row)
+    expect(await sendPaper(row.id)).toEqual({ ok: false, reason: LOST })
+    expect(await closePaper(row.id)).toMatchObject({ left: 'draft', saved: { ok: true, row: { status: 'draft' } } })
+  })
   it('a wrong invoice taken off after a draft’s answer was lost is not sent', async () => {
     const id = payment()
     db.lose()

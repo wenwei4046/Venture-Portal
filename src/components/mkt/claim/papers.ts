@@ -23,7 +23,7 @@ interface Desk {
 }
 /** What goes on under a paper. */
 interface Under {
-  /** What the database has of it, in `paperWords`; '' for nothing. */
+  /** What the database has of it, in `paperWords`; '' for nothing, or where that is not known. */
   kept: string
   /** The database has it, or may have: a save went whose answer never came. */
   there: boolean
@@ -248,7 +248,11 @@ async function save(id: string, submit: boolean): Promise<Saved> {
   const had = u.there
   u.there = true
   const r = await saveRequest(p.seen ? p.id : null, payload, submit).catch(() => null)
-  if (!r) return { ok: false, reason: LOST }
+  if (!r) {
+    // It may have been done, and sent: whatever is said of it next is asked first, even where nothing was changed.
+    u.kept = ''
+    return { ok: false, reason: LOST }
+  }
   if (!r.ok) {
     // Changed somewhere else since it was read: pressed again, what stands here goes over it.
     if (r.stale) {

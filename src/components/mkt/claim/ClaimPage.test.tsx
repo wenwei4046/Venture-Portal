@@ -540,6 +540,16 @@ describe('a draft', () => {
     await settle()
     expect([actions.saveRequest.mock.calls.length, asked(1)[1].items[0].description]).toEqual([2, 'Glue'])
   })
+  it('emptied and closed while nothing answers: why is said, and it is the draft it was', async () => {
+    const draft: PaymentRequest = { ...no('PRQ-2612-0017'), status: 'draft', requestNo: null, submittedAt: null, files: [], attached: null }
+    actions.discardDraft.mockRejectedValueOnce(new Error('network'))
+    draw({ rows: all.map(r => (r.id === draft.id ? draft : r)) }, { at: `?write=${draft.id}` })
+    await type(field('What for'), '')
+    await type(field('Amount in RM'), '')
+    await press(inWin('Close'))
+    await settle()
+    expect([said(), tile('claim').querySelector('small')?.textContent]).toEqual(['No answer. Please try again.', 'Draft · RM 124.60'])
+  })
   it('several of them: a list, and a new one beside them; a right click offers the same', async () => {
     const draft = (n: string, description: string, total: number): PaymentRequest => ({ ...no('PRQ-2612-0017'), id: claimId(n), requestNo: null, status: 'draft', submittedAt: null, description, total, items: [{ id: n, description, amount: total }], updatedAt: `2026-12-24T1${n.slice(-1)}:00:00+08:00` })
     draw({ rows: [...all, draft('PRQ-0000-0001', 'Glue', 20), draft('PRQ-0000-0002', '', 0)] })
