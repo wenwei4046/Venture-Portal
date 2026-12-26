@@ -28,7 +28,7 @@ export interface OrderActions {
 export interface MenuItem { key: string; icon: string; label: string; onClick: () => void }
 
 /** The items `own` and the actions give, in the order they came: Share order, Not my order, Adjust commission. */
-export function orderItems(own: boolean, a: OrderActions): MenuItem[] {
+export function orderItems(own: boolean | undefined, a: OrderActions): MenuItem[] {
   const { request, notMine } = a;
   return [
     ...(!own || !(a.canShare || request) ? [] : [request ? { key: "share", icon: ICON.share, label: "Share request", onClick: () => a.onRequest?.(request.id) }
@@ -72,7 +72,7 @@ export function OrderMenu({ items, of }: { items: MenuItem[]; of: string | null 
 }
 
 /** The reader's own bill's open requests, each a row that opens it. */
-export function RequestRows({ own, request, onRequest, notMine, onNotMineRequest }: { own: boolean } & Pick<OrderActions, "request" | "onRequest" | "notMine" | "onNotMineRequest">) {
+export function RequestRows({ own, request, onRequest, notMine, onNotMineRequest }: { own: boolean | undefined } & Pick<OrderActions, "request" | "onRequest" | "notMine" | "onNotMineRequest">) {
   if (!own) return null;
   const row = (icon: string, label: string, status: string, open: () => void) => (
     <button className={t.shareRow} onClick={open}>

@@ -54,8 +54,10 @@ export function standing(o: ContsOrder): { text: string; tone: Tone } {
   if (o.stopped) return { text: /hold/i.test(o.stopped) ? "On hold" : "Cancelled", tone: "neutral" };
   if (o.paidUp) return { text: "Paid in full", tone: "good" };
   if (o.firstIn) return { text: `${o.steps.filter(s => s.received).length} of ${o.steps.length} payments in`, tone: "good" };
-  if (!o.steps.length) return { text: "No payment terms", tone: "warn" };
-  return { text: o.steps[0].paid > 0 ? "1st payment part paid" : "Waiting for 1st payment", tone: "warn" };
+  const first = o.steps[0];
+  if (!first) return { text: "No payment terms", tone: "warn" };
+  if (first.waiting > 0 && first.paid + first.waiting >= first.amount) return { text: "1st payment being confirmed", tone: "warn" };
+  return { text: first.paid + first.waiting > 0 ? "1st payment part paid" : "Waiting for 1st payment", tone: "warn" };
 }
 
 /** How much of each payment is in, 0–1; an order with no terms is one bar of the whole. */
@@ -73,9 +75,12 @@ export interface ContsRowVM {
   bar: number[];
   /** `Your 50% · RM 5,500` on a shared order. */
   part: string | null;
-  chat: { text: string; linked: boolean } | null;
+  /** The customer it is linked to and the ad that brought them; what to do when it has none — the reader's to link, or not. */
+  chat: { text: string; state: "linked" | "link" | "none" } | null;
 }
-const chatLine = (o: ContsOrder): ContsRowVM["chat"] => (o.chat ? { text: o.chat.who ? o.chat.who.name : "Linked", linked: true } : o.stopped ? null : { text: o.canLink ? "Link to chat" : "No chat", linked: false });
+const chatLine = (o: ContsOrder): ContsRowVM["chat"] => (o.chat
+  ? { text: o.chat.who ? [o.chat.who.name, o.chat.who.ad || "No ad"].join(" · ") : "Linked", state: "linked" }
+  : o.stopped ? null : o.canLink ? { text: "Link to chat", state: "link" } : { text: "No chat linked", state: "none" });
 
 function rowOf(o: ContsOrder, who: ReadonlySet<string> | null, opts: { seller: boolean; whose: string }): ContsRowVM {
   const st = standing(o), part = partOf(o, who);
@@ -86,7 +91,8 @@ function rowOf(o: ContsOrder, who: ReadonlySet<string> | null, opts: { seller: b
   };
 }
 
-export interface ContsTileVM { label: string; value: string; pays: string; docs: ReadonlySet<string> }
+/** `1st payment` · `0 of 3` · what it lets be paid · `3 waiting`. */
+export interface ContsTileVM { label: string; value: string; pays: string; sub: string; done: boolean }
 export interface ContsMainVM {
   sales: { label: string; right: string; amount: string; bar: number; sub: string };
   /** The first payment lets its commission be paid; the last, the balance of it. */
@@ -120,11 +126,11 @@ export function contsMain({ book, period, who, label, whose = "Your", today }: C
   const mine = who ? new Set([who]) : null, f = contsFigures(book, period, mine), n = f.orders.length;
   const row = (o: ContsOrder) => rowOf(o, mine, { seller: !who, whose });
   const held = book.orders.filter(o => heldBy(o, mine)).sort(byDate);
-  const tile = (label: string, pays: string, done: ContsOrder[]): ContsTileVM => ({ label, pays, value: n ? `${done.length} of ${n}` : "—", docs: new Set(done.map(o => o.doc)) });
+  const tile = (label: string, pays: string, done: number): ContsTileVM => ({ label, pays, value: n ? `${done} of ${n}` : "—", sub: !n ? "No sales orders yet" : done < n ? `${n - done} waiting` : "All in", done: n > 0 && done === n });
   return {
     sales: { label, right: plural(n, "sales order"), amount: money(f.sales), bar: f.sales > 0 ? Math.min(100, (f.received / f.sales) * 100) : 0,
       sub: n ? `${money(f.received)} received · ${money(sen(f.sales - f.received))} to come` : "No sales orders yet" },
-    first: tile("1st payment", "Commission", f.first), last: tile(f.lastLabel, "Balance commission", f.full),
+    first: tile("1st payment", "Commission", f.first.length), last: tile(f.lastLabel, "Balance commission", f.full.length),
     rows: held.filter(o => within(o, period)).map(row),
     earlier: held.filter(o => o.month < period.from && counts(o) && !o.paidUp).map(row),
     updated: updatedLine(book.syncedAt, today),
@@ -140,17 +146,22 @@ export interface ContsTeamVM {
 }
 export interface ContsPerson { id: string; name: string; title: string; mine?: boolean }
 
-/** Insight's My team: the reader and everybody under them — or, `whole`, everybody of the sub-department. */
+/**
+ * Insight's My team: the reader and everybody under them — or, `whole`, everybody of the sub-department, whoever sold and is
+ * on no list of its people (its director) with them.
+ */
 export function contsTeam({ book, period, people, whole, label, canOpen }: {
   book: ContsBook; period: InsightPeriod; people: readonly ContsPerson[]; whole?: string; label: string; canOpen?: ReadonlySet<string>;
 }): ContsTeamVM {
   const all = contsFigures(book, period, whole ? null : new Set(people.map(p => p.id))), n = all.orders.length;
-  const rows = people.map(p => ({ p, f: contsFigures(book, period, new Set([p.id])) }))
+  const known = new Set(people.map(p => p.id));
+  const others = whole ? [...new Map(all.orders.flatMap(o => o.holders).filter(h => h.id && !known.has(h.id)).map(h => [h.id, { id: h.id, name: h.name, title: "" }])).values()] : [];
+  const rows = [...people, ...others].map((p: ContsPerson) => ({ p, f: contsFigures(book, period, new Set([p.id])) }))
     .sort((a, b) => b.f.sales - a.f.sales || a.p.name.localeCompare(b.p.name));
   return {
     sales: { label, right: plural(n, "sales order"), amount: money(all.sales), bar: all.sales > 0 ? Math.min(100, (all.received / all.sales) * 100) : 0,
       sub: n ? `${money(all.received)} received · ${money(sen(all.sales - all.received))} to come` : "No sales orders yet" },
-    members: { value: String(people.length), sub: whole ? `Everybody in ${whole}` : people.length <= 1 ? "Just you" : `You + ${plural(people.length - 1, "downline")}` },
+    members: { value: String(rows.length), sub: whole ? `Everybody in ${whole}` : people.length <= 1 ? "Just you" : `You + ${plural(people.length - 1, "downline")}` },
     first: { value: n ? `${all.first.length} of ${n}` : "—", sub: n ? `${plural(n - all.first.length, "order")} waiting` : "No sales orders yet" },
     rows: rows.map(({ p, f }) => ({
       id: p.id, ini: initials(p.name), name: p.mine ? `${p.name} (you)` : p.name, title: p.title, sales: money(f.sales), mine: !!p.mine,
@@ -177,6 +188,8 @@ export interface ContsSheetVM {
   sold: string;
   status: string;
   tone: Tone;
+  /** Each payment, 0–1 of it in. */
+  bar: number[];
   own: boolean;
   total: string;
   received: string;
@@ -207,7 +220,7 @@ export function contsSheet(o: ContsOrder, opts: { who: string | null; whose?: st
   return {
     doc: o.doc, id: o.id, where: [o.customer || "No name", o.project && o.project !== o.customer ? o.project : ""].filter(Boolean).join(" · "),
     sold: [o.seller.name, longDayLabel(o.date).split(" ").slice(1).join(" ")].filter(Boolean).join(" · "),
-    status: st.text, tone: st.tone, own: !!opts.who && o.seller.id === opts.who,
+    status: st.text, tone: st.tone, bar: barOf(o), own: !!opts.who && o.seller.id === opts.who,
     total: money(o.total), received: money(o.paid), toCome: money(Math.max(0, o.balance)),
     steps: o.steps.map((s, i) => stepVM(s, i, o.steps.length)),
     noTerms: o.steps.length || o.paidUp || o.stopped ? null : "The Conts ERP has no payment terms for this order yet, so no payment counts as its 1st.",

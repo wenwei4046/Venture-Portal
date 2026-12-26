@@ -66,6 +66,7 @@ export const ICON = {
   clip: "m20.5 11.5-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9",
   /* Share order (2026-10-21) — not in the prototype: a bill's ⋯, and a person added beside its salesperson */
   more: "M5 12h.01M12 12h.01M19 12h.01",
+  x: "M18 6 6 18M6 6l12 12",
   share: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6",
   /* Not my order (2026-11-14) — not in the prototype: the bill's ⋯ beside Share order, a person taken off */
   notMine: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 11h-6",

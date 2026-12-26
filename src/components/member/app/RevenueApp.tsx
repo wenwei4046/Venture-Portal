@@ -32,6 +32,12 @@ import BillsPage, { type BillsStatus } from "./insight/BillsPage";
 import KpiPage from "./insight/KpiPage";
 import BrandPage from "./insight/BrandPage";
 import { DateSheet, OrderSheet, TiersSheet } from "./insight/InsightSheets";
+import ContsInsight, { ContsOrders } from "./insight/conts/ContsInsight";
+import ContsOrderSheet from "./insight/conts/ContsOrderSheet";
+import LinkChatSheet from "./insight/conts/LinkChatSheet";
+import { contsFigures, contsMain, contsSheet, contsTeam } from "./insight/conts/conts-model";
+import type { ContsBook, ContsChat, ContsCustomer, ContsOrder } from "@/lib/member/conts-book";
+import type { OrderActions } from "./insight/OrderMenu";
 import ShareOrderSheet from "./insight/share/ShareOrderSheet";
 import ShareRequestSheet from "./insight/share/ShareRequestSheet";
 import { useShareRequests } from "./insight/share/useShareRequests";
@@ -46,7 +52,7 @@ import ArenaHub from "./arena/ArenaHub";
 import ArenaBoard from "./arena/ArenaBoard";
 import ArenaRecord from "./arena/ArenaRecord";
 import { ChampSheet, FairsSheet, boardThemeClass } from "./arena/ArenaSheets";
-import { arenaKey, boardModel, hubModel, recordModel, type ArenaSub } from "./arena/arena-model";
+import { arenaKey, boardModel, hubModel, recordModel, tracked, type ArenaSub } from "./arena/arena-model";
 import { useArenaData } from "./arena/useArenaData";
 import { useMonthArena } from "./arena/useMonthArena";
 import { ask, createLiveSource, demoSource, settleRead, type RevenueSource, type TrackRead } from "./source";
@@ -512,6 +518,18 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
     recent: deptSource ? null : recent, recentFrom: prevMonth, recentUntil: period, recentFailed: recentFailed || !!deptSource,
     withBook: !deptSource || route.screen === "insight", gen, track });
   const arenaCur = useMonthArena({ source: boardSource, membershipId, context, readable: boardReadable, month: period, mark: markViewed, gen, track });
+  // IR and DC (2026-12-26 — the user: "只需要 track：1. Sales order 2. Sales amount 3. Payment status"): Today and Insight are
+  // over The Conts ERP's sales orders — every month's at once, an order being paid for months — and no margin.
+  const contsBrand = !fixture && !data.demo && source.contsBook ? crmBrandsOfView(membership?.code || membership?.name)?.[0] ?? null : null;
+  const contsRead = useKeyedRead<ContsBook>(`conts|${membershipId}|${deptView ? "*" : viewStaff}`,
+    !!contsBrand && boardReadable && !onProducts && (route.screen === "today" || route.screen === "insight"), gen,
+    () => source.contsBook!(membershipId, ownContext, deptView), track, () => source.peek?.<ContsBook>(ask.contsBook(membershipId, ownContext, deptView)));
+  // An order just linked shows its chat at once, until the read that follows lands.
+  const [linkedNow, setLinkedNow] = useState<{ read: ContsBook | null; chats: Record<string, ContsChat | null> }>({ read: null, chats: {} });
+  const contsBook = useMemo(() => {
+    const read = contsRead.value;
+    return read && linkedNow.read === read ? { ...read, orders: read.orders.map(o => (o.doc in linkedNow.chats ? { ...o, chat: linkedNow.chats[o.doc] } : o)) } : read;
+  }, [contsRead.value, linkedNow]);
   // Last month while it is still being worked: its Arena is read by the pages that show it — the claim
   // form's weekends, the team map — and not on every open. (My brand weeks reads this month's: its history
   // carries the two months before too.)
@@ -589,6 +607,8 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   const [notMineOrder, setNotMineOrder] = useState<string | null>(null);
   // ── A bill's commission ratio (2026-11-27): the bill whose Adjust commission sheet is open ──
   const [ratioOrder, setRatioOrder] = useState<string | null>(null);
+  // ── Link to chat (2026-12-26): the sales order (The Conts ERP's number) whose sheet is open ──
+  const [linkDoc, setLinkDoc] = useState<string | null>(null);
   // The bell's dot counts what the database told them since they last opened it; opening it reads those, and they stay
   // marked new in the list until it opens again. One coming in after that counts again.
   const [seenNew, setSeenNew] = useState<ReadonlySet<string>>(() => new Set());
@@ -692,6 +712,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
     setNfOpen(false);
     setDateOpen(false);
     setSoPick(null);
+    setLinkDoc(null);
     setShareOrder(null);
     setSharePick(null);
     setNotMineOrder(null);
@@ -788,7 +809,8 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   // address the app starts on, in its first drawing (2026-10-17): set by an effect after it, the CRM was handed it only
   // once the app's first reads had all come back — seconds on a phone, the chat seemingly never opening. The address
   // then drops it, so a reload opens the CRM as it was.
-  const [crmOpen] = useState<CrmOpen | null>(() => crmOpenTarget(startSearch));
+  // An order's chat opens it there too (2026-12-26, below); leaving the CRM forgets it.
+  const [crmOpen, setCrmOpen] = useState<CrmOpen | null>(() => crmOpenTarget(startSearch));
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (!q.has("chat") && !q.has("crm")) return;
@@ -822,6 +844,13 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   useEffect(() => {
     if (!onCrm && crmFrom) setCrmFrom(null);
   }, [onCrm, crmFrom]);
+  const wasOnCrm = useRef(onCrm);
+  useEffect(() => {
+    if (wasOnCrm.current && !onCrm) setCrmOpen(null);
+    wasOnCrm.current = onCrm;
+  }, [onCrm]);
+  /** The customer a sales order is linked to (IR's and DC's Insight): their chat, in the CRM. */
+  const openChat = (contact: string) => { setSoPick(null); setCrmOpen({ chat: contact }); openCrm(); };
   // The CRM's way out: back where it was opened, else — a tapped notice opened it — home. Profile leads to it no more
   // (its My leads & appointments row went on 2026-10-20), so its way back is not Profile's either.
   const leaveCrm = () => {
@@ -914,13 +943,17 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   const onNoBoard = director || !!deptSource;
 
   const todayPay = todayIncome?.month?.pay ?? null;
+  // IR's and DC's tiles: the reader's own orders — the whole sub-department's for a reader on no board.
+  const contsNow = useMemo(() => (!contsBrand ? undefined : contsBook ? contsFigures(contsBook, curPeriod, onNoBoard ? null : new Set([shareStaff])) : contsRead.error ? "failed" as const : "loading" as const),
+    [contsBrand, contsBook, contsRead.error, curPeriod, onNoBoard, shareStaff]);
   const model = useMemo(() => todayModel({
     today, first: me.first, title: me.title, rank: me.rank, income, incomeStatus, salary: todaySalary, pay: todayPay, hidden: hidden || incomeShut,
     department: principal && !viewed && !fixture ? membership?.name ?? "the department" : undefined,
     team: onNoBoard ? membership?.name : undefined,
     insight: now.block ?? undefined, kpi: now.kpi, arena: arenaToday, book: now.book, bands: data.bands, memos, requests, requestCode,
     metricsLoading: now.loading && !now.block && !data.demo, arenaLoading: arenaCur.loading && !data.demo, shares: shares.waiting,
-  }, champ?.rank ?? null, champ?.standings ?? null), [today, me, income, incomeStatus, todaySalary, todayPay, hidden, incomeShut, principal, viewed, fixture, membership?.name, now.block, now.kpi, arenaToday, now.book,
+    ...(contsNow !== undefined ? { conts: contsNow } : {}),
+  }, champ?.rank ?? null, champ?.standings ?? null), [contsNow, today, me, income, incomeStatus, todaySalary, todayPay, hidden, incomeShut, principal, viewed, fixture, membership?.name, now.block, now.kpi, arenaToday, now.book,
     now.loading, arenaCur.loading, data.demo, data.bands, memos, requests, champ, onNoBoard, shares.waiting]);
 
   // ── Insight: Month / Quarter / Year, opening on the current month ──
@@ -997,7 +1030,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   // somebody may read anybody).
   const teamRead = insMonthly ? !!ins.block : !!ins.range;
   const personOff = !!personId && teamRead && !personName;
-  const person = usePersonData({ source, membershipId, schemeId, staffId: personName ? personId : "", period: personId ? insPeriod : null,
+  const person = usePersonData({ source, membershipId, schemeId, staffId: personName && !contsBrand ? personId : "", period: personId ? insPeriod : null,
     viewAs: principal && !!context, gen, track });
   const personInput = useMemo<InsightInput | null>(() => (personId && personWho ? {
     period: insPeriod, book: person.book, me: null, downline: [], target: null,
@@ -1008,16 +1041,51 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   const personBills = useMemo(() => (personInput?.book ? billsView(personInput) : null), [personInput]);
   const personKpi = useMemo(() => (personInput?.book ? kpiView(personInput, membership?.name ?? "this sub-department") : null), [personInput, membership?.name]);
   const personBrand = useMemo(() => (personInput?.book ? brandPage(personInput, insBrand) : null), [personInput, insBrand]);
+  // ── IR's and DC's Insight (2026-12-26): the reader's own orders, their team's, a person's — or, whole, everybody's ──
+  const contsSelf = deptSource ? null : shareStaff;
+  const contsMine = useMemo(() => (contsBrand && contsBook ? contsMain({ book: contsBook, period: insPeriod, who: contsSelf, label: whole ? `${whole} sales` : "My sales", today }) : null),
+    [contsBrand, contsBook, insPeriod, contsSelf, whole, today]);
+  const contsPeople = useMemo(() => (contsBrand && contsBook && teamRead ? contsTeam({
+    book: contsBook, period: insPeriod, whole, label: whole ? `${whole} sales` : "Team sales", canOpen: deptSource ? canView : teamOpenIds,
+    people: [...(contsSelf ? [{ id: contsSelf, name: me.name, title: me.title, mine: true }] : []), ...insDownline.map(d => ({ id: d.staffId, name: d.name, title: d.title }))],
+  }) : null), [contsBrand, contsBook, teamRead, insPeriod, whole, deptSource, canView, teamOpenIds, contsSelf, me.name, me.title, insDownline]);
+  const contsPerson = useMemo(() => (contsBrand && contsBook && personId && personWho ? contsMain({ book: contsBook, period: insPeriod, who: personId, label: "Sales", whose: `${personWho}’s`, today }) : null),
+    [contsBrand, contsBook, personId, personWho, insPeriod, today]);
+  const contsOrder = useMemo(() => (contsBrand && soPick ? contsBook?.orders.find(o => o.doc === soPick || o.id === soPick) ?? null : null), [contsBrand, contsBook, soPick]);
+  const contsSo = useMemo(() => (contsOrder ? contsSheet(contsOrder, personId ? { who: personId, whose: `${personWho}’s` } : { who: contsSelf }) : null), [contsOrder, personId, personWho, contsSelf]);
+  /** The bill on show, as Comm Cal knows it: what Share order, Not my order and Adjust commission name. */
+  const soBill = contsBrand ? contsOrder?.id ?? null : soPick;
+  // Link to chat: View as reads the CRM's customers and links nothing.
+  const linkReadOnly = principal && !!context;
+  const linkOrder = linkDoc ? contsBook?.orders.find(o => o.doc === linkDoc) ?? null : null;
+  const findChats = useCallback((query: string, order: ContsOrder) => (contsBrand && source.contsCustomers
+    ? settleRead(source.contsCustomers(contsBrand, query, { customer: order.customer, seller: order.seller.id })) : Promise.resolve({ ok: false as const, error: "Preview data only." })), [source, contsBrand]);
+  const linkChat = useCallback((doc: string, contact: string | null) => (source.contsLink
+    ? settleRead(source.contsLink(doc, contact)) : Promise.resolve({ ok: false as const, error: "Preview data only." })), [source]);
+  const [unlinkError, setUnlinkError] = useState<string | null>(null);
+  useEffect(() => { setUnlinkError(null); }, [soPick]);
+  // Linked, or taken off: its sheet says so at once, and every read runs again — the CRM's customer moved with it.
+  const chatLinked = (doc: string, customer: ContsCustomer | null) => {
+    const read = contsRead.value, chat: ContsChat | null = customer && { contact: customer.id, by: me.name, at: new Date().toISOString(), who: { name: customer.name, channel: customer.channel, ad: customer.ad, since: customer.since } };
+    setLinkedNow(was => ({ read, chats: { ...(was.read === read ? was.chats : {}), [doc]: chat } }));
+    setLinkDoc(null);
+    setSoPick(doc);
+    pullRefresh();
+  };
+  const unlinkChat = async (doc: string) => {
+    const res = await linkChat(doc, null);
+    if (res.ok) chatLinked(doc, null); else setUnlinkError(res.error);
+  };
   const soVM = useMemo(() => {
-    if (!soPick) return null;
+    if (!soPick || contsBrand) return null;
     if (fixture?.insight) return fixture.insight.orders[soPick] ?? null;
     // A person's bill reads as theirs, and shares nothing (below).
     if (personId) return personInput ? orderSheet(personInput, soPick) : null;
     return orderSheet(insightInput, soPick);
-  }, [fixture, soPick, insightInput, personId, personInput]);
+  }, [fixture, soPick, contsBrand, insightInput, personId, personInput]);
   // Share order (2026-10-21): the bill's open request, the share sheet's reads and writes — each answer replaces the
   // request in the list at once. A person's bill is never the reader's to share.
-  const soRequest = soPick && !personId ? shares.onBill(soPick) : null;
+  const soRequest = soBill && !personId ? shares.onBill(soBill) : null;
   const sharePickVM = sharePick ? shares.find(sharePick) : null;
   const sharePut = shares.put;
   const loadShare = useCallback((orderId: string) => (source.shareContext
@@ -1042,7 +1110,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   }, [source, sharePut]);
   // Not my order (2026-11-14): the bill's request still with HR, the sheet's read and writes — each replaces the request in
   // the list at once. A person's bill is never the reader's to send.
-  const soNotMine = soPick && !personId ? notMines.onBill(soPick) : null;
+  const soNotMine = soBill && !personId ? notMines.onBill(soBill) : null;
   const notMinePickVM = notMinePick ? notMines.find(notMinePick) : null;
   const notMinePut = notMines.put;
   const loadNotMine = useCallback((orderId: string) => (source.notMineContext
@@ -1102,16 +1170,19 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
     current: period,
     failed: !!arData.failed,
     director: onNoBoard,
-  }), [arPeriod, arData.snapshot, arData.history, arData.standings, selfId, membership?.name, kpiRule.enabled, period, monthState, arData.failed, onNoBoard]);
+    ...(contsBrand ? { salesOnly: true } : {}),
+  }), [contsBrand, arPeriod, arData.snapshot, arData.history, arData.standings, selfId, membership?.name, kpiRule.enabled, period, monthState, arData.failed, onNoBoard]);
   const hubVM = useMemo(() => fixture?.arena?.hub[arKind] ?? hubModel(arInput), [fixture, arKind, arInput]);
+  /** A board IR and DC have none of, by an old address or a notice: Sales. */
+  const arBoard: Board = tracked(route.board, !!contsBrand) ? route.board : "sales";
   const boardVM = useMemo(() => {
     const fx = fixture?.arena;
     if (fx) {
       const sub: ArenaSub = route.board === "sales" ? arSub : route.board === "margin" && arSub !== "fair" ? arSub : "total";
       return fx.boards[arenaKey(route.board, arKind, sub, sub === "brand" ? arBrand || "AKEMI" : "")];
     }
-    return boardModel({ ...arInput, board: route.board, sub: arSub, brand: arBrand });
-  }, [fixture, route.board, arKind, arSub, arBrand, arInput]);
+    return boardModel({ ...arInput, board: arBoard, sub: arSub, brand: arBrand });
+  }, [fixture, route.board, arBoard, arKind, arSub, arBrand, arInput]);
   const recordVM = useMemo(() => fixture?.arena?.record ?? recordModel(arData.history, selfId, onNoBoard), [fixture, arData.history, selfId, onNoBoard]);
   const arDateLabel = fixture?.arena?.dateLabel[arKind] ?? arPeriod.label;
   const arDateOptions = useMemo(() => fixture?.arena?.dateOptions[arKind] ?? periodOptions(arKind, period, monthState), [fixture, arKind, period, monthState]);
@@ -1654,9 +1725,9 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
     const insightOpen = shows(closed, "insight"), arenaOpen = shows(closed, "arena");
     page = <Today model={todayVM} hidden={hidden || incomeShut} actions={{
       toggleHide: incomeShut ? undefined : () => setHidden(!hidden),
-      openMetric: insightOpen ? key => insightThisMonth(key === "sales" ? "bills" : key === "margin" ? "brand" : "kpi") : undefined,
+      openMetric: insightOpen ? key => insightThisMonth(contsBrand ? "main" : key === "sales" ? "bills" : key === "margin" ? "brand" : "kpi") : undefined,
       openTodo: todo,
-      openOrders: insightOpen ? () => insightThisMonth("bills") : undefined,
+      openOrders: insightOpen ? () => insightThisMonth(contsBrand ? "main" : "bills") : undefined,
       openArena: arenaOpen ? () => arenaThisMonth() : undefined,
       openBoard: arenaOpen ? board => arenaThisMonth(board) : undefined,
     }} />;
@@ -1666,7 +1737,22 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
     const who = of ? personWho || undefined : undefined;
     const back = () => toInsight("main", "counted", of);
     const openDate = () => setDateOpen(true);
-    if (route.ins === "bills") {
+    const toTeam = () => { setInsTab("team"); toInsight("main"); };
+    // The whole sub-department (2026-10-25 — "点按过去看全部人的"): a member's row views them on Insight — their own
+    // bills of the same period, read-only, as Profile's View as. A member's My team (2026-11-03): that person's own
+    // Insight, read-only, under ‹ My team.
+    const openPerson = deptSource ? (staffId: string) => { setInsTab("personal"); goScreen("insight", { staff: staffId, department: membershipId }); }
+      : teamOpens ? (staffId: string) => toInsight("main", "counted", staffId) : undefined;
+    if (contsBrand) {
+      // IR and DC have one page (2026-12-26): an address naming My sales orders, KPI items or a brand's margin opens it.
+      const orders = { openOrder: setSoPick, linkOrder: setLinkDoc }, failed = !contsBook && !!contsRead.error;
+      page = of ? (
+        <PersonPage vm={null} name={personName} title={personTitle} dateLabel={insDateLabel} failed={failed || personOff} onBack={toTeam}
+          actions={{ openDate, toBills: back, toKpi: back, toWaiting: back, openBrand: back }}>
+          {contsPerson && <ContsOrders vm={contsPerson} period={insDateLabel} actions={orders} />}
+        </PersonPage>
+      ) : <ContsInsight vm={contsMine} team={contsPeople} tab={insTab} dateLabel={insDateLabel} failed={failed} whole={whole} actions={{ ...orders, openDate, setTab: setInsTab, openPerson }} />;
+    } else if (route.ins === "bills") {
       page = <BillsPage vm={of ? personBills : insBills} dateLabel={insDateLabel} status={billStatus} week={billWeek} onStatus={setBillStatus} onWeek={setBillWeek}
         onBill={setSoPick} onBack={back} onDate={openDate} whole={of ? undefined : whole} who={who} />;
     } else if (route.ins === "kpi") {
@@ -1676,7 +1762,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
         onTiers={() => setTiersOpen(true)} onBill={setSoPick} onBack={back} onDate={openDate} who={who} />;
     } else if (of) {
       page = <PersonPage vm={personMain} name={personName} title={personTitle} dateLabel={insDateLabel} failed={person.failed || personOff}
-        onBack={() => { setInsTab("team"); toInsight("main"); }} actions={{
+        onBack={toTeam} actions={{
           openDate,
           toBills: () => toInsight("bills", "counted", of),
           toKpi: () => toInsight("kpi", "counted", of),
@@ -1690,11 +1776,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
         toKpi: () => toInsight("kpi"),
         toWaiting: () => toInsight("bills", "waiting"),
         openBrand: code => { setInsBrand(code); toInsight("brand"); },
-        // The whole sub-department (2026-10-25 — "点按过去看全部人的"): a member's row views them on Insight — their own
-        // bills of the same period, read-only, as Profile's View as. A member's My team (2026-11-03): that person's own
-        // Insight, read-only, under ‹ My team.
-        openPerson: deptSource ? staffId => { setInsTab("personal"); goScreen("insight", { staff: staffId, department: membershipId }); }
-          : teamOpens ? staffId => toInsight("main", "counted", staffId) : undefined,
+        openPerson,
       }} />;
     }
   } else if (route.screen === "arena") {
@@ -1835,6 +1917,17 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
       )}
     </>);
   }
+  // What a bill's ⋯ does. The share sheets take the bill sheet's place: it is a peek, and a tap in a sheet above it would
+  // close it anyway.
+  const orderActions: OrderActions = {
+    canShare: !personId && !fixture && !data.demo && !!source.shareSend && !closed.sends.includes("requests"),
+    request: soRequest ? { id: soRequest.id, status: shareStatus(soRequest).text } : null,
+    onShare: () => { setShareOrder(soBill); setSoPick(null); }, onRequest: id => { setSharePick(id); setSoPick(null); },
+    canNotMine: !personId && !fixture && !data.demo && !!source.notMineSend && !closed.sends.includes("requests"),
+    notMine: soNotMine ? { id: soNotMine.id, status: notMineStatus(soNotMine).text } : null,
+    onNotMine: () => { setNotMineOrder(soBill); setSoPick(null); }, onNotMineRequest: id => { setNotMinePick(id); setSoPick(null); },
+    canAdjust: adjustOpen, onAdjust: () => { setRatioOrder(soBill); setSoPick(null); },
+  };
   // The CRM on a computer takes the whole column, as the Product List does (2026-10-12).
   const deskCrm = desk && route.screen === "account" && route.pf === "crm" && !!crm;
 
@@ -1896,22 +1989,21 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
           <DateSheet open={dateOpen} kind={insKind} options={fixture?.insight?.dateOptions ?? dateOptions} selected={insPeriod.from}
             onKind={kind => { setInsKind(kind); setInsFrom(null); setBillWeek(null); }}
             onPick={o => { setInsFrom(o.period.from); setBillWeek(null); setDateOpen(false); }} onClose={() => setDateOpen(false)} />
-          {route.ins === "brand" && <TiersSheet open={tiersOpen} vm={insBrandVM} onClose={() => setTiersOpen(false)} />}
-          {route.ins !== "main" && <OrderSheet open={soPick !== null && soVM !== null} vm={soVM} onClose={() => setSoPick(null)}
-            canShare={!personId && !fixture && !data.demo && !!source.shareSend && !closed.sends.includes("requests")}
-            request={soRequest ? { id: soRequest.id, status: shareStatus(soRequest).text } : null}
-            // The share sheets take the bill sheet's place: it is a peek, and a tap in a sheet above it would close it anyway.
-            onShare={() => { setShareOrder(soPick); setSoPick(null); }} onRequest={id => { setSharePick(id); setSoPick(null); }}
-            canNotMine={!personId && !fixture && !data.demo && !!source.notMineSend && !closed.sends.includes("requests")}
-            notMine={soNotMine ? { id: soNotMine.id, status: notMineStatus(soNotMine).text } : null}
-            onNotMine={() => { setNotMineOrder(soPick); setSoPick(null); }} onNotMineRequest={id => { setNotMinePick(id); setSoPick(null); }}
-            canAdjust={adjustOpen} onAdjust={() => { setRatioOrder(soPick); setSoPick(null); }} />}
+          {route.ins === "brand" && !contsBrand && <TiersSheet open={tiersOpen} vm={insBrandVM} onClose={() => setTiersOpen(false)} />}
+          {contsBrand ? (
+            <>
+              <ContsOrderSheet open={contsSo !== null} vm={contsSo} onClose={() => setSoPick(null)} {...orderActions} error={unlinkError}
+                onLink={() => { setLinkDoc(contsOrder?.doc ?? null); setSoPick(null); }}
+                onUnlink={linkReadOnly || !contsOrder ? undefined : () => void unlinkChat(contsOrder.doc)} onChat={crm ? openChat : undefined} />
+              <LinkChatSheet order={linkOrder} readOnly={linkReadOnly} search={findChats} onLink={linkChat} onLinked={chatLinked} onClose={() => setLinkDoc(null)} />
+            </>
+          ) : route.ins !== "main" && <OrderSheet open={soPick !== null && soVM !== null} vm={soVM} onClose={() => setSoPick(null)} {...orderActions} />}
         </>
       )}
       {route.screen === "arena" && route.arena === "board" && boardVM && (
         <>
           <DateSheet open={dateOpen} kind={arKind} options={arDateOptions} selected={arPeriod.from} segmented={false} ctx={boardVM.title}
-            themeClass={boardThemeClass(route.board)} onPick={o => { setArFrom(o.period.from); setDateOpen(false); }} onClose={() => setDateOpen(false)} />
+            themeClass={boardThemeClass(arBoard)} onPick={o => { setArFrom(o.period.from); setDateOpen(false); }} onClose={() => setDateOpen(false)} />
           {boardVM.fair && <FairsSheet open={fairsOpen} fair={boardVM.fair} dateLabel={arDateLabel} onClose={() => setFairsOpen(false)} />}
           {route.board === "champ" && <ChampSheet open={champOpen} champ={boardVM.rank?.champ ?? null} onClose={() => setChampOpen(false)} />}
         </>

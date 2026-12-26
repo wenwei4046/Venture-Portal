@@ -194,18 +194,21 @@ const CHAMP_META: Record<ChampItem, { label: string; sub: string; group: ChampGr
 const CHAMP_GROUPS: { id: ChampGroupVM["id"]; label: string }[] = [
   { id: "sales", label: "Sales" }, { id: "margin", label: "Margin" }, { id: "kpi", label: "KPI" }, { id: "record", label: "Fair Record" },
 ];
+/** What IR and DC do not track (2026-12-26 — "暂时不需要开放 track margins"): no board of it, and no line of the Championship's. */
+const NOT_TRACKED: ReadonlySet<string> = new Set<Board>(["margin", "kpi"]);
+export const tracked = (board: Board, salesOnly: boolean | undefined) => !salesOnly || !NOT_TRACKED.has(board);
 const PERIOD_WORD = { monthly: "Monthly", quarterly: "Quarterly", annual: "Annual" } as const;
 
 const pointsText = (n: number) => n.toLocaleString("en-MY", { maximumFractionDigits: 2 });
 
-export function champBreakdown(standings: readonly ChampStanding[], selfId: string, period: InsightPeriod, kpiEnabled: boolean): ChampBreakdown {
+export function champBreakdown(standings: readonly ChampStanding[], selfId: string, period: InsightPeriod, kpiEnabled: boolean, salesOnly = false): ChampBreakdown {
   const me = standings.find(s => s.id === selfId);
-  const parts: ChampPartVM[] = CHAMP_ITEMS.map(item => {
+  const parts: ChampPartVM[] = CHAMP_ITEMS.filter(item => !salesOnly || !NOT_TRACKED.has(CHAMP_META[item].group)).map(item => {
     const num = me?.parts[item] ?? 0;
     const meta = CHAMP_META[item];
     return { item, label: meta.label, sub: item === "kpi" && !kpiEnabled ? "Not counted this period" : meta.sub, group: meta.group, num, value: pts(num) };
   });
-  const groups = CHAMP_GROUPS.map(g => {
+  const groups = CHAMP_GROUPS.filter(g => !salesOnly || !NOT_TRACKED.has(g.id)).map(g => {
     const num = Math.round(parts.filter(p => p.group === g.id).reduce((sum, p) => sum + p.num, 0) * 100) / 100;
     return { ...g, num, value: pointsText(num) };
   });
@@ -365,6 +368,8 @@ export interface ArenaInput {
    * hero and each hub card names who leads, and nothing is "yours".
    */
   director?: boolean;
+  /** IR and DC (2026-12-26): Sales and Championship alone. */
+  salesOnly?: boolean;
 }
 
 /**
@@ -451,7 +456,7 @@ export function boardModel(input: ArenaInput): BoardVM {
     const rows = input.standings ? fromStandings(input.standings, input.selfId) : [];
     rank = rankView("champ", rows, count, director);
     // How YOUR points add up: nothing to add for a reader on no board.
-    if (input.standings && !director) rank.champ = champBreakdown(input.standings, input.selfId, period, input.kpiEnabled);
+    if (input.standings && !director) rank.champ = champBreakdown(input.standings, input.selfId, period, input.kpiEnabled, input.salesOnly);
   } else {
     const metric = METRIC[board];
     const enabled = board !== "kpi" || input.kpiEnabled;
@@ -509,7 +514,7 @@ export function klTime(iso: string): string {
 }
 
 export function hubModel(input: Omit<ArenaInput, "board" | "sub" | "brand">): HubVM {
-  const cards = BOARDS.map(board => {
+  const cards = BOARDS.filter(board => tracked(board, input.salesOnly)).map(board => {
     const vm = boardModel({ ...input, board, sub: "total", brand: "" });
     const hero = vm.rank?.hero;
     const loading = hero?.state === "loading";
