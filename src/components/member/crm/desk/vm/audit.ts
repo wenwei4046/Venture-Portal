@@ -17,6 +17,7 @@ import { brandOf } from "@/lib/member/crm-source";
 import { personInView } from "@/lib/member/crm-view";
 import type { AuditLine, AuditTone } from "../../shared/audit-timeline";
 import { auditWhen } from "../../shared/audit-when";
+import { money } from "../../sales/vm/common";
 
 const DAY = 86_400_000;
 const CAT: Record<string, [string, string, string]> = { chat: ["Chat flow", "var(--crm-rust)", "var(--crm-tint-attention)"], marketing: ["Marketing", "var(--crm-ink-soft)", "var(--crm-tint-cold)"], management: ["Management", "var(--crm-ink-soft)", "var(--crm-tint-new)"] };
@@ -39,9 +40,9 @@ export function auditEvents(ctx: DeskCtx): E[] {
     else if (k === "appt_booked") add("Appointment booked", `${name} · ${String(e.data.when ?? "")}`, String(e.data.room ?? ""));
     else if (k === "appt_changed") add("Appointment changed", `${name} · ${String(e.data.when ?? "")}`, String(e.data.room ?? ""));
     else if (k === "appt_cancelled") add("Appointment cancelled", name, String(e.data.room ?? ""));
-    else if (k === "won") add("Marked as won", name, e.data.amount != null ? `RM ${Number(e.data.amount).toLocaleString("en-MY")}` : "");
+    else if (k === "won") add("Marked as won", name, e.data.amount != null ? money(Number(e.data.amount)) : "");
     else if (k === "lost") add("Marked as lost", name, String(e.data.note ?? e.data.reason ?? ""));
-    else if (k === "order") add(e.data.on === false ? "Sales order unlinked" : "Sales order linked", `${name} · ${String(e.data.doc ?? "")}`, e.data.amount != null ? `RM ${Number(e.data.amount).toLocaleString("en-MY")}` : "");
+    else if (k === "order") add(e.data.on === false ? "Sales order unlinked" : "Sales order linked", `${name} · ${String(e.data.doc ?? "")}`, [e.data.amount != null ? money(Number(e.data.amount)) : "", e.data.quote ? "from their quotation" : ""].filter(Boolean).join(" · "));
     else if (k === "reminded") add("Reminder sent", `${to} · reply to ${name}`, "");
   }
   // Marketing: an ad's first lead ("New ad found"), then every split saved.

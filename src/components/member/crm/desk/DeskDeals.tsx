@@ -14,13 +14,15 @@ import type { DeskDealsVM } from "./vm/deals";
 
 const BTN: CSSProperties = { border: 0, background: "transparent", font: "inherit", color: "inherit", cursor: "pointer", textAlign: "left", margin: 0, padding: 0, boxSizing: "border-box" };
 const TIGHT = "var(--font-display-rv), 'Inter Tight', Inter, sans-serif";
-const TH: CSSProperties = { padding: "10px 12px", font: "600 11px Inter, sans-serif", letterSpacing: ".05em", textTransform: "uppercase", color: "var(--crm-muted)", whiteSpace: "nowrap", textAlign: "left", borderBottom: "1px solid var(--crm-rule)", background: "#fff", position: "sticky", top: 0, zIndex: 1 };
-const TD: CSSProperties = { padding: "11px 12px", font: "500 13.5px Inter, sans-serif", color: "var(--crm-ink)", verticalAlign: "middle", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", borderTop: "1px solid var(--crm-rule-soft)" };
+const TH: CSSProperties = { padding: "10px", font: "600 11px Inter, sans-serif", letterSpacing: ".05em", textTransform: "uppercase", color: "var(--crm-muted)", whiteSpace: "nowrap", textAlign: "left", borderBottom: "1px solid var(--crm-rule)", background: "#fff", position: "sticky", top: 0, zIndex: 1 };
+const TD: CSSProperties = { padding: "11px 10px", font: "500 13.5px Inter, sans-serif", color: "var(--crm-ink)", verticalAlign: "middle", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", borderTop: "1px solid var(--crm-rule-soft)" };
 const SOFT: CSSProperties = { color: "var(--crm-muted)" };
+// A name, an ad or a place too long for its column runs onto a second line.
+const TWO: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, whiteSpace: "normal", overflowWrap: "anywhere", overflow: "hidden", lineHeight: 1.35 };
 // Column widths (%), fixed so every month's rows sit under the same heads; a window too narrow for them scrolls the table.
 const COLS: [string, string, CSSProperties?][] = [
-  ["Customer", "15.5%"], ["First contact", "10%"], ["Date", "7%"], ["Took", "8%"], ["Unit size", "7.5%"], ["Ad", "12%"],
-  ["Sold by", "10.5%"], ["Where", "7.5%"], ["Files", "10%"], ["Amount", "12%", { textAlign: "right" }],
+  ["Customer", "16%"], ["First contact", "11%"], ["Date", "6.5%"], ["Took", "8%"], ["Unit size", "7.5%"], ["Ad", "11%"],
+  ["Sold by", "10.5%"], ["Where", "7%"], ["Files", "10%"], ["Amount", "12.5%", { textAlign: "right" }],
 ];
 
 export function DeskDeals({ v }: { v: DeskDealsVM }) {
@@ -79,7 +81,7 @@ export function DeskDeals({ v }: { v: DeskDealsVM }) {
                         <span style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
                           <span style={{ flex: "none", width: "30px", height: "30px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-sel)", color: "var(--crm-rust)", font: "600 11.5px Inter, sans-serif" }}>{r.ini}</span>
                           <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "1px" }}>
-                            <span title={r.name} style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</span>
+                            <span title={r.name} style={{ ...TWO, fontWeight: 600 }}>{r.name}</span>
                             {r.doc && <span data-deal-doc="" title={r.doc} style={{ font: "500 11.5px Inter, sans-serif", color: "var(--crm-muted)", overflow: "hidden", textOverflow: "ellipsis" }}>{r.doc}</span>}
                           </span>
                         </span>
@@ -88,11 +90,11 @@ export function DeskDeals({ v }: { v: DeskDealsVM }) {
                       <td style={{ ...TD, ...SOFT }}>{r.day}</td>
                       <td style={TD} data-deal-took="">{r.took || dash}</td>
                       <td style={TD} title={r.unit}>{r.unit || dash}</td>
-                      <td style={{ ...TD, ...SOFT }} title={r.ad || r.note}>{r.ad || (r.note ? <span data-deal-note="" style={{ color: "var(--crm-faint)" }}>{r.note}</span> : dash)}</td>
-                      <td style={TD} title={r.by}>{r.by || dash}</td>
-                      <td style={{ ...TD, ...SOFT }} title={r.where}>{r.where || dash}</td>
+                      <td style={{ ...TD, ...SOFT }} title={r.ad || r.note}>{r.ad ? <span style={TWO}>{r.ad}</span> : r.note ? <span data-deal-note="" style={{ ...TWO, color: "var(--crm-faint)" }}>{r.note}</span> : dash}</td>
+                      <td style={TD} title={r.by}>{r.by ? <span style={TWO}>{r.by}</span> : dash}</td>
+                      <td style={{ ...TD, ...SOFT }} title={r.where}>{r.where ? <span style={TWO}>{r.where}</span> : dash}</td>
                       <td style={TD}>
-                        <span style={{ display: "flex", gap: "6px" }}>
+                        <span style={{ display: "flex", flexWrap: "wrap", gap: "4px 6px" }}>
                           {r.files.length ? r.files.map(f => (
                             <button key={f.label} type="button" title={f.file.name} onClick={e => { e.stopPropagation(); f.open(); }}
                               style={{ ...BTN, display: "flex", alignItems: "center", gap: "4px", height: "24px", padding: "0 8px", borderRadius: "999px", background: "var(--crm-field)", font: "500 11.5px Inter, sans-serif", color: "var(--crm-ink)", whiteSpace: "nowrap" }}>

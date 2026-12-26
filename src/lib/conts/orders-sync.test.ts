@@ -27,6 +27,17 @@ describe('reading The Conts ERP’s orders', () => {
     expect(db.sent('conts_orders_people')[0]).toMatchObject({ p_run: 'r1', p_unnamed: 4, p_key: 'k', p_people: [{ id: 'e-ada', email: 'ada@x.my' }, { id: 'e-out', email: null }] })
     expect(db.sent('conts_orders_finish')).toEqual([{ p_run: 'r1', p_docs: ['SO-1', 'SO-2'], p_key: 'k' }])
   })
+  it('hands over which quotation an order was made from, and brings the orders in whatever becomes of that', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const pages = () => erp([{ orders: [order('SO-1', { quoteRef: 'u-1:d9' }), order('SO-2')], next: 'SO-2' }, { orders: [order('SO-3', { quoteRef: null })], next: null }])
+    const db = base({ conts_orders_quotes: 1 }), broken = base({ conts_orders_quotes: new Error('no such function') })
+    await syncContsOrders(db.client, 'k', { ask: pages() })
+    expect(db.sent('conts_orders_quotes')).toEqual([{ p_run: 'r1', p_rows: [{ doc: 'SO-1', quote: 'u-1:d9' }], p_key: 'k' }])
+    // After its order is in: it is the order that is linked.
+    expect(db.calls().indexOf('conts_orders_quotes')).toBeGreaterThan(db.calls().indexOf('conts_orders_ingest'))
+    expect(await syncContsOrders(broken.client, 'k', { ask: pages() })).toMatchObject({ changed: 2 })
+    expect(broken.calls()).not.toContain('conts_orders_stop')
+  })
   it('leaves a sync that is running alone', async () => {
     const ask = erp()
     expect(await syncContsOrders(base({ conts_orders_start: null }).client, 'k', { ask })).toBeNull()

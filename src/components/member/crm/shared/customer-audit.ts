@@ -18,6 +18,7 @@ import type { CrmCustomer, CrmData, CrmEvent } from "@/lib/member/crm-data";
 import type { AuditLine, AuditTone } from "./audit-timeline";
 import { auditWhen } from "./audit-when";
 import { eventsOf } from "./kept";
+import { money } from "../sales/vm/common";
 
 /** An `assigned` row as Team activity reads it (fetchCrmAssignedSince) — the same facts as the event. */
 export interface AssignedLike { at: string; actor: string | null; data: { to?: string | null; from?: string | null } | null }
@@ -86,9 +87,9 @@ export function customerLog(x: CustomerLogIn): AuditLine[] {
     else if (k === "appt_cancelled") line(e.at, "Visit cancelled", who, "oxblood");
     else if (k === "visit") line(e.at, "Showed up", room, "green");
     else if (k === "status") line(e.at, "Status changed", [String(e.data.from_status ?? "") && `${label(String(e.data.from_status))} → ${label(String(e.data.to_status ?? ""))}`, who].filter(Boolean).join(" · "), "ink");
-    else if (k === "won") line(e.at, "Won", [e.data.amount != null ? `RM ${Number(e.data.amount).toLocaleString("en-MY")}` : "", who].filter(Boolean).join(" · "), "green");
+    else if (k === "won") line(e.at, "Won", [e.data.amount != null ? money(Number(e.data.amount)) : "", who].filter(Boolean).join(" · "), "green");
     else if (k === "lost") line(e.at, "Lost", [e.data.note ? String(e.data.note) : e.data.reason ? String(e.data.reason) : "", who].filter(Boolean).join(" · "), "oxblood");
-    else if (k === "order") line(e.at, e.data.on === false ? "Sales order unlinked" : "Sales order linked", [String(e.data.doc ?? ""), e.data.amount != null ? `RM ${Number(e.data.amount).toLocaleString("en-MY")}` : "", who].filter(Boolean).join(" · "), e.data.on === false ? "ink" : "green");
+    else if (k === "order") line(e.at, e.data.on === false ? "Sales order unlinked" : "Sales order linked", [String(e.data.doc ?? ""), e.data.amount != null ? money(Number(e.data.amount)) : "", e.data.quote && e.actor ? `from ${nameOf(e.actor)}’s quotation` : who].filter(Boolean).join(" · "), e.data.on === false ? "ink" : "green");
     else if (k === "reminded") line(e.at, `Reminded ${nameOf(String(e.data.to ?? e.owner ?? ""))} to reply`, who, "ink");
   }
   // A show-up the visit itself records (no `visit` event on the phone's read).

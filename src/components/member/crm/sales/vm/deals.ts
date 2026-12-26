@@ -7,6 +7,7 @@
 import type { DealRow, DealsVM } from "../../shared/closed-deals";
 import { openViewer } from "../../shared/viewer";
 import { formatIntlDate } from "@/lib/utils";
+import { money } from "./common";
 import { allClosedDeals, closedDeals, dealsOf, ordersIn, partsOf, tookOf, type ClosedDeal } from "./deals-figures";
 
 export { allClosedDeals, closedDeals, ordersIn, tookOf };
@@ -88,6 +89,4 @@ export function dealsView(o: {
     ],
   };
 }
-/** "RM 85,594"; "RM 55,855.50" when there are sen. */
-const money = (n: number) => "RM " + n.toLocaleString("en-MY", { minimumFractionDigits: Math.round(n * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join("") || "?";

@@ -277,6 +277,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // …and which chat brought each (mig 20261226060000): Insight's orders by one's own seat, team or View as; the CRM's by one's line there;
   // the link by CRM · Edit on both sides, the order's and the customer's.
   'member_conts_orders', 'crm_sales_orders', 'conts_order_chat_set',
+  // …the sync's too (mig 20261226070000): an order made from a quotation links itself, asked as the quotation's owner.
+  'conts_orders_quotes',
   // People › Invite user (mig 20261016170000): which logins have an invite link not used yet — auth.users, Logins & invites · View.
   'account_invite_states',
   // Comm Cal › Tally › By sales order (mig 20261224110000): asks what comm_salesperson_closes' policies ask; NULL to anybody else.
