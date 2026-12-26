@@ -139,7 +139,7 @@ describe('the task map', () => {
 
   it('accepted, begun, passed on: said at the sub-task’s own station, and where it stands on it', () => {
     const line = (id: number, action: string, over: Record<string, unknown> = {}) => ({ id, at: '2026-10-21T04:00:00Z', actor: 'Siti', action, stage: 0, stageName: 'Edit', data: { subtask: 't1', title: 'Thumbnail' }, ...over })
-    const at = (over: Record<string, unknown>, more: unknown[] = []) => taskMap(taskFromRow(row([sub('t1', { title: 'Thumbnail', ...over })], { events: [...events.slice(0, 3), ...more] }))!)
+    const at = (over: Record<string, unknown>, more: Record<string, unknown>[] = []) => taskMap(taskFromRow(row([sub('t1', { title: 'Thumbnail', ...over })], { events: [...events.slice(0, 3), ...more] }))!)
     const status = (over: Record<string, unknown>) => at(over).nodes.find(n => n.id === 'tt1')!.status
     expect([status({ status: 'todo' }), status({ status: 'working', startedAt: null }), status({ status: 'working', startedAt: '2026-10-21T05:00:00Z' })])
       .toEqual(['Assigned', 'Pending', 'In progress'])
