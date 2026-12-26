@@ -178,6 +178,13 @@ await no(U.mei, SAVE, [null, null, js({ name: 'Mine' }), false], /the manager's/
 await no(U.mei, 'SELECT public.mkt_flow_undo($1, $2)', [f1.id, 4], /the manager's/, '…taking back too', MAKER)
 await no(U.josiah, SAVE, [f2.id, twin.rev, js({ icon: 'not an icon' }), false], /Not an icon/, 'an icon by its name')
 
+// Two templates of one category: the one called by the category's own name stays in it.
+await as(U.josiah, MANAGER)
+const full = await one(`SELECT public.mkt_workflow_save(NULL, NULL, $1::jsonb)`, [js({ action: 'Reels', tname: 'Full production', stages: [stage('fullprodn1', 'Edit')] })])
+const bare = await save(full.id, full.rev, { name: 'reels' })
+const reels = await row(full.id)
+check([bare.name, reels.action, reels.tname, reels.cat], ['Reels', 'Reels', 'Standard', 'Reels'], '"Reels · Full production" called "reels": the category, its template Standard')
+check((await row(edits.id)).cat, 'Reels', '…the other template where it was')
 // A category with other templates keeps its name; a template that had one of its own gets a category of its new name.
 const renamed = await save(edits.id, edits.rev, { name: 'Cut-downs' })
 check([renamed.name, (await row(edits.id)).cat], ['Cut-downs', 'Cut-downs'], 'an older template renamed is called by one name')

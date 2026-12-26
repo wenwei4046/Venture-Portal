@@ -239,6 +239,7 @@ DECLARE
   v_name  text;
   v_icon  text;
   v_was   uuid;
+  v_alone boolean;
   v_id    uuid := p_id;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.manage'], 'The Workflow Builder is the manager''s.');
@@ -263,12 +264,14 @@ BEGIN
   END IF;
 
   IF p_id IS NULL OR (v_patch ? 'name' AND btrim(coalesce(v_patch ->> 'name', '')) IS DISTINCT FROM public.mkt_flow_called(v_w.action, v_w.tname)) THEN
-    -- Its name is its category's: that one renamed while it is this workflow's alone, else one of its own.
+    -- Its name is its category's: that one renamed while it is this workflow's alone, else one of its own — or the one it is in
+    -- with others, called by that one's name.
     v_name := public.mkt_flow_free(v_patch ->> 'name', p_id);
     v_was := v_w.category_id;
-    SELECT * INTO v_cat FROM public.mkt_workflow_categories c WHERE lower(c.name) = lower(v_name) AND c.id IS DISTINCT FROM v_was;
+    v_alone := v_was IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.mkt_workflows w WHERE w.category_id = v_was AND w.id <> p_id);
+    SELECT * INTO v_cat FROM public.mkt_workflow_categories c WHERE lower(c.name) = lower(v_name) AND NOT (v_alone AND c.id = v_was);
     IF NOT FOUND THEN
-      IF v_was IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.mkt_workflows w WHERE w.category_id = v_was AND w.id <> p_id) THEN
+      IF v_alone THEN
         UPDATE public.mkt_workflow_categories SET name = v_name, updated_by = auth.uid(), updated_at = now() WHERE id = v_was
         RETURNING * INTO v_cat;
       ELSE
