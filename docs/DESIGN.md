@@ -1779,6 +1779,34 @@ A bill's sheet (Insight › bills) has *Not my order* in its ⋯, under *Share o
 - **A Not my order request** (an 88% sheet): the bill number, *customer · venue · day*, the status tag (warn *Waiting for HR*, good *Not counted*, bad *Rejected by HR*, none *Withdrawn*); facts *Bill total · Reason · HR's reason / HR's note*; **AUDIT HISTORY** (*Sent to HR* · *Withdrawn* / *Approved by HR · not counted* / *Rejected by HR*); while it waits, **Withdraw request** (red outline; *Tap again to withdraw*); **Done**.
 - **Where HR's answer lands** — the bell, under REQUEST UPDATES (kind *Your request*, *Open request*): *HC-SO-2611-044 · not counted* / *HC-SO-2611-044 · request rejected* · *HR: “…” It stays in your sales.*; a push opens `/member?notmine=<id>`. HR is told of a new one by the `share_taken` notice (Comm Cal's month, its Requests tab).
 
+### The Revenue app — IR's and DC's Insight (v4.335, 2026-12-26)
+
+Insight of a sub-department that sells for The Conts ERP (the user: "只需要 track：1. Sales order 2. Sales amount 3. Payment status"): its sales orders and their payments — no margin, no KPI, no target. `components/member/app/insight/conts/` — `ContsInsight`, `ContsOrderSheet`, `LinkChatSheet`, their words in `conts-model.ts`; Insight's classes and the share sheets', `conts.module.css` for the payment bar, an order's row and a payment's line. The rules: `revenue-app.md` › IR'S AND DC'S INSIGHT.
+- **The page** — Insight's head, date chip and two tabs (*Personal · My team*; the Principal viewing nobody, *All of IR · Members*).
+  - The sales card: the total, how many orders at its right, a bar of what is in, *RM 11,386 received · RM 171,993.50 to come*.
+  - Two tiles: **1st payment** and **4th payment** (*Last payment* where the orders' terms differ in number) — *0 of 3* over a pill, *Commission* / *Balance commission* (sand; green once all are in), then *3 waiting*.
+- **An order's row** — the customer and the total; its number and day (who sold it too, on everybody's list), and *Your 50% · RM 5,500* when it is shared.
+  - **The payment bar:** a piece a payment, 6px high, 3px apart — sand, gold as far as it is paid, green once it is all in.
+  - Under it where the order stands, in its tone: amber *Waiting for 1st payment · 1st payment part paid · 1st payment being confirmed · No payment terms*; green *2 of 4 payments in · Paid in full*; neutral *On hold · Cancelled*, its amount muted.
+  - At the right the ad that brought its customer, *No chat linked*, or **Link to chat** in rust, 36px to press.
+  - After the period's orders, **Still being paid** · *Signed earlier*.
+- **My team / Members** — the same card over the team's orders, *Members* and *1st payment* as two tiles, then a row a person: their sales over *1st payment 1 of 3*. A row opens that person's orders.
+- **An order's sheet** (86%) — the number, the customer and project, who sold it and the day; its status and payment bar; *Total · Received · To come*.
+  - The ⋯: *Link to chat*, or *Change chat* and *Remove link*, then what any bill's holds.
+  - **CHAT** — the customer over *WhatsApp · the ad · since 3 Dec*, a chevron into the chat; or *Link to chat*. Then *SHARED*.
+  - **PAYMENTS** — a 22px ring a payment (green with a tick once in, half gold while part of it is), *1st payment · 10%*, its amount, *RM 3,000 in · RM 5,559.40 to come*, and what it lets be paid as a pill. **RECEIVED** — the days money came in.
+- **Link to chat** (a 92% sheet) — the order in its head, *Search a name or phone*, then that company's CRM customers in a box that scrolls (48vh at most), the likeliest first: a ring, the name, *Messenger · 3 Dec · the ad*, phone and salesperson, a tag — *Won* (green, no order yet) · *Has an order* · *Linked now*. The primary reads **Pick the customer**, then *Link to* and the name; **Cancel**. View as: *Read-only while viewing as*.
+- **Today** — Sales · 1st payment · the last one, in place of Sales · Margin · KPI. **The Arena** — Sales and Championship alone.
+
+### The CRM — Won and Closed deals (v4.335, 2026-12-26)
+
+A sale on any CRM screen is one of The Conts ERP's orders (`crm.md` › THE CRM'S SALES ARE THE CONTS ERP'S ORDERS).
+- **Mark as Won** — the chat's sheet, the Calendar's *What happened?* and *Add customer* › Won ask one file, **Quotation** (dashed rust; solid brown with its name and *Change* once picked). No amount, no bank slip. The celebration names an amount only where an order is linked.
+- **Overview** — Total sales, AOV and ROAS from the orders signed in the period; the hover: *2 sales orders · RM 55,000*, *1 linked to a chat*. A row *Not in the CRM* under the teams while somebody no team has sold.
+- **Closed deals, on the phone** — a card a month: the customer, the day and who sold it, the total in green; on a line of its own the order's number, *No chat linked* or *50% share*, and the *Quotation* chip. A tap opens the chat it is linked to.
+- **On the computer** — one table, 1060px at the least, sideways when the window is narrower: Customer (the order's number under the name) · First contact · Date · Took · Unit size · Ad (*No chat linked* in it) · Sold by · Where · Files · Amount.
+- **Won, no sales order yet** — last on both, a group in no total.
+
 ### Submit waiting list (v3.27, 2026-10-10)
 
 The Revenue app's `profile/RequestForm`.
@@ -1934,6 +1962,7 @@ Marketing's own desktop view: the Claude Design handoff **HOUZS Marketing Module
 ---
 
 ## Part IV — Version index
+- **v4.335** · 2026-12-26 · **IR and DC: Insight, Won and Closed deals are The Conts ERP's sales orders** (the user: "只需要 track：1. Sales order 2. Sales amount 3. Payment status" … "Sales Person 可以选择已经开了单的 Sales Order，去 linkage with 其中一个 chat 或者 contact") — a payment bar on every order, *Link to chat*, Won with the quotation alone. New components: `ContsInsight`, `ContsOrderSheet`, `LinkChatSheet`; no new token → The Revenue app — IR's and DC's Insight · The CRM — Won and Closed deals
 - **v4.334** · 2026-12-26 · **No window for a new version** (the user: "我不要它再跳出来一个小 window") — the pill that came up on a copy left ten minutes is gone; the next click loads it → Update prompt
 - **v4.333** · 2026-12-26 · **AI Connector: what an AI may change** (the user: "画面 + AI 可以改资料") — the main switch, Normal and + High-risk on Permission; *Waiting for your yes* at `/ai/changes` → The Principal's own view
 - **v4.332** · 2026-12-26 · **The first payment is the ERP's first batch** (the user: "the frist follow by erp batch payment only consider … then only payout") — Claims, Comm Cal and the Revenue app say what an order waits for: money, finance, or payment terms nobody set. No new component or token → The Conts ERP on IR and DC
