@@ -180,8 +180,8 @@ export default function MktShell({
   // ── The Marketing app: its tabs, and the way back ──
   const root = useRef<HTMLDivElement>(null)
   const tab = phone ? appTabOf(pathname, search) : null
-  const tabs = useMemo(() => appTabs(navUser.tabs), [navUser.tabs])
-  const { way, unread } = useAppFrame({ on: phone, tabs, tab, root, me: meOpen })
+  const five = useMemo(() => appTabs(navUser.tabs), [navUser.tabs])
+  const { way, unread } = useAppFrame({ on: phone, tabs: five, tab, root, me: meOpen })
   const openMe = useCallback((dir: 'in' | 'out' | null = null) => { setPunch(dir); setMeOpen(true) }, [])
   const app = useMemo<Frame['app']>(() => {
     if (!phone) return undefined
@@ -284,7 +284,7 @@ export default function MktShell({
             </div>
             {phone ? (
               <>
-                <AppTabs tabs={tabs} at={tab} make={make} resetKey={`${pathname}?${query}`} onTab={onTab}
+                <AppTabs tabs={five} at={tab} make={make} resetKey={`${pathname}?${query}`} onTab={onTab}
                   badges={{ tasks: { n: shell?.counts.myspace ?? 0, word: 'to accept' }, space: { n: unread, word: 'unread' } }} />
                 {user.viewingAs ? null : <PortalPushAsk />}
               </>
@@ -311,7 +311,7 @@ export default function MktShell({
             {make.length ? <NewCampaign who={user.id} /> : null}
 
             {personal ? phone
-              ? <AppMe open={meOpen} punch={punch} backLabel={tabs.find(t => t.key === tab)?.label ?? 'Back'} onOpen={setMeOpen} onToday={setNow} />
+              ? <AppMe open={meOpen} punch={punch} backLabel={five.find(t => t.key === tab)?.label ?? 'Back'} onOpen={setMeOpen} onToday={setNow} />
               : <MePanel hostLabel="Marketing" open={meOpen} onOpen={setMeOpen} onToday={setToday} /> : null}
             <ChangePasswordDialog open={win === 'password'} onClose={() => setWin(null)} />
             <RequestEmailDialog open={win === 'email'} onClose={() => setWin(null)} />

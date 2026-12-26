@@ -9,13 +9,14 @@ import { useEscape } from '@/components/hrv/overlay'
 import CoMark, { type MarkedCo } from './CoMark'
 import { Icon, type IconName } from './icons'
 import { Layer, listOf, rove } from './Layer'
+import { onSheets, useKeyboard } from './sheet'
 import s from './frame.module.css'
 
 // The one list of the new look (note 01; the prototype's `choose`): every choice, every + and every right click opens this
 // one. It opens at what was pressed and never covers it — under it, over it when there is more room there — inside the
 // page, 12px from its edges; a right click's stands at the pointer. A pick, a press elsewhere, Esc or its opener scrolled
 // away closes it; Esc and a pick made with the keys give the focus back. A list may search itself, or be a small window
-// of its own (a month to pick a day from, a sub-task).
+// of its own (a month to pick a day from, a sub-task). On a phone it is a sheet from below, headed by what it is (note 18).
 
 export interface DropItem {
   name: string
@@ -189,12 +190,20 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   const [zoom] = useState(() => getComputedStyle(by).getPropertyValue('--mv-zoom').trim() || '1')
   const [q, setQ] = useState('')
   const drawn = useRef(false)
+  const [sheet] = useState(onSheets)
   useEscape(true, () => (list.back ? next(list.back()) : close(true)))
+  useKeyboard(box, sheet)
 
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
     listOf.set(el, by)
+    if (sheet) {
+      // Under a finger the phone's keys wait until a field is pressed.
+      if (!el.contains(document.activeElement)) el.focus({ preventScroll: true })
+      el.querySelector<HTMLElement>('[aria-selected="true"], [aria-current]')?.scrollIntoView?.({ block: 'nearest' })
+      return
+    }
     let from = anchor(by, at)
     const place = () => {
       // Measured as it lies at the corner, whole: whatever placed it before does not count.
@@ -259,7 +268,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
       document.removeEventListener('scroll', moved, { capture: true })
       window.removeEventListener('resize', resized)
     }
-  }, [by, at, list, close])
+  }, [by, at, list, close, sheet])
 
   const keys = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'Tab') {
@@ -343,9 +352,10 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   )
   return (
     <Layer>
+      {sheet ? <div className={s.sheetDim} onClick={() => close()} aria-hidden="true" /> : null}
       <div
         ref={box}
-        className={`${s.mv} ${s.drop}${list.body ? ` ${list.look ?? s.dropOwn}` : list.fit ? ` ${s.dropFit}` : list.find ? ` ${s.dropFinder}` : ''}`}
+        className={`${s.mv} ${s.drop}${list.body ? ` ${list.look ?? s.dropOwn}` : list.fit ? ` ${s.dropFit}` : list.find ? ` ${s.dropFinder}` : ''}${sheet ? ` ${s.asSheet}` : ''}`}
         style={{ '--mv-zoom': zoom } as CSSProperties}
         data-mv=""
         data-drop=""
@@ -354,10 +364,10 @@ function List({ list, by, at, close, next }: Open & DropApi) {
         tabIndex={-1}
         onKeyDown={keys}
       >
-        {list.title ? (
+        {list.title || (sheet && !list.body) ? (
           <div className={s.dropTitle}>
             {list.back ? <button type="button" className={s.round} title="Back" aria-label="Back" onClick={() => next(list.back!())}><Icon name="left" /></button> : null}
-            <span>{list.title}</span>
+            <span>{list.title ?? list.label}</span>
             {list.more ? <button type="button" className={s.round} title={list.more.label} aria-label={list.more.label} onClick={() => list.more!.do(next)}><Icon name="more" /></button> : null}
           </div>
         ) : null}

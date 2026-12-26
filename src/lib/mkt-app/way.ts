@@ -40,7 +40,7 @@ export class Way {
   private at: number
   /** Entries whose page took another address, or gave way to another page, from a step above them: what they stand for now. */
   private instead = new Map<number, string>()
-  /** Waits for a move of ours to arrive. */
+  /** Waits for a move of ours to arrive, to the page's own entry; that move closes nothing and goes no further. */
   private then: (() => void) | null = null
 
   constructor(
@@ -96,8 +96,12 @@ export class Way {
   /** Once no empty step stands on the page: another may then take its place. */
   settle(then: () => void) {
     if (!this.step) return then()
+    this.to(0, then)
+  }
+  /** Down to one of its page's steps, and no more than that. */
+  private to(step: number, then: () => void = () => undefined) {
     this.then = then
-    this.b.go(-this.step)
+    this.b.go(step - this.step)
   }
 
   /** Somebody pushes an entry. */
@@ -163,7 +167,6 @@ export class Way {
     this.keep(this.list)
 
     if (this.then) {
-      if (this.step) return this.b.go(-this.step)
       const then = this.then
       this.then = null
       return then()
@@ -176,7 +179,7 @@ export class Way {
     }
     // On another page, or forward: no empty step to stand on.
     const has = this.at > from && this.at - this.step <= from ? open : 0
-    if (this.step > has) this.b.go(has - this.step)
+    if (this.step > has) this.to(has)
   }
 
   /** A layer opened or closed: each has its step. */
