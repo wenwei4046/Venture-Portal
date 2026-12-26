@@ -23,15 +23,15 @@ export default async function PortalLayout({
   const user = await requireAuth()
   if (user.role === 'revenue_member') redirect('/member')
   const phone = isPhone((await headers()).get('user-agent'))
-  // …and Marketing's view IS the Marketing app (2026-11-28 — the handoff "Marketing View 电话版设计"): the pages it does
-  // not draw (the builders, the Library, Tracking) are the computer's. Asked first: Marketing's shell wins on a computer.
-  if (opensMktApp(user) && phone) redirect('/mkt-app')
+  // Marketing's view on a phone is the Marketing app: these very pages in the app's frame (2026-12-27, PortalFrame › MktShell),
+  // so every address opens there as it does on a computer. Asked first: Marketing's shell wins on a computer.
+  const mktApp = phone && opensMktApp(user)
   // One app (2026-10-11, lib/one-app.ts): on a phone, HR's view IS the HR app — its other pages are the computer's.
-  if (opensHrAppOnPhone(user) && phone) redirect('/hr-app')
+  if (opensHrAppOnPhone(user) && phone && !mktApp) redirect('/hr-app')
   // …and Finance's view IS the Finance app (2026-10-16): every page of it is an app screen now (the user: 我不要再用那种
   // portal 的手机版了). A statement's print stands outside the portal — (paper) — and the files are route handlers.
   // The Principal's own view opens it too (2026-10-17), with its Approvals tab.
-  if (opensFinApp(user) && phone) redirect('/fin-app')
+  if (opensFinApp(user) && phone && !mktApp) redirect('/fin-app')
   const jar = await cookies()
   // Admin › Change password is a personal login's own (2026-10-12): asked beside the nav's rows.
   const personal = startRead(loginIsPersonal())

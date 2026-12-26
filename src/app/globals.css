@@ -1134,6 +1134,11 @@ h3.font-serif { font-size: 15px; font-weight: 500; font-style: normal; }
   --tabbar-h: 54px;
 }
 :root[data-tabbar-tucked] { --tabbar-h: 0px; }
+/* The foot of the Marketing app (2026-12-27, components/mkt-app): its five tabs float over the phone's own bar — nearer the edge on
+   an iPhone, whose line is only drawn over the page — and what a page of Marketing's keeps at its foot stands above them. */
+body:has([data-mkt-app]) { --mv-tabs-gap: max(10px, calc(8px + var(--safe-bottom, 0px))); --mv-foot: var(--safe-bottom, 0px); }
+@supports (-webkit-touch-callout: none) { body:has([data-mkt-app]) { --mv-tabs-gap: max(10px, calc(var(--safe-bottom, 0px) - 10px)); } }
+body:has([data-mkt-tabs='on']) { --mv-foot: calc(62px + var(--mv-tabs-gap)); }
 .safe-bottom-probe {
   position: fixed;
   left: 0;

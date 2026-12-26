@@ -98,7 +98,7 @@ export function mktOwnPage(pathname: string): boolean {
 /** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. My Space is
  * asked by its whole address: every other page's begins with it. */
 const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/library', '/marketing/tracking', '/marketing/performance', '/marketing/new', '/marketing/workflows']
-export const mktFramedPage = (pathname: string) => bare(pathname) === '/marketing' || FRAMED.some(p => under(bare(pathname), p))
+export const mktFramedPage = (pathname: string) => ['/marketing', '/marketing/more'].includes(bare(pathname)) || FRAMED.some(p => under(bare(pathname), p))
 /** The windows something new is made in, by their address: over the Work List. */
 export const mktNewPage = (pathname: string) => ['/marketing/new', '/marketing/campaigns/new'].includes(bare(pathname))
 /** A task's own page, or a campaign's: opened from a list, which its ‹ leads back to. */
@@ -162,6 +162,8 @@ const TITLES: readonly [string, MktTitle][] = [
   ['/marketing/minutes', { title: 'Builder', tabs: BUILDER_TABS }],
   ['/marketing/billing', { title: 'Billing' }],
   ['/marketing/pool', { title: 'Pool' }],
+  // The Marketing app's own (components/mkt-app/More.tsx).
+  ['/marketing/more', { title: 'More' }],
   ['/claims', { title: 'Claim' }],
   ['/admin/rooms', { title: 'Meeting Rooms' }],
   ['/admin/password', { title: 'Change password' }],

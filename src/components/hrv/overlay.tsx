@@ -22,27 +22,45 @@ function useOverlayRoot(): { root: Element | null; ready: boolean } {
 }
 
 // Esc closes the overlay opened last, never every one at once.
-const escStack: Array<() => void> = []
+interface EscLayer { close: () => void; own: boolean }
+const escStack: EscLayer[] = []
+const layerEars = new Set<() => void>()
+const tellLayers = () => layerEars.forEach(ear => ear())
 function onKey(e: KeyboardEvent) {
   if (e.key !== 'Escape' || escStack.length === 0) return
   e.preventDefault()
-  escStack[escStack.length - 1]()
+  escStack[escStack.length - 1].close()
 }
 
-export function useEscape(active: boolean, close: () => void) {
+/** `own`: what is open is a step of the browser's history by itself (its address says so). */
+export function useEscape(active: boolean, close: () => void, own = false) {
   const ref = useRef(close)
   ref.current = close
   useEffect(() => {
     if (!active) return
-    const fn = () => ref.current()
-    escStack.push(fn)
+    const layer: EscLayer = { close: () => ref.current(), own }
+    escStack.push(layer)
     if (escStack.length === 1) window.addEventListener('keydown', onKey)
+    tellLayers()
     return () => {
-      const i = escStack.lastIndexOf(fn)
+      const i = escStack.lastIndexOf(layer)
       if (i >= 0) escStack.splice(i, 1)
       if (escStack.length === 0) window.removeEventListener('keydown', onKey)
+      tellLayers()
     }
-  }, [active])
+  }, [active, own])
+}
+
+/** What is open, one over the other, for a phone whose Back closes it as Esc does (2026-12-27, components/mkt-app/useWay.ts). */
+export const openLayers = {
+  /** How many Back is to close; one with a step of its own in the history is the browser's to close. */
+  count: () => escStack.filter(l => !l.own).length,
+  closeTop: () => escStack.filter(l => !l.own).at(-1)?.close(),
+  /** Told as one opens or closes. */
+  watch: (ear: () => void) => {
+    layerEars.add(ear)
+    return () => void layerEars.delete(ear)
+  },
 }
 
 function Portal({ children }: { children: (fixed: boolean) => ReactNode }) {

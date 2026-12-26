@@ -76,6 +76,11 @@
 .choice > svg { width: 12px; height: 12px; color: rgb(var(--mv-grey)); }
 button.choice:hover { background: rgb(var(--mv-black) / .06); }
 
+/* Today's punch, in the Marketing app's bar. */
+.clock { height: 44px; margin: 0; padding: 0 10px; border-radius: 22px; font-variant-numeric: tabular-nums; }
+.clock > svg { width: 16px; height: 16px; }
+.clock[data-late], .clock[data-late] > svg { color: rgb(var(--mv-late)); }
+
 /* A person: the first letter on a tint of their own. */
 .face {
   display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; font-size: 11px; line-height: 1; font-weight: 650;
@@ -162,13 +167,13 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   container: mv / inline-size;
 }
 .scroll {
-  position: absolute; inset: 0; overflow: hidden auto; padding: 0 12px 12px; scrollbar-width: thin; scrollbar-color: rgb(var(--mv-black) / .2) transparent;
+  position: absolute; inset: 0; overflow: hidden auto; padding: 0 12px calc(12px + var(--mv-foot, 0px)); scrollbar-width: thin; scrollbar-color: rgb(var(--mv-black) / .2) transparent;
 }
 /* The buddies stand at the foot of the page: what is last on it ends above them. */
-:global(.has-bd) .scroll { padding-bottom: 72px; }
+:global(.has-bd) .scroll { padding-bottom: calc(72px + var(--mv-foot, 0px)); }
 /* What is on it fills the place, and scrolls by itself. */
 .still { display: flex; flex-direction: column; overflow: hidden; }
-:global(.has-bd) .still { padding-bottom: 12px; }
+:global(.has-bd) .still { padding-bottom: calc(12px + var(--mv-foot, 0px)); }
 .still > :is(.edge, .bar) { flex: none; }
 .edge { position: sticky; top: 0; z-index: 2; height: 12px; margin: 0 -12px; pointer-events: none; }
 .edge::before { content: ''; position: absolute; inset: 0 0 auto; height: 84px; background: linear-gradient(rgb(var(--mv-ground)) 14px, rgb(var(--mv-ground) / 0)); }
@@ -229,7 +234,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .over { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgb(var(--mv-dim) / .38); animation: mvDim .18s; }
 @keyframes mvDim { from { opacity: 0; } }
 /* What was just done, and the way back from it. */
-.said { position: fixed; left: 0; right: 0; bottom: 32px; z-index: 70; display: flex; justify-content: center; pointer-events: none; }
+.said { position: fixed; left: 0; right: 0; bottom: calc(32px + var(--mv-foot, 0px)); z-index: 70; display: flex; justify-content: center; pointer-events: none; }
 .said > div {
   display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); min-height: var(--mv-c); padding: 8px 18px; border-radius: var(--mv-in);
   background: rgb(var(--mv-ink)); color: rgb(var(--mv-white)); pointer-events: auto; animation: mvRise .22s cubic-bezier(.2, .8, .2, 1);
@@ -250,7 +255,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 }
 @container mv (max-width: 860px) {
   .still { display: block; overflow: hidden auto; }
-  :global(.has-bd) .still { padding-bottom: 72px; }
+  :global(.has-bd) .still { padding-bottom: calc(72px + var(--mv-foot, 0px)); }
   /* A side of it that has the screen to itself brings its own way back. */
   .still:has([data-looking]) > :is(.edge, .bar) { display: none; }
   .titleBeside > .long { display: none; }
@@ -263,6 +268,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 @container mv (max-width: 640px) {
   .bar { --mv-c: 44px; --mv-in: 22px; --mv-out: 30px; gap: 2px; }
   .title { flex: 1 1 auto; padding-left: 4px; }
+  .title:first-child { padding-left: 12px; }
   .titleTabs { display: none; }
   .titleBeside { min-width: 0; }
   .titleAway { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }

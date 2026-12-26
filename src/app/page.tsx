@@ -12,6 +12,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const raw = (await searchParams).open
   const target = openTarget(typeof raw === 'string' ? raw : null)
   if (target?.k === 'it') redirect(itSupportPlace(user, isPhone((await headers()).get('user-agent')), target.id))
-  if (target?.k === 'mkt' || target?.k === 'claim') redirect(mktOpenPlace(user, isPhone((await headers()).get('user-agent')), { k: target.k, id: target.id }))
+  if (target?.k === 'mkt' || target?.k === 'claim') redirect(mktOpenPlace({ k: target.k, id: target.id }))
   redirect(startPlace(user, isPhone((await headers()).get('user-agent')), target?.k === 'me' ? target.id : null))
 }

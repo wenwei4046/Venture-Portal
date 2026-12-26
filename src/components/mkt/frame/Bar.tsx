@@ -19,6 +19,16 @@ export interface Frame {
   /** The list a task was opened from: where its ‹ leads, and what its bar is called. `says`: opened from another task or
    * campaign, ‹ leads back to that one. */
   came: { href: string; label: string; says?: string }
+  /** The Marketing app's frame on a phone (components/mkt-app); none on a computer. */
+  app?: AppFrame
+}
+export interface AppFrame {
+  /** Where ‹ leads from a page with no way back of its own; null on a tab. */
+  up: { href: string; label: string } | null
+  /** A press on ‹: back along what was opened, as the phone's own Back. */
+  leave: (e: MouseEvent<HTMLAnchorElement>, to: NonNullable<BarProps['back']>) => void
+  /** Today's punch, on the tab that has it. */
+  clock: { says: string; late: boolean; press: () => void } | null
 }
 
 export const WORK_LIST = { href: '/marketing/projects', label: 'Work List' }
@@ -50,12 +60,13 @@ export interface BarProps {
 }
 
 export default function Bar({ title, short, back, way, head, tabs, beside, besideOnly, tools, plus, look }: BarProps) {
-  const { menu, make, bell } = useFrame()
+  const { menu, make, bell, app } = useFrame()
   const { choose } = useDrop()
+  const to = back ?? app?.up
   return (
     <header className={`${s.bar} ${s.glass}${look ? ` ${look}` : ''}`}>
-      {back ? (
-        <Link href={back.href} className={s.round} title={back.says ?? `Back to ${back.label}`} aria-label={back.says ?? `Back to ${back.label}`} onClick={back.go}>
+      {to ? (
+        <Link href={to.href} className={s.round} title={back?.says ?? `Back to ${to.label}`} aria-label={back?.says ?? `Back to ${to.label}`} onClick={app ? e => app.leave(e, to) : back?.go}>
           <Icon name="left" />
         </Link>
       ) : menu ? (
@@ -85,6 +96,11 @@ export default function Bar({ title, short, back, way, head, tabs, beside, besid
       {plus !== undefined ? plus : make.length ? (
         <button type="button" className={`${s.btn} ${s.make} ${s.plus}`} data-new="" title="New" aria-label="New" aria-haspopup="menu" onClick={e => choose(e, { label: 'New', items: make, end: true })}>
           <Icon name="plus" />
+        </button>
+      ) : null}
+      {app?.clock ? (
+        <button type="button" className={`${s.choice} ${s.clock}`} data-late={app.clock.late || undefined} onClick={app.clock.press}>
+          <Icon name="clock" /><span>{app.clock.says}</span>
         </button>
       ) : null}
       {bell ? (

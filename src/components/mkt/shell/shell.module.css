@@ -5,6 +5,8 @@
   --menu: 232px; position: relative; width: 100%; height: 100vh; overflow: hidden; background: rgb(var(--mv-ground)); container: mktshell / inline-size;
 }
 .folded { --menu: 60px; }
+/* The Marketing app (components/mkt-app): a phone's whole screen, whatever the browser says of its height (pwa.md). */
+.root[data-mkt-app] { position: fixed; inset: 0; width: auto; height: auto; }
 /* What a page in its former dress stands on, on this shell and inside another view's (MktPage.tsx). */
 .ground { font-size: var(--mk-base, 13px); color: rgb(var(--mk-ink)); line-height: normal; }
 .ground :where(button:not([data-mv] *)) { font: inherit; color: inherit; }
@@ -53,7 +55,7 @@
 .bar { flex: none; padding: 12px 12px 0; zoom: var(--mv-zoom, 1); container: mv / inline-size; }
 /* A page in its former dress: on a white card of its own under the bar. The frame's own space is the kit's (its drawers
    open 10px from its edges), so the card stands 12px from everything. */
-.frame { --hrv-r: 26px; flex: 1; min-height: 0; display: flex; position: relative; margin: 12px 2px 2px; padding: 0 10px 10px; }
+.frame { --hrv-r: 26px; flex: 1; min-height: 0; display: flex; position: relative; margin: 12px 2px 2px; padding: 0 10px calc(10px + var(--mv-foot, 0px)); }
 .content {
   flex: 1 1 auto; min-width: 0; background: rgb(var(--mk-white)); border-radius: 16px; border: 1px solid rgb(var(--mk-card-line)); overflow: auto; position: relative;
 }
@@ -67,7 +69,7 @@
 .plain { flex: 1; min-height: 0; display: flex; position: relative; }
 .stand > .plain > .content { border-radius: 16px; }
 /* A line that says what just happened. */
-.toast { position: fixed; left: 0; right: 0; bottom: 32px; z-index: 70; display: flex; justify-content: center; pointer-events: none; }
+.toast { position: fixed; left: 0; right: 0; bottom: calc(32px + var(--mv-foot, 0px)); z-index: 70; display: flex; justify-content: center; pointer-events: none; }
 .toast > div { max-width: calc(100% - 32px); padding: 9px 18px; border-radius: var(--mv-in); background: rgb(var(--mv-ink)); color: rgb(var(--mv-white)); }
 
 /* ── The account, over the person's name ── */
