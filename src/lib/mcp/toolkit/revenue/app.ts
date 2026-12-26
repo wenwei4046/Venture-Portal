@@ -182,7 +182,7 @@ export const REVENUE_APP: readonly PortalTool[] = [
         return {
           ...said({ who: who.name, title: who.whole ? '' : who.person?.title ?? who.sub.title, sub_department: who.sub.name, period: period.label, from: period.from, until: period.through }),
           ...totals(f), to_come: r2(f.sales - f.received),
-          note: `The Conts ERP’s sales orders, from the day each is signed. ${conts.tranches ? `Commission is paid out as the customer pays: ${payoutStepsLabel(conts.tranches)}` : 'The 1st payment in: its commission may be paid; paid in full: the balance of it'}. No margin, target or KPI is kept for them.`,
+          note: `The Conts ERP’s sales orders, from the day each is signed. ${conts.tranches ? `Commission is paid out as the customer pays: ${payoutStepsLabel(conts.tranches.filter(t => t.pays > 0))}` : 'The 1st payment in: its commission may be paid; paid in full: the balance of it'}. No margin, target or KPI is kept for them.`,
           ...(sellers.length > 1 ? { by_salesperson: sellers.sort((x, y) => y.f.sales - x.f.sales).map(s => ({ name: s.name, ...totals(s.f) })) } : {}),
           ...inTheApp(ctx, who, { page: 'insight' }),
         }
