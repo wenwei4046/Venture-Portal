@@ -1,15 +1,17 @@
 import { requireActionOn, requirePage } from '@/lib/auth'
-import { trackTasks } from '@/lib/marketing/tracking'
-import { readBoard } from '@/lib/marketing/server'
-import TrackingDashboard from '@/components/mkt/tracking/TrackingDashboard'
+import { readTracking } from '@/lib/marketing/server'
+import TrackingPage from '@/components/mkt/tracking/TrackingPage'
 
 export const dynamic = 'force-dynamic'
 
-/** The Tracking Dashboard — the manager's view of everybody's work (2026-10-23, `Tracking Dashboard.dc.html`). */
-export default async function MarketingTrackingPage() {
+const word = (v: string | string[] | undefined) => (typeof v === 'string' && v ? v : null)
+
+/** The Tracking Dashboard (Marketing View v2, 2026-12-27 — note 16): what everybody finished against the plan, what they have
+ * in hand, and their next four weeks — Marketing · Manage. */
+export default async function MarketingTrackingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requirePage('/marketing/tracking')
-  // The manager's: Marketing · Manage.
-  await requireActionOn('/marketing/tracking', 'marketing', 'manage')
-  const board = await readBoard()
-  return <TrackingDashboard board={board} tasks={trackTasks(board, new Date())} />
+  const user = await requireActionOn('/marketing/tracking', 'marketing', 'manage')
+  const { days, co } = await searchParams
+  const read = await readTracking(word(days), word(co))
+  return <TrackingPage {...read} co={word(co)} now={new Date().toISOString()} may={!user.viewingAs} />
 }
