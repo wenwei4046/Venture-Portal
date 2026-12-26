@@ -1,13 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { saveMktStageFiles, saveMktSubtask, saveMktWork, type MktWorkPatch } from '@/lib/marketing/actions'
-import { LIB_MAX_BYTES, STAGE_MAX_FILES, stagePath, subtaskPath } from '@/lib/marketing/library'
+import { LIB_MAX_BYTES, STAGE_MAX_FILES, type LibFile } from '@/lib/marketing/library'
 import type { MktTaskPage } from '@/lib/marketing/task'
 import type { TaskDoc } from '@/lib/marketing/task-doc'
 import { EMPTY_WORK, filledRows, tableRows, type StageFile, type StageWork, type WorkLink } from '@/lib/marketing/tasks'
-import { createClient } from '@/lib/supabase/client'
+import { bring, takeBack } from '../library/send'
+import { askTwice } from '../library/twice'
 
 // What its person fills in on the stage in hand — or on a sub-task — kept as it is typed: only what changed, a moment after
 // the typing stops or at once when something is picked. One change after another, each made on what the one before it left:
@@ -31,9 +31,11 @@ export interface Work {
   link: (url: string, on: boolean) => void
   /** Everything changed here is kept: true. */
   flush: () => Promise<boolean>
-  /** Files of this computer, for a File field or — null — the stage itself. */
+  /** Files of this computer, for a File field or — null — the stage itself: filed in the Library as they are kept here. */
   send: (field: string | null, files: FileList | File[]) => void
-  drop: (path: string) => void
+  /** Files of the Library put on it, and those of it taken off again, by their ids. */
+  pick: (field: string | null, add: readonly LibFile[], off: readonly string[]) => void
+  drop: (field: string | null, path: string) => void
   /** Files on their way up, in words, by their field ('' for the stage's own). */
   sending: Readonly<Record<string, string>>
 }
@@ -42,6 +44,10 @@ export const UNSAVED = 'It could not be saved. Please try again.'
 const WAIT = 700
 const NONE: Typed = { vals: {} }
 const empty = (t: Typed) => t.notes === undefined && !Object.keys(t.vals).length
+/** The same file in the same place: one of the Library's may answer two fields. */
+const same = (a: { path: string; field: string | null }, b: { path: string; field: string | null }) => a.path === b.path && a.field === b.field
+/** What became of a change: kept, refused — or nobody can say, for its answer never came. */
+type End = 'kept' | 'refused' | 'lost'
 /** What this window saved, by its hand and version: each part with when it was, to lie over a page read before then. */
 type Since<T> = readonly [T, string]
 interface Kept { vals: Record<string, Since<Answer | null>>; notes?: Since<string>; links?: Since<WorkLink[]>; files?: Since<StageFile[]> }
@@ -118,18 +124,19 @@ export function useWork({ doc, at, onPage, say }: {
   const [sending, setSending] = useState<Work['sending']>({})
 
   /** The next change, once those before it are through: its answer is drawn, a refusal said — unless the stage is over by then. */
-  const turn = useCallback((send: (d: TaskDoc) => Promise<{ ok: true; draw?: () => void } | { ok: false; reason: string }>): Promise<boolean> => {
+  const turn = useCallback((send: (d: TaskDoc) => Promise<{ ok: true; draw?: () => void } | { ok: false; reason: string }>): Promise<End> => {
     const { doc: d } = live.current
     const here = () => live.current.doc.key === d.key
     out.current.going += 1
-    const run = chain.current.then(async () => {
-      const r = here() ? await send(d).catch(() => ({ ok: false as const, reason: UNSAVED })) : { ok: false as const, reason: '' }
+    const run = chain.current.then(async (): Promise<End> => {
+      const r = here() ? await send(d).catch(() => null) : { ok: false as const, reason: '' }
       out.current.going -= 1
-      if (!r.ok) out.current.refused += 1
-      if (!here()) return r.ok
-      if (r.ok) r.draw?.()
-      else live.current.say(r.reason)
-      return r.ok
+      if (!r?.ok) out.current.refused += 1
+      const end: End = !r ? 'lost' : r.ok ? 'kept' : 'refused'
+      if (!here()) return end
+      if (r?.ok) r.draw?.()
+      else live.current.say(r?.reason ?? UNSAVED)
+      return end
     })
     chain.current = run
     return run
@@ -190,14 +197,15 @@ export function useWork({ doc, at, onPage, say }: {
   const keepFiles = useCallback((change: (was: Listed) => Listed) => turn(async d => {
     const was = listOf(held.current)
     const files = change(was)
-    if (files.length === was.length) return { ok: true }
-    const r = await (d.part ? saveMktSubtask(d.project, d.part, { files }) : saveMktStageFiles(d.project, d.stages[d.at].idx, files))
+    if (files.length === was.length && files.every((f, i) => same(f, was[i]))) return { ok: true }
+    // The whole list: sent once more where an answer was lost, it is kept as it was, or kept now.
+    const r = await askTwice(() => (d.part ? saveMktSubtask(d.project, d.part, { files }) : saveMktStageFiles(d.project, d.stages[d.at].idx, files)))
     if (!r.ok) return r
     return {
       ok: true,
       draw: () => {
         const now = (r.page && workIn(r.page, d)?.files)
-          ?? files.map(f => held.current.files.find(x => x.path === f.path) ?? { ...f, size: 0, mime: '', by: '', at: null })
+          ?? files.map(f => held.current.files.find(x => same(x, f)) ?? { path: f.path, name: f.name, field: f.field, size: 0, mime: '', by: '', at: null })
         keep(d.key, r.at, { files: now })
         putBase({ ...held.current, files: now })
         if (r.page) live.current.onPage(r.page, r.at)
@@ -208,7 +216,6 @@ export function useWork({ doc, at, onPage, say }: {
   const send = useCallback(async (field: string | null, list: FileList | File[]) => {
     const { doc: d, say: tell } = live.current
     const at = field ?? ''
-    const db = createClient() as unknown as SupabaseClient
     const fit = [...list].filter(f => {
       if (f.size > LIB_MAX_BYTES) tell(`${f.name} is over 2 GB. Add it as a link.`)
       return f.size <= LIB_MAX_BYTES
@@ -216,17 +223,22 @@ export function useWork({ doc, at, onPage, say }: {
     const room = STAGE_MAX_FILES - held.current.files.length
     if (fit.length > room) tell(`At most ${STAGE_MAX_FILES} files`)
     const picked = fit.slice(0, Math.max(0, room))
-    const sent: Listed = []
+    if (!picked.length) return
     out.current.going += 1
-    for (const [k, f] of picked.entries()) {
-      setSending(s => ({ ...s, [at]: picked.length > 1 ? `Uploading ${k + 1} of ${picked.length}` : 'Uploading' }))
-      const path = (d.part ? subtaskPath : stagePath)(f.name, crypto.randomUUID())
-      const put = await db.storage.from('marketing').upload(path, f, { contentType: f.type || undefined }).catch(() => ({ error: { message: '' } }))
-      if (put.error) tell(put.error.message || `${f.name} could not be uploaded.`)
-      else sent.push({ path, name: f.name, field })
+    // All at once, each with its small pictures beside it.
+    const parts = picked.map(() => 0)
+    const count = () => {
+      const says = picked.length > 1 ? `Uploading ${Math.min(picked.length, parts.filter(n => n >= 1).length + 1)} of ${picked.length}` : 'Uploading'
+      setSending(s => (s[at] === says ? s : { ...s, [at]: says }))
     }
-    // Refused, or the stage over by now: what was just sent is taken back.
-    if (sent.length && !(live.current.doc.key === d.key && await keepFiles(was => [...was, ...sent]))) await db.storage.from('marketing').remove(sent.map(x => x.path))
+    count()
+    const said = await bring(picked, { part: (i, n) => { parts[i] = n; count() } }).catch(() => picked.map(() => ({ ok: false as const, reason: UNSAVED })))
+    const sent = said.flatMap((r, i) => {
+      if (!r.ok) tell(`${picked[i].name}: ${r.reason}`)
+      return r.ok ? [{ ...r.file, name: picked[i].name, field }] : []
+    })
+    // Refused, or the stage over by now: what was just sent is taken back. Where no answer came it may be kept: it stays.
+    if (sent.length && (live.current.doc.key !== d.key || await keepFiles(was => [...was, ...sent]) === 'refused')) await takeBack(sent)
     out.current.going -= 1
     setSending(s => Object.fromEntries(Object.entries(s).filter(([k]) => k !== at)))
   }, [keepFiles, held])
@@ -251,7 +263,15 @@ export function useWork({ doc, at, onPage, say }: {
       },
       flush,
       send: (field, files) => void send(field, files),
-      drop: path => void keepFiles(was => was.filter(f => f.path !== path)),
+      pick: (field, add, off) => {
+        const here = held.current.files
+        const gone = here.filter(f => f.lib && off.includes(f.lib) && f.field === field)
+        const more = add.flatMap(f => (f.path && !here.some(x => same(x, { path: f.path!, field })) ? { path: f.path, name: f.name, field } : []))
+        const room = STAGE_MAX_FILES - here.length + gone.length
+        if (more.length > room) live.current.say(`At most ${STAGE_MAX_FILES} files`)
+        if (gone.length || more.length) void keepFiles(was => [...was.filter(f => !gone.some(x => same(x, f))), ...more.slice(0, Math.max(0, room))])
+      },
+      drop: (field, path) => void keepFiles(was => was.filter(f => !same(f, { path, field }))),
       sending,
     }
   }, [base, typed, linked, sending, flush, send, keepFiles, later, save, turn, held, typing, linking, putBase, putTyped, putLinked])

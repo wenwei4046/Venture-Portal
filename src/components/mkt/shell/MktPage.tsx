@@ -6,7 +6,7 @@ import { LOOK_SIZES, LOOK_ZOOM, type Look } from '@/lib/marketing/look'
 import { mktFramedPage } from '@/lib/marketing/nav'
 import { BuddiesHere } from '../buddy/here'
 import NewCampaign from '../campaign/NewCampaign'
-import { dmSerif, grotesk, lookFamily, nunito, playfair, plex } from '../fonts'
+import { lookFamily, nunito, plex } from '../fonts'
 import Bar, { useFrame, type BarProps } from '../frame/Bar'
 import { DropHost } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -18,7 +18,7 @@ import s from './shell.module.css'
 // shell puts the page on it (`MktPage`, from PortalFrame), so no page carries the tokens by itself.
 
 /** Marketing's tokens (`.mkt-shell`, globals.css), its faces, and its words' size, ink and line. */
-export const MKT_GROUND = `mkt-shell ${s.ground} ${nunito.variable} ${plex.variable} ${playfair.variable} ${dmSerif.variable} ${grotesk.variable}`
+export const MKT_GROUND = `mkt-shell ${s.ground} ${nunito.variable} ${plex.variable}`
 
 /** The Appearance chosen in Marketing's Settings, as its pages read it. */
 export const groundStyle = (look: Look) =>

@@ -15,7 +15,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
   const { code, which } = await params
   if (!isShareCode(code) || (which !== 'avatar' && which !== 'banner')) return none()
   const page = await readShared(code)
-  const path = which === 'avatar' ? page?.sub.profile.avatarPath : page?.sub.profile.bannerPath
+  const path = which === 'avatar' ? page?.sub.logo : page?.sub.cover
   if (!path) return none()
   const { data, error } = await shareClient(code).storage.from('marketing').createSignedUrl(path, 3600)
   if (error || !data?.signedUrl) return none()

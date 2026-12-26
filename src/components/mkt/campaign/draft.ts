@@ -1,5 +1,5 @@
 import { offersKept, tidy, type CampFields } from '@/lib/marketing/campaign-edit'
-import type { Fresh } from './photo'
+import type { Fresh, Kept } from './photo'
 
 // What is typed in New Campaign before it is made (note 10): it stays while the view is open, also when the window is closed in
 // between, and its words are copied into this tab's storage, so that the page loaded again — F5, a new release — has them still.
@@ -10,7 +10,7 @@ export interface Draft {
   id: string
   sub: string | null
   fields: CampFields
-  files: Fresh[]
+  files: (Fresh | Kept)[]
 }
 const FIELDS: CampFields = { name: '', theme: '', kind: 'promotion', products: [], offers: [], from: '', until: '' }
 export const blank = (): Draft => ({ id: crypto.randomUUID(), sub: null, fields: FIELDS, files: [] })
