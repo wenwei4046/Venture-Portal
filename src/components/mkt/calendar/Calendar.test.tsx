@@ -58,7 +58,7 @@ const withRow = (p: CalendarProps, kind: 'task' | 'camp', key: string, name: str
 const withTask = (p: CalendarProps, key: string, who: string, due: string): CalendarProps => {
   const id = sampleStaff(who) ?? ''
   const next = withRow(p, 'task', key, 'Raya poster')
-  return { ...next, work: { ...p.work, jobs: [...p.work.jobs, { key, runs: true, late: 0, hands: [id], steps: [{ idx: 0, name: 'Design', who: id, due, done: null, at: 'now', yes: [], asks: [], sign: 'ring', move: null }] }] } }
+  return { ...next, work: { ...p.work, jobs: [...p.work.jobs, { key, runs: true, late: 0, hands: [id], steps: [{ idx: 0, name: 'Design', who: id, due, done: null, at: 'now', yes: [], asks: [], sign: 'ring', move: null, pass: true }] }] } }
 }
 const withRuns = (p: CalendarProps, key: string, who: string, days: string[]): CalendarProps => {
   const id = sampleStaff(who) ?? ''
@@ -70,7 +70,12 @@ const withCamp = (p: CalendarProps, key: string, from: string, until: string): C
   return { ...next, work: { ...p.work, camps: [...p.work.camps, { key, co: CAR, name: 'Raya sofa fair', from, until }] } }
 }
 const show = (p: CalendarProps) => <DropHost><Calendar {...p} /></DropHost>
-const draw = (o: Parameters<typeof props>[0] = {}) => render(show(props(o)))
+/** As it was last seen: the server and the browser read the one cookie. */
+const seenAs = (view: CalView) => { document.cookie = `vp-mkt-cal=${view}; path=/${view === 'days' ? '; max-age=0' : ''}` }
+const draw = (o: Parameters<typeof props>[0] = {}) => {
+  seenAs(o.view ?? 'days')
+  return render(show(props(o)))
+}
 
 const press = async (el: Element, more = {}) => { await act(async () => { fireEvent.click(el, { detail: 1, ...more }) }) }
 /** The bar's own; a phone has the same under it. */
@@ -111,11 +116,12 @@ beforeEach(() => {
   moves.moveMktStage.mockResolvedValue({ ok: true, event: 7, later: 1 })
   moves.undoMktMove.mockResolvedValue({ ok: true })
   actions.deleteMktProject.mockResolvedValue({ ok: true, batch: 'b1' })
+  taskActions.reassignMktStage.mockResolvedValue({ ok: true, page: null })
   nav.query = ''
   under = null
   document.elementsFromPoint = () => (under ? [under] : [])
   sessionStorage.clear()
-  document.cookie = 'vp-mkt-cal=; max-age=0; path=/'
+  seenAs('days')
 })
 afterEach(() => {
   cleanup()
@@ -277,6 +283,40 @@ describe('the same days, three ways', () => {
   })
 })
 
+// The review, 2026-12-27.
+describe('come back to', () => {
+  it('it is as it was last seen, whatever the page the router kept says — but for an address that asks', () => {
+    const { unmount } = draw()
+    unmount()
+    seenAs('co')
+    const back = render(show(props()))
+    expect(tool('By company')).toHaveAttribute('aria-pressed', 'true')
+    back.unmount()
+    nav.query = 'view=full'
+    render(show(props({ view: 'full' })))
+    expect(tool('Full month')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('the list stands where it was: it is scrolled once what was left is drawn, not before', async () => {
+    // As a browser: no further down than what is drawn goes.
+    const tops = new WeakMap<Element, number>()
+    const own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!
+    Object.defineProperty(Element.prototype, 'scrollTop', { configurable: true, get() { return tops.get(this as Element) ?? 0 }, set(v: number) { tops.set(this as Element, Math.min(v, screen.queryAllByText('18 Jan – 28 Feb').length ? 900 : 100)) } })
+    try {
+      const { unmount } = draw()
+      await press(tool('Later'))
+      const page = () => document.querySelector('[data-mv-scroll]') as HTMLElement
+      page().scrollTop = 640
+      await press(document.querySelector('[data-row]') as HTMLElement)
+      unmount()
+      draw()
+      expect(page().scrollTop).toBe(640)
+    } finally {
+      Object.defineProperty(Element.prototype, 'scrollTop', own)
+    }
+  })
+})
+
 describe('something new', () => {
   /** New Task in the list that is open: what its window is opened with. */
   const newTask = async () => {
@@ -417,6 +457,17 @@ describe('something new', () => {
     expect(made.openNewCampaign).toHaveBeenCalledTimes(2)
   })
 
+  // The review, 2026-12-27: past Sunday the pointer is over the list, whose days were taken for the month's.
+  it('pulled on over the list beside the month, it stays at the last of the month’s days', async () => {
+    draw()
+    await carry(small('2026-12-30'), small('2027-01-03'))
+    under = group(TODAY)
+    await act(async () => { fireEvent.pointerMove(window, { ...at, clientX: 400, clientY: 60 }) })
+    await letGo()
+    await later()
+    expect(made.openNewCampaign).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ from: '2026-12-30', until: '2027-01-03' }))
+  })
+
   it('By company, a company’s weeks: a campaign of theirs', async () => {
     draw({ view: 'co' })
     const board = document.querySelector('[data-board="CAR"]') as HTMLElement
@@ -465,6 +516,36 @@ describe('a piece of work', () => {
     expect(actions.deleteMktProject).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-021')
     expect(row(BACKDROP)).toBeUndefined()
     expect(screen.getByRole('status')).toHaveTextContent(`Deleted “${BACKDROP}”`)
+  })
+
+  // The review, 2026-12-27: whichever line was right clicked, the stage in hand changed hands.
+  it('passed on, it is the stage the line stands for, by its name; a date that is no stage passes nothing on', async () => {
+    const DISPLAY = 'CNY window display'
+    const p = props()
+    const job = p.work.jobs.find(j => p.rows.find(r => r.key === j.key)?.name === DISPLAY)!
+    const final = job.steps.find(s => s.name === 'Final check')!
+    expect(final.at).toBe('next')
+    render(show({ ...p, work: { ...p.work, marks: [...p.work.marks, { key: job.key, day: '2027-01-02', name: 'Post day', sign: 'date', at: 'soon', who: RACHEL, people: [RACHEL ?? ''] }] } }))
+    const line = (day: string) => within(group(day)).getByText(DISPLAY).closest('[data-row]') as HTMLElement
+    fireEvent.contextMenu(line('2026-12-28'))
+    await press(screen.getByRole('menuitem', { name: 'Pass to' }))
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Rachel')
+    await press(screen.getByRole('option', { name: /^Siti/ }))
+    expect(taskActions.reassignMktStage).toHaveBeenCalledExactlyOnceWith(job.key, final.idx, sampleStaff('Siti'))
+    expect(screen.getByRole('status')).toHaveTextContent(`${DISPLAY} · Final check → Siti`)
+    fireEvent.contextMenu(line('2027-01-02'))
+    expect(screen.getByRole('menuitem', { name: 'Link campaign' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Pass to' })).toBeNull()
+  })
+
+  it('by company it is the one in hand, as its sign says', async () => {
+    draw({ view: 'co' })
+    const now = props().work.jobs.find(j => j.key === 'TSK-HC-2612-021')!.steps.find(s => s.at === 'now')!
+    fireEvent.contextMenu(row(BACKDROP))
+    await press(screen.getByRole('menuitem', { name: 'Pass to' }))
+    await press(screen.getByRole('option', { name: /^Mei/ }))
+    expect(taskActions.reassignMktStage).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-021', now.idx, sampleStaff('Mei'))
+    expect(screen.getByRole('status')).toHaveTextContent(`${BACKDROP} · ${now.name} → Mei`)
   })
 
   it('its stage taken to another day is there at once, and Undo puts it back', async () => {
@@ -533,6 +614,41 @@ describe('a piece of work', () => {
     expect(within(group('2026-12-29')).getByText(BANNER).closest('[data-row]')).toHaveAttribute('data-at', 'turn')
   })
 
+  // The review, 2026-12-27: it was given the weekday late work stands on, today's.
+  it('by company, late work taken to another week keeps the weekday it was due on', async () => {
+    // Due on Tuesday the 22nd; today is a Thursday.
+    const p = withTask(props({ view: 'co' }), 't9', 'Siti', '2026-12-22')
+    const job = p.work.jobs.at(-1)!
+    seenAs('co')
+    render(show({ ...p, work: { ...p.work, jobs: [...p.work.jobs.slice(0, -1), { ...job, late: 2, steps: [{ ...job.steps[0], move: { from: TODAY, before: null } }] }] } }))
+    const board = document.querySelector('[data-board="CAR"]') as HTMLElement
+    vi.spyOn(board, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 400, top: 0, bottom: 100, width: 400, height: 100 } as DOMRect)
+    const card = row('Raya poster')
+    expect(card.dataset.at).toBe('late')
+    fireEvent.pointerDown(card, { ...at, clientX: 10, clientY: 10 })
+    await act(async () => { fireEvent.pointerMove(window, { ...at, clientX: 150, clientY: 10 }) })
+    await act(async () => { fireEvent.pointerUp(window, { ...at, clientX: 150, clientY: 10 }) })
+    await later()
+    expect(moves.moveMktStage).toHaveBeenCalledExactlyOnceWith('t9', 0, '2026-12-29', '2026-12-22')
+  })
+
+  it('a pen holds it first, as a finger does; moved at once, it lifts nothing', async () => {
+    draw()
+    const pen = { ...at, pointerType: 'pen' }
+    const go = async (wait: number) => {
+      under = row(BACKDROP)
+      fireEvent.pointerDown(row(BACKDROP), { ...pen, clientX: 10, clientY: 10 })
+      await act(async () => { await new Promise(r => setTimeout(r, wait)) })
+      under = small('2026-12-29')
+      await act(async () => { fireEvent.pointerMove(window, { ...pen, clientX: 60, clientY: 60 }) })
+      await act(async () => { fireEvent.pointerUp(window, { ...pen, clientX: 60, clientY: 60 }) })
+    }
+    await go(0)
+    expect(moves.moveMktStage).not.toHaveBeenCalled()
+    await go(340)
+    expect(moves.moveMktStage).toHaveBeenCalledTimes(1)
+  })
+
   it('somebody else’s stays where it is for whoever manages nobody', async () => {
     draw({ who: 'Mei', whose: RACHEL })
     expect(row(BACKDROP).dataset.card).toBeUndefined()
@@ -557,6 +673,24 @@ describe('on a phone', () => {
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700)
+  })
+
+  // The review, 2026-12-27: there the weeks stand one after the other, and where one pressed sideways moved the day.
+  it('by company nothing is taken to another week, nor pulled over', async () => {
+    draw({ view: 'co' })
+    const board = document.querySelector('[data-board="HC"]') as HTMLElement
+    vi.spyOn(board, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 400, top: 0, bottom: 100, width: 400, height: 100 } as DOMRect)
+    // As far as the fourth week would be: one the card may go to.
+    const sideways = async (from: Element) => {
+      fireEvent.pointerDown(from, { ...at, clientX: 10, clientY: 10 })
+      await act(async () => { fireEvent.pointerMove(window, { ...at, clientX: 390, clientY: 10 }) })
+      await act(async () => { fireEvent.pointerUp(window, { ...at, clientX: 390, clientY: 10 }) })
+      await later()
+    }
+    expect(row(BACKDROP).dataset.card).toBeTruthy()
+    await sideways(row(BACKDROP))
+    await sideways(board)
+    expect([moves.moveMktStage.mock.calls.length, made.openNewCampaign.mock.calls.length]).toEqual([0, 0])
   })
 
   it('a day of the full month opens day by day', async () => {

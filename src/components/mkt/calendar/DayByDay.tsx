@@ -43,7 +43,7 @@ export default function DayByDay({ place, plan, camps, named, lit, seen, onDay, 
     if (!row) return null
     const mate = e.who ? mates.get(e.who) : undefined
     return (
-      <RowLink key={e.key} row={row} className={s.line} label={entryLabel(row, e, mate?.name)} data-card={e.card?.id} data-at={e.at} style={colour(row.co?.code)} {...look(e.key)}>
+      <RowLink key={e.key} row={row} className={s.line} label={entryLabel(row, e, mate?.name)} data-card={e.card?.id} data-step={e.step ?? ''} data-at={e.at} style={colour(row.co?.code)} {...look(e.key)}>
         {row.co ? <CoMark co={row.co} className={s.mark} /> : <b className={s.own}>Marketing</b>}
         <span className={s.name}><b>{row.name}</b>{e.late ? <em><Icon name="late" />{lateWords(e.late)}</em> : null}</span>
         <span className={s.part} title={e.says}><EntrySign sign={e.sign} at={e.at} part={row.stand.part} /><span>{e.says}</span></span>

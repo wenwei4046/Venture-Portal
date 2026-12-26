@@ -9,20 +9,23 @@ import { addDays } from '@/lib/marketing/board'
 export interface Pulled { from: string; until: string; co: string }
 const NEAR = 5
 
-/** The day under a point, whatever lies over it. */
-export const dayUnder = (x: number, y: number) => document.elementsFromPoint?.(x, y).find((e): e is HTMLElement => e instanceof HTMLElement && !!e.dataset.day)?.dataset.day ?? ''
+/** The day under a point, whatever lies over it. `only`: what a day is there — the list beside the month has days too. */
+export const dayUnder = (x: number, y: number, only = '[data-day]') => document.elementsFromPoint?.(x, y).find((e): e is HTMLElement => e instanceof HTMLElement && e.matches(only))?.dataset.day ?? ''
+const DAYS = 'button[data-day]'
 /** Which of a company's weeks a point is over. */
 export const weekUnder = (board: HTMLElement, x: number, weeks: number) => {
   const box = board.getBoundingClientRect()
   return Math.max(0, Math.min(weeks - 1, Math.floor(((x - box.left) / box.width) * weeks)))
 }
 
-export function usePull({ may, from, weeks, co, onStart, onPulled }: {
+export function usePull({ may, from, weeks, columns, co, onStart, onPulled }: {
   /** Asked as the press comes: nothing else is in the way. */
   may: () => boolean
   /** By company: the Monday of its first week, and how many it shows. */
   from: string
   weeks: number
+  /** …side by side: a phone has them one after the other, and no place there is a week. */
+  columns: boolean
   /** The company in view. */
   co: string
   onStart: () => void
@@ -33,13 +36,13 @@ export function usePull({ may, from, weeks, co, onStart, onPulled }: {
   useEffect(() => () => end.current?.(), [])
 
   const pull = (e: Press<HTMLElement>) => {
-    if (e.button || !e.isPrimary || e.pointerType === 'touch' || end.current || !may()) return
+    if (e.button || !e.isPrimary || e.pointerType !== 'mouse' || end.current || !may()) return
     const target = e.target as Element
     const board = target.closest('[data-row], button:not([data-day])') ? null : target.closest<HTMLElement>('[data-board]')
-    if (!board && !target.closest('button[data-day]')) return
+    if (board ? !columns : !target.closest(DAYS)) return
     const x0 = e.clientX
     const whose = board?.dataset.board ?? co
-    const at = (v: { clientX: number; clientY: number }) => (board ? addDays(from, 7 * weekUnder(board, v.clientX, weeks)) : dayUnder(v.clientX, v.clientY))
+    const at = (v: { clientX: number; clientY: number }) => (board ? addDays(from, 7 * weekUnder(board, v.clientX, weeks)) : dayUnder(v.clientX, v.clientY, DAYS))
     const a = at(e)
     if (!a) return
     let b = a

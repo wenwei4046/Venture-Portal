@@ -67,6 +67,8 @@ export function RowLink({ row, className, label, children, ...rest }: {
   children: ReactNode
   style?: CSSProperties
   'data-card'?: string
+  /** The stage a line stands for; '' for a date that is none. */
+  'data-step'?: number | ''
   'data-at'?: string
   'data-time'?: string
   'data-starts'?: true

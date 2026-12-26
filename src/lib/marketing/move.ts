@@ -26,13 +26,14 @@ export function movableOf(board: MktBoard, may: { manage: boolean; edit: boolean
   return out
 }
 
-/** The day a place stands for: a day itself; a week, the same day of that week — this week's, never before today. */
-export function dayAt(place: { day?: string; week?: string }, was: string, today: string): string | null {
-  if (place.day) return place.day
-  if (!place.week) return null
-  if (place.week === mondayOf(was)) return was
-  const d = addDays(place.week, weekdayOf(was))
-  return d < today && mondayOf(today) === place.week ? today : d
+/** The day a card let go on a week (its Monday) is taken to: where it stands already, that day; else the weekday it is due on, not the
+ * one late work stands on. This week's is never before today. Nobody said which day: never a weekend — Friday in its place, and none
+ * in a week with nothing else left. */
+export function dayInWeek(week: string, card: { on: string; due: string }, today: string): string | null {
+  if (week === mondayOf(card.on)) return card.on
+  const day = addDays(week, Math.min(weekdayOf(card.due), 4))
+  if (day >= today || week !== mondayOf(today)) return day
+  return weekdayOf(today) > 4 ? null : today
 }
 
 /** Why it may not land there, or null when it may. */

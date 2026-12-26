@@ -7,7 +7,7 @@ import { useEscape } from '@/components/hrv/overlay'
 import { writeCookie } from '@/lib/hr-view'
 import type { CampRow } from '@/lib/marketing/campaigns'
 import { findWork, sortWork, TAB_OF, type MktMate, type WorkRow, type WorkSort, type WorkTab } from '@/lib/marketing/work-list'
-import { MKT_WORK_COOKIE } from '@/lib/marketing-view'
+import { MKT_WORK_COOKIE, viewKept } from '@/lib/marketing-view'
 import { NO_CAMPS } from '../campaign/useLinks'
 import CoMark from '../frame/CoMark'
 import { useDrop, useMenu } from '../frame/Drop'
@@ -108,7 +108,7 @@ export default function WorkList({ rows: sent, mates, view: first, camps = NO_CA
   const router = useRouter()
   const { by, isOpen, shut } = useDrop()
   const { say, said } = useSay()
-  const [view, setView] = useState<View>(first)
+  const [view, setView] = useState<View>(() => viewKept(MKT_WORK_COOKIE, ['list', 'card'], first))
   const [tab, setTab] = useState<WorkTab>('all')
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<{ by: WorkSort; down: boolean }>({ by: 'due', down: false })

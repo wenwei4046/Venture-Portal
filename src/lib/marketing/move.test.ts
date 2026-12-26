@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { boardFromRow } from './board'
-import { dayAt, movableOf, movedWords, refusal } from './move'
+import { dayInWeek, movableOf, movedWords, refusal } from './move'
 
 // A stage's card dragged on the Calendar (2026-12-24): whose may be lifted, where they may land, what a week stands for.
 
@@ -35,12 +35,19 @@ describe('moving a stage on the Calendar', () => {
     expect(refusal(m, '2026-12-17', T)).toBe('Script comes first, and is due 18 Dec')
     expect(refusal(m, '2026-12-18', T)).toBeNull()
   })
-  it('takes a week as the same day of it, this week never before today', () => {
-    expect(dayAt({ day: '2026-12-20' }, '2026-12-22', T)).toBe('2026-12-20')
-    expect(dayAt({ week: '2026-12-28' }, '2026-12-22', T)).toBe('2026-12-29')
-    expect(dayAt({ week: '2026-12-14' }, '2026-12-22', T)).toBe(T)
-    expect(dayAt({ week: '2026-12-21' }, '2026-12-22', T)).toBe('2026-12-22')
-    expect(dayAt({}, '2026-12-22', T)).toBeNull()
+  it('takes a week as the weekday it is due on, this week never before today', () => {
+    const tue = { on: '2026-12-22', due: '2026-12-22' }
+    expect([dayInWeek('2026-12-28', tue, T), dayInWeek('2026-12-14', tue, T), dayInWeek('2026-12-21', tue, T)]).toEqual(['2026-12-29', T, '2026-12-22'])
+  })
+  // The review, 2026-12-27: a late one, let go on another week, was saved on today's own weekday — a Sunday.
+  it('late, it keeps the weekday it was due on, and nobody who names a week is given a weekend', () => {
+    const SUNDAY = '2026-12-20'
+    const late = { on: SUNDAY, due: '2026-12-15' }
+    expect([dayInWeek('2026-12-21', late, SUNDAY), dayInWeek('2026-12-14', late, SUNDAY)]).toEqual(['2026-12-22', SUNDAY])
+    const weekend = { on: '2026-12-27', due: '2026-12-27' }
+    expect([dayInWeek('2027-01-04', weekend, T), dayInWeek('2026-12-14', weekend, T)]).toEqual(['2027-01-08', '2026-12-18'])
+    // Of this week only the weekend is left: no day of it.
+    expect(dayInWeek('2026-12-14', { on: '2026-12-22', due: '2026-12-22' }, SUNDAY)).toBeNull()
   })
   it('says where it went, and what came along', () => {
     expect(movedWords('Script', '2026-12-21', 1)).toBe('Script is due 21 Dec · 1 later stage moved too')

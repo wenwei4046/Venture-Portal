@@ -73,7 +73,7 @@ export default function FullMonth({ place, plan, camps, named, lit, fits, room, 
                 {c.show.map(e => {
                   const row = rows.get(e.key)
                   return row ? (
-                    <RowLink key={e.key} row={row} className={s.it} label={entryLabel(row, e, e.who ? mates.get(e.who)?.name : undefined)} data-card={e.card?.id} data-at={e.at} style={colour(row.co?.code)} {...look(e.key)}>
+                    <RowLink key={e.key} row={row} className={s.it} label={entryLabel(row, e, e.who ? mates.get(e.who)?.name : undefined)} data-card={e.card?.id} data-step={e.step ?? ''} data-at={e.at} style={colour(row.co?.code)} {...look(e.key)}>
                       <Tiny co={row.co} /><b>{row.name}</b>{e.late ? <Icon name="late" /> : null}
                     </RowLink>
                   ) : null

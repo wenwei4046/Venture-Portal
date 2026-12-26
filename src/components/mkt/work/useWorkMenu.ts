@@ -19,6 +19,9 @@ import { goneNow } from './gone'
 // was deleted is gone at once and given back for as long as that is said. The page is read again when something was refused, and
 // when the window comes back.
 
+/** The stage a line stands for, on a page that lists a task by its stages. */
+export interface LineStage { idx: number; name: string; who: string | null; pass: boolean }
+
 /** What the menu counts may have changed. */
 const counts = () => void window.dispatchEvent(new Event('mkt:shell-reload'))
 
@@ -62,10 +65,10 @@ export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, sa
     }
     return r.ok
   }
-  const pass = (r: WorkRow, staff: string) => {
-    if (staff === r.staff) return
+  const pass = (r: WorkRow, staff: string, on?: LineStage | null) => {
+    if (staff === (on ? on.who : r.staff)) return
     const who = mates.find(m => m.id === staff)?.name ?? 'somebody else'
-    void answer(r.part ? changeMktSubtask(r.task, r.part, { staff }) : reassignMktStage(r.task, r.idx, staff), `${r.name} → ${who}`)
+    void answer(r.part ? changeMktSubtask(r.task, r.part, { staff }) : reassignMktStage(r.task, on ? on.idx : r.idx, staff), `${r.name}${on ? ` · ${on.name}` : ''} → ${who}`)
   }
   /** Taken back: a sub-task, for good — what was filled in goes back into its field. */
   const takeBack = async (r: WorkRow) => {
@@ -112,14 +115,15 @@ export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, sa
       }] : []),
     ]
   }
-  const menuOf = (r: WorkRow): DropItem[] => {
+  /** `on`: the stage the line stands for, null for a line that is none; without it the one in hand. */
+  const menuOf = (r: WorkRow, on?: LineStage | null): DropItem[] => {
     const camp = r.camp ? links.camps.find(c => c.id === r.key) : undefined
     const items: DropItem[] = camp ? forCamp(camp) : []
-    if (r.may.pass) {
+    if (on === undefined ? r.may.pass : on?.pass) {
       items.push({
         name: 'Pass to', icon: 'user',
         do: next => next({
-          label: 'Pass to', now: r.staff ?? '', pick: v => pass(r, v),
+          label: 'Pass to', now: (on ? on.who : r.staff) ?? '', pick: v => pass(r, v, on),
           items: mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: !!r.part && (!m.login || m.id === r.giver) })),
         }),
       })

@@ -30,7 +30,11 @@ import WorkList from './WorkList'
 
 const board = boardFromRow(sampleBoard())
 const ROWS = workRows(board, minutesListFromRow(sampleMinutes()).rows, { me: sampleStaff('Rachel'), manage: true, own: true }, SAMPLE_NOW)
-const draw = (view: 'list' | 'card' = 'list') => render(<DropHost><WorkList rows={ROWS} mates={mktMates(board)} view={view} /></DropHost>)
+const seenAs = (view: 'list' | 'card') => { document.cookie = `vp-mkt-work=${view}; Path=/${view === 'list' ? '; Max-Age=0' : ''}` }
+const draw = (view: 'list' | 'card' = 'list') => {
+  seenAs(view)
+  return render(<DropHost><WorkList rows={ROWS} mates={mktMates(board)} view={view} /></DropHost>)
+}
 const CAMPS = campaignsFromRow(sampleCampaigns()).rows
 const WITH = workRows(board, minutesListFromRow(sampleMinutes()).rows, { me: sampleStaff('Rachel'), manage: true, own: true }, SAMPLE_NOW, CAMPS)
 const drawAll = (can = { create: true, link: true }) =>
@@ -45,10 +49,18 @@ beforeEach(() => {
   for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions), ...Object.values(made), ...Object.values(router)]) f.mockReset()
   for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions)]) f.mockResolvedValue({ ok: true, page: null, batch: 'b1' })
   sessionStorage.clear()
+  seenAs('list')
 })
 afterEach(cleanup)
 
 describe('one list of everything', () => {
+  // The review, 2026-12-27: the page the router kept for five minutes came back as it was drawn, not as it was last seen.
+  it('comes back as it was last seen, whatever the page kept from before says', () => {
+    seenAs('card')
+    render(<DropHost><WorkList rows={ROWS} mates={mktMates(board)} view="list" /></DropHost>)
+    expect(screen.getByRole('button', { name: 'Card' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('a head sorts it, once more the other way; the search and the tabs narrow it', async () => {
     draw()
     const dates = screen.getByRole('columnheader', { name: 'Date' })

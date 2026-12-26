@@ -36,6 +36,8 @@ export interface CalStep {
   sign: StandSign
   /** Its card may be taken to another day, no earlier than this. */
   move: Movable | null
+  /** It may be passed on: the stage in hand, or a later one. */
+  pass: boolean
 }
 export interface CalJob {
   /** Its row in the list of everything (WorkRow.key). */
@@ -144,7 +146,10 @@ export function calendarWork({ board, read, minutes, camps, viewer, may, now, fr
   const has = new Set(listed.map(r => r.key))
   // A recurring task is its runs in every list; here the ones to come stand on their days, and lead to it.
   const series = board.projects.filter(p => isSeries(p) && !has.has(p.id) && p.status !== 'cancelled' && p.status !== 'done')
-  const rows = series.length ? [...listed, ...workRows({ ...board, projects: series, subtasks: [] }, [], viewer, now)] : listed
+  const pattern = new Set(board.projects.filter(isSeries).map(p => p.id))
+  const rows = [...listed, ...(series.length ? workRows({ ...board, projects: series, subtasks: [] }, [], viewer, now) : [])]
+    // Here it stands by a run to come: the whole of it is passed on and deleted on its own page.
+    .map(r => (pattern.has(r.key) ? { ...r, may: { pass: false, remove: false } } : r))
   const at = new Map(rows.map(r => [r.key, r]))
   const moves = movableOf(board, may)
   const inSpan = (d: string) => d >= from && d <= to
@@ -162,6 +167,7 @@ export function calendarWork({ board, read, minutes, camps, viewer, may, now, fr
         idx: s.idx, name: s.name, who: s.owner, due: s.dueOn, done: past ? (s.doneAt ? dayAt(s.doneAt) : s.dueOn) : null, at: past ? 'done' : mine ? 'now' : 'next',
         yes: mine ? waitsNow(s) : [], asks: past ? [] : onLevels(mine && s.status === 'review' ? s.levels.slice(s.apprIdx + 1) : s.levels),
         sign: mine ? row.stand.own.sign : 'empty', move: moves[`s:${p.id}:${s.idx}`] ?? null,
+        pass: s.idx === p.cur ? row.may.pass : viewer.manage && runs && !past,
       }
     })
     jobs.push({
@@ -178,9 +184,9 @@ export function calendarWork({ board, read, minutes, camps, viewer, may, now, fr
     jobs.push({
       key: t.id, runs: true, late: row.stand.late, hands: people([t.assignee, giver]),
       steps: [
-        { ...rest, idx: 0, name: 'Delivery', who: t.assignee, done: sent && t.sentAt ? dayAt(t.sentAt) : null, at: sent ? 'done' : 'now', yes: [], sign: row.stand.own.sign },
+        { ...rest, idx: 0, name: 'Delivery', who: t.assignee, done: sent && t.sentAt ? dayAt(t.sentAt) : null, at: sent ? 'done' : 'now', yes: [], sign: row.stand.own.sign, pass: row.may.pass },
         // Nothing keeps the day it was approved.
-        { ...rest, idx: 1, name: 'Review', who: giver, done: null, at: t.status === 'approved' ? 'done' : sent ? 'now' : 'next', yes: t.status === 'ready' && giver ? [giver] : [], sign: 'stamp' },
+        { ...rest, idx: 1, name: 'Review', who: giver, done: null, at: t.status === 'approved' ? 'done' : sent ? 'now' : 'next', yes: t.status === 'ready' && giver ? [giver] : [], sign: 'stamp', pass: false },
       ],
     })
   }

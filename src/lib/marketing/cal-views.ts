@@ -20,6 +20,8 @@ export type CalSign = StandSign | 'glass' | 'note' | 'repeat'
 export interface CalEntry {
   /** Its row: what it opens, is pointed at and right clicked by. */
   key: string
+  /** Its stage's place among its task's, which a right click passes on; null for a date that is none. */
+  step: number | null
   /** What falls on the day: a stage by its name, a date by its own. */
   says: string
   sign: CalSign
@@ -49,7 +51,7 @@ export function agenda(work: CalWork, rows: Rows, { who, co }: CalWhose, today: 
     const was = on.get(e.key)
     const first = was && URGENT[was.at] <= URGENT[e.at] ? was : e
     // Two stages of one task on one day: the one that presses. A date beside a stage: both by name.
-    on.set(e.key, was && beside ? { ...first, says: `${was.says}, ${e.says}`, card: was.card } : first)
+    on.set(e.key, was && beside ? { ...first, says: `${was.says}, ${e.says}`, card: was.card, step: was.step } : first)
   }
   const shows = (key: string) => { const r = rows.get(key); return !!r && (!co || r.co?.code === co) }
   for (const j of work.jobs) {
@@ -57,7 +59,7 @@ export function agenda(work: CalWork, rows: Rows, { who, co }: CalWhose, today: 
     for (const s of j.steps) {
       const own = who === null || s.who === who
       const day = s.due && standsOn(j, s.due, today)
-      const line = { key: j.key, says: s.name, who: s.who, late: 0, card: s.move && s.due && day ? { id: cardKey(j.key, s.idx), job: j.key, idx: s.idx, due: s.due, on: day, move: s.move } : null }
+      const line = { key: j.key, step: s.idx, says: s.name, who: s.who, late: 0, card: s.move && s.due && day ? { id: cardKey(j.key, s.idx), job: j.key, idx: s.idx, due: s.due, on: day, move: s.move } : null }
       if (s.at === 'done') {
         if (own) put(s.done, { ...line, sign: 'tick', at: 'was', card: null })
         continue
@@ -74,7 +76,7 @@ export function agenda(work: CalWork, rows: Rows, { who, co }: CalWhose, today: 
   for (const m of work.marks) {
     if (!shows(m.key) || (who !== null && !m.people.includes(who))) continue
     const late = m.at === 'late' ? daysBetween(m.day, today) : 0
-    put(late ? today : m.day, { key: m.key, says: m.name, sign: m.sign, at: m.at, late, who: m.who, card: null }, true)
+    put(late ? today : m.day, { key: m.key, step: null, says: m.name, sign: m.sign, at: m.at, late, who: m.who, card: null }, true)
   }
   const place = (e: CalEntry) => { const c = rows.get(e.key)?.co; const i = c ? order.indexOf(c.code) : -1; return i < 0 ? order.length : i }
   const name = (e: CalEntry) => rows.get(e.key)?.name ?? ''
@@ -278,8 +280,10 @@ export interface CoItem {
   /** The day it has to be finished. */
   day: string
   late: boolean
-  /** A run still to come. */
-  sign: 'repeat' | null
+  /** A run still to come; what a finished task still owes. */
+  sign: 'repeat' | 'late' | null
+  /** What that is, by its own name. */
+  says: string | null
   card: CalCard | null
 }
 export interface CoRow {
@@ -313,9 +317,15 @@ export function coRows({ place, weeks, work, rows, camps, who, co, companies, to
     const last = j.steps.filter(s => s.due).at(-1)
     if (!last?.due || j.steps.every(s => s.at === 'done') || (who !== null && !j.hands.includes(who))) continue
     const day = standsOn(j, last.due, today)
-    add({ key: j.key, day, late: j.late > 0, sign: null, card: last.move ? { id: cardKey(j.key, last.idx), job: j.key, idx: last.idx, due: last.due, on: day, move: last.move } : null })
+    add({ key: j.key, day, late: j.late > 0, sign: null, says: null, card: last.move ? { id: cardKey(j.key, last.idx), job: j.key, idx: last.idx, due: last.due, on: day, move: last.move } : null })
   }
-  for (const m of work.marks) if (m.sign === 'repeat' && (who === null || m.people.includes(who))) add({ key: m.key, day: m.day, late: false, sign: 'repeat', card: null })
+  // A finished task has no week of its own: a post or a report of it that is late stands in this one, once.
+  const over = new Set(work.jobs.filter(j => j.steps.every(s => s.at === 'done')).map(j => j.key))
+  for (const m of work.marks) {
+    if (who !== null && !m.people.includes(who)) continue
+    if (m.sign === 'repeat') add({ key: m.key, day: m.day, late: false, sign: 'repeat', says: m.name, card: null })
+    else if (m.at === 'late' && over.delete(m.key)) add({ key: m.key, day: today, late: true, sign: 'late', says: m.name, card: null })
+  }
   const name = (i: CoItem) => rows.get(i.key)?.name ?? ''
   const by = (a: CoItem, b: CoItem) => Number(b.late) - Number(a.late) || a.day.localeCompare(b.day) || name(a).localeCompare(name(b))
 

@@ -11,7 +11,7 @@ import {
 } from '@/lib/marketing/cal-views'
 import type { CampRow } from '@/lib/marketing/campaigns'
 import { reduced } from '@/lib/marketing/motion'
-import { MKT_CAL_COOKIE } from '@/lib/marketing-view'
+import { MKT_CAL_COOKIE, viewKept } from '@/lib/marketing-view'
 import { loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { openNewCampaign, type NewCampPreset } from '../campaign/open-new'
 import { FrameProvider, useFrame } from '../frame/Bar'
@@ -99,7 +99,9 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
   const narrow = !!room && room.w <= PHONE
   const weeks = room ? weeksIn(room.w) : 4
 
-  const [place, setPlace] = useState(opens.place)
+  /** As the address asks, else as it was last seen. */
+  const home = () => (/(^|&)view=/.test(query) ? opens.place : seenAs(opens.place, viewKept(MKT_CAL_COOKIE, ['days', 'full', 'co'], opens.place.view), today))
+  const [place, setPlace] = useState(home)
   /** Whose, once picked: somebody's id, or everyone's. */
   const [chosen, setChosen] = useState<string | null>(opens.who)
   const [co, setCo] = useState('')
@@ -112,7 +114,7 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
     setAsked(own < 0 ? [] : asked.slice(own + 1))
     // Any other — the menu's Calendar pressed far from today — shows what it asks for: the days it had are not read any more.
     if (own < 0) {
-      setPlace(opens.place)
+      setPlace(home())
       setChosen(opens.who)
       setCo('')
     }
@@ -147,7 +149,7 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
   }, [place.view, board, plan, moved])
 
   // ── As it was left, before the first paint; a day chosen, what was just made come into view ──
-  const top = useRef<number | null>(null)
+  const [top, setTop] = useState<number | null>(null)
   const toDay = useRef('')
   const toMade = useRef(false)
   const fresh = useFresh()
@@ -169,16 +171,18 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
     setPlace(left.place)
     setChosen(left.who)
     setCo(left.co)
-    top.current = left.top
+    setTop(left.top)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
   }, [])
+  // The list it was left at is drawn with it: before that there was nothing to scroll to.
+  useLayoutEffect(() => {
+    if (top === null || !scroller.current) return
+    scroller.current.scrollTop = top
+    setTop(null)
+  }, [top])
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
-    if (top.current !== null) {
-      el.scrollTop = top.current
-      top.current = null
-    }
     bring()
     const group = toDay.current && el.querySelector<HTMLElement>(`section[data-day="${toDay.current}"]`)
     if (!group) return
@@ -267,11 +271,11 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
   const mayMake = can.create
 
   const { span, pull } = usePull({
-    may: () => mayMake && !isOpen() && !lifted(), from: place.from, weeks, co, onStart: hide,
+    may: () => mayMake && !isOpen() && !lifted(), from: place.from, weeks, columns: !narrow, co, onStart: hide,
     onPulled: p => newCampaign({ sub: p.co || undefined, from: p.from, until: p.until }),
   })
   const { grab, lifted } = useLift({
-    page: peek.page, scroller, card: id => cards.get(id), today, from: place.from, weeks, busy: isOpen, onLift: hide, onRefused: say,
+    page: peek.page, scroller, card: id => cards.get(id), today, from: place.from, weeks, columns: !narrow, busy: isOpen, onLift: hide, onRefused: say,
     onDrop: (c, day) => {
       setLanded(c.job)
       move(c, at.get(c.job)?.name ?? 'It', day)
@@ -280,12 +284,17 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
 
   held.current = () => !!span || lifted() || moving()
 
+  /** The stage a line stands for; by company the one in hand, as its sign says. */
+  const stageAt = (line: HTMLElement) => {
+    const { row: key, step } = line.dataset
+    return data.jobs.find(j => j.key === key)?.steps.find(s => (step === undefined ? s.at === 'now' : `${s.idx}` === step)) ?? null
+  }
   const menu = useMenu(el => {
     if (lifted()) return null
     const line = el.closest<HTMLElement>('[data-row]')
     if (line) {
       const r = at.get(line.dataset.row ?? '')
-      const items = r ? menuOf(r) : []
+      const items = r ? menuOf(r, stageAt(line)) : []
       return r && items.length ? { el: line, list: { label: r.name, items } } : null
     }
     const day = el.closest<HTMLElement>('[data-day]')
