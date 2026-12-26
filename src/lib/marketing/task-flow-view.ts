@@ -1,15 +1,15 @@
-// The task page's top as each viewer sees it (Workflow Builder 2a handoff, `docs/design_handoff_workflow_builder/` ›
-// Task Flow.dc.html — 2026-11-13): the header's four facts, the role banner, the compact workflow strip, the focused
-// stage's panel, the sections and fields that stage fills in, Next up, and the PIC's simpler page. One model
-// (`FlowTask`) is drawn for a running task (`task-flow-page.ts`, from mkt_project) and for the Builder's ▶ Preview
-// (`task-flow-sample.ts`, from the draft) — the rules are flow.ts's. Pure.
+// A task as its viewer sees it (Workflow Builder 2a handoff, `docs/design_handoff_workflow_builder/` › Task Flow.dc.html
+// — 2026-11-13): the header's four facts, the role banner, the compact workflow strip, the sections and fields a stage fills
+// in — the Marketing app's (lib/mkt-app/task-view.ts; the computer's page has been task-doc.ts's since 2026-12-27) — and
+// what the PIC's link draws. One model (`FlowTask`), made from mkt_project (`task-flow-page.ts`); the rules are flow.ts's.
+// Pure.
 
 import { officeTime } from '@/lib/office-time'
 import { bodyOf, numberAt, type NoteBlock } from './blocks'
 import { shortDay } from './board'
 import { personHue } from './shell'
 import {
-  ASSIGN_ID, actorsNow, addWorkDays, bannerOf, defaultFocus, isWorkDay, lateDays, levelWaits, NEXT_ID, overdueFires, PIC_ID, turnOf,
+  actorsNow, addWorkDays, bannerOf, isWorkDay, lateDays, NEXT_ID, overdueFires, PIC_ID,
   type ApprLevel, type FinishCfg, type FlowAt, type FlowStage, type OverdueCfg,
 } from './flow'
 
@@ -295,13 +295,7 @@ export function stripView(task: FlowTask, me: string | null, focus: number, now:
   })
 }
 
-/** The focus resets when the viewer changes or the task moves on: its key. */
-export const focusKey = (task: Pick<FlowTask, 'at'>, me: string | null) =>
-  `${task.at.cur}:${task.at.level}:${task.at.done ? 1 : 0}:${me ?? ''}`
-
-// ── The focused stage's panel ───────────────────────────────────────────────────
-
-// ── What the focused stage fills in; what is missing ───────────────────────────────
+// ── What a stage fills in ──────────────────────────────────────────────────────────
 
 const fillsAt = (sec: FlowSection, i: number) =>
   sec.stage === i || sec.fields.some(f => f.stage === i || f.cols.some(c => c.stage === i))
@@ -310,12 +304,6 @@ const fillsAt = (sec: FlowSection, i: number) =>
 export const focusSections = (task: Pick<FlowTask, 'sections'>, i: number) => task.sections.filter(sec => fillsAt(sec, i))
 
 const empty = (v: FlowValue | undefined) => v === undefined || v === false || v === '' || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && !v.length)
-
-export interface Missing {
-  /** The field's id — a table column's is `<field>:<col>`. */
-  id: string
-  label: string
-}
 
 /** A read-only field's words: its answer, else —. */
 export function fieldDisplay(task: Pick<FlowTask, 'values'>, f: FlowField): { text: string; filled: boolean } {

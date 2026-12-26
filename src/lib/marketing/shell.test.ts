@@ -91,7 +91,8 @@ describe("Marketing's shell", () => {
     expect(says('/marketing/projects')).toEqual({ title: 'Work List' })
     // A task's own page is called by the list it was opened from, and leads back there (MktShell, frame/Loading).
     expect(['/marketing/projects/TSK-CAR-2612-001', '/marketing/projects', '/marketing/projects-x'].map(mktTaskPage)).toEqual([true, false, false])
-    expect([says('/marketing/new').title, says('/marketing/new', 'minutes=1').title]).toEqual(['New Task', 'New Minutes'])
+    // New Task is a window (2026-12-27): by its own address it stands over the Work List.
+    expect(says('/marketing/new', 'sub=CAR')).toEqual({ title: 'Work List' })
     expect(says('/marketing/performance', 'show=ads')).toEqual({ title: 'Ads Performance', short: 'Ads' })
     expect(says('/marketing/performance')).toEqual({ title: 'Social Media Performance', short: 'Social Media' })
     expect(says('/marketing/products', 'p=x').tabs?.map(t => t.name)).toEqual(['Workflow', 'Product', 'Minutes'])

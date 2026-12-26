@@ -269,22 +269,6 @@ export function tileOf(stages: readonly FlowStage[], at: FlowAt, me: string | nu
 
 const onStage = (s: FlowStage, me: string) => s.doer === me || s.levels.some(l => levelIds(l).includes(me))
 
-/** The stage the task page opens on for a viewer: the stage now if it is their turn or their approval; else their
- * next stage; else the last stage they finished; else the stage now (a manager, or nobody on it). */
-export function defaultFocus(stages: readonly FlowStage[], at: FlowAt, me: string | null): number {
-  const last = Math.max(0, stages.length - 1)
-  const cur = Math.min(Math.max(0, at.cur), last)
-  if (!me) return cur
-  if (turnOf(stages, at, me)) return cur
-  if (!at.done) {
-    for (let i = cur + (stages[cur] && onStage(stages[cur], me) ? 1 : 0); i < stages.length; i += 1) {
-      if (i > cur && onStage(stages[i], me)) return i
-    }
-  }
-  for (let i = at.done ? last : cur; i >= 0; i -= 1) if (onStage(stages[i], me) && (at.done || i < cur || stages[i].done)) return i
-  return cur
-}
-
 /** The banner the task page shows a viewer. */
 export type BannerKind = 'done' | 'doer' | 'approver' | 'submitted' | 'mm' | 'upcoming' | 'finished' | 'none'
 export function bannerOf(stages: readonly FlowStage[], at: FlowAt, me: string | null, isManager: boolean): BannerKind {

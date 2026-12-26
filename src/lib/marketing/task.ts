@@ -386,13 +386,8 @@ export interface TaskViewer {
 /** A project may be opened from it (④-4c — answer 23): anything but a series' pattern — its runs are the work. */
 export const opensFrom = (p: { kind: MktProject['kind']; series: string | null }) => !(p.kind === 'recurring' && !p.series)
 
-/** New Project, opened from this one. */
+/** New Task, opened from this one. */
 export const newFromHref = (trackId: string) => `/marketing/new?from=${encodeURIComponent(trackId)}`
-
-/** New Project's own for each address — the page stays mounted when only its search changes (the top bar's + New
- * Project from ?from=…), so what it was opened from, for whom and the client form start afresh with a new one. */
-export const newProjectKey = (from: string | null | undefined, sub?: string, add?: string, minutes?: string, idea?: string, day?: string | null) =>
-  `${from ?? ''}|${sub ?? ''}|${add ?? ''}|${minutes ?? ''}${idea ? `|${idea}` : ''}${day ? `|day ${day}` : ''}`
 
 export function nameOf(team: readonly MktPerson[], id: string | null | undefined): string {
   if (!id) return '—'

@@ -4,7 +4,7 @@
 // `lead`, the working days its stages take, and each run opens that much before it is due. The days it opens a run on are
 // the database's to reckon (mkt_recur_days). Pure.
 
-import { longDay, MONTH_SHORT, WEEKDAYS, weekdayOf } from './board'
+import { MONTH_SHORT, WEEKDAYS, weekdayOf } from './board'
 
 export type RecurFreq = 'daily' | 'weekly' | 'monthly'
 export type RecurEnd = 'date' | 'count' | 'never'
@@ -50,11 +50,6 @@ export function everyOf(r: RecurRule): Every | null {
 }
 const WORKDAYS = (r: Pick<RecurRule, 'freq' | 'days' | 'every'>) => r.freq === 'weekly' && r.every === 1 && [...r.days].sort().join() === '1,2,3,4,5'
 
-export const ENDS: readonly { key: RecurEnd; label: string }[] = [
-  { key: 'date', label: 'On a date' },
-  { key: 'count', label: 'After' },
-  { key: 'never', label: 'No end date' },
-]
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`

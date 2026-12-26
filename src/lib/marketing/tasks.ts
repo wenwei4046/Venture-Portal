@@ -3,9 +3,9 @@
 // make, what a stage still needs before it is handed on, and the stages as mkt_task_create takes them. The dates and
 // the needs are reckoned exactly as the database reckons them (mkt_stage_dates, mkt_stage_missing). Pure.
 
-import { approverNow, longDay, runsStages, waitsNow, type MktBoard, type MktGroup, type MktPerson } from './board'
+import { longDay, runsStages, waitsNow, type MktBoard, type MktGroup, type MktPerson } from './board'
 import { blockOf, type NoteBlock } from './blocks'
-import { ASSIGN_ID, flowDates, PIC_ID, type ApprLevel } from './flow'
+import { flowDates, PIC_ID, type ApprLevel } from './flow'
 import { groupOf, isManagerTitle, type MktTone } from './groups'
 
 export const FIELD_TYPES = ['Text', 'Number', 'Select', 'Multi-select', 'Date', 'Person', 'File', 'Checkbox', 'Table', 'Note'] as const
@@ -310,26 +310,6 @@ export const stageKey = () => `s${Date.now().toString(36)}${(seq++).toString(36)
 /** A stage added at the end: nobody yet — and so no group until its person is picked — a day. */
 export function newStage(_after?: DraftStage): DraftStage {
   return { key: stageKey(), name: 'New stage', dept: '', who: null, sla: 1, appr: [], form: [], back: null, picText: '' }
-}
-
-/** A stage on a builder: its key on the form and the earlier stage changes go back to. */
-interface Placed {
-  key: string
-  back: number | null
-}
-
-/** Moved from one place to another; where changes go back to follows the stages it names. */
-export function moveStage<T extends Placed>(stages: readonly T[], from: number, to: number): T[] {
-  if (from === to || from < 0 || from >= stages.length) return [...stages]
-  const keys = stages.map(s => s.key)
-  const arr = [...stages]
-  const [x] = arr.splice(from, 1)
-  arr.splice(Math.max(0, Math.min(to, arr.length)), 0, x)
-  return arr.map((s, i) => {
-    if (s.back == null) return s
-    const target = arr.findIndex(y => y.key === keys[s.back as number])
-    return { ...s, back: target >= 0 && target < i ? target : null }
-  })
 }
 
 /** A template's stage's levels as they are sent: ⏭ nobody after the last stage; a level left with nobody goes. */

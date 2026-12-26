@@ -15,9 +15,6 @@ export const BLOCK_LABEL: Record<BlockKind, string> = {
   link: 'Link', sync: 'Synced table',
 }
 
-/** A block's words, and what it holds. */
-export const BLOCK_TEXT_MAX = 2000
-
 /** The one line a block's field is called by — never empty, for whatever asks a field its name. */
 export const blockLabel = (k: BlockKind, text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 300) || BLOCK_LABEL[k]
 
@@ -48,18 +45,4 @@ export function numberAt(list: readonly { block?: BlockKind }[], i: number): num
   let n = 1
   for (let j = i - 1; j >= 0 && list[j].block === 'number'; j--) n++
   return n
-}
-
-/** Words pasted in, a block a line, a list kept as one. */
-export function linesOf(text: string): { block: BlockKind; label: string }[] {
-  return text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n').map(line => {
-    const t = line.trim()
-    const bullet = /^[-*•]\s+(.*)$/.exec(t)
-    if (bullet) return { block: 'bullet' as const, label: bullet[1].slice(0, BLOCK_TEXT_MAX) }
-    const num = /^\d{1,3}[.)]\s+(.*)$/.exec(t)
-    if (num) return { block: 'number' as const, label: num[1].slice(0, BLOCK_TEXT_MAX) }
-    const head = /^(#{1,2})\s+(.*)$/.exec(t)
-    if (head) return { block: head[1].length === 1 ? 'h1' as const : 'h2' as const, label: head[2].slice(0, BLOCK_TEXT_MAX) }
-    return { block: 'text' as const, label: t.slice(0, BLOCK_TEXT_MAX) }
-  })
 }

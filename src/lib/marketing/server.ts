@@ -6,7 +6,7 @@ import { billingFromRow, clientBillFromRow, type BillingPage, type ClientBill } 
 import { boardFromRow, type MktBoard } from './board'
 import { chatListFromRow, type ChatList } from './chat'
 import { adsPageFromRow, type AdsPage } from './ads'
-import { draftsFromRow, openDraftFromRow, type DraftRow, type OpenDraft } from './drafts'
+import { draftsFromRow, type DraftRow } from './drafts'
 import { keyDatesFromRow, type MktKeyDate } from './key-dates'
 import { reviewLogFromRow, type ChatReviewLog } from './chat-review'
 import { libraryFromRow, taskFilesFromRow, type Library, type TaskFile } from './library'
@@ -19,13 +19,11 @@ import { minutesListFromRow, type MinutesList } from './minutes-list'
 import { optionListsFromRow, type OptionLists } from './options'
 import { productBookFromRow, type ProductBook } from './products'
 import { quoteBookFromRow, type QuoteBook } from './quotes'
-import { productPicksFromRow, productProjectFromRow, type ProductPick, type ProductProjectPage } from './project'
+import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceCountsFromRow, replacePlacesFromRow, type ReplaceCount, type ReplacePlaces } from './replace'
 import { buddyFromRow, type BuddyData } from './buddy/data'
 import { lobbyFromRow, spaceFromRow, trophiesFromRow, visitFromRow, type LobbyMate, type Space, type TrophyStats, type Visit } from './space'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
-import { minutesPicksFromRow, type MinutesPick } from './task-minutes'
-import { templatePicksFromRow, type TemplatePick } from './template-pick'
 import { taskFromRow, type MktTaskPage } from './task'
 import { flowsFromRow, type Flow } from './flows'
 import { workflowBookFromRow, type WfBook } from './workflows'
@@ -109,7 +107,7 @@ export async function readQuoteBook(): Promise<QuoteBook> {
   return quoteBookFromRow(data)
 }
 
-/** The viewer's New Project drafts, newest first, without their forms (mig 20261025211000) — Marketing · Create. */
+/** The viewer's New Task drafts, newest first, without their forms (mig 20261025211000) — Marketing · Create. */
 export async function readNewDrafts(): Promise<DraftRow[]> {
   const db = await client()
   const { data, error } = await db.rpc('mkt_new_drafts')

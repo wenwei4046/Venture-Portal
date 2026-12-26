@@ -15,7 +15,6 @@ import {
   adsPageFromRow, adsPatchOf, adsPeriod, adsValuesOf, choicesFromRow, crmFromRow, metaSum, type AdsChoice, type AdsCrm, type AdsMeta,
   type AdsPage, type AdsPatch, type AdsPeriod, type AdsValues,
 } from './ads'
-import { openDraftFromRow } from './drafts'
 import { keyDatesFromRow, keyPatchOf, type KeyPatch, type MktKeyDate } from './key-dates'
 import { taskFromRow, type MktTaskPage } from './task'
 import type { StageWork } from './tasks'

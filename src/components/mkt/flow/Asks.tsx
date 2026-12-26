@@ -128,7 +128,7 @@ export default function Asks({ doc, onDoc, at, said, onSaid, mates, today, lists
       )
     }
     // A choice from a list the group shares shows its options here, and adds none to it.
-    return <Answer field={field.list ? { ...field, list: undefined, opts: lists[field.list] ?? field.opts ?? [] } : field} work={work} help={help} sid={sid} />
+    return <Answer field={field.list ? { ...field, list: undefined, opts: [...(lists[field.list] ?? field.opts ?? [])] } : field} work={work} help={help} sid={sid} />
   }
 
   return (

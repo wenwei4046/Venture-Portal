@@ -65,11 +65,6 @@ export interface StageRef {
   name: string
 }
 
-/** Each kind's glyph (the prototype's). */
-export const TYPE_GLYPH: Record<FieldType, string> = {
-  Text: 'Aa', Number: '#', Select: '◉', 'Multi-select': '☰', Date: '▦', Person: '◎', File: '⎘', Checkbox: '☑', Table: '▤', Note: '✎',
-}
-
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 let seq = 0
