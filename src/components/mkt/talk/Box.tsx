@@ -142,6 +142,8 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
   const [at, setAt] = useState(`${key} ${again}`)
   const [pick, setPick] = useState(0)
   const [caret, setCaret] = useState(0)
+  /** Where one goes on writing after a name was picked. */
+  const typing = useRef<number | null>(null)
   const [quiet, setQuiet] = useState(false)
   const [old, setOld] = useState(false)
   if (at !== `${key} ${again}`) {
@@ -228,11 +230,16 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
     const to = names.from + p.name.length + 2
     put(`${words.slice(0, names.from)}@${p.name} ${words.slice(caret).replace(/^ /, '')}`)
     setCaret(to)
-    window.setTimeout(() => {
-      write.current?.focus({ preventScroll: true })
-      write.current?.setSelectionRange(to, to)
-    }, 0)
+    typing.current = to
   }
+  // Behind the name as it comes into the field, before the next key is heard.
+  useLayoutEffect(() => {
+    const to = typing.current
+    if (to === null) return
+    typing.current = null
+    write.current?.focus({ preventScroll: true })
+    write.current?.setSelectionRange(to, to)
+  })
   const go = () => {
     const said = words.trim()
     if (!said) return

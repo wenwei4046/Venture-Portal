@@ -7,7 +7,7 @@ import type { DropItem, Pressed } from '../frame/Drop'
 import { useSay } from '../frame/Say'
 import Box from './Box'
 import { keepDraft } from './drafts'
-import { HandsContext, StateContext, WHOLE, type Anchor, type TalkHands, type TalkOpen, type TalkState } from './hands'
+import { HandsContext, StateContext, WHOLE, type Anchor, type Fresh, type TalkHands, type TalkOpen, type TalkState } from './hands'
 import { askCounts, countsOf, hostTalk, justRead, onlyLooking, readNow, readTalk } from './store'
 
 // Comments on a page of Marketing's (Marketing View v2, 2026-12-27 — note 07; the prototype's `Talk`): on any part of it, by a

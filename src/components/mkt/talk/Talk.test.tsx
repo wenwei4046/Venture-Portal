@@ -78,9 +78,9 @@ const right = (el: Element, at: object = {}) => {
   fireEvent.contextMenu(el, { button: 2, clientX: 10, clientY: 10, ...at })
 }
 const window_ = (name = 'Comment') => screen.getByRole('dialog', { name })
-const type = (words: string) => {
+const type = (words: string, at = words.length) => {
   const box = screen.getByRole('textbox', { name: /Reply|Comment/ })
-  fireEvent.change(box, { target: { value: words, selectionStart: words.length } })
+  fireEvent.change(box, { target: { value: words, selectionStart: at } })
   return box
 }
 const flush = () => act(async () => { await new Promise(r => setTimeout(r, 0)) })
@@ -280,6 +280,16 @@ describe('@ and a name', () => {
     fireEvent.keyDown(box, { key: 'Escape' })
     expect(screen.queryByRole('listbox')).toBeNull()
     expect(window_()).toBeInTheDocument()
+  })
+
+  // 2026-12-27 — walked on a busy PC: what was typed straight after a name was picked came in front of itself ("aseple").
+  it('one goes on right behind the name before the next key is heard, also in the middle of a line', async () => {
+    await draw()
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    const box = type('ask @si about it', 7) as HTMLTextAreaElement
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect([box.value, box.selectionStart, box.selectionEnd]).toEqual(['ask @Siti about it', 10, 10])
+    expect(box).toHaveFocus()
   })
 })
 
