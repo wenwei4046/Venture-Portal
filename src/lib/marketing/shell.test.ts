@@ -52,7 +52,7 @@ describe("Marketing's shell", () => {
 
   it('lists the rows the viewer’s tabs open: staff see neither the ads’ and the products’ money nor the managers’ pages', () => {
     expect(keys(MANAGER)).toEqual([
-      'myspace', 'work', 'calendar', 'claims', 'performance', 'performance › ads', 'performance › goods', 'performance › social', 'library',
+      'myspace', 'work', 'calendar', 'claims', 'performance', 'performance › over', 'performance › ads', 'performance › goods', 'performance › social', 'library',
       'tracking', 'builder', 'billing', 'pool',
     ])
     expect(keys(STAFF)).toEqual(['myspace', 'work', 'calendar', 'claims', 'performance', 'performance › social', 'library'])
@@ -69,7 +69,7 @@ describe("Marketing's shell", () => {
   })
 
   it('draws the Pool on Finance’s sheet, as Dept Pool draws it — Marketing’s pages on its own card', () => {
-    expect(['/marketing', '/marketing/billing', '/marketing/projects/TSK-1', '/marketing/analysis'].map(mktOwnPage)).toEqual([true, true, true, true])
+    expect(['/marketing', '/marketing/billing', '/marketing/projects/TSK-1', '/marketing/performance/products'].map(mktOwnPage)).toEqual([true, true, true, true])
     expect(['/marketing/pool', '/marketing/pool?view=pnl', '/claims', '/admin/rooms', '/marketing-x'].map(mktOwnPage)).toEqual([false, false, false, false, false])
     expect(['/marketing/pool', '/marketing/pool/export', '/marketing/billing', '/claims'].map(mktFinancePage)).toEqual([true, true, false, false])
   })
@@ -78,7 +78,7 @@ describe("Marketing's shell", () => {
     const lit = (path: string, q = '') => mktNavActive(path, new URLSearchParams(q))
     expect([lit('/marketing'), lit('/marketing/chat-review')]).toEqual(['myspace', 'myspace'])
     expect(['/marketing/projects', '/marketing/projects/TSK-CAR-2610-001', '/marketing/new', '/marketing/subsidiaries/car', '/marketing/tasks', '/marketing/meeting-minutes'].map(p => lit(p))).toEqual(Array(6).fill('work'))
-    expect([lit('/marketing/performance'), lit('/marketing/performance', 'show=ads&m=2026-12'), lit('/marketing/analysis', 'b=PJ')]).toEqual(['social', 'ads', 'goods'])
+    expect([lit('/marketing/performance'), lit('/marketing/performance/ads', 'view=list'), lit('/marketing/performance/products', 'brand=2990'), lit('/marketing/performance/social'), lit('/marketing/performance', 'show=ads&m=2026-12')]).toEqual(['over', 'ads', 'goods', 'social', 'ads'])
     expect(['/marketing/workflows', '/marketing/products', '/marketing/minutes'].map(p => lit(p))).toEqual(Array(3).fill('builder'))
     expect([lit('/marketing/calendar'), lit('/marketing/library', 'co=CAR'), lit('/marketing/tracking'), lit('/marketing/replace'), lit('/marketing/billing'), lit('/marketing/pool', 'view=pnl'), lit('/claims')])
       .toEqual(['calendar', 'library', 'tracking', 'tracking', 'billing', 'pool', 'claims'])
@@ -96,8 +96,7 @@ describe("Marketing's shell", () => {
     expect([camps.map(mktTaskPage), camps.map(mktNewPage), camps.map(mktFramedPage), camps.map(p => says(p).title), camps.map(p => mktNavActive(p, null))])
       .toEqual([[true, false, false], [false, true, true], [true, true, true], Array(3).fill('Work List'), Array(3).fill('work')])
     expect([says('/marketing/new').title, says('/marketing/new', 'minutes=1').title]).toEqual(['New Task', 'New Minutes'])
-    expect(says('/marketing/performance', 'show=ads')).toEqual({ title: 'Ads Performance', short: 'Ads' })
-    expect(says('/marketing/performance')).toEqual({ title: 'Social Media Performance', short: 'Social Media' })
+    expect(['', '/ads', '/products', '/social'].map(x => says(`/marketing/performance${x}`).title)).toEqual(['Performance Overview', 'Ads Performance', 'Products Performance', 'Social Media Performance'])
     expect(says('/marketing/products', 'p=x').tabs?.map(t => t.name)).toEqual(['Workflow', 'Product', 'Minutes'])
     expect(['/marketing/tasks', '/marketing/meeting-minutes', '/marketing/tracking', '/marketing/billing', '/marketing/pool', '/claims', '/admin/documents', '/it-support', '/admin/rooms'].map(p => says(p).title))
       .toEqual(['Work List', 'Work List', 'Tracking Dashboard', 'Billing', 'Pool', 'Claim', 'My documents', 'IT support', 'Meeting Rooms'])

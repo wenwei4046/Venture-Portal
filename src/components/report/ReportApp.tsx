@@ -27,14 +27,10 @@ const slug = (name: string, taken: string[]) => {
   return id
 }
 
-/**
- * `base` is the page's own path: /report, or /marketing/analysis inside Marketing's view (2026-12-15), where the
- * portal's shell keeps the account and its Sign out, so the report draws neither.
- */
 /** Reads a branch's Google Sheet into Lead View's showroom visits (syncSalesSheet) — handed in by /report only. */
 type SheetSync = (branchId: string, link: string, outlets: { id: string; name: string }[]) => Promise<ReportOutcome<SyncResult>>
 
-export default function ReportApp({ data, viewer, initial, base = '/report', embedded = false, sync }: { data: ReportData; viewer: ReportViewer; initial: ReportState; base?: string; embedded?: boolean; sync?: SheetSync }) {
+export default function ReportApp({ data, viewer, initial, sync }: { data: ReportData; viewer: ReportViewer; initial: ReportState; sync?: SheetSync }) {
   const router = useRouter()
   const [st, setSt] = useState<ReportState>(initial)
   const [ui, setUi] = useState<ReportUi>(UI0)
@@ -43,9 +39,9 @@ export default function ReportApp({ data, viewer, initial, base = '/report', emb
   const patchUi = useCallback((patch: Partial<ReportUi>) => setUi((o) => ({ ...o, ...patch })), [])
 
   useEffect(() => {
-    const want = base + stateToQuery(st)
+    const want = '/report' + stateToQuery(st)
     if (window.location.pathname + window.location.search !== want) window.history.replaceState(window.history.state, '', want)
-  }, [st, base])
+  }, [st])
 
   // Esc closes the open drawer (one at a time, as on the prototype).
   useEffect(() => {
@@ -145,7 +141,7 @@ export default function ReportApp({ data, viewer, initial, base = '/report', emb
 
   return (
     <div data-report-app="" className={s.root + ' ' + jakarta.variable} style={JAKARTA_VARS}>
-      <ReportScreens V={V} embedded={embedded} />
+      <ReportScreens V={V} />
     </div>
   )
 }
