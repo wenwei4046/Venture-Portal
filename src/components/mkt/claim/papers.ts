@@ -232,7 +232,7 @@ export async function closePaper(id: string): Promise<Closed> {
   if (!p || !u) return { ok: true, row: null, left: 'none' }
   u.open = false
   if (!isUsed(p) && !p.back) {
-    if (!p.seen) {
+    if (!p.seen && !u.unsure) {
       forget(id)
       return { ok: true, row: null, left: 'none' }
     }

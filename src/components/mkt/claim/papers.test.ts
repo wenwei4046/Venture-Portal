@@ -200,6 +200,16 @@ describe('one that is a request already', () => {
     await dropPaper(id)
     expect(actions.discardDraft).toHaveBeenCalledWith(id)
   })
+  it('emptied and closed after a lost answer: whatever that one made goes too', async () => {
+    const id = freshPaper('claim')
+    words(id, 'Props')
+    actions.saveRequest.mockRejectedValueOnce(new Error('network'))
+    await closePaper(id)
+    words(id, '', '')
+    expect(await closePaper(id)).toMatchObject({ ok: true })
+    expect(actions.discardDraft).toHaveBeenCalledWith(id)
+    expect(onDesk(id)).toBeUndefined()
+  })
   it('one the database never had is thrown away here alone', async () => {
     const id = freshPaper('claim')
     words(id, 'Props')
