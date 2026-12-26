@@ -1147,7 +1147,7 @@ A salesperson's month is **closed** once checked: the commission is locked at th
 
 ### Rows from another month (2026-10-12 — Revenue › Comm Cal's ledgers and All bills)
 
-- **Status** is the column after *Sales order*. A row from another month shows a `.chip` with where it came from under it: *Top up deposit* (`wait`) · *Aug 2026 bill*; *Late* / *Early key-in* (amber); *Upsell* (green) / *Drop sales* (red) · the bill's month; *Below deposit*, *After close* (`info`, still held). The month's own bill shows `—`.
+- **Status** is the column after *Sales order*. A row from another month shows a `.chip` with where it came from under it: *Top up deposit* (`wait`) · *Aug 2026 bill*; *Late* / *Early key-in* (amber); *Upsell* (green) / *Drop sales* (red) · the bill's month; *Below deposit*, *After close* (`info`, still held); *Balance* (green) / *Taken back* (red) · *Dec 2026 order · 50% → 100%*, the rest of an order paid in tranches (v4.337). The month's own bill shows `—`.
 - **The wash.** A row whose commission THIS month pays for another month's sale wears one cool wash (`--work-other-month`, `.otherMonth`, a Harbour rule on the first cell). **That colour means nothing else on the sheet.** Held rows are named, not washed. The foot counts washed rows.
 - **Upsells and drops** link to the bill they changed; *Salary calculation · current preview* lists each under *Current commission* in the same wash.
 - **A settled bill the ERP changed** opens on *Changed after it was settled* (*N CHANGES*): Found · Change · Salesperson · Settled · ERP now · Difference · Paid.
@@ -1188,6 +1188,11 @@ The front page of a sub-department The Conts ERP feeds: Fair's page with its own
 - **Data source** — the terms as facts (*Change* for Revenue · Manage), *Who are they?* (a card each: a soft dropdown, *Match*, *Not ours*), *Our team* (*Change* opens the same card in the row's place), *Not ours*, *Held*, *To pay by hand*.
 - A month and a bill of it wear a *The Conts ERP* chip and a *Project* fact in the venue's place.
 - **What its commission waits for** (v4.332) is said where Fair's deposit is: *Below deposit* (*Still to collect* RM 0.00 over *Finance to confirm*, or — over *No payment terms*), All bills' *Paid*, the bill's *Paid* card, the Revenue app's order.
+- **Commission paid out in tranches** (v4.337, 2026-12-26 — once Rules sets them)
+  - **A ledger** — Status: *50% paid out* (`wait`) over *Next at 100% collected*; Product commission says what the figure is of (*5% · 50% of RM 500.00*). The rest stands on the later month's ledger in the other-month wash: its number a link, *Counted in Dec 2026* under its sales value, *RM 550.00 less RM 275.00 paid*, no ⋯ and no Review.
+  - **Waiting for payment** is *Below deposit*'s name there, *Deposit pending*'s and *Waiting on a deposit*'s too: the orders waiting for the *First tranche*, then **Commission to come** (`ToComeTable`, the workbench's own table) — Sales order · Paid to (*Own sale* / *Override on LUCAS*) · Order total · Collected · Commission · Paid out · Next · **To come** — a line for each person an order still owes. One the ERP stopped reads its reason in a red chip and *—*.
+  - **Salary calculation** — a line for each balance under *Current commission*, as an upsell has.
+  - **A bill's page** — *Payment tranches* (*RM 1,650.00 COLLECTED*; `PayoutSection`): Tranche · Customer has paid · Commission paid out · Status (*Collected* green, *RM 9,350.00 to collect* in `wait`), then Month · Paid to · Of · Paid out with their total.
 
 ### Rules (v3.20, 2026-10-10)
 
@@ -1196,6 +1201,10 @@ The front page of a sub-department The Conts ERP feeds: Fair's page with its own
   - An orange dot marks a switch changed since the last save.
   - A component's settings open under its row.
   - *Defaults* has no cost-basis row; that is set only in Product List › Costing Setting.
+  - **Payment tranches** (v4.337, 2026-12-26; `PaymentTranches`) — the last row, only where The Conts ERP feeds the orders (IR, DC). It and *Deposit gate* take each other's place: one on, the other off.
+    - Under it a zebra box, 640px at most: *Tranche · Customer has paid · Commission paid out · So far · ×* — four empty rows the first time, a field with *% of the order* / *% of the commission* beside it, *So far* in mono, red where the rows do not end on 100%, **+ Add tranche** as its foot.
+    - On a phone the units are *%* alone and the head wraps; the table never scrolls sideways.
+    - Save says what is wrong in words, above the rows: *Tranche 3 must be more than tranche 2’s 50%…*, *The commission paid out adds up to 90%. It must come to 100%*.
   - Save reads "Saved" until something moves.
 - **Ranks** — Rank · Product rate · Held by, edited in place.
   - A brand on its own commission scheme (2990s, v4.246) adds a column after Product rate, *{Brand} rate*: the rank's own rate for that brand, or — muted, the reason its tooltip — the rate it follows (the nearest rank below that names one); a package rank reads "—". Edit keys it 0–100 with the followed rate as the placeholder; emptied, the rank follows again.
@@ -1795,6 +1804,7 @@ Insight of a sub-department that sells for The Conts ERP (the user: "只需要 t
   - The ⋯: *Link to chat*, or *Change chat* and *Remove link*, then what any bill's holds.
   - **CHAT** — the customer over *WhatsApp · the ad · since 3 Dec*, a chevron into the chat; or *Link to chat*. Then *SHARED*.
   - **PAYMENTS** — a 22px ring a payment (green with a tick once in, half gold while part of it is), *1st payment · 10%*, its amount, *RM 3,000 in · RM 5,559.40 to come*, and what it lets be paid as a pill. **RECEIVED** — the days money came in.
+- **Once Rules sets payment tranches** (v4.337) they are the marks, in place of the ERP's 1st and last payment: the tiles read **15% paid** · *50% of commission* and **100% paid** · *Balance commission* (one tile over the width when one tranche pays it all), the team's rows *15% paid 1 of 3*, Today's the same. An order's sheet lists them under **COMMISSION** above *PAYMENTS*, whose lines then carry no pill. My income's commission by order: *50% paid out* · *50% of RM 330.00*, later *Balance* · *Dec 2026 order*, or *Taken back*.
 - **Link to chat** (a 92% sheet) — the order in its head, *Search a name or phone*, then that company's CRM customers in a box that scrolls (48vh at most), the likeliest first: a ring, the name, *Messenger · 3 Dec · the ad*, phone and salesperson, a tag — *Won* (green, no order yet) · *Has an order* · *Linked now*. The primary reads **Pick the customer**, then *Link to* and the name; **Cancel**. View as: *Read-only while viewing as*.
 - **Today** — Sales · 1st payment · the last one, in place of Sales · Margin · KPI. **The Arena** — Sales and Championship alone.
 
@@ -1962,6 +1972,7 @@ Marketing's own desktop view: the Claude Design handoff **HOUZS Marketing Module
 ---
 
 ## Part IV — Version index
+- **v4.337** · 2026-12-26 · **IR and DC: commission is paid out in the tranches Rules sets** (the user: "不用跟着 The Conts erp 一样比，就由我们这边来选 … 我可以分为 1、2、3、4 这样子，然后我设多少 percent，多少 percent 就开始 payout") — a table under its switch on Scheme rules, *50% paid out* then *Balance* on the ledgers, *Commission to come*, a bill's *Payment tranches*, the app's tiles. New components: `PaymentTranches`, `ToComeTable`, `PayoutSection`; no new token → Rules · Rows from another month · The Conts ERP on IR and DC · The Revenue app — IR's and DC's Insight
 - **v4.336** · 2026-12-26 · **The HR, Marketing and Lead apps on a phone open where they stood after a new version** — and take it on the next move, whatever was typed before → Update prompt
 - **v4.335** · 2026-12-26 · **IR and DC: Insight, Won and Closed deals are The Conts ERP's sales orders** (the user: "只需要 track：1. Sales order 2. Sales amount 3. Payment status" … "Sales Person 可以选择已经开了单的 Sales Order，去 linkage with 其中一个 chat 或者 contact") — a payment bar on every order, *Link to chat*, Won with the quotation alone. New components: `ContsInsight`, `ContsOrderSheet`, `LinkChatSheet`; no new token → The Revenue app — IR's and DC's Insight · The CRM — Won and Closed deals
 - **v4.334** · 2026-12-26 · **No window for a new version** (the user: "我不要它再跳出来一个小 window") — the pill that came up on a copy left ten minutes is gone; the next click loads it → Update prompt
