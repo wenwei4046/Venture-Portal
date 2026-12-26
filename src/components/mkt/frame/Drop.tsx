@@ -28,6 +28,8 @@ export interface DropItem {
   face?: { letter: string; hue: number }
   /** A company: its mark. */
   co?: { code: string; name: string }
+  /** A series of products: the dot of its colour, by its look (`data-pv`, globals.css). */
+  dot?: string
   note?: string
   off?: boolean
   /** Set apart from those before it. */
@@ -319,11 +321,12 @@ function List({ list, by, at, close, next }: Open & DropApi) {
 }
 
 /** What a line of a list shows: its sign or its picture, its person or its company, its words, a note, its tick. */
-export function OptionLook({ face, co, icon, pic, name, note, tick }: Pick<DropItem, 'face' | 'co' | 'icon' | 'pic' | 'name' | 'note'> & { tick: boolean }) {
+export function OptionLook({ face, co, dot, icon, pic, name, note, tick }: Pick<DropItem, 'face' | 'co' | 'dot' | 'icon' | 'pic' | 'name' | 'note'> & { tick: boolean }) {
   return (
     <>
       {face ? <Face {...face} /> : null}
       {co ? <i className={s.optCo} aria-hidden="true"><CoMark co={co} /></i> : null}
+      {dot ? <i className={s.optDot} data-pv={dot} aria-hidden="true" /> : null}
       {/* eslint-disable-next-line @next/next/no-img-element -- a picture of the thing itself, at the address it is kept */}
       {pic ? <img className={s.optPic} src={pic} alt="" loading="lazy" /> : icon ? <Icon name={icon} /> : null}
       <span>{name}</span>

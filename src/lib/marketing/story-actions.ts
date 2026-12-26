@@ -1,0 +1,105 @@
+'use server'
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { revalidatePath } from 'next/cache'
+import { requireActionOn } from '@/lib/auth'
+import { createClient } from '@/lib/supabase/server'
+import { brandOf, groupsFromRow, productFromRow, rowFromRow, seriesFromRow, shopFromRow, type NameGroup, type ProductDoc, type ProductRow, type Series } from './stories'
+import type { ProductPatch, SeriesPatch } from './story-edit'
+import { rowsOf } from './board'
+
+/**
+ * The writes of Marketing's products (Marketing View v2, 2026-12-27 — note 15, mig 20261227110000), all Marketing · Edit's: a
+ * product's story, spec, photos and homes, only the parts that changed, on the version they were read; products put in a
+ * series; a series; a product typed here; the names an item is offered. Nothing is sent to the POS. A refusal answers in words
+ * (production masks a thrown message) — `bad`: a value sent is not taken, sent again it would not be either —; a change made on
+ * a version somebody has moved on from answers with how it stands now.
+ */
+const PAGE = '/marketing/product'
+export type StoryDone = { ok: true; doc: ProductDoc } | { ok: false; reason: string; fresh?: ProductDoc; bad?: boolean }
+export type SeriesDone = { ok: true; series: Series } | { ok: false; reason: string; fresh?: Series; bad?: boolean }
+export type StoryAnswer = { ok: true } | { ok: false; reason: string }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
+const client = async () => (await createClient()) as unknown as SupabaseClient
+const words = (error: { message?: string } | null, fallback: string) => error?.message?.trim() || fallback
+const gate = () => requireActionOn(PAGE, 'marketing', 'edit')
+/** The keys a write has, whatever else was sent. */
+const only = <K extends string>(sent: unknown, keys: readonly K[]): Record<string, unknown> =>
+  Object.fromEntries(keys.flatMap(k => { const v = (sent as Record<string, unknown> | null)?.[k]; return v === undefined ? [] : [[k, v]] }))
+
+const UNSAVED = 'It could not be saved. Please try again.'
+const GONE = 'That product is not there any more.'
+const NO_SERIES = 'That series is not there any more.'
+const PRODUCT_KEYS = ['here', 'name', 'kind', 'on', 'series', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'off', 'homesOn', 'price'] as const
+
+/** What changed of one product. `seen`: the POS's story it was written on, while its story is not written here yet. `leaving`: its
+ * page is left — the page's own copy the router keeps is read again with it; while one writes, nothing is drawn again. */
+export async function saveMktProduct(brand: string, key: string, rev: number, patch: ProductPatch, seen: string | null, leaving = false): Promise<StoryDone> {
+  await gate()
+  const b = brandOf(brand)
+  if (!b || !isId(key) || !Number.isInteger(rev)) return { ok: false, reason: GONE }
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_product_save', { p_brand: b.code, p_key: key, p_rev: rev, p_patch: { ...only(patch, PRODUCT_KEYS), ...(typeof patch?.live === 'boolean' ? { pub: patch.live } : {}), ...(seen ? { pos: seen } : {}) } })
+  if (error?.code === 'PT409') {
+    const now = await db.rpc('mkt_product', { p_brand: b.code, p_key: key })
+    return { ok: false, reason: words(error, UNSAVED), fresh: productFromRow(now.data) ?? undefined }
+  }
+  const doc = error ? null : productFromRow(data)
+  if (!doc) return { ok: false, reason: words(error, UNSAVED), ...(error?.code === '22023' ? { bad: true } : {}) }
+  if (leaving) revalidatePath(PAGE)
+  return { ok: true, doc }
+}
+
+/** Products into a series, or into none; Undo puts each back where it was. */
+export async function putMktProducts(brand: string, moves: readonly { key: string; series: string | null }[]): Promise<{ ok: true; rows: ProductRow[] } | { ok: false; reason: string }> {
+  await gate()
+  const b = brandOf(brand)
+  const list = (Array.isArray(moves) ? moves : []).filter(m => isId(m?.key) && (m.series === null || isId(m.series))).map(m => ({ key: m.key, series: m.series }))
+  if (!b || !list.length) return { ok: false, reason: 'Pick the products.' }
+  const { data, error } = await (await client()).rpc('mkt_product_put', { p_brand: b.code, p_moves: list })
+  if (error) return { ok: false, reason: words(error, UNSAVED) }
+  return { ok: true, rows: rowsOf(data).map(rowFromRow) }
+}
+
+/** One typed here, taken off its list; put back within the hour (the page offers it for six seconds). */
+export async function dropMktProduct(brand: string, key: string, back = false): Promise<StoryAnswer> {
+  await gate()
+  const b = brandOf(brand)
+  if (!b || !isId(key)) return { ok: false, reason: GONE }
+  const { error } = await (await client()).rpc('mkt_product_drop', { p_brand: b.code, p_key: key, p_back: back === true })
+  return error ? { ok: false, reason: words(error, UNSAVED) } : { ok: true }
+}
+
+/** A series: a new one (`rev` 0) with the id its window gave it, or what changed of one. */
+export async function saveMktSeries(brand: string, id: string, rev: number, patch: SeriesPatch): Promise<SeriesDone> {
+  await gate()
+  const b = brandOf(brand)
+  if (!b || !isId(id) || !Number.isInteger(rev)) return { ok: false, reason: NO_SERIES }
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_product_series_save', { p_brand: b.code, p_id: id, p_rev: rev, p_patch: only(patch, ['name', 'text', 'tone', 'feat']) })
+  if (error?.code === 'PT409') {
+    const now = await db.rpc('mkt_product_list', { p_brand: b.code })
+    return { ok: false, reason: words(error, UNSAVED), fresh: shopFromRow(now.data).series.find(s => s.id === id) }
+  }
+  if (error || !data) return { ok: false, reason: words(error, UNSAVED), ...(error?.code === '22023' ? { bad: true } : {}) }
+  return { ok: true, series: seriesFromRow(data as Record<string, unknown>) }
+}
+
+/** A series made here, deleted — its products are in none then —, and put back within the hour, its products with it. */
+export async function dropMktSeries(id: string, back = false): Promise<StoryAnswer> {
+  await gate()
+  if (!isId(id)) return { ok: false, reason: NO_SERIES }
+  const { error } = await (await client()).rpc('mkt_product_series_drop', { p_id: id, p_back: back === true })
+  return error ? { ok: false, reason: words(error, UNSAVED) } : { ok: true }
+}
+
+/** A name an item is offered, for every product of a kind: put on the list, or taken off it. */
+export async function nameMktItem(brand: string, kind: string, name: string, on: boolean): Promise<{ ok: true; names: NameGroup[] } | { ok: false; reason: string }> {
+  await gate()
+  const b = brandOf(brand)
+  if (!b || typeof kind !== 'string' || typeof name !== 'string') return { ok: false, reason: UNSAVED }
+  const { data, error } = await (await client()).rpc('mkt_product_name', { p_brand: b.code, p_kind: kind, p_name: name, p_on: on === true })
+  return error ? { ok: false, reason: words(error, UNSAVED) } : { ok: true, names: groupsFromRow(data) }
+}

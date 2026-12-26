@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useDrop, type DropItem } from './Drop'
 import { Icon } from './icons'
@@ -30,8 +30,10 @@ export interface BarProps {
   title: string
   /** What a narrow window calls it. */
   short?: string
-  /** Where ‹ leads, for a page opened from another. */
-  back?: { href: string; label: string; says?: string }
+  /** Where ‹ leads, for a page opened from another; `go`: the page goes there itself. */
+  back?: { href: string; label: string; says?: string; go?: (e: MouseEvent<HTMLElement>) => void }
+  /** What the title shows in the place of its words. */
+  head?: ReactNode
   /** The page's tabs, each a page of its own. */
   tabs?: readonly { name: string; href: string; on: boolean }[]
   /** Beside the title: what the page shows, picked on it. */
@@ -40,13 +42,13 @@ export interface BarProps {
   tools?: ReactNode
 }
 
-export default function Bar({ title, short, back, tabs, beside, tools }: BarProps) {
+export default function Bar({ title, short, back, head, tabs, beside, tools }: BarProps) {
   const { menu, make, bell } = useFrame()
   const { choose } = useDrop()
   return (
     <header className={`${s.bar} ${s.glass}`}>
       {back ? (
-        <Link href={back.href} className={s.round} title={back.says ?? `Back to ${back.label}`} aria-label={back.says ?? `Back to ${back.label}`}>
+        <Link href={back.href} className={s.round} title={back.says ?? `Back to ${back.label}`} aria-label={back.says ?? `Back to ${back.label}`} onClick={back.go}>
           <Icon name="left" />
         </Link>
       ) : menu ? (
@@ -55,12 +57,12 @@ export default function Bar({ title, short, back, tabs, beside, tools }: BarProp
         </button>
       ) : null}
       <h1 className={`${s.title}${tabs ? ` ${s.titleTabs}` : beside ? ` ${s.titleBeside}` : ''}`}>
-        {short ? (
+        {head ?? (short ? (
           <>
             <span className={s.long}>{title}</span>
             <span className={s.short} aria-hidden="true">{short}</span>
           </>
-        ) : title}
+        ) : title)}
       </h1>
       {tabs ? (
         <nav className={`${s.seg} ${s.words}`} aria-label={title}>

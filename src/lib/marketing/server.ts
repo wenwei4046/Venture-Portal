@@ -27,6 +27,7 @@ import { buddyFromRow, type BuddyData } from './buddy/data'
 import { lobbyFromRow, spaceFromRow, trophiesFromRow, visitFromRow, type LobbyMate, type Space, type TrophyStats, type Visit } from './space'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
 import { minutesPicksFromRow, type MinutesPick } from './task-minutes'
+import { countsFromRow, productFromRow, shopFromRow, type ProductDoc, type Shop } from './stories'
 import { runsAsked, trackingFromRow, trackRuns, type Tracking, type TrackRuns } from './tracking'
 import { templatePicksFromRow, type TemplatePick } from './template-pick'
 import { taskFromRow, type MktTaskPage } from './task'
@@ -369,4 +370,37 @@ export async function readTask(key: string): Promise<MktTaskPage | null> {
   const { data, error } = await db.rpc('mkt_project', { p_key: key })
   if (error) throw new Error(error.message)
   return taskFromRow(data)
+}
+
+/** Which companies have a page of products, and how many each has (2026-12-27, mig 20261227110000). */
+export async function readProductCounts(): Promise<Record<string, number>> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_product_list')
+  if (error) throw new Error(error.message)
+  return countsFromRow(data)
+}
+
+/** A company's products — on or off, their series, how far what is written of each is —, its series, the names an item of a story is offered. */
+export async function readShop(code: string): Promise<Shop> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_product_list', { p_brand: code })
+  if (error) throw new Error(error.message)
+  return shopFromRow(data)
+}
+
+/** All of them whole, for whoever reads through them at once (the AI connector). */
+export async function readProducts(code: string): Promise<{ shop: Shop; docs: ProductDoc[] }> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_product_list', { p_brand: code, p_whole: true })
+  if (error) throw new Error(error.message)
+  const rows = (data as { rows?: unknown[] } | null)?.rows ?? []
+  return { shop: shopFromRow(data), docs: rows.flatMap(r => productFromRow(r) ?? []) }
+}
+
+/** One product, whole, by its id, its name or its code; null when none. */
+export async function readProduct(code: string, key: string): Promise<ProductDoc | null> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_product', { p_brand: code, p_key: key })
+  if (error) throw new Error(error.message)
+  return productFromRow(data)
 }
