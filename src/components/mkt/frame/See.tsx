@@ -1,0 +1,48 @@
+'use client'
+
+import { useRef, type KeyboardEvent } from 'react'
+import { useEscape } from '@/components/hrv/overlay'
+import { Icon } from './icons'
+import { Focus, keepIn, Layer } from './Layer'
+import s from './see.module.css'
+import f from './frame.module.css'
+
+// One photo or film, large, over everything (note 10; the prototype's `cp_see`): the arrows — and their keys — go to the next
+// one round and round, Esc or a press beside it closes it and gives the focus back.
+
+export interface Sight { key: string; name: string; src: string; film?: boolean }
+
+export default function See({ list, at, onAt, onClose }: { list: readonly Sight[]; at: number; onAt: (i: number) => void; onClose: () => void }) {
+  useEscape(true, onClose)
+  const box = useRef<HTMLDivElement>(null)
+  const x = list[at]
+  if (!x) return null
+  const turn = (n: number) => onAt((at + n + list.length) % list.length)
+  const keys = (e: KeyboardEvent<HTMLElement>) => {
+    // A film's own keys walk through the film.
+    if (list.length > 1 && !(e.target instanceof HTMLVideoElement) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault()
+      turn(e.key === 'ArrowLeft' ? -1 : 1)
+    }
+    keepIn(e)
+  }
+  return (
+    <Layer>
+      <div ref={box} className={`${f.mv} ${s.see}`} data-mv="" role="dialog" aria-modal="true" aria-label={x.name} tabIndex={-1} onKeyDown={keys} onClick={e => { if (!(e.target as Element).closest('img, video, button')) onClose() }}>
+        {x.film ? <video key={x.key} src={x.src} controls autoPlay playsInline /> : (
+          // eslint-disable-next-line @next/next/no-img-element -- a file of the bucket, signed as it is read
+          <img key={x.key} src={x.src} alt={x.name} />
+        )}
+        <button type="button" className={s.x} title="Close" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
+        {list.length > 1 ? (
+          <>
+            <button type="button" className={s.left} title="Photo before" aria-label="Photo before" onClick={() => turn(-1)}><Icon name="left" /></button>
+            <button type="button" className={s.right} title="Next photo" aria-label="Next photo" onClick={() => turn(1)}><Icon name="right" /></button>
+          </>
+        ) : null}
+        <small>{x.name}</small>
+      </div>
+      <Focus box={box} />
+    </Layer>
+  )
+}

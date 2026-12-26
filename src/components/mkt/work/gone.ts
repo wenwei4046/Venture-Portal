@@ -1,11 +1,12 @@
-/** A task just deleted on its own page: the Work List says so, and gives it back for six seconds. */
+/** A task, or a campaign, just deleted on its own page: the Work List says so, and gives it back for six seconds. */
 export const GONE = 'mkt-gone'
+export type Gone = { name: string } & ({ batch: string } | { campaign: string })
 
-export function goneNow(): { batch: string; name: string } | null {
+export function goneNow(): Gone | null {
   try {
     const kept = sessionStorage.getItem(GONE)
     sessionStorage.removeItem(GONE)
-    return kept ? (JSON.parse(kept) as { batch: string; name: string }) : null
+    return kept ? (JSON.parse(kept) as Gone) : null
   } catch {
     return null
   }
