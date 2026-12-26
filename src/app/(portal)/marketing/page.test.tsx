@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { boardFromRow } from '@/lib/marketing/board'
-import { spaceWorkFromRow } from '@/lib/marketing/space-tasks'
+import { pressedMost, spaceWorkFromRow } from '@/lib/marketing/space-tasks'
 import { sampleStaff } from '@/test/mkt-sample'
 import { sampleSpaceBoard, sampleSpaceWork } from '@/test/mkt-sample-space'
 
@@ -61,11 +61,26 @@ describe('whose', () => {
     expect(m.work).toHaveBeenCalledExactlyOnceWith(null, '2026-08-01')
   })
 
-  it('a manager on nobody’s team may go back to what is theirs', async () => {
+  it('a manager on nobody’s team opens on whoever has the most pressing work, and may go back to what is theirs', async () => {
     m.user.mockResolvedValue(user('Rachel', true, { name: 'LIM WEI' }))
-    m.board.mockResolvedValue(boardOf('Rachel', { me: 'boss' }))
-    m.work.mockResolvedValue(workOf('Aina'))
-    expect(await open()).toMatchObject({ who: id('Aina'), viewer: { id: 'boss' }, self: { id: 'boss', name: 'Lim' } })
+    const board = boardOf('Rachel', { me: 'boss' })
+    m.board.mockResolvedValue(board)
+    // The database answers with the first name of the team.
+    m.work.mockImplementation(async (staff: string | null) => workOf(Object.entries(PEOPLE).find(([, uuid]) => uuid === staff)?.[0] ?? 'Aina'))
+    const most = pressedMost(board, new Date()) as string
+    expect(Object.values(PEOPLE)).toContain(most)
+    expect(await open()).toMatchObject({ who: most, viewer: { id: 'boss' }, self: { id: 'boss', name: 'Lim' } })
+    expect(m.work.mock.calls).toEqual(most === id('Aina') ? [[null, '2026-08-01']] : [[null, '2026-08-01'], [most, '2026-08-01']])
+    // Somebody asked for by name is whose it is.
+    expect(await open({ who: id('Ali') })).toMatchObject({ who: id('Ali') })
+  })
+
+  it('nobody has any work: the first name', async () => {
+    m.user.mockResolvedValue(user('Rachel', true))
+    m.board.mockResolvedValue(boardOf('Rachel', { me: null, projects: [], stages: [], subtasks: [] }))
+    m.work.mockImplementation(async () => workOf('Aina'))
+    expect(await open()).toMatchObject({ who: id('Aina'), tasks: [] })
+    expect(m.work).toHaveBeenCalledExactlyOnceWith(null, '2026-08-01')
   })
 })
 
@@ -101,7 +116,7 @@ it('a month further than the eight ahead is read around itself; anything else in
 })
 
 it('its Home, the park, a colleague’s home and a chat stay at their addresses', async () => {
-  for (const home of ['1', 'park']) {
+  for (const home of ['1', 'park', 'mine']) {
     await open({ home }).catch(() => undefined)
     expect(m.home).toHaveBeenLastCalledWith(expect.anything(), null, null)
   }
@@ -109,9 +124,9 @@ it('its Home, the park, a colleague’s home and a chat stay at their addresses'
   expect(m.home).toHaveBeenLastCalledWith(expect.anything(), null, id('Aina'))
   await open({ visit: id('Aina').toUpperCase() }).catch(() => undefined)
   expect(m.home).toHaveBeenLastCalledWith(expect.anything(), id('Aina'), null)
-  expect(m.home).toHaveBeenCalledTimes(4)
+  expect(m.home).toHaveBeenCalledTimes(5)
   expect(m.board).not.toHaveBeenCalled()
   // Anything else in its place is the lanes.
   await open({ home: '2', visit: 'x' })
-  expect(m.home).toHaveBeenCalledTimes(4)
+  expect(m.home).toHaveBeenCalledTimes(5)
 })

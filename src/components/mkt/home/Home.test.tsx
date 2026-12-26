@@ -81,6 +81,16 @@ describe('whose home', () => {
     expect(play()).toEqual(['Snacks', 'Ball', 'Decorate'])
     expect([actions, chat].flatMap(x => Object.values(x)).some(f => f.mock.calls.length)).toBe(false)
   })
+  it('the park for somebody who is not on the roster (the shared login, a director), its face first; theirs stands beside it', () => {
+    draw({ homes: { ...homes, me: { ...homes.me, staff: null, room: null } } })
+    expect(at()).toBe('park')
+    expect(within(screen.getAllByRole('group', { name: 'Whose home' })[0]).getAllByRole('button').slice(0, 3).map(b => b.title)).toEqual(['The park, with everybody', 'Your home', `${homes.people[0].first}’s home`])
+    fireEvent.click(btn('Your home'))
+    expect([at(), address.q]).toEqual(['me', 'home=mine'])
+    fireEvent.click(btn('The park, with everybody'))
+    expect([at(), address.q]).toEqual(['park', 'home=1'])
+  })
+
   it('a colleague’s by a face in the bar: the address says so, a heart instead of the tray; back is home', async () => {
     draw()
     fireEvent.click(btn('Mei’s home'))
@@ -239,7 +249,7 @@ describe('only to look', () => {
     expect(store.read).toHaveBeenCalledTimes(1)
   })
   it('a login of nobody’s has a home all the same, without a trophy', () => {
-    draw({ homes: homesOf(sampleHomes(null)), chat: chatListFromRow(sampleChats(null)) })
+    draw({ homes: homesOf(sampleHomes(null)), chat: chatListFromRow(sampleChats(null)) }, 'home=mine')
     expect(at()).toBe('me')
     fireEvent.click(piece('ledge') as HTMLElement)
     expect(within(screen.getByRole('dialog', { name: 'Your trophies' })).getAllByText('0 / 3')).toHaveLength(4)

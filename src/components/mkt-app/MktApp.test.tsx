@@ -66,6 +66,7 @@ const data = (over: Partial<MktAppData> = {}): MktAppData => ({
   events: calendarEvents(board),
   notices: [],
   space: spaceFromRow({}),
+  homes: homesOf({}),
   trophies: null,
   buddy: buddyFromRow(null),
   lobby: [],

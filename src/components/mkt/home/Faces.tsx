@@ -11,9 +11,9 @@ import { Icon } from '../frame/icons'
 import s from './home.module.css'
 
 // Whose home, in the bar (Marketing View v2, note 03): one's own, the park with everybody, then each colleague's — by their
-// buddy's face, the one that is open by its name too.
+// buddy's face, the one that is open by its name too. The first is where Home opens: off Marketing's roster, the park.
 
-export default function Faces({ at, first, kind, people, onGo }: { at: string; first: string; kind: BuddyKind | null; people: readonly HomeOf[]; onGo: (at: string) => void }) {
+export default function Faces({ at, start, first, kind, people, onGo }: { at: string; start: string; first: string; kind: BuddyKind | null; people: readonly HomeOf[]; onGo: (at: string) => void }) {
   const row = useRef<HTMLDivElement>(null)
   const was = useRef('')
   // The one open comes into view in a row too long for its place.
@@ -32,10 +32,10 @@ export default function Faces({ at, first, kind, people, onGo }: { at: string; f
       {at === id ? <span>{name}</span> : null}
     </button>
   )
+  const two = [one(ME, first || 'My home', 'Your home', kind), one(PARK, 'Park', 'The park, with everybody', null)]
   return (
     <div className={s.who} role="group" aria-label="Whose home" ref={row}>
-      {one(ME, first || 'My home', 'Your home', kind)}
-      {one(PARK, 'Park', 'The park, with everybody', null)}
+      {start === PARK ? two.reverse() : two}
       {people.map(p => one(p.id, p.first, `${p.first}’s home`, p.who[0] ?? null))}
     </div>
   )

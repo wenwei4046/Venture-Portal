@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Figure, TALL, answers, at, faceAt, reelOf, sheetOf, type ActName } from './figure'
 import { LINES } from './lines'
 import { LINES_EN } from './lines-en'
-import { CARES, EVENTS, KINDS } from './rules'
+import { CARES, EVENTS, KINDS, type BuddyKind } from './rules'
 import { linesOf, ownName, tellOf } from './words'
 
 // 2026-12-27 — Marketing View v2, notes 03 and 04: a buddy as a picture of its sheet, and what they say in two languages.
@@ -40,7 +40,7 @@ describe('the pictures', () => {
 })
 
 describe('one figure', () => {
-  const alive = (k = KINDS[0]) => new Figure(k, 0, () => 0.5)
+  const alive = (k: BuddyKind = KINDS[0]) => new Figure(k, 0, () => 0.5)
   it('stands, blinks and breathes; walked, its feet move by the way it went, turned to where it goes', () => {
     const f = alive()
     expect(f.look(1).i).toBe(0)

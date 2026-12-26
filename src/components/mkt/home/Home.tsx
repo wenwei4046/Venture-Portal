@@ -12,7 +12,7 @@ import { ownName } from '@/lib/marketing/buddy/words'
 import type { ChatList, ChatMessage, ChatThread } from '@/lib/marketing/chat'
 import { STICKERS, pieceOf, type Sticker } from '@/lib/marketing/home/catalogue'
 import type { Pet, Scene } from '@/lib/marketing/home/life'
-import { addressOf, homeAt, whoIsIn } from '@/lib/marketing/home/plan'
+import { addressOf, homeAt, startOf, whoIsIn } from '@/lib/marketing/home/plan'
 import {
   ME, PARK, PARK_ROOM, dyePiece, growPiece, isFull, modelId, modelKey, putAway, putPiece, thingOf, tidy, turnPiece, wallSpot, wonAll, type Homes, type Place, type Room, type Shots,
 } from '@/lib/marketing/home/room'
@@ -90,7 +90,8 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
   const h = useHomes(homes, say)
   const { people, models: own, room: mineRoom, change, move, refresh } = h
   const mySelf = homes.me
-  const at = homeAt(useSearchParams(), people)
+  const start = startOf(mySelf)
+  const at = homeAt(useSearchParams(), people, start)
   const park = at === PARK
   const mine = at === ME
   const owner = park || mine ? null : (people.find(p => p.id === at) ?? null)
@@ -222,7 +223,7 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
     setEditing(false)
     setSheet(false)
     refresh()
-    window.history.pushState(null, '', addressOf(to))
+    window.history.pushState(null, '', addressOf(to, start))
   }
   /** Something of a chat of its own, posted for them: a sticker, a photo, a snack given. */
   const { add } = talk
@@ -494,7 +495,7 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
   } : null
 
   const middle: CSSProperties | undefined = size && !phone ? { left: size.mid } : undefined
-  const faces = <Faces at={at} first={mySelf.first} kind={set.who[0] ?? null} people={people} onGo={go} />
+  const faces = <Faces at={at} start={start} first={mySelf.first} kind={set.who[0] ?? null} people={people} onGo={go} />
   const pic = typeof open === 'object' && open?.extra?.kind === 'photo' ? open.extra : null
   const wide = size ? Math.min(560, (size.H - (phone ? 380 : 262)) * 1.296) : 560
   const look = [s.house, phone && s.phone, dark && s.night, decorating && s.editing, park && s.park].filter(Boolean).join(' ')

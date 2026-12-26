@@ -7,13 +7,19 @@ import { ME, PARK, type HomeOf, type Homes } from './room'
 // visit. Pure.
 
 interface Params { get(k: string): string | null }
-/** From the address: `?visit=<staff>`, `?home=park`, else one's own (`?home=1`, `?chat=`). */
-export function homeAt(q: Params | null, people: readonly Pick<HomeOf, 'id'>[]): string {
-  if (q?.get('home') === PARK) return PARK
+/** Where Home opens: one's own; for somebody who is not on Marketing's roster (the shared login, a director) the park, where
+ * everybody is — theirs stands beside it. */
+export const startOf = (me: Pick<Homes['me'], 'staff'>) => (me.staff ? ME : PARK)
+/** From the address: `?visit=<staff>`, `?home=park`, `?home=mine`, else where it opens (`?home=1`, `?chat=`). */
+export function homeAt(q: Params | null, people: readonly Pick<HomeOf, 'id'>[], start: string = ME): string {
+  const home = q?.get('home')
+  if (home === PARK) return PARK
+  if (home === MINE) return ME
   const visit = q?.get('visit')?.toLowerCase()
-  return visit && people.some(p => p.id === visit) ? visit : ME
+  return visit && people.some(p => p.id === visit) ? visit : start
 }
-export const addressOf = (at: string) => `/marketing?${at === ME ? 'home=1' : at === PARK ? 'home=park' : `visit=${at}`}`
+const MINE = 'mine'
+export const addressOf = (at: string, start: string = ME) => `/marketing?${at === start ? 'home=1' : at === ME ? `home=${MINE}` : at === PARK ? 'home=park' : `visit=${at}`}`
 
 export interface Plan {
   /** There as one comes in, and coming in by the door after. */

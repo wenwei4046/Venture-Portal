@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addressOf, homeAt, seenAs, whoIsIn } from './plan'
+import { addressOf, homeAt, seenAs, startOf, whoIsIn } from './plan'
 import { givenRoom, homesOf, ME, PARK, type HomeOf } from './room'
 
 const who = (id: string, kinds: HomeOf['who'], out = true): HomeOf => ({ id, first: id.toUpperCase(), who: kinds, names: {}, out, room: givenRoom(id), models: [], cups: homesOf(null).me.cups, likes: 0, liked: false })
@@ -12,6 +12,11 @@ describe('whose home the address asks for', () => {
     expect([homeAt(q('home=1'), people), homeAt(q('home=park'), people), homeAt(q('visit=MEI'), people), homeAt(q('visit=nobody'), people), homeAt(null, people), homeAt(q('chat=siti'), people)])
       .toEqual([ME, PARK, 'mei', ME, ME, ME])
     for (const at of [ME, PARK, 'mei']) expect(homeAt(q(addressOf(at).split('?')[1]), people)).toBe(at)
+  })
+  it('off Marketing’s roster it opens on the park; theirs has an address of its own', () => {
+    expect([startOf({ staff: 'mei' }), startOf({ staff: null })]).toEqual([ME, PARK])
+    expect([homeAt(q('home=1'), people, PARK), homeAt(null, people, PARK), homeAt(q('home=mine'), people, PARK), homeAt(q('home=mine'), people), homeAt(q('visit=mei'), people, PARK)]).toEqual([PARK, PARK, ME, ME, 'mei'])
+    for (const at of [ME, PARK, 'mei']) expect(homeAt(q(addressOf(at, PARK).split('?')[1]), people, PARK)).toBe(at)
   })
 })
 
