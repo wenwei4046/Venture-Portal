@@ -26,6 +26,18 @@ export function pushStep(key: string): boolean {
 /** Our step gone from the history — popped by Back, or taken back. */
 export function dropStep(key: string) { standing.delete(key); }
 
+/** The keys the entry carried as this page was loaded: a layer stood open before a refresh, or before a new release. */
+const left = new Set(typeof window === "undefined" ? [] : Object.keys((window.history.state as object | null) ?? {}));
+/**
+ * The step such a layer left, taken over as it opens again (2026-12-26): a second one on it took two Backs to close the
+ * layer. False when there is none — then it is pushed.
+ */
+export function takeOverStep(key: string): boolean {
+  if (!left.delete(key) || !(window.history.state as Record<string, unknown> | null)?.[key]) return false;
+  standing.add(key);
+  return true;
+}
+
 /**
  * The phone's Back closes what is open — a chat, back to the Inbox (the owner, 2026-10-15: "When I press back button at
  * my phone, it back to homepage revenue app, it should jump back to inbox"). A chat changes no address, so Back went past

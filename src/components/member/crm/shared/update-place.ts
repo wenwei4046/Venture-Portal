@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useUpdateOnPlace } from "@/components/pwa/useUpdateOnPlace";
 import { isTypingField } from "@/lib/app-update";
 import { placeAfterUpdate, updateHere, updateOnPlace } from "@/lib/update-moment";
 import { initialSalesUi, type SalesTab, type SalesUi } from "../sales/ui";
@@ -15,9 +15,6 @@ import { navFrameOf, type NavSnap } from "./nav-frame";
  * reload — its tab, and a chat open over it: the CRM opens on the tab, then opens the chat, so the phone's Back leads
  * from it to the list as before. Anything else open over them (a sheet, a sub-page) is waited out.
  */
-
-/** Once the place has settled: the phone's own history step (shared/nav-history.ts) is taken back a moment after a ‹. */
-const SETTLE_MS = 600, AGAIN_MS = 200, LOOKS = 20;
 
 /** Fields that hold work not saved or sent, beside any named *Draft / *Drafts / *Typing. */
 const HELD = new Set(["draft", "undo", "book", "cform", "cAdd", "rename", "labelForm", "labPop", "outcomeAsk", "rebookFor", "rec", "sending", "pPick",
@@ -58,26 +55,6 @@ export function phonePlaceAfterUpdate(): PhonePlace | null {
   const raw = placeAfterUpdate("crm");
   if (!raw) return null;
   try { return JSON.parse(raw) as PhonePlace; } catch { return null; }
-}
-
-/** `place` changing (never its first value) loads a waiting release, unless `held`. */
-function useUpdateOnPlace(place: string | null, held: () => boolean, load: (place: string) => boolean) {
-  const was = useRef<string | null | undefined>(undefined);
-  const now = useRef({ held, load });
-  now.current = { held, load };
-  useEffect(() => {
-    const first = was.current === undefined;
-    if (was.current === place) return;
-    was.current = place;
-    if (first || place === null) return;
-    let looks = 0, timer = 0;
-    const look = () => {
-      if (now.current.held() || now.current.load(place) || ++looks >= LOOKS) return;
-      timer = window.setTimeout(look, AGAIN_MS); // the CRM is reading, or sending
-    };
-    timer = window.setTimeout(look, SETTLE_MS);
-    return () => window.clearTimeout(timer);
-  }, [place]);
 }
 
 export function usePhoneUpdate(frame: NavFrame<NavSnap> | null, ui: SalesUi, panelUi: PanelUi) {

@@ -20,6 +20,7 @@ vi.mock('@/components/me/MeOverlay', () => ({
     (open ? <div data-testid="me" data-back={backLabel} data-start={startRequest ?? ''}>{accountRows}</div> : null),
 }))
 
+import { openAcrossRelease, pass } from '@/test/new-version'
 import { PNG, padPicture, sign } from '@/test/signature'
 import HrApp, { type HrAppActions } from './HrApp'
 
@@ -887,5 +888,62 @@ describe('the bar while reading on (2026-10-11)', () => {
     expect(bar).not.toHaveAttribute('data-tucked')
     expect(top).toBe(0)
     vi.restoreAllMocks()
+  })
+})
+
+// The app's screens share one address, so it says itself where it stands (components/pwa/useUpdateOnPlace.ts, 2026-12-26).
+describe('a new version', () => {
+  const note = () => screen.getByRole('textbox')
+  afterEach(() => {
+    vi.useRealTimers()
+    sessionStorage.clear()
+  })
+
+  it('is taken on the next screen though a note was typed on the last, and the app opens there again', async () => {
+    vi.useFakeTimers()
+    const { reload, unmount } = await openAcrossRelease(<HrApp data={data} actions={actions} />)
+    tab('Approve')
+    fireEvent.click(screen.getByRole('button', { name: /Kar Jun/ }))
+    fireEvent.change(note(), { target: { value: 'half a note' } })
+    await pass(5_000)
+    expect(reload).not.toHaveBeenCalled() // still on the screen, not sent
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    tab('People')
+    fireEvent.click(screen.getByRole('button', { name: /Nurul Huda/ }))
+    await pass(5_000)
+    expect(reload).toHaveBeenCalledTimes(1)
+    unmount()
+    render(<HrApp data={data} actions={actions} />)
+    expect(screen.getByRole('heading', { name: 'Nurul Huda' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('heading', { name: 'People' })).toBeInTheDocument()
+  })
+
+  it('waits while a sheet is open over the screen', async () => {
+    vi.useFakeTimers()
+    const { reload } = await openAcrossRelease(<HrApp data={data} actions={actions} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }))
+    await pass(5_000)
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  // A punch leaves Me open, and the phone goes back in the pocket: it may stand there for days.
+  it('is taken in Me by a click, opened again by that click — whatever was typed in the app before', async () => {
+    vi.useFakeTimers()
+    const { reload } = await openAcrossRelease(<HrApp data={{ ...data, personalLogin: true }} actions={actions} />)
+    tab('Approve')
+    fireEvent.click(screen.getByRole('button', { name: /Kar Jun/ }))
+    fireEvent.change(note(), { target: { value: 'half a note' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Me' }))
+    await pass(5_000)
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(sessionStorage.getItem('vp-update-trail')).toContain('|Me')
+  })
+
+  it('a place this build no longer has opens the app at its start', () => {
+    sessionStorage.setItem('vp-update-tab', JSON.stringify({ app: 'hr-app', tab: JSON.stringify({ tab: 'gone', stack: [] }), at: Date.now() }))
+    render(<HrApp data={data} actions={actions} />)
+    expect(screen.getByText('HOUZS HR')).toBeInTheDocument()
   })
 })

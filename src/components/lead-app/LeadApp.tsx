@@ -23,6 +23,7 @@ import { setViewAs } from '@/components/layout/view-as-actions'
 import ViewAsPersonPicker from '@/components/layout/ViewAsPersonPicker'
 import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import { useBackStep } from '@/components/member/app/useBackStep'
+import { useUpdatePlace } from '@/components/pwa/useUpdateOnPlace'
 import { cancelVoice, startVoice, stopVoice } from '@/components/member/crm/shared/voice'
 import { fitForWhatsApp } from '@/lib/leads/whatsapp-fit'
 import type { Screen } from '@/components/me/HubScreen'
@@ -589,6 +590,22 @@ export default function LeadApp(p: LeadAppProps) {
     { id: 'profile', label: 'Profile', icon: 'userRound' },
   ]
   const pickTab = (t: Tab) => { setTab(t); setSearchOpen(false); setQ('') }
+  // A new release opens the app again where it stands — never over a reply not sent, in whichever chat, or a recording.
+  useUpdatePlace(
+    'lead-app',
+    meAt ? undefined : sheet || menu || picking || punching || leadPage ? null : { tab, chat: chatId, filter, brand, stage, period },
+    () => rec !== null || Object.values(drafts).some(t => t.trim() !== ''),
+    at => {
+      if (!tabs.some(t => t.id === at.tab)) return
+      setTab(at.tab)
+      setFilter(at.filter)
+      setBrand(at.brand)
+      setStage(at.stage)
+      setPeriod(at.period)
+      if (at.chat) openChat(at.chat)
+      else setChatId(null)
+    },
+  )
   // The phone's status bar in the colour under it: the wash's top on Profile, else white (Me's pages too; the camera
   // holds its own).
   const root = useRef<HTMLDivElement | null>(null)

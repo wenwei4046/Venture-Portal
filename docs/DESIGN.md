@@ -535,7 +535,7 @@ A navigation that keeps its page on screen (a `?tab=` switch, a link nothing had
 - **Another page:** the click lands and that page is loaded from the new build.
 - **Any other click, on every page:** another tab, a row opened, a button. What the click opened is opened again after the load, kept in the address or not.
 - **An action:** three seconds after its write has landed, so its answer is seen.
-- **The CRM:** another tab, screen or chat. It opens where it was.
+- **The CRM, and the HR, Marketing and Lead apps on a phone:** another tab, screen or chat. Each opens where it was.
 - **No click is lost**, and nothing reloads while a person only looks.
 
 **It waits while the page holds something:** a field edited since the page was opened, a Save or Discard waiting, an open window or menu, a `beforeunload` guard, a signature drawn, a camera on, a write on its way, a refusal still to be read, a chat draft, a recording or an Undo. The next click asks again.
@@ -1962,6 +1962,7 @@ Marketing's own desktop view: the Claude Design handoff **HOUZS Marketing Module
 ---
 
 ## Part IV — Version index
+- **v4.336** · 2026-12-26 · **The HR, Marketing and Lead apps on a phone open where they stood after a new version** — and take it on the next move, whatever was typed before → Update prompt
 - **v4.335** · 2026-12-26 · **IR and DC: Insight, Won and Closed deals are The Conts ERP's sales orders** (the user: "只需要 track：1. Sales order 2. Sales amount 3. Payment status" … "Sales Person 可以选择已经开了单的 Sales Order，去 linkage with 其中一个 chat 或者 contact") — a payment bar on every order, *Link to chat*, Won with the quotation alone. New components: `ContsInsight`, `ContsOrderSheet`, `LinkChatSheet`; no new token → The Revenue app — IR's and DC's Insight · The CRM — Won and Closed deals
 - **v4.334** · 2026-12-26 · **No window for a new version** (the user: "我不要它再跳出来一个小 window") — the pill that came up on a copy left ten minutes is gone; the next click loads it → Update prompt
 - **v4.333** · 2026-12-26 · **AI Connector: what an AI may change** (the user: "画面 + AI 可以改资料") — the main switch, Normal and + High-risk on Permission; *Waiting for your yes* at `/ai/changes` → The Principal's own view

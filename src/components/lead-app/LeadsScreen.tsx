@@ -34,7 +34,7 @@ export default function LeadsScreen({ count, q, onQuery, chips, onChip, rows, on
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', marginTop: -8 }}>
         {rows.map(p => (
-          <button key={p.id} type="button" onClick={() => onOpen(p.id)} data-opens-view=""
+          <button key={p.id} type="button" onClick={() => onOpen(p.id)}
             style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: `1px solid ${lv('line-2')}`, textAlign: 'left', color: lv('fg') }}>
             <Avatar ini={p.ini} size={42} font={14} />
             <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>

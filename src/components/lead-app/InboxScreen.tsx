@@ -56,7 +56,7 @@ export default function InboxScreen({ rows, chips, brandLabel, searchOpen, q, on
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', margin: '-4px -20px 0' }}>
         {rows.map(l => (
-          <button key={l.id} type="button" onClick={() => onOpen(l.id)} data-row="" data-opens-view=""
+          <button key={l.id} type="button" onClick={() => onOpen(l.id)} data-row=""
             style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 14, padding: '14px 20px', borderTop: `1px solid ${lv('line-2')}`, textAlign: 'left', color: lv('fg') }}>
             <span style={{ flex: 'none', position: 'relative', width: 50, height: 50 }}>
               <span style={{ width: 50, height: 50, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: 500, background: lv('avatar-bg'), color: lv('pos') }}>{l.ini}</span>
