@@ -1,4 +1,4 @@
-import { requireActionOn, requirePage } from '@/lib/auth'
+import { requireActionOn, requireAuth, requirePage } from '@/lib/auth'
 import { newTaskHref, taskLinks } from '@/lib/marketing/new-task-links'
 import NewTaskAt from '@/components/mkt/newtask/NewTaskAt'
 import WorkListRead from '@/components/mkt/work/WorkListRead'
@@ -14,7 +14,7 @@ export default async function MarketingNewTaskPage({ searchParams }: { searchPar
   const links = taskLinks(await searchParams)
   return (
     <>
-      <WorkListRead />
+      <WorkListRead user={await requireAuth()} />
       <NewTaskAt key={newTaskHref(links)} links={links} />
     </>
   )

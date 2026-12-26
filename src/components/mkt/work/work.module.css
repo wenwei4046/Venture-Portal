@@ -25,7 +25,7 @@
 .table tbody tr:nth-child(odd) td { background: rgb(var(--mv-black) / .024); }
 .table tbody tr:hover td { background: rgb(var(--mv-black) / .05); }
 .table tbody tr[data-on] td { background: rgb(var(--mv-black) / .1); }
-/* Just made in New Task. */
+/* Just made. */
 .table tbody tr[data-fresh] td { background: color-mix(in srgb, var(--mv-run) 14%, transparent); }
 .nameLine { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .mark { display: flex; flex: none; }

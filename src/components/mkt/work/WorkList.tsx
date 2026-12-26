@@ -95,7 +95,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   const [sort, setSort] = useState<{ by: WorkSort; down: boolean }>({ by: 'due', down: false })
   const [gone, setGone] = useState<readonly WorkRow[]>([])
   /** Just made in New Task: on top until one looks elsewhere in the list. */
-  const [fresh, setFresh] = useState<readonly string[]>([])
+  const [onTop, setOnTop] = useState<readonly string[]>([])
   const scroller = useRef<HTMLDivElement>(null)
   const top = useRef<number | null>(null)
   const peek = usePeek(isOpen)
@@ -114,7 +114,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
     const see = () => {
       const ids = madeNow()
       if (!ids.length) return
-      setFresh(ids)
+      setOnTop(ids)
       setQ('')
       setTab(t => (t === 'min' ? 'all' : t))
       top.current = 0
@@ -126,9 +126,10 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   const all = useMemo(() => sent.filter(r => !gone.some(g => goesWith(r, g))), [sent, gone])
   const rows = useMemo(() => {
     const found = sortWork(findWork(all, tab, q), sort.by, sort.down)
-    const first = fresh.flatMap(id => found.filter(r => r.task === id && !r.part))
+    const first = onTop.flatMap(id => found.filter(r => r.task === id && !r.part))
     return first.length ? [...first, ...found.filter(r => !first.includes(r))] : found
-  }, [all, tab, q, sort, fresh])
+  }, [all, tab, q, sort, onTop])
+  const isNew = (r: WorkRow) => !r.part && onTop.includes(r.task)
   useLayoutEffect(() => {
     if (top.current === null || !scroller.current) return
     scroller.current.scrollTop = top.current
@@ -249,7 +250,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   }
   const pick = (v: WorkTab) => {
     hide()
-    setFresh([])
+    setOnTop([])
     setTab(v)
   }
 
@@ -265,7 +266,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   const search = (
     <label className={f.search}>
       <Icon name="find" />
-      <input type="search" placeholder="Search" aria-label="Search" value={q} onChange={e => { hide(); setFresh([]); setQ(e.target.value) }} />
+      <input type="search" placeholder="Search" aria-label="Search" value={q} onChange={e => { hide(); setOnTop([]); setQ(e.target.value) }} />
     </label>
   )
   return (
@@ -296,7 +297,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
       <div className={s.findRow}>{kinds('')}{search}</div>
       {!rows.length ? <div className={f.none}>No results</div> : view === 'card' ? (
         <div className={s.cards} {...hands}>
-          {rows.map(r => <Card key={r.key} r={r} on={r.key === peek.on || r.key === menuOn} fresh={!r.part && fresh.includes(r.task)} />)}
+          {rows.map(r => <Card key={r.key} r={r} on={r.key === peek.on || r.key === menuOn} fresh={isNew(r)} />)}
         </div>
       ) : (
         <div className={f.sheet}>
@@ -307,7 +308,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
                   const on = sort.by === h.v
                   return (
                     <th key={h.v} scope="col" aria-sort={on ? (sort.down ? 'descending' : 'ascending') : 'none'}>
-                      <button type="button" className={s.sort} data-on={on || undefined} onClick={() => { setFresh([]); setSort({ by: h.v, down: on && !sort.down }) }}>
+                      <button type="button" className={s.sort} data-on={on || undefined} onClick={() => { setOnTop([]); setSort({ by: h.v, down: on && !sort.down }) }}>
                         {h.v === 'name' ? NAME[tab] : h.v === 'due' ? DATE[tab] : h.name}<Icon name={on && sort.down ? 'down' : 'up'} />
                       </button>
                     </th>
@@ -316,7 +317,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
               </tr>
             </thead>
             <tbody {...hands}>
-              {rows.map(r => <Row key={r.key} r={r} on={r.key === peek.on || r.key === menuOn} fresh={!r.part && fresh.includes(r.task)} />)}
+              {rows.map(r => <Row key={r.key} r={r} on={r.key === peek.on || r.key === menuOn} fresh={isNew(r)} />)}
             </tbody>
           </table>
         </div>
