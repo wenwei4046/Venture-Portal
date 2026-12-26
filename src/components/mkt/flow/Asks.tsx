@@ -160,7 +160,7 @@ export default function Asks({ doc, onDoc, at, said, onSaid, mates, today, lists
           </div>
         )
       })}
-      {onDoc ? <button type="button" className={t.add} onClick={() => make(null, [''])}><Icon name="plus" />To do</button> : null}
+      {onDoc ? <button type="button" className={`${t.add} ${s.addAsk}`} onClick={() => make(null, [''])}><Icon name="plus" />To do</button> : null}
     </div>
   )
 }

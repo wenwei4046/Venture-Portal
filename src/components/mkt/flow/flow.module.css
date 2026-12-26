@@ -72,7 +72,8 @@ li:hover > .gate > .ok + .okAdd { opacity: .32; }
 .row:hover { background: rgb(var(--mv-black) / .055); }
 .row.on { background: color-mix(in srgb, var(--mv-flow) 14%, transparent); }
 .row > .stage { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; text-align: left; white-space: nowrap; font-weight: 600; }
-.row > .days { justify-self: end; font-weight: 400; font-variant-numeric: tabular-nums; color: rgb(var(--mv-grey)); }
+.row > :is(.who, .days) { justify-self: start; }
+.row > .days { font-weight: 400; font-variant-numeric: tabular-nums; color: rgb(var(--mv-grey)); }
 .more { width: 30px; height: 30px; opacity: 0; color: rgb(var(--mv-grey)); }
 .row:hover > .more, .on > .more, .more:focus-visible { opacity: 1; }
 .gate { position: relative; display: flex; align-items: center; gap: 2px; height: 34px; padding-left: 44px; }
@@ -86,7 +87,8 @@ li:hover > .gate > .ok + .okAdd { opacity: .32; }
 .tick > svg { width: 12px; height: 12px; }
 
 /* ── What they will see: the task's own page, and everything on it can be changed ── */
-.page { margin: 0; }
+article.page { margin: 0; min-height: 0; }
+.page > header { min-height: 28px; }
 .page > header > i { flex: 1; }
 .unnamed { color: rgb(var(--mv-grey)); font-weight: 400; }
 .one > section:not(.here) { display: none; }
@@ -107,12 +109,12 @@ li:hover > .gate > .ok + .okAdd { opacity: .32; }
 .kind:hover { background: rgb(var(--mv-black) / .07); }
 .kind > svg { width: 16px; height: 16px; }
 .kind > svg + svg { width: 12px; height: 12px; }
+button.addAsk { margin-top: -2px; }
 .asked { flex: 1; min-width: 0; height: 100%; font-weight: 600; outline: 0; background: none; }
 .asked:focus-visible { outline: 0; }
 .asked::placeholder { color: rgb(var(--mv-black) / .36); opacity: 1; }
 .cut { width: 28px; height: 28px; margin-right: -4px; opacity: 0; color: rgb(var(--mv-grey)); }
 .cut > svg { width: 14px; height: 14px; }
-.ask:is(:hover, :focus-within) { background: rgb(var(--mv-black) / .025); }
 .ask:is(:hover, :focus-within) .cut, .words:is(:hover, :focus-within) > .cut { opacity: 1; }
 .words { display: flex; align-items: flex-start; gap: 8px; }
 .words > :first-child { flex: 1; min-width: 0; }
@@ -171,7 +173,8 @@ tbody .thCut { top: 8px; }
   .more { opacity: 1; }
 }
 @container mv (max-width: 640px) {
-  .editor { --mv-c: 44px; --mv-in: 22px; --mv-out: 30px; }
+  /* What is built keeps its size on a phone (picture 18m): the page's own controls grow, these do not. */
+  .editor { --mv-c: 36px; --mv-in: 18px; --mv-out: 26px; }
   .right > .head { flex-wrap: wrap; height: auto; min-height: var(--mv-c); }
   .nameIn { font-size: var(--mv-l); }
   .asked, .stageName { font-size: 16px; }
@@ -181,10 +184,11 @@ tbody .thCut { top: 8px; }
   .row > .stage { white-space: normal; overflow-wrap: anywhere; }
   .end > b { padding-right: 0; }
   .shelf { grid-template-columns: minmax(0, 1fr); }
-  .card { min-height: 0; }
+  .card { min-height: 0; padding: 16px; }
+  .dots { top: 8px; right: 8px; }
   .newFlow { display: none; }
   .findRow { display: flex; gap: 8px; margin-bottom: 12px; }
   .findRow > .newFlow { display: inline-flex; }
   .findRow > label { flex: 1; width: 0; }
 }
-@media (hover: none) { .cut, .thCut { opacity: .6; } }
+

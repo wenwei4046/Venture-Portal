@@ -95,7 +95,7 @@ export default function Preview({ doc, onDoc, look, onLook, whole, nameOf, mates
   const box = (i: number) => (el: HTMLElement | null) => { if (el) secs.current.set(i, el); else secs.current.delete(i) }
 
   return (
-    <article className={`${t.task} ${s.page}${whole ? '' : ` ${s.one}`}`}>
+    <article className={`${t.task} ${s.page}`}>
       <header className={t.head}>
         {task?.co ? <CoMark co={task.co} className={t.logo} /> : null}
         <i aria-hidden="true" />
@@ -113,7 +113,7 @@ export default function Preview({ doc, onDoc, look, onLook, whole, nameOf, mates
           </li>
         ))}
       </ol>
-      <div className={t.track}>
+      <div className={`${t.track}${whole ? '' : ` ${s.one}`}`}>
         {view.stages.map((g, i) => {
           const here = g.at === 'now'
           const does = here && !view.sent

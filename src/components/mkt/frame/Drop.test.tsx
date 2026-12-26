@@ -133,6 +133,27 @@ describe('the one list', () => {
     expect(clear).toHaveBeenCalledOnce()
   })
 
+  // 2026-12-27 — a task for three people is written with the keys alone (New Task, note 08).
+  it('a letter goes to the next line that begins with it, round to the first; in a list that searches itself it is typed', () => {
+    const items = ['Aina', 'Ali', 'Mei', 'Siti'].map(name => ({ v: name, name }))
+    const pick = vi.fn()
+    draw({ label: 'Who', pick, items })
+    const on = () => document.activeElement?.textContent
+    const key = (k: string, more = {}) => fireEvent.keyDown(document.activeElement as HTMLElement, { key: k, ...more })
+    key('m')
+    expect(on()).toBe('Mei')
+    key('A')
+    expect(on()).toBe('Aina')
+    key('a')
+    expect(on()).toBe('Ali')
+    // Nothing begins with it: it stays. A key held with Ctrl is the browser's.
+    key('z')
+    expect([on(), key('s', { ctrlKey: true })]).toEqual(['Ali', true])
+    cleanup()
+    draw({ label: 'Who', pick, items, find: true })
+    expect([key('m'), document.activeElement?.tagName]).toEqual([true, 'INPUT'])
+  })
+
   it('a list of pages is links, a list of things to do runs them', () => {
     const run = vi.fn()
     draw({ label: 'New', items: [{ name: 'New Task', href: '/marketing/new' }, { name: 'Nudge', do: run }] })

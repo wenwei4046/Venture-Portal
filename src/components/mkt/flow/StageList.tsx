@@ -76,7 +76,7 @@ export default function StageList({ doc, onDoc, people, nameOf, at, eye, later, 
                 <button type="button" className={s.stage} title={name} aria-pressed={i === at}>{name}</button>
                 {onDoc ? (
                   <>
-                    <button type="button" className={`${f.choice}${says ? '' : ` ${s.none}`}`} title="Assignee" aria-label={`${says || 'Choose'}, assignee of ${name}`} aria-haspopup="listbox"
+                    <button type="button" className={`${f.choice} ${s.who}${says ? '' : ` ${s.none}`}`} title="Assignee" aria-label={`${says || 'Choose'}, assignee of ${name}`} aria-haspopup="listbox"
                       onClick={e => choose(e, whoList(people, says && !who ? '+' : who, id => onDoc(setWho(doc, i, id)), later))}><span>{says || 'Choose'}</span><Icon name="pick" /></button>
                     <button type="button" className={`${f.choice} ${s.days}`} title="Days" aria-label={`${g.sla}d for ${name}`} aria-haspopup="listbox"
                       onClick={e => choose(e, daysList(g.sla, n => onDoc(setDays(doc, i, n)), true))}><span>{g.sla}d</span></button>

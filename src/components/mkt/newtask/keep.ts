@@ -127,10 +127,10 @@ export function readSheet(who: string, from = ''): Promise<NewTaskSheet | null> 
       const { data, error } = await db().rpc('mkt_new_task', { p_from: from || null })
       const sheet = error ? null : sheetFromRow(data)
       if (sheet && !from) read = { who, at: Date.now(), sheet }
-      return sheet
-    } catch {
-      return null
-    }
+      if (sheet) return sheet
+    } catch { /* no answer: it is asked again */ }
+    going = null
+    return null
   })()
   going = { who, from, at: Date.now(), answer }
   return answer

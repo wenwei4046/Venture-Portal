@@ -77,9 +77,8 @@ button.link:hover { background: rgb(var(--mv-black) / .08); }
 .peek li { display: grid; grid-template-columns: 24px minmax(0, 1fr) 62px 104px; align-items: center; gap: 0 10px; min-height: 44px; padding: 4px 8px; }
 .peek li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .peekName { display: grid; }
-.peekName > :is(b, small) { overflow: hidden; text-overflow: ellipsis; }
-.peekName > b { font-weight: 600; }
-.peekName > small { font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
+.peekName > b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.peekName > small { white-space: normal; overflow-wrap: anywhere; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
 .peekYes { display: flex; align-items: center; gap: 5px; font-weight: 550; color: var(--mv-wait); }
 .peekYes > svg { width: 16px; height: 16px; }
 
@@ -87,8 +86,9 @@ button.link:hover { background: rgb(var(--mv-black) / .08); }
 .rows { margin: 8px 0 0; padding: 4px 0; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .03); }
 .rows > ol { list-style: none; }
 .rows li {
-  display: grid; grid-template-columns: 24px minmax(0, 1fr) 72px 120px 160px 28px; align-items: center; gap: 0 12px; height: 36px; padding: 0 8px 0 14px;
+  display: grid; grid-template-columns: 24px minmax(0, 1fr) 56px 120px 160px 28px; align-items: center; gap: 0 12px; height: 36px; padding: 0 8px 0 14px;
 }
+.rows li > :is(.days, .who) { justify-self: start; }
 .num { touch-action: none; }
 .rows li:not(:only-child) > .num[title] { cursor: grab; }
 .held { position: relative; z-index: 1; border-radius: 14px; background: rgb(var(--mv-sheet)); box-shadow: var(--mv-shadow-thumb); }
@@ -109,7 +109,8 @@ button.link:hover { background: rgb(var(--mv-black) / .08); }
 .asks.asksNone:is(:hover, :focus-visible) { opacity: 1; }
 .rows .days { color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 /* Its day is past before it has begun. */
-.rows .past { color: rgb(var(--mv-late)); }
+.rows .past { padding: 0 6px; color: rgb(var(--mv-late)); }
+.rows .past > svg { display: none; }
 .yes { display: flex; min-width: 0; margin-left: -2px; white-space: nowrap; }
 .cut { width: 28px; height: 28px; color: rgb(var(--mv-grey)); opacity: 0; transition: opacity .12s, background-color .15s; }
 .cut > svg { width: 14px; height: 14px; }
@@ -138,12 +139,12 @@ button.link:hover { background: rgb(var(--mv-black) / .08); }
 .picIn > input { width: 100%; height: 36px; padding: 0 12px; border-radius: 14px; outline: 0; background: rgb(var(--mv-black) / .045); }
 
 @container mv (max-width: 640px) {
-  .window { --mv-c: 44px; --mv-in: 22px; --mv-out: 30px; top: 0; left: 0; width: 100%; height: 100%; max-height: none; padding: 12px 12px 0; border-radius: 0; box-shadow: none; }
+  .window { top: 0; left: 0; width: 100%; height: 100%; max-height: none; padding: 12px 12px 0; border-radius: 0; box-shadow: none; }
   .building { padding: 12px; overflow: hidden auto; }
-  .head { padding-left: 6px; }
   .head > .title { font-size: var(--mv-l); }
   .head > button:last-child { margin-right: 0; }
   .link { height: 36px; border-radius: 18px; }
+  .line > [role='group'] > button { padding: 0 14px; }
   .line > label { flex: 1 1 120px; }
   .every { order: 3; }
   .rows { padding: 0; }
@@ -163,7 +164,7 @@ button.link:hover { background: rgb(var(--mv-black) / .08); }
   .own .name > input { height: 40px; font-size: 16px; }
   .own .asks { height: 40px; }
   .rows > .add { height: 48px; padding-left: 10px; }
-  .foot { padding-bottom: 12px; }
+  .foot { padding-bottom: calc(12px + var(--safe-bottom, 0px)); }
   .due { width: 100%; justify-content: space-between; margin: 0; }
   .create { width: 100%; }
 }

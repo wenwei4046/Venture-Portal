@@ -220,10 +220,16 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   const goOn = () => {
     if (!sheet) return
     if (!waits) return submit()
-    const to = !form.name.trim() ? nameIn.current
-      : !form.sub ? picks.current?.querySelector<HTMLElement>('[tabindex="0"]')
-      : [...(win.current?.querySelectorAll<HTMLInputElement>('[data-name]') ?? [])].find(x => !x.value.trim() && !x.readOnly) ?? win.current?.querySelector<HTMLElement>('[data-needs]')
-    to?.focus()
+    const to = (q: string) => win.current?.querySelector<HTMLElement>(q)?.focus()
+    if (!form.name.trim()) return nameIn.current?.focus()
+    if (!form.sub) return picks.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
+    // Another task of a pack's: its tile first.
+    const short = tasks.find(t => waitsFor(form, [t]))
+    if (short && short.key !== task?.key) {
+      put(now => ({ ...now, flow: short.key }))
+      return void requestAnimationFrame(() => to('[data-needs]'))
+    }
+    to(task && !task.pick && isBlank(task.doc) ? '[data-name]' : '[data-needs]')
   }
 
   const typed = q.trim().toLowerCase()
@@ -325,7 +331,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
               ) : null}
             </div>
             <Tiles tiles={tiles} on={pack ? task.key : task.pick?.id ?? ''} box={tilesBox} onPeek={setPeek} onPick={(v, pressed) => { put(now => ({ ...now, flow: v })); if (pressed && !v && !pack) build(-1) }} />
-            <Rows task={task} people={people} today={sheet.today} fixed={!!pack} onDoc={onDoc} onBuild={build} foot={foot} />
+            <Rows task={task} people={people} today={sheet.today} fixed={!!pack} onDoc={onDoc} onBuild={build} onNext={goOn} foot={foot} />
           </>
         )}
         <div className={s.foot} ref={foot}>
@@ -333,7 +339,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
             <span>{form.every ? 'First due' : 'Due'}</span>
             {task && sheet ? (
               <button type="button" className={f.choice} aria-label={`${form.every ? 'First due' : 'Due'} ${dueWords(task.due)}`} aria-haspopup="dialog"
-                onClick={e => choose(e, { label: 'Due', body: ({ close: end }) => <DayPick day={task.due} today={sheet.today} pick={d => { end(true); setDue(d) }} /> })}>
+                onClick={e => choose(e, { label: 'Due', end: true, body: ({ close: end }) => <DayPick day={task.due} today={sheet.today} pick={d => { end(true); setDue(d) }} /> })}>
                 <span>{dueWords(task.due)}</span><Icon name="pick" />
               </button>
             ) : null}

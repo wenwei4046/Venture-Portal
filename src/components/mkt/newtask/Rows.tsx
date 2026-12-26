@@ -15,14 +15,14 @@ import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import s from './newtask.module.css'
 
-// The stages of a new task, a line each (note 08): Enter makes the next, Backspace in an empty one takes it away, a pasted list
-// is one stage a line, a number pulled up or down — or Alt with an arrow — changes the order. Beside each: what has to be
+// The stages of a new task, a line each (note 08): Enter makes the next — in an empty one it goes on to what is still missing —
+// Backspace in an empty one takes it away, a pasted list is one stage a line, a number pulled up or down — or Alt with an arrow — changes the order. Beside each: what has to be
 // handed in, how many working days, who, who says yes. A day too early is let through: the days of the stages that would be
 // past before today stand in red, in the place of how long they take.
 
 const NAME = 60
 
-export default function Rows({ task, people, today, fixed, onDoc, onBuild, foot }: {
+export default function Rows({ task, people, today, fixed, onDoc, onBuild, onNext, foot }: {
   task: OneTask
   people: readonly FlowPerson[]
   today: string
@@ -31,6 +31,8 @@ export default function Rows({ task, people, today, fixed, onDoc, onBuild, foot 
   onDoc: (next: FlowDoc) => void
   /** Opens a stage in the Builder. */
   onBuild: (at: number) => void
+  /** On to whatever is still missing. */
+  onNext: () => void
   /** What stands over the last rows at the foot of the window. */
   foot: RefObject<HTMLDivElement | null>
 }) {
@@ -79,6 +81,7 @@ export default function Rows({ task, people, today, fixed, onDoc, onBuild, foot 
     if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault()
       if (name.trim()) add(i + 1)
+      else onNext()
     } else if (e.key === 'Backspace' && !name && n > 1) {
       e.preventDefault()
       to(Math.max(0, i - 1), cutStage(doc, i))
@@ -156,7 +159,7 @@ export default function Rows({ task, people, today, fixed, onDoc, onBuild, foot 
               </span>
               <button type="button" className={`${f.choice} ${s.days}${past ? ` ${s.past}` : ''}`} title={past ? `Due ${shortDay(day)}` : 'Days'} aria-label={past ? `${shortDay(day)}, before today: ${g.sla}d for ${name}` : `${g.sla}d for ${name}`} aria-haspopup="listbox"
                 onClick={e => choose(e, daysList(g.sla, x => onDoc(setDays(doc, i, x))))}><span>{past ? shortDay(day) : `${g.sla}d`}</span><Icon name="pick" /></button>
-              <button type="button" className={`${f.choice} ${s.who}${says ? '' : ` ${fl.none}`}`} data-needs={says ? undefined : ''} title={says || 'Assignee'} aria-label={`${says || 'Choose'}, assignee of ${name}`} aria-haspopup="listbox"
+              <button type="button" className={`${f.choice} ${s.who}${says ? '' : ` ${fl.none}`}`} data-needs={!says && dayOf.has(g.sid) ? '' : undefined} title={says || 'Assignee'} aria-label={`${says || 'Choose'}, assignee of ${name}`} aria-haspopup="listbox"
                 onClick={e => choose(e, whoList(people, who, id => onDoc(setWho(doc, i, id))))}><span>{says || 'Choose'}</span><Icon name="pick" /></button>
               <span className={s.yes}><Yeses stage={g} called={name} people={people} nameOf={nameOf} max={1} put={(k, id) => onDoc(setYes(doc, i, k, id))} /></span>
               {fixed || n < 2 ? null : <button type="button" className={`${f.round} ${s.cut}`} title="Remove" aria-label={`Remove ${name}`} onClick={() => onDoc(cutStage(doc, i))}><Icon name="x" /></button>}
