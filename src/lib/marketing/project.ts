@@ -9,7 +9,7 @@ import {
 } from './board'
 import { minutesFieldFromRow, rulesFromRow, type MinutesField, type MinutesRules } from './minutes'
 import {
-  delivFromRow, fromWords, openedProjectText, ordinal, picOkFromRow, runMadeText, runsResumedText, trailTime, type PicOk, type TaskDeliv, type Tone,
+  campLinkText, delivFromRow, fromWords, openedProjectText, ordinal, picOkFromRow, runMadeText, runsResumedText, trailTime, type PicOk, type TaskDeliv, type Tone,
 } from './task'
 import { adsEventText } from './ads'
 import { monthLabel, projectBillFromRow, shiftMonth, type ProjectBill } from './billing'
@@ -557,6 +557,8 @@ export function productEventText(e: { actor: string; action: string; reason: str
     : e.action === 'billing withdrawn' ? `${who} withdrew the billing for ${billMonth(e.data?.month)}`
     : e.action === 'stopped' ? `${who} stopped the project · billed to ${billMonth(e.data?.until)}`
     : e.action === 'replaced' ? `${who} replaced ${typeof e.data?.swap === 'string' ? e.data.swap : 'a person'} as the owner${e.reason ? ` · "${e.reason}"` : ''}`
+    // The campaign it is made for (v2, note 10).
+    : e.action === 'campaign linked' || e.action === 'campaign unlinked' ? campLinkText(who, e.action === 'campaign linked', e.data)
     // A campaign's run period (④-2b — the user's answer 13), as the intake minutes set it.
     : e.action === 'campaign period' ? (periodOf(e.data) ? `${who} set the campaign period · ${periodOf(e.data)}` : `${who} took the campaign period off`)
     // Its Ads report (2026-10-25 — the user's answer 57).

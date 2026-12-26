@@ -1,0 +1,345 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { sampleCampKit } from '@/test/mkt-sample-campaigns'
+
+// 2026-12-27 — New Campaign (Marketing View v2, note 10, picture 10a): the window over the page, opened from anywhere in the view,
+// for a company, a day or a task; made once, with everything that was typed; closed in between, what was typed is kept.
+
+const acts = vi.hoisted(() => ({ createMktCampaign: vi.fn(), saveMktCampaign: vi.fn() }))
+vi.mock('@/lib/marketing/campaign-actions', () => acts)
+const db = vi.hoisted(() => ({ rpc: vi.fn(), upload: vi.fn(), remove: vi.fn() }))
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc, storage: { from: () => ({ upload: db.upload, remove: db.remove }) } }) }))
+const nav = vi.hoisted(() => ({ path: '/marketing/calendar', push: vi.fn(), replace: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => nav, usePathname: () => nav.path }))
+
+import { guardHolds } from '@/lib/app-update'
+import { DropHost } from '../frame/Drop'
+import { useFresh } from '../work/fresh'
+import { keepDraft, keptDraft } from './draft'
+import NewCampaign from './NewCampaign'
+import OpenNewCampaign from './OpenNewCampaign'
+import { campKitFromRow } from '@/lib/marketing/campaigns'
+import { closeNewCampaign, openNewCampaign, type NewCampPreset } from './open-new'
+
+const Fresh = () => <i data-testid="fresh">{useFresh()}</i>
+const draw = (who = 'rachel') => render(<DropHost><button type="button" onClick={() => openNewCampaign()}>Open</button><NewCampaign who={who} /><Fresh /></DropHost>)
+const press = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el, { detail: 1 }) }) }
+const open = async (preset?: NewCampPreset) => { await act(async () => openNewCampaign(preset)) }
+const box = () => screen.getByRole('dialog', { name: 'New Campaign' })
+const field = (name: string) => within(box()).getByRole('textbox', { name }) as HTMLInputElement
+const make = () => within(box()).getByRole('button', { name: 'Create' }) as HTMLButtonElement
+const day = (name: string) => within(box()).getByRole('button', { name })
+const whose = () => within(box()).getAllByRole('radio').filter(r => r.getAttribute('aria-checked') === 'true').map(r => r.getAttribute('aria-label') ?? r.textContent)
+const DOC = { id: 'new', code: 'CMP-CAR-2612-009', name: 'CNY sofas' }
+/** What it needs: a name, whose it is, its first and its last day. */
+const fill = async () => {
+  fireEvent.change(field('Campaign name'), { target: { value: ' CNY  sofas ' } })
+  await press(within(box()).getByRole('radio', { name: 'Carres' }))
+  await press(day('29 December'))
+  await press(day('31 December'))
+}
+
+beforeEach(() => {
+  for (const f of [...Object.values(acts), ...Object.values(db), nav.push, nav.replace]) f.mockReset()
+  nav.path = '/marketing/calendar'
+  acts.createMktCampaign.mockResolvedValue({ ok: true, doc: DOC })
+  db.rpc.mockResolvedValue({ data: sampleCampKit(), error: null })
+  db.upload.mockResolvedValue({ error: null })
+  db.remove.mockResolvedValue({ error: null })
+})
+afterEach(async () => {
+  if (screen.queryByRole('dialog', { name: 'New Campaign' })) await act(async () => closeNewCampaign())
+  cleanup()
+  // Nothing typed is left for the next.
+  keepDraft('rachel', null)
+  sessionStorage.clear()
+})
+
+describe('New Campaign', () => {
+  it('waits for a name, whose it is and both days; made with what is there, tidied, its page opens', async () => {
+    draw()
+    await open()
+    await waitFor(() => expect(within(box()).getByRole('radio', { name: 'Carres' })).toBeInTheDocument())
+    expect([document.activeElement, make().disabled]).toEqual([field('Campaign name'), true])
+    await fill()
+    expect(make().disabled).toBe(false)
+    await press(within(box()).getByRole('radio', { name: 'Festive' }))
+    await press(within(box()).getByRole('button', { name: 'Add offer' }))
+    await press(screen.getByRole('menuitem', { name: 'Gift' }))
+    await press(make())
+    expect(acts.createMktCampaign).toHaveBeenCalledExactlyOnceWith({
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/), sub: expect.any(String), name: 'CNY sofas', theme: '', kind: 'festive', products: [], offers: [], from: '2026-12-29', until: '2026-12-31', files: { add: [] }, task: undefined, minutes: undefined,
+    })
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/marketing/campaigns/CMP-CAR-2612-009')
+    expect([screen.queryByRole('dialog', { name: 'New Campaign' }), screen.getByRole('status').textContent]).toEqual([null, 'CMP-CAR-2612-009 · CNY sofas'])
+    // The next one starts empty.
+    await open()
+    expect(field('Campaign name').value).toBe('')
+  })
+
+  it('closed in between, what was typed is there again; refused, it is said and stays', async () => {
+    draw()
+    await open()
+    await fill()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'New Campaign' })).toBeNull()
+    await open()
+    expect([field('Campaign name').value, whose(), make().disabled]).toEqual([' CNY  sofas ', ['Carres', 'Promotion'], false])
+    acts.createMktCampaign.mockResolvedValueOnce({ ok: false, reason: 'Making a campaign is not open to you.' })
+    await press(make())
+    expect([screen.getByRole('status').textContent, field('Campaign name').value, nav.push.mock.calls.length]).toEqual(['Making a campaign is not open to you.', ' CNY  sofas ', 0])
+    await press(make())
+    expect(nav.push).toHaveBeenCalledTimes(1)
+  })
+
+  // 2026-12-27, the review: F5, or a new release, took it all along.
+  it('loaded again, what was typed is there; the browser asks before the page goes; another login finds nothing', async () => {
+    draw()
+    await open()
+    await fill()
+    expect(guardHolds()).toBe(true)
+    await act(async () => closeNewCampaign())
+    cleanup()
+    // The page as it is loaded again, by somebody else first.
+    keptDraft('nobody')
+    draw('siti')
+    await open()
+    expect([field('Campaign name').value, whose()]).toEqual(['', ['Promotion']])
+    await act(async () => closeNewCampaign())
+    cleanup()
+    draw()
+    await open()
+    expect([field('Campaign name').value, whose(), make().disabled]).toEqual([' CNY  sofas ', ['Carres', 'Promotion'], false])
+    await press(make())
+    expect([acts.createMktCampaign.mock.calls.length, guardHolds(), sessionStorage.length]).toEqual([1, false, 0])
+  })
+
+  it('pressed again after its answer was lost it goes under the same id; the next campaign has one of its own', async () => {
+    draw()
+    await open()
+    await fill()
+    acts.createMktCampaign.mockRejectedValueOnce(new Error('network'))
+    await press(make())
+    expect(screen.getByRole('status')).toHaveTextContent('It could not be saved. Please try again.')
+    await press(make())
+    await open()
+    await fill()
+    await press(make())
+    const [a, b, c] = acts.createMktCampaign.mock.calls.map(x => x[0].id)
+    expect([a === b, b === c]).toEqual([true, false])
+  })
+
+  it('the companies are read each time it opens — and it is said when they could not be', async () => {
+    draw()
+    await open()
+    await act(async () => closeNewCampaign())
+    await open({ sub: 'CAR' })
+    expect(db.rpc.mock.calls.map(c => c[0])).toEqual(['mkt_campaign_kit', 'mkt_campaign_kit'])
+    expect(screen.queryByRole('status')).toBeNull()
+    await act(async () => closeNewCampaign())
+    db.rpc.mockResolvedValueOnce({ data: null, error: { message: 'timeout' } })
+    await open()
+    expect(screen.getByRole('status')).toHaveTextContent('The companies could not be read. Please open it again.')
+    // Those read before stand meanwhile.
+    expect(within(box()).getByRole('radio', { name: 'Carres' })).toBeInTheDocument()
+  })
+
+  it('a voucher’s figures are whole: typed key by key, what stands behind the point is seen and gone', async () => {
+    draw()
+    await open()
+    await press(within(box()).getByRole('button', { name: 'Add offer' }))
+    await press(screen.getByRole('menuitem', { name: 'Voucher' }))
+    const keys = (name: string, words: string) => { for (const k of words) fireEvent.change(field(name), { target: { value: field(name).value + k } }) }
+    keys('RM', '1299.90')
+    keys('Stock', '50.5')
+    expect([field('RM').value, field('Stock').value]).toEqual(['1,299.90', '50.5'])
+    fireEvent.blur(field('RM'))
+    fireEvent.blur(field('Stock'))
+    expect([field('RM').value, field('Stock').value, keptDraft('rachel')?.fields.offers[0]]).toEqual(['1,299', '50', expect.objectContaining({ value: 1299, stock: 50, min: null })])
+  })
+
+  it('no more than the database takes: thirty offers, a name of 120 letters, two years', async () => {
+    draw()
+    await open({ sub: 'CAR', from: '2027-01-04' })
+    // Two years on from the first day: the last one it may have, and the one after.
+    for (let i = 0; i < 24; i += 1) await press(within(box()).getByRole('button', { name: 'Month after' }))
+    expect([(day('3 January') as HTMLButtonElement).disabled, (day('4 January') as HTMLButtonElement).disabled, day('4 January').title]).toEqual([false, true, 'At most two years'])
+    await press(day('3 January'))
+    expect(keptDraft('rachel')?.fields).toMatchObject({ from: '2027-01-04', until: '2029-01-03' })
+    await press(within(box()).getByRole('button', { name: 'Add product' }))
+    fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: 'x'.repeat(150) } })
+    await press(screen.getByRole('menuitem', { name: /^Add/ }))
+    expect(keptDraft('rachel')?.fields.products).toEqual([{ name: 'x'.repeat(120) }])
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await press(within(box()).getByRole('button', { name: 'Add offer' }))
+    await press(screen.getByRole('menuitem', { name: 'Gift' }))
+    for (let i = 1; i <= 30; i += 1) {
+      fireEvent.change(field(`Offer ${i}`), { target: { value: `Gift ${i}` } })
+      fireEvent.keyDown(field(`Offer ${i}`), { key: 'Enter' })
+    }
+    expect([keptDraft('rachel')?.fields.offers.length, (within(box()).getByRole('button', { name: 'Add offer' }) as HTMLButtonElement).disabled]).toEqual([30, true])
+  })
+
+  it('+2 opens the list at the + that stays: its ticks go on and off while the row grows short', async () => {
+    draw()
+    await open({ sub: 'CAR' })
+    await waitFor(() => expect(whose()).toContain('Carres'))
+    const plus = within(box()).getByRole('button', { name: 'Add product' })
+    await press(plus)
+    const boxes = () => within(screen.getByRole('menu', { name: 'Products' })).getAllByRole('menuitemcheckbox')
+    const ticks = () => boxes().slice(0, 6).map(b => b.getAttribute('aria-checked') === 'true')
+    for (let i = 0; i < 6; i += 1) await press(boxes()[i])
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await press(within(box()).getByRole('button', { name: '+2' }))
+    expect(ticks()).toEqual([true, true, true, true, true, true])
+    await press(boxes()[0])
+    expect([within(box()).queryByRole('button', { name: /^\+/ }), ticks()]).toEqual([null, [false, true, true, true, true, true]])
+    await press(boxes()[1])
+    await press(boxes()[1])
+    await press(boxes()[2])
+    expect(ticks()).toEqual([false, true, false, true, true, true])
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.activeElement).toBe(plus)
+  })
+
+  it('goes with the page it was opened over, and takes nobody elsewhere', async () => {
+    nav.path = '/marketing/campaigns/new'
+    const kit = campKitFromRow(sampleCampKit())
+    const app = () => <DropHost><NewCampaign who="rachel" /><OpenNewCampaign preset={{}} kit={kit} /></DropHost>
+    const { rerender } = render(app())
+    await waitFor(() => expect(box()).toBeInTheDocument())
+    nav.path = '/marketing/calendar'
+    rerender(app())
+    expect([screen.queryByRole('dialog', { name: 'New Campaign' }), nav.replace.mock.calls.length]).toEqual([null, 0])
+  })
+
+  it('left while it is made, it is made, and moves nobody from the page that is open by then', async () => {
+    nav.path = '/marketing/campaigns/new'
+    const kit = campKitFromRow(sampleCampKit())
+    const app = () => <DropHost><NewCampaign who="rachel" /><OpenNewCampaign preset={{}} kit={kit} /></DropHost>
+    const { rerender } = render(app())
+    await waitFor(() => expect(box()).toBeInTheDocument())
+    await fill()
+    let answer: (v: unknown) => void = () => undefined
+    acts.createMktCampaign.mockImplementationOnce(() => new Promise(r => { answer = r }))
+    await press(make())
+    nav.path = '/marketing/calendar'
+    rerender(app())
+    expect(box()).toBeInTheDocument()
+    await act(async () => answer({ ok: true, doc: DOC }))
+    expect([screen.queryByRole('dialog', { name: 'New Campaign' }), nav.replace.mock.calls.length, nav.push.mock.calls.length]).toEqual([null, 0, 0])
+    expect(screen.getByRole('status')).toHaveTextContent('CMP-CAR-2612-009 · CNY sofas')
+  })
+
+  it('a product typed by its name is in the list of the next one', async () => {
+    draw()
+    await open()
+    await fill()
+    await press(within(box()).getByRole('button', { name: 'Add product' }))
+    fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: 'Velvet cushion' } })
+    await press(screen.getByRole('menuitem', { name: /Velvet cushion/ }))
+    const reads = db.rpc.mock.calls.length
+    await press(make())
+    expect(acts.createMktCampaign.mock.calls[0][0].products).toEqual([{ name: 'Velvet cushion' }])
+    await open()
+    expect(db.rpc.mock.calls.slice(reads).map(c => c[0])).toEqual(['mkt_campaign_kit'])
+  })
+
+  it('two presses make one; while it is made nothing closes it', async () => {
+    draw()
+    await open()
+    await fill()
+    let answer: (v: unknown) => void = () => undefined
+    acts.createMktCampaign.mockImplementationOnce(() => new Promise(r => { answer = r }))
+    await press(make())
+    const busy = within(box()).getByRole('button', { name: 'Creating' })
+    await press(busy)
+    fireEvent.submit(box().querySelector('form') as HTMLFormElement)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect([acts.createMktCampaign.mock.calls.length, !!box()]).toEqual([1, true])
+    await act(async () => answer({ ok: true, doc: DOC }))
+    expect(screen.queryByRole('dialog', { name: 'New Campaign' })).toBeNull()
+  })
+
+  it('opened for a company and the days pulled over; for one day, the last is still to be picked', async () => {
+    draw()
+    await open({ sub: 'car', from: '2027-01-04', until: '2027-01-08' })
+    expect([whose(), within(box()).getByText('4 Jan – 8 Jan')]).toEqual([['Carres', 'Promotion'], expect.any(HTMLElement)])
+    await act(async () => closeNewCampaign())
+    await open({ from: '2027-02-01' })
+    fireEvent.change(field('Campaign name'), { target: { value: 'Raya' } })
+    expect([within(box()).getByText('1 Feb –'), make().disabled]).toEqual([expect.any(HTMLElement), true])
+    await press(day('3 February'))
+    expect([within(box()).getByText('1 Feb – 3 Feb'), make().disabled]).toEqual([expect.any(HTMLElement), false])
+    await press(make())
+    expect(acts.createMktCampaign.mock.calls[0][0]).toMatchObject({ from: '2027-02-01', until: '2027-02-03' })
+  })
+
+  it('opened from a task it is made for that one, and one stays where one is', async () => {
+    draw()
+    const made = vi.fn()
+    await open({ sub: 'CAR', task: 't1', onMade: made })
+    await fill()
+    await press(make())
+    expect(acts.createMktCampaign.mock.calls[0][0]).toMatchObject({ task: 't1' })
+    expect([made.mock.calls[0][0], nav.push.mock.calls.length]).toEqual([DOC, 0])
+    await open({ task: 't1' })
+    await fill()
+    await press(make())
+    expect(nav.push).not.toHaveBeenCalled()
+  })
+
+  it('from the Work List it stands where it belongs, told apart for a moment', async () => {
+    nav.path = '/marketing/projects'
+    draw()
+    await open()
+    await fill()
+    await press(make())
+    expect([screen.getByTestId('fresh').textContent, nav.push.mock.calls.length]).toEqual(['new', 0])
+  })
+
+  it('another company brings other products: those off the first one’s list go, names typed stay', async () => {
+    draw()
+    await open({ sub: 'CAR' })
+    const add = async (name: string) => {
+      await press(within(box()).getByRole('button', { name: 'Add product' }))
+      fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: name } })
+      await press(screen.getAllByRole(/Velvet/.test(name) ? 'menuitem' : 'menuitemcheckbox', { name: new RegExp(name) })[0])
+      fireEvent.keyDown(document, { key: 'Escape' })
+    }
+    await add('Booqit')
+    await add('Velvet cushion')
+    expect(within(box()).getAllByRole('button', { name: /^Remove / }).map(b => b.getAttribute('aria-label'))).toEqual(['Remove Booqit', 'Remove Velvet cushion'])
+    await press(within(box()).getByRole('radio', { name: '2990 Home' }))
+    expect(within(box()).getAllByRole('button', { name: /^Remove / }).map(b => b.getAttribute('aria-label'))).toEqual(['Remove Velvet cushion'])
+    await press(within(box()).getByRole('button', { name: 'Remove Velvet cushion' }))
+    fireEvent.change(field('Campaign name'), { target: { value: '' } })
+  })
+
+  it('its files are sent as it is made, once: refused, the second try sends none again', async () => {
+    draw()
+    await open()
+    await fill()
+    const files = [new File(['x'], 'Plan A.pdf', { type: 'application/pdf' }), new File(['y'], 'Plan B.pdf', { type: 'application/pdf' })]
+    await act(async () => { fireEvent.change(within(box()).getByLabelText('Add photo'), { target: { files } }) })
+    await waitFor(() => expect(within(box()).getByRole('button', { name: 'Plan B.pdf' })).toBeInTheDocument())
+    expect(db.upload).not.toHaveBeenCalled()
+    db.upload.mockResolvedValueOnce({ error: null }).mockResolvedValueOnce({ error: { message: 'Plan B.pdf could not be uploaded.' } })
+    await press(make())
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Plan B.pdf could not be uploaded.'))
+    expect(acts.createMktCampaign).not.toHaveBeenCalled()
+    await press(make())
+    await waitFor(() => expect(acts.createMktCampaign).toHaveBeenCalledTimes(1))
+    expect(db.upload.mock.calls.map(c => (c[1] as File).name)).toEqual(['Plan A.pdf', 'Plan B.pdf', 'Plan B.pdf'])
+    expect(acts.createMktCampaign.mock.calls[0][0].files.add).toEqual([{ path: db.upload.mock.calls[0][0], name: 'Plan A.pdf' }, { path: db.upload.mock.calls[2][0], name: 'Plan B.pdf' }])
+  })
+
+  it('by its address it opens over the Work List, and closed the address is the list’s again', async () => {
+    const kit = campKitFromRow(sampleCampKit())
+    render(<DropHost><NewCampaign who="rachel" /><OpenNewCampaign preset={{ sub: 'CAR' }} kit={kit} /></DropHost>)
+    await waitFor(() => expect(box()).toBeInTheDocument())
+    expect(whose()).toContain('Carres')
+    await press(within(box()).getByRole('button', { name: 'Close' }))
+    expect(nav.replace).toHaveBeenCalledExactlyOnceWith('/marketing/projects', { scroll: false })
+  })
+})
