@@ -49,7 +49,7 @@ const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marketing_ta
   '20261224100000_marketing_task_from_template.sql', '20261224170000_marketing_buddies.sql', '20261224180000_marketing_stage_move.sql',
   '20261224190000_marketing_content_trail.sql', '20261227010000_marketing_accept_start.sql', '20261227020000_marketing_my_space.sql', '20261227030000_marketing_new_task.sql',
   '20261227050000_marketing_campaign_records.sql', '20261227055000_marketing_calendar_v2.sql', '20261227080000_marketing_tracking_figures.sql',
-  '20261227090000_marketing_library_folders.sql',
+  '20261227090000_marketing_library_folders.sql', '20261227040000_marketing_comments.sql',
   '20261227120000_marketing_performance.sql']
 
 /** Of a migration that is mostly another module's, the statements about Marketing's functions alone. */

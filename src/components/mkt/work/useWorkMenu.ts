@@ -9,15 +9,16 @@ import { goesWith, loadWords, type MktMate, type WorkRow } from '@/lib/marketing
 import { campList, taskList } from '../campaign/lists'
 import { openNewCampaign } from '../campaign/open-new'
 import { useLinks } from '../campaign/useLinks'
-import type { DropItem } from '../frame/Drop'
+import type { DropItem, DropList, Pressed } from '../frame/Drop'
 import { useAgain } from '../frame/useAgain'
 import { useNewTask, type MadeTask } from '../newtask/open'
+import { useTalk, useTalkOn } from '../talk'
 import { goneNow } from './gone'
 
-// What a right click on a piece of work does (notes 05 and 10), on every page that lists it — the Work List, the Calendar: a task
-// passed on, linked to a campaign, deleted or taken back; for a campaign, a task made for it or one there is linked to it. What
-// was deleted is gone at once and given back for as long as that is said. The page is read again when something was refused, and
-// when the window comes back.
+// What a right click on a piece of work does (notes 05, 07 and 10), on every page that lists it — the Work List, the Calendar: a
+// comment on the whole of it; a task passed on, linked to a campaign, deleted or taken back; for a campaign, a task made for it or
+// one there is linked to it. What was deleted is gone at once and given back for as long as that is said. The page is read again
+// when something was refused, and when the window comes back — never under what is being written. The page wraps itself in Talk.
 
 /** The stage a line stands for, on a page that lists a task by its stages. */
 export interface LineStage { idx: number; name: string; who: string | null; pass: boolean }
@@ -41,7 +42,9 @@ export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, sa
   onTask?: (made: MadeTask[]) => void
 }) {
   const newTask = useNewTask()
-  const again = useAgain(busy)
+  const talk = useTalk()
+  const talking = useTalkOn()
+  const again = useAgain(() => busy() || !!talking)
   const [gone, setGone] = useState<readonly WorkRow[]>([])
   const links = useLinks(camps, say)
   const rows = useMemo(() => sent.filter(r => !gone.some(g => goesWith(r, g))), [sent, gone])
@@ -146,12 +149,21 @@ export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, sa
     }
     return items
   }
+  /** What a right click on a line of it opens, a comment first; null leaves the browser its own. Minutes have no page yet to write one
+   * on (PR 7). */
+  const listOf = (line: HTMLElement, at: Pressed, r: WorkRow, on?: LineStage | null): { el: HTMLElement; list: DropList } | null => {
+    const first = r.kind === 'min' ? [] : talk.row(line, at, { code: r.code, name: r.name })
+    const items = [...first, ...menuOf(r, on).map((o, i) => (i || !first.length ? o : { ...o, gap: true }))]
+    return items.length ? { el: line, list: { label: r.name, items } } : null
+  }
   return {
     /** What is left of them: nothing just deleted. */
     rows,
     /** The campaigns with the links made here. */
     camps: links.camps,
-    menuOf,
+    listOf,
+    /** The ID of what one writes a comment about: its line stands out meanwhile, and nothing else comes up beside it. */
+    talking,
     /** What the page shows is not so any more. */
     again,
   }

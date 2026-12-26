@@ -3,7 +3,7 @@ import { after } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { VAPID_PUBLIC_KEY, VAPID_SUBJECT, type PushApp } from './config'
-import { crmPushFromRow, noticeTag, pushUrl, type CrmPush, type NoticeRef } from './notices'
+import { crmPushFromRow, noticeTag, pushUrl, talkFromPush, type CrmPush, type NoticeRef } from './notices'
 import { b64url, fromB64url, sendPush, type PushMessage, type SendOutcome, type Subscription } from './webpush'
 
 /**
@@ -22,6 +22,8 @@ type Due = {
   id: string; kind: string; title: string; body: string; refKind: NoticeRef; refId: string
   /** A CRM notice's picture and line (mig 20261014030000); null for the rest. */
   crm: CrmPush | null
+  /** A Marketing comment's conversation (mig 20261227040000). */
+  talk?: string | null
   subs: Array<Subscription & { app: PushApp }>
 }
 
@@ -53,13 +55,15 @@ function dueFromRow(v: unknown): Due[] {
     if (typeof n?.id !== 'string' || !Array.isArray(n.subs)) return []
     const subs = n.subs.filter((s): s is Subscription & { app: PushApp } =>
       !!s && typeof s.endpoint === 'string' && typeof s.p256dh === 'string' && typeof s.auth === 'string' && (s.app === 'revenue' || s.app === 'hr'))
-    const crm = n.kind === 'crm' ? crmPushFromRow((x as { data?: unknown }).data) : null
-    return [{ id: n.id, kind: String(n.kind ?? ''), title: String(n.title ?? ''), body: String(n.body ?? ''), refKind: n.refKind as NoticeRef, refId: String(n.refId ?? ''), crm, subs }]
+    const { data } = x as { data?: unknown }
+    const crm = n.kind === 'crm' ? crmPushFromRow(data) : null
+    const talk = n.kind === 'marketing' ? talkFromPush(data) : null
+    return [{ id: n.id, kind: String(n.kind ?? ''), title: String(n.title ?? ''), body: String(n.body ?? ''), refKind: n.refKind as NoticeRef, refId: String(n.refId ?? ''), crm, talk, subs }]
   })
 }
 
 /** What one device is sent for a notice: its words, where a tap opens, and — for the CRM — what the phone draws. */
-export function pushMessageOf(n: Pick<Due, 'id' | 'title' | 'body' | 'refKind' | 'refId' | 'crm'>, app: PushApp): PushMessage {
+export function pushMessageOf(n: Pick<Due, 'id' | 'title' | 'body' | 'refKind' | 'refId' | 'crm' | 'talk'>, app: PushApp): PushMessage {
   return { title: n.title, body: n.body, url: pushUrl(n, app), tag: noticeTag(n), id: n.id, ...(n.crm ? { crm: n.crm } : {}) }
 }
 

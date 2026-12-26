@@ -20,6 +20,7 @@ import f from '../frame/frame.module.css'
 import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import { useNewTask } from '../newtask/open'
+import Talk from '../talk/Talk'
 import AuditLook from '../work/AuditLook'
 import CampLook from '../work/CampLook'
 import { markFresh, useFresh } from '../work/fresh'
@@ -87,7 +88,12 @@ const leftAt = (): Left | null => {
   }
 }
 
-export default function Calendar({ rows: sent, work, camps, mates, companies, holidays, today, me, read, opens, can }: CalendarProps) {
+/** A comment on a line is about the whole of what it is — the task, not its stage of that day (note 07). */
+export default function Calendar(props: CalendarProps) {
+  return <Talk><Days {...props} /></Talk>
+}
+
+function Days({ rows: sent, work, camps, mates, companies, holidays, today, me, read, opens, can }: CalendarProps) {
   const router = useRouter()
   const query = useSearchParams()?.toString() ?? ''
   const [waiting, start] = useTransition()
@@ -130,7 +136,7 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
   }, [])
   const onTask = useCallback((l: readonly { open: string; id: string }[]) => onMade(l[0]), [onMade])
   const held = useRef<() => boolean>(() => false)
-  const { rows, camps: linked, menuOf, again } = useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say, busy: () => isOpen() || held.current(), onTask })
+  const { rows, camps: linked, listOf, talking, again } = useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say, busy: () => isOpen() || held.current(), onTask })
   const { moved, move, moving } = useMoves(work, say, again)
   const at = useMemo(() => new Map(rows.map(r => [r.key, r])), [rows])
   const people = useMemo(() => new Map(mates.map(m => [m.id, m])), [mates])
@@ -204,13 +210,13 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
   }, [landed])
 
   // ── What is pointed at: told beside the pointer, its kin and its days light up ──
-  const peek = usePeek(isOpen)
+  const peek = usePeek(useCallback(() => isOpen() || !!talking, [isOpen, talking]))
   const { hide } = peek
   const menuOn = by?.closest<HTMLElement>('[data-row]')?.dataset.row ?? null
   const menuDay = by && !menuOn ? by.closest<HTMLElement>('[data-day]')?.dataset.day ?? null : null
   useEscape(!!peek.on, hide)
-  useEffect(() => { if (by) hide() }, [by, hide])
-  const on = peek.on ?? menuOn
+  useEffect(() => { if (by || talking) hide() }, [by, talking, hide])
+  const on = peek.on ?? menuOn ?? (talking ? rows.find(r => r.code === talking)?.key ?? null : null)
   const deal = on ? linked.find(c => c.id === on) : undefined
   const kin = useMemo(() => new Set(!on ? [] : deal ? [...deal.tasks, ...deal.minutes] : linked.flatMap(c => (c.tasks.includes(on) || c.minutes.includes(on) ? [c.id] : []))), [on, deal, linked])
   const near = peek.on ? at.get(peek.on) : undefined
@@ -289,13 +295,12 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
     const { row: key, step } = line.dataset
     return data.jobs.find(j => j.key === key)?.steps.find(s => (step === undefined ? s.at === 'now' : `${s.idx}` === step)) ?? null
   }
-  const menu = useMenu(el => {
+  const menu = useMenu((el, point) => {
     if (lifted()) return null
     const line = el.closest<HTMLElement>('[data-row]')
     if (line) {
       const r = at.get(line.dataset.row ?? '')
-      const items = r ? menuOf(r, stageAt(line)) : []
-      return r && items.length ? { el: line, list: { label: r.name, items } } : null
+      return r ? listOf(line, point, r, stageAt(line)) : null
     }
     const day = el.closest<HTMLElement>('[data-day]')
     return day && mayMake ? { el: day, list: newOn(day.dataset.day ?? '') } : null

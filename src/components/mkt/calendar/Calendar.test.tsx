@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { boardFromRow } from '@/lib/marketing/board'
 import { calendarFromRow, calendarWork } from '@/lib/marketing/cal-days'
 import { homePlace, onDay, seen, type CalView } from '@/lib/marketing/cal-views'
 import { campaignsFromRow } from '@/lib/marketing/campaigns'
 import { minutesListFromRow } from '@/lib/marketing/minutes-list'
+import { talkFromRow } from '@/lib/marketing/talk'
 import { mktMates } from '@/lib/marketing/work-list'
 import { SAMPLE_NOW, sampleMinutes, sampleStaff } from '@/test/mkt-sample'
 import { sampleCalBoard, sampleCalendar } from '@/test/mkt-sample-calendar'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
+import { sampleTalk, sampleTalkCounts } from '@/test/mkt-sample-talk'
 
 // 2026-12-27 — the Calendar of Marketing View v2 (note 11), drawn with the handoff's sample: the same days three ways, one person's
 // or everybody's, one company's or all; something new on a day, days pulled over, a stage's card taken to another day with its
@@ -29,9 +31,14 @@ vi.mock('../newtask/open', () => ({ useNewTask: () => tasks.newTask }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
 const nav = vi.hoisted(() => ({ query: '', router: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() } }))
 vi.mock('next/navigation', () => ({ useRouter: () => nav.router, useSearchParams: () => new URLSearchParams(nav.query) }))
+const talk = vi.hoisted(() => ({ writeMktTalk: vi.fn() }))
+vi.mock('@/lib/marketing/talk-actions', () => talk)
+const db = vi.hoisted(() => ({ rpc: vi.fn() }))
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc }) }))
 
 import { LogosProvider } from '../frame/CoMark'
 import { DropHost } from '../frame/Drop'
+import { forgetTalks } from '../talk/store'
 import { markFresh } from '../work/fresh'
 import Calendar, { type CalendarProps } from './Calendar'
 
@@ -117,6 +124,9 @@ beforeEach(() => {
   moves.undoMktMove.mockResolvedValue({ ok: true })
   actions.deleteMktProject.mockResolvedValue({ ok: true, batch: 'b1' })
   taskActions.reassignMktStage.mockResolvedValue({ ok: true, page: null })
+  talk.writeMktTalk.mockReset().mockResolvedValue({ ok: true, talk: null })
+  db.rpc.mockReset().mockResolvedValue({ data: null, error: null })
+  forgetTalks()
   nav.query = ''
   under = null
   document.elementsFromPoint = () => (under ? [under] : [])
@@ -666,6 +676,115 @@ describe('a piece of work', () => {
     await act(async () => answer({ ok: true, event: 7, later: 0 }))
     rerender(show(props()))
     expect(lines('2026-12-28')).toContain(BACKDROP)
+  })
+})
+
+// 2026-12-27 — note 07, carried over from the Work List: a comment on a line is about the whole of what it is.
+describe('comments', () => {
+  const DISPLAY = 'CNY window display'
+  const reads = () => db.rpc.mockImplementation(async (fn: string, a?: { p_key: string }) => ({ data: fn === 'mkt_talk_counts' ? sampleTalkCounts() : sampleTalk(a?.p_key ?? ''), error: null }))
+  const right = (el: HTMLElement) => { fireEvent.pointerDown(el, { button: 2, pointerType: 'mouse' }); fireEvent.contextMenu(el, { button: 2 }) }
+  const says = () => screen.queryAllByRole('menuitem').map(x => x.textContent)
+  const window_ = () => screen.queryByRole('dialog', { name: 'Comment' })
+  const comment = async (el: HTMLElement) => {
+    right(el)
+    await press(screen.getByRole('menuitem', { name: 'Comment' }))
+    return window_() as HTMLElement
+  }
+  /** As a mouse does it: down, then the click; what is left of it for the page. */
+  const pressed = async (el: Element) => {
+    fireEvent.pointerDown(el, at)
+    const click = createEvent.click(el, { detail: 1 })
+    await act(async () => { fireEvent(el, click) })
+    return !click.defaultPrevented
+  }
+
+  it('the first line of every right click: a stage, a sub-task, a run to come, a campaign, a card by company — minutes once they have a page', async () => {
+    const p = withRuns(props({ whose: '' }), 'r1', 'Rachel', ['2026-12-29'])
+    render(show(p))
+    for (const name of [BACKDROP, 'Measure the 6 m booth wall', 'Weekly price check', 'Year-end clearance']) {
+      right(row(name))
+      expect(says()[0]).toBe('Comment')
+      fireEvent.keyDown(window, { key: 'Escape' })
+    }
+    const minutes = [...document.querySelectorAll<HTMLElement>('[data-row]')].find(el => p.rows.find(r => r.key === el.dataset.row)?.kind === 'min') as HTMLElement
+    right(minutes)
+    expect(says()).toEqual(['Link campaign'])
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await press(tool('By company'))
+    right(row(BACKDROP))
+    expect(says()).toEqual(['Comment', 'Pass to', 'Link campaign', 'Delete'])
+  })
+
+  it('it is about the task, not its stage of that day: all its lines stand out, it goes under the task’s ID; the press that closes it opens nothing', async () => {
+    reads()
+    draw({ whose: '' })
+    await act(async () => { await Promise.resolve() })
+    const code = props().rows.find(r => r.name === DISPLAY)?.code ?? ''
+    const line = within(group('2026-12-28')).getByText(DISPLAY).closest('[data-row]') as HTMLElement
+    const its = [...document.querySelectorAll<HTMLElement>(`[data-row="${line.dataset.row}"]`)]
+    expect(its.length).toBeGreaterThan(1)
+    const box = await comment(line)
+    expect(within(box).getByText(DISPLAY).tagName).toBe('B')
+    expect(its.every(l => l.dataset.on === 'true')).toBe(true)
+    // Nothing comes up beside it, nor is the page read again under what is being written.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1200)
+    fireEvent.pointerOver(row(BACKDROP), { pointerType: 'mouse' })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      await new Promise(r => setTimeout(r, 260))
+    })
+    expect([row(BACKDROP).dataset.on, nav.router.refresh.mock.calls.length]).toEqual([undefined, 0])
+    talk.writeMktTalk.mockImplementation(async (w: { thread: string; say: string; body: string }) => {
+      const was = sampleTalk(code)
+      const mine = { id: w.thread, part: 'top', name: '', says: [{ id: w.say, by: was.me, who: 'Rachel', mine: true, body: w.body, names: [], at: SAMPLE_NOW.toISOString() }] }
+      return { ok: true, talk: talkFromRow({ ...was, threads: [mine] }) }
+    })
+    const write = within(box).getByRole('textbox')
+    fireEvent.change(write, { target: { value: 'Red or gold?' } })
+    await act(async () => { fireEvent.keyDown(write, { key: 'Enter' }) })
+    expect(talk.writeMktTalk).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ do: 'say', page: code, body: 'Red or gold?', at: { part: 'top', name: '', x: null, y: null, quote: null } }))
+    expect(within(window_() as HTMLElement).getByText('Red or gold?')).toBeInTheDocument()
+    expect(await pressed(row(BACKDROP))).toBe(false)
+    expect([window_(), sessionStorage.getItem('mkt-calendar'), nav.router.refresh.mock.calls.length]).toEqual([null, null, 1])
+    await pressed(row(BACKDROP))
+    expect(sessionStorage.getItem('mkt-calendar')).toBeTruthy()
+  })
+
+  it('nearly all of a month is days: pressed to close it, a day opens nothing either', async () => {
+    draw({ view: 'full' })
+    await comment(row(DISPLAY))
+    expect(window_()).toBeInTheDocument()
+    await pressed(small('2026-12-30'))
+    expect([window_(), screen.queryByRole('menu')]).toEqual([null, null])
+    await pressed(small('2026-12-30'))
+    expect(says()).toEqual(['New Task', 'New Campaign'])
+  })
+
+  it('how many are open stands on its line, day by day; pressed, its page with that one — and the calendar stays as it was', async () => {
+    reads()
+    draw()
+    await act(async () => { await Promise.resolve() })
+    const bubble = within(row(BANNER)).getByRole('img', { name: '1 comment' })
+    expect(bubble.className).toMatch(/nNew/)
+    expect(within(row(BACKDROP)).queryByRole('img', { name: /comment/ })).toBeNull()
+    expect(await pressed(bubble)).toBe(false)
+    expect(nav.router.push).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^\/marketing\/projects\/TSK-2990-2612-009#talk-/))
+    expect(sessionStorage.getItem('mkt-calendar')).toBeTruthy()
+  })
+
+  it('whoever may only look may still say something; while viewing as somebody, nobody does', () => {
+    draw({ own: false, manage: false })
+    right(row(BACKDROP))
+    expect(says()).toEqual(['Comment'])
+    fireEvent.keyDown(window, { key: 'Escape' })
+    document.cookie = 'vp-viewing-as=Rachel; Path=/'
+    try {
+      right(row(BACKDROP))
+      expect(says()).toEqual([])
+    } finally {
+      document.cookie = 'vp-viewing-as=; Max-Age=0; Path=/'
+    }
   })
 })
 

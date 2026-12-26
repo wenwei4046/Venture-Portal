@@ -1,3 +1,4 @@
+import { talkPage } from '@/lib/marketing/talk'
 import type { PushApp } from './config'
 
 /**
@@ -112,8 +113,9 @@ export function noticeUrl(n: Pick<Notice, 'refKind' | 'refId'>, app: PushApp): s
   if (n.refKind === 'comm_ratio') return `/member?page=insight&view=bills&so=${id}`
   // A share that took effect (2026-11-07), to HR: Comm Cal's month, its Requests tab — where Cancel share is.
   if (n.refKind === 'share_taken') return COMM_CAL_MONTH.test(n.refId) ? `/revenue/${n.refId}?view=requests` : '/revenue'
-  // Marketing's (2026-10-23): its project's page — Marketing is the computer's; a phone opens the same page.
-  if (n.refKind === 'mkt_project') return `/marketing/projects/${id}`
+  // Marketing's (2026-10-23): its project's page — Marketing is the computer's; a phone opens the same page. A comment's
+  // (2026-12-27) may stand on a campaign or on minutes, named by their own IDs.
+  if (n.refKind === 'mkt_project') return talkPage(n.refId)
   // A payment request (2026-10-29): the Claim page, its drawer open — Claim & approve's for its approver.
   if (n.refKind === 'payment_request') return `/claims?open=${id}`
   // An accepted quotation (2026-11-12): the Product Builder, that quotation open.
@@ -176,6 +178,9 @@ export function crmPushFromRow(v: unknown): CrmPush | null {
   }
 }
 
+/** The conversation a Marketing comment's notice is about (mig 20261227040000, `app_notifications.data`); null for every other. */
+export const talkFromPush = (v: unknown): string | null => (isObj(v) && v.type === 'comment' && /^[0-9a-f-]{36}$/i.test(str(v.thread)) ? str(v.thread) : null)
+
 export type OpenTarget = { k: 'hire' | 'booking' | 'req' | 'memo' | 'me' | 'it' | 'person' | 'mkt' | 'claim' | 'task'; id: string }
 
 /**
@@ -194,11 +199,11 @@ export function openTarget(raw: string | null | undefined): OpenTarget | null {
  * one app's start (`/?open=mkt:` / `?open=claim:`), which sends them on to the Marketing app on a phone for Marketing's view
  * (lib/one-app.ts › mktOpenPlace) and to their portal pages everywhere else. Straight to the portal page, a phone in
  * Marketing's view would be sent to the Marketing app's front, the task lost on the way (the portal layout's redirect knows
- * no address). The bells keep their own links.
+ * no address). The bells keep their own links. A comment (2026-12-27) goes with its conversation: `&talk=`.
  */
-export function pushUrl(n: Pick<Notice, 'refKind' | 'refId'>, app: PushApp): string {
+export function pushUrl(n: Pick<Notice, 'refKind' | 'refId'> & { talk?: string | null }, app: PushApp): string {
   const id = encodeURIComponent(n.refId)
-  if (n.refKind === 'mkt_project') return `/?open=mkt:${id}`
+  if (n.refKind === 'mkt_project') return `/?open=mkt:${id}${n.talk ? `&talk=${encodeURIComponent(n.talk)}` : ''}`
   if (n.refKind === 'payment_request') return `/?open=claim:${id}`
   return noticeUrl(n, app)
 }
