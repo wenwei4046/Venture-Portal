@@ -246,7 +246,8 @@ export const tileOf = (s: Series | null) => (!s ? 'none' : s.no === 2 || s.no ==
 
 /** What stands under a product's name while it is looked for. */
 export const findsProduct = (p: ProductRow) => `${p.name} ${p.code ?? ''} ${kindName(p.kind)}`.toLowerCase()
-const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
+/** A name as anybody writes it: "AM-9015", "am 9015" and "AM9015" are one; letters of any language count (`mkt_product_word`). */
+const fold = (s: string) => s.toLowerCase().replace(/[\s\x20-\x2f\x3a-\x60\x7b-\xbf\u2010-\u2027]+/g, '')
 /** The product somebody means: by its id, its name or its code, however it is written. */
 export function meantBy(rows: readonly ProductRow[], word: string): ProductRow | null {
   const w = fold(word)

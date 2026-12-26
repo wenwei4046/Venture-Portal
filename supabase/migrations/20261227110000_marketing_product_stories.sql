@@ -89,6 +89,8 @@ CREATE TABLE IF NOT EXISTS public.mkt_product_stories (
   kind          text CHECK (kind ~ '^[A-Z_]{2,40}$'),
   on_sale       boolean NOT NULL DEFAULT true,
   series_id     uuid REFERENCES public.mkt_product_series(id),
+  -- Its series was picked here, another than the POS's. Else it goes with the story: the POS's, as it moves there.
+  series_own    boolean NOT NULL DEFAULT false,
   -- This design's own price, where its series says "from".
   price         numeric(15,2) CHECK (price >= 0),
   -- Its story is written here. Until then the POS's is shown, as it comes in.
@@ -141,7 +143,7 @@ SELECT public.audit_register('mkt_product_series', 'Marketing product series', '
   p_ignore => '{rev,updated_at,updated_by,by_name}', p_diff => true);
 -- Published, its series, its price, its name: a record each. Its words and photos are saved as they are typed, so not every letter.
 SELECT public.audit_register('mkt_product_stories', 'Marketing product stories', 'Marketing', '{marketing}', 'all', p_keys => '{id}', p_labels => '{name}',
-  p_ignore => '{rev,updated_at,updated_by,by_name}', p_omit => '{story,spec,photos,homes,gone,pos_seen}', p_diff => true);
+  p_ignore => '{rev,updated_at,updated_by,by_name,series_own}', p_omit => '{story,spec,photos,homes,gone,pos_seen}', p_diff => true);
 SELECT public.audit_register('mkt_product_names', 'Marketing product item names', 'Marketing', '{marketing}', 'all', p_keys => '{subsidiary_id,kind}', p_labels => '{kind}',
   p_ignore => '{updated_at,updated_by}', p_diff => true);
 
@@ -210,6 +212,15 @@ $q$NOT EXISTS (SELECT 1 FROM public.mkt_product_stories ps CROSS JOIN LATERAL js
 
 -- ── Helpers (nobody's to call) ──────────────────────────────────────────────────────────────────────────────────────
 
+-- A name as anybody writes it: "AM-9015", "am 9015" and "AM9015" are one. Letters of any language count.
+CREATE OR REPLACE FUNCTION public.mkt_product_word(p_name text)
+RETURNS text
+LANGUAGE sql IMMUTABLE
+SET search_path = public
+AS $fn$
+  SELECT regexp_replace(lower(coalesce(p_name, '')), '[\u0001-\u002f\u003a-\u0060\u007b-\u00bf\u2010-\u2027]+', '', 'g')
+$fn$;
+
 -- The companies with a page of products: 2990, whose list comes by itself, and Carres, whose list is kept here.
 CREATE OR REPLACE FUNCTION public.mkt_product_brand(p_brand text)
 RETURNS public.mkt_subsidiaries
@@ -244,7 +255,8 @@ BEGIN
      WHERE p_keys IS NULL OR s.model_erp_id = ANY (p_keys)
      ORDER BY s.model_erp_id, s.story_updated_at DESC NULLS LAST, s.story_id
   ), i AS (
-    SELECT t.k, a.o::integer AS n, a.e
+    -- An item is known by its name: one put before it there is not taken for it.
+    SELECT t.k, a.o::integer AS n, a.e, 'pos-' || left(md5(lower(btrim(coalesce(a.e ->> 'name', '')))), 10) || '-' || row_number() OVER (PARTITION BY t.k, lower(btrim(coalesce(a.e ->> 'name', ''))) ORDER BY a.o) AS id
       FROM t CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(t.c -> 'items') = 'array' THEN t.c -> 'items' ELSE '[]'::jsonb END) WITH ORDINALITY a(e, o)
   ), h AS (
     SELECT t.k, a.o::integer AS n, a.e
@@ -266,7 +278,7 @@ BEGIN
   )
   SELECT t.k, t.sum, t.told_at, t.ser, t.rm,
          coalesce((SELECT jsonb_agg(jsonb_build_object(
-                            'id', 'pos-' || i.n, 'name', left(coalesce(i.e ->> 'name', ''), 200), 'h', left(coalesce(i.e ->> 'h', ''), 200), 't', left(coalesce(i.e ->> 't', ''), 20000),
+                            'id', i.id, 'name', left(coalesce(i.e ->> 'name', ''), 200), 'h', left(coalesce(i.e ->> 'h', ''), 200), 't', left(coalesce(i.e ->> 't', ''), 20000),
                             'f', left(coalesce(i.e ->> 'f', ''), 20000), 'b1', left(coalesce(i.e ->> 'b1', ''), 60), 'b2', left(coalesce(i.e ->> 'b2', ''), 60),
                             'two', coalesce(i.e ->> 'b1', '') <> '' OR coalesce(i.e ->> 'b2', '') <> '' OR i.e -> 'p1' ->> 'key' IS NOT NULL,
                             'm', (SELECT f.id FROM f WHERE f.k = t.k AND f.photo ->> 'pos' = i.e -> 'm' ->> 'key' LIMIT 1),
@@ -314,7 +326,7 @@ BEGIN
     ), d AS (
       -- Ours once somebody wrote it; else the POS's, as it is now.
       SELECT m.*, r.id AS row_id, coalesce(r.rev, 0) AS rev, r.by_name, r.updated_at, r.spec, coalesce(r.written, false) AS written, r.pos_seen,
-             CASE WHEN r.id IS NULL THEN ps.id ELSE rs.id END AS series,
+             CASE WHEN r.written OR r.series_own THEN rs.id ELSE ps.id END AS series,
              CASE WHEN r.written THEN r.price WHEN ps.price_from THEN pos.price ELSE r.price END AS price,
              CASE WHEN r.written THEN r.story -> 'items' ELSE coalesce(pos.items, '[]'::jsonb) END AS items,
              CASE WHEN r.written THEN r.story -> 'secs' END AS secs,
@@ -558,8 +570,7 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
 AS $fn$
 DECLARE
-  v_old text := to_char((now() - interval '1 hour') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS');
-  r     record;
+  r record;
 BEGIN
   FOR r IN
     SELECT s.id, s.gone FROM public.mkt_product_stories s
@@ -614,7 +625,7 @@ BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.view'], 'Marketing is not open to your account.');
   v_sub := public.mkt_product_brand(p_brand);
   IF v_key !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
-    v_word := regexp_replace(v_key, '[^a-z0-9]+', '', 'g');
+    v_word := public.mkt_product_word(v_key);
     IF v_word = '' THEN
       RETURN NULL;
     END IF;
@@ -623,8 +634,8 @@ BEGIN
               FROM public.erp_product_models e WHERE v_sub.code = '2990' AND e.erp_company_id = 2 AND e.category IS DISTINCT FROM 'SERVICE' AND e.removed_at IS NULL
             UNION ALL
             SELECT s.model_key, s.name, NULL, true FROM public.mkt_product_stories s WHERE s.subsidiary_id = v_sub.id AND s.typed AND s.deleted_at IS NULL) x
-     WHERE v_word IN (regexp_replace(lower(x.name), '[^a-z0-9]+', '', 'g'), regexp_replace(lower(x.code), '[^a-z0-9]+', '', 'g'))
-     ORDER BY (regexp_replace(lower(x.name), '[^a-z0-9]+', '', 'g') = v_word) DESC, x.live DESC, x.key LIMIT 1;
+     WHERE v_word IN (public.mkt_product_word(x.name), public.mkt_product_word(x.code))
+     ORDER BY (public.mkt_product_word(x.name) = v_word) DESC, x.live DESC, x.key LIMIT 1;
     IF NOT FOUND THEN
       RETURN NULL;
     END IF;
@@ -652,6 +663,7 @@ DECLARE
   v_new  boolean;
   v_erp  text;
   v_pos  record;
+  v_ps   public.mkt_product_series;
   v_ser  public.mkt_product_series;
   v_out  jsonb;
   v_ids  text[];
@@ -691,9 +703,11 @@ BEGIN
     v_r.photos := '[]'::jsonb;
     v_r.homes := '[]'::jsonb;
     v_r.homes_on := true;
+    v_r.series_own := false;
     v_r.gone := '[]'::jsonb;
-    SELECT s.id INTO v_r.series_id FROM public.mkt_product_series s WHERE s.subsidiary_id = v_sub.id AND s.pos_no = v_pos.series AND s.deleted_at IS NULL;
   END IF;
+  -- The series the POS has it in.
+  SELECT * INTO v_ps FROM public.mkt_product_series s WHERE s.subsidiary_id = v_sub.id AND s.pos_no = v_pos.series AND s.deleted_at IS NULL;
 
   -- Its name, its kind and whether it is on sale: only of one typed here.
   IF p_patch ?| ARRAY['name', 'kind', 'on'] AND NOT v_r.typed THEN
@@ -708,7 +722,7 @@ BEGIN
       -- Two names at once: the second waits, and is told that it is there.
       PERFORM pg_advisory_xact_lock(hashtext('mkt_product_name:' || v_sub.code));
       IF EXISTS (SELECT 1 FROM public.mkt_product_stories s WHERE s.subsidiary_id = v_sub.id AND s.typed AND s.deleted_at IS NULL AND s.model_key <> v_key
-                    AND regexp_replace(lower(s.name), '[^a-z0-9]+', '', 'g') = regexp_replace(lower(v_r.name), '[^a-z0-9]+', '', 'g')) THEN
+                    AND public.mkt_product_word(s.name) = public.mkt_product_word(v_r.name)) THEN
         RAISE EXCEPTION '%', v_r.name || ' is on the list already.' USING ERRCODE = '22023';
       END IF;
     END IF;
@@ -730,6 +744,7 @@ BEGIN
     IF v_r.series_id IS NULL AND nullif(p_patch ->> 'series', '') IS NOT NULL THEN
       RAISE EXCEPTION 'That series is not there any more.' USING ERRCODE = 'P0002';
     END IF;
+    v_r.series_own := v_r.series_id IS DISTINCT FROM v_ps.id;
   END IF;
 
   -- Back to the POS's story: what is written here waits, for whoever changes their mind.
@@ -754,7 +769,13 @@ BEGIN
     v_r.published_by := NULL;
     v_r.pos_seen := v_pos.seen;
     v_r.written := true;
-    SELECT CASE WHEN s.price_from THEN v_pos.price END INTO v_r.price FROM public.mkt_product_series s WHERE s.id = v_r.series_id;
+    IF NOT v_r.series_own THEN
+      v_r.series_id := v_ps.id;
+    END IF;
+    -- The price it was shown at: the POS's own of a design whose series there starts from one.
+    IF v_ps.price_from THEN
+      v_r.price := v_pos.price;
+    END IF;
   END IF;
 
   IF p_patch ? 'price' THEN
@@ -821,13 +842,13 @@ BEGIN
   END IF;
 
   IF v_new THEN
-    INSERT INTO public.mkt_product_stories (subsidiary_id, model_key, typed, name, kind, on_sale, series_id, price, written, pos_seen, story, spec, photos, hero, homes, homes_on, gone,
+    INSERT INTO public.mkt_product_stories (subsidiary_id, model_key, typed, name, kind, on_sale, series_id, series_own, price, written, pos_seen, story, spec, photos, hero, homes, homes_on, gone,
       published_at, published_by, created_by, updated_by, by_name)
-    VALUES (v_r.subsidiary_id, v_r.model_key, v_r.typed, v_r.name, v_r.kind, v_r.on_sale, v_r.series_id, v_r.price, v_r.written, v_r.pos_seen, v_r.story, v_r.spec, v_r.photos, v_r.hero,
+    VALUES (v_r.subsidiary_id, v_r.model_key, v_r.typed, v_r.name, v_r.kind, v_r.on_sale, v_r.series_id, v_r.series_own, v_r.price, v_r.written, v_r.pos_seen, v_r.story, v_r.spec, v_r.photos, v_r.hero,
       v_r.homes, v_r.homes_on, v_r.gone, v_r.published_at, v_r.published_by, auth.uid(), auth.uid(), public.mkt_actor());
   ELSE
     UPDATE public.mkt_product_stories s
-       SET name = v_r.name, kind = v_r.kind, on_sale = v_r.on_sale, series_id = v_r.series_id, price = v_r.price, written = v_r.written, pos_seen = v_r.pos_seen, story = v_r.story,
+       SET name = v_r.name, kind = v_r.kind, on_sale = v_r.on_sale, series_id = v_r.series_id, series_own = v_r.series_own, price = v_r.price, written = v_r.written, pos_seen = v_r.pos_seen, story = v_r.story,
            spec = v_r.spec, photos = v_r.photos, hero = v_r.hero, homes = v_r.homes, homes_on = v_r.homes_on, gone = v_r.gone, published_at = v_r.published_at,
            published_by = v_r.published_by, rev = s.rev + 1, updated_at = now(), updated_by = auth.uid(), by_name = public.mkt_actor()
      WHERE s.id = v_r.id;
@@ -851,12 +872,19 @@ DECLARE
   v_ser  uuid;
   v_name text;
   v_keys text[] := '{}';
+  v_pos  jsonb;
+  v_own  boolean;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.edit'], 'Putting a product in a series is not open to your account.');
   v_sub := public.mkt_product_brand(p_brand);
   IF jsonb_typeof(p_moves) IS DISTINCT FROM 'array' OR jsonb_array_length(p_moves) NOT BETWEEN 1 AND 500 THEN
     RAISE EXCEPTION 'Pick the products.' USING ERRCODE = '22023';
   END IF;
+  -- The series the POS has each in: one put there is where the POS has it, and goes where the POS moves it.
+  v_pos := (SELECT jsonb_object_agg(t.k, ps.id)
+              FROM (SELECT DISTINCT ON (s.model_erp_id) s.model_erp_id AS k, s.series AS no FROM public.pos_product_stories s
+                     WHERE v_sub.code = '2990' ORDER BY s.model_erp_id, s.story_updated_at DESC NULLS LAST, s.story_id) t
+              JOIN public.mkt_product_series ps ON ps.subsidiary_id = v_sub.id AND ps.pos_no = t.no AND ps.deleted_at IS NULL);
   -- In one order, whoever asks: two at once wait for each other, never both.
   FOR x IN SELECT e FROM jsonb_array_elements(p_moves) e ORDER BY e ->> 'key' LOOP
     v_key := lower(coalesce(x ->> 'key', ''));
@@ -881,11 +909,12 @@ BEGIN
          SET series_id = v_ser, rev = s.rev + 1, updated_at = now(), updated_by = auth.uid(), by_name = public.mkt_actor()
        WHERE s.subsidiary_id = v_sub.id AND s.model_key = v_key AND s.series_id IS DISTINCT FROM v_ser;
     ELSE
-      INSERT INTO public.mkt_product_stories AS s (subsidiary_id, model_key, name, series_id, created_by, updated_by, by_name)
-      VALUES (v_sub.id, v_key, left(v_name, 200), v_ser, auth.uid(), auth.uid(), public.mkt_actor())
+      v_own := v_ser::text IS DISTINCT FROM v_pos ->> v_key;
+      INSERT INTO public.mkt_product_stories AS s (subsidiary_id, model_key, name, series_id, series_own, created_by, updated_by, by_name)
+      VALUES (v_sub.id, v_key, left(v_name, 200), v_ser, v_own, auth.uid(), auth.uid(), public.mkt_actor())
       ON CONFLICT (subsidiary_id, model_key) DO UPDATE
-         SET series_id = EXCLUDED.series_id, name = EXCLUDED.name, rev = s.rev + 1, updated_at = now(), updated_by = auth.uid(), by_name = EXCLUDED.by_name
-       WHERE s.series_id IS DISTINCT FROM EXCLUDED.series_id;
+         SET series_id = EXCLUDED.series_id, series_own = EXCLUDED.series_own, name = EXCLUDED.name, rev = s.rev + 1, updated_at = now(), updated_by = auth.uid(), by_name = EXCLUDED.by_name
+       WHERE (s.series_id, s.series_own) IS DISTINCT FROM (EXCLUDED.series_id, EXCLUDED.series_own);
     END IF;
     v_keys := v_keys || v_key;
   END LOOP;
@@ -916,7 +945,9 @@ BEGIN
     IF v_r.deleted_at < now() - interval '1 hour' THEN
       RAISE EXCEPTION 'It can no longer be put back.' USING ERRCODE = 'P0002';
     END IF;
-    IF EXISTS (SELECT 1 FROM public.mkt_product_stories s WHERE s.subsidiary_id = v_sub.id AND s.typed AND s.deleted_at IS NULL AND lower(s.name) = lower(v_r.name)) THEN
+    PERFORM pg_advisory_xact_lock(hashtext('mkt_product_name:' || v_sub.code));
+    IF EXISTS (SELECT 1 FROM public.mkt_product_stories s WHERE s.subsidiary_id = v_sub.id AND s.typed AND s.deleted_at IS NULL
+                  AND public.mkt_product_word(s.name) = public.mkt_product_word(v_r.name)) THEN
       RAISE EXCEPTION '%', v_r.name || ' is on the list already.' USING ERRCODE = '22023';
     END IF;
     UPDATE public.mkt_product_stories SET deleted_at = NULL, deleted_by = NULL WHERE id = v_r.id;
@@ -1057,6 +1088,7 @@ COMMENT ON FUNCTION public.mkt_product_list(text, boolean) IS 'A company''s prod
 COMMENT ON FUNCTION public.mkt_product(text, text) IS 'One product of 2990 or CAR as Marketing writes it, by its id, name or code: what SKU Master knows, series, story, spec, photos, customers'' homes, published or not. No cost, no margin.';
 
 -- ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
+REVOKE ALL ON FUNCTION public.mkt_product_word(text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_brand(text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_pos(text[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_rows(uuid, text, text[], boolean) FROM PUBLIC, anon, authenticated;
@@ -1066,6 +1098,7 @@ REVOKE ALL ON FUNCTION public.mkt_product_items(jsonb, text[]) FROM PUBLIC, anon
 REVOKE ALL ON FUNCTION public.mkt_product_secs(jsonb, text[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_spec(jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_sweep() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.mkt_product_word(text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_product_brand(text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_product_pos(text[]) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_product_rows(uuid, text, text[], boolean) TO service_role;

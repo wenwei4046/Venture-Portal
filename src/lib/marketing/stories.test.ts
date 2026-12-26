@@ -38,6 +38,9 @@ describe('a product in an address', () => {
     const baddak = shop.rows.find(r => r.name === 'BADDAK')!
     expect([meantBy(shop.rows, 'baddak'), meantBy(shop.rows, '2385'), meantBy(shop.rows, baddak.key.toUpperCase())].map(r => r?.key)).toEqual([baddak.key, baddak.key, baddak.key])
     expect([meantBy(shop.rows, 'nothing like it'), meantBy(shop.rows, ''), meantBy(shop.rows, '  ·  ')]).toEqual([null, null, null])
+    // A name of any language is a name: two of them are two.
+    const two = [{ ...baddak, key: 'k1', name: '沙发 A' }, { ...baddak, key: 'k2', name: '床 A' }]
+    expect([meantBy(two, '沙发-a')?.key, meantBy(two, '床A')?.key, meantBy(two, 'A'), wordFor(two, two[1])]).toEqual(['k1', 'k2', null, '床 A'])
   })
   it('is named by its name while no other goes by it, else by its id', () => {
     const one = shop.rows.find(r => r.name === '2392')!
