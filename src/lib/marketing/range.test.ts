@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barsOf, daysBefore, daysFromWord, daysLong, daysToKeep, daysToOpen, daysWord, isMonth, runsOf, sayDays } from './range'
+import { reachOf, barsOf, daysBefore, daysFromWord, daysLong, daysToKeep, daysToOpen, daysWord, isMonth, runsOf, sayDays } from './range'
 
 // 2026-12-27 — Marketing View v2, note 13: any days, the same on every page of Performance and on the Tracking Dashboard.
 // "Today" here is Friday 25 December 2026.
@@ -104,6 +104,18 @@ describe('their bars', () => {
       expect(lit.length).toBeGreaterThan(0)
       lit.slice(1).forEach((b, i) => expect(daysLong({ from: lit[i].from, to: b.from })).toBe(daysLong({ from: lit[i].from, to: lit[i].end }) + 1))
     }
+  })
+})
+
+describe('how far back a page has to have read', () => {
+  it('is the month of the first day it draws or holds them against, never before there is anything', () => {
+    // December: held against November, drawn in the weeks from 2 Nov.
+    expect(reachOf(DEC, T, '2026-01-01')).toBe('2026-11-01')
+    // A week in October: the week before it, and seven days of bars.
+    expect(reachOf(d('2026-10-12', '2026-10-18'), T, '2026-01-01')).toBe('2026-10-01')
+    // Three months: the three before them.
+    expect(reachOf(d('2026-10-01', T), T, '2026-01-01')).toBe('2026-07-01')
+    expect(reachOf(d('2026-10-01', T), T, '2026-09-10')).toBe('2026-09-10')
   })
 })
 

@@ -183,11 +183,12 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     el.style.top = `${(y - own.top) / k}px`
     el.style.maxHeight = height > 0 ? `${height / k}px` : ''
     el.style.transformOrigin = `${((from.left + from.right) / 2 - x) / k}px ${below ? 0 : height / k}px`
-    // Drawn again with another tick in it, it keeps the focus where it is.
+    // Drawn again with another tick in it, it keeps the focus where it is. A field that is not what it is opened for says so
+    // (`data-later`): the focus stays on the window, and a phone's keys stay down.
     const again = drawn.current && el.contains(document.activeElement)
     drawn.current = true
     if (!again) {
-      const on = el.querySelector<HTMLElement>('input, [aria-selected="true"]:not(:disabled), [aria-current]') ?? el.querySelector<HTMLElement>('[data-opt]:not(:disabled), [data-day][tabindex="0"]') ?? el
+      const on = el.querySelector<HTMLElement>('input:not([data-later]), [aria-selected="true"]:not(:disabled), [aria-current]') ?? el.querySelector<HTMLElement>('[data-opt]:not(:disabled), [data-day][tabindex="0"]') ?? el
       on.focus({ preventScroll: true })
       el.querySelector<HTMLElement>('[aria-selected="true"], [aria-current]')?.scrollIntoView?.({ block: 'nearest' })
     }

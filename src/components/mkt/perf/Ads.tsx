@@ -110,10 +110,10 @@ export default function Ads({ outlets, ads, ad, cols: kept, ...page }: AdsProps)
         </>
       )}
     >
-      <div className={`${s.page}${busy ? ` ${p.busy}` : ''}`} data-in={opened || undefined} aria-busy={busy || undefined}>
+      <div className={`${s.page}${busy ? ` ${p.busy}` : ''}`} data-in={opened || (view === 'look' ? undefined : ALL)} aria-busy={busy || undefined}>
         <div className={s.when}><RangePick days={asked} today={page.today} first={page.first} onPick={pick} large /></div>
         <Suspense fallback={<><div className={`${p.pfHere} ${s.here}`}><span className={p.pfChip}><Icon name="all" /><b>All outlets</b><Icon name="pick" /></span></div><div className={`${f.sheet} ${s.outs}`}><Wait tall={420} /></div></>}>
-          <Where outlets={outlets} ads={ads} {...part} opened={opened} onOpen={open} onBack={() => (view === 'look' ? open('') : show('look'))} />
+          <Where outlets={outlets} ads={ads} {...part} opened={!!opened || view !== 'look'} onOpen={open} onBack={() => (view === 'look' ? open('') : show('look'))} />
         </Suspense>
         <div className={s.right}>
           {view === 'look' ? <Suspense fallback={<><div className={f.sheet}><Wait tall={296} /></div><div className={`${f.sheet} ${s.sheetTable}`}><Wait tall={300} /></div></>}><Look outlets={outlets} ads={ads} {...part} onOpen={open} /></Suspense> : null}
@@ -140,7 +140,7 @@ const sen = (v: number | null) => (v === null ? '–' : rmSen(v))
 
 // ── Which outlet ──
 
-function Where({ outlets: read, ads, outlet, days, today, opened, onOpen, onBack }: Part & ReadOutlets & { ads: AdsProps['ads']; opened: string; onOpen: (id: string) => void; onBack: () => void }) {
+function Where({ outlets: read, ads, outlet, days, today, opened, onOpen, onBack }: Part & ReadOutlets & { ads: AdsProps['ads']; opened: boolean; onOpen: (id: string) => void; onBack: () => void }) {
   const got = use(read)
   const { choose } = useDrop()
   if (!got.ok) return null

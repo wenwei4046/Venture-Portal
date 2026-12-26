@@ -183,7 +183,7 @@ const valueOf = (r: TableRow, by: SortKey): string | number | null => (by === 'n
 export function sortRows(rows: readonly TableRow[], by: SortKey, down: boolean): TableRow[] {
   const dir = down ? -1 : 1
   return rows.map(r => [valueOf(r, by), r] as const).sort(([a, x], [b, y]) =>
-    a === null ? (b === null ? 0 : 1) : b === null ? -1 : (typeof a === 'string' ? dir * a.localeCompare(String(b)) : dir * (a - (b as number))) || y.now.rm - x.now.rm).map(x => x[1])
+    (a === null ? (b === null ? 0 : 1) : b === null ? -1 : typeof a === 'string' ? dir * a.localeCompare(String(b)) : dir * (a - (b as number))) || y.now.rm - x.now.rm).map(x => x[1])
 }
 
 export interface Total {

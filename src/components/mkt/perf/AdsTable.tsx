@@ -273,8 +273,8 @@ function Filters({ feed, outlet, sift, onSift }: { feed: AdsFeed; outlet: string
       <div className={s.group}>
         <span>Numbers</span>
         <div className={s.nums}>
-          <label>Cost per result ≥<span className={s.in}>RM<input inputMode="decimal" aria-label="Cost per result from" value={now.each} onChange={e => put({ each: e.target.value.replace(/[^\d.]/g, '') })} /></span></label>
-          <label>Active days ≥<span className={`${s.in} ${s.inS}`}><input inputMode="numeric" aria-label="Active days from" value={now.days} onChange={e => put({ days: e.target.value.replace(/\D/g, '') })} /></span></label>
+          <label>Cost per result ≥<span className={s.in}>RM<input data-later="" inputMode="decimal" aria-label="Cost per result from" value={now.each} onChange={e => put({ each: e.target.value.replace(/[^\d.]/g, '') })} /></span></label>
+          <label>Active days ≥<span className={`${s.in} ${s.inS}`}><input data-later="" inputMode="numeric" aria-label="Active days from" value={now.days} onChange={e => put({ days: e.target.value.replace(/\D/g, '') })} /></span></label>
         </div>
       </div>
       <div className={s.winFoot}>

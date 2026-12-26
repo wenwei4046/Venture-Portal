@@ -199,7 +199,7 @@ a.pic:hover .play { background: rgb(var(--mv-film) / .9); }
 .ticked { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; margin: 0 5px 0 -6px; padding: 0 6px 0 9px; border-radius: 11px; font-size: var(--mv-s); font-weight: 600; color: rgb(var(--mv-white)); background: rgb(var(--mv-ink)); font-variant-numeric: tabular-nums; }
 .ticked > svg { width: 11px; height: 11px; }
 
-.grid { position: relative; padding-bottom: 0; font-variant-numeric: tabular-nums; }
+.grid { position: relative; padding-bottom: 0; overflow: clip; font-variant-numeric: tabular-nums; }
 .gBar { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 4px 0 10px; }
 .howMany { margin-right: auto; overflow: hidden; text-overflow: ellipsis; font-weight: 600; white-space: nowrap; }
 .tool.tool { flex: none; margin: 0; padding: 0 10px; }
@@ -250,7 +250,7 @@ a.pic:hover .play { background: rgb(var(--mv-film) / .9); }
 .sorterOn > svg, .sorterOn:hover > svg { opacity: 1; }
 .thR .sorter { flex-direction: row-reverse; justify-content: flex-start; width: calc(100% + 12px); }
 .table .thSide { height: 52px; vertical-align: top; }
-.thSide .sorter { width: calc(33.333% + 8px); }
+.thSide .sorter { display: flex; width: auto; margin: 0 calc(66.667% + 7px) 0 -6px; }
 .periods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 -14px 0 -6px; font-size: 11px; line-height: 16px; white-space: nowrap; }
 .periods > span { padding-right: 14px; }
 
@@ -303,7 +303,8 @@ button.tick::before { content: ''; position: absolute; inset: -14px -11px; }
 .nums > label { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .in { display: inline-flex; align-items: center; gap: 4px; width: 88px; height: 32px; padding: 0 12px; border-radius: 16px; background: rgb(var(--mv-black) / .06); }
 .in:focus-within { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
-.in > input { flex: 1; width: 0; min-width: 0; height: 100%; outline: 0; background: none; }
+.in.in > input { flex: 1; width: 0; min-width: 0; height: 100%; outline: 0; background: none; }
+.in.in > input:focus-visible { outline: 0; }
 .inS { width: 58px; }
 .winFoot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 14px -10px 0; }
 
@@ -311,13 +312,13 @@ button.tick::before { content: ''; position: absolute; inset: -14px -11px; }
 @container mv (max-width: 980px) {
   .part { padding-left: 10px; padding-right: 10px; }
   .part > b { font-size: 18px; }
+  /* The table's own Filters says how many are on. */
+  .findWide :is(.tag, .clear) { display: none; }
 }
 /* Narrower: the outlets first, then the one that was opened. */
 @container mv (max-width: 860px) {
   .here { display: none; }
   .outs { display: block; }
-  /* One that is open has the way back for its bar. */
-  header:has(~ .page[data-in]) { display: none; }
   .page[data-in] > .outs, .page:not([data-in]) > .right { display: none; }
   .place { display: flex; align-items: center; gap: 8px; height: var(--mv-c); margin-bottom: 8px; }
   .place > h2 { overflow: hidden; font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; text-overflow: ellipsis; white-space: nowrap; }
@@ -329,6 +330,9 @@ button.tick::before { content: ''; position: absolute; inset: -14px -11px; }
   .sums { order: 9; flex: 1 0 100%; margin: 0; padding: 0 0 8px; }
 }
 @container mv (max-width: 640px) {
+  /* One that is open has the way back for its bar. */
+  header:has(~ .page[data-in]) { display: none; }
+  .page[data-in] > .place { position: relative; z-index: 3; }
   .when { display: flex; align-items: center; height: 44px; margin: -2px 0 8px 2px; }
   .page[data-in] > .when { display: none; }
   .co { padding: 12px 14px 13px; }

@@ -4,6 +4,7 @@
 import type { ErpLine, ErpOrder, ErpSales } from '@/lib/report/erp-sales'
 import type { RawBranch, RawCrm, RawLv, RawReport, RawVisit } from '@/lib/report/load'
 import { addDays } from '@/lib/marketing/board'
+import type { AdDay, AdsFeed, FeedAd } from '@/lib/marketing/ads-feed'
 
 /** 2026-12-20, 15:00 at the office. */
 export const NOW = Date.parse('2026-12-20T07:00:00Z')
@@ -109,4 +110,28 @@ export function sampleOrders(days = 120, today = TODAY): ErpSales {
     }
   }))
   return { orders, missing: 0, lastAt: null }
+}
+
+// ── Some ads, by hand: two outlets, five campaigns ──
+
+const ad = (id: string, set: string, camp: string, over: Partial<FeedAd> = {}): FeedAd => ({
+  id, name: `Ad ${id}`, set, camp, outlet: 'kj', account: 'a1', as: 'lead', goal: 'chat', kind: 'photo', slides: 0, photo: null, on: true, since: '2026-11-01', url: null, days: [], ...over,
+})
+const day = (at: number, rm: number, got = 0, shown = 1000, clicks = 10): AdDay => [at, rm, got, shown, clicks, 0]
+/** Read from 1 November to 10 December 2026. */
+export const SAMPLE_ADS: AdsFeed = {
+  from: '2026-11-01', to: '2026-12-10', sst: 0.08, refused: [],
+  outlets: { kj: { name: 'Kelana Jaya', brand: { code: 'CAR', name: 'Carres' } }, pj: { name: 'Petaling Jaya', brand: { code: '2990', name: '2990 Home' } } },
+  accounts: { a1: 'Carres KJ', a2: 'Home PJ' },
+  camps: { c1: { name: 'Sofa', budget: null, on: true }, c2: { name: 'Beds', budget: 80, on: true }, c3: { name: 'Sofa PNG', budget: 40, on: true }, c4: { name: '[BA] Likes', budget: null, on: true }, c5: { name: 'Old', budget: 10, on: false } },
+  sets: { s1: { name: 'Broad', budget: 30, on: true }, s2: { name: 'Interest', budget: 20, on: false }, s3: { name: 'Beds broad', budget: null, on: true }, s4: { name: 'Beds two', budget: null, on: true }, s5: { name: 'PNG', budget: null, on: true }, s6: { name: 'Likes', budget: 15, on: true }, s7: { name: 'Old', budget: null, on: false } },
+  ads: [
+    ad('1', 's1', 'c1', { name: '[产品USP] Corner sofa', kind: 'video', days: [day(0, 10, 1), day(30, 20, 2), day(31, 20, 2, 3000, 90)] }),
+    ad('2', 's2', 'c1', { name: '[Promotion] Two for one', on: false, days: [day(30, 60, 3)] }),
+    ad('3', 's3', 'c2', { goal: 'lead', kind: 'deck', since: '2026-12-05', days: [day(34, 30, 6)] }),
+    ad('4', 's4', 'c2', { outlet: 'kj', days: [day(34, 5)] }),
+    ad('5', 's5', 'c3', { outlet: 'pj', account: 'a2', as: 'out', days: [day(32, 500, 5)] }),
+    ad('6', 's6', 'c4', { outlet: 'pj', account: 'a2', as: 'brand', days: [day(33, 40, 1)] }),
+    ad('7', 's7', 'c5', { on: false, days: [day(2, 9, 1)] }),
+  ],
 }

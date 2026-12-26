@@ -11,15 +11,23 @@ vi.mock('server-only', () => ({}))
 vi.mock('@/lib/marketing/performance-server', () => ({
   readPosts: async () => ({
     posts: [
-      { id: '1_2', channel: 'facebook', page: 'Carres', day: '2026-12-20', text: 'Raya is coming', kind: 'Photo', url: 'https://www.facebook.com/1/posts/2', views: 900, reach: null, likes: 40, comments: 3, shares: 2, saves: null },
-      { id: '9', channel: 'instagram', page: '@carres', day: '2026-12-21', text: 'Reel', kind: 'Reel', url: 'https://www.instagram.com/reel/DAbc/', views: null, reach: null, likes: null, comments: null, shares: null, saves: null },
+      { id: '1_2', channel: 'facebook', page: 'Carres', day: '2026-12-20', text: 'Raya is coming', kind: 'photo', photo: null, url: 'https://www.facebook.com/1/posts/2', views: 900, reach: null, likes: 40, comments: 3, shares: 2, saves: null },
+      { id: '9', channel: 'instagram', page: '@carres', day: '2026-12-21', text: 'Reel', kind: 'reel', photo: null, url: 'https://www.instagram.com/reel/DAbc/', views: null, reach: null, likes: null, comments: null, shares: null, saves: null },
     ],
     refused: ['@carres · views, reach: (#10) Application does not have permission'],
   }),
-  readAds: async () => ({ ads: [
-    { id: 'a1', name: 'Raya video', campaign: 'Raya', account: '7', accountName: 'Carres ads', spend: 120.5, impressions: 9000, reach: 5000, clicks: 60, messages: 12 },
-    { id: 'a2', name: 'Raya image', campaign: 'Raya', account: '7', accountName: 'Carres ads', spend: 30, impressions: 1000, reach: 900, clicks: 0, messages: 0 },
-  ], refused: [] }),
+}))
+vi.mock('@/lib/marketing/ads-server', () => ({
+  readAdsFeed: async (from: string, _today: string, to: string) => {
+    const ad = (id: string, name: string, camp: string, as: string, days: number[][]) => ({ id, name, set: 's', camp, outlet: 'KJ', account: '7', as, goal: 'chat', kind: 'video', slides: 0, photo: null, on: true, since: null, url: null, days })
+    return {
+      from, to, outlets: {}, accounts: { 7: 'Carres ads' }, sets: {}, sst: 0.08, refused: [],
+      camps: { r: { name: 'Raya', budget: null, on: true }, h: { name: 'Hiring', budget: null, on: true } },
+      ads: [
+        ad('a1', 'Raya video', 'r', 'lead', [[3, 100, 10, 8000, 50, 0], [4, 20.5, 2, 1000, 10, 0]]), ad('a2', 'Raya image', 'r', 'lead', [[3, 30, 0, 1000, 0, 0]]), ad('a3', 'Join us', 'h', 'out', [[5, 40, 4, 500, 5, 0]]),
+      ],
+    }
+  },
 }))
 
 /** One month of Marketing as the database answers it: production has no minutes, products, files or Ads reports to try yet. */
@@ -281,7 +289,12 @@ describe('what is kept', () => {
     const posts = await ask('marketing_performance')
     expect(posts).toMatchObject({ not_read_from_meta: ['@carres · views, reach: (#10) Application does not have permission'], totals: { posts: 2, views: 900, likes: 40, engagement: 45 }, by_page: [{ page: 'Carres' }, { page: '@carres' }] })
     expect((posts.rows as object[])[0]).not.toHaveProperty('views')
-    expect(await ask('marketing_performance', { show: 'ads' })).toMatchObject({ totals: { ads: 2, spend: 150.5 }, by_campaign: [{ campaign: 'Raya', spend: 150.5, conversations: 12, cost_per_conversation: 12.54 }] })
+    // As the page: a campaign that is not the outlet's money is listed, and in no total.
+    expect(await ask('marketing_performance', { show: 'ads' })).toMatchObject({
+      totals: { ads: 2, spend: 150.5, inquiries: 12, cost_per_inquiry: 12.54 },
+      by_campaign: [{ campaign: 'Raya', counts_as: 'Lead Gen', spend: 150.5, inquiries: 12 }, { campaign: 'Hiring', counts_as: 'Excluded', spend: 40 }],
+      rows: [{ ad: 'Raya video', spend: 120.5, cost_per_inquiry: 10.04, type: 'Video' }, { ad: 'Join us' }, { ad: 'Raya image' }],
+    })
     await expect(ask('marketing_performance', { month: '2027-01' })).rejects.toThrow('still to come')
   })
 

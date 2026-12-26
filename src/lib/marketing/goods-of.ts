@@ -1,11 +1,11 @@
 // What 2990 and Carres sold, made for Performance › Products (Marketing View v2, note 13) out of what the portal keeps:
 // 2990's orders in the Houzs ERP (`report_erp_read`) by the rules of the Sales & Marketing Report this page takes over — a
 // sofa is one whatever its modules, a dining set is one, a gift is not sold (goods.test.ts holds the two to each other) —
-// and the Carres orders of Kelana Jaya's visit log (`mkt_perf_sold`). An order is a day, a place and what was in it: never
+// and the Carres orders of Kelana Jaya's visit log (`mkt_perf_goods`). An order is a day, a place and what was in it: never
 // whose. Pure — made on the server, counted by goods.ts in the browser.
 
 import type { StoryContent } from '@/lib/pos-sync/stories'
-import { boughtIn, catOf, feeOf, tidyName, venueKey, type ErpLine, type ErpOrder, type ErpSales } from '@/lib/report/erp-sales'
+import { boughtIn, catOf, feeOf, tidyName, venueKey, type ErpLine, type ErpOrder, type ErpSales, type FeeKind } from '@/lib/report/erp-sales'
 import { unitsOf } from '@/lib/report/retail'
 import { personName } from './outlets-of'
 import type { Goods, GoodsItem, GoodsOrder, GoodsProduct, Kind } from './goods'
@@ -29,7 +29,7 @@ export function storyPhoto(s: GoodsStory): string | null {
 
 /** Products as they are met, each known by its place in the list. */
 function shelf(stories: readonly GoodsStory[]) {
-  const photos = new Map(stories.flatMap(s => {
+  const photos = new Map<string, string>(stories.flatMap(s => {
     const kind = kindOf(s.cat)
     const photo = kind && storyPhoto(s)
     return photo ? [[`${kind}|${tidyName(s.name).toUpperCase()}`, photo] as const] : []
@@ -72,7 +72,7 @@ export function goods2990(D: ErpSales, rooms: readonly { venue: string; name: st
   }
   const orders = [...D.orders].sort((a, b) => a.day.localeCompare(b.day)).map((o): GoodsOrder => {
     const mods = new Map<string, [number, number]>()
-    const fees = new Map<string, number>()
+    const fees = new Map<FeeKind, number>()
     for (const l of o.lines) {
       const kind = catOf(l)
       if (!kind) {

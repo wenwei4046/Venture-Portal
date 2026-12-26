@@ -72,20 +72,21 @@ export const readAdsFeed = cache(async (from: string, today: string, to: string 
   const mine = await accountsOf(today)
   if (typeof mine === 'string') return none(mine)
   const { accounts, outlets } = mine
-  const refused: Refusal[] = []
   const got = await Promise.all(accounts.map(async a => {
     /** One read of the account's, kept; refused or late it is said, and what else there is still stands. */
-    const ask = async <T,>(what: string, key: string[], keep: number, read: () => Promise<T>): Promise<T | null> => {
-      const rows = await inTime(unstable_cache(read, key, { revalidate: keep })()).catch((e: unknown) => (e instanceof Error ? e : new Error('Meta did not answer.')))
-      if (rows !== null && !(rows instanceof Error)) return rows
-      refused.push({ who: a.name, what, why: rows?.message ?? 'Meta did not answer in time. Open the page again in a minute.' })
-      return null
+    const ask = async <T,>(what: string, key: string[], keep: number, read: () => Promise<T>): Promise<{ rows: T | null; refused: Refusal[] }> => {
+      let why = 'Meta did not answer in time. Open the page again in a minute.'
+      const rows = await inTime(unstable_cache(read, key, { revalidate: keep })()).catch((e: unknown) => {
+        why = e instanceof Error ? e.message : 'Meta did not answer.'
+        return null
+      })
+      return { rows, refused: rows === null ? [{ who: a.name, what, why }] : [] }
     }
     const [list, ...days] = await Promise.all([
       ask('pictures, what runs', ['mkt-ad-list-v2', a.id], KEEP.month, () => listOf(a.id, token)),
-      ...spendRanges(from, today).filter(r => r.since <= to).map(r => ask('', ['mkt-ad-days-v1', a.id, r.since, r.until], r.kind === 'recent' ? KEEP.recent : r.until < addDays(today, -7) ? KEEP.past : KEEP.month, () => daysOf(a.id, r.since, r.until, token))),
+      ...spendRanges(from, today).filter(r => r.since <= to).map(r => ask('figures', ['mkt-ad-days-v1', a.id, r.since, r.until], r.kind === 'recent' ? KEEP.recent : r.until < addDays(today, -7) ? KEEP.past : KEEP.month, () => daysOf(a.id, r.since, r.until, token))),
     ])
-    return { id: a.id, name: a.name, outlet: a.outlet, days: days.flatMap(d => d ?? []), list }
+    return { id: a.id, name: a.name, outlet: a.outlet, days: days.flatMap(d => d.rows ?? []), list: list.rows, refused: [...days, list].flatMap(x => x.refused) }
   }))
-  return feedOf({ from, to }, { outlets, sst: SST }, got, refusalLines(refused))
+  return feedOf({ from, to }, { outlets, sst: SST }, got, refusalLines(got.flatMap(a => a.refused)))
 })
