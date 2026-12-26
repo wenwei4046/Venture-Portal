@@ -23,6 +23,7 @@ import { productPicksFromRow, productProjectFromRow, type ProductPick, type Prod
 import { replaceCountsFromRow, replacePlacesFromRow, type ReplaceCount, type ReplacePlaces } from './replace'
 import { buddyFromRow, type BuddyData } from './buddy/data'
 import { lobbyFromRow, spaceFromRow, trophiesFromRow, visitFromRow, type LobbyMate, type Space, type TrophyStats, type Visit } from './space'
+import { spaceWorkFromRow, type SpaceWork } from './space-tasks'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
 import { minutesPicksFromRow, type MinutesPick } from './task-minutes'
 import { templatePicksFromRow, type TemplatePick } from './template-pick'
@@ -40,6 +41,15 @@ export async function readBoard(range?: { from: string; to: string }): Promise<M
   const { data, error } = await db.rpc('mkt_board', range ? { p_from: range.from, p_to: range.to } : {})
   if (error) throw new Error(error.message)
   return boardFromRow(data)
+}
+
+/** What the board does not say of one person's work (mig 20261227020000): their hand in each task, what they still have to fill
+ * in, the last nudges — one's own, or, for a manager, `staff`'s; null: nobody on the team. `from`: since when finished ones count. */
+export async function readSpaceWork(staff: string | null = null, from: string | null = null): Promise<SpaceWork | null> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_space_work', { p_staff: staff, p_from: from })
+  if (error) throw new Error(error.message)
+  return spaceWorkFromRow(data)
 }
 
 /** The viewer's own Marketing notices, newest first. */

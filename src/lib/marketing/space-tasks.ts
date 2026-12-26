@@ -1,0 +1,107 @@
+// The tasks one person has a part in, as My Space reckons them (space-lanes.ts): made on the server from Marketing's board,
+// the Work List's own rows (so the same word and colour for a state as everywhere) and what the board does not say —
+// `mkt_space_work()`, mig 20261227020000: what they had a hand in, what is still to be filled in on what they have, who passed
+// it to them, the last nudges. A sub-task is a small task of its own: Delivery, then Review by whoever gave it. Pure.
+
+import { indexBoard, isSeries, runsStages, waitsNow, type MktBoard, type MktProject, type MktStage, type MktSubtask } from './board'
+import { ASSIGN_ID, levelIds } from './flow'
+import { calledName } from './shell'
+import { laneOf, type SpaceStage, type SpaceTask, type SpaceWho } from './space-lanes'
+import { stageLane, subtaskLane } from './stand'
+import { handOn } from './task-doc'
+import { calledBy, workRows, type WorkRow, type WorkViewer } from './work-list'
+
+export interface SpaceHand {
+  missing: string[]
+  open: number
+  from: SpaceWho | null
+}
+export interface SpaceWork {
+  /** Whose it is; null: a login that is nobody's on People. */
+  staff: string | null
+  /** The tasks and sub-tasks they had a hand in. */
+  parts: ReadonlySet<string>
+  hands: ReadonlyMap<string, SpaceHand>
+  nudges: ReadonlyMap<string, { at: string; by: string; to: string }>
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const str = (v: unknown) => (typeof v === 'string' ? v : '')
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : [])
+const rows = (v: unknown) => (Array.isArray(v) ? v.filter(isObj).filter(r => str(r.key)) : [])
+
+/** mkt_space_work(); null: nobody on the team by that id. */
+export function spaceWorkFromRow(v: unknown): SpaceWork | null {
+  if (!isObj(v)) return null
+  return {
+    staff: str(v.staff) || null,
+    parts: new Set(strings(v.parts)),
+    hands: new Map(rows(v.hands).map(h => [str(h.key), {
+      missing: strings(h.missing), open: Math.max(0, Number(h.open) || 0), from: isObj(h.from) ? { id: str(h.from.staff) || null, name: calledName(str(h.from.name)) } : null,
+    }])),
+    nudges: new Map(rows(v.nudges).filter(n => str(n.at)).map(n => [str(n.key), { at: str(n.at), by: calledName(str(n.by)) || 'Somebody', to: str(n.to) }])),
+  }
+}
+
+/** Everything one person has a part in, each as it stands. `viewer`: who looks — their own space, or a manager's look at it. */
+export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer, now: Date): SpaceTask[] {
+  const me = work.staff ?? ''
+  const ix = indexBoard(board)
+  const row = new Map(workRows(board, [], viewer, now).map(r => [r.key, { ...r, find: '' }]))
+  const name = (id: string | null | undefined) => calledBy(ix.person(id)) || '–'
+  const login = ix.person(me)?.user ?? null
+  const byLogin = new Map(board.team.flatMap(p => (p.user ? [[p.user, calledBy(p)]] : [])))
+  const split = new Map<string, MktSubtask[]>()
+  for (const t of board.subtasks) split.set(t.project, [...(split.get(t.project) ?? []), t])
+  // Read a moment before the board: what it does not know of yet is opened on its page.
+  const inHand = (key: string): SpaceHand => work.hands.get(key) ?? { missing: ['…'], open: 0, from: null }
+
+  const task = (p: MktProject, r: WorkRow, stages: MktStage[]): SpaceTask | null => {
+    const done = p.status === 'done'
+    const at = done ? stages.length - 1 : stages.findIndex(s => s.idx === p.cur)
+    const s = stages[at]
+    if (!s) return null
+    const pic = p.pic || ix.sub(p.sub)?.pic || null
+    const hand = inHand(p.id)
+    const { says, pick } = handOn(s, stages[at + 1], name, pic)
+    return {
+      row: r, over: null, at, lane: done ? 'done' : stageLane(s), done: done ? p.doneAt || p.updatedAt || null : null,
+      stages: stages.map((x): SpaceStage => ({ name: x.name, who: x.owner, due: x.dueOn, doneAt: x.doneAt, yes: x.levels.map(l => levelIds(l).filter(id => id !== ASSIGN_ID)) })),
+      waits: done ? [] : waitsNow(s), level: s.apprIdx, came: s.enteredAt, sent: s.submittedAt, from: hand.from, pic, missing: hand.missing, open: hand.open,
+      opener: { id: p.owner, name: p.owner ? name(p.owner) : calledName(p.by ?? '') || '–' }, go: { says, pick }, nudge: work.nudges.get(p.id) ?? null,
+      had: (!!me && (p.owner === me || stages.some(x => x.owner === me && (done || x.status === 'done')))) || work.parts.has(p.id),
+    }
+  }
+  const part = (p: MktProject, r: WorkRow, t: MktSubtask, s: MktStage | undefined, open: boolean): SpaceTask | null => {
+    const done = t.status === 'approved'
+    // Not sent and its stage no longer in hand: nobody can work on it.
+    if (!done && !(open && s && p.cur === t.stage && (s.status === 'todo' || s.status === 'accepted' || s.status === 'changes'))) return null
+    const giver = s?.owner ?? null
+    const sent = done || t.status === 'ready'
+    const hand = inHand(t.id)
+    return {
+      row: r, over: p.title, at: sent ? 1 : 0, lane: subtaskLane(t), done: done ? t.sentAt ?? t.createdAt : null,
+      stages: [
+        { name: 'Delivery', who: t.assignee, due: t.dueOn, doneAt: sent ? t.sentAt : null, yes: [] },
+        { name: 'Review', who: giver, due: t.dueOn, doneAt: done ? t.sentAt : null, yes: [], review: true },
+      ],
+      waits: t.status === 'ready' && giver ? [giver] : [], level: 0, came: t.givenAt ?? t.createdAt, sent: t.sentAt, from: hand.from, pic: null, missing: hand.missing, open: 0,
+      opener: { id: giver, name: giver ? name(giver) : byLogin.get(t.by ?? '') ?? '–' }, go: { says: `Pass to ${name(giver)}`, pick: null }, nudge: work.nudges.get(t.id) ?? null,
+      had: (!!me && ((t.assignee === me && sent) || (giver === me && done) || (!!login && t.by === login))) || work.parts.has(t.id),
+    }
+  }
+
+  return board.projects.flatMap(p => {
+    const r = row.get(p.id)
+    if (!r || isSeries(p)) return []
+    const stages = ix.stagesOf(p.id)
+    // A task before its day is nobody's yet.
+    const open = runsStages(p) && !(p.startsOn && board.today && p.startsOn > board.today)
+    const own = open || p.status === 'done' ? task(p, r, stages) : null
+    const parts = (split.get(p.id) ?? []).map(t => {
+      const its = row.get(t.id)
+      return its ? part(p, its, t, stages.find(x => x.idx === t.stage), open) : null
+    })
+    return [own, ...parts].filter((t): t is SpaceTask => !!t && laneOf(t, me) !== null)
+  })
+}
