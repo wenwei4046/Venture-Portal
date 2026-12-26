@@ -110,6 +110,13 @@ const ANSWERS: Record<string, unknown> = {
     bill: { amount: '5000.00', confirmed: 0 },
   } : null),
   mkt_campaign_list: ({ p_from, p_to }: { p_from: string | null; p_to: string | null }) => ({ today: '2026-12-25', rows: [{ ...sale, ended: true, tasks: [], minutes: [], pics: [] }, { ...cny, ended: false, tasks: [TASK], minutes: [], pics: [] }].filter(c => (!p_from || c.until >= p_from) && (!p_to || c.from <= p_to)) }),
+  mkt_talk: ({ p_key }: { p_key: string }) => (p_key.toUpperCase() !== 'TSK-CAR-2612-009' ? null : {
+    doc: { kind: 'task', id: TASK, code: 'TSK-CAR-2612-009', name: 'Raya visual' }, user: 'u1', me: 'mei', people: [],
+    threads: [
+      { id: 't1', part: 'f:0:0:Key visual', name: 'Key visual', x: 0.4, y: 0.5, quote: null, doneAt: null, fresh: false, says: [{ id: 'a', by: 'mei', who: 'MEI LING', body: 'Move the sofa left?', at: '2026-12-22T03:00:00Z' }, { id: 'b', by: 'ali', who: 'ALI', body: 'Done, see v2', at: '2026-12-22T03:20:00Z' }] },
+      { id: 't2', part: 'top', name: '', quote: 'A3 and A4', doneAt: '2026-12-21T04:00:00Z', doneBy: 'MEI LING', fresh: false, says: [{ id: 'c', by: 'ali', who: 'ALI', body: 'Two sizes only?', at: '2026-12-21T02:00:00Z' }] },
+    ],
+  }),
   mkt_campaign: ({ p_key }: { p_key: string }) => (p_key.toUpperCase() === cny.code ? { ...cny, rev: 2, updatedAt: cny.madeAt, today: '2026-12-25', files: [], minutes: [], tasks: [{ ...task, stages: [{ ...draft, who: 'Ali' }, { ...art, who: 'Ali' }] }] } : null),
   mkt_task_library: [{ id: 'l1', name: 'Logo', path: 'library/11111111-1111-4111-8111-111111111111/logo.png', size: 10, folder: 'Brandbook', by: 'Mei', at: '2026-12-01T01:00:00Z' }],
   mkt_task_contents: [{ id: 'c1', kind: 'social', no: 3, title: 'Raya reel', stage: 'Planning', status: 'Not Scheduled' }],
@@ -357,6 +364,22 @@ describe('campaigns', () => {
   })
 })
 
+// 2026-12-27 — Marketing View v2, note 07.
+describe('comments', () => {
+  it('tells what was said on a page: on which part, by whom, open or resolved', async () => {
+    const all = await ask('marketing_comments', { page: 'tsk-car-2612-009' })
+    expect(all).toMatchObject({ id: 'TSK-CAR-2612-009', page: 'Raya visual', open: 1, resolved: 1, open_in_portal: 'https://portal.test/marketing/projects/TSK-CAR-2612-009#talk' })
+    expect(all.conversations).toEqual([
+      { about: 'Key visual', on_a_spot_of_the_photo: true, status: 'Open', said: ['2026-12-22 11:00 Mei Ling: Move the sofa left?', '2026-12-22 11:20 Ali: Done, see v2'] },
+      { about: 'The whole page', quotes: 'A3 and A4', status: 'Resolved', resolved_by: 'Mei Ling', resolved: '2026-12-21', said: ['2026-12-21 10:00 Ali: Two sizes only?'] },
+    ])
+    expect((await ask('marketing_comments', { page: 'TSK-CAR-2612-009', show: 'open' })).conversations).toHaveLength(1)
+    // By a task's title too; a page that is not there is said.
+    expect(await ask('marketing_comments', { page: 'raya visual' })).toMatchObject({ id: 'TSK-CAR-2612-009' })
+    await expect(ask('marketing_comments', { page: 'CMP-CAR-2612-077' })).rejects.toThrow('There is no page CMP-CAR-2612-077')
+  })
+})
+
 describe('what is kept', () => {
   it('names files and says a guest link is out, never the link', async () => {
     expect((await ask('marketing_library')).rows).toMatchObject([
@@ -492,7 +515,7 @@ describe('the manager’s money and templates', () => {
 
 it('never lets a link that opens something to its holder out: a PIC’s, a guest’s, a shared drive’s', async () => {
   const asked: Array<[string, Record<string, unknown>?]> = [
-    ...MARKETING.filter(t => !['marketing_project', 'marketing_campaign'].includes(t.name)).map((t): [string] => [t.name]), ['marketing_campaign', { campaign: 'CMP-CAR-2612-001' }], ['marketing_project', { project: 'TSK-CAR-2612-009', whole_log: true }], ['marketing_project', { project: 'MKT-ACME-2612-001' }],
+    ...MARKETING.filter(t => !['marketing_project', 'marketing_campaign', 'marketing_comments'].includes(t.name)).map((t): [string] => [t.name]), ['marketing_campaign', { campaign: 'CMP-CAR-2612-001' }], ['marketing_comments', { page: 'TSK-CAR-2612-009' }], ['marketing_project', { project: 'TSK-CAR-2612-009', whole_log: true }], ['marketing_project', { project: 'MKT-ACME-2612-001' }],
     ...['folders', 'companies', 'not_read_yet', 'recently_deleted'].map((show): [string, Record<string, unknown>] => ['marketing_library', { show }]), ['marketing_subsidiary', { subsidiary: 'Acme' }], ['marketing_ads', { project: 'TSK-CAR-2612-009' }],
   ]
   for (const [name, given] of asked) expect(JSON.stringify(await ask(name, given)), name).not.toMatch(/[0-9a-f]{32}|OPENTOALL/)

@@ -59,11 +59,11 @@ export async function readQuoteStates(ids: string[]): Promise<Record<string, Quo
   }
 }
 
-/** The bell's list (`mkt_notices()`), read when the panel opens. */
+/** The bell's list (`mkt_notices()`), read when the panel opens: a hundred, so a comment nobody has read is among them. */
 export async function readMktNotices(): Promise<MktNotice[] | null> {
   try {
     const db = createClient() as unknown as SupabaseClient
-    const { data, error } = await db.rpc('mkt_notices', { p_limit: 30 })
+    const { data, error } = await db.rpc('mkt_notices', { p_limit: 100 })
     return error ? null : mktNoticesFromRow(data)
   } catch {
     return null

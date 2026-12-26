@@ -7,6 +7,7 @@ import { shortDay } from '@/lib/marketing/board'
 import { leftBehind, STAGE_MAX_FILES } from '@/lib/marketing/library'
 import { choiceOptions, LIST_MAX, optionThere, optionWords, picksOf, togglePick, type OptionLists } from '@/lib/marketing/options'
 import { linkPlace } from '@/lib/marketing/posts'
+import { fieldPart, filePart } from '@/lib/marketing/talk'
 import type { TaskCol } from '@/lib/marketing/task'
 import { askSign, type DocStage, type DocSub } from '@/lib/marketing/task-doc'
 import type { FieldAsk, FormField, WorkLink } from '@/lib/marketing/tasks'
@@ -16,10 +17,13 @@ import DayPick from '../frame/DayPick'
 import { clearLine, useDrop, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
+import { original } from '../frame/saved'
 import { Sign } from '../frame/State'
 import type { PickProps } from '../library/Pick'
+import { Marks } from '../talk'
 import CanvasBlock from './CanvasBlock'
 import { lineList } from './GiveSub'
+import { OWN_FILES, OWN_NOTE } from './Given'
 import Grid from './Grid'
 import type { Work } from './useWork'
 import t from './page.module.css'
@@ -61,19 +65,22 @@ function Lines({ label, value, onChange, onBlur }: { label: string; value: strin
   return <textarea ref={el} className={t.ans} aria-label={label} value={value} maxLength={2000} onChange={e => onChange(e.target.value)} onBlur={onBlur} />
 }
 
-function Paper({ sign, href, name, note, drop }: { sign: 'file' | 'photo' | 'video' | 'link'; href: string; name: string; note?: string; drop: () => void }) {
+/** `part`: a photo or a film — what was said on a spot of it is seen on it, large, in the window of its comment. */
+function Paper({ sign, href, name, note, drop, part, of }: { sign: 'file' | 'photo' | 'video' | 'link'; href: string; name: string; note?: string; drop: () => void; part?: string; of?: string }) {
+  const seen = part && (sign === 'photo' || sign === 'video')
   return (
-    <div className={`${t.ans} ${t.box} ${t.full}`}>
+    <div className={`${t.ans} ${t.box} ${t.full}`} data-part={part} data-name={of} {...(sign === 'link' ? {} : original(href, name))} {...(seen ? { 'data-shot': 'row', 'data-src': href, 'data-film': sign === 'video' ? '' : undefined } : {})}>
       <Icon name={sign} />
       <a href={href} target="_blank" rel="noreferrer">{name}</a>
       <small>{note}</small>
+      {part ? <Marks part={part} className={t.inBox} /> : null}
       <button type="button" className={f.round} title="Remove" aria-label={`Remove ${name}`} onClick={drop}><Icon name="x" /></button>
     </div>
   )
 }
 
 /** Files of a field, or — null — of a stage that asks for nothing by name: from this computer, from the Library, or a link. */
-function FileBox({ field, work, help: { co, say, Library } }: { field: FormField | null; work: Work; help: FieldHelp }) {
+function FileBox({ field, part, work, help: { co, say, Library } }: { field: FormField | null; part: string; work: Work; help: FieldHelp }) {
   const { choose } = useDrop()
   const pick = useRef<HTMLInputElement>(null)
   const [picking, setPicking] = useState(false)
@@ -98,7 +105,7 @@ function FileBox({ field, work, help: { co, say, Library } }: { field: FormField
   }
   return (
     <div {...hands}>
-      {files.map(x => <Paper key={x.path} sign={x.mime.startsWith('image/') ? 'photo' : x.mime.startsWith('video/') ? 'video' : 'file'} href={fileRoute('marketing', x.path)} name={x.name} drop={() => work.drop(label, x.path)} />)}
+      {files.map(x => <Paper key={x.path} sign={x.mime.startsWith('image/') ? 'photo' : x.mime.startsWith('video/') ? 'video' : 'file'} href={fileRoute('marketing', x.path)} name={x.name} drop={() => work.drop(label, x.path)} part={filePart(part, x.path)} of={label ?? 'File'} />)}
       {links.map(l => <Paper key={l.url} sign="link" href={l.url} name={l.label || linkPlace(l.url)} drop={() => link(l.url, false)} />)}
       <button type="button" className={`${t.ans} ${t.box}${over ? ` ${t.over2}` : ''}`} aria-haspopup="menu" disabled={!!busy} onClick={e => choose(e, { label: label ?? 'File', items })}>
         <Icon name={sign} /><span>{busy ? busy : { photo: 'Add photo', video: 'Add video or link' }[sign as string] ?? 'Add file'}</span>
@@ -158,14 +165,14 @@ function Choice({ field, work, help }: { field: FormField; work: Work; help: Fie
 /** What stands in the empty line of a thing that is one line long. */
 const ONE_LINE: Partial<Record<FieldAsk, string>> = { link: 'Paste link', place: 'Add location' }
 
-export function Answer({ field, work, help, sid }: { field: FormField; work: Work; help: FieldHelp; sid: string | null }) {
+export function Answer({ field, part = '', work, help, sid }: { field: FormField; /** Its key on a task's page (lib/marketing/talk.ts). */ part?: string; work: Work; help: FieldHelp; sid: string | null }) {
   const { choose } = useDrop()
   const v = work.now.vals[field.label]
   const text = typeof v === 'string' ? v : ''
   if (field.type === 'Table') {
     return <Grid f={field} value={v} extra={help.extraOf(field)} sid={sid} edit={{ mates: help.mates, today: help.today, put: (rows, atOnce) => work.answer(field.label, JSON.stringify(rows), atOnce) }} />
   }
-  if (field.type === 'File') return <FileBox field={field} work={work} help={help} />
+  if (field.type === 'File') return <FileBox field={field} part={part} work={work} help={help} />
   if (field.type === 'Select' || field.type === 'Multi-select') return <Choice field={field} work={work} help={help} />
   if (field.type === 'Checkbox') {
     return (
@@ -216,9 +223,10 @@ function Handed({ sub }: { sub: DocSub }) {
 export default function Fields({ stage, work, help }: { stage: DocStage; work: Work; help: FieldHelp }) {
   const { by } = useDrop()
   const asked = stage.form.some(x => x.type !== 'Note')
-  const top = (sign: ReturnType<typeof askSign>, name: string, pass?: (e: SyntheticEvent<HTMLElement>) => void) => (
+  const [note, papers] = [fieldPart(stage.idx, OWN_NOTE, 'Note'), fieldPart(stage.idx, OWN_FILES, 'File')]
+  const top = (sign: ReturnType<typeof askSign>, name: string, part: string, pass?: (e: SyntheticEvent<HTMLElement>) => void) => (
     <div className={t.fieldTop}>
-      <Icon name={sign} /><span title={name}>{name}</span>
+      <Icon name={sign} /><span title={name}>{name}</span><Marks part={part} className={t.onTop} />
       {pass ? <button type="button" className={`${f.round} ${t.pass}`} data-pass={name} title="Create sub-task" aria-label={`Create sub-task, ${name}`} aria-haspopup="dialog" onClick={pass}><Icon name="user" /></button> : null}
     </div>
   )
@@ -229,23 +237,24 @@ export default function Fields({ stage, work, help }: { stage: DocStage; work: W
         const sub = stage.subs.filter(u => u.field === x.label).at(-1)
         const pass = help.handOver && !sub ? help.handOver : undefined
         const on = !!by && (by.dataset.pass === x.label || by.dataset.field === x.label)
+        const part = fieldPart(stage.idx, i, x.label)
         return (
-          <div key={x.label} className={`${t.field}${on ? ` ${t.fieldOn}` : ''}`} data-field={pass ? x.label : undefined}>
-            {top(askSign(x), x.label, pass && (e => pass(e, x)))}
+          <div key={x.label} className={`${t.field}${on ? ` ${t.fieldOn}` : ''}`} data-field={pass ? x.label : undefined} data-part={part} data-name={x.label}>
+            {top(askSign(x), x.label, part, pass && (e => pass(e, x)))}
             {sub ? <Handed sub={sub} /> : null}
-            {!sub || sub.stand.lane === 'done' ? <Answer field={x} work={work} help={help} sid={stage.sid} /> : null}
+            {!sub || sub.stand.lane === 'done' ? <Answer field={x} part={part} work={work} help={help} sid={stage.sid} /> : null}
           </div>
         )
       })}
       {asked ? null : (
         <>
-          <div className={t.field}>
-            {top('text', 'Note')}
+          <div className={t.field} data-part={note} data-name="Note">
+            {top('text', 'Note', note)}
             <Lines label="Note" value={work.now.notes} onChange={work.note} onBlur={() => void work.flush()} />
           </div>
-          <div className={t.field}>
-            {top('file', 'File')}
-            <FileBox field={null} work={work} help={help} />
+          <div className={t.field} data-part={papers} data-name="File">
+            {top('file', 'File', papers)}
+            <FileBox field={null} part={papers} work={work} help={help} />
           </div>
         </>
       )}
