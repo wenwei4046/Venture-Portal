@@ -244,6 +244,8 @@ export const minutesPath = (fileName: string, uuid: string) => `minutes/${uuid}/
 
 /** What of the template's name, else its own, a section says; the word its + makes another of. */
 export const partName = (p: Pick<MinPart, 'name' | 't'>) => p.name || PARTS[p.t].name
+/** What a line is called: its first words, else its section. */
+export const lineName = (p: Pick<MinPart, 'name' | 't' | 'cols'>, l: Line) => l.c.find((c, i) => c.trim() && colKind(p.cols[i]) === 'Text')?.trim().slice(0, 120) || partName(p)
 export const another = (p: Pick<MinPart, 'name' | 't'>) => (p.t === 'points' ? 'Topic' : p.t !== 'decide' ? 'Row' : partName(p) === 'Decisions' ? 'Decision' : 'Line')
 export const MAX_LINES = 50
 

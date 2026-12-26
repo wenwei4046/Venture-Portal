@@ -9,6 +9,7 @@ import { Face } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Sign } from '../frame/State'
+import { Marks } from '../talk'
 import { Crew, type Hands } from './Parts'
 import s from './minutes.module.css'
 
@@ -45,7 +46,7 @@ export default function Top({ writer, people, crewOff, links, stands, on, camps,
         </div>
       </section>
       <section className={`${s.part}${crewOff ? ` ${s.miss}` : ''}`} aria-label="People" data-part="people" data-name="People">
-        <h3>People</h3>
+        <h3>People<Marks part="people" className={s.onHead} /></h3>
         <div className={s.body}><Crew people={people} hands={hands} says="Add" title="Who was there" onPick={write?.people} /></div>
       </section>
       {links.length || onLink ? (

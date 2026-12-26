@@ -180,6 +180,20 @@ a.its, a.its:hover { color: var(--mv-run); }
 .pic > .ans { display: block; width: 100%; height: 40px; padding: 0 14px; border-radius: 10px; background: rgb(var(--mv-black) / .045); }
 .pic > button { justify-self: end; margin-top: 4px; }
 
+/* Where the comments of each part stand (components/mkt/talk): beside its name, at the end of a line, on a file. */
+.part > h3 > .onHead { display: inline-flex; flex: 0 1 auto; height: auto; min-width: 26px; margin: -3px 0 -3px 2px; }
+.onName { flex: none; align-self: center; }
+.inWords { margin: -4px 0 -4px 6px; }
+.points li > .onLine { position: absolute; right: 38px; top: 7px; }
+.points li:has(> .onLine) input { padding-right: 70px; }
+.decided li > .inLine { flex: none; }
+.cell > .onCell { position: absolute; right: 6px; top: 7px; }
+.cell:has(> .its) > .onCell { right: 36px; }
+.grid tr > .cell:has(> .onCell) > :is(textarea, .pick) { padding-right: 38px; }
+.grid tr > .cell:has(> .its):has(> .onCell) > textarea { padding-right: 68px; }
+.paper > .onPaper { position: absolute; right: 36px; top: 7px; }
+.paper:has(> .onPaper) > a.box { padding-right: 68px; }
+
 /* Something that has to be filled in is not. */
 .miss { background: rgb(var(--mv-late) / .07); }
 .miss > h3 > span:not(.hid) { color: rgb(var(--mv-late)); }

@@ -24,6 +24,8 @@ export type FormChange = (with_: (doc: FormDoc) => FormDoc, back?: (now: FormDoc
 const holds = (p: MinPart) => !isBarePart({ ...p, name: '', req: false, pic: true })
 /** Something stands under this column. */
 const under = (p: MinPart, i: number) => lines(p.pre).some(l => (l.c[i] ?? '').trim() !== '')
+/** Of a line of a list, its section. */
+const SECTION = '[data-part]:not([data-line])'
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 export default function FormEditor({ doc, change, head, mates, today }: {
@@ -114,7 +116,7 @@ export default function FormEditor({ doc, change, head, mates, today }: {
   }
   const menu = useMenu(el => {
     if (!change || el.closest('input, textarea')) return null
-    const row = el.closest<HTMLElement>('[data-part]')
+    const row = el.closest<HTMLElement>(SECTION)
     const p = doc.parts.find(x => x.k === row?.dataset.part?.replace(/^p:/, ''))
     return row && p ? { el: row.querySelector<HTMLElement>('button') ?? row, list: { ...more(p), end: false } } : null
   })
@@ -139,7 +141,7 @@ export default function FormEditor({ doc, change, head, mates, today }: {
     ...(p.cols.length < MAX_FORM_COLS ? { add: () => edit(d => onPart(d, p.k, addCol)) } : {}),
   })
   const press = (e: MouseEvent<HTMLElement>) => {
-    const k = (e.target as Element).closest<HTMLElement>('[data-part]')?.dataset.part?.replace(/^p:/, '')
+    const k = (e.target as Element).closest<HTMLElement>(SECTION)?.dataset.part?.replace(/^p:/, '')
     if (k && on !== k) setOn(k)
   }
 

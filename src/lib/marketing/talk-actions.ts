@@ -28,7 +28,7 @@ const UNSENT = 'It could not be sent. Please try again.'
 const no = (reason: string): TalkAnswer => ({ ok: false, reason })
 
 export async function writeMktTalk(what: TalkWrite): Promise<TalkAnswer> {
-  await requireActionOn(['/marketing', '/marketing/campaigns/[id]', '/marketing/projects', '/marketing/projects/[id]'], 'marketing', 'view')
+  await requireActionOn(['/marketing', '/marketing/campaigns/[id]', '/marketing/meeting-minutes/[id]', '/marketing/projects', '/marketing/projects/[id]'], 'marketing', 'view')
   const db = (await createClient()) as unknown as SupabaseClient
   const ask = async (fn: string, args: object): Promise<TalkAnswer> => {
     const { data, error } = await db.rpc(fn, args)

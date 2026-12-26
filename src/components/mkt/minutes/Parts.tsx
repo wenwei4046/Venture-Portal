@@ -4,9 +4,10 @@ import { memo, useEffect, useRef, type ClipboardEvent, type KeyboardEvent, type 
 import { longDay, periodWords, shortDay } from '@/lib/marketing/board'
 import type { MinutesCol } from '@/lib/marketing/minutes'
 import {
-  another, colKind, COLS, files, full, isFiles, isGrid, isLines, lines, MAX_LINES, onlyFull, partName, word, type Line, type MinLink, type MinPart, type Val,
+  another, colKind, COLS, files, full, isFiles, isGrid, isLines, lineName, lines, MAX_LINES, onlyFull, partName, word, type Line, type MinLink, type MinPart, type Val,
 } from '@/lib/marketing/minutes-doc'
 import { addLine, backLine, cutLine, setCell } from '@/lib/marketing/minutes-form'
+import { linePart, minPart } from '@/lib/marketing/talk'
 import { stampWords, taskHref, type MktMate } from '@/lib/marketing/work-list'
 import Link from 'next/link'
 import DayPick from '../frame/DayPick'
@@ -14,6 +15,7 @@ import { clearLine, Face, useDrop, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon, type IconName } from '../frame/icons'
 import { composing, pasted } from '../flow/lists'
+import { Marks } from '../talk'
 import { Papers, Photos, type Going } from './Files'
 import s from './minutes.module.css'
 
@@ -62,11 +64,12 @@ export const MANY = 10
 export function PartBox({ p, star, hid, look = '', children }: { p: MinPart; /** It has to be filled in. */ star: boolean; /** The PIC does not see it. */ hid: boolean; look?: string; children: ReactNode }) {
   const name = partName(p)
   return (
-    <section className={`${s.part} ${look}`} aria-label={name} data-part={`p:${p.k}`} data-name={name}>
+    <section className={`${s.part} ${look}`} aria-label={name} data-part={minPart(p.k)} data-name={name}>
       <h3 title={p.help || undefined}>
         {name}
         {star ? <span title="Has to be filled in" role="img" aria-label="Has to be filled in"><Icon name="star" /></span> : null}
         {hid ? <span className={s.hid} title="Hidden from the PIC" role="img" aria-label="Hidden from the PIC"><Icon name="eyeoff" /></span> : null}
+        <Marks part={minPart(p.k)} className={s.onHead} />
       </h3>
       <div className={s.body}>{children}</div>
     </section>
@@ -97,6 +100,10 @@ export const crewList = (label: string, mates: readonly MktMate[], people: reado
 })
 /** A list of people with one ticked, or not. */
 export const ticked = (l: readonly string[], id: string, on: boolean) => [...l.filter(x => x !== id), ...(on ? [id] : [])]
+
+/** One line of a list: what is said on it stands on it, by its own key. */
+const lineOf = (p: MinPart, l: Line) => ({ 'data-line': l.id, 'data-part': linePart(minPart(p.k), l.id), 'data-name': lineName(p, l) })
+const OnLine = ({ p, l, look }: { p: MinPart; l: Line; look: string }) => <Marks part={linePart(minPart(p.k), l.id)} className={look} />
 
 // ── Written ──────────────────────────────────────────────────────────────────────
 
@@ -175,12 +182,13 @@ function Points({ p, v, put }: { p: MinPart; v: Val; put: PutOwn }) {
     <div ref={l.box}>
       <ol className={s.points}>
         {l.list.map((x, i) => (
-          <li key={x.id} data-line={x.id}>
+          <li key={x.id} {...lineOf(p, x)}>
             <b className={s.no}>{i + 1}</b>
             <div>
               <input placeholder={p.cols[0]?.name || 'Topic'} aria-label={`Topic ${i + 1}`} maxLength={500} value={x.c[0] ?? ''} onChange={e => l.set(x.id, 0, e.target.value)} onKeyDown={l.keys(x, i)} onPaste={l.paste(x)} />
               <textarea rows={1} placeholder={p.cols[1]?.name || 'Notes'} aria-label={`Notes ${i + 1}`} maxLength={4000} value={x.c[1] ?? ''} onChange={e => l.set(x.id, 1, e.target.value)} />
             </div>
+            <OnLine p={p} l={x} look={s.onLine} />
             {l.cuts(x) ? <Cut label={`Remove topic ${i + 1}`} onCut={keys => l.cut(x.id, keys)} /> : null}
           </li>
         ))}
@@ -197,9 +205,10 @@ function Decided({ p, v, put }: { p: MinPart; v: Val; put: PutOwn }) {
     <div ref={l.box}>
       <ol className={s.decided}>
         {l.list.map((x, i) => (
-          <li key={x.id} data-line={x.id}>
+          <li key={x.id} {...lineOf(p, x)}>
             {some(x) ? <i className={s.tick}><Icon name="check" /></i> : <i className={s.todo} />}
             <input placeholder={says} aria-label={`${says} ${i + 1}`} maxLength={4000} value={x.c[0] ?? ''} onChange={e => l.set(x.id, 0, e.target.value)} onKeyDown={l.keys(x, i)} onPaste={l.paste(x)} />
+            <OnLine p={p} l={x} look={s.inLine} />
             {l.cuts(x) ? <Cut label={`Remove line ${i + 1}`} onCut={keys => l.cut(x.id, keys)} /> : null}
           </li>
         ))}
@@ -274,10 +283,11 @@ function Table({ p, v, put, hands, items, heads, template }: { p: MinPart; v: Va
           </thead>
           <tbody>
             {l.list.map((x, r) => (
-              <tr key={x.id} data-line={x.id}>
+              <tr key={x.id} {...lineOf(p, x)}>
                 {p.cols.map((c, i) => (
                   <td key={i} className={s.cell}>
                     {cell(x, r, c, i)}
+                    {i ? null : <OnLine p={p} l={x} look={s.onCell} />}
                     {items && i === 0 ? <Its line={x} items={items} /> : null}
                     {i === p.cols.length - 1 && l.list.length > 1 && !p.fixed && !shut ? <Cut label={`Remove row ${r + 1}`} onCut={keys => l.cut(x.id, keys)} /> : null}
                   </td>
@@ -339,8 +349,8 @@ export const WritePart = memo(function WritePart({ p, v, put: keep, hands, items
   if (template && (isFiles(p.t) || p.t === 'date' || p.t === 'period')) {
     return <div className={`${s.ans} ${s.box}`}><Icon name={p.t === 'photo' ? 'photo' : p.t === 'file' ? 'file' : 'date'} /><span>{p.t === 'photo' ? 'Photos' : p.t === 'file' ? 'File' : p.t === 'date' ? 'Date' : 'First day – last day'}</span></div>
   }
-  if (p.t === 'photo') return <Photos files={files(v)} going={up?.going(p.k) ?? []} onAdd={up?.add ? l => up.add?.(p, l) : undefined} onMore={up?.more ? e => up.more?.(p, e) : undefined} onCut={up?.cut ? path => up.cut?.(p, path) : undefined} label={partName(p)} />
-  if (p.t === 'file') return <Papers files={files(v)} going={up?.going(p.k) ?? []} onAdd={up?.add ? l => up.add?.(p, l) : undefined} onMore={up?.more ? e => up.more?.(p, e) : undefined} onCut={up?.cut ? path => up.cut?.(p, path) : undefined} label={partName(p)} />
+  if (p.t === 'photo') return <Photos files={files(v)} going={up?.going(p.k) ?? []} onAdd={up?.add ? l => up.add?.(p, l) : undefined} onMore={up?.more ? e => up.more?.(p, e) : undefined} onCut={up?.cut ? path => up.cut?.(p, path) : undefined} label={partName(p)} part={minPart(p.k)} />
+  if (p.t === 'file') return <Papers files={files(v)} going={up?.going(p.k) ?? []} onAdd={up?.add ? l => up.add?.(p, l) : undefined} onMore={up?.more ? e => up.more?.(p, e) : undefined} onCut={up?.cut ? path => up.cut?.(p, path) : undefined} label={partName(p)} part={minPart(p.k)} />
   if (p.t === 'date' || p.t === 'period') return <Days p={p} v={v} put={put} hands={hands} />
   if (p.t === 'people') return <PeoplePart p={p} v={v} put={put} hands={hands} template={template} />
   return (
@@ -373,12 +383,12 @@ function ReadTable({ p, list, hands, items }: { p: MinPart; list: readonly Line[
       </thead>
       <tbody>
         {list.map(x => (
-          <tr key={x.id} data-line={x.id}>
+          <tr key={x.id} {...lineOf(p, x)}>
             {p.cols.map((c, i) => {
               const now = x.c[i] ?? ''
               const kind = colKind(c)
-              if (kind === 'Person' && now) { const w = hands.who(now); return <td key={i} className={s.by}><Face letter={w.name.charAt(0)} hue={w.hue} />{w.name}</td> }
-              return <td key={i}>{kind === 'Date' && DAY.test(now) ? shortDay(now) : now}{items && i === 0 ? <Its line={x} items={items} /> : null}</td>
+              if (kind === 'Person' && now) { const w = hands.who(now); return <td key={i} className={s.by}><Face letter={w.name.charAt(0)} hue={w.hue} />{w.name}{i ? null : <OnLine p={p} l={x} look={s.inWords} />}</td> }
+              return <td key={i}>{kind === 'Date' && DAY.test(now) ? shortDay(now) : now}{i ? null : <OnLine p={p} l={x} look={s.inWords} />}{items && i === 0 ? <Its line={x} items={items} /> : null}</td>
             })}
           </tr>
         ))}
@@ -393,13 +403,13 @@ export const ReadPart = memo(function ReadPart({ p, v, hands, items = null, sign
   if (!full(v)) return <p className={s.said}>–</p>
   if (isLines(p.t)) {
     const list = onlyFull(v)
-    if (p.t === 'points') return <ol className={s.points}>{list.map((x, i) => <li key={x.id} data-line={x.id}><b className={s.no}>{i + 1}</b><div><strong>{x.c[0]}</strong>{x.c[1]?.trim() ? <p>{x.c[1]}</p> : null}</div></li>)}</ol>
-    if (p.t === 'decide') return <ol className={s.decided}>{list.map(x => <li key={x.id} data-line={x.id}><i className={s.tick}><Icon name="check" /></i><span>{x.c[0]}</span></li>)}</ol>
+    if (p.t === 'points') return <ol className={s.points}>{list.map((x, i) => <li key={x.id} {...lineOf(p, x)}><b className={s.no}>{i + 1}</b><div><strong>{x.c[0]}</strong><OnLine p={p} l={x} look={s.inWords} />{x.c[1]?.trim() ? <p>{x.c[1]}</p> : null}</div></li>)}</ol>
+    if (p.t === 'decide') return <ol className={s.decided}>{list.map(x => <li key={x.id} {...lineOf(p, x)}><i className={s.tick}><Icon name="check" /></i><span>{x.c[0]}<OnLine p={p} l={x} look={s.inWords} /></span></li>)}</ol>
     if (p.t === 'people') return <Crew people={list.map(l => l.id)} hands={hands} says="" />
     return <ReadTable p={p} list={list} hands={hands} items={p.t === 'action' ? items : null} />
   }
-  if (p.t === 'photo') return <Photos files={files(v)} going={[]} label={partName(p)} />
-  if (p.t === 'file') return <Papers files={files(v)} going={[]} label={partName(p)} />
+  if (p.t === 'photo') return <Photos files={files(v)} going={[]} label={partName(p)} part={minPart(p.k)} />
+  if (p.t === 'file') return <Papers files={files(v)} going={[]} label={partName(p)} part={minPart(p.k)} />
   const says = word(v)
   if (p.t === 'date') return <p className={s.said}>{DAY.test(says) ? longDay(says) : says}</p>
   if (p.t === 'period') { const [from, to] = says.split('|'); return <p className={s.said}>{from && to ? periodWords(from, to) : longDay(from || to)}</p> }

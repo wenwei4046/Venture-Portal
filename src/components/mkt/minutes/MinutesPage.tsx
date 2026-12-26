@@ -13,6 +13,7 @@ import { setCell } from '@/lib/marketing/minutes-form'
 import { linkUrl, whatsappOk, whatsappUrl } from '@/lib/marketing/project'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import { standOf } from '@/lib/marketing/stand'
+import { linePart, minPart, PART_TOP } from '@/lib/marketing/talk'
 import type { MktTaskPage, TaskViewer } from '@/lib/marketing/task'
 import { stampWords, taskHref, type MktMate } from '@/lib/marketing/work-list'
 import { taskList } from '../campaign/lists'
@@ -26,6 +27,8 @@ import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import { useNewTask } from '../newtask/open'
+import { Marks, TalkAll, useTalk } from '../talk'
+import Talk from '../talk/Talk'
 import t from '../task/page.module.css'
 import { markFresh } from '../work/fresh'
 import { GONE } from '../work/gone'
@@ -53,7 +56,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
 const isProduct = (track: string) => track.startsWith('MKT-') && !/-D\d+$/.test(track)
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-export default function MinutesPage({ initial, write = false, picks, mates, subs, can, at }: {
+interface MinutesPageProps {
   /** As they were read — or new ones, not kept yet. */
   initial: MinDoc
   /** Finished, and opened to be changed. */
@@ -66,7 +69,15 @@ export default function MinutesPage({ initial, write = false, picks, mates, subs
   can: TaskViewer
   /** When it was read, by the server's clock: the first drawing is the same in the browser. */
   at: string
-}) {
+}
+
+/** With their comments (note 07) — new ones have none before they are kept: nothing is there yet to be said something on. */
+export default function MinutesPage(props: MinutesPageProps) {
+  const [code, setCode] = useState(props.initial.code)
+  return <Talk page={code || null}><Page {...props} onCode={setCode} /></Talk>
+}
+
+function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: MinutesPageProps & { onCode: (code: string) => void }) {
   const router = useRouter()
   const path = usePathname()
   const openTask = useNewTask()
@@ -81,6 +92,7 @@ export default function MinutesPage({ initial, write = false, picks, mates, subs
   })
   look.current = () => void edit.look()
   const { doc, now, put } = edit
+  useEffect(() => { onCode(doc.code) }, [doc.code, onCode])
   const mayWrite = can.edit || !!can.create
   const waits = doc.status === 'sent'
   const title = calledMinutes(now.title)
@@ -331,14 +343,16 @@ export default function MinutesPage({ initial, write = false, picks, mates, subs
       do: (next: (l: DropList) => void) => next({ label: 'Delete', end: true, items: [{ name: 'Keep', icon: 'x' }, { name: `Delete ${title}`, icon: 'trash', do: () => void remove() }] }),
     }] : []),
   ]
-  const menu = useMenu(el => {
-    // Words being written: the browser's own.
+  const talk = useTalk()
+  /** What can be done there, after *Comment*. */
+  const ownList = (el: HTMLElement): { el: HTMLElement; list: DropList } | null => {
+    // Words that are written, and what opens beside the page: nothing of the minutes' own.
     if (el.closest('input, textarea, a[target]')) return null
     const cap = el.closest<HTMLElement>('[data-link]')
     const l = cap && doc.links.find(x => x.id === cap.dataset.link)
     if (cap && l) return { el: cap, list: { label: l.title, items: [{ name: 'Full page', icon: 'right', href: taskHref(l.track) }, ...(mayWrite ? [{ name: 'Take off', icon: 'x' as const, gap: true, do: () => link(l, false) }] : [])] } }
     const row = el.closest<HTMLElement>('[data-line]')
-    const part = row && doc.parts.find(p => p.t === 'action' && row.closest<HTMLElement>('[data-part]')?.dataset.part === `p:${p.k}`)
+    const part = row && doc.parts.find(p => p.t === 'action' && row.dataset.part?.startsWith(linePart(minPart(p.k), '')))
     const line = part && lines(now.vals[part.k]).find(x => x.id === row?.dataset.line)
     if (row && part && line?.c[0]?.trim()) {
       const its = doc.links.find(x => x.item === line.id)
@@ -346,7 +360,8 @@ export default function MinutesPage({ initial, write = false, picks, mates, subs
       if (can.create && line.c[1]) return { el: row, list: { label: line.c[0], items: [{ name: 'Make it a task', icon: 'task', do: next => { const more = whose(line.id); if (more) next(more) } }] } }
     }
     return article.current && items.length ? { el: article.current, list: { label: 'Minutes', items } } : null
-  })
+  }
+  const menu = useMenu((el, point) => talk.menu(el, point, ownList(el)), { words: true })
 
   const stand = doc.status === 'draft' ? standOf({ lane: 'way', part: 0.5 }, clock) : standOf({ lane: 'done', part: 1 }, clock)
   const parts = writing ? doc.parts : written({ parts: doc.parts, vals: now.vals })
@@ -361,13 +376,14 @@ export default function MinutesPage({ initial, write = false, picks, mates, subs
       <div className={side ? s.beside : undefined}>
         <div className={s.main}>
           <article
-            className={`${t.task} ${writing ? s.write : s.reading}${dropping ? ` ${s.dropping}` : ''}`} ref={article} data-part="top" data-name={title} {...menu}
+            className={`${t.task} ${writing ? s.write : s.reading}${dropping ? ` ${s.dropping}` : ''}`} ref={article} data-part={PART_TOP} data-to={now.writer ? who(now.writer).name : undefined} {...menu}
             onBlur={e => { if (writing && !e.currentTarget.contains(e.relatedTarget)) edit.settle() }}
           >
             <header className={t.head}>
               <b className={s.mkt}>Marketing</b>
               <small>{doc.code}</small>
               <State stand={stand} />
+              <TalkAll />
               {items.length ? <button type="button" className={`${f.round} ${t.more}`} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'Minutes', end: true, items })}><Icon name="more" /></button> : null}
             </header>
             <div className={t.top}>
@@ -377,11 +393,12 @@ export default function MinutesPage({ initial, write = false, picks, mates, subs
                     ref={name} type="text" className={s.name} placeholder="Title" aria-label="Title" maxLength={100} value={now.title}
                     onChange={e => { const title = e.target.value; put(() => ({ title }), true) }} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }}
                   />
+                  <Marks part={PART_TOP} className={s.onName} />
                   <button type="button" className={`${f.choice} ${s.day}`} title="Date" aria-haspopup="dialog" onClick={e => choose(e, { label: 'Date', end: true, body: ({ close }) => <DayPick day={now.on} today={doc.today} from={null} pick={on => { close(true); put(() => ({ on })) }} /> })}>
                     <Icon name="date" /><span>{shortDay(now.on)}</span><Icon name="pick" />
                   </button>
                 </>
-              ) : <><h2>{title}</h2>{DAY.test(now.on) ? <span className={t.due} title={periodWords(now.on, now.on)}><Icon name="date" />{shortDay(now.on)}</span> : null}</>}
+              ) : <><h2>{title}<Marks part={PART_TOP} className={t.inName} /></h2>{DAY.test(now.on) ? <span className={t.due} title={periodWords(now.on, now.on)}><Icon name="date" />{shortDay(now.on)}</span> : null}</>}
             </div>
             {edit.gone ? <p className={s.asked}><Icon name="trash" /><q>These minutes were deleted.</q></p> : null}
             {reply?.decision === 'changes' && doc.status === 'draft' ? (

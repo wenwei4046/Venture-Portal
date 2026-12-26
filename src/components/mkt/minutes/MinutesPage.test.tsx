@@ -16,6 +16,8 @@ const acts = vi.hoisted(() => ({ writeMktMinutes: vi.fn(), finishMktMinutes: vi.
 vi.mock('@/lib/marketing/minutes-actions', () => acts)
 const taskActs = vi.hoisted(() => ({ deleteMktProject: vi.fn() }))
 vi.mock('@/lib/marketing/actions', () => taskActs)
+const talk = vi.hoisted(() => ({ writeMktTalk: vi.fn() }))
+vi.mock('@/lib/marketing/talk-actions', () => talk)
 const db = vi.hoisted(() => ({ rpc: vi.fn(), upload: vi.fn(), remove: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc, storage: { from: () => ({ upload: db.upload, remove: db.remove }) } }) }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
@@ -28,6 +30,7 @@ vi.mock('../library/Pick', () => ({ default: (p: NonNullable<typeof library.aske
 
 import { resetToast, useCurrentToast } from '@/components/hrv/toast'
 import { DropHost } from '../frame/Drop'
+import { forgetTalks } from '../talk/store'
 import { goneNow } from '../work/gone'
 import { useFresh } from '../work/fresh'
 import MinutesPage from './MinutesPage'
@@ -47,6 +50,8 @@ const KICK = 'MIN-2612-002'
 let rows: Row | null
 /** At which count each part was written last. */
 let touched: Record<string, number>
+/** What is said on them. */
+let threads: Row[]
 /** An id of its own each time: what the browser remembers of one is no other's. */
 let n = 0
 const partsOf = ({ vals, open: _, ...rest }: MinPatch) => [...Object.keys(rest).filter(k => ['title', 'on', 'writer', 'people'].includes(k)), ...Object.keys(vals ?? {}).map(k => `v:${k}`)]
@@ -97,9 +102,12 @@ const words = (name: string, what: string) => within(section(name)).queryAllByRo
 beforeEach(() => {
   n += 1
   touched = {}
+  threads = []
+  forgetTalks()
   vi.useFakeTimers({ now: SAMPLE_NOW, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => { f(0); return 0 })
-  for (const f of [...Object.values(acts), ...Object.values(taskActs), ...Object.values(db), ...Object.values(router)]) f.mockReset()
+  for (const f of [...Object.values(acts), ...Object.values(taskActs), ...Object.values(talk), ...Object.values(db), ...Object.values(router)]) f.mockReset()
+  talk.writeMktTalk.mockResolvedValue({ ok: true, talk: null })
   acts.writeMktMinutes.mockImplementation(write)
   acts.finishMktMinutes.mockImplementation(async (_id: string, _rev: number, pic: { name: string; wa: string } | null) => {
     const by = { name: 'Mei', staff: id('Mei'), at: '2026-12-24T17:05:00+08:00' }
@@ -107,7 +115,9 @@ beforeEach(() => {
     return { ok: true, code: String(rows.code), rev: rows.rev, status: rows.status }
   })
   for (const f of [acts.linkMktMinutes, acts.removeMktMinutes, taskActs.deleteMktProject]) f.mockResolvedValue({ ok: true })
-  db.rpc.mockImplementation(async (fn: string) => ({ data: fn === 'mkt_minutes_whole' ? rows : [], error: null }))
+  db.rpc.mockImplementation(async (fn: string, a?: { p_key?: string }) => ({
+    data: fn === 'mkt_minutes_whole' ? rows : fn === 'mkt_talk' ? { doc: { kind: 'minutes', id: `min-${n}`, code: a?.p_key, name: 'x' }, user: 'login', me: id('Mei'), people: [], threads } : [], error: null,
+  }))
   db.upload.mockResolvedValue({ error: null })
   db.remove.mockResolvedValue({ error: null })
   sessionStorage.clear()
@@ -431,8 +441,9 @@ describe('finished', () => {
   it('whoever may only look has no field, no list and no link to hand out', async () => {
     draw('MIN-2612-004', {}, NONE)
     expect([screen.queryByRole('textbox'), screen.queryByRole('button', { name: 'More' }), screen.queryByRole('button', { name: 'Send link' }), screen.queryByRole('button', { name: 'Link a task' })]).toEqual([null, null, null, null])
+    // Whoever may open them may say something on them.
     fireEvent.contextMenu(screen.getByText('MIN-2612-004'))
-    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Comment'])
     expect(screen.getByRole('link', { name: 'Hall 2 floor plan.pdf' })).toHaveAttribute('href', '/files/marketing/minutes/00000000-0000-4000-8000-000000000009/Hall 2 floor plan.pdf')
   })
 
@@ -529,9 +540,67 @@ describe('an action item made a task', () => {
   })
 })
 
+// Note 07: on a section, on one line of its list, on the very spot of a photo.
+describe('its comments', () => {
+  const said_ = (part: string, more: Row = {}): Row => ({
+    id: '0b5f1c3e-0000-4000-8000-000000000001', part, name: '', x: null, y: null, quote: null, gone: null, doneAt: null, doneBy: null, fresh: true,
+    says: [{ id: '0b5f1c3e-0000-4000-8000-000000000011', by: id('Jason'), who: 'Jason', mine: false, body: 'By Friday?', names: [], at: '2026-12-24T08:00:00Z' }], ...more,
+  })
+  const at = () => screen.getByRole('button', { name: 'Jason: By Friday?' }).closest<HTMLElement>('[data-part]')?.dataset.part
+  const lines = () => screen.getAllByRole('menuitem').map(x => x.textContent)
+
+  it('one on an action item stays with it wherever it stands, and on its section once it is gone', async () => {
+    threads = [said_('p:f|f1', { name: 'Shoot at the house' })]
+    draw()
+    await pass(0)
+    expect([at(), screen.getByRole('button', { name: 'Jason: By Friday?' }).closest('tr')?.dataset.name]).toEqual(['p:f|f1', 'Shoot at the house'])
+    await press(screen.getByRole('button', { name: '1 comment' }))
+    expect(within(screen.getByRole('dialog', { name: 'Comments' })).getByText('Shoot at the house')).toBeInTheDocument()
+    await press(within(section('Action items')).getByRole('button', { name: 'Remove row 2' }))
+    expect(at()).toBe('p:f')
+  })
+
+  it('read, it stands on the same line, and on a photo of theirs', async () => {
+    threads = [said_('p:d|00000000-0000-4000-8000-000000000001', { x: 0.5, y: 0.5 })]
+    draw('MIN-2612-003', {})
+    await pass(0)
+    expect(at()).toBe('p:d|00000000-0000-4000-8000-000000000001')
+    await press(screen.getByRole('button', { name: 'Headboard close-up.jpg' }))
+    expect(within(screen.getByRole('dialog', { name: 'Headboard close-up.jpg' })).getByRole('button', { name: 'Jason: By Friday?' })).toBeInTheDocument()
+  })
+
+  it('a right click on an item: Comment first, then what is the item’s own; what is sent says where', async () => {
+    draw(KICK, {})
+    await pass(0)
+    const item = screen.getByRole('row', { name: /^Script/ })
+    fireEvent.contextMenu(item)
+    expect(lines()).toEqual(['Comment', 'Make it a task'])
+    await press(screen.getByRole('menuitem', { name: 'Comment' }))
+    const box = screen.getByRole('dialog', { name: 'Comment' })
+    // The writer hears of it: theirs is the name it is said to.
+    const field_ = within(box).getByRole('textbox')
+    expect([within(box).getByText('Script').tagName, field_.getAttribute('placeholder')]).toEqual(['B', 'Comment to Rachel'])
+    type(field_, 'First cut by Friday?')
+    await act(async () => { fireEvent.keyDown(field_, { key: 'Enter' }) })
+    expect(talk.writeMktTalk).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ do: 'say', page: KICK, at: { part: 'p:f|f0', name: 'Script', x: null, y: null, quote: null } }))
+  })
+
+  it('new ones have none before they are kept', async () => {
+    drawNew()
+    fireEvent.contextMenu(screen.getByRole('heading', { name: /Budget/ }))
+    expect(lines()).not.toContain('Comment')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    type(field('Title'), 'Raya kickoff')
+    await pass(900)
+    fireEvent.contextMenu(screen.getByRole('heading', { name: /Budget/ }))
+    expect(lines()[0]).toBe('Comment')
+    expect(db.rpc).toHaveBeenCalledWith('mkt_talk', { p_key: 'MIN-2612-006' })
+  })
+})
+
 describe('photos and files', () => {
   const SHOOT = 'MIN-2612-003'
-  const shots = () => [...section('Reference').querySelectorAll<HTMLElement>('[data-photo]')].map(x => x.dataset.name)
+  const shots = () => [...section('Reference').querySelectorAll<HTMLElement>('[data-shot] > :first-child')].map(x => x.title)
   const add = async (from: 'Upload' | 'Library') => {
     await press(within(section('Reference')).getByRole('button', { name: 'Add photo to Reference' }))
     await press(screen.getByRole('menuitem', { name: from }))
