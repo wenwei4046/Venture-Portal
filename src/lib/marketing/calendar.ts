@@ -202,7 +202,7 @@ export interface CalFilter {
 
 export const ALL_LAYERS: Record<CalKind, boolean> = { post: true, due: true, meet: true, ads: true }
 
-export function passes(e: CalEvent, f: CalFilter): boolean {
+export function passes(e: Pick<CalEvent, 'kind' | 'sub' | 'people'>, f: CalFilter): boolean {
   return f.layers[e.kind] && (!f.subs.length || (!!e.sub && f.subs.includes(e.sub.id))) && (!f.who || e.people.includes(f.who))
 }
 

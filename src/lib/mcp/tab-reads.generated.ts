@@ -779,6 +779,8 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
   ],
   'mkt.calendar': [
     'mkt_board',
+    'mkt_calendar',
+    'mkt_campaign_list',
   ],
   'mkt.projects': [
     'audit_changes',

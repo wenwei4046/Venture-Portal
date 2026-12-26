@@ -6,7 +6,7 @@
 
 import { officeTime } from '../office-time'
 import { reportDays } from './ads'
-import { holidaysFromRow, indexBoard, isSeries, runsStages, waitsNow, type MktBoard, type MktHoliday, type MktProject } from './board'
+import { holidaysFromRow, indexBoard, isSeries, runsStages, waitsNow, type MktBoard, type MktHoliday, type MktProject, type MktSub } from './board'
 import { postState } from './calendar'
 import type { CampRow } from './campaigns'
 import { levelIds, type ApprLevel } from './flow'
@@ -113,6 +113,15 @@ const onLevels = (levels: readonly ApprLevel[]) => people(levels.flatMap(levelId
 /** Chinese New Year as everybody writes it, where a day has little room. */
 const shortName = (name: string) => name.replace(/Chinese New Year/i, 'CNY')
 
+/** What the days from one to another are called: a day's public holidays, then the companies' key dates. */
+export const namedDays = (read: Pick<CalendarRead, 'holidays' | 'keyDates'>, subs: readonly Pick<MktSub, 'id' | 'code' | 'name'>[], from: string, to: string): CalNamed[] => [
+  ...read.holidays.filter(h => h.day >= from && h.day <= to).map(h => ({ day: h.day, name: h.name, short: shortName(h.name), co: null })),
+  ...read.keyDates.flatMap(k => {
+    const sub = subs.find(s => s.id === k.sub)
+    return sub ? keyDateDays(k, from, to).map(day => ({ day, name: k.name, short: k.short ?? shortName(k.name), co: { code: sub.code, name: sub.name } })) : []
+  }),
+].sort((a, b) => a.day.localeCompare(b.day) || Number(!!a.co) - Number(!!b.co) || a.name.localeCompare(b.name))
+
 export interface CalInput {
   board: MktBoard
   read: CalendarRead
@@ -183,13 +192,7 @@ export function calendarWork({ board, read, camps, viewer, may, now, from, to }:
         ...taskMarks(board, ix),
       ].filter(m => at.has(m.key) && (inSpan(m.day) || m.at === 'late')),
       camps: camps.map(c => ({ key: c.id, co: c.co, name: c.name, from: c.from, until: c.until })),
-      named: [
-        ...read.holidays.filter(h => inSpan(h.day)).map(h => ({ day: h.day, name: h.name, short: shortName(h.name), co: null })),
-        ...read.keyDates.flatMap(k => {
-          const sub = ix.sub(k.sub)
-          return sub ? keyDateDays(k, from, to).map(day => ({ day, name: k.name, short: k.short ?? shortName(k.name), co: { code: sub.code, name: sub.name } })) : []
-        }),
-      ].sort((a, b) => a.day.localeCompare(b.day) || Number(!!a.co) - Number(!!b.co) || a.name.localeCompare(b.name)),
+      named: namedDays(read, board.subs, from, to),
     },
   }
 }

@@ -70,7 +70,7 @@ export async function saveMktCampaign(id: string, rev: number, patch: CampPatch 
 
 /** Linked to a task or to minutes, or that taken off. */
 export async function linkMktCampaign(campaign: string, kind: 'task' | 'minutes', id: string, on: boolean): Promise<CampAnswer> {
-  await requireAnyActionOn(['/marketing/campaigns/[id]', '/marketing/projects', '/marketing/projects/[id]'], ['marketing', 'create'], ['marketing', 'edit'])
+  await requireAnyActionOn(['/marketing/campaigns/[id]', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'])
   if (!isId(campaign)) return { ok: false, reason: GONE }
   if ((kind !== 'task' && kind !== 'minutes') || !isId(id)) return { ok: false, reason: 'That is not there any more.' }
   const { error } = await (await client()).rpc('mkt_campaign_link', { p_campaign: campaign, p_kind: kind, p_id: id, p_on: on === true })
@@ -82,7 +82,7 @@ export async function linkMktCampaign(campaign: string, kind: 'task' | 'minutes'
 /** Deleted by whoever made it, or a manager; put back within the hour (the page offers it for six seconds). `leaving`: asked on its
  * own page, which goes to the Work List and reads that afresh — drawn again here, it would say that there is no such page. */
 export async function deleteMktCampaign(id: string, leaving = false): Promise<CampAnswer> {
-  await requireAnyActionOn(['/marketing/campaigns/[id]', '/marketing/projects'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
+  await requireAnyActionOn(['/marketing/campaigns/[id]', '/marketing/projects', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(id)) return { ok: false, reason: GONE }
   const { error } = await (await client()).rpc('mkt_campaign_delete', { p_id: id })
   if (error) return { ok: false, reason: words(error, 'It could not be deleted. Please try again.') }
@@ -91,7 +91,7 @@ export async function deleteMktCampaign(id: string, leaving = false): Promise<Ca
 }
 
 export async function restoreMktCampaign(id: string): Promise<CampAnswer> {
-  await requireAnyActionOn('/marketing/projects', ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
+  await requireAnyActionOn(['/marketing/projects', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(id)) return { ok: false, reason: 'It can no longer be put back.' }
   const { error } = await (await client()).rpc('mkt_campaign_restore', { p_id: id })
   if (error) return { ok: false, reason: words(error, 'It could not be put back. Please try again.') }

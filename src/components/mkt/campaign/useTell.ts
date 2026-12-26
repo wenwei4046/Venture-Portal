@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef } from 'react'
 import { flash, FLASH_LONG } from '@/components/hrv/toast'
 
 export type Tell = (words: string, undo?: () => void) => void
+/** What did not reach the server, or came back from it as nothing at all. */
+export const UNSAVED = 'It could not be saved. Please try again.'
 
 /** Says what became of something at the foot of its page — or, where the page was left meanwhile (a photo on its way up, the
  * last words typed), in the shell, with the name of what it is about. */
