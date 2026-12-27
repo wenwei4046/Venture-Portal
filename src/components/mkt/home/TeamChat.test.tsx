@@ -109,6 +109,19 @@ describe('what goes with a message', () => {
     const said = screen.getAllByRole('link', { name: /CNY banner/ })
     expect(said.map(a => [a.textContent, a.getAttribute('href')])).toEqual([['CNY banner', '/marketing/projects/TSK-CAR-2612-014'], ['CNY bannerCarres · TSK-CAR-2612-015 · Done', '/marketing/projects/TSK-CAR-2612-015']])
   })
+  // Seen on the drawn page: with eight of them the lower ones stood out of sight, and the arrows went on there.
+  it('the line one walks to with the arrows is brought into view', async () => {
+    const seen: string[] = []
+    const was = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element, o?: unknown) { seen.push(`${this.textContent} ${(o as { block: string }).block}`) }
+    draw()
+    write('#cny')
+    await waitFor(() => expect(options()).toHaveLength(3))
+    fireEvent.keyDown(box(), { key: 'ArrowDown' })
+    fireEvent.keyDown(box(), { key: 'ArrowDown' })
+    Element.prototype.scrollIntoView = was
+    expect([seen.at(-1), screen.getByRole('option', { selected: true }).textContent, box().getAttribute('aria-activedescendant')]).toEqual(['cny-hero.jpgCarres nearest', 'cny-hero.jpgCarres', screen.getAllByRole('option')[2].id])
+  })
   it('by the paperclip: one kind, the newest of it at once; sent without a word', async () => {
     draw()
     write('Look')

@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import { initialOf } from '@/lib/marketing/shell'
 import { namesAt, putAt, type TalkPerson } from '@/lib/marketing/talk'
 import { thingAt, tokenOf, type ThingKind } from '@/lib/marketing/things'
@@ -57,6 +57,10 @@ export function useTyping({ words, put, field, people, me }: {
   })) } : thing && found.length ? { label: 'Attach', from: thing.from, lines: found.map(t => ({ key: tokenOf(t), as: () => `#${nameToType(t)}`, line: <ThingLine t={t} /> })) } : null
   const open = away ? null : offered
 
+  // Walked with the arrows, the line one is at is in view.
+  const lit = open ? `${id}${at}` : null
+  useEffect(() => { if (lit) document.getElementById(lit)?.scrollIntoView?.({ block: 'nearest' }) }, [lit])
+
   /** Where one goes on writing after a name was taken: behind it as it comes into the field, before the next key is heard. */
   const going = useRef<number | null>(null)
   useLayoutEffect(() => {
@@ -109,7 +113,7 @@ export function useTyping({ words, put, field, people, me }: {
       // Where one stood before the name was taken is told with the very key that took it.
       onSelect: e => { if (going.current === null) setCaret(e.currentTarget.selectionStart ?? 0) },
       'aria-autocomplete': 'list',
-      ...(open ? { 'aria-controls': id, 'aria-activedescendant': `${id}${at}` } : {}),
+      ...(lit ? { 'aria-controls': id, 'aria-activedescendant': lit } : {}),
     },
   }
 }

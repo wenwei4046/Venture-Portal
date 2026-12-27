@@ -54,15 +54,17 @@ function Mark({ t }: { t: Thing }) {
   return t.pic ? <img src={fileRoute('marketing', t.pic)} alt="" loading="lazy" draggable={false} /> : <Icon name={THING_ICON[t.k]} />
 }
 /** A line of the list, beside its name. */
-export const ThingLine = ({ t }: { t: Thing }) => <><i className={s.sign}><Mark t={t} /></i><span>{t.name}</span><small>{thingNote(t)}</small></>
+export const ThingLine = ({ t }: { t: Thing }) => <><i className={s.sign}><Mark t={t} /></i><span className={s.two}><b>{t.name}</b><small>{thingNote(t)}</small></span></>
 
 function Chip({ t }: { t: Thing }) {
   const href = thingHref(t)
-  return href ? <Link href={href} prefetch={false} className={s.chip} title={thingNote(t)}><Icon name={THING_ICON[t.k]} />{t.name}</Link> : <span className={s.gone}>{goneWords(t)}</span>
+  // Its sign goes to the next line with the first word, never without it.
+  const first = /^\S{0,12}/.exec(t.name)?.[0] ?? ''
+  return href ? <Link href={href} prefetch={false} className={s.chip} title={thingNote(t)}><span><Icon name={THING_ICON[t.k]} />{first}</span>{t.name.slice(first.length)}</Link> : <span className={s.gone}>{goneWords(t)}</span>
 }
 function Card({ t }: { t: Thing }) {
   const href = thingHref(t)
-  const inner = <><i className={s.sign}><Mark t={t} /></i><span><b>{t.gone ? goneWords(t) : t.name}</b>{t.gone ? null : <small>{thingNote(t)}</small>}</span></>
+  const inner = <><i className={s.sign}><Mark t={t} /></i><span className={s.two}><b>{t.gone ? goneWords(t) : t.name}</b>{t.gone ? null : <small>{thingNote(t)}</small>}</span></>
   return href ? <Link href={href} prefetch={false} className={s.card}>{inner}</Link> : <span className={`${s.card} ${s.gone}`}>{inner}</span>
 }
 

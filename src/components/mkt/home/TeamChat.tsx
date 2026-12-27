@@ -173,7 +173,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
       {canSpeak ? (
         <div className={s.write}>
           {lobby ? <button type="button" className={f.round} title="Stickers" aria-label="Stickers" aria-expanded={sticks} onClick={() => setSticks(v => !v)}><Icon name="paw" /></button> : null}
-          <button type="button" className={f.round} title="Attach" aria-label="Attach" aria-haspopup="menu" onClick={e => choose(e, { label: 'Attach', items: THINGS.map(x => ({ name: x.name, icon: THING_ICON[x.k], do: () => typing.attach(x.k) })) })}><Icon name="clip" /></button>
+          <button type="button" className={f.round} title="Attach" aria-label="Attach" aria-haspopup="menu" onClick={e => choose(e, { label: 'Attach', items: THINGS.map(x => ({ name: x.name, icon: THING_ICON[x.k], do: () => typing.attach(x.k) })) })}><Icon name="file" /></button>
           <input
             ref={box} type="text" placeholder="Say something" aria-label={lobby ? 'Say something' : `Message ${title}`} maxLength={CHAT_MAX} autoComplete="off" value={typed} onFocus={talk.mark}
             onKeyDown={e => {

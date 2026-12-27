@@ -299,7 +299,7 @@
 .sticks button { display: grid; place-items: center; height: 66px; border-radius: 14px; transition: background-color .15s; }
 .sticks button:hover { background: rgb(var(--mv-black) / .06); }
 /* Whom one names, while one types it; and their name where it stands. */
-.names { margin: 0 8px -8px; }
+.names { display: flex; flex-direction: column; min-height: 0; margin: 0 8px -8px; }
 .names > div { margin: 0; background: rgb(var(--mv-white) / .7); }
 .named { font-weight: 600; }
 .line:not(.mine) .named { color: var(--mv-run); }
