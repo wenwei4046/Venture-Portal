@@ -86,6 +86,8 @@ export interface DropList {
   add?: (typed: string, next: (list: DropList) => void) => void
   /** Which of its lines (`v`) a name typed is, where that is more than its very letters; '' — the name itself, whatever is found by it. */
   means?: (typed: string) => string | null
+  /** What going on without Enter takes, where that is not what Enter takes. */
+  late?: (typed: string) => void
   /** What is typed there is a name of its own before it is a search. */
   names?: boolean
   /** A window of its own in place of the list. */
@@ -327,16 +329,18 @@ function List({ list, by, at, close, next }: Open & Pick<DropApi, 'close' | 'nex
   const items = ((typed && list.all) || list.items || []).filter(o => !typed || o.always || typed.split(/\s+/).every(w => `${o.name} ${o.words ?? ''}`.toLowerCase().includes(w)))
   // Of a list that takes what is typed: the one that goes by that name, else the name itself — no search, where nothing is found
   // by it or there is little to look for.
-  const means = add && typed ? list.means?.(words) ?? null : null
-  const same = add && typed ? (list.items ?? []).find(o => (means === null ? o.name.toLowerCase() === typed : o.v === means)) : undefined
+  const means = typed ? list.means?.(words) ?? null : null
+  const same = typed && (add || list.means) ? (list.items ?? []).find(o => (means === null ? o.name.toLowerCase() === typed : o.v === means)) : undefined
   const first = list.names || means === ''
   const own: DropItem | null = add && typed && !same ? { name: `Add “${words}”`, icon: 'plus', do: to => { setQ(''); add(words, to) } } : null
   const meant = said ? null : same ? (same.off || isOn(same) ? null : same) : own && (first || !items.some(o => !o.off && !o.always)) ? own : null
   if (own) items.splice(first ? 0 : items.length, 0, own)
   // Written otherwise than any search finds it: there all the same.
   else if (same && !items.includes(same)) items.unshift(same)
+  // One ticks in it, and types names of one's own: Enter only ever puts on. Off goes what its line, or its own ×, is pressed for.
+  const putsOn = !!list.has && !!(add || list.means)
   useEffect(() => {
-    if (!list.body) left.current = meant && (() => (meant.do ? meant.do(() => undefined) : list.pick?.(meant.v ?? '')))
+    if (!list.body) left.current = meant && (() => (list.late ? list.late(words) : meant.do ? meant.do(() => undefined) : list.pick?.(meant.v ?? '')))
   })
 
   const press = (o: DropItem, byKey: boolean) => {
@@ -371,9 +375,16 @@ function List({ list, by, at, close, next }: Open & Pick<DropApi, 'close' | 'nex
       if (meant) press(meant, true)
       // The name of one that is on already: it stays on.
       else if (same && isOn(same)) list.has ? setQ('') : close(true)
+      else if (putsOn) {
+        // The first it finds that is not on — once: pressed again, those words had their answer.
+        const to = typed && !said ? items.find(o => !o.off && !isOn(o)) : undefined
+        if (to) press(to, true)
+        else if (add) setQ('')
+      }
       else e.currentTarget.querySelector<HTMLElement>('[data-opt]:not(:disabled)')?.click()
       return
     }
+    if (e.key === 'Enter' && putsOn && e.target instanceof HTMLElement && e.target.getAttribute('aria-checked') === 'true') return e.preventDefault()
     // A letter goes to the next line that begins with it, as in any list of the computer's own.
     if (!list.body && !list.find && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-opt]:not(:disabled)')]

@@ -300,7 +300,8 @@ describe('New Campaign', () => {
       find('AM9015')
       fireEvent.keyDown(screen.getByPlaceholderText('Product name'), { key: 'Enter' })
       fireEvent.keyDown(document, { key: 'Escape' })
-      expect(chips()).toEqual(['AM9015'])
+      // As it was written on the campaign before.
+      expect(chips()).toEqual(['am-9015'])
       await act(async () => closeNewCampaign())
       // On its Product page since.
       db.rpc.mockResolvedValue({ data: kit, error: null })
@@ -309,7 +310,7 @@ describe('New Campaign', () => {
       find('am9055')
       fireEvent.keyDown(screen.getByPlaceholderText('Search or type'), { key: 'Enter' })
       fireEvent.keyDown(document, { key: 'Escape' })
-      expect(chips()).toEqual(['AM9015', 'AM 9055'])
+      expect(chips()).toEqual(['am-9015', 'AM 9055'])
       await list()
       find('am 9015')
       fireEvent.keyDown(screen.getByPlaceholderText('Search or type'), { key: 'Enter' })
@@ -414,6 +415,126 @@ describe('New Campaign', () => {
       })
     })
 
+    // 2026-12-27, the second look at #1383: Enter still took products off, and a code or an earlier name was lost.
+    describe('typed: Enter never takes one off, and nothing typed is lost', () => {
+      const [POS, HC] = ['2990', 'HC'].map(c => campKitFromRow(sampleCampKit()).subs.find(x => x.code === c)!.id)
+      const wide = { ...sampleCampKit(), models: [
+        { ...mine, id: 'model:a', name: 'AM 9015' }, { ...mine, id: 'model:c', name: 'AM 9055' }, { ...mine, id: 'model:z', name: 'Zen' },
+        { sub: POS, id: 'model:t', name: 'TAMMAN', code: '7218', brand: 'Signature 7218', kind: 'SOFA' }, { sub: HC, id: 'model:h', name: 'Zed', kind: 'SOFA' }],
+        typed: [{ sub: CAR, name: 'Corner shelf' }, { sub: HC, name: 'Bench' }, { sub: CAR, name: 'Bench' }] }
+      const inp = () => screen.getByPlaceholderText('Search or type') as HTMLInputElement
+      const enter = () => fireEvent.keyDown(inp(), { key: 'Enter' })
+      const type = (v: string) => { find(v); enter() }
+      const rows = () => screen.getAllByRole('menuitemcheckbox')
+      const hint = () => !!within(screen.getByRole('menu', { name: 'Products' })).queryByRole('button', { name: 'Enter' })
+      const gone = async (el: HTMLElement) => { await act(async () => { fireEvent.pointerDown(el) }) }
+      const radio = (name: string) => within(box()).getByRole('radio', { name })
+      const start = async (sub?: string) => {
+        db.rpc.mockResolvedValue({ data: wide, error: null })
+        draw()
+        await open(sub ? { sub } : undefined)
+        await list()
+      }
+      it('pressed again on a name of one’s own, and in an empty field', async () => {
+        await start('CAR')
+        type('Lamp')
+        enter()
+        enter()
+        expect(chips()).toEqual(['Lamp'])
+        fireEvent.keyDown(document, { key: 'Escape' })
+        await list()
+        enter()
+        expect(chips()).toEqual(['Lamp'])
+      })
+      it('the beginning of the name of one that is on; found again, the next press picks nothing more', async () => {
+        await start('CAR')
+        type('am9015')
+        type('AM 90')
+        // The first it finds that is not on; the same words pressed again are answered already.
+        expect(chips()).toEqual(['AM 9015', 'AM 9055'])
+        enter()
+        type('AM 901')
+        expect(chips()).toEqual(['AM 9015', 'AM 9055', 'AM 901'])
+      })
+      it('by the keys on its line neither; a press on it, or Space, does', async () => {
+        await start('CAR')
+        type('am9015')
+        const line = rows()[0]
+        line.focus()
+        expect([line.textContent?.startsWith('AM 9015'), fireEvent.keyDown(line, { key: 'Enter' }), fireEvent.keyDown(line, { key: ' ' })]).toEqual([true, false, true])
+        await press(line)
+        expect(chips()).toEqual([])
+      })
+      it('its code is the product: with its hint, once, and gone on from', async () => {
+        await start('2990')
+        find('7218')
+        expect(hint()).toBe(true)
+        enter()
+        type('')
+        type('7218')
+        expect(chips()).toEqual(['TAMMAN'])
+        fireEvent.keyDown(document, { key: 'Escape' })
+        await press(within(box()).getByRole('button', { name: 'Remove TAMMAN' }))
+        await list()
+        find('72')
+        expect(hint()).toBe(false)
+        find('7218')
+        await gone(make())
+        expect(keptDraft('rachel')?.fields.products).toEqual([{ id: 'model:t', name: 'TAMMAN', cat: 'Sofa' }])
+      })
+      it('a name of an earlier campaign, written as one word', async () => {
+        await start('CAR')
+        find('cornershelf')
+        expect(hint()).toBe(true)
+        await gone(make())
+        await list()
+        type('corner-shelf')
+        expect(chips()).toEqual(['Corner shelf'])
+      })
+      it('with a hundred on, the name of one of them leaves it on', async () => {
+        const many = Array.from({ length: 101 }, (_, i) => ({ ...mine, id: `model:n${i}`, name: `N ${1000 + i}` }))
+        keepDraft('rachel', { id: 'x', sub: CAR, files: [], fields: { name: '', theme: '', kind: 'promotion', from: '', until: '', offers: [], products: many.slice(0, 100).map(m => ({ id: m.id, name: m.name })) } })
+        db.rpc.mockResolvedValue({ data: { ...wide, models: many }, error: null })
+        draw()
+        await open({ sub: 'CAR' })
+        await list()
+        for (const v of ['n1005', 'N 10', 'n1100', 'Lamp', '']) {
+          type(v)
+          expect([v, keptDraft('rachel')?.fields.products.length]).toEqual([v, 100])
+        }
+      })
+      it('a name one company alone has, gone on from by pressing another: it stays, as a name — and is the product of the one that has it', async () => {
+        for (const v of ['Tamman', '7218']) {
+          await start()
+          find(v)
+          await gone(radio('Houzs Century'))
+          await press(radio('Houzs Century'))
+          expect([v, chips(), whose()]).toEqual([v, [v], ['Houzs Century', 'Promotion']])
+          await press(radio('2990 Home'))
+          expect(chips()).toEqual(['TAMMAN'])
+          await act(async () => closeNewCampaign())
+          cleanup()
+          keepDraft('rachel', null)
+        }
+      })
+      it('…taken by Enter, or picked, it goes with its company: said, with a way back', async () => {
+        await start()
+        type('Tamman')
+        fireEvent.keyDown(document, { key: 'Escape' })
+        await press(radio('Houzs Century'))
+        expect([chips(), screen.getByRole('status').textContent]).toEqual([[], 'TAMMAN is not one of Houzs Century’sUndo'])
+        await press(screen.getByRole('button', { name: 'Undo' }))
+        expect([chips(), whose()]).toEqual([['TAMMAN'], ['2990 Home', 'Promotion']])
+      })
+      it('typed before on campaigns of two companies, it is one line', async () => {
+        const err = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+        await start()
+        find('ben')
+        expect([rows().map(r => r.querySelector('span')?.textContent), err.mock.calls.length]).toEqual([['Bench'], 0])
+        err.mockRestore()
+      })
+    })
+
     it('typed and gone on with, Create takes it along', async () => {
       db.rpc.mockResolvedValue({ data: { ...kit, models: [] }, error: null })
       draw()
@@ -486,7 +607,7 @@ describe('New Campaign', () => {
     expect(acts.createMktCampaign.mock.calls[0][0]).toMatchObject({ sub: 'cmi', task: 't1' })
     // One nobody knows: no other company is offered in its place.
     await open({ sub: 'gone', task: 't2' })
-    expect(cos()).toEqual([])
+    expect([cos(), within(box()).getByText('No campaign can be made for this task’s company').tagName]).toEqual([[], 'SPAN'])
   })
 
   it('from the Work List it stands where it belongs, told apart for a moment', async () => {

@@ -770,6 +770,12 @@ describe('what it is made for, not as it was', () => {
     await press(create())
     expect(screen.queryByRole('dialog', { name: 'New Task' })).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('TSK-HC-2612-020: Only a task of Carres goes with this campaign.')
+    // It stands until it is read.
+    vi.useFakeTimers()
+    await wait(60_000)
+    expect(screen.getByRole('status')).toHaveTextContent('Only a task of Carres')
+    await press(screen.getByRole('button', { name: 'OK' }))
+    expect(screen.queryByRole('status')).toBeNull()
   })
   it('a line sold with nothing left to start: what stood half typed is not made for it, and it is said', async () => {
     draw(<><PlainOpener2 /><SoldOpener /></>)

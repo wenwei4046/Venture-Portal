@@ -202,6 +202,8 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
     let refused = ''
     /** Made, and not linked to what it was made for. */
     const loose: string[] = []
+    /** Said nowhere else: it stands until somebody has read it. */
+    const read = (words: string) => say(words, () => undefined, 'OK', true)
     let left: string | null = null
     for (const t of all) {
       const from = fromOf(t.key, draft)
@@ -219,14 +221,15 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
     setSending(false)
     if (refused) {
       setDone(list)
-      say([...loose, refused].join(' '))
+      if (loose.length) read([...loose, refused].join(' '))
+      else say(refused)
       requestAnimationFrame(() => createBtn.current?.focus({ preventScroll: true }))
       return
     }
     made(left)
     // The first of them on top.
     onMade(Object.values(list))
-    if (loose.length) say(loose.join(' '))
+    if (loose.length) read(loose.join(' '))
   }
   const submit = () => {
     if (waits || !sheet) return

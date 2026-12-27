@@ -46,7 +46,8 @@ export default function Products({ products, put, kit, sub, onSub, most, can }: 
     const names = new Set(goods.map(g => fold(g.name)))
     const has = (key: string) => on.some(p => productKey(p) === key)
     // What is on it and on no list — typed, or gone from it since —, then the names typed on others.
-    const typed = [...on.filter(p => !p.id || !goods.some(g => g.id === p.id)), ...kit.typed.filter(t => (!of || t.sub === of) && !names.has(fold(t.name)) && !on.some(p => called(p, t))).map(t => ({ name: t.name }))]
+    const before = kit.typed.filter(t => (!of || t.sub === of) && !names.has(fold(t.name)) && !on.some(p => called(p, t)))
+    const typed = [...on.filter(p => !p.id || !goods.some(g => g.id === p.id)), ...before.filter((t, i) => before.findIndex(x => called(x, t)) === i).map(t => ({ name: t.name }))]
     const all: (CampProduct & Partial<Good>)[] = [...typed, ...goods]
     const rows = [...all.filter(p => has(productKey(p))), ...all.filter(p => !has(productKey(p)))]
     /** Its line: *All sofas* is one of each company's, until it is known whose. */
@@ -55,11 +56,13 @@ export default function Products({ products, put, kit, sub, onSub, most, can }: 
     const at = (ticked: readonly CampProduct[]): DropList => ({
       label: 'Products', find: true, hint: goods.length ? 'Search or type' : 'Product name', names: !goods.length, has: v => ticked.some(p => productKey(p) === v),
       add: ticked.length < CAMP_MAX_PRODUCTS ? (name, next) => next(list(take(name), of)) : undefined,
-      means: name => { const p = meantBy(name, goods, ticked); return p && lineOf(p) },
+      means: name => { const p = meantBy(name, goods, typed, ticked); return p && lineOf(p) },
+      // Gone on from before anybody said whose it is — by pressing a company, it may be —, it says nothing of that: it is a name, until then.
+      late: of ? undefined : name => { const p = meantBy(name, goods, typed, ticked); take(p && !p.id ? p.name : name) },
       items: rows.map(p => ({
         off: ticked.length >= CAMP_MAX_PRODUCTS && !ticked.some(x => productKey(x) === productKey(p)),
         v: lineOf(p), name: p.name, pic: (p.id && pics.get(p.id)) || undefined, icon: 'sofa',
-        note: [many && p.sub && co(p.sub), p.n && String(p.n), p.off && 'Off sale'].filter(Boolean).join(', ') || p.cat, words: [p.cat, p.brand, p.sub && co(p.sub), fold(p.name)].filter(Boolean).join(' '),
+        note: [many && p.sub && co(p.sub), p.n && String(p.n), p.off && 'Off sale'].filter(Boolean).join(', ') || p.cat, words: [p.cat, p.brand, p.code, p.sub && co(p.sub), fold(p.name)].filter(Boolean).join(' '),
         // The first that says whose it is: from then on the list is that company's.
         do: next => { const says = of ? undefined : p.sub; const on = flip(p, says); next(says ? list(on, says) : at(on)) },
       })),

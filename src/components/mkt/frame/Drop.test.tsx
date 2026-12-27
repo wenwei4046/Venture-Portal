@@ -405,6 +405,31 @@ describe('the one list', () => {
     })
   })
 
+  // 2026-12-27, the second look at #1383: only where names of one's own are typed and several are ticked does Enter put on alone.
+  it('Enter in a list that searches: where names are typed it never takes one off; in every other list it presses the first line', () => {
+    const [flip, add] = [vi.fn(), vi.fn()]
+    const enter = (value?: string) => {
+      const field = screen.getByRole('textbox')
+      if (value !== undefined) fireEvent.change(field, { target: { value } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+    }
+    const items = [{ v: 'a', name: 'Alpha', do: () => flip('a') }, { v: 'b', name: 'Beta', do: () => flip('b') }]
+    const has = (v: string) => v === 'a'
+    draw({ label: 'Names', find: true, add, has, items })
+    enter()
+    enter('alph')
+    expect([flip.mock.calls, add.mock.calls.length]).toEqual([[], 1])
+    cleanup()
+    draw({ label: 'Link a task', find: true, has, items })
+    enter()
+    expect(flip.mock.calls).toEqual([['a']])
+    cleanup()
+    const pick = vi.fn()
+    draw({ label: 'Bank', find: true, add, now: 'b', pick, items: [{ v: 'a', name: 'Alpha' }, { v: 'b', name: 'Beta' }] })
+    enter()
+    expect(pick.mock.calls).toEqual([['a']])
+  })
+
   it('a list of pages is links, a list of things to do runs them', () => {
     const run = vi.fn()
     draw({ label: 'New', items: [{ name: 'New Task', href: '/marketing/new' }, { name: 'Nudge', do: run }] })

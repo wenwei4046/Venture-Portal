@@ -56,7 +56,7 @@ function start(who: string, p: NewCampPreset): Draft {
   return { ...was, fields: { ...was.fields, ...(p.from && until ? { from: p.from, until } : {}) } }
 }
 
-function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset; kit: CampKit; say: (words: string) => void }) {
+function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset; kit: CampKit; say: ReturnType<typeof useSay>['say'] }) {
   const router = useRouter()
   const pathname = usePathname()
   const [draft, setDraft] = useState(() => start(who, preset))
@@ -74,12 +74,20 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
     return fields
   }
   const { sub } = draft
-  /** Its products are that company's: those it has none of by that name go, names typed go along. */
+  /** Its products are that company's: those it has none of by that name go, which is said, names typed go along. */
   const asked = useRef(preset.sub)
   const choose = (id: string) => {
     asked.current = undefined
     const { sub: was, fields } = live.current
-    if (id !== was) set({ ...live.current, sub: id, fields: { ...fields, products: forCompany(fields.products, shelfOf(kit, id)) } })
+    if (id === was) return
+    const { products, gone } = forCompany(fields.products, shelfOf(kit, id))
+    set({ ...live.current, sub: id, fields: { ...fields, products } })
+    if (!gone.length) return
+    say(`${gone[0].name}${gone.length > 1 ? ` and ${gone.length - 1} more are not` : ' is not one of'} ${of(id)?.name ?? ''}’s`, () => {
+      const now = live.current.fields
+      // What was put on since stays, but for what is the other company's.
+      set({ ...live.current, sub: was, fields: { ...now, products: [...fields.products, ...now.products.filter(p => !p.id && !products.includes(p))] } })
+    })
   }
   const of = (key: string) => [...kit.subs, ...kit.known].find(x => x.id === key || x.code === key.toUpperCase())
   // Opened for a company: it is chosen once the companies are read.
@@ -173,6 +181,7 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
           <button type="button" className={f.round} title="Close" aria-label="Close" onClick={close}><Icon name="x" /></button>
         </div>
         <div className={w.cos} role="radiogroup" aria-label="Company">
+          {kit.subs.length && !cos.length ? <span className={s.shut}>No campaign can be made for this task’s company</span> : null}
           {cos.map(c => (
             <button key={c.id} type="button" className={w.co} role="radio" aria-checked={sub === c.id} aria-label={c.name} title={c.name} disabled={!!busy} onClick={() => choose(c.id)}><CoMark co={c} /></button>
           ))}

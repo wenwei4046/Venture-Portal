@@ -190,8 +190,8 @@ export interface CampKit {
   /** Every company there is, those nothing new is offered for too: whose a task is that a campaign is made for. */
   known: { id: string; code: string; name: string }[]
   holidays: { day: string; name: string }[]
-  /** `face`: its photo's place in the portal's own bucket; `pic`: its address at the POS. `off`: off sale. */
-  models: { sub: string; id: string; name: string; kind: string; brand: string; pic: string | null; face: string | null; off: boolean }[]
+  /** `code`: where it says more than its name; `face`: its photo's place in the portal's own bucket; `pic`: its address at the POS. `off`: off sale. */
+  models: { sub: string; id: string; name: string; code: string; kind: string; brand: string; pic: string | null; face: string | null; off: boolean }[]
   /** Names typed on a company's campaigns before. */
   typed: { sub: string; name: string }[]
 }
@@ -202,7 +202,7 @@ export function campKitFromRow(v: unknown): CampKit {
   return {
     today: day(v.today), subs: cos(v.subs), known: cos(v.known),
     holidays: rowsOf(v.holidays).map(h => ({ day: day(h.day), name: str(h.name) })),
-    models: rowsOf(v.models).map(m => ({ sub: str(m.sub), id: str(m.id), name: str(m.name), kind: str(m.kind), brand: str(m.brand), pic: strOrNull(m.pic), face: strOrNull(m.face), off: m.off === true })),
+    models: rowsOf(v.models).map(m => ({ sub: str(m.sub), id: str(m.id), name: str(m.name), code: str(m.code), kind: str(m.kind), brand: str(m.brand), pic: strOrNull(m.pic), face: strOrNull(m.face), off: m.off === true })),
     typed: rowsOf(v.typed).map(t => ({ sub: str(t.sub), name: str(t.name) })),
   }
 }
@@ -215,7 +215,7 @@ const KIND: Record<string, [one: string, many: string]> = {
 export const sayKind = (k: string): [string, string] => KIND[k] ?? (w => [w.charAt(0).toUpperCase() + w.slice(1), `${w}${w.endsWith('s') ? '' : 's'}`])(k.toLowerCase().replace(/_/g, ' '))
 
 /** What can be picked: everything, a whole kind (and how many that is), or one product — those off sale last, and in no count. */
-export interface Good extends CampProduct { sub: string; n?: number; brand?: string; off?: boolean }
+export interface Good extends CampProduct { sub: string; n?: number; code?: string; brand?: string; off?: boolean }
 export function shelfOf(kit: CampKit, sub: string): Good[] {
   const own = kit.models.filter(m => m.sub === sub)
   const on = own.filter(m => !m.off)
@@ -223,7 +223,7 @@ export function shelfOf(kit: CampKit, sub: string): Good[] {
   return [
     ...(on.length ? [{ sub, id: 'all', name: 'All products', n: on.length }] : []),
     ...kinds.map(k => ({ sub, id: `all:${k}`, name: `All ${sayKind(k)[1]}`, n: on.filter(m => m.kind === k).length })),
-    ...[...on, ...own.filter(m => m.off)].map(m => ({ sub, id: m.id, name: m.name, ...(m.kind ? { cat: sayKind(m.kind)[0] } : {}), brand: m.brand, ...(m.off ? { off: true } : {}) })),
+    ...[...on, ...own.filter(m => m.off)].map(m => ({ sub, id: m.id, name: m.name, ...(m.kind ? { cat: sayKind(m.kind)[0] } : {}), brand: m.brand, ...(m.code ? { code: m.code } : {}), ...(m.off ? { off: true } : {}) })),
   ]
 }
 /** At most this many, each name of so many letters (`mkt_campaign_products`). */
