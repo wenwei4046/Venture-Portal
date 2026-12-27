@@ -1,13 +1,13 @@
 // What is typed in Submit claim and Submit payment (Marketing View v2, 2026-12-27 — note 12): one paper, from a blank one, a
-// draft or a request that was sent back. The amounts, the shares and what is still missing are lib/payment-requests' own rules
+// draft, a request that was sent back, or one that was sent and is edited. The amounts, the shares and what is still missing are lib/payment-requests' own rules
 // (the database asks them again); here is how Marketing's window asks for them. Pure.
 
 import {
-  amountOf, draftOf, draftPayload, draftPercent, draftShared, draftTotal, emptyDraft, emptyItem, emptyShare, percentOf, shareWho, submitProblem,
+  amountOf, draftOf, draftPayload, draftPercent, draftShared, draftTotal, emptyDraft, emptyItem, emptyShare, mayEdit, percentOf, shareWho, submitProblem,
   type AttachPayload, type DraftItem, type PaymentRequest, type RequestContext, type RequestDraft, type RequestKind, type SavePayload, type UploadedFile,
 } from '../payment-requests/model'
 import { formatMoney, formatMoneyBare } from '../utils'
-import { attachedWords, backBy, last4, plainNo, spacedNo, toSender, type AttachOption, type PaidBefore } from './claims'
+import { attachedWords, backBy, last4, plainNo, shownNo, spacedNo, toSender, type AttachOption, type PaidBefore } from './claims'
 
 /** A file on the paper. */
 export interface PaperFile {
@@ -40,6 +40,8 @@ export interface Paper {
   seen: string | null
   /** It was sent back: by whom, and why. */
   back: { by: string; why: string } | null
+  /** It was sent, and is edited: the edit's own id — one press, one edit. */
+  edit?: string
 }
 
 type Into = Pick<RequestDraft, 'salary' | 'bank' | 'accountNo'>
@@ -54,16 +56,21 @@ export function blankPaper(kind: RequestKind, id: string): Paper {
 export const filesOf = (r: PaymentRequest, src: (path: string) => string): PaperFile[] =>
   r.files.map(f => ({ key: f.id, name: f.name, type: f.contentType ?? '', size: f.size, src: f.path ? src(f.path) : '', path: f.path ?? undefined, filed: true }))
 
-/** A draft, or a request that was sent back, on the paper again. */
-export function paperOf(r: PaymentRequest, src: (path: string) => string): Paper {
+/** A draft, or a request that was sent back, on the paper again; one that was sent, to be edited, with that edit's own id. */
+export function paperOf(r: PaymentRequest, src: (path: string) => string, edit?: string): Paper {
   const d = draftOf(r)
   const a = r.attached
   return {
     id: r.id, no: r.requestNo, seen: r.updatedAt,
-    draft: { ...d, bears: d.bears ?? 'own', accountNo: r.kind === 'direct_pay' ? spacedNo(d.accountNo) : d.accountNo },
+    // Each figure as it stands once its field is left: "1,425.00".
+    draft: {
+      ...d, bears: d.bears ?? 'own', accountNo: r.kind === 'direct_pay' ? spacedNo(d.accountNo) : d.accountNo,
+      items: d.items.map(i => ({ ...i, amount: leftRm(i.amount) })), shares: d.by === 'percent' ? d.shares : d.shares.map(x => ({ ...x, amount: leftRm(x.amount) })),
+    },
     attach: a ? { kind: a.kind, id: a.id, name: a.name, co: a.co, sub: attachedWords(a) } : r.unattached ? { kind: 'none' } : null,
     files: filesOf(r, src),
     back: r.status === 'rejected' ? { by: backBy(r), why: r.rejectReason ?? '' } : null,
+    ...(edit && mayEdit(r) ? { edit } : {}),
   }
 }
 
@@ -92,7 +99,7 @@ const arrived = (p: Paper): UploadedFile[] => p.files.flatMap(f => (f.path ? [{ 
 export function paperPayload(p: Paper): SavePayload | null {
   const said = draftPayload(asRead(p.draft), arrived(p), [])
   // One the request has whose place is not known here cannot be named: then none is taken off.
-  return said && { ...said, filesAll: p.files.every(f => f.path || !f.filed), attach: attachPayload(p.attach), id: p.id, ...(p.seen ? { seen: p.seen } : {}) }
+  return said && { ...said, filesAll: p.files.every(f => f.path || !f.filed), attach: attachPayload(p.attach), id: p.id, ...(p.seen ? { seen: p.seen } : {}), ...(p.edit ? { edit: p.edit } : {}) }
 }
 
 /** What stands on it, to tell whether all of it is kept: a file by its place in the bucket, or that it is not there yet. */
@@ -196,7 +203,7 @@ export function missing(p: Paper, ctx: RequestContext | null): Miss | null {
  * elsewhere, whoever and whichever account it was made for. */
 export function claimAccount(d: RequestDraft, ctx: RequestContext | null): { name: string; account: string } {
   const who = d.payToName
-  if (d.salary === false) return { name: who ?? 'Another account', account: [d.bank.trim(), last4(d.accountNo)].filter(Boolean).join(' ') }
+  if (d.salary === false) return { name: who ?? 'Another account', account: [d.bank.trim(), shownNo(d.accountNo)].filter(Boolean).join(' ') }
   if (who !== null) return { name: who || '–', account: 'Salary account' }
   const own = ctx?.salaryAccount
   return { name: 'My account', account: own ? `${own.bank} •••• ${own.last4}` : 'None with HR yet' }

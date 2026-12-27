@@ -12,7 +12,7 @@ import { f2, plural, rm } from '@/lib/fin-app/page-model'
 import { combineTag } from '@/lib/payment-requests/model'
 import { VoucherDrawer } from '../../_components/VoucherDrawer'
 import type { PaymentRequestsRead } from '../_lib/requests-read'
-import { ALL_CARD, requestCards, requestHero, rowsOf, stageChip, tickable, whyNot, type PaymentRequestRow } from '../_lib/requests-model'
+import { ALL_CARD, editedTag, requestCards, requestHero, rowsOf, stageChip, tickable, tickedAt, whyNot, type PaymentRequestRow } from '../_lib/requests-model'
 import { RequestDrawer } from './RequestDrawer'
 import { useRequestPvs } from './use-request-pvs'
 import { FundSheet, RaiseSheet, RejectRequestSheet, RejectRequestsSheet, ReturnClaimSheet, SendBackSheet, type RaiseTarget } from './RequestSheets'
@@ -26,7 +26,7 @@ import { FundSheet, RaiseSheet, RejectRequestSheet, RejectRequestsSheet, ReturnC
 export const COLUMNS: FinColumn<PaymentRequestRow>[] = [
   { key: 'sent', label: 'Sent', kind: 'date', width: 112, value: (r) => r.sent, text: (r) => (r.sent ? fd(r.sent) : '—') },
   { key: 'name', label: 'From', kind: 'name', fixed: true, width: 170, min: 120, value: (r) => r.from.toLowerCase(), text: (r) => r.from },
-  { key: 'desc', label: 'What', kind: 'desc', fixed: true, width: 220, min: 120, value: (r) => r.what.toLowerCase(), text: (r) => r.what },
+  { key: 'desc', label: 'What', kind: 'desc', fixed: true, width: 220, min: 120, value: (r) => r.what.toLowerCase(), text: (r) => r.what, tag: editedTag },
   { key: 'dept', label: 'Department', kind: 'text', width: 140, value: (r) => r.department.toLowerCase(), text: (r) => r.department },
   { key: 'payTo', label: 'Pay to', kind: 'text', width: 220, value: (r) => r.payTo, text: (r) => r.payTo },
   { key: 'whoPays', label: 'Who pays', kind: 'text', width: 160, value: (r) => r.whoPays.toLowerCase(), text: (r) => r.whoPays },
@@ -49,12 +49,13 @@ export default function RequestsHub({ data }: { data: PaymentRequestsRead }) {
   const [sending, setSending] = useState<PayrollRequestLine | null>(null)
   const [raising, setRaising] = useState<RaiseTarget | null>(null)
   const [returning, setReturning] = useState<{ id: string; label: string; sub: string } | null>(null)
-  const [rejecting, setRejecting] = useState<{ id: string; label: string; sub: string } | null>(null)
+  const [rejecting, setRejecting] = useState<{ id: string; label: string; sub: string; seen: string } | null>(null)
   // Create PV's refusal, said in the drawer of the row it was asked from.
   const [pvError, setPvError] = useState<string | null>(null)
-  // Several at once: the ticked rows, and the ones a Reject… sends back.
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [rejectingMany, setRejectingMany] = useState<Array<{ id: string; label: string }> | null>(null)
+  // Several at once: the ticked rows, each at the version it was read, and the ones a Reject… sends back.
+  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map())
+  const isTicked = (r: PaymentRequestRow) => selected.get(r.key) === tickedAt(r)
+  const [rejectingMany, setRejectingMany] = useState<Array<{ id: string; label: string; seen: string }> | null>(null)
 
   // The card a link or a refresh lands on (?card=), once the cards are known; then kept in the URL as it changes.
   useEffect(() => {
@@ -85,15 +86,16 @@ export default function RequestsHub({ data }: { data: PaymentRequestsRead }) {
     today: data.today,
     onMadeOne: (made) => {
       setOpen(null)
-      setSelected(new Set())
+      setSelected(new Map())
       router.refresh()
       setVoucher(made.id)
     },
     onMadeMany: () => {
-      setSelected(new Set())
+      setSelected(new Map())
       setOpen(null)
       router.refresh()
     },
+    onStale: () => router.refresh(),
   })
   const createRequestPv = async (r: PaymentRequestRow) => {
     if (!r.request) return
@@ -112,19 +114,19 @@ export default function RequestsHub({ data }: { data: PaymentRequestsRead }) {
   }, [data.rows, staffRequests])
 
   const acts = data.can.pay || data.can.sendBack
-  const ticked = shown.filter((r) => selected.has(r.key) && tickable(r))
+  const ticked = shown.filter((r) => isTicked(r) && tickable(r))
   const tickedSum = ticked.reduce((t, r) => t + r.amount, 0)
   const toggle = (r: PaymentRequestRow) => {
     if (!tickable(r)) return flash(whyNot(r))
     setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(r.key)) next.delete(r.key)
-      else next.add(r.key)
+      const next = new Map(prev)
+      if (next.get(r.key) === tickedAt(r)) next.delete(r.key)
+      else next.set(r.key, tickedAt(r))
       return next
     })
   }
   const toggleAll = (rows: PaymentRequestRow[]) =>
-    setSelected((prev) => (rows.length > 0 && rows.every((r) => prev.has(r.key)) ? new Set() : new Set(rows.map((r) => r.key))))
+    setSelected((prev) => (rows.length > 0 && rows.every((r) => prev.get(r.key) === tickedAt(r)) ? new Map() : new Map(rows.map((r) => [r.key, tickedAt(r)]))))
 
   // Create PV for the ticked: one payee's in today's Create PV window; several payees' in Create payments — each PV's
   // requests read again first, the payee's others with no PV yet put in with them.
@@ -140,7 +142,7 @@ export default function RequestsHub({ data }: { data: PaymentRequestsRead }) {
     createPv: (r: PaymentRequestRow) => setRaising({ id: r.id, label: r.from, value: f2(r.amount) }),
     returnToHr: (r: PaymentRequestRow) => setReturning({ id: r.id, label: r.from, sub: [r.ref, rm(r.amount)].filter(Boolean).join(' · ') }),
     openVoucher: (id: string) => setVoucher(id),
-    rejectRequest: (r: PaymentRequestRow) => setRejecting({ id: r.id, label: r.ref || r.from, sub: [r.from, rm(r.amount)].join(' · ') }),
+    rejectRequest: (r: PaymentRequestRow) => setRejecting({ id: r.id, label: r.ref || r.from, sub: [r.from, rm(r.amount)].join(' · '), seen: tickedAt(r) }),
     createRequestPv: (r: PaymentRequestRow) => void createRequestPv(r),
   }
   const waiting = (r: PaymentRequestRow) => r.stage === 'finance'
@@ -197,7 +199,7 @@ export default function RequestsHub({ data }: { data: PaymentRequestsRead }) {
           active={active.key}
           onSelect={(k) => {
             setCard(k)
-            setSelected(new Set())
+            setSelected(new Map())
           }}
         />
         <FinTable
@@ -214,7 +216,7 @@ export default function RequestsHub({ data }: { data: PaymentRequestsRead }) {
           emptyText={data.rows.length === 0 ? 'Nothing is waiting for Finance.' : 'No requests here.'}
           canSetDefault={data.canSetDefault}
           defaultShown={DEFAULT_SHOWN}
-          select={acts ? { on: true, boxOnly: true, isSelected: (r) => selected.has(r.key), canSelect: tickable, onToggle: toggle, onToggleAll: toggleAll } : null}
+          select={acts ? { on: true, boxOnly: true, halfDone: true, isSelected: isTicked, canSelect: tickable, onToggle: toggle, onToggleAll: toggleAll } : null}
           tools={
             acts ? (
               <TickTools ticked={ticked.length} text={`${ticked.length} selected · ${rm(tickedSum)}`} idle="Tick requests to act on several">
@@ -223,7 +225,7 @@ export default function RequestsHub({ data }: { data: PaymentRequestsRead }) {
                     kind="danger"
                     disabled={ticked.length === 0 || opening}
                     aria-label="Reject the ticked"
-                    onClick={() => setRejectingMany(ticked.map((r) => ({ id: r.id, label: r.ref ? `${r.from} (${r.ref})` : r.from })))}
+                    onClick={() => setRejectingMany(ticked.map((r) => ({ id: r.id, label: r.ref ? `${r.from} (${r.ref})` : r.from, seen: tickedAt(r) })))}
                   >
                     Reject
                   </TickButton>
@@ -282,6 +284,7 @@ export default function RequestsHub({ data }: { data: PaymentRequestsRead }) {
       <RejectRequestSheet
         request={rejecting}
         onClose={() => setRejecting(null)}
+        onStale={() => router.refresh()}
         onDone={() => {
           setRejecting(null)
           done('Rejected — back with the requester')
@@ -294,7 +297,7 @@ export default function RequestsHub({ data }: { data: PaymentRequestsRead }) {
         onPartly={() => router.refresh()}
         onDone={(n) => {
           setRejectingMany(null)
-          setSelected(new Set())
+          setSelected(new Map())
           done(`${plural(n, 'request', 'requests')} rejected — back with ${n === 1 ? 'the requester' : 'their requesters'}`)
         }}
       />

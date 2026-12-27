@@ -310,6 +310,13 @@ describe('what is hidden', () => {
       .toEqual({ a: [{ nric: '[hidden]', bankAccountNo: '••••8901', bank_account_no_2: null, link_code: '[hidden]' }], remark: 'IC [hidden] ok' })
   })
 
+  // 2026-12-27: whoever sent a payment request, and whoever approves it, reads its account whole on the page. Their AI does not.
+  it('leaves of a payment request’s account the last four, in what an edit kept as well; what comes masked stays as it is', () => {
+    const paid = (no: string | null) => ({ payeeName: 'Bright Print', payeeBank: 'CIMB Bank', payeeAccount: no })
+    expect(hidePrivate({ requests: [{ ...paid('8001 2345 67'), edits: [{ accountChanged: true, was: paid('8001234567'), now: paid('8001234599') }] }, paid('•••• 7731'), paid(null)] }))
+      .toEqual({ requests: [{ ...paid('••••4567'), edits: [{ accountChanged: true, was: paid('••••4567'), now: paid('••••4599') }] }, paid('•••• 7731'), paid(null)] })
+  })
+
   it('knows an NRIC typed without its dashes, and leaves phones, ids and document numbers alone', () => {
     expect(hideInText('Pay ALI BIN ABU 900101145555 (Jan)')).toBe('Pay ALI BIN ABU [hidden] (Jan)')
     for (const said of ['601112345678', '60123456789', 'HV-PV-202612-0914', '120212345678901234', '202612251430', 'a6196308-b17a-4fa2-a408-298ae132a083', '512345678901'])

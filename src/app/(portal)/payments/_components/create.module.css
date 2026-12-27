@@ -81,3 +81,20 @@
 .splitWho { font-size: 13px; color: var(--ds-ink); overflow-wrap: anywhere; }
 .splitSub { font-family: var(--font-mono), 'Chivo Mono', monospace; font-size: 11px; color: rgb(var(--hvs-muted)); }
 .splitDone { font-size: 12px; color: rgb(var(--hvs-muted)); white-space: nowrap; }
+
+/* Create PV on a request edited after it was sent (2026-12-27): what it was → what it is, before anything is paid on it. */
+.edits { background: rgb(var(--fv-peach)); border-radius: 12px; }
+.edit { padding: 10px 14px; border-top: 1px solid var(--ds-border); }
+.edit:first-child { border-top: 0; }
+.edit p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 0; font-size: 12.5px; color: var(--ds-ink); }
+.edit p b { font-weight: 600; }
+.edit p span { font-family: var(--font-mono), 'Chivo Mono', monospace; font-size: 11px; color: rgb(var(--hvs-muted)); }
+.edit dl { margin: 6px 0 0; }
+.edit dl > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; padding: 2px 0; font-size: 12.5px; }
+.edit dt { color: rgb(var(--hvs-muted)); }
+.edit dd { margin: 0; color: var(--ds-ink); overflow-wrap: anywhere; }
+.edit dd span { display: inline-block; } /* the line breaks between what it was and what it is, not inside a sum */
+
+/* A PV that pays something else than was asked for: its yes. */
+.instead { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.4; color: var(--ds-danger); cursor: pointer; }
+.instead input { flex: none; width: 15px; height: 15px; margin: 2px 0 0; accent-color: var(--ds-accent); cursor: pointer; }

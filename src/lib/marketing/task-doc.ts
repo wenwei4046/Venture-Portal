@@ -277,7 +277,8 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
   const waits = sent ? waitsNow(cur) : cur?.owner ? [cur.owner] : []
   const looks = v.as ? v.as.staff : v.me
   const why = act && act !== 'wait' ? '' : whyNot({
-    still: p.status === 'paused' ? PAUSED : p.startsOn && page.today && p.startsOn > page.today ? `Opens ${shortDay(p.startsOn)}` : '',
+    // A run before its day has nothing to wait for: the page says itself when it opens.
+    still: p.status === 'paused' ? PAUSED : '',
     as: looks && waits.includes(looks) ? v.as?.name : null, mine: !!looks && waits.includes(looks), every: cur?.levels[cur.apprIdx]?.rule === 'all',
     next: !open ? null : sent ? 'yes' : cur.status === 'todo' ? 'accept' : cur.status === 'accepted' && !cur.startedAt ? 'start' : 'work',
     who: waitedFor(page, names, waits, sent ? picsLeft(page, cur) : ''),

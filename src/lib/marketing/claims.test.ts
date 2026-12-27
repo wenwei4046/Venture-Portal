@@ -6,7 +6,7 @@ import { parseRequests, type PaymentRequest } from '../payment-requests/model'
 import { boardFromRow } from './board'
 import { campaignsFromRow } from './campaigns'
 import {
-  attachedWords, attachOptions, backBy, causeOf, daySpan, firstMonth, groupsOf, isOtherAccount, kinOf, last4, monthCosts, monthYear, paidBefore, paidTo, senderOf, sentIn, spacedNo, standOf,
+  attachedWords, attachOptions, backBy, causeOf, daySpan, firstMonth, groupsOf, isOtherAccount, kinOf, last4, monthCosts, monthYear, paidBefore, paidTo, senderOf, sentIn, shownNo, spacedNo, standOf,
   stepMonth, sumOf, toSender, trailOf, twinOf, type Names,
 } from './claims'
 import { calledBy } from './work-list'
@@ -85,6 +85,7 @@ describe('who, and to whom', () => {
     expect([paidTo(other, names), toSender(other), toSender(by('PRQ-2612-0019'))]).toEqual(['Loke Kai Yee', false, true])
   })
   it('an account in fours, or its last four', () => {
+    expect([shownNo('8001234567'), shownNo('•••• 4567'), shownNo(''), shownNo(null)]).toEqual(['8001 2345 67', '•••• 4567', '', ''])
     expect([spacedNo('8001234567'), spacedNo('8001 2345 67'), last4('8001 2345 67'), last4('•••• 4821'), last4(''), last4(null)]).toEqual(['8001 2345 67', '8001 2345 67', '•••• 4567', '•••• 4821', '', ''])
   })
 })
@@ -103,7 +104,7 @@ describe('warned of, and let through', () => {
     expect(twinOf(all, { ...own, by: sampleStaff('Aina') })?.requestNo).toBe('PRQ-2612-0019')
   })
   it('another account than this payee had: whole where one typed it, by its last four where that is all one sees', () => {
-    const [mine, theirs] = [parseRequests(sampleMine()), all.filter(r => !r.mine)]
+    const [mine, theirs] = [parseRequests(sampleMine()), all.filter(r => !r.mine).map(r => ({ ...r, payeeAccount: last4(r.payeeAccount) }))]
     expect([isOtherAccount(mine, 'new', 'Grand Hall Events', '2126 4500 1188'), isOtherAccount(mine, 'new', 'grand hall events', '2126 4500 1180'), isOtherAccount(mine, 'new', 'Nobody yet', '2126 4500 1180')]).toEqual([false, true, false])
     expect([isOtherAccount(theirs, 'new', 'Bright Print', '9999 9999 4567'), isOtherAccount(theirs, 'new', 'Bright Print', '9999 9999 4560'), isOtherAccount(theirs, 'new', 'Bright Print', '99')]).toEqual([false, true, false])
   })

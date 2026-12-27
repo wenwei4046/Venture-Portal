@@ -134,7 +134,7 @@ describe('no button: what it waits for', () => {
     expect([asks([{ ids: [M, S], rule: 'any' }]), asks([{ ids: [M, S], rule: 'all' }]), asks([{ ids: ['pic'], rule: 'any' }])]).toEqual(['With Mei or Siti to approve', 'With Mei and Siti to approve', 'With Kelvin (PIC) to approve'])
   })
   it('stands still: paused, before its day, not planned, its minutes with the PIC', () => {
-    expect([on(at(TAGS, 'Rachel', r => { (r.project as Raw).status = 'paused' })), on(at(TAGS, 'Rachel', r => { (r.project as Raw).startsOn = '2027-01-05' }))]).toEqual(['Paused', 'Opens 5 Jan'])
+    expect([on(at(TAGS, 'Rachel', r => { (r.project as Raw).status = 'paused' })), on(at(TAGS, 'Rachel', r => { (r.project as Raw).startsOn = '2027-01-05' }))]).toEqual(['Paused', ''])
     const first = (edit: (p: Raw) => void) => at(BACKDROP, 'Rachel', r => edit(r.project as Raw)).stages[0].why
     expect(first(p => { Object.assign(p, { kind: 'deliverable', status: 'planning' }) })).toBe('Not planned yet')
     expect([first(p => { p.picMinutes = { status: 'waiting_pic', pic: 'Kelvin Tan' } }), first(p => { p.picMinutes = { status: 'minutes', pic: 'Kelvin Tan' } })]).toEqual(['With Kelvin (PIC) to approve', 'Starts after the minutes'])

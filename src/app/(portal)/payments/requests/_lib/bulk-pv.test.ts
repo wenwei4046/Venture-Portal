@@ -9,7 +9,7 @@ const raw = (over: Record<string, unknown> = {}) => ({
   id: 'r1', requestNo: 'PRQ-2610-0001', status: 'with_finance', kind: 'claim', mine: false, requesterName: 'KHO WEI JIE',
   departmentId: 'mk', departmentName: 'Marketing', pool: 'dept_pool_marketing', payToSalary: true, payeeName: 'KHO WEI JIE',
   payeeBank: 'Hong Leong Bank', payeeAccount: '•••• 4821', description: 'Claude · Oct', total: '453.79',
-  submittedAt: '2026-10-29T02:00:00Z', items: [{ id: 'i1', description: 'Claude · Oct', amount: 453.79 }], shares: [],
+  submittedAt: '2026-10-29T02:00:00Z', updatedAt: '2026-10-29T02:00:00Z', items: [{ id: 'i1', description: 'Claude · Oct', amount: 453.79 }], shares: [],
   files: [{ id: 'f1', kind: 'receipt', name: 'Receipt.pdf', contentType: 'application/pdf', size: 900 }],
   ...over,
 })
@@ -58,6 +58,7 @@ describe('the form each voucher is saved with', () => {
       'source_rows[0][amount]': '324.91', 'source_rows[0][account_code]': '9087', 'source_rows[0][description]': 'Notion · Aug + Sep',
       source_pool: 'dept_pool_marketing', attachment_count: '0', payment_request_ids: '["r3"]',
       payment_request_bill: JSON.stringify([{ share: 's1', billBack: true, category: '9087' }]),
+      payment_request_seen: '{"r3":"2026-10-29T02:00:00Z"}',
     })
     expect(fd.get('submit')).toBeNull()
   })
