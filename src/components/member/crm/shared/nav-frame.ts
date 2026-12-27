@@ -17,7 +17,7 @@ export const SALES_NAV = ["tab", "chat", "profSub", "cInfo", "insList", "insInfo
   "pick", "tp", "celebrate", "qOpen"] as const;
 export const PANEL_NAV = ["tab", "lead", "pInfo", "pForm", "pBook", "calInfo", "cLs", "asSec", "hlOpen", "ftsOpen", "tplOpen", "tplEd",
   "adEd", "ftEd", "att", "ovSheet", "sendFor", "mvFor", "viewAs", "pcOpen", "nfOpen", "roomsOpen", "rmEdit", "cpSheet", "crSheet", "reSheet",
-  "pPick", "bpSheet", "applyPick", "ftx", "rmDel", "rmTP", "ovAds", "ovUp", "ovAct", "inbSheet", "inbSearch", "pLabel"] as const;
+  "pPick", "bpSheet", "applyPick", "ftx", "rmDel", "rmTP", "ovAds", "ovUp", "ovAct", "ovAll", "inbSheet", "inbSearch", "pLabel"] as const;
 /** Fields named like a layer that are not one (nav-frame.test.ts reads this), each with why Back does not step over it. */
 export const NOT_LAYERS: Record<string, string> = {
   cTeamsOpen: "the Team calendar's summary card folded or open — a fold on the page, not a layer over it",

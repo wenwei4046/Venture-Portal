@@ -22,7 +22,8 @@ interface Aim { href: string; held: boolean }
 export function useOnItsWay(here: string, another: (from: URL, to: URL) => boolean): string | null {
   // Set in a transition begun inside the router's own, so React keeps it until that one is on the screen (as NavProgress does).
   const [aim, setAim] = useOptimistic<Aim | null>(null)
-  const [shown, setShown] = useState<Aim | null>(null)
+  /** How long this one has been on its way, where that says something of it. */
+  const [late, setLate] = useState<{ aim: Aim; how: 'slow' | 'never' } | null>(null)
   const now = useRef({ here, another })
   now.current = { here, another }
   useEffect(() => onNavigationStart(nav => {
@@ -34,14 +35,15 @@ export function useOnItsWay(here: string, another: (from: URL, to: URL) => boole
     startTransition(() => setAim(next))
   }), [setAim])
   useEffect(() => {
-    if (!aim) return setShown(null)
-    const come = aim.held ? setTimeout(() => setShown(aim), DRAWN_MS) : null
-    const stall = setTimeout(() => setShown({ ...aim, href: '' }), STALL_MS)
+    if (!aim) return
+    const come = aim.held ? setTimeout(() => setLate({ aim, how: 'slow' }), DRAWN_MS) : null
+    const stall = setTimeout(() => setLate({ aim, how: 'never' }), STALL_MS)
     return () => {
       if (come) clearTimeout(come)
       clearTimeout(stall)
     }
   }, [aim])
-  if (!aim || shown?.href === '') return null
-  return !aim.held || shown === aim ? aim.href : null
+  const how = late?.aim === aim ? late?.how : undefined
+  if (!aim || how === 'never') return null
+  return !aim.held || how ? aim.href : null
 }

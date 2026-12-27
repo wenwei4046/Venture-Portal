@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // Products' reads (2026-12-27): 2990's orders that did not come are told apart — not this person's to see, or not read.
 
 vi.mock('server-only', () => ({}))
+// Nobody the rows are kept for (performance-kept.test.ts): each time they are asked for.
+vi.mock('@/lib/auth', () => ({ getUser: async () => null }))
 const erp = vi.hoisted(() => ({ data: { orders: [], missing: 0, lastAt: null } as unknown, error: null as { code: string } | null }))
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ rpc: async (name: string, args: { p_brand?: string }) => (name === 'report_erp_read' ? erp : name === 'mkt_product_list' ? shop(args.p_brand!) : { data: { rooms: [{ id: 'CKJ', name: 'Carress Hill Park', place: 'Hill Park' }], sold, stories: [] }, error: null }) }),
@@ -15,7 +17,10 @@ const read = async () => (await import('./goods-server')).readGoods('2025-12-01'
 
 describe('readGoods', () => {
   it('has both brands, and nothing to say', async () => {
-    expect(await read()).toMatchObject({ ok: true, own: { own: true }, carres: { own: false }, noOrders: null })
+    const got = await read()
+    expect(got).toMatchObject({ ok: true, own: { own: true }, carres: { own: false }, noOrders: null })
+    // …and when that was read, for the page to say.
+    expect(got.ok && Date.now() - got.readAt).toBeLessThan(5000)
   })
   it('knows which products have a page of their own, and stands without that list', async () => {
     const day = (products: string) => ({ room: 'CKJ', day: '2026-12-01', brand: 'Carress', source: null, by: null, products, rm: 900 })

@@ -7,7 +7,9 @@ import { loadMemberData } from "@/lib/member/server";
 import { productListAccess } from "@/lib/member/product-access";
 import { appClosed } from "@/lib/member/app-pages";
 import RevenueApp from "@/components/member/app/RevenueApp";
+import { hankenGrotesk } from "@/components/member/app/fonts";
 import { interTight } from "@/components/member/app/fonts";
+import { LOOK_BOOT } from "@/components/member/app/look-boot";
 import { isPrincipalAccount } from "@/lib/view-as";
 import { isMarketingView } from "@/lib/marketing-view";
 import { changeViews } from "@/lib/marketing/change-view";
@@ -59,10 +61,11 @@ export default async function MemberAppLayout({ children }: { children: ReactNod
   // The pages and sends their ticks close (2026-10-11): only what somebody unticked for them.
   // The display face (2026-10-14): Inter Tight's variable on a wrapper that draws no box, so the
   // app and its loading frame read it and the portal never downloads the font.
-  return <div className={interTight.variable} style={{ display: "contents" }}>
+  return <div className={interTight.variable} style={{ display: "contents" }}><div className={hankenGrotesk.variable} style={{ display: "contents" }}>
+    <script dangerouslySetInnerHTML={{ __html: LOOK_BOOT }} />
     <RevenueApp initialData={data} productList={products} crm={crm} itDesk={itDesk} training={training} commRatio={commRatio} crossViews={crossViews} closed={appClosed(user.closed)} notices={notices}
       changePassword={password ? changeMyPassword : undefined}
       requestEmail={password ? { load: loadMyEmailChange, send: requestEmailChange, withdraw: withdrawEmailChange } : undefined}
       own={own?.staffId ? { memos: own.memos.map(toMemberMemo) } : undefined}>{children}</RevenueApp>
-  </div>;
+  </div></div>;
 }

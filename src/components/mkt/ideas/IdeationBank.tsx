@@ -7,6 +7,7 @@ import { Select } from '@/components/hrv/select'
 import { shortDay } from '@/lib/marketing/board'
 import { deleteMktIdea, saveMktIdea } from '@/lib/marketing/idea-actions'
 import { findIdeas, type Idea, type IdeaBank } from '@/lib/marketing/ideas'
+import { useBusy } from '../frame/useBusy'
 import t from '../myspace/task-table.module.css'
 import m from '../meeting-minutes/meeting-minutes.module.css'
 import s from './ideas.module.css'
@@ -18,7 +19,10 @@ const BLANK: Draft = { id: null, title: '', note: '', link: '', sub: '' }
 
 export default function IdeationBank({ data, canWrite = false, canOpen = false }: { data: IdeaBank; canWrite?: boolean; canOpen?: boolean }) {
   const router = useRouter()
-  const [pending, start] = useTransition()
+  const [saving, start] = useBusy()
+  // Until the page has the new list, nothing on the old one is asked for again.
+  const [redrawing, redraw] = useTransition()
+  const pending = saving || redrawing
   const [q, setQ] = useState('')
   const [sub, setSub] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -42,14 +46,14 @@ export default function IdeationBank({ data, canWrite = false, canOpen = false }
     if (!r.ok) return setError(r.reason)
     setDraft(null)
     setError(null)
-    router.refresh()
+    redraw(() => router.refresh())
   })
   const remove = (i: Idea) => start(async () => {
     const r = await deleteMktIdea(i.id)
     setAsking(null)
     if (!r.ok) return setError(r.reason)
     setError(null)
-    router.refresh()
+    redraw(() => router.refresh())
   })
 
   const form = draft ? (
@@ -62,7 +66,7 @@ export default function IdeationBank({ data, canWrite = false, canOpen = false }
           For
           <Select plain className={t.sortPick} value={draft.sub} onChange={e => set({ sub: e.target.value })}>
             <option value="">None</option>
-            {data.subs.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+            {data.subs.filter(x => !x.closed || x.id === draft.sub).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
           </Select>
         </label>
         <span className={s.grow} />
@@ -82,7 +86,7 @@ export default function IdeationBank({ data, canWrite = false, canOpen = false }
               Subsidiary
               <Select plain className={t.sortPick} value={sub} onChange={e => setSub(e.target.value)}>
                 <option value="">All</option>
-                {data.subs.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                {data.subs.filter(x => !x.closed || x.id === sub || data.ideas.some(i => i.sub === x.id)).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
               </Select>
             </label>
             {canWrite ? <button type="button" className={`${m.open} ${s.primary}`} onClick={() => open(BLANK)}>+ Add Idea</button> : null}

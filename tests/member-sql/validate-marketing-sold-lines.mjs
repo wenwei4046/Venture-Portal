@@ -92,6 +92,8 @@ await m.run(TAB)
 const added = await Promise.all(NEW.map(body))
 await m.run(TAB)
 check([await others(), await Promise.all(NEW.map(body))], [beside, added], 'two functions more, run once or twice; no other touched')
+// The fourth (validate-marketing-bill-ties.mjs): all that follows holds with it too.
+await m.run('20261227234000_marketing_bills_and_their_tasks.sql')
 
 // ── Who may call what; nobody reads the tables ──────────────────────────────────────────────────────────────────────
 const may = (role, fn) => peek1(`SELECT has_function_privilege($1, $2, 'EXECUTE')`, [role, `public.${fn}`])
@@ -456,7 +458,10 @@ await q(`UPDATE public.mkt_sold SET deleted_at = now() WHERE id = $1`, [T])
 
 // ── Start the tasks: New Task knows the line's workflows ────────────────────────────────────────────────────────────
 await as(U.josiah, MANAGER)
-const task = async links => (await one(`SELECT public.mkt_new_task($1::jsonb)`, [JSON.stringify(links)])).pack
+const task = async links => {
+  const p = (await one(`SELECT public.mkt_new_task($1::jsonb)`, [JSON.stringify(links)])).pack
+  return p && { name: p.name, every: p.every, jobs: p.jobs }
+}
 check(await task({}), null, 'New Task by itself: no pack')
 check(await task({ sold: A }), null, 'a line whose workflows nobody saved yet: none')
 await asSystem()

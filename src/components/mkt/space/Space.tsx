@@ -4,18 +4,19 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useRouter } from 'next/navigation'
 import { useEscape } from '@/components/hrv/overlay'
 import {
-  acceptMktStage, changeMktSubtask, deleteMktProject, deliverMktSubtask, nudgeMkt, removeMktSubtask, restoreMktProject, startMktStage, submitMktStage, takeMktSubtask,
+  acceptMktStage, changeMktSubtask, deleteMktProject, deliverMktSubtask, nudgeMkt, pressMktFor, removeMktSubtask, restoreMktProject, startMktStage, submitMktStage, takeMktSubtask,
 } from '@/lib/marketing/actions'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
 import type { CampRow } from '@/lib/marketing/campaigns'
+import { withHelp } from '@/lib/marketing/help'
 import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import {
-  aheadOf, facesOf, holderOf, inMonth, laneName, laneOf, lanesOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, nudgeOf, passOn, rungLately, seenAt, spanWords, stateOf, stepOn, weekBoard,
+  aheadOf, facesOf, hasIt, inMonth, laneName, laneOf, lanesOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, nudgeOf, passOn, rungLately, seenAt, spanWords, stateOf, stepOn, weekBoard, whyOf,
   type SpaceAct, type SpaceLane, type SpaceMate, type SpaceMonth, type SpaceStep, type SpaceTask, type SpaceViewer,
 } from '@/lib/marketing/space-lanes'
 import type { MktTaskPage } from '@/lib/marketing/task'
 import { reassignMktStage } from '@/lib/marketing/task-actions'
-import { goesWith, loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
+import { goesWith, mateNote, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { calledName } from '@/lib/marketing/shell'
 import { officeDay } from '@/lib/office-time'
 import { useBuddies } from '../buddy/store'
@@ -28,6 +29,8 @@ import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
 import { UNSAVED, useSay } from '../frame/Say'
 import f from '../frame/frame.module.css'
+import HelpBand from '../help/HelpBand'
+import { useHelp } from '../help/useHelp'
 import { openNewMinutes } from '../minutes/open-new'
 import { minList, NO_MINUTES, useMinLinks } from '../minutes/useMinLinks'
 import { useTalk, useTalkOn } from '../talk'
@@ -46,7 +49,8 @@ import s from './space.module.css'
 // My Space (Marketing View v2, 2026-12-27 — note 02): only what one person has a part in, by whose turn it is — seven lanes —
 // or week by week, a month at a time. A card's button is its next step itself, and so is dragging it to its next lane; what
 // still has to be filled in opens its page. A step is drawn at once and the card glides on; refused, it goes back and says
-// why. A manager may look at anybody's: there he may only nudge, pass on and delete, as on a task's page.
+// why. A manager may look at anybody's: there he may nudge, pass on and delete, as on a task's page — and, once he says so, work for
+// them (2026-12-27): the same buttons, each with whom it is for, under a band that says it too. The address keeps it (`?for=`).
 
 export interface SpaceProps {
   /** The server's now, which every "45m" counts from. */
@@ -55,9 +59,15 @@ export interface SpaceProps {
   who: string
   tasks: SpaceTask[]
   mates: MktMate[]
+  /** Whoever has left, for their names. */
+  former?: readonly MktMate[]
   viewer: { id: string; edit: boolean; manage: boolean }
   /** May look at anybody's: a manager — also while seen as one. */
   picks: boolean
+  /** A manager may say yes for whoever's yes a task waits for. */
+  approveFor?: boolean
+  /** Seen as somebody, by name: read only. */
+  as?: string | null
   /** The campaigns and the minutes a task may be linked to; may they link one, and make one. */
   camps?: readonly CampRow[]
   minutes?: readonly MinutesPick[]
@@ -73,6 +83,7 @@ export interface SpaceProps {
 }
 
 const NOTHING = { create: false, link: false }
+const NOBODY: readonly MktMate[] = []
 
 /** A step drawn before its answer. */
 interface Step {
@@ -110,7 +121,7 @@ export default function Space(props: SpaceProps) {
   return <Talk><Mine {...props} /></Talk>
 }
 
-function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, minutes = NO_MINUTES, can = NOTHING, self, month: asked, read, by: first, buddy }: SpaceProps) {
+function Mine({ at, who, tasks: sent, mates, former = NOBODY, viewer, picks, approveFor = false, as = null, camps = NO_CAMPS, minutes = NO_MINUTES, can = NOTHING, self, month: asked, read, by: first, buddy }: SpaceProps) {
   const router = useRouter()
   const { by: opener, choose, menu: openMenu, isOpen, shut } = useDrop()
   const talk = useTalk()
@@ -121,9 +132,14 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
   const now = useClock(at)
   const today = officeDay(now.toISOString()).format('YYYY-MM-DD')
   const own = who === viewer.id
-  const works = own && viewer.edit
+  // For whom, where the space is somebody else's: asked for in the address, by a manager who may.
+  const { asked: asks, go: helpAs } = useHelp()
+  const mate = !own && viewer.manage && viewer.edit ? mates.find(m => m.id === who) : undefined
+  const helping = mate && asks === who ? mate : undefined
+  const whom = helping?.name ?? ''
+  const works = (own && viewer.edit) || !!helping
   const team = useMemo<SpaceMate[]>(() => (self ? [self, ...mates] : mates), [self, mates])
-  const faces = useMemo(() => facesOf(team), [team])
+  const faces = useMemo(() => facesOf([...former, ...team]), [former, team])
   const looks = useMemo<SpaceViewer>(() => ({ ...viewer, own }), [viewer, own])
 
   const [by, setBy] = useState<SpaceBy>(() => seenBy(first))
@@ -151,7 +167,13 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
   }
 
   // ── What is drawn ──
-  const tasks = useMemo(() => sent.filter(t => !gone.some(g => goesWith(t.row, g))).map(t => over[t.row.key]?.task ?? t), [sent, gone, over])
+  const helped = helping?.id ?? null
+  const tasks = useMemo(() => sent.filter(t => !gone.some(g => goesWith(t.row, g))).map(t => {
+    const now = over[t.row.key]?.task ?? t
+    // Its page is opened to work on it for them, too.
+    const href = withHelp(now.row.href, helped)
+    return href === now.row.href ? now : { ...now, row: { ...now.row, href } }
+  }), [sent, gone, over, helped])
   const lanes = useMemo(() => lanesOf(tasks, who, now, last), [tasks, who, now, last])
   const month = useMemo(() => monthAt(today, k), [today, k])
   const shown = useMemo(() => inMonth(lanes, month), [lanes, month])
@@ -253,20 +275,25 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
   }
   const step = (t: SpaceTask, what: SpaceStep, pick: string | null = null) => {
     const { task, part } = t.row
+    const at_ = seenAt(t)
     /** The last stage finished: what its workflow plays then, as on its page. */
     const hand = async () => {
-      const r = await submitMktStage(task, pick, seenAt(t))
+      const r = await (helped ? pressMktFor(helped, { step: 'submit', project: task, at: at_, pick }) : submitMktStage(task, pick, at_))
       if (r.ok && r.page?.project.status === 'done' && r.page.project.finish) setCheer(r.page)
       return r
     }
-    void run(t, stepOn(t, what, who, now.toISOString(), pick), () =>
-      part ? (what === 'send' ? deliverMktSubtask(task, part) : takeMktSubtask(task, part, what === 'start'))
-        : what === 'accept' ? acceptMktStage(task, seenAt(t)) : what === 'start' ? startMktStage(task, seenAt(t)) : hand())
+    const press = () => {
+      if (!part && what === 'send') return hand()
+      if (helped) return pressMktFor(helped, part ? { step: ({ accept: 'sub_accept', start: 'sub_start', send: 'sub_send' } as const)[what], project: task, subtask: part } : { step: what === 'accept' ? 'accept' : 'start', project: task, at: at_ })
+      if (part) return what === 'send' ? deliverMktSubtask(task, part) : takeMktSubtask(task, part, what === 'start')
+      return what === 'accept' ? acceptMktStage(task, at_) : startMktStage(task, at_)
+    }
+    void run(t, stepOn(t, what, who, now.toISOString(), pick), press)
   }
   const people = (fits: (m: MktMate) => boolean = () => true, off: (m: MktMate) => boolean = () => false): DropItem[] =>
-    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: off(m) }))
+    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: mateNote(m), off: off(m) }))
   const ring = async (t: SpaceTask) => {
-    const has = faces(holderOf(t), t).name
+    const has = hasIt(t, faces).name
     const { task, part } = t.row
     let already = false
     /** Whom the database told: the job may have gone on since this was read. */
@@ -320,7 +347,7 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
   }
 
   // ── What can be done with one: its button, a drag, a right click ──
-  const login = (id: string) => mates.find(m => m.id === id)?.login !== false
+  const login = (id: string) => (mates.find(m => m.id === id) ?? former.find(m => m.id === id))?.login !== false
   const rings = (t: SpaceTask) => mayNudge(t, looks, login)
   const act = (e: MouseEvent<HTMLElement>, key: string, what: SpaceAct) => {
     e.stopPropagation()
@@ -345,7 +372,7 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
   const hands = useMemo<SlotHands>(() => ({ act: (e, key, what) => latest.current.act(e, key, what), ring: (e, key) => latest.current.ring(e, key) }), [])
   /** What it is made for, linked as the Work List links it. */
   const campsFor = ({ row: r }: SpaceTask) => campList({
-    camps: links.camps, co: r.co?.code ?? null, today, has: id => !!links.camps.find(c => c.id === id)?.tasks.includes(r.key), link: (c, on) => links.link(c, 'task', r.key, on),
+    camps: links.camps, co: r.co?.code ?? null, own: true, today, has: id => !!links.camps.find(c => c.id === id)?.tasks.includes(r.key), link: (c, on) => links.link(c, 'task', r.key, on),
     make: can.create ? () => openNewCampaign({ sub: r.co?.code, task: r.key, onMade: c => say(`Linked to ${c.name}`) }) : null,
   })
   const minsFor = ({ row: r }: SpaceTask) => minList({
@@ -355,13 +382,14 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
     const lane = laneNow(t)
     const { row: r } = t
     const items: DropItem[] = []
-    if (works && lane === 'new') items.push({ name: 'Accept', icon: 'check', do: () => step(t, 'accept') })
-    if (works && (lane === 'new' || lane === 'todo')) items.push({ name: 'Start', icon: 'play', do: () => step(t, 'start') })
+    const forWhom = whom ? ` for ${whom}` : ''
+    if (works && lane === 'new') items.push({ name: `Accept${forWhom}`, icon: 'check', do: () => step(t, 'accept') })
+    if (works && (lane === 'new' || lane === 'todo')) items.push({ name: `Start${forWhom}`, icon: 'play', do: () => step(t, 'start') })
     if (rings(t)) items.push({ name: 'Nudge', icon: 'bell', off: rungLately(t, now), do: () => void ring(t) })
     if (r.may.pass) {
       items.push({
         name: 'Pass to', icon: 'user',
-        do: next => next({ label: 'Pass to', now: r.staff ?? '', pick: v => pass(t, v), items: people(undefined, m => !!r.part && (!m.login || m.id === r.giver)) }),
+        do: next => next({ label: 'Pass to', now: r.staff ?? '', pick: v => pass(t, v), items: people(undefined, m => !!r.part && m.id === r.giver) }),
       })
     }
     if (can.link && !r.part) items.push({ name: 'Link minutes', icon: 'note', do: next => next(minsFor(t)) }, { name: 'Link campaign', icon: 'ads', do: next => next(campsFor(t)) })
@@ -438,11 +466,12 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
     setTo(whose)
     startGoing(() => router.push(href))
   }
-  const hrefOf = (staff: string, m: string | null) => {
+  /** Another month of the same person's goes on in the same hands; somebody else's is only looked at. */
+  const hrefOf = (staff: string, m: string | null, whose = staff === who ? helped : null) => {
     const q = new URLSearchParams()
     if (staff !== viewer.id || self) q.set('who', staff)
     if (m) q.set('month', m)
-    return `/marketing${q.size ? `?${q}` : ''}`
+    return withHelp(`/marketing${q.size ? `?${q}` : ''}`, whose)
   }
   const toMonth = (m: SpaceMonth) => {
     hide()
@@ -466,11 +495,13 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
     <button type="button" className={`${f.choice} ${s.who}`} title="Whose space" aria-label={`Whose space: ${face.name}`} aria-haspopup="listbox"
       onClick={e => choose(e, {
         label: 'Whose space', now: who, pick: v => { if (v !== who) goTo(hrefOf(v, null), v) },
-        items: team.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: 'load' in m ? loadWords((m as MktMate).load) : undefined })),
+        items: team.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: 'load' in m ? mateNote(m as MktMate) : undefined })),
       })}>
       <Letter of={face} /><span>{face.name}</span><Icon name="pick" />
     </button>
   ) : who ? <span className={`${f.choice} ${s.who}`}><Letter of={face} title={face.name} /><span>{face.name}</span></span> : null
+  const help = (on: boolean) => { hide(); helpAs(on ? who : null, hrefOf(who, asked, null)) }
+  const way = mate && !helping && !going ? <button type="button" className={`${f.btn} ${s.help}`} onClick={() => help(true)}>Work for {mate.name}</button> : null
   const [before, after] = [monthAt(today, k - 1), monthAt(today, k + 1)]
   const nav = (
     <div className={s.nav}>
@@ -500,7 +531,10 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
 
   const lit = peek.on ?? menuOn ?? (talking ? tasks.find(t => t.row.code === talking)?.row.key ?? null : null)
   const lanesProps = {
-    of: shown, me: who, faces, now, here: !k, buddy: k ? null : pet, on: lit, fresh, held: carry.held, works, rings, hands,
+    of: shown, me: who, faces, now, here: !k, buddy: k ? null : pet, on: lit, fresh, held: carry.held, whom, rings, hands,
+    // Somebody's own yes is pressed for them only where that is open.
+    works: (t: SpaceTask, lane: SpaceLane) => works && (lane !== 'ok' || !helping || approveFor || !!t.row.part),
+    why: (t: SpaceTask, lane: SpaceLane) => whyOf(t, faces, login, lane === 'wait' ? null : as),
     opened: (lane: SpaceLane) => wide[foldKey(lane)] ?? k !== 0, onFold: (lane: SpaceLane) => setWide(w => ({ ...w, [foldKey(lane)]: !(w[foldKey(lane)] ?? k !== 0) })),
   }
   const nothing = by === 'lane' && !(Object.keys(shown) as SpaceLane[]).some(l => draws(lanesProps, l))
@@ -510,7 +544,8 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
       page={peek.page}
       scroller={scroller}
       onScroll={peek.moved}
-      beside={<>{whose}{nav}</>}
+      band={helping ? <HelpBand name={helping.name} hue={helping.hue} onStop={() => help(false)} /> : null}
+      beside={<>{whose}{way}{nav}</>}
       tools={<BarTools at={by} onPick={see} />}
       over={
         <>
@@ -526,6 +561,7 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
       }
     >
       <div className={s.under}>{nav}<SpaceTools at={by} onPick={see} /></div>
+      {way ? <div className={s.underWay}>{way}</div> : null}
       <div ref={root} className={s.board} data-wait={going || undefined} {...wrap}>
         {nothing ? <div className={f.none}>No tasks</div> : weekly ? (
           <Weeks weeks={weekly.weeks} on={lit} fresh={fresh} opened={w => wide[`w${w.from}`] ?? (k !== 0 || w.here)}

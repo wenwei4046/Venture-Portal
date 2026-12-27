@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useState, useTransition } from 'react'
+import { useMemo, useState } from 'react'
 import { flash } from '@/components/hrv/toast'
 import { openMktChatReview } from '@/lib/marketing/actions'
 import { chatTime } from '@/lib/marketing/chat'
@@ -9,6 +9,7 @@ import {
   REASON_MAX, reviewPair, reviewProblem, reviewWhen, tidyReason, type ChatReview as Review, type ChatReviewLog, type ChatReviewOpen,
 } from '@/lib/marketing/chat-review'
 import { readChatReviewMore } from './review-read'
+import { useBusy } from '../frame/useBusy'
 import s from './review.module.css'
 
 // Chat review (⑦-3b; the user's answer 35, amended): a direct message opened on a complaint by a full-access title's own
@@ -22,7 +23,7 @@ export default function ChatReview({ log }: { log: ChatReviewLog }) {
   const [open, setOpen] = useState<ChatReviewOpen | null>(null)
   // Records made here, until the page's own read has them.
   const [made, setMade] = useState<Review[]>([])
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   const [reading, setReading] = useState(false)
 
   const reviews = useMemo(() => {

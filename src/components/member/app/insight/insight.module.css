@@ -141,7 +141,7 @@
   color: var(--rv-ink);
 }
 .av { width: 36px; height: 36px; border-radius: 50%; background: var(--rv-sand); color: var(--rv-brown); font-size: calc(12px * var(--rv-type)); font-weight: 650; display: grid; place-items: center; }
-.avMine { background: var(--rv-brown); color: var(--rv-white); }
+.avMine { background: var(--rv-brown); color: var(--rv-on); }
 .teamText { min-width: 0; }
 .teamName { display: block; font-size: calc(15px * var(--rv-type)); font-weight: 600; }
 .teamTitle { display: block; font-size: calc(12.5px * var(--rv-type)); color: var(--rv-sub); margin-top: 1px; }
@@ -241,7 +241,7 @@
 .kpiHeroTop { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .kpiHeroLabel { display: block; font-size: calc(13px * var(--rv-type)); color: var(--rv-green); font-weight: 600; }
 .kpiHeroValue { display: block; font-family: var(--font-display-rv); font-size: calc(44px * var(--rv-type)); font-weight: 800; letter-spacing: -.04em; line-height: 1.05; color: var(--rv-kpi-ink); }
-.kpiHeroPill { font-size: calc(12px * var(--rv-type)); font-weight: 700; color: var(--rv-white); background: var(--rv-green); border-radius: 9px; padding: 4px 9px; margin-bottom: 8px; }
+.kpiHeroPill { font-size: calc(12px * var(--rv-type)); font-weight: 700; color: var(--rv-on); background: var(--rv-green); border-radius: 9px; padding: 4px 9px; margin-bottom: 8px; }
 .kpiHeroPillOff { color: var(--rv-sub); background: var(--rv-white); }
 .kpiHeroPillTodo { color: var(--rv-green); background: var(--rv-white); }
 .kpiBar { position: relative; height: 10px; border-radius: 5px; background: var(--rv-white); }
@@ -324,7 +324,7 @@
   gap: 4px;
   text-align: center;
 }
-.trioYou { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); height: 18px; padding: 0 8px; border-radius: 9px; color: var(--rv-white); font-size: max(10px, calc(10px * var(--rv-type))); font-weight: 750; display: flex; align-items: center; }
+.trioYou { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); height: 18px; padding: 0 8px; border-radius: 9px; color: var(--rv-on); font-size: max(10px, calc(10px * var(--rv-type))); font-weight: 750; display: flex; align-items: center; }
 .trioName { font-size: calc(13.5px * var(--rv-type)); font-weight: 700; line-height: 1.2; }
 .trioRange { font-size: calc(15px * var(--rv-type)); font-weight: 750; font-variant-numeric: tabular-nums; }
 .allTiers { align-self: flex-start; display: flex; align-items: center; gap: 4px; height: 34px; padding: 0; border: 0; background: transparent; color: var(--rv-accent); font-size: calc(13.5px * var(--rv-type)); font-weight: 600; }
@@ -411,3 +411,24 @@
 .soLineQty { font-size: calc(12px * var(--rv-type)); color: var(--rv-sub); }
 .soLineKpi { font-size: calc(11px * var(--rv-type)); font-weight: 700; color: var(--rv-green); background: var(--rv-green-bg); border-radius: 6px; padding: 1px 6px; }
 .soLineAmt { font-size: calc(14.5px * var(--rv-type)); font-weight: 650; font-variant-numeric: tabular-nums; }
+
+/* ── IR'S OWN LOOK (2026-12-27, app/look.ts): light figures, quiet titles, round buttons, cards with no line ── */
+:global([data-rv-look="ir"]) .title { font-weight: 600; letter-spacing: -.02em; font-size: calc(24px * var(--rv-type)); }
+:global([data-rv-look="ir"]) .subTitle { font-weight: 600; letter-spacing: -.02em; font-size: calc(24px * var(--rv-type)); }
+:global([data-rv-look="ir"]) .cardAmount { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .miniValue { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .miniValueTeam { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .sectTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .tileAmount { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .weekCardTotal { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .kpiHeroValue { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .weekTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .kpiWeekN { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .brandHeroPct { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .tierHead { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .sheetTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .soNo { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .card, :global([data-rv-look="ir"]) .salesCard, :global([data-rv-look="ir"]) .teamCard, :global([data-rv-look="ir"]) .mini, :global([data-rv-look="ir"]) .miniStatic { border-color: transparent; border-radius: 22px; background: var(--rv-white); }
+
+/* …in glass (2026-12-27): see-through cards over the page's light; only what floats is blurred. */
+:global([data-rv-look="ir"]) .card, :global([data-rv-look="ir"]) .salesCard, :global([data-rv-look="ir"]) .teamCard, :global([data-rv-look="ir"]) .mini, :global([data-rv-look="ir"]) .miniStatic { background: var(--rv-glass-card); box-shadow: var(--rv-glass-edge); }

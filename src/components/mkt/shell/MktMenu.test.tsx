@@ -10,7 +10,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), prefetch:
 
 import MktMenu, { type MktMenuProps } from './MktMenu'
 
-const TABS = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.my_claims.view', 'mkt.claims_approve.view', 'mkt.tracking.view', 'mkt.pool.view']
+const TABS = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.perf_overview.view', 'mkt.perf_ads.view', 'mkt.perf_products.view', 'mkt.perf_social.view', 'mkt.my_claims.view', 'mkt.claims_approve.view', 'mkt.tracking.view', 'mkt.pool.view']
 const on = { onFold: vi.fn(), onClose: vi.fn(), onPick: vi.fn(), onSettings: vi.fn(), onMe: vi.fn() }
 const draw = (active: MktNavKey | null = 'work', more: Partial<MktMenuProps> = {}) =>
   render(

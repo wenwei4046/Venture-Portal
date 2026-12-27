@@ -5,6 +5,7 @@
 
 import { isBrandingCampaign, leftOut } from '@/lib/report/spend-merge'
 import { addDays, daysBetween } from './board'
+import { gapsIn, listed, type Gap } from './gaps'
 import type { OutletBrand } from './outlets'
 import { daysLong, type Days } from './range'
 
@@ -69,10 +70,13 @@ export interface AdsFeed {
   refused: string[]
   /** The ad accounts Meta did not say what runs in, by the outlet each is of. */
   unlisted: { outlet: string; account: string }[]
+  /** The days that did not come, account by account; and whose last days, or what runs, are of an earlier hour: Meta did not say just now. */
+  gaps: (Gap & { outlet: string })[]
+  late: { outlet: string; at: number }[]
   /** When Meta was asked, the earliest of what can still change; null when it gave nothing. */
   readAt: number | null
 }
-export const NO_ADS: AdsFeed = { from: '', to: '', outlets: {}, accounts: {}, sets: {}, camps: {}, ads: [], sst: 0, refused: [], unlisted: [], readAt: null }
+export const NO_ADS: AdsFeed = { from: '', to: '', outlets: {}, accounts: {}, sets: {}, camps: {}, ads: [], sst: 0, refused: [], unlisted: [], gaps: [], late: [], readAt: null }
 
 // ── From Meta's own rows ──
 
@@ -163,10 +167,12 @@ export function adListRows(rows: readonly unknown[]): MetaAdRow[] {
 }
 
 /** Meta's rows of some accounts, made the feed. `now`: what is over by then runs no more. */
-export function feedOf(span: Days, { outlets, sst, readAt, now }: Pick<AdsFeed, 'outlets' | 'sst' | 'readAt'> & { now: number }, accounts: readonly { id: string; name: string; outlet: string; days: readonly MetaDayRow[]; /** null: not given; every ad that runs is in one that is */ list: readonly MetaAdRow[] | null }[], refused: string[]): AdsFeed {
+export function feedOf(span: Days, { outlets, sst, readAt, now }: Pick<AdsFeed, 'outlets' | 'sst' | 'readAt'> & { now: number }, accounts: readonly { id: string; name: string; outlet: string; days: readonly MetaDayRow[]; /** null: not given; every ad that runs is in one that is */ list: readonly MetaAdRow[] | null; /** The days that did not come. */ gone?: readonly Days[]; /** Of when it is, if not of now. */ late?: number | null }[], refused: string[]): AdsFeed {
   const feed: AdsFeed = {
     ...span, outlets, accounts: Object.fromEntries(accounts.map(a => [a.id, a.name])), sets: {}, camps: {}, ads: [], sst, refused, readAt,
     unlisted: accounts.filter(a => !a.list).map(a => ({ outlet: a.outlet, account: a.name })),
+    gaps: accounts.flatMap(a => gapsIn((a.gone ?? []).map(d => ({ ...d, of: a.id, outlet: a.outlet, what: [] })), span)),
+    late: accounts.flatMap(a => (a.late ? [{ outlet: a.outlet, at: a.late }] : [])),
   }
   const group = (g: MetaGroup | undefined, name: string): AdGroup => {
     const over = g?.until != null && g.until <= now
@@ -200,6 +206,14 @@ export function feedOf(span: Days, { outlets, sst, readAt, now }: Pick<AdsFeed, 
   }
   return feed
 }
+
+/** Whether some outlets have no ad here because Meta did not give them, not because there are none. */
+export const adsLost = (feed: AdsFeed, days: Days, outlets: readonly string[]): boolean => !feed.ads.some(a => outlets.includes(a.outlet))
+  && (feed.unlisted.some(u => outlets.includes(u.outlet)) || gapsIn(feed.gaps, days).some(g => outlets.includes(g.outlet)))
+
+/** Of these outlets, whose list of what runs did not come: they are in no count of ads that run. '' for none. */
+export const notCounted = (feed: AdsFeed, outlets: readonly string[]): string =>
+  listed([...new Set(feed.unlisted.filter(u => outlets.includes(u.outlet)).map(u => feed.outlets[u.outlet]?.name ?? ''))])
 
 // ── Some ads over some days ──
 

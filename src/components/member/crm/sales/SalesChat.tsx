@@ -20,12 +20,12 @@ export default function SalesChat({ v }: { v: ChatVM }) {
   return (<>
             
     <main data-chat-screen="" style={{ position: "relative", flex: "1 1 auto", minHeight: "0" }}>
-      <div data-chat-head="" style={{ position: "absolute", left: "0", right: "0", top: "0", zIndex: "4", background: "#fff", borderBottom: "1px solid var(--crm-rule)" }}>
+      <div data-chat-head="" style={{ position: "absolute", left: "0", right: "0", top: "0", zIndex: "4", background: "var(--crm-card)", borderBottom: "1px solid var(--crm-rule)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "2px 16px 12px" }}>
         <span onClick={v.closeChat} style={{ flex: "none", width: "40px", height: "40px", display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
           <Ic name="chevron-left" size={24} />
         </span>
-        <span title={v.cl.chanName} style={{ flex: "none", position: "relative", width: "40px", height: "40px" }}>
+        <span data-chat-av="" title={v.cl.chanName} style={{ flex: "none", position: "relative", width: "40px", height: "40px" }}>
           <span style={{ width: "40px", height: "40px", borderRadius: "50%", display: "grid", placeItems: "center", background: v.cl.avBg, color: v.cl.avFg, fontFamily: "var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontSize: "calc(16.3px * var(--rv-type, 1))", fontWeight: "500" }}>{v.cl.ini}</span>
           
         </span>
@@ -46,7 +46,7 @@ export default function SalesChat({ v }: { v: ChatVM }) {
             </svg>
           </span>
           {!!(v.hm.open) && (<>
-            <div data-hm-menu="1" style={{ position: "absolute", top: "48px", right: "0", zIndex: "7", width: "264px", padding: "6px", boxSizing: "border-box", borderRadius: "20px", background: "#fff", border: "1px solid var(--crm-rule-soft)", boxShadow: "0 16px 36px rgba(42,22,12,.16), 0 2px 6px rgba(42,22,12,.06)", display: "flex", flexDirection: "column", gap: "2px", animation: "fadeIn 140ms ease-out" }}>
+            <div data-hm-menu="1" style={{ position: "absolute", top: "48px", right: "0", zIndex: "7", width: "264px", padding: "6px", boxSizing: "border-box", borderRadius: "20px", background: "var(--crm-card)", border: "1px solid var(--crm-rule-soft)", boxShadow: "0 16px 36px rgba(42,22,12,.16), 0 2px 6px rgba(42,22,12,.06)", display: "flex", flexDirection: "column", gap: "2px", animation: "fadeIn 140ms ease-out" }}>
               {(v.hm.items).map((it, it_i) => (<Fragment key={it_i}>
                 <div onClick={it.go} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "8px 10px", borderRadius: "14px", cursor: "pointer" }} className={H.hov2}>
                   <span style={{ flex: "none", width: "36px", height: "36px", borderRadius: "11px", background: it.bg, color: it.fg, display: "grid", placeItems: "center" }}>
@@ -90,7 +90,7 @@ export default function SalesChat({ v }: { v: ChatVM }) {
       <div data-chat-list="1" onClick={v.dismiss} style={{ position: "absolute", left: "0", right: "0", top: "0", bottom: "calc(0px - var(--safe-bottom, 0px))", overflowY: "auto", scrollbarWidth: "none", display: "flex", flexDirection: "column", boxSizing: "border-box", padding: "calc(var(--chat-top, 55px) + 25px) 16px calc(var(--chat-foot, 64px) + 6px)", backgroundColor: v.wallBg, backgroundImage: v.wallImg, backgroundSize: v.wallSize }}><div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: "10px" }}>
         {(v.msgs3b).map((m, m_i) => (<Fragment key={m_i}>
           {!!(m.sep) && (<>
-            <span style={{ alignSelf: "center", margin: "6px 0 2px", padding: "4px 10px", borderRadius: "12px", background: "rgba(255,255,255,.7)", color: "var(--crm-muted)", fontSize: "calc(13.04px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "0.08em", textTransform: "uppercase" }}>{m.sep}</span>
+            <span data-chat-day="" style={{ alignSelf: "center", margin: "6px 0 2px", padding: "4px 10px", borderRadius: "12px", background: "var(--crm-veil)", color: "var(--crm-muted)", fontSize: "calc(13.04px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "0.08em", textTransform: "uppercase" }}>{m.sep}</span>
           </>)}
           {!!(m.plain) && (<>
             <div {...m.press} onMouseEnter={m.enter} onMouseLeave={m.leave} style={{ WebkitTouchCallout: "none", position: "relative", alignSelf: m.align, maxWidth: m.max, display: "flex", flexDirection: m.rowDir, alignItems: "center", gap: "6px", marginBottom: m.rxGap }}>
@@ -102,7 +102,7 @@ export default function SalesChat({ v }: { v: ChatVM }) {
                   </div>
                 </>)}
                 {!!(m.ev) && (<>
-                  <div onClick={m.ev.go} style={{ width: "248px", maxWidth: "100%", borderRadius: "16px", background: "#fff", border: "1px solid var(--crm-rule)", overflow: "hidden", textAlign: "left", cursor: "pointer" }}>
+                  <div onClick={m.ev.go} style={{ width: "248px", maxWidth: "100%", borderRadius: "16px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", overflow: "hidden", textAlign: "left", cursor: "pointer" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px" }}>
                       <span style={{ flex: "none", width: "54px", padding: "6px 0", borderRadius: "12px", background: m.ev.bg, color: m.ev.fg, display: "flex", flexDirection: "column", alignItems: "center", lineHeight: "1.1" }}>
                         <small style={{ fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700", letterSpacing: ".06em", textTransform: "uppercase" }}>{m.ev.wk}</small>
@@ -129,7 +129,7 @@ export default function SalesChat({ v }: { v: ChatVM }) {
                     </div>
                   </div>
                 </>)}
-                {!!(m.call) && (<CallCard c={m.call} />)}{!!(m.album.length) && (<MediaAlbum items={m.album} more={m.albumMore} />)}{!!(m.img) && (<ChatImg onClick={m.view} onLoad={m.shape} src={m.img} style={{ display: "block", width: "240px", maxWidth: "100%", height: m.mh, objectFit: "cover", borderRadius: "13px", background: "rgba(42,22,12,.08)", cursor: "zoom-in" }} />)}{!!(m.vid) && (<span onClick={m.view} style={{ position: "relative", display: "block", width: "240px", maxWidth: "100%", height: m.mh, borderRadius: "13px", overflow: "hidden", background: "#000", cursor: "pointer" }}><ChatVideo src={m.vidSrc} base={m.vid} onLoadedMetadata={m.shape} style={{ display: "block", width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }} /><span style={{ position: "absolute", left: "50%", top: "50%", width: "52px", height: "52px", margin: "-26px 0 0 -26px", borderRadius: "26px", background: "rgba(0,0,0,.45)", display: "grid", placeItems: "center" }}><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z" /></svg></span></span>)}{!!(m.aud) && (<VoiceNote src={m.aud} mine={m.voiceMine} />)}{!!(m.file && m.isPdf) && (<PdfCard src={m.file} name={m.docName} onOpen={m.view} />)}{!!(m.file && !m.isPdf) && (<span onClick={m.view} style={{ display: "flex", alignItems: "center", gap: "10px", width: "250px", maxWidth: "100%", padding: "10px", boxSizing: "border-box", borderRadius: "12px", background: "var(--crm-page)", cursor: "pointer" }}><span style={{ flex: "none", width: "34px", height: "40px", borderRadius: "5px", background: "var(--crm-oxblood)", color: "#fff", display: "grid", placeItems: "center", fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700", letterSpacing: ".02em" }}>{m.docType}</span><span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px", textAlign: "left" }}><strong style={{ fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", lineHeight: "1.3", color: "var(--crm-ink)", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: "2", WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.docName}</strong><small style={{ fontSize: "calc(12px * var(--rv-type, 1))", color: "var(--crm-muted)" }}>{m.docType}</small></span></span>)}
+                {!!(m.call) && (<CallCard c={m.call} />)}{!!(m.album.length) && (<MediaAlbum items={m.album} more={m.albumMore} />)}{!!(m.img) && (<ChatImg onClick={m.view} onLoad={m.shape} src={m.img} style={{ display: "block", width: "240px", maxWidth: "100%", height: m.mh, objectFit: "cover", borderRadius: "13px", background: "rgba(42,22,12,.08)", cursor: "zoom-in" }} />)}{!!(m.vid) && (<span onClick={m.view} style={{ position: "relative", display: "block", width: "240px", maxWidth: "100%", height: m.mh, borderRadius: "13px", overflow: "hidden", background: "#000", cursor: "pointer" }}><ChatVideo src={m.vidSrc} base={m.vid} onLoadedMetadata={m.shape} style={{ display: "block", width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }} /><span style={{ position: "absolute", left: "50%", top: "50%", width: "52px", height: "52px", margin: "-26px 0 0 -26px", borderRadius: "26px", background: "rgba(0,0,0,.45)", display: "grid", placeItems: "center" }}><svg width="22" height="22" viewBox="0 0 24 24" fill="var(--crm-on)"><path d="M8 5v14l11-7z" /></svg></span></span>)}{!!(m.aud) && (<VoiceNote src={m.aud} mine={m.voiceMine} />)}{!!(m.file && m.isPdf) && (<PdfCard src={m.file} name={m.docName} onOpen={m.view} />)}{!!(m.file && !m.isPdf) && (<span onClick={m.view} style={{ display: "flex", alignItems: "center", gap: "10px", width: "250px", maxWidth: "100%", padding: "10px", boxSizing: "border-box", borderRadius: "12px", background: "var(--crm-page)", cursor: "pointer" }}><span style={{ flex: "none", width: "34px", height: "40px", borderRadius: "5px", background: "var(--crm-oxblood)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700", letterSpacing: ".02em" }}>{m.docType}</span><span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px", textAlign: "left" }}><strong style={{ fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", lineHeight: "1.3", color: "var(--crm-ink)", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: "2", WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.docName}</strong><small style={{ fontSize: "calc(12px * var(--rv-type, 1))", color: "var(--crm-muted)" }}>{m.docType}</small></span></span>)}
                 <p style={{ display: m.pDisp, margin: "0", padding: m.inPad, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: m.size, lineHeight: "1.45", fontStyle: m.textStyle, color: m.textColor }}>
                   {(m.parts).map((pt, pt_i) => (<Fragment key={pt_i}>
                     <span style={{ fontWeight: pt.w }}>{pt.t}</span>
@@ -152,12 +152,12 @@ export default function SalesChat({ v }: { v: ChatVM }) {
                   </span>
                 </>)}
                 {!!(m.reaction) && (<>
-                  <span style={{ position: "absolute", bottom: "-15px", left: m.rxLeft, right: m.rxRight, height: "24px", padding: "0 6px", borderRadius: "12px", background: "#fff", border: "1px solid var(--crm-rule)", boxShadow: "0 2px 6px rgba(42,22,12,.10)", display: "inline-flex", alignItems: "center", fontSize: "calc(14px * var(--rv-type, 1))" }}>{m.reaction}</span>
+                  <span style={{ position: "absolute", bottom: "-15px", left: m.rxLeft, right: m.rxRight, height: "24px", padding: "0 6px", borderRadius: "12px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", boxShadow: "0 2px 6px rgba(42,22,12,.10)", display: "inline-flex", alignItems: "center", fontSize: "calc(14px * var(--rv-type, 1))" }}>{m.reaction}</span>
                 </>)}
               </div>
               {!!(m.showTools) && (<>
                 <span onClick={m.openReact} title="React" style={{ position: "absolute", top: "50%", left: m.rbLeft, right: m.rbRight, transform: "translateY(-50%)", width: "38px", height: "38px", display: "grid", placeItems: "center", cursor: "pointer" }}>
-                  <span style={{ width: "30px", height: "30px", boxSizing: "border-box", borderRadius: "50%", background: "#fff", border: "1px solid var(--crm-rule)", display: "grid", placeItems: "center", color: "var(--crm-muted)" }}>
+                  <span style={{ width: "30px", height: "30px", boxSizing: "border-box", borderRadius: "50%", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", display: "grid", placeItems: "center", color: "var(--crm-muted)" }}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z">
                       </path>
@@ -173,13 +173,13 @@ export default function SalesChat({ v }: { v: ChatVM }) {
       <Phone4aLabelSheet s={v.hm.label} />
       {!!(v.hm.apptOpen) && (<>
         <div onClick={v.hm.close} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" }}>
-          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
+          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
             <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
             </span>
             <h2 style={{ margin: "0", fontSize: "calc(20px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>Appointment</h2>
             {!!(v.hm.apptHas) && (<>
               <div onClick={v.hm.apptCal} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "14px", borderRadius: "16px", background: "var(--crm-tint-attention)", border: "1px solid var(--crm-rust)", cursor: "pointer" }}>
-                <span style={{ flex: "none", width: "40px", height: "40px", borderRadius: "50%", background: "var(--crm-rust)", color: "#fff", display: "grid", placeItems: "center" }}>
+                <span style={{ flex: "none", width: "40px", height: "40px", borderRadius: "50%", background: "var(--crm-rust)", color: "var(--crm-on)", display: "grid", placeItems: "center" }}>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M5 5h14v16H5V5Zm3-3v6m8-6v6M5 11h14m-9 4 2 2 4-4">
                     </path>
@@ -192,7 +192,7 @@ export default function SalesChat({ v }: { v: ChatVM }) {
                 </span>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-                <span onClick={v.hm.apptChange} style={{ height: "46px", borderRadius: "23px", background: "var(--crm-rust)", color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Change</span>
+                <span onClick={v.hm.apptChange} style={{ height: "46px", borderRadius: "23px", background: "var(--crm-rust)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Change</span>
                 <span onClick={v.hm.apptCancel} style={{ height: "46px", boxSizing: "border-box", borderRadius: "23px", border: "1px solid var(--crm-line)", color: "var(--crm-oxblood)", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Cancel visit</span>
               </div>
             </>)}
@@ -207,14 +207,14 @@ export default function SalesChat({ v }: { v: ChatVM }) {
                 <strong style={{ fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "700" }}>No appointment yet</strong>
                 <span style={{ fontSize: "calc(13px * var(--rv-type, 1))", color: "var(--crm-muted)" }}>This customer hasn't booked a showroom visit.</span>
               </div>
-              <span onClick={v.hm.apptBook} style={{ height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Book visit</span>
+              <span onClick={v.hm.apptBook} style={{ height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Book visit</span>
             </>)}
           </div>
         </div>
       </>)}
       {!!(v.hm.infoOpen) && (<>
         <div onClick={v.hm.close} style={{ position: "absolute", inset: "0", zIndex: "6", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" }}>
-          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
+          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
             <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
             </span>
             <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
@@ -240,7 +240,7 @@ export default function SalesChat({ v }: { v: ChatVM }) {
       </>)}
       {!!(v.hm.shareOpen) && (<>
         <div onClick={v.hm.close} style={{ position: "absolute", inset: "0", zIndex: "6", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" }}>
-          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "4px" }}>
+          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "4px" }}>
             <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)", marginBottom: "8px" }}>
             </span>
             <h2 style={{ margin: "0", fontSize: "calc(20px * var(--rv-type, 1))", fontWeight: "700" }}>Invite to this chat</h2>
@@ -256,7 +256,7 @@ export default function SalesChat({ v }: { v: ChatVM }) {
                       <strong style={{ fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650" }}>{o.label}</strong>
                       <small style={{ fontSize: "calc(12px * var(--rv-type, 1))", color: "var(--crm-muted)" }}>{o.sub}</small>
                     </span>
-                    <span style={{ flex: "none", width: "22px", height: "22px", boxSizing: "border-box", borderRadius: "6px", border: `1.5px solid ${o.ring}`, background: o.fill, display: "grid", placeItems: "center", color: "#fff" }}>
+                    <span style={{ flex: "none", width: "22px", height: "22px", boxSizing: "border-box", borderRadius: "6px", border: `1.5px solid ${o.ring}`, background: o.fill, display: "grid", placeItems: "center", color: "var(--crm-on)" }}>
                       {!!(o.on) && (<>
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                           <path d="m5 12 5 5 9-10">
@@ -268,13 +268,13 @@ export default function SalesChat({ v }: { v: ChatVM }) {
                 </Fragment>))}
               </div>
             </Fragment>))}
-            <span onClick={v.hm.sConfirm} style={{ marginTop: "12px", height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", padding: "0 16px", background: v.hm.sBg, color: "#fff", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", textAlign: "center", cursor: "pointer" }}>{v.hm.sLabel}</span>
+            <span onClick={v.hm.sConfirm} style={{ marginTop: "12px", height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", padding: "0 16px", background: v.hm.sBg, color: "var(--crm-on)", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", textAlign: "center", cursor: "pointer" }}>{v.hm.sLabel}</span>
           </div>
         </div>
       </>)}
       {!!(v.hm.moveOpen) && (<>
         <div onClick={v.hm.close} style={{ position: "absolute", inset: "0", zIndex: "6", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" }}>
-          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "4px", maxHeight: "88%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box" }}>
+          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "4px", maxHeight: "88%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box" }}>
             <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)", marginBottom: "8px" }}>
             </span>
             <h2 style={{ margin: "0", fontSize: "calc(20px * var(--rv-type, 1))", fontWeight: "700" }}>{v.hm.moveTitle}</h2>
@@ -292,17 +292,17 @@ export default function SalesChat({ v }: { v: ChatVM }) {
                 </span>
               </div>
             </Fragment>))}
-            <span onClick={v.hm.confirm} style={{ position: "sticky", bottom: "0", flex: "none", boxShadow: "0 0 0 10px #fff", marginTop: "10px", height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: v.hm.cBg, color: "#fff", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>{v.hm.cLabel}</span>
+            <span onClick={v.hm.confirm} style={{ position: "sticky", bottom: "0", flex: "none", boxShadow: "0 0 0 10px var(--crm-card)", marginTop: "10px", height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: v.hm.cBg, color: "var(--crm-on)", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>{v.hm.cLabel}</span>
           </div>
         </div>
       </>)}
       {!!(v.pk) && (<PickEditor pk={v.pk} />)}
       {!!(v.hm.toast) && (<>
-        <div style={{ position: "absolute", left: "16px", right: "16px", bottom: "74px", zIndex: "6", padding: "12px 14px", borderRadius: "14px", background: "var(--crm-ink)", color: "#fff", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", animation: "fadeIn 160ms ease-out" }}>{v.hm.toast}</div>
+        <div style={{ position: "absolute", left: "16px", right: "16px", bottom: "74px", zIndex: "6", padding: "12px 14px", borderRadius: "14px", background: "var(--crm-ink)", color: "var(--crm-on)", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", animation: "fadeIn 160ms ease-out" }}>{v.hm.toast}</div>
       </>)}
       {!!(v.menuOpen) && (<>
         <div onClick={v.closeMenu} style={{ position: "absolute", inset: "0", zIndex: "5", boxSizing: "border-box", padding: "24px 20px", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: v.menuAlign, gap: "10px" }}>
-          <div onClick={v.stop} style={{ display: "flex", alignItems: "center", gap: "2px", padding: "6px 8px", borderRadius: "28px", background: "#fff", boxShadow: "0 8px 24px rgba(42,22,12,.18)" }}>
+          <div onClick={v.stop} style={{ display: "flex", alignItems: "center", gap: "2px", padding: "6px 8px", borderRadius: "28px", background: "var(--crm-card)", boxShadow: "0 8px 24px rgba(42,22,12,.18)" }}>
             {(v.reactBar).map((r, r_i) => (<Fragment key={r_i}>
               <span onClick={r.pick} style={{ width: "40px", height: "40px", borderRadius: "50%", display: "grid", placeItems: "center", fontSize: "calc(24px * var(--rv-type, 1))", background: r.bg, cursor: "pointer" }}>{r.e}</span>
             </Fragment>))}
@@ -315,7 +315,7 @@ export default function SalesChat({ v }: { v: ChatVM }) {
           </div>
           <div style={{ maxWidth: "80%", padding: "10px 13px", boxSizing: "border-box", borderRadius: v.menuMsg.radius, background: v.menuMsg.bg, border: `1px solid ${v.menuMsg.border}`, color: "var(--crm-ink)", fontSize: "calc(14px * var(--rv-type, 1))", lineHeight: "1.45" }}>{v.menuMsg.text}</div>
           {!!(v.menuFull) && (<>
-            <div onClick={v.stop} style={{ width: "220px", padding: "6px 0", borderRadius: "16px", background: "#fff", boxShadow: "0 8px 24px rgba(42,22,12,.18)" }}>
+            <div onClick={v.stop} style={{ width: "220px", padding: "6px 0", borderRadius: "16px", background: "var(--crm-card)", boxShadow: "0 8px 24px rgba(42,22,12,.18)" }}>
               {(v.menuItems).map((it, it_i) => (<Fragment key={it_i}>
                 <div onClick={it.go} style={{ display: "flex", alignItems: "center", gap: "14px", minHeight: "44px", padding: "0 18px", borderTop: it.rule, fontSize: "calc(15px * var(--rv-type, 1))", color: it.color, cursor: "pointer" }} className={H.hov3}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
                     <path d={it.icon}>
@@ -328,13 +328,13 @@ export default function SalesChat({ v }: { v: ChatVM }) {
       </>)}
       {!!(v.tplOpen) && (<>
         <div onClick={v.closeTpl} style={{ position: "absolute", inset: "0", zIndex: "7", background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 28px", display: "flex", flexDirection: "column", gap: "12px", maxHeight: "80%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box" }}>
+          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 28px", display: "flex", flexDirection: "column", gap: "12px", maxHeight: "80%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box" }}>
             <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
             </span>
             <div>
               <h2 style={{ margin: "0", fontSize: "calc(20px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>Send a template</h2>
               <p style={{ margin: "4px 0 0", fontSize: "calc(13px * var(--rv-type, 1))", color: "var(--crm-muted)", textWrap: "pretty" }}>WhatsApp-approved messages. Once the customer replies, you can type freely again.</p>
-            </div>{!!(v.tplChips.length) && (<div role="group" aria-label="Template categories" style={{ display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", flex: "none" }}>{v.tplChips.map((g, g_i) => (<span key={g_i} role="button" aria-pressed={g.on} onClick={g.pick} style={{ flex: "none", height: "32px", padding: "0 14px", borderRadius: "16px", display: "flex", alignItems: "center", fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "650", whiteSpace: "nowrap", cursor: "pointer", border: g.on ? "1px solid var(--crm-rust)" : "1px solid var(--crm-line)", background: g.on ? "var(--crm-rust)" : "#fff", color: g.on ? "#fff" : "var(--crm-ink)" }}>{g.label}</span>))}</div>)}
+            </div>{!!(v.tplChips.length) && (<div role="group" aria-label="Template categories" style={{ display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", flex: "none" }}>{v.tplChips.map((g, g_i) => (<span key={g_i} role="button" aria-pressed={g.on} onClick={g.pick} style={{ flex: "none", height: "32px", padding: "0 14px", borderRadius: "16px", display: "flex", alignItems: "center", fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "650", whiteSpace: "nowrap", cursor: "pointer", border: g.on ? "1px solid var(--crm-rust)" : "1px solid var(--crm-line)", background: g.on ? "var(--crm-rust)" : "var(--crm-card)", color: g.on ? "var(--crm-on)" : "var(--crm-ink)" }}>{g.label}</span>))}</div>)}
             {(v.tplList).map((t, t_i) => (<Fragment key={t_i}>
               <div onClick={t.send} style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "12px 14px", borderRadius: "14px", border: "1px solid var(--crm-rule)", cursor: "pointer" }} className={H.hov3}>
                 <strong style={{ fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650" }}>{t.name}</strong>
@@ -346,13 +346,13 @@ export default function SalesChat({ v }: { v: ChatVM }) {
       </>)}
       {!!(v.cancelAskOpen) && (<>
         <div onClick={v.cancelAskNo} style={{ position: "absolute", inset: "0", zIndex: "9", background: "rgba(42,22,12,.40)", animation: "fadeIn 160ms ease-out", display: "grid", placeItems: "center", padding: "28px" }}>
-          <div onClick={v.stop} style={{ width: "100%", boxSizing: "border-box", padding: "22px 20px 16px", borderRadius: "22px", background: "#fff", boxShadow: "0 12px 32px rgba(42,22,12,.25)", display: "flex", flexDirection: "column", gap: "14px" }}>
+          <div onClick={v.stop} style={{ width: "100%", boxSizing: "border-box", padding: "22px 20px 16px", borderRadius: "22px", background: "var(--crm-card)", boxShadow: "0 12px 32px rgba(42,22,12,.25)", display: "flex", flexDirection: "column", gap: "14px" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "6px", textAlign: "center" }}>
               <h2 style={{ margin: "0", fontSize: "calc(19px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>Cancel this visit?</h2>
               <p style={{ margin: "0", fontSize: "calc(14px * var(--rv-type, 1))", lineHeight: "1.45", color: "var(--crm-muted)", textWrap: "pretty" }}>{v.cancelAskText}</p>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-              <span onClick={v.cancelAskYes} style={{ height: "46px", borderRadius: "23px", background: "var(--crm-oxblood)", color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Cancel visit</span>
+              <span onClick={v.cancelAskYes} style={{ height: "46px", borderRadius: "23px", background: "var(--crm-oxblood)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Cancel visit</span>
               <span onClick={v.cancelAskNo} style={{ height: "46px", boxSizing: "border-box", borderRadius: "23px", border: "1px solid var(--crm-rule)", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}>Keep visit</span>
             </div>
           </div>
@@ -360,7 +360,7 @@ export default function SalesChat({ v }: { v: ChatVM }) {
       </>)}
       {!!(v.cfOpen) && (<>
         <div onClick={v.cfClose} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 22px", display: "flex", flexDirection: "column", gap: "12px" }}>
+          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 22px", display: "flex", flexDirection: "column", gap: "12px" }}>
             <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
             </span>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
@@ -422,13 +422,13 @@ export default function SalesChat({ v }: { v: ChatVM }) {
               </span>
             </label></>)}
             </>)}{(v.cfExtra).map((fs, fs_i) => (<Fragment key={fs_i}>{!!(fs.title) && (<><div style={{ display: "flex", alignItems: "flex-start", gap: "10px", paddingTop: "6px" }}><span style={{ flex: "none", marginTop: "7px", width: "7px", height: "7px", borderRadius: "50%", background: "var(--crm-rust)" }}></span><span style={{ display: "flex", flexDirection: "column", gap: "1px" }}><strong style={{ fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "700" }}>{fs.title}</strong></span></div></>)}{(fs.fields).map((fq, fq_i) => (<Fragment key={fq_i}><div style={{ display: "flex", flexDirection: "column", gap: "6px" }}><span style={{ fontSize: "calc(12px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: ".04em", color: "var(--crm-muted)", textTransform: "uppercase" }}>{fq.label}{!!(fq.req) && (<> <b style={{ color: "var(--crm-oxblood)" }}>*</b></>)}</span>{!!(fq.isInput) && (<input value={fq.value} onChange={fq.set} placeholder={fq.ph} type={fq.inputType} inputMode={fq.mode} style={{ height: "46px", boxSizing: "border-box", padding: "0 14px", borderRadius: "12px", border: "1px solid var(--crm-rule)", background: "var(--crm-page)", font: "inherit", fontSize: "calc(15px * var(--rv-type, 1))", color: "var(--crm-ink)", outline: "none" }} />)}{!!(fq.isLong) && (<textarea value={fq.value} onChange={fq.set} placeholder={fq.ph} rows={2} style={{ boxSizing: "border-box", padding: "12px 14px", borderRadius: "12px", border: "1px solid var(--crm-rule)", background: "var(--crm-page)", font: "inherit", fontSize: "calc(15px * var(--rv-type, 1))", color: "var(--crm-ink)", outline: "none", resize: "none" }}></textarea>)}{!!(fq.isChoice) && (<div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>{(fq.chips).map((fc, fc_i) => (<Fragment key={fc_i}><span onClick={fc.pick} style={{ height: "38px", padding: "0 16px", boxSizing: "border-box", borderRadius: "19px", border: `1px solid ${fc.bd}`, background: fc.bg, color: fc.fg, display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}>{fc.label}</span></Fragment>))}</div>)}</div></Fragment>))}</Fragment>))}
-{!!(v.cfBack) && (<span onClick={v.cfBack} style={{ flex: "none", alignSelf: "center", padding: "6px 18px", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-muted)", cursor: "pointer" }}>‹ Back</span>)}<span onClick={v.cfSave} style={{ flex: "none", marginTop: "8px", height: "58px", borderRadius: "29px", display: "grid", placeItems: "center", background: v.cfSaveBg, color: "#fff", fontSize: "calc(17px * var(--rv-type, 1))", fontWeight: "700", cursor: "pointer" }}>{v.cfSaveLabel}</span>
+{!!(v.cfBack) && (<span onClick={v.cfBack} style={{ flex: "none", alignSelf: "center", padding: "6px 18px", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-muted)", cursor: "pointer" }}>‹ Back</span>)}<span onClick={v.cfSave} style={{ flex: "none", marginTop: "8px", height: "58px", borderRadius: "29px", display: "grid", placeItems: "center", background: v.cfSaveBg, color: "var(--crm-on)", fontSize: "calc(17px * var(--rv-type, 1))", fontWeight: "700", cursor: "pointer" }}>{v.cfSaveLabel}</span>
           </div>
         </div>
       </>)}
       {!!(v.bookOpen) && (<>
         <div onClick={v.closeBook} style={{ position: "absolute", inset: "0", zIndex: "6", background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "#fff", borderRadius: "24px 24px 0 0", boxShadow: "0 -8px 24px rgba(42,22,12,.12)", padding: "10px 20px 20px", display: "flex", flexDirection: "column", gap: "16px", maxHeight: "94%", boxSizing: "border-box", overflowY: "auto", scrollbarWidth: "none" }}>
+          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", boxShadow: "0 -8px 24px rgba(42,22,12,.12)", padding: "10px 20px 20px", display: "flex", flexDirection: "column", gap: "16px", maxHeight: "94%", boxSizing: "border-box", overflowY: "auto", scrollbarWidth: "none" }}>
             <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
             </span>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
@@ -467,7 +467,7 @@ export default function SalesChat({ v }: { v: ChatVM }) {
                   {!!(v.monthOpen) && (<>
                     <div onClick={v.toggleMonth} style={{ position: "fixed", inset: "0", zIndex: "2" }}>
                     </div>
-                    <div style={{ position: "absolute", top: "38px", left: "0", zIndex: "3", width: "268px", padding: "12px", boxSizing: "border-box", borderRadius: "16px", background: "#fff", boxShadow: "0 8px 24px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "10px" }}>
+                    <div style={{ position: "absolute", top: "38px", left: "0", zIndex: "3", width: "268px", padding: "12px", boxSizing: "border-box", borderRadius: "16px", background: "var(--crm-card)", boxShadow: "0 8px 24px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "10px" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                         <span onClick={v.yPrev} style={{ width: "36px", height: "36px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", display: "grid", placeItems: "center", color: v.yPrevFg, cursor: v.yPrevCur }}>
                           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -525,13 +525,13 @@ export default function SalesChat({ v }: { v: ChatVM }) {
                 </Fragment>))}
               </div>
             </div>
-            <Phone4aRoomRemarks text={v.bookRemarks} /><span onClick={v.confirmBook} style={{ minHeight: "48px", borderRadius: "24px", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 16px", background: v.confirmBg, color: "#fff", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", textAlign: "center", cursor: "pointer" }}>{v.confirmLabel}</span></>) : (<Phone4aCustomBook m={v.bkm} />)}</Phone4aKeepHeight>
+            <Phone4aRoomRemarks text={v.bookRemarks} /><span onClick={v.confirmBook} style={{ minHeight: "48px", borderRadius: "24px", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 16px", background: v.confirmBg, color: "var(--crm-on)", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", textAlign: "center", cursor: "pointer" }}>{v.confirmLabel}</span></>) : (<Phone4aCustomBook m={v.bkm} />)}</Phone4aKeepHeight>
           </div>
         </div>
       </>)}
       {!!(v.qrOpen) && (<>
         <div onClick={v.closeQR} style={{ position: "absolute", inset: "0", zIndex: "6", background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "#fff", borderRadius: "24px 24px 0 0", boxShadow: "0 -8px 24px rgba(42,22,12,.12)", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "12px", maxHeight: "80%", boxSizing: "border-box", overflowY: "auto", scrollbarWidth: "none" }}>
+          <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", boxShadow: "0 -8px 24px rgba(42,22,12,.12)", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "12px", maxHeight: "80%", boxSizing: "border-box", overflowY: "auto", scrollbarWidth: "none" }}>
             <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
             </span>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
@@ -552,21 +552,21 @@ export default function SalesChat({ v }: { v: ChatVM }) {
       {!!(v.qrListPage) && (<>
         <div style={{ position: "absolute", inset: "0", zIndex: "7", background: "var(--crm-cream-nav)", display: "flex", flexDirection: "column", gap: "16px", padding: "12px 16px 24px", boxSizing: "border-box", overflowY: "auto", scrollbarWidth: "none", animation: "fadeIn 160ms ease-out" }}>
           <div style={{ display: "grid", gridTemplateColumns: "44px 1fr 44px", alignItems: "center" }}>
-            <span onClick={v.qrBack} title="Back" style={{ width: "44px", height: "44px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
+            <span onClick={v.qrBack} title="Back" style={{ width: "44px", height: "44px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="m15 6-6 6 6 6">
                 </path>
               </svg>
             </span>
             <h2 style={{ margin: "0", textAlign: "center", fontSize: "calc(17px * var(--rv-type, 1))", fontWeight: "700", color: "var(--crm-ink)" }}>Quick replies</h2>
-            <span onClick={v.qrAdd} title="New quick reply" style={{ width: "44px", height: "44px", borderRadius: "50%", background: "var(--crm-rust)", display: "grid", placeItems: "center", color: "#fff", cursor: "pointer" }}>
+            <span onClick={v.qrAdd} title="New quick reply" style={{ width: "44px", height: "44px", borderRadius: "50%", background: "var(--crm-rust)", display: "grid", placeItems: "center", color: "var(--crm-on)", cursor: "pointer" }}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 5v14M5 12h14">
                 </path>
               </svg>
             </span>
           </div>
-          <div style={{ background: "#fff", borderRadius: "18px", border: "1px solid var(--crm-rule)", padding: "0 16px" }}>
+          <div style={{ background: "var(--crm-card)", borderRadius: "18px", border: "1px solid var(--crm-rule)", padding: "0 16px" }}>
             {(v.qrList).map((q, q_i) => (<Fragment key={q_i}>
               <div style={{ display: "flex", alignItems: "flex-start", gap: "10px", padding: "14px 0", borderTop: q.rule }}>
                 <div style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "6px" }}>
@@ -594,14 +594,14 @@ export default function SalesChat({ v }: { v: ChatVM }) {
       {!!(v.qrNewPage) && (<>
         <div style={{ position: "absolute", inset: "0", zIndex: "8", background: "var(--crm-cream-nav)", display: "flex", flexDirection: "column", gap: "18px", padding: "12px 16px 24px", boxSizing: "border-box", overflowY: "auto", scrollbarWidth: "none", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)" }}>
           <div style={{ display: "grid", gridTemplateColumns: "44px 1fr 44px", alignItems: "center" }}>
-            <span onClick={v.qrCancelNew} title="Cancel" style={{ width: "44px", height: "44px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
+            <span onClick={v.qrCancelNew} title="Cancel" style={{ width: "44px", height: "44px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="m6 6 12 12M6 18 18 6">
                 </path>
               </svg>
             </span>
             <h2 style={{ margin: "0", textAlign: "center", fontSize: "calc(17px * var(--rv-type, 1))", fontWeight: "700", color: "var(--crm-ink)" }}>{v.qrNewTitle}</h2>
-            <span onClick={v.qrSave} title="Save" style={{ width: "44px", height: "44px", borderRadius: "50%", background: v.qrSaveBg, display: "grid", placeItems: "center", color: "#fff", cursor: v.qrSaveCur }}>
+            <span onClick={v.qrSave} title="Save" style={{ width: "44px", height: "44px", borderRadius: "50%", background: v.qrSaveBg, display: "grid", placeItems: "center", color: "var(--crm-on)", cursor: v.qrSaveCur }}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="m5 12 5 5 9-10">
                 </path>
@@ -610,11 +610,11 @@ export default function SalesChat({ v }: { v: ChatVM }) {
           </div>
           <label style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             <span style={{ fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "600", color: "var(--crm-muted)" }}>Shortcut</span>
-            <input value={v.qrNewS} onChange={v.qrSetS} placeholder="e.g. Puchong" style={{ height: "48px", boxSizing: "border-box", padding: "0 16px", borderRadius: "24px", border: "1px solid var(--crm-rule)", background: "#fff", font: "inherit", fontSize: "calc(16px * var(--rv-type, 1))", color: "var(--crm-ink)", outline: "none" }} />
+            <input value={v.qrNewS} onChange={v.qrSetS} placeholder="e.g. Puchong" style={{ height: "48px", boxSizing: "border-box", padding: "0 16px", borderRadius: "24px", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", font: "inherit", fontSize: "calc(16px * var(--rv-type, 1))", color: "var(--crm-ink)", outline: "none" }} />
           </label>
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             <span style={{ fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "600", color: "var(--crm-muted)" }}>Message</span>
-            <div style={{ borderRadius: "18px", border: "1px solid var(--crm-rule)", background: "#fff", overflow: "hidden" }}>
+            <div style={{ borderRadius: "18px", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", overflow: "hidden" }}>
               <textarea value={v.qrNewM} onChange={v.qrSetM} placeholder="Enter message" rows={5} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: "14px 16px", border: "0", outline: "none", resize: "none", background: "transparent", font: "inherit", fontSize: "calc(16px * var(--rv-type, 1))", lineHeight: "22px", color: "var(--crm-ink)" }}>
               </textarea>
               <div style={{ display: "flex", alignItems: "center", gap: "12px", minHeight: "48px", padding: "0 16px", borderTop: "1px solid var(--crm-rule)", fontSize: "calc(15px * var(--rv-type, 1))", color: "var(--crm-ink)", cursor: "pointer" }}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--crm-muted)" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">

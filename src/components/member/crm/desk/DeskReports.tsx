@@ -13,6 +13,8 @@ import { DeskAdsTable4a } from "./Desk4a";
 import { DateRangePicker } from "../shared/date-range";
 import { DeskLeadsByAd } from "./DeskExtras";
 import { Ic } from "../shared/icons4a";
+import { useIrSimple } from "../shared/ir-simple";
+import { IrCard, IrShare, WORDS } from "./ir-desk-parts";
 import { AuditTimeline } from "../shared/audit-timeline";
 import { V4 } from "../shared/up-next-style";
 import { MenuChip } from "./DeskMenuChip";
@@ -24,10 +26,34 @@ type O = R["overview"];
 type AdsV = ComponentProps<typeof DeskAdsTable4a>["v"] & { apDl?: { tag: string; label: string; bg: string; fg: string; pick: () => void }[]; apDlOpen?: boolean; apToggleDl?: () => void };
 type LbaV = ComponentProps<typeof DeskLeadsByAd>["v"];
 
+/** Appointments in IR's own look: the first figure large, the rest beside it, then each card's rows as bars. */
+function IrAppts({ a }: { a: R["appt"] }) {
+  return (<>
+    <IrCard pad="18px 0">
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${a.tiles.length}, minmax(0, 1fr))` }}>
+        {a.tiles.map((t, i) => (
+          <div key={t.k} style={{ minWidth: 0, padding: "0 24px", display: "flex", flexDirection: "column", gap: "4px", borderLeft: `1px solid ${i ? "var(--crm-rule)" : "transparent"}` }}>
+            <span style={{ font: "400 14px Inter, sans-serif", color: WORDS, whiteSpace: "nowrap" }}>{t.k}</span>
+            <span style={{ font: `${i ? 500 : 400} ${i ? 30 : 44}px/48px ${TIGHT_R}`, letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", color: "var(--crm-ink)" }}>{t.v}</span>
+          </div>
+        ))}
+      </div>
+    </IrCard>
+    <div style={{ flex: "none", display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "20px", alignItems: "start" }}>
+      {a.cards.map(c => { const top = Math.max(1, ...c.rows.map(r => r.n)); return (
+        <IrCard key={c.title}>
+          <div style={{ display: "flex", alignItems: "baseline", paddingBottom: "6px" }}><h2 style={{ margin: 0, font: `600 18px ${TIGHT_R}`, color: "var(--crm-ink)" }}>{c.title}</h2><span style={{ marginLeft: "auto", font: "400 14px Inter, sans-serif", color: WORDS }}>{c.total}</span></div>
+          {!c.rows.length && <div style={{ padding: "12px 0", font: "400 14px Inter, sans-serif", color: WORDS }}>Nothing in this period</div>}
+          {c.rows.map(r => <IrShare key={r.label} label={<span title={r.label}>{r.label}</span>} color={r.color} share={r.n / top} n={r.n} pct={r.pct} />)}
+        </IrCard>); })}
+    </div>
+  </>);
+}
+
 const TIGHT_R = "var(--font-display-rv), 'Inter Tight', Inter, sans-serif";
 const NUM: CSSProperties = { textAlign: "right", fontVariantNumeric: "tabular-nums" };
 /** The channel tile (D6a, as Ads performance's): Messenger blue, WhatsApp green, a 10–12 % wash of each behind. */
-const TILE = { wa: ["color-mix(in srgb, var(--crm-whatsapp) 12%, #fff)", "color-mix(in srgb, var(--crm-whatsapp) 75%, #000)"], ms: ["color-mix(in srgb, var(--crm-messenger) 10%, #fff)", "var(--crm-messenger)"] };
+const TILE = { wa: ["color-mix(in srgb, var(--crm-whatsapp) 12%, var(--crm-card))", "color-mix(in srgb, var(--crm-whatsapp) 75%, #000)"], ms: ["color-mix(in srgb, var(--crm-messenger) 10%, var(--crm-card))", "var(--crm-messenger)"] };
 
 /** The segmented control (README › Design tokens): track sand, padding 3, radius 10; options 30 px, radius 8; on white. */
 export function Seg({ opts, refFor }: { opts: { label: string; on: boolean; pick: () => void }[]; refFor?: { label: string; ref: RefObject<HTMLButtonElement | null> } }) {
@@ -35,7 +61,7 @@ export function Seg({ opts, refFor }: { opts: { label: string; on: boolean; pick
     <div style={{ display: "flex", padding: "3px", borderRadius: "10px", background: "var(--crm-field)", flex: "none" }}>
       {opts.map(p => (
         <button key={p.label} ref={refFor?.label === p.label ? refFor.ref : undefined} type="button" onClick={p.pick} aria-pressed={p.on} style={{ ...BTN, height: "30px", padding: "0 13px", borderRadius: "8px", display: "flex", alignItems: "center",
-          font: `${p.on ? 600 : 500} 13px Inter, sans-serif`, whiteSpace: "nowrap", background: p.on ? "#fff" : "transparent", boxShadow: p.on ? V4.segShadow : "none", color: p.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{p.label}</button>
+          font: `${p.on ? 600 : 500} 13px Inter, sans-serif`, whiteSpace: "nowrap", background: p.on ? "var(--crm-card)" : "transparent", boxShadow: p.on ? V4.segShadow : "none", color: p.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{p.label}</button>
       ))}
     </div>
   );
@@ -73,7 +99,7 @@ function Cards({ cards }: { cards: { title: string; total: number; rows: { label
   return (
     <div style={{ flex: "none", display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "14px", alignItems: "start" }}>
       {cards.map(c => (
-        <div key={c.title} style={{ border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", overflow: "hidden", display: "flex", flexDirection: "column" }}>
+        <div key={c.title} data-ir-card="" style={{ border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", overflow: "hidden", display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", alignItems: "center", padding: "12px 16px 10px" }}>
             <span style={{ font: `500 14px ${TIGHT_R}`, color: "var(--crm-ink)" }}>{c.title}</span>
             <span style={{ marginLeft: "auto", font: "400 12px Inter, sans-serif", fontVariantNumeric: "tabular-nums", color: "var(--crm-muted)" }}>{c.total}</span>
@@ -109,16 +135,16 @@ function Head({ r, ads }: { r: R; ads?: AdsV }) {
         <button type="button" onClick={r.openAlerts} aria-label="CRM alerts" title="CRM alerts" style={{ ...BTN, position: "relative", width: "40px", height: "40px", borderRadius: "10px", border: "1px solid var(--crm-line)", display: "grid", placeItems: "center", color: "var(--crm-ink)" }} className="crm4a-outline">
           <Ic name="bell" size={17} />
           {r.alertsN && <span style={{ position: "absolute", top: "-6px", right: "-6px", minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9px", display: "grid", placeItems: "center",
-            background: "var(--crm-rust)", color: "#fff", font: "600 10px Inter, sans-serif", fontVariantNumeric: "tabular-nums", boxShadow: "0 0 0 2px #fff" }}>{r.alertsN}</span>}
+            background: "var(--crm-rust)", color: "var(--crm-on)", font: "600 10px Inter, sans-serif", fontVariantNumeric: "tabular-nums", boxShadow: "0 0 0 2px var(--crm-card)" }}>{r.alertsN}</span>}
         </button>
         {(exportMenu || r.canCsv) && (
-          <button type="button" onClick={exportMenu ? exportMenu.apToggleDl : r.csv} style={{ ...BTN, height: "40px", padding: "0 16px", borderRadius: "10px", display: "flex", alignItems: "center", gap: "8px", font: "600 14px Inter, sans-serif", whiteSpace: "nowrap", background: "var(--crm-rust)", color: "#fff" }} className="crm4a-primary">
+          <button type="button" onClick={exportMenu ? exportMenu.apToggleDl : r.csv} style={{ ...BTN, height: "40px", padding: "0 16px", borderRadius: "10px", display: "flex", alignItems: "center", gap: "8px", font: "600 14px Inter, sans-serif", whiteSpace: "nowrap", background: "var(--crm-rust)", color: "var(--crm-on)" }} className="crm4a-primary">
             <Ic name="download" size={16} />Export
           </button>
         )}
         {exportMenu?.apDlOpen && (<>
           <div onClick={exportMenu.apToggleDl} style={{ position: "fixed", inset: 0, zIndex: 20 }} />
-          <div style={{ position: "absolute", top: "46px", right: 0, zIndex: 21, minWidth: "200px", padding: "6px", boxSizing: "border-box", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
+          <div style={{ position: "absolute", top: "46px", right: 0, zIndex: 21, minWidth: "200px", padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
             {exportMenu.apDl!.map(o => (
               <button key={o.tag} type="button" onClick={o.pick} style={{ ...BTN, display: "flex", alignItems: "center", gap: "10px", height: "34px", padding: "0 10px", borderRadius: "7px", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-row">
                 <span style={{ minWidth: "30px", height: "18px", padding: "0 5px", borderRadius: "4px", background: o.bg, color: o.fg, font: "600 10px Inter, sans-serif", display: "grid", placeItems: "center" }}>{o.tag}</span>{o.label}</button>
@@ -142,13 +168,13 @@ function ColumnsPick({ o }: { o: O }) {
       </button>
       {open && (<>
         <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 20 }} />
-        <div role="dialog" aria-label="Columns" style={{ position: "absolute", top: "26px", right: 0, zIndex: 21, width: "240px", maxHeight: "min(560px, calc(100vh - 180px))", overflowY: "auto", padding: "8px", boxSizing: "border-box", background: "#fff", borderRadius: "12px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "2px" }}>
+        <div role="dialog" aria-label="Columns" style={{ position: "absolute", top: "26px", right: 0, zIndex: 21, width: "240px", maxHeight: "min(560px, calc(100vh - 180px))", overflowY: "auto", padding: "8px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "12px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "2px" }}>
           {groups.map(({ g, items }) => (
             <div key={g} style={{ display: "flex", flexDirection: "column", gap: "1px" }}>
               <span style={{ padding: "8px 8px 4px", font: "600 11px Inter, sans-serif", letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--crm-brown)" }}>{g}</span>
               {items.map(p => (
                 <button key={p.k} type="button" role="menuitemcheckbox" aria-checked={p.on} onClick={p.toggle} style={{ ...BTN, display: "flex", alignItems: "center", gap: "10px", height: "34px", padding: "0 8px", borderRadius: "7px", font: "400 13px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-row">
-                  <span style={{ width: "16px", height: "16px", flex: "none", boxSizing: "border-box", borderRadius: "4px", display: "grid", placeItems: "center", border: p.on ? "0" : "1.5px solid var(--crm-faint-2)", background: p.on ? "var(--crm-rust)" : "#fff", color: "#fff" }}>{p.on && <Ic name="check" size={11} sw={3} />}</span>
+                  <span style={{ width: "16px", height: "16px", flex: "none", boxSizing: "border-box", borderRadius: "4px", display: "grid", placeItems: "center", border: p.on ? "0" : "1.5px solid var(--crm-faint-2)", background: p.on ? "var(--crm-rust)" : "var(--crm-card)", color: "var(--crm-on)" }}>{p.on && <Ic name="check" size={11} sw={3} />}</span>
                   {p.label}
                 </button>
               ))}
@@ -165,6 +191,7 @@ const cellStyle = (c: Cell, i: number, big: boolean): CSSProperties => ({ ...NUM
 
 /** Overview's table (D6a): ads folded, an ad opened to its people; or every person when grouped by salesperson. */
 function Overview({ o }: { o: O }) {
+  const ir = useIrSimple(), tall = ir ? "58px" : "52px", size = ir ? 15 : 14.5;
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [more, setMore] = useState<Record<string, boolean>>({});
   // A person's panel open (D6a) leaves the table 452 px less: in the prototype's 1440 px that still fits every column; in
@@ -178,7 +205,7 @@ function Overview({ o }: { o: O }) {
   const byAd = o.by === "ad";
   const Person = ({ p, top }: { p: O["people"][number]; top: boolean }) => (
     <div role={p.pick ? "button" : undefined} tabIndex={p.pick ? 0 : undefined} onClick={p.pick ?? undefined} onKeyDown={e => { if (p.pick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); p.pick(); } }}
-      style={{ ...row, height: top ? "52px" : "38px", font: `400 ${top ? 14.5 : 13.5}px Inter, sans-serif`, fontVariantNumeric: "tabular-nums", borderBottom: top ? "1px solid var(--crm-rule-soft)" : undefined, cursor: p.pick ? "pointer" : "default", color: "var(--crm-ink)" }}
+      style={{ ...row, height: top ? tall : ir ? "42px" : "38px", font: `400 ${top ? size : 13.5}px Inter, sans-serif`, fontVariantNumeric: "tabular-nums", borderBottom: top ? "1px solid var(--crm-rule-soft)" : undefined, cursor: p.pick ? "pointer" : "default", color: "var(--crm-ink)" }}
       className={p.pick ? "crm4a-row" : undefined}>
       <span style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, paddingLeft: top ? 0 : "23px" }}>
         <span style={{ flex: "none", display: "flex", color: "var(--crm-faint)" }}><Ic name="chevron-right" size={top ? 13 : 11} /></span>
@@ -190,13 +217,13 @@ function Overview({ o }: { o: O }) {
     </div>
   );
   return (
-    <div style={{ minWidth: `${minW}px` }}>
+    <div data-ir-card="pad" style={{ minWidth: `${minW}px` }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: "8px", paddingBottom: "10px" }}>
         <span style={{ font: `500 18px ${TIGHT_R}`, color: "var(--crm-ink)" }}>{o.title}</span>
         <span style={{ font: "400 13.5px Inter, sans-serif", color: "var(--crm-faint)" }}>{o.count}</span>
         <ColumnsPick o={o} />
       </div>
-      <div style={{ ...row, height: "38px", borderRadius: "8px", background: "var(--crm-hover)", font: "500 12.5px Inter, sans-serif", color: "var(--crm-muted)" }}>
+      <div data-ads-head="" style={{ ...row, height: "38px", borderRadius: "8px", background: "var(--crm-hover)", font: "500 12.5px Inter, sans-serif", color: "var(--crm-muted)" }}>
         <span style={{ paddingLeft: byAd ? "59px" : "23px" }}>{byAd ? "Ad" : "Salesperson"}</span>
         {o.heads.map(h => <button key={h.k} type="button" onClick={h.pick} style={{ ...BTN, ...NUM, font: "inherit", color: h.on ? "var(--crm-ink)" : "inherit", whiteSpace: "nowrap" }}>{h.label}{h.arrow}</button>)}
       </div>
@@ -206,10 +233,10 @@ function Overview({ o }: { o: O }) {
         return (
           <div key={a.key}>
             <div role="button" tabIndex={0} aria-expanded={isOpen} onClick={() => setOpen(x => ({ ...x, [a.key]: !x[a.key] }))} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(x => ({ ...x, [a.key]: !x[a.key] })); } }}
-              style={{ ...row, height: "52px", borderBottom: "1px solid var(--crm-rule-soft)", font: "400 14.5px Inter, sans-serif", fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)", cursor: "pointer" }} className="crm4a-row">
+              style={{ ...row, height: tall, borderBottom: "1px solid var(--crm-rule-soft)", font: `400 ${size}px Inter, sans-serif`, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)", cursor: "pointer" }} className="crm4a-row">
               <span style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
                 <span style={{ flex: "none", display: "flex", color: "var(--crm-faint)", transform: `rotate(${isOpen ? 90 : 0}deg)`, transition: "transform .15s" }}><Ic name="chevron-right" size={13} /></span>
-                <span style={{ flex: "none", width: "26px", height: "26px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", background: tile[0], color: tile[1] }}><Ic name={a.wa ? "phone" : "message-circle"} size={13} /></span>
+                <span style={{ flex: "none", width: "26px", height: "26px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", background: ir ? "transparent" : tile[0], color: ir ? (a.wa ? "var(--crm-whatsapp)" : "var(--crm-messenger)") : tile[1] }}><Ic name={a.wa ? "phone" : "message-circle"} size={ir ? 16 : 13} /></span>
                 <span title={a.name} style={{ fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.name}</span>
               </span>
               {a.cells.map((c, i) => <span key={c.k} style={cellStyle(c, i, true)}>{c.text}</span>)}
@@ -238,7 +265,7 @@ function Panel({ p }: { p: NonNullable<O["panel"]> }) {
     <button type="button" onClick={p.close} aria-label="Close" style={{ ...BTN, flex: "none", width: "34px", height: "34px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-field)", color: "var(--crm-muted)" }}><Ic name="x" size={14} /></button>
   );
   return (
-    <aside aria-label={`${p.name}'s leads`} style={{ position: "absolute", top: 0, right: 0, bottom: 0, zIndex: 6, width: "420px", background: "#fff", boxShadow: "-16px 0 40px rgba(42,22,12,.12)", display: "flex", flexDirection: "column" }}>
+    <aside aria-label={`${p.name}'s leads`} style={{ position: "absolute", top: 0, right: 0, bottom: 0, zIndex: 6, width: "420px", background: "var(--crm-card)", boxShadow: "-16px 0 40px rgba(42,22,12,.12)", display: "flex", flexDirection: "column" }}>
       {L ? (<>
         <div style={{ flex: "none", display: "flex", alignItems: "flex-start", gap: "12px", padding: "22px 24px 16px", borderBottom: "1px solid var(--crm-rule)" }}>
           <button type="button" onClick={L.back} aria-label={`Back to ${p.name}'s leads`} style={{ ...BTN, flex: "none", width: "34px", height: "34px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-field)", color: "var(--crm-muted)" }}><Ic name="chevron-left" size={15} /></button>
@@ -259,7 +286,7 @@ function Panel({ p }: { p: NonNullable<O["panel"]> }) {
         </div>
         <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "20px 24px 4px" }}><AuditTimeline lines={L.lines} /></div>
         <div style={{ flex: "none", padding: "14px 24px 20px", borderTop: "1px solid var(--crm-rule)" }}>
-          <button type="button" onClick={L.openChat} style={{ ...BTN, width: "100%", height: "46px", borderRadius: "12px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", font: "600 15px Inter, sans-serif", background: "var(--crm-rust)", color: "#fff" }} className="crm4a-primary">
+          <button type="button" onClick={L.openChat} style={{ ...BTN, width: "100%", height: "46px", borderRadius: "12px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", font: "600 15px Inter, sans-serif", background: "var(--crm-rust)", color: "var(--crm-on)" }} className="crm4a-primary">
             <Ic name="message-circle" size={16} />Open chat</button>
         </div>
       </>) : (<>
@@ -300,6 +327,7 @@ function Panel({ p }: { p: NonNullable<O["panel"]> }) {
 }
 
 export function DeskReports({ r, ads }: { r: R; ads?: AdsV; lba?: LbaV }) {
+  const ir = useIrSimple();
   const o = r.overview;
   const filters: ReactNode = (
     <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "10px", padding: "18px 32px", minWidth: 0 }}>
@@ -323,8 +351,8 @@ export function DeskReports({ r, ads }: { r: R; ads?: AdsV; lba?: LbaV }) {
         </div>
       )}
       {r.cat === "appt" && (
-        <div style={{ flex: 1, minHeight: 0, overflow: "auto", display: "flex", flexDirection: "column", gap: "14px", padding: "0 32px 32px" }}>
-          <Tiles tiles={r.appt.tiles} /><Cards cards={r.appt.cards} />
+        <div style={{ flex: 1, minHeight: 0, overflow: "auto", display: "flex", flexDirection: "column", gap: ir ? "20px" : "14px", padding: "0 32px 32px" }}>
+          {ir ? <IrAppts a={r.appt} /> : <><Tiles tiles={r.appt.tiles} /><Cards cards={r.appt.cards} /></>}
         </div>
       )}
     </div>

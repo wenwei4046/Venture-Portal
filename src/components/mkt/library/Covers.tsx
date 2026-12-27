@@ -35,6 +35,11 @@ export function CoName({ co }: { co: LibCo }) {
 /** Whether its name stands beside its logo, and whether there is a logo to stand beside. */
 export const beside = (co: LibCo) => ({ word: !saysName(co), logo: saysName(co) || !!markOf(co) })
 
+/** Nothing new is for it (mkt_offered): its sign, beside its name. */
+export const NotOffered = ({ said = false }: { /** In words, not under the pointer alone. */ said?: boolean }) => (
+  <span className={s.shut} title={said ? undefined : 'Not offered for new work'} {...(said ? {} : { role: 'img', 'aria-label': 'Not offered for new work' })}><Icon name="eyeoff" />{said ? 'Not offered for new work' : null}</span>
+)
+
 // ── What a file shows ───────────────────────────────────────────────────────────────
 
 const LINES: Record<PaperLook, readonly (readonly [x: number, y: number, w: number, h: number, dark: number])[]> = {
@@ -126,12 +131,15 @@ export function NameIn({ value, typed, label, most, placeholder, onKeep, onLeave
 
 // ── Cards ───────────────────────────────────────────────────────────────────────────
 
-export interface FirmLook { co: LibCo; n: number; into?: boolean; naming?: ReactNode; can?: { edit: boolean; more: boolean }; busy?: boolean }
+/** Pressed while it is still being made: it opens once it is there. */
+export const Waits = () => <Icon name="again" className={s.waits} />
 
-export const FirmCard = memo(function FirmCard({ co, n, into, naming, can, busy }: FirmLook) {
+export interface FirmLook { co: LibCo; n: number; into?: boolean; naming?: ReactNode; can?: { edit: boolean; more: boolean }; busy?: boolean; waits?: boolean }
+
+export const FirmCard = memo(function FirmCard({ co, n, into, naming, can, busy, waits }: FirmLook) {
   const has = beside(co)
   return (
-    <div className={s.firm} style={coTone(co.dot) as CSSProperties} data-co={co.id} data-into={into || undefined} data-sending={busy || undefined}>
+    <div className={s.firm} style={coTone(co.dot) as CSSProperties} data-co={co.id} data-into={into || undefined} data-sending={busy || undefined} aria-busy={waits || undefined}>
       <button type="button" className={s.firmGo} data-do="open" aria-label={`Open ${co.name}, ${files(n)}`}>
         <span className={s.cover}>
           {co.cover ? <img src={fileRoute('marketing', co.cover.path)} alt="" draggable={false} style={{ objectPosition: `50% ${co.cover.at}%` }} /> : <CoLogo co={co} />}
@@ -139,10 +147,11 @@ export const FirmCard = memo(function FirmCard({ co, n, into, naming, can, busy 
       </button>
       <div className={s.firmLine}>
         <button type="button" className={s.firmBig} data-do="open" tabIndex={-1} aria-hidden="true" />
-        {has.logo ? <CoLogo co={co} /> : null}
+        {waits ? <Waits /> : has.logo ? <CoLogo co={co} /> : null}
         {naming ?? (
           <>
             {has.word ? <b>{co.name}</b> : null}
+            {co.closed ? <NotOffered /> : null}
             <small>{n}</small>
             <small className={s.unit}>{n === 1 ? 'file' : 'files'}</small>
           </>
@@ -169,19 +178,20 @@ export interface DirLook {
   into?: boolean
   naming?: ReactNode
   can?: boolean
+  waits?: boolean
   drag?: boolean
   dim?: boolean
 }
 
-export const DirCard = memo(function DirCard({ dir, color, faces, tone, n, where, of, into, naming, can, drag, dim }: DirLook) {
+export const DirCard = memo(function DirCard({ dir, color, faces, tone, n, where, of, into, naming, can, waits, drag, dim }: DirLook) {
   return (
-    <div className={`${s.dir}${dim ? ` ${s.gone}` : ''}`} style={dirTone(color) as CSSProperties} data-dir={dir.id} data-into={into || undefined} draggable={drag && !naming}>
+    <div className={`${s.dir}${dim ? ` ${s.gone}` : ''}`} style={dirTone(color) as CSSProperties} data-dir={dir.id} data-into={into || undefined} aria-busy={waits || undefined} draggable={drag && !naming}>
       <button type="button" className={s.mosaic} data-n={faces.length} data-do="open" aria-label={`Open ${dir.name}${n === null ? '' : `, ${files(n)}`}`}>
         {faces.map(x => <Cover key={x.id} of={x} tone={tone} />)}
         {faces.length ? null : <Icon name="dir" />}
       </button>
       <div className={s.line}>
-        <Icon name="dir" />
+        {waits ? <Waits /> : <Icon name="dir" />}
         {naming ?? (
           <>
             <b data-do="open" title={dir.name}>{dir.name}</b>
@@ -241,7 +251,7 @@ export const FileCard = memo(function FileCard({ file, tone, where, hue, of, on,
 
 /** One on its way up: its own picture, how far it is — or what to do when it did not arrive. Drawn again only as it changes
  * itself: of a thousand sent together four move at a time. */
-export const GoingCard = memo(function GoingCard({ g, onAgain, onLeave }: { g: Going; onAgain: (id: string) => void; onLeave: (id: string) => void }) {
+export const GoingCard = memo(function GoingCard({ g, onAgain, onLeave }: { g: Going; /** `by`: what was pressed, for a list to open at. */ onAgain: (id: string, by: HTMLElement) => void; onLeave: (id: string) => void }) {
   return (
     <div className={`${s.file} ${s.sending}`}>
       <div className={s.go}>
@@ -249,7 +259,7 @@ export const GoingCard = memo(function GoingCard({ g, onAgain, onLeave }: { g: G
           {g.picture ? <img src={g.picture} alt="" /> : g.kind === 'paper' || g.kind === 'zip' ? <Paper look={paperLook(g.file.name)} first={null} /> : <Icon name={g.kind === 'video' ? 'video' : 'photo'} />}
           {g.failed ? (
             <span className={s.again}>
-              <button type="button" className={f.round} title={g.failed} aria-label={`Send ${g.name} again`} onClick={() => onAgain(g.id)}><Icon name="repeat" /></button>
+              <button type="button" className={f.round} title={g.failed} aria-label={`Send ${g.name} again`} onClick={e => onAgain(g.id, e.currentTarget)}><Icon name="repeat" /></button>
               <button type="button" className={f.round} title="Leave it" aria-label={`Leave ${g.name}`} onClick={() => onLeave(g.id)}><Icon name="x" /></button>
             </span>
           ) : (

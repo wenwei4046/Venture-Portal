@@ -98,7 +98,7 @@ export function notifsVM(ctx: PanelCtx) {
   const row = (n: PanelNotif, k: number) => {
     const c = K[n.kind], read = isRead(n);
     return { who: n.who, text: n.text, lead: n.lead, tail: n.tail, extra: n.extra, at: new Date(n.at).toLocaleTimeString("en-MY", { hour: "numeric", minute: "2-digit" }),
-      tag: c[0], iFg: c[1], iBg: c[2], icon: c[3], rule: k ? "1px solid var(--crm-field)" : "0", dot: read ? "transparent" : "var(--crm-rust)", rowBg: read ? "#fff" : "var(--crm-page)",
+      tag: c[0], iFg: c[1], iBg: c[2], icon: c[3], rule: k ? "1px solid var(--crm-field)" : "0", dot: read ? "transparent" : "var(--crm-rust)", rowBg: read ? "var(--crm-card)" : "var(--crm-page)",
       // Tapped: read, and its summary opens — the customer, the latest messages, the next visit — with Open chat for the
       // chat it is about (the owner, 2026-10-14: "我點進去看到更多才去 chat"; until then a tap opened the chat at once).
       tap: () => {
@@ -119,13 +119,13 @@ export function notifsVM(ctx: PanelCtx) {
     readAll: () => { if (unread.length) act.readNotifs(unread.map(n => n.key), true); }, readAllFg: unread.length ? "var(--crm-rust)" : "var(--crm-faint-2)",
     nfChips: ([["", "All", "var(--crm-ink)"], ["assign", "Assign", K.assign[1]], ["move", "Move", K.move[1]], ["share", "Share", K.share[1]], ["won", "Won", K.won[1]], ["lost", "Lost", K.lost[1]], ["overdue", "Overdue 9 h+", K.overdue[1]], ["adsetup", "Ad not set", K.adsetup[1]]] as const).map(([k, label, dot]) => {
       const on = f === k;
-      return { label, dot: on ? "#fff" : dot, n: all.filter(n => inTab(n) && (!k || n.kind === k)).length, bg: on ? "var(--crm-ink)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-rule)", pick: () => patch({ nfF: k }) };
+      return { label, dot: on ? "var(--crm-card)" : dot, n: all.filter(n => inTab(n) && (!k || n.kind === k)).length, bg: on ? "var(--crm-ink)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-rule)", pick: () => patch({ nfF: k }) };
     }),
     nfGroups: groups, nfEmpty: !list.length,
     nfEmptyText: rt === "unread" ? "You're all caught up." : rt === "read" ? "Nothing read yet." : "No notifications yet.",
     nfTabs: ([["all", "All", 0], ["unread", "Unread", unread.length], ["read", "Read", 0]] as const).map(([k, label, n]) => ({
       label, n: n ? String(n) : "", pick: () => patch({ nfR: k }),
-      bg: rt === k ? "#fff" : "transparent", fg: rt === k ? "var(--crm-ink)" : "var(--crm-muted)", w: rt === k ? 650 : 500, sh: rt === k ? "0 1px 3px rgba(42,22,12,.12)" : "none" })),
+      bg: rt === k ? "var(--crm-card)" : "transparent", fg: rt === k ? "var(--crm-ink)" : "var(--crm-muted)", w: rt === k ? 650 : 500, sh: rt === k ? "0 1px 3px rgba(42,22,12,.12)" : "none" })),
     // Mark all read on Unread only.
     readAllShow: rt !== "read",
   };

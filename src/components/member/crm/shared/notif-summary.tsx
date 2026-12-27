@@ -42,7 +42,7 @@ export function NotifSummaryHost() {
   if (!s || typeof document === "undefined") return null;
   return createPortal(
     <div onClick={close} role="dialog" aria-modal="true" aria-label={s.title} style={{ position: "fixed", inset: 0, zIndex: 2147480000, background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", fontFamily: "Inter, -apple-system, 'Segoe UI', sans-serif", animation: "fadeIn 200ms ease-out" }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 18px calc(var(--safe-bottom, 0px) + 18px)", maxHeight: "85vh", display: "flex", flexDirection: "column", gap: "12px", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)" }}>
+      <div onClick={e => e.stopPropagation()} style={{ background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 18px calc(var(--safe-bottom, 0px) + 18px)", maxHeight: "85vh", display: "flex", flexDirection: "column", gap: "12px", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)" }}>
         <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }} />
         <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
           <strong style={{ fontSize: typePx(17), color: "var(--crm-ink)", lineHeight: 1.3 }}>{s.title}</strong>
@@ -82,14 +82,14 @@ export function NotifSummaryHost() {
         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           {s.action && (
             <button type="button" onClick={() => closeThen(s.action!.run)}
-              style={{ height: "46px", borderRadius: "23px", border: 0, background: "var(--crm-ink-soft)", color: "#fff", fontSize: typePx(15), fontWeight: 650, cursor: "pointer" }}>{s.action.label}</button>
+              style={{ height: "46px", borderRadius: "23px", border: 0, background: "var(--crm-ink-soft)", color: "var(--crm-on)", fontSize: typePx(15), fontWeight: 650, cursor: "pointer" }}>{s.action.label}</button>
           )}
           {s.openChat && (
             <button type="button" onClick={() => closeThen(s.openChat)}
-              style={{ height: "46px", borderRadius: "23px", border: 0, background: "var(--crm-rust)", color: "#fff", fontSize: typePx(15), fontWeight: 650, cursor: "pointer" }}>Open chat</button>
+              style={{ height: "46px", borderRadius: "23px", border: 0, background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: typePx(15), fontWeight: 650, cursor: "pointer" }}>Open chat</button>
           )}
           <button type="button" onClick={close}
-            style={{ height: "46px", borderRadius: "23px", border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)", fontSize: typePx(15), fontWeight: 650, cursor: "pointer" }}>Close</button>
+            style={{ height: "46px", borderRadius: "23px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-ink)", fontSize: typePx(15), fontWeight: 650, cursor: "pointer" }}>Close</button>
         </div>
       </div>
     </div>,

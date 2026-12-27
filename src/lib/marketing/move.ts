@@ -3,8 +3,9 @@
 // (mig 20261224180000 › mkt_stage_move). Pure.
 
 import { addDays, isSeries, mondayOf, shortDay, weekdayOf, type MktBoard } from './board'
+import { heldTo } from './stand'
 
-/** A card one may lift: today or later, and never before the stage in front of it is due. */
+/** A card one may lift: today or later, and never before whoever has the stage in front of it is due. */
 export interface Movable { from: string; before: string | null }
 
 /** By event id: the stages not done, for Marketing's managers — and for the task's owner, who works in Marketing. */
@@ -17,11 +18,12 @@ export function movableOf(board: MktBoard, may: { manage: boolean; edit: boolean
   const front = new Map<string, { due: string; name: string }>()
   for (const s of [...board.stages].sort((a, b) => a.idx - b.idx)) {
     const p = open.get(s.project)
-    if (!p || !s.dueOn || s.status === 'done' || s.idx < p.cur) continue
+    const due = heldTo(s)
+    if (!p || !due || s.status === 'done' || s.idx < p.cur) continue
     const f = front.get(s.project)
     const held = f && f.due > board.today
     out[`s:${s.project}:${s.idx}`] = { from: held ? f.due : board.today, before: held ? f.name : null }
-    if (!f || s.dueOn >= f.due) front.set(s.project, { due: s.dueOn, name: s.name })
+    if (!f || due >= f.due) front.set(s.project, { due, name: s.name })
   }
   return out
 }

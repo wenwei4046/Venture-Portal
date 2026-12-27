@@ -228,11 +228,11 @@ export const PAGE_TABS = {
   '/marketing/meeting-minutes/[id]': ['mkt.projects'],
   '/marketing/tasks': ['mkt.projects'],
   '/marketing/content': ['mkt.projects'],
-  // The money is the managers', the posts everybody's: the Overview leads whoever may not see the one to the other.
-  '/marketing/performance': ['mkt.tracking', 'mkt.projects'],
-  '/marketing/performance/ads': ['mkt.tracking'],
-  '/marketing/performance/products': ['mkt.tracking'],
-  '/marketing/performance/social': ['mkt.projects'],
+  // Performance is everybody's in Marketing, each page until its own box is unticked (2026-12-27).
+  '/marketing/performance': ['mkt.perf_overview'],
+  '/marketing/performance/ads': ['mkt.perf_ads'],
+  '/marketing/performance/products': ['mkt.perf_products'],
+  '/marketing/performance/social': ['mkt.perf_social'],
   '/marketing/ideas': ['mkt.projects'],
   '/marketing/team': ['mkt.projects'],
   '/marketing/tracking': ['mkt.tracking'],
@@ -244,7 +244,7 @@ export const PAGE_TABS = {
   // Marketing's own P&L and Cash Flow (2026-10-28): a box of its own, beside the manager tools.
   '/marketing/pool': ['mkt.pool'],
   // The Sales & Marketing Report inside Marketing's view (2026-12-15): Performance's Products since 2026-12-27, and leads there.
-  '/marketing/analysis': ['mkt.tracking'],
+  '/marketing/analysis': ['mkt.perf_products'],
 } as const satisfies Record<string, readonly string[]>
 
 export type PageRoute = keyof typeof PAGE_TABS

@@ -167,6 +167,22 @@ describe('the page that was pressed for', () => {
     await space()
   })
 
+  // The review of #1389: nothing is in the history yet while it is on its way, and ‹ led a page too far back.
+  it('called off before it is here — its ‹, or the tab one is on — one is where one was', async () => {
+    way.under.mockReturnValue('/marketing')
+    await draw('/marketing/projects?who=me')
+    const task = pressFor('/marketing/projects/TSK-CAR-2612-014')
+    fireEvent.click(within(coming()!).getByRole('link', { name: /^Back/ }))
+    expect([way.back.mock.calls, way.swap.mock.calls]).toEqual([[], [['/marketing/projects?who=me']]])
+    await task()
+    const space = pressFor('/marketing?home=1', 'replace')
+    fireEvent.click(tab(/^Space/))
+    fireEvent.click(tab(/^Projects/))
+    expect(way.swap.mock.lastCall).toEqual(['/marketing/projects?who=me'])
+    await space()
+    expect(lit()).toBe('Projects')
+  })
+
   it('a page opened from More has its ‹ at once and the tabs step aside; More itself is all there', async () => {
     await draw('/marketing/more', { page: <More /> })
     const come = pressFor('/marketing/calendar')

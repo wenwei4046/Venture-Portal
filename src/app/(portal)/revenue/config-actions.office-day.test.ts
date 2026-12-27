@@ -12,6 +12,7 @@ vi.mock('@/lib/auth', () => ({ requirePage: async () => undefined, requirePermis
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
+import { revalidatePath } from 'next/cache'
 import { createSubDepartment, upsertKpiThreshold } from './config-actions'
 
 const form = (fields: Record<string, string>) => {
@@ -33,6 +34,8 @@ describe("revenue rules started after midnight on the 1st start in the office's 
     mocks.createClient.mockResolvedValue(db.client)
     await inTimeZoneAsync('UTC', () => createSubDepartment(form({ department_id: 'dept-rev', name: 'Showroom' })))
     expect(db.writes('comm_schemes')[0].values).toMatchObject({ effective_from: '2026-11-01' })
+    // The sidebar is every page's, but the browser lets go of them all whatever the path (2026-12-27: '/' also let go of Meta's last answers).
+    expect(vi.mocked(revalidatePath).mock.calls).toEqual([['/revenue', 'layout']])
   })
 
   it("a KPI threshold given no start date starts on the office's today", async () => {

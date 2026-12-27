@@ -109,6 +109,10 @@ button.brandTitle:hover { background: rgb(var(--mv-white) / .16); }
 .bare button.brandTitle:hover { background: rgb(var(--mv-black) / .05); }
 .bare .brandTitle h2 { text-shadow: none; }
 .brandName > input.nameIn { height: 44px; margin: 0; padding: 0 10px; border-radius: 12px; font-size: 26px; font-weight: 700; letter-spacing: -.022em; background: rgb(var(--mv-white)); }
+/* A company nothing new is for. */
+.shut { display: inline-flex; flex: none; align-items: center; gap: 6px; font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
+.shut > svg { width: 15px; height: 15px; }
+.brandName > .shut { height: 28px; margin-left: 4px; padding: 0 10px; border-radius: 14px; color: rgb(var(--mv-ink)); background: rgb(var(--mv-white) / .82); }
 .brandInfo { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; min-width: 0; }
 .part { display: grid; min-width: 0; }
 .say { display: block; width: 100%; min-width: 0; padding: 10px 14px; border-radius: var(--mv-in); text-align: left; transition: background-color .12s; }
@@ -267,6 +271,7 @@ button.dots:hover { background: rgb(var(--mv-white)); }
 .nm > small > .logo { margin-right: 4px; }
 .firmSmall { flex: none; display: grid; place-items: center; width: 64px; height: 40px; border-radius: 10px; background: rgb(var(--mv-white)); box-shadow: inset 0 0 0 1px rgb(var(--mv-black) / .08); }
 .firmSmall > .logo { width: 44px; height: 22px; background-position: center; }
+.firmSmall > svg { width: 20px; height: 20px; }
 .firmSmall > .logoWord { width: calc(100% - 6px); font-size: 10px; line-height: 22px; text-align: center; }
 .nm > input.nameIn { max-width: 320px; margin-left: -6px; }
 .nm .play { background: none; }
@@ -472,7 +477,9 @@ button.coName:hover, button.coNew:hover { background: rgb(var(--mv-black) / .05)
   .file > .tick { pointer-events: none; }
   .marking .file > .tick { pointer-events: auto; }
 }
-@media (prefers-reduced-motion: reduce) { .fresh, .many_, .ring[data-busy], .ring[data-busy] > svg { animation: none; } }
+/* Pressed while it is still being made: it opens once it is there. */
+.waits { animation: libTurn 1.1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .fresh, .many_, .waits, .ring[data-busy], .ring[data-busy] > svg { animation: none; } }
 
 @container firm (max-width: 244px) { .firmLine > .unit { display: none; } }
 @container mv (min-width: 1773px) { .firms, .dirs:not(.slim) { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
@@ -503,6 +510,8 @@ button.coName:hover, button.coNew:hover { background: rgb(var(--mv-black) / .05)
   .tile { width: 68px; height: 68px; border-radius: 20px; }
   .tile > .logo:not(.logoWord) { width: 50px; }
   .brandTitle { padding: 4px 6px; }
+  /* Beside the name there is no room for it: over the logo. */
+  .brandName > .shut { position: absolute; left: 14px; bottom: 100%; margin: 0; }
   .brandTitle h2 { font-size: 24px; line-height: 32px; }
   .brandInfo { grid-template-rows: none; }
   .say { padding: 8px 10px; }

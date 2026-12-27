@@ -3,31 +3,32 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import {
-  acceptMktStage, addMktSubtask, changeMktSubtask, decideMktStage, deleteMktProject, deliverMktSubtask, detachMktTaskFile, markMktPost, nudgeMkt, removeMktSubtask,
-  reviewMktSubtask, setMktSeries, startMktStage, submitMktStage, takeMktSubtask, unmarkMktPost,
-} from '@/lib/marketing/actions'
+import { changeMktSubtask, deleteMktProject, detachMktTaskFile, nudgeMkt, removeMktSubtask, setMktSeries } from '@/lib/marketing/actions'
 import type { AdsPage } from '@/lib/marketing/ads'
 import { isSeries, longDay, shortDay, type StageAt } from '@/lib/marketing/board'
 import { calledName } from '@/lib/marketing/shell'
 import { moveMktStage, undoMktMove } from '@/lib/marketing/calendar-actions'
 import { campHref, kindOf, type CampRow } from '@/lib/marketing/campaigns'
+import type { TaskBill } from '@/lib/marketing/bill-ties'
 import type { TaskContent } from '@/lib/marketing/contents'
+import { withHelp } from '@/lib/marketing/help'
 import type { TaskFile } from '@/lib/marketing/library'
 import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import type { OptionLists } from '@/lib/marketing/options'
 import { linkPlace, postLinkOk, taskPosts } from '@/lib/marketing/posts'
 import { ownTask } from '@/lib/marketing/projects'
-import { addMktStageOption, reassignMktApprover, reassignMktStage, setMktTaskNotify } from '@/lib/marketing/task-actions'
+import { reassignMktApprover, reassignMktStage, setMktTaskNotify } from '@/lib/marketing/task-actions'
 import { extraColsOf, newFromHref, opensFrom, picWaits, seriesView, type MktTaskPage, type TaskViewer } from '@/lib/marketing/task'
 import { partDoc, taskDoc, type DocLine, type DocStage } from '@/lib/marketing/task-doc'
+import { behindDays, behindWords, heldTo } from '@/lib/marketing/stand'
 import { PART_TOP } from '@/lib/marketing/talk'
 import { picLinks } from '@/lib/marketing/task-links'
-import { fieldKey, missingWork, type FormField } from '@/lib/marketing/tasks'
-import { loadWords, taskHref, type MktMate } from '@/lib/marketing/work-list'
+import { NOTE, fieldKey, missingWork, type FormField } from '@/lib/marketing/tasks'
+import { loginNote, mateNote, taskHref, type MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import AdsReport from '../ads/AdsReport'
 import ProjectSheet from '../audit/ProjectSheet'
+import { useBillLink } from '../billing/useBillLink'
 import { campList } from '../campaign/lists'
 import { openNewCampaign } from '../campaign/open-new'
 import { NO_CAMPS, useLinks } from '../campaign/useLinks'
@@ -45,6 +46,8 @@ import { original } from '../frame/saved'
 import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import { useAgain } from '../frame/useAgain'
+import HelpBand from '../help/HelpBand'
+import { useHelp } from '../help/useHelp'
 import Pick from '../library/Pick'
 import { Marks, TalkAll, useTalk } from '../talk'
 import Talk from '../talk/Talk'
@@ -52,6 +55,7 @@ import { GONE } from '../work/gone'
 import Cheer from './Cheer'
 import Fields from './Fields'
 import { giveList, lineList } from './GiveSub'
+import { handsOf } from './hands'
 import Stage, { Mark, Record } from './Stage'
 import TaskMinutes from './TaskMinutes'
 import { UNSAVED, useWork } from './useWork'
@@ -61,6 +65,7 @@ import t from './page.module.css'
 // in, who said yes and when, read without a click; the stage in hand, the only one that is filled in; accept, then start. A
 // name and a day are buttons. A sub-task opens the same page: Delivery, then Review. What is seldom needed — its map, its
 // log, who is told, Delete — stands behind the dots, and under a right click anywhere on the page.
+// A manager may work for whoever has it (2026-12-27): the address says for whom (`?for=`), a band over the page does, and every button.
 
 type Answered = { ok: true; page?: MktTaskPage | null } | { ok: false; reason: string }
 /** After every day there is, as days are written. */
@@ -105,6 +110,8 @@ interface TaskPageProps {
   camps?: readonly CampRow[]
   /** Every meeting's minutes: the ones it is linked to, and those it may be. */
   mins?: readonly MinutesPick[]
+  /** The line of the billing it is for, and those it may be: a manager's. */
+  bill?: TaskBill | null
   inside?: TaskInside
 }
 
@@ -113,7 +120,7 @@ export default function TaskPage(props: TaskPageProps) {
   return <Talk page={props.part ?? props.initial.project.trackId}><Page {...props} /></Talk>
 }
 
-function Page({ initial, part = null, can, at, mates, files, lists: firstLists, ads = null, contents = [], minutes: opens = false, camps = NO_CAMPS, mins = NO_MINUTES, inside }: TaskPageProps) {
+function Page({ initial, part = null, can, at, mates, files, lists: firstLists, ads = null, contents = [], minutes: opens = false, camps = NO_CAMPS, mins = NO_MINUTES, bill = null, inside }: TaskPageProps) {
   const router = useRouter()
   const { came } = useFrame()
   const { choose } = useDrop()
@@ -143,13 +150,25 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
     return () => window.clearInterval(beat)
   }, [])
 
+  // ── For whom ── Open on another page, a task is only one's own to work on: for somebody else it opens on its own.
+  const { asked, go: helpAs } = useHelp()
+  const helps = can.manage && can.edit
+  const helping = (!inside && helps && asked && asked !== page.me && mates.find(m => m.id === asked)) || null
+  const forWhom = helping ? ` for ${helping.name}` : ''
+  const hands = useMemo(() => handsOf(helping?.id ?? null), [helping?.id])
+
   const p = page.project
   const sub = part ? page.subtasks.find(x => x.code === part) : undefined
   const doc = useMemo(() => {
-    const viewer = { me: page.me, edit: can.edit, approve: can.approve, manage: can.manage }
-    return sub ? partDoc(page, sub, viewer, now) : taskDoc(page, viewer, now)
-  }, [page, sub, can.edit, can.approve, can.manage, now])
-  const work = useWork({ doc, at: readAt, onPage: show, say })
+    const who = helping?.id
+    const viewer = who ? { me: who, edit: can.edit, approve: page.approveFor, manage: can.manage } : { me: page.me, edit: can.edit, approve: can.approve, manage: can.manage, as: can.as }
+    const d = sub ? partDoc(page, sub, viewer, now) : taskDoc(page, viewer, now)
+    // From a task to a part of it and back one goes on working for them.
+    return !who ? d : {
+      ...d, over: d.over && { ...d.over, href: withHelp(d.over.href, who) }, stages: d.stages.map(s => ({ ...s, subs: s.subs.map(u => ({ ...u, href: withHelp(u.href, who) })) })),
+    }
+  }, [page, sub, helping?.id, can.edit, can.approve, can.manage, can.as, now])
+  const work = useWork({ doc, hands, at: readAt, onPage: show, say })
   const cur = doc.stages[doc.at]
   const next = doc.stages[doc.at + 1]
   const series = isSeries(p)
@@ -224,16 +243,16 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   }, [view, doc.at])
 
   // ── The buttons ──
-  const send = (pick: string | null, at = seenAt()) => runKept(() => (doc.part ? deliverMktSubtask(doc.project, doc.part) : submitMktStage(doc.project, pick, at)))
+  const send = (pick: string | null, at = seenAt()) => runKept(() => hands.send(doc, at, pick))
   const go = (e: SyntheticEvent<HTMLElement>) => {
-    if (doc.act === 'accept' || doc.act === 'start') return void run(() => (doc.part ? takeMktSubtask(doc.project, doc.part, true) : startMktStage(doc.project, seenAt())))
-    if (asking) return void run(() => (doc.part ? reviewMktSubtask(doc.project, doc.part, false, why.trim()) : decideMktStage(doc.project, false, why.trim(), seenAt())))
-    if (doc.act === 'ok') return void run(() => (doc.part ? reviewMktSubtask(doc.project, doc.part, true) : decideMktStage(doc.project, true, undefined, seenAt())))
+    if (doc.act === 'accept' || doc.act === 'start') return void run(() => hands.start(doc, seenAt()))
+    if (asking) return void run(() => hands.answer(doc, seenAt(), sub?.v ?? 0, why.trim()))
+    if (doc.act === 'ok') return void run(() => hands.answer(doc, seenAt(), sub?.v ?? 0))
     const pick = doc.go.pick
     if (!pick) return void send(null)
     choose(e, { label: next?.name ?? 'Next', end: true, pick: v => void send(v), items: people(m => pick.includes(m.id)) })
   }
-  const accept = () => void run(() => (doc.part ? takeMktSubtask(doc.project, doc.part, false) : acceptMktStage(doc.project, seenAt())))
+  const accept = () => void run(() => hands.accept(doc, seenAt()))
   const nudge = async () => {
     const r = await (doc.part ? nudgeMkt(p.id, doc.part) : nudgeMkt(p.id)).catch(() => ({ ok: false as const, reason: UNSAVED }))
     if (!r.ok) {
@@ -245,13 +264,29 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   }
   const left = cur && doc.act === 'do' ? missingWork(cur.form, work.now, cur.sid) : []
   const out = cur?.subs.filter(u => u.stand.lane !== 'done') ?? []
-  const held = left.length ? `Fill in ${left.join(', ')}` : out.length ? `${out.map(u => u.name).join(', ')}: not back yet` : Object.values(work.sending)[0] ?? ''
+  const clash = Object.keys(work.clash).map(label => (label === NOTE ? 'Note' : label))
+  const held = clash.length ? `${clash.join(', ')}: changed meanwhile` : left.length ? `Fill in ${left.join(', ')}` : out.length ? `${out.map(u => u.name).join(', ')}: not back yet` : Object.values(work.sending)[0] ?? ''
+
+  // ── Pressed for somebody ──
+  const acts = doc.act === 'do' || doc.act === 'ok' || doc.act === 'accept' || doc.act === 'start'
+  /** It has become one's own: that is pressed as always. */
+  const mineNow = !!helping && !!page.me && doc.has.includes(page.me)
+  /** Whoever has it, for a manager to work for: their stage, their sub-task — and their yes, where that may be given for them. */
+  const ways = !helps || acts || mineNow || (!doc.part && doc.sent && !page.approveFor) ? [] : mates.filter(m => m.id !== page.me && doc.has.includes(m.id))
+  const helpWith = (who: string) => (inside ? router.push(withHelp(taskHref(doc.code), who)) : helpAs(who))
+  /** Out of it — once what was typed for them is kept, as theirs. */
+  const stop = async () => {
+    setBusy(true)
+    if (await work.flush()) helpAs(null)
+    else if (clash.length) say(held)
+    setBusy(false)
+  }
 
   // ── Who, and by when ──
   /** Whoever gave a sub-task: it is never passed to them. */
   const giver = sub ? page.stages.find(s => s.idx === sub.stage)?.owner : null
   const people = (fits: (m: MktMate) => boolean = () => true): DropItem[] =>
-    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: !!doc.part && (!m.login || m.id === giver) }))
+    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: mateNote(m), off: !!doc.part && m.id === giver }))
   const nameOf = (id: string) => mates.find(m => m.id === id)?.name ?? 'Somebody'
   const pickWho = (g: DocStage) => (e: SyntheticEvent<HTMLElement>) => choose(e, {
     label: 'Assignee', now: g.staff ?? '', items: people(), pick: v => {
@@ -276,7 +311,8 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   }
   const pickDue = (g: DocStage) => (e: SyntheticEvent<HTMLElement>) => {
     // A part is due on or before its stage.
-    const last = doc.part ? page.stages.find(s => s.idx === sub?.stage)?.dueOn ?? null : null
+    const over = doc.part ? page.stages.find(s => s.idx === sub?.stage) : null
+    const last = over ? heldTo(over) : null
     choose(e, {
       label: 'Due', end: true,
       body: ({ close }) => <DayPick day={g.day} today={today} until={last && last > today ? last : last ? today : null} pick={d => { close(true); void move(g, d) }} />,
@@ -287,10 +323,10 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   const subList = (field: FormField | null, end = false): DropList => {
     const due = cur?.day && cur.day > today ? cur.day : today
     return giveList({
-      draft: { name: '', who: null, due }, field: field?.label ?? null, icon: field ? 'user' : 'plus', mates, owner: cur?.staff ?? null, today, until: cur?.day ? due : null, end,
+      draft: { name: '', who: null, due }, field: field?.label ?? null, icon: field ? 'user' : 'plus', mates, owner: cur?.staff ?? null, today, until: cur?.day ? due : null, end, says: `Create${forWhom}`,
       create: ({ who, name: typed, due: by }) => {
         const name = field?.label ?? typed.trim()
-        if (who) void runKept(() => addMktSubtask(doc.project, name, who, by, field?.label ?? null), `${name} → ${nameOf(who)}`)
+        if (who && cur) void runKept(() => hands.give(doc, cur.idx, { title: name, staff: who, due: by, field: field?.label ?? null }), `${name} → ${nameOf(who)}`)
       },
     })
   }
@@ -298,9 +334,9 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   // ── The campaigns it is for ──
   const links = useLinks(camps, say)
   const deals = doc.part ? [] : links.camps.filter(c => c.tasks.includes(p.id))
-  const mayLink = !doc.part && (!!can.create || (can.edit && links.camps.length > 0))
+  const mayLink = !doc.part && (!!can.create || (can.edit && links.camps.some(c => c.co.code === page.sub?.code || c.tasks.includes(p.id))))
   const linkList = (): DropList => campList({
-    camps: links.camps, co: page.sub?.code ?? null, today, has: id => deals.some(c => c.id === id), link: (c, on) => links.link(c, 'task', p.id, on),
+    camps: links.camps, co: page.sub?.code ?? null, own: true, today, has: id => deals.some(c => c.id === id), link: (c, on) => links.link(c, 'task', p.id, on),
     make: can.create ? () => openNewCampaign({ sub: p.sub, task: p.id }) : null,
   })
 
@@ -312,6 +348,9 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   const minutesList = (): DropList => minList({
     minutes: notes, task: p.id, link: (m, on) => linkMin(m, { id: p.id, name: p.title }, on), make: can.create ? () => openNewMinutes({ task: { id: p.id, name: p.title } }) : null,
   })
+
+  // ── The line of the billing it is for ──
+  const billed = useBillLink(doc.part || inside ? null : bill, { id: p.id, co: page.sub?.code ?? '' }, say)
 
   // ── What can be done with the task: behind the dots, and with a right click ──
   const pics = picLinks(page, typeof window === 'undefined' ? '' : window.location.origin)
@@ -327,7 +366,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   const told = (now: readonly string[]): DropList => ({
     label: 'Notify when done', end: true, has: v => now.includes(v),
     items: mates.map(m => ({
-      v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, off: !now.includes(m.id) && now.length >= 20,
+      v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loginNote(m), off: !now.includes(m.id) && now.length >= 20,
       do: again => {
         const to = now.includes(m.id) ? now.filter(x => x !== m.id) : [...now, m.id]
         again(told(to))
@@ -357,6 +396,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
     ...(can.create && opensFrom(p) ? [{ name: 'New Task from this', icon: 'plus' as const, href: newFromHref(p.trackId) }] : []),
     ...(mayMin ? [{ name: 'Link minutes', icon: 'link' as const, do: (to: (l: DropList) => void) => to({ ...minutesList(), end: true }) }] : []),
     ...(mayLink ? [{ name: 'Link campaign', icon: 'ads' as const, do: (to: (l: DropList) => void) => to({ ...linkList(), end: true }) }] : []),
+    ...(billed.any ? [{ name: 'Link to a bill', icon: 'bill' as const, do: (to: (l: DropList) => void) => to({ ...billed.list(), end: true }) }] : []),
     ...(can.manage && planned ? [{ name: 'Assignment plan', icon: 'user' as const, href: `${taskHref(p.trackId)}?plan=1` }] : []),
     ...(owns && open ? [{ name: 'Notify when done', icon: 'bell' as const, note: p.notifyDone.length ? String(p.notifyDone.length) : undefined, do: (to: (l: DropList) => void) => to(told(p.notifyDone)) }] : []),
     ...(pics.length ? [{ name: 'PIC link', icon: 'link' as const, do: (to: (l: DropList) => void) => to({ ...picList, end: true }) }] : []),
@@ -385,7 +425,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
     if (el.closest('input, textarea, a[target]')) return null
     return article.current && items.length ? { el: article.current, list: { label: 'Task', items } } : null
   }
-  const hands = useMenu((el, at) => talk.menu(el, at, ownList(el)), { words: true })
+  const menu = useMenu((el, at) => talk.menu(el, at, ownList(el)), { words: true })
 
   /** An approver may be changed by a manager; the PIC's line opens their link. */
   const lineOf = (g: DocStage) => (l: DocLine) => {
@@ -403,17 +443,20 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   const after = (g: DocStage, field: FormField): ReactNode => {
     const post = doc.part ? undefined : posts.get(`${g.idx}:${field.label}`)
     if (!post) return null
+    // Marked for whom one works where it is theirs, else by one's own right.
+    const theirs = !!helping && (g.staff === helping.id || p.owner === helping.id)
+    const mark = (link: string | null) => void run(() => handsOf(theirs ? helping.id : null).post(doc, post.stage, post.field, link))
     if (post.posted) {
       return (
         <>
           {' · '}<a href={post.posted.link} target="_blank" rel="noreferrer">{linkPlace(post.posted.link)}</a>
-          {post.mine && can.edit ? <> <button type="button" className={`${f.round} ${t.pass}`} title="Take back" aria-label="Not posted" disabled={busy} onClick={() => void run(() => unmarkMktPost(p.id, post.stage, post.field))}><Icon name="x" /></button></> : null}
+          {post.mine && can.edit ? <> <button type="button" className={`${f.round} ${t.pass}`} title="Take back" aria-label={`Not posted${theirs ? forWhom : ''}`} disabled={busy} onClick={() => mark(null)}><Icon name="x" /></button></> : null}
         </>
       )
     }
     if (!post.mine || !can.edit || p.status !== 'done') return null
     return (
-      <> <button type="button" className={f.btn} disabled={busy} onClick={e => choose(e, lineList({ label: 'Post link', hint: 'https://…', go: 'Posted', ok: postLinkOk, add: v => void run(() => markMktPost(p.id, post.stage, post.field, v)) }))}>Mark posted</button></>
+      <> <button type="button" className={f.btn} disabled={busy} onClick={e => choose(e, lineList({ label: 'Post link', hint: 'https://…', go: 'Posted', ok: postLinkOk, add: mark }))}>Mark posted{theirs ? forWhom : ''}</button></>
     )
   }
 
@@ -439,24 +482,33 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
       : <Link key={c.key} className={`${t.link}${c.camp ? ` ${t.linkCamp}` : ''}`} title={c.title} href={c.href} prefetch={false}>{inner}</Link>
   }
 
-  /** Whom a nudge goes to: whoever has the stage, or has to say yes to it. Nobody before its day, nor the PIC. */
+  /** Whom a nudge goes to: whoever has the stage, or has to say yes to it. Nobody before its day, nor the PIC, nor whoever looks. */
   const waitsOn = doc.sent && !doc.part ? cur?.log.find(l => l.look === 'now' && l.seat?.staff)?.seat?.staff : cur?.staff
   const waiting = doc.at >= 0 && (doc.act === '' || doc.act === 'wait') && doc.rings && !series && p.status === 'active'
-    && !(p.startsOn && p.startsOn > today) && !!waitsOn && mates.find(m => m.id === waitsOn)?.login !== false
+    && !(p.startsOn && p.startsOn > today) && !!waitsOn && waitsOn !== page.me && mates.find(m => m.id === waitsOn)?.login !== false
   const footOf = (g: DocStage) => {
-    if (g.at !== 'now' || !(doc.act === 'do' || doc.act === 'ok' || doc.act === 'accept' || doc.act === 'start' || waiting)) return null
+    const says = g.why ? <span className={t.says}>{g.why}</span> : null
+    if (g.at !== 'now') return says && <div className={t.foot}>{says}</div>
+    if (!acts && !waiting && !says) return null
     return (
       <>
         {asking ? <textarea ref={whyBox} className={`${t.ans} ${t.why}`} placeholder="What should change?" aria-label="What should change?" maxLength={1000} value={why} onChange={e => setWhy(e.target.value)} /> : null}
         <div className={t.foot}>
           {doc.splits ? <button type="button" className={t.add} aria-haspopup="dialog" onClick={e => choose(e, subList(null))}><Icon name="plus" />Sub-task</button> : null}
+          {says}
           <i />
           {waiting ? <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} onClick={() => void nudge()}><Icon name="bell" />Nudge</button> : null}
-          {doc.act === 'accept' ? <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} onClick={accept}>Accept</button> : null}
+          {mineNow ? <button type="button" className={`${f.btn} ${f.dark}`} disabled={busy} onClick={() => helpAs(null)}>Work as myself</button> : ways.length ? (
+            <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} {...(ways.length > 1 ? { 'aria-haspopup': 'listbox' as const } : {})}
+              onClick={e => (ways.length === 1 ? helpWith(ways[0].id) : choose(e, { label: 'Work for', end: true, items: people(m => ways.includes(m)), pick: helpWith }))}>
+              Work for {ways.length === 1 ? ways[0].name : '…'}
+            </button>
+          ) : null}
+          {doc.act === 'accept' ? <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} onClick={accept}>Accept{forWhom}</button> : null}
           {doc.act === 'ok' ? <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} onClick={() => { setAsking(a => !a); setWhy('') }}>{asking ? 'Cancel' : 'Ask for changes'}</button> : null}
-          {waiting ? null : (
+          {!acts ? null : (
             <button type="button" className={`${f.btn} ${f.dark} ${t.go}`} title={held || undefined} disabled={busy || !!held || (asking && !why.trim())} onClick={go}>
-              {doc.go.stamp && !asking ? <Icon name="stamp" /> : null}{asking ? (doc.back ? `Send back to ${doc.back}` : 'Send back') : doc.go.says}
+              {doc.go.stamp && !asking ? <Icon name="stamp" /> : null}{asking ? (doc.back ? `Send back to ${doc.back}` : 'Send back') : doc.go.says}{forWhom}
             </button>
           )}
         </div>
@@ -478,7 +530,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
         </>
   )
   const paper = (
-      <article className={`${t.task}${inside ? ` ${inside.whole ? t.beside : t.inside}` : ''}`} ref={article} data-part={PART_TOP} {...hands}>
+      <article className={`${t.task}${inside ? ` ${inside.whole ? t.beside : t.inside}` : ''}`} ref={article} data-part={PART_TOP} {...menu}>
         <header className={t.head}>
           {page.sub ? <CoMark co={page.sub} className={t.logo} /> : null}
           {doc.over ? <Link href={doc.over.href} prefetch={false} className={t.over} title={doc.over.name}><Icon name="left" /><span>{doc.over.name}</span></Link> : null}
@@ -493,12 +545,18 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
         {inside && !inside.whole ? null : (
           <div className={t.top} data-part={PART_TOP}>
             <h2>{doc.name}<Marks part={PART_TOP} className={t.inName} /></h2>
-            {doc.due ? <span className={t.due} title="Due"><Icon name="date" />{shortDay(doc.due)}</span> : null}
+            {doc.due && !doc.opens ? (
+              <span className={t.due}>
+                {doc.stand.behind ? <small title={behindWords(doc.stand.behind)}>{behindDays(doc.stand.behind)}</small> : null}
+                <span title="Due"><Icon name="date" />{shortDay(doc.due)}</span>
+              </span>
+            ) : null}
           </div>
         )}
+        {doc.opens ? <p className={t.brief}>Opens {longDay(doc.opens)}{doc.due ? ` · Due ${longDay(doc.due)}` : ''}</p> : null}
         {series && rule?.period ? <p className={t.brief}>{rule.rule} · {rule.period}</p> : null}
         {doc.brief ? <p className={t.brief} data-part="brief" data-name="Brief">{doc.brief}<Marks part="brief" className={t.inWords} /></p> : null}
-        {caps.length || dealCaps.length || minCaps.length || (mayLink && !inside) || mayMin ? (
+        {caps.length || dealCaps.length || minCaps.length || (mayLink && !inside) || mayMin || billed.any ? (
           <div className={t.links} role="group" aria-label="Linked">
             {dealCaps.map(capOf)}
             {mayLink && !inside && !deals.length ? (
@@ -507,6 +565,9 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
             {minCaps.map(capOf)}
             {mayMin ? (
               <button type="button" className={`${t.link} ${t.linkAdd}${minCaps.length ? ` ${t.linkMore}` : ''}`} title="Link minutes" aria-label="Link minutes" aria-haspopup="menu" onClick={e => choose(e, minutesList())}><Icon name="plus" />{minCaps.length ? null : 'Minutes'}</button>
+            ) : null}
+            {billed.line ? capOf({ key: 'bill', icon: 'bill', name: billed.line.name, title: `Billing, ${billed.line.when}`, href: billed.line.href }) : billed.any ? (
+              <button type="button" className={`${t.link} ${t.linkAdd}`} title="Link to a bill" aria-label="Link to a bill" aria-haspopup="menu" onClick={e => choose(e, billed.list())}><Icon name="plus" />Bill</button>
             ) : null}
             {caps.map(capOf)}
           </div>
@@ -527,7 +588,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
           <div className={t.runs}>
             <ul aria-label="Runs">
               {(everyRun ? rule.runs : rule.runs.slice(0, RUNS)).map(r => (
-                <li key={r.id}><Link href={taskHref(r.code)} prefetch={false} className={t.run}><b>{r.label}</b><span>{r.day}</span><State stand={r.stand} /></Link></li>
+                <li key={r.id}><Link href={taskHref(r.code)} prefetch={false} className={t.run}><b>{r.label}</b><span>{r.opens}</span><span>{r.due}</span><State stand={r.stand} /></Link></li>
               ))}
             </ul>
             {!everyRun && rule.runs.length > RUNS ? <button type="button" className={t.add} onClick={() => setEveryRun(true)}>All {rule.runs.length}</button> : null}
@@ -545,7 +606,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
                   mates, today, lists, say, onList: (name, opts) => setLists(l => ({ ...l, [name]: opts })), extraOf: x => extraColsOf(p, x),
                   handOver: doc.splits ? (e, x) => choose(e, subList(x, true)) : undefined,
                   addOption: doc.part ? undefined : async (x, option) => {
-                    const r = await addMktStageOption(p.id, g.idx, fieldKey(x), option).catch(() => ({ ok: false as const, reason: UNSAVED }))
+                    const r = await hands.option(doc, g.idx, fieldKey(x), option).catch(() => ({ ok: false as const, reason: UNSAVED }))
                     if (!r.ok) { say(r.reason); return null }
                     if (r.page) show(r.page)
                     return r.option
@@ -560,7 +621,6 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
               <b className={t.mark}>{doneAll ? <Icon name="check" /> : null}</b><h3>Done</h3>
               <div className={t.by}>
                 {can.manage && p.status === 'planning' ? <Link href={`${taskHref(p.trackId)}?plan=1`} prefetch={false} className={`${f.btn} ${f.dark}`}>Plan</Link> : null}
-                {p.startsOn && p.startsOn > today && open ? <span>Opens {longDay(p.startsOn)}</span> : null}
               </div>
             </div>
           )}
@@ -568,7 +628,9 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
       </article>
   )
   if (inside) return <>{paper}{over}</>
-  return <MvPage title={came.label} back={came} scroller={scroller} over={over}>{paper}</MvPage>
+  return (
+    <MvPage title={came.label} back={came} scroller={scroller} over={over} band={helping ? <HelpBand name={helping.name} hue={helping.hue} off={busy} onStop={() => void stop()} /> : null}>{paper}</MvPage>
+  )
 }
 
 function Window({ name, close, children }: { name: string; close: () => void; children: ReactNode }) {

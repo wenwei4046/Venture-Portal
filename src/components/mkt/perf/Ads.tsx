@@ -4,9 +4,10 @@ import { Suspense, use, useEffect, useMemo, useRef, useState, type CSSProperties
 import { useSearchParams } from 'next/navigation'
 import { MKT_ADS_COLS_COOKIE } from '@/lib/marketing-view'
 import { writeCookie } from '@/lib/hr-view'
-import { AD_KINDS, adName, adSum, each, gotWord, shortPlace, type AdsFeed, type FeedAd } from '@/lib/marketing/ads-feed'
+import { AD_KINDS, adName, adsLost, adSum, each, gotWord, notCounted, shortPlace, type AdsFeed, type FeedAd } from '@/lib/marketing/ads-feed'
+import { gapsIn } from '@/lib/marketing/gaps'
 import { adState, budgetADay, CARD_SORTS, cardRows, colsFrom, NO_PICKS, NO_SIFT, splitOf, USUAL_SIFT, weeksTo, type CardRow, type CardSort, type ColKey, type Level, type Picks, type Sift } from '@/lib/marketing/ads-table'
-import { count, FIGURES, movedOf, outletRows, pathOf, pct, rm, rmSen, type Change, type FigureKey, type Outlet, type Outlets, type Path } from '@/lib/marketing/outlets'
+import { count, FIGURES, lessOf, movedOf, notWhole, outletRows, pathOf, pct, rm, rmSen, unknownWord, type Change, type FigureKey, type Outlet, type Outlets, type Path } from '@/lib/marketing/outlets'
 import type { Read } from '@/lib/marketing/outlets-server'
 import { barsOf, daysBefore, daysLong, sayDay, sayDays, type Bars, type Days } from '@/lib/marketing/range'
 import CoMark from '../frame/CoMark'
@@ -18,7 +19,7 @@ import RangePick from '../frame/RangePick'
 import f from '../frame/frame.module.css'
 import AdPic from './AdPic'
 import AdsTable, { siftWords } from './AdsTable'
-import { Cautions, DaysTools, Gone, NotAll, Wait } from './parts'
+import { adsWord, Cautions, DaysTools, Gone, NotAll, Wait } from './parts'
 import { useDays, type PageDays } from './useDays'
 import p from './perf.module.css'
 import s from './ads.module.css'
@@ -26,7 +27,7 @@ import s from './ads.module.css'
 // Performance › Ads (Marketing View v2, 2026-12-27 — note 13): one outlet or all of them, from what was spent to what was sold,
 // a step at a time; the ads that run, as cards or as the table of campaigns, ad sets and ads; one of them in a window beside
 // it. The outlets' figures are Overview's, SST in; an ad's are what Meta charged. Read-only: a budget, a switch and a name
-// belong to Lead Gen OS. The managers' page.
+// belong to Lead Gen OS.
 
 export interface AdsProps extends PageDays {
   outlets: Promise<Read<Outlets>>
@@ -50,7 +51,7 @@ function goTo(patch: Record<string, string>, step = false) {
 }
 
 export default function Ads({ outlets, ads, ad, cols: kept, onAgain, ...page }: AdsProps) {
-  const { asked, shown, busy, pick, again, gone } = useDays(page, { onAgain: past => onAgain({ posts: false, past }) })
+  const { asked, shown, busy, failed, pick, again, gone } = useDays(page, { onAgain: past => onAgain({ posts: false, past }) })
   const at = useSearchParams()
   /** An outlet's id, `all`, or none — which is all of them, and on a narrow page the list to choose from. */
   const opened = at.get('outlet') ?? ''
@@ -102,7 +103,7 @@ export default function Ads({ outlets, ads, ad, cols: kept, onAgain, ...page }: 
       title="Ads Performance"
       tools={(
         <>
-          <DaysTools days={asked} today={page.today} first={page.first} read={page.read} busy={busy} onPick={pick} onAgain={again} barOnly />
+          <DaysTools days={asked} today={page.today} first={page.first} read={page.read} busy={busy} failed={failed} onPick={pick} onAgain={again} barOnly />
           {field(`${p.find}${view === 'list' ? ` ${s.findWide}` : ''}`)}
           <div className={`${f.seg} ${p.barOnly}`} role="group" aria-label="View">
             <i className={f.thumb} style={{ transform: `translateX(${VIEWS.findIndex(x => x.v === view) * 40}px)` }} aria-hidden="true" />
@@ -234,7 +235,7 @@ const NONE: Partial<Record<FigureKey, string>> = {
   sales: 'The orders of these days are without their amounts', cost: 'No sales in these days', cpl: 'No inquiry from an ad in these days', vr: 'No visit, or no inquiry, in these days', cv: 'No order, or no visit, in these days',
   aov: 'No order with an amount in these days', pv: 'No visit in these days', cpa: 'No order in these days',
 }
-const noneWord = (key: FigureKey, path: Path) => (path.unsaid && (key === 'inq' || key === 'cpl' || key === 'vr') ? 'Meta did not say how many asked in these days' : NONE[key])
+const noneWord = (key: FigureKey, path: Path) => unknownWord(key, path) ?? NONE[key]
 const read = (key: FigureKey, path: Path) => FIGURES[key].of(path, 1)
 const say = (key: FigureKey, v: number | null) => (v === null ? '–' : FIGURES[key].say(v))
 const tip = (key: FigureKey, path: Path, v: number | null) => (v === null ? noneWord(key, path) : FIGURES[key].how?.(path, 1))
@@ -257,11 +258,15 @@ function Look({ outlets: from, ads, outlet, days, today, first, onOpen }: Part &
         <div className={s.flow} role="group" aria-label="From ad to sale">
           {STEPS.map(x => {
             const [v, r] = [read(x.key, now), read(x.rate, now)]
+            const lacks = (key: FigureKey, of: number | null) => (of !== null && notWhole(key, now) ? lessOf(key, mine, days, today) : '')
+            const less = lacks(x.key, v)
+            /** The amount is all there, its rate is not. */
+            const part = less ? '' : lacks(x.rate, r)
             return (
-              <button key={x.key} type="button" className={`${s.part}${on === x.key ? ` ${s.partOn}` : ''}`} aria-pressed={on === x.key} title={tip(x.rate, now, r)} onClick={() => setOn(x.key)}>
+              <button key={x.key} type="button" className={`${s.part}${on === x.key ? ` ${s.partOn}` : ''}`} aria-pressed={on === x.key} title={[tip(x.rate, now, r), part].filter(Boolean).join('\n')} onClick={() => setOn(x.key)}>
                 <span className={s.label}>{x.name}</span>
                 <b>{say(x.key, v)}</b>
-                <span className={s.rate}>{r === null ? '–' : x.says(r)}</span>
+                <span className={`${s.rate}${less || part ? ` ${s.less}` : ''}`}>{less || (r === null ? '–' : [x.says(r), part].filter(Boolean).join(', '))}</span>
               </button>
             )
           })}
@@ -271,7 +276,7 @@ function Look({ outlets: from, ads, outlet, days, today, first, onOpen }: Part &
           <Chart name={step.called} unit={step.unit} bars={bars} whole values={each_.map(x => read(step.rate, x))} show={small(step.rate)} says={v => say(step.rate, v)} />
         </div>
       </div>
-      {got.outlets.some(o => o.id === outlet) ? <Duo mine={mine} ads={ads} outlet={outlet} days={days} today={today} first={first} /> : <Sides outlets={got.outlets} days={days} onOpen={onOpen} />}
+      {got.outlets.some(o => o.id === outlet) ? <Duo mine={mine} ads={ads} outlet={outlet} days={days} today={today} first={first} /> : <Sides outlets={got.outlets} days={days} today={today} onOpen={onOpen} />}
     </>
   )
 }
@@ -302,7 +307,7 @@ const RUNGS: readonly [FigureKey, string][] = [['cpl', 'Per inquiry'], ['pv', 'P
 function Duo({ mine, ads, outlet, days, today, first }: Part & { mine: readonly Outlet[]; ads: AdsProps['ads'] }) {
   const before = daysBefore(days, first)
   const [now, was] = [pathOf(mine, days), before && pathOf(mine, before)]
-  const rungs = RUNGS.map(([key, name]) => ({ key, name, v: read(key, now), old: was && read(key, was) }))
+  const rungs = RUNGS.map(([key, name]) => ({ key, name, v: read(key, now), old: was && !notWhole(key, now) && !notWhole(key, was) ? read(key, was) : null }))
   const held = rungs.some(x => x.v !== null && x.old)
   return (
     <div className={s.duo}>
@@ -350,7 +355,7 @@ function Split({ ads, outlet, days }: { ads: AdsProps['ads']; outlet: string; da
 }
 
 const HEADS: readonly [string, FigureKey][] = [['Per inquiry', 'cpl'], ['Per visit', 'pv'], ['Per order', 'cpa'], ['Of sales', 'cost'], ['Sales', 'sales']]
-function Sides({ outlets, days, onOpen }: { outlets: readonly Outlet[]; days: Days; onOpen: (id: string) => void }) {
+function Sides({ outlets, days, today, onOpen }: { outlets: readonly Outlet[]; days: Days; today: string; onOpen: (id: string) => void }) {
   const rows = outletRows(outlets, days).sort((a, b) => b.path.spend - a.path.spend)
   if (!rows.length) return null
   const most = Math.max(1, rows[0].path.spend)
@@ -359,13 +364,17 @@ function Sides({ outlets, days, onOpen }: { outlets: readonly Outlet[]; days: Da
       <table className={`${s.tab} ${s.sides}`}>
         <thead><tr><th scope="col">Outlet</th><th scope="col">Spent</th>{HEADS.map(([name]) => <th key={name} scope="col">{name}</th>)}</tr></thead>
         <tbody>
-          {rows.map(({ outlet: o, path }) => (
+          {rows.map(({ outlet: o, path }) => {
+            /** Some of it did not come: in amber, and which days when pointed at. */
+            const less = (key: FigureKey) => (read(key, path) !== null && notWhole(key, path) ? lessOf(key, [o], days, today) : '')
+            return (
             <tr key={o.id} onClick={() => onOpen(o.id)}>
               <td><button type="button"><span className={s.sideLogo}><CoMark co={o.brand} /></span><span>{o.name}</span></button></td>
-              <td><span className={s.money}><i style={{ width: `${path.spend ? Math.max(1.5, (path.spend / most) * 100).toFixed(1) : 0}%` }} /><span>{rm(path.spend)}</span></span></td>
-              {HEADS.map(([name, key]) => { const v = read(key, path); return <td key={name} title={tip(key, path, v)}>{say(key, v)}</td> })}
+              <td title={less('spend') || tip('spend', path, read('spend', path))}><span className={s.money}><i style={{ width: `${path.spend ? Math.max(1.5, (path.spend / most) * 100).toFixed(1) : 0}%` }} /><span className={less('spend') ? s.less : undefined}>{say('spend', read('spend', path))}</span></span></td>
+              {HEADS.map(([name, key]) => { const v = read(key, path); return <td key={name} title={[tip(key, path, v), less(key)].filter(Boolean).join('\n') || undefined}>{less(key) ? <span className={s.less}>{say(key, v)}</span> : say(key, v)}</td> })}
             </tr>
-          ))}
+            )
+          })}
         </tbody>
       </table>
     </div>
@@ -437,6 +446,9 @@ function OnScreen({ ads, outlet: asked, days, today, first, view, onView, q, sea
   const live = here.filter(a => a.on).length
   const known = here.some(a => a.on !== null)
   const why = feed.refused.join('\n')
+  const outs = outlet ? [outlet] : Object.keys(feed.outlets)
+  const word = adsWord(feed, days, outs, today)
+  const dark = notCounted(feed, outs)
   const open = (e: MouseEvent<HTMLElement>, ad: FeedAd) => {
     if (window.matchMedia?.(NARROW).matches) return setSheet(ad)
     choose(e, { label: ad.name, look: s.pop, middle: true, body: () => <OneAd feed={feed} ad={ad} days={days} today={today} /> })
@@ -457,18 +469,20 @@ function OnScreen({ ads, outlet: asked, days, today, first, view, onView, q, sea
     card.click()
   }, [feed, view, onView])
   const none = !feed.ads.length
-  if (view === 'list' && !none) return <AdsTable feed={feed} outlet={outlet} days={days} before={daysBefore(days, first)} today={today} q={q} onOpen={open} {...table} why={why} />
+  const lost = adsLost(feed, days, outs)
+  if (view === 'list' && !none) return <AdsTable feed={feed} outlet={outlet} days={days} before={daysBefore(days, first)} today={today} q={q} onOpen={open} {...table} why={why} word={word} />
   const shown = view === 'look' ? rows.slice(0, room) : rows
   const goals = new Set(rows.map(r => r.ad.goal))
   const unit = goals.size === 1 ? [...goals][0] : null
   const [money, got] = rows.reduce(([m, n], r) => [m + r.rm, n + r.got], [0, 0])
-  const total = over || !known ? `${count(rows.length)} ${rows.length === 1 ? 'ad' : 'ads'}` : view === 'look' ? `${count(live)} ${live === 1 ? 'ad' : 'ads'} running` : q ? `${count(rows.length)} of ${count(live)}` : `${count(rows.length)} running`
+  const total = over || !known ? `${count(rows.length)} ${rows.length === 1 ? 'ad' : 'ads'}`
+    : (view === 'look' ? `${count(live)} ${live === 1 ? 'ad' : 'ads'} running` : q ? `${count(rows.length)} of ${count(live)}` : `${count(rows.length)} running`) + (dark ? `, without ${dark}` : '')
   return (
     <>
       <div className={s.head}>
-        <span className={s.count}>{none ? '' : total}</span>
+        <span className={s.count}>{none || lost ? '' : total}</span>
         {view === 'cards' && q && rows.length ? <p className={s.sums}><span><b>{got ? rmSen(money / got) : '–'}</b> per {unit ?? 'inquiry'}</span><span><b>{count(got)}</b> {unit ? gotWord(unit, got) : 'inquiries'}</span><span><b>{rm(money)}</b> spent</span></p> : null}
-        <NotAll refused={feed.refused} />
+        <NotAll refused={feed.refused} word={word} />
         {view === 'look' && rows.length ? <button type="button" className={`${f.choice} ${s.sort}`} onClick={() => onView('cards', true)}><span>See all</span><Icon name="right" /></button> : null}
         {view === 'cards' && rows.length ? (
           <button type="button" className={`${f.choice} ${s.sort}`} title="Order" aria-haspopup="listbox" onClick={e => choose(e, { label: 'Order', end: true, now: sort, items: Object.entries(CARD_SORTS).map(([v, name]) => ({ v, name })), pick: v => setSort(v as CardSort) })}>
@@ -480,7 +494,7 @@ function OnScreen({ ads, outlet: asked, days, today, first, view, onView, q, sea
       <div ref={box} className={`${s.cards}${view === 'look' ? ` ${s.top}` : ''}`}>
         {shown.map(r => <Card key={r.ad.id} row={r} feed={feed} where={!outlet} on={by?.id === `ad-${r.ad.id}` || sheet === r.ad} onOpen={open} />)}
       </div>
-      {rows.length ? null : <p className={f.none} title={why || undefined}>{none && why ? 'Meta gave no ads' : q ? 'No ads' : over ? 'No ads in these days' : 'No ads running'}</p>}
+      {rows.length ? null : <p className={f.none} title={why || undefined}>{lost || (none && why) ? 'Meta gave no ads' : q ? 'No ads' : over ? 'No ads in these days' : 'No ads running'}</p>}
       {sheet ? <MvWindow label={sheet.name} look={s.sheet} onClose={() => setSheet(null)}><OneAd feed={feed} ad={sheet} days={days} today={today} onClose={() => setSheet(null)} /></MvWindow> : null}
     </>
   )
@@ -545,7 +559,7 @@ function OneAd({ feed, ad, days, today, onClose }: { feed: AdsFeed; ad: FeedAd; 
           ref={bars}
           className={s.weeks}
           role="img"
-          aria-label={`Cost per ${ad.goal} by week: ${weeks.map(w => { const v = each(w); return `${name(w)} ${v === null ? (w.rm ? `no ${gotWord(ad.goal, 0)}` : 'not running') : rmSen(v)}` }).join(', ')}`}
+          aria-label={`Cost per ${ad.goal} by week: ${weeks.map(w => { const v = each(w); return `${name(w)} ${v === null ? (w.rm ? `no ${gotWord(ad.goal, 0)}` : gapsIn(feed.gaps, w.d).some(g => g.of === ad.account) ? 'not read' : 'not running') : rmSen(v)}` }).join(', ')}`}
           onPointerMove={e => scrub(e.clientX)}
           onPointerDown={e => scrub(e.clientX)}
           onPointerLeave={() => setWeek(-1)}

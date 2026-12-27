@@ -1,8 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useRef, useState, useTransition } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { planMktDeliverable } from '@/lib/marketing/actions'
+import { everybody, stillWith } from '@/lib/marketing/board'
 import { groupLabel, groupTone, sameGroup } from '@/lib/marketing/groups'
 import {
   datesLabel, firstStart, planChanged, planCrew, planDates, planFromTask, planOpen, planPayload, planProblems, planSummary,
@@ -13,6 +14,7 @@ import { picNames } from '@/lib/marketing/clients'
 import type { PickPerson } from '@/lib/marketing/tasks'
 import { personBg } from '../builder/people'
 import PlanLevels from './PlanLevels'
+import { useBusy } from '../frame/useBusy'
 import s from './plan.module.css'
 
 // A deliverable's Assignment Plan (`Assignment Plan.dc.html`; ②b-2a — the user's answer 10): each stage's person (the
@@ -43,18 +45,19 @@ export default function AssignmentPlan({ initial, people, approvers }: { initial
   const [ask, setAsk] = useState<{ i: number; who: string; reason: string } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [justSaved, setJustSaved] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const p = page.project
   // The project's own PICs (its company's when it started — the user's answer 29: one or two).
   const pic = picNames(p.pic || page.sub?.pic, p.pic2)
   const two = !!p.pic2
-  const nameOf = (id: string | null | undefined) => (id ? people.find(x => x.id === id)?.first ?? approvers.find(x => x.id === id)?.first ?? 'someone' : '')
+  const left = (id: string) => { const by = page.gone?.find(x => x.id === id); return by && stillWith(by.first, by) }
+  const nameOf = (id: string | null | undefined) => (id ? people.find(x => x.id === id)?.first ?? approvers.find(x => x.id === id)?.first ?? left(id) ?? 'someone' : '')
   const person = (id: string | null | undefined) => people.find(x => x.id === id) ?? approvers.find(x => x.id === id)
   const dates = planDates(draft, holidays)
   const summary = planSummary(draft, page.holidays)
-  const crew = planCrew(draft, page.team, pic)
+  const crew = planCrew(draft, everybody(page), pic)
   const needed = reasonsNeeded(saved, draft, open)
   const problems = planProblems(saved, draft, open, page.today, reasons)
   const changed = planChanged(saved, draft, planning)

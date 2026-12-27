@@ -15,7 +15,7 @@ h1:has(~ .who) { min-width: 0; }
   text-align: center; background: rgb(var(--mv-black) / .1); font-variant-numeric: tabular-nums;
 }
 .today { margin-left: 4px; }
-.under { display: none; }
+.under, .underWay { display: none; }
 
 /* Somebody else's, or another month, on its way. */
 .board { transition: opacity .2s; }
@@ -64,6 +64,7 @@ h1:has(~ .who) { min-width: 0; }
 .line { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: rgb(var(--mv-grey)); }
 .line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .line > time { display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.line > small { margin-left: auto; }
 /* The way it goes: a mark for every stage; with somebody else also who has it, and where it is this person's turn again. */
 .way { display: flex; align-items: center; gap: 3px; margin-top: 12px; }
 .way:has(> b) { margin-top: 8px; }
@@ -77,6 +78,10 @@ h1:has(~ .who) { min-width: 0; }
 .act { position: relative; width: 100%; margin-top: 14px; padding: 0 12px; }
 .act > svg { width: 16px; height: 16px; color: var(--mv-wait); }
 .act > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Whom it is for is never cut. */
+.act > em { flex: none; margin-left: -6px; font-style: normal; white-space: pre; }
+/* In its place, where there is none: what it waits for. */
+.why { margin-top: 10px; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
 /* A nudge for who has it: only on what is late or not accepted. */
 .ping { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-right: -4px; border-radius: 50%; background: rgb(var(--mv-black) / .06); transition: background-color .15s; }
 .ping:hover { background: rgb(var(--mv-black) / .11); }
@@ -179,10 +184,16 @@ h1:has(~ .who) { min-width: 0; }
   .head { position: static; }
   .weeks { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* The way to work for them goes under the bar before the name of whose space it is gives way. */
+@container mv (max-width: 900px) {
+  header > .help { display: none; }
+  .underWay { display: grid; justify-items: start; margin: 0 4px 12px; }
+}
 /* No room for all of it in the bar: the month and the views under it. */
 @container mv (max-width: 760px) {
-  header > .nav, header > .tools { display: none; }
+  header > :is(.nav, .tools) { display: none; }
   .under { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 12px 0; }
+  .underWay { justify-items: stretch; margin-inline: 0; }
 }
 /* A phone: one after the other, first what is this person's turn. */
 @container mv (max-width: 640px) {

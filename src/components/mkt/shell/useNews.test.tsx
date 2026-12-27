@@ -6,7 +6,7 @@ const db = vi.hoisted(() => ({ rpc: vi.fn(async () => ({ data: null, error: null
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => db }))
 
 import { useMktShell } from './useMktShell'
-import { useNews } from './useNews'
+import { ONCE_MS, useNews } from './useNews'
 
 // 27 Dec 2026 — the menu's counts and the buddies' work were read with every page and every look at the window, some of them twice.
 
@@ -31,26 +31,40 @@ describe('when it is due again', () => {
     expect(result.current).toBe(1)
   })
 
-  it('at once after a write, whatever its age; the page read again by itself is none', () => {
+  it('after a write, whatever its age; the page read again by itself is none', () => {
     const { result, rerender } = draw()
     later(1000)
     rerender({ user: { id: 'a' }, page: '/marketing?' })
+    later(ONCE_MS)
     expect(result.current).toBe(1)
     readingAgain()
     rerender({ user: { id: 'a' }, page: '/marketing?' })
+    later(ONCE_MS)
     expect(result.current).toBe(1)
+  })
+
+  // The review of #1389: the second was taken for the first one's echo, and what it changed was not in the counts for a minute.
+  it('two writes one right after the other: what the second one changed is read as well', () => {
+    const { result, rerender } = draw()
+    later(5000)
+    rerender({ user: { id: 'a' }, page: '/marketing?' })
+    later(300)
+    expect(result.current).toBe(1)
+    rerender({ user: { id: 'a' }, page: '/marketing?' })
+    later(300)
+    expect(result.current).toBe(2)
   })
 
   it('when a page says it changed what is counted — once with the shell the same write drew again', () => {
     const { result, rerender } = draw()
     later(5000)
     act(() => { window.dispatchEvent(new Event('mkt:shell-reload')) })
-    expect(result.current).toBe(1)
     rerender({ user: { id: 'a' }, page: '/marketing?' })
+    later(1000)
     expect(result.current).toBe(1)
     // The next one is another's.
-    later(500)
     rerender({ user: { id: 'a' }, page: '/marketing?' })
+    later(ONCE_MS)
     expect(result.current).toBe(2)
   })
 

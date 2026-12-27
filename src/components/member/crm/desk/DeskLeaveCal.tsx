@@ -18,7 +18,7 @@ const Svg = ({ d, size, w = 2, style }: { d: string; size: number; w?: number; s
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" style={style}><path d={d} /></svg>
 );
 const LABEL: CSSProperties = { font: `500 11px ${INTER}`, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--crm-faint)" };
-const FIELD: CSSProperties = { height: "40px", padding: "0 10px", boxSizing: "border-box", borderRadius: "8px", border: "1px solid var(--crm-line)", font: `500 13.5px ${INTER}`, color: "var(--crm-ink)", background: "#fff" };
+const FIELD: CSSProperties = { height: "40px", padding: "0 10px", boxSizing: "border-box", borderRadius: "8px", border: "1px solid var(--crm-line)", font: `500 13.5px ${INTER}`, color: "var(--crm-ink)", background: "var(--crm-card)" };
 
 /** The page: title row (Calendar's layer toggles), the toolbar, Month or Week, the panel, the modal, the toast. */
 export function DeskLeaveCalPage({ mode, input, title, bare }: { mode: "calendar" | "people"; input: Omit<LeaveCalIn, "mode" | "ui" | "set" | "flash">; title: string; bare?: boolean }) {
@@ -37,14 +37,14 @@ export function DeskLeaveCal({ v, title, tabs, bare, bookAppt }: { v: LeaveCalVM
     return () => window.removeEventListener("resize", fit);
   }, []);
   return (
-    <div ref={root} style={{ flex: "1 1 auto", minHeight: 0, height: "100%", display: "flex", flexDirection: "column", font: `400 14px ${INTER}`, color: "var(--crm-ink)", background: "#fff" }}>
+    <div ref={root} data-leave-cal="" style={{ flex: "1 1 auto", minHeight: 0, height: "100%", display: "flex", flexDirection: "column", font: `400 14px ${INTER}`, color: "var(--crm-ink)", background: "var(--crm-card)" }}>
       {v.isCal ? (
         <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "16px", padding: "26px 36px 4px" }}>
           <span style={{ font: `500 30px ${TIGHT}`, letterSpacing: "-0.025em" }}>{title}</span>
           <div style={{ marginLeft: "auto", display: "flex", gap: "8px" }}>
             {v.layers.map(y => (
               <span key={y.key} {...press(y.go)} style={{ height: "34px", padding: "0 14px 0 10px", borderRadius: "17px", border: `1px solid ${y.bd}`, background: y.bg, color: y.fg, display: "flex", alignItems: "center", gap: "8px", font: `500 13px ${INTER}`, cursor: "pointer" }}>
-                <span style={{ width: "16px", height: "16px", borderRadius: "5px", boxSizing: "border-box", border: `1.5px solid ${y.boxBd}`, background: y.boxBg, display: "grid", placeItems: "center", color: "#fff" }}><Svg d="M20 6 9 17l-5-5" size={11} w={3.2} /></span>
+                <span style={{ width: "16px", height: "16px", borderRadius: "5px", boxSizing: "border-box", border: `1.5px solid ${y.boxBd}`, background: y.boxBg, display: "grid", placeItems: "center", color: "var(--crm-on)" }}><Svg d="M20 6 9 17l-5-5" size={11} w={3.2} /></span>
                 {y.label}<span style={{ fontSize: "12px", color: "var(--crm-faint)" }}>{y.n}</span>
               </span>
             ))}
@@ -67,11 +67,11 @@ export function DeskLeaveCal({ v, title, tabs, bare, bookAppt }: { v: LeaveCalVM
         {v.notThisWeek && <span {...press(v.thisWeek)} style={{ font: `500 12.5px ${INTER}`, color: "var(--crm-rust)", cursor: "pointer" }}>{v.todayLabel}</span>}
         <div style={{ marginLeft: "auto", minWidth: 0, overflow: "hidden", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: "16px", fontSize: "12px", color: "var(--crm-muted)" }}>
           {v.showAppt && <span style={{ display: "flex", alignItems: "center", gap: "6px" }}><span style={{ width: "8px", height: "8px", borderRadius: "50%", background: CAL.apptDot }} />Appt</span>}
-          {v.showLeave && <span style={{ display: "flex", alignItems: "center", gap: "6px" }}><span style={{ width: "10px", height: "10px", borderRadius: "3px", background: "var(--crm-full-time)" }} />Full time</span>}
-          {v.legend.map(l => <span key={l.label} style={{ display: "flex", alignItems: "center", gap: "6px" }}><span style={{ width: "10px", height: "10px", borderRadius: "3px", background: l.bg }} />{l.label}</span>)}
+          {v.showLeave && <span style={{ display: "flex", alignItems: "center", gap: "6px" }}><span data-cal-swatch="" style={{ width: "10px", height: "10px", borderRadius: "3px", background: "var(--crm-full-time)" }} />Full time</span>}
+          {v.legend.map(l => <span key={l.label} style={{ display: "flex", alignItems: "center", gap: "6px" }}><span data-cal-swatch="" style={{ width: "10px", height: "10px", borderRadius: "3px", background: l.bg }} />{l.label}</span>)}
         </div>
         {!v.isCal && v.showLeave && v.canAdd && (
-          <span {...press(v.addLeave)} className={s.cta} style={{ flex: "none", whiteSpace: "nowrap", height: "34px", padding: "0 14px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "6px", font: `500 13px ${INTER}`, background: "var(--crm-rust)", color: "#fff", cursor: "pointer" }}>
+          <span {...press(v.addLeave)} className={s.cta} style={{ flex: "none", whiteSpace: "nowrap", height: "34px", padding: "0 14px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "6px", font: `500 13px ${INTER}`, background: "var(--crm-rust)", color: "var(--crm-on)", cursor: "pointer" }}>
             <Svg d="M12 5v14M5 12h14" size={14} w={2.2} />Add leave
           </span>
         )}
@@ -84,7 +84,7 @@ export function DeskLeaveCal({ v, title, tabs, bare, bookAppt }: { v: LeaveCalVM
           </div>
           {/* Each week a row: a leave ONE bar laid across its days in its lane (never cut by a cell, never over another), the
               appointments under the lanes, "+N more" past the room — the phone's rule (v4 notes/19 §3), at the desktop's size. */}
-          <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", borderLeft: `1px solid ${CAL.grid}` }}>
+          <div data-ir-card="" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", borderLeft: `1px solid ${CAL.grid}` }}>
             {v.weeks.map(w => (
             <div key={w.key} data-cal-week="" style={{ flex: "1 1 0", minHeight: 0, position: "relative", display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))" }}>
             {w.dDays.map(c => (
@@ -114,7 +114,7 @@ export function DeskLeaveCal({ v, title, tabs, bare, bookAppt }: { v: LeaveCalVM
 
       {v.isWeek && (
         <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "0 36px 32px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "220px repeat(7,minmax(0,1fr))", position: "sticky", top: 0, zIndex: 2, background: "#fff", borderBottom: "1px solid var(--crm-rule)" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "220px repeat(7,minmax(0,1fr))", position: "sticky", top: 0, zIndex: 2, background: "var(--crm-card)", borderBottom: "1px solid var(--crm-rule)" }}>
             <span style={{ height: "44px", display: "flex", alignItems: "center", ...LABEL }}>Person</span>
             {v.days.map(d => (
               <span key={d.day} style={{ height: "44px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "12.5px", color: d.fg, fontWeight: d.w }}>{d.dow}
@@ -152,7 +152,7 @@ export function DeskLeaveCal({ v, title, tabs, bare, bookAppt }: { v: LeaveCalVM
 
       {v.panelOn && v.pn && (<>
         <div onClick={v.closePanel} className={s.fadeIn} style={{ position: "fixed", top: "56px", right: 0, bottom: 0, left: `${left}px`, zIndex: 37, background: "rgba(42,22,12,.12)" }} />
-        <div className={s.slideIn} style={{ position: "fixed", top: "56px", right: 0, bottom: 0, zIndex: 38, width: "380px", boxSizing: "border-box", background: "#fff", boxShadow: "-16px 0 40px rgba(42,22,12,.14)", display: "flex", flexDirection: "column", overflow: "auto", font: `400 14px ${INTER}`, color: "var(--crm-ink)" }}>
+        <div className={s.slideIn} style={{ position: "fixed", top: "56px", right: 0, bottom: 0, zIndex: 38, width: "380px", boxSizing: "border-box", background: "var(--crm-card)", boxShadow: "-16px 0 40px rgba(42,22,12,.14)", display: "flex", flexDirection: "column", overflow: "auto", font: `400 14px ${INTER}`, color: "var(--crm-ink)" }}>
           <PersonPanel v={v} />
         </div>
       </>)}
@@ -162,7 +162,7 @@ export function DeskLeaveCal({ v, title, tabs, bare, bookAppt }: { v: LeaveCalVM
           <LeaveModal v={v} />
         </div>
       )}
-      {v.toastOn && <div style={{ position: "fixed", left: "50%", bottom: "28px", zIndex: 40, transform: "translateX(-50%)", padding: "11px 18px", borderRadius: "10px", background: "var(--crm-ink)", color: "#fff", font: `400 13px ${INTER}`, boxShadow: "0 10px 30px rgba(42,22,12,.25)", whiteSpace: "nowrap" }}>{v.toast}</div>}
+      {v.toastOn && <div style={{ position: "fixed", left: "50%", bottom: "28px", zIndex: 40, transform: "translateX(-50%)", padding: "11px 18px", borderRadius: "10px", background: "var(--crm-ink)", color: "var(--crm-on)", font: `400 13px ${INTER}`, boxShadow: "0 10px 30px rgba(42,22,12,.25)", whiteSpace: "nowrap" }}>{v.toast}</div>}
     </div>
   );
 }
@@ -253,11 +253,11 @@ function DeskCalPlus({ appt, leave }: { appt?: () => void; leave?: () => void })
   return (
     <span ref={box} style={{ position: "relative", flex: "none", display: "flex" }}>
       <span {...press(both ? () => setOpen(o => !o) : only)} aria-label={label} title={label} aria-haspopup={both ? "menu" : undefined} aria-expanded={both ? open : undefined} data-cal-plus="" className={s.cta}
-        style={{ width: "34px", height: "34px", borderRadius: "17px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff", cursor: "pointer", transition: "transform .18s", transform: open ? "rotate(45deg)" : "none" }}>
+        style={{ width: "34px", height: "34px", borderRadius: "17px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "var(--crm-on)", cursor: "pointer", transition: "transform .18s", transform: open ? "rotate(45deg)" : "none" }}>
         <Svg d={PLUS} size={16} w={2.2} />
       </span>
       {open && both && (
-        <span role="menu" data-cal-plus-menu="" className={s.fadeIn} style={{ position: "absolute", top: "42px", right: 0, zIndex: 30, display: "flex", flexDirection: "column", minWidth: "200px", padding: "6px", boxSizing: "border-box", background: "#fff", borderRadius: "10px", border: "1px solid var(--crm-rule)", boxShadow: "0 14px 36px rgba(42,22,12,.18)" }}>
+        <span role="menu" data-cal-plus-menu="" className={s.fadeIn} style={{ position: "absolute", top: "42px", right: 0, zIndex: 30, display: "flex", flexDirection: "column", minWidth: "200px", padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "10px", border: "1px solid var(--crm-rule)", boxShadow: "0 14px 36px rgba(42,22,12,.18)" }}>
           {item("Book appointment", ICON_APPT, appt)}
           {item("Add leave", ICON_LEAVE, leave)}
         </span>
@@ -294,7 +294,7 @@ function DayList({ v }: { v: LeaveCalVM }) {
   return (
     <div ref={box} role="dialog" aria-label={dl.title} data-day-list={dl.day} className={s.fadeIn}
       style={{ position: "absolute", zIndex: 5, ...across, ...(dl.down ? { top: "-6px" } : { bottom: "-6px" }), width: "300px", maxHeight: `calc(${dl.rows} * 100% + 6px)`, boxSizing: "border-box",
-        display: "flex", flexDirection: "column", background: "#fff", borderRadius: "12px", border: "1px solid var(--crm-rule)", boxShadow: "0 14px 36px rgba(42,22,12,.18)", overflow: "hidden", cursor: "default" }}>
+        display: "flex", flexDirection: "column", background: "var(--crm-card)", borderRadius: "12px", border: "1px solid var(--crm-rule)", boxShadow: "0 14px 36px rgba(42,22,12,.18)", overflow: "hidden", cursor: "default" }}>
       <div style={{ flex: "none", display: "flex", alignItems: "flex-start", gap: "8px", padding: "14px 10px 10px 16px", borderBottom: "1px solid var(--crm-rule)" }}>
         <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "3px" }}>
           <span style={{ font: `500 17px ${TIGHT}`, letterSpacing: "-0.01em" }}>{dl.title}</span>
@@ -344,7 +344,7 @@ function DayList({ v }: { v: LeaveCalVM }) {
 function LeaveModal({ v }: { v: LeaveCalVM }) {
   const lv = v.lv!;
   return (
-    <div role="dialog" aria-label={lv.title} onClick={e => e.stopPropagation()} style={{ width: "420px", borderRadius: "12px", padding: "22px", boxSizing: "border-box", background: "#fff", boxShadow: "0 20px 50px rgba(42,22,12,.25)", display: "flex", flexDirection: "column", gap: "16px" }}>
+    <div role="dialog" aria-label={lv.title} onClick={e => e.stopPropagation()} style={{ width: "420px", borderRadius: "12px", padding: "22px", boxSizing: "border-box", background: "var(--crm-card)", boxShadow: "0 20px 50px rgba(42,22,12,.25)", display: "flex", flexDirection: "column", gap: "16px" }}>
       <div style={{ font: `500 18px ${TIGHT}` }}>{lv.title}</div>
       <div style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "12px", color: "var(--crm-muted)" }}>Person
         <div style={{ position: "relative" }}>
@@ -353,7 +353,7 @@ function LeaveModal({ v }: { v: LeaveCalVM }) {
             <span style={{ fontSize: "12px", fontWeight: 400, color: "var(--crm-faint)" }}>{lv.whoTeam}</span><Svg d="m6 9 6 6 6-6" size={14} w={2.2} />
           </span>
           {lv.whoOpen && (
-            <div style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, zIndex: 3, maxHeight: "240px", overflow: "auto", padding: "6px", boxSizing: "border-box", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)" }}>
+            <div style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, zIndex: 3, maxHeight: "240px", overflow: "auto", padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)" }}>
               {lv.people.map(o => (
                 <div key={o.id} {...press(o.pick)} className={s.opt} style={{ display: "flex", alignItems: "center", gap: "10px", height: "34px", padding: "0 8px", borderRadius: "7px", fontSize: "13px", color: "var(--crm-ink)", fontWeight: o.w, background: o.bg, cursor: "pointer" }}>
                   <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: o.dot }} /><span style={{ flex: 1 }}>{o.name}</span><span style={{ fontSize: "11.5px", color: "var(--crm-faint)" }}>{o.team}</span>
@@ -379,7 +379,7 @@ function LeaveModal({ v }: { v: LeaveCalVM }) {
       ))}
       <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
         <span {...press(v.cancelLeave)} style={{ height: "36px", padding: "0 16px", borderRadius: "7px", border: "1px solid var(--crm-line)", display: "flex", alignItems: "center", font: `500 13px ${INTER}`, cursor: "pointer" }}>Cancel</span>
-        <span {...press(v.saveLeave)} style={{ height: "36px", padding: "0 16px", borderRadius: "7px", background: "var(--crm-rust)", color: "#fff", display: "flex", alignItems: "center", font: `500 13px ${INTER}`, cursor: "pointer" }}>Save</span>
+        <span {...press(v.saveLeave)} style={{ height: "36px", padding: "0 16px", borderRadius: "7px", background: "var(--crm-rust)", color: "var(--crm-on)", display: "flex", alignItems: "center", font: `500 13px ${INTER}`, cursor: "pointer" }}>Save</span>
       </div>
     </div>
   );

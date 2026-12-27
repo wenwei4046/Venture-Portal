@@ -545,7 +545,9 @@ export class SettingsLogic extends DcLogic {
     // unit types
     const groups = lib.deriveGroups(cfg.packages);
     const buildingOpts = cfg.buildings.map(b => ({ v: b.name, l: b.name }));
-    const kindOpts = [{ v: "", l: "—" }, ...Object.entries(cfg.catalog.kinds).map(([k, v]) => ({ v: k, l: v.label }))];
+    const kindOpts = [{ v: "", l: "—" }, ...Object.entries(cfg.catalog.kinds).map(([k, v]) => ({ v: k, l: v.label })),
+      // A room type's item may be changed for The Conts SKUs of one ERP category (2026-12-27); those come with the quote, not with the settings.
+      ...[...new Set((cfg.packages || []).flatMap(p => (p.cats || []).flatMap(c => (c.items || []).map(i => i.kind))))].filter(k => k && k.startsWith("ct:") && !cfg.catalog.kinds[k]).map(k => ({ v: k, l: k.slice(3) }))];
     const ep = cfg.packages.find(p => p.id === st.pid);
     let ed = null;
     if (ep) {
@@ -758,7 +760,9 @@ export class SettingsLogic extends DcLogic {
 
     return {
       ...base,
-      tabs: TABS.map(([k, label]) => ({ label, dirty: dirtyTabs.includes(k), color: st.tab === k ? "#111111" : "#6B6B66", weight: st.tab === k ? 650 : 500, line: st.tab === k ? "inset 0 -3px 0 #F5871F" : "none", go: () => this.setState({ tab: k }) })),
+      // Master list is put away (the user, 2026-12-27: "masterlist 收起来"): quotes pick from The Conts SKUs. What it holds stays:
+      // room types read prices and photos from it, and so do quotations already saved.
+      tabs: TABS.filter(([k]) => k !== "cat").map(([k, label]) => ({ label, dirty: dirtyTabs.includes(k), color: st.tab === k ? "#111111" : "#6B6B66", weight: st.tab === k ? 650 : 500, line: st.tab === k ? "inset 0 -3px 0 #F5871F" : "none", go: () => this.setState({ tab: k }) })),
       imp, rev, bmRef: this.bmRef,
       tabDoc: st.tab === "doc", tabUnits: st.tab === "units", tabCat: st.tab === "cat", closeNotice: () => this.setState({ notice: "" }), xl: st.xl ? (() => { const x = st.xl, n = x.cats.reduce((a, c) => a + c.items.length, 0);
         return { sub: x.name + " · " + n + " items in " + x.cats.length + " categories", err: x.err, cats: x.cats.map(c => ({ name: c.name, n: c.items.length + " items", rows: c.items.map(i => ({ name: i.name, code: i.code, qty: "× " + i.qty, price: i.cost ? money(i.cost) : "—" })) })),

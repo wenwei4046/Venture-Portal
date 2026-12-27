@@ -109,7 +109,7 @@ export function inboxVM(ctx: SalesCtx) {
   const chips3b = chipDefs.map(([label, type, dot, n]) => {
     const on = type ? !!f && f.type === type && f.v === label : !f;
     // Attention's and Unread's counts in the hot colour (a label of the same name is still a label).
-    return { label, n, dot, on, hot: type === "urgency" || type === "unread", bg: on ? "var(--crm-rust)" : "#fff", fg: on ? "#fff" : INK, border: on ? "var(--crm-rust)" : BORDER, weight: on ? 650 : 500,
+    return { label, n, dot, on, hot: type === "urgency" || type === "unread", bg: on ? "var(--crm-rust)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : INK, border: on ? "var(--crm-rust)" : BORDER, weight: on ? 650 : 500,
       pick: () => patch({ filter: type ? { type, v: label } : null }) };
   });
 
@@ -198,6 +198,8 @@ export function inboxVM(ctx: SalesCtx) {
       ...waitOf(u, !cold && !bl),
       nameC: cold ? "var(--crm-muted)" : "var(--crm-ink)",
       visit: visitShort(ctx.data.visits, c.id, now),
+      // Where the chat stands, in words (IR's simpler rows, shared/ir-inbox.tsx), by the Inbox's own categories.
+      ...(() => { const k = (bl ? FB_BLOCKED_CATEGORY : cold ? "Cold leads" : STATUS_LABEL[c.status]) as keyof typeof STATUS; return { stName: k as string, stDot: STATUS[k]?.dot ?? "var(--crm-faint-2)" }; })(),
       firstVisit: firstMarked ? `${dayLabel(new Date(firstMarked.start))}, ${timeLabel(new Date(firstMarked.start))}` : "",
       tags: [...replyTag(c, booked), ...labelsOf(c).map(l => ({ t: l.name, c: l.color }))],
       rule: n ? `1px solid ${BORDER}` : "0", isMuted: mu, isPinned: pi, iconRight: c.unread || marked(c) ? "28px" : "0px", padR: `${32 + (mu ? 22 : 0) + (pi ? 22 : 0)}px`,

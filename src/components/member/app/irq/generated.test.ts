@@ -21,11 +21,19 @@ describe("the generated IR Quote templates", () => {
 
   it("use only colour tokens the stylesheets declare", () => {
     const used = new Set(tpls.flatMap(([, s]) => s.match(/--irq-c-[0-9a-f]{6}/g) ?? []));
-    for (const t of used) expect(ALL.includes(`${t}: #`), t).toBe(true);
+    for (const t of used) expect(ALL.includes(`${t}: var(--irq-look-${t.slice(8)}, #`), t).toBe(true);
+  });
+
+  // IR'S OWN LOOK (2026-12-27): the app's look reaches the tokens; a sheet of paper keeps the prototype's white and ink.
+  it("keep the A4 sample on white paper, and The Conts SKU under a row's code", () => {
+    const settings = tpls.find(([f]) => f === "SettingsTpl.tsx")![1];
+    expect(settings).toMatch(/data-irq-paper=\{""\} style=\{dcCss\(`max-width:794px/);
+    expect(settings).toContain('aria-label={"The Conts SKU"}');
+    expect(ALL).toMatch(/\[data-irq-paper\], canvas \{ --irq-on: #FFFFFF;[^}]*--irq-c-ffffff: #FFFFFF;/);
   });
 
   it("have a rule for every hover / focus class", () => {
-    const used = new Set(tpls.flatMap(([, s]) => s.match(/irq-p[0-9a-z]+/g) ?? []));
+    const used = new Set(tpls.flatMap(([, s]) => s.match(/\birq-p(?!aper|age\b)[0-9a-z]+/g) ?? []));
     expect(used.size).toBeGreaterThan(0);
     for (const c of used) expect(ALL.includes(`.${c}:`), c).toBe(true);
   });
@@ -85,6 +93,25 @@ describe("the generated IR Quote templates", () => {
   it("give each Change item / Add item option a Use button under its price", () => {
     const quote = tpls.find(([f]) => f === "QuoteTpl.tsx")![1];
     expect(quote).toMatch(/"canUse"\][\s\S]{0,300}"use"\][\s\S]{0,600}"useLabel"\]/);
+  });
+
+  it("draw what an item is picked from as cards on a tinted ground, never white on white", () => {
+    const tpl = readFileSync(join(__dirname, "tpl/QuoteTpl.tsx"), "utf8");
+    expect(tpl.split("data-irq-items").length).toBe(2);
+    expect(tpl).toContain('"background":"var(--irq-ground)"');
+    expect(tpl).toContain('["cardBg"]');
+    expect(tpl).toContain('["stepBg"]');
+    expect(readFileSync(join(__dirname, "irq-css.ts"), "utf8")).not.toContain("color-scheme:light}");
+  });
+
+  // The owner, 2026-12-27, the canvas beside the app: "截图2的颜色搭配比较好".
+  it("open the phone's Quote home on New quote in the main colour, the drafts under it by step", () => {
+    const quote = tpls.find(([f]) => f === "QuoteTpl.tsx")![1];
+    const card = quote.slice(quote.indexOf("data-irq-new"), quote.indexOf("New quote"));
+    expect(card).toContain('"background":"var(--irq-cta)"');
+    expect(card).toContain('v["homeNew"]');
+    for (const k of ["stepText", "bars", "open", "copy", "remove", "armed"]) expect(quote).toContain(`?.["${k}"]`);
+    expect(quote).toContain('v["homeMore"]');
   });
 
   // The user, 2026-12-22: "we can straight away duplicate previous quotation".

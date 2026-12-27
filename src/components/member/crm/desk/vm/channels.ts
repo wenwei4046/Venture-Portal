@@ -177,7 +177,7 @@ export function channelsVM(ctx: DeskCtx) {
     chMenu: menu.map((m, i) => ({ l: m.title, t: m.type, set: (e: { target: { value: string } }) => { const a = menu.map(x => ({ ...x })); a[i].title = e.target.value; put("menu", a); }, remove: () => { if (can) put("menu", menu.filter((_, j) => j !== i)); } })),
     chMenuAdd: () => { if (can && menu.length < 5) put("menu", [...menu, { title: "", type: "Reply" }]); },
     // WhatsApp.
-    waNums: live.map(n => ({ name: n.number, region: "MY · Malaysia", bg: n.id === wn?.id ? "var(--crm-sel)" : "#fff", bd: n.id === wn?.id ? "var(--crm-rust)" : "transparent", pick: () => patch({ chWaNum: n.id, chWaTab: "prof" }) })),
+    waNums: live.map(n => ({ name: n.number, region: "MY · Malaysia", bg: n.id === wn?.id ? "var(--crm-sel)" : "var(--crm-card)", bd: n.id === wn?.id ? "var(--crm-rust)" : "transparent", pick: () => patch({ chWaNum: n.id, chWaTab: "prof" }) })),
     waCount: live.length, waAdd: () => { if (can) { open(WA_MANAGER); toast("Opened WhatsApp Manager — add the number there, then Refresh here"); } },
     wn: { name: wn?.number ?? "—", disp: wn?.verifiedName || "—", id: wn?.id ?? "", cat: WA_VERTICALS.find(v => v[0] === vertical)?.[1] ?? "Other" }, waIni: (wn?.verifiedName || "W").charAt(0).toUpperCase(),
     // The picture the number's profile has in WhatsApp (read from Meta), else its letter.
@@ -260,8 +260,8 @@ export function channelsVM(ctx: DeskCtx) {
     chTpls: (M?.templates ?? []).map(t => { const st = stWord(t.status); return { n: t.name, c: t.category.charAt(0) + t.category.slice(1).toLowerCase(), l: LANG_WORDS[t.language] ?? t.language, stt: st, at: "—", bg: STC[st][0], fg: STC[st][1] }; }),
     chNewOpen: !!nt, chNewToggle: () => { if (can) patch({ chNew: nt ? null : { name: "", cat: "Marketing", lang: "English", body: "" } }); },
     chNewF: nt ? { name: nt.name, body: nt.body,
-      cats: ["Marketing", "Utility"].map(c => ({ c, on: c === nt.cat, bg: c === nt.cat ? "#fff" : "transparent", fg: c === nt.cat ? "var(--crm-ink)" : "var(--crm-muted)", sh: c === nt.cat ? "0 1px 2px rgba(42,22,12,.12)" : "none", pick: () => patch({ chNew: { ...nt, cat: c } }) })),
-      langs: ["English", "Bahasa Melayu", "Chinese"].map(c => ({ c, bg: c === nt.lang ? "#fff" : "transparent", fg: c === nt.lang ? "var(--crm-ink)" : "var(--crm-muted)", sh: c === nt.lang ? "0 1px 2px rgba(42,22,12,.12)" : "none", pick: () => patch({ chNew: { ...nt, lang: c } }) })),
+      cats: ["Marketing", "Utility"].map(c => ({ c, on: c === nt.cat, bg: c === nt.cat ? "var(--crm-card)" : "transparent", fg: c === nt.cat ? "var(--crm-ink)" : "var(--crm-muted)", sh: c === nt.cat ? "0 1px 2px rgba(42,22,12,.12)" : "none", pick: () => patch({ chNew: { ...nt, cat: c } }) })),
+      langs: ["English", "Bahasa Melayu", "Chinese"].map(c => ({ c, bg: c === nt.lang ? "var(--crm-card)" : "transparent", fg: c === nt.lang ? "var(--crm-ink)" : "var(--crm-muted)", sh: c === nt.lang ? "0 1px 2px rgba(42,22,12,.12)" : "none", pick: () => patch({ chNew: { ...nt, lang: c } }) })),
       setName: (e: { target: { value: string } }) => patch({ chNew: { ...nt, name: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_") } }),
       setBody: (e: { target: { value: string } }) => patch({ chNew: { ...nt, body: e.target.value } }),
       submit: () => { if (!nt.name || !nt.body) return; void ctx.deskAct.saveMeta({ kind: "template", template: { name: nt.name, category: nt.cat, language: nt.lang, body: nt.body } })

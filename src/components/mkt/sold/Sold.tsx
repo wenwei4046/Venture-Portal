@@ -5,6 +5,7 @@ import Link from 'next/link'
 import {
   againFor, againOn, cancelOn, monthNear, monthsSay, monthSum, priceAt, rm, saysOf, sinceOf, soldOn, stopOn, totalOf, type BookCell, type BookCo, type BookItem, type BookLine,
 } from '@/lib/marketing/bill-book'
+import { billHref } from '@/lib/marketing/bill-ties'
 import { BUILDER_TABS } from '@/lib/marketing/nav'
 import Month, { MonthNav } from '../billing/Month'
 import { Sign, signOf, STANDS } from '../billing/parts'
@@ -57,7 +58,7 @@ export default function Sold({ bill, at, may, page, views, names }: {
   // ── What can be done with a line, on the month it stands in ──
   const near = (m: string) => monthNear(m, book.now)
   const coOf = (l: BookLine) => cos.get(l.co)
-  const billAt = (l: BookLine, m: string) => `/marketing/billing?co=${encodeURIComponent(coOf(l)?.code ?? '')}${m === book.now ? '' : `&m=${m}`}`
+  const billAt = (l: BookLine, m: string) => billHref(coOf(l)?.code ?? '', l.id, m, book.now)
   const goodOf = (l: BookLine) => book.goods.find(g => g.id === l.product) ?? null
   const sell = (l: BookLine): { says: string; note: string; go: (() => void) | null } | null => {
     const from = may ? againOn(l, book, lines) : null

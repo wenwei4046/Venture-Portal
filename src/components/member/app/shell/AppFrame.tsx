@@ -25,7 +25,7 @@ export default function AppFrame({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (/Android/i.test(navigator.userAgent)) setAndroid(true);
   }, []);
-  const vars = { "--status-bg": "var(--rv-white)", "--status-h": "env(safe-area-inset-top, 0px)" } as CSSProperties;
+  const vars = { "--status-h": "env(safe-area-inset-top, 0px)" } as CSSProperties;
 
   return (
     <div className={`${base.root} ${s.app} ${s.appLive}`} data-revenue-app>

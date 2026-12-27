@@ -72,4 +72,16 @@ describe('the page that is on its way', () => {
     expect(seen()).toBe('where one is')
     await come()
   })
+
+  // The review of #1389: once one had not come, none pressed for after it was announced.
+  it('…and what is pressed for next is there with the press again', async () => {
+    render(<Probe here="/marketing" />)
+    const never = press('/marketing/billing')
+    later(STALL_MS)
+    const next = press('/marketing/calendar')
+    expect(seen()).toBe('/marketing/calendar')
+    later(STALL_MS)
+    expect(seen()).toBe('where one is')
+    await never(); await next()
+  })
 })

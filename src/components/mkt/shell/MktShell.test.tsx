@@ -169,6 +169,40 @@ describe('where a page stands', () => {
     expect(go(task)).toBe('My Space /marketing')
   })
 
+  // 2026-12-27 — a manager works for a colleague: the address says for whom, and the way back goes along with it.
+  it('worked on for somebody, a task leads back to their space in the same hands — or out of them, once that was stopped', () => {
+    const { rerender } = draw()
+    const go = (path: string, q = '') => {
+      nav.path = path
+      nav.q = q
+      rerender(<MktShell user={josiah()} navUser={josiah()} initialCollapsed={false} initialLook={DEFAULT_LOOK}><Page /></MktShell>)
+      return screen.getByTestId('came').textContent
+    }
+    const [task, part] = ['/marketing/projects/TSK-CAR-2612-014', '/marketing/projects/TSK-CAR-2612-014-S1']
+    go('/marketing', 'who=aina&for=aina')
+    expect(go(task, 'for=aina')).toBe('My Space /marketing?who=aina&for=aina')
+    // A part of it, and back to the task.
+    expect(go(part, 'for=aina')).toBe(`My Space ${task}?for=aina`)
+    expect(go(part)).toBe(`My Space ${task}`)
+    expect(go(task)).toBe('My Space /marketing?who=aina')
+    // It is Siti's by now: Aina's space is only looked at.
+    expect(go(task, 'for=siti')).toBe('My Space /marketing?who=aina')
+    go('/marketing/calendar')
+    expect(go(task, 'for=aina')).toBe('Calendar /marketing/calendar')
+  })
+
+  // 2026-12-27 — the user: "Principal 看 Marketing view 时 menu 没有 Claim".
+  it('the Principal’s menu has Claim, which a tab of their own view opens; an account no tab of which does has none', () => {
+    const lens = TABS.filter(x => x !== 'mkt.my_claims.view')
+    const menu = (all: string[]) => {
+      const { unmount } = render(<MktShell user={josiah({ tabs: all })} navUser={josiah({ tabs: lens })} initialCollapsed={false} initialLook={DEFAULT_LOOK}><Page /></MktShell>)
+      const has = screen.queryByRole('link', { name: /^Claim/ })?.getAttribute('href') ?? null
+      unmount()
+      return has
+    }
+    expect([menu([...lens, 'pri.claims.view']), menu(lens)]).toEqual(['/claims', null])
+  })
+
   it('a company’s own page is called by its name', () => {
     nav.path = '/marketing/subsidiaries/car'
     draw()

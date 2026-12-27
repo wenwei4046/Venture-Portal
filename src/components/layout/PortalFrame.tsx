@@ -137,6 +137,7 @@ export default function PortalFrame({
   // The menus of HR's / Finance's view list that view's tabs (2026-10-11): the
   // view is a lens over the account's own power, which still opens every page.
   const navUser = useMemo(() => lensNav(user), [user])
+  const makes = useMemo(() => mayNewTask(user), [user])
 
   if (lead) {
     // Lead View's own shell (2026-10-22, the redesign v2 handoff): the dark sidebar and its top bar, its theme and
@@ -192,7 +193,7 @@ export default function PortalFrame({
             </div>
             <div className={`hrv-frame${finPage ? ' fin-view' : ''}`} data-hrv-overlay="">
               {mktPage ? (
-                <NewTaskHost who={user.id} may={mayNewTask(user, navUser.tabs)} look={mktLook}><MktPage look={mktLook} who={user.id}>{children}</MktPage></NewTaskHost>
+                <NewTaskHost who={user.id} may={makes} look={mktLook}><MktPage look={mktLook} who={user.id} makes={makes}>{children}</MktPage></NewTaskHost>
               ) : (
                 <main ref={mainRef} className={`sheet-theme sheet hrv-sheet${finShell ? ' fin-sheet' : ''} route-surface page-enter print:p-0`}>
                   {finShell ? <div ref={surfaceRef}>{children}</div> : children}
@@ -234,7 +235,7 @@ export default function PortalFrame({
         </div>
         {mktPage ? (
           <div className="hrv-frame md:!pt-2.5" data-hrv-overlay="">
-            <NewTaskHost who={user.id} may={mayNewTask(user, navUser.tabs)} look={mktLook}><MktPage look={mktLook} who={user.id}>{children}</MktPage></NewTaskHost>
+            <NewTaskHost who={user.id} may={makes} look={mktLook}><MktPage look={mktLook} who={user.id} makes={makes}>{children}</MktPage></NewTaskHost>
           </div>
         ) : (
         <main ref={mainRef} className="flex-1 overflow-y-auto print:overflow-visible">

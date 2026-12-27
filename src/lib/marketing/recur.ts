@@ -70,11 +70,19 @@ function runsDue(r: RecurRule, n: number): string[] {
   for (let d = nextOf(from, r.first); d && out.length < n; d = nextOf(from, addDays(d, 1))) out.push(d)
   return out
 }
-/** The day each run of a series is due; where its rule does not say so, the day it opens. */
-export function runDays({ runs, rule }: MktRecur): string[] {
+/** The runs of a series: the day each opens and the day it is due — '' where its rule, one kept from before, does not say. */
+export function runsOf({ runs, rule }: MktRecur): { opens: string; due: string }[] {
   const r = ruleFromRow(rule)
   const due = r ? runsDue(r, runs.length) : []
-  return runs.map((d, i) => due[i] ?? d)
+  return runs.map((opens, i) => ({ opens, due: due[i] ?? '' }))
+}
+/** The day each run of a series is due; where its rule does not say so, the day it opens. */
+export const runDays = (r: MktRecur): string[] => runsOf(r).map(x => x.due || x.opens)
+/** The next run to open, as a list by the due day takes it: the day it is due. `made`: those by number that opened already — one finished on
+ * the day it opened is over. */
+export function nextDue(r: MktRecur, today: string, made: ReadonlySet<number> = new Set()): string | null {
+  const next = runsOf(r).find((x, i) => x.opens >= today && !made.has(i + 1))
+  return next ? next.due || next.opens : null
 }
 /** A rule kept from before, and how it ends: "Every week on Monday until 31 Jan 2027" · "Every month on the 15th · 12 times". */
 export const ruleName = (r: RecurRule) => `${ruleText(r)}${r.endMode === 'date' ? ` until ${fullDay(r.end)}` : r.endMode === 'count' ? ` · ${r.count} times` : ''}`
@@ -91,14 +99,19 @@ export function ruleText(rule: RecurRule): string {
   return `Every ${rule.every > 1 ? `${rule.every} weeks` : 'week'} on ${names || '—'}`
 }
 
+/** The rule, and what its days are (the user, 27 Dec 2026, of a series that said Monday over a list of Fridays: "Opens 和 due 都写"): those a
+ * run is due — it opens the working days its stages take before —, or, in one kept from before, those a run opens on. */
+export const ruleSays = (r: RecurRule) => `${r.first ? 'Due' : 'Opens'} ${ruleText(r).replace(/^E/, 'e')}`
+
 /** "2 Nov 2026" */
 export const fullDay = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${+d.slice(8, 10)} ${MONTH_SHORT[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}` : '—')
 
-/** "2 Nov 2026 → 31 Jan 2027" · "from 2 Nov 2026 · 12 runs" · "from 2 Nov 2026 · no end date". */
+/** "2 Nov 2026 → 31 Jan 2027" · "from 2 Nov 2026 · 12 runs" · "from 2 Nov 2026 · no end date": from the first of the days its rule names. */
 export function periodText(rule: RecurRule): string {
-  if (rule.endMode === 'date') return `${fullDay(rule.start)} → ${fullDay(rule.end)}`
-  if (rule.endMode === 'count') return `from ${fullDay(rule.start)} · ${rule.count} runs`
-  return `from ${fullDay(rule.start)} · no end date`
+  const from = fullDay(rule.first ?? rule.start)
+  if (rule.endMode === 'date') return `${from} → ${fullDay(rule.end)}`
+  if (rule.endMode === 'count') return `from ${from} · ${rule.count} runs`
+  return `from ${from} · no end date`
 }
 
 /** The rule as mkt_task_create takes it. */

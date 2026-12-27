@@ -1,6 +1,6 @@
 // Marketing's dates across every subsidiary — 📣 posts, ⏱ stage due dates (⚡ a Quick Task's, 🔁 a recurring series'
-// next runs), 🗓️ shoots & meetings, 📈 ads & reports — each a date of its own. A stage's date is red once it has passed
-// undone; a run not opened yet is a draft. A subsidiary's page, the Marketing app's Calendar and the AI connector draw them; the
+// next runs), 🗓️ shoots & meetings, 📈 ads & reports — each a date of its own. A stage stands on the day whoever has it is
+// held to, red once that has passed; one to come is nobody's to be late with. A run not opened yet is a draft. A subsidiary's page, the Marketing app's Calendar and the AI connector draw them; the
 // desktop's Calendar reads cal-days.ts since 2026-12-27. Pure.
 
 import { reportDays, reportRange } from './ads'
@@ -8,6 +8,7 @@ import {
   addDays, addMonths, daysBetween, indexBoard, isSeries, mondayOf, MONTH_NAMES, MONTH_SHORT, weekdayOf, type MktBoard, type MktGroup, type MktDateKind, type MktProject, type MktSub, type MktTaskDate,
 } from './board'
 import { runDays } from './recur'
+import { heldTo } from './stand'
 
 export { addMonths }
 
@@ -52,14 +53,15 @@ export function calendarEvents(board: MktBoard): CalEvent[] {
     const quick = p.kind === 'quick' || (p.kind === 'recurring' && !!p.series)
     // A series' stages are the pattern its runs copy, not dates of their own.
     for (const s of isSeries(p) ? [] : ix.stagesOf(p.id)) {
-      if (!s.dueOn) continue
+      const day = heldTo(s)
+      if (!day) continue
       const done = s.status === 'done' || p.status === 'done' || s.idx < p.cur
       const who = first(s.owner)
-      const tone: CalTone = done ? 'done' : board.today && s.dueOn < board.today ? 'red' : 'waiting'
+      const tone: CalTone = done ? 'done' : board.today && day < board.today && s.idx === p.cur && s.status !== 'planned' ? 'red' : 'waiting'
       out.push({
         id: `s:${p.id}:${s.idx}`,
         kind: 'due',
-        day: s.dueOn,
+        day,
         title: p.title,
         sub,
         trackId: p.trackId,

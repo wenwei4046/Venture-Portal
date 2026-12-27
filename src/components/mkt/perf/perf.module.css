@@ -7,6 +7,7 @@
 .pfFresh { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 28px; margin-right: 4px; padding: 0 10px; border-radius: 14px; font-size: var(--mv-s); white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .pfFresh:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .05); }
 .pfFresh svg { width: 13px; height: 13px; }
+.pfNot { flex: none; font-size: var(--mv-s); font-weight: 550; white-space: nowrap; color: var(--mv-wait); }
 .pfTurn { animation: pfTurn .7s cubic-bezier(.4, 0, .2, 1); }
 @keyframes pfTurn { from { transform: rotate(-360deg); } }
 @media (prefers-reduced-motion: reduce) { .pfTurn { animation: none; } }
@@ -213,7 +214,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 @keyframes pfFade { from { opacity: 0; } }
 @container mv (max-width: 760px) { .pfHalf, .pfThird, .pfTrio { grid-column: span 12; } }
 @container mv (max-width: 640px) {
-  .pfFresh { display: none; }
+  .pfFresh, .pfNot { display: none; }
 
   .pfHere { gap: 6px; }
   .pfChipAsk { font-size: 13px; }
@@ -275,10 +276,12 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .soTop > small > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .soTop > small > .pfUp { color: var(--mv-done); }
 .soTop > small > .pfLess { color: var(--mv-wait); }
+.soTop > small > .pfLess:first-child { white-space: normal; }
 .soCharts { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 0 48px; padding: 20px 14px 10px; }
 .soCharts h3 { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 20px; font-size: var(--mv-m); font-weight: 600; white-space: nowrap; }
 .soKeys { display: flex; gap: 14px; font-size: var(--mv-s); font-weight: 400; color: rgb(var(--mv-grey)); }
 .soKeys > span { display: inline-flex; align-items: center; gap: 6px; }
+.soKeys em { font-style: normal; }
 .soWeeks { display: grid; grid-template-columns: repeat(var(--n, 8), minmax(0, 1fr)); height: 176px; margin: 2px 0 22px; border-bottom: 1px solid rgb(var(--mv-black) / .12); }
 .soWeeks > span { position: relative; display: flex; align-items: flex-end; justify-content: center; padding-top: 20px; outline-offset: -2px; border-radius: 6px; }
 .soWeeks > span > i { position: relative; display: flex; flex-direction: column; gap: 2px; width: 56%; max-width: 40px; min-height: 2px; font-style: normal; transition: height .3s cubic-bezier(.2, .8, .2, 1); }
@@ -325,6 +328,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .soMoney > b { font-weight: 600; }
 .soRowOff { opacity: .55; }
 .soRead { font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
+.soRead.pfLess { color: var(--mv-wait); }
 
 .soHead { display: flex; align-items: center; gap: 8px; height: var(--mv-c); margin: 12px 4px 8px 12px; }
 .soHead h2 { margin-right: auto; font-size: var(--mv-l); line-height: 22px; font-weight: 650; letter-spacing: -.014em; }
@@ -390,7 +394,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
   .soBy :is(th, td):nth-child(1) { width: 18%; }
 }
 @container mv (max-width: 980px) {
-  .pfFresh { display: none; }
+  .pfFresh, .pfNot { display: none; }
   .soTop { padding: 9px 10px 10px; }
   .soTop > small { display: block; min-height: 32px; }
   .soTop > small > span { display: block; }
@@ -457,7 +461,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .ovTag { display: flex; justify-content: space-between; gap: 6px; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
 .ovTag > :first-child { overflow: hidden; text-overflow: ellipsis; }
 .ovTag > .pfUp { color: var(--mv-done); }
-.ovTag > .pfLess { color: var(--mv-wait); }
+.ovTag > .pfLess { overflow: hidden; text-overflow: ellipsis; color: var(--mv-wait); }
 .ovSame svg { width: 12px; height: 12px; margin-right: 2px; vertical-align: -1px; }
 .ovTile > b { display: block; margin-top: 1px; font-size: 22px; line-height: 30px; font-weight: 650; letter-spacing: -.022em; }
 
@@ -472,13 +476,14 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .ovPast > i > b { font-weight: 400; color: rgb(var(--mv-grey)); }
 .ovOpen:not(.ovPast) > i { background: repeating-linear-gradient(-45deg, var(--mv-fig) 0 5px, color-mix(in srgb, var(--mv-fig) 74%, rgb(var(--mv-sheet))) 5px 8px); }
 .ovCosts { display: grid; gap: 2px; margin: 10px -12px 0; }
-.ovCost { display: grid; grid-template-columns: minmax(0, 1fr) auto 66px; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 13px; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; transition: background-color .15s; }
+.ovCost { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(66px, auto); align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 13px; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; transition: background-color .15s; }
 .ovCost > b { font-weight: 600; }
 .ovCost > span:last-child { font-size: var(--mv-s); text-align: right; }
 .ovTag > .ovSame { color: rgb(var(--mv-grey)); }
 
 /* the three pages, the best of each on top */
-.ovThree { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+/* A column a card: a page that is closed to the viewer has none. */
+.ovThree { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
 .ovCard { min-width: 0; }
 .ovGo { display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 12px; border-radius: var(--mv-in); text-align: left; transition: background-color .15s; }
 .ovGo:hover, .ovRows > a:hover, .ovPair a:hover { background: rgb(var(--mv-black) / .04); }
@@ -490,6 +495,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .ovGo > svg[data-icon='right'] { width: 14px; height: 14px; margin-left: auto; color: rgb(var(--mv-grey)); }
 .ovFigs { gap: 26px; height: 46px; margin: 2px 12px 0; }
 .ovFigs b { font-size: 20px; line-height: 28px; letter-spacing: -.02em; }
+.ovLess { margin: 4px 12px 0; font-size: var(--mv-s); line-height: 16px; font-weight: 550; color: var(--mv-wait); }
 .ovCap { height: 28px; margin: 0 12px; padding-top: 10px; font-size: var(--mv-s); line-height: 16px; font-weight: 550; }
 .ovRows > a { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; height: 58px; padding: 0 12px 0 8px; border-radius: 15px; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; transition: background-color .15s; }
 .ovRows > a > span { min-width: 0; }
@@ -563,8 +569,9 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
   .ovOuts :is(th, td):nth-child(6) { width: 74px; }
 }
 @container mv (max-width: 1100px) {
-  .ovThree { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ovThree > :nth-child(2) { order: 3; grid-column: 1 / -1; }
+  .ovThree { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ovThree > :nth-child(2):not(:last-child) { order: 3; grid-column: 1 / -1; }
+  .ovThree > :only-child { grid-column: 1 / -1; }
   .ovPair { gap: 0 20px; }
 }
 @container mv (max-width: 1060px) {
@@ -607,7 +614,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
   .ovMany .ovWk:nth-last-child(even) > small, .ovMany .ovWk:nth-last-child(even) > i > b { visibility: hidden; }
   .ovCost { height: 44px; }
   .ovThree { grid-template-columns: minmax(0, 1fr); }
-  .ovThree > :nth-child(2) { order: 0; }
+  .ovThree > :nth-child(2):not(:last-child) { order: 0; }
   .ovPair { gap: 0; }
   .ovPair a { gap: 9px; }
   .ovPair .ovPic { width: 40px; height: 40px; }

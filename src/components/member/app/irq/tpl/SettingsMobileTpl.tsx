@@ -29,7 +29,7 @@ export function renderSettingsMobile(v: DcVals, C: DcComponents) {
           {"\n    "}
         </div>
         {"\n    "}
-        <button onClick={v["publish"]} style={dcCss(`height:36px;padding:0 14px;border-radius:10px;border:0;background:${dcS(v["pubBg"])};color:var(--irq-c-ffffff);font-size:13.5px;font-weight:700`)}>
+        <button onClick={v["publish"]} style={dcCss(`height:36px;padding:0 14px;border-radius:10px;border:0;background:${dcS(v["pubBg"])};color:var(--irq-on);font-size:13.5px;font-weight:700`)}>
           {"Publish"}
         </button>
         {"\n  "}
@@ -45,7 +45,7 @@ export function renderSettingsMobile(v: DcVals, C: DcComponents) {
         {"\n\n    "}
         {(v["tabCat"]) ? (<>
           {"\n      "}
-          <div style={{"borderRadius":"16px","background":"var(--irq-c-ffffff)","overflow":"hidden","boxShadow":"0 1px 2px rgba(20,20,18,.05)"}}>
+          <div style={{"borderRadius":"16px","background":"var(--irq-card)","overflow":"hidden","boxShadow":"0 1px 2px rgba(20,20,18,.05)"}}>
             <div style={{"display":"flex","alignItems":"center","gap":"12px","padding":"12px 12px 12px 14px","borderBottom":"1px solid var(--irq-c-f2f2ef)"}}>
               <span style={{"flex":"1","minWidth":"0","display":"flex","flexDirection":"column","gap":"2px"}}>
                 <span style={{"fontSize":"14px","fontWeight":"650","color":"var(--irq-c-1f1f1c)"}}>
@@ -156,7 +156,7 @@ export function renderSettingsMobile(v: DcVals, C: DcComponents) {
             </span>
           </div>
           {"\n      "}
-          <div style={{"borderRadius":"16px","background":"var(--irq-c-ffffff)","overflow":"hidden","boxShadow":"0 1px 2px rgba(20,20,18,.05)"}}>
+          <div style={{"borderRadius":"16px","background":"var(--irq-card)","overflow":"hidden","boxShadow":"0 1px 2px rgba(20,20,18,.05)"}}>
             {"\n        "}
             {dcList(v["items"]).map((L_it_2, L_it_2_i) => (
               <Fragment key={L_it_2_i}>
@@ -215,7 +215,7 @@ export function renderSettingsMobile(v: DcVals, C: DcComponents) {
           {dcList(v["rooms"]).map((L_rm_3, L_rm_3_i) => (
             <Fragment key={L_rm_3_i}>
               {"\n        "}
-              <button onClick={L_rm_3?.["open"]} style={{"display":"flex","alignItems":"center","gap":"14px","padding":"10px","borderRadius":"16px","border":"0","background":"var(--irq-c-ffffff)","textAlign":"left","color":"var(--irq-c-1f1f1c)","boxShadow":"0 1px 2px rgba(20,20,18,.05)"}}>
+              <button onClick={L_rm_3?.["open"]} style={{"display":"flex","alignItems":"center","gap":"14px","padding":"10px","borderRadius":"16px","border":"0","background":"var(--irq-card)","textAlign":"left","color":"var(--irq-c-1f1f1c)","boxShadow":"0 1px 2px rgba(20,20,18,.05)"}}>
                 {"\n          "}
                 <span style={dcCss(`position:relative;flex:0 0 72px;width:72px;height:72px;border-radius:12px;background:var(--irq-c-eeeeea) url('${dcS(L_rm_3?.["cover"])}') center/cover no-repeat`)}>
                   {(L_rm_3?.["noCover"]) ? (<>
@@ -261,7 +261,7 @@ export function renderSettingsMobile(v: DcVals, C: DcComponents) {
             {dcList(v["styles"]).map((L_sy_4, L_sy_4_i) => (
               <Fragment key={L_sy_4_i}>
                 {"\n          "}
-                <button onClick={L_sy_4?.["open"]} style={{"minWidth":"0","display":"flex","flexDirection":"column","gap":"8px","padding":"8px","borderRadius":"16px","border":"0","background":"var(--irq-c-ffffff)","textAlign":"left","color":"var(--irq-c-1f1f1c)","boxShadow":"0 1px 2px rgba(20,20,18,.05)"}}>
+                <button onClick={L_sy_4?.["open"]} style={{"minWidth":"0","display":"flex","flexDirection":"column","gap":"8px","padding":"8px","borderRadius":"16px","border":"0","background":"var(--irq-card)","textAlign":"left","color":"var(--irq-c-1f1f1c)","boxShadow":"0 1px 2px rgba(20,20,18,.05)"}}>
                   {"\n            "}
                   <span style={dcCss(`display:block;aspect-ratio:1;border-radius:10px;background:var(--irq-c-eeeeea) url('${dcS(L_sy_4?.["cover"])}') center/cover no-repeat`)} />
                   {"\n            "}
@@ -475,7 +475,7 @@ export function renderSettingsMobile(v: DcVals, C: DcComponents) {
                           {"\n                  "}
                           <div style={{"position":"relative","overflow":"hidden","borderTop":"1px solid var(--irq-c-f2f2ef)"}}>
                             {"\n                    "}
-                            <div style={{"position":"absolute","inset":"0","display":"flex","alignItems":"center","justifyContent":"flex-end","paddingRight":"14px","background":"var(--irq-c-c0392b)","color":"var(--irq-c-ffffff)","fontSize":"13px","fontWeight":"700"}}>
+                            <div style={{"position":"absolute","inset":"0","display":"flex","alignItems":"center","justifyContent":"flex-end","paddingRight":"14px","background":"var(--irq-c-c0392b)","color":"var(--irq-on)","fontSize":"13px","fontWeight":"700"}}>
                               {"Delete"}
                             </div>
                             {"\n                    "}
@@ -527,14 +527,14 @@ export function renderSettingsMobile(v: DcVals, C: DcComponents) {
                         </>) : null}
                         {"\n                "}
                         {(L_ph_a?.["notCover"]) ? (<>
-                          <button onClick={L_ph_a?.["pin"]} aria-label={"Set as cover"} style={{"position":"absolute","left":"5px","bottom":"5px","width":"26px","height":"26px","borderRadius":"50%","border":"0","padding":"0","background":"rgba(255,255,255,.94)","display":"grid","placeItems":"center"}}>
+                          <button onClick={L_ph_a?.["pin"]} aria-label={"Set as cover"} style={{"position":"absolute","left":"5px","bottom":"5px","width":"26px","height":"26px","borderRadius":"50%","border":"0","padding":"0","background":"rgba(var(--irq-glass),.94)","display":"grid","placeItems":"center"}}>
                             <svg width={"12"} height={"12"} viewBox={"0 0 24 24"} fill={"none"} strokeWidth={"2.4"} strokeLinecap={"round"} strokeLinejoin={"round"} style={{"stroke":"var(--irq-c-111111)"}}>
                               <path d={"M12 17v5M5 3h14l-2 7 3 4H4l3-4z"} />
                             </svg>
                           </button>
                         </>) : null}
                         {"\n                "}
-                        <button onClick={L_ph_a?.["remove"]} aria-label={"Remove"} style={{"position":"absolute","right":"5px","top":"5px","width":"26px","height":"26px","borderRadius":"50%","border":"0","padding":"0","background":"rgba(20,20,18,.72)","color":"var(--irq-c-ffffff)","fontSize":"14px"}}>
+                        <button onClick={L_ph_a?.["remove"]} aria-label={"Remove"} style={{"position":"absolute","right":"5px","top":"5px","width":"26px","height":"26px","borderRadius":"50%","border":"0","padding":"0","background":"rgba(20,20,18,.72)","color":"white","fontSize":"14px"}}>
                           {"×"}
                         </button>
                         {"\n              "}
@@ -608,14 +608,14 @@ export function renderSettingsMobile(v: DcVals, C: DcComponents) {
                       </>) : null}
                       {"\n                "}
                       {(L_ph_c?.["notCover"]) ? (<>
-                        <button onClick={L_ph_c?.["pin"]} aria-label={"Set as cover"} style={{"position":"absolute","left":"5px","bottom":"5px","width":"26px","height":"26px","borderRadius":"50%","border":"0","padding":"0","background":"rgba(255,255,255,.94)","display":"grid","placeItems":"center"}}>
+                        <button onClick={L_ph_c?.["pin"]} aria-label={"Set as cover"} style={{"position":"absolute","left":"5px","bottom":"5px","width":"26px","height":"26px","borderRadius":"50%","border":"0","padding":"0","background":"rgba(var(--irq-glass),.94)","display":"grid","placeItems":"center"}}>
                           <svg width={"12"} height={"12"} viewBox={"0 0 24 24"} fill={"none"} strokeWidth={"2.4"} strokeLinecap={"round"} strokeLinejoin={"round"} style={{"stroke":"var(--irq-c-111111)"}}>
                             <path d={"M12 17v5M5 3h14l-2 7 3 4H4l3-4z"} />
                           </svg>
                         </button>
                       </>) : null}
                       {"\n                "}
-                      <button onClick={L_ph_c?.["remove"]} aria-label={"Remove"} style={{"position":"absolute","right":"5px","top":"5px","width":"26px","height":"26px","borderRadius":"50%","border":"0","padding":"0","background":"rgba(20,20,18,.72)","color":"var(--irq-c-ffffff)","fontSize":"14px"}}>
+                      <button onClick={L_ph_c?.["remove"]} aria-label={"Remove"} style={{"position":"absolute","right":"5px","top":"5px","width":"26px","height":"26px","borderRadius":"50%","border":"0","padding":"0","background":"rgba(20,20,18,.72)","color":"white","fontSize":"14px"}}>
                         {"×"}
                       </button>
                       {"\n              "}
@@ -644,7 +644,7 @@ export function renderSettingsMobile(v: DcVals, C: DcComponents) {
               {"\n        "}
             </>) : null}
             {"\n\n        "}
-            <button onClick={v["sheet"]?.["close"]} style={{"height":"50px","borderRadius":"12px","border":"0","background":"var(--irq-c-111111)","color":"var(--irq-c-ffffff)","fontSize":"15px","fontWeight":"700"}}>
+            <button onClick={v["sheet"]?.["close"]} style={{"height":"50px","borderRadius":"999px","border":"0","background":"var(--irq-cta)","color":"var(--irq-on)","fontSize":"15px","fontWeight":"700"}}>
               {"Done"}
             </button>
             {"\n      "}
@@ -656,7 +656,7 @@ export function renderSettingsMobile(v: DcVals, C: DcComponents) {
       {"\n\n  "}
       {(v["toast"]) ? (<>
         {"\n    "}
-        <div style={{"position":"fixed","left":"50%","bottom":"92px","transform":"translateX(-50%)","zIndex":"50","padding":"10px 16px","borderRadius":"12px","background":"var(--irq-c-111111)","color":"var(--irq-c-ffffff)","fontSize":"13.5px","fontWeight":"650","whiteSpace":"nowrap"}}>
+        <div style={{"position":"fixed","left":"50%","bottom":"92px","transform":"translateX(-50%)","zIndex":"50","padding":"10px 16px","borderRadius":"12px","background":"var(--irq-c-111111)","color":"var(--irq-on)","fontSize":"13.5px","fontWeight":"650","whiteSpace":"nowrap"}}>
           {dcText(v["toast"])}
         </div>
         {"\n  "}

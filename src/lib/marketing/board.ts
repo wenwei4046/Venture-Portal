@@ -4,6 +4,7 @@
 // strings, the office's (the database answers today in Asia/Kuala_Lumpur).
 
 import type { AdsEvery } from './ads'
+import { calledName } from './called'
 import { levelFromRow, levelIds, levelsFromRow, levelWaits, PIC_ID, type ApprLevel, type LevelOk } from './flow'
 import { groupOf } from './groups'
 import type { MktTeam } from './shell'
@@ -32,6 +33,8 @@ export interface MktPerson {
   role: string | null
   color: string | null
   capacity: number
+  /** Their last day, once it is over ('' where People does not know it): named for what was theirs, offered nothing. */
+  left?: string
 }
 
 export interface MktSub {
@@ -41,6 +44,8 @@ export interface MktSub {
   dot: string
   emoji: string
   client: boolean
+  /** Nothing new is for it: it has stopped, or is not offered (mkt_offered). What exists of it stands. */
+  closed?: true
   pic: string | null
   /** The board's own (mig 20261025034000 — the user's answer 29: one or two PICs): the PIC's WhatsApp, the second PIC
    * and theirs; a project's page reads its own. */
@@ -112,7 +117,10 @@ export interface MktStage {
   /** Working days the stage is planned to take. */
   sla: number
   startsOn: string | null
+  /** The plan's day. */
   dueOn: string | null
+  /** The day whoever has it now is held to, or had it (mig 20261227200100); none before anybody has it. Read it as `heldTo()`. */
+  dayOn?: string | null
   status: MktStageStatus
   apprIdx: number
   ver: number
@@ -157,7 +165,10 @@ export interface MktSubtask {
   stage: number
   title: string
   assignee: string
+  /** The day it was given with, or moved to. */
   dueOn: string | null
+  /** The day whoever has it now is held to, as a stage's. */
+  dayOn?: string | null
   status: MktSubtaskStatus
   returns: number
   delivery: MktDelivery | null
@@ -189,6 +200,8 @@ export interface MktBoard {
   /** The viewer's People record, when their login has one. */
   me: string | null
   team: MktPerson[]
+  /** Whoever else is named on it: they left Marketing's team (mig 20261227200200). */
+  gone?: MktPerson[]
   subs: MktSub[]
   projects: MktProject[]
   stages: MktStage[]
@@ -273,20 +286,25 @@ function recur(v: unknown): MktRecur | null {
 
 export const EMPTY_BOARD: MktBoard = { today: '', me: null, team: [], subs: [], projects: [], stages: [], subtasks: [], holidays: [], dates: [], ads: [] }
 
-/** One person of the roster as the database answers them. */
+/** One person of the roster as the database answers them, by the name they are called (called.ts). */
 export function personFromRow(p: Record<string, unknown>): MktPerson {
   return {
     id: str(p.id),
     user: strOrNull(p.user),
-    full: str(p.full),
-    first: str(p.first) || str(p.full).trim().split(/\s+/)[0] || '',
+    full: calledName(str(p.full)),
+    first: calledName(str(p.first) || str(p.full).trim().split(/\s+/)[0] || ''),
     title: strOrNull(p.title),
     team: TEAMS.includes(p.team as MktTeam) ? (p.team as MktTeam) : null,
     role: strOrNull(p.role),
     color: strOrNull(p.color),
     capacity: Math.max(1, int(p.capacity, 5)),
+    ...(typeof p.left === 'string' ? { left: p.left } : {}),
   }
 }
+/** Everybody a page names: Marketing's team, and whoever has left it. For names; what is offered is the team alone. */
+export const everybody = ({ team, gone }: { team: readonly MktPerson[]; gone?: readonly MktPerson[] }): readonly MktPerson[] => (gone?.length ? [...team, ...gone] : team)
+/** Somebody's name beside what is still theirs to do: "Jonas (left)" once their last day is over — it wants somebody else. */
+export const stillWith = (name: string, p: Pick<MktPerson, 'left'> | undefined) => (p?.left === undefined ? name : `${name} (left)`)
 
 export function subFromRow(s: Record<string, unknown>): MktSub {
   return {
@@ -296,6 +314,7 @@ export function subFromRow(s: Record<string, unknown>): MktSub {
     dot: str(s.dot) || 'oklch(0.62 0.02 60)',
     emoji: str(s.emoji) || '🏢',
     client: s.client === true,
+    ...(s.closed === true ? { closed: true } : {}),
     pic: strOrNull(s.pic),
     ...('pic2' in s || 'whatsapp' in s ? { whatsapp: strOrNull(s.whatsapp), pic2: strOrNull(s.pic2), whatsapp2: strOrNull(s.whatsapp2) } : {}),
   }
@@ -380,6 +399,7 @@ export function stageFromRow(s: Record<string, unknown>): MktStage {
     sla: Math.max(1, int(s.sla, 1)),
     startsOn: day(s.startsOn),
     dueOn: day(s.dueOn),
+    ...(s.dayOn ? { dayOn: day(s.dayOn) } : {}),
     status: oneOf(s.status, SSTATUS, 'planned'),
     apprIdx: Math.max(0, int(s.apprIdx)),
     ver: Math.max(0, int(s.ver)),
@@ -401,6 +421,7 @@ export function subtaskFromRow(t: Record<string, unknown>): MktSubtask {
     title: str(t.title),
     assignee: str(t.assignee),
     dueOn: day(t.dueOn),
+    ...(t.dayOn ? { dayOn: day(t.dayOn) } : {}),
     status: oneOf(t.status, TSTATUS, 'working'),
     returns: Math.max(0, int(t.returns)),
     delivery,
@@ -447,6 +468,7 @@ export function boardFromRow(v: unknown): MktBoard {
     today: day(v.today) ?? '',
     me: strOrNull(v.me),
     team: list(v.team).filter(p => str(p.id)).map(personFromRow),
+    gone: list(v.gone).filter(p => str(p.id)).map(personFromRow),
     subs: list(v.subs).filter(s => str(s.id) && str(s.code)).map(subFromRow),
     projects: list(v.projects).filter(p => str(p.id) && str(p.trackId) && str(p.sub)).map(projectFromRow),
     stages: list(v.stages).filter(s => str(s.project)).map(stageFromRow),
@@ -551,7 +573,7 @@ export interface BoardIndex {
 }
 
 export function indexBoard(b: MktBoard): BoardIndex {
-  const people = new Map(b.team.map(p => [p.id, p]))
+  const people = new Map(everybody(b).map(p => [p.id, p]))
   const subs = new Map(b.subs.map(s => [s.id, s]))
   const stages = new Map<string, MktStage[]>()
   for (const s of b.stages) stages.set(s.project, [...(stages.get(s.project) ?? []), s])
