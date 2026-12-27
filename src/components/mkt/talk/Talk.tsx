@@ -108,7 +108,7 @@ export default function Talk({ page = null, first = null, start = null, children
   }, [])
   const near = !!open
   // As the bell has something new, and now and then: what is said here by others and to nobody.
-  const { touch, due } = usePulse(() => { if (page ?? held.current) void load(page ?? held.current ?? '') }, {
+  const { touch, due } = usePulse(() => (page ?? held.current ? load(page ?? held.current ?? '') : undefined), {
     on: ['notice'], live: near ? MINUTE : 5 * MINUTE, deaf: near ? NEAR : FAR, off: !page && !near,
   })
   const load = useCallback(async (key: string) => {
@@ -117,6 +117,7 @@ export default function Talk({ page = null, first = null, start = null, children
     const from = ++turn.current
     const got = await readTalk(key)
     if (got !== undefined && held.current === key) take(got, from)
+    return got !== undefined
   }, [take, touch])
   const come = useRef('')
   useEffect(() => {

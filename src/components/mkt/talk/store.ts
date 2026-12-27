@@ -39,10 +39,14 @@ async function readCounts() {
     const { data, error } = await db().rpc('mkt_talk_counts')
     // Asked again meanwhile: the later answer is the one.
     if (!error && mine === turn) tell(talkCountsFromRow(data))
-  } catch { /* what stands stays */ }
+    return !error
+  } catch {
+    // What stands stays.
+    return false
+  }
 }
 /** Asked with a page once it is a minute old, and as the bell has something new or something was read. */
-let counted = asker(() => void readCounts())
+let counted = asker(readCounts)
 /** A page's conversations as they were just read or changed: its row says so at once. */
 export function countsOf(doc: TalkDoc) {
   const open = doc.threads.filter(t => !t.doneAt)
@@ -99,6 +103,6 @@ export const openTalk = (code: string, thread: string | null) => [...hosts].some
 /** For tests: as a browser that just came. */
 export function forgetTalks() {
   counts = new Map()
-  counted = asker(() => void readCounts())
+  counted = asker(readCounts)
   readNowAt.clear()
 }

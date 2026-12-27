@@ -48,7 +48,7 @@ export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }:
   }, [me, canSpeak])
   const load = useCallback(async (w: string, opened = false) => {
     const t = await readChatThread(w)
-    if (!t) return
+    if (!t) return false
     setThreads(all => ({ ...all, [w]: threadAgain(all[w], t) }))
     // The list of the chats says so too, without being asked for.
     const last = t.messages.at(-1)
@@ -56,6 +56,7 @@ export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }:
       !last || last.id === d.last?.id ? {} : { last, unread: !!me && last.from !== me && last.id > (marked.current[w] ?? 0) }
     setList(l => w === LOBBY ? { ...l, lobby: { ...l.lobby, ...news(l.lobby) } } : { ...l, dms: l.dms.map(d => (d.staff === w ? { ...d, ...news(d) } : d)) })
     if (opened) mark(w, t)
+    return true
   }, [mark, me])
   const open = useCallback((w: string) => {
     setTo(w)
@@ -64,11 +65,17 @@ export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }:
 
   // The thread it opens on, unless the page brought it — one opened by hand is read as it is opened; then as somebody writes in it.
   // What is written in another one, and what nobody knows whose it is, the list says.
-  const { touch } = usePulse(said => {
+  const { touch } = usePulse(async said => {
     const whose = new Set(said.map(x => x.of ?? ''))
     const any = !whose.size || whose.has('')
-    if (any || whose.has(to)) void load(to)
-    if (!seen && (any || [...whose].some(w => w !== to))) void readChatListNow().then(l => { if (l) setList(l) })
+    const came = await Promise.all([
+      any || whose.has(to) ? load(to) : true,
+      !seen && (any || [...whose].some(w => w !== to)) ? readChatListNow().then(l => {
+        if (l) setList(l)
+        return !!l
+      }) : true,
+    ])
+    return came.every(Boolean)
   }, { on: ['chat'], live: me ? 5 * MINUTE : MINUTE, deaf: me && !seen ? CHAT_POLL_MS : MINUTE })
   const begun = useRef(false)
   useEffect(() => {

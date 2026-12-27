@@ -51,8 +51,10 @@ const joined = async () => {
   return out
 }
 
+/** Each test on a day of its own: a page's clock never goes back. */
+let day = 0
 beforeEach(() => {
-  vi.useFakeTimers({ now: Date.parse('2026-12-27T02:00:00Z') })
+  vi.useFakeTimers({ now: Date.parse('2026-12-27T02:00:00Z') + day++ * 86_400_000 })
   sight = 'visible'
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => sight)
   Object.assign(line, { made: [], left: [], there: [] })
@@ -171,6 +173,49 @@ describe('whoever goes by it', () => {
     expect(listening()).toBe(false)
   })
 
+  // 27 Dec 2026, 17:33: the database did not answer for a long while, and nobody is heard then either — the clock would have asked it more
+  // than ever, just when it could take the least.
+  it('a database that does not answer is asked twice as seldom each time; once it does, as before', async () => {
+    const it_ = goes({ deaf: 20_000 })
+    it_.ask.mockResolvedValue(false)
+    act(() => it_.result.current.now())
+    const at: number[] = []
+    for (let s = 5; s <= 900; s += 5) {
+      const was = it_.asked()
+      await wait(5000)
+      if (it_.asked() > was) at.push(s)
+    }
+    expect(at).toEqual([40, 120, 280, 600])
+    expect(it_.result.current.due()).toBe(false)
+    it_.ask.mockResolvedValue(true)
+    act(() => it_.result.current.now())
+    it_.ask.mockClear()
+    await wait(MINUTE)
+    expect(it_.asked()).toBe(3)
+  })
+
+  it('while it owes an answer it is left alone, by the clock, with another page and as one looks at it again', async () => {
+    const it_ = goes({ on: ['wrote'], deaf: 20_000 })
+    let answer = (_: boolean) => {}
+    it_.ask.mockImplementation(() => new Promise<boolean>(go => { answer = go }))
+    act(() => it_.result.current.now())
+    await wait(9 * MINUTE)
+    see('hidden')
+    see('visible')
+    await wait(1000)
+    expect([it_.asked(), it_.result.current.due()]).toEqual([1, false])
+    // What one wrote oneself, it took: that is asked for all the same.
+    tell('wrote')
+    await wait(400)
+    expect(it_.asked()).toBe(2)
+    await wait(MINUTE)
+    expect(it_.asked()).toBe(2)
+    answer(true)
+    it_.ask.mockResolvedValue(true)
+    await wait(10 * MINUTE)
+    expect(it_.asked()).toBeGreaterThan(2)
+  })
+
   it('switched off it neither hears nor looks at the clock', async () => {
     const it_ = goes({ on: ['notice'], live: MINUTE, deaf: MINUTE, off: true })
     tell('notice')
@@ -197,16 +242,36 @@ describe('the channel', () => {
     expect(all.rounds()).toEqual([['notice', 'chat mei', 'chat']])
   })
 
-  it('lost and heard again, nobody knows what was said meanwhile: both are asked', async () => {
+  it('lost and heard again, nobody knows what was said meanwhile: both are asked — at any moment of twenty seconds, not by all open pages in one', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
     const all = heard('notice', 'chat')
-    await joined()
+    const { unmount } = await joined()
     await wait(1000)
     expect(all.rounds()).toEqual([])
     act(() => line.made[0].status('CHANNEL_ERROR'))
     expect(listening()).toBe(false)
     act(() => line.made[0].status('SUBSCRIBED'))
-    await wait(400)
-    expect([listening(), all.rounds()]).toEqual([true, [['notice', 'chat']]])
+    await wait(9000)
+    expect([listening(), all.rounds()]).toEqual([true, []])
+    await wait(2000)
+    expect(all.rounds()).toEqual([['notice', 'chat']])
+    // Gone meanwhile: nobody is left to ask.
+    act(() => { line.made[0].status('CLOSED'); line.made[0].status('SUBSCRIBED') })
+    unmount()
+    await wait(MINUTE)
+    expect(all.rounds()).toHaveLength(1)
+  })
+
+  it('lost, the clock begins there: a page long open does not ask in the very second everybody lost it', async () => {
+    const it_ = goes({ deaf: 20_000 })
+    act(() => it_.result.current.now())
+    await joined()
+    await wait(10 * MINUTE)
+    act(() => line.made[0].status('CHANNEL_ERROR'))
+    await wait(15_000)
+    expect(it_.asked()).toBe(1)
+    await wait(10_000)
+    expect(it_.asked()).toBe(2)
   })
 
   it('nobody’s while somebody is viewed as; left with the shell, and one still being left is let go first', async () => {

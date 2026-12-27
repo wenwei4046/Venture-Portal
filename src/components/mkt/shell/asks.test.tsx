@@ -10,11 +10,11 @@ import type { User } from '@/types'
 const nav = vi.hoisted(() => ({ path: '', q: '', refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ usePathname: () => nav.path, useSearchParams: () => new URLSearchParams(nav.q), useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: nav.refresh, replace: vi.fn() }) }))
 vi.mock('../fonts', () => ({ nunito: { variable: '' }, plex: { variable: '' }, lookFamily: (f: string) => f }))
-/** `heard`: the login's channel can be joined. */
-const db = vi.hoisted(() => ({ rpc: vi.fn(), tells: {} as Record<string, (m: object) => void>, heard: true }))
+/** `heard`: the login's channel can be joined; `say`: how it stands since. */
+const db = vi.hoisted(() => ({ rpc: vi.fn(), tells: {} as Record<string, (m: object) => void>, heard: true, say: (_: string) => {} }))
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => {
-    const channel = { on: (_: string, f: { event: string }, fn: () => void) => { db.tells[f.event] = fn; return channel }, subscribe: (say: (s: string) => void) => { say(db.heard ? 'SUBSCRIBED' : 'CHANNEL_ERROR'); return channel } }
+    const channel = { on: (_: string, f: { event: string }, fn: () => void) => { db.tells[f.event] = fn; return channel }, subscribe: (say: (s: string) => void) => { db.say = say; say(db.heard ? 'SUBSCRIBED' : 'CHANNEL_ERROR'); return channel } }
     return { rpc: db.rpc, realtime: { setAuth: async () => undefined }, getChannels: () => [], channel: () => channel, removeChannel: async () => 'ok' }
   },
 }))
@@ -88,8 +88,10 @@ const open = async (what: React.JSX.Element, path = '/marketing/projects') => {
 }
 const EACH = { mkt_shell: 1, mkt_buddy: 1, mkt_buddy_calls: 1, mkt_talk_counts: 1 }
 
+/** Each test on a day of its own: a page's clock never goes back. */
+let day = 0
 beforeEach(() => {
-  vi.useFakeTimers({ now: Date.parse('2026-12-27T02:00:00Z') })
+  vi.useFakeTimers({ now: Date.parse('2026-12-27T02:00:00Z') + day++ * 86_400_000 })
   Object.assign(nav, { path: '/marketing/projects', q: '' })
   Object.assign(db, { heard: true, tells: {} })
   resetBuddies()
@@ -155,5 +157,13 @@ describe('what an open page asks by itself', () => {
     await open(<Home />, '/marketing')
     await wait(60_000)
     expect(asked()).toEqual({ mkt_chat_thread: 3, mkt_chat_list: 3 })
+  })
+  // 27 Dec 2026, 17:33: it did not answer for a long while, and what one cannot hear one asks by the clock.
+  it('a database that stands still is asked once more, and left in peace', async () => {
+    await open(<Home />, '/marketing')
+    db.rpc.mockImplementation(() => new Promise(() => {}))
+    act(() => db.say('CHANNEL_ERROR'))
+    await wait(10 * 60_000)
+    expect(asked()).toEqual({ mkt_chat_thread: 1, mkt_chat_list: 1, mkt_shell: 1, mkt_buddy_calls: 1 })
   })
 })

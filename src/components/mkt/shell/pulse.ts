@@ -8,7 +8,8 @@ import { createClient } from '@/lib/supabase/client'
 // what it was asked in a quiet minute were open pages asking the same again). The database says when there is something new for this
 // person, on a channel of their own — `bell:<login>`, the one the Revenue app's bell hears (mig 20261014223000) —, and only that there is.
 // So while it is heard nothing is asked by the clock but now and then; what happens within a moment is one round, in which each asks once;
-// a page out of sight asks nothing, and hears of all of it when it is looked at again.
+// a page out of sight asks nothing, and hears of all of it when it is looked at again. A database that does not answer is left in peace:
+// each time it is asked twice as seldom, and the open pages do not all come at once as it is back.
 
 /** notice: a line of one's bell came, was read or was taken back. chat: somebody wrote in the team's chat, or to one (mig 20261227210500).
  * wrote: this page changed something. read: a line or a comment was read here. */
@@ -23,6 +24,10 @@ const MOST = 1500
 export const MINUTE = 60_000
 /** How often whoever goes by the clock looks at it. */
 const TICK = 5000
+/** A database that owes an answer, or did not give one time and again, is asked no oftener. */
+const SELDOM = 10 * MINUTE
+/** Heard again, the open pages ask at any moment of so long, not all in one. */
+const SPREAD = 20_000
 
 const ears = new Set<{ words: readonly Word[]; hear: (said: readonly Said[]) => void }>()
 let heard: Said[] = []
@@ -32,6 +37,8 @@ let count = 0
 let since = 0
 let round: ReturnType<typeof setTimeout> | undefined
 let joined = false
+/** When it was heard no more. */
+let lost = 0
 
 const seen = () => document.visibilityState === 'visible'
 function settle() {
@@ -75,6 +82,8 @@ export function useChannel(login: string | null) {
     let channel: RealtimeChannel | null = null
     let gone = false
     let was = false
+    let late: ReturnType<typeof setTimeout> | undefined
+    lost = Date.now()
     void (async () => {
       try {
         // A private channel is joined with the session's own token.
@@ -87,13 +96,18 @@ export function useChannel(login: string | null) {
           .on('broadcast', { event: 'notice' }, () => tell('notice'))
           .on('broadcast', { event: 'chat' }, (m: { payload?: { with?: unknown } }) => tell('chat', typeof m.payload?.with === 'string' ? m.payload.with : undefined))
           .subscribe(status => {
-            joined = status === 'SUBSCRIBED' && !gone
+            const now = status === 'SUBSCRIBED' && !gone
+            if (joined && !now) lost = Date.now()
             // Back after it was lost: nobody knows what was said meanwhile.
-            if (joined && was) {
-              tell('notice')
-              tell('chat')
+            if (now && !joined && was) {
+              clearTimeout(late)
+              late = setTimeout(() => {
+                tell('notice')
+                tell('chat')
+              }, Math.random() * SPREAD)
             }
-            was ||= joined
+            joined = now
+            was ||= now
           })
       } catch {
         // Not heard: the clock has to do.
@@ -102,6 +116,7 @@ export function useChannel(login: string | null) {
     return () => {
       gone = true
       joined = false
+      clearTimeout(late)
       if (channel) void db.removeChannel(channel)
     }
   }, [login])
@@ -124,19 +139,31 @@ export interface Asker {
   /** From here on by itself, as the pace has it and never out of sight, until it is let go. */
   goOn: (pace: Pace) => () => void
 }
-/** Whoever asks the database something again and again. What was said before it asked last it knows: that is not asked for twice. `stale`:
- * so old it is asked again as it is looked at, or with another page. */
-export function asker(ask: (said: readonly Said[]) => void, stale = MINUTE): Asker {
+/** What asks; its answer: whether there was one. */
+export type Ask = (said: readonly Said[]) => Promise<boolean> | void
+/** Whoever asks the database something again and again. What was said before it asked last it knows: that is not asked for twice. A minute
+ * old, it is asked again as it is looked at, or with another page. */
+export function asker(ask: Ask): Asker {
   let at = 0
   let knows = 0
+  /** Asked and not answered yet; and how often in a row there was no answer. */
+  let owed = 0
+  let missed = 0
   const touch = () => {
     at = Date.now()
     knows = count
   }
-  const due = () => Date.now() - at >= stale
+  const ripe = (every: number, from = at) => Date.now() - from >= Math.max(every, owed ? SELDOM : Math.min(every * 2 ** missed, SELDOM))
+  const due = () => ripe(MINUTE)
   const go = (said: readonly Said[] = []) => {
     touch()
-    ask(said)
+    const answer = ask(said)
+    if (!answer) return
+    owed++
+    void answer.catch(() => false).then(ok => {
+      owed--
+      missed = ok ? 0 : missed + 1
+    })
   }
   return {
     now: () => go(), due, touch,
@@ -146,7 +173,7 @@ export function asker(ask: (said: readonly Said[]) => void, stale = MINUTE): Ask
       document.addEventListener('visibilitychange', back)
       const clock = live || deaf ? setInterval(() => {
         const every = joined ? live : deaf
-        if (every && seen() && Date.now() - at >= every) go()
+        if (every && seen() && ripe(every, joined ? at : Math.max(at, lost))) go()
       }, TICK) : undefined
       return () => {
         off?.()
@@ -157,7 +184,7 @@ export function asker(ask: (said: readonly Said[]) => void, stale = MINUTE): Ask
   }
 }
 /** The same for as long as something is drawn; `off`: not now. */
-export function usePulse(ask: (said: readonly Said[]) => void, { on = [], live, deaf, off = false }: Pace & { off?: boolean }): Omit<Asker, 'goOn'> {
+export function usePulse(ask: Ask, { on = [], live, deaf, off = false }: Pace & { off?: boolean }): Omit<Asker, 'goOn'> {
   const own = useRef(ask)
   own.current = ask
   const [me] = useState(() => asker(said => own.current(said)))

@@ -14,15 +14,17 @@ import { MINUTE, tell, usePulse } from './pulse'
  */
 export function useMktShell(pathname: string): MktShellData | null {
   const [data, setData] = useState<MktShellData | null>(null)
-  const { now, due } = usePulse(() => void (async () => {
+  const { now, due } = usePulse(async () => {
     try {
       const db = createClient() as unknown as SupabaseClient
       const { data: row, error } = await db.rpc('mkt_shell')
       if (!error) setData(mktShellFromRow(row))
+      return !error
     } catch {
       // The sidebar keeps what it drew.
+      return false
     }
-  })(), { on: ['notice', 'wrote', 'read'], deaf: 2 * MINUTE })
+  }, { on: ['notice', 'wrote', 'read'], deaf: 2 * MINUTE })
   useEffect(() => { if (due()) now() }, [pathname, due, now])
   useEffect(() => {
     // A page that changed what the shell counts (an accepted quotation's notice, 2026-11-12) says so.

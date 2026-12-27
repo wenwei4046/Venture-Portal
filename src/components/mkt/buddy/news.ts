@@ -35,19 +35,21 @@ export function useNews({ page, off, onBell, changed }: {
   hands.current = { onBell, changed, push }
   const list = useRef<readonly Called[]>([])
   const turn = useRef(0)
-  const { now, due } = usePulse(() => void (async () => {
+  const { now, due } = usePulse(async () => {
     const mine = ++turn.current
     try {
       const { data, error } = await (createClient() as unknown as SupabaseClient).rpc('mkt_buddy_calls')
-      if (error || mine !== turn.current) return
+      if (error || mine !== turn.current) return !error
       const next = calledFromRow(data)
       const was = list.current
       list.current = next
       if (was.map(n => n.id).join() !== next.map(n => n.id).join()) hands.current.changed()
+      return true
     } catch {
       // They come with what they knew.
+      return false
     }
-  })(), { on: ['notice', 'wrote', 'read'], deaf: 2 * MINUTE, off })
+  }, { on: ['notice', 'wrote', 'read'], deaf: 2 * MINUTE, off })
   useEffect(() => { if (!off && due()) now() }, [page, off, due, now])
 
   const [news] = useState<News>(() => ({

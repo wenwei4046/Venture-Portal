@@ -76,7 +76,10 @@ export function useAppFrame({ on, tabs, tab, root, me, written }: {
   // Read as the app opens, as somebody writes and as Space is left.
   const [unread, setUnread] = useState(0)
   const inSpace = tab === 'space'
-  const { now: count } = usePulse(() => void readChatListNow().then(l => { if (l) setUnread(unreadOf(l)) }), { on: ['chat'], off: !on || inSpace })
+  const { now: count } = usePulse(() => readChatListNow().then(l => {
+    if (l) setUnread(unreadOf(l))
+    return !!l
+  }), { on: ['chat'], off: !on || inSpace })
   useEffect(() => { if (on && !inSpace) count() }, [on, inSpace, count])
   return { way, unread }
 }
