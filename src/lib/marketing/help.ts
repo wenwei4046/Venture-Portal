@@ -1,6 +1,6 @@
 // A manager works for a colleague (Loo, 27 Dec 2026: "manager 和 assistant manager 可以帮同事按"): for whom stands in the address —
 // `?for=<staff>`, on their My Space and on a task's page —, so that a refresh, Back, a second window and a phone keep it. Whether
-// one may is the page's to say (Marketing · Manage), and the database's again (`mkt_press_for`, mig 20261227233000). Pure.
+// one may is the page's to say (Marketing · Manage), and the database's again (`mkt_press_for`, mig 20261228001000). Pure.
 
 export const HELP = 'for'
 /** Whoever is named there — a staff id: a page looks them up on the team. */

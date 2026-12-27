@@ -1,4 +1,4 @@
-// Local PostgreSQL regression for 20261227233000 (2026-12-27 — Marketing View v2, second round): a manager presses for a
+// Local PostgreSQL regression for 20261228001000 (2026-12-27 — Marketing View v2, second round): a manager presses for a
 // colleague. The shared Principal login — on nobody's record — walks a whole task alone, for people with a login and without,
 // approvals and a sub-task on the way; the trail says who pressed and for whom, the figures stay the person's; every refusal;
 // who hears; the note of whom it is for, which nothing but the door sets; and two people in one form. Marketing's migrations
@@ -30,7 +30,7 @@ await db.exec(`ALTER TABLE public.app_notifications ADD COLUMN push_taken_at tim
     days numeric(6,2), reason text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'pending')`)
 const bodies = () => peek(`SELECT p.oid::regprocedure::text AS fn, md5(p.prosrc) AS md5 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY 1`)
 const before = await bodies()
-const MIG = '20261227233000_marketing_press_for_a_colleague.sql'
+const MIG = '20261228001000_marketing_press_for_a_colleague.sql'
 await m.run(MIG)
 const once = await bodies()
 await m.run(MIG)

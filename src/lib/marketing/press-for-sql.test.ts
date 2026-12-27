@@ -2,14 +2,14 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// A manager presses for a colleague through ONE door (27 Dec 2026, mig 20261227233000): `mkt_press_for` asks Marketing · Manage, holds the
+// A manager presses for a colleague through ONE door (27 Dec 2026, mig 20261228001000): `mkt_press_for` asks Marketing · Manage, holds the
 // step against whose it is, and only then notes for whom it presses — a setting of that one transaction, which everything downstream reads
 // through `mkt_for_whom` alone. A second place that sets it would be a second door without the first one's questions; a second reader would
 // count it for whoever `mkt_for_whom` does not. The database suite asks the same of the functions as they stand
 // (tests/member-sql/validate-marketing-help.mjs); this one of every migration written after it.
 
 const MIGRATIONS = join(process.cwd(), 'supabase/migrations')
-const DOOR = '20261227233000'
+const DOOR = '20261228001000'
 const code = (sql: string) => sql.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '')
 const files = readdirSync(MIGRATIONS).filter(f => f.endsWith('.sql')).sort()
 const read = (f: string) => code(readFileSync(join(MIGRATIONS, f), 'utf8').replace(/\r/g, ''))

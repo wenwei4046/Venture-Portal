@@ -255,7 +255,7 @@ export interface MktWorkPatch {
   files?: { path: string; name: string; field: string | null; preview?: string | null; look?: string | null; shape?: number | null; text?: string | null }[]
   /** What stood there when it was changed, as the window that saves knows it: everything it knows to have stood in a field and in the
    * notes, and the links and files its own lists were made from. Somebody else's words since are never written over, and their links and
-   * files stay (mkt_work_meet, mig 20261227233000). */
+   * files stay (mkt_work_meet, mig 20261228001000). */
   was?: { vals?: Record<string, readonly unknown[]>; notes?: readonly string[]; links?: StageWork['links']; files?: { path: string; field: string | null }[] }
 }
 type Listed = NonNullable<MktWorkPatch['files']>
@@ -424,7 +424,7 @@ export async function removeMktSubtask(project: string, subtask: string): Promis
   return { ok: true, page: await fresh(db, project) }
 }
 
-// ── A step pressed for a colleague (Loo, 27 Dec 2026: "manager 和 assistant manager 可以帮同事按"; mig 20261227233000) ─────────────
+// ── A step pressed for a colleague (Loo, 27 Dec 2026: "manager 和 assistant manager 可以帮同事按"; mig 20261228001000) ─────────────
 
 /** One step of theirs, with what it takes: as the person themselves would press it, on what the page showed. */
 export type MktPress =
