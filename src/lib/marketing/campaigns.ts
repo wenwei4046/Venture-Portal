@@ -97,7 +97,7 @@ export function campaignFromDoc(v: unknown): CampDoc | null {
   if (!isObj(v) || !str(v.id)) return null
   return {
     ...campOf(v), rev: num(v.rev) ?? 1, updatedAt: str(v.updatedAt), today: day(v.today),
-    files: rowsOf(v.files).map(f => ({ id: str(f.id), lib: strOrNull(f.lib), name: str(f.name), path: str(f.path), preview: strOrNull(f.preview), size: num(f.size) ?? 0, mime: str(f.mime), by: str(f.by), at: str(f.at) })),
+    files: rowsOf(v.files).map(f => ({ id: str(f.id), lib: strOrNull(f.lib), name: str(f.name), path: str(f.path), preview: strOrNull(f.preview), size: num(f.size) ?? 0, mime: str(f.mime), by: calledName(str(f.by)), at: str(f.at) })),
     tasks: rowsOf(v.tasks).map(t => ({ project: projectFromRow(t), stages: rowsOf(t.stages).map(s => ({ ...stageFromRow(s), who: calledName(str(s.who)) })) })),
     minutes: rowsOf(v.minutes).map(m => ({ id: str(m.id), code: str(m.code), title: str(m.title), status: str(m.status), project: strOrNull(m.project), trackId: strOrNull(m.trackId) })),
   }

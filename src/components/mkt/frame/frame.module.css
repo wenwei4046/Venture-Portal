@@ -273,6 +273,15 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 /* ── Whose it is: a company's mark, else its name ── */
 .co { display: block; flex: none; width: 74px; height: 26px; background: left center / contain no-repeat; }
 .coName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 26px; font-weight: 800; letter-spacing: .02em; }
+/* …and its name with a mark that is only a drawing: beside it, or under it where there is no room. */
+.coNamed { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; }
+.coNamed > .co { width: 26px; background-position: center; }
+.coNamed > span:last-child {
+  min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mv-s); line-height: 16px; font-weight: 600; color: rgb(var(--mv-ink));
+}
+.coUnder { flex-direction: column; align-items: flex-start; gap: 2px; }
+.coUnder > .co { width: 24px; height: 20px; }
+.coUnder > span:last-child { font-size: 11px; line-height: 13px; }
 
 /* ── What the frame opens: a small panel at its place, a window over a dimmed page ── */
 .clear { position: fixed; inset: 0; z-index: 50; }

@@ -25,6 +25,7 @@ h1:has(+ .nav.nav) { min-width: 0; padding: 0 6px 0 12px; }
 .tile[aria-current='true'] { background: rgb(var(--mv-sheet)); box-shadow: inset 0 0 0 2px rgb(var(--mv-ink)); }
 .all { font-size: 15px; font-weight: 650; }
 .tile > .logo { width: 70px; height: 26px; background-position: center; text-align: center; font-size: 13px; font-weight: 800; }
+.tile > [data-named] { align-items: center; padding: 0 3px; }
 .dot { position: absolute; top: 9px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--mv-open); }
 .sync {
   display: inline-flex; align-items: center; gap: 6px; flex: none; height: 56px; padding: 0 10px 0 8px; border-radius: 20px; font-size: 13px; color: rgb(var(--mv-quiet));

@@ -97,6 +97,7 @@
 @container mv (max-width: 1040px) {
   .table :is(th, td) { padding-inline: 10px; }
   .table :is(th, td):first-child { width: 98px; padding-left: 14px; }
+  .table td:first-child > [data-named] > span:last-child { font-size: 10px; }
   .table :is(th, td):nth-child(2) { width: 194px; }
   .table :is(th, td):nth-child(4) { width: 88px; }
   .table :is(th, td):nth-child(5) { width: 128px; }
@@ -130,12 +131,17 @@
   .table td:nth-child(1) { grid-area: logo; align-self: center; }
   .table td:nth-child(1) > * { width: 58px; }
   .table td:nth-child(1) > b { font-size: var(--mv-s); }
+  .table td:nth-child(1) > [data-named] > span:last-child { white-space: normal; font-size: 9.5px; line-height: 11px; letter-spacing: -.02em; }
   .table td:nth-child(3) { grid-area: name; }
   .table td:nth-child(4) { grid-area: who; text-align: right; }
   .table td:nth-child(5) { grid-area: state; }
   .table td:nth-child(6) { grid-area: due; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .card { padding: 16px; }
+  /* Beside it the name would run into the signs at the right. */
+  .card > [data-named] { flex-direction: column; align-items: flex-start; gap: 1px; }
+  .card > [data-named] > :first-child:not(:last-child) { height: 18px; }
+  .card > [data-named] > :last-child { font-size: 11px; line-height: 13px; }
   .cardName { font-size: var(--mv-m); line-height: 20px; }
   .card > .code { overflow: visible; white-space: normal; }
   .cardFoot { flex-direction: column; gap: 4px; }

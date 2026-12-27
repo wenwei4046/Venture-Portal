@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { BookCo } from '@/lib/marketing/bill-book'
 import { Icon } from '../frame/icons'
-import { Mark } from './parts'
+import { TabMark } from './parts'
 import b from './billing.module.css'
 
 /** All, then each company of Venture's own list — a dot where something of the month is still to submit —, and the list read again. */
@@ -24,7 +24,7 @@ export default function Strip({ cos, at, waiting, pick, reread }: { cos: readonl
         const says = co.name + (waiting(co) ? ', to submit' : '')
         return (
           <button key={co.id} type="button" className={b.tile} aria-current={at?.id === co.id ? 'true' : undefined} title={says} aria-label={says} onClick={() => pick(co.code)}>
-            <Mark co={co} />
+            <TabMark co={co} />
             {waiting(co) ? <i className={b.dot} aria-hidden="true" /> : null}
           </button>
         )

@@ -248,7 +248,7 @@ export function picMinutesFromRow(v: unknown): TaskPicMinutes | null {
       ? { decision: reply.decision === 'approved' ? 'approved' : 'changes', name: str(reply.name), reason: str(reply.reason), at: strOrNull(reply.at),
           pic: reply.pic === 2 ? 2 : 1 }
       : null,
-    override: override ? { by: str(override.by), at: strOrNull(override.at), reason: str(override.reason) } : null,
+    override: override ? { by: calledName(str(override.by)), at: strOrNull(override.at), reason: str(override.reason) } : null,
     ok: picOkFromRow(v.ok),
     edited: strOrNull(v.edited),
   }
@@ -285,7 +285,7 @@ const FREE: readonly FreeType[] = ['text', 'heading', 'check', 'divider']
 export function freeFromRow(v: unknown): FreeBlock[] {
   return rowsOf(v)
     .filter(b => str(b.id) && FREE.includes(b.type as FreeType))
-    .map(b => ({ id: str(b.id), type: b.type as FreeType, text: str(b.text), done: b.done === true, by: str(b.by) }))
+    .map(b => ({ id: str(b.id), type: b.type as FreeType, text: str(b.text), done: b.done === true, by: calledName(str(b.by)) }))
 }
 
 /** mkt_project's answer — null when there is no such project. */

@@ -86,6 +86,19 @@ describe('canonical sign-in routing', () => {
     }
   })
 
+  // Loo, 28 Dec 2026 (B13): "从 /marketing 被带去 login，登入后去了 /dashboard，应该回到原本那页。"
+  it('returns to the page of Marketing that was asked for, and to nothing that only looks like one', async () => {
+    mocks.profile.mockResolvedValue({ data: { is_active: true, role: 'staff' } })
+    for (const next of ['/marketing', '/marketing/projects/TSK-CAR-2612-004?minutes=1#now', '/marketing/billing?co=CAR']) {
+      mocks.redirect.mockClear()
+      await expect(submit({ next })).rejects.toThrow(`REDIRECT:${next}`)
+    }
+    for (const next of ['/marketing/../payments', '/marketing/%2e%2e/payments', '/marketings', '//evil.example/marketing', 'https://evil.example/marketing', '/marketing@evil.example', '\\marketing', `/marketing/${'a'.repeat(500)}`]) {
+      mocks.redirect.mockClear()
+      await expect(submit({ next })).rejects.toThrow('REDIRECT:/dashboard')
+    }
+  })
+
   it.each([null, { is_active: false, role: 'revenue_member' }])('signs out a missing or inactive profile', async data => {
     mocks.profile.mockResolvedValue({ data })
     await expect(submit()).resolves.toEqual({ error: 'Your account is not active. Please contact HR.' })

@@ -295,7 +295,8 @@ describe('what a stage asks for', () => {
     draw(page(ALI, { work: { vals: {}, files: [kept] } }), STAFF)
     await press(within(stage('Edit')).getByRole('button', { name: 'Add video or link' }))
     await press(screen.getByRole('menuitem', { name: 'Library' }))
-    expect(library.asked).toMatchObject({ co: 'sub', several: true, taken: ['f-0'] })
+    // Where a video is asked for it lists films, and links, which may be one (Loo, 28 Dec 2026: the photos stood there too).
+    expect(library.asked).toMatchObject({ co: 'sub', several: true, taken: ['f-0'], kinds: ['video', 'link'] })
     // One more, and the one there taken off: one save of the whole list, nothing sent up again.
     await act(async () => library.asked!.onDone([one], ['f-0'], []))
     await waitFor(() => expect(actions.saveMktStageFiles).toHaveBeenCalledExactlyOnceWith('p1', 1, [{ path: 'library/k/makoto.webp', name: 'Makoto', field: 'Draft video' }]))

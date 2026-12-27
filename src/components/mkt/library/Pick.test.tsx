@@ -93,7 +93,8 @@ describe('files picked from the Library', () => {
 
   it('asks for the kinds it was given alone, and stands at the companies when it is for none', async () => {
     await draw({ co: null, kinds: ['photo'] })
-    expect(read.readList).toHaveBeenLastCalledWith(expect.objectContaining({ in: 'recent', kinds: ['photo'] }))
+    // It is asked a moment after the window stands there: on a busy machine the test looked first.
+    await waitFor(() => expect(read.readList).toHaveBeenLastCalledWith(expect.objectContaining({ in: 'recent', kinds: ['photo'] })))
     expect(button(/^Open Carres/)).toBeInTheDocument()
   })
 

@@ -290,7 +290,7 @@ export function productProjectFromRow(v: unknown): ProductProjectPage | null {
         ? { decision: reply.decision === 'approved' ? 'approved' : 'changes', name: str(reply.name), reason: str(reply.reason), at: strOrNull(reply.at),
             pic: reply.pic === 2 ? 2 : 1 }
         : null,
-      override: override ? { by: str(override.by), at: strOrNull(override.at), reason: str(override.reason) } : null,
+      override: override ? { by: calledName(str(override.by)), at: strOrNull(override.at), reason: str(override.reason) } : null,
       createdAt: strOrNull(p.createdAt),
       product: product
         ? { id: str(product.id), version: typeof product.version === 'number' ? product.version : 1, name: str(product.name),

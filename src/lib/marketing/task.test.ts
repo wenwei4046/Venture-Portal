@@ -202,7 +202,7 @@ describe('the PIC approving a task’s minutes', () => {
     override: { by: 'SIA', at: null, reason: 'Phone' }, ok: { 1: { name: 'Kelvin Tan', at: null } }, edited: 'Agenda' }
   it('reads where it stands — none for a task the PIC does not approve', () => {
     const p = taskFromRow(row([stage(0, {})], { picMinutes: pm }))!.project.picMinutes
-    expect(p).toEqual({ ...pm, reply: { ...pm.reply, decision: 'changes', pic: 2 }, ok: { 1: { name: 'Kelvin Tan', at: null } } })
+    expect(p).toEqual({ ...pm, override: { ...pm.override, by: 'Sia' }, reply: { ...pm.reply, decision: 'changes', pic: 2 }, ok: { 1: { name: 'Kelvin Tan', at: null } } })
     expect(taskFromRow(row([stage(0, {})]))!.project.picMinutes).toBeNull()
     expect(taskFromRow(row([stage(0, {})], { picMinutes: { status: 'nonsense' } }))!.project.picMinutes)
       .toMatchObject({ status: 'active', pic: '', link: null, reply: null, override: null, edited: null })

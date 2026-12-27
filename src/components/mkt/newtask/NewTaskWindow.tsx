@@ -13,7 +13,7 @@ import { officeDay, officeToday } from '@/lib/office-time'
 import FlowEditor from '../flow/FlowEditor'
 import { composing } from '../flow/lists'
 import fl from '../flow/flow.module.css'
-import CoMark from '../frame/CoMark'
+import { CoNamed } from '../frame/CoMark'
 import DayPick from '../frame/DayPick'
 import { useDrop, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -341,7 +341,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
             >
               {cos.map((c, i) => (
                 <button key={c.id} type="button" role="radio" className={s.pick} aria-checked={c.id === form.sub} aria-label={c.name} title={c.name} data-v={c.id} data-called={c.name}
-                  tabIndex={c.id === form.sub || (i === 0 && !cos.some(x => x.id === form.sub)) ? 0 : -1} onClick={() => put(now => ({ ...now, sub: c.id }))}><CoMark co={c} /></button>
+                  tabIndex={c.id === form.sub || (i === 0 && !cos.some(x => x.id === form.sub)) ? 0 : -1} onClick={() => put(now => ({ ...now, sub: c.id }))}><CoNamed co={c} under /></button>
               ))}
             </div>
             <div className={s.line}>

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
+import ToLogin from '@/components/layout/ToLogin'
 import { withActions } from '@/test/with-actions'
 
 // 2026-10-09 — Dept Pool lists each department for whoever reads them all;
@@ -58,6 +59,15 @@ describe('the account the shell is drawn for', () => {
     expect((await frameFor()).user.personalLogin).toBeUndefined()
     login.personal = true
     expect((await frameFor()).user).toMatchObject({ id: 'carrie', personalLogin: true })
+  })
+})
+
+// Loo, 28 Dec 2026 (B13): the server draws a layout without its address, so the browser goes to the sign-in, with the page that was asked for.
+describe('nobody is signed in', () => {
+  it('nothing of the portal is read or drawn: only the way to the sign-in', async () => {
+    mocks.requireAuth.mockResolvedValue(null)
+    const drawn = (await PortalLayout({ children: 'a page of somebody’s money' })) as ReactElement
+    expect([drawn.type, JSON.stringify(drawn.props), mocks.listSubDepartments.mock.calls.length]).toEqual([ToLogin, '{}', 0])
   })
 })
 

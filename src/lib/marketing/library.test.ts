@@ -36,6 +36,8 @@ describe('what the database answers', () => {
   })
   it('a task’s files: the Library’s own, or a link', () => {
     const path = `library/${sampleId('f001')}/brief.pdf`
+    // Loo, 28 Dec 2026 (B11): "Library 的 file 里 WEN WEI for JOEY 是全大写."
+    expect([fileFromRow({ id: 'f', by: 'WEN WEI for JOEY' })?.by, taskFilesFromRow([{ id: 'a', name: 'Brief', path, folder: 'Brand', by: 'NI KER' }])[0].by]).toEqual(['Wen Wei for Joey', 'Ni Ker'])
     expect(taskFilesFromRow([{ id: 'a', name: 'Brief', path, folder: 'Brand', by: 'Mei' }, { id: 'b', name: 'Drive', url: 'https://drive.google.com/x' }, { id: 'c', name: 'Elsewhere', path: 'brand/x/logo.png' }, 'junk']).map(f => `${f.name} ${f.path ?? f.url}`))
       .toEqual([`Brief ${path}`, 'Drive https://drive.google.com/x'])
   })

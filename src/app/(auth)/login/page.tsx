@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { VIEW_AS_COOKIE, VIEW_AS_MIRROR_COOKIE, VIEW_AS_PERSON_COOKIE, VIEW_AS_PERSON_MARK } from "@/lib/view-as";
 import MemberLoginScreen from "@/components/member/MemberLoginScreen";
 import type { ResetLinkState } from "@/components/member/ForgotPasswordForm";
+import { marketingReturn } from "@/lib/login-return";
 import { consentReturn } from "@/lib/mcp/consent";
 import { resetEmailProblem, resetSendRefusal, resetSentNote } from "@/lib/password-reset";
 
@@ -14,7 +15,8 @@ export const metadata = { title: "Sign In · HOUZS Venture" };
  * sends `?next=/hr-app`, the Finance app (2026-10-15) `?next=/fin-app`, Lead
  * View's (2026-11-28) `?next=/lead-app`, the Marketing app (2026-11-28)
  * `?next=/mkt-app` — and the AI connector's two pages (2026-12-24 / 26,
- * lib/mcp/consent.ts); anything else is ignored, so the address can never send
+ * lib/mcp/consent.ts), and since 2026-12-28 the page of Marketing's that was asked
+ * for (lib/login-return.ts); anything else is ignored, so the address can never send
  * a signed-in person off the portal.
  */
 const RETURNS: ReadonlySet<string> = new Set(["/hr-app", "/fin-app", "/lead-app", "/mkt-app"]);
@@ -25,7 +27,7 @@ export default async function LoginPage({
   searchParams: Promise<{ error?: string; next?: string }>;
 }) {
   const { error, next } = await searchParams;
-  const back = next && RETURNS.has(next) ? next : consentReturn(next);
+  const back = next && RETURNS.has(next) ? next : consentReturn(next) ?? marketingReturn(next);
 
   async function signIn(form: FormData) {
     "use server";

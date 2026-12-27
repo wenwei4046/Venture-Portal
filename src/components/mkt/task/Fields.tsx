@@ -4,12 +4,12 @@ import { useLayoutEffect, useRef, useState, type ComponentType, type DragEvent, 
 import Link from 'next/link'
 import { addMktOption } from '@/lib/marketing/actions'
 import { shortDay } from '@/lib/marketing/board'
-import { leftBehind, STAGE_MAX_FILES } from '@/lib/marketing/library'
+import { leftBehind, STAGE_MAX_FILES, type LibKind } from '@/lib/marketing/library'
 import { answerWords, choiceOptions, LIST_MAX, optionThere, optionWords, picksOf, togglePick, type OptionLists } from '@/lib/marketing/options'
 import { linkPlace } from '@/lib/marketing/posts'
 import { fieldPart, filePart } from '@/lib/marketing/talk'
 import type { TaskCol } from '@/lib/marketing/task'
-import { askSign, type DocStage, type DocSub } from '@/lib/marketing/task-doc'
+import { askSign, type AskSign, type DocStage, type DocSub } from '@/lib/marketing/task-doc'
 import { isLink, NOTE, tableRows, type FieldAsk, type FormField, type WorkLink } from '@/lib/marketing/tasks'
 import { loginNote, type MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
@@ -78,6 +78,10 @@ function Paper({ sign, href, name, note, drop, part, of }: { sign: 'file' | 'pho
   )
 }
 
+/** What the Library lists for a thing asked for: where a video is asked for, films and links alone (Loo, 28 Dec 2026: the photos stood there
+ * too); where a photo is, no film. A link may be either. */
+const KINDS: Partial<Record<AskSign, readonly LibKind[]>> = { video: ['video', 'link'], photo: ['photo', 'paper', 'link'] }
+
 /** Files of a field, or — null — of a stage that asks for nothing by name: from this computer, from the Library, or a link. */
 function FileBox({ field, part, work, help: { co, say, Library } }: { field: FormField | null; part: string; work: Work; help: FieldHelp }) {
   const { choose } = useDrop()
@@ -112,7 +116,7 @@ function FileBox({ field, part, work, help: { co, say, Library } }: { field: For
       <input ref={pick} type="file" multiple hidden aria-label={`Upload ${label ?? 'files'}`} accept={{ photo: 'image/*,.heic,.pdf', video: undefined }[sign as string]}
         onChange={e => { if (e.target.files?.length) work.send(label, [...e.target.files]); e.target.value = '' }} />
       {picking && Library ? (
-        <Library co={co} several taken={files.flatMap(x => x.lib ?? [])} onDone={(add, off, late) => {
+        <Library co={co} kinds={KINDS[sign]} several taken={files.flatMap(x => x.lib ?? [])} onDone={(add, off, late) => {
           setPicking(false)
           if (late.length) say(leftBehind(late, 'task'))
           work.pick(label, add, off)
