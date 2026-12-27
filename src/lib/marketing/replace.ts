@@ -5,6 +5,7 @@
 // stops Replace, and the record afterwards. Pure.
 
 import { shortDay } from './board'
+import { calledName } from './called'
 import type { PickPerson } from './tasks'
 
 export type ReplaceGroup = 'tpl' | 'series' | 'up' | 'hand' | 'appr' | 'own'
@@ -132,26 +133,28 @@ function placeFromRow(v: unknown): ReplacePlace | null {
     dupe: v.dupe === true, published: typeof v.published === 'number' ? v.published : null,
   }
 }
+/** Somebody by the name they are called (called.ts). */
+const who = (v: unknown) => calledName(str(v))
 const placesOf = (v: unknown) => (Array.isArray(v) ? v.map(placeFromRow).filter((p): p is ReplacePlace => !!p) : [])
 
 /** mkt_replace_places(staff): the person and their places, or null — nobody. */
 export function replacePlacesFromRow(v: unknown): ReplacePlaces | null {
   if (!isObj(v) || !isObj(v.person) || !str(v.person.id)) return null
-  return { person: { id: str(v.person.id), full: str(v.person.full), first: str(v.person.first) || str(v.person.full) }, places: placesOf(v.places) }
+  return { person: { id: str(v.person.id), full: who(v.person.full), first: who(v.person.first) || who(v.person.full) }, places: placesOf(v.places) }
 }
 
 /** mkt_replace_people(): each person with places, and how many. */
 export function replaceCountsFromRow(v: unknown): ReplaceCount[] {
   return (Array.isArray(v) ? v : []).filter(isObj).filter(x => str(x.id))
-    .map(x => ({ id: str(x.id), full: str(x.full), first: str(x.first) || str(x.full), places: num(x.places) }))
+    .map(x => ({ id: str(x.id), full: who(x.full), first: who(x.first) || who(x.full), places: num(x.places) }))
 }
 
 /** mkt_replace_person: the record. */
 export function replaceDoneFromRow(v: unknown): ReplaceDone | null {
   if (!isObj(v) || typeof v.rec !== 'number' || !isObj(v.from) || !isObj(v.to)) return null
   return {
-    rec: v.rec, at: str(v.at), by: str(v.by),
-    from: { id: str(v.from.id), first: str(v.from.first) }, to: { id: str(v.to.id), first: str(v.to.first) },
+    rec: v.rec, at: str(v.at), by: who(v.by),
+    from: { id: str(v.from.id), first: who(v.from.first) }, to: { id: str(v.to.id), first: who(v.to.first) },
     reason: str(v.reason), done: placesOf(v.done), kept: placesOf(v.kept), gone: num(v.gone),
   }
 }

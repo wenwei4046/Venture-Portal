@@ -8,7 +8,7 @@ import { askedOf, askSign, NOBODY, type DocLine, type DocStage, type DocSub, typ
 import type { FormField } from '@/lib/marketing/tasks'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
-import { Sign } from '../frame/State'
+import { PlanDay, Sign } from '../frame/State'
 import { Marks, TalkCount } from '../talk'
 import Given from './Given'
 import t from './page.module.css'
@@ -35,7 +35,7 @@ function SubLine({ sub }: { sub: DocSub }) {
   return (
     <Link href={sub.href} prefetch={false} className={t.sub}>
       <span className={t.subName}><Sign look={sub.stand} part={sub.stand.part} /><span>{sub.name}</span><TalkCount id={sub.id} code={sub.code} /></span>
-      <span className={t.by}><span className={t.who}>{sub.who}</span><time className={sub.stand.late ? t.isLate : undefined}>{sub.when}</time></span>
+      <span className={t.by}><span className={t.who}>{sub.who}</span><PlanDay of={sub.stand} /><time className={sub.stand.late ? t.isLate : undefined}>{sub.when}</time></span>
     </Link>
   )
 }
@@ -79,6 +79,7 @@ export default function Stage({ stage: g, doc, box, id, title, look = '', onGo, 
         {g.may.pass ? (
           <button type="button" className={`${f.choice} ${t.pick}`} title="Assignee" aria-haspopup="listbox" onClick={onWho}><span>{g.who}</span><Icon name="pick" /></button>
         ) : <span className={t.who}>{g.who === NOBODY && g.at === 'done' ? '–' : g.who}</span>}
+        <PlanDay of={g.plan} />
         {g.may.move ? (
           <button type="button" className={`${f.choice} ${t.pick}${g.late ? ` ${t.late}` : ''}`} title="Due" aria-haspopup="dialog" onClick={onDue}>
             {g.late ? <Icon name="late" /> : null}<span>{g.when}</span><Icon name="pick" />

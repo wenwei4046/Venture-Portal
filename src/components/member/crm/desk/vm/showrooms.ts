@@ -114,7 +114,7 @@ export function showroomsVM(ctx: DeskCtx, opItem: string) {
     ...Array.from({ length: lead }, () => ({ n: "", dis: true, band: "transparent", br: "0", dot: "transparent", fg: "var(--crm-ink)", ring: "0", w: 500, cur: "default", pick: () => {} })),
     ...Array.from({ length: days }, (_, k) => { const io = isoD(k + 1), past = io < todayIso, edge = io === f || io === t, inR = !!f && !!t && io > f && io < t;
       return { n: String(k + 1), dis: past, cur: past ? "not-allowed" : "pointer", band: inR || (edge && f !== t) ? "var(--crm-tint-attention)" : "transparent",
-        br: f !== t && io === f ? "17px 0 0 17px" : f !== t && io === t ? "0 17px 17px 0" : "0", dot: edge ? "var(--crm-rust)" : "transparent", fg: edge ? "#fff" : past ? "var(--crm-faint-2)" : "var(--crm-ink)",
+        br: f !== t && io === f ? "17px 0 0 17px" : f !== t && io === t ? "0 17px 17px 0" : "0", dot: edge ? "var(--crm-rust)" : "transparent", fg: edge ? "var(--crm-on)" : past ? "var(--crm-faint-2)" : "var(--crm-ink)",
         ring: io === todayIso && !edge ? "1.5px solid var(--crm-rust)" : "0", w: edge || io === todayIso ? 700 : 500,
         pick: () => { if (past) return; if (which === "to") { if (f && io < f) updB({ from: io, to: io }); else updB({ to: io }); patch({ srCal: null }); } else { updB({ from: io, to: bk.to && bk.to >= io ? bk.to : io }); patch({ srCal: "to" }); } } }; }),
   ];
@@ -222,14 +222,14 @@ export function showroomsVM(ctx: DeskCtx, opItem: string) {
     // Showrooms › Appointment types (2026-10-24).
     srPage: ui.srPage ?? "rooms", at: apptTypesVM(ctx), keyLog: keyLogVM(ctx),
     sr4, srCards, srN: String(rooms.length), srDays: DS.map(l => ({ l })),
-    srLinkModes: ([[false, "Auto"], [true, "Paste link"]] as const).map(([v, label]) => { const on = !!dr?.manual === v; return { label, bg: on ? "#fff" : "transparent", sh: on ? "0 1px 3px rgba(42,22,12,.12)" : "none", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", pick: () => upd({ manual: v }) }; }),
+    srLinkModes: ([[false, "Auto"], [true, "Paste link"]] as const).map(([v, label]) => { const on = !!dr?.manual === v; return { label, bg: on ? "var(--crm-card)" : "transparent", sh: on ? "0 1px 3px rgba(42,22,12,.12)" : "none", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", pick: () => upd({ manual: v }) }; }),
     srTabSlots: ui.srTab === "slots", srTabBlk: ui.srTab === "blk", srTabInfo: ui.srTab === "info",
     srTabs: ([["info", "Details", ""], ["slots", "Open slots", dr ? String(cnt(dr.off, dr.times)) : ""], ["blk", "Blocked", dr ? String(dr.blocks.length + dr.weekDays.length) : ""]] as const).map(([k, label, n]) => { const on = ui.srTab === k;
-      return { label, n, bg: on ? "#fff" : "transparent", sh: on ? "0 1px 3px rgba(42,22,12,.12)" : "none", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", nBg: on ? "var(--crm-tint-attention)" : "var(--crm-rule)", nFg: on ? "var(--crm-rust)" : "var(--crm-ink-soft)", pick: () => patch({ srTab: k }) }; }),
-    srBlkOpen: ui.srBlkOpen, srBlkNone: !!dr && !dr.blocks.length && !ui.srBlkOpen, srBlkBtn: ui.srBlkOpen ? "Close" : "Block time", srBlkIc: ui.srBlkOpen ? "M18 6 6 18M6 6l12 12" : "M12 5v14M5 12h14", srBlkBtnBg: ui.srBlkOpen ? "var(--crm-tint-attention)" : "#fff",
+      return { label, n, bg: on ? "var(--crm-card)" : "transparent", sh: on ? "0 1px 3px rgba(42,22,12,.12)" : "none", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", nBg: on ? "var(--crm-tint-attention)" : "var(--crm-rule)", nFg: on ? "var(--crm-rust)" : "var(--crm-ink-soft)", pick: () => patch({ srTab: k }) }; }),
+    srBlkOpen: ui.srBlkOpen, srBlkNone: !!dr && !dr.blocks.length && !ui.srBlkOpen, srBlkBtn: ui.srBlkOpen ? "Close" : "Block time", srBlkIc: ui.srBlkOpen ? "M18 6 6 18M6 6l12 12" : "M12 5v14M5 12h14", srBlkBtnBg: ui.srBlkOpen ? "var(--crm-tint-attention)" : "var(--crm-card)",
     srBlkToggle: () => set(u => ({ ...u, srBlkOpen: !u.srBlkOpen, srBlk: null })),
     srBlk: { ...bk, fromTxt: bk.from ? fd(bk.from) : "Pick date", toTxt: bk.to ? fd(bk.to) : "Pick date", fromBd: which === "from" ? "var(--crm-rust)" : "var(--crm-rule)", toBd: which === "to" ? "var(--crm-rust)" : "var(--crm-rule)", fromFg: bk.from ? "var(--crm-ink)" : "var(--crm-faint)", toFg: bk.to ? "var(--crm-ink)" : "var(--crm-faint)" },
-    srBlkDays: DN.map((l, i) => { const wd = d4.weekDays ?? [], on = wd.includes(i); return { l, bd: on ? "var(--crm-rust)" : "var(--crm-line)", bg: on ? "var(--crm-rust)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", toggle: () => upd({ weekDays: on ? wd.filter(x => x !== i) : [...wd, i].sort() }) }; }),
+    srBlkDays: DN.map((l, i) => { const wd = d4.weekDays ?? [], on = wd.includes(i); return { l, bd: on ? "var(--crm-rust)" : "var(--crm-line)", bg: on ? "var(--crm-rust)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", toggle: () => upd({ weekDays: on ? wd.filter(x => x !== i) : [...wd, i].sort() }) }; }),
     srWkNote: dr?.weekDays.length ? `Closed every ${dr.weekDays.map(i => DN[i]).join(", ")}` : "", srWkFg: dr?.weekDays.length ? "var(--crm-oxblood)" : "var(--crm-muted)",
     srBlkFrom: (e: { target: { value: string } }) => updB({ from: e.target.value, to: bk.to && bk.to >= e.target.value ? bk.to : e.target.value }),
     srBlkTo: (e: { target: { value: string } }) => updB({ to: e.target.value, from: bk.from && bk.from <= e.target.value ? bk.from : e.target.value }),
@@ -240,7 +240,7 @@ export function showroomsVM(ctx: DeskCtx, opItem: string) {
     srCalPrev: () => patch({ srCalM: Math.max(0, mi - 1) }), srCalNext: () => patch({ srCalM: Math.min(14, mi + 1) }),
     srShowPicker: (e: { target: EventTarget & { showPicker?: () => void } }) => { try { e.target.showPicker?.(); } catch { /* not every browser */ } },
     srPickTime: !bk.allDay, srHasBlocks: !!dr?.blocks.length,
-    srTimeModes: ([[true, "All day"], [false, "Pick a time"]] as const).map(([v, label]) => { const on = bk.allDay === v; return { label, bg: on ? "#fff" : "transparent", sh: on ? "0 1px 3px rgba(42,22,12,.12)" : "none", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", pick: () => updB({ allDay: v }) }; }),
+    srTimeModes: ([[true, "All day"], [false, "Pick a time"]] as const).map(([v, label]) => { const on = bk.allDay === v; return { label, bg: on ? "var(--crm-card)" : "transparent", sh: on ? "0 1px 3px rgba(42,22,12,.12)" : "none", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", pick: () => updB({ allDay: v }) }; }),
     srRanges: bk.ranges.map((r, i) => { const fi = HOURS.indexOf(r.f);
       return { f: r.f, t: r.t, fromHours: HOURS.slice(0, -1).map(v => ({ v })), toHours: HOURS.slice(fi + 1).map(v => ({ v })),
         setF: (e: { target: { value: string } }) => { const nfi = HOURS.indexOf(e.target.value); updB({ ranges: bk.ranges.map((x, j) => (j === i ? { f: e.target.value, t: HOURS.indexOf(x.t) > nfi ? x.t : HOURS[nfi + 1] } : x)) }); },
@@ -260,11 +260,11 @@ export function showroomsVM(ctx: DeskCtx, opItem: string) {
         remove: () => upd({ blocks: dr.blocks.filter((_, j) => j !== i) }) })),
       openN: String(cnt(dr.off, dr.times)), allLabel: cnt(dr.off, dr.times) === dr.times.length * 7 ? "Close all" : "Open all", totN: String(dr.times.length * 7),
       slots: dr.times.map(tm => ({ time: tm, remove: () => upd({ times: dr.times.filter(x => x !== tm) }),
-        cells: DI.map(di => { const k = `${tm}|${di}`, on = !dr.off[k]; return { on, bg: on ? "var(--crm-rust)" : "#fff", bd: on ? "var(--crm-rust)" : "var(--crm-line)",
+        cells: DI.map(di => { const k = `${tm}|${di}`, on = !dr.off[k]; return { on, bg: on ? "var(--crm-rust)" : "var(--crm-card)", bd: on ? "var(--crm-rust)" : "var(--crm-line)",
           toggle: () => set(u => { if (!u.srDraft) return u; const o = { ...u.srDraft.off }; if (o[k]) delete o[k]; else o[k] = 1; return { ...u, srDraft: { ...u.srDraft, off: o } }; }) }; }) })),
     } : empty,
     srSetAddr: (e: { target: { value: string } }) => upd({ addr: e.target.value }),
-    srNewDays: DN.map((l, i) => { const on = nd.includes(i); return { l, bd: on ? "var(--crm-rust)" : "var(--crm-line)", bg: on ? "var(--crm-rust)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", toggle: () => patch({ srNewD: on ? nd.filter(x => x !== i) : [...nd, i].sort() }) }; }),
+    srNewDays: DN.map((l, i) => { const on = nd.includes(i); return { l, bd: on ? "var(--crm-rust)" : "var(--crm-line)", bg: on ? "var(--crm-rust)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", toggle: () => patch({ srNewD: on ? nd.filter(x => x !== i) : [...nd, i].sort() }) }; }),
     srNewHint: !nd.length ? "Pick at least one day" : "", srNewOpts: opts.map(v => ({ v })), srNewT: nt, srNoNewT: !okT, srAddTBg: okT ? "var(--crm-rust)" : "var(--crm-line)",
     srSetNewT: (e: { target: { value: string } }) => patch({ srNewT: e.target.value }),
     srAddTime: () => { if (!okT || !dr) return; const off = { ...dr.off }; DI.forEach(di => { if (!nd.includes(di)) off[`${nt}|${di}`] = 1; else delete off[`${nt}|${di}`]; });

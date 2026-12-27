@@ -5,7 +5,7 @@
 import { indexBoard, isSeries, STATUS_WORDS, waitsNow, type MktBoard, type MktStage } from './board'
 import { PIC_ID } from './flow'
 import type { CalEvent } from './calendar'
-import { stageLane, type Lane } from './stand'
+import { heldTo, stageLane, type Lane } from './stand'
 
 type CardHue = 'stage' | 'post' | 'shoot' | 'meet' | 'ads'
 export type CardSign = 'list' | 'note' | 'camera' | 'scissors' | 'video' | 'picture' | 'upload' | 'flag' | 'calendar'
@@ -48,11 +48,14 @@ export interface PathStage {
   idx: number
   name: string
   who: string
+  /** The day whoever has it is held to; before anybody has it, the plan's. */
   due: string | null
   state: PathState
   /** What the stage now waits for, when it is not simply being worked on: "Waiting for Rachel", "Changes asked", "Assigned", "Pending". */
   note: string | null
   late: boolean
+  /** The plan's day, over while whoever has it now is in time by their own. */
+  behind: string | null
 }
 export interface TaskPath {
   title: string
@@ -83,14 +86,17 @@ export function taskPaths(board: MktBoard, only: Iterable<string>): Record<strin
       stages: [...ix.stagesOf(p.id)].sort((a, b) => a.idx - b.idx).map(s => {
         const done = !pattern && (s.status === 'done' || p.status === 'done' || s.idx < p.cur)
         const now = !pattern && !done && p.status === 'active' && s.idx === p.cur
+        const due = heldTo(s)
+        const past = (d: string | null) => now && !!d && !!board.today && d < board.today
         return {
           idx: s.idx,
           name: s.name,
           who: s.owner ? first(s.owner) : '',
-          due: pattern ? null : s.dueOn,
+          due: pattern ? null : due,
           state: done ? 'done' : now ? 'now' : 'later',
           note: !now ? null : s.status === 'review' ? `Waiting for ${waits(s) || 'approval'}` : HELD[stageLane(s)] ?? null,
-          late: !pattern && !done && !!s.dueOn && !!board.today && s.dueOn < board.today,
+          late: past(due),
+          behind: past(s.dueOn) && !past(due) ? s.dueOn : null,
         }
       }),
     }

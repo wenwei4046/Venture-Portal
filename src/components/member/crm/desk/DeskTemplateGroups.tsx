@@ -11,9 +11,9 @@ import { groupListProblem, newGroupId, sameGroupList, type TemplateGroupsVM } fr
 
 const LABEL: React.CSSProperties = { fontSize: "11.5px", fontWeight: 700, letterSpacing: ".08em", color: "var(--crm-muted)" };
 const FIELD: React.CSSProperties = { height: "36px", padding: "0 12px", boxSizing: "border-box", borderRadius: "12px", border: "1px solid var(--crm-line)",
-  background: "#fff", font: "inherit", fontSize: "14px", color: "var(--crm-ink)" };
+  background: "var(--crm-card)", font: "inherit", fontSize: "14px", color: "var(--crm-ink)" };
 const pill = (on: boolean, lock: boolean): React.CSSProperties => ({ height: "30px", padding: "0 12px", borderRadius: "15px", font: "inherit", fontSize: "13px", fontWeight: 650,
-  border: on ? "1px solid var(--crm-rust)" : "1px solid var(--crm-line)", background: on ? "var(--crm-tint-attention)" : "#fff", color: on ? "var(--crm-rust)" : "var(--crm-muted)",
+  border: on ? "1px solid var(--crm-rust)" : "1px solid var(--crm-line)", background: on ? "var(--crm-tint-attention)" : "var(--crm-card)", color: on ? "var(--crm-rust)" : "var(--crm-muted)",
   cursor: lock ? "default" : "pointer" });
 
 export function DeskTemplateGroups({ v }: { v: TemplateGroupsVM | null | undefined }) {
@@ -42,7 +42,7 @@ export function DeskTemplateGroups({ v }: { v: TemplateGroupsVM | null | undefin
     void v.setGroups(tid, has.includes(gid) ? has.filter(g => g !== gid) : [...has, gid]).then(() => setTicking(null));
   };
   return (
-    <section aria-label="Template categories" style={{ marginBottom: "16px", padding: "18px 20px", background: "#fff", border: "1px solid var(--crm-rule)",
+    <section aria-label="Template categories" style={{ marginBottom: "16px", padding: "18px 20px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)",
       borderRadius: "18px", boxShadow: "0 1px 2px rgba(42,22,12,.04)", display: "flex", flexDirection: "column", gap: "14px" }}>
       <span style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
         <strong style={{ fontSize: "16px", fontWeight: 700, color: "var(--crm-ink)" }}>Categories</strong>
@@ -60,7 +60,7 @@ export function DeskTemplateGroups({ v }: { v: TemplateGroupsVM | null | undefin
             </span>
             {v.can && (
               <button type="button" aria-label={`Remove ${g.name}`} disabled={lock} onClick={() => setDraft(cur.filter(x => x.id !== g.id))}
-                style={{ width: "32px", height: "32px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-oxblood)", fontSize: "16px", cursor: lock ? "default" : "pointer" }}>×</button>
+                style={{ width: "32px", height: "32px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-oxblood)", fontSize: "16px", cursor: lock ? "default" : "pointer" }}>×</button>
             )}
           </div>
         ))}
@@ -70,7 +70,7 @@ export function DeskTemplateGroups({ v }: { v: TemplateGroupsVM | null | undefin
             <input aria-label="New category" placeholder="New category, e.g. Video ad A" value={adding} maxLength={40} disabled={lock}
               onChange={e => setAdding(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); add(); } }} style={{ ...FIELD, flex: "1", minWidth: 0 }} />
             <button type="button" onClick={add} disabled={lock || !adding.trim()}
-              style={{ height: "36px", padding: "0 14px", borderRadius: "18px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13.5px", fontWeight: 650,
+              style={{ height: "36px", padding: "0 14px", borderRadius: "18px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", fontWeight: 650,
                 color: adding.trim() ? "var(--crm-ink)" : "var(--crm-faint)", cursor: adding.trim() && !lock ? "pointer" : "default" }}>+ Add</button>
           </div>
         )}
@@ -81,7 +81,7 @@ export function DeskTemplateGroups({ v }: { v: TemplateGroupsVM | null | undefin
               style={{ height: "36px", padding: "0 14px", borderRadius: "18px", border: 0, background: "transparent", font: "inherit", fontSize: "13.5px", fontWeight: 650, color: "var(--crm-muted)", cursor: "pointer" }}>Cancel</button>
             <button type="button" onClick={save} disabled={!!problem || busy}
               style={{ height: "36px", padding: "0 18px", borderRadius: "18px", border: 0, font: "inherit", fontSize: "13.5px", fontWeight: 650,
-                background: problem ? "var(--crm-line)" : "var(--crm-rust)", color: "#fff", cursor: problem || busy ? "default" : "pointer" }}>{busy ? "Saving…" : "Save categories"}</button>
+                background: problem ? "var(--crm-line)" : "var(--crm-rust)", color: "var(--crm-on)", cursor: problem || busy ? "default" : "pointer" }}>{busy ? "Saving…" : "Save categories"}</button>
           </div>
         )}
       </div>

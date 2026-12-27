@@ -141,6 +141,8 @@ export interface PanelUi {
   ovAct?: boolean;
   /** Insight's Overview side (2026-11-17: ads + team on one page): where Insight opens; false once another side is picked. */
   ovSum?: boolean;
+  /** Insight › Overview › All figures, IR's simpler phone (shared/ir-insight.tsx): a page of its own, so Back closes it. */
+  ovAll?: boolean;
   /** Assignment › Active: switches not saved yet (id → locked), null = as saved. */
   actDraft: Record<string, boolean> | null;
   // Calendar

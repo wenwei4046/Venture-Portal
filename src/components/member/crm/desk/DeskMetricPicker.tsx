@@ -27,13 +27,13 @@ export interface MetricPickerBits {
 
 export function DeskMetricPicker({ v }: { v: MetricPickerBits }) {
   return (<>
-    <div style={{ flex: "0 0 auto", padding: "14px 18px", background: "#fff", borderBottom: "1px solid var(--crm-field)" }}>
+    <div style={{ flex: "0 0 auto", padding: "14px 18px", background: "var(--crm-card)", borderBottom: "1px solid var(--crm-field)" }}>
       <span style={{ display: "flex", alignItems: "center", gap: "8px", height: "40px", padding: "0 12px", border: "1px solid var(--crm-line)", borderRadius: "10px" }}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--crm-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3" /></svg>
         <input type="text" value={v.mq} onChange={v.setMq} placeholder="Search metrics" style={{ flex: "1", minWidth: "0", border: "0", outline: "none", font: "inherit", fontSize: "14px", color: "var(--crm-ink)", background: "transparent" }} />
       </span>
     </div>
-    <div style={{ flex: "1", minHeight: "0", overflow: "auto", background: "#fff", padding: "6px 10px 12px" }}>
+    <div style={{ flex: "1", minHeight: "0", overflow: "auto", background: "var(--crm-card)", padding: "6px 10px 12px" }}>
       <button type="button" onClick={v.mOrdFold} style={{ width: "100%", display: "flex", alignItems: "center", gap: "8px", marginTop: "6px", padding: "10px 8px", border: "0", background: "transparent", font: "inherit", textAlign: "left", cursor: "pointer" }} className={DH.h4}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--crm-muted)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ transform: `rotate(${v.mOrdRot}deg)`, transition: "transform .15s" }}><path d="m6 9 6 6 6-6" /></svg>
         <strong style={{ flex: "1", fontSize: "13px", fontWeight: "700", color: "var(--crm-ink)" }}>Column order</strong>
@@ -66,7 +66,7 @@ export function DeskMetricPicker({ v }: { v: MetricPickerBits }) {
           {g.open && g.items.map((m, m_i) => (
             <button key={m_i} type="button" onClick={m.toggle} aria-pressed={m.on} style={{ width: "100%", display: "flex", alignItems: "center", gap: "12px", minHeight: "40px", padding: "4px 8px", border: "0", borderRadius: "9px", background: "transparent", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
               <span style={{ flex: "0 0 20px", width: "20px", height: "20px", boxSizing: "border-box", borderRadius: "6px", border: `1.5px solid ${m.bd}`, background: m.bg, display: "grid", placeItems: "center" }}>
-                {m.on && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>}
+                {m.on && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--crm-on)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>}
               </span>
               <span style={{ flex: "1", display: "flex", flexDirection: "column" }}>
                 <span style={{ fontSize: "14px", fontWeight: "600" }}>{m.label}</span>
@@ -77,10 +77,10 @@ export function DeskMetricPicker({ v }: { v: MetricPickerBits }) {
         </Fragment>
       ))}
     </div>
-    <div style={{ flex: "0 0 auto", display: "flex", gap: "10px", padding: "14px 18px", borderTop: "1px solid var(--crm-rule)", background: "#fff" }}>
-      <button type="button" onClick={v.resetMetrics} style={{ flex: "1", height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Reset</button>
-      <button type="button" onClick={v.saveMetrics} style={{ flex: "1", height: "44px", borderRadius: "22px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "#fff", cursor: "pointer" }} className={DH.h26}>Save</button>
+    <div style={{ flex: "0 0 auto", display: "flex", gap: "10px", padding: "14px 18px", borderTop: "1px solid var(--crm-rule)", background: "var(--crm-card)" }}>
+      <button type="button" onClick={v.resetMetrics} style={{ flex: "1", height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Reset</button>
+      <button type="button" onClick={v.saveMetrics} style={{ flex: "1", height: "44px", borderRadius: "22px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }} className={DH.h26}>Save</button>
     </div>
-    {v.mDirty && <span style={{ flex: "0 0 auto", padding: "0 18px 12px", fontSize: "12.5px", color: "var(--crm-brown)", textAlign: "center", background: "#fff" }}>{v.mDirtyNote ?? "Unsaved changes · the table updates when you save"}</span>}
+    {v.mDirty && <span style={{ flex: "0 0 auto", padding: "0 18px 12px", fontSize: "12.5px", color: "var(--crm-brown)", textAlign: "center", background: "var(--crm-card)" }}>{v.mDirtyNote ?? "Unsaved changes · the table updates when you save"}</span>}
   </>);
 }

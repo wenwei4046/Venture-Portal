@@ -276,7 +276,7 @@ export default function ${name}({ v }: { v: ${vm}${extras ? " & ShellExtras" : "
   return (<>${body}</>);
 }
 `;
-  fs.writeFileSync(path.join(out, name + ".tsx"), code);
+  fs.writeFileSync(path.join(out, name + ".tsx"), require("./ir-marks.cjs")(require("./white-4a.cjs")(code), name));
   console.log(name, code.length);
 }
 console.log("hover", [...hoverClasses]);

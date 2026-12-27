@@ -119,7 +119,7 @@ export function roomsVM(ctx: PanelCtx) {
     const q = encodeURIComponent(addr || name);
     const view = {
       view: !editing, editing, name: name || "New showroom", addrShow: addr || "No address yet", addrFg: addr ? "var(--crm-ink)" : "var(--crm-faint)",
-      slotChips: slots.map(s => { const ds = sDays(s); return { t: t12(s), days: ["M", "T", "W", "T", "F", "S", "S"].map((n, k) => { const o = ds.includes(k); return { n, bg: o ? "var(--crm-rust)" : "var(--crm-field)", fg: o ? "#fff" : "var(--crm-faint-2)", open: o, closed: !o, cBg: o ? "var(--crm-rust)" : "var(--crm-page)", cBd: o ? "var(--crm-rust)" : "var(--crm-rule-soft)", cFg: o ? "#fff" : "var(--crm-line)" }; }) }; }),
+      slotChips: slots.map(s => { const ds = sDays(s); return { t: t12(s), days: ["M", "T", "W", "T", "F", "S", "S"].map((n, k) => { const o = ds.includes(k); return { n, bg: o ? "var(--crm-rust)" : "var(--crm-field)", fg: o ? "var(--crm-on)" : "var(--crm-faint-2)", open: o, closed: !o, cBg: o ? "var(--crm-rust)" : "var(--crm-page)", cBd: o ? "var(--crm-rust)" : "var(--crm-rule-soft)", cFg: o ? "var(--crm-on)" : "var(--crm-line)" }; }) }; }),
       noSlots: !slots.length, capShort: `${cap} per slot`,
       noBlock: !(blocks.length || weekly.length), blockChips: [...(weekly.length ? [`Every ${wkTxt(weekly)}`] : []), ...blocks.map(bTxt)].map(t => ({ t })),
       waze: `https://waze.com/ul?q=${q}&navigate=yes`, gmaps: `https://www.google.com/maps/search/?api=1&query=${q}`, navOp: addr ? 1 : 0.4,
@@ -134,10 +134,10 @@ export function roomsVM(ctx: PanelCtx) {
     const firstD = new Date(y, m, 1), lead = (firstD.getDay() + 6) % 7, dim = new Date(y, m + 1, 0).getDate(), min = who === "B" && ed.bA ? ed.bA : T;
     const pickV = (v: string) => (who === "B" ? setD({ bB: v, calFor: null, calYM: null }) : setD({ bA: v, bB: ed.bB && ed.bB >= v ? ed.bB : v, calFor: null, calYM: null }));
     const calDays = [
-      ...Array.from({ length: lead }, () => ({ n: "" as number | string, bg: "transparent", fg: "#fff", fw: 500, cur: "default", pick: undefined as (() => void) | undefined })),
+      ...Array.from({ length: lead }, () => ({ n: "" as number | string, bg: "transparent", fg: "var(--crm-on)", fw: 500, cur: "default", pick: undefined as (() => void) | undefined })),
       ...Array.from({ length: dim }, (_, k) => {
         const v = iso(new Date(y, m, k + 1)), off = v < min, on = v === cur, inR = !!ed.bA && v >= ed.bA && v <= (ed.bB || ed.bA);
-        return { n: k + 1 as number | string, pick: off ? undefined : () => pickV(v), bg: on ? "var(--crm-rust)" : inR ? "var(--crm-tint-attention)" : "transparent", fg: on ? "#fff" : off ? "var(--crm-line)" : "var(--crm-ink)", fw: on || v === T ? 700 : 500, cur: off ? "default" : "pointer" };
+        return { n: k + 1 as number | string, pick: off ? undefined : () => pickV(v), bg: on ? "var(--crm-rust)" : inR ? "var(--crm-pick-tint)" : "transparent", fg: on ? "var(--crm-on)" : off ? "var(--crm-line)" : "var(--crm-ink)", fw: on || v === T ? 700 : 500, cur: off ? "default" : "pointer" };
       }),
     ];
     const tog = (k: "A" | "B") => () => setD({ calFor: ed.calFor === k ? null : k, calYM: null });
@@ -147,7 +147,7 @@ export function roomsVM(ctx: PanelCtx) {
       ...view,
       dName: ed.name, dAddr: ed.addr, setName: (e: ChangeEvent<HTMLInputElement>) => setD({ name: e.target.value }), setAddr: (e: ChangeEvent<HTMLTextAreaElement>) => setD({ addr: e.target.value }),
       // Every week: tap a weekday to close it each week.
-      dWeek: WI.map((d, k) => { const on = ed.weekly.includes(d); return { label: WD[k], on, pick: () => setD({ weekly: on ? ed.weekly.filter(x => x !== d) : [...ed.weekly, d] }), bg: on ? "var(--crm-ink)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-rule)" }; }),
+      dWeek: WI.map((d, k) => { const on = ed.weekly.includes(d); return { label: WD[k], on, pick: () => setD({ weekly: on ? ed.weekly.filter(x => x !== d) : [...ed.weekly, d] }), bg: on ? "var(--crm-ink)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-rule)" }; }),
       dBlocks: ed.blocks.map(b => ({ t: bTxt(b), rm: () => setD({ blocks: ed.blocks.filter(x => x !== b) }) })),
       dBAtxt: ed.bA ? dF(ed.bA) : "Pick date", dBBtxt: ed.bB || ed.bA ? dF(ed.bB || ed.bA) : "Pick date",
       dBAfg: ed.bA ? "var(--crm-ink)" : "var(--crm-faint)", dBBfg: ed.bB || ed.bA ? "var(--crm-ink)" : "var(--crm-faint)", dBWhy: ed.bWhy, setBWhy: (e: ChangeEvent<HTMLInputElement>) => setD({ bWhy: e.target.value }),
@@ -164,7 +164,7 @@ export function roomsVM(ctx: PanelCtx) {
       dBAll: ed.bAll, dBHours: !ed.bAll,
       dBMode: ([["All day", true], ["Set hours", false]] as const).map(([label, v]) => {
         const on = ed.bAll === v;
-        return { label, pick: () => setD({ bAll: v }), bg: on ? "#fff" : "transparent", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", w: on ? 650 : 500, sh: on ? "0 1px 3px rgba(42,22,12,.12)" : "none" };
+        return { label, pick: () => setD({ bAll: v }), bg: on ? "var(--crm-card)" : "transparent", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", w: on ? 650 : 500, sh: on ? "0 1px 3px rgba(42,22,12,.12)" : "none" };
       }),
       dBT1txt: ed.bT1 ? t12(ed.bT1) : "From", dBT2txt: ed.bT2 ? t12(ed.bT2) : "To",
       dBT1fg: ed.bT1 ? "var(--crm-ink)" : "var(--crm-faint)", dBT2fg: ed.bT2 ? "var(--crm-ink)" : "var(--crm-faint)",
@@ -176,7 +176,7 @@ export function roomsVM(ctx: PanelCtx) {
         const mm = k * 30, v = String(Math.floor(mm / 60)).padStart(2, "0") + ":" + String(mm % 60).padStart(2, "0");
         const key = ed.bPick === "t2" ? "bT2" : "bT1", on = ed[key] === v, off = key === "bT2" && !!ed.bT1 && v <= ed.bT1;
         return {
-          t: t12(v).replace(":00", ""), bg: on ? "var(--crm-rust)" : off ? "var(--crm-cream-nav)" : "#fff", fg: on ? "#fff" : off ? "var(--crm-faint-2)" : "var(--crm-ink)", bd: on ? "var(--crm-rust)" : off ? "var(--crm-cream-nav)" : "var(--crm-rule)",
+          t: t12(v).replace(":00", ""), bg: on ? "var(--crm-rust)" : off ? "var(--crm-cream-nav)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : off ? "var(--crm-faint-2)" : "var(--crm-ink)", bd: on ? "var(--crm-rust)" : off ? "var(--crm-cream-nav)" : "var(--crm-rule)",
           cur: off ? "not-allowed" : "pointer", pick: off ? undefined : () => setD({ [key]: v, bPick: key === "bT1" && !ed.bT2 ? "t2" : null }),
         };
       }),
@@ -188,12 +188,12 @@ export function roomsVM(ctx: PanelCtx) {
       dGrid: ed.slots.map(s => {
         const ds = sDays(s), b = s.split("@")[0];
         return { t: t12(s), cnt: ds.length === 7 ? "Every day" : `${ds.length} days`, rm: () => setD({ slots: ed.slots.filter(x => x !== s) }),
-          cells: WD.map((_, k) => { const on = ds.includes(k); return { on, bg: on ? "var(--crm-rust)" : k > 4 ? "var(--crm-field)" : "var(--crm-page)", fg: on ? "#fff" : "var(--crm-faint-2)",
+          cells: WD.map((_, k) => { const on = ds.includes(k); return { on, bg: on ? "var(--crm-rust)" : k > 4 ? "var(--crm-field)" : "var(--crm-page)", fg: on ? "var(--crm-on)" : "var(--crm-faint-2)",
             pick: () => { const nds = on ? ds.filter(x => x !== k) : [...ds, k].sort(); setD({ slots: nds.length ? ed.slots.map(x => (x === s ? (nds.length === 7 ? b : `${b}@${nds.join("")}`) : x)) : ed.slots.filter(x => x !== s) }); } }; }) };
       }),
       dGridHead: ["M", "T", "W", "T", "F", "S", "S"],
       // The weekdays the next time added opens on (every day to start).
-      dNewDays: WD.map((n, k) => { const on = nd.includes(k); return { label: n[0], on, bg: on ? "var(--crm-rust)" : "#fff", fg: on ? "#fff" : "var(--crm-muted)", bd: on ? "var(--crm-rust)" : "var(--crm-rule)", pick: () => setD({ newD: on ? (nd.length > 1 ? nd.filter(x => x !== k) : nd) : [...nd, k].sort() }) }; }),
+      dNewDays: WD.map((n, k) => { const on = nd.includes(k); return { label: n[0], on, bg: on ? "var(--crm-rust)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-muted)", bd: on ? "var(--crm-rust)" : "var(--crm-rule)", pick: () => setD({ newD: on ? (nd.length > 1 ? nd.filter(x => x !== k) : nd) : [...nd, k].sort() }) }; }),
       dNewDaysTxt: dTxt(nd), dNoSlots: !ed.slots.length,
       newTLbl: ed.newT ? t12(ed.newT) : "Pick a time", newTFg: ed.newT ? "var(--crm-ink)" : "var(--crm-faint)",
       openTP: () => { const [H, M] = (ed.newT || "11:00").split(":").map(Number); patch({ rmTP: { h: H % 12 || 12, m: M, ap: H < 12 ? "am" : "pm" } }); },
@@ -210,7 +210,7 @@ export function roomsVM(ctx: PanelCtx) {
 
   const tp = ui.rmTP;
   const setT = (p: Partial<NonNullable<typeof tp>>) => set(u => (u.rmTP ? { ...u, rmTP: { ...u.rmTP, ...p } } : u));
-  const opt = (on: boolean, pick: () => void, t: string) => ({ t, pick, bg: on ? "var(--crm-rust)" : "transparent", fg: on ? "#fff" : "var(--crm-ink)", w: on ? 700 : 500 });
+  const opt = (on: boolean, pick: () => void, t: string) => ({ t, pick, bg: on ? "var(--crm-rust)" : "transparent", fg: on ? "var(--crm-on)" : "var(--crm-ink)", w: on ? 700 : 500 });
   const H24 = tp ? (tp.h % 12) + (tp.ap === "pm" ? 12 : 0) : 0, val = tp ? `${String(H24).padStart(2, "0")}:${String(tp.m).padStart(2, "0")}` : "";
   const del = ui.rmDel != null ? shown[ui.rmDel] : undefined;
   return {

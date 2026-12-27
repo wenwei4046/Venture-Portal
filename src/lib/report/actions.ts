@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { getUser, mayActOn, requireActionOn } from '@/lib/auth'
+import { letGoOfRows } from '@/lib/marketing/performance-kept'
 import { createClient } from '@/lib/supabase/server'
 import { readSheet, sheetRowsPayload } from './gsheet'
 import type { SheetSkip } from './sales-sheet'
@@ -55,6 +56,7 @@ export async function syncSalesSheet(branchId: string, link: string, outlets: { 
   const out = data as { added: number; updated: number; unchanged: number; failed: SheetSkip[] }
   revalidatePath('/report')
   revalidatePath('/marketing/performance/products')
+  letGoOfRows(0)
   revalidatePath('/leads', 'layout')
   return { ok: true, data: { ...out, failed: read.parsed.skipped.concat(out.failed ?? []).sort((x, y) => x.line - y.line) } }
 }
@@ -84,5 +86,6 @@ export async function saveReportBranch(patch: BranchPatch): Promise<ReportOutcom
   if (error) return { ok: false, reason: refusal(error, 'The branch was not saved.') }
   revalidatePath('/report')
   revalidatePath('/marketing/performance/products')
+  letGoOfRows(0)
   return { ok: true, data: null }
 }

@@ -11,6 +11,7 @@ import { fs } from "./phone4a";
 import { Ic } from "./icons4a";
 import { InShell } from "./shell-portal";
 import { useBackCloses } from "./back";
+import { useIrSimple } from "./ir-simple";
 import { useUpNext } from "./use-up-next";
 import type { LeaveForm, UpNextAd, UpNextBook } from "./up-next";
 import { UN_PIN_BG, UN_PIN_FG, UN_TIGHT as TIGHT, V4 } from "./up-next-style";
@@ -19,13 +20,13 @@ const Chev = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" s
 const tap = (fn: () => void) => ({ role: "button", tabIndex: 0, onClick: fn });
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 const SCRIM: CSSProperties = { position: "absolute", inset: 0, zIndex: 60, background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" };
-const SHEET: CSSProperties = { background: "#fff", borderRadius: "26px 26px 0 0", display: "flex", flexDirection: "column", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "88%", overflowY: "auto", scrollbarWidth: "none", color: "var(--crm-ink)", fontFamily: "Inter, sans-serif" };
+const SHEET: CSSProperties = { background: "var(--crm-card)", borderRadius: "26px 26px 0 0", display: "flex", flexDirection: "column", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "88%", overflowY: "auto", scrollbarWidth: "none", color: "var(--crm-ink)", fontFamily: "Inter, sans-serif" };
 const GRAB: CSSProperties = { alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-line)", flex: "none" };
 const ROW: CSSProperties = { display: "flex", alignItems: "center", gap: "10px", minHeight: "48px", borderTop: "1px solid var(--crm-rule)" };
 const DOT = (c: string): CSSProperties => ({ width: "7px", height: "7px", borderRadius: "50%", flex: "none", background: c });
-const FIELD: CSSProperties = { height: "40px", padding: "0 10px", boxSizing: "border-box", borderRadius: "8px", border: "1px solid var(--crm-line)", background: "#fff", font: `500 ${fs(16)} Inter, sans-serif`, color: "var(--crm-ink)", width: "100%" };
+const FIELD: CSSProperties = { height: "40px", padding: "0 10px", boxSizing: "border-box", borderRadius: "8px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: `500 ${fs(16)} Inter, sans-serif`, color: "var(--crm-ink)", width: "100%" };
 /** 9g's buttons on espresso: 40 px, radius 20, 13 px 600, a 14 px icon. */
-const CARD_BTN: CSSProperties = { flex: 1, minWidth: 0, height: "40px", borderRadius: "20px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", font: `600 ${fs(13)} Inter, sans-serif`, background: V4.white12, color: "#fff", cursor: "pointer", whiteSpace: "nowrap" };
+const CARD_BTN: CSSProperties = { flex: 1, minWidth: 0, height: "40px", borderRadius: "20px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", font: `600 ${fs(13)} Inter, sans-serif`, background: V4.white12, color: "var(--crm-on)", cursor: "pointer", whiteSpace: "nowrap" };
 
 function LeaveSheet({ lv }: { lv: LeaveForm }) {
   const pair = (label: string, date: string, time: string, sd: (v: string) => void, st: (v: string) => void) => (
@@ -44,8 +45,8 @@ function LeaveSheet({ lv }: { lv: LeaveForm }) {
         <div style={{ font: `500 ${fs(22)} ${TIGHT}`, letterSpacing: "-0.01em" }}>{lv.name} on leave</div>
         <div style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: fs(12), color: "var(--crm-muted)" }}>Reason
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: "4px", padding: "4px", borderRadius: "14px", background: "var(--crm-field)" }}>
-            {lv.reasons.map(r => { const on = r.bg !== "#fff";
-              return <span key={r.label} {...tap(r.pick)} aria-pressed={on} style={{ height: "40px", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center", font: `${on ? 600 : 500} ${fs(14)} Inter, sans-serif`, background: on ? "#fff" : "transparent", boxShadow: on ? V4.segShadow : "none", color: on ? "var(--crm-ink)" : "var(--crm-muted)", cursor: "pointer" }}>{r.label}</span>; })}
+            {lv.reasons.map(r => { const on = r.bg !== "var(--crm-card)";
+              return <span key={r.label} {...tap(r.pick)} aria-pressed={on} style={{ height: "40px", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center", font: `${on ? 600 : 500} ${fs(14)} Inter, sans-serif`, background: on ? "var(--crm-card)" : "transparent", boxShadow: on ? V4.segShadow : "none", color: on ? "var(--crm-ink)" : "var(--crm-muted)", cursor: "pointer" }}>{r.label}</span>; })}
           </div>
           {lv.isOther && <input type="text" placeholder="Write the reason" value={lv.note} maxLength={200} onChange={e => lv.setNote(e.target.value)} style={{ ...FIELD, marginTop: "4px" }} />}
         </div>
@@ -55,7 +56,7 @@ function LeaveSheet({ lv }: { lv: LeaveForm }) {
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1.6fr", gap: "8px" }}>
           <span {...tap(lv.cancel)} style={{ ...foot, border: "1px solid var(--crm-line)" }}>Cancel</span>
-          <span {...tap(lv.save)} style={{ ...foot, fontWeight: 600, background: "var(--crm-rust)", color: "#fff" }}>Save leave</span>
+          <span {...tap(lv.save)} style={{ ...foot, fontWeight: 600, background: "var(--crm-rust)", color: "var(--crm-on)" }}>Save leave</span>
         </div>
       </div>
     </div>
@@ -63,6 +64,7 @@ function LeaveSheet({ lv }: { lv: LeaveForm }) {
 }
 
 export function PhoneUpNext({ head, live, book, ads, canAct, line }: { head: ReactNode; live: boolean; book: UpNextBook; ads: UpNextAd[]; canAct: boolean; line: string | null }) {
+  const ir = useIrSimple();
   const { d, lv, toast, failed, close } = useUpNext({ live, book, ads, canAct, line });
   // Not in turn / On leave open their lists (9g's two buttons; the old Off / Leave tabs).
   const [list, setList] = useState<"off" | "up" | null>(null);
@@ -82,6 +84,9 @@ export function PhoneUpNext({ head, live, book, ads, canAct, line }: { head: Rea
   const main: CSSProperties = { flex: "1 1 auto", minHeight: 0, overflowY: "auto", scrollbarWidth: "none", padding: "6px 20px 32px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "14px", color: "var(--crm-ink)", fontFamily: "Inter, sans-serif" };
   if (!d) return <main style={main}>{head}{failed && <div style={{ fontSize: fs(13), color: "var(--crm-muted)" }}>{failed}</div>}</main>;
   const f = d.first;
+  // IR draws #1 as a glass card like the rest of its pages (the owner, 2026-12-27); the others keep the dark one.
+  const soft = ir ? "var(--crm-muted)" : V4.onDark, tile = ir ? "var(--crm-field)" : V4.white12, on = ir ? "var(--crm-ink)" : "var(--crm-on)";
+  const cardBtn = ir ? { ...CARD_BTN, background: tile, color: on } : CARD_BTN;
   const listBtn = (label: string, n: number, k: "off" | "up") => (
     <span {...tap(() => setList(k))} aria-label={`${label} ${n}`} style={{ flex: 1, minWidth: 0, height: "44px", padding: "0 14px", boxSizing: "border-box", borderRadius: "12px", display: "flex", alignItems: "center", gap: "8px", font: `500 ${fs(13)} Inter, sans-serif`, background: "var(--crm-field)", cursor: "pointer", whiteSpace: "nowrap" }}>
       {label}<span style={{ color: "var(--crm-faint)" }}>{n}</span>
@@ -98,37 +103,37 @@ export function PhoneUpNext({ head, live, book, ads, canAct, line }: { head: Rea
         </span>
         <span style={{ marginLeft: "auto", flex: "none", font: `400 ${fs(12)} Inter, sans-serif`, color: "var(--crm-muted)", whiteSpace: "nowrap" }}>{d.inCount} in turn</span>
         {d.adOpen && (
-          <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 7, padding: "6px", boxSizing: "border-box", background: "#fff", borderRadius: "12px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", maxHeight: "50vh", overflowY: "auto" }}>
+          <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 7, padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "12px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", maxHeight: "50vh", overflowY: "auto" }}>
             {d.ads.map(a => <div key={a.id} {...tap(a.pick)} style={{ display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", flex: "none", padding: "0 10px", borderRadius: "8px", fontSize: fs(13), background: a.rowBg, cursor: "pointer" }}><span style={{ flex: 1, minWidth: 0, fontWeight: a.w, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.name}</span><span style={{ flex: "none", fontSize: fs(11.5), color: "var(--crm-faint)" }}>{a.sub}</span></div>)}
           </div>
         )}
       </div>
       {/* 9g: the #1 card in espresso — radius 18, padding 16, 14 px between its three lines. */}
-      <div data-un-first="" style={{ flex: "none", display: "flex", flexDirection: "column", gap: "14px", padding: "16px", borderRadius: "18px", background: "var(--crm-ink)", color: "#fff" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", font: `400 ${fs(12)} Inter, sans-serif`, color: V4.onDark, whiteSpace: "nowrap", overflow: "hidden" }}>
-          <span style={{ flex: "none", display: "flex", color: V4.histIcon }}><Ic name="history" size={13} /></span>
+      <div data-un-first="" data-crm-band={ir ? undefined : ""} style={{ flex: "none", display: "flex", flexDirection: "column", gap: "14px", padding: "16px", borderRadius: ir ? "20px" : "18px", ...(ir ? { background: "var(--rv-glass-card)", boxShadow: "var(--rv-glass-edge)" } : { background: "var(--crm-ink)" }), color: on }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", font: `400 ${fs(12)} Inter, sans-serif`, color: soft, whiteSpace: "nowrap", overflow: "hidden" }}>
+          <span style={{ flex: "none", display: "flex", color: ir ? soft : V4.histIcon }}><Ic name="history" size={13} /></span>
           <span>Last lead went to</span>
-          <b style={{ fontWeight: 600, color: "#fff", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{d.last.name}</b>
+          <b style={{ fontWeight: 600, color: on, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{d.last.name}</b>
           {d.last.at && <span style={{ flex: "none" }}>· {d.last.at}</span>}
         </div>
         <div {...(f ? tap(f.open) : {})} style={{ display: "flex", alignItems: "center", gap: "14px", cursor: f ? "pointer" : "default" }}>
-          <span style={{ flex: "none", width: "48px", height: "48px", borderRadius: "14px", display: "grid", placeItems: "center", background: V4.white12, color: "#fff", font: `500 ${fs(26)} ${TIGHT}` }}>1</span>
+          <span style={{ flex: "none", width: "48px", height: "48px", borderRadius: "14px", display: "grid", placeItems: "center", background: tile, color: on, font: `500 ${fs(26)} ${TIGHT}` }}>1</span>
           <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "4px" }}>
             <span style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
               <span style={{ minWidth: 0, font: `500 ${fs(22)} ${TIGHT}`, letterSpacing: "-0.02em", lineHeight: 1.15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{f?.name ?? "Nobody in turn"}</span>
-              {f?.pinned && <span style={{ flex: "none", height: "17px", lineHeight: "17px", padding: "0 6px", borderRadius: "9px", background: UN_PIN_BG, color: UN_PIN_FG, fontSize: fs(10), fontWeight: 600 }}>{f.why.endsWith("set by you") ? "Set by you" : `Set by ${f.why.split("set by ")[1]}`}</span>}
+              {f?.pinned && <span style={{ flex: "none", height: "17px", lineHeight: "17px", padding: "0 6px", borderRadius: "9px", background: ir ? tile : UN_PIN_BG, color: ir ? "var(--crm-rust)" : UN_PIN_FG, fontSize: fs(10), fontWeight: 600 }}>{f.why.endsWith("set by you") ? "Set by you" : `Set by ${f.why.split("set by ")[1]}`}</span>}
             </span>
-            {f && <span style={{ font: `400 ${fs(12)} Inter, sans-serif`, color: V4.onDark, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{f.todayLine}</span>}
+            {f && <span style={{ font: `400 ${fs(12)} Inter, sans-serif`, color: soft, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{f.todayLine}</span>}
           </span>
         </div>
         {d.canAct && f?.act && (
           <div style={{ display: "flex", gap: "8px" }}>
             {f.notPinned && (<>
-              <span {...tap(f.skip)} style={CARD_BTN}><Ic name="forward" size={14} />Skip</span>
-              <span {...tap(f.pause)} style={CARD_BTN}><Ic name="clock" size={14} />Pause</span>
-              <span {...tap(d.togglePick)} style={{ ...CARD_BTN, flex: 1.3, background: "#fff", color: "var(--crm-rust)" }}><Ic name="user-check" size={14} />Give to…</span>
+              <span {...tap(f.skip)} style={cardBtn}><Ic name="forward" size={14} />Skip</span>
+              <span {...tap(f.pause)} style={cardBtn}><Ic name="clock" size={14} />Pause</span>
+              <span {...tap(d.togglePick)} style={{ ...CARD_BTN, flex: 1.3, ...(ir ? { background: "var(--crm-rust)", color: "var(--crm-on-rust)" } : { background: "var(--crm-card)", color: "var(--crm-rust)" }) }}><Ic name="user-check" size={14} />Give to…</span>
             </>)}
-            {f.pinned && <span {...tap(d.unpin)} style={CARD_BTN}>Undo</span>}
+            {f.pinned && <span {...tap(d.unpin)} style={cardBtn}>Undo</span>}
           </div>
         )}
       </div>
@@ -209,7 +214,7 @@ export function PhoneUpNext({ head, live, book, ads, canAct, line }: { head: Rea
               <span style={{ display: "flex", flexDirection: "column", gap: "2px" }}><strong style={{ font: `500 ${fs(18)} ${TIGHT}` }}>{d.sh.name}</strong><span style={{ fontSize: fs(12), color: "var(--crm-muted)" }}>{d.sh.team} · {d.sh.pos}</span></span>
             </div>
             <div style={{ padding: "10px 12px", borderRadius: "12px", background: "var(--crm-field)", fontSize: fs(12.5), lineHeight: 1.45, color: "var(--crm-ink-soft)" }}>{d.sh.why}</div>
-            {d.sh.act && <><span {...tap(d.sh.give)} style={{ height: "48px", flex: "none", borderRadius: "24px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff", fontSize: fs(14), fontWeight: 600, cursor: "pointer" }}>Give them the next lead</span>
+            {d.sh.act && <><span {...tap(d.sh.give)} style={{ height: "48px", flex: "none", borderRadius: "24px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: fs(14), fontWeight: 600, cursor: "pointer" }}>Give them the next lead</span>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
               <span {...tap(d.sh.skip)} style={{ height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", display: "grid", placeItems: "center", fontSize: fs(13.5), fontWeight: 600, cursor: "pointer" }}>Skip this turn</span>
               <span {...tap(d.sh.pause)} style={{ height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", display: "grid", placeItems: "center", fontSize: fs(13.5), fontWeight: 600, color: "var(--crm-oxblood)", cursor: "pointer" }}>Pause</span>
@@ -219,7 +224,7 @@ export function PhoneUpNext({ head, live, book, ads, canAct, line }: { head: Rea
         </div>
       )}
       {lv && <LeaveSheet lv={lv} />}
-      {toast && <div role="status" style={{ position: "absolute", left: "16px", right: "16px", bottom: "calc(96px + var(--safe-bottom, 0px))", zIndex: 64, padding: "11px 14px", borderRadius: "12px", background: "var(--crm-ink)", color: "#fff", fontSize: fs(12.5), textAlign: "center" }}>{toast}</div>}
+      {toast && <div role="status" style={{ position: "absolute", left: "16px", right: "16px", bottom: "calc(96px + var(--safe-bottom, 0px))", zIndex: 64, padding: "11px 14px", borderRadius: "12px", background: "var(--crm-ink)", color: "var(--crm-on)", fontSize: fs(12.5), textAlign: "center" }}>{toast}</div>}
     </InShell>
   </>);
 }

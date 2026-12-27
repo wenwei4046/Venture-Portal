@@ -7,15 +7,15 @@
 
 import { officeTime } from '../office-time'
 import { reportDays } from './ads'
-import { holidaysFromRow, indexBoard, isSeries, runsStages, waitsNow, type MktBoard, type MktHoliday, type MktProject, type MktSub } from './board'
+import { holidaysFromRow, indexBoard, isSeries, runsStages, shortDay, waitsNow, type MktBoard, type MktHoliday, type MktProject, type MktSub } from './board'
 import { postState } from './calendar'
 import type { CampRow } from './campaigns'
 import { levelIds, type ApprLevel } from './flow'
 import { keyDateDays, keyDatesFromRow, type MktKeyDate } from './key-dates'
 import type { MinutesRow } from './minutes-list'
 import { movableOf, type Movable } from './move'
-import { runDays } from './recur'
-import type { StandSign } from './stand'
+import { runsOf } from './recur'
+import { heldTo, type StandSign } from './stand'
 import { workRows, type WorkRow, type WorkViewer } from './work-list'
 
 /** One stage, or one of a sub-task's two parts, as the days need it. */
@@ -24,7 +24,9 @@ export interface CalStep {
   idx: number
   name: string
   who: string | null
+  /** The day whoever has it is held to; before anybody has it, the plan's. */
   due: string | null
+  plan: string | null
   /** The day it was finished; null while it is not, and where nobody can know. */
   done: string | null
   at: 'done' | 'now' | 'next'
@@ -44,7 +46,7 @@ export interface CalJob {
   key: string
   /** Its stages go now: a paused or a planned one waits on its own days. */
   runs: boolean
-  /** Days past due, as its row says it: the stage now's. */
+  /** Days late by whoever has it, as its row says it: the stage now's. */
   late: number
   /** Whoever has a part in it, by their People id. */
   hands: string[]
@@ -164,7 +166,7 @@ export function calendarWork({ board, read, minutes, camps, viewer, may, now, fr
       const past = p.status === 'done' || s.status === 'done' || s.idx < p.cur
       const mine = runs && !past && s.idx === p.cur
       return {
-        idx: s.idx, name: s.name, who: s.owner, due: s.dueOn, done: past ? (s.doneAt ? dayAt(s.doneAt) : s.dueOn) : null, at: past ? 'done' : mine ? 'now' : 'next',
+        idx: s.idx, name: s.name, who: s.owner, due: heldTo(s), plan: s.dueOn, done: past ? (s.doneAt ? dayAt(s.doneAt) : s.dueOn) : null, at: past ? 'done' : mine ? 'now' : 'next',
         yes: mine ? waitsNow(s) : [], asks: past ? [] : onLevels(mine && s.status === 'review' ? s.levels.slice(s.apprIdx + 1) : s.levels),
         sign: mine ? row.stand.own.sign : 'empty', move: moves[`s:${p.id}:${s.idx}`] ?? null,
         pass: s.idx === p.cur ? row.may.pass : viewer.manage && runs && !past,
@@ -180,7 +182,7 @@ export function calendarWork({ board, read, minutes, camps, viewer, may, now, fr
     if (!row) continue
     const sent = t.status === 'ready' || t.status === 'approved'
     const { giver } = row
-    const rest = { due: t.dueOn, asks: [], move: null }
+    const rest = { due: t.status === 'approved' ? t.dueOn : heldTo(t), plan: t.dueOn, asks: [], move: null }
     jobs.push({
       key: t.id, runs: true, late: row.stand.late, hands: people([t.assignee, giver]),
       steps: [
@@ -234,9 +236,11 @@ function taskMarks(board: MktBoard, ix: ReturnType<typeof indexBoard>): CalMark[
     if (!isSeries(p) || p.recur?.status !== 'active') continue
     const opened = new Set(board.projects.filter(x => x.series === p.id).map(x => x.run))
     const who = ix.stagesOf(p.id)[0]?.owner ?? null
-    // On the day it is due: it opens as many days before as its stages take.
-    const days = runDays(p.recur)
-    p.recur.runs.forEach((d, i) => { if (!opened.has(i + 1) && d >= today) out.push(mark(p, days[i], `Run ${i + 1}`, 'soon', who, 'repeat')) })
+    // On the day it is due: it opens as many days before as its stages take, and says when.
+    runsOf(p.recur).forEach(({ opens, due }, i) => {
+      if (opened.has(i + 1) || opens < today) return
+      out.push(mark(p, due || opens, `Run ${i + 1}${!due ? ' opens' : due === opens ? '' : `, opens ${shortDay(opens)}`}`, 'soon', who, 'repeat'))
+    })
   }
   return out
 }
@@ -249,6 +253,6 @@ export function withMoved(work: CalWork, moved: ReadonlyMap<string, string>): Ca
   const to = (j: CalJob, s: CalStep) => moved.get(cardKey(j.key, s.idx))
   return {
     ...work,
-    jobs: work.jobs.map(j => (j.steps.some(s => to(j, s)) ? { ...j, late: j.steps.some(s => s.at === 'now' && to(j, s)) ? 0 : j.late, steps: j.steps.map(s => ({ ...s, due: to(j, s) ?? s.due })) } : j)),
+    jobs: work.jobs.map(j => (j.steps.some(s => to(j, s)) ? { ...j, late: j.steps.some(s => s.at === 'now' && to(j, s)) ? 0 : j.late, steps: j.steps.map(s => ({ ...s, due: to(j, s) ?? s.due, plan: to(j, s) ?? s.plan })) } : j)),
   }
 }

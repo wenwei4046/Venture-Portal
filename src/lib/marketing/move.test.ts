@@ -29,6 +29,10 @@ describe('moving a stage on the Calendar', () => {
     expect(Object.keys(movableOf(board, { manage: true, edit: false })).sort()).toEqual(['s:mine:1', 's:mine:2', 's:theirs:0'])
     expect(movableOf(board, { manage: false, edit: false })).toEqual({})
   })
+  it('the stage after one that came late: not before the day its person is held to (2026-12-27)', () => {
+    const late = { ...board, stages: board.stages.map(s => (s.project === 'mine' && s.idx === 1 ? { ...s, dayOn: '2026-12-29' } : s)) }
+    expect(movableOf(late, { manage: true, edit: true })['s:mine:2']).toEqual({ from: '2026-12-29', before: 'Script' })
+  })
   it('says why a day is refused', () => {
     const m = { from: '2026-12-18', before: 'Script' }
     expect(refusal(m, '2026-12-15', T)).toBe('Pick today or a later day')

@@ -131,9 +131,9 @@ export function mediaOf(m: Msg, gallery: ViewerItem[], album?: Msg[]): typeof NO
  * (delivered), light blue (read) or a pale red (not delivered) — the old blue and grey were lost on the orange.
  */
 export const MINE_BG = "var(--crm-rust)";
-export const MINE_TIME = "rgba(255,255,255,.82)";
+export const MINE_TIME = "var(--crm-mine-time)";
 export function tickColor(status: string | undefined): string {
-  return status === "read" ? "var(--crm-tick-read)" : status === "failed" ? "var(--crm-tint-attention)" : "rgba(255,255,255,.82)";
+  return status === "read" ? "var(--crm-tick-read)" : status === "failed" ? "var(--crm-tint-attention)" : "var(--crm-mine-time)";
 }
 
 /**

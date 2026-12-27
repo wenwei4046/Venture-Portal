@@ -63,7 +63,7 @@ export default function IdeationBank({ data, canWrite = false, canOpen = false }
           For
           <Select plain className={t.sortPick} value={draft.sub} onChange={e => set({ sub: e.target.value })}>
             <option value="">None</option>
-            {data.subs.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+            {data.subs.filter(x => !x.closed || x.id === draft.sub).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
           </Select>
         </label>
         <span className={s.grow} />
@@ -83,7 +83,7 @@ export default function IdeationBank({ data, canWrite = false, canOpen = false }
               Subsidiary
               <Select plain className={t.sortPick} value={sub} onChange={e => setSub(e.target.value)}>
                 <option value="">All</option>
-                {data.subs.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                {data.subs.filter(x => !x.closed || x.id === sub || data.ideas.some(i => i.sub === x.id)).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
               </Select>
             </label>
             {canWrite ? <button type="button" className={`${m.open} ${s.primary}`} onClick={() => open(BLANK)}>+ Add Idea</button> : null}

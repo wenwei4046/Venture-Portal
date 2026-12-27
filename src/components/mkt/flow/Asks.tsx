@@ -60,7 +60,7 @@ export default function Asks({ doc, onDoc, at, said, onSaid, mates, today, lists
     else vals[label] = v
     onSaid({ ...now, vals })
   }
-  const work: Work = { now, answer, note: () => undefined, link: () => undefined, flush: async () => true, send: () => undefined, pick: () => undefined, drop: () => undefined, sending: {} }
+  const work: Work = { now, answer, note: () => undefined, link: () => undefined, flush: async () => true, send: () => undefined, pick: () => undefined, drop: () => undefined, sending: {}, clash: {}, settle: () => undefined }
   const help: FieldHelp = { co: null, mates, today, lists, onList: () => undefined, extraOf: () => [], say: () => undefined }
 
   /** Lines made after the one named, or at the end; the last of them is written next. */

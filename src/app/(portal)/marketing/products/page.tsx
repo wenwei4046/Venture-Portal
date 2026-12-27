@@ -21,5 +21,5 @@ export default async function MarketingProductsPage({ searchParams }: { searchPa
   }
   const user = await requireAuth()
   const [board, packs, flows, book] = await Promise.all([readBoard(), readPacks(), readPackFlows(), readBillBook()])
-  return <ProductPage packs={packs} flows={flows} people={flowPeople(board)} cos={board.subs.filter(s => !s.client).map(s => ({ code: s.code, name: s.name }))} book={book} edit={!user.viewingAs} />
+  return <ProductPage packs={packs} flows={flows} people={flowPeople(board)} cos={board.subs.filter(s => !s.client && !s.closed).map(s => ({ code: s.code, name: s.name }))} book={book} edit={!user.viewingAs} />
 }

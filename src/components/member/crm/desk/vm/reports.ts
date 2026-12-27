@@ -10,6 +10,7 @@
 import type { CrmCustomer, CrmVisit } from "@/lib/member/crm-data";
 import { CRM_LOST_REASONS } from "@/lib/member/crm";
 import { sourceOf, SOURCE_PICKS } from "@/lib/member/crm-source";
+import { wonOf, type ClosedDays } from "../../shared/won";
 
 export type RpPeriod = "today" | "week" | "month" | "last" | "all" | "custom";
 /**
@@ -245,36 +246,42 @@ export interface OverviewAd extends OverviewFigs { key: string; name: string; ch
  * appointment is a visit not cancelled; a show-up a visit attended.
  */
 export function overviewReport(cs: CrmCustomer[], range: [number, number], adName: (c: CrmCustomer) => string, nameOf: (id: string) => string, statusOf: (c: CrmCustomer) => string,
-  visits: CrmVisit[] = [], ad: string = "all", now: Date = new Date()): { byAd: OverviewAd[]; byRep: OverviewPerson[] } {
+  visits: CrmVisit[] = [], ad: string = "all", now: Date = new Date(), closed?: ClosedDays): { byAd: OverviewAd[]; byRep: OverviewPerson[] } {
   const live = new Map<string, CrmVisit[]>();
   for (const v of visits) if (v.state !== "cancelled") live.set(v.customerId, [...(live.get(v.customerId) ?? []), v]);
   // v4 D6a: a lead from no ad is its channel's ("WhatsApp · no ad", "Messenger · no ad"), each its own row.
   const keyOf = (c: CrmCustomer) => c.adId || (c.channel ? `none:${c.channel}` : "none");
-  const leads = cs.filter(c => inRange(c.createdAt, range) && (ad === "all" || keyOf(c) === ad || (ad === "none" && !c.adId)));
+  const ofAd = cs.filter(c => ad === "all" || keyOf(c) === ad || (ad === "none" && !c.adId)), leads = ofAd.filter(c => inRange(c.createdAt, range));
+  // Won: IR's deals closed in the period, whenever they came in (shared/won.ts), else the leads now Won.
+  const deals = wonOf(ofAd, leads, closed, range[0], range[1]);
   const noAd = (c: CrmCustomer) => (c.channel === "whatsapp" ? "WhatsApp · no ad" : c.channel === "messenger" ? "Messenger · no ad" : "No ad");
   const adOf = (c: CrmCustomer) => (c.adId ? adName(c) : noAd(c));
-  const figs = (list: CrmCustomer[]): OverviewFigs => {
+  const figs = (list: CrmCustomer[], won: CrmCustomer[]): OverviewFigs => {
     const st: Record<string, number> = {};
     for (const c of list) { const s = statusOf(c); st[s] = (st[s] ?? 0) + 1; }
     return { n: list.length, avgMin: mean(list.flatMap(replyWaits)),
       appt: list.filter(c => live.has(c.id)).length, show: list.filter(c => (live.get(c.id) ?? []).some(v => v.state === "attended")).length,
-      won: list.filter(c => c.status === "won").length, lost: list.filter(c => c.status === "lost").length,
-      wonAmt: list.reduce((s, c) => s + (c.status === "won" && Number.isFinite(Number(c.wonAmount)) ? Number(c.wonAmount) : 0), 0),
+      won: won.length, lost: list.filter(c => c.status === "lost").length,
+      wonAmt: won.reduce((s, c) => s + (Number.isFinite(Number(c.wonAmount)) ? Number(c.wonAmount) : 0), 0),
       st, wa: list.filter(c => c.channel === "whatsapp").length, ms: list.filter(c => c.channel === "messenger").length,
       need: list.filter(c => needsReply(replyState(c, visits, now).kind)).length };
   };
   const customer = (c: CrmCustomer): OverviewCustomer => ({ id: c.id, name: c.name, status: statusOf(c), avgMin: mean(replyWaits(c)), ad: adOf(c), rep: c.assignedTo ? nameOf(c.assignedTo) : "Nobody yet", c });
-  const people = (list: CrmCustomer[]): OverviewPerson[] => {
-    const by = new Map<string, CrmCustomer[]>();
-    for (const c of list) { const k = c.assignedTo || ""; by.set(k, [...(by.get(k) ?? []), c]); }
-    return [...by].map(([id, mine]) => ({ id, name: id ? nameOf(id) : "Nobody yet", ...figs(mine),
-      customers: mine.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(customer) }))
+  // A person or an ad with a deal and no new lead has its row too; a person's customers are both, each once.
+  const group = (key: (c: CrmCustomer) => string, list: CrmCustomer[], won: CrmCustomer[]) => {
+    const by = new Map<string, { list: CrmCustomer[]; won: CrmCustomer[] }>();
+    const at = (k: string) => { const g = by.get(k) ?? { list: [], won: [] }; by.set(k, g); return g; };
+    for (const c of list) at(key(c)).list.push(c);
+    for (const c of won) at(key(c)).won.push(c);
+    return [...by];
+  };
+  const people = (list: CrmCustomer[], won: CrmCustomer[]): OverviewPerson[] => {
+    return group(c => c.assignedTo || "", list, won).map(([id, g]) => ({ id, name: id ? nameOf(id) : "Nobody yet", ...figs(g.list, g.won),
+      customers: [...new Set([...g.list, ...g.won])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(customer) }))
       .sort((a, b) => (!a.id ? 1 : !b.id ? -1 : b.n - a.n || a.name.localeCompare(b.name)));
   };
-  const byAdM = new Map<string, CrmCustomer[]>();
-  for (const c of leads) { const k = keyOf(c); byAdM.set(k, [...(byAdM.get(k) ?? []), c]); }
   const isNone = (k: string) => k.startsWith("none");
-  const byAd = [...byAdM].map(([key, list]) => ({ key, name: adOf(list[0]), channel: (list.some(c => c.channel === "whatsapp") ? "whatsapp" : "messenger") as OverviewAd["channel"], ...figs(list), people: people(list) }))
+  const byAd = group(keyOf, leads, deals).map(([key, { list, won }]) => ({ key, name: adOf(list[0] ?? won[0]), channel: ([...list, ...won].some(c => c.channel === "whatsapp") ? "whatsapp" : "messenger") as OverviewAd["channel"], ...figs(list, won), people: people(list, won) }))
     .sort((a, b) => (isNone(a.key) !== isNone(b.key) ? (isNone(a.key) ? 1 : -1) : b.n - a.n || a.name.localeCompare(b.name)));
-  return { byAd, byRep: people(leads) };
+  return { byAd, byRep: people(leads, deals) };
 }

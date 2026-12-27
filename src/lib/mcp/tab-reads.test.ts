@@ -40,12 +40,14 @@ describe('what each tab lets an AI read', () => {
     expect(claim.filter(id => scanned[id].some(n => n.startsWith('mkt_')))).toEqual([])
   })
 
-  // 27 Dec 2026: Performance's Overview leads whoever is no manager on to the posts, and so stood on Marketing's own tab too.
-  it('leaves what is spent and sold to the managers’ tab, though everybody in Marketing may open Performance', async () => {
+  // 27 Dec 2026: each page of Performance is taken off alone, so none of the others — nor the managers' tools — may read it back.
+  it.skipIf(process.env.AI_PAGES === 'write')('leaves what is spent and sold to Performance’s own boxes, page by page', async () => {
     const { TAB_READS } = await import('./tab-reads.generated')
+    const money = (names: readonly string[] = []) => names.filter(n => /^(report_(scope|read|erp_read|products_read)|mkt_perf_\w+)$/.test(n))
     for (const reads of [scanned, TAB_READS]) {
-      expect(reads['mkt.projects'].filter(n => /^report_|^mkt_perf_/.test(n))).toEqual([])
-      expect(reads['mkt.tracking']).toEqual(expect.arrayContaining(['report_erp_read', 'report_read', 'mkt_perf_goods']))
+      const by = Object.fromEntries(Object.keys(reads).filter(t => t.startsWith('mkt.')).map(t => [t, money(reads[t])]).filter(([, l]) => l.length))
+      expect(by).toEqual({ 'mkt.perf_overview': ['mkt_perf_outlets', 'report_erp_read'], 'mkt.perf_ads': ['mkt_perf_outlets', 'report_erp_read'], 'mkt.perf_products': ['mkt_perf_goods', 'report_erp_read'] })
+      expect(reads['mkt.perf_social']).toEqual(expect.arrayContaining(['mkt_board', 'mkt_contents_list']))
     }
   })
 

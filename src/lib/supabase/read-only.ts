@@ -122,6 +122,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_product_list', 'mkt_product',
   // Marketing's Performance › Products (mig 20261227120000): what the showrooms' visit logs say was bought, never by whom — STABLE.
   'mkt_perf_goods',
+  // …and its Overview and Ads (mig 20261227203000): the outlets' rows of some days, without a customer's name or number — STABLE.
+  'mkt_perf_outlets',
   // Marketing's Minutes Builder (mig 20261023235800): the minutes templates, their drafts and versions — STABLE.
   'mkt_minutes_templates',
   // Marketing's Product Builder (mig 20261023235900): the products, their prices and versions — STABLE.
@@ -168,7 +170,7 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   // The Tracking Dashboard (mig 20261227080000): everybody's figures and what is in hand — STABLE.
   'mkt_tracking',
   // Billing (migs 20261025121000, 20261227100000): what each company buys, by month; an outside client's billing details — STABLE.
-  'mkt_bill_book', 'mkt_client_bill',
+  'mkt_bill_book', 'mkt_client_bill', 'mkt_task_bill', 'mkt_sold_tasks',
   // What Finance's import would bring in (mig 20261026023000) — STABLE; the Invoice hub reads it.
   'mkt_bill_import_preview',
   // Share order (mig 20261021150100): a bill's share sheet, one's own requests, Comm Cal's Requests — all STABLE.

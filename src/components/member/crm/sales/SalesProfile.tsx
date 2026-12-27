@@ -17,7 +17,7 @@ export default function SalesProfile({ v }: { v: ProfileVM }) {
       {!!(v.profDeals) && (<Phone4aDeals v={v.deals} />)}
       {!!(v.teamOpen) && (<>
         <div onClick={v.closeTeam} style={{ position: "absolute", inset: "0", zIndex: "9", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" }}>
-          <div onClick={v.stopTeam} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 26px", display: "flex", flexDirection: "column", gap: "4px" }}>
+          <div onClick={v.stopTeam} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 26px", display: "flex", flexDirection: "column", gap: "4px" }}>
             <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
             </span>
             <h2 style={{ margin: "6px 0 2px", fontSize: "calc(20px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>View my team</h2>
@@ -42,7 +42,7 @@ export default function SalesProfile({ v }: { v: ProfileVM }) {
             <span onClick={v.markAll} style={{ flex: "none", fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }} className={H.hov6}>Mark all as read</span>
           </>)}
         </div>
-        <div style={{ display: "flex", padding: "4px", borderRadius: "22px", background: "var(--crm-field)" }}>{(v.nTabs).map((t, t_i) => (<span key={t_i} onClick={t.pick} style={{ flex: "1", height: "34px", borderRadius: "17px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "calc(14.13px * var(--rv-type, 1))", fontWeight: t.on ? "500" : "400", background: t.on ? "var(--crm-rust)" : "transparent", color: t.on ? "#fff" : "var(--crm-muted)", cursor: "pointer" }}>{t.label}<span style={{ fontVariantNumeric: "tabular-nums", color: t.on ? "var(--crm-rust-meta)" : "var(--crm-faint)" }}>{t.cnt}</span></span>))}</div>
+        <div style={{ display: "flex", padding: "4px", borderRadius: "22px", background: "var(--crm-field)" }}>{(v.nTabs).map((t, t_i) => (<span key={t_i} onClick={t.pick} style={{ flex: "1", height: "34px", borderRadius: "17px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "calc(14.13px * var(--rv-type, 1))", fontWeight: t.on ? "500" : "400", background: t.on ? "var(--crm-rust)" : "transparent", color: t.on ? "var(--crm-on)" : "var(--crm-muted)", cursor: "pointer" }}>{t.label}<span style={{ fontVariantNumeric: "tabular-nums", color: t.on ? "var(--crm-rust-meta)" : "var(--crm-faint)" }}>{t.cnt}</span></span>))}</div>
         {!!(v.nEmpty) && (<>
           <div style={{ padding: "40px 20px", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px", color: "var(--crm-muted)", textAlign: "center" }}>
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -56,9 +56,9 @@ export default function SalesProfile({ v }: { v: ProfileVM }) {
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             <span style={{ fontSize: "calc(13.04px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "0.12em", color: "var(--crm-faint)" }}>INVITATIONS</span>
             {(v.notifInv).map((n, n_i) => (<Fragment key={n_i}>
-              <section style={{ padding: "14px", borderRadius: "18px", background: "#fff", border: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column", gap: "12px" }}>
+              <section style={{ padding: "14px", borderRadius: "18px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column", gap: "12px" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  <span style={{ position: "relative", flex: "none", width: "44px", height: "44px", borderRadius: "50%", background: n.bg, color: n.c, display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "700" }}>{n.ini}<span style={{ position: "absolute", right: "-2px", bottom: "-2px", width: "20px", height: "20px", borderRadius: "50%", background: n.c, color: "#fff", border: "2px solid #fff", display: "grid", placeItems: "center" }}>
+                  <span style={{ position: "relative", flex: "none", width: "44px", height: "44px", borderRadius: "50%", background: n.bg, color: n.c, display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "700" }}>{n.ini}<span style={{ position: "absolute", right: "-2px", bottom: "-2px", width: "20px", height: "20px", borderRadius: "50%", background: n.c, color: "var(--crm-on)", border: "2px solid var(--crm-card)", display: "grid", placeItems: "center" }}>
                       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
                         <path d={n.icon}>
                         </path>
@@ -71,8 +71,8 @@ export default function SalesProfile({ v }: { v: ProfileVM }) {
                 </div>
                 {!!(n.pending) && (<>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-                    <span onClick={n.decline} style={{ height: "42px", boxSizing: "border-box", borderRadius: "21px", border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)", display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}>Decline</span>
-                    <span onClick={n.accept} style={{ height: "42px", borderRadius: "21px", background: "var(--crm-rust)", color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Accept</span>
+                    <span onClick={n.decline} style={{ height: "42px", boxSizing: "border-box", borderRadius: "21px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-ink)", display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}>Decline</span>
+                    <span onClick={n.accept} style={{ height: "42px", borderRadius: "21px", background: "var(--crm-rust)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Accept</span>
                   </div>
                 </>)}
                 {!!(n.done) && (<>
@@ -112,7 +112,7 @@ export default function SalesProfile({ v }: { v: ProfileVM }) {
       {!!(v.profQuick) && (<>
         <h1 style={{ margin: "0", fontSize: "calc(28px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.03em", lineHeight: "1.2" }}>Quick replies</h1>
         {(v.qrRows).map((q, q_i) => (<Fragment key={q_i}>
-          <section style={{ padding: "16px", borderRadius: "18px", background: "#fff", border: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column", gap: "12px" }}>
+          <section style={{ padding: "16px", borderRadius: "18px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column", gap: "12px" }}>
             <label style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
               <span style={{ fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "600", color: "var(--crm-muted)" }}>Shortcut</span>
               <input value={q.title} onChange={q.setTitle} placeholder="e.g. Price" style={{ height: "46px", boxSizing: "border-box", padding: "0 14px", border: "1px solid var(--crm-rule)", borderRadius: "14px", outline: "none", font: "inherit", fontSize: "calc(15px * var(--rv-type, 1))", color: "var(--crm-ink)", background: "var(--crm-page)", fontWeight: "650" }} />
@@ -125,7 +125,7 @@ export default function SalesProfile({ v }: { v: ProfileVM }) {
             <span onClick={q.remove} style={{ alignSelf: "flex-start", padding: "6px 2px", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", color: "var(--crm-oxblood)", cursor: "pointer" }}>Remove</span>
           </section>
         </Fragment>))}
-        <span onClick={v.qrRowAdd} style={{ height: "48px", boxSizing: "border-box", borderRadius: "24px", border: "1px dashed var(--crm-line)", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", background: "#fff" }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <span onClick={v.qrRowAdd} style={{ height: "48px", boxSizing: "border-box", borderRadius: "24px", border: "1px dashed var(--crm-line)", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", background: "var(--crm-card)" }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M12 5v14M5 12h14">
             </path>
           </svg>Add quick reply</span>

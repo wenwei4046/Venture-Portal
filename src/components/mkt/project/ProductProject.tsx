@@ -8,7 +8,7 @@ import {
   stepsOf, typedCampaign, whatsappUrl, type MinutesDoc, type MinutesEdit, type MinutesValue, type ProductProjectPage,
 } from '@/lib/marketing/project'
 import { picNames } from '@/lib/marketing/clients'
-import { ACCEPT_HOURS, workingHours } from '@/lib/marketing/board'
+import { ACCEPT_HOURS, everybody, workingHours } from '@/lib/marketing/board'
 import { newFromHref, ordinal, trailTime } from '@/lib/marketing/task'
 import type { AdsPage } from '@/lib/marketing/ads'
 import AdsReport from '../ads/AdsReport'
@@ -177,7 +177,7 @@ export default function ProductProject({ initial, can, ads = null }: {
   const halfway = bothWaiting(page)
   const live = { ...doc, vals: edit.vals }
   const pics = { name: edit.pic, whatsapp: edit.whatsapp, name2: edit.pic2, whatsapp2: edit.whatsapp2 }
-  const problems = sendProblems(live, pics, page.team)
+  const problems = sendProblems(live, pics, everybody(page))
   const tally = requiredTally(doc, edit.vals, pics)
   const complete = tally.done >= tally.total
   const status = productStatus(pr.status)
@@ -358,6 +358,7 @@ export default function ProductProject({ initial, can, ads = null }: {
                 track={pr.track}
                 title={pr.title}
                 team={page.team}
+                gone={page.gone}
                 me={can.edit ? page.me : null}
                 readOnly={readOnly}
                 onVal={setVal}

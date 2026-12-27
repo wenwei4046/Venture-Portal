@@ -19,8 +19,7 @@ import PortalPushAsk from '@/components/pwa/PortalPushAsk'
 import { writeCookie } from '@/lib/hr-view'
 import { LOOK_ZOOM, lookToCookie, PHONE_SIZES, phoneLook, type Look } from '@/lib/marketing/look'
 import { mayNewTask } from '@/lib/marketing/may'
-import { mktFinancePage, mktFramedPage, mktNavActive, mktNavRows, mktNewPage, mktOwnPage, mktTaskPage, mktTitle, type MktNavKey } from '@/lib/marketing/nav'
-import { NEW_TASK } from '@/lib/marketing/new-task-links'
+import { mktFinancePage, mktFramedPage, mktNavActive, mktNavRows, mktOwnPage, mktTitle, type MktNavKey } from '@/lib/marketing/nav'
 import { calledName, initialOf, personHue, titleWords } from '@/lib/marketing/shell'
 import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE } from '@/lib/marketing-view'
 import { appTabAt, appTabOf, appTabs, MKT_MORE, moreRows, type AppTab, type AppTabRow } from '@/lib/mkt-app/tabs'
@@ -28,21 +27,21 @@ import { canDo } from '@/lib/permission-actions'
 import BuddyHost from '../buddy/BuddyHost'
 import { useBuddies } from '../buddy/store'
 import NewCampaign from '../campaign/NewCampaign'
-import { openNewCampaign } from '../campaign/open-new'
-import Bar, { FrameProvider, WORK_LIST, type Frame } from '../frame/Bar'
+import Bar, { FrameProvider, type Frame } from '../frame/Bar'
 import { LogosProvider } from '../frame/CoMark'
-import { DropHost, type DropItem } from '../frame/Drop'
+import { DropHost } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { GroundProvider, Layer } from '../frame/Layer'
 import NewMinutes from '../minutes/NewMinutes'
-import { openNewMinutes } from '../minutes/open-new'
 import NewTaskHost from '../newtask/NewTaskHost'
+import { MAKE, NOTHING } from './make'
 import MktAccount, { type MktAccountWindow } from './MktAccount'
 import MktMenu from './MktMenu'
 import MktNotices from './MktNotices'
 import { groundStyle, MKT_GROUND, MktBare, MktCard } from './MktPage'
 import MktSettings, { type SettingsTab } from './MktSettings'
 import MktViewName from './MktViewName'
+import { useCame } from './useCame'
 import { useMktShell } from './useMktShell'
 import s from './shell.module.css'
 
@@ -59,18 +58,7 @@ import s from './shell.module.css'
 /** The builders' own pages: a canvas to the edge. */
 const BUILDER = /^\/marketing\/(workflows|products|minutes)\/[^/]+/
 
-/** What + makes, for whoever may open New Task: a link to it opens it in place (newtask/NewTaskHost.tsx). */
-const MAKE: readonly DropItem[] = [
-  { name: 'New Task', icon: 'task', href: NEW_TASK },
-  { name: 'New Minutes', icon: 'note', do: () => openNewMinutes() },
-  { name: 'New Campaign', icon: 'ads', do: () => openNewCampaign() },
-]
-
-const NOTHING: readonly DropItem[] = []
-
 type Panel = 'none' | 'menu' | 'me' | 'bell'
-type Came = Frame['came'] & { key: MktNavKey | null }
-const FROM_WORK: Came = { ...WORK_LIST, key: 'work' }
 
 /** What a page says it just did (`flash()`), over everything. */
 function Said() {
@@ -123,7 +111,7 @@ export default function MktShell({
     setPanel('none')
   }, [pathname, query])
 
-  const rows = useMemo(() => mktNavRows(navUser.tabs), [navUser.tabs])
+  const rows = useMemo(() => mktNavRows(navUser.tabs, user.tabs), [navUser.tabs, user.tabs])
   // +: Marketing · Create as New Task's page keeps it — never while viewing as somebody.
   const makes = useMemo(() => mayNewTask(user, navUser.tabs), [user, navUser.tabs])
   const make = makes ? MAKE : NOTHING
@@ -153,23 +141,7 @@ export default function MktShell({
   const role = me ? me.role || titleWords(me.title ?? '') || 'Marketing' : 'Marketing view'
 
   const { tabs, ...title } = mktTitle(pathname, search)
-  // The list a task is opened from: its ‹ leads back there, and that list's row stays lit. New Task is no list: one just made
-  // there leads back to where New Task was opened.
-  const [came, setCame] = useState<Came>(FROM_WORK)
-  // A task opened from a campaign, a campaign opened from a task: ‹ leads back through them, one by one.
-  const [trail, setTrail] = useState<readonly string[]>([])
-  const task = mktTaskPage(pathname)
-  useEffect(() => {
-    setTrail(l => {
-      if (!task) return l.length ? [] : l
-      const i = l.indexOf(pathname)
-      return i < 0 ? [...l, pathname] : l.slice(0, i + 1)
-    })
-  }, [task, pathname])
-  const before = task ? trail.at(-2) : undefined
-  useEffect(() => {
-    if (!task && !mktNewPage(pathname)) setCame({ href: `${pathname}${query ? `?${query}` : ''}`, label: title.title, key: mktNavActive(pathname, new URLSearchParams(query)) })
-  }, [task, pathname, query, title.title])
+  const { task, key: cameKey, came } = useCame(pathname, query)
   // A company's own page is called by its name.
   const company = /^\/marketing\/subsidiaries\/([^/]+)$/.exec(pathname)?.[1]
   const called = company ? shell?.subs.find(x => x.code === decodeURIComponent(company).toUpperCase())?.name : null
@@ -230,17 +202,17 @@ export default function MktShell({
       // The app has its + among the tabs.
       make: tab ? NOTHING : make,
       bell: { fresh, open: panel === 'bell', press: () => setPanel(p => (p === 'bell' ? 'none' : 'bell')) },
-      came: before ? { ...came, href: before, says: 'Back' } : came,
+      came,
       app,
     }),
-    [phone, tab, make, fresh, panel, came, before, app],
+    [phone, tab, make, fresh, panel, came, app],
   )
   const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look), zoom: LOOK_ZOOM[look.size] }), [look])
   // A logo given in the Library is drawn wherever that company is.
   const logos = useMemo(() => (shell?.subs ?? []).filter(x => x.logo), [shell])
   /** What the app's More shows of the person. */
   const mine = useMemo<AppOwn | null>(() => (phone ? {
-    rows: moreRows(navUser.tabs), counts: shell?.counts ?? null, me: { name, role, letter: initialOf(first), hue: personHue(me?.id ?? user.id) }, personal,
+    rows: moreRows(navUser.tabs, user.tabs), counts: shell?.counts ?? null, me: { name, role, letter: initialOf(first), hue: personHue(me?.id ?? user.id) }, personal,
     today: personal ? now : null, openMe, memos: memo.count, openMemos: () => memo.open(), buddies: mayBuddies ? (pets?.on ? pets.who : []) : null, openBuddies: () => toBuddies('who'),
     openLook: () => setSettings({ on: 'look' }), openWindow: setWin, view: <MktViewName user={user} />, looking: !!user.viewingAs,
   } : null), [phone, navUser.tabs, shell, name, role, first, me?.id, user, personal, now, openMe, memo, mayBuddies, pets, toBuddies])
@@ -255,7 +227,7 @@ export default function MktShell({
               {panel === 'menu' ? <div className={s.dim} onClick={close} aria-hidden="true" /> : null}
               <MktMenu
                 rows={rows}
-                active={pending ?? (task ? came.key : mktNavActive(pathname, search))}
+                active={pending ?? (task ? cameKey : mktNavActive(pathname, search))}
                 counts={shell?.counts ?? null}
                 folded={folded}
                 onFold={fold}

@@ -199,8 +199,8 @@ export function frameVM(ctx: DeskCtx) {
     dragCp: edgeDrag(set, "ibCpW", ibCpW, -1, 240, ibCpDock ? Math.min(520, ibCpW + ibSpare) : 520),
     resetList: () => patch({ ibListW: null }), resetInfo: () => patch({ ibInfoW: null }), resetCp: () => patch({ ibCpW: null }),
     ibCpOpen: ibOn && ibCpOpen, ibCpClosed: ibOn && !ibCpDock,
-    ibCpStyle: (ibCpDock ? { position: "relative", flex: `0 0 ${ibCpW}px`, width: ibCpW, boxSizing: "border-box", background: "#fff", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column", minHeight: 0 }
-      : { position: "absolute", top: 0, right: ibInfoW + 44, bottom: 0, width: ibCpW, boxSizing: "border-box", background: "#fff", borderLeft: "1px solid var(--crm-rule)", boxShadow: "-16px 0 40px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", zIndex: 4 }) as CSSProperties,
+    ibCpStyle: (ibCpDock ? { position: "relative", flex: `0 0 ${ibCpW}px`, width: ibCpW, boxSizing: "border-box", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column", minHeight: 0 }
+      : { position: "absolute", top: 0, right: ibInfoW + 44, bottom: 0, width: ibCpW, boxSizing: "border-box", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", boxShadow: "-16px 0 40px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", zIndex: 4 }) as CSSProperties,
     ibCpToggle: () => patch({ ibCp: !ui.ibCp, ...(!ui.ibCp && !BOTH ? { ibInfoShut: true } : {}) }),
     // Every pane and editor is dragged to size; a double-click gives it back (v2).
     sheetW, dragSheet: edgeDrag(set, "sheetW", sheetW, -1, 360, W1440 ? 760 : 620), resetSheet: () => patch({ sheetW: null }),

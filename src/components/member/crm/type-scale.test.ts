@@ -59,6 +59,6 @@ describe("the CRM's type scale", () => {
   it("scales the CRM's own stylesheet too", () => {
     const sizes = [...read("crm.module.css").matchAll(/font-size:\s*([^;}]+)/g)].map(m => m[1].trim()).filter(v => v !== "inherit");
     expect(sizes.length).toBeGreaterThan(0);
-    expect(sizes.filter(v => !/^calc\(\d*\.?\d+px \* var\(--rv-type, 1\)\)$/.test(v))).toEqual([]);
+    expect(sizes.filter(v => !/^calc\(\d*\.?\d+px \* var\(--rv-type, 1\)\)( !important)?$/.test(v))).toEqual([]);
   });
 });

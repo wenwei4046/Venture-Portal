@@ -17,6 +17,7 @@
  *   prototype's list does by its fixed numbers.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { useIrSimple } from "../shared/ir-simple";
 import SalesComposer from "./SalesComposer";
 import { BOX_MAX, BOX_MIN, HOLD_HINT, PANEL_H, composerVM, dropLast, flash, focusBox, togglePanel, type ComposerIn, type ComposerPanel } from "./vm/composer";
 
@@ -44,6 +45,7 @@ const isField = (el: Element | null): el is HTMLElement =>
   !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || (el as HTMLElement).isContentEditable);
 
 export default function ChatComposer({ v }: { v: ComposerIn }) {
+  const simple = useIrSimple();
   const taRef = useRef<HTMLTextAreaElement>(null);
   const trashRef = useRef<HTMLSpanElement>(null);
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -358,7 +360,7 @@ export default function ChatComposer({ v }: { v: ComposerIn }) {
   const p = composerVM(v, {
     taH, panelH: Math.round(capH != null ? Math.min(base, capH) : base), slide, taRef, trashRef, shown,
     focusBox: onFocusBox, blurBox: onBlurBox, swap, mainDown, recTap, recCancel, delKey,
-  });
+  }, simple);
   return (<>
     {/* Where this composer is in the chat (the stack and the screen are found from it). */}
     <span ref={anchorRef} hidden />

@@ -5,10 +5,11 @@ import { requirePage, requirePermission } from '@/lib/auth'
 import { MKT_SPACE_COOKIE } from '@/lib/marketing-view'
 import { readWindow } from '@/lib/marketing/calendar'
 import { minutesPicks } from '@/lib/marketing/minutes-list'
+import { HELP } from '@/lib/marketing/help'
 import { readBoard, readCampaigns, readLobby, readMinutesList, readSpaceWork } from '@/lib/marketing/server'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import { NO_WORK, pressedMost, spaceTasks } from '@/lib/marketing/space-tasks'
-import { mktMates } from '@/lib/marketing/work-list'
+import { goneMates, mktMates } from '@/lib/marketing/work-list'
 import { officeToday } from '@/lib/office-time'
 import { canDo } from '@/lib/permission-actions'
 import { startRead } from '@/lib/start-read'
@@ -53,6 +54,7 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
     if (most && most !== work.staff) work = (await readSpaceWork(most, read.from)) ?? work
   }
   const id = (acts ? board.me : board.team.find(p => p.user === user.id)?.id) ?? ''
+  const mates = mktMates(board)
   const who = work.staff ?? ''
   const pets = (await lobby).find(x => x.staff === who)?.buddies
   return (
@@ -61,12 +63,15 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
       at={now.toISOString()}
       who={who}
       tasks={spaceTasks(board, work, { me: id, own: edit || create, manage }, now)}
-      mates={mktMates(board)}
+      mates={mates}
+      former={goneMates(board)}
       camps={(await camps).rows}
       minutes={minutesPicks((await minutes).rows)}
       can={{ create, link: edit || create }}
       viewer={{ id, edit, manage }}
       picks={picks}
+      approveFor={work.approveFor}
+      as={user.viewingAs && who === id ? mates.find(m => m.id === id)?.name ?? calledName(user.viewingAs.name) : null}
       self={id && !board.team.some(p => p.id === id) ? { id, name: calledName((user.name ?? '').split(/\s+/)[0]) || 'Me', hue: personHue(id), login: true } : null}
       month={month}
       read={read}
@@ -77,8 +82,8 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
 }
 
 /** My Space — Marketing's first page (Marketing View v2, 2026-12-27 — notes 02 and 03): what one person has a part in, by
- * status or by week, `?who=<staff>` a manager's look at somebody else's, `?month=YYYY-MM` a month further than the eight
- * ahead; and its Home, `?home=1`: `?home=park` the park with everybody (where it opens off Marketing's roster: one's own is
+ * status or by week, `?who=<staff>` a manager's look at somebody else's — `?for=<staff>` at work in it for them —, `?month=YYYY-MM`
+ * a month further than the eight ahead; and its Home, `?home=1`: `?home=park` the park with everybody (where it opens off Marketing's roster: one's own is
  * `?home=mine` then), `?visit=<staff>` a colleague's, `?chat=<staff>` one's chat with them. */
 export default async function MarketingMySpacePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requirePage('/marketing')
@@ -88,5 +93,5 @@ export default async function MarketingMySpacePage({ searchParams }: { searchPar
   const visit = staffOf(sp.visit)
   const chat = staffOf(sp.chat)
   if (visit || chat || sp.home === '1' || sp.home === 'park' || sp.home === 'mine') return homePage(user, visit, chat)
-  return lanesPage(user, staffOf(sp.who), monthOf(sp.month))
+  return lanesPage(user, staffOf(sp.who) ?? staffOf(sp[HELP]), monthOf(sp.month))
 }

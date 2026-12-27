@@ -15,7 +15,7 @@ export function ViewAsList({ people, pick, current, style }: { people: ViewAsPer
   // By title, in the order they first come (the Director, then each leader's line).
   const groups = list.reduce<[string, ViewAsPerson[]][]>((g, p) => { const at = g.find(x => x[0] === p.title); if (at) at[1].push(p); else g.push([p.title, [p]]); return g; }, []);
   return (
-    <div role="dialog" aria-label="View as a team member" style={{ width: "300px", maxHeight: "440px", display: "flex", flexDirection: "column", boxSizing: "border-box", background: "#fff", borderRadius: "12px", boxShadow: "0 16px 40px rgba(42,22,12,.2)", overflow: "hidden", ...style }}>
+    <div role="dialog" aria-label="View as a team member" style={{ width: "300px", maxHeight: "440px", display: "flex", flexDirection: "column", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "12px", boxShadow: "0 16px 40px rgba(42,22,12,.2)", overflow: "hidden", ...style }}>
       <div style={{ flex: "none", padding: "12px 12px 8px", borderBottom: "1px solid var(--crm-rule-soft)" }}>
         <div style={{ font: "600 13px Inter, sans-serif", color: "var(--crm-ink)", marginBottom: "8px" }}>View as a team member</div>
         <label style={{ display: "flex", alignItems: "center", gap: "8px", height: "34px", padding: "0 10px", borderRadius: "8px", background: "var(--crm-field)", color: "var(--crm-faint)" }}>

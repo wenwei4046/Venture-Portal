@@ -134,7 +134,7 @@
   border-radius: 50%;
   border: 1.5px solid var(--rv-handle);
   background: var(--rv-white);
-  color: var(--rv-white);
+  color: var(--rv-on);
   display: grid;
   place-items: center;
 }
@@ -148,3 +148,6 @@
 .answer { font-size: calc(12px * var(--rv-type)); font-weight: 650; border-radius: 8px; padding: 3px 8px; white-space: nowrap; }
 .actions { display: flex; flex-direction: column; gap: 10px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* ── IR'S OWN LOOK (2026-12-27, app/look.ts): light figures, quiet titles, round buttons, cards with no line ── */
+:global([data-rv-look="ir"]) .title { font-weight: 600; letter-spacing: -.02em; }

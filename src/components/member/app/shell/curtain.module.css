@@ -100,3 +100,6 @@
 @media (prefers-reduced-motion: reduce) {
   .dot { animation: none; }
 }
+
+/* ── IR'S OWN LOOK (2026-12-27, app/look.ts): light figures, quiet titles, round buttons, cards with no line ── */
+:global([data-rv-look="ir"]) .roll { font-weight: 300; letter-spacing: -.045em; }

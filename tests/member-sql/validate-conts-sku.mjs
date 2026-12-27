@@ -32,8 +32,10 @@ const byHand = await readFile(new URL('../../supabase/migrations/20261224173000_
 const photos = await readFile(new URL('../../supabase/migrations/20261224150000_ir_conts_sku_photos.sql', import.meta.url), 'utf8')
 const modular = await readFile(new URL('../../supabase/migrations/20261226233000_ir_conts_modular.sql', import.meta.url), 'utf8')
 const itemSku = await readFile(new URL('../../supabase/migrations/20261227200000_ir_conts_item_sku.sql', import.meta.url), 'utf8')
+const ownWords = await readFile(new URL('../../supabase/migrations/20261228001500_ir_conts_sku_words.sql', import.meta.url), 'utf8')
+const itemCategory = await readFile(new URL('../../supabase/migrations/20261228010000_ir_conts_item_category.sql', import.meta.url), 'utf8')
 const itemPhoto = await readFile(new URL('../../supabase/migrations/20261227233000_ir_conts_item_photo.sql', import.meta.url), 'utf8')
-for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos, byHand, byHand, modular, modular, itemSku, itemSku, itemPhoto, itemPhoto]) await db.exec(m)
+for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos, byHand, byHand, modular, modular, itemSku, itemSku, itemPhoto, itemPhoto, ownWords, ownWords, itemCategory, itemCategory]) await db.exec(m)
 // The live database refuses an API call's UPDATE without a WHERE (safeupdate); PGlite does not, so the functions' text is read.
 const bodies = (await db.query("select proname, prosrc from pg_proc where proname like 'conts\\_%'")).rows
 check(bodies.flatMap(b => b.prosrc.split(';').filter(t => /^\s*(?:--.*\s+)*(update|delete)\s/i.test(t) && !/\swhere\s/i.test(t)).map(() => b.proname)), [], 'every update names its rows')
@@ -196,15 +198,19 @@ check((await row('A1')).photo_url, 'https://erp.example/p.webp', "taken off: the
 
 // ── Add item, by hand ──
 const save = (item, isNew) => one('select conts_sku_own_save($1, $2)', [JSON.stringify(item), isNew])
-const shelf = { code: '', name: 'Shelf', description: 'Oak', category: 'Walls', uom: 'PCS' }
+const shelf = { code: '', name: 'Shelf', description: 'Oak', category: 'sofa', uom: 'PCS' }
 check([await save({ ...shelf, price: 88.5, on: true }, true), await save({ ...shelf, name: 'Rack', price: null, on: true }, true)], ['IR-0001', 'IR-0002'], 'a blank code is the next number')
-check((({ name, price, is_on, own, offered, erp_group, category }) => [name, price, is_on, own, offered, erp_group, category])(await row('IR-0001')), ['Shelf', 88.5, true, true, true, 'Price list', 'Walls'], 'on the quote at its price')
+check((({ name, price, is_on, own, offered, erp_group, category }) => [name, price, is_on, own, offered, erp_group, category])(await row('IR-0001')), ['Shelf', 88.5, true, true, true, 'FURNITURE', 'Sofa'], "on the quote at its price, under the ERP's category")
 check((await one('select conts_sku_overview()')).unpriced, ['Rack'], 'one with no price is named')
 check(await save({ ...shelf, code: 'my-shelf 2' }, true), 'MY-SHELF 2', 'its own code, in capitals')
-for (const [over, isNew, why, what] of [[{ code: 'a1' }, true, /already on the list/, 'a code in use'], [{ code: 'A;B' }, true, /letters, numbers/, 'a code of odd signs'], [{ name: ' ' }, true, /a name/, 'no name'], [{ category: '' }, true, /a category/, 'no category'], [{ price: 0 }, true, /above 0/, 'a price of 0'], [{ code: 'A1' }, false, /is an ERP SKU/, 'changing an ERP SKU']])
+for (const [over, isNew, why, what] of [[{ code: 'a1' }, true, /already on the list/, 'a code in use'], [{ code: 'A;B' }, true, /letters, numbers/, 'a code of odd signs'], [{ name: ' ' }, true, /a name/, 'no name'], [{ category: '' }, true, /a category/, 'no category'], [{ category: 'Walls' }, true, /no category Walls/, "a category the ERP has not"], [{ price: 0 }, true, /above 0/, 'a price of 0'], [{ code: 'A1' }, false, /is an ERP SKU/, 'changing an ERP SKU']])
   await reject('select conts_sku_own_save($1, $2)', [JSON.stringify({ ...shelf, ...over }), isNew], why, what)
-await set(['IR-0001'], { category: 'Typed' }); await save({ ...shelf, code: 'IR-0001', name: 'Wall shelf', category: 'Shelves' }, false)
-check((({ name, price, category }) => [name, price, category])(await row('IR-0001')), ['Wall shelf', 88.5, 'Shelves'], 'changed words, the same price')
+await set(['IR-0001'], { category: 'Typed' }); await save({ ...shelf, code: 'IR-0001', name: 'Wall shelf', category: 'Sofa' }, false)
+check((({ name, price, category }) => [name, price, category])(await row('IR-0001')), ['Wall shelf', 88.5, 'Sofa'], 'changed words, the same price')
+await save({ ...shelf, code: 'OWN-2', name: 'PARTITION DOOR', category: 'Walls' }, false)
+check([(await row('OWN-2')).category, (await row('OWN-2')).erp_group], ['Walls', 'Price list'], 'one filed elsewhere before keeps its place until it is moved')
+await save({ ...shelf, code: 'OWN-2', name: 'PARTITION DOOR' }, false)
+check((await one('select conts_sku_overview()')).groups.some(g => g.key === 'Price list'), false, 'and with nothing left in it, Price list is gone')
 await reject('select conts_sku_own_remove($1)', ['A1'], /Only items added here/, 'an ERP SKU is not deleted')
 await one('select conts_sku_own_remove($1)', ['IR-0001'])
 check(await total({ q: 'IR-0001' }), 0, 'deleted')
@@ -216,6 +222,7 @@ await reject('select conts_sku_own_remove($1)', ['IR-0002'], /Only somebody who 
 // ── Modular: the items as cards, under the ERP's categories ──
 await reject('select conts_sku_board($1)', ['{}'], /not open/, 'sales read no board')
 await as(EDITOR)
+for (const code of ['IR-0002', 'MY-SHELF 2', 'OWN-2']) await one('select conts_sku_own_remove($1)', [code])
 await sync([sku('C1', 10, { model: 'CH', modelName: 'Chair' }), sku('C2', 20, { model: 'CH', modelName: 'Chair' }), sku('C3', 30, { model: 'TB', subCategory: 'Table', subSort: 5 }), sku('D1', 40, { model: '', group: 'LIGHTING', groupSort: 20, subCategory: 'Lamp' }), sku('CH', 50, { model: '' })])
 await q("select conts_sku_set(null, '{}', '{\"on\":false}')")
 const board = async (p, ...page) => one(`select conts_sku_board($1${page.map((_, i) => `, $${i + 2}`).join('')})`, [JSON.stringify(p), ...page])
@@ -235,9 +242,10 @@ check([p1.total === p2.total, [...p1.cards, ...p2.cards].map(x => x.key), p1.sec
 check(JSON.stringify(await board({})).includes('HIN LIM'), false, 'no supplier on it')
 
 // ── IR's own items sold as one ERP SKU ──
-await sync([sku('RN-PAINTING', 0, { name: 'Works - Painting', model: '' }), sku('RN-OLD', 0, { active: false, model: '' }), sku('C1', 10), sku('C2', 20)])
-const paint = { code: '', name: 'Painting- Living Sofa', description: 'One Colour', category: 'Walls', uom: '', erpSku: ' rn-painting ' }
-const P1 = await save({ ...paint, price: 500, on: true }, true), P2 = await save({ ...paint, name: 'Whole Painting', price: 1000, on: true }, true)
+await sync([sku('RN-PAINTING', 0, { name: 'Works - Painting', model: '', group: 'WORKS', groupSort: 5, subCategory: 'Painting', subSort: 90 }), sku('RN-OLD', 0, { active: false, model: '' }), sku('C1', 10), sku('C2', 20)])
+const paint = { code: '', name: 'Painting- Living Sofa', description: 'One Colour', category: 'Sofa', uom: '', erpSku: ' rn-painting ' }
+const P1 = await save({ ...paint, price: 500, on: true }, true), P2 = await save({ ...paint, category: '', name: 'Whole Painting', price: 1000, on: true }, true)
+check([P1, P2].length && await Promise.all([row(P1), row(P2)]).then(x => x.map(r => [r.erp_group, r.category])), [['WORKS', 'Painting'], ['WORKS', 'Painting']], "filed with the SKU, whatever was typed")
 const quoted = async () => (await one('select conts_sku_for_quote()')).filter(x => [P1, P2].includes(x.code)).map(x => [x.name, x.price, x.erp ?? null])
 const works = { code: 'RN-PAINTING', name: 'Works - Painting' }
 check(await quoted(), [['Painting- Living Sofa', 500, works], ['Whole Painting', 1000, works]], 'two items, two prices, one SKU')
@@ -253,7 +261,7 @@ check([(await row(P1)).erp_sku_ok, (await quoted())[0]], [false, ['Painting- Sof
 await save({ ...paint, code: P1, name: 'Sofa wall', erpSku: 'RN-PAINTING' }, false)
 check((await row(P1)).name, 'Sofa wall', 'and its words can still be changed')
 await save({ ...paint, code: P1, erpSku: '' }, false)
-check((await row(P1)).erp_sku, '', 'taken off')
+check([(await row(P1)).erp_sku, (await row(P1)).category], ['', 'Sofa'], 'taken off: the category typed')
 
 // ── and shown with that SKU's photo ──
 const ERP_PIC = 'https://erp.example/paint.webp', shows = async code => [(await row(code)).photo_url, (await row(code)).own_photo]
@@ -266,5 +274,25 @@ await set([P2], { photo: null })
 check(await shows(P2), [ERP_PIC, null], "taken off: the SKU's again")
 await save({ ...paint, code: P2, name: 'Whole Painting', erpSku: 'C1' }, false)
 check(await shows(P2), [null, null], 'another SKU, its photo: here none')
+
+// ── IR's own words for an ERP SKU ──
+const paintErp = desc => [sku('RN-PAINTING', 9, { name: 'Works - Painting', description: desc, model: '' }), sku('RN-OLD', 0, { active: false, model: '' }), sku('C1', 10), sku('C2', 20)]
+const RN = 'RN-PAINTING', said = async () => { const r = await row(RN); return [r.name, r.description, r.own_name, r.own_description, r.erp_name] }
+const forQuote = async () => { const x = (await one('select conts_sku_for_quote()')).find(y => y.code === RN); return [x.name, x.description, x.said ?? null, x.erp ?? null] }
+await sync(paintErp('Supplier 300-T'))
+await set([RN], { on: true })
+check([await said(), await forQuote()], [['Works - Painting', 'Supplier 300-T', null, null, 'Works - Painting'], ['Works - Painting', 'Supplier 300-T', null, null]], "the ERP's until one is typed")
+await set([RN], { name: ' Wall painting ', description: ' Two coats ' })
+check([await said(), await forQuote()], [['Wall painting', 'Two coats', 'Wall painting', 'Two coats', 'Works - Painting'], ['Wall painting', 'Two coats', true, { code: RN, name: 'Works - Painting' }]], "IR's go first, and the quote knows the ERP's name")
+await sync(paintErp('Supplier 301-T'))
+await set([RN], { on: true })
+check(await said(), ['Wall painting', 'Two coats', 'Wall painting', 'Two coats', 'Works - Painting'], 'kept by a sync and by a switch')
+check([(await one('select conts_sku_page($1)', [JSON.stringify({ q: 'wall painting' })])).total > 0, (await one('select conts_sku_page($1)', [JSON.stringify({ q: 'works - painting 301-t' })])).total], [true, 1], 'found by either')
+await set([RN], { name: 'Works - Painting', description: '' })
+check([await said(), (await row(RN)).is_on], [['Works - Painting', 'Supplier 301-T', null, null, 'Works - Painting'], true], "the ERP's name typed, or a blank: the ERP's again, its switch left")
+await reject('select conts_sku_set($1, null, $2)', [['C1', 'C2'], JSON.stringify({ name: 'Same' })], /one SKU at a time/, 'never one name on many')
+await reject('select conts_sku_set(null, $1, $2)', ['{}', JSON.stringify({ description: 'Same' })], /one SKU at a time/, 'nor on all found')
+await reject('select conts_sku_set($1, null, $2)', [[P1], JSON.stringify({ name: 'X' })], /own/, "an item of IR's own is changed in its own window")
+await reject('select conts_sku_set($1, null, $2)', [['C1'], JSON.stringify({ name: 'x'.repeat(201) })], /at most 200/, 'too long')
 
 console.log(`conts sku: ${checks} checks passed`)
