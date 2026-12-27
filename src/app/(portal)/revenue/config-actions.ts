@@ -142,9 +142,10 @@ export async function createSubDepartment(formData: FormData) {
   }
 
   // The sidebar lists sub-departments, and it is rendered by the portal layout
-  // on every page — so a new one has to invalidate the whole shell, not just
-  // /revenue, or it stays missing until the next hard load.
-  revalidatePath('/', 'layout')
+  // on every page. Any path does for that: an action that revalidates one has the
+  // browser let go of every page it holds, and the server keeps none of them.
+  // '/' would also let go of what every page keeps of Meta, its last whole
+  // answers with it (lib/report/meta-kept.ts, 2026-12-27).
   refresh()
   return { slug }
 }

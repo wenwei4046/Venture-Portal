@@ -16,16 +16,42 @@ function cronClient(): SupabaseClient {
   }) as unknown as SupabaseClient
 }
 
+/** The secret those calls prove themselves with; null where this server has none. */
+async function serverSecret(): Promise<string | null> {
+  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim()
+  return privateKey ? outboxSecret(privateKey) : null
+}
+
+interface SheetBranch { id: string; sheetUrl: string; outlets: { id: string; name: string }[] }
+
+/**
+ * Each Google Sheet branch's link, for this server alone (2026-12-27): whoever holds one reads the names in the showroom's
+ * sheet, so Marketing's Performance is given none (`mkt_perf_outlets`) — and the server, which counts a showroom's ad spend and
+ * inquiries from its sheet (live-spend.ts), asks as the sync above does. Not answered: the sheets are then not read, as when
+ * Google does not answer.
+ */
+export async function sheetLinks(opts: { client?: SupabaseClient; secret?: string } = {}): Promise<Record<string, string>> {
+  try {
+    const secret = opts.secret ?? (await serverSecret())
+    if (!secret) return {}
+    const { data, error } = await (opts.client ?? cronClient()).rpc('report_sheet_due', { p_secret: secret })
+    if (error) throw new Error(error.message)
+    return Object.fromEntries((data as SheetBranch[]).map((b) => [b.id, b.sheetUrl]))
+  } catch (e) {
+    console.error('The showrooms’ sheet links were not read', e instanceof Error ? e.message : e)
+    return {}
+  }
+}
+
 export interface SheetSyncLine { branch: string; ok: boolean; added?: number; updated?: number; unchanged?: number; failed?: number; reason?: string }
 
 export async function syncAllSheets(opts: { client?: SupabaseClient; fetcher?: typeof fetch; secret?: string } = {}): Promise<SheetSyncLine[] | null> {
-  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim()
-  if (!opts.secret && !privateKey) return null
-  const secret = opts.secret ?? (await outboxSecret(privateKey!))
+  const secret = opts.secret ?? (await serverSecret())
+  if (!secret) return null
   const db = opts.client ?? cronClient()
   const due = await db.rpc('report_sheet_due', { p_secret: secret })
   if (due.error) throw new Error('report_sheet_due: ' + due.error.message)
-  const branches = (Array.isArray(due.data) ? due.data : []) as { id: string; sheetUrl: string; outlets: { id: string; name: string }[] }[]
+  const branches = (Array.isArray(due.data) ? due.data : []) as SheetBranch[]
   // One after the other: two sheets at a time would only race for the same minute.
   const out: SheetSyncLine[] = []
   for (const b of branches) {

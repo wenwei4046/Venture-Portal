@@ -702,8 +702,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Marketing's products (mig 20261227110000): a company's list and series, one product whole — Marketing · View; a story, a spec,
   // photos and homes written, a product put in a series, one typed here taken off, a series and the names on offer — Edit.
   'mkt_product_list', 'mkt_product', 'mkt_product_save', 'mkt_product_put', 'mkt_product_drop', 'mkt_product_series_save', 'mkt_product_series_drop', 'mkt_product_name',
-  // Performance › Products (mig 20261227120000): what sells, for the managers — it asks Marketing · Manage itself.
-  'mkt_perf_goods',
+  // Performance (migs 20261227120000, 20261227203000): what sells; the outlets' rows without a customer's name or number — each asks
+  // Marketing · View and its own pages' boxes itself.
+  'mkt_perf_goods', 'mkt_perf_outlets',
   // A task's posts (mig 20261025151000): marked posted, or the mark taken back, by its owner or Marketing · Manage.
   'mkt_post_mark', 'mkt_post_unmark',
   // Share order (mig 20261021150100): a bill's share sheet, a request sent and withdrawn by the salesperson on the bill
@@ -772,7 +773,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // (Reconciliation · Edit), posting and undoing depreciation (Reconciliation · Create).
   'fa_read', 'fa_save_class', 'fa_save_asset', 'fa_post', 'fa_undo_from',
   // The Sales & Marketing Report (mig 20261210200000): who reads which branch, the report's data (the CRM's View at
-  // All, Marketing · View, a showroom's ticked outlets, a CRM brand's leaders), a branch kept (CRM · Manage at All).
+  // All, Marketing · View with Performance's three pages of money — 20261227203000 —, a showroom's ticked outlets, a CRM
+  // brand's leaders), a branch kept (CRM · Manage at All).
   'report_scope', 'report_read', 'report_erp_read', 'report_products_read', 'report_save_branch', 'report_sheet_due', 'report_sheet_save',
 ])
 
