@@ -230,6 +230,8 @@ check(own.story, {
 }, 'in the POS’s own shape, word for word')
 check([own.series, own.spec, own.modelName, own.category, Object.keys(own).sort()], [null, [], '2392', 'Sofa', ['category', 'modelId', 'modelName', 'rev', 'series', 'spec', 'stamp', 'story', 'updatedAt']], 'its series stays the POS’s: nobody published it here')
 check(await peek1(`SELECT public.mkt_product_plain($1::jsonb) = s.content FROM public.pos_product_stories s WHERE s.model_erp_id = $2`, [JSON.stringify(own.story), K.sofa]), true, 'there and back it is the same story')
+const sample = JSON.parse(await readFile(new URL('./pos-story.json', import.meta.url), 'utf8'))
+check(await peek1('SELECT public.mkt_product_plain($1::jsonb)', [JSON.stringify(sample.content)]), sample.kept, 'and kept here as the receiver keeps one of the POS’s (src/lib/pos-sync/stories.test.ts)')
 check([(await ask()).version, (await ask()).version, (await feed()).reads_since], [look.version, look.version, null], 'asked again it is the same; and looking turns nothing')
 // One nobody published goes with the series it was put in here, and with nothing else; one nobody touched is not named.
 check([of(look, K.aria).series, of(look, K.aria).spec, of(look, K.aria).story, of(look, K.aria).stamp[0], of(look, K.off), of(look, K.akka)], [2, [], null, 's', undefined, undefined], 'a draft: its series, and not a word of it; one that is where the POS has it again is not named')

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calledName, foldNotices, mktNoticesFromRow, mktSearchFromRow, mktShellFromRow, noticeAge, noticeWords, titleWords } from './shell'
+import { calledName, foldNotices, mktNoticesFromRow, mktSearchFromRow, mktShellFromRow, noticeAge, noticeWords, titleWords, type MktNotice } from './shell'
 import { DEFAULT_LOOK, lookFromCookie, lookToCookie, lookWords } from './look'
 import { mktFinancePage, mktFramedPage, mktNavActive, mktNavRows, mktNewPage, mktOwnPage, mktTaskPage, mktTitle } from './nav'
 import { isMarketingView } from '../marketing-view'
@@ -117,11 +117,14 @@ describe("Marketing's shell", () => {
 
   // The bell in the design's words: who, what they did, what it is about — no emoji, no Track ID.
   it('says a notice as who did what, or by its sign when nobody is named', () => {
-    const say = (title: string, body = '', type: string | null = null, refKind: 'mkt_project' | 'payment_request' | 'mkt_quote' = 'mkt_project') => noticeWords({ title, body, type, refKind })
+    const say = (title: string, body = '', type: string | null = null, refKind: MktNotice['refKind'] = 'mkt_project') => noticeWords({ title, body, type, refKind })
     expect(say('JOSIAH submitted First draft v1 for your approval', 'TSK-CAR-2612-001 · Testing 1', 'review')).toMatchObject({ who: 'Josiah', did: 'submitted First draft v1 for your approval', what: 'Testing 1', icon: 'stamp' })
     expect(say('Kelvin Tan (PIC) approved Design', 'MKT-CAR-2612-003-D02 · Image post 2/4', 'pic_approved')).toMatchObject({ who: 'Kelvin Tan', did: '(PIC) approved Design', what: 'Image post 2/4' })
     expect(say('KHO WEI JIE nudged you: Design', '', 'nudge').who).toBe('Kho Wei Jie')
     expect(say('Carres accepted QT-2611-001', 'RM 4,500', 'accepted', 'mkt_quote')).toMatchObject({ who: 'Carres', did: 'accepted QT-2611-001', what: 'RM 4,500' })
+    // The user, 27 December 2026: "这个 publish 谁都可以，但是要放一个通知给 manager 和 assistant manager，让他们知道."
+    expect(say('MEI published 2392', 'Series Signature → Beyond · RM 2,990 → 3,990', 'published', 'mkt_product')).toEqual({ who: 'Mei', did: 'published 2392', what: 'Series Signature → Beyond · RM 2,990 → 3,990', icon: 'sofa', tone: 'done' })
+    expect(mktNoticesFromRow([{ id: 'n', title: 'MEI published 2392', body: 'Beyond · RM 3,990', ref: '2990:x', refKind: 'mkt_product', at: '', read: false, data: { type: 'published' } }])[0].refKind).toBe('mkt_product')
     expect(say('⏰ First draft is 11d overdue', 'TSK-2990-2612-001 · The Conts Sales Kit Design', 'overdue')).toEqual({ who: null, did: 'First draft is 11d overdue', what: 'The Conts Sales Kit Design', icon: 'late', tone: 'late' })
     expect(say('🏁 Done: Raya visual', 'TSK-CAR-2612-004 · Raya visual', 'done')).toMatchObject({ who: null, did: 'Done: Raya visual', icon: 'check', tone: 'done' })
     expect(say('Changes requested on Design', '"Logo too small"', 'changes')).toMatchObject({ who: null, did: 'Changes requested on Design', what: '"Logo too small"', icon: 'back' })
