@@ -50,10 +50,10 @@ describe('a project’s formal log', () => {
     // A product project's intake has no stages to map: the log alone, no Map tab, no Replay.
     expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Audit trail'])
     expect(cells()).toEqual([
-      '1 · 20 Oct 10:02 · SIA · Task created · — · — · —',
-      '2 · 20 Oct 10:02 · SIA · Stage opened · → Mei · — · —',
-      '3 · 21 Oct 17:45 · Mei · Submitted · Mei → SIA · — · First draft v1',
-      '4 · 22 Oct 09:10 · SIA · Changes requested · → Mei · "Logo too small" · First draft v1',
+      '1 · 20 Oct 10:02 · Sia · Task created · — · — · —',
+      '2 · 20 Oct 10:02 · Sia · Stage opened · → Mei · — · —',
+      '3 · 21 Oct 17:45 · Mei · Submitted · Mei → Sia · — · First draft v1',
+      '4 · 22 Oct 09:10 · Sia · Changes requested · → Mei · "Logo too small" · First draft v1',
     ])
     expect(screen.getByText('4 of 4 records')).toBeTruthy()
     expect(screen.getByText('Read-only')).toBeTruthy()
@@ -68,9 +68,9 @@ describe('a project’s formal log', () => {
     fireEvent.click(screen.getByRole('button', { name: /Filter/ }))
     const pop = screen.getByRole('group', { name: 'Filter the log' })
     expect(within(pop).getAllByRole('checkbox').map(b => b.textContent)).toEqual([
-      'SIA3', 'Mei1', 'Task created1', 'Stage opened1', 'Submitted1', 'Changes requested1', '—1', 'First draft3',
+      'Sia3', 'Mei1', 'Task created1', 'Stage opened1', 'Submitted1', 'Changes requested1', '—1', 'First draft3',
     ])
-    fireEvent.click(within(pop).getByRole('checkbox', { name: /^SIA/ }))
+    fireEvent.click(within(pop).getByRole('checkbox', { name: /^Sia/ }))
     fireEvent.click(within(pop).getByRole('checkbox', { name: /^First draft/ }))
     expect(cells().map(c => c.split(' · ')[0])).toEqual(['2', '4'])
     expect(screen.getByText('2 of 4 records')).toBeTruthy()
@@ -98,14 +98,14 @@ describe('a task’s map and replay (④-4)', () => {
     expect(screen.getByText('📍 Now here')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'First draft · Changes requested' }))
     const panel = screen.getByRole('complementary', { name: 'First draft' })
-    expect(within(panel).getByText('👤 SIA')).toBeTruthy()
+    expect(within(panel).getByText('👤 Sia')).toBeTruthy()
     expect(within(panel).getByText('v1')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: '☰ List view' }))
     expect(screen.getAllByRole('row').slice(1).map(r => r.textContent)).toEqual([
       // A lane is the stage's group — its person's People title (2026-10-24).
-      '01📣Created by SIASOCIAL MEDIA SPECIALISTSIACreatedDone20 Oct',
+      '01📣Created by SiaSOCIAL MEDIA SPECIALISTSiaCreatedDone20 Oct',
       '02📣First draftSOCIAL MEDIA SPECIALISTMei🔒 Assigned · returned ×1Changes requestedDue 23 Oct',
-      '03👤SIA approves First draftApprovalsSIAInternal approverPlanned',
+      '03👤Sia approves First draftApprovalsSiaInternal approverPlanned',
     ])
   })
 
@@ -135,7 +135,7 @@ describe('a task’s map and replay (④-4)', () => {
       expect(screen.getByText('Stage 1 · First draft opened for Mei')).toBeTruthy()
       fireEvent.click(screen.getByRole('button', { name: /Pause/ }))
       fireEvent.change(screen.getByRole('slider', { name: 'Replay step' }), { target: { value: '4' } })
-      expect(screen.getByText('SIA requested changes on First draft v1: "Logo too small"')).toBeTruthy()
+      expect(screen.getByText('Sia requested changes on First draft v1: "Logo too small"')).toBeTruthy()
     } finally {
       vi.useRealTimers()
     }
@@ -170,7 +170,7 @@ describe('its export and its corrections (④-3b — the user’s answers 18, 19
     const add = within(panel).getByRole('button', { name: 'Add correction' })
     expect(add).toHaveProperty('disabled', true)
     fireEvent.change(within(panel).getByRole('textbox', { name: 'What was wrong, and what is right' }), { target: { value: 'Sent at 18:45, not 17:45.' } })
-    const after = { ...log!, rows: [...log!.rows, { id: 5, at: '2026-10-22T02:00:00Z', actor: 'SIA', action: 'correction', stage: 0, stageName: 'First draft',
+    const after = { ...log!, rows: [...log!.rows, { id: 5, at: '2026-10-22T02:00:00Z', actor: 'Sia', action: 'correction', stage: 0, stageName: 'First draft',
       fromTo: null, reason: 'Sent at 18:45, not 17:45.', version: null, data: null, corrects: 3 }] }
     actions.correctMktLogRecord.mockResolvedValueOnce({ ok: true, log: after })
     await act(async () => {
@@ -179,8 +179,8 @@ describe('its export and its corrections (④-3b — the user’s answers 18, 19
     expect(actions.correctMktLogRecord).toHaveBeenCalledWith('p1', 3, 'Sent at 18:45, not 17:45.')
     expect(screen.queryByRole('group', { name: 'Correct record #3' })).toBeNull()
     expect([cells()[2], cells()[4]]).toEqual([
-      '3 · 21 Oct 17:45 · Mei · Submittedcorrected in #5Correct · Mei → SIA · — · First draft v1',
-      '5 · 22 Oct 10:00 · SIA · Correctioncorrection of #3Correct · — · "Sent at 18:45, not 17:45." · —',
+      '3 · 21 Oct 17:45 · Mei · Submittedcorrected in #5Correct · Mei → Sia · — · First draft v1',
+      '5 · 22 Oct 10:00 · Sia · Correctioncorrection of #3Correct · — · "Sent at 18:45, not 17:45." · —',
     ])
     expect(screen.getByText('5 of 5 records')).toBeTruthy()
   })
@@ -236,10 +236,10 @@ describe('a product project’s map and replay', () => {
       .toEqual(['Map*', 'Audit trail', '🗺️ Map view*', '☰ List view'])
     fireEvent.click(screen.getByRole('tab', { name: '☰ List view' }))
     expect(screen.getAllByRole('row').slice(1).map(r => r.textContent)).toEqual([
-      '01🛡️Created by SIAMARKETING MANAGERSIAPost pack v1Done20 Oct',
-      '02🛡️Meeting minutes · KickoffMARKETING MANAGERSIAIntake meetingDone21 Oct',
+      '01🛡️Created by SiaMARKETING MANAGERSiaPost pack v1Done20 Oct',
+      '02🛡️Meeting minutes · KickoffMARKETING MANAGERSiaIntake meetingDone21 Oct',
       '03🔗Kelvin approves the minutesApprovalsKelvinPIC via linkWaiting for KelvinSince 21 Oct',
-      '04🛡️Plan assignmentsMARKETING MANAGERSIAPlan assignmentsPlanned',
+      '04🛡️Plan assignmentsMARKETING MANAGERSiaPlan assignmentsPlanned',
     ])
     fireEvent.click(screen.getByRole('tab', { name: 'Audit trail' }))
     fireEvent.click(screen.getByRole('tab', { name: '▶ Replay' }))

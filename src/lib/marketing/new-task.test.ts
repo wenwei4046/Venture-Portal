@@ -104,6 +104,11 @@ describe('the day it is due', () => {
     expect([at('day', '2027-01-02'), at('day', '2027-01-04'), at('week', '2027-01-02'), at('month', '2027-01-31'), at('', '2027-01-02')])
       .toEqual([['2027-01-04', '2027-01-04'], ['2027-01-04', '2027-01-04'], ['2027-01-02', '2027-01-02'], ['2027-01-31', '2027-01-31'], ['2027-01-02', undefined]])
   })
+  // The user's own test, 27 Dec 2026 (7): it repeated on a Monday, and every run opened on the Friday before without a word.
+  it('says the day its first run opens: its stages’ working days before the day it is due, never before today; once, none', () => {
+    const at = (every: TaskForm['every'], due: string) => readTask(form({ own: written(), every, due }), S).opens
+    expect([at('week', '2027-01-04'), at('week', '2027-01-08'), at('week', '2026-12-25'), at('', '2027-01-04')]).toEqual(['2026-12-30', '2027-01-05', '2026-12-24', ''])
+  })
   it('says it with its weekday', () => { expect(dueWords('2026-12-25')).toBe('Fri, 25 Dec') })
 })
 
@@ -238,7 +243,7 @@ describe('kept as a draft', () => {
     const f = old()
     const t = readTask(f, S)
     // A run opens on the Monday, and is due once its three days are over.
-    expect([f.every, t.due, t.picked]).toEqual(['week', '2026-12-31', false])
+    expect([f.every, t.opens, t.due, t.picked]).toEqual(['week', '2026-12-28', '2026-12-31', false])
     expect(taskInput(f, S, t, null).recur).toEqual({ freq: 'weekly', days: [1], every: 1, start: '2026-11-02', endMode: 'date', end: '2027-01-31' })
     // Kept again as a draft of this window, it is the same.
     expect([back(f).rule, sameForm(f, back(f))]).toEqual([f.rule, true])

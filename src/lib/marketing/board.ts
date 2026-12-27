@@ -4,6 +4,7 @@
 // strings, the office's (the database answers today in Asia/Kuala_Lumpur).
 
 import type { AdsEvery } from './ads'
+import { calledName } from './called'
 import { levelFromRow, levelIds, levelsFromRow, levelWaits, PIC_ID, type ApprLevel, type LevelOk } from './flow'
 import { groupOf } from './groups'
 import type { MktTeam } from './shell'
@@ -43,6 +44,8 @@ export interface MktSub {
   dot: string
   emoji: string
   client: boolean
+  /** Nothing new is for it: it has stopped, or is not offered (mkt_offered). What exists of it stands. */
+  closed?: true
   pic: string | null
   /** The board's own (mig 20261025034000 — the user's answer 29: one or two PICs): the PIC's WhatsApp, the second PIC
    * and theirs; a project's page reads its own. */
@@ -283,13 +286,13 @@ function recur(v: unknown): MktRecur | null {
 
 export const EMPTY_BOARD: MktBoard = { today: '', me: null, team: [], subs: [], projects: [], stages: [], subtasks: [], holidays: [], dates: [], ads: [] }
 
-/** One person of the roster as the database answers them. */
+/** One person of the roster as the database answers them, by the name they are called (called.ts). */
 export function personFromRow(p: Record<string, unknown>): MktPerson {
   return {
     id: str(p.id),
     user: strOrNull(p.user),
-    full: str(p.full),
-    first: str(p.first) || str(p.full).trim().split(/\s+/)[0] || '',
+    full: calledName(str(p.full)),
+    first: calledName(str(p.first) || str(p.full).trim().split(/\s+/)[0] || ''),
     title: strOrNull(p.title),
     team: TEAMS.includes(p.team as MktTeam) ? (p.team as MktTeam) : null,
     role: strOrNull(p.role),
@@ -311,6 +314,7 @@ export function subFromRow(s: Record<string, unknown>): MktSub {
     dot: str(s.dot) || 'oklch(0.62 0.02 60)',
     emoji: str(s.emoji) || '🏢',
     client: s.client === true,
+    ...(s.closed === true ? { closed: true } : {}),
     pic: strOrNull(s.pic),
     ...('pic2' in s || 'whatsapp' in s ? { whatsapp: strOrNull(s.whatsapp), pic2: strOrNull(s.pic2), whatsapp2: strOrNull(s.whatsapp2) } : {}),
   }

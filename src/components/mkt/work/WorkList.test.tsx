@@ -201,6 +201,15 @@ describe('a right click', () => {
     expect(actions.changeMktSubtask).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-021', 'TSK-HC-2612-021-S2', { staff: sampleStaff('Mei') })
   })
 
+  it('says of somebody without a login that they have none', async () => {
+    render(<DropHost><WorkList rows={ROWS} mates={mktMates(board).map(m => (m.name === 'Jason' ? { ...m, login: false } : m))} view="list" /></DropHost>)
+    fireEvent.contextMenu(row(BACKDROP))
+    await press(screen.getByRole('menuitem', { name: 'Pass to' }))
+    expect([screen.getByRole('option', { name: /Jason/ }).textContent, screen.getByRole('option', { name: /Wei Lun/ }).textContent]).toEqual(['JJasonNo login', 'WWei LunFree'])
+    await press(screen.getByRole('option', { name: /Jason/ }))
+    expect(taskActions.reassignMktStage).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-021', 0, sampleStaff('Jason'))
+  })
+
   it('deletes it — asked once more, its sub-tasks with it — and Undo gives it back', async () => {
     draw()
     fireEvent.contextMenu(row(BACKDROP))

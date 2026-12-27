@@ -35,12 +35,12 @@ const line = (r: ReturnType<typeof auditRows>[number]) => [r.no, r.time, r.actor
 describe('a project’s formal log', () => {
   it('numbers a task’s records oldest first, in the handoff’s columns — the office’s time', () => {
     expect(auditRows(task).map(line)).toEqual([
-      '1 | 20 Oct 10:02 | SIA | Task created | grey | — | — | — | —',
-      '2 | 20 Oct 10:02 | SIA | Stage opened | grey | First draft | → Mei | — | —',
+      '1 | 20 Oct 10:02 | Sia | Task created | grey | — | — | — | —',
+      '2 | 20 Oct 10:02 | Sia | Stage opened | grey | First draft | → Mei | — | —',
       '3 | 20 Oct 14:30 | Mei | Accepted | grey | First draft | — | — | —',
-      '4 | 21 Oct 17:45 | Mei | Submitted | amber | First draft | Mei → SIA | — | First draft v1',
-      '5 | 22 Oct 09:10 | SIA | Changes requested | red | First draft | → Mei | "Logo too small" | First draft v1',
-      '6 | 22 Oct 11:00 | SIA | Nudged | grey | First draft | → Mei | — | —',
+      '4 | 21 Oct 17:45 | Mei | Submitted | amber | First draft | Mei → Sia | — | First draft v1',
+      '5 | 22 Oct 09:10 | Sia | Changes requested | red | First draft | → Mei | "Logo too small" | First draft v1',
+      '6 | 22 Oct 11:00 | Sia | Nudged | grey | First draft | → Mei | — | —',
     ])
   })
 
@@ -109,18 +109,18 @@ describe('a project’s formal log', () => {
     const rows = auditRows(task)
     const groups = auditGroups(rows, NO_AUDIT_FILTER)
     expect(groups.map(g => `${g.title}: ${g.opts.map(o => `${o.value} ${o.n}`).join(', ')}`)).toEqual([
-      'By person: SIA 4, Mei 2',
+      'By person: Sia 4, Mei 2',
       'By action: Task created 1, Stage opened 1, Accepted 1, Submitted 1, Changes requested 1, Nudged 1',
       'By stage: — 1, First draft 5',
     ])
-    let f = toggleAudit(NO_AUDIT_FILTER, 'person', 'SIA')
+    let f = toggleAudit(NO_AUDIT_FILTER, 'person', 'Sia')
     f = toggleAudit(f, 'stage', 'First draft')
     const shown = rows.filter(r => passesAudit(r, f))
     expect(shown.map(r => r.no)).toEqual([2, 5, 6])
     expect(auditCount(shown.length, rows.length)).toBe('3 of 6 records')
-    expect(auditChips(f)).toEqual([{ key: 'person', group: 'Person', value: 'SIA' }, { key: 'stage', group: 'Stage', value: 'First draft' }])
-    expect(auditGroups(rows, f)[0].opts.find(o => o.value === 'SIA')?.on).toBe(true)
-    expect(toggleAudit(f, 'person', 'SIA').person).toEqual([])
+    expect(auditChips(f)).toEqual([{ key: 'person', group: 'Person', value: 'Sia' }, { key: 'stage', group: 'Stage', value: 'First draft' }])
+    expect(auditGroups(rows, f)[0].opts.find(o => o.value === 'Sia')?.on).toBe(true)
+    expect(toggleAudit(f, 'person', 'Sia').person).toEqual([])
     expect(auditCount(1, 1)).toBe('1 of 1 record')
   })
 
@@ -199,10 +199,10 @@ describe('a record corrected, and the log exported (④-3b — the user’s answ
     const odd = { ...rows[0], no: 10, actor: '=HYPERLINK("x")', reason: 'A, "quoted" line' }
     expect(auditCsv([...rows, odd], at => `W${at.slice(0, 10)}`)).toBe([
       '#,Time,Actor,Action,From → To,Reason,Version',
-      '4,W2026-10-21,Mei,Submitted,Mei → SIA,—,First draft v1',
-      '5,W2026-10-22,SIA,Changes requested,→ Mei,"""Logo too small""",First draft v1',
-      '7,W2026-10-22,SIA,Correction (correction of #4),—,"""Sent on 21 Oct at 18:45""",—',
-      `10,W2026-10-21,"'=HYPERLINK(""x"")",Submitted,Mei → SIA,"A, ""quoted"" line",First draft v1`,
+      '4,W2026-10-21,Mei,Submitted,Mei → Sia,—,First draft v1',
+      '5,W2026-10-22,Sia,Changes requested,→ Mei,"""Logo too small""",First draft v1',
+      '7,W2026-10-22,Sia,Correction (correction of #4),—,"""Sent on 21 Oct at 18:45""",—',
+      `10,W2026-10-21,"'=HYPERLINK(""x"")",Submitted,Mei → Sia,"A, ""quoted"" line",First draft v1`,
       '',
     ].join('\r\n'))
   })

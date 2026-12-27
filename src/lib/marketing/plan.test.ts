@@ -110,7 +110,7 @@ describe('a deliverable’s Assignment Plan', () => {
   it('names who is on it — each person and approver once, then the PIC', () => {
     const d = planFromTask(page())
     const planned = { ...d, stages: d.stages.map((s, i) => (i === 0 ? { ...s, owner: ALI } : i === 2 ? { ...s, owner: ALI, appr: [{ ids: [JOSIAH], rule: 'any' as const }] } : s)) }
-    expect(planCrew(planned, page().team, 'Kelvin').map(c => c.name)).toEqual(['Ali', 'SIA', 'Kelvin (PIC)'])
+    expect(planCrew(planned, page().team, 'Kelvin').map(c => c.name)).toEqual(['Ali', 'Sia', 'Kelvin (PIC)'])
   })
 
   it('offers tomorrow to start — or the next working day after it', () => {
@@ -130,7 +130,7 @@ describe('the plan’s approval levels', () => {
     const both = { ...d, start: '2026-11-02' }
     expect(planPayload(both, {}, []).stages[0].appr).toEqual([{ ids: [JOSIAH, MEI], rule: 'all' }, { ids: ['pic'], rule: 'any', picAll: true }])
     expect(planSummary(both, []).internal).toBe(1)
-    expect(planCrew(both, pg.team, 'Kelvin').map(c => c.name)).toEqual(['Ali', 'SIA', 'Mei', 'Kelvin (PIC)'])
+    expect(planCrew(both, pg.team, 'Kelvin').map(c => c.name)).toEqual(['Ali', 'Sia', 'Mei', 'Kelvin (PIC)'])
   })
   it('refuses what mkt_levels_check refuses: nobody on a level, one still to pick, a person twice, the PIC twice', () => {
     const d = { ...planFromTask(page()), start: '2026-11-02' }

@@ -1,3 +1,4 @@
+import { calledName } from '@/lib/marketing/called'
 import { linkHost } from '@/lib/marketing/library'
 import { heldTo } from '@/lib/marketing/stand'
 import type { MktTaskPage } from '@/lib/marketing/task'
@@ -70,8 +71,10 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
       steps: needWords('Its steps in order, a line each: what | who | working days | who approves it. The approver may be left out.', 2000),
     },
     async settle(a) {
-      const board = await boardNow()
-      return { title: a.title, sub: subOf(board, a.subsidiary).id, kind: a.kind, brief: a.brief ?? '', steps: stepsOf(a.steps, name => personOf(board, name).id) }
+      const board = await boardNow(), sub = subOf(board, a.subsidiary)
+      // As New Task, which does not offer it.
+      if (sub.closed) throw new ToolProblem(`Marketing starts nothing new for ${sub.name}.`)
+      return { title: a.title, sub: sub.id, kind: a.kind, brief: a.brief ?? '', steps: stepsOf(a.steps, name => personOf(board, name).id) }
     },
     async card(s): Promise<Card> {
       const board = await boardNow(), sub = board.subs.find(x => x.id === s.sub)
@@ -155,7 +158,7 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
     },
     async run(s) {
       const r = done(await (await actions()).nudgeMkt(s.task))
-      return { said: r.already ? `${r.who} was nudged within the hour already.` : `${r.who} is nudged.`, path: onPage(s.track) }
+      return { said: r.already ? `${calledName(r.who)} was nudged within the hour already.` : `${calledName(r.who)} is nudged.`, path: onPage(s.track) }
     },
   }),
   change({

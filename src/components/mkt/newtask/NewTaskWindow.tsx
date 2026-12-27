@@ -380,6 +380,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
                 <span>{dueWords(task.due)}</span><Icon name="pick" />
               </button>
             ) : null}
+            {task?.opens && sheet ? <span>{task.opens === sheet.today ? 'Opens today' : `Opens ${dueWords(task.opens)}`}</span> : null}
           </div>
           <button ref={createBtn} type="submit" className={`${f.btn} ${f.dark} ${s.create}`} title={waits || undefined} disabled={!!waits || sending}>Create</button>
         </div>

@@ -33,7 +33,7 @@ beforeEach(() => {
 
 describe('a project’s formal log exported', () => {
   it('anybody in Marketing: the handoff’s CSV of the rows the filter keeps — each time whole, on the office’s clock', async () => {
-    const res = await get('format=csv&person=Mei&person=SIA&stage=First+draft')
+    const res = await get('format=csv&person=Mei&person=Sia&stage=First+draft')
     expect(mocks.requireActionOn).toHaveBeenCalledWith('/marketing/projects/[id]', 'marketing', 'view')
     expect(mocks.rpc).toHaveBeenCalledWith('mkt_project_log', { p_project: P })
     expect([res.headers.get('content-type'), res.headers.get('content-disposition'), res.headers.get('cache-control')])
@@ -42,8 +42,8 @@ describe('a project’s formal log exported', () => {
     expect([...new Uint8Array(await res.clone().arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
     expect(await res.text()).toBe([
       '#,Time,Actor,Action,From → To,Reason,Version',
-      '2,2026-10-21 17:45,Mei,Submitted,Mei → SIA,—,First draft v1',
-      '3,2026-10-22 09:10,SIA,Correction (correction of #2),—,"""Sent at 18:45""",—',
+      '2,2026-10-21 17:45,Mei,Submitted,Mei → Sia,—,First draft v1',
+      '3,2026-10-22 09:10,Sia,Correction (correction of #2),—,"""Sent at 18:45""",—',
       '',
     ].join('\r\n'))
   })

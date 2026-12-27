@@ -9,6 +9,7 @@ import { PIC_ID } from './flow'
 import { campDays, campFinds, campHref, campLength, campStand, daysWords, giveOf, kindOf, offersOf, type CampRow } from './campaigns'
 import type { MinutesRow } from './minutes-list'
 import { ownTask } from './projects'
+import { nextDue } from './recur'
 import { calledName, personHue } from './shell'
 import { heldTo, standOf, subtaskStand, taskStand, type Lane, type Stand, type StandLook } from './stand'
 import { officeTime } from '../office-time'
@@ -107,6 +108,12 @@ export const stampWords = (at: string) => officeTime(at).format('D MMM, h:mm a')
 const dayAt = (at: string) => officeTime(at).format('YYYY-MM-DD')
 /** "3 tasks" · "1 task" · "Free". */
 export const loadWords = (n: number) => (n ? `${n} task${n === 1 ? '' : 's'}` : 'Free')
+const NO_LOGIN = 'No login'
+/** What a list to choose from says of somebody: what they have in hand, and that they have no login — nothing given to them reaches
+ * them by itself (the user, 27 Dec 2026: "没有 login 的人写 No login，现在只写 Free"). They can be chosen all the same. */
+export const mateNote = (m: Pick<MktMate, 'load' | 'login'>) => (m.login ? loadWords(m.load) : m.load ? `${loadWords(m.load)} · ${NO_LOGIN}` : NO_LOGIN)
+/** …where a list says nothing of what they have in hand. */
+export const loginNote = (m: Pick<MktMate, 'login'>) => (m.login ? undefined : NO_LOGIN)
 
 const IN_HAND: readonly Lane[] = ['new', 'todo', 'way', 'back']
 const inHand = (s: Stand) => IN_HAND.includes(s.lane)
@@ -176,7 +183,7 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     const s = stages.find(x => x.idx === p.cur)
     const done = stand.lane === 'done'
     const doer = done ? stages.at(-1)?.owner ?? p.owner : s && p.status === 'active' ? s.owner : p.owner
-    const next = isSeries(p) ? p.recur?.runs.find(d => d >= board.today) ?? null : null
+    const next = isSeries(p) && p.recur ? nextDue(p.recur, board.today, new Set(board.projects.flatMap(x => (x.series === p.id && x.run ? [x.run] : [])))) : null
     const due = done ? (p.doneAt ? dayAt(p.doneAt) : p.dueOn) : next ?? (s && p.status === 'active' && !isSeries(p) ? heldTo(s) : p.dueOn)
     return made({
       key: p.id, kind: 'task', code: p.trackId, name: p.title, href: taskHref(p.trackId), co: co(p.sub), who: done ? first(doer) : open(doer, s && p.status === 'active' ? waitsNow(s) : []), stand,

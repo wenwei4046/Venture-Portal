@@ -38,6 +38,8 @@ export interface TrackCo {
   code: string
   name: string
   active: boolean
+  /** Nothing new is for it. */
+  closed?: true
 }
 /** Somebody's figures for some days, as they are counted: days are working days, `away` the leave taken off them. */
 export interface Tally {
@@ -158,7 +160,7 @@ export function trackingFromRow(v: unknown, asked: readonly Days[]): Tracking {
   const people = list(r.people).filter(p => str(p.id)).map((p): TrackPerson => {
     const name = calledName(str(p.first) || str(p.full))
     return {
-      id: str(p.id), name, full: str(p.full) || name, role: str(p.role) || titleWords(str(p.title)), hue: personHue(str(p.id)), login: p.login === true,
+      id: str(p.id), name, full: calledName(str(p.full)) || name, role: str(p.role) || titleWords(str(p.title)), hue: personHue(str(p.id)), login: p.login === true,
       ...(typeof p.left === 'string' ? { left: p.left } : {}),
     }
   })
@@ -171,7 +173,7 @@ export function trackingFromRow(v: unknown, asked: readonly Days[]): Tracking {
       : [{ id, name: others[id] || '–', full: others[id] || '–', role: '', hue: personHue(id), login: false, left: str(day) }]))],
     others,
     began: isObj(r.began) ? Object.fromEntries(Object.entries(r.began).map(([id, day]) => [id, str(day)])) : null,
-    cos: list(r.subs).filter(s => str(s.id)).map(s => ({ id: str(s.id), code: str(s.code), name: str(s.name) || str(s.code), active: s.active !== false })),
+    cos: list(r.subs).filter(s => str(s.id)).map(s => ({ id: str(s.id), code: str(s.code), name: str(s.name) || str(s.code), active: s.active !== false, ...(s.closed === true ? { closed: true as const } : {}) })),
     spans: Object.fromEntries(asked.map((d, i) => {
       const people = isObj(spans[i]) ? spans[i] : {}
       return [daysWord(d), Object.fromEntries(Object.entries(people).map(([id, x]) => {

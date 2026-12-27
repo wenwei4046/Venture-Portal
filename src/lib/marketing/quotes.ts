@@ -2,6 +2,7 @@
 // from Product List items and packages; their sums (as the database's mkt_quote_subtotal); versions sent and the one
 // accepted; the internal pricing sheet's CSV; the tasks an accepted quotation turns into. Pure.
 
+import { calledName } from './called'
 import { catalogItemFromRow, columnFromRow, extraText, listPrefsFromRow, norm, type CatalogItem, type ExtraValue, type ItemColumn, type ListPrefs } from './catalog'
 import type { ProductKind } from './products'
 
@@ -62,7 +63,7 @@ export interface Quote extends QuoteCore {
   removed: string[]
 }
 export interface QuotePackage { id: string; code: string; name: string; kind: ProductKind; version: number; price: number; cost: number | null; groups: { name: string; items: { name: string; qty: number; price: number | null }[] }[] }
-export interface QuoteClient { id: string; code: string; name: string; dot: string; group: boolean; ar: string | null }
+export interface QuoteClient { id: string; code: string; name: string; dot: string; group: boolean; closed?: true; ar: string | null }
 export interface QuotePerson { id: string; name: string; full: string; title: string | null }
 export interface QuoteBook {
   today: string; items: CatalogItem[]; columns: ItemColumn[]; packages: QuotePackage[]; quotes: Quote[]; clients: QuoteClient[]; arOther: string | null; people: QuotePerson[]
@@ -214,10 +215,10 @@ export function quoteBookFromRow(v: unknown): QuoteBook {
     })),
     quotes: (Array.isArray(r.quotes) ? r.quotes : []).map(quoteFromRow),
     clients: (Array.isArray(r.clients) ? r.clients : []).filter(isObj).map(c => ({
-      id: str(c.id), code: str(c.code), name: str(c.name), dot: str(c.dot), group: c.group === true, ar: strOrNull(c.ar),
+      id: str(c.id), code: str(c.code), name: str(c.name), dot: str(c.dot), group: c.group === true, ...(c.closed === true ? { closed: true } : {}), ar: strOrNull(c.ar),
     })),
     arOther: strOrNull(r.arOther),
-    people: (Array.isArray(r.people) ? r.people : []).filter(isObj).map(p => ({ id: str(p.id), name: str(p.name), full: str(p.full), title: strOrNull(p.title) })),
+    people: (Array.isArray(r.people) ? r.people : []).filter(isObj).map(p => ({ id: str(p.id), name: calledName(str(p.name)), full: calledName(str(p.full)), title: strOrNull(p.title) })),
     prefs: listPrefsFromRow(r.prefs),
   }
 }

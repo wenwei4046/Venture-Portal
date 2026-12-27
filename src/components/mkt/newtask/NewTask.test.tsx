@@ -291,6 +291,17 @@ describe('its stages', () => {
     // One here; more of them in the Builder.
     expect(at().queryByRole('button', { name: 'Add approval, Stage 1' })).toBeNull()
   })
+  // The user, 27 Dec 2026, of his live test: "选人名单：没有 login 的人写 No login，现在只写 Free". The Builder has the same two lists.
+  it('somebody without a login is said to have none, and can be chosen all the same', async () => {
+    sheet = { ...sheet, team: (sheet.team as { first: string }[]).map(p => (p.first === 'Jason' || p.first === 'Mei' ? { ...p, login: false } : p)) }
+    await open()
+    await press(at().getByRole('button', { name: /^Choose, assignee of Stage 1/ }))
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['AAina1 task', 'AAli3 tasks', 'HHafiz3 tasks', 'JJasonNo login', 'MMei1 task · No login', 'RRachel8 tasks', 'SSiti2 tasks', 'WWei LunFree'])
+    await press(screen.getByRole('option', { name: /Jason/ }))
+    expect(at().getByRole('button', { name: 'Jason, assignee of Stage 1' })).toBeInTheDocument()
+    await press(at().getByRole('button', { name: 'Add approval, Stage 1' }))
+    expect(screen.getAllByRole('option').map(o => o.textContent).filter(x => /login/.test(x ?? ''))).toEqual(['JJasonNo login', 'MMeiNo login'])
+  })
 })
 
 describe('a saved workflow', () => {
@@ -336,6 +347,14 @@ describe('a saved workflow', () => {
     await press(at().getByRole('button', { name: 'Every week' }))
     await press(screen.getByRole('option', { name: /^Every month/ }))
     expect(at().getByRole('button', { name: 'First due Tue, 29 Dec' })).toBeInTheDocument()
+    // The day it opens beside it (the user, 27 Dec 2026: "Opens 和 due 都写").
+    const opens = () => at().queryByText(/^Opens /)?.textContent
+    expect(opens()).toBe('Opens today')
+    await press(at().getByRole('button', { name: 'One-time' }))
+    expect(opens()).toBeUndefined()
+    await press(at().getByRole('button', { name: 'Recurring' }))
+    await press(at().getByRole('button', { name: 'Every week' }))
+    await press(screen.getByRole('option', { name: /^Every month/ }))
     await press(create())
     expect(made()[0]).toMatchObject({ kind: 'recurring', due: null, recur: { freq: 'monthly', mday: '29', first: '2026-12-29' } })
   })
@@ -351,6 +370,9 @@ describe('how often', () => {
     await press(at().getByRole('button', { name: /^First due/ }))
     await press(screen.getByRole('option', { name: '26 Dec' }))
     expect(at().getByRole('button', { name: 'First due Mon, 28 Dec' })).toBeInTheDocument()
+    await press(at().getByRole('button', { name: /^First due/ }))
+    await press(screen.getByRole('option', { name: '31 Dec' }))
+    expect(at().getByText(/^Opens /).textContent).toBe('Opens Wed, 30 Dec')
   })
   // 27 Dec 2026: production holds a draft of the older page that repeats every Monday until 31 January.
   it('an older draft repeats as it did, its end said, until somebody picks another', async () => {

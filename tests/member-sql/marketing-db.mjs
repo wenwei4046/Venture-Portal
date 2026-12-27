@@ -63,7 +63,8 @@ export const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marke
   '20261227060000_marketing_minutes_v3.sql', '20261227150000_marketing_tracking_passed.sql',
   '20261227160000_marketing_sold_lines_after_the_month.sql', '20261227224500_marketing_sold_tab.sql',
   '20261227235000_marketing_campaign_picks.sql', '20261227200100_marketing_late_by_own_days.sql',
-  '20261227200200_marketing_who_has_left.sql', '20261227203000_marketing_performance_for_all.sql']
+  '20261227200200_marketing_who_has_left.sql', '20261227203000_marketing_performance_for_all.sql',
+  '20261227234500_marketing_names_and_companies.sql']
 
 /** Finance's side as production keeps it (2026-12-27), as far as Marketing's billing touches it: its chart, its invoices with their lines, a month
  * closed, a receipt; mint_invoice_no and address_compose are production's own bodies, a company's receivable account is its lookup. */
@@ -165,7 +166,8 @@ export const marketingOf = (name, text) => (ONLY_MARKETING[name] ? ONLY_MARKETIN
 /** Marketing's bills, its products and quotations: they stand on Finance's side. */
 const ON_FINANCE = ['20261026023000_marketing_bill_import.sql', '20261113100000_marketing_quotes.sql', '20261113160000_marketing_product_wf_optional.sql',
   '20261113220000_marketing_product_begin_unlinked.sql', '20261114010000_marketing_quote_delete.sql', '20261116200000_marketing_product_builder_v2.sql',
-  '20261227100000_marketing_sold_lines.sql', '20261227160000_marketing_sold_lines_after_the_month.sql', '20261227224500_marketing_sold_tab.sql']
+  '20261227100000_marketing_sold_lines.sql', '20261227160000_marketing_sold_lines_after_the_month.sql', '20261227224500_marketing_sold_tab.sql',
+  '20261227234500_marketing_names_and_companies.sql']
 
 /** A clock that can be set, "2026-12-21 17:59" by the office: Marketing's functions read it where they read now(), and so does what its tables
  * fill in by themselves. `at.stop()`: the functions as they were, to run a migration on. */
@@ -186,9 +188,9 @@ export async function clockOf({ db, q, peek, asSystem }) {
   return at
 }
 
-/** `until`: every migration up to and with that one; `skip`: but these (a suite that runs its own itself, twice); `finance`: false for a suite that brings a
+/** `until`: every migration up to and with that one, by its number; `before`: every one production gets before that one (CHAIN's own order); `skip`: but these (a suite that runs its own itself, twice); `finance`: false for a suite that brings a
  * Finance of its own — then nothing of Marketing's that stands on it. */
-export async function marketingDb({ until = '99999999999999', skip = [], finance = true } = {}) {
+export async function marketingDb({ until = '99999999999999', before = '', skip = [], finance = true } = {}) {
   const db = new PGlite()
   const q = async (text, params = []) => (await db.query(text, params)).rows
   const one = async (text, params = []) => Object.values((await q(text, params))[0])[0]
@@ -310,7 +312,7 @@ export async function marketingDb({ until = '99999999999999', skip = [], finance
   }
   await run('20261023150000_file_storage_r2.sql')
   await db.exec(await functionOf('20261011220000_tabs_in_the_database.sql', 'tab_box_closed_in'))
-  for (const m of CHAIN) if (m.slice(0, 14) <= until && !skip.includes(m) && (finance || !ON_FINANCE.includes(m))) await run(m)
+  for (const m of before ? CHAIN.slice(0, CHAIN.indexOf(before)) : CHAIN) if (m.slice(0, 14) <= until && !skip.includes(m) && (finance || !ON_FINANCE.includes(m))) await run(m)
 
   // Suites count what they checked, and say it at the end.
   let checks = 0

@@ -10,7 +10,7 @@ import { sampleId, sampleLibList, sampleLibTree } from '@/test/mkt-sample-librar
 
 const act_ = vi.hoisted(() => Object.fromEntries([
   'prepareMktFiles', 'fileMktLib', 'readMktFile', 'newMktFolder', 'usualMktFolders', 'editMktLib', 'moveMktLib', 'deleteMktLib', 'restoreMktLib', 'wipeMktLib', 'shareMktLib', 'stopMktLibShare',
-  'saveMktCompany', 'newMktCompany', 'renameMktCompany', 'dropMktCompany',
+  'saveMktCompany', 'newMktCompany', 'renameMktCompany', 'offerMktCompany', 'dropMktCompany',
 ].map(n => [n, vi.fn()])))
 vi.mock('@/lib/marketing/library-actions', () => act_)
 const attach = vi.hoisted(() => vi.fn())
@@ -317,6 +317,30 @@ describe('one file', () => {
     await press(button('Share a link', box()))
     await pick('Stop the link')
     expect(act_.stopMktLibShare).toHaveBeenCalledExactlyOnceWith('file', MAKOTO)
+  })
+})
+
+// The user's own test, 27 Dec 2026 (9): a company that has stopped was still there to choose.
+describe('a company that is closed', () => {
+  const shut = (code: string) => (t: LibTree): LibTree => ({ ...t, subs: t.subs.map(c => (c.code === code ? { ...c, closed: true } : c)) })
+  const offered = () => ['option', 'menuitem'].flatMap(r => screen.queryAllByRole(r)).map(x => x.getAttribute('aria-label') ?? x.textContent)
+  it('has its page as before; a new folder, and what is saved from elsewhere, is not offered it', async () => {
+    draw('', all, {}, shut('CAR'))
+    expect(screen.getByRole('button', { name: /^Open Carres/ })).toBeInTheDocument()
+    await press(button('New'))
+    await pick('New folder')
+    expect([offered().includes('Carres'), offered().includes('2990 Home')]).toEqual([false, true])
+  })
+  it('what lies in it still moves from folder to folder there, and out of it', async () => {
+    draw(`?folder=${PHOTOS}`, all, {}, shut('2990'))
+    await press(button('Move', await open('Makoto')))
+    expect(offered()).toContain('Brand')
+    // Found by its name too.
+    await act(async () => { fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: 'brand' } }) })
+    expect(offered().some(x => /Brand/.test(x ?? ''))).toBe(true)
+    await act(async () => { fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: '' } }) })
+    await pick('2990 Home')
+    expect([offered().includes('2990 Home'), offered().includes('Carres')]).toEqual([false, true])
   })
 })
 
@@ -917,6 +941,41 @@ describe('a company’s page', () => {
     await press(button('Undo'))
     await waitFor(() => expect(act_.dropMktCompany).toHaveBeenLastCalledWith('co-LUME', true))
     expect(button('Open Lumen Café, 0 files')).toBeInTheDocument()
+  })
+
+  it('a manager stops offering it, the group’s own too, and offers it again; refused, it stays as it was', async () => {
+    const signs = () => screen.queryAllByRole('img', { name: 'Not offered for new work' }).length
+    draw()
+    await press(button('More for Carres'))
+    expect(screen.getByRole('menuitem', { name: 'Stop offering' }).title).toMatch(/What it has stays/)
+    await pick('Stop offering')
+    expect(act_.offerMktCompany).toHaveBeenCalledExactlyOnceWith('co-CAR', false)
+    expect([signs(), said()]).toEqual([1, expect.stringContaining('Carres is not offered for new work')])
+    // Its lists follow at once.
+    await press(button('New'))
+    await pick('New folder')
+    expect(screen.queryByRole('menuitem', { name: 'Carres' }) ?? screen.queryByRole('option', { name: 'Carres' })).toBeNull()
+    // The companies themselves, where a logo or a name is changed, have it still, with its sign.
+    await press(button('Add or change a company'))
+    expect([within(box()).getByText('Carres').textContent, within(box()).getAllByRole('img', { name: 'Not offered for new work' }).length]).toEqual(['Carres', 1])
+    await key('Escape')
+    await key('Escape')
+    await press(button('More for Carres'))
+    act_.offerMktCompany.mockResolvedValueOnce({ ok: false, reason: 'Carres has stopped by its own record.' })
+    await pick('Offer for new work')
+    expect([act_.offerMktCompany.mock.lastCall, signs(), said()]).toEqual([['co-CAR', true], 1, expect.stringContaining('Carres has stopped by its own record.')])
+    await press(button('More for Carres'))
+    await pick('Offer for new work')
+    expect(signs()).toBe(0)
+    await press(button('Undo'))
+    await waitFor(() => expect(act_.offerMktCompany).toHaveBeenLastCalledWith('co-CAR', false))
+  })
+
+  it('on its page it says so; whoever is no manager sees it, and is offered neither', async () => {
+    draw('?co=CAR', { edit: true, manage: false }, {}, t => ({ ...t, subs: t.subs.map(c => (c.code === 'CAR' ? { ...c, closed: true } : c)) }))
+    expect(screen.getByText('Not offered for new work')).toBeInTheDocument()
+    await press(button('More for Carres'))
+    expect([screen.queryByRole('menuitem', { name: 'Offer for new work' }), screen.queryByRole('menuitem', { name: 'Stop offering' })]).toEqual([null, null])
   })
 
   it('who changed it, behind its dots', async () => {

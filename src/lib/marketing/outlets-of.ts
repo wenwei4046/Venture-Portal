@@ -4,10 +4,11 @@
 
 import { SST } from '@/lib/leads/overview'
 import { daysBetween, dayMs, isoDay, officeDayOf } from '@/lib/report/engine'
-import { ERP_FROM, tidyName, venueKey } from '@/lib/report/erp-sales'
+import { ERP_FROM, venueKey } from '@/lib/report/erp-sales'
 import type { RawBranch, RawVisit } from '@/lib/report/load'
 import { isInq, PLATFORM_BY_ID, type ReportBranch, type ReportData, type ReportLead } from '@/lib/report/model'
 import type { InquiryGap } from '@/lib/report/spend-merge'
+import { calledName } from './called'
 import type { Outlet, OutletBrand, OutletDay, Seller } from './outlets'
 import type { Days } from './range'
 
@@ -88,7 +89,7 @@ export function outletsOf(D: ReportData, raw: readonly RawBranch[], { from, to, 
 const sen = (n: number) => Math.round(n * 1000) / 1000
 
 /** "MEI LIN" and "mei lin" are both Mei Lin; a name written with care stays as it is. */
-export const personName = (said: string) => tidyName(said === said.toLowerCase() ? said.toUpperCase() : said)
+export const personName = (said: string) => calledName(said === said.toLowerCase() ? said.toUpperCase() : said)
 
 /** Every salesperson of the showrooms' visit logs over some days: whoever walked in, not only those an ad brought. */
 export function sellersOf(visits: readonly RawVisit[], branches: readonly RawBranch[], { from, to }: Days): Seller[] {

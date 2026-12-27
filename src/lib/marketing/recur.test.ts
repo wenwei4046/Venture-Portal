@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { everyOf, everyRule, nextOf, ruleFromRow, ruleName, rulePayload, runDays, type RecurRule } from './recur'
+import { everyOf, everyRule, nextDue, nextOf, periodText, ruleFromRow, ruleName, rulePayload, ruleSays, runDays, runsOf, type RecurRule } from './recur'
 
 // How a recurring task repeats: the days its rule falls on, as mkt_recur_days reckons them (validate-marketing-new-task.mjs), and
 // how one kept from before is said. 24 December 2026 is a Thursday.
@@ -31,6 +31,22 @@ it('the days its runs are due begin on the one it was first due; under a rule fr
   expect([days(everyRule('two', '2027-01-08', '2026-12-24')), days(everyRule('month', '2027-01-31', '2026-12-24')), days(everyRule('day', '2026-12-24', '2026-12-24'))])
     .toEqual([['2027-01-08', '2027-01-22', '2027-02-05'], ['2027-01-31', '2027-02-28', '2027-03-31'], ['2026-12-24', '2026-12-25', '2026-12-28']])
   expect([days(rule({})), runDays({ runs: opens, status: 'active', rule: null })]).toEqual([opens, opens])
+})
+
+// The user's own test, 27 Dec 2026 (7).
+it('the day a run opens and the day it is due are two things, and the rule says which of them it names', () => {
+  const r = everyRule('week', '2027-01-04', '2026-12-24')
+  const series = { runs: ['2027-01-01', '2027-01-08', '2027-01-15'], status: 'active' as const, rule: { ...rulePayload(r), lead: 1 } }
+  expect(runsOf(series)).toEqual([{ opens: '2027-01-01', due: '2027-01-04' }, { opens: '2027-01-08', due: '2027-01-11' }, { opens: '2027-01-15', due: '2027-01-18' }])
+  // The next one to open, by the day it is due; none left, none.
+  // Run 1 opened and was finished on that day: the next is run 2.
+  expect([nextDue(series, series.runs[0]), nextDue(series, series.runs[0], new Set([1]))]).toEqual([runsOf(series)[0].due, runsOf(series)[1].due])
+  expect(['2026-12-27', '2027-01-02', '2027-01-16'].map(d => nextDue(series, d))).toEqual(['2027-01-04', '2027-01-11', null])
+  expect([ruleSays(r), periodText(r)]).toEqual(['Due every week on Monday', 'from 4 Jan 2027 · no end date'])
+  // One kept from before names the days its runs open on.
+  const old = rule({ start: '2027-01-04' })
+  const before = { runs: ['2027-01-04'], status: 'active' as const, rule: rulePayload(old) }
+  expect([runsOf(before), nextDue(before, '2026-12-27'), ruleSays(old), periodText(old)]).toEqual([[{ opens: '2027-01-04', due: '' }], '2027-01-04', 'Opens every week on Monday', 'from 4 Jan 2027 · no end date'])
 })
 
 it('one kept from before says its days and how it ends', () => {

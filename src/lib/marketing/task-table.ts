@@ -4,6 +4,7 @@
 // for somebody else. Who is on what is my-space.ts's reckoning (plateColumns); this adds the owner's side. Pure.
 
 import { indexBoard, runsStages, waitsNow, type MktBoard, type MktProject, type MktStage, type MktSubtask } from './board'
+import { calledName } from './called'
 import { PIC_ID } from './flow'
 import { groupTone, toneBg } from './groups'
 import { plateColumns, type PlateColumn } from './my-space'
@@ -136,7 +137,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '')
 export function doneFromRow(v: unknown): DoneRow[] {
   return (Array.isArray(v) ? v : []).filter(isObj).filter(r => str(r.id) && str(r.trackId)).map(r => {
     const parts = (Array.isArray(r.parts) ? r.parts : []).filter((x): x is string => typeof x === 'string')
-    const who = str(r.who)
+    const who = calledName(str(r.who))
     return {
       key: str(r.id), trackId: str(r.trackId), project: str(r.sub) || '—', emoji: str(r.emoji) || '🏢', title: str(r.title),
       detail: parts.join(', ') || str(r.trackId), status: r.closed === true ? 'Done' : 'My part done', tone: r.closed === true ? 'done' : 'progress',

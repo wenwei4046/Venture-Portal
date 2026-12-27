@@ -5,7 +5,7 @@
 import { id, MAKER, MANAGER, marketingDb, S, sql, STAFF, U, VIEW } from './marketing-db.mjs'
 
 const [PRODUCT, MIG] = ['20261227110000_marketing_product_stories.sql', '20261227235000_marketing_campaign_picks.sql']
-const m = await marketingDb({ skip: [PRODUCT, MIG] })
+const m = await marketingDb({ before: MIG, skip: [PRODUCT] })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
 // The ERP's catalogue and the POS's stories stand in, with the columns production has.

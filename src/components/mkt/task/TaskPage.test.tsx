@@ -579,6 +579,30 @@ describe('who, and by when', () => {
     expect(within(stage('Edit')).queryByRole('button', { name: 'Rachel' })).toBeNull()
   })
 
+  // The user, 27 Dec 2026, of his live test: "选人名单：没有 login 的人写 No login，现在只写 Free".
+  it('somebody without a login is said to have none wherever one is chosen, and can be chosen all the same', async () => {
+    const mates = MATES.map(m => (m.id === ALI ? m : { ...m, login: false }))
+    const offered = (role = 'option') => screen.getAllByRole(role).map(o => o.textContent)
+    const ALL = ['AAli2 tasks', 'MMeiNo login', 'RRachel1 task · No login']
+    const { unmount } = draw(page(RACHEL), MANAGER, { mates })
+    await press(within(stage('Edit')).getByRole('button', { name: 'Rachel' }))
+    expect(offered()).toEqual(ALL)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await press(within(stage('Edit')).getByRole('button', { name: 'Ali' }))
+    expect(offered()).toEqual(ALL)
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    expect(taskActions.reassignMktStage).toHaveBeenCalledExactlyOnceWith('p1', 1, MEI)
+    unmount()
+    draw(page(ALI, { work: FULL }), STAFF, { mates })
+    await press(button('Sub-task'))
+    expect(offered()).toEqual(ALL)
+    cleanup()
+    draw(page(MEI), STAFF, { mates })
+    await press(button('More'))
+    await press(screen.getByRole('menuitem', { name: 'Notify when done' }))
+    expect(offered('menuitemcheckbox')).toEqual(['AAli', 'MMeiNo login', 'RRachelNo login'])
+  })
+
   it('a day is moved from the day the page showed, and Undo puts it back', async () => {
     moves.moveMktStage.mockResolvedValue({ ok: true, event: 77, later: 1 })
     moves.undoMktMove.mockResolvedValue({ ok: true })
@@ -770,10 +794,10 @@ describe('a recurring task’s own page', () => {
       series: { id: 'p1', trackId: 'RCR-CAR-2612-002', title: 'Daily post', status: 'active', recur: { rule: { freq: 'weekly', days: [4], every: 1, start: '2026-12-03', endMode: 'never' }, status: 'active' },
         runs: [...Array.from({ length: 9 }, (_, i) => run(i + 1)), run(24, 'active')] },
     }), MANAGER)
-    expect(screen.getByText('Every week on Thursday · from 3 Dec 2026 · no end date')).toBeTruthy()
+    expect(screen.getByText('Opens every week on Thursday · from 3 Dec 2026 · no end date')).toBeTruthy()
     expect(screen.queryByTitle('Due')).toBeNull()
     const runs = () => within(screen.getByRole('list', { name: 'Runs' })).getAllByRole('link')
-    expect(runs().map(a => a.textContent)).toEqual(['Run 24Thu 24 DecNot accepted', ...[9, 8, 7, 6, 5, 4, 3].map(n => expect.stringMatching(new RegExp(`^Run ${n}.*Done$`)))])
+    expect(runs().map(a => a.textContent)).toEqual(['Run 24Opened Thu 24 DecNot accepted', ...[9, 8, 7, 6, 5, 4, 3].map(n => expect.stringMatching(new RegExp(`^Run ${n}.*Done$`)))])
     expect(runs()[0].getAttribute('href')).toBe('/marketing/projects/RCR-CAR-2612-002-R24')
     await press(button('All 10'))
     expect([runs().length, screen.queryByRole('button', { name: 'All 10' })]).toEqual([10, null])
@@ -781,6 +805,38 @@ describe('a recurring task’s own page', () => {
     await press(button('More'))
     await press(screen.getByRole('menuitem', { name: 'Pause' }))
     expect(actions.setMktSeries).toHaveBeenCalledExactlyOnceWith('p1', 'pause', 'p1')
+  })
+
+  // The user's own test, 27 Dec 2026 (7): "every Monday" over a list of Fridays. "Opens 和 due 都写".
+  const rule = { freq: 'weekly', days: [1], every: 1, start: '2026-12-24', endMode: 'never', first: '2027-01-04', lead: 1 }
+  const runs = [['2027-01-01', '2027-01-04'], ['2027-01-08', '2027-01-11']].map(([startsOn, dueOn], i) => ({
+    id: `r${i + 1}`, run: i + 1, trackId: `RCR-CAR-2612-003-R0${i + 1}`, status: 'active', startsOn, dueOn, cur: 0, now: { status: 'todo', enteredAt: '2026-12-31T16:00:00Z', dueOn },
+  }))
+  const series = { id: 's9', trackId: 'RCR-CAR-2612-003', title: 'Weekly numbers', status: 'active', recur: { rule, status: 'active' }, runs }
+
+  it('says the day a run opens and the day it is due: in its rule, and on every run', () => {
+    draw(page(RACHEL, {}, {
+      project: { kind: 'recurring', series: null, trackId: 'RCR-CAR-2612-003', title: 'Weekly numbers', brief: null, cur: 0 },
+      stages: [{ project: 'p1', idx: 0, name: 'Edit', owner: ALI, sla: 1, status: 'planned', dueOn: null, spec: { form: FORM }, work: {} }], series,
+    }), MANAGER)
+    expect(screen.getByText('Due every week on Monday · from 4 Jan 2027 · no end date')).toBeTruthy()
+    expect(within(screen.getByRole('list', { name: 'Runs' })).getAllByRole('link').map(a => [...a.children].map(x => x.textContent))).toEqual([
+      ['Run 1', 'Opens Fri 1 Jan', 'Due Mon 4 Jan', 'Scheduled'], ['Run 2', 'Opens Fri 8 Jan', 'Due Mon 11 Jan', 'Scheduled'],
+    ])
+  })
+
+  it('a run before its day says both under its name, and that it is scheduled; once it is open, its due day as any task', () => {
+    const one = (startsOn: string) => page(ALI, {}, {
+      project: { kind: 'recurring', series: 's9', run: 1, trackId: 'RCR-CAR-2612-003-R01', title: 'Weekly numbers', cur: 0, startsOn, dueOn: '2027-01-04' }, series,
+      stages: [{ project: 'p1', idx: 0, name: 'Edit', owner: ALI, sla: 1, status: 'todo', dueOn: '2027-01-04', spec: { form: FORM }, work: {} }],
+    })
+    const { unmount } = draw(one('2027-01-01'), STAFF)
+    expect(screen.getByText('Opens Fri 1 Jan · Due Mon 4 Jan')).toBeTruthy()
+    expect([screen.queryByTitle('Due'), screen.queryByRole('button', { name: 'Start' }), screen.getAllByText('Scheduled').length]).toEqual([null, null, 1])
+    expect(screen.getByRole('link', { name: 'Due every week on Monday' })).toHaveAttribute('href', '/marketing/projects/RCR-CAR-2612-003')
+    unmount()
+    draw(one('2026-12-24'), STAFF)
+    expect([screen.queryByText(/^Opens /), screen.getByTitle('Due').textContent]).toEqual([null, '4 Jan'])
   })
 })
 

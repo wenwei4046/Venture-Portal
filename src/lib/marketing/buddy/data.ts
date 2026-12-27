@@ -3,6 +3,7 @@
 // project, its kind read from its name as the Workload reads it. Pure.
 
 import dayjs from 'dayjs'
+import { calledName } from '../called'
 import { kindOf } from '../plan-weeks'
 import { cleanFed, cleanSet, snacks, type BuddySet, type BuddyTask } from './rules'
 
@@ -21,9 +22,6 @@ const text = (v: unknown) => (typeof v === 'string' ? v : '')
 const BDAY = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 const bdayOf = (set: unknown) => (isObject(set) && BDAY.test(text(set.bday)) ? text(set.bday) : '')
 
-/** "MEI" on the roster is Mei to a buddy; a name written its own way stays as it is. */
-export const spoken = (name: string) => (name.length > 2 && name === name.toUpperCase() ? name[0] + name.slice(1).toLowerCase() : name)
-
 export function choiceFromRow(row: unknown): Pick<BuddyData, 'set' | 'bday' | 'fed'> {
   const r = isObject(row) ? row : {}
   return { set: cleanSet(r.set), bday: bdayOf(r.set), fed: cleanFed(r.fed) }
@@ -40,7 +38,7 @@ export function buddyFromRow(row: unknown): BuddyData {
       kind: kindOf({ kind: 'due', icon: '', line2: text(t.stage) }), days: Math.max(1, Math.round(Number(t.days)) || 1), mine: t.mine === true,
     })
   }
-  return { ...choiceFromRow(r), first: spoken(text(r.first)), tasks }
+  return { ...choiceFromRow(r), first: calledName(text(r.first)), tasks }
 }
 
 /** A choice as it is kept. */
