@@ -10,7 +10,7 @@ afterEach(cleanup)
 
 const sku = (code: string, over: Partial<ContsSku> = {}): ContsSku => ({
   code, name: `Name ${code}`, description: '', erp_group: 'FURNITURE', sub_category: 'Sofa', model: 'M1', model_name: 'Milan', uom: 'UNIT', active: true, gone: false, photo_url: null, own_photo: null, main_supplier: 'HIN LIM FURNITURE', own: false, erp_sku: '', erp_sku_ok: false,
-  erp_price: null, own_price: 100, price: 100, is_on: false, category: 'Sofa', own_category: null, group_on: true, category_on: true, model_on: true, offered: false, ...over,
+  own_name: null, own_description: null, erp_name: `Name ${code}`, erp_description: '', erp_price: null, own_price: 100, price: 100, is_on: false, category: 'Sofa', own_category: null, group_on: true, category_on: true, model_on: true, offered: false, ...over,
 })
 const overview: ContsOverview = {
   total: 3, on: 1, offered: 1, unpriced: [], sync: null,
@@ -176,6 +176,34 @@ it('edits and deletes only what was added here', async () => {
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
   await waitFor(() => expect(api.removeContsOwn).toHaveBeenCalledWith('IR-0001'))
 })
+it("changes an ERP SKU's name and description for the CRM alone", async () => {
+  const api = mount()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit A1' }))
+  const box = screen.getByRole('dialog')
+  expect(within(box).getByText(/ERP name: Name A1/)).toBeTruthy()
+  fireEvent.change(within(box).getByLabelText('Name'), { target: { value: ' Swing door wardrobe ' } })
+  fireEvent.change(within(box).getByLabelText('Description'), { target: { value: 'Soft close' } })
+  api.setContsSkus.mockResolvedValueOnce({ ok: false, error: 'A name is at most 200 characters.' })
+  fireEvent.click(within(box).getByRole('button', { name: 'Save' }))
+  await within(box).findByText('A name is at most 200 characters.')
+  fireEvent.click(within(box).getByRole('button', { name: 'Save' }))
+  await screen.findByText('A1 is saved.')
+  expect(api.setContsSkus).toHaveBeenLastCalledWith(['A1'], null, { name: 'Swing door wardrobe', description: 'Soft close' })
+  expect(api.saveContsOwn).not.toHaveBeenCalled()
+})
+
+it("never fills in the ERP's description, and a blank name is the ERP's again", async () => {
+  const api = mount(); cleanup()
+  render(<ContsSkuTab overview={overview} first={{ total: 1, rows: [sku('A1', { name: 'Ours', own_name: 'Ours', description: 'Supplier 300-T', erp_description: 'Supplier 300-T' })] }} canEdit connected api={api} />)
+  expect(screen.getByText('ERP name: Name A1')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit A1' }))
+  const box = screen.getByRole('dialog')
+  expect((within(box).getByLabelText('Description') as HTMLInputElement).value).toBe('')
+  fireEvent.change(within(box).getByLabelText('Name'), { target: { value: '' } })
+  fireEvent.click(within(box).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(api.setContsSkus).toHaveBeenCalledWith(['A1'], null, { name: null, description: null }))
+})
+
 it('says which The Conts SKU an item of its own is sold as', () => {
   const api = mount(); cleanup()
   render(<ContsSkuTab overview={overview} first={{ total: 3, rows: [sku('IR-0001', { own: true, erp_sku: 'RN-PAINTING', erp_sku_ok: true }), sku('IR-0002', { own: true, erp_sku: 'RN-OLD' }), sku('IR-0003', { own: true })] }} canEdit connected api={api} />)

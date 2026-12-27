@@ -8,6 +8,7 @@ import { uploadSkuPhoto } from '@/lib/conts/photo'
 import { watchConts } from '@/lib/conts/watch'
 import FloatingWindow from './FloatingWindow'
 import OwnItemWindow from './OwnItemWindow'
+import SkuWordsWindow from './SkuWordsWindow'
 import PageScrolledTable from './PageScrolledTable'
 import { useProductDraftGuard } from './ProductWorkspace'
 import { ActionRow, CellChip, Chip, ChipRow, Controls, EditingButtons, FilterPanel, money, Notice, plural, SearchField, SelectField, TableFoot } from './ui'
@@ -57,6 +58,8 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
   /** Add item is open (new), or Edit on one added here. */
   const [item, setItem] = useState<ContsSku | 'new' | null>(null)
   const [itemError, setItemError] = useState('')
+  /** Edit on an ERP SKU: its words alone. */
+  const [wording, setWording] = useState<ContsSku | null>(null)
   const [deleting, setDeleting] = useState<ContsSku | null>(null)
 
   const read = useCallback(async (f: ContsFilter, upTo = 0) => {
@@ -165,6 +168,22 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
       if (item === 'new') { setView('skus'); setQuery(r.data); show({ q: r.data, group: '', category: '', model: '', state: '' }); const o = await api.contsOverview(); if (o.ok) setOverview(o.data) }
       else await refresh()
       setNotice({ tone: 'ok', text: item === 'new' ? `${r.data} is added. Press Add under PHOTO to give it a picture.` : `${r.data} is saved.` })
+    } catch {
+      setItemError('Not saved. Check the connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveWords(s: ContsSku, words: { name: string | null; description: string | null }) {
+    if (busy) return
+    setBusy(true); setItemError('')
+    try {
+      const r = await api.setContsSkus([s.code], null, words)
+      if (!r.ok) { setItemError(r.error); return }
+      setWording(null)
+      await refresh()
+      setNotice({ tone: 'ok', text: `${s.code} is saved.` })
     } catch {
       setItemError('Not saved. Check the connection and try again.')
     } finally {
@@ -304,8 +323,9 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                         <Photo sku={s} canEdit={canEdit} disabled={locked} onPick={file => void photo(s, file)} />
                       </td>
                       <td className={`${c.td} ${c.bold}`}>{s.code}{!s.own ? null : !s.erp_sku ? <CellChip tone="removing">NO ERP SKU</CellChip> : s.erp_sku_ok ? <CellChip>SO: {s.erp_sku}</CellChip> : <CellChip tone="removing">{s.erp_sku} NOT ACTIVE</CellChip>}{s.gone ? <CellChip tone="removing">GONE FROM ERP</CellChip> : !s.active ? <CellChip>INACTIVE</CellChip> : null}
+                        {!s.own && canEdit ? <div className={c.ownRow}><button type="button" className={c.cellLink} aria-label={`Edit ${s.code}`} disabled={locked} onClick={() => { setItemError(''); setWording(s) }}>Edit</button></div> : null}
                         {s.own && canEdit ? <div className={c.ownRow}><button type="button" className={c.cellLink} aria-label={`Edit ${s.code}`} disabled={locked} onClick={() => { setItemError(''); setItem(s) }}>Edit</button><button type="button" className={c.cellLink} aria-label={`Delete ${s.code}`} disabled={locked} onClick={() => setDeleting(s)}>Delete</button></div> : null}</td>
-                      <td className={`${c.td} ${c.wrap} ${c.skuName}`} data-wrap="">{s.name}{s.description && s.description !== s.name ? <div className={c.sub}>{s.description}</div> : null}</td>
+                      <td className={`${c.td} ${c.wrap} ${c.skuName}`} data-wrap="">{s.name}{s.description && s.description !== s.name ? <div className={c.sub}>{s.description}</div> : null}{!s.own && s.own_name ? <div className={c.sub}>ERP name: {s.erp_name}</div> : null}</td>
                       <td className={c.td} data-num=""><Price sku={s} text={typed.get(s.code)?.text} disabled={locked} onType={text => typePrice(s, text)} /></td>
                       <td className={c.td}><Typed key={`${s.code}:${s.category}`} value={s.category} own={s.own_category !== null} list="ir-sku-categories" label={`IR category of ${s.code}`} disabled={locked}
                         reset="ERP category" onSave={v => one(s, { category: v || null }, v ? `${s.code} moved to ${v}.` : `${s.code} is back in the ERP’s category.`)} /></td>
@@ -339,6 +359,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
       ) : null}
       {item ? <OwnItemWindow key={item === 'new' ? 'new' : item.code} sku={item === 'new' ? null : item} categories={overview.categories.filter(x => x.groups?.includes('Price list')).map(x => x.key)}
         busy={busy} error={itemError} onClose={() => setItem(null)} onSave={x => void saveItem(x)} /> : null}
+      {wording ? <SkuWordsWindow key={wording.code} sku={wording} busy={busy} error={itemError} onClose={() => setWording(null)} onSave={words => void saveWords(wording, words)} /> : null}
       <FloatingWindow open={deleting !== null} layer="combo" labelledBy={deleteId} onDismiss={() => { if (!busy) setDeleting(null) }}>
         {deleting ? (
           <>
