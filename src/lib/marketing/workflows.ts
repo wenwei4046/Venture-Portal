@@ -240,12 +240,6 @@ export function insertWfStage(stages: readonly WfStage[], at: number, s: WfStage
 /** A stage taken out. */
 export const removeWfStage = (stages: readonly WfStage[], at: number): WfStage[] => remapBack(stages, stages.filter((_, i) => i !== at))
 
-/** A new template's one stage (the prototype's + Template): named for its category, Design, anyone can assign, two days, the
- * PIC approves. */
-export function firstWfStage(category: string): WfStage {
-  return { ...newWfStage(undefined), name: category.trim().slice(0, 80) || 'Stage 1', sla: 2, appr: [{ ids: [PIC_ID], rule: 'any' }] }
-}
-
 /** A group's name; "—" for none. */
 export const groupNameOf = (groups: readonly WfGroup[], key: string) => groups.find(g => g.key === key)?.name ?? (key ? key : '—')
 

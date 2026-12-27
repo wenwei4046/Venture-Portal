@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { revalidatePath } from 'next/cache'
 import { requireActionOn, requireAnyActionOn } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { isAnswer, isBusy } from './heard'
+import { heardNow as heard } from './heard'
 import type { MinPatch } from './minutes-doc'
 import { formsFromRow, type Form } from './minutes-form'
 
@@ -24,10 +24,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 const client = async () => (await createClient()) as unknown as SupabaseClient
 const words = (error: { message?: string } | null, fallback: string) => error?.message?.trim() || fallback
-/** Nobody answered, or not now: whether it was done, nobody knows. */
-function heard(error: { message?: string; code?: string } | null) {
-  if (error && (!isAnswer(error) || isBusy(error))) throw new Error(error.message || 'The database did not answer.')
-}
 const UNSAVED = 'It could not be saved. Please try again.'
 const GONE = 'Those minutes are not there any more.'
 const KEYS = ['title', 'on', 'writer', 'people', 'pic', 'vals', 'open'] as const

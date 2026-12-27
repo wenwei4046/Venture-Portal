@@ -24,7 +24,7 @@ import { menuAt, type MenuAt } from './PopMenu'
 import qs from './quotes.module.css'
 import v2 from './v2.module.css'
 
-// The Product Builder's 📋 Product List tab (v2, docs/design_handoff_product_builder_v2/ §5): every sellable item, by
+// 📋 Price list, behind Builder › Product (v2, docs/design_handoff_product_builder_v2/ §5): every sellable item, by
 // catalogue — each catalogue its icon; an item's name, description, price, internal cost 🔒, margin, est. days, default
 // workflow and remarks, then the manager's own columns, each a flat cell saved as it is typed. A row right-clicked:
 // Internal only (off the client's PDF, still in every sum) and Delete item… (every item — out of drafts only). A column
@@ -561,6 +561,6 @@ export default function CatalogTab({ items, setItems, columns, setColumns, prefs
 
 /** A column's tooltip: what it holds and where it follows the item. */
 function columnTitle(c: ItemColumn): string {
-  const where = [c.inProducts ? 'products' : '', c.inQuotes ? 'quotations' : '', c.client ? 'the client’s PDF' : ''].filter(Boolean)
-  return `${COLUMN_KINDS.find(([k]) => k === c.kind)?.[1] ?? 'Text'}${where.length ? ` · shown in ${where.join(', ')}` : ' · on the Product List only'}`
+  const where = [c.inQuotes ? 'quotations' : '', c.client ? 'the client’s PDF' : ''].filter(Boolean)
+  return `${COLUMN_KINDS.find(([k]) => k === c.kind)?.[1] ?? 'Text'}${where.length ? ` · shown in ${where.join(', ')}` : ' · on the price list only'}`
 }

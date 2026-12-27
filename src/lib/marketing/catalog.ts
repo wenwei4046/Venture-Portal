@@ -1,6 +1,6 @@
-// The Product List (mig 20261113100000, `Product Builder.dc.html` › 📋 Product List): Marketing's one menu of sellable
-// items — each a catalogue, a name, a description, a price, an internal cost, its est. days, a default workflow and
-// remarks. Products and quotations pick their items from it and are linked to it by name (case-insensitive); renaming an
+// The price list (mig 20261113100000, `Product Builder.dc.html` › 📋 Product List), behind Builder › Product since
+// 2026-12-27: single items — each a catalogue, a name, a description, a price, an internal cost, its est. days, a default
+// workflow and remarks. Quotations pick their items from it and are linked to it by name (case-insensitive); renaming an
 // item here renames it everywhere (the database does it). Pure.
 
 import type { ProductGroup } from './products'
@@ -96,12 +96,6 @@ export function catalogItemFromRow(v: unknown): CatalogItem {
 /** The design's `norm`: names match whatever their case and spaces at the ends. */
 export const norm = (t: string | null | undefined) => (t ?? '').trim().toLowerCase()
 
-/** The item a name stands for on the Product List, if any. */
-export const itemNamed = (items: readonly CatalogItem[], name: string) => {
-  const n = norm(name)
-  return n ? items.find(x => norm(x.name) === n) ?? null : null
-}
-
 /** The catalogues in the order their first item was added. */
 export const catalogues = (items: readonly CatalogItem[]) => [...new Set(items.map(x => x.cat))]
 
@@ -122,26 +116,6 @@ export function usedIn(
   return { pc, qc, text: usedText(pc, qc) }
 }
 
-/**
- * The item picker's groups under a product's category (the design's floating menu): the Product List by catalogue, the
- * catalogue matching the category first and tagged "this category"; what is typed narrows it unless it names an item
- * exactly (then every item shows, to switch).
- */
-export function pickerGroups(items: readonly CatalogItem[], category: string, typed: string): {
-  groups: { cat: string; here: boolean; items: CatalogItem[] }[]
-  exact: boolean
-} {
-  const q = norm(typed)
-  const exact = items.some(x => norm(x.name) === q)
-  const pool = items.filter(x => x.name && (!q || exact || norm(`${x.name} ${x.desc} ${x.cat}`).includes(q)))
-  const cats = catalogues(items)
-  const order = [...new Set([...cats.filter(c => norm(c) === norm(category)), ...cats])]
-  return {
-    exact,
-    groups: order.map(cat => ({ cat, here: norm(cat) === norm(category), items: pool.filter(x => x.cat === cat) })).filter(g => g.items.length),
-  }
-}
-
 /** Only what changed of an item, for the save. */
 export function itemPatch(before: CatalogItem, after: CatalogItem): Record<string, unknown> | null {
   const p: Record<string, unknown> = {}
@@ -153,55 +127,6 @@ export function itemPatch(before: CatalogItem, after: CatalogItem): Record<strin
   }
   if (Object.keys(extra).length) p.extra = extra
   return Object.keys(p).length ? p : null
-}
-
-/** What a product's Items may set of a Product List item (the user, 2026-11-12: days and the manager's columns, "两者联动"):
- * its est. days, and its columns' values — null clears one. */
-export interface ItemFacts {
-  days?: number | null
-  extra?: Record<string, ExtraValue | null>
-}
-
-/** Two changes as one: the later wins, a column's value by column. */
-export function mergeFacts(a: ItemFacts, b: ItemFacts): ItemFacts {
-  const out: ItemFacts = { ...a }
-  if ('days' in b) out.days = b.days ?? null
-  if (b.extra) out.extra = { ...(a.extra ?? {}), ...b.extra }
-  return out
-}
-
-/** The item with the change made. */
-export function withFacts(item: CatalogItem, f: ItemFacts): CatalogItem {
-  const extra = { ...item.extra }
-  for (const [k, v] of Object.entries(f.extra ?? {})) {
-    if (v === null || v === '' || v === false) delete extra[k]
-    else extra[k] = v
-  }
-  return { ...item, days: 'days' in f ? f.days ?? null : item.days, extra }
-}
-
-/** The change as the save takes it (`mkt_item_save`'s keys). */
-export function factsPayload(f: ItemFacts): Record<string, unknown> {
-  const p: Record<string, unknown> = {}
-  if ('days' in f) p.days = f.days ?? null
-  if (f.extra && Object.keys(f.extra).length) p.extra = Object.fromEntries(Object.entries(f.extra).map(([k, v]) => [k, v === '' || v === false ? null : v]))
-  return p
-}
-
-/**
- * A product's internal cost from its items (the user, 2026-11-13: "加了物品后，internal cost 没自动跳出"): each item's
- * cost on the Product List × its quantity. `missing` counts items with a quantity and no cost on the list (left out).
- */
-export function itemsCost(groups: readonly ProductGroup[], items: readonly CatalogItem[]): { cost: number; missing: number } {
-  let cost = 0
-  let missing = 0
-  for (const it of groups.flatMap(g => g.items)) {
-    if (!it.qty || !it.name.trim()) continue
-    const x = itemNamed(items, it.name)
-    if (x?.cost == null) missing++
-    else cost += x.cost * it.qty
-  }
-  return { cost: Math.round(cost * 100) / 100, missing }
 }
 
 // ── The Product List's own settings (v2, 2026-11-16 — mkt_product_list_prefs) ──────────────────────────────────────

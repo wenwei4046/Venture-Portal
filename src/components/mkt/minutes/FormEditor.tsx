@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { colKind, COLS, lines, PART_KINDS, PARTS, partName, type MinPart, type PartKind } from '@/lib/marketing/minutes-doc'
 import { addCol, asPart, backCol, backPart, calledForm, copyPart, cutCol, cutPart, isBarePart, kindsFor, MAX_FORM_COLS, movePart, nameCol, newPart, onPart, setKind, typeCol, type Form, type FormDoc } from '@/lib/marketing/minutes-form'
-import { MAX_MINUTES_FIELDS, type MinutesColType } from '@/lib/marketing/minutes'
+import { fieldKey, MAX_MINUTES_FIELDS, type MinutesColType } from '@/lib/marketing/minutes'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import type { MktMate } from '@/lib/marketing/work-list'
 import fl from '../flow/flow.module.css'
+import { useSides } from '../flow/useSides'
 import { useDrop, useMenu, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
@@ -71,17 +72,7 @@ export default function FormEditor({ doc, names: called, change, head, mates, to
     el.select()
     el.scrollIntoView?.({ block: 'nearest' })
   })
-  // One side gives its place to the other: it starts at its top, and the keys go with it.
-  const side = useRef(seeing)
-  useEffect(() => {
-    if (side.current === seeing) return
-    side.current = seeing
-    const left = root.current?.querySelectorAll('section')[seeing ? 0 : 1]
-    if (!left || getComputedStyle(left).display !== 'none') return
-    const page = left.closest<HTMLElement>('[data-mv-scroll]')
-    if (page) page.scrollTop = 0
-    root.current?.querySelector<HTMLElement>(seeing ? '[data-back]' : '[data-look]')?.focus({ preventScroll: true })
-  }, [seeing])
+  useSides(root, seeing, '[data-look]')
 
   // ── The sections ──
   const kinds = (own: PartKind | null, pick: (t: PartKind) => void): DropList => {
@@ -102,7 +93,7 @@ export default function FormEditor({ doc, names: called, change, head, mates, to
       items: [
         { name: 'Move up', icon: 'mup', off: i === 0, do: () => { edit(d => movePart(d, p.k, -1)); see(p.k) } },
         { name: 'Move down', icon: 'mdown', off: i === doc.parts.length - 1, do: () => { edit(d => movePart(d, p.k, 1)); see(p.k) } },
-        { name: 'Duplicate', icon: 'copy', off: p.t === 'sign' || doc.parts.length >= MAX_MINUTES_FIELDS, do: () => { const next = copyPart(doc, p.k); wants.current = next.key; setOn(next.key); edit(() => next.doc) } },
+        { name: 'Duplicate', icon: 'copy', off: p.t === 'sign' || doc.parts.length >= MAX_MINUTES_FIELDS, do: () => { const as = fieldKey(); wants.current = as; setOn(as); edit(d => copyPart(d, p.k, as)) } },
         {
           name: 'Delete', icon: 'trash', gap: true, off: doc.parts.length < 2,
           do: () => {

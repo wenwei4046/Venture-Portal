@@ -9,6 +9,6 @@ export const MARKS: Readonly<Record<string, Mark>> = {
   HC: { src: '/mkt/co/hc.png', wide: 1 }, DC: { src: '/mkt/co/dc.png', wide: 1 }, CONTS: { src: '/mkt/co/conts.png', wide: 1 },
 }
 /** The word a company without a mark is known by. */
-export const WORDS: Readonly<Record<string, string>> = { HK: 'HOOKKA' }
+export const WORDS: Readonly<Record<string, string>> = { HK: 'HOOKKA', OHN: 'OHANA' }
 /** What stands for a company that has no picture. */
 export const wordOf = (co: { code: string; name: string }) => WORDS[co.code] ?? co.name.split(/\s+/)[0]

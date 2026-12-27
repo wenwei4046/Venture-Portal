@@ -93,6 +93,12 @@ const copyOf = (from, to) => as(U.josiah, MANAGER).then(() => one(`SELECT public
 const copy = await copyOf(two.id, id(9004))
 check((({ name, icon, people, version }) => [name, icon, people, version])((await templates()).find(t => t.id === copy.id)), ['kickoff 2 copy', 'note', [S.mei, S.ali], 0], 'a copy has its sign and its people')
 check([copy.id, (await templates()).find(t => t.id === copy.id).fields[0].name], [id(9004), 'kickoff 2 copy'], '…under the id its browser gave it, and new minutes of it are called by its own name')
+const [source, twin] = [two.id, copy.id].map((t => x => t.find(y => y.id === x))(await templates()))
+check([twin.fields.map(f => f.id), twin.fields.slice(1), twin.rules], [source.fields.map(f => f.id), source.fields.slice(1), source.rules], 'section by section, each under the key it has')
+// What was typed on the copy before it was made: the fields as its browser has them, by the keys of the one it is made of.
+const typed = await form(copy.id, copy.rev, { fields: twin.fields.map(f => (f.id === 'x1' ? { ...f, name: 'Talk' } : f)) })
+check([(await templates()).find(t => t.id === copy.id).fields.at(-1).name, (await templates()).find(t => t.id === two.id).fields.at(-1).name], ['Talk', 'Discussion'], 'and what is changed on it is taken, on the copy alone')
+check(typed.rev, copy.rev + 1, '…on its own count')
 check([(await copyOf(two.id, id(9004))).name, (await templates()).filter(t => /copy/.test(t.name)).length], ['kickoff 2 copy', 1], 'asked twice, one copy')
 await no(U.mei, MAKER, `SELECT public.mkt_minutes_form_copy($1, $2)`, [two.id, id(9005)], /the manager's/, 'a copy is the manager’s too')
 await no(U.josiah, MANAGER, `SELECT public.mkt_minutes_form_copy($1, $2)`, [id(999), id(9005)], /not there any more/, 'of one that is there')

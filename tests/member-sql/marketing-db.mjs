@@ -22,7 +22,7 @@ export const MANAGER = ['marketing.view', 'marketing.create', 'marketing.edit', 
 export const U = { josiah: id(1), mei: id(2), ali: id(3), lee: id(4), siti: id(5), boss: id(9) }
 export const S = { josiah: id(11), mei: id(12), ali: id(13), lee: id(14), siti: id(15), kai: id(16) }
 
-const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marketing_tasks.sql', '20261023235500_marketing_workflows.sql',
+export const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marketing_tasks.sql', '20261023235500_marketing_workflows.sql',
   '20261023235800_marketing_minutes.sql', '20261023235900_marketing_products.sql', '20261024001000_marketing_canvas.sql',
   '20261024002000_marketing_product_projects.sql', '20261024003000_marketing_pic_link.sql', '20261024004000_marketing_clients.sql',
   '20261024005000_marketing_subsidiary_page.sql', '20261024006000_marketing_project_log.sql', '20261024007000_marketing_library.sql',
@@ -39,9 +39,11 @@ const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marketing_ta
   '20261025211000_marketing_new_drafts.sql', '20261025221000_marketing_task_minutes.sql', '20261025231000_marketing_task_pic.sql',
   '20261025235000_marketing_task_pic_stage.sql', '20261025235500_marketing_key_dates.sql', '20261025235800_marketing_ads_reports.sql',
   '20261025235900_marketing_pic_ads.sql', '20261026001000_marketing_ads_report_days.sql', '20261026002000_marketing_ads_due.sql',
-  '20261026003000_marketing_ads_pdf.sql', '20261029200000_payment_request_approval.sql', '20261112180000_marketing_minutes_builder_v2.sql',
-  '20261112203000_marketing_minutes_title_field.sql', '20261112204000_marketing_minutes_title_never_required.sql',
-  '20261113200000_marketing_wf_builder_v2.sql', '20261113210000_marketing_wf_engine_v2.sql', '20261114000000_marketing_approver_anyone.sql',
+  '20261026003000_marketing_ads_pdf.sql', '20261026023000_marketing_bill_import.sql', '20261029200000_payment_request_approval.sql',
+  '20261112180000_marketing_minutes_builder_v2.sql', '20261112203000_marketing_minutes_title_field.sql',
+  '20261112204000_marketing_minutes_title_never_required.sql', '20261113100000_marketing_quotes.sql', '20261113160000_marketing_product_wf_optional.sql',
+  '20261113200000_marketing_wf_builder_v2.sql', '20261113210000_marketing_wf_engine_v2.sql', '20261113220000_marketing_product_begin_unlinked.sql',
+  '20261114000000_marketing_approver_anyone.sql', '20261114010000_marketing_quote_delete.sql', '20261116200000_marketing_product_builder_v2.sql',
   '20261117120000_marketing_project_delete.sql', '20261207100000_marketing_minutes_locked_optional.sql',
   '20261207110000_marketing_minutes_delete_unused.sql', '20261207120000_marketing_workflow_delete_unused.sql', '20261208201500_conflicts_raise_pt409_not_40001.sql',
   '20261220120000_marketing_minutes_list.sql', '20261220140000_marketing_approver_reassign.sql', '20261220160000_marketing_quick_field_settings.sql',
@@ -50,8 +52,92 @@ const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marketing_ta
   '20261224190000_marketing_content_trail.sql', '20261227010000_marketing_accept_start.sql', '20261227020000_marketing_my_space.sql', '20261227030000_marketing_new_task.sql',
   '20261227050000_marketing_campaign_records.sql', '20261227055000_marketing_calendar_v2.sql', '20261227080000_marketing_tracking_figures.sql',
   '20261227090000_marketing_library_folders.sql', '20261227040000_marketing_comments.sql',
-  '20261227120000_marketing_performance.sql', '20261227130000_marketing_home.sql', '20261227110000_marketing_product_stories.sql',
+  '20261227120000_marketing_performance.sql', '20261227130000_marketing_home.sql', '20261227110000_marketing_product_stories.sql', '20261227100000_marketing_sold_lines.sql',
   '20261227060000_marketing_minutes_v3.sql']
+
+/** Finance's side as production keeps it (2026-12-27), as far as Marketing's billing touches it: its chart, its invoices with their lines, a month
+ * closed, a receipt; mint_invoice_no and address_compose are production's own bodies, a company's receivable account is its lookup. */
+const FINANCE = `
+  ALTER TABLE public.payment_vouchers ADD COLUMN invoice_id uuid, ADD COLUMN payment_date date, ADD COLUMN direction text;
+  CREATE TYPE public.account_type AS ENUM ('asset', 'liability', 'equity', 'revenue', 'expense', 'fixed_asset', 'cost', 'other_income');
+  CREATE TYPE public.billing_mode AS ENUM ('marketing_project', 'non_billable', 'hr_attribution');
+  CREATE TYPE public.invoice_status AS ENUM ('draft', 'issued', 'paid', 'paid_via_netting', 'voided');
+  CREATE TYPE public.billable_to_kind AS ENUM ('subsidiary', 'director', 'dept_pool', 'freetext');
+  CREATE TABLE public.chart_of_accounts (code varchar(20) PRIMARY KEY, name text NOT NULL, type public.account_type NOT NULL,
+    parent_code varchar(20), is_active boolean NOT NULL DEFAULT true);
+  CREATE TABLE public.invoices (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), invoice_no varchar UNIQUE, contract_id uuid, company_id uuid REFERENCES public.companies(id),
+    period_month date NOT NULL CONSTRAINT period_is_first_of_month CHECK (EXTRACT(day FROM period_month) = 1),
+    billing_mode public.billing_mode NOT NULL, base_amount numeric(15,2) CHECK (base_amount IS NULL OR base_amount >= 0),
+    total_amount numeric(15,2) NOT NULL CHECK (total_amount > 0), status public.invoice_status NOT NULL DEFAULT 'draft',
+    version integer NOT NULL DEFAULT 1, created_by uuid NOT NULL REFERENCES public.users(id), created_at timestamptz NOT NULL DEFAULT now(),
+    invoice_date date, due_date date, description text, reference_no text, billable_to_type public.billable_to_kind NOT NULL,
+    billable_to_department_id uuid, billable_to_freetext_name text, category_code varchar, billable_to_freetext_address text,
+    billable_to_freetext_phone text, billable_to_freetext_email text,
+    billable_to_freetext_address_parts jsonb CHECK (billable_to_freetext_address_parts IS NULL OR jsonb_typeof(billable_to_freetext_address_parts) = 'object'),
+    settlement_voucher_id uuid REFERENCES public.payment_vouchers(id),
+    CONSTRAINT inv_billable_to_exactly_one CHECK (
+      (billable_to_type = 'subsidiary' AND company_id IS NOT NULL AND billable_to_department_id IS NULL AND billable_to_freetext_name IS NULL) OR
+      (billable_to_type = 'director' AND billable_to_freetext_name IS NOT NULL AND company_id IS NULL AND billable_to_department_id IS NULL) OR
+      (billable_to_type = 'dept_pool' AND billable_to_department_id IS NOT NULL AND company_id IS NULL AND billable_to_freetext_name IS NULL) OR
+      (billable_to_type = 'freetext' AND billable_to_freetext_name IS NOT NULL AND company_id IS NULL AND billable_to_department_id IS NULL)));
+  CREATE TABLE public.invoice_lines (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    invoice_id uuid NOT NULL REFERENCES public.invoices(id) ON DELETE CASCADE, line_no integer NOT NULL, description text,
+    amount numeric(15,2) NOT NULL CHECK (amount > 0), category_code varchar REFERENCES public.chart_of_accounts(code),
+    created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (invoice_id, line_no));
+  CREATE TABLE public.period_locks (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), period_month date NOT NULL, is_locked boolean NOT NULL DEFAULT true);
+  -- Finance deletes a draft by its own grants (RLS answers who); Marketing's tables it has no grant on at all.
+  GRANT SELECT, DELETE ON public.invoices TO authenticated;
+  CREATE FUNCTION public.mint_invoice_no(p_period date) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+  DECLARE
+    v_yyyymm TEXT := to_char(p_period, 'YYYYMM');
+    v_seq INTEGER;
+  BEGIN
+    IF auth.uid() IS NOT NULL AND NOT public.has_any_action(ARRAY['billing.create']) THEN RAISE EXCEPTION 'mint_invoice_no: needs Billing · Create' USING ERRCODE = '42501';
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtext('hv_invoice_no'));
+    SELECT COALESCE(MAX((regexp_replace(invoice_no, '^HV-INV-\\d{6}-', ''))::int), 0) + 1 INTO v_seq
+      FROM invoices WHERE invoice_no LIKE 'HV-INV-' || v_yyyymm || '-%';
+    RETURN 'HV-INV-' || v_yyyymm || '-' || lpad(v_seq::TEXT, 4, '0');
+  END;
+  $$;
+  CREATE FUNCTION public.address_compose(p_line1 text, p_line2 text, p_postcode text, p_city text, p_state text, p_country text)
+  RETURNS text LANGUAGE sql IMMUTABLE AS $$
+    WITH p AS (
+      SELECT nullif(regexp_replace(btrim(coalesce(p_line1, '')), '\\s+', ' ', 'g'), '') AS line1,
+             nullif(regexp_replace(btrim(coalesce(p_line2, '')), '\\s+', ' ', 'g'), '') AS line2,
+             nullif(regexp_replace(btrim(coalesce(p_postcode, '')), '\\s+', ' ', 'g'), '') AS postcode,
+             nullif(regexp_replace(btrim(coalesce(p_city, '')), '\\s+', ' ', 'g'), '') AS city,
+             nullif(regexp_replace(btrim(coalesce(p_state, '')), '\\s+', ' ', 'g'), '') AS state,
+             nullif(regexp_replace(btrim(coalesce(p_country, '')), '\\s+', ' ', 'g'), '') AS country
+    )
+    SELECT CASE
+             WHEN line1 IS NULL AND line2 IS NULL AND postcode IS NULL AND city IS NULL AND state IS NULL THEN NULL
+             ELSE concat_ws(', ', line1, line2, nullif(concat_ws(' ', postcode, city), ''), state, coalesce(country, 'Malaysia'))
+           END
+      FROM p
+  $$;
+  -- The tab registry's guard: closed only for the page and box the import names, when a suite says so.
+  CREATE FUNCTION public.tab_write_guard(p_pages text[], p_wants text[]) RETURNS void LANGUAGE plpgsql AS $$
+  BEGIN
+    IF current_setting('test.tab_closed', true) = 'on' AND p_pages = ARRAY['/invoices/[id]'] AND p_wants = ARRAY['billing.create'] THEN
+      RAISE EXCEPTION 'Not open to you on this page — a box in your permissions is unticked' USING ERRCODE = '42501';
+    END IF;
+  END
+  $$;
+  INSERT INTO public.chart_of_accounts (code, name, type, parent_code, is_active) VALUES
+    ('5030', 'Service Management Charge', 'revenue', NULL, true), ('5012', 'Revenue  - Lead Gen', 'revenue', '5030', true),
+    ('5013', 'Video Shooting', 'revenue', '5030', true), ('5019', 'Design Income', 'revenue', '5030', true),
+    ('3030', 'Accounts Receivable - Subs', 'asset', NULL, true), ('3033', 'AR - Carres', 'asset', '3030', true), ('3039', 'AR - Other', 'asset', '3030', true);
+  ALTER TABLE public.companies ADD COLUMN ar_account_code text;
+  UPDATE public.companies SET ar_account_code = '3033' WHERE short_code = 'CAR';
+  CREATE FUNCTION public.ar_account_code_for(p_company_id uuid, p_department_id uuid DEFAULT NULL, p_freetext text DEFAULT NULL)
+  RETURNS text LANGUAGE sql STABLE SET search_path TO 'public' AS $$
+    SELECT COALESCE((SELECT c.ar_account_code FROM companies c WHERE c.id = p_company_id AND c.ar_account_code IS NOT NULL),
+                    (SELECT a.code FROM chart_of_accounts a WHERE a.code = '3073' AND a.is_active AND p_department_id IS NOT NULL),
+                    (SELECT a.code FROM chart_of_accounts a WHERE a.code = '3039' AND a.is_active), '3030');
+  $$;
+`
 
 /** Of a migration that is mostly another module's, the statements about Marketing's functions alone. */
 const ONLY_MARKETING = {
@@ -59,8 +145,16 @@ const ONLY_MARKETING = {
     text.slice(text.indexOf('CREATE OR REPLACE FUNCTION pg_temp.swap_check'), text.indexOf('-- ── Who may call them')),
 }
 
-/** `until`: every migration up to and with that one; `skip`: but these (a suite that runs its own itself, twice). */
-export async function marketingDb({ until = '99999999999999', skip = [] } = {}) {
+/** What of a migration these suites run: the whole of it, or its Marketing statements. */
+export const marketingOf = (name, text) => (ONLY_MARKETING[name] ? ONLY_MARKETING[name](text) : text)
+/** Marketing's bills, its products and quotations: they stand on Finance's side. */
+const ON_FINANCE = ['20261026023000_marketing_bill_import.sql', '20261113100000_marketing_quotes.sql', '20261113160000_marketing_product_wf_optional.sql',
+  '20261113220000_marketing_product_begin_unlinked.sql', '20261114010000_marketing_quote_delete.sql', '20261116200000_marketing_product_builder_v2.sql',
+  '20261227100000_marketing_sold_lines.sql']
+
+/** `until`: every migration up to and with that one; `skip`: but these (a suite that runs its own itself, twice); `finance`: false for a suite that brings a
+ * Finance of its own — then nothing of Marketing's that stands on it. */
+export async function marketingDb({ until = '99999999999999', skip = [], finance = true } = {}) {
   const db = new PGlite()
   const q = async (text, params = []) => (await db.query(text, params)).rows
   const one = async (text, params = []) => Object.values((await q(text, params))[0])[0]
@@ -167,17 +261,19 @@ export async function marketingDb({ until = '99999999999999', skip = [] } = {}) 
       ('${S.kai}', 'KAI MING', 'Kai', NULL, '${id(302)}', '${id(201)}', 'active');
   `)
 
+  if (finance) await db.exec(FINANCE)
+
   const run = async name => {
     const text = await sql(name)
     try {
-      await db.exec(ONLY_MARKETING[name] ? ONLY_MARKETING[name](text) : text)
+      await db.exec(marketingOf(name, text))
     } catch (e) {
       await db.exec('ROLLBACK').catch(() => undefined)
       throw new Error(`${name}: ${e.message}`)
     }
   }
   await run('20261023150000_file_storage_r2.sql')
-  for (const m of CHAIN) if (m.slice(0, 14) <= until && !skip.includes(m)) await run(m)
+  for (const m of CHAIN) if (m.slice(0, 14) <= until && !skip.includes(m) && (finance || !ON_FINANCE.includes(m))) await run(m)
 
   // Suites count what they checked, and say it at the end.
   let checks = 0

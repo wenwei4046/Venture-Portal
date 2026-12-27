@@ -1,17 +1,26 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isAnswer } from './heard'
 import type { TaskFor } from './new-task-links'
+
+/** Asked once more where nobody answered: to link the same task again changes nothing, and a line that does not know its task offers it again. */
+async function told<T extends { error: { message: string; code?: string } | null }>(ask: () => PromiseLike<T>): Promise<T> {
+  const r = await ask()
+  return r.error && !isAnswer(r.error) ? ask() : r
+}
 
 /**
  * What a task was made for, beside the one it was opened from (Marketing View v2, 2026-12-27 — note 08): a campaign, minutes, a
  * line of the billing. Runs once the task is made, on the session of whoever made it; the task stands whatever this does.
- * The billing has nothing to link yet: the pull request that brings it does so here.
  * Imported by actions.ts alone (which components import, so this file cannot say 'server-only').
  */
 export async function linkNewTask(db: SupabaseClient, made: { id: string; track: string }, to: TaskFor): Promise<void> {
-  const [camp, min] = await Promise.all([
-    to.campaign ? db.rpc('mkt_campaign_link', { p_campaign: to.campaign, p_kind: 'task', p_id: made.id, p_on: true }) : null,
-    to.minutes ? db.rpc('mkt_minutes_link', { p_minutes: to.minutes, p_project: made.id, p_on: true }) : null,
+  // Each by itself: one that is refused holds the others back in nothing.
+  const said = await Promise.all([
+    to.campaign ? told(() => db.rpc('mkt_campaign_link', { p_campaign: to.campaign, p_kind: 'task', p_id: made.id, p_on: true })) : null,
+    to.minutes ? told(() => db.rpc('mkt_minutes_link', { p_minutes: to.minutes, p_project: made.id, p_on: true })) : null,
+    // A product sold, its task started (2026-12-27, mig 20261227100000): the line of the bill knows it.
+    to.sold ? told(() => db.rpc('mkt_sold_task', { p_sold: to.sold, p_project: made.id })) : null,
   ])
-  const wrong = [camp?.error, min?.error].flatMap(e => (e ? [e.message] : []))
-  if (wrong.length) throw new Error(`${made.track}: ${wrong.join(' ')}`)
+  const refused = said.flatMap(r => (r?.error ? [r.error.message] : []))
+  if (refused.length) throw new Error(`${made.track}: ${refused.join(' · ')}`)
 }

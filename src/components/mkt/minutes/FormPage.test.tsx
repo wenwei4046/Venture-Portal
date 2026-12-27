@@ -36,7 +36,7 @@ const press = async (el: Element, more = {}) => { await act(async () => { fireEv
 const key = async (el: Element, k: string, more = {}) => { await act(async () => { fireEvent.keyDown(el, { key: k, ...more }) }) }
 const write = async (el: Element, value: string) => { await act(async () => { fireEvent.change(el, { target: { value } }) }) }
 const wait = async (ms = 800) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms) }) }
-const cards = () => screen.queryAllByRole('article').filter(a => a.dataset.form).map(a => a.getAttribute('aria-label'))
+const cards = () => screen.queryAllByRole('article').filter(a => a.dataset.card).map(a => a.getAttribute('aria-label'))
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const pick = (name: string | RegExp, role = 'menuitem') => press(screen.getByRole(role, { name }))
 const open = async (name: string) => { await press(button(name)) }
@@ -59,8 +59,8 @@ beforeEach(() => {
   vi.spyOn(window.history, 'replaceState').mockImplementation((_, __, to) => url.set(String(to)))
   vi.spyOn(window.history, 'back').mockImplementation(() => url.set(''))
   for (const f of [...Object.values(actions), db.rpc, url.push]) f.mockReset()
-  actions.saveMktForm.mockImplementation(async (key_: string, rev: number | null, patch: { name?: string }, publish: boolean) => ({ ok: true, id: key_, rev: (rev ?? 0) + 1, version: publish ? 2 : 1, name: patch.name ?? forms().find(f => f.id === key_)?.doc.name ?? '' }))
-  actions.copyMktForm.mockImplementation(async (of: string, to: string) => { const f = forms().find(x => x.id === of) as Form; return { ok: true, form: { ...f, id: to, rev: 1, version: 0, edited: true, doc: { ...f.doc, name: `${f.doc.name} copy` } } } })
+  actions.saveMktForm.mockImplementation(async (key_: string, rev: number | null, patch: { name?: string }, publish: boolean) => ({ ok: true, id: key_, rev: (rev ?? 0) + 1, version: publish ? 2 : 1, name: patch.name ?? forms().find(f => f.id === key_)?.name ?? 'New template' }))
+  actions.copyMktForm.mockImplementation(async (of: string, to: string) => { const f = forms().find(x => x.id === of) as Form; return { ok: true, form: { ...f, id: to, rev: 1, version: 0, edited: true, name: `${f.name} copy` } } })
   actions.deleteMktForm.mockResolvedValue({ ok: true })
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
@@ -90,7 +90,7 @@ describe('the cards', () => {
   })
 
   it('its dots, and a right click: new minutes of it, edit, duplicate, delete — in use it stays', async () => {
-    const used = forms().map(f => ({ ...f, inUse: f.doc.name === 'Kickoff' }))
+    const used = forms().map(f => ({ ...f, inUse: f.name === 'Kickoff' }))
     draw(used)
     await press(button('Kickoff, more'))
     expect(screen.getAllByRole('menuitem').map(m => [m.textContent, (m as HTMLButtonElement).disabled])).toEqual([['New Minutes', false], ['Edit', false], ['Duplicate', false], ['DeleteIn use', true]])
@@ -148,6 +148,36 @@ describe('a new one', () => {
     expect(actions.copyMktForm).toHaveBeenCalledExactlyOnceWith('form-kickoff', url.q.replace('t=', ''))
     expect((screen.getByRole('textbox', { name: 'Template name' }) as HTMLInputElement).value).toBe('Kickoff copy')
     expect(names()).toHaveLength(8)
+    // It is what stands here already: nothing is sent for it.
+    await key(document.activeElement as Element, 'Enter')
+    await wait(3000)
+    expect(sent()).toHaveLength(0)
+  })
+
+  // Its sections had keys of their own here and others there: what was changed meanwhile replaced them all, the locked ones too.
+  it('what is changed on a copy before the database made it is found there again', async () => {
+    const make = actions.copyMktForm.getMockImplementation() as (...a: unknown[]) => Promise<unknown>
+    let answer = () => {}
+    actions.copyMktForm.mockImplementation((...a: unknown[]) => new Promise(done => { answer = () => done(make(...a)) }))
+    draw()
+    await press(button('Kickoff, more'))
+    await pick('Duplicate')
+    await write(left().getAllByRole('textbox', { name: 'Section' })[4], 'Costs')
+    await wait(2000)
+    expect(sent()).toHaveLength(0)
+    await act(async () => { answer() })
+    await wait()
+    expect(sent().map(c => [c[0], c[1], Object.keys(c[2]), c[3]])).toEqual([[url.q.replace('t=', ''), 1, ['fields'], false]])
+    const was = (sampleForms().templates as { id: string; fields: Record<string, unknown>[] }[]).find(t => t.id === 'form-kickoff')?.fields
+    expect((sent()[0][2].fields as { id: string }[]).map(f => f.id)).toEqual(was?.map(f => f.id))
+    expect([fields().Costs.id, names()[4]]).toEqual(['e', 'Costs'])
+  })
+
+  it('the only one stays, and says why', async () => {
+    draw(forms().slice(1, 2))
+    await press(button('Kickoff, more'))
+    expect(screen.getAllByRole('menuitem').at(-1)?.textContent).toBe('DeleteThe only one')
+    expect(screen.getAllByRole('menuitem').at(-1)).toBeDisabled()
   })
 })
 

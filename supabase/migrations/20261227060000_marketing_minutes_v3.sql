@@ -37,13 +37,14 @@
 --   mkt_minutes_picker     bef17bc5   mkt_minutes_fill       e3192850   mkt_minutes_sign       6fbf4d66
 --   mkt_minutes_send       82cda4e9   mkt_campaign_link      425cad08   mkt_pic_stage_file     be92e957
 --   mkt_minutes_delete     7a9b6a38
---   mkt_new_task           b79ee17e   (20261227030000)
+--   mkt_new_task           6fbbe7a7   (20261227100000)
 --   mkt_campaign_whole     cae91de6   mkt_pic_may_read       630dbe1a   (20261227090000)
 --   mkt_lib_unfiled        0d75d145   mkt_lib_uses           f4a7e774   (20261227110000)
 --   mkt_talk_doc           c397fede   mkt_talk_counts        f8d60f49   (20261227040000)
 --   mkt_calendar           73527e8e   (20261227055000)
 -- Made again whole, most of it being new: mkt_minutes_list (bbf5e288). Its rows keep every key they had.
--- Apply after 20261227040000 (Comments), 20261227055000 (the Calendar) and 20261227090000 (the Library). Safe to run twice. PGlite: tests/member-sql/validate-marketing-minutes-v3.mjs.
+-- Apply after 20261227040000 (Comments), 20261227055000 (the Calendar), 20261227090000 (the Library), 20261227110000 (Product) and
+-- 20261227100000 (Billing); none of them again after it. Safe to run twice. PGlite: tests/member-sql/validate-marketing-minutes-v3.mjs.
 
 BEGIN;
 
@@ -1107,8 +1108,9 @@ END
 $fn$;
 
 -- A copy of one as its draft stands, with everything the Builder does not show — its folder, its rules, its hints
--- (mkt_minutes_duplicate) —, a draft under the id its browser calls it by (p_new; asked twice, one copy). New minutes of one that
--- calls them by its own name are called by the copy's.
+-- (mkt_minutes_duplicate) —, a draft under the id its browser calls it by (p_new; asked twice, one copy). Its sections keep the keys
+-- they have, by which its browser knows what was changed on the copy until it was made; new minutes of one that calls them by its own
+-- name are called by the copy's.
 CREATE OR REPLACE FUNCTION public.mkt_minutes_form_copy(p_id uuid, p_new uuid)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -1116,7 +1118,7 @@ SET search_path = public
 AS $fn$
 DECLARE
   v_t   public.mkt_minutes_templates;
-  v_was text;
+  v_was public.mkt_minutes_templates;
   v_id  uuid;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.manage'], 'The Minutes Builder is the manager''s.');
@@ -1125,11 +1127,11 @@ BEGIN
   END IF;
   PERFORM pg_advisory_xact_lock(hashtext('mkt_minutes_templates:name'));
   IF NOT EXISTS (SELECT 1 FROM public.mkt_minutes_templates WHERE id = p_new) THEN
-    v_was := (SELECT t.name FROM public.mkt_minutes_templates t WHERE t.id = p_id);
+    SELECT * INTO v_was FROM public.mkt_minutes_templates WHERE id = p_id FOR UPDATE;
     v_id := (public.mkt_minutes_duplicate(p_id) ->> 'id')::uuid;
     UPDATE public.mkt_minutes_templates t
-       SET id = p_new, fields = (SELECT coalesce(jsonb_agg(CASE WHEN f ->> 'type' = 'Title' AND f ->> 'name' = v_was THEN f || jsonb_build_object('name', t.name) ELSE f END ORDER BY n), '[]'::jsonb)
-                                   FROM jsonb_array_elements(t.fields) WITH ORDINALITY u(f, n))
+       SET id = p_new, fields = (SELECT coalesce(jsonb_agg(CASE WHEN f ->> 'type' = 'Title' AND f ->> 'name' = v_was.name THEN f || jsonb_build_object('name', t.name) ELSE f END ORDER BY n), '[]'::jsonb)
+                                   FROM jsonb_array_elements(v_was.fields) WITH ORDINALITY u(f, n))
      WHERE t.id = v_id;
   END IF;
   SELECT * INTO v_t FROM public.mkt_minutes_templates WHERE id = p_new;

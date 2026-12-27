@@ -4,12 +4,12 @@ import { sampleStaff } from '@/test/mkt-sample'
 import { full, lines, type MinPart } from './minutes-doc'
 import { MAX_MINUTES_FIELDS } from './minutes'
 import {
-  addCol, addLine, asPart, backCol, backLine, backPart, blankForm, calledForm, copyForm, copyPart, cutCol, cutLine, cutPart, FORM_ICONS, formFields, formIcon, formPatch, formsFromRow, formStands, formWords, isBarePart, isBlankForm, kindsFor, MAX_FORM_COLS, movePart, nameCol, namedParts,
-  newPart, NO_REST, onPart, savedForm, setCell, setKind, typeCol, type Form,
+  addCol, addLine, asPart, backCol, backLine, backPart, blankForm, calledForm, copyForm, copyPart, cutCol, cutLine, cutPart, FORM_ICONS, formFields, formIcon, formPatch, formsFromRow, formWords, isBarePart, isBlankForm, kindsFor, MAX_FORM_COLS, movePart, nameCol, namedParts,
+  newPart, NO_REST, onPart, savedForm, setCell, setKind, typeCol, unnamedForm, type Form,
 } from './minutes-form'
 
 const forms = formsFromRow(sampleForms())
-const find = (name: string) => forms.find(f => f.doc.name === name) as Form
+const find = (name: string) => forms.find(f => f.name === name) as Form
 // Production's one template, as it stands there.
 const OLD = {
   id: 'old', name: 'New minutes', icon: null, people: [], rev: 9, version: 1, changed: false, inUse: false, rules: { sign: false, pic: false, picAll: false, project: true, file: true, lock: true },
@@ -21,27 +21,27 @@ const OLD = {
 
 describe('the templates', () => {
   it('are read by name, each with its sections, who is always there and whether the PIC approves', () => {
-    expect(forms.map(f => [f.doc.name, f.doc.icon, f.doc.ok, f.doc.parts.length, f.doc.people.length])).toEqual([['Fair briefing', 'store', true, 6, 0], ['Kickoff', 'flag', true, 8, 0], ['Monthly review', 'pie', true, 7, 0], ['Photo shoot', 'camera', true, 6, 0], ['Weekly meeting', 'repeat', false, 5, 6]])
-    const booth = find('Fair briefing').doc.parts[1]
+    expect(forms.map(f => [f.name, f.icon, f.ok, f.parts.length, f.people.length])).toEqual([['Fair briefing', 'store', true, 6, 0], ['Kickoff', 'flag', true, 8, 0], ['Monthly review', 'pie', true, 7, 0], ['Photo shoot', 'camera', true, 6, 0], ['Weekly meeting', 'repeat', false, 5, 6]])
+    const booth = find('Fair briefing').parts[1]
     expect([booth.t, booth.cols.map(c => c.type), lines(booth.pre).map(l => l.c[0])]).toEqual(['table', ['Text', 'Text', 'Person'], ['Back wall', 'Front left', 'Counter']])
-    expect(lines(find('Fair briefing').doc.parts[3].pre)[0].c).toEqual(['Print the backdrop', sampleStaff('Hafiz'), ''])
+    expect(lines(find('Fair briefing').parts[3].pre)[0].c).toEqual(['Print the backdrop', sampleStaff('Hafiz'), ''])
     expect(formsFromRow(null)).toEqual([])
   })
   it('opened and looked at, nothing is to be kept', () => {
-    for (const f of [...forms, ...formsFromRow({ templates: [OLD] })]) expect(formPatch(f.doc, structuredClone(f.doc), f.rest)).toBeNull()
+    for (const f of [...forms, ...formsFromRow({ templates: [OLD] })]) expect(formPatch(f, structuredClone(f), f.rest)).toBeNull()
   })
   it('production’s one survives being changed and saved: what the page does not draw is as it was', () => {
     const [f] = formsFromRow({ templates: [OLD] })
-    expect([f.doc.title, f.doc.parts.map(p => p.name)]).toEqual(['Monthly Report X Dream Crafter', ['Ideation', 'Signatures']])
-    expect(formFields(f.doc, f.rest)).toEqual(OLD.fields)
-    const next = savedForm({ ...onPart(f.doc, 'a5', p => ({ ...p, req: true, pre: 'Dear all' })), ok: true }, f.rest)
-    expect(formPatch(f.doc, next, f.rest)).toEqual({ fields: OLD.fields.map(x => (x.id === 'a5' ? { ...x, req: true, pre: 'Dear all' } : x)), rules: { ...OLD.rules, pic: true } })
+    expect([f.title, f.parts.map(p => p.name)]).toEqual(['Monthly Report X Dream Crafter', ['Ideation', 'Signatures']])
+    expect(formFields(f, f.rest)).toEqual(OLD.fields)
+    const next = savedForm({ ...onPart(f, 'a5', p => ({ ...p, req: true, pre: 'Dear all' })), ok: true }, f.rest)
+    expect(formPatch(f, next, f.rest)).toEqual({ fields: OLD.fields.map(x => (x.id === 'a5' ? { ...x, req: true, pre: 'Dear all' } : x)), rules: { ...OLD.rules, pic: true } })
   })
   it('send only what changed; a new one is sent whole, with what stands on top of every minutes', () => {
     const f = find('Kickoff')
-    expect(formPatch(f.doc, { ...f.doc, icon: 'spark', people: ['x'] }, f.rest)).toEqual({ icon: 'spark', people: ['x'] })
+    expect(formPatch(f, { ...f, icon: 'spark', people: ['x'] }, f.rest)).toEqual({ icon: 'spark', people: ['x'] })
     // Its name heads it, so the title goes along.
-    expect(Object.keys(formPatch(f.doc, { ...f.doc, name: 'Start' }, f.rest) ?? {})).toEqual(['name', 'fields'])
+    expect(Object.keys(formPatch(f, { ...f, name: 'Start' }, f.rest) ?? {})).toEqual(['name', 'fields'])
     const d = { ...blankForm(), name: 'Standup' }
     const patch = formPatch(null, d, NO_REST) as { name: string; fields: Record<string, unknown>[]; rules: Record<string, boolean>; people: string[] }
     expect([patch.name, patch.people, patch.rules.pic]).toEqual(['Standup', [], true])
@@ -72,8 +72,8 @@ describe('working on one', () => {
     const [a, b] = d.parts.map(p => p.k)
     expect(names(movePart(d, b, -1))).toEqual(['Decisions', 'Discussion', 'Action items', 'Next meeting'])
     expect([movePart(d, a, -1), movePart(d, 'nope', 1)]).toEqual([d, d])
-    const c = copyPart(d, a)
-    expect([names(c.doc), c.doc.parts[1].k === c.key, c.key === a]).toEqual([['Discussion', 'Discussion', 'Decisions', 'Action items', 'Next meeting'], true, false])
+    const c = copyPart(d, a, 'new')
+    expect([names(c), c.parts[0].k === a, c.parts[1].k, copyPart(d, 'nope', 'new')]).toEqual([['Discussion', 'Discussion', 'Decisions', 'Action items', 'Next meeting'], true, 'new', d])
     expect(names(cutPart(d, a))).toEqual(['Decisions', 'Action items', 'Next meeting'])
     const one = { ...d, parts: d.parts.slice(0, 1) }
     expect(cutPart(one, a)).toBe(one)
@@ -134,12 +134,17 @@ describe('working on one', () => {
     // The blank one left in the place of the last goes again.
     expect(backLine(cutLine([v[0]], newPart('decide'), 'a').lines, [v[0]], 'a')).toEqual([v[0]])
   })
-  it('is copied with sections of its own, and says where it stands', () => {
+  it('is copied section by section, each under the key it has: so the database copies it too', () => {
     const f = find('Weekly meeting')
-    const c = copyForm(f.doc)
-    expect([c.name, names(c), c.parts.some(p => f.doc.parts.some(x => x.k === p.k))]).toEqual(['Weekly meeting copy', names(f.doc), false])
-    expect([formStands({ version: 0, edited: true }), formStands({ version: 2, edited: true }), formStands({ version: 2, edited: false })]).toEqual(['Draft · ', 'Edited · ', ''])
-    expect([formWords(f.doc).includes('leave'), formWords(f.doc).includes('discussion'), calledForm({ name: ' ' })]).toEqual([false, true, 'New template'])
+    const c = copyForm(f)
+    expect([c.name, c.parts, 'id' in c]).toEqual(['Weekly meeting copy', f.parts, false])
+    // Its name still fits, as the database cuts it.
+    expect([copyForm({ ...f, name: 'x'.repeat(60) }).name, copyForm({ ...f, name: ' ' }).name]).toEqual([`${'x'.repeat(55)} copy`, 'New template copy'])
+  })
+  it('has no name of its own until somebody writes one', () => {
+    expect(['', '  ', 'New template', 'new template 12', 'New template for fairs', 'Weekly'].map(unnamedForm)).toEqual([true, true, true, true, false, false])
+    const f = find('Weekly meeting')
+    expect([formWords(f).includes('leave'), formWords(f).includes('discussion'), calledForm({ name: ' ' })]).toEqual([false, true, 'New template'])
     expect([formIcon(null, 'Weekly sync'), formIcon('flag', 'Weekly'), formIcon('nope', 'x'), new Set(FORM_ICONS.map(x => x.icon)).size]).toEqual(['repeat', 'flag', 'note', FORM_ICONS.length])
   })
 })

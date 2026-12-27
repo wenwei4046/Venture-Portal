@@ -44,8 +44,8 @@ export default function QuoteEditor({ quote, setQuote, book, setItems, onBack, o
   onAssign: () => void
   flash: (words: string) => void
   people: QuoteBook['people']
-  /** Products not on sale yet (the user, 2026-11-13: "package 没有自动串接"): listed under the packages, greyed, each
-   * opening its product to publish — a quotation quotes a version published, never a draft. */
+  /** Products not saved with a price yet (the user, 2026-11-13: "package 没有自动串接"): listed under the packages,
+   * greyed, each opening in Builder — a quotation quotes what is saved, never a draft. */
   unpublished?: { id: string; code: string; name: string }[]
   onOpenProduct?: (id: string) => void
 }) {
@@ -183,7 +183,7 @@ export default function QuoteEditor({ quote, setQuote, book, setItems, onBack, o
     setItems(xs => [...xs, r.item])
     change(x => ({ ...x, lines: [...x.lines, itemLine(r.item, x.date)] }))
     setPickQ('')
-    flash(`Added “${r.item.name}” to the Product List`)
+    flash(`Added “${r.item.name}” to the price list`)
   }
 
   const viewing = doc?.rev != null ? hist.find(h => h.kind === 'sent' && h.rev === doc.rev) ?? null : null
@@ -303,7 +303,7 @@ export default function QuoteEditor({ quote, setQuote, book, setItems, onBack, o
                           </button>
                         ))}
                       </div>
-                      <input className={qs.pickQ} value={pickQ} onChange={e => setPickQ(e.target.value)} placeholder="Search the Product List, or type a new item" aria-label="Search the Product List" autoFocus />
+                      <input className={qs.pickQ} value={pickQ} onChange={e => setPickQ(e.target.value)} placeholder="Search the price list, or type a new item" aria-label="Search the price list" autoFocus />
                       <button type="button" className={qs.done} onClick={() => { setPicker(false); setPickQ('') }}>Done</button>
                     </div>
                     <div className={qs.pickBody}>
@@ -322,7 +322,7 @@ export default function QuoteEditor({ quote, setQuote, book, setItems, onBack, o
                             </div>
                           ))}
                           {pickNew ? (
-                            <button type="button" className={qs.pickNew} onClick={() => void addItemNamed(pickNew)}>+ Add “{pickNew}” to the Product List and this quotation</button>
+                            <button type="button" className={qs.pickNew} onClick={() => void addItemNamed(pickNew)}>+ Add “{pickNew}” to the price list and this quotation</button>
                           ) : null}
                           {!pickItems.length && !pickNew ? <div className={qs.pickEmpty}>Nothing found</div> : null}
                         </>
@@ -341,14 +341,14 @@ export default function QuoteEditor({ quote, setQuote, book, setItems, onBack, o
                           {!pickPacks.length && !pickDrafts.length ? <div className={qs.pickEmpty}>Nothing found</div> : null}
                           {pickDrafts.length ? (
                             <>
-                              <div className={qs.pickCat}>Not published yet</div>
+                              <div className={qs.pickCat}>Not saved with a price yet</div>
                               {pickDrafts.map(p => (
-                                <button key={p.id} type="button" className={`${qs.pickRow} ${qs.pickOff}`} title="Publish it in Products before it can be quoted"
+                                <button key={p.id} type="button" className={`${qs.pickRow} ${qs.pickOff}`} title="Save it with a price in Builder before it can be quoted"
                                   onClick={() => { setPicker(false); void flush().then(() => onOpenProduct?.(p.id)) }}>
                                   <span className={qs.pickPlus}>↗</span>
                                   <span className={qs.pickTwo}>
                                     <span className={qs.pickName}>{p.name || 'New product'} <span className={qs.pickCode}>{p.code}</span></span>
-                                    <span className={qs.pickInc}>Publish it first · open in Products</span>
+                                    <span className={qs.pickInc}>Open in Builder</span>
                                   </span>
                                 </button>
                               ))}
@@ -491,7 +491,8 @@ function LineCard({ line: l, shown, items, onChange, onRemove }: {
 }) {
   const c = lineCalc(l)
   const isItem = l.kind === 'item'
-  const adjusted = l.price != null || c.extras !== 0
+  // One moved while its item had no unit price (2026-12-27: it no longer can be) is put back the same way.
+  const adjusted = l.price != null || c.extras !== 0 || (l.kind === 'package' && l.items.some(it => it.qty !== it.base))
   const listUnit = isItem ? l.list : l.list
   const diff = c.price - listUnit
   const cat = isItem ? items.find(x => x.id === l.item)?.cat ?? l.cat : ''
@@ -551,12 +552,15 @@ function LineCard({ line: l, shown, items, onChange, onRemove }: {
                   <span className={qs.pGroup}>{it.group} ·</span>{it.name}
                   {shown?.kind === 'package' && extrasWords(shown.items[ii]?.extra) ? <span className={qs.extras} title={extrasWords(shown.items[ii]?.extra)}>{extrasWords(shown.items[ii]?.extra)}</span> : null}
                 </span>
-                <span className={qs.pStep}>
-                  <button type="button" aria-label="One less" onClick={() => setQty(Math.max(0, it.qty - 1))}>−</button>
-                  <span className={`${qs.pStepN}${it.qty !== it.base ? ` ${qs.pStepMoved}` : ''}`}>{it.qty}</span>
-                  <button type="button" aria-label="One more" onClick={() => setQty(Math.min(999, it.qty + 1))}>+</button>
-                </span>
-                <span className={qs.pUnit}>{rm(it.unit)}</span>
+                {/* A product of Builder's has one price and none for each of its workflows (2026-12-27): another quantity would leave the price as it is. */}
+                {it.unit ? (
+                  <span className={qs.pStep}>
+                    <button type="button" aria-label="One less" onClick={() => setQty(Math.max(0, it.qty - 1))}>−</button>
+                    <span className={`${qs.pStepN}${it.qty !== it.base ? ` ${qs.pStepMoved}` : ''}`}>{it.qty}</span>
+                    <button type="button" aria-label="One more" onClick={() => setQty(Math.min(999, it.qty + 1))}>+</button>
+                  </span>
+                ) : <span className={qs.pQty}>{it.qty}</span>}
+                <span className={qs.pUnit}>{rm(it.unit || null)}</span>
                 <span className={`${qs.pDelta}${d > 0 ? ` ${qs.up}` : d < 0 ? ` ${qs.down}` : ''}`}>{d === 0 ? '—' : `${d > 0 ? '+' : '−'}${rm(Math.abs(d))}`}</span>
               </div>
             )

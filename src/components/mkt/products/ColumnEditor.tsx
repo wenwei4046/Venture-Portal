@@ -17,7 +17,7 @@ export default function ColumnEditor({ column, used, at, first, last, onSave, on
   at: { left: number; top: number; above?: number }
   first: boolean
   last: boolean
-  onSave: (patch: Partial<Pick<ItemColumn, 'name' | 'kind' | 'options' | 'inProducts' | 'inQuotes' | 'client'>>) => void
+  onSave: (patch: Partial<Pick<ItemColumn, 'name' | 'kind' | 'options' | 'inQuotes' | 'client'>>) => void
   onMove: (by: -1 | 1) => void
   onDelete: () => void
   onClose: () => void
@@ -109,10 +109,6 @@ export default function ColumnEditor({ column, used, at, first, last, onSave, on
       ) : null}
       <div className={qs.colField}>
         <span className={qs.colLbl}>Follows the item to</span>
-        <label className={qs.colTick}>
-          <input type="checkbox" checked={column.inProducts} onChange={e => onSave({ inProducts: e.target.checked })} />
-          Products · their Items table
-        </label>
         <label className={qs.colTick}>
           <input type="checkbox" checked={column.inQuotes} onChange={e => onSave({ inQuotes: e.target.checked, ...(e.target.checked ? {} : { client: false }) })} />
           Quotations · each line and the internal sheet

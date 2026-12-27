@@ -563,13 +563,13 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Minutes that stand on their own (mig 20261227060000): one whole, read by Marketing · View; made by Create, written, finished,
   // linked by Create or Edit; an action item made a task by Create; deleted and put back by whoever made them or Marketing · Manage.
   'mkt_minutes_whole', 'mkt_minutes_write', 'mkt_minutes_finish', 'mkt_minutes_unsend', 'mkt_minutes_link', 'mkt_minutes_task', 'mkt_minutes_remove', 'mkt_minutes_restore',
-  // Marketing's Product Builder (mig 20261023235900): the products — and their prices — read, saved, published, retired
-  // and reactivated, all by Marketing · Manage.
-  'mkt_products', 'mkt_product_save', 'mkt_product_publish', 'mkt_product_status',
-  // The Product Builder's three tabs (mig 20261113100000): the Product List, quotations (sent, accepted, their tasks
-  // assigned), a product duplicated or its status set from the list — all Marketing · Manage; the bell's quotation states.
+  // Marketing's products (mig 20261023235900) — and their prices — read by Marketing · Manage; what is written of them is Builder ›
+  // Product's, below.
+  'mkt_products',
+  // The price list and the quotations (mig 20261113100000): sent, accepted, their tasks assigned — all Marketing · Manage; the
+  // bell's quotation states.
   'mkt_quote_book', 'mkt_item_save', 'mkt_item_delete', 'mkt_catalogue_rename', 'mkt_quote_save', 'mkt_quote_send', 'mkt_quote_accept',
-  'mkt_quote_assign', 'mkt_quote_duplicate', 'mkt_quote_states', 'mkt_product_duplicate', 'mkt_product_set_status',
+  'mkt_quote_assign', 'mkt_quote_duplicate', 'mkt_quote_states',
   // A draft quotation deleted (mig 20261114010000) — Marketing · Manage.
   'mkt_quote_delete',
   // A project or a task soft-deleted from Projects and put back by Undo (mig 20261117120000) — Marketing · Manage.
@@ -651,12 +651,16 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Chat review (mig 20261025039500): a direct message opened on a complaint, its older messages, the records — a
   // full-access title's own login only (the database asks the login, never the shared Principal one), behind Marketing · View.
   'mkt_chat_review_open', 'mkt_chat_review_more', 'mkt_chat_review_log',
-  // Billing (mig 20261025121000), all Marketing · Manage: the month's lines read, confirmed and withdrawn; a product
-  // project's amount changed, a recurring one stopped; an outside client's billing details read for its page.
-  'mkt_billing', 'mkt_bill_confirm', 'mkt_bill_withdraw', 'mkt_project_bill_set', 'mkt_product_stop', 'mkt_client_bill',
-  // Finance imports them (mig 20261026023000): a product's revenue account set by Marketing · Manage; the month's
-  // confirmed lines read by Billing · View or Create, imported onto drafts by Billing · Create (the invoice page's box).
-  'mkt_product_account', 'mkt_bill_import_preview', 'mkt_bill_import',
+  // Billing (migs 20261025121000, 20261227100000), all Marketing · Manage: what each company buys, by month, read whole; a product put
+  // on a bill, a line changed, stopped, removed, put back, the task made for it known; a month's lines submitted and taken back;
+  // a product project's amount changed, a recurring one stopped; an outside client's billing details read for its page.
+  'mkt_bill_book', 'mkt_sold_add', 'mkt_sold_save', 'mkt_sold_cut', 'mkt_sold_restore', 'mkt_sold_task', 'mkt_bill_confirm', 'mkt_bills_withdraw',
+  'mkt_project_bill_set', 'mkt_product_stop', 'mkt_client_bill',
+  // Builder › Product (mig 20261227100000), Marketing · Manage: a product kept as it is typed, saved, copied, its changes taken back.
+  'mkt_pack_save', 'mkt_pack_copy', 'mkt_pack_undo',
+  // Finance imports them (mig 20261026023000): the month's submitted lines read by Billing · View or Create, imported onto
+  // drafts by Billing · Create (the invoice page's box).
+  'mkt_bill_import_preview', 'mkt_bill_import',
   // A recurring product's months (mig 20261025131000): its run day moved by Marketing · Manage; the months due made by the
   // hourly sweep (the service role) as by every Marketing write; paused and resumed by Marketing · Manage (mig 20261025181000).
   'mkt_product_run_day', 'mkt_product_runs_due', 'mkt_product_pause',

@@ -21,19 +21,21 @@ export interface FormDoc {
 }
 /** What the page does not draw of it, as it was read. */
 export interface FormRest { fields: readonly MinutesField[]; rules: MinutesRules }
-export interface Form {
+/** A template: what is worked on, and what the database says of it. */
+export interface Form extends FormDoc {
   id: string
   rev: number
   version: number
   /** Changed since it was last saved. */
   edited: boolean
-  doc: FormDoc
   rest: FormRest
   /** Minutes were written on it, or a product takes it as its intake: it stays. */
   inUse: boolean
   /** Whoever is always there, by name, on the team or gone since. */
   names: Readonly<Record<string, string>>
 }
+/** What of it is worked on. */
+export const docOf = ({ name, icon, title, people, ok, parts }: FormDoc): FormDoc => ({ name, icon, title, people, ok, parts })
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -50,7 +52,9 @@ export function formIcon(icon: string | null, name: string): IconName {
   const says: [RegExp, IconName][] = [[/week|daily|stand/i, 'repeat'], [/kick/i, 'flag'], [/fair|booth/i, 'store'], [/month|review|report/i, 'pie'], [/shoot|photo|video/i, 'camera'], [/idea/i, 'spark'], [/launch/i, 'pack']]
   return says.find(([re]) => re.test(name))?.[1] ?? 'note'
 }
+/** What one is called until somebody names it (mkt_minutes_form_save): Save asks for a name first. */
 export const NEW_FORM = 'New template'
+export const unnamedForm = (name: string) => !name.trim() || /^new template( \d+)?$/i.test(name.trim())
 
 /** Something to write on where nothing is written yet: the screen's alone, it is never sent. */
 const open = (p: MinPart): MinPart => (isLines(p.t) && !lines(p.pre).length ? { ...p, pre: blank(p) } : p)
@@ -67,9 +71,9 @@ export function formsFromRow(v: unknown): Form[] {
     return [{
       id: str(t.id), rev: Number(t.rev) || 1, version: Number(t.version) || 0, edited: t.changed !== false, inUse: t.inUse === true, rest: { fields, rules },
       names: isObj(t.names) ? Object.fromEntries(Object.entries(t.names).map(([k, n]) => [k, str(n)])) : {},
-      doc: { name, icon: str(t.icon) || null, title: head === name ? '' : head, people: strs(t.people), ok: rules.pic, parts: fields.map(partOf).filter((p): p is MinPart => !!p).map(open) },
+      name, icon: str(t.icon) || null, title: head === name ? '' : head, people: strs(t.people), ok: rules.pic, parts: fields.map(partOf).filter((p): p is MinPart => !!p).map(open),
     }]
-  }).sort((a, b) => a.doc.name.localeCompare(b.doc.name))
+  }).sort((a, b) => a.name.localeCompare(b.name))
 }
 
 // ── As the database takes it ─────────────────────────────────────────────────────
@@ -154,8 +158,9 @@ export const NO_REST: FormRest = { fields: [], rules: { sign: false, pic: true, 
 const shape = (d: FormDoc) => JSON.stringify([d.icon, d.title, d.people, d.ok, d.parts.map(p => [p.t, p.name, p.req, p.pic, p.cols, full(p.pre)])])
 /** Nothing in it but what every new one has. */
 export const isBlankForm = (d: FormDoc) => !d.name.trim() && shape(d) === shape(blankForm())
-/** A copy of it, its sections new ones. */
-export const copyForm = (d: FormDoc): FormDoc => ({ ...d, name: `${d.name.trim() || NEW_FORM} copy`.slice(0, 60), parts: d.parts.map(p => ({ ...p, k: fieldKey() })) })
+/** A copy of it, as the database will make it (mkt_minutes_form_copy): its sections keep their keys, so what is changed on it until then is
+ * found there again. */
+export const copyForm = (d: FormDoc): FormDoc => ({ ...docOf(d), name: `${(d.name.trim() || NEW_FORM).slice(0, 55)} copy` })
 
 // ── What can be changed on it ────────────────────────────────────────────────────
 
@@ -172,10 +177,10 @@ export function movePart(d: FormDoc, k: string, by: -1 | 1): FormDoc {
   parts.splice(i + by, 0, ...parts.splice(i, 1))
   return { ...d, parts }
 }
-export function copyPart(d: FormDoc, k: string): { doc: FormDoc; key: string } {
+/** The same section once more, right after it, under a key of its own. */
+export function copyPart(d: FormDoc, k: string, as: string): FormDoc {
   const i = d.parts.findIndex(p => p.k === k)
-  const key = fieldKey()
-  return { doc: i < 0 ? d : { ...d, parts: [...d.parts.slice(0, i + 1), { ...d.parts[i], k: key }, ...d.parts.slice(i + 1)] }, key }
+  return i < 0 ? d : { ...d, parts: [...d.parts.slice(0, i + 1), { ...d.parts[i], k: as }, ...d.parts.slice(i + 1)] }
 }
 export const cutPart = (d: FormDoc, k: string): FormDoc => (d.parts.length < 2 ? d : { ...d, parts: d.parts.filter(p => p.k !== k) })
 /** …put back where it stood, unless there is no room for it any more. */
@@ -216,14 +221,13 @@ export const namedCols = (cols: readonly MinutesCol[]): MinutesCol[] => {
 }
 /** Tidied for Save: every section and every column called something, no line that says nothing. */
 export const savedForm = (d: FormDoc, rest: FormRest): FormDoc => ({
-  ...d, name: d.name.replace(/\s+/g, ' ').trim(), title: d.title.trim(),
+  ...docOf(d), name: d.name.replace(/\s+/g, ' ').trim(), title: d.title.trim(),
   parts: namedParts(d.parts, rest).map(p => open({ ...p, cols: p.t === 'table' ? namedCols(p.cols) : p.cols, pre: isLines(p.t) && !p.fixed ? onlyFull(p.pre) : p.pre })),
 })
 
 // ── What its card says ───────────────────────────────────────────────────────────
 
 export const sections = (n: number) => `${n} section${n === 1 ? '' : 's'}`
-export const formStands = (f: Pick<Form, 'version'> & { edited: boolean }) => (!f.version ? 'Draft · ' : f.edited ? 'Edited · ' : '')
 export const formWords = (d: FormDoc) => [d.name, d.title, ...d.parts.map(p => p.name || PARTS[p.t].name)].join(' ').toLowerCase()
 export const calledForm = (d: Pick<FormDoc, 'name'>) => d.name.trim() || NEW_FORM
 export { calledMinutes }

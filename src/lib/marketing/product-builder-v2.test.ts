@@ -1,57 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { catalogueIcon, deleteImpact, itemMargin, listPrefsFromRow, type CatalogItem } from './catalog'
-import { itemsSummary, pricedOf, productDiff, type ProductGroup } from './products'
+import type { ProductGroup } from './products'
 import { clientLines, clientShows, quoteTotals, withExtras, type QuoteLine } from './quotes'
 
-// The Product Builder v2 (2026-11-16, docs/design_handoff_product_builder_v2/): the list price and cost follow the
-// items, Publish shows what changed, an internal item is off the client's PDF but in every sum (the user's answer the
-// same day), what deleting an item does, the Product List's settings.
+// The Product Builder v2 (2026-11-16, docs/design_handoff_product_builder_v2/), what of it stands behind Builder › Product since
+// 2026-12-27: an internal item is off the client's PDF but in every sum (the user's answer the same day), what deleting an
+// item does, the price list's settings.
 
 const item = (x: Partial<CatalogItem> & Pick<CatalogItem, 'id' | 'name'>): CatalogItem => ({
   cat: 'Graphic design', desc: '', price: null, cost: null, days: null, remarks: '', wf: null, extra: {}, internal: false, ...x,
 })
 const POST = item({ id: 'i1', name: 'Image post', price: 450, cost: 200 })
 const REEL = item({ id: 'i2', name: 'Reel', cat: 'Video', price: 900, cost: null })
-const g = (name: string, items: [string, number, number | null][]): ProductGroup => ({
-  key: name, name, items: items.map(([n, qty, price]) => ({ key: n, name: n, qty, price, workflow: null })),
-})
-
-describe('pricedOf — the list price and cost are the items’', () => {
-  it('price Σ unit × qty; cost Σ the Product List’s cost × qty; an item with no cost is counted as missing', () => {
-    expect(pricedOf([g('Design', [['Image post', 4, 450], ['Reel', 2, 900]])], [POST, REEL])).toEqual({ price: 3600, cost: 800, missing: 1 })
-  })
-  it('none while nothing is priced, none while no item has a cost', () => {
-    expect(pricedOf([], [POST])).toEqual({ price: null, cost: null, missing: 0 })
-    expect(pricedOf([g('Video', [['Reel', 1, 900]])], [REEL])).toEqual({ price: 900, cost: null, missing: 1 })
-  })
-})
-
-describe('productDiff — the draft against the version last published', () => {
-  const last = { version: 3, groups: [g('Design', [['Image post', 4, 450], ['Banner', 1, 300]])], price: 2100, cost: 900 }
-  it('Added, Removed and Qty; the price and cost before → after, better or worse', () => {
-    const d = productDiff({ groups: [g('Design', [['Image post', 5, 450]]), g('Video', [['Reel', 2, 900]])], price: 4050, cost: 1100, version: 3, last, changed: true })
-    expect([d.from, d.to, d.same]).toEqual([3, 4, false])
-    expect(d.items).toEqual([
-      { name: 'Image post', from: 4, to: 5, tag: 'qty' },
-      { name: 'Reel', from: null, to: 2, tag: 'added' },
-      { name: 'Banner', from: 1, to: null, tag: 'removed' },
-    ])
-    expect(d.price).toEqual({ from: 2100, to: 4050, better: true })
-    expect(d.cost).toEqual({ from: 900, to: 1100, better: false })
-    expect(d.margin).toEqual({ from: 57, to: 73, better: true })
-  })
-  it('nothing changed: same', () => {
-    expect(productDiff({ groups: last.groups, price: 2100, cost: 900, version: 3, last, changed: false }).same).toBe(true)
-  })
-  it('never published: every item Added', () => {
-    const d = productDiff({ groups: [g('Design', [['Image post', 1, 450]])], price: 450, cost: null, version: 0, last: null, changed: true })
-    expect(d.items).toEqual([{ name: 'Image post', from: null, to: 1, tag: 'added' }])
-    expect([d.from, d.to, d.same]).toEqual([0, 1, false])
-  })
-  it('the Items header’s summary', () => {
-    expect(itemsSummary([g('Design', [['Image post', 4, 450], ['Banner', 0, 300]]), g('Video', [['Reel', 2, 900]])])).toBe('4 image post + 2 reel')
-  })
-})
+const g = (name: string, items: [string, number, number | null][]): ProductGroup => ({ name, items: items.map(([n, qty, price]) => ({ name: n, qty, price, workflow: null })) })
 
 describe('an internal item: off the client’s PDF, in every sum (the user, 2026-11-16)', () => {
   const line = (id: string, name: string, list: number, cost: number | null): QuoteLine => ({
