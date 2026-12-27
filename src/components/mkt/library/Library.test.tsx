@@ -118,7 +118,8 @@ describe('company, folder, file', () => {
     const find = screen.getAllByRole('searchbox', { name: 'Search 2990 Home' })[0]
     await act(async () => { fireEvent.change(find, { target: { value: 'brand' } }) })
     await waitFor(() => expect(dirs()).toEqual(['Brand']))
-    expect(read.readList).toHaveBeenLastCalledWith(expect.objectContaining({ in: 'find', q: 'brand', sub: 'co-2990' }))
+    // Its folders are found on the page at once; the files are asked for once the typing rests.
+    await waitFor(() => expect(read.readList).toHaveBeenLastCalledWith(expect.objectContaining({ in: 'find', q: 'brand', sub: 'co-2990' })))
     // What the other companies have of it is one press away.
     await waitFor(() => expect(button(/^In other companies/)).toBeInTheDocument())
     await press(button(/^Open Brand/))
