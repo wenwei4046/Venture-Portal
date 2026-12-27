@@ -577,6 +577,40 @@ describe('who, and by when', () => {
 
 const PART = (more: Row = {}): Row => ({ id: 't1', code: 'TSK-CAR-2612-014-S1', project: 'p1', stage: 1, title: 'Subtitles', assignee: MEI, by: `u-${ALI}`, createdAt: '2026-12-24T01:00:00Z', dueOn: '2026-12-28', status: 'todo', returns: 0, field: null, v: 0, work: {}, ...more })
 
+// Loo, 27 Dec 2026: "前面的人迟到的话 … 这个 stage 的人就算 on time，但是他可以知道，按照整个 total task 的 timeline 来看，他自己的 stage 其实已经过时了".
+describe('late is one’s own', () => {
+  const day = (on: HTMLElement, words: string) => within(on).getByText(words)
+  it('a stage that came late: its person’s own day, the plan’s beside it, and at the top how far the task is behind — nothing red', () => {
+    draw(page(ALI, { dueOn: '2026-12-22', dayOn: '2026-12-28' }), STAFF)
+    const on = stage('Edit')
+    expect([day(on, 'Plan 22 Dec').title, 'over' in day(on, 'Plan 22 Dec').dataset]).toEqual(['2 days behind the plan', true])
+    expect(on.querySelector('time')?.textContent).toBe('28 Dec')
+    expect(screen.getByText('2 days behind').title).toBe('2 days behind the plan')
+    expect(screen.queryByText(/late$/)).toBeNull()
+    // The others are as they were planned.
+    expect(['Script', 'Post'].map(n => within(stage(n)).queryByText(/^Plan /))).toEqual([null, null])
+  })
+
+  it('the plan’s day still to come: said in grey, and the task is behind nothing', () => {
+    draw(page(ALI, { dueOn: '2026-12-24', dayOn: '2026-12-28' }), STAFF)
+    expect([day(stage('Edit'), 'Plan 24 Dec').title, 'over' in day(stage('Edit'), 'Plan 24 Dec').dataset]).toEqual(['Still in time for the plan', false])
+    expect(screen.queryByText(/behind$/)).toBeNull()
+  })
+
+  it('past one’s own day it is late, by that day', () => {
+    draw(page(ALI, { dueOn: '2026-12-21', dayOn: '2026-12-23' }), STAFF)
+    expect(screen.getAllByText('1 day late').length).toBe(2)
+    expect([day(stage('Edit'), '1 day late').className.includes('isLate'), day(stage('Edit'), 'Plan 21 Dec').title]).toEqual([true, '3 days behind the plan'])
+  })
+
+  it('a part of it: its own day too, and it is moved within the day its stage has', async () => {
+    const part = { id: 'u1', code: 'TSK-CAR-2612-014-S1', project: 'p1', stage: 1, title: 'Subtitles', assignee: MEI, status: 'working', startedAt: '2026-12-23T02:00:00Z', dueOn: '2026-12-22', dayOn: '2026-12-28', field: null, createdAt: '2026-12-20T02:00:00Z', createdBy: 'Ali' }
+    draw(page(ALI, { dueOn: '2026-12-22', dayOn: '2026-12-29' }, { subtasks: [part] }), STAFF)
+    const line = within(stage('Edit')).getByRole('link', { name: /Subtitles/ })
+    expect([day(line, 'Plan 22 Dec').title, line.querySelector('time')?.textContent, line.querySelector('time')?.className.includes('isLate')]).toEqual(['2 days behind the plan', '28 Dec', false])
+  })
+})
+
 describe('a part for somebody else', () => {
   it('+ Sub-task: what, who, by when — in one small window, the days in it too', async () => {
     draw(page(ALI, { work: FULL }), STAFF)

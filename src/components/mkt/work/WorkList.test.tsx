@@ -162,6 +162,28 @@ describe('one list of everything', () => {
   })
 })
 
+// Loo, 27 Dec 2026: whoever has it is late by a day of their own; the plan's stands beside it.
+describe('late is one’s own', () => {
+  const of = board.projects.find(p => p.trackId === 'TSK-HC-2612-021') as (typeof board.projects)[number]
+  const came = (dueOn: string, dayOn: string) => workRows({ ...board, stages: board.stages.map(s => (s.project === of.id && s.idx === of.cur ? { ...s, dueOn, dayOn } : s)) }, [], { me: sampleStaff('Rachel'), manage: true, own: true }, SAMPLE_NOW)
+  const cells = (dueOn: string, dayOn: string) => {
+    const { unmount } = render(<DropHost><WorkList rows={came(dueOn, dayOn)} mates={mktMates(board)} view="list" /></DropHost>)
+    const [, , , , state, due] = row(BACKDROP).children
+    const plan = due.querySelector('small')
+    const seen = [state.textContent, due.lastElementChild?.textContent, plan?.textContent, plan?.title, plan ? 'over' in plan.dataset : null]
+    unmount()
+    return seen
+  }
+  it('came late: On the way, by its own day, the plan’s beside it — amber once it is over', () => {
+    expect(cells('2026-12-22', '2026-12-29')).toEqual(['On the way', '29 Dec', 'Plan 22 Dec', '2 days behind the plan', true])
+    expect(cells('2026-12-24', '2026-12-29')).toEqual(['On the way', '29 Dec', 'Plan 24 Dec', 'Still in time for the plan', false])
+  })
+  it('past its own day: late, by that day; as it was planned: one day, as ever', () => {
+    expect(cells('2026-12-21', '2026-12-23')).toEqual(['1 day late', '23 Dec', 'Plan 21 Dec', '3 days behind the plan', true])
+    expect(cells('2026-12-29', '2026-12-29')).toEqual(['On the way', '29 Dec', undefined, undefined, null])
+  })
+})
+
 describe('a right click', () => {
   it('passes a task on, a sub-task too; the one who has it already changes nothing', async () => {
     draw()
