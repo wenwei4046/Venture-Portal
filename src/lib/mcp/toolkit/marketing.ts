@@ -1300,7 +1300,7 @@ const MANAGER: readonly PortalTool[] = [
       const [book, sub] = await Promise.all([readBillBook(), askedSub(a.subsidiary)])
       if (a.month > book.to) throw new ToolProblem(`${a.month} is over a year away: Marketing sells a year ahead at most.`)
       const list = onMonth(book.lines, a.month, sub?.id)
-      const STATES = { open: 'To submit', soon: 'Its month has not begun', sub: 'Submitted to Finance', sent: 'Billed', paid: 'Paid' }
+      const STATES = { open: 'To submit', soon: 'Its month has not begun', going: 'Submitting', sub: 'Submitted to Finance', sent: 'Billed', paid: 'Paid' }
       const of = (is: keyof typeof STATES) => totalOf(list.filter(x => x.cell.is === is))
       const shut = book.closed.includes(a.month)
       const finance = opensPage(ctx.user.tabs, '/statements') && can(ctx.user, 'billing')
