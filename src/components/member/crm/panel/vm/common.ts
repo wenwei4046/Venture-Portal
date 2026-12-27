@@ -174,7 +174,7 @@ export function dateSheetVM(ctx: PanelCtx) {
   const onB = sh.tab === "b", A0 = Math.min(sh.a, sh.b), A1 = Math.max(sh.a, sh.b), hasB = sh.ca != null && sh.cb != null;
   const lo = onB ? (hasB ? Math.min(sh.ca!, sh.cb!) : null) : A0, hi = onB ? (hasB ? Math.max(sh.ca!, sh.cb!) : null) : A1;
   const cm = sh.cm, c1 = new Date(cm[0], cm[1], 1), l0 = (c1.getDay() + 6) % 7, rr = Math.ceil((l0 + new Date(cm[0], cm[1] + 1, 0).getDate()) / 7);
-  const ACC = "var(--crm-rust)", BAND = "var(--crm-tint-attention)";
+  const ACC = "var(--crm-rust)", BAND = "var(--crm-pick-tint)";
   const list: [string, Range, "day" | "week" | "month" | null][] = [["Today", P.day, "day"], ["This week", P.week, "week"], ["This month", P.month, "month"], ["Last 7 days", P.last7, null], ["All time", allTime, null], ["Last month", P.lastMonth, null]];
   const cLo = hasB ? Math.min(sh.ca!, sh.cb!) : null, cHi = hasB ? Math.max(sh.ca!, sh.cb!) : null;
   return {

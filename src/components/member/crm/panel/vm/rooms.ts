@@ -137,7 +137,7 @@ export function roomsVM(ctx: PanelCtx) {
       ...Array.from({ length: lead }, () => ({ n: "" as number | string, bg: "transparent", fg: "var(--crm-on)", fw: 500, cur: "default", pick: undefined as (() => void) | undefined })),
       ...Array.from({ length: dim }, (_, k) => {
         const v = iso(new Date(y, m, k + 1)), off = v < min, on = v === cur, inR = !!ed.bA && v >= ed.bA && v <= (ed.bB || ed.bA);
-        return { n: k + 1 as number | string, pick: off ? undefined : () => pickV(v), bg: on ? "var(--crm-rust)" : inR ? "var(--crm-tint-attention)" : "transparent", fg: on ? "var(--crm-on)" : off ? "var(--crm-line)" : "var(--crm-ink)", fw: on || v === T ? 700 : 500, cur: off ? "default" : "pointer" };
+        return { n: k + 1 as number | string, pick: off ? undefined : () => pickV(v), bg: on ? "var(--crm-rust)" : inR ? "var(--crm-pick-tint)" : "transparent", fg: on ? "var(--crm-on)" : off ? "var(--crm-line)" : "var(--crm-ink)", fw: on || v === T ? 700 : 500, cur: off ? "default" : "pointer" };
       }),
     ];
     const tog = (k: "A" | "B") => () => setD({ calFor: ed.calFor === k ? null : k, calYM: null });

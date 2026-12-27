@@ -455,6 +455,7 @@ html:has([data-revenue-app]) { overscroll-behavior-y: none; }
   --crm-st-lost: #DCC6B8;
   --crm-st-cold: #EEE2D8;
   --crm-tint-attention: #FDE3D2;
+  --crm-pick-tint: var(--crm-tint-attention);
   --crm-tint-appt: #FFF0D1;
   --crm-tint-follow: #F1E3DA;
   --crm-tint-new: #EFE5DE;
@@ -1054,6 +1055,7 @@ html:has([data-revenue-app]) { overscroll-behavior-y: none; }
   --crm-st-won: #0A6A55;
   --crm-st-lost: #A3B1C2;
   --crm-st-cold: #C9D3DF;
+  --crm-pick-tint: #DFE9FA;
   --crm-tint-attention: #FCE7D8;
   --crm-tint-appt: #FBF0D3;
   --crm-tint-follow: #E2ECF9;
@@ -1409,6 +1411,7 @@ html[data-rv-mode="dark"][data-rv-look="ir"], html[data-rv-mode="dark"] [data-rv
   --crm-st-won: #74D3AC;
   --crm-st-lost: #7E8B9A;
   --crm-st-cold: #4C5866;
+  --crm-pick-tint: #3A3018;
   --crm-tint-attention: #3A2819;
   --crm-tint-appt: #332C18;
   --crm-tint-follow: #1B2A3C;
@@ -1463,6 +1466,13 @@ html[data-rv-mode="dark"][data-rv-look="ir"], html[data-rv-mode="dark"] [data-rv
   --crm-strip-late: #F3AC68;
   --crm-tab-rule: #232C37;
   --crm-hero-label: #4A3A12;
+}
+
+/* The CRM draws what is picked, and what is its own colour, on the same peach as a warning. On IR the first two
+   (a tint whose words or edge are the main colour) stand on IR's own tint; a warning keeps its warm ground. */
+html[data-rv-look="ir"] [style*="background: var(--crm-tint-attention)"][style*="var(--crm-rust)"],
+html[data-rv-look="ir"] [style*="background:var(--crm-tint-attention)"][style*="var(--crm-rust)"] {
+  background: var(--crm-pick-tint) !important;
 }
 /* Midnight's lettering is light, so a large panel filled with the ink would glare: it takes the raised ground instead. */
 /* Glass asks for a blur behind it: a phone set to less transparency, or a browser without the blur, gets solid grounds. */

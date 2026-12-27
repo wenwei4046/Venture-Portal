@@ -112,7 +112,7 @@ export function calendarVM(ctx: PanelCtx) {
     crPresets: P.map(([label, a, b]) => { const on = lo === a && hi === b; return { label, bd: on ? "var(--crm-ink)" : "var(--crm-rule)", bg: on ? "var(--crm-ink)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", pick: () => patch({ cRange: { a, b }, crSheet: null, cGM: null, cDay: null }) }; }),
     crCells: Array.from({ length: rr * 7 }, (_, k) => {
       const d = new Date(cm[0], cm[1], 1 - l0 + k), t = d.getTime(), inn = t >= lo && t <= hi, end = t === lo || t === hi, col = k % 7;
-      return { n: d.getDate(), band: inn && lo !== hi ? "var(--crm-tint-attention)" : "transparent",
+      return { n: d.getDate(), band: inn && lo !== hi ? "var(--crm-pick-tint)" : "transparent",
         bandR: !inn || lo === hi ? "0" : t === lo || col === 0 ? (t === hi || col === 6 ? "20px" : "20px 0 0 20px") : t === hi || col === 6 ? "0 20px 20px 0" : "0",
         bg: end ? "var(--crm-rust)" : t === T ? "var(--crm-card)" : "transparent", sh: end ? "0 3px 8px rgba(189,74,25,.30)" : t === T ? "inset 0 0 0 1.5px var(--crm-rust)" : "none",
         fg: end ? "var(--crm-on)" : d.getMonth() === cm[1] ? "var(--crm-ink)" : "var(--crm-faint-2)", w: end || t === T ? 700 : 500,

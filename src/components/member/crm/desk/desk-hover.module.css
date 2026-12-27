@@ -8,18 +8,18 @@
 .h7:hover { background: var(--crm-field) !important; color: var(--crm-ink) !important; }
 .h8:hover { background: var(--crm-cream) !important; }
 .h9:hover { color: var(--crm-rust) !important; }
-.h10:hover { background: var(--crm-tint-attention) !important; }
-.h11:hover { background: var(--crm-tint-attention) !important; }
+.h10:hover { background: var(--crm-pick-tint) !important; }
+.h11:hover { background: var(--crm-pick-tint) !important; }
 .h12:hover { background: var(--crm-cream) !important; }
 .h13:hover { border-color: var(--crm-line) !important; background: var(--crm-page) !important; }
-.h14:hover { background: var(--crm-tint-attention) !important; }
-.h15:hover { background: var(--crm-tint-attention) !important; color: var(--crm-oxblood) !important; }
+.h14:hover { background: var(--crm-pick-tint) !important; }
+.h15:hover { background: var(--crm-pick-tint) !important; color: var(--crm-oxblood) !important; }
 .h16:hover { border-color: var(--crm-line) !important; }
 .h17:hover { border-color: var(--crm-rust) !important; background: var(--crm-cream) !important; }
 .h18:hover { background: var(--h18-0) !important; }
 .h19:hover { background: var(--crm-page) !important; }
 .h20:hover { text-decoration: underline !important; }
-.h21:hover { background: var(--crm-tint-attention) !important; border-color: var(--crm-tint-attention) !important; }
+.h21:hover { background: var(--crm-pick-tint) !important; border-color: var(--crm-pick-tint) !important; }
 .h22:hover { background: var(--crm-cream) !important; }
 .h23:hover { background: linear-gradient(90deg, transparent 3px, var(--crm-st-won) 3px, var(--crm-st-won) 6px, transparent 6px) !important; }
 .h24:hover { color: var(--crm-rust) !important; background: var(--crm-field) !important; }
@@ -27,12 +27,12 @@
 .h26:hover { background: var(--crm-oxblood) !important; }
 .h27:hover { border-color: var(--crm-line) !important; }
 .h28:hover { background: var(--crm-cream-nav) !important; color: var(--crm-oxblood) !important; }
-.h29:hover { background: var(--crm-tint-attention) !important; }
+.h29:hover { background: var(--crm-pick-tint) !important; }
 .h30:hover { border-color: var(--crm-rust) !important; color: var(--crm-rust) !important; }
 .h31:hover { background: rgba(42,22,12,.08) !important; }
 .h32:hover { opacity: .85 !important; }
 .h33:hover { border-bottom-color: #fff !important; }
-.h34:hover { background: var(--crm-tint-attention) !important; }
+.h34:hover { background: var(--crm-pick-tint) !important; }
 .h35:hover { border-color: var(--crm-rust) !important; }
 .h36:hover { background: var(--crm-field) !important; color: var(--crm-ink) !important; }
 .h37:hover { border-color: var(--crm-rust) !important; border-style: solid !important; }
