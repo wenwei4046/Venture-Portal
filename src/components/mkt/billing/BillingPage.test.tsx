@@ -191,6 +191,20 @@ describe('one company’s bill', () => {
     delete (window as { matchMedia?: unknown }).matchMedia
   })
 
+  // 27 Dec 2026 (PR 15): as a phone puts one on — the list has the screen, and is a step for its Back.
+  it('no room beside the bill: the product list opens over it, a layer; a product put on closes it, its line open', async () => {
+    draw({ at: CARRES })
+    const over = () => screen.queryByRole('dialog', { name: 'Product list' })
+    await press(button('Add a product'))
+    expect(over()).toBeInTheDocument()
+    await key(document.body, 'Escape')
+    expect([over(), window.location.search]).toEqual([null, CARRES])
+    await press(button('Add a product'))
+    await press(within(over()!).getByRole('button', { name: 'Add Fair package' }))
+    const [id] = actions.addMktSold.mock.calls[0]
+    expect([over(), document.querySelector(`[data-line="${id}"]`)?.hasAttribute('data-on')]).toEqual([null, true])
+  })
+
   it('a double press, or a key held down, puts it on once; the second of two that closed the list submits nothing', async () => {
     draw({ at: CARRES })
     const add = button('Add Fair package')
