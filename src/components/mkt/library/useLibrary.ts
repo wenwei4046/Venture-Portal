@@ -138,7 +138,8 @@ export interface Lib {
   usual: (co: LibCo) => void
   /** `filed` hears those of them that have arrived, as they do; `came`: every one has, or has not. */
   send: (files: readonly File[], folder: string, filed?: (came: LibFile[]) => void) => { ids: string[]; came: Promise<LibFile[]> }
-  addLink: (typed: string, folder: string) => Promise<LibFile | null>
+  /** `lost`: its folder was still being made, and was not. */
+  addLink: (typed: string, folder: string, lost?: () => void) => Promise<LibFile | null>
   move: (ids: readonly string[], to: Spot) => void
   cut: (ids: readonly string[]) => void
   putBack: (ids: readonly string[]) => void
@@ -165,7 +166,7 @@ export interface Lib {
   correct: (file: LibFile, key: ReadKey, text: string, was: string) => Promise<void>
   /** Asks an AI to read one again. */
   readAgain: (file: LibFile) => Promise<void>
-  tell: (words: string, undo?: () => void) => void
+  tell: (words: string, undo?: () => void, word?: string) => void
   fresh: ReadonlySet<string>
 }
 
@@ -281,7 +282,12 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
     const off = () => setWaits(null)
     if (!ix.dir(waits) && !ix.co(waits)) return off()
     window.addEventListener('click', off, true)
-    return () => window.removeEventListener('click', off, true)
+    // The browser's Back too, to another page as well: nobody is pulled back from there.
+    window.addEventListener('popstate', off)
+    return () => {
+      window.removeEventListener('click', off, true)
+      window.removeEventListener('popstate', off)
+    }
   }, [waits, ix, go])
 
   // ── What is there ───────────────────────────────────────────────────────────────
@@ -362,7 +368,8 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
       setNaming(n => n && itself(n))
     })
   }, [named, itself])
-  /** The first tree of the server's that shows it: the page's as it is, the next it is drawn with, or one read for it. */
+  /** The first tree of the server's that shows it: the page's as it is, or the next it is drawn with — or one read for it:
+   * read after it was made, that one is the truth, whatever is in it. */
   const shown = useCallback((has: (t: LibTree) => boolean) => new Promise<LibTree>(found => {
     const { now, ears } = trees.current
     if (has(now)) return found(now)
@@ -372,12 +379,17 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
       found(t)
     }
     ears.add(look)
-    void readTree().then(look)
+    void readTree().then(t => {
+      if (!t) return
+      ears.delete(look)
+      found(t)
+    })
   }), [])
   const called = useCallback((ids: readonly string[]) => (ids.length === 1 ? ix.dir(ids[0])?.name ?? fileOf(ids[0])?.name ?? 'It' : howMany(ids.length)), [ix, fileOf])
 
-  /** `once`: tried before, and no answer came — or a refusal. It may be there all the same: it is looked for first. */
-  const makeFolder = useCallback(async (sub: string, parent: string | null, as: string, once = false) => {
+  /** `once`: tried before, and no answer came — or a refusal. It may be there all the same: it is looked for first. `lost`:
+   * not made; what it was called by then, and its passing name. */
+  const makeFolder = useCallback(async (sub: string, parent: string | null, as: string, once = false, lost?: (called: string, id: string) => void) => {
     const id = passing()
     const said = as.trim().replace(/\s+/g, ' ')
     const drawn = (x: Pick<LibDir, 'name' | 'color'>): How => (t, idOf) => (t.folders.some(d => d.id === idOf(id)) ? t
@@ -389,10 +401,15 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
       return folder ? { ok: true as const, folder } : null
     }
     const ask = () => askOnce(() => newMktFolder(sub, parent, said), find)
-    const going = save(async () => (once ? await find() : null) ?? ask(), l.back)
+    let called = said
+    const going = save(async () => (once ? await find() : null) ?? ask(), () => {
+      called = live.current.ix.dir(id)?.name ?? said
+      l.back()
+    })
     born(id, going.then(r => r?.folder.id ?? null))
     const r = await going
     if (r) l.done(drawn(r.folder))
+    else lost?.(called, id)
     return r?.folder.id ?? null
   }, [lay, save, born])
   const newFolder = useCallback((sub: string, parent: string | null) => {
@@ -407,9 +424,9 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
     const n = naming
     name(null)
     if (!n) return
-    /** Not saved: what was typed stands there again, to be sent once more. */
-    const again = (typed: string) => { if (live.current.here === here) setNaming(now => now ?? itself({ ...n, typed })) }
-    if (n.what === 'new') return void makeFolder(n.sub, n.parent, as || n.name, n.typed !== undefined).then(id => { if (!id) again(as || n.name) })
+    /** Not saved: what was typed stands there again, to be sent once more. `gone`: a box over that one goes with it. */
+    const again = (typed: string, gone?: string) => { if (live.current.here === here) setNaming(now => (now && now.id !== gone ? now : itself({ ...n, typed }))) }
+    if (n.what === 'new') return void makeFolder(n.sub, n.parent, as || n.name, n.typed !== undefined, again)
     if (n.what === 'newco') {
       if (!as) return
       const id = passing()
@@ -451,7 +468,8 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
       return { ...t, folders: [...rest, ...more.map(u => ({ ...u, id: idOf(u.id) })).filter(u => !rest.some(d => d.id === u.id))] }
     })
     const going = save(() => usualMktFolders(of.id), l.back)
-    const tree = going.then(r => r && shown(t => more.some(u => its(t, u))))
+    // All of them: a colleague's own Brand, there already, says nothing of the others.
+    const tree = going.then(r => r && shown(t => (r.ids.length ? r.ids.every(id => t.folders.some(d => d.id === id)) : more.every(u => its(t, u)))))
     for (const u of more) born(u.id, tree.then(t => (t && its(t, u)?.id) ?? null))
     void tree.then(t => { if (t) l.done() })
     void going.then(r => {
@@ -475,14 +493,17 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
     })
     return going
   }, [into, tell])
-  const addLink = useCallback(async (typed: string, to: string) => {
+  const addLink = useCallback(async (typed: string, to: string, lost?: () => void) => {
     const url = linkOf(typed)
     if (!url) {
       tell('That is not a link')
       return null
     }
     const r = await save(() => own([to], ([folder]) => fileMktLib(folder, [{ name: linkHost(url), url }])), () => undefined)
-    if (!r) return null
+    if (!r) {
+      if (isNew(to) && !made.current.has(to)) lost?.()
+      return null
+    }
     if (r.files[0]) files.add(r.files[0].folder, r.files)
     freshen(r.files.map(f => f.id))
     if (r.files[0]) hold({ ...r.files[0], reads: {} })

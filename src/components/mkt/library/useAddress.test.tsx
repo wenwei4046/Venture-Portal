@@ -38,8 +38,10 @@ describe('the page’s place', () => {
     expect(page.at()).toEqual({ t: 'dir', id: PHOTOS })
   })
 
-  // Found by the review: *Library* in the side menu, pressed before Next had caught up with a move of the page's own.
-  it('follows a link back to the address Next still holds', async () => {
+  // Found by the review: *Library* in the side menu, pressed before Next had caught up with a move of the page's own. That
+  // Next does draw the page again after such a link no test here can say — it was seen on the real one (a browser, 27 Dec):
+  // without this the address changed, and the page stayed where it was.
+  it('drawn again after a link back to the address Next still holds, goes there, though Next tells of no change', async () => {
     const page = open('')
     await page.to(PHOTOS)
     window.history.pushState(null, '', '/marketing/library')

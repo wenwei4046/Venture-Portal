@@ -139,8 +139,11 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const addLink = (url: string, to: Spot) => {
     if (!to.folder) return
     if (at.t !== 'dir' || at.id !== to.folder || q) lib.go({ t: 'dir', id: to.folder })
-    void lib.addLink(url, to.folder).then(x => { if (x) setCame(x) })
+    void lib.addLink(url, to.folder, () => lib.tell(`${linkHost(url)} was not added`, () => elsewhere.current(url, to.sub), 'Save it elsewhere')).then(x => { if (x) setCame(x) })
   }
+  /** Its folder was not made: it asks for another, among those there are by then. */
+  const elsewhere = useRef<(url: string, sub: string) => void>(() => undefined)
+  elsewhere.current = (url, sub) => { if (make.current) drop.open(make.current, lists.where({ title: 'Save the link to', co: sub, pick: x => addLink(url, x) })) }
   useEffect(() => {
     if (!came || at.t !== 'dir' || at.id !== came.folder) return
     setCame(null)
@@ -218,7 +221,8 @@ export default function Library({ sent, can, list: seen, first, open }: {
     if (gone) return lists.ofGone('folder', gone.id, gone.name)
     const d = ix.dir(x.id)
     const c = ix.co(x.id)
-    return d ? lists.ofDir(d) : c ? lists.ofCo(c) : null
+    // A company still being made takes a press alone: what else is asked of one goes by its own id.
+    return d ? lists.ofDir(d) : c && !isNew(c.id) ? lists.ofCo(c) : null
   }
   const menu = useMenu(el => {
     const x = el.closest('input, textarea') ? null : thingOf(el)
@@ -250,11 +254,11 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const dragged = useRef<readonly string[] | null>(null)
   const [over, setOver] = useState('')
   const free = can.edit && !naming
-  /** What may take it, under the pointer — never itself, nor what is in it. */
+  /** What may take it, under the pointer — never itself, nor what is in it, nor a company still being made. */
   const under = (t: EventTarget) => {
     const el = t instanceof Element && !bin ? t.closest<HTMLElement>('[data-dir], [data-co]') : null
     const id = el?.dataset.dir ?? el?.dataset.co
-    return !el || !id || dragged.current?.map(lib.idOf).some(x => x === id || ix.way(id).some(d => d.id === x)) ? null : { el, id }
+    return !el || !id || (el.dataset.co && isNew(id)) || dragged.current?.map(lib.idOf).some(x => x === id || ix.way(id).some(d => d.id === x)) ? null : { el, id }
   }
   const fromDisk = (e: DragEvent) => !dragged.current && [...e.dataTransfer.types].includes('Files')
   const hands = {
