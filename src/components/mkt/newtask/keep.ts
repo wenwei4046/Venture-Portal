@@ -117,12 +117,16 @@ export function dropKept(k: Kept) {
     return true
   })
 }
+/** A task is made: what was read before it is not so any more — a line sold offers what is left of it. */
+export function forget() {
+  read = null
+  going = null
+}
 /** Made into its task, which took its draft with it. */
 export function madeKept(k: Kept) {
   window.clearTimeout(timer)
   if (typing === k) { typing = null; pointAt(k.who, null) }
-  read = null
-  going = null
+  forget()
 }
 /** Something typed that no draft holds yet. */
 export const unkept = (k: Kept) => !sameForm(k.form, k.saved) && typedIn(k.form)
@@ -136,7 +140,7 @@ const PLAIN = '{}'
 let read: { who: string; at: number; sheet: NewTaskSheet } | null = null
 let going: { who: string; ask: string; at: number; answer: Promise<NewTaskSheet | null> } | null = null
 /** What the database answers for of what it is opened with: what it comes from, what it is made for. */
-const askOf = ({ from, campaign, minutes, sold }: TaskLinks) => JSON.stringify({ from, campaign, minutes, sold })
+const askOf = ({ from, campaign, minutes, sold, product }: TaskLinks) => JSON.stringify({ from, campaign, minutes, sold, product })
 
 /** What it read a moment ago, to stand there at once while it is read again. */
 export const sheetNow = (who: string, links: TaskLinks = {}) => (askOf(links) === PLAIN && read?.who === who && Date.now() - read.at < STALE ? read.sheet : null)

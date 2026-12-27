@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest'
+import { sampleProduct, type Row } from '@/test/mkt-sample-products'
+import { arrange, productFromRow, type ProductDoc, type Series } from './stories'
+import {
+  mergeById, mergeMarks, NEW_SERIES, newSeries, productClashes, productFields, productPatch, rebaseProduct, rebaseSeries, seriesClashes, seriesFields, seriesPatch, standing, undone, untouched, type ProductFields,
+} from './story-edit'
+
+// What is sent of a product, and what two people who write at once are left with (note 15).
+
+const item = (id: string, t = `${id} says`, more: Row = {}): Row => ({ id, name: id, h: '', t, f: '', two: false, b1: '', b2: '', m: null, p1: null, ...more })
+const doc = (change: Row = {}) => productFromRow(sampleProduct('2990', 'Annsa', { telling: 't1', rev: 4, items: [item('about'), item('seat')], rows: [{ id: 'care', name: 'Care', v: '' }], photos: [], hero: null, ...change })) as ProductDoc
+const fields = (change: Row = {}) => productFields(doc(change))
+const type = (f: ProductFields, id: string, t: string): ProductFields => ({ ...f, items: f.items.map(x => (x.id === id ? { ...x, t } : x)) })
+
+describe('what is sent', () => {
+  it('nothing while nothing changed, then only the part that did', () => {
+    const was = fields()
+    expect(productPatch(was, was)).toEqual({})
+    expect(productPatch(was, type(was, 'seat', 'Soft'))).toEqual({ items: [was.items[0], { ...was.items[1], t: 'Soft' }] })
+    expect(productPatch(was, { ...was, live: true, series: 's1', price: 6990 })).toEqual({ live: true, series: 's1', price: '6990' })
+    expect(productPatch({ ...was, price: 6990, hero: 'p1' }, { ...was, price: null, hero: null })).toEqual({ price: '', hero: null })
+  })
+  it('a photo as the database keeps it: never the address it is drawn from, nor who sent it', () => {
+    const was = fields()
+    const photos = [{ id: 'p1', path: 'product/p1/a.jpg', preview: 'product/p1/small.jpg', name: 'a.jpg', mime: 'image/jpeg', size: 9, by: 'Mei' }, { id: 'p2', lib: 'l1', path: 'library/x/b.jpg', mime: 'image/jpeg' }, { id: 'p3', pos: 'product-stories/k.jpg', url: 'https://pos.example/k.jpg', mime: 'image/jpeg' }]
+    expect(productPatch(was, { ...was, photos }).photos).toEqual([{ id: 'p1', path: 'product/p1/a.jpg', preview: 'product/p1/small.jpg', name: 'a.jpg' }, { id: 'p2', lib: 'l1' }, { id: 'p3' }])
+    // The same photos read again, with an address of the day: nothing to send.
+    expect(productPatch({ ...was, photos }, { ...was, photos: photos.map(p => ({ ...p, size: 10, by: 'Siti' })) })).toEqual({})
+  })
+  it('a name left empty is not sent', () => {
+    const was = fields()
+    expect(productPatch(was, { ...was, name: '  ', kind: 'DINING' })).toEqual({ kind: 'DINING' })
+  })
+  it('what stands on the screen says how far it is', () => {
+    const d = doc({ items: [], rows: null })
+    expect([standing(d, productFields(d)).told, standing(d, { ...productFields(d), rows: [{ id: 'care', name: 'Care', v: 'Wipe it' }] }).told]).toEqual([false, true])
+  })
+})
+
+describe('two at once', () => {
+  const line = (id: string, v = id) => ({ id, v })
+  it('a line of a list: put on, taken off and moved by either stands', () => {
+    const was = [line('a'), line('b'), line('c')]
+    // Put on after one they took off: it stands after the one before that.
+    expect(mergeById([line('a'), line('b'), line('new'), line('c')], was, [line('a'), line('c')]).map(x => x.id)).toEqual(['a', 'new', 'c'])
+    expect(mergeById([line('first'), ...was], was, [...was, line('last')]).map(x => x.id)).toEqual(['first', 'a', 'b', 'c', 'last'])
+    expect(mergeById([line('c'), line('a'), line('b')], was, [line('a'), line('b'), line('c'), line('d')]).map(x => x.id)).toEqual(['c', 'd', 'a', 'b'])
+    // Taken off by them while it was written on here: it stays, with what was written.
+    expect(mergeById([line('a'), line('b', 'mine'), line('c')], was, [line('a'), line('c')])).toEqual([line('a'), line('b', 'mine'), line('c')])
+  })
+  it('each keeps the fields they wrote, of the same item', () => {
+    const was = fields()
+    const mine = type(was, 'about', 'Mine')
+    const theirs = { ...was, items: was.items.map(x => (x.id === 'about' ? { ...x, h: 'Their heading' } : x)), series: 's2', rows: [{ id: 'care', name: 'Care', v: 'Wipe it' }] }
+    const now = rebaseProduct(mine, was, theirs)
+    expect(now.items[0]).toMatchObject({ t: 'Mine', h: 'Their heading' })
+    expect([now.series, now.rows[0].v]).toEqual(['s2', 'Wipe it'])
+    expect(productClashes(mine, was, theirs)).toEqual([])
+  })
+  it('the same words by both: ours stand, theirs are said and can be taken', () => {
+    const was = fields()
+    const mine = { ...type(was, 'about', 'Mine'), rows: [{ id: 'care', name: 'Care', v: 'Vacuum' }], price: 6000 }
+    const theirs = { ...type(was, 'about', 'Theirs'), rows: [{ id: 'care', name: 'Care', v: 'Wipe it' }], price: 7000 }
+    const now = rebaseProduct(mine, was, theirs)
+    expect([now.items[0].t, now.rows[0].v, now.price]).toEqual(['Mine', 'Vacuum', 6000])
+    const both = productClashes(mine, was, theirs)
+    expect(both.map(x => [x.field, x.words])).toEqual([['price', 'RM 7,000'], ['short text of about', 'Theirs'], ['care', 'Wipe it']])
+    const taken = both.reduce((f, x) => ({ ...f, ...x.take(f) }), now)
+    expect([taken.items[0].t, taken.rows[0].v, taken.price]).toEqual(['Theirs', 'Wipe it', 7000])
+  })
+  // The review, 2026-12-27: B hid the divan height on a page opened before A hid the leg height — which customers saw again.
+  it('a fact each of them hid stays hidden, one each showed again is shown', () => {
+    const was = fields({ off: ['sizes'] })
+    expect(rebaseProduct({ ...was, off: ['sizes', 'divan'] }, was, { ...was, off: ['sizes', 'legs'] }).off).toEqual(['sizes', 'legs', 'divan'])
+    expect(rebaseProduct({ ...was, off: [] }, was, { ...was, off: ['sizes', 'legs'] }).off).toEqual(['legs'])
+    expect([mergeMarks(['a'], ['a', 'b'], ['a', 'b']), mergeMarks(['a', 'b'], ['a', 'b'], ['b']), mergeMarks(['b'], [], ['b'])]).toEqual([['a'], ['b'], ['b']])
+  })
+  // …and A's *+ Text* went as B tinted another section.
+  it('the long page is laid out section by section: one written by either stays, one moved is moved', () => {
+    const own = { id: 'own1', own: 'text' as const, h: 'Why we made it', t: 'For small rooms', m: null, lay: 'text' as const, tint: false, hide: false }
+    const was = fields()
+    const laid = arrange(was)
+    // Nobody had laid it out yet: over the one that lays itself out.
+    const mine = { ...was, secs: laid.map(e => (e.id === 'seat' ? { ...e, tint: !e.tint } : e)) }
+    const now = rebaseProduct(mine, was, { ...was, secs: [...laid, own] }).secs!
+    expect([now.map(e => e.id), now.find(e => e.id === 'own1')?.t, now.find(e => e.id === 'seat')?.tint]).toEqual([['about', 'seat', 'own1'], 'For small rooms', !laid[1].tint])
+    // Laid out by itself again by one of them: what the other wrote for the page alone is still on it.
+    const by = { ...was, secs: laid }
+    expect(rebaseProduct({ ...by, secs: null }, by, { ...by, secs: [...laid, own] }).secs).toEqual([own])
+    expect(rebaseProduct({ ...by, secs: null }, by, by).secs).toBeNull()
+  })
+  it('the same words of a section by both are said as any others', () => {
+    const sec = (t: string) => [{ id: 'own1', own: 'text' as const, h: '', t, m: null, lay: 'text' as const, tint: false, hide: false }]
+    const was = { ...fields(), secs: sec('Once') }
+    const [mine, theirs] = [{ ...was, secs: sec('Mine') }, { ...was, secs: sec('Theirs') }]
+    const now = rebaseProduct(mine, was, theirs)
+    const both = productClashes(mine, was, theirs)
+    expect([now.secs![0].t, both.map(x => [x.field, x.words]), both[0].take(now)]).toEqual(['Mine', [['text of a section', 'Theirs']], { secs: sec('Theirs') }])
+    expect(both[0].take({ ...now, secs: null })).toEqual({})
+  })
+})
+
+describe('Undo changes', () => {
+  it('puts back the words and pictures, never where it stands', () => {
+    const before = fields()
+    const now = { ...type(before, 'about', 'Other words'), live: true, series: 's1', off: ['modules'] }
+    expect(undone(now, before, true)).toEqual({ items: before.items, off: [] })
+    expect(undone({ ...before, live: true }, before, true)).toEqual({})
+  })
+  it('of a story that was the POS’s when it was opened, the POS’s stands again', () => {
+    const before = fields({ telling: '' })
+    const now = { ...type(before, 'about', 'Other words'), telling: 't2', rows: [{ id: 'care', name: 'Care', v: 'Wipe it' }], price: 6000 }
+    expect(undone(now, before, true)).toEqual({ telling: '', rows: before.rows, price: null })
+  })
+  // The review, 2026-12-27: 92 of the 93 products of 2990 have no story in the POS, and Undo asked for it all the same.
+  it('where the POS has none, what was written is taken out of it, and the POS is not asked for one', () => {
+    const before = fields({ telling: '', items: [] })
+    const now = { ...before, telling: 't2', items: fields().items }
+    expect(undone(now, before, false)).toEqual({ items: [] })
+    // Kept by the database, nothing is left to undo.
+    expect(undone({ ...before, telling: '' }, before, false)).toEqual({})
+  })
+  it('of one written here that another took the place of, that one stands again, as it was', () => {
+    const before = fields()
+    expect(undone({ ...before, telling: '', items: [] }, before, true)).toEqual({ telling: 't1', items: before.items })
+  })
+})
+
+describe('a series', () => {
+  const s: Series = { id: 's1', no: 2, name: 'Beyond', text: 'One idea further', tone: '', feat: '', price: 3990, own: false, from: false, shade: 0, rev: 3, by: '', at: '' }
+  it('sends what changed; without a name it has nothing to be kept under', () => {
+    const was = seriesFields(s)
+    expect([seriesPatch(s, was), seriesPatch(s, { ...was, tone: 'Calm' }), seriesPatch(s, { ...was, name: ' ', tone: 'Calm' })]).toEqual([{}, { tone: 'Calm' }, { tone: 'Calm' }])
+  })
+  it('one just begun is nowhere until something is written of it; then all of it is sent', () => {
+    const made = newSeries('n1', 1)
+    expect([untouched(made, seriesFields(made)), seriesPatch(made, seriesFields(made)), made.name]).toEqual([true, {}, NEW_SERIES])
+    expect(seriesPatch(made, { ...seriesFields(made), text: 'For small rooms' })).toEqual({ name: NEW_SERIES, text: 'For small rooms' })
+    expect(untouched({ rev: 1 }, seriesFields(made))).toBe(false)
+  })
+  it('two at once, field by field', () => {
+    const was = seriesFields(s)
+    const [mine, theirs] = [{ ...was, tone: 'Calm', name: 'Further' }, { ...was, feat: 'Soft', name: 'Beyond us' }]
+    expect(rebaseSeries(mine, was, theirs)).toEqual({ name: 'Further', text: 'One idea further', tone: 'Calm', feat: 'Soft', price: 3990 })
+    expect(seriesClashes(mine, was, theirs).map(x => [x.field, x.words, x.take(mine)])).toEqual([['name', 'Beyond us', { name: 'Beyond us' }]])
+  })
+  it('its price is typed as any of its words; taken out, it is asked of the POS again', () => {
+    const was = seriesFields(s)
+    expect([seriesPatch(s, { ...was, price: 4290.5 }), seriesPatch(s, { ...was, price: null })]).toEqual([{ price: '4290.5' }, { price: '' }])
+    expect(seriesPatch(newSeries('n1', 1), { ...seriesFields(newSeries('n1', 1)), price: 1990 })).toEqual({ name: NEW_SERIES, price: '1990' })
+    const [mine, theirs] = [{ ...was, price: 4290 }, { ...was, price: 4500 }]
+    expect([rebaseSeries(mine, was, theirs).price, rebaseSeries(was, was, theirs).price]).toEqual([4290, 4500])
+    expect(seriesClashes(mine, was, theirs).map(x => [x.field, x.words, x.take(mine)])).toEqual([['price', 'RM 4,500', { price: 4500 }]])
+  })
+})

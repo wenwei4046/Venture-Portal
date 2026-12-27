@@ -19,7 +19,7 @@ import { useDrop, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Layer } from '../frame/Layer'
-import type { Say } from './keep'
+import { forget, type Say } from './keep'
 import type { MadeTask, OpenHow } from './open'
 import Rows from './Rows'
 import { briefList, picList } from './small'
@@ -209,6 +209,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
       const r = (await ask()) ?? (await new Promise(next => window.setTimeout(next, PAUSE)).then(ask))
       if (!r?.ok) { refused = r ? r.reason : UNHEARD; break }
       list[t.key] = { id: r.id, track: r.track, open: r.open }
+      forget()
       if (draft && draft !== from && !r.again) left = draft
     }
     busy.current = false

@@ -207,7 +207,7 @@ const KIND: Record<string, [one: string, many: string]> = {
   SOFA: ['Sofa', 'sofas'], MATTRESS: ['Mattress', 'mattresses'], BEDFRAME: ['Bedframe', 'bedframes'], DINING: ['Dining', 'dining sets'],
   ACCESSORY: ['Accessory', 'accessories'], FABRIC_ACCESSORY: ['Sofa accessory', 'sofa accessories'], BEDLINES: ['Bedlinen', 'bedlinen'], CARPET: ['Carpet', 'carpets'], DIFFUSER: ['Diffuser', 'diffusers'],
 }
-const sayKind = (k: string): [string, string] => KIND[k] ?? (w => [w.charAt(0).toUpperCase() + w.slice(1), `${w}${w.endsWith('s') ? '' : 's'}`])(k.toLowerCase().replace(/_/g, ' '))
+export const sayKind = (k: string): [string, string] => KIND[k] ?? (w => [w.charAt(0).toUpperCase() + w.slice(1), `${w}${w.endsWith('s') ? '' : 's'}`])(k.toLowerCase().replace(/_/g, ' '))
 
 /** What can be picked: everything, a whole kind (and how many that is), or one product. */
 export interface Good extends CampProduct { sub: string; pic: string | null; n?: number; brand?: string }

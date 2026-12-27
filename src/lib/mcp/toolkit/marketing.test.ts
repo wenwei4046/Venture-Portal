@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { sampleProduct, sampleShop, type Row } from '@/test/mkt-sample-products'
 import type { User } from '@/types'
 import { hidePrivate } from '../hide'
 import { asAgent } from '../session'
@@ -149,12 +150,14 @@ const ANSWERS: Record<string, unknown> = {
   },
   mkt_ads_page: { today: '2026-12-25', link: true, project: { track: 'TSK-CAR-2612-009', title: 'Raya visual', sub: 'Carres' }, setup: { every: '2w', startsOn: '2026-11-23', figures: ['spend', 'cpl'], targets: { cpl: 20 }, ads: ['12345678'] },
     reports: [{ no: 1, from: '2026-11-23', until: '2026-12-06', values: { spend: 1000, cpl: 25 }, targets: { cpl: 20 }, note: 'Slow week', by: 'Mei', at: '2026-12-07T02:00:00Z' }] },
-  mkt_billing: { today: '2026-12-25', month: '2026-12-01', now: '2026-12-01', subs: [{ ...acme, bill: null }], open: [{ month: '2026-11-01', due: 2 }], lines: [
-    { project: PRODUCT, track: launch.trackId, title: launch.title, sub: 'acm', status: 'done', product: 'Launch pack', kind: 'one', doneAt: '2026-12-20T01:00:00Z', amount: '5000.00', bill: { id: 'b', amount: '5000.00', words: 'Launch pack', by: 'Mei', at: '2026-12-21T01:00:00Z', invoice: { no: 'HV-INV-202612-0050', status: 'draft' } } },
-    { project: 'p2', track: 'MKT-ACME-2612-002', title: 'Acme · Social', sub: 'acm', status: 'active', product: 'Social', kind: 'recurring', from: '2026-10-01', amount: '1200.50' },
+  mkt_bill_book: { read: 1, today: '2026-12-25', now: '2026-12-01', from: '2026-07-01', to: '2027-12-01', cos: [{ id: 'car', code: 'CAR', name: 'Carres', group: true }, { id: 'acm', code: 'ACME', name: 'Acme', group: false }], goods: [], lines: [
+    { id: 'l1', project: launch.trackId, co: 'acm', product: 'p', name: 'Launch pack', note: '', kind: 'one', first: '2026-12-01', last: '2026-12-01', over: 1, rev: 1, items: [], prices: [], tasks: [],
+      months: [{ month: '2026-12-01', part: null, amount: 5000, is: 'sent', bill: { id: 'b', on: '2026-12-21', by: 'Mei', no: 'HV-INV-202612-0050', billed: '2026-12-22', paid: null } }] },
+    { id: 'l2', project: null, co: 'acm', product: 'p2', name: 'Social', note: 'Raya', kind: 'recurring', first: '2026-11-01', last: null, over: 1, rev: 1, items: [], prices: [{ month: '2026-11-01', amount: 1200.5 }], tasks: [{ id: TASK, code: 'TSK-CAR-2612-009', name: 'Raya visual', done: false }],
+      months: [{ month: '2026-11-01', part: null, amount: 1200.5, is: 'open', bill: null }, { month: '2026-12-01', part: null, amount: 1200.5, is: 'open', bill: null }] },
   ] },
   mkt_bill_import_preview: { month: '2026-12-01', lines: [], typed: [{ id: 't', no: 'HV-INV-202612-0044', status: 'issued', total: '14166.05', party: 'Carres', code: 'CARRES', words: 'Marketing Service' }] },
-  mkt_products: { products: [{ id: 'p', code: 'PRD-26001', name: 'Launch pack', kind: 'one', price: '5000', cost: '2000', status: 'active', version: 2, changed: false, live: 1, intake: 'mt', account: '5019', groups: [{ name: 'Social', items: [{ name: 'Image post', qty: 2, price: '500', workflow: 'w1' }] }] }], workflows: [{ id: 'w1', action: 'Image post', tname: 'Standard' }], minutes: [{ id: 'mt', name: 'Kickoff' }], accounts: [{ code: '5019', name: 'Design Income' }] },
+  mkt_products: { products: [{ id: 'p', code: 'PRD-26001', name: 'Launch pack', kind: 'one', price: '5000', cost: '2000', status: 'active', version: 2, changed: false, live: 1, intake: 'mt', account: '5019', groups: [{ name: '', items: [{ name: '', qty: 2, workflow: 'w1' }] }] }], workflows: [{ id: 'w1', action: 'Image post', tname: 'Standard' }], minutes: [{ id: 'mt', name: 'Kickoff' }], accounts: [{ code: '5019', name: 'Design Income' }] },
   mkt_quote_book: { today: '2026-12-25', items: [{ id: 'q1', cat: 'Video', name: 'Reel', price: 800, cost: 200, days: 5, extra: { col: 'Instagram' } }, { id: 'q2', cat: 'Video', name: '' }], columns: [{ id: 'col', name: 'Platform', kind: 'text' }], clients: [{ id: 'car', code: 'CAR', name: 'Carres' }], people: [{ id: 'ali', name: 'Ali', full: 'ALI BIN ABU' }],
     quotes: [{ id: 'qt', no: 'QT-2612-001', sub: 'car', date: '2026-12-10', valid: 30, discount: 10, status: 'sent', lines: [{ key: 'k', kind: 'item', item: 'q1', name: 'Reel', cat: 'Video', list: 800, cost: 200, qty: 2 }], history: [{ seq: 1, kind: 'sent', rev: 3, at: '2026-12-10', total: 1440, snap: {} }] }] },
   mkt_workflows: { categories: [], groups: [{ key: 'design', name: 'Design' }], workflows: [{ id: 'w1', action: 'Image post', tname: 'Standard', version: 1, changed: true, live: 1, promise: 3, draft: [{ sid: 'a', name: 'Design' }, { sid: 'b', name: 'Check' }], pubStages: [{ sid: 'a', name: 'Design', dept: 'design', sla: 4, who: { mode: 'assign' }, appr: [{ ids: ['mei', 'pic'], rule: 'all' }] }], pubPromise: 3, publishedAt: '2026-12-01T01:00:00Z', publishedBy: 'Mei' }] },
@@ -180,6 +183,19 @@ const ANSWERS: Record<string, unknown> = {
     load: [{ who: 'ali', code: 'MKT-ACME-2612-001-D01', name: 'Image post 1/2', sub: 'acm', stage: 'Design', days: [['2026-12-28', 0.5], ['2026-12-29', 0.5]] }], away: [], holidays: [['2026-12-25', 'Christmas Day']],
   }),
 }
+
+// ── Its products: the handoff's own, one of them with everything on it ──
+const secret = { path: 'product/c0dec0dec0dec0dec0dec0dec0dec0de/a.jpg', mime: 'image/jpeg' }
+const [FULL, PLAIN] = [
+  sampleProduct('2990', '2392', {
+    off: ['fabrics'], rows: [{ id: 'cover', name: 'Cover', v: 'Comes off, washable at 30°' }, { id: 'care', name: 'Care', v: '' }], photos: [{ id: 'p1', ...secret }],
+    homes: [{ id: 'h1', ...secret, area: 'Kajang', lay: 'L-shape', say: 'We love it', ok: true }, { id: 'h2', ...secret, area: 'Klang', lay: '', say: 'Not for anybody', ok: false }],
+  }), sampleProduct('2990', 'Annsa')]
+const TYPED = sampleProduct('carres', 'Cody')
+const GOODS: Record<string, Row[]> = { 2990: [FULL, PLAIN, sampleProduct('2990', 'CODY')], CAR: [TYPED] }
+const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
+ANSWERS.mkt_product_list = ({ p_brand, p_whole }: { p_brand: string; p_whole?: boolean }) => ({ ...sampleShop(p_brand === 'CAR' ? 'carres' : '2990'), rows: GOODS[p_brand].map(r => (p_whole ? r : { ...r, face: null })) })
+ANSWERS.mkt_product = ({ p_brand, p_key }: { p_brand: string; p_key: string }) => GOODS[p_brand].find(r => r.key === p_key || flat(String(r.name)) === flat(p_key)) ?? null
 
 /** Marketing's own ledger: the small one PostgreSQL is checked over (tests/member-sql). */
 const POOL = JSON.parse(readFileSync('tests/member-sql/marketing-pool.fixture.json', 'utf8')) as { tables: { accounts: object[] }; ledger: object }
@@ -502,17 +518,61 @@ describe('what is kept', () => {
   })
 })
 
+describe('its products, as a customer may be told of them', () => {
+  it('lists them with how far each is and how much is known, by kind, series, words', async () => {
+    const all = await ask('marketing_product_stories')
+    expect(all).toMatchObject({ counts: { products: 4, no_info: 3, draft: 0, published: 1 }, open_in_portal: 'https://portal.test/marketing/product' })
+    expect((all.rows as Row[])[0]).toEqual({ product: '2392', brand: '2990 Home', kind: 'Sofa', on_sale: true, series: 'Beyond', price: 'RM 3,990', story: 'Published', facts_known: 14, of: 17 })
+    const rows = async (given: Row) => ((await ask('marketing_product_stories', given)).rows as Row[]).map(r => `${r.product} ${r.brand}`)
+    expect(await rows({ kind: 'sofas' })).toEqual(['2392 2990 Home', 'Annsa 2990 Home'])
+    expect(await rows({ brand: 'carres' })).toEqual(['Cody Carres'])
+    expect(await rows({ series: 'beyond' })).toEqual(['2392 2990 Home'])
+    expect(await rows({ series: 'none', brand: '2990' })).toEqual(['Annsa 2990 Home', 'CODY 2990 Home'])
+    expect(await rows({ story: 'published' })).toEqual(['2392 2990 Home'])
+    expect(await rows({ search: 'washable' })).toEqual(['2392 2990 Home'])
+    await expect(ask('marketing_product_stories', { kind: 'lamp' })).rejects.toThrow('It is one of: Sofa, Bedframe.')
+  })
+
+  it('answers whether the 2392’s cover is washable with its spec’s own words, and says what nobody wrote', async () => {
+    const card = await ask('marketing_product_story', { product: '2392' })
+    expect(card).toMatchObject({ product: '2392', for_customers: true, story_stands: 'Published', price: 'RM 3,990', spec: { Cover: 'Comes off, washable at 30°', Care: null }, options: { 'Seat size': '24″, 30″', Modules: '20' }, homes: [{ area: 'Kajang' }] })
+    expect(card.missing).toContain('Spec: Care')
+    expect(card.rules).toContain('Say only what is on this card.')
+    // Kept from customers, or without the owner's yes: not on it. Nor what it costs, nor where a photo is.
+    expect(JSON.stringify(card)).not.toMatch(/Fabric|Not for anybody|cost|margin|product\//i)
+    expect(card.open_in_portal).toBe('https://portal.test/marketing/product?brand=2990&model=2392')
+  })
+
+  it('finds one said with its kind; asks whose, when both brands have it; never guesses', async () => {
+    expect((await ask('marketing_product_story', { product: 'the Annsa sofa' })).product).toBe('Annsa')
+    await expect(ask('marketing_product_story', { product: 'Cody' })).rejects.toThrow('Whose Cody: 2990 Home or Carres? Give brand.')
+    expect(await ask('marketing_product_story', { product: 'Cody', brand: 'carres' })).toMatchObject({ brand: 'Carres', price: 'not shown, ask the showroom', story_stands: 'No info' })
+    await expect(ask('marketing_product_story', { product: 'sofa' })).rejects.toThrow('Which product is sofa: 2392 (2990 Home), Annsa (2990 Home)?')
+    await expect(ask('marketing_product_story', { product: 'Nobody' })).rejects.toThrow('There is no product Nobody.')
+  })
+
+  it('tells what a series stands for, and which products are in it', async () => {
+    const all = await ask('marketing_product_series')
+    expect((all.series as Row[]).map(s => [s.series, s.price, s.products])).toEqual([['Signature', 'RM 2,990', 0], ['Beyond', 'RM 3,990', 1], ['Atelier', 'From RM 4,990', 0]])
+    const one = await ask('marketing_product_series', { series: 'Beyond' })
+    expect(one).toMatchObject({ series: 'Beyond', brand: '2990 Home', nothing_written_for: ['tone', 'features'], products: [{ product: '2392', kind: 'Sofa', on_sale: true, story: 'Published' }] })
+    expect(String(one.description)).toContain('take one idea further')
+  })
+})
+
 describe('the manager’s money and templates', () => {
-  it('says what a month bills, line by line, confirmed or not', async () => {
-    expect(await ask('marketing_billing', { month: '2026-12' })).toMatchObject({ to_confirm: 1200.5, confirmed: 5000, other_months_to_confirm: [{ month: '2026-11', lines: 2 }], clients: [{ client: 'Acme', billing_details_missing: true, lines: [
-      { state: 'Confirmed', amount: 5000, billed: 'One-time · done 20 Dec', invoice: 'On HV-INV-202612-0050 · Draft' }, { state: 'To confirm', amount: 1200.5, billed: 'Monthly · from Oct 2026' }] }] })
-    expect(await ask('marketing_billing', { subsidiary: 'Carres' })).toMatchObject({ subsidiary: 'Carres', to_confirm: 0, clients: [] })
-    await expect(ask('marketing_billing', { month: '2027-01' })).rejects.toThrow('still to come')
+  it('says what a month bills, company by company, and how each line stands', async () => {
+    expect(await ask('marketing_billing', { month: '2026-12' })).toMatchObject({ total: 6200.5, recurring: 1200.5, one_time: 5000, to_submit: 1200.5, submitted: 0, billed: 5000, paid: 0, earlier_months_to_submit: ['2026-11'], companies: [{ company: 'Acme', total: 6200.5, lines: [
+      { product: 'Launch pack', sold: 'Once', amount: 5000, state: 'Billed', invoice: 'HV-INV-202612-0050', submitted: '2026-12-21', project: launch.trackId },
+      { product: 'Social', what_for: 'Raya', sold: 'Every month', amount: 1200.5, state: 'To submit', tasks: ['TSK-CAR-2612-009'] }] }] })
+    expect(await ask('marketing_billing', { subsidiary: 'Carres' })).toMatchObject({ subsidiary: 'Carres', total: 0, companies: [] })
+    await expect(ask('marketing_billing', { month: '2028-01' })).rejects.toThrow('a year ahead at most')
   })
 
   it('prices what Marketing sells and what it quoted', async () => {
-    expect(await ask('marketing_products')).toMatchObject({ counts: { packages: 1, items: 1 }, rows: [
-      { package: 'Launch pack', price: 5000, margin_percent: 60, includes: [{ category: 'Social', items: [{ item: 'Image post', quantity: 2, workflow: 'Image post · Standard' }] }], meeting_minutes_template: 'Kickoff', revenue_account: '5019 · Design Income' },
+    expect(await ask('marketing_products')).toMatchObject({ counts: { products: 1, items: 1 }, rows: [
+      // A workflow in a draft carries no name of its own: it is called what the workflow is called.
+      { product: 'Launch pack', price: 5000, margin_percent: 60, includes: [{ item: 'Image post', quantity: 2 }], meeting_minutes_template: 'Kickoff', revenue_account: '5019 · Design Income' },
       { item: 'Reel', margin_percent: 75, more: ['Platform: Instagram'] }] })
     expect(await ask('marketing_quotations')).toMatchObject({ counts: { total: 1440 }, in_full: { lines: [{ line: 'Reel', quoted: 1600 }] }, rows: [{ number: 'QT-2612-001', client: 'Carres', valid_until: '2027-01-09', total: 1440, margin_percent: 72 }] })
     expect((await ask('marketing_quotations')).in_full).toMatchObject({ pdf: 'https://portal.test/marketing/products/pdf?q=qt&v=3' })
@@ -550,7 +610,7 @@ describe('the manager’s money and templates', () => {
 
 it('never lets a link that opens something to its holder out: a PIC’s, a guest’s, a shared drive’s', async () => {
   const asked: Array<[string, Record<string, unknown>?]> = [
-    ...MARKETING.filter(t => !['marketing_project', 'marketing_campaign', 'marketing_comments'].includes(t.name)).map((t): [string] => [t.name]), ['marketing_campaign', { campaign: 'CMP-CAR-2612-001' }], ['marketing_comments', { page: 'TSK-CAR-2612-009' }], ['marketing_project', { project: 'TSK-CAR-2612-009', whole_log: true }], ['marketing_project', { project: 'MKT-ACME-2612-001' }],
+    ...MARKETING.filter(t => !['marketing_project', 'marketing_campaign', 'marketing_comments', 'marketing_product_story'].includes(t.name)).map((t): [string] => [t.name]), ['marketing_campaign', { campaign: 'CMP-CAR-2612-001' }], ['marketing_comments', { page: 'TSK-CAR-2612-009' }], ['marketing_product_story', { product: '2392' }], ['marketing_project', { project: 'TSK-CAR-2612-009', whole_log: true }], ['marketing_project', { project: 'MKT-ACME-2612-001' }],
     ...['folders', 'companies', 'not_read_yet', 'recently_deleted'].map((show): [string, Record<string, unknown>] => ['marketing_library', { show }]), ['marketing_subsidiary', { subsidiary: 'Acme' }], ['marketing_ads', { project: 'TSK-CAR-2612-009' }],
   ]
   for (const [name, given] of asked) expect(JSON.stringify(await ask(name, given)), name).not.toMatch(/[0-9a-f]{32}|OPENTOALL/)

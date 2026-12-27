@@ -46,7 +46,7 @@ const press = async (el: Element, more = {}) => { await act(async () => { fireEv
 const key = async (el: Element, k: string, more = {}) => { await act(async () => { fireEvent.keyDown(el, { key: k, ...more }) }) }
 const write = async (el: Element, value: string) => { await act(async () => { fireEvent.change(el, { target: { value } }) }) }
 const wait = async (ms = 800) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms) }) }
-const cards = () => screen.queryAllByRole('article').filter(a => a.dataset.flow).map(a => a.getAttribute('aria-label'))
+const cards = () => screen.queryAllByRole('article').filter(a => a.dataset.card).map(a => a.getAttribute('aria-label'))
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const open = async (name: string) => { await press(button(name)) }
 const left = () => within(screen.getByRole('region', { name: 'Stages' }))

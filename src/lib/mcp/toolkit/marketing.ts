@@ -846,6 +846,105 @@ const TEAM: readonly PortalTool[] = [
 
 const UNITS = { rm: 'RM', rm2: 'RM', pct: '%', x: 'times', n: null }
 
+// ── Its products ────────────────────────────────────────────────────────────
+
+const BRAND = choice('Whose products: 2990 Home\'s, Carres\'s, or both.', ['both', '2990', 'carres'], 'both')
+const stories = () => import('@/lib/marketing/stories')
+/** What *Published* means until the POS reads its stories from here. */
+const PUBLISHED_IS = 'Published: a customer may be told it. The POS\'s tablets show the story written in the POS.'
+
+/** What a customer may be told of a product, as the Product page's AI card has it: no cost, no margin, no fact kept from
+ * customers, no home without its owner's yes. */
+const PRODUCTS: readonly PortalTool[] = [
+  listTool({
+    name: 'marketing_product_stories',
+    title: 'Product stories',
+    area: 'Marketing',
+    about: 'Every furniture product of 2990 Home and Carres and how much Marketing has told of it: its kind, its series, what it costs a customer, whether its story is not begun, a draft or published, and how many of the facts there are to know are known. By brand, kind, series, where its story stands, words. marketing_product_story reads one.',
+    also: 'find product furniture sofa mattress bedframe dining accessory catalogue series signature beyond atelier spec specification story description photos no info draft published missing facts 2990 carres',
+    pages: ['/marketing/product'],
+    may: reads,
+    input: {
+      brand: BRAND,
+      kind: text('One kind: sofa, mattress, bedframe, dining, accessory or sofa accessory.'),
+      series: text('One series, by its name — or "none" for those in no series.'),
+      story: choice('Where its story stands.', ['any', 'no info', 'draft', 'published'], 'any'),
+      search: text('Words in its name, its code, its story or its spec.'),
+    },
+    async run(a, ctx) {
+      const [{ readStories }, { BRANDS, IS, isOf, kindName, knownOf, priceWords, shortSeries, specsOf, told }] = await Promise.all([server(), stories()])
+      const brands = BRANDS.filter(b => a.brand === 'both' || b.id === a.brand)
+      const read = await Promise.all(brands.map(b => readStories(b.code)))
+      const all = read.flatMap(({ shop, docs }, i) => docs.map(d => ({ d, b: brands[i], s: shop.series.find(x => x.id === d.series) ?? null })))
+      const kind = a.kind ? named(a.kind, [...new Set(all.map(x => x.d.kind))], k => [kindName(k)], 'kind of product') : null
+      const none = !!a.series && /^(none|no series|non-series)$/i.test(a.series)
+      const series = a.series && !none ? named(a.series, read.flatMap(r => r.shop.series), s => [shortSeries(s.name), s.name], 'series') : null
+      const fits = all.filter(({ d, s }) => (!kind || d.kind === kind) && (!none || !s) && (!series || s?.id === series.id)
+        && finds(a.search, d.name, d.code, ...told(d).flatMap(x => [x.name, x.h, x.t, x.f]), ...specsOf(d).map(f => `${f.name} ${f.v}`)))
+      const at = (is: 'none' | 'draft' | 'live') => fits.filter(x => isOf(x.d) === is).length
+      return {
+        counts: { products: fits.length, no_info: at('none'), draft: at('draft'), published: at('live') }, note: PUBLISHED_IS,
+        rows: fits.filter(({ d }) => a.story === 'any' || IS[isOf(d)].name.toLowerCase() === a.story).map(({ d, b, s }) => {
+          const known = knownOf(d, s, b)
+          return said({ product: d.name, brand: b.name, code: d.code, kind: kindName(d.kind), on_sale: d.on, series: s && shortSeries(s.name), price: b.priced ? priceWords(d, s) : null, story: IS[isOf(d)].name, facts_known: known.on, of: known.all })
+        }),
+        ...onPortal(ctx, '/marketing/product', { brand: a.brand === 'both' ? undefined : a.brand }),
+      }
+    },
+  }),
+  tool({
+    name: 'marketing_product_story',
+    title: 'Product story',
+    area: 'Marketing',
+    about: 'One furniture product as a customer may be told of it: its kind and series, its price, the sizes, modules, heights and fabrics there are, its spec (material, foam, legs, care, warranty …), its story in Marketing\'s words, its photos, the homes whose owners agreed — and what nobody has written yet. No cost and no margin.',
+    also: 'read product 2392 sofa mattress bedframe material leather foam frame legs cover washable care warranty size seat height dimensions fabric colours recliner what is it made of customer question',
+    pages: ['/marketing/product'],
+    may: reads,
+    input: { product: needText('Its name or its code: 2392, Annsa, B1201F …'), brand: BRAND },
+    async run(a, ctx) {
+      const [{ readProduct, readShop }, { BRANDS, IS, aiCard, isOf, kindName }] = await Promise.all([server(), stories()])
+      const brands = BRANDS.filter(b => a.brand === 'both' || b.id === a.brand)
+      const read = (word: string) => Promise.all(brands.map(async b => ({ b, d: await readProduct(b.code, word) }))).then(l => l.flatMap(({ b, d }) => (d ? [{ b, d }] : [])))
+      let found = await read(a.product)
+      if (!found.length) {
+        // Said with its kind, or in part: "the Annsa sofa".
+        const lists = await Promise.all(brands.map(b => readShop(b.code)))
+        const near = lists.flatMap((l, i) => l.rows.filter(r => finds(a.product.replace(/^the /i, ''), r.name, r.code, kindName(r.kind))).map(r => ({ key: r.key, says: `${r.name} (${brands[i].name})` })))
+        if (near.length !== 1) throw new ToolProblem(near.length ? `Which product is ${a.product}: ${near.slice(0, 20).map(x => x.says).join(', ')}?` : `There is no product ${a.product}. marketing_product_stories lists them.`)
+        found = await read(near[0].key)
+      }
+      if (found.length !== 1) throw new ToolProblem(found.length ? `Whose ${a.product}: ${found.map(x => x.b.name).join(' or ')}? Give brand.` : `There is no product ${a.product}. marketing_product_stories lists them.`)
+      const [{ b, d }] = found
+      const series = d.series ? (await readShop(b.code)).series.find(s => s.id === d.series) ?? null : null
+      return { ...aiCard(d, series, b), story_stands: IS[isOf(d)].name, note: PUBLISHED_IS, ...onPortal(ctx, '/marketing/product', { brand: b.id, model: d.name }) }
+    },
+  }),
+  tool({
+    name: 'marketing_product_series',
+    title: 'Product series',
+    area: 'Marketing',
+    about: 'What a series of furniture stands for, in Marketing\'s words: its description, its tone, what sets it apart, what its products cost a customer, and which they are. Without a name: every series of 2990 Home and Carres.',
+    also: 'read series signature beyond atelier collection range line description tone features price what is the difference between',
+    pages: ['/marketing/product'],
+    may: reads,
+    input: { series: text('Its name: Signature, Beyond, Atelier … Every one when left out.'), brand: BRAND },
+    async run(a, ctx) {
+      const [{ readShop }, { BRANDS, IS, isOf, kindName, seriesPrice, shortSeries }] = await Promise.all([server(), stories()])
+      const brands = BRANDS.filter(b => a.brand === 'both' || b.id === a.brand)
+      const all = (await Promise.all(brands.map(b => readShop(b.code)))).flatMap((shop, i) => shop.series.map(s => ({ s, b: brands[i], rows: shop.rows.filter(r => r.series === s.id) })))
+      const tell = ({ s, b }: (typeof all)[number]) => said({
+        series: shortSeries(s.name), brand: b.name, price: b.priced ? seriesPrice(s) : null, description: s.text, tone: s.tone, features: s.feat,
+        nothing_written_for: ([['description', s.text], ['tone', s.tone], ['features', s.feat]] as const).filter(x => !x[1].trim()).map(x => x[0]),
+      })
+      const one = a.series ? named(a.series, all, x => [shortSeries(x.s.name), x.s.name], 'series') : null
+      return {
+        ...(one ? { ...tell(one), products: one.rows.map(r => said({ product: r.name, kind: kindName(r.kind), on_sale: r.on, story: IS[isOf(r)].name })) } : { series: all.map(x => ({ ...tell(x), products: x.rows.length })) }),
+        ...onPortal(ctx, '/marketing/product', { brand: one?.b.id ?? (a.brand === 'both' ? undefined : a.brand) }),
+      }
+    },
+  }),
+]
+
 const KEPT: readonly PortalTool[] = [
   listTool({
     name: 'marketing_minutes',
@@ -1164,29 +1263,33 @@ const MANAGER: readonly PortalTool[] = [
     name: 'marketing_billing',
     title: 'Billing',
     area: 'Marketing',
-    about: 'What Marketing bills its subsidiaries and clients for a month: each project\'s line and amount by client, confirmed by the manager or still to confirm, and the invoice Finance put it on. Marketing\'s invoices Finance typed by hand are beside it for whoever reads Finance\'s Invoices.',
-    also: 'marketing bill charge invoice what did we bill how much month subsidiary client fee confirmed',
+    about: 'What Marketing bills each company for a month: the products it bought — every month, or once, over some months — with their amounts, and how each stands: to submit, submitted to Finance, billed with its invoice number, or paid. A month to come says what is already sold for it. Marketing\'s invoices Finance typed by hand are beside it for whoever reads Finance\'s Invoices.',
+    also: 'marketing bill charge invoice what did we bill how much month subsidiary company client fee recurring one-time submitted paid',
     pages: ['/marketing/billing'],
     may: manages,
     input: { month: month(), subsidiary: SUBSIDIARY },
     async run(a, ctx) {
-      if (a.month > ctx.month) throw new ToolProblem(`${a.month} is still to come: Marketing bills a month once it is here.`)
-      const [{ readBilling }, { billingTotals, billMissing, clientLines, invoiceWords, lineWhen }] = await Promise.all([server(), import('@/lib/marketing/billing')])
-      const [page, sub] = await Promise.all([readBilling(`${a.month}-01`), askedSub(a.subsidiary)])
-      if (!page) throw new ToolProblem(`Marketing's billing of ${a.month} could not be read.`)
-      const shown = sub ? { ...page, lines: page.lines.filter(l => l.sub === sub.id) } : page
-      const t = billingTotals(shown)
+      const [{ readBillBook }, { monthName, onMonth, openBefore, totalOf }] = await Promise.all([server(), import('@/lib/marketing/bill-book')])
+      const [book, sub] = await Promise.all([readBillBook(), askedSub(a.subsidiary)])
+      if (a.month > book.to) throw new ToolProblem(`${a.month} is over a year away: Marketing sells a year ahead at most.`)
+      const list = onMonth(book.lines, a.month, sub?.id)
+      const STATES = { open: 'To submit', soon: 'Its month has not begun', sub: 'Submitted to Finance', sent: 'Billed', paid: 'Paid' }
+      const of = (is: keyof typeof STATES) => totalOf(list.filter(x => x.cell.is === is))
+      const shut = book.closed.includes(a.month)
       const finance = opensPage(ctx.user.tabs, '/statements') && can(ctx.user, 'billing')
       return {
-        month: a.month, ...said({ subsidiary: sub?.name }), to_confirm: r2(t.due), lines_to_confirm: t.dueLines, confirmed: r2(t.confirmed), lines_confirmed: t.confirmedLines,
-        clients: clientLines(shown).map(g => said({
-          client: g.sub.name, to_confirm: r2(g.due), confirmed: r2(g.confirmed), billing_details_missing: billMissing(g.sub) || null,
-          lines: g.lines.map(l => said({
-            track_id: l.track, project: l.title, product: l.product, billed: lineWhen(l), amount: l.bill ? l.bill.amount : l.amount, state: l.bill ? 'Confirmed' : l.amount === null ? 'No amount set' : 'To confirm',
-            words: l.bill?.words, confirmed_by: l.bill?.by, confirmed: minute(l.bill?.at), invoice: l.bill?.invoice ? invoiceWords(l.bill.invoice) : null,
+        month: a.month, ...said({ subsidiary: sub?.name }), total: totalOf(list), recurring: totalOf(list.filter(x => x.line.kind === 'recurring')), one_time: totalOf(list.filter(x => x.line.kind === 'one')),
+        ...said({ closed_by_finance: shut || undefined }),
+        to_submit: shut ? 0 : totalOf(list.filter(x => x.cell.is === 'open' || x.cell.is === 'soon')), submitted: of('sub'), billed: of('sent'), paid: of('paid'),
+        companies: book.cos.map(co => ({ co, mine: list.filter(x => x.line.co === co.id) })).filter(c => c.mine.length).map(({ co, mine }) => ({
+          company: co.name, total: totalOf(mine),
+          lines: mine.map(({ line, cell }) => said({
+            product: line.name, what_for: line.note, sold: line.kind === 'recurring' ? 'Every month' : line.over > 1 ? `Once, over ${line.over} months: part ${cell.part}` : 'Once',
+            since: monthName(line.first), until: line.last && monthName(line.last), amount: cell.amount, state: shut && cell.is === 'open' ? 'Never submitted, and Finance has closed the month' : cell.amount === null ? 'No price yet' : STATES[cell.is],
+            submitted: cell.bill?.on, submitted_by: cell.bill?.by, invoice: cell.bill?.no, billed_on: cell.bill?.billed, paid_on: cell.bill?.paid, project: line.project, tasks: line.tasks.map(t => t.code),
           })),
         })),
-        ...said({ other_months_to_confirm: page.open.map(o => ({ month: o.month.slice(0, 7), lines: o.due })) }),
+        ...said({ earlier_months_to_submit: openBefore(book.lines, book, a.month, sub?.id) }),
         ...(finance ? { invoices_typed_by_finance: await typedByFinance(ctx, a.month, sub) }
           : { note: 'Finance also types some of Marketing\'s invoices by hand; those are on Finance\'s Invoices, which this person\'s AI does not read.' }),
         ...onPortal(ctx, '/marketing/billing', { m: a.month }),
@@ -1195,31 +1298,32 @@ const MANAGER: readonly PortalTool[] = [
   }),
   listTool({
     name: 'marketing_products',
-    title: 'Product Builder',
+    title: 'Products',
     area: 'Marketing',
-    about: 'What Marketing sells and at what price: the packages (what each includes, price, cost, margin, version, how many projects run on it) and the Product List of single items (price, cost, margin, days).',
+    about: 'What Marketing sells and at what price (Builder › Product): each product with the workflows in it and how many of each, its price, once or every month, whether it is saved, how many projects run on it; and the older price list of single items (price, cost, margin, days).',
     also: 'product price price list package packages cost margin rate card services what do we sell',
     pages: ['/marketing/products'],
     may: manages,
     input: {
-      show: choice('Both, the packages, or the Product List\'s single items.', ['all', 'packages', 'items'], 'all'),
-      status: choice('Only the packages at this status.', ['any', 'active', 'draft', 'retired'], 'any'),
+      show: choice('Both, the products, or the price list\'s single items.', ['all', 'products', 'items'], 'all'),
+      status: choice('Only the products at this status (active: saved, on Billing\'s list).', ['any', 'active', 'draft', 'retired'], 'any'),
       search: text('Words in the name, code, description or what it includes.'),
     },
     async run(a, ctx) {
-      const [{ readProducts, readQuoteBook }, { accountLabel, margin }, { extrasOf, itemMargin }] = await Promise.all([server(), import('@/lib/marketing/products'), import('@/lib/marketing/catalog')])
-      const [book, quotes] = await Promise.all([a.show === 'items' ? null : readProducts(), a.show === 'packages' ? null : readQuoteBook()])
-      const packages = (book?.products ?? []).filter(p => (a.status === 'any' || p.status === a.status) && finds(a.search, p.name, p.code, p.description, ...p.groups.flatMap(g => g.items.map(i => i.name))))
+      const [{ readProducts, readQuoteBook }, { accountLabel, margin }, { extrasOf, itemMargin }, { flowCalled }] = await Promise.all([server(), import('@/lib/marketing/products'), import('@/lib/marketing/catalog'), import('@/lib/marketing/flows')])
+      const [book, quotes] = await Promise.all([a.show === 'items' ? null : readProducts(), a.show === 'products' ? null : readQuoteBook()])
+      const flows = new Map(book?.workflows.map(w => [w.id, flowCalled(w.action, w.tname)]))
+      // A workflow in a draft has no name of its own: it is called what the workflow is called.
+      const called = (i: { name: string; workflow: string | null }) => i.name || flows.get(i.workflow ?? '') || ''
+      const products = (book?.products ?? []).filter(p => (a.status === 'any' || p.status === a.status) && finds(a.search, p.name, p.code, p.description, ...p.groups.flatMap(g => g.items.map(called))))
       const items = (a.status === 'any' ? quotes?.items ?? [] : []).filter(i => i.name.trim() && finds(a.search, i.name, i.cat, i.desc))
       return {
-        counts: { packages: packages.length, items: items.length },
+        counts: { products: products.length, items: items.length },
         rows: [
-          ...packages.map(p => said({
-            package: p.name || 'Unnamed', code: p.code, status: p.status, sold: p.kind === 'recurring' ? 'Every month' : 'Once', price: p.price, cost: p.cost, margin_percent: margin(p.price, p.cost), description: cut(p.description, 500),
-            includes: p.groups.map(g => ({ category: g.name, items: g.items.map(i => said({
-              item: i.name, quantity: i.qty, unit_price: i.price, workflow: book?.workflows.filter(w => w.id === i.workflow).map(w => `${w.action} · ${w.tname}`)[0],
-            })) })),
-            version: p.version || 'Never published', changes_not_published: p.version > 0 && p.changed ? true : null, on_sale_from: p.effectiveFrom, on_sale_until: p.effectiveTo, retired: p.retiredOn, projects_running: p.live,
+          ...products.map(p => said({
+            product: p.name || 'New product', code: p.code, status: p.status, sold: p.kind === 'recurring' ? 'Every month' : 'Once', price: p.price, cost: p.cost, margin_percent: margin(p.price, p.cost), description: cut(p.description, 500),
+            includes: p.groups.flatMap(g => g.items.map(i => said({ item: called(i), quantity: i.qty, unit_price: i.price, workflow: i.name ? flows.get(i.workflow ?? '') : null }))),
+            version: p.version || 'Never saved', changes_not_saved: p.version > 0 && p.changed ? true : null, on_sale_from: p.effectiveFrom, on_sale_until: p.effectiveTo, retired: p.retiredOn, projects_running: p.live,
             meeting_minutes_template: book?.minutes.find(m => m.id === p.intake)?.name, revenue_account: p.account && book ? accountLabel(p.account, book.accounts) : null,
           })),
           ...items.map(i => said({
@@ -1227,7 +1331,7 @@ const MANAGER: readonly PortalTool[] = [
             more: extrasOf(i, quotes?.columns ?? [], () => true).map(x => `${x.name}: ${x.text}`),
           })),
         ],
-        ...onPortal(ctx, '/marketing/products', { tab: a.show === 'items' ? undefined : 'products' }),
+        ...onPortal(ctx, '/marketing/products', { tab: a.show === 'items' ? 'catalog' : undefined }),
       }
     },
   }),
@@ -1351,4 +1455,4 @@ async function typedByFinance(ctx: ToolContext, asked: string, sub: { name: stri
   return { total: sum(typed, t => t.total), invoices: typed.map(t => said({ invoice: t.no, party: t.party, words: t.words, amount: t.total, status: t.status })) }
 }
 
-export const MARKETING: readonly PortalTool[] = [...WORK, ...TEAM, ...KEPT, ...MANAGER]
+export const MARKETING: readonly PortalTool[] = [...WORK, ...TEAM, ...KEPT, ...PRODUCTS, ...MANAGER]

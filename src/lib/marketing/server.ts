@@ -3,7 +3,8 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { officeToday } from '@/lib/office-time'
 import { createClient } from '@/lib/supabase/server'
-import { billingFromRow, clientBillFromRow, type BillingPage, type ClientBill } from './billing'
+import { bookFromRow, type Book } from './bill-book'
+import { clientBillFromRow, type ClientBill } from './billing'
 import { boardFromRow, type MktBoard } from './board'
 import { calendarFromRow, NO_CALENDAR, type CalendarRead } from './cal-days'
 import { campaignFromDoc, campaignsFromRow, campKitFromRow, type CampDoc, type CampKit, type CampRow } from './campaigns'
@@ -21,6 +22,7 @@ import { ideasFromRow, type IdeaBank } from './ideas'
 import { doneFromRow, type DoneRow } from './task-table'
 import { minutesListFromRow, type MinutesList } from './minutes-list'
 import { optionListsFromRow, type OptionLists } from './options'
+import { packFlowsFromRow, packsFromRow, type Pack, type PackFlow } from './packs'
 import { productBookFromRow, type ProductBook } from './products'
 import { quoteBookFromRow, type QuoteBook } from './quotes'
 import { productProjectFromRow, type ProductProjectPage } from './project'
@@ -30,6 +32,7 @@ import { homesOf, type Homes } from './home/room'
 import { lobbyFromRow, spaceFromRow, trophiesFromRow, type LobbyMate, type Space, type TrophyStats } from './space'
 import { spaceWorkFromRow, type SpaceWork } from './space-tasks'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
+import { productFromRow, shopFromRow, type ProductDoc, type Shop } from './stories'
 import { runsAsked, trackingFromRow, trackRuns, type Tracking, type TrackRuns } from './tracking'
 import { taskFromRow, type MktTaskPage } from './task'
 import { flowsFromRow, type Flow } from './flows'
@@ -79,6 +82,22 @@ export async function readFlows(): Promise<Flow[]> {
   const { data, error } = await db.rpc('mkt_workflows')
   if (error) throw new Error(error.message)
   return flowsFromRow(data)
+}
+
+/** The workflows a product is made of, as they were last saved (mkt_workflows; Builder › Product) — Marketing · Manage. */
+export async function readPackFlows(): Promise<PackFlow[]> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_workflows')
+  if (error) throw new Error(error.message)
+  return packFlowsFromRow(data)
+}
+
+/** What Marketing sells, a draft each until Save (mkt_products; Builder › Product) — Marketing · Manage. */
+export async function readPacks(): Promise<Pack[]> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_products')
+  if (error) throw new Error(error.message)
+  return packsFromRow(data)
 }
 
 /** The Minutes Builder's templates with their drafts and folders (mig 20261023235800, v2 20261112180000) — Marketing · Manage. */
@@ -159,12 +178,13 @@ export async function readProductProject(key: string): Promise<ProductProjectPag
   return productProjectFromRow(data)
 }
 
-/** The month's billing (②b-2b, mig 20261025121000) — the manager's: its lines, their clients, the months still open. */
-export async function readBilling(month: string | null): Promise<BillingPage | null> {
+/** Billing whole (Marketing View v2, note 17, mig 20261227100000) — the manager's: the companies, the products on the list, every line with its months. */
+export async function readBillBook(): Promise<Book> {
   const db = await client()
-  const { data, error } = await db.rpc('mkt_billing', month ? { p_month: month } : {})
-  if (error) throw new Error(error.message)
-  return billingFromRow(data)
+  const { data, error } = await db.rpc('mkt_bill_book')
+  const book = error ? null : bookFromRow(data)
+  if (!book) throw new Error(error?.message ?? 'Billing could not be read.')
+  return book
 }
 
 /** An outside client's billing details, for its page's Edit — the manager's; null for a group company. */
@@ -388,4 +408,30 @@ export async function readTask(key: string): Promise<MktTaskPage | null> {
   const { data, error } = await db.rpc('mkt_project', { p_key: key })
   if (error) throw new Error(error.message)
   return taskFromRow(data)
+}
+
+/** A company's products (Marketing View v2 — note 15, mig 20261227110000): on or off, their series, how far what is written of each
+ * is; its series; the names an item of a story is offered. */
+export async function readShop(code: string): Promise<Shop> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_product_list', { p_brand: code })
+  if (error) throw new Error(error.message)
+  return shopFromRow(data)
+}
+
+/** All of them whole, for whoever reads through them at once (the AI connector). */
+export async function readStories(code: string): Promise<{ shop: Shop; docs: ProductDoc[] }> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_product_list', { p_brand: code, p_whole: true })
+  if (error) throw new Error(error.message)
+  const rows = (data as { rows?: unknown[] } | null)?.rows ?? []
+  return { shop: shopFromRow(data), docs: rows.flatMap(r => productFromRow(r) ?? []) }
+}
+
+/** One product, whole, by its id, its name or its code; null when none. */
+export async function readProduct(code: string, key: string): Promise<ProductDoc | null> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_product', { p_brand: code, p_key: key })
+  if (error) throw new Error(error.message)
+  return productFromRow(data)
 }

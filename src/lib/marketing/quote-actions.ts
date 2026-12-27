@@ -5,14 +5,13 @@ import { revalidatePath } from 'next/cache'
 import { requireActionOn } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { catalogItemFromRow, columnFromRow, type CatalogItem, type ItemColumn } from './catalog'
-import { productBookFromRow, type ProductBook, type ProductStatus } from './products'
+import { productBookFromRow, type ProductBook } from './products'
 import { quoteBookFromRow, quoteFromRow, type Quote, type QuoteBook } from './quotes'
 
 /**
- * The Product Builder's three tabs (mig 20261113100000, docs/design_handoff_product_builder/): the Product List,
- * quotations — saved as typed, sent as versions, accepted, their work assigned as quick tasks, duplicated — and a
- * product duplicated or its status changed from the list's right-click menu. Marketing · Manage, as every price is; the
- * database asks it again. A refusal answers `{ ok: false, reason }` in words (production masks a thrown message).
+ * Behind Builder › Product (mig 20261113100000, docs/design_handoff_product_builder/): the price list, and quotations —
+ * saved as typed, sent as versions, accepted, their work assigned as quick tasks, duplicated. Marketing · Manage, as
+ * every price is; the database asks it again. A refusal answers `{ ok: false, reason }` in words (production masks a thrown message).
  */
 export type Done<T = object> = ({ ok: true } & T) | { ok: false; reason: string }
 
@@ -37,7 +36,7 @@ async function freshProducts(db: SupabaseClient): Promise<ProductBook | null> {
  * every product and quotation, so both books come back then. */
 export async function saveMktItem(id: string | null, patch: Record<string, unknown>): Promise<Done<{ item: CatalogItem; book: QuoteBook | null; products: ProductBook | null }>> {
   await requireActionOn('/marketing/products', 'marketing', 'manage')
-  if (id !== null && !isId(id)) return { ok: false, reason: 'That item is not on the Product List any more.' }
+  if (id !== null && !isId(id)) return { ok: false, reason: 'That item is not on the price list any more.' }
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { ok: false, reason: 'Nothing to save.' }
   const db = await client()
   const { data, error } = await db.rpc('mkt_item_save', { p_id: id, p_patch: patch })
@@ -74,7 +73,7 @@ export async function deleteMktItemColumn(id: string): Promise<Done> {
 /** The columns in the order given — every one of them. */
 export async function orderMktItemColumns(ids: string[]): Promise<Done> {
   await requireActionOn('/marketing/products', 'marketing', 'manage')
-  if (!Array.isArray(ids) || ids.some(x => !isId(x))) return { ok: false, reason: 'Reload the Product List and try again.' }
+  if (!Array.isArray(ids) || ids.some(x => !isId(x))) return { ok: false, reason: 'Reload the price list and try again.' }
   const { error } = await (await client()).rpc('mkt_item_columns_order', { p_ids: ids })
   if (error) return { ok: false, reason: words(error, 'The columns could not be moved. Please try again.') }
   revalidatePath('/marketing/products')
@@ -99,7 +98,7 @@ export async function deleteMktItem(id: string): Promise<Done<{ drafts: string[]
 /** An item set internal (seen by the team only — off the client's PDF, still in every sum), or back. */
 export async function setMktItemInternal(id: string, on: boolean): Promise<Done> {
   await requireActionOn('/marketing/products', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That item is not on the Product List any more.' }
+  if (!isId(id)) return { ok: false, reason: 'That item is not on the price list any more.' }
   const { error } = await (await client()).rpc('mkt_item_internal', { p_id: id, p_on: on === true })
   if (error) return { ok: false, reason: words(error, 'The item could not be changed. Please try again.') }
   revalidatePath(PAGE)
@@ -111,7 +110,7 @@ export async function saveMktListPrefs(key: 'icons' | 'columns', value: Record<s
   await requireActionOn('/marketing/products', 'marketing', 'manage')
   if ((key !== 'icons' && key !== 'columns') || !value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, reason: 'Nothing to save.' }
   const { error } = await (await client()).rpc('mkt_list_prefs_save', { p_key: key, p_value: value })
-  if (error) return { ok: false, reason: words(error, 'The Product List could not be saved. Please try again.') }
+  if (error) return { ok: false, reason: words(error, 'The price list could not be saved. Please try again.') }
   revalidatePath(PAGE)
   return { ok: true }
 }
@@ -193,34 +192,4 @@ export async function duplicateMktQuote(id: string): Promise<Done<{ quote: Quote
   if (error) return { ok: false, reason: words(error, 'The quotation could not be duplicated. Please try again.') }
   revalidatePath(PAGE)
   return { ok: true, quote: quoteFromRow(data) }
-}
-
-/** A product's draft copied as a new draft, "<name> (copy)". */
-export async function duplicateMktProduct(id: string): Promise<Done<{ id: string; book: ProductBook | null }>> {
-  await requireActionOn('/marketing/products', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That product is not there any more.' }
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_product_duplicate', { p_id: id })
-  if (error) return { ok: false, reason: words(error, 'The product could not be duplicated. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  return { ok: true, id: String((data as { id?: string } | null)?.id ?? ''), book: await freshProducts(db) }
-}
-
-/** Active · Draft · Retired from the list's right-click menu — Active only for a product published. */
-export async function setMktProductStatusTo(id: string, to: ProductStatus): Promise<Done<{ book: ProductBook | null; quotes: QuoteBook | null }>> {
-  await requireActionOn('/marketing/products', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That product is not there any more.' }
-  if (to !== 'active' && to !== 'draft' && to !== 'retired') return { ok: false, reason: 'Active, Draft or Retired.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_product_set_status', { p_id: id, p_to: to })
-  if (error) return { ok: false, reason: words(error, 'The product could not be changed. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  return { ok: true, book: await freshProducts(db), quotes: await freshQuotes(db) }
-}
-
-/** Both books again — after a publish, so a new package shows on Quotations. */
-export async function readMktQuoteBook(): Promise<Done<{ book: QuoteBook }>> {
-  await requireActionOn('/marketing/products', 'marketing', 'manage')
-  const book = await freshQuotes(await client())
-  return book ? { ok: true, book } : { ok: false, reason: 'Reload the page.' }
 }

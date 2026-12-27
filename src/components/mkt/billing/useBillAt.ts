@@ -1,0 +1,32 @@
+'use client'
+
+import { useCallback, useMemo } from 'react'
+import { useSearchParams } from 'next/navigation'
+import type { Book, BookCo } from '@/lib/marketing/bill-book'
+
+// Where one is on Billing is in its address: the month and the company — ?m=2026-12&co=CAR. A link opens the same bill again; the
+// browser's back goes from a company to the one before it, or to all of them; a month turned takes the other's place.
+
+export interface BillAt { month: string; co: BookCo | null }
+export function readAt(q: URLSearchParams, book: Pick<Book, 'now' | 'from' | 'to' | 'cos'>): BillAt {
+  const m = q.get('m') ?? ''
+  const co = q.get('co')
+  return { month: /^\d{4}-(0[1-9]|1[0-2])$/.test(m) && m >= book.from && m <= book.to ? m : book.now, co: book.cos.find(c => c.code === co) ?? null }
+}
+
+export function useBillAt(book: Book): BillAt & { go: (co: string, month?: string) => void; turn: (month: string) => void } {
+  const params = useSearchParams()
+  const at = useMemo(() => readAt(new URLSearchParams(params.toString()), book), [params, book])
+  const put = useCallback((to: { m?: string; co?: string }, deeper: boolean) => {
+    const q = new URLSearchParams(window.location.search)
+    for (const [key, v] of Object.entries(to)) if (v) q.set(key, v); else q.delete(key)
+    const next = q.size ? `?${q}` : ''
+    if (next !== window.location.search) window.history[deeper ? 'pushState' : 'replaceState'](null, '', next || window.location.pathname)
+  }, [])
+  const word = (month: string) => (month === book.now ? '' : month)
+  return {
+    ...at,
+    go: (co, month) => put({ co, ...(month ? { m: word(month) } : {}) }, true),
+    turn: month => { if (month >= book.from && month <= book.to) put({ m: word(month) }, false) },
+  }
+}

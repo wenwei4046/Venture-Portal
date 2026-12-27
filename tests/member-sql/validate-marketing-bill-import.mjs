@@ -7,11 +7,15 @@
 // the import — one draft a party, its lines, an outside client's billing details, nothing twice, a new line added to the
 // party's draft, a new draft once that one is issued or bills someone else; a draft deleted or an invoice voided putting
 // its lines back; a line on a live invoice not withdrawn; Marketing's Billing saying which invoice a line is on.
+//   --now   (validate-marketing-bill-import-now.mjs) the same, to the letter, over the database as it is today: every Marketing migration since has run on top —
+//           a bill may be of a line sold since 20261227100000, and Finance's side of it reads as it did.
 // No live I/O.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
+import { CHAIN, marketingOf } from './marketing-db.mjs'
 
+const NOW = process.argv.includes('--now')
 const db = new PGlite()
 const migrations = new URL('../../supabase/migrations/', import.meta.url)
 const q = async (sql, params = []) => (await db.query(sql, params)).rows
@@ -240,6 +244,19 @@ await db.exec(`ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO authenticated, service_role;`)
 await db.exec(mig)
 await db.exec(mig) // twice: nothing changes, nothing breaks
+if (NOW) {
+  // What those since ask of the rest of the portal.
+  await db.exec(`
+    CREATE FUNCTION public.payment_requests_waiting_count() RETURNS bigint LANGUAGE sql STABLE AS $$ SELECT 0::bigint $$;
+    ALTER TABLE public.invoices ADD COLUMN settlement_voucher_id uuid REFERENCES public.payment_vouchers(id);`)
+  for (const name of CHAIN.filter(n => n > '20261026023000_marketing_bill_import.sql')) {
+    try {
+      await db.exec(marketingOf(name, await sql(name)))
+    } catch (e) {
+      throw new Error(`${name}: ${e.message}`)
+    }
+  }
+}
 
 // ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────
 const may = async (role, fn) => peek1(`SELECT has_function_privilege($1, $2, 'EXECUTE')`, [role, `public.${fn}`])
@@ -262,11 +279,13 @@ const DC = await peek1(`SELECT id FROM public.mkt_subsidiaries WHERE code = 'DC'
 
 // ── The accounts a product may post to: Finance's revenue accounts under 5030, active, none a header ──────────
 const minutes = await one(`SELECT public.mkt_minutes_save(NULL, NULL, $1::jsonb)`, [JSON.stringify({ name: 'Kickoff',
-  fields: [{ name: 'Project', type: 'Project link', lock: true }, { name: 'Attendees', type: 'People', lock: true }],
+  fields: [...(NOW ? [{ id: 'f0', name: 'Kickoff', type: 'Title' }] : []), { id: 'f1', name: 'Project', type: 'Project link', lock: true },
+    { id: 'f2', name: 'Attendees', type: 'People', lock: true }],
   rules: { sign: false, pic: true, project: true, file: true, lock: false } })])
 await one(`SELECT public.mkt_minutes_publish($1, $2)`, [minutes.id, minutes.rev])
 const wf = await one(`SELECT public.mkt_workflow_save(NULL, NULL, $1::jsonb)`, [JSON.stringify({ action: 'Image post', tname: 'Standard', stages: [
-  { name: 'Design', dept: 'GRAPHIC DESIGNER', who: { mode: 'assign' }, sla: 2, appr: [{ kind: 'person', staff: S.josiah }], form: [] },
+  NOW ? { sid: 'sdesign01', name: 'Design', dept: 'design', who: { mode: 'assign', cands: [] }, sla: 2, appr: [{ ids: [S.josiah], rule: 'any' }] }
+    : { name: 'Design', dept: 'GRAPHIC DESIGNER', who: { mode: 'assign' }, sla: 2, appr: [{ kind: 'person', staff: S.josiah }], form: [] },
 ] })])
 await one(`SELECT public.mkt_workflow_publish($1, $2)`, [wf.id, wf.rev])
 async function product(kind, name, price) {
@@ -506,4 +525,4 @@ const monLast = await peek1(`SELECT to_char($1::date, 'Mon') || '''' || to_char(
 check([res.month, res.invoices.map(i => i.no)], [LAST, [lastNo]], 'last month’s line: numbered in last month’s series')
 check([(await inv(lastNo)).month, (await inv(lastNo)).description], [LAST, `Marketing Service - ${monLast}`], '…billed in last month, in that month’s words')
 
-console.log(`marketing bill import: ${checks} checks passed`)
+console.log(`marketing bill import${NOW ? ', as it is today' : ''}: ${checks} checks passed`)

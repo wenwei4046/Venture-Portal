@@ -14,7 +14,7 @@ const TODAY = '2026-12-10'
 const order = (d: string, items: GoodsOrder['items'], over: Partial<GoodsOrder> = {}): GoodsOrder => ({ d, at: 0, rm: items.reduce((t, x) => t + x.rm, 0), items, ...over })
 const OWN: Goods = {
   own: true, first: '2026-10-05', staff: true, missing: 0,
-  products: [{ kind: 'Sofa', name: 'Kittu', photo: 'https://pos.example/kittu.jpg' }, { kind: 'Mattress', name: 'Nimbo' }, { kind: 'Bed frame', name: 'Pillar' }],
+  products: [{ kind: 'Sofa', name: 'Kittu', photo: 'https://pos.example/kittu.jpg', page: 'KITTU' }, { kind: 'Mattress', name: 'Nimbo' }, { kind: 'Bed frame', name: 'Pillar' }],
   places: [{ name: 'Petaling Jaya', room: true }, { name: 'Harbour Hall', room: false }],
   orders: [
     order('2026-10-05', [{ p: 1, u: 1, rm: 1000, size: '6FT', sizes: [['6FT', 1]] }], { st: 'Perak', by: 'Ben' }),
@@ -137,8 +137,11 @@ describe('2990', () => {
     expect(one.getByText('Built as').nextSibling).toHaveTextContent('2A+L100%')
     expect(one.getByText('Fabric').nextSibling).toHaveTextContent('Sand')
     expect(one.getByText('Seat').nextSibling).toHaveTextContent('28″ 100%')
+    // Its spec and story, where Marketing's Product page has it.
+    expect(one.getByRole('link', { name: 'Product' })).toHaveAttribute('href', '/marketing/product?brand=2990&model=KITTU')
     await press(within(screen.getByRole('group', { name: 'Category' })).getByRole('button', { name: 'Bed frame' }))
     expect(within(screen.getByRole('complementary', { name: 'Pillar' })).queryByText('Who buys it')).toBeNull()
+    expect(within(screen.getByRole('complementary', { name: 'Pillar' })).queryByRole('link')).toBeNull()
   })
   it('one that stands over the page goes with Esc, and its row has the focus again', async () => {
     await draw('?brand=2990')

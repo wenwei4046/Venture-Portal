@@ -1,5 +1,5 @@
 // Marketing's menu and its bar's titles — Marketing View v2 (docs/design_handoff_marketing_view_v2, note 01): My Space,
-// Work List, Calendar, Claim, Performance with its pages under it, Library; a gap; Tracking Dashboard, Builder (one page
+// Work List, Calendar, Claim, Performance with its pages under it, Library, Product; a gap; Tracking Dashboard, Builder (one page
 // with three tabs), Billing, Pool. Settings and the person's name stand at its foot (components/mkt/shell/MktMenu.tsx).
 // Each row is a page of Marketing's view and shows where its page opens for the viewer (its tab, lib/page-tabs.ts); a page
 // the design does not draw has no row and stays at its address (the user's answer 3).
@@ -10,11 +10,11 @@ import type { IconName } from '@/components/mkt/frame/icons'
 import { opensPath } from '@/lib/page-tabs'
 
 export type MktNavKey =
-  | 'myspace' | 'work' | 'calendar' | 'claims' | 'performance' | 'over' | 'ads' | 'goods' | 'social' | 'library'
+  | 'myspace' | 'work' | 'calendar' | 'claims' | 'performance' | 'over' | 'ads' | 'goods' | 'social' | 'library' | 'product'
   | 'tracking' | 'builder' | 'billing' | 'pool'
 
 /** A row's own colour (`--mv-h-*`, globals.css). */
-export type MktHue = 'space' | 'work' | 'cal' | 'claim' | 'perf' | 'over' | 'ads' | 'goods' | 'social' | 'library' | 'tracking' | 'builder' | 'billing' | 'pool'
+export type MktHue = 'space' | 'work' | 'cal' | 'claim' | 'perf' | 'over' | 'ads' | 'goods' | 'social' | 'library' | 'product' | 'tracking' | 'builder' | 'billing' | 'pool'
 
 /** Which of `mkt_shell`'s counts a row carries. */
 export type MktCountKey = 'myspace' | 'calendar' | 'projects' | 'tracking' | 'claims'
@@ -53,6 +53,7 @@ export const MKT_NAV: readonly MktNavRow[] = [
     ],
   },
   { key: 'library', icon: 'lib', label: 'Library', hue: 'library', href: '/marketing/library' },
+  { key: 'product', icon: 'sofa', label: 'Product', hue: 'product', href: '/marketing/product' },
   { key: 'tracking', icon: 'track', label: 'Tracking Dashboard', hue: 'tracking', href: '/marketing/tracking', gap: true },
   { key: 'builder', icon: 'blocks', label: 'Builder', hue: 'builder', href: '/marketing/workflows' },
   { key: 'billing', icon: 'bill', label: 'Billing', hue: 'billing', href: '/marketing/billing' },
@@ -98,7 +99,7 @@ export function mktOwnPage(pathname: string): boolean {
 /** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. My Space is
  * asked by its whole address: every other page's begins with it. Claim is every view's page and has that face in Marketing's
  * alone, whose shell is the only one to ask about it here. */
-const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/calendar', '/marketing/library', '/marketing/tracking', '/marketing/performance', '/marketing/new', '/marketing/workflows', '/claims']
+const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/calendar', '/marketing/library', '/marketing/tracking', '/marketing/performance', '/marketing/product', '/marketing/new', '/marketing/workflows', '/marketing/products', '/marketing/billing', '/claims']
 export const mktFramedPage = (pathname: string) => bare(pathname) === '/marketing' || FRAMED.some(p => under(bare(pathname), p))
 /** The windows something new is made in, by their address: over the Work List. */
 export const mktNewPage = (pathname: string) => ['/marketing/new', '/marketing/campaigns/new'].includes(bare(pathname))
@@ -111,7 +112,7 @@ const LIGHTS: readonly [string, MktNavKey][] = [
   ['/marketing/new', 'work'], ['/marketing/subsidiaries', 'work'], ['/marketing/content', 'work'],
   ['/marketing/projects', 'work'], ['/marketing/campaigns', 'work'], ['/marketing/calendar', 'calendar'], ['/claims', 'claims'],
   ['/marketing/performance/ads', 'ads'], ['/marketing/performance/products', 'goods'], ['/marketing/performance/social', 'social'],
-  ['/marketing/performance', 'over'], ['/marketing/library', 'library'],
+  ['/marketing/performance', 'over'], ['/marketing/library', 'library'], ['/marketing/product', 'product'],
   ['/marketing/tracking', 'tracking'], ['/marketing/team', 'tracking'], ['/marketing/replace', 'tracking'],
   ['/marketing/workflows', 'builder'], ['/marketing/products', 'builder'], ['/marketing/minutes', 'builder'],
   ['/marketing/billing', 'billing'], ['/marketing/pool', 'pool'],
@@ -154,6 +155,7 @@ const TITLES: readonly [string, MktTitle][] = [
   ['/marketing/performance/social', { title: 'Social Media Performance', short: 'Social Media' }],
   ['/marketing/performance', { title: 'Performance Overview', short: 'Overview' }],
   ['/marketing/library', { title: 'Library' }],
+  ['/marketing/product', { title: 'Product' }],
   ['/marketing/ideas', { title: 'Ideation Bank' }],
   ['/marketing/tracking', { title: 'Tracking Dashboard', short: 'Tracking' }],
   ['/marketing/team', { title: 'Tracking Dashboard', short: 'Tracking' }],
