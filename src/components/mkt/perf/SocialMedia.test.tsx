@@ -167,7 +167,7 @@ describe('a platform that did not answer', () => {
     await draw({ ...SOCIAL, refused: [BUSY], gaps: [gone(CAR, { from: '2026-11-01', to: '2026-11-30' }), gone(HOME, { from: '2026-11-01', to: '2026-11-30' })] })
     expect(tiles()[0]).toHaveTextContent('1,200400 a post')
     expect(tiles()[0].textContent).not.toContain('%')
-    expect(screen.getByRole('button', { name: 'Instagram of 1 – 30 Nov is missing' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Instagram is missing, 1 – 30 Nov' })).toBeInTheDocument()
   })
   it('stands as it said it last, with its hour: the sums are whole', async () => {
     const then = Date.parse('2026-12-10T08:50:00Z')

@@ -275,6 +275,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .soTop > small > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .soTop > small > .pfUp { color: var(--mv-done); }
 .soTop > small > .pfLess { color: var(--mv-wait); }
+.soTop > small > .pfLess:first-child { white-space: normal; }
 .soCharts { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 0 48px; padding: 20px 14px 10px; }
 .soCharts h3 { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 20px; font-size: var(--mv-m); font-weight: 600; white-space: nowrap; }
 .soKeys { display: flex; gap: 14px; font-size: var(--mv-s); font-weight: 400; color: rgb(var(--mv-grey)); }
@@ -474,7 +475,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .ovPast > i > b { font-weight: 400; color: rgb(var(--mv-grey)); }
 .ovOpen:not(.ovPast) > i { background: repeating-linear-gradient(-45deg, var(--mv-fig) 0 5px, color-mix(in srgb, var(--mv-fig) 74%, rgb(var(--mv-sheet))) 5px 8px); }
 .ovCosts { display: grid; gap: 2px; margin: 10px -12px 0; }
-.ovCost { display: grid; grid-template-columns: minmax(0, 1fr) auto 66px; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 13px; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; transition: background-color .15s; }
+.ovCost { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(66px, auto); align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 13px; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; transition: background-color .15s; }
 .ovCost > b { font-weight: 600; }
 .ovCost > span:last-child { font-size: var(--mv-s); text-align: right; }
 .ovTag > .ovSame { color: rgb(var(--mv-grey)); }

@@ -32,7 +32,7 @@
 .label { display: block; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
 .part > b { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 22px; line-height: 30px; font-weight: 650; letter-spacing: -.022em; }
 .rate { display: block; overflow: hidden; height: 16px; margin-top: 4px; font-size: var(--mv-s); line-height: 16px; text-overflow: ellipsis; color: rgb(var(--mv-grey)); }
-.less { color: var(--mv-wait); }
+.less, .table .less { color: var(--mv-wait); }
 .partOn, .partOn:hover { background: color-mix(in srgb, var(--mv-fig) 12%, transparent); }
 .partOn::before, .partOn + .part::before { opacity: 0; }
 

@@ -200,7 +200,7 @@ describe('the table', () => {
     const gaps = [{ of: 'a1', outlet: 'kj', from: '2026-12-08', to: TODAY, what: [] }]
     await draw('?view=list', {}, { ...SAMPLE_ADS, refused: ['Carres KJ · figures: Meta says it is busy — try again in a few minutes.'], gaps })
     await press(screen.getByRole('button', { name: 'Compare' }))
-    expect(screen.getByRole('button', { name: 'Ads of Kelana Jaya of 8 – 10 Dec are missing' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ads of Kelana Jaya are missing, 8 – 10 Dec' })).toBeInTheDocument()
     const [first] = table()
     expect(first[2]).toContain('without 8 – 10 Dec')
     expect(document.querySelectorAll('tbody [class*="good"], tbody [class*="bad"], tfoot [class*="good"], tfoot [class*="bad"]')).toHaveLength(0)

@@ -126,7 +126,8 @@ export async function readPosts(list: readonly ManagedPage[] | null, { from, to 
   const gaps: PostsRead['gaps'] = []
   const posts = said.flatMap(({ got, why }, i) => {
     const { net, of } = asks[i]
-    if (why) refused.push({ who: of, what: '', why })
+    // Days that are over, as it gave them whole before: nothing of them is missing, or older than it should be.
+    if (why && !(over && got && got.to >= to)) refused.push({ who: of, what: '', why })
     if (!got) {
       gaps.push({ net, of, from, to, what: [] })
       return []

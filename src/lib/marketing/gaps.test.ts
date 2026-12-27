@@ -37,7 +37,7 @@ describe('in words', () => {
   it('whose, and which days when it is not all of them', () => {
     const [all, one] = [[{ from: DEC.from, to: DEC.to }], [{ from: TODAY, to: TODAY }]]
     expect([without('Instagram', all, DEC, TODAY), without('Instagram', one, DEC, TODAY), without('', one, DEC, TODAY)]).toEqual(['without Instagram', 'without Instagram, 27 Dec', 'without 27 Dec'])
-    expect([missing('Instagram', all, DEC, TODAY), missing('Facebook and Instagram', one, DEC, TODAY), missing('Ads', one, DEC, TODAY, true)]).toEqual(['Instagram is missing', 'Facebook and Instagram of 27 Dec are missing', 'Ads of 27 Dec are missing'])
+    expect([missing('Instagram', all, DEC, TODAY), missing('Facebook and Instagram', one, DEC, TODAY), missing('Ads', one, DEC, TODAY, true)]).toEqual(['Instagram is missing', 'Facebook and Instagram are missing, 27 Dec', 'Ads are missing, 27 Dec'])
     expect([listed(['DC']), listed(['DC', 'DC', 'IR']), listed(['a', 'b', 'c']), listed(['a', 'b', 'c', 'd'])]).toEqual(['DC', 'DC and IR', 'a, b and c', 'a, b and 2 more'])
   })
 })

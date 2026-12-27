@@ -101,7 +101,8 @@ export async function metaKept<T>({ key, last, keep, tag, wait, read, lacks }: M
 
 /**
  * An account's days, each stretch (`spendRanges`) an answer of its own. The stretches move on every day, so one that is refused is
- * made of the days the account's last answers have (`daysFrom`); what none of them has did not come.
+ * made of the days the account's last answers have (`daysFrom`); what none of them has did not come. `whys`: of the last days, and
+ * of those that did not come — older ones an earlier answer has whole are as good as new.
  */
 export async function metaDays<R extends { day: string }>(name: string, account: string, ranges: readonly { kind: 'recent' | 'old'; since: string; until: string }[], { keep, tags, wait, read }: {
   keep: (until: string) => number
@@ -114,8 +115,6 @@ export async function metaDays<R extends { day: string }>(name: string, account:
     read: async () => ({ since, until, rows: await read(since, until) }),
   })))
   const lasts = said.flatMap(x => (x.late ? [{ ...x.got, at: x.at }] : []))
-  return {
-    days: ranges.flatMap((r, i): DaysRead<R>[] => { const x = said[i]; return x.got && !x.late ? [{ ...x.got, at: x.at, late: false }] : daysFrom(r, lasts) }),
-    whys: [...new Set(said.flatMap(x => x.why ?? []))],
-  }
+  const each = ranges.map((r, i): DaysRead<R>[] => { const x = said[i]; return x.got && !x.late ? [{ ...x.got, at: x.at, late: false }] : daysFrom(r, lasts) })
+  return { days: each.flat(), whys: [...new Set(said.flatMap((x, i) => (x.why && (ranges[i].kind === 'recent' || each[i].some(d => !d.rows)) ? [x.why] : [])))] }
 }

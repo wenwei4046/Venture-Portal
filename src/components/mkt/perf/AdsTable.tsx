@@ -192,7 +192,7 @@ export default function AdsTable({ feed, outlet, days, before, today, q, why, wo
                     <td className={`${s.fz} ${s.fz3}`}>
                       <div className={level === 'ad' ? s.whoPic : undefined}>
                         {level === 'ad' ? <AdPic ad={r.ads[0]} /> : null}
-                        <div><button type="button" id={`row-${r.id}`} className={s.go} title={r.name} aria-haspopup={level === 'ad' ? 'dialog' : undefined} onClick={e => into(e, r)}>{r.name}</button><small title={r.note}>{r.note}{gone.some(g => g.of === r.ads[0].account) ? <span className={s.less}> · {without('', gone.filter(g => g.of === r.ads[0].account), days, today)}</span> : null}</small></div>
+                        <div><button type="button" id={`row-${r.id}`} className={s.go} title={r.name} aria-haspopup={level === 'ad' ? 'dialog' : undefined} onClick={e => into(e, r)}>{r.name}</button><small title={r.note}>{r.note}{gone.some(g => g.of === r.ads[0].account) ? <span className={s.less}>{r.note ? ' · ' : ''}{without('', gone.filter(g => g.of === r.ads[0].account), days, today)}</span> : null}</small></div>
                       </div>
                     </td>
                     {cols.flatMap(c => cell(r, c))}

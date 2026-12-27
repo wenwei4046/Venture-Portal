@@ -132,6 +132,14 @@ describe('readPosts', () => {
       at('16:47')
       expect(await readPosts(PAGES, DEC, false)).toMatchObject({ gaps: [], refused: [] })
     })
+    it('a month that is over stands as it was given whole, and nothing is said', async () => {
+      const { readPosts, POSTS_TAGS } = await import('./performance-server')
+      await readPosts(PAGES, NOV, true)
+      busy = true
+      letGo(POSTS_TAGS.past)
+      const got = await readPosts(PAGES, NOV, true)
+      expect([views(got.posts), got.gaps, got.refused]).toEqual([55892, [], []])
+    })
     it('the morning after, yesterday’s stand to yesterday: today is missing', async () => {
       const { readPosts } = await import('./performance-server')
       await readPosts(PAGES, DEC, false)

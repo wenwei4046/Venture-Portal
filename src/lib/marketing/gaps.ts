@@ -29,9 +29,9 @@ const whole = (gaps: readonly Days[], { from, to }: Days) => gaps.every(g => g.f
 /** Under a sum: whose part it is without, and which days when it is not all of them. */
 export const without = (who: string, gaps: readonly Days[], days: Days, today: string): string =>
   `without ${[who, who && whole(gaps, days) ? '' : gapDays(gaps, today)].filter(Boolean).join(', ')}`
-/** The same, said by itself: "Instagram is missing" · "Ads of 25 – 27 Dec are missing" */
+/** The same, said by itself: "Instagram is missing" · "Ads of DC are missing, 25 – 27 Dec" */
 export const missing = (who: string, gaps: readonly Days[], days: Days, today: string, many = who.includes(' and ')): string =>
-  `${who}${whole(gaps, days) ? '' : ` of ${gapDays(gaps, today)}`} ${many ? 'are' : 'is'} missing`
+  `${who} ${many ? 'are' : 'is'} missing${whole(gaps, days) ? '' : `, ${gapDays(gaps, today)}`}`
 /** "Facebook" · "Facebook and Instagram" · "DC, IR and 2 more" */
 export const listed = (names: readonly string[]): string => {
   const l = [...new Set(names)]
