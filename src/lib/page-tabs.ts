@@ -222,6 +222,8 @@ export const PAGE_TABS = {
   '/marketing/campaigns/new': ['mkt.projects'],
   '/marketing/subsidiaries/[code]': ['mkt.projects'],
   '/marketing/library': ['mkt.projects'],
+  // What Marketing says of each product: its story, spec, photos and series (2026-12-27).
+  '/marketing/product': ['mkt.projects'],
   '/marketing/meeting-minutes': ['mkt.projects'],
   '/marketing/tasks': ['mkt.projects'],
   '/marketing/content': ['mkt.projects'],

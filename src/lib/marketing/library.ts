@@ -30,11 +30,20 @@ export interface LibFace {
   /** Its picture's width by its height. */
   shape: number | null
 }
-/** What uses a file: a task — it was put on it, or answers one of its stages — or a campaign; `open`: it still needs it. */
+/** What uses a file: a task — it was put on it, or answers one of its stages —, a campaign, or a product, whose photo or whose
+ * customer's home it is ("Product 2990", its id the product's own); `open`: it still needs it. */
 export interface LibUse { id: string; track: string; title: string; open: boolean }
-export const byCampaign = (u: Pick<LibUse, 'track'>) => u.track.startsWith('CMP-')
+const USES = {
+  task: { icon: 'task', open: 'Open the task', used: 'Used in a task' },
+  campaign: { icon: 'ads', open: 'Open the campaign', used: 'Used in a campaign' },
+  product: { icon: 'sofa', open: 'Open the product', used: 'Used in a product' },
+} as const
+const what = (u: Pick<LibUse, 'track'>) => (u.track.startsWith('CMP-') ? 'campaign' : u.track.startsWith('Product ') ? 'product' : 'task')
+/** Its sign and its words. */
+export const signOfUse = (u: Pick<LibUse, 'track'>) => USES[what(u)]
 /** Its page. */
-export const placeOfUse = (u: Pick<LibUse, 'track'>) => `/marketing/${byCampaign(u) ? 'campaigns' : 'projects'}/${encodeURIComponent(u.track)}`
+export const placeOfUse = (u: Pick<LibUse, 'id' | 'track'>) => (what(u) === 'product' ? `/marketing/product?brand=${encodeURIComponent(u.track.slice(8))}&model=${u.id}`
+  : `/marketing/${what(u) === 'campaign' ? 'campaigns' : 'projects'}/${encodeURIComponent(u.track)}`)
 export type ReadKey = 'shows' | 'words' | 'script' | 'text' | 'inside'
 export type LibReads = Partial<Record<ReadKey, string>>
 export interface LibFile extends LibFace {
@@ -406,7 +415,7 @@ export const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
 /** Of files sent up: which did not arrive. */
 export const notArrived = (names: readonly string[]) => `${names.length === 1 ? names[0] : files(names.length)} did not arrive`
 /** The Library's window closed before they were in: they are not on what it was opened for. */
-export const leftBehind = (names: readonly string[], of: 'task' | 'campaign') =>
+export const leftBehind = (names: readonly string[], of: 'task' | 'campaign' | 'product') =>
   (names.length === 1 ? `${names[0]} is not on the ${of}, it has not arrived yet` : `${files(names.length)} are not on the ${of}, they have not arrived yet`)
 /** The day, the office's: "2 Oct" — with its year when that is not this one. */
 export function libDay(at: string, today = ''): string {

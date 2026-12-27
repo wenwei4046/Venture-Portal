@@ -1,6 +1,7 @@
 'use client'
 
 import { Suspense, use, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useEscape } from '@/components/hrv/overlay'
 import {
@@ -12,6 +13,7 @@ import type { GoodsRead } from '@/lib/marketing/goods-server'
 import type { Read } from '@/lib/marketing/outlets-server'
 import { MONTH_SHORT } from '@/lib/marketing/board'
 import { daysBefore, daysFromWord, daysTooOld, sayDay, sayDays, type Days } from '@/lib/marketing/range'
+import { productHref } from '@/lib/marketing/stories'
 import CoMark from '../frame/CoMark'
 import { useDrop } from '../frame/Drop'
 import { Icon } from '../frame/icons'
@@ -208,10 +210,10 @@ function layoutsOf(g: Goods): Map<number, string> {
   return new Map([...at].map(([p, m]) => [p, [...m].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0]]))
 }
 /** A product's photo; without one, what it is drawn as. */
-function Look({ line, lay, className, children }: { line: Pick<ProductLine, 'kind' | 'name' | 'photo'> | undefined; lay?: string; className: string; children?: ReactNode }) {
+function Look({ line, lay, className, over, children }: { line: Pick<ProductLine, 'kind' | 'name' | 'photo'> | undefined; lay?: string; className: string; over?: ReactNode; children?: ReactNode }) {
   const soft = line ? feelOf(line.name) === 'Soft' || /soft$/i.test(line.name) : false
   const drawn = line && line.kind === 'Sofa' && lay ? <SofaPlan layout={lay} room={260} tall={200} className={s.pfDraw} /> : line?.kind === 'Mattress' ? <BedSide soft={soft} className={s.pfDraw} /> : <Icon name="camera" />
-  return <Shot src={line?.photo ?? null} icon="camera" className={className}><>{drawn}{children}</></Shot>
+  return <Shot src={line?.photo ?? null} icon="camera" over={over} className={className}><>{drawn}{children}</></Shot>
 }
 
 // ── The ranking, and the one that is picked beside it ──
@@ -325,7 +327,10 @@ function One({ g, line, list, lay, months, lit, place, deep, onShut }: { g: Good
   const most = Math.max(...line.months)
   return (
     <aside className={`${f.sheet} ${s.pfOne}`} aria-label={line.name}>
-      <Look line={line} lay={lay} className={s.pfOnePic} />
+      <Look
+        line={line} lay={lay} className={s.pfOnePic}
+        over={line.page ? <Link href={productHref(g.own ? '2990' : 'carres', { model: line.page })} prefetch={false} className={`${f.btn} ${s.pfPage}`} title="Its spec and story">Product<Icon name="open" /></Link> : null}
+      />
       <button ref={shut} type="button" className={`${f.round} ${s.pfShut}`} title="Close" aria-label="Close" onClick={onShut}><Icon name="x" /></button>
       <div className={s.pfOneIn}>
         <h2>{line.name}</h2>

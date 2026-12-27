@@ -13,6 +13,8 @@ export interface GoodsProduct {
   kind: Kind
   name: string
   photo?: string
+  /** What it is called in the address of its own page (Marketing › Product); none where that page has no such product. */
+  page?: string
 }
 /** One product in one order: which, how many, for how much; a sofa's modules, fabrics and seats, a mattress' sizes. */
 export interface GoodsItem {

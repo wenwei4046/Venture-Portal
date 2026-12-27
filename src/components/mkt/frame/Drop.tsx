@@ -27,6 +27,8 @@ export interface DropItem {
   pic?: string
   /** A person: the letter on their tint. */
   face?: { letter: string; hue: number }
+  /** A series of products: the dot of its colour, by its look (`data-pv`, globals.css). */
+  dot?: string
   note?: string
   off?: boolean
   /** Set apart from those before it. */
@@ -407,13 +409,14 @@ function List({ list, by, at, close, next }: Open & DropApi) {
 }
 
 /** What a line of a list shows: its sign, its person or its company, its words, a note, its tick. */
-export function OptionLook({ face, icon, pic, name, note, co, of, tone, deep, way, tick }: Omit<DropItem, 'v' | 'href' | 'do'> & { tick: boolean }) {
+export function OptionLook({ face, dot, icon, pic, name, note, co, of, tone, deep, way, tick }: Omit<DropItem, 'v' | 'href' | 'do'> & { tick: boolean }) {
   return (
     <>
       {deep ? <i style={{ width: deep * 24 - 10 }} aria-hidden="true" /> : null}
       {way === 'back' ? <Icon name="left" className={s.wayOn} /> : null}
       {face ? <Face {...face} /> : null}
       {co ? <i className={s.optCo} aria-hidden="true"><CoMark co={co} /></i> : null}
+      {dot ? <i className={s.optDot} data-pv={dot} aria-hidden="true" /> : null}
       {/* eslint-disable-next-line @next/next/no-img-element -- a picture of the thing itself, at the address it is kept */}
       {pic ? <img className={s.optPic} src={pic} alt="" loading="lazy" /> : icon ? <Icon name={icon} tone={tone} /> : null}
       <span>{name}</span>

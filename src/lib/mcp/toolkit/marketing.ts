@@ -846,6 +846,105 @@ const TEAM: readonly PortalTool[] = [
 
 const UNITS = { rm: 'RM', rm2: 'RM', pct: '%', x: 'times', n: null }
 
+// ── Its products ────────────────────────────────────────────────────────────
+
+const BRAND = choice('Whose products: 2990 Home\'s, Carres\'s, or both.', ['both', '2990', 'carres'], 'both')
+const stories = () => import('@/lib/marketing/stories')
+/** What *Published* means until the POS reads its stories from here. */
+const PUBLISHED_IS = 'Published: a customer may be told it. The POS\'s tablets show the story written in the POS.'
+
+/** What a customer may be told of a product, as the Product page's AI card has it: no cost, no margin, no fact kept from
+ * customers, no home without its owner's yes. */
+const PRODUCTS: readonly PortalTool[] = [
+  listTool({
+    name: 'marketing_product_stories',
+    title: 'Product stories',
+    area: 'Marketing',
+    about: 'Every furniture product of 2990 Home and Carres and how much Marketing has told of it: its kind, its series, what it costs a customer, whether its story is not begun, a draft or published, and how many of the facts there are to know are known. By brand, kind, series, where its story stands, words. marketing_product_story reads one.',
+    also: 'find product furniture sofa mattress bedframe dining accessory catalogue series signature beyond atelier spec specification story description photos no info draft published missing facts 2990 carres',
+    pages: ['/marketing/product'],
+    may: reads,
+    input: {
+      brand: BRAND,
+      kind: text('One kind: sofa, mattress, bedframe, dining, accessory or sofa accessory.'),
+      series: text('One series, by its name — or "none" for those in no series.'),
+      story: choice('Where its story stands.', ['any', 'no info', 'draft', 'published'], 'any'),
+      search: text('Words in its name, its code, its story or its spec.'),
+    },
+    async run(a, ctx) {
+      const [{ readStories }, { BRANDS, IS, isOf, kindName, knownOf, priceWords, shortSeries, specsOf, told }] = await Promise.all([server(), stories()])
+      const brands = BRANDS.filter(b => a.brand === 'both' || b.id === a.brand)
+      const read = await Promise.all(brands.map(b => readStories(b.code)))
+      const all = read.flatMap(({ shop, docs }, i) => docs.map(d => ({ d, b: brands[i], s: shop.series.find(x => x.id === d.series) ?? null })))
+      const kind = a.kind ? named(a.kind, [...new Set(all.map(x => x.d.kind))], k => [kindName(k)], 'kind of product') : null
+      const none = !!a.series && /^(none|no series|non-series)$/i.test(a.series)
+      const series = a.series && !none ? named(a.series, read.flatMap(r => r.shop.series), s => [shortSeries(s.name), s.name], 'series') : null
+      const fits = all.filter(({ d, s }) => (!kind || d.kind === kind) && (!none || !s) && (!series || s?.id === series.id)
+        && finds(a.search, d.name, d.code, ...told(d).flatMap(x => [x.name, x.h, x.t, x.f]), ...specsOf(d).map(f => `${f.name} ${f.v}`)))
+      const at = (is: 'none' | 'draft' | 'live') => fits.filter(x => isOf(x.d) === is).length
+      return {
+        counts: { products: fits.length, no_info: at('none'), draft: at('draft'), published: at('live') }, note: PUBLISHED_IS,
+        rows: fits.filter(({ d }) => a.story === 'any' || IS[isOf(d)].name.toLowerCase() === a.story).map(({ d, b, s }) => {
+          const known = knownOf(d, s, b)
+          return said({ product: d.name, brand: b.name, code: d.code, kind: kindName(d.kind), on_sale: d.on, series: s && shortSeries(s.name), price: b.priced ? priceWords(d, s) : null, story: IS[isOf(d)].name, facts_known: known.on, of: known.all })
+        }),
+        ...onPortal(ctx, '/marketing/product', { brand: a.brand === 'both' ? undefined : a.brand }),
+      }
+    },
+  }),
+  tool({
+    name: 'marketing_product_story',
+    title: 'Product story',
+    area: 'Marketing',
+    about: 'One furniture product as a customer may be told of it: its kind and series, its price, the sizes, modules, heights and fabrics there are, its spec (material, foam, legs, care, warranty …), its story in Marketing\'s words, its photos, the homes whose owners agreed — and what nobody has written yet. No cost and no margin.',
+    also: 'read product 2392 sofa mattress bedframe material leather foam frame legs cover washable care warranty size seat height dimensions fabric colours recliner what is it made of customer question',
+    pages: ['/marketing/product'],
+    may: reads,
+    input: { product: needText('Its name or its code: 2392, Annsa, B1201F …'), brand: BRAND },
+    async run(a, ctx) {
+      const [{ readProduct, readShop }, { BRANDS, IS, aiCard, isOf, kindName }] = await Promise.all([server(), stories()])
+      const brands = BRANDS.filter(b => a.brand === 'both' || b.id === a.brand)
+      const read = (word: string) => Promise.all(brands.map(async b => ({ b, d: await readProduct(b.code, word) }))).then(l => l.flatMap(({ b, d }) => (d ? [{ b, d }] : [])))
+      let found = await read(a.product)
+      if (!found.length) {
+        // Said with its kind, or in part: "the Annsa sofa".
+        const lists = await Promise.all(brands.map(b => readShop(b.code)))
+        const near = lists.flatMap((l, i) => l.rows.filter(r => finds(a.product.replace(/^the /i, ''), r.name, r.code, kindName(r.kind))).map(r => ({ key: r.key, says: `${r.name} (${brands[i].name})` })))
+        if (near.length !== 1) throw new ToolProblem(near.length ? `Which product is ${a.product}: ${near.slice(0, 20).map(x => x.says).join(', ')}?` : `There is no product ${a.product}. marketing_product_stories lists them.`)
+        found = await read(near[0].key)
+      }
+      if (found.length !== 1) throw new ToolProblem(found.length ? `Whose ${a.product}: ${found.map(x => x.b.name).join(' or ')}? Give brand.` : `There is no product ${a.product}. marketing_product_stories lists them.`)
+      const [{ b, d }] = found
+      const series = d.series ? (await readShop(b.code)).series.find(s => s.id === d.series) ?? null : null
+      return { ...aiCard(d, series, b), story_stands: IS[isOf(d)].name, note: PUBLISHED_IS, ...onPortal(ctx, '/marketing/product', { brand: b.id, model: d.name }) }
+    },
+  }),
+  tool({
+    name: 'marketing_product_series',
+    title: 'Product series',
+    area: 'Marketing',
+    about: 'What a series of furniture stands for, in Marketing\'s words: its description, its tone, what sets it apart, what its products cost a customer, and which they are. Without a name: every series of 2990 Home and Carres.',
+    also: 'read series signature beyond atelier collection range line description tone features price what is the difference between',
+    pages: ['/marketing/product'],
+    may: reads,
+    input: { series: text('Its name: Signature, Beyond, Atelier … Every one when left out.'), brand: BRAND },
+    async run(a, ctx) {
+      const [{ readShop }, { BRANDS, IS, isOf, kindName, seriesPrice, shortSeries }] = await Promise.all([server(), stories()])
+      const brands = BRANDS.filter(b => a.brand === 'both' || b.id === a.brand)
+      const all = (await Promise.all(brands.map(b => readShop(b.code)))).flatMap((shop, i) => shop.series.map(s => ({ s, b: brands[i], rows: shop.rows.filter(r => r.series === s.id) })))
+      const tell = ({ s, b }: (typeof all)[number]) => said({
+        series: shortSeries(s.name), brand: b.name, price: b.priced ? seriesPrice(s) : null, description: s.text, tone: s.tone, features: s.feat,
+        nothing_written_for: ([['description', s.text], ['tone', s.tone], ['features', s.feat]] as const).filter(x => !x[1].trim()).map(x => x[0]),
+      })
+      const one = a.series ? named(a.series, all, x => [shortSeries(x.s.name), x.s.name], 'series') : null
+      return {
+        ...(one ? { ...tell(one), products: one.rows.map(r => said({ product: r.name, kind: kindName(r.kind), on_sale: r.on, story: IS[isOf(r)].name })) } : { series: all.map(x => ({ ...tell(x), products: x.rows.length })) }),
+        ...onPortal(ctx, '/marketing/product', { brand: one?.b.id ?? (a.brand === 'both' ? undefined : a.brand) }),
+      }
+    },
+  }),
+]
+
 const KEPT: readonly PortalTool[] = [
   listTool({
     name: 'marketing_minutes',
@@ -1351,4 +1450,4 @@ async function typedByFinance(ctx: ToolContext, asked: string, sub: { name: stri
   return { total: sum(typed, t => t.total), invoices: typed.map(t => said({ invoice: t.no, party: t.party, words: t.words, amount: t.total, status: t.status })) }
 }
 
-export const MARKETING: readonly PortalTool[] = [...WORK, ...TEAM, ...KEPT, ...MANAGER]
+export const MARKETING: readonly PortalTool[] = [...WORK, ...TEAM, ...KEPT, ...PRODUCTS, ...MANAGER]

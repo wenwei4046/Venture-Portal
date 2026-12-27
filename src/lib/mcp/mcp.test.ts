@@ -344,6 +344,14 @@ describe('what is hidden', () => {
     expect(offered(chats, new Set(['mkt_chat_thread']), new Map()).functions).toEqual([])
   })
 
+  // Marketing View v2's Product (2026-12-27): the page's own reader has the drafts, the facts kept from customers and the homes
+  // nobody agreed to — an AI reads marketing_product_story, which leaves them out.
+  it('never offers a product as its writers have it — and still offers what is told of the products that sell', () => {
+    const names = ['mkt_product', 'mkt_product_list', 'mkt_products', 'mkt_perf_goods']
+    const all: Catalogue = { tables: [], enums: {}, functions: names.map(name => ({ name, about: null, returns_rows: false, args: [{ name: 'p_brand', type: 'text', required: true }] })) }
+    expect(offered(all, new Set(names), new Map()).functions.map(f => f.name)).toEqual(['mkt_products', 'mkt_perf_goods'])
+  })
+
   it('leaves the ledger, the products and the people readable', () => {
     for (const name of ['account_code', 'gl_account_code', 'bank_account_id', 'employee_code', 'item_code', 'basic_salary', 'author', 'topic', 'shipping']) expect(isHiddenField(name), name).toBe(false)
   })
