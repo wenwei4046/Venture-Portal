@@ -26,6 +26,7 @@ const insight = (day: string) => ({ ad_id: '1', ad_name: 'Sofa', adset_id: 's', 
 describe('readAdsFeed', () => {
   beforeEach(() => {
     vi.resetModules()
+    rpc.mockReset()
     vi.stubEnv('META_SYSTEM_USER_TOKEN', 'system')
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => { asked.push(String(input)); return graph(String(input)) }))
     rpc.mockResolvedValue({ data: BRANCHES, error: null })
@@ -42,7 +43,8 @@ describe('readAdsFeed', () => {
 
   it('asks each account of a branch once, a month at a time, and never one of no branch', async () => {
     const feed = await read('2026-11-01', '2026-12-20')
-    expect(rpc).toHaveBeenCalledWith('report_read', { p_from: '2026-12-20' })
+    // The outlets and their accounts alone, no day of theirs.
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('mkt_perf_outlets')
     expect(Object.keys(feed.outlets)).toEqual(['KJ'])
     expect(feed.accounts).toEqual({ 701: 'Carres one', 702: '702' })
     const insights = asked.filter(u => u.includes('/insights'))

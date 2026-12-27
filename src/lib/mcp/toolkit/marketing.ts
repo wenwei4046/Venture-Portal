@@ -27,6 +27,8 @@ import { finds, onPortal, r2, said, sum } from './shape'
 const reads = (user: User) => canDo(user, 'marketing', 'view')
 /** The manager's pages: Marketing · Manage. */
 const manages = (user: User) => canDo(user, 'marketing', 'manage')
+/** Performance's pages an AI asks for in one tool: each is open until its own box is unticked. Products has 2990's own tools (revenue/report.ts). */
+const PERFORMANCE = { posts: '/marketing/performance/social', outlets: '/marketing/performance', ads: '/marketing/performance/ads' } as const
 
 // ── What the answers share ──────────────────────────────────────────────────
 
@@ -1184,26 +1186,27 @@ const KEPT: readonly PortalTool[] = [
     name: 'marketing_performance',
     title: 'Performance',
     area: 'Marketing',
-    about: 'How a month\'s Facebook and Instagram posts of the brands did, as Meta counts them: views, reach, likes, comments, shares, saves, and the task or content that made each. For Marketing\'s managers alone, show = outlets: from money to sales at each outlet — ad spend, inquiries, visits, orders, sales, what each cost — beside the same days of the month before, and by salesperson; show = ads: every ad\'s spend and the inquiries it brought (chats, or forms filled in), times shown and clicks, by campaign.',
+    about: 'How a month\'s Facebook and Instagram posts of the brands did, as Meta counts them: views, reach, likes, comments, shares, saves, and the task or content that made each. show = outlets: from money to sales at each outlet — ad spend, inquiries, visits, orders, sales, what each cost — beside the same days of the month before, and by salesperson; show = ads: every ad\'s spend and the inquiries it brought (chats, or forms filled in), times shown and clicks, by campaign.',
     also: 'inhub social media insights engagement reach views likes followers instagram facebook post performance ad spend campaign cost per message overview outlet showroom sales orders visits roas cpl conversion salesperson',
-    pages: ['/marketing/performance/social', '/marketing/performance', '/marketing/performance/ads'],
+    pages: Object.values(PERFORMANCE),
     may: reads,
     input: {
       month: month(),
-      show: choice('posts, or the managers\' outlets and ads.', ['posts', 'outlets', 'ads'], 'posts'),
+      show: choice('posts, outlets or ads: each a page of its own, open or not.', ['posts', 'outlets', 'ads'], 'posts'),
       channel: choice('Only the posts of this channel.', ['all', 'facebook', 'instagram'], 'all'),
       search: text('Words in the post, the Page, the outlet, the ad or its campaign.'),
     },
     async run(a, ctx) {
       if (a.month > ctx.month) throw new ToolProblem(`${a.month} is still to come.`)
-      const [{ monthRange }, { mayActOn }] = await Promise.all([import('@/lib/marketing/performance'), import('@/lib/auth')])
+      const open = (['posts', 'outlets', 'ads'] as const).filter(k => opensPage(ctx.user.tabs, PERFORMANCE[k]))
+      if (!open.includes(a.show)) throw new ToolProblem(`The ${a.show} are not open to this account. Of Performance it may ask for: ${open.join(', ')}.`)
+      const { monthRange } = await import('@/lib/marketing/performance')
       const range = monthRange(a.month, ctx.today)
       const days = `${range.from}~${range.to}`
       const cost = (spend: number, n: number) => amount(n > 0 ? spend / n : null)
       // What Meta would not say, in its own words: those figures are missing below, never nought.
       const missing = (refused: string[]) => (refused.length ? { not_read_from_meta: refused } : {})
       if (a.show === 'outlets') {
-        if (!(await mayActOn('/marketing/performance', 'marketing', 'manage'))) throw new ToolProblem('What is spent and sold is shown to Marketing\'s managers only. Ask for the posts.')
         const [{ readOutlets }, { FIGURES, outletRows, pathOf, sellerRows, unsaidIn }, { daysBefore, daysLong, sayDays }, { PERF_MONTHS }, { addMonths }] = await Promise.all([
           import('@/lib/marketing/outlets-server'), import('@/lib/marketing/outlets'), import('@/lib/marketing/range'), import('@/lib/marketing/performance-days'), import('@/lib/marketing/board'),
         ])
@@ -1237,7 +1240,6 @@ const KEPT: readonly PortalTool[] = [
         }
       }
       if (a.show === 'ads') {
-        if (!(await mayActOn('/marketing/performance/ads', 'marketing', 'manage'))) throw new ToolProblem('What the ads cost is shown to Marketing\'s managers only. Ask for the posts.')
         const [{ readAdsFeed }, { AD_KINDS, adSum, COUNTS_AS }] = await Promise.all([import('@/lib/marketing/ads-server'), import('@/lib/marketing/ads-feed')])
         const feed = await readAdsFeed(range.from, ctx.today, range.to)
         const rows = feed.ads.map(ad => ({ ad, campaign: feed.camps[ad.camp]?.name ?? '–', ...adSum(feed, [ad], range) }))

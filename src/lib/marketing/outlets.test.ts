@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildView } from '@/lib/report/engine'
-import { toReportData, viewerFrom, withErp } from '@/lib/report/load'
+import { fromPerf, toReportData, viewerFrom, withErp, type PerfRows } from '@/lib/report/load'
 import { DEFAULT_STATE } from '@/lib/report/model'
 import { BRANCHES, NOW, sampleOrders, sampleReport, TODAY } from '@/test/mkt-sample-performance'
 import { changeOf, FIGURES, movedOf, outletBrands, outletRows, pathOf, sellerRows, type FigureKey, type Outlet } from './outlets'
@@ -35,6 +35,21 @@ describe('Overview’s outlets agree with the report’s showroom page, on the s
       expect(csv.has(name), name).toBe(true)
       expect(FIGURES[key].of(path, days) ?? 0, name).toBeCloseTo(csv.get(name)!, 2)
     }
+  })
+  // 27 Dec 2026: Performance's own reader (mkt_perf_outlets) hands over the same rows without whoever they are of. What it asks the
+  // database for is held to this by tests/member-sql/validate-marketing-performance-for-all.mjs.
+  it('count the same of rows that say nobody’s name, number or chat', () => {
+    const only = <T extends object, K extends keyof T>(row: T, ...keys: K[]) => Object.fromEntries(keys.filter(k => row[k] !== null).map(k => [k, row[k]])) as Pick<T, K>
+    const named = new Set(RAW.visits.map(v => v.contactId))
+    const rows: PerfRows = {
+      branches: RAW.branches.map(b => only(b, 'id', 'name', 'type', 'color', 'crmBrand', 'outletIds', 'adAccounts', 'brands', 'erpBranch')), accounts: RAW.accounts, spend: RAW.spend,
+      crm: RAW.crm.map(c => ({ ...only(c, 'brand', 'channel', 'form', 'status', 'amount', 'createdAt', 'wonAt', 'apAt', 'apState'), ad: c.ad ? '1' : '' })),
+      lv: RAW.lv.filter(c => c.outletId).map(c => ({ ...only(c, 'channel', 'outletId', 'createdAt', 'cameAt', 'closedAt', 'sale'), ad: c.ad ? '1' : '', ...(named.has(c.id) ? { id: c.id } : {}) })),
+      visits: RAW.visits.map(v => only(v, 'outletId', 'visitOn', 'purchaseOn', 'status', 'sales', 'source', 'contactId', 'salesPerson', 'brand', 'products')),
+    }
+    const raw = { ...fromPerf(rows), sheetInq: RAW.sheetInq }
+    expect(outletsOf(withErp(toReportData(raw, NOW), sampleOrders()), raw.branches, { ...ALL, gaps: [] })).toEqual(outlets)
+    expect(sellersOf(raw.visits, raw.branches, ALL)).toEqual(sellersOf(RAW.visits, RAW.branches, ALL))
   })
   it('sums what they are, never a rate of rates', () => {
     const days = { from: '2026-12-01', to: '2026-12-20' }

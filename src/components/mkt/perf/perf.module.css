@@ -478,7 +478,8 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .ovTag > .ovSame { color: rgb(var(--mv-grey)); }
 
 /* the three pages, the best of each on top */
-.ovThree { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+/* A column a card: a page that is closed to the viewer has none. */
+.ovThree { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
 .ovCard { min-width: 0; }
 .ovGo { display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 12px; border-radius: var(--mv-in); text-align: left; transition: background-color .15s; }
 .ovGo:hover, .ovRows > a:hover, .ovPair a:hover { background: rgb(var(--mv-black) / .04); }
@@ -563,8 +564,9 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
   .ovOuts :is(th, td):nth-child(6) { width: 74px; }
 }
 @container mv (max-width: 1100px) {
-  .ovThree { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ovThree > :nth-child(2) { order: 3; grid-column: 1 / -1; }
+  .ovThree { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ovThree > :nth-child(2):not(:last-child) { order: 3; grid-column: 1 / -1; }
+  .ovThree > :only-child { grid-column: 1 / -1; }
   .ovPair { gap: 0 20px; }
 }
 @container mv (max-width: 1060px) {
@@ -607,7 +609,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
   .ovMany .ovWk:nth-last-child(even) > small, .ovMany .ovWk:nth-last-child(even) > i > b { visibility: hidden; }
   .ovCost { height: 44px; }
   .ovThree { grid-template-columns: minmax(0, 1fr); }
-  .ovThree > :nth-child(2) { order: 0; }
+  .ovThree > :nth-child(2):not(:last-child) { order: 0; }
   .ovPair { gap: 0; }
   .ovPair a { gap: 9px; }
   .ovPair .ovPic { width: 40px; height: 40px; }

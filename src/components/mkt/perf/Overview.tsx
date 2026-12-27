@@ -20,20 +20,22 @@ import { useDays, type PageDays } from './useDays'
 import s from './perf.module.css'
 
 // Performance › Overview (Marketing View v2, 2026-12-27 — note 13): the path from money to sales, each figure against the days
-// before; press one and it is drawn over time. Under it the best of the three pages, each leading there with the same days,
-// and then every outlet and every salesperson. The managers' page.
+// before; press one and it is drawn over time. Under it the best of the three pages, each leading there with the same days —
+// those that are open to the viewer — and then every outlet and every salesperson.
 
 export interface OverviewProps extends PageDays {
-  outlets: Promise<Read<Outlets & { goods: { own: Goods | null; carres: Goods | null } }>>
-  /** The ads and the posts are read of the days alone, from the first of a month: `near`, unless they go no further back. */
-  ads: Promise<AdsFeed>
-  social: Promise<Social>
+  outlets: Promise<Read<Outlets & { goods: { own: Goods | null; carres: Goods | null } | null }>>
+  /** The ads and the posts are read of the days alone, from the first of a month: `near`, unless they go no further back. Null: that
+   * page is not open to the viewer; `products`: what sells is. */
+  ads: Promise<AdsFeed> | null
+  social: Promise<Social> | null
+  products: boolean
   near: string | null
   onAgain: (what: { posts: boolean; past: boolean }) => Promise<void>
 }
 
-export default function Overview({ outlets, ads, social, near, onAgain, ...page }: OverviewProps) {
-  const { asked, shown, busy, pick, again, gone } = useDays(page, { near, onAgain: past => onAgain({ posts: true, past }) })
+export default function Overview({ outlets, ads, social, products, near, onAgain, ...page }: OverviewProps) {
+  const { asked, shown, busy, pick, again, gone } = useDays(page, { near, onAgain: past => onAgain({ posts: !!social, past }) })
   const [brand, setBrand] = useState('')
   const at = { days: shown, today: page.today, first: page.first, brand }
   const to = (path: string, more = '') => `/marketing/performance/${path}?days=${daysWord(shown)}${more}`
@@ -47,17 +49,25 @@ export default function Overview({ outlets, ads, social, near, onAgain, ...page 
         <Suspense fallback={<><div className={s.pfHere}><span className={s.pfChip}><Icon name="all" /><b>All brands</b><Icon name="pick" /></span></div><div className={f.sheet}><Wait tall={388} /></div></>}>
           <Money outlets={outlets} ads={ads} social={social} gone={gone} {...at} onBrand={setBrand} />
         </Suspense>
-        <div className={s.ovThree}>
-          <Card name="Ads" icon="ads" look={s.ovGoAds} href={to('ads')}>
-            <Suspense fallback={<Wait tall={248} />}><AdsCard ads={ads} {...at} to={id => to('ads', `&ad=${encodeURIComponent(id)}`)} /></Suspense>
-          </Card>
-          <Card name="Products" icon="pie" look={s.ovGoProducts} href={to('products')}>
-            <Suspense fallback={<Wait tall={248} />}><GoodsCard outlets={outlets} {...at} to={(own, tab) => to('products', `&brand=${own ? '2990' : 'carres'}&tab=${tab}`)} /></Suspense>
-          </Card>
-          <Card name="Social Media" icon="share" look={s.ovGoSocial} href={to('social')}>
-            <Suspense fallback={<Wait tall={248} />}><SocialCard social={social} {...at} to={id => to('social', `&post=${encodeURIComponent(id)}`)} /></Suspense>
-          </Card>
-        </div>
+        {ads || products || social ? (
+          <div className={s.ovThree}>
+            {ads ? (
+              <Card name="Ads" icon="ads" look={s.ovGoAds} href={to('ads')}>
+                <Suspense fallback={<Wait tall={248} />}><AdsCard ads={ads} {...at} to={id => to('ads', `&ad=${encodeURIComponent(id)}`)} /></Suspense>
+              </Card>
+            ) : null}
+            {products ? (
+              <Card name="Products" icon="pie" look={s.ovGoProducts} href={to('products')}>
+                <Suspense fallback={<Wait tall={248} />}><GoodsCard outlets={outlets} {...at} to={(own, tab) => to('products', `&brand=${own ? '2990' : 'carres'}&tab=${tab}`)} /></Suspense>
+              </Card>
+            ) : null}
+            {social ? (
+              <Card name="Social Media" icon="share" look={s.ovGoSocial} href={to('social')}>
+                <Suspense fallback={<Wait tall={248} />}><SocialCard social={social} {...at} to={id => to('social', `&post=${encodeURIComponent(id)}`)} /></Suspense>
+              </Card>
+            ) : null}
+          </div>
+        ) : null}
         <Suspense fallback={<div className={`${f.sheet} ${s.ovBy}`}><Wait tall={200} /></div>}><By outlets={outlets} {...at} /></Suspense>
       </div>
     </MvPage>
@@ -76,7 +86,7 @@ const ofBrand = (outlets: readonly Outlet[], brand: string) => outlets.filter(o 
 
 /** What the ads and the posts under it are without, once they are in. */
 function Rest({ ads, social }: Pick<OverviewProps, 'ads' | 'social'>) {
-  return <NotAll refused={[...use(ads).refused, ...use(social).refused]} />
+  return <NotAll refused={[...(ads ? use(ads).refused : []), ...(social ? use(social).refused : [])]} />
 }
 function Money({ outlets: read, ads, social, gone, days, today, first, brand, onBrand }: At & Pick<OverviewProps, 'outlets' | 'ads' | 'social'> & { gone: string | null; onBrand: (code: string) => void }) {
   const got = use(read)
@@ -214,9 +224,10 @@ function AdsCard({ ads: read, days, today, brand, to }: At & { ads: Promise<AdsF
 function GoodsCard({ outlets: read, days, today, brand, to }: At & { outlets: OverviewProps['outlets']; to: (own: boolean, tab: 'products' | 'parts' | 'buyers') => string }) {
   const got = use(read)
   if (!got.ok) return <None>{got.reason}</None>
-  const list = [{ own: true, code: '2990', name: '2990 Home', g: got.goods.own }, { own: false, code: 'CAR', name: 'Carres', g: got.goods.carres }].filter(b => b.g && (!brand || b.code === brand)) as { own: boolean; code: string; name: string; g: Goods }[]
+  const { own, carres } = got.goods ?? { own: null, carres: null }
+  const list = [{ own: true, code: '2990', name: '2990 Home', g: own }, { own: false, code: 'CAR', name: 'Carres', g: carres }].filter(b => b.g && (!brand || b.code === brand)) as { own: boolean; code: string; name: string; g: Goods }[]
   // 2990's orders that did not come are said in their place, never left out without a word.
-  const why = !got.goods.own && (!brand || brand === '2990') ? got.noOrders : null
+  const why = !own && (!brand || brand === '2990') ? got.noOrders : null
   if (!list.length) return <None>{why ?? 'No products to count'}</None>
   return (
     <div className={`${s.ovPair}${list.length === 1 && !why ? ` ${s.ovPairOne}` : ''}`}>

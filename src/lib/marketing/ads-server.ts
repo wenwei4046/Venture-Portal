@@ -5,7 +5,7 @@ import { unstable_cache } from 'next/cache'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pages } from '@/lib/leads/ad-spend-server'
 import { SST } from '@/lib/leads/overview'
-import type { RawBranch } from '@/lib/report/load'
+import type { PerfRows } from '@/lib/report/load'
 import { keepFor, spendRanges } from '@/lib/report/spend-merge'
 import { createClient } from '@/lib/supabase/server'
 import { GRAPH_VERSION } from '@/lib/whatsapp/send'
@@ -15,8 +15,8 @@ import { refusalLines, type Refusal } from './performance'
 
 /**
  * The ads' feed (ads-feed.ts) as Meta gives it, with the system user's token (META_SYSTEM_USER_TOKEN, env only; ads_read, no
- * new permission) — never written to. Only the accounts of the report's branches, which the database hands to those who may
- * read them (`report_scope`). A month at a time, so the days asked today are the days asked tomorrow, each kept the longer the
+ * new permission) — never written to. Only the accounts of the report's branches, which the database names to whoever Performance
+ * is open to (`mkt_perf_outlets`). A month at a time, so the days asked today are the days asked tomorrow, each kept the longer the
  * older it is (`keepFor`: the last three days ten minutes, a closed month a day, then a week); what the ads look like and
  * whether they run, an hour. Next keeps nothing over 2 MB, so the rows are kept as the feed wants them, never as Meta writes
  * them — with when they were asked for, which is what the page says it was read at.
@@ -51,12 +51,12 @@ function inTime<T>(p: Promise<T>): Promise<T | null> {
   return Promise.race([p, new Promise<null>(res => { timer = setTimeout(() => res(null), WAIT_MS) })]).finally(() => clearTimeout(timer))
 }
 
-/** The ad accounts this person may read of, and whose each is: the first branch that lists it. */
-const accountsOf = cache(async (today: string): Promise<{ accounts: { id: string; name: string; outlet: string }[]; outlets: AdsFeed['outlets'] } | string> => {
+/** The ad accounts, and whose each is: the first branch that lists it. */
+const accountsOf = cache(async (): Promise<{ accounts: { id: string; name: string; outlet: string }[]; outlets: AdsFeed['outlets'] } | string> => {
   const db = (await createClient()) as unknown as SupabaseClient
-  const { data, error } = await db.rpc('report_read', { p_from: today })
+  const { data, error } = await db.rpc('mkt_perf_outlets')
   if (error) return error.code === '42501' ? 'The ad accounts are not open to your account.' : 'The ad accounts could not be read.'
-  const raw = data as { branches?: RawBranch[]; accounts?: { id: string; name: string }[] } | null
+  const raw = data as Partial<PerfRows> | null
   const at = new Map<string, string>()
   for (const b of raw?.branches ?? []) for (const a of b.adAccounts ?? []) if (/^\d{1,24}$/.test(a) && !at.has(a)) at.set(a, b.id)
   const mine = new Set(at.values())
@@ -72,7 +72,7 @@ export const readAdsFeed = cache(async (from: string, today: string, to: string 
   const ranges = spendRanges(from, today).filter(r => r.since <= to)
   const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
   if (!token) return none('Meta is not connected on this server.')
-  const mine = await accountsOf(today)
+  const mine = await accountsOf()
   if (typeof mine === 'string') return none(mine)
   const { accounts, outlets } = mine
   const got = await Promise.all(accounts.map(async a => {

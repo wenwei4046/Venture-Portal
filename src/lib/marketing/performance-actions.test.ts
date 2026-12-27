@@ -16,7 +16,8 @@ vi.mock('next/cache', () => ({
     return had ?? stamps.get(k)
   },
 }))
-vi.mock('@/lib/auth', () => ({ requireActionOn: async (pages: string | string[], fn: string, action: string) => { said.push(`${[pages].flat().join(' ')} ${fn}.${action}`) } }))
+const open = vi.hoisted(() => ({ tabs: [] as string[] }))
+vi.mock('@/lib/auth', () => ({ requireActionOn: async (pages: string | string[], fn: string, action: string) => { said.push(`${[pages].flat().join(' ')} ${fn}.${action}`); return { tabs: open.tabs } } }))
 vi.mock('@/lib/report/live-spend', () => ({ SPEND_TAGS: { recent: 'spend', old: 'spend before' } }))
 vi.mock('./ads-server', () => ({ ADS_TAGS: { recent: 'ads', old: 'ads before' } }))
 vi.mock('./performance-server', () => ({ POSTS_TAGS: { now: 'posts', past: 'posts before' } }))
@@ -26,6 +27,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   at('07:00:00')
   said.length = 0
+  open.tabs = ['mkt.perf_overview.view', 'mkt.perf_social.view']
   stamps.clear()
   return () => { vi.useRealTimers() }
 })
@@ -34,10 +36,20 @@ describe('Read again', () => {
   it('has Meta asked again for what can still change; for what is over too, when that is looked at or was not given', async () => {
     const { readAdsAgain, readPostsAgain } = await import('./performance-actions')
     await readAdsAgain({ posts: false, past: false })
-    expect(said).toEqual(['/marketing/performance /marketing/performance/ads marketing.manage', 'spend', 'ads'])
+    expect(said).toEqual(['/marketing/performance /marketing/performance/ads marketing.view', 'spend', 'ads'])
     said.length = 0
     await readPostsAgain({ past: true })
     expect(said).toEqual(['/marketing/performance/social marketing.view', 'posts', 'posts before'])
+  })
+  it('does nothing for whoever that page is closed to: it has no such button', async () => {
+    const { readAdsAgain, readPostsAgain } = await import('./performance-actions')
+    open.tabs = ['mkt.perf_products.view']
+    await readAdsAgain({ posts: true, past: true })
+    await readPostsAgain({ past: true })
+    expect(said.filter(x => !x.startsWith('/'))).toEqual([])
+    open.tabs = ['mkt.perf_ads.view']
+    await readAdsAgain({ posts: false, past: false })
+    expect(said.filter(x => !x.startsWith('/'))).toEqual(['spend', 'ads'])
   })
   it('asks for each of them once in five minutes, whoever presses and on whichever page', async () => {
     const { readAdsAgain, readPostsAgain } = await import('./performance-actions')

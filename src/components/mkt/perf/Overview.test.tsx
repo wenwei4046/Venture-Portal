@@ -48,7 +48,7 @@ const draw = async (over: Partial<OverviewProps> = {}, at = '') => {
   window.history.replaceState(null, '', `/marketing/performance${at}`)
   const props: OverviewProps = {
     days: { from: '2026-12-01', to: TODAY }, today: TODAY, first: '2026-07-01', span: { from: '2026-10-01', to: TODAY }, gone: null, near: '2026-11-01', onAgain: again,
-    read: Promise.resolve({ at: Date.parse('2026-12-10T11:10:00Z'), missing: false }), outlets: Promise.resolve(READ), ads: Promise.resolve(slimFeed(SAMPLE_ADS)), social: Promise.resolve(SOCIAL), ...over,
+    read: Promise.resolve({ at: Date.parse('2026-12-10T11:10:00Z'), missing: false }), outlets: Promise.resolve(READ), ads: Promise.resolve(slimFeed(SAMPLE_ADS)), social: Promise.resolve(SOCIAL), products: true, ...over,
   }
   await act(async () => { render(<DropHost><Overview {...props} /></DropHost>) })
 }
@@ -177,6 +177,26 @@ describe('the best of the three pages', () => {
     expect(screen.getByRole('link', { name: 'Open Social Media Performance' })).toHaveAttribute('href', `/marketing/performance/social?${days}`)
     const top = within(screen.getByRole('region', { name: 'Social Media' })).getAllByRole('link')
     expect(top.slice(1).map(l => [l.title, l.getAttribute('href')])).toEqual([['Post b', `/marketing/performance/social?${days}&post=b`], ['Post a', `/marketing/performance/social?${days}&post=a`]])
+  })
+  // 27 Dec 2026: each page of Performance has a box of its own in People › Permissions.
+  it('has no card of a page that is closed to the viewer, and leads to none', async () => {
+    const cards = () => ['Ads', 'Products', 'Social Media'].filter(name => screen.queryByRole('region', { name }))
+    await draw({ ads: null })
+    expect([cards(), screen.queryAllByRole('link').filter(l => l.getAttribute('href')?.includes('/ads'))]).toEqual([['Products', 'Social Media'], []])
+    // What Meta left out of the posts is still said; the ads' own is nobody's here.
+    await press(screen.getByTitle('Read the numbers again'))
+    expect(again).toHaveBeenLastCalledWith({ posts: true, past: false })
+    cleanup()
+    await draw({ social: null, products: false, outlets: Promise.resolve({ ...READ, goods: null }) })
+    expect(cards()).toEqual(['Ads'])
+    await press(screen.getByTitle('Read the numbers again'))
+    expect(again).toHaveBeenLastCalledWith({ posts: false, past: false })
+    cleanup()
+    await draw({ ads: null, social: null, products: false, outlets: Promise.resolve({ ...READ, goods: null }) })
+    expect([cards(), screen.queryAllByRole('link')]).toEqual([[], []])
+    // The Overview's own is whole.
+    expect(tiles()).toHaveLength(10)
+    expect(screen.getByRole('table')).toBeInTheDocument()
   })
   it('says what sold: 2990 by pieces, Carres by orders — a bed frame there is no best seller', async () => {
     await draw()

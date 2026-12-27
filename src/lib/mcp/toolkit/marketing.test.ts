@@ -231,10 +231,11 @@ const db = {
   },
 } as unknown as SupabaseClient
 
-const TABS = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.tracking.view', 'mkt.pool.view']
+const PERF = ['mkt.perf_overview.view', 'mkt.perf_ads.view', 'mkt.perf_products.view', 'mkt.perf_social.view']
+const TABS = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', ...PERF, 'mkt.tracking.view', 'mkt.pool.view']
 const MANAGER = { id: 'u1', name: 'Mei', email: '', role: 'staff', is_active: true, created_at: '', updated_at: '', permissions: ['marketing', 'marketing_pool'], tabs: TABS,
   actions: Object.fromEntries(['marketing.view', 'marketing.create', 'marketing.edit', 'marketing.approve', 'marketing.manage', 'marketing_pool.view', 'marketing_pool.export'].map(a => [a, 'all'])) } as User
-const STAFF = { ...MANAGER, id: 'u2', name: 'Ali', permissions: ['marketing'], actions: { 'marketing.view': 'all', 'marketing.edit': 'all' }, tabs: TABS.slice(0, 3) } as User
+const STAFF = { ...MANAGER, id: 'u2', name: 'Ali', permissions: ['marketing'], actions: { 'marketing.view': 'all', 'marketing.edit': 'all' }, tabs: TABS.slice(0, 7) } as User
 
 async function ask(name: string, given: Record<string, unknown> = {}, user: User = MANAGER): Promise<Record<string, unknown>> {
   const tool = MARKETING.find(t => t.name === name)!
@@ -261,9 +262,22 @@ describe('whose Marketing tools they are', () => {
     expect(names({ ...STAFF, permissions: ['treasury'], actions: { 'treasury.view': 'all' } })).toEqual([])
   })
 
-  it('keeps what the ads cost to managers, and a client’s billing and WhatsApp too', async () => {
-    await expect(ask('marketing_performance', { show: 'ads' }, STAFF)).rejects.toThrow('managers only')
-    await expect(ask('marketing_performance', { show: 'outlets' }, STAFF)).rejects.toThrow('managers only')
+  // 27 Dec 2026, the user: "只要是 marketing 的人都可以看到完，除非我关掉".
+  it('answers Performance for everybody in Marketing, each page as its box stands', async () => {
+    const perf = (...off: string[]) => ({ ...STAFF, tabs: STAFF.tabs!.filter(t => !off.includes(t)) }) as User
+    expect(await ask('marketing_performance', { show: 'ads' }, STAFF)).toMatchObject({ totals: { spend: 150.5 } })
+    expect(await ask('marketing_performance', { show: 'outlets' }, STAFF)).toMatchObject({ all_outlets: { sales: 9000 }, salespeople: [{ name: 'Ana Lim' }] })
+    await expect(ask('marketing_performance', { show: 'ads' }, perf('mkt.perf_ads.view'))).rejects.toThrow('The ads are not open to this account. Of Performance it may ask for: posts, outlets.')
+    await expect(ask('marketing_performance', { show: 'outlets' }, perf('mkt.perf_overview.view'))).rejects.toThrow('The outlets are not open to this account')
+    await expect(ask('marketing_performance', {}, perf('mkt.perf_social.view'))).rejects.toThrow('The posts are not open to this account')
+    // As the AI Connector's own page hands them: a person's tabs less what was taken off.
+    const pages = (user: User) => user.tabs!.map(t => t.replace(/\.view$/, ''))
+    const offered = (user: User) => MARKETING.filter(t => opensFor(t, { pages: pages(user), user })).map(t => t.name)
+    expect(offered(STAFF)).toContain('marketing_performance')
+    expect(offered(perf(...PERF))).not.toContain('marketing_performance')
+  })
+
+  it('keeps a client’s billing and WhatsApp to managers', async () => {
     expect(await ask('marketing_subsidiary', { subsidiary: 'Acme' })).toMatchObject({ pic: [{ name: 'Kelvin Tan', whatsapp: '0123456789' }], billing_details: ['Acme Sdn Bhd', '03-1234567'] })
     const staff = await ask('marketing_subsidiary', { subsidiary: 'Acme' }, STAFF)
     expect(staff.pic).toEqual([{ name: 'Kelvin Tan' }])
