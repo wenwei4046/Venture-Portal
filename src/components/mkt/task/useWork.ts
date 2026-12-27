@@ -86,7 +86,7 @@ const sentOf = new Map<string, unknown[]>()
 const SENT = 20
 const sentKey = (key: string, label: string) => `${key}\n${label}`
 /** An answer as it is saved: a table's rows, a line without the spaces round it; null — none. */
-function asSaved(form: readonly FormField[], label: string, v: Answer | null | undefined): unknown {
+function asSaved(form: readonly FormField[], label: string, v: Answer | null | undefined): NonNullable<MktWorkPatch['vals']>[string] {
   const table = form.find(f => f.type === 'Table' && f.label === label)
   if (!table) return typeof v === 'string' ? v.trim() || null : Array.isArray(v) && !v.length ? null : v ?? null
   const rows = filledRows(tableRows(v), table.rows?.length)

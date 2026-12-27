@@ -183,11 +183,16 @@ h1:has(~ .who) { min-width: 0; }
   .head { position: static; }
   .weeks { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* The way to work for them goes under the bar before the name of whose space it is gives way. */
+@container mv (max-width: 900px) {
+  header > .help { display: none; }
+  .underWay { display: grid; justify-items: start; margin: 0 4px 12px; }
+}
 /* No room for all of it in the bar: the month and the views under it. */
 @container mv (max-width: 760px) {
-  header > :is(.nav, .tools, .help) { display: none; }
+  header > :is(.nav, .tools) { display: none; }
   .under { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 12px 0; }
-  .underWay { display: grid; margin-bottom: 12px; }
+  .underWay { justify-items: stretch; margin-inline: 0; }
 }
 /* A phone: one after the other, first what is this person's turn. */
 @container mv (max-width: 640px) {
