@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addMktSold, cutMktSold, readMktBills, restoreMktSold, saveMktSold, submitMktBills, takeBackMktBills, type BillAnswer } from '@/lib/marketing/bill-actions'
 import {
-  clashes, cutFrom, lineFrom, patched, sending, takenBack, type Book, type BookGood, type BookLine, type LinePatch, type OnMonth,
+  cancelOn, cancelSays, clashes, cutFrom, lineFrom, monthNear, patched, sending, takenBack, type Book, type BookGood, type BookLine, type LinePatch, type OnMonth,
 } from '@/lib/marketing/bill-book'
 
-// Billing's book as this window has it: what the database last answered, and over it what was done here and is not answered yet —
+// Billing's book as this window has it, on Billing's page and on Builder › Product's, whose Sold is the same lines: what the database last answered, and over it what was done here and is not answered yet —
 // one after another, in the order it was done, so that a bill is submitted at the price typed a moment before. Words and a price
 // are kept a moment after the typing stops, a pick at once, on the count the line had as that began. Somebody else was faster: theirs
 // is drawn, and what was changed here is sent again on top of it — unless both changed the same thing: then theirs stands, that
@@ -89,7 +89,13 @@ export interface BillBook {
   /** What was typed is kept now. */
   settle: () => void
   add: (good: BookGood, co: string, month: string) => string
-  cut: (line: BookLine, month: string) => void
+  /** The same product on the same company's bill once more, at its list price; one that comes every month for what it was for. */
+  resell: (line: BookLine, good: BookGood, month: string) => void
+  /** That month is its last. */
+  stop: (line: BookLine, last: string) => void
+  /** It goes, from that month on — or from the one after what Finance has of it —, what was submitted of those months taken back with it (`cancelOn`).
+   * `word`: what is said of one of which nothing is left. */
+  cut: (line: BookLine, month: string, word?: string) => void
   /** `says`: those of them this press submitted, in words. */
   submit: (list: readonly OnMonth[], month: string, says: (made: readonly OnMonth[]) => string) => void
   back: (line: BookLine, month: string) => void
@@ -97,9 +103,13 @@ export interface BillBook {
   reread: () => Promise<Book | null>
 }
 
-export function useBook(sent: Book, say: (text: string, undo?: () => void) => void): BillBook {
+/** `named`: how a line is called in what is said. */
+export function useBook(sent: Book, say: (text: string, undo?: () => void) => void, named: (l: BookLine, book: Book) => string = l => l.name): BillBook {
   const [state, setState] = useState<State>(() => ({ book: known(sent), ops: left, lost: left.length > 0 }))
   const live = useRef(state)
+  const calls = useRef(named)
+  calls.current = named
+  const called = useCallback((l: BookLine) => calls.current(l, live.current.book), [])
   const set = useCallback((next: State) => {
     if (!newest || next.book.read >= newest.read) newest = next.book
     live.current = next
@@ -230,30 +240,20 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
     if (typed) timer.current = window.setTimeout(settle, WAIT)
   }, [changeOp, push, set, settle])
 
-  const add = useCallback((good: BookGood, co: string, month: string) => {
+  const add = useCallback((good: BookGood, co: string, month: string, then?: () => void) => {
     // Its id is this page's: asked twice, it is there once.
     const id = crypto.randomUUID()
     push({
-      ready: true, adds: true, on: id, not: `${good.name} was not added`,
+      ready: true, adds: true, on: id, not: `${good.name} was not added`, then,
       see: (lines, book) => (lines.some(l => l.id === id) ? lines : [...lines, lineFrom(good, co, month, id, book)]), send: () => addMktSold(id, co, good.id, month),
     })
     return id
   }, [push])
 
-  const cut = useCallback((line: BookLine, month: string) => push({
-    ready: true, on: line.id, not: `${line.name} was not ${cutFrom(line, month, live.current.book) ? 'stopped' : 'removed'}`,
-    see: (lines, book) => swap(lines, line.id, l => cutFrom(l, month, book)),
-    send: async book => { const l = lineIn(book, line.id); return l ? cutMktSold(line.id, l.rev, month) : 'none' },
-    seen: book => {
-      const l = lineIn(book, line.id)
-      return !l ? { ...DONE, did: 'removed' } : l.last && l.last < month ? { ...DONE, did: 'stopped', was: line.last } : null
-    },
-    // Which of the two it was, the database says: the page may not know of a month somebody submitted.
-    then: how => say(`${line.name} ${how.did}`, () => (how.did === 'removed' ? push({
-      ready: true, on: line.id, not: `${line.name} was not put back`, see: lines => (lines.some(l => l.id === line.id) ? lines : [...lines, line]),
-      send: () => restoreMktSold(line.id), seen: book => (lineIn(book, line.id) ? DONE : null),
-    }) : change(line.id, { last: how.was }))),
-  }), [change, push, say])
+  const stop = useCallback((line: BookLine, last: string) => push({
+    ...changeOp(line.id, { last }, false, true),
+    then: () => say(`${called(line)} stopped after ${monthNear(last, live.current.book.now)}`, () => change(line.id, { last: line.last })),
+  }), [called, change, changeOp, push, say])
 
   const submit = useCallback((list: readonly OnMonth[], month: string, says: (made: readonly OnMonth[]) => string) => {
     // Each bill has its id from here: where the answer is lost, the page knows its own from somebody else's.
@@ -284,13 +284,48 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
   const back = useCallback((line: BookLine, month: string) => {
     const amount = line.months.find(c => c.month === month)?.amount ?? null
     push({
-      ready: true, on: line.id, not: `${line.name} was not taken back`,
+      ready: true, on: line.id, not: `${called(line)} was not taken back`,
       see: (lines, book) => swap(lines, line.id, l => takenBack(l, month, book)),
       send: async book => { const id = billAt(book, line.id, month); return id ? takeBackMktBills([id], [line.id]) : 'none' },
       seen: book => (billAt(book, line.id, month) ? null : DONE),
-      then: () => say(`${line.name} taken back`, amount === null ? undefined : () => submit([{ line, cell: { month, part: null, amount, is: 'open', bill: null } }], month, () => `${line.name} submitted`)),
+      then: () => say(`${called(line)} taken back`, amount === null ? undefined : () => submit([{ line, cell: { month, part: null, amount, is: 'open', bill: null } }], month, () => `${called(line)} submitted`)),
     })
-  }, [push, say, submit])
+  }, [called, push, say, submit])
+
+  const cut = useCallback((line: BookLine, month: string, word = 'removed') => {
+    const plan = cancelOn(line, month, live.current.book)
+    if (!plan) return
+    const { from, gone, back: bills } = plan
+    const opened = (l: BookLine, book: Book) => bills.reduce((x, c) => takenBack(x, c.month, book), l)
+    push({
+      ready: true, on: line.id, not: `${called(line)} was not ${gone ? word : 'cancelled'}`,
+      see: (lines, book) => swap(lines, line.id, l => cutFrom(opened(l, book), from, book)),
+      // The bills that stood on it as it was pressed: one submitted since is not taken back unseen — the database says so.
+      send: async book => { const l = lineIn(book, line.id); return l ? cutMktSold(line.id, l.rev, from, bills.flatMap(c => c.bill?.id || billAt(book, line.id, c.month) || [])) : 'none' },
+      seen: book => {
+        const l = lineIn(book, line.id)
+        return !l ? { ...DONE, did: 'removed' } : l.last && l.last < from ? { ...DONE, did: 'stopped', was: line.last } : null
+      },
+      // Whether something of it is left, the database says: the page may not know of a month somebody submitted.
+      then: how => say(`${called(line)} ${cancelSays({ ...plan, gone: how.did === 'removed' }, live.current.book.now, word)}`, () => {
+        if (how.did === 'removed') push({
+          ready: true, on: line.id, not: `${called(line)} was not put back`, see: (lines, book) => (lines.some(l => l.id === line.id) ? lines : [...lines, opened(line, book)]),
+          send: () => restoreMktSold(line.id), seen: book => (lineIn(book, line.id) ? DONE : null),
+        })
+        else change(line.id, { last: how.was })
+        // …and what was taken back is submitted again, at the amount it had.
+        for (const c of bills) submit([{ line, cell: { ...c, is: 'open', bill: null } }], c.month, () => `${called(line)} submitted`)
+      }),
+    })
+  }, [called, change, push, say, submit])
+
+  const resell = useCallback((line: BookLine, good: BookGood, month: string) => {
+    const id = add(good, line.co, month, () => {
+      const now = lineIn(live.current.book, id)
+      if (now) say(`${called(now)} sold again, ${good.kind === 'recurring' ? 'from' : 'in'} ${monthNear(month, live.current.book.now)}`, () => cut(now, month, 'cancelled'))
+    })
+    if (good.kind === 'recurring' && line.note) change(id, { note: line.note })
+  }, [add, called, change, cut, say])
 
   const reread = useCallback(async () => {
     const now = await readBook()
@@ -316,6 +351,6 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
 
   const lines = useMemo(() => state.ops.reduce((l, op) => op.see(l, state.book), state.book.lines), [state])
   const unsaved = useMemo(() => new Set(state.lost ? state.ops.flatMap(o => ((o.typed || o.adds) && o.on) || []) : []), [state])
-  return useMemo(() => ({ book: state.book, lines, waits: state.ops.length > 0, unsaved, change, settle, add, cut, submit, back, reread }),
-    [state, lines, unsaved, change, settle, add, cut, submit, back, reread])
+  return useMemo(() => ({ book: state.book, lines, waits: state.ops.length > 0, unsaved, change, settle, add, resell, stop, cut, submit, back, reread }),
+    [state, lines, unsaved, change, settle, add, resell, stop, cut, submit, back, reread])
 }

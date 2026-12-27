@@ -114,6 +114,10 @@ export const monthLong = (m: string) => LONG[Number(m.slice(5, 7)) - 1] ?? ''
 export const monthShort = (m: string) => monthLong(m).slice(0, 3)
 export const monthName = (m: string) => `${monthShort(m)} ${m.slice(0, 4)}`
 export const dayName = (d: string) => `${Number(d.slice(8, 10))} ${monthShort(d)}`
+/** 'Dec' — with its year where another of that name is as near. */
+export const monthNear = (m: string, now: string) => (Math.abs(at(m) - at(now)) < 12 ? monthShort(m) : monthName(m))
+/** 'Nov 2026' · 'Jul – Nov 2026' · 'Nov 2026 – Jan 2027'. */
+export const monthsSay = (a: string, b: string) => (a === b ? monthName(a) : `${a.slice(0, 4) === b.slice(0, 4) ? monthShort(a) : monthName(a)} – ${monthName(b)}`)
 
 const sen = (n: number | null) => Math.round((n ?? 0) * 100)
 /** 1,900 · 1,933.33 */
@@ -234,6 +238,35 @@ export function cutFrom(l: BookLine, month: string, span: Span): BookLine | null
   const last = l.last && l.last < to ? l.last : to
   return { ...l, last, months: monthsOf({ ...l, last }, span) }
 }
+/** The last month it is billed in; null: until somebody stops it. */
+const lastOf = (l: BookLine) => l.last ?? (l.kind === 'one' ? endOf(l) : null)
+
+/** Stopped on a month: that one is its last — where a later one is submitted, that one: nothing submitted changes. null: it ends by then anyway, or
+ * is a product project's, stopped on its own page. */
+export function stopOn(l: BookLine, month: string): string | null {
+  const sent = lastSent(l)
+  const to = sent && sent > month ? sent : month
+  const end = lastOf(l)
+  return l.project || (end && end <= to) ? null : to
+}
+/** `gone`: nothing of it is left. `back`: the months taken back with it, submitted and on no invoice yet. `stays`: the last one Finance has, or has closed. */
+export interface Cancel { from: string; gone: boolean; back: BookCell[]; stays: BookCell | null }
+/** Cancelled on a month: it goes from that one on, or from the one after what Finance has of it. null: nothing of it is left to go. */
+export function cancelOn(l: BookLine, month: string, span: Pick<Span, 'now' | 'closed'>): Cancel | null {
+  const held = (c: BookCell) => !!c.bill?.no || (c.month < span.now && span.closed.includes(c.month))
+  const stays = l.months.filter(c => c.month >= month && held(c)).at(-1) ?? null
+  const from = stays ? plus(stays.month, 1) : month
+  const end = lastOf(l)
+  if (l.project || (end && end < from)) return null
+  return { from, gone: from <= l.first, back: l.months.filter(c => c.month >= from && c.bill), stays }
+}
+/** Sold once more: from this month on — one still billed until some month, from the one after it: never twice in one. null: it goes on by itself. */
+export function againOn(l: BookLine, span: Pick<Span, 'now' | 'to'>): string | null {
+  if (l.project || (l.kind === 'recurring' && !l.last)) return null
+  const next = l.kind === 'recurring' && l.last ? plus(l.last, 1) : span.now
+  return next > span.to ? null : next > span.now ? next : span.now
+}
+
 const over = (l: BookLine, month: string, cell: (c: BookCell) => BookCell) => ({ ...l, months: l.months.map(c => (c.month === month ? cell(c) : c)) })
 export const submittedOn = (l: BookLine, month: string, today: string) => over(l, month, c => (c.bill ? c : { ...c, is: 'sub', bill: { id: '', on: today, by: '', no: null, billed: null, paid: null } }))
 /** Handed in, and nobody has said yet that it is: what may be changed of it is as if it were. */
@@ -366,6 +399,48 @@ export function footOf(list: readonly OnMonth[], month: string, span: Pick<Span,
     says: open.length ? 'Submit bill' : `Submit from 1 ${monthShort(month)}`, is: (['going', 'sub', 'sent'] as const).find(has) ?? 'paid',
   }
 }
+
+// ── Sold: what Marketing sold, over every company (Builder › Product › Sold) ─────────────────────────────────────────
+
+export interface Sold {
+  /** Every month, in the month asked: what runs, where it is this one. */
+  every: OnMonth[]
+  /** Once, or a part of it. */
+  once: OnMonth[]
+  /** Beside this month: what came every month, and does no more. */
+  ended: BookLine[]
+}
+/** What one thing sold is, to whom and for what: it is there once more where all three are. */
+const sameOf = (l: BookLine) => [l.co, l.product, l.note.trim().toLowerCase()].join('|')
+/** What was sold in a month, a product after another, its companies as Venture lists them. What ended in the last twelve months stands beside this one,
+ * the latest first — not where the same was sold again since. */
+export function soldOn(lines: readonly BookLine[], cos: readonly BookCo[], month: string, span: Pick<Span, 'now'>): Sold {
+  const place = new Map(cos.map((c, i) => [c.id, i]))
+  const byGood = (a: BookLine, b: BookLine) => a.name.localeCompare(b.name, 'en') || (place.get(a.co) ?? 99) - (place.get(b.co) ?? 99) || a.first.localeCompare(b.first)
+  const all = onMonth(lines, month).sort((a, b) => byGood(a.line, b.line))
+  const on = new Set(lines.filter(l => l.kind === 'recurring' && (!l.last || l.last >= span.now)).map(sameOf))
+  const old = month === span.now ? lines.filter(l => l.kind === 'recurring' && !l.project && l.last && l.last < span.now && l.last >= plus(span.now, -12) && !on.has(sameOf(l))) : []
+  const ended = [...old].sort((a, b) => (b.last ?? '').localeCompare(a.last ?? '') || byGood(a, b))
+  return { every: all.filter(x => x.line.kind === 'recurring'), once: all.filter(x => x.line.kind === 'one'), ended: ended.filter((l, i) => ended.findIndex(x => sameOf(x) === sameOf(l)) === i) }
+}
+/** How many of each product run this month. */
+export function runsOf(lines: readonly BookLine[], now: string): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const { line } of onMonth(lines, now)) if (line.kind === 'recurring') out.set(line.product, (out.get(line.product) ?? 0) + 1)
+  return out
+}
+/** Under its name there: what for; since when, or which part of how many; until when. */
+export const sinceOf = (l: BookLine, c: BookCell) => [
+  l.note, l.kind === 'recurring' ? (l.first === c.month ? `new in ${monthShort(c.month)}` : `since ${monthName(l.first)}`) : l.over > 1 && c.part ? `${c.part} of ${l.over}` : '',
+  l.last ? `until ${monthName(l.last)}` : '',
+].filter(Boolean).join(' · ')
+/** …of what ended: what for, and its months. */
+export const wasOf = (l: BookLine) => [l.note, monthsSay(l.first, l.last ?? l.first)].filter(Boolean).join(' · ')
+/** What a cancel did, in one line: from when, what was taken back with it, what stays with Finance. */
+export const cancelSays = ({ from, gone, back, stays }: Cancel, now: string, word = 'cancelled') =>
+  (gone ? word : `cancelled from ${monthNear(from, now)}`)
+  + (back.length ? `, its ${back.length > 1 ? `${back.length} bills` : 'bill'} taken back` : '')
+  + (stays ? `. ${monthNear(stays.month, now)} stays, ${stays.bill?.no ? `on ${stays.bill.no}` : 'closed by Finance'}` : '')
 
 /** A price as it is typed: ringgit and sen, seven figures at most. */
 export function typedPrice(v: string): { text: string; amount: number | null } {

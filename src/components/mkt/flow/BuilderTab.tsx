@@ -33,7 +33,7 @@ export interface Words {
 export interface Acts { edit: DropItem; rename: DropItem; copy: DropItem; undo: DropItem; cut: DropItem }
 type At = { clientX: number; clientY: number }
 
-export default function BuilderTab<T extends Thing & K, K extends { name: string }, P>({ kind, sent, edit, page, param, words, longest, look, beside, asRead = false, sign, note, finds, stays, card, onCard, onOpen, children }: {
+export default function BuilderTab<T extends Thing & K, K extends { name: string }, P>({ kind, sent, edit, page, param, words, longest, look, beside, views, instead, asRead = false, sign, note, finds, stays, card, onCard, onOpen, children }: {
   kind: Kind<T, K, P>
   sent: readonly T[]
   /** Viewing as somebody, they are only read. */
@@ -48,6 +48,10 @@ export default function BuilderTab<T extends Thing & K, K extends { name: string
   look?: string
   /** In the bar over the cards, beside the search. */
   beside?: ReactNode
+  /** The switch to another view of this tab: in the bar beside the tabs, under it on a narrow screen. */
+  views?: ReactNode
+  /** That view, a page of its own in the cards' place: what is typed here is kept meanwhile. */
+  instead?: ReactNode
   /** The cards stand in the order they are read in, not by name. */
   asRead?: boolean
   sign: (x: T) => IconName
@@ -243,6 +247,8 @@ export default function BuilderTab<T extends Thing & K, K extends { name: string
     )
   }
 
+  if (instead) return <>{instead}</>
+
   const typed = q.trim().toLowerCase()
   const found = all.filter(x => !bare(x) && (!typed || finds(x).toLowerCase().includes(typed)))
   const shown = asRead ? found : found.sort(byName)
@@ -254,8 +260,9 @@ export default function BuilderTab<T extends Thing & K, K extends { name: string
   )
   const newOne = <button type="button" className={`${f.btn} ${f.make} ${s.newFlow}`} onClick={() => make()}><Icon name="plus" />{`New ${words.one}`}</button>
   return (
-    <MvPage title="Builder" tabs={tabs} tools={<>{search}{beside ? <span className={s.beside}>{beside}</span> : null}</>} plus={edit ? newOne : null} scroller={scroller} over={said}>
-      <div className={s.findRow}>{search}{beside}{edit ? newOne : null}</div>
+    <MvPage title="Builder" tabs={tabs} beside={views ? <span className={s.views}>{views}</span> : undefined} tools={<>{search}{beside ? <span className={s.beside}>{beside}</span> : null}</>} plus={edit ? newOne : null} scroller={scroller} over={said}>
+      {views ? <div className={s.viewRow}>{views}{beside}</div> : null}
+      <div className={s.findRow}>{search}{views ? null : beside}{edit ? newOne : null}</div>
       {shown.length ? (
         <Shelf all={shown} titled={titled} card={x => card(x, edited(x))} look={look} dots={words.dots} more={edit ? cardList : null} onOpen={go} />
       ) : <div className={f.none}>{typed ? 'No results' : `No ${words.many}`}</div>}

@@ -8,9 +8,9 @@ import { bookFromRow, type Book, type BookLine, type LinePatch } from './bill-bo
 import { heard } from './heard'
 
 /**
- * Billing's writes (Marketing View v2, 2026-12-27 — note 17, migs 20261227100000 and 20261227160000), all Marketing · Manage: a product put on a company's
- * bill, a line changed — only what changed, on the count it was read at —, stopped, removed and put back, a month's lines submitted to
- * Finance and taken back. Each asks its gate here and its cell again in the database, and answers with the lines it touched as they
+ * Billing's writes (Marketing View v2, 2026-12-27 — note 17, migs 20261227100000, 20261227160000 and 20261227224500), all Marketing · Manage — and those of
+ * Builder › Product › Sold, which are the same: a product put on a company's bill, a line changed — only what changed, on the count it was read at —,
+ * stopped, cancelled, removed and put back, a month's lines submitted to Finance and taken back. Each asks its gate here and its cell again in the database, and answers with the lines it touched as they
  * stand now. A refusal answers in words (production masks a thrown message), with the whole book where somebody was faster. No answer from
  * the database — nor of how it stands, once it is written — is thrown as none: the page asks again, or reads what became of it (heard.ts).
  */
@@ -18,7 +18,6 @@ export type BillAnswer =
   | { ok: true; read: number; lines: BookLine[]; gone: string[]; bills: { id: string; line: string }[]; was: string | null; did: 'removed' | 'stopped' | null }
   | { ok: false; reason: string; book?: Book }
 
-const PAGE = '/marketing/billing'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 const isMonth = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v)
@@ -28,6 +27,8 @@ const UNSAVED = 'It could not be saved. Please try again.'
 const GONE = 'That line is not on the bill any more.'
 
 const client = async () => (await createClient()) as unknown as SupabaseClient
+/** Both show the book. */
+const drawAgain = () => { revalidatePath('/marketing/billing'); revalidatePath('/marketing/products') }
 type Refused = { message?: string; code?: string } | null
 
 async function book(db: SupabaseClient): Promise<Book | null> {
@@ -54,25 +55,25 @@ async function answer(db: SupabaseClient, ids: readonly string[], more: Partial<
 
 /** The page read again (its Venture button). */
 export async function readMktBills(): Promise<{ ok: true; book: Book } | { ok: false; reason: string }> {
-  await requireActionOn('/marketing/billing', 'marketing', 'manage')
+  await requireActionOn(['/marketing/billing', '/marketing/products'], 'marketing', 'manage')
   const now = await book(await client())
   return now ? { ok: true, book: now } : { ok: false, reason: 'It could not be read. Please try again.' }
 }
 
 /** A product on a company's bill, at its list price, from this month on. `id` is the page's own: sent twice, it is there once. */
 export async function addMktSold(id: string, sub: string, product: string, month: string): Promise<BillAnswer> {
-  await requireActionOn('/marketing/billing', 'marketing', 'manage')
+  await requireActionOn(['/marketing/billing', '/marketing/products'], 'marketing', 'manage')
   if (!isId(id) || !isId(sub) || !isId(product) || !isMonth(month)) return { ok: false, reason: UNSAVED }
   const db = await client()
   const { error } = await db.rpc('mkt_sold_add', { p_id: id, p_sub: sub, p_product: product, p_month: `${month}-01` })
   if (error) return refused(db, error)
-  revalidatePath(PAGE)
+  drawAgain()
   return answer(db, [id])
 }
 
 /** What changed of a line. `quiet`: words or a price still being typed — the page is not drawn again for them. */
 export async function saveMktSold(id: string, rev: number, patch: LinePatch, quiet = false): Promise<BillAnswer> {
-  await requireActionOn('/marketing/billing', 'marketing', 'manage')
+  await requireActionOn(['/marketing/billing', '/marketing/products'], 'marketing', 'manage')
   if (!isId(id) || !Number.isInteger(rev) || !patch || typeof patch !== 'object') return { ok: false, reason: GONE }
   const { note, kind, over, first, last, price } = patch
   if ((first && !isMonth(first)) || (last && !isMonth(last)) || (price && !isMonth(price.month))) return { ok: false, reason: 'Pick the month.' }
@@ -84,37 +85,40 @@ export async function saveMktSold(id: string, rev: number, patch: LinePatch, qui
     },
   })
   if (error) return refused(db, error)
-  if (!quiet) revalidatePath(PAGE)
+  if (!quiet) drawAgain()
   return answer(db, [id])
 }
 
-/** Off the bill from this month on: removed, or stopped — then `was` is what its last month was. */
-export async function cutMktSold(id: string, rev: number, month: string): Promise<BillAnswer> {
-  await requireActionOn('/marketing/billing', 'marketing', 'manage')
+/** Off the bill from this month on: removed, or stopped — then `was` is what its last month was. `bills`: what was submitted of those months, taken
+ * back with it — all of it, or nothing is done. */
+export async function cutMktSold(id: string, rev: number, month: string, bills: readonly string[] = []): Promise<BillAnswer> {
+  await requireActionOn(['/marketing/billing', '/marketing/products'], 'marketing', 'manage')
   if (!isId(id) || !Number.isInteger(rev) || !isMonth(month)) return { ok: false, reason: GONE }
+  if (!Array.isArray(bills) || !bills.every(isId)) return { ok: false, reason: 'Pick what to take back.' }
   const db = await client()
-  const { data, error } = await db.rpc('mkt_sold_cut', { p_id: id, p_rev: rev, p_month: `${month}-01` })
+  const of = { p_id: id, p_rev: rev, p_month: `${month}-01` }
+  const { data, error } = await (bills.length ? db.rpc('mkt_sold_cancel', { ...of, p_bills: bills }) : db.rpc('mkt_sold_cut', of))
   if (error) return refused(db, error)
-  revalidatePath(PAGE)
+  drawAgain()
   const { did, was } = (data ?? {}) as { did?: unknown; was?: unknown }
   return answer(db, [id], { did: did === 'stopped' ? 'stopped' : 'removed', was: typeof was === 'string' ? was.slice(0, 7) : null })
 }
 
 /** One removed put back, within the hour. */
 export async function restoreMktSold(id: string): Promise<BillAnswer> {
-  await requireActionOn('/marketing/billing', 'marketing', 'manage')
+  await requireActionOn(['/marketing/billing', '/marketing/products'], 'marketing', 'manage')
   if (!isId(id)) return { ok: false, reason: GONE }
   const db = await client()
   const { error } = await db.rpc('mkt_sold_restore', { p_id: id })
   if (error) return refused(db, error, 'It could not be put back. Please try again.')
-  revalidatePath(PAGE)
+  drawAgain()
   return answer(db, [id])
 }
 
 /** Submit bill: these lines' month handed to Finance, each at the amount that stood on the page — another by now, and none is. `bill`: the id the
  * page gives each one's bill, so that it knows its own from somebody else's; the answer's `bills` are those this call made. */
 export async function submitMktBills(month: string, lines: readonly { id: string; amount: number; bill: string }[]): Promise<BillAnswer> {
-  await requireActionOn('/marketing/billing', 'marketing', 'manage')
+  await requireActionOn(['/marketing/billing', '/marketing/products'], 'marketing', 'manage')
   const list = Array.isArray(lines) ? lines.filter(l => isId(l?.id) && isId(l.bill) && Number.isFinite(l.amount)) : []
   if (!isMonth(month) || !list.length || list.length !== lines.length) return { ok: false, reason: 'Pick what to submit.' }
   const db = await client()
@@ -123,19 +127,19 @@ export async function submitMktBills(month: string, lines: readonly { id: string
     const part = list.slice(i, i + MANY)
     const { data, error } = await db.rpc('mkt_bill_confirm', { p_month: `${month}-01`, p_projects: part.map(l => l.id), p_seen: Object.fromEntries(part.map(l => [l.id, { amount: l.amount, bill: l.bill }])) })
     if (error) {
-      if (i) revalidatePath(PAGE)
+      if (i) drawAgain()
       return refused(db, error, 'It could not be submitted. Please try again.')
     }
     const made = (data as { bills?: unknown } | null)?.bills
     if (Array.isArray(made)) bills.push(...made.flatMap((b: { id?: unknown; line?: unknown }) => (isId(b?.id) && isId(b.line) ? [{ id: b.id, line: b.line }] : [])))
   }
-  revalidatePath(PAGE)
+  drawAgain()
   return answer(db, list.map(l => l.id), { bills })
 }
 
 /** Taken back from Finance, one or a whole submission — until an invoice of theirs has it. `lines`: whose they are. */
 export async function takeBackMktBills(bills: readonly string[], lines: readonly string[]): Promise<BillAnswer> {
-  await requireActionOn('/marketing/billing', 'marketing', 'manage')
+  await requireActionOn(['/marketing/billing', '/marketing/products'], 'marketing', 'manage')
   const ids = Array.isArray(bills) ? bills.filter(isId) : []
   if (!ids.length || ids.length !== bills.length || !Array.isArray(lines) || !lines.every(isId)) return { ok: false, reason: 'Pick what to take back.' }
   const db = await client()
@@ -143,6 +147,6 @@ export async function takeBackMktBills(bills: readonly string[], lines: readonly
     const { error } = await db.rpc('mkt_bills_withdraw', { p_bills: ids.slice(i, i + MANY) })
     if (error) return refused(db, error, 'It could not be taken back. Please try again.')
   }
-  revalidatePath(PAGE)
+  drawAgain()
   return answer(db, lines)
 }
