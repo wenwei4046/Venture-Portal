@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { BillAnswer } from '@/lib/marketing/bill-actions'
 import { boardFromRow } from '@/lib/marketing/board'
@@ -17,7 +17,7 @@ const actions = vi.hoisted(() => ({
   readMktBills: vi.fn(), addMktSold: vi.fn(), saveMktSold: vi.fn(), cutMktSold: vi.fn(), restoreMktSold: vi.fn(), submitMktBills: vi.fn(), takeBackMktBills: vi.fn(),
 }))
 vi.mock('@/lib/marketing/bill-actions', () => actions)
-vi.mock('@/lib/marketing/pack-actions', () => ({ saveMktPack: vi.fn(), copyMktPack: vi.fn(), undoMktPack: vi.fn(), deleteMktPack: vi.fn() }))
+vi.mock('@/lib/marketing/pack-actions', () => ({ saveMktPack: async (_: string, rev: number) => ({ ok: true, rev: rev + 1, version: 1, name: '2 posts' }), copyMktPack: vi.fn(), undoMktPack: vi.fn(), deleteMktPack: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: vi.fn() }) }))
 const nav = vi.hoisted(() => ({ ears: new Set<() => void>(), router: { refresh: vi.fn(), push: vi.fn() } }))
 vi.mock('next/navigation', async () => {
@@ -122,6 +122,14 @@ const draw = ({ at = '?tab=sold', may = true, book = sample }: { at?: string; ma
   return render(page(may))
 }
 
+/** A call answered once it is let through. */
+const held = (call: Mock) => {
+  const real = call.getMockImplementation()!
+  let go = () => undefined as void
+  const wait_ = new Promise<void>(next => { go = next })
+  call.mockImplementation(async (...asked: unknown[]) => { await wait_; return real(...asked) })
+  return () => act(async () => { go() })
+}
 const press = async (el: Element) => { await act(async () => { fireEvent.pointerDown(el); fireEvent.click(el, { detail: 1 }) }) }
 const wait = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms) }) }
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`)
@@ -193,6 +201,16 @@ describe('what was sold', () => {
     expect(screen.getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Provide to a brand', 'Sold2 running', 'Edit', 'Duplicate', 'Delete'])
     await act_(/^Sold/)
     expect([at(), group('Running')?.[1].length]).toEqual([`${HOME}?tab=sold&of=${sampleGood('Social media package')}`, 2])
+    // One open with something typed and not kept yet: it stands there as it was left.
+    await press(button('List'))
+    await press(screen.getByRole('article', { name: '2 posts' }))
+    const price = () => screen.getByRole('textbox', { name: 'Price in RM' }) as HTMLInputElement
+    await act(async () => { fireEvent.change(price(), { target: { value: '2600' } }) })
+    await press(button('Rename, duplicate, delete'))
+    await act_('Sold')
+    expect([at(), screen.queryByRole('textbox')]).toEqual([`${HOME}?tab=sold&of=${sampleGood('2 posts')}`, null])
+    await act(async () => { window.history.back() })
+    expect([at(), price().value]).toEqual([`${HOME}?p=${sampleGood('2 posts')}`, '2,600'])
     // By its address there is nothing under it: the products take its place.
     cleanup()
     draw()
@@ -237,9 +255,13 @@ describe('stopped, cancelled, sold again', () => {
 
   it('…submitted, and on no invoice yet: its bill is taken back in the same request, said in one line; Undo submits it again', async () => {
     draw()
+    const go = held(actions.cutMktSold)
     await acts(SENT)
     await act_(/^Cancel from Dec/)
     expect(actions.cutMktSold).toHaveBeenCalledExactlyOnceWith(SENT, 1, '2026-12', ['b-11'])
+    // Drawn so at once, said once it is so.
+    expect([group('Running')?.[0], group('Stopped')?.[1].length, said()]).toEqual(['RM 15,900 a month', 2, ''])
+    await go()
     expect([said(), actions.takeBackMktBills.mock.calls.length, row(SENT)?.textContent]).toEqual(['Monthly ads for The Conts cancelled from Dec, its bill taken backUndo', 0, 'Monthly adsHost sign-up · Oct – Nov 2026RM 1,500a monthSell again'])
     await undo()
     expect(actions.saveMktSold).toHaveBeenLastCalledWith(SENT, 2, { last: null }, false)
@@ -287,6 +309,10 @@ describe('stopped, cancelled, sold again', () => {
     draw()
     const again = () => within(row(ENDED)!).getByRole('button', { name: 'Sell again' })
     expect(again().title).toBe('Sell again from Dec: RM 3,600')
+    // A right click says the same, and leads to its last month.
+    await act(async () => { fireEvent.contextMenu(row(ENDED)!, { clientX: 5, clientY: 5 }) })
+    expect(screen.getAllByRole('menuitem').map(m => [m.textContent, m.getAttribute('href')])).toEqual([['Sell again from DecRM 3,600', null], ['Open in Billing', '/marketing/billing?co=DC&m=2026-11']])
+    await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }) })
     const el = again()
     await act(async () => { fireEvent.click(el, { detail: 1 }); fireEvent.click(el, { detail: 2 }) })
     expect(actions.addMktSold.mock.calls).toEqual([[expect.any(String), sampleCo('DC'), sampleGood('Social media package'), '2026-12']])
@@ -324,10 +350,7 @@ describe('stopped, cancelled, sold again', () => {
 describe('two at once, and nobody', () => {
   it('two things done with a line before the first is answered: what one did oneself is nobody else’s change', async () => {
     draw({ at: '?tab=sold&m=2027-02' })
-    const real = actions.cutMktSold.getMockImplementation()!
-    let go = () => undefined as void
-    const slow = new Promise<void>(next => { go = next })
-    actions.cutMktSold.mockImplementation(async (...asked: unknown[]) => { await slow; return real(...asked) })
+    const go = held(actions.cutMktSold)
     await acts(OPEN)
     await act_('Cancel from Feb')
     await press(button('This month'))
@@ -335,7 +358,7 @@ describe('two at once, and nobody', () => {
     await acts(OPEN)
     await act_('Stop after Dec')
     expect(actions.saveMktSold).not.toHaveBeenCalled()
-    await act(async () => { go() })
+    await go()
     expect(actions.saveMktSold).toHaveBeenCalledExactlyOnceWith(OPEN, 2, { last: '2026-12' }, false)
     expect([said(), row(OPEN)?.textContent]).toEqual(['Monthly ads for Carres stopped after DecUndo', 'Monthly adsKelana Jaya · since Nov 2026 · until Dec 2026RM 1,900To submit'])
   })
