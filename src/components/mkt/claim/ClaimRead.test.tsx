@@ -75,7 +75,7 @@ describe('for whoever says yes', () => {
   })
   it('of everybody on People only whom one’s own open requests pay', async () => {
     expect(await read()).toMatchObject({ write: { ctx: { people: [{ id: sampleStaff('Rachel') }] } } })
-    const mine = sampleMine('Rachel').map(r => ({ ...r, status: 'paid' }))
+    const mine: Record<string, unknown>[] = sampleMine('Rachel').map(r => ({ ...r, status: 'paid' }))
     mine[0] = { ...mine[0], status: 'draft', payeeStaffId: sampleStaff('Ali'), payeeName: 'ALI' }
     answers('Rachel', { my_payment_requests: { data: mine, error: null } })
     const { write } = await read()

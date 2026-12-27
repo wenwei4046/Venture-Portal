@@ -635,7 +635,7 @@ function GroupCard({ g, names, fresh, found, ticks, onOpen }: { g: Group; names:
 }
 
 const Tick = ({ on, says, still, onTick }: { on: boolean | 'mixed'; says: string; still: boolean; onTick: () => void }) => (
-  <button type="button" className={s.tick} role="checkbox" aria-checked={on} title={says} aria-label={says} disabled={still} onClick={onTick}><i><Icon name={on === 'mixed' ? 'minus' : 'check'} /></i></button>
+  <button type="button" className={s.tick} role="checkbox" aria-checked={on} title={says} aria-label={says} data-half-done="" disabled={still} onClick={onTick}><i><Icon name={on === 'mixed' ? 'minus' : 'check'} /></i></button>
 )
 
 /** Who, what for and when, the task or campaign, how much; found by a search, it says itself how it stands. */

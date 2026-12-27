@@ -330,6 +330,8 @@ describe('Claim & approve', () => {
     expect(bar).toHaveTextContent('Tick requests to approve or reject several')
     expect(screen.getByRole('button', { name: 'Approve the ticked' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Select' })).toBeNull()
+    // Never ticked by itself, once a new version was loaded over it (lib/click-trail.ts).
+    expect(screen.getByRole('button', { name: 'Tick CHIN YEE RU' })).toHaveAttribute('data-half-done')
     fireEvent.click(screen.getByRole('button', { name: 'Tick CHIN YEE RU' }))
     fireEvent.click(screen.getByRole('button', { name: 'Tick WONG JOEY' }))
     expect(bar).toHaveTextContent('2 selected · RM 152.20')

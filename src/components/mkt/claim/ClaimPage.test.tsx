@@ -319,6 +319,8 @@ describe('several at once', () => {
     draw()
     expect(bar()).toBeNull()
     expect(box(PRINT)!.getAttribute('aria-label')).toBe('RM 1,425.00 to Bright Print, Backdrop print, 50% deposit')
+    // Never ticked by itself, once a new version was loaded over it (lib/click-trail.ts).
+    expect(screen.getAllByRole('checkbox').every(x => x.hasAttribute('data-half-done'))).toBe(true)
     await tick(PRINT)
     expect([win(), bar()!.textContent, box(PRINT)!.getAttribute('aria-checked')]).toEqual([null, '1 tickedRM 1,425.00Send backApprove', 'true'])
     await tick(PAINT)
@@ -1065,6 +1067,23 @@ describe('edited after it was sent', () => {
     await press(inWin('Submit payment'))
     await settle()
     expect([win(), said(), db.rows.get(claimId(PRINT))!.total]).toEqual([null, 'Payment sent to Finance', 1525])
+  })
+  it('a split that no longer adds up, the amount or the invoice taken away: its button says so, and nothing goes', async () => {
+    const half = { id: 's1', party: 'department' as const, departmentId: 'dept-id', departmentName: 'Interior Design', amount: 700, percent: null, companyId: null, companyName: null, invoiceId: null } as unknown as PaymentRequest['shares'][number]
+    await edit(with_(PRINT, { shares: [half] }))
+    const tip = () => inWin('Send again').title
+    await type(field('Amount in RM'), '500')
+    expect(tip()).toBe('The shares come to more than the total')
+    await send()
+    await type(field('Amount in RM'), '')
+    expect(tip()).toBe('The amount is missing')
+    await send()
+    await type(field('Amount in RM'), '1500')
+    expect(tip()).toBe('To Rachel, then Finance')
+    await press(inWin('Remove this one'))
+    expect(tip()).toBe('The invoice is missing')
+    await send()
+    expect([actions.saveRequest.mock.calls.length, !!win()]).toEqual([0, true])
   })
   it('refused for itself, and by nobody faster: only that is said', async () => {
     const { db } = await edit()

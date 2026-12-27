@@ -48,7 +48,7 @@ describe('a request edited while it waits', () => {
   it('tells whoever approves it what it was → what it is, and no account number', async () => {
     const was = claims.requests
     const snap = { kind: 'direct_pay', departmentName: 'HR', total: 90, payToSalary: false, payeeName: 'Print Shop', payeeBank: 'CIMB', payeeAccount: '8001234567', items: [{ description: 'Flyers', amount: 90 }], files: [], byHeadcount: false, shares: [], attached: null, unattached: false }
-    claims.requests = [{ ...was[0], edits: [{ id: 'e', at: '2026-12-01T03:00:00Z', byName: 'Wei Ling Ong', approvedAt: null, approvedByName: null, accountChanged: false, was: snap, now: { ...snap, payeeName: 'Print House' } }] }] as typeof was
+    claims.requests = [{ ...was[0], edits: [{ id: 'e', at: '2026-12-01T03:00:00Z', byName: 'Wei Ling Ong', approvedAt: null, approvedByName: null, accountChanged: false, was: snap, now: { ...snap, payeeName: 'Print House' } }] }] as unknown as typeof was
     const answer = await ask('department_claims') as { rows: object[] }
     expect(answer.rows).toMatchObject([{ waiting_for_you: true, edited: ['1 Dec 2026, 11:00, Wei Ling Ong: paid to Print Shop → Print House'] }])
     expect(JSON.stringify(answer)).not.toContain('8001')

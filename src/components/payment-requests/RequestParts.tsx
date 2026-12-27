@@ -80,6 +80,7 @@ export function RequestGroups({
           {changesOf(e).map((c) => (
             <Line key={c.what} label={c.what} value={`${c.was || '—'} → ${c.now || '—'}`} mono={c.what === 'Amount' || c.what === 'Account'} />
           ))}
+          {e.approvedByName ? <Line label="Had approved it" value={e.approvedByName} /> : null}
         </Group>
       ))}
 

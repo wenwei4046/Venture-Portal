@@ -368,6 +368,26 @@ describe('the next click loads it (2026-12-25)', () => {
       expect(sessionStorage.getItem('vp-update-trail')).not.toContain('Delete')
     })
 
+    // 2026-12-27: a request may be edited while it waits; ticked again by itself, the box would stand on an amount nobody read.
+    it('a tick on what is about to be approved is half done: the page is left alone, and no box is ever ticked by itself', async () => {
+      const { reload } = await open('dpl_new', '/claims')
+      const host = page()
+      const box = field('<button role="checkbox" aria-label="RM 1,425.00 to Bright, Backdrop" data-half-done=""></button>')
+      box.id = 'tick'
+      host.append(box)
+      box.addEventListener('click', () => box.setAttribute('aria-checked', 'true'))
+      await click(host, '#open') // …is what loads it, had nothing been ticked
+      expect(reload).toHaveBeenCalledTimes(1)
+      reload.mockClear()
+      sessionStorage.clear()
+      await click(host, '#tick', 5_000)
+      await click(host, '#idle', 5_000)
+      expect([reload.mock.calls.length, sessionStorage.getItem('vp-update-trail')]).toEqual([0, null])
+      await click(host, '#a')
+      expect(reload).toHaveBeenCalledTimes(1)
+      expect(sessionStorage.getItem('vp-update-trail')).not.toContain('Backdrop')
+    })
+
     it('not while a field was edited, a signature drawn, or a menu open', async () => {
       const { reload } = await open('dpl_new', '/opex')
       const host = page()

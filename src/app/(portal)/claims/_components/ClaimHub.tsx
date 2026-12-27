@@ -281,7 +281,7 @@ export default function ClaimHub({
               </TickTools>
             ) : null
           }
-          select={ticks ? { on: true, boxOnly: true, isSelected: isTicked, canSelect: waitsForMe, onToggle: toggle, onToggleAll: toggleAll } : null}
+          select={ticks ? { on: true, boxOnly: true, halfDone: true, isSelected: isTicked, canSelect: waitsForMe, onToggle: toggle, onToggleAll: toggleAll } : null}
           emptyText={
             viewingAs
               ? 'Viewing as somebody — their requests are theirs to see.'

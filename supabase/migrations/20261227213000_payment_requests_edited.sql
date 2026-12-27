@@ -433,6 +433,23 @@ $q$    RAISE EXCEPTION 'A request is no longer waiting for Finance — reload an
     RAISE EXCEPTION '%', public.payment_request_unread(p_ids, p_seen) USING ERRCODE = 'PT409';
   END IF;$q$);
 
+-- Made again, it still asks its page first (tab-write-guards.test.ts reads this line; here it is checked against the body).
+CREATE OR REPLACE FUNCTION pg_temp.tab_guard(p_sig text, p_pages text, p_wants text[])
+RETURNS void
+LANGUAGE plpgsql AS $g$
+DECLARE
+  v_line text := format('PERFORM public.tab_write_guard(%s, ARRAY[%s]);', p_pages,
+    array_to_string(ARRAY(SELECT quote_literal(w) FROM unnest(p_wants) w), ', '));
+BEGIN
+  IF position(v_line IN (SELECT prosrc FROM pg_proc WHERE oid = p_sig::regprocedure)) = 0 THEN
+    RAISE EXCEPTION '% does not ask its page: % is not in its body', p_sig, v_line;
+  END IF;
+END
+$g$;
+
+SELECT pg_temp.tab_guard('public.payment_requests_attach_pv(uuid[], uuid, jsonb, jsonb)',
+  $$ARRAY['/payments/requests']$$, ARRAY['treasury.create']);
+
 -- ── A file an edit took off ─────────────────────────────────────────────────────────────────────────────────────────
 
 SELECT pg_temp.swap_check('public.payment_request_object_readable(text)',

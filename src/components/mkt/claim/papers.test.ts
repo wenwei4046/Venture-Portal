@@ -515,9 +515,9 @@ describe('an edit of one that was sent', () => {
 })
 /** What another computer's window of it would send. */
 const other = (r: PaymentRequest): SavePayload => ({
-  kind: 'direct_pay', payTo: null, supplier: { name: r.payeeName!, bank: r.payeeBank!, accountNo: r.payeeAccount! }, items: r.items.map(i => ({ description: i.description, amount: String(i.amount) })), shares: [],
-  files: r.files.map(f => ({ path: f.path!, name: f.name, contentType: 'application/pdf', size: 1 })), removeFiles: [], filesAll: true, id: r.id, seen: r.updatedAt, attach: { kind: r.attached!.kind as 'task', id: r.attached!.id },
-}) as SavePayload
+  kind: 'direct_pay', supplier: { name: r.payeeName!, bank: r.payeeBank!, accountNo: r.payeeAccount! }, items: r.items.map(i => ({ description: i.description, amount: String(i.amount) })), shares: [],
+  files: r.files.map(f => ({ path: f.path!, name: f.name, contentType: 'application/pdf', size: 1 })), removeFiles: [], filesAll: true, id: r.id, seen: r.updatedAt, attach: { kind: r.attached!.kind, id: r.attached!.id },
+})
 
 describe('thrown away', () => {
   it('the draft goes; with its window closing after it, nothing is kept again', async () => {
