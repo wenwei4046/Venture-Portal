@@ -48,18 +48,18 @@ describe('the view switch on every portal bar', () => {
   // 2026-12-26 — Marketing View v2: the view's name over the menu is the switch, its list the frame's one list.
   it('Marketing’s menu: every view under the view’s name, Lead View too, and View as a person', () => {
     render(<DropHost><MktViewName user={principal({ role: 'marketing' as User['role'] })} /></DropHost>)
-    const name = screen.getByRole('button', { name: 'HOUZS Marketing' })
+    const name = screen.getByRole('button', { name: 'Venture Marketing' })
     fireEvent.click(name)
     const list = screen.getByRole('listbox', { name: 'Change view' })
     expect(within(list).getAllByRole('option').map(o => o.textContent)).toEqual([
-      'HOUZS Principal', 'HOUZS Finance', 'HOUZS HR', 'HOUZS Marketing', 'HOUZS Revenue', 'HOUZS Lead', 'View as a person',
+      'Venture Principal', 'Venture Finance', 'Venture HR', 'Venture Marketing', 'Venture Revenue', 'Venture Lead', 'View as a person',
     ])
     expect(within(list).getAllByRole('option')).toHaveLength(SWITCH_VIEWS.length)
-    expect(within(list).getByRole('option', { selected: true })).toHaveTextContent('HOUZS Marketing')
+    expect(within(list).getByRole('option', { selected: true })).toHaveTextContent('Venture Marketing')
     fireEvent.click(within(list).getByRole('option', { name: 'View as a person' }))
     expect(screen.getByRole('dialog', { name: 'View as a person' })).toBeInTheDocument()
     fireEvent.click(name)
-    fireEvent.click(screen.getByRole('option', { name: 'HOUZS Lead' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Venture Lead' }))
     expect(vi.mocked(setViewAs).mock.lastCall?.[0].get('role')).toBe('lead')
   })
 
@@ -78,13 +78,13 @@ describe('the view switch on every portal bar', () => {
 
   it('is not there for an account that may not switch', () => {
     render(<DropHost><MktViewName user={principal({ canSwitchView: false })} /></DropHost>)
-    expect(screen.getByText('HOUZS Marketing').closest('button')).toBeNull()
+    expect(screen.getByText('Venture Marketing').closest('button')).toBeNull()
   })
 
   // 2026-11-11 — Change view: a Marketing login the CRM was opened to (CRM · View in People › Permissions).
   it('offers Marketing and the CRM to a Marketing login with the cross-team permission', () => {
     render(<DropHost><MktViewName user={principal({ canSwitchView: false, permissions: ['marketing', 'member_crm'], actions: { 'marketing.view': 'all', 'crm.view': 'all' } } as Partial<User>)} /></DropHost>)
-    fireEvent.click(screen.getByRole('button', { name: 'HOUZS Marketing' }))
-    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['HOUZS Marketing', 'HOUZS CRM'])
+    fireEvent.click(screen.getByRole('button', { name: 'Venture Marketing' }))
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['Venture Marketing', 'Venture CRM'])
   })
 })

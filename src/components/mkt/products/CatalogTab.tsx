@@ -19,6 +19,7 @@ import ItemMenu from './ItemMenu'
 import Lock, { LOCK_TITLE } from './Lock'
 import type { ProductBook, ProductWorkflowOption } from '@/lib/marketing/products'
 import type { QuoteBook } from '@/lib/marketing/quotes'
+import { pressIfStill } from '../frame/press'
 import MoneyInput from './MoneyInput'
 import { menuAt, type MenuAt } from './PopMenu'
 import qs from './quotes.module.css'
@@ -413,7 +414,7 @@ export default function CatalogTab({ items, setItems, columns, setColumns, prefs
                   <button key={c.id} type="button" title={columnTitle(c)} aria-haspopup="dialog" aria-expanded={editing?.id === c.id}
                     className={`${qs.colHead}${dragCol?.id === c.id ? ` ${qs.colDragging}` : ''}${dragCol && dragCol.over === c.id && dragCol.id !== c.id ? ` ${columns.findIndex(y => y.id === dragCol.id) < columns.findIndex(y => y.id === c.id) ? qs.colDropAfter : qs.colDropAt}` : ''}`}
                     draggable
-                    onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id); setEditing(null); setDragCol({ id: c.id, over: null }) }}
+                    onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id); pressIfStill(e); setEditing(null); setDragCol({ id: c.id, over: null }) }}
                     onDragOver={e => { if (!dragCol) return; e.preventDefault(); if (dragCol.over !== c.id) setDragCol({ ...dragCol, over: c.id }) }}
                     onDrop={e => { e.preventDefault(); if (dragCol) dropColumn(dragCol.id, c.id); setDragCol(null) }}
                     onDragEnd={() => setDragCol(null)}
