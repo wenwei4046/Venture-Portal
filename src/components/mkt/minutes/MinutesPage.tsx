@@ -208,8 +208,8 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, sign
   }
   const link = (l: Pick<MinLink, 'id' | 'track' | 'title' | 'sub'>, on: boolean) => {
     const was = doc.links
-    const item = was.find(x => x.id === l.id)?.item ?? null
-    const stand = (yes: boolean) => edit.show(d => ({ ...d, links: yes ? [...d.links.filter(x => x.id !== l.id), { ...l, item }] : d.links.filter(x => x.id !== l.id) }))
+    const { item = null, due = '' } = was.find(x => x.id === l.id) ?? {}
+    const stand = (yes: boolean) => edit.show(d => ({ ...d, links: yes ? [...d.links.filter(x => x.id !== l.id), { ...l, item, due }] : d.links.filter(x => x.id !== l.id) }))
     stand(on)
     if (on) setPicked(l.id)
     const send = () => edit.beside(() => linkMktMinutes(doc.id, l.id, on)).catch(() => ({ ok: false as const, reason: UNSAVED })).then(r => {
@@ -247,7 +247,7 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, sign
     setMaking(null)
     if (!r) return
     if (!r.ok) return say(r.reason)
-    edit.show(d => ({ ...d, links: [...d.links.filter(x => x.id !== r.id), { id: r.id, track: r.track, title: r.title, sub: r.sub, item: line }] }))
+    edit.show(d => ({ ...d, links: [...d.links.filter(x => x.id !== r.id), { id: r.id, track: r.track, title: r.title, sub: r.sub, item: line, due: r.due }] }))
     say(`${r.title} is a task now`, () => {
       edit.show(d => ({ ...d, links: d.links.filter(x => x.id !== r.id) }))
       void edit.beside(() => deleteMktProject(r.id)).catch(() => ({ ok: false as const, reason: UNSAVED })).then(x => { if (!x.ok) { say(x.reason); void edit.look() } })

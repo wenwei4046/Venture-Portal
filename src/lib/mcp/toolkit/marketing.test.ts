@@ -465,6 +465,21 @@ describe('one project', () => {
     expect(await ask('marketing_minutes', { search: 'blue' })).toMatchObject({ in_full: { ...minutes, status: 'Completed' }, rows: [{ day: '2026-12-02', attended: ['Mei', 'Ali'] }] })
   })
 
+  // Loo, 28 Dec 2026 (A1): the task's page said 4 Jan, asked here it was 1 Jan; its line in the minutes went by the day typed.
+  it('says one due date: a task’s is its last stage’s, as its page says it, and so is that of the action item it was made of', async () => {
+    const { mkt_minutes_whole: minutes, mkt_project: whole } = ANSWERS as Record<string, (a: { p_key: string }) => Record<string, unknown> & { stages: object[] }>
+    Object.assign(ANSWERS, {
+      mkt_minutes_whole: (a: { p_key: string }) => ({ ...minutes(a), links: [{ id: TASK, trackId: 'TSK-CAR-2612-009', title: 'Raya visual', sub: 'car', item: 'd', due: '2026-12-30' }] }),
+      mkt_project: (a: { p_key: string }) => { const p = whole(a); return { ...p, stages: p.stages.map((x, i) => (i === p.stages.length - 1 ? { ...x, dueOn: '2027-01-04' } : x)) } },
+    })
+    try {
+      expect(JSON.stringify(await ask('marketing_minutes', { search: 'min-2612-002' }))).toContain('{"What":"Book the van","Who":"Ali","Due":"2026-12-30"}')
+      expect(await ask('marketing_project', { project: 'raya visual' })).toMatchObject({ track_id: 'TSK-CAR-2612-009', due: '2027-01-04' })
+    } finally {
+      Object.assign(ANSWERS, { mkt_minutes_whole: minutes, mkt_project: whole })
+    }
+  })
+
   it('lists the minutes of every meeting; those that stand on their own in full, by their ID', async () => {
     expect(await ask('marketing_minutes')).toMatchObject({ rows: [{ id: 'MIN-2612-002', status: 'Completed', linked_to: ['TSK-CAR-2612-009 Raya visual'], written_by: 'Mei' }, { title: 'Kickoff', subsidiary: 'Acme' }] })
     const read = await ask('marketing_minutes', { search: 'min-2612-002' })

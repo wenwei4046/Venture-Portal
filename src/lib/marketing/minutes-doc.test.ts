@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { sampleNote, samplePicks, SAMPLE_NOTES } from '@/test/mkt-sample-minutes'
 import { sampleStaff } from '@/test/mkt-sample'
 import {
-  another, arrived, asKept, asksSign, blank, emptied, fieldsOf, files, firstPatch, full, hasSigned, lineName, lines, mergeText, minutesFromDoc, missing, newMinutes, newMinutesHref, nothing, partForFile, partName, partsOf, patchOf, picksFromRow, rawOf,
+  another, arrived, asKept, asksSign, blank, cellOf, emptied, fieldsOf, files, firstPatch, full, hasSigned, isTaskDay, lineName, lines, mergeText, minutesFromDoc, missing, newMinutes, newMinutesHref, nothing, partForFile, partName, partsOf, patchOf, picksFromRow, rawOf,
   rebase, signers, valOf, withoutRefused, word, written,
   type Line, type MinDoc, type MinFields, type MinPart, type Vals,
 } from './minutes-doc'
@@ -30,6 +30,19 @@ describe('minutes as they are read', () => {
     const d = doc('MIN-2612-002', { template: t, vals: {}, people: [] })
     expect(d.parts.map(p => [p.name, p.help])).toEqual([['Ideation', 'What we could do']])
     expect(missing(d)).toEqual(['people'])
+  })
+  // Loo, 28 Dec 2026 (A1): his task said 30 Dec, its line in the minutes went on saying 29 Dec.
+  it('an action item that is a task is due when the task is; the day typed stays in the minutes', () => {
+    const d = doc('MIN-2612-002', { links: [{ id: 't1', trackId: 'TSK-CAR-2612-030', title: 'Script', sub: 'car', item: 'f0', due: '2026-12-30' }, { id: 't2', trackId: 'TSK-CAR-2612-031', title: 'Reel', sub: 'car', item: null }] })
+    expect(d.links.map(l => l.due)).toEqual(['2026-12-30', ''])
+    const act = part(d, 'Action items')
+    const [own, other] = lines(d.vals[act.k])
+    const its = (id: string) => d.links.find(l => l.item === id)
+    expect([own.id, act.cols.map((_, i) => cellOf(act, own, i, its(own.id))), isTaskDay(act, 2, its(own.id))]).toEqual(['f0', [own.c[0], own.c[1], '2026-12-30'], true])
+    expect([act.cols.map((_, i) => cellOf(act, other, i, its(other.id))), isTaskDay(act, 2, its(other.id))]).toEqual([other.c, false])
+    expect(own.c[2]).not.toBe('2026-12-30')
+    // A day in any other table is its own.
+    expect([cellOf({ t: 'table' }, own, 2, its(own.id)), isTaskDay({ t: 'table' }, 2, its(own.id))]).toEqual([own.c[2], false])
   })
   it('says a project’s own are its page’s, and nothing for what is no minutes', () => {
     expect(minutesFromDoc(sampleNote('MIN-2612-002', { intake: true, project: 'p1' }))).toEqual({ intake: true, project: 'p1' })

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
-import { boardFromRow } from '@/lib/marketing/board'
+import { boardFromRow, shortDay } from '@/lib/marketing/board'
 import { taskPicks } from '@/lib/marketing/campaigns'
 import { minutesFromDoc, newMinutes, picksFromRow, signedOf, type MinDoc, type MinPatch } from '@/lib/marketing/minutes-doc'
 import type { TaskViewer } from '@/lib/marketing/task'
@@ -1216,6 +1216,30 @@ describe('an action item made a task', () => {
     render(drawn(minutesFromDoc(rows) as MinDoc, ALL, false, null, true, shut('CAR')))
     await press(item('Script'))
     expect(acts.taskFromMinutes.mock.calls.at(-1)?.[2]).toBe('co-CAR')
+  })
+
+  // Loo, 28 Dec 2026 (A1): his task said 30 Dec, its line in the minutes went on saying 29 Dec.
+  it('is due when its task is: said here, changed there; what was typed at the meeting is kept as it was', async () => {
+    const typed = () => ((rows as Row).vals as Record<string, { rows: string[][] }>)['Action items'].rows.map(r => r[2])
+    const were = (() => { draw(KICK, { links: [{ id: 'p-new', trackId: 'TSK-CAR-2612-030', title: 'Script', sub: 'co-CAR', item: 'f0', due: '2027-01-15' }] }); return typed() })()
+    const days = () => within(section('Action items')).getAllByRole('row').slice(1).map(r => within(r).getAllByRole('cell')[2].textContent)
+    expect(were[0]).not.toBe('2027-01-15')
+    expect([days()[0], days()[1]]).toEqual(['15 Jan', shortDay(were[1])])
+    await more('Edit')
+    expect(days()[0]).toBe('15 Jan')
+    const pick = (row: number) => within(section('Action items')).queryByRole('button', { name: new RegExp(`^Due, row ${row}`) })
+    expect([pick(1), !!pick(2)]).toEqual([null, true])
+    type(field('What, row 1'), 'Write the script')
+    await pass(2000)
+    expect([((rows as Row).vals as Record<string, { rows: string[][] }>)['Action items'].rows[0][0], typed()]).toEqual(['Write the script', were])
+  })
+  it('made here, it stands on its task’s day at once', async () => {
+    draw()
+    acts.taskFromMinutes.mockResolvedValue({ ...made, due: '2027-01-15' })
+    await press(item('Script'))
+    expect(within(within(section('Action items')).getAllByRole('row')[1]).getAllByRole('cell')[2].textContent).toBe('15 Jan')
+    await undo()
+    expect(within(within(section('Action items')).getAllByRole('row')[1]).getAllByRole('cell')[2].textContent).not.toBe('15 Jan')
   })
 
   it('refused, it is said and nothing is a task', async () => {
