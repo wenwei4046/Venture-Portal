@@ -693,6 +693,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Marketing's products (mig 20261227110000): a company's list and series, one product whole — Marketing · View; a story, a spec,
   // photos and homes written, a product put in a series, one typed here taken off, a series and the names on offer — Edit.
   'mkt_product_list', 'mkt_product', 'mkt_product_save', 'mkt_product_put', 'mkt_product_drop', 'mkt_product_series_save', 'mkt_product_series_drop', 'mkt_product_name',
+  // …the public copies of the photos its published stories show (mig 20261227223000): after a save of one's own — Marketing · Edit —,
+  // and every hour (the service role).
+  'mkt_product_copies',
   // Performance › Products (mig 20261227120000): what sells, for the managers — it asks Marketing · Manage itself.
   'mkt_perf_goods',
   // A task's posts (mig 20261025151000): marked posted, or the mark taken back, by its owner or Marketing · Manage.
