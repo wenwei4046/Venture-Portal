@@ -5,12 +5,12 @@ import Link from 'next/link'
 import { addMktOption } from '@/lib/marketing/actions'
 import { shortDay } from '@/lib/marketing/board'
 import { leftBehind, STAGE_MAX_FILES } from '@/lib/marketing/library'
-import { choiceOptions, LIST_MAX, optionThere, optionWords, picksOf, togglePick, type OptionLists } from '@/lib/marketing/options'
+import { answerWords, choiceOptions, LIST_MAX, optionThere, optionWords, picksOf, togglePick, type OptionLists } from '@/lib/marketing/options'
 import { linkPlace } from '@/lib/marketing/posts'
 import { fieldPart, filePart } from '@/lib/marketing/talk'
 import type { TaskCol } from '@/lib/marketing/task'
 import { askSign, type DocStage, type DocSub } from '@/lib/marketing/task-doc'
-import type { FieldAsk, FormField, WorkLink } from '@/lib/marketing/tasks'
+import { tableRows, type FieldAsk, type FormField, type WorkLink } from '@/lib/marketing/tasks'
 import type { MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import DayPick from '../frame/DayPick'
@@ -25,7 +25,7 @@ import CanvasBlock from './CanvasBlock'
 import { lineList } from './GiveSub'
 import { OWN_FILES, OWN_NOTE } from './Given'
 import Grid from './Grid'
-import type { Work } from './useWork'
+import { NOTE, type Answer as Said, type Work } from './useWork'
 import t from './page.module.css'
 
 // What a stage asks for, to be filled in by its person (note 06): a box for each thing, kept as it is typed. One thing of it
@@ -220,6 +220,25 @@ function Handed({ sub }: { sub: DocSub }) {
   )
 }
 
+/** An answer in words, to be read beside another: a table row by row. */
+const inWords = (field: FormField | null, v: Said | null): string =>
+  typeof v === 'boolean' ? (v ? 'Yes' : 'No') : field?.type === 'Table' ? tableRows(v).map(r => r.filter(c => c.trim()).join(' · ')).filter(Boolean).join('\n')
+    : field?.type === 'Date' && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? shortDay(v) : answerWords(v)
+
+/** Somebody else wrote in it meanwhile: theirs, beside what was typed here — one of the two is kept. */
+function Theirs({ name, field, work, at }: { name: string; field: FormField | null; work: Work; at: string }) {
+  if (!(at in work.clash)) return null
+  const said = inWords(field, work.clash[at])
+  return (
+    <div className={t.theirs} role="alert" aria-label={`${name}: changed meanwhile`}>
+      <b>Changed meanwhile</b>
+      <p>{said || 'Emptied'}</p>
+      <button type="button" className={f.btn} onClick={() => work.settle(at, true)}>Use this</button>
+      <button type="button" className={f.btn} onClick={() => work.settle(at, false)}>Keep mine</button>
+    </div>
+  )
+}
+
 export default function Fields({ stage, work, help }: { stage: DocStage; work: Work; help: FieldHelp }) {
   const { by } = useDrop()
   const asked = stage.form.some(x => x.type !== 'Note')
@@ -243,6 +262,7 @@ export default function Fields({ stage, work, help }: { stage: DocStage; work: W
             {top(askSign(x), x.label, part, pass && (e => pass(e, x)))}
             {sub ? <Handed sub={sub} /> : null}
             {!sub || sub.stand.lane === 'done' ? <Answer field={x} part={part} work={work} help={help} sid={stage.sid} /> : null}
+            <Theirs name={x.label} field={x} work={work} at={x.label} />
           </div>
         )
       })}
@@ -251,6 +271,7 @@ export default function Fields({ stage, work, help }: { stage: DocStage; work: W
           <div className={t.field} data-part={note} data-name="Note">
             {top('text', 'Note', note)}
             <Lines label="Note" value={work.now.notes} onChange={work.note} onBlur={() => void work.flush()} />
+            <Theirs name="Note" field={null} work={work} at={NOTE} />
           </div>
           <div className={t.field} data-part={papers} data-name="File">
             {top('file', 'File', papers)}

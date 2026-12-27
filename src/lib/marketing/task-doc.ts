@@ -9,6 +9,7 @@ import { calledName } from './shell'
 import { subtaskStand, taskStand, type Stand } from './stand'
 import { picApprover, picWaits, type MktTaskPage, type TaskEvent, type TaskStage, type TaskSubtask } from './task'
 import type { FormField, StageWork } from './tasks'
+import { PAUSED, startsAfter, UNPLANNED, whyNot, type WhyFacts } from './why'
 import { calledBy, stampWords, taskHref } from './work-list'
 
 /** accept, start and do: its person's · ok: whose yes it waits for · wait: somebody else's yes · '': only to read. */
@@ -21,12 +22,14 @@ export interface DocViewer {
   approve: boolean
   /** Marketing · Manage. */
   manage: boolean
+  /** Seen as somebody: read only. */
+  as?: { name: string; staff: string | null } | null
 }
 
 /** One record of a stage, or somebody who still has to say yes to it. */
 export interface DocLine {
   key: string
-  icon: 'inbox' | 'bell' | 'back' | 'stamp' | 'mup' | 'date' | 'swap'
+  icon: 'inbox' | 'bell' | 'back' | 'stamp' | 'mup' | 'date' | 'swap' | 'text'
   who: string
   when: string
   /** What has to change, in their words. */
@@ -71,6 +74,8 @@ export interface DocStage {
   work: StageWork
   log: DocLine[]
   subs: DocSub[]
+  /** Why whoever looks can press nothing on it (why.ts): on the stage in hand, and on their own to come. */
+  why?: string
 }
 
 export interface TaskDoc {
@@ -102,6 +107,8 @@ export interface TaskDoc {
   splits: boolean
   /** Whoever looks may nudge whoever has it: they wait for it, or manage. */
   rings: boolean
+  /** Whose hands it is in, by their staff ids: whoever does the stage in hand, or whose yes it waits for — the PIC's is on their link. */
+  has: string[]
 }
 
 export const NOBODY = 'Choose later'
@@ -162,6 +169,7 @@ function yesesToCome(page: MktTaskPage, s: TaskStage, sent: boolean, names: Name
 
 const LINES: Readonly<Record<string, { icon: DocLine['icon']; did: string; look?: DocLine['look']; moved?: true; sent?: true }>> = {
   accepted: { icon: 'inbox', did: 'accepted' },
+  'filled in': { icon: 'text', did: 'filled it in' },
   submitted: { icon: 'mup', did: 'submitted', sent: true },
   changes: { icon: 'back', did: 'asked for changes', look: 'back' },
   'pic changes': { icon: 'back', did: 'asked for changes', look: 'back' },
@@ -204,12 +212,14 @@ function subLine(t: TaskSubtask, now: Date, names: Names): DocSub {
   }
 }
 
+const firstOf = (name: string | null | undefined) => (name ?? '').trim().split(/\s+/)[0]
+
 type Handed = Pick<MktStage, 'levels' | 'owner' | 'mode' | 'cands'>
 /** What handing a stage on is called, on its page and on its card: to the first of its approvals with somebody on it
  * (`asks`), to the next stage's person — `pick`: this one's to choose, from these — or the end. */
 export function handOn(cur: Handed, next: Handed | undefined, names: Names, pic: string | null | undefined): { says: string; asks: boolean; pick: string[] | null } {
   const ask = cur.levels.map(seatsOf).find(l => l.some(x => x.staff || x.from !== NEXT_ID))
-  const asks = ask?.map(x => (x.pic ? (pic || 'the PIC').split(/\s+/)[0] : x.staff ? names(x.staff) : 'the next stage')).join(' or ')
+  const asks = ask?.map(x => (x.pic ? firstOf(pic) || 'the PIC' : x.staff ? names(x.staff) : 'the next stage')).join(' or ')
   const pick = next && next.mode === 'prev' && !next.owner ? next.cands ?? [] : null
   return {
     says: asks ? `Send to ${asks}` : !next ? 'Finish' : pick ? 'Pass to…' : next.owner && next.owner !== cur.owner ? `Pass to ${names(next.owner)}` : 'Next',
@@ -222,6 +232,24 @@ export function handOn(cur: Handed, next: Handed | undefined, names: Names, pic:
 export const waitsOn = (p: Pick<MktProject, 'owner' | 'cur'>, stages: readonly Pick<MktStage, 'idx' | 'owner' | 'status' | 'levels' | 'apprIdx'>[], me: string): boolean =>
   p.owner === me || stages.some(s => s.idx >= p.cur && ((s.owner === me && (s.idx > p.cur || s.status === 'review'))
     || s.levels.some((l, k) => levelIds(l).includes(me) && (s.idx > p.cur || s.status !== 'review' || k > s.apprIdx))))
+
+/** Who a stage or a yes waits for, as whyNot() asks. */
+const waitedFor = (page: MktTaskPage, names: Names, ids: readonly string[], pic = ''): WhyFacts['who'] =>
+  ids.map(id => (id === PIC_ID ? { name: pic, login: true } : { name: names(id) || 'Somebody', login: !!page.team.find(x => x.id === id)?.user }))
+/** The PIC whose yes is still to come, or the two of them, by their first names. */
+function picsLeft(page: MktTaskPage, s: TaskStage): string {
+  const all = s.appr.some(a => a.kind === 'pic' && a.all)
+  const [one, two] = [firstOf(page.project.pic || page.sub?.pic), firstOf(page.project.pic2)]
+  const left = all ? [s.picOk?.['1'] ? '' : one, s.picOk?.['2'] ? '' : two] : [one, two]
+  return `${left.filter(Boolean).join(all ? ' and ' : ' or ') || 'the PIC'} (PIC)`
+}
+/** Before its first stage may begin: what it waits for. */
+function beforeIt(page: MktTaskPage): string {
+  const p = page.project
+  if (isSeries(p) || p.status === 'cancelled') return ''
+  if (p.picMinutes && picWaits(p.picMinutes)) return p.picMinutes.status === 'waiting_pic' ? `With ${firstOf(p.picMinutes.pic) || 'the PIC'} (PIC) to approve` : startsAfter('the minutes')
+  return p.status === 'planning' ? UNPLANNED : ''
+}
 
 /** A stage's work is open to be done: its task running, its day come. */
 const running = (page: MktTaskPage) => {
@@ -246,6 +274,14 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
     : !mine ? ''
     : cur.status === 'todo' ? 'accept' : cur.status === 'accepted' && !cur.startedAt ? 'start' : 'do'
   const owns = v.manage || (v.edit && !!v.me && p.owner === v.me)
+  const waits = sent ? waitsNow(cur) : cur?.owner ? [cur.owner] : []
+  const looks = v.as ? v.as.staff : v.me
+  const why = act && act !== 'wait' ? '' : whyNot({
+    still: p.status === 'paused' ? PAUSED : p.startsOn && page.today && p.startsOn > page.today ? `Opens ${shortDay(p.startsOn)}` : '',
+    as: looks && waits.includes(looks) ? v.as?.name : null, mine: !!looks && waits.includes(looks), every: cur?.levels[cur.apprIdx]?.rule === 'all',
+    next: !open ? null : sent ? 'yes' : cur.status === 'todo' ? 'accept' : cur.status === 'accepted' && !cur.startedAt ? 'start' : 'work',
+    who: waitedFor(page, names, waits, sent ? picsLeft(page, cur) : ''),
+  })
 
   const drawn = stages.map((s, i): DocStage => {
     const is = i < at || s.status === 'done' ? 'done' : i === at ? 'now' : 'next'
@@ -266,6 +302,7 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
       form: s.form, work: s.work,
       log: [...(is === 'next' ? [] : records(log, on)), ...(is === 'done' ? [] : yesesToCome(page, s, on && sent, names))],
       subs: is === 'next' ? [] : page.subtasks.filter(t => t.stage === s.idx).map(t => subLine(t, now, names)),
+      why: on ? why : is !== 'next' ? '' : at < 0 ? (i ? '' : beforeIt(page)) : looks && s.owner === looks ? startsAfter(stages[i - 1].name) : '',
     }
   })
 
@@ -282,6 +319,7 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
     back: cur && back !== cur.idx ? stages[back]?.name ?? null : null,
     splits: act === 'do' && (p.kind !== 'deliverable' || cur.split),
     rings: v.manage || (v.edit && !!v.me && waitsOn(p, stages, v.me)),
+    has: open ? waits.filter(id => id !== PIC_ID) : [],
   }
 }
 
@@ -303,6 +341,13 @@ export function partDoc(page: MktTaskPage, t: TaskSubtask, v: DocViewer, now: Da
   const free = open && !at && (v.manage || (v.edit && !!v.me && giver === v.me))
   const when = stand.late ? daysLate(stand.late) : t.dueOn ? shortDay(t.dueOn) : '–'
   const yes = events.filter(e => e.action === 'delivery approved').at(-1)
+  const waits = [at === 1 ? giver : at ? null : t.assignee].filter((x): x is string => !!x)
+  const looks = v.as ? v.as.staff : v.me
+  const why = act && act !== 'wait' ? '' : whyNot({
+    still: p.status === 'paused' ? PAUSED : '', as: looks && waits.includes(looks) ? v.as?.name : null, mine: !!looks && waits.includes(looks),
+    next: !open || at === 2 ? null : at ? 'yes' : t.status === 'todo' ? 'accept' : t.status === 'working' && !t.startedAt ? 'start' : 'work',
+    who: waitedFor(page, names, waits),
+  })
   const base = { sid: null, late: false, day: t.dueOn, subs: [] }
   return {
     key: `${t.id}:${t.status}:${t.v}`, project: p.id, part: t.id, code: t.code, name: t.title, brief: '', due: t.dueOn ?? '', stand,
@@ -311,14 +356,15 @@ export function partDoc(page: MktTaskPage, t: TaskSubtask, v: DocViewer, now: Da
       {
         ...base, idx: 0, name: 'Delivery', at: at ? 'done' : 'now', who: names(t.assignee) || '–', staff: t.assignee, when: at ? (t.sentAt ? stampWords(t.sentAt) : when) : when,
         late: !at && stand.late > 0, may: { pass: free, move: free && !!t.dueOn }, shows: at ? 'gave' : act === 'do' ? 'fill' : !act && t.v > 0 ? 'gave' : 'asks',
-        form: t.ask ? [t.ask] : [], work: t.work, log: records(events, !at),
+        form: t.ask ? [t.ask] : [], work: t.work, log: records(events, !at), why: at ? '' : why,
       },
       {
         ...base, idx: 1, name: 'Review', at: at === 2 ? 'done' : at ? 'now' : 'next', who: names(giver) || '–', staff: giver,
         when: at === 2 ? (yes ? stampWords(yes.at) : '–') : when, late: at === 1 && stand.late > 0, may: { pass: false, move: false }, shows: 'asks', form: [], work: t.work, log: [],
+        why: at === 1 ? why : !at && looks && giver === looks ? startsAfter('Delivery') : '',
       },
     ],
     go: { says: act === 'ok' ? 'Approve' : act === 'do' ? `Pass to ${names(giver)}` : 'Start', stamp: act === 'ok', pick: null },
-    back: null, splits: false, rings: open && (v.manage || (v.edit && !!v.me && (at ? t.assignee : giver) === v.me)),
+    back: null, splits: false, rings: open && (v.manage || (v.edit && !!v.me && (at ? t.assignee : giver) === v.me)), has: open && at < 2 ? waits : [],
   }
 }

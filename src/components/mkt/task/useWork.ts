@@ -1,19 +1,24 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { saveMktStageFiles, saveMktSubtask, saveMktWork, type MktWorkPatch } from '@/lib/marketing/actions'
+import type { Clash, MktWorkPatch } from '@/lib/marketing/actions'
 import { LIB_MAX_BYTES, STAGE_MAX_FILES, type LibFile } from '@/lib/marketing/library'
 import type { MktTaskPage } from '@/lib/marketing/task'
 import type { TaskDoc } from '@/lib/marketing/task-doc'
-import { EMPTY_WORK, filledRows, tableRows, type StageFile, type StageWork, type WorkLink } from '@/lib/marketing/tasks'
+import { EMPTY_WORK, filledRows, tableRows, workFromRow, type FormField, type StageFile, type StageWork, type WorkLink } from '@/lib/marketing/tasks'
 import { bring, takeBack } from '../library/send'
 import { askTwice } from '../library/twice'
+import type { TaskHands } from './hands'
 
 // What its person fills in on the stage in hand — or on a sub-task — kept as it is typed: only what changed, a moment after
 // the typing stops or at once when something is picked. One change after another, each made on what the one before it left:
 // files and links are sent as whole lists, so of two made at once the second would take the first back. What is kept comes
 // from the page; what is typed lies over it until it is saved, so a page drawn again meanwhile never takes a word back — nor
 // does the same page opened again within five minutes, which the router shows as it was read before the typing.
+//
+// Two people may be in one form — its person, and a manager who works for them (2026-12-27), or one person in two windows. A save
+// says what this window knows to have stood in each field it changes; written in by somebody else since, that field is refused, and
+// it alone: what was typed stays, theirs is shown beside it, and one of the two is chosen before anything is handed in.
 
 export type Answer = string | boolean | string[]
 interface Typed { vals: Record<string, Answer | null>; notes?: string }
@@ -38,11 +43,17 @@ export interface Work {
   drop: (field: string | null, path: string) => void
   /** Files on their way up, in words, by their field ('' for the stage's own). */
   sending: Readonly<Record<string, string>>
+  /** What somebody else wrote meanwhile in a field typed in here ('' for the note), null where they emptied it. */
+  clash: Readonly<Record<string, Answer | null>>
+  /** Theirs is taken, or what was typed here put in its place. */
+  settle: (label: string, theirs: boolean) => void
 }
 
 export const UNSAVED = 'It could not be saved. Please try again.'
 const WAIT = 700
 const NONE: Typed = { vals: {} }
+/** The note, where fields go by their labels. */
+export const NOTE = ''
 const empty = (t: Typed) => t.notes === undefined && !Object.keys(t.vals).length
 /** The same file in the same place: one of the Library's may answer two fields. */
 const same = (a: { path: string; field: string | null }, b: { path: string; field: string | null }) => a.path === b.path && a.field === b.field
@@ -72,6 +83,20 @@ const keep = (key: string, at: string, { vals, notes, links, files }: Partial<Ty
   const more = Object.fromEntries(Object.entries(vals ?? {}).map(([label, v]) => [label, [v, at] as const]))
   saved.set(key, { ...was, vals: { ...was.vals, ...more }, ...(notes === undefined ? {} : { notes: [notes, at] }), ...(links ? { links: [links, at] } : {}), ...(files ? { files: [files, at] } : {}) })
 }
+/** What this window sent of a field, by its hand and version: it may stand there, whether or not its answer came. */
+const sentOf = new Map<string, unknown[]>()
+const SENT = 20
+const sentKey = (key: string, label: string) => `${key}\n${label}`
+/** An answer as it is saved: a table's rows, a line without the spaces round it; null — none. */
+function asSaved(form: readonly FormField[], label: string, v: Answer | null | undefined): unknown {
+  const table = form.find(f => f.type === 'Table' && f.label === label)
+  if (!table) return typeof v === 'string' ? v.trim() || null : Array.isArray(v) && !v.length ? null : v ?? null
+  const rows = filledRows(tableRows(v), table.rows?.length)
+  return rows.length ? { rows } : null
+}
+/** A field as the database has it, as the page holds it. */
+const asHeld = (label: string, v: unknown): Answer | null => (label === NOTE ? (typeof v === 'string' ? v : '') : (workFromRow({ vals: { [label]: v } }).vals[label] ?? null))
+
 /** Its files as they are sent back whole. */
 const listOf = (w: StageWork): Listed => w.files.map(f => ({ path: f.path, name: f.name, field: f.field }))
 /** What the stage in hand, or the sub-task, holds on a page read since. */
@@ -89,8 +114,13 @@ function useNewest<T>(first: () => T): readonly [T, RefObject<T>, (next: T) => v
   return [value, newest, put]
 }
 
-export function useWork({ doc, at, onPage, say }: {
+/** A change's answer: `draw` — what it leaves on the page, kept or not. */
+type Sent = { ok: true; draw?: () => void } | { ok: false; reason: string; draw?: () => void }
+
+export function useWork({ doc, hands, at, onPage, say }: {
   doc: TaskDoc
+  /** Who presses: its person, or a manager for them. */
+  hands: TaskHands
   /** When the page was read. */
   at: string
   /** The task read again with a change of its files, and when. */
@@ -102,6 +132,10 @@ export function useWork({ doc, at, onPage, say }: {
   const [base, held, putBase] = useNewest(() => read(from, doc.key, at))
   const [typed, typing, putTyped] = useNewest<Typed>(() => NONE)
   const [linked, linking, putLinked] = useNewest<readonly Linked[]>(() => [])
+  const [clash, clashing, putClash] = useNewest<Clash>(() => ({}))
+  /** What stood in a field when the typing in it began, and in whose hands it is typed. */
+  const began = useRef<Record<string, unknown>>({})
+  const by = useRef(hands)
   const [seen, setSeen] = useState(from)
   const [key, setKey] = useState(doc.key)
   // Another hand or version: nothing typed is left. The page drawn again: what it brought.
@@ -109,14 +143,15 @@ export function useWork({ doc, at, onPage, say }: {
     setKey(doc.key)
     putTyped(NONE)
     putLinked([])
+    putClash({})
   }
   if (seen !== from) {
     setSeen(from)
     putBase(read(from, doc.key, at))
   }
 
-  const live = useRef({ doc, onPage, say })
-  live.current = { doc, onPage, say }
+  const live = useRef({ doc, hands, onPage, say })
+  live.current = { doc, hands, onPage, say }
   const timer = useRef(0)
   const chain = useRef<Promise<unknown>>(Promise.resolve())
   /** Changes on their way, and how many were refused. */
@@ -124,7 +159,7 @@ export function useWork({ doc, at, onPage, say }: {
   const [sending, setSending] = useState<Work['sending']>({})
 
   /** The next change, once those before it are through: its answer is drawn, a refusal said — unless the stage is over by then. */
-  const turn = useCallback((send: (d: TaskDoc) => Promise<{ ok: true; draw?: () => void } | { ok: false; reason: string }>): Promise<End> => {
+  const turn = useCallback((send: (d: TaskDoc) => Promise<Sent>): Promise<End> => {
     const { doc: d } = live.current
     const here = () => live.current.doc.key === d.key
     out.current.going += 1
@@ -134,50 +169,69 @@ export function useWork({ doc, at, onPage, say }: {
       if (!r?.ok) out.current.refused += 1
       const end: End = !r ? 'lost' : r.ok ? 'kept' : 'refused'
       if (!here()) return end
-      if (r?.ok) r.draw?.()
-      else live.current.say(r?.reason ?? UNSAVED)
+      r?.draw?.()
+      if (!r?.ok) live.current.say(r?.reason ?? UNSAVED)
       return end
     })
     chain.current = run
     return run
   }, [])
-  const save = useCallback((d: TaskDoc, patch: Omit<MktWorkPatch, 'files'>) => (d.part ? saveMktSubtask(d.project, d.part, patch) : saveMktWork(d.project, d.stages[d.at].idx, patch)), [])
 
-  /** What is typed by then. */
-  const words = useCallback(async (d: TaskDoc) => {
-    const now = typing.current
-    if (empty(now)) return { ok: true as const }
+  /** What is typed and may be saved: all of it but where somebody else's words wait to be looked at. */
+  const free = useCallback((past: Clash = {}): Typed => {
+    const { vals, notes } = typing.current
+    const waits = { ...clashing.current, ...past }
+    return { vals: Object.fromEntries(Object.entries(vals).filter(([label]) => !(label in waits))), ...(notes !== undefined && !(NOTE in waits) ? { notes } : {}) }
+  }, [typing, clashing])
+
+  /** What is typed by then. A field somebody else wrote in is left out, and the rest saved without it. */
+  const words = useCallback(async (d: TaskDoc): Promise<Sent> => {
     const form = d.stages[d.at]?.form ?? []
-    const vals = Object.fromEntries(Object.entries(now.vals).map(([label, v]) => {
-      const table = form.find(f => f.type === 'Table' && f.label === label)
-      if (!table) return [label, typeof v === 'string' ? v.trim() || null : Array.isArray(v) && !v.length ? null : v]
-      const rows = filledRows(tableRows(v), table.rows?.length)
-      return [label, rows.length ? { rows } : null]
-    }))
-    const r = await save(d, { vals, ...(now.notes === undefined ? {} : { notes: now.notes }) })
-    if (!r.ok) return r
-    return {
-      ok: true as const,
-      draw: () => {
+    let met: Clash = {}
+    let reason = ''
+    const meet = () => { if (reason) putClash({ ...clashing.current, ...met }) }
+    for (;;) {
+      const now = free(met)
+      if (empty(now)) return reason ? { ok: false, reason, draw: meet } : { ok: true }
+      const vals = Object.fromEntries(Object.entries(now.vals).map(([label, v]) => [label, asSaved(form, label, v)]))
+      const all: [string, unknown][] = [...Object.entries(vals), ...(now.notes === undefined ? [] : [[NOTE, now.notes] as [string, unknown]])]
+      const stood = (label: string) => [began.current[label] ?? null, ...(sentOf.get(sentKey(d.key, label)) ?? [])]
+      const was = { vals: Object.fromEntries(Object.keys(vals).map(label => [label, stood(label)])), ...(now.notes === undefined ? {} : { notes: stood(NOTE).map(x => String(x ?? '')) }) }
+      // From here on it may stand there, unless it is refused.
+      const before = all.map(([label]) => [label, sentOf.get(sentKey(d.key, label)) ?? []] as const)
+      for (const [label, v] of all) sentOf.set(sentKey(d.key, label), [...(sentOf.get(sentKey(d.key, label)) ?? []), v].slice(-SENT))
+      const r = await by.current.save(d, d.stages[d.at].idx, { vals, ...(now.notes === undefined ? {} : { notes: now.notes }), was })
+      if (!r.ok) {
+        for (const [label, had] of before) sentOf.set(sentKey(d.key, label), had)
+        const more = Object.entries(r.clash ?? {}).filter(([label]) => all.some(([x]) => x === label))
+        if (!more.length) return { ok: false, reason: r.reason, draw: meet }
+        met = { ...met, ...Object.fromEntries(more) }
+        reason ||= r.reason
+        continue
+      }
+      const draw = () => {
+        meet()
         keep(d.key, r.at, now)
         putBase({ ...held.current, vals: withVals(held.current, now.vals), notes: now.notes ?? held.current.notes })
-        // What was typed on meanwhile stays, to be saved next.
+        // What was typed on meanwhile stays, to be saved next — begun from what stands there now.
         const { vals: more, notes } = typing.current
-        putTyped({ vals: Object.fromEntries(Object.entries(more).filter(([label, v]) => v !== now.vals[label])), ...(notes !== undefined && notes !== now.notes ? { notes } : {}) })
-      },
+        for (const [label, v] of all) began.current[label] = v
+        putTyped({ vals: Object.fromEntries(Object.entries(more).filter(([label, v]) => !(label in now.vals) || v !== now.vals[label])), ...(notes !== undefined && notes !== now.notes ? { notes } : {}) })
+      }
+      return reason ? { ok: false, reason, draw } : { ok: true, draw }
     }
-  }, [save, held, putBase, typing, putTyped])
+  }, [free, held, putBase, typing, putTyped, clashing, putClash])
 
   const flush = useCallback(async (): Promise<boolean> => {
     window.clearTimeout(timer.current)
     timer.current = 0
     const { refused } = out.current
     do {
-      if (!empty(typing.current)) void turn(words)
+      if (!empty(free())) void turn(words)
       await chain.current
-    } while (out.current.refused === refused && !empty(typing.current))
-    return out.current.refused === refused
-  }, [turn, words, typing])
+    } while (out.current.refused === refused && !empty(free()))
+    return out.current.refused === refused && empty(typing.current)
+  }, [turn, words, typing, free])
 
   const later = useCallback((atOnce: boolean) => {
     window.clearTimeout(timer.current)
@@ -194,24 +248,26 @@ export function useWork({ doc, at, onPage, say }: {
   }, [flush, typing])
 
   /** The whole list of files, changed from what it is by then; answered with the task, its files' sizes and who sent them. */
-  const keepFiles = useCallback((change: (was: Listed) => Listed) => turn(async d => {
-    const was = listOf(held.current)
-    const files = change(was)
-    if (files.length === was.length && files.every((f, i) => same(f, was[i]))) return { ok: true }
-    // The whole list: sent once more where an answer was lost, it is kept as it was, or kept now.
-    const r = await askTwice(() => (d.part ? saveMktSubtask(d.project, d.part, { files }) : saveMktStageFiles(d.project, d.stages[d.at].idx, files)))
-    if (!r.ok) return r
-    return {
-      ok: true,
-      draw: () => {
+  const keepFiles = useCallback((change: (was: Listed) => Listed) => {
+    const mine = live.current.hands
+    return turn(async (d): Promise<Sent> => {
+      const was = listOf(held.current)
+      const files = change(was)
+      if (files.length === was.length && files.every((f, i) => same(f, was[i]))) return { ok: true }
+      // The whole list: sent once more where an answer was lost, it is kept as it was, or kept now — and put together with what
+      // somebody else sent up or took off since this one was made.
+      const r = await askTwice(() => mine.files(d, d.stages[d.at].idx, files, was.map(({ path, field }) => ({ path, field }))))
+      if (!r.ok) return { ok: false, reason: r.reason }
+      const draw = () => {
         const now = (r.page && workIn(r.page, d)?.files)
           ?? files.map(f => held.current.files.find(x => same(x, f)) ?? { path: f.path, name: f.name, field: f.field, size: 0, mime: '', by: '', at: null })
         keep(d.key, r.at, { files: now })
         putBase({ ...held.current, files: now })
         if (r.page) live.current.onPage(r.page, r.at)
-      },
-    }
-  }), [turn, held, putBase])
+      }
+      return { ok: true, draw }
+    })
+  }, [turn, held, putBase])
 
   const send = useCallback(async (field: string | null, list: FileList | File[]) => {
     const { doc: d, say: tell } = live.current
@@ -244,21 +300,28 @@ export function useWork({ doc, at, onPage, say }: {
   }, [keepFiles, held])
 
   return useMemo<Work>(() => {
-    const put = (next: Typed, atOnce = false) => {
+    const put = (label: string, next: Typed, atOnce = false) => {
+      const { vals, notes } = typing.current
+      if (label === NOTE ? notes === undefined : !(label in vals)) {
+        began.current[label] = label === NOTE ? held.current.notes : asSaved(live.current.doc.stages[live.current.doc.at]?.form ?? [], label, held.current.vals[label])
+      }
+      by.current = live.current.hands
       putTyped(next)
       later(atOnce)
     }
     return {
       now: { ...base, vals: withVals(base, typed.vals), notes: typed.notes ?? base.notes, links: withLinks(base.links, linked) },
-      answer: (label, v, atOnce) => put({ ...typing.current, vals: { ...typing.current.vals, [label]: v } }, atOnce),
-      note: v => put({ ...typing.current, notes: v }),
+      answer: (label, v, atOnce) => put(label, { ...typing.current, vals: { ...typing.current.vals, [label]: v } }, atOnce),
+      note: v => put(NOTE, { ...typing.current, notes: v }),
       link: (url, on) => {
         const change = { url, on }
+        const mine = live.current.hands
         putLinked([...linking.current, change])
-        void turn(async d => {
-          const links = withLinks(held.current.links, [change])
-          const r = await save(d, { links })
-          return r.ok ? { ok: true, draw: () => { keep(d.key, r.at, { links }); putBase({ ...held.current, links }) } } : r
+        void turn(async (d): Promise<Sent> => {
+          const was = held.current.links
+          const links = withLinks(was, [change])
+          const r = await mine.save(d, d.stages[d.at].idx, { links, was: { links: was } })
+          return r.ok ? { ok: true, draw: () => { keep(d.key, r.at, { links }); putBase({ ...held.current, links }) } } : { ok: false, reason: r.reason }
         }).then(() => putLinked(linking.current.filter(x => x !== change)))
       },
       flush,
@@ -273,6 +336,22 @@ export function useWork({ doc, at, onPage, say }: {
       },
       drop: (field, path) => void keepFiles(was => was.filter(f => !same(f, { path, field }))),
       sending,
+      clash: Object.fromEntries(Object.entries(clash).map(([label, v]) => [label, asHeld(label, v)])),
+      settle: (label, theirs) => {
+        if (!(label in clashing.current)) return
+        const { [label]: there, ...others } = clashing.current
+        putClash(others)
+        began.current[label] = there
+        if (!theirs) return later(true)
+        const v = asHeld(label, there)
+        const { vals, notes } = typing.current
+        if (label === NOTE) {
+          putBase({ ...held.current, notes: String(v ?? '') })
+          return putTyped({ vals })
+        }
+        putBase({ ...held.current, vals: withVals(held.current, { [label]: v }) })
+        putTyped({ vals: Object.fromEntries(Object.entries(vals).filter(([x]) => x !== label)), ...(notes === undefined ? {} : { notes }) })
+      },
     }
-  }, [base, typed, linked, sending, flush, send, keepFiles, later, save, turn, held, typing, linking, putBase, putTyped, putLinked])
+  }, [base, typed, linked, clash, sending, flush, send, keepFiles, later, turn, held, typing, linking, clashing, putBase, putTyped, putLinked, putClash])
 }

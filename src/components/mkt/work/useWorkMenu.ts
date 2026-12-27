@@ -153,7 +153,7 @@ export function useWorkMenu({ rows: sent, mates, camps, minutes = NO_MINUTES, to
         name: 'Pass to', icon: 'user',
         do: next => next({
           label: 'Pass to', now: (on ? on.who : r.staff) ?? '', pick: v => pass(r, v, on),
-          items: mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: !!r.part && (!m.login || m.id === r.giver) })),
+          items: mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: !!r.part && m.id === r.giver })),
         }),
       })
     }

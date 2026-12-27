@@ -258,6 +258,8 @@ export interface MktTaskPage {
   me: string | null
   /** Who looks: their staff id (null off the roster), whether they manage (Marketing · Manage — ⇄ Reassign, Nudge). */
   viewer: { staff: string | null; manages: boolean }
+  /** A manager may say yes, or ask for changes, for whoever's yes it waits for (mkt_may_approve_for). */
+  approveFor: boolean
   team: MktPerson[]
   sub: MktSub | null
   project: TaskProject
@@ -361,6 +363,7 @@ export function taskFromRow(v: unknown): MktTaskPage | null {
       sections: rowsOf(p.sections).map(x => ({ id: str(x.id), emoji: str(x.emoji), title: str(x.title), stage: typeof x.stage === 'string' && x.stage ? x.stage : null })),
     },
     viewer: { staff: strOrNull(v.me), manages: v.manages === true },
+    approveFor: v.approveFor === true,
     stages,
     subtasks: rowsOf(v.subtasks).map(t => ({ ...subtaskFromRow(t), ask: formFromRow([t.ask])[0] ?? null, work: workFromRow(t.work) })),
     events: rowsOf(v.events).map(eventFromRow),
@@ -381,6 +384,8 @@ export interface TaskViewer {
   manage: boolean
   /** Marketing · Create — opens a project from this one (④-4c). */
   create?: boolean
+  /** Seen as somebody: read only — who, on Marketing's roster. */
+  as?: { name: string; staff: string | null } | null
 }
 
 /** A project may be opened from it (④-4c — answer 23): anything but a series' pattern — its runs are the work. */
@@ -579,6 +584,8 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     case 'accepted': return `${e.actor} accepted Stage ${n} · ${stage}`
     // Accept, then Start (2026-12-26).
     case 'started': return `${e.actor} started Stage ${n} · ${stage}`
+    // Typed by a manager for whoever has it (2026-12-27): once a round, the words are not its person's.
+    case 'filled in': return e.data?.subtask ? `${e.actor} filled in "${subTitle(e)}"` : `${e.actor} filled in ${stage}`
     case 'picked': return `${e.actor} picked ${e.fromTo ?? '—'} for ${stage}`
     case 'submitted': return `${e.actor} submitted ${stage}${v} → ${e.fromTo ?? '—'}`
     case 'completed': return `${e.actor} completed ${stage}`

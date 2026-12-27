@@ -6,6 +6,7 @@
 import { addDays, addMonths, mondayOf, MONTH_NAMES, shortDay, WEEKDAYS, weekdayOf, type StageAt } from './board'
 import { PIC_ID } from './flow'
 import { standOf, type Lane, type Stand } from './stand'
+import { whyNot } from './why'
 import { stampWords, type WorkRow } from './work-list'
 import { officeDay } from '../office-time'
 
@@ -50,6 +51,8 @@ export interface SpaceTask {
   lane: Lane
   /** Who has to say yes now (staff ids, 'pic'), and at which level; none while somebody works on it. */
   waits: string[]
+  /** All of them have to, not one of them. */
+  every?: true
   level: number
   /** Which version of the stage it is: one more each time it is handed in. */
   ver: number
@@ -383,6 +386,19 @@ export function actOf(t: SpaceTask, lane: SpaceLane): SpaceCard['act'] {
   return { kind: 'open', says: 'Continue', more: t.lane === 'back' ? undefined : [t.missing.length ? `Fill in ${t.missing.join(', ')}` : '', out].filter(Boolean).join(' · ') || undefined }
 }
 
+/** Whose hands it is in now, by their staff ids: whoever does it, or whoever's yes it waits for — the PIC's is on their link. */
+export const inHandsOf = (t: SpaceTask): string[] => (t.done ? [] : t.waits.length ? t.waits.filter(x => x !== PIC_ID) : [t.stages[t.at]?.who].filter((x): x is string => !!x))
+
+/** Why a card has no button for whoever looks: what it waits for (why.ts). `as`: seen as somebody, where they would have one. */
+export function whyOf(t: SpaceTask, faces: Faces, login: (id: string) => boolean, as: string | null = null): string {
+  if (t.done) return ''
+  const has = t.waits.length ? t.waits : [t.stages[t.at]?.who ?? '']
+  return whyNot({
+    as, next: t.waits.length ? 'yes' : t.lane === 'new' ? 'accept' : t.lane === 'todo' ? 'start' : 'work', every: t.every,
+    who: has.filter(Boolean).map(id => (id === PIC_ID ? { name: `${faces(id, t).name} (PIC)`, login: true } : { name: faces(id, t).name, login: login(id) })),
+  })
+}
+
 /** The last nudge, when it is about whoever has it now. */
 const rung = (t: SpaceTask) => (t.nudge && ms(t.nudge.at) >= ms(t.waits.length ? t.sent : t.came) ? t.nudge : null)
 const HOUR = 36e5
@@ -501,7 +517,7 @@ export function stepOn(t: SpaceTask, what: SpaceStep, me: string, at: string, pi
   // A sub-task goes to whoever gave it, for their yes.
   if (next.review) return { ...had, stages, at: t.at + 1, lane: 'ok', waits: next.who ? [next.who] : [], level: 0, sent: at }
   return {
-    ...had, row: { ...t.row, idx: t.row.idx + 1, staff: next.who }, stages, at: t.at + 1, ver: 0, level: 0, came: at, sent: null,
+    ...had, every: undefined, row: { ...t.row, idx: t.row.idx + 1, staff: next.who }, stages, at: t.at + 1, ver: 0, level: 0, came: at, sent: null,
     // The same person's next stage begins at once; what it asks for is not known yet.
     ...(next.who === me ? { lane: 'way' as const, missing: ['…'] } : { lane: 'new' as const }),
   }

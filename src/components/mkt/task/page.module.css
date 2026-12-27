@@ -186,6 +186,8 @@
 .foot { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: 10px; }
 .foot > i { flex: 1; }
 .foot svg { width: 16px; height: 16px; }
+/* Why whoever looks has no button on it. */
+.says { min-width: 0; color: rgb(var(--mv-grey)); overflow-wrap: anywhere; }
 .now :is(.ans, .plain) { background: rgb(var(--mv-sheet)); }
 .now .plain:hover { background: rgb(var(--mv-white) / .6); }
 .now .go:disabled { opacity: .35; }
@@ -211,6 +213,13 @@
 textarea.ans, input.ans { color: rgb(var(--mv-ink)); }
 textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: content; }
 .ans::placeholder { color: rgb(var(--mv-black) / .42); opacity: 1; }
+/* What somebody else wrote in the same field meanwhile, beside one's own: one of the two is kept. */
+.theirs {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 8px; margin-top: 6px; padding: 10px 10px 10px 14px; border-radius: 10px;
+  background: color-mix(in srgb, var(--mv-wait) 12%, rgb(var(--mv-sheet)));
+}
+.theirs > b { grid-column: 1 / -1; font-size: var(--mv-s); font-weight: 600; color: var(--mv-wait); }
+.theirs > p { max-height: 160px; overflow: hidden auto; white-space: pre-line; overflow-wrap: anywhere; }
 .box { display: flex; align-items: center; gap: 8px; }
 .box > svg { width: 16px; height: 16px; }
 .box > :is(span, a) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -309,6 +318,8 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
   .sub > .by > time { grid-area: 1 / 2; }
   .foot { flex-wrap: wrap; }
   .foot > i { flex: 1 0 0; }
+  .theirs { grid-template-columns: auto auto minmax(0, 1fr); }
+  .theirs > p { grid-column: 1 / -1; }
   .over { flex: 1; }
   .over + small { display: none; }
   .run { grid-template-columns: minmax(0, 1fr) auto; padding-block: 8px; }

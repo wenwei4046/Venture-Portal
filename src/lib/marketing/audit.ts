@@ -68,7 +68,7 @@ const ACTION: Record<string, string> = {
   'option added': 'Option added', attached: 'Attached from the Library', detached: 'Taken off the task',
   'work started': 'Work started', 'not made': 'Not made', planned: 'Plan saved', replanned: 'Plan changed before it opened', 'plan changed': 'Plan changed',
   reassigned: 'Reassigned', replaced: 'Replaced', moved: 'Due day moved', 'moved back': 'Due day put back',
-  started: 'Started', 'subtask accepted': 'Subtask accepted', 'subtask reassigned': 'Subtask reassigned', 'subtask moved': 'Subtask due day moved',
+  started: 'Started', 'filled in': 'Filled in', 'subtask accepted': 'Subtask accepted', 'subtask reassigned': 'Subtask reassigned', 'subtask moved': 'Subtask due day moved',
   subtask: 'Subtask created', delivered: 'Delivered', 'delivery returned': 'Delivery returned', 'delivery approved': 'Delivery approved',
   'subtask removed': 'Subtask taken back',
   'amount set': 'Amount set', 'billing confirmed': 'Billing confirmed', 'billing withdrawn': 'Billing withdrawn', stopped: 'Stopped',
@@ -91,7 +91,7 @@ const TONE: Record<string, AuditTone> = {
   'billing withdrawn': 'amber', stopped: 'amber',
 }
 /** A subtask's lines: the version is the subtask's own ("Subtitles BM + EN v2"), not its stage's. */
-const OF_SUBTASK = new Set(['subtask', 'subtask accepted', 'subtask reassigned', 'subtask moved', 'delivered', 'delivery returned', 'delivery approved', 'subtask removed'])
+const OF_SUBTASK = new Set(['subtask', 'subtask accepted', 'subtask reassigned', 'subtask moved', 'delivered', 'delivery returned', 'delivery approved', 'subtask removed', 'filled in'])
 /** A product project's actions whose reason is a name or a minutes' title — their own columns, not Reason. */
 const TO_PIC = new Set(['link sent', 'resent'])
 const OF_MINUTES = new Set(['signed', 'minutes completed', 'pic approved'])
@@ -163,15 +163,16 @@ export const AUDIT_GROUPS: readonly { key: AuditGroup; title: string }[] = [
 export type AuditFilter = Record<AuditGroup, string[]>
 export const NO_AUDIT_FILTER: AuditFilter = { person: [], action: [], stage: [] }
 
-const valueOf = (r: AuditRow, g: AuditGroup) => (g === 'person' ? r.actor : g === 'action' ? r.action : r.stage)
+/** What a record goes by: pressed for somebody ("Rachel for Aina" — mkt_actor), it is found under both of them. */
+const valuesOf = (r: AuditRow, g: AuditGroup): string[] => (g === 'person' ? r.actor.split(' for ') : [g === 'action' ? r.action : r.stage])
 
-export const passesAudit = (r: AuditRow, f: AuditFilter) => AUDIT_GROUPS.every(({ key }) => !f[key].length || f[key].includes(valueOf(r, key)))
+export const passesAudit = (r: AuditRow, f: AuditFilter) => AUDIT_GROUPS.every(({ key }) => !f[key].length || valuesOf(r, key).some(v => f[key].includes(v)))
 
 /** Each group's values as the log first names them, with how many records carry each (of the whole log). */
 export function auditGroups(rows: readonly AuditRow[], f: AuditFilter): { key: AuditGroup; title: string; opts: { value: string; n: number; on: boolean }[] }[] {
   return AUDIT_GROUPS.map(({ key, title }) => {
     const counts = new Map<string, number>()
-    for (const r of rows) counts.set(valueOf(r, key), (counts.get(valueOf(r, key)) ?? 0) + 1)
+    for (const v of rows.flatMap(r => valuesOf(r, key))) counts.set(v, (counts.get(v) ?? 0) + 1)
     return { key, title: `By ${title.toLowerCase()}`, opts: [...counts].map(([value, n]) => ({ value, n, on: f[key].includes(value) })) }
   })
 }

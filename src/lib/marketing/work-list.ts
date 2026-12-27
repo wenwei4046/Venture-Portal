@@ -84,7 +84,7 @@ export interface MktMate {
   hue: number
   /** How many tasks they have in hand. */
   load: number
-  /** Without a login nobody can be given a sub-task. */
+  /** Without one they press nothing themselves — a manager does for them — and nobody can nudge them. */
   login: boolean
 }
 
