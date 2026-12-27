@@ -16,7 +16,8 @@
 --   2. THE SAME OF WHAT IS IN HAND: a job that came to whoever has it with its day over says on which day (`given`), one
 --      handed in before it was theirs that it was (`idle`): neither is late by them. And every job, since when it is theirs.
 --   3. AND OF A YES: whoever took over an approval has it since then (`took`) — on the page, and in how long they take to
---      answer. Of several each has their own wait. Whoever is named has waited all along, whatever stage they get besides.
+--      answer. Of several each has their own wait. Whoever is named has had it all along, whatever stage they get besides;
+--      and so has whoever it comes back to while it still waits.
 --   4. THE LOG KEEPS WHO. A stage, a sub-task or an approval passed on kept two first names; now also from whom, to whom, how
 --      it stood and when it was due (mkt_events.data). Replace Person kept them in its record already (mkt_replacements).
 --      A hand-over logged before this without them is read by who had handed the stage in, as it was.
@@ -63,13 +64,17 @@ $q$PERFORM public.mkt_log(v_p.id, 'reassigned', v_s.idx, v_s.name, v_from || ' �
 $q$PERFORM public.mkt_log(v_p.id, 'reassigned', v_s.idx, v_s.name, v_from || ' → ' || v_to, v_reason,
             p_data => jsonb_build_object('from', v_s.owner_staff, 'to', p_staff, 'status', v_s.status, 'due', v_s.due_on));$q$);
 
+-- A plan gives the stages still to come new days before it says who has them: the day it had, and the one it is given `with`.
+SELECT pg_temp.swap_check('public.mkt_deliverable_plan(uuid, jsonb)',
+$q$'was', v_s.owner_staff, 'owner', v_owner,$q$,
+$q$'was', v_s.owner_staff, 'due', v_s.due_on, 'owner', v_owner,$q$);
 SELECT pg_temp.swap_check('public.mkt_deliverable_plan(uuid, jsonb)',
 $q$|| coalesce(public.mkt_staff_name((v_st ->> 'owner')::uuid), 'Picked by the stage before'),
                 v_st ->> 'reason');$q$,
 $q$|| coalesce(public.mkt_staff_name((v_st ->> 'owner')::uuid), 'Picked by the stage before'),
                 v_st ->> 'reason',
-                p_data => jsonb_build_object('from', v_st ->> 'was', 'to', v_st ->> 'owner', 'status', v_st ->> 'status',
-                                             'due', (SELECT s.due_on FROM public.mkt_stages s WHERE s.project_id = v_p.id AND s.idx = i)));$q$);
+                p_data => jsonb_strip_nulls(jsonb_build_object('from', v_st ->> 'was', 'to', v_st ->> 'owner', 'status', v_st ->> 'status', 'due', v_st ->> 'due',
+                            'with', (SELECT nullif(s.due_on::text, v_st ->> 'due') FROM public.mkt_stages s WHERE s.project_id = v_p.id AND s.idx = i))));$q$);
 
 SELECT pg_temp.swap_check('public.mkt_subtask_change(uuid, uuid, date, date)',
 $q$public.mkt_staff_name(v_t.assignee) || ' → ' || public.mkt_staff_name(p_staff), p_data => v_data);$q$,
@@ -93,15 +98,16 @@ $q$-- Every time a stage went on to somebody else: from there on it is theirs. `
     ),$q$,
 $q$-- Every time a stage (role owner), a sub-task or an approval (appr) went on to somebody else: from there on it is theirs.
     -- From whom (`was`) and to whom, how it stood and when it was due, the log keeps, or Replace Person's record — a sub-task's
-    -- lines there stand in the order of the log's. `due`: the day for whoever had it — one moved on the same day, before it was
-    -- passed on, was moved for whoever got it; `with_due`: the day it was given with.
+    -- lines there stand in the order of the log's. `due`: the day for whoever had it — one moved while they had it, on the day it
+    -- was passed on, was moved for whoever got it, unless it was over by then too; `with_due`: the day it was given with.
     given AS MATERIALIZED (
       SELECT e.id, e.project_id, e.stage_idx, e.at, e.role,
              CASE WHEN e.role = 'subtask' THEN coalesce(CASE WHEN e.action = 'replaced' THEN split_part(o.v ->> 'key', ':', 2) ELSE e.data ->> 'subtask' END, '-') END AS part,
              coalesce(e.data ->> 'from', r.from_staff::text) AS was, coalesce(e.data ->> 'to', r.to_staff::text) AS who,
-             coalesce(e.data ->> 'status', o.v ->> 'status') AS status, coalesce(d.due0, e.data ->> 'due', o.v ->> 'due')::date AS due,
-             coalesce(e.data ->> 'due', o.v ->> 'due')::date AS with_due
-        FROM (SELECT e.*, k.role, count(*) FILTER (WHERE k.role = 'subtask') OVER (PARTITION BY e.data ->> 'rec' ORDER BY e.id) AS nth
+             coalesce(e.data ->> 'status', o.v ->> 'status') AS status,
+             CASE WHEN n.due < (e.at AT TIME ZONE 'Asia/Kuala_Lumpur' + interval '6 hours')::date THEN n.due ELSE coalesce(d.due0, n.due) END AS due, coalesce((e.data ->> 'with')::date, n.due) AS with_due
+        FROM (SELECT e.*, k.role, count(*) FILTER (WHERE k.role = 'subtask') OVER (PARTITION BY e.data ->> 'rec' ORDER BY e.id) AS nth,
+                     coalesce(lag(e.id) OVER (PARTITION BY e.project_id, e.stage_idx, k.role ORDER BY e.id), 0) AS before
                 FROM public.mkt_events e
                 CROSS JOIN LATERAL (SELECT CASE e.action WHEN 'reassigned' THEN 'owner' WHEN 'subtask reassigned' THEN 'subtask' ELSE e.data ->> 'role' END AS role) k
                WHERE e.action IN ('reassigned', 'subtask reassigned') OR (e.action = 'replaced' AND e.data ->> 'role' IN ('owner', 'subtask', 'appr'))) e
@@ -109,8 +115,9 @@ $q$-- Every time a stage (role owner), a sub-task or an approval (appr) went on 
         LEFT JOIN LATERAL (SELECT x.v, row_number() OVER (ORDER BY x.o) AS nth FROM jsonb_array_elements(r.done) WITH ORDINALITY AS x(v, o)
                             WHERE CASE WHEN e.role = 'subtask' THEN x.v ->> 'key' LIKE 'sub:%' ELSE x.v ->> 'key' = 'st:' || e.project_id || ':' || e.stage_idx || ':owner' END) o
           ON o.nth = CASE WHEN e.role = 'subtask' THEN e.nth ELSE 1 END
-        LEFT JOIN LATERAL (SELECT x.v ->> 'due0' AS due0 FROM public.mkt_events b, jsonb_array_elements(b.data -> 'stages') AS x(v)
-                            WHERE e.role = 'owner' AND b.project_id = e.project_id AND b.action = 'moved' AND b.id < e.id
+        CROSS JOIN LATERAL (SELECT coalesce(e.data ->> 'due', o.v ->> 'due')::date AS due) n
+        LEFT JOIN LATERAL (SELECT (x.v ->> 'due0')::date AS due0 FROM public.mkt_events b, jsonb_array_elements(b.data -> 'stages') AS x(v)
+                            WHERE e.role = 'owner' AND b.project_id = e.project_id AND b.action = 'moved' AND b.id > e.before AND b.id < e.id
                               AND b.at >= date_trunc('day', e.at AT TIME ZONE 'Asia/Kuala_Lumpur') AT TIME ZONE 'Asia/Kuala_Lumpur'
                               AND (x.v ->> 'idx')::integer = e.stage_idx
                             ORDER BY b.id LIMIT 1) d ON true
@@ -168,9 +175,10 @@ $q$-- Every time a stage (role owner), a sub-task or an approval (appr) went on 
     ),
     -- Whoever has a yes to give that was somebody else's before: since when. An approver; and a stage's person, whose yes it is
     -- to what its sub-tasks deliver and, where the approval is the next one's to give and they are not named in it besides, to
-    -- the stage before it.
+    -- the stage before it. `lost`: when it had been taken from them before — while it waited, it only came back.
     took AS MATERIALIZED (
-      SELECT g.project_id, g.stage_idx - v.back AS stage_idx, v.kind, g.who, g.at
+      SELECT g.project_id, g.stage_idx - v.back AS stage_idx, v.kind, g.who, g.at,
+             (SELECT max(e.at) FROM given e WHERE e.project_id = g.project_id AND e.stage_idx = g.stage_idx AND e.role = g.role AND e.was = g.who AND e.id < g.id) AS lost
         FROM given g JOIN (VALUES ('appr', 'stage', 0), ('owner', 'part', 0), ('owner', 'stage', 1)) AS v(role, kind, back) ON v.role = g.role
        WHERE v.back = 0 OR (SELECT bool_or(l.v -> 'ids' ? 'next') AND NOT bool_or(l.v -> 'ids' ? g.who)
                               FROM public.mkt_stages s, jsonb_array_elements(public.mkt_levels_norm(s.appr)) AS l(v) WHERE s.project_id = g.project_id AND s.idx = g.stage_idx - 1)
@@ -287,8 +295,8 @@ $q$r.entered_at AS came, r.waits, r.pic_name,
         FROM running r WHERE r.now$q$,
 $q$greatest(r.entered_at, u.lately) AS came, r.waits, r.pic_name, b.at AS since, u.came AS own, r.status = 'review' AND u.turn > 0 AND u.sent IS NULL AS idle,
              (SELECT jsonb_object_agg(k.who, k.at) FROM (
-               SELECT o.who, max(o.at) AS at FROM took o WHERE o.project_id = r.id AND o.stage_idx = r.idx AND o.kind = 'stage' AND o.who = ANY (r.waits) GROUP BY o.who) k
-               WHERE k.at > b.at) AS took
+               SELECT o.who, max(o.at) AS at FROM took o
+                WHERE o.project_id = r.id AND o.stage_idx = r.idx AND o.kind = 'stage' AND o.who = ANY (r.waits) AND o.at > b.at AND coalesce(o.lost <= b.at, true) GROUP BY o.who) k) AS took
         FROM running r
         LEFT JOIN turns u ON u.project_id = r.id AND u.idx = r.idx AND u.part IS NULL AND u.until IS NULL
         CROSS JOIN LATERAL (SELECT CASE WHEN r.status = 'review' THEN coalesce((
@@ -304,11 +312,13 @@ $q$greatest(t.created_at, u.lately),$q$);
 SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
 $q$CASE WHEN t.status = 'ready' THEN coalesce((t.delivery ->> 'at')::timestamptz, t.updated_at) END
         FROM running r JOIN public.mkt_subtasks t ON t.project_id = r.id AND t.stage_idx = r.idx$q$,
-$q$CASE WHEN t.status = 'ready' THEN greatest(coalesce((t.delivery ->> 'at')::timestamptz, t.updated_at), (
-               SELECT max(o.at) FROM took o WHERE o.project_id = r.id AND o.stage_idx = r.idx AND o.kind = 'part' AND o.who = r.owner_staff::text)) END,
+$q$CASE WHEN t.status = 'ready' THEN greatest(b.at, (
+               SELECT max(o.at) FROM took o
+                WHERE o.project_id = r.id AND o.stage_idx = r.idx AND o.kind = 'part' AND o.who = r.owner_staff::text AND coalesce(o.lost <= b.at, true))) END,
              u.came, t.status = 'ready' AND u.turn > 0 AND u.sent IS NULL, NULL
         FROM running r JOIN public.mkt_subtasks t ON t.project_id = r.id AND t.stage_idx = r.idx
-        LEFT JOIN turns u ON u.project_id = r.id AND u.part = t.id::text AND u.until IS NULL$q$);
+        LEFT JOIN turns u ON u.project_id = r.id AND u.part = t.id::text AND u.until IS NULL
+        CROSS JOIN LATERAL (SELECT coalesce((t.delivery ->> 'at')::timestamptz, t.updated_at) AS at) b$q$);
 SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
 $q$'since', h.since,
                                            -- The working days its person has left for it after today.$q$,
@@ -343,7 +353,7 @@ $q$round(sum(public.mkt_office_hours(greatest(s.since, k.at), s.at, v_shut)), 2)
                                      FROM said s LEFT JOIN team t ON t.user_id = s.actor_user
                                      -- …or since it was theirs to give.
                                      LEFT JOIN LATERAL (SELECT max(o.at) AS at FROM took o WHERE o.project_id = s.project_id AND o.stage_idx = s.stage_idx
-                                                           AND o.kind = s.kind AND o.who = t.staff_id::text AND o.at <= s.at) k ON true$q$);
+                                                           AND o.kind = s.kind AND o.who = t.staff_id::text AND o.at <= s.at AND coalesce(o.lost <= s.since, true)) k ON true$q$);
 
 NOTIFY pgrst, 'reload schema';
 

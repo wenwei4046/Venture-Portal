@@ -279,6 +279,11 @@ await plan(S.siti, S.ali, { reasons: { 0: 'Mei is away' } })
 r = await wide()
 check([await lastOf(deliv, 'reassigned'), kept2(r, deliv), jobOf(r, deliv.track).given], [{ idx: 0, data: { from: S.mei, to: S.siti, status: 'todo', due: plannedDue } }, [[S.mei, true, false]], today],
   'changed hands on its plan: the same, though nothing in its log says that it opened')
+// A stage still to come gets new days from the plan: the log keeps the one it had, and the one it was given with.
+const captionDue = await dueOf(deliv, 1)
+await act(U.josiah, `SELECT public.mkt_stage_move($1, 1, $2::date, $3::date)`, [deliv.id, plus(today, 5), captionDue], MANAGER)
+await plan(S.siti, S.mei, { reasons: { 1: 'Ali is away' } })
+check([(await lastOf(deliv, 'reassigned')), await dueOf(deliv, 1)], [{ idx: 1, data: { from: S.ali, to: S.mei, status: 'planned', due: plus(today, 5), with: captionDue } }, captionDue], 'a plan that gives it another day')
 // An approval, and a sub-task.
 const yesTo = await quick('Labels', [['Design', S.mei, 2, [S.josiah]]])
 await hand(yesTo, U.mei)
@@ -492,6 +497,10 @@ const cases = [
     [[S.kai, '18', 3, true, 'passed'], [S.siti, '22', 0, true]]],
   ['…moved twice that morning: the day it began with', '2026-12-22', '2026-12-22', [moved2('2026-12-18 09:00', '2026-12-15', '2026-12-21'), moved2('2026-12-18 09:50', '2026-12-21', '2026-12-22'), given('2026-12-18 10:00', S.kai, S.siti, '2026-12-22')],
     [[S.kai, '18', 3, true, 'passed'], [S.siti, '22', 0, true]]],
+  ['…moved to that very day, and that was over as well: his, by a day', '2026-12-18', '2026-12-21', [moved2('2026-12-18 09:00', '2026-12-16', '2026-12-18'), given('2026-12-18 18:30', S.kai, S.siti, '2026-12-18')],
+    [[S.kai, '18', 1, true, 'passed'], [S.siti, '21', 0, false]]],
+  ['…moved before he had it, that same morning: his day is the new one', '2026-12-22', '2026-12-22', [given('2026-12-18 09:00', S.siti, S.josiah, '2026-12-18'), moved2('2026-12-18 09:05', '2026-12-18', '2026-12-22'), given('2026-12-18 14:00', S.josiah, S.kai, '2026-12-22'),
+    given('2026-12-18 18:30', S.kai, S.siti, '2026-12-22')], [[S.siti, '22', 0, true]]],
   ['a day moved for him, the day before: he was not late', '2026-12-22', '2026-12-22', [moved2('2026-12-17 17:00', '2026-12-15', '2026-12-22'), given('2026-12-18 10:00', S.kai, S.siti, '2026-12-22')], [[S.siti, '22', 0, true]]],
   ['another stage’s day moved is no new day', '2026-12-15', '2026-12-21', [moved2('2026-12-18 09:50', '2026-12-10', '2026-12-22', 1), given('2026-12-18 10:00', S.kai, S.siti, '2026-12-15')], [[S.kai, '18', 3, true, 'passed'], [S.siti, '21', 0, false]]],
   ['passed on in good time: he has nothing to answer for, it is hers', '2026-12-22', '2026-12-23', [given('2026-12-18 10:00', S.kai, S.siti, '2026-12-22')], [[S.siti, '23', 1, true]]],
@@ -539,6 +548,8 @@ for (const [what, due, done, list, want] of [
     [[S.mei, '18', 0, true, 'passed'], [S.siti, '21', 0, false]]],
   ['a day late when she handed it in: a day, not three', '2026-12-16', '2026-12-22', [sent('2026-12-17', U.mei), back('2026-12-18'), given('2026-12-21 10:00', S.mei, S.siti, '2026-12-16', 'changes')],
     [[S.mei, '21', 1, true, 'passed'], [S.siti, '22', 0, false]]],
+  ['back on the plan, and the plan gives it to somebody else with an earlier day: hers is the one she had', '2026-12-14', '2026-12-21',
+    [sent('2026-12-16', U.mei), ['reassigned', '2026-12-17 10:00', U.josiah, { from: S.mei, to: S.siti, status: 'planned', due: '2026-12-16', with: '2026-12-14' }]], [[S.mei, '17', 0, true, 'passed'], [S.siti, '21', 0, false]]],
   ['passed on while it waited, its day still to come: nor is he in time', '2026-12-18', '2026-12-18', [sent('2026-12-16', U.mei), given('2026-12-17 10:00', S.mei, S.siti, '2026-12-18', 'review')], [[S.mei, '17', 0, true, 'passed'], [S.siti, '18', 0, 'idle']]],
   ['passed on while it waited for a yes: whoever has it now had nothing to hand in', '2026-12-16', '2026-12-18', [sent('2026-12-16', U.mei), given('2026-12-17 10:00', S.mei, S.siti, '2026-12-16', 'review')], [[S.mei, '17', 0, true, 'passed'], [S.siti, '18', 0, 'idle']]],
   ['passed on while it waited, the wrong pick: hers, and in time, as she handed it in', '2026-12-16', '2026-12-18', [sent('2026-12-16', U.siti), given('2026-12-17 10:00', S.siti, S.mei, '2026-12-16', 'review'), given('2026-12-17 10:01', S.mei, S.siti, '2026-12-16', 'review')], [[S.siti, '18', 0, true]]],
@@ -738,10 +749,23 @@ for (const ok of [[[S.josiah]], [['next', S.josiah]], [[S.josiah], ['next']]]) {
 r = await now()
 check(named.map(wait), Array(3).fill([[S.josiah], '12-21T02:00', []]), 'an approver by name, who is given the next stage: no new wait')
 await lines(named[0].project, [['approved', '2026-12-24 12:00', U.josiah]])
+// The wrong approver picked, and put right a minute later: he has had it since Monday. Who got it on Tuesday and had it back on Thursday, since Tuesday; and
+// what is sent again meanwhile begins anew.
+const swapAt = (at, from, to) => took(at, { level: 1, from, to })
+const [undone, tuesday, anew] = [
+  await inHand([['Copy', S.siti, 2, '2026-12-28', { ...from21, ok: [[S.josiah]] }]], [sent('2026-12-21 10:00', U.siti), swapAt('2026-12-24 10:00', S.josiah, S.mei), swapAt('2026-12-24 10:01', S.mei, S.josiah)]),
+  await inHand([['Copy', S.siti, 2, '2026-12-28', { ...from21, ok: [[S.mei]] }]], [sent('2026-12-21 10:00', U.siti), swapAt('2026-12-22 10:00', S.josiah, S.mei), swapAt('2026-12-23 10:00', S.mei, S.ali), swapAt('2026-12-24 10:00', S.ali, S.mei)]),
+  await inHand([['Copy', S.siti, 2, '2026-12-28', { ...from21, ok: [[S.josiah]], sent: '2026-12-23 10:00', ver: 2 }]],
+    [sent('2026-12-21 10:00', U.siti), swapAt('2026-12-22 10:00', S.josiah, S.mei), back('2026-12-22 12:00'), sent('2026-12-23 10:00', U.siti), swapAt('2026-12-24 10:00', S.mei, S.josiah)]),
+]
+r = await now()
+check([undone, tuesday, anew].map(wait), [[[S.josiah], '12-21T02:00', []], [[S.mei], '12-21T02:00', [[S.mei, '12-22T02:00']]], [[S.josiah], '12-23T02:00', [[S.josiah, '12-24T02:00']]]],
+  'an approval that came back to whoever had it while it waited: no new wait')
+await lines(undone.project, [['approved', '2026-12-24 12:00', U.josiah]])
 await lines(yes.project, [['approved', '2026-12-24 12:00', U.mei]])
 await lines(pair.project, [['approved', '2026-12-24 12:00', U.josiah]])
 const thursday = async () => (await ask('2026-12-24', '2026-12-24', { co: 'HK' })).answers.map(a => [a.name, a.n, Number(a.hours)])
-check(await thursday(), [['Mei', 1, 2], ['SIA', 2, 52]], 'two hours of hers; who had it from the beginning took them all, 7, 8, 8 and 3: the other of two, and the one who got the next stage meanwhile')
+check(await thursday(), [['Mei', 1, 2], ['SIA', 3, 78]], 'two hours of hers; who had it from the beginning took them all, 7, 8, 8 and 3: the other of two, one who got the next stage meanwhile, and one it came back to')
 
 // A sub-task the same: its person's lateness, and the yes of whoever has its stage.
 const split = await inHand([['Edit', S.siti, 2, '2026-12-28', { came: '2026-12-24 10:00', begun: '2026-12-24 10:00' }]])
