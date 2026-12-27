@@ -503,7 +503,8 @@ $q$coalesce(p.price,
 $q$coalesce(p.price, public.mkt_product_pos_price(p));$q$);
 
 -- A product: once the POS reads from here there is no story of the POS's beside ours, and a home's yes is given here. With it: what
--- the POS asks for this very design (`asks`), what the tablets go by (`shown`), and whether its series was picked here (`placed`).
+-- the POS asks for this very design (`asks`), whether it has a story (`story`), what the tablets go by (`shown`), and whether its series
+-- was picked here (`placed`).
 SELECT pg_temp.swap_check('public.mkt_product_rows(uuid, text, text[], boolean)',
   $q$SELECT * FROM public.mkt_product_pos(p_keys) WHERE p_code = '2990'$q$, $q$SELECT * FROM public.mkt_product_pos(p_keys) WHERE p_code = '2990' AND NOT public.mkt_pos_reads()$q$);
 SELECT pg_temp.swap_check('public.mkt_product_rows(uuid, text, text[], boolean)',
@@ -530,7 +531,7 @@ SELECT pg_temp.swap_check('public.mkt_product_rows(uuid, text, text[], boolean)'
 SELECT pg_temp.swap_check('public.mkt_product_rows(uuid, text, text[], boolean)',
 $q$'live', x.live) || CASE WHEN p_whole THEN$q$,
 $q$'live', x.live)
-             || CASE WHEN x.typed THEN '{}'::jsonb ELSE jsonb_build_object('shown', x.shown, 'placed', x.placed) END
+             || CASE WHEN x.typed THEN '{}'::jsonb ELSE jsonb_build_object('shown', x.shown, 'placed', x.placed, 'story', x.items @? '$[*] ? (@.name like_regex "\\S" && @.t like_regex "\\S")') END
              || CASE WHEN p_whole THEN$q$);
 
 SELECT pg_temp.swap_check('public.mkt_product(text, text)',
@@ -591,7 +592,8 @@ $q$        v_r.published_at := now();
           v_r.out_by := 'pos';
         END IF;
         IF v_r.published IS DISTINCT FROM true OR v_r.out_by IS NULL OR v_r.out_series IS DISTINCT FROM v_r.series_id OR (v_tale AND NOT coalesce(v_r.out_story, false)) THEN
-          v_news := public.mkt_product_news(v_key, v_r.out_by IS NOT NULL, v_r.out_series, coalesce(v_r.out_story, false), v_r.series_id, v_tale);
+          -- A story taken off since is on no tablet any more.
+          v_news := public.mkt_product_news(v_key, v_r.out_by IS NOT NULL, v_r.out_series, v_tale AND coalesce(v_r.out_story, false), v_r.series_id, v_tale);
         END IF;
         v_r.out_series := v_r.series_id;
         v_r.out_story := v_tale;

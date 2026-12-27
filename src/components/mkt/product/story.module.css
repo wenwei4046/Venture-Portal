@@ -21,13 +21,6 @@
 .pane:is(:hover, :focus-within) { scrollbar-color: rgb(var(--mv-black) / .2) transparent; }
 .reading { min-height: 320px; }
 
-/* Somebody changed it in the POS: to be taken over, or left. */
-.theirs { display: flex; align-items: center; gap: 4px; min-height: 48px; margin: 0 4px 12px; padding: 0 6px 0 14px; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .045); }
-.theirs > span { flex: 1; min-width: 0; font-weight: 550; }
-.theirs small { margin-left: 8px; font-size: inherit; font-weight: 400; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
-.theirs > :is(button) { height: 36px; border-radius: 18px; }
-.theirs > .quiet { width: 36px; color: rgb(var(--mv-grey)); }
-
 /* ── What it is ── */
 .top { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: 0 14px; margin: 0 8px 14px 4px; }
 .top > .topPic { grid-row: 1 / 3; width: 76px; height: 76px; }
@@ -35,9 +28,6 @@
 .top > .topSeries > i { width: 14px; height: 14px; margin-right: 2px; }
 .topKindOnly { align-self: end; font-size: var(--mv-l); line-height: 32px; font-weight: 650; letter-spacing: -.014em; }
 .topPrice { align-self: end; line-height: 32px; font-weight: 550; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.topPrice input { width: 104px; height: 32px; padding: 0 10px; border-radius: 10px; text-align: right; background: rgb(var(--mv-black) / .045); }
-.topPrice input::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
-.topPrice input[aria-invalid='true'] { color: rgb(var(--mv-late)); }
 .topKind { grid-column: 2 / -1; align-self: start; display: flex; align-items: center; gap: 6px; line-height: 24px; color: rgb(var(--mv-grey)); }
 .topKind svg { width: 16px; height: 16px; }
 .topKind > * + .onOff { margin-left: 8px; }
@@ -230,7 +220,6 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 }
 @container mv (max-width: 640px) {
   .top > .topSeries { height: 44px; margin-block: -8px -4px; }
-  .topPrice input { height: 40px; }
   .itemRow { grid-template-columns: 40px minmax(0, 1fr) 18px 44px; gap: 0 10px; min-height: 60px; padding-right: 0; }
   .itemRow > .rowMore { width: 44px; height: 44px; }
   .in, .sides > .in, .homeIn > .in, .own > .in { min-height: 44px; }

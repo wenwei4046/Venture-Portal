@@ -80,8 +80,8 @@ export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onP
     { label: feed ? 'Off in the POS' : 'Off sale', title: feed ? 'Off in POS' : 'Off sale', rows: shown.filter(r => !r.on) },
   ].filter(g => g.rows.length)
   const seriesOf = (r: ProductRow) => series.find(x => x.id === r.series) ?? null
-  /** What somebody is to look at: a change made in the POS, or a series that the tablets do not show yet. */
-  const flag = (r: ProductRow) => (r.heard ? 'Changed in POS' : waits(r, series) ? 'Waits for Publish' : '')
+  /** Another series, or a first story, that the tablets do not show yet. */
+  const flag = (r: ProductRow) => (waits(r, series) ? 'Waits for Publish' : '')
 
   const clicks = useMenu(el => {
     const box = el.closest<HTMLElement>('[data-key]')

@@ -6,7 +6,7 @@ import { useEscape } from '@/components/hrv/overlay'
 import { copyText } from '@/lib/leads/clipboard'
 import { leftBehind, type LibFile } from '@/lib/marketing/library'
 import {
-  arrange, faceOf, factsOf, IS, isFilm, isOf, kindName, MAX_PHOTOS, onWords, priceOf, priceWords, productHref, sameWords, seriesPrice, shortSeries, stampOf, tabletWords, tooLow, twoOf, waits, wordFor,
+  arrange, faceOf, factsOf, IS, isFilm, isOf, kindName, MAX_PHOTOS, onWords, priceWords, productHref, sameWords, shownNow, tabletWords, toldIn, twoOf, waits, wordFor,
   type Brand, type Goal, type Laid, type NameGroup, type ProductDoc, type ProductRow, type Section, type Series, type Shot, type StoryItem,
 } from '@/lib/marketing/stories'
 import { moves, productFields, productPatch, rebaseProduct, standing, undone, withoutPhotos, type ProductFields } from '@/lib/marketing/story-edit'
@@ -23,7 +23,6 @@ import NameWindow from './NameWindow'
 import { Mark, Pic, seriesList, SeriesPick } from './parts'
 import { sendPhotos, shotsOf } from './photo'
 import PhotosTab from './PhotosTab'
-import PriceField from './PriceField'
 import SalesView from './SalesView'
 import SpecTab from './SpecTab'
 import StoryTab from './StoryTab'
@@ -35,7 +34,7 @@ import { calm, newId, opened, type Look, type Tab, type ViewAt } from './view'
 // One product (Marketing View v2, 2026-12-27 — note 15): at the left what is written of it — its story, its spec, its photos,
 // the homes it stands in —, at the right what customers see of it, letter by letter: the sales view, the full story, a phone,
 // and what an AI knows. Kept as it is typed. Published says it may be told; one of 2990's is on its tablets then, once the POS reads
-// its stories from here (round 2): beside Publish stands what they will show, and where the story is.
+// from here (round 2): beside Publish stands what they will show, and where it is. What it costs is the POS's to say.
 
 /** The Library's window: read the first time it is asked for. */
 const Pick = dynamic(() => import('../library/Pick'), { ssr: false })
@@ -228,14 +227,12 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
 
   // ── What is done with it as a whole ──
   const back = undone(now, edit.before, !!d.pos)
-  const low = tooLow(d, series)
-  /** Published, and in another series or at another price since: published again, that goes to the tablets. */
+  /** Published, and in another series or with its first story since: published again, that goes to the tablets. */
   const waiting = waits(d, all)
   const done = d.live && !waiting
   const publish = async () => {
-    if (low) return edit.tell(`${shortSeries(series!.name)} starts from RM ${series!.price!.toLocaleString('en-MY')}`)
-    // At the series and the price that stand here now, and at no other.
-    put(() => ({ live: true, said: d.typed ? '' : stampOf(d) }))
+    // In the series that stands here now, and in no other.
+    put(() => ({ live: true, said: d.typed ? null : shownNow(d) }))
     if (await edit.flush()) edit.tell(`${d.name} is published`)
     // Not taken: it stands as it did.
     else put((_, kept) => { const was = productFields(kept); return { live: was.live, said: was.said } })
@@ -251,8 +248,6 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   const wrote = (at: string) => officeTime(at).format('D MMM, HH:mm')
   /** One's own day needs no date. */
   const when = (at: string) => officeTime(at).format(officeDay(at).format('YYYY-MM-DD') === officeToday() ? 'HH:mm' : 'D MMM, HH:mm')
-  /** Changed in the POS after it began to read from here: taken over, or left, by whoever says so. */
-  const theirs = d.kept.find(k => k.pos && !k.left)
   // What is typed and not kept yet is on no tablet.
   const moving = useMemo(() => moves(productPatch(productFields(doc), now)), [doc, now])
   const words = tabletWords(moving && stands === 'on' ? { ...d, tablet: { is: 'way', at: '', quiet: false } } : d, all, when)
@@ -264,7 +259,6 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   const more = (): DropItem[] => [
     { name: 'Undo changes', icon: 'back', off: !Object.keys(back).length, do: () => { cut('Back to how it was', here => undone(here, edit.before, !!d.pos)); go({ at: '', sec: '', reading: false }) } },
     { name: 'Back to draft', icon: 'eyeoff', off: !d.live, do: () => cut(`${d.name} is a draft again`, () => ({ live: false })) },
-    ...(stands === 'other' ? [{ name: 'Send again', icon: 'again' as const, do: () => { put(() => ({ again: true })); edit.tell('Sent to the tablets again') } }] : []),
     ...(d.telling && d.pos ? [{ name: 'Use the POS’s story', icon: 'repeat' as const, note: officeDay(d.pos.at).format('D MMM'), do: () => retell('', 'The POS’s story is back') }] : []),
     ...(d.kept.length ? [{ name: 'Earlier stories', icon: 'clock' as const, way: 'next' as const, do: (next: (l: DropList) => void) => next(earlier()) }] : []),
     ...(d.typed ? [{ name: 'Name and kind', icon: 'pencil' as const, gap: true, do: () => setNaming(true) }, { name: 'Delete product', icon: 'trash' as const, do: onDelete }] : []),
@@ -297,25 +291,10 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
           <button type="button" className={`${f.round} ${s.eye}`} title="What customers see" aria-label="What customers see" onClick={() => go({ look: true, ...((box.current?.clientWidth ?? 0) <= NARROW && v.see !== 'ai' ? { see: 'phone' as const } : {}) })}><Icon name="eye" /></button>
         </div>
         <div className={`${f.sheet} ${s.pane}`} ref={pane}>
-          {theirs ? (
-            <div className={s.theirs} role="status">
-              <span>Changed in the POS<small>{when(theirs.at)}</small></span>
-              {can ? (
-                <>
-                  <button type="button" className={f.btn} onClick={() => retell(theirs.id, 'The POS’s change is taken over')}>Take it over</button>
-                  <button type="button" className={`${f.round} ${s.quiet}`} title="Leave it" aria-label="Leave it" onClick={() => put(() => ({ leave: theirs.id }))}><Icon name="x" /></button>
-                </>
-              ) : null}
-            </div>
-          ) : null}
           <div className={s.top}>
             <Pic shot={d.face} className={s.topPic} />
             {all.length ? <SeriesPick series={series} className={s.topSeries} onPick={can ? e => choose(e, seriesList(all, d.series, id => put(() => ({ series: id })))) : null} /> : <b className={s.topKindOnly}>{kindName(d.kind)}</b>}
-            <div className={s.topPrice}>
-              {!brand.priced ? null : series?.from && can
-                ? <PriceField price={d.price} asks={priceOf({ price: null, asks: d.asks }, series)} hint={seriesPrice(series).replace('RM ', '')} low={low} title={low ? seriesPrice(series) : undefined} onPrice={price => put(() => ({ price }), true)} />
-                : priceWords(d, series)}
-            </div>
+            <div className={s.topPrice}>{brand.priced ? priceWords(d, series) : null}</div>
             <div className={s.topKind}>
               {all.length ? <span>{kindName(d.kind)}</span> : null}
               {d.typed && can
@@ -349,7 +328,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
         </div>
         <div className={s.stage}>
           {v.see === 'sales' ? <SalesView d={later} series={series} brand={brand} v={v} go={go} onStory={() => go({ see: (box.current?.clientWidth ?? 0) <= NARROW ? 'phone' : 'page', reading: false })} />
-            : v.see === 'ai' ? <AiCard d={later} series={series} brand={brand} can={can} onGoal={lead} say={edit.tell} />
+            : v.see === 'ai' ? <AiCard d={later} series={toldIn(later, all)} brand={brand} can={can} onGoal={lead} say={edit.tell} />
               : <StoryView d={v.see === 'page' ? d : later} series={series} brand={brand} phone={v.see === 'phone'} sec={v.sec} onPick={pick} change={can ? sections : null} onTidy={() => { cut('Arranged again', () => ({ secs: null })); go({ sec: '' }) }} paper={paper} />}
         </div>
       </section>

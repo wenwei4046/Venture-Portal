@@ -58,11 +58,7 @@
 .carres .bandHead > .bandName { font: 500 30px/44px var(--font-pv-carres), system-ui, sans-serif; letter-spacing: -.02em; }
 .bandHead > .bandName:focus-visible { outline: 0; }
 .bandName::placeholder { color: var(--pv-soft); opacity: 1; }
-.bandPrice { flex: none; display: flex; align-items: baseline; gap: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.band .bandPrice > label { display: flex; align-items: baseline; }
-.bandPrice input { width: 78px; height: 32px; padding: 0 6px; border-radius: 10px; color: inherit; background: none; }
-.bandPrice input:is(:hover, :focus) { background: color-mix(in srgb, var(--pv-fg) 10%, transparent); }
-.bandPrice input::placeholder { color: var(--pv-soft); opacity: 1; }
+.bandPrice { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bandBtn { color: var(--pv-fg); background: color-mix(in srgb, var(--pv-fg) 10%, transparent); }
 .bandBtn:hover { background: color-mix(in srgb, var(--pv-fg) 17%, transparent); }
 .bandSave, .bandSave:hover { min-width: 78px; color: var(--pv-bg); background: var(--pv-fg); }
@@ -79,6 +75,7 @@
 .band textarea:focus-visible { outline: 0; }
 .band textarea::placeholder { color: var(--pv-soft); opacity: .92; }
 .bandText textarea { font-size: 15px; line-height: 25px; }
+.bandOther { font-size: var(--mv-s); line-height: 18px; color: var(--pv-soft); font-variant-numeric: tabular-nums; }
 .bandSide { display: grid; align-content: start; gap: 14px; }
 
 /* ── What kind, and how far ── */
@@ -102,7 +99,7 @@
 .card[data-dragged] { opacity: .5; }
 .card > .pic { width: 100%; aspect-ratio: 4 / 3; }
 .card:hover > .pic > img { transform: scale(1.035); }
-/* A change made in the POS, or one that waits for Publish. */
+/* What waits for Publish. */
 .flag { position: absolute; left: 16px; top: 16px; height: 24px; padding: 0 10px; border-radius: 12px; font-size: var(--mv-s); line-height: 24px; font-weight: 600; color: rgb(var(--mv-ink)); background: rgb(var(--mv-white) / .9); }
 .cardTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px 0; }
 .cardTop > .name { text-align: left; font-weight: 600; }
@@ -220,7 +217,6 @@
   .bandHead > .bandName, .carres .bandHead > .bandName { order: -2; flex: 1 0 calc(100% - 52px); font-size: 26px !important; }
   .bandHead > .bandRound { order: -1; }
   .bandPrice { flex: 1; }
-  .bandPrice input { width: 60px; height: 40px; }
   .bandSave:disabled { min-width: 0; padding: 0 6px; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .ghost { min-height: 180px; }

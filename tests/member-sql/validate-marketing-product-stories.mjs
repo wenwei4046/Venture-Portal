@@ -95,7 +95,7 @@ const [SIG, BEY, ATE] = all.series.map(s => s.id)
 check(all.series[1].text.startsWith('2990’s Beyond is a collection of designs that take one idea further; Be it a material'), true, 'in the owner’s own words')
 check(Object.keys(all.names).sort(), ['ACCESSORY', 'BEDFRAME', 'DINING', 'FABRIC_ACCESSORY', 'MATTRESS', 'SOFA'], 'the names its items are offered, by kind')
 check(all.names.SOFA.map(g => [g.name, g.items.length]), [['Introduction', 3], ['Movement', 5], ['Comfort', 3]], 'in their groups')
-check(row(all.rows, K.sofa), { key: K.sofa, name: '2392', kind: 'SOFA', on: true, typed: false, skus: 2, code: null, series: BEY, price: null, asks: null, rev: 0, told: true, live: true, shown: { by: 'pos', series: BEY, story: true }, placed: false, face: { url: `https://pos.example/media/${id(8001)}.jpg` } },
+check(row(all.rows, K.sofa), { key: K.sofa, name: '2392', kind: 'SOFA', on: true, typed: false, skus: 2, code: null, series: BEY, price: null, asks: null, rev: 0, told: true, live: true, shown: { by: 'pos', series: BEY, story: true }, placed: false, story: true, face: { url: `https://pos.example/media/${id(8001)}.jpg` } },
   'the one the POS tells a story of: published, in its series, with its picture')
 check([row(all.rows, K.aria).told, row(all.rows, K.aria).live, row(all.rows, K.aria).face, row(all.rows, K.aria).series], [false, false, null, null], 'nothing is known of the others yet')
 check(/cost|margin/i.test(JSON.stringify(await list('2990', true))), false, 'no cost and no margin, whoever reads')

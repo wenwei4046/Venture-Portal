@@ -10,7 +10,7 @@ import type { Book } from './useKept'
 // A product and a series as useKept.ts keeps them: how each is read, compared and sent.
 
 /** What is typed or sent up waits on the screen to be put right; a pick that is not taken goes back to what it was. */
-const TYPED: readonly string[] = ['name', 'items', 'secs', 'rows', 'price', 'photos', 'homes']
+const TYPED: readonly string[] = ['name', 'items', 'secs', 'rows', 'photos', 'homes']
 /** A pick, as it was; published goes with what it was published at. */
 const picked = (part: string, d: ProductDoc): Partial<ProductFields> => {
   const was = productFields(d)

@@ -6,15 +6,15 @@ import { providedSecret } from '@/lib/erp-sync/auth'
 import { keyMatchesHash, parseStoryDelivery } from '@/lib/pos-sync/stories'
 
 /**
- * POST /api/pos/v1/product-stories — the 2990 POS's product stories (2026-12-24, docs/pos-sync/contract.md).
+ * POST /api/pos/v1/product-stories — what the 2990 POS tells: its prices, and its product stories (2026-12-24, docs/pos-sync/contract.md).
  *
  * THE THIRD MACHINE SYSTEM (CLAUDE.md › Machine ingest), asked for by Loo: the POS's own database calls in through pg_net,
  * so there is no session and no Server Action. The same conditions as the ERP's: a static secret in `x-sync-secret`,
  * compared in constant time and failing closed when none is set, the service role for this feed's own functions alone, and
  * every delivery logged. Its key is its own — it opens nothing of the ERP's — and the portal keeps only the SHA-256 of it.
  *
- * Since 2026-12-27 the POS reads its stories from here (../stories): what it still pushes is taken in as before, and a story
- * somebody changed there meanwhile is kept on its product, for Marketing to take over or leave (`pos_stories_heard`).
+ * Since 2026-12-27 it can read its products from here (../products): from the moment it does, this is read for its prices alone, whatever
+ * else is in it (`pos_feed_heard`).
  *
  * 401 wrong key, 422 a delivery the portal cannot read, 500 a database fault, 503 no key set yet.
  */
@@ -46,20 +46,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: parsed.error }, { status: 422 })
   }
 
-  const { data, error } = await sb.rpc('pos_stories_heard', { p_batch: parsed.delivery })
+  const { data, error } = await sb.rpc('pos_feed_heard', { p_batch: parsed.delivery })
   if (error) {
     await sb.from('erp_sync_events').insert({ doc_no: FEED, status: 'error', message: error.message, snapshot_at: parsed.delivery.snapshotAt })
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 })
   }
   const result = (data ?? {}) as Record<string, unknown>
   const stale = result.outcome === 'stale'
+  const told = [
+    ...(result.stories === undefined ? [] : [`${String(result.stories)} product stories`]), ...(Number(result.retired) > 0 ? [`${String(result.retired)} gone`] : []),
+    ...(result.prices === undefined ? [] : [`prices ${result.prices === 'changed' ? 'changed' : 'as they were'}`]),
+  ]
   await sb.from('erp_sync_events').insert({
     doc_no: FEED,
     status: stale ? 'stale' : 'applied',
-    message: stale ? 'older stories than the ones held — nothing changed'
-      : `${String(result.stories)} product stories` + (Number(result.retired) > 0 ? `, ${String(result.retired)} gone` : '') +
-        (Array.isArray(result.changedThere) && result.changedThere.length ? `, changed in the POS: ${result.changedThere.join(', ')}` : '') +
-        (parsed.unreadable > 0 ? ` — ${parsed.unreadable} unreadable and skipped` : ''),
+    message: stale ? 'older than what is held — nothing changed' : told.join(', ') + (parsed.unreadable > 0 ? ` — ${parsed.unreadable} unreadable and skipped` : ''),
     snapshot_at: parsed.delivery.snapshotAt,
     payload: { result },
   })

@@ -3,8 +3,8 @@ import { join } from 'node:path'
 
 // The handoff's own products (docs/design_handoff_marketing_view_v2/design/Product.dc.html: 2990's models and Carres's as they
 // stood on 25 December, the one story told so far, the three series), answered as the database answers them — mkt_product_list()
-// and mkt_product(), mig 20261227110000 — so that a page drawn with them can be held against pictures 15a–15f and 18k. A
-// picture keeps the name of the design's own.
+// and mkt_product(), migs 20261227110000 and 20261227223000 — so that a page drawn with them can be held against pictures 15a–15f and
+// 18k. A picture keeps the name of the design's own.
 
 export type Row = Record<string, unknown>
 type Line = [id: string, name: string, code: string, cat: string, on: number, pic: string, skus: number, facts: [string, string][]]
@@ -59,7 +59,9 @@ const lineOf = (brand: '2990' | 'carres', l: Line): Row => {
   const told = brand === '2990' && l[1] === TOLD
   return {
     key: productKey(l[0]), name: l[1], kind: KINDS[l[3]] ?? 'OTHER', code: l[2] || null, on: l[4] === 1, typed: brand === 'carres', skus: brand === 'carres' ? 0 : l[6],
-    series: told ? SERIES_IDS.beyond : null, price: null, asks: told ? { series: SERIES_IDS.beyond, price: 3990 } : null, rev: brand === 'carres' ? 1 : 0, told, live: told,
+    series: told ? SERIES_IDS.beyond : null, price: null, asks: null, rev: brand === 'carres' ? 1 : 0, told, live: told,
+    // As the POS has it: nobody published it here yet.
+    ...(brand === 'carres' ? {} : { story: told, placed: false, shown: told ? { by: 'pos', series: SERIES_IDS.beyond, story: true } : null }),
   }
 }
 

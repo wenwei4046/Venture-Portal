@@ -6,6 +6,7 @@ import type { MarketingLedger } from '@/lib/marketing/pool-ledger'
 import type { MinutesDoc, ProductProjectPage } from '@/lib/marketing/project'
 import type { SpaceLane, SpaceTask, WeekRow } from '@/lib/marketing/space-lanes'
 import type { Stand } from '@/lib/marketing/stand'
+import type { ProductDoc } from '@/lib/marketing/stories'
 import type { SubProjectRow } from '@/lib/marketing/subsidiary'
 import type { MktTaskPage } from '@/lib/marketing/task'
 import type { TaskRow } from '@/lib/marketing/task-table'
@@ -873,8 +874,13 @@ const UNITS = { rm: 'RM', rm2: 'RM', pct: '%', x: 'times', n: null }
 
 const BRAND = choice('Whose products: 2990 Home\'s, Carres\'s, or both.', ['both', '2990', 'carres'], 'both')
 const stories = () => import('@/lib/marketing/stories')
-/** What *Published* means until the POS reads its stories from here. */
-const PUBLISHED_IS = 'Published: a customer may be told it. The POS\'s tablets show the story written in the POS.'
+const PUBLISHED_IS = 'Published: a customer may be told it.'
+/** Where what is published of a product of 2990's stands on the tablets of its POS. */
+const TABLETS = {
+  on: 'They show it.', way: 'It is on its way to them.', other: 'The POS could not take it.', leaving: 'It is taken back; they show it until the POS asks next.', off: 'It is turned off in the POS.', none: 'They show nothing of it.',
+  not_yet: 'They show what was written in the POS; it does not read from here yet.',
+}
+const onTablets = (d: ProductDoc) => (d.typed ? {} : { tablets: TABLETS[d.tablet ? d.tablet.is ?? 'none' : 'not_yet'] })
 
 /** What a customer may be told of a product, as the Product page's AI card has it: no cost, no margin, no fact kept from
  * customers, no home without its owner's yes. */
@@ -895,10 +901,10 @@ const PRODUCTS: readonly PortalTool[] = [
       search: text('Words in its name, its code, its story or its spec.'),
     },
     async run(a, ctx) {
-      const [{ readStories }, { BRANDS, IS, isOf, kindName, knownOf, priceWords, shortSeries, specsOf, told }] = await Promise.all([server(), stories()])
+      const [{ readStories }, { BRANDS, IS, isOf, kindName, knownOf, priceWords, shortSeries, specsOf, told, toldIn }] = await Promise.all([server(), stories()])
       const brands = BRANDS.filter(b => a.brand === 'both' || b.id === a.brand)
       const read = await Promise.all(brands.map(b => readStories(b.code)))
-      const all = read.flatMap(({ shop, docs }, i) => docs.map(d => ({ d, b: brands[i], s: shop.series.find(x => x.id === d.series) ?? null })))
+      const all = read.flatMap(({ shop, docs }, i) => docs.map(d => ({ d, b: brands[i], s: toldIn(d, shop.series) })))
       const kind = a.kind ? named(a.kind, [...new Set(all.map(x => x.d.kind))], k => [kindName(k)], 'kind of product') : null
       const none = !!a.series && /^(none|no series|non-series)$/i.test(a.series)
       const series = a.series && !none ? named(a.series, read.flatMap(r => r.shop.series), s => [shortSeries(s.name), s.name], 'series') : null
@@ -925,7 +931,7 @@ const PRODUCTS: readonly PortalTool[] = [
     may: reads,
     input: { product: needText('Its name or its code: 2392, Annsa, B1201F …'), brand: BRAND },
     async run(a, ctx) {
-      const [{ readProduct, readShop }, { BRANDS, IS, aiCard, isOf, kindName }] = await Promise.all([server(), stories()])
+      const [{ readProduct, readShop }, { BRANDS, IS, aiCard, isOf, kindName, toldIn }] = await Promise.all([server(), stories()])
       const brands = BRANDS.filter(b => a.brand === 'both' || b.id === a.brand)
       const read = (word: string) => Promise.all(brands.map(async b => ({ b, d: await readProduct(b.code, word) }))).then(l => l.flatMap(({ b, d }) => (d ? [{ b, d }] : [])))
       let found = await read(a.product)
@@ -938,8 +944,8 @@ const PRODUCTS: readonly PortalTool[] = [
       }
       if (found.length !== 1) throw new ToolProblem(found.length ? `Whose ${a.product}: ${found.map(x => x.b.name).join(' or ')}? Give brand.` : `There is no product ${a.product}. marketing_product_stories lists them.`)
       const [{ b, d }] = found
-      const series = d.series ? (await readShop(b.code)).series.find(s => s.id === d.series) ?? null : null
-      return { ...aiCard(d, series, b), story_stands: IS[isOf(d)].name, note: PUBLISHED_IS, ...onPortal(ctx, '/marketing/product', { brand: b.id, model: d.name }) }
+      const series = d.series || d.shown?.series ? toldIn(d, (await readShop(b.code)).series) : null
+      return { ...aiCard(d, series, b), story_stands: IS[isOf(d)].name, note: PUBLISHED_IS, ...onTablets(d), ...onPortal(ctx, '/marketing/product', { brand: b.id, model: d.name }) }
     },
   }),
   tool({
