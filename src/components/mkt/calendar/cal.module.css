@@ -343,8 +343,8 @@ b.tiny::first-letter { font-size: 13px; letter-spacing: 0; }
   .co { grid-template-columns: minmax(0, 1fr); margin-bottom: 12px; }
   .co > h2 { padding: 10px 0 8px 16px; }
   .board { display: block; }
-  .bar { justify-content: space-between; width: calc(100% - 4px); height: 40px; border-radius: 20px; }
-  .bar:is([data-before], [data-after]) { width: 100%; margin-inline: 0; border-radius: 20px; padding-left: 14px; }
+  .bar { justify-content: space-between; width: calc(100% - 4px); height: 44px; border-radius: 22px; }
+  .bar:is([data-before], [data-after]) { width: 100%; margin-inline: 0; border-radius: 22px; padding-left: 14px; }
   .item { height: 44px; }
   .item > time > small { display: inline; }
 }

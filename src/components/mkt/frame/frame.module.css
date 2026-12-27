@@ -316,6 +316,11 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   .bar[data-tight='2'] > .title { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
   .bar .seg { margin-right: 4px; }
 }
+/* Three tabs beside the way back and the bell, on the narrowest phone; with the largest text they slide. */
+@container mv (max-width: 374px) {
+  .bar > .words { min-width: 0; overflow: auto hidden; scrollbar-width: none; }
+  .bar > .words a { flex: none; padding: 0 8px; }
+}
 @media (max-width: 640px) {
   .opt, .dropFind, .dropFit > .dropFind { height: 44px; }
   .dropFind > input, .search > input { font-size: 16px; }
