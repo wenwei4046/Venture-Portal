@@ -543,6 +543,15 @@ export function campLinkText(actor: string, on: boolean, data: Record<string, un
   return `${actor || 'Somebody'} ${on ? `linked the ${deal}` : `took the ${deal} off`}`
 }
 
+const MINUTES_LINES: Record<string, (minutes: string) => string> = {
+  'minutes linked': m => `linked ${m}`, 'minutes unlinked': m => `took ${m} off`, 'minutes done': m => `finished ${m}`, 'minutes approved': m => `approved ${m}`,
+}
+/** "Mei linked the minutes "Marketing weekly"" (v2, note 09) — on the trail of each task minutes are linked to; null: another line. */
+export function minutesLineText(actor: string, action: string, data: Record<string, unknown> | null | undefined): string | null {
+  const name = [data?.title, data?.code].find((x): x is string => typeof x === 'string' && !!x)
+  return MINUTES_LINES[action] ? `${actor || 'Somebody'} ${MINUTES_LINES[action](`the minutes${name ? ` "${name}"` : ''}`)}` : null
+}
+
 /** A trail line's month ('2026-10') in words ('Oct 2026'). */
 function billMonthWords(v: unknown): string {
   if (typeof v !== 'string' || !/^[0-9]{4}-[0-9]{2}$/.test(v)) return 'a month'
@@ -666,7 +675,7 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     // A record of the formal log corrected (④-3b — answer 19): the correction is a record of its own.
     case 'correction': return `${e.actor} added a correction to the log: “${e.reason ?? ''}”`
     // Its Ads report (2026-10-25 — the user's answer 57).
-    default: return adsEventText(e.actor, e.action, e.data) ?? `${e.actor} · ${e.action}`
+    default: return minutesLineText(e.actor, e.action, e.data) ?? adsEventText(e.actor, e.action, e.data) ?? `${e.actor} · ${e.action}`
   }
 }
 

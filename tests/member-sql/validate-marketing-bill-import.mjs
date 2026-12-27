@@ -278,8 +278,8 @@ const CAR = await peek1(`SELECT id FROM public.mkt_subsidiaries WHERE code = 'CA
 const DC = await peek1(`SELECT id FROM public.mkt_subsidiaries WHERE code = 'DC'`)
 
 // ── The accounts a product may post to: Finance's revenue accounts under 5030, active, none a header ──────────
-const minutes = await one(`SELECT public.mkt_minutes_save(NULL, NULL, $1::jsonb)`, [JSON.stringify({ name: 'Kickoff',
-  fields: [...(NOW ? [{ id: 'f0', name: 'Kickoff', type: 'Title' }] : []), { id: 'f1', name: 'Project', type: 'Project link', lock: true },
+const minutes = await one(`SELECT public.mkt_minutes_save(NULL, NULL, $1::jsonb)`, [JSON.stringify({ name: 'Intake',
+  fields: [...(NOW ? [{ id: 'f0', name: 'Intake', type: 'Title' }] : []), { id: 'f1', name: 'Project', type: 'Project link', lock: true },
     { id: 'f2', name: 'Attendees', type: 'People', lock: true }],
   rules: { sign: false, pic: true, project: true, file: true, lock: false } })])
 await one(`SELECT public.mkt_minutes_publish($1, $2)`, [minutes.id, minutes.rev])

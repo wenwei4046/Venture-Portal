@@ -1,6 +1,7 @@
 import type { MktBoard, MktPerson, MktSub } from '@/lib/marketing/board'
 import type { CalEvent } from '@/lib/marketing/calendar'
 import type { MinutesField } from '@/lib/marketing/minutes'
+import type { MinDoc, MinPart } from '@/lib/marketing/minutes-doc'
 import type { MarketingLedger } from '@/lib/marketing/pool-ledger'
 import type { MinutesDoc, ProductProjectPage } from '@/lib/marketing/project'
 import type { SpaceLane, SpaceTask, WeekRow } from '@/lib/marketing/space-lanes'
@@ -134,6 +135,7 @@ async function minutesOf(doc: MinutesDoc, team: readonly MktPerson[], status: st
     }
     if (Array.isArray(v)) return v.map(nameOf).join(', ')
     if (isPeriod(v)) return [v.from, v.to].filter(Boolean).join(' to ')
+    if (typeof v === 'object' && 'files' in v) return v.files.map(x => x.name).join(', ')
     return typeof v === 'object' ? tableOf(team, v.cols ?? [], v.rows) : cut(v, 4000)
   }
   // Who attended and signed stands apart; the project is the one it is on.
@@ -149,6 +151,27 @@ async function minutesOf(doc: MinutesDoc, team: readonly MktPerson[], status: st
   })
 }
 const MINUTES_STATE: Record<MinutesDoc['status'], string> = { draft: 'Draft', sent: 'Sent to the PIC', completed: 'Completed' }
+
+/** Minutes that stand on their own (2026-12-27), section by section, as they were written. */
+async function ownMinutesOf(d: MinDoc, status: string) {
+  const { calledMinutes, colKind, files, full, isFiles, isLines, missing, onlyFull, partName, word } = await import('@/lib/marketing/minutes-doc')
+  const nameOf = (id: string) => d.names[id] || 'somebody who left'
+  const answerOf = (p: MinPart) => {
+    const v = d.vals[p.k]
+    if (isFiles(p.t)) return files(v).map(f => f.name)
+    if (p.t === 'people') return onlyFull(v).map(l => nameOf(l.id))
+    if (p.t === 'decide') return onlyFull(v).map(l => l.c[0])
+    if (isLines(p.t)) return onlyFull(v).map(l => Object.fromEntries(p.cols.flatMap((c, i) => (l.c[i]?.trim() ? [[c.name || `Column ${i + 1}`, colKind(c) === 'Person' ? nameOf(l.c[i]) : l.c[i]]] : []))))
+    return cut(word(v).replace('|', ' to '), 4000)
+  }
+  return said({
+    id: d.code, title: calledMinutes(d.title), status, template: d.template.name, written_by: d.writer ? nameOf(d.writer) : null, attended: d.people.map(nameOf),
+    linked_to: d.links.map(l => `${l.track} ${l.title}`), campaigns: d.camps.map(c => `${c.code} ${c.name}`), signed_by: [d.signed.by?.name, d.signed.pic ? `${d.signed.pic.name} (PIC)` : null].filter(Boolean),
+    waiting_for: d.status === 'sent' ? `${d.to.name} (PIC)` : null, pic_asked_for: d.status === 'draft' && d.pic.reply?.decision === 'changes' ? d.pic.reply.reason : null,
+    written: d.parts.filter(p => p.t !== 'sign' && full(d.vals[p.k])).map(p => ({ field: partName(p), answer: answerOf(p) })),
+    still_empty: d.status === 'draft' ? missing(d).map(k => (k === 'people' ? 'People' : partName(d.parts.find(p => p.k === k) as MinPart))) : [],
+  })
+}
 
 /** A look, no action: what the page would let the viewer press is not the answer's business. */
 const LOOKS = { me: null, edit: false, approve: false, manage: false }
@@ -423,7 +446,7 @@ const WORK: readonly PortalTool[] = [
           }]
         }),
         ...beside.dates.flatMap((d): OnDay[] => minutes.rows.filter(m => m.id === d.id).map(m => (
-          { kind: 'meet', day: d.day, title: m.title, line2: d.name, trackId: m.code, sub: whose(m.sub), people: d.people, who: '', label: '', tone: 'meet', kindLabel: 'Meeting minutes' }))),
+          { kind: 'meet', day: d.day, title: m.title, line2: d.name, trackId: m.code, sub: whose(sub && m.subs.includes(sub.id) ? sub.id : m.subs[0] ?? null), people: d.people, who: '', label: '', tone: 'meet', kindLabel: 'Meeting minutes' }))),
       ]
       const layers = a.kind === 'all' ? ALL_LAYERS : { post: false, due: false, meet: false, ads: false, [CALENDAR_KINDS[a.kind]]: true }
       const dates = all.filter(e => e.day >= from && e.day <= to && passes(e, { layers, subs: sub ? [sub.id] : [], who: person?.id ?? null })
@@ -950,30 +973,34 @@ const KEPT: readonly PortalTool[] = [
     name: 'marketing_minutes',
     title: 'Meeting Minutes',
     area: 'Marketing',
-    about: 'The meeting minutes written in Marketing, the newest meeting first: day, title, project, who attended and where they stand. The words search the whole minutes; when one is left it comes in full, with everything written in it (decisions, action items, notes).',
+    about: 'The meeting minutes written in Marketing, the newest meeting first: their ID, day and title, the tasks they are linked to, who attended and where they stand. The words search the whole minutes; when one is left it comes in full, with everything written in it (decisions, action items, notes).',
     also: 'meeting minutes notes of meeting decisions action items attendees signed pic approved mom',
-    pages: ['/marketing/projects'],
+    pages: ['/marketing/projects', '/marketing/meeting-minutes/[id]'],
     may: reads,
     input: {
-      search: text('Words anywhere in the minutes, its title, its project, its Track ID or who was there.'),
+      search: text('Words anywhere in the minutes, their title, their ID (MIN-2612-005), a task they are linked to or who was there.'),
       subsidiary: SUBSIDIARY,
       from: optionalDay('Meetings on this day or later.'),
       to: optionalDay('Meetings on this day or earlier.'),
     },
     async run(a, ctx) {
-      const [{ readMinutesList }, { findMinutes, sortMinutes }] = await Promise.all([server(), import('@/lib/marketing/minutes-list')])
+      const [{ readMinutesDoc, readMinutesList }, { findMinutes, sortMinutes }] = await Promise.all([server(), import('@/lib/marketing/minutes-list')])
       const [list, sub] = await Promise.all([readMinutesList(), askedSub(a.subsidiary)])
       const rows = sortMinutes(findMinutes(list.rows, a.search ?? '', sub?.id ?? '').filter(r => (!a.from || r.day >= a.from) && (!a.to || r.day <= a.to)), 'day')
       let whole = null
-      if (rows.length === 1) {
-        const { task, product } = await openProject(ctx, rows[0].href.split('/').pop() ?? rows[0].trackId)
-        const doc = task ? task.minutes : product.minutes.find(m => m.id === rows[0].id)
-        whole = doc ? await minutesOf(doc, task?.team ?? product?.team ?? [], rows[0].status) : null
+      const one = rows.length === 1 ? rows[0] : null
+      if (one?.intake) {
+        const { task, product } = await openProject(ctx, one.of)
+        const doc = task ? task.minutes : product.minutes.find(m => m.id === one.id)
+        whole = doc ? await minutesOf(doc, task?.team ?? product?.team ?? [], one.status) : null
+      } else if (one) {
+        const doc = await readMinutesDoc(one.id)
+        whole = doc && !('intake' in doc) ? await ownMinutesOf(doc, one.status) : null
       }
       return {
         ...said({ subsidiary: sub?.name }), ...(whole ? { in_full: whole } : {}),
-        rows: rows.map(r => said({ day: r.day, title: r.title, status: r.status, subsidiary: some(r.project), task: r.task, track_id: r.trackId, attended: r.attendees })),
-        ...onPortal(ctx, '/marketing/projects'),
+        rows: rows.map(r => said({ id: r.code, day: r.day, title: r.title, status: r.status, subsidiary: some(r.project), written_by: r.by, linked_to: r.tasks.map(t => `${t.track} ${t.title}`), attended: r.attendees })),
+        ...onPortal(ctx, one ? one.href : '/marketing/projects'),
       }
     },
   }),
@@ -1379,16 +1406,19 @@ const MANAGER: readonly PortalTool[] = [
     name: 'marketing_builders',
     title: 'Workflow & Minutes Builder',
     area: 'Marketing',
-    about: 'What Marketing\'s work starts from: each workflow New Task offers, its stages with who does and who approves them and how many working days they take, what each asks for, its version and the tasks running on it, and whether it is still a draft; each meeting minutes template\'s fields and rules; and the shared option lists.',
-    also: 'workflow template templates sop process stages approval builder minutes template fields option list locations',
+    about: 'What Marketing\'s work starts from: each workflow New Task offers, its stages with who does and who approves them and how many working days they take, what each asks for, its version and the tasks running on it, and whether it is still a draft; each meeting minutes template\'s sections, who is always there and who approves; and the shared option lists.',
+    also: 'workflow template templates sop process stages approval builder minutes template sections fields option list locations',
     pages: ['/marketing/workflows', '/marketing/minutes'],
     may: manages,
-    input: { kind: choice('Both, or one of them.', ['all', 'workflow', 'minutes'], 'all'), search: text('Words in the template\'s name, category, stages or fields.') },
+    input: { kind: choice('Both, or one of them.', ['all', 'workflow', 'minutes'], 'all'), search: text('Words in the template\'s name, category, stages or sections.') },
     async run(a, ctx) {
-      const [{ readBoard, readMinutesTemplates, readOptionLists, readWorkflows }, { apprSummary, asRun, groupNameOf, totalDays, wfWarnings, whoSummary }, { countChanges, RULES }, { overdueSummary }, { flowCalled }] = await Promise.all([
-        server(), import('@/lib/marketing/workflows'), import('@/lib/marketing/minutes'), import('@/lib/marketing/flow'), import('@/lib/marketing/flows'),
+      const [{ readBoard, readMinutesForms, readMinutesPicks, readOptionLists, readWorkflows }, { apprSummary, asRun, groupNameOf, totalDays, wfWarnings, whoSummary }, { PARTS, partName }, { calledForm }, { overdueSummary }, { flowCalled }] = await Promise.all([
+        server(), import('@/lib/marketing/workflows'), import('@/lib/marketing/minutes-doc'), import('@/lib/marketing/minutes-form'), import('@/lib/marketing/flow'), import('@/lib/marketing/flows'),
       ])
-      const [flows, forms, board, lists] = await Promise.all([a.kind === 'minutes' ? null : readWorkflows(), a.kind === 'workflow' ? null : readMinutesTemplates(), readBoard(), readOptionLists()])
+      const forMinutes = a.kind !== 'workflow'
+      const [flows, forms, picks, board, lists] = await Promise.all([
+        a.kind === 'minutes' ? null : readWorkflows(), forMinutes ? readMinutesForms() : [], forMinutes && canDo(ctx.user, 'marketing', 'create') ? readMinutesPicks() : [], readBoard(), readOptionLists(),
+      ])
       const nameOf = nameIn(board.team)
       const workflows = (flows?.templates ?? []).map(t => {
         // The version running; the draft while there is none.
@@ -1405,12 +1435,13 @@ const MANAGER: readonly PortalTool[] = [
           published: dayOf(t.publishedAt), published_by: t.publishedBy,
         }) }
       })
-      const minutes = (forms?.templates ?? []).map(t => {
-        const now = t.published ?? { name: t.name, fields: t.fields, rules: t.rules }
-        return { find: [now.name, ...now.fields.map(f => f.name)], row: said({
-          minutes_template: now.name, version: t.version || 'Never published', open_minutes: t.open, used_by_products: t.usedBy, folder: forms?.folders.find(f => f.id === t.folder)?.name,
-          fields: now.fields.map(f => said({ field: f.name, type: f.type, required: f.req || null, pic_sees: f.pic || null, columns: f.cols?.map(c => c.name) ?? [], hint: f.help })), rules: RULES.filter(r => now.rules[r.key]).map(r => r.name),
-          changes_not_published: countChanges({ name: t.name, fields: t.fields, rules: t.rules }, t.published) || null, published: dayOf(t.publishedAt), published_by: t.publishedBy,
+      const minutes = forms.map(t => {
+        // What New Minutes offers: the one last saved; the draft while there is none.
+        const now = picks.find(x => x.id === t.id) ?? { ...t, name: calledForm(t) }
+        return { find: [now.name, ...now.parts.map(partName)], row: said({
+          minutes_template: now.name, version: t.version || 'Draft, never saved', in_use: t.inUse || null, always_there: now.people.map(nameOf), approved_by: now.ok ? 'PIC' : null,
+          sections: now.parts.map(p => said({ section: partName(p), kind: PARTS[p.t].name, has_to_be_filled_in: p.req || null, hidden_from_the_pic: (now.ok && !p.pic) || null, columns: p.t === 'table' ? p.cols.map(c => c.name) : [], hint: p.help })),
+          draft_not_saved: (t.version > 0 && t.edited) || null,
         }) }
       })
       return {

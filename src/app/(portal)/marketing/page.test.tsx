@@ -1,15 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { boardFromRow } from '@/lib/marketing/board'
+import { minutesListFromRow } from '@/lib/marketing/minutes-list'
 import { pressedMost, spaceWorkFromRow } from '@/lib/marketing/space-tasks'
-import { sampleStaff } from '@/test/mkt-sample'
+import { sampleMinutes, sampleStaff } from '@/test/mkt-sample'
 import { sampleSpaceBoard, sampleSpaceWork } from '@/test/mkt-sample-space'
 
 // 2026-12-27 — My Space (Marketing View v2, note 02): whose space the page reads and for whom. Managers anybody's, staff their
 // own whatever the address says; seen as somebody, theirs and nothing to press. What it draws is Space.test.tsx's.
 
-const m = vi.hoisted(() => ({ user: vi.fn(), board: vi.fn(), work: vi.fn(), lobby: vi.fn(), camps: vi.fn(), home: vi.fn(), cookie: vi.fn() }))
+const m = vi.hoisted(() => ({ user: vi.fn(), board: vi.fn(), work: vi.fn(), lobby: vi.fn(), camps: vi.fn(), minutes: vi.fn(), home: vi.fn(), cookie: vi.fn() }))
 vi.mock('@/lib/auth', () => ({ requirePage: async () => undefined, requirePermission: m.user }))
-vi.mock('@/lib/marketing/server', () => ({ readBoard: m.board, readSpaceWork: m.work, readLobby: m.lobby, readCampaigns: m.camps }))
+vi.mock('@/lib/marketing/server', () => ({ readBoard: m.board, readSpaceWork: m.work, readLobby: m.lobby, readCampaigns: m.camps, readMinutesList: m.minutes }))
 vi.mock('./_home', () => ({ homePage: m.home }))
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: m.cookie }) }))
 vi.mock('next/navigation', () => ({ redirect: (to: string) => { throw new Error(`to ${to}`) } }))
@@ -36,6 +37,7 @@ beforeEach(() => {
   m.work.mockImplementation(async (staff: string | null) => workOf(Object.entries(PEOPLE).find(([, uuid]) => uuid === staff)?.[0] ?? 'Ali'))
   m.lobby.mockResolvedValue([{ staff: id('Ali'), first: 'Ali', title: null, buddies: { who: ['rat', 'pig'], names: { rat: 'Kopi' } } }])
   m.camps.mockResolvedValue({ today: '2026-12-24', rows: [] })
+  m.minutes.mockResolvedValue(minutesListFromRow(sampleMinutes()))
   m.user.mockResolvedValue(user('Ali', false))
 })
 
@@ -45,6 +47,8 @@ describe('whose', () => {
     expect(m.work).toHaveBeenCalledExactlyOnceWith(null, '2026-08-01')
     expect(p).toMatchObject({ who: id('Ali'), viewer: { id: id('Ali'), edit: true, manage: false }, picks: false, can: { create: false, link: true }, self: null, month: null, by: 'lane', buddy: { kind: 'rat', name: 'Kopi' } })
     expect(p.tasks.map(t => t.row.name)).toContain('Bed frame product photos')
+    // Every minutes, for a card to be linked to.
+    expect(p.minutes?.map(x => x.code)).toContain('MIN-2612-005')
   })
 
   it('a manager anybody’s on the team; nobody by that id leads back to their own', async () => {
