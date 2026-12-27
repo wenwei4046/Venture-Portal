@@ -10,6 +10,7 @@ import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Layer } from '../frame/Layer'
 import MvPage from '../frame/Page'
+import { pressIfStill } from '../frame/press'
 import Beside, { useRoom } from './Beside'
 import { beside, CoLogo, DirCard, FileCard, FirmCard, GoingCard, NameIn } from './Covers'
 import FileWindow, { Big } from './FileWindow'
@@ -259,6 +260,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
       dragged.current = ids
       e.dataTransfer.effectAllowed = 'move'
       e.dataTransfer.setData('text/plain', ids.join(' '))
+      pressIfStill(e)
       close()
     },
     onDragOver: (e: DragEvent<HTMLElement>) => {
