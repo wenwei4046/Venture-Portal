@@ -49,6 +49,7 @@ const open = async (inside?: React.ReactNode) => {
   await screen.findByRole('radiogroup', { name: 'Company' })
   return view
 }
+const cos = () => within(at().getByRole('radiogroup', { name: 'Company' })).getAllByRole('radio').map(r => r.dataset.called)
 const stages = () => [...win().querySelectorAll<HTMLInputElement>('[data-name]')].map(x => x.value)
 const write = async (name: string | RegExp, value: string) => { await act(async () => { fireEvent.change(at().getByRole('textbox', { name }), { target: { value } }) }) }
 const create = () => at().getByRole('button', { name: 'Create' })
@@ -661,19 +662,27 @@ describe('what it is made for', () => {
     expect(db.rpc).toHaveBeenCalledWith('mkt_new_task', { p_links: { campaign: 'c1' } })
     expect(at().getByRole('group', { name: 'Linked' })).toHaveTextContent('Raya sale')
     expect(at().getByRole('radio', { name: 'Carres' })).toBeChecked()
+    // 2026-12-27 — the user's own test, point 14: no other company is offered; one stays on it whatever is pressed.
+    expect(cos()).toEqual(['Carres'])
+    at().getByRole('radio', { name: 'Carres' }).focus()
+    await keys('ArrowRight', 'h')
+    expect(at().getByRole('radio', { name: 'Carres' })).toBeChecked()
     expect(at().getByRole('button', { name: 'Due Fri, 15 Jan' })).toBeInTheDocument()
     await write('Task name', 'Banner')
     await press(at().getByRole('radio', { name: /^Reels video/ }))
     await press(create())
     expect(made()[0]).toMatchObject({ title: 'Banner', links: { campaign: 'c1' }, due: '2027-01-15' })
   })
-  it('…taken off, it is for none', async () => {
-    sheet = sampleNewTask({ about: [{ kind: 'campaign', name: 'Raya sale', sub: '' }] })
+  it('…taken off, it is for none, and any company’s', async () => {
+    sheet = sampleNewTask({ about: [{ kind: 'campaign', name: 'Raya sale', sub: sampleNewTaskSub('CAR') }] })
     draw(<CampOpener />)
     await press(screen.getByText('From a campaign'))
     await screen.findByRole('radiogroup', { name: 'Company' })
     await press(at().getByRole('button', { name: 'Not for Raya sale' }))
     expect(at().queryByRole('group', { name: 'Linked' })).toBeNull()
+    expect([cos().length, at().getByRole('radio', { name: 'Carres' }).getAttribute('aria-checked')]).toEqual([7, 'true'])
+    await press(at().getByRole('radio', { name: 'Houzs Century' }))
+    expect(at().getByRole('radio', { name: 'Houzs Century' })).toBeChecked()
     expect(at().getByRole('button', { name: 'Due Fri, 25 Dec' })).toBeInTheDocument()
   })
   it('a product sold: a task for each of its workflows, one after another; what was made stays made when one is refused', async () => {
@@ -695,11 +704,13 @@ describe('what it is made for', () => {
   it('…closed after that and opened again at once, it is read anew: what was made is not offered twice', async () => {
     const PHOTO = sampleFlowId('Design photo')
     const pack = (...jobs: string[]) => sampleNewTask({ pack: { name: 'Launch pack', every: '', jobs } })
-    const offered = () => at().getAllByRole('radio').map(r => r.dataset.called ?? '').slice(7)
+    const offered = () => at().getAllByRole('radio').map(r => r.dataset.called ?? '').slice(1)
     sheet = pack(REELS, PHOTO)
     draw(<SoldOpener />)
     await press(screen.getByText('From a line'))
     await screen.findByRole('radiogroup', { name: 'Company' })
+    // 2026-12-27 — the user's own test, point 6: "从 Billing 开 task 可以换公司，要锁住" — it is sold to that one.
+    expect(cos()).toEqual(['Carres'])
     actions.createMktTask.mockResolvedValueOnce({ ok: true, id: 'a', track: 'A', open: 'a' }).mockResolvedValueOnce({ ok: false, reason: 'Try once more' })
     await press(create())
     await press(at().getByRole('button', { name: 'Close' }))
@@ -708,6 +719,78 @@ describe('what it is made for', () => {
     await screen.findByRole('radiogroup', { name: 'Company' })
     expect(offered()).toEqual(['Design photo'])
     expect(db.rpc.mock.calls.filter(c => c[0] === 'mkt_new_task').map(c => c[1])).toEqual([{ p_links: { sold: 'l1' } }, { p_links: { sold: 'l1' } }])
+  })
+})
+
+// 2026-12-27, the review of #1383.
+describe('what it is made for, not as it was', () => {
+  const CAR = () => sampleNewTaskSub('CAR')
+  const without = (more = {}) => sampleNewTask({ subs: (sampleNewTask().subs as { code: string }[]).filter(s => s.code !== 'CAR'), ...more })
+  const draft = (to: object) => ({ id: 'd7', rev: 3, data: { v: 2, title: 'Old stock', sub: CAR(), mode: 'task', flow: REELS, to }, updatedAt: '' })
+  /** The plain sheet offers Carres no more; asked for its campaign, it is there. */
+  const answers = (whole: Record<string, unknown> | null) => db.rpc.mockImplementation(async (fn: string, args: { p_links?: { campaign?: string } }) =>
+    fn === 'mkt_new_draft' ? { data: draft({ campaign: { id: 'c1', name: 'Raya sale', sub: CAR() } }), error: null }
+      : args.p_links?.campaign ? (whole ? { data: whole, error: null } : { data: null, error: { message: 'down' } }) : { data: without(), error: null })
+  const reopen = async () => {
+    localStorage.setItem(`mkt-new-task:login${who}`, 'd7')
+    draw(<PlainOpener2 />)
+    await press(screen.getByText('Plain'))
+  }
+
+  it('a draft for a campaign whose company is offered no more keeps it, and shows it', async () => {
+    answers(sampleNewTask())
+    await reopen()
+    await waitFor(() => expect(cos()).toEqual(['Carres']))
+    expect([at().getByRole('radio', { name: 'Carres' }).getAttribute('aria-checked'), at().getByRole('group', { name: 'Linked' }).textContent]).toEqual(['true', 'Raya sale'])
+    await press(create())
+    expect(made()[0]).toMatchObject({ sub: CAR(), links: { campaign: 'c1' } })
+  })
+  it('…one that is not there at all: it is taken off the campaign, and that is said', async () => {
+    answers(without())
+    await reopen()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Raya sale is not there any more'))
+    expect([at().queryByRole('group', { name: 'Linked' }), cos().length, create().title]).toEqual([null, 6, 'Company'])
+  })
+  it('…and where nobody answered it is asked again, not guessed', async () => {
+    answers(null)
+    await reopen()
+    await waitFor(() => expect(at().getByRole('button', { name: 'Try again' })).toBeInTheDocument())
+    answers(sampleNewTask())
+    await press(at().getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(cos()).toEqual(['Carres']))
+  })
+  it('made, and not linked: that is said', async () => {
+    sheet = sampleNewTask({ about: [{ kind: 'campaign', name: 'Raya sale', sub: CAR() }] })
+    actions.createMktTask.mockResolvedValue({ ok: true, id: 't1', track: 'TSK-HC-2612-020', open: 't1', again: false, unlinked: 'Only a task of Carres goes with this campaign.' })
+    draw(<CampOpener />)
+    await press(screen.getByText('From a campaign'))
+    await screen.findByRole('radiogroup', { name: 'Company' })
+    await write('Task name', 'Banner')
+    await press(at().getByRole('radio', { name: /^Reels video/ }))
+    await press(create())
+    expect(screen.queryByRole('dialog', { name: 'New Task' })).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('TSK-HC-2612-020: Only a task of Carres goes with this campaign.')
+    // It stands until it is read.
+    vi.useFakeTimers()
+    await wait(60_000)
+    expect(screen.getByRole('status')).toHaveTextContent('Only a task of Carres')
+    await press(screen.getByRole('button', { name: 'OK' }))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+  it('a line sold with nothing left to start: what stood half typed is not made for it, and it is said', async () => {
+    draw(<><PlainOpener2 /><SoldOpener /></>)
+    await press(screen.getByText('Plain'))
+    await screen.findByRole('radiogroup', { name: 'Company' })
+    await write('Task name', 'Half typed')
+    await press(at().getByRole('radio', { name: 'Houzs Century' }))
+    await press(at().getByRole('radio', { name: /^Reels video/ }))
+    await press(at().getByRole('button', { name: 'Close' }))
+    await press(screen.getByText('From a line'))
+    await screen.findByRole('radiogroup', { name: 'Company' })
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing of it is left to start')
+    expect([(at().getByRole('textbox', { name: 'Task name' }) as HTMLInputElement).value, cos().length, at().getByRole('radio', { name: 'Houzs Century' }).getAttribute('aria-checked')]).toEqual(['Half typed', 7, 'true'])
+    await press(create())
+    expect(made()[0]).toMatchObject({ sub: sampleNewTaskSub('HC'), links: {} })
   })
 })
 function FromOpener() {

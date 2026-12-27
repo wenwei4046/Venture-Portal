@@ -58,6 +58,8 @@
 .plus > svg { width: 16px; height: 16px; }
 .plus:disabled { opacity: .3; cursor: default; }
 .nothing { line-height: 40px; color: rgb(var(--mv-grey)); }
+/* In the place of the companies' marks, across the row. */
+.window span.shut { width: auto; grid-column: 1 / -1; line-height: 48px; color: rgb(var(--mv-grey)); }
 
 /* ── On which products ── */
 .bits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }

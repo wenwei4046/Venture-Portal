@@ -139,7 +139,7 @@ function Page({ initial, kit, picks, notes = NO_MINUTES, mates, can, at }: Campa
   }
   const newTask = campTaskHref(doc, today, new Set(holidays.keys()))
   const tasks = (): DropList => taskList({
-    tasks: picks, co: doc.co.code, has: id => linked.tasks.includes(id), link: (x, on) => links.link(doc, 'task', x.id, on), make: can.create ? () => openTask(newTask) : null,
+    tasks: picks, co: doc.co.code, own: true, has: id => linked.tasks.includes(id), link: (x, on) => links.link(doc, 'task', x.id, on), make: can.create ? () => openTask(newTask) : null,
   })
 
   // ── The minutes it was talked over in ──

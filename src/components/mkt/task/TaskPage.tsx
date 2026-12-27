@@ -300,9 +300,9 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   // ── The campaigns it is for ──
   const links = useLinks(camps, say)
   const deals = doc.part ? [] : links.camps.filter(c => c.tasks.includes(p.id))
-  const mayLink = !doc.part && (!!can.create || (can.edit && links.camps.length > 0))
+  const mayLink = !doc.part && (!!can.create || (can.edit && links.camps.some(c => c.co.code === page.sub?.code || c.tasks.includes(p.id))))
   const linkList = (): DropList => campList({
-    camps: links.camps, co: page.sub?.code ?? null, today, has: id => deals.some(c => c.id === id), link: (c, on) => links.link(c, 'task', p.id, on),
+    camps: links.camps, co: page.sub?.code ?? null, own: true, today, has: id => deals.some(c => c.id === id), link: (c, on) => links.link(c, 'task', p.id, on),
     make: can.create ? () => openNewCampaign({ sub: p.sub, task: p.id }) : null,
   })
 
