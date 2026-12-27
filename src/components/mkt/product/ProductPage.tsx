@@ -7,6 +7,8 @@ import {
 } from '@/lib/marketing/stories'
 import { NEW_SERIES, newSeries, type ProductPatch } from '@/lib/marketing/story-edit'
 import { dropMktProduct, dropMktSeries, nameMktItem, putMktProducts, saveMktProduct, saveMktSeries, type StoryDone } from '@/lib/marketing/story-actions'
+import { useEscape } from '@/components/hrv/overlay'
+import { useFrame } from '../frame/Bar'
 import CoMark from '../frame/CoMark'
 import type { DropItem, DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -117,6 +119,9 @@ export default function ProductPage({ shops, first, can }: {
     setBegin(from)
     onLook({ series: to, is: '', kind: '' })
   }
+  // In the app a series opened is a layer: the phone's Back closes it before it leaves the list.
+  const { app } = useFrame()
+  useEscape(!!app && !!series && !model, () => openSeries(null))
 
   // ── Series ──
   const onSeries = useCallback((b: BrandId, x: Series) => {

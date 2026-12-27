@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEscape } from '@/components/hrv/overlay'
 import { whoOf, yesText, type FlowDoc, type PutDoc } from '@/lib/marketing/flow-doc'
 import { LOOK, type Look } from '@/lib/marketing/flow-preview'
 import type { FlowPerson } from '@/lib/marketing/flows'
@@ -65,6 +66,14 @@ export default function FlowEditor({ doc, onDoc, head, people, today, task = nul
     if (document.activeElement !== document.body && !left.contains(document.activeElement)) return
     root.current?.querySelector<HTMLElement>(seeing ? '[data-back]' : '[data-stage] [aria-pressed="true"]')?.focus({ preventScroll: true })
   }, [seeing])
+
+  // Where it has the screen to itself it is a layer over the stages: Esc and the phone's Back lead to them.
+  const [alone, setAlone] = useState(false)
+  useEffect(() => {
+    const left = root.current?.querySelector('section')
+    setAlone(seeing && !!left && getComputedStyle(left).display === 'none')
+  }, [seeing])
+  useEscape(alone, () => setSeeing(false))
 
   const who = cur && (nameOf(whoOf(cur) ?? '') || cur.who.cands.map(nameOf).filter(Boolean).join(', ') || 'Assignee')
   return (

@@ -27,6 +27,7 @@ vi.mock('next/navigation', async () => {
   return { useSearchParams: () => { const q = useSyncExternalStore(hear, () => window.location.search, () => ''); return useMemo(() => new URLSearchParams(q), [q]) } }
 })
 
+import { FrameProvider, WORK_LIST, type Frame } from '../frame/Bar'
 import { DropHost } from '../frame/Drop'
 import ProductPage from './ProductPage'
 import { forget, forgetSeries } from './store'
@@ -877,6 +878,38 @@ describe('a brand whose list is typed here', () => {
     expect([window.location.search, said(), cards().includes('Cody HF')]).toEqual(['?brand=carres', 'Cody HF is deletedUndo', false])
     await undo()
     expect([acts.dropMktProduct.mock.calls.at(-1)![2], cards().includes('Cody HF')]).toEqual([true, true])
+  })
+})
+
+// 27 Dec 2026 (PR 15): on a phone each is a layer, and the phone's Back takes one off at a time, as Esc does.
+describe('one layer at a time', () => {
+  const app: Frame = { menu: null, make: [], bell: null, came: WORK_LIST, app: { up: null, leave: () => {}, clock: null } }
+  const band = () => document.querySelector('main [data-field="name"], [data-field="name"]')
+  it('what customers see over what is written: the section picked on it goes first', async () => {
+    await draw('?brand=2990&model=2392')
+    const looking = () => !!document.querySelector('[data-looking]')
+    await press(within(written()).getByRole('button', { name: 'What customers see' }))
+    expect(looking()).toBe(true)
+    await see('Full story')
+    await press(seen().querySelector('[data-sec="about"]')!)
+    expect(screen.getByRole('toolbar', { name: 'About' })).toBeInTheDocument()
+    await key(document.body, 'Escape')
+    expect([looking(), screen.queryByRole('toolbar')]).toEqual([true, null])
+    await key(document.body, 'Escape')
+    expect(looking()).toBe(false)
+  })
+  it('a series opened from its tile, in the app alone: a computer has its ×', async () => {
+    const tile = () => within(screen.getByRole('region', { name: 'Series' })).getAllByRole('button').find(b => b.hasAttribute('aria-pressed') && b.textContent?.startsWith('Beyond')) as HTMLElement
+    const { rerender } = await draw('?brand=2990')
+    await press(tile())
+    await key(document.body, 'Escape')
+    expect(band()).not.toBeNull()
+    rerender(<FrameProvider value={app}>{page()}</FrameProvider>)
+    await act(async () => {})
+    if (!band()) await press(tile())
+    expect(band()).not.toBeNull()
+    await key(document.body, 'Escape')
+    expect(band()).toBeNull()
   })
 })
 
