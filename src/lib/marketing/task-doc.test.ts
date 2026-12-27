@@ -101,7 +101,8 @@ describe('a task on its page', () => {
     expect([done.at, done.act, done.stages.map(s => s.at)]).toEqual([3, '', ['done', 'done', 'done']])
     // A run before its day is nobody's yet; a pattern never is: its runs are the work.
     const early = taskDoc(read('RCR-CONTS-2612-002-R04', 'Hafiz', r => { (r.project as Raw).startsOn = '2026-12-28' }), as('Hafiz'), SAMPLE_NOW)
-    expect([early.act, early.stages.some(s => s.shows === 'fill')]).toEqual(['', false])
+    expect([early.act, early.stages.some(s => s.shows === 'fill'), early.opens, early.stand.says]).toEqual(['', false, '2026-12-28', 'Scheduled'])
+    expect(doc('RCR-CONTS-2612-002-R04').opens).toBe('')
     const pattern = taskDoc(read('RCR-CONTS-2612-002-R04', 'Hafiz', r => { Object.assign(r.project as Raw, { series: null, recur: { status: 'active' } }) }), as('Rachel'), SAMPLE_NOW)
     expect([pattern.at, pattern.act, pattern.stand.says, pattern.stages.some(s => s.may.pass || s.may.move)]).toEqual([-1, '', 'Repeats', false])
   })

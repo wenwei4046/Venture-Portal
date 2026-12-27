@@ -493,9 +493,10 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
         {inside && !inside.whole ? null : (
           <div className={t.top} data-part={PART_TOP}>
             <h2>{doc.name}<Marks part={PART_TOP} className={t.inName} /></h2>
-            {doc.due ? <span className={t.due} title="Due"><Icon name="date" />{shortDay(doc.due)}</span> : null}
+            {doc.due && !doc.opens ? <span className={t.due} title="Due"><Icon name="date" />{shortDay(doc.due)}</span> : null}
           </div>
         )}
+        {doc.opens ? <p className={t.brief}>Opens {longDay(doc.opens)}{doc.due ? ` · Due ${longDay(doc.due)}` : ''}</p> : null}
         {series && rule?.period ? <p className={t.brief}>{rule.rule} · {rule.period}</p> : null}
         {doc.brief ? <p className={t.brief} data-part="brief" data-name="Brief">{doc.brief}<Marks part="brief" className={t.inWords} /></p> : null}
         {caps.length || dealCaps.length || minCaps.length || (mayLink && !inside) || mayMin ? (
@@ -527,7 +528,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
           <div className={t.runs}>
             <ul aria-label="Runs">
               {(everyRun ? rule.runs : rule.runs.slice(0, RUNS)).map(r => (
-                <li key={r.id}><Link href={taskHref(r.code)} prefetch={false} className={t.run}><b>{r.label}</b><span>{r.day}</span><State stand={r.stand} /></Link></li>
+                <li key={r.id}><Link href={taskHref(r.code)} prefetch={false} className={t.run}><b>{r.label}</b><span>{r.opens}</span><span>{r.due}</span><State stand={r.stand} /></Link></li>
               ))}
             </ul>
             {!everyRun && rule.runs.length > RUNS ? <button type="button" className={t.add} onClick={() => setEveryRun(true)}>All {rule.runs.length}</button> : null}
@@ -560,7 +561,6 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
               <b className={t.mark}>{doneAll ? <Icon name="check" /> : null}</b><h3>Done</h3>
               <div className={t.by}>
                 {can.manage && p.status === 'planning' ? <Link href={`${taskHref(p.trackId)}?plan=1`} className={`${f.btn} ${f.dark}`}>Plan</Link> : null}
-                {p.startsOn && p.startsOn > today && open ? <span>Opens {longDay(p.startsOn)}</span> : null}
               </div>
             </div>
           )}

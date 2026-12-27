@@ -11,7 +11,7 @@ import {
 } from './board'
 import { adsEventText } from './ads'
 import { monthLabel } from './billing'
-import { ruleFromRow, ruleText, periodText, type RecurRule } from './recur'
+import { ruleFromRow, ruleSays, periodText, type RecurRule } from './recur'
 import { runStand, type Stand } from './stand'
 import { formFromRow, TASK_TYPES, workFromRow, type FormField, type StageWork, type TaskType } from './tasks'
 import { minutesFromRow, type MinutesDoc, type PicReply } from './project'
@@ -566,7 +566,7 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     case 'created': {
       const kind = e.data?.kind
       const rule = ruleFromRow(e.data?.rule)
-      if (kind === 'recurring') return `${e.actor} created recurring task "${page.project.title}"${rule ? ` · ${ruleText(rule)} · ${periodText(rule)}` : ''}${minutesWords(e.data)}${picStagesWords(e.data)}${fromWords(e.data)}`
+      if (kind === 'recurring') return `${e.actor} created recurring task "${page.project.title}"${rule ? ` · ${ruleSays(rule)} · ${periodText(rule)}` : ''}${minutesWords(e.data)}${picStagesWords(e.data)}${fromWords(e.data)}`
       const count = Number(e.data?.stages) || page.stages.length
       return `${e.actor} created quick task "${page.project.title}" · ${count} stage${count === 1 ? '' : 's'}${minutesWords(e.data)}${picStagesWords(e.data)}${fromWords(e.data)}`
     }
@@ -679,18 +679,23 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
   }
 }
 
-/** A recurring task's rule, its period and its runs: what wants somebody first, then those to come, then those done. */
-export function seriesView(page: MktTaskPage, now: Date): { trackId: string; rule: string; period: string; status: string; runs: { id: string; code: string; label: string; day: string; stand: Stand }[] } | null {
+/** A recurring task's rule, its period and its runs: what wants somebody first, then those to come, then those done — each with the day it
+ * opens and the day it is due. */
+export function seriesView(page: MktTaskPage, now: Date): { trackId: string; rule: string; period: string; status: string; runs: { id: string; code: string; label: string; opens: string; due: string; stand: Stand }[] } | null {
   const s = page.series
   if (!s) return null
   const runs = s.runs.map(r => ({ r, stand: runStand(r, page.stages.length, page.today, now) }))
   const rank = (x: (typeof runs)[number]) => (x.r.status === 'cancelled' ? 9 : x.stand.rank)
   return {
     trackId: s.trackId,
-    rule: s.rule ? ruleText(s.rule) : '—',
+    rule: s.rule ? ruleSays(s.rule) : '—',
     period: s.rule ? periodText(s.rule) : '',
     status: s.status === 'active' ? 'Active' : s.status === 'paused' ? 'Paused' : 'Ended',
     runs: runs.sort((a, b) => rank(a) - rank(b) || (rank(a) > 7 ? b.r.run - a.r.run : a.r.run - b.r.run))
-      .map(({ r, stand }) => ({ id: r.id, code: r.trackId, label: `Run ${r.run}`, day: r.startsOn ? longDay(r.startsOn) : '—', stand })),
+      .map(({ r, stand }) => {
+        // One skipped never opened, nor did one still held when its day came.
+        const says = r.status === 'cancelled' || !r.startsOn ? '' : r.startsOn > page.today ? 'Opens' : r.status === 'paused' ? '' : 'Opened'
+        return { id: r.id, code: r.trackId, label: `Run ${r.run}`, stand, opens: says && `${says} ${longDay(r.startsOn!)}`, due: r.dueOn ? `Due ${longDay(r.dueOn)}` : '' }
+      }),
   }
 }

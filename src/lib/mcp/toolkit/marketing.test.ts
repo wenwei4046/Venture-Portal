@@ -387,7 +387,7 @@ describe('one project', () => {
     })
     // A sub-task's own ID opens its task.
     expect(await ask('marketing_project', { project: 'tsk-car-2612-009-s1' })).toMatchObject({ track_id: 'TSK-CAR-2612-009' })
-    expect(await ask('marketing_project', { project: 'RCR-CAR-2612-001-R02' })).toMatchObject({ kind: 'Run 2 of a recurring task · Ads', repeats: { rule: 'Every week on Monday', runs_in_all: 2, runs: [{ run: 1, status: 'Done' }, { run: 2, opens: '2026-12-14' }] } })
+    expect(await ask('marketing_project', { project: 'RCR-CAR-2612-001-R02' })).toMatchObject({ kind: 'Run 2 of a recurring task · Ads', repeats: { rule: 'Opens every week on Monday', runs_in_all: 2, runs: [{ run: 1, status: 'Done' }, { run: 2, opens: '2026-12-14' }] } })
   })
 
   it('tells a product project: its product, the PIC’s answer, its deliverables, its amount, its minutes in full', async () => {

@@ -6,7 +6,7 @@
 import { isSeries, shortDay, waitsNow, type MktProject, type MktStage } from './board'
 import { ASSIGN_ID, backTarget, levelIds, levelWaits, NEXT_ID, PIC_ID, type ApprLevel } from './flow'
 import { calledName } from './shell'
-import { subtaskStand, taskStand, type Stand } from './stand'
+import { standOf, subtaskStand, taskStand, type Stand } from './stand'
 import { picApprover, picWaits, type MktTaskPage, type TaskEvent, type TaskStage, type TaskSubtask } from './task'
 import type { FormField, StageWork } from './tasks'
 import { calledBy, stampWords, taskHref } from './work-list'
@@ -83,6 +83,8 @@ export interface TaskDoc {
   name: string
   brief: string
   due: string
+  /** The day it opens, while that has not come; '' once it is open. */
+  opens: string
   stand: Stand
   /** The task a sub-task is of. */
   over: { name: string; href: string } | null
@@ -228,11 +230,14 @@ const running = (page: MktTaskPage) => {
   const p = page.project
   return p.status === 'active' && !isSeries(p) && !(p.startsOn && page.today && p.startsOn > page.today)
 }
+/** The day it opens, while that has not come; '' for one open already, or a pattern. */
+const opensOn = (page: MktTaskPage) => (page.project.status === 'active' && !isSeries(page.project) && !running(page) ? page.project.startsOn ?? '' : '')
 
 export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
   const { project: p, stages } = page
   const names = namesOf(page)
-  const stand = taskStand(p, stages, now)
+  const opens = opensOn(page)
+  const stand = opens ? standOf({ lane: 'off', says: 'Scheduled' }, now) : taskStand(p, stages, now)
   const done = p.status === 'done'
   // Before its stages run — its minutes with the PIC, its plan still to come — and a pattern: none is on.
   const before = isSeries(p) || picWaits(p.picMinutes) || p.status === 'planning'
@@ -276,7 +281,7 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
   const pic = `${reply?.name || p.picMinutes?.pic || 'The PIC'} (PIC)`
   return {
     key: `${p.id}:${at}:${cur?.status ?? p.status}:${cur?.ver ?? 0}`, project: p.id, part: null, code: p.trackId, name: p.title, brief: p.brief ?? '',
-    due: isSeries(p) ? '' : lastDay(stages) ?? p.dueOn ?? '', stand, over: null, at, act, sent, stages: drawn,
+    due: isSeries(p) ? '' : lastDay(stages) ?? p.dueOn ?? '', opens, stand, over: null, at, act, sent, stages: drawn,
     asked: reply ? { key: 'pic', icon: 'back', look: 'back', who: pic, when: reply.at ? stampWords(reply.at) : '', why: reply.reason, full: `${pic} asked for changes` } : null,
     go: { says, stamp: act === 'ok' || (act === 'do' && !!on?.asks), pick: act === 'do' ? on?.pick ?? null : null },
     back: cur && back !== cur.idx ? stages[back]?.name ?? null : null,
@@ -305,7 +310,7 @@ export function partDoc(page: MktTaskPage, t: TaskSubtask, v: DocViewer, now: Da
   const yes = events.filter(e => e.action === 'delivery approved').at(-1)
   const base = { sid: null, late: false, day: t.dueOn, subs: [] }
   return {
-    key: `${t.id}:${t.status}:${t.v}`, project: p.id, part: t.id, code: t.code, name: t.title, brief: '', due: t.dueOn ?? '', stand,
+    key: `${t.id}:${t.status}:${t.v}`, project: p.id, part: t.id, code: t.code, name: t.title, brief: '', due: t.dueOn ?? '', opens: '', stand,
     over: { name: p.title, href: taskHref(p.trackId) }, at, act, sent: at === 1, asked: null,
     stages: [
       {

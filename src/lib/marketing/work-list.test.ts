@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SAMPLE_NOW, sampleBoard, sampleMinutes, sampleStaff } from '@/test/mkt-sample'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
@@ -5,7 +7,7 @@ import { boardFromRow, type MktBoard } from './board'
 import { campaignsFromRow } from './campaigns'
 import { minutesListFromRow } from './minutes-list'
 import { standOf, stageLane, subtaskLane, taskStand } from './stand'
-import { findWork, goesWith, loadWords, mktMates, sortWork, workRows, type WorkViewer } from './work-list'
+import { findWork, goesWith, loadWords, loginNote, mateNote, mktMates, sortWork, workRows, type WorkViewer } from './work-list'
 
 const board = boardFromRow(sampleBoard())
 const minutes = minutesListFromRow(sampleMinutes()).rows
@@ -158,6 +160,10 @@ describe('the Work List', () => {
     expect(rowsOf(withRun).some(r => r.code === series.trackId)).toBe(false)
     const alone = { ...withRun, projects: withRun.projects.filter(p => p.id !== run.id) }
     expect(row(series.trackId, alone)).toMatchObject({ day: '27 Dec', stand: { says: 'Repeats', lane: 'off' }, may: { pass: false } })
+    // The Due column holds the day its next run is due, not the one it opens on (the user, 27 Dec 2026).
+    const rule = { freq: 'weekly', days: [1], every: 1, start: '2026-12-20', endMode: 'never', first: '2027-01-04', lead: 1 }
+    const due = { ...alone, projects: alone.projects.map(p => (p.id === 'series' ? { ...p, recur: { runs: ['2027-01-01', '2027-01-08'], status: 'active' as const, rule } } : p)) }
+    expect(row(series.trackId, due)).toMatchObject({ day: '4 Jan' })
     // Cancelled work is nobody's.
     expect(rowsOf({ ...board, projects: board.projects.map(p => ({ ...p, status: 'cancelled' as const })) }).filter(r => r.kind !== 'min')).toEqual([])
   })
@@ -190,5 +196,14 @@ describe('the team', () => {
     expect(mktMates(board).map(p => [p.name, loadWords(p.load), p.hue])).toEqual([
       ['Aina', '1 task', 190], ['Ali', '3 tasks', 300], ['Hafiz', '3 tasks', 350], ['Jason', 'Free', 230], ['Mei', '1 task', 60], ['Rachel', '8 tasks', 30], ['Siti', '2 tasks', 330], ['Wei Lun', 'Free', 265],
     ])
+  })
+
+  // The user, 27 Dec 2026, of his live test: "选人名单：没有 login 的人写 No login，现在只写 Free".
+  it('says of somebody without a login that they have none, beside what they have in hand', () => {
+    expect([{ load: 0, login: true }, { load: 1, login: true }, { load: 0, login: false }, { load: 3, login: false }].map(mateNote)).toEqual(['Free', '1 task', 'No login', '3 tasks · No login'])
+    expect([loginNote({ login: true }), loginNote({ login: false })]).toEqual([undefined, 'No login'])
+    // Every list asks here: one that says only what somebody has in hand would hide it again.
+    const files = readdirSync(join(process.cwd(), 'src/components/mkt'), { recursive: true, encoding: 'utf8' }).filter(f => /\.tsx?$/.test(f) && !/\.test\./.test(f))
+    expect(files.filter(f => readFileSync(join(process.cwd(), 'src/components/mkt', f), 'utf8').includes('loadWords('))).toEqual([])
   })
 })

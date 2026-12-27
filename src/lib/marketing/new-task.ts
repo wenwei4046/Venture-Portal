@@ -5,7 +5,7 @@
 
 import type { IconName } from '@/components/mkt/frame/icons'
 import { shortDay, WEEKDAYS, weekdayOf } from './board'
-import { addWorkDays, ASSIGN_ID, datesBack, PIC_ID } from './flow'
+import { addWorkDays, ASSIGN_ID, backWorkDays, datesBack, PIC_ID } from './flow'
 import { blankDoc, docFromRow, docPayload, flowDays, flowIcon, isBlank, sameWork, taskStages, tidyDoc, usedDoc, whoOf, type FlowDoc } from './flow-doc'
 import { byName, flowCalled, peopleFromRow, type FlowPerson } from './flows'
 import { EVERY, everyOf, everyRule, nextOf, ruleFromRow, rulePayload, type Every, type RecurRule } from './recur'
@@ -191,6 +191,8 @@ export interface OneTask {
   days: string[]
   /** How it repeats; null for once. */
   rule: RecurRule | null
+  /** The day its first run opens; '' for once. */
+  opens: string
 }
 
 /** How it repeats, first due on that day. An older draft's own rule stands as it was; on a day picked since, it is reckoned from
@@ -218,15 +220,19 @@ export function readTask(f: TaskForm, sheet: NewTaskSheet, key = f.flow): OneTas
   const at = own || (day > soon ? day : soon)
   let rule = ruleOf(f, at, sheet.today, !!own)
   let due = at
+  let opens = ''
   if (rule?.first) {
     due = nextOf({ ...rule, start: rule.first }, rule.first) || at
     rule = { ...rule, first: due }
+    // As mkt_recur_days: as many working days before as its stages take, never before it is made.
+    const back = backWorkDays(due, flowDays(work))
+    opens = back > sheet.today ? back : sheet.today
   } else if (rule) {
     // The older kind: its days are those a run opens on, and each is due once its stages have had theirs.
-    const opens = nextOf(rule, sheet.today)
+    opens = nextOf(rule, sheet.today)
     due = opens ? addWorkDays(opens, flowDays(work)) : at
   }
-  return { key, pick, doc, work, due, picked: !!own, days: datesBack(due, work.stages.map(s => s.sla)), rule }
+  return { key, pick, doc, work, due, picked: !!own, days: datesBack(due, work.stages.map(s => s.sla)), rule, opens }
 }
 /** The day of each of its stages, by the stage's key. */
 export const daysOf = (t: OneTask): ReadonlyMap<string, string> => new Map(t.work.stages.map((g, k) => [g.sid, t.days[k]]))

@@ -73,7 +73,7 @@ export function previewDoc(d: FlowDoc, look: Look, nameOf: (id: string) => strin
   const says = sent ? 'Approve' : first ? (asked === NOBODY ? 'Send for approval' : `Send to ${asked}`) : !next ? 'Finish' : to && to !== whoOf(cur) ? `Pass to ${nameOf(to)}` : 'Next'
   const lane = !cur ? 'done' : sent ? 'ok' : back ? 'back' : 'way'
   return {
-    key: `${cur?.sid ?? 'done'}:${eye}`, project: '', part: null, code: '', name: task?.name ?? '', brief: task?.brief ?? '', due: days.at(-1) ?? '',
+    key: `${cur?.sid ?? 'done'}:${eye}`, project: '', part: null, code: '', name: task?.name ?? '', brief: task?.brief ?? '', due: days.at(-1) ?? '', opens: '',
     stand: standOf({ lane, part: at / Math.max(1, d.stages.length) }, new Date(0)), over: null, at, act: !cur ? '' : sent ? 'ok' : 'do', sent, asked: null, stages,
     go: { says, stamp: sent || !!first, pick: null }, back: null, splits: false, rings: false,
   }

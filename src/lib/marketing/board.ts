@@ -4,7 +4,6 @@
 // strings, the office's (the database answers today in Asia/Kuala_Lumpur).
 
 import type { AdsEvery } from './ads'
-import { calledName } from './called'
 import { levelFromRow, levelIds, levelsFromRow, levelWaits, PIC_ID, type ApprLevel, type LevelOk } from './flow'
 import { groupOf } from './groups'
 import type { MktTeam } from './shell'
@@ -280,7 +279,7 @@ export function personFromRow(p: Record<string, unknown>): MktPerson {
     id: str(p.id),
     user: strOrNull(p.user),
     full: str(p.full),
-    first: calledName(str(p.first) || str(p.full).trim().split(/\s+/)[0] || ''),
+    first: str(p.first) || str(p.full).trim().split(/\s+/)[0] || '',
     title: strOrNull(p.title),
     team: TEAMS.includes(p.team as MktTeam) ? (p.team as MktTeam) : null,
     role: strOrNull(p.role),

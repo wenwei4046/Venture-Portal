@@ -97,20 +97,20 @@ describe('the dates that are no stage', () => {
       ],
       stages: [stage('s', 0, { owner: 'ben' }), stage('r1', 0), stage('p', 0)],
     })
-    expect(w.marks.map(m => [m.key, m.name, m.day, m.sign, m.people])).toEqual([['s', 'Run 2', '2026-12-28', 'repeat', ['ben']], ['s', 'Run 3', '2027-01-04', 'repeat', ['ben']]])
+    expect(w.marks.map(m => [m.key, m.name, m.day, m.sign, m.people])).toEqual([['s', 'Run 2 opens', '2026-12-28', 'repeat', ['ben']], ['s', 'Run 3 opens', '2027-01-04', 'repeat', ['ben']]])
     expect(rows.find(r => r.key === 's')?.href).toBe('/marketing/projects/S')
     // A line of a run to come is no place to delete the whole of it (the review, 2026-12-27).
     expect(rows.map(r => [r.key, r.may.remove])).toEqual(expect.arrayContaining([['s', false], ['p', false], ['r1', true]]))
     expect(w.jobs.map(j => j.key)).toEqual(['r1'])
   })
   // Found with New Task on main: its rule keeps the day a run is due, and its stages' days before that a run opens.
-  it('a run to come stands on the day it is due, where its rule says so', () => {
+  it('a run to come stands on the day it is due, where its rule says so, and says when it opens', () => {
     const rule = { freq: 'weekly', days: [5], every: 1, start: '2026-12-24', endMode: 'never', first: '2027-01-08', lead: 2 }
     const { work: w } = work({
       projects: [task('s', { kind: 'recurring', recur: { status: 'active', runs: ['2027-01-06', '2027-01-13'], rule } }), task('o', { kind: 'recurring', recur: { status: 'active', runs: ['2027-01-04'], rule: { freq: 'weekly', days: [1], every: 1, start: '2027-01-04', endMode: 'never' } } })],
       stages: [stage('s', 0), stage('o', 0)],
     })
-    expect(w.marks.map(m => [m.key, m.name, m.day])).toEqual([['s', 'Run 1', '2027-01-08'], ['s', 'Run 2', '2027-01-15'], ['o', 'Run 1', '2027-01-04']])
+    expect(w.marks.map(m => [m.key, m.name, m.day])).toEqual([['s', 'Run 1, opens 6 Jan', '2027-01-08'], ['s', 'Run 2, opens 13 Jan', '2027-01-15'], ['o', 'Run 1 opens', '2027-01-04']])
   })
   it('reads what the minutes set, the holidays and the companies’ key dates', () => {
     const read = calendarFromRow({

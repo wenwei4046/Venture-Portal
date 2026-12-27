@@ -369,6 +369,17 @@ describe('the right click', () => {
     expect(list()).toEqual(['Comment', 'Link minutes', 'Link campaign', 'Delete'])
   })
 
+  it('passes it on: somebody without a login is said to have none — in the list of whose space it is, too', async () => {
+    draw({ mates: mates.map(m => (m.name === 'Jason' ? { ...m, login: false } : m)) })
+    const jason = () => screen.getByRole('option', { name: /Jason/ }).textContent
+    fireEvent.contextMenu(card(TAGS))
+    await press(screen.getByRole('menuitem', { name: 'Pass to' }))
+    expect(jason()).toBe('JJasonNo login')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await press(screen.getAllByRole('button', { name: 'Whose space: Rachel' })[0])
+    expect(jason()).toBe('JJasonNo login')
+  })
+
   // As on the Work List (note 10): drawn at once, said with its Undo, taken back where it is refused.
   it('links it to a campaign, its own company’s first, or to a new one', async () => {
     draw()

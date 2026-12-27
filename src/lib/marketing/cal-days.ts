@@ -7,14 +7,14 @@
 
 import { officeTime } from '../office-time'
 import { reportDays } from './ads'
-import { holidaysFromRow, indexBoard, isSeries, runsStages, waitsNow, type MktBoard, type MktHoliday, type MktProject, type MktSub } from './board'
+import { holidaysFromRow, indexBoard, isSeries, runsStages, shortDay, waitsNow, type MktBoard, type MktHoliday, type MktProject, type MktSub } from './board'
 import { postState } from './calendar'
 import type { CampRow } from './campaigns'
 import { levelIds, type ApprLevel } from './flow'
 import { keyDateDays, keyDatesFromRow, type MktKeyDate } from './key-dates'
 import type { MinutesRow } from './minutes-list'
 import { movableOf, type Movable } from './move'
-import { runDays } from './recur'
+import { runsOf } from './recur'
 import type { StandSign } from './stand'
 import { workRows, type WorkRow, type WorkViewer } from './work-list'
 
@@ -234,9 +234,11 @@ function taskMarks(board: MktBoard, ix: ReturnType<typeof indexBoard>): CalMark[
     if (!isSeries(p) || p.recur?.status !== 'active') continue
     const opened = new Set(board.projects.filter(x => x.series === p.id).map(x => x.run))
     const who = ix.stagesOf(p.id)[0]?.owner ?? null
-    // On the day it is due: it opens as many days before as its stages take.
-    const days = runDays(p.recur)
-    p.recur.runs.forEach((d, i) => { if (!opened.has(i + 1) && d >= today) out.push(mark(p, days[i], `Run ${i + 1}`, 'soon', who, 'repeat')) })
+    // On the day it is due: it opens as many days before as its stages take, and says when.
+    runsOf(p.recur).forEach(({ opens, due }, i) => {
+      if (opened.has(i + 1) || opens < today) return
+      out.push(mark(p, due || opens, `Run ${i + 1}${!due ? ' opens' : due === opens ? '' : `, opens ${shortDay(opens)}`}`, 'soon', who, 'repeat'))
+    })
   }
   return out
 }
