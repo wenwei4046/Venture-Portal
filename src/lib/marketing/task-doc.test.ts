@@ -62,6 +62,9 @@ describe('a task on its page', () => {
     // The next stage's person is this one's to choose.
     const cands = [sampleStaff('Ali'), sampleStaff('Mei')]
     expect(at('TSK-HC-2612-021', 'Rachel', r => { Object.assign(stage(r, 1), { owner: null, mode: 'prev', cands }) }).go).toEqual({ says: 'Pass to…', stamp: false, pick: cands })
+    // …from those still here; none of them is: a manager chooses, and handing in waits for nobody (2026-12-27).
+    const left = (ids: string[]) => at('TSK-HC-2612-021', 'Rachel', r => { Object.assign(stage(r, 1), { owner: null, mode: 'prev', cands }); r.team = (r.team as Raw[]).filter(p => !ids.includes(String(p.id))) }).go
+    expect([left([cands[0]]), left(cands)]).toEqual([{ says: 'Pass to…', stamp: false, pick: [cands[1]] }, { says: 'Pass to a manager', stamp: false, pick: null }])
   })
 
   it('names who still has to say yes, a level after another', () => {

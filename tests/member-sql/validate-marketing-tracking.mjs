@@ -391,7 +391,7 @@ for (const c of cases) lived.push(await relay(c))
 const hold = [
   ['hers all along, two days over', SITI, '2026-12-22', [], ['Siti', '12-22', '12-22']],
   ['passed on the day after its day', ALI, '2026-12-22', [['2026-12-23 10:00', 'to', SITI]], ['Siti', '12-25', '12-22']],
-  ['…with a day', ALI, '2026-12-22', [['2026-12-23 10:00', 'to', SITI], ['2026-12-23 10:05', 'day', '2026-12-24']], ['Siti', '12-24', '12-24']],
+  ['…with a day', ALI, '2026-12-22', [['2026-12-23 10:00', 'to', SITI], ['2026-12-23 10:05', 'day', '2026-12-24']], ['Siti', '12-24', '12-22']],
   ['…the wrong pick, put right', SITI, '2026-12-22', [['2026-12-23 10:00', 'to', ALI], ['2026-12-23 10:01', 'to', SITI]], ['Siti', '12-22', '12-22']],
   ['handed in on its day and sent back after it', SITI, '2026-12-22', [['2026-12-22', 'in'], ['2026-12-23', 'no']], ['Siti', '12-25', '12-22']],
   ['handed in on its day: whoever says yes has the day after', SITI, '2026-12-22', [['2026-12-22', 'in']], ['Siti', '12-23', '12-22']],

@@ -160,7 +160,7 @@ const ON_FINANCE = ['20261026023000_marketing_bill_import.sql', '20261113100000_
  * fill in by themselves. `at.stop()`: the functions as they were, to run a migration on. */
 export async function clockOf({ db, q, peek, asSystem }) {
   await asSystem()
-  await db.exec(`CREATE FUNCTION public.test_now() RETURNS timestamptz LANGUAGE sql STABLE AS $$ SELECT current_setting('test.now')::timestamptz $$`)
+  await db.exec(`CREATE OR REPLACE FUNCTION public.test_now() RETURNS timestamptz LANGUAGE sql STABLE AS $$ SELECT current_setting('test.now')::timestamptz $$`)
   const at = async when => { await q(`SELECT set_config('test.now', $1, false)`, [new Date(`${when.replace(' ', 'T')}:00+08:00`).toISOString()]) }
   await at('2026-12-14 08:00')
   const defs = await peek(`SELECT pg_get_functiondef(p.oid) AS def FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace

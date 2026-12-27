@@ -389,7 +389,7 @@ const WORK: readonly PortalTool[] = [
       const done = a.show === 'done'
       const [board, finished] = await Promise.all([readBoard(), done ? readDoneTasks(false) : []])
       const asked = a.person ?? (a.show === 'given_out' || a.show === 'waiting_on_others' ? 'me' : undefined)
-      const person = asked ? personOf(board, asked) : null
+      const person = asked ? personOf({ ...board, team: everyone(board) }, asked) : null
       const mine = !!person && person.id === board.me
       const now = new Date()
       let rows: TaskRow[]
@@ -441,7 +441,7 @@ const WORK: readonly PortalTool[] = [
       if (from > to) throw new ToolProblem('from is after to.')
       if (daysBetween(from, to) > 400) throw new ToolProblem('The calendar answers 400 days at a time. Ask for a shorter period.')
       const [board, beside, minutes, camps] = await Promise.all([readBoard({ from, to }), readCalendar({ from, to }), readMinutesList(), readCampaigns({ from, until: to })])
-      const person = a.person ? personOf(board, a.person) : null
+      const person = a.person ? personOf({ ...board, team: everyone(board) }, a.person) : null
       const sub = a.subsidiary ? subOf(board, a.subsidiary) : null
       const now = new Date()
       const task = new Map(board.projects.filter(p => p.status !== 'cancelled').map(p => [p.id, p]))
@@ -542,7 +542,7 @@ const WORK: readonly PortalTool[] = [
       ])
       const board = await readBoard()
       const sub = a.subsidiary ? subOf(board, a.subsidiary) : null
-      const person = a.person ? personOf(board, a.person) : null
+      const person = a.person ? personOf({ ...board, team: everyone(board) }, a.person) : null
       const ix = indexBoard(board)
       const theirs = person && new Set(board.projects.filter(p => p.owner === person.id || ix.stagesOf(p.id).some(s => s.idx === p.cur && s.owner === person.id)).map(p => p.id))
       const all = (sub ? [sub] : board.subs).flatMap(s => subProjects(board, s.id)).filter(r => (!theirs || theirs.has(r.id)) && finds(a.search, r.trackId, r.title))
@@ -748,11 +748,11 @@ const TEAM: readonly PortalTool[] = [
     async run(a, ctx) {
       const [{ readBoard }, { workRows }] = await Promise.all([server(), import('@/lib/marketing/work-list')])
       const board = await readBoard()
-      const one = a.person ? personOf(board, a.person) : null
+      const one = a.person ? personOf({ ...board, team: everyone(board) }, a.person) : null
       const work = workRows(board, [], { me: board.me, manage: false, own: false }, new Date()).filter(r => IN_HAND.includes(r.stand.lane))
       const listed = !!one || work.length <= 60
       // Whoever has left and still has something in hand is told too: it wants somebody else.
-      const team = [...board.team, ...(board.gone ?? []).filter(p => p.left !== undefined && work.some(r => r.staff === p.id))]
+      const team = [...board.team, ...(board.gone ?? []).filter(p => p.id === one?.id || (p.left !== undefined && work.some(r => r.staff === p.id)))]
       const people = team.filter(p => !one || p.id === one.id).map(p => ({ p, mine: work.filter(r => r.staff === p.id) })).sort((x, y) => y.mine.length - x.mine.length || x.p.full.localeCompare(y.p.full))
       return {
         people: people.map(({ p, mine }) => said({
@@ -790,11 +790,13 @@ const TEAM: readonly PortalTool[] = [
       const person = a.person ? personOf({ team: data.people.map(p => ({ ...p, first: p.name })), me: data.me }, a.person) : null
       const figures = (who: string) => {
         const [now, was] = [m.figOf(t, who, t.days), t.was ? m.figOf(t, who, t.was) : null]
-        if (now.none) return { nothing_finished_yet: true }
+        if (now.none && !now.timed && !now.asked) return { nothing_finished_yet: true }
         return {
-          // Under ten working days one job more or less decides a percentage; one company's is its share of the time.
-          ...(t.few ? {} : t.co ? { share_of_time_percent: rate(now.p) } : { productivity_percent: rate(now.p), productivity_percent_before: was && rate(was.p) }),
-          days_of_work_finished: now.plan, working_days: now.days, leave_days_taken_off: now.away || null, stages_finished: now.n,
+          ...(now.none ? { nothing_finished_yet: true } : {
+            // Under ten working days one job more or less decides a percentage; one company's is its share of the time.
+            ...(t.few ? {} : t.co ? { share_of_time_percent: rate(now.p) } : { productivity_percent: rate(now.p), productivity_percent_before: was && rate(was.p) }),
+            days_of_work_finished: now.plan, working_days: now.days, leave_days_taken_off: now.away || null, stages_finished: now.n,
+          }),
           on_time_percent: rate(now.t), handed_in_by_the_due_date: now.timed ? `${now.good} of ${now.timed}` : null, first_time_ok_percent: rate(now.f), answers_take_hours: r2(m.answerTime(t, who) ?? 0) || null,
         }
       }
@@ -812,7 +814,7 @@ const TEAM: readonly PortalTool[] = [
         counts: { overdue: counts.late, at_risk: counts.risk, on_track: counts.ok, waiting_for_approval: m.waitsFor(t, person?.id ?? m.TEAM).length },
         ...(person ? {} : { team: said(figures(m.TEAM)) }),
         by_person: m.peopleRows(t, 'p', 'mark', true).filter(r => !person || r.person.id === person.id).map(({ person: p }) => said({
-          person: p.full, role: p.role, has_left: leftOn(p), ...(p.left !== undefined && m.figOf(t, p.id, t.days).none ? {} : figures(p.id)), jobs_in_hand: m.jobsOf(t, p.id).length, on_leave_today: m.isOut(t, p.id) || null, free_now: m.isFree(t, p.id) || null,
+          person: p.full, role: p.role, has_left: leftOn(p), ...(p.left !== undefined && figures(p.id).nothing_finished_yet ? {} : figures(p.id)), jobs_in_hand: m.jobsOf(t, p.id).length, on_leave_today: m.isOut(t, p.id) || null, free_now: m.isFree(t, p.id) || null,
           next_free: p.left === undefined ? m.nextFree(t, p.id) : null,
         })),
         rows: jobs.map(j => said({

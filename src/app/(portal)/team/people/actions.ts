@@ -16,6 +16,7 @@ import { addressRefusal } from '@/lib/address/address'
 import { addressFromForm, addressPatch } from '@/lib/address/address-form'
 import { MALAYSIA_DATA } from '@/lib/address/malaysia-data'
 import { statusColumns } from '@/lib/employment-status'
+import { officeToday } from '@/lib/office-time'
 import type { TablesUpdate } from '@/lib/supabase/database.types'
 
 /**
@@ -459,6 +460,11 @@ export async function deactivateStaff(id: string): Promise<string | void> {
   if (error) return `Deactivated — but their login is still on: ${error.message}`
 }
 
+/** Back at work: a last day that is over goes too — Marketing's team is asked by it (mkt_roster, 2026-12-27), and they would stay off it. One still
+ * to come stays. */
 export async function reactivateStaff(id: string): Promise<void> {
   await setEmployment(id, 'active')
+  const supabase = await createClient()
+  const { error } = await supabase.from('hr_staff_costs').update({ resignation_date: null }).eq('id', id).lt('resignation_date', officeToday())
+  if (error) throw new Error(`Reactivated — but their last day is still on their record: ${error.message}`)
 }

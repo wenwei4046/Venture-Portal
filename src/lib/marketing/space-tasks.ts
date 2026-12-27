@@ -70,7 +70,7 @@ export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer,
     if (!s) return null
     const pic = p.pic || ix.sub(p.sub)?.pic || null
     const hand = inHand(p.id)
-    const { says, pick } = handOn(s, stages[at + 1], has, pic)
+    const { says, pick } = handOn(s, stages[at + 1], has, pic, board.team)
     return {
       row: r, over: null, at, lane: done ? 'done' : stageLane(s), done: done ? p.doneAt || p.updatedAt || null : null,
       stages: stages.map((x): SpaceStage => ({ name: x.name, who: x.owner, due: heldTo(x), plan: x.dueOn, starts: x.startsOn, days: x.sla, doneAt: x.doneAt, yes: x.levels.map(l => levelIds(l).filter(id => id !== ASSIGN_ID)) })),

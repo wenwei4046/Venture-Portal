@@ -98,12 +98,14 @@ export function heldNext(held: Held, { was, is, from = '', to, due, starts, days
     if (held.own && at > dueAt(held.own)) late = { ...late, [from]: held.own }
     back = to in left.day || !!late?.[to]
   }
+  // The day set by hand: theirs it was set for, else — before anybody had it — the plan's.
+  const byHand = held.own ?? due
   const own = was === 'new' ? due
     : back ? left?.day[to] ?? late?.[to] ?? null
     // Sent back to whoever did it: a day still to come stays; on that day or after it, its working days again from now.
     : (was === 'yes' || was === 'done') && held.who === to ? (held.own && held.own > today ? held.own : ownDay(held.own ?? null, null, today, days))
     // It comes to them: opened, passed on, or passed on while it waited for its yes and sent back now.
-    : due && held.set === today && at <= dueAt(due) ? due : ownDay(due, starts, today, days)
+    : byHand && held.set === today && at <= dueAt(byHand) ? byHand : ownDay(due, starts, today, days)
   return { ...held, ...(late ? { late } : {}), ...(left ? { left } : {}), own, day: own, who: to }
 }
 

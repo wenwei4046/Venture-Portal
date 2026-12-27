@@ -22,7 +22,11 @@ function live(c: Case, plan: Plan, part: boolean): (string | null)[] {
     else if (what === 'to' || what === 'back') step({ is: what === 'back' ? 'do' : is, to })
     else if (what === 'sent' || what === 'asked') step({ is: 'yes', asked: true })
     else if (what === 'done') step({ is: 'done' })
-    else if (what === 'set') { due = to; step({ is, hand: true }) }
+    else if (what === 'set') {
+      const near = !!held.day && held.day > due && to < held.day
+      step({ is, hand: true, due: to })
+      if (!near) due = to
+    }
     if (what !== 'to' || is === 'do') is = what === 'sent' || what === 'asked' ? 'yes' : what === 'done' ? 'done' : what === 'set' ? is : 'do'
     if (what === 'comes' || what === 'to' || what === 'back') who = to
     return held.day ?? null

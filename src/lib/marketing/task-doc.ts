@@ -214,13 +214,16 @@ function subLine(t: TaskSubtask, now: Date, { did, has }: { did: Names; has: Nam
 
 type Handed = Pick<MktStage, 'levels' | 'owner' | 'mode' | 'cands'>
 /** What handing a stage on is called, on its page and on its card: to the first of its approvals with somebody on it
- * (`asks`), to the next stage's person — `pick`: this one's to choose, from these — or the end. */
-export function handOn(cur: Handed, next: Handed | undefined, names: Names, pic: string | null | undefined): { says: string; asks: boolean; pick: string[] | null } {
+ * (`asks`), to the next stage's person — `pick`: this one's to choose, from these, as far as they are on the team still (`team`);
+ * none of them is: a manager chooses — or the end. */
+export function handOn(cur: Handed, next: Handed | undefined, names: Names, pic: string | null | undefined, team: readonly { id: string }[]): { says: string; asks: boolean; pick: string[] | null } {
   const ask = cur.levels.map(seatsOf).find(l => l.some(x => x.staff || x.from !== NEXT_ID))
   const asks = ask?.map(x => (x.pic ? (pic || 'the PIC').split(/\s+/)[0] : x.staff ? names(x.staff) : 'the next stage')).join(' or ')
-  const pick = next && next.mode === 'prev' && !next.owner ? next.cands ?? [] : null
+  const picks = !!next && next.mode === 'prev' && !next.owner
+  const here = picks ? (next.cands ?? []).filter(id => team.some(p => p.id === id)) : []
+  const pick = here.length ? here : null
   return {
-    says: asks ? `Send to ${asks}` : !next ? 'Finish' : pick ? 'Pass to…' : next.owner && next.owner !== cur.owner ? `Pass to ${names(next.owner)}` : 'Next',
+    says: asks ? `Send to ${asks}` : !next ? 'Finish' : pick ? 'Pass to…' : picks ? 'Pass to a manager' : next.owner && next.owner !== cur.owner ? `Pass to ${names(next.owner)}` : 'Next',
     asks: !!asks, pick,
   }
 }
@@ -278,7 +281,7 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
     }
   })
 
-  const on = cur ? handOn(cur, stages[at + 1], names.has, p.pic || page.sub?.pic) : null
+  const on = cur ? handOn(cur, stages[at + 1], names.has, p.pic || page.sub?.pic, page.team) : null
   const says = act === 'accept' || act === 'start' ? 'Start' : act === 'ok' ? 'Approve' : on?.says ?? 'Finish'
   const back = cur ? backTarget(cur.idx, cur.back) : 0
   const reply = p.picMinutes?.status === 'changes' ? p.picMinutes.reply : null

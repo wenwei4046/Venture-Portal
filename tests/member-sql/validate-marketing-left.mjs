@@ -17,9 +17,9 @@ const { db, one, peek, peek1, as, check, refuses } = m
   const BODIES = `SELECT p.proname AS fn, md5(replace(p.prosrc, chr(13), '')) AS md5 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY p.oid::regprocedure::text`
   const [before, after] = [await was.peek(BODIES), await is.peek(BODIES)]
   const named = [...text.matchAll(/(mkt_\w+) +([0-9a-f]{32})/g)].map(([, fn, md5]) => [fn, md5])
-  check(named.map(([fn]) => [fn, before.find(b => b.fn === fn)?.md5]), named, 'thirteen functions as the migrations before it left them')
+  check(named.map(([fn]) => [fn, before.find(b => b.fn === fn)?.md5]), named, 'sixteen functions as the migrations before it left them')
   const old = new Set(before.map(b => b.fn + b.md5))
-  check(after.filter(a => !old.has(a.fn + a.md5)).map(a => a.fn).sort(), [...named.map(([fn]) => fn), 'mkt_gone', 'mkt_has_left', 'mkt_left_since', 'mkt_with_gone'].sort(), 'those, four of its own, and nothing else')
+  check(after.filter(a => !old.has(a.fn + a.md5)).map(a => a.fn).sort(), [...named.map(([fn]) => fn), 'mkt_gone', 'mkt_has_left', 'mkt_left_since', 'mkt_left_tell', 'mkt_level_left', 'mkt_with_gone'].sort(), 'those, six of its own, and nothing else')
   const flat = s => s.replace(/\s+/g, ' ')
   const swaps = [...text.matchAll(/SELECT pg_temp\.swap_check\('public\.(\w+)\([^']*\)',\s*\$q\$([\s\S]*?)\$q\$,\s*\$q\$([\s\S]*?)\$q\$\);/g)]
   const left = []
@@ -31,7 +31,7 @@ const { db, one, peek, peek1, as, check, refuses } = m
   await is.run(MIG)
   check(await is.peek(BODIES), after, 'run again, nothing')
   for (const role of ['anon', 'authenticated']) {
-    check(await is.peek(`SELECT p.proname AS fn FROM pg_proc p WHERE p.proname IN ('mkt_has_left', 'mkt_left_since', 'mkt_gone', 'mkt_with_gone') AND has_function_privilege($1, p.oid, 'EXECUTE')`, [role]), [], `${role}: may ask none of them`)
+    check(await is.peek(`SELECT p.proname AS fn FROM pg_proc p WHERE p.proname IN ('mkt_has_left', 'mkt_left_since', 'mkt_gone', 'mkt_with_gone', 'mkt_level_left', 'mkt_left_tell') AND has_function_privilege($1, p.oid, 'EXECUTE')`, [role]), [], `${role}: may ask none of them`)
   }
   await was.db.close()
   await is.db.close()
@@ -44,7 +44,11 @@ await db.exec(`
   CREATE TABLE IF NOT EXISTS public.att_requests (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), ref text, staff_id uuid NOT NULL, kind text NOT NULL, leave_code text, date_from date, date_to date,
     days numeric(6,2), reason text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'pending');
   CREATE TABLE IF NOT EXISTS public.user_permission_cells (user_id uuid, function_key text, action text, scope text);
-  ALTER TABLE public.app_notifications ADD COLUMN IF NOT EXISTS pushed_at timestamptz;`)
+  ALTER TABLE public.app_notifications ADD COLUMN IF NOT EXISTS pushed_at timestamptz;
+  -- A manager is whoever holds Marketing · Manage by their title's template: Josiah.
+  INSERT INTO public.permission_templates (id, name) VALUES ('${id(401)}', 'Marketing · Manager'), ('${id(402)}', 'Marketing · Staff');
+  INSERT INTO public.permission_template_grants (template_id, function_key, action) VALUES ('${id(401)}', 'marketing', 'manage'), ('${id(402)}', 'marketing', 'edit');
+  UPDATE public.titles SET template_id = CASE WHEN name = 'MARKETING MANAGER' THEN '${id(401)}'::uuid ELSE '${id(402)}'::uuid END;`)
 const at = await clockOf(m)
 const act = async (user, text, params = [], actions = MANAGER) => { await as(user, actions); return one(text, params) }
 const CAR = await peek1(`SELECT id FROM public.mkt_subsidiaries WHERE code = 'CAR'`)
@@ -142,7 +146,13 @@ const cut = await act(U.ali, `SELECT public.mkt_subtask_add($1, 'Cut-outs', $2, 
 await at('2026-12-22 09:30')
 await told(U.siti)
 for (const t of [road, yes, either]) await hand(t)
-check(await told(U.siti), [], 'a stage that opens for her, a yes she is asked for: nothing')
+const rang = async () => {
+  const rows = await peek(`SELECT u.name AS who, n.title, n.ref_id AS at, n.data ->> 'type' AS type FROM public.app_notifications n JOIN public.users u ON u.id = n.user_id ORDER BY n.created_at, n.title, u.name`)
+  await peek('DELETE FROM public.app_notifications')
+  return rows.map(n => `${n.who}: ${n.title}`)
+}
+check(await rang(), ['Sia Josiah: Siti has left. Pass on Edit', 'Sia Josiah: Siti has left. Pick who approves Design', 'Sia Josiah: Mei submitted Design v1 for your approval'],
+  'a stage that opens for her, a yes only she can give: she hears nothing, a manager does at once; where somebody else may say yes, only they are asked')
 await act(U.mei, `SELECT public.mkt_nudge($1)`, [either.id], STAFF)
 check([await told(U.josiah), (await track('2026-12-22', '2026-12-31')).jobs.find(j => j.code === either.track).waits], [['Mei nudged you: Design'], [S.siti, S.josiah]], 'of several who may say yes, whoever is still here is nudged')
 await act(U.ali, `SELECT public.mkt_talk_say($1, $2, $3, 'Whose is it now?', $4)`.replace('$4)', `$4, '{"part":"top"}')`), [road.track, id(9001), id(9002), [S.siti]], STAFF)
@@ -164,6 +174,87 @@ await peek(`UPDATE public.mkt_projects SET status = 'paused' WHERE NOT (id = ANY
 check(await sweep('2026-12-24 09:30'), ['Sia Josiah: ⏰ Edit is 1d overdue · Siti has left · Raya reel', 'Sia Josiah: ⏰ Design is 1d overdue · Siti has left · Lazada banner', 'Sia Josiah: ⏰ Design is 1d overdue · Shopee banner'],
   'hers to do, or to say yes to: a manager hears it, though its workflow tells only whoever has it; where somebody else may say yes, they do')
 check(await peek1(`SELECT from_to FROM public.mkt_events WHERE project_id = $1 AND action = 'overdue'`, [road.id]), 'SIA', 'the trail says who was told')
+
+// ── The managers hear it at once (review of #1384, 2 to 4) ──────────────────────────────────────────────────────────
+await peek('DELETE FROM public.mkt_events')
+await peek('DELETE FROM public.mkt_projects')
+await at('2026-12-14 09:00')
+{
+  const both = await quick('Both say yes', [['Design', S.mei, 1, [{ ids: [S.siti, S.josiah], rule: 'all' }]]])
+  const back = await quick('Sent back', [['Design', S.siti, 1, [S.josiah]]])
+  const his = await quick('His own press', [['Copy', S.josiah, 1], ['Design', S.siti, 1]])
+  const cell = await quick('A cell of her own', [['Copy', S.ali, 1], ['Design', S.siti, 1]])
+  await hand(back)
+  await at('2026-12-22 09:00')
+  await rang()
+  await hand(both)
+  check(await rang(), ['Sia Josiah: Mei submitted Design v1 for your approval', 'Sia Josiah: Siti has left. Pick who approves Design'], 'both have to say yes, and one has left')
+  await say(back, false)
+  check(await rang(), ['Sia Josiah: Siti has left. Pass on Design'], 'sent back to her: whoever sent it back hears that nobody has it')
+  await hand(his)
+  check(await rang(), ['Sia Josiah: Siti has left. Pass on Design'], 'handed on by the manager himself: he is told as well, for he cannot know')
+  // By cells, not by a title: Mei holds Manage by one of her own, Josiah's is taken off.
+  await peek(`INSERT INTO public.user_permission_cells VALUES ($1, 'marketing', 'manage', 'all'), ($2, 'marketing', 'manage', NULL)`, [U.mei, U.josiah])
+  await hand(cell)
+  check(await rang(), ['Mei: Siti has left. Pass on Design'], 'a manager is whoever holds Marketing · Manage')
+  await peek('DELETE FROM public.user_permission_cells')
+}
+
+// Picked by whoever has the stage before: of those still here; with nobody left, the work goes on and a manager picks.
+{
+  const list = async (title, cands) => {
+    const t = await quick(title, [['Copy', S.mei, 1], ['Design', S.ali, 2]])
+    await peek(`UPDATE public.mkt_stages SET mode = 'prev', owner_staff = NULL, cands = $2 WHERE project_id = $1 AND idx = 1`, [t.id, cands])
+    await act(U.mei, `SELECT public.mkt_stage_accept($1)`, [t.id], STAFF)
+    await act(U.mei, `SELECT public.mkt_stage_save($1, '{"vals":{"Copy":"x"}}')`, [t.id], STAFF)
+    return t
+  }
+  const submit = `SELECT public.mkt_stage_submit($1, $2)`
+  const [some, none] = [await list('Siti or Ali', [S.siti, S.ali]), await list('Siti alone', [S.siti])]
+  await rang()
+  await as(U.mei, STAFF)
+  await refuses(submit, [some.id, S.siti], /Siti is not on Marketing's team now\. Pick somebody else for Design\./, 'picked from a page left open since: refused')
+  await refuses(submit, [some.id, null], /Pick who takes Design next\./, 'nobody picked, and somebody is there')
+  await refuses(submit, [some.id, S.josiah], /Pick who takes Design next\./, 'nor somebody who is not on the list')
+  await act(U.mei, submit, [some.id, S.ali], STAFF)
+  check([(await nowAt(some)).who, await rang()], [S.ali, ['Ali: Your turn: Design, due 25 Dec']], 'whoever is still here')
+  await act(U.mei, submit, [none.id, null], STAFF)
+  check([await nowAt(none), await rang()], [{ idx: 1, who: null, status: 'todo' }, ['Sia Josiah: Nobody to pass Design to. Pick who takes it']], 'nobody left of the list: handed in all the same, and the managers are asked for somebody')
+  check([(await board()).stages.find(s => s.project === none.id && s.idx === 1).owner, (await page(none)).stages[1].owner, (await track('2026-12-22', '2026-12-31')).jobs.find(j => j.code === none.track).who], [null, null, null], 'the pages show nobody')
+  await pass(none, S.ali, 1)
+  check([await nowAt(none), await peek1(`SELECT day_on::text FROM public.mkt_stages WHERE project_id = $1 AND idx = 1`, [none.id]), (await rang())], [{ idx: 1, who: S.ali, status: 'todo' }, '2026-12-25', ['Ali: Your turn: Design, due 25 Dec']], 'given to Ali: his, by the plan’s day')
+}
+
+// A recurring task that goes on making runs for somebody who has left: once, on the series.
+{
+  await peek('DELETE FROM public.mkt_events')
+  await peek('DELETE FROM public.mkt_projects')
+  await at('2026-12-14 08:30')
+  const weekly = (title, stages) => act(U.josiah, `SELECT public.mkt_task_create($1, 'recurring', $2, 'social', 'A brief', $3::jsonb, $4::jsonb)`, [CAR, title, stagesOf(stages), JSON.stringify({ freq: 'weekly', days: [1], start: '2026-12-14', endMode: 'never' })])
+  const reel = await weekly('Weekly reel', [['Edit', S.siti, 2]])
+  await weekly('Ali’s own', [['Edit', S.ali, 2]])
+  await rang()
+  const runs = () => peek1(`SELECT count(*)::int FROM public.mkt_projects WHERE series_id = $1`, [reel.id])
+  const made = await runs()
+  const sweeps = async when => { await at(when); await peek(`SELECT public.mkt_overdue_sweep($1::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur')`, [when]); return (await rang()).filter(n => n.includes('Replace')) }
+  await at('2026-12-21 09:30')
+  check((await sweeps('2026-12-21 09:30')), [], 'on her last day, a run of hers opens: nothing to say')
+  const SAYS = ['Sia Josiah: Siti has left. Replace them in Weekly reel']
+  // Read, not emptied: what was said once is known by its notice.
+  await at('2026-12-28 09:30')
+  await peek(`SELECT public.mkt_overdue_sweep('2026-12-28 09:30'::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur')`)
+  const said = () => peek(`SELECT u.name || ': ' || n.title AS says, n.ref_id AS at FROM public.app_notifications n JOIN public.users u ON u.id = n.user_id WHERE n.title LIKE '%Replace%'`)
+  check(await said(), [{ says: SAYS[0], at: reel.id }], 'the first run of hers that opens after it: the managers, on the series')
+  await peek(`SELECT public.mkt_overdue_sweep('2027-01-04 09:30'::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur')`)
+  await at('2027-01-18 09:30')
+  await act(U.ali, `SELECT public.mkt_board()`, [], STAFF)
+  await peek('SELECT public.mkt_top_up_due()')
+  check([await runs() > made, (await said()).length], [true, 1], 'more runs opened, and more were made: said once')
+  await rang()
+  await at('2027-02-15 09:30')
+  await peek('SELECT public.mkt_top_up_due()')
+  check((await said()).map(n => n.says), SAYS, 'made for her, where nobody had heard of it: said when they are made, once for all of them')
+}
 
 // ── Tracking of the days she was here ───────────────────────────────────────────────────────────────────────────────
 await peek(`DELETE FROM public.mkt_events`)

@@ -363,7 +363,9 @@ describe('who has left', () => {
 describe('nothing finished yet', () => {
   const SITI = id('Siti')
   const all = Object.fromEntries(sampleTrack().data.people.map(p => [p.id, '2026-10-01']))
-  const began = (day: string | null) => sampleTrack(null, r => ({ ...r, began: { ...Object.fromEntries(Object.entries(all).filter(([k]) => k !== SITI)), ...(day ? { [SITI]: day } : {}) } }))
+  // Who has finished nothing has nothing held against their day either, unless it was taken from them after it.
+  const idle = (r: TrackRow) => r.spans.map(s => ({ ...s, [SITI]: s[SITI] && [s[SITI][0], s[SITI][1], s[SITI][2], 0, 0, 0, 0, 0] }))
+  const began = (day: string | null) => sampleTrack(null, r => ({ ...r, ...(day ? {} : { spans: idle(r) }), began: { ...Object.fromEntries(Object.entries(all).filter(([k]) => k !== SITI)), ...(day ? { [SITI]: day } : {}) } }))
 
   it('"–", not a nought, and it counts in nobody’s average', () => {
     const none = began(null)
@@ -377,6 +379,15 @@ describe('nothing finished yet', () => {
     expect(chartOf(none, 'p', SITI).cols.map(c => [c.v, c.at])).toEqual(Array(8).fill(['–', 0]))
   })
 
+  // The review of #1384: Ali's first stage passes its day, a manager passes it to Mei, who is in time — the team's was 100%.
+  it('what they let their day pass with, before it was taken from them, is held against them and the team', () => {
+    const [ALI, MEI] = [id('Ali'), id('Mei')]
+    const two = sampleTrack(null, r => ({ ...r, jobs: [], spans: r.spans.map(() => ({ [ALI]: [0, 18, 0, 0, 0, 0, 0, 1], [MEI]: [3, 18, 0, 1, 1, 0, 0, 1] })), began: { [MEI]: '2026-12-01' } }))
+    expect([heroOf(two, 't', TEAM), heroOf(two, 't', ALI)].map(h => [h.v, h.line])).toEqual([['50%', '1 of 2 jobs'], ['0%', '0 of 1 job']])
+    expect([heroOf(two, 'p', ALI).v, heroOf(two, 'f', ALI).v, heroOf(two, 'p', TEAM).line]).toEqual(['–', '–', '3 of 18 days'])
+    expect(peopleRows(two, 't', 'mark', true).filter(x => [ALI, MEI].includes(x.person.id)).map(x => x.hero.v)).toEqual(['100%', '0%'])
+  })
+
   it('from the first stage somebody finishes, all their days count; of days before it, still nothing', () => {
     const late = began('2026-12-10')
     expect(figOf(late, SITI, late.days)).toEqual(figOf(t, SITI, t.days))
@@ -385,7 +396,7 @@ describe('nothing finished yet', () => {
   })
 
   it('nobody at all: a page of "–"; a database that does not say yet draws as it did', () => {
-    const none = sampleTrack(null, r => ({ ...r, began: {} }))
+    const none = sampleTrack(null, r => ({ ...r, spans: r.spans.map(s => Object.fromEntries(Object.entries(s).map(([k, x]) => [k, [x[0], x[1], x[2], 0, 0, 0, 0, 0]]))), began: {} }))
     expect([heroOf(none, 'p', TEAM), heroOf(none, 't', TEAM).v, peopleRows(none, 'p', 'mark', true).every(r => r.hero.v === '–')]).toEqual([expect.objectContaining({ v: '–', line: 'Nothing finished yet', was: null }), '–', true])
     expect([t.data.began, heroOf(t, 'p', TEAM).v]).toEqual([null, '83%'])
   })

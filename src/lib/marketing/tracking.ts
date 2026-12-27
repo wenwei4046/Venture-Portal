@@ -351,21 +351,24 @@ export interface Fig extends Tally {
 const NOTHING: Tally = { plan: 0, days: 0, away: 0, n: 0, good: 0, asked: 0, once: 0, timed: 0 }
 /** Whether somebody had finished a stage by the end of some days. */
 const begun = ({ data }: Track, who: string, days: Days) => !data.began || (data.began[who] ?? '9999') <= days.to
-/** Somebody's figures for some days — everybody's together for TEAM. Whoever has not finished a stage yet has none, and counts in
- * nobody's average (Loo, 27 Dec 2026: "没人完成过 stage 时，Tracking 写 "–"，不要 0%"). */
+/** Somebody's figures for some days — everybody's together for TEAM. Whoever has not finished a stage yet has no productivity, and counts in
+ * nobody's (Loo, 27 Dec 2026: "没人完成过 stage 时，Tracking 写 "–"，不要 0%"); what they let their day pass with, or were asked to change, before
+ * it was taken from them is held against them all the same, and against the team. */
 export function figOf(t: Track, who: string, days: Days): Fig {
   const span = t.data.spans[daysWord(days)] ?? {}
   // Whoever was here then is in their days, on the page or not.
-  const of = (who === TEAM ? Object.keys(span) : [who]).filter(id => begun(t, id, days))
+  const of = who === TEAM ? Object.keys(span) : [who]
   const x = of.reduce((a, id) => {
-    const b = span[id] ?? NOTHING
+    const b = { ...(span[id] ?? NOTHING), ...(begun(t, id, days) ? {} : { plan: 0, days: 0, away: 0, n: 0 }) }
     return {
       plan: a.plan + b.plan, days: a.days + b.days, away: a.away + b.away, n: a.n + b.n, good: a.good + b.good, asked: a.asked + b.asked, once: a.once + b.once,
       timed: a.timed + b.timed,
     }
   }, NOTHING)
-  return { ...x, p: x.days ? x.plan / x.days : null, t: x.timed ? x.good / x.timed : null, f: x.asked > 2 ? x.once / x.asked : null, none: !of.length }
+  return { ...x, p: x.days ? x.plan / x.days : null, t: x.timed ? x.good / x.timed : null, f: x.asked > 2 ? x.once / x.asked : null, none: !of.some(id => begun(t, id, days)) }
 }
+/** Nothing behind a figure of theirs. */
+const emptyOf = (f: Fig, k: Figure) => !(k === 'p' ? f.days : k === 't' ? f.timed : f.asked)
 
 /** What a figure is called and how it is made: under ten working days the days finished, for one company its share of the time. */
 function markOf(t: Track, k: Figure): { name: string; says: (f: Fig) => string } {
@@ -414,7 +417,7 @@ export function heroOf(t: Track, k: Figure, who: string): Hero {
   const more = waits ? `\n${many(waits, 'more day')} handed in, waiting for a yes` : ''
   const one = t.data.people.find(p => p.id === who)
   // Nothing to say of them: they have finished nothing yet, or had left before these days.
-  if (f.none || (one?.left !== undefined && !f.days)) {
+  if (emptyOf(f, k) && (f.none || (one?.left !== undefined && !f.days))) {
     const line = one?.left === undefined ? NONE_YET : leftWords(one)
     return { name: mark.name, v: '–', was: null, line, tip: `${line}${more}` }
   }
@@ -471,7 +474,7 @@ export function chartOf(t: Track, k: Figure, who: string): Chart {
     says: `${k === 'p' ? 'Work finished' : mark.name} by ${t.bars.unit}: ${cols.map(c => `${c.b.name} ${percent(c.v)}`).join(', ')}`,
     cols: cols.map(({ b, f, v, lit }) => ({
       key: b.from, word: b.word, v: percent(v), at: Math.min(1, (v ?? 0) / top), before: !lit, cut: (v ?? 0) > top,
-      tip: `${b.name}\n${f.none ? NONE_YET : k === 'p' ? `${many(f.plan, 'day')} of work in ${many(f.days, 'working day')}` : mark.says(f)}`,
+      tip: `${b.name}\n${f.none && emptyOf(f, k) ? NONE_YET : k === 'p' ? `${many(f.plan, 'day')} of work in ${many(f.days, 'working day')}` : mark.says(f)}`,
       days: lit ? { from: b.from < t.days.from ? t.days.from : b.from, to: b.to > t.days.to ? t.days.to : b.to } : null,
     })),
   }

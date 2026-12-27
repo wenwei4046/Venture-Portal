@@ -20,7 +20,7 @@ const { check } = was
   const named = [...text.matchAll(/(\w+) +([0-9a-f]{32})/g)].map(([, fn, md5]) => [fn, md5]).filter(([fn]) => fn !== 'payment_requests_json')
   const bodies = () => was.peek(`SELECT p.proname AS fn, md5(replace(p.prosrc, chr(13), '')) AS md5 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY p.oid::regprocedure::text`)
   const before = await bodies()
-  check(named.map(([fn]) => [fn, before.filter(b => b.fn === fn).map(b => b.md5)]), named.map(([fn, md5]) => [fn, [md5]]), 'eighteen functions as production has them')
+  check(named.map(([fn]) => [fn, before.filter(b => b.fn === fn).map(b => b.md5)]), named.map(([fn, md5]) => [fn, [md5]]), 'nineteen functions as production has them')
   const m = await marketingDb({ until: '20261227200100' })
   const after = await m.peek(`SELECT p.proname AS fn, md5(replace(p.prosrc, chr(13), '')) AS md5 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY p.oid::regprocedure::text`)
   const old = new Map(before.map(b => [b.fn + b.md5, b]))
@@ -56,9 +56,9 @@ const refuses = async (text, params, pattern, what) => check(await q(text, param
     const days = []
     for (const [when, what, to] of c.steps) {
       const base = { was: is, from: who, to: who, due, starts: plan.starts, days: plan.days }
-      if (what === 'set') due = to
+      if (what === 'set' && !(held.day > due && to < held.day)) due = to
       const s = { comes: { is: 'do', to, was: part || c.first ? 'new' : 'plan' }, to: { is, to }, back: { is: 'do', to }, sent: { is: 'yes', asked: true }, asked: { is: 'yes', asked: true }, done: { is: 'done' },
-        set: { is, due, hand: true } }[what]
+        set: { is, due: to, hand: true } }[what]
       held = await next(held, { ...base, ...s }, when)
       is = s.is
       if (to && what !== 'set') who = to
@@ -280,6 +280,67 @@ await q('DELETE FROM public.mkt_projects')
   check((await stage(p, 1)).told, false, 'and to be rung anew, for the day it is on now')
 }
 
+// ── What came late, brought nearer (review of #1384, 6 and 8): theirs alone ─────────────────────────────────────────
+{
+  await at('2026-12-17 08:00')
+  const p = await make('Brochure', [{ name: 'Brief', who: S.josiah, sla: 1 }, { name: 'Design', who: S.mei, sla: 3, appr: [S.josiah] }, { name: 'Print', who: S.ali, sla: 2 }, { name: 'Post', who: S.siti, sla: 1 }])
+  const plan = async () => (await peek('SELECT due_on::text AS d FROM public.mkt_stages WHERE project_id = $1 ORDER BY idx', [p])).map(x => x.d.slice(5))
+  const PLAN = ['12-18', '12-23', '12-25', '12-28']
+  await at('2026-12-24 09:00')
+  await hand(p, 0)
+  check([(await stage(p, 1)).day, await plan()], ['2026-12-29', PLAN], 'planned for the 23rd, it came on the 24th: hers on the 29th')
+  const move = (idx, to, from) => go(U.josiah, 'SELECT public.mkt_stage_move($1, $2, $3::date, $4::date)', [p, idx, to, from])
+  await as(U.josiah, ALL)
+  await refuses("SELECT public.mkt_stage_move($1, 2, '2026-12-28', '2026-12-25')", [p], /Design comes first, and is due 29 Dec/, 'the stage after it, not before the day hers is due')
+  const before = await stage(p, 1)
+  await asSystem()
+  await q('DELETE FROM public.app_notifications')
+  const near = await move(1, '2026-12-28', '2026-12-29')
+  check([(await stage(p, 1)).day, await plan(), near.later], ['2026-12-28', PLAN, 0], 'a day nearer: hers alone; the plan, and every stage after it, stay')
+  check(await peek('SELECT u.name AS who, n.title FROM public.app_notifications n JOIN public.users u ON u.id = n.user_id ORDER BY 1'), [{ who: 'Mei', title: 'Design is now due 28 Dec' }], '…and she alone is told, her own day')
+  check(await peek1('SELECT from_to FROM public.mkt_events WHERE id = $1', [near.event]), '29 Dec → 28 Dec', 'the trail')
+  await go(U.josiah, 'SELECT public.mkt_stage_move_undo($1, $2)', [p, near.event])
+  check([await stage(p, 1), await plan()], [before, PLAN], 'taken back: as it was')
+  await as(U.josiah, ALL)
+  await refuses('SELECT public.mkt_stage_move_undo($1, $2)', [p, near.event], /The task changed since/, 'not twice')
+  const twice = [await move(1, '2026-12-28', '2026-12-29'), await move(1, '2026-12-25', '2026-12-28')]
+  await as(U.josiah, ALL)
+  await refuses('SELECT public.mkt_stage_move_undo($1, $2)', [p, twice[0].event], /The task changed since/, 'the first of two moves: hers stands on another day since')
+  await go(U.josiah, 'SELECT public.mkt_stage_move_undo($1, $2)', [p, twice[1].event])
+  check((await stage(p, 1)).day, '2026-12-28', 'the last one: back')
+  const far = await move(1, '2026-12-30', '2026-12-28')
+  check([await plan(), far.later], [['12-18', '12-30', '01-01', '01-04'], 2], 'further away: the plan goes with it, and those after it')
+  // Its yes waits for a day of its own: that is brought nearer, too.
+  await at('2026-12-31 09:00')
+  await hand(p, 1)
+  check([(await stage(p, 1)).day, (await move(1, '2026-12-31', '2027-01-01')).later, (await stage(p, 1)).day, (await plan())[1]], ['2027-01-01', 0, '2026-12-31', '12-30'], 'a yes asked for late, brought nearer: that alone')
+}
+{
+  await at('2026-12-17 08:00')
+  const p = await make('Leaflet', [{ name: 'Brief', who: S.josiah, sla: 1 }, { name: 'Design', who: S.mei, sla: 3 }, { name: 'Print', who: S.ali, sla: 2 }])
+  await at('2026-12-18 10:00')
+  await hand(p, 0)
+  await go(U.josiah, "SELECT public.mkt_stage_move($1, 1, '2026-12-22', '2026-12-23')", [p])
+  check([(await stage(p, 1)).due, (await stage(p, 1)).day, (await stage(p, 2)).due], ['2026-12-22', '2026-12-22', '2026-12-24'], 'came in time, a day nearer: the plan is brought nearer, and those after it (24 December, answer 68)')
+}
+
+// ── Handing in puts nothing off, for a buddy (7); and a cup is whose work it was (9) ─────────────────────────────────
+{
+  await at('2026-12-17 08:00')
+  const p = await make('Van sticker', [{ name: 'Brief', who: S.josiah, sla: 1 }, { name: 'Design', who: S.mei, sla: 3, appr: [S.josiah] }])
+  await at('2026-12-18 10:00')
+  await hand(p, 0)
+  const seen = async () => (await mine(U.mei)).filter(t => t.p === p).map(t => t.due)
+  await at('2026-12-23 15:00')
+  const before = await seen()
+  await hand(p, 1)
+  check([before, await seen(), (await stage(p, 1)).day], [['2026-12-23'], ['2026-12-23'], '2026-12-24'], 'handed in on her day: hers stays the day it was, whatever day its yes has')
+  const had = [await cups(S.mei), await cups(S.siti)]
+  await go(U.josiah, 'SELECT public.mkt_stage_reassign($1, 1, $2)', [p, S.siti])
+  await says(p, true)
+  check([await cups(S.mei), await cups(S.siti)], had, 'passed on while it waited for its yes: on time for neither, as Tracking has it')
+}
+
 // ── The client's calendar: the day their yes is asked for ───────────────────────────────────────────────────────────
 {
   await at('2026-12-17 08:00')
@@ -316,6 +377,7 @@ await m.db.close()
   const P = {}
   for (const k of ['in time', 'late', 'passed on late', 'waits for a yes', 'done late', 'moved since', 'sent back']) P[k] = await task(k, road)
   P.first = await task('first', [{ name: 'Edit', who: S.mei, sla: 3 }])
+  const round = await task('there and back', [{ name: 'Edit', who: S.ali, sla: 1 }])
   await then('2026-12-18 10:00')
   await pass(P['in time'], U.josiah, false)
   await pass(P['passed on late'], U.josiah, false)
@@ -332,6 +394,10 @@ await m.db.close()
   await did(U.josiah, 'SELECT public.mkt_stage_reassign($1, 1, $2)', [P['passed on late'], S.ali])
   await did(U.mei, 'SELECT public.mkt_subtask_change($1, $2)', [given, S.siti])
   await pass(P['waits for a yes'], U.mei)
+  await did(U.josiah, 'SELECT public.mkt_stage_reassign($1, 0, $2)', [round, S.siti])
+  await then('2026-12-28 10:00')
+  await did(U.josiah, 'SELECT public.mkt_stage_reassign($1, 0, $2)', [round, S.ali])
+  await then('2026-12-24 10:00')
   await pass(P['done late'], U.mei)
   await did(U.josiah, 'SELECT public.mkt_stage_decide($1, true)', [P['done late']])
   await then.stop()
@@ -340,7 +406,7 @@ await m.db.close()
   const EXPECTED = {
     'in time': ['2026-12-18', '2026-12-23', null], late: ['2026-12-18', '2026-12-24', null], 'passed on late': ['2026-12-18', '2026-12-29', null],
     'waits for a yes': ['2026-12-18', '2026-12-25', null], 'done late': ['2026-12-18', '2026-12-24', '2026-12-28'], 'moved since': ['2026-12-18', '2026-12-22', null],
-    'sent back': ['2026-12-18', '2026-12-23', null], first: ['2026-12-22'],
+    'sent back': ['2026-12-18', '2026-12-23', null], first: ['2026-12-22'], 'there and back': ['2026-12-29'],
   }
   check(await days(), EXPECTED, 'everything in somebody’s hands: their own day, by when it came to them')
   check(await was.peek('SELECT title, day_on::text AS day FROM public.mkt_subtasks ORDER BY title'), [{ title: 'Crop', day: '2026-12-25' }, { title: 'Words', day: '2026-12-22' }], '…a sub-task passed on, and one not')
@@ -348,5 +414,19 @@ await m.db.close()
   await was.peek("UPDATE public.mkt_stages SET held = held || '{\"own\": \"2027-01-05\", \"day\": \"2027-01-05\"}' WHERE project_id = $1 AND idx = 1", [P.late])
   await was.run(MIG)
   check((await days()).late[1], '2027-01-05', 'run again: what the tables keep since is left')
+
+  // Ali → Siti → Ali before it, his first turn a day late: two turns of his. Passed on once more after it, they are two still.
+  await was.peek(`ALTER TABLE public.hr_staff_costs ADD COLUMN IF NOT EXISTS hire_date date`)
+  await was.peek(`CREATE TABLE IF NOT EXISTS public.att_day_marks (staff_id uuid NOT NULL, day date NOT NULL, code text NOT NULL, note text)`)
+  await was.peek(`CREATE TABLE IF NOT EXISTS public.att_day_overrides (day date PRIMARY KEY, code text NOT NULL, name text NOT NULL DEFAULT '')`)
+  await was.peek(`CREATE TABLE IF NOT EXISTS public.att_requests (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), ref text, staff_id uuid NOT NULL, kind text NOT NULL, leave_code text, date_from date, date_to date, days numeric(6,2), reason text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'pending')`)
+  const now = await clockOf(was)
+  const his = async () => (await did(U.josiah, "SELECT public.mkt_tracking('2026-12-14', '2026-12-31')")).done.filter(d => d.name === 'there and back' && d.who === S.ali).map(d => [d.day, Number(d.over), d.passed === true])
+  await now('2026-12-28 11:00')
+  const first = await his()
+  await now('2026-12-31 10:00')
+  await did(U.josiah, 'SELECT public.mkt_stage_reassign($1, 0, $2)', [round, S.siti])
+  const both = await his()
+  check([first, both.slice(0, first.length), both.length], [[['2026-12-24', 4, true]], first, 2], 'an old turn stays what it was, and the new one is counted beside it')
 }
 was.done('validate-marketing-late')

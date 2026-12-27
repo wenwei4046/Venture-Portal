@@ -7,7 +7,12 @@
 --   mkt_has_left(staff)     that, for one person — a record closed (not active) has left too, as it had
 --   mkt_roster()            asks it: nobody who left is offered, or taken where somebody hands them work (each of those functions asks the
 --                           roster), named in a comment, on Tracking or in the four weeks to come
+--   mkt_stage_submit        whoever hands in picks the next person among those still here; with none of them left it goes on without one, and
+--                           a manager chooses
 --   mkt_notify, mkt_subtask_tell, mkt_minutes_tell, mkt_talk_say   tell them nothing; mkt_nudge and mkt_subtask_nudge say that they have left
+--   mkt_left_tell           tells Marketing's managers instead (whoever holds Marketing · Manage), whoever presses among them, that it wants somebody
+--                           else: a stage that comes to them or back to them (mkt_notify), a yes that cannot be given without them
+--                           (mkt_level_tell, mkt_level_left), and, once a series, runs made or opening for them (mkt_run_make, the sweep)
 --   mkt_overdue_sweep       a task of theirs that is late rings the managers, and says so
 --
 -- WHAT WAS THEIRS KEEPS THEIR NAME: a page is handed who is named on it and is not on the team (`gone`: mkt_gone) — the board, a task's page,
@@ -26,7 +31,8 @@
 --   mkt_nudge              f6b3bdbc1c57aebe239e60fa076ed519   mkt_subtask_nudge      6aa9c6f9aee9f6d295ad71ec8307af69
 --   mkt_overdue_sweep      1ff3a13b4b4fb21adbc21827199ae034   mkt_board_rows         0327da6b77ad88ca4c88c24cad90879a
 --   mkt_project            adff51affdf9a886f231f0f534566fe9   mkt_product_project    3462a4d755f1e0342ade04ac6a589dbc
---   mkt_tracking           7b8ceef99c11007de13a6097ef3aa200
+--   mkt_tracking           184cb926c81de12545bea0a851f2bab8   mkt_stage_submit       888d7aeab202798e626d2c4ba0a03925
+--   mkt_run_make           929a931f03b772c11ed2db2d6941aaac   mkt_level_tell         fb359bde6d874ec19d35540f80da1bc5
 -- The app as it runs reads on: every answer only grows. Safe to run twice. PGlite: tests/member-sql/validate-marketing-left.mjs.
 
 BEGIN;
@@ -118,17 +124,103 @@ BEGIN
 END
 $fn$;
 
+-- Of an approval level, whoever has left and it cannot be given without: every one of them where all have to say yes, and where any may, only
+-- when nobody else is asked.
+CREATE OR REPLACE FUNCTION public.mkt_level_left(p_level jsonb)
+RETURNS uuid[]
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_ids  text[] := public.mkt_level_ids(p_level);
+  v_left uuid[] := ARRAY(SELECT x::uuid FROM unnest(v_ids) x WHERE x ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND public.mkt_has_left(x::uuid));
+BEGIN
+  RETURN CASE WHEN p_level ->> 'rule' = 'all' OR cardinality(v_left) = cardinality(v_ids) THEN v_left ELSE '{}'::uuid[] END;
+END
+$fn$;
+
+-- "Siti has left. Pass on Design" to Marketing's managers: its own people who hold Marketing · Manage — by a cell of their own, or their title's
+-- template —, whoever presses too, for they cannot know. `p_once`: each of them once for this person there. Without a person: `p_what` alone.
+CREATE OR REPLACE FUNCTION public.mkt_left_tell(p_who uuid, p_project uuid, p_what text, p_once boolean DEFAULT false)
+RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public
+AS $fn$
+BEGIN
+  INSERT INTO public.app_notifications (user_id, kind, title, body, ref_kind, ref_id, data)
+  SELECT DISTINCT u.id, 'marketing', left(coalesce(public.mkt_staff_name(p_who) || ' has left. ', '') || coalesce(p_what, 'Pass it on'), 200), left(p.track_id || ' · ' || p.title, 400), 'mkt_project', p.id::text,
+         jsonb_build_object('type', 'task', 'track', p.track_id, 'left', p_who)
+    FROM public.mkt_projects p
+    CROSS JOIN public.mkt_roster() r
+    JOIN public.users u ON u.id = r.user_id AND u.is_active
+    JOIN public.hr_staff_costs h ON h.id = r.staff_id
+    LEFT JOIN public.titles k ON k.id = h.title_id
+   WHERE p.id = p_project
+     AND coalesce((SELECT c.scope IS NOT NULL FROM public.user_permission_cells c WHERE c.user_id = u.id AND c.function_key = 'marketing' AND c.action = 'manage' LIMIT 1),
+                  EXISTS (SELECT 1 FROM public.permission_template_grants g WHERE g.template_id = k.template_id AND g.function_key = 'marketing' AND g.action = 'manage'))
+     AND NOT (p_once AND EXISTS (SELECT 1 FROM public.app_notifications n
+                                  WHERE n.user_id = u.id AND n.ref_kind = 'mkt_project' AND n.ref_id = p_project::text AND n.data ->> 'left' = p_who::text));
+END
+$fn$;
+
 SELECT pg_temp.swap_check('public.mkt_roster()',
 $q$WHERE s.status = 'active'
      AND ((d.segment_key$q$,
 $q$WHERE s.status = 'active' AND coalesce(s.resignation_date >= (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date, true)
      AND ((d.segment_key$q$);
 
--- ── 2. Nobody who left is told ──────────────────────────────────────────────────────────────────────────────────────
+-- ── 2. Nobody who left is told; the managers are ────────────────────────────────────────────────────────────────────
 
+-- A stage that comes to them, or back to them: the one the task is at now.
 SELECT pg_temp.swap_check('public.mkt_notify(uuid, uuid, text, text, text)',
 $q$WHERE s.id = p_staff AND u.is_active AND u.id IS DISTINCT FROM auth.uid();$q$,
-$q$WHERE s.id = p_staff AND u.is_active AND u.id IS DISTINCT FROM auth.uid() AND NOT public.mkt_has_left(s.id);$q$);
+$q$WHERE s.id = p_staff AND u.is_active AND u.id IS DISTINCT FROM auth.uid() AND NOT public.mkt_has_left(s.id);
+  IF p_type IN ('open', 'changes') AND public.mkt_has_left(p_staff) THEN
+    PERFORM public.mkt_left_tell(p_staff, p_project, 'Pass on ' || (SELECT s.name FROM public.mkt_stages s JOIN public.mkt_projects p ON p.id = s.project_id AND p.cur = s.idx WHERE p.id = p_project));
+  END IF;$q$);
+SELECT pg_temp.swap_check('public.mkt_level_tell(uuid, jsonb, text, text, text)',
+$q$PERFORM public.mkt_notify(v_id::uuid, p_project, p_title, p_body, p_type);
+  END LOOP;$q$,
+$q$PERFORM public.mkt_notify(v_id::uuid, p_project, p_title, p_body, p_type);
+  END LOOP;
+  IF p_type = 'review' THEN
+    PERFORM public.mkt_left_tell(w, p_project, 'Pick who approves ' || (SELECT s.name FROM public.mkt_stages s JOIN public.mkt_projects p ON p.id = s.project_id AND p.cur = s.idx WHERE p.id = p_project))
+       FROM unnest(public.mkt_level_left(p_level)) w;
+  END IF;$q$);
+-- A recurring task that goes on making runs for them: said once, on the series, where Replace Person changes it.
+SELECT pg_temp.swap_check('public.mkt_run_make(uuid, integer, date)',
+$q$UPDATE public.mkt_projects SET due_on = v_due WHERE id = v_id;$q$,
+$q$UPDATE public.mkt_projects SET due_on = v_due WHERE id = v_id;
+  PERFORM public.mkt_left_tell(x.who, p_series, 'Replace them in ' || v_s.title, true)
+     FROM (SELECT s.owner_staff AS who FROM public.mkt_stages s WHERE s.project_id = v_id
+           UNION
+           SELECT w FROM public.mkt_stages s, generate_series(0, jsonb_array_length(public.mkt_levels_norm(s.appr)) - 1) l, unnest(public.mkt_level_left(public.mkt_level_at(s.appr, l))) w
+            WHERE s.project_id = v_id) x
+    WHERE public.mkt_has_left(x.who);$q$);
+-- Whoever hands in picks the next person among those of the list who are here; with none of them left, a manager does.
+SELECT pg_temp.swap_check('public.mkt_stage_submit(uuid, uuid)',
+$q$v_lvl     integer := 0;
+BEGIN$q$,
+$q$v_lvl     integer := 0;
+  v_here    uuid[];
+BEGIN$q$);
+SELECT pg_temp.swap_check('public.mkt_stage_submit(uuid, uuid)',
+$q$IF p_pick IS NULL OR NOT (p_pick = ANY (v_next.cands)) THEN
+      RAISE EXCEPTION 'Pick who takes % next.', v_next.name USING ERRCODE = '22023';
+    END IF;
+    UPDATE public.mkt_stages SET owner_staff = p_pick WHERE project_id = v_p.id AND idx = v_next.idx;
+    PERFORM public.mkt_log(v_p.id, 'picked', v_next.idx, v_next.name, public.mkt_staff_name(p_pick));$q$,
+$q$v_here := ARRAY(SELECT r.staff_id FROM public.mkt_roster() r WHERE r.staff_id = ANY (v_next.cands));
+    IF cardinality(v_here) = 0 THEN
+      PERFORM public.mkt_left_tell(NULL, v_p.id, 'Nobody to pass ' || v_next.name || ' to. Pick who takes it');
+    ELSIF p_pick = ANY (v_next.cands) AND NOT (p_pick = ANY (v_here)) THEN
+      RAISE EXCEPTION '% is not on Marketing''s team now. Pick somebody else for %.', public.mkt_staff_name(p_pick), v_next.name USING ERRCODE = '22023';
+    ELSIF p_pick IS NULL OR NOT (p_pick = ANY (v_here)) THEN
+      RAISE EXCEPTION 'Pick who takes % next.', v_next.name USING ERRCODE = '22023';
+    ELSE
+      UPDATE public.mkt_stages SET owner_staff = p_pick WHERE project_id = v_p.id AND idx = v_next.idx;
+      PERFORM public.mkt_log(v_p.id, 'picked', v_next.idx, v_next.name, public.mkt_staff_name(p_pick));
+    END IF;$q$);
 SELECT pg_temp.swap_check('public.mkt_subtask_tell(uuid, text, text, text)',
 $q$WHERE s.id = p_staff AND u.is_active AND u.id IS DISTINCT FROM auth.uid();$q$,
 $q$WHERE s.id = p_staff AND u.is_active AND u.id IS DISTINCT FROM auth.uid() AND NOT public.mkt_has_left(s.id);$q$);
@@ -182,6 +274,22 @@ $q$) z WHERE w IS NOT NULL AND NOT public.mkt_has_left(w));$q$);
 SELECT pg_temp.swap_check('public.mkt_overdue_sweep(timestamptz)',
 $q$v_title := '⏰ ' || r.name || ' is ' || v_late || 'd overdue';$q$,
 $q$v_title := '⏰ ' || r.name || ' is ' || v_late || 'd overdue' || coalesce(' · ' || v_left || ' has left', '');$q$);
+
+-- A run made before they left, whose day has come: as mkt_run_make says of a new one, and with it once a series.
+SELECT pg_temp.swap_check('public.mkt_overdue_sweep(timestamptz)',
+$q$v_n := v_n + 1;
+  END LOOP;
+  RETURN v_n;$q$,
+$q$v_n := v_n + 1;
+  END LOOP;
+  PERFORM public.mkt_left_tell(x.who, x.series_id, 'Replace them in ' || x.title, true)
+     FROM (SELECT DISTINCT p.series_id, s.owner_staff AS who, q.title
+             FROM public.mkt_projects p
+             JOIN public.mkt_projects q ON q.id = p.series_id AND q.kind = 'recurring' AND q.status = 'active'
+             JOIN public.mkt_stages s ON s.project_id = p.id AND s.idx = p.cur AND s.status IN ('todo', 'accepted', 'changes')
+            WHERE p.status = 'active' AND p.starts_on <= v_today AND s.owner_staff IS NOT NULL) x
+    WHERE public.mkt_has_left(x.who);
+  RETURN v_n;$q$);
 
 -- ── 3. What was theirs keeps their name ─────────────────────────────────────────────────────────────────────────────
 
@@ -286,7 +394,8 @@ DO $grants$
 DECLARE
   v_fn regprocedure;
 BEGIN
-  FOREACH v_fn IN ARRAY ARRAY['public.mkt_has_left(uuid)', 'public.mkt_left_since(date)', 'public.mkt_gone(uuid[])', 'public.mkt_with_gone(jsonb)']::regprocedure[] LOOP
+  FOREACH v_fn IN ARRAY ARRAY['public.mkt_has_left(uuid)', 'public.mkt_left_since(date)', 'public.mkt_gone(uuid[])', 'public.mkt_with_gone(jsonb)',
+                                   'public.mkt_level_left(jsonb)', 'public.mkt_left_tell(uuid, uuid, text, boolean)']::regprocedure[] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', v_fn);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', v_fn);
   END LOOP;

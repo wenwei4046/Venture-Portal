@@ -399,10 +399,14 @@ describe('tasks and dates', () => {
     ANSWERS.mkt_board = { ...usual, ...goes(usual.team) }
     ANSWERS.mkt_project = (a: object) => { const p = page(a); return { ...p, ...goes(p.team) } }
     ANSWERS.mkt_tracking = (a: object) => { const r = track(a); return { ...r, people: r.people.map(x => (x.id === 'ali' ? { ...x, login: false, left: '2026-12-18' } : x)), left: { ali: '2026-12-18' }, began: { ali: '2026-10-01' } } }
+    // By name, too (the review of #1384, 10).
+    const his = [await ask('marketing_tasks', { person: 'Ali' }), await ask('marketing_team', { person: 'Ali' }), await ask('marketing_calendar', { person: 'Ali' }), await ask('marketing_projects', { person: 'Ali' })]
     const [team, dash, one, task] = [await ask('marketing_team'), await ask('marketing_tracking'), await ask('marketing_tracking', { person: 'Mei' }), await ask('marketing_project', { project: 'raya visual' })]
     ANSWERS.mkt_board = usual
     ANSWERS.mkt_project = page
     ANSWERS.mkt_tracking = track
+    expect(his.map(x => x.person ?? (x.people as { person: string }[])[0].person)).toEqual(Array(4).fill('ALI BIN ABU'))
+    expect(his[1].people).toMatchObject([{ has_left: '2026-12-18', in_hand: 1 }])
     expect(team.people).toMatchObject([{ person: 'ALI BIN ABU', has_left: '2026-12-18', in_hand: 1 }, { person: 'TAN MEI LING', in_hand: 0 }])
     expect(dash.by_person).toMatchObject([{ person: 'ALI BIN ABU', has_left: '2026-12-18', productivity_percent: 75, jobs_in_hand: 2 }, { person: 'TAN MEI LING' }])
     expect((dash.by_person as object[])[0]).not.toHaveProperty('next_free')
