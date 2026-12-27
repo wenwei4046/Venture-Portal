@@ -54,14 +54,25 @@ describe('a card that can be dragged', () => {
     expect(heard).toEqual(['let go'])
   })
 
-  it('a row as wide as the window, let go outside it: no press', () => {
+  // A row as wide as the window goes out of it over nothing else. Let go on its place, it leaves for nowhere too — at once.
+  it('out of the window and let go there it is no press; let go on its place it is, though it left for nowhere then', () => {
     render(<Shelf />)
-    for (const at of [{ clientX: -4, clientY: 20 }, { clientX: window.innerWidth + 90, clientY: 20 }, { clientX: 60, clientY: window.innerHeight + 5 }]) {
+    const at = (name: string, timeStamp: number) => fireEvent(card(), Object.defineProperty(new Event(name, { bubbles: true }), 'timeStamp', { value: timeStamp }))
+    const taken = (leaves: number, ends: number) => {
+      heard.length = 0
       fireEvent.dragStart(card())
-      const end = new Event('dragend', { bubbles: true })
-      fireEvent(card(), Object.assign(end, at))
+      at('dragleave', leaves)
+      at('dragend', ends)
+      return heard.length > 1
     }
-    expect(heard).toEqual(['let go', 'let go', 'let go'])
+    expect([taken(1000, 1004), taken(1000, 1900)]).toEqual([true, false])
+    // Out and in again, and let go on its place.
+    heard.length = 0
+    fireEvent.dragStart(card())
+    at('dragleave', 1000)
+    fireEvent.dragOver(card())
+    at('dragend', 2000)
+    expect(heard).toHaveLength(2)
   })
 
   it('on a phone a finger that was held is no press: it has its list', () => {
