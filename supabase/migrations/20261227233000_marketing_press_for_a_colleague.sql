@@ -540,8 +540,9 @@ BEGIN
       v_new := public.mkt_work_plain(p_spec, p_extra, v_k, v_work -> 'vals' -> v_k);
       v_there := public.mkt_work_plain(p_spec, p_extra, v_k, v_now -> v_k);
       CONTINUE WHEN v_there IS NOT DISTINCT FROM v_new;
-      SELECT coalesce(bool_or(a.v IS NOT DISTINCT FROM v_there), false), coalesce(bool_or(a.v IS NOT DISTINCT FROM v_new), false) INTO v_known, v_same
-        FROM (SELECT public.mkt_work_plain(p_spec, p_extra, v_k, x) AS v FROM jsonb_array_elements(v_was -> 'vals' -> v_k) x) a;
+      -- Somebody else's words stand there. Put back to what it was before it was touched, this one changes nothing: theirs stay.
+      SELECT coalesce(bool_or(a.v IS NOT DISTINCT FROM v_there), false), coalesce(bool_or(a.o = 1 AND a.v IS NOT DISTINCT FROM v_new), false) INTO v_known, v_same
+        FROM (SELECT public.mkt_work_plain(p_spec, p_extra, v_k, x.v) AS v, x.o FROM jsonb_array_elements(v_was -> 'vals' -> v_k) WITH ORDINALITY AS x(v, o)) a;
       CONTINUE WHEN v_known;
       IF v_same THEN
         v_work := v_work #- ARRAY['vals', v_k];
@@ -552,7 +553,7 @@ BEGIN
   END IF;
   IF jsonb_typeof(v_was -> 'notes') = 'array' AND v_work ? 'notes' AND v_notes <> btrim(coalesce(v_work ->> 'notes', ''))
      AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(v_was -> 'notes') x WHERE btrim(coalesce(x, '')) = v_notes) THEN
-    IF EXISTS (SELECT 1 FROM jsonb_array_elements_text(v_was -> 'notes') x WHERE btrim(coalesce(x, '')) = btrim(coalesce(v_work ->> 'notes', ''))) THEN
+    IF jsonb_array_length(v_was -> 'notes') > 0 AND btrim(coalesce(v_was -> 'notes' ->> 0, '')) = btrim(coalesce(v_work ->> 'notes', '')) THEN
       v_work := v_work - 'notes';
     ELSE
       v_clash := v_clash || jsonb_build_object('', v_notes);
