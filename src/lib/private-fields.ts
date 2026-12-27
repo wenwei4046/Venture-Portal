@@ -1,6 +1,6 @@
 import 'server-only'
 import { fetchAllRows, fetchByKeys } from '@/lib/paginate'
-import type { PaymentRequest } from '@/lib/payment-requests/model'
+import type { PaymentRequest, RequestSnap } from '@/lib/payment-requests/model'
 import { shown, type SensitiveHolder } from '@/lib/sensitive'
 
 // The way to the columns lib/private-columns.ts lists (2026-10-09, PR4): the
@@ -97,15 +97,22 @@ export function withLineAccounts<T extends { id: string }>(
   return rows.map(r => ({ ...r, bank_account_no: accounts.get(r.id) ?? null }))
 }
 
+/** An account as whoever has no business with it reads it: its last four. */
+const lastFour = (no: string | null) => {
+  const plain = (no ?? '').replace(/[^0-9A-Za-z]/g, '')
+  return plain ? `•••• ${plain.slice(-4)}` : no
+}
 /**
- * Payment requests as Marketing's Claim page carries them (2026-12-27): an account whole only where the viewer typed it
- * themself — their own payment, offered to them again, or their own claim into another account. A salary account, and
- * anybody else's request, is its last four, whatever ticks they hold: Finance reads the number on its own pages.
+ * Payment requests as Marketing's Claim page carries them (2026-12-27, the user: "看到整个号码比较好"): an account whole for
+ * whoever sent the request, and for whoever `decides` their department's — of those that came to them for a yes, and that was
+ * typed: a salary account comes here as its last four already, from a database that asks the Bank tick for it. Of any other,
+ * its last four, whatever ticks they hold: Finance reads the number on its own pages. What a request was before it was edited
+ * follows it.
  */
-export function claimAccounts(rows: readonly PaymentRequest[]): PaymentRequest[] {
+export function claimAccounts(rows: readonly PaymentRequest[], decides: boolean): PaymentRequest[] {
   return rows.map(r => {
-    const typed = r.mine && !(r.kind === 'claim' && r.payToSalary)
-    const no = (r.payeeAccount ?? '').replace(/[^0-9A-Za-z]/g, '')
-    return typed || !no ? r : { ...r, payeeAccount: `•••• ${no.slice(-4)}` }
+    if (r.mine || (decides && r.needsApproval)) return r
+    const snap = (s: RequestSnap) => ({ ...s, payeeAccount: lastFour(s.payeeAccount) })
+    return { ...r, payeeAccount: lastFour(r.payeeAccount), edits: r.edits?.map(e => ({ ...e, was: snap(e.was), now: snap(e.now) })) }
   })
 }

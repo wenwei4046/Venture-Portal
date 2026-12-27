@@ -44,7 +44,7 @@ Read this before changing anything it covers, and again in every full scan of su
 
 **HOW IT IS CHECKED (2026-12-27).** At 390 × 844 and 360 × 740 with touch, on Chromium and WebKit: every page beside its picture; what is pressed under 44 px, typed in under 16, or runs off sideways; Back through every layer and page; accept → start → fill in → pass on with one thumb (every press lay between y 510 and 793 of 844). Tests: `mkt-app/MktPhone.test.tsx` (the shell with its tabs), `lib/mkt-app/{way,tabs}.test.ts`, `mkt-app/useWay.test.tsx` (its tie to the browser), `frame/Phone.test.tsx` (sheets, the bar's room), `frame/finger.test.ts`, `buddy/corner.test.ts` › *on the Marketing app*, `lib/one-app.test.ts`, `lib/safe-area.test.ts`.
 
-**GONE WITH THE OLD APP, AND THE DESIGN HAS NEITHER (2026-12-27 — for the user to say).** Approving or rejecting several claims at once (a tick box on each that waited), and attaching a task to a chat message. On the pages of today a claim is decided in its own window, and a chat takes words, stickers and photos.
+**GONE WITH THE OLD APP, AND THE DESIGN HAS NEITHER (2026-12-27 — for the user to say).** Approving or rejecting several claims at once (a tick box on each that waited) — **back the same day ("可以加回来"): `marketing-view.md` › V2 — CLAIM, EDITED** —, and attaching a task to a chat message. On the pages of today a chat takes words, stickers and photos.
 
 **ON PURPOSE NOT AS THE PICTURES (2026-12-27).** The menu does not come in from the left and My Space, the Work List and Home carry no ＋ in their bar: the five tabs are both. *Tasks* and *Projects* keep the words the app had (their bars say *My Space* and *Work List*). *Phone notifications* and Memos stand under More: a computer has its own places for them.
 
