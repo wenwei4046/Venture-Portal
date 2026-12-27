@@ -23,6 +23,7 @@ vi.mock('next/navigation', async () => {
   }
 })
 
+import { ToastHost } from '@/components/hrv/toast'
 import { DropHost } from '../frame/Drop'
 import BillingPage from './BillingPage'
 
@@ -800,7 +801,11 @@ describe('two at once, and nobody', () => {
     await type(within(line(19)).getByRole('textbox', { name: 'Price in RM' }), '5000')
     await wait(800)
     cleanup()
+    // Its line is out of sight: that it is not saved is said wherever one is by then.
+    render(<ToastHost />)
     await wait(100)
+    expect(document.body.textContent).toContain('Billing: It could not be saved. Please try again.')
+    cleanup()
     render(<DropHost><BillingPage book={{ ...db, read: later() }} may /></DropHost>)
     expect(line(19).textContent).toBe('Product launchCNY sofa subscriptionNot savedRM 5,000')
     await wait(100)

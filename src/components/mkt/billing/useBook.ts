@@ -126,7 +126,8 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
     set({ ...live.current, ops: [still, ...behind.filter(o => o.typed && !off.some(x => x.adds && x.on === o.on))], lost: true })
     const says = op.of ? UNHEARD : UNSAVED
     if (off.length) say(`${says}: ${[...new Set(off.map(o => o.not))].join(', ')}.`)
-    else if (!told) say(`${says}. Please try again.`)
+    // Once — and once more where the page was left: its lines are out of sight then.
+    else if (!told || !here.current) say(`${says}. Please try again.`)
     if (here.current) again.current = window.setTimeout(() => void run.current(), AGAIN)
     else left = live.current.ops.filter(o => o.typed || o.adds)
   }
