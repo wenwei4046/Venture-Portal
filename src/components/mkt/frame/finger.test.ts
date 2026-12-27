@@ -1,4 +1,4 @@
-import { globSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 // day's dot beside its mark, and a link that lies over its whole row was as small as its letters. None of it is seen with a mouse.
 
 const root = join(process.cwd(), 'src/components')
-const files = globSync(['mkt/**/*.css', 'mkt-app/**/*.css'], { cwd: root }).map(f => f.replaceAll('\\', '/')).sort()
+const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).map(f => f.replaceAll('\\', '/')).filter(f => /^mkt(-app)?\/.*\.css$/.test(f)).sort()
 interface Rule { of: string; at: string; says: string }
 const rules = (f: string): Rule[] =>
   [...readFileSync(join(root, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
