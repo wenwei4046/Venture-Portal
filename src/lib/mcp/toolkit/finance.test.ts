@@ -41,6 +41,16 @@ vi.mock('@/lib/recon-report-data', () => ({
   }),
 }))
 
+vi.mock('@/app/(portal)/payments/requests/_lib/requests-read', async () => {
+  const [{ staffRequestRow }, { parseRequest }] = await Promise.all([import('@/app/(portal)/payments/requests/_lib/requests-model'), import('@/lib/payment-requests/model')])
+  const snap = { kind: 'direct_pay', departmentName: 'Marketing', total: 1425, payeeName: 'Bright Print', payeeBank: 'CIMB Bank', payeeAccount: '8001234567', items: [{ description: 'Backdrop', amount: 1425 }], files: [], shares: [] }
+  const r = parseRequest({
+    ...snap, id: 'r', requestNo: 'PRQ-2612-0018', status: 'with_finance', requesterName: 'AINA', departmentId: 'mkt', description: 'Backdrop', total: 1525, submittedAt: '2026-12-24T02:00:00Z', approvedByName: 'RACHEL',
+    edits: [{ id: 'e', at: '2026-12-24T03:00:00Z', byName: 'AINA', approvedAt: '2026-12-24T02:30:00Z', approvedByName: 'RACHEL', was: snap, now: { ...snap, total: 1525 } }],
+  })!
+  return { readPaymentRequests: async () => ({ rows: [staffRequestRow(r, [])] }) }
+})
+
 const voucher = (id: string, over: Row) => ({
   id, voucher_no: `HV-PV-202611-${id}`, number: `HV-PV-202611-${id}`, direction: 'debit', amount: 100, payee_name: 'Tenaga Nasional', status: 'paid', voucher_type: 'expense', reference_type: null, description: 'Electricity', payment_date: '2026-11-30',
   created_at: '2026-11-30T02:00:00Z', target_pool: null, source_pool: null, fund_source_id: null, loan_id: null, bank_account_id: null, ...over,
@@ -99,6 +109,14 @@ describe('payroll, for an account that reads it by department', () => {
     expect(answer).toMatchObject({ opex: 2825, staff: 1 })
     expect(answer).not.toHaveProperty('people')
     expect(await ask(BY_PERSON, 'opex', { month: '2026-11', department: 'Marketing' })).toMatchObject({ people: [{ name: PERSON, total: 2825 }] })
+  })
+})
+
+describe('what Finance is asked to pay', () => {
+  it('says that a request was edited after it was sent, from what to what, and whose yes that undid', async () => {
+    const answer = await ask(BY_DEPARTMENT, 'payment_requests')
+    expect(answer).toMatchObject({ rows: [{ reference: 'PRQ-2612-0018', amount: 1525, approved_by: 'RACHEL', edited: ['24 Dec 2026, 11:00, AINA: amount RM 1,425.00 → RM 1,525.00 (RACHEL had approved it)'] }] })
+    expect(JSON.stringify(answer)).not.toContain('8001')
   })
 })
 

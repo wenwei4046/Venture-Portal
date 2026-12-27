@@ -118,6 +118,14 @@ describe('the phone’s Payment request', () => {
     expect(screen.getByRole('dialog', { name: 'Create payments' })).toBeInTheDocument()
   })
 
+  it('one edited after it was sent says so on its line', async () => {
+    const snap = { kind: 'claim', departmentName: 'Marketing', total: 300, payToSalary: true, payeeName: 'SIA JOSIAH', payeeBank: 'Maybank', payeeAccount: '•••• 3307', items: [{ description: 'Notion', amount: 300 }], files: [], byHeadcount: false, shares: [], attached: null, unattached: false }
+    const edited = { ...SIA, edits: [{ id: 'e1', at: '2026-10-29T04:00:00Z', byName: 'SIA JOSIAH', approvedAt: null, approvedByName: null, accountChanged: false, was: snap, now: { ...snap, total: 324.91 } }] } as PaymentRequest
+    await draw('f=dept%3Amk', { rows: [staff(), edited].map((r) => staffRequestRow(r, DEPTS)) })
+    expect(screen.getByRole('button', { name: /^SIA JOSIAH/ })).toHaveTextContent('Notion · Edited')
+    expect(screen.getByRole('button', { name: /^KHO WEI JIE/ })).not.toHaveTextContent('Edited')
+  })
+
   it('Reject on the dark bar: one reason for all', async () => {
     mocks.rejectMany.mockResolvedValue({ ok: true, rejected: 2, failed: [] })
     await draw('f=dept%3Amk')

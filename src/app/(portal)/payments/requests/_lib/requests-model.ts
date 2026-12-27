@@ -118,6 +118,9 @@ export function claimRow(c: ClaimQueueRow, departments: readonly RequestDepartme
   }
 }
 
+/** Edited after it was sent (2026-12-27): said beside what it is for, and what it was before in its drawer. */
+export const editedTag = (r: PaymentRequestRow): string | null => (r.request?.edits?.length ? 'Edited' : null)
+
 /** A staff member's request (a claim or a direct payment), under its department's card — with Finance, or in its PV. */
 export function staffRequestRow(r: PaymentRequest, departments: readonly RequestDepartment[]): PaymentRequestRow {
   const dept = departments.find((d) => d.key === `dept:${r.departmentId}`) ?? null

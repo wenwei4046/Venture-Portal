@@ -222,6 +222,20 @@ describe('a staff request', () => {
     expect(within(drawer).getByRole('button', { name: 'Create PV' })).toBeEnabled()
   })
 
+  // 2026-12-27: whoever sent one may edit it until there is a voucher. Finance sees that it was, and what it was.
+  it('edited after it was sent: said in the list, and in its drawer what it was → what it is, the last edit first', async () => {
+    const snap = (total: number) => ({ kind: 'claim', departmentName: 'Marketing', total, payToSalary: true, payeeName: 'KHO WEI JIE', payeeBank: 'Hong Leong Bank', payeeAccount: '•••• 4821', items: [{ description: 'Claude · Oct', amount: total }], files: [{ name: 'Receipt-2932.pdf', path: 'x/r.pdf' }], byHeadcount: false, shares: [], attached: null, unattached: false })
+    const one = (id: string, at: string, was: number, now: number) => ({ id, at, byName: 'KHO WEI JIE', approvedAt: null, approvedByName: null, accountChanged: false, was: snap(was), now: snap(now) })
+    await draw(withStaff(staff({ edits: [one('e1', '2026-10-29T03:00:00Z', 400, 420), one('e2', '2026-10-29T04:30:00Z', 420, 453.79)] }), LI))
+    expect(names().map((cells) => cells.join(' ')).filter((x) => x.includes('Edited'))).toEqual([expect.stringContaining('Claude · Oct')])
+    fireEvent.click(screen.getByText('KHO WEI JIE'))
+    const drawer = screen.getByRole('dialog', { name: /KHO WEI JIE/ })
+    expect(drawer.textContent!.match(/Edited · 29 Oct 2026, \d\d:\d\d · KHO WEI JIE|RM [\d.]+ → RM [\d.]+/g)).toEqual(['Edited · 29 Oct 2026, 12:30 · KHO WEI JIE', 'RM 420.00 → RM 453.79', 'Edited · 29 Oct 2026, 11:00 · KHO WEI JIE', 'RM 400.00 → RM 420.00'])
+    // The list is searched for it, too.
+    fireEvent.change(screen.getByPlaceholderText(/Search/), { target: { value: 'edited' } })
+    expect(names()).toHaveLength(1)
+  })
+
   it('a split’s Bill back is decided when the PV is made — the drawer says so, and Create PV is open', async () => {
     await draw(withStaff(LI))
     fireEvent.click(screen.getByText('LI SEAN'))

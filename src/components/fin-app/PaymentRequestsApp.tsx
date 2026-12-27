@@ -8,7 +8,7 @@ import { f2, plural, rm } from '@/lib/fin-app/page-model'
 import type { PayrollRequestLine } from '@/lib/fin-app/payroll-requests-model'
 import { combineTag } from '@/lib/payment-requests/model'
 import type { PaymentRequestsRead } from '@/app/(portal)/payments/requests/_lib/requests-read'
-import { ALL_CARD, requestCards, requestHero, rowsOf, tickable, whyNot, type PaymentRequestRow } from '@/app/(portal)/payments/requests/_lib/requests-model'
+import { ALL_CARD, editedTag, requestCards, requestHero, rowsOf, tickable, whyNot, type PaymentRequestRow } from '@/app/(portal)/payments/requests/_lib/requests-model'
 import { useRequestView } from '@/app/(portal)/payments/requests/_components/RequestDrawer'
 import { useRequestPvs } from '@/app/(portal)/payments/requests/_components/use-request-pvs'
 import {
@@ -191,7 +191,7 @@ export default function PaymentRequestsApp({ data, search }: { data: PaymentRequ
               <Row
                 key={r.key}
                 title={r.from}
-                desc={[r.what, tag].filter(Boolean).join(' · ')}
+                desc={[r.what, editedTag(r), tag].filter(Boolean).join(' · ')}
                 amount={rm(r.amount)}
                 tick={selecting ? { on: selected.has(r.key), can: tickable(r) } : null}
                 onClick={selecting ? () => toggle(r) : () => openRow(r, card)}

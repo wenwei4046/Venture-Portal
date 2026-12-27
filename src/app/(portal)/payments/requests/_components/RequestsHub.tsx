@@ -12,7 +12,7 @@ import { f2, plural, rm } from '@/lib/fin-app/page-model'
 import { combineTag } from '@/lib/payment-requests/model'
 import { VoucherDrawer } from '../../_components/VoucherDrawer'
 import type { PaymentRequestsRead } from '../_lib/requests-read'
-import { ALL_CARD, requestCards, requestHero, rowsOf, stageChip, tickable, whyNot, type PaymentRequestRow } from '../_lib/requests-model'
+import { ALL_CARD, editedTag, requestCards, requestHero, rowsOf, stageChip, tickable, whyNot, type PaymentRequestRow } from '../_lib/requests-model'
 import { RequestDrawer } from './RequestDrawer'
 import { useRequestPvs } from './use-request-pvs'
 import { FundSheet, RaiseSheet, RejectRequestSheet, RejectRequestsSheet, ReturnClaimSheet, SendBackSheet, type RaiseTarget } from './RequestSheets'
@@ -26,7 +26,7 @@ import { FundSheet, RaiseSheet, RejectRequestSheet, RejectRequestsSheet, ReturnC
 export const COLUMNS: FinColumn<PaymentRequestRow>[] = [
   { key: 'sent', label: 'Sent', kind: 'date', width: 112, value: (r) => r.sent, text: (r) => (r.sent ? fd(r.sent) : '—') },
   { key: 'name', label: 'From', kind: 'name', fixed: true, width: 170, min: 120, value: (r) => r.from.toLowerCase(), text: (r) => r.from },
-  { key: 'desc', label: 'What', kind: 'desc', fixed: true, width: 220, min: 120, value: (r) => r.what.toLowerCase(), text: (r) => r.what },
+  { key: 'desc', label: 'What', kind: 'desc', fixed: true, width: 220, min: 120, value: (r) => r.what.toLowerCase(), text: (r) => r.what, tag: editedTag },
   { key: 'dept', label: 'Department', kind: 'text', width: 140, value: (r) => r.department.toLowerCase(), text: (r) => r.department },
   { key: 'payTo', label: 'Pay to', kind: 'text', width: 220, value: (r) => r.payTo, text: (r) => r.payTo },
   { key: 'whoPays', label: 'Who pays', kind: 'text', width: 160, value: (r) => r.whoPays.toLowerCase(), text: (r) => r.whoPays },
