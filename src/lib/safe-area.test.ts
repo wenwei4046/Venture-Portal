@@ -127,6 +127,16 @@ describe('bottom bars stand on --safe-bottom', () => {
     expect(readFileSync(resolve(ROOT, 'src/components/layout/BottomTabBar.tsx'), 'utf8')).toContain('pb-[var(--safe-bottom)]')
   })
 
+  // 27 Dec 2026, the review of the Marketing app: the kit's drawers end above the portal's tab bar, and left the app's own — which floats —
+  // free under them: a tab pressed there changed the page behind an open drawer.
+  it('in the Marketing app what the HR kit opens covers the tabs, and stands on it at its foot', () => {
+    const kit = uncommented(readFileSync(resolve(ROOT, 'src/components/hrv/hrv.module.css'), 'utf8')).replace(/\s+/g, ' ')
+    const inApp = (cls: string) => new RegExp(`:global\\(body:has\\(\\[data-mkt-app\\]\\)\\) \\.${cls} \\{([^}]*)\\}`).exec(kit)?.[1] ?? ''
+    expect(inApp('scrim')).toContain('inset: 0')
+    expect(inApp('drawer')).toMatch(/inset: 0;.*padding-bottom: var\(--safe-bottom\)/)
+    expect(uncommented(readFileSync(resolve(ROOT, 'src/app/globals.css'), 'utf8'))).toMatch(/body:has\(\[data-mkt-app\]\) \{[^}]*--tabbar-h: 0px/)
+  })
+
   // Everything the Revenue app slides over the whole screen reaches its bottom
   // edge: on a phone with three buttons the last ~48px sat behind them, a
   // reload or not (Start a quote's last brand, Add to quote's foot). Each keeps
@@ -170,8 +180,8 @@ describe('the phone apps fill the screen they are shown on, not 100dvh', () => {
     ['src/components/hr-app/hr-app.module.css', '.app'],
     ['src/components/member/app/shell.module.css', '.screenLive'],
     ['src/components/member/app/shell.module.css', '.appLive'],
-    // The Marketing app (2026-11-28).
-    ['src/components/mkt-app/mkt-app.module.css', '.app'],
+    // The Marketing app (2026-11-28): Marketing's shell on a phone (2026-12-27).
+    ['src/components/mkt/shell/shell.module.css', '.root[data-mkt-app]'],
   ])('%s %s is fixed to the screen', (file, selector) => {
     const body = rule(file, selector)
     expect(body).toMatch(/position:\s*fixed;/)
@@ -182,8 +192,7 @@ describe('the phone apps fill the screen they are shown on, not 100dvh', () => {
   it.each([
     'src/components/hr-app/hr-app.module.css',
     'src/app/(hr-app)/hr-app/layout.tsx',
-    'src/components/mkt-app/mkt-app.module.css',
-    'src/app/(mkt-app)/mkt-app/layout.tsx',
+    'src/components/mkt-app/app.module.css',
   ])('%s sizes nothing by the viewport’s height', file => {
     expect(uncommented(readFileSync(resolve(ROOT, file), 'utf8'))).not.toMatch(/\d+[dsl]?vh\b/)
   })
@@ -197,7 +206,7 @@ describe('the phone apps fill the screen they are shown on, not 100dvh', () => {
     expect(frame).toMatch(/\$\{s\.app\} \$\{s\.appLive\}/)
   })
 
-  it.each(['src/app/(hr-app)/hr-app/layout.tsx', 'src/app/(mkt-app)/mkt-app/layout.tsx'])('%s: the ground is fixed too, so no page under the frame can scroll', file => {
+  it.each(['src/app/(hr-app)/hr-app/layout.tsx'])('%s: the ground is fixed too, so no page under the frame can scroll', file => {
     const layout = uncommented(readFileSync(resolve(ROOT, file), 'utf8'))
     expect(layout).toMatch(/position:\s*'fixed',\s*inset:\s*0/)
   })

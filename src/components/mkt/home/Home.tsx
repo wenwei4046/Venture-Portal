@@ -125,7 +125,8 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
     setPrefs(readPrefs())
     setCalm(reduced())
     const measure = () => setBox(was => {
-      const now = { W: el.offsetWidth || 1180, H: el.offsetHeight || 760 }
+      // Without the foot that is the app's, on a phone.
+      const now = { W: el.offsetWidth || 1180, H: (el.offsetHeight || 760) - (parseFloat(getComputedStyle(el).paddingBottom) || 0) }
       return was && was.W === now.W && was.H === now.H ? was : now
     })
     measure()
@@ -377,6 +378,8 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
     void keepRoom()
   }
   useEscape(decorating, () => (pick ? setPick('') : endEdit()))
+  // Over the room, where there is none beside it: a layer of its own, which Esc and a phone's Back close.
+  useEscape(narrow && chatOn, () => setSheet(false))
   const startEdit = () => {
     setEditing(true)
     setFood(false)

@@ -59,6 +59,15 @@ export function keepCorner(host: CornerHost): Corner {
   const root = () => document.getElementById('bd')
   const theirs = (e: Element) => !!e.closest('#bd, .bd-tab, .bd-skin')
 
+  /** Where the page they stand on ends, and where their stage does, both from the bottom of the window: 0 and 0 — or, in the
+   * Marketing app, the top of its tabs, on which they stand: those are no part of the page, and never in their way. */
+  function ground(): [low: number, up: number] {
+    const tabs = document.querySelector('[data-mkt-tabs]')
+    if (!tabs) return [0, 0]
+    const h = window.innerHeight
+    return [Math.max(0, h - tabs.getBoundingClientRect().top + 2), h - (root()?.getBoundingClientRect().bottom ?? h)]
+  }
+
   /** What lies at a point under them, `x` from the right and `y` from the bottom of the window. */
   const under = (x: number, y: number): Element | undefined =>
     document.elementsFromPoint(window.innerWidth - x, window.innerHeight - y).find(e => {
@@ -88,7 +97,10 @@ export function keepCorner(host: CornerHost): Corner {
     return false
   }
   /** They may stand: nothing to press is behind the whole of them. */
-  const free = (s: Standing) => !hits(s, 8, s.floor + s.tall)
+  const free = (s: Standing) => {
+    const [low, up] = ground()
+    return !hits(s, low + 8, up + s.floor + s.tall)
+  }
 
   function lay(next: Place) {
     const el = root()
@@ -127,17 +139,18 @@ export function keepCorner(host: CornerHost): Corner {
     if (window.innerWidth < 700 && !host.phone()) { pad(undefined); return lay('away') }
     const seen = new Map<Element, CSSStyleDeclaration>()
     let full = false
-    const heights = [10, s.floor + s.tall * 0.4, s.floor + s.tall * 0.75, s.floor + s.tall]
+    const [low, up] = ground()
+    const heights = [low + 10, ...[0.4, 0.75, 1].map(n => up + s.floor + s.tall * n)]
     for (const at of s.at) for (const x of [at - 0.6 * s.unit, at + 0.6 * s.unit]) for (const y of heights) {
       const e = under(x, y)
       const is = e ? solid(e, seen) : 0
       if (is === 2) return lay('away')
       if (is) full = true
     }
-    pad(under(s.at[s.at.length - 1], 24))
+    pad(under(s.at[s.at.length - 1], low + 24))
     const may = free(s)
     if (!full && may) return lay('stand')
-    if (hits(s, 6, HEADS + 4)) return lay('away')
+    if (hits(s, low + 6, low + HEADS + 4)) return lay('away')
     lay(may && Date.now() - met < 1600 ? 'stand' : 'peek')
   }
 
@@ -174,7 +187,8 @@ export function keepCorner(host: CornerHost): Corner {
       if (Date.now() - wrote < 15_000 || document.querySelector(OPEN)) return false
       if (place === 'stand') return true
       const s = host.standing()
-      return !SMALL.test(e) && !!s && !hits(s, HEADS + 8, HEADS + 116)
+      const [low] = ground()
+      return !SMALL.test(e) && !!s && !hits(s, low + HEADS + 8, low + HEADS + 116)
     },
     hidden: () => place === 'away' && Date.now() - since > 600,
     look: () => after(260, 'look', look),

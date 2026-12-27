@@ -156,6 +156,8 @@ b.mark { font-size: 12px; line-height: 20px; }
 .cell { flex: 1 1 0; min-width: 0; height: 42px; border-radius: 7px; background: rgb(var(--mv-black) / .045); transition: box-shadow .12s; }
 .cell[data-monday] { margin-left: 5px; }
 button.cell:hover { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+/* The days stand side by side: under a finger each keeps to its own width, and is only taller. */
+button.cell::after { inset: min(0px, 50% - 22px) -1px; }
 .cell[data-much='some'] { background: color-mix(in srgb, var(--fig) calc(14% + var(--t) * .5), rgb(var(--mv-sheet))); }
 .cell[data-much='over'] { background: color-mix(in oklab, var(--mv-risk) calc(30% + var(--t) * .7), rgb(var(--mv-sheet))); }
 .cell[data-away] { background: linear-gradient(rgb(var(--mv-black) / .16), rgb(var(--mv-black) / .16)) center / 40% 2px no-repeat; }
@@ -182,7 +184,7 @@ button.cell:hover { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
 .side:not([data-one]) .shut { display: none; }
 .body { display: flex; flex-direction: column; height: calc(100% - var(--y) - 52px); transition: opacity .2s .12s; }
 .side[data-one] > .body { height: calc(100% - var(--y) - 62px); }
-.body::after { content: ''; flex: none; height: 24px; }
+.body::after { content: ''; flex: none; height: calc(24px + var(--mv-foot, 0px)); }
 :global(.has-bd) .body::after { height: 72px; }
 .hero { flex: none; }
 .hero > span { display: block; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -.01em; color: var(--fig); }
@@ -238,7 +240,9 @@ button.cell:hover { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
 .what { flex: 1; min-width: 0; }
 .what > :is(b, button, a, small) { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; text-align: left; }
 /* The whole line is its press. */
-.what > :is(button, a)::after { content: ''; position: absolute; inset: 0; }
+/* Pressed on the whole line: its own size is no matter (globals.css › Under a finger). */
+.what > :is(button, a) { position: static; isolation: auto; }
+.what > :is(button, a)::after { content: ''; position: absolute; z-index: auto; inset: 0; }
 .what > :is(button, a):focus-visible { outline: 0; }
 .line:has(:is(button, a):focus-visible) { box-shadow: inset 0 0 0 2px rgb(var(--mv-ink)); border-radius: 18px; }
 .two > .what > :is(button, a) { font-weight: 500; }
@@ -275,7 +279,7 @@ button.cell:hover { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
     background: rgb(var(--mv-sheet));
   }
   .sum > .hero { flex: 1; }
-  .sum > .hero > b { font-size: 46px; line-height: 50px; }
+  .sum > .hero > b { font-size: 46px; line-height: 50px; white-space: nowrap; }
   .sum > svg { width: 16px; height: 16px; margin-left: -6px; color: rgb(var(--mv-black) / .28); }
   .mini { display: flex; align-items: flex-end; gap: 5px; width: 38.2%; max-width: 260px; height: 60px; }
   .mini > i { flex: 1; min-width: 0; height: var(--at); min-height: 2px; border-radius: 4px 4px 0 0; background: var(--fig); }
@@ -308,9 +312,9 @@ button.cell:hover { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
   .tile > b { font-size: 25px; line-height: 28px; }
   .tile > span { font-size: 14px; }
   .caps { display: none; }
-  .jobs > .caps { display: flex; height: 40px; padding: 0 4px; }
+  .jobs > .caps { display: flex; height: 44px; padding: 0 4px; }
   .jobs > .caps > :not(.all) { display: none; }
-  .all { width: auto; height: 32px; padding: 0 13px 0 8px; font-size: 14px; font-weight: 550; border-radius: 16px; }
+  .all { width: auto; height: 36px; padding: 0 13px 0 8px; font-size: 14px; font-weight: 550; border-radius: 18px; }
   .all > span { display: inline; }
   /* Who and how much on the first line, what and until when on the second. */
   .list.list > .row {

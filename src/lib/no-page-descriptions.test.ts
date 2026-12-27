@@ -131,8 +131,6 @@ const PHONE_ALL = [...PHONE_SCREENS, ...appSources(['src/app/(fin-app)', 'src/li
 
 /** What a Me screen may say under its title as a fixed sentence: that the login has no record to show (a fix, not a description). */
 const NO_RECORD = ['Your staff record is not linked to this login. Ask HR.', 'This login has no staff record. Ask HR to link it.']
-/** A choice inside a form says what it is: the claim form's two kinds (the Claim page's New request window, in one column). */
-const FORM_CHOICES = ['src/components/mkt-app/screens/ClaimScreen.tsx: I paid — pay me back', 'src/components/mkt-app/screens/ClaimScreen.tsx: Pay the supplier']
 /** The lines taken away that day — none comes back with the next handoff. */
 const TAKEN_AWAY = [
   'Brand files and footage', 'Claims and direct payments', 'Who is late, who is free', 'Hand over somebody', 'Marketing P and L, cash flow',
@@ -189,7 +187,7 @@ describe('no descriptions in the phone apps', () => {
     const fields = PHONE_SCREENS.flatMap(f => [...literalsOf(f.text, /\bsub: '([^']+)'/g), ...literalsOf(f.text, /\bsub: "([^"]+)"/g)].map(sub => `${f.at}: ${sub}`))
     expect(rows).toEqual([])
     expect(spans).toEqual([])
-    expect(fields.filter(f => !FORM_CHOICES.includes(f))).toEqual([])
+    expect(fields).toEqual([])
   })
 
   it('keeps the lines taken away on 2026-11-28 from coming back', () => {

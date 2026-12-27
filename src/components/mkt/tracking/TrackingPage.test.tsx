@@ -69,6 +69,20 @@ describe('the people, and one of them', () => {
     expect([side().getAttribute('aria-label'), on, stack.length]).toEqual(['Team', 0, 2])
   })
 
+  // 27 Dec 2026, the review of PR 15: a week looked at, closed by the phone's Back, and the side's × led out of the page.
+  it('a list closed by the phone’s Back is no step of the page: what closes the side takes one back, as ever', async () => {
+    stack = ['/marketing/more', HOME]
+    move(1)
+    draw()
+    await press(name('Mei'))
+    const at = [on, window.location.search]
+    for (let n = 0; n < 3; n++) await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    expect([on, window.location.search]).toEqual(at)
+    await press(name('Mei'))
+    expect([side().getAttribute('aria-label'), on, window.location.pathname]).toEqual(['Team', 1, HOME])
+    expect(vi.mocked(window.history.go).mock.calls).toEqual([[-1]])
+  })
+
   it('one level deeper and back: ‹, Esc, the browser’s back; the focus returns to the line it came from', async () => {
     draw()
     await press(name('Ali'))

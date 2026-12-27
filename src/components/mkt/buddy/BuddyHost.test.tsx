@@ -16,14 +16,18 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }))
 const eng = vi.hoisted(() => ({ host: null as unknown, api: { start: vi.fn(async () => undefined), standing: vi.fn(() => null), hush: vi.fn(), look: vi.fn(), saw: vi.fn(), serve: vi.fn(), mail: vi.fn(), toggle: vi.fn(), call: vi.fn(), destroy: vi.fn(), failed: vi.fn(() => false) } }))
 vi.mock('@/lib/marketing/buddy/engine', () => ({ createBuddy: (h: unknown) => { eng.host = h; return eng.api } }))
 
-import BuddyHost, { mine } from './BuddyHost'
+import BuddyHostAs, { mine, type BuddyHostProps } from './BuddyHost'
+import BuddyPage from './BuddyPage'
 import { buddyFromRow } from '@/lib/marketing/buddy/data'
 import { forgetTalks, hostTalk } from '../talk/store'
-import { openBuddySettings, resetBuddies } from './store'
+import { resetBuddies } from './store'
 
 const stage = (p: string, o: Record<string, unknown> = {}) => ({ p, i: 0, title: p, stage: 'Editing', due: '2026-12-23', days: 1, doneAt: null, mine: true, ...o })
 const row = (o: Record<string, unknown> = {}) => ({ set: { on: true, who: ['tiger'], names: {} }, fed: [], first: 'MEI', tasks: [stage('a')], ...o })
 const host = () => eng.host as Host
+const onSettings = vi.fn()
+/** On a page of the view, unless said otherwise. */
+const BuddyHost = ({ page = { indoors: false, space: true }, ...p }: Omit<BuddyHostProps, 'onSettings' | 'page'> & Partial<Pick<BuddyHostProps, 'page'>>) => <BuddyHostAs {...p} page={page} onSettings={onSettings} />
 const started = () => waitFor(() => expect(eng.api.start).toHaveBeenCalledWith('v1'))
 
 beforeEach(() => {
@@ -38,7 +42,7 @@ afterEach(() => { vi.useRealTimers() })
 describe('on the page', () => {
   it('read, then started; asked twice at once, the first still gets its answer; gone with the page', async () => {
     const slow: Array<(v: unknown) => void> = []
-    db.rpc.mockImplementation(() => new Promise(r => { slow.push(r) }))
+    db.rpc.mockImplementation((name: string) => (name === 'mkt_buddy' ? new Promise(r => { slow.push(r) }) : Promise.resolve({ data: null, error: null })))
     const { rerender, unmount } = render(<BuddyHost viewer="v1" beat={1} />)
     rerender(<BuddyHost viewer="v1" beat={2} />)
     expect(slow).toHaveLength(2)
@@ -94,6 +98,8 @@ describe('on the page', () => {
     act(() => host().menu([{ v: 'name', l: 'Rename' }], { x: 10, y: 10 }, pick))
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('menu')).toBeNull()
+    act(() => host().settings('tiger'))
+    expect(onSettings).toHaveBeenCalledExactlyOnceWith('tiger')
     act(() => host().toast('Bao went home', 4000, { label: 'Call back', run: back }))
     fireEvent.click(screen.getByRole('button', { name: 'Call back' }))
     expect(back).toHaveBeenCalled()
@@ -152,20 +158,13 @@ describe('the newest comment nobody has read (notes 04 and 07)', () => {
     await waitFor(() => expect(host().mail?.()).toBe(''))
     expect(eng.api.mail).toHaveBeenCalled()
   })
-  it('none on the phone app, which has no comments of its own yet: nothing is asked', async () => {
-    comments(NEWS)
-    render(<BuddyHost viewer="v1" beat={1} />)
-    await started()
-    expect([host().mail?.(), asked()]).toEqual(['', 0])
-  })
 })
 
-describe('the settings', () => {
+describe('their page in Settings', () => {
   const open = async () => {
-    render(<BuddyHost viewer="v1" beat={1} />)
+    render(<><BuddyHost viewer="v1" beat={1} /><section aria-label="Working Buddy"><BuddyPage at="who" /></section></>)
     await started()
-    act(() => openBuddySettings('who'))
-    return within(screen.getByRole('dialog', { name: 'Working Buddy' }))
+    return within(screen.getByRole('region', { name: 'Working Buddy' }))
   }
   it('twelve to choose from, three at a time; chosen is called over and kept once it settles', async () => {
     const d = await open()
@@ -205,14 +204,12 @@ describe('the settings', () => {
     expect(d.getByRole('button', { name: /Birthday/ })).toHaveTextContent('29 Feb')
     await waitFor(() => expect(actions.saveMktBuddy.mock.lastCall?.[0]).toMatchObject({ bday: '02-29', set: { lang: 'en' } }), { timeout: 2000 })
   })
-  it('a refused save is said and put back; × closes', async () => {
+  it('a refused save is said and put back', async () => {
     actions.saveMktBuddy.mockResolvedValue({ ok: false, reason: 'Not open to your account.' })
     const d = await open()
     fireEvent.click(d.getByRole('switch', { name: 'Show my buddies' }))
     expect(host().look().buddy.on).toBe(false)
     await waitFor(() => expect(flash).toHaveBeenCalledWith('Not open to your account.'), { timeout: 2000 })
     expect(host().look().buddy.on).toBe(true)
-    fireEvent.click(d.getByRole('button', { name: 'Close' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

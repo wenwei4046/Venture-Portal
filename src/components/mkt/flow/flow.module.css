@@ -18,6 +18,7 @@
 /* A second yes is rare: its place shows only when the pointer is there. */
 .ok + .okAdd { opacity: 0; }
 li:hover > .gate > .ok + .okAdd { opacity: .32; }
+@media (hover: none) { .ok + .okAdd { opacity: .32; } }
 .ok.okAdd:hover, .ok.okAdd:focus-visible, li:hover > .gate > .ok + .okAdd:hover { opacity: 1; background: rgb(var(--mv-black) / .06); }
 .none { font-weight: 400; color: rgb(var(--mv-grey)); }
 .addStage { display: flex; align-items: center; gap: 14px; height: 32px; padding: 0 14px; border-radius: 16px; color: rgb(var(--mv-grey)); }
@@ -133,6 +134,11 @@ tbody .thCut { top: 8px; }
 .thCut > svg { width: 12px; height: 12px; }
 .th:is(:hover, :focus-within) > .thCut { opacity: 1; }
 .th:has(.thCut):is(:hover, :focus-within) > input { padding-right: 28px; }
+/* Without a mouse what takes something away is seen, or it is not there to be pressed. */
+@media (hover: none) {
+  .cut { opacity: 1; }
+  .th:not(:focus-within) > .thCut { pointer-events: none; }
+}
 
 /* ── Builder › Workflow: a card a workflow, who passes it to whom ── */
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 12px; }
@@ -195,14 +201,20 @@ tbody .thCut { top: 8px; }
 @container mv (max-width: 640px) {
   /* What is built keeps its size on a phone (picture 18m): the page's own controls grow, these do not. */
   .editor { --mv-c: 36px; --mv-in: 18px; --mv-out: 26px; }
-  .right > .head { flex-wrap: wrap; height: auto; min-height: var(--mv-c); }
-  .nameIn { font-size: var(--mv-l); }
+  .right > .head { --mv-c: 44px; --mv-in: 22px; flex-wrap: wrap; height: auto; min-height: var(--mv-c); }
+  /* …but for what one types in: as high as a finger. */
+  .stageName { margin-block: -4px; padding-block: 10px; }
+  .ask > :first-child, .th.th > input { height: 44px; }
+  .thKind { top: 8px; }
+  .thCut.thCut { top: 10px; }
+  .nameIn { height: 44px; margin-block: -4px; font-size: var(--mv-l); }
   .asked, .stageName { font-size: 16px; }
   .th > input { font-size: 16px; }
   .row { min-height: 56px; padding-block: 8px; }
   .row, .end { grid-template-columns: 24px minmax(0, 1fr) 84px 34px 30px; gap: 0 6px; }
   .row > .stage { white-space: normal; overflow-wrap: anywhere; }
   .end > b { padding-right: 0; }
+  .pane .addStage { height: 44px; margin-block: -6px; }
   .shelf { grid-template-columns: minmax(0, 1fr); }
   .card { min-height: 0; padding: 16px; }
   .dots { top: 8px; right: 8px; }

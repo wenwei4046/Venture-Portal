@@ -5,7 +5,27 @@
 
 import { shortDay } from './board'
 import type { PicPage, PicWork } from './pic'
-import type { PicView } from './task-flow-view'
+
+/** What the page draws of it. */
+export interface PicView {
+  tone: 'done' | 'wait' | 'calm'
+  icon: string
+  title: string
+  text: string
+  /** The PIC is a pending approver now. */
+  answer: boolean
+  steps: { name: string; state: 'done' | 'cur' | 'next' }[]
+  eta: string
+  secs: {
+    id: string
+    emoji: string
+    title: string
+    /** 📋 Requirements' words. */
+    text?: string
+    fields: { name: string; text: string; filled: boolean }[]
+    table: { cols: string[]; cells: { text: string; filled: boolean }[][] } | null
+  }[]
+}
 
 /** A task's link with one piece of work and no minutes of theirs: drawn the simpler way. */
 export const picSimple = (page: PicPage) => page.kind !== 'product' && !page.minutes && page.work.length === 1 && !page.ads?.reports.length

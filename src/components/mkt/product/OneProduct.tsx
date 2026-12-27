@@ -122,6 +122,8 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
     if (!other && v.sec && v.sec === v.at) return
     toPart(v.tab === 'spec' || v.tab === 'homes' ? v.tab : v.tab === 'story' && !other ? v.at : '')
   }, [v.see, v.tab, v.at, v.sec, homes, toPart])
+  // On a narrow screen what customers see has the screen to itself: a layer over what is written, a section picked on it another.
+  useEscape(v.look, () => go({ look: false }))
   useEscape(!!v.sec, () => go({ sec: '' }))
 
   // ── Its photos ──

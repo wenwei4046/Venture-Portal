@@ -257,6 +257,7 @@ export type PageRoute = keyof typeof PAGE_TABS
  * neighbour Admin › My documents (2026-10-14, the same). IT support belongs
  * to every active account: sending and following one's own asks no module cell.
  * The separate IT requests desk asks the account's IT requests · View itself.
+ * The Marketing app's More (2026-12-27) lists the pages its viewer's tabs open and holds nothing of its own.
  */
 export const OPEN_PAGES: ReadonlySet<string> = new Set([
   '/dashboard',
@@ -264,6 +265,7 @@ export const OPEN_PAGES: ReadonlySet<string> = new Set([
   '/admin/password',
   '/it-support',
   '/it-requests',
+  '/marketing/more',
   '/approvals/[id]',
   '/approvals/payroll-run/[id]',
   '/billing',

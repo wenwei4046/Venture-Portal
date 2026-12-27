@@ -162,15 +162,6 @@ export function peersInOrder(dms: ChatPeer[]): ChatPeer[] {
     a.first.localeCompare(b.first) || a.staff.localeCompare(b.staff))
 }
 
-/** What a message says in a line: its words, or the task attached. */
-export const messageLine = (m: Pick<ChatMessage, 'body' | 'project'>) => m.body ?? `📎 ${m.project?.title || m.project?.track || 'A task'}`
-
-/** A direct chat's second line: the last message — *You: …* when it is one's own — or that none has been. */
-export function peerPreview(p: ChatPeer, me: string | null): string {
-  if (!p.last) return 'No messages yet'
-  return `${p.last.from === me ? 'You: ' : ''}${messageLine(p.last)}`
-}
-
 /** When, by the office's clock: the time today, the weekday and time this past week, the date before that. */
 export function chatTime(at: string, now: Date = new Date()): string {
   if (!at) return ''

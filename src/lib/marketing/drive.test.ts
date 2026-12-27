@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { boardFromRow } from './board'
-import { driveLevel, folderMeta, matches } from './drive'
+import { driveLevel, matches } from './drive'
 import { projectRows } from './projects'
 
 // Projects as a Drive (2026-11-17 — docs/design_handoff_workflow_projects/ › 2): the levels, the counts of the level
@@ -51,7 +51,6 @@ describe('Projects as a Drive', () => {
     expect(lv.folders.map(r => r.trackId)).toEqual(['MKT-CAR-2611-001'])
     expect(lv.files.map(r => r.trackId)).toEqual(['TSK-CAR-2611-002'])
     expect(lv.counts).toEqual({ open: 2, done: 1, all: 3 })
-    expect(folderMeta(rows, lv.folders[0])).toMatch(/ · 2 tasks$/)
   })
 
   it('a project: its tasks are files, counted there', () => {

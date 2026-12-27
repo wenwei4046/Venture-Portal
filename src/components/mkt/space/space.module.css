@@ -116,7 +116,7 @@ h1:has(~ .who) { min-width: 0; }
 
 /* Where a task went when that is out of view. */
 .land {
-  position: absolute; left: 50%; bottom: 20px; z-index: 5; display: inline-flex; align-items: center; gap: 8px; height: var(--mv-c); padding: 0 16px 0 14px; border-radius: 22px;
+  position: absolute; left: 50%; bottom: calc(20px + var(--mv-foot, 0px)); z-index: 5; display: inline-flex; align-items: center; gap: 8px; height: var(--mv-c); padding: 0 16px 0 14px; border-radius: 22px;
   font-weight: 600; white-space: nowrap; color: rgb(var(--mv-white)); background: rgb(var(--mv-ink)); box-shadow: 0 8px 24px -6px rgb(var(--mv-black) / .4); translate: -50%;
   animation: spaceLand .22s cubic-bezier(.2, .8, .2, 1);
 }
@@ -203,12 +203,9 @@ h1:has(~ .who) { min-width: 0; }
   .lane[data-lane='follow'] { order: 3; }
   .lane[data-lane='done'] { order: 4; }
   .empty { height: 96px; }
-  /* As high as they are drawn, 44 px to press. */
   .act { height: 36px; }
-  .act::after { content: ''; position: absolute; inset: -4px 0; }
   .head { position: relative; top: auto; height: 36px; border-radius: var(--mv-in); }
   .fold { display: grid; place-items: center; width: 24px; height: 24px; margin-left: auto; color: rgb(var(--mv-grey)); }
-  .fold::after { content: ''; position: absolute; inset: -4px 0; }
   .fold > svg { transition: rotate .2s; }
   .fold[aria-expanded='true'] > svg { rotate: 90deg; }
   .lane[data-shut] .bad { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font-size: var(--mv-m); font-weight: 600; color: rgb(var(--mv-late)); }

@@ -296,7 +296,7 @@ button.name:hover { background: rgb(var(--mv-black) / .05); }
 .about input.nameIn { height: 30px; margin: 0 0 0 -8px; padding: 0 8px; font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; }
 .about p { display: flex; align-items: center; gap: 4px 10px; min-width: 0; margin: 2px 0 0; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .about p > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.place { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 30px; margin-left: -8px; padding: 0 10px 0 8px; overflow: hidden; border-radius: 15px; white-space: nowrap; color: rgb(var(--mv-ink)); }
+.place { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 30px; margin-left: -8px; padding: 0 10px 0 8px; border-radius: 15px; white-space: nowrap; color: rgb(var(--mv-ink)); }
 .place:hover { background: rgb(var(--mv-black) / .05); }
 .place > span { overflow: hidden; text-overflow: ellipsis; }
 .place > svg { width: 16px; height: 16px; color: var(--c); }
@@ -466,7 +466,12 @@ button.coName:hover, button.coNew:hover { background: rgb(var(--mv-black) / .05)
 .up:hover { color: rgb(var(--mv-ink)); border-color: rgb(var(--mv-ink) / .5); }
 .up > svg { width: 20px; height: 20px; }
 
-@media (hover: none) { :is(.dir, .file, .firm) > button.dots, .tile > .badge, .book > button.change { opacity: 1; } }
+/* Several are chosen from its list there (Select): the tick comes with the first, and is not pressed unseen before. */
+@media (hover: none) {
+  :is(.dir, .file, .firm) > button.dots, .tile > .badge, .book > button.change { opacity: 1; }
+  .file > .tick { pointer-events: none; }
+  .marking .file > .tick { pointer-events: auto; }
+}
 @media (prefers-reduced-motion: reduce) { .fresh, .many_, .ring[data-busy], .ring[data-busy] > svg { animation: none; } }
 
 @container firm (max-width: 244px) { .firmLine > .unit { display: none; } }
@@ -504,8 +509,11 @@ button.coName:hover, button.coNew:hover { background: rgb(var(--mv-black) / .05)
   .words { -webkit-line-clamp: 5; line-clamp: 5; }
   .add { min-height: 48px; }
   button.glass { width: 36px; height: 36px; border-radius: 18px; }
+  .brandSet { gap: 8px; }
   .book > .say { padding: 8px 52px 8px 10px; }
   .saying > textarea, .brandName > input.nameIn, input.nameIn { font-size: 16px; }
+  input.nameIn { height: 44px; margin-block: -6px; }
+  .line > input.nameIn { height: 40px; margin-block: -4px; }
   .firm > button.hue { right: 0; bottom: 9px; }
   .spot { width: 12px; height: 12px; }
   button.glass > .spot { width: 16px; height: 16px; }
@@ -536,16 +544,19 @@ button.coName:hover, button.coNew:hover { background: rgb(var(--mv-black) / .05)
   .pop { --mv-c: 44px; --mv-in: 22px; inset: 0; width: auto; max-width: none; max-height: none; border-radius: 0; box-shadow: none; padding: 12px; }
   .pop > .shown { flex: none; }
   .pop > button.shut { display: grid; position: absolute; right: 20px; top: 20px; border-radius: 50%; background: rgb(var(--mv-white) / .86); }
-  .ai { padding: 12px 12px 24px; }
+  .ai { padding: 12px 12px calc(24px + var(--safe-bottom, 0px)); }
   .aiHead > button.shut { display: grid; }
   .used > a, .place { height: 36px; border-radius: 18px; }
-  .foot { bottom: -12px; margin: auto -12px -12px; padding: 10px 12px 14px; }
+  .foot { bottom: -12px; margin: auto -12px -12px; padding: 10px 12px calc(14px + var(--safe-bottom, 0px)); }
   .gap { height: 40px; border-radius: 20px; }
   textarea.read, .about input.nameIn, .link > input, .coRow > input.nameIn { font-size: 16px; }
+  .about input.nameIn, .coRow > input.nameIn { height: 44px; }
+  .about input.nameIn { margin-block: -7px; }
+  button.name { margin-block: -7px; padding-block: 11px; }
   .cos, .link { width: calc(100vw - 36px); }
   .wall { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: calc((100vw - 60px) / 4); width: calc(100vw - 36px); }
   .dyes { grid-template-columns: repeat(5, 44px); grid-auto-rows: 44px; }
-  .many_ { left: 12px; right: 12px; bottom: 12px; min-width: 0; translate: none; }
-  .big { padding: 64px 12px 24px; }
-  .big > :is(.prev, .next) { top: auto; bottom: 14px; }
+  .many_ { left: 12px; right: 12px; bottom: calc(12px + var(--mv-foot, 0px)); min-width: 0; translate: none; }
+  .big { padding: 64px 12px calc(24px + var(--safe-bottom, 0px)); }
+  .big > :is(.prev, .next) { top: auto; bottom: calc(14px + var(--safe-bottom, 0px)); }
 }

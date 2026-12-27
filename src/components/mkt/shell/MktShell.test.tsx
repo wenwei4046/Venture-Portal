@@ -39,6 +39,8 @@ vi.mock('@/components/me/MeDesktop', async () => {
     },
   }
 })
+// Me over the whole of a phone's screen (components/mkt-app): its own test's.
+vi.mock('@/components/mkt-app/AppMe', () => ({ default: () => null }))
 // The buddies' host draws outside React; what it does is its own test's.
 const buddies = vi.hoisted(() => ({ settings: null as null | ((at: string) => void) }))
 vi.mock('../buddy/BuddyHost', () => ({ default: (p: { onSettings: (at: string) => void; page: { indoors: boolean; space: boolean } }) => { buddies.settings = p.onSettings; return <i data-testid="buddies" data-page={JSON.stringify(p.page)} /> } }))

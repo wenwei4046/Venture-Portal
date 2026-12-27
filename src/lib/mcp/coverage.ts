@@ -22,6 +22,7 @@ export const PAGES_WITHOUT: Readonly<Record<string, { page: string; why: string 
   '/approvals/payroll-run/[id]': { page: 'Payroll run', why: 'An older page: a payroll no longer comes to Approvals as one run. approval_request and HR’s payroll tools have it.' },
   '/approvals/payroll-run/[id]/director-report': { page: 'Payroll run · Directors', why: 'Reads the payouts of the salary engine before this one: director_salary has the Directors’ month.' },
   '/director-salary/[directorId]': { page: 'Director Salary · One director', why: 'Reads the payouts of the salary engine before this one: director_salary has the Directors’ month.' },
+  '/marketing/more': { page: 'More, in the Marketing app', why: 'A menu on a phone: each page in it has a tool of its own.' },
   '/marketing/chat-review': { page: 'Chat review', why: 'Opening two colleagues’ private chat is written down under the name of whoever opened it: a person’s to do, never an AI’s.' },
 }
 

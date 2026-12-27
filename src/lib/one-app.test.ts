@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isPhone, mktOpenPlace, opensFinApp, opensHrApp, opensHrAppOnPhone, opensLeadAppOnPhone, opensMktApp, startPlace, itSupportPlace, itSupportApp } from './one-app'
+import { isPhone, mktAppPlace, mktOpenPlace, opensFinApp, opensHrApp, opensHrAppOnPhone, opensLeadAppOnPhone, opensMktApp, startPlace, itSupportPlace, itSupportApp, wearsMktShell } from './one-app'
 
 // ONE app for everybody (2026-10-11 — the user: "他们都是一个 app … 我要的就是 portal app").
 
@@ -70,7 +70,8 @@ describe('the start (`/`)', () => {
   })
 })
 
-// The Marketing app (2026-11-28 — the handoff "Marketing View 电话版设计"): Marketing's view on a phone.
+// The Marketing app (2026-11-28): Marketing's view on a phone. Since 2026-12-27 (Marketing View v2, note 18) it is Marketing's own
+// pages at their own addresses, in the app's frame; /mkt-app only leads there.
 describe('the Marketing app', () => {
   const lens = { role: 'marketing', permissions: ['marketing'] }
   const staff = { role: 'staff', permissions: ['marketing'], tabs: ['mkt.overview.view', 'mkt.projects.view'] }
@@ -86,23 +87,31 @@ describe('the Marketing app', () => {
     expect(opensMktApp(null)).toBe(false)
   })
   it('is where the start sends them on a phone — ahead of the HR app, whose areas a template could also hold', () => {
-    expect(startPlace(lens, true)).toBe('/mkt-app')
-    expect(startPlace(staff, true)).toBe('/mkt-app')
-    expect(startPlace({ ...staff, permissions: ['marketing', 'documentation'] }, true)).toBe('/mkt-app')
-    expect(startPlace(staff, true, 'r 1')).toBe('/mkt-app?open=me:r%201')
+    expect(startPlace(lens, true)).toBe('/marketing')
+    expect(startPlace(staff, true)).toBe('/marketing')
+    expect(startPlace({ ...staff, permissions: ['marketing', 'documentation'] }, true)).toBe('/marketing')
+    expect(startPlace(staff, true, 'r 1')).toBe('/marketing?open=me:r%201')
     expect(startPlace(staff, false)).toBe('/dashboard')
   })
-  it('opens a tapped Marketing push in the app on a phone, on its portal page everywhere else', () => {
-    expect(mktOpenPlace(staff, true, { k: 'mkt', id: 'TSK-CAR-2611-004' })).toBe('/mkt-app?open=task:TSK-CAR-2611-004')
-    expect(mktOpenPlace(staff, true, { k: 'claim', id: 'p 1' })).toBe('/mkt-app?open=claim:p%201')
-    expect(mktOpenPlace(staff, false, { k: 'mkt', id: 'x1' })).toBe('/marketing/projects/x1')
-    expect(mktOpenPlace(staff, false, { k: 'claim', id: 'p1' })).toBe('/claims?open=p1')
+  it('opens a tapped Marketing push on its page, which on a phone is the app’s', () => {
+    expect(mktOpenPlace({ k: 'mkt', id: 'TSK-CAR-2611-004' })).toBe('/marketing/projects/TSK-CAR-2611-004')
+    expect(mktOpenPlace({ k: 'claim', id: 'p 1' })).toBe('/claims?open=p%201')
     // A comment (2026-12-27): its page with its conversation open — a campaign has a page of its own.
-    expect([mktOpenPlace(staff, true, { k: 'mkt', id: 'TSK-1', talk: 't1' }), mktOpenPlace(staff, false, { k: 'mkt', id: 'TSK-1', talk: 't1' }), mktOpenPlace(staff, false, { k: 'mkt', id: 'CMP-1', talk: 't1' })])
-      .toEqual(['/mkt-app?open=task:TSK-1&talk=t1', '/marketing/projects/TSK-1#talk-t1', '/marketing/campaigns/CMP-1#talk-t1'])
-    // HR's view and Finance's on a phone: the portal page, which sends them on to their own apps as before.
-    expect(mktOpenPlace({ role: 'hr', permissions: ['documentation'] }, true, { k: 'claim', id: 'p1' })).toBe('/claims?open=p1')
-    expect(mktOpenPlace(null, true, { k: 'mkt', id: 'x1' })).toBe('/marketing/projects/x1')
+    expect([mktOpenPlace({ k: 'mkt', id: 'TSK-1', talk: 't1' }), mktOpenPlace({ k: 'mkt', id: 'CMP-1', talk: 't1' })]).toEqual(['/marketing/projects/TSK-1#talk-t1', '/marketing/campaigns/CMP-1#talk-t1'])
+  })
+  it('/mkt-app, still named by a notice on a lock screen and by a page kept open, leads to the page it meant', () => {
+    expect(mktAppPlace(staff, null)).toBe('/marketing')
+    expect(mktAppPlace(staff, { k: 'task', id: 'TSK-CAR-2611-004' })).toBe('/marketing/projects/TSK-CAR-2611-004')
+    expect(mktAppPlace(staff, { k: 'task', id: 'TSK-1' }, 't1')).toBe('/marketing/projects/TSK-1#talk-t1')
+    expect(mktAppPlace(staff, { k: 'claim', id: 'p1' })).toBe('/claims?open=p1')
+    expect(mktAppPlace(staff, { k: 'me', id: 'r 1' })).toBe('/marketing?open=me:r%201')
+    expect(mktAppPlace({ role: 'hr', permissions: ['documentation'] }, { k: 'task', id: 'TSK-1' })).toBe('/dashboard')
+    expect(mktAppPlace(null, null)).toBe('/dashboard')
+  })
+  it('Marketing’s shell stands round their pages on a computer and on a phone; without the key a phone keeps the portal’s', () => {
+    expect([wearsMktShell(staff, false), wearsMktShell(staff, true), wearsMktShell(lens, true)]).toEqual([true, true, true])
+    expect([wearsMktShell({ ...staff, permissions: [] }, false), wearsMktShell({ ...staff, permissions: [] }, true)]).toEqual([true, false])
+    expect([wearsMktShell({ role: 'hr', permissions: ['marketing'] }, true), wearsMktShell(null, true)]).toEqual([false, false])
   })
 })
 
@@ -186,15 +195,13 @@ describe('one install', () => {
     // `/` goes where startPlace says (the start, above — 2026-10-17, with a tapped notice's `open=me:` carried on).
     expect(home).toMatch(/redirect\(startPlace\(user, isPhone\(\(await headers\(\)\)\.get\('user-agent'\)\), /)
     // Finance's view on a phone (2026-10-16): the Finance app, from `/` and from every portal page.
-    expect(portal).toMatch(/if \(opensFinApp\(user\) && phone\) redirect\('\/fin-app'\)/)
+    expect(portal).toMatch(/if \(opensFinApp\(user\) && phone && !mktApp\) redirect\('\/fin-app'\)/)
     // The portal reads the phone once (2026-10-14): the HR app's redirect, and Finance's shell kept off a phone.
     expect(portal).toMatch(/const phone = isPhone\(\(await headers\(\)\)\.get\('user-agent'\)\)/)
-    expect(portal).toMatch(/if \(opensHrAppOnPhone\(user\) && phone\) redirect\('\/hr-app'\)/)
-    // Marketing's view on a phone (2026-11-28): the Marketing app — asked before the HR app's.
-    const mkt = portal.indexOf("if (opensMktApp(user) && phone) redirect('/mkt-app')")
-    expect(mkt).toBeGreaterThan(-1)
-    expect(mkt).toBeLessThan(portal.indexOf("if (opensHrAppOnPhone(user) && phone) redirect('/hr-app')"))
+    expect(portal).toMatch(/if \(opensHrAppOnPhone\(user\) && phone && !mktApp\) redirect\('\/hr-app'\)/)
+    // Marketing's view on a phone (2026-12-27): its own pages are the Marketing app, so nobody in it is sent away — asked before both.
+    expect(portal).toMatch(/const mktApp = phone && opensMktApp\(user\)/)
     // …and a tapped Marketing push goes through the start to its task or request (lib/push/notices.ts › pushUrl).
-    expect(home).toMatch(/redirect\(mktOpenPlace\(user, isPhone\(\(await headers\(\)\)\.get\('user-agent'\)\), /)
+    expect(home).toMatch(/redirect\(mktOpenPlace\(\{ k: target\.k, id: target\.id, talk: /)
   })
 })

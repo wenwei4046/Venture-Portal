@@ -8,8 +8,8 @@
 // - an account wholly on its title's template (`staff`) whose tabs open Marketing's view — *Marketing · Manager* and
 //   *Marketing · Staff* (mig 20261023214000). Decided by its tabs, never by a kind of its own (permissions.md › THE
 //   DEPT MANAGER IS GONE: "A department's own view, when it is built, starts from a template and its cells").
-// HR's and Finance's accounts and the Principal's own view keep their shells. On a phone the portal keeps its phone
-// shell: the view is the computer's (the user: a Marketing phone app comes later).
+// HR's and Finance's accounts and the Principal's own view keep their shells. On a phone the shell is the Marketing app
+// (components/mkt-app, lib/one-app.ts › wearsMktShell): the same pages, five tabs in the menu's place.
 
 import type { UserRole } from '@/types'
 

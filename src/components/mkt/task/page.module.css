@@ -321,7 +321,7 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
   .beside > .head > small + * { margin-left: auto; }
 }
 /* Its ID and how it stands no longer fit one line: the ID goes under them. */
-@container mvtask (max-width: 290px) {
+@container mvtask (max-width: 320px) {
   .head { flex-wrap: wrap; }
   .head > small { order: 9; flex: 0 0 100%; }
   .head > small + * { margin-left: auto; }
@@ -332,15 +332,18 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
   .inside > .head { flex-wrap: wrap; gap: 2px 12px; }
   .inside > .head > small { order: 9; flex: 0 0 100%; }
   .inside > .head > small + * { margin-left: auto; }
-  .head { min-height: 40px; }
+  .head { gap: 8px; min-height: 40px; }
   .more { width: 44px; height: 44px; margin: -2px -16px -2px -12px; }
   .link { height: 36px; border-radius: 18px; }
   .parts > li:last-child:not(:only-child) span { max-width: 56px; }
   :is(textarea, input).ans, .grid :is(input, textarea), .fieldTop > span { font-size: 16px; }
+  /* What one types in is as high as a finger. */
+  input.ans { min-height: 44px; }
+  .grid tbody th > :is(input, span) { height: 44px; line-height: 44px; }
+  .cell > :is(textarea, span, button) { min-height: 44px; padding-block: 12px; }
   .foot > button { height: var(--mv-c); }
-  /* A name, a day, an approver: as small as they read, pressed on 44 px. */
-  .pick, .pass, .line > button { position: relative; }
-  .pick::after, .pass::after, .line > button::after { content: ''; position: absolute; inset: 50% -2px auto; height: 44px; transform: translateY(-50%); }
+  /* Somebody who can be passed over has a line as high as a finger. */
+  .line:has(> button) { min-height: 44px; align-items: center; }
 }
 @media (max-width: 640px) {
   .giveHead > input { font-size: 16px; }

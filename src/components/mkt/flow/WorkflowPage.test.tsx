@@ -538,6 +538,24 @@ describe('what a stage asks for', () => {
     await write(last(), 'Final photo')
     expect(kind()).toBe('date')
   })
+  // 27 Dec 2026 (PR 15): the phone's Back led from a person's page to the workflows, past the stages it was opened from.
+  it('with the screen to itself what a person sees is a layer over the stages; beside them it is none', async () => {
+    draw()
+    await open('Reels video')
+    const stages = screen.getByRole('region', { name: 'Stages' })
+    const alone = () => !!document.querySelector('[data-looking]')
+    await press(left().getAllByRole('button', { pressed: false })[0])
+    expect(alone()).toBe(true)
+    await key(document.body, 'Escape')
+    expect(alone()).toBe(true)
+    await press(right().getByRole('button', { name: 'Back to the stages' }))
+    // As the stylesheet has it on a narrow screen.
+    stages.style.display = 'none'
+    await press(stages.querySelector('button[aria-pressed="false"]')!)
+    expect(alone()).toBe(true)
+    await key(document.body, 'Escape')
+    expect([alone(), url.q]).toEqual([false, `w=${REELS}`])
+  })
   it('a table: its names where they stand, Enter to the next and one more after the last; the cells are only tried', async () => {
     draw()
     await open('Reels video')

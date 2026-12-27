@@ -15,7 +15,7 @@ import s from './shell.module.css'
 
 export type SettingsTab = { on: 'look' } | { on: 'buddy'; at: 'who' | BuddyKind }
 
-const SIZES = Object.keys(LOOK_SIZES) as LookSize[]
+const SIZES = Object.keys(LOOK_SIZES) as readonly LookSize[]
 
 function Seg({ label, className = '', children }: { label: string; className?: string; children: ReactNode }) {
   return <div className={`${f.seg} ${f.words} ${className}`} role="group" aria-label={label}>{children}</div>
@@ -24,12 +24,14 @@ const Choice = ({ on, pick, children }: { on: boolean; pick: () => void; childre
   <button type="button" aria-pressed={on} onClick={pick}>{children}</button>
 )
 
-export default function MktSettings({ tab, onTab, buddies, look, onLook, onClose }: {
+export default function MktSettings({ tab, onTab, buddies, look, sizes = SIZES, onLook, onClose }: {
   tab: SettingsTab
   onTab: (tab: SettingsTab) => void
   /** Whether the viewer has buddies to choose. */
   buddies: boolean
   look: Look
+  /** The text sizes there are to choose. */
+  sizes?: readonly LookSize[]
   onLook: (look: Look) => void
   onClose: () => void
 }) {
@@ -57,7 +59,7 @@ export default function MktSettings({ tab, onTab, buddies, look, onLook, onClose
             <div className={s.lines}>
               <div className={s.line}>
                 <span>Text size</span>
-                <Seg label="Text size">{SIZES.map(k => <Choice key={k} on={look.size === k} pick={() => onLook({ ...look, size: k })}>{k}</Choice>)}</Seg>
+                <Seg label="Text size">{sizes.map(k => <Choice key={k} on={look.size === k} pick={() => onLook({ ...look, size: k })}>{k}</Choice>)}</Seg>
               </div>
               <div className={s.line}>
                 <span>Font</span>

@@ -436,7 +436,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
         </main>
       </MvPage>
       {paper && write && 'ctx' in write ? (
-        <FormWindow label={paper.draft.kind === 'claim' ? 'Submit claim' : 'Submit payment'} own={LOOK} onClose={shut}>
+        <FormWindow label={paper.draft.kind === 'claim' ? 'Submit claim' : 'Submit payment'} own={LOOK} stepped onClose={shut}>
           <Writing
             key={paper.id} paper={paper} ctx={write.ctx} rows={rows} picks={picks} busy={sending.has(paper.id)} say={tell}
             onTurn={kind => {
@@ -449,7 +449,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
           />
         </FormWindow>
       ) : row ? (
-        <FormWindow label={whatOf(row)} own={LOOK} onClose={shut}>
+        <FormWindow label={whatOf(row)} own={LOOK} stepped onClose={shut}>
           <Reading key={row.id} r={row}>
             <Look
               r={row} rows={rows} names={names} whole={whole} asks={decides && waitsForMe(row)} own={row.mine && mayWrite} busy={doing} onYes={() => void yes(row)} onNo={why => void no(row, why)}

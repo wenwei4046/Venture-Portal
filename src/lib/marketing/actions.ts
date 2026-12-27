@@ -28,7 +28,6 @@ import { linkNewTask } from './task-for'
 import { heard } from './heard'
 import { choiceToRow } from './buddy/data'
 import type { BuddySet } from './buddy/rules'
-import { spaceFromRow, spacePatchOf, type Space, type SpacePatch } from './space'
 import { chatMessageFromRow, type ChatMessage } from './chat'
 import { reviewOpenFromRow, type ChatReviewOpen } from './chat-review'
 import { taskFilesFromRow, type TaskFile } from './library'
@@ -920,18 +919,6 @@ export async function detachMktTaskFile(project: string, file: string): Promise<
   if (error) return { ok: false, reason: words(error, 'The file could not be taken off. Please try again.') }
   freshen()
   return { ok: true, files: taskFilesFromRow(data) }
-}
-
-/** What the phone app's Space tab saves of a person besides their home (⑦-1, migs 20261024007500 and 20261024007600): the
- * status. The page keeps what it drew; the space as saved comes back. */
-export async function saveMktSpace(patch: SpacePatch): Promise<Done<{ space: Space }>> {
-  await requireActionOn('/marketing', 'marketing', 'edit')
-  const clean = spacePatchOf(patch ?? {})
-  if (!Object.keys(clean).length) return { ok: false, reason: 'Nothing to save.' }
-  const { data, error } = await (await client()).rpc('mkt_space_save', { p_patch: clean })
-  if (error) return { ok: false, reason: words(error, 'Your space could not be saved. Please try again.') }
-  revalidatePath('/marketing')
-  return { ok: true, space: spaceFromRow(data) }
 }
 
 /** One's own Working Buddies (2026-12-23, mig 20261224170000): the choice whole — who, their names, when they speak, what

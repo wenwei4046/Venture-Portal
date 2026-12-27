@@ -379,6 +379,7 @@ b.logo { font-size: 11px; line-height: 20px; }
   .side > footer :is(button, input) { height: 50px; }
   .field { min-height: 50px; }
   .field > input { height: 50px; font-size: 16px; }
+  .fold { height: 44px; margin-top: 6px; border-radius: 22px; }
   .ways { height: 46px; margin: 0; }
   .sayBox > input { font-size: 16px; }
 }

@@ -1,8 +1,7 @@
 import { headers } from 'next/headers'
 import ClaimRead from '@/components/mkt/claim/ClaimRead'
 import { requirePage, requirePermission } from '@/lib/auth'
-import { isMarketingView } from '@/lib/marketing-view'
-import { isPhone } from '@/lib/one-app'
+import { isPhone, wearsMktShell } from '@/lib/one-app'
 import { canDo } from '@/lib/permission-actions'
 import { createClient } from '@/lib/supabase/server'
 import { parseApproval, parseRequests, type ApprovalRead } from '@/lib/payment-requests/model'
@@ -17,13 +16,13 @@ export const dynamic = 'force-dynamic'
  * listed before (none in production) lost their code with PR ⑥. Viewing as somebody shows none of the real account's.
  * PR ③: for a Claim & approve holder (Claims · View at Dept) it is Claim & approve — their department's requests beside
  * their own; one whose department cannot be read keeps the Claim page.
- * In Marketing's view on a computer it has Marketing's face (2026-12-27, Marketing View v2, note 12): the same requests, the
- * same functions — asked as its shell is (PortalFrame).
+ * In Marketing's shell — its view, and the Marketing app on a phone — it has Marketing's face (2026-12-27, Marketing View v2,
+ * note 12): the same requests, the same functions.
  */
 export default async function ClaimPage() {
   await requirePage('/claims')
   const user = await requirePermission('claims')
-  if (isMarketingView(user) && !isPhone((await headers()).get('user-agent'))) return <ClaimRead user={user} />
+  if (wearsMktShell(user, isPhone((await headers()).get('user-agent')))) return <ClaimRead user={user} />
   const canCreate = canDo(user, 'claims', 'create', 'own')
   if (user.viewingAs) return <ClaimHub rows={[]} canCreate={false} viewingAs readError={null} />
 

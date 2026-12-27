@@ -218,6 +218,25 @@ describe('one open', () => {
     await act(async () => { fireEvent.contextMenu(right().getByRole('article'), { clientX: 5, clientY: 5 }) })
     expect(screen.getAllByRole('menuitem').map(m => [m.textContent, (m as HTMLButtonElement).disabled])).toEqual([['Provide to a brand', false], ['Rename', false], ['Duplicate', false], ['Undo changes', true], ['Delete', false]])
   })
+  // 27 Dec 2026 (PR 15): the phone's Back led from the preview to the cards, past what is in the product.
+  it('with the screen to itself the preview is a layer over what is in it; beside it, it is none', async () => {
+    draw()
+    await open('Social media package')
+    const at = url.q
+    const alone = () => !!document.querySelector('[data-looking]')
+    const esc = () => act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }) })
+    await press(left().getByRole('button', { name: 'How it looks' }))
+    expect(alone()).toBe(true)
+    await esc()
+    expect(alone()).toBe(true)
+    await press(right().getByRole('button', { name: 'Back to what is in it' }))
+    // As the stylesheet has it on a narrow screen.
+    screen.getByRole('region', { name: 'What is in it' }).style.display = 'none'
+    await press(document.querySelector('[data-see]')!)
+    expect(alone()).toBe(true)
+    await esc()
+    expect([alone(), url.q]).toEqual([false, at])
+  })
   it('viewing as somebody: read, nothing to change', async () => {
     draw(packs(), { edit: false })
     expect(screen.queryByRole('button', { name: /New Product|more|Price list/ })).toBeNull()

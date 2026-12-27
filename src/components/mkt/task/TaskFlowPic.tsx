@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { PicView } from '@/lib/marketing/task-flow-view'
+import type { PicView } from '@/lib/marketing/pic-flow'
 import Tip from '../ui/Tip'
 import s from './taskflow.module.css'
 

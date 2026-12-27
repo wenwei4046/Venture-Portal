@@ -29,7 +29,7 @@ export interface RangePickProps {
 export default function RangePick({ large, ...p }: RangePickProps & { large?: boolean }) {
   const { choose } = useDrop()
   return (
-    <button type="button" className={`${s.when}${large ? ` ${s.large}` : ''}`} title="Dates" aria-haspopup="dialog" onClick={e => choose(e, rangeList(p))}>
+    <button type="button" className={`${s.when}${large ? ` ${s.large}` : ''}`} title="Dates" data-days="" aria-haspopup="dialog" onClick={e => choose(e, rangeList(p))}>
       <Icon name="date" />
       <span>{sayDays(p.days, p.today)}</span>
       <Icon name="pick" />

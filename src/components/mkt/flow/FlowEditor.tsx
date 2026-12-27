@@ -54,7 +54,7 @@ export default function FlowEditor({ doc, onDoc, head, people, today, task = nul
     setSeeing(true)
     if (isNew) setFresh(x => x + 1)
   }
-  useSides(root, seeing, '[data-stage] [aria-pressed="true"]')
+  useSides(root, seeing, '[data-stage] [aria-pressed="true"]', () => setSeeing(false))
 
   const who = cur && (nameOf(whoOf(cur) ?? '') || cur.who.cands.map(nameOf).filter(Boolean).join(', ') || 'Assignee')
   return (

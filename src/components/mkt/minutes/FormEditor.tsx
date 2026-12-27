@@ -72,7 +72,7 @@ export default function FormEditor({ doc, names: called, change, head, mates, to
     el.select()
     el.scrollIntoView?.({ block: 'nearest' })
   })
-  useSides(root, seeing, '[data-look]')
+  useSides(root, seeing, '[data-look]', () => setSeeing(false))
 
   // ── The sections ──
   const kinds = (own: PartKind | null, pick: (t: PartKind) => void): DropList => {

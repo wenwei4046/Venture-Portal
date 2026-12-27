@@ -65,7 +65,11 @@ export function useClaimAt(moved: (at: ClaimAt) => void) {
   useEffect(() => {
     left.current = false
     path.current = window.location.pathname
-    const popped = () => (leaving.current ? landed() : follow(deep.current - 1))
+    const popped = () => {
+      // A list over the window, closed by the phone's Back: a step of the app's, none of this page's.
+      if (window.location.pathname === path.current && plain(window.location.search) === known.current) return
+      return leaving.current ? landed() : follow(deep.current - 1)
+    }
     window.addEventListener('popstate', popped)
     return () => {
       window.removeEventListener('popstate', popped)

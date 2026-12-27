@@ -760,7 +760,7 @@ export function createBuddy(host: Host) {
     P.phone = innerWidth < 700
     P.s = P.phone ? 34 : 40
     // On the Marketing app they stand on its tabs.
-    P.floor = P.phone && document.querySelector('[data-mkt-app]') ? 82 : 12
+    P.floor = P.phone && document.querySelector('[data-mkt-app]') ? 72 : 12
     P.h = high ? innerHeight : Math.min(LOW, innerHeight)
     ren.setPixelRatio(Math.min(devicePixelRatio || 1, 2))
     ren.setSize(P.w, P.h)

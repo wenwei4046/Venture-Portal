@@ -237,7 +237,7 @@
   .list .rowName > .name { grid-area: name; white-space: normal; }
   .list td:is(:nth-child(2), :nth-child(4)) { display: none; }
   .list td:nth-child(3) { grid-area: ser; }
-  .list td:nth-child(5) { grid-area: state; align-self: center; }
+  .list td:nth-child(5) { grid-area: state; align-self: center; width: auto; padding: 0; }
   .noSer tbody td:nth-child(2) { display: block; grid-area: ser; }
   .list td:nth-child(5) > .mark { gap: 0; font-size: 0; }
   .add { height: 44px; }
@@ -251,7 +251,7 @@
   .winHead { flex-wrap: wrap; padding: 12px 12px 10px 16px; }
   .winHead > h2 { flex: 1 0 60%; }
   .winHead > label { order: 3; flex: 1 0 100%; height: 44px; }
-  .winKinds { margin: 0 12px 10px; }
+  .winKinds { margin: 0 12px 10px; --mv-c: 44px; }
   .winFoot > button { flex: 1; height: 44px; }
   .formKinds > button { height: 44px; border-radius: 22px; }
 }

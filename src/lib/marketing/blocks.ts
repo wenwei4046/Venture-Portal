@@ -31,18 +31,9 @@ export const cellsOf = (body: string | undefined): string[][] => {
   const n = Math.max(1, ...rows.map(r => r.length))
   return rows.map(r => Array.from({ length: n }, (_, i) => r[i] ?? ''))
 }
-export const bodyOf = (cells: readonly (readonly string[])[]): string =>
-  cells.map(r => r.map(c => c.replace(/[\t\n]+/g, ' ')).join('\t')).join('\n')
 
 /** Only an http(s) address opens. */
 export const linkOf = (body: string | undefined): string | null => {
   const v = (body ?? '').trim()
   return /^https?:\/\/[^\s]+$/i.test(v) ? v : null
-}
-
-/** The number a numbered line shows: its place among the numbered lines right before it. */
-export function numberAt(list: readonly { block?: BlockKind }[], i: number): number {
-  let n = 1
-  for (let j = i - 1; j >= 0 && list[j].block === 'number'; j--) n++
-  return n
 }

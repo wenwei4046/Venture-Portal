@@ -10,8 +10,8 @@ import { describe, expect, it } from 'vitest'
 // box focused blue and stood 44px tall (the phone audit, 2026-10-11).
 
 const css = fs.readFileSync(path.resolve(__dirname, '../app/globals.css'), 'utf8')
-// The Marketing app (2026-11-28) too: its fields are the handoff's, its titles its shell's own face.
-const SURFACES = ['[data-revenue-app] *', '[data-hr-app] *', '[data-guest-page] *', '[data-soft-menu] *', '[data-mkt-app] *']
+// Marketing's new look (2026-12-26) too — its frame on a phone may hold a page of the portal's, which keeps these rules.
+const SURFACES = ['[data-revenue-app] *', '[data-hr-app] *', '[data-guest-page] *', '[data-soft-menu] *', '[data-mv] *']
 
 function rulesMatching(selectorPart: RegExp): string[] {
   return css
@@ -45,7 +45,7 @@ describe('the portal’s field rules leave the prototype-drawn surfaces alone', 
     // Every h1 selector the portal styles as its title, the narrow screens' too.
     const titles = css.match(/h1:not\(\.sr-only\):not\(:where\([^)]*\)\)/g) ?? []
     expect(titles.length).toBeGreaterThanOrEqual(2)
-    for (const sel of titles) for (const s of ['[data-revenue-app] *', '[data-hr-app] *', '[data-mkt-app] *']) expect(sel).toContain(s)
+    for (const sel of titles) for (const s of ['[data-revenue-app] *', '[data-hr-app] *', '[data-mv] *']) expect(sel).toContain(s)
   })
 
   // 2026-11-28: Lead View's phone face (/lead-app) is drawn to its prototype — no glow, no 88px reply box.

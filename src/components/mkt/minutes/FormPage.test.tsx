@@ -321,6 +321,23 @@ describe('the page at the right', () => {
     expect([all.find(f => f.name === 'Objective')?.pre, all.find(f => f.type === 'Title')?.name]).toEqual(['What do we want to sell?', 'Kickoff of'])
   })
 
+  // 27 Dec 2026 (PR 15): the phone's Back led from the template to the cards, past its sections.
+  it('with the screen to itself it is a layer over the sections; beside them it is none', async () => {
+    draw()
+    await open('Kickoff')
+    const alone = () => !!document.querySelector('[data-looking]')
+    await press(left().getByRole('button', { name: 'The template' }))
+    await key(document.body, 'Escape')
+    expect(alone()).toBe(true)
+    await press(right().getByRole('button', { name: 'Back to the sections' }))
+    // As the stylesheet has it on a narrow screen.
+    screen.getByRole('region', { name: 'Sections' }).style.display = 'none'
+    await press(document.querySelector('[data-look]')!)
+    expect(alone()).toBe(true)
+    await key(document.body, 'Escape')
+    expect([alone(), !!screen.queryByRole('region', { name: 'The template' })]).toEqual([false, true])
+  })
+
   // The list offered the team alone: one who had left stood there as Somebody, and could not be taken off.
   it('whoever is always there and has left since is named, and can be taken off', async () => {
     const row = sampleForms()

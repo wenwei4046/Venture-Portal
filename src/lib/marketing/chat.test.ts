@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  anyUnread, chatExtraFromRow, chatListFromRow, chatMessageFromRow, chatThreadFromRow, chatTime, isNote, messageLine, peerPreview, peersInOrder, saidOn, threadAgain,
+  anyUnread, chatExtraFromRow, chatListFromRow, chatMessageFromRow, chatThreadFromRow, chatTime, isNote, peersInOrder, saidOn, threadAgain,
   tidyMessage, type ChatPeer, type ChatThread,
 } from './chat'
 
@@ -107,14 +107,6 @@ describe('the list as drawn', () => {
       peer('z', 'Zack', msg(2, 'z', 'hey'), true),
     ])
     expect(order.map(p => p.first)).toEqual(['Zack', 'Ali', 'Mei', 'Aina', 'Siti'])
-  })
-
-  it('a chat’s second line: the last message — “You: …” when it is one’s own, a task by its title — or none yet', () => {
-    expect(peerPreview(peer(MEI, 'Mei', msg(3, MEI, 'Can you check?')), ALI)).toBe('Can you check?')
-    expect(peerPreview(peer(MEI, 'Mei', msg(3, ALI, '👋')), ALI)).toBe('You: 👋')
-    expect(peerPreview(peer(MEI, 'Mei', msg(3, MEI, null, { id: 'p', track: 'TSK-1', title: 'Price banner' })), ALI)).toBe('📎 Price banner')
-    expect(peerPreview(peer(MEI, 'Mei', null), ALI)).toBe('No messages yet')
-    expect(messageLine({ body: null, project: { id: 'p', track: 'TSK-1', title: '' } })).toBe('📎 TSK-1')
   })
 
   it('the dots: a direct chat unread, the lobby unread', () => {

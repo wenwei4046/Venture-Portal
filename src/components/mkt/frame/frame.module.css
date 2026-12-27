@@ -77,6 +77,11 @@
 .choice > svg { width: 12px; height: 12px; color: rgb(var(--mv-grey)); }
 button.choice:hover { background: rgb(var(--mv-black) / .06); }
 
+/* Today's punch, in the Marketing app's bar. */
+.clock { height: 44px; margin: 0; padding: 0 10px; border-radius: 22px; font-variant-numeric: tabular-nums; }
+.clock > svg { width: 16px; height: 16px; }
+.clock[data-late], .clock[data-late] > svg { color: rgb(var(--mv-late)); }
+
 /* A person: the first letter on a tint of their own. */
 .face {
   display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; font-size: 11px; line-height: 1; font-weight: 650;
@@ -153,6 +158,27 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .dropOn .opt { height: 42px; gap: 12px; }
 .dropOn .opt:not(.optOn) > .tick { display: none; }
 
+/* …on a phone: a sheet from below, over the page dimmed, its foot clear of the phone's own bar and of its keys (--keys). */
+.sheetDim { position: fixed; inset: 0; z-index: 51; background: rgb(var(--mv-dim) / .38); animation: mvDim .2s; }
+.asSheet.asSheet.asSheet {
+  inset: auto 0 var(--keys, 0px); width: auto; max-width: none; max-height: calc(100% - var(--keys, 0px) - 56px); padding: 22px 10px calc(10px + var(--safe-bottom, 0px));
+  border-radius: 28px 28px 0 0; animation: mvSheetUp .26s cubic-bezier(.2, .8, .2, 1);
+}
+.asSheet::before { content: ''; position: absolute; top: 8px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: rgb(var(--mv-black) / .16); }
+.sheetDim.dropDim { z-index: 55; }
+.sheetDim.dropOver { z-index: 62; }
+@keyframes mvSheetUp { from { transform: translateY(100%); } }
+.asSheet .opt { height: 48px; gap: 14px; padding: 0 12px; border-radius: 16px; }
+.asSheet .opt > svg { width: 18px; height: 18px; }
+.asSheet > .opts { max-height: none; }
+.asSheet > .dropFind { height: 44px; }
+.asSheet > .dropTitle { min-height: 40px; padding: 0 4px 6px 12px; font-size: 15px; }
+.asSheet > .dropTitle > .round { width: 44px; height: 44px; margin-block: -4px; border-radius: 22px; }
+.asSheet .calHead > button { width: 44px; height: 44px; border-radius: 22px; }
+.asSheet .day { width: 44px; height: 44px; }
+/* One that is searched keeps its height, whatever is found. */
+.dropFinder.asSheet.asSheet, .dropFit.asSheet.asSheet:has(> .dropFind) { height: min(640px, calc(100% - var(--keys, 0px) - 56px)); }
+
 /* ── A month to pick a day from ── */
 .calHead { display: flex; align-items: center; justify-content: space-between; }
 .calHead > button > svg { width: 16px; height: 16px; }
@@ -170,13 +196,13 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   container: mv / inline-size;
 }
 .scroll {
-  position: absolute; inset: 0; overflow: hidden auto; padding: 0 12px 12px; scrollbar-width: thin; scrollbar-color: rgb(var(--mv-black) / .2) transparent;
+  position: absolute; inset: 0; overflow: hidden auto; padding: 0 12px calc(12px + var(--mv-foot, 0px)); scrollbar-width: thin; scrollbar-color: rgb(var(--mv-black) / .2) transparent;
 }
 /* The buddies stand at the foot of the page: what is last on it ends above them. */
-:global(.has-bd) .scroll { padding-bottom: 72px; }
+:global(.has-bd) .scroll { padding-bottom: calc(72px + var(--mv-foot, 0px)); }
 /* What is on it fills the place, and scrolls by itself. */
 .still { display: flex; flex-direction: column; overflow: hidden; }
-:global(.has-bd) .still { padding-bottom: 12px; }
+:global(.has-bd) .still { padding-bottom: calc(12px + var(--mv-foot, 0px)); }
 .still > :is(.edge, .bar) { flex: none; }
 /* The part a comment is open on (components/mkt/talk); of one with a name of its own (`data-mild`) only that lights up. */
 .page [data-lit]:not([data-shot], [data-mild]) {
@@ -246,7 +272,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .over { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgb(var(--mv-dim) / .38); animation: mvDim .18s; }
 @keyframes mvDim { from { opacity: 0; } }
 /* What was just done, and the way back from it. */
-.said { position: fixed; left: 0; right: 0; bottom: 32px; z-index: 70; display: flex; justify-content: center; pointer-events: none; }
+.said { position: fixed; left: 0; right: 0; bottom: calc(32px + var(--mv-foot, 0px)); z-index: 70; display: flex; justify-content: center; pointer-events: none; }
 .said > div {
   display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); min-height: var(--mv-c); padding: 8px 18px; border-radius: var(--mv-in);
   background: rgb(var(--mv-ink)); color: rgb(var(--mv-white)); pointer-events: auto; animation: mvRise .22s cubic-bezier(.2, .8, .2, 1);
@@ -267,7 +293,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 }
 @container mv (max-width: 860px) {
   .still { display: block; overflow: hidden auto; }
-  :global(.has-bd) .still { padding-bottom: 72px; }
+  :global(.has-bd) .still { padding-bottom: calc(72px + var(--mv-foot, 0px)); }
   /* A side of it that has the screen to itself brings its own way back. */
   .still:has([data-looking]) > :is(.edge, .bar) { display: none; }
   .titleBeside > .long { display: none; }
@@ -280,13 +306,21 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 @container mv (max-width: 640px) {
   .bar { --mv-c: 44px; --mv-in: 22px; --mv-out: 30px; gap: 2px; }
   .title { flex: 1 1 auto; padding-left: 4px; }
+  .title:first-child { padding-left: 12px; }
   .titleTabs { display: none; }
   .titleBeside { min-width: 0; }
   .titleAway { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
   .words :is(button, a) { padding: 0 11px; }
   .scroll { --mv-c: 44px; --mv-in: 22px; --mv-out: 30px; }
   .bar .search { display: none; }
+  .bar[data-tight] [data-days] > svg:first-child { display: none; }
+  .bar[data-tight='2'] > .title { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
   .bar .seg { margin-right: 4px; }
+}
+/* Three tabs beside the way back and the bell, on the narrowest phone; with the largest text they slide. */
+@container mv (max-width: 374px) {
+  .bar > .words { min-width: 0; overflow: auto hidden; scrollbar-width: none; }
+  .bar > .words a { flex: none; padding: 0 8px; }
 }
 @media (max-width: 640px) {
   .opt, .dropFind, .dropFit > .dropFind { height: 44px; }
@@ -295,5 +329,5 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 }
 @media (max-width: 700px) {
   .over { padding: 0; }
-  .window { width: 100%; height: 100%; max-height: none; border-radius: 0; animation-name: mvSheet; }
+  .window { width: 100%; height: 100%; max-height: none; padding-bottom: var(--safe-bottom, 0px); border-radius: 0; animation-name: mvSheet; }
 }

@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { buddiesFromRow, lobbyFromRow, lobbySpots, spaceFromRow, spacePatchOf, trophyShelf, visitFromRow } from './space'
+import { buddiesFromRow, lobbyFromRow, spaceFromRow, trophiesFromRow } from './space'
 
-// What the phone app's Space tab shows of a person besides their home (⑦-1 to ⑦-5). The board of tiles went on 27 Dec 2026
-// (V2 — HOME); the room is lib/marketing/home's.
+// What is kept of a person's space besides their home (⑦-1 to ⑦-5). The board of tiles went on 27 Dec 2026 (V2 — HOME), the
+// phone's Space tab, its visit and its trophy shelf with it (V2 — THE PHONE); the room is lib/marketing/home's.
 
 describe('a space', () => {
-  it('reads what it has; a cover outside the four is the first; only the status is sent', () => {
+  it('reads what it has; a cover outside the four is the first', () => {
     expect(spaceFromRow({ cover: 9, avatarPath: ' ', status: 'Out', layout: [], room: {} })).toEqual({ cover: 0, coverPath: null, avatarPath: null, status: 'Out' })
     expect(spaceFromRow(null)).toEqual({ cover: 0, coverPath: null, avatarPath: null, status: '' })
-    expect(spacePatchOf({ status: 'x'.repeat(100) })).toEqual({ status: 'x'.repeat(80) })
-    expect(spacePatchOf({ room: {} } as never)).toEqual({})
   })
 })
 
@@ -23,20 +21,18 @@ describe('the buddies in a space', () => {
 })
 
 describe('the trophies', () => {
-  const stats = (n: number) => ({ trophyCount: n,
-    trophies: Array.from({ length: Math.min(6, n) }, (_, i) => ({ track: `TSK-CAR-2610-00${i + 1}`, title: `Story ${i + 1}`, at: '' })) })
-  it('one a project finished this quarter, each named by its project; two still to win greyed', () => {
-    expect(trophyShelf(null)).toEqual({ got: [], locked: ['🏆', '🥇'], line: '0 projects finished this quarter' })
-    expect(trophyShelf(stats(1))).toEqual({ got: [{ emoji: '🏆', name: 'TSK-CAR-2610-001 · Story 1' }], locked: ['🥇', '🎖️'], line: '1 project finished this quarter' })
-    const nine = trophyShelf(stats(9))
-    expect([nine.got.map(g => g.emoji).join(''), nine.locked, nine.line]).toEqual(['🏆🥇🎖️🏅🥈🎗️', [], '9 projects finished this quarter'])
+  it('this quarter’s finished projects: six listed at most, all counted; none off the roster', () => {
+    const nine = Array.from({ length: 9 }, (_, i) => ({ track: `TSK-CAR-2610-00${i + 1}`, title: `Story ${i + 1}`, at: '' }))
+    expect(trophiesFromRow({ trophyCount: 9, trophies: nine })).toEqual({ trophyCount: 9, trophies: nine.slice(0, 6) })
+    expect(trophiesFromRow({ trophies: [{ title: 'No track' }, nine[0]] })).toEqual({ trophyCount: 1, trophies: [nine[0]] })
+    expect(trophiesFromRow(null)).toBeNull()
   })
 })
 
-// 2026-10-24 — ⑦-4: the lobby and a visit (the user's answers 37, 38 and 40; the database's side:
+// 2026-10-24 — ⑦-4: the lobby (the user's answers 37, 38 and 40; the database's side:
 // tests/member-sql/validate-marketing-lobby.mjs).
-describe('the lobby and a visit', () => {
-  it('the lobby’s people, read by their keys; spread over the floor, every other one a step back', () => {
+describe('the lobby', () => {
+  it('its people, read by their keys', () => {
     expect(lobbyFromRow([
       { staff: 's1', first: 'Ali', title: 'GRAPHIC DESIGNER', buddy: { on: true, who: ['dog'], names: { dog: 'Bao' } } },
       { staff: 's2', first: '', buddy: { on: true, who: ['ox', 'ox', 'cow'] } }, { first: 'Nobody' }, 'x',
@@ -45,21 +41,5 @@ describe('the lobby and a visit', () => {
       { staff: 's2', first: 'Someone', title: null, buddies: { who: ['ox'], names: {} } },
     ])
     expect(lobbyFromRow(null)).toEqual([])
-    expect(lobbySpots(1)).toEqual([{ x: 50, y: 8 }])
-    expect(lobbySpots(3)).toEqual([{ x: 8, y: 8 }, { x: 50, y: 18 }, { x: 92, y: 8 }])
-    expect(lobbySpots(12).map(s => s.x).every(x => x >= 8 && x <= 92)).toBe(true)
-  })
-
-  it('a visit, read: whose, their space, their buddies', () => {
-    const v = visitFromRow({ staff: 's1', first: 'Mei', full: 'MEI LING TAN', title: 'VIDEOGRAPHER', role: null,
-      space: { theme: { bg: 'mint' }, cover: 2, coverPath: null, avatarPath: 'space/a/me.png', status: 'Shooting', notes: 'Call PIC', room: { wall: 'sage', floor: 'tile', items: [] } },
-      buddy: { on: true, who: ['tiger'], names: { tiger: 'Kopi' } }, stats: { trophies: [], trophyCount: 2 } })
-    expect(v).toEqual({
-      staff: 's1', first: 'Mei', full: 'MEI LING TAN', title: 'VIDEOGRAPHER', role: null, space: { cover: 2, coverPath: null, avatarPath: 'space/a/me.png', status: 'Shooting' },
-      buddies: { who: ['tiger'], names: { tiger: 'Kopi' } }, stats: { trophies: [], trophyCount: 2 },
-    })
-    const never = visitFromRow({ staff: 's2', first: 'SIA', full: 'SIA JOSIAH', space: null, stats: null })
-    expect([never?.space, never?.stats]).toEqual([{ cover: 0, coverPath: null, avatarPath: null, status: '' }, null])
-    expect([visitFromRow(null), visitFromRow({ first: 'x' })]).toEqual([null, null])
   })
 })

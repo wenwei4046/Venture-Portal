@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useEscape } from '@/components/hrv/overlay'
+import { onSheets } from './onSheet'
 import s from './frame.module.css'
 
 // What stands over the page: a list, the account, the bell, a window. Each is drawn at the end of the document, over the
@@ -59,7 +60,8 @@ export function Focus({ box, to }: { box: RefObject<HTMLElement | null>; to?: HT
   return null
 }
 
-/** A small panel of the frame: the account over the person's name, the bell's list. A press beside it, or Esc, closes it. */
+/** A small panel of the frame: the account over the person's name, the bell's list. A press beside it, or Esc, closes it. On a
+ * phone a sheet from below. */
 export function Pop({ label, className, role = 'dialog', onClose, children }: {
   label: string
   className: string
@@ -68,11 +70,12 @@ export function Pop({ label, className, role = 'dialog', onClose, children }: {
   children: ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
+  const [sheet] = useState(onSheets)
   useEscape(true, onClose)
   return (
     <Layer>
-      <div className={s.clear} onClick={onClose} aria-hidden="true" />
-      <div ref={box} className={`${s.mv} ${s.pop} ${className}`} data-mv="" role={role} aria-label={label} tabIndex={-1} onKeyDown={rove}>
+      <div className={sheet ? s.sheetDim : s.clear} onClick={onClose} aria-hidden="true" />
+      <div ref={box} className={`${s.mv} ${s.pop} ${className}${sheet ? ` ${s.asSheet}` : ''}`} data-mv="" role={role} aria-label={label} tabIndex={-1} onKeyDown={rove}>
         {children}
       </div>
       <Focus box={box} />

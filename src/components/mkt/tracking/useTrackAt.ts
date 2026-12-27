@@ -68,9 +68,11 @@ export function useTrackAt(moved: () => void) {
   useEffect(() => {
     here.current = window.location.search
     const popped = () => {
+      const to = window.location.search
+      // A list over the page, closed by the phone's Back: a step of the app's, none of this page's.
+      if (to === here.current) return
       const ours = leaving.current
       leaving.current = false
-      const to = window.location.search
       const i = trail.current.lastIndexOf(to)
       if (i >= 0) trail.current.length = i
       else trail.current.push(here.current)
@@ -80,6 +82,8 @@ export function useTrackAt(moved: () => void) {
     window.addEventListener('popstate', popped)
     return () => window.removeEventListener('popstate', popped)
   }, [])
+  // …and one another wrote is where one is, too.
+  useEffect(() => { here.current = window.location.search }, [params])
   const put = useCallback((to: string, deeper: boolean) => {
     const now = window.location.search
     if (to === now) return

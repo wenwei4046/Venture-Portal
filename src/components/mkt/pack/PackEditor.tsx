@@ -40,7 +40,7 @@ export default function PackEditor({ pack, jobs, flows, people, head, put, more 
   const [seeing, setSeeing] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  useSides(root, seeing, '[data-see]')
+  useSides(root, seeing, '[data-see]', () => setSeeing(false))
   const nameOf = useCallback((id: string) => people.get(id)?.name ?? '', [people])
   const menu = useMenu(el => { const on = el.closest<HTMLElement>('article'); return put && on ? { el: on, list: more() } : null })
 
