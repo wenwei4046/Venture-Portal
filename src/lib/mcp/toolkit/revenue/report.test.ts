@@ -42,16 +42,17 @@ it('refuses a year, a month too far back and one still to come before anything i
 // Performance › Products, everybody's until its box is unticked.
 it('offers the report to Marketing’s managers alone, and what 2990 sells to whoever has Products', async () => {
   const of = (tabs: string[], ...acts: string[]) => {
-    const user = { permissions: ['marketing'], actions: Object.fromEntries(acts.map(a => [`marketing.${a}`, 'all'])) } as unknown as User
+    const user = { permissions: ['marketing'], tabs: tabs.map(t => `${t}.view`), actions: Object.fromEntries(acts.map(a => [`marketing.${a}`, 'all'])) } as unknown as User
     return REPORT.filter(t => opensFor(t, { pages: tabs, user })).map(t => t.name)
   }
   const sales = ['retail_sales', 'retail_products', 'retail_product']
   expect(of(['mkt.perf_overview', 'mkt.perf_products'], 'view', 'manage')).toEqual(['sales_marketing_report', ...sales])
   expect(of(['mkt.perf_overview', 'mkt.perf_products'], 'view')).toEqual(sales)
   expect(of(['mkt.overview', 'mkt.projects', 'mkt.perf_overview'], 'view')).toEqual([])
-  // Whoever leads a brand or a showroom has both, as before.
+  // Whoever leads a brand or a showroom has both, as before — one of Marketing's staff too.
+  expect(of(['mkt.perf_overview', 'mkt.perf_products', 'rev.leads'], 'view')).toEqual(['sales_marketing_report', ...sales])
   expect(REPORT.filter(t => opensFor(t, { pages: ['lead.insight'], user: { permissions: ['leads'], actions: { 'leads.view': 'all' } } as unknown as User }))).toHaveLength(4)
-  const staff = { permissions: ['marketing'], actions: { 'marketing.view': 'all' } } as unknown as User
+  const staff = { permissions: ['marketing'], tabs: ['mkt.perf_products.view'], actions: { 'marketing.view': 'all' } } as unknown as User
   expect(decodeURIComponent(String((await ask('retail_sales', {}, staff)).open_in_portal))).toBe('https://erp/marketing/performance/products?days=2026-12-01~2026-12-26&brand=2990')
   expect((await ask('retail_sales')).open_in_portal).toContain('https://erp/report?')
 })
