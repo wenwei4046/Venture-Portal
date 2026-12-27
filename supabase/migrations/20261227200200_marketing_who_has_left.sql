@@ -11,9 +11,10 @@
 --                           a manager chooses
 --   mkt_notify, mkt_subtask_tell, mkt_minutes_tell, mkt_talk_say   tell them nothing; mkt_nudge and mkt_subtask_nudge say that they have left
 --   mkt_left_tell           tells Marketing's managers instead (whoever holds Marketing · Manage), whoever presses among them, that it wants somebody
---                           else: a stage that comes to them or back to them (mkt_notify), a yes that cannot be given without them
---                           (mkt_level_tell, mkt_level_left), and, once a series, runs made or opening for them (mkt_run_make, the sweep)
---   mkt_overdue_sweep       a task of theirs that is late rings the managers, and says so
+--                           else: a stage that comes to them or back to them (mkt_notify), a sub-task sent back to them or handed to them to look at
+--                           (mkt_subtask_tell), a yes that cannot be given without them (mkt_level_tell, mkt_level_left), and, once a series, runs
+--                           made or opening for them (mkt_run_make, the sweep)
+--   mkt_overdue_sweep       a task of theirs that is late rings the managers, and says so; so does one that nobody has
 --
 -- WHAT WAS THEIRS KEEPS THEIR NAME: a page is handed who is named on it and is not on the team (`gone`: mkt_gone) — the board, a task's page,
 -- a product project's. What is theirs still stays where it stands; a manager passes it on (mkt_stage_reassign, Replace Person).
@@ -212,6 +213,10 @@ $q$IF p_pick IS NULL OR NOT (p_pick = ANY (v_next.cands)) THEN
     PERFORM public.mkt_log(v_p.id, 'picked', v_next.idx, v_next.name, public.mkt_staff_name(p_pick));$q$,
 $q$v_here := ARRAY(SELECT r.staff_id FROM public.mkt_roster() r WHERE r.staff_id = ANY (v_next.cands));
     IF cardinality(v_here) = 0 THEN
+      -- Whoever takes that one says yes to this one: with nobody there, nobody would, and it would be done all the same.
+      IF EXISTS (SELECT 1 FROM jsonb_array_elements(public.mkt_levels_norm(v_s.appr)) l WHERE l -> 'ids' ? 'next') THEN
+        RAISE EXCEPTION 'A manager picks who takes % first: they approve % too.', v_next.name, v_s.name USING ERRCODE = '22023';
+      END IF;
       PERFORM public.mkt_left_tell(NULL, v_p.id, 'Nobody to pass ' || v_next.name || ' to. Pick who takes it');
     ELSIF p_pick = ANY (v_next.cands) AND NOT (p_pick = ANY (v_here)) THEN
       RAISE EXCEPTION '% is not on Marketing''s team now. Pick somebody else for %.', public.mkt_staff_name(p_pick), v_next.name USING ERRCODE = '22023';
@@ -221,9 +226,15 @@ $q$v_here := ARRAY(SELECT r.staff_id FROM public.mkt_roster() r WHERE r.staff_id
       UPDATE public.mkt_stages SET owner_staff = p_pick WHERE project_id = v_p.id AND idx = v_next.idx;
       PERFORM public.mkt_log(v_p.id, 'picked', v_next.idx, v_next.name, public.mkt_staff_name(p_pick));
     END IF;$q$);
+-- A sub-task: theirs to do again, or theirs to look at, whose stage it is. One that is done wants nobody.
 SELECT pg_temp.swap_check('public.mkt_subtask_tell(uuid, text, text, text)',
 $q$WHERE s.id = p_staff AND u.is_active AND u.id IS DISTINCT FROM auth.uid();$q$,
-$q$WHERE s.id = p_staff AND u.is_active AND u.id IS DISTINCT FROM auth.uid() AND NOT public.mkt_has_left(s.id);$q$);
+$q$WHERE s.id = p_staff AND u.is_active AND u.id IS DISTINCT FROM auth.uid() AND NOT public.mkt_has_left(s.id);
+  IF public.mkt_has_left(p_staff) THEN
+    PERFORM public.mkt_left_tell(p_staff, t.project_id, 'Pass on ' || CASE WHEN t.assignee = p_staff THEN t.title ELSE g.name END)
+       FROM public.mkt_subtasks t JOIN public.mkt_stages g ON g.project_id = t.project_id AND g.idx = t.stage_idx
+      WHERE t.code = p_code AND t.status <> 'approved';
+  END IF;$q$);
 -- Whoever wrote them, by their login: a shared one is nobody's record, and nobody who can leave.
 SELECT pg_temp.swap_check('public.mkt_minutes_tell(uuid, text, text, text)',
 $q$WHERE m.id = p_minutes AND u.id IS DISTINCT FROM auth.uid();$q$,
@@ -267,13 +278,13 @@ $q$ELSE ARRAY['doer', 'mm'] END;
     v_who := ARRAY($q$);
 SELECT pg_temp.swap_check('public.mkt_overdue_sweep(timestamptz)',
 $q$SELECT m FROM unnest(v_mm) m WHERE 'mm' = ANY (v_kinds) OR v_cfg ->> 'action' = 'reassign'$q$,
-$q$SELECT m FROM unnest(v_mm) m WHERE 'mm' = ANY (v_kinds) OR v_cfg ->> 'action' = 'reassign' OR v_left IS NOT NULL$q$);
+$q$SELECT m FROM unnest(v_mm) m WHERE 'mm' = ANY (v_kinds) OR v_cfg ->> 'action' = 'reassign' OR v_left IS NOT NULL OR (r.owner_staff IS NULL AND r.status <> 'review')$q$);
 SELECT pg_temp.swap_check('public.mkt_overdue_sweep(timestamptz)',
 $q$) z WHERE w IS NOT NULL);$q$,
 $q$) z WHERE w IS NOT NULL AND NOT public.mkt_has_left(w));$q$);
 SELECT pg_temp.swap_check('public.mkt_overdue_sweep(timestamptz)',
 $q$v_title := '⏰ ' || r.name || ' is ' || v_late || 'd overdue';$q$,
-$q$v_title := '⏰ ' || r.name || ' is ' || v_late || 'd overdue' || coalesce(' · ' || v_left || ' has left', '');$q$);
+$q$v_title := '⏰ ' || r.name || ' is ' || v_late || 'd overdue' || CASE WHEN r.owner_staff IS NULL AND r.status <> 'review' THEN ' · nobody has it' ELSE coalesce(' · ' || v_left || ' has left', '') END;$q$);
 
 -- A run made before they left, whose day has come: as mkt_run_make says of a new one, and with it once a series.
 SELECT pg_temp.swap_check('public.mkt_overdue_sweep(timestamptz)',

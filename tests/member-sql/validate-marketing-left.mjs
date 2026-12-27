@@ -223,6 +223,56 @@ await at('2026-12-14 09:00')
   check([(await board()).stages.find(s => s.project === none.id && s.idx === 1).owner, (await page(none)).stages[1].owner, (await track('2026-12-22', '2026-12-31')).jobs.find(j => j.code === none.track).who], [null, null, null], 'the pages show nobody')
   await pass(none, S.ali, 1)
   check([await nowAt(none), await peek1(`SELECT day_on::text FROM public.mkt_stages WHERE project_id = $1 AND idx = 1`, [none.id]), (await rang())], [{ idx: 1, who: S.ali, status: 'todo' }, '2026-12-25', ['Ali: Your turn: Design, due 25 Dec']], 'given to Ali: his, by the plan’s day')
+
+  // The second look at #1384, 5: whoever takes the next stage says yes to this one, and there is nobody: it was done at once, approved by nobody.
+  const both = await list('Siti says yes too', [S.siti])
+  await peek(`UPDATE public.mkt_stages SET appr = '[{"ids":["next"],"rule":"any"}]' WHERE project_id = $1 AND idx = 0`, [both.id])
+  await rang()
+  await as(U.mei, STAFF)
+  await refuses(submit, [both.id, null], /A manager picks who takes Design first: they approve Copy too\./, 'nobody left to take it, who also says yes: it waits for a manager')
+  check([await nowAt(both), await rang()], [{ idx: 0, who: S.mei, status: 'accepted' }, []], '…and stands where it stood')
+  await pass(both, S.ali, 1)
+  await rang()
+  await act(U.mei, submit, [both.id, null], STAFF)
+  check([await nowAt(both), await rang()], [{ idx: 0, who: S.mei, status: 'review' }, ['Ali: Mei submitted Copy v1 for your approval']], 'picked: handed in, to whoever takes it')
+
+  // …4: nobody has it, and its workflow reminds only whoever does: the managers hear that it is late.
+  const alone = await list('Nobody has it', [S.siti])
+  await peek(`UPDATE public.mkt_projects SET overdue = '{"days": 1, "notify": ["doer"], "action": "remind", "repeat": true}' WHERE id = $1`, [alone.id])
+  await act(U.mei, submit, [alone.id, null], STAFF)
+  await peek(`UPDATE public.mkt_projects SET status = 'paused' WHERE id <> $1`, [alone.id])
+  check([await sweep('2026-12-24 09:30'), (await sweep('2026-12-29 09:30')).map(n => n.replace(/\d+d/, 'days'))], [[], ['Sia Josiah: ⏰ Design is days overdue · nobody has it · Nobody has it']], 'late, and nobody’s: the managers')
+  await at('2026-12-22 09:00')
+  await rang()
+}
+
+// …2: a sub-task sent back to somebody who has left, or handed to them to look at, rang nobody, ever.
+{
+  await leaves(S.siti, null)
+  await at('2026-12-14 09:00')
+  const sub = async (title, owner, who) => {
+    const t = await quick(title, [['Design', owner, 6]])
+    await peek(`UPDATE public.mkt_stages SET split = true WHERE project_id = $1`, [t.id])
+    await act(LOGIN[owner], `SELECT public.mkt_stage_accept($1)`, [t.id], STAFF)
+    return (await act(LOGIN[owner], `SELECT public.mkt_subtask_add($1, $2, $3, '2026-12-22')`, [t.id, `Crop for ${title}`, who], STAFF)).subtask
+  }
+  const deliver = async (who, of) => {
+    await act(LOGIN[who], `SELECT public.mkt_subtask_take($1)`, [of], STAFF)
+    await peek(`UPDATE public.mkt_subtasks SET work = '{"notes":"done"}' WHERE id = $1`, [of])
+    await act(LOGIN[who], `SELECT public.mkt_subtask_deliver($1)`, [of], STAFF)
+  }
+  const [back, fine, look] = [await sub('Back', S.ali, S.siti), await sub('Fine', S.ali, S.siti), await sub('Look', S.siti, S.ali)]
+  await deliver(S.siti, back)
+  await deliver(S.siti, fine)
+  await leaves(S.siti, '2026-12-21')
+  await at('2026-12-22 09:00')
+  await rang()
+  await act(U.ali, `SELECT public.mkt_subtask_review($1, false, 'Bigger')`, [back], STAFF)
+  check(await rang(), ['Sia Josiah: Siti has left. Pass on Crop for Back'], 'sent back to her: the managers, at once')
+  await act(U.ali, `SELECT public.mkt_subtask_review($1, true)`, [fine], STAFF)
+  check(await rang(), [], 'said yes to: it is done, and nobody has to take it')
+  await deliver(S.ali, look)
+  check(await rang(), ['Sia Josiah: Siti has left. Pass on Design'], 'handed to her to look at: the stage is hers, and wants somebody else')
 }
 
 // A recurring task that goes on making runs for somebody who has left: once, on the series.
