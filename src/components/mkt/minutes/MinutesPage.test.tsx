@@ -613,7 +613,43 @@ describe('new ones', () => {
     await press(screen.getByRole('menuitemcheckbox', { name: new RegExp(task.name) }))
     await pass(0)
     expect(acts.writeMktMinutes.mock.calls[0][2].tasks).toEqual([task.id])
+    // Asked once more: linked is linked.
+    expect(acts.linkMktMinutes).toHaveBeenCalledExactlyOnceWith(`min-${n}`, task.id, true)
+  })
+
+  it('…and one pressed while they are being made is linked too', async () => {
+    drawNew()
+    let make = () => undefined as void
+    acts.writeMktMinutes.mockImplementationOnce((key: string, rev: number | null, patch: MinPatch) => new Promise(r => { make = () => r(write(key, rev, patch)) }))
+    type(field('Title'), 'Raya kickoff')
+    await pass(900)
+    const [task] = picks
+    acts.linkMktMinutes.mockImplementation(async () => { rows = { ...(rows as Row), links: [{ id: task.id, trackId: task.code, title: task.name, sub: 'co-CAR', item: null }] }; return { ok: true } })
+    await press(screen.getByRole('button', { name: 'Link a task' }))
+    await press(screen.getByRole('menuitemcheckbox', { name: new RegExp(task.name) }))
+    await pass(0)
     expect(acts.linkMktMinutes).not.toHaveBeenCalled()
+    await act(async () => { make() })
+    await pass(0)
+    expect(acts.writeMktMinutes.mock.calls[0][2].tasks).toEqual([])
+    expect(acts.linkMktMinutes).toHaveBeenCalledExactlyOnceWith(`min-${n}`, task.id, true)
+    expect(section('Tasks').querySelector(`[data-link="${task.id}"]`)).not.toBeNull()
+  })
+
+  it('not made before the page was left: come back to, the words stand there, no line of the template twice', async () => {
+    const { unmount } = drawNew()
+    render(<Toast />)
+    acts.writeMktMinutes.mockRejectedValue(new Error('Failed to fetch'))
+    type(field('Title'), 'Raya kickoff')
+    type(field('Topic 1'), 'Look, tone and price')
+    await pass(900)
+    unmount()
+    await pass(0)
+    acts.writeMktMinutes.mockImplementation(write)
+    drawNew()
+    expect([field('Title').value, words('Discussion', 'Topic')]).toEqual(['Raya kickoff', ['Look, tone and price', 'Where to shoot']])
+    await pass(7000)
+    expect([(rows as Row).title, ((rows as Row).vals as Record<string, { rows: string[][] }>).Discussion.rows]).toEqual(['Raya kickoff', [['Look, tone and price', ''], ['Where to shoot', '']]])
   })
 })
 
@@ -666,6 +702,17 @@ describe('Done', () => {
     await done()
     expect(acts.finishMktMinutes).toHaveBeenCalledExactlyOnceWith(`min-${n}`, 4, null)
     expect([router.push.mock.calls, screen.getByTestId('fresh').textContent]).toEqual([[['/marketing/projects']], `min-${n}`])
+  })
+
+  it('signed, and what stands there could not be read just then: they are read as finished all the same', async () => {
+    draw(KICK, { status: 'draft', signed: {}, pic: { name: 'Kelvin Tan', wa: '012-345 6789', linkCode: null, sentAt: null, reply: null } })
+    const rpc = db.rpc.getMockImplementation() as (...a: unknown[]) => Promise<unknown>
+    db.rpc.mockImplementation(async (fn: string, ...a: unknown[]) => (fn === 'mkt_minutes_whole' ? { data: null, error: { message: 'Failed to fetch' } } : rpc(fn, ...a)))
+    await done()
+    expect([screen.queryByRole('textbox'), screen.queryByRole('button', { name: 'Done' }), !!screen.getByText('Done')]).toEqual([null, null, true])
+    db.rpc.mockImplementation(rpc)
+    await pass(15_000)
+    expect(screen.getByRole('button', { name: 'Send link' })).toBeInTheDocument()
   })
 
   it('refused, they stay as they are; nobody answered, what stands there says whether they were signed', async () => {

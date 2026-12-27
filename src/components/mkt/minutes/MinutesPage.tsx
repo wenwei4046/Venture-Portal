@@ -199,15 +199,18 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, at, 
   }
   const link = (l: Pick<MinLink, 'id' | 'track' | 'title' | 'sub'>, on: boolean) => {
     const was = doc.links
-    edit.show(d => ({ ...d, links: on ? [...d.links.filter(x => x.id !== l.id), { ...l, item: was.find(x => x.id === l.id)?.item ?? null }] : d.links.filter(x => x.id !== l.id) }))
+    const item = was.find(x => x.id === l.id)?.item ?? null
+    const stand = (yes: boolean) => edit.show(d => ({ ...d, links: yes ? [...d.links.filter(x => x.id !== l.id), { ...l, item }] : d.links.filter(x => x.id !== l.id) }))
+    stand(on)
     if (on) setPicked(l.id)
-    // New ones are made with what they are linked to.
-    if (!edit.made) return void edit.ready(() => true)
-    void edit.beside(() => linkMktMinutes(doc.id, l.id, on)).catch(() => ({ ok: false as const, reason: UNSAVED })).then(r => {
+    const send = () => edit.beside(() => linkMktMinutes(doc.id, l.id, on)).catch(() => ({ ok: false as const, reason: UNSAVED })).then(r => {
       if (r.ok) return say(on ? `Linked to ${l.title}` : `Taken off ${l.title}`, () => link(l, !on))
-      edit.show(d => ({ ...d, links: was }))
+      stand(!on)
       say(r.reason)
     })
+    // New ones are made first; asked again even so: they may have been on their way without it.
+    if (edit.made) void send()
+    else void edit.ready(() => true).then(ok => (ok ? send() : stand(!on)))
   }
   const linked = new Set(doc.links.map(l => l.id))
   const subCode = (id: string) => subs.find(x => x.id === id)?.code ?? ''

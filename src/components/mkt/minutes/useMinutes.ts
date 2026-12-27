@@ -41,7 +41,8 @@ const open = (read: MinDoc, opened: boolean): State => {
   const doc = mine && mine.rev > read.rev ? mine : read
   const left = unkept.get(doc.id)
   const was = left && (left.was && left.sent ? arrived(doc.parts, left.was, left.sent, fieldsOf(doc)) : left.was ?? fieldsOf(doc))
-  return { doc, now: left && was ? rebase(doc.parts, left.now, was, fieldsOf(doc)) : fieldsOf(doc), opened: opened && doc.status !== 'draft' }
+  // Never made: nobody else can have written in them, and the template's lines stand in what was typed.
+  return { doc, now: !left || !was ? fieldsOf(doc) : doc.rev ? rebase(doc.parts, left.now, was, fieldsOf(doc)) : left.now, opened: opened && doc.status !== 'draft' }
 }
 /** What of what stands on the screen the database has not. */
 const unsaved = ({ doc, now }: State) => patchOf(doc.parts, fieldsOf(doc), now)
@@ -225,7 +226,7 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
         tell(r.reason)
         return false
       }
-      const made: MinDoc = { ...took(doc, now, { ...first, vals: Object.fromEntries(doc.parts.map(p => [p.name, 0])) }), code: r.code, rev: r.rev, status: 'draft' }
+      const made: MinDoc = { ...took(live.current.doc, now, { ...first, vals: Object.fromEntries(doc.parts.map(p => [p.name, 0])) }), code: r.code, rev: r.rev, status: 'draft' }
       newest.set(made.id, made)
       begins(made)
       set({ doc: made })
@@ -246,8 +247,9 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
       // Somebody else wrote in another part since. Until that was read the count stays the one that was: at the new one their words would
       // seem to be here, and be written over.
       const others = r.rev > doc.rev + 1
+      // What was linked while this was on its way stays.
       const next: MinDoc = {
-        ...took(doc, now, patch), code: r.code, rev: others ? doc.rev : r.rev, status: r.status === 'draft' ? 'draft' : doc.status,
+        ...took(live.current.doc, now, patch), code: r.code, rev: others ? doc.rev : r.rev, status: r.status === 'draft' ? 'draft' : doc.status,
         ...(over && r.status === 'draft' ? { signed: { by: null, pic: null }, pic: { ...doc.pic, reply: null } } : {}),
       }
       newest.set(next.id, next)
@@ -404,7 +406,8 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
         if (fresh) came(fresh, fieldsOf(live.current.doc))
         // Nobody answered: what stands there now says whether they were signed.
         const ok = r ? r.ok : !!fresh && fresh.status !== 'draft'
-        if (ok) set({ opened: false })
+        // Signed, and not read again: that much is known.
+        if (ok) set({ opened: false, ...(r?.ok && !fresh ? { doc: { ...live.current.doc, rev: r.rev, status: r.status === 'sent' ? 'sent' : 'completed' } } : {}) })
         else tell(!r ? UNSAVED : !r.ok && r.behind ? 'Somebody else wrote in them meanwhile. Look again, then Done.' : !r.ok ? r.reason : UNSAVED)
         return ok
       })

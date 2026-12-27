@@ -85,6 +85,7 @@ export async function linkMktMinutes(minutes: string, project: string, on: boole
   await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'])
   if (!isId(minutes) || !isId(project)) return { ok: false, reason: GONE }
   const { error } = await (await client()).rpc('mkt_minutes_link', { p_minutes: minutes, p_project: project, p_on: on === true })
+  heard(error)
   if (error) return { ok: false, reason: words(error, UNSAVED) }
   freshen()
   return { ok: true }
@@ -110,6 +111,7 @@ export async function removeMktMinutes(id: string): Promise<MinAnswer> {
   await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing/projects', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(id)) return { ok: false, reason: GONE }
   const { error } = await (await client()).rpc('mkt_minutes_remove', { p_id: id })
+  heard(error)
   if (error) return { ok: false, reason: words(error, 'They could not be deleted. Please try again.') }
   freshen()
   return { ok: true }
@@ -119,6 +121,7 @@ export async function restoreMktMinutes(id: string): Promise<MinAnswer> {
   await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing/projects', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(id)) return { ok: false, reason: GONE }
   const { error } = await (await client()).rpc('mkt_minutes_restore', { p_id: id })
+  heard(error)
   if (error) return { ok: false, reason: words(error, 'They could not be put back. Please try again.') }
   freshen()
   return { ok: true }
@@ -157,6 +160,7 @@ export async function undoMktForm(id: string, rev: number): Promise<MinAnswer<{ 
   if (!isId(id) || !Number.isInteger(rev)) return { ok: false, reason: 'That template is not there any more.' }
   const db = await client()
   const { error } = await db.rpc('mkt_minutes_discard', { p_id: id, p_rev: rev })
+  heard(error)
   if (error) return { ok: false, reason: words(error, UNSAVED) }
   freshen()
   const { data } = await db.rpc('mkt_minutes_templates')
@@ -166,6 +170,7 @@ export async function deleteMktForm(id: string, rev: number): Promise<MinAnswer>
   await requireActionOn('/marketing/minutes', 'marketing', 'manage')
   if (!isId(id) || !Number.isInteger(rev)) return { ok: false, reason: 'That template is not there any more.' }
   const { error } = await (await client()).rpc('mkt_minutes_delete', { p_id: id, p_rev: rev })
+  heard(error)
   if (error) return { ok: false, reason: words(error, 'It could not be deleted. Please try again.') }
   freshen()
   return { ok: true }
