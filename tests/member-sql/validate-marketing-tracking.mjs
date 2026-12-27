@@ -563,6 +563,10 @@ for (const [what, due, done, list, want] of [
   await lines(t.project, what.startsWith('passed on while') ? list : [...list, sent(done, U.siti)])
   check(turns(await now(), t), want, what)
 }
+// What somebody else had handed in came neither in time nor too late: her figures count it as finished, and in neither.
+r = await now()
+const hers = r.done.filter(d => d.who === S.siti && !d.passed)
+check([figures(r, S.siti)[3], held(r, S.siti)[1], hers.filter(d => d.idle).length], [hers.length, hers.filter(d => !d.timed && !d.idle).length, 3], 'handed in before it was hers: finished, and not among what came too late')
 // …asked for changes after its day, by then somebody else's: that day was over before it was hers to do.
 const asked = await task('2026-12-01 09:00', [['Design', S.siti, 2, '2026-12-17', { done: '2026-12-21', sent: '2026-12-21', ver: 2, ok: [[S.josiah]], yes: S.josiah }]], { status: 'done', sub: HK })
 await own(`DELETE FROM public.mkt_events WHERE project_id = $1`, [asked.project])
@@ -598,8 +602,10 @@ const ahead = async list => {
   return (await now()).done.filter(d => d.code === t.code && d.stage === 'Print').map(d => [d.who, Number(d.over), d.timed])
 }
 check([await ahead([given('2026-12-10 10:00', S.kai, S.siti, '2026-12-15', 'planned')]), await ahead([given('2026-12-16 10:00', S.kai, S.siti, '2026-12-15', 'planned')]),
-  await ahead([given('2026-12-16 10:00', S.siti, S.kai, '2026-12-15', 'planned'), given('2026-12-16 10:01', S.kai, S.siti, '2026-12-15', 'planned')])], [[[S.siti, 3, true]], [[S.siti, 0, false]], [[S.siti, 3, true]]],
-  'given on the plan in good time, and it opened late; given on the plan after its day; the wrong pick on the plan')
+  await ahead([given('2026-12-16 10:00', S.siti, S.kai, '2026-12-15', 'planned'), given('2026-12-16 10:01', S.kai, S.siti, '2026-12-15', 'planned')]),
+  await ahead([given('2026-12-16 10:00', S.siti, S.kai, '2026-12-15', 'planned'), moved2('2026-12-16 11:00', '2026-12-15', '2026-12-21', 1),
+    ['reassigned', '2026-12-17 09:00', U.josiah, { from: S.kai, to: S.siti, status: 'planned', due: '2026-12-21', with: '2026-12-15' }]])], [[[S.siti, 3, true]], [[S.siti, 0, false]], [[S.siti, 3, true]], [[S.siti, 3, true]]],
+  'given on the plan in good time, and it opened late; given on the plan after its day; the wrong pick on the plan; back with her by a plan that gives it its old day again')
 // Due so soon that its first stage's day was past when the task was made: late from the start, as before. A run passed on before its day is hers from its day.
 const soon = await task('2026-12-17 09:00', [['Design', S.siti, 2, '2026-12-16', { done: '2026-12-18' }]], { status: 'done', sub: HK })
 const pattern = await task('2026-12-01 09:00', [['Post', S.siti, 1, null, { status: 'planned' }]], { kind: 'recurring', sub: HK })
@@ -786,6 +792,12 @@ check([1, 2, 4].map(i => new Date(partOf(i).came).toISOString().slice(5, 16)), [
 check([partOf(3).waits, hour(partOf(3).since)], [[S.siti], '12-24T02:00'], 'sent on Monday: whoever has its stage since Thursday has had it since then')
 await lines(split.project, [['delivery approved', '2026-12-24 11:00', U.siti, of(3)]])
 check((await thursday()).at(-1), ['Siti', 1, 1], '…and answered in an hour')
+// Its stage given to the wrong person, and back to her: she has had it since Monday.
+const split2 = await inHand([['Edit', S.siti, 2, '2026-12-28', { came: '2026-12-24 10:01', status: 'todo' }]], [given('2026-12-24 10:00', S.siti, S.ali, '2026-12-28'), given('2026-12-24 10:01', S.ali, S.siti, '2026-12-28', 'todo')])
+const [{ id: poster }] = await own(`INSERT INTO public.mkt_subtasks (project_id, stage_idx, code, title, assignee, status, due_on, created_at, delivery) VALUES ($1, 0, $2, 'Poster', $3, 'ready', '2026-12-22', '2026-12-14 09:00+08', '{"at":"2026-12-21T10:00:00+08:00","v":1}') RETURNING id`,
+  [split2.project, `${split2.code}-S1`, S.mei])
+r = await now()
+check([r.jobs.find(j => j.part === poster).waits, hour(r.jobs.find(j => j.part === poster).since)], [[S.siti], '12-21T02:00'], 'the yes to a sub-task, back with whoever had it while it waited')
 await own(`DELETE FROM public.mkt_projects WHERE subsidiary_id = $1`, [HK])
 
 // The PIC's answers count under their name, and only in those days; one of a pair's first yes ends nobody's wait.
