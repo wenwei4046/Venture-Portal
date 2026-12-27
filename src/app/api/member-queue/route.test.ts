@@ -9,6 +9,7 @@ const answers = vi.hoisted(() => ({
   terms: { data: 3 as number | null, error: null as { code: string } | null },
   purge: { data: null as null, error: null as { code: string } | null },
   products: { data: null as null, error: null as { code: string } | null },
+  copies: { data: null as object | null, error: null as { code: string } | null },
   runs: { data: 2 as number | null, error: null as { code: string } | null },
   adsDue: { data: 1 as number | null, error: null as { code: string } | null },
   overdue: { data: 2 as number | null, error: null as { code: string } | null },
@@ -22,6 +23,7 @@ vi.mock('@/lib/supabase/admin', () => ({
       if (name === 'notify_term_ends') return answers.terms
       if (name === 'mkt_lib_purge') return answers.purge
       if (name === 'mkt_product_sweep') return answers.products
+      if (name === 'mkt_product_copies') return answers.copies
       if (name === 'mkt_product_runs_due') return answers.runs
       if (name === 'mkt_ads_due') return answers.adsDue
       if (name === 'mkt_overdue_sweep') return answers.overdue
@@ -34,6 +36,7 @@ vi.mock('@/lib/hiring/leftovers', () => ({ sweepHiringLeftovers: vi.fn(async () 
 vi.mock('@/lib/documentation/drive-bin-sweep', () => ({ sweepDataCenterBin: vi.fn(async () => ({ expired: 0, deleted: 0, orphans: 0 })) }))
 vi.mock('@/lib/member/crm-ad-names-meta', () => ({ refreshAdStatuses: vi.fn(async () => { calls.push('refreshAdStatuses'); return 0 }) }))
 vi.mock('@/lib/member/crm-media-keep', () => ({ keepCustomerMedia: vi.fn(async () => { calls.push('keepCustomerMedia'); return { listed: 0, kept: 0 } }) }))
+vi.mock('server-only', () => ({}))
 vi.mock('@/lib/storage/sweep',() => ({ sweepFileObjects: vi.fn(async () => ({ rowsWithoutFile: 0, filesWithoutRow: 0, stagedLeft: 0 })) }))
 
 import { GET } from './route'
@@ -46,6 +49,7 @@ beforeEach(() => {
   answers.terms = { data: 3, error: null }
   answers.purge = { data: null, error: null }
   answers.products = { data: null, error: null }
+  answers.copies = { data: { make: [], drop: [] }, error: null }
   answers.runs = { data: 2, error: null }
   answers.adsDue = { data: 1, error: null }
   answers.overdue = { data: 2, error: null }
@@ -97,6 +101,16 @@ describe('the hourly sweep', () => {
     answers.products = { data: null, error: { code: '42883' } }
     expect((await sweep()).status).toBe(200)
     expect(error).toHaveBeenCalledWith('Marketing product sweep failed', '42883')
+  })
+
+  // 27 December 2026: a photo a tablet shows no more does not stay public because a save could not see to it.
+  it('looks after the public copies of the stories’ photos, all of them, once what was deleted is gone; a failure stops nothing', async () => {
+    expect((await sweep()).status).toBe(200)
+    expect(calls.indexOf('mkt_product_copies')).toBeGreaterThan(calls.indexOf('mkt_product_sweep'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    answers.copies = { data: null, error: { code: '42883' } }
+    expect((await sweep()).status).toBe(200)
+    expect(error).toHaveBeenCalledWith('Marketing product photos not looked after')
   })
 
   // ②b-2f — the user's answer 12: a recurring Marketing product runs every month on its run day, worked or not.

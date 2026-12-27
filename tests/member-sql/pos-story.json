@@ -1,0 +1,21 @@
+{
+  "why": "One story of 2990's as the portal gives it to the POS (mkt_product_tablet), and as pos_product_stories keeps one, which the report and Performance read. mkt_product_plain (validate-marketing-products-to-the-pos.mjs) and customerContent (src/lib/pos-sync/stories.test.ts) both make `kept` of `content`: written there or here, a story reads the same. One that is changed is changed here, for both.",
+  "content": {
+    "hero": { "key": "product-stories/00000000-0000-4000-8000-000000000001.jpg", "kind": "image" },
+    "items": [
+      { "id": "n1", "name": "About", "h": "", "t": "From Selat, the narrow water", "f": "More of it", "two": false, "b1": "", "b2": "", "m": null, "p1": null },
+      { "id": "pos-0a1b2c3d4e-1", "name": "Recliner", "h": "Lean back", "t": "It reclines", "f": "", "two": true, "b1": "Upright", "b2": "Reclined", "m": { "key": "product-stories/00000000-0000-4000-8000-000000000002.mp4", "kind": "video" }, "p1": { "key": "product-stories/00000000-0000-4000-8000-000000000001.jpg", "kind": "image" } }
+    ],
+    "sections": [{ "id": "n1", "lay": "text", "tint": true, "hide": false, "h": "", "t": "", "m": null }, { "id": "o1", "own": "text", "lay": "wide", "tint": false, "hide": false, "h": "Edition of 99", "t": "", "m": null }],
+    "homesOn": true,
+    "homes": [{ "id": "00000000-0000-4000-8000-000000000003", "no": 1, "photo": { "key": "product-stories/00000000-0000-4000-8000-000000000003.webp", "kind": "image" }, "area": "Kajang", "lay": "Terrace", "say": "We love it", "ok": true }]
+  },
+  "kept": {
+    "hero": { "key": "product-stories/00000000-0000-4000-8000-000000000001.jpg", "kind": "image" },
+    "items": [
+      { "name": "About", "h": "", "t": "From Selat, the narrow water", "f": "More of it", "b1": "", "b2": "", "m": null, "p1": null },
+      { "name": "Recliner", "h": "Lean back", "t": "It reclines", "f": "", "b1": "Upright", "b2": "Reclined", "m": { "key": "product-stories/00000000-0000-4000-8000-000000000002.mp4", "kind": "video" }, "p1": { "key": "product-stories/00000000-0000-4000-8000-000000000001.jpg", "kind": "image" } }
+    ],
+    "homes": [{ "area": "Kajang", "lay": "Terrace", "say": "We love it", "photo": { "key": "product-stories/00000000-0000-4000-8000-000000000003.webp", "kind": "image" } }]
+  }
+}

@@ -66,7 +66,7 @@ export const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marke
   '20261227200200_marketing_who_has_left.sql', '20261227203000_marketing_performance_for_all.sql',
   '20261227234500_marketing_names_and_companies.sql', '20261227234000_marketing_bills_and_their_tasks.sql',
   '20261228001000_marketing_press_for_a_colleague.sql', '20261227220000_marketing_minutes_signed_by_all.sql',
-  '20261227210500_marketing_buddies_bring_tags.sql']
+  '20261227210500_marketing_buddies_bring_tags.sql', '20261227223000_marketing_products_to_the_pos.sql']
 
 /** Finance's side as production keeps it (2026-12-27), as far as Marketing's billing touches it: its chart, its invoices with their lines, a month
  * closed, a receipt; mint_invoice_no and address_compose are production's own bodies, a company's receivable account is its lookup. */
@@ -282,6 +282,8 @@ export async function marketingDb({ until = '99999999999999', before = '', skip 
       kind text NOT NULL, title text NOT NULL, body text NOT NULL DEFAULT '', ref_kind text NOT NULL, ref_id text NOT NULL,
       created_at timestamptz NOT NULL DEFAULT clock_timestamp(), read_at timestamptz, data jsonb);
     CREATE TABLE public.permission_page_tabs (page text NOT NULL, tab_id text NOT NULL, PRIMARY KEY (page, tab_id));
+    -- The 2990 POS's feed (20261224120000): Marketing's stories go by its switch.
+    CREATE TABLE public.pos_feed_state (feed text PRIMARY KEY, key_sha256 text NOT NULL, snapshot_at timestamptz, applied_at timestamptz);
     -- The boxes of whoever is signed in (test.tabs): none set, nothing is closed to them, as to an account with no template.
     CREATE FUNCTION public.current_tabs() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.tabs', true), '')::jsonb $$;
 

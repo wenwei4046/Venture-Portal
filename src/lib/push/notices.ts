@@ -39,6 +39,9 @@ export type NoticeRef = 'hiring_request' | 'booking' | 'member_request' | 'memo'
   // A quotation the client accepted (2026-11-12, mig 20261113100000) — to Marketing's managers: the Product Builder's
   // Quotations, the quotation open, until its tasks are assigned.
   | 'mkt_quote'
+  // A product published (2026-12-27, mig 20261227223000) — to Marketing's managers: that product's page. Its id is its company's
+  // code and its own: `2990:<model id>`, `CAR:<id>`.
+  | 'mkt_product'
 
 export interface Notice {
   id: string
@@ -120,6 +123,11 @@ export function noticeUrl(n: Pick<Notice, 'refKind' | 'refId'>, app: PushApp): s
   if (n.refKind === 'payment_request') return `/claims?open=${id}`
   // An accepted quotation (2026-11-12): the Product Builder, that quotation open.
   if (n.refKind === 'mkt_quote') return `/marketing/products?q=${id}`
+  // A product published (2026-12-27): the Product page, that product open.
+  if (n.refKind === 'mkt_product') {
+    const [, brand, model] = /^(2990|CAR):([0-9a-f-]{36})$/.exec(n.refId) ?? []
+    return model ? `/marketing/product?brand=${brand === '2990' ? brand : 'carres'}&model=${model}` : '/marketing/product'
+  }
   // A probation or a contract ending (2026-10-23 / 10-24): the person, in the HR app — HR's acts on it there, whichever
   // app the phone signed up in.
   if (n.refKind === 'hr_staff') return `/hr-app?open=person:${id}`

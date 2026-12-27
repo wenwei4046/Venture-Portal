@@ -3,15 +3,18 @@
 import { useRef, type ReactNode } from 'react'
 import { useDrop } from '../frame/Drop'
 import { Icon } from '../frame/icons'
+import { takes } from './photo'
 import s from './story.module.css'
 
 // The tile that takes photos (note 15): pressed, from this computer or out of the Library (note 14); while they go up it says so.
 
-export default function AddPhotos({ label, films, busy, onFiles, onLibrary, className = '', children }: {
+export default function AddPhotos({ label, films = false, tablets, busy, onFiles, onLibrary, className = '', children }: {
   /** "photos or videos": what it adds. */
   label: string
   /** Videos too. */
   films?: boolean
+  /** They go on the POS's tablets. */
+  tablets: boolean
   busy: boolean
   onFiles: (files: File[]) => void
   onLibrary: () => void
@@ -30,7 +33,7 @@ export default function AddPhotos({ label, films, busy, onFiles, onLibrary, clas
         {children}
       </button>
       <input
-        ref={disk} type="file" hidden accept={films ? 'image/*,video/*' : 'image/*'} multiple aria-label={`Upload ${label}`}
+        ref={disk} type="file" hidden accept={takes(films, tablets)} multiple aria-label={`Upload ${label}`}
         onChange={e => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) onFiles(files) }}
       />
     </>
