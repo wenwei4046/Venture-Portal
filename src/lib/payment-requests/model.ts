@@ -81,6 +81,45 @@ export interface Attached {
   until: string
 }
 
+/** A request as one of its edits kept it (mig 20261227213000). */
+export interface RequestSnap {
+  kind: RequestKind
+  /** The ids say whether it is another one; a name may have been changed by somebody else since. */
+  departmentId: string | null
+  departmentName: string
+  total: number
+  payToSalary: boolean
+  payeeName: string | null
+  payeeBank: string | null
+  /** Whole or its last four, as the request's own is for this reader. */
+  payeeAccount: string | null
+  items: Array<{ description: string; amount: number }>
+  /** Each file as it was, one taken off since still there to be opened. */
+  files: Array<{ name: string; path: string | null }>
+  byHeadcount: boolean
+  shares: Array<{ partyId: string | null; who: string; amount: number; percent: number | null }>
+  attached: { kind: 'task' | 'campaign'; id: string | null; code: string; name: string } | null
+  unattached: boolean
+}
+
+/** Edited after it was sent (2026-12-27, the user: "它会显示曾经被 edit 过了"): who, when, what it was and what it became — and
+ * whose yes that undid. Its words: ./edits. */
+export interface RequestEdit {
+  id: string
+  at: string
+  byName: string
+  approvedAt: string | null
+  approvedByName: string | null
+  /** Another account number — also where both read the same to whoever sees only the last four. */
+  accountChanged: boolean
+  /** Paid to the same person on HR's list, whatever they are called there now. */
+  samePerson?: boolean
+  /** Attached to something else — also for whoever is not told to what (it is Marketing's). */
+  attachedChanged?: boolean
+  was: RequestSnap
+  now: RequestSnap
+}
+
 export interface PaymentRequest {
   id: string
   /** PRQ-2610-0001 — from its first Submit. */
@@ -101,7 +140,7 @@ export interface PaymentRequest {
   /** A claim's payee on People; none for a name typed, or a supplier. */
   payeeStaffId: string | null
   payeeBank: string | null
-  /** Whole for the requester and a reader with the Bank tick, else `•••• 4821`. */
+  /** Whole for the requester, for whoever is asked to approve it where somebody typed it (2026-12-27: a salary account nobody did), and for a reader with the Bank tick; else `•••• 4821`. */
   payeeAccount: string | null
   description: string
   total: number
@@ -139,6 +178,8 @@ export interface PaymentRequest {
   paidOn?: string | null
   /** A payment not paid yet whose payee this department paid before, the last time into another account. */
   accountMoved?: boolean
+  /** Each time it was edited after it was sent, the first one first. */
+  edits?: RequestEdit[]
 }
 
 /** What the New request window offers (`payment_request_context`). */
@@ -193,6 +234,21 @@ function attachedOf(v: unknown): Attached | null {
     kind: a.kind, id: str(a.id)!, code: str(a.code) ?? '', name: str(a.name) ?? '', co: coOf(a.co), gone: a.gone === true,
     status: str(a.status) ?? '', step: str(a.step) ?? '', due: str(a.due) ?? '', from: str(a.from) ?? '', until: str(a.until) ?? '',
     campaign: str(up.id) ? { id: str(up.id)!, code: str(up.code) ?? '', name: str(up.name) ?? '', co: coOf(up.co) } : null,
+  }
+}
+
+function snapOf(v: unknown): RequestSnap {
+  const s = obj(v)
+  const a = obj(s.attached)
+  return {
+    kind: s.kind === 'direct_pay' ? 'direct_pay' : 'claim', departmentId: str(s.departmentId), departmentName: str(s.departmentName) ?? '', total: n(s.total),
+    payToSalary: s.payToSalary === true, payeeName: str(s.payeeName), payeeBank: str(s.payeeBank), payeeAccount: str(s.payeeAccount),
+    items: list(s.items).map((i) => ({ description: str(i.description) ?? '', amount: n(i.amount) })),
+    files: list(s.files).map((f) => ({ name: str(f.name) ?? 'file', path: str(f.path) })),
+    byHeadcount: s.byHeadcount === true,
+    shares: list(s.shares).map((x) => ({ partyId: str(x.partyId), who: str(x.who) ?? '—', amount: n(x.amount), percent: x.percent == null || x.percent === '' ? null : n(x.percent) })),
+    attached: str(a.name) && (a.kind === 'task' || a.kind === 'campaign') ? { kind: a.kind, id: str(a.id), code: str(a.code) ?? '', name: str(a.name)! } : null,
+    unattached: s.unattached === true,
   }
 }
 
@@ -266,6 +322,10 @@ export function parseRequest(raw: unknown): PaymentRequest | null {
     requesterStaffId: str(r.requesterStaffId),
     paidOn: str(r.paidOn),
     accountMoved: r.accountMoved === true,
+    edits: list(r.edits).flatMap((e) => (str(e.id) && str(e.at) ? [{
+      id: str(e.id)!, at: str(e.at)!, byName: str(e.byName) ?? 'Somebody', approvedAt: str(e.approvedAt), approvedByName: str(e.approvedByName),
+      accountChanged: e.accountChanged === true, attachedChanged: e.attachedChanged === true, samePerson: e.samePerson === true, was: snapOf(e.was), now: snapOf(e.now),
+    }] : [])),
   }
 }
 
@@ -389,8 +449,14 @@ export function orWords(people: readonly string[]): string {
   return `${people.slice(0, -1).join(', ')} or ${people[people.length - 1]}`
 }
 
-/** Under the chip: who approves it, who approved it, who sent it back (PR ③) — none when nothing more is to say. */
+/** Under the chip: who approves it, who approved it, who sent it back (PR ③) — none when nothing more is to say. One that was
+ * edited after it was sent says so, wherever it is listed (2026-12-27). */
 export function whereItIsNote(r: PaymentRequest): string | null {
+  const by = byWhom(r)
+  return !r.edits?.length ? by : by ? `${by} · edited` : 'Edited'
+}
+
+function byWhom(r: PaymentRequest): string | null {
   if (r.status === 'pending_approval') return r.reviewers?.length ? `${orWords(r.reviewers)} approves it` : 'Waiting for its approver'
   if (r.status === 'rejected') return r.rejectedStage === 'approval' ? `Sent back by ${r.rejectedByName ?? 'the approver'}` : 'Rejected by Finance'
   if ((r.status === 'with_finance' || r.status === 'in_pv' || r.status === 'paid') && r.approvedByName) return `Approved by ${r.approvedByName}`
@@ -451,6 +517,12 @@ export function staffHero(rows: readonly PaymentRequest[]): { label: string; val
 export const canEdit = (r: PaymentRequest) => r.mine && (r.status === 'draft' || r.status === 'rejected')
 export const canCancel = (r: PaymentRequest) =>
   r.mine && !r.pvId && (r.status === 'draft' || r.status === 'pending_approval' || r.status === 'with_finance' || r.status === 'rejected')
+/** One that was sent may still be edited by whoever sent it (2026-12-27, the user: "送出的 claim 可以按 edit") — Marketing's page
+ * alone: while it waits for its yes, or for Finance, until there is a voucher; never with a share that is billed back already. */
+export const mayEdit = (r: PaymentRequest) =>
+  r.mine && !r.pvId && (r.status === 'pending_approval' || r.status === 'with_finance') && !r.shares.some((s) => s.invoiceId && s.invoiceStatus !== 'voided')
+/** Each as it was read, by its version: a yes, a no and a voucher are for that one, and for no other. */
+export const versionsOf = (rows: readonly PaymentRequest[]): Record<string, string> => Object.fromEntries(rows.map((r) => [r.id, r.updatedAt]))
 
 // ── Claim & approve (PR ③) ─────────────────────────────────────────────────
 
@@ -668,6 +740,8 @@ export interface SavePayload {
   seen?: string
   /** `files` are all it has: any other on the request is taken off. */
   filesAll?: boolean
+  /** An edit of one that was sent (2026-12-27): its own id, one press, one edit. With `id`, `seen` and Submit alone. */
+  edit?: string
 }
 
 const digits = (s: string) => s.replace(/[\s-]/g, '')
@@ -853,6 +927,12 @@ export interface RequestVoucherStart {
   /** Who pays a split answered No: the requester's department. */
   department: string
   files: Array<{ id: string; name: string; size: number | null }>
+  /** The version of each it was filled in from: edited since, it is another amount or another account, and the voucher is refused. */
+  seen: Record<string, string>
+  /** What they come to. */
+  total: number
+  /** Those edited after they were sent. */
+  edited: Array<{ requestNo: string; edits: RequestEdit[] }>
 }
 
 /**
@@ -898,8 +978,13 @@ export function voucherStart(requests: readonly PaymentRequest[]): RequestVouche
     headcount: rs.filter((r) => r.byHeadcount).map((r) => ({ requestId: r.id, requestNo: r.requestNo ?? 'Request', total: r.total })),
     department: first?.departmentName ?? 'The department',
     files: rs.flatMap((r) => r.files.map((f) => ({ id: f.id, name: f.name, size: f.size }))),
+    seen: versionsOf(rs),
+    total: Math.round(rs.reduce((t, r) => t + r.total, 0) * 100) / 100,
+    edited: rs.flatMap((r) => (r.edits?.length ? [{ requestNo: r.requestNo ?? 'Request', edits: r.edits }] : [])),
   }
 }
+/** What a window was filled in from, and which version of it: another one is another window. */
+export const versionKey = (rows: readonly PaymentRequest[]): string => rows.map((r) => `${r.id}@${r.updatedAt}`).join(',')
 
 /** The splits still to answer: every one but those whose invoice is drafted already. */
 export const openSplits = (splits: readonly RequestSplit[]) => splits.filter((s) => !s.invoiceNo)

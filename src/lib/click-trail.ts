@@ -9,7 +9,11 @@
  * read), on a control whose words are no action's, outside a form's submit. Anything else that changed the page without
  * sending is a step of something half done (an inline "Delete?"), and a view that had to be read cannot be told from an
  * action: the trail is `broken`, and the page is left alone until a write lands, another tab, or another page. A control
- * that only opens a view, though it reads for it (a chat), says so with `data-opens-view`.
+ * that only opens a view, though it reads for it (a chat), says so with `data-opens-view`; one that is a step of something
+ * half done, though its words name no action (a tick on what is about to be approved), with `data-half-done`: pressed again
+ * by itself it would stand on whatever the page holds by then, which nobody has read (2026-12-27). Its words are then the
+ * record's (*Bright Print*), and say nothing of what it does. While one is ticked nothing is loaded at all
+ * (`lib/app-update.ts` › `ticksStand`).
  */
 
 import { sentCount, writtenCount } from './writes-watch'
@@ -33,6 +37,7 @@ export const TRAIL_MAX = 12
 const CONTROL = 'button, [role="button"], [role="tab"], [role="switch"], [role="menuitem"], [role="option"], summary, a:not([href]), [data-opens-view]'
 const TAB = '[role="tab"], [data-tab-key], [aria-current], [aria-selected]'
 const ROW = 'tr, li, [role="row"]'
+const HALF_DONE = '[data-half-done]'
 /** Words of controls never pressed again: they do something, or hand something over. */
 const ACTS = /\b(save|submit|send|delete|remove|approve|reject|void|cancel|confirm|pay|post|publish|create|add|new|apply|accept|decline|acknowledge|close period|lock|unlock|reset|sign|upload|import|copy|start|stop|retry|generate|claim|book|assign|move|undo|discard|clock|punch|allow|block|disconnect|invite|record)\b/i
 const HANDS_OVER = /\b(export|download|print|share|pdf|csv|excel|open file)\b/i
@@ -52,7 +57,7 @@ export function controlOf(target: EventTarget | null): Element | null {
 }
 
 export function handsOver(el: Element): boolean {
-  return HANDS_OVER.test(words(el))
+  return !el.matches(HALF_DONE) && HANDS_OVER.test(words(el))
 }
 
 /** A tab, or the neighbour of the one marked open: many sets mark only that one (`aria-current`). */
@@ -97,7 +102,7 @@ export class ClickTrail {
     const el = controlOf(target)
     const step = el ? stepOf(el) : null
     const tab = !!el && (isTab(el) || el.matches('[data-opens-view]'))
-    const acts = !el || (ACTS.test(words(el)) && !tab) || (el instanceof HTMLButtonElement && el.type === 'submit' && !!el.form)
+    const acts = !el || el.matches(HALF_DONE) || (ACTS.test(words(el)) && !tab) || (el instanceof HTMLButtonElement && el.type === 'submit' && !!el.form)
     const sentBefore = sentCount()
     const writtenBefore = writtenCount()
     const href = window.location.href

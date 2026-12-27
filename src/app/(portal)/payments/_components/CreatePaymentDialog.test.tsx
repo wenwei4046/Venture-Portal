@@ -365,6 +365,9 @@ describe('from staff requests', () => {
     headcount: [],
     department: 'Marketing',
     files: [{ id: 'f1', name: 'Receipt-2932.pdf', size: 1200 }],
+    seen: { r1: '2026-10-29T02:00:00+00:00', r2: '2026-10-29T03:00:00+00:00' },
+    total: 779.58,
+    edited: [],
   }
   const pick = (who: string, answer: 'Yes' | 'No') =>
     fireEvent.click(within(screen.getByRole('group', { name: `Bill back ${who}?` })).getByRole('button', { name: answer }))
@@ -395,6 +398,8 @@ describe('from staff requests', () => {
     const form = create.mock.calls[0][0] as FormData
     expect(JSON.parse(form.get('payment_request_ids') as string)).toEqual(['r1', 'r2'])
     expect(JSON.parse(form.get('payment_request_bill') as string)).toEqual([{ share: 's1', billBack: true, category: '6000' }, { share: 's2', billBack: false }])
+    // …and as each was read, so that one edited since is not paid as what it was (2026-12-27).
+    expect(JSON.parse(form.get('payment_request_seen') as string)).toEqual(requests.seen)
     expect(form.get('notes')).toBe('From Payment request · PRQ-2610-0001, PRQ-2610-0002')
     expect(form.get('source_rows[1][pool]')).toBe('dept_pool_marketing')
     expect(mocks.create).not.toHaveBeenCalled()
@@ -406,11 +411,54 @@ describe('from staff requests', () => {
     await act(async () => undefined)
     fireEvent.change(screen.getByLabelText('Line 1 category'), { target: { value: '9087' } })
     fireEvent.click(screen.getByRole('button', { name: 'Remove line 2' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Pay RM 453.79, not RM 779.58' }))
     pick('Dream Crafter', 'Yes')
     pick('HR', 'No')
     expect(dialog()).toHaveTextContent('Keep a line of each request billed back — its invoice takes that line’s category.')
     await save()
     expect(create).not.toHaveBeenCalled()
+  })
+
+  // 2026-12-27, the review of #1378: it pays what was asked for; anything else is Finance's to type, and to say yes to.
+  it('another sum, or another name, wants a yes to just that — over what was asked for, which stands beside it', async () => {
+    const create = vi.fn().mockResolvedValue({ ok: true, id: 'pv-9', voucherNo: 'HV-PV-202610-0700', submitted: false })
+    draw({ preset: { payee: requests.payee, description: requests.description, requests: { ...requests, splits: [] } }, create })
+    await act(async () => undefined)
+    for (const n of [1, 2]) fireEvent.change(screen.getByLabelText(`Line ${n} category`), { target: { value: '9087' } })
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Line 2 amount'), { target: { value: '330' } })
+    const yes = () => screen.getByRole('checkbox', { name: 'Pay RM 783.79, not RM 779.58' })
+    expect(yes()).not.toBeChecked()
+    expect(dialog()).toHaveTextContent('Your yes to paying something else is needed before you can save.')
+    await save()
+    expect(create).not.toHaveBeenCalled()
+    fireEvent.click(yes())
+    // Another figure after the yes: it was not said to that one.
+    fireEvent.change(screen.getByLabelText('Pay to'), { target: { value: 'KHO WEI JIE Trading' } })
+    expect(screen.getByRole('checkbox', { name: 'Pay RM 783.79 to KHO WEI JIE Trading, not RM 779.58 to KHO WEI JIE' })).not.toBeChecked()
+    fireEvent.change(screen.getByLabelText('Line 2 amount'), { target: { value: '325.79' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Pay KHO WEI JIE Trading, not KHO WEI JIE' }))
+    await save()
+    const form = create.mock.calls[0][0] as FormData
+    expect([form.get('payee_name'), form.get('amount'), JSON.parse(form.get('payment_request_instead') as string)]).toEqual(['KHO WEI JIE Trading', '779.58', { total: 779.58, payee: 'KHO WEI JIE' }])
+  })
+
+  it('it says it read what it was filled in from, whatever the page hands it since', async () => {
+    const create = vi.fn().mockResolvedValue({ ok: false, stale: true, reason: 'PRQ-2610-0002 was changed since this window opened — close it and Create PV again.' })
+    const onStale = vi.fn()
+    const ui = (r: typeof requests) => <CreatePaymentDialog open onClose={vi.fn()} prefix="HV-PV-202610" today="2026-10-14" preset={{ payee: r.payee, description: r.description, requests: r }} create={create} onStale={onStale} />
+    const { rerender } = render(ui({ ...requests, splits: [] }))
+    await act(async () => undefined)
+    for (const n of [1, 2]) fireEvent.change(screen.getByLabelText(`Line ${n} category`), { target: { value: '9087' } })
+    rerender(ui({ ...requests, splits: [], payInto: 'Pay into Maybank 5142', total: 5, seen: { r1: requests.seen.r1, r2: '2026-10-29T09:00:00+00:00' } }))
+    expect(dialog()).toHaveTextContent('Pay into Hong Leong Bank 12345674821')
+    await save()
+    expect(JSON.parse((create.mock.calls[0][0] as FormData).get('payment_request_seen') as string)).toEqual(requests.seen)
+    expect([onStale.mock.calls.length, screen.getByRole('alert').textContent]).toEqual([1, 'PRQ-2610-0002 was changed since this window opened — close it and Create PV again.'])
+    // No answer at all: it may be there.
+    create.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await save()
+    expect([onStale.mock.calls.length, screen.getByRole('alert').textContent]).toEqual([2, 'No answer. It may have been made: look at the list before you press again.'])
   })
 
   // By headcount (2026-12-04 — the user: "finance 决定用几时的headcount" · Bill back Yes by default).
@@ -429,7 +477,7 @@ describe('from staff requests', () => {
     mocks.headcount.mockImplementation(async (_id: string, source: string) => read(source))
     const create = vi.fn().mockResolvedValue({ ok: true, id: 'pv-9', voucherNo: 'HV-PV-202612-0700', submitted: false })
     const hc = {
-      ...requests, requestIds: ['r1'], splits: [],
+      ...requests, requestIds: ['r1'], splits: [], total: 100,
       lines: [{ requestId: 'r1', description: 'Team lunch', pool: 'dept_pool_marketing', amount: 100 }],
       headcount: [{ requestId: 'r1', requestNo: 'PRQ-2612-0001', total: 100 }],
     }
