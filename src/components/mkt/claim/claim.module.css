@@ -19,6 +19,8 @@
 /* Two parts, 0.382 to 0.618. On the left what to do, and what the month went to. */
 .main { --line: rgb(var(--mv-black) / .08); display: grid; grid-template-columns: minmax(0, .382fr) minmax(0, .618fr); gap: 12px; align-items: start; }
 .left { position: sticky; top: 76px; display: grid; gap: 12px; min-width: 0; }
+/* The last lines come out from under the bar at the foot. */
+.main[data-many] { padding-bottom: 72px; }
 /* Nothing to do and nothing spent: the list has the page. */
 .main:has(> .left:empty) { grid-template-columns: minmax(0, 1fr); }
 .left:empty { display: none; }
@@ -111,6 +113,11 @@ b.logo { font-size: 11px; line-height: 20px; }
 .what, .why { display: grid; min-width: 0; }
 .what > *, .why > :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .what > b { font-size: 15px; line-height: 21px; font-weight: 550; letter-spacing: -.012em; }
+/* That it was edited is never what gives way. */
+.what > small { display: flex; gap: 0 8px; }
+.what > small > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.what > small > i { display: inline-flex; align-items: center; gap: 4px; flex: none; font-style: normal; font-weight: 550; color: rgb(var(--mv-label)); }
+.what > small > i > svg { width: 12px; height: 12px; }
 .row small { font-size: 13px; line-height: 18px; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .why { grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; align-items: center; }
 .why > b { font-size: 14px; line-height: 21px; font-weight: 450; letter-spacing: -.01em; }
@@ -123,6 +130,21 @@ b.logo { font-size: 11px; line-height: 20px; }
 .mark { display: grid; place-items: center; justify-self: end; width: 16px; height: 16px; }
 .mark > svg { width: 16px; height: 16px; }
 .mark > svg[data-icon='paid'] { width: 20px; height: 20px; }
+/* Several at once: a tick before each line that waits for this one's yes, and one over them all. */
+.ticked { display: grid; grid-template-columns: 38px minmax(0, 1fr); }
+.tick { display: grid; place-items: center; width: 38px; min-height: 44px; border-radius: 14px; }
+.tick > i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: transparent; box-shadow: inset 0 0 0 1.5px rgb(var(--mv-black) / .28); transition: background-color .12s, box-shadow .12s; }
+.tick > i > svg { width: 12px; height: 12px; }
+.tick:not(:disabled):hover > i { box-shadow: inset 0 0 0 1.5px rgb(var(--mv-ink)); }
+.tick:is([aria-checked='true'], [aria-checked='mixed']) > i { color: rgb(var(--mv-white)); background: rgb(var(--mv-ink)); box-shadow: none; }
+.tick:disabled { cursor: default; }
+.head:has(> .tick) { padding-left: 0; }
+.head > .tick { margin-right: -10px; }
+/* Two that are ticked stay two. */
+.ticked > .row { padding-left: 4px; border-block: 1px solid transparent; background-clip: padding-box; }
+.ticked[data-on] > .row { background-color: rgb(var(--mv-black) / .05); }
+.ticked + .ticked > .row::before { content: ''; position: absolute; left: 58px; right: 12px; top: -1px; height: 1px; background: var(--line); transition: opacity .15s; }
+.ticked > .row:hover::before, .ticked:has(> .row:hover) + .ticked > .row::before, .ticked[data-on] > .row::before, .ticked[data-on] + .ticked > .row::before { opacity: 0; }
 .fresh { animation: clCome 1.6s cubic-bezier(.2, .8, .2, 1); }
 @keyframes clCome { from { background: color-mix(in srgb, var(--mv-cl-in) 22%, rgb(var(--mv-sheet))); } 30% { background: color-mix(in srgb, var(--mv-cl-in) 14%, rgb(var(--mv-sheet))); } }
 .empty { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 260px; padding: 0 24px; border-radius: var(--mv-out); text-align: center; color: rgb(var(--mv-grey)); background: rgb(var(--mv-sheet)); }
@@ -268,6 +290,10 @@ b.logo { font-size: 11px; line-height: 20px; }
 .side > footer button { flex: 1; height: 46px; padding: 0 16px; font-size: 15px; }
 .side > footer > .main2:not(:only-child) { flex: 1.618; }
 .notYet, .notYet:hover { color: rgb(var(--mv-label)); background: rgb(var(--mv-black) / .07); }
+/* It had a yes, and has to have one again. */
+.side > footer:has(> .again) { flex-wrap: wrap; }
+.again { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1 0 100%; padding: 0 2px; font-size: 13px; line-height: 18px; font-weight: 550; color: var(--mv-wait); }
+.again > svg { width: 15px; height: 15px; }
 
 /* ── One that was sent ── */
 .payee { display: grid; grid-template: 'icon name' 21px 'icon acct' 18px / 40px minmax(0, 1fr); align-items: center; column-gap: 12px; margin-top: 18px; padding: 0 2px; }
@@ -276,6 +302,30 @@ b.logo { font-size: 11px; line-height: 20px; }
 .payee > small { grid-area: acct; display: flex; gap: .3em; font-size: 13px; color: rgb(var(--mv-grey)); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .payee > small > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .payee > small > span:empty { display: none; }
+/* Edited after it was sent: said, and what it was one press away. */
+.edited { margin-top: 10px; }
+.edited > button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px 0 10px; border-radius: 15px; font-size: 13px; font-weight: 550; color: rgb(var(--mv-label)); background: rgb(var(--mv-black) / .05); font-variant-numeric: tabular-nums; transition: background-color .15s; }
+.edited > button:hover { background: rgb(var(--mv-black) / .09); }
+.edited > button > svg { width: 14px; height: 14px; }
+.edited > button > svg:last-child { width: 11px; height: 11px; transition: transform .15s; }
+.edited > button[aria-expanded='true'] > svg:last-child { transform: rotate(180deg); }
+.edited > ol { display: grid; gap: 16px; margin: 8px 0 0; padding: 12px 14px 13px; border-radius: var(--mv-in); list-style: none; background: rgb(var(--mv-black) / .035); }
+.edited p { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-weight: 600; }
+.edited small { font-size: 13px; font-weight: 400; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.edited dl { display: grid; gap: 5px; margin: 6px 0 0; }
+.edited dl > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; }
+.edited :is(dt, dd) { margin: 0; font-size: 13px; line-height: 19px; }
+.edited dt { color: rgb(var(--mv-grey)); }
+.edited dd { overflow-wrap: anywhere; }
+.edited dd[data-figures] { font-variant-numeric: tabular-nums; }
+/* What it is now goes to a line of its own before it breaks in two. */
+.edited :is(del, ins) { display: inline-block; }
+.edited dd > i { margin: 0 6px; font-style: normal; color: rgb(var(--mv-grey)); }
+.edited del { color: rgb(var(--mv-label)); text-decoration: none; }
+.edited ins { font-weight: 600; text-decoration: none; }
+.edited a { text-decoration: underline; text-underline-offset: 2px; text-decoration-color: rgb(var(--mv-black) / .3); }
+.edited a:hover { color: rgb(var(--mv-ink)); }
+.edited dl + small { display: block; margin-top: 7px; }
 .cause { overflow: hidden; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .035); }
 .cause > .to { border-radius: 0; background: none; }
 .cause > :is(.to, .kin):hover { background: rgb(var(--mv-black) / .035); }
@@ -350,8 +400,15 @@ b.logo { font-size: 11px; line-height: 20px; }
   .plus { top: 12px; right: 12px; }
   .row { grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 12px; padding: 12px 8px; }
   .row + .row::before { left: 60px; }
+  .ticked { grid-template-columns: 34px minmax(0, 1fr); }
+  .tick { width: 34px; }
+  .ticked > .row { grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: 10px; padding-inline: 2px 6px; }
+  .ticked > .row > .who, .ticked > .row > .who > .av:not(.avSmall), .ticked > .row > .who > .shop { width: 36px; height: 36px; }
+  .ticked + .ticked > .row::before { left: 48px; }
+  .edited > button { height: 36px; border-radius: 18px; }
   .rm { font-size: 15px; }
-  .what > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+  .what > b, .what > small > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+  .what > small { flex-wrap: wrap; }
   .row > .more { display: none; }
   .row > .mark { grid-area: 2 / 3; align-self: center; }
   .row:has(> .mark) > .rm { grid-row: 1; }

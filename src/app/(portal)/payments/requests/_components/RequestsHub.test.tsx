@@ -222,6 +222,23 @@ describe('a staff request', () => {
     expect(within(drawer).getByRole('button', { name: 'Create PV' })).toBeEnabled()
   })
 
+  // 2026-12-27: whoever sent one may edit it until there is a voucher. Finance sees that it was, and what it was.
+  it('edited after it was sent: said in the list, and in its drawer what it was → what it is, the last edit first', async () => {
+    const snap = (total: number) => ({ kind: 'claim', departmentName: 'Marketing', total, payToSalary: true, payeeName: 'KHO WEI JIE', payeeBank: 'Hong Leong Bank', payeeAccount: '•••• 4821', items: [{ description: 'Claude · Oct', amount: total }], files: [{ name: 'Receipt-2932.pdf', path: 'x/r.pdf' }], byHeadcount: false, shares: [], attached: null, unattached: false })
+    const one = (id: string, at: string, was: number, now: number, by: string | null = null) => ({ id, at, byName: 'KHO WEI JIE', approvedAt: by && '2026-10-29T02:30:00Z', approvedByName: by, accountChanged: false, was: snap(was), now: snap(now) })
+    await draw(withStaff(staff({ edits: [one('e1', '2026-10-29T03:00:00Z', 400, 420, 'SIA JOSIAH'), one('e2', '2026-10-29T04:30:00Z', 420, 453.79)] }), LI))
+    expect(names().map((cells) => cells.join(' ')).filter((x) => x.includes('Edited'))).toEqual([expect.stringContaining('Claude · Oct')])
+    fireEvent.click(screen.getByText('KHO WEI JIE'))
+    const drawer = screen.getByRole('dialog', { name: /KHO WEI JIE/ })
+    expect(drawer.textContent!.match(/Edited · 29 Oct 2026, \d\d:\d\d · KHO WEI JIE|RM [\d.]+ → RM [\d.]+/g)).toEqual(['Edited · 29 Oct 2026, 12:30 · KHO WEI JIE', 'RM 420.00 → RM 453.79', 'Edited · 29 Oct 2026, 11:00 · KHO WEI JIE', 'RM 400.00 → RM 420.00'])
+    // Whose yes the first one undid.
+    expect(drawer.textContent!.match(/Had approved it/g)).toHaveLength(1)
+    expect(within(drawer).getByText('SIA JOSIAH')).toBeInTheDocument()
+    // The list is searched for it, too.
+    fireEvent.change(screen.getByPlaceholderText(/Search/), { target: { value: 'edited' } })
+    expect(names()).toHaveLength(1)
+  })
+
   it('a split’s Bill back is decided when the PV is made — the drawer says so, and Create PV is open', async () => {
     await draw(withStaff(LI))
     fireEvent.click(screen.getByText('LI SEAN'))
@@ -243,7 +260,7 @@ describe('a staff request', () => {
     await act(async () => {
       fireEvent.click(within(sheet).getByRole('button', { name: 'Reject' }))
     })
-    expect(mocks.reject).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333', 'The receipt is for September')
+    expect(mocks.reject).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333', 'The receipt is for September', '2026-10-29T02:00:00Z')
     expect(mocks.flash).toHaveBeenCalledWith('Rejected — back with the requester')
   })
 
@@ -297,6 +314,139 @@ describe('a staff request', () => {
     expect(pv).toHaveTextContent('Dream Crafter · RM 100.00')
     expect(pv).toHaveTextContent('No: Marketing pays it.')
     expect(mocks.flash).not.toHaveBeenCalled()
+  })
+})
+
+// 2026-12-27, the review of #1378: refused for it was edited, closed and opened again, the window still held RM 9,000 to Bright Print
+// — with the version of now, and it went through. The request said RM 900 to Kapas Props.
+describe('a request edited since it was read', () => {
+  const ID = '99999999-9999-4999-8999-999999999999'
+  const [V1, V2] = ['2026-10-29T02:00:00.111111+00:00', '2026-10-29T05:00:00.222222+00:00']
+  const PRINT = { id: ID, requestNo: 'PRQ-2610-0018', requesterName: 'SIA JOSIAH', kind: 'direct_pay', payToSalary: false }
+  const OLD = staff({ ...PRINT, payeeName: 'Bright Print', payeeBank: 'CIMB Bank', payeeAccount: '•••• 4567', description: 'Backdrop', total: 9000, updatedAt: V1, items: [{ id: 'i1', description: 'Backdrop', amount: 9000 }] })
+  const was = { kind: 'direct_pay', departmentName: 'Marketing', total: 9000, payToSalary: false, payeeName: 'Bright Print', payeeBank: 'CIMB Bank', payeeAccount: '•••• 4567', items: [{ description: 'Backdrop', amount: 9000 }], files: [], byHeadcount: false, shares: [], attached: null, unattached: false }
+  const now = { ...was, total: 900, payeeName: 'Kapas Props', payeeBank: 'Maybank', payeeAccount: '•••• 9877', items: [{ description: 'Small backdrop', amount: 900 }] }
+  const NEW = staff({
+    ...PRINT, payeeName: 'Kapas Props', payeeBank: 'Maybank', payeeAccount: '•••• 9877', description: 'Small backdrop', total: 900, updatedAt: V2, items: [{ id: 'i2', description: 'Small backdrop', amount: 900 }],
+    edits: [{ id: 'e1', at: V2, byName: 'SIA JOSIAH', approvedByName: 'KHO WEI JIE', accountChanged: true, was, now }],
+  })
+  const CHANGED = { ok: false, stale: true, reason: 'PRQ-2610-0018 was changed since this window opened — close it and Create PV again.' }
+  const page = async (r: PaymentRequest) => {
+    const ui = (x: PaymentRequest) => <RequestsHub data={data(withStaff(x, LI))} />
+    const drawn = render(ui(r))
+    await act(async () => undefined)
+    return (x: PaymentRequest) => drawn.rerender(ui(x))
+  }
+  const field = (win: HTMLElement, label: string) => (within(win).getByLabelText(label) as HTMLInputElement).value
+  const press = async (win: HTMLElement, name: string) => { await act(async () => { fireEvent.click(within(win).getByRole('button', { name })) }) }
+  beforeEach(() => mocks.openCreate.mockResolvedValue({ ok: true, options: OPTIONS }))
+
+  it('one: refused, the list is read again; closed and opened again, the window is what the request says now — and says what it was', async () => {
+    const again = await page(OLD)
+    const createPv = async () => { fireEvent.contextMenu(screen.getByText('SIA JOSIAH')); await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Create PV' })) }) }
+    const win = () => screen.getByRole('dialog', { name: 'Create PV' })
+    mocks.forPv.mockResolvedValueOnce({ ok: true, requests: [OLD] })
+    await createPv()
+    expect([field(win(), 'Pay to'), field(win(), 'Line 1 amount'), win().textContent!.includes('Edited')]).toEqual(['Bright Print', '9000.00', false])
+    fireEvent.change(within(win()).getByLabelText('Line 1 category'), { target: { value: '9087' } })
+    mocks.createPv.mockResolvedValueOnce(CHANGED)
+    await press(win(), 'Save draft')
+    expect(within(win()).getByRole('alert')).toHaveTextContent('was changed since this window opened')
+    expect(mocks.refresh).toHaveBeenCalledTimes(1)
+    await press(win(), 'Close')
+    again(NEW)
+    mocks.forPv.mockResolvedValueOnce({ ok: true, requests: [NEW] })
+    await createPv()
+    expect([field(win(), 'Pay to'), field(win(), 'Line 1 description'), field(win(), 'Line 1 amount'), field(win(), 'Description')]).toEqual(['Kapas Props', 'Small backdrop', '900.00', 'Payment · Small backdrop'])
+    expect(win()).toHaveTextContent('Pay into Maybank •••• 9877')
+    for (const said of ['Edited · 29 Oct 2026, 13:00 · SIA JOSIAH', 'RM 9,000.00 → RM 900.00', 'Bright Print → Kapas Props', 'KHO WEI JIE']) expect(win()).toHaveTextContent(said)
+    fireEvent.change(within(win()).getByLabelText('Line 1 category'), { target: { value: '9087' } })
+    mocks.createPv.mockResolvedValueOnce({ ok: true, id: 'v', voucherNo: 'HV-PV-1', submitted: false })
+    await press(win(), 'Save draft')
+    const sent = mocks.createPv.mock.calls[1][0] as FormData
+    expect([sent.get('payee_name'), sent.get('amount'), sent.get('payment_request_seen'), sent.get('payment_request_instead')]).toEqual(['Kapas Props', '900.00', JSON.stringify({ [ID]: V2 }), null])
+  })
+
+  it('in bulk: the same, and nothing typed over what it was is left on it', async () => {
+    const again = await page(OLD)
+    const tick = (name: string) => fireEvent.click(screen.getByRole('button', { name: `Tick ${name}` }))
+    const createPvs = async () => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Create PV for the ticked' })) }) }
+    const win = () => screen.getByRole('dialog', { name: 'Create payments' })
+    const fill = () => {
+      for (const n of [1, 2]) fireEvent.change(within(win()).getByLabelText(`PV ${n} line 1 category`), { target: { value: '9087' } })
+      fireEvent.click(within(within(win()).getByRole('group', { name: 'Bill back Dream Crafter?' })).getByRole('button', { name: 'No' }))
+    }
+    tick('SIA JOSIAH')
+    tick('LI SEAN')
+    mocks.forPvs.mockResolvedValueOnce({ ok: true, groups: [[LI], [OLD]], canBillBack: true })
+    await createPvs()
+    fill()
+    fireEvent.change(within(win()).getByLabelText('PV 2 line 1 description'), { target: { value: 'Backdrop, the big one' } })
+    mocks.createPv.mockResolvedValue(CHANGED)
+    await press(win(), 'Save 2 drafts')
+    expect([within(win()).getByRole('alert').textContent!.includes('was changed since'), mocks.refresh.mock.calls.length]).toEqual([true, 1])
+    await press(win(), 'Close')
+    again(NEW)
+    // It was ticked as what it was: read again, it is not ticked any more.
+    expect(screen.getByRole('button', { name: 'Tick SIA JOSIAH' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Tick LI SEAN' })).toHaveAttribute('aria-pressed', 'true')
+    tick('SIA JOSIAH')
+    mocks.forPvs.mockResolvedValueOnce({ ok: true, groups: [[LI], [NEW]], canBillBack: true })
+    await createPvs()
+    expect([field(win(), 'PV 2 line 1 description'), field(win(), 'PV 2 line 1 amount')]).toEqual(['Small backdrop', '900.00'])
+    const block = within(win()).getByRole('region', { name: 'PV 2 · Kapas Props' })
+    for (const said of ['Edited · 29 Oct 2026, 13:00 · SIA JOSIAH', 'RM 9,000.00 → RM 900.00', 'Bright Print → Kapas Props']) expect(block).toHaveTextContent(said)
+    expect(within(win()).getByRole('region', { name: 'PV 1 · LI SEAN' })).not.toHaveTextContent('Edited')
+    fill()
+    mocks.createPv.mockClear().mockResolvedValue({ ok: true, id: 'v', voucherNo: 'HV-PV-1', submitted: false })
+    await press(win(), 'Save 2 drafts')
+    const sent = mocks.createPv.mock.calls[1][0] as FormData
+    expect([sent.get('payee_name'), sent.get('amount'), sent.get('payment_request_seen'), sent.get('payment_request_instead')]).toEqual(['Kapas Props', '900.00', JSON.stringify({ [ID]: V2 }), null])
+  })
+
+  it('not with Finance any more when it is asked for: said, and the list is read again', async () => {
+    await page(OLD)
+    mocks.forPv.mockResolvedValueOnce({ ok: false, reason: 'A request is no longer waiting for Finance — reload and try again.' })
+    fireEvent.contextMenu(screen.getByText('SIA JOSIAH'))
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Create PV' })) })
+    expect([screen.getByRole('alert').textContent, mocks.refresh.mock.calls.length]).toEqual(['A request is no longer waiting for Finance — reload and try again.', 1])
+  })
+
+  it('Reject… goes on what was read: refused for it was edited, the list is read again and the words wait for it', async () => {
+    const again = await page(OLD)
+    const reject = () => { fireEvent.contextMenu(screen.getByText('SIA JOSIAH')); fireEvent.click(screen.getByRole('menuitem', { name: 'Reject…' })) }
+    reject()
+    const sheet = () => screen.getByRole('dialog', { name: /Reject PRQ-2610-0018/ })
+    fireEvent.change(within(sheet()).getByLabelText('Reason'), { target: { value: 'It is far too big' } })
+    mocks.reject.mockResolvedValueOnce({ ok: false, stale: true, reason: 'It was changed since you opened it. Please read it again.' })
+    await press(sheet(), 'Reject')
+    expect([mocks.reject.mock.calls[0], within(sheet()).getByRole('alert').textContent, mocks.refresh.mock.calls.length]).toEqual([[ID, 'It is far too big', V1], 'It was changed since you opened it. Please read it again.', 1])
+    await press(sheet(), 'Cancel')
+    again(NEW)
+    reject()
+    expect(field(sheet(), 'Reason')).toBe('It is far too big')
+    mocks.reject.mockResolvedValueOnce({ ok: true })
+    await press(sheet(), 'Reject')
+    expect(mocks.reject.mock.calls[1]).toEqual([ID, 'It is far too big', V2])
+  })
+
+  it('…and several: the one that was edited stays in the window by its name, and is read again before it goes', async () => {
+    const again = await page(OLD)
+    for (const n of ['SIA JOSIAH', 'LI SEAN']) fireEvent.click(screen.getByRole('button', { name: `Tick ${n}` }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reject the ticked' }))
+    const sheet = screen.getByRole('dialog', { name: 'Reject 2 requests?' })
+    fireEvent.change(within(sheet).getByLabelText('Reason'), { target: { value: 'Which hall?' } })
+    mocks.rejectMany.mockResolvedValueOnce({ ok: true, rejected: 0, failed: [{ id: ID, reason: 'It was changed since you opened it. Please read it again.' }, { id: LI.id, reason: 'This request is not waiting for Finance' }] })
+    await press(sheet, 'Reject 2')
+    expect([sheet.textContent!.includes('Not SIA JOSIAH (PRQ-2610-0018): It was changed since you opened it.'), mocks.refresh.mock.calls.length]).toEqual([true, 1])
+    await press(sheet, 'Cancel')
+    again(NEW)
+    expect(screen.getByRole('button', { name: 'Tick SIA JOSIAH' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('a box ticked towards a PV is never ticked again by itself', async () => {
+    await page(OLD)
+    expect(screen.getByRole('button', { name: 'Tick SIA JOSIAH' })).toHaveAttribute('data-half-done')
   })
 })
 
@@ -395,7 +545,7 @@ describe('several at once', () => {
     await act(async () => {
       fireEvent.click(within(sheet).getByRole('button', { name: 'Reject 2' }))
     })
-    expect(mocks.rejectMany).toHaveBeenCalledWith(['33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444'], 'Attach the tax invoice, not the quote')
+    expect(mocks.rejectMany).toHaveBeenCalledWith(['33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444'], 'Attach the tax invoice, not the quote', { '33333333-3333-4333-8333-333333333333': '2026-10-29T02:00:00Z', '44444444-4444-4444-8444-444444444444': '2026-10-29T02:00:00Z' })
     expect(mocks.flash).toHaveBeenCalledWith('2 requests rejected — back with their requesters')
   })
 

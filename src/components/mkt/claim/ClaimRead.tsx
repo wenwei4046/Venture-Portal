@@ -2,7 +2,7 @@ import { attachOptions, firstMonth, READ_MOST, type Names } from '@/lib/marketin
 import { readBoard, readCampaigns } from '@/lib/marketing/server'
 import { calledBy } from '@/lib/marketing/work-list'
 import { officeMonth } from '@/lib/office-time'
-import { canEdit, parseApproval, parseContext, parseRequests, type PaymentRequest, type RequestContext } from '@/lib/payment-requests/model'
+import { canEdit, mayEdit, parseApproval, parseContext, parseRequests, type PaymentRequest, type RequestContext } from '@/lib/payment-requests/model'
 import { canDo } from '@/lib/permission-actions'
 import { claimAccounts } from '@/lib/private-fields'
 import { createClient } from '@/lib/supabase/server'
@@ -15,7 +15,8 @@ const words = (error: { code?: string; message?: string }, otherwise: string) =>
 /**
  * Claim as Marketing's view has it (Marketing View v2, 2026-12-27 — note 12): one's own payment requests, and with them their
  * department's for whoever says yes to them — read as the portal's Claim & approve reads them —, the tasks and campaigns one
- * can be attached to, and the names people are called by. Of an account number only what one typed oneself is whole.
+ * can be attached to, and the names people are called by. An account number is whole for whoever sent the request and, where it
+ * was typed, for whoever says yes to it; for nobody else.
  */
 export default async function ClaimRead({ user }: { user: User }) {
   const now = officeMonth()
@@ -36,7 +37,7 @@ export default async function ClaimRead({ user }: { user: User }) {
   const own = parseRequests(mine.data)
   const approval = dept && !dept.error ? parseApproval(dept.data) : null
   const had = new Set(own.map(r => r.id))
-  const rows = claimAccounts([...own, ...(approval?.requests ?? []).filter(r => !had.has(r.id))])
+  const rows = claimAccounts([...own, ...(approval?.requests ?? []).filter(r => !had.has(r.id))], !!approval?.canApprove)
   const cut = approval ? approval.requests.length >= READ_MOST.team : own.length >= READ_MOST.mine
   const names: Names = Object.fromEntries((board?.team ?? []).map(p => [p.id, calledBy(p)]))
   const ctx = context && !context.error ? parseContext(context.data) : null
@@ -53,6 +54,6 @@ export default async function ClaimRead({ user }: { user: User }) {
 
 /** Of everybody on People, whom one's own open requests pay: here a claim goes to nobody else (one made elsewhere may). */
 function few(ctx: RequestContext, own: readonly PaymentRequest[]): RequestContext {
-  const paid = new Set([ctx.staffId, ...own.filter(canEdit).flatMap(r => (r.payeeStaffId ? [r.payeeStaffId] : []))])
+  const paid = new Set([ctx.staffId, ...own.filter(r => canEdit(r) || mayEdit(r)).flatMap(r => (r.payeeStaffId ? [r.payeeStaffId] : []))])
   return { ...ctx, people: ctx.people.filter(p => paid.has(p.id)) }
 }

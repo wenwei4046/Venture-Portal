@@ -146,6 +146,8 @@ export const plainNo = (no: string | null | undefined) => (no ?? '').replace(/[^
 const isMasked = (no: string | null | undefined) => (no ?? '').includes('•')
 /** "8001 2345 67" */
 export const spacedNo = (no: string) => no.replace(/[^0-9A-Za-z]/g, '').replace(/(.{4})(?=.)/g, '$1 ')
+/** An account as it is read: whole, in fours — or the last four, for whoever is shown no more of it. */
+export const shownNo = (no: string | null | undefined) => (isMasked(no) ? no! : spacedNo(no ?? ''))
 /** Its last four, however much of it is known: "•••• 4567". */
 export const last4 = (no: string | null | undefined) => (plainNo(no) ? `•••• ${plainNo(no).slice(-4).toUpperCase()}` : '')
 

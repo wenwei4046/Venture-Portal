@@ -7,19 +7,20 @@ import { flash, FLASH_LONG } from '@/components/hrv/toast'
 import { campHref } from '@/lib/marketing/campaigns'
 import { filesOf, isUsed, paperTotal, type Paper } from '@/lib/marketing/claim-form'
 import {
-  groupsOf, monthCosts, monthName, monthYear, paidTo, senderOf, sentIn, standName, standOf, stepMonth, type AttachOptions, type Cost, type Group, type Names,
+  groupsOf, monthCosts, monthName, monthYear, paidTo, senderOf, sentIn, standName, standOf, stepMonth, sumOf, type AttachOptions, type Cost, type Group, type Names,
 } from '@/lib/marketing/claims'
 import { shortDay } from '@/lib/marketing/board'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import { taskHref } from '@/lib/marketing/work-list'
 import { approveRequests, cancelRequest, sendBackRequests } from '@/lib/payment-requests/actions'
-import { canEdit, orWords, requestDay, waitsForMe, whatOf, type PaymentRequest, type RequestContext, type RequestKind } from '@/lib/payment-requests/model'
+import { canEdit, mayEdit, orWords, requestDay, versionsOf, waitsForMe, whatOf, type PaymentRequest, type RequestContext, type RequestKind } from '@/lib/payment-requests/model'
 import { formatMoney, formatMoneyBare } from '@/lib/utils'
 import { useFiles } from '../campaign/useFiles'
 import { FrameProvider, useFrame } from '../frame/Bar'
 import { useDrop, useMenu, type DropList } from '../frame/Drop'
 import FormWindow from '../frame/FormWindow'
 import { Icon, type IconName } from '../frame/icons'
+import Many from '../frame/Many'
 import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import f from '../frame/frame.module.css'
@@ -28,7 +29,7 @@ import Desk from './Desk'
 import Look from './Look'
 import { Disc, Logo, Shop, Who } from './parts'
 import {
-  change, closePaper, cutFile, dropPaper, freshPaper, inBucket, isFresh, LOST, onDesk, openPaper, reopen, sendPaper, sitDown, takeFiles, turnPaper, usePapers, type Moved,
+  change, closePaper, cutFile, dropPaper, freshPaper, inBucket, isChanged, isFresh, LOST, onDesk, openPaper, reopen, sendPaper, settle, sitDown, takeFiles, turnPaper, usePapers, type Moved,
 } from './papers'
 import { readAt, useClaimAt, type ClaimAt } from './useClaimAt'
 import Write from './Write'
@@ -36,7 +37,9 @@ import Write from './Write'
 // Claim (Marketing View v2, 2026-12-27 — note 12): the portal's own payment requests, in Marketing's face. Two things to do —
 // money back to me, Finance pays somebody else —, what the month went to, and what was sent by how it stands: what waits for a
 // yes, with Finance, paid. A line opens beside its invoice. Who may do what the database decides, as on every other view's
-// /claims; here is only what is drawn.
+// /claims; here is only what is drawn. Since the user's answers of the same day: several that wait are ticked and approved, or
+// sent back, at once, each as it was read; and what was sent may be edited until Finance has a voucher for it. Where no answer
+// came, nobody knows here whether it went: that is said, and the page is read again.
 
 export interface ClaimData {
   rows: readonly PaymentRequest[]
@@ -63,10 +66,14 @@ const TILES: readonly { kind: RequestKind; word: string; name: string; sub: stri
   { kind: 'direct_pay', word: 'payment', name: 'Submit payment', sub: 'Paid to others', one: 'New payment', icon: 'store' },
 ]
 type Win = { on: 'read' | 'write'; id: string }
-/** "Payment sent to Rachel", "Claim sent to Finance" */
-function sentTo(r: PaymentRequest): string {
+/** As many as the database takes in one go. */
+const AT_ONCE = 50
+/** "Payment sent to Rachel", "Claim sent to Finance", "Changes sent to Rachel" */
+function sentTo(r: PaymentRequest, edited = false): string {
+  // Its answer was lost, and somebody was fast.
+  if (r.status === 'rejected') return 'It was sent back meanwhile'
   const askers = r.status === 'pending_approval' ? (r.reviewers ?? []).map(calledName) : []
-  return `${r.kind === 'claim' ? 'Claim' : 'Payment'} sent to ${orWords(askers) || 'Finance'}`
+  return `${edited ? 'Changes' : r.kind === 'claim' ? 'Claim' : 'Payment'} sent to ${orWords(askers) || 'Finance'}`
 }
 /** What a press here made of a request, until the page is read again: its new row — or, where the answer did not bring it, the
  * row as it must be, over the version it was made `from`. */
@@ -76,7 +83,6 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   const router = useRouter()
   const params = useSearchParams()
   const { choose } = useDrop()
-  const { say, said } = useSay()
   const desk = usePapers(who)
   // It has its own two ways to make something: no + in its bar.
   const frame = useFrame()
@@ -89,6 +95,11 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   const [win, setWin] = useState<Win | null>(null)
   const [fresh, setFresh] = useState('')
   const [doing, setDoing] = useState<'' | 'yes' | 'no' | 'cancel'>('')
+  /** Ticked, each at the version it was read. */
+  const [ticks, setTicks] = useState<ReadonlyMap<string, string>>(new Map())
+  /** One is asked for a reason; what is typed of it waits until it is sent, or cleared. */
+  const [asks, setAsks] = useState(false)
+  const [why, setWhy] = useState('')
   const [sending, setSending] = useState<ReadonlySet<string>>(new Set())
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   const [answers, setAnswers] = useState<ReadonlyMap<string, Answer>>(new Map())
@@ -108,9 +119,37 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   const rowOf = (id: string) => rowsNow.current.find(r => r.id === id)
   const answer = (id: string, a: Answer) => setAnswers(was => new Map(was).set(id, a))
 
+  // ── What is on the page: its month, or what is looked for ──
+  const groups = useMemo(() => groupsOf(rows, { month, now, q, names }), [rows, month, now, q, names])
+  /** Ticked, there to be seen, and still what it was when it was ticked. */
+  const ticked = useMemo(() => (decides ? groups.find(g => g.stand === 'ask')?.rows.filter(r => waitsForMe(r) && ticks.get(r.id) === r.updatedAt) ?? [] : []), [decides, groups, ticks])
+  const several = ticked.length > 0 && !win
+  // None is ticked any more: neither is there a reason to give.
+  useEffect(() => { if (!ticked.length) setAsks(false) }, [ticked.length])
+  // The reason was left: back to the button that asked for it.
+  const toBack = useRef<HTMLButtonElement>(null)
+  useEffect(() => (asks ? () => { window.requestAnimationFrame(() => toBack.current?.focus({ preventScroll: true })) } : undefined), [asks])
+  // What is said stands over that bar.
+  const { say, said } = useSay(several ? 90 : undefined)
+
   // ── Said here, or in the shell once the page was left ──
   const here = useRef(true)
   const tell = useCallback((words: string, undo?: () => void, word?: string) => (here.current ? say(words, undo, word) : flash(words, FLASH_LONG)), [say])
+  /** An edit that went without an answer, closed or thrown away since: once the page is read again, it says what came of it. */
+  const unsure = useRef(new Map<string, string>())
+  const ask = useCallback((id: string, edit: string) => { unsure.current.set(id, edit); router.refresh() }, [router])
+  /** What was typed over one that was sent goes; the request stays what it is. */
+  const undo = useCallback((id: string) => void dropPaper(id).then(r => { if (r.ok && r.lost && here.current) ask(id, r.lost) }), [ask])
+  useEffect(() => {
+    const { went, past } = settle(read)
+    for (const r of past) tell(`${whatOf(r)} can no longer be edited. What you changed was not sent`)
+    for (const r of went) { unsure.current.delete(r.id); tell(sentTo(r, true)) }
+    for (const [id, edit] of unsure.current) {
+      if (read.find(r => r.id === id)?.edits?.some(e => e.id === edit)) tell(onDesk(id) ? 'It was sent. What you typed since is not' : 'It was sent already')
+      else if (onDesk(id)) tell('Not sent yet', () => undo(id), 'Discard')
+    }
+    unsure.current.clear()
+  }, [read, tell, undo])
 
   // ── What is open ──
   const live = useRef<Win | null>(null)
@@ -132,13 +171,19 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
    * after what a Submit whose window was left meanwhile came to. */
   const left = (id: string, ended?: { moved?: Moved; unsent?: string }) => {
     if (sendingNow.current.has(id) || !onDesk(id)) return
-    void closePaper(id).then(({ id: at, saved, left: what, moved = ended?.moved }) => {
+    void closePaper(id).then(({ id: at, saved, left: what, lost, moved = ended?.moved }) => {
       if (moved) answer(moved.row.id, { row: moved.row })
       if (saved.ok && saved.row) answer(saved.row.id, { row: saved.row })
       // Taken up again meanwhile, it is another one now.
       if (moved && live.current?.id === id) goTo({ on: 'write', id: at }, true)
       const first = moved ? `${moved.reason}. ` : ''
       const see = moved && standOf(moved.row) ? () => goTo({ on: 'read', id: moved.row.id }) : undefined
+      if (lost) {
+        if (!here.current) return flash(`${LOST}. Look on Claim`, FLASH_LONG)
+        ask(at, lost)
+        return tell(LOST)
+      }
+      if (what === 'edit' && !ended?.unsent) return here.current ? tell('Not sent yet', () => undo(at), 'Discard') : flash('Not sent yet. It waits on Claim', FLASH_LONG)
       // Emptied, and not to be thrown away: it is the draft it was.
       if (!saved.ok && !onDesk(at)) return tell(saved.reason)
       // It lies on the desk still, and on its tile.
@@ -165,7 +210,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     const r = rowOf(id)
     const may = !!write && 'ctx' in write
     if (may && (at.write === 'claim' || at.write === 'payment')) return { on: 'write', id: freshPaper(at.write === 'claim' ? 'claim' : 'direct_pay') }
-    if (may && r && canEdit(r) && (at.write || r.status === 'draft')) {
+    if (may && r && (at.write ? canEdit(r) || mayEdit(r) : r.mine && r.status === 'draft')) {
       openPaper(r)
       return { on: 'write', id }
     }
@@ -233,7 +278,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   // ── Writing one ──
   const mayWrite = !!write && 'ctx' in write
   const drafts = (kind: RequestKind): { id: string; name: string; rm: number; day: string }[] => {
-    const held = [...desk.papers.values()].filter(p => p.draft.kind === kind && !p.back && isUsed(p) && !gone.has(p.id))
+    const held = [...desk.papers.values()].filter(p => p.draft.kind === kind && !p.back && !p.edit && isUsed(p) && !gone.has(p.id))
     const kept = rows.filter(r => r.mine && r.status === 'draft' && r.kind === kind && !gone.has(r.id) && !desk.papers.has(r.id))
     return [
       ...held.map(p => ({ id: p.id, name: p.draft.items.map(i => i.description.trim()).filter(Boolean).join(', '), rm: paperTotal(p), day: '' })),
@@ -247,8 +292,14 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     else if (!reopen(id)) return
     goTo({ on: 'write', id }, live.current?.id === id)
   }
+  /** One that was sent, to be edited. */
+  const toEdit = (r: PaymentRequest) => {
+    openPaper(r)
+    goTo({ on: 'write', id: r.id }, true)
+  }
   const send = async (id: string) => {
     if (!onDesk(id) || sendingNow.current.has(id)) return
+    const edited = !!onDesk(id)?.edit
     const mark = (on: boolean) => {
       if (on) sendingNow.current.add(id)
       else sendingNow.current.delete(id)
@@ -258,9 +309,21 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     const r = await sendPaper(id)
     mark(false)
     if (!r.ok) {
-      const { moved } = r
+      const { moved, now: stands, over: past } = r
+      if (stands) answer(stands.id, { row: stands })
+      // In a voucher by now: there is nothing left to edit.
+      if (past) {
+        undo(id)
+        if (live.current?.id === id) goTo({ on: 'read', id }, true)
+        return tell(r.reason)
+      }
+      // It may be in: pressed again, it goes in once.
+      if (r.lost && here.current) router.refresh()
       // Its window, or the page, was left by now: it waits as a draft — or had gone, and its answer was lost.
       if (!here.current || live.current?.id !== id) return left(moved?.id ?? id, moved ? { moved } : { unsent: r.reason })
+      if (r.lost) return tell(`${LOST}. Press again to be sure`)
+      // It goes on from what stands there now, and nothing goes in unless it is pressed again: a yes was given to what it was.
+      if (r.again && stands && mayEdit(stands)) return tell(`${r.reason.replace(/\.$/, '')}. Press again to send yours`)
       if (!moved) return tell(r.reason)
       answer(moved.row.id, { row: moved.row })
       // What it was is sent, or cancelled: what is written here is a request of its own now, and not sent.
@@ -271,38 +334,57 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     if (!row) return live.current?.id === id ? goTo(null) : undefined
     answer(id, { row })
     if (live.current?.id === id) goTo(null)
-    setMonth(sentIn(row))
-    put({ month: '' }, false)
-    setQ('')
+    if (!edited) {
+      setMonth(sentIn(row))
+      put({ month: '' }, false)
+      setQ('')
+    }
     setFresh(id)
-    tell(sentTo(row))
+    tell(sentTo(row, edited))
   }
 
   // ── A yes, a no, and one's own taken back ──
-  const decided = (r: PaymentRequest, patch: Partial<PaymentRequest>, words: string) => {
-    answer(r.id, { row: { ...r, ...patch }, from: r.updatedAt })
-    if (live.current?.id === r.id) goTo(null)
-    setFresh(r.id)
+  const decided = (all: readonly PaymentRequest[], patch: Partial<PaymentRequest>, words: string) => {
+    all.forEach(r => answer(r.id, { row: { ...r, ...patch }, from: r.updatedAt }))
+    if (all.some(r => r.id === live.current?.id)) goTo(null)
+    setFresh(all[0].id)
+    setAsks(false)
+    setWhy('')
     tell(words)
     // The menu counts what waits for this one's yes.
     window.dispatchEvent(new Event('mkt:shell-reload'))
   }
-  const act = async <T,>(what: 'yes' | 'no' | 'cancel', job: Promise<{ ok: true; data: T } | { ok: false; reason: string }>, then: (data: T) => void) => {
+  const act = async <T,>(what: 'yes' | 'no' | 'cancel', job: Promise<{ ok: true; data: T } | { ok: false; reason: string }>, then: (data: T) => void, otherwise = '') => {
     if (doing) return
     setDoing(what)
-    const r = await job.catch(() => ({ ok: false as const, reason: LOST }))
+    const r = await job.catch(() => null)
     setDoing('')
-    if (r.ok) return then(r.data)
-    // Somebody was faster, most likely: the page is read again.
-    tell(r.reason)
+    if (r?.ok) return then(r.data)
+    // Refused: somebody was faster, most likely. No answer: it may have gone. Either way the page is read again, and the menu's count.
+    tell(r ? `${r.reason}${otherwise}` : LOST)
+    if (!r) window.dispatchEvent(new Event('mkt:shell-reload'))
     if (here.current) router.refresh()
   }
   const at = () => new Date().toISOString()
-  const yes = (r: PaymentRequest) => act('yes', approveRequests([r.id], { [r.id]: r.updatedAt }), () => decided(r, { status: 'with_finance', approvedAt: at(), approvedByName: me }, 'Approved. With Finance now'))
-  const no = (r: PaymentRequest, why: string) =>
-    act('no', sendBackRequests([r.id], why), () => decided(r, { status: 'rejected', rejectedStage: 'approval', rejectedAt: at(), rejectReason: why, rejectedByName: me }, `Sent back to ${senderOf(r, names)}`))
+  // One, or several at once: each on the version that was read, all of them or none — what stood in the way is said by its name.
+  const yes = (all: readonly PaymentRequest[]) =>
+    act('yes', approveRequests(all.map(r => r.id), versionsOf(all)), () => decided(all, { status: 'with_finance', approvedAt: at(), approvedByName: me }, all.length > 1 ? `${all.length} approved. With Finance now` : 'Approved. With Finance now'), all.length > 1 ? ' None was approved' : '')
+  const no = (all: readonly PaymentRequest[], reason: string) =>
+    act('no', sendBackRequests(all.map(r => r.id), reason, versionsOf(all)), () => decided(all, { status: 'rejected', rejectedStage: 'approval', rejectedAt: at(), rejectReason: reason, rejectedByName: me }, all.length > 1 ? `${all.length} sent back` : `Sent back to ${senderOf(all[0], names)}`), all.length > 1 ? ' None was sent back' : '')
+  const tick = (some: readonly PaymentRequest[], on: boolean) => {
+    // Those a search hides are ticked still.
+    const next = new Map(rows.filter(r => waitsForMe(r) && ticks.get(r.id) === r.updatedAt).map(r => [r.id, r.updatedAt]))
+    for (const r of some) {
+      if (!on) next.delete(r.id)
+      else if (next.size < AT_ONCE) next.set(r.id, r.updatedAt)
+    }
+    setTicks(next)
+    if (on && some.some(r => !next.has(r.id))) tell(`${AT_ONCE} at once is the most`)
+  }
+  const untick = () => { setTicks(new Map()); setAsks(false); setWhy('') }
   const cancel = (r: PaymentRequest) => act('cancel', cancelRequest(r.id), row => {
     answer(r.id, { row })
+    if (onDesk(r.id)?.edit) undo(r.id)
     if (live.current?.id === r.id) goTo(null)
     tell(`${whatOf(r)} cancelled`)
   })
@@ -327,7 +409,8 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     top()
   }
   useEscape(!!q && !win, () => setQ(''))
-  const groups = useMemo(() => groupsOf(rows, { month, now, q, names }), [rows, month, now, q, names])
+  useEscape(several && !doing, untick)
+  useEscape(several && !doing && asks, () => setAsks(false))
   const sum = useMemo(() => monthCosts(rows, month), [rows, month])
   // What was just sent, or decided, shows where it stands now.
   useEffect(() => {
@@ -384,12 +467,17 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
       {q ? <button type="button" title="Clear" aria-label="Clear the search" onClick={() => setQ('')}><Icon name="x" /></button> : null}
     </label>
   )
+  /** Whose yes a request has that it loses once it is edited — where somebody is asked for one at all. */
+  const yesOn = (id: string, ctx: RequestContext) => {
+    const r = rows.find(x => x.id === id)
+    return r?.status === 'with_finance' && r.approvedByName && ctx.reviewers ? calledName(r.approvedByName) : ''
+  }
   const paper = win?.on === 'write' ? desk.papers.get(win.id) : undefined
   const row = win?.on === 'read' ? rows.find(r => r.id === win.id) : undefined
   return (
     <FrameProvider value={plain}>
       <MvPage title="Claim" beside={nav} tools={find} scroller={scroller}>
-        <main className={s.main} data-drag={dragging || undefined}>
+        <main className={s.main} data-drag={dragging || undefined} data-many={several || undefined}>
           <div className={s.left}>
             {write ? (
               <div className={s.two} {...tileMenu}>
@@ -428,7 +516,10 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
             {none ? (
               <section className={s.empty}><Icon name="claim" /><b>{none}</b></section>
             ) : groups.length ? groups.map(g => (
-              <GroupCard key={g.key} g={g} names={names} fresh={fresh} found={!!q.trim()} onOpen={id => goTo({ on: 'read', id })} />
+              <GroupCard
+                key={g.key} g={g} names={names} fresh={fresh} found={!!q.trim()} onOpen={id => goTo({ on: 'read', id })}
+                ticks={decides && g.stand === 'ask' ? { on: new Set(ticked.map(r => r.id)), still: !!doing, set: tick } : null}
+              />
             )) : (
               <section className={s.empty}><Icon name="claim" /><b>{q.trim() ? 'No results' : `Nothing in ${monthName(month)}`}</b></section>
             )}
@@ -436,15 +527,16 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
         </main>
       </MvPage>
       {paper && write && 'ctx' in write ? (
-        <FormWindow label={paper.draft.kind === 'claim' ? 'Submit claim' : 'Submit payment'} own={LOOK} stepped onClose={shut}>
+        <FormWindow label={paper.edit ? 'Edit' : paper.draft.kind === 'claim' ? 'Submit claim' : 'Submit payment'} own={LOOK} stepped onClose={shut}>
           <Writing
             key={paper.id} paper={paper} ctx={write.ctx} rows={rows} picks={picks} busy={sending.has(paper.id)} say={tell}
+            edit={paper.edit ? { changed: isChanged(paper.id), yes: yesOn(paper.id, write.ctx) } : null}
             onTurn={kind => {
               turnPaper(paper.id, kind)
               if (!paper.seen) put({ write: kind === 'claim' ? 'claim' : 'payment' }, false)
             }}
             onSend={() => void send(paper.id)}
-            onDiscard={paper.seen && !paper.back ? () => { discard(paper.id); goTo(null) } : null}
+            onDiscard={paper.edit ? (isChanged(paper.id) ? () => { undo(paper.id); goTo(null) } : null) : paper.seen && !paper.back ? () => { discard(paper.id); goTo(null) } : null}
             onClose={shut}
           />
         </FormWindow>
@@ -452,12 +544,28 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
         <FormWindow label={whatOf(row)} own={LOOK} stepped onClose={shut}>
           <Reading key={row.id} r={row}>
             <Look
-              r={row} rows={rows} names={names} whole={whole} asks={decides && waitsForMe(row)} own={row.mine && mayWrite} busy={doing} onYes={() => void yes(row)} onNo={why => void no(row, why)}
-              onFix={() => { openPaper(row); goTo({ on: 'write', id: row.id }, true) }} onCancel={() => void cancel(row)} onAttached={() => toAttached(row)}
+              r={row} rows={rows} names={names} whole={whole} asks={decides && waitsForMe(row)} own={row.mine && mayWrite} busy={doing} onYes={() => void yes([row])} onNo={reason => void no([row], reason)}
+              edit={mayWrite && mayEdit(row) ? { begun: !!desk.papers.get(row.id)?.edit, go: () => toEdit(row) } : null}
+              onFix={() => toEdit(row)} onCancel={() => void cancel(row)} onAttached={() => toAttached(row)}
               onKin={name => { goTo(null); look(name) }} onClose={shut}
             />
           </Reading>
         </FormWindow>
+      ) : null}
+      {several ? (
+        <Many label="Those that are ticked" onClear={untick}>
+          {!asks ? (
+            <>
+              <p><b role="status">{ticked.length} ticked</b><small>{formatMoney(sumOf(ticked))}</small></p>
+              <span>
+                <button type="button" ref={toBack} className={f.btn} disabled={!!doing} onClick={() => setAsks(true)}>Send back</button>
+                <button type="button" className={`${f.btn} ${f.dark}`} disabled={!!doing} onClick={() => void yes(ticked)}>{doing === 'yes' ? 'Approving' : 'Approve'}</button>
+              </span>
+            </>
+          ) : (
+            <WhyBack all={ticked} names={names} why={why} busy={doing === 'no'} onWhy={setWhy} onSend={reason => void no(ticked, reason)} />
+          )}
+        </Many>
       ) : null}
       {said}
     </FrameProvider>
@@ -466,12 +574,30 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
 
 const LOOK = { room: s.over, box: s.win }
 
+/** One reason for all of them: each sender reads it. */
+function WhyBack({ all, names, why, busy, onWhy, onSend }: { all: readonly PaymentRequest[]; names: Names; why: string; busy: boolean; onWhy: (why: string) => void; onSend: (why: string) => void }) {
+  const box = useRef<HTMLInputElement>(null)
+  useEffect(() => box.current?.focus({ preventScroll: true }), [])
+  const asks = all.length === 1 ? `What should ${senderOf(all[0], names)} fix?` : 'What should they fix?'
+  const send = () => { if (why.trim() && !busy) onSend(why.trim()) }
+  return (
+    <>
+      <input
+        ref={box} placeholder={asks} aria-label={asks} maxLength={500} value={why} readOnly={busy}
+        onChange={e => onWhy(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }}
+      />
+      <span><button type="button" className={`${f.btn} ${f.dark}`} disabled={!why.trim() || busy} onClick={send}>{busy ? 'Sending back' : `Send ${all.length} back`}</button></span>
+    </>
+  )
+}
+
 /** One being written: its invoice, chosen, dropped anywhere on the window or pasted, and its facts. */
 function Writing({ paper, busy, say, onDiscard, ...rest }: {
   paper: Paper
   ctx: RequestContext
   rows: readonly PaymentRequest[]
   picks: AttachOptions | null
+  edit: { changed: boolean; yes: string } | null
   busy: boolean
   say: (words: string) => void
   onTurn: (kind: RequestKind) => void
@@ -511,14 +637,39 @@ function CostLine({ c, on, onPick }: { c: Cost; on: boolean; onPick: () => void 
   )
 }
 
-function GroupCard({ g, names, fresh, found, onOpen }: { g: Group; names: Names; fresh: string; found: boolean; onOpen: (id: string) => void }) {
+/** What waits for this one's yes can be ticked: `on` are, `still`: not just now. */
+interface Ticks { on: ReadonlySet<string>; still: boolean; set: (some: readonly PaymentRequest[], on: boolean) => void }
+
+function GroupCard({ g, names, fresh, found, ticks, onOpen }: { g: Group; names: Names; fresh: string; found: boolean; ticks: Ticks | null; onOpen: (id: string) => void }) {
+  const mine = ticks ? g.rows.filter(waitsForMe) : []
+  const every = mine.length > 0 && mine.every(r => ticks!.on.has(r.id))
+  // As many as may be: the box on top lets them go again.
+  const all = every || (!!ticks && ticks.on.size >= AT_ONCE)
   return (
     <section className={s.card} aria-label={g.name}>
-      <header className={s.head}>{g.stand ? <Disc stand={g.stand} /> : null}<h2>{g.name}</h2><small>{formatMoney(g.sum)}</small></header>
-      {g.rows.map(r => <Line key={r.id} r={r} names={names} fresh={fresh === r.id} found={found} onOpen={() => onOpen(r.id)} />)}
+      <header className={s.head}>
+        {ticks && mine.length > 1 ? <Tick on={every ? true : ticks.on.size ? 'mixed' : false} says={all ? 'Untick them all' : 'Tick them all'} still={ticks.still} onTick={() => ticks.set(mine, !all)} /> : null}
+        {g.stand ? <Disc stand={g.stand} /> : null}<h2>{g.name}</h2><small>{formatMoney(g.sum)}</small>
+      </header>
+      {g.rows.map(r => {
+        const line = <Line key={r.id} r={r} names={names} fresh={fresh === r.id} found={found} onOpen={() => onOpen(r.id)} />
+        if (!ticks) return line
+        const on = ticks.on.has(r.id)
+        // What a yes is said to stands on the line itself: how much, to whom, for what.
+        return (
+          <div key={r.id} className={s.ticked} data-on={on || undefined}>
+            {waitsForMe(r) ? <Tick on={on} says={`${formatMoney(r.total)} to ${paidTo(r, names)}, ${whatOf(r)}`} still={ticks.still} onTick={() => ticks.set([r], !on)} /> : <i />}
+            {line}
+          </div>
+        )
+      })}
     </section>
   )
 }
+
+const Tick = ({ on, says, still, onTick }: { on: boolean | 'mixed'; says: string; still: boolean; onTick: () => void }) => (
+  <button type="button" className={s.tick} role="checkbox" aria-checked={on} title={says} aria-label={says} data-half-done="" disabled={still} onClick={onTick}><i><Icon name={on === 'mixed' ? 'minus' : 'check'} /></i></button>
+)
 
 /** Who, what for and when, the task or campaign, how much; found by a search, it says itself how it stands. */
 function Line({ r, names, fresh, found, onOpen }: { r: PaymentRequest; names: Names; fresh: boolean; found: boolean; onOpen: () => void }) {
@@ -528,10 +679,10 @@ function Line({ r, names, fresh, found, onOpen }: { r: PaymentRequest; names: Na
   return (
     <button
       type="button" className={`${s.row}${fresh ? ` ${s.fresh}` : ''}`} data-row={r.id} aria-haspopup="dialog"
-      title={[whatOf(r), r.requestNo, r.kind === 'claim' ? `Claim by ${who}` : `Payment to ${to}, sent by ${who}`, says?.name].filter(Boolean).join('\n')} onClick={onOpen}
+      title={[whatOf(r), r.requestNo, r.kind === 'claim' ? `Claim by ${who}` : `Payment to ${to}, sent by ${who}`, says?.name, r.edits?.length ? 'Edited' : null].filter(Boolean).join('\n')} onClick={onOpen}
     >
       <span className={s.who}>{r.kind === 'direct_pay' ? <Shop /> : null}{face}</span>
-      <span className={s.what}><b>{whatOf(r)}</b><small>{`${to} · ${shortDay(requestDay(r))}`}</small></span>
+      <span className={s.what}><b>{whatOf(r)}</b><small><span>{`${to} · ${shortDay(requestDay(r)).replace(' ', '\u00a0')}`}</span>{r.edits?.length ? <i><Icon name="pencil" />Edited</i> : null}</small></span>
       <span className={s.why}>{a ? <><Icon name={a.kind === 'campaign' ? 'ads' : 'task'} /><b>{a.name}</b><small>{a.co?.name}</small></> : <b className={s.loose}>No attachment</b>}</span>
       <b className={s.rm}>{formatMoney(r.total)}</b>
       {found && says ? <i className={s.mark} data-stand={stand} title={says.name}><Icon name={says.icon} /></i> : <Icon name="right" className={s.more} />}

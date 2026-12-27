@@ -32,7 +32,8 @@ const byHand = await readFile(new URL('../../supabase/migrations/20261224173000_
 const photos = await readFile(new URL('../../supabase/migrations/20261224150000_ir_conts_sku_photos.sql', import.meta.url), 'utf8')
 const modular = await readFile(new URL('../../supabase/migrations/20261226233000_ir_conts_modular.sql', import.meta.url), 'utf8')
 const itemSku = await readFile(new URL('../../supabase/migrations/20261227200000_ir_conts_item_sku.sql', import.meta.url), 'utf8')
-for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos, byHand, byHand, modular, modular, itemSku, itemSku]) await db.exec(m)
+const itemPhoto = await readFile(new URL('../../supabase/migrations/20261227233000_ir_conts_item_photo.sql', import.meta.url), 'utf8')
+for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos, byHand, byHand, modular, modular, itemSku, itemSku, itemPhoto, itemPhoto]) await db.exec(m)
 // The live database refuses an API call's UPDATE without a WHERE (safeupdate); PGlite does not, so the functions' text is read.
 const bodies = (await db.query("select proname, prosrc from pg_proc where proname like 'conts\\_%'")).rows
 check(bodies.flatMap(b => b.prosrc.split(';').filter(t => /^\s*(?:--.*\s+)*(update|delete)\s/i.test(t) && !/\swhere\s/i.test(t)).map(() => b.proname)), [], 'every update names its rows')
@@ -253,5 +254,17 @@ await save({ ...paint, code: P1, name: 'Sofa wall', erpSku: 'RN-PAINTING' }, fal
 check((await row(P1)).name, 'Sofa wall', 'and its words can still be changed')
 await save({ ...paint, code: P1, erpSku: '' }, false)
 check((await row(P1)).erp_sku, '', 'taken off')
+
+// ── and shown with that SKU's photo ──
+const ERP_PIC = 'https://erp.example/paint.webp', shows = async code => [(await row(code)).photo_url, (await row(code)).own_photo]
+await sync([sku('RN-PAINTING', 0, { name: 'Works - Painting', model: '', photo: ERP_PIC }), sku('RN-OLD', 0, { active: false, model: '' }), sku('C1', 10), sku('C2', 20)])
+check([await shows(P1), await shows(P2)], [[null, null], [ERP_PIC, null]], 'only the item sold as it')
+check((await one('select conts_sku_for_quote()')).find(x => x.code === P2).photo, ERP_PIC, 'and on the quote')
+await set([P2], { photo: PIC })
+check(await shows(P2), [PIC, PIC], 'its own goes first')
+await set([P2], { photo: null })
+check(await shows(P2), [ERP_PIC, null], "taken off: the SKU's again")
+await save({ ...paint, code: P2, name: 'Whole Painting', erpSku: 'C1' }, false)
+check(await shows(P2), [null, null], 'another SKU, its photo: here none')
 
 console.log(`conts sku: ${checks} checks passed`)
