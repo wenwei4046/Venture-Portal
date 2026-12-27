@@ -270,7 +270,20 @@ describe('its series', () => {
     fireEvent.dragOver(tile('Beyond'), { dataTransfer: { dropEffect: '' } })
     expect(tile('Beyond').dataset.in).toBe('true')
     await act(async () => { fireEvent.drop(tile('Beyond'), { dataTransfer: {} }) })
-    expect([said(), tile('Beyond').textContent]).toEqual(['Annsa is now in BeyondUndo', 'Beyond2RM 3,990'])
+    fireEvent.dragEnd(card)
+    expect([said(), tile('Beyond').textContent, window.location.search]).toEqual(['Annsa is now in BeyondUndo', 'Beyond2RM 3,990', '?brand=2990'])
+  })
+  // 27 Dec 2026 — the user: "它应该是可以跳进去，open 进去 edit … 但是我发现它跳不进去". Past four pixels a press is a drag to the browser.
+  it('a card pressed by a hand that moves a little opens', async () => {
+    await draw('?brand=2990')
+    const card = screen.getAllByRole('article')[0]
+    fireEvent.dragStart(card, { dataTransfer: { setData: vi.fn(), effectAllowed: '' } })
+    fireEvent.dragOver(card, { dataTransfer: { dropEffect: '' } })
+    expect(card.dataset.dragged).toBe('true')
+    await act(async () => { fireEvent.dragEnd(card) })
+    expect(window.location.search).toBe('?brand=2990&model=2392')
+    expect(written()).toBeInTheDocument()
+    expect(acts.putMktProducts).not.toHaveBeenCalled()
   })
   it('opened, it says what it is: kept as it is typed, only what changed', async () => {
     await draw('?brand=2990')

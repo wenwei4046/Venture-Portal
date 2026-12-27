@@ -399,7 +399,27 @@ describe('folders and several at once', () => {
     await act(async () => { fireEvent.dragOver(to, { dataTransfer }) })
     expect(to.dataset.into).toBeDefined()
     await act(async () => { fireEvent.drop(to, { dataTransfer }) })
+    await act(async () => { fireEvent.dragEnd(from) })
     expect(act_.moveMktLib).toHaveBeenCalledExactlyOnceWith([{ id: from.dataset.file, folder: to.dataset.dir }])
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  // 27 Dec 2026: past four pixels a press is a drag to the browser, and no click comes.
+  it('pressed by a hand that moves a little, a folder opens, and so does a file', async () => {
+    draw('?co=2990')
+    const dataTransfer = { types: ['text/plain'], items: [], files: [], setData: vi.fn(), effectAllowed: '' }
+    const nudge = async (el: HTMLElement) => {
+      document.elementFromPoint = () => el.querySelector('[data-do="open"]')
+      await act(async () => { fireEvent.dragStart(el, { dataTransfer }) })
+      await act(async () => { fireEvent.dragOver(el, { dataTransfer }) })
+      await act(async () => { fireEvent.dragEnd(el, { dataTransfer }) })
+    }
+    await nudge([...document.querySelectorAll<HTMLElement>('[data-dir]')].find(d => within(d).queryByText('Product photos'))!)
+    expect(window.location.search).toBe(`?folder=${PHOTOS}`)
+    await waitFor(() => expect(cards().length).toBe(23))
+    await nudge(card('Makoto'))
+    expect(box()).toBeInTheDocument()
+    expect(act_.moveMktLib).not.toHaveBeenCalled()
   })
 })
 

@@ -317,6 +317,27 @@ describe('dragged', () => {
     expect(document.querySelector('[data-held], [data-drop]')).toBeNull()
   })
 
+  // 27 Dec 2026 — a product's card did not open under a hand that moves a little; a card here neither, from six pixels on.
+  it('let go before it left its own place, it was a press: it opens — with something still to be filled in too', async () => {
+    draw()
+    for (const [name, page] of [[TAGS, 'TSK-2990-2612-008'], [BACKDROP, 'TSK-HC-2612-021']]) {
+      router.push.mockClear()
+      lay()
+      const lane = card(name).closest<HTMLElement>('[data-lane]')?.dataset.lane as string
+      const { clientX, clientY } = spot(lane)
+      at(card(name), [clientX - 90, clientY - 40, 180, 80])
+      await act(async () => { fireEvent.pointerDown(card(name), { pointerId: 1, isPrimary: true, pointerType: 'mouse', button: 0, clientX, clientY }) })
+      await move({ clientX: clientX + 20, clientY: clientY + 9 })
+      expect(document.querySelector('[data-held]')).toBe(name === TAGS ? card(TAGS) : null)
+      await act(async () => { fireEvent.pointerUp(window, { pointerId: 1, isPrimary: true, pointerType: 'mouse', clientX: clientX + 20, clientY: clientY + 9 }) })
+      // The browser's own goes to the lane under a card that was in the hand, and to one that was not.
+      await press(name === TAGS ? card(name).closest('[data-lane]') as HTMLElement : card(name))
+      expect(router.push.mock.calls).toEqual([[`/marketing/projects/${page}`]])
+      await wait()
+    }
+    expect(Object.values(actions).every(f => !f.mock.calls.length)).toBe(true)
+  })
+
   it('a finger that holds a card and lets it go where it was has its list', async () => {
     vi.useFakeTimers()
     try {

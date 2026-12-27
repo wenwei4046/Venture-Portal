@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent as Press, type RefObject } from 'react'
 import type { SpaceLane, SpaceStep } from '@/lib/marketing/space-lanes'
+import { clickOn, isOn } from '../frame/press'
 import { calm } from './useGlide'
 
 // Take a card and drop it in its next lane (note 02; the prototype's `grab`): the same steps as its buttons. A mouse lifts it
 // once it moves, a finger once it has held it; the lanes it may go to light up, the others step back; near an edge the page
 // scrolls. What still has to be filled in or looked at shakes its head — its button leads to it. Let go anywhere else, or
-// Esc, it goes back. A finger that held a card and let go without moving gets its list, as a right click.
+// Esc, it goes back — before it left its own place, it was a press (frame/press.ts). A finger that held a card and let go
+// without moving gets its list, as a right click.
 
 export type Moves = Partial<Record<SpaceLane, SpaceStep>> | null | undefined
 export interface Held {
@@ -69,11 +71,13 @@ export function useCarry({ board, scroller, moves, onLift, onDrop, onHeld }: {
     if (may === undefined) return
     const { pointerId, pointerType, clientX: x0, clientY: y0 } = e
     const touch = pointerType !== 'mouse'
-    const k = el.getBoundingClientRect().width / el.offsetWidth || 1
+    const place = el.getBoundingClientRect()
+    const k = place.width / el.offsetWidth || 1
     const box = scroller.current
     const top = box?.scrollTop ?? 0
     const to = Object.keys(may ?? {}) as SpaceLane[]
     let far = false
+    let left = false
     let over: SpaceLane | null = null
     let frame = 0
 
@@ -156,10 +160,12 @@ export function useCarry({ board, scroller, moves, onLift, onDrop, onHeld }: {
       if (ev.pointerId !== pointerId) return
       g.x = ev.clientX
       g.y = ev.clientY
+      left ||= !isOn(place, g.x, g.y)
       if (Math.hypot(g.x - x0, g.y - y0) < FAR) return
       if (!g.up) {
         // A finger that moves first scrolls the page.
         if (touch) return g.end(false)
+        if (!may && !left) return
         lift()
         if (!may) return
       }
@@ -170,14 +176,17 @@ export function useCarry({ board, scroller, moves, onLift, onDrop, onHeld }: {
       if (!g.up) return g.end(false)
       const where = far ? find() : null
       const what = where && may?.[where]
-      if (far || touch) quiet()
       if (what) {
+        quiet()
         // Where it was let go is where it glides on from.
         on.current.onDrop(key, what)
         return g.end(false)
       }
       g.end(true)
-      if (!far && touch) on.current.onHeld(el, { clientX: g.x, clientY: g.y })
+      if (touch && !far) on.current.onHeld(el, { clientX: g.x, clientY: g.y })
+      // The browser's own click goes to what lay under the card in the hand.
+      if (!touch && !left) clickOn(target, ev)
+      quiet()
     }
     const cancel = (ev: PointerEvent) => { if (ev.pointerId === pointerId) g.end(g.up) }
     const esc = (ev: KeyboardEvent) => {
@@ -187,7 +196,7 @@ export function useCarry({ board, scroller, moves, onLift, onDrop, onHeld }: {
       g.end(true)
       mute()
     }
-    const timer = window.setTimeout(lift, LIFT)
+    const timer = touch ? window.setTimeout(lift, LIFT) : 0
     grip.current = g
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', drop)
