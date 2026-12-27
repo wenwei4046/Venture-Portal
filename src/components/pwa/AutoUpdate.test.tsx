@@ -368,6 +368,63 @@ describe('the next click loads it (2026-12-25)', () => {
       expect(sessionStorage.getItem('vp-update-trail')).not.toContain('Delete')
     })
 
+    // 2026-12-27: a request may be edited while it waits; ticked again by itself, the box would stand on an amount nobody read.
+    describe('a tick on what is about to be approved is half done', () => {
+      const tickable = (host: Element, says: string, state: 'aria-checked' | 'aria-pressed' = 'aria-checked') => {
+        const box = field(`<button aria-label="${says}" ${state}="false" data-half-done=""></button>`)
+        box.id = 'tick'
+        host.append(box)
+        box.addEventListener('click', () => box.setAttribute(state, String(box.getAttribute(state) !== 'true')))
+        return box
+      }
+
+      it.each([
+        ['RM 1,425.00 to Bright, Backdrop', 'aria-checked'],
+        // The words are the request's own, not what the box does: a tick hands nothing over.
+        ['RM 1,425.00 to Bright Print, Backdrop print', 'aria-checked'],
+        ['RM 90.00 to Aina, Share of the booth', 'aria-checked'],
+        ['Tick PDF Studio', 'aria-pressed'],
+      ] as const)('%s: the page is left alone, and no box is ever ticked by itself', async (says, state) => {
+        const { reload } = await open('dpl_new', '/claims')
+        const host = page()
+        tickable(host, says, state)
+        await click(host, '#open') // …is what loads it, had nothing been ticked
+        expect(reload).toHaveBeenCalledTimes(1)
+        reload.mockClear()
+        sessionStorage.clear()
+        await click(host, '#tick', 5_000)
+        await click(host, '#idle', 5_000)
+        await click(host, '#a', 5_000) // another tab of the page, the tick still standing
+        expect([reload.mock.calls.length, sessionStorage.getItem('vp-update-trail')]).toEqual([0, null])
+        await click(host, '#tick', 5_000)
+        await click(host, '#a')
+        expect(reload).toHaveBeenCalledTimes(1)
+        expect(sessionStorage.getItem('vp-update-trail')).not.toContain(says.split(' ').at(-1))
+      })
+
+      it('one of them opened and closed, the address with it: still left alone while a box is ticked', async () => {
+        const { reload } = await open('dpl_new', '/claims')
+        const host = page()
+        const box = tickable(host, 'RM 1,425.00 to Bright, Backdrop')
+        await click(host, '#tick', 5_000)
+        const openAndClose = async () => {
+          for (const at of ['/claims?claim=r1', '/claims']) {
+            host.querySelector('#open')!.addEventListener('click', () => window.history.pushState(null, '', at), { once: true })
+            await click(host, '#open', 5_000)
+          }
+        }
+        await openAndClose()
+        await click(host, '#idle', 5_000)
+        expect(reload).not.toHaveBeenCalled()
+        box.setAttribute('aria-checked', 'mixed') // the box on top, some of them ticked
+        await openAndClose()
+        expect(reload).not.toHaveBeenCalled()
+        box.setAttribute('aria-checked', 'false')
+        await openAndClose()
+        expect(reload).toHaveBeenCalledTimes(1)
+      })
+    })
+
     it('not while a field was edited, a signature drawn, or a menu open', async () => {
       const { reload } = await open('dpl_new', '/opex')
       const host = page()
