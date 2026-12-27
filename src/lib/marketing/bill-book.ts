@@ -1,4 +1,4 @@
-// Billing as its page has it (Marketing View v2, 2026-12-27 — note 17, migs 20261227100000 and 20261227160000): what each company buys of Marketing's
+// Billing as its page has it (Marketing View v2, 2026-12-27 — note 17, migs 20261227100000, 20261227160000 and 20261227234000): what each company buys of Marketing's
 // products, a line each, with its months — how much falls in each and how it stands. Read whole from mkt_bill_book(); the
 // figures are the database's. What is changed here and not kept yet is worked out by the same rule until the database has
 // answered (bill-book.test.ts holds the two to the same numbers). Months are 'YYYY-MM'; money is added in sen. Pure.
@@ -37,6 +37,9 @@ export interface BookLine {
   last: string | null
   over: number
   rev: number
+  /** When it was put on the bill, and since when it has its last month, in milliseconds. Done here and not answered yet: after everything there is. */
+  made: number
+  stopped: number | null
   items: BookItem[]
   prices: BookPrice[]
   tasks: BookTask[]
@@ -44,6 +47,8 @@ export interface BookLine {
 }
 export interface BookGood { id: string; name: string; kind: BillKind; price: number | null; items: BookItem[] }
 export interface BookCo { id: string; code: string; name: string; group: boolean }
+/** An invoice of Marketing's that Finance made by hand: on no line here. It is shown, and counted nowhere. */
+export interface BookOwn { id: string; co: string; month: string; no: string; is: 'draft' | 'sent' | 'paid'; total: number }
 export interface Book {
   /** The moment it was read, in milliseconds of the database's clock. */
   read: number
@@ -56,6 +61,7 @@ export interface Book {
   cos: BookCo[]
   goods: BookGood[]
   lines: BookLine[]
+  own: BookOwn[]
 }
 
 // ── Read ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -82,7 +88,7 @@ const cellOf = (c: Record<string, unknown>): BookCell[] => {
 }
 const lineOf = (l: Record<string, unknown>): BookLine => ({
   id: str(l.id), project: orNull(l.project), co: str(l.co), product: str(l.product), name: str(l.name), note: str(l.note), kind: kindOf(l.kind),
-  first: mon(l.first) ?? '', last: mon(l.last), over: Math.max(1, num(l.over) ?? 1), rev: num(l.rev) ?? 0, items: rows(l.items).map(itemOf),
+  first: mon(l.first) ?? '', last: mon(l.last), over: Math.max(1, num(l.over) ?? 1), rev: num(l.rev) ?? 0, made: num(l.made) ?? 0, stopped: num(l.stopped), items: rows(l.items).map(itemOf),
   prices: rows(l.prices).flatMap(p => { const month = mon(p.month); return month ? [{ month, amount: num(p.amount), given: str(p.given) }] : [] }),
   tasks: rows(l.tasks).map(t => ({ id: str(t.id), code: str(t.code), name: str(t.name), done: t.done === true, flow: orNull(t.flow), covers: t.covers === true })),
   months: rows(l.months).flatMap(cellOf),
@@ -93,12 +99,18 @@ export function bookFromRow(raw: unknown): Book | null {
   if (!isObj(raw)) return null
   const now = mon(raw.now)
   if (!now) return null
+  const cos = rows(raw.cos).map(c => ({ id: str(c.id), code: str(c.code), name: str(c.name) || str(c.code), group: c.group === true }))
   return {
     read: num(raw.read) ?? 0, today: str(raw.today), now, from: mon(raw.from) ?? now, to: mon(raw.to) ?? now,
     closed: (Array.isArray(raw.closed) ? raw.closed : []).flatMap(m => mon(m) ?? []),
-    cos: rows(raw.cos).map(c => ({ id: str(c.id), code: str(c.code), name: str(c.name) || str(c.code), group: c.group === true })),
+    cos,
     goods: rows(raw.goods).map(g => ({ id: str(g.id), name: str(g.name), kind: kindOf(g.kind), price: num(g.price), items: rows(g.items).map(itemOf) })),
     lines: rows(raw.lines).map(lineOf),
+    // Of a company that is not on the page there is nothing to say.
+    own: rows(raw.own).flatMap((o): BookOwn[] => {
+      const [month, total] = [mon(o.month), num(o.total)]
+      return month && total !== null && cos.some(c => c.id === o.co) ? [{ id: str(o.id), co: str(o.co), month, no: str(o.no), is: o.is === 'draft' || o.is === 'paid' ? o.is : 'sent', total }] : []
+    }),
   }
 }
 
@@ -126,6 +138,10 @@ export const rm = (n: number) => `RM ${fig(n)}`
 
 export interface OnMonth { line: BookLine; cell: BookCell }
 export const totalOf = (list: readonly OnMonth[]) => list.reduce((a, x) => a + sen(x.cell.amount), 0) / 100
+
+/** What Finance billed of a month by hand: every company, or one. */
+export const ownOn = (own: readonly BookOwn[], month: string, co = '') => own.filter(o => o.month === month && (!co || o.co === co))
+export const ownTotal = (list: readonly BookOwn[]) => list.reduce((a, o) => a + sen(o.total), 0) / 100
 
 /** What falls in a month: every company's, or one's. */
 export const onMonth = (lines: readonly BookLine[], month: string, co = ''): OnMonth[] =>
@@ -190,6 +206,10 @@ export function priceOpen(l: BookLine, month: string, span: Span): boolean {
 }
 
 type Ruled = Pick<BookLine, 'note' | 'kind' | 'first' | 'last' | 'over' | 'prices'>
+/** What is done here and not answered yet is later than all the database has said. */
+const JUST_NOW = Infinity
+/** Since when a line has its last month: one that had none, since now. */
+const stoppedAt = (l: BookLine, last: string | null) => (!last ? null : l.last ? l.stopped : JUST_NOW)
 /** A change on what a line is: its months follow. */
 function changed<T extends Ruled>(l: T, p: LinePatch, today: string): T {
   let next = { ...l }
@@ -209,7 +229,7 @@ function changed<T extends Ruled>(l: T, p: LinePatch, today: string): T {
 /** The line with a change on it, as the database will answer. */
 export function patched(l: BookLine, p: LinePatch, span: Span): BookLine {
   const next = changed(l, p, span.today)
-  return { ...next, months: monthsOf(next, span) }
+  return { ...next, stopped: stoppedAt(l, next.last), months: monthsOf(next, span) }
 }
 /** Of what somebody changed on it meanwhile, `p` would change something again. What stands there as `p` has it already is no such thing: it may
  * have been this very change, whose answer was lost. */
@@ -226,7 +246,7 @@ export function clashes(was: BookLine, now: BookLine, p: LinePatch): boolean {
 /** A product just put on a company's bill. */
 export function lineFrom(good: BookGood, co: string, month: string, id: string, span: Span): BookLine {
   const line: BookLine = {
-    id, project: null, co, product: good.id, name: good.name, note: '', kind: good.kind, first: month, last: null, over: 1, rev: 1, items: good.items,
+    id, project: null, co, product: good.id, name: good.name, note: '', kind: good.kind, first: month, last: null, over: 1, rev: 1, made: JUST_NOW, stopped: null, items: good.items,
     prices: [{ month, amount: good.price, given: span.today }], tasks: [], months: [],
   }
   return { ...line, months: monthsOf(line, span) }
@@ -236,7 +256,7 @@ export function cutFrom(l: BookLine, month: string, span: Span): BookLine | null
   if (!lastSent(l) && month <= l.first) return null
   const to = plus(month, -1)
   const last = l.last && l.last < to ? l.last : to
-  return { ...l, last, months: monthsOf({ ...l, last }, span) }
+  return { ...l, last, stopped: stoppedAt(l, last), months: monthsOf({ ...l, last }, span) }
 }
 /** The last month it is billed in; null: until somebody stops it. */
 const lastOf = (l: BookLine) => l.last ?? (l.kind === 'one' ? endOf(l) : null)
@@ -265,8 +285,11 @@ export function cancelOn(l: BookLine, month: string, span: Pick<Span, 'now' | 'c
 
 /** One thing sold, to whom and for what, every month or once: where all of it is the same, it is there once more. */
 const sameOf = (l: BookLine) => [l.co, l.product, l.note.trim().toLowerCase(), l.kind].join('|')
-/** It was sold again already: the same began after this one ended — not what stood beside it all along. */
-const soldSince = (l: BookLine, lines: readonly BookLine[]) => { const end = lastOf(l); return !!end && lines.some(x => x.id !== l.id && x.first > end && sameOf(x) === sameOf(l)) }
+/** The one it was sold again as (mkt_sold_same): the same, begun after this one's last month and put on the bill since it was stopped — not what stood beside it by then. */
+export function soldSince(l: BookLine, lines: readonly BookLine[]): BookLine | undefined {
+  const end = lastOf(l)
+  return end ? lines.filter(x => x.id !== l.id && x.first > end && x.made >= (l.stopped ?? 0) && sameOf(x) === sameOf(l)).sort((a, b) => a.first.localeCompare(b.first))[0] : undefined
+}
 /** Sold once more (mkt_sold_again): from the month after its last, this one at the earliest — never twice in one. null: it goes on by itself, or was sold
  * again already (`lines`: all there is). */
 export function againOn(l: BookLine, span: Pick<Span, 'now' | 'to'>, lines: readonly BookLine[]): string | null {

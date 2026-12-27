@@ -1,11 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { addMktSold, cutMktSold, readMktBills, restoreMktSold, saveMktSold, sellMktAgain, submitMktBills, takeBackMktBills, type BillAnswer } from '@/lib/marketing/bill-actions'
+import { addMktSold, cutMktSold, readMktBills, restoreMktSold, saveMktSold, sellMktAgain, submitMktBills, takeBackMktBills, tieMktTask, type BillAnswer } from '@/lib/marketing/bill-actions'
 import {
   againAs, againFrom, cancelOn, cancelSays, clashes, cutFrom, lineFrom, monthNear, patched, priceAt, rm, sending, takenBack, type Book, type BookCell, type BookGood, type BookLine,
   type LinePatch, type OnMonth,
 } from '@/lib/marketing/bill-book'
+import type { TieTask } from '@/lib/marketing/bill-ties'
 
 // Billing's book as this window has it, on Billing's page and on Builder › Product's, whose Sold is the same lines: what the database last answered, and over it what was done here and is not answered yet —
 // one after another, in the order it was done, so that a bill is submitted at the price typed a moment before. Words and a price
@@ -108,17 +109,19 @@ export interface BillBook {
   /** `says`: those of them this press submitted, in words. */
   submit: (list: readonly OnMonth[], month: string, says: (made: readonly OnMonth[]) => string) => void
   back: (line: BookLine, month: string) => void
+  /** A task that exists is for this line from now on — for that one, or none, before it —, or for none. */
+  tie: (line: BookLine, task: TieTask, on: boolean) => void
   /** Read again; null: it could not be. */
   reread: () => Promise<Book | null>
 }
 
-/** `named`: how a line is called in what is said. */
-export function useBook(sent: Book, say: (text: string, undo?: () => void) => void, named: (l: BookLine, book: Book) => string = l => l.name): BillBook {
+/** `named`: how a line is called in what is said. `show`: leads to a line, the one billed now in the place of one that was sold again. */
+export function useBook(sent: Book, say: (text: string, undo?: () => void, word?: string) => void, named: (l: BookLine, book: Book) => string = l => l.name, show?: (l: BookLine) => void): BillBook {
   const [state, setState] = useState<State>(() => ({ book: known(sent), ops: left, lost: left.length > 0 }))
   const live = useRef(state)
-  const calls = useRef(named)
-  calls.current = named
-  const called = useCallback((l: BookLine) => calls.current(l, live.current.book), [])
+  const calls = useRef({ named, show })
+  calls.current = { named, show }
+  const called = useCallback((l: BookLine) => calls.current.named(l, live.current.book), [])
   const set = useCallback((next: State) => {
     if (!newest || next.book.read >= newest.read) newest = next.book
     live.current = next
@@ -199,7 +202,10 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
           }
           // One that was not put on the bill takes what was typed on it with it.
           set({ ...live.current, book, ops: adds ? rest().filter(o => o.on !== on) : rest() })
-          say(r.reason, t && moved ? () => push(changeOp(t.id, t.patch, false, true)) : undefined)
+          const newer = r.newer ? lineIn(book, r.newer) : undefined
+          const { show: lead } = calls.current
+          if (newer && lead) say(r.reason, () => lead(newer), 'Show it')
+          else say(r.reason, t && moved ? () => push(changeOp(t.id, t.patch, false, true)) : undefined)
         }
       }
     } finally {
@@ -355,6 +361,26 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
     })
   }, [called, cut, push, say])
 
+  const tie = useCallback((line: BookLine, task: TieTask, on: boolean) => {
+    /** The line it is for until then, as the page has it. */
+    const from = live.current.ops.reduce((l, op) => op.see(l, live.current.book), live.current.book.lines).find(l => l.tasks.some(x => x.id === task.id))?.id ?? null
+    const to = on ? line.id : null
+    if (from === to) return
+    const go = (now: string | null, was: string | null, says: () => void) => push({
+      ready: true, not: `${task.name} was not linked`, on: line.id,
+      see: lines => lines.map(l => {
+        const rest = l.tasks.filter(x => x.id !== task.id)
+        // Of a recurring line, one that is done covers nothing of the months to come.
+        return l.id === now ? { ...l, tasks: [...rest, { id: task.id, code: task.code, name: task.name, done: task.done, flow: task.flow, covers: !(task.done && l.kind === 'recurring') }] }
+          : rest.length < l.tasks.length ? { ...l, tasks: rest } : l
+      }),
+      send: () => tieMktTask(now, task.id, [now, was].filter((x): x is string => !!x)),
+      seen: book => ((book.lines.find(l => l.tasks.some(x => x.id === task.id))?.id ?? null) === now ? DONE : null),
+      then: says,
+    })
+    go(to, from, () => say(on ? `${task.name} linked to ${called(line)}` : `${task.name} taken off ${called(line)}`, () => go(from, to, () => undefined)))
+  }, [called, push, say])
+
   const reread = useCallback(async () => {
     const now = await readBook()
     if (!now) say('It could not be read. Please try again.')
@@ -379,6 +405,6 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
 
   const lines = useMemo(() => state.ops.reduce((l, op) => op.see(l, state.book), state.book.lines), [state])
   const unsaved = useMemo(() => new Set(state.lost ? state.ops.flatMap(o => ((o.typed || o.adds) && o.on) || []) : []), [state])
-  return useMemo(() => ({ book: state.book, lines, waits: state.ops.length > 0, unsaved, change, settle, add, resell, stop, cut, submit, back, reread }),
-    [state, lines, unsaved, change, settle, add, resell, stop, cut, submit, back, reread])
+  return useMemo(() => ({ book: state.book, lines, waits: state.ops.length > 0, unsaved, change, settle, add, resell, stop, cut, submit, back, tie, reread }),
+    [state, lines, unsaved, change, settle, add, resell, stop, cut, submit, back, tie, reread])
 }

@@ -29,11 +29,11 @@ export interface PickFlow {
   icon: IconName
   doc: FlowDoc
 }
-/** A product sold: one task for each of its workflows. */
+/** A product sold: one task for each of its workflows. `name`: the task's, until somebody types another; `tile`: which of them it is. */
 export interface Pack {
   name: string
   every: Every | ''
-  jobs: { key: string; flow: string; name: string }[]
+  jobs: { key: string; flow: string; name: string; tile: string }[]
 }
 export interface DraftLine {
   id: string
@@ -89,20 +89,22 @@ export function sheetFromRow(v: unknown): NewTaskSheet | null {
   }
 }
 
-/** A product's workflows, a task each: one that is in it twice is numbered. */
+/** A product's workflows, a task each, called as somebody would say it (2026-12-27 — the user: "开出来的 task 名太长"): the workflow, which one of them where the product has more, and what
+ * it is for — "Reels video 2, Dealers". Whose it is, and which product, stand beside it. `parts`: which of how many, those started already counted. */
 function packFromRow(v: unknown, flows: readonly PickFlow[]): Pack | null {
-  if (!isObj(v) || !Array.isArray(v.jobs) || !v.jobs.length) return null
-  const ids = v.jobs.filter((x): x is string => typeof x === 'string')
-  const seen = new Map<string, number>()
-  return {
+  if (!isObj(v)) return null
+  const ids = (Array.isArray(v.jobs) ? v.jobs : []).filter((x): x is string => typeof x === 'string')
+  const told = objs(v.parts)
+  const parts = told.length ? told.map(p => ({ flow: str(p.flow), n: Number(p.n) || 1, of: Number(p.of) || 1 }))
+    : ids.map((flow, i) => ({ flow, n: ids.slice(0, i + 1).filter(x => x === flow).length, of: ids.filter(x => x === flow).length }))
+  const what = str(v.note).trim()
+  return parts.length ? {
     name: str(v.name), every: EVERY.find(e => e.v === v.every)?.v ?? '',
-    jobs: ids.map((flow, i) => {
-      const n = (seen.get(flow) ?? 0) + 1
-      seen.set(flow, n)
-      const many = ids.filter(x => x === flow).length
-      return { key: `job${i}`, flow, name: `${flows.find(f => f.id === flow)?.name ?? 'To do'}${many > 1 ? ` ${n}/${many}` : ''}` }
+    jobs: parts.map((p, i) => {
+      const tile = `${flows.find(f => f.id === p.flow)?.name ?? 'To do'}${p.of > 1 ? ` ${p.n}` : ''}`
+      return { key: `job${i}`, flow: p.flow, tile, name: what ? `${tile}, ${what}` : tile }
     }),
-  }
+  } : null
 }
 
 // ── What is typed ────────────────────────────────────────────────────────────────
@@ -131,8 +133,9 @@ export interface TaskForm {
   own: FlowDoc
   /** A saved workflow's stages with this task's own people, days and approvals, by its id. */
   tuned: Readonly<Record<string, FlowDoc>>
-  /** Each task of a pack: the day it is due. */
+  /** Each task of a pack: the day it is due, and what it is called, once somebody has said so. */
   dues: Readonly<Record<string, string>>
+  names: Readonly<Record<string, string>>
   /** The PIC who says yes on their link, where the company names none. */
   pic: { name: string; whatsapp: string } | null
   from: TaskFrom | null
@@ -140,7 +143,7 @@ export interface TaskForm {
 }
 
 export const blankForm = (): TaskForm => ({
-  name: '', brief: '', sub: '', every: '', rule: null, flow: '', due: '', own: blankDoc(), tuned: {}, dues: {}, pic: null, from: null, to: {},
+  name: '', brief: '', sub: '', every: '', rule: null, flow: '', due: '', own: blankDoc(), tuned: {}, dues: {}, names: {}, pic: null, from: null, to: {},
 })
 
 /** Something is in it that would be missed: worth keeping as a draft. A company, a tile or a day alone is not. */
@@ -178,6 +181,7 @@ export function notFor(f: TaskForm, kind: keyof TaskFor): TaskForm {
 /** One task as it would be made: its stages with whoever does them, the day it is due and each stage's day. */
 export interface OneTask {
   key: string
+  name: string
   /** The saved workflow it follows; null for stages written here. */
   pick: PickFlow | null
   /** As the rows show them. */
@@ -226,7 +230,7 @@ export function readTask(f: TaskForm, sheet: NewTaskSheet, key = f.flow): OneTas
     const opens = nextOf(rule, sheet.today)
     due = opens ? addWorkDays(opens, flowDays(work)) : at
   }
-  return { key, pick, doc, work, due, picked: !!own, days: datesBack(due, work.stages.map(s => s.sla)), rule }
+  return { key, name: job ? f.names[key] ?? job.name : f.name, pick, doc, work, due, picked: !!own, days: datesBack(due, work.stages.map(s => s.sla)), rule }
 }
 /** The day of each of its stages, by the stage's key. */
 export const daysOf = (t: OneTask): ReadonlyMap<string, string> => new Map(t.work.stages.map((g, k) => [g.sid, t.days[k]]))
@@ -241,7 +245,7 @@ export function withDoc(f: TaskForm, t: OneTask, next: FlowDoc): TaskForm {
 
 /** What Create still waits for; '' when nothing. */
 export function waitsFor(f: TaskForm, tasks: readonly OneTask[]): string {
-  if (!f.name.trim()) return 'Task name'
+  if (tasks.some(t => !t.name.trim())) return 'Task name'
   if (!f.sub) return 'Company'
   for (const t of tasks) {
     const i = t.work.stages.findIndex(s => !whoOf(s))
@@ -270,9 +274,8 @@ const TYPES: Partial<Record<IconName, TaskType>> = { video: 'content', camera: '
  * day it is made on; a due day nobody picked, gone by since the window opened, is the database's to say again. */
 export function taskInput(f: TaskForm, sheet: NewTaskSheet, t: OneTask, draft: string | null, now = sheet.today): NewTaskInput {
   const work = tidyDoc(t.work.stages.length === 1 && !t.work.stages[0].name.trim() ? { ...t.work, stages: [{ ...t.work.stages[0], name: 'To do' }] } : t.work)
-  const job = sheet.pack?.jobs.find(j => j.key === t.key)
   return {
-    sub: f.sub, kind: f.every ? 'recurring' : 'quick', title: [f.name.trim(), job?.name].filter(Boolean).join(' · ').slice(0, 140), type: (t.pick && TYPES[t.pick.icon]) || 'other', brief: f.brief,
+    sub: f.sub, kind: f.every ? 'recurring' : 'quick', title: t.name.trim().slice(0, 140), type: (t.pick && TYPES[t.pick.icon]) || 'other', brief: f.brief,
     stages: taskStages(work, !!t.pick), recur: t.rule && rulePayload(t.rule), due: f.every || (!t.picked && t.due < now) ? null : t.due,
     from: f.from?.id ?? null, template: t.pick ? { id: t.pick.id, version: t.pick.version } : null, pic: asksPic([t]) ? picOf(f, sheet) : null, links: idsOf(f.to), draft,
   }

@@ -58,6 +58,9 @@ h1:has(+ .nav.nav) { min-width: 0; padding: 0 6px 0 12px; }
 .key { width: 12px; height: 12px; border-radius: 4px; }
 .rec { background: var(--mv-bl); }
 .one { background: var(--mv-bl-2); }
+/* What Finance billed by hand: beside the figure, no part of it. */
+.none { box-shadow: inset 0 0 0 2px rgb(var(--mv-paid)); }
+.keys > .apart { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgb(var(--mv-black) / .08); }
 .chart { flex: 1 1 200px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); min-height: 150px; margin: 38px -6px 0; }
 .col {
   --a: rgb(var(--mv-black) / .27); --b: rgb(var(--mv-black) / .12); position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; border-radius: 12px;
@@ -141,6 +144,13 @@ h1:has(+ .nav.nav) { min-width: 0; padding: 0 6px 0 12px; }
 .names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; letter-spacing: -.01em; color: rgb(var(--mv-grey)); }
 .rm { font-size: var(--mv-l); line-height: 22px; font-weight: 600; letter-spacing: -.018em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .row > svg { width: 14px; height: 14px; color: rgb(var(--mv-black) / .28); }
+/* An invoice of Finance's own: read, nothing to press. */
+.ownRow { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 104px auto; align-items: center; column-gap: 16px; min-height: 46px; padding: 0 12px 0 48px; }
+.ownRow + .ownRow::before { content: ''; position: absolute; left: 48px; right: 12px; top: 0; height: 1px; background: rgb(var(--mv-black) / .08); }
+.ownRow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ownRow > .state { padding: 0; font-size: 13px; font-weight: 550; }
+.ownRow > .state > svg { width: 16px; height: 16px; }
+.state[data-is='draft'] { color: rgb(var(--mv-grey)); }
 
 /* ── A line of a bill: pressed, it opens where it stands ── */
 .line {
@@ -181,11 +191,12 @@ h1:has(+ .nav.nav) { min-width: 0; padding: 0 6px 0 12px; }
 .inv > b { font-weight: 550; font-variant-numeric: tabular-nums; }
 .inv > small, .each { font-size: 13px; line-height: 18px; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .ofProject { font-weight: 550; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgb(var(--mv-black) / .25); }
-.acts { display: flex; gap: 2px; margin: 0 -8px 0 auto; }
-.acts > :is(button, a) { color: rgb(var(--mv-grey)); }
-.acts > :is(button, a):hover { color: rgb(var(--mv-ink)); }
-.acts > button[aria-disabled='true'] { opacity: .35; cursor: default; }
-.acts > button > i { position: absolute; top: 7px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--mv-bl); }
+.acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 2px; margin: 0 -8px 0 auto; }
+.acts > button:not(.tasks) { color: rgb(var(--mv-grey)); }
+.acts > button:not(.tasks):hover { color: rgb(var(--mv-ink)); }
+.acts > .tasks { max-width: 100%; margin-right: 4px; padding: 0 14px; background: rgb(var(--mv-sheet)); }
+.acts > .tasks:hover { background: rgb(var(--mv-black) / .1); }
+.acts > .tasks > svg { width: 16px; height: 16px; color: var(--mv-bl); }
 .fresh { animation: come .5s cubic-bezier(.2, .8, .2, 1); }
 @keyframes come { from { background: color-mix(in srgb, var(--mv-bl) 26%, rgb(var(--mv-sheet))); opacity: .2; transform: translateY(-10px); } }
 .list:has(> .empty) { align-self: stretch; }
@@ -217,6 +228,13 @@ h1:has(+ .nav.nav) { min-width: 0; padding: 0 6px 0 12px; }
 .give button[aria-selected='false'] .logo { opacity: .4; }
 .giveFoot { flex: none; padding-top: 8px; }
 .giveFoot > button { width: 100%; height: 40px; border-radius: 14px; }
+/* Finance billed that company for the month by hand: said in its line, and asked before its bill goes. */
+.give button[role='option']:has(> em) { flex-wrap: wrap; height: auto; row-gap: 0; padding-block: 10px; }
+.give button[role='option'] > em { flex: 0 0 100%; font-size: var(--mv-s); line-height: 16px; font-style: normal; text-align: left; white-space: normal; color: var(--mv-wait); }
+.already { padding: 10px 12px 4px; }
+.already > p { font-size: 15px; line-height: 21px; font-weight: 550; text-wrap: pretty; }
+.already > div { display: flex; gap: 8px; margin: 14px -8px 0; }
+.already > div > button { flex: 1 1 auto; height: 40px; border-radius: 14px; }
 
 /* ── Narrower: the month stands above the companies, the product list opens over the page ── */
 .over { position: absolute; inset: 0; z-index: 6; display: none; }
@@ -282,8 +300,14 @@ h1:has(+ .nav.nav) { min-width: 0; padding: 0 6px 0 12px; }
   .over { --mv-c: 44px; --mv-in: 22px; }
   .over > .side { inset: 0; width: auto; max-width: none; padding-block: 14px 0; border-radius: 0; box-shadow: none; }
   .over .shelf { padding-bottom: calc(10px + var(--mv-foot, 0px)); }
+  .ownRow { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 10px 8px 14px; row-gap: 0; }
+  .ownRow + .ownRow::before { left: 14px; }
+  .ownRow > .state { grid-area: 2 / 1; }
+  .ownRow > b { grid-area: 1 / 2 / span 2; }
+  .acts { flex: 1 1 100%; justify-content: flex-start; margin-right: 0; }
+  .acts > .tasks { margin-right: 6px; }
 }
-@media (max-width: 640px) { .giveFoot > button { height: 44px; } }
+@media (max-width: 640px) { .giveFoot > button, .already > div > button { height: 44px; } }
 @media (prefers-reduced-motion: reduce) {
   .spin > svg, :is(.mark, .state, .disc)[data-is='going'] > svg, .fresh, .over > .side { animation: none; }
   .col > span > i { transition: none; }

@@ -1,9 +1,11 @@
 'use client'
 
 import { useLayoutEffect, useRef } from 'react'
-import { footOf, rm, totalOf, type Book, type BookCo, type BookGood, type OnMonth } from '@/lib/marketing/bill-book'
+import { footOf, ready, rm, totalOf, type Book, type BookCo, type BookGood, type BookOwn, type OnMonth } from '@/lib/marketing/bill-book'
+import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
+import Already, { alreadySays } from './Already'
 import Line, { type LineDoes } from './Line'
 import { Mark, STANDS } from './parts'
 import b from './billing.module.css'
@@ -11,12 +13,14 @@ import b from './billing.module.css'
 const KINDS = [{ kind: 'recurring', name: 'Recurring', icon: 'repeat' }, { kind: 'one', name: 'One-time', icon: 'once' }] as const
 
 /** One company's bill of a month: what comes every month, what comes once, and at its foot the whole of it with the one button. */
-export default function Bill({ co, list, month, book, goods, open, fresh, unsaved, does, setOpen, submit, empty }: {
+export default function Bill({ co, list, month, book, goods, own, open, fresh, unsaved, does, setOpen, submit, empty }: {
   co: BookCo
   list: readonly OnMonth[]
   month: string
   book: Book
   goods: readonly BookGood[]
+  /** What Finance billed of it by hand: said before the rest is submitted. */
+  own: readonly BookOwn[]
   open: string
   fresh: string
   unsaved: ReadonlySet<string>
@@ -25,6 +29,7 @@ export default function Bill({ co, list, month, book, goods, open, fresh, unsave
   submit: (() => void) | null
   empty: { says: string; list: (() => void) | null }
 }) {
+  const { choose } = useDrop()
   const box = useRef<HTMLDivElement>(null)
   // A line that changed its kind slides over to the other card.
   const was = useRef(new Map<string, { kind: string; top: number }>())
@@ -81,7 +86,13 @@ export default function Bill({ co, list, month, book, goods, open, fresh, unsave
         {foot.open && submit ? (
           <button type="button" className={`${f.btn} ${f.dark} ${b.submit}`} disabled={!!foot.wait} title={foot.wait ?? `Submit to Finance, who bills ${co.name}`}
             // The second press of two that was meant for what stood over it — the product list, closed by the first — submits nothing.
-            onClick={e => { if (e.detail < 2) submit() }}
+            aria-haspopup={own.length ? 'dialog' : undefined}
+            onClick={e => {
+              if (e.detail > 1) return
+              if (!own.length) return submit()
+              const says = alreadySays(co, own, month)
+              choose(e, { label: says, end: true, look: `${b.pickCo} ${b.give}`, body: ({ close }) => <Already says={says} much={totalOf(ready(list))} close={() => close(true)} go={() => { close(true); submit() }} /> })
+            }}
           >
             {foot.says}
           </button>

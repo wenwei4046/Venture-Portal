@@ -87,6 +87,8 @@ export interface DropList {
   look?: string
   /** What Esc goes back to, for a window opened from another. */
   back?: () => DropList
+  /** What stands in it is still to be read: the list this brings takes its place, as long as this one is open. */
+  read?: () => Promise<DropList>
 }
 
 /** What a right click, or a finger held, was on. */
@@ -175,6 +177,13 @@ export function DropHost({ at, children }: { at?: string; children: ReactNode })
     const was = now.current
     if (was?.by.isConnected) setOpen({ ...was, list })
   }, [])
+  useEffect(() => {
+    const read = open?.list.read
+    if (!read) return
+    let on = true
+    void read().then(list => { if (on) next(list) })
+    return () => { on = false }
+  }, [open, next])
   const by = open?.by ?? null
   const drop = useMemo<Drop>(
     () => ({

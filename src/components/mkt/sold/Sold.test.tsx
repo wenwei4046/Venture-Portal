@@ -14,7 +14,7 @@ import { sampleWorkflows } from '@/test/mkt-sample-newtask'
 // billing/BillingPage.test.tsx's: it is the same one. The rules: lib/marketing/bill-book.test.ts.
 
 const actions = vi.hoisted(() => ({
-  readMktBills: vi.fn(), addMktSold: vi.fn(), sellMktAgain: vi.fn(), saveMktSold: vi.fn(), cutMktSold: vi.fn(), restoreMktSold: vi.fn(), submitMktBills: vi.fn(), takeBackMktBills: vi.fn(),
+  readMktBills: vi.fn(), addMktSold: vi.fn(), sellMktAgain: vi.fn(), tieMktTask: vi.fn(), saveMktSold: vi.fn(), cutMktSold: vi.fn(), restoreMktSold: vi.fn(), submitMktBills: vi.fn(), takeBackMktBills: vi.fn(),
 }))
 const packs = vi.hoisted(() => ({ saveMktPack: vi.fn(), copyMktPack: vi.fn(), undoMktPack: vi.fn(), deleteMktPack: vi.fn() }))
 vi.mock('@/lib/marketing/bill-actions', () => actions)
@@ -47,7 +47,9 @@ let clock = 10_000
 const later = () => { clock += 1; return clock }
 const answer = (ids: string[], more = {}): BillAnswer => { const lines = db.lines.filter(l => ids.includes(l.id)); return { ok: true, read: later(), lines, gone: ids.filter(i => !lines.some(l => l.id === i)), bills: [], was: null, did: null, back: [], ...more } }
 const refusal = (reason: string): BillAnswer => ({ ok: false, reason, book: { ...db, read: later() } })
-const change = (id: string, fn: (l: BookLine) => BookLine | null) => { db = { ...db, lines: db.lines.flatMap(l => { const n = l.id === id ? fn(l) : l; return n ? [n] : [] }) } }
+/** What the page draws as just now has its moment once the database has it. */
+const given = (l: BookLine): BookLine => ({ ...l, made: Number.isFinite(l.made) ? l.made : later(), stopped: l.stopped === null || Number.isFinite(l.stopped) ? l.stopped : later() })
+const change = (id: string, fn: (l: BookLine) => BookLine | null) => { db = { ...db, lines: db.lines.flatMap(l => { const n = l.id === id ? fn(l) : l; return n ? [n === l ? l : given(n)] : [] }) } }
 const billed = (l: BookLine, month: string, bill: string, no: string | null = null): BookLine => {
   const n = submittedOn(l, month, db.today)
   return { ...n, months: n.months.map(c => (c.month === month && c.bill && !c.bill.id ? { ...c, bill: { ...c.bill, id: bill, no } } : c)) }
@@ -74,7 +76,7 @@ beforeEach(() => {
     if (month < db.now) return refusal('A month gone by takes no new line.')
     const g = db.goods.find(x => x.id === product)!
     if (!db.lines.some(l => l.id === id)) {
-      const l: BookLine = { id, project: null, co, product, name: g.name, note: '', kind: g.kind, first: month, last: null, over: 1, rev: 1, items: g.items, tasks: [], months: [], prices: [{ month, amount: g.price, given: db.today }] }
+      const l: BookLine = { id, project: null, co, product, name: g.name, note: '', kind: g.kind, first: month, last: null, over: 1, rev: 1, made: later(), stopped: null, items: g.items, tasks: [], months: [], prices: [{ month, amount: g.price, given: db.today }] }
       db = { ...db, lines: [...db.lines, patched(l, {}, db)] }
     }
     return answer([id])
@@ -86,7 +88,7 @@ beforeEach(() => {
     if (month < db.now) return refusal('A month gone by takes no new line.')
     if (db.lines.some(l => l.id !== of && [l.co, l.product, l.kind, l.note].join() === [old.co, old.product, old.kind, old.note].join() && l.first > (old.last ?? old.first))) return refusal(`${old.name} was sold again already, from Dec 2026.`)
     if (old.rev !== rev) return refusal(`Mei changed ${old.name} since you opened it.`)
-    const made = { ...againFrom(old, db.goods.find(g => g.id === old.product)!, month, id, db), rev: 2 }
+    const made = given({ ...againFrom(old, db.goods.find(g => g.id === old.product)!, month, id, db), rev: 2 })
     db = { ...db, lines: [...db.lines.map(l => (l.id === of ? { ...l, rev: rev + 1 } : l)), made] }
     return answer([id, of])
   })
@@ -172,7 +174,7 @@ describe('what was sold', () => {
     // Whose, the days and the invoice: in its tooltip; the whole line leads to its bill, under a hand that moves a little too.
     const link = within(row(PAID)!).getByRole('link', { name: 'Monthly ads' })
     expect(link.getAttribute('draggable')).toBe('false')
-    expect([link.title, link.getAttribute('href')]).toEqual(['Monthly ads, Carres\nDealers · since Oct 2026\nRM 2,400 · Paid 10 Dec · HV-INV-202612-0102', '/marketing/billing?co=CAR'])
+    expect([link.title, link.getAttribute('href')]).toEqual(['Monthly ads, Carres\nDealers · since Oct 2026\nRM 2,400 · Paid 10 Dec · HV-INV-202612-0102', `/marketing/billing?co=CAR&line=${PAID}`])
     // The month in figures, as Billing has it.
     expect(card('Dec 2026')?.textContent).toMatch(/^DecemberRM33,000/)
   })
@@ -184,7 +186,7 @@ describe('what was sold', () => {
     expect([card('Running'), card('Stopped'), group('Recurring')?.[0]]).toEqual([null, null, 'RM 21,000'])
     expect(row(OPEN)?.textContent).toBe('Monthly adsKelana Jaya · new in NovRM 1,900Paid')
     expect(row(PARTS)?.textContent).toBe('Outlet openingPuchong · 1 of 3RM 1,600Paid')
-    expect(within(row(PAID)!).getByRole('link').getAttribute('href')).toBe('/marketing/billing?co=CAR&m=2026-11')
+    expect(within(row(PAID)!).getByRole('link').getAttribute('href')).toBe(`/marketing/billing?co=CAR&m=2026-11&line=${PAID}`)
     await press(button('This month'))
     expect([at(), stack.length]).toEqual([`${HOME}?tab=sold`, 1])
   })
@@ -401,7 +403,7 @@ describe('stopped, cancelled, sold again', () => {
     expect(again().title).toBe('Sell again from Dec: RM 3,600')
     // A right click says the same, and leads to its last month.
     await act(async () => { fireEvent.contextMenu(row(ENDED)!, { clientX: 5, clientY: 5 }) })
-    expect(screen.getAllByRole('menuitem').map(m => [m.textContent, m.getAttribute('href')])).toEqual([['Sell again from DecRM 3,600', null], ['Open in Billing', '/marketing/billing?co=DC&m=2026-11']])
+    expect(screen.getAllByRole('menuitem').map(m => [m.textContent, m.getAttribute('href')])).toEqual([['Sell again from DecRM 3,600', null], ['Open in Billing', `/marketing/billing?co=DC&m=2026-11&line=${ENDED}`]])
     await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }) })
     const el = again()
     await act(async () => { fireEvent.click(el, { detail: 1 }); fireEvent.click(el, { detail: 2 }) })

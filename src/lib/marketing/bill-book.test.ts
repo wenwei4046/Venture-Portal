@@ -13,7 +13,7 @@ const NOW = '2026-12', TODAY = '2026-12-24'
 const span = { today: TODAY, now: NOW, from: '2026-07', to: '2027-12', closed: [] as string[] }
 const line = (over: Partial<BookLine> = {}): BookLine => {
   const l: BookLine = {
-    id: 'l1', project: null, co: 'car', product: 'ads', name: 'Monthly ads', note: '', kind: 'recurring', first: '2026-10', last: null, over: 1, rev: 1, items: [], tasks: [], months: [],
+    id: 'l1', project: null, co: 'car', product: 'ads', name: 'Monthly ads', note: '', kind: 'recurring', first: '2026-10', last: null, over: 1, rev: 1, made: 0, stopped: null, items: [], tasks: [], months: [],
     prices: [{ month: '2026-10', amount: 1900, given: '2026-10-01' }], ...over,
   }
   return over.months ? l : patched(l, {}, span)

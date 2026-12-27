@@ -20,8 +20,8 @@ export function MonthNav({ month, now, from, to, left, turn, phone }: { month: s
   )
 }
 
-/** The month in one figure — against the month before it, or so far —, what it is made of, and the months around it. */
-export default function Month({ month, of, sum, turn }: { month: string; of: string; sum: MonthSum; turn: (month: string) => void }) {
+/** The month in one figure — against the month before it, or so far —, what it is made of, and the months around it. `own`: what Finance billed of it by hand, beside it and no part of it. */
+export default function Month({ month, of, sum, own = 0, turn }: { month: string; of: string; sum: MonthSum; own?: number; turn: (month: string) => void }) {
   const top = Math.max(1, ...sum.bars.map(x => x.rec + x.one))
   const tip = sum.soon ? `What is already sold for ${monthName(month)}` : sum.before === null ? undefined : `${monthName(plus(month, -1))}: ${rm(sum.before)}`
   const total = fig(sum.total)
@@ -37,6 +37,7 @@ export default function Month({ month, of, sum, turn }: { month: string; of: str
       <div className={b.keys}>
         <p><i className={`${b.key} ${b.rec}`} aria-hidden="true" /><span>Recurring</span><b>{rm(sum.rec)}</b></p>
         <p><i className={`${b.key} ${b.one}`} aria-hidden="true" /><span>One-time</span><b>{rm(sum.one)}</b></p>
+        {own ? <p className={b.apart}><i className={`${b.key} ${b.none}`} aria-hidden="true" /><span>Finance’s own invoices</span><b>{rm(own)}</b></p> : null}
       </div>
       <div className={b.chart} role="group" aria-label="Month by month">
         {sum.bars.map(x => {

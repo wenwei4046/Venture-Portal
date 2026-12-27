@@ -3,13 +3,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import Link from 'next/link'
 import {
-  cancelOn, fig, invoiceOf, lastSent, leftOf, monthNear, openOn, priceAt, priceOpen, rm, saysOf, subOf, termOf, typedPrice, type BookGood, type BookLine, type LinePatch,
+  cancelOn, fig, invoiceOf, lastSent, monthNear, openOn, priceAt, priceOpen, rm, saysOf, subOf, termOf, typedPrice, type BookGood, type BookLine, type LinePatch,
   type OnMonth, type Span,
 } from '@/lib/marketing/bill-book'
+import type { TieTask } from '@/lib/marketing/bill-ties'
 import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Sign, STANDS } from './parts'
+import Tasks from './Tasks'
 import b from './billing.module.css'
 
 export interface LineDoes {
@@ -17,6 +19,8 @@ export interface LineDoes {
   settle: () => void
   cut: (line: BookLine, month: string) => void
   back: (line: BookLine, month: string) => void
+  /** A task that exists is for this line, or no longer. */
+  tie: (line: BookLine, task: TieTask, on: boolean) => void
 }
 const stop = (e: MouseEvent) => e.stopPropagation()
 /** A pointer that hovers has keys beside it: the price is ready to be typed. */
@@ -126,7 +130,7 @@ export default function Line({ on, month, open, fresh, unsaved, good, co, does, 
           ) : null}
           {line.over > 1 && cell.amount !== null ? <span className={b.each}>{rm(cell.amount)} {asks ? 'this month' : `of ${fig(full ?? 0)}`}</span> : null}
           <span className={b.acts}>
-            {does && !line.project ? <Tasks line={line} co={co} /> : null}
+            {does && !line.project ? <Tasks line={line} co={co} tie={does.tie} /> : null}
             {does && cell.is === 'sub' && cell.bill && !cell.bill.no ? (
               <button type="button" className={f.round} title="Take it back" aria-label="Take it back" onClick={() => does.back(line, month)}><Icon name="back" /></button>
             ) : null}
@@ -137,36 +141,5 @@ export default function Line({ on, month, open, fresh, unsaved, good, co, does, 
         </div>
       ) : null}
     </div>
-  )
-}
-
-/** Start the tasks: New Task with the product's workflows, for this company. Those made for the line already are listed first; what none of them
- * covers yet is started after them. */
-function Tasks({ line, co }: { line: BookLine; co: string }) {
-  const { choose } = useDrop()
-  const flows = line.items.filter(i => i.flow)
-  if (!flows.length) return null
-  const href = `/marketing/new?sub=${encodeURIComponent(co)}&sold=${line.id}`
-  const waits = !flows.some(i => i.saved)
-  const left = leftOf(line)
-  const some = line.tasks.some(t => t.covers && flows.some(i => i.flow === t.flow))
-  const says = waits ? `Save ${flows.length > 1 ? 'its workflows' : flows[0].name} in Builder first` : line.tasks.length ? `Tasks: ${line.tasks.length}` : 'Start the tasks'
-  if (!line.tasks.length && !waits) return <Link className={f.round} href={href} title={says} aria-label={says}><Icon name="task" /></Link>
-  return (
-    <button
-      type="button" className={f.round} title={says} aria-label={says} aria-disabled={waits && !line.tasks.length ? true : undefined} aria-haspopup={line.tasks.length ? 'menu' : undefined}
-      onClick={e => {
-        if (!line.tasks.length) return
-        choose(e, {
-          label: 'Tasks', end: true,
-          items: [
-            ...line.tasks.map(t => ({ name: t.name, note: t.done ? 'Done' : t.code, icon: 'task' as const, href: `/marketing/projects/${encodeURIComponent(t.code)}`, v: t.id })),
-            ...(left ? [{ name: some ? 'Start the rest' : 'Start again', icon: 'plus' as const, gap: true, href }] : []),
-          ],
-        })
-      }}
-    >
-      <Icon name="task" />{line.tasks.length ? <i aria-hidden="true" /> : null}
-    </button>
   )
 }
