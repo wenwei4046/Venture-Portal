@@ -1,5 +1,5 @@
 import type { MemberBand, QuoteResult } from "./types";
-import { penaltyCovers } from "@/lib/commission/penalty-edge";
+import { judgedMargin, penaltyCovers } from "@/lib/commission/penalty-edge";
 
 /**
  * A quote at one selling price, worked out ONE way (2026-10-14). The server's
@@ -11,7 +11,7 @@ import { penaltyCovers } from "@/lib/commission/penalty-edge";
  * costs or how that is made up: it is handed one total, in sen.
  */
 
-/** Decimal money enters the engine as integer cents; tier comparisons use unrounded ratios. */
+/** Decimal money enters the engine as integer cents; a penalty reads the margin to one decimal (`penaltyCovers`), an incentive unrounded. */
 export function cents(raw: string): number | null {
   if (!/^\d+(?:\.\d{1,2})?$/.test(raw.trim())) return null;
   const [whole, fraction = ""] = raw.trim().split(".");
@@ -26,7 +26,8 @@ export function bandFor(margin: number | null, bands: readonly MemberBand[]) {
     .filter((b) => b.kind === "penalty" && penaltyCovers(margin, b.threshold, 100))
     .sort((a, b) => (a.multiplier ?? 1) - (b.multiplier ?? 1))[0];
   const cleared = bands
-    .filter((b) => b.kind !== "penalty" && margin + 1e-10 >= b.threshold)
+    // A reference is read as the penalty beside it is, to one decimal; an incentive on the margin as it is.
+    .filter((b) => b.kind !== "penalty" && (b.kind === "reference" ? judgedMargin(margin, 100) : margin) + 1e-10 >= b.threshold)
     .sort((a, b) => b.threshold - a.threshold)[0];
   if (penalty)
     return {
