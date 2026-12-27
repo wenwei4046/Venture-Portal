@@ -41,7 +41,7 @@ const KIND_ICONS: Record<PostKind, IconName> = { reel: 'video', video: 'video', 
 const NO_FANS = 'Meta says how many follow today, not how many came in these days'
 
 export default function SocialMedia({ social, post, onAgain, ...page }: SocialProps) {
-  const { asked, shown, busy, pick, again, gone } = useDays(page, { onAgain: past => onAgain({ past }) })
+  const { asked, shown, busy, failed, pick, again, gone } = useDays(page, { onAgain: past => onAgain({ past }) })
   const [view, setView] = useState<View>('look')
   const [brand, setBrand] = useState('')
   const [net, setNet] = useState<Net | ''>('')
@@ -67,7 +67,7 @@ export default function SocialMedia({ social, post, onAgain, ...page }: SocialPr
     <MvPage
       title="Social Media Performance"
       short="Social Media"
-      tools={<><DaysTools days={asked} today={page.today} first={page.first} read={page.read} busy={busy} onPick={pick} onAgain={again} barOnly />{search(s.find)}{views(s.barOnly)}</>}
+      tools={<><DaysTools days={asked} today={page.today} first={page.first} read={page.read} busy={busy} failed={failed} onPick={pick} onAgain={again} barOnly />{search(s.find)}{views(s.barOnly)}</>}
     >
       <div className={busy ? s.busy : undefined} aria-busy={busy || undefined}>
         <div className={s.soPhone}>

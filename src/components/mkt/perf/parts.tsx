@@ -18,12 +18,14 @@ import s from './perf.module.css'
 // What the four pages of Performance have alike (Marketing View v2, note 13).
 
 /** The bar's own: the days, and when the numbers were read — pressed, they are read again. */
-export function DaysTools({ days, today, first, read, busy, onPick, onAgain, barOnly }: {
+export function DaysTools({ days, today, first, read, busy, failed, onPick, onAgain, barOnly }: {
   days: Days
   today: string
   first: string
   read: Promise<ReadMark>
   busy: boolean
+  /** They could not be read again: what stands is of the hour it says. */
+  failed: boolean
   onPick: (d: Days) => void
   /** Whether Meta left something out: what is over is then asked for too. */
   onAgain: (missing: boolean) => void
@@ -33,6 +35,7 @@ export function DaysTools({ days, today, first, read, busy, onPick, onAgain, bar
   return (
     <>
       <span className={barOnly ? s.barOnly : undefined}><RangePick days={days} today={today} first={first} onPick={onPick} /></span>
+      {failed ? <span className={s.pfNot} role="status">Could not be read again</span> : null}
       <Suspense fallback={<button type="button" className={s.pfFresh} aria-label="Reading" disabled><Icon name="again" /><span>…</span></button>}><Fresh read={read} today={today} busy={busy} onAgain={onAgain} /></Suspense>
     </>
   )

@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, use, useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { Suspense, use, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useEscape } from '@/components/hrv/overlay'
@@ -21,7 +21,7 @@ import MvPage from '../frame/Page'
 import f from '../frame/frame.module.css'
 import { BedSide, canDraw, SofaPlan } from './Drawings'
 import { Ask, DaysTools, Gone, Mini, Moved, Shot, Wait } from './parts'
-import { carryDays, keptDays, type ReadMark } from './useDays'
+import { carryDays, keptDays, useReadAgain, type ReadMark } from './useDays'
 import s from './perf.module.css'
 
 // Performance › Products (Marketing View v2, 2026-12-27 — note 13): which brand, then its best seller, its best component, who
@@ -120,7 +120,7 @@ function Sold({ brand, g, first, today, read, onAgain, asked, asks, open }: { br
   const [tab, setTab] = useState<Tab>(asks)
   const [picked, setPicked] = useState<number | null>(null)
   const [deep, setDeep] = useState(false)
-  const [busy, start] = useTransition()
+  const again = useReadAgain(read)
   useEffect(() => {
     // The days chosen on the page before, where the address says none.
     const kept = asked ? null : keptDays(today, first)
@@ -168,7 +168,7 @@ function Sold({ brand, g, first, today, read, onAgain, asked, asks, open }: { br
     </button>
   )
   return (
-    <MvPage {...bar(brand, open)} tools={<DaysTools days={days} today={today} first={first} read={read} busy={busy} onPick={pick} onAgain={() => start(onAgain)} />}>
+    <MvPage {...bar(brand, open)} tools={<DaysTools days={days} today={today} first={first} read={read} busy={again.busy} failed={again.failed} onPick={pick} onAgain={() => again.ask(onAgain)} />}>
       <div className={s.pfHere}>
         {g.own ? (
           <button type="button" className={s.pfChip} title="Where it was sold" aria-haspopup="listbox" onClick={e => choose(e, { label: 'Where it was sold', now: here.v, items: placed.map(p => ({ v: p.v, name: p.name, note: count(ordersIn(g, days, p.at).length) })), pick: v => setPlace(placed.find(p => p.v === v)?.at ?? 'all') })}>

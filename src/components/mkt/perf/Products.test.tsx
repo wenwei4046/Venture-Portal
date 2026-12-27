@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Goods, GoodsOrder } from '@/lib/marketing/goods'
+import { WithLink } from '@/test/next-link'
 import { DropHost } from '../frame/Drop'
 import Products, { type ProductsProps } from './Products'
 
@@ -58,6 +59,15 @@ describe('when it was read', () => {
     await press(button)
     expect(again).toHaveBeenCalledOnce()
     expect(tiles()).toHaveLength(4)
+  })
+  // His point 10, 27 Dec 2026: while the database did not answer, no link moved.
+  it('holds no link back while it waits', async () => {
+    window.history.replaceState(null, '', '/marketing/performance/products?brand=2990')
+    const slow = () => new Promise<void>(() => undefined)
+    await act(async () => { render(<WithLink to="/marketing/performance"><DropHost><Products goods={Promise.resolve(BOTH)} today={TODAY} read={Promise.resolve({ at: 0, missing: false })} onAgain={slow} /></DropHost></WithLink>) })
+    await press(screen.getByTitle('Read the numbers again'))
+    await press(screen.getByRole('button', { name: 'Another page' }))
+    expect(screen.getByLabelText('Address')).toHaveTextContent('/marketing/performance')
   })
 })
 

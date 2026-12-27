@@ -51,7 +51,7 @@ function goTo(patch: Record<string, string>, step = false) {
 }
 
 export default function Ads({ outlets, ads, ad, cols: kept, onAgain, ...page }: AdsProps) {
-  const { asked, shown, busy, pick, again, gone } = useDays(page, { onAgain: past => onAgain({ posts: false, past }) })
+  const { asked, shown, busy, failed, pick, again, gone } = useDays(page, { onAgain: past => onAgain({ posts: false, past }) })
   const at = useSearchParams()
   /** An outlet's id, `all`, or none — which is all of them, and on a narrow page the list to choose from. */
   const opened = at.get('outlet') ?? ''
@@ -103,7 +103,7 @@ export default function Ads({ outlets, ads, ad, cols: kept, onAgain, ...page }: 
       title="Ads Performance"
       tools={(
         <>
-          <DaysTools days={asked} today={page.today} first={page.first} read={page.read} busy={busy} onPick={pick} onAgain={again} barOnly />
+          <DaysTools days={asked} today={page.today} first={page.first} read={page.read} busy={busy} failed={failed} onPick={pick} onAgain={again} barOnly />
           {field(`${p.find}${view === 'list' ? ` ${s.findWide}` : ''}`)}
           <div className={`${f.seg} ${p.barOnly}`} role="group" aria-label="View">
             <i className={f.thumb} style={{ transform: `translateX(${VIEWS.findIndex(x => x.v === view) * 40}px)` }} aria-hidden="true" />

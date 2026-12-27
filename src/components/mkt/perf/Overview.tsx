@@ -36,7 +36,7 @@ export interface OverviewProps extends PageDays {
 }
 
 export default function Overview({ outlets, ads, social, products, near, onAgain, ...page }: OverviewProps) {
-  const { asked, shown, busy, pick, again, gone } = useDays(page, { near, onAgain: past => onAgain({ posts: !!social, past }) })
+  const { asked, shown, busy, failed, pick, again, gone } = useDays(page, { near, onAgain: past => onAgain({ posts: !!social, past }) })
   const [brand, setBrand] = useState('')
   const at = { days: shown, today: page.today, first: page.first, brand }
   const to = (path: string, more = '') => `/marketing/performance/${path}?days=${daysWord(shown)}${more}`
@@ -44,7 +44,7 @@ export default function Overview({ outlets, ads, social, products, near, onAgain
     <MvPage
       title="Performance Overview"
       short="Overview"
-      tools={<DaysTools days={asked} today={page.today} first={page.first} read={page.read} busy={busy} onPick={pick} onAgain={again} />}
+      tools={<DaysTools days={asked} today={page.today} first={page.first} read={page.read} busy={busy} failed={failed} onPick={pick} onAgain={again} />}
     >
       <div className={busy ? s.busy : undefined} aria-busy={busy || undefined}>
         <Suspense fallback={<><div className={s.pfHere}><span className={s.pfChip}><Icon name="all" /><b>All brands</b><Icon name="pick" /></span></div><div className={f.sheet}><Wait tall={388} /></div></>}>

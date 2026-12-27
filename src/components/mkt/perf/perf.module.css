@@ -7,6 +7,7 @@
 .pfFresh { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 28px; margin-right: 4px; padding: 0 10px; border-radius: 14px; font-size: var(--mv-s); white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .pfFresh:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .05); }
 .pfFresh svg { width: 13px; height: 13px; }
+.pfNot { flex: none; font-size: var(--mv-s); font-weight: 550; white-space: nowrap; color: var(--mv-wait); }
 .pfTurn { animation: pfTurn .7s cubic-bezier(.4, 0, .2, 1); }
 @keyframes pfTurn { from { transform: rotate(-360deg); } }
 @media (prefers-reduced-motion: reduce) { .pfTurn { animation: none; } }
@@ -213,7 +214,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 @keyframes pfFade { from { opacity: 0; } }
 @container mv (max-width: 760px) { .pfHalf, .pfThird, .pfTrio { grid-column: span 12; } }
 @container mv (max-width: 640px) {
-  .pfFresh { display: none; }
+  .pfFresh, .pfNot { display: none; }
 
   .pfHere { gap: 6px; }
   .pfChipAsk { font-size: 13px; }
@@ -393,7 +394,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
   .soBy :is(th, td):nth-child(1) { width: 18%; }
 }
 @container mv (max-width: 980px) {
-  .pfFresh { display: none; }
+  .pfFresh, .pfNot { display: none; }
   .soTop { padding: 9px 10px 10px; }
   .soTop > small { display: block; min-height: 32px; }
   .soTop > small > span { display: block; }

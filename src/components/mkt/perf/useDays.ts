@@ -27,6 +27,30 @@ export interface PageDays {
   gone: string | null
 }
 
+/** Meta's longest wait is fifteen seconds (performance-server.ts); the database's has no end of its own. */
+const AGAIN_MS = 20_000
+/**
+ * *Read again*, outside any transition: React holds every link back while an action that is awaited inside one has not answered
+ * (27 Dec 2026, the user: "Social Media 回 Overview 时各冻住一次" — the database stood still for a minute and a half). The page that comes
+ * with the answer has a `read` of its own: until then this is `busy`. Refused, or over its time, it has `failed` and what was
+ * there stands; a late answer still takes its place.
+ */
+export function useReadAgain(read: Promise<ReadMark>): { busy: boolean; failed: boolean; ask: (again: () => Promise<void>) => void } {
+  const [asked, setAsked] = useState<{ of: Promise<ReadMark>; over: boolean } | null>(null)
+  const over = asked?.of === read ? asked.over : null
+  const busy = over === false
+  useEffect(() => {
+    if (!busy) return
+    const end = window.setTimeout(() => setAsked({ of: read, over: true }), AGAIN_MS)
+    return () => window.clearTimeout(end)
+  }, [busy, read])
+  const ask = (again: () => Promise<void>) => {
+    setAsked({ of: read, over: false })
+    again().catch(() => setAsked(now => (now?.of === read ? { of: read, over: true } : now)))
+  }
+  return { busy, failed: over === true, ask }
+}
+
 const kept = () => daysKept(new RegExp(`(?:^|; )${MKT_DAYS_COOKIE}=([^;]*)`).exec(document.cookie)?.[1])
 
 /** The days chosen here go along to the next page of Performance; the address says them, with whatever else it says. */
@@ -49,7 +73,7 @@ export const keptDays = (today: string, first: string): Days | null => {
  * could be read from further back. `onAgain` has Meta asked anew and answers with the page; `past`: for what is over too — the
  * days looked at are, or something of them was not given.
  */
-export function useDays({ days, today, first, span, gone }: PageDays, { near, onAgain }: { near?: string | null; onAgain: (past: boolean) => Promise<void> }) {
+export function useDays({ days, today, first, span, read, gone }: PageDays, { near, onAgain }: { near?: string | null; onAgain: (past: boolean) => Promise<void> }) {
   const router = useRouter()
   const [at, setAt] = useState({ asked: days, was: days, own: false })
   // Another address of this same page — Back, or a link to other days: those.
@@ -58,7 +82,8 @@ export function useDays({ days, today, first, span, gone }: PageDays, { near, on
     setSent(daysWord(days))
     setAt({ asked: days, was: days, own: false })
   }
-  const [busy, start] = useTransition()
+  const [going, start] = useTransition()
+  const reading = useReadAgain(read)
   const has = (d: Days) => {
     const need = needOf(d, today, first)
     return need.from >= span.from && need.to <= span.to && (!near || d.from >= near)
@@ -76,6 +101,6 @@ export function useDays({ days, today, first, span, gone }: PageDays, { near, on
     // Once, as the page opens: the days chosen on the page before.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const again = (missing: boolean) => start(() => onAgain(missing || at.asked.to < addMonths(today, 0)))
-  return { asked: at.asked, shown: has(at.asked) ? at.asked : at.was, busy, pick, again, gone: at.own ? null : gone }
+  const again = (missing: boolean) => reading.ask(() => onAgain(missing || at.asked.to < addMonths(today, 0)))
+  return { asked: at.asked, shown: has(at.asked) ? at.asked : at.was, busy: going || reading.busy, failed: reading.failed, pick, again, gone: at.own ? null : gone }
 }

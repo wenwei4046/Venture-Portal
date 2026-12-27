@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Net, PostOn, Social, SocialGap, SocialPost } from '@/lib/marketing/social'
+import { WithLink } from '@/test/next-link'
 import { DropHost } from '../frame/Drop'
 import SocialMedia, { type SocialProps } from './SocialMedia'
 
@@ -199,6 +200,62 @@ describe('when it was read', () => {
     expect(within(screen.getAllByRole('row').find(r => r.textContent?.startsWith('Facebook')) as HTMLElement).getAllByRole('cell').at(-1)).toHaveTextContent('8 Dec')
     await press(screen.getByRole('button', { name: /Read the numbers again/ }))
     expect(again).toHaveBeenLastCalledWith({ past: true })
+  })
+})
+
+// His point 10, 27 Dec 2026: the database stood still, and the page with it — no link moved until *Read again* had its answer.
+describe('read again, while the database does not answer', () => {
+  const props = (over: Partial<SocialProps> = {}): SocialProps => ({ days: { from: '2026-12-01', to: TODAY }, today: TODAY, first: '2026-07-01', span: { from: '2026-10-01', to: TODAY }, gone: null, read: Promise.resolve({ at: READ, missing: false }), onAgain: again, post: '', social: Promise.resolve(SOCIAL), ...over })
+  const page = (p: SocialProps) => <WithLink to="/marketing/performance"><DropHost><SocialMedia {...p} /></DropHost></WithLink>
+  const button = () => screen.getByTitle<HTMLButtonElement>('Read the numbers again')
+  const open = async () => {
+    window.history.replaceState(null, '', '/marketing/performance/social')
+    const drawn = await act(async () => render(page(props())))
+    return (over: Partial<SocialProps>) => act(async () => { drawn.rerender(page(props(over))) })
+  }
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) })
+  afterEach(() => { vi.useRealTimers() })
+  const never = () => { again.mockImplementationOnce(() => new Promise(() => undefined)) }
+  const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+  it('a link pressed meanwhile moves at once', async () => {
+    never()
+    await open()
+    await press(button())
+    expect(button()).toBeDisabled()
+    await press(screen.getByRole('button', { name: 'Another page' }))
+    expect(screen.getByLabelText('Address')).toHaveTextContent('/marketing/performance')
+  })
+  it('has an end: it is said, what was there stands, and it can be pressed again', async () => {
+    never()
+    const arrive = await open()
+    await press(button())
+    await later(19_900)
+    expect(screen.queryByText('Could not be read again')).toBeNull()
+    await later(200)
+    expect(screen.getByRole('status')).toHaveTextContent('Could not be read again')
+    expect([tiles()[0].querySelector('b')?.textContent, button().disabled]).toEqual(['1,200', false])
+    // The answer comes after all: its numbers take the place, and nothing is said any more.
+    await arrive({ read: Promise.resolve({ at: READ + 60_000, missing: false }), social: Promise.resolve({ ...SOCIAL, posts: POSTS.slice(0, 1) }) })
+    expect(screen.queryByText('Could not be read again')).toBeNull()
+    expect(tiles()[0].querySelector('b')).toHaveTextContent('100')
+  })
+  it('is under way until the page with the new numbers is in, not only until it was answered', async () => {
+    const arrive = await open()
+    await press(button())
+    await later(1_000)
+    expect(button()).toBeDisabled()
+    await arrive({ read: Promise.resolve({ at: READ + 60_000, missing: false }), social: Promise.resolve(SOCIAL) })
+    expect(button()).toBeEnabled()
+    await later(30_000)
+    expect(screen.queryByText('Could not be read again')).toBeNull()
+  })
+  it('refused, it says so at once and the page stays', async () => {
+    again.mockRejectedValueOnce(new Error('no answer'))
+    await open()
+    await press(button())
+    expect(screen.getByRole('status')).toHaveTextContent('Could not be read again')
+    expect(tiles()[0].querySelector('b')).toHaveTextContent('1,200')
   })
 })
 
