@@ -93,7 +93,7 @@ describe("Marketing's shell", () => {
     expect([lit('/marketing/calendar'), lit('/marketing/library', 'co=CAR'), lit('/marketing/tracking'), lit('/marketing/replace'), lit('/marketing/billing'), lit('/marketing/pool', 'view=pnl'), lit('/claims')])
       .toEqual(['calendar', 'library', 'tracking', 'tracking', 'billing', 'pool', 'claims'])
     // Product (2026-12-27, note 15) is no part of the Builder's products: an address apart.
-    expect([lit('/marketing/product', 'brand=2990&model=2392'), lit('/marketing/products', 'p=x'), mktFramedPage('/marketing/product'), mktFramedPage('/marketing/products')]).toEqual(['product', 'builder', true, false])
+    expect([lit('/marketing/product', 'brand=2990&model=2392'), lit('/marketing/products', 'p=x'), mktFramedPage('/marketing/product'), mktFramedPage('/marketing/products'), mktFramedPage('/marketing/producty')]).toEqual(['product', 'builder', true, true, false])
     expect([lit('/marketing/ideas'), lit('/it-support'), lit('/admin/rooms')]).toEqual([null, null, null])
   })
 
