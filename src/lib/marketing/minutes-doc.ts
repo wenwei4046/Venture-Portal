@@ -317,14 +317,27 @@ function cut(was: string, now: string): Cut {
 }
 /** A word, a blank, a letter of Chinese. */
 const WORDS = /[^\s\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]+|[\s\S]/g
-/** So many words that stand as they were are no accident: what is changed on each side of them is two places. */
+/** So many words that stand as they were are no accident: what is changed on each side of them is two places. Where words were only put
+ * in, or only taken out, each one that stands is enough. */
 const RUN = 3
 const weight = (l: readonly string[]) => l.reduce((n, x) => n + (LETTER.test(x) ? 1 : x.trim() ? .5 : 0), 0)
+/** Put in, or taken out, at more than one place alike ("two mine Sell": before the blank, or behind it): the last of them between words, as
+ * `cut` has it, so that the same thing done by both is at the same place. */
+function slid(was: string, c: Cut, until: number): Cut {
+  let [best, x] = [c, c]
+  while ((!x.put || x.from === x.to) && x.to < until && was[x.to] === (x.put || was.slice(x.from, x.to))[0]) {
+    x = { from: x.from + 1, to: x.to + 1, put: x.put.slice(1) + x.put.slice(0, 1) }
+    const it = x.put || was.slice(x.from, x.to)
+    const [before, after] = [was[x.from - 1], was[x.to]]
+    if (!joined(before, it[0]) && !joined(it[it.length - 1], after) && !joined(before, after)) best = x
+  }
+  return best
+}
 /** Every place a text was changed at. */
 function cuts(was: string, now: string): Cut[] {
   const one = cut(was, now)
   const [a, b] = [was.slice(one.from, one.to), one.put].map(x => x.match(WORDS) ?? [])
-  if (weight(a) < RUN || weight(b) < RUN || a.length * b.length > 2e7) return [one]
+  if (!weight(a) || !weight(b) || a.length * b.length > 2e7) return [one]
   // By word: how many of both are the same from there on.
   const w = b.length + 1
   const same = new Uint16Array((a.length + 1) * w)
@@ -338,15 +351,18 @@ function cuts(was: string, now: string): Cut[] {
     i++
     j++
   }
+  const heavy = (r: { a: number; n: number }) => weight(a.slice(r.a, r.a + r.n))
+  const kept = runs.reduce((n, r) => n + heavy(r), 0)
+  const least = kept === weight(a) || kept === weight(b) ? .5 : RUN
   const out: Cut[] = []
   let [i, j, at] = [0, 0, one.from]
-  for (const r of [...runs.filter(r => weight(a.slice(r.a, r.a + r.n)) >= RUN), { a: a.length, b: b.length, n: 0 }]) {
+  for (const r of [...runs.filter(r => heavy(r) >= least), { a: a.length, b: b.length, n: 0 }]) {
     const [old, put] = [a.slice(i, r.a).join(''), b.slice(j, r.b).join('')]
     if (old !== put) { const c = cut(old, put); out.push({ from: at + c.from, to: at + c.to, put: c.put }) }
     at += old.length + a.slice(r.a, r.a + r.n).join('').length
     ;[i, j] = [r.a + r.n, r.b + r.n]
   }
-  return out
+  return out.map((c, n) => slid(was, c, out[n + 1]?.from ?? was.length))
 }
 /** Every word of the one stands in the other as it is: one's own, kept a moment ago, come back before or behind what was typed since. */
 const inWords = (x: string) => `\n${(x.match(WORDS) ?? []).filter(w => w.trim()).join('\n')}\n`
@@ -427,15 +443,15 @@ export function rebase(parts: readonly MinPart[], mine: MinFields, was: MinField
   }
 }
 
-/** A save nobody answered, once the minutes are read again: what of it stands there as it was sent (`sent`) had arrived, so that is what the
- * rest was typed over; the other parts were typed over what was known before. */
+/** A save nobody answered, once the minutes are read again: what of it stands there (`sent`) had arrived — whatever somebody else has put on
+ * top of it since: put there once more, it would change nothing —, so that is what the rest was typed over; the other parts were typed
+ * over what was known before. */
 export function arrived(parts: readonly MinPart[], was: MinFields, sent: MinFields, there: MinFields): MinFields {
-  const of = <T,>(a: T, b: T, c: T, eq: (x: T, y: T) => boolean): T => (eq(b, c) ? b : a)
-  const plain = <T,>(x: T, y: T) => x === y
+  const put = rebase(parts, sent, was, there)
   return {
-    title: of(was.title, sent.title, there.title, (x, y) => words(x) === words(y)), on: of(was.on, sent.on, there.on, plain), writer: of(was.writer, sent.writer, there.writer, plain),
-    people: of(was.people, sent.people, there.people, (x, y) => set(x) === set(y)), to: of(was.to, sent.to, there.to, samePic),
-    vals: Object.fromEntries(parts.filter(p => p.t !== 'sign').map(p => { const b = blank(p); return [p.k, of(was.vals[p.k] ?? b, sent.vals[p.k] ?? b, there.vals[p.k] ?? b, (x, y) => same(p, x, y))] })),
+    title: words(put.title) === words(there.title) ? sent.title : was.title, on: put.on === there.on ? sent.on : was.on, writer: put.writer === there.writer ? sent.writer : was.writer,
+    people: set(put.people) === set(there.people) ? sent.people : was.people, to: samePic(put.to, there.to) ? sent.to : was.to,
+    vals: Object.fromEntries(parts.filter(p => p.t !== 'sign').map(p => { const b = blank(p); return [p.k, (same(p, put.vals[p.k] ?? b, there.vals[p.k] ?? b) ? sent : was).vals[p.k] ?? b] })),
   }
 }
 
