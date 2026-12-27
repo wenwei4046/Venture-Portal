@@ -153,7 +153,9 @@ describe("Marketing's shell", () => {
     expect(say('MEI published 2392', 'Series Signature → Beyond · RM 2,990 → 3,990', 'published', 'mkt_product')).toEqual({ who: 'Mei', did: 'published 2392', what: 'Series Signature → Beyond · RM 2,990 → 3,990', icon: 'sofa', tone: 'done' })
     expect(mktNoticesFromRow([{ id: 'n', title: 'MEI published 2392', body: 'Beyond · RM 3,990', ref: '2990:x', refKind: 'mkt_product', at: '', read: false, data: { type: 'published' } }])[0].refKind).toBe('mkt_product')
     expect(say('⏰ First draft is 11d overdue', 'TSK-2990-2612-001 · The Conts Sales Kit Design', 'overdue')).toEqual({ who: null, did: 'First draft is 11d overdue', what: 'The Conts Sales Kit Design', icon: 'late', tone: 'late' })
-    expect(say('🏁 Done: Raya visual', 'TSK-CAR-2612-004 · Raya visual', 'done')).toMatchObject({ who: null, did: 'Done: Raya visual', icon: 'check', tone: 'done' })
+    // Loo, 28 Dec 2026 (B9): "通知里名字写两次." Those already sent carry it in both lines; a new one says it once.
+    for (const title of ['🏁 Done: Raya visual', '🏁 Done']) expect(say(title, 'TSK-CAR-2612-004 · Raya visual', 'done')).toEqual({ who: null, did: 'Done', what: 'Raya visual', icon: 'check', tone: 'done' })
+    expect(say('MEI gave you a sub-task: Thumbnail', 'TSK-CAR-2612-001-S1 · Raya visual', 'subtask')).toMatchObject({ who: 'Mei', did: 'gave you a sub-task: Thumbnail', what: 'Raya visual' })
     expect(say('Changes requested on Design', '"Logo too small"', 'changes')).toMatchObject({ who: null, did: 'Changes requested on Design', what: '"Logo too small"', icon: 'back' })
     expect(say('Your turn: Edit, due 28 Dec', 'TSK-CAR-2612-014 · CNY reels', 'open')).toMatchObject({ who: null, icon: 'task' })
     expect(say('MEI’s claim needs you', 'RM 186.40', null, 'payment_request').icon).toBe('claim')

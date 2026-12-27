@@ -8,7 +8,7 @@ import { forCompany } from '@/lib/marketing/campaign-goods'
 import { leftBehind, type LibFile } from '@/lib/marketing/library'
 import { CAMP_MAX_FILES, campHref, shelfOf, type CampDoc, type CampKit } from '@/lib/marketing/campaigns'
 import { officeToday } from '@/lib/office-time'
-import CoMark from '../frame/CoMark'
+import { CoNamed } from '../frame/CoMark'
 import FormWindow from '../frame/FormWindow'
 import f from '../frame/frame.module.css'
 import w from '../frame/form.module.css'
@@ -185,7 +185,7 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
         <div className={w.cos} role="radiogroup" aria-label="Company">
           {kit.subs.length && !cos.length ? <span className={s.shut}>No campaign can be made for this task’s company</span> : null}
           {cos.map(c => (
-            <button key={c.id} type="button" className={w.co} role="radio" aria-checked={sub === c.id} aria-label={c.name} title={c.name} disabled={!!busy} onClick={() => choose(c.id)}><CoMark co={c} /></button>
+            <button key={c.id} type="button" className={w.co} role="radio" aria-checked={sub === c.id} aria-label={c.name} title={c.name} disabled={!!busy} onClick={() => choose(c.id)}><CoNamed co={c} under /></button>
           ))}
         </div>
         <CampForm

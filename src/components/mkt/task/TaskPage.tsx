@@ -35,7 +35,7 @@ import { NO_CAMPS, useLinks } from '../campaign/useLinks'
 import { openNewMinutes } from '../minutes/open-new'
 import { minList, NO_MINUTES, useMinLinks } from '../minutes/useMinLinks'
 import { useFrame } from '../frame/Bar'
-import CoMark from '../frame/CoMark'
+import { CoNamed } from '../frame/CoMark'
 import DayPick from '../frame/DayPick'
 import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -538,7 +538,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   const paper = (
       <article className={`${t.task}${inside ? ` ${inside.whole ? t.beside : t.inside}` : ''}`} ref={article} data-part={PART_TOP} {...menu}>
         <header className={t.head}>
-          {page.sub ? <CoMark co={page.sub} className={t.logo} /> : null}
+          {page.sub ? <CoNamed co={page.sub} look={t.logo} /> : null}
           {doc.over ? <Link href={doc.over.href} prefetch={false} className={t.over} title={doc.over.name}><Icon name="left" /><span>{doc.over.name}</span></Link> : null}
           <small>{doc.code}</small>
           <State stand={doc.stand} />

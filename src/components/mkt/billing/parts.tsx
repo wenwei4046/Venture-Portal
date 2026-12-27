@@ -1,6 +1,6 @@
 import type { BillStand, BookCo, BookItem } from '@/lib/marketing/bill-book'
 import { flowIcon } from '@/lib/marketing/flow-doc'
-import CoMark from '../frame/CoMark'
+import CoMark, { CoNamed } from '../frame/CoMark'
 import { Icon, type IconName } from '../frame/icons'
 import b from './billing.module.css'
 
@@ -12,3 +12,5 @@ export const STANDS: Record<BillStand, { name: string; icon: IconName }> = {
 export const signOf = (items: readonly BookItem[]): IconName => (items[0] ? flowIcon(items[0].icon, items[0].name) : 'pack')
 export const Sign = ({ items }: { items: readonly BookItem[] }) => <span className={b.icon} aria-hidden="true"><Icon name={signOf(items)} /></span>
 export const Mark = ({ co }: { co: BookCo }) => <CoMark co={co} className={b.logo} />
+/** …on its tab, with its name where the mark does not say it. */
+export const TabMark = ({ co }: { co: BookCo }) => <CoNamed co={co} look={b.logo} under />

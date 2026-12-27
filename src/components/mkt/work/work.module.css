@@ -130,6 +130,7 @@
   .table td:nth-child(1) { grid-area: logo; align-self: center; }
   .table td:nth-child(1) > * { width: 58px; }
   .table td:nth-child(1) > b { font-size: var(--mv-s); }
+  .table td:nth-child(1) > [data-named] > span:last-child { white-space: normal; font-size: 10px; line-height: 11px; }
   .table td:nth-child(3) { grid-area: name; }
   .table td:nth-child(4) { grid-area: who; text-align: right; }
   .table td:nth-child(5) { grid-area: state; }

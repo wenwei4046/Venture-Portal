@@ -49,6 +49,8 @@ const open = async (inside?: React.ReactNode) => {
   await screen.findByRole('radiogroup', { name: 'Company' })
   return view
 }
+/** What stands on each of them to be read: nothing on one whose mark is its name. */
+const written = () => Object.fromEntries(within(at().getByRole('radiogroup', { name: 'Company' })).getAllByRole('radio').map(r => [r.dataset.called, r.textContent]))
 const cos = () => within(at().getByRole('radiogroup', { name: 'Company' })).getAllByRole('radio').map(r => r.dataset.called)
 const stages = () => [...win().querySelectorAll<HTMLInputElement>('[data-name]')].map(x => x.value)
 const write = async (name: string | RegExp, value: string) => { await act(async () => { fireEvent.change(at().getByRole('textbox', { name }), { target: { value } }) }) }
@@ -99,6 +101,8 @@ describe('opened', () => {
   it('from anywhere, with what a page hands to it: its company, the day it is due', async () => {
     await open()
     expect(at().getByRole('radio', { name: 'Carres' })).toBeChecked()
+    // Whose each is can be read, also where its mark is only a drawing (Loo, 28 Dec 2026).
+    expect(written()).toMatchObject({ Carres: '', '2990 Home': '', 'Houzs Century': 'Houzs Century', 'The Conts': 'The Conts' })
     expect(at().getByRole('button', { name: 'Due Thu, 31 Dec' })).toBeInTheDocument()
     expect(document.activeElement).toBe(at().getByRole('textbox', { name: 'Task name' }))
     // Nothing but the search, the workflows, a line to write on: the dots come with something to do.

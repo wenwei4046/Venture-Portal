@@ -11,7 +11,7 @@ import { findWork, sortWork, TAB_OF, type MktMate, type WorkRow, type WorkSort, 
 import { MKT_WORK_COOKIE, viewKept } from '@/lib/marketing-view'
 import { NO_CAMPS } from '../campaign/useLinks'
 import { NO_MINUTES } from '../minutes/useMinLinks'
-import CoMark from '../frame/CoMark'
+import { CoNamed } from '../frame/CoMark'
 import { useDrop, useMenu } from '../frame/Drop'
 import { Icon, type IconName } from '../frame/icons'
 import MvPage from '../frame/Page'
@@ -61,7 +61,7 @@ const leftAt = (): Left | null => {
 const Row = memo(function Row({ r, on, fresh }: { r: WorkRow; on: boolean; fresh: boolean }) {
   return (
     <tr data-row={r.key} data-kind={r.kind} data-on={on || undefined} data-fresh={fresh || undefined}>
-      <td>{r.co ? <CoMark co={r.co} /> : <b className={s.own}>Marketing</b>}</td>
+      <td>{r.co ? <CoNamed co={r.co} under /> : <b className={s.own}>Marketing</b>}</td>
       <td className={s.code}>{r.code}</td>
       <td>
         <span className={s.nameLine}>
@@ -83,7 +83,7 @@ const Row = memo(function Row({ r, on, fresh }: { r: WorkRow; on: boolean; fresh
 const Card = memo(function Card({ r, on, fresh }: { r: WorkRow; on: boolean; fresh: boolean }) {
   return (
     <Link href={r.href} prefetch={false} className={s.card} data-row={r.key} data-on={on || undefined} data-fresh={fresh || undefined}>
-      {r.co ? <CoMark co={r.co} /> : <b className={s.own}>Marketing</b>}
+      {r.co ? <CoNamed co={r.co} /> : <b className={s.own}>Marketing</b>}
       {r.campaigns || r.minutes ? (
         <span className={s.cardMarks}>{r.minutes ? <Mark icon="note" says={r.minutes} /> : null}{r.campaigns ? <Mark icon="ads" says={r.campaigns} /> : null}</span>
       ) : null}

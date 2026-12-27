@@ -75,6 +75,16 @@ describe('one list of everything', () => {
     expect(screen.getByRole('button', { name: 'Card' })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  // Loo, 28 Dec 2026 (B14): three of the group's marks are drawings, and nobody could tell whose a task was.
+  it('says whose each is, in a row and on a card: by a mark that is its name, or a mark and the name', () => {
+    const whose = (name: string) => { const r = row(name); return (r.querySelector('td') ?? r).textContent }
+    const { unmount } = draw()
+    expect(whose(BACKDROP)).toBe('Houzs Century')
+    unmount()
+    draw('card')
+    expect(whose(BACKDROP)).toMatch(/^Houzs Century/)
+  })
+
   it('a head sorts it, once more the other way; the search and the tabs narrow it', async () => {
     draw()
     const dates = screen.getByRole('columnheader', { name: 'Date' })
