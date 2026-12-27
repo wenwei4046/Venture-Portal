@@ -70,8 +70,8 @@ export interface ChatThread {
 export const LOBBY = 'lobby'
 /** A message's words, at most (the database's). */
 export const CHAT_MAX = 1000
-/** An open thread is read again this often while it is in view. */
-export const CHAT_POLL_MS = 15000
+/** An open thread is read again this often while it is in view and the database cannot be heard (components/mkt/shell/pulse.ts). */
+export const CHAT_POLL_MS = 20000
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')

@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { talkCountsFromRow, talkFromRow, type TalkCount, type TalkCounts, type TalkDoc } from '@/lib/marketing/talk'
 import { VIEW_AS_PERSON_MARK } from '@/lib/view-as'
 import { createClient } from '@/lib/supabase/client'
+import { onWord } from '../shell/pulse'
 
 // What comments are read from (Marketing View v2, 2026-12-27 — note 07): the browser, on the person's own session, as the bell's
 // list and the chat are — never a Server Action, nor a page's own read. One store for how many are open on each page: every
@@ -27,14 +28,14 @@ export const onlyLooking = () => typeof document !== 'undefined' && document.coo
 
 // ── How many are open on each page ──
 
-const STALE = 20_000
+const STALE = 60_000
 let counts: TalkCounts = new Map()
 let readAt = 0
 let going: Promise<void> | null = null
 const ears = new Set<() => void>()
 const tell = (next: TalkCounts) => { counts = next; ears.forEach(f => f()) }
 
-/** Read again; within twenty seconds of the last time only when something changed (`now`). */
+/** Read again; within a minute of the last time only when something changed (`now`). */
 export function askCounts(now = false): Promise<void> {
   if (going) return going
   if (!now && Date.now() - readAt < STALE) return Promise.resolve()
@@ -63,12 +64,18 @@ export function countsOf(doc: TalkDoc) {
 }
 
 const back = () => { if (document.visibilityState === 'visible') void askCounts() }
+let deaf: (() => void) | null = null
 function listen(f: () => void) {
-  if (!ears.size) document.addEventListener('visibilitychange', back)
+  if (!ears.size) {
+    document.addEventListener('visibilitychange', back)
+    deaf = onWord(['notice', 'read'], () => void askCounts(true))
+  }
   ears.add(f)
   return () => {
     ears.delete(f)
-    if (!ears.size) document.removeEventListener('visibilitychange', back)
+    if (ears.size) return
+    document.removeEventListener('visibilitychange', back)
+    deaf?.()
   }
 }
 /** One page's: a row is drawn again only when it has some. */

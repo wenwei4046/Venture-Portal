@@ -51,8 +51,6 @@ export interface Host {
   /** Who wrote to this person and was not read yet (calls.ts), but for the lines this device was told already; and off to one. */
   calls?: (told: ReadonlySet<string>) => readonly Call[]
   openCall?: (c: Call) => void
-  /** Ask again whether somebody wrote: now and then, while the person is there. */
-  ask?: () => void
 }
 /** Where they stand, for whoever finds them a place that is not in the way: from the window's right and bottom edge, in px. */
 export interface Standing {
@@ -1589,14 +1587,13 @@ export function createBuddy(host: Host) {
      care: when it is time, see buddy-rules.js. idle: nothing was touched for five minutes. Said once, then quiet until somebody is back.
      chat: now and then, only to a person who is there and wants to hear everything. None of it while a window or a menu is open, while
      something is typed or dragged, while they look after somebody, on a page nobody looks at, or from one that sleeps. */
-  const WAIT = { idle: 300, chat: [600, 1200] as const, look: 5, ask: 60 }
+  const WAIT = { idle: 300, chat: [600, 1200] as const, look: 5 }
   let touched = Date.now(),
     still = touched,
     wrote = 0,
     elsewhere = false,
     nudged = false,
-    joke = 0,
-    asked = Date.now()
+    joke = 0
   const awake = () => crew.filter(b => !b.asleep && here(b))
   ;(['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const).forEach(n =>
     addEventListener(
@@ -1642,10 +1639,6 @@ export function createBuddy(host: Host) {
       mem = (elsewhere ? BR.arrive : BR.touch)(mem, touched)
       elsewhere = !document.hasFocus()
       if (now - kept > 30000) store()
-    }
-    if (!document.hidden && now - asked > WAIT.ask * 1000 && now - touched < 2 * WAIT.ask * 1000) {
-      asked = now
-      host.ask?.()
     }
     if (document.hidden || caring) {
       still = now

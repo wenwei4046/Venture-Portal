@@ -31,9 +31,19 @@ export const buddies = () => data
 /** Null until they were read once in this tab. */
 export const useBuddies = () => useSyncExternalStore(subscribe, () => data, () => null)
 
-/** Reads them again. What is being changed here stays as it is drawn. */
-export const readBuddies = (): Promise<BuddyData | null> => (latest = ask(++asked))
 let latest: Promise<BuddyData | null> = Promise.resolve(null)
+/** Asked, and not answered yet. */
+let going: Promise<BuddyData | null> | null = null
+let readAt = 0
+/** Reads them again; `soon`: what is on its way, or came within the last minute, will do. What is being changed here stays as it is drawn. */
+export function readBuddies(soon = false): Promise<BuddyData | null> {
+  if (soon && going) return going
+  if (soon && data && Date.now() - readAt < 60_000) return Promise.resolve(data)
+  const mine = ask(++asked)
+  going = latest = mine
+  void mine.finally(() => { if (going === mine) going = null })
+  return mine
+}
 async function ask(mine: number): Promise<BuddyData | null> {
   try {
     const db = createClient() as unknown as SupabaseClient
@@ -41,6 +51,7 @@ async function ask(mine: number): Promise<BuddyData | null> {
     // Asked again meanwhile: whoever waits for this one gets the newer answer.
     if (mine !== asked) return latest
     if (error) return data
+    readAt = Date.now()
     const next = buddyFromRow(row)
     const changing = timer != null || saving > 0
     if (!changing) kept = { set: next.set, bday: next.bday }
@@ -106,5 +117,7 @@ export function resetBuddies(next: BuddyData | null = null) {
   if (timer) clearTimeout(timer)
   timer = null
   kept = next && { set: next.set, bday: next.bday }
+  readAt = 0
+  going = null
   put(next)
 }

@@ -1,18 +1,20 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 import { mktNoticesFromRow, mktShellFromRow, type MktNotice, type MktShellData } from '@/lib/marketing/shell'
+import { MINUTE, tell, usePulse } from './pulse'
 
 /**
  * The sidebar's counts and subsidiaries (`mkt_shell()`), read on the person's own session from the browser: when the
- * shell mounts, after each page it opens, and when the window comes back into view. Never a Server Action fired by a
- * navigation (speed.md). Null until the first answer — the rows draw without their counts meanwhile.
+ * shell mounts, as something is new for them or was changed here (pulse.ts), and with another page or the window looked at
+ * again once they are a minute old. Never a Server Action fired by a navigation (speed.md). Null until the first answer —
+ * the rows draw without their counts meanwhile.
  */
 export function useMktShell(pathname: string): MktShellData | null {
   const [data, setData] = useState<MktShellData | null>(null)
-  const read = useCallback(async () => {
+  const { now, due } = usePulse(() => void (async () => {
     try {
       const db = createClient() as unknown as SupabaseClient
       const { data: row, error } = await db.rpc('mkt_shell')
@@ -20,27 +22,18 @@ export function useMktShell(pathname: string): MktShellData | null {
     } catch {
       // The sidebar keeps what it drew.
     }
+  })(), { on: ['notice', 'wrote', 'read'], deaf: 2 * MINUTE })
+  useEffect(() => { if (due()) now() }, [pathname, due, now])
+  useEffect(() => {
+    // A page that changed what the shell counts (an accepted quotation's notice, 2026-11-12) says so.
+    const wrote = () => tell('wrote')
+    window.addEventListener('mkt:shell-reload', wrote)
+    return () => window.removeEventListener('mkt:shell-reload', wrote)
   }, [])
-  useEffect(() => {
-    void read()
-  }, [read, pathname])
-  useEffect(() => {
-    const back = () => {
-      if (document.visibilityState === 'visible') void read()
-    }
-    // A page that changed what the shell counts (an accepted quotation's notice, 2026-11-12) asks it to read again.
-    const again = () => void read()
-    document.addEventListener('visibilitychange', back)
-    window.addEventListener('mkt:shell-reload', again)
-    return () => {
-      document.removeEventListener('visibilitychange', back)
-      window.removeEventListener('mkt:shell-reload', again)
-    }
-  }, [read])
   return data
 }
-/** Something the shell counts was read or changed: the menu, the bell and the buddies ask again. */
-export const countAgain = () => window.dispatchEvent(new Event('mkt:shell-reload'))
+/** A line of the bell or a comment was read here: what counts them asks again. */
+export const countAgain = () => tell('read')
 
 export interface QuoteState { status: string; tasks: number | null }
 

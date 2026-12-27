@@ -8,6 +8,7 @@ import { officeToday } from '@/lib/office-time'
 import { birthdayOn, type BuddyData } from '@/lib/marketing/buddy/data'
 import type { BuddyEngine, Host, MenuItem } from '@/lib/marketing/buddy/engine'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
+import { usePulse } from '../shell/pulse'
 import { keepCorner, type Corner } from './corner'
 import { useNews } from './news'
 import { ateSnack, buddies, buddiesStand, buddyFailed, readBuddies, useBuddies } from './store'
@@ -15,7 +16,8 @@ import './buddy.css'
 
 // Working Buddy on the page (InHub's js/buddy.js, 2026-12-23): it reads the work and the person's choice, starts the little
 // ones (lib/marketing/buddy/engine.ts, fetched only here), and tells them when something changed — a read by the browser on
-// the person's own session after each page, each write that came back, and when the window is looked at again. They react
+// the person's own session after a write that came back, and with another page or the window looked at again once it is a minute
+// old (shell/pulse.ts). They react
 // only to what the person has just done: a teammate's work that arrives while nobody presses anything fills the plate,
 // and nobody says a word about it. Whoever wrote to the person sends their own buddy over to say so (news.ts).
 
@@ -26,8 +28,8 @@ interface Toast { text: string; act?: { label: string; run: () => void } }
 export interface BuddyHostProps {
   /** Whose they are. */
   viewer: string
-  /** Changes when the page did: another page, or the same one drawn again after a write. */
-  beat: unknown
+  /** The page's address: with another one they read again, once they are a minute old. */
+  at: string
   /** Opens their settings, where the view keeps its own. */
   onSettings: (at: 'who' | BuddyKind) => void
   /** Opens the bell: what somebody wrote stands in several places. */
@@ -36,7 +38,7 @@ export interface BuddyHostProps {
   page: { indoors: boolean; space: boolean }
 }
 
-export default function BuddyHost({ viewer, beat, onSettings, onBell, page }: BuddyHostProps) {
+export default function BuddyHost({ viewer, at, onSettings, onBell, page }: BuddyHostProps) {
   const data = useBuddies()
   const engine = useRef<BuddyEngine | null>(null)
   const pressed = useRef(0)
@@ -48,7 +50,7 @@ export default function BuddyHost({ viewer, beat, onSettings, onBell, page }: Bu
   const ask = useRef(onSettings)
   ask.current = onSettings
   const corner = useRef<Corner | null>(null)
-  const news = useNews({ beat, onBell, changed: () => engine.current?.news() })
+  const news = useNews({ page: at, off: data?.set.on === false, onBell, changed: () => engine.current?.news() })
   const where = useRef(page)
   where.current = page
   const { indoors } = page
@@ -64,6 +66,7 @@ export default function BuddyHost({ viewer, beat, onSettings, onBell, page }: Bu
     if (was && was !== now && Date.now() - pressed.current < JUST_NOW) e.saw(...mine(was, now))
     else e.serve()
   }, [])
+  const { now, due, touch } = usePulse(() => void read(), { on: ['wrote'] })
 
   // The engine: once, with the first read — taken down with the page's shell.
   useEffect(() => {
@@ -96,11 +99,11 @@ export default function BuddyHost({ viewer, beat, onSettings, onBell, page }: Bu
       unseen: () => corner.current?.hidden() ?? false,
       calls: news.calls,
       openCall: news.open,
-      ask: news.ask,
     }
     buddiesStand(k => void engine.current?.call(k))
+    touch()
     void (async () => {
-      if (!(await readBuddies()) || gone || !out) return
+      if (!(await readBuddies(true)) || gone || !out) return
       // In the Marketing app the page comes first: the engine and their bodies are a megabyte and more, and Tasks is where one begins.
       if (document.querySelector('[data-mkt-app]')) await new Promise<void>(go => { off = whenIdle(go) })
       if (gone) return
@@ -127,36 +130,22 @@ export default function BuddyHost({ viewer, beat, onSettings, onBell, page }: Bu
       buddiesStand(null)
       document.body.classList.remove('has-bd')
     }
-  }, [viewer, out, news])
+  }, [viewer, out, news, touch])
 
   // Their choice changed, or they went into their house or came out: whoever should be here comes, the others leave.
   const set = data?.set
   useEffect(() => { if (set) engine.current?.look() }, [set, indoors])
-  useEffect(() => corner.current?.look(), [beat])
-
-  const first = useRef(true)
-  useEffect(() => {
-    if (first.current) {
-      first.current = false
-      return
-    }
-    void read()
-  }, [beat, read])
+  useEffect(() => corner.current?.look(), [at])
+  useEffect(() => { if (due()) now() }, [at, due, now])
   useEffect(() => {
     const press = () => { pressed.current = Date.now() }
-    const back = () => { if (document.visibilityState === 'visible') void read() }
-    const again = () => void read()
     window.addEventListener('pointerup', press, true)
     window.addEventListener('keydown', press, true)
-    document.addEventListener('visibilitychange', back)
-    window.addEventListener('mkt:shell-reload', again)
     return () => {
       window.removeEventListener('pointerup', press, true)
       window.removeEventListener('keydown', press, true)
-      document.removeEventListener('visibilitychange', back)
-      window.removeEventListener('mkt:shell-reload', again)
     }
-  }, [read])
+  }, [])
 
   return (
     <>

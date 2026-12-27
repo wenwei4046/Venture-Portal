@@ -103,7 +103,7 @@ check(await there(art), 1, 'nor what hangs in a frame')
 // ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 const may = async (role, fn) => peek1(`SELECT has_function_privilege('${role}', 'public.${fn}', 'EXECUTE')`)
 for (const fn of ['mkt_buddy_calls()', 'mkt_chat_send(text,text,uuid,jsonb)', 'mkt_chat_read(text,bigint)', 'mkt_talk_cut(uuid,boolean)', 'mkt_space()']) check([await may('anon', fn), await may('authenticated', fn)], [false, true], `${fn}: signed in only`)
-for (const fn of ['mkt_waits_for(uuid,text)', 'mkt_notify(uuid,uuid,text,text,text)', 'mkt_talk_tell(uuid,jsonb,boolean)', 'mkt_talk_whole(jsonb)', 'mkt_subtask_tell(uuid,text,text,text)']) check([await may('anon', fn), await may('authenticated', fn)], [false, false], `${fn}: the functions' own`)
+for (const fn of ['mkt_chat_ping()', 'mkt_waits_for(uuid,text)', 'mkt_notify(uuid,uuid,text,text,text)', 'mkt_talk_tell(uuid,jsonb,boolean)', 'mkt_talk_whole(jsonb)', 'mkt_subtask_tell(uuid,text,text,text)']) check([await may('anon', fn), await may('authenticated', fn)], [false, false], `${fn}: the functions' own`)
 check(await peek1(`SELECT count(*)::int FROM pg_proc WHERE proname IN ('mkt_buddy_calls', 'mkt_waits_for', 'mkt_chat_send', 'mkt_space') AND prosecdef AND proconfig @> ARRAY['search_path=public']`), 4, 'as their owner, on their own path')
 await no(U.lee, 'SELECT public.mkt_buddy_calls()', [], /not open to your account/, 'the calls: Marketing · View', [])
 
@@ -237,6 +237,35 @@ check((await one(`SELECT public.mkt_chat_send(p_with => 'lobby', p_body => 'As t
 for (const bad of ['x', { names: 'x' }, { names: [1, null] }, { names: {} }, []]) check((await chat(U.mei, 'rubbish', bad)).data, null, `what is no list of people names nobody: ${JSON.stringify(bad)}`)
 check((await lines(U.ali)).length, 2, 'and tells nobody')
 await no(U.mei, `SELECT public.mkt_chat_send('lobby', 'x', NULL, NULL)`, [], /not open to your account/, 'chatting: Marketing · Edit', VIEW)
+
+// ── Whoever has the chat open is told that somebody wrote ───────────────────────────────────────────────────────────
+// Realtime is a stand-in: what production's realtime.send() was asked, kept.
+await asSystem()
+await m.db.exec(`CREATE SCHEMA IF NOT EXISTS realtime; CREATE TABLE realtime.told (id serial, topic text, event text, payload jsonb, private boolean);
+  CREATE OR REPLACE FUNCTION realtime.send(payload jsonb, event text, topic text, private boolean DEFAULT true) RETURNS void LANGUAGE sql AS $$ INSERT INTO realtime.told (topic, event, payload, private) VALUES (topic, event, payload, private) $$;`)
+const told = async () => {
+  const rows = await peek(`SELECT topic, event, payload ->> 'with' AS whose, private, payload - 'at' - 'with' AS more FROM realtime.told ORDER BY topic`)
+  await asSystem()
+  await q('DELETE FROM realtime.told')
+  return rows
+}
+{
+  await chat(U.mei, 'Lunch at one?')
+  const rows = await told()
+  const logins = (await peek('SELECT user_id FROM public.mkt_roster() WHERE user_id IS NOT NULL AND staff_id <> $1', [S.mei])).map(r => `bell:${r.user_id}`).sort()
+  check(rows.map(r => r.topic).sort(), logins, 'everybody of the team who has a login, on their own channel — never whoever wrote')
+  check([...new Set(rows.map(r => [r.event, r.whose, r.private, JSON.stringify(r.more)].join('|')))], ['chat|lobby|true|{}'], 'that somebody wrote in the team’s chat, and not a word of it')
+  await chat(U.mei, 'Between us', null, S.ali)
+  check((await told()).map(r => [r.topic, r.event, r.whose]), [[`bell:${U.ali}`, 'chat', S.mei]], 'a direct message: the other one alone, and whose it is')
+  await as(U.ali, STAFF)
+  await one('SELECT public.mkt_home_say($1::jsonb)', [JSON.stringify({ stick: 'wave', pet: 'dog' })])
+  check((await told()).length, logins.length, 'a sticker is a message too')
+  await asSystem()
+  await m.db.exec(`CREATE OR REPLACE FUNCTION realtime.send(payload jsonb, event text, topic text, private boolean DEFAULT true) RETURNS void LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'down'; END $$;`)
+  check((await chat(U.mei, 'Still there?')).body, 'Still there?', 'Realtime out of order: the message is sent all the same')
+  await asSystem()
+  await m.db.exec('DROP SCHEMA realtime CASCADE')
+}
 await no(U.lee, `SELECT public.mkt_chat_send('lobby', 'x', NULL, NULL)`, [], /team chats here/, 'and Marketing’s team’s')
 
 // ── A comment deleted by a manager ──────────────────────────────────────────────────────────────────────────────────

@@ -5,10 +5,12 @@ import { flash } from '@/components/hrv/toast'
 import { readMktChat, sendMktChat } from '@/lib/marketing/actions'
 import { CHAT_POLL_MS, LOBBY, threadAgain, tidyMessage, type ChatList, type ChatMessage, type ChatThread } from '@/lib/marketing/chat'
 import { readChatListNow, readChatThread } from '@/lib/marketing/chat-read'
+import { MINUTE, usePulse } from '../shell/pulse'
 import { countAgain } from '../shell/useMktShell'
 
-// The team chat's state (⑦-3; Marketing View v2, note 03): the team's thread and one's direct messages, read again now and
-// then while the page is looked at. A thread is marked read only on the person's own move — opened, pressed, written in —
+// The team chat's state (⑦-3; Marketing View v2, note 03): the team's thread and one's direct messages, read again as somebody
+// writes — the database says so to Marketing's people (shell/pulse.ts); to whoever only reads along it does not, and they ask once a
+// minute. A thread is marked read only on the person's own move — opened, pressed, written in —
 // never by itself (speed.md). What is sent stands there at once; refused, it is back in the box — its own chat's: what is
 // typed belongs to the chat it was typed in, so words for one person never stand in the team's box.
 
@@ -48,26 +50,33 @@ export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }:
     const t = await readChatThread(w)
     if (!t) return
     setThreads(all => ({ ...all, [w]: threadAgain(all[w], t) }))
+    // The list of the chats says so too, without being asked for.
+    const last = t.messages.at(-1)
+    const news = (d: { last: ChatMessage | null; unread: boolean }) =>
+      !last || last.id === d.last?.id ? {} : { last, unread: !!me && last.from !== me && last.id > (marked.current[w] ?? 0) }
+    setList(l => w === LOBBY ? { ...l, lobby: { ...l.lobby, ...news(l.lobby) } } : { ...l, dms: l.dms.map(d => (d.staff === w ? { ...d, ...news(d) } : d)) })
     if (opened) mark(w, t)
-  }, [mark])
+  }, [mark, me])
   const open = useCallback((w: string) => {
     setTo(w)
     void load(w, true)
   }, [load])
 
-  // The thread it opens on, unless the page brought it — one opened by hand is read as it is opened; then again and again
-  // while somebody looks.
+  // The thread it opens on, unless the page brought it — one opened by hand is read as it is opened; then as somebody writes in it.
+  // What is written in another one, and what nobody knows whose it is, the list says.
+  const { touch } = usePulse(said => {
+    const whose = new Set(said.map(x => x.of ?? ''))
+    const any = !whose.size || whose.has('')
+    if (any || whose.has(to)) void load(to)
+    if (!seen && (any || [...whose].some(w => w !== to))) void readChatListNow().then(l => { if (l) setList(l) })
+  }, { on: ['chat'], live: me ? 5 * MINUTE : MINUTE, deaf: me && !seen ? CHAT_POLL_MS : MINUTE })
   const begun = useRef(false)
   useEffect(() => {
     if (begun.current) return
     begun.current = true
+    touch()
     if (!thread) void load(to)
-  }, [thread, load, to])
-  useEffect(() => {
-    const thr = window.setInterval(() => { if (!document.hidden) void load(to) }, CHAT_POLL_MS)
-    const all = window.setInterval(() => { if (!document.hidden && !seen) void readChatListNow().then(l => { if (l) setList(l) }) }, CHAT_POLL_MS * 2)
-    return () => { window.clearInterval(thr); window.clearInterval(all) }
-  }, [load, to, seen])
+  }, [thread, load, to, touch])
 
   const add = useCallback((m: ChatMessage, w = LOBBY) => {
     marked.current[w] = Math.max(marked.current[w] ?? 0, m.id)

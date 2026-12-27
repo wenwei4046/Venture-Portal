@@ -102,7 +102,7 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
   // One's own buddies and their plate: as this tab knows them, once it read them.
   const store = useBuddies()
   const live = seen ? buddy : (store ?? buddy)
-  useEffect(() => { if (!seen && !buddies()) void readBuddies() }, [seen])
+  useEffect(() => { if (!seen && !buddies()) void readBuddies(true) }, [seen])
   const { set } = live
   const lang = set.lang
   const plate = useMemo(() => (may ? snacks(live.tasks, { now: Date.now(), fed: live.fed }) : null), [may, live])

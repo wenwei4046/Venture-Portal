@@ -56,8 +56,8 @@ describe('on the page', () => {
   it('read, then started; asked twice at once, the first still gets its answer; gone with the page', async () => {
     const slow: Array<(v: unknown) => void> = []
     db.rpc.mockImplementation((name: string) => (name === 'mkt_buddy' ? new Promise(r => { slow.push(r) }) : Promise.resolve({ data: null, error: null })))
-    const { rerender, unmount } = render(<BuddyHost viewer="v1" beat={1} />)
-    rerender(<BuddyHost viewer="v1" beat={2} />)
+    const { rerender, unmount } = render(<BuddyHost viewer="v1" at={`/marketing/1`} />)
+    rerender(<BuddyHost viewer="v1" at={`/marketing/2`} />)
     expect(slow).toHaveLength(2)
     await act(async () => { slow[0]({ data: row({ first: 'OLD' }), error: null }) })
     expect(eng.api.start).not.toHaveBeenCalled()
@@ -74,7 +74,7 @@ describe('on the page', () => {
     app.dataset.mktApp = ''
     document.body.append(app)
     try {
-      const { unmount } = render(<BuddyHost viewer="v1" beat={1} />)
+      const { unmount } = render(<BuddyHost viewer="v1" at={`/marketing/1`} />)
       await waitFor(() => expect(idle.then).not.toBeNull())
       expect([eng.host, eng.api.start.mock.calls.length]).toEqual([null, 0])
       await act(async () => { idle.then?.() })
@@ -82,7 +82,7 @@ describe('on the page', () => {
       unmount()
       idle.then = null
       eng.api.start.mockClear()
-      const again = render(<BuddyHost viewer="v1" beat={1} />)
+      const again = render(<BuddyHost viewer="v1" at={`/marketing/1`} />)
       await waitFor(() => expect(idle.then).not.toBeNull())
       again.unmount()
       expect(idle.off).toHaveBeenCalled()
@@ -94,16 +94,16 @@ describe('on the page', () => {
   })
 
   it('what the person has just done is told; what comes in while nobody presses anything only fills the plate', async () => {
-    const { rerender } = render(<BuddyHost viewer="v1" beat={1} />)
+    const { rerender } = render(<BuddyHost viewer="v1" at={`/marketing/1`} />)
     await started()
     const done = row({ tasks: [stage('a', { doneAt: '2026-12-23T02:00:00Z' })] })
     db.rpc.mockResolvedValue({ data: done, error: null })
-    rerender(<BuddyHost viewer="v1" beat={2} />)
+    rerender(<BuddyHost viewer="v1" at={`/marketing/2`} />)
     await waitFor(() => expect(eng.api.serve).toHaveBeenCalled())
     expect(eng.api.saw).not.toHaveBeenCalled()
     fireEvent.pointerUp(document.body)
     db.rpc.mockResolvedValue({ data: row(), error: null })
-    rerender(<BuddyHost viewer="v1" beat={3} />)
+    rerender(<BuddyHost viewer="v1" at={`/marketing/3`} />)
     await waitFor(() => expect(eng.api.saw).toHaveBeenCalledTimes(1))
     const [was, now] = eng.api.saw.mock.calls[0] as unknown as [{ done: boolean }[], { done: boolean }[]]
     expect([was[0].done, now[0].done]).toEqual([true, false])
@@ -117,7 +117,7 @@ describe('on the page', () => {
 
   it('a snack eaten: off the plate at once, kept by its key', async () => {
     db.rpc.mockResolvedValue({ data: row({ tasks: [stage('a', { doneAt: new Date().toISOString() })] }), error: null })
-    render(<BuddyHost viewer="v1" beat={1} />)
+    render(<BuddyHost viewer="v1" at={`/marketing/1`} />)
     await started()
     act(() => host().eaten('a:0'))
     expect(host().look().fed).toEqual(['a:0'])
@@ -125,7 +125,7 @@ describe('on the page', () => {
   })
 
   it('its menu: chosen, closed; Escape closes it; a message with a button', async () => {
-    render(<BuddyHost viewer="v1" beat={1} />)
+    render(<BuddyHost viewer="v1" at={`/marketing/1`} />)
     await started()
     const pick = vi.fn(), back = vi.fn()
     act(() => host().menu([{ v: 'name', l: 'Rename' }, { v: 'home', l: 'Send home', hint: 'B', sep: true }], { x: 10, y: 10 }, pick))
@@ -147,14 +147,14 @@ describe('on the page', () => {
 describe('in their house', () => {
   const page = (indoors: boolean) => ({ indoors, space: true })
   it('opened there, nothing of the corner is fetched; out of it they come, and go in again', async () => {
-    const { rerender } = render(<BuddyHost viewer="v1" beat={1} page={page(true)} />)
+    const { rerender } = render(<BuddyHost viewer="v1" at={`/marketing/1`} page={page(true)} />)
     await waitFor(() => expect(db.rpc).toHaveBeenCalled())
     expect(eng.api.start).not.toHaveBeenCalled()
-    rerender(<BuddyHost viewer="v1" beat={2} page={page(false)} />)
+    rerender(<BuddyHost viewer="v1" at={`/marketing/2`} page={page(false)} />)
     await started()
     expect(host().look().buddy.on).toBe(true)
     eng.api.look.mockClear()
-    rerender(<BuddyHost viewer="v1" beat={3} page={page(true)} />)
+    rerender(<BuddyHost viewer="v1" at={`/marketing/3`} page={page(true)} />)
     expect([host().look().buddy.on, eng.api.look.mock.calls.length]).toEqual([false, 1])
     expect(actions.saveMktBuddy).not.toHaveBeenCalled()
   })
@@ -173,7 +173,7 @@ describe('who wrote, and was not read yet', () => {
   const asked = () => db.rpc.mock.calls.filter(c => c[0] === 'mkt_buddy_calls').length
   const calls = (told: string[] = []) => (host().calls?.(new Set(told)) ?? []).map(c => [c.kind, c.from, c.words])
   const stand = async () => {
-    const drawn = render(<BuddyHost viewer="v1" beat={1} page={page} />)
+    const drawn = render(<BuddyHost viewer="v1" at={`/marketing/1`} page={page} />)
     await started()
     return drawn
   }
@@ -230,7 +230,7 @@ describe('who wrote, and was not read yet', () => {
     wrote(line('n1'))
     const { rerender } = await stand()
     await waitFor(() => expect(calls()).toHaveLength(1))
-    rerender(<BuddyHost viewer="v1" beat={2} page={page} />)
+    rerender(<BuddyHost viewer="v1" at={`/marketing/2`} page={page} />)
     expect([asked(), count.mock.calls.length]).toEqual([1, 0])
     eng.api.news.mockClear()
     wrote(line('n2', { data: { say: 'later', by: 'ali' }, first: 'ALI', title: 'ALI replied on Draft video' }), line('n1'))
@@ -273,7 +273,7 @@ describe('who wrote, and was not read yet', () => {
 
 describe('their page in Settings', () => {
   const open = async () => {
-    render(<><BuddyHost viewer="v1" beat={1} /><section aria-label="Working Buddy"><BuddyPage at="who" /></section></>)
+    render(<><BuddyHost viewer="v1" at={`/marketing/1`} /><section aria-label="Working Buddy"><BuddyPage at="who" /></section></>)
     await started()
     return within(screen.getByRole('region', { name: 'Working Buddy' }))
   }

@@ -7,7 +7,7 @@ import { writeMktTalk } from '@/lib/marketing/talk-actions'
 import { readNotices } from '@/lib/push/actions'
 import { noticeUrl } from '@/lib/push/notices'
 import { openChat } from '../home/open-chat'
-import { askCounts, onlyLooking, openTalk, readNow } from '../talk/store'
+import { onlyLooking, openTalk, readNow } from '../talk/store'
 
 // A line of the bell, followed: from the bell itself (MktNotices.tsx), and from the buddy that came with it (buddy/news.ts). It is read
 // with the press, and leads to the very place it is about: the comment on its part, the team's chat, the stage in hand, the payment
@@ -29,14 +29,11 @@ export const openHere = (n: Way): boolean => (n.talk ? openTalk(n.talk.code, n.t
 /** Read, a comment on its page and on its row too: as far as its line shows, for more may have been said since. `took`: those the database has. */
 export function readLines(lines: readonly Line[], took: (ids: readonly string[]) => void) {
   if (!lines.length || onlyLooking()) return
-  const mark = (of: readonly Line[], sent: Promise<{ ok: boolean }>) => sent.then(r => {
-    if (r.ok) took(of.flatMap(n => n.ids))
-    return r.ok
-  }, () => false)
+  const mark = (of: readonly Line[], sent: Promise<{ ok: boolean }>) => sent.then(r => { if (r.ok) took(of.flatMap(n => n.ids)) }, () => undefined)
   const rest = lines.filter(n => !n.talk)
   if (rest.length) void mark(rest, readNotices(rest.flatMap(n => n.ids)))
   const talks = lines.flatMap(n => n.talk ?? [])
   if (!talks.length) return
   readNow(talks)
-  void mark(lines.filter(n => n.talk), writeMktTalk({ do: 'read', says: talks.map(t => t.say) })).then(ok => { if (ok) void askCounts(true) })
+  void mark(lines.filter(n => n.talk), writeMktTalk({ do: 'read', says: talks.map(t => t.say) }))
 }

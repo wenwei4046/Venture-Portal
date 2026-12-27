@@ -42,14 +42,13 @@ let room: (e: string, more?: number) => boolean = () => true
 let busy = false
 let set = { on: true, who: ['tiger'] as BuddyKind[] }
 const opened = vi.fn()
-const ask = vi.fn()
 let buddies: BuddyEngine | null = null
 
 const host = (): Host => ({
   called: () => 'Joe', birthday: () => null, tasks: () => [], today: () => '2026-12-27',
   look: () => ({ buddy: { on: set.on, who: set.who, talk: 'big', care: 'off', skip: [], names: {}, lang: 'en' }, fed: [] }),
   eaten: () => undefined, toast: () => undefined, untoast: () => undefined, menu: () => undefined, menuOpen: () => false, closeMenu: () => undefined, settings: () => undefined, here: () => undefined,
-  busy: () => busy, room: (e, more) => room(e, more), calls: told => calls.filter(c => !told.has(c.ids[0])), openCall: opened, ask,
+  busy: () => busy, room: (e, more) => room(e, more), calls: told => calls.filter(c => !told.has(c.ids[0])), openCall: opened,
 })
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 /** Somebody is at the screen. */
@@ -74,6 +73,8 @@ const news = async (ms = 1400 + 650) => { buddies?.news(); await wait(ms) }
 
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse('2026-12-27T02:00:00Z') })
+  // Nobody takes a stroll of their own meanwhile.
+  vi.spyOn(Math, 'random').mockReturnValue(0.5)
   localStorage.clear()
   document.body.innerHTML = ''
   Object.assign(fake, { calm: false, freed: [] })
@@ -84,7 +85,6 @@ beforeEach(() => {
   busy = false
   set = { on: true, who: ['tiger'] }
   opened.mockClear()
-  ask.mockClear()
   Object.defineProperty(document.documentElement, 'clientWidth', { value: 1440, configurable: true })
   Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
   HTMLCanvasElement.prototype.getContext = (() => fake.any()) as never
@@ -94,6 +94,7 @@ beforeEach(() => {
 afterEach(() => {
   buddies?.destroy()
   buddies = null
+  vi.mocked(Math.random).mockRestore()
   vi.useRealTimers()
 })
 
@@ -300,18 +301,4 @@ describe('who says it', () => {
     await news()
     expect(buddies?.standing()).toMatchObject({ at: [378, 272, 166, 60], asks: true })
   })
-})
-
-it('asks again about once a minute, while somebody is there', async () => {
-  await start()
-  ask.mockClear()
-  await wait(65_000)
-  expect(ask).toHaveBeenCalledTimes(1)
-  await wait(10 * 60_000)
-  // Gone from the screen for two minutes and more.
-  expect(ask.mock.calls.length).toBeLessThan(3)
-  const before = ask.mock.calls.length
-  touch()
-  await wait(6000)
-  expect(ask.mock.calls.length).toBe(before + 1)
 })

@@ -9,7 +9,8 @@ import { useSay } from '../frame/Say'
 import Box from './Box'
 import { idsOf, keepDraft } from './drafts'
 import { HandsContext, StateContext, WHOLE, type Anchor, type Fresh, type TalkHands, type TalkOpen, type TalkState } from './hands'
-import { askCounts, countsOf, hostTalk, justRead, onlyLooking, readNow, readTalk } from './store'
+import { MINUTE, tell, usePulse } from '../shell/pulse'
+import { countsOf, hostTalk, justRead, onlyLooking, readNow, readTalk } from './store'
 
 // Comments on a page of Marketing's (Marketing View v2, 2026-12-27 — note 07; the prototype's `Talk`): on any part of it, by a
 // right click or a finger held; the mark stays where it was written, on a photo on the very spot; the conversation opens beside
@@ -105,28 +106,24 @@ export default function Talk({ page = null, first = null, start = null, children
     setRead(seen)
     if (seen) countsOf(seen)
   }, [])
+  const near = !!open
+  // As the bell has something new, and now and then: what is said here by others and to nobody.
+  const { touch, due } = usePulse(() => { if (page ?? held.current) void load(page ?? held.current ?? '') }, {
+    on: ['notice'], live: near ? MINUTE : 5 * MINUTE, deaf: near ? NEAR : FAR, off: !page && !near,
+  })
   const load = useCallback(async (key: string) => {
+    touch()
     held.current = key
     const from = ++turn.current
     const got = await readTalk(key)
     if (got !== undefined && held.current === key) take(got, from)
-  }, [take])
+  }, [take, touch])
+  const come = useRef('')
   useEffect(() => {
-    if (page) void load(page)
-  }, [page, load])
-  const near = !!open
-  useEffect(() => {
-    const look = () => {
-      const key = page ?? (near ? held.current : null)
-      if (key && document.visibilityState === 'visible') void load(key)
-    }
-    const beat = window.setInterval(look, near ? NEAR : FAR)
-    document.addEventListener('visibilitychange', look)
-    return () => {
-      window.clearInterval(beat)
-      document.removeEventListener('visibilitychange', look)
-    }
-  }, [page, near, load])
+    if (!page || (come.current === page && !due())) return
+    come.current = page
+    void load(page)
+  }, [page, load, due])
 
   // ── Written ──
   /** In a list another row may be written about meanwhile: this one's answer is for its bubble alone then. */
@@ -158,9 +155,7 @@ export default function Talk({ page = null, first = null, start = null, children
     marking.current.add(last)
     void writeMktTalk({ do: 'read', says: [last] }).catch(() => ({ ok: false as const })).then(r => {
       marking.current.delete(last)
-      if (!r.ok) return
-      window.dispatchEvent(new Event('mkt:shell-reload'))
-      void askCounts(true)
+      if (r.ok) tell('read')
     })
   }, [])
   const show = useCallback((next: TalkOpen | null) => {
@@ -207,13 +202,13 @@ export default function Talk({ page = null, first = null, start = null, children
       const there = !!came?.threads.some(t => t.says.some(m => m.id === mine.id && m.body === words))
       if (came && there) answered(came)
       setSending(l => l.filter(x => x !== item))
-      if ((r.ok && !r.first) || there) return void askCounts(true)
+      if ((r.ok && !r.first) || there) return
       setAgain(n => n + 1)
       if (r.ok) {
         // The first try had come, in other words: it stands there, and what was changed since waits under it.
         keepDraft(user, `id:${thread}`, words)
         say('It was sent before you changed it')
-        return void askCounts(true)
+        return
       }
       // Not sent: the words stand where they were typed.
       say(r.reason)

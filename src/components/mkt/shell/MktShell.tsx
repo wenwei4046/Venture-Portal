@@ -43,6 +43,7 @@ import MktNotices from './MktNotices'
 import { groundStyle, MKT_GROUND, MktBare, MktCard } from './MktPage'
 import MktSettings, { type SettingsTab } from './MktSettings'
 import MktViewName from './MktViewName'
+import { tell, useChannel, wasAsked } from './pulse'
 import { countAgain, useMktShell } from './useMktShell'
 import s from './shell.module.css'
 
@@ -104,6 +105,15 @@ export default function MktShell({
   const search = useSearchParams()
   const query = search?.toString() ?? ''
   const shell = useMktShell(pathname)
+  // What is new for the login is told on its own channel; viewing as somebody, it would be the login's, not theirs.
+  useChannel(user.viewingAs ? null : user.id)
+  // The layout hands over a new account object when the server drew it again: after a write, unless the page only asked.
+  const drawn = useRef(user)
+  useEffect(() => {
+    if (drawn.current === user) return
+    drawn.current = user
+    if (!wasAsked()) tell('wrote')
+  }, [user])
   const [folded, setFolded] = useState(initialCollapsed)
   const [kept, setLook] = useState(initialLook)
   const look = useMemo(() => (phone ? phoneLook(kept) : kept), [phone, kept])
@@ -144,8 +154,6 @@ export default function MktShell({
   // My Space's Home, somebody's and the Park (note 03): they are in the house then, not at the bottom right.
   const space = pathname === '/marketing'
   const indoors = space && ['home', 'visit', 'chat'].some(k => search?.has(k))
-  // Another page, or this one drawn again after a write (the layout hands over a new account object): they read again.
-  const beat = useMemo(() => ({ user, pathname, query }), [user, pathname, query])
 
   const me = shell?.me
   const name = calledName(me?.full || user.name || 'Marketing')
@@ -327,7 +335,7 @@ export default function MktShell({
             <RequestEmailDialog open={win === 'email'} onClose={() => setWin(null)} />
             <SignOutDialog open={win === 'signout'} onClose={() => setWin(null)} view="the Marketing view" />
             {/* On a phone they come out on My Space alone. */}
-            {mayBuddies && (own || framed) && !BUILDER.test(pathname) && (!phone || space) ? <BuddyHost viewer={user.id} beat={beat} onSettings={toBuddies} onBell={toBell} page={{ indoors, space }} /> : null}
+            {mayBuddies && (own || framed) && !BUILDER.test(pathname) && (!phone || space) ? <BuddyHost viewer={user.id} at={pathname} onSettings={toBuddies} onBell={toBell} page={{ indoors, space }} /> : null}
             <Said />
             <Suspense fallback={null}>
               <RouteFreshener />

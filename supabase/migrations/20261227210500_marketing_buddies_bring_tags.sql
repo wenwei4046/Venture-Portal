@@ -15,6 +15,9 @@
 --   2. A NAME IN THE TEAM'S CHAT. mkt_chat_send takes `p_more {names: [People records]}`, keeps them with the message (mkt_chat.data)
 --      and puts one line in the bell of each, never the writer's: ref mkt_project / `chat`, data {type chat, say <message>, by, who}.
 --      Reading the chat, or writing in it, reads them.
+--        mkt_chat_ping()          whoever has the chat open is told that somebody wrote, on their own channel (`bell:<login>`, mig
+--                                 20261014223000): the event `chat` and whose chat it is, never a word of it. Until now every open
+--                                 Home asked six times a minute; what is new in the bell is told there already.
 --   3. A MANAGER DELETES A COMMENT (Marketing · Manage), as its writer does; it is put back by whoever deleted it. What was deleted
 --      whole says by whom: mkt_thread_says.deleted_by, deleted_name; mkt_talk_whole gives `cut` and whether the caller is one.
 --   4. THE OLD MY SPACE. He: "旧的 MySpace 的 cover status 和照片那边，资料全部都可以删除掉，因为没有用到了". Ten columns of mkt_spaces that no page
@@ -242,6 +245,36 @@ SELECT pg_temp.swap_check('public.mkt_chat_read(text,bigint)',
      WHERE n.user_id = auth.uid() AND n.kind = 'marketing' AND n.read_at IS NULL
        AND CASE WHEN n.data ->> 'type' = 'chat' THEN (n.data ->> 'say')::bigint <= p_last ELSE false END;
   END IF;$new$);
+
+-- Marketing's people are told that somebody wrote: the page that has that chat open reads it then, and asks no more by the clock. A
+-- database without Realtime only warns, and a message never waits for it.
+CREATE OR REPLACE FUNCTION public.mkt_chat_ping()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN
+    SELECT DISTINCT t.user_id, CASE WHEN f.thread = 'lobby' THEN 'lobby' ELSE f.sender::text END AS whose
+      FROM fresh f
+      JOIN public.mkt_roster() t ON t.user_id IS NOT NULL AND t.staff_id <> f.sender
+                                AND (f.thread = 'lobby' OR t.staff_id::text IN (split_part(f.thread, ':', 2), split_part(f.thread, ':', 3)))
+  LOOP
+    BEGIN
+      PERFORM realtime.send(jsonb_build_object('at', now(), 'with', r.whose), 'chat', 'bell:' || r.user_id::text, true);
+    EXCEPTION WHEN OTHERS THEN
+      RAISE WARNING 'mkt_chat_ping: %', SQLERRM;
+    END;
+  END LOOP;
+  RETURN NULL;
+END
+$fn$;
+REVOKE ALL ON FUNCTION public.mkt_chat_ping() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS mkt_chat_ping ON public.mkt_chat;
+CREATE TRIGGER mkt_chat_ping AFTER INSERT ON public.mkt_chat
+  REFERENCING NEW TABLE AS fresh FOR EACH STATEMENT EXECUTE FUNCTION public.mkt_chat_ping();
 
 -- ── 3. A comment, deleted by its writer or by a manager ─────────────────────────────────────────────────────────────
 
