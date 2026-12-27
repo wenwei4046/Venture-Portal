@@ -24,7 +24,7 @@ import { isEdited, isEmpty, useForms, type OpenForm } from './useForms'
 const PAGE = '/marketing/minutes'
 /** So many that a list of them searches itself. */
 const MANY = 7
-const byName = (a: OpenForm, b: OpenForm) => calledForm(a.doc).localeCompare(calledForm(b.doc))
+const byName = (a: OpenForm, b: OpenForm) => calledForm(a.doc).localeCompare(calledForm(b.doc), undefined, { numeric: true })
 const sign = (w: OpenForm) => formIcon(w.doc.icon, w.doc.name)
 
 export default function FormPage({ forms: sent, mates, today, edit }: {
