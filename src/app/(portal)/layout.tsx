@@ -31,8 +31,7 @@ export default async function PortalLayout({
 }) {
   const user = await requireAuth()
   if (user.role === 'revenue_member') redirect('/member')
-  const asked = await headers()
-  const phone = isPhone(asked.get('user-agent'))
+  const phone = isPhone((await headers()).get('user-agent'))
   // Marketing's view on a phone is the Marketing app: these very pages in the app's frame (2026-12-27, PortalFrame › MktShell),
   // so every address opens there as it does on a computer. Asked first: Marketing's shell wins on a computer.
   const mktApp = phone && opensMktApp(user)
@@ -78,7 +77,7 @@ export default async function PortalLayout({
       mktNavCollapsed={mkt && jar.get(MKT_NAV_COOKIE)?.value === 'collapsed'}
       mktLook={lookFromCookie(jar.get(MKT_LOOK_COOKIE)?.value)}
       phone={phone}
-      wrote={!!asked.get('next-action')}
+      wrote={!!(await headers()).get('next-action')}
     >
       {children}
     </PortalFrame>

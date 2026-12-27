@@ -34,7 +34,7 @@ vi.mock('./bodies', async original => ({
 vi.mock('./treats', () => ({ plate: () => fake.any(), model: () => fake.any(), CRUMB: {} }))
 vi.mock('../motion', () => ({ calm: () => fake.calm, reduced: () => fake.calm }))
 
-import { createBuddy, type BuddyEngine, type Host } from './engine'
+import { createBuddy, type ApartEnd, type BuddyEngine, type Host } from './engine'
 
 const call = (id: string, o: Partial<Call> = {}): Call => ({ ids: [id], kind: 'snake', from: `Mei · ${id}`, words: 'Can the logo be bigger?', lines: [], one: true, ...o })
 let calls: Call[] = []
@@ -257,6 +257,96 @@ describe('when it does not come, or goes', () => {
     buddies?.toggle()
     await news()
     expect([many(), told()]).toEqual([0, []])
+  })
+})
+
+// The review of #1381: where the corner is something to press down to the last row, nobody ever came.
+describe('no room for anybody at the corner: said elsewhere on the page', () => {
+  let shown: { from: string; kind: BuddyKind; open: string; end: (how: ApartEnd) => void }[] = []
+  let place = true
+  const shut = vi.fn()
+  const begin = async () => {
+    shown = []
+    place = true
+    shut.mockClear()
+    await start({ ...host(), apart: (c, kind, open, end) => (place ? (shown.push({ from: c.from, kind, open, end }), shut) : null) })
+    room = () => false
+  }
+  it('with the writer’s buddy; read, it never comes again, and nobody walked', async () => {
+    await begin()
+    calls = [call('a')]
+    await news()
+    expect([shown.map(s => [s.from, s.kind, s.open]), guest(), bubble(), told() ?? []]).toEqual([[['Mei · a', 'snake', 'Open']], null, null, []])
+    // One at a time, though the corner is free by now.
+    room = () => true
+    calls = [call('a'), call('b')]
+    touch()
+    await news()
+    expect([shown.length, guest()]).toEqual([1, null])
+    shown[0].end('read')
+    expect(told()).toEqual(['a'])
+    await news()
+    expect(guest()?.getAttribute('aria-label')).toBe('Mei · b')
+  })
+  it('its button leads there', async () => {
+    await begin()
+    calls = [call('a')]
+    await news()
+    shown[0].end('open')
+    expect([opened.mock.calls.map(c => c[0].ids), told()]).toEqual([[['a']], ['a']])
+  })
+  it('its place taken: it comes with the same again, and that was none of the three', async () => {
+    await begin()
+    calls = [call('a')]
+    for (let i = 0; i < 5; i++) {
+      touch()
+      await news()
+      expect(shown.length).toBe(i + 1)
+      shown[i].end('away')
+    }
+    expect(told() ?? []).toEqual([])
+  })
+  it('three within ten minutes, there as at the corner; the others are left to the bell only once one was shown', async () => {
+    await begin()
+    calls = ['a', 'b', 'c', 'd'].map(id => call(id))
+    place = false
+    await news()
+    expect([shown.length, told() ?? []]).toEqual([0, []])
+    place = true
+    for (let i = 0; i < 3; i++) {
+      touch()
+      await news()
+      shown[i].end('read')
+    }
+    expect([...(told() ?? [])].sort()).toEqual(['a', 'b', 'c', 'd'])
+    calls = [call('e')]
+    touch()
+    await news()
+    expect(shown.length).toBe(3)
+  })
+  it('read meanwhile on another computer, or one’s own sent home: taken away', async () => {
+    await begin()
+    calls = [call('a')]
+    await news()
+    calls = []
+    await news()
+    expect([shut.mock.calls.length, told() ?? []]).toEqual([1, []])
+    calls = [call('b')]
+    touch()
+    await news()
+    expect(shown.length).toBe(2)
+    buddies?.toggle()
+    expect([shut.mock.calls.length, told() ?? []]).toEqual([2, []])
+    await wait(1000)
+    touch()
+    await news()
+    expect(shown.length).toBe(2)
+  })
+  it('whoever has no buddy: one of one’s own', async () => {
+    await begin()
+    calls = [call('a', { kind: null })]
+    await news()
+    expect(shown[0].kind).toBe('tiger')
   })
 })
 

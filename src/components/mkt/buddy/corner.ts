@@ -18,6 +18,11 @@ export interface Corner {
   look: () => void
   /** One of them is about to say something: they come up now, where they may. */
   rise: () => void
+  /** Where a card of this size covers nothing, for what cannot be said down here: down the right edge from under the page's bar, the
+   * first such place; or in the menu, between its last row and its foot, the lowest. */
+  nook: (at: 'edge' | 'menu', size: { w: number; h: number }) => Box | null
+  /** Nothing to read or press came to lie under it, and no window opened. */
+  empty: (box: Box) => boolean
   stop: () => void
 }
 export interface CornerHost {
@@ -42,12 +47,17 @@ const DRAWN = 'img, video, canvas, svg'
 const PART = 120
 /** A bar, a dot, a chip is no taller: its colour says something. */
 const BAR = 24
-interface Box { left: number; top: number; right: number; bottom: number }
+export interface Box { left: number; top: number; right: number; bottom: number }
 const THINGS = `${PRESS}, img, video, canvas, svg, h1, h2, h3, p, li, td, th`
 /** A list, a small panel or a window is open. */
 const OPEN = '[data-mv][role="listbox"], [data-mv][role="menu"], [data-mv][role="dialog"], [aria-modal="true"]'
 /** The page itself: the ground they stand on. A window may have a room of its own (New Task), outside `main`: that is none. */
 const GROUND = 'main [data-mv-room], [data-mkt-own], main, body'
+/** A card stands this far from the window's edge and the menu's, and so far from what is above and under it. */
+const EDGE = 12
+const APART = 8
+/** How finely a place for it is looked for. */
+const BAND = 20
 const CLEAR = /^(transparent|rgba\(\d+, \d+, \d+, 0\))$/
 
 export function keepCorner(host: CornerHost): Corner {
@@ -143,19 +153,61 @@ export function keepCorner(host: CornerHost): Corner {
     for (let n: Node | null = part; n; n = all.nextNode()) if (said(n)) return true
     return false
   }
-  /** What is at the corner, so wide and between these heights: something to press; else something to read or look at; else nothing. */
-  function behind({ wide }: Pick<Standing, 'wide'>, from: number, to: number): 'press' | 'words' | null {
+  /** What is in this part of the window: something to press; else something to read or look at; else nothing. `whole`: its left edge
+   * too, wherever the last step ends, and whatever a mouse shows its hand over. */
+  function inZone(zone: Box, whole = false): 'press' | 'words' | null {
     const [w, h] = [window.innerWidth, window.innerHeight]
-    const zone = { left: w - wide, top: h - to, right: w, bottom: h - from }
+    const [right, wide, from, to] = [w - zone.right, zone.right - zone.left, h - zone.bottom, h - zone.top]
     const gone = new Set<Element>()
+    const across: number[] = []
+    for (let x = 10; x <= wide; x += 22) across.push(x)
+    if (whole) across.push(wide - 1)
     let words = false
-    // Their upper edge too, wherever the last step ends.
-    for (let y = from; y < to + 14; y += 14) for (let x = 10; x <= wide; x += 22) {
-      const e = under(x, Math.min(y, to))
-      if (e?.closest(PRESS)) return 'press'
+    // Its upper edge too.
+    for (let y = from; y < to + 14; y += 14) for (const x of across) {
+      const e = under(right + x, Math.min(y, to))
+      if (e?.closest(PRESS) || (whole && e && getComputedStyle(e).cursor === 'pointer')) return 'press'
       if (e && !words) words = tells(e, zone, gone)
     }
     return words ? 'words' : null
+  }
+  /** What is at the corner, so wide and between these heights. */
+  const behind = ({ wide }: Pick<Standing, 'wide'>, from: number, to: number) => {
+    const [w, h] = [window.innerWidth, window.innerHeight]
+    return inZone({ left: w - wide, top: h - to, right: w, bottom: h - from })
+  }
+  function empty(box: Box) {
+    if (document.querySelector(OPEN)) return false
+    const e = under(window.innerWidth - (box.left + box.right) / 2, window.innerHeight - (box.top + box.bottom) / 2)
+    return !(e && solid(e, new Map()) === 2) && !inZone(box, true)
+  }
+  function nook(at: 'edge' | 'menu', { w, h }: { w: number; h: number }): Box | null {
+    if (ducked || window.innerWidth < 700 || Date.now() - wrote < 15_000 || document.querySelector(OPEN)) return null
+    const high = h + 2 * APART
+    /** From `first` on, up or down, the first run of empty bands high enough. */
+    const run = (left: number, first: number, last: number, way: 1 | -1): Box | null => {
+      let start = first
+      for (let y = first; (last - y) * way >= BAND; y += BAND * way) {
+        const end = y + BAND * way
+        if (inZone({ left, right: left + w, top: Math.min(y, end), bottom: Math.max(y, end) }, true)) start = end
+        else if ((end - start) * way >= high) {
+          const top = way > 0 ? start + APART : start - APART - h
+          const box = { left, top, right: left + w, bottom: top + h }
+          return empty(box) ? box : null
+        }
+      }
+      return null
+    }
+    if (at === 'edge') {
+      const bar = document.querySelector('[data-mv-stage] header')?.getBoundingClientRect().bottom ?? 0
+      const s = host.standing()
+      const [, up] = ground()
+      return run(window.innerWidth - EDGE - w, Math.max(0, bar), window.innerHeight - (s ? up + s.floor + s.tall : 0), 1)
+    }
+    const menu = document.querySelector('[data-mkt-menu]')?.getBoundingClientRect()
+    // Folded to its icons, or a drawer that is shut, it has no room.
+    if (!menu || menu.left < 0 || menu.width < w + 2 * EDGE) return null
+    return run(menu.left + EDGE, menu.bottom, menu.top, -1)
   }
   /** What is behind their heads, `HEADS` lower than they stand. */
   const heads = (s: Standing) => {
@@ -271,6 +323,8 @@ export function keepCorner(host: CornerHost): Corner {
     hidden: () => place === 'away' && Date.now() - since > 600,
     look: () => after(260, 'look', look),
     rise: look,
+    nook,
+    empty,
     stop() {
       over.abort()
       clearInterval(eye)

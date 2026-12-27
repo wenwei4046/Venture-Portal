@@ -314,6 +314,119 @@ describe('one more of them', () => {
   })
 })
 
+// 2026-12-27, the review of #1381: on the Work List, My Space and the Calendar the corner is something to press down to the last row, so
+// nobody ever came over. What cannot be said down here is said where nothing is covered.
+describe('a place that is empty, for what cannot be said at the corner', () => {
+  const CALL = { w: 344, h: 100 }
+  const SMALL = { w: 208, h: 180 }
+  /** The page's bar with the bell in it, 64 px high. */
+  const bar = () => {
+    const stage = put('div', 0, 0, 1208, 900)
+    stage.setAttribute('data-mv-stage', '')
+    const top = put('header', 12, 836, 1184, 52, CARD, stage)
+    put('button', 20, 844, 36, 36, {}, top)
+  }
+  /** Rows to press at the right edge, from this far under the top to the foot. */
+  const rows = (from: number) => {
+    for (let y = from; y + 46 <= 900; y += 46) put('a', 12, 900 - y - 46, 1184, 46)
+  }
+  /** The menu, its last row ending here; Settings and the name at its foot. */
+  const menu = (last = 500) => {
+    const box = put('aside', 1440 - 232, 0, 232, 900, CARD, document.body)
+    box.setAttribute('data-mkt-menu', '')
+    for (let y = 80; y + 40 <= last; y += 40) put('a', 1440 - 220, 900 - y - 40, 208, 40, {}, box)
+    put('button', 1440 - 220, 12, 208, 80, {}, box)
+    return box
+  }
+  it('at the right edge, straight under the bar', async () => {
+    bar()
+    await start()
+    const at = corner?.nook('edge', CALL)
+    expect(at).toEqual({ left: 1084, top: 72, right: 1428, bottom: 172 })
+    expect(at && corner?.empty(at)).toBe(true)
+  })
+  it('further down where something is first; words are passed by as a button is', async () => {
+    bar()
+    put('button', 12, 700, 120, 60)
+    write(put('p', 40, 560, 300, 40), 'Two days late', 100, 570, 90)
+    await start()
+    const at = corner?.nook('edge', CALL)
+    // Under the words, which end 330 px from the top.
+    expect(at?.top).toBeGreaterThanOrEqual(330)
+    expect(at?.top).toBeLessThan(370)
+  })
+  it('rows to press all the way: none there; in the menu, right above its foot', async () => {
+    bar()
+    rows(64)
+    menu()
+    await start()
+    expect(corner?.nook('edge', CALL)).toBeNull()
+    const at = corner?.nook('menu', SMALL)
+    expect([at?.left, at?.right]).toEqual([12, 220])
+    // The foot's buttons begin at 808.
+    expect(at?.bottom).toBeLessThanOrEqual(800)
+    expect(at?.bottom).toBeGreaterThan(770)
+  })
+  it('a menu without so much blank, folded to its icons, or a drawer that is shut: none', async () => {
+    const box = menu(760)
+    await start()
+    expect(corner?.nook('menu', SMALL)).toBeNull()
+    box.remove()
+    boxes = []
+    const folded = put('aside', 1440 - 60, 0, 60, 900, CARD, document.body)
+    folded.setAttribute('data-mkt-menu', '')
+    expect(corner?.nook('menu', SMALL)).toBeNull()
+    folded.remove()
+    boxes = []
+    put('aside', 1440, 0, 232, 900, CARD, document.body).setAttribute('data-mkt-menu', '')
+    expect(corner?.nook('menu', SMALL)).toBeNull()
+  })
+  it('what only shows a hand is something to press; a narrow button at its left edge is found', async () => {
+    await start()
+    const at = { left: 1084, top: 72, right: 1428, bottom: 172 }
+    const row = put('div', 12, 760, 1184, 46, { cursor: 'pointer' })
+    expect(corner?.empty(at)).toBe(false)
+    row.remove()
+    boxes = []
+    expect(corner?.empty(at)).toBe(true)
+    put('button', 1440 - 1090, 780, 8, 30)
+    expect(corner?.empty(at)).toBe(false)
+  })
+  it('never where the buddies stand', async () => {
+    rows(64)
+    boxes = boxes.filter(b => b.y < 700)
+    await start()
+    expect(corner?.nook('edge', CALL)).toBeNull()
+  })
+  it('somebody types, the page scrolls, a list or a window is open, a phone: none', async () => {
+    await start()
+    const some = () => corner?.nook('edge', CALL) != null
+    expect(some()).toBe(true)
+    put('input', 900, 500, 100, 30).dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
+    expect(some()).toBe(false)
+    await wait(15_100)
+    expect(some()).toBe(true)
+    window.dispatchEvent(new Event('scroll'))
+    expect(some()).toBe(false)
+    await wait(820)
+    expect(some()).toBe(true)
+    const at = corner?.nook('edge', CALL)
+    const win = document.createElement('div')
+    win.setAttribute('aria-modal', 'true')
+    document.body.append(win)
+    expect([some(), at && corner?.empty(at)]).toEqual([false, false])
+    win.remove()
+    // What dims the page and says of itself nothing.
+    const dim = put('div', 0, 0, 1440, 900, { position: 'fixed', backgroundColor: 'rgba(33, 27, 20, 0.38)' }, document.body)
+    expect([some(), at && corner?.empty(at)]).toEqual([false, false])
+    dim.remove()
+    boxes = []
+    expect(some()).toBe(true)
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+    expect(some()).toBe(false)
+  })
+})
+
 // 2026-12-27 (PR 15): in the Marketing app they stand on its tabs. Those are links: asked of what lies at their feet, the corner
 // found something to press there on every screen, and nobody ever came out.
 describe('on the Marketing app they stand on its tabs', () => {

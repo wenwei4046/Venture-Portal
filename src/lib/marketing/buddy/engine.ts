@@ -53,7 +53,12 @@ export interface Host {
   /** Who wrote to this person and was not read yet (calls.ts), but for the lines this device was told already; and off to one. */
   calls?: (told: ReadonlySet<string>) => readonly Call[]
   openCall?: (c: Call) => void
+  /** No room for them to say it: their picture with the words, elsewhere on the page where it covers nothing. What takes it away again;
+   * null: no such place now. `open`: what its button says. */
+  apart?: (c: Call, kind: BuddyKind, open: string, end: (how: ApartEnd) => void) => (() => void) | null
 }
+/** It stood there long enough to be read; its button was pressed; its place was taken, or nobody looked: then it comes again. */
+export type ApartEnd = 'read' | 'open' | 'away'
 /** Where they stand, for whoever finds them a place that is not in the way: from the window's right and bottom edge, in px. */
 export interface Standing {
   /** Each one's home, the plate first when there is one. */
@@ -764,6 +769,8 @@ export function createBuddy(host: Host) {
     GEO: Record<BitKind, THREE.BufferGeometry>
   /** Everybody there: one's own, and at the edge it came from a colleague's that is over. */
   let visit: Visit | null = null
+  /** What is said elsewhere on the page, and what takes it away. */
+  let aside: { call: Call; shut: () => void } | null = null
   const all = () => (visit?.guest ? [...crew, visit.b] : crew),
     /** Where one of `n` stands. */
     place = (i: number, n: number) => P.w - (P.phone ? 50 : 60) - (n - 1 - i) * (P.phone ? 84 : 106),
@@ -972,6 +979,7 @@ export function createBuddy(host: Host) {
   }
   function send(l: BuddyKind[]) {
     part()
+    fold()
     if (caring && (l.length > 1 || caring.b.kind === l[0] || crew.length === 1)) rested(true)
     const name = l.length > 1 ? 'Your buddies' : set.names[l[0]] || ownName(l[0], set.lang)
     away = [...new Set([...away, ...l])]
@@ -1038,6 +1046,7 @@ export function createBuddy(host: Host) {
     if (none()) {
       host.here(false)
       part(true)
+      fold()
       if (caring) rested(true)
       crew.slice().forEach(leave)
       if (ren) ren.clear()
@@ -1501,7 +1510,8 @@ export function createBuddy(host: Host) {
   /* ---------- a colleague's comes over ----------
      Somebody wrote to this person, and their own buddy walks in to say so: who and on what, their first words, a button that leads
      there. The newest first, three within ten minutes at most, each once on this device — and only to a person who is there. A window
-     or a card that takes their place sends it off, and it comes again. Nobody of theirs, or no room for one more: one of one's own says it. */
+     or a card that takes their place sends it off, and it comes again. Nobody of theirs, or no room for one more: one of one's own says it.
+     No room for anybody, for there is something to press: its picture says it elsewhere on the page, where nothing is (Host.apart). */
   const THERE = 30_000,
     lost = new Set<BuddyKind>()
   let walked: number[] = []
@@ -1514,8 +1524,13 @@ export function createBuddy(host: Host) {
       now = Date.now()
     /* Read meanwhile, here or on another computer. */
     if (visit && !visit.off && !l.some(c => visit?.call.ids.some(id => c.ids.includes(id)))) part()
-    if (visit || caring || !l.length || document.hidden || now - touched > THERE || busy(now) || host.room?.('call') === false) return
+    if (aside && !l.some(c => aside?.call.ids.some(id => c.ids.includes(id)))) fold(false)
+    if (visit || aside || caring || !l.length || document.hidden || now - touched > THERE || busy(now)) return
     const { call, bell } = nextCall(l, walked, now)
+    if (host.room?.('call') === false) {
+      if (call && beside(call, now) && bell.length) toldOf(bell)
+      return
+    }
     if (bell.length) toldOf(bell)
     if (!call) return
     const kind = call.kind && !lost.has(call.kind) && host.room?.('call', 1) !== false ? call.kind : null
@@ -1560,6 +1575,27 @@ export function createBuddy(host: Host) {
       kind && !calm() ? 620 : 0,
     )
     host.rise?.()
+  }
+  /* Said elsewhere on the page: nobody walks. */
+  function beside(call: Call, now: number) {
+    const shut = host.apart?.(call, call.kind ?? (any(awake()) ?? crew[0]).kind, ASKS[set.lang].open, how => {
+      if (aside?.call !== call) return
+      aside = null
+      if (how === 'away') return void walked.pop()
+      toldOf(call.ids)
+      if (how === 'open') host.openCall?.(call)
+    })
+    if (!shut) return false
+    aside = { call, shut }
+    walked = [...walked.filter(t => now - t < LULL), now]
+    return true
+  }
+  /* again: it was not read, and comes with the same again. */
+  function fold(again = true) {
+    if (!aside) return
+    aside.shut()
+    aside = null
+    if (again) walked.pop()
   }
   /* Off it goes, the way it came. at once: its place is taken. */
   function part(atOnce = false) {
@@ -1651,7 +1687,7 @@ export function createBuddy(host: Host) {
       return
     }
     bring()
-    if (visit || busy(now) || !awake().length || host.room?.('chat') === false) return
+    if (visit || aside || busy(now) || !awake().length || host.room?.('chat') === false) return
     if (now - touched < 60000 && wish()) return
     const k = BR.careDue(mem, now, set, { full: full() })
     if (k) return care(k)
@@ -2501,6 +2537,7 @@ export function createBuddy(host: Host) {
     all().forEach(b => b.r.free())
     crew = []
     visit = null
+    fold()
     tab?.remove()
     el?.remove()
     host.here(false)

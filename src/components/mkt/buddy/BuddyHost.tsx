@@ -9,6 +9,7 @@ import { birthdayOn, type BuddyData } from '@/lib/marketing/buddy/data'
 import type { BuddyEngine, Host, MenuItem } from '@/lib/marketing/buddy/engine'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
 import { usePulse } from '../shell/pulse'
+import { apart } from './apart'
 import { keepCorner, type Corner } from './corner'
 import { useNews } from './news'
 import { ateSnack, buddies, buddiesStand, buddyFailed, readBuddies, useBuddies } from './store'
@@ -100,6 +101,7 @@ export default function BuddyHost({ viewer, at, onSettings, onBell, page }: Budd
       rise: () => corner.current?.rise(),
       calls: news.calls,
       openCall: news.open,
+      apart: (call, kind, open, end) => (corner.current ? apart(corner.current, call, kind, open, end) : null),
     }
     buddiesStand(k => void engine.current?.call(k))
     touch()
