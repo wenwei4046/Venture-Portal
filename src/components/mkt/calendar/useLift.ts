@@ -5,12 +5,14 @@ import { addDays } from '@/lib/marketing/board'
 import type { CalCard } from '@/lib/marketing/cal-views'
 import { reduced } from '@/lib/marketing/motion'
 import { dayInWeek, refusal } from '@/lib/marketing/move'
+import { isOn } from '../frame/press'
 import { dayUnder, weekUnder } from './usePull'
 import s from './cal.module.css'
 
 // Take a stage's card to another day (note 11 keeps 24 December's drag): to a day, or in By company to another week of its own
 // company. A mouse lifts it once it moves, a finger or a pen once it has held it and moves — held still it gets its list instead. The day it
-// may land on lights up, near an edge the page scrolls along; let go where it may not land, or Esc, it goes back.
+// may land on lights up, near an edge the page scrolls along; let go where it may not land, or Esc, it goes back — before it left
+// its own line, it was a press (frame/press.ts).
 
 const LIFT = 300
 const FAR = 6
@@ -69,6 +71,7 @@ export function useLift({ page, scroller, card, today, from, weeks, columns, bus
     let frame = 0
     let k = 1
     let home = { left: 0, top: 0 }
+    let left = false
 
     /** The day it would land on: none off the days, or where it stands already. */
     const land = (): { day: string; at: HTMLElement } | null => {
@@ -163,6 +166,7 @@ export function useLift({ page, scroller, card, today, from, weeks, columns, bus
       if (v.pointerId !== pointerId) return
       x = v.clientX
       y = v.clientY
+      left ||= !isOn(el.getBoundingClientRect(), x, y)
       if (ghost || Math.hypot(x - x0, y - y0) < FAR) return
       // A finger that moves first scrolls the page; one whose hold opened the list has that.
       if ((touch && !held.current) || now.current.busy()) return stop(false)
@@ -174,8 +178,8 @@ export function useLift({ page, scroller, card, today, from, weeks, columns, bus
       x = v.clientX
       y = v.clientY
       const l = land()
-      quiet()
-      if (!l || l.day === c.on) return stop(true)
+      if (left || touch) quiet()
+      if (!left || !l || l.day === c.on) return stop(true)
       const why = refusal(c.move, l.day, now.current.today)
       stop(!!why)
       if (why) now.current.onRefused(why)
