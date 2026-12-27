@@ -140,21 +140,28 @@
 }
 .film > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .film > svg { grid-area: 1 / 1; z-index: 1; width: 28px; height: 28px; padding: 7px 6px 7px 8px; border-radius: 50%; background: rgb(var(--mv-black) / .5); }
-/* Waiting for a yes: shown at the size it is judged at. */
-.ask .gave { grid-template-columns: 16px minmax(0, 1fr); padding: 6px 0; }
-.ask .gave > :is(.shots, .filmBox, .papers, .said) { grid-column: 2; }
-.ask .gave > :is(.shots, .filmBox) { margin-top: 4px; }
-.ask .shots { grid-template-columns: repeat(auto-fill, minmax(0, 150px)); }
-.ask .shot { height: 100px; border-radius: 10px; }
-.ask .shotBox { border-radius: 10px; }
-.ask .filmBox { width: min(100%, 300px); border-radius: 10px; }
-.ask .film { border-radius: 10px; }
-.ask .film > svg { width: 44px; height: 44px; padding: 12px 11px 12px 13px; }
-/* With room, the pictures stand beside the words, so the buttons are in view. */
+/* Waiting for a yes: shown at the size it is judged at, and the whole of it — each as high as it is, but never higher than the
+   screen shows at once (a reel, 9:16, is 533px where there is room). */
+.big { --tall: min(534px, 62dvh); }
+.big .gave { grid-template-columns: 16px minmax(0, 1fr); padding: 6px 0; }
+.big .gave > :is(.shots, .filmBox, .papers, .said) { grid-column: 2; }
+.big .gave > :is(.shots, .filmBox) { margin-top: 4px; }
+.big .shots { grid-template-columns: repeat(auto-fill, minmax(0, 150px)); align-items: start; }
+.big .shot { display: grid; align-items: center; height: auto; min-height: 100px; border-radius: 10px; }
+.big .shot > img { height: auto; max-height: var(--tall); object-fit: contain; }
+.big .shotBox { border-radius: 10px; }
+.big .filmBox { width: min(100%, 300px); border-radius: 10px; }
+.big .film { aspect-ratio: auto; border-radius: 10px; }
+.big .film > video { position: static; grid-area: 1 / 1; height: auto; max-height: var(--tall); object-fit: contain; }
+.big .film > svg { width: 44px; height: 44px; padding: 12px 11px 12px 13px; }
+/* With room, the pictures stand beside the words, so the buttons are in view: the words from the top, one under the other, however
+   high the picture is. */
 @container mvtask (min-width: 860px) {
-  .ask > .work:has(.film, .shots):has(.gave + .gave) { display: grid; grid-template-columns: 324px minmax(0, 1fr); align-content: start; gap: 0 28px; }
-  .ask > .work:has(.film, .shots):has(.gave + .gave) > .gave { grid-column: 2; }
-  .ask > .work:has(.gave + .gave) > .gave:has(.film, .shots) { grid-column: 1; grid-row: span 9; }
+  .big > .work:has(.film, .shots):has(.gave + .gave) {
+    display: grid; grid-template: repeat(8, auto) 1fr / 324px minmax(0, 1fr); grid-auto-flow: dense; align-content: start; gap: 0 28px;
+  }
+  .big > .work:has(.film, .shots):has(.gave + .gave) > .gave { grid-column: 2; }
+  .big > .work:has(.gave + .gave) > .gave:has(.film, .shots) { grid-column: 1; grid-row: span 9; }
 }
 
 /* Who did what, and when. */

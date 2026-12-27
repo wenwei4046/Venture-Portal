@@ -17,8 +17,8 @@ import Grid from './Grid'
 import t from './page.module.css'
 
 // What was handed in for a stage (note 06): each thing asked for with its answer, to be read without a click — pictures and
-// films drawn, a table whole. While it waits for a yes (`big`) they stand at the size they are judged at; pressed, a picture
-// opens large. A comment stands on the answer, or on the very spot of a picture (note 07).
+// films drawn, a table whole. While it waits for a yes (`big`) they stand at the size they are judged at, the whole of each
+// (Loo, 28 Dec 2026: a reel and a poster lost their top and their foot); pressed, a picture opens large. A comment stands on the answer, or on the very spot of a picture (note 07).
 
 /** The stage's own note and its own files are asked for by nobody: after every field there may be. */
 export const OWN_NOTE = 98
@@ -32,13 +32,13 @@ function Film({ file, big, part, of }: { file: StageFile; big: boolean; part: st
   const src = fileRoute('marketing', file.path)
   const still = <><video src={`${src}#t=0.1`} preload="metadata" muted playsInline tabIndex={-1} aria-hidden="true" /><Icon name="play" /></>
   return (
-    <span className={t.filmBox} data-shot="cover" data-part={part} data-name={of} {...original(src, file.name)}>
+    <span className={t.filmBox} data-shot={big ? 'contain' : 'cover'} data-part={part} data-name={of} {...original(src, file.name)}>
       {on ? <span className={t.film}><video src={src} controls autoPlay playsInline aria-label={file.name} /></span> : big ? (
         <button type="button" className={t.film} title={file.name} aria-label={`Play ${file.name}`} onClick={() => setOn(true)}>{still}</button>
       ) : (
         <a className={t.film} href={src} target="_blank" rel="noreferrer" title={file.name} aria-label={file.name}>{still}</a>
       )}
-      <Pins part={part} />
+      <Pins part={part} fit={big ? 'contain' : 'cover'} />
     </span>
   )
 }
@@ -53,12 +53,12 @@ function Files({ files, links, big, part, of }: { files: readonly StageFile[]; l
       {photos.length ? (
         <span className={t.shots}>
           {photos.map((f, i) => (
-            <span key={f.path} className={t.shotBox} data-shot="cover" data-part={filePart(part, f.path)} data-name={of} {...original(fileRoute('marketing', f.path), f.name)}>
+            <span key={f.path} className={t.shotBox} data-shot={big ? 'contain' : 'cover'} data-part={filePart(part, f.path)} data-name={of} {...original(fileRoute('marketing', f.path), f.name)}>
               <a className={t.shot} href={fileRoute('marketing', f.path)} target="_blank" rel="noreferrer" title={f.name} onClick={(e: MouseEvent) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); setSee(i) } }}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- a file of the task, signed as it is read */}
                 <img src={fileRoute('marketing', f.path)} alt={f.name} loading="lazy" />
               </a>
-              <Pins part={filePart(part, f.path)} />
+              <Pins part={filePart(part, f.path)} fit={big ? 'contain' : 'cover'} />
             </span>
           ))}
         </span>
