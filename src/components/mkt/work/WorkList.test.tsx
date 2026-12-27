@@ -37,7 +37,11 @@ import WorkList from './WorkList'
 
 const board = boardFromRow(sampleBoard())
 const ROWS = workRows(board, minutesListFromRow(sampleMinutes()).rows, { me: sampleStaff('Rachel'), manage: true, own: true }, SAMPLE_NOW)
-const draw = (view: 'list' | 'card' = 'list') => render(<DropHost><WorkList rows={ROWS} mates={mktMates(board)} view={view} /></DropHost>)
+const seenAs = (view: 'list' | 'card') => { document.cookie = `vp-mkt-work=${view}; Path=/${view === 'list' ? '; Max-Age=0' : ''}` }
+const draw = (view: 'list' | 'card' = 'list') => {
+  seenAs(view)
+  return render(<DropHost><WorkList rows={ROWS} mates={mktMates(board)} view={view} /></DropHost>)
+}
 const CAMPS = campaignsFromRow(sampleCampaigns()).rows
 const WITH = workRows(board, minutesListFromRow(sampleMinutes()).rows, { me: sampleStaff('Rachel'), manage: true, own: true }, SAMPLE_NOW, CAMPS)
 const drawAll = (can = { create: true, link: true }) =>
@@ -55,10 +59,18 @@ beforeEach(() => {
   db.rpc.mockReset().mockResolvedValue({ data: null, error: null })
   forgetTalks()
   sessionStorage.clear()
+  seenAs('list')
 })
 afterEach(cleanup)
 
 describe('one list of everything', () => {
+  // The review, 2026-12-27: the page the router kept for five minutes came back as it was drawn, not as it was last seen.
+  it('comes back as it was last seen, whatever the page kept from before says', () => {
+    seenAs('card')
+    render(<DropHost><WorkList rows={ROWS} mates={mktMates(board)} view="list" /></DropHost>)
+    expect(screen.getByRole('button', { name: 'Card' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('a head sorts it, once more the other way; the search and the tabs narrow it', async () => {
     draw()
     const dates = screen.getByRole('columnheader', { name: 'Date' })
@@ -192,7 +204,9 @@ describe('a right click', () => {
     expect(await more()).toBe(whole)
   })
 
-  it('refused, it stays and the reason is said; a sub-task is taken back for good', async () => {
+  it('refused, it stays, the reason is said and the page read again; a sub-task is taken back for good', async () => {
+    const counted = vi.fn()
+    window.addEventListener('mkt:shell-reload', counted, { once: true })
     draw()
     actions.deleteMktProject.mockResolvedValue({ ok: false, reason: 'Whoever opened it deletes it.' })
     fireEvent.contextMenu(row(BACKDROP))
@@ -200,11 +214,14 @@ describe('a right click', () => {
     await press(screen.getByRole('menuitem', { name: new RegExp(`Delete ${BACKDROP}`) }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Whoever opened it deletes it.'))
     expect(row(BACKDROP)).toBeTruthy()
+    expect([router.refresh.mock.calls.length, counted.mock.calls.length]).toEqual([1, 0])
     fireEvent.contextMenu(row('Pick 5 photos from the last fair'))
     await press(screen.getByRole('menuitem', { name: 'Take back' }))
     await press(screen.getByRole('menuitem', { name: 'Take back Pick 5 photos from the last fair' }))
     expect(actions.removeMktSubtask).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-021', 'TSK-HC-2612-021-S2')
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    // What the menu counts is counted again.
+    expect([router.refresh.mock.calls.length, counted.mock.calls.length]).toEqual([1, 1])
   })
 
   it('one deleted on its own page is said here, with the way back', async () => {

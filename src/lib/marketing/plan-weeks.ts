@@ -1,17 +1,12 @@
-// The Calendar's To-do, Board and Workload (2026-12-24 — InHub's three other views, "一模一样", on the portal's dates):
-// a month as InHub's weeks (W1 … W5, each Monday to Sunday, a week the month's its Monday is in), the dates of a week
-// under the kind of work they are — InHub's five stages, read from the names the portal's stages have — and the working
-// days each week takes, by kind and by person. A stage's days are its SLA's, counted back from its due day, each on the
-// week it falls in: a ten-day stage is two weeks' work, never one week's ten. Pure.
+// A month's workload (2026-12-24; the AI connector's *marketing_month* asks it): the month as InHub's weeks (each Monday to
+// Sunday, a week the month's its Monday is in), the kind of work a date is — InHub's five stages, read from the names the
+// portal's stages have — and the working days each week takes, by kind and by person. A stage's days are its SLA's, counted
+// back from its due day, each on the week it falls in: a ten-day stage is two weeks' work, never one week's ten. Pure.
 
 import { addDays, mondayOf, MONTH_SHORT, type MktBoard } from './board'
-import { monthOf, addMonths, type CalEvent, type CalView } from './calendar'
+import { monthOf, addMonths, type CalEvent } from './calendar'
 import { hueOf, projectOf, signOfStage, stageName, stageOf, type CardSign } from './calendar-cards'
 import { isWorkDay } from './flow'
-
-export type PlanView = 'todo' | 'board' | 'workload'
-export const isPlanView = (v: unknown): v is PlanView => v === 'todo' || v === 'board' || v === 'workload'
-export type AnyView = CalView | PlanView
 
 export type WorkKind = 'pre' | 'shoot' | 'edit' | 'design' | 'approve' | 'post' | 'other' | 'meet'
 export interface Kind { key: WorkKind; name: string; sign: CardSign; always: boolean }
@@ -57,44 +52,14 @@ export function weeksOf(month: string): PlanWeek[] {
   return out
 }
 
-/** The month a day opens the weeks on: today's is its week's (1 Dec 2026, a Tuesday, is still November's W5). */
-export const planMonth = (day: string, today: string) => monthOf(day === today ? mondayOf(day) : day)
-
-/** The Board's rows: the last two weeks of the month before, the month, the first two of the one after. */
-export function boardWeeks(month: string): { group: 'last' | 'this' | 'next'; week: PlanWeek }[] {
-  return [
-    ...weeksOf(addMonths(month, -1)).slice(-2).map(week => ({ group: 'last' as const, week })),
-    ...weeksOf(month).map(week => ({ group: 'this' as const, week })),
-    ...weeksOf(addMonths(month, 1)).slice(0, 2).map(week => ({ group: 'next' as const, week })),
-  ]
-}
-
 const short = (d: string) => `${+d.slice(8, 10)} ${MONTH_SHORT[+d.slice(5, 7) - 1]}`
 /** "7 to 13 Dec", "28 Dec to 3 Jan". */
 export const weekRange = (w: PlanWeek) => (w.monday.slice(0, 7) === w.sunday.slice(0, 7) ? `${+w.monday.slice(8, 10)} to ${short(w.sunday)}` : `${short(w.monday)} to ${short(w.sunday)}`)
-
-export const inWeek = (e: Pick<CalEvent, 'day'>, w: PlanWeek) => e.day >= w.monday && e.day <= w.sunday
 
 /** Each stage's working days, by its date's id: what a week's work is reckoned from. */
 export function stageDays(board: MktBoard): Record<string, number> {
   return Object.fromEntries(board.stages.filter(s => s.dueOn).map(s => [`s:${s.project}:${s.idx}`, Math.max(1, s.sla)]))
 }
-
-/** A kind's dates in a week: what is still to do first, by day. */
-export function byKind(events: readonly CalEvent[]): { kind: Kind; events: CalEvent[] }[] {
-  const at = new Map<WorkKind, CalEvent[]>()
-  for (const e of events) {
-    const k = kindOf(e)
-    at.set(k, [...(at.get(k) ?? []), e])
-  }
-  return KINDS.flatMap(kind => {
-    const l = at.get(kind.key)
-    return l ? [{ kind, events: l.sort((a, b) => Number(a.tone === 'done') - Number(b.tone === 'done') || a.day.localeCompare(b.day) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id)) }] : []
-  })
-}
-
-/** The days its cards are planned to take: a stage's; a post, a shoot day, a meeting has none. */
-export const daysOf = (events: readonly CalEvent[], days: Record<string, number>) => events.reduce((n, e) => n + (days[e.id] ?? 0), 0)
 
 /** Working days one person has in a week. */
 export const WEEK_DAYS = 5
