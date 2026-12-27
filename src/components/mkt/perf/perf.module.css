@@ -408,7 +408,6 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 @container mv (max-width: 780px) {
   .find.find { display: none; }
   .findPhone.findPhone { display: flex; width: 100%; margin-bottom: 12px; }
-  .pfHere:has(.soNets):not(:has(.pfAskMore)) { flex-wrap: nowrap; margin-right: -12px; padding-right: 12px; overflow: auto hidden; scrollbar-width: none; }
   .pfHere > * { flex: none; }
   .soNets { order: 2; }
 }

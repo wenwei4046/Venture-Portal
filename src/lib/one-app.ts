@@ -86,6 +86,11 @@ export function opensMktApp(user: (PermissionHolder & { role: string; tabs?: rea
   return !!user && isMarketingView(user) && can(user, 'marketing')
 }
 
+/** Marketing's shell stands round their pages: its view on a computer, the Marketing app on a phone. */
+export function wearsMktShell(user: (PermissionHolder & { role: string; tabs?: readonly string[] }) | null | undefined, phone: boolean): boolean {
+  return isMarketingView(user) && (!phone || opensMktApp(user))
+}
+
 /**
  * Where the one app's start (`/`, app/page.tsx) sends somebody: the Revenue app, the Marketing app, the HR app, the
  * Finance app or Lead View's phone face on a phone, else the portal. A tapped notice about one's own request (2026-10-17,

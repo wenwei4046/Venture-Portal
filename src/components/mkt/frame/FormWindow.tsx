@@ -16,28 +16,30 @@ interface Room { left: number; top: number; width: number; height: number }
 /** The page's own place: the shell says which it is; in another view, what the page is drawn on; else the whole window. */
 const stage = () => document.querySelector<HTMLElement>('[data-mv-stage]') ?? document.querySelector<HTMLElement>('[data-mkt-own]')
 
-export default function FormWindow({ label, className = '', own, onClose, children }: {
+export default function FormWindow({ label, className = '', own, stepped, onClose, children }: {
   label: string
   className?: string
   own?: { room: string; box: string }
+  /** Its address says that it is open: a step of the browser's history by itself. */
+  stepped?: boolean
   onClose: () => void
   children: ReactNode
 }) {
   const { zoom = 1 } = useGround()
   return (
     <Layer>
-      <Window label={label} className={className} own={own} onClose={onClose} zoom={zoom}>{children}</Window>
+      <Window label={label} className={className} own={own} stepped={stepped} onClose={onClose} zoom={zoom}>{children}</Window>
     </Layer>
   )
 }
 
-function Window({ label, className, own, onClose, zoom, children }: { label: string; className: string; own?: { room: string; box: string }; onClose: () => void; zoom: number; children: ReactNode }) {
+function Window({ label, className, own, stepped, onClose, zoom, children }: { label: string; className: string; own?: { room: string; box: string }; stepped?: boolean; onClose: () => void; zoom: number; children: ReactNode }) {
   const { shut } = useDrop()
   const box = useRef<HTMLDivElement>(null)
   const pressed = useRef(false)
   const [from] = useState(opener)
   const [room, setRoom] = useState<Room | null>(null)
-  useEscape(true, onClose)
+  useEscape(true, onClose, stepped)
   useLayoutEffect(() => {
     const on = stage()
     const see = () => {

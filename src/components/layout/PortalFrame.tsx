@@ -34,8 +34,7 @@ import NewTaskHost from '@/components/mkt/newtask/NewTaskHost'
 import MktPage from '@/components/mkt/shell/MktPage'
 import { mayNewTask } from '@/lib/marketing/may'
 import { mktOwnPage } from '@/lib/marketing/nav'
-import { isMarketingView } from '@/lib/marketing-view'
-import { opensMktApp } from '@/lib/one-app'
+import { wearsMktShell } from '@/lib/one-app'
 import { DEFAULT_LOOK, type Look } from '@/lib/marketing/look'
 
 // Portal shell.
@@ -98,7 +97,7 @@ export default function PortalFrame({
   // Marketing's own shell (2026-10-23, the handoff "HOUZS Marketing Module Setup"): the Principal's Marketing lens
   // and an account whose template opens Marketing's view (lib/marketing-view.ts). On a phone it is the Marketing app
   // (2026-12-27): the same pages, five tabs in the menu's place.
-  const mkt = !lead && isMarketingView(user) && (!phone || opensMktApp(user))
+  const mkt = !lead && wearsMktShell(user, phone)
   // …and its pages opened in any other view — a notice, a shared link, a tab whose view was switched elsewhere — keep
   // that view's sidebar and bar and stand on Marketing's own card (2026-12-24): on the sheet its tokens are empty.
   const mktPage = !lead && !mkt && mktOwnPage(pathname ?? '')

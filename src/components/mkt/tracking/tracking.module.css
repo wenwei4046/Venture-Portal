@@ -277,7 +277,7 @@ button.cell:hover { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
     background: rgb(var(--mv-sheet));
   }
   .sum > .hero { flex: 1; }
-  .sum > .hero > b { font-size: 46px; line-height: 50px; }
+  .sum > .hero > b { font-size: 46px; line-height: 50px; white-space: nowrap; }
   .sum > svg { width: 16px; height: 16px; margin-left: -6px; color: rgb(var(--mv-black) / .28); }
   .mini { display: flex; align-items: flex-end; gap: 5px; width: 38.2%; max-width: 260px; height: 60px; }
   .mini > i { flex: 1; min-width: 0; height: var(--at); min-height: 2px; border-radius: 4px 4px 0 0; background: var(--fig); }

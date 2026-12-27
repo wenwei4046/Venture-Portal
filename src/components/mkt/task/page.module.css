@@ -331,6 +331,8 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
   .parts > li:last-child:not(:only-child) span { max-width: 56px; }
   :is(textarea, input).ans, .grid :is(input, textarea), .fieldTop > span { font-size: 16px; }
   .foot > button { height: var(--mv-c); }
+  /* Somebody who can be passed over has a line as high as a finger. */
+  .line:has(> button) { min-height: 44px; align-items: center; }
 }
 @media (max-width: 640px) {
   .giveHead > input { font-size: 16px; }
