@@ -15,8 +15,8 @@ it('one ring round what is typed: a box that draws it takes the view’s own off
     return rules.filter(r => /:focus-within/.test(r.on) && /box-shadow:(?! none)/.test(r.does)).map(r => {
       const box = /\.[\w-]+/.exec(r.on)?.[0] ?? ''
       const its = new RegExp(`\\${box}(?![\\w-])[^,]*\\binput\\b`)
-      // It has to win over the view's: by its state, by a class more, or by force.
-      const off = rules.some(x => its.test(x.on) && /outline: 0/.test(x.does) && (/!important/.test(x.does) || /:focus-visible/.test(x.on) || (x.on.match(/\./g) ?? []).length > 1))
+      // It has to win over the view's: by its state, by a class more, or by force. A file picked by its button has no field one sees.
+      const off = rules.some(x => its.test(x.on) && (/opacity: 0;/.test(x.does) || (/outline: 0/.test(x.does) && (/!important/.test(x.does) || /:focus-visible/.test(x.on) || (x.on.match(/\./g) ?? []).length > 1))))
       return { box: `${file.replace(/\\/g, '/')} ${box}`, off }
     })
   })
