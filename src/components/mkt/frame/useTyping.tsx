@@ -23,6 +23,8 @@ export function useTyping({ words, put, field, people, me }: {
 }): {
   /** Stands over the field. */
   list: ReactNode
+  /** How many it offers: what stands above gives way to as many lines. */
+  many: number
   /** A key the list took: the box has nothing to do with it. */
   keys: (e: KeyboardEvent<Field>) => boolean
   /** The field's own. */
@@ -73,6 +75,7 @@ export function useTyping({ words, put, field, people, me }: {
   }
   return {
     keys,
+    many: open?.people.length ?? 0,
     list: open ? (
       <div className={s.list} role="listbox" id={id} aria-label="People">
         {open.people.map((p, i) => (

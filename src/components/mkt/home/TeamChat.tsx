@@ -82,7 +82,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
     const at = was.current
     if (el && (at.to !== to || low.current || sending.length > at.n)) el.scrollTop = el.scrollHeight
     was.current = { to, n: sending.length }
-  }, [to, last, sending.length, sticks])
+  }, [to, last, sending.length, sticks, typing.many])
   useEffect(() => { setSticks(false) }, [to])
 
   const send = () => {

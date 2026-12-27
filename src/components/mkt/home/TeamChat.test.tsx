@@ -230,6 +230,22 @@ describe('@ and a name, in the team’s chat', () => {
     press('Tab')
     expect(box().value).toBe('@Ali ')
   })
+  it('what one answers stays in view while the names stand there — unless one reads further up', () => {
+    draw()
+    const log = screen.getByRole('log')
+    Object.defineProperty(log, 'scrollHeight', { value: 900, configurable: true })
+    Object.defineProperty(log, 'clientHeight', { value: 300, configurable: true })
+    log.scrollTop = 0
+    write('@')
+    expect(log.scrollTop).toBe(900)
+    log.scrollTop = 0
+    write('@a')
+    expect(log.scrollTop).toBe(900)
+    log.scrollTop = 100
+    fireEvent.scroll(log)
+    write('@')
+    expect(log.scrollTop).toBe(100)
+  })
   it('a word being put together is never taken as a choice; a name stands right behind Chinese', async () => {
     draw()
     write('这张图 你看@m')
