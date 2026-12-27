@@ -9,7 +9,7 @@ const want = [], before = new Set()
 for (const f of files) {
   const t = fs.readFileSync(`${root}/supabase/migrations/${f}`, 'utf8')
   const head = t.slice(0, t.indexOf('BEGIN;'))
-  const here = [...head.matchAll(/\b((?:mkt|payment|report|crm|pos)_\w+)(?:\([^)]*\))?\s+([0-9a-f]{32})/g)].map(m => ({ f, fn: m[1], md5: m[2] }))
+  const here = [...head.matchAll(/\b((?:mkt|payment|report|crm|pos)_\w+)(?:\([^)]*\))?\s+([0-9a-f]{32}|[0-9a-f]{8})\b/g)].map(m => ({ f, fn: m[1], md5: m[2] }))
   for (const x of here) want.push({ ...x, later: before.has(x.fn) })
   for (const m of t.matchAll(/swap_check\(\s*'public\.(\w+)/g)) before.add(m[1])
 }
@@ -20,5 +20,5 @@ const said = execFileSync('npx', ['--no-install', 'supabase', 'db', 'query', '--
 fs.rmSync(q)
 const live = new Map()
 for (const r of JSON.parse(said.slice(said.indexOf('{'))).rows) live.set(r.fn, [...(live.get(r.fn) ?? []), r.md5])
-const off = want.filter(x => !x.later && !(live.get(x.fn) ?? []).includes(x.md5))
+const off = want.filter(x => !x.later && !(live.get(x.fn) ?? []).some(m => m.startsWith(x.md5)))
 console.log(`${want.filter(x => !x.later).length} compared, ${want.filter(x => x.later).length} changed by an earlier file of these; not as the head says: ${off.map(x => `${x.fn} head ${x.md5.slice(0, 8)} live ${(live.get(x.fn) ?? ['none']).map(m => m.slice(0, 8))}`).join('; ') || 'none'}`)

@@ -1,28 +1,29 @@
-# Where round 2 stands — 28 Dec 2026, 01:05 KL (read this before README.md: it wins)
+# Marketing View v2, round 2 — state, 28 Dec 2026, 01:55 KL
 
-The PC shut down on the evening of 27 Dec, after every agent had hit the weekly limit. One session goes on alone, no agents: each part in turn, in its own
-worktree under `.claude/worktrees/mv3-<x>` of `C:\Users\User\Venture-Portal`.
+The integrator works alone, inline (no agents). The user (00:46): "may skip all the ci" — land after the local checks, read CI after.
 
-**The user, 28 Dec 00:46: "btw , may skip all the ci"**: a part lands on this PC's own checks (its tests, its SQL suites, a type check of the whole repo:
-`node --max-old-space-size=7000 node_modules/typescript/bin/tsc --noEmit …`, about 2 minutes, only errors outside `*.test.*` count), not on GitHub's.
+## Live on production (nine landings this night; CI green on main for each)
+| Part | PR | On main | Migration |
+|---|---|---|---|
+| Library | #1382 | e7bdd0a47 | – |
+| Campaign | #1383 | a088941dd | 20261227235000 |
+| Tracking, late, who has left | #1384 | 2ba40dd74 | 20261227200100, 20261227200200 |
+| Performance for everybody | #1375 | 132bf918d | 20261227203000 |
+| Names, no login, companies | #1385 | f518318ba | 20261227234500 |
+| Billing | #1387 | 9dbb96791 | 20261227234000 |
+| A manager works for a colleague | #1386 | f57ec6b64 | 20261228001000 |
+| A page opens while something is saved | #1390 | 23485ead9 | – |
+| Nothing fetched that nobody looks at | #1389 | 387ccb774 | – |
+(Sold and Claim were live before; #1396 put a version number of IR's right in DESIGN.md.)
 
-| Part | PR | State |
-|---|---|---|
-| S Sold, C Claim | #1376, #1378 | live since 27 Dec |
-| L Library | #1382 | **LIVE** e7bdd0a47 |
-| K Campaign | #1383 | **LIVE** a088941dd, mig 20261227235000 |
-| T Tracking | #1384 | **LIVE** 2ba40dd74, migs 20261227200100, 20261227200200 |
-| A Performance | #1375 | **LIVE** 132bf918d, mig 20261227203000 |
-| N Names, companies | #1385 | **LIVE** f518318ba, mig 20261227234500 |
-| BL Billing | #1387 | **LIVE** 9dbb96791, mig 20261227234000 |
-| H a manager works for a colleague | #1386 | next: the six findings of `parts/review-help-1386.md`, then main, then land (mig 20261228001000) |
-| V speed, still | #1389, #1390 | reviews were cut off half way (probes in the old scratchpad); then land |
-| M Minutes | #1377 | the fixes are on the branch (f565bd52b); left: `mkt_minutes_invite` must not ask who has left (`mkt_has_left`, live now), main. **NEEDS THE USER'S YES (1)**: drops five PIC columns of mkt_minutes, empty on production |
-| B1 Chat | #1381 | done, reviewed. **NEEDS THE USER'S YES (2)**: drops ten columns of mkt_spaces: one old board, two old pets, three cover numbers, no photo |
-| P Product to the POS | #1380 | nine findings fixed, the second look cut off half way. **NEEDS THE USER'S YES (3)**: three policies on file_objects, a PUBLIC bucket product-stories |
-| B2 attachments and # in chat | none | not started; after B1 is live |
+## Ready to land, each waiting for the user's own yes in the conversation
+Main (387ccb774 / the #1396 squash) is merged into each; every check green; the three migrations go on together in either order (PGlite).
+1. **Minutes #1377**, `mv3-minutes` @ 154c55eed, mig 20261227220000. Needs yes: drops five empty columns of mkt_minutes and seven functions of the PIC's link. Just before applying: count that the five are still empty.
+2. **Chat #1381**, `mv3-chat` @ dfd93ac15, mig 20261227210500. Needs yes: drops ten columns of mkt_spaces (the old My Space: one old board, two old pet set-ups, three cover numbers).
+3. **Product → POS #1380**, `mv3-product` @ 7b41371cc, mig 20261227223000. Needs yes: three row policies on file_objects, and the PUBLIC bucket `product-stories`. The second look's three faults of the portal and three of the POS's half (0240, applied nowhere) are fixed with red checks first.
+Land one, merge main into the next (DESIGN.md, marketing-db.mjs, package.json, shell.ts will conflict), run its suites, apply, merge.
 
-- DESIGN.md numbers: IR's session took v4.369–v4.374; ours are now K 375, H 376, BL 377, N 378, speed 379 (A 360, T 361, M 363, B1 364, P 365, B2 367 as given).
-- One question to production at a time: two CLI calls at once hung a dry run for two minutes.
-- `tests/member-sql/marketing-db.mjs` › `marketingDb({ before: MIG })` runs what production gets before a migration, in CHAIN's order (its numbers are not).
-- No browser login on production from this PC (the seed password is refused; asked the user for it).
+## Left
+- **B2** attachments and `#` in chat and comments: design in parts/chat.md; branch feat/marketing-v3-attach to be made on top of Chat; mig 20261227213500; DESIGN v4.367. Its own files need two row policies: another yes.
+- The POS's half (0240) and the switch: only with his word, and another session works in that repository.
+- After round 2: his full-stack test (template → task → ongoing → done) in the desktop app.
