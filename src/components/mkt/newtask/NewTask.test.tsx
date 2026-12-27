@@ -49,6 +49,7 @@ const open = async (inside?: React.ReactNode) => {
   await screen.findByRole('radiogroup', { name: 'Company' })
   return view
 }
+const cos = () => within(at().getByRole('radiogroup', { name: 'Company' })).getAllByRole('radio').map(r => r.dataset.called)
 const stages = () => [...win().querySelectorAll<HTMLInputElement>('[data-name]')].map(x => x.value)
 const write = async (name: string | RegExp, value: string) => { await act(async () => { fireEvent.change(at().getByRole('textbox', { name }), { target: { value } }) }) }
 const create = () => at().getByRole('button', { name: 'Create' })
@@ -661,19 +662,27 @@ describe('what it is made for', () => {
     expect(db.rpc).toHaveBeenCalledWith('mkt_new_task', { p_links: { campaign: 'c1' } })
     expect(at().getByRole('group', { name: 'Linked' })).toHaveTextContent('Raya sale')
     expect(at().getByRole('radio', { name: 'Carres' })).toBeChecked()
+    // 2026-12-27 — the user's own test, point 14: no other company is offered; one stays on it whatever is pressed.
+    expect(cos()).toEqual(['Carres'])
+    at().getByRole('radio', { name: 'Carres' }).focus()
+    await keys('ArrowRight', 'h')
+    expect(at().getByRole('radio', { name: 'Carres' })).toBeChecked()
     expect(at().getByRole('button', { name: 'Due Fri, 15 Jan' })).toBeInTheDocument()
     await write('Task name', 'Banner')
     await press(at().getByRole('radio', { name: /^Reels video/ }))
     await press(create())
     expect(made()[0]).toMatchObject({ title: 'Banner', links: { campaign: 'c1' }, due: '2027-01-15' })
   })
-  it('…taken off, it is for none', async () => {
-    sheet = sampleNewTask({ about: [{ kind: 'campaign', name: 'Raya sale', sub: '' }] })
+  it('…taken off, it is for none, and any company’s', async () => {
+    sheet = sampleNewTask({ about: [{ kind: 'campaign', name: 'Raya sale', sub: sampleNewTaskSub('CAR') }] })
     draw(<CampOpener />)
     await press(screen.getByText('From a campaign'))
     await screen.findByRole('radiogroup', { name: 'Company' })
     await press(at().getByRole('button', { name: 'Not for Raya sale' }))
     expect(at().queryByRole('group', { name: 'Linked' })).toBeNull()
+    expect([cos().length, at().getByRole('radio', { name: 'Carres' }).getAttribute('aria-checked')]).toEqual([7, 'true'])
+    await press(at().getByRole('radio', { name: 'Houzs Century' }))
+    expect(at().getByRole('radio', { name: 'Houzs Century' })).toBeChecked()
     expect(at().getByRole('button', { name: 'Due Fri, 25 Dec' })).toBeInTheDocument()
   })
   it('a product sold: a task for each of its workflows, one after another; what was made stays made when one is refused', async () => {
@@ -695,11 +704,13 @@ describe('what it is made for', () => {
   it('…closed after that and opened again at once, it is read anew: what was made is not offered twice', async () => {
     const PHOTO = sampleFlowId('Design photo')
     const pack = (...jobs: string[]) => sampleNewTask({ pack: { name: 'Launch pack', every: '', jobs } })
-    const offered = () => at().getAllByRole('radio').map(r => r.dataset.called ?? '').slice(7)
+    const offered = () => at().getAllByRole('radio').map(r => r.dataset.called ?? '').slice(1)
     sheet = pack(REELS, PHOTO)
     draw(<SoldOpener />)
     await press(screen.getByText('From a line'))
     await screen.findByRole('radiogroup', { name: 'Company' })
+    // 2026-12-27 — the user's own test, point 6: "从 Billing 开 task 可以换公司，要锁住" — it is sold to that one.
+    expect(cos()).toEqual(['Carres'])
     actions.createMktTask.mockResolvedValueOnce({ ok: true, id: 'a', track: 'A', open: 'a' }).mockResolvedValueOnce({ ok: false, reason: 'Try once more' })
     await press(create())
     await press(at().getByRole('button', { name: 'Close' }))

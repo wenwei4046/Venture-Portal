@@ -345,7 +345,7 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
   const hands = useMemo<SlotHands>(() => ({ act: (e, key, what) => latest.current.act(e, key, what), ring: (e, key) => latest.current.ring(e, key) }), [])
   /** What it is made for, linked as the Work List links it. */
   const campsFor = ({ row: r }: SpaceTask) => campList({
-    camps: links.camps, co: r.co?.code ?? null, today, has: id => !!links.camps.find(c => c.id === id)?.tasks.includes(r.key), link: (c, on) => links.link(c, 'task', r.key, on),
+    camps: links.camps, co: r.co?.code ?? null, own: true, today, has: id => !!links.camps.find(c => c.id === id)?.tasks.includes(r.key), link: (c, on) => links.link(c, 'task', r.key, on),
     make: can.create ? () => openNewCampaign({ sub: r.co?.code, task: r.key, onMade: c => say(`Linked to ${c.name}`) }) : null,
   })
   const minsFor = ({ row: r }: SpaceTask) => minList({

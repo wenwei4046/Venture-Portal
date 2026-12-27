@@ -169,7 +169,7 @@ describe('New Campaign', () => {
     await press(day('3 January'))
     expect(keptDraft('rachel')?.fields).toMatchObject({ from: '2027-01-04', until: '2029-01-03' })
     await press(within(box()).getByRole('button', { name: 'Add product' }))
-    fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: 'x'.repeat(150) } })
+    fireEvent.change(screen.getByPlaceholderText('Search or type'), { target: { value: 'x'.repeat(150) } })
     await press(screen.getByRole('menuitem', { name: /^Add/ }))
     expect(keptDraft('rachel')?.fields.products).toEqual([{ name: 'x'.repeat(120) }])
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -238,7 +238,7 @@ describe('New Campaign', () => {
     await open()
     await fill()
     await press(within(box()).getByRole('button', { name: 'Add product' }))
-    fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: 'Velvet cushion' } })
+    fireEvent.change(screen.getByPlaceholderText('Search or type'), { target: { value: 'Velvet cushion' } })
     await press(screen.getByRole('menuitem', { name: /Velvet cushion/ }))
     const reads = db.rpc.mock.calls.length
     await press(make())
@@ -263,6 +263,90 @@ describe('New Campaign', () => {
     expect(screen.queryByRole('dialog', { name: 'New Campaign' })).toBeNull()
   })
 
+  // 2026-12-27 — the user's own test, point 14: "Campaign：Carres 的 24 个 product 选不到 … 自己打字要提示按 Enter".
+  describe('its products', () => {
+    const CAR = campKitFromRow(sampleCampKit()).subs.find(c => c.code === 'CAR')!.id
+    const mine = { sub: CAR, kind: 'SOFA' }
+    const kit = { ...sampleCampKit(), models: [{ ...mine, id: 'model:a', name: 'AM 9015', face: 'product/a/small.jpg' }, { ...mine, id: 'model:b', name: 'AM 9038', off: true }, { ...mine, id: 'model:c', name: 'AM 9055' }], typed: [{ sub: CAR, name: 'am-9015' }, { sub: CAR, name: 'Corner shelf' }] }
+    const chips = () => within(box()).queryAllByRole('button', { name: /^Remove / }).map(b => b.getAttribute('aria-label')?.slice(7))
+    const list = async () => press(within(box()).getByRole('button', { name: 'Add product' }))
+    const find = (v: string) => fireEvent.change(screen.getByPlaceholderText(/^(Search or type|Product name)$/), { target: { value: v } })
+    const sent = async () => {
+      await fill()
+      await press(make())
+      return acts.createMktCampaign.mock.calls.at(-1)![0].products
+    }
+
+    it('are the Product page’s: by their photo there, one off sale last; a name typed before that is one of them is not offered beside it', async () => {
+      db.rpc.mockResolvedValue({ data: kit, error: null })
+      draw()
+      await open({ sub: 'CAR' })
+      await list()
+      const rows = within(screen.getByRole('menu', { name: 'Products' })).getAllByRole('menuitemcheckbox')
+      expect(rows.map(r => [r.querySelector('span')?.textContent, r.querySelector('small')?.textContent])).toEqual([
+        ['Corner shelf', undefined], ['All products', '2'], ['All sofas', '2'], ['AM 9015', 'Sofa'], ['AM 9055', 'Sofa'], ['AM 9038', 'Off sale']])
+      expect(rows[3].querySelector('img')).toHaveAttribute('src', '/files/marketing/product/a/small.jpg')
+      await press(rows[3])
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(box().querySelector('img[src="/files/marketing/product/a/small.jpg"]')).not.toBeNull()
+      expect(await sent()).toEqual([{ id: 'model:a', name: 'AM 9015', cat: 'Sofa' }])
+    })
+
+    it('a name typed is the product that goes by it, however it is written — and stands in the place of the name typed before', async () => {
+      db.rpc.mockResolvedValue({ data: { ...kit, models: [] }, error: null })
+      draw()
+      await open({ sub: 'CAR' })
+      await list()
+      find('AM9015')
+      fireEvent.keyDown(screen.getByPlaceholderText('Product name'), { key: 'Enter' })
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(chips()).toEqual(['AM9015'])
+      await act(async () => closeNewCampaign())
+      // On its Product page since.
+      db.rpc.mockResolvedValue({ data: kit, error: null })
+      await open({ sub: 'CAR' })
+      await list()
+      find('am9055')
+      fireEvent.keyDown(screen.getByPlaceholderText('Search or type'), { key: 'Enter' })
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(chips()).toEqual(['AM9015', 'AM 9055'])
+      await list()
+      find('am 9015')
+      fireEvent.keyDown(screen.getByPlaceholderText('Search or type'), { key: 'Enter' })
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(chips()).toEqual(['AM 9055', 'AM 9015'])
+      expect((await sent()).map((p: { id?: string }) => p.id)).toEqual(['model:c', 'model:a'])
+    })
+
+    it('one that is on the campaign already stays on, typed again', async () => {
+      db.rpc.mockResolvedValue({ data: { ...kit, models: [] }, error: null })
+      draw()
+      await open({ sub: 'CAR' })
+      await list()
+      for (const v of ['Bench', 'bench', 'BENCH ', 'Ben-ch']) {
+        find(v)
+        fireEvent.keyDown(screen.getByPlaceholderText('Product name'), { key: 'Enter' })
+        expect([v, chips()]).toEqual([v, ['Bench']])
+      }
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(await sent()).toEqual([{ name: 'Bench' }])
+    })
+
+    it('typed and gone on with, Create takes it along', async () => {
+      db.rpc.mockResolvedValue({ data: { ...kit, models: [] }, error: null })
+      draw()
+      await open({ sub: 'CAR' })
+      await fill()
+      await list()
+      find('Rug')
+      expect(within(screen.getByRole('menu', { name: 'Products' })).getByRole('button', { name: 'Enter' })).toBeInTheDocument()
+      await act(async () => { fireEvent.pointerDown(make()) })
+      expect(chips()).toEqual(['Rug'])
+      await press(make())
+      expect(acts.createMktCampaign.mock.calls[0][0].products).toEqual([{ name: 'Rug' }])
+    })
+  })
+
   it('opened for a company and the days pulled over; for one day, the last is still to be picked', async () => {
     draw()
     await open({ sub: 'car', from: '2027-01-04', until: '2027-01-08' })
@@ -285,6 +369,12 @@ describe('New Campaign', () => {
     await press(make())
     expect(acts.createMktCampaign.mock.calls[0][0]).toMatchObject({ task: 't1' })
     expect([made.mock.calls[0][0], nav.push.mock.calls.length]).toEqual([DOC, 0])
+    // 2026-12-27 — the user's own test, point 14: a campaign made for a task is that task's company's; made for minutes, whoever's.
+    const cos = () => within(within(box()).getByRole('radiogroup', { name: 'Company' })).getAllByRole('radio').map(r => r.getAttribute('aria-label'))
+    await open({ sub: 'CAR', task: 't2' })
+    expect([cos(), whose()]).toEqual([['Carres'], ['Carres', 'Promotion']])
+    await open({ sub: 'CAR', minutes: 'm1' })
+    expect(cos()).toHaveLength(7)
     await open({ task: 't1' })
     await fill()
     await press(make())
@@ -305,7 +395,7 @@ describe('New Campaign', () => {
     await open({ sub: 'CAR' })
     const add = async (name: string) => {
       await press(within(box()).getByRole('button', { name: 'Add product' }))
-      fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: name } })
+      fireEvent.change(screen.getByPlaceholderText('Search or type'), { target: { value: name } })
       await press(screen.getAllByRole(/Velvet/.test(name) ? 'menuitem' : 'menuitemcheckbox', { name: new RegExp(name) })[0])
       fireEvent.keyDown(document, { key: 'Escape' })
     }

@@ -182,12 +182,14 @@ export const offerId = (taken: readonly { id: string }[], now = Date.now()) => {
 
 // ── On which products ───────────────────────────────────────────────────────
 
-/** What a campaign is made with (`mkt_campaign_kit`): the companies, the holidays, the products of whom the portal has a list. */
+/** What a campaign is made with (`mkt_campaign_kit`): the companies, the holidays, the products — the Product page's own, of
+ * whichever company it holds some, and HOUZS Century's from the ERP. */
 export interface CampKit {
   today: string
   subs: { id: string; code: string; name: string }[]
   holidays: { day: string; name: string }[]
-  models: { sub: string; id: string; name: string; kind: string; brand: string; pic: string | null }[]
+  /** `face`: its photo's place in the portal's own bucket; `pic`: its address at the POS. `off`: off sale. */
+  models: { sub: string; id: string; name: string; kind: string; brand: string; pic: string | null; face: string | null; off: boolean }[]
   /** Names typed on a company's campaigns before. */
   typed: { sub: string; name: string }[]
 }
@@ -197,7 +199,7 @@ export function campKitFromRow(v: unknown): CampKit {
   return {
     today: day(v.today), subs: rowsOf(v.subs).map(s => ({ id: str(s.id), code: str(s.code), name: str(s.name) || str(s.code) })),
     holidays: rowsOf(v.holidays).map(h => ({ day: day(h.day), name: str(h.name) })),
-    models: rowsOf(v.models).map(m => ({ sub: str(m.sub), id: str(m.id), name: str(m.name), kind: str(m.kind), brand: str(m.brand), pic: strOrNull(m.pic) })),
+    models: rowsOf(v.models).map(m => ({ sub: str(m.sub), id: str(m.id), name: str(m.name), kind: str(m.kind), brand: str(m.brand), pic: strOrNull(m.pic), face: strOrNull(m.face), off: m.off === true })),
     typed: rowsOf(v.typed).map(t => ({ sub: str(t.sub), name: str(t.name) })),
   }
 }
@@ -209,16 +211,16 @@ const KIND: Record<string, [one: string, many: string]> = {
 }
 export const sayKind = (k: string): [string, string] => KIND[k] ?? (w => [w.charAt(0).toUpperCase() + w.slice(1), `${w}${w.endsWith('s') ? '' : 's'}`])(k.toLowerCase().replace(/_/g, ' '))
 
-/** What can be picked: everything, a whole kind (and how many that is), or one product. */
-export interface Good extends CampProduct { sub: string; pic: string | null; n?: number; brand?: string }
+/** What can be picked: everything, a whole kind (and how many that is), or one product — those off sale last, and in no count. */
+export interface Good extends CampProduct { sub: string; n?: number; brand?: string; off?: boolean }
 export function shelfOf(kit: CampKit, sub: string): Good[] {
   const own = kit.models.filter(m => m.sub === sub)
-  if (!own.length) return []
-  const kinds = [...new Set(own.map(m => m.kind).filter(Boolean))]
+  const on = own.filter(m => !m.off)
+  const kinds = [...new Set(on.map(m => m.kind).filter(Boolean))]
   return [
-    { sub, id: 'all', name: 'All products', n: own.length, pic: null },
-    ...kinds.map(k => ({ sub, id: `all:${k}`, name: `All ${sayKind(k)[1]}`, n: own.filter(m => m.kind === k).length, pic: null })),
-    ...own.map(m => ({ sub, id: m.id, name: m.name, ...(m.kind ? { cat: sayKind(m.kind)[0] } : {}), pic: m.pic, brand: m.brand })),
+    ...(on.length ? [{ sub, id: 'all', name: 'All products', n: on.length }] : []),
+    ...kinds.map(k => ({ sub, id: `all:${k}`, name: `All ${sayKind(k)[1]}`, n: on.filter(m => m.kind === k).length })),
+    ...[...on, ...own.filter(m => m.off)].map(m => ({ sub, id: m.id, name: m.name, ...(m.kind ? { cat: sayKind(m.kind)[0] } : {}), brand: m.brand, ...(m.off ? { off: true } : {}) })),
   ]
 }
 /** At most this many, each name of so many letters (`mkt_campaign_products`). */

@@ -109,7 +109,7 @@ export function useWorkMenu({ rows: sent, mates, camps, minutes = NO_MINUTES, to
   const campsFor = (r: WorkRow) => {
     const kind = r.kind === 'min' ? 'minutes' as const : 'task' as const
     return campList({
-      camps: links.camps, co: r.co?.code ?? null, today, has: id => !!links.camps.find(c => c.id === id)?.[kind === 'task' ? 'tasks' : 'minutes'].includes(r.key),
+      camps: links.camps, co: r.co?.code ?? null, own: kind === 'task', today, has: id => !!links.camps.find(c => c.id === id)?.[kind === 'task' ? 'tasks' : 'minutes'].includes(r.key),
       link: (c, on) => links.link(c, kind, r.key, on), make: can.create ? () => openNewCampaign({ sub: r.co?.code, [kind]: r.key, onMade: c => say(`Linked to ${c.name}`) }) : null,
     })
   }
@@ -124,7 +124,7 @@ export function useWorkMenu({ rows: sent, mates, camps, minutes = NO_MINUTES, to
       ...(can.link ? [{
         name: 'Link a task', icon: 'link' as const,
         do: (next => next(taskList({
-          tasks: tasks(), co: c.co.code, has: id => c.tasks.includes(id), link: (t, on) => links.link(c, 'task', t.id, on), make: can.create ? make : null,
+          tasks: tasks(), co: c.co.code, own: true, has: id => c.tasks.includes(id), link: (t, on) => links.link(c, 'task', t.id, on), make: can.create ? make : null,
         }))) as NonNullable<DropItem['do']>,
       }] : []),
     ]

@@ -87,6 +87,8 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
     const co = kit.subs.find(x => x.id === key || x.code === key.toUpperCase())
     if (co) choose(co.id)
   })
+  // Made for a task, it is that task's company's, and no other is to pick.
+  const held = preset.task && preset.sub ? kit.subs.find(x => x.id === preset.sub || x.code === preset.sub!.toUpperCase()) : undefined
   const holidays = useMemo(() => new Map(kit.holidays.map(h => [h.day, h.name])), [kit])
   const now = draft.fields
   const whole = !!tidy(now.name) && !!sub && !!now.from && !!now.until && !half
@@ -168,7 +170,7 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
           <button type="button" className={f.round} title="Close" aria-label="Close" onClick={close}><Icon name="x" /></button>
         </div>
         <div className={w.cos} role="radiogroup" aria-label="Company">
-          {kit.subs.map(c => (
+          {(held ? [held] : kit.subs).map(c => (
             <button key={c.id} type="button" className={w.co} role="radio" aria-checked={sub === c.id} aria-label={c.name} title={c.name} disabled={!!busy} onClick={() => choose(c.id)}><CoMark co={c} /></button>
           ))}
         </div>

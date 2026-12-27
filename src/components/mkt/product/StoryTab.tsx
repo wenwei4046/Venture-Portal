@@ -4,6 +4,7 @@ import { useState, type KeyboardEvent } from 'react'
 import { filled, isFilm, kindName, MAX_ITEMS, PLAIN_NAMES, sameWords, twoOf, type NameGroup, type ProductDoc, type StoryItem } from '@/lib/marketing/stories'
 import type { ProductFields } from '@/lib/marketing/story-edit'
 import { useDrop, useMenu, type DropItem } from '../frame/Drop'
+import EnterKey from '../frame/EnterKey'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import AddPhotos from './AddPhotos'
@@ -60,12 +61,16 @@ export default function StoryTab({ d, can, v, go, put, cut, names, onName, onAdd
   })
   const groups = names.length ? names : PLAIN_NAMES
   const typed = own.trim()
-  const enter = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter' || !typed || e.nativeEvent.isComposing) return
-    e.preventDefault()
+  const take = () => {
+    if (!typed) return
     if (v.listing) onName(typed, true)
     else onAdd(typed)
     setOwn('')
+  }
+  const enter = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || !typed || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    take()
   }
 
   const open = (x: StoryItem) => {
@@ -153,7 +158,8 @@ export default function StoryTab({ d, can, v, go, put, cut, names, onName, onAdd
           ))}
           <div className={s.own}>
             <input className={s.in} aria-label={v.listing ? `New name for every ${kindName(d.kind).toLowerCase()}` : 'Your own'} placeholder={v.listing ? `New name for every ${kindName(d.kind).toLowerCase()}` : 'Your own'} maxLength={100} value={own} onChange={e => setOwn(e.target.value)} onKeyDown={enter} />
-            <button type="button" className={f.round} title={v.listing ? 'Done' : 'Edit this list'} aria-label={v.listing ? 'Done' : 'Edit this list'} aria-pressed={v.listing} onClick={() => { setOwn(''); go({ listing: !v.listing }) }}><Icon name={v.listing ? 'check' : 'pencil'} /></button>
+            {typed ? <EnterKey press={take} /> : null}
+            <button type="button" className={f.round} title={v.listing ? 'Done' : 'Edit this list'} aria-label={v.listing ? 'Done' : 'Edit this list'} aria-pressed={v.listing} onClick={() => { if (v.listing) take(); go({ listing: !v.listing }) }}><Icon name={v.listing ? 'check' : 'pencil'} /></button>
             <button type="button" className={f.round} title="Close" aria-label="Close" onClick={() => { setOwn(''); go({ adding: false, listing: false }) }}><Icon name="x" /></button>
           </div>
         </div>

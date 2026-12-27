@@ -370,7 +370,7 @@ describe('the right click', () => {
   })
 
   // As on the Work List (note 10): drawn at once, said with its Undo, taken back where it is refused.
-  it('links it to a campaign, its own company’s first, or to a new one', async () => {
+  it('links it to a campaign of its own company, or to a new one', async () => {
     draw()
     const open = async () => {
       fireEvent.contextMenu(card(BANNER))
@@ -378,7 +378,9 @@ describe('the right click', () => {
       return screen.getByRole('menu', { name: 'Link a campaign' })
     }
     const camp = CAMPS.find(c => c.co.code === '2990' && !c.tasks.includes('TSK-2990-2612-009')) as (typeof CAMPS)[number]
-    await press(within(await open()).getByRole('menuitemcheckbox', { name: new RegExp(camp.name) }))
+    // 2026-12-27 — the user's own test, point 14: no other company's.
+    expect(within(await open()).getAllByRole('menuitemcheckbox').map(x => x.querySelector('span')?.textContent).sort()).toEqual(CAMPS.filter(c => c.co.code === '2990').map(c => c.name).sort())
+    await press(within(screen.getByRole('menu', { name: 'Link a campaign' })).getByRole('menuitemcheckbox', { name: new RegExp(camp.name) }))
     expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith(camp.id, 'task', 'TSK-2990-2612-009', true)
     expect(screen.getByRole('status')).toHaveTextContent(`Linked to ${camp.name}`)
     await press(screen.getByRole('button', { name: 'Undo' }))

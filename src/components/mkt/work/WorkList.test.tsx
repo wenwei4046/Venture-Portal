@@ -332,13 +332,14 @@ describe('campaigns', () => {
     expect(within(row('CNY window display')).queryByRole('img', { name: /sale|clearance|sofa/i })).toBeNull()
   })
 
-  it('a task is linked by a right click, its own company’s first, a new one at the foot', async () => {
+  it('a task is linked by a right click to its own company’s, a new one at the foot', async () => {
     drawAll()
     fireEvent.contextMenu(row(BANNER))
     await press(screen.getByRole('menuitem', { name: 'Link campaign' }))
     const list = screen.getByRole('menu', { name: 'Link a campaign' })
-    expect(within(list).getAllByRole('menuitemcheckbox').slice(0, 4).map(x => [x.querySelector('span')?.textContent, x.getAttribute('aria-checked')])).toEqual([
-      [SALE, 'true'], ['New year, new home', 'false'], ['12.12 Sale', 'false'], ['CNY sofa subscription', 'false']])
+    // 2026-12-27 — the user's own test, point 14: no other company's.
+    expect(within(list).getAllByRole('menuitemcheckbox').map(x => [x.querySelector('span')?.textContent, x.getAttribute('aria-checked')])).toEqual([
+      [SALE, 'true'], ['New year, new home', 'false'], ['12.12 Sale', 'false']])
     await press(within(list).getByRole('menuitemcheckbox', { name: /New year, new home/ }))
     expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith('CMP-2990-2612-003', 'task', 'TSK-2990-2612-009', true)
     expect(screen.getByRole('status')).toHaveTextContent('Linked to New year, new home')
@@ -360,6 +361,7 @@ describe('campaigns', () => {
     // It runs already: no day is offered.
     expect(screen.getByRole('menuitem', { name: 'New Task' })).toHaveAttribute('href', '/marketing/new?campaign=CMP-2990-2612-002&sub=2990')
     await press(screen.getByRole('menuitem', { name: 'Link a task' }))
+    expect(screen.queryByRole('menuitemcheckbox', { name: /CNY sofa subscription reels/ })).toBeNull()
     await press(screen.getByRole('menuitemcheckbox', { name: /New year price tags/ }))
     expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith('CMP-2990-2612-002', 'task', 'TSK-2990-2612-008', true)
     fireEvent.contextMenu(row(SALE))
