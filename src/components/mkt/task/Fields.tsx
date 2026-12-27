@@ -96,7 +96,7 @@ function FileBox({ field, part, work, help: { co, say, Library } }: { field: For
   const items: DropItem[] = [
     { name: 'Upload', icon: 'upload', off: !room, do: () => pick.current?.click() },
     ...(Library ? [{ name: 'Library', icon: 'lib' as const, off: !room && !files.length, do: () => setPicking(true) }] : []),
-    ...(label && links.length ? [] : [{ name: 'Paste link', icon: 'link' as const, do: (next: (l: DropList) => void) => next(lineList({ label: 'Paste link', hint: 'https://…', go: 'Add', ok: linkOk, add: url => link(url, true) })) }]),
+    ...(label && links.length ? [] : [{ name: 'Paste link', icon: 'link' as const, do: (next: (l: DropList) => void) => next(lineList({ label: 'Paste link', hint: 'https://…', go: 'Add', ok: linkOk, late: true, add: url => link(url, true) })) }]),
   ]
   const hands = {
     onDragOver: (e: DragEvent) => { e.preventDefault(); setOver(true) },
@@ -151,7 +151,7 @@ function Choice({ field, work, help }: { field: FormField; work: Work; help: Fie
       items: [
         ...opts.map((o): DropItem => ({ v: o, name: o, do: next => { const to = many ? togglePick(now, o, opts) : [o]; put(to); if (many) next(list(to)) } })),
         ...(many ? [] : clearLine(!!now.length, () => put([]))),
-        ...(more ? [{ name: 'Add an option', icon: 'plus' as const, gap: opts.length > 0 && (many || !now.length), do: (next: (l: DropList) => void) => next(lineList({ label: 'Add an option', hint: 'New option', go: 'Add', ok: x => !!optionWords(x), add: x => void add(x, opts, now) })) }] : []),
+        ...(more ? [{ name: 'Add an option', icon: 'plus' as const, gap: opts.length > 0 && (many || !now.length), do: (next: (l: DropList) => void) => next(lineList({ label: 'Add an option', hint: 'New option', go: 'Add', ok: x => !!optionWords(x), late: !field.list, add: x => void add(x, opts, now) })) }] : []),
       ],
     }
   }

@@ -137,15 +137,21 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   display: flex; align-items: center; gap: 8px; flex: none; height: 32px; margin-bottom: 6px; padding: 0 10px; border-radius: 14px;
   color: rgb(var(--mv-grey)); background: rgb(var(--mv-black) / .05);
 }
-.dropFind > svg { width: 15px; height: 15px; }
-.dropFind > input, .search > input { flex: 1; width: 0; height: 100%; outline: 0; color: rgb(var(--mv-ink)); background: none; }
+.dropFind > label { display: flex; align-items: center; gap: 8px; flex: 1; width: 0; height: 100%; }
+.dropFind svg { width: 15px; height: 15px; }
+.dropFind input, .search > input { flex: 1; width: 0; height: 100%; outline: 0; color: rgb(var(--mv-ink)); background: none; }
 /* The field around it wears the ring. */
-:is(.dropFind, .search) > input:focus-visible { outline: 0; }
-.dropFind > input::placeholder, .search > input::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
+:is(.dropFind, .search) input:focus-visible { outline: 0; }
+.dropFind input::placeholder, .search > input::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
+/* Enter takes what is typed: a key at the end of the field, a button there under a finger. */
+.enter.enter { flex: none; height: 22px; padding: 0 8px; border-radius: 7px; font-size: var(--mv-s); color: rgb(var(--mv-ink)); background: rgb(var(--mv-sheet)); box-shadow: 0 0 0 1px rgb(var(--mv-black) / .12), 0 1px 0 1px rgb(var(--mv-black) / .1); }
+.enter.enter[data-touch] { align-self: stretch; height: auto; min-height: 44px; padding: 0 16px; border-radius: 14px; font-size: var(--mv-m); font-weight: 600; background: none; box-shadow: none; }
+.dropFind > .enter { margin-right: -4px; }
+.dropFind > .enter[data-touch] { margin-right: -10px; }
 /* …as wide as what is in it. */
 .dropFit { min-width: 196px; max-width: min(340px, calc(100vw - 24px)); }
 .dropFit > .dropFind { height: 36px; }
-.dropFit > .dropFind > svg { width: 16px; height: 16px; }
+.dropFit > .dropFind svg { width: 16px; height: 16px; }
 .dropFit .optCo, .dropFit .optCo > .co { width: 46px; }
 .dropFit .optCo > .co { height: 18px; background-size: contain !important; }
 .dropFit .optCo > .coName { font-size: 10px; line-height: 18px; }
@@ -248,6 +254,9 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 :is(.state, .sign)[data-tone='camp'] { color: var(--mv-camp); }
 .sign { display: inline-grid; place-items: center; flex: none; color: rgb(var(--mv-grey)); }
 .sign[data-tone='late'] { color: rgb(var(--mv-late)); }
+/* The plan's day beside somebody's own: amber once it is over; red is only for what somebody is late with themselves. */
+.plan { flex: none; font-size: var(--mv-s); font-weight: 400; white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.plan[data-over] { color: var(--mv-wait); }
 .ring {
   flex: none; width: 14px; height: 14px; padding: 2px; border: 1.5px solid currentColor; border-radius: 50%;
   background: conic-gradient(currentColor var(--p, 0%), transparent 0) content-box;
@@ -351,7 +360,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   .many > span > .btn { padding: 0 14px; }
   .many > input { width: 0; min-width: 168px; padding: 0 12px; font-size: 16px; }
   .opt, .dropFind, .dropFit > .dropFind { height: 44px; }
-  .dropFind > input, .search > input { font-size: 16px; }
+  .dropFind input, .search > input { font-size: 16px; }
   .dropFinder > .opts { max-height: 352px; }
 }
 @media (max-width: 700px) {

@@ -34,10 +34,10 @@ export interface WorkspaceIn {
 
 const BTN: CSSProperties = { border: 0, background: "transparent", font: "inherit", color: "inherit", cursor: "pointer", textAlign: "left", margin: 0, padding: 0, boxSizing: "border-box" };
 const TIGHT = "var(--font-display-rv), 'Inter Tight', Inter, sans-serif";
-const CARD: CSSProperties = { background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "12px", padding: "16px 18px", boxSizing: "border-box" };
+const CARD: CSSProperties = { background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "12px", padding: "16px 18px", boxSizing: "border-box" };
 // Each ad's name stays in sight while its figures scroll sideways (the owner, 2026-10-29: "广告名字固定").
-const PIN: CSSProperties = { position: "sticky", left: 0, zIndex: 1, background: "#fff", boxShadow: "8px 0 8px -8px rgba(42,22,12,.18)" };
-const DATE: CSSProperties = { height: "30px", borderRadius: "8px", border: "1px solid var(--crm-line)", padding: "0 8px", font: "500 12.5px Inter, sans-serif", background: "#fff", color: "var(--crm-ink)" };
+const PIN: CSSProperties = { position: "sticky", left: 0, zIndex: 1, background: "var(--crm-card)", boxShadow: "8px 0 8px -8px rgba(42,22,12,.18)" };
+const DATE: CSSProperties = { height: "30px", borderRadius: "8px", border: "1px solid var(--crm-line)", padding: "0 8px", font: "500 12.5px Inter, sans-serif", background: "var(--crm-card)", color: "var(--crm-ink)" };
 const META = new Set(["spend", "dbudget", "cpl", "cpappt", "cpwon", "msgconv", "cpmsg", "impr", "reach", "clicks", "ctr", "cpc", "cpm"]);
 const defOf = (k: string) => ALL.find(m => m[0] === k);
 const labelOf = (k: string) => defOf(k)?.[1] ?? k;
@@ -135,7 +135,7 @@ export function DeskWorkspace({ w }: { w: WorkspaceIn }) {
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${title.replace(/[^\w –-]+/g, "").trim()}.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
 
-  const chip = (active: boolean): CSSProperties => ({ ...BTN, height: "30px", padding: "0 12px", borderRadius: "15px", fontSize: "12.5px", fontWeight: active ? 650 : 500, background: active ? "var(--crm-ink)" : "var(--crm-field)", color: active ? "#fff" : "var(--crm-ink)", whiteSpace: "nowrap" });
+  const chip = (active: boolean): CSSProperties => ({ ...BTN, height: "30px", padding: "0 12px", borderRadius: "15px", fontSize: "12.5px", fontWeight: active ? 650 : 500, background: active ? "var(--crm-ink)" : "var(--crm-field)", color: active ? "var(--crm-on)" : "var(--crm-ink)", whiteSpace: "nowrap" });
   const th: CSSProperties = { textAlign: "right", padding: "8px 10px", fontSize: "11.5px", fontWeight: 600, color: "var(--crm-muted)", borderBottom: "1px solid var(--crm-rule)", whiteSpace: "nowrap" };
   const td: CSSProperties = { textAlign: "right", padding: "9px 10px", fontSize: "13px", color: "var(--crm-ink)", borderBottom: "1px solid var(--crm-rule-soft, var(--crm-rule))", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
   const h2: CSSProperties = { margin: "0 0 12px", fontFamily: TIGHT, fontSize: "17px", fontWeight: 600, color: "var(--crm-ink)" };
@@ -173,13 +173,13 @@ export function DeskWorkspace({ w }: { w: WorkspaceIn }) {
               </span>
             )}
             <span style={{ width: "1px", height: "22px", background: "var(--crm-rule)", margin: "0 4px" }} />
-            <select value={src} onChange={e => update({ src: e.target.value as SourcePick })} aria-label="Source" style={{ height: "30px", borderRadius: "8px", border: "1px solid var(--crm-line)", padding: "0 8px", font: "500 12.5px Inter, sans-serif", background: "#fff", color: "var(--crm-ink)" }}>
+            <select value={src} onChange={e => update({ src: e.target.value as SourcePick })} aria-label="Source" style={{ height: "30px", borderRadius: "8px", border: "1px solid var(--crm-line)", padding: "0 8px", font: "500 12.5px Inter, sans-serif", background: "var(--crm-card)", color: "var(--crm-ink)" }}>
               {SOURCE_PICKS.filter(p => sourcePickInView(w, p.v)).map(p => <option key={p.v} value={p.v}>{p.sub ? `  ${p.label}` : p.label}</option>)}
             </select>
             <span style={{ marginLeft: "auto" }} />
             <button type="button" onClick={() => setEditing(e => !e)} style={chip(editing)}>{editing ? "Done" : "Customise"}</button>
             <button type="button" onClick={() => void excel()} style={chip(false)}>Excel</button>
-            <button type="button" onClick={() => window.print()} style={{ ...chip(false), background: "var(--crm-rust)", color: "#fff", fontWeight: 650 }}>Print / PDF</button>
+            <button type="button" onClick={() => window.print()} style={{ ...chip(false), background: "var(--crm-rust)", color: "var(--crm-on)", fontWeight: 650 }}>Print / PDF</button>
           </div>
           {editing && (
             <div style={{ display: "flex", flexDirection: "column", gap: "12px", paddingTop: "10px", borderTop: "1px solid var(--crm-rule)" }}>
@@ -280,7 +280,7 @@ export function DeskWorkspace({ w }: { w: WorkspaceIn }) {
               <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px" }}>
                 <h2 style={{ ...h2, margin: 0 }}>Who the leads went to</h2>
                 {!!w.teams?.length && (
-                  <select value={repTeam} onChange={e => setRepTeam(e.target.value)} aria-label="Team" style={{ marginLeft: "auto", height: "30px", borderRadius: "8px", border: "1px solid var(--crm-line)", padding: "0 8px", font: "500 12.5px Inter, sans-serif", background: "#fff", color: "var(--crm-ink)" }}>
+                  <select value={repTeam} onChange={e => setRepTeam(e.target.value)} aria-label="Team" style={{ marginLeft: "auto", height: "30px", borderRadius: "8px", border: "1px solid var(--crm-line)", padding: "0 8px", font: "500 12.5px Inter, sans-serif", background: "var(--crm-card)", color: "var(--crm-ink)" }}>
                     <option value="all">All teams</option>
                     {w.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                   </select>
@@ -351,7 +351,7 @@ function MetricPicker({ have, add }: { have: string[]; add: (k: string) => void 
       <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)} style={{ ...BTN, height: "30px", padding: "0 12px", borderRadius: "15px", border: "1px dashed var(--crm-rust)", fontSize: "12.5px", fontWeight: 650, color: "var(--crm-rust)", whiteSpace: "nowrap" }}>+ Add metric</button>
       {open && (<>
         <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 7 }} />
-        <div role="dialog" aria-label="Add a metric" style={{ position: "absolute", top: "36px", left: 0, zIndex: 8, width: "340px", maxHeight: "420px", display: "flex", flexDirection: "column", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", padding: "8px", boxSizing: "border-box" }}>
+        <div role="dialog" aria-label="Add a metric" style={{ position: "absolute", top: "36px", left: 0, zIndex: 8, width: "340px", maxHeight: "420px", display: "flex", flexDirection: "column", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", padding: "8px", boxSizing: "border-box" }}>
           <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Search metrics" aria-label="Search metrics" style={{ height: "32px", borderRadius: "8px", border: "1px solid var(--crm-line)", padding: "0 10px", font: "400 13px Inter, sans-serif", color: "var(--crm-ink)", marginBottom: "6px" }} />
           <div style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto" }}>
             {!groups.length && <div style={{ padding: "10px", fontSize: "12.5px", color: "var(--crm-faint)" }}>{needle ? "No metric matches." : "Every metric is in the report."}</div>}

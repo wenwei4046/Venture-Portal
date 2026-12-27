@@ -12,7 +12,7 @@ export type Row = unknown[];
 export type XlItem = { code: string; name: string; nameCn: string; spec: string; unit: string; cost: number; unitCost: number | null; note: string; cat: string; supplier?: string };
 export type PriceList = { cats: { key: string; label: string }[]; items: XlItem[] };
 /** The parts of Quote settings' catalogue this file reads and writes (the rest of an item is kept as it is). */
-export type CatItem = { id: string; src?: string; kind?: string; code?: string; own?: boolean; erp?: { code: string; name: string }; name?: string; unit?: string; cost?: number | null; img?: string; imgOwn?: boolean; paused?: boolean; prevCost?: number; updatedAt?: number; [k: string]: unknown };
+export type CatItem = { id: string; src?: string; kind?: string; code?: string; own?: boolean; said?: boolean; erp?: { code: string; name: string }; name?: string; unit?: string; cost?: number | null; img?: string; imgOwn?: boolean; paused?: boolean; prevCost?: number; updatedAt?: number; [k: string]: unknown };
 export type Catalog = { items?: CatItem[]; kinds?: Record<string, { label?: string; url?: string; src?: string; [k: string]: unknown }>; sources?: Partial<Record<Src, { off?: boolean; file?: string; at?: number; n?: number }>> };
 
 const txt = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();

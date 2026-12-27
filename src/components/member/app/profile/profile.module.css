@@ -19,7 +19,7 @@
 .miniOn { pointer-events: auto; }
 .miniBar {
   height: 56px;
-  background: var(--rv-white);
+  background: var(--rv-page);
   border-bottom: 1px solid var(--rv-line);
   box-shadow: 0 4px 14px var(--rv-ink-08);
   display: flex;
@@ -37,7 +37,7 @@
   height: 34px;
   border-radius: 50%;
   background: var(--rv-brown);
-  color: var(--rv-white);
+  color: var(--rv-on);
   font-size: calc(12px * var(--rv-type));
   font-weight: 650;
   display: grid;
@@ -60,7 +60,7 @@
   height: 56px;
   border-radius: 50%;
   background: var(--rv-brown);
-  color: var(--rv-white);
+  color: var(--rv-on);
   font-family: var(--font-display-rv);
   font-size: calc(18px * var(--rv-type));
   font-weight: 650;
@@ -107,7 +107,7 @@
   border-radius: 18px;
   border: 1px solid var(--rv-ink);
   background: var(--rv-ink);
-  color: var(--rv-white);
+  color: var(--rv-on);
   text-align: left;
   white-space: normal;
 }
@@ -163,7 +163,7 @@
 .workLabel { display: flex; align-items: center; gap: 8px; font-size: calc(16px * var(--rv-type)); font-weight: 650; }
 .workBadge { font-size: calc(11.5px * var(--rv-type)); font-weight: 650; color: var(--rv-amber); background: var(--rv-amber-bg); border-radius: 10px; padding: 1px 7px; }
 /* A count on its own (Waiting list & replacements, the handoff's): white on the accent. */
-.workCount { font-size: calc(10.9px * var(--rv-type)); font-weight: 700; color: var(--rv-white); background: var(--rv-accent); border-radius: 9px; padding: 1px 7px; }
+.workCount { font-size: calc(10.9px * var(--rv-type)); font-weight: 700; color: var(--rv-on); background: var(--rv-accent); border-radius: 9px; padding: 1px 7px; }
 .workSub { display: block; font-size: calc(13px * var(--rv-type)); color: var(--rv-sub); margin-top: 2px; text-wrap: pretty; }
 /* Install the app (not in the prototype — kept from the old Profile): the iOS / in-app steps open under the row */
 .installSteps { margin: 2px 0 6px 66px; font-size: calc(13.5px * var(--rv-type)); line-height: 1.45; color: var(--rv-sub); }
@@ -187,6 +187,10 @@
 .settings { display: flex; flex-direction: column; gap: 16px; padding: 22px 0 0; }
 .settings .signOut { margin-top: 6px; }
 /* Notifications: the eye's outline button, its words to the left and the switch to the right. */
+/* Settings › Appearance (2026-12-27, IR's own look): Automatic · Light · Dark. */
+.look { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 4px; border-radius: 24px; background: var(--rv-sand); }
+.lookBtn { height: 40px; border: 0; border-radius: 20px; background: transparent; color: var(--rv-sub); font-size: calc(13.5px * var(--rv-type)); font-weight: 500; }
+.lookOn { background: var(--rv-white); color: var(--rv-ink); font-weight: 600; }
 .setRow {
   width: 100%;
   min-height: 52px;
@@ -259,10 +263,10 @@
 .segOn { background: var(--rv-white); box-shadow: 0 1px 3px var(--rv-ink-14); color: var(--rv-ink); font-weight: 650; }
 
 /* ── My income ── */
-.incHero { border-radius: 24px; background: var(--rv-brown); color: var(--rv-white); padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.incHero { border-radius: 24px; background: var(--rv-brown); color: var(--rv-on); padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .incHeroTop { display: flex; justify-content: space-between; align-items: center; }
 .incHeroLabel { font-size: calc(13px * var(--rv-type)); color: var(--rv-blush); }
-.incEye { width: 36px; height: 36px; border-radius: 10px; border: 0; background: var(--rv-white-14); color: var(--rv-white); display: grid; place-items: center; }
+.incEye { width: 36px; height: 36px; border-radius: 10px; border: 0; background: var(--rv-white-14); color: var(--rv-on); display: grid; place-items: center; }
 .incAmount { font-family: var(--font-display-rv); font-size: calc(36px * var(--rv-type)); font-weight: 750; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .incHeroNote { font-size: calc(12.5px * var(--rv-type)); color: var(--rv-blush); line-height: 1.5; }
 .row {
@@ -408,7 +412,7 @@
   border-radius: 14px;
   border: 0;
   background: var(--rv-accent);
-  color: var(--rv-white);
+  color: var(--rv-on);
   font-size: calc(15.5px * var(--rv-type));
   font-weight: 650;
   box-shadow: 0 3px 9px var(--rv-accent-18);
@@ -421,7 +425,7 @@
   overflow: hidden;
   border-radius: 28px;
   background: var(--rv-honour-grad);
-  color: var(--rv-white);
+  color: var(--rv-on);
   padding: 18px 16px 0;
   box-shadow: inset 0 0 0 1px var(--rv-gold-45), 0 14px 30px var(--rv-ink-25);
 }
@@ -524,7 +528,7 @@
 .hsTitle { display: block; font-family: var(--font-display-rv); font-size: calc(20px * var(--rv-type)); font-weight: 700; letter-spacing: -.02em; }
 .hsPeriod { display: block; font-size: calc(13px * var(--rv-type)); color: var(--rv-sub); margin-top: 2px; }
 .hsItem { display: block; font-size: calc(14.5px * var(--rv-type)); font-weight: 650; }
-.boardTag { font-size: calc(11.5px * var(--rv-type)); font-weight: 700; color: var(--rv-white); border-radius: 8px; padding: 3px 8px; white-space: nowrap; }
+.boardTag { font-size: calc(11.5px * var(--rv-type)); font-weight: 700; color: var(--rv-on); border-radius: 8px; padding: 3px 8px; white-space: nowrap; }
 .boardSales { background: var(--rv-brown); }
 .boardMargin { background: var(--rv-amber); }
 .boardKpi { background: var(--rv-green); }
@@ -602,7 +606,7 @@
   display: grid;
   place-items: center;
 }
-.nodeMe .nodeAv { width: 48px; height: 48px; background: var(--rv-brown); color: var(--rv-white); }
+.nodeMe .nodeAv { width: 48px; height: 48px; background: var(--rv-brown); color: var(--rv-on); }
 .nodeDot { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 0 2px var(--rv-white); }
 .nodeName { font-size: calc(13px * var(--rv-type)); font-weight: 700; line-height: 1.2; }
 .nodeTitle { font-size: calc(11px * var(--rv-type)); color: var(--rv-sub); line-height: 1.25; }
@@ -619,7 +623,7 @@
 .swipe { font-size: calc(12px * var(--rv-type)); color: var(--rv-sub); }
 .psWho { display: flex; align-items: center; gap: 14px; }
 .psAv { flex: 0 0 52px; width: 52px; height: 52px; border-radius: 50%; background: var(--rv-sand); color: var(--rv-brown); font-size: calc(16px * var(--rv-type)); font-weight: 750; display: grid; place-items: center; }
-.psAvMe { background: var(--rv-brown); color: var(--rv-white); }
+.psAvMe { background: var(--rv-brown); color: var(--rv-on); }
 .psName { display: block; font-family: var(--font-display-rv); font-size: calc(20px * var(--rv-type)); font-weight: 700; letter-spacing: -.02em; }
 .psRole { display: block; font-size: calc(13px * var(--rv-type)); color: var(--rv-sub); margin-top: 2px; }
 .psValue { display: block; font-size: calc(15px * var(--rv-type)); font-weight: 750; margin-top: 3px; }
@@ -727,7 +731,7 @@
   border-radius: 14px;
   border: 0;
   background: var(--rv-accent);
-  color: var(--rv-white);
+  color: var(--rv-on);
   font-size: calc(15.5px * var(--rv-type));
   font-weight: 600;
   box-shadow: 0 3px 9px var(--rv-accent-18);
@@ -771,7 +775,7 @@
 }
 .catOn { border: 1.5px solid var(--rv-accent); background: var(--rv-cream); }
 .catIcon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--rv-sand); color: var(--rv-sub); margin-bottom: 8px; }
-.catOn .catIcon { background: var(--rv-accent); color: var(--rv-white); }
+.catOn .catIcon { background: var(--rv-accent); color: var(--rv-on); }
 .catLabel { display: block; font-size: calc(14px * var(--rv-type)); font-weight: 700; line-height: 1.25; }
 .catSub { display: block; font-size: calc(11.5px * var(--rv-type)); color: var(--rv-sub); line-height: 1.35; margin-top: 4px; }
 .weeks { display: flex; flex-direction: column; gap: 8px; }
@@ -787,7 +791,7 @@
   color: var(--rv-ink);
 }
 .weekOn { border-width: 1.5px; }
-.weekBadge { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 12px; color: var(--rv-white); font-size: calc(12px * var(--rv-type)); font-weight: 800; display: grid; place-items: center; }
+.weekBadge { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 12px; color: var(--rv-on); font-size: calc(12px * var(--rv-type)); font-weight: 800; display: grid; place-items: center; }
 .weekText { min-width: 0; flex: 1; }
 .weekTitle { display: block; font-size: calc(14px * var(--rv-type)); font-weight: 650; }
 .weekWhere { display: block; font-size: calc(12px * var(--rv-type)); color: var(--rv-sub); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -838,7 +842,7 @@
 .regionFrom { min-width: 0; font-size: calc(12px * var(--rv-type)); color: var(--rv-sub); }
 .regions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .region { height: 38px; padding: 0 4px; border-radius: 12px; border: 1px solid var(--rv-handle); background: var(--rv-white); color: var(--rv-ink); font-size: calc(13px * var(--rv-type)); font-weight: 500; white-space: nowrap; }
-.regionOn { border-color: var(--rv-accent); background: var(--rv-accent); color: var(--rv-white); font-weight: 700; }
+.regionOn { border-color: var(--rv-accent); background: var(--rv-accent); color: var(--rv-on); font-weight: 700; }
 .spots { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--rv-cream); }
 .spotsN { flex: 0 0 auto; font-family: var(--font-display-rv); font-size: calc(26px * var(--rv-type)); font-weight: 800; letter-spacing: -.03em; color: var(--rv-accent); }
 .spotsText { min-width: 0; }
@@ -875,7 +879,7 @@
 .calDay[data-band="out"]::before { right: 50%; }
 .calNum { position: relative; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: calc(14.5px * var(--rv-type)); font-weight: 600; font-variant-numeric: tabular-nums; }
 .calDay[data-fair] .calNum { font-weight: 750; }
-.calDay[data-end] .calNum { background: var(--rv-accent); color: var(--rv-white); font-weight: 800; box-shadow: 0 2px 6px var(--rv-accent-18); }
+.calDay[data-end] .calNum { background: var(--rv-accent); color: var(--rv-on); font-weight: 800; box-shadow: 0 2px 6px var(--rv-accent-18); }
 .calDot { position: absolute; bottom: 8px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--cal-fair); }
 .calDay[data-end] .calDot { background: var(--rv-white); }
 .calEnds { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
@@ -888,7 +892,7 @@
 .paxLabel { font-size: calc(12.5px * var(--rv-type)); color: var(--rv-sub); }
 .paxRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .paxMinus { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--rv-handle); background: var(--rv-white); color: var(--rv-ink); font-size: calc(18px * var(--rv-type)); line-height: 1; }
-.paxPlus { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--rv-accent); color: var(--rv-white); font-size: calc(18px * var(--rv-type)); line-height: 1; }
+.paxPlus { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--rv-accent); color: var(--rv-on); font-size: calc(18px * var(--rv-type)); line-height: 1; }
 .paxN { font-family: var(--font-display-rv); font-size: calc(22px * var(--rv-type)); font-weight: 800; font-variant-numeric: tabular-nums; }
 .upload {
   display: flex;
@@ -1041,7 +1045,7 @@
 .rfAskCard { width: 100%; max-width: 340px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; padding: 22px 20px 20px; border-radius: 18px; background: var(--rv-white); box-shadow: 0 6px 24px var(--rv-ink-14); }
 .rfAskTitle { font-family: var(--font-display-rv); font-size: calc(18px * var(--rv-type)); font-weight: 700; letter-spacing: -.01em; color: var(--rv-ink); text-align: center; }
 .rfAskBtns { display: flex; flex-direction: column; gap: 10px; }
-.rfAskKeep { height: 48px; border-radius: 14px; border: 0; background: var(--rv-accent); color: var(--rv-white); font-size: calc(15px * var(--rv-type)); font-weight: 600; }
+.rfAskKeep { height: 48px; border-radius: 14px; border: 0; background: var(--rv-accent); color: var(--rv-on); font-size: calc(15px * var(--rv-type)); font-weight: 600; }
 .rfAskDrop { height: 48px; border-radius: 14px; border: 1px solid var(--rv-line); background: var(--rv-white); color: var(--rv-red); font-size: calc(15px * var(--rv-type)); font-weight: 600; }
 
 /* ── Memos ── */
@@ -1157,8 +1161,8 @@
   white-space: normal;
 }
 .vaAv { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 50%; background: var(--rv-sand); color: var(--rv-brown); font-size: calc(12.5px * var(--rv-type)); font-weight: 700; display: grid; place-items: center; }
-.vaAv0 { background: var(--rv-brown); color: var(--rv-white); }
-.vaAv1 { background: var(--rv-accent); color: var(--rv-white); }
+.vaAv0 { background: var(--rv-brown); color: var(--rv-on); }
+.vaAv1 { background: var(--rv-accent); color: var(--rv-on); }
 .vaText { flex: 1; min-width: 0; }
 .vaName { display: block; font-size: calc(15px * var(--rv-type)); font-weight: 650; }
 .vaSub { display: block; font-size: calc(12.5px * var(--rv-type)); color: var(--rv-sub); margin-top: 1px; }
@@ -1222,3 +1226,42 @@
 .pushSwitch[data-on] { background: var(--rv-accent); }
 .pushSwitch[data-on]::after { left: 19px; }
 .workRow:disabled { opacity: .6; }
+
+/* ── IR'S OWN LOOK (2026-12-27, app/look.ts): light figures, quiet titles, round buttons, cards with no line ── */
+:global([data-rv-look="ir"]) .avatar { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .name { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .h2 { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .title { font-weight: 600; letter-spacing: -.02em; font-size: calc(24px * var(--rv-type)); }
+:global([data-rv-look="ir"]) .incAmount { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .coTotal { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .cpNo { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .primary { border-radius: 25px; }
+:global([data-rv-look="ir"]) .honCount { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .placeCount { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .hsTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .capCount { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .psName { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .rdTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .rfTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .rfCta { border-radius: 25px; }
+:global([data-rv-look="ir"]) .foodDayN { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .spotsN { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .sumTotalValue { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .paxN { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .doneTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .rfAskTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .rfAskKeep { border-radius: 24px; }
+:global([data-rv-look="ir"]) .mdTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .vaTitle { font-weight: 600; letter-spacing: -.02em; font-size: calc(24px * var(--rv-type)); }
+:global([data-rv-look="ir"]) .bwMonthName { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .card { box-shadow: none; }
+:global([data-rv-look="ir"]) .cardWrap { padding-top: 16px; }
+:global([data-rv-look="ir"]) .facts { border: 0; background: var(--rv-sand); }
+:global([data-rv-look="ir"]) .vaEntryBtn { border-color: transparent; border-radius: 22px; background: var(--rv-white); color: var(--rv-ink); }
+:global([data-rv-look="ir"]) .vaEntryIcon { background: var(--rv-sand); color: var(--rv-accent); }
+:global([data-rv-look="ir"]) .vaEntrySub { color: var(--rv-sub); }
+
+/* …in glass (2026-12-27): see-through cards over the page's light; only what floats is blurred. */
+:global([data-rv-look="ir"]) .vaEntryBtn, :global([data-rv-look="ir"]) .card { background: var(--rv-glass-card); box-shadow: var(--rv-glass-edge); }
+:global([data-rv-look="ir"]) .glow { background: none; }
+:global([data-rv-look="ir"]) .miniBar { border-bottom: 0; background: var(--rv-glass-sheet); -webkit-backdrop-filter: var(--rv-glass-blur); backdrop-filter: var(--rv-glass-blur); }

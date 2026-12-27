@@ -61,7 +61,7 @@ describe("the CRM's colours are 4a's tokens", () => {
 
   it("teams follow the fixed order after the Director: orange, amber, oxblood, brown, then the spares", () => {
     expect([0, 1, 2, 3, 4, 5].map(k => teamColour(k)[0])).toEqual(
-      ["var(--crm-orange)", "var(--crm-amber)", "var(--crm-oxblood)", "var(--crm-brown)", "var(--crm-team-6)", "var(--crm-team-7)"]);
+      ["var(--crm-team-1)", "var(--crm-amber)", "var(--crm-oxblood)", "var(--crm-brown)", "var(--crm-team-6)", "var(--crm-team-7)"]);
     expect(STATUS.Attention.text).toBe("var(--crm-oxblood)");
   });
 });

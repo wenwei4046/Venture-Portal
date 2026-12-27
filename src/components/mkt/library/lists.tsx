@@ -86,7 +86,7 @@ export function useLists(lib: Lib, on?: { take: Take; readsOf: (id: string) => v
     const { ix, can } = lib
     const cos = ix.tree.subs.filter(c => !isNew(c.id))
     const line = (d: LibDir, deep: number, co: LibCo): DropItem => ({
-      v: d.id, name: d.name, icon: 'dir', tone: dirTone(ix.hue(d))['--c'], deep, of: co, words: `${co.name} ${ix.way(d.id).map(x => x.name).join(' ')}`, off: isNew(d.id),
+      v: d.id, name: d.name, icon: 'dir', tone: dirTone(ix.hue(d))['--c'], deep, of: co, words: `${co.name} ${ix.way(d.id).map(x => x.name).join(' ')}`,
     })
     const linesOf = (co: LibCo, skip?: readonly string[]) => dirLines(ix, co.id, skip).map(x => line(x.d, x.deep, co))
     const companies = (back?: () => DropList): DropList => ({ label: 'Companies', title: 'Companies', end: true, back, body: api => <Companies lib={lib} take={take} api={api} colours={co => lists.colours(co, () => companies(back))} /> })
@@ -184,7 +184,7 @@ export function useLists(lib: Lib, on?: { take: Take; readsOf: (id: string) => v
       ofDir: d => ({
         ...AS, label: d.name,
         items: [
-          { name: 'What AI reads', icon: 'ai', do: () => readsOf(d.id) },
+          { name: 'What AI reads', icon: 'ai', off: isNew(d.id), do: () => readsOf(d.id) },
           ...(can.edit ? [
             { name: 'Rename', icon: 'pencil', do: () => lib.name({ what: 'dir', id: d.id, name: d.name }) } as const,
             { name: 'Move', icon: 'into', do: (next: DropApi['next']) => next(lists.moveTo([d.id])) } as const,

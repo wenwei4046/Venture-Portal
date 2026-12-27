@@ -123,6 +123,26 @@ describe('by status', () => {
   })
 })
 
+// Loo, 27 Dec 2026: "他自己的 stage 其实已经过时了，所以他自己要加急去 cover 前面的人" — beside one's own day, the plan's.
+describe('late is one’s own', () => {
+  const of = board.projects.find(p => p.trackId === 'TSK-HC-2612-021') as (typeof board.projects)[number]
+  const line = (dueOn: string, dayOn: string) => {
+    const at = { ...board, stages: board.stages.map(s => (s.project === of.id && s.idx === of.cur ? { ...s, dueOn, dayOn } : s)) }
+    const { unmount } = draw({ tasks: spaceTasks(at, spaceWorkFromRow(sampleSpaceWork('Rachel')) as SpaceWork, { me: R, manage: true, own: true }, SAMPLE_NOW) })
+    const due = card(BACKDROP).querySelector('time') as HTMLElement
+    const plan = card(BACKDROP).querySelector('small')
+    const seen = [due.textContent, due.dataset.tone, plan?.textContent, plan?.title, plan ? 'over' in plan.dataset : null]
+    unmount()
+    return seen
+  }
+  it('came late: the card says its own day, and the plan’s in amber once that is over; red only past its own', () => {
+    expect(line('2026-12-22', '2026-12-29')).toEqual(['29 Dec', undefined, 'Plan 22 Dec', '2 days behind the plan', true])
+    expect(line('2026-12-24', '2026-12-29')).toEqual(['29 Dec', undefined, 'Plan 24 Dec', 'Still in time for the plan', false])
+    expect(line('2026-12-21', '2026-12-23')).toEqual(['1 day late', 'late', 'Plan 21 Dec', '3 days behind the plan', true])
+    expect(line('2026-12-29', '2026-12-29').slice(2)).toEqual([undefined, undefined, null])
+  })
+})
+
 describe('a step', () => {
   it('is drawn at once in its next lane, first of it, and stays there once the answer is in', async () => {
     const { answered, say } = later()
@@ -371,7 +391,7 @@ describe('the right click', () => {
   })
 
   // As on the Work List (note 10): drawn at once, said with its Undo, taken back where it is refused.
-  it('links it to a campaign, its own company’s first, or to a new one', async () => {
+  it('links it to a campaign of its own company, or to a new one', async () => {
     draw()
     const open = async () => {
       fireEvent.contextMenu(card(BANNER))
@@ -379,7 +399,9 @@ describe('the right click', () => {
       return screen.getByRole('menu', { name: 'Link a campaign' })
     }
     const camp = CAMPS.find(c => c.co.code === '2990' && !c.tasks.includes('TSK-2990-2612-009')) as (typeof CAMPS)[number]
-    await press(within(await open()).getByRole('menuitemcheckbox', { name: new RegExp(camp.name) }))
+    // 2026-12-27 — the user's own test, point 14: no other company's.
+    expect(within(await open()).getAllByRole('menuitemcheckbox').map(x => x.querySelector('span')?.textContent).sort()).toEqual(CAMPS.filter(c => c.co.code === '2990').map(c => c.name).sort())
+    await press(within(screen.getByRole('menu', { name: 'Link a campaign' })).getByRole('menuitemcheckbox', { name: new RegExp(camp.name) }))
     expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith(camp.id, 'task', 'TSK-2990-2612-009', true)
     expect(screen.getByRole('status')).toHaveTextContent(`Linked to ${camp.name}`)
     await press(screen.getByRole('button', { name: 'Undo' }))

@@ -32,7 +32,7 @@ export interface CalEntry {
   /** The card one may take to another day: its stage, the day it is due and how early it may land. */
   card: CalCard | null
 }
-/** `on`: the day it stands on, today for what is late. */
+/** `due`: the day whoever has it is held to; `on`: the day it stands on, today for what is late. */
 export interface CalCard { id: string; job: string; idx: number; due: string; on: string; move: Movable }
 export type CalPlan = ReadonlyMap<string, readonly CalEntry[]>
 
@@ -316,7 +316,8 @@ export function coRows({ place, weeks, work, rows, camps, who, co, companies, to
   for (const j of work.jobs) {
     const last = j.steps.filter(s => s.due).at(-1)
     if (!last?.due || j.steps.every(s => s.at === 'done') || (who !== null && !j.hands.includes(who))) continue
-    const day = standsOn(j, last.due, today)
+    // The whole of it, by the plan, whatever day its last person is held to.
+    const day = standsOn(j, last.plan ?? last.due, today)
     add({ key: j.key, day, late: j.late > 0, sign: null, says: null, card: last.move ? { id: cardKey(j.key, last.idx), job: j.key, idx: last.idx, due: last.due, on: day, move: last.move } : null })
   }
   // A finished task has no week of its own: a post or a report of it that is late stands in this one, once.
@@ -368,6 +369,7 @@ export function landsOn(work: CalWork, rows: Rows, key: string, view: CalView, w
   const own = who === null ? all && { ...all, who } : first(who)
   if (view !== 'co' || !all) return own ?? all
   const [job] = jobs
-  const last = job?.steps.filter(s => s.due).at(-1)?.due
+  const end = job?.steps.filter(s => s.due).at(-1)
+  const last = end?.plan ?? end?.due
   return { day: last ? standsOn(job, last, today) : all.day, who: own || job?.hands.includes(who ?? '') ? who : all.who }
 }

@@ -21,6 +21,7 @@ import { ownTask } from '@/lib/marketing/projects'
 import { addMktStageOption, reassignMktApprover, reassignMktStage, setMktTaskNotify } from '@/lib/marketing/task-actions'
 import { extraColsOf, newFromHref, opensFrom, picWaits, seriesView, type MktTaskPage, type TaskViewer } from '@/lib/marketing/task'
 import { partDoc, taskDoc, type DocLine, type DocStage } from '@/lib/marketing/task-doc'
+import { behindDays, behindWords, heldTo } from '@/lib/marketing/stand'
 import { PART_TOP } from '@/lib/marketing/talk'
 import { picLinks } from '@/lib/marketing/task-links'
 import { fieldKey, missingWork, type FormField } from '@/lib/marketing/tasks'
@@ -276,7 +277,8 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   }
   const pickDue = (g: DocStage) => (e: SyntheticEvent<HTMLElement>) => {
     // A part is due on or before its stage.
-    const last = doc.part ? page.stages.find(s => s.idx === sub?.stage)?.dueOn ?? null : null
+    const over = doc.part ? page.stages.find(s => s.idx === sub?.stage) : null
+    const last = over ? heldTo(over) : null
     choose(e, {
       label: 'Due', end: true,
       body: ({ close }) => <DayPick day={g.day} today={today} until={last && last > today ? last : last ? today : null} pick={d => { close(true); void move(g, d) }} />,
@@ -298,9 +300,9 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   // ── The campaigns it is for ──
   const links = useLinks(camps, say)
   const deals = doc.part ? [] : links.camps.filter(c => c.tasks.includes(p.id))
-  const mayLink = !doc.part && (!!can.create || (can.edit && links.camps.length > 0))
+  const mayLink = !doc.part && (!!can.create || (can.edit && links.camps.some(c => c.co.code === page.sub?.code || c.tasks.includes(p.id))))
   const linkList = (): DropList => campList({
-    camps: links.camps, co: page.sub?.code ?? null, today, has: id => deals.some(c => c.id === id), link: (c, on) => links.link(c, 'task', p.id, on),
+    camps: links.camps, co: page.sub?.code ?? null, own: true, today, has: id => deals.some(c => c.id === id), link: (c, on) => links.link(c, 'task', p.id, on),
     make: can.create ? () => openNewCampaign({ sub: p.sub, task: p.id }) : null,
   })
 
@@ -493,7 +495,12 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
         {inside && !inside.whole ? null : (
           <div className={t.top} data-part={PART_TOP}>
             <h2>{doc.name}<Marks part={PART_TOP} className={t.inName} /></h2>
-            {doc.due ? <span className={t.due} title="Due"><Icon name="date" />{shortDay(doc.due)}</span> : null}
+            {doc.due ? (
+              <span className={t.due}>
+                {doc.stand.behind ? <small title={behindWords(doc.stand.behind)}>{behindDays(doc.stand.behind)}</small> : null}
+                <span title="Due"><Icon name="date" />{shortDay(doc.due)}</span>
+              </span>
+            ) : null}
           </div>
         )}
         {series && rule?.period ? <p className={t.brief}>{rule.rule} · {rule.period}</p> : null}

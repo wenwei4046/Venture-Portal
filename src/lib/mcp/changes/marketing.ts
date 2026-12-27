@@ -1,4 +1,5 @@
 import { linkHost } from '@/lib/marketing/library'
+import { heldTo } from '@/lib/marketing/stand'
 import type { MktTaskPage } from '@/lib/marketing/task'
 import { taskDoc, waitsOn } from '@/lib/marketing/task-doc'
 import { TASK_TYPES, newStage, stagesPayload, type TaskType } from '@/lib/marketing/tasks'
@@ -35,7 +36,7 @@ const stageNow = (task: MktTaskPage) => {
   if (task.project.status !== 'active' || !stage) throw new ToolProblem(`${task.project.trackId} has no stage under way.`)
   return stage
 }
-const nameIn = (task: Pick<MktTaskPage, 'team'>, id: string | null) => task.team.find(p => p.id === id)?.full ?? 'Nobody'
+const nameIn = (task: Pick<MktTaskPage, 'team' | 'gone'>, id: string | null) => [...task.team, ...(task.gone ?? [])].find(p => p.id === id)?.full ?? 'Nobody'
 const taskName = (task: MktTaskPage) => `${task.project.trackId} · ${task.project.title}`
 
 // ── A quick task's steps ────────────────────────────────────────────────────
@@ -113,8 +114,9 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
       if (to.id === task.viewer.staff) throw new ToolProblem('A subtask goes to somebody else on the team.')
       if (a.what.length > 120) throw new ToolProblem('what is 120 characters at most.')
       // On or before its stage's day — today when that day has passed.
-      const last = stage.dueOn && stage.dueOn > ctx.today ? stage.dueOn : ctx.today
-      if (a.due < ctx.today || (stage.dueOn && a.due > last)) throw new ToolProblem(!stage.dueOn ? 'due is a day from today.' : last === ctx.today ? 'due is today: the stage’s own day is today or passed.' : `due is a day from today to ${last}, the stage’s own.`)
+      const day = heldTo(stage)
+      const last = day && day > ctx.today ? day : ctx.today
+      if (a.due < ctx.today || (day && a.due > last)) throw new ToolProblem(!day ? 'due is a day from today.' : last === ctx.today ? 'due is today: the stage’s own day is today or passed.' : `due is a day from today to ${last}, the stage’s own.`)
       return { task: task.project.id, track: task.project.trackId, stage: stage.idx, what: a.what, who: to.id, due: a.due }
     },
     async card(s, ctx): Promise<Card> {
@@ -143,7 +145,9 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
     },
     async card(s, ctx): Promise<Card> {
       const [task, { waitsNow }] = await Promise.all([taskOf(ctx, s.task), import('@/lib/marketing/board')]), stage = stageNow(task)
-      const who = stage.status === 'review' ? waitsNow(stage).find(id => task.team.some(p => p.id === id)) : stage.owner
+      const waits = waitsNow(stage)
+      const who = stage.status === 'review' ? waits.find(id => task.team.some(p => p.id === id)) ?? waits.find(id => task.gone?.some(p => p.id === id)) : stage.owner
+      if (task.gone?.some(p => p.id === who && p.left !== undefined)) throw new ToolProblem(`${nameIn(task, who ?? null)} has left: pass it on instead.`)
       if (!who) throw new ToolProblem('It waits for the PIC: there is nobody here to nudge.')
       if (who === task.me) throw new ToolProblem('It waits for this person.')
       if (!mayDo(NUDGED, 'marketing', 'manage')(ctx.user) && !waitsOn(task.project, task.stages, task.me ?? '')) throw new ToolProblem('Only whoever waits for it, or Marketing’s managers, may nudge.')

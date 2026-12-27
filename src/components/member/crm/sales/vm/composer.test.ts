@@ -119,7 +119,7 @@ describe("the prototype's state changes", () => {
     expect(pickCat(s0({ searching: true, q: "bed" }), "home")).toMatchObject({ ecat: "home", searching: false, q: "" });
   });
   it("the strip takes the colour of what is above it", () => {
-    expect([homeBg("sticker"), homeBg("attach"), homeBg(null)]).toEqual(["#fff", "var(--crm-page)", "transparent"]);
+    expect([homeBg("sticker"), homeBg("attach"), homeBg(null)]).toEqual(["var(--crm-card)", "var(--crm-page)", "transparent"]);
   });
   it("a chat's composer state is its own: another chat (reached any way) opens with nothing open", () => {
     const a = { ...s0({ panel: "sticker", searching: true, q: "bed" }), chat: "lead-a" };
