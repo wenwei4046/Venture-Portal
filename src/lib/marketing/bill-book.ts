@@ -260,11 +260,14 @@ export function cancelOn(l: BookLine, month: string, span: Pick<Span, 'now' | 'c
   if (l.project || (end && end < from)) return null
   return { from, gone: from <= l.first, back: l.months.filter(c => c.month >= from && c.bill), stays }
 }
-/** Sold once more: from this month on — one still billed until some month, from the one after it: never twice in one. null: it goes on by itself. */
-export function againOn(l: BookLine, span: Pick<Span, 'now' | 'to'>): string | null {
-  if (l.project || (l.kind === 'recurring' && !l.last)) return null
-  const next = l.kind === 'recurring' && l.last ? plus(l.last, 1) : span.now
-  return next > span.to ? null : next > span.now ? next : span.now
+/** Sold once more: from this month on — one still billed until some month, from the one after it: never twice in one. null: it goes on by itself, or the
+ * same was sold again already (`lines`: all there is). */
+export function againOn(l: BookLine, span: Pick<Span, 'now' | 'to'>, lines: readonly BookLine[]): string | null {
+  const every = l.kind === 'recurring'
+  if (l.project || (every && !l.last)) return null
+  const next = every && l.last ? plus(l.last, 1) : span.now
+  const from = next > span.now ? next : span.now
+  return from > span.to || (every && lines.some(x => x.id !== l.id && runsOn(x, from) && sameOf(x) === sameOf(l))) ? null : from
 }
 /** What it is sold for then: what it was last. */
 export const againFor = (l: BookLine, good: Pick<BookGood, 'price'>) => priceAt(l, l.last ?? l.first) ?? good.price
@@ -278,6 +281,11 @@ export function againPatch(l: BookLine, good: Pick<BookGood, 'kind' | 'price'>, 
   }
   return Object.keys(p).length ? p : null
 }
+
+/** What one thing sold is, to whom and for what: it is there once more where all three are. */
+const sameOf = (l: BookLine) => [l.co, l.product, l.note.trim().toLowerCase()].join('|')
+/** It comes every month, in this one or in one after it. */
+const runsOn = (l: BookLine, month: string) => l.kind === 'recurring' && (!l.last || l.last >= month)
 
 const over = (l: BookLine, month: string, cell: (c: BookCell) => BookCell) => ({ ...l, months: l.months.map(c => (c.month === month ? cell(c) : c)) })
 export const submittedOn = (l: BookLine, month: string, today: string) => over(l, month, c => (c.bill ? c : { ...c, is: 'sub', bill: { id: '', on: today, by: '', no: null, billed: null, paid: null } }))
@@ -422,15 +430,13 @@ export interface Sold {
   /** Beside this month: what came every month, and does no more. */
   ended: BookLine[]
 }
-/** What one thing sold is, to whom and for what: it is there once more where all three are. */
-const sameOf = (l: BookLine) => [l.co, l.product, l.note.trim().toLowerCase()].join('|')
 /** What was sold in a month, a product after another, its companies as Venture lists them. What ended in the last twelve months stands beside this one,
  * the latest first — not where the same was sold again since. */
 export function soldOn(lines: readonly BookLine[], cos: readonly BookCo[], month: string, span: Pick<Span, 'now'>): Sold {
   const place = new Map(cos.map((c, i) => [c.id, i]))
   const byGood = (a: BookLine, b: BookLine) => a.name.localeCompare(b.name, 'en') || (place.get(a.co) ?? 99) - (place.get(b.co) ?? 99) || a.first.localeCompare(b.first)
   const all = onMonth(lines, month).sort((a, b) => byGood(a.line, b.line))
-  const on = new Set(lines.filter(l => l.kind === 'recurring' && (!l.last || l.last >= span.now)).map(sameOf))
+  const on = new Set(lines.filter(l => runsOn(l, span.now)).map(sameOf))
   const old = month === span.now ? lines.filter(l => l.kind === 'recurring' && !l.project && l.last && l.last < span.now && l.last >= plus(span.now, -12) && !on.has(sameOf(l))) : []
   const ended = [...old].sort((a, b) => (b.last ?? '').localeCompare(a.last ?? '') || byGood(a, b))
   return { every: all.filter(x => x.line.kind === 'recurring'), once: all.filter(x => x.line.kind === 'one'), ended: ended.filter((l, i) => ended.findIndex(x => sameOf(x) === sameOf(l)) === i) }

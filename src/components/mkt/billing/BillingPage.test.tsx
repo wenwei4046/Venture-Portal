@@ -158,6 +158,23 @@ describe('every company', () => {
     expect(screen.queryByRole('region', { name: 'Submitted' })).toBeNull()
   })
 
+  it('one of a submission taken back meanwhile: Undo takes back the others', async () => {
+    draw()
+    await press(button('Submit all'))
+    await press(button('Submit RM 9,500'))
+    const [launch, ...others] = billIds()
+    await press(within(card('Submitted')).getByRole('button', { name: /Product launch/ }))
+    const slow = held(actions.takeBackMktBills.getMockImplementation()!)
+    actions.takeBackMktBills.mockImplementation(slow.fn)
+    await press(line(19))
+    await press(within(line(19)).getByRole('button', { name: 'Take it back' }))
+    await undo()
+    await slow.go()
+    expect(actions.takeBackMktBills.mock.calls.map(([bills]) => bills)).toEqual([[launch], others])
+    await press(button('All companies'))
+    expect(screen.queryByRole('region', { name: 'Submitted' })).toBeNull()
+  })
+
   it('New bill opens a company — from a month gone by, this month’s; Venture reads the list again', async () => {
     draw({ at: '?m=2026-10' })
     await press(button('New bill'))

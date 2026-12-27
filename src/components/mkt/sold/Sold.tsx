@@ -63,7 +63,7 @@ export default function Sold({ bill, at, may, page, views, names }: {
   const billAt = (l: BookLine, m: string) => `/marketing/billing?co=${encodeURIComponent(coOf(l)?.code ?? '')}${m === book.now ? '' : `&m=${m}`}`
   const goodOf = (l: BookLine) => book.goods.find(g => g.id === l.product) ?? null
   const sell = (l: BookLine): { says: string; note: string; go: (() => void) | null } | null => {
-    const from = may ? againOn(l, book) : null
+    const from = may ? againOn(l, book, lines) : null
     if (!from) return null
     const good = goodOf(l)
     const much = good && againFor(l, good)

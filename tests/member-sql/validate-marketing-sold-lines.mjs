@@ -792,7 +792,7 @@ check([(await submit([Q], LAST)).confirmed, (await book()).closed], [1, []], 'op
       const { month } = dice(l.months.slice(0, 7)), cell = l.months.find(c => c.month === month), open = page.openOn(l, month, b), typed = page.priceOpen(l, month, b)
       const term = open ? page.termOf(l, month) : null
       // Builder › Product › Sold: on whichever month, stopped after it, cancelled from it with what was submitted of it, sold once more.
-      const [end, away, from] = [page.stopOn(l, month), page.cancelOn(l, month, b), page.againOn(l, b)]
+      const [end, away, from] = [page.stopOn(l, month), page.cancelOn(l, month, b), page.againOn(l, b, [l])]
       const good = b.goods.find(g => g.id === l.product)
       const can = [
         ...(!cell.bill && typed ? [['price', { price: { month, amount: dice([null, 100, 250.5, 1000, 4500]) } }]] : []),

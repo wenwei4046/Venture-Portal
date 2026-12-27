@@ -298,6 +298,16 @@ describe('stopped, cancelled, sold again', () => {
     expect([actions.cutMktSold.mock.lastCall, row(id), group('Stopped')?.[1].length]).toEqual([[id, 2, '2026-12', []], null, 1])
   })
 
+  it('…of one still billed this month, from the next; then it is there, and is not offered a second time', async () => {
+    draw()
+    expect(await acts(STOPS)).toEqual(['Sell again from JanRM 1,900', 'Open in Billing'])
+    await act_(/^Sell again/)
+    expect(actions.addMktSold).toHaveBeenCalledExactlyOnceWith(expect.any(String), sampleCo('2990'), sampleGood('Monthly ads'), '2027-01')
+    expect([said(), group('Running')?.[1].length, await acts(STOPS)]).toEqual(['Monthly ads for 2990 Home sold again from Jan, RM 1,900 a monthUndo', 7, ['Open in Billing']])
+    await press(button('Jan 2027'))
+    expect(row(actions.addMktSold.mock.calls[0][0])?.textContent).toBe('Monthly adsnew in JanRM 1,900Coming')
+  })
+
   it('…a product no longer on the list cannot be: said where it is asked', async () => {
     draw({ book: r => { const s = sample(r); return { ...s, goods: s.goods.filter(g => g.name !== 'Social media package' && g.name !== 'Product launch') } } })
     const again = within(row(ENDED)!).getByRole('button', { name: 'Sell again' }) as HTMLButtonElement
@@ -312,6 +322,24 @@ describe('stopped, cancelled, sold again', () => {
 })
 
 describe('two at once, and nobody', () => {
+  it('two things done with a line before the first is answered: what one did oneself is nobody else’s change', async () => {
+    draw({ at: '?tab=sold&m=2027-02' })
+    const real = actions.cutMktSold.getMockImplementation()!
+    let go = () => undefined as void
+    const slow = new Promise<void>(next => { go = next })
+    actions.cutMktSold.mockImplementation(async (...asked: unknown[]) => { await slow; return real(...asked) })
+    await acts(OPEN)
+    await act_('Cancel from Feb')
+    await press(button('This month'))
+    expect(row(OPEN)?.textContent).toBe('Monthly adsKelana Jaya · since Nov 2026 · until Jan 2027RM 1,900To submit')
+    await acts(OPEN)
+    await act_('Stop after Dec')
+    expect(actions.saveMktSold).not.toHaveBeenCalled()
+    await act(async () => { go() })
+    expect(actions.saveMktSold).toHaveBeenCalledExactlyOnceWith(OPEN, 2, { last: '2026-12' }, false)
+    expect([said(), row(OPEN)?.textContent]).toEqual(['Monthly ads for Carres stopped after DecUndo', 'Monthly adsKelana Jaya · since Nov 2026 · until Dec 2026RM 1,900To submit'])
+  })
+
   it('submitted by somebody meanwhile: not taken back unseen — that is said, it shows, and pressed again its bill goes with it', async () => {
     draw()
     change(OPEN, l => billed(l, '2026-12', 'ali'))

@@ -42,6 +42,8 @@ interface Op {
   send: (book: Book) => Promise<BillAnswer | 'none' | null>
   /** A line's change; while it is typed, what is typed next goes into it. `was`: the line as that began. */
   typed?: { id: string; patch: LinePatch; quiet: boolean; tries: number; was: BookLine | null }
+  /** Its line cut: the count it was sent on. */
+  cuts?: { rev: number }
   /** A product put on the bill: `on` is its line. */
   adds?: true
   /** Said where it was not done. */
@@ -71,6 +73,12 @@ function take(book: Book, r: Answered): Book {
   const got = new Map(r.lines.map(l => [l.id, l]))
   const kept = book.lines.filter(l => !r.gone.includes(l.id)).map(l => got.get(l.id) ?? l)
   return { ...book, read: Math.max(book.read, r.read), lines: [...kept, ...r.lines.filter(l => !book.lines.some(x => x.id === l.id))] }
+}
+/** What this window did to a line since something of it began to be typed is nobody else's change. */
+function mine(op: Op, rest: readonly Op[], book: Book) {
+  const rev = op.typed?.was?.rev ?? op.cuts?.rev
+  if (rev === undefined) return
+  for (const { typed: y } of rest) if (y?.was && y.id === op.on) y.was = { ...(op.see([y.was], book)[0] ?? y.was), rev: y.was.rev === rev ? rev + 1 : y.was.rev }
 }
 const swap = (lines: BookLine[], id: string, change: (l: BookLine) => BookLine | null) => lines.flatMap(l => { const next = l.id === id ? change(l) : l; return next ? [next] : [] })
 const lineIn = (book: Book, id: string) => book.lines.find(l => l.id === id)
@@ -159,6 +167,7 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
             r = await look()
           }
           if (!r) { unheard(op); break }
+          if (r.how) mine(of, rest(), live.current.book)
           set({ book: r.now.read > live.current.book.read ? r.now : live.current.book, ops: rest(), lost: false })
           if (r.how) of.then?.(r.how)
           else say(`${UNHEARD}: ${of.not}.`)
@@ -174,11 +183,7 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
         if (live.current.lost) set({ ...live.current, lost: false })
         if (r === 'none') set({ ...live.current, ops: rest() })
         else if (r.ok) {
-          for (const o of rest()) {
-            // What this window had kept of a line since something of it began to be typed is nobody else's change.
-            const y = o.typed
-            if (t?.was && y?.was && y.id === t.id) y.was = { ...patched(y.was, t.patch, live.current.book), rev: y.was.rev === t.was.rev ? t.was.rev + 1 : y.was.rev }
-          }
+          mine(op, rest(), live.current.book)
           set({ ...live.current, book: take(live.current.book, r), ops: rest() })
           op.then?.(r)
         } else {
@@ -275,7 +280,8 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
         if (!made.length) return say('Submitted already')
         say(says(made), () => push({
           ready: true, not: 'nothing was taken back', see: (lines, book) => lines.map(l => (how.bills.some(b => b.line === l.id) ? takenBack(l, month, book) : l)),
-          send: () => takeBackMktBills(how.bills.map(b => b.id), how.bills.map(b => b.line)),
+          // One of them went back with its line meanwhile, cancelled: the others.
+          send: async book => { const out = how.bills.filter(b => billAt(book, b.line, month) === b.id); return out.length ? takeBackMktBills(out.map(b => b.id), out.map(b => b.line)) : 'none' },
           seen: book => (how.bills.some(b => billAt(book, b.line, month) === b.id) ? null : DONE),
         }))
       },
@@ -298,11 +304,17 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
     if (!plan) return
     const { from, gone, back: bills } = plan
     const opened = (l: BookLine, book: Book) => bills.reduce((x, c) => takenBack(x, c.month, book), l)
+    const cuts = { rev: line.rev }
     push({
-      ready: true, on: line.id, not: `${called(line)} was not ${gone ? word : 'cancelled'}`,
+      ready: true, on: line.id, cuts, not: `${called(line)} was not ${gone ? word : 'cancelled'}`,
       see: (lines, book) => swap(lines, line.id, l => cutFrom(opened(l, book), from, book)),
       // The bills that stood on it as it was pressed: one submitted since is not taken back unseen — the database says so.
-      send: async book => { const l = lineIn(book, line.id); return l ? cutMktSold(line.id, l.rev, from, bills.flatMap(c => c.bill?.id || billAt(book, line.id, c.month) || [])) : 'none' },
+      send: async book => {
+        const l = lineIn(book, line.id)
+        if (!l) return 'none'
+        cuts.rev = l.rev
+        return cutMktSold(line.id, l.rev, from, bills.flatMap(c => c.bill?.id || billAt(book, line.id, c.month) || []))
+      },
       seen: book => {
         const l = lineIn(book, line.id)
         return !l ? { ...DONE, did: 'removed' } : l.last && l.last < from ? { ...DONE, did: 'stopped', was: line.last } : null

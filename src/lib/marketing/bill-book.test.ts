@@ -340,9 +340,20 @@ describe('stopped, cancelled, sold again', () => {
   })
 
   it('sold again from this month — still billed until some month, from the one after it: never twice in one; what goes on by itself is not', () => {
-    expect([againOn(line(), span), againOn(line({ last: '2026-11' }), span), againOn(line({ last: '2026-08' }), span), againOn(line({ last: NOW }), span), againOn(line({ last: '2027-12' }), span)])
-      .toEqual([null, NOW, NOW, '2027-01', null])
-    expect([againOn(line({ kind: 'one', first: '2026-10' }), span), againOn(line({ project: 'MKT-1', last: '2026-11' }), span)]).toEqual([NOW, null])
+    const from = (over: Partial<BookLine>, ...others: BookLine[]) => { const l = line(over); return againOn(l, span, [l, ...others]) }
+    expect([from({}), from({ last: '2026-11' }), from({ last: '2026-08' }), from({ last: NOW }), from({ last: '2027-12' })]).toEqual([null, NOW, NOW, '2027-01', null])
+    expect([from({ kind: 'one', first: '2026-10' }), from({ project: 'MKT-1', last: '2026-11' })]).toEqual([NOW, null])
+  })
+
+  it('…nor once more where it was already: the same thing, for the same, to the same company, going on from then', () => {
+    const l = line({ last: NOW, note: 'Dealers' })
+    const with_ = (over: Partial<BookLine>) => againOn(l, span, [l, line({ id: 'new', first: '2027-01', note: 'dealers ', ...over })])
+    expect([with_({}), with_({ last: '2027-01' })]).toEqual([null, null])
+    // Over by then, for something else, another's, once: that is not it.
+    expect([with_({ first: '2026-10', last: '2026-11' }), with_({ note: 'Johor' }), with_({ co: 'hc' }), with_({ product: 'p2' }), with_({ kind: 'one' })]).toEqual(Array(5).fill('2027-01'))
+    // What was sold once is sold as often as somebody asks.
+    const once = line({ kind: 'one', first: NOW })
+    expect(againOn(once, span, [once, line({ id: 'new', kind: 'one', first: NOW }), line({ id: 'on' })])).toBe(NOW)
   })
 
   it('…as it was sold: the price it had last, how often, over how many months; what for, where it comes every month', () => {
