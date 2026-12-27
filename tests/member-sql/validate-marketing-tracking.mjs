@@ -67,12 +67,18 @@ const HR = `
         const stages = Array.from({ length: 1 + any(4) }, (_, i) => ({ name: `Stage ${i}`, who: crew[any(4)], sla: any(3) ? 1 : 3, appr: any(2) ? [S.josiah] : [], form: [{ label: 'Copy', type: 'Text' }], ...(i && !any(3) ? { back: any(i) } : {}) }))
         await go(U.josiah, `SELECT public.mkt_task_create($1, 'quick', $2, 'social', 'A brief', $3::jsonb, NULL)`, [car, `Task ${d} ${n}`, JSON.stringify(stages)])
       }
-      for (const t of await was.peek(`SELECT p.id, s.idx, s.status, s.owner_staff AS who, s.due_on::text AS due FROM public.mkt_projects p JOIN public.mkt_stages s ON s.project_id = p.id AND s.idx = p.cur WHERE p.status = 'active' ORDER BY p.track_id`)) {
+      await was.peek(`UPDATE public.mkt_stages SET split = true WHERE NOT split`)
+      for (const t of await was.peek(`SELECT p.id, s.idx, s.status, s.owner_staff AS who, s.due_on::text AS due, x.id AS part, x.status AS part_is, x.assignee AS part_who FROM public.mkt_projects p JOIN public.mkt_stages s ON s.project_id = p.id AND s.idx = p.cur
+          LEFT JOIN public.mkt_subtasks x ON x.project_id = p.id AND x.stage_idx = s.idx AND x.status <> 'approved' WHERE p.status = 'active' ORDER BY p.track_id`)) {
         // Slower than it was planned, so that many a stage opens late.
         const x = any(100)
-        if (x > 19) continue
+        if (x > 27) continue
         if (x < 1) await go(U.josiah, `SELECT public.mkt_stage_move($1, $2, $3::date, $4::date)`, [t.id, t.idx, new Date(Date.parse('2026-08-09T00:00:00Z') + d * 864e5).toISOString().slice(0, 10), t.due]).catch(() => null)
+        else if (t.part_is === 'ready') await go(login[t.who], `SELECT public.mkt_subtask_review($1, $2, 'Bigger')`, [t.part, x > 9])
+        else if (t.part_is === 'todo') await go(login[t.part_who], `SELECT public.mkt_subtask_take($1, true)`, [t.part])
+        else if (t.part) { await go(login[t.part_who], `SELECT public.mkt_subtask_save($1, '{"notes":"Matt"}')`, [t.part]); await go(login[t.part_who], `SELECT public.mkt_subtask_deliver($1)`, [t.part]) }
         else if (t.status === 'todo') await go(login[t.who], `SELECT public.mkt_stage_accept($1)`, [t.id])
+        else if (t.status === 'accepted' && x < 5) await go(login[t.who], `SELECT public.mkt_subtask_add($1, 'Cover', $2, (public.test_now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date)`, [t.id, crew[(crew.indexOf(t.who) + 1) % 4]])
         else if (t.status === 'review') await go(U.josiah, `SELECT public.mkt_stage_decide($1, $2, 'Bigger')`, [t.id, x > 5])
         else { await go(login[t.who], `SELECT public.mkt_stage_save($1, '{"vals":{"Copy":"x"}}')`, [t.id]); if (x > 4) await go(login[t.who], `SELECT public.mkt_stage_submit($1)`, [t.id]) }
       }
@@ -88,8 +94,8 @@ const HR = `
   for (const d of b.done) { delete d.timed; delete d.idle }
   for (const j of b.jobs) { delete j.given; delete j.idle; delete j.took }
   const lateOnes = await was.peek1(`SELECT count(*)::int FROM public.mkt_events e JOIN public.mkt_stages s ON s.project_id = e.project_id AND s.idx = e.stage_idx WHERE e.action = 'opened' AND (e.at AT TIME ZONE 'Asia/Kuala_Lumpur')::date > s.due_on`)
-  check([b, more, lateOnes > 5, a.done.length > 30, a.jobs.length > 10], [a, [true, false, true], true, true, true],
-    'tasks nobody passed on: every figure, every stage and every job as production has them, the stages that opened after their day with them')
+  check([b, more, lateOnes > 5, a.done.length > 30, a.jobs.length > 10, a.jobs.filter(j => j.part && j.lane === 'back').length], [a, [true, false, true], true, true, true, 1],
+    'tasks nobody passed on: every figure, every stage and every job as production has them, the stages that opened after their day and a sub-task sent back with them')
   await was.db.close()
 }
 /** Written by the database's owner, whoever is signed in. */
@@ -795,7 +801,7 @@ await lines(split.project, [['subtask reassigned', '2026-12-23 10:00', U.josiah,
 r = await now()
 const partOf = i => r.jobs.find(j => j.part === parts[i])
 check(parts.map((_, i) => partOf(i).given), [null, '2026-12-23', '2026-12-23', null, null], 'late by her; passed on after its day, by a manager or by Replace Person; sent by her, whether it waits or came back')
-check([1, 2, 4].map(i => new Date(partOf(i).came).toISOString().slice(5, 16)), ['12-23T02:00', '12-23T02:00', '12-23T04:00'], 'new to her since it was passed on — which one, Replace Person’s record says —, or since it came back')
+check([1, 2, 4].map(i => new Date(partOf(i).came).toISOString().slice(5, 16)), ['12-23T02:00', '12-23T02:00', '12-14T01:00'], 'new to her since it was passed on — which one, Replace Person’s record says —; one that came back to be changed is not')
 check([partOf(3).waits, hour(partOf(3).since)], [[S.siti], '12-24T02:00'], 'sent on Monday: whoever has its stage since Thursday has had it since then')
 await lines(split.project, [['delivery approved', '2026-12-24 11:00', U.siti, of(3)]])
 check((await thursday()).at(-1), ['Siti', 1, 1], '…and answered in an hour')

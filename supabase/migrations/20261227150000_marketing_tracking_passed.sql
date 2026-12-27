@@ -145,11 +145,11 @@ $q$-- Every time a stage (role owner), a sub-task or an approval (appr) went on 
     ),
     -- Everybody's turn with it, one after the other (`turn`; whose: `who`). `came`: of one it was given to, since when it was
     -- theirs to do, before they handed it in the first time (`sent`) — that it opened late has nothing to do with who has it;
-    -- `lately`: the last time it came to them; `back`: how often they were asked to change it; `stood`: how it was given to them.
+    -- `lately`: when it was last given to them; `back`: how often they were asked to change it; `stood`: how it was given to them.
     -- Of whoever it was taken from: until when, who (`by`: whoever handed it in, where the log does not say), and how it stood then.
     held AS (
       SELECT x.project_id, x.idx, x.part, x.turn, coalesce(lead(min(x.was)) OVER w, min(x.who)) AS who, min(x.status) AS stood, min(x.with_due) AS with_due,
-             CASE WHEN x.turn > 0 THEN max(x.at) FILTER (WHERE x.step <> 'sent' AND x.sends = 0) END AS came, greatest(max(x.at) FILTER (WHERE x.step = 'back'), max(x.theirs)) AS lately,
+             CASE WHEN x.turn > 0 THEN max(x.at) FILTER (WHERE x.step <> 'sent' AND x.sends = 0) END AS came, max(x.theirs) AS lately,
              min(x.at) FILTER (WHERE x.step = 'sent') AS sent, (count(*) FILTER (WHERE x.step = 'back'))::integer AS back,
              (array_agg(x.by ORDER BY x.id DESC) FILTER (WHERE x.step = 'sent'))[1] AS by,
              lead(min(x.at) FILTER (WHERE x.step = 'given')) OVER w AS until, lead(min(x.was)) OVER w AS was, lead(min(x.status)) OVER w AS status, lead(min(x.due)) OVER w AS due
