@@ -47,3 +47,52 @@
 /* v4 notes/20: a period option is as wide as its bold (picked) self, so picking another moves nothing (Desk4a › Desk4aHead). */
 .root.root.root :global(.crm4a-seg) { display: inline-flex !important; flex-direction: column !important; align-items: center !important; }
 .root.root.root :global(.crm4a-seg)::after { content: attr(data-label); font-weight: 600; visibility: hidden; height: 0; overflow: hidden; }
+
+/* ── IR'S OWN LOOK ON THE DESKTOP CRM (2026-12-27, the owner: "电脑版也要玻璃感，简化，要容易看得懂，但是功能上要齐全") ──
+   The light stands behind the whole frame; the side menu, the page, its panels and its cards are see-through on it, and only
+   what floats over something (a list, a menu, a window) is blurred. A panel beside a page is not: it holds fixed click-away
+   grounds, which a blur would shut inside it. Every rule is under data-rv-look="ir", so Fair and DC draw as before.
+   The marks are tools/crm-design/ir-marks.cjs › DeskApp's. */
+:global(html[data-rv-look="ir"]) .root.root.root { --crm-sum: var(--rv-glass-card); --crm-sum-line: transparent; --crm-hero-line: var(--crm-rule); }
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-frame] { background: var(--rv-ambient) !important; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-page],
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-list] { background: transparent !important; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-top] { background: transparent !important; border-bottom-color: transparent !important; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-crm-nav],
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-mini] { background: var(--rv-glass-bar) !important; border-right-color: transparent !important; box-shadow: inset -1px 0 0 var(--crm-rule); }
+:global(html[data-rv-look="ir"]) .root.root.root [data-crm-nav] button[aria-current] { background: var(--rv-glass-sheet) !important; box-shadow: var(--rv-glass-edge); color: var(--crm-rust) !important; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-crm-nav] button[aria-current] > span:first-child { display: none; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-side],
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-pane] { background: var(--rv-glass-bar) !important; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-scrim] ~ [data-desk-pane] { background: var(--crm-page) !important; }
+/* The page's cards: Overview's and Team performance's figures, Ads performance's strip and tables, the reports'. */
+:global(html[data-rv-look="ir"]) .root.root.root :is([data-ads-strip], [data-ir-card]) { background: var(--rv-glass-card) !important; border-color: transparent !important; box-shadow: var(--rv-glass-edge) !important; border-radius: 18px !important; }
+/* A list, menu or window over the page: glass, its words clear of what is under it. */
+:global(html[data-rv-look="ir"]) .root.root.root [style*="box-shadow: rgba(42, 22, 12, 0.18)"]:not([data-desk-pane]) { background: var(--rv-glass-sheet) !important; -webkit-backdrop-filter: var(--rv-glass-blur); backdrop-filter: var(--rv-glass-blur); box-shadow: var(--rv-glass-lift) !important; border-color: transparent !important; border-radius: 14px !important; }
+/* A card's ground inside a page lets the light through; whatever floats or stays put while words run under it is solid again.
+   (A plain colour, never the glass gradient: a border is drawn in --crm-card too.) */
+:global(html[data-rv-look="ir"]) .root.root.root { --desk-card: var(--crm-card); --desk-nav: var(--crm-cream-nav); --desk-page: var(--crm-page); }
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-page] { --crm-card: rgba(255,255,255,.62); --crm-cream-nav: rgba(255,255,255,.38); --crm-page: transparent; }
+:global(html[data-rv-look="ir"][data-rv-mode="dark"]) .root.root.root [data-desk-page] { --crm-card: rgba(255,255,255,.055); --crm-cream-nav: rgba(255,255,255,.03); --crm-field: rgba(255,255,255,.08); --crm-rule: rgba(255,255,255,.10); --crm-rule-soft: rgba(255,255,255,.07); --crm-hover: rgba(255,255,255,.05); --crm-hover-2: rgba(255,255,255,.04); }
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-page] :is([style*="position: absolute"][style*="z-index"], [style*="position: fixed"][style*="z-index"], [style*="position: sticky"], [style*="position: absolute"][style*="border-radius: 50%"], [style*="background: inherit"], [data-ir-solid], [data-crm-band], [data-desk-side], [data-desk-pane]) { --crm-card: var(--desk-card); --crm-cream-nav: var(--desk-card); --crm-page: var(--desk-page); }
+:global(html[data-rv-look="ir"]) .root.root.root [data-ir-card="pad"] { padding: 20px 24px !important; box-sizing: border-box; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-ir-card] { border-top-color: transparent !important; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-team-activity],
+:global(html[data-rv-look="ir"]) .root.root.root [data-leave-cal] { background: transparent !important; }
+:global(html[data-rv-look="ir"]) .root.root.root :is([data-ads-head], [data-act-head]) { background: transparent !important; border-radius: 0 !important; border-bottom: 1px solid var(--crm-rule) !important; }
+/* Team activity's strip of figures: glass, as the other strips; its words were white on ink. */
+:global(html[data-rv-look="ir"]) .root.root.root [data-act-strip] { --crm-on: var(--rv-ink); --crm-ink: var(--rv-ink); background: var(--rv-glass-card) !important; box-shadow: var(--rv-glass-edge); border-radius: 18px !important; color: var(--crm-ink) !important; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-act-strip] > div { border-left-color: var(--crm-rule) !important; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-act-strip] > div > span:last-child { color: var(--crm-muted) !important; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-ir-card="snug"] { padding: 10px 0 !important; scrollbar-width: thin; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-page] [style*="background: var(--crm-sum)"] { border-radius: 18px !important; box-shadow: var(--rv-glass-edge); }
+/* A box on a page (its own ground, a hairline round it, rounded): the glass edge in place of the hairline. */
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-page] :is(div, section, button)[style*="border: 1px solid var(--crm-rule)"][style*="background: var(--crm-card)"]:is([style*="border-radius: 10px"], [style*="border-radius: 12px"], [style*="border-radius: 14px"], [style*="border-radius: 16px"]):not([style*="z-index"]) { border-color: transparent !important; border-radius: 18px !important; box-shadow: var(--rv-glass-edge); }
+/* The black line over or under a heading is a hairline, a picked form is the look's own tint, and an off switch and a closed
+   slot are dark enough to see. */
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-page] [style*="border-top: 1px solid var(--crm-ink)"] { border-top-color: var(--crm-rule) !important; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-page] [style*="border-bottom: 1px solid var(--crm-ink)"] { border-bottom-color: var(--crm-rule) !important; }
+:global(html[data-rv-look="ir"]:not([data-rv-mode="dark"])) .root.root.root [data-desk-page] { --crm-field: rgba(11,27,46,.065); --crm-rule: rgba(11,27,46,.10); --crm-rule-soft: rgba(11,27,46,.07); --crm-sel: rgba(11,79,208,.09); }
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-page] [style*="border: 1px solid var(--crm-rust)"][style*="background: var(--crm-tint-attention)"] { background: var(--crm-sel) !important; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-desk-page] button[style*="background: var(--crm-line)"][style*="border-radius: 1"] { background: var(--crm-faint-2) !important; }
+:global(html[data-rv-look="ir"]) .root.root.root [data-cal-swatch] { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--crm-ink) 38%, transparent); }

@@ -115,7 +115,7 @@ export function leadVM(ctx: PanelCtx) {
       // Not delivered says why under it, as in Mine's chat (2026-10-17 — the owner: two videos WhatsApp refused showed
       // in the Team chat as sent; only Mine's said so).
       failNote: mine && m.status === "failed" && !quietFailure(m.status, m.error) ? failNote(m.error) : "",
-      by, hasBy: !!by, align: mine ? "flex-end" : "flex-start", bg: mine ? MINE_BG : "#fff", bd: mine ? MINE_BG : "#fff", fg: mine ? "#fff" : "var(--crm-ink)", timeC: mine ? MINE_TIME : "var(--crm-muted)", radius: mine ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
+      by, hasBy: !!by, align: mine ? "flex-end" : "flex-start", bg: mine ? MINE_BG : "var(--crm-card)", bd: mine ? MINE_BG : "var(--crm-card)", fg: mine ? "var(--crm-on)" : "var(--crm-ink)", timeC: mine ? MINE_TIME : "var(--crm-muted)", radius: mine ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
       // A visit sent to the customer shows as the visit card, as in the salesperson's chat (sales/vm/chat.ts › ev), not
       // as its text with the map links (user 2026-10-11). Tap → Calendar on that day.
       ...visitCard(m.card), pDisp: !md && !m.card && m.text ? "inline" : m.card || (mk === "file" && (!m.text || m.text === md?.name)) || (shows && !m.text) ? "none" : "block" };
@@ -259,16 +259,16 @@ function lxVM(ctx: PanelCtx, c: CrmCustomer | undefined, on: boolean) {
   const cell = (d: Date): Cell => {
     const t = day0(d), past = t < T, blk = !past && roomClosed(room, t), sel = !!B && B.day === t && !blk, ok = !past && !blk;
     return { n: d.getDate(), pick: ok ? () => setB({ day: t, slot: null }) : undefined, cur: ok ? "pointer" : "default", deco: blk ? "line-through" : "none", w: sel || t === T ? 700 : 500,
-      bg: sel ? "var(--crm-rust)" : blk ? "var(--crm-field)" : "transparent", fg: sel ? "#fff" : past || blk ? "var(--crm-faint-2)" : "var(--crm-ink)" };
+      bg: sel ? "var(--crm-rust)" : blk ? "var(--crm-field)" : "transparent", fg: sel ? "var(--crm-on)" : past || blk ? "var(--crm-faint-2)" : "var(--crm-ink)" };
   };
   const book = B ? (() => {
     const sd = new Date(B.day), ym = B.ym ?? [sd.getFullYear(), sd.getMonth()], firstD = new Date(ym[0], ym[1], 1), lead = (firstD.getDay() + 6) % 7, dim = new Date(ym[0], ym[1] + 1, 0).getDate();
     const wS = new Date(sd); wS.setDate(sd.getDate() - ((sd.getDay() + 6) % 7));
     const open = roomSlots(room, B.day), cap = room?.cap ?? 2;
     return {
-      rooms: rooms.map((r, i) => ({ label: r.name, pick: () => setB({ room: i, slot: null }), bd: B.room === i ? "var(--crm-rust)" : "var(--crm-rule)", bg: B.room === i ? "var(--crm-sel)" : "#fff", dot: B.room === i ? "var(--crm-rust)" : "transparent", ring: B.room === i ? "var(--crm-rust)" : "var(--crm-line)" })),
+      rooms: rooms.map((r, i) => ({ label: r.name, pick: () => setB({ room: i, slot: null }), bd: B.room === i ? "var(--crm-rust)" : "var(--crm-rule)", bg: B.room === i ? "var(--crm-sel)" : "var(--crm-card)", dot: B.room === i ? "var(--crm-rust)" : "transparent", ring: B.room === i ? "var(--crm-rust)" : "var(--crm-line)" })),
       isMonth: B.view !== "week", isWeek: B.view === "week", vMonth: () => setB({ view: "month" }), vWeek: () => setB({ view: "week" }),
-      vMonthBg: B.view !== "week" ? "#fff" : "transparent", vWeekBg: B.view === "week" ? "#fff" : "transparent", vMonthFg: B.view !== "week" ? "var(--crm-ink)" : "var(--crm-muted)", vWeekFg: B.view === "week" ? "var(--crm-ink)" : "var(--crm-muted)",
+      vMonthBg: B.view !== "week" ? "var(--crm-card)" : "transparent", vWeekBg: B.view === "week" ? "var(--crm-card)" : "transparent", vMonthFg: B.view !== "week" ? "var(--crm-ink)" : "var(--crm-muted)", vWeekFg: B.view === "week" ? "var(--crm-ink)" : "var(--crm-muted)",
       monthLbl: firstD.toLocaleDateString("en-GB", { month: "short", year: "numeric" }).replace("Sept", "Sep"),
       mPrev: () => setB({ ym: [ym[1] ? ym[0] : ym[0] - 1, (ym[1] + 11) % 12] }), mNext: () => setB({ ym: [ym[1] === 11 ? ym[0] + 1 : ym[0], (ym[1] + 1) % 12] }),
       cells: [...Array.from({ length: lead }, (): Cell => ({ n: "", bg: "transparent", fg: "transparent", cur: "default", deco: "none", w: 500 })), ...Array.from({ length: dim }, (_, k) => cell(new Date(ym[0], ym[1], k + 1)))],
@@ -278,7 +278,7 @@ function lxVM(ctx: PanelCtx, c: CrmCustomer | undefined, on: boolean) {
         // A block with set hours closes the slots inside it (round 2), struck through as Closed.
         const at = slotAt(B.day, t), past = at <= now, shut = !past && slotBlocked(room, B.day, t), n = taken(at), full = !past && !shut && n >= cap, ok = !past && !shut && !full, sel = B.slot === t && ok;
         return { t, left: past ? "Passed" : shut ? "Closed" : full ? "Full" : `${cap - n} left`, hasLeft: true, pick: ok ? () => setB({ slot: t }) : undefined, cur: ok ? "pointer" : "not-allowed", deco: ok ? "none" : "line-through",
-          bg: sel ? "var(--crm-rust)" : ok ? "#fff" : "var(--crm-field)", fg: sel ? "#fff" : ok ? "var(--crm-ink)" : "var(--crm-faint-2)", bd: sel ? "var(--crm-rust)" : ok ? "var(--crm-rule)" : "var(--crm-field)" };
+          bg: sel ? "var(--crm-rust)" : ok ? "var(--crm-card)" : "var(--crm-field)", fg: sel ? "var(--crm-on)" : ok ? "var(--crm-ink)" : "var(--crm-faint-2)", bd: sel ? "var(--crm-rust)" : ok ? "var(--crm-rule)" : "var(--crm-field)" };
       }),
       bookLabel: B.slot ? `${B.visitId ? "Move to" : "Book"} ${dayLabel(new Date(B.day))}, ${B.slot}` : "Pick a time", bookBg: B.slot ? "var(--crm-rust)" : "var(--crm-line)",
       remarks: room?.remarks?.trim() ?? "",
@@ -354,7 +354,7 @@ function lxVM(ctx: PanelCtx, c: CrmCustomer | undefined, on: boolean) {
     editInfo: () => { if (c) patch({ pInfo: false, pForm: { customerId: c.id, edit: true } }); },
     bookOpen: on && !!B, closeBook: () => patch({ pBook: null }),
     rooms: book?.rooms ?? [], isMonth: book?.isMonth ?? true, isWeek: book?.isWeek ?? false, vMonth: book?.vMonth ?? NONE, vWeek: book?.vWeek ?? NONE,
-    vMonthBg: book?.vMonthBg ?? "#fff", vWeekBg: book?.vWeekBg ?? "transparent", vMonthFg: book?.vMonthFg ?? "var(--crm-ink)", vWeekFg: book?.vWeekFg ?? "var(--crm-muted)",
+    vMonthBg: book?.vMonthBg ?? "var(--crm-card)", vWeekBg: book?.vWeekBg ?? "transparent", vMonthFg: book?.vMonthFg ?? "var(--crm-ink)", vWeekFg: book?.vWeekFg ?? "var(--crm-muted)",
     monthLbl: book?.monthLbl ?? "", mPrev: book?.mPrev ?? NONE, mNext: book?.mNext ?? NONE, cells: book?.cells ?? [], wk: book?.wk ?? [], slots: book?.slots ?? [],
     bkm: B && c ? customBookVM({ b: B, put: p => setB(p), changing: !!B.visitId, now, types: data.apptTypes ?? DEFAULT_APPT_TYPES,
       save: f => oneAtATime(`book:${c.id}`, () => (B.visitId ? act.moveCustom(B.visitId, f) : act.bookCustom(c.id, f))).then(ok => !!ok),

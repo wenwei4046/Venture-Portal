@@ -69,3 +69,19 @@ describe("the item sheet's source", () => {
     expect(at({ catalog: catalog({ b2b: { off: true } }), sheet: { mode: "add", ci: 0 }, sheetSrc: "b2b" })).toMatchObject({ list: ["excel"], cur: "excel" });
   });
 });
+
+// The user, 2026-12-27: "source 应该直接统一成一份了，因为现在直接串接erp".
+describe("one list, The Conts ERP's", () => {
+  const erp = () => { const c = catalog(); return { ...c, kinds: { ...c.kinds, "ct:Sofa": { label: "Sofa", src: "conts" } }, items: [...c.items, { id: "e1", src: "conts", kind: "ct:Sofa", code: "SOF-1", name: "Sofa", cost: 900 }] }; };
+  it("offers no other source while the ERP has items, whatever the line came from", () => {
+    const add = at({ catalog: erp(), sheet: { mode: "add", ci: 1 }, sheetSrc: "excel" });
+    expect(add).toMatchObject({ list: ["conts"], cur: "conts", kind: "" });
+    const old = at({ catalog: erp(), sheet: { mode: "swap", id: "l1" }, lines: [{ id: "l1", kind: "sofa" }] });
+    expect(old).toMatchObject({ list: ["conts"], cur: "conts", kind: "" });
+  });
+  it("opens on the line's own ERP category, and lets sales see them all", () => {
+    const st = { catalog: erp(), sheet: { mode: "swap", id: "l1" }, lines: [{ id: "l1", kind: "ct:Sofa" }] };
+    expect(at(st)).toMatchObject({ kind: "ct:Sofa" });
+    expect(at({ ...st, sheetKind: "" })).toMatchObject({ kind: "" });
+  });
+});

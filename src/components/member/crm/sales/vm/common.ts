@@ -12,6 +12,7 @@ import type { SalesRefs, SalesUi } from "../ui";
 import { FB_BLOCKED } from "../../shared/fb-blocked";
 import type { CrmViewSwap } from "../../shared/view-swap";
 import { formatIntlDate } from "@/lib/utils";
+import type { ClosedDays } from "../../shared/won";
 
 /** A date in the design's words, months always three letters (DESIGN.md › Date format). */
 export const gb = (d: Date, o: Intl.DateTimeFormatOptions) => formatIntlDate(d, o, "en-GB");
@@ -109,6 +110,7 @@ export type PEvent = RPointerEvent<HTMLElement>;
 /** Everything a screen's view model is built from. */
 export interface SalesCtx {
   data: CrmData;
+  /** IR only: the day each deal closed (shared/won.ts). */ closed?: ClosedDays;
   /** The signed-in person. */
   me: CrmPerson;
   /** Whose CRM is on screen: the signed-in person, or someone below them (View my team). */

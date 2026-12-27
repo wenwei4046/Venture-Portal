@@ -121,8 +121,8 @@
 .app [data-chat-list][style*="absolute"] { padding-bottom: 0 !important; }
 .app [data-chat-list][style*="absolute"]::after { content: ""; flex: none; display: block; height: calc(var(--chat-foot, 64px) + 6px); }
 /* The message a reply quotes, inside your own orange bubble (2026-10-15): white on a lighter band, not rust on rust. */
-.app [data-mine] [style*="border-left"] { background: rgba(255, 255, 255, .18) !important; border-left-color: #fff !important; }
-.app [data-mine] [style*="border-left"] > * { color: #fff !important; }
+.app [data-mine] [style*="border-left"] { background: rgba(255, 255, 255, .18) !important; border-left-color: var(--crm-card) !important; }
+.app [data-mine] [style*="border-left"] > * { color: var(--crm-on) !important; }
 .app [data-chat-list] { overflow-x: hidden; }
 /* An inbox row off screen skips its layout and paint, so a long list scrolls as the chat does (2026-10-14). */
 .app [data-inbox-row] { content-visibility: auto; contain-intrinsic-size: auto 86px; }
@@ -134,11 +134,49 @@
 
 /* 4a (2026-10-18, the owner: "没被拉伸的就白色就好"): the split's sliders — the part reached in the team's colour, the
    rest white, the thumb a dot in the team's colour (phone-4a.cjs draws the track; --thumb is the team's colour). */
-.app input[data-crm-range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--thumb, var(--crm-rust)); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(42,22,12,.3); cursor: pointer; }
-.app input[data-crm-range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--thumb, var(--crm-rust)); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(42,22,12,.3); cursor: pointer; }
+.app input[data-crm-range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--thumb, var(--crm-rust)); border: 2px solid var(--crm-card); box-shadow: 0 1px 3px rgba(42,22,12,.3); cursor: pointer; }
+.app input[data-crm-range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--thumb, var(--crm-rust)); border: 2px solid var(--crm-card); box-shadow: 0 1px 3px rgba(42,22,12,.3); cursor: pointer; }
 
 /* A scrolling list whose cards must stay whole (Split leads, Full time — 2026-10-23, the owner: "数据被 overlap"): an iPhone's
    Safari shrank a card inside the scrolling column so its rows ran into the next one, and dropped the column's end padding
    so the last row stayed under the Save bar. No child shrinks; a spacer ends the list (phone-4a.cjs puts data-scroll-keep). */
 .app [data-scroll-keep] > * { flex-shrink: 0; }
 .app [data-scroll-keep]::after { content: ""; flex: 0 0 6px; }
+
+/* IR's simpler phone CRM (2026-12-27, shared/ir-simple.ts — "UI 帮我简化"): the light behind the page on every CRM screen,
+   and the chat without its lines and boxes. The first layer has no height: the phone's status bar takes the first colour
+   of this background (pwa/status-bar.ts), which must be the page's own. Fair and DC keep what is above. */
+html[data-rv-look="ir"] .app.app.app { background: linear-gradient(var(--rv-page), var(--rv-page)) top / 100% 0 no-repeat, var(--rv-ambient); }
+.app [data-ir-only] { display: none; }
+html[data-rv-look="ir"] .app [data-ir-only] { display: inline; }
+html[data-rv-look="ir"] .app :is([data-chat-av], [data-chat-owner]) { display: none !important; }
+/* The reply mark stands beside the name, so the head stays two lines. */
+html[data-rv-look="ir"] .app [data-chat-head] :has(> span > [data-reply-mark]) { display: grid !important; grid-template-columns: minmax(0, auto) 1fr; column-gap: 8px; align-items: center; }
+html[data-rv-look="ir"] .app [data-chat-head] :has(> span > [data-reply-mark]) > * { grid-column: 1 / -1; }
+html[data-rv-look="ir"] .app [data-chat-head] :has(> span > [data-reply-mark]) > strong { grid-area: 1 / 1; }
+html[data-rv-look="ir"] .app [data-chat-head] span:has(> [data-reply-mark]) { grid-area: 1 / 2; margin-top: 0 !important; }
+html[data-rv-look="ir"] .app [data-chat-screen] { background: transparent !important; }
+html[data-rv-look="ir"] .app [data-chat-head] { background: var(--rv-glass-sheet) !important; border-bottom: 0 !important; -webkit-backdrop-filter: var(--rv-glass-blur); backdrop-filter: var(--rv-glass-blur); }
+html[data-rv-look="ir"] .app [data-chat-list] { background: none !important; }
+html[data-rv-look="ir"] .app [data-chat-day] { background: none !important; letter-spacing: 0 !important; text-transform: none !important; }
+html[data-rv-look="ir"] .app [data-reply-pill] { box-shadow: var(--rv-glass-edge) !important; }
+/* A row's swipe actions wait out of sight, and the row takes a solid ground only while it is off its place. */
+.app [data-ir-row] > [role="button"] { visibility: hidden; }
+.app [data-ir-row]:has(> [data-ir-slide]:not([style*="translateX(0px)"])) > [role="button"] { visibility: visible; }
+.app [data-ir-slide]:not([style*="translateX(0px)"]) { background: var(--crm-page); }
+
+/* Assignment (the generated PanelApp's, "四页都做"): the plain title and word tabs, each list's coloured box gone and its
+   cards on glass. The ads, Active, Leave, Profile, Mine's Insight and the calendars draw themselves (ir-pages.tsx). */
+html[data-rv-look="ir"] .app main:has(> div > [data-assign-tabs]) { gap: 14px !important; }
+html[data-rv-look="ir"] .app div:has(> [data-assign-tabs]) { gap: 0 !important; }
+html[data-rv-look="ir"] .app div:has(> [data-assign-tabs]) h1 { font-family: inherit !important; font-size: calc(30.43px * var(--rv-type, 1)) !important; font-weight: 600 !important; }
+html[data-rv-look="ir"] .app div:has(> [data-assign-tabs]) > div:first-child { min-height: 44px !important; }
+html[data-rv-look="ir"] .app [data-assign-tabs] { border-bottom: 0 !important; }
+html[data-rv-look="ir"] .app [data-assign-tabs] > span { display: flex; align-items: center; height: 44px; padding: 0 !important; margin: 0 !important; border-bottom: 0 !important; }
+html[data-rv-look="ir"] .app main:has(> div > [data-assign-tabs]) > section[style*="overflow"] { padding: 0 !important; border: 0 !important; background: none !important; overflow: visible !important; }
+html[data-rv-look="ir"] .app main:has(> div > [data-assign-tabs]) > section[style*="overflow"] > :is(span:first-child, div:nth-child(2) > span:first-child) { display: none !important; }
+html[data-rv-look="ir"] .app main:has(> div > [data-assign-tabs]) > section[style*="overflow"] > div:last-child > div { padding: 6px 16px 10px !important; border: 0 !important; border-radius: 20px !important; background: var(--rv-glass-card) !important; box-shadow: var(--rv-glass-edge) !important; }
+/* Mine's week and day: their lines a step stronger, or they vanish on the light ground. */
+/* Work type stands where the tab before it did, over the bottom bar like the other tabs. */
+html[data-rv-look="ir"] .app:has([data-ir-worktype]) main:not([data-ir-worktype]) { display: none !important; }
+html[data-rv-look="ir"] .app:has([data-ir-visits]) { --crm-rule: var(--crm-line); --crm-rule-soft: var(--crm-line); }

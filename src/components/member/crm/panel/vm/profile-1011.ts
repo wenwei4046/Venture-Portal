@@ -34,7 +34,7 @@ export function memberWorkTypeVM(ctx: PanelCtx) {
       // A team folds to its head and opens again (the owner, 2026-10-23); folded at first (2026-10-24: "默認收起").
       open: !!ui.ftsShut[t.id], fold: () => patch({ ftsShut: { ...ui.ftsShut, [t.id]: !ui.ftsShut[t.id] } }), chev: ui.ftsShut[t.id] ? "180deg" : "0deg", headRule: ui.ftsShut[t.id] ? "1px solid var(--crm-rule-soft)" : "0",
       people: t.people.map((p, k) => ({
-        name: p.name, ini: ini(p.name), title: jobTitle(p), rule: k ? "1px solid var(--crm-rule-soft)" : "0",
+        name: p.name, ini: ini(p.name), title: jobTitle(p), on: cur(p), rule: k ? "1px solid var(--crm-rule-soft)" : "0",
         swBg: cur(p) ? "var(--crm-brown)" : "var(--crm-line)", swX: cur(p) ? "21px" : "3px",
         toggle: () => patch({ ftsDraft: { ...draft, [p.id]: !cur(p) } }),
       })),
@@ -77,7 +77,7 @@ export function templatesVM(ctx: PanelCtx) {
     edBody: ed?.body ?? "", edSetBody: (e: ChangeEvent<HTMLTextAreaElement>) => putE({ body: e.target.value }), edPh: "Hi {name}, …",
     edInsName: () => { const b = ed?.body ?? ""; putE({ body: b + (b && !/\s$/.test(b) ? " " : "") + "{name}" }); },
     edChs: ([["whatsapp", "WhatsApp"], ["messenger", "Messenger"]] as const).map(([k, label]) => ({ label, pick: () => putE({ ch: k }),
-      bg: ed?.ch === k ? "#fff" : "transparent", fg: ed?.ch === k ? "var(--crm-ink)" : "var(--crm-muted)", w: ed?.ch === k ? 650 : 500, sh: ed?.ch === k ? "0 1px 3px rgba(42,22,12,.12)" : "none" })),
+      bg: ed?.ch === k ? "var(--crm-card)" : "transparent", fg: ed?.ch === k ? "var(--crm-ink)" : "var(--crm-muted)", w: ed?.ch === k ? 650 : 500, sh: ed?.ch === k ? "0 1px 3px rgba(42,22,12,.12)" : "none" })),
     edOkBg: okE ? "var(--crm-rust)" : "var(--crm-line)", edDraft: () => saveE(false), edSubmit: () => saveE(true),
   };
 }

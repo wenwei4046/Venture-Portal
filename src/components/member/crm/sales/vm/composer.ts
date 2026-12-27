@@ -86,6 +86,7 @@ export const TILES = [
   ["Auto replies", BOT_ICON, "var(--crm-brown)"],
 ] as const;
 export type TileLabel = (typeof TILES)[number][0];
+const CAMERA_ICON = "M3 9a2 2 0 0 1 2-2h2l1.5-2.2A1.5 1.5 0 0 1 9.75 4h4.5a1.5 1.5 0 0 1 1.25.8L17 7h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9ZM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z";
 /** Cold template's tile: the envelope the ⋮ menu's Send template message wears. */
 export const COLD_ICON = "M4 6h16v12H4zM4 7l8 6 8-6";
 
@@ -160,7 +161,7 @@ export const toggleSearch = (s: ComposerState): ComposerState => ({ ...s, search
 export const pickCat = (s: ComposerState, id: string): ComposerState => ({ ...s, ecat: id, searching: false, q: "" });
 
 /** The strip under the composer takes the colour of what sits above it. */
-export const homeBg = (panel: ComposerPanel) => (panel === "sticker" ? "#fff" : panel === "attach" ? "var(--crm-page)" : "transparent");
+export const homeBg = (panel: ComposerPanel) => (panel === "sticker" ? "var(--crm-card)" : panel === "attach" ? "var(--crm-page)" : "transparent");
 
 // ── The binding surface SalesComposer reads (every p.<name>; tools/crm-design/composer-bindings.txt) ──
 
@@ -182,6 +183,8 @@ export interface ComposerVM {
   barIcons: boolean; bar: { label: string; icon: string; fg: string; sw: number; line: string; pick: Click }[];
   tiles: { label: string; icon: string; color: string; go: Click }[];
   homeBg: string; toast: string;
+  /** IR's simpler bar (shared/ir-simple.ts): + · the reply box · the mic; Camera and Emoji are tiles behind the +. */
+  simple: boolean;
   replyText: string; replyWho: string; cancelReply: Click;
   slashOpen: boolean; slashQ: string; slashEmpty: boolean; slashList: { title: string; text: string; rule: string; pick: () => void }[]; qrEdit?: Click;
   openTpl: Click;
@@ -278,7 +281,7 @@ const keep: Click = e => e.preventDefault();
 const noMenu: Click = e => e.preventDefault();
 
 /** The bindings: the prototype's phone(k), on the chat's live draft and the phone's measurements. */
-export function composerVM(v: ComposerIn, d: ComposerDom): ComposerVM {
+export function composerVM(v: ComposerIn, d: ComposerDom, simple = false): ComposerVM {
   const s = v.state, set = v.set, has = !!v.draft.trim(), shown = d.shown;
   // WhatsApp past its window (notes/11): nothing sends and the mic records nothing — a voice note would not be delivered either.
   const waShut = v.warm && (!!v.waShut || !!v.msShut), isMs = !v.waShut && !!v.msShut;
@@ -307,7 +310,7 @@ export function composerVM(v: ComposerIn, d: ComposerDom): ComposerVM {
     searching: s.searching, notSearching: !s.searching, q: s.q, onQ: e => set(x => ({ ...x, q: e.target.value })),
     searchPh: "Search emoji", searchBg: s.searching ? "var(--crm-tint-attention)" : "var(--crm-rule-soft)", searchFg: s.searching ? RUST : "var(--crm-ink)",
     toggleSearch: () => set(toggleSearch),
-    tabs: TABS.map(([, label, icon]) => ({ label, icon, bg: "#fff", sh: "0 1px 3px rgba(42,22,12,.14)", fg: RUST, pick: noop })),
+    tabs: TABS.map(([, label, icon]) => ({ label, icon, bg: "var(--crm-card)", sh: "0 1px 3px rgba(42,22,12,.14)", fg: RUST, pick: noop })),
     delKey: d.delKey,
     isEmoji: true, emoLabel: emo.label, emojis: emo.list.map(e => ({ e, pick: () => add(e) })),
     barIcons: true,
@@ -316,9 +319,13 @@ export function composerVM(v: ComposerIn, d: ComposerDom): ComposerVM {
       return { label, icon: ICON[ic], fg: a ? RUST : MUTED, sw: a ? 2 : 1.7, line: a ? RUST : "transparent", pick: () => set(x => pickCat(x, id)) };
     }),
     // Past the window on WhatsApp tile 4 is Cold template, unchanged from 2026-11-04 (rust, the envelope).
-    tiles: TILES.map(([label, icon, color]) => label === "Auto replies" && v.coldTile
+    simple,
+    tiles: [...(simple ? [
+      { label: "Camera", icon: CAMERA_ICON, color: "var(--crm-ink-soft)", go: () => { set(x => ({ ...x, panel: null, kb: false })); v.camera(); } },
+      { label: "Emoji", icon: ICON.stk, color: "var(--crm-brown)", go: () => d.swap("sticker") },
+    ] : []), ...TILES.map(([label, icon, color]) => label === "Auto replies" && v.coldTile
       ? { label: "Cold template", icon: COLD_ICON, color: RUST, go: () => { set(x => ({ ...x, panel: null, kb: false })); v.openTpl(); } }
-      : { label, icon, color, go: () => { set(x => ({ ...x, panel: null, kb: false })); v.tile(label); } }),
+      : { label, icon, color, go: () => { set(x => ({ ...x, panel: null, kb: false })); v.tile(label); } })],
     homeBg: homeBg(shown), toast: s.toast,
     replyText: v.reply?.text ?? "", replyWho: v.reply?.who ?? "", cancelReply: () => v.cancelReply(),
     slashOpen: !!v.slash, slashQ: v.slash ? `/${v.slash.q}` : "", slashEmpty: !!v.slash?.empty, slashList: v.slash?.list ?? [], qrEdit: v.qrEdit ? () => v.qrEdit?.() : undefined,

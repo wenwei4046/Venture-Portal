@@ -29,7 +29,7 @@
   border: 0;
   border-radius: 14px;
   background: var(--rv-ink);
-  color: var(--rv-white);
+  color: var(--rv-on);
   font-size: calc(14.5px * var(--rv-type));
   font-weight: 650;
 }
@@ -95,18 +95,18 @@
   font-weight: 700;
 }
 .letterBox { border-radius: 8px; }
-.choiceOn .letter { background: var(--rv-accent); color: var(--rv-white); }
+.choiceOn .letter { background: var(--rv-accent); color: var(--rv-on); }
 .choiceRight { border-color: var(--rv-green); background: var(--rv-green-bg); }
-.choiceRight .letter { background: var(--rv-green); color: var(--rv-white); }
+.choiceRight .letter { background: var(--rv-green); color: var(--rv-on); }
 .choiceWrong { border-color: var(--rv-err-line); background: var(--rv-err-bg); }
-.choiceWrong .letter { background: var(--rv-err); color: var(--rv-white); }
+.choiceWrong .letter { background: var(--rv-err); color: var(--rv-on); }
 .choiceTag { display: block; font-size: calc(11.5px * var(--rv-type)); font-weight: 650; margin-top: 2px; }
 .tagRight { color: var(--rv-green); }
 .tagWrong { color: var(--rv-err); }
 .explain { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--rv-note-bg); font-size: calc(13px * var(--rv-type)); color: var(--rv-brown); line-height: 1.45; }
 
 /* The score */
-.score { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 22px 16px; border-radius: 22px; background: var(--rv-brown); color: var(--rv-white); text-align: center; }
+.score { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 22px 16px; border-radius: 22px; background: var(--rv-brown); color: var(--rv-on); text-align: center; }
 .scoreBig { font-family: var(--font-display-rv); font-size: calc(40px * var(--rv-type)); font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
 .scoreSub { font-size: calc(13.5px * var(--rv-type)); color: var(--rv-blush); }
 .markRight { color: var(--rv-green); font-weight: 700; }
@@ -166,7 +166,7 @@
   font-size: calc(13px * var(--rv-type));
   font-weight: 600;
 }
-.catOn { border-color: var(--rv-ink); background: var(--rv-ink); color: var(--rv-white); }
+.catOn { border-color: var(--rv-ink); background: var(--rv-ink); color: var(--rv-on); }
 .catHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
 .extLink { background: var(--rv-slate-bg); color: var(--rv-slate); }
 .note { display: block; font-size: calc(12.5px * var(--rv-type)); color: var(--rv-brown); margin-top: 2px; }
@@ -192,3 +192,7 @@
 .markPts .input { width: 56px; text-align: center; padding: 10px 6px; }
 .markWait { color: var(--rv-amber); font-weight: 700; }
 .extMark { background: var(--rv-amber-bg); color: var(--rv-amber); }
+
+/* ── IR'S OWN LOOK (2026-12-27, app/look.ts): light figures, quiet titles, round buttons, cards with no line ── */
+:global([data-rv-look="ir"]) .cardTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .scoreBig { font-weight: 300; letter-spacing: -.045em; }

@@ -107,7 +107,7 @@ describe("the phone's Calendar (v4 notes/19)", () => {
     const cell = document.querySelector<HTMLElement>("[data-day='2026-11-06']")!;
     expect(cell.style.minHeight).toBe("72px");
     const out = document.querySelector<HTMLElement>("[data-day='2026-10-26']")!;
-    expect(out.style.background).toMatch(/^(#fff|rgb(255, 255, 255))$/);
+    expect(out.style.background).toBe("var(--crm-card)");
     expect(CAL.grid).toBe("var(--crm-cal-grid)");
     expect(out.style.borderBottom).toContain("var(--crm-cal-grid)");
   });
