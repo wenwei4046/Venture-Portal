@@ -8585,7 +8585,7 @@ export type Database = {
       payment_request_file: { Args: { p_file: string }; Returns: Json }
       payment_requests_for_finance: { Args: never; Returns: Json }
       payment_request_reject: {
-        Args: { p_request: string; p_reason: string }
+        Args: { p_request: string; p_reason: string; p_seen?: Json }
         Returns: undefined
       }
       payment_requests_for_pv: { Args: { p_ids: string[] }; Returns: Json }
@@ -8599,7 +8599,7 @@ export type Database = {
       voucher_payee_set: { Args: { p_voucher: string; p_bank: string; p_account: string }; Returns: undefined }
       voucher_payees: { Args: { p_ids: string[] }; Returns: { voucher_id: string; bank: string | null; account_no: string | null }[] }
       payment_requests_attach_pv: {
-        Args: { p_ids: string[]; p_pv: string; p_bill: Json; p_seen?: Json }
+        Args: { p_ids: string[]; p_pv: string; p_bill: Json; p_seen?: Json; p_instead?: Json }
         Returns: Json
       }
       payment_requests_for_approval: { Args: never; Returns: Json }

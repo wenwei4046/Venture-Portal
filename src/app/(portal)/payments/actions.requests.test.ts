@@ -24,14 +24,14 @@ import { createPaymentForRequests, submitPaymentsTogether } from './actions'
 
 const SPLIT = '22222222-2222-4222-8222-222222222222'
 const READY = {
-  requests: [{ id: 'r1', requestNo: 'PRQ-2610-0001', status: 'with_finance', files: [{ id: 'f1' }],
+  requests: [{ id: 'r1', requestNo: 'PRQ-2610-0001', status: 'with_finance', payeeName: 'KHO WEI JIE', total: 453.79, files: [{ id: 'f1' }],
     shares: [{ id: SPLIT, party: 'company', companyName: 'Dream Crafter', amount: 100, billBack: null }] }],
   files: [{ id: 'f1', path: 'u1/k/Receipt.pdf', name: 'Receipt (Oct).pdf', contentType: 'application/pdf', size: 900 }],
 }
 const YES = JSON.stringify([{ share: SPLIT, billBack: true, category: '9087' }])
 const NO = JSON.stringify([{ share: SPLIT, billBack: false }])
 
-function database(rpc: (fn: string) => { data?: unknown; error?: { message: string } | null } = () => ({})) {
+function database(rpc: (fn: string) => { data?: unknown; error?: { message: string; code?: string } | null } = () => ({})) {
   const db = recordingSupabase(
     (call) => {
       if (call.table === 'payment_vouchers' && call.op === 'insert') return { data: { id: 'pv-new' } }
@@ -106,7 +106,7 @@ describe('createPaymentForRequests', () => {
   it('a request no longer with Finance stops it before anything is written', async () => {
     const db = database((fn) => (fn === 'payment_requests_for_pv' ? { error: { message: 'PRQ-2610-0001 is no longer waiting for Finance.' } } : {}))
     const res = await createPaymentForRequests(form())
-    expect(res).toEqual({ ok: false, reason: 'PRQ-2610-0001 is no longer waiting for Finance.' })
+    expect(res).toEqual({ ok: false, reason: 'PRQ-2610-0001 is no longer waiting for Finance.', stale: true })
     expect(db.writes('payment_vouchers')).toHaveLength(0)
   })
 
@@ -171,7 +171,7 @@ describe('createPaymentForRequests', () => {
     })
     it('edited since: refused before a voucher number is taken — and where the window does not say what it read, or says nonsense', async () => {
       const db = database((fn) => (fn === 'payment_requests_for_pv' ? { data: stands(SINCE, EDIT) } : {}))
-      const said = { ok: false, reason: 'PRQ-2610-0001 was changed since this window opened — close it and Create PV again.' }
+      const said = { ok: false, reason: 'PRQ-2610-0001 was changed since this window opened — close it and Create PV again.', stale: true }
       for (const over of [seen(READ), {}, seen('yesterday'), { payment_request_seen: '{}' }]) expect(await createPaymentForRequests(form(over))).toEqual(said)
       expect([db.writes('payment_vouchers').length, db.rpcs.some((r) => r.fn === 'payment_requests_attach_pv')]).toEqual([0, false])
       // Fixed and sent again, not edited: the same, where the window says what it read; a window of before goes on as before.
@@ -182,9 +182,38 @@ describe('createPaymentForRequests', () => {
     })
     it('edited in that very second: the database says no, and the voucher is voided again', async () => {
       const db = database((fn) => (fn === 'payment_requests_for_pv' ? { data: stands(READ) }
-        : fn === 'payment_requests_attach_pv' ? { error: { message: 'It was changed since you opened it. Please read it again.' } } : {}))
-      expect(await createPaymentForRequests(form(seen(READ)))).toEqual({ ok: false, reason: 'It was changed since you opened it. Please read it again — HV-PV-202610-0700 was voided, nothing kept.' })
+        : fn === 'payment_requests_attach_pv' ? { error: { message: 'It was changed since you opened it. Please read it again.', code: 'PT409' } } : {}))
+      expect(await createPaymentForRequests(form(seen(READ)))).toEqual({ ok: false, reason: 'It was changed since you opened it. Please read it again — HV-PV-202610-0700 was voided, nothing kept.', stale: true })
       expect(db.writes('payment_vouchers').find((w) => w.op === 'update')?.values).toEqual({ status: 'voided' })
+    })
+  })
+
+  // 2026-12-27, the review of #1378: a window that said the version of now, and paid what the request had been.
+  describe('against what the requests say now', () => {
+    const ID = '11111111-1111-4111-8111-111111111111'
+    const AT = '2026-12-27T01:00:00.123456+00:00'
+    const now = { ...READY, requests: [{ ...READY.requests[0], id: ID, updatedAt: AT, total: 900, payeeName: 'Kapas Props' }] }
+    const over = (more: Record<string, string>) => form({ payment_request_seen: JSON.stringify({ [ID]: AT }), ...more })
+    const stands = () => database((fn) => (fn === 'payment_requests_for_pv' ? { data: now } : {}))
+    const NINE = { amount: '9000.00', payee_name: 'Bright Print', 'source_rows[0][amount]': '9000.00' }
+    it('another sum or payee: refused before a voucher number is taken, and nothing is written', async () => {
+      const db = stands()
+      const no = (why: string) => ({ ok: false, stale: true, reason: `${why} — close it and Create PV again.` })
+      expect(await createPaymentForRequests(over(NINE))).toEqual(no('The PV pays RM 9,000.00 to Bright Print. RM 900.00 to Kapas Props is asked for'))
+      expect(await createPaymentForRequests(over({ ...NINE, payee_name: 'Kapas Props' }))).toEqual(no('The PV pays RM 9,000.00 to Kapas Props. RM 900.00 to Kapas Props is asked for'))
+      // A yes to what was asked for before is none; nor is one that is not whole.
+      for (const instead of [{ total: 9000, payee: 'Bright Print' }, { total: 900 }, 'yes']) expect(await createPaymentForRequests(over({ ...NINE, payment_request_instead: JSON.stringify(instead) }))).toMatchObject({ ok: false, stale: true })
+      expect([db.writes('payment_vouchers').length, db.rpcs.some((r) => r.fn === 'payment_requests_attach_pv')]).toEqual([0, false])
+    })
+    it('Finance says yes to it, over what they say now: it is made, and the database is told over what', async () => {
+      const db = stands()
+      expect(await createPaymentForRequests(over({ amount: '905.50', payee_name: 'Kapas Props Sdn Bhd', 'source_rows[0][amount]': '905.50', payment_request_instead: JSON.stringify({ total: 900, payee: 'Kapas Props' }) }))).toMatchObject({ ok: true })
+      expect(db.rpcs.find((r) => r.fn === 'payment_requests_attach_pv')?.args).toMatchObject({ p_seen: { [ID]: AT }, p_instead: { total: 900, payee: 'Kapas Props' } })
+    })
+    it('as they say it, in other letters: nothing is said to be instead', async () => {
+      const db = stands()
+      expect(await createPaymentForRequests(over({ amount: '900', payee_name: ' KAPAS props ', 'source_rows[0][amount]': '900', payment_request_instead: JSON.stringify({ total: 1, payee: 'x' }) }))).toMatchObject({ ok: true })
+      expect(db.rpcs.find((r) => r.fn === 'payment_requests_attach_pv')?.args).not.toHaveProperty('p_instead')
     })
   })
 

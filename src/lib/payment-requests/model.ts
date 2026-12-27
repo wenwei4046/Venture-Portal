@@ -110,6 +110,8 @@ export interface RequestEdit {
   approvedByName: string | null
   /** Another account number — also where both read the same to whoever sees only the last four. */
   accountChanged: boolean
+  /** Attached to something else — also for whoever is not told to what (it is Marketing's). */
+  attachedChanged?: boolean
   was: RequestSnap
   now: RequestSnap
 }
@@ -318,7 +320,7 @@ export function parseRequest(raw: unknown): PaymentRequest | null {
     accountMoved: r.accountMoved === true,
     edits: list(r.edits).flatMap((e) => (str(e.id) && str(e.at) ? [{
       id: str(e.id)!, at: str(e.at)!, byName: str(e.byName) ?? 'Somebody', approvedAt: str(e.approvedAt), approvedByName: str(e.approvedByName),
-      accountChanged: e.accountChanged === true, was: snapOf(e.was), now: snapOf(e.now),
+      accountChanged: e.accountChanged === true, attachedChanged: e.attachedChanged === true, was: snapOf(e.was), now: snapOf(e.now),
     }] : [])),
   }
 }
@@ -923,6 +925,10 @@ export interface RequestVoucherStart {
   files: Array<{ id: string; name: string; size: number | null }>
   /** The version of each it was filled in from: edited since, it is another amount or another account, and the voucher is refused. */
   seen: Record<string, string>
+  /** What they come to. */
+  total: number
+  /** Those edited after they were sent. */
+  edited: Array<{ requestNo: string; edits: RequestEdit[] }>
 }
 
 /**
@@ -969,8 +975,12 @@ export function voucherStart(requests: readonly PaymentRequest[]): RequestVouche
     department: first?.departmentName ?? 'The department',
     files: rs.flatMap((r) => r.files.map((f) => ({ id: f.id, name: f.name, size: f.size }))),
     seen: versionsOf(rs),
+    total: Math.round(rs.reduce((t, r) => t + r.total, 0) * 100) / 100,
+    edited: rs.flatMap((r) => (r.edits?.length ? [{ requestNo: r.requestNo ?? 'Request', edits: r.edits }] : [])),
   }
 }
+/** What a window was filled in from, and which version of it: another one is another window. */
+export const versionKey = (rows: readonly PaymentRequest[]): string => rows.map((r) => `${r.id}@${r.updatedAt}`).join(',')
 
 /** The splits still to answer: every one but those whose invoice is drafted already. */
 export const openSplits = (splits: readonly RequestSplit[]) => splits.filter((s) => !s.invoiceNo)

@@ -8,7 +8,7 @@ import { f2, plural, rm } from '@/lib/fin-app/page-model'
 import type { PayrollRequestLine } from '@/lib/fin-app/payroll-requests-model'
 import { combineTag } from '@/lib/payment-requests/model'
 import type { PaymentRequestsRead } from '@/app/(portal)/payments/requests/_lib/requests-read'
-import { ALL_CARD, editedTag, requestCards, requestHero, rowsOf, tickable, whyNot, type PaymentRequestRow } from '@/app/(portal)/payments/requests/_lib/requests-model'
+import { ALL_CARD, editedTag, requestCards, requestHero, rowsOf, tickable, tickedAt, whyNot, type PaymentRequestRow } from '@/app/(portal)/payments/requests/_lib/requests-model'
 import { useRequestView } from '@/app/(portal)/payments/requests/_components/RequestDrawer'
 import { useRequestPvs } from '@/app/(portal)/payments/requests/_components/use-request-pvs'
 import {
@@ -65,10 +65,12 @@ export default function PaymentRequestsApp({ data, search }: { data: PaymentRequ
   // ── Ticks (the phone's Select, as Invoice's) ──
   const [query, setQuery] = useState('')
   const [selecting, setSelecting] = useState(false)
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+  /** Each at the version it was read. */
+  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map())
+  const isTicked = (r: PaymentRequestRow) => selected.get(r.key) === tickedAt(r)
   const stopSelecting = () => {
     setSelecting(false)
-    setSelected(new Set())
+    setSelected(new Map())
   }
 
   // ── The windows ──
@@ -76,8 +78,8 @@ export default function PaymentRequestsApp({ data, search }: { data: PaymentRequ
   const [sending, setSending] = useState<PayrollRequestLine | null>(null)
   const [raising, setRaising] = useState<RaiseTarget | null>(null)
   const [returning, setReturning] = useState<{ id: string; label: string; sub: string } | null>(null)
-  const [rejecting, setRejecting] = useState<{ id: string; label: string; sub: string } | null>(null)
-  const [rejectingMany, setRejectingMany] = useState<Array<{ id: string; label: string }> | null>(null)
+  const [rejecting, setRejecting] = useState<{ id: string; label: string; sub: string; seen: string } | null>(null)
+  const [rejectingMany, setRejectingMany] = useState<Array<{ id: string; label: string; seen: string }> | null>(null)
   const [stepError, setStepError] = useState<string | null>(null)
 
   const openVoucher = (id: string) => {
@@ -102,6 +104,7 @@ export default function PaymentRequestsApp({ data, search }: { data: PaymentRequ
       stopSelecting()
       router.refresh()
     },
+    onStale: () => router.refresh(),
   })
 
   const steps = {
@@ -110,7 +113,7 @@ export default function PaymentRequestsApp({ data, search }: { data: PaymentRequ
     createPv: (r: PaymentRequestRow) => setRaising({ id: r.id, label: r.from, value: f2(r.amount) }),
     returnToHr: (r: PaymentRequestRow) => setReturning({ id: r.id, label: r.from, sub: [r.ref, rm(r.amount)].filter(Boolean).join(' · ') }),
     openVoucher,
-    rejectRequest: (r: PaymentRequestRow) => setRejecting({ id: r.id, label: r.ref || r.from, sub: [r.from, rm(r.amount)].join(' · ') }),
+    rejectRequest: (r: PaymentRequestRow) => setRejecting({ id: r.id, label: r.ref || r.from, sub: [r.from, rm(r.amount)].join(' · '), seen: tickedAt(r) }),
     createRequestPv: (r: PaymentRequestRow) => {
       if (!r.request) return
       setStepError(null)
@@ -130,9 +133,9 @@ export default function PaymentRequestsApp({ data, search }: { data: PaymentRequ
   const toggle = (r: PaymentRequestRow) => {
     if (!tickable(r)) return flash(whyNot(r))
     setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(r.key)) next.delete(r.key)
-      else next.add(r.key)
+      const next = new Map(prev)
+      if (next.get(r.key) === tickedAt(r)) next.delete(r.key)
+      else next.set(r.key, tickedAt(r))
       return next
     })
   }
@@ -152,7 +155,7 @@ export default function PaymentRequestsApp({ data, search }: { data: PaymentRequ
     const rows = rowsOf(data.rows, card).filter((r) => !q || `${r.from} ${r.fromSub} ${r.what} ${r.ref} ${r.department} ${r.whoPays}`.toLowerCase().includes(q))
     const acts = data.can.pay || data.can.sendBack
     const mayTick = acts && rows.some(tickable)
-    const ticked = rows.filter((r) => selected.has(r.key) && tickable(r))
+    const ticked = rows.filter((r) => isTicked(r) && tickable(r))
     const total = rows.reduce((t, r) => t + r.amount, 0)
     const bulk: BulkBar | null =
       selecting && ticked.length > 0
@@ -163,8 +166,8 @@ export default function PaymentRequestsApp({ data, search }: { data: PaymentRequ
             label: data.can.pay ? (pvs.opening ? 'Reading…' : 'Create PV →') : null,
             off: pvs.opening,
             onGo: () => void pvs.createFor(ticked.flatMap((r) => (r.request ? [r.request] : []))).then((why) => why && flash(why)),
-            onClear: () => setSelected(new Set()),
-            alt: data.can.sendBack ? { label: 'Reject', onClick: () => setRejectingMany(ticked.map((r) => ({ id: r.id, label: r.ref ? `${r.from} (${r.ref})` : r.from }))) } : null,
+            onClear: () => setSelected(new Map()),
+            alt: data.can.sendBack ? { label: 'Reject', onClick: () => setRejectingMany(ticked.map((r) => ({ id: r.id, label: r.ref ? `${r.from} (${r.ref})` : r.from, seen: tickedAt(r) }))) } : null,
           }
         : null
     screen = (
@@ -193,7 +196,7 @@ export default function PaymentRequestsApp({ data, search }: { data: PaymentRequ
                 title={r.from}
                 desc={[r.what, editedTag(r), tag].filter(Boolean).join(' · ')}
                 amount={rm(r.amount)}
-                tick={selecting ? { on: selected.has(r.key), can: tickable(r) } : null}
+                tick={selecting ? { on: isTicked(r), can: tickable(r) } : null}
                 onClick={selecting ? () => toggle(r) : () => openRow(r, card)}
               />
             )
@@ -261,6 +264,7 @@ export default function PaymentRequestsApp({ data, search }: { data: PaymentRequ
       <RejectRequestSheet
         request={rejecting}
         onClose={() => setRejecting(null)}
+        onStale={() => router.refresh()}
         onDone={() => {
           setRejecting(null)
           done('Rejected — back with the requester')

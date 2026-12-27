@@ -14,7 +14,11 @@ export interface Change {
   now: string
   /** Files it had and has no more: still there to be opened. */
   off?: Array<{ name: string; path: string | null }>
+  /** In place of old → new: it is another, and which is not this reader's to know. */
+  said?: string
 }
+/** "RM 1,425.00 → RM 1,525.00" */
+export const changeWords = (c: Change): string => c.said ?? `${c.was || '—'} → ${c.now || '—'}`
 
 /** "8001 2345 67"; the last four alone as they come. */
 const spaced = (no: string) => (no.includes('•') ? no : no.replace(/[^0-9A-Za-z]/g, '').replace(/(.{4})(?=.)/g, '$1 '))
@@ -33,7 +37,7 @@ const without = (some: readonly File[], others: readonly File[]) => some.filter(
 const named = (files: readonly File[]) => files.map((f) => f.name).join(', ')
 
 /** `call`: a person's name as this page calls them; a supplier's stays as it was typed. */
-export function changesOf({ was, now, accountChanged }: RequestEdit, call: (name: string) => string = (x) => x): Change[] {
+export function changesOf({ was, now, accountChanged, attachedChanged }: RequestEdit, call: (name: string) => string = (x) => x): Change[] {
   const out: Change[] = []
   const say = (what: string, a: string, b: string, other = false) => {
     if (a !== b || other) out.push({ what, was: a, now: a === b && b ? `${b}, another one` : b })
@@ -49,7 +53,8 @@ export function changesOf({ was, now, accountChanged }: RequestEdit, call: (name
     out[out.length - 1].off = off
   }
   say('Who bears it', bears(was), bears(now))
-  say('Attached to', linked(was), linked(now))
+  if (attachedChanged && linked(was) === linked(now)) out.push({ what: 'Attached to', was: '', now: '', said: 'Something else' })
+  else say('Attached to', linked(was), linked(now))
   say('Kind', KIND[was.kind], KIND[now.kind])
   say('Department', was.departmentName, now.departmentName)
   return out
@@ -61,6 +66,6 @@ export const editedAt = (iso: string) => officeTime(iso).format('D MMM YYYY, HH:
 /** Each edit in a line of words, for whoever reads no page (the connector): never an account number, only that it is another. */
 export const editLines = (r: Pick<PaymentRequest, 'edits'>): string[] =>
   (r.edits ?? []).map((e) => {
-    const all = changesOf(e).map((c) => (c.what === 'Account' ? 'another account' : `${c.what.toLowerCase()} ${c.was || 'none'} → ${c.now || 'none'}`))
+    const all = changesOf(e).map((c) => (c.what === 'Account' ? 'another account' : `${c.what.toLowerCase()} ${c.said?.toLowerCase() ?? `${c.was || 'none'} → ${c.now || 'none'}`}`))
     return `${editedAt(e.at)}, ${e.byName}: ${all.join('; ')}${e.approvedByName ? ` (${e.approvedByName} had approved it)` : ''}`
   })

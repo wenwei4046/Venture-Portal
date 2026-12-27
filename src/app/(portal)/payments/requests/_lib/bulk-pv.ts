@@ -5,6 +5,7 @@
 
 import { neededSentence, num } from '@/components/finv/form-words'
 import { plural } from '@/lib/fin-app/page-model'
+import { paysAsAsked, yesTo } from '@/lib/payment-requests/instead'
 import { billBackAnswers, openSplits, voucherStart, type PaymentRequest, type RequestKind, type RequestVoucherStart } from '@/lib/payment-requests/model'
 
 /** A voucher line: its words, pool, category and amount — the category Finance's. */
@@ -29,6 +30,8 @@ export interface BulkVoucher {
   lines: BulkLine[]
   /** Each open split's Bill back?, nothing chosen until it is picked. */
   answers: Record<string, boolean>
+  /** Another sum than was asked for: which, once Finance said yes to it. */
+  instead: string | null
 }
 
 /** The bank, the date and the method, set once for them all. */
@@ -58,6 +61,7 @@ export function bulkVouchers(groups: readonly PaymentRequest[][], ticked: Readon
       description: start.description,
       lines: start.lines.map((l) => ({ requestId: l.requestId, description: l.description, pool: l.pool, account: '', amount: l.amount.toFixed(2) })),
       answers: {},
+      instead: null,
     }
   })
 }
@@ -71,8 +75,9 @@ export interface BulkEdits {
   lines: Record<string, Partial<Pick<BulkLine, 'description' | 'pool' | 'account' | 'amount'>>>
   answers: Record<string, boolean>
   descriptions: Record<string, string>
+  instead: Record<string, string | null>
 }
-export const NO_EDITS: BulkEdits = { lines: {}, answers: {}, descriptions: {} }
+export const NO_EDITS: BulkEdits = { lines: {}, answers: {}, descriptions: {}, instead: {} }
 export const lineKey = (requestId: string, i: number) => `${requestId}:${i}`
 
 /** A block as Finance left it. */
@@ -86,6 +91,7 @@ export function withEdits(v: BulkVoucher, edits: BulkEdits): BulkVoucher {
       at.set(l.requestId, i + 1)
       return { ...l, ...edits.lines[lineKey(l.requestId, i)] }
     }),
+    instead: edits.instead[v.key] ?? null,
     answers: Object.fromEntries(v.start.splits.flatMap((s) => (edits.answers[s.shareId] === undefined ? [] : [[s.shareId, edits.answers[s.shareId]]]))),
   }
 }
@@ -111,6 +117,10 @@ const round = (v: number) => Math.round(v * 100) / 100
 export const voucherTotal = (v: BulkVoucher) => round(v.lines.reduce((t, l) => t + num(l.amount), 0))
 export const bulkTotal = (vs: readonly BulkVoucher[]) => round(vs.reduce((t, v) => t + voucherTotal(v), 0))
 
+/** What it pays, and whether that is something else than its requests ask for. */
+export const voucherPays = (v: BulkVoucher) => ({ total: voucherTotal(v), payee: v.start.payee })
+export const paysOtherwise = (v: BulkVoucher) => voucherTotal(v) > 0 && !paysAsAsked(v.start, voucherPays(v))
+
 /** What a voucher sends for its splits: each open split's answer, a Yes with the category of its request's first line. */
 export const voucherBill = (v: BulkVoucher) => billBackAnswers(v.start.splits, v.answers, v.lines)
 
@@ -123,6 +133,7 @@ export function voucherProblem(v: BulkVoucher, canBillBack: boolean): string | n
   if (!v.description.trim()) need.push('a description')
   if (v.lines.length === 0 || v.lines.some((l) => !l.pool || !l.account || !(num(l.amount) > 0))) need.push('each line’s pool, category, amount')
   if (openSplits(v.start.splits).some((s) => v.answers[s.shareId] === undefined)) need.push('each split’s Bill back')
+  if (paysOtherwise(v) && v.instead !== yesTo(voucherPays(v))) need.push('your yes to paying something else')
   const bill = voucherBill(v)
   return (
     neededSentence(need, true) ??
@@ -159,6 +170,7 @@ export function voucherForm(v: BulkVoucher, shared: BulkShared): FormData {
   fd.set('payment_request_ids', JSON.stringify(v.start.requestIds))
   fd.set('payment_request_bill', JSON.stringify(voucherBill(v)))
   fd.set('payment_request_seen', JSON.stringify(v.start.seen))
+  if (paysOtherwise(v)) fd.set('payment_request_instead', JSON.stringify({ total: v.start.total, payee: v.start.payee }))
   return fd
 }
 

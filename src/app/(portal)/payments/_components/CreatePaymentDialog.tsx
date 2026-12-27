@@ -12,12 +12,15 @@ import { flash } from '@/components/hrv/toast'
 import { typeLabel, type AccountType } from '@/lib/coa'
 import { buildRepaymentSourceRows, type RepaymentRole } from '@/lib/repayment-source-rows'
 import { stageInto } from '@/lib/storage/stage'
+import { paysAsAsked, yesTo } from '@/lib/payment-requests/instead'
 import { billBackAnswers, openSplits, type RequestVoucherStart } from '@/lib/payment-requests/model'
 import { payeeProblem } from '@/lib/voucher-payees'
 import { createPaymentFromDialog, type DialogPaymentResult } from '../actions'
 import { openCreatePayment } from '../create-actions'
 import type { CreatePaymentOptions } from '../_lib/create-payment-options'
 import c from './create.module.css'
+import { EditedRequests } from './EditedRequests'
+import { PaysInstead } from './PaysInstead'
 import { HeadcountParts, NO_HEADCOUNT, type HeadcountChoice } from './HeadcountParts'
 
 // Create payment (2026-10-14, the Finance revamp v2 — D07 / D08 of
@@ -95,6 +98,7 @@ export default function CreatePaymentDialog({
   preset = null,
   create = createPaymentFromDialog,
   onSaved,
+  onStale,
 }: {
   open: boolean
   onClose: () => void
@@ -110,6 +114,8 @@ export default function CreatePaymentDialog({
   create?: (fd: FormData) => Promise<DialogPaymentResult>
   /** Saved: the voucher it made (the caller refreshes what it shows). */
   onSaved?: (voucher: { id: string; voucherNo: string }) => void
+  /** Refused for its requests are not what they were, or no answer came: what the page shows of them wants reading again. */
+  onStale?: () => void
 }) {
   const [opts, setOpts] = useState<CreatePaymentOptions | null>(initial)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -122,6 +128,11 @@ export default function CreatePaymentDialog({
   const [desc, setDesc] = useState(preset?.description ?? '')
   const [date, setDate] = useState(today)
   const [lines, setLines] = useState<Line[]>(() => firstLines(preset))
+  // The requests as the lines and the payee were filled in from them: one reading, whatever the page brings meanwhile. What it says
+  // it read is what it shows (2026-12-27).
+  const [from, setFrom] = useState(preset?.requests ?? null)
+  /** Another sum or payee than was asked for: which, once Finance said yes to it. */
+  const [instead, setInstead] = useState<string | null>(null)
   // What the small buttons open.
   const [repay, setRepay] = useState(false)
   const [transfer, setTransfer] = useState(false)
@@ -170,6 +181,8 @@ export default function CreatePaymentDialog({
     setDesc(preset?.description ?? '')
     setDate(today)
     setLines(firstLines(preset))
+    setFrom(preset?.requests ?? null)
+    setInstead(null)
     setRepay(false)
     setTransfer(false)
     setShowMethod(false)
@@ -266,13 +279,17 @@ export default function CreatePaymentDialog({
   if (method !== 'netting' && !bankId) need.push('a bank')
   if (!desc.trim()) need.push('a description')
   // The requests' splits: each answered Bill back? Yes or No; a Yes is invoiced at the category of its request's lines.
-  const splits = preset?.requests ? openSplits(preset.requests.splits) : []
+  const splits = from ? openSplits(from.splits) : []
   if (splits.some((s) => answers[s.shareId] === undefined)) need.push('each split’s Bill back')
-  const byHeadcount = preset?.requests?.headcount ?? []
+  const byHeadcount = from?.headcount ?? []
   if (byHeadcount.some((h) => !hc[h.requestId]?.read)) need.push('which headcount splits it')
+  // It pays what they say; anything else wants a yes to just that.
+  const pays = { total, payee }
+  const otherwise = from !== null && total > 0 && !!payee.trim() && !paysAsAsked(from, pays)
+  if (otherwise && instead !== yesTo(pays)) need.push('your yes to paying something else')
   const categoryOf = (requestId: string) => lines.find((l) => l.requestId === requestId && l.account)?.account ?? ''
   const billBack = [
-    ...(preset?.requests ? billBackAnswers(preset.requests.splits, answers, lines) : []),
+    ...(from ? billBackAnswers(from.splits, answers, lines) : []),
     ...byHeadcount.map((h) => ({ request: h.requestId, headcount: hc[h.requestId]?.source ?? '', category: categoryOf(h.requestId), skip: hc[h.requestId]?.skip ?? [] })),
   ]
   const offBy = repay && total > 0 && lines.length > 0 ? Math.round((total - lineSum) * 100) / 100 : 0
@@ -280,7 +297,7 @@ export default function CreatePaymentDialog({
     neededSentence(need) ??
     (Math.abs(offBy) > 0.005 ? `The lines add up to RM ${money(lineSum)} — the amount is RM ${money(total)}.` : null) ??
     filesProblem(files) ??
-    (preset?.requests ? null : payeeProblem(payeeBank, payeeAccount)) ??
+    (from ? null : payeeProblem(payeeBank, payeeAccount)) ??
     (billBack.some((b) => ('billBack' in b ? b.billBack : true) && !b.category) ? 'Keep a line of each request billed back — its invoice takes that line’s category.' : null)
   const ok = problem === null && !!opts
 
@@ -295,7 +312,7 @@ export default function CreatePaymentDialog({
     fd.set('reference_id', '')
     fd.set('payee_name', payee.trim())
     fd.set('payee_company_id', companyId)
-    if (!preset?.requests && (payeeBank.trim() || payeeAccount.trim())) {
+    if (!from && (payeeBank.trim() || payeeAccount.trim())) {
       fd.set('payee_bank', payeeBank.trim())
       fd.set('payee_account_no', payeeAccount.trim())
     }
@@ -322,17 +339,23 @@ export default function CreatePaymentDialog({
     }
     fd.set('attachment_count', String(files.length))
     if (submit) fd.set('submit', '1')
-    if (preset?.requests) {
-      fd.set('payment_request_ids', JSON.stringify(preset.requests.requestIds))
+    if (from) {
+      fd.set('payment_request_ids', JSON.stringify(from.requestIds))
       fd.set('payment_request_bill', JSON.stringify(billBack))
-      fd.set('payment_request_seen', JSON.stringify(preset.requests.seen))
+      fd.set('payment_request_seen', JSON.stringify(from.seen))
+      if (otherwise) fd.set('payment_request_instead', JSON.stringify({ total: from.total, payee: from.payee }))
     }
     try {
       // Each file sent ahead, the save carrying only its line (2026-10-23 — no longer 4 MB for them all).
       for (const [i, f] of files.entries()) await stageInto(fd, `attachment_${i}`, f)
-      const res = await create(fd)
+      const res = await create(fd).catch((err: unknown) => {
+        // No answer is no refusal: their voucher may be there. Pressed again, they go on no second one.
+        if (!from) throw err
+        return { ok: false as const, reason: 'No answer. It may have been made: look at the list before you press again.', stale: true as const }
+      })
       if (!res.ok) {
         setError(res.reason)
+        if (res.stale) onStale?.()
         return
       }
       onClose()
@@ -410,6 +433,8 @@ export default function CreatePaymentDialog({
           </>
         ) : null}
 
+        {from ? <EditedRequests edited={from.edited} /> : null}
+
         <div className={fm.pair}>
           <Field label="Pay to" htmlFor="cp-payee">
             <PartyInput
@@ -424,14 +449,14 @@ export default function CreatePaymentDialog({
                 setCompanyId(id)
               }}
             />
-            {preset?.requests?.payInto ? <Hint>{preset.requests.payInto}</Hint> : null}
+            {from?.payInto ? <Hint>{from.payInto}</Hint> : null}
           </Field>
           <Field label="Payment date">
             <DateField value={date} onChange={setDate} today={today} label="Payment date" />
           </Field>
         </div>
 
-        {preset?.requests ? null : (
+        {from ? null : (
           <div className={fm.pair}>
             <Field label="Pay into bank" htmlFor="cp-payee-bank">
               <Input id="cp-payee-bank" value={payeeBank} onChange={(e) => setPayeeBank(e.target.value)} placeholder="Optional — e.g. Maybank" maxLength={120} />
@@ -540,10 +565,12 @@ export default function CreatePaymentDialog({
           </div>
         </Field>
 
-        {preset?.requests && preset.requests.splits.length > 0 ? (
+        {from && otherwise ? <PaysInstead asked={from} pays={pays} yes={instead === yesTo(pays)} onYes={(yes) => setInstead(yes ? yesTo(pays) : null)} disabled={busy !== null} /> : null}
+
+        {from && from.splits.length > 0 ? (
           <Field label="Bill back">
             <div className={c.splits}>
-              {preset.requests.splits.map((s) => (
+              {from.splits.map((s) => (
                 <div key={s.shareId} className={c.split}>
                   <span className={c.splitText}>
                     <span className={c.splitWho}>
@@ -567,7 +594,7 @@ export default function CreatePaymentDialog({
               ))}
             </div>
             <Hint>
-              Yes drafts an invoice to them — a draft in Invoice until you issue it. No: {preset.requests.department} pays it.
+              Yes drafts an invoice to them — a draft in Invoice until you issue it. No: {from.department} pays it.
             </Hint>
           </Field>
         ) : null}
@@ -583,9 +610,9 @@ export default function CreatePaymentDialog({
         ))}
 
         <Field label="Attachments">
-          {preset?.requests && preset.requests.files.length > 0 ? (
+          {from && from.files.length > 0 ? (
             <div className={fm.files}>
-              {preset.requests.files.map((f) => (
+              {from.files.map((f) => (
                 <div key={f.id} className={fm.file}>
                   <span className={fm.fileName} title={f.name}>
                     {f.name}

@@ -246,6 +246,8 @@ export function stageChip(r: PaymentRequestRow): { text: string; tone: ChipTone 
 // Several at once (PR ④; the phone's too since PR ⑥): a staff request waiting for its PV is ticked; payroll, a Revenue
 // claim and a statutory voucher are worked one by one, and a press on their box says why.
 export const tickable = (r: PaymentRequestRow) => r.source === 'request' && r.stage === 'finance' && r.request?.status === 'with_finance' && !r.request.pvId
+/** A tick is of what was read (2026-12-27): edited since, it is another version, and is ticked no more. */
+export const tickedAt = (r: PaymentRequestRow): string => r.request?.updatedAt ?? ''
 export const whyNot = (r: PaymentRequestRow) =>
   r.source === 'payroll'
     ? 'Payroll is funded one by one — open it to Generate PV.'

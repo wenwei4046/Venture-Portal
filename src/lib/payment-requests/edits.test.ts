@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changesOf, editedAt, editLines } from './edits'
+import { changesOf, changeWords, editedAt, editLines } from './edits'
 import { mayEdit, parseRequest, versionsOf, voucherStart, whereItIsNote, type PaymentRequest } from './model'
 
 // Edited after it was sent (2026-12-27, mig 20261227213000 — the user: "送出的 claim 可以按 edit，但是 of course 它会显示曾经被 edit
@@ -54,6 +54,20 @@ describe('what an edit changed', () => {
   })
   it('by headcount; not asked what it is for; another department', () => {
     expect(of({}, { byHeadcount: true, unattached: false, departmentName: 'HR' })).toEqual(['Who bears it: No split → By headcount', 'Attached to: None → –', 'Department: Marketing → HR'])
+  })
+})
+
+// 2026-12-27, the review of #1378: attached to another task alone, Finance read "Edited" and nothing under it.
+describe('what it is attached to, to whoever is not told what', () => {
+  const none = { attached: null, unattached: false }
+  it('is something else: in the drawer, in a line, and beside what else was changed', () => {
+    expect(changesOf(request({ edits: [edit(none, none, { attachedChanged: true })] }).edits![0])).toEqual([{ what: 'Attached to', was: '', now: '', said: 'Something else' }])
+    expect(editLines(request({ edits: [edit(none, none, { attachedChanged: true, approvedByName: 'Sia Josiah' })] }))).toEqual(['27 Dec 2026, 15:04, ALI HASSAN: attached to something else (Sia Josiah had approved it)'])
+    expect(changesOf(request({ edits: [edit(none, { ...none, total: 5 }, { attachedChanged: true })] }).edits![0]).map(changeWords)).toEqual(['RM 1,425.00 → RM 5.00', 'Something else'])
+  })
+  it('is said by its name to whoever reads it, and not at all where it is the same', () => {
+    expect(of({}, { unattached: false, attached: { kind: 'task', id: 't', code: 'T', name: 'Booth' } }, { attachedChanged: true })).toEqual(['Attached to: None → Booth'])
+    expect(of(none, { ...none, total: 5 })).toEqual(['Amount: RM 1,425.00 → RM 5.00'])
   })
 })
 

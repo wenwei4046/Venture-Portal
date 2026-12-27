@@ -35,7 +35,7 @@ const SIA = req({
 })
 
 const draw = async (start: CreatePaymentsStart) => {
-  const handlers = { onClose: vi.fn(), onDone: vi.fn() }
+  const handlers = { onClose: vi.fn(), onDone: vi.fn(), onStale: vi.fn() }
   render(<CreatePaymentsDialog open start={start} prefix="HV-PV-202610" today="2026-10-29" {...handlers} />)
   await act(async () => undefined)
   return handlers
@@ -98,5 +98,29 @@ describe('Create payments', () => {
     expect(within(win()).getByRole('button', { name: 'Submit 1 for approval' })).toBeInTheDocument()
     expect(mocks.together).not.toHaveBeenCalled()
     expect(handlers.onDone).not.toHaveBeenCalled()
+    expect(handlers.onStale).not.toHaveBeenCalled()
+  })
+
+  // 2026-12-27, the review of #1378.
+  it('one that pays another sum than was asked for wants its own yes; the others go as they are', async () => {
+    mocks.createPv.mockResolvedValue({ ok: true, id: 'pv', voucherNo: 'HV-PV-202610-0700', submitted: false })
+    await draw({ groups: [[KHO1], [KHO2]], ticked: ['r1', 'r2'], canBillBack: true })
+    pick('PV 1 line 1 category', '9087')
+    pick('PV 2 line 1 category', '9087')
+    pick('PV 2 line 1 amount', '300')
+    const save = within(win()).getByRole('button', { name: 'Save 2 drafts' })
+    expect([save.getAttribute('data-off'), win().textContent!.includes('KHO WEI JIE: Your yes to paying something else is needed.')]).toEqual(['true', true])
+    fireEvent.click(within(win()).getByRole('checkbox', { name: 'Pay RM 300.00, not RM 325.79' }))
+    await act(async () => { fireEvent.click(save) })
+    expect(mocks.createPv.mock.calls.map(([fd]) => (fd as FormData).get('payment_request_instead'))).toEqual([null, JSON.stringify({ total: 325.79, payee: 'KHO WEI JIE' })])
+  })
+
+  it('no answer: it may be there, and the page is read again', async () => {
+    mocks.createPv.mockRejectedValue(new TypeError('Failed to fetch'))
+    const handlers = await draw({ groups: [[KHO1]], ticked: ['r1'], canBillBack: true })
+    pick('PV 1 line 1 category', '9087')
+    await act(async () => { fireEvent.click(within(win()).getByRole('button', { name: 'Save 1 draft' })) })
+    expect(within(win()).getByRole('alert')).toHaveTextContent('KHO WEI JIE — not made: No answer. It may have been made')
+    expect(handlers.onStale).toHaveBeenCalledTimes(1)
   })
 })
