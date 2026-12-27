@@ -1990,6 +1990,7 @@ Marketing's own pages (Marketing's view, above), each at its own address and fol
 ---
 
 ## Part IV — Version index
+- **v4.370** · 2026-12-27 · **IR's SKU Master without *IR CATEGORY*** (the user: "删掉IR Catagory") — the column and *Move* on the picked SKUs are gone; GROUP and SUB-CATEGORY stay → Product List
 - **v4.369** · 2026-12-27 · **Every SKU's name and description can be changed in IR's SKU Master** (the user: "全部都能改description") — *Edit* on an ERP SKU too, its name and description alone; *ERP name:* under one IR renamed; a blank goes back to the ERP's, which is never told → Product List
 - **v4.368** · 2026-12-27 · ***Venture Marketing* on what goes out too** (the user, asked whether what others see should follow the name over the menu: "yes, need to chagne venture") — the PIC's link, a shared calendar, shared files, a quotation and its PDF, the Ads report's PDF, and the title a link is shared under; the H tile is the company's mark and stays; one place, `MARKETING_NAME` → Marketing's view
 - **v4.366** · 2026-12-27 · **Marketing — what was sold, in Builder › Product** (the user: "product 本身要多一个 tab，显示它已经卖了什么 product") — *List | Sold*: what runs now and since when, what was sold in a month, over every company; a line stopped, cancelled with its bill, or sold again. New components: `Sold` (`components/mkt/sold`); `BuilderTab` takes a tab's other view → Marketing's view · Builder › Product › Sold

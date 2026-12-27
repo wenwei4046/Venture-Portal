@@ -94,13 +94,14 @@ it('refuses a price of 0 and saves nothing', async () => {
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(api.setContsPrices).not.toHaveBeenCalled()
 })
-it('files every SKU found under one category', async () => {
+it('switches every SKU found, and has no category of its own to type', async () => {
   const api = mount()
   fireEvent.click(screen.getByLabelText('Pick every SKU shown'))
   fireEvent.click(screen.getByRole('button', { name: 'Pick all 3 found' }))
-  fireEvent.change(screen.getByLabelText('Category for the picked SKUs'), { target: { value: 'Living room' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Move' }))
-  await waitFor(() => expect(api.setContsSkus).toHaveBeenCalledWith(null, expect.objectContaining({ state: '' }), { category: 'Living room' }))
+  expect(screen.queryByText('IR CATEGORY')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Move' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Turn on' }))
+  await waitFor(() => expect(api.setContsSkus).toHaveBeenCalledWith(null, expect.objectContaining({ state: '' }), { on: true }))
 })
 it('switches a whole model, and syncs page by page', async () => {
   const api = mount()
