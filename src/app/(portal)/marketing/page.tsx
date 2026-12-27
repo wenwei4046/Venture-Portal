@@ -6,13 +6,13 @@ import { MKT_SPACE_COOKIE } from '@/lib/marketing-view'
 import { readWindow } from '@/lib/marketing/calendar'
 import { readBoard, readCampaigns, readLobby, readSpaceWork } from '@/lib/marketing/server'
 import { calledName, personHue } from '@/lib/marketing/shell'
-import { NO_WORK, spaceTasks } from '@/lib/marketing/space-tasks'
+import { NO_WORK, pressedMost, spaceTasks } from '@/lib/marketing/space-tasks'
 import { mktMates } from '@/lib/marketing/work-list'
 import { officeToday } from '@/lib/office-time'
 import { canDo } from '@/lib/permission-actions'
 import { startRead } from '@/lib/start-read'
 import Space from '@/components/mkt/space/Space'
-import { homePage, visitPage } from './_home'
+import { homePage } from './_home'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +20,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const staffOf = (v: unknown) => (typeof v === 'string' && UUID.test(v) ? v.toLowerCase() : null)
 const monthOf = (v: unknown) => (typeof v === 'string' && /^20\d\d-(0[1-9]|1[0-2])$/.test(v) ? v : null)
 
-/** By status or by week: whose — one's own; anybody's on the team for a manager — and round which month. */
+/** By status or by week: whose — one's own; anybody's on the team for a manager, and for one who is not on it (the shared
+ * login, a director) whoever has the most pressing work — and round which month. */
 async function lanesPage(user: User, asked: string | null, month: string | null) {
   // Seen as somebody else: read only.
   const acts = !user.viewingAs
@@ -33,18 +34,24 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
   const lobby = startRead(readLobby())
   const camps = startRead(readCampaigns())
   const jar = await cookies()
+  const now = new Date()
   let staff = picks ? asked : null
   if (!acts && !staff) {
     // Theirs, as it opens for them: the database would answer with the space of the login that looks.
     const seen = await reading
-    staff = seen.team.find(p => p.user === user.id)?.id ?? (picks ? mktMates(seen)[0]?.id : null) ?? ''
+    staff = seen.team.find(p => p.user === user.id)?.id ?? (picks ? pressedMost(seen, now) ?? mktMates(seen)[0]?.id : null) ?? ''
   }
-  const work = staff === '' ? NO_WORK : await readSpaceWork(staff, read.from)
-  if (!work) redirect('/marketing')
+  const first = startRead(staff === '' ? Promise.resolve(NO_WORK) : readSpaceWork(staff, read.from))
   const board = await reading
+  let work = await first
+  if (!work) redirect('/marketing')
+  if (picks && !staff && !board.team.some(p => p.id === board.me)) {
+    // The database answered with the first name of the team.
+    const most = pressedMost(board, now)
+    if (most && most !== work.staff) work = (await readSpaceWork(most, read.from)) ?? work
+  }
   const id = (acts ? board.me : board.team.find(p => p.user === user.id)?.id) ?? ''
   const who = work.staff ?? ''
-  const now = new Date()
   const pets = (await lobby).find(x => x.staff === who)?.buddies
   return (
     <Space
@@ -68,15 +75,15 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
 
 /** My Space — Marketing's first page (Marketing View v2, 2026-12-27 — notes 02 and 03): what one person has a part in, by
  * status or by week, `?who=<staff>` a manager's look at somebody else's, `?month=YYYY-MM` a month further than the eight
- * ahead; and its Home, `?home=1`: `?visit=<staff>` a teammate's, `?chat=<staff>` one's chat with them. */
+ * ahead; and its Home, `?home=1`: `?home=park` the park with everybody (where it opens off Marketing's roster: one's own is
+ * `?home=mine` then), `?visit=<staff>` a colleague's, `?chat=<staff>` one's chat with them. */
 export default async function MarketingMySpacePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requirePage('/marketing')
   // Its tab, My Space, asks no key of its own (every view's Overview): the page asks Marketing.
   const user = await requirePermission('marketing')
   const sp = await searchParams
   const visit = staffOf(sp.visit)
-  if (visit) return visitPage(user, visit)
   const chat = staffOf(sp.chat)
-  if (chat || sp.home === '1') return homePage(user, chat)
+  if (visit || chat || sp.home === '1' || sp.home === 'park' || sp.home === 'mine') return homePage(user, visit, chat)
   return lanesPage(user, staffOf(sp.who), monthOf(sp.month))
 }
