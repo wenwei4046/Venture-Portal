@@ -43,7 +43,7 @@ export class SettingsMobileLogic extends DcLogic {
   flash(t) { this.setState({ toast: t }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toast: "" }), 1800); }
   renderVals() {
     const st = this.state, cfg = st.cfg, rm = n => "RM " + Math.round(n).toLocaleString("en-MY");
-    const tabDefs = [["rooms", "Room types", "M3 10 12 3l9 7v11H3z"], ["cat", "Master list", "M4 6h16M4 12h16M4 18h10"], ["styles", "Styles", "M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5"]];
+    const tabDefs = [["rooms", "Room types", "M3 10 12 3l9 7v11H3z"], ["styles", "Styles", "M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5"]];
     const base = { back: e => { e && e.preventDefault && e.preventDefault(); this.props.onBack && this.props.onBack(); }, stop: e => e.stopPropagation(), tabs: tabDefs.map(([k, label, d]) => { const on = st.tab === k; return { label, d, bg: on ? "#F5871F" : "transparent", ink: on ? "#111111" : "#6B6B66", w: on ? 700 : 550, pick: () => this.setState({ tab: k, sheet: null }) }; }), toast: st.toast };
     if (!cfg) return { ...base, loading: true, tabQuote: false, hdrD: "flex", tabCat: false, tabRooms: false, tabStyles: false, sheet: false, dirtyText: "", dirtyInk: "#6B6B66", pubBg: "#D2D2CB", publish: () => {} };
     const dirty = JSON.stringify(cfg) !== st.saved, kinds = cfg.catalog.kinds || {};
