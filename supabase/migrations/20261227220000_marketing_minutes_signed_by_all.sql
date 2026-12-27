@@ -161,8 +161,9 @@ BEGIN
 END
 $fn$;
 
--- Whoever was there and has a login hears that they can sign, once: when the minutes are done, or when they are put under People after.
-CREATE OR REPLACE FUNCTION public.mkt_minutes_invite(p_minutes uuid, p_title text)
+-- Whoever was there and has a login hears that they can sign, once: when the minutes are done, or when they are put under People after —
+-- p_before: who stood there until then; they were not added by anybody.
+CREATE OR REPLACE FUNCTION public.mkt_minutes_invite(p_minutes uuid, p_title text, p_before jsonb DEFAULT '[]'::jsonb)
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
@@ -176,7 +177,7 @@ BEGIN
                   FROM jsonb_array_elements_text(v_m.people) WITH ORDINALITY x(id, n)
                   JOIN public.hr_staff_costs s ON s.id::text = x.id AND s.status = 'active'
                   JOIN public.users u ON u.id = s.user_id AND u.is_active AND u.id IS DISTINCT FROM auth.uid()
-                 WHERE NOT coalesce(v_m.signed -> 'told' ? x.id, false) AND NOT public.mkt_minutes_has_signed(v_m.signed, x.id)
+                 WHERE NOT coalesce(p_before ? x.id, false) AND NOT coalesce(v_m.signed -> 'told' ? x.id, false) AND NOT public.mkt_minutes_has_signed(v_m.signed, x.id)
                  ORDER BY x.n);
   IF cardinality(v_to) = 0 THEN
     RETURN;
@@ -320,7 +321,7 @@ $q$updated_by = auth.uid(), updated_at = now()
   IF v_m.status <> 'draft' THEN
     PERFORM public.mkt_minutes_note(v_old, v_m, v_keys);
     IF v_patch ? 'people' THEN
-      PERFORM public.mkt_minutes_invite(v_m.id, public.mkt_actor() || ' added you to the minutes');
+      PERFORM public.mkt_minutes_invite(v_m.id, public.mkt_actor() || ' added you to the minutes', v_old.people);
     END IF;
   END IF;$q$);
 SELECT pg_temp.swap_check('public.mkt_minutes_write(uuid, integer, jsonb)',
@@ -448,9 +449,9 @@ REVOKE ALL ON FUNCTION public.mkt_minutes_part(public.mkt_minutes, text) FROM PU
 REVOKE ALL ON FUNCTION public.mkt_minutes_plain(jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_minutes_note(public.mkt_minutes, public.mkt_minutes, text[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_minutes_has_signed(jsonb, text) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.mkt_minutes_invite(uuid, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.mkt_minutes_invite(uuid, text, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_minutes_part(public.mkt_minutes, text), public.mkt_minutes_plain(jsonb),
-  public.mkt_minutes_note(public.mkt_minutes, public.mkt_minutes, text[]), public.mkt_minutes_has_signed(jsonb, text), public.mkt_minutes_invite(uuid, text) TO service_role;
+  public.mkt_minutes_note(public.mkt_minutes, public.mkt_minutes, text[]), public.mkt_minutes_has_signed(jsonb, text), public.mkt_minutes_invite(uuid, text, jsonb) TO service_role;
 
 REVOKE ALL ON FUNCTION public.mkt_minutes_finish(uuid, integer, jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_minutes_sign_own(uuid, integer) FROM PUBLIC, anon;

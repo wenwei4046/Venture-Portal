@@ -6,7 +6,8 @@
 import { id, MAKER, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
 
 const MIG = '20261227060000_marketing_minutes_v3.sql'
-const m = await marketingDb({ skip: [MIG] })
+// The one after it takes the PIC off the minutes again: what this one brought is held here as it was then.
+const m = await marketingDb({ skip: [MIG, '20261227220000_marketing_minutes_signed_by_all.sql'] })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
 // Each function it changes and how many of its lines that takes: whatever else stands in it before — others change other statements

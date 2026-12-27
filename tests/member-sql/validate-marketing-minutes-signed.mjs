@@ -36,6 +36,12 @@ const kick = (await templates()).find(t => t.name === 'Kickoff')
 const weekly = (await templates()).find(t => t.name === 'Weekly meeting')
 await form(kick.id, kick.rev, {}, true)
 await form(weekly.id, weekly.rev, {}, true)
+// …and the one production had before those five, as it is there.
+const OLD = await as(U.josiah, MANAGER).then(() => one(`SELECT public.mkt_minutes_save(NULL, NULL, $1::jsonb)`, [JSON.stringify({ name: 'New minutes', rules: { sign: false, pic: false, picAll: false, project: true, file: true, lock: true }, fields: [
+  { id: 'a1', name: 'Monthly Report X Dream Crafter', type: 'Title', req: false, pic: true, lock: false }, { id: 'a2', name: 'Project (from Projects)', type: 'Project link', req: true, pic: true, lock: true },
+  { id: 'a3', name: 'Meeting date', type: 'Date', req: true, pic: true, lock: false }, { id: 'a4', name: 'Attendees', type: 'People', req: true, pic: true, lock: true },
+  { id: 'a5', name: 'Ideation', type: 'Long text', req: false, pic: true, lock: false, help: 'What we could do' }, { id: 'a6', name: 'Signatures', type: 'Signature', req: true, pic: true, lock: false }] })]))
+await q(`SELECT public.mkt_minutes_publish($1, $2)`, [OLD.id, OLD.rev])
 const T1 = await task('Reel')
 const FULL = { Objective: 'Sell 120', Deliverables: L([['Reel', '2', D7]], ['q1']), Decisions: L([['Reel on 29 Dec']], ['d1']), 'Action items': L([['Write the script', S.ali, D7]], ['t1']) }
 const start = { template: kick.id, version: 1, people: [S.mei, S.ali], vals: FULL }
@@ -80,7 +86,7 @@ check(await peek(`SELECT proname AS f, left(md5(prosrc), 8) AS md5 FROM pg_proc 
 check(await peek(`SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('mkt_pic_minutes', 'mkt_pic_minutes_answer', 'mkt_pic_minutes_file', 'mkt_minutes_unsend', 'mkt_minutes_tell', 'mkt_minutes_pic', 'mkt_minutes_other_pic')`), [], 'nothing of it is left to call')
 check(await peek(`SELECT column_name FROM information_schema.columns WHERE table_name = 'mkt_minutes' AND column_name IN ('link_code', 'sent_at', 'pic_name', 'pic_wa', 'pic_reply')`), [], 'nor to read')
 check((await peek(`SELECT p.oid::regprocedure::text AS f FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'mkt\\_minutes%' AND has_function_privilege('anon', p.oid, 'EXECUTE')`)), [], 'a stranger calls no function of minutes')
-const HELPERS = ['mkt_minutes_part(public.mkt_minutes, text)', 'mkt_minutes_plain(jsonb)', 'mkt_minutes_note(public.mkt_minutes, public.mkt_minutes, text[])', 'mkt_minutes_has_signed(jsonb, text)', 'mkt_minutes_invite(uuid, text)']
+const HELPERS = ['mkt_minutes_part(public.mkt_minutes, text)', 'mkt_minutes_plain(jsonb)', 'mkt_minutes_note(public.mkt_minutes, public.mkt_minutes, text[])', 'mkt_minutes_has_signed(jsonb, text)', 'mkt_minutes_invite(uuid, text, jsonb)']
 check(await peek(`SELECT f FROM unnest($1::text[]) f WHERE has_function_privilege('authenticated', ('public.' || f)::regprocedure, 'EXECUTE') OR has_function_privilege('anon', ('public.' || f)::regprocedure, 'EXECUTE')`, [HELPERS]), [], 'the helpers are nobody’s to call')
 await no(U.josiah, MANAGER, `SELECT * FROM public.mkt_minutes_edits`, [], /permission denied/, 'what was changed is read through its function')
 check(await peek(`SELECT t, mode, omit FROM public.audit_registered WHERE t IN ('mkt_minutes', 'mkt_minutes_edits') ORDER BY t`), [{ t: 'mkt_minutes', mode: 'all', omit: ['vals', 'touched', 'notes'] }, { t: 'mkt_minutes_edits', mode: 'none', omit: [] }], 'both on the audit trail’s list')
@@ -103,7 +109,9 @@ check([await peek1(`SELECT count(*)::int FROM public.mkt_events`), await peek1(`
 
 // The templates: none asks for a PIC any more; whatever else is in them stands, and each is saved and started from.
 const nowT = await templates()
+check(nowT.map(t => t.name).sort(), ['Fair briefing', 'Kickoff', 'Monthly review', 'New minutes', 'Photo shoot', 'Weekly meeting'], 'the six production has')
 check(nowT.map(t => [t.name, t.rules.pic, t.rules.picAll]), drafts.map(t => [t.name, false, false]), 'no template asks one')
+check(nowT.map(({ rules: { pic: _p, picAll: _a, ...r_ } }) => r_), drafts.map(({ rules: { pic: _p, picAll: _a, ...r_ } }) => r_), 'whatever else it asks stands')
 check(nowT.map(t => [t.id, t.fields, t.icon, t.people, t.rev, t.version, t.changed]), drafts.map(t => [t.id, t.fields, t.icon, t.people, t.rev, t.version, t.changed]), 'their sections are what they were')
 check(nowT.find(t => t.id === kick.id).published.rules.pic, true, 'what minutes were started from stands as it was')
 for (const t of nowT) check((await form(t.id, t.rev, { icon: 'flag', fields: t.fields }, true)).version, t.version + 1, `${t.name}: opened and saved`)
@@ -216,6 +224,9 @@ r = (await write(N(10), r, { people: [S.mei, S.josiah] })).rev
 x = await read(N(10))
 check([x.people, x.signed.also.map(e => e.staff)], [[S.mei, S.josiah], [S.ali, S.siti, S.josiah]], 'taken off after they signed: the signature is there')
 check((await sign(N(10), r, U.siti)).signed.also.length, 3, '…and is not asked again')
+// Of minutes that were done before anybody was told: whoever was there all along was added by nobody.
+await write(N(5), (await read(N(5))).rev, { people: [S.ali, S.siti, S.josiah] })
+check((await told()).map(e => [e.who, e.title]).slice(3), [['Sia Josiah', 'Mei added you to the minutes']], 'only whoever was put there now hears it')
 // Done with, and deleted: nobody reads it there; put back, it is all there.
 n = await count()
 await as(U.mei, MAKER)
