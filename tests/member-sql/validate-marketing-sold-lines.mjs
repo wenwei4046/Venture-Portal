@@ -1,11 +1,13 @@
-// Local PostgreSQL regression for 20261227100000 (2026-12-27 — Marketing View v2, Billing and Builder › Product): a company buys a
+// Local PostgreSQL regression for 20261227100000 and 20261227160000 (2026-12-27 — Marketing View v2, Billing and Builder › Product): a company buys a
 // product as a line of its own; what falls in a month is worked out in numeric; a line's month is submitted, taken back, imported by
 // Finance as a project's is, and its invoice says how it stands; a product is a name, workflows and one price; New Task knows a line's
 // workflows. Marketing's migrations run in production's order (marketing-db.mjs), Finance's invoices beside them. No live I/O.
 import { id, MAKER, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
 
 const MIG = '20261227100000_marketing_sold_lines.sql'
-// Minutes (20261227060000) ran after it.
+/** What the review found once that one was live. */
+const AFTER = '20261227160000_marketing_sold_lines_after_the_month.sql'
+// Minutes (20261227060000) ran between the two.
 const m = await marketingDb({ until: '20261227090000', skip: ['20261227060000_marketing_minutes_v3.sql'] })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 const FINANCE = ['billing.view', 'billing.create', 'billing.edit']
@@ -71,6 +73,14 @@ await m.run(MIG)
 for (const fn of ['mkt_bill_due(date,date)', 'mkt_products()', 'mkt_product_save(uuid,integer,jsonb)', 'mkt_product_groups(jsonb,boolean)', 'mkt_product_in_effect(uuid)']) {
   check(await body(fn), PRODUCTION[fn], `${fn}: untouched`)
 }
+// The second one starts from the first's as production runs them (read 2026-12-27).
+const LIVE = { 'mkt_sold_add(uuid,uuid,uuid,date)': 'a46e20c4aa16fea367eccf7d7849fa2e', 'mkt_sold_save(uuid,integer,jsonb)': 'b02fea7a573a4038d5b1e2cd938017bd',
+  'mkt_sold_cut(uuid,integer,date)': '10d01508ec99ffbc6dd8e53473890109', 'mkt_bill_confirm(date,uuid[],jsonb)': '523d4b31da60cb8f2bc5762f782e382b' }
+for (const [fn, md5] of Object.entries(LIVE)) check(await body(fn), md5, `${fn}: production's own`)
+await m.run(AFTER)
+const swapped = await Promise.all(Object.keys(LIVE).map(body))
+await m.run(AFTER)
+check([await Promise.all(Object.keys(LIVE).map(body)), swapped.some(x => Object.values(LIVE).includes(x))], [swapped, false], 'run twice, it changes nothing more')
 
 // ── Who may call what; nobody reads the tables ──────────────────────────────────────────────────────────────────────
 const may = (role, fn) => peek1(`SELECT has_function_privilege($1, $2, 'EXECUTE')`, [role, `public.${fn}`])
@@ -514,7 +524,7 @@ check(await inUse(), false, 'billed for the last time: it holds nothing any more
 await one(...drop)
 check(await peek1(`SELECT count(*)::int FROM public.mkt_workflows WHERE id = $1`, [visit.id]), 0, '…and may be deleted')
 
-// ── A month gone by is read, not changed (the review's 2 and 5) ─────────────────────────────────────────────────────
+// ── Its month gone by and not submitted, a line is put right as before — until one after it is submitted ────────────
 /** One sold some months ago: no clock here goes back. */
 const since = async (lid, month) => {
   await asSystem()
@@ -524,44 +534,71 @@ const since = async (lid, month) => {
 }
 const amounts = async (lid, ...months) => { const c = await cells(lid); return months.map(x => c[x]?.[1]) }
 const patch = async (lid, p) => [`SELECT public.mkt_sold_save($1, $2, $3::jsonb)`, [lid, (await line(lid)).rev, JSON.stringify(p)]]
+const codeOf = (sql, params) => q(sql, params).then(() => null, e => e.code)
+const nameOf = month => `${mon(month).slice(0, 3)} ${month.slice(0, 4)}`
+const theDayAfter = async lid => { await asSystem(); await q(`UPDATE public.mkt_sold_prices SET given_on = given_on - 1 WHERE sold_id = $1`, [lid]); await as(U.josiah, MANAGER) }
+// The first of a month: what was put on in the one before and not submitted.
+const mistaken = await add(HC, FAIR), agreed = await add(HC, ADS)
+await since(mistaken, LAST)
+await since(agreed, LAST)
+check([(await cut(mistaken, LAST)).did, await line(mistaken)], ['removed', undefined], 'one put on by mistake is taken off the bill of the month gone by')
+await save(agreed, { price: { month: LAST, amount: 1700 } })
+check(await amounts(agreed, LAST, MONTH, NEXT), [1700, 1700, 1700], '…the price of another put right, as it was agreed')
+await save(agreed, { kind: 'one' })
+check(await cells(agreed), { [LAST]: ['open', 1700, 1] }, '…once instead of every month')
+check((await submit([agreed], LAST, { [agreed]: 1700 })).bills.map(b => b.amount), [1700], '…and submitted so')
+
 const P = await add(HC, ADS)
 await since(P, at(-2))
 await submit([P], at(-2))
 await submit([P])
-await refuses(`SELECT public.mkt_sold_cut($1, $2, $3)`, [P, (await line(P)).rev, LAST], new RegExp(`${mon(LAST).slice(0, 3)} ${LAST.slice(0, 4)} has gone by`), 'between two months submitted, one that never was: no line is stopped from there')
-check([(await line(P)).last, Object.keys(await cells(P)).length, (await cell(P, LAST)).is], [null, 15, 'open'], '…this month, and every one to come, stay')
-await refuses(...(await patch(P, { price: { month: LAST, amount: 5 } })), /has gone by: its price stays/, 'nor is its price changed there')
+const stop = [`SELECT public.mkt_sold_cut($1, $2, $3)`, [P, (await line(P)).rev, LAST]]
+await refuses(...stop, new RegExp(`${nameOf(MONTH)} is submitted already: take it back first`), 'between two months submitted, one that never was: no line is stopped from there')
+check([await codeOf(...stop), (await line(P)).last, Object.keys(await cells(P)).length, (await cell(P, LAST)).is], ['PT409', null, 15, 'open'], '…this month, and every one to come, stay')
+await refuses(...(await patch(P, { price: { month: LAST, amount: 5 } })), new RegExp(`${nameOf(MONTH)} is submitted already: the price before it stays`), 'nor is its price changed there')
 await save(P, { price: { month: NEXT, amount: 2500 } })
 check([(await submit([P], LAST)).bills[0].amount, await amounts(P, at(-2), LAST, MONTH, NEXT)], [2100, [2100, 2100, 2100, 2500]], '…what was never submitted in it still goes, at its price of then')
+await one(`SELECT public.mkt_bills_withdraw($1)`, [[await bill(P), (await cell(P, LAST)).bill.id]])
+await save(P, { price: { month: LAST, amount: 5 } })
+check([await amounts(P, at(-2), LAST, MONTH, NEXT), (await cut(P, LAST)).last], [[2100, 5, 5, 2500], at(-2)], 'taken back, both of them, it is put right there again, and stopped from there')
+
 const NONE = (await line(NOPRICE)).product
-const Q = await add(HC, NONE)
-await save(Q, { kind: 'recurring' })
-await since(Q, at(-2))
-await save(Q, { price: { month: NEXT, amount: 300 } })
+const every = async (...prices) => { const lid = await add(HC, NONE); await save(lid, { kind: 'recurring' }); await since(lid, at(-2)); for (const [month, amount] of prices) await save(lid, { price: { month, amount } }); return lid }
+const Q = await every([MONTH, 300])
+await submit([Q])
 await save(Q, { price: { month: LAST, amount: 10 } })
-check(await amounts(Q, at(-2), LAST, MONTH, NEXT), [null, 10, 10, 300], 'one without a price there is given it there: from that month on, until its own next step')
+check(await amounts(Q, at(-2), LAST, MONTH, NEXT), [null, 10, 300, 300], 'before a month submitted, one without a price there is given it there: the months after keep their own')
 await save(Q, { price: { month: LAST, amount: 100 } })
-check(await amounts(Q, at(-2), LAST, MONTH, NEXT), [null, 100, 100, 300], '…and put right that day')
-await asSystem()
-await q(`UPDATE public.mkt_sold_prices SET given_on = given_on - 1 WHERE sold_id = $1`, [Q])
-await as(U.josiah, MANAGER)
-await refuses(...(await patch(Q, { price: { month: LAST, amount: 120 } })), /has gone by: its price stays/, '…not the day after')
-await save(Q, { price: { month: MONTH, amount: 120 } })
-check(await amounts(Q, LAST, MONTH, NEXT), [100, 120, 300], 'this month’s is this month’s')
+check(await amounts(Q, at(-2), LAST, MONTH, NEXT), [null, 100, 300, 300], '…and put right that day')
+await theDayAfter(Q)
+await refuses(...(await patch(Q, { price: { month: LAST, amount: 120 } })), /the price before it stays/, '…not the day after')
+const same = await every([LAST, 1500])
+await submit([same])
+await refuses(...(await patch(same, { price: { month: LAST, amount: 1400 } })), /the price before it stays/, 'given for every month after it too, and this one submitted at it: not even that day — next month would be another, unseen')
+check(await amounts(same, at(-2), LAST, MONTH, NEXT), [null, 1500, 1500, 1500], '…nothing moved')
+
+// ── Over how many months, picked on one they would not reach ────────────────────────────────────────────────────────
 const O = await add(HC, NONE)
 await since(O, LAST)
 await save(O, { price: { month: LAST, amount: 600 } })
 await save(O, { over: 3 })
-check(await amounts(O, LAST, MONTH, NEXT), [200, 200, 200], 'a one-time line without a price: the same')
-await asSystem()
-await q(`UPDATE public.mkt_sold_prices SET given_on = given_on - 1 WHERE sold_id = $1`, [O])
-await as(U.josiah, MANAGER)
-await refuses(...(await patch(O, { price: { month: LAST, amount: 900 } })), /has gone by: its price stays/, '…read only there from then on')
+await theDayAfter(O)
 await save(O, { price: { month: MONTH, amount: 900 } })
-check(await amounts(O, LAST, MONTH, NEXT), [300, 300, 300], '…its whole price is changed from this month’s page, until part of it is submitted')
+check(await amounts(O, LAST, MONTH, NEXT), [300, 300, 300], 'a one-time line begun last month: its whole price is changed from this month’s page')
+await save(O, { over: 2 })
+check(await amounts(O, LAST, MONTH, NEXT), [450, 450, undefined], '…over two: it began when it began')
+await save(O, { over: 1, first: MONTH })
+check([(await line(O)).first, (await line(O)).prices, await cells(O)], [MONTH, [{ month: MONTH, amount: 900, given: TODAY }], { [MONTH]: ['open', 900, 1] }], 'all at once, picked this month: this month’s, its price with it')
+await save(O, { price: { month: MONTH, amount: 1000 } })
+check([(await line(O)).prices.length, await amounts(O, MONTH)], [1, [1000]], '…one price still')
+await save(O, { over: 2, first: NEXT })
+check(await cells(O), { [NEXT]: ['soon', 500, 1], [at(2)]: ['soon', 500, 2] }, 'on a month to come the same')
+for (const first of [MONTH, at(13)]) await refuses(...(await patch(O, { over: 1, first })), /at most a year ahead/, 'never before the month it begins in, nor over a year ahead')
+await refuses(...(await patch(O, { over: 1, first: 'soon' })), /Pick the month/, 'nor no month')
+check([(await line(O)).first, (await line(O)).over], [NEXT, 2], '…and nothing written')
+await cut(O, NEXT)
 
 // ── Submitted by somebody while the line stood open here (the review's 4) ───────────────────────────────────────────
-const codeOf = (sql, params) => q(sql, params).then(() => null, e => e.code)
 const R = await add(HC, FAIR)
 const read = (await line(R)).rev
 await submit([R])
@@ -571,6 +608,46 @@ await refuses(...away, /is submitted already: take it back first/, 'so to remove
 check([await codeOf(...away), (await line(R)).last, (await cell(R)).is], ['PT409', null, 'sub'], '…a conflict: the page learns how it stands')
 await one(`SELECT public.mkt_bills_withdraw($1)`, [[await bill(R)]])
 check((await cut(R, MONTH)).did, 'removed', 'taken back first, it goes')
+
+// ── What this press submitted, and what somebody else had ───────────────────────────────────────────────────────────
+const billsOf = lid => peek(`SELECT id, amount::float8 AS amount, confirmed_by AS by FROM public.mkt_bills WHERE sold_id = $1 AND status = 'confirmed'`, [lid])
+const theirs = await add(HC, FAIR), ours = await add(HC, FAIR)
+await as(U.ali, MANAGER)
+await save(theirs, { price: { month: MONTH, amount: 3000 } })
+await submit([theirs], MONTH, { [theirs]: { amount: 3000, bill: id(8801) } })
+check(await billsOf(theirs), [{ id: id(8801), amount: 3000, by: U.ali }], 'a bill has the id the page gave it')
+await as(U.josiah, MANAGER)
+const seen = amount => [`SELECT public.mkt_bill_confirm($1, $2, $3::jsonb)`, [MONTH, [theirs, ours], JSON.stringify({ [theirs]: amount, [ours]: { amount: 1000, bill: id(8803) } })]]
+for (const [amount, what] of [[{ amount: 1000, bill: id(8802) }, 'submitted by somebody meanwhile at another amount than stood on the page: said'], [1000, '…and to the app that says the amount alone']]) {
+  await refuses(...seen(amount), /Ali submitted Fair package already, at RM 3,000\.00: nothing more was submitted/, what)
+}
+check([await codeOf(...seen(1000)), await billsOf(theirs), await billsOf(ours)], ['PT409', [{ id: id(8801), amount: 3000, by: U.ali }], []], '…a conflict: theirs stands, and nothing sent beside it is submitted')
+r = await one(...seen({ amount: 3000, bill: id(8802) }))
+check([r.confirmed, r.bills.map(b => [b.id, b.line, b.amount])], [1, [[id(8803), ours, 1000]]], 'at the amount that stood on the page it is passed over: only what this press submitted is named')
+check((await billsOf(theirs)).map(b => b.id), [id(8801)], '…and theirs stays theirs')
+await one(`SELECT public.mkt_bills_withdraw($1)`, [[id(8801), id(8803)]])
+
+// ── Asked twice at once ─────────────────────────────────────────────────────────────────────────────────────────────
+// Its first request still on its way as the second looks for it: not there yet, and there by the time it is put in. One connection has no such moment;
+// a trigger makes it.
+await asSystem()
+await m.db.exec(`CREATE FUNCTION public.first_request() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+    IF pg_trigger_depth() = 1 THEN
+      INSERT INTO public.mkt_sold SELECT NEW.*;
+      INSERT INTO public.mkt_sold_prices (sold_id, month, amount) VALUES (NEW.id, NEW.first_month, 2100);
+    END IF;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER first_request BEFORE INSERT ON public.mkt_sold FOR EACH ROW EXECUTE FUNCTION public.first_request();`)
+await as(U.josiah, MANAGER)
+const twice = id(++n)
+check(await one(`SELECT public.mkt_sold_add($1, $2, $3, $4)`, [twice, HC, ADS, MONTH]), { id: twice, rev: 1 }, 'asked again while the first request was on its way: answered with that one’s line')
+check([(await book()).lines.filter(l => l.id === twice).length, (await line(twice)).prices], [1, [{ month: MONTH, amount: 2100, given: TODAY }]], '…there once, with its one price')
+await asSystem()
+await m.db.exec('DROP TRIGGER first_request ON public.mkt_sold; DROP FUNCTION public.first_request();')
+await as(U.josiah, MANAGER)
+await cut(twice, MONTH)
 
 // ── A one-time line stopped, and going on (the review's 3 and 10) ───────────────────────────────────────────────────
 const Z = await add(HC, FAIR)
@@ -609,36 +686,54 @@ check([(await submit([Q], LAST)).confirmed, (await book()).closed], [1, []], 'op
 
 // ── Every move the page offers, against the page ────────────────────────────────────────────────────────────────────
 // The page reckons a line before the database has answered (bill-book.ts). Move after move, picked by a fixed throw of the dice among what it
-// offers there: each is taken — but a price of less than RM 1 a month —, and the line stands afterwards as the page had it.
+// offers there: each is taken — but a price of less than RM 1 a month —, and the line stands afterwards as the page had it. What it does not offer
+// is refused. Now and then the month turns: everything of the line is a month further back.
 {
   const page = await import('../../src/lib/marketing/bill-book.ts')
   let seed = 27
   const dice = list => { seed = (seed * 1103515245 + 12345) % 2147483648; return list[Math.floor(seed / 2147483648 * list.length)] }
   const read = async lid => { const b = page.bookFromRow(await book()); return [b, b.lines.find(l => l.id === lid) ?? null] }
-  const shape = l => l && [l.kind, l.over, l.last, l.prices.map(p => [p.month, p.amount, p.given]), l.months.map(c => [c.month, c.part, c.amount, c.is, !!c.bill])]
+  const shape = l => l && [l.kind, l.over, l.first, l.last, l.prices.map(p => [p.month, p.amount, p.given]), l.months.map(c => [c.month, c.part, c.amount, c.is, !!c.bill])]
   const day = month => `${month}-01`
+  const turn = async lid => {
+    await asSystem()
+    await q(`UPDATE public.mkt_sold SET first_month = first_month - interval '1 month', last_month = last_month - interval '1 month' WHERE id = $1`, [lid])
+    // By way of another century: two of them never stand on one month.
+    for (const t of ['mkt_sold_prices', 'mkt_bills']) for (const by of ['1201 months', '-1200 months']) await q(`UPDATE public.${t} SET month = month - $2::interval WHERE sold_id = $1`, [lid, by])
+    await q(`UPDATE public.mkt_sold_prices SET given_on = given_on - interval '1 month' WHERE sold_id = $1`, [lid])
+    await as(U.josiah, MANAGER)
+  }
   const moves = {}, wrong = []
   for (let s = 0; s < 60 && !wrong.length; s++) {
     const lid = await add(HC, dice([ADS, FAIR, NONE]))
     if (dice([true, false])) await since(lid, at(dice([-1, -2, -3])))
     const trail = []
     for (let k = 0; k < 12 && !wrong.length; k++) {
+      if (k && dice([1, 0, 0, 0])) { await turn(lid); trail.push('the month turns') }
       const [b, l] = await read(lid)
       if (!l) break
-      const { month } = dice(l.months.slice(0, 7)), cell = l.months.find(c => c.month === month), now = month >= b.now
-      const term = now ? page.termOf(l, month) : null
+      const { month } = dice(l.months.slice(0, 7)), cell = l.months.find(c => c.month === month), open = page.openOn(l, month, b), typed = page.priceOpen(l, month, b)
+      const term = open ? page.termOf(l, month) : null
       const can = [
-        ...(!cell.bill && page.priceOpen(l, month, b) ? [['price', { price: { month, amount: dice([null, 100, 250.5, 1000, 4500]) } }]] : []),
-        ...(now && !cell.bill && !page.lastSent(l) && month === l.first ? [['kind', { kind: l.kind === 'one' ? 'recurring' : 'one' }]] : []),
+        ...(!cell.bill && typed ? [['price', { price: { month, amount: dice([null, 100, 250.5, 1000, 4500]) } }]] : []),
+        ...(open && !cell.bill && !page.lastSent(l) && month === l.first ? [['kind', { kind: l.kind === 'one' ? 'recurring' : 'one' }]] : []),
         ...(term ? [['term', dice(term.items.filter(i => i.v !== term.now)).patch]] : []),
-        ...(now && !cell.bill ? [['cut']] : []), ...(cell.is === 'open' && cell.amount !== null ? [['submit']] : []), ...(cell.is === 'sub' && !cell.bill.no ? [['back']] : []),
+        ...(open && !cell.bill ? [['cut']] : []), ...(cell.is === 'open' && cell.amount !== null ? [['submit']] : []), ...(cell.is === 'sub' && !cell.bill.no ? [['back']] : []),
       ]
-      if (!can.length) continue
+      const shut = [
+        ...(cell.bill || typed ? [] : [['price', await patch(lid, { price: { month: day(month), amount: 77 } })]]),
+        ...(!cell.bill && open ? [] : [['cut', [`SELECT public.mkt_sold_cut($1, $2, $3)`, [lid, l.rev, day(month)]]]]),
+      ]
+      for (const [what, call] of shut) {
+        moves[`no ${what}`] = (moves[`no ${what}`] ?? 0) + 1
+        if ((await codeOf(...call)) === null) wrong.push({ trail, taken: [what, month] })
+      }
+      if (!can.length || wrong.length) continue
       const [what, p] = dice(can)
       trail.push([what, month, p])
       const expected = p ? page.patched(l, p, b) : what === 'cut' ? page.cutFrom(l, month, b) : what === 'submit' ? page.submittedOn(l, month, b.today) : page.takenBack(l, month, b)
       try {
-        if (p) await save(lid, { ...p, ...(p.last ? { last: day(p.last) } : {}), ...(p.price ? { price: { month: day(month), amount: p.price.amount } } : {}) })
+        if (p) await save(lid, { ...p, ...(p.first ? { first: day(p.first) } : {}), ...(p.last ? { last: day(p.last) } : {}), ...(p.price ? { price: { month: day(month), amount: p.price.amount } } : {}) })
         else if (what === 'cut') await cut(lid, day(month))
         else if (what === 'submit') await submit([lid], day(month), { [lid]: cell.amount })
         else await one(`SELECT public.mkt_bills_withdraw($1)`, [[cell.bill.id]])
@@ -651,7 +746,7 @@ check([(await submit([Q], LAST)).confirmed, (await book()).closed], [1, []], 'op
     }
   }
   check(wrong, [], 'none of them is refused, and the line stands as the page had it')
-  check(Object.keys(moves).sort(), ['back', 'cut', 'kind', 'price', 'submit', 'term'], 'every kind of move was among them')
+  check(Object.keys(moves).sort(), ['back', 'cut', 'kind', 'no cut', 'no price', 'price', 'submit', 'term'], 'every kind of move was among them')
 }
 
 await as(U.mei, VIEW)

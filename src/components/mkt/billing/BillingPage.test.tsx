@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { BillAnswer } from '@/lib/marketing/bill-actions'
-import { bookFromRow, patched, submittedOn, takenBack, type Book, type BookLine } from '@/lib/marketing/bill-book'
+import { bookFromRow, patched, rm, submittedOn, takenBack, type Book, type BookLine } from '@/lib/marketing/bill-book'
 import { sampleBook, sampleBookRow, sampleCo, sampleGood, sampleLine, type BookRow } from '@/test/mkt-sample-billing'
 
 // 2026-12-27 — Billing of Marketing View v2 (note 17), drawn with the handoff's sample on 24 December: every company's month by how
@@ -12,7 +12,7 @@ const actions = vi.hoisted(() => ({
   readMktBills: vi.fn(), addMktSold: vi.fn(), saveMktSold: vi.fn(), cutMktSold: vi.fn(), restoreMktSold: vi.fn(), submitMktBills: vi.fn(), takeBackMktBills: vi.fn(),
 }))
 vi.mock('@/lib/marketing/bill-actions', () => actions)
-const nav = vi.hoisted(() => ({ ears: new Set<() => void>(), router: { refresh: vi.fn() } }))
+const nav = vi.hoisted(() => ({ ears: new Set<() => void>(), router: { refresh: vi.fn(), push: vi.fn() } }))
 vi.mock('next/navigation', async () => {
   const { useMemo, useSyncExternalStore } = await import('react')
   const hear = (ear: () => void) => { nav.ears.add(ear); return () => { nav.ears.delete(ear) } }
@@ -23,6 +23,7 @@ vi.mock('next/navigation', async () => {
   }
 })
 
+import { ToastHost } from '@/components/hrv/toast'
 import { DropHost } from '../frame/Drop'
 import BillingPage from './BillingPage'
 
@@ -40,6 +41,16 @@ const answer = (ids: string[], more = {}): BillAnswer => { const lines = db.line
 /** Refused, with the book as it stands. */
 const refusal = (reason: string): BillAnswer => ({ ok: false, reason, book: { ...db, read: later() } })
 const offline = async () => { throw new Error('offline') }
+/** The call answered once it is let through: `go()`. */
+const held = <F extends (...of: never[]) => Promise<unknown>>(real: F) => {
+  let go = () => undefined as void
+  const wait = new Promise<void>(next => { go = next })
+  return { go: () => act(async () => { go() }), fn: async (...of: Parameters<F>) => { await wait; return real(...of) } }
+}
+/** Submitted, by a bill of this id. */
+const billed = (l: BookLine, month: string, bill: string): BookLine => { const n = submittedOn(l, month, db.today); return { ...n, months: n.months.map(c => (c.month === month && c.bill && !c.bill.id ? { ...c, bill: { ...c.bill, id: bill } } : c)) } }
+/** By Ali, meanwhile: this page has not heard of it. */
+const byAli = (n: number, amount?: number, month = '2026-12') => change(sampleLine(n), l => billed(amount ? { ...patched(l, { price: { month, amount } }, db), rev: l.rev + 1 } : l, month, `ali-${n}`))
 const change = (id: string, fn: (l: BookLine) => BookLine | null) => { db = { ...db, lines: db.lines.flatMap(l => { const n = l.id === id ? fn(l) : l; return n ? [n] : [] }) } }
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
@@ -64,11 +75,18 @@ beforeEach(() => {
   })
   actions.cutMktSold.mockImplementation(async (id: string) => { change(id, () => null); return answer([id], { did: 'removed' }) })
   actions.readMktBills.mockImplementation(async () => ({ ok: true, book: { ...db, read: later() } }))
-  actions.submitMktBills.mockImplementation(async (month: string, lines: { id: string }[]) => {
-    for (const { id } of lines) change(id, l => { const n = submittedOn(l, month, db.today); return { ...n, months: n.months.map(c => (c.month === month && c.bill ? { ...c, bill: { ...c.bill, id: `bill-${id}` } } : c)) } })
-    return answer(lines.map(l => l.id), { bills: lines.map(l => ({ id: `bill-${l.id}`, line: l.id })) })
+  // As mkt_bill_confirm: at the amounts that stood on the page, under the ids it gives; what somebody submitted at that amount is passed over.
+  actions.submitMktBills.mockImplementation(async (month: string, asked: { id: string; amount: number; bill: string }[]) => {
+    const at = (id: string) => { const l = db.lines.find(x => x.id === id) as BookLine; return { name: l.name, cell: l.months.find(c => c.month === month) } }
+    for (const { id, amount } of asked) {
+      const { name, cell } = at(id)
+      if (cell?.amount !== amount) return refusal(cell?.bill ? `Ali submitted ${name} already, at ${rm(cell.amount ?? 0)}: nothing more was submitted.` : `${name} is ${rm(cell?.amount ?? 0)} now: nothing was submitted.`)
+    }
+    const made = asked.filter(x => !at(x.id).cell?.bill)
+    for (const x of made) change(x.id, l => billed(l, month, x.bill))
+    return answer(asked.map(l => l.id), { bills: made.map(x => ({ id: x.bill, line: x.id })) })
   })
-  actions.takeBackMktBills.mockImplementation(async (_: string[], lines: string[]) => { for (const id of lines) change(id, l => takenBack(l, db.now, db)); return answer(lines) })
+  actions.takeBackMktBills.mockImplementation(async (bills: string[], lines: string[]) => { for (const id of lines) change(id, l => takenBack(l, l.months.find(c => c.bill && bills.includes(c.bill.id))?.month ?? '', db)); return answer(lines) })
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 
@@ -86,6 +104,11 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const line = (n: number) => document.querySelector(`[data-line="${sampleLine(n)}"]`) as HTMLElement
 const said = () => [...document.querySelectorAll('[data-mv] [role=status]')].at(-1)?.textContent ?? ''
 const undo = () => press(screen.getByRole('button', { name: 'Undo' }))
+const foot = () => screen.getByRole('contentinfo').textContent
+/** What was asked to be submitted, call by call: the month, each line and its amount. */
+const submits = () => actions.submitMktBills.mock.calls.map(([month, asked]) => [month, asked.map((x: { id: string; amount: number }) => [x.id, x.amount])])
+/** The ids this page gave the bills of its last submission. */
+const billIds = () => (actions.submitMktBills.mock.lastCall?.[1] as { bill: string }[]).map(x => x.bill)
 /** Carres: Social media package 3, Monthly ads for Dealers 9 and Kelana Jaya 14, Product launch 19 — the last to submit. */
 const CARRES = '?co=CAR'
 
@@ -126,12 +149,12 @@ describe('every company', () => {
     await press(within(list).getAllByRole('option')[1])
     expect(actions.submitMktBills).not.toHaveBeenCalled()
     await press(button('Submit RM 6,900'))
-    expect(actions.submitMktBills).toHaveBeenCalledExactlyOnceWith('2026-12', [{ id: sampleLine(19), amount: 4500 }, { id: sampleLine(21), amount: 2400 }])
+    expect(submits()).toEqual([['2026-12', [[sampleLine(19), 4500], [sampleLine(21), 2400]]]])
     expect(said()).toContain('2 companies: submitted RM 6,900')
     expect(card('Submitted').textContent).toContain('RM 6,900')
     // Undo: the whole submission, taken back.
     await undo()
-    expect(actions.takeBackMktBills).toHaveBeenCalledWith([`bill-${sampleLine(19)}`, `bill-${sampleLine(21)}`], [sampleLine(19), sampleLine(21)])
+    expect(actions.takeBackMktBills).toHaveBeenCalledWith(billIds(), [sampleLine(19), sampleLine(21)])
     expect(screen.queryByRole('region', { name: 'Submitted' })).toBeNull()
   })
 
@@ -224,7 +247,7 @@ describe('one company’s bill', () => {
     await type(within(line(19)).getByRole('textbox', { name: 'Price in RM' }), '5000')
     await press(button('Submit bill'))
     expect(actions.saveMktSold).toHaveBeenCalledExactlyOnceWith(sampleLine(19), 1, { note: 'Raya sofa', price: { month: '2026-12', amount: 5000 } }, true)
-    expect(actions.submitMktBills).toHaveBeenCalledExactlyOnceWith('2026-12', [{ id: sampleLine(19), amount: 5000 }])
+    expect(submits()).toEqual([['2026-12', [[sampleLine(19), 5000]]]])
     expect(actions.saveMktSold.mock.invocationCallOrder[0]).toBeLessThan(actions.submitMktBills.mock.invocationCallOrder[0])
     expect(said()).toContain('Carres: submitted RM 5,000')
     expect(screen.getByRole('contentinfo').textContent).toBe('RM 13,200Submitted')
@@ -375,40 +398,76 @@ describe('one company’s bill', () => {
     expect(screen.queryByRole('region', { name: 'Product list' })).toBeNull()
     expect(card('Carres, Nov 2026')).toBeInTheDocument()
     await press(button('Submit bill'))
-    expect(actions.submitMktBills).toHaveBeenCalledExactlyOnceWith('2026-11', [{ id: sampleLine(16), amount: 2400 }])
+    expect(submits()).toEqual([['2026-11', [[sampleLine(16), 2400]]]])
   })
 
-  /** Carres' November: 11.11 never submitted, at this price. */
-  const never = (amount: number | null) => (r: BookRow): BookRow => ({ ...r, lines: r.lines.map(l => (l.id !== sampleLine(16) ? l : { ...l, prices: [{ month: '2026-11-01', amount, given: '2026-11-01' }], months: l.months.map(c => ({ ...c, amount, is: 'open', bill: null })) })) })
-  it('a line in a month gone by is read: no price, no words, nothing stopped from there', async () => {
-    draw({ at: `${CARRES}&m=2026-11`, book: never(2400) })
+  /** Carres' November: 11.11 as it is there with this bill of it; without one, never submitted. */
+  const november = (bill: Record<string, unknown> | null = null) => (r: BookRow): BookRow => ({ ...r, lines: r.lines.map(l => (l.id !== sampleLine(16) ? l : { ...l, months: l.months.map(c => ({ ...c, is: bill ? 'sub' : 'open', bill })) })) })
+  /** Its Monthly ads for Dealers: October and December submitted, November never, at this price of its own. */
+  const between = (amount: number | null) => (r: BookRow): BookRow => ({ ...r, lines: r.lines.map(l => (l.id !== sampleLine(9) ? l : {
+    ...l, prices: [['2026-10-01', 2400], ['2026-11-01', amount], ['2026-12-01', 2400]].map(([month, price]) => ({ month, amount: price, given: month })),
+    months: l.months.map(c => (c.month === '2026-11-01' ? { ...c, amount, is: 'open', bill: null } : c)) })) })
+  const inside = (n: number) => [within(line(n)).queryAllByRole('textbox').map(x => x.getAttribute('aria-label')), within(line(n)).queryAllByRole('button', { name: /Remove|Stop it|All at once|Until|Recurring/ }).map(x => x.getAttribute('aria-label') ?? x.textContent)]
+  it('its month gone by and not submitted, a line is put right as before: its price, its words, taken off the bill', async () => {
+    draw({ at: `${CARRES}&m=2026-11`, book: november() })
     await press(line(16))
-    expect([within(line(16)).queryAllByRole('textbox').length, within(line(16)).queryByRole('button', { name: /Remove|Stop it/ }), line(16).textContent]).toEqual([0, null, expect.stringContaining('RM 2,400')])
-    // Monthly ads: between two months it was billed in, this one never was.
+    expect(inside(16)).toEqual([['What for', 'Price in RM'], ['Recurring', 'All at once', 'Remove']])
+    await type(within(line(16)).getByRole('textbox', { name: 'Price in RM' }), '2100')
+    await wait(800)
+    expect(actions.saveMktSold).toHaveBeenCalledExactlyOnceWith(sampleLine(16), 1, { price: { month: '2026-11', amount: 2100 } }, true)
+    await press(within(line(16)).getByRole('button', { name: 'Remove' }))
+    expect(actions.cutMktSold).toHaveBeenCalledExactlyOnceWith(sampleLine(16), 2, '2026-11')
+    expect([line(16), said()]).toEqual([null, '2 posts removedUndo'])
     cleanup()
-    draw({ at: `${CARRES}&m=2026-11`, book: r => ({ ...r, lines: r.lines.map(l => (l.id !== sampleLine(9) ? l : { ...l, months: l.months.map(c => (c.month === '2026-11-01' ? { ...c, is: 'open', bill: null } : c)) })) }) })
-    await press(line(9))
-    expect(within(line(9)).queryByRole('button', { name: /Remove|Stop it/ })).toBeNull()
+    // Submitted, and taken back once its month had gone by: the same.
+    draw({ at: `${CARRES}&m=2026-11`, book: november({ id: 'b16', on: '2026-11-30', by: 'Rachel', no: null, billed: null, paid: null }) })
+    await press(line(16))
+    expect(inside(16)).toEqual([[], []])
+    await press(within(line(16)).getByRole('button', { name: 'Take it back' }))
+    expect(inside(16)).toEqual([['What for', 'Price in RM'], ['Recurring', 'All at once', 'Remove']])
   })
 
-  it('…but one without a price is given it there, from that month on: the box stays while it is typed', async () => {
-    draw({ at: `${CARRES}&m=2026-11`, book: never(null) })
+  it('…until one after it is submitted: then it is read', async () => {
+    draw({ at: `${CARRES}&m=2026-11`, book: between(2400) })
+    await press(line(9))
+    expect([inside(9), line(9).textContent]).toEqual([[[], []], expect.stringContaining('RM 2,400')])
+  })
+
+  it('…but for a price, where it has none: given there, and the box stays while it is typed', async () => {
+    draw({ at: `${CARRES}&m=2026-11`, book: between(null) })
     expect(button('Submit bill').title).toBe('A price is missing')
-    await press(line(16))
-    const price = () => within(line(16)).getByRole('textbox', { name: 'Price in RM' }) as HTMLInputElement
+    await press(line(9))
+    const price = () => within(line(9)).getByRole('textbox', { name: 'Price in RM' }) as HTMLInputElement
     await type(price(), '2')
     await wait(800)
     await type(price(), '2300')
     await wait(800)
     expect(actions.saveMktSold.mock.calls.map(c => c.slice(1, 3))).toEqual([[1, { price: { month: '2026-11', amount: 2 } }], [2, { price: { month: '2026-11', amount: 2300 } }]])
-    expect([price().value, within(line(16)).queryByRole('textbox', { name: 'What for' })]).toEqual(['2300', null])
+    expect([price().value, inside(9)]).toEqual(['2300', [['Price in RM'], []]])
     await press(button('Submit bill'))
-    expect(actions.submitMktBills).toHaveBeenCalledExactlyOnceWith('2026-11', [{ id: sampleLine(16), amount: 2300 }])
+    expect(submits()).toEqual([['2026-11', [[sampleLine(9), 2300]]]])
   })
 
-  it('a month Finance has closed: its button says why, and nothing of it is still to submit', async () => {
-    const shut = (r: BookRow): BookRow => ({ ...never(2400)(r), closed: ['2026-11-01'] })
+  it('over how many months, picked on a month they would not reach: from that one, and the line stays where it was picked', async () => {
+    /** Product launch, sold in November over three months; nothing of it submitted. */
+    const since = (r: BookRow): BookRow => ({ ...r, lines: r.lines.map(l => (l.id !== sampleLine(19) ? l : {
+      ...l, first: '2026-11-01', over: 3, prices: [{ month: '2026-11-01', amount: 4500, given: '2026-11-05' }],
+      months: ['2026-11', '2026-12', '2027-01'].map((m, i) => ({ month: `${m}-01`, part: i + 1, amount: 1500, is: i > 1 ? 'soon' : 'open', bill: null })) })) })
+    const pick = async (name: string) => { await press(within(line(19)).getByRole('button', { name: /^Over|^All at once/ })); await press(screen.getByRole('option', { name })) }
+    draw({ at: CARRES, book: since })
+    await press(line(19))
+    await pick('Over 2 months')
+    expect([actions.saveMktSold.mock.lastCall?.[2], line(19).textContent]).toEqual([{ over: 2 }, expect.stringContaining('2 of 2')])
+    await pick('All at once')
+    expect([actions.saveMktSold.mock.lastCall?.[2], (within(line(19)).getByRole('textbox', { name: 'Price in RM' }) as HTMLInputElement).value]).toEqual([{ over: 1, first: '2026-12' }, '4,500'])
+    expect([foot(), db.lines.find(l => l.id === sampleLine(19))?.months.map(c => [c.month, c.amount])]).toEqual(['RM 12,700Submit bill', [['2026-12', 4500]]])
+  })
+
+  it('a month Finance has closed: its button says why, and nothing of it is still to submit — nor to change', async () => {
+    const shut = (r: BookRow): BookRow => ({ ...november()(r), closed: ['2026-11-01'] })
     draw({ at: `${CARRES}&m=2026-11`, book: shut })
+    await press(line(16))
+    expect(inside(16)).toEqual([[], []])
     expect([button('Submit bill'), button('Submit bill').title].map(x => (typeof x === 'string' ? x : (x as HTMLButtonElement).disabled))).toEqual([true, 'Finance has closed Nov 2026'])
     expect(button('Carres')).toBeInTheDocument()
     cleanup()
@@ -522,22 +581,86 @@ describe('two at once, and nobody', () => {
     expect(db.lines.find(l => l.id === sampleLine(19))?.prices[0].amount).toBe(5000)
     expect([actions.submitMktBills.mock.calls.length, actions.addMktSold.mock.calls.length]).toEqual([0, 0])
     await press(button('Submit bill'))
-    expect(actions.submitMktBills).toHaveBeenCalledExactlyOnceWith('2026-12', [{ id: sampleLine(19), amount: 5000 }])
-    expect(screen.getByRole('contentinfo').textContent).toBe('RM 13,200Submitted')
+    expect(submits()).toEqual([['2026-12', [[sampleLine(19), 5000]]]])
+    expect(foot()).toBe('RM 13,200Submitted')
   })
 
-  it('nobody answers Submit itself: the book is read, and says whether it was', async () => {
+  it('nobody answers Submit itself: the book is read, and says whether it was — that it was not, only once it says so twice', async () => {
     draw({ at: CARRES })
     actions.submitMktBills.mockImplementationOnce(offline)
     await press(button('Submit bill'))
-    expect([said(), screen.getByRole('contentinfo').textContent, actions.submitMktBills.mock.calls.length]).toEqual(['No answer came back: nothing was submitted.', 'RM 12,700Submit bill', 1])
+    expect([said(), foot(), actions.readMktBills.mock.calls.length]).toEqual(['', 'RM 12,700Submitting', 1])
+    await wait(2600)
+    expect([said(), foot(), actions.submitMktBills.mock.calls.length, actions.readMktBills.mock.calls.length]).toEqual(['No answer came back: nothing was submitted.', 'RM 12,700Submit bill', 1, 2])
     // It was, its answer lost: it reads so, and is taken back as any other.
     const real = actions.submitMktBills.getMockImplementation()!
     actions.submitMktBills.mockImplementationOnce(async (...of: unknown[]) => { await real(...of); throw new Error('lost') })
     await press(button('Submit bill'))
-    expect([said(), screen.getByRole('contentinfo').textContent]).toEqual(['Carres: submitted RM 4,500Undo', 'RM 12,700Submitted'])
+    expect([said(), foot()]).toEqual(['Carres: submitted RM 4,500Undo', 'RM 12,700Submitted'])
     await undo()
-    expect(actions.takeBackMktBills).toHaveBeenCalledWith([`bill-${sampleLine(19)}`], [sampleLine(19)])
+    expect(actions.takeBackMktBills).toHaveBeenCalledWith(billIds(), [sampleLine(19)])
+  })
+
+  it('its answer lost while the server is at it still: it was submitted, and that is what is said', async () => {
+    draw({ at: CARRES })
+    const real = actions.submitMktBills.getMockImplementation()!
+    actions.submitMktBills.mockImplementationOnce(async (...of: unknown[]) => { window.setTimeout(() => void real(...of), 1000); throw new Error('lost') })
+    await press(button('Submit bill'))
+    await wait(900)
+    expect([said(), foot(), db.lines.find(l => l.id === sampleLine(19))?.months[0].bill]).toEqual(['', 'RM 12,700Submitting', null])
+    await wait(1700)
+    expect([said(), foot(), actions.submitMktBills.mock.calls.length]).toEqual(['Carres: submitted RM 4,500Undo', 'RM 12,700Submitted', 1])
+  })
+
+  it('Submitted is said once it is: until its answer, and while a price typed before it is on its way, it reads Submitting', async () => {
+    draw({ at: CARRES })
+    const price = held(actions.saveMktSold.getMockImplementation()!), bill = held(actions.submitMktBills.getMockImplementation()!)
+    actions.saveMktSold.mockImplementationOnce(price.fn)
+    actions.submitMktBills.mockImplementationOnce(bill.fn)
+    await press(line(19))
+    await type(within(line(19)).getByRole('textbox', { name: 'Price in RM' }), '5000')
+    await press(button('Submit bill'))
+    const reads = () => [foot(), within(line(19)).getByRole('img').getAttribute('aria-label'), said(), actions.submitMktBills.mock.calls.length]
+    expect(reads()).toEqual(['RM 13,200Submitting', 'Submitting', '', 0])
+    await price.go()
+    expect(reads()).toEqual(['RM 13,200Submitting', 'Submitting', '', 1])
+    // Nothing of it is changed meanwhile, nor taken back.
+    await press(line(19))
+    expect([within(line(19)).queryAllByRole('textbox').length, within(line(19)).queryByRole('button', { name: /Take it back|Remove/ }), line(19).textContent]).toEqual([0, null, expect.not.stringContaining('With Finance')])
+    await press(button('All companies'))
+    expect(card('Submitting').textContent).toContain('RM 5,000')
+    await bill.go()
+    expect([card('Submitted').textContent, screen.queryByRole('region', { name: 'Submitting' }), said()]).toEqual([expect.stringContaining('RM 5,000'), null, 'Carres: submitted RM 5,000Undo'])
+  })
+
+  it('submitted by somebody meanwhile: at another amount that is said, and nothing more is; at the same one there is nothing to undo', async () => {
+    draw({ at: CARRES })
+    byAli(19, 3000)
+    await press(button('Submit bill'))
+    expect([said(), foot(), db.lines.find(l => l.id === sampleLine(19))?.months[0].bill?.id]).toEqual(['Ali submitted Product launch already, at RM 3,000: nothing more was submitted.', 'RM 11,200Submitted', 'ali-19'])
+    cleanup()
+    draw({ at: CARRES })
+    byAli(19)
+    await press(button('Submit bill'))
+    expect([said(), foot()]).toEqual(['Submitted already', 'RM 12,700Submitted'])
+    cleanup()
+    // This one's request lost on its way, theirs there: Undo would take back a bill of theirs.
+    draw({ at: CARRES })
+    byAli(19, 3000)
+    actions.submitMktBills.mockImplementationOnce(offline)
+    await press(button('Submit bill'))
+    expect([said(), foot(), actions.takeBackMktBills.mock.calls.length]).toEqual(['Submitted already', 'RM 11,200Submitted', 0])
+  })
+
+  it('…of several companies, one: those this press submitted are named, and those alone are taken back', async () => {
+    draw()
+    byAli(21)
+    await press(button('Submit all'))
+    await press(button('Submit RM 9,500'))
+    expect(said()).toBe('2 companies: submitted RM 7,100Undo')
+    await undo()
+    expect(actions.takeBackMktBills.mock.lastCall?.[1]).toEqual([sampleLine(19), sampleLine(20)])
+    expect(db.lines.find(l => l.id === sampleLine(21))?.months[0].bill?.id).toBe('ali-21')
   })
 
   it('…nor can the book be read: nothing reads Submitted until somebody says so', async () => {
@@ -570,6 +693,7 @@ describe('two at once, and nobody', () => {
     actions.cutMktSold.mockImplementationOnce(offline)
     await press(line(19))
     await press(within(line(19)).getByRole('button', { name: 'Remove' }))
+    await wait(2600)
     expect([said(), line(19) !== null]).toEqual(['No answer came back: Product launch was not removed.', true])
     actions.cutMktSold.mockImplementationOnce(async (id: string) => { change(id, () => null); throw new Error('lost') })
     await press(line(19))
@@ -581,7 +705,8 @@ describe('two at once, and nobody', () => {
     actions.takeBackMktBills.mockImplementationOnce(offline)
     await press(line(19))
     await press(within(line(19)).getByRole('button', { name: 'Take it back' }))
-    expect([said(), screen.getByRole('contentinfo').textContent]).toEqual(['No answer came back: Product launch was not taken back.', 'RM 12,700Submitted'])
+    await wait(2600)
+    expect([said(), foot()]).toEqual(['No answer came back: Product launch was not taken back.', 'RM 12,700Submitted'])
   })
 
   it('a product whose answer was lost is on the bill once: asked again under its own id, and it stays until somebody answers', async () => {
@@ -603,6 +728,110 @@ describe('two at once, and nobody', () => {
     actions.addMktSold.mockImplementation(real)
     await wait(5100)
     expect([actions.addMktSold.mock.lastCall?.[0], actions.saveMktSold.mock.calls.map(c => c.slice(0, 3)), db.lines.find(l => l.id === id)?.prices[0].amount]).toEqual([id, [[id, 1, { price: { month: '2026-12', amount: 2000 } }]], 2000])
+  })
+
+  it('what nobody answered says so on its line until somebody does: a price typed, a product put on', async () => {
+    draw({ at: CARRES })
+    const real = actions.saveMktSold.getMockImplementation()!
+    actions.saveMktSold.mockImplementation(offline)
+    await press(line(19))
+    await type(within(line(19)).getByRole('textbox', { name: 'Price in RM' }), '5000')
+    expect(line(19).textContent).not.toContain('Not saved')
+    await wait(800)
+    expect(line(19).textContent).toContain('Not saved')
+    // Closed, a long while later, on another page of the bill and back: it stands.
+    await press(document.body)
+    await wait(20000)
+    await press(button('All companies'))
+    await press(button('Carres, to submit'))
+    expect([line(19).textContent, line(9).textContent]).toEqual(['Product launchCNY sofa subscriptionNot savedRM 5,000', expect.not.stringContaining('Not saved')])
+    actions.saveMktSold.mockImplementation(real)
+    await wait(5100)
+    expect([line(19).textContent, db.lines.find(l => l.id === sampleLine(19))?.prices[0].amount]).toEqual(['Product launchCNY sofa subscriptionRM 5,000', 5000])
+    // Typed on: on its way again, nothing is said of it — until nobody answers once more, and that is said once more.
+    await press(line(19))
+    await type(within(line(19)).getByRole('textbox', { name: 'Price in RM' }), '6000')
+    expect([line(19).textContent, said()]).toEqual([expect.not.stringContaining('Not saved'), ''])
+    actions.saveMktSold.mockImplementation(offline)
+    await wait(800)
+    expect([line(19).textContent, said()]).toEqual([expect.stringContaining('Not saved'), 'It could not be saved. Please try again.'])
+    actions.saveMktSold.mockImplementation(real)
+    await wait(5100)
+    const add = actions.addMktSold.getMockImplementation()!
+    actions.addMktSold.mockImplementation(offline)
+    await press(button('Add 2 posts'))
+    const put = () => document.querySelector(`[data-line="${actions.addMktSold.mock.lastCall?.[0]}"]`)?.textContent
+    expect(put()).toContain('Not saved')
+    actions.addMktSold.mockImplementation(add)
+    await wait(5100)
+    expect(put()).not.toContain('Not saved')
+  })
+
+  /** The view's menu beside the page. */
+  const menu = () => render(<DropHost><nav><a href="/marketing/calendar?m=1">Calendar</a><a href="/marketing/new?sub=CAR">New Task</a></nav><BillingPage book={db} may /></DropHost>)
+  /** The press on a link: whether the page let it through. */
+  const follow = async (name: string) => { let through = true; await act(async () => { through = fireEvent.click(screen.getByRole('link', { name }), { detail: 1 }) }); return through }
+  it('leaving for another page with something not saved is asked first: Stay, or Leave', async () => {
+    stack = [`${HOME}${CARRES}`]; move(0)
+    db = { ...sampleBook(), read: later() }
+    menu()
+    // The test's own page goes nowhere.
+    const still = (e: Event) => e.preventDefault()
+    document.addEventListener('click', still)
+    try {
+      const real = actions.saveMktSold.getMockImplementation()!
+      actions.saveMktSold.mockImplementation(offline)
+      await press(line(19))
+      await type(within(line(19)).getByRole('textbox', { name: 'Price in RM' }), '5000')
+      // On its way still: it goes on when the page is left.
+      expect(await follow('Calendar')).toBe(false)
+      expect(screen.queryByRole('menu')).toBeNull()
+      await wait(800)
+      await follow('Calendar')
+      const ask = () => screen.getByRole('menu', { name: 'Leave with it not saved?' })
+      expect([ask().textContent, within(ask()).getAllByRole('menuitem').map(x => x.textContent), nav.router.push.mock.calls.length]).toEqual(['Not saved: Product launchStayLeave', ['Stay', 'Leave'], 0])
+      await press(within(ask()).getByRole('menuitem', { name: 'Stay' }))
+      expect([screen.queryByRole('menu'), nav.router.push.mock.calls.length, line(19).textContent]).toEqual([null, 0, expect.stringContaining('Not saved')])
+      // New Task opens over the page: nothing is left.
+      await follow('New Task')
+      expect(screen.queryByRole('menu')).toBeNull()
+      await follow('Calendar')
+      await press(within(ask()).getByRole('menuitem', { name: 'Leave' }))
+      expect(nav.router.push).toHaveBeenCalledExactlyOnceWith('/marketing/calendar?m=1')
+      actions.saveMktSold.mockImplementation(real)
+      await wait(5100)
+      await follow('Calendar')
+      expect(screen.queryByRole('menu')).toBeNull()
+    } finally {
+      document.removeEventListener('click', still)
+    }
+  })
+
+  it('left by the browser’s way back with a price nobody answered: it stands there when the page is opened next, and is saved then', async () => {
+    draw({ at: CARRES })
+    const real = actions.saveMktSold.getMockImplementation()!
+    actions.saveMktSold.mockImplementation(offline)
+    await press(line(19))
+    await type(within(line(19)).getByRole('textbox', { name: 'Price in RM' }), '5000')
+    await wait(800)
+    cleanup()
+    // Its line is out of sight: that it is not saved is said wherever one is by then.
+    render(<ToastHost />)
+    await wait(100)
+    expect(document.body.textContent).toContain('Billing: It could not be saved. Please try again.')
+    cleanup()
+    render(<DropHost><BillingPage book={{ ...db, read: later() }} may /></DropHost>)
+    expect(line(19).textContent).toBe('Product launchCNY sofa subscriptionNot savedRM 5,000')
+    await wait(100)
+    actions.saveMktSold.mockImplementation(real)
+    await wait(5100)
+    expect([line(19).textContent, db.lines.find(l => l.id === sampleLine(19))?.prices[0].amount]).toEqual(['Product launchCNY sofa subscriptionRM 5,000', 5000])
+    // Once: opened again, nothing is left to save.
+    const asked = actions.saveMktSold.mock.calls.length
+    cleanup()
+    render(<DropHost><BillingPage book={{ ...db, read: later() }} may /></DropHost>)
+    await wait(6000)
+    expect([line(19).textContent, actions.saveMktSold.mock.calls.length]).toEqual(['Product launchCNY sofa subscriptionRM 5,000', asked])
   })
 
   it('a product refused goes, with what was typed on it', async () => {

@@ -213,6 +213,21 @@ describe('the bar', () => {
     expect(memos.open).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1' }))
   })
 
+  // 2026-12-27 — a sub-task's own bell on Tracking, in the bell's new list: who, on which one, and its own page.
+  it('a sub-task: nudged, given or sent, it says who and leads to it', async () => {
+    const sub = (id: string, title: string, type: string) => ({ id, title, body: 'TSK-HC-2612-021-S2 · Fair photos', ref: 'TSK-HC-2612-021-S2', at: '2026-12-26T01:00:00Z', read: false, type, refKind: 'mkt_project' })
+    shell.notices = [sub('n1', 'RACHEL nudged you: Pick 5 photos', 'nudge'), sub('n2', 'RACHEL gave you a sub-task: Pick 5 photos', 'subtask'), sub('n3', 'ALI sent Pick 5 photos for your review', 'subtask')] as typeof shell.notices
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications, 2 new' }))
+    const bell = within(screen.getByRole('dialog', { name: 'Notifications' }))
+    await bell.findByRole('link', { name: /nudged you/ })
+    expect(bell.getAllByRole('link').map(a => [a.querySelector('strong')?.textContent, a.querySelector('span > b')?.textContent, a.querySelector('small')?.textContent, a.getAttribute('href')])).toEqual([
+      ['Rachel', 'Rachel nudged you: Pick 5 photos', 'Fair photos', '/marketing/projects/TSK-HC-2612-021-S2#now'],
+      ['Rachel', 'Rachel gave you a sub-task: Pick 5 photos', 'Fair photos', '/marketing/projects/TSK-HC-2612-021-S2#now'],
+      ['Ali', 'Ali sent Pick 5 photos for your review', 'Fair photos', '/marketing/projects/TSK-HC-2612-021-S2#now'],
+    ])
+  })
+
   // 2026-12-27 — note 07.
   describe('a comment', () => {
     const ONE = '0b5f1c3e-0000-4000-8000-000000000001'

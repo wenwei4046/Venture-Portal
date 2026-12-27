@@ -752,7 +752,7 @@ const TEAM: readonly PortalTool[] = [
     name: 'marketing_tracking',
     title: 'Tracking Dashboard',
     area: 'Marketing',
-    about: 'The manager\'s dashboard over Marketing\'s people. Productivity is the planned days of the stages somebody finished against the working days in those days, leave and holidays taken off: 100% is as fast as the workflow plans it. With it: handed in on time, approved at the first try, how long answers take, which jobs are overdue, at risk or on track and why, and who is free, now or next.',
+    about: 'The manager\'s dashboard over Marketing\'s people. Productivity is the planned days of the stages somebody finished against the working days in those days, leave and holidays taken off: 100% is as fast as the workflow plans it. With it: handed in on time, approved at the first try, how long answers take, which jobs are overdue, at risk or on track and why, and who is free, now or next. Late belongs to whoever had a stage when its due date passed, never to whoever it was given to after that.',
     also: 'manager overview productivity on time rate first-time ok performance of staff overdue at risk waiting for approval free next four weeks load kpi',
     pages: ['/marketing/tracking'],
     may: manages,
@@ -778,7 +778,7 @@ const TEAM: readonly PortalTool[] = [
           // Under ten working days one job more or less decides a percentage; one company's is its share of the time.
           ...(t.few ? {} : t.co ? { share_of_time_percent: rate(now.p) } : { productivity_percent: rate(now.p), productivity_percent_before: was && rate(was.p) }),
           days_of_work_finished: now.plan, working_days: now.days, leave_days_taken_off: now.away || null, stages_finished: now.n,
-          on_time_percent: rate(now.t), first_time_ok_percent: rate(now.f), answers_take_hours: r2(m.answerTime(t, who) ?? 0) || null,
+          on_time_percent: rate(now.t), handed_in_by_the_due_date: now.timed ? `${now.good} of ${now.timed}` : null, came_too_late_to_count: now.loose || null, first_time_ok_percent: rate(now.f), answers_take_hours: r2(m.answerTime(t, who) ?? 0) || null,
         }
       }
       const mood = TRACK_STATES[a.state]
@@ -795,7 +795,7 @@ const TEAM: readonly PortalTool[] = [
         })),
         rows: jobs.map(j => said({
           track_id: j.code, task: j.name, subsidiary: j.co?.name, stage: j.stage, doing_it: j.doer && nameOf(j.doer.id, j.doer.name), waits_for: j.yes && nameOf(j.yes.id, j.yes.id ? j.yes.name : `${j.yes.name} (PIC)`),
-          state: STATE_WORDS[j.mood], why: j.why, due: j.due, planned_days: j.plan || null,
+          state: STATE_WORDS[j.mood], why: j.why, late_when_it_came_to_them: (j.days > 0 && !!j.given) || null, handed_in_before_it_was_theirs: j.idle || null, due: j.due, planned_days: j.plan || null,
         })),
         ...onPortal(ctx, '/marketing/tracking', { days: a.from || run ? daysWord(t.days) : undefined, co: sub?.code, who: person?.id }),
       }
@@ -1300,7 +1300,7 @@ const MANAGER: readonly PortalTool[] = [
       const [book, sub] = await Promise.all([readBillBook(), askedSub(a.subsidiary)])
       if (a.month > book.to) throw new ToolProblem(`${a.month} is over a year away: Marketing sells a year ahead at most.`)
       const list = onMonth(book.lines, a.month, sub?.id)
-      const STATES = { open: 'To submit', soon: 'Its month has not begun', sub: 'Submitted to Finance', sent: 'Billed', paid: 'Paid' }
+      const STATES = { open: 'To submit', soon: 'Its month has not begun', going: 'Submitting', sub: 'Submitted to Finance', sent: 'Billed', paid: 'Paid' }
       const of = (is: keyof typeof STATES) => totalOf(list.filter(x => x.cell.is === is))
       const shut = book.closed.includes(a.month)
       const finance = opensPage(ctx.user.tabs, '/statements') && can(ctx.user, 'billing')

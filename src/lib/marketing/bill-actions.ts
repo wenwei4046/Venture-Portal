@@ -8,7 +8,7 @@ import { bookFromRow, type Book, type BookLine, type LinePatch } from './bill-bo
 import { heard } from './heard'
 
 /**
- * Billing's writes (Marketing View v2, 2026-12-27 — note 17, mig 20261227100000), all Marketing · Manage: a product put on a company's
+ * Billing's writes (Marketing View v2, 2026-12-27 — note 17, migs 20261227100000 and 20261227160000), all Marketing · Manage: a product put on a company's
  * bill, a line changed — only what changed, on the count it was read at —, stopped, removed and put back, a month's lines submitted to
  * Finance and taken back. Each asks its gate here and its cell again in the database, and answers with the lines it touched as they
  * stand now. A refusal answers in words (production masks a thrown message), with the whole book where somebody was faster. No answer from
@@ -74,12 +74,12 @@ export async function addMktSold(id: string, sub: string, product: string, month
 export async function saveMktSold(id: string, rev: number, patch: LinePatch, quiet = false): Promise<BillAnswer> {
   await requireActionOn('/marketing/billing', 'marketing', 'manage')
   if (!isId(id) || !Number.isInteger(rev) || !patch || typeof patch !== 'object') return { ok: false, reason: GONE }
-  const { note, kind, over, last, price } = patch
-  if ((last && !isMonth(last)) || (price && !isMonth(price.month))) return { ok: false, reason: 'Pick the month.' }
+  const { note, kind, over, first, last, price } = patch
+  if ((first && !isMonth(first)) || (last && !isMonth(last)) || (price && !isMonth(price.month))) return { ok: false, reason: 'Pick the month.' }
   const db = await client()
   const { error } = await db.rpc('mkt_sold_save', {
     p_id: id, p_rev: rev, p_patch: {
-      ...(note !== undefined ? { note: String(note) } : {}), ...(kind ? { kind } : {}), ...(over ? { over } : {}),
+      ...(note !== undefined ? { note: String(note) } : {}), ...(kind ? { kind } : {}), ...(over ? { over, ...(first ? { first: `${first}-01` } : {}) } : {}),
       ...(last !== undefined ? { last: last ? `${last}-01` : null } : {}), ...(price ? { price: { month: `${price.month}-01`, amount: price.amount } } : {}),
     },
   })
@@ -111,16 +111,17 @@ export async function restoreMktSold(id: string): Promise<BillAnswer> {
   return answer(db, [id])
 }
 
-/** Submit bill: these lines' month handed to Finance, each at the amount that stood on the page — another by now, and none is. */
-export async function submitMktBills(month: string, lines: readonly { id: string; amount: number }[]): Promise<BillAnswer> {
+/** Submit bill: these lines' month handed to Finance, each at the amount that stood on the page — another by now, and none is. `bill`: the id the
+ * page gives each one's bill, so that it knows its own from somebody else's; the answer's `bills` are those this call made. */
+export async function submitMktBills(month: string, lines: readonly { id: string; amount: number; bill: string }[]): Promise<BillAnswer> {
   await requireActionOn('/marketing/billing', 'marketing', 'manage')
-  const list = Array.isArray(lines) ? lines.filter(l => isId(l?.id) && Number.isFinite(l.amount)) : []
+  const list = Array.isArray(lines) ? lines.filter(l => isId(l?.id) && isId(l.bill) && Number.isFinite(l.amount)) : []
   if (!isMonth(month) || !list.length || list.length !== lines.length) return { ok: false, reason: 'Pick what to submit.' }
   const db = await client()
   const bills: { id: string; line: string }[] = []
   for (let i = 0; i < list.length; i += MANY) {
     const part = list.slice(i, i + MANY)
-    const { data, error } = await db.rpc('mkt_bill_confirm', { p_month: `${month}-01`, p_projects: part.map(l => l.id), p_seen: Object.fromEntries(part.map(l => [l.id, l.amount])) })
+    const { data, error } = await db.rpc('mkt_bill_confirm', { p_month: `${month}-01`, p_projects: part.map(l => l.id), p_seen: Object.fromEntries(part.map(l => [l.id, { amount: l.amount, bill: l.bill }])) })
     if (error) {
       if (i) revalidatePath(PAGE)
       return refused(db, error, 'It could not be submitted. Please try again.')
