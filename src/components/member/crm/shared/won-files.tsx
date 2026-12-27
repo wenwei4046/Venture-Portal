@@ -19,7 +19,7 @@ function Row({ f }: { f: WonFilePick }) {
   const done = !!f.name;
   const row: CSSProperties = {
     display: "flex", alignItems: "center", gap: "10px", minHeight: "48px", boxSizing: "border-box", padding: "0 14px", borderRadius: "14px",
-    border: `1px ${done ? "solid" : "dashed"} ${done ? "var(--crm-brown)" : "var(--crm-rust)"}`, background: done ? "var(--crm-tint-follow)" : "#fff",
+    border: `1px ${done ? "solid" : "dashed"} ${done ? "var(--crm-brown)" : "var(--crm-rust)"}`, background: done ? "var(--crm-tint-follow)" : "var(--crm-card)",
     color: done ? "var(--crm-brown)" : "var(--crm-rust)", cursor: "pointer", font: "inherit", textAlign: "left", width: "100%",
   };
   return (
@@ -85,11 +85,11 @@ export function InviteAskHost() {
   return createPortal(
     <div onClick={() => a.done(null)} role="dialog" aria-modal="true" aria-label={w.title} data-invite-ask=""
       style={{ position: "fixed", inset: 0, zIndex: 2147480001, boxSizing: "border-box", padding: "24px", background: "rgba(42,22,12,.40)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Inter, -apple-system, 'Segoe UI', sans-serif", animation: "fadeIn 180ms ease-out" }}>
-      <div onClick={e => e.stopPropagation()} style={{ width: "100%", maxWidth: "340px", boxSizing: "border-box", background: "#fff", borderRadius: "24px", padding: "22px 18px 18px", display: "flex", flexDirection: "column", gap: "10px", boxShadow: "0 24px 48px rgba(42,22,12,.24)", animation: "popIn 220ms cubic-bezier(.2,.8,.2,1)" }}>
+      <div onClick={e => e.stopPropagation()} style={{ width: "100%", maxWidth: "340px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px", padding: "22px 18px 18px", display: "flex", flexDirection: "column", gap: "10px", boxShadow: "0 24px 48px rgba(42,22,12,.24)", animation: "popIn 220ms cubic-bezier(.2,.8,.2,1)" }}>
         <strong style={{ fontSize: typePx(19), color: "var(--crm-ink)", letterSpacing: "-.01em" }}>{w.title}</strong>
         <span style={{ fontSize: typePx(14), color: "var(--crm-muted)", lineHeight: 1.45 }}>{a.name ? `${a.name} gets` : "The customer gets"} {w.card} in their chat. {w.hint}</span>
-        <button type="button" onClick={() => a.done(true)} style={{ ...btn, marginTop: "6px", border: 0, background: "var(--crm-rust)", color: "#fff" }}>{w.send}</button>
-        <button type="button" onClick={() => a.done(false)} style={{ ...btn, border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)" }}>{w.skip}</button>
+        <button type="button" onClick={() => a.done(true)} style={{ ...btn, marginTop: "6px", border: 0, background: "var(--crm-rust)", color: "var(--crm-on)" }}>{w.send}</button>
+        <button type="button" onClick={() => a.done(false)} style={{ ...btn, border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-ink)" }}>{w.skip}</button>
       </div>
     </div>,
     document.body,

@@ -47,7 +47,7 @@ export function DeskAdsChart({ v, head = true }: { v: AdsChartBits; head?: boole
   const ticks = v.days.map((d, i) => ({ ...d, i })).filter(d => d.i % every === 0 || d.i === n - 1);
   const lines = v.lines.map(l => { const s = scaled(l.values); return { ...l, s, d: pathOf(s, x, y) }; });
   return (
-    <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: "12px", padding: "12px 16px 10px", marginBottom: "12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-page)" }}>
+    <div data-ir-card="" style={{ flex: "none", display: "flex", flexDirection: "column", gap: "12px", padding: "12px 16px 10px", marginBottom: "12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-page)" }}>
       {head && <FoldHead title="Performance chart" sub={`${v.range}${v.reading ? " · reading Meta's figures…" : ""}`} shut={v.shut} fold={v.fold} />}
       {(!head || !v.shut) && (
         <>
@@ -86,13 +86,13 @@ export function DeskAdsChart({ v, head = true }: { v: AdsChartBits; head?: boole
             </svg>
             {/* Dots are HTML so they stay round on the stretched plot: the hovered day, or the only day. */}
             {lines.flatMap(l => l.s.map((s, i) => (s != null && (i === hover || n === 1) ? (
-              <span key={`${l.key}-${i}`} style={{ position: "absolute", left: `${(x(i) / W) * 100}%`, top: `${y(s)}px`, width: "8px", height: "8px", margin: "-4px 0 0 -4px", borderRadius: "50%", background: l.color, boxShadow: "0 0 0 2px #fff", pointerEvents: "none" }} />
+              <span key={`${l.key}-${i}`} style={{ position: "absolute", left: `${(x(i) / W) * 100}%`, top: `${y(s)}px`, width: "8px", height: "8px", margin: "-4px 0 0 -4px", borderRadius: "50%", background: l.color, boxShadow: "0 0 0 2px var(--crm-card)", pointerEvents: "none" }} />
             ) : null)))}
             <div style={{ position: "relative", height: "14px", marginTop: `-${PAD_B - 8}px` }}>
               {ticks.map(t => <span key={t.iso} style={{ position: "absolute", left: `${(x(t.i) / W) * 100}%`, transform: t.i === 0 ? "none" : t.i === n - 1 ? "translateX(-100%)" : "translateX(-50%)", font: "400 11px Inter, sans-serif", color: "var(--crm-faint)", whiteSpace: "nowrap" }}>{t.label}</span>)}
             </div>
             {hover != null && lines.length > 0 && (
-              <div style={{ position: "absolute", bottom: "100%", marginBottom: "6px", left: `${(x(hover) / W) * 100}%`, transform: x(hover) > W * 0.6 ? "translateX(calc(-100% - 12px))" : "translateX(12px)", background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "10px",
+              <div style={{ position: "absolute", bottom: "100%", marginBottom: "6px", left: `${(x(hover) / W) * 100}%`, transform: x(hover) > W * 0.6 ? "translateX(calc(-100% - 12px))" : "translateX(12px)", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "10px",
                 boxShadow: "0 14px 36px rgba(42,22,12,.18)", padding: "8px 10px", pointerEvents: "none", minWidth: "170px", zIndex: 3 }}>
                 <div style={{ font: "600 12px Inter, sans-serif", color: "var(--crm-ink)", marginBottom: "4px" }}>{v.days[hover]?.label}</div>
                 {lines.map(l => (

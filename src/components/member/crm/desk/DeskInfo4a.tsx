@@ -76,7 +76,7 @@ export function DeskInboxSide4a({ v, value }: { v: InboxSideBits; value: (v: str
   const on = lab ? lab.items.filter(l => l.on) : [];
   return (<>
     {v.ibInfoShut ? <InfoStrip onOpen={v.ibInfoRail.open} /> : (
-      <aside data-customer-info="" style={{ position: "relative", width: `${v.ibInfoW}px`, flex: "none", boxSizing: "border-box", display: "flex", flexDirection: "column", minHeight: 0, borderLeft: "1px solid var(--crm-rule)", background: "#fff" }}>
+      <aside data-customer-info="" style={{ position: "relative", width: `${v.ibInfoW}px`, flex: "none", boxSizing: "border-box", display: "flex", flexDirection: "column", minHeight: 0, borderLeft: "1px solid var(--crm-rule)", background: "var(--crm-card)" }}>
         <div onPointerDown={v.dragInfo as never} onDoubleClick={v.resetInfo} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: 0, bottom: 0, width: "9px", zIndex: 6, cursor: "col-resize", touchAction: "none" }} />
         <button type="button" onClick={v.ibInfoFold} title="Fold Customer info" style={{ ...BTN, height: "65px", flex: "none", display: "flex", alignItems: "center", gap: "12px", padding: "0 20px",
           borderBottom: "1px solid var(--crm-rule)", color: "var(--crm-ink)" }}>
@@ -124,7 +124,7 @@ export function DeskInboxSide4a({ v, value }: { v: InboxSideBits; value: (v: str
       </aside>
     )}
     {!v.ibCpOpen ? <AuditRail n={v.ibHas ? v.ibCp.audit4.length : 0} onOpen={v.ibCpToggle} /> : (
-      <aside data-audit-panel="" style={{ position: "relative", width: `${v.ibCpW ?? 320}px`, flex: "none", boxSizing: "border-box", display: "flex", flexDirection: "column", minHeight: 0, borderLeft: "1px solid var(--crm-rule)", background: "#fff" }}>
+      <aside data-audit-panel="" style={{ position: "relative", width: `${v.ibCpW ?? 320}px`, flex: "none", boxSizing: "border-box", display: "flex", flexDirection: "column", minHeight: 0, borderLeft: "1px solid var(--crm-rule)", background: "var(--crm-card)" }}>
         {v.dragCp && <span onPointerDown={v.dragCp as never} onDoubleClick={v.resetCp} title="Drag to resize" style={{ position: "absolute", top: 0, bottom: 0, left: "-5px", width: "10px", zIndex: 2, cursor: "col-resize", touchAction: "none" }} />}
         <button type="button" onClick={v.ibCpToggle} title="Fold the Audit log" style={{ ...BTN, height: "65px", flex: "none", display: "flex", alignItems: "center", gap: "12px", padding: "0 20px", borderBottom: "1px solid var(--crm-rule)", color: "var(--crm-ink)" }}>
           <span style={{ font: `500 16px ${TIGHT}` }}>Audit log</span>
@@ -148,13 +148,13 @@ export function DeskInfoAudit4a({ items, open: openAt }: { open?: boolean; items
   if (!items) return null; // the prototype harness draws none
   return (
     <div ref={box} data-info-audit="" style={{ border: "1px solid var(--crm-rule)", borderRadius: "16px", overflow: "hidden", flex: "none" }}>
-      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} style={{ ...BTN, width: "100%", height: "46px", display: "flex", alignItems: "center", gap: "8px", padding: "0 14px", background: "#fff", color: "var(--crm-ink)" }}>
+      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} style={{ ...BTN, width: "100%", height: "46px", display: "flex", alignItems: "center", gap: "8px", padding: "0 14px", background: "var(--crm-card)", color: "var(--crm-ink)" }}>
         <span style={{ font: "600 14px Inter, sans-serif" }}>Audit log</span>
         <span style={{ font: "400 12.5px Inter, sans-serif", color: "var(--crm-muted)" }}>{items.length}</span>
         <span style={{ marginLeft: "auto", display: "flex", color: "var(--crm-faint)", transform: open ? "rotate(90deg)" : "none", transition: "transform .15s" }}><Ic name="chevron-right" size={15} /></span>
       </button>
       {open && (
-        <div style={{ padding: "16px 14px 0", borderTop: "1px solid var(--crm-rule)", background: "#fff" }}>
+        <div style={{ padding: "16px 14px 0", borderTop: "1px solid var(--crm-rule)", background: "var(--crm-card)" }}>
           <AuditTimeline lines={items} empty="Nothing recorded yet" />
         </div>
       )}

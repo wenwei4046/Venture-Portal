@@ -41,17 +41,17 @@ export function assignPageVM(ctx: DeskCtx, opItem: string) {
   const reminded = new Set(data.events.filter(e => (e.kind as string) === "reminded" && now.getTime() - new Date(e.at).getTime() < DAY_MS).map(e => e.customerId));
   const opRows = opItem === "Organic Leads" ? organic.map(c => ({
     t: c.name, s: `${c.ad} · ${chName(c.channel)} · ${ago(c.createdAt, now)}`, right: null as string | null, btn: "Send to" as string | null, rc: "var(--crm-ink)",
-    btn2: null as string | null, act2: (e: { stopPropagation(): void }) => e.stopPropagation(), btnBg: ui.sendFor === c.id ? "var(--crm-tint-attention)" : "#fff",
+    btn2: null as string | null, act2: (e: { stopPropagation(): void }) => e.stopPropagation(), btnBg: ui.sendFor === c.id ? "var(--crm-tint-attention)" : "var(--crm-card)",
     act: (e: { stopPropagation(): void }) => { e.stopPropagation(); patch({ sendFor: c.id, stage: "op" }); }, note: null as string | null, noteColor: "var(--crm-brown)", go: false,
-    bg: "#fff", cur: "default", open: () => {},
+    bg: "var(--crm-card)", cur: "default", open: () => {},
   })) : opItem === "Awaiting reply" ? waits.map(c => { const u = urgencyOf(c, now), was = reminded.has(c.id);
     return { t: c.name, s: `${c.ad} · ${c.assignedTo ? ctx.nameOf(c.assignedTo) : "No one yet"}`, right: u.label as string | null, btn: "Assign" as string | null,
       rc: u.level === "overdue" ? "var(--crm-oxblood)" : u.level === "urgent" ? "var(--crm-brown)" : "var(--crm-muted)",
       btn2: (was ? "Reminded" : "Remind") as string | null,
       act2: (e: { stopPropagation(): void }) => { e.stopPropagation(); if (!was) void remind(ctx, c.id); },
-      btnBg: ui.sendFor === c.id ? "var(--crm-tint-attention)" : "#fff",
+      btnBg: ui.sendFor === c.id ? "var(--crm-tint-attention)" : "var(--crm-card)",
       act: (e: { stopPropagation(): void }) => { e.stopPropagation(); patch({ sendFor: c.id, stage: "op" }); }, note: null as string | null, noteColor: "var(--crm-brown)", go: false,
-      bg: "#fff", cur: "pointer", open: () => patch({ awChat: c.id, sendFor: null, stage: "op" }) }; }) : [];
+      bg: "var(--crm-card)", cur: "pointer", open: () => patch({ awChat: c.id, sendFor: null, stage: "op" }) }; }) : [];
 
   // Send to: people by team, in team colours (D1 / C3).
   const sf = ui.sendFor ? data.customers.find(c => c.id === ui.sendFor) : undefined;
@@ -59,7 +59,7 @@ export function assignPageVM(ctx: DeskCtx, opItem: string) {
     ...(ctx.directors.length ? [{ label: DIRECTOR_TEAM.toUpperCase(), color: DIRECTOR_C[0], tint: DIRECTOR_C[1], people: ctx.directors }] : []),
     ...T.map(t => ({ label: t.name.toUpperCase(), color: t.color, tint: t.tint, people: t.all })),
   ].map(g => ({ label: g.label, color: g.color, people: g.people.map((p, i) => ({ name: p.name, ini: initials(p.name), sub: g.label.charAt(0) + g.label.slice(1).toLowerCase(),
-    bg: i === 0 ? g.color : g.tint, fg: i === 0 ? "#fff" : g.color,
+    bg: i === 0 ? g.color : g.tint, fg: i === 0 ? "var(--crm-on)" : g.color,
     pick: () => { if (sf) void sendTo(ctx, sf.id, p.id, opItem === "Awaiting reply" ? "Assigned" : "Sent").then(ok => { if (ok) patch({ sendFor: null, awChat: null }); }); } })) }));
 
   // The Awaiting reply chat (D4): the same chat as Inbox, with Assign to / Customer info / Send reminder.
@@ -118,7 +118,7 @@ export function assignPageVM(ctx: DeskCtx, opItem: string) {
       mode: r ? (r.mode === "even" ? `Evenly · each team 1/${TA.length || 1}` : "By team") : "Not set · evenly by default", cta: r ? "Edit split" : "Set up",
       bd: sel ? "var(--crm-rust)" : "var(--crm-rule)", ring: sel ? "0 0 0 3px var(--crm-tint-attention)" : "none",
       // v2's list row: the split as a bar (faint while on the default), its note, the leads, a flag when something is off.
-      rowBg: sel ? "var(--crm-sel)" : "#fff",
+      rowBg: sel ? "var(--crm-sel)" : "var(--crm-card)",
       segs2: (r && r.mode === "split" ? TA.filter(t => (r.split[t.id] ?? 0) > 0).map(t => ({ color: t.color, pct: r.split[t.id], op: 1, label: t.name.replace(/^Team /, ""), pctS: `${r.split[t.id]}%` }))
         : TA.map(t => ({ color: t.color, pct: Math.round(100 / (TA.length || 1)), op: r ? 1 : 0.4, label: t.name.replace(/^Team /, ""), pctS: `${Math.round(100 / (TA.length || 1))}%` }))),
       splitNote: r ? (r.mode === "even" ? "Evenly · each team an equal share" : "Custom split") : "Evenly by default", noteC: "var(--crm-muted)",
@@ -252,7 +252,7 @@ export function assignPageVM(ctx: DeskCtx, opItem: string) {
   const ticks = (tid: string) => { const r = data.ftRules.find(x => x.tlId === tid), v: Record<string, number[]> = {};
     if (r) for (const id in r.vals) v[id] = [0, 1, 2, 3, 4, 5, 6].map(d => ((r.vals[id]?.[String(d)] ?? 0) > 0 && r.days.includes(d) ? 1 : 0));
     return v; };
-  const dayPills = (arr: number[], color: string, edit: boolean, pid?: string) => DAYS.map((l, i) => ({ l, bg: arr[i] ? color : edit ? "var(--crm-field)" : "var(--crm-field)", fg: arr[i] ? "#fff" : "var(--crm-faint)",
+  const dayPills = (arr: number[], color: string, edit: boolean, pid?: string) => DAYS.map((l, i) => ({ l, bg: arr[i] ? color : edit ? "var(--crm-field)" : "var(--crm-field)", fg: arr[i] ? "var(--crm-on)" : "var(--crm-faint)",
     toggle: edit && pid ? () => set(u => { const d = u.ftDraft ?? { on: true, days: {} }; const a = [...(d.days[pid] ?? [0, 0, 0, 0, 0, 0, 0])]; a[i] = a[i] ? 0 : 1; return { ...u, ftDraft: { ...d, days: { ...d.days, [pid]: a } } }; }) : () => {} }));
   const ftCards = T.map(t => { const v = ticks(t.id), on = Object.values(v).some(a => a.some(Boolean)), sel = ui.ftEdit === t.id;
     return { name: t.name, color: t.color, state: on ? "On" : "Off", stBg: on ? "var(--crm-tint-follow)" : "var(--crm-field)", stFg: on ? "var(--crm-brown)" : "var(--crm-ink-soft)",

@@ -29,7 +29,7 @@
   font-weight: 700;
   letter-spacing: .02em;
 }
-.sdRowOn .sdChip { background: var(--rv-brown); color: var(--rv-white); }
+.sdRowOn .sdChip { background: var(--rv-brown); color: var(--rv-on); }
 .sdText { flex: 1; min-width: 0; }
 .sdName { display: block; font-size: calc(16px * var(--rv-type)); font-weight: 650; }
 .sdMeta { display: block; font-size: calc(12.5px * var(--rv-type)); color: var(--rv-sub); margin-top: 1px; }
@@ -42,7 +42,7 @@
   background: transparent;
   display: grid;
   place-items: center;
-  color: var(--rv-white);
+  color: var(--rv-on);
 }
 .sdRowOn .sdRadio { border: 0; background: var(--rv-accent); }
 .sdTick { opacity: 0; }
@@ -82,10 +82,14 @@
   font-size: calc(14px * var(--rv-type));
   font-weight: 700;
 }
-.bpChipCurrent { background: var(--rv-accent); color: var(--rv-white); }
+.bpChipCurrent { background: var(--rv-accent); color: var(--rv-on); }
 .bpText { flex: 1; min-width: 0; }
 .bpName { display: block; font-size: calc(16px * var(--rv-type)); font-weight: 650; }
 .bpMeta { display: block; font-size: calc(12.5px * var(--rv-type)); color: var(--rv-sub); margin-top: 1px; }
 .bpTag { font-size: calc(12.5px * var(--rv-type)); font-weight: 650; color: var(--rv-green); }
 .bpWarn { margin: 0; font-size: calc(12.5px * var(--rv-type)); line-height: 1.5; color: var(--rv-amber); background: var(--rv-amber-bg); border-radius: 12px; padding: 10px 12px; }
 .bpEmpty { margin: 0; font-size: calc(13px * var(--rv-type)); line-height: 1.5; color: var(--rv-sub); }
+
+/* ── IR'S OWN LOOK (2026-12-27, app/look.ts): light figures, quiet titles, round buttons, cards with no line ── */
+:global([data-rv-look="ir"]) .sdTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .bpTitle { font-weight: 600; letter-spacing: -.02em; }

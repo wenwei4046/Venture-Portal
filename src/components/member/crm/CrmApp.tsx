@@ -57,6 +57,8 @@ import { phonePlaceAfterUpdate, usePhoneUpdate } from "./shared/update-place";
 import { CHAT_LEFT, LEAD_LEFT, navFrameOf, type NavSnap } from "./shared/nav-frame";
 import { useKeepInboxScroll } from "./shared/inbox-scroll";
 import type { CrmViewSwap } from "./shared/view-swap";
+import { useIrSimple } from "./shared/ir-simple";
+import { closedDays } from "./shared/won";
 import { roomUnsaved } from "./panel/vm/rooms";
 
 /** Where a tapped phone notice opens the CRM (2026-10-14, lib/push/notices noticeUrl): a customer's chat, or the notifications. */
@@ -110,6 +112,8 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
   // chats, visits and journey, its ads and its people alone. Kept by the view's brands, not the array the app hands in anew.
   const viewKey = view ? view.join(",") : null;
   const shownAll = useMemo(() => (data ? inView(data, viewKey === null ? null : viewKey ? (viewKey.split(",") as SourceBrand[]) : [], viewSub) : null), [data, viewKey, viewSub]);
+  // IR's Won is counted by the day a deal closed, on the computer and the phone alike (shared/won.ts).
+  const byClose = useIrSimple(), closed = useMemo(() => (byClose && shownAll ? closedDays(shownAll) : undefined), [byClose, shownAll]);
   // Its writes name it too (panel/actions.ts › makePanelActions' `sub`): read when they run, so a switch needs no new actions.
   const subRef = useRef<string | null>(null);
   // Add customer keeps a customer on the view's brand's WhatsApp number (sales/actions.ts › viewAccount).
@@ -414,7 +418,7 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
     // Stanley is LIM YAU WEI — and none drawn with nobody of it (the dealer gives none of its leads there).
     const teams = teamsInView(pdata, wide ? teamsOf(pdata) : teamsOf(pdata).filter(t => mine.has(t.id) || t.people.some(p => p.id === panelFor.id)));
     const pctx: PanelCtx = {
-      data: pdata, me: panelFor, now, live, ui: panelUi, set: setPanelUi, patch: p => setPanelUi(u => ({ ...u, ...p })), act: panelAct, nameOf, teams,
+      data: pdata, closed, me: panelFor, now, live, ui: panelUi, set: setPanelUi, patch: p => setPanelUi(u => ({ ...u, ...p })), act: panelAct, nameOf, teams,
       directors: wide ? shownData.people.filter(p => p.role === "hod" && personInView(shownData, p.id)).sort((a, b) => a.name.localeCompare(b.name)) : [],
       teamOfStaff: id => { const tl = id ? teams.find(t => t.id === id || t.people.some(p => p.id === id)) : undefined; return tl; },
       openCrmOf, viewingAs: panelFor.id !== me.id, viewers: panelFor.id === me.id ? viewerList : [], wideView: panelFor.id !== me.id && wide,
@@ -445,7 +449,7 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
     if (desk && deskApp) {
       const own = panelFor.id === me.id;
       return (
-        <DeskScreens key={panelFor.id} data={pdata} me={panelFor} now={now} live={live} act={panelAct} setData={setDataSafe} teams={teams} directors={pctx.directors}
+        <DeskScreens key={panelFor.id} data={pdata} closed={closed} me={panelFor} now={now} live={live} act={panelAct} setData={setDataSafe} teams={teams} directors={pctx.directors}
           nameOf={nameOf} app={deskApp} exit={onExit} toMine={own && (full || leads) ? pctx.toMyCrm : undefined} problem={problem} actToast={panelUi.toast}
           viewAs={own ? { people: [...switchList, ...viewerList].map(p => ({ id: p.id, name: p.name, title: jobTitle(p) })),
             open: id => { const p = personOf(id, shownData.people) ?? viewerPerson(id); setViewing(id); setTeamAs(p ? id : null); setUi(u => ({ ...initialSalesUi(), toast: u.toast })); } } : undefined}
@@ -480,7 +484,7 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
     .sort((a, b) => lastAt(b) - lastAt(a));
   const patch = (p: Partial<SalesUi>) => setUi(u => ({ ...u, ...p }));
   const ctx: SalesCtx = {
-    data: shownData, me, owner, viewingOther: owner.id !== me.id, now, live, ui, set: setUi, patch, act, refs, slotCounts, mine, recents,
+    data: shownData, closed, me, owner, viewingOther: owner.id !== me.id, now, live, ui, set: setUi, patch, act, refs, slotCounts, mine, recents,
     nameOf,
     embedded: {
       // The Director's own CRM carries Control panel | My CRM.

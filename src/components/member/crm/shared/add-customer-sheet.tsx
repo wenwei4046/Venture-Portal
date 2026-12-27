@@ -23,12 +23,12 @@ export function AddCustomer({ v }: { v: AddCustomerVM | null }) {
   return (
     <>
       <button type="button" onClick={v.openSheet} data-add-customer="" aria-label="Add customer" title="Add customer"
-        style={{ ...BTN, flex: "none", width: "40px", height: "40px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff" }}>
+        style={{ ...BTN, flex: "none", width: "40px", height: "40px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "var(--crm-on)" }}>
         <Ic name="plus" size={20} />
       </button>
       {v.open && (
         <div onClick={v.close} data-add-sheet="" style={{ position: "absolute", inset: 0, zIndex: 8, background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-          <div onClick={e => e.stopPropagation()} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px calc(22px + var(--sheet-safe, 0px))", display: "flex", flexDirection: "column", gap: "14px" }}>
+          <div onClick={e => e.stopPropagation()} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px calc(22px + var(--sheet-safe, 0px))", display: "flex", flexDirection: "column", gap: "14px" }}>
             <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }} />
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
               <h2 style={{ margin: 0, fontSize: typePx(20), fontWeight: 700, letterSpacing: "-.02em" }}>Add customer</h2>
@@ -51,7 +51,7 @@ export function AddCustomer({ v }: { v: AddCustomerVM | null }) {
                     const on = v.source.trim().toLowerCase() === s.toLowerCase();
                     return (
                       <button key={s} type="button" onClick={() => v.setSource(on ? "" : s)} data-source-chip=""
-                        style={{ ...BTN, height: "30px", padding: "0 12px", borderRadius: "15px", border: `1px solid ${on ? "var(--crm-brown)" : "var(--crm-rule)"}`, background: on ? "var(--crm-tint-follow)" : "#fff", fontSize: typePx(13), fontWeight: 600, color: "var(--crm-ink)" }}>
+                        style={{ ...BTN, height: "30px", padding: "0 12px", borderRadius: "15px", border: `1px solid ${on ? "var(--crm-brown)" : "var(--crm-rule)"}`, background: on ? "var(--crm-tint-follow)" : "var(--crm-card)", fontSize: typePx(13), fontWeight: 600, color: "var(--crm-ink)" }}>
                         {s}
                       </button>
                     );
@@ -66,7 +66,7 @@ export function AddCustomer({ v }: { v: AddCustomerVM | null }) {
               <div role="radiogroup" aria-label="Status" style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                 {v.statuses.map(x => (
                   <button key={x.value} type="button" role="radio" aria-checked={x.on} onClick={x.pick} disabled={v.locked && !x.on} data-add-status={x.value}
-                    style={{ ...BTN, height: "34px", padding: "0 14px", borderRadius: "17px", border: `1px solid ${x.on ? "var(--crm-brown)" : "var(--crm-rule)"}`, background: x.on ? "var(--crm-tint-follow)" : "#fff", fontSize: typePx(14), fontWeight: 600, color: "var(--crm-ink)" }}>
+                    style={{ ...BTN, height: "34px", padding: "0 14px", borderRadius: "17px", border: `1px solid ${x.on ? "var(--crm-brown)" : "var(--crm-rule)"}`, background: x.on ? "var(--crm-tint-follow)" : "var(--crm-card)", fontSize: typePx(14), fontWeight: 600, color: "var(--crm-ink)" }}>
                     {x.label}
                   </button>
                 ))}
@@ -78,7 +78,7 @@ export function AddCustomer({ v }: { v: AddCustomerVM | null }) {
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                   {v.lostReasons.map(x => (
                     <button key={x.value} type="button" onClick={x.pick} data-lost-reason={x.value}
-                      style={{ ...BTN, height: "34px", padding: "0 14px", borderRadius: "17px", border: `1px solid ${x.on ? "var(--crm-brown)" : "var(--crm-rule)"}`, background: x.on ? "var(--crm-tint-follow)" : "#fff", fontSize: typePx(14), fontWeight: 600, color: "var(--crm-ink)" }}>
+                      style={{ ...BTN, height: "34px", padding: "0 14px", borderRadius: "17px", border: `1px solid ${x.on ? "var(--crm-brown)" : "var(--crm-rule)"}`, background: x.on ? "var(--crm-tint-follow)" : "var(--crm-card)", fontSize: typePx(14), fontWeight: 600, color: "var(--crm-ink)" }}>
                       {x.label}
                     </button>
                   ))}
@@ -91,7 +91,7 @@ export function AddCustomer({ v }: { v: AddCustomerVM | null }) {
             {v.won && <WonFiles v={v.files} />}
             {!!v.note && <span style={{ fontSize: typePx(13), color: "var(--crm-oxblood)" }}>{v.note}</span>}
             <button type="button" onClick={() => void v.save()} disabled={!ok} data-add-save=""
-              style={{ ...BTN, height: "50px", borderRadius: "25px", background: ok ? "var(--crm-rust)" : "var(--crm-line)", color: "#fff", fontSize: typePx(16), fontWeight: 650 }}>
+              style={{ ...BTN, height: "50px", borderRadius: "25px", background: ok ? "var(--crm-rust)" : "var(--crm-line)", color: "var(--crm-on)", fontSize: typePx(16), fontWeight: 650 }}>
               {v.go}
             </button>
             {!!v.problem && !v.busy && <span style={{ alignSelf: "center", marginTop: "-6px", fontSize: typePx(12), color: "var(--crm-muted)" }}>{v.problem}</span>}

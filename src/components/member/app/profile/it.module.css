@@ -120,7 +120,7 @@
   border-radius: 12px;
   border: 0;
   background: var(--rv-accent);
-  color: var(--rv-white);
+  color: var(--rv-on);
   font-size: calc(14.5px * var(--rv-type));
   font-weight: 600;
 }

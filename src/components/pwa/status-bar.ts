@@ -63,6 +63,11 @@ export function holdStatusBar(color: string): () => void {
   }
 }
 
+/** Reads the colour asked again — the page's own colours changed under it (IR's light and dark, member/app/look.ts). */
+export function repaintStatusBar() {
+  if (painted) write(holds.length ? holds[holds.length - 1].color : screen)
+}
+
 /** Writes the bar's colour (`null`: the page's own back); false when there was nothing to write it with. */
 function write(color: string | null): boolean {
   if (typeof document === 'undefined') return false

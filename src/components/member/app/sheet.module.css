@@ -63,3 +63,6 @@
   .layer.peek { pointer-events: none; }
   .peek .panelOpen { pointer-events: auto; }
 }
+
+/* …in glass (2026-12-27): see-through cards over the page's light; only what floats is blurred. */
+:global([data-rv-look="ir"]) .panelOpen { background: var(--rv-glass-sheet); box-shadow: var(--rv-glass-lift); -webkit-backdrop-filter: var(--rv-glass-blur); backdrop-filter: var(--rv-glass-blur); }

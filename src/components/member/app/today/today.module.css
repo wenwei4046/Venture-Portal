@@ -103,13 +103,13 @@
 .boardRank { display: flex; align-items: flex-start; line-height: 1; }
 .boardNum { font-family: var(--font-display-rv); font-size: calc(32px * var(--rv-type)); font-weight: 800; letter-spacing: -.05em; }
 .boardSuf { font-size: calc(13px * var(--rv-type)); font-weight: 700; margin: 3px 0 0 1px; }
-.board_sales { background: var(--rv-brown); color: var(--rv-white); }
+.board_sales { background: var(--rv-brown); color: var(--rv-on); }
 .board_sales .boardSuf { color: var(--rv-blush); }
 .board_margin { background: var(--rv-gold); color: var(--rv-ink); }
 .board_margin .boardSuf { color: var(--rv-gold-sub); }
-.board_kpi { background: var(--rv-green); color: var(--rv-white); }
+.board_kpi { background: var(--rv-green); color: var(--rv-on); }
 .board_kpi .boardSuf { color: var(--rv-green-pale); }
-.board_champ { background: var(--rv-accent); color: var(--rv-white); }
+.board_champ { background: var(--rv-accent); color: var(--rv-on); }
 .board_champ .boardSuf { color: var(--rv-orange-bg); }
 
 /* Still on its way (2026-10-08): a soft bar where the figure goes. A zero or a dash while loading read
@@ -150,3 +150,25 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ── IR'S OWN LOOK (2026-12-27, app/look.ts): light figures, quiet titles, round buttons, cards with no line ── */
+:global([data-rv-look="ir"]) .hello { font-weight: 600; letter-spacing: -.02em; font-size: calc(24px * var(--rv-type)); }
+:global([data-rv-look="ir"]) .heroCur { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .heroNum { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .metricValue { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .sectTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .boardNum { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .boardLeaderName { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .heroNum { font-size: calc(58px * var(--rv-type)); }
+:global([data-rv-look="ir"]) .heroCur { color: var(--rv-accent); font-weight: 500; font-size: calc(22px * var(--rv-type)); }
+:global([data-rv-look="ir"]) .heroAmount { margin-top: 0; }
+:global([data-rv-look="ir"]) .heroMetrics { border: 0; border-radius: 22px; background: var(--rv-white); padding: 6px 0; }
+:global([data-rv-look="ir"]) .metric { padding: 10px 14px; }
+:global([data-rv-look="ir"]) .week { background: var(--rv-white); border-radius: 22px; }
+:global([data-rv-look="ir"]) .board { height: 100px; padding: 14px 16px; border-radius: 22px; background: var(--rv-white); color: var(--rv-ink); }
+:global([data-rv-look="ir"]) .boardLabel { color: var(--rv-sub); font-weight: 500; }
+:global([data-rv-look="ir"]) .board .boardSuf { color: var(--rv-accent); }
+:global([data-rv-look="ir"]) .skel { background-image: linear-gradient(90deg, var(--rv-sand) 25%, var(--rv-line) 50%, var(--rv-sand) 75%); }
+
+/* …in glass (2026-12-27): see-through cards over the page's light; only what floats is blurred. */
+:global([data-rv-look="ir"]) .heroMetrics, :global([data-rv-look="ir"]) .week, :global([data-rv-look="ir"]) .board { background: var(--rv-glass-card); box-shadow: var(--rv-glass-edge); }

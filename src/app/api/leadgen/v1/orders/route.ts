@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminClient } from '@/lib/supabase/admin'
-import { providedSecret } from '@/lib/erp-sync/auth'
-import { keyMatchesHash } from '@/lib/pos-sync/stories'
 import { officeToday } from '@/lib/office-time'
 import { fetchAllRowsParallel, fetchByKeys } from '@/lib/paginate'
+import { feedKeyRefusal } from '@/lib/leadgen-feed/key'
 import {
-  LEADGEN_COMPANY, LEADGEN_FEED_KEY_SHA256, LEADGEN_HIDDEN_STATUSES, ORDER_COLUMNS, PRODUCT_COLUMNS,
+  LEADGEN_COMPANY, LEADGEN_HIDDEN_STATUSES, ORDER_COLUMNS, PRODUCT_COLUMNS,
   feedOrders, firstDay, lineCodes, type ModelRow, type OrderRow, type ProductRow,
 } from '@/lib/leadgen-feed/orders'
 
@@ -28,8 +27,8 @@ export const maxDuration = 60
 const headers = { 'Cache-Control': 'no-store' }
 
 export async function GET(request: Request) {
-  if (!/^[0-9a-f]{64}$/.test(LEADGEN_FEED_KEY_SHA256)) return NextResponse.json({ error: 'leadgen feed not configured' }, { status: 503, headers })
-  if (!keyMatchesHash(providedSecret(request.headers), LEADGEN_FEED_KEY_SHA256)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers })
+  const refused = feedKeyRefusal(request.headers)
+  if (refused) return NextResponse.json({ error: refused.error }, { status: refused.status, headers })
 
   const day = firstDay(new URL(request.url).searchParams.get('from'), officeToday())
   if (!day.ok) return NextResponse.json({ ok: false, error: day.error }, { status: 422, headers })
