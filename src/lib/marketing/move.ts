@@ -3,7 +3,6 @@
 // (mig 20261224180000 › mkt_stage_move). Pure.
 
 import { addDays, isSeries, mondayOf, shortDay, weekdayOf, type MktBoard } from './board'
-import type { CalEvent } from './calendar'
 
 /** A card one may lift: today or later, and never before the stage in front of it is due. */
 export interface Movable { from: string; before: string | null }
@@ -27,13 +26,14 @@ export function movableOf(board: MktBoard, may: { manage: boolean; edit: boolean
   return out
 }
 
-/** The day a place stands for: a day itself; a week, the same day of that week — this week's, never before today. */
-export function dayAt(place: { day?: string; week?: string }, was: string, today: string): string | null {
-  if (place.day) return place.day
-  if (!place.week) return null
-  if (place.week === mondayOf(was)) return was
-  const d = addDays(place.week, weekdayOf(was))
-  return d < today && mondayOf(today) === place.week ? today : d
+/** The day a card let go on a week (its Monday) is taken to: where it stands already, that day; else the weekday it is due on, not the
+ * one late work stands on. This week's is never before today. Nobody said which day: never a weekend — Friday in its place, and none
+ * in a week with nothing else left. */
+export function dayInWeek(week: string, card: { on: string; due: string }, today: string): string | null {
+  if (week === mondayOf(card.on)) return card.on
+  const day = addDays(week, Math.min(weekdayOf(card.due), 4))
+  if (day >= today || week !== mondayOf(today)) return day
+  return weekdayOf(today) > 4 ? null : today
 }
 
 /** Why it may not land there, or null when it may. */
@@ -41,14 +41,6 @@ export function refusal(m: Movable, day: string, today: string): string | null {
   if (day < today) return 'Pick today or a later day'
   if (day < m.from) return `${m.before ?? 'The stage before'} comes first, and is due ${shortDay(m.from)}`
   return null
-}
-
-/** The cards with the ones just dropped on their new days, while the save is on its way. */
-export function withMoves(events: CalEvent[], moved: Readonly<Record<string, string>>): CalEvent[] {
-  if (!Object.keys(moved).length) return events
-  return events
-    .map(e => (moved[e.id] && moved[e.id] !== e.day ? { ...e, day: moved[e.id], tone: e.tone === 'red' ? 'waiting' as const : e.tone } : e))
-    .sort((a, b) => a.day.localeCompare(b.day))
 }
 
 export const movedWords = (name: string, day: string, later: number) =>

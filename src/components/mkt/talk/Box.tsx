@@ -230,8 +230,8 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
       const el = e.target instanceof Element ? e.target : null
       if (!el || box.current?.contains(el) || el.closest('[data-drop]') || el.closest<HTMLElement>('[data-talk], [data-talk-all]')?.dataset.of === uid) return
       show(null)
-      if (!listed || !el.closest('[data-row]')) return
-      // In a list that press was to close it: the row it is on opens nothing.
+      if (!listed || !el.closest('[data-row], [data-day]')) return
+      // In a list that press was to close it: the row it is on, or the day of a month, opens nothing.
       const stop = (c: Event) => { c.preventDefault(); c.stopPropagation() }
       document.addEventListener('click', stop, { capture: true, once: true })
       window.setTimeout(() => document.removeEventListener('click', stop, true), 500)

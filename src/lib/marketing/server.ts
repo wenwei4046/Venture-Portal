@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import { bookFromRow, type Book } from './bill-book'
 import { clientBillFromRow, type ClientBill } from './billing'
 import { boardFromRow, type MktBoard } from './board'
+import { calendarFromRow, NO_CALENDAR, type CalendarRead } from './cal-days'
 import { campaignFromDoc, campaignsFromRow, campKitFromRow, type CampDoc, type CampKit, type CampRow } from './campaigns'
 import { chatListFromRow, type ChatList } from './chat'
 import { adsPageFromRow, type AdsPage } from './ads'
@@ -273,6 +274,16 @@ export async function readCampaigns(range: { from?: string; until?: string } = {
   if (error?.code === 'PGRST202') return { today: '', rows: [] }
   if (error) throw new Error(error.message)
   return campaignsFromRow(data)
+}
+
+/** What falls on a day beside the tasks and the campaigns (2026-12-27, mig 20261227055000): the dates the minutes set, the
+ * holidays, the companies' key dates. Nothing while the database has not the function yet. */
+export async function readCalendar(range: { from: string; to: string }): Promise<CalendarRead> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_calendar', { p_from: range.from, p_to: range.to })
+  if (error?.code === 'PGRST202') return NO_CALENDAR
+  if (error) throw new Error(error.message)
+  return calendarFromRow(data)
 }
 
 /** One campaign, whole, by its ID or its database id; null when none. */

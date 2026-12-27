@@ -50,8 +50,8 @@ export const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marke
   '20261220180000_marketing_general_questions.sql', '20261220200000_marketing_canvas_blocks.sql', '20261220240000_marketing_contents.sql',
   '20261224100000_marketing_task_from_template.sql', '20261224170000_marketing_buddies.sql', '20261224180000_marketing_stage_move.sql',
   '20261224190000_marketing_content_trail.sql', '20261227010000_marketing_accept_start.sql', '20261227020000_marketing_my_space.sql', '20261227030000_marketing_new_task.sql',
-  '20261227050000_marketing_campaign_records.sql', '20261227080000_marketing_tracking_figures.sql', '20261227090000_marketing_library_folders.sql',
-  '20261227040000_marketing_comments.sql',
+  '20261227050000_marketing_campaign_records.sql', '20261227055000_marketing_calendar_v2.sql', '20261227080000_marketing_tracking_figures.sql',
+  '20261227090000_marketing_library_folders.sql', '20261227040000_marketing_comments.sql',
   '20261227120000_marketing_performance.sql', '20261227100000_marketing_sold_lines.sql']
 
 /** Finance's side as production keeps it (2026-12-27), as far as Marketing's billing touches it: its chart, its invoices with their lines, a month

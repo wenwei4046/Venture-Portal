@@ -1,5 +1,6 @@
 import 'server-only'
 import { fetchAllRows, fetchByKeys } from '@/lib/paginate'
+import type { PaymentRequest } from '@/lib/payment-requests/model'
 import { shown, type SensitiveHolder } from '@/lib/sensitive'
 
 // The way to the columns lib/private-columns.ts lists (2026-10-09, PR4): the
@@ -94,4 +95,17 @@ export function withLineAccounts<T extends { id: string }>(
   accounts: ReadonlyMap<string, string | null>,
 ): Array<T & { bank_account_no: string | null }> {
   return rows.map(r => ({ ...r, bank_account_no: accounts.get(r.id) ?? null }))
+}
+
+/**
+ * Payment requests as Marketing's Claim page carries them (2026-12-27): an account whole only where the viewer typed it
+ * themself — their own payment, offered to them again, or their own claim into another account. A salary account, and
+ * anybody else's request, is its last four, whatever ticks they hold: Finance reads the number on its own pages.
+ */
+export function claimAccounts(rows: readonly PaymentRequest[]): PaymentRequest[] {
+  return rows.map(r => {
+    const typed = r.mine && !(r.kind === 'claim' && r.payToSalary)
+    const no = (r.payeeAccount ?? '').replace(/[^0-9A-Za-z]/g, '')
+    return typed || !no ? r : { ...r, payeeAccount: `•••• ${no.slice(-4)}` }
+  })
 }

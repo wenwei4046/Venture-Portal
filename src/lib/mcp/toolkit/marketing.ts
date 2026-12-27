@@ -1,4 +1,5 @@
 import type { MktBoard, MktPerson, MktSub } from '@/lib/marketing/board'
+import type { CalEvent } from '@/lib/marketing/calendar'
 import type { MinutesField } from '@/lib/marketing/minutes'
 import type { MarketingLedger } from '@/lib/marketing/pool-ledger'
 import type { MinutesDoc, ProductProjectPage } from '@/lib/marketing/project'
@@ -298,6 +299,8 @@ const TASK_STATES = {
 const LIST_OF = { running: 'mine', given_out: 'assigned', waiting_on_others: 'pending' } as const
 
 const CALENDAR_KINDS = { stages: 'due', posts: 'post', shoots_and_meetings: 'meet', ads_and_reports: 'ads' } as const
+/** What stands on a day of the calendar, as the answer says it. */
+type OnDay = Pick<CalEvent, 'kind' | 'day' | 'title' | 'line2' | 'trackId' | 'sub' | 'people' | 'who' | 'label' | 'tone' | 'kindLabel' | 'postLink'>
 
 /** My Space's seven lanes as its page draws them (lib/marketing/space-lanes.ts): what each task needs, who has it. */
 async function lanesOfSpace(tasks: readonly SpaceTask[], me: string, board: MktBoard, month: string | undefined, now: Date) {
@@ -380,8 +383,8 @@ const WORK: readonly PortalTool[] = [
     name: 'marketing_calendar',
     title: 'Calendar',
     area: 'Marketing',
-    about: 'What is on Marketing\'s calendar between two days, day by day: stage due dates, the runs a recurring task will open, posts, shoot days, meetings, ads going live or ending and Ads report days — each with whose it is and whether it is done or overdue.',
-    also: 'schedule deadlines due this week next week post day posting shoot meeting event holiday',
+    about: 'What is on Marketing\'s calendar between two days, day by day: stages and sub-tasks due, the runs of a recurring task still to come, posts, shoot days, meetings and the dates their minutes set, ads going live or ending and Ads report days — each with whose it is and whether it is done or overdue — and the campaigns running then, the public holidays and the companies\' key dates.',
+    also: 'schedule deadlines due this week next week post day posting shoot meeting event holiday key date campaign running',
     pages: ['/marketing/calendar'],
     may: reads,
     input: {
@@ -394,33 +397,58 @@ const WORK: readonly PortalTool[] = [
       search: text('Words in the task, its stage or its Track ID.'),
     },
     async run(a, ctx) {
-      const [{ readBoard }, { ALL_LAYERS, calendarEvents, passes }, { addDays, addMonths, daysBetween }] = await Promise.all([server(), import('@/lib/marketing/calendar'), import('@/lib/marketing/board')])
+      const [{ readBoard, readCalendar, readCampaigns, readMinutesList }, { ALL_LAYERS, calendarEvents, passes }, { addDays, addMonths, daysBetween, shortDay }, { namedDays }, { subtaskStand }] = await Promise.all([
+        server(), import('@/lib/marketing/calendar'), import('@/lib/marketing/board'), import('@/lib/marketing/cal-days'), import('@/lib/marketing/stand'),
+      ])
       const from = a.from ?? `${(a.to ?? ctx.today).slice(0, 7)}-01`
       const to = a.to ?? addDays(addMonths(from, 1), -1)
       if (from > to) throw new ToolProblem('from is after to.')
       if (daysBetween(from, to) > 400) throw new ToolProblem('The calendar answers 400 days at a time. Ask for a shorter period.')
-      const board = await readBoard({ from, to })
+      const [board, beside, minutes, camps] = await Promise.all([readBoard({ from, to }), readCalendar({ from, to }), readMinutesList(), readCampaigns({ from, until: to })])
       const person = a.person ? personOf(board, a.person) : null
       const sub = a.subsidiary ? subOf(board, a.subsidiary) : null
+      const now = new Date()
+      const task = new Map(board.projects.filter(p => p.status !== 'cancelled').map(p => [p.id, p]))
+      const whose = (id: string | null) => board.subs.find(s => s.id === id) ?? null
+      const all: OnDay[] = [
+        // A run to come stands on the day it is due, as on the page.
+        ...calendarEvents(board).map((e): OnDay => (e.due ? { ...e, day: e.due, line2: `${e.line2.replace(' opens', '')} · opens ${shortDay(e.day)}` } : e)),
+        ...board.subtasks.flatMap((t): OnDay[] => {
+          const of = task.get(t.project)
+          if (!of || !t.dueOn) return []
+          const stand = subtaskStand(t, now)
+          return [{
+            kind: 'due', day: t.dueOn, title: t.title, line2: `Sub-task of ${of.title}`, trackId: t.code, sub: whose(of.sub), people: [t.assignee], who: '',
+            label: standWords(stand), tone: t.status === 'approved' ? 'done' : stand.late ? 'red' : 'waiting', kindLabel: 'Sub-task',
+          }]
+        }),
+        ...beside.dates.flatMap((d): OnDay[] => minutes.rows.filter(m => m.id === d.id).map(m => (
+          { kind: 'meet', day: d.day, title: m.title, line2: d.name, trackId: m.code, sub: whose(m.sub), people: d.people, who: '', label: '', tone: 'meet', kindLabel: 'Meeting minutes' }))),
+      ]
       const layers = a.kind === 'all' ? ALL_LAYERS : { post: false, due: false, meet: false, ads: false, [CALENDAR_KINDS[a.kind]]: true }
-      const dates = calendarEvents(board).filter(e => e.day >= from && e.day <= to && passes(e, { layers, subs: sub ? [sub.id] : [], who: person?.id ?? null })
-        && finds(a.search, e.title, e.line2, e.trackId, e.who, e.sub?.name))
-      const holidays = board.holidays.filter(h => h.day >= from && h.day <= to)
+      const dates = all.filter(e => e.day >= from && e.day <= to && passes(e, { layers, subs: sub ? [sub.id] : [], who: person?.id ?? null })
+        && finds(a.search, e.title, e.line2, e.trackId, e.who, e.sub?.name)).sort((x, y) => x.day.localeCompare(y.day))
+      const running = a.kind === 'all' ? camps.rows.filter(c => (!sub || c.co.code === sub.code) && finds(a.search, c.name, c.code, c.co.name)) : []
+      const named = namedDays(beside, board.subs, from, to).filter(d => !d.co || !sub || d.co.code === sub.code)
       const nameOf = nameIn(board.team)
       return {
         from, to, ...said({ person: person?.full, subsidiary: sub?.name }),
         counts: { dates: dates.length, done: dates.filter(e => e.tone === 'done').length, overdue: dates.filter(e => e.tone === 'red').length },
-        ...(holidays.length ? { public_holidays: holidays } : {}),
+        ...said({
+          campaigns: running.map(c => ({ id: c.code, campaign: c.name, subsidiary: c.co.name, from: c.from, until: c.until })),
+          public_holidays: named.filter(d => !d.co).map(({ day, name }) => ({ day, name })),
+          key_dates: named.flatMap(({ day, name, co }) => (co ? [{ day, name, subsidiary: co.name }] : [])),
+        }),
         rows: dates.filter(e => !a.open_only || e.tone !== 'done').map(e => said({
-          day: e.day, task: e.title, what: e.line2, kind: e.kindLabel, subsidiary: e.sub?.name, who: e.people.map(nameOf).join(', '), status: e.label.replace(` · ${e.who}`, ''), track_id: e.trackId, post_link: e.postLink,
+          day: e.day, task: e.title, what: e.line2, kind: e.kindLabel, subsidiary: e.sub?.name, who: e.people.map(nameOf).join(', '), status: e.who ? e.label.replace(` · ${e.who}`, '') : e.label, track_id: e.trackId, post_link: e.postLink,
         })),
-        ...onPortal(ctx, '/marketing/calendar', { d: from, view: 'list', who: person?.id }),
+        ...onPortal(ctx, '/marketing/calendar', { d: from, view: 'days', who: person?.id }),
       }
     },
   }),
   tool({
     name: 'marketing_month',
-    title: 'Calendar · Dashboard & Workload',
+    title: 'The month\'s posts and workload',
     area: 'Marketing',
     about: 'Marketing\'s month at a glance: how many of this month\'s posts are out, what needs attention and why, and the workload — the working days a month\'s stages take, week by week, by person and by kind of work, against the days those people have.',
     also: 'workload capacity overloaded busy busiest who is overloaded posts progress needs attention at risk',
@@ -452,7 +480,7 @@ const WORK: readonly PortalTool[] = [
           })),
           by_kind_of_work: load.kinds.filter(k => k.total.days).map(k => ({ kind: k.name, days: k.total.days, stages: k.total.tasks, share_percent: k.share })),
         },
-        ...onPortal(ctx, '/marketing/calendar', { d: first, view: 'workload' }),
+        ...onPortal(ctx, '/marketing/calendar', { d: first, view: 'full' }),
       }
     },
   }),

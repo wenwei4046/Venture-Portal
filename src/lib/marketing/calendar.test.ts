@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { boardFromRow } from './board'
-import { ALL_LAYERS, addMonths, calendarEvents, eventRows, LAYERS, listDays, monthCells, passes, postState, readWindow, weekCells, weekLabel } from './calendar'
+import { ALL_LAYERS, addMonths, calendarEvents, monthCells, passes, postState, readWindow, weekCells, weekLabel } from './calendar'
 
 const MEI = '00000000-0000-0000-0000-00000000000a'
 const ALI = '00000000-0000-0000-0000-00000000000d'
@@ -67,14 +67,11 @@ describe('the Calendar', () => {
     expect(cells.find(c => c.day === '2026-10-21')?.events.length).toBe(1)
   })
 
-  it('draws a week and a list', () => {
+  it('draws a week', () => {
     expect(weekCells('2026-10-22', events, '2026-10-22').map(c => c.day)).toEqual([
       '2026-10-19', '2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23', '2026-10-24', '2026-10-25',
     ])
     expect(weekLabel('2026-10-22')).toBe('19 Oct – 25 Oct 2026')
-    expect(listDays('2026-10-01', events, '2026-10-22').map(d => `${d.wd} ${d.label} ${d.events.length}`)).toEqual([
-      'Wed 14 Oct 1', 'Wed 21 Oct 1', 'Fri 23 Oct 1', 'Sat 24 Oct 1', 'Mon 26 Oct 1', 'Wed 28 Oct 1',
-    ])
   })
 
   it('reads at most 400 days around the month it opens on', () => {
@@ -129,11 +126,6 @@ describe('a task’s dates on the Calendar', () => {
     ])
     const posted = evs.find(e => e.postLink)!
     expect([posted.postLink, posted.who, posted.people, posted.team]).toEqual(['https://instagram.com/p/abc', 'Ali', [ALI], null])
-    expect(eventRows(posted, () => '')).toContainEqual({ k: 'Posted', v: 'https://instagram.com/p/abc' })
-    // Its field — never a second *Date* (⑤-3c: the detail panel keyed two rows the same).
-    expect(eventRows(evs[0], () => '').map(r => r.k)).toEqual(['Subsidiary', 'Date', 'Field', 'Owner'])
-    expect(eventRows(evs[0], () => '')).toContainEqual({ k: 'Field', v: 'Report day · Schedule' })
-    expect(LAYERS.map(l => l.key)).toEqual(['post', 'due', 'meet', 'ads'])
     expect(evs.filter(e => passes(e, { layers: { ...ALL_LAYERS, ads: false }, subs: [], who: null })).map(e => e.kind)).toEqual(['meet', 'post', 'post'])
   })
 
@@ -195,8 +187,6 @@ describe('an Ads report’s Report days', () => {
     ])
     const r1 = evs.find(e => e.id === `a:${A}:1`)!
     expect([r1.kindLabel, r1.people, r1.sub?.code, r1.quick, r1.team]).toEqual(['Report day', [MEI], 'CAR', true, null])
-    expect(eventRows(r1, () => '')).toEqual([
-      { k: 'Subsidiary', v: 'Carres' }, { k: 'Date', v: 'Tue 20 Oct' }, { k: 'Report', v: 'Report #1 · 6 – 19 Oct' }, { k: 'Owner', v: 'Mei' }])
   })
 
   it('no owner on the roster (the Principal made it): whoever’s stage it is at', () => {

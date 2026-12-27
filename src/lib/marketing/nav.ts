@@ -96,8 +96,9 @@ export function mktOwnPage(pathname: string): boolean {
 }
 
 /** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. My Space is
- * asked by its whole address: every other page's begins with it. */
-const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/library', '/marketing/tracking', '/marketing/performance', '/marketing/new', '/marketing/workflows', '/marketing/products', '/marketing/billing']
+ * asked by its whole address: every other page's begins with it. Claim is every view's page and has that face in Marketing's
+ * alone, whose shell is the only one to ask about it here. */
+const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/calendar', '/marketing/library', '/marketing/tracking', '/marketing/performance', '/marketing/new', '/marketing/workflows', '/marketing/products', '/marketing/billing', '/claims']
 export const mktFramedPage = (pathname: string) => bare(pathname) === '/marketing' || FRAMED.some(p => under(bare(pathname), p))
 /** The windows something new is made in, by their address: over the Work List. */
 export const mktNewPage = (pathname: string) => ['/marketing/new', '/marketing/campaigns/new'].includes(bare(pathname))
