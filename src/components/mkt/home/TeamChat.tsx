@@ -5,14 +5,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { useEscape } from '@/components/hrv/overlay'
 import { fileRoute } from '@/lib/storage/browser'
 import { faceAt, reelOf, sheetOf } from '@/lib/marketing/buddy/figure'
-import { spoken } from '@/lib/marketing/buddy/data'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
 import { CHAT_MAX, LOBBY, chatTime, isNote, peersInOrder, saidOn, type ChatMessage } from '@/lib/marketing/chat'
 import { STICKERS, type Sticker } from '@/lib/marketing/home/catalogue'
 import type { HomeOf } from '@/lib/marketing/home/room'
 import { stillPic } from '@/lib/marketing/home/view'
 import { ONE_OF } from '@/lib/marketing/home/words'
-import { personHue } from '@/lib/marketing/shell'
+import { calledName, personHue } from '@/lib/marketing/shell'
 import { Face, useDrop, type DropItem } from '../frame/Drop'
 import { Icon } from '../frame/icons'
 import f from '../frame/frame.module.css'
@@ -54,7 +53,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
   const [sticks, setSticks] = useState(false)
   useEscape(sticks, () => setSticks(false))
   const lines = useRef<HTMLDivElement>(null)
-  const title = peer?.first ? spoken(peer.first) : 'Team chat'
+  const title = peer?.first ? calledName(peer.first) : 'Team chat'
   const all = thread?.messages ?? []
   const lobby = to === LOBBY
 
@@ -80,7 +79,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
   const others: DropItem[] = me ? [
     { name: 'Team chat', v: LOBBY, note: list.lobby.unread && !lobby ? 'New' : undefined },
     ...peersInOrder(list.dms).map((d, i): DropItem => {
-      const name = spoken(d.first)
+      const name = calledName(d.first)
       return { name, v: d.staff, face: { letter: [...name][0] ?? '?', hue: personHue(d.staff) }, note: d.unread ? 'New' : d.last ? chatTime(d.last.at) : undefined, gap: !i, words: d.title ?? '' }
     }),
   ] : []
@@ -91,7 +90,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
   const line = (m: ChatMessage, i: number) => {
     const mine = m.from === me
     const p = person(m.from)
-    const name = p?.first ?? (spoken(m.first) || 'Someone')
+    const name = p?.first ?? (calledName(m.first) || 'Someone')
     const x = m.extra
     if (isNote(m) && (x?.kind === 'fed' || x?.kind === 'liked')) {
       const them = x.staff === me ? 'your' : `${person(x.staff)?.first ?? 'somebody'}’s`
@@ -110,7 +109,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
             <img src={fileRoute('marketing', x.path)} alt="" loading="lazy" draggable={false} />
           </button>
         ) : m.body ? <p>{m.body}</p> : null}
-        {m.project ? <Link className={s.task} href={`/marketing/projects/${encodeURIComponent(m.project.track || m.project.id)}`}><small>{m.project.track}</small><span>{m.project.title}</span></Link> : null}
+        {m.project ? <Link className={s.task} href={`/marketing/projects/${encodeURIComponent(m.project.track || m.project.id)}`} prefetch={false}><small>{m.project.track}</small><span>{m.project.title}</span></Link> : null}
         <time dateTime={m.at}>{chatTime(m.at)}</time>
       </div>
     )

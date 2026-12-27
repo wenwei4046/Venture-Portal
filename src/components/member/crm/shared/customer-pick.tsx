@@ -53,13 +53,13 @@ export function CustomerPickHost() {
   return createPortal(
     <div onClick={close} role="dialog" aria-modal="true" aria-label={s.title ?? "Book appt"} data-customer-pick=""
       style={{ position: "fixed", inset: 0, zIndex: 2147480000, background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center", fontFamily: "Inter, -apple-system, 'Segoe UI', sans-serif", animation: "fadeIn 200ms ease-out" }}>
-      <div onClick={e => e.stopPropagation()} style={{ width: "100%", maxWidth: "560px", height: "80%", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 18px calc(var(--safe-bottom, 0px) + 12px)", display: "flex", flexDirection: "column", gap: "10px", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)" }}>
+      <div onClick={e => e.stopPropagation()} style={{ width: "100%", maxWidth: "560px", height: "80%", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 18px calc(var(--safe-bottom, 0px) + 12px)", display: "flex", flexDirection: "column", gap: "10px", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)" }}>
         <span style={{ flex: "none", alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }} />
         <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: "2px", marginTop: "4px" }}>
           <strong style={{ fontSize: typePx(18), color: "var(--crm-ink)" }}>{s.title ?? "Book appt"}</strong>
           <span style={{ fontSize: typePx(13), color: "var(--crm-muted)" }}>Pick the customer, then the time</span>
         </div>
-        <label style={{ flex: "none", display: "flex", alignItems: "center", gap: "8px", height: "44px", padding: "0 12px", borderRadius: "12px", border: "1px solid var(--crm-line)", background: "var(--crm-page, #fff)", color: "var(--crm-muted)" }}>
+        <label style={{ flex: "none", display: "flex", alignItems: "center", gap: "8px", height: "44px", padding: "0 12px", borderRadius: "12px", border: "1px solid var(--crm-line)", background: "var(--crm-page, var(--crm-card))", color: "var(--crm-muted)" }}>
           <Ic name="search" size={16} />
           <input ref={box} value={q} onChange={e => setQ(e.target.value)} placeholder="Search name or phone" aria-label="Search name or phone"
             style={{ flex: 1, minWidth: 0, height: "40px", border: 0, background: "transparent", outline: "none", font: "inherit", fontSize: typePx(16), color: "var(--crm-ink)" }} />

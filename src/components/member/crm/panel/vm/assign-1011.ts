@@ -103,7 +103,7 @@ export function assignExtraVM(ctx: PanelCtx, asv: ReturnType<typeof assignVM> | 
       const v = ticks(ctx, t.id), ps = ftPeople(t, lk), on = A7.filter(d => who(ps, v, d).length);
       return { name: t.name, mode: on.length ? on.map(d => WKL[d]).join(", ") : "Off · follows Ads to teams", open: () => patch({ ftx: { tid: t.id, v: JSON.parse(JSON.stringify(v)) } }),
         rs: ps.map(p => ({ name: p.name, label: "", tagBg: "transparent", tagFg: "transparent",
-          days: A7.map(d => { const o = (v[p.id] ?? []).includes(d); return { t: WK[d], bg: o ? "var(--crm-brown)" : "var(--crm-tint-follow)", fg: o ? "#fff" : "var(--crm-faint-2)" }; }) }))
+          days: A7.map(d => { const o = (v[p.id] ?? []).includes(d); return { t: WK[d], bg: o ? "var(--crm-brown)" : "var(--crm-tint-follow)", fg: o ? "var(--crm-on)" : "var(--crm-faint-2)" }; }) }))
           .concat(ftLocked(t, lk).map(p => ({ name: p.name, label: "Locked", tagBg: "var(--crm-field)", tagFg: "var(--crm-faint)", days: greyDays() }))) };
     }),
   };
@@ -111,9 +111,9 @@ export function assignExtraVM(ctx: PanelCtx, asv: ReturnType<typeof assignVM> | 
     const ps = ftPeople(ft, lk), v = fx.v, setV = (nv: Record<string, number[]>) => patch({ ftx: { ...fx, v: nv } });
     ftx.people = ps.map(p => ({ name: p.name, sub: `${jobTitle(p)} · Full time`, days: A7.map(d => {
       const o = (v[p.id] ?? []).includes(d);
-      return { title: WKL[d], icon: o ? "m5 12 5 5 9-10" : "", bg: o ? "var(--crm-brown)" : "#fff", fg: "#fff", bd: o ? "var(--crm-brown)" : "var(--crm-line)",
+      return { title: WKL[d], icon: o ? "m5 12 5 5 9-10" : "", bg: o ? "var(--crm-brown)" : "var(--crm-card)", fg: "var(--crm-on)", bd: o ? "var(--crm-brown)" : "var(--crm-line)",
         toggle: () => { const cur = v[p.id] ?? []; setV({ ...v, [p.id]: o ? cur.filter(x => x !== d) : [...cur, d].sort() }); } };
-    }) })).concat(ftLocked(ft, lk).map(p => ({ name: p.name, sub: "Locked · no new leads", days: A7.map(d => ({ title: WKL[d], icon: "", bg: "var(--crm-field)", fg: "#fff", bd: "var(--crm-rule-soft)", toggle: () => {} })) })));
+    }) })).concat(ftLocked(ft, lk).map(p => ({ name: p.name, sub: "Locked · no new leads", days: A7.map(d => ({ title: WKL[d], icon: "", bg: "var(--crm-field)", fg: "var(--crm-on)", bd: "var(--crm-rule-soft)", toggle: () => {} })) })));
     ftx.week = A7.map((d, k) => { const n = who(ps, v, d); return { day: WKL[d], text: n.length ? lineOf(n) : "Follows Ads to teams", fg: n.length ? "var(--crm-brown)" : "var(--crm-faint)", weight: n.length ? 650 : 500, rule: k ? "1px solid var(--crm-rule-soft)" : "0" }; });
     ftx.clear = () => setV({});
     ftx.save = () => {
@@ -172,7 +172,7 @@ export function assignExtraVM(ctx: PanelCtx, asv: ReturnType<typeof assignVM> | 
       name: t.name, c: t.c, pct: pctShow(split[t.id] || 0) + "%", unit: mode === "pct" ? "%" : "max", isEven: !custom, custom,
       evenLine: "In turn among " + ps.map(p => p.name.split(" ")[0]).join(", ") + " · Full time days apply",
       modes: ([["even", "Evenly"], ["pct", "By %"], ["cnt", "By max"]] as const).map(([k, label]) => ({ label, pick: () => { if (mode !== k) setMode(k); },
-        bg: mode === k ? "#fff" : "transparent", fg: mode === k ? "var(--crm-ink)" : "var(--crm-muted)", w: mode === k ? 650 : 500, sh: mode === k ? "0 1px 3px rgba(42,22,12,.12)" : "none" })),
+        bg: mode === k ? "var(--crm-card)" : "transparent", fg: mode === k ? "var(--crm-ink)" : "var(--crm-muted)", w: mode === k ? 650 : 500, sh: mode === k ? "0 1px 3px rgba(42,22,12,.12)" : "none" })),
       people: ps.map((p, k) => {
         const v = val(p, k), tk = E ? takenOf(E.id, p.id) : 0, full = mode === "cnt" && v > 0 && tk >= v;
         // By %: typing one person's % spreads the rest evenly over those not yet edited (always 100); edited people keep

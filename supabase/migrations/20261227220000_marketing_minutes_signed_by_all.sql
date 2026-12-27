@@ -26,7 +26,7 @@
 --   mkt_minutes_write      19f2c0c3   mkt_minutes_whole      ed302216   mkt_minutes_list       019da32c
 --   mkt_pic_stage_file     97b133ea   mkt_pic_may_read       137cd4df   (both: as they were before 20261227060000)
 -- Made again whole, half of it having been the PIC's: mkt_minutes_finish (c7340aa2).
--- Apply after 20261227060000; that one not again after it. Safe to run twice. PGlite: tests/member-sql/validate-marketing-minutes-signed.mjs.
+-- Apply after 20261227060000 and 20261227200200 (mkt_has_left: whoever has left hears nothing); 20261227060000 not again after it. Safe to run twice. PGlite: tests/member-sql/validate-marketing-minutes-signed.mjs.
 
 BEGIN;
 
@@ -220,7 +220,7 @@ BEGIN
   SELECT * INTO v_m FROM public.mkt_minutes WHERE id = p_minutes FOR UPDATE;
   v_to := ARRAY(SELECT s.id
                   FROM jsonb_array_elements_text(v_m.people) WITH ORDINALITY x(id, n)
-                  JOIN public.hr_staff_costs s ON s.id::text = x.id AND s.status = 'active'
+                  JOIN public.hr_staff_costs s ON s.id::text = x.id AND NOT public.mkt_has_left(s.id)
                   JOIN public.users u ON u.id = s.user_id AND u.is_active AND u.id IS DISTINCT FROM auth.uid()
                   LEFT JOIN public.titles k ON k.id = s.title_id
                  WHERE NOT coalesce(p_before ? x.id, false) AND NOT coalesce(v_m.signed -> 'told' ? x.id, false) AND NOT public.mkt_minutes_has_signed(v_m.signed, x.id)

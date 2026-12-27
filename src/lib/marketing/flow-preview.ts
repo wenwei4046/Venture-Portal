@@ -61,7 +61,7 @@ export function previewDoc(d: FlowDoc, look: Look, nameOf: (id: string) => strin
       ...yes,
     ]
     return {
-      idx: i, name: titled(s, i), at: is, sid: s.sid, who: doer(i), staff: whoOf(s), when, late: false, day: days[i], may: { pass: false, move: false },
+      idx: i, name: titled(s, i), at: is, sid: s.sid, who: doer(i), staff: whoOf(s), when, late: false, day: days[i], plan: null, may: { pass: false, move: false },
       shows: is === 'done' || (is === 'now' && sent) ? 'gave' : is === 'now' ? 'fill' : 'asks', form: formOf(d, i), work: workOf(d, i, look.said[s.sid]), log, subs: [],
     }
   })
@@ -73,9 +73,9 @@ export function previewDoc(d: FlowDoc, look: Look, nameOf: (id: string) => strin
   const says = sent ? 'Approve' : first ? (asked === NOBODY ? 'Send for approval' : `Send to ${asked}`) : !next ? 'Finish' : to && to !== whoOf(cur) ? `Pass to ${nameOf(to)}` : 'Next'
   const lane = !cur ? 'done' : sent ? 'ok' : back ? 'back' : 'way'
   return {
-    key: `${cur?.sid ?? 'done'}:${eye}`, project: '', part: null, code: '', name: task?.name ?? '', brief: task?.brief ?? '', due: days.at(-1) ?? '',
+    key: `${cur?.sid ?? 'done'}:${eye}`, project: '', part: null, code: '', name: task?.name ?? '', brief: task?.brief ?? '', due: days.at(-1) ?? '', opens: '',
     stand: standOf({ lane, part: at / Math.max(1, d.stages.length) }, new Date(0)), over: null, at, act: !cur ? '' : sent ? 'ok' : 'do', sent, asked: null, stages,
-    go: { says, stamp: sent || !!first, pick: null }, back: null, splits: false, rings: false,
+    go: { says, stamp: sent || !!first, pick: null }, back: null, splits: false, rings: false, has: [],
   }
 }
 

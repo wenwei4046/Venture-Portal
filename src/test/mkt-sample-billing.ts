@@ -23,7 +23,7 @@ const NOW = '2026-12', FROM = '2026-07', TO = '2027-12'
 const first = (m: string) => `${m}-01`
 
 const itemsOf = (p: Pack) => p.lines.map(([id, n]) => { const i = FLOWS.findIndex(f => f.id === id); return { name: FLOWS[i].name, icon: FLOWS[i].icon, n, flow: uuid(4, i + 1), saved: true } })
-export interface BookRow { read: number; today: string; now: string; from: string; to: string; closed: string[]; cos: Record<string, unknown>[]; goods: Record<string, unknown>[]; lines: (Record<string, unknown> & { months: Record<string, unknown>[] })[] }
+export interface BookRow { read: number; today: string; now: string; from: string; to: string; closed: string[]; cos: Record<string, unknown>[]; goods: Record<string, unknown>[]; lines: (Record<string, unknown> & { months: Record<string, unknown>[] })[]; own?: Record<string, unknown>[] }
 
 /** As the database answers it, to change something of. */
 export function sampleBookRow(): BookRow {

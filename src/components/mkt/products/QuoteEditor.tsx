@@ -249,7 +249,7 @@ export default function QuoteEditor({ quote, setQuote, book, setItems, onBack, o
                   }}
                 >
                   <option value="">Pick a subsidiary…</option>
-                  {book.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  {book.clients.filter(c => !c.closed || c.id === q.sub).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   <option value="__other">Other (not a subsidiary)</option>
                 </select>
                 {q.other ? (

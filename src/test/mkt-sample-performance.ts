@@ -121,7 +121,7 @@ const day = (at: number, rm: number, got = 0, shown = 1000, clicks = 10): AdDay 
 /** Read from 1 November to 10 December 2026. */
 const group = (name: string, budget: number | null, on: boolean, over = false) => ({ name, budget, on, over })
 export const SAMPLE_ADS: AdsFeed = {
-  from: '2026-11-01', to: '2026-12-10', sst: 0.08, refused: [], unlisted: [], readAt: Date.parse('2026-12-10T11:10:00Z'),
+  from: '2026-11-01', to: '2026-12-10', sst: 0.08, refused: [], unlisted: [], gaps: [], late: [], readAt: Date.parse('2026-12-10T11:10:00Z'),
   outlets: { kj: { name: 'Kelana Jaya', brand: { code: 'CAR', name: 'Carres' } }, pj: { name: 'Petaling Jaya', brand: { code: '2990', name: '2990 Home' } } },
   accounts: { a1: 'Carres KJ', a2: 'Home PJ' },
   camps: { c1: group('Sofa', null, true), c2: group('Beds', 80, true), c3: group('Sofa PNG', 40, true), c4: group('[BA] Likes', null, true), c5: group('Old', 10, false) },

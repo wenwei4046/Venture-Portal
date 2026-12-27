@@ -57,5 +57,5 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
   return (<>${body}</>);
 }
 `;
-fs.writeFileSync(path.join(repo, "src/components/member/crm/panel/PanelApp.tsx"), code);
+fs.writeFileSync(path.join(repo, "src/components/member/crm/panel/PanelApp.tsx"), require("./ir-marks.cjs")(require("./white-4a.cjs")(code), "PanelApp"));
 console.log("PanelApp", code.length);

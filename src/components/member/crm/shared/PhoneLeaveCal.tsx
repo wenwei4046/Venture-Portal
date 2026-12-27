@@ -10,6 +10,8 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CAL } from "./cal-look";
+import { GLASS } from "./ir-pages";
+import { useIrSimple } from "./ir-simple";
 import { InShell } from "./shell-portal";
 import type { LeaveCalIn, LeaveCalVM } from "./leave-cal";
 import { typePx } from "./type";
@@ -38,7 +40,7 @@ export function CalPlus({ leave, appt, round }: { leave?: () => void; appt?: () 
     document.addEventListener("pointerdown", out);
     return () => document.removeEventListener("pointerdown", out);
   }, [open]);
-  const only = leave ?? appt;
+  const simple = useIrSimple(), only = leave ?? appt;
   if (!only) return null;
   const both = !!leave && !!appt;
   const tap = both ? () => setOpen(o => !o) : only;
@@ -51,9 +53,9 @@ export function CalPlus({ leave, appt, round }: { leave?: () => void; appt?: () 
   return (
     <span ref={box} style={{ position: "relative", flex: "none", marginLeft: "4px" }}>
       <span {...press(tap)} aria-label={label} aria-haspopup={both ? "menu" : undefined} aria-expanded={both ? open : undefined} data-cal-plus=""
-        style={{ ...round, background: "var(--crm-rust)", color: "#fff", transition: "transform .18s", transform: open ? "rotate(45deg)" : "none" }}><Svg d={PLUS} size={18} w={2.2} /></span>
+        style={{ ...round, background: simple ? "transparent" : "var(--crm-rust)", color: simple ? "var(--crm-ink)" : "var(--crm-on)", transition: "transform .18s", transform: open ? "rotate(45deg)" : "none" }}><Svg d={PLUS} size={simple ? 24 : 18} w={simple ? 2 : 2.2} /></span>
       {open && leave && appt && (
-        <span role="menu" data-cal-plus-menu="" style={{ position: "absolute", top: "46px", right: 0, zIndex: 20, display: "flex", flexDirection: "column", minWidth: "170px", background: "#fff", borderRadius: "14px", boxShadow: "0 10px 30px rgba(42,22,12,.18)", border: "1px solid var(--crm-rule)", overflow: "hidden" }}>
+        <span role="menu" data-cal-plus-menu="" style={{ position: "absolute", top: "46px", right: 0, zIndex: 20, display: "flex", flexDirection: "column", minWidth: "170px", background: "var(--crm-card)", borderRadius: "14px", boxShadow: "0 10px 30px rgba(42,22,12,.18)", border: "1px solid var(--crm-rule)", overflow: "hidden" }}>
           {item("Book appt", "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", appt)}
           <span style={{ height: "1px", background: "var(--crm-rule)" }} />
           {item("Add leave", "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 1 0 8a4 4 0 0 1 0-8M17 11h6", leave)}
@@ -72,7 +74,9 @@ const laneH = (tall: boolean) => (tall ? 26 : 16);
 /** Calendar's phone frame: one header row (month · ‹ › · +), the two layers, the month by weeks, the day's list. */
 export function PhoneCalendar({ input, top }: { input: In; top?: ReactNode }) {
   const v = useLeaveCal("calendar", input);
-  const round: CSSProperties = { flex: "none", width: "40px", height: "40px", borderRadius: "20px", display: "grid", placeItems: "center", cursor: "pointer" };
+  // IR's simpler look (ir-simple.ts): the grid and the day's list on glass, the icons bare.
+  const simple = useIrSimple(), side = simple ? "44px" : "40px";
+  const round: CSSProperties = { flex: "none", width: side, height: side, borderRadius: "20px", display: "grid", placeItems: "center", cursor: "pointer" };
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", font: `400 ${fs(14)} ${INTER}`, color: "var(--crm-ink)" }}>
       <div style={{ flex: 1, minHeight: 0, overflow: "auto", display: "flex", flexDirection: "column", gap: "12px", padding: "6px 20px 24px" }}>
@@ -80,7 +84,7 @@ export function PhoneCalendar({ input, top }: { input: In; top?: ReactNode }) {
         {/* notes/19 §1: one row — the month (a tap goes back to this month), ‹ ›, + Leave. */}
         <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "4px" }}>
           <h1 {...(v.notThisWeek ? press(v.thisWeek) : {})} title={v.notThisWeek ? "Back to this month" : undefined}
-            style={{ flex: "1 1 auto", minWidth: 0, margin: 0, font: `500 ${fs(26)} ${TIGHT}`, letterSpacing: "-0.025em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", cursor: v.notThisWeek ? "pointer" : "default" }}>{v.pMonthLabel}</h1>
+            style={{ flex: "1 1 auto", minWidth: 0, margin: 0, font: simple ? `600 ${fs(28)} ${INTER}` : `500 ${fs(26)} ${TIGHT}`, letterSpacing: "-0.025em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", cursor: v.notThisWeek ? "pointer" : "default" }}>{v.pMonthLabel}</h1>
           <span {...press(v.pPrev)} aria-label="Previous month" style={round}><Svg d="m15 18-6-6 6-6" size={18} /></span>
           <span {...press(v.pNext)} aria-label="Next month" style={round}><Svg d="m9 18 6-6-6-6" size={18} /></span>
           {/* ONE + (the owner, 2026-11-19: "只需要点红色的+，就 pop up add leave & appointment 的 button"): with both
@@ -90,21 +94,22 @@ export function PhoneCalendar({ input, top }: { input: In; top?: ReactNode }) {
         {/* notes/19 §2: the layer chips 32 px, 12.5 px words, a 14 px tick box. */}
         <div style={{ flex: "none", display: "flex", gap: "8px" }}>
           {v.layers.map(y => (
-            <span key={y.key} {...press(y.go)} aria-pressed={y.boxBg !== "#fff"} style={{ height: "32px", padding: "0 12px 0 9px", boxSizing: "border-box", borderRadius: "16px", border: `1px solid ${y.bd}`, background: y.bg, color: y.fg, display: "flex", alignItems: "center", gap: "7px", font: `500 ${fs(12.5)} ${INTER}`, cursor: "pointer" }}>
-              <span style={{ width: "14px", height: "14px", borderRadius: "4px", boxSizing: "border-box", border: `1.5px solid ${y.boxBd}`, background: y.boxBg, display: "grid", placeItems: "center", color: "#fff" }}><Svg d="M20 6 9 17l-5-5" size={10} w={3.2} /></span>{y.label}
+            <span key={y.key} {...press(y.go)} aria-pressed={y.boxBg !== "var(--crm-card)"} style={{ height: simple ? "40px" : "32px", padding: simple ? "0 16px 0 13px" : "0 12px 0 9px", boxSizing: "border-box", borderRadius: "20px", border: simple ? 0 : `1px solid ${y.bd}`, background: simple ? "var(--crm-field)" : y.bg, color: y.fg, display: "flex", alignItems: "center", gap: "7px", font: `500 ${fs(simple ? 14 : 12.5)} ${INTER}`, cursor: "pointer" }}>
+              <span style={{ width: "14px", height: "14px", borderRadius: "4px", boxSizing: "border-box", border: `1.5px solid ${y.boxBd}`, background: y.boxBg, display: "grid", placeItems: "center", color: "var(--crm-on)" }}><Svg d="M20 6 9 17l-5-5" size={10} w={3.2} /></span>{y.label}
             </span>
           ))}
         </div>
-        <div data-cal-month="" style={{ flex: "none", display: "flex", flexDirection: "column", margin: "0 -20px", borderTop: `1px solid ${CAL.grid}` }}>
+        <div data-cal-month="" style={{ flex: "none", display: "flex", flexDirection: "column", ...(simple ? { ...GLASS, margin: "0 -10px", overflow: "hidden", paddingTop: "4px" } : { margin: "0 -20px", borderTop: `1px solid ${CAL.grid}` }) }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))" }}>
-            {v.pDow.map((d, i) => <span key={i} style={{ height: "24px", display: "grid", placeItems: "center", font: `500 ${fs(11)} ${INTER}`, color: "var(--crm-faint)", borderBottom: `1px solid ${CAL.grid}` }}>{d}</span>)}
+            {v.pDow.map((d, i) => <span key={i} style={{ height: "24px", display: "grid", placeItems: "center", font: `500 ${fs(11)} ${INTER}`, color: "var(--crm-faint)", borderBottom: simple ? 0 : `1px solid ${CAL.grid}` }}>{d}</span>)}
           </div>
           {v.weeks.map(w => <PhoneWeek key={w.key} w={w} />)}
         </div>
-        <div style={{ flex: "none", display: "flex", flexDirection: "column", borderTop: "1px solid var(--crm-rule)", paddingTop: "12px" }}>
-          <span style={{ font: `500 ${fs(13)} ${INTER}`, color: "var(--crm-muted)", paddingBottom: "4px" }}>{v.pDayLabel}</span>
-          {v.pItems.map(it => (
-            <div key={it.key} {...press(it.go)} style={{ display: "grid", gridTemplateColumns: "48px minmax(0,1fr)", columnGap: "12px", alignItems: "center", minHeight: "52px", borderBottom: "1px solid var(--crm-rule-2)", cursor: "pointer" }}>
+        <div style={{ flex: "none", display: "flex", flexDirection: "column", ...(simple ? {} : { borderTop: "1px solid var(--crm-rule)", paddingTop: "12px" }) }}>
+          <span style={{ font: simple ? `600 ${fs(17)} ${INTER}` : `500 ${fs(13)} ${INTER}`, color: simple ? "var(--crm-ink)" : "var(--crm-muted)", paddingBottom: simple ? "8px" : "4px" }}>{v.pDayLabel}</span>
+          <div data-cal-day="" style={simple ? { ...GLASS, padding: "0 16px" } : undefined}>
+          {v.pItems.map((it, i) => (
+            <div key={it.key} {...press(it.go)} style={{ display: "grid", gridTemplateColumns: "48px minmax(0,1fr)", columnGap: "12px", alignItems: "center", minHeight: simple ? "60px" : "52px", ...(simple ? { borderTop: i ? "1px solid var(--crm-rule)" : 0 } : { borderBottom: "1px solid var(--crm-rule-2)" }), cursor: "pointer" }}>
               <span style={{ font: `600 ${fs(13)} ${TIGHT}`, color: it.tFg }}>{it.t}</span>
               <span style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
                 <span style={{ width: "4px", alignSelf: "stretch", margin: "10px 0", borderRadius: "2px", flex: "none", background: it.bar }} />
@@ -116,6 +121,7 @@ export function PhoneCalendar({ input, top }: { input: In; top?: ReactNode }) {
             </div>
           ))}
           {v.pEmpty && <span style={{ minHeight: "52px", display: "flex", alignItems: "center", fontSize: fs(13), color: "var(--crm-faint)" }}>Nothing this day</span>}
+          </div>
         </div>
       </div>
       {v.pModalOn && <LeaveSheet v={v} />}
@@ -126,12 +132,13 @@ export function PhoneCalendar({ input, top }: { input: In; top?: ReactNode }) {
 
 /** One week row: seven 72 px cells, the leave bars laid over them (each across its own days), then appointments. */
 function PhoneWeek({ w }: { w: LeaveCalVM["weeks"][number] }) {
+  const simple = useIrSimple(), line = simple ? "var(--crm-rule)" : CAL.grid;
   const topOf = (k: number) => LANE_TOP + w.lanes.slice(0, k).reduce((a, t) => a + laneH(t) + 2, 0);
   return (
     <div data-cal-week="" style={{ position: "relative", display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))" }}>
       {w.days.map((c, i) => (
         <div key={c.day} {...press(c.pick)} data-day={c.day} aria-pressed={c.sel} style={{ minWidth: 0, minHeight: "72px", display: "flex", flexDirection: "column", gap: "2px", padding: "3px 2px 4px", boxSizing: "border-box",
-          borderRight: i < 6 ? `1px solid ${CAL.grid}` : undefined, borderBottom: `1px solid ${CAL.grid}`, background: c.bg, cursor: "pointer" }}>
+          borderRight: i < 6 && !simple ? `1px solid ${line}` : undefined, borderBottom: simple ? undefined : `1px solid ${line}`, borderTop: simple ? `1px solid ${line}` : undefined, background: simple && !c.sel ? "transparent" : c.bg, cursor: "pointer" }}>
           <span style={{ flex: "none", alignSelf: "center", minWidth: "20px", height: "20px", padding: "0 4px", boxSizing: "border-box", borderRadius: "10px", display: "grid", placeItems: "center", font: `${c.numW} ${fs(11.5)} ${INTER}`, background: c.numBg, color: c.numFg }}>{c.num}</span>
           {c.used > 0 && <span aria-hidden style={{ flex: "none", height: `${c.used - 2}px` }} />}
           {c.appts.map(a => (
@@ -164,7 +171,7 @@ function PhoneWeek({ w }: { w: LeaveCalVM["weeks"][number] }) {
 /** Assignment › Leave (13d / 13e): the people by team; a name opens the leave sheet on them. + Leave is the page's
  *  (PhoneLeaveAdd, in Assignment's title row); without one (`top` given) it is drawn here. */
 export function PhonePeople({ input, top, bare }: { input: In; top?: (add: ReactNode) => ReactNode; /** Inside a page that scrolls and pads itself (Assignment › Leave). */ bare?: boolean }) {
-  const v = useLeaveCal("people", input);
+  const v = useLeaveCal("people", input), simple = useIrSimple();
   const add = v.canAdd ? <AddLeavePill go={v.pAddLeave} /> : null;
   return (
     <div style={{ flex: bare ? "none" : 1, minHeight: 0, display: "flex", flexDirection: "column", font: `400 ${fs(14)} ${INTER}`, color: "var(--crm-ink)" }}>
@@ -175,8 +182,8 @@ export function PhonePeople({ input, top, bare }: { input: In; top?: (add: React
           </div>
         )}
         {v.groups.map(t => (
-          <div key={t.name} style={{ flex: "none", display: "flex", flexDirection: "column" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", height: "34px", font: `500 ${fs(12)} ${INTER}`, color: "var(--crm-muted)" }}><span style={{ width: "8px", height: "8px", borderRadius: "50%", background: t.dot }} />{t.name}</div>
+          <div key={t.name} style={{ flex: "none", display: "flex", flexDirection: "column", ...(simple ? { ...GLASS, padding: "4px 16px" } : {}) }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", height: simple ? "44px" : "34px", font: simple ? `600 ${fs(16)} ${INTER}` : `500 ${fs(12)} ${INTER}`, color: simple ? "var(--crm-ink)" : "var(--crm-muted)" }}><span style={{ width: "8px", height: "8px", borderRadius: "50%", background: t.dot }} />{t.name}</div>
             {t.rows.map(r => (
               <div key={r.id} {...press(() => v.pOpenFor(r.id))} data-person={r.id} style={{ display: "flex", alignItems: "center", gap: "10px", minHeight: "56px", borderTop: "1px solid var(--crm-rule-soft)", cursor: "pointer" }}>
                 <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" }}>
@@ -198,7 +205,7 @@ export function PhonePeople({ input, top, bare }: { input: In; top?: (add: React
 /** + Leave: the 36 px rust pill (13d / 13e). */
 function AddLeavePill({ go }: { go: () => void }) {
   return (
-    <span {...press(go)} aria-label="Add leave" style={{ flex: "none", height: "36px", padding: "0 14px 0 11px", boxSizing: "border-box", borderRadius: "18px", display: "flex", alignItems: "center", gap: "5px", background: "var(--crm-rust)", color: "#fff", font: `500 ${fs(14)} ${INTER}`, cursor: "pointer", whiteSpace: "nowrap" }}>
+    <span {...press(go)} aria-label="Add leave" style={{ flex: "none", height: "36px", padding: "0 14px 0 11px", boxSizing: "border-box", borderRadius: "18px", display: "flex", alignItems: "center", gap: "5px", background: "var(--crm-rust)", color: "var(--crm-on)", font: `500 ${fs(14)} ${INTER}`, cursor: "pointer", whiteSpace: "nowrap" }}>
       <Svg d={PLUS} size={15} w={2.2} />Leave
     </span>
   );
@@ -212,7 +219,7 @@ export function PhoneLeaveAdd() {
 /* ── The leave sheet (13e) ────────────────────────────────────────────────────────────────────────────────────────── */
 
 
-const FIELDBOX: CSSProperties = { position: "relative", height: "38px", borderRadius: "10px", background: "#fff", display: "flex", alignItems: "center", font: `500 ${fs(15)} ${INTER}`, color: "var(--crm-ink)", boxSizing: "border-box" };
+const FIELDBOX: CSSProperties = { position: "relative", height: "38px", borderRadius: "10px", background: "var(--crm-card)", display: "flex", alignItems: "center", font: `500 ${fs(15)} ${INTER}`, color: "var(--crm-ink)", boxSizing: "border-box" };
 /** A native picker laid invisibly over the drawn field: the phone's own date / time wheel, the design's look. */
 const OVER: CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, border: 0, margin: 0, padding: 0, cursor: "pointer", fontSize: fs(16), appearance: "none", WebkitAppearance: "none" };
 
@@ -229,7 +236,7 @@ export function LeaveSheet({ v }: { v: LeaveCalVM }) {
     <InShell>
       <div onClick={v.cancelLeave} data-leave-scrim="" style={{ position: "absolute", inset: 0, zIndex: 60, background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out" }} />
       <div role="dialog" aria-label={lv.title} data-leave-sheet="" onClick={e => e.stopPropagation()} style={{ position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 61, maxHeight: "88%", display: "flex", flexDirection: "column",
-        background: "#fff", borderRadius: "26px 26px 0 0", boxSizing: "border-box", color: "var(--crm-ink)", font: `400 ${fs(14)} ${INTER}`, animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)" }}>
+        background: "var(--crm-card)", borderRadius: "26px 26px 0 0", boxSizing: "border-box", color: "var(--crm-ink)", font: `400 ${fs(14)} ${INTER}`, animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)" }}>
         <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: "18px", padding: "10px 20px 0" }}>
           <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-line)" }} />
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -269,10 +276,10 @@ export function LeaveSheet({ v }: { v: LeaveCalVM }) {
             <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: "8px" }}>
               <span style={{ font: `500 ${fs(13)} ${INTER}`, color: "var(--crm-muted)" }}>Reason</span>
               <div role="radiogroup" aria-label="Reason" style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: "4px", padding: "4px", borderRadius: "14px", background: "var(--crm-field)" }}>
-                {lv.reasons.map(r => { const on = r.bg !== "#fff";
-                  return <span key={r.label} {...press(r.pick)} role="radio" aria-checked={on} style={{ height: "40px", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center", font: `${on ? 600 : 500} ${fs(14)} ${INTER}`, background: on ? "#fff" : "transparent", boxShadow: on ? V4.segShadow : "none", color: on ? "var(--crm-ink)" : "var(--crm-muted)", cursor: "pointer", whiteSpace: "nowrap" }}>{r.label}</span>; })}
+                {lv.reasons.map(r => { const on = r.bg !== "var(--crm-card)";
+                  return <span key={r.label} {...press(r.pick)} role="radio" aria-checked={on} style={{ height: "40px", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center", font: `${on ? 600 : 500} ${fs(14)} ${INTER}`, background: on ? "var(--crm-card)" : "transparent", boxShadow: on ? V4.segShadow : "none", color: on ? "var(--crm-ink)" : "var(--crm-muted)", cursor: "pointer", whiteSpace: "nowrap" }}>{r.label}</span>; })}
               </div>
-              {lv.isOther && <input type="text" placeholder="Write the reason" value={lv.note} onChange={lv.setNote} maxLength={200} style={{ height: "44px", padding: "0 12px", boxSizing: "border-box", borderRadius: "10px", border: "1px solid var(--crm-line)", background: "#fff", font: `500 ${fs(16)} ${INTER}`, color: "var(--crm-ink)" }} />}
+              {lv.isOther && <input type="text" placeholder="Write the reason" value={lv.note} onChange={lv.setNote} maxLength={200} style={{ height: "44px", padding: "0 12px", boxSizing: "border-box", borderRadius: "10px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: `500 ${fs(16)} ${INTER}`, color: "var(--crm-ink)" }} />}
             </div>
             <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: "8px" }}>
               <span style={{ font: `500 ${fs(13)} ${INTER}`, color: "var(--crm-muted)" }}>When</span>
@@ -296,7 +303,7 @@ export function LeaveSheet({ v }: { v: LeaveCalVM }) {
           </div>
           <div style={{ flex: "none", display: "grid", gridTemplateColumns: "1fr 1.6fr", gap: "8px", padding: "12px 20px calc(34px + var(--sheet-safe, 0px))" }}>
             <span {...press(v.cancelLeave)} style={{ height: "50px", borderRadius: "25px", boxSizing: "border-box", border: "1px solid var(--crm-line)", display: "flex", alignItems: "center", justifyContent: "center", font: `500 ${fs(15)} ${INTER}`, cursor: "pointer" }}>Cancel</span>
-            <span {...press(v.saveLeave)} style={{ height: "50px", borderRadius: "25px", display: "flex", alignItems: "center", justifyContent: "center", font: `600 ${fs(15)} ${INTER}`, background: "var(--crm-rust)", color: "#fff", cursor: "pointer" }}>Save leave</span>
+            <span {...press(v.saveLeave)} style={{ height: "50px", borderRadius: "25px", display: "flex", alignItems: "center", justifyContent: "center", font: `600 ${fs(15)} ${INTER}`, background: "var(--crm-rust)", color: "var(--crm-on)", cursor: "pointer" }}>Save leave</span>
           </div>
         </>)}
       </div>
@@ -306,5 +313,5 @@ export function LeaveSheet({ v }: { v: LeaveCalVM }) {
 
 function Toast({ v }: { v: LeaveCalVM }) {
   if (!v.toastOn) return null;
-  return <InShell><div role="status" style={{ position: "absolute", left: "50%", bottom: "calc(96px + var(--safe-bottom, 0px))", zIndex: 62, transform: "translateX(-50%)", maxWidth: "calc(100% - 40px)", padding: "11px 18px", borderRadius: "10px", background: "var(--crm-ink)", color: "#fff", font: `400 ${fs(13)} ${INTER}`, boxShadow: "0 10px 30px rgba(42,22,12,.25)" }}>{v.toast}</div></InShell>;
+  return <InShell><div role="status" style={{ position: "absolute", left: "50%", bottom: "calc(96px + var(--safe-bottom, 0px))", zIndex: 62, transform: "translateX(-50%)", maxWidth: "calc(100% - 40px)", padding: "11px 18px", borderRadius: "10px", background: "var(--crm-ink)", color: "var(--crm-on)", font: `400 ${fs(13)} ${INTER}`, boxShadow: "0 10px 30px rgba(42,22,12,.25)" }}>{v.toast}</div></InShell>;
 }

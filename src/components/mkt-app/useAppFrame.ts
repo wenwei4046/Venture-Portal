@@ -1,17 +1,16 @@
 'use client'
 
-import { useEffect, useRef, useState, type RefObject } from 'react'
-import { useRouter } from 'next/navigation'
+import { useEffect, useState, type RefObject } from 'react'
 import { openLayers } from '@/components/hrv/overlay'
 import { useStatusBar, useStatusBarHold } from '@/components/pwa/status-bar'
 import type { ChatList } from '@/lib/marketing/chat'
-import type { AppTab, AppTabRow } from '@/lib/mkt-app/tabs'
-import { warmWhenIdle } from '@/lib/nav-warm'
+import type { AppTab } from '@/lib/mkt-app/tabs'
 import { readChatListNow } from '@/lib/marketing/chat-read'
 import { useWay, type AppWay } from './useWay'
 
 // What the Marketing app adds to Marketing's shell on a phone: the way back, the phone's own bar in the colour of what stands
-// under it, the other tabs ready before they are pressed, and what is unread in Space.
+// under it, and what is unread in Space. The other tabs' pages are not fetched ahead (2026-12-27): three of them were drawn whole on
+// the server as the app opened and again after every write, and seldom looked at. A tab stands at once as its skeleton (shell/Coming.tsx).
 
 /** A token's colour as the phone's status bar takes it (`#efe8de`). */
 function tokenHex(el: HTMLElement | null, token: string): string | null {
@@ -31,17 +30,13 @@ const unreadOf = (l: ChatList) => l.dms.filter(d => d.unread).length + (l.lobby.
 /** A window has come up by then. */
 const UP = 260
 
-export function useAppFrame({ on, tabs, tab, root, me, written }: {
+export function useAppFrame({ on, tab, root, me }: {
   on: boolean
-  tabs: readonly AppTabRow[]
   tab: AppTab | null
   root: RefObject<HTMLDivElement | null>
   /** Me stands over it, white. */
   me: boolean
-  /** Another one once the page was drawn again after a write: the account, as the layout hands it over. */
-  written: unknown
 }): { way: AppWay; unread: number } {
-  const router = useRouter()
   const way = useWay(on)
   const [bar, setBar] = useState<string | null>(null)
   useEffect(() => { if (on) setBar(tokenHex(root.current, '--mv-ground')) }, [on, root])
@@ -65,12 +60,6 @@ export function useAppFrame({ on, tabs, tab, root, me, written }: {
     }
   }, [on, root])
   useStatusBarHold(white)
-
-  // The other tabs' pages, once the phone has nothing better to do: a press then finds them there. A write empties the router's
-  // memory of them — a task accepted, and Projects waited for the server —, so they are asked for again after each.
-  const rest = useRef(tabs)
-  rest.current = tabs
-  useEffect(() => (on ? warmWhenIdle(router, rest.current.map(t => t.href)) : undefined), [on, router, written])
 
   // Read as the app opens, as it comes back into view and as Space is left.
   const [unread, setUnread] = useState(0)

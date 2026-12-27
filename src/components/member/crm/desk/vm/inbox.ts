@@ -52,16 +52,16 @@ export function inboxVM(ctx: DeskCtx) {
   const list = shown.filter(fSel[1]);
   const short = (l: string) => (W >= 1440 ? l : l.replace("Needs a reply", "Reply").replace("Appointment", "Appt").replace("Follow up", "Follow"));
   const filters = F.map(([label, f]) => { const on = label === fSel[0];
-    return { label: short(`${label} ${shown.filter(f).length}`), bg: on ? "var(--crm-ink)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-rule)", pick: () => patch({ inbF: label }) }; });
+    return { label: short(`${label} ${shown.filter(f).length}`), bg: on ? "var(--crm-ink)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-rule)", pick: () => patch({ inbF: label }) }; });
   // One's own marks on a chat (the ⋮ menu, README › To build): pinned first, then by the last message as before.
   const pref = (id: string) => data.prefs[id];
   const ordered = [...list].sort((a, b) => Number(!!pref(b.id)?.pinned) - Number(!!pref(a.id)?.pinned));
   const chats = ordered.map(x => { const c = chip(x.key), p = pref(x.id), n = x.c.unread, dot = !n && !!p?.markedUnread;
     return { ini: x.ini, name: x.name, time: x.time, ad: x.ad, msg: x.msg, owner: x.owner, status: x.status, stBg: c[0], stFg: c[1], avBg: avatarTint(x.name)[0], avFg: avatarTint(x.name)[1],
-      rowBg: ui.pane === "docked" && ui.chat === x.id ? "var(--crm-tint-attention)" : "#fff",
+      rowBg: ui.pane === "docked" && ui.chat === x.id ? "var(--crm-tint-attention)" : "var(--crm-card)",
       pinned: !!p?.pinned, muted: !!p?.muted, unreadN: n > 0 ? (n > 99 ? "99+" : String(n)) : "", unreadDot: dot,
       timeFg: n > 0 || dot ? "var(--crm-rust)" : "var(--crm-faint)", timeW: n > 0 || dot ? 650 : undefined,
-      canSend: false, send: () => {}, sendBg: "#fff",
+      canSend: false, send: () => {}, sendBg: "var(--crm-card)",
       open: () => patch({ pane: "docked", kind: "chat", chat: x.id, fromTeam: false, menu: false, msgMenu: null, replyTo: null, attachOpen: false, emo: null }) }; });
 
   // Everyone: people grouped by team in team colours, whole teams, several at once (C1).
@@ -84,7 +84,7 @@ export function inboxVM(ctx: DeskCtx) {
   const whoName = (w: string) => w.startsWith("team:") ? teams.find(t => t.id === w.slice(5))?.name ?? "" : ctx.nameOf(w);
   const whoChips = whoSel.map(w => { const team = w.startsWith("team:"), k = teams.findIndex(t => t.id === w.slice(5)), tc = team ? teamColours(k) : null;
     const label = whoName(w);
-    return { label, ini: team ? label.replace(/^Team /, "").slice(0, 1) : initials(label), bg: tc ? tc[0] : "var(--crm-tint-attention)", fg: tc ? "#fff" : "var(--crm-rust)", tint: tc ? tc[1] : "var(--crm-field)", ink: tc ? tc[0] : "var(--crm-ink)",
+    return { label, ini: team ? label.replace(/^Team /, "").slice(0, 1) : initials(label), bg: tc ? tc[0] : "var(--crm-tint-attention)", fg: tc ? "var(--crm-on)" : "var(--crm-rust)", tint: tc ? tc[1] : "var(--crm-field)", ink: tc ? tc[0] : "var(--crm-ink)",
       remove: () => set(u => ({ ...u, whoSel: u.whoSel.filter(x => x !== w) })) }; });
 
   return {
@@ -179,7 +179,7 @@ export function inboxVM(ctx: DeskCtx) {
     // v2 keeps the Action tab's markup (Organic leads); there is no such tab since 2026-10-13.
     isAction: false, notAction: true, actN: 0, actEmpty: false, whoOpen: ui.whoOpen, toggleWho: () => set(u => ({ ...u, whoOpen: !u.whoOpen })),
     whoLabel: !whoSel.length ? "Everyone" : whoSel.length === 1 ? whoName(whoSel[0]) : `${whoName(whoSel[0])} +${whoSel.length - 1}`,
-    whoAvs: !whoSel.length ? [{ ini: "ALL", bg: "var(--crm-field)", fg: "var(--crm-muted)" }] : [{ ini: String(whoSel.length), bg: "var(--crm-rust)", fg: "#fff" }],
+    whoAvs: !whoSel.length ? [{ ini: "ALL", bg: "var(--crm-field)", fg: "var(--crm-muted)" }] : [{ ini: String(whoSel.length), bg: "var(--crm-rust)", fg: "var(--crm-on)" }],
     whoChips, whoCount: `${shown.length} chats`, whoClear: () => patch({ whoSel: [] }), whoOpts,
   };
 }
@@ -247,7 +247,7 @@ export function assignVM(ctx: DeskCtx) {
   if (!data.can.manage) {
     const tIdx = teams.findIndex(t => t.id === cust?.teamId), team = teams[tIdx];
     return {
-      showAssign: mine.length > 0, showMove: false, menuOpen: ui.menu, menuBtnBg: ui.menu ? "var(--crm-tint-attention)" : "#fff",
+      showAssign: mine.length > 0, showMove: false, menuOpen: ui.menu, menuBtnBg: ui.menu ? "var(--crm-tint-attention)" : "var(--crm-card)",
       toggleMenu: () => set(u => ({ ...u, menu: !u.menu })), closeMenu: () => patch({ menu: false }),
       openAssign: () => patch({ menu: false, kind: "assign" }), backToChat: () => patch({ kind: "chat" }),
       openInfo: () => { if (cid) patch({ menu: false, kind: "info", infoId: cid, visit: null, infoFromChat: true }); },
@@ -261,7 +261,7 @@ export function assignVM(ctx: DeskCtx) {
     ...teams.map((t, k) => ({ label: t.name.toUpperCase(), color: teamColours(k)[0], people: t.people.map(p => ({ id: p.id, name: p.name, sub: t.name })) })),
   ];
   return {
-    showAssign: data.can.manage, showMove: false, menuOpen: ui.menu, menuBtnBg: ui.menu ? "var(--crm-tint-attention)" : "#fff",
+    showAssign: data.can.manage, showMove: false, menuOpen: ui.menu, menuBtnBg: ui.menu ? "var(--crm-tint-attention)" : "var(--crm-card)",
     toggleMenu: () => set(u => ({ ...u, menu: !u.menu })), closeMenu: () => patch({ menu: false }),
     openAssign: () => patch({ menu: false, kind: "assign" }), backToChat: () => patch({ kind: "chat" }),
     openInfo: () => { if (cid) patch({ menu: false, kind: "info", infoId: cid, visit: null, infoFromChat: true }); },
@@ -304,7 +304,7 @@ export function alertsVM(ctx: DeskCtx) {
     const c = n.customerId ? data.customers.find(x => x.id === n.customerId) : undefined, unr = !isRead(n), [kind, color] = KIND[n.kind];
     const last = c ? lastReal(c) : undefined;
     const open = () => { if (unr) act.readNotifs([n.key]); if (n.adId) { patch({ tab: "assignment" }); return; } if (c) patch({ tab: "inbox", pane: "docked", kind: "chat", chat: c.id, fromTeam: false, menu: false, msgMenu: null, replyTo: null, attachOpen: false, emo: null }); };
-    return { key: n.key, kind, color, time: when(n.at), unread: unr, bg: unr ? "var(--crm-page)" : "#fff", dot: unr ? color : "var(--crm-rule)",
+    return { key: n.key, kind, color, time: when(n.at), unread: unr, bg: unr ? "var(--crm-page)" : "var(--crm-card)", dot: unr ? color : "var(--crm-rule)",
       title: c?.name ?? n.lead,
       line: n.kind === "overdue" ? `Waiting ${Math.floor(urgencyOf(c ?? ({} as never), now).waitingMinutes / 60) || 9} h for ${n.lead === "a reply" ? "a reply" : `${n.lead}'s reply`}`
         : [n.who, n.text.replace(/ ·$/, ""), n.tail.trim()].filter(Boolean).join(" "),

@@ -7,7 +7,7 @@ import { campTaskHref, type CampRow } from '@/lib/marketing/campaigns'
 import { removeMktMinutes, restoreMktMinutes } from '@/lib/marketing/minutes-actions'
 import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import { reassignMktStage } from '@/lib/marketing/task-actions'
-import { goesWith, loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
+import { goesWith, mateNote, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { campList, taskList } from '../campaign/lists'
 import { openNewCampaign } from '../campaign/open-new'
 import { useLinks } from '../campaign/useLinks'
@@ -109,7 +109,7 @@ export function useWorkMenu({ rows: sent, mates, camps, minutes = NO_MINUTES, to
   const campsFor = (r: WorkRow) => {
     const kind = r.kind === 'min' ? 'minutes' as const : 'task' as const
     return campList({
-      camps: links.camps, co: r.co?.code ?? null, today, has: id => !!links.camps.find(c => c.id === id)?.[kind === 'task' ? 'tasks' : 'minutes'].includes(r.key),
+      camps: links.camps, co: r.co?.code ?? null, own: kind === 'task', today, has: id => !!links.camps.find(c => c.id === id)?.[kind === 'task' ? 'tasks' : 'minutes'].includes(r.key),
       link: (c, on) => links.link(c, kind, r.key, on), make: can.create ? () => openNewCampaign({ sub: r.co?.code, [kind]: r.key, onMade: c => say(`Linked to ${c.name}`) }) : null,
     })
   }
@@ -124,7 +124,7 @@ export function useWorkMenu({ rows: sent, mates, camps, minutes = NO_MINUTES, to
       ...(can.link ? [{
         name: 'Link a task', icon: 'link' as const,
         do: (next => next(taskList({
-          tasks: tasks(), co: c.co.code, has: id => c.tasks.includes(id), link: (t, on) => links.link(c, 'task', t.id, on), make: can.create ? make : null,
+          tasks: tasks(), co: c.co.code, own: true, has: id => c.tasks.includes(id), link: (t, on) => links.link(c, 'task', t.id, on), make: can.create ? make : null,
         }))) as NonNullable<DropItem['do']>,
       }] : []),
     ]
@@ -153,7 +153,7 @@ export function useWorkMenu({ rows: sent, mates, camps, minutes = NO_MINUTES, to
         name: 'Pass to', icon: 'user',
         do: next => next({
           label: 'Pass to', now: (on ? on.who : r.staff) ?? '', pick: v => pass(r, v, on),
-          items: mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: !!r.part && (!m.login || m.id === r.giver) })),
+          items: mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: mateNote(m), off: !!r.part && m.id === r.giver })),
         }),
       })
     }

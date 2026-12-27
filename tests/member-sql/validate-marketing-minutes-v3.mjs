@@ -6,8 +6,10 @@
 import { id, MAKER, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
 
 const MIG = '20261227060000_marketing_minutes_v3.sql'
-// The one after it takes the PIC off the minutes again: what this one brought is held here as it was then.
-const m = await marketingDb({ skip: [MIG, '20261227220000_marketing_minutes_signed_by_all.sql'] })
+// Built on this one: it runs after it.
+const AFTER = '20261227200200_marketing_who_has_left.sql'
+// …and the one that takes the PIC off the minutes again: what this one brought is held here as it was then.
+const m = await marketingDb({ skip: [MIG, AFTER, '20261227220000_marketing_minutes_signed_by_all.sql'] })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
 // Each function it changes and how many of its lines that takes: whatever else stands in it before — others change other statements
@@ -53,6 +55,7 @@ for (const [sig, lines] of Object.entries(SWAPPED)) {
   check([gone.length, left.length > 0], [lines, true], `${sig}: its own statement, and nothing else of it`)
   check(now, ranOnce.get(sig), `${sig}: run twice, changed once`)
 }
+await m.run(AFTER)
 check(await q(`SELECT minutes_id AS m, project_id AS p FROM public.mkt_minutes_links`), [{ m: oldMin.id, p: oldTask }], 'what was linked is carried over, once')
 check((await peek(`SELECT mode, reads, omit FROM public.audit_registered WHERE t IN ('mkt_minutes', 'mkt_minutes_links') ORDER BY t`)).map(x => [x.mode, x.reads]), [['all', ['marketing']], ['all', ['marketing']]], 'both on the audit trail')
 check((await q(`SELECT tab_id FROM public.permission_page_tabs WHERE page = '/marketing/meeting-minutes/[id]'`))[0].tab_id, 'mkt.projects', 'its page stands on the Projects tab')

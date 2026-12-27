@@ -56,7 +56,7 @@ export interface Content {
 }
 export interface ContentBook {
   contents: Content[]
-  subs: { id: string; name: string; emoji: string }[]
+  subs: { id: string; name: string; emoji: string; closed?: true }[]
   people: { id: string; name: string }[]
   tasks: ContentTask[]
 }
@@ -99,7 +99,7 @@ export function contentsFromRow(v: unknown): ContentBook {
       postLink: /^https?:\/\//i.test(str(c.postLink)) ? str(c.postLink) : '', liveAt: str(c.liveAt), made: str(c.made).slice(0, 10),
       rev: typeof c.rev === 'number' ? c.rev : 1, mine: c.mine === true, tasks: objs(c.tasks).map(taskOf),
     }] : [])),
-    subs: objs(o.subs).filter(x => str(x.id)).map(x => ({ id: str(x.id), name: str(x.name), emoji: str(x.emoji) || '🏢' })),
+    subs: objs(o.subs).filter(x => str(x.id)).map(x => ({ id: str(x.id), name: str(x.name), emoji: str(x.emoji) || '🏢', ...(x.closed === true ? { closed: true } : {}) })),
     people: objs(o.people).filter(x => str(x.id)).map(x => ({ id: str(x.id), name: str(x.name) })),
     tasks: objs(o.tasks).filter(x => str(x.id)).map(taskOf),
   }

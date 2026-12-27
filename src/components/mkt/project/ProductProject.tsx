@@ -1,14 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { beginMktProduct, fillMktMinutes, overrideMktProject, resendMktProject, sendMktMinutes, signMktMinutes, type Done } from '@/lib/marketing/actions'
 import {
   bothWaiting, campaignLine, canBeginWork, deliverableProgress, editedAfterApproval, fillPatch, linkUrl, productStatus, productTrail, requiredTally, sendProblems,
   stepsOf, typedCampaign, whatsappUrl, type MinutesDoc, type MinutesEdit, type MinutesValue, type ProductProjectPage,
 } from '@/lib/marketing/project'
 import { picNames } from '@/lib/marketing/clients'
-import { ACCEPT_HOURS, workingHours } from '@/lib/marketing/board'
+import { ACCEPT_HOURS, everybody, workingHours } from '@/lib/marketing/board'
 import { newFromHref, ordinal, trailTime } from '@/lib/marketing/task'
 import type { AdsPage } from '@/lib/marketing/ads'
 import AdsReport from '../ads/AdsReport'
@@ -18,6 +18,7 @@ import BillCard from './BillCard'
 import Deliverables from './Deliverables'
 import MinutesForm from './MinutesForm'
 import RunDay, { RUN_DAYS } from './RunDay'
+import { useBusy } from '../frame/useBusy'
 import p from './project.module.css'
 import t from '../task/task.module.css'
 
@@ -49,7 +50,7 @@ export default function ProductProject({ initial, can, ads = null }: {
   const [page, setPage] = useState(initial)
   const [edit, setEdit] = useState<MinutesEdit>(() => editOf(initial))
   const [save, setSave] = useState<SaveState>({ state: 'saved' })
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   const [toast, setToast] = useState<string | null>(null)
   const [modal, setModal] = useState(false)
   // How long the PIC has been silent, only once in the browser (the server's clock and the browser's differ).
@@ -176,7 +177,7 @@ export default function ProductProject({ initial, can, ads = null }: {
   const halfway = bothWaiting(page)
   const live = { ...doc, vals: edit.vals }
   const pics = { name: edit.pic, whatsapp: edit.whatsapp, name2: edit.pic2, whatsapp2: edit.whatsapp2 }
-  const problems = sendProblems(live, pics, page.team)
+  const problems = sendProblems(live, pics, everybody(page))
   const tally = requiredTally(doc, edit.vals, pics)
   const complete = tally.done >= tally.total
   const status = productStatus(pr.status)
@@ -222,18 +223,18 @@ export default function ProductProject({ initial, can, ads = null }: {
   return (
     <div className={p.page}>
       <div className={p.crumbs}>
-        <Link href="/marketing/projects" className={p.crumbLink}>← Projects</Link>
+        <Link href="/marketing/projects" prefetch={false} className={p.crumbLink}>← Projects</Link>
         <span>/</span>
         {page.sub ? (
           <>
-            <Link href={`/marketing/subsidiaries/${encodeURIComponent(page.sub.code)}`} className={p.crumbLink}>{page.sub.name}</Link>
+            <Link href={`/marketing/subsidiaries/${encodeURIComponent(page.sub.code)}`} prefetch={false} className={p.crumbLink}>{page.sub.name}</Link>
             <span>/</span>
           </>
         ) : null}
         <span className={p.crumbText}>{pr.track}</span>
         <span className={p.grow} />
         {/* A project opened from this one (④-4c — answer 23): Marketing · Create's. */}
-        {can.create ? <Link href={newFromHref(pr.track)} className={p.crumbLink}>+ Open a project from here</Link> : null}
+        {can.create ? <Link href={newFromHref(pr.track)} prefetch={false} className={p.crumbLink}>+ Open a project from here</Link> : null}
       </div>
 
       <div className={p.steps}>
@@ -268,7 +269,7 @@ export default function ProductProject({ initial, can, ads = null }: {
             {pr.source ? (
               <>
                 <span>·</span>
-                <Link href={`/marketing/projects/${encodeURIComponent(pr.source.trackId)}`} className={t.from} title={pr.source.title}>
+                <Link href={`/marketing/projects/${encodeURIComponent(pr.source.trackId)}`} prefetch={false} className={t.from} title={pr.source.title}>
                   ↳ Opened from <span className={t.fromTrack}>{pr.source.trackId}</span>
                 </Link>
               </>
@@ -357,6 +358,7 @@ export default function ProductProject({ initial, can, ads = null }: {
                 track={pr.track}
                 title={pr.title}
                 team={page.team}
+                gone={page.gone}
                 me={can.edit ? page.me : null}
                 readOnly={readOnly}
                 onVal={setVal}

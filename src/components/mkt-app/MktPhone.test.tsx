@@ -9,9 +9,9 @@ import type { AppToday } from './app'
 // five tabs in the menu's place, Me and the punch, and a way back that goes along what was opened. How the way itself goes is
 // lib/mkt-app/way.test.ts's.
 
-const nav = vi.hoisted(() => ({ path: '/marketing', q: '' }))
+const nav = vi.hoisted(() => ({ path: '/marketing', q: '', prefetch: vi.fn() }))
 vi.mock('next/navigation', () => ({
-  usePathname: () => nav.path, useSearchParams: () => new URLSearchParams(nav.q), useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => nav.path, useSearchParams: () => new URLSearchParams(nav.q), useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: nav.prefetch, refresh: vi.fn() }),
 }))
 vi.mock('@/components/mkt/fonts', () => ({ nunito: { variable: '' }, plex: { variable: '' }, lookFamily: (f: string) => f }))
 const shell = vi.hoisted(() => ({ data: null as unknown }))
@@ -54,6 +54,7 @@ vi.mock('./useWay', () => ({ useWay: () => way }))
 
 import MktShell from '@/components/mkt/shell/MktShell'
 import MvPage from '@/components/mkt/frame/Page'
+import { pressFor } from '@/test/on-its-way'
 import More from './More'
 
 const TABS = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.my_claims.view']
@@ -143,6 +144,63 @@ describe('the five tabs', () => {
     fireEvent.click(tab(/^Tasks/))
     expect(way.swap).toHaveBeenLastCalledWith('/marketing')
     document.removeEventListener('click', stay)
+  })
+})
+
+// 27 Dec 2026 — the other tabs' pages were fetched ahead as the app opened and again after every write, whole, the account read for each.
+// What is pressed for stands there at once without it.
+describe('the page that was pressed for', () => {
+  const coming = () => document.querySelector<HTMLElement>('[data-mv-coming]')
+  it('a tab’s stands with the press, the tabs over it; no page is fetched ahead for it, as the app opens or later', async () => {
+    vi.useFakeTimers()
+    await draw('/marketing')
+    await act(async () => { vi.advanceTimersByTime(30_000) })
+    vi.useRealTimers()
+    expect(nav.prefetch).not.toHaveBeenCalled()
+    const come = pressFor('/marketing/projects', 'replace')
+    expect(within(coming()!).getByRole('heading', { level: 1 })).toHaveTextContent('Work List')
+    expect([tabs().dataset.mktTabs, tabs().querySelector('[aria-current]')?.textContent]).toEqual(['on', 'Projects'])
+    await come()
+    expect(coming()).toBeNull()
+    const space = pressFor('/marketing?home=1', 'replace')
+    expect(coming()).not.toBeNull()
+    await space()
+  })
+
+  // The review of #1389: nothing is in the history yet while it is on its way, and ‹ led a page too far back.
+  it('called off before it is here — its ‹, or the tab one is on — one is where one was', async () => {
+    way.under.mockReturnValue('/marketing')
+    await draw('/marketing/projects?who=me')
+    const task = pressFor('/marketing/projects/TSK-CAR-2612-014')
+    fireEvent.click(within(coming()!).getByRole('link', { name: /^Back/ }))
+    expect([way.back.mock.calls, way.swap.mock.calls]).toEqual([[], [['/marketing/projects?who=me']]])
+    await task()
+    const space = pressFor('/marketing?home=1', 'replace')
+    fireEvent.click(tab(/^Space/))
+    fireEvent.click(tab(/^Projects/))
+    expect(way.swap.mock.lastCall).toEqual(['/marketing/projects?who=me'])
+    await space()
+    expect(lit()).toBe('Projects')
+  })
+
+  it('a page opened from More has its ‹ at once and the tabs step aside; More itself is all there', async () => {
+    await draw('/marketing/more', { page: <More /> })
+    const come = pressFor('/marketing/calendar')
+    expect(within(coming()!).getByRole('link', { name: 'Back to More' })).toBeInTheDocument()
+    expect(tabs()).toHaveAttribute('inert')
+    await come()
+    cleanup()
+    await draw('/marketing')
+    const more = pressFor('/marketing/more', 'replace')
+    expect(within(coming()!).getByRole('navigation', { name: 'Pages' })).toBeInTheDocument()
+    await more()
+  })
+
+  it('this phone remembers which app stands on it, for the next page’s first byte', async () => {
+    const { unmount } = await draw('/marketing')
+    expect(document.cookie).toContain('vp-mkt-app=1')
+    unmount()
+    expect(document.cookie).not.toContain('vp-mkt-app=1')
   })
 })
 

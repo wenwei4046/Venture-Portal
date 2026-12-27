@@ -17,6 +17,7 @@ import { CHART_DEF, CHART_MAX, chartFmt, chartFmtOf, dailySeries, dayLabel, days
 import { ST_META } from "./tokens";
 import { adPageInSource, BRAND_LABEL, brandOf, inSource, SOURCE_PICKS, sourceLabel, sourceOf, type SourceBrand, type SourcePick } from "@/lib/member/crm-source";
 import { pickedSource, sourcePickInView } from "@/lib/member/crm-view";
+import { wonOf, wonWords } from "../../shared/won";
 
 export { FEE_DEFAULT, FEE_FIXED, FEE_PREF, adDay, feeFixedOf, feeMonths, isoOf, monthFee, noAdRepeats };
 type Fmt = "rm" | "rm2" | "n" | "pct" | "x" | "t";
@@ -84,7 +85,7 @@ export function crmFigures(cs: CrmCustomer[], ctx: DeskCtx, a: number, b: number
   const inR = (iso: string) => { const t = new Date(iso).getTime(); return t >= a && t < b + DAY; };
   const leads = cs.filter(c => inR(c.createdAt)), ids = new Set(leads.map(c => c.id));
   const vs = ctx.data.visits.filter(v => ids.has(v.customerId) && v.state !== "cancelled");
-  const appt = new Set(vs.map(v => v.customerId)).size, showup = new Set(vs.filter(v => v.state === "attended").map(v => v.customerId)).size, won = leads.filter(c => c.status === "won").length;
+  const appt = new Set(vs.map(v => v.customerId)).size, showup = new Set(vs.filter(v => v.state === "attended").map(v => v.customerId)).size, won = wonOf(cs, leads, ctx.closed, a, b).length;
   return { leads: leads.length, appt, showup, won, apptrate: leads.length ? (appt / leads.length) * 100 : null, showrate: appt ? (showup / appt) * 100 : null, winrate: leads.length ? (won / leads.length) * 100 : null };
 }
 /** The leads of a range — the Leads figure's customers (crmFigures' `leads`), newest first. */
@@ -285,7 +286,7 @@ export function adsPerfVM(ctx: DeskCtx) {
   const listed = AD.filter(a => !a.id.startsWith("ch:"));
   const ADs = srt ? listed.slice().sort((a, b) => { const x = sv(a, srt.k), y = sv(b, srt.k); const c = typeof x === "string" ? x.localeCompare(String(y)) : x - Number(y); return srt.dir === "asc" ? c : -c; }) : listed;
   const allCs = AD.flatMap(a => a.cs);
-  const rows = ADs.map(a => { const st = status(a.id); return { name: a.name, meta: `${a.ch} · ${st ?? "Not synced"}`, dot: st ? ST_META[st][1] : "var(--crm-faint-2)", bg: "#fff", w: 600, cells: cols.map(m => cell(a.cs, m, false, a.id, [a.id])) }; });
+  const rows = ADs.map(a => { const st = status(a.id); return { name: a.name, meta: `${a.ch} · ${st ?? "Not synced"}`, dot: st ? ST_META[st][1] : "var(--crm-faint-2)", bg: "var(--crm-card)", w: 600, cells: cols.map(m => cell(a.cs, m, false, a.id, [a.id])) }; });
   rows.push({ name: `Total · ${listed.length} ads`, meta: rangeTxt(ra, rb), dot: "transparent", bg: "var(--crm-cream-nav)", w: 700, cells: cols.map(m => (m[3] === "t" ? { v: "", cv: "", d: "", dc: "", db: "" } : cell(allCs, m, true, "", AD.map(a => a.id)))) });
   const CM: [string, string][] = [["Previous period", rangeTxt(ra - len * DAY, ra - DAY)], ["Same period last month", MON[(new Date(ra).getMonth() + 11) % 12].slice(0, 3)], ["Same period last year", `${MON[new Date(ra).getMonth()].slice(0, 3)} ${new Date(ra).getFullYear() - 1}`]];
   if (cmode === "custom") CM.push(["Custom", rangeTxt(ca, cb)]);
@@ -304,7 +305,7 @@ export function adsPerfVM(ctx: DeskCtx) {
       const inM = !off && !!f && !!t && io >= f && io <= t, edgeM = !off && (io === f || io === t), inC = !!d?.cmp && !off && !!cf && !!ct && io >= cf && io <= ct && !inM, edgeC = !!d?.cmp && !off && !edgeM && (io === cf || io === ct);
       const [rf, rt] = inM || edgeM ? [f, t] : [cf, ct];
       return { num: dt.getDate(), off: off || future, band: inM && f !== t ? "var(--crm-tint-attention)" : inC && cf !== ct ? "var(--crm-tint-cold)" : "transparent", br: io === rf && rf !== rt ? "19px 0 0 19px" : io === rt && rf !== rt ? "0 19px 19px 0" : "0",
-        dotBg: edgeM ? "var(--crm-rust)" : edgeC ? "var(--crm-ink-soft)" : "transparent", fg: edgeM || edgeC ? "#fff" : off || future ? "var(--crm-faint-2)" : "var(--crm-ink)", w: edgeM || edgeC || io === isoOf(T) ? 700 : 500,
+        dotBg: edgeM ? "var(--crm-rust)" : edgeC ? "var(--crm-ink-soft)" : "transparent", fg: edgeM || edgeC ? "var(--crm-on)" : off || future ? "var(--crm-faint-2)" : "var(--crm-ink)", w: edgeM || edgeC || io === isoOf(T) ? 700 : 500,
         ring: io === isoOf(T) && !edgeM && !edgeC ? "1.5px solid var(--crm-rust)" : "0",
         pick: () => { if (off || future || !d) return; const F = d[fKey]; if (!d.step) upd({ [fKey]: io, [tKey]: io, step: 1, ...(tg === "main" ? { preset: "Custom" } : {}) }); else upd({ [fKey]: io < F ? io : F, [tKey]: io < F ? F : io, step: 0 }); } }; });
     const raw = d?.txt ?? {}, src: Record<string, string> = { from: f, to: t, cf, ct };
@@ -348,7 +349,7 @@ export function adsPerfVM(ctx: DeskCtx) {
   const chartOpen = pref.open;
   const keepFigures = (figures: string[], open: boolean) => ctx.deskAct.saveUiPref("adsFigures", { figures, open } satisfies AdsFigures);
   const days = daysOf(ra, rb);
-  const series = dailySeries(chosen, days, allCs, data.visits, metaIds.map(id => daily[id]));
+  const series = dailySeries(chosen, days, allCs, data.visits, metaIds.map(id => daily[id]), ctx.closed);
   const total = (k: string) => val(allCs, AD.map(x => x.id), k, ra, rb, true);
   const setSlot = (i: number, k: string | null) => set(u => { const s = [...(u.apChart ?? CHART_DEF)]; while (s.length <= i) s.push(null); s[i] = k; return { ...u, apChart: s }; });
   const apChartV = {
@@ -524,11 +525,11 @@ export function adsPerfVM(ctx: DeskCtx) {
     mGroups: METRICS.map(([label, src, items]) => ({ label, src, open: !!q || !ui.mFold[label], rot: !!q || !ui.mFold[label] ? 0 : -90, nSel: `${items.filter(m => dsel.includes(m[0])).length} of ${items.filter(m => !(forChart && (m[3] === "t" || NOT_CHARTED.has(m[0])))).length}`,
       fold: () => set(u => ({ ...u, mFold: { ...u.mFold, [label]: !u.mFold[label] } })),
       items: items.filter(m => (!q || m[1].toLowerCase().includes(q)) && !(forChart && (m[3] === "t" || NOT_CHARTED.has(m[0])))).map(m => { const on = dsel.includes(m[0]);
-        return { label: m[1], hint: m[2], on, bg: on ? "var(--crm-rust)" : "#fff", bd: on ? "var(--crm-rust)" : "var(--crm-faint-2)",
+        return { label: m[1], hint: wonWords(m[0], m[2], ctx.closed), on, bg: on ? "var(--crm-rust)" : "var(--crm-card)", bd: on ? "var(--crm-rust)" : "var(--crm-faint-2)",
           toggle: () => set(u => { const c = u.mDraft ?? baseOf(u); if (!c.includes(m[0]) && u.mFor === "chart" && c.length >= CHART_MAX) return u; return { ...u, mDraft: c.includes(m[0]) ? c.filter(x => x !== m[0]) : [...c, m[0]] }; }) }; }) })).filter(g => g.items.length),
     mOrder: dcols.map((m, i) => { const mvTo = (j: number) => set(u => { const c = [...(u.mDraft ?? baseOf(u))].filter(k => ALL.some(x => x[0] === k)); const [x] = c.splice(i, 1); c.splice(j, 0, x); return { ...u, mDraft: c, mDrag: null }; });
       const dragging = ui.mDrag === i;
-      return { n: i + 1, label: m[1], first: i === 0, last: i === dcols.length - 1, upC: i === 0 ? "var(--crm-line)" : "var(--crm-ink-soft)", dnC: i === dcols.length - 1 ? "var(--crm-line)" : "var(--crm-ink-soft)", bg: "#fff",
+      return { n: i + 1, label: m[1], first: i === 0, last: i === dcols.length - 1, upC: i === 0 ? "var(--crm-line)" : "var(--crm-ink-soft)", dnC: i === dcols.length - 1 ? "var(--crm-line)" : "var(--crm-ink-soft)", bg: "var(--crm-card)",
         sh: dragging ? "0 6px 18px rgba(42,22,12,.22)" : "none", bd: dragging ? "transparent" : "var(--crm-field)", z: dragging ? 2 : 1,
         up: () => { if (i > 0) mvTo(i - 1); }, down: () => { if (i < dcols.length - 1) mvTo(i + 1); },
         rm: () => set(u => ({ ...u, mDraft: (u.mDraft ?? baseOf(u)).filter(k => k !== m[0]) })),

@@ -69,7 +69,7 @@ export default function PackEditor({ pack, jobs, flows, people, head, put, more 
                   <li key={j.flow || `${j.name}${i}`} className={p.line}>
                     <b className={p.sign} aria-hidden="true"><Icon name={j.icon} /></b>
                     <span className={p.what}>
-                      {j.stages.length ? <Link href={flowHref(j.flow)} title="Open this workflow">{j.name}</Link> : <span title={j.name}>{j.name}</span>}
+                      {j.stages.length ? <Link href={flowHref(j.flow)} prefetch={false} title="Open this workflow">{j.name}</Link> : <span title={j.name}>{j.name}</span>}
                       {j.flow && !j.saved ? <small>Draft</small> : null}
                     </span>
                     {put ? (
@@ -169,7 +169,7 @@ function Look({ pack, jobs, people, nameOf, room, menu }: {
                   onFocus={(e: FocusEvent<HTMLElement>) => { if (e.target.matches(':focus-visible')) show(e.currentTarget, j, null) }} onBlur={hide}
                 >
                   <Icon name={j.icon} />
-                  <span className={p.job}>{j.stages.length ? <Link href={flowHref(j.flow)} onClick={hide}>{j.name}</Link> : j.name} <small>{`×${j.n}`}</small></span>
+                  <span className={p.job}>{j.stages.length ? <Link href={flowHref(j.flow)} prefetch={false} onClick={hide}>{j.name}</Link> : j.name} <small>{`×${j.n}`}</small></span>
                   {j.stages.length ? <Relay stages={j.stages} people={people} look={p.relay} /> : null}
                 </li>
               ))}

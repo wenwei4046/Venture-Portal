@@ -3,6 +3,7 @@ import { calledName, foldNotices, mktNoticesFromRow, mktSearchFromRow, mktShellF
 import { DEFAULT_LOOK, lookFromCookie, lookToCookie, lookWords } from './look'
 import { mktFinancePage, mktFramedPage, mktNavActive, mktNavRows, mktNewPage, mktOwnPage, mktTaskPage, mktTitle } from './nav'
 import { isMarketingView } from '../marketing-view'
+import { opensPage, userTabs, type PageRoute } from '../page-tabs'
 
 describe("Marketing's shell", () => {
   it('reads mkt_shell() and draws nothing for what it leaves out', () => {
@@ -46,26 +47,50 @@ describe("Marketing's shell", () => {
   })
 
   // 2026-12-26 — Marketing View v2: the menu's own order; a page the design does not draw has no row (the user's answer 3).
-  const STAFF = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.my_claims.view', 'mkt.meeting_rooms.view']
+  const PERF = ['mkt.perf_overview.view', 'mkt.perf_ads.view', 'mkt.perf_products.view', 'mkt.perf_social.view']
+  const STAFF = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', ...PERF, 'mkt.my_claims.view', 'mkt.meeting_rooms.view']
   const MANAGER = [...STAFF, 'mkt.tracking.view', 'mkt.pool.view']
   const keys = (tabs: string[] | undefined) => mktNavRows(tabs).flatMap(r => (r.subs ? [r.key, ...r.subs.map(x => `${r.key} › ${x.key}`)] : [r.key]))
 
-  it('lists the rows the viewer’s tabs open: staff see neither the ads’ and the products’ money nor the managers’ pages', () => {
-    expect(keys(MANAGER)).toEqual([
-      'myspace', 'work', 'calendar', 'claims', 'performance', 'performance › over', 'performance › ads', 'performance › goods', 'performance › social', 'library', 'product',
-      'tracking', 'builder', 'billing', 'pool',
-    ])
-    expect(keys(STAFF)).toEqual(['myspace', 'work', 'calendar', 'claims', 'performance', 'performance › social', 'library', 'product'])
+  it('lists the rows the viewer’s tabs open: Performance is everybody’s, the managers’ pages are not', () => {
+    const everybody = ['myspace', 'work', 'calendar', 'claims', 'performance', 'performance › over', 'performance › ads', 'performance › goods', 'performance › social', 'library', 'product']
+    expect(keys(MANAGER)).toEqual([...everybody, 'tracking', 'builder', 'billing', 'pool'])
+    expect(keys(STAFF)).toEqual(everybody)
     expect(keys(['mkt.overview.view'])).toEqual(['myspace'])
     // Marketing's own pool is a box of its own (2026-10-28): the managers' pages do not bring it.
     expect(keys(MANAGER.filter(t => t !== 'mkt.pool.view'))).not.toContain('pool')
     expect(mktNavRows(MANAGER).filter(r => r.gap).map(r => r.key)).toEqual(['tracking'])
   })
 
+  // 27 Dec 2026, the user: "我在 permission 那边也可以关掉一些人，控制谁可以看、谁不可以看".
+  it('a page of Performance goes with its box, taken off a title or one person; with the last of them the row above goes too', () => {
+    const perf = (tabs: string[]) => keys(tabs).filter(k => k.startsWith('performance'))
+    expect(perf(STAFF.filter(t => t !== 'mkt.perf_ads.view'))).toEqual(['performance', 'performance › over', 'performance › goods', 'performance › social'])
+    expect(perf(STAFF.filter(t => !PERF.includes(t)))).toEqual([])
+    // As the portal is drawn for a person viewed as: their title's ticks, their own over them.
+    const as = (...off: string[]) => userTabs({ ticks: STAFF, boxes: off.map(tab => ({ tab, action: 'view' as const, granted: false })), cells: false }, undefined, [])
+    expect(perf(as('mkt.perf_overview', 'mkt.perf_products'))).toEqual(['performance', 'performance › ads', 'performance › social'])
+    expect(['/marketing/performance', '/marketing/performance/ads', '/marketing/performance/products', '/marketing/performance/social', '/marketing/analysis'].map(p => opensPage(as('mkt.perf_products'), p as PageRoute)))
+      .toEqual([true, true, false, true, false])
+    // Taking Projects or the managers' tools off takes none of it, and giving it gives none of them.
+    expect(perf(STAFF.filter(t => t !== 'mkt.projects.view'))).toHaveLength(5)
+    expect(opensPage(PERF, '/marketing/billing') || opensPage(PERF, '/marketing/tracking') || opensPage(PERF, '/marketing/workflows')).toBe(false)
+  })
+
   it('Claim carries what waits for the viewer’s yes, for whoever approves claims', () => {
     const claim = (tabs: string[]) => mktNavRows(tabs).find(r => r.key === 'claims')!
     expect([claim(STAFF).label, claim(STAFF).count]).toEqual(['Claim', undefined])
     expect([claim([...STAFF, 'mkt.claims_approve.view']).label, claim([...STAFF, 'mkt.claims_approve.view']).count?.key]).toEqual(['Claim', 'claims'])
+  })
+
+  // 2026-12-27 — the user: "Principal 看 Marketing view 时 menu 没有 Claim". The Principal's tick for it is its own view's (pri.claims), which the
+  // lens leaves out of the rows: Claim is one page for every view, so its row asks every tab of the account.
+  it('Claim stands for whoever’s tabs open it, in whichever view they are ticked', () => {
+    const lens = MANAGER.filter(t => t !== 'mkt.my_claims.view')
+    const has = (all: string[]) => mktNavRows(lens, all).some(r => r.key === 'claims')
+    expect([has(lens), has([...lens, 'pri.claims.view']), has([...lens, 'pri.approvals.view'])]).toEqual([false, true, false])
+    // Nothing else comes with it from another view.
+    expect(mktNavRows(lens, [...lens, 'pri.claims.view', 'fin.payments.view']).filter(r => r.key !== 'claims')).toEqual(mktNavRows(lens))
   })
 
   it('draws the Pool on Finance’s sheet, as Dept Pool draws it — Marketing’s pages on its own card', () => {
@@ -129,6 +154,10 @@ describe("Marketing's shell", () => {
     expect(say('Changes requested on Design', '"Logo too small"', 'changes')).toMatchObject({ who: null, did: 'Changes requested on Design', what: '"Logo too small"', icon: 'back' })
     expect(say('Your turn: Edit, due 28 Dec', 'TSK-CAR-2612-014 · CNY reels', 'open')).toMatchObject({ who: null, icon: 'task' })
     expect(say('MEI’s claim needs you', 'RM 186.40', null, 'payment_request').icon).toBe('claim')
+    // What a manager did for them: one line a task, the last step.
+    expect(['accepted Design', 'started Design', 'handed in Design', 'filled in Design', 'gave out Thumbnail', 'marked Post day posted', 'asked for changes on Design'].map(did => say(`RACHEL ${did} for you`, 'TSK-CAR-2612-001 · Raya visual', 'helped')))
+      .toEqual(['accepted Design', 'started Design', 'handed in Design', 'filled in Design', 'gave out Thumbnail', 'marked Post day posted', 'asked for changes on Design'].map(did => ({ who: 'Rachel', did: `${did} for you`, what: 'Raya visual', icon: 'user', tone: 'plain' })))
+    expect(calledName('RACHEL TAN for AINA BINTI ALI')).toBe('Rachel Tan for Aina Binti Ali')
     expect([calledName('SIA JOSIAH'), calledName('Mei Ling'), titleWords('MARKETING MANAGER'), titleWords('Social Lead')]).toEqual(['Sia Josiah', 'Mei Ling', 'Marketing manager', 'Social Lead'])
   })
 

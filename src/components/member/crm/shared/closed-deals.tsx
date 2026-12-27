@@ -50,7 +50,7 @@ export function Phone4aDeals({ v }: { v: DealsVM }) {
       <div role="tablist" style={{ display: "flex", gap: "4px", padding: "3px", borderRadius: "999px", background: "var(--crm-tint-cold)" }}>
         {v.periods.map(p => (
           <button key={p.label} type="button" role="tab" aria-selected={p.on} onClick={p.pick}
-            style={{ ...BTN, flex: 1, height: "32px", borderRadius: "999px", background: p.on ? "#fff" : "transparent", boxShadow: p.on ? "0 1px 2px rgba(0,0,0,.08)" : "none", fontSize: fs(13), fontWeight: p.on ? 600 : 500, color: p.on ? "var(--crm-ink)" : "var(--crm-faint)", whiteSpace: "nowrap" }}>
+            style={{ ...BTN, flex: 1, height: "32px", borderRadius: "999px", background: p.on ? "var(--crm-card)" : "transparent", boxShadow: p.on ? "0 1px 2px rgba(0,0,0,.08)" : "none", fontSize: fs(13), fontWeight: p.on ? 600 : 500, color: p.on ? "var(--crm-ink)" : "var(--crm-faint)", whiteSpace: "nowrap" }}>
             {p.label}
           </button>
         ))}
@@ -60,18 +60,18 @@ export function Phone4aDeals({ v }: { v: DealsVM }) {
         <div data-deals-people="" style={{ display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", margin: "0 -20px", padding: "0 20px" }}>
           {v.people.map(p => (
             <button key={p.label} type="button" aria-pressed={p.on} onClick={p.pick}
-              style={{ ...BTN, flex: "none", height: "32px", padding: "0 12px", borderRadius: "999px", border: "1px solid " + (p.on ? "var(--crm-ink)" : "var(--crm-rule)"), background: p.on ? "var(--crm-ink)" : "#fff", color: p.on ? "#fff" : "var(--crm-ink)", fontSize: fs(13), fontWeight: 500, whiteSpace: "nowrap" }}>
+              style={{ ...BTN, flex: "none", height: "32px", padding: "0 12px", borderRadius: "999px", border: "1px solid " + (p.on ? "var(--crm-ink)" : "var(--crm-rule)"), background: p.on ? "var(--crm-ink)" : "var(--crm-card)", color: p.on ? "var(--crm-on)" : "var(--crm-ink)", fontSize: fs(13), fontWeight: 500, whiteSpace: "nowrap" }}>
               {p.label}
             </button>
           ))}
         </div>
       )}
-      <section style={{ borderRadius: "20px", padding: "18px 20px", background: "var(--crm-ink)", color: "#fff", display: "flex", flexDirection: "column", gap: "6px" }}>
+      <section data-crm-band="" style={{ borderRadius: "20px", padding: "18px 20px", background: "var(--crm-ink)", color: "var(--crm-on)", display: "flex", flexDirection: "column", gap: "6px" }}>
         <span style={{ fontSize: fs(12), letterSpacing: ".08em", textTransform: "uppercase", color: "var(--crm-peach-soft)" }}>Total closed</span>
         <span data-deals-total="" style={{ fontFamily: TIGHT, fontSize: fs(32), fontWeight: 600, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }}>{v.total}</span>
         <div style={{ display: "flex", gap: "18px", fontSize: fs(13), color: "var(--crm-peach-soft)" }}>
-          <span><b style={{ color: "#fff", fontWeight: 600 }}>{v.count}</b> deals</span>
-          <span>Average <b style={{ color: "#fff", fontWeight: 600 }}>{v.avg}</b></span>
+          <span><b style={{ color: "var(--crm-on)", fontWeight: 600 }}>{v.count}</b> deals</span>
+          <span>Average <b style={{ color: "var(--crm-on)", fontWeight: 600 }}>{v.avg}</b></span>
         </div>
       </section>
 
@@ -88,7 +88,7 @@ export function Phone4aDeals({ v }: { v: DealsVM }) {
             <span style={{ fontSize: fs(13), fontWeight: 600, color: "var(--crm-ink)" }}>{m.label}<span style={{ fontWeight: 400, color: "var(--crm-muted)" }}> · {m.n} {m.noun}</span></span>
             <span style={{ fontSize: fs(13), fontWeight: 600, color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums" }}>{m.total}</span>
           </div>
-          <div style={{ borderRadius: "16px", background: "#fff", boxShadow: "0 1px 2px rgba(42,22,12,.04), 0 6px 18px rgba(42,22,12,.06)", overflow: "hidden" }}>
+          <div style={{ borderRadius: "16px", background: "var(--crm-card)", boxShadow: "0 1px 2px rgba(42,22,12,.04), 0 6px 18px rgba(42,22,12,.06)", overflow: "hidden" }}>
             {m.rows.map((r, i) => (
               <div key={r.key} data-deal="" style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "12px 14px", borderTop: i ? "1px solid var(--crm-rule-soft)" : 0 }}>
                 <button type="button" onClick={r.open ?? undefined} disabled={!r.open} style={{ ...BTN, display: "flex", alignItems: "center", gap: "12px", textAlign: "left", cursor: r.open ? "pointer" : "default" }}>

@@ -6,7 +6,7 @@
 import { id, MAKER, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
 
 const MIG = '20261227220000_marketing_minutes_signed_by_all.sql'
-const m = await marketingDb({ skip: [MIG] })
+const m = await marketingDb({ before: MIG })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
 // A person's own cells over their title's (People › Permissions), as production keeps them.
@@ -258,6 +258,11 @@ await asSystem()
 await q('UPDATE public.titles SET template_id = $1 WHERE id = $2', [id(399), id(304)])
 check(await asDirector(N(21), 'With a director'), ['Lee', 'Siti'], 'whoever’s title opens it does')
 check(await asDirector(N(22), 'Held back', true), ['Siti'], 'unless it was taken from them')
+// Their last day over, they are told nothing more, though their record is open and their title still opens it (mkt_has_left).
+await q(`UPDATE public.hr_staff_costs SET resignation_date = (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date - 1 WHERE id = $1`, [S.lee])
+check(await asDirector(N(23), 'After the last day'), ['Siti'], 'nor somebody whose last day is over')
+await asSystem()
+await q('UPDATE public.hr_staff_costs SET resignation_date = NULL WHERE id = $1', [S.lee])
 // Done with, and deleted: nobody reads it there; put back, it is all there.
 n = await count()
 await as(U.mei, MAKER)

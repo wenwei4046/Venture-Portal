@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { readMktAdsChoices, saveMktAds } from '@/lib/marketing/actions'
 import {
   ADS_EVERY, ADS_FIGURES, adsPatch, draftOf, draftProblems, EVERY_WORDS, lastChoices, type AdsChoice, type AdsDraft, type AdsEvery, type AdsKey, type AdsPage,
 } from '@/lib/marketing/ads'
+import { useBusy } from '../frame/useBusy'
 import p from '../project/project.module.css'
 import t from '../task/task.module.css'
 import s from './ads.module.css'
@@ -33,7 +34,7 @@ export default function AdsSetup({ project, page, onSaved, onClose }: {
   const [choices, setChoices] = useState<AdsChoice[] | null>(null)
   const [find, setFind] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   // A report is out: how often and from when stay as they are, and its last report is that one or later.
   const out = page.reports.length > 0
   const newest = Math.max(0, ...page.reports.map(r => r.no))

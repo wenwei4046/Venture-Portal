@@ -47,7 +47,7 @@ export function appTabAt(href: string | null): AppTab | null {
  * list and quotations stand at `tab` too, and are pages of their own. */
 const OPEN_ON: Readonly<Record<string, readonly string[]>> = {
   '/claims': ['open', 'write'], '/marketing/tracking': ['who', 'show', 'only', 'side'], '/marketing/library': ['folder', 'co', 'bin'], '/marketing/product': ['brand', 'model'],
-  '/marketing/performance/products': ['brand', 'tab'], '/marketing/performance/ads': ['outlet'], '/marketing/workflows': ['w'], '/marketing/products': ['p', 'tab=sold', 'm', 'co', 'of'], '/marketing/minutes': ['t'], '/marketing/billing': ['co'],
+  '/marketing/performance/products': ['brand', 'tab'], '/marketing/performance/ads': ['outlet'], '/marketing/workflows': ['w'], '/marketing/products': ['p', 'tab=sold', 'm', 'co', 'of'], '/marketing/minutes': ['t'], '/marketing/billing': ['co', 'line'],
 }
 /** What lies under a page the app was opened on, by a notice or a link: Tasks, as under every tab, and the page itself without what is open on it. */
 export function underOf(href: string): WayUnder[] {
@@ -61,8 +61,8 @@ export function underOf(href: string): WayUnder[] {
   return [...under, { href: was.size ? `${path}?${was}` : path, same: true }]
 }
 
-/** What stands under More: the menu's rows but for those a tab is. */
-export const moreRows = (tabs: readonly string[] | undefined): MktNavRow[] => mktNavRows(tabs).filter(r => r.key !== 'myspace' && r.key !== 'work')
+/** What stands under More: the menu's rows but for those a tab is (`all`: as mktNavRows has it). */
+export const moreRows = (tabs: readonly string[] | undefined, all: readonly string[] | undefined = tabs): MktNavRow[] => mktNavRows(tabs, all).filter(r => r.key !== 'myspace' && r.key !== 'work')
 
 /** Today in a word, for the chip beside My Space: what a press does, else when they came or went. None on a day without a punch. */
 export function punchWord(card: TodayCard | null): string | null {

@@ -8,7 +8,7 @@ import type { User } from '@/types'
 // computer, and since 2026-12-27 on a phone, where it is the Marketing app; HR, Finance and a plain member of staff keep theirs.
 
 const nav = vi.hoisted(() => ({ path: '/marketing', tops: 0 }))
-vi.mock('next/navigation', () => ({ usePathname: () => nav.path, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
+vi.mock('next/navigation', () => ({ usePathname: () => nav.path, useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 vi.mock('./Sidebar', () => ({ default: () => <aside>sidebar</aside> }))
 vi.mock('./TopBar', () => ({ default: () => <div data-testid="topbar" /> }))
 vi.mock('./BottomTabBar', () => ({ default: () => <nav data-testid="tabbar" /> }))
@@ -45,6 +45,7 @@ vi.mock('@/components/mkt/shell/MktShell', () => ({
   ),
 }))
 
+import { useFrame } from '@/components/mkt/frame/Bar'
 import PortalFrame from './PortalFrame'
 
 const navData = { revenueSubDepts: [] } as unknown as Parameters<typeof PortalFrame>[0]['navData']
@@ -120,6 +121,23 @@ describe('Marketing’s own page in another view', () => {
     expect(ground).toHaveAttribute('data-mkt-shell')
     expect(ground?.style.getPropertyValue('--mk-base')).toBe('14.5px')
     expect(ground?.style.fontFamily).toContain('Nunito')
+  })
+
+  // 2026-12-27 — the user: "Principal 看 Marketing view 时 … Work List 没有「+」": outside Marketing's own shell no page heard what + makes.
+  it('+ makes there what it makes in Marketing’s view, for whoever may open New Task — and for nobody else', () => {
+    const Makes = () => <p>{useFrame().make.map(m => m.name).join(', ') || 'nothing'}</p>
+    const may = { closed: [], permissions: ['marketing'], actions: { 'marketing.create': 'all' } } as unknown as Partial<User>
+    nav.path = '/marketing/projects'
+    for (const [user, makes] of [
+      [person('principal', ['mkt.projects.view', 'pri.overview.view'], may), 'New Task, New Minutes, New Campaign'],
+      [person('hr', ['mkt.projects.view', 'hr.overview.view'], { ...may, lens: 'hr', actualRole: 'principal' } as Partial<User>), 'New Task, New Minutes, New Campaign'],
+      [person('staff', ['mkt.projects.view'], { ...may, actions: { 'marketing.view': 'all' } } as unknown as Partial<User>), 'nothing'],
+      [person('principal', ['mkt.projects.view'], { ...may, viewingAs: { id: 'x', name: 'Aina' } } as unknown as Partial<User>), 'nothing'],
+    ] as const) {
+      const { unmount } = render(<PortalFrame user={user} navData={navData}><Makes /></PortalFrame>)
+      expect(screen.getByText(makes)).toBeInTheDocument()
+      unmount()
+    }
   })
 
   it('leaves every other page on its view’s sheet', () => {

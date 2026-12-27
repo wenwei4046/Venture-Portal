@@ -63,7 +63,7 @@ function Frame({ title, name, close, children }: { title: string; name: string; 
   return (
     <div onClick={close} role="dialog" aria-modal="true" aria-label={title}
       style={{ position: "fixed", inset: 0, zIndex: 2147480000, boxSizing: "border-box", padding: "24px", background: "rgba(42,22,12,.40)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Inter, -apple-system, 'Segoe UI', sans-serif", animation: "fadeIn 180ms ease-out" }}>
-      <div onClick={e => e.stopPropagation()} style={{ width: "100%", maxWidth: "340px", maxHeight: "100%", overflowY: "auto", boxSizing: "border-box", background: "#fff", borderRadius: "24px", padding: "22px 18px 18px", display: "flex", flexDirection: "column", gap: "10px", boxShadow: "0 24px 48px rgba(42,22,12,.24)", animation: "popIn 220ms cubic-bezier(.2,.8,.2,1)" }}>
+      <div onClick={e => e.stopPropagation()} style={{ width: "100%", maxWidth: "340px", maxHeight: "100%", overflowY: "auto", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px", padding: "22px 18px 18px", display: "flex", flexDirection: "column", gap: "10px", boxShadow: "0 24px 48px rgba(42,22,12,.24)", animation: "popIn 220ms cubic-bezier(.2,.8,.2,1)" }}>
         <strong style={{ fontSize: typePx(19), color: "var(--crm-ink)", letterSpacing: "-.01em" }}>{title}</strong>
         <span style={{ fontSize: typePx(14), color: "var(--crm-muted)" }}>{name}</span>
         {children}
@@ -74,8 +74,8 @@ function Frame({ title, name, close, children }: { title: string; name: string; 
 
 function Buttons({ ok, busy, bg, save, close }: { ok: boolean; busy: boolean; bg: string; save: () => void; close: () => void }) {
   return (<>
-    <button type="button" disabled={!ok} onClick={save} style={{ ...btn, marginTop: "6px", border: 0, background: ok || busy ? bg : "var(--crm-line)", color: "#fff", cursor: ok ? "pointer" : "default" }}>{busy ? "Saving…" : "Save"}</button>
-    <button type="button" disabled={busy} onClick={close} style={{ ...btn, border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
+    <button type="button" disabled={!ok} onClick={save} style={{ ...btn, marginTop: "6px", border: 0, background: ok || busy ? bg : "var(--crm-line)", color: "var(--crm-on)", cursor: ok ? "pointer" : "default" }}>{busy ? "Saving…" : "Save"}</button>
+    <button type="button" disabled={busy} onClick={close} style={{ ...btn, border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
   </>);
 }
 
@@ -96,7 +96,7 @@ function LostSheet({ a, busy, setBusy, close }: SheetProps<LostAsk>) {
       {CRM_LOST_REASONS.filter(r => r.value !== "no_response" || !a.came).map(r => {
         const on = reason === r.value;
         return <button key={r.value} type="button" aria-pressed={on} disabled={busy} onClick={() => setReason(r.value)}
-          style={{ ...btn, height: "44px", borderRadius: "14px", padding: "0 14px", textAlign: "left", cursor: "pointer", color: "var(--crm-ink)", border: `1px solid ${on ? "var(--crm-oxblood)" : "var(--crm-line)"}`, background: on ? "var(--crm-tint-attention)" : "#fff" }}>{r.label}</button>;
+          style={{ ...btn, height: "44px", borderRadius: "14px", padding: "0 14px", textAlign: "left", cursor: "pointer", color: "var(--crm-ink)", border: `1px solid ${on ? "var(--crm-oxblood)" : "var(--crm-line)"}`, background: on ? "var(--crm-tint-attention)" : "var(--crm-card)" }}>{r.label}</button>;
       })}
       {reason === "other" && <input value={note} onChange={e => setNote(e.target.value)} aria-label="What happened" placeholder="What happened?"
         style={{ flex: "none", height: "48px", boxSizing: "border-box", padding: "0 14px", borderRadius: "14px", border: "1px solid var(--crm-line)", outline: "none", font: "inherit", fontSize: typePx(16), color: "var(--crm-ink)" }} />}

@@ -1,14 +1,12 @@
 'use client'
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useEscape } from '@/components/hrv/overlay'
 import { mktTitle, type MktCountKey, type MktNavKey, type MktNavRow } from '@/lib/marketing/nav'
-import { cancelWarmIntent, warmOnIntent } from '@/lib/nav-warm'
 import { useDrop } from '../frame/Drop'
 import { Icon } from '../frame/icons'
 import f from '../frame/frame.module.css'
+import MenuLink from './MenuLink'
 import s from './shell.module.css'
 
 // Marketing's menu (Marketing View v2, note 01): the view's name over it, a row a page in its own colour — a number where
@@ -37,7 +35,6 @@ export interface MktMenuProps {
 const most = (n: number) => (n > 99 ? '99+' : String(n))
 
 export default function MktMenu(p: MktMenuProps) {
-  const router = useRouter()
   const { choose } = useDrop()
   const { folded, active, counts } = p
   const inside = p.rows.find(r => r.subs?.some(x => x.key === active))?.key ?? null
@@ -53,7 +50,7 @@ export default function MktMenu(p: MktMenuProps) {
     const on = active === r.key
     const n = r.count && counts ? counts[r.count.key] : 0
     return (
-      <Link
+      <MenuLink
         key={r.key}
         href={r.href ?? '/marketing'}
         className={look(r, on, sub ? ` ${s.sub}` : '')}
@@ -64,13 +61,11 @@ export default function MktMenu(p: MktMenuProps) {
           if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
           p.onPick(r.key)
         }}
-        onMouseEnter={() => warmOnIntent(router, r.href ?? '/marketing')}
-        onMouseLeave={cancelWarmIntent}
       >
         <Icon name={r.icon} />
         <span>{r.label}</span>
         {n > 0 && r.count ? <b className={s.count} aria-label={`${n} ${r.count.word}`}>{most(n)}</b> : null}
-      </Link>
+      </MenuLink>
     )
   }
 

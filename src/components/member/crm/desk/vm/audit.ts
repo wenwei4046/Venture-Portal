@@ -166,7 +166,7 @@ export function auditVM(ctx: DeskCtx) {
       pick: () => patch({ auCat: k as typeof ui.auCat, auWho: "all" }) })),
     auPers: ([["today", "Today"], ["7d", "Last 7 days"], ["month", "This month"]] as const).map(([k, label]) => ({ label, on: k === ui.auPer, off: k !== ui.auPer, pick: () => patch({ auPer: k }) })),
     auWhoOpts: [{ label: "Anyone", on: who === "all", pick: () => patch({ auWho: "all" }) }, ...ppl.map(n => ({ label: n, on: who === n, pick: () => patch({ auWho: n }) }))]
-      .map(o => ({ ...o, bg: o.on ? "var(--crm-ink)" : "#fff", fg: o.on ? "#fff" : "var(--crm-ink)", bd: o.on ? "var(--crm-ink)" : "var(--crm-line)" })),
+      .map(o => ({ ...o, bg: o.on ? "var(--crm-ink)" : "var(--crm-card)", fg: o.on ? "var(--crm-on)" : "var(--crm-ink)", bd: o.on ? "var(--crm-ink)" : "var(--crm-line)" })),
     auQ: ui.auQ, setAuQ: (e: { target: { value: string } }) => patch({ auQ: e.target.value }),
     auStats: [["Changes", String(rows.length), ui.auPer === "today" ? "today" : ui.auPer === "7d" ? "last 7 days" : "this month"], ["People", String(new Set(rows.map(e => e.who)).size), "made a change"],
       ["Last change", rows[0] ? `${dayLbl(new Date(rows[0].at).getTime()).replace(/^(Today|Yesterday) · /, "")} · ${time(rows[0].at)}` : "—", rows[0]?.who ?? ""]].map(([k, v, sub]) => ({ k, v, sub })),

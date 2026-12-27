@@ -7,13 +7,13 @@ import { writeCookie } from '@/lib/hr-view'
 import { daysBetween, longDay } from '@/lib/marketing/board'
 import { withMoved, type CalCamp, type CalWork } from '@/lib/marketing/cal-days'
 import {
-  agenda, campsOf, coRows, daysIn, daySpan, homePlace, landsOn, linesThatFit, namedOn, offToday, onDay, seen as seenAs, showing, spanWords, turned, type CalCard, type CalEntry, type CalPlace, type CalView,
+  agenda, campsOf, coRows, daysIn, daySpan, homePlace, landsOn, linesThatFit, namedOn, offToday, onDay, seen as seenAs, showing, spanWords, turned, type CalCard, type CalCo, type CalEntry, type CalPlace, type CalView,
 } from '@/lib/marketing/cal-views'
 import type { CampRow } from '@/lib/marketing/campaigns'
 import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import { reduced } from '@/lib/marketing/motion'
 import { MKT_CAL_COOKIE, viewKept } from '@/lib/marketing-view'
-import { loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
+import { mateNote, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { openNewCampaign, type NewCampPreset } from '../campaign/open-new'
 import { FrameProvider, useFrame } from '../frame/Bar'
 import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
@@ -53,7 +53,9 @@ export interface CalendarProps {
   /** Every minutes, for a task to be linked to. */
   minutes?: readonly MinutesPick[]
   mates: MktMate[]
-  companies: { code: string; name: string; dot: string }[]
+  /** Whoever has left, for the faces beside what was theirs. */
+  former?: readonly MktMate[]
+  companies: (CalCo & { dot: string })[]
   /** HR's: no day to have a campaign's task ready by. */
   holidays: string[]
   today: string
@@ -97,7 +99,7 @@ export default function Calendar(props: CalendarProps) {
   return <Talk><Days {...props} /></Talk>
 }
 
-function Days({ rows: sent, work, camps, minutes, mates, companies, holidays, today, me, read, opens, can }: CalendarProps) {
+function Days({ rows: sent, work, camps, minutes, mates, former, companies, holidays, today, me, read, opens, can }: CalendarProps) {
   const router = useRouter()
   const query = useSearchParams()?.toString() ?? ''
   const [waiting, start] = useTransition()
@@ -143,7 +145,7 @@ function Days({ rows: sent, work, camps, minutes, mates, companies, holidays, to
   const { rows, camps: linked, listOf, talking, again } = useWorkMenu({ rows: sent, mates, camps, minutes, today, holidays, can, say, busy: () => isOpen() || held.current(), onTask })
   const { moved, move, moving } = useMoves(work, say, again)
   const at = useMemo(() => new Map(rows.map(r => [r.key, r])), [rows])
-  const people = useMemo(() => new Map(mates.map(m => [m.id, m])), [mates])
+  const people = useMemo(() => new Map([...(former ?? []), ...mates].map(m => [m.id, m])), [former, mates])
   const data = useMemo(() => withMoved(work, moved), [work, moved])
   const plan = useMemo(() => agenda(data, at, { who, co }, today, companies.map(c => c.code)), [data, at, who, co, today, companies])
   const deals = useMemo(() => campsOf(data, co).filter(c => at.has(c.key)), [data, co, at])
@@ -337,6 +339,8 @@ function Days({ rows: sent, work, camps, minutes, mates, companies, holidays, to
   }
 
   // ── What the views are drawn from ──
+  /** Whose something is on the page: a company nothing new is for is asked for only then. */
+  const has = useMemo(() => new Set(rows.map(r => r.co?.code)), [rows])
   const dots = useMemo(() => new Map(companies.map(c => [c.code, { '--mv-camp': c.dot } as CSSProperties])), [companies])
   const seen: CalSeen = {
     today, rows: at, mates: people,
@@ -360,10 +364,10 @@ function Days({ rows: sent, work, camps, minutes, mates, companies, holidays, to
         label: 'Whose days', now: who ?? EVERYONE, pick: v => { hide(); setChosen(v) },
         items: [
           ...(can.all ? [{ v: EVERYONE, name: 'Everyone', icon: 'team' as const }] : []),
-          ...mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load) })),
+          ...mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: mateNote(m) })),
         ],
       })}
-      onCo={e => choose(e, { label: 'Company', now: co, pick: v => { hide(); setCo(v) }, items: [{ v: '', name: 'All companies' }, ...companies.map(c => ({ v: c.code, name: c.name }))] })}
+      onCo={e => choose(e, { label: 'Company', now: co, pick: v => { hide(); setCo(v) }, items: [{ v: '', name: 'All companies' }, ...companies.filter(c => !c.closed || c.code === co || has.has(c.code)).map(c => ({ v: c.code, name: c.name }))] })}
     />
   )
   const bar = useMemo(() => ({ ...frame, make: frame.make.length ? makes(place.view === 'days' ? place.day : '') : frame.make }),

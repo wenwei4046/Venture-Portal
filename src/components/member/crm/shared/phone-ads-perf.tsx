@@ -16,6 +16,8 @@ import { fetchAdDaily } from "@/app/(member)/member/crm-actions";
 import { readAdFigures } from "./ad-figures-read";
 import { ALL, FEE_DEFAULT, METRICS, adBrandOf, feeMonths, metaFigures, monthFee, noAdRepeats } from "../desk/vm/adsperf";
 import { FeeEdit } from "./fee-edit";
+import { IrAdsPerf } from "./ir-ads";
+import { useIrSimple } from "./ir-simple";
 import { ST_META } from "../desk/vm/tokens";
 import { adRunLine, adStatusOf } from "@/lib/member/crm-ad-running";
 import type { CrmData } from "@/lib/member/crm-data";
@@ -24,6 +26,7 @@ import { PHONE_TYPE, typePx } from "./type";
 import { Ic } from "./icons4a";
 import { ReplyBar } from "./reply-bar";
 import { replyGroups } from "./reply-groups";
+import { wonOf, wonWords, type ClosedDays } from "./won";
 
 /** Frame px, as the rest of 4a (shared/phone4a.tsx › fs). */
 const fs = (px: number) => typePx(Math.round((px / PHONE_TYPE) * 100) / 100);
@@ -46,11 +49,13 @@ const before = (r: Range): Range => { const n = Math.round((r.b - r.a) / DAY) + 
 const short = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" }).replace("Sept", "Sep");
 
 /** The CRM's own figures for some customers over a range (as the desktop's crmFigures). */
-function crmFigs(cs: CrmCustomer[], visits: CrmVisit[], r: Range): Record<string, number | null> {
+export function crmFigs(cs: CrmCustomer[], visits: CrmVisit[], r: Range, closed?: ClosedDays): Record<string, number | null> {
   const inR = (iso: string) => { const t = new Date(iso).getTime(); return t >= r.a && t < r.b + DAY; };
   const leads = cs.filter(c => inR(c.createdAt)), ids = new Set(leads.map(c => c.id));
   const vs = visits.filter(v => ids.has(v.customerId) && v.state !== "cancelled");
-  const appt = new Set(vs.map(v => v.customerId)).size, showup = vs.filter(v => v.state === "attended").length, won = leads.filter(c => c.status === "won").length;
+  const appt = new Set(vs.map(v => v.customerId)).size, came = vs.filter(v => v.state === "attended"),
+    showup = closed ? new Set(came.map(v => v.customerId)).size : came.length, // IR: each customer once, as the computer
+    won = wonOf(cs, leads, closed, r.a, r.b).length;
   return { leads: leads.length, appt, showup, won, apptrate: leads.length ? (appt / leads.length) * 100 : null, showrate: appt ? (showup / appt) * 100 : null, winrate: leads.length ? (won / leads.length) * 100 : null };
 }
 /** An ad's leads of a range (newest first) and those of them who booked a visit — the Leads and Appts figures' customers. */
@@ -82,7 +87,7 @@ const REFRESH_MS = 10 * 60_000;
 export const AD_STATUSES =["all", "Running", "Paused"] as const; // no Pending (the owner, 2026-11-08: "广告不会有pending")
 export type AdStatusPick = (typeof AD_STATUSES)[number];
 
-export function Phone4aAdsPerf({ p, head }: { p: { customers: CrmCustomer[]; visits: CrmVisit[]; adNames: NonNullable<CrmData["adNames"]>; now: Date; live: boolean; manage: boolean;
+export function Phone4aAdsPerf({ p, head }: { p: { closed?: ClosedDays; customers: CrmCustomer[]; visits: CrmVisit[]; adNames: NonNullable<CrmData["adNames"]>; now: Date; live: boolean; manage: boolean;
   /** The Revenue app's view (2026-11-23): only its own brand's sources are offered. */
   view?: CrmData["view"];
   /** The viewer's own marketing fee a brand a month (2026-11-27) and its save (absent while viewing as somebody). */
@@ -90,6 +95,7 @@ export function Phone4aAdsPerf({ p, head }: { p: { customers: CrmCustomer[]; vis
   range: Range; cmp: Range | null; chips: { label: string; on: boolean; pick: () => void }[]; custom: boolean; openDates: () => void; openCompare: () => void; clearCompare: () => void;
   /** Opens a list of customers (an ad's leads or appointments) in the panel's list sheet (2026-11-27). */
   openList?: (title: string, ids: string[]) => void }; head?: ReactNode }) {
+  const simple = useIrSimple();
   const cmp = !!p.cmp, [keys, setKeys] = useState(DEF), [pick, setPick] = useState(false), [openAd, setOpenAd] = useState<string | null>(null), [src, setSrc] = useState<SourcePick>("all");
   // The source picked (the owner, 2026-10-27): The Conts / DC, each by WhatsApp · Messenger — the ads, tiles and chart follow it.
   const customers = useMemo(() => p.customers.filter(c => inSource(c, src)), [p.customers, src]);
@@ -173,13 +179,13 @@ export function Phone4aAdsPerf({ p, head }: { p: { customers: CrmCustomer[]; vis
     const spend = metaFigures(ids.map(i => fig[i]), {}).spend, rate = rateOf(rr), n = totalLeads(rr);
     return spend == null || rate == null || !n ? null : (spend * (1 + rate)) / n;
   };
-  const figsOf = (cs: CrmCustomer[], rr: Range, metaIds: string[], fig: Record<string, MetaFig | null>) => { const c = crmFigs(cs, p.visits, rr); return { ...c, ...metaFigures(metaIds.map(i => fig[i]), c) }; };
+  const figsOf = (cs: CrmCustomer[], rr: Range, metaIds: string[], fig: Record<string, MetaFig | null>) => { const c = crmFigs(cs, p.visits, rr, p.closed); return { ...c, ...metaFigures(metaIds.map(i => fig[i]), c) }; };
   const all = customers.filter(c => c.adId && !hidIds.has(c.adId));
   // Per lead, as the desktop's (the owner, 2026-11-17: "ads performance 的 per lead 也一起改"): (ads spend + the marketing
   // fee's share) ÷ every lead of the period in the source picked — the fee is the calendar months' on all the source's ads.
   const tot: Record<string, number | null> = { ...figsOf(all, r, ids, figA), cpl: perLeadOf(r, figA) }, totB: Record<string, number | null> = { ...figsOf(all, rb, ids, figB), cpl: perLeadOf(rb, figB) };
-  const days = daysOf(r.a, r.b), series = dailySeries(keys, days, all, p.visits, ids.map(i => daily[i]));
-  const rows = ads.filter(a => !hidIds.has(a.id)).map(a => ({ ...a, f: figsOf(a.cs, r, [a.id], figA), fb: cmp ? figsOf(a.cs, rb, [a.id], figB) : null })).filter(a => (a.f.leads ?? 0) > 0 || figA[a.id]).sort((x, y) => (y.f.leads ?? 0) - (x.f.leads ?? 0));
+  const days = daysOf(r.a, r.b), series = dailySeries(keys, days, all, p.visits, ids.map(i => daily[i]), p.closed);
+  const rows = ads.filter(a => !hidIds.has(a.id)).map(a => ({ ...a, f: figsOf(a.cs, r, [a.id], figA), fb: cmp ? figsOf(a.cs, rb, [a.id], figB) : null })).filter(a => (a.f.leads ?? 0) > 0 || (!!p.closed && (a.f.won ?? 0) > 0) || figA[a.id]).sort((x, y) => (y.f.leads ?? 0) - (x.f.leads ?? 0));
   // The change on the comparison picked — the tiles and every ad's figures (the owner, 2026-10-24: "进行对比后，下方数据并没有显示增多或减少").
   const change = (k: string, a: number | null | undefined, b: number | null | undefined) => {
     if (!cmp || a == null || b == null) return null;
@@ -188,7 +194,7 @@ export function Phone4aAdsPerf({ p, head }: { p: { customers: CrmCustomer[]; vis
     return { t: `${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(Math.round(d))}%`, good };
   };
   const delta = (k: string) => change(k, tot[k], totB[k]);
-  const card: CSSProperties = { borderRadius: "14px", background: "#fff", border: "1px solid var(--crm-nav-line)" };
+  const card: CSSProperties = { borderRadius: "14px", background: "var(--crm-card)", border: "1px solid var(--crm-nav-line)" };
   // v4 8c: the three dropdowns.
   const pill: CSSProperties = { ...BTN, flex: "0 1 auto", minWidth: 0, height: "36px", padding: "0 12px", boxSizing: "border-box", borderRadius: "18px", display: "flex", alignItems: "center", gap: "6px", fontSize: fs(13), fontWeight: 500, background: "var(--crm-field)", color: "var(--crm-ink)", whiteSpace: "nowrap" };
   const opt = (on: boolean): CSSProperties => ({ ...BTN, flex: "none", minHeight: "40px", padding: "8px 10px", boxSizing: "border-box", borderRadius: "8px", display: "flex", alignItems: "center", gap: "8px", fontSize: fs(13), fontWeight: on ? 600 : 400, background: on ? "var(--crm-field)" : "transparent", color: "var(--crm-ink)", textAlign: "left" });
@@ -202,13 +208,30 @@ export function Phone4aAdsPerf({ p, head }: { p: { customers: CrmCustomer[]; vis
     .map(o => (o.v === brand && brand !== "all" ? { ...o, label: "All sources" } : o));
   const srcWord = src === brand && brand !== "all" ? "All sources" : SOURCE_PICKS.find(o => o.v === src)?.label ?? "All sources";
 
+  // IR's view (ir-ads.tsx): the same figures, filters and lists, drawn simpler.
+  if (simple) {
+    // A day still to come has no figure yet: the line stops at today rather than falling to nought.
+    const today = isoOf(T), sofar = Object.fromEntries(Object.entries(series).map(([k, v]) => [k, v.map((x, i) => (days[i] > today ? null : x))]));
+    return <IrAdsPerf head={head} keys={keys} setKeys={setKeys} max={MAX} label={label} live={p.live} openList={p.openList} menu={menu} setMenu={setMenu}
+      offer={METRICS.map(([g, , ms]): [string, [string, string, string][]] => [g, ms.filter(m => OFFER.includes(m[0])).map(m => [m[0], m[1], wonWords(m[0], m[2], p.closed)])]).filter(g => g[1].length)}
+      value={k => showIn(k, tot)} change={delta} days={days} series={sofar} show={show} fee={p.manage ? p.fee : undefined}
+      period={{ word: perWord, opts: [...p.chips.map(c => ({ key: c.label, label: c.label, on: c.on && !p.custom, pick: c.pick })), { key: "Custom", label: "Custom…", on: p.custom, pick: p.openDates }] }}
+      source={{ word: src === brand && brand !== "all" ? BRAND_ROW.find(b => b[0] === brand)?.[1] ?? srcWord : srcWord,
+        brands: brands.map(([k, l]) => ({ key: k, label: l, on: brand === k, pick: () => setSrc(k) })), opts: srcOpts.map(o => ({ key: o.v, label: o.label, on: src === o.v, pick: () => setSrc(o.v) })) }}
+      status={{ word: ST_META[stF][0], n: stCount(stF), opts: AD_STATUSES.map(k => ({ key: k, label: ST_META[k][0], on: stF === k, pick: () => setStF(k), n: stCount(k) })) }}
+      cmp={cmp ? { words: `vs ${short(rb.a)}${rb.a !== rb.b ? ` – ${short(rb.b)}` : ""}`, clear: p.clearCompare } : undefined}
+      ads={rows.map(a => { const L = adLists(a.cs, p.visits, r), of = new Set(L.leads);
+        return { id: a.id, name: a.name, url: a.url, run: adRunLine(p.adNames[a.id], p.now), leads: L.leads, appts: L.appts, replies: replyGroups(a.cs.filter(c => of.has(c.id)), p.visits),
+          value: k => showIn(k, a.f), change: k => change(k, a.f[k], a.fb?.[k]) }; })} />;
+  }
+
   return (
     <main style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", scrollbarWidth: "none", padding: "6px 20px 28px", display: "flex", flexDirection: "column", gap: "14px" }}>
       {head}
       {brands.length > 1 && (
         <div role="group" aria-label="Brand" data-ads-brand="" style={{ flex: "none", display: "flex", padding: "3px", borderRadius: "18px", background: "var(--crm-field)" }}>
           {brands.map(([k, label]) => <button key={k} type="button" onClick={() => { setMenu(null); setSrc(k); }} aria-pressed={brand === k} style={{ ...BTN, flex: 1, height: "30px", borderRadius: "15px", fontSize: fs(12), fontWeight: brand === k ? 600 : 500,
-            background: brand === k ? "#fff" : "transparent", boxShadow: brand === k ? "0 1px 2px #2A160C1F" : "none", color: brand === k ? "var(--crm-ink)" : "var(--crm-muted)" }}>{label}</button>)}
+            background: brand === k ? "var(--crm-card)" : "transparent", boxShadow: brand === k ? "0 1px 2px #2A160C1F" : "none", color: brand === k ? "var(--crm-ink)" : "var(--crm-muted)" }}>{label}</button>)}
         </div>
       )}
       {p.manage && p.fee && <FeeEdit value={p.fee.value} save={p.fee.save} size={12} style={{ alignSelf: "flex-end", flex: "none" }} />}
@@ -220,7 +243,7 @@ export function Phone4aAdsPerf({ p, head }: { p: { customers: CrmCustomer[]; vis
           {stF !== "all" && <span style={{ flex: "none", width: "7px", height: "7px", borderRadius: "50%", background: stF === "Running" ? "var(--crm-v4-green)" : ST_META[stF][1] }} />}
           <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{ST_META[stF][0]} {stCount(stF)}</span><Ic name="chevron-down" size={13} /></button>
         {menu && (
-          <div role="listbox" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 7, padding: "6px", boxSizing: "border-box", background: "#fff", borderRadius: "12px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", maxHeight: "50vh", overflowY: "auto" }}>
+          <div role="listbox" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 7, padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "12px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", maxHeight: "50vh", overflowY: "auto" }}>
             {menu === "per" && [...p.chips.map(c => ({ k: c.label, label: c.label, on: c.on && !p.custom, go: c.pick })), { k: "Custom", label: "Custom…", on: p.custom, go: p.openDates }].map(o => <button key={o.k} type="button" role="option" aria-selected={o.on} onClick={() => { setMenu(null); o.go(); }} style={opt(o.on)}>{o.label}</button>)}
             {menu === "src" && srcOpts.map(o => <button key={o.v} type="button" role="option" aria-selected={src === o.v} onClick={() => { setMenu(null); setSrc(o.v); }} style={opt(src === o.v)}>{o.label}</button>)}
             {menu === "st" && AD_STATUSES.map(k => <button key={k} type="button" role="option" aria-selected={stF === k} onClick={() => { setMenu(null); setStF(k); }} style={opt(stF === k)}>{k !== "all" && <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: k === "Running" ? "var(--crm-v4-green)" : ST_META[k][1] }} />}{ST_META[k][0]}<span style={{ marginLeft: "auto", color: "var(--crm-faint)" }}>{stCount(k)}</span></button>)}
@@ -295,7 +318,7 @@ export function Phone4aAdsPerf({ p, head }: { p: { customers: CrmCustomer[]; vis
 
       {/* The metric picker */}
       {pick && <div onClick={() => setPick(false)} style={{ position: "absolute", inset: 0, zIndex: 20, display: "flex", flexDirection: "column", justifyContent: "flex-end", background: "rgba(42,22,12,.38)" }}>
-        <div role="dialog" aria-label="Add a metric" onClick={e => e.stopPropagation()} style={{ maxHeight: "70%", display: "flex", flexDirection: "column", borderRadius: "24px 24px 0 0", background: "#fff" }}>
+        <div role="dialog" aria-label="Add a metric" onClick={e => e.stopPropagation()} style={{ maxHeight: "70%", display: "flex", flexDirection: "column", borderRadius: "24px 24px 0 0", background: "var(--crm-card)" }}>
           <span style={{ alignSelf: "center", width: "36px", height: "4px", margin: "8px 0 4px", borderRadius: "2px", background: "var(--crm-line)" }} />
           <div style={{ display: "flex", alignItems: "center", padding: "6px 20px 10px" }}>
             <span style={{ flex: 1, fontFamily: TIGHT, fontSize: fs(16), fontWeight: 500 }}>Add a metric</span>
@@ -309,7 +332,7 @@ export function Phone4aAdsPerf({ p, head }: { p: { customers: CrmCustomer[]; vis
                   <button key={m[0]} type="button" disabled={!on && keys.length >= MAX} onClick={() => { setKeys(on ? keys.filter(x => x !== m[0]) : [...keys, m[0]]); if (!on && keys.length + 1 >= MAX) setPick(false); }}
                     style={{ ...BTN, display: "flex", alignItems: "center", gap: "10px", padding: "9px 0", borderTop: "1px solid var(--crm-rule-soft)", textAlign: "left", opacity: !on && keys.length >= MAX ? 0.4 : 1 }}>
                     <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}><span style={{ fontSize: fs(13.5), color: "var(--crm-ink)" }}>{m[1]}</span><span style={{ fontSize: fs(11), color: "var(--crm-faint)" }}>{m[2]}</span></span>
-                    <span style={{ flex: "none", width: "20px", height: "20px", borderRadius: "6px", display: "grid", placeItems: "center", border: `1px solid ${on ? "var(--crm-rust)" : "var(--crm-line)"}`, background: on ? "var(--crm-rust)" : "#fff", color: "#fff" }}>{on && <Ic name="check" size={12} />}</span>
+                    <span style={{ flex: "none", width: "20px", height: "20px", borderRadius: "6px", display: "grid", placeItems: "center", border: `1px solid ${on ? "var(--crm-rust)" : "var(--crm-line)"}`, background: on ? "var(--crm-rust)" : "var(--crm-card)", color: "var(--crm-on)" }}>{on && <Ic name="check" size={12} />}</span>
                   </button>); })}
               </div>) : null; })}
           </div>
