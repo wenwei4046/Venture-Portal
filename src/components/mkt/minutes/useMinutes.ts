@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { finishMktMinutes, writeMktMinutes, type MinKept } from '@/lib/marketing/minutes-actions'
-import { arrived, calledMinutes, fieldsOf, firstPatch, minutesFromDoc, nothing, partsOf, patchOf, rebase, signedAs, withoutRefused, type MinDoc, type MinFields, type MinPatch } from '@/lib/marketing/minutes-doc'
+import { finishMktMinutes, signMktMinutes, writeMktMinutes, type MinKept } from '@/lib/marketing/minutes-actions'
+import { arrived, asKept, calledMinutes, fieldsOf, firstPatch, hasSigned, minutesFromDoc, nothing, partsOf, patchOf, rebase, withoutRefused, type MinDoc, type MinFields, type MinPatch } from '@/lib/marketing/minutes-doc'
 import { createClient } from '@/lib/supabase/client'
 import { useTell, type Tell } from '../campaign/useTell'
 
@@ -12,16 +12,16 @@ import { useTell, type Tell } from '../campaign/useTell'
 // minutes and lose nothing: the database refuses only what changed under the hand — then they are read again, both are put together
 // and sent once more —, and every few seconds what somebody else wrote comes in, under what is being typed here. A save whose answer
 // never came is looked up before anything else is sent: what had arrived is not written twice, what had not goes again. One thing
-// the database does not take is said and waits on the screen; it holds nothing else back. Finished minutes take a change only once Edit
-// was pressed here, on the signatures that stood there then: a word, or a photo, that comes in after somebody pressed Done — once more,
-// or the PIC approved — undoes no signature. It stands on the screen, held, until somebody says that it goes in or is left out.
+// the database does not take is said and waits on the screen; it holds nothing else back. Done, they stay done and signed whatever is
+// written in them after: the database writes down who changed what. What has to be filled in stays filled in then: taken out here, it
+// is not sent.
 
 export const UNSAVED = 'It could not be saved. Please try again.'
 const GONE = 'These minutes are not there any more.'
-const HELD = 'They were finished meanwhile. What was added since is not in them.'
 const WAIT = 800
 const EVERY = 15_000
 const TRIES = 3
+const meanwhile = (again: string) => `Somebody else wrote in them meanwhile. Look again, then ${again}.`
 /** So long until a save that nobody answered is looked up. */
 const AGAIN = 5000
 
@@ -30,24 +30,26 @@ const newest = new Map<string, MinDoc>()
 /** What could not be kept when its page was left: it stands there again, to be kept, when the page is opened next. `was`: what it was
  * typed over; null: they were made without a word of it. `sent`: what of it went, and nobody answered. */
 const unkept = new Map<string, { was: MinFields | null; now: MinFields; sent: MinFields | null }>()
-interface State {
-  doc: MinDoc
-  now: MinFields
-  /** The signatures Edit was pressed on (`signedAs`): what is changed goes in, and they are signed again. '': it was not. */
-  opened: string
-}
-const open = (read: MinDoc, edit: boolean): State => {
+interface State { doc: MinDoc; now: MinFields }
+const open = (read: MinDoc): State => {
   const mine = newest.get(read.id)
   const doc = mine && mine.rev > read.rev ? mine : read
   const left = unkept.get(doc.id)
   const was = left && (left.was && left.sent ? arrived(doc.parts, left.was, left.sent, fieldsOf(doc)) : left.was ?? fieldsOf(doc))
   // Never made: nobody else can have written in them, and the template's lines stand in what was typed.
-  return { doc, now: !left || !was ? fieldsOf(doc) : doc.rev ? rebase(doc.parts, left.now, was, fieldsOf(doc)) : left.now, opened: edit ? signedAs(doc) : '' }
+  return { doc, now: !left || !was ? fieldsOf(doc) : doc.rev ? rebase(doc.parts, left.now, was, fieldsOf(doc)) : left.now }
 }
 /** What of what stands on the screen the database has not. */
-const unsaved = ({ doc, now }: State) => patchOf(doc.parts, fieldsOf(doc), now)
+const unsaved = ({ doc, now }: State) => patchOf(doc.parts, fieldsOf(doc), asKept(doc, now))
+/** Left while nobody had answered, and opened again: whether it had arrived is still to be looked up, before anything else is sent. */
+function unanswered(state: State): { sent: MinFields } | null {
+  const { doc } = state
+  const left = unkept.get(doc.id)
+  if (!left?.sent || nothing(unsaved(state))) return null
+  return { sent: doc.rev && left.was ? rebase(doc.parts, left.sent, left.was, fieldsOf(doc)) : left.sent }
+}
 /** What of them is nobody's typing. */
-const aside = (d: MinDoc) => JSON.stringify([d.status, d.signed, d.pic, d.picFor, d.links, d.camps, d.code])
+const aside = (d: MinDoc) => JSON.stringify([d.status, d.signed, d.edited, d.links, d.camps, d.code])
 /** The same minutes, word for word: at one count they may still differ — somebody else's words were not read yet, or somebody who left was
  * left out as they were made. */
 const alike = (a: MinDoc, b: MinDoc) => aside(a) === aside(b) && nothing(patchOf(a.parts, fieldsOf(a), fieldsOf(b)))
@@ -68,8 +70,6 @@ function took(doc: MinDoc, now: MinFields, patch: MinPatch): MinDoc {
   return {
     ...doc, ...('title' in patch ? { title: now.title } : {}), ...('on' in patch ? { on: now.on } : {}), ...('writer' in patch ? { writer: now.writer } : {}),
     ...('people' in patch ? { people: now.people } : {}), vals: { ...doc.vals, ...vals },
-    // Somebody else approves them: the link that went to the one before is closed.
-    ...('pic' in patch ? { to: now.to, pic: { code: '', sentAt: '', reply: null } } : {}),
   }
 }
 
@@ -82,18 +82,15 @@ export interface MinEdit {
   made: boolean
   /** Somebody deleted them meanwhile. */
   gone: boolean
-  /** They were finished, and what stands on the screen beyond them waits: nobody pressed Edit here since. */
-  held: boolean
-  /** Edit: what is changed on finished ones goes in from here on, what is held too. */
-  reopen: () => void
-  /** What is held is left out: they stand as they were finished. What it answers puts it back, into whatever they are by then. */
-  drop: () => () => void
   put: (change: (now: MinFields) => Partial<MinFields>, typed?: boolean) => void
   /** The page's fields were left: every other page says what was typed too. */
   settle: () => void
   /** What was changed here is kept, new ones are made: true. `enough`: what may still wait. Else why not is said, each time it is asked. */
   ready: (enough?: (left: MinPatch) => boolean) => Promise<boolean>
-  finish: (pic: { name: string; wa: string } | null) => Promise<boolean>
+  /** Done: `now` — they are, signed by whoever pressed it —, or they were `before`; null: they are not, and why is said. */
+  finish: () => Promise<'now' | 'before' | null>
+  /** Signed by whoever is signed in, on the minutes as they stand here: what was changed here is kept first. */
+  sign: () => Promise<boolean>
   /** Something else of them changed on this page (a link). */
   show: (change: (doc: MinDoc) => MinDoc) => void
   /** Read again now. */
@@ -103,16 +100,13 @@ export interface MinEdit {
   tell: Tell
 }
 
-/** `edit`: they were opened to be changed. */
-export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) => void, edit = false): MinEdit {
-  const [state, setState] = useState<State>(() => open(initial, edit))
+export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) => void): MinEdit {
+  const [state, setState] = useState<State>(() => open(initial))
   const [gone, setGone] = useState(false)
   const live = useRef(state)
   const caret = useRef<{ el: HTMLInputElement | HTMLTextAreaElement; at: number; was: string } | null>(null)
-  /** Being written again, they take every change; signed again since, Edit was not pressed on that. */
   const set = useCallback((next: Partial<State>) => {
-    const all = { ...live.current, ...next }
-    live.current = { ...all, opened: all.opened === signedAs(all.doc) ? all.opened : '' }
+    live.current = { ...live.current, ...next }
     setState(live.current)
   }, [])
   const timer = useRef(0)
@@ -125,7 +119,8 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
   /** What was not taken, as it was then. */
   const refused = useRef<MinPatch[]>([])
   /** Sent, and nobody answered: the screen as it was then; `sent` null: they were only made, with nothing of it. */
-  const lost = useRef<{ sent: MinFields | null } | null>(null)
+  const [first] = useState(() => unanswered(state))
+  const lost = useRef<{ sent: MinFields | null } | null>(first)
   const told = useRef(false)
   const born = useRef(onMade)
   born.current = onMade
@@ -157,11 +152,21 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
     if (seen.current === initial) return
     seen.current = initial
     const { doc } = live.current
-    if (initial.id !== doc.id) return set(open(initial, false))
-    if (initial.rev < doc.rev || going.current) return
+    if (initial.id !== doc.id) return set(open(initial))
+    // While nobody has answered, whether its words are ours is not known: they are read again as that is looked up.
+    if (initial.rev < doc.rev || going.current || lost.current) return
     came(initial, fieldsOf(doc))
   }, [initial, set, came])
 
+  /** What stands on the screen was typed over this, now that they are read again: what nobody had answered for had arrived, or had not. */
+  const under = useCallback((there: MinDoc): MinFields => {
+    const was = fieldsOf(live.current.doc)
+    if (!lost.current) return was
+    const { sent } = lost.current
+    lost.current = null
+    told.current = false
+    return sent ? arrived(there.parts, was, sent, fieldsOf(there)) : fieldsOf(there)
+  }, [])
   /** Something on the screen is not kept yet. */
   const waiting = useCallback(() => !nothing(unsaved(live.current)), [])
   /** Left with something not kept: it waits here for the page to be opened next. */
@@ -199,15 +204,16 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
       const { sent } = lost.current
       const there = await read().catch(() => undefined)
       if (there === undefined) return unheard(sent, quiet)
-      lost.current = null
-      told.current = false
       if (there) {
-        const { doc: was } = live.current
         begins(there)
-        came(there, sent ? arrived(there.parts, fieldsOf(was), sent, fieldsOf(there)) : fieldsOf(there))
-      } else if (live.current.doc.rev) return false
+        came(there, under(there))
+      } else {
+        lost.current = null
+        told.current = false
+        if (live.current.doc.rev) return false
+      }
     }
-    const { doc, now, opened } = live.current
+    const { doc, now } = live.current
     const all = withoutRefused(unsaved(live.current), refused.current)
     const patch = only ? partsOf(all).find(p => partKey(p) === only) ?? {} : all
     if (!doc.rev) {
@@ -242,23 +248,14 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
       return true
     }
     if (nothing(patch) && !(quietly.current && !quiet)) return true
-    const over = doc.status !== 'draft'
-    if (over && !opened && !nothing(patch)) {
-      // Nobody is here to see it held.
-      if (!here.current) tell(HELD)
-      return false
-    }
-    const r = await writeMktMinutes(doc.id, doc.rev, over && !nothing(patch) ? { ...patch, open: true } : patch, quiet).catch(() => null)
+    const r = await writeMktMinutes(doc.id, doc.rev, patch, quiet).catch(() => null)
     if (!r) return unheard(now, quiet)
     if (r.ok) {
-      // The count moved on by more than what was sent here: somebody else wrote in another part since. Until that was read it stays the
-      // one that was: at the new one their words would seem to be here, and be written over.
+      // The count moved on by more than what was sent here: somebody else wrote in another part since, or was done with them. Until that
+      // was read it stays the one that was: at the new one their words would seem to be here, and be written over.
       const others = r.rev > doc.rev + (nothing(patch) ? 0 : 1)
       // What was linked while this was on its way stays.
-      const next: MinDoc = {
-        ...took(live.current.doc, now, patch), code: r.code, rev: others ? doc.rev : r.rev, status: r.status === 'draft' ? 'draft' : doc.status,
-        ...(over && r.status === 'draft' ? { signed: { by: null, pic: null }, pic: { ...doc.pic, reply: null } } : {}),
-      }
+      const next: MinDoc = { ...took(live.current.doc, now, patch), code: r.code, rev: others ? doc.rev : r.rev }
       newest.set(next.id, next)
       set({ doc: next })
       quietly.current = quiet
@@ -294,7 +291,7 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
     }
     came(fresh, fieldsOf(doc))
     return send(quiet, false, tries + 1, only)
-  }, [begins, came, catchUp, read, set, tell, unheard, waiting])
+  }, [begins, came, catchUp, read, set, tell, under, unheard, waiting])
 
   /** One after another: the next once those before it are through. */
   keep.current = (quiet, make = false) => {
@@ -318,10 +315,8 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
       went = await flush(true)
       if (live.current.doc.rev && enough(unsaved(live.current))) return true
     }
-    const { doc, opened } = live.current
-    if (doc.rev && doc.status !== 'draft' && !opened) tell(HELD)
     return false
-  }, [flush, tell])
+  }, [flush])
 
   const beside = useCallback(async <T,>(sending: () => Promise<T>): Promise<T> => {
     going.current += 1
@@ -342,7 +337,7 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
     const fresh = await read().catch(() => undefined)
     if (!fresh || at !== moves.current || fresh.rev < live.current.doc.rev) return
     if (fresh.rev > live.current.doc.rev || !alike(live.current.doc, fresh)) came(fresh, fieldsOf(live.current.doc))
-    // What could not go while they could not be read goes now; what is held, or not taken, still waits.
+    // What could not go while they could not be read goes now; what was not taken still waits.
     if (!timer.current && waiting()) void keep.current(true)
   }, [came, read, waiting])
   useEffect(() => {
@@ -382,45 +377,52 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
     }, typed ? WAIT : 0)
   }, [set, leave])
 
-  const { doc, now, opened } = state
-  const held = doc.rev > 0 && doc.status !== 'draft' && !opened && !nothing(unsaved(state))
-  // Edit was pressed, here or by somebody else: what was held goes in.
-  const wasHeld = useRef(held)
-  useEffect(() => {
-    const free = wasHeld.current && !held
-    wasHeld.current = held
-    if (free && waiting()) void flush()
-  }, [held, flush, waiting])
+  /** Asked of the database on the minutes as they stand here, then read again: `stands` says of what was read whether it is so — it may be,
+   * though nobody answered. */
+  const press = useCallback((ask: (id: string, rev: number) => Promise<MinKept>, stands: (d: MinDoc) => boolean, again: string) => beside(async () => {
+    const { id, rev, status } = live.current.doc
+    const r = await ask(id, rev).catch(() => null)
+    const fresh = await read().catch(() => null)
+    if (fresh) came(fresh, under(fresh))
+    // Done or signed, and not read again: that much is known. Done counts one, a signature none; more than that is what somebody else
+    // wrote, and until it is read the count stays the one that was.
+    else if (r?.ok) set({ doc: { ...live.current.doc, rev: r.rev === rev + (status === 'draft' ? 1 : 0) ? r.rev : rev, status: 'completed', signed: r.signed ?? live.current.doc.signed } })
+    const ok = r ? r.ok : !!fresh && stands(fresh)
+    if (!ok) tell(!r || r.ok ? UNSAVED : r.behind ? meanwhile(again) : r.reason)
+    return ok
+  }), [beside, came, read, set, tell, under])
+
+  /** What was changed here is kept, and what stands on the screen is still what whoever pressed read there: nobody signs another text. */
+  const asRead = useCallback(async (again: 'Done' | 'sign'): Promise<boolean> => {
+    const read_ = asKept(live.current.doc, live.current.now)
+    if (!(await ready())) return false
+    const { doc, now } = live.current
+    // Done elsewhere meanwhile, there is nothing left to press Done for.
+    if ((again === 'Done' && doc.status !== 'draft') || nothing(patchOf(doc.parts, read_, asKept(doc, now)))) return true
+    tell(meanwhile(again))
+    return false
+  }, [ready, tell])
+
+  const { doc, now } = state
   return useMemo<MinEdit>(() => ({
-    doc, now, made: doc.rev > 0, gone, held, put, ready, tell, look, beside,
+    doc, now, made: doc.rev > 0, gone, put, ready, tell, look, beside,
     settle: () => { if (waiting() || quietly.current || timer.current) void flush() },
-    reopen: () => set({ opened: signedAs(live.current.doc) }),
-    drop: () => {
-      const { doc: was, now: mine } = live.current
-      refused.current = []
-      unkept.delete(was.id)
-      set({ now: fieldsOf(was) })
-      return () => put(n => rebase(was.parts, mine, fieldsOf(was), n))
+    finish: async () => {
+      if (!(await asRead('Done'))) return null
+      if (live.current.doc.status !== 'draft') {
+        // What was changed on finished ones is in them; who is said to have changed them is read.
+        await look()
+        return 'before'
+      }
+      if (!(await press(finishMktMinutes, d => d.status !== 'draft', 'Done'))) return null
+      const { signed, me } = live.current.doc
+      return (signed.by?.staff ?? null) === me ? 'now' : 'before'
     },
-    finish: async pic => {
-      if (!(await ready())) return false
-      const { id, rev } = live.current.doc
-      return beside(async () => {
-        const r: MinKept | null = await finishMktMinutes(id, rev, pic).catch(() => null)
-        const fresh = await read().catch(() => null)
-        if (fresh) came(fresh, fieldsOf(live.current.doc))
-        // Nobody answered: what stands there now says whether they were signed.
-        const ok = r ? r.ok : !!fresh && fresh.status !== 'draft'
-        // Signed, and not read again: that much is known.
-        if (ok) set({ opened: '', ...(r?.ok && !fresh ? { doc: { ...live.current.doc, rev: r.rev, status: r.status === 'sent' ? 'sent' : 'completed' } } : {}) })
-        else tell(!r ? UNSAVED : !r.ok && r.behind ? 'Somebody else wrote in them meanwhile. Look again, then Done.' : !r.ok ? r.reason : UNSAVED)
-        return ok
-      })
-    },
+    sign: async () => (await asRead('sign')) && press(signMktMinutes, hasSigned, 'sign'),
     show: change => {
       const next = change(live.current.doc)
       newest.set(next.id, next)
       set({ doc: next })
     },
-  }), [doc, now, gone, held, put, flush, ready, tell, look, beside, set, waiting, read, came])
+  }), [doc, now, gone, put, flush, ready, tell, look, beside, set, waiting, press, asRead])
 }

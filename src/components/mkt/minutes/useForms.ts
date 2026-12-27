@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { Draft, Kind } from '../flow/useDrafts'
 
 // Builder › Minutes, what it keeps (note 09; how: flow/useDrafts.ts): what a template is called, its sign, its sections with what is
-// already written in them, who is always there, whether the PIC approves — and, carried along, what the page does not draw of it.
+// already written in them, who is always there — and, carried along, what the page does not draw of it.
 
 interface Known extends FormDoc { rest: FormRest }
 export type OpenForm = Draft<Form, Known>

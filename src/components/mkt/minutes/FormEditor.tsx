@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { colKind, COLS, lines, PART_KINDS, PARTS, partName, type MinPart, type PartKind } from '@/lib/marketing/minutes-doc'
-import { addCol, asPart, backCol, backPart, calledForm, copyPart, cutCol, cutPart, isBarePart, kindsFor, MAX_FORM_COLS, movePart, nameCol, newPart, onPart, setKind, typeCol, type Form, type FormDoc } from '@/lib/marketing/minutes-form'
+import { addCol, asPart, backCol, backPart, calledForm, copyPart, cutCol, cutPart, isBarePart, MAX_FORM_COLS, movePart, nameCol, newPart, onPart, setKind, typeCol, type Form, type FormDoc } from '@/lib/marketing/minutes-form'
 import { fieldKey, MAX_MINUTES_FIELDS, type MinutesColType } from '@/lib/marketing/minutes'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import type { MktMate } from '@/lib/marketing/work-list'
@@ -12,17 +12,17 @@ import { useDrop, useMenu, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import t from '../task/page.module.css'
-import { Crew, crewList, PartBox, SignList, ticked, WritePart, type Hands, type HeadHands } from './Parts'
+import { Crew, crewList, PartBox, ticked, WritePart, type Hands, type HeadHands } from './Parts'
 import s from './minutes.module.css'
 
-// One minutes template (note 09, pictures 09c and 09d): its sections at the left — each with its kind, its name, whether it has to be
-// filled in and whether the PIC sees it — and who approves; at the right the page itself, where whatever is written is there each time
-// new minutes start from it. A section pressed on one side shows on the other. On a narrow screen the right side is a page of its own.
+// One minutes template (note 09, pictures 09c and 09d): its sections at the left — each with its kind, its name, and whether it has to be
+// filled in —; at the right the page itself, where whatever is written is there each time new minutes start from it. A section pressed on
+// one side shows on the other. On a narrow screen the right side is a page of its own.
 
 /** `back`: something written on it was taken out — `says`, else *Removed* —, and this puts it back into whatever it is by then. */
 export type FormChange = (with_: (doc: FormDoc) => FormDoc, back?: (now: FormDoc) => FormDoc, says?: string) => void
 /** Something was written on it, or its columns were changed: another kind of section takes that away. */
-const holds = (p: MinPart) => !isBarePart({ ...p, name: '', req: false, pic: true })
+const holds = (p: MinPart) => !isBarePart({ ...p, name: '', req: false })
 /** Something stands under this column. */
 const under = (p: MinPart, i: number) => lines(p.pre).some(l => (l.c[i] ?? '').trim() !== '')
 /** Of a line of a list, its section. */
@@ -76,9 +76,8 @@ export default function FormEditor({ doc, names: called, change, head, mates, to
 
   // ── The sections ──
   const kinds = (own: PartKind | null, pick: (t: PartKind) => void): DropList => {
-    const may = kindsFor(doc, own)
     const list: readonly PartKind[] = own && !(PART_KINDS as readonly PartKind[]).includes(own) ? [own, ...PART_KINDS] : PART_KINDS
-    return { label: 'Section', now: own ?? '', pick: v => pick(v as PartKind), items: list.map(k => ({ v: k, name: PARTS[k].name, icon: PARTS[k].icon, off: !may(k) })) }
+    return { label: 'Section', now: own ?? '', pick: v => pick(v as PartKind), items: list.map(k => ({ v: k, name: PARTS[k].name, icon: PARTS[k].icon })) }
   }
   const add = (e: SyntheticEvent<HTMLElement>) => choose(e, kinds(null, k => {
     const p = newPart(k)
@@ -93,7 +92,7 @@ export default function FormEditor({ doc, names: called, change, head, mates, to
       items: [
         { name: 'Move up', icon: 'mup', off: i === 0, do: () => { edit(d => movePart(d, p.k, -1)); see(p.k) } },
         { name: 'Move down', icon: 'mdown', off: i === doc.parts.length - 1, do: () => { edit(d => movePart(d, p.k, 1)); see(p.k) } },
-        { name: 'Duplicate', icon: 'copy', off: p.t === 'sign' || doc.parts.length >= MAX_MINUTES_FIELDS, do: () => { const as = fieldKey(); wants.current = as; setOn(as); edit(d => copyPart(d, p.k, as)) } },
+        { name: 'Duplicate', icon: 'copy', off: doc.parts.length >= MAX_MINUTES_FIELDS, do: () => { const as = fieldKey(); wants.current = as; setOn(as); edit(d => copyPart(d, p.k, as)) } },
         {
           name: 'Delete', icon: 'trash', gap: true, off: doc.parts.length < 2,
           do: () => {
@@ -149,28 +148,18 @@ export default function FormEditor({ doc, names: called, change, head, mates, to
           <div className={fl.pane}>
             <ol className={s.rows} ref={names} {...menu}>
               {doc.parts.map(p => (
-                <li key={p.k} className={`${s.row}${doc.ok ? '' : ` ${s.rowAll}`}${on === p.k ? ` ${s.rowOn}` : ''}`} data-part={p.k} onClick={e => { if (!(e.target as Element).closest('button')) open(p.k) }}>
+                <li key={p.k} className={`${s.row}${on === p.k ? ` ${s.rowOn}` : ''}`} data-part={p.k} onClick={e => { if (!(e.target as Element).closest('button')) open(p.k) }}>
                   <button type="button" className={s.kind} title={PARTS[p.t].name} aria-label={`${partName(p)}: ${PARTS[p.t].name}`} aria-haspopup="listbox" disabled={!change} onClick={e => choose(e, kinds(p.t, k => edit(d => onPart(d, p.k, q => setKind(q, k)), k !== p.t && holds(p) ? now => asPart(now, p) : undefined, 'Kind changed')))}><Icon name={PARTS[p.t].icon} /></button>
                   <input
                     className={s.rowName} placeholder={PARTS[p.t].name} aria-label="Section" maxLength={60} readOnly={!change} value={p.name} onFocus={() => open(p.k)}
                     onChange={e => { const name = e.target.value; edit(d => onPart(d, p.k, q => ({ ...q, name }))) }} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }}
                   />
                   <button type="button" className={s.mark} title="Has to be filled in" aria-label={`${partName(p)}: has to be filled in`} aria-pressed={p.req} data-set={p.req || undefined} disabled={!change} onClick={() => edit(d => onPart(d, p.k, q => ({ ...q, req: !q.req })))}><Icon name="star" /></button>
-                  {doc.ok ? (
-                    <button type="button" className={s.mark} title={p.pic ? 'The PIC sees it' : 'Hidden from the PIC'} aria-label={`${partName(p)}: hidden from the PIC`} aria-pressed={!p.pic} data-set={!p.pic || undefined} disabled={!change} onClick={() => edit(d => onPart(d, p.k, q => ({ ...q, pic: !q.pic })))}><Icon name={p.pic ? 'eye' : 'eyeoff'} /></button>
-                  ) : null}
                   {change ? <button type="button" className={`${f.round} ${s.dots}`} title="Move, duplicate, delete" aria-label={`${partName(p)}, more`} aria-haspopup="menu" onClick={e => choose(e, more(p))}><Icon name="more" /></button> : <i />}
                 </li>
               ))}
             </ol>
             {change && doc.parts.length < MAX_MINUTES_FIELDS ? <button type="button" className={`${fl.addStage} ${s.addPart}`} aria-haspopup="listbox" onClick={add}><b className={fl.no}><Icon name="plus" /></b><span>Section</span></button> : null}
-            <div className={s.yes}>
-              <span className={doc.ok ? s.stamp : undefined}><Icon name={doc.ok ? 'stamp' : 'none'} /></span><b>Approval</b>
-              <button
-                type="button" className={f.choice} title="Who approves the minutes" aria-haspopup="listbox" disabled={!change}
-                onClick={e => choose(e, { label: 'Approval', end: true, now: doc.ok ? 'pic' : '', pick: v => edit(d => ({ ...d, ok: v === 'pic' })), items: [{ v: '', name: 'No approval', icon: 'none' }, { v: 'pic', name: 'PIC', icon: 'user' }] })}
-              ><span>{doc.ok ? 'PIC' : 'No approval'}</span><Icon name="pick" /></button>
-            </div>
           </div>
         </section>
         <section className={fl.right} aria-label="The template">
@@ -187,11 +176,8 @@ export default function FormEditor({ doc, names: called, change, head, mates, to
               </div>
               <Crew people={doc.people} hands={hands} says="People" title="Who is always there" onPick={e => choose(e, crewList('Who is always there', hands, doc.people, (id, yes) => edit(d => ({ ...d, people: ticked(d.people, id, yes) }))))} />
               {doc.parts.map(p => (
-                <PartBox key={p.k} p={p} star={p.req} hid={doc.ok && !p.pic} look={on === p.k ? s.partOn : ''}>
-                  <WritePart
-                    p={p} v={p.pre} put={(k, pre, _typed, back) => edit(d => onPart(d, k, q => ({ ...q, pre })), back && (now => onPart(now, k, q => ({ ...q, pre: back(q.pre) }))))} hands={hands} template heads={p.t === 'table' ? headsOf(p) : null}
-                    signs={p.t === 'sign' ? <SignList list={[{ key: 'by', name: 'Marketing', hue: null, at: '' }, ...(doc.ok ? [{ key: 'pic', name: 'PIC', hue: null, at: '' }] : [])]} /> : null}
-                  />
+                <PartBox key={p.k} p={p} star={p.req} look={on === p.k ? s.partOn : ''}>
+                  <WritePart p={p} v={p.pre} put={(k, pre, _typed, back) => edit(d => onPart(d, k, q => ({ ...q, pre })), back && (now => onPart(now, k, q => ({ ...q, pre: back(q.pre) }))))} hands={hands} template heads={p.t === 'table' ? headsOf(p) : null} />
                 </PartBox>
               ))}
             </article>

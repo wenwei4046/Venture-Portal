@@ -5,19 +5,20 @@ import { revalidatePath } from 'next/cache'
 import { requireActionOn, requireAnyActionOn } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { heardNow as heard } from './heard'
-import type { MinPatch } from './minutes-doc'
+import { signedOf, type MinDoc, type MinPatch } from './minutes-doc'
 import { formsFromRow, type Form } from './minutes-form'
 
 /**
- * Meeting minutes that stand on their own, and Builder › Minutes (Marketing View v2, 2026-12-27 — note 09, mig 20261227060000): made
- * at the first change with Marketing · Create, written with Create or Edit — only what changed, on the count it was read at —, done
- * and signed, linked to tasks, an action item made a task, deleted and put back as a campaign is; a template saved with Manage.
+ * Meeting minutes that stand on their own, and Builder › Minutes (Marketing View v2, 2026-12-27 — note 09, migs 20261227060000,
+ * 20261227220000): made at the first change with Marketing · Create, written with Create or Edit — only what changed, on the count it was
+ * read at —, done, signed by everybody who was there (View: each their own), linked to tasks, an action item made a task, deleted and put
+ * back as a campaign is; a template saved with Manage.
  * Each asks its gate here and its cell again in the database. A refusal answers in words (production masks a thrown message) —
  * `bad`: something of what was sent is not taken, and sent again it would not be either —; one because somebody else changed the same
  * thing says so (`behind`): the page reads the minutes again, puts both together and sends once more; `gone`: they were deleted. No word
  * from the database at all, or that it could not just now, is no refusal: it is thrown, and whoever asked asks again.
  */
-export type MinKept = { ok: true; code: string; rev: number; status: string } | { ok: false; reason: string; bad?: boolean; behind?: boolean; gone?: boolean }
+export type MinKept = { ok: true; code: string; rev: number; status: string; signed?: MinDoc['signed'] } | { ok: false; reason: string; bad?: boolean; behind?: boolean; gone?: boolean }
 export type MinAnswer<T = object> = ({ ok: true } & T) | { ok: false; reason: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -26,19 +27,21 @@ const client = async () => (await createClient()) as unknown as SupabaseClient
 const words = (error: { message?: string } | null, fallback: string) => error?.message?.trim() || fallback
 const UNSAVED = 'It could not be saved. Please try again.'
 const GONE = 'Those minutes are not there any more.'
-const KEYS = ['title', 'on', 'writer', 'people', 'pic', 'vals', 'open'] as const
+const KEYS = ['title', 'on', 'writer', 'people', 'vals'] as const
 const FIRST = ['template', 'version', 'tasks', 'campaign'] as const
 
 const only = (sent: object, keys: readonly string[]) => Object.fromEntries(keys.flatMap(k => ((sent as Record<string, unknown>)[k] === undefined ? [] : [[k, (sent as Record<string, unknown>)[k]]])))
 const kept = (data: unknown): MinKept => {
-  const r = (data ?? {}) as { code?: string; rev?: number; status?: string }
-  return { ok: true, code: String(r.code ?? ''), rev: Number(r.rev ?? 1), status: String(r.status ?? 'draft') }
+  const r = (data ?? {}) as { code?: string; rev?: number; status?: string; signed?: unknown }
+  return { ok: true, code: String(r.code ?? ''), rev: Number(r.rev ?? 1), status: String(r.status ?? 'draft'), ...(r.signed ? { signed: signedOf(r.signed) } : {}) }
 }
 const refused = (error: { message?: string; code?: string } | null, fallback: string): MinKept => {
   const reason = words(error, fallback)
   return { ok: false, reason, ...(error?.code === 'PT409' ? { behind: true } : reason === GONE ? { gone: true } : { bad: true }) }
 }
 const freshen = () => revalidatePath('/marketing', 'layout')
+/** Whoever hears of it hears it on their phone at once. Asked for here: the pages that only link minutes hold this file too. */
+const push = async () => (await import('@/lib/push/outbox')).pushSoon()
 
 /** Kept as typed. `rev` null: the first change, which makes them under the id the page gave — sent again after its answer was lost on
  * the way, they are there once. `quiet`: words still being typed — no other page is drawn again until the field is left; nothing in
@@ -50,30 +53,34 @@ export async function writeMktMinutes(id: string, rev: number | null, patch: Min
   const { data, error } = await (await client()).rpc('mkt_minutes_write', { p_id: id, p_rev: rev, p_patch: sent })
   heard(error)
   if (error) return refused(error, UNSAVED)
+  const now = kept(data)
+  // Put under People once they are done: they hear that they can sign.
+  if (now.ok && now.status === 'completed' && 'people' in sent) await push()
   if (!quiet) freshen()
+  return now
+}
+
+/** Done: signed by whoever presses it, on the minutes as they were read; whoever else was there hears that they can sign. */
+export async function finishMktMinutes(id: string, rev: number): Promise<MinKept> {
+  await requireAnyActionOn('/marketing/meeting-minutes/[id]', ['marketing', 'create'], ['marketing', 'edit'])
+  if (!isId(id) || !Number.isInteger(rev)) return { ok: false, reason: GONE }
+  const { data, error } = await (await client()).rpc('mkt_minutes_finish', { p_id: id, p_rev: rev })
+  heard(error)
+  if (error) return refused(error, 'They could not be signed. Please try again.')
+  await push()
+  freshen()
   return kept(data)
 }
 
-/** Done: signed by whoever presses it, on the minutes as they were read; the PIC gets their link where they approve them. */
-export async function finishMktMinutes(id: string, rev: number, pic: { name: string; wa: string } | null = null): Promise<MinKept> {
-  await requireAnyActionOn('/marketing/meeting-minutes/[id]', ['marketing', 'create'], ['marketing', 'edit'])
+/** Signed by whoever is signed in, for themselves: they were there, and read them as they stand at `rev`. */
+export async function signMktMinutes(id: string, rev: number): Promise<MinKept> {
+  await requireActionOn('/marketing/meeting-minutes/[id]', 'marketing', 'view')
   if (!isId(id) || !Number.isInteger(rev)) return { ok: false, reason: GONE }
-  const { data, error } = await (await client()).rpc('mkt_minutes_finish', { p_id: id, p_rev: rev, p_pic: pic ? { name: String(pic.name ?? ''), wa: String(pic.wa ?? '') } : null })
+  const { data, error } = await (await client()).rpc('mkt_minutes_sign_own', { p_id: id, p_rev: rev })
   heard(error)
   if (error) return refused(error, 'They could not be signed. Please try again.')
   freshen()
   return kept(data)
-}
-
-/** The PIC's link stopped: it opens nothing any more. Minutes that wait for the PIC are being written again then; Done sends a new one. */
-export async function stopMktMinutesLink(id: string): Promise<MinAnswer> {
-  await requireAnyActionOn('/marketing/meeting-minutes/[id]', ['marketing', 'create'], ['marketing', 'edit'])
-  if (!isId(id)) return { ok: false, reason: GONE }
-  const { error } = await (await client()).rpc('mkt_minutes_unsend', { p_id: id })
-  heard(error)
-  if (error) return { ok: false, reason: words(error, 'It could not be stopped. Please try again.') }
-  freshen()
-  return { ok: true }
 }
 
 /** Linked to a task, or let go of it. */
@@ -96,8 +103,7 @@ export async function taskFromMinutes(minutes: string, item: string, sub: string
   heard(error)
   const r = (data ?? {}) as { id?: string; track?: string; title?: string; sub?: string }
   if (error || !r.id) return { ok: false, reason: words(error, 'The task could not be created. Please try again.') }
-  // Whose it is hears of it on their phone at once, as from New Task. Asked for here: the pages that only link minutes hold this file too.
-  ;(await import('@/lib/push/outbox')).pushSoon()
+  await push()
   freshen()
   return { ok: true, id: r.id, track: String(r.track ?? ''), title: String(r.title ?? ''), sub: String(r.sub ?? sub) }
 }
