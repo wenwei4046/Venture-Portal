@@ -51,7 +51,7 @@ export function sampleNote(code: string, over: Row = {}): Row {
   return {
     id: n.id, code: n.id, intake: false, project: null, title: n.name, on: n.on, writer: sampleStaff(n.who), people: n.people.map(sampleStaff), status: n.done ? 'completed' : 'draft', rev: 4,
     vals: Object.fromEntries(n.parts.filter(p => p.v !== undefined).map(p => [p.name, valOf(p)])),
-    signed: n.signed?.by ? { by: { name: n.who, staff: sampleStaff(n.who), at: at(n.signed.by) } } : {}, me: sampleStaff('Mei'), edited: null,
+    signed: n.signed?.by ? { by: { name: n.who, staff: sampleStaff(n.who), at: at(n.signed.by) } } : {}, me: sampleStaff('Mei'), noLogin: [], edited: null,
     today: SAMPLE_TODAY, madeAt: `${n.on}T09:00:00+08:00`, updatedAt: `${n.on}T17:00:00+08:00`, updatedBy: n.who, mine: true,
     template: { id: `form-${n.icon}`, version: 1, name: SAMPLE_FORMS.find(f => f.icon === n.icon)?.name ?? '', icon: n.icon, fields: [...TOP_FIELDS(n.name), ...n.parts.map(fieldOf)], rules },
     links: n.tasks.map(id => { const p = tasks.find(t => t.id === id); return { id, trackId: id, title: p?.title ?? id, sub: p?.sub ?? '', item: null } }), campaigns: [],

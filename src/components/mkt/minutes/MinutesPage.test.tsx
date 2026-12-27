@@ -77,12 +77,17 @@ const write = async (key: string, rev: number | null, patch: MinPatch & { tasks?
   }
   if (rev !== null && !partsOf(patch).length) return stands()
   if (partsOf(patch).some(k => (touched[k] ?? 0) > (rev ?? 1))) return BEHIND
+  // Done, what has to be filled in stays so.
+  const { status, template } = rows as Row
+  const none = (v: unknown) => !(v && typeof v === 'object' ? (v as { rows: string[][] }).rows.some(r => r.some(c => c.trim())) : String(v ?? '').trim())
+  const out = status === 'draft' ? [] : [...(none(patch.title ?? 'x') ? ['Title'] : []), ...(template as { fields: Row[] }).fields.filter(f => f.req && f.name as string in (patch.vals ?? {}) && none(patch.vals?.[f.name as string])).map(f => f.name)]
+  if (out.length) return { ok: false as const, reason: `The minutes are done: ${out.join(', ')} cannot be left empty.`, bad: true }
   return lay(patch, 'Mei')
 }
-/** Siti pressed Done, somewhere else. */
-const siti = () => {
+/** Siti pressed Done, somewhere else — or `by`. */
+const siti = (by: Row = { name: 'Siti', staff: id('Siti') }) => {
   const rev = ((rows as Row).rev as number) + 1
-  rows = { ...(rows as Row), rev, status: 'completed', signed: { by: { name: 'Siti', staff: id('Siti'), at: `2026-12-24T17:${10 + rev}:00+08:00` } } }
+  rows = { ...(rows as Row), rev, status: 'completed', signed: { by: { ...by, at: `2026-12-24T17:${10 + rev}:00+08:00` } } }
 }
 /** The words sent, save by save. */
 const sent = () => acts.writeMktMinutes.mock.calls.map(c => c[2])
@@ -321,6 +326,26 @@ describe('two people at once', () => {
     siti()
     await pass(15_000)
     expect([said(), screen.queryByRole('textbox', { name: 'Objective' })]).toEqual(['Siti finished these minutes', null])
+  })
+
+  it('finished in another window of the same login: said all the same, and they are read — a login several share is no other', async () => {
+    for (const [by, me, name] of [[{ name: 'Mei', staff: id('Mei') }, id('Mei'), 'Mei'], [{ name: 'MARKETING' }, null, 'Marketing']] as const) {
+      const over = { status: 'draft', signed: {}, me }
+      draw(KICK, over)
+      siti(by)
+      await pass(15_000)
+      expect([said(), screen.queryByRole('textbox'), !!screen.getByText('Done')]).toEqual([`${name} finished these minutes`, null, true])
+      cleanup()
+      n += 1
+      // …but a word being written stays on the screen.
+      draw(KICK, over)
+      field('Objective').focus()
+      siti(by)
+      await pass(15_000)
+      expect([said(), !!screen.queryByRole('textbox', { name: 'Objective' })]).toEqual([`${name} finished these minutes`, true])
+      cleanup()
+      n += 1
+    }
   })
 
   // Mei's page held count 7 with the old Objective, and wrote it over Siti's.
@@ -752,6 +777,18 @@ describe('signed by everybody who was there', () => {
     expect([said(), signs()[1]]).toEqual(['Signed', 'MMei24 Dec, 6:10 pm'])
   })
 
+  it('…nobody answered, and somebody took them off meanwhile: nothing says that they signed', async () => {
+    draw(KICK, four())
+    acts.signMktMinutes.mockImplementationOnce(async () => { lay({ people: [id('Rachel'), ALI] }); throw new Error('Failed to fetch') })
+    await press(asked()[0])
+    expect([said(), signs()]).toEqual(['It could not be saved. Please try again.', ['RRachel14 Dec, 4:10 pm', 'AAli']])
+  })
+
+  it('says who has no login to sign with: it is not on them', () => {
+    draw(KICK, four({ noLogin: [ALI, SITI], signed: { by: RACHEL, also: [{ name: 'Siti', staff: SITI, at: at('17:40') }] } }))
+    expect(signs()).toEqual(['RRachel14 Dec, 4:10 pm', 'MMeiSign', 'AAliNo login', 'SSiti14 Dec, 5:40 pm'])
+  })
+
   it('somebody else’s comes in while they are open', async () => {
     draw(KICK, four())
     rows = { ...(rows as Row), signed: { by: RACHEL, also: [{ name: 'Ali', staff: ALI, at: at('17:45') }] } }
@@ -768,7 +805,7 @@ describe('signed by everybody who was there', () => {
     expect([...section('Signatures').querySelectorAll('time')].map(x => x.title)).toEqual(['Signed before the change of 28 Dec', 'Signed before the change of 28 Dec', ''])
   })
 
-  it('stands at the foot, but where an older template has a place for it', () => {
+  it('stands at the foot, wherever the template has a place for it', () => {
     const where = (over: Row) => {
       cleanup()
       n += 1
@@ -779,9 +816,7 @@ describe('signed by everybody who was there', () => {
     const t = sampleNote(KICK).template as { fields: Row[] }
     const signs_ = t.fields.find(x => x.type === 'Signature') as Row
     const rest = t.fields.filter(x => x !== signs_)
-    expect([where({}), where({ template: { ...t, fields: rest } }), where({ template: { ...t, fields: [...rest.slice(0, 5), signs_, ...rest.slice(5)] } })]).toEqual(['the foot', 'the foot', 'Discussion'])
-    // Nothing was written in what follows it: it stands before the next that has something.
-    expect(where({ template: { ...t, fields: [...rest.slice(0, 5), signs_, ...rest.slice(5)] }, vals: { ...(sampleNote(KICK).vals as Row), Discussion: null } })).toBe('Decisions')
+    expect([where({}), where({ template: { ...t, fields: rest } }), where({ template: { ...t, fields: [...rest.slice(0, 5), signs_, ...rest.slice(5)] } }), where({ template: { ...t, fields: [signs_, ...rest] } })]).toEqual(['the foot', 'the foot', 'the foot', 'the foot'])
   })
 })
 
@@ -812,12 +847,78 @@ describe('finished', () => {
     expect([acts.writeMktMinutes.mock.calls.length, acts.finishMktMinutes.mock.calls.length, rows === was, screen.queryByRole('textbox'), edited()]).toEqual([0, 0, true, null, null])
   })
 
-  it('Done still asks for what has to be filled in, though they were finished before', async () => {
+  /** Whose box says that it has to be filled in. */
+  const asks = () => screen.queryAllByText('Has to be filled in').map(x => x.closest('section')?.dataset.name ?? 'Title')
+
+  it('what has to be filled in stays so: taken out, its box says it at once, it is never sent, and Done leads there', async () => {
     draw(KICK, {})
     await more('Edit')
+    expect(asks()).toEqual([])
     type(field('Objective'), '')
+    type(field('Budget'), '')
+    await pass(900)
+    expect([asks(), sent()]).toEqual([['Objective'], [{ vals: { Budget: null } }]])
     await press(screen.getByRole('button', { name: 'Done' }))
     expect([!!screen.getByRole('button', { name: 'Done' }), document.activeElement]).toEqual([true, field('Objective')])
+    type(field('Title'), ' ')
+    for (const x of within(section('Decisions')).getAllByRole('textbox')) type(x, '')
+    await pass(900)
+    expect([asks(), sent().length]).toEqual([['Title', 'Objective', 'Decisions'], 1])
+    await press(screen.getByRole('button', { name: 'Done' }))
+    expect([document.activeElement, screen.queryByRole('status')]).toEqual([field('Title'), null])
+    // Written on again, it goes, and they are read.
+    type(field('Title'), 'CNY kick-off')
+    type(field('Objective'), 'Sell 150')
+    type(field('Decision 1'), 'Reel on 28 Dec')
+    expect(asks()).toEqual([])
+    await press(screen.getByRole('button', { name: 'Done' }))
+    expect([sent().slice(1), screen.queryByRole('textbox')]).toEqual([[{ title: 'CNY kick-off', vals: { Objective: 'Sell 150', Decisions: { rows: [['Reel on 28 Dec']], ids: ['d0'] } } }], null])
+  })
+
+  it('…who was there too, where the template asks it; before they are done nothing is said of either', async () => {
+    const t = sampleNote(KICK).template as { fields: Row[] }
+    const crew = { people: [id('Mei')], template: { ...t, fields: t.fields.map(x => (x.type === 'People' ? { ...x, req: true } : x)) } }
+    const off = async () => {
+      await press(within(section('People')).getByRole('button', { name: /Mei/ }))
+      await press(screen.getByRole('menuitemcheckbox', { name: 'Mei' }))
+      await pass(900)
+    }
+    draw(KICK, crew)
+    await more('Edit')
+    await off()
+    expect([asks(), sent()]).toEqual([['People'], []])
+    cleanup()
+    n += 1
+    draw(KICK, { ...crew, status: 'draft', signed: {} })
+    await off()
+    type(field('Objective'), '')
+    await pass(900)
+    expect([asks(), sent()]).toEqual([[], [{ people: [] }, { vals: { Objective: null } }]])
+  })
+
+  it('…left like that, nothing is sent and nothing waits: they read as they were', async () => {
+    const { unmount } = draw(KICK, {})
+    await more('Edit')
+    type(field('Objective'), '')
+    const leaving = createEvent('beforeunload', window, { cancelable: true })
+    fireEvent(window, leaving)
+    unmount()
+    await pass(900)
+    expect([leaving.defaultPrevented, acts.writeMktMinutes.mock.calls.length]).toEqual([false, 0])
+    drawAgain()
+    expect(!!screen.getByText(OBJECTIVE)).toBe(true)
+  })
+
+  it('…taken out before, and done by somebody else meanwhile: they read as they were signed, and Edit starts from there', async () => {
+    draw()
+    type(field('Objective'), '')
+    siti()
+    await pass(900)
+    expect([said(), ((rows as Row).vals as Row).Objective]).toEqual(['The minutes are done: Objective cannot be left empty.', OBJECTIVE])
+    await pass(15_000)
+    expect([said(), !!screen.getByText(OBJECTIVE)]).toEqual(['Siti finished these minutes', true])
+    await more('Edit')
+    expect([field('Objective').value, asks()]).toEqual([OBJECTIVE, []])
   })
 
   it('one line says who changed them last; it opens what was changed — who, when, where, what it said and what it says since', async () => {
@@ -828,7 +929,8 @@ describe('finished', () => {
       data: {
         names: { [id('Ali')]: 'Ali', [id('Mei')]: 'Mei' },
         rows: [row({ sitting: 's0', part: 'v:Budget', was: null, now: 'RM 3,000', by: 'ALI HASSAN', staff: id('Ali'), at: '2026-12-27T09:00:00+08:00' }), row({ id: 2, part: 'v:Objective', was: OBJECTIVE, now: OBJECTIVE.replace('120', '150') }),
-          row({ id: 3, part: 'v:Action items', was: { rows: [['Script', id('Mei'), '2026-12-16']], ids: ['f0'] }, now: { rows: [['Script', id('Ali'), '2026-12-16'], ['Van', '', '']], ids: ['f0', 'x1'] } })],
+          row({ id: 4, part: 'on', was: '2026-12-14', now: '2026-12-15', at: '2026-12-27T23:55:00+08:00' }), row({ id: 5, part: 'title', was: 'Kickoff', now: 'Kick-off', at: '2026-12-28T15:10:40+08:00' }),
+          row({ id: 3, at: '2026-12-28T14:02:00+08:00', part: 'v:Action items', was: { rows: [['Script', id('Mei'), '2026-12-16']], ids: ['f0'] }, now: { rows: [['Script', id('Ali'), '2026-12-16'], ['Van', '', '']], ids: ['f0', 'x1'] } })],
       }, error: null,
     } : rpc(fn, ...a)))
     expect(edited()?.textContent).toBe('Edited by Siti · 28 Dec, 3:10 pm')
@@ -836,9 +938,10 @@ describe('finished', () => {
     const list = screen.getByRole('dialog', { name: 'Edited' })
     expect(db.rpc).toHaveBeenLastCalledWith('mkt_minutes_changed', { p_id: `min-${n}` })
     const [first, second] = within(list).getAllByRole('listitem')
-    expect([within(first).getByText('Siti').tagName, first.querySelector('time')?.textContent, [...first.querySelectorAll('dt')].map(x => x.textContent)]).toEqual(['B', '28 Dec, 3:10 pm', ['Objective', 'Action items']])
-    expect([...first.querySelectorAll('dd p')].map(x => x.textContent)).toEqual(['Sell 120150 sofa subscriptions before Chinese New Year.', 'Script · MeiAli · 16 Dec', 'Van'])
-    expect([[...first.querySelectorAll('del')].map(x => x.textContent), [...first.querySelectorAll('ins')].map(x => x.textContent)]).toEqual([['120', 'Mei'], ['150', 'Ali', 'Van']])
+    // The last of it on top; a part that was changed at another time says so.
+    expect([within(first).getByText('Siti').tagName, first.querySelector('time')?.textContent, [...first.querySelectorAll('dt')].map(x => x.textContent)]).toEqual(['B', '28 Dec, 3:10 pm', ['Objective', 'Date27 Dec, 11:55 pm', 'Title', 'Action items2:02 pm']])
+    expect([...first.querySelectorAll('dd p')].map(x => x.textContent)).toEqual(['Sell 120150 sofa subscriptions before Chinese New Year.', '14 Dec15 Dec', 'KickoffKick-off', 'Script · MeiAli · 16 Dec', 'Van'])
+    expect([[...first.querySelectorAll('del')].map(x => x.textContent), [...first.querySelectorAll('ins')].map(x => x.textContent)]).toEqual([['120', '14 Dec', 'Kickoff', 'Mei'], ['150', '15 Dec', 'Kick-off', 'Ali', 'Van']])
     expect(second.textContent).toBe('AAli Hassan27 Dec, 9:00 amBudgetRM 3,000')
     // It cannot be read just now: that is said, and it is asked for again the next time.
     fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' })

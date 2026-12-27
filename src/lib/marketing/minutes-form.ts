@@ -1,7 +1,7 @@
 // Builder › Minutes (Marketing View v2, 2026-12-27 — note 09; the prototype's `MinutesBuilder`): a template as it is worked on —
 // its sections in order, what is already written in each, who is always there — and as the database keeps it
-// (`mkt_minutes_templates.fields`). What the page does not draw — the project, the attendees, the meeting's own day, where the
-// signatures stand, a hint — is carried along as it stands: a product project's own minutes still ask it. Pure.
+// (`mkt_minutes_templates.fields`). What the page does not draw — the project, the attendees, the meeting's own day, the signatures, a
+// hint — is carried along: a product project's own minutes still ask it. Pure.
 
 import type { IconName } from '@/components/mkt/frame/icons'
 import { blank, calledMinutes, colKind, COLS, full, isGrid, isLines, lineKey, lines, onlyFull, OWN_COLS, partOf, PARTS, TABLE_COLS, onTop, word, type Line, type MinPart, type PartKind, type Val } from './minutes-doc'
@@ -97,7 +97,7 @@ export function namedParts(parts: readonly MinPart[], rest: Pick<FormRest, 'fiel
 }
 
 /** The fields as `mkt_minutes_save` takes them: what stands on top as it was, or put there; then the sections in their order, and among
- * them where the signatures stand, in a template that has a place for them. */
+ * them the signatures, in a template that has a place for them: they stand at the foot, whatever is added over them. */
 export function formFields(doc: FormDoc, rest: Pick<FormRest, 'fields'>): Record<string, unknown>[] {
   const was = new Map(rest.fields.map(f => [f.key, f]))
   const tops = [...TOPS.flatMap(t => (rest.fields.some(f => f.type === t.type && f.lock === t.lock) ? [] : [{ key: t.type === 'Title' ? 'title' : t.type === 'People' ? 'people' : 'project', req: false, pic: true, ...t }])), ...rest.fields.filter(onTop)]
@@ -122,10 +122,9 @@ export function formFields(doc: FormDoc, rest: Pick<FormRest, 'fields'>): Record
       } : {}),
     }
   })
-  const signs = rest.fields.find(f => f.type === 'Signature')
   return [
     ...tops.map(f => (f.type === 'Title' ? { ...f, name: names.has(head.toLowerCase()) ? `${head.slice(0, 52)} minutes` : head } : f)),
-    ...(signs ? putBack(own, rest.fields.filter(f => !onTop(f)), signs.key, f => f.key) : own),
+    ...own, ...rest.fields.filter(f => f.type === 'Signature').slice(0, 1),
   ].map(row)
 }
 

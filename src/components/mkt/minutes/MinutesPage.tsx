@@ -8,7 +8,7 @@ import { periodWords, shortDay } from '@/lib/marketing/board'
 import { campLine, type CampLine, type TaskPick } from '@/lib/marketing/campaigns'
 import { leftBehind, type LibFile, type LibKind } from '@/lib/marketing/library'
 import { linkMktMinutes, removeMktMinutes, taskFromMinutes } from '@/lib/marketing/minutes-actions'
-import { asksSign, calledMinutes, files, isFiles, lines, MAX_FILES, missing, partForFile, signers, written, type Line, type MinDoc, type MinFile, type MinLink, type MinPart } from '@/lib/marketing/minutes-doc'
+import { asKept, asksSign, calledMinutes, emptied, files, isFiles, lines, MAX_FILES, missing, partForFile, signers, written, type Line, type MinDoc, type MinFile, type MinLink, type MinPart } from '@/lib/marketing/minutes-doc'
 import { setCell } from '@/lib/marketing/minutes-form'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import { standOf } from '@/lib/marketing/stand'
@@ -33,7 +33,7 @@ import { markFresh } from '../work/fresh'
 import { GONE } from '../work/gone'
 import Beside from './Beside'
 import Changes from './Changes'
-import { crewList, facesOf, MANY, PartBox, ReadPart, SignList, ticked, WritePart, type FileHands, type Hands, type Items, type PutVal } from './Parts'
+import { Asks, crewList, facesOf, MANY, PartBox, ReadPart, SignList, ticked, WritePart, type FileHands, type Hands, type Items, type PutVal } from './Parts'
 import Top from './Top'
 import { UNSAVED, useMinutes } from './useMinutes'
 import { useUploads } from './useUploads'
@@ -41,8 +41,8 @@ import s from './minutes.module.css'
 
 // One meeting's minutes on one page (Marketing View v2, 2026-12-27 — note 09, pictures 09a and 09b): their name and their day, who
 // writes, who was there, the tasks they are linked to, then the template's sections, every change kept at once. Done signs them and
-// they are only read; whoever else was there signs for themselves. *Edit* opens them again: they stay done and signed, and one line
-// says who changed them last, and opens what was changed. One of their tasks stands beside them, at work. New ones are nowhere until
+// they are only read; whoever else was there signs for themselves. *Edit* opens them again: they stay done and signed, what has to be
+// filled in stays filled in, and one line says who changed them last, and opens what was changed. One of their tasks stands beside them, at work. New ones are nowhere until
 // something is changed on them.
 
 /** The Library's window: read the first time it is asked for. */
@@ -99,23 +99,29 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, sign
   const { doc, now, put } = edit
   useEffect(() => { onCode(doc.code) }, [doc.code, onCode])
   const done = doc.status !== 'draft'
-  const title = calledMinutes(now.title)
+  /** What was taken out of finished ones and has to be there: said at its box; read, it is there. */
+  const off = emptied(doc, now)
+  const kept = asKept(doc, now)
+  const title = calledMinutes(kept.title)
 
   // ── Written, or read ──
   const article = useRef<HTMLElement>(null)
   const [writes, setWrites] = useState(mayWrite && (write || !done))
   const writing = writes && !edit.gone
   const { by } = doc.signed
-  const theirs = done && (by?.staff ?? null) !== doc.me ? calledName(by?.name ?? '') || 'Somebody' : ''
+  const signer = calledName(by?.name ?? '') || 'Somebody'
+  const theirs = (by?.staff ?? null) !== doc.me
   const stood = useRef(done)
+  /** Done is on its way from here. */
+  const asking = useRef(false)
   useEffect(() => {
     if (stood.current === done) return
     stood.current = done
-    // Somebody else was done with them: they are read — unless a word is being written here.
-    if (!theirs) return
-    say(`${theirs} finished these minutes`)
+    if (!done || (asking.current && !theirs)) return
+    // Finished by somebody else, or in another window: they are read — unless a word is being written here.
+    say(`${signer} finished these minutes`)
     if (!article.current?.contains(document.activeElement)) setWrites(false)
-  }, [done, theirs, say])
+  }, [done, theirs, signer, say])
 
   // ── Whom they name ──
   const people = useMemo(() => new Map(mates.map(m => [m.id, m])), [mates])
@@ -269,9 +275,13 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, sign
   const [busy, setBusy] = useState(false)
   /** Pressed while a photo is still on its way. */
   const [soon, setSoon] = useState(false)
-  const gaps = missing({ crew: doc.crew, people: now.people, parts: doc.parts, vals: now.vals })
-  const holds = new Set(miss ? gaps : [])
+  const gaps = [...off.filter(k => k === 'title'), ...missing({ crew: doc.crew, people: now.people, parts: doc.parts, vals: now.vals })]
+  const holds = new Set(!writing ? [] : miss ? gaps : off)
   const goTo = (k: string) => requestAnimationFrame(() => {
+    if (k === 'title') {
+      name.current?.focus({ preventScroll: true })
+      return top()
+    }
     const el = article.current?.querySelector<HTMLElement>(k === 'people' ? '[data-part="people"]' : `[data-part="p:${CSS.escape(k)}"]`)
     if (!el) return
     el.scrollIntoView?.({ block: 'center', behavior: calm() ? 'auto' : 'smooth' })
@@ -279,9 +289,12 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, sign
   })
   const finish = async () => {
     setBusy(true)
+    asking.current = true
     const how = await edit.finish()
+    asking.current = false
     setBusy(false)
     if (!how) return
+    if (how === 'now') stood.current = true
     setMiss(false)
     setWrites(false)
     // Changed after they were done, they are read where they are; else back to the task they were made for, or into the list.
@@ -321,7 +334,7 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, sign
     <SignList
       list={signers(doc).map(x => {
         const name = x.sign && !x.staff ? calledName(x.sign.name) : ''
-        return { key: x.staff ?? name, ...(x.staff ? who(x.staff) : { name, hue: personHue(name) }), at: x.sign?.at ?? '', before: x.before ? doc.edited?.at ?? '' : '', mine: asks && x.staff === doc.me }
+        return { key: x.staff ?? name, ...(x.staff ? who(x.staff) : { name, hue: personHue(name) }), at: x.sign?.at ?? '', before: x.before ? doc.edited?.at ?? '' : '', login: x.login, mine: asks && x.staff === doc.me }
       })} busy={busy} onSign={() => void sign()}
     />
   ) : null
@@ -336,7 +349,8 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, sign
     router.refresh()
   }
   const items: DropItem[] = edit.gone ? [] : [
-    ...(mayWrite && !writing ? [{ name: 'Edit', icon: 'pencil' as const, do: () => { setWrites(true); top() } }] : []),
+    // From what is read: what was taken out of them, and is still there, is not taken out here either.
+    ...(mayWrite && !writing ? [{ name: 'Edit', icon: 'pencil' as const, do: () => { if (off.length) put(n => asKept(doc, n)); setWrites(true); top() } }] : []),
     ...(can.create ? [{ name: 'New Task', icon: 'plus' as const, do: () => void newTask() }] : []),
     ...(mayWrite ? [{ name: 'Link a task', icon: 'link' as const, do: (next: (l: DropList) => void) => next(tasks(true)) }] : []),
     ...(edit.made && doc.mine && mayWrite ? [{
@@ -365,10 +379,8 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, sign
   const menu = useMenu((el, point) => talk.menu(el, point, ownList(el)), { words: true })
 
   const stand = done ? standOf({ lane: 'done', part: 1 }, clock) : standOf({ lane: 'way', part: 0.5 }, clock)
-  const parts = writing ? doc.parts : written({ parts: doc.parts, vals: now.vals })
-  // At the foot, but where an older template has a place for it.
-  const signsAt = parts.find(p => doc.parts.indexOf(p) >= doc.signsAt)?.k ?? null
-  const signatures = signedBy ? <section key="signed" className={s.part} aria-label="Signatures"><h3>Signatures</h3><div className={s.body}>{signedBy}</div></section> : null
+  const shows = writing ? now : kept
+  const parts = writing ? doc.parts : written({ parts: doc.parts, vals: kept.vals })
   const { edited } = doc
   return (
     <MvPage
@@ -393,7 +405,7 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, sign
               {writing ? (
                 <>
                   <input
-                    ref={name} type="text" className={s.name} placeholder="Title" aria-label="Title" maxLength={100} value={now.title}
+                    ref={name} type="text" className={`${s.name}${holds.has('title') ? ` ${s.nameOff}` : ''}`} placeholder="Title" aria-label="Title" aria-invalid={holds.has('title') || undefined} maxLength={100} value={now.title}
                     onChange={e => { const title = e.target.value; put(() => ({ title }), true) }} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }}
                   />
                   <Marks part={PART_TOP} className={s.onName} />
@@ -403,6 +415,7 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, sign
                 </>
               ) : <><h2>{title}<Marks part={PART_TOP} className={t.inName} /></h2>{DAY.test(now.on) ? <span className={t.due} title={periodWords(now.on, now.on)}><Icon name="date" />{shortDay(now.on)}</span> : null}</>}
             </div>
+            {writing && off.includes('title') ? <Asks /> : null}
             {edit.gone ? <p className={s.asked}><Icon name="trash" /><q>These minutes were deleted.</q></p> : null}
             {edited ? (
               <button type="button" className={s.edited} aria-haspopup="dialog" onClick={e => choose(e, { label: 'Edited', title: 'Edited', look: s.changes, body: () => <Changes id={doc.id} parts={doc.parts} hue={(staff, by) => (staff ? who(staff).hue : personHue(by))} /> })}>
@@ -410,21 +423,20 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, sign
               </button>
             ) : null}
             <Top
-              writer={now.writer} people={now.people} crewOff={holds.has('people')} links={doc.links} stands={stands} on={shown.length > 1 ? side : null} camps={doc.camps} hands={hands}
+              writer={now.writer} people={shows.people} crewOff={holds.has('people')} asks={writing && off.includes('people')} links={doc.links} stands={stands} on={shown.length > 1 ? side : null} camps={doc.camps} hands={hands}
               write={writing ? {
                 writer: e => choose(e, { label: 'Assignee', now: now.writer ?? '', find: mates.length > MANY, pick: writer => put(() => ({ writer })), items: facesOf(hands, [now.writer, hands.me]) }),
                 people: e => choose(e, crewList('People', hands, now.people, (id, on) => put(n => ({ people: ticked(n.people, id, on) })))),
               } : null}
               onOpen={show} onLink={mayWrite && !edit.gone ? e => choose(e, tasks()) : null}
             />
-            {parts.flatMap(p => [
-              p.k === signsAt ? signatures : null,
-              <PartBox key={p.k} p={p} star={writing && p.req} look={holds.has(p.k) ? s.miss : ''}>
+            {parts.map(p => (
+              <PartBox key={p.k} p={p} star={writing && p.req} look={holds.has(p.k) ? s.miss : ''} asks={writing && off.includes(p.k)}>
                 {writing ? <WritePart p={p} v={now.vals[p.k] ?? ''} put={putVal} hands={hands} items={p.t === 'action' ? itemsOf(p.k) : null} up={up} />
-                  : <ReadPart p={p} v={now.vals[p.k]} hands={hands} items={p.t === 'action' ? itemsOf(p.k) : null} />}
-              </PartBox>,
-            ])}
-            {signsAt === null ? signatures : null}
+                  : <ReadPart p={p} v={kept.vals[p.k]} hands={hands} items={p.t === 'action' ? itemsOf(p.k) : null} />}
+              </PartBox>
+            ))}
+            {signedBy ? <section className={s.part} aria-label="Signatures"><h3>Signatures</h3><div className={s.body}>{signedBy}</div></section> : null}
           </article>
         </div>
         {writing ? <input ref={disk} type="file" multiple hidden aria-label="Upload" onChange={e => { const got = [...(e.target.files ?? [])]; e.target.value = ''; if (into.current && got.length) up.add?.(into.current, got) }} /> : null}

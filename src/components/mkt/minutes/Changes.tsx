@@ -11,6 +11,11 @@ import f from '../frame/frame.module.css'
 import type { Hands } from './Parts'
 import s from './minutes.module.css'
 
+/** When a part was changed, where that was not with the last of them: the clock alone on the same day. */
+const itsOwn = (at: string, last: string) => {
+  const [[day, time], [lastDay, lastTime]] = [at, last].map(x => stampWords(x).split(', '))
+  return day !== lastDay ? `${day}, ${time}` : time !== lastTime ? time : ''
+}
 /** What was changed on minutes since they were done, the latest first: who, when, which section, the words that went and those that came.
  * Read each time it is opened. */
 export default function Changes({ id, parts, hue }: { id: string; parts: readonly MinPart[]; /** The colour of whoever it was. */ hue: (staff: string | null, by: string) => ReturnType<Hands['who']>['hue'] }) {
@@ -30,16 +35,19 @@ export default function Changes({ id, parts, hue }: { id: string; parts: readonl
         <li key={e.id}>
           <div className={s.editBy}><Face letter={e.by.charAt(0)} hue={hue(e.staff, e.by)} /><b>{e.by}</b><time dateTime={e.at}>{stampWords(e.at)}</time></div>
           <dl>
-            {e.parts.map(p => (
-              <div key={p.id}>
-                <dt>{p.name}</dt>
-                <dd>
-                  {p.lines.map((l, i) => (
-                    <p key={i}>{l.says.map((w, n) => (w.is === 'gone' ? <del key={n}>{w.s}</del> : w.is === 'new' ? <ins key={n}>{w.s}</ins> : <span key={n}>{w.s}</span>))}</p>
-                  ))}
-                </dd>
-              </div>
-            ))}
+            {e.parts.map(p => {
+              const at = itsOwn(p.at, e.at)
+              return (
+                <div key={p.id}>
+                  <dt>{p.name}{at ? <time dateTime={p.at}>{at}</time> : null}</dt>
+                  <dd>
+                    {p.lines.map((l, i) => (
+                      <p key={i}>{l.says.map((w, n) => (w.is === 'gone' ? <del key={n}>{w.s}</del> : w.is === 'new' ? <ins key={n}>{w.s}</ins> : <span key={n}>{w.s}</span>))}</p>
+                    ))}
+                  </dd>
+                </div>
+              )
+            })}
           </dl>
         </li>
       ))}

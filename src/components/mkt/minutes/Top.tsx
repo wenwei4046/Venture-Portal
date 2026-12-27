@@ -10,15 +10,17 @@ import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Sign } from '../frame/State'
 import { Marks } from '../talk'
-import { Crew, type Hands } from './Parts'
+import { Asks, Crew, type Hands } from './Parts'
 import s from './minutes.module.css'
 
 /** Who writes them, who was there, and the tasks they are linked to: what stands over the sections. */
-export default function Top({ writer, people, crewOff, links, stands, on, camps, hands, write, onOpen, onLink }: {
+export default function Top({ writer, people, crewOff, asks, links, stands, on, camps, hands, write, onOpen, onLink }: {
   writer: string | null
   people: readonly string[]
   /** Who was there has to be said, and is not. */
   crewOff: boolean
+  /** …any more, and that is said there. */
+  asks: boolean
   links: readonly MinLink[]
   /** Where each task stands, by its id. */
   stands: ReadonlyMap<string, Stand>
@@ -47,7 +49,7 @@ export default function Top({ writer, people, crewOff, links, stands, on, camps,
       </section>
       <section className={`${s.part}${crewOff ? ` ${s.miss}` : ''}`} aria-label="People" data-part="people" data-name="People">
         <h3>People<Marks part="people" className={s.onHead} /></h3>
-        <div className={s.body}><Crew people={people} hands={hands} says="Add" title="Who was there" onPick={write?.people} /></div>
+        <div className={s.body}><Crew people={people} hands={hands} says="Add" title="Who was there" onPick={write?.people} />{asks ? <Asks /> : null}</div>
       </section>
       {links.length || onLink ? (
         <section className={s.part} aria-label="Tasks">

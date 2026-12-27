@@ -66,8 +66,10 @@ export function facesOf({ mates, who }: Pick<Hands, 'mates' | 'who'>, also: read
 /** So many people that the list searches itself. */
 export const MANY = 10
 
+/** What has to be filled in was taken out of finished minutes: said where it was. */
+export const Asks = () => <p className={s.asks} role="alert">Has to be filled in</p>
 /** A section with its name at the left. */
-export function PartBox({ p, star, look = '', children }: { p: MinPart; /** It has to be filled in. */ star: boolean; look?: string; children: ReactNode }) {
+export function PartBox({ p, star, look = '', asks = false, children }: { p: MinPart; /** It has to be filled in. */ star: boolean; look?: string; /** …and that is said. */ asks?: boolean; children: ReactNode }) {
   const name = partName(p)
   return (
     <section className={`${s.part} ${look}`} aria-label={name} data-part={minPart(p.k)} data-name={name}>
@@ -76,7 +78,7 @@ export function PartBox({ p, star, look = '', children }: { p: MinPart; /** It h
         {star ? <span title="Has to be filled in" role="img" aria-label="Has to be filled in"><Icon name="star" /></span> : null}
         <Marks part={minPart(p.k)} className={s.onHead} />
       </h3>
-      <div className={s.body}>{children}</div>
+      <div className={s.body}>{children}{asks ? <Asks /> : null}</div>
     </section>
   )
 }
@@ -427,6 +429,8 @@ export interface Signs {
   at: string
   /** Changed since they signed: when, the last time. */
   before: string
+  /** They have one to sign with. */
+  login: boolean
   /** It is asked of whoever reads this. */
   mine: boolean
 }
@@ -438,7 +442,7 @@ export function SignList({ list, busy, onSign }: { list: readonly Signs[]; busy:
         <li key={x.key}>
           <Face letter={x.name.charAt(0)} hue={x.hue} />
           <span title={x.name}>{x.name}</span>
-          {x.at ? <time dateTime={x.at} title={x.before ? `Signed before the change of ${stampWords(x.before).split(',')[0]}` : undefined}><i className={s.tick}><Icon name="check" /></i>{stampWords(x.at)}</time> : null}
+          {x.at ? <time dateTime={x.at} title={x.before ? `Signed before the change of ${stampWords(x.before).split(',')[0]}` : undefined}><i className={s.tick}><Icon name="check" /></i>{stampWords(x.at)}</time> : x.login ? null : <small>No login</small>}
           {x.mine ? <button type="button" className={f.btn} disabled={busy} onClick={onSign}>Sign</button> : null}
         </li>
       ))}

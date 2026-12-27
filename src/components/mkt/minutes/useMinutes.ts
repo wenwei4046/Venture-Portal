@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { finishMktMinutes, signMktMinutes, writeMktMinutes, type MinKept } from '@/lib/marketing/minutes-actions'
-import { arrived, asksSign, calledMinutes, fieldsOf, firstPatch, minutesFromDoc, nothing, partsOf, patchOf, rebase, withoutRefused, type MinDoc, type MinFields, type MinPatch } from '@/lib/marketing/minutes-doc'
+import { arrived, asKept, calledMinutes, fieldsOf, firstPatch, hasSigned, minutesFromDoc, nothing, partsOf, patchOf, rebase, withoutRefused, type MinDoc, type MinFields, type MinPatch } from '@/lib/marketing/minutes-doc'
 import { createClient } from '@/lib/supabase/client'
 import { useTell, type Tell } from '../campaign/useTell'
 
@@ -13,7 +13,8 @@ import { useTell, type Tell } from '../campaign/useTell'
 // and sent once more —, and every few seconds what somebody else wrote comes in, under what is being typed here. A save whose answer
 // never came is looked up before anything else is sent: what had arrived is not written twice, what had not goes again. One thing
 // the database does not take is said and waits on the screen; it holds nothing else back. Done, they stay done and signed whatever is
-// written in them after: the database writes down who changed what.
+// written in them after: the database writes down who changed what. What has to be filled in stays filled in then: taken out here, it
+// is not sent.
 
 export const UNSAVED = 'It could not be saved. Please try again.'
 const GONE = 'These minutes are not there any more.'
@@ -38,7 +39,7 @@ const open = (read: MinDoc): State => {
   return { doc, now: !left || !was ? fieldsOf(doc) : doc.rev ? rebase(doc.parts, left.now, was, fieldsOf(doc)) : left.now }
 }
 /** What of what stands on the screen the database has not. */
-const unsaved = ({ doc, now }: State) => patchOf(doc.parts, fieldsOf(doc), now)
+const unsaved = ({ doc, now }: State) => patchOf(doc.parts, fieldsOf(doc), asKept(doc, now))
 /** What of them is nobody's typing. */
 const aside = (d: MinDoc) => JSON.stringify([d.status, d.signed, d.edited, d.links, d.camps, d.code])
 /** The same minutes, word for word: at one count they may still differ — somebody else's words were not read yet, or somebody who left was
@@ -385,7 +386,7 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
       const { signed, me } = live.current.doc
       return (signed.by?.staff ?? null) === me ? 'now' : 'before'
     },
-    sign: () => press(signMktMinutes, d => !asksSign(d), 'sign'),
+    sign: () => press(signMktMinutes, hasSigned, 'sign'),
     show: change => {
       const next = change(live.current.doc)
       newest.set(next.id, next)

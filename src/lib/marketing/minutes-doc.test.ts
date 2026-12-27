@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { sampleNote, samplePicks, SAMPLE_NOTES } from '@/test/mkt-sample-minutes'
 import { sampleStaff } from '@/test/mkt-sample'
 import {
-  another, arrived, asksSign, blank, fieldsOf, files, firstPatch, full, lineName, lines, mergeText, minutesFromDoc, missing, newMinutes, newMinutesHref, nothing, partForFile, partName, partsOf, patchOf, picksFromRow, rawOf, rebase, signers, valOf,
-  withoutRefused, word, written,
+  another, arrived, asKept, asksSign, blank, emptied, fieldsOf, files, firstPatch, full, hasSigned, lineName, lines, mergeText, minutesFromDoc, missing, newMinutes, newMinutesHref, nothing, partForFile, partName, partsOf, patchOf, picksFromRow, rawOf,
+  rebase, signers, valOf, withoutRefused, word, written,
   type Line, type MinDoc, type MinFields, type MinPart, type Vals,
 } from './minutes-doc'
 
@@ -35,13 +35,6 @@ describe('minutes as they are read', () => {
     expect(minutesFromDoc(sampleNote('MIN-2612-002', { intake: true, project: 'p1' }))).toEqual({ intake: true, project: 'p1' })
     expect([minutesFromDoc(null), minutesFromDoc({ id: 'x' })]).toEqual([null, null])
   })
-  it('knows where the signatures stand: at the foot, but where an older template has a place for them', () => {
-    const t = sampleNote('MIN-2612-002').template as { fields: { type: string }[] }
-    const signs = t.fields.find(f => f.type === 'Signature')!
-    const rest = t.fields.filter(f => f !== signs)
-    const place = (fields: unknown[]) => { const d = doc('MIN-2612-002', { template: { ...t, fields } }); return d.parts[d.signsAt]?.name ?? 'the foot' }
-    expect([place(t.fields), place(rest), place([signs, ...rest]), place([...rest.slice(0, 5), signs, ...rest.slice(5)])]).toEqual(['the foot', 'the foot', 'Objective', 'Discussion'])
-  })
   it('shows only what was written once they are read', () => {
     const d = doc('MIN-2612-002')
     const none = { ...d, vals: { ...d.vals, [part(d, 'Budget').k]: '  ', [part(d, 'Discussion').k]: [L('x', '', '')] } }
@@ -51,6 +44,26 @@ describe('minutes as they are read', () => {
     const d = doc()
     expect(missing(d)).toEqual([])
     expect(missing({ ...d, vals: { ...d.vals, [part(d, 'Objective').k]: ' ', [part(d, 'Action items').k]: blank(part(d, 'Action items')), [part(d, 'Budget').k]: '' } })).toEqual(['a', 'f'])
+  })
+  it('a period has both its days', () => {
+    const d = doc()
+    const run: MinPart = { ...part(d, 'Next meeting'), k: 'run', t: 'period', name: 'Campaign period', req: true }
+    expect(['', '|', '2026-12-24|', '|2026-12-30', '2026-12-24|2026-12-30'].map(v => missing({ ...d, parts: [run], vals: { run: v } }).length)).toEqual([1, 1, 1, 1, 0])
+  })
+  it('keeps finished ones filled in: what is taken out of what has to be is known, stays as it was, and is never sent', () => {
+    const d = doc()
+    const [aim, act, budget, talk] = ['Objective', 'Action items', 'Budget', 'Discussion'].map(x => part(d, x).k)
+    const off = on(d, { [aim]: '  ', [act]: blank(part(d, 'Action items')), [budget]: '', [talk]: [L('x', 'Colours', '')] }, { title: ' ', people: [] })
+    expect(emptied(d, off)).toEqual(['title', aim, act])
+    const kept = asKept(d, off)
+    expect([kept.title, kept.people, kept.vals[aim], kept.vals[act], kept.vals[budget], kept.vals[talk]]).toEqual([d.title, [], d.vals[aim], d.vals[act], '', [L('x', 'Colours', '')]])
+    expect(Object.keys(patchOf(d.parts, fieldsOf(d), kept).vals ?? {})).toEqual(['Discussion', 'Budget'])
+    // Who was there, where the template asks it; and what was empty when they were done holds nobody back.
+    expect(emptied({ ...d, crew: true }, off)).toEqual(['title', 'people', aim, act])
+    expect(emptied({ ...d, title: '', vals: { ...d.vals, [aim]: '' } }, off)).toEqual([act])
+    // Nothing of it before they are done; and nothing taken out leaves them as they are.
+    const now = on(d, { [aim]: 'Sell 150' })
+    expect([emptied({ ...d, status: 'draft' }, off), asKept({ ...d, status: 'draft' }, off) === off, emptied(d, now), asKept(d, now) === now]).toEqual([[], true, [], true])
   })
   it('reads and writes every kind', () => {
     const p = (t: MinPart['t'], cols: string[] = []): MinPart => ({ k: 'k', t, name: 'X', req: false, help: '', cols: cols.map(name => ({ name, type: 'Text' as const })), pre: '', fixed: false, free: false })
@@ -206,6 +219,17 @@ describe('who signs them', () => {
   it('knows who signed before they were changed last, whatever clock the two were written by', () => {
     const d = doc('MIN-2612-002', { people: [ali], signed: { by, also: [{ name: 'Ali', staff: ali, at: '2026-12-14T17:30:00+08:00' }] }, edited: { by: 'Siti', staff: siti, at: at('09:00') } })
     expect([said(d), d.edited]).toEqual([[['Mei', '08:00', true], ['Ali', '17:30', false]], { name: 'Siti', staff: siti, at: at('09:00') }])
+  })
+  it('says who has no login to sign with', () => {
+    const d = doc('MIN-2612-002', { people: [mei, ali, siti], noLogin: [ali, 'x'], signed: { by } })
+    expect([d.noLogin, signers(d).map(x => [d.names[x.staff ?? ''], x.login])]).toEqual([[ali, 'x'], [['Mei', true], ['Ali', false], ['Siti', true]]])
+    expect(doc('MIN-2612-002', { noLogin: undefined }).noLogin).toEqual([])
+  })
+  it('has this login’s own only where it is: one nobody asks for any more is no signature', () => {
+    const has = (over = {}) => hasSigned(doc('MIN-2612-002', { me: ali, people: [ali, mei], signed: { by }, ...over }))
+    const also = [{ name: 'Ali', staff: ali, at: at('08:05') }]
+    expect([has(), has({ people: [mei] }), has({ me: null }), has({ me: null, signed: { by: { name: 'Marketing', at: at('08:00') } } }), has({ me: mei }), has({ signed: { by, also } }), has({ people: [mei], signed: { by, also } })])
+      .toEqual([false, false, false, false, true, true, true])
   })
   it('asks whoever reads them, once, for their own — when they were there and the minutes are done', () => {
     const ask = (over = {}) => asksSign(doc('MIN-2612-002', { me: ali, people: [ali, mei], signed: { by }, ...over }))

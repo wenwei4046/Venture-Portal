@@ -37,15 +37,15 @@ describe('the templates', () => {
     const next = savedForm(onPart(f, 'a5', p => ({ ...p, req: true, pre: 'Dear all' })), f.rest)
     expect(formPatch(f, next, f.rest)).toEqual({ fields: OLD.fields.map(x => (x.id === 'a5' ? { ...x, req: true, pre: 'Dear all' } : x)) })
   })
-  it('one that has a place for the signatures keeps it there, whatever is done round it; nobody is asked where', () => {
+  it('one that has a place for the signatures has it at the foot, whatever is done over it; nobody is asked where', () => {
     const [f] = formsFromRow({ templates: [{ ...OLD, fields: [...OLD.fields, { id: 'a7', name: 'Budget', type: 'Long text', req: false, pic: false, lock: false }] }] })
     const order = (d: FormDoc) => formFields(savedForm(d, f.rest), f.rest).slice(4).map(x => x.name)
-    expect([f.parts.map(p => p.name), order(f)]).toEqual([['Ideation', 'Budget'], ['Ideation', 'Signatures', 'Budget']])
-    expect(order({ ...f, parts: [...f.parts, newPart('date')] })).toEqual(['Ideation', 'Signatures', 'Budget', 'Date'])
-    expect([order(cutPart(f, 'a5')), order(movePart(f, 'a7', -1))]).toEqual([['Signatures', 'Budget'], ['Budget', 'Ideation', 'Signatures']])
+    expect([f.parts.map(p => p.name), order(f)]).toEqual([['Ideation', 'Budget'], ['Ideation', 'Budget', 'Signatures']])
+    expect(order({ ...f, parts: [...f.parts, newPart('date')] })).toEqual(['Ideation', 'Budget', 'Date', 'Signatures'])
+    expect([order(cutPart(f, 'a5')), order(movePart(f, 'a7', -1))]).toEqual([['Budget', 'Signatures'], ['Budget', 'Ideation', 'Signatures']])
     // A section may not be called as that is; one that was hidden from a PIC stays so for a project's own.
-    expect(order({ ...f, parts: [newPart('text', { name: 'signatures' })] })).toEqual(['Signatures', 'signatures 2'])
-    expect(formFields(f, f.rest).map(x => x.pic)).toEqual([true, true, true, true, true, true, false])
+    expect(order({ ...f, parts: [newPart('text', { name: 'signatures' })] })).toEqual(['signatures 2', 'Signatures'])
+    expect(formFields(f, f.rest).map(x => [x.name, x.pic]).slice(4)).toEqual([['Ideation', true], ['Budget', false], ['Signatures', true]])
   })
   it('send only what changed; a new one is sent whole, with what stands on top of every minutes', () => {
     const f = find('Kickoff')

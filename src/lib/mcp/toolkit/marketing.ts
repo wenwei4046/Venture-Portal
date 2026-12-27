@@ -171,9 +171,10 @@ async function ownMinutesOf(d: MinDoc, status: string) {
   return said({
     id: d.code, title: calledMinutes(d.title), status, template: d.template.name, written_by: d.writer ? nameOf(d.writer) : null, attended: d.people.map(nameOf),
     linked_to: d.links.map(l => `${l.track} ${l.title}`), campaigns: d.camps.map(c => `${c.code} ${c.name}`),
-    signed_by: signs.flatMap(x => (x.sign ? [`${x.sign.name}, ${minute(x.sign.at)}${x.before ? ' (before the last change)' : ''}`] : [])), was_there_and_did_not_sign: signs.flatMap(x => (x.sign || !x.staff ? [] : [nameOf(x.staff)])),
+    signed_by: signs.flatMap(x => (x.sign ? [`${x.sign.name}, ${minute(x.sign.at)}${x.before ? ' (before the last change)' : ''}`] : [])), was_there_and_did_not_sign: signs.flatMap(x => (x.sign || !x.staff || !x.login ? [] : [nameOf(x.staff)])),
+    was_there_and_has_no_login: signs.flatMap(x => (x.sign || !x.staff || x.login ? [] : [nameOf(x.staff)])),
     written: d.parts.filter(p => full(d.vals[p.k])).map(p => ({ field: partName(p), answer: answerOf(p) })),
-    changed_after_done: edits.slice(0, SITTINGS).map(e => ({ by: e.by, when: minute(e.at), changes: e.parts.map(p => { const w = editWords(p); return said({ section: p.name, before: w.before, after: w.after }) }) })),
+    changed_after_done: edits.slice(0, SITTINGS).map(e => ({ by: e.by, when: minute(e.at), changes: e.parts.map(p => { const [w, at] = [editWords(p), minute(p.at)]; return said({ section: p.name, when: at === minute(e.at) ? null : at, before: w.before, after: w.after }) }) })),
     still_empty: d.status === 'draft' ? missing(d).map(k => (k === 'people' ? 'People' : partName(d.parts.find(p => p.k === k) as MinPart))) : [],
   })
 }

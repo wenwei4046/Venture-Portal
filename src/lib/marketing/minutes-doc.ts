@@ -87,20 +87,13 @@ export function kindOf(f: Pick<MinutesField, 'type' | 'ask'>): PartKind | null {
 export const onTop = (f: Pick<MinutesField, 'type' | 'name' | 'lock'>) =>
   f.type === 'Title' || f.type === 'Project link' || (f.type === 'People' && f.lock) || (f.type === 'Date' && f.name.trim().toLowerCase() === 'meeting date')
 
-/** A template's field as the page's section; null for one that stands on top, and for the signatures (`signsAt`). */
+/** A template's field as the page's section; null for one that stands on top, and for the signatures: they stand at the foot, always. */
 export function partOf(f: MinutesField): MinPart | null {
   const t = kindOf(f)
   if (!t || onTop(f)) return null
   const cols = f.type === 'Free space' ? TABLE_COLS : f.cols ?? OWN_COLS[t] ?? []
   const pre = f.type === 'Table' && f.rows ? startRows(f).map((c, i): Line => ({ id: `s${i}`, c })) : f.pre ?? ''
   return { k: f.key, t, name: f.name, req: f.req, help: f.help ?? '', cols, pre: isLines(t) || isFiles(t) ? (typeof pre === 'string' ? [] : pre) : pre, fixed: f.type === 'Table' && f.staffRows === false, free: f.type === 'Free space' }
-}
-
-/** Where whoever was there signs, once the minutes are done: before so many of their sections. At the foot, but where a template of
- * before 2026-12-27 has a place for it. */
-const signsAt = (fields: readonly MinutesField[]) => {
-  const at = fields.findIndex(f => f.type === 'Signature')
-  return (at < 0 ? fields : fields.slice(0, at)).filter(partOf).length
 }
 
 // ── What is in them ──────────────────────────────────────────────────────────────
@@ -174,8 +167,6 @@ export interface MinDoc extends MinFields {
   status: 'draft' | 'completed'
   rev: number
   parts: readonly MinPart[]
-  /** Before which of them the signatures stand. */
-  signsAt: number
   template: { id: string; version: number; name: string; icon: string }
   /** Who was there has to be said. */
   crew: boolean
@@ -183,6 +174,8 @@ export interface MinDoc extends MinFields {
   signed: { by: MinSign | null; also: readonly MinSign[] }
   /** Whoever reads them, by their People record: whose signature is asked of this login. */
   me: string | null
+  /** Whoever was there and has no login to sign with. */
+  noLogin: readonly string[]
   /** Who changed them last since they were done. */
   edited: MinSign | null
   links: readonly MinLink[]
@@ -213,35 +206,53 @@ export function minutesFromDoc(v: unknown): MinDoc | { intake: true; project: st
   const names = Object.fromEntries([...[signed.by, ...signed.also].flatMap(x => (x?.staff ? [[x.staff, x.name]] : [])), ...Object.entries(isObj(v.names) ? v.names : {}).map(([k, n]) => [k, str(n)])])
   return {
     id: str(v.id), code: str(v.code), title: str(v.title), on: str(v.on).slice(0, 10) || str(v.today).slice(0, 10), writer: str(v.writer) || null, people: strs(v.people),
-    vals: Object.fromEntries(parts.map(p => [p.k, valOf(p, vals[p.name])])), signsAt: signsAt(fields), status: v.status === 'completed' ? 'completed' : 'draft',
-    rev: Number(v.rev) || 1, parts, template: { id: str(t.id), version: Number(t.version) || 1, name: str(t.name), icon: str(t.icon) },
-    crew: fields.some(f => f.type === 'People' && f.lock && f.req), signed, me: str(v.me) || null, edited: signOf(isObj(v.edited) ? { ...v.edited, name: v.edited.by } : null),
-    links: objs(v.links).map(l => ({ id: str(l.id), track: str(l.trackId), title: str(l.title), sub: str(l.sub), item: str(l.item) || null })),
+    vals: Object.fromEntries(parts.map(p => [p.k, valOf(p, vals[p.name])])), status: v.status === 'completed' ? 'completed' : 'draft', rev: Number(v.rev) || 1, parts, template: { id: str(t.id), version: Number(t.version) || 1, name: str(t.name), icon: str(t.icon) },
+    crew: fields.some(f => f.type === 'People' && f.lock && f.req), signed, me: str(v.me) || null, noLogin: strs(v.noLogin),
+    edited: signOf(isObj(v.edited) ? { ...v.edited, name: v.edited.by } : null), links: objs(v.links).map(l => ({ id: str(l.id), track: str(l.trackId), title: str(l.title), sub: str(l.sub), item: str(l.item) || null })),
     camps: objs(v.campaigns).map(c => ({ id: str(c.id), code: str(c.code), name: str(c.name), sub: str(c.sub) })), names, mine: v.mine === true,
     today: str(v.today).slice(0, 10), updatedAt: str(v.updatedAt), updatedBy: str(v.updatedBy),
   }
 }
 
 /** Whose signatures stand under them once they are done: whoever was done with them, everybody who was there — `sign` null while they have
- * not —, and whoever signed and is said to have been there no more. `before`: they were changed since. */
-export function signers(d: Pick<MinDoc, 'signed' | 'people' | 'edited'>): { staff: string | null; sign: MinSign | null; before: boolean }[] {
+ * not —, and whoever signed and is said to have been there no more. `before`: they were changed since. `login`: they have one to sign with. */
+export function signers(d: Pick<MinDoc, 'signed' | 'people' | 'edited' | 'noLogin'>): { staff: string | null; sign: MinSign | null; before: boolean; login: boolean }[] {
   const { by, also } = d.signed
   const of = new Map([by, ...also].flatMap(x => (x?.staff ? [[x.staff, x] as const] : [])))
   const there = d.people.filter(id => id !== by?.staff)
   return [
     ...(by ? [{ staff: by.staff, sign: by }] : []), ...there.map(id => ({ staff: id, sign: of.get(id) ?? null })),
     ...also.filter(x => !x.staff || (x.staff !== by?.staff && !there.includes(x.staff))).map(x => ({ staff: x.staff, sign: x })),
-  ].map(x => ({ ...x, before: !!x.sign && !!d.edited && Date.parse(x.sign.at) < Date.parse(d.edited.at) }))
+  ].map(x => ({ ...x, before: !!x.sign && !!d.edited && Date.parse(x.sign.at) < Date.parse(d.edited.at), login: !x.staff || !d.noLogin.includes(x.staff) }))
 }
-/** This login's own signature is what is asked: they were there, and have not signed. */
-export const asksSign = ({ status, signed: { by, also }, people, me }: Pick<MinDoc, 'status' | 'signed' | 'people' | 'me'>) =>
-  status === 'completed' && !!me && people.includes(me) && ![by, ...also].some(x => x?.staff === me)
+/** This login's own signature is under them. */
+export const hasSigned = ({ signed: { by, also }, me }: Pick<MinDoc, 'signed' | 'me'>) => !!me && [by, ...also].some(x => x?.staff === me)
+/** …and is asked: they were there, and have not signed. */
+export const asksSign = (d: Pick<MinDoc, 'status' | 'signed' | 'people' | 'me'>) => d.status === 'completed' && !!d.me && d.people.includes(d.me) && !hasSigned(d)
 
 export const fieldsOf = (d: MinFields): MinFields => ({ title: d.title, on: d.on, writer: d.writer, people: d.people, vals: d.vals })
 
+/** As the database counts it (`mkt_minutes_missing`): a period has both its days. */
+const filled = (p: MinPart, v: Val | undefined) => (p.t === 'period' ? word(v).split('|').filter(Boolean).length === 2 : full(v))
 /** What Done still waits for, in the page's order: who was there ('people'), then the sections that have to be filled in. */
 export function missing(d: Pick<MinDoc, 'crew' | 'people' | 'parts' | 'vals'>): string[] {
-  return [...(d.crew && !d.people.length ? ['people'] : []), ...d.parts.filter(p => p.req && !full(d.vals[p.k])).map(p => p.k)]
+  return [...(d.crew && !d.people.length ? ['people'] : []), ...d.parts.filter(p => p.req && !filled(p, d.vals[p.k])).map(p => p.k)]
+}
+/** What has to be filled in stays so once they are done: what of it was taken out on the screen since, in the page's order — their title
+ * too ('title'): they were done with one. Said at its box; the database would not take it. */
+export function emptied(d: MinDoc, now: MinFields): string[] {
+  if (d.status === 'draft') return []
+  const had = missing(d)
+  return [...(d.title.trim() && !now.title.trim() ? ['title'] : []), ...missing({ ...d, people: now.people, vals: now.vals }).filter(k => !had.includes(k))]
+}
+/** The screen with each of those as it is kept: what is read, and what is sent. */
+export function asKept(d: MinDoc, now: MinFields): MinFields {
+  const off = emptied(d, now)
+  if (!off.length) return now
+  return {
+    ...now, title: off.includes('title') ? d.title : now.title, people: off.includes('people') ? d.people : now.people,
+    vals: { ...now.vals, ...Object.fromEntries(d.parts.filter(p => off.includes(p.k)).map(p => [p.k, d.vals[p.k]])) },
+  }
 }
 /** Read, only what was written shows. */
 export const written = (d: Pick<MinDoc, 'parts' | 'vals'>) => d.parts.filter(p => full(d.vals[p.k]))
@@ -463,7 +474,7 @@ export function arrived(parts: readonly MinPart[], was: MinFields, sent: MinFiel
 // ── New minutes ──────────────────────────────────────────────────────────────────
 
 /** A template as New Minutes offers it (`mkt_minutes_picker`): what was last saved. */
-export interface MinPick { id: string; version: number; name: string; icon: string; people: string[]; crew: boolean; title: string; parts: MinPart[]; signsAt: number }
+export interface MinPick { id: string; version: number; name: string; icon: string; people: string[]; crew: boolean; title: string; parts: MinPart[] }
 export function picksFromRow(v: unknown): MinPick[] {
   return objs(v).flatMap((t): MinPick[] => {
     const fields = (Array.isArray(t.fields) ? t.fields : []).map(minutesFieldFromRow).filter((f): f is MinutesField => !!f)
@@ -472,7 +483,7 @@ export function picksFromRow(v: unknown): MinPick[] {
     const head = fields.find(f => f.type === 'Title')?.name.trim() ?? ''
     return [{
       id: str(t.id), version: t.version as number, name, icon: str(t.icon), people: strs(t.people),
-      crew: fields.some(f => f.type === 'People' && f.lock && f.req), title: head === name ? '' : head, parts: fields.map(partOf).filter((p): p is MinPart => !!p), signsAt: signsAt(fields),
+      crew: fields.some(f => f.type === 'People' && f.lock && f.req), title: head === name ? '' : head, parts: fields.map(partOf).filter((p): p is MinPart => !!p),
     }]
   })
 }
@@ -488,9 +499,9 @@ export function newMinutesHref(id: string, template: string, { task, campaign, d
 export function newMinutes(id: string, pick: MinPick, by: { me: string | null; name?: string; team: readonly string[]; today: string; day?: string; links: readonly MinLink[]; camps: readonly MinCamp[] }): MinDoc {
   const always = pick.people.filter(x => by.team.includes(x))
   return {
-    id, code: '', title: pick.title || pick.name, on: by.day || by.today, writer: by.me, people: always.length || !by.me ? always : [by.me], status: 'draft', rev: 0, parts: pick.parts, signsAt: pick.signsAt,
+    id, code: '', title: pick.title || pick.name, on: by.day || by.today, writer: by.me, people: always.length || !by.me ? always : [by.me], status: 'draft', rev: 0, parts: pick.parts,
     vals: Object.fromEntries(pick.parts.map(p => [p.k, started(p)])), template: { id: pick.id, version: pick.version, name: pick.name, icon: pick.icon },
-    crew: pick.crew, signed: { by: null, also: [] }, me: by.me, edited: null, links: by.links, camps: by.camps,
+    crew: pick.crew, signed: { by: null, also: [] }, me: by.me, noLogin: [], edited: null, links: by.links, camps: by.camps,
     names: by.me && by.name ? { [by.me]: by.name } : {},
     mine: true, today: by.today, updatedAt: '', updatedBy: '',
   }

@@ -66,7 +66,8 @@ button.crew:hover { background: rgb(var(--mv-black) / .045); }
 .editBy > b:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .editBy > time { flex: none; margin-left: auto; font-size: var(--mv-s); color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .edits dl { display: grid; gap: 10px; margin: 8px 0 0 32px; }
-.edits dt { font-size: var(--mv-s); line-height: 18px; color: rgb(var(--mv-grey)); overflow-wrap: anywhere; }
+.edits dt { display: flex; justify-content: space-between; gap: 12px; font-size: var(--mv-s); line-height: 18px; color: rgb(var(--mv-grey)); overflow-wrap: anywhere; }
+.edits dt > time { flex: none; font-variant-numeric: tabular-nums; }
 .edits dd { margin: 0; }
 .edits dd > p { white-space: pre-line; overflow-wrap: anywhere; }
 .edits dd > p + p { margin-top: 4px; }
@@ -183,7 +184,7 @@ a.its, a.its:hover { color: var(--mv-run); }
 .body ol.signs { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); max-width: 640px; }
 .signs li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: 58px; padding: 8px 10px 8px 14px; border-radius: 12px; background: rgb(var(--mv-black) / .035); }
 .signs li > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
-.signs time { grid-column: 2; display: flex; align-items: center; gap: 6px; font-size: var(--mv-s); line-height: 18px; white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.signs :is(time, small) { grid-column: 2; display: flex; align-items: center; gap: 6px; font-size: var(--mv-s); line-height: 18px; white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .signs time > .tick { width: 14px; height: 14px; }
 .signs time > .tick > svg { width: 8px; height: 8px; }
 .signs li > button { grid-column: 3; height: 32px; }
@@ -206,6 +207,9 @@ a.its, a.its:hover { color: var(--mv-run); }
 .miss { background: rgb(var(--mv-late) / .07); }
 .miss > h3 > span { color: rgb(var(--mv-late)); }
 .miss .body :is(.ans, .cell, .points li > div, .decided li) { background: rgb(var(--mv-sheet)); }
+.asks { margin-top: 6px; font-size: var(--mv-s); line-height: 18px; color: rgb(var(--mv-late)); }
+.nameOff, .nameOff:focus, .nameOff:focus-visible { background: rgb(var(--mv-late) / .07); }
+.head .asks { margin: 0 0 0 14px; }
 
 /* ── Read: no boxes, only the words ── */
 .reading > .part { padding-block: 12px; }
