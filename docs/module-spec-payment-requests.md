@@ -51,6 +51,7 @@ Tables with RLS on and **no policy, no client grants** — every read and write 
 `READS_WHILE_VIEWING_AS`, every table `audit_register`ed.
 
 - *Since 2026-12-27 (mig `20261227070000`, Marketing's Claim page): `mkt_project_id` · `mkt_campaign_id` · `mkt_unattached` — the Marketing task or campaign it was for, or None, chosen; never two of them.*
+- *Since 2026-12-27 (mig `20261227213000`): `payment_request_edits` — a row an edit of one that was sent: who, when, how it stood, the yes it undid, all of it before and since, its files. See §4f.*
 - `payment_requests` — `request_no` (`PRQ-YYMM-NNNN`, minted in SQL under an advisory lock), `requester_id`,
   `department_id` (the requester's at submit), `kind` (`claim` | `direct_pay`), `payee_name`, `pay_to_salary_account`
   (a claim paid into HR's account 1), `payee_bank`, `payee_account_no` (**private**: read through the definer reader —
@@ -387,9 +388,31 @@ Payroll / ⋯ › Claims — and **ticks on the phone too**.
   service role. The approval queue's steps, the voucher's followers and the chart's renames run as their owner, as
   before. Validator `validate-dept-requests-read-only.mjs` (8 checks).
 
+## 4f. Edited after it was sent, several at once, the whole account (2026-12-27)
+
+The user, on Marketing's Claim page (his answers 7, 8 and 9): "看到整个号码比较好" · "可以加回来" · "送出的 claim 可以按 edit，但是
+of course 它会显示曾经被 edit 过了". The rules: `.claude/rules/marketing/marketing-view.md` › V2 — CLAIM, EDITED; Finance's side:
+`.claude/rules/finance/finance-view.md` › A REQUEST EDITED BEFORE ITS VOUCHER.
+
+- **States**: `pending_approval` → edit → `pending_approval`; `with_finance` → edit → `pending_approval` where somebody is asked
+  for a yes, else `with_finance`. `in_pv`, `paid`, `cancelled`: no edit. `rejected`: fixed and sent again, as before.
+- **Versions**: `payment_request_save` (an edit), `_approve`, `_send_back` and `payment_requests_attach_pv` compare
+  `updated_at` with what was read (`seen` / `p_seen`) under the row's lock, and answer `PT409` by name. No version said: an
+  edited one is refused.
+- **Who reads the account whole**: its sender, the Bank tick, and since this day whoever approves for the department — of what
+  came to them for a yes.
+- Validator `validate-payment-requests-edited.mjs`.
+
 Later PRs are detailed here when they start.
 
 ## 5. Review focus
+
+§4f:
+
+- An edit and a yes in the same second → one of them; the other is told whose came first, and nothing is lost.
+- Approved, then edited → no voucher before it has its yes again; Finance's open window refuses it by its number.
+- Two ticked, one edited since → neither approved, the one named.
+- An invoice taken off by an edit → still opened from *Edited*, by whoever reads the request and nobody else.
 
 PR ⑥:
 
