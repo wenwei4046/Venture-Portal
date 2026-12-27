@@ -2,7 +2,7 @@
 
 import { Suspense, use, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { adsLost, cheapest, each, gotWord, type AdsFeed } from '@/lib/marketing/ads-feed'
+import { adsLost, cheapest, each, gotWord, notCounted, type AdsFeed } from '@/lib/marketing/ads-feed'
 import { gapsIn, listed, without } from '@/lib/marketing/gaps'
 import { buyersOf, moduleWord, ordersIn, partsOf, productLines, type Goods } from '@/lib/marketing/goods'
 import {
@@ -217,8 +217,7 @@ function AdsCard({ ads: read, days, today, brand, to }: At & { ads: Promise<AdsF
   const early = days.from < feed.from
   const rows = days.to < feed.from ? [] : cheapest(feed, mine, early ? { from: feed.from, to: days.to } : days)
   const gone = gapsIn(feed.gaps, days).filter(g => here.includes(g.outlet))
-  /** Whose ads that run are not among those counted. */
-  const dark = listed(feed.unlisted.filter(u => here.includes(u.outlet)).map(u => feed.outlets[u.outlet]?.name ?? ''))
+  const dark = notCounted(feed, here)
   return (
     <>
       <div className={`${s.pfFigs} ${s.ovFigs}`}>

@@ -185,6 +185,15 @@ describe('the ads', () => {
     expect(screen.getByText('Meta gave no ads')).toBeInTheDocument()
     expect(screen.queryByText(/Nothing matches/)).toBeNull()
   })
+  // The third look at #1375 (17): the days came and the list of what runs did not, and the count said nothing of it.
+  it('whose list of what runs did not come is not in the count, and is named beside it', async () => {
+    const feed: AdsFeed = { ...SAMPLE_ADS, refused: ['Home PJ · ads: busy'], ads: SAMPLE_ADS.ads.map(a => (a.outlet === 'pj' ? { ...a, on: null } : a)), unlisted: [{ outlet: 'pj', account: 'Home PJ' }] }
+    await draw('?outlet=all&view=cards', {}, feed)
+    expect(screen.getByText(/^\d+ running, without Petaling Jaya$/)).toBeInTheDocument()
+    cleanup()
+    await draw('?outlet=kj&view=cards', {}, feed)
+    expect(screen.queryByText(/without Petaling Jaya/)).toBeNull()
+  })
   it('marks what is not whole outlet by outlet', async () => {
     const outlets = OUTLETS.map(o => (o.id === 'pj' ? { ...o, unspent: [{ from: TODAY, to: TODAY }] } : o))
     await draw('', { outlets: Promise.resolve({ ok: true, outlets, sellers: [], noOrders: null, readAt: null }) })

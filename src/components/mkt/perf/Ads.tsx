@@ -4,7 +4,7 @@ import { Suspense, use, useEffect, useMemo, useRef, useState, type CSSProperties
 import { useSearchParams } from 'next/navigation'
 import { MKT_ADS_COLS_COOKIE } from '@/lib/marketing-view'
 import { writeCookie } from '@/lib/hr-view'
-import { AD_KINDS, adName, adsLost, adSum, each, gotWord, shortPlace, type AdsFeed, type FeedAd } from '@/lib/marketing/ads-feed'
+import { AD_KINDS, adName, adsLost, adSum, each, gotWord, notCounted, shortPlace, type AdsFeed, type FeedAd } from '@/lib/marketing/ads-feed'
 import { gapsIn } from '@/lib/marketing/gaps'
 import { adState, budgetADay, CARD_SORTS, cardRows, colsFrom, NO_PICKS, NO_SIFT, splitOf, USUAL_SIFT, weeksTo, type CardRow, type CardSort, type ColKey, type Level, type Picks, type Sift } from '@/lib/marketing/ads-table'
 import { count, FIGURES, lessOf, movedOf, notWhole, outletRows, pathOf, pct, rm, rmSen, unknownWord, type Change, type FigureKey, type Outlet, type Outlets, type Path } from '@/lib/marketing/outlets'
@@ -446,7 +446,9 @@ function OnScreen({ ads, outlet: asked, days, today, first, view, onView, q, sea
   const live = here.filter(a => a.on).length
   const known = here.some(a => a.on !== null)
   const why = feed.refused.join('\n')
-  const word = adsWord(feed, days, outlet ? [outlet] : Object.keys(feed.outlets), today)
+  const outs = outlet ? [outlet] : Object.keys(feed.outlets)
+  const word = adsWord(feed, days, outs, today)
+  const dark = notCounted(feed, outs)
   const open = (e: MouseEvent<HTMLElement>, ad: FeedAd) => {
     if (window.matchMedia?.(NARROW).matches) return setSheet(ad)
     choose(e, { label: ad.name, look: s.pop, middle: true, body: () => <OneAd feed={feed} ad={ad} days={days} today={today} /> })
@@ -467,13 +469,14 @@ function OnScreen({ ads, outlet: asked, days, today, first, view, onView, q, sea
     card.click()
   }, [feed, view, onView])
   const none = !feed.ads.length
-  const lost = adsLost(feed, days, outlet ? [outlet] : Object.keys(feed.outlets))
+  const lost = adsLost(feed, days, outs)
   if (view === 'list' && !none) return <AdsTable feed={feed} outlet={outlet} days={days} before={daysBefore(days, first)} today={today} q={q} onOpen={open} {...table} why={why} word={word} />
   const shown = view === 'look' ? rows.slice(0, room) : rows
   const goals = new Set(rows.map(r => r.ad.goal))
   const unit = goals.size === 1 ? [...goals][0] : null
   const [money, got] = rows.reduce(([m, n], r) => [m + r.rm, n + r.got], [0, 0])
-  const total = over || !known ? `${count(rows.length)} ${rows.length === 1 ? 'ad' : 'ads'}` : view === 'look' ? `${count(live)} ${live === 1 ? 'ad' : 'ads'} running` : q ? `${count(rows.length)} of ${count(live)}` : `${count(rows.length)} running`
+  const total = over || !known ? `${count(rows.length)} ${rows.length === 1 ? 'ad' : 'ads'}`
+    : (view === 'look' ? `${count(live)} ${live === 1 ? 'ad' : 'ads'} running` : q ? `${count(rows.length)} of ${count(live)}` : `${count(rows.length)} running`) + (dark ? `, without ${dark}` : '')
   return (
     <>
       <div className={s.head}>

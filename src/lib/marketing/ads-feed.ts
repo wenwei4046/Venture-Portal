@@ -5,7 +5,7 @@
 
 import { isBrandingCampaign, leftOut } from '@/lib/report/spend-merge'
 import { addDays, daysBetween } from './board'
-import { gapsIn, type Gap } from './gaps'
+import { gapsIn, listed, type Gap } from './gaps'
 import type { OutletBrand } from './outlets'
 import { daysLong, type Days } from './range'
 
@@ -210,6 +210,10 @@ export function feedOf(span: Days, { outlets, sst, readAt, now }: Pick<AdsFeed, 
 /** Whether some outlets have no ad here because Meta did not give them, not because there are none. */
 export const adsLost = (feed: AdsFeed, days: Days, outlets: readonly string[]): boolean => !feed.ads.some(a => outlets.includes(a.outlet))
   && (feed.unlisted.some(u => outlets.includes(u.outlet)) || gapsIn(feed.gaps, days).some(g => outlets.includes(g.outlet)))
+
+/** Of these outlets, whose list of what runs did not come: they are in no count of ads that run. '' for none. */
+export const notCounted = (feed: AdsFeed, outlets: readonly string[]): string =>
+  listed([...new Set(feed.unlisted.filter(u => outlets.includes(u.outlet)).map(u => feed.outlets[u.outlet]?.name ?? ''))])
 
 // ── Some ads over some days ──
 
