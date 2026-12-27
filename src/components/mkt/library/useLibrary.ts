@@ -402,7 +402,7 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
     if (now.here !== placeOf(to)) next.current = { here: placeOf(to), naming }
     else name(naming)
     if (now.here !== placeOf(to) || now.q) go(to)
-  }, [go])
+  }, [go, name])
   const keepName = useCallback((as: string) => {
     const n = naming
     name(null)
