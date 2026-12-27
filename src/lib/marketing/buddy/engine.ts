@@ -47,6 +47,9 @@ export interface Host {
   room?: (e: Happening) => boolean
   /** They are out of sight: nothing is drawn. */
   unseen?: () => boolean
+  /** The newest comment nobody has read for this person, by its id ('': none), and off to it. None: they bring none. */
+  mail?: () => string
+  openMail?: () => void
 }
 /** Where they stand, for whoever finds them a place that is not in the way: from the window's right and bottom edge, in px. */
 export interface Standing {
@@ -166,7 +169,7 @@ interface Dish {
   vsq: number
 }
 interface Caring {
-  k: Care
+  k: Care | 'mail'
   b: Buddy
   nth: number
   till?: number
@@ -1224,7 +1227,7 @@ export function createBuddy(host: Host) {
         duration: 420,
         easing: 'cubic-bezier(.3,1.5,.45,1)',
       })
-    off = after(hush, o.ask ? 30000 : 1900 + w.length * 65 * slow)
+    off = after(hush, e === 'mail' ? 9000 : o.ask ? 30000 : 1900 + w.length * 65 * slow)
   }
   /* The bubble stays above its head and inside the window; only its tip follows further. */
   function follow() {
@@ -1351,8 +1354,9 @@ export function createBuddy(host: Host) {
   function begin() {
     const c = caring
     if (!c || !el) return
-    const { b, k } = c,
-      till = (c.till = Date.now() + (SECS[k] ?? 0) * 1000)
+    const { b, k } = c
+    if (k === 'mail') return
+    const till = (c.till = Date.now() + (SECS[k] ?? 0) * 1000)
     if (k === 'eyes') {
       crew.forEach(nap)
       el.classList.add('dim')
@@ -1410,9 +1414,15 @@ export function createBuddy(host: Host) {
     'click',
     e => {
       if (!caring || !(e.target instanceof Element)) return
-      const v = e.target.closest<HTMLElement>('[data-care]')?.dataset.care
-      if (v === 'yes') {
-        if (SECS[caring.k]) begin()
+      const v = e.target.closest<HTMLElement>('[data-care]')?.dataset.care,
+        { k } = caring
+      if (k === 'mail') {
+        if (v !== 'mail') return
+        caring = null
+        hush()
+        host.openMail?.()
+      } else if (v === 'yes') {
+        if (SECS[k]) begin()
         else {
           const b = caring.b
           caring = null
@@ -1420,7 +1430,7 @@ export function createBuddy(host: Host) {
         }
       } else if (v === 'later') {
         const b = caring.b
-        mem = BR.later(mem, caring.k, Date.now())
+        mem = BR.later(mem, k, Date.now())
         store()
         caring = null
         hush()
@@ -1448,6 +1458,25 @@ export function createBuddy(host: Host) {
     },
     { capture: true, signal },
   )
+
+  /* ---------- a comment nobody has read ----------
+     One of them brings the newest, with a button that leads there: each once, for nine seconds. A window or a card that takes its
+     place takes it back, and they come with it again. */
+  let brought = ''
+  function bring() {
+    const id = host.mail?.() ?? ''
+    if (!id && caring?.k === 'mail') {
+      caring = null
+      hush()
+    }
+    const up = awake()
+    if (!me || !id || id === brought || caring || !up.length || document.hidden || busy(Date.now()) || host.room?.('mail') === false) return
+    const b = any(up)
+    brought = id
+    feel(b, 'mail')
+    talk(b, 'mail', { ask: buttons([['mail', ASKS[set.lang].open]]) })
+    caring = { k: 'mail', b, nth: ++turn }
+  }
 
   /* ---------- nobody asked ----------
      care: when it is time, see buddy-rules.js. idle: nothing was touched for five minutes. Said once, then quiet until somebody is back.
@@ -1510,6 +1539,7 @@ export function createBuddy(host: Host) {
       still = now
       return
     }
+    bring()
     if (busy(now) || !awake().length || host.room?.('chat') === false) return
     if (now - touched < 60000 && wish()) return
     const k = BR.careDue(mem, now, set, { full: full() })
@@ -2332,8 +2362,12 @@ export function createBuddy(host: Host) {
       asks: !!caring,
     }
   }
-  /** No room for them now: what one was saying is over; what they asked waits. */
+  /** No room for them now: what one was saying is over; what they asked waits; a comment is brought again. */
   const quieten = () => {
+    if (caring?.k === 'mail') {
+      brought = ''
+      caring = null
+    }
     if (speaker && !caring) hush()
   }
 
@@ -2358,5 +2392,7 @@ export function createBuddy(host: Host) {
     ren?.forceContextLoss()
     ren = null
   }
-  return { start, look, saw, serve, toggle, call, destroy, standing, hush: quieten, failed: () => failed }
+  /** Another comment, or the last one read. */
+  const mail = () => void after(bring, 1400)
+  return { start, look, saw, serve, mail, toggle, call, destroy, standing, hush: quieten, failed: () => failed }
 }

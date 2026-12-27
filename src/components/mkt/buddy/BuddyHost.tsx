@@ -6,6 +6,7 @@ import { officeToday } from '@/lib/office-time'
 import { birthdayOn, type BuddyData } from '@/lib/marketing/buddy/data'
 import type { BuddyEngine, Host, MenuItem } from '@/lib/marketing/buddy/engine'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
+import BuddyNews, { type Letter } from './BuddyNews'
 import BuddySettings from './BuddySettings'
 import { keepCorner, type Corner } from './corner'
 import { ateSnack, buddies, buddiesStand, buddyFailed, onBuddySettings, readBuddies, useBuddies } from './store'
@@ -15,7 +16,7 @@ import './buddy.css'
 // ones (lib/marketing/buddy/engine.ts, fetched only here), and tells them when something changed — a read by the browser on
 // the person's own session after each page, each write that came back, and when the window is looked at again. They react
 // only to what the person has just done: a teammate's work that arrives while nobody presses anything fills the plate,
-// and nobody comments on it.
+// and nobody says a word about it. On the view's pages one of them brings the newest comment nobody has read (BuddyNews.tsx).
 
 const JUST_NOW = 15_000
 interface Menu { items: MenuItem[]; x: number; y: number; pick: (v: string) => void }
@@ -46,6 +47,7 @@ export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostP
   const ask = useRef<(at: 'who' | BuddyKind) => void>(setSettings)
   ask.current = onSettings ?? setSettings
   const corner = useRef<Corner | null>(null)
+  const letter = useRef<Letter | null>(null)
   const where = useRef(page)
   where.current = page
   const indoors = !!page?.indoors
@@ -90,6 +92,8 @@ export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostP
       here: some => document.body.classList.toggle('has-bd', some),
       room: e => corner.current?.mayTalk(e) ?? true,
       unseen: () => corner.current?.hidden() ?? false,
+      mail: () => letter.current?.id ?? '',
+      openMail: () => letter.current?.open(),
     }
     buddiesStand(k => void engine.current?.call(k))
     void (async () => {
@@ -149,8 +153,10 @@ export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostP
   useEffect(() => onBuddySettings(at => ask.current(at ?? 'who')), [])
 
   const close = useCallback(() => setSettings(null), [])
+  const onNews = useCallback((n: Letter | null) => { letter.current = n; engine.current?.mail() }, [])
   return (
     <>
+      {page ? <BuddyNews beat={beat} onNews={onNews} /> : null}
       {settings && data ? <BuddySettings at={settings} onClose={close} /> : null}
       {menu ? <BuddyMenu {...menu} onClose={() => setMenu(null)} /> : null}
       {toast ? createPortal(

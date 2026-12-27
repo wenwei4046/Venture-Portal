@@ -80,6 +80,7 @@ export const ACT: Partial<Record<Happening, Act>> = {
   bday: PARTY,
   bdlate: PARTY,
   noted: ['happy', ['nod', 'hop'], 'hearts'],
+  mail: ['happy', ['wave']],
   hi: ['happy', ['wave']],
   add: ['excited', ['hop', 'nod']],
   done: ['happy', ['cheer'], 'confetti'],

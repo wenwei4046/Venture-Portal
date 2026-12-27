@@ -11,11 +11,14 @@ const db = vi.hoisted(() => ({ rpc: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => db }))
 const flash = vi.hoisted(() => vi.fn())
 vi.mock('@/components/hrv/toast', () => ({ flash }))
-const eng = vi.hoisted(() => ({ host: null as unknown, api: { start: vi.fn(async () => undefined), standing: vi.fn(() => null), hush: vi.fn(), look: vi.fn(), saw: vi.fn(), serve: vi.fn(), toggle: vi.fn(), call: vi.fn(), destroy: vi.fn(), failed: vi.fn(() => false) } }))
+const router = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
+const eng = vi.hoisted(() => ({ host: null as unknown, api: { start: vi.fn(async () => undefined), standing: vi.fn(() => null), hush: vi.fn(), look: vi.fn(), saw: vi.fn(), serve: vi.fn(), mail: vi.fn(), toggle: vi.fn(), call: vi.fn(), destroy: vi.fn(), failed: vi.fn(() => false) } }))
 vi.mock('@/lib/marketing/buddy/engine', () => ({ createBuddy: (h: unknown) => { eng.host = h; return eng.api } }))
 
 import BuddyHost, { mine } from './BuddyHost'
 import { buddyFromRow } from '@/lib/marketing/buddy/data'
+import { forgetTalks, hostTalk } from '../talk/store'
 import { openBuddySettings, resetBuddies } from './store'
 
 const stage = (p: string, o: Record<string, unknown> = {}) => ({ p, i: 0, title: p, stage: 'Editing', due: '2026-12-23', days: 1, doneAt: null, mine: true, ...o })
@@ -26,6 +29,7 @@ const started = () => waitFor(() => expect(eng.api.start).toHaveBeenCalledWith('
 beforeEach(() => {
   vi.clearAllMocks()
   resetBuddies()
+  forgetTalks()
   db.rpc.mockResolvedValue({ data: row(), error: null })
   actions.saveMktBuddy.mockImplementation(async (p: { set?: unknown }) => ({ ok: true, buddy: { set: p.set, fed: [] } }))
 })
@@ -109,6 +113,50 @@ describe('in their house', () => {
     rerender(<BuddyHost viewer="v1" beat={3} page={page(true)} />)
     expect([host().look().buddy.on, eng.api.look.mock.calls.length]).toEqual([false, 1])
     expect(actions.saveMktBuddy).not.toHaveBeenCalled()
+  })
+})
+
+describe('the newest comment nobody has read (notes 04 and 07)', () => {
+  const page = { indoors: false, space: false }
+  const THREAD = '00000000-0000-4000-8000-0000000000a1'
+  const comments = (news: unknown) => db.rpc.mockImplementation(async (name: string) => ({ data: name === 'mkt_talk_counts' ? { rows: [], unread: news ? 1 : 0, news } : row(), error: null }))
+  const NEWS = { thread: THREAD, say: 'say-1', kind: 'task', code: 'TSK-CAR-2612-014', page: 'CNY reels', name: 'Draft video', who: 'Mei', words: 'The logo comes in late.', at: '2026-12-24T07:40:00Z' }
+  const asked = () => db.rpc.mock.calls.filter(c => c[0] === 'mkt_talk_counts').length
+  it('is theirs to bring, and leads to its conversation: its page, or right here when that is open', async () => {
+    comments(NEWS)
+    render(<BuddyHost viewer="v1" beat={1} page={page} />)
+    await started()
+    await waitFor(() => expect(host().mail?.()).toBe('say-1'))
+    host().openMail?.()
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(`/marketing/projects/TSK-CAR-2612-014#talk-${THREAD}`)
+    // Opened is read, there: bringing it marks nothing, or the database would never hear that it was.
+    expect(host().mail?.()).toBe('say-1')
+    const opened = vi.fn(() => true)
+    const away = hostTalk(opened)
+    host().openMail?.()
+    expect([opened.mock.calls, router.push.mock.calls.length]).toEqual([[['TSK-CAR-2612-014', THREAD]], 1])
+    away()
+  })
+  it('told when another one comes and when the last one was read; asked with a page, not with every one of them', async () => {
+    comments(NEWS)
+    const { rerender } = render(<BuddyHost viewer="v1" beat={1} page={page} />)
+    await started()
+    await waitFor(() => expect(host().mail?.()).toBe('say-1'))
+    rerender(<BuddyHost viewer="v1" beat={2} page={page} />)
+    expect(asked()).toBe(1)
+    eng.api.mail.mockClear()
+    comments(null)
+    forgetTalks()
+    rerender(<BuddyHost viewer="v1" beat={3} page={page} />)
+    await waitFor(() => expect(asked()).toBe(2))
+    await waitFor(() => expect(host().mail?.()).toBe(''))
+    expect(eng.api.mail).toHaveBeenCalled()
+  })
+  it('none on the phone app, which has no comments of its own yet: nothing is asked', async () => {
+    comments(NEWS)
+    render(<BuddyHost viewer="v1" beat={1} />)
+    await started()
+    expect([host().mail?.(), asked()]).toEqual(['', 0])
   })
 })
 

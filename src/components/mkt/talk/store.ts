@@ -82,8 +82,8 @@ export function useTalkCount(id: string): TalkCount | undefined {
   useEffect(() => { void askCounts() }, [])
   return now
 }
-/** The newest comment nobody has read for this login yet: what the working buddies come with. `talkHref(code, thread)` leads to
- * it, and `readNow([news])` with the press on it says that it was. */
+/** The newest comment nobody has read for this login yet: what the working buddies come with. `openTalk`, or its address
+ * (`talkHref(code, thread)`), opens it, and opened it is read: a `readNow` with the press would keep that from the database. */
 export const useTalkNews = (): TalkNews | null => useTalkCounts().news
 
 // ── Read, on the person's own move ──
