@@ -52,7 +52,7 @@ export const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marke
   '20261224190000_marketing_content_trail.sql', '20261227010000_marketing_accept_start.sql', '20261227020000_marketing_my_space.sql', '20261227030000_marketing_new_task.sql',
   '20261227050000_marketing_campaign_records.sql', '20261227055000_marketing_calendar_v2.sql', '20261227080000_marketing_tracking_figures.sql',
   '20261227090000_marketing_library_folders.sql', '20261227040000_marketing_comments.sql',
-  '20261227120000_marketing_performance.sql', '20261227100000_marketing_sold_lines.sql']
+  '20261227120000_marketing_performance.sql', '20261227130000_marketing_home.sql', '20261227110000_marketing_product_stories.sql', '20261227100000_marketing_sold_lines.sql']
 
 /** Finance's side as production keeps it (2026-12-27), as far as Marketing's billing touches it: its chart, its invoices with their lines, a month
  * closed, a receipt; mint_invoice_no and address_compose are production's own bodies, a company's receivable account is its lookup. */
@@ -145,8 +145,14 @@ const ONLY_MARKETING = {
 
 /** What of a migration these suites run: the whole of it, or its Marketing statements. */
 export const marketingOf = (name, text) => (ONLY_MARKETING[name] ? ONLY_MARKETING[name](text) : text)
+/** Marketing's bills, its products and quotations: they stand on Finance's side. */
+const ON_FINANCE = ['20261026023000_marketing_bill_import.sql', '20261113100000_marketing_quotes.sql', '20261113160000_marketing_product_wf_optional.sql',
+  '20261113220000_marketing_product_begin_unlinked.sql', '20261114010000_marketing_quote_delete.sql', '20261116200000_marketing_product_builder_v2.sql',
+  '20261227100000_marketing_sold_lines.sql']
 
-export async function marketingDb({ until = '99999999999999' } = {}) {
+/** `until`: every migration up to and with that one; `skip`: but these (a suite that runs its own itself, twice); `finance`: false for a suite that brings a
+ * Finance of its own — then nothing of Marketing's that stands on it. */
+export async function marketingDb({ until = '99999999999999', skip = [], finance = true } = {}) {
   const db = new PGlite()
   const q = async (text, params = []) => (await db.query(text, params)).rows
   const one = async (text, params = []) => Object.values((await q(text, params))[0])[0]
@@ -253,7 +259,7 @@ export async function marketingDb({ until = '99999999999999' } = {}) {
       ('${S.kai}', 'KAI MING', 'Kai', NULL, '${id(302)}', '${id(201)}', 'active');
   `)
 
-  await db.exec(FINANCE)
+  if (finance) await db.exec(FINANCE)
 
   const run = async name => {
     const text = await sql(name)
@@ -265,7 +271,7 @@ export async function marketingDb({ until = '99999999999999' } = {}) {
     }
   }
   await run('20261023150000_file_storage_r2.sql')
-  for (const m of CHAIN) if (m.slice(0, 14) <= until) await run(m)
+  for (const m of CHAIN) if (m.slice(0, 14) <= until && !skip.includes(m) && (finance || !ON_FINANCE.includes(m))) await run(m)
 
   // Suites count what they checked, and say it at the end.
   let checks = 0

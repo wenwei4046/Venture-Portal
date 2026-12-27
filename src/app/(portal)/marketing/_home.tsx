@@ -1,84 +1,40 @@
 import { notFound, redirect } from 'next/navigation'
 import type { User } from '@/types'
-import { indexBoard, isSeries, type MktBoard } from '@/lib/marketing/board'
-import { messageLine, type ChatList, type ChatTask } from '@/lib/marketing/chat'
-import { groupTone, toneBg } from '@/lib/marketing/groups'
-import { plateColumns, weekRows } from '@/lib/marketing/my-space'
+import Home from '@/components/mkt/home/Home'
+import { DEFAULT_SET } from '@/lib/marketing/buddy/rules'
+import { seenAs } from '@/lib/marketing/home/plan'
 import { SPACE_HOME } from '@/lib/marketing/nav'
-import { readBoard, readBuddy, readChatList, readLobby, readSpace, readTrophies, readVisit } from '@/lib/marketing/server'
-import { initialOf } from '@/lib/marketing/shell'
+import { readBoard, readBuddy, readChatList, readHomes, readLobbyTalk } from '@/lib/marketing/server'
+import { calledName } from '@/lib/marketing/shell'
 import { canDo } from '@/lib/permission-actions'
 import { startRead } from '@/lib/start-read'
-import MySpace from '@/components/mkt/myspace/MySpace'
-import VisitSpace from '@/components/mkt/myspace/VisitSpace'
-import { MktFormer } from '@/components/mkt/shell/MktFormer'
-import SpaceTools from '@/components/mkt/space/SpaceTools'
 
-// My Space's third view, Home (Marketing View v2, note 03), still in its former dress until it is built: the board its owner
-// lays out — the room, the buddies, the chat, the trophies, the lobby, Notes and Photo (⑦-1 to ⑦-5) — and a teammate's.
+// My Space's third view, Home (Marketing View v2, note 03): everybody's homes in one read, so that going from one to the next
+// asks nobody; the team's newest messages with it.
 
-/** The lobby's last message, over its sender's buddies (⑦-3). */
-const sayOf = (chat: ChatList) => (chat.lobby.last ? { staff: chat.lobby.last.from, text: messageLine(chat.lobby.last) } : null)
-
-/** What a chat message may carry: the board's tasks — never a series' pattern — the latest first. */
-function chatTasks(board: MktBoard): ChatTask[] {
-  return board.projects
-    .filter(p => !isSeries(p) && p.trackId)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, 40)
-    .map(p => ({ id: p.id, track: p.trackId, title: p.title }))
-}
-
-/** A teammate's (⑦-4 — the lobby's buddies lead there). */
-export async function visitPage(user: User, staff: string) {
-  const [board, mates, visit, chat] = await Promise.all([readBoard(), readLobby(), readVisit(staff), readChatList()])
-  if (staff === board.me) redirect(SPACE_HOME)
-  // Nobody to visit: off Marketing's roster, or without a login.
-  if (!visit) notFound()
-  return (
-    <MktFormer key={staff} title="My Space" short="Home" tools={<SpaceTools at="home" />} always>
-      <VisitSpace
-        visit={visit}
-        letter={initialOf(visit.first)}
-        avatarBg={toneBg(groupTone(visit.title))}
-        lobby={mates}
-        me={board.me}
-        canChat={canDo(user, 'marketing', 'edit') && !!chat.me}
-        say={sayOf(chat)}
-      />
-    </MktFormer>
-  )
-}
-
-/** One's own; `chatWith`: its chat opened on a teammate (⑦-3 — a visit's *💬 Message*). */
-export async function homePage(user: User, chatWith: string | null) {
-  const space = startRead(readSpace())
-  const trophies = startRead(readTrophies())
+/** `visit`: a colleague's — nobody of Marketing's, or somebody without a login, is not to be found; `chat`: one's chat with
+ * them opened (`?chat=`). */
+export async function homePage(user: User, visit: string | null, chat: string | null) {
+  const talk = startRead(readLobbyTalk())
+  const list = startRead(readChatList())
   const buddy = startRead(readBuddy())
-  const mates = startRead(readLobby())
-  const chat = startRead(readChatList())
-  const board = await readBoard()
-  const me = indexBoard(board).person(board.me)
-  const first = me?.first || (user.name ?? '').split(/\s+/)[0] || 'there'
-  return (
-    <MktFormer key="home" title="My Space" short="Home" tools={<SpaceTools at="home" />} always>
-      <MySpace
-        name={me?.full || user.name || 'Marketing'}
-        role={me ? me.role || me.title : null}
-        letter={initialOf(first)}
-        avatarBg={me ? toneBg(groupTone(me.title)) : toneBg('manager')}
-        first={first}
-        week={weekRows(plateColumns(board, board.me, new Date()), board.today)}
-        canEdit={canDo(user, 'marketing', 'edit')}
-        space={await space}
-        trophies={await trophies}
-        buddy={await buddy}
-        lobby={await mates}
-        me={board.me}
-        chat={await chat}
-        chatWith={chatWith}
-        chatTasks={chatTasks(board)}
-      />
-    </MktFormer>
-  )
+  // Seen as somebody else: their home, to look at — the database answers for the login that looks.
+  const seen = user.viewingAs ? startRead(readBoard()) : null
+  const all = await readHomes()
+  let homes = all
+  let mine = await buddy
+  let chats = await list
+  if (seen) {
+    const staff = (await seen).team.find(p => p.user === user.id)?.id
+    const as = staff ? seenAs(all, staff) : null
+    homes = as?.homes ?? { ...all, me: { ...all.me, staff: null, first: calledName((user.name ?? '').split(/\s+/)[0]), room: null }, models: [] }
+    mine = { ...mine, set: { ...DEFAULT_SET, who: as?.who ?? [], names: as?.names ?? {}, on: as?.on ?? false }, tasks: [], first: homes.me.first }
+    // Nor their messages: the login's own direct ones are not theirs.
+    chats = { ...chats, me: null, reviewer: false, dms: [] }
+  }
+  if (visit) {
+    if (visit === homes.me.staff) redirect(SPACE_HOME)
+    if (!homes.people.some(p => p.id === visit)) notFound()
+  }
+  return <Home homes={homes} chat={chats} talk={await talk} chatWith={chat} buddy={mine} seen={!!user.viewingAs} edit={!user.viewingAs && canDo(user, 'marketing', 'edit')} />
 }

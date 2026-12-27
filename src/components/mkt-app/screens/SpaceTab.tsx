@@ -4,27 +4,31 @@ import { useEffect, useRef, useState } from 'react'
 import { fileRoute } from '@/lib/storage/browser'
 import { groupTone, toneBg } from '@/lib/marketing/groups'
 import { initialOf } from '@/lib/marketing/shell'
-import { trophyShelf, WALLS, type Buddies, type LobbyMate, type Space, type TrophyStats, type Visit } from '@/lib/marketing/space'
+import { WALLS, type WallKey } from '@/lib/marketing/home/catalogue'
+import { cupsOf, givenRoom, roomPatch, type HomeOf, type Homes, type Room, type RoomPatch } from '@/lib/marketing/home/room'
+import { trophyShelf, type Buddies, type LobbyMate, type Space, type TrophyStats, type Visit } from '@/lib/marketing/space'
 import { waiting, type BuddyData } from '@/lib/marketing/buddy/data'
 import { openBuddySettings, useBuddies } from '@/components/mkt/buddy/store'
 import { messageLine, type ChatList } from '@/lib/marketing/chat'
 import { chatPeek, unreadChats, type AppMe } from '@/lib/mkt-app/model'
 import { readVisitNow } from '@/lib/mkt-app/read'
-import BuddyPics, { buddyNames } from '@/components/mkt/myspace/BuddyPics'
-import RoomTile from '@/components/mkt/myspace/RoomTile'
-import LobbyTile from '@/components/mkt/myspace/LobbyTile'
+import Still from '@/components/mkt/home/Still'
 import { BackStep } from '../kit'
+import BuddyPics, { buddyNames } from './BuddyPics'
+import LobbyTile from './Lobby'
 import s from '../mkt-app.module.css'
 
 // Space (the handoff's own tab — the room, the buddies, the lobby and the chat live here; Tasks is work only): My Space's
 // own side as the desktop keeps it (lib/marketing/space.ts) — the cover, the avatar, the buddies beside it, the status, the
-// room (its walls, floor and furniture as its owner laid them — RoomTile, the desktop's own), the buddies' tile with
+// room (as its owner keeps it in the desktop's Home — a still of it since 27 Dec 2026), the buddies' tile with
 // Choose, the chat, the lobby, the trophies. A teammate's buddies in the lobby open a visit: their space, read only.
 
 export type Done<T = object> = ({ ok: true } & T) | { ok: false; reason: string }
 
 export interface SpaceActions {
-  saveSpace: (patch: { status?: string; room?: Space['room'] }) => Promise<Done<{ space: Space }>>
+  saveSpace: (patch: { status?: string }) => Promise<Done<{ space: Space }>>
+  /** One's own room: only what changed (the desktop's Home keeps it the same way). */
+  saveHome: (patch: RoomPatch) => Promise<Done<{ room: Room }>>
   /** A 👋 to a teammate (the visit's Wave). */
   wave: (staff: string) => Promise<Done>
 }
@@ -32,6 +36,8 @@ export interface SpaceActions {
 export interface SpaceTabProps {
   me: AppMe
   space: Space
+  /** Everybody's homes, one's own first. */
+  homes: Homes
   trophies: TrophyStats | null
   buddy: BuddyData
   lobby: LobbyMate[]
@@ -84,17 +90,20 @@ export default function SpaceTab(p: SpaceTabProps) {
     statusTimer.current = setTimeout(() => saveStatus(text), 700)
   }
 
-  // "🎨 Wall": the wall's next colour (the handoff's stand-in for Decorate), saved as the room is.
+  // One's own room, or the home one starts with. "🎨 Wall": the wall's next colour (the handoff's stand-in for Decorate).
+  const [kept, setKept] = useState(p.homes.me.room)
+  useEffect(() => { setKept(p.homes.me.room) }, [p.homes])
+  const room = kept ?? givenRoom(p.homes.me.staff ?? '')
   const nextWall = () => {
-    const at = WALLS.indexOf(space.room.wall)
-    const room = { ...space.room, wall: WALLS[(at + 1) % WALLS.length] }
-    const before = space
-    setSpace({ ...space, room })
-    void p.actions.saveSpace({ room }).then(r => {
-      if (!r.ok) {
-        p.say(r.reason)
-        setSpace(before)
-      }
+    const walls = Object.keys(WALLS) as WallKey[]
+    const next = { ...room, wall: walls[(walls.indexOf(room.wall) + 1) % walls.length] }
+    const patch = roomPatch(room, next, !!kept)
+    if (!patch) return
+    setKept(next)
+    void p.actions.saveHome(patch).then(r => {
+      if (r.ok) return setKept(r.room)
+      p.say(r.reason)
+      setKept(kept)
     })
   }
 
@@ -108,7 +117,7 @@ export default function SpaceTab(p: SpaceTabProps) {
     return (
       <>
         <BackStep k="mkt-app-visit" onBack={() => p.onVisit(null)} />
-        <VisitView key={p.visit} staff={p.visit} me={p.me} lobby={p.lobby} canChat={p.canChat} say={say}
+        <VisitView key={p.visit} staff={p.visit} home={p.homes.people.find(x => x.id === p.visit) ?? null} me={p.me} lobby={p.lobby} canChat={p.canChat} say={say}
           onBack={() => p.onVisit(null)} onVisit={p.onVisit} onChat={p.onChat} toast={p.say} wave={p.actions.wave} />
       </>
     )
@@ -135,8 +144,7 @@ export default function SpaceTab(p: SpaceTabProps) {
         </div>
         <div className={s.spaceTiles}>
           <div className={s.roomBox}>
-            <RoomTile room={space.room} place={{ id: 'room', x: 0, y: 0, w: 0.3, h: 300 }} buddies={buddies}
-              label="My room" canDecorate={false} decorating={false} selected={null} onSelect={() => {}} onMovePiece={() => {}} onPieceDropped={() => {}} onDecorate={() => {}} />
+            <Still room={room} models={p.homes.models} cups={p.homes.me.cups} who={buddies.who} height={228} label="My room" />
             {p.canEdit ? (
               <button type="button" className={s.wallBtn} onClick={nextWall} aria-label="Change the wall's colour"><span className={s.wallChip}>🎨 Wall</span></button>
             ) : null}
@@ -187,8 +195,9 @@ function Trophies({ shelf }: { shelf: ReturnType<typeof trophyShelf> }) {
 }
 
 /** A visit (`mkt_space_of`): the teammate's cover, room and buddies, read only — 💬 Message and 👋 Wave for the roster's. */
-function VisitView({ staff, me, lobby, canChat, say, onBack, onVisit, onChat, toast, wave }: {
+function VisitView({ staff, home, me, lobby, canChat, say, onBack, onVisit, onChat, toast, wave }: {
   staff: string
+  home: HomeOf | null
   me: AppMe
   lobby: LobbyMate[]
   canChat: boolean
@@ -237,8 +246,7 @@ function VisitView({ staff, me, lobby, canChat, say, onBack, onVisit, onChat, to
             </div>
             <div className={s.spaceTiles}>
               <div className={s.roomBox}>
-                <RoomTile room={visit.space.room} place={{ id: 'room', x: 0, y: 0, w: 0.3, h: 300 }} buddies={visit.buddies}
-                  label={`${first}'s room`} canDecorate={false} decorating={false} selected={null} onSelect={() => {}} onMovePiece={() => {}} onPieceDropped={() => {}} onDecorate={() => {}} />
+                <Still room={home?.room ?? givenRoom(staff)} models={home?.models ?? []} cups={home?.cups ?? cupsOf(null)} who={visit.buddies.who} height={228} label={`${first}'s room`} />
               </div>
               <BuddyCard buddies={visit.buddies} snacks={null} onChoose={null} />
               <div className={s.lobbyBox}>

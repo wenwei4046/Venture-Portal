@@ -12,6 +12,7 @@ import { cardMeta, type ColumnKey, type PlateCard, type PlateColumn, type WeekRo
 import type { MktNotice } from '@/lib/marketing/shell'
 import type { ProjectRow } from '@/lib/marketing/projects'
 import type { BuddyData } from '@/lib/marketing/buddy/data'
+import type { Homes } from '@/lib/marketing/home/room'
 import type { LobbyMate, Space, TrophyStats } from '@/lib/marketing/space'
 import type { TodayCard } from '@/lib/me/today'
 import type { ApprovalRead, PaymentRequest } from '@/lib/payment-requests/model'
@@ -88,6 +89,8 @@ export interface MktAppData {
   events: CalEvent[]
   notices: MktNotice[]
   space: Space
+  /** Everybody's homes (27 Dec 2026): one's own room, a teammate's on a visit. */
+  homes: Homes
   /** This quarter's trophies; null off Marketing's roster. */
   trophies: TrophyStats | null
   /** The viewer's Working Buddies, and the work they see. */

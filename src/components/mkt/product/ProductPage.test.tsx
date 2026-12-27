@@ -1,0 +1,891 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { LibFile } from '@/lib/marketing/library'
+import type { SeriesPatch, ProductPatch } from '@/lib/marketing/story-edit'
+import { productFromRow, rowOf, shopFromRow, type BrandId, type ProductDoc, type Series, type Shop as ShopData, type Shot } from '@/lib/marketing/stories'
+import { productKey, sampleProduct, sampleShop, SERIES_IDS, type Row } from '@/test/mkt-sample-products'
+
+// 2026-12-27 — Marketing's Product page (Marketing View v2, note 15), drawn with the handoff's own products: whose, all of them,
+// their series, one of them — written at the left, seen by customers at the right, letter by letter —, kept as it is typed. The
+// words and the rules are lib/marketing/stories.test.ts and story-edit.test.ts; what the database does with it is
+// tests/member-sql/validate-marketing-product-stories.mjs.
+
+const acts = vi.hoisted(() => ({ saveMktProduct: vi.fn(), putMktProducts: vi.fn(), dropMktProduct: vi.fn(), saveMktSeries: vi.fn(), dropMktSeries: vi.fn(), nameMktItem: vi.fn() }))
+vi.mock('@/lib/marketing/story-actions', () => acts)
+const db = vi.hoisted(() => ({ rpc: vi.fn(), upload: vi.fn() }))
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc, storage: { from: () => ({ upload: db.upload }) } }) }))
+vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
+vi.mock('../campaign/photo', () => ({ smallPicture: async () => new Blob(['s'], { type: 'image/jpeg' }) }))
+vi.mock('./fonts', () => ({ STORY_FACES: 'faces' }))
+// The Library's window has a test of its own (library/Pick.test.tsx): here, what it gives back.
+const library = vi.hoisted(() => ({ asked: null as null | { co: string | null; kinds?: readonly string[]; several?: boolean; taken?: readonly string[]; onDone: (add: LibFile[], off: string[], late: string[]) => void } }))
+vi.mock('../library/Pick', () => ({ default: (p: NonNullable<typeof library.asked>) => { library.asked = p; return <div role="dialog" aria-label="Library" /> } }))
+const nav = vi.hoisted(() => ({ ears: new Set<() => void>() }))
+vi.mock('next/navigation', async () => {
+  const { useMemo, useSyncExternalStore } = await import('react')
+  const hear = (ear: () => void) => { nav.ears.add(ear); return () => { nav.ears.delete(ear) } }
+  return { useSearchParams: () => { const q = useSyncExternalStore(hear, () => window.location.search, () => ''); return useMemo(() => new URLSearchParams(q), [q]) } }
+})
+
+import { DropHost } from '../frame/Drop'
+import ProductPage from './ProductPage'
+import { forget, forgetSeries } from './store'
+
+const HOME = '/marketing/product'
+/** The browser's history, as Next hears it. */
+const put = window.history.replaceState.bind(window.history)
+let stack: string[] = [], on = 0
+const move = (to: number) => { on = to; put(null, '', stack[on]); nav.ears.forEach(ear => ear()) }
+
+// ── The database ──
+let docs: Record<BrandId, Map<string, ProductDoc>>
+let series: Series[]
+const clone = <T,>(v: T): T => structuredClone(v)
+const docOf = (name: string, b: BrandId = '2990') => [...docs[b].values()].find(d => d.name === name) as ProductDoc
+const change = (name: string, to: Partial<ProductDoc>, b: BrandId = '2990') => { const d = docOf(name, b); docs[b].set(d.key, { ...d, ...to }) }
+const STORY = ['items', 'secs', 'photos', 'hero', 'homes', 'homesOn'] as const
+const story = (d: ProductDoc): Partial<ProductDoc> => Object.fromEntries(STORY.map(k => [k, clone(d[k])]))
+const none: Partial<ProductDoc> = { items: [], secs: null, photos: [], hero: null, homes: [], homesOn: true }
+const refusal = (reason: string) => ({ ok: false as const, reason, bad: true })
+/** The stories set aside, by their id. */
+const aside = new Map<string, Partial<ProductDoc>>()
+/** mkt_product_save: the parts sent over what it has, on the version it was read. The first word written here takes the POS's story
+ * over; one that gives way to another is set aside; all of it taken out again where the POS has none, nothing is written. */
+const save = async (b: BrandId, key: string, rev: number, patch: ProductPatch) => {
+  const was = docs[b].get(key)
+  if (!was) {
+    const d = { ...productFromRow({ key, name: patch.name, kind: patch.kind, on: true, typed: true, rev: 1, telling: 't0' })! }
+    docs[b].set(key, d)
+    return { ok: true, doc: clone(d) }
+  }
+  if (rev !== was.rev) return { ok: false, reason: 'Somebody changed this product meanwhile. Look at it again.', fresh: clone(was) }
+  const { price, photos, homes, telling, ...rest } = patch
+  const kept = (l: readonly { id: string }[], had: readonly Shot[]) => l.map(f => ({ mime: 'image/jpeg', by: 'Rachel', ...had.find(x => x.id === f.id), ...f }))
+  let to: Partial<ProductDoc> = {}
+  if (telling !== undefined && telling !== was.telling) {
+    if (!telling && !was.pos) return refusal('The POS has no story of it.')
+    if (telling && !aside.has(telling)) return refusal('That story is not there any more.')
+    if (was.telling) aside.set(was.telling, story(was))
+    to = {
+      ...(telling ? aside.get(telling) : story(productFromRow(sampleProduct(b, was.name))!)), telling,
+      kept: [...(was.telling ? [{ id: was.telling, at: was.at, by: was.by }] : []), ...was.kept.filter(k => k.id !== telling)],
+    }
+  } else if (!was.telling && STORY.some(k => k in patch)) to = { telling: `t${was.rev + 1}` }
+  const d = {
+    ...was, ...to, ...rest, ...(price === undefined ? {} : { price: price ? Number(price) : null }), ...(photos ? { photos: kept(photos, was.photos) } : {}), ...(homes ? { homes: kept(homes, was.homes) } : {}),
+    rev: was.rev + 1, by: 'Rachel', at: '2026-12-27T08:00:00+08:00',
+  } as ProductDoc
+  if (!d.pos && !d.typed && !d.items.length && !d.photos.length && !d.homes.length && !d.secs) Object.assign(d, none, { telling: '' })
+  docs[b].set(key, d)
+  return { ok: true, doc: clone(d) }
+}
+const saveSeries = async (_: BrandId, id: string, rev: number, patch: SeriesPatch) => {
+  const was = series.find(s => s.id === id)
+  const { price, ...words } = patch
+  /** Typed, it is its own; taken out, the POS's again (RM 4,290 meanwhile). */
+  const costs = price === undefined ? {} : price ? { price: Number(price), own: true } : { price: 4290, own: false }
+  if (!was) series = [...series, { id, no: null, name: '', text: '', tone: '', feat: '', price: null, own: false, from: false, shade: 0, by: '', at: '', ...words, ...costs, rev: 1 }]
+  else if (was.rev !== rev) return { ok: false, reason: 'Somebody changed this series meanwhile.', fresh: clone(was) }
+  else series = series.map(s => (s.id === id ? { ...s, ...words, ...costs, rev: s.rev + 1, by: 'Rachel' } : s))
+  return { ok: true, series: clone(series.find(s => s.id === id)) }
+}
+const shops = (): Record<BrandId, ShopData> => {
+  const [ours, carres] = [shopFromRow(sampleShop('2990')), shopFromRow(sampleShop('carres'))]
+  return { 2990: { ...ours, series: clone(series), rows: [...docs['2990'].values()].map(rowOf) }, carres: { ...carres, rows: [...docs.carres.values()].map(rowOf) } }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const all = (b: BrandId, names: string[]) => new Map(names.map(n => { const d = productFromRow(sampleProduct(b, n))!; return [d.key, d] as const }))
+  docs = { 2990: all('2990', ['2392', 'Annsa', 'BADDAK', 'AKKA-FIRM', 'Makoto']), carres: all('carres', ['B1201F', 'Cody', 'Victoria']) }
+  series = shopFromRow(sampleShop('2990')).series
+  aside.clear()
+  for (const b of ['2990', 'carres'] as const) for (const key of docs[b].keys()) forget(b, key)
+  series.forEach(s => forgetSeries(s.id))
+  acts.saveMktProduct.mockImplementation(save)
+  acts.saveMktSeries.mockImplementation(saveSeries)
+  acts.putMktProducts.mockImplementation(async (b: BrandId, moves: { key: string; series: string | null }[]) => ({ ok: true, rows: moves.map(m => { const d = { ...docs[b].get(m.key)!, series: m.series }; docs[b].set(m.key, { ...d, rev: d.rev + 1 }); return rowOf(docs[b].get(m.key)!) }) }))
+  acts.dropMktSeries.mockResolvedValue({ ok: true })
+  acts.dropMktProduct.mockResolvedValue({ ok: true })
+  db.rpc.mockImplementation(async (_: string, q: { p_brand: string; p_key: string }) => ({ data: raw(docs[q.p_brand === 'CAR' ? 'carres' : '2990'].get(q.p_key)), error: null }))
+  db.upload.mockResolvedValue({ data: {}, error: null })
+  stack = [HOME]
+  move(0)
+  vi.spyOn(window.history, 'pushState').mockImplementation((_, __, url) => { stack = [...stack.slice(0, on + 1), String(url)]; move(on + 1) })
+  vi.spyOn(window.history, 'replaceState').mockImplementation((_, __, url) => { stack[on] = String(url); move(on) })
+  vi.spyOn(window.history, 'go').mockImplementation(n => { move(on + (n ?? 0)); window.dispatchEvent(new PopStateEvent('popstate')) })
+})
+afterEach(async () => { cleanup(); await act(async () => { await vi.runAllTimersAsync() }); vi.useRealTimers(); vi.restoreAllMocks() })
+/** As mkt_product() writes it. */
+const raw = (d: ProductDoc | undefined): Row | null => (d ? { ...clone(d) } as unknown as Row : null)
+
+const page = (props: { can?: boolean; first?: ProductDoc | null } = {}) => <DropHost><ProductPage shops={shops()} first={props.first ?? null} can={props.can ?? true} /></DropHost>
+const draw = async (at = '', props: { can?: boolean } = {}) => {
+  if (at) { stack = [`${HOME}${at}`]; move(0) }
+  const r = render(page(props))
+  await act(async () => {})
+  return r
+}
+const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+const press = async (el: Element, more = {}) => { await act(async () => { fireEvent.click(el, { detail: 1, ...more }) }) }
+const type = (el: Element, value: string) => fireEvent.change(el, { target: { value } })
+const key = (el: Element, k: string) => act(async () => { fireEvent.keyDown(el, { key: k }) })
+const button = (name: string | RegExp, within_: HTMLElement = document.body) => within(within_).getByRole('button', { name })
+const group = (name: string) => screen.getAllByRole('group', { name })[0]
+const choose = async (name: string | RegExp) => press(screen.getByRole('menuitem', { name }))
+const said = () => screen.queryByRole('status')?.textContent ?? ''
+const undo = async () => press(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' }))
+const cards = () => screen.getAllByRole('article').map(a => within(a).getAllByRole('button')[0].textContent)
+const seen = () => screen.getByRole('region', { name: 'What customers see' })
+const written = () => screen.getByRole('region', { name: 'What is written' })
+/** Only the parts that were sent, call by call. */
+const sent = () => acts.saveMktProduct.mock.calls.map(c => c[3])
+const field = (name: string) => within(written()).getByRole('textbox', { name }) as HTMLTextAreaElement
+const tab = (name: string) => press(within(group('What to fill in')).getByRole('button', { name: new RegExp(`^${name}`) }))
+const see = (name: string | RegExp) => press(within(group('What customers see')).getByRole('button', { name }))
+
+describe('whose products, and which', () => {
+  it('asks whose first, then lists them; one opened has an address of its own and the browser’s back steps back', async () => {
+    await draw()
+    expect(screen.getAllByRole('link').filter(a => a.getAttribute('href')?.includes('brand=')).map(a => a.getAttribute('aria-label'))).toEqual(['2990 Home, 5 products', 'Carres, 3 products'])
+    await press(screen.getByRole('link', { name: /^2990 Home/ }))
+    expect([window.location.search, stack.length]).toEqual(['?brand=2990', 2])
+    // The ones with the most to show first.
+    expect(cards().slice(0, 2)).toEqual(['2392', 'Annsa'])
+    await press(screen.getAllByRole('article')[0])
+    expect([window.location.search, stack.length]).toEqual(['?brand=2990&model=2392', 3])
+    expect(within(written()).getByRole('button', { name: '2392' })).toBeInTheDocument()
+    // Another in this one's place: no step deeper.
+    await press(within(written()).getByRole('button', { name: '2392' }))
+    await press(screen.getByRole('option', { name: /^Annsa/ }))
+    expect([window.location.search, stack.length]).toEqual(['?brand=2990&model=Annsa', 3])
+    await press(screen.getByRole('link', { name: 'All products' }))
+    expect([window.location.search, on]).toEqual(['?brand=2990', 1])
+    await pass(700)
+    await press(screen.getByRole('link', { name: 'All brands' }))
+    expect([window.location.search, on]).toEqual(['', 0])
+  })
+  it('a link opens the product it names, by its name, its code or its id', async () => {
+    for (const word of ['BADDAK', '2385', productKey('3f143d81')]) {
+      const { unmount } = await draw(`?brand=2990&model=${word}`)
+      expect(within(written()).getByRole('button', { name: 'BADDAK' })).toBeInTheDocument()
+      unmount()
+    }
+  })
+  it('an address that names none of them: the list, and a word', async () => {
+    await draw('?brand=carres&model=Nobody')
+    expect([said(), window.location.search]).toEqual(['“Nobody” is not on the list', '?brand=carres'])
+  })
+})
+
+describe('the list', () => {
+  it('narrows by its kinds, by how far they are, by its series and by what is searched, and comes back as it was left', async () => {
+    await draw('?brand=2990')
+    expect([...group('Category').querySelectorAll('button')].map(b => b.textContent)).toEqual(['All5', 'Sofa4', 'Mattress1'])
+    expect([...group('Status').querySelectorAll('button')].map(b => b.textContent)).toEqual(['4No info', '0Draft', '1Published'])
+    await press(button(/^Sofa/, group('Category')))
+    expect(cards()).toEqual(['2392', 'Annsa', 'BADDAK', 'Makoto'])
+    await press(button(/No info/, group('Status')))
+    expect(cards()).toEqual(['Annsa', 'BADDAK', 'Makoto'])
+    type(screen.getAllByRole('searchbox')[0], 'ann')
+    expect(cards()).toEqual(['Annsa'])
+    await press(screen.getByRole('article'))
+    await press(screen.getByRole('link', { name: 'All products' }))
+    expect([cards(), (screen.getAllByRole('searchbox')[0] as HTMLInputElement).value]).toEqual([['Annsa'], 'ann'])
+    type(screen.getAllByRole('searchbox')[0], 'nothing like it')
+    expect(screen.getByText('No results')).toBeInTheDocument()
+  })
+  it('as rows, sorted by a head, the other way round when it is pressed again; those off in the POS apart', async () => {
+    change('BADDAK', { on: false })
+    await draw('?brand=2990')
+    expect(within(screen.getByRole('region', { name: 'Off in the POS' })).getByRole('heading').textContent).toBe('Off in POS2')
+    await press(button('List'))
+    const names = () => within(screen.getByRole('region', { name: 'On in the POS' })).getAllByRole('row').slice(1).map(r => within(r).getAllByRole('button')[0].textContent)
+    await press(screen.getAllByRole('button', { name: 'Product' })[0])
+    expect(names()).toEqual(['2392', 'AKKA-FIRM', 'Annsa'])
+    await press(screen.getAllByRole('button', { name: 'Product' })[0])
+    expect([names(), screen.getAllByRole('columnheader', { name: 'Product' })[0].getAttribute('aria-sort')]).toEqual([['Annsa', 'AKKA-FIRM', '2392'], 'descending'])
+  })
+  it('what is done to a product, on a right click', async () => {
+    await draw('?brand=2990')
+    fireEvent.contextMenu(screen.getAllByRole('article')[1])
+    expect(screen.getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Open', 'Series'])
+    await choose('Series')
+    await press(screen.getByRole('option', { name: /^Signature/ }))
+    expect(acts.putMktProducts).toHaveBeenCalledWith('2990', [{ key: docOf('Annsa').key, series: SERIES_IDS.signature }])
+  })
+  it('whoever may only read changes nothing', async () => {
+    await draw('?brand=2990', { can: false })
+    expect([screen.queryAllByTitle('Series'), screen.queryByTitle('New series')]).toEqual([[], null])
+    fireEvent.contextMenu(screen.getAllByRole('article')[1])
+    expect(screen.getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Open'])
+  })
+})
+
+describe('its series', () => {
+  const tile = (name: string) => within(screen.getByRole('region', { name: 'Series' })).getAllByRole('button').find(b => b.hasAttribute('aria-pressed') && b.textContent?.startsWith(name)) as HTMLElement
+  it('a product put in one is there at once; Undo puts it back where it was', async () => {
+    await draw('?brand=2990')
+    await press(within(screen.getAllByRole('article')[0]).getByTitle('Series'))
+    await press(screen.getByRole('option', { name: /^Atelier/ }))
+    expect([tile('Atelier').textContent, tile('Beyond').textContent, said()]).toEqual(['Atelier1From RM 4,990', 'Beyond0RM 3,990', '2392 is now in AtelierUndo'])
+    await undo()
+    expect(acts.putMktProducts).toHaveBeenLastCalledWith('2990', [{ key: docOf('2392').key, series: SERIES_IDS.beyond }])
+    expect(tile('Beyond').textContent).toBe('Beyond1RM 3,990')
+  })
+  it('refused, it goes back by itself and says why', async () => {
+    acts.putMktProducts.mockResolvedValue({ ok: false, reason: 'That series is not there any more.' })
+    await draw('?brand=2990')
+    await press(within(screen.getAllByRole('article')[1]).getByTitle('Series'))
+    await press(screen.getByRole('option', { name: /^Signature/ }))
+    expect([tile('Signature').textContent, said()]).toEqual(['Signature0RM 2,990', 'That series is not there any more.'])
+  })
+  it('a card let go over one is in it', async () => {
+    await draw('?brand=2990')
+    const card = screen.getAllByRole('article')[1]
+    fireEvent.dragStart(card, { dataTransfer: { setData: vi.fn(), effectAllowed: '' } })
+    fireEvent.dragOver(tile('Beyond'), { dataTransfer: { dropEffect: '' } })
+    expect(tile('Beyond').dataset.in).toBe('true')
+    await act(async () => { fireEvent.drop(tile('Beyond'), { dataTransfer: {} }) })
+    expect([said(), tile('Beyond').textContent]).toEqual(['Annsa is now in BeyondUndo', 'Beyond2RM 3,990'])
+  })
+  it('opened, it says what it is: kept as it is typed, only what changed', async () => {
+    await draw('?brand=2990')
+    await press(tile('Beyond'))
+    const band = screen.getByRole('region', { name: 'Beyond' })
+    expect(cards()).toEqual(['2392'])
+    type(within(band).getByRole('textbox', { name: 'Tone' }), 'Calm, a little proud')
+    expect(within(band).getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    await pass(900)
+    expect(acts.saveMktSeries).toHaveBeenCalledWith('2990', SERIES_IDS.beyond, 1, { tone: 'Calm, a little proud' })
+    expect(within(band).getByRole('button', { name: 'Saved' })).toBeDisabled()
+    // The POS's three stay: no way to delete one.
+    expect(within(band).queryByTitle('More')).toBeNull()
+    await press(button('Close', band))
+    expect(cards()).toHaveLength(5)
+  })
+  it('many products at once', async () => {
+    await draw('?brand=2990')
+    await press(tile('Signature'))
+    await press(screen.getAllByRole('button', { name: 'Products' })[0])
+    const win = screen.getByRole('dialog', { name: 'Products for Signature' })
+    expect(within(win).getByRole('button', { name: 'Add' })).toBeDisabled()
+    await press(within(win).getByRole('button', { name: 'Annsa' }))
+    await press(within(win).getByRole('button', { name: 'Makoto' }))
+    await press(within(win).getByRole('button', { name: 'Add 2' }))
+    expect([said(), cards()]).toEqual(['2 products are now in SignatureUndo', ['Annsa', 'Makoto']])
+  })
+  it('a new one is nowhere until something is written of it; left untouched it is gone', async () => {
+    await draw('?brand=carres')
+    await press(button('Series'))
+    const name = screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement
+    expect([name.value, document.activeElement === name, tile('New series').getAttribute('aria-pressed')]).toEqual(['New series', true, 'true'])
+    await press(within(screen.getByRole('region', { name: 'New series' })).getByRole('button', { name: 'Close' }))
+    await pass(900)
+    expect([acts.saveMktSeries.mock.calls.length, screen.queryByRole('region', { name: 'Series' })]).toEqual([0, null])
+    await press(button('Series'))
+    type(screen.getByRole('textbox', { name: 'Name' }), 'Sleep well')
+    await pass(900)
+    expect(acts.saveMktSeries.mock.calls[0].slice(2)).toEqual([0, { name: 'Sleep well' }])
+    expect(tile('Sleep well')).toBeInTheDocument()
+  })
+  it('products put in one just begun make it one first', async () => {
+    await draw('?brand=2990')
+    await press(within(screen.getAllByRole('article')[1]).getByTitle('Series'))
+    await press(screen.getByText('New series'))
+    await pass(0)
+    const [, id, rev, patch] = acts.saveMktSeries.mock.calls[0]
+    expect([rev, patch]).toEqual([0, { name: 'New series' }])
+    expect(acts.putMktProducts).toHaveBeenCalledWith('2990', [{ key: docOf('Annsa').key, series: id }])
+    expect(tile('New series').textContent).toBe('New series1')
+    // Its name is asked at once, and goes on the version it has now.
+    type(screen.getByRole('textbox', { name: 'Name' }), 'Little homes')
+    await pass(900)
+    expect(acts.saveMktSeries).toHaveBeenLastCalledWith('2990', id, 1, { name: 'Little homes' })
+  })
+  // The review, 2026-12-27: no screen could change what a series costs.
+  it('its price is typed on it, and is the POS’s again once it is taken out; Carres’s series say none', async () => {
+    await draw('?brand=2990')
+    await press(tile('Beyond'))
+    const band = screen.getByRole('region', { name: 'Beyond' })
+    const price = within(band).getByRole('textbox', { name: 'Price in RM' }) as HTMLInputElement
+    expect(price.value).toBe('3,990')
+    type(price, '4,500')
+    await pass(900)
+    expect([acts.saveMktSeries.mock.calls[0].slice(1), tile('Beyond').textContent]).toEqual([[SERIES_IDS.beyond, 1, { price: '4500' }], expect.stringContaining('RM 4,500')])
+    type(price, '')
+    await pass(900)
+    fireEvent.blur(price)
+    expect([price.value, tile('Beyond').textContent]).toEqual(['4,290', expect.stringContaining('RM 4,290')])
+  })
+  it('one made here is deleted with a way back; its products are in none meanwhile', async () => {
+    series = [...series, { ...series[0], id: 'own', no: null, name: 'Little homes', price: null, rev: 4 }]
+    change('Annsa', { series: 'own' })
+    await draw('?brand=2990')
+    await press(tile('Little homes'))
+    await press(screen.getAllByTitle('More').at(-1)!)
+    await choose('Delete series')
+    expect([acts.dropMktSeries.mock.calls[0], said(), screen.queryByRole('region', { name: 'Little homes' })]).toEqual([['own'], 'Little homes is deletedUndo', null])
+    await undo()
+    expect([acts.dropMktSeries.mock.calls[1], tile('Little homes').textContent]).toEqual([['own', true], 'Little homes1'])
+  })
+})
+
+describe('one product, as it is written', () => {
+  it('kept as it is typed, only what changed, and what customers see follows every letter', async () => {
+    await draw('?brand=2990&model=2392')
+    expect(within(written()).getByRole('button', { name: 'Saved' })).toBeDisabled()
+    type(field('Heading'), 'Two shores, one line')
+    // The photo view says it before anything is saved.
+    expect([within(written()).getByRole('button', { name: 'Save' }).textContent, acts.saveMktProduct.mock.calls.length]).toEqual(['Save', 0])
+    await see('Full story')
+    expect(within(seen()).getByRole('heading', { name: 'Two shores, one line' })).toBeInTheDocument()
+    await pass(900)
+    const [brand, id, rev, patch, posSeen, leaving] = acts.saveMktProduct.mock.calls[0]
+    expect([brand, id, rev, Object.keys(patch), patch.items[0].h, posSeen, leaving]).toEqual(['2990', docOf('2392').key, 0, ['items'], 'Two shores, one line', 'seen-1', false])
+    expect(within(written()).getByRole('button', { name: 'Saved' }).title).toMatch(/^Last saved by Rachel/)
+    // Written here from now on; which story of the POS its writer had in front of him goes with every save.
+    type(field('Heading'), 'One line')
+    await pass(900)
+    expect(acts.saveMktProduct.mock.calls[1].slice(2)).toEqual([1, { items: expect.anything() }, 'seen-1', false])
+  })
+  it('somebody else wrote on it meanwhile: both stand, and nothing typed is lost', async () => {
+    await draw('?brand=2990&model=2392')
+    change('2392', { rev: 3, telling: 't3', rows: [{ id: 'care', name: 'Care', v: 'Wipe it' }], series: SERIES_IDS.atelier })
+    type(field('Heading'), 'Mine')
+    await pass(900)
+    expect(sent().map(p => Object.keys(p))).toEqual([['items'], ['items']])
+    expect([field('Heading').value, docOf('2392').items[0].h, docOf('2392').rows[0].v]).toEqual(['Mine', 'Mine', 'Wipe it'])
+    await tab('Spec')
+    expect(field('Care').value).toBe('Wipe it')
+  })
+  it('the same words by both: ours stand, said, with the way to theirs', async () => {
+    await draw('?brand=2990&model=2392')
+    change('2392', { rev: 1, telling: 't1', items: docOf('2392').items.map((x, i) => (i ? x : { ...x, h: 'Theirs' })) })
+    type(field('Heading'), 'Mine')
+    await pass(900)
+    expect([said(), docOf('2392').items[0].h]).toEqual(['Somebody else wrote “Theirs” as the heading of AboutUndo', 'Mine'])
+    await undo()
+    await pass(10)
+    expect([field('Heading').value, docOf('2392').items[0].h]).toEqual(['Theirs', 'Theirs'])
+  })
+  it('one part the database does not take waits on the screen; the rest is kept', async () => {
+    acts.saveMktProduct.mockImplementation(async (b, k, rev, patch) => ('items' in patch ? { ok: false, reason: 'At most 60 items.', bad: true } : save(b, k, rev, patch)))
+    await draw('?brand=2990&model=2392')
+    type(field('Heading'), 'Not taken')
+    await press(within(written()).getByTitle('Series'))
+    await press(screen.getByRole('option', { name: /^Atelier/ }))
+    await pass(900)
+    expect([docOf('2392').series, said(), field('Heading').value, within(written()).getByRole('button', { name: 'Save' }).textContent]).toEqual([SERIES_IDS.atelier, 'At most 60 items.', 'Not taken', 'Save'])
+    // Asked for by hand it is tried again.
+    const before = acts.saveMktProduct.mock.calls.length
+    await press(within(written()).getByRole('button', { name: 'Save' }))
+    expect(acts.saveMktProduct.mock.calls.length).toBe(before + 1)
+  })
+  it('left with a word still waiting: it is kept on the way out, and the list says how far it is already', async () => {
+    await draw('?brand=2990&model=Annsa')
+    await press(button('About'))
+    type(field('Short text'), 'A quiet sofa')
+    await press(screen.getByRole('link', { name: 'All products' }))
+    expect(within(screen.getAllByRole('article').find(a => a.textContent?.includes('Annsa'))!).getByRole('img', { name: 'Draft' })).toBeInTheDocument()
+    await pass(0)
+    expect([acts.saveMktProduct.mock.calls.at(-1)![5], docOf('Annsa').items[0].t]).toEqual([true, 'A quiet sofa'])
+  })
+  it('left while nothing can be sent: it stands there again when it is opened next, and is kept then', async () => {
+    await draw('?brand=2990&model=Annsa')
+    await press(button('About'))
+    acts.saveMktProduct.mockRejectedValue(new Error('offline'))
+    type(field('Short text'), 'A quiet sofa')
+    await pass(900)
+    expect([said(), docOf('Annsa').items.length]).toEqual(['It could not be saved. Please try again.', 0])
+    await press(screen.getByRole('link', { name: 'All products' }))
+    await pass(0)
+    acts.saveMktProduct.mockImplementation(save)
+    await press(button('Annsa'))
+    await pass(10)
+    expect(field('Short text').value).toBe('A quiet sofa')
+    await pass(900)
+    expect([docOf('Annsa').items.map(x => x.t), within(written()).getByRole('button', { name: 'Saved' })]).toEqual([['A quiet sofa'], expect.anything()])
+  })
+  it('published by one press; until something is written there is nothing to publish', async () => {
+    await draw('?brand=2990&model=Annsa')
+    expect([button('Publish', seen()), within(seen()).getByText('No info')].map(x => x.textContent)).toEqual(['Publish', 'No info'])
+    expect(button('Publish', seen())).toBeDisabled()
+    await tab('Spec')
+    type(field('Care'), 'Wipe it')
+    expect(within(seen()).getByText('Draft')).toBeInTheDocument()
+    await press(button('Publish', seen()))
+    await pass(0)
+    expect([docOf('Annsa').live, said(), button('Published', seen()).textContent]).toEqual([true, 'Annsa is published', 'Published'])
+    await press(within(written()).getByTitle('More'))
+    await choose('Back to draft')
+    await pass(0)
+    expect([docOf('Annsa').live, said()]).toEqual([false, 'Annsa is a draft againUndo'])
+    await undo()
+    await pass(0)
+    expect(docOf('Annsa').live).toBe(true)
+  })
+  it('refused, it stands as it did, and may be pressed again', async () => {
+    change('Annsa', { items: [{ id: 'a', name: 'About', h: '', t: 'x', f: '', two: false, b1: '', b2: '', m: null, p1: null }] })
+    acts.saveMktProduct.mockResolvedValue({ ok: false, reason: 'Nothing is written of it yet.', bad: true })
+    await draw('?brand=2990&model=Annsa')
+    await press(button('Publish', seen()))
+    await pass(0)
+    expect([said(), button('Publish', seen())]).toEqual(['Nothing is written of it yet.', expect.objectContaining({ disabled: false })])
+    await press(button('Publish', seen()))
+    expect(acts.saveMktProduct).toHaveBeenCalledTimes(2)
+  })
+  it('a design of its own price is never published under what its series starts from', async () => {
+    change('2392', { series: SERIES_IDS.atelier, live: false })
+    await draw('?brand=2990&model=2392')
+    const price = field('Price in RM') as unknown as HTMLInputElement
+    expect(price.placeholder).toBe('From 4,990')
+    type(price, 'RM 3,500 only')
+    await pass(900)
+    expect([docOf('2392').price, price.getAttribute('aria-invalid')]).toEqual([3500, 'true'])
+    const before = acts.saveMktProduct.mock.calls.length
+    await press(button('Publish', seen()))
+    expect([said(), acts.saveMktProduct.mock.calls.length]).toEqual(['Atelier starts from RM 4,990', before])
+    type(price, '6990.5')
+    await pass(900)
+    expect([docOf('2392').price, within(seen()).getByText('RM 6,990.5')]).toEqual([6990.5, expect.anything()])
+  })
+  it('Undo changes puts back how it was opened — the POS’s own story again, where it was that', async () => {
+    await draw('?brand=2990&model=2392')
+    await press(within(written()).getByTitle('More'))
+    expect(screen.getByRole('menuitem', { name: 'Undo changes' })).toBeDisabled()
+    await key(screen.getByRole('menu'), 'Escape')
+    type(field('Heading'), 'Mine')
+    await pass(900)
+    await press(within(written()).getByTitle('More'))
+    expect(screen.getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Undo changes', 'Back to draft', 'Use the POS’s story22 Dec'])
+    await choose('Undo changes')
+    await pass(0)
+    expect([sent().at(-1), docOf('2392').telling]).toEqual([{ telling: '' }, ''])
+  })
+  // ── What the review found, 2026-12-27 ──
+  it('Undo changes where the POS has no story — 92 of the 93 —: what was typed is out of it, nothing is refused, nothing waits', async () => {
+    change('AKKA-FIRM', { photos: [], hero: null, face: null })
+    await draw('?brand=2990&model=AKKA-FIRM')
+    await press(button('About'))
+    type(field('Short text'), 'Firm all night')
+    await pass(900)
+    expect(docOf('AKKA-FIRM').items.map(x => x.t)).toEqual(['Firm all night'])
+    await press(within(written()).getByTitle('More'))
+    // The POS has none to go back to.
+    expect(screen.getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Undo changes', 'Back to draft'])
+    await choose('Undo changes')
+    await pass(0)
+    expect([sent().at(-1), said(), docOf('AKKA-FIRM').items, docOf('AKKA-FIRM').telling]).toEqual([{ items: [] }, 'Back to how it wasUndo', [], ''])
+    expect(within(written()).getByRole('button', { name: 'Saved' })).toBeDisabled()
+    await press(within(written()).getByTitle('More'))
+    expect(screen.getByRole('menuitem', { name: 'Undo changes' })).toBeDisabled()
+    // Nothing is asked as the tab is closed.
+    const leave = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(leave)
+    expect(leave.defaultPrevented).toBe(false)
+  })
+  it('the POS’s story in the place of ours: ours is set aside, back with Undo and with Earlier stories — a letter on the POS’s writes over nothing', async () => {
+    await draw('?brand=2990&model=2392')
+    type(field('Heading'), 'Ours')
+    await pass(900)
+    const more = async () => press(within(written()).getByTitle('More'))
+    const heading = () => docOf('2392').items[0].h
+    await more()
+    await choose(/^Use the POS’s story/)
+    await pass(0)
+    expect([sent().at(-1), heading(), said()]).toEqual([{ telling: '' }, '', 'The POS’s story is backUndo'])
+    await undo()
+    await pass(0)
+    expect(heading()).toBe('Ours')
+    await more()
+    await choose(/^Use the POS’s story/)
+    await pass(0)
+    await press(button('About', written()))
+    type(field('Heading'), 'A first letter on theirs')
+    await pass(900)
+    expect([heading(), docOf('2392').kept.length]).toEqual(['A first letter on theirs', 1])
+    await more()
+    await choose('Earlier stories')
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['27 Dec, 08:00Rachel'])
+    await press(screen.getByRole('option'))
+    await pass(0)
+    expect([heading(), said(), docOf('2392').kept.length]).toEqual(['Ours', 'The story of 27 Dec, 08:00 is backUndo', 1])
+    await undo()
+    await pass(0)
+    expect(heading()).toBe('A first letter on theirs')
+  })
+  it('a series deleted meanwhile: the pick goes back, said, and what is typed after it is kept', async () => {
+    acts.saveMktProduct.mockImplementation(async (b, k, rev, patch) => (!('series' in patch) ? save(b, k, rev, patch) : refusal('That series is not there any more.')))
+    await draw('?brand=2990&model=2392')
+    await press(within(written()).getByTitle('Series'))
+    await press(screen.getByRole('option', { name: /^Atelier/ }))
+    await pass(0)
+    expect([said(), within(written()).getByTitle('Series').textContent, within(written()).getByRole('button', { name: 'Saved' })]).toEqual(['That series is not there any more.', 'Beyond', expect.anything()])
+    type(field('Heading'), 'Typed after')
+    await pass(900)
+    expect([docOf('2392').items[0].h, docOf('2392').series]).toEqual(['Typed after', SERIES_IDS.beyond])
+  })
+  it('picked again before the first pick was refused: the newer one stands', async () => {
+    let refuse = () => undefined as void
+    acts.saveMktProduct.mockImplementation((b, k, rev, patch) => (patch.series === SERIES_IDS.atelier ? new Promise(done => { refuse = () => done(refusal('That series is not there any more.')) }) : save(b, k, rev, patch)))
+    await draw('?brand=2990&model=2392')
+    const pick = async (name: RegExp) => { await press(within(written()).getByTitle('Series')); await press(screen.getByRole('option', { name })); await pass(0) }
+    await pick(/^Atelier/)
+    await pick(/^Signature/)
+    refuse()
+    await pass(0)
+    expect([within(written()).getByTitle('Series').textContent, docOf('2392').series, within(written()).getByRole('button', { name: 'Saved' })]).toEqual(['Signature', SERIES_IDS.signature, expect.anything()])
+  })
+  it('a photo that is gone for good goes off the page, said; the others and every word are kept', async () => {
+    const p = (id: string) => ({ id, path: `product/${id}/a.jpg`, mime: 'image/jpeg' })
+    change('2392', { telling: 't1', photos: [p('p1'), p('p2')], items: docOf('2392').items.map((x, i) => (i ? { ...x, m: 'p2' } : x)) })
+    acts.saveMktProduct.mockImplementation(async (b, k, rev, patch: ProductPatch) => {
+      const had = docs[b as BrandId].get(k)!.photos.map(x => x.id)
+      return patch.photos?.some(x => x.id === 'p2') && !had.includes('p2') ? { ...refusal('That photo is not there. Upload it again.'), lost: 'p2' } : save(b, k, rev, patch)
+    })
+    await draw('?brand=2990&model=2392')
+    await tab('Photos')
+    await press(button('Photo 2', written()))
+    await choose('Delete')
+    await pass(0)
+    await tab('Story')
+    type(field('Heading'), 'An hour later')
+    await pass(900)
+    await press(within(written()).getByTitle('More'))
+    await choose('Undo changes')
+    await pass(0)
+    expect(said()).toBe('That photo is not there. Upload it again.')
+    expect([docOf('2392').photos.map(x => x.id), docOf('2392').items.map(x => [x.h, x.m]), within(written()).getByRole('button', { name: 'Saved' })]).toEqual([['p1'], [['', 'p1'], ['', null]], expect.anything()])
+  })
+  it('an Atelier’s price is the POS’s until one is typed; taken out, the POS’s again', async () => {
+    change('2392', { series: SERIES_IDS.atelier, asks: { series: SERIES_IDS.atelier, price: 5490 } })
+    await draw('?brand=2990&model=2392')
+    const price = field('Price in RM') as unknown as HTMLInputElement
+    expect([price.value, within(seen()).getByText('RM 5,490')]).toEqual(['5,490', expect.anything()])
+    type(field('Heading'), 'A first letter')
+    await pass(900)
+    expect([docOf('2392').price, sent().at(-1)]).toEqual([null, { items: expect.anything() }])
+    type(price, '6200')
+    await pass(900)
+    expect([docOf('2392').price, within(seen()).getByText('RM 6,200')]).toEqual([6200, expect.anything()])
+    type(price, '')
+    await pass(900)
+    fireEvent.blur(price)
+    expect([docOf('2392').price, price.value]).toEqual([null, '5,490'])
+  })
+  it('whoever may only read sees all of it and writes nothing', async () => {
+    await draw('?brand=2990&model=2392', { can: false })
+    expect(field('Heading').readOnly).toBe(true)
+    expect([within(written()).queryByTitle('More'), within(written()).queryByRole('button', { name: 'Saved' }), within(seen()).queryByRole('button', { name: /^Publish/ }), within(written()).queryByRole('button', { name: 'Item' })]).toEqual([null, null, null, null])
+    expect(within(seen()).getByText('Published')).toBeInTheDocument()
+    await see('AI')
+    expect(within(seen()).getByRole('button', { name: 'Add tone' })).toBeDisabled()
+  })
+})
+
+describe('its story', () => {
+  const rows = () => within(written()).getAllByRole('listitem').map(li => within(li).getAllByRole('button')[0].textContent)
+  it('begins with the names its kind is offered; Recliner comes with its two positions', async () => {
+    await draw('?brand=2990&model=Annsa')
+    await press(button('Recliner'))
+    expect([document.activeElement, field('Button 1').value, field('Button 2').value]).toEqual([field('Short text'), 'Upright', 'Reclined'])
+    expect(button('Recliner', written().querySelector<HTMLElement>('h3')!.closest('div')!.parentElement!)).toBeDisabled()
+    type(field('Your own'), 'Cup holder')
+    await key(field('Your own'), 'Enter')
+    expect(rows()).toEqual(['Recliner', 'Cup holder'])
+    await pass(0)
+    expect(docOf('Annsa').items.map(x => [x.name, x.two])).toEqual([['Recliner', true], ['Cup holder', false]])
+  })
+  it('the names themselves are changed for every sofa', async () => {
+    acts.nameMktItem.mockImplementation(async (_b, _k, name, isOn) => ({ ok: true, names: [{ name: 'Introduction', items: isOn ? ['About', name] : ['Featured'] }] }))
+    await draw('?brand=2990&model=Annsa')
+    await press(button('Edit this list'))
+    await press(button('Take About off the list'))
+    expect(acts.nameMktItem).toHaveBeenLastCalledWith('2990', 'SOFA', 'About', false)
+    type(field('New name for every sofa'), 'Storage')
+    await key(field('New name for every sofa'), 'Enter')
+    expect(acts.nameMktItem).toHaveBeenLastCalledWith('2990', 'SOFA', 'Storage', true)
+    await press(button('Done'))
+    expect(button('Storage')).toBeEnabled()
+    expect(acts.saveMktProduct).not.toHaveBeenCalled()
+  })
+  it('moved, and taken off with a way back that keeps what was written meanwhile', async () => {
+    await draw('?brand=2990&model=2392')
+    await press(button('Move or remove Featured'))
+    await choose('Move up')
+    expect(rows()).toEqual(['Featured', 'About'])
+    await press(button('Move or remove About'))
+    await choose('Remove')
+    expect([rows(), said()]).toEqual([['Featured'], 'About is removedUndo'])
+    await press(button('Featured', written()))
+    type(field('Heading'), 'Meanwhile')
+    await undo()
+    expect([rows(), field('Heading').value]).toEqual([['Featured', 'About'], 'Meanwhile'])
+  })
+  it('a right click on an item offers the same', async () => {
+    await draw('?brand=2990&model=2392')
+    fireEvent.contextMenu(button('Featured', written()))
+    expect(screen.getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Move up', 'Move down', 'Remove'])
+  })
+})
+
+describe('its photos', () => {
+  const file = (name: string, mime = 'image/jpeg') => new File(['x'], name, { type: mime })
+  const add = async (label: string, files: File[]) => { await act(async () => { fireEvent.change(screen.getByLabelText(label), { target: { files } }) }); await pass(0) }
+  it('go to the bucket first, under product/, then on the item and the position that is on', async () => {
+    change('Annsa', { photos: [], hero: null, face: null })
+    await draw('?brand=2990&model=Annsa')
+    await press(button('Recliner'))
+    fireEvent.focus(field('Button 1'))
+    await add('Upload a photo or video', [file('Up right.jpg')])
+    const [path, small] = db.upload.mock.calls.map(c => c[0])
+    expect([path, small]).toEqual([expect.stringMatching(/^product\/[0-9a-f-]{36}\/Up[- ]right\.jpg$/), expect.stringMatching(/^product\/[0-9a-f-]{36}\/small\.jpg$/)])
+    const d = docOf('Annsa')
+    expect([d.items[0].p1, d.items[0].m, d.hero, d.photos.map(p => p.path)]).toEqual([d.photos[0].id, null, d.photos[0].id, [path]])
+  })
+  const lib = (id: string, more: Partial<LibFile> = {}) => ({ id, name: `${id}.jpg`, path: `library/${id}/${id}.jpg`, preview: `library/${id}/small.jpg`, mime: 'image/jpeg', size: 9, ...more }) as LibFile
+  /** The tile that takes photos → Library, and what is picked there. */
+  const fromLibrary = async (tile: string, list: LibFile[], off: string[] = [], late: string[] = []) => {
+    await press(button(tile, written()))
+    await choose('Library')
+    // The window is read as it is asked for.
+    for (let i = 0; i < 5 && !screen.queryByRole('dialog', { name: 'Library' }); i++) await pass(0)
+    const { co, kinds, several, taken } = library.asked!
+    await act(async () => { library.asked!.onDone(list, off, late) })
+    await pass(0)
+    return { co, kinds, several, taken }
+  }
+  it('or out of the Library, on its own company: named, never copied, and never twice', async () => {
+    change('Annsa', { photos: [], hero: null, face: null })
+    await draw('?brand=2990&model=Annsa')
+    await press(button('Recliner'))
+    expect(await fromLibrary('Add a photo or video', [lib('chair')])).toEqual({ co: 'co-2990', kinds: ['photo', 'video'], several: false, taken: undefined })
+    let d = docOf('Annsa')
+    expect([db.upload.mock.calls.length, d.photos.map(p => p.lib), d.items[0].m === d.photos[0].id, d.hero === d.photos[0].id]).toEqual([0, ['chair'], true, true])
+    expect(sent().at(-1)!.photos).toEqual([{ id: d.photos[0].id, lib: 'chair' }])
+    // The same one for its other position: it is on the product already.
+    fireEvent.focus(field('Button 1'))
+    await fromLibrary('Add a photo or video', [lib('chair')])
+    d = docOf('Annsa')
+    expect([d.photos.length, d.items[0].p1 === d.photos[0].id]).toEqual([1, true])
+    // Many at once on its photos: those it has are ticked, one is taken off, one had not arrived, one cannot be drawn.
+    await tab('Photos')
+    expect(await fromLibrary('Add photos or videos', [lib('side'), lib('old', { name: 'IMG_2.HEIC', mime: 'image/heic' })], ['chair'], ['late.jpg'])).toEqual({ co: 'co-2990', kinds: ['photo', 'video'], several: true, taken: ['chair'] })
+    d = docOf('Annsa')
+    expect([d.photos.map(p => p.lib), d.items[0].m, d.items[0].p1, d.hero === d.photos[0].id]).toEqual([['side'], null, null, true])
+    expect(said()).toBe('IMG_2.HEIC is not a photo or a video a browser can draw')
+  })
+  it('a customer’s home out of the Library waits for its yes as any other', async () => {
+    await draw('?brand=2990&model=Annsa')
+    await tab('Homes')
+    expect((await fromLibrary('Add photos from customers’ homes', [lib('kajang')])).kinds).toEqual(['photo'])
+    expect(docOf('Annsa').homes.map(h => [h.lib, h.ok, h.area])).toEqual([['kajang', false, '']])
+  })
+  it('a file no browser can draw is said, and nothing goes', async () => {
+    await draw('?brand=2990&model=2392')
+    await tab('Photos')
+    await add('Upload photos or videos', [file('IMG_1.HEIC', 'image/heic')])
+    expect([said(), db.upload.mock.calls.length, acts.saveMktProduct.mock.calls.length]).toEqual(['IMG_1.HEIC is not a photo or a video a browser can draw', 0, 0])
+  })
+  it('one is made the main one; deleted it is nowhere, and Undo puts it back everywhere', async () => {
+    const photos = [...docOf('2392').photos, { id: 'p2', path: 'product/p2/b.jpg', mime: 'image/jpeg' }]
+    change('2392', { photos, telling: 't1', items: docOf('2392').items.map((x, i) => (i ? { ...x, m: 'p2' } : x)) })
+    await draw('?brand=2990&model=2392')
+    await tab('Photos')
+    await press(button('Photo 2', written()))
+    await choose('Make it the main photo')
+    await pass(0)
+    expect([docOf('2392').hero, button('Main photo', written()).textContent]).toEqual(['p2', 'Main'])
+    await press(button('Main photo', written()))
+    await choose('Delete')
+    await pass(0)
+    expect([docOf('2392').photos.map(p => p.id), docOf('2392').hero, docOf('2392').items[1].m]).toEqual([['p1'], null, null])
+    await undo()
+    await pass(0)
+    expect([docOf('2392').photos.map(p => p.id), docOf('2392').hero, docOf('2392').items[1].m]).toEqual([['p1', 'p2'], 'p2', 'p2'])
+  })
+})
+
+describe('its spec and its homes', () => {
+  it('a fact of SKU Master may be kept from customers; what Marketing fills in stands under it', async () => {
+    await draw('?brand=2990&model=2392')
+    await tab('Spec')
+    expect(within(seen()).getAllByRole('row').map(r => r.textContent)).toEqual(['Seat size24″, 30″', 'Modules20', 'Fabric103 colours'])
+    await press(button('Hide from customers: Modules'))
+    type(field('Material'), 'Full-grain leather')
+    expect(within(seen()).getAllByRole('row').map(r => r.textContent)).toEqual(['Seat size24″, 30″', 'Fabric103 colours', 'MaterialFull-grain leather'])
+    await pass(900)
+    expect(docOf('2392').off).toEqual(['modules'])
+  })
+  it('a customer’s home is shown only with a yes', async () => {
+    change('2392', { telling: 't1', homes: [{ id: 'h1', path: 'product/h1/a.jpg', mime: 'image/jpeg', area: 'Kajang', lay: '', say: 'We love it', ok: false }] })
+    await draw('?brand=2990&model=2392')
+    await tab('Homes')
+    expect(within(seen()).queryByText('In real homes')).toBeNull()
+    await press(screen.getByRole('checkbox', { name: 'Customer agreed' }))
+    expect(within(seen()).getByRole('button', { name: 'In real homes' })).toBeInTheDocument()
+    await press(screen.getByRole('switch', { name: 'Show to customers' }))
+    expect(within(seen()).queryByText('In real homes')).toBeNull()
+    await pass(0)
+    expect([docOf('2392').homes[0].ok, docOf('2392').homesOn]).toEqual([true, false])
+  })
+  // The review, 2026-12-27: a yes its owner took back in the POS stayed here.
+  it('a home of the POS’s that the POS has no more is shown to nobody, and no tick here brings it back', async () => {
+    change('2392', { telling: 't1', homes: [{ id: 'h1', pos: 'product-stories/h1.jpg', url: 'https://pos.test/h1.jpg', mime: 'image/jpeg', area: 'Kajang', lay: '', say: 'We love it', ok: false, lost: true }] })
+    await draw('?brand=2990&model=2392')
+    await tab('Homes')
+    const yes = screen.getByRole('checkbox', { name: 'Taken back in the POS' })
+    expect([yes, yes.getAttribute('aria-checked'), within(seen()).queryByText('In real homes')]).toEqual([expect.objectContaining({ disabled: true }), 'false', null])
+  })
+})
+
+describe('what customers see', () => {
+  const three = () => change('2392', {
+    telling: 't1', photos: [...docOf('2392').photos, { id: 'p2', path: 'product/p2/b.jpg', mime: 'image/jpeg' }, { id: 'p3', path: 'product/p3/c.jpg', mime: 'image/jpeg' }],
+    items: docOf('2392').items.map((x, i) => (i ? { ...x, two: true, b1: 'Upright', b2: 'Reclined', m: 'p2', p1: 'p1' } : x)),
+  })
+  const shown = () => within(seen()).getByAltText('2392').getAttribute('src')
+  it('the whole picture, the next one by its arrows or by a swipe, every other photo after the story’s own', async () => {
+    three()
+    await draw('?brand=2990&model=2392')
+    expect(within(seen()).getByText('1 / 3')).toBeInTheDocument()
+    await press(button('Next picture'))
+    expect([within(seen()).getByText('2 / 3').textContent, shown()]).toEqual(['2 / 3', '/files/marketing/product/p2/b.jpg'])
+    // Its two positions, tapped.
+    await press(button('Upright', seen()))
+    expect(shown()).toMatch(/product-2990-2392/)
+    const media = seen().querySelector('[data-media]')!
+    await act(async () => { fireEvent.pointerDown(media, { clientX: 300, pointerId: 1 }); fireEvent.pointerMove(media, { clientX: 200, pointerId: 1 }); fireEvent.pointerUp(media, { clientX: 200, pointerId: 1 }) })
+    expect([within(seen()).getByText('3 / 3').textContent, shown()]).toEqual(['3 / 3', '/files/marketing/product/p3/c.jpg'])
+    await act(async () => { fireEvent.pointerDown(media, { clientX: 300, pointerId: 1 }); fireEvent.pointerMove(media, { clientX: 280, pointerId: 1 }); fireEvent.pointerUp(media, { clientX: 280, pointerId: 1 }) })
+    expect(within(seen()).getByText('3 / 3')).toBeInTheDocument()
+  })
+  it('Details opens its story beside the picture; Read more the rest of an item', async () => {
+    await draw('?brand=2990&model=2392')
+    await press(button('Details'))
+    expect(within(seen()).getAllByRole('button', { expanded: false }).map(b => b.textContent)).toEqual(['Featured', 'Specifications'])
+    await press(within(seen()).getByRole('button', { name: 'Featured' }))
+    expect(button('Featured', written()).getAttribute('aria-expanded')).toBe('true')
+    await press(button('Read more', seen()))
+    expect(within(seen()).getByText(/no second attempt/)).toBeInTheDocument()
+    await press(within(seen()).getAllByRole('button', { name: 'Back' }).at(-1)!)
+    expect(within(seen()).queryByText(/no second attempt/)).toBeNull()
+  })
+  it('the long page: a section pressed shows its tools; laid out, tinted, moved, hidden and shown again', async () => {
+    await draw('?brand=2990&model=2392')
+    await see('Full story')
+    const sec = (id: string) => seen().querySelector<HTMLElement>(`[data-sec="${id}"]`)!
+    await press(sec('featured'))
+    const tools = () => screen.getByRole('toolbar', { name: 'Featured' })
+    await press(within(tools()).getByRole('button', { name: 'Picture right' }))
+    await press(within(tools()).getByRole('button', { name: 'Tinted' }))
+    await press(within(tools()).getByRole('button', { name: 'Move up' }))
+    expect([...seen().querySelectorAll<HTMLElement>('[data-sec]')].map(e => [e.dataset.sec, e.dataset.lay])).toEqual([['featured', 'right'], ['about', 'text'], ['spec', undefined]])
+    await press(within(tools()).getByRole('button', { name: 'Hide' }))
+    expect([sec('featured'), screen.queryByRole('toolbar')]).toEqual([null, null])
+    await press(button('Show Featured'))
+    expect(sec('featured').dataset.tint).toBe('true')
+    // Esc puts the tools away, and nothing else.
+    await press(sec('about'))
+    await key(document.body, 'Escape')
+    expect([screen.queryByRole('toolbar'), window.location.search]).toEqual([null, '?brand=2990&model=2392'])
+    await pass(900)
+    expect(docOf('2392').secs?.map(e => [e.id, e.lay, e.hide])).toEqual([['featured', 'right', false], ['about', 'text', false]])
+    await press(button('Arrange for me'))
+    await pass(0)
+    expect(docOf('2392').secs).toBeNull()
+  })
+  it('words of the page’s own stand between the sections, and go with a way back', async () => {
+    await draw('?brand=2990&model=2392')
+    await see('Full story')
+    await press(button('Text', seen()))
+    type(within(seen()).getByRole('textbox', { name: 'Heading' }), 'Made in Malaysia')
+    expect(screen.getByRole('toolbar', { name: 'Made in Malaysia' })).toBeInTheDocument()
+    await press(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Remove' }))
+    expect([within(seen()).queryByText('Made in Malaysia'), said()]).toEqual([null, 'The section is removedUndo'])
+    await undo()
+    expect(within(seen()).getByRole('heading', { name: 'Made in Malaysia' })).toBeInTheDocument()
+    await see('Phone')
+    expect(within(seen()).queryByRole('button', { name: 'Text' })).toBeNull()
+  })
+  it('what an AI knows; a part that is missing leads to its place, and Copy gives the card', async () => {
+    const copy = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } })
+    await draw('?brand=2990&model=2392')
+    await see('AI')
+    expect(within(seen()).getByRole('heading').textContent).toBe('AI knows 13 of 24')
+    await press(button('Copy', seen()))
+    const card = JSON.parse((copy.mock.calls as unknown as string[][])[0][0])
+    expect([card.product, card.price, card.for_customers, said()]).toEqual(['2392', 'RM 3,990', true, 'Copied, paste it to any AI'])
+    await press(button('Add material', seen()))
+    expect(document.activeElement).toBe(field('Material'))
+    await press(button('Featured', seen()))
+    expect([button('Featured', written()).getAttribute('aria-expanded'), document.activeElement === field('Short text')]).toEqual(['true', true])
+    // What its series still lacks is written on the series.
+    await press(button('Add tone', seen()))
+    await pass(0)
+    expect([window.location.search, document.activeElement?.getAttribute('data-field')]).toEqual(['?brand=2990', 'tone'])
+  })
+  it('the link of this page is copied', async () => {
+    const copy = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } })
+    await draw('?brand=2990&model=2392')
+    await press(button('Copy link'))
+    expect([copy.mock.calls, said()]).toEqual([[[`${window.location.origin}/marketing/product?brand=2990&model=2392`]], 'Link copied'])
+  })
+})
+
+describe('a brand whose list is typed here', () => {
+  it('a new product: its name and its kind, then its page', async () => {
+    await draw('?brand=carres')
+    await press(button('Product'))
+    const win = screen.getByRole('dialog', { name: 'New product' })
+    expect(within(win).getByRole('button', { name: 'Add' })).toBeDisabled()
+    type(within(win).getByRole('textbox', { name: 'Name' }), 'Luna')
+    await press(within(win).getByRole('radio', { name: 'Bedframe' }))
+    await press(within(win).getByRole('button', { name: 'Add' }))
+    expect(acts.saveMktProduct.mock.calls[0].slice(2)).toEqual([0, { name: 'Luna', kind: 'BEDFRAME' }, null])
+    expect([window.location.search, screen.queryByRole('dialog')]).toEqual(['?brand=carres&model=Luna', null])
+    // Nothing of it costs anything here.
+    expect(within(written()).queryByText(/RM/)).toBeNull()
+  })
+  it('refused, the window stays as it was filled in', async () => {
+    acts.saveMktProduct.mockResolvedValue({ ok: false, reason: 'Cody is on the list already.' })
+    await draw('?brand=carres')
+    await press(button('Product'))
+    type(screen.getByRole('textbox', { name: 'Name' }), 'cody')
+    await press(screen.getByRole('radio', { name: 'Bedframe' }))
+    await press(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add' }))
+    expect([said(), (screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value]).toEqual(['Cody is on the list already.', 'cody'])
+  })
+  it('off sale by a press, renamed, deleted with a way back', async () => {
+    await draw('?brand=carres&model=Cody')
+    await press(button('On sale', written()))
+    await pass(0)
+    expect([docOf('Cody', 'carres').on, button('Off sale', written()).textContent]).toEqual([false, 'Off sale'])
+    await press(within(written()).getByTitle('More'))
+    await choose('Name and kind')
+    type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Name' }), 'Cody HF')
+    await press(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }))
+    await pass(0)
+    expect([...docs.carres.values()].map(d => d.name)).toContain('Cody HF')
+    await press(within(written()).getByTitle('More'))
+    await choose('Delete product')
+    await pass(0)
+    expect([window.location.search, said(), cards().includes('Cody HF')]).toEqual(['?brand=carres', 'Cody HF is deletedUndo', false])
+    await undo()
+    expect([acts.dropMktProduct.mock.calls.at(-1)![2], cards().includes('Cody HF')]).toEqual([true, true])
+  })
+})
+
+it('read again by the server, it takes what is new and keeps what this window changed since', async () => {
+  const { rerender } = await draw('?brand=2990')
+  await press(within(screen.getAllByRole('article')[1]).getByTitle('Series'))
+  await press(screen.getByRole('option', { name: /^Beyond/ }))
+  change('Makoto', { live: true, told: true, items: [{ id: 'a', name: 'About', h: '', t: 'x', f: '', two: false, b1: '', b2: '', m: null, p1: null }] })
+  rerender(page())
+  expect(within(screen.getByRole('region', { name: 'Series' })).getByRole('button', { name: /^Beyond/ }).textContent).toBe('Beyond2RM 3,990')
+  expect(button(/Published/, group('Status')).textContent).toBe('2Published')
+})
