@@ -7,6 +7,7 @@ import {
 import Link from 'next/link'
 import { useEscape } from '@/components/hrv/overlay'
 import CoMark, { type MarkedCo } from './CoMark'
+import EnterKey from './EnterKey'
 import { Icon, type IconName } from './icons'
 import { Layer, listOf, rove } from './Layer'
 import { onSheets, useKeyboard } from './onSheet'
@@ -30,6 +31,8 @@ export interface DropItem {
   /** A series of products: the dot of its colour, by its look (`data-pv`, globals.css). */
   dot?: string
   note?: string
+  /** What it means, under the pointer. */
+  tip?: string
   off?: boolean
   /** Set apart from those before it. */
   gap?: boolean
@@ -54,6 +57,8 @@ export interface DropItem {
 export interface DropApi {
   close: (back?: boolean) => void
   next: (list: DropList) => void
+  /** What is taken all the same when one goes on without pressing for it; null for nothing. Esc takes nothing. */
+  onLeave: (take: (() => void) | null) => void
 }
 
 export interface DropList {
@@ -79,14 +84,22 @@ export interface DropList {
   fit?: boolean
   /** What that field asks for, where it is not a search alone. */
   hint?: string
-  /** Takes what is typed and is not in the list, as it is typed. */
+  /** Takes what is typed and is not in the list, as it is typed: by its line, by Enter — which its field says —, and by going on. */
   add?: (typed: string, next: (list: DropList) => void) => void
+  /** Which of its lines (`v`) a name typed is, where that is more than its very letters; '' — the name itself, whatever is found by it. */
+  means?: (typed: string) => string | null
+  /** What going on without Enter takes, where that is not what Enter takes. */
+  late?: (typed: string) => void
+  /** What is typed there is a name of its own before it is a search. */
+  names?: boolean
   /** A window of its own in place of the list. */
   body?: (api: DropApi) => ReactNode
   /** That window's own size and look, where 268px is not it. */
   look?: string
   /** What Esc goes back to, for a window opened from another. */
   back?: () => DropList
+  /** What stands in it is still to be read: the list this brings takes its place, as long as this one is open. */
+  read?: () => Promise<DropList>
 }
 
 /** What a right click, or a finger held, was on. */
@@ -175,6 +188,13 @@ export function DropHost({ at, children }: { at?: string; children: ReactNode })
     const was = now.current
     if (was?.by.isConnected) setOpen({ ...was, list })
   }, [])
+  useEffect(() => {
+    const read = open?.list.read
+    if (!read) return
+    let on = true
+    void read().then(list => { if (on) next(list) })
+    return () => { on = false }
+  }, [open, next])
   const by = open?.by ?? null
   const drop = useMemo<Drop>(
     () => ({
@@ -212,17 +232,26 @@ function anchor(by: HTMLElement, at: Open['at']): Pick<DOMRect, 'left' | 'right'
   return { left: x, right: x, top: y, bottom: y }
 }
 
-function List({ list, by, at, close, next }: Open & DropApi) {
+function List({ list, by, at, close, next }: Open & Pick<DropApi, 'close' | 'next'>) {
   const box = useRef<HTMLDivElement>(null)
   // The page's text size reaches a list opened in the page, never one the menu opens.
   const [zoom] = useState(() => getComputedStyle(by).getPropertyValue('--mv-zoom').trim() || '1')
   // Opened on a photo that stands over the page, large: over that.
   const [over] = useState(() => !!by.closest('[data-see]'))
   const [q, setQ] = useState('')
+  /** Something was picked since it was typed: that was its answer. */
+  const [said, setSaid] = useState(false)
+  const left = useRef<(() => void) | null>(null)
   const drawn = useRef(false)
   const [sheet] = useState(onSheets)
   const pressed = useRef(false)
-  useEscape(true, () => (list.back ? next(list.back()) : close(true)))
+  useEscape(true, () => {
+    left.current = null
+    if (list.back) next(list.back())
+    else close(true)
+  })
+  // Gone on without Enter — a press elsewhere, Tab, its opener again —, what was typed is taken all the same.
+  useEffect(() => () => { if (by.isConnected) left.current?.() }, [by])
   useKeyboard(box, sheet)
 
   useLayoutEffect(() => {
@@ -302,6 +331,44 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     }
   }, [by, at, list, close, sheet])
 
+  const choice = !!list.pick
+  const ticks = choice || list.now !== undefined || !!list.has
+  const isOn = (o: DropItem) => o.v !== undefined && (list.has ? list.has(o.v) : o.v === list.now)
+  const words = q.trim()
+  const typed = words.toLowerCase()
+  const { add } = list
+  const items = ((typed && list.all) || list.items || []).filter(o => !typed || o.always || typed.split(/\s+/).every(w => `${o.name} ${o.words ?? ''}`.toLowerCase().includes(w)))
+  // Of a list that takes what is typed: the one that goes by that name, else the name itself — no search, where nothing is found
+  // by it or there is little to look for.
+  const means = typed ? list.means?.(words) ?? null : null
+  const same = typed && (add || list.means) ? (list.items ?? []).find(o => (means === null ? o.name.toLowerCase() === typed : o.v === means)) : undefined
+  const first = list.names || means === ''
+  const own: DropItem | null = add && typed && !same ? { name: `Add “${words}”`, icon: 'plus', do: to => { setQ(''); add(words, to) } } : null
+  const meant = said ? null : same ? (same.off || isOn(same) ? null : same) : own && (first || !items.some(o => !o.off && !o.always)) ? own : null
+  if (own) items.splice(first ? 0 : items.length, 0, own)
+  // Written otherwise than any search finds it: there all the same.
+  else if (same && !items.includes(same)) items.unshift(same)
+  // One ticks in it, and types names of one's own: Enter only ever puts on. Off goes what its line, or its own ×, is pressed for.
+  const putsOn = !!list.has && !!(add || list.means)
+  useEffect(() => {
+    if (!list.body) left.current = meant && (() => (list.late ? list.late(words) : meant.do ? meant.do(() => undefined) : list.pick?.(meant.v ?? '')))
+  })
+
+  const press = (o: DropItem, byKey: boolean) => {
+    left.current = null
+    setSaid(true)
+    if (o.do) {
+      // Its own list may take this one's place: it opens before this one goes.
+      let went = false
+      o.do(l => { went = true; next(l) })
+      if (!went) close(byKey)
+      return
+    }
+    // A key's press counts no clicks: the focus goes back to what opened the list.
+    close(byKey)
+    if (o.v !== undefined) list.pick?.(o.v)
+  }
+
   const keys = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'Tab') {
       e.preventDefault()
@@ -313,10 +380,23 @@ function List({ list, by, at, close, next }: Open & DropApi) {
       return
     }
     if (e.key === 'Enter' && list.find && e.target instanceof HTMLInputElement) {
+      // The Enter that ends a word of Chinese is the keyboard's own.
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return
       e.preventDefault()
-      e.currentTarget.querySelector<HTMLElement>('[data-opt]:not(:disabled)')?.click()
+      if (meant) press(meant, true)
+      // The name of one that is on already: it stays on.
+      else if (same && isOn(same)) list.has ? setQ('') : close(true)
+      else if (putsOn) {
+        // The first it finds that is not on — once: pressed again, those words had their answer. Is all it finds on already, nothing:
+        // half a name is no name of its own, but where its line is pressed.
+        const to = typed && !said ? items.find(o => o !== own && !o.off && !isOn(o)) : undefined
+        if (to) press(to, true)
+        else if (add) setQ('')
+      }
+      else e.currentTarget.querySelector<HTMLElement>('[data-opt]:not(:disabled)')?.click()
       return
     }
+    if (e.key === 'Enter' && putsOn && e.target instanceof HTMLElement && e.target.getAttribute('aria-checked') === 'true') return e.preventDefault()
     // A letter goes to the next line that begins with it, as in any list of the computer's own.
     if (!list.body && !list.find && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-opt]:not(:disabled)')]
@@ -331,24 +411,15 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     if (!list.body) rove(e)
   }
 
-  const choice = !!list.pick
-  const ticks = choice || list.now !== undefined || !!list.has
-  const typed = q.trim().toLowerCase()
-  const { add } = list
-  const items = ((typed && list.all) || list.items || []).filter(o => !typed || o.always || typed.split(/\s+/).every(w => `${o.name} ${o.words ?? ''}`.toLowerCase().includes(w)))
-  if (add && typed && !(list.items ?? []).some(o => o.name.toLowerCase() === typed)) {
-    const words = q.trim()
-    items.push({ name: `Add “${words}”`, icon: 'plus', do: to => { setQ(''); add(words, to) } })
-  }
   const rows = (
     <div className={s.opts}>
       {items.map(o => {
-        const on = o.v !== undefined && (list.has ? list.has(o.v) : o.v === list.now)
+        const on = isOn(o)
         const look = `${s.opt}${on ? ` ${s.optOn}` : ''}${o.gap ? ` ${s.optGap}` : ''}${o.way === 'back' ? ` ${s.optBack}` : ''}`
         const inner = <OptionLook {...o} of={typed ? o.of : undefined} deep={typed ? 0 : o.deep} tick={ticks && !o.way} />
         if (o.href && !o.off) {
           return (
-            <Link key={o.v ?? o.name} href={o.href} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => close()}>
+            <Link key={o.v ?? o.name} href={o.href} prefetch={false} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => close()}>
               {inner}
             </Link>
           )
@@ -359,22 +430,12 @@ function List({ list, by, at, close, next }: Open & DropApi) {
             type="button"
             data-opt=""
             className={look}
+            title={o.tip}
             role={choice ? 'option' : list.has && o.v !== undefined ? 'menuitemcheckbox' : 'menuitem'}
             aria-selected={choice ? on : undefined}
             aria-checked={!choice && list.has && o.v !== undefined ? on : undefined}
             disabled={o.off}
-            onClick={e => {
-              if (o.do) {
-                // Its own list may take this one's place: it opens before this one goes.
-                let went = false
-                o.do(l => { went = true; next(l) })
-                if (!went) close(e.detail === 0)
-                return
-              }
-              // A key's press counts no clicks: the focus goes back to what opened the list.
-              close(e.detail === 0)
-              if (o.v !== undefined) list.pick?.(o.v)
-            }}
+            onClick={e => press(o, e.detail === 0)}
           >
             {inner}
           </button>
@@ -405,12 +466,15 @@ function List({ list, by, at, close, next }: Open & DropApi) {
           </div>
         ) : null}
         {list.find ? (
-          <label className={s.dropFind}>
-            <Icon name="find" />
-            <input type="text" placeholder={list.hint ?? 'Search'} aria-label={list.hint ?? 'Search'} value={q} onChange={e => setQ(e.target.value)} />
-          </label>
+          <div className={s.dropFind}>
+            <label>
+              <Icon name="find" />
+              <input type="text" placeholder={list.hint ?? 'Search'} aria-label={list.hint ?? 'Search'} enterKeyHint={add ? 'done' : undefined} value={q} onChange={e => { setQ(e.target.value); setSaid(false) }} />
+            </label>
+            {meant ? <EnterKey press={() => press(meant, true)} /> : null}
+          </div>
         ) : null}
-        {list.body ? list.body({ close, next }) : rows}
+        {list.body ? list.body({ close, next, onLeave: take => { left.current = take } }) : rows}
       </div>
     </Layer>
   )

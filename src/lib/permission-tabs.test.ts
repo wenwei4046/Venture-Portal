@@ -170,9 +170,9 @@ describe('moving the templates onto tabs loses nothing', () => {
   })
 })
 
-describe('Marketing’s two templates keep their ticks (mig 20261023214000)', () => {
-  // The rows the migration stores for each, read off the migration itself.
-  const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261023214000_marketing_permission.sql'), 'utf8')
+describe('Marketing’s two templates keep their ticks (migs 20261023214000, 20261227203000)', () => {
+  // The rows the migrations store for each, read off the migrations themselves.
+  const sql = ['20261023214000_marketing_permission.sql', '20261227203000_marketing_performance_for_all.sql'].map(f => readFileSync(resolve(process.cwd(), 'supabase/migrations', f), 'utf8')).join('\n')
   const stored = (key: string) => new Set([...sql.matchAll(new RegExp(`\\('${key}', '(mkt\\.\\w+)', '(\\w+)'\\)`, 'g'))].map(m => grantOf(m[1], m[2] as never)))
 
   it.each(['mkt_manager', 'mkt_staff'])('%s: Marketing’s view only — every cell it holds, none more', key => {
@@ -188,6 +188,14 @@ describe('Marketing’s two templates keep their ticks (mig 20261023214000)', ()
   it('the manager tracks; the staff does not', () => {
     expect(stored('mkt_manager').has('mkt.tracking.view')).toBe(true)
     expect(stored('mkt_staff').has('mkt.tracking.view')).toBe(false)
+  })
+
+  // 27 Dec 2026, the user: "只要是 marketing 的人都可以看到完，除非我关掉".
+  it('everybody has Performance, each page a box of its own — which opens none of the managers’ tools', () => {
+    const pages = PERMISSION_TABS.filter(t => t.id.startsWith('mkt.perf_'))
+    expect(pages.map(t => t.label)).toEqual(['Performance · Overview', 'Performance · Ads', 'Performance · Products', 'Performance · Social Media'])
+    for (const key of ['mkt_manager', 'mkt_staff']) for (const t of pages) expect(stored(key).has(grantOf(t.id, 'view')), `${key} ${t.id}`).toBe(true)
+    expect([...cellsFromTabs(pages.map(t => grantOf(t.id, 'view')))]).toEqual([['marketing.view', 'all']])
   })
 })
 

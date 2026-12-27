@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition, type ChangeEvent } from 'react'
+import { useState, type ChangeEvent } from 'react'
 import { useMalaysia } from '@/components/address/use-malaysia'
 import { addressRefusal } from '@/lib/address/address'
 import { editMktClient } from '@/lib/marketing/actions'
@@ -10,6 +10,7 @@ import { clientEditOf, clientPatch, clientProblems, type ClientEdit as Edit } fr
 import p from '../project/project.module.css'
 import t from '../task/task.module.css'
 import BillFields from './BillFields'
+import { useBusy } from '../frame/useBusy'
 import s from './subsidiary.module.css'
 
 // A client's details, the manager's (②b-2d-2a — the user's answer 29): its name when it is Marketing's own client (a
@@ -29,7 +30,7 @@ export default function ClientEdit({ sub, bill, onSaved, onClose }: {
   const [billSaved] = useState<BillEdit>(() => billEditOf(bill))
   const [billNow, setBillNow] = useState<BillEdit>(billSaved)
   const [error, setError] = useState<string | null>(null)
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   const { data } = useMalaysia()
   const changes = { ...(clientPatch(saved, now, sub.client) ?? {}), ...(sub.client ? billPatch(billSaved, billNow) : {}) }
   const patch = Object.keys(changes).length ? changes : null

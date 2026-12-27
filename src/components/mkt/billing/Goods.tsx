@@ -18,7 +18,7 @@ export default function Goods({ goods, add, close }: { goods: readonly BookGood[
     <>
       <header className={b.sideHead}>
         <h2>Product list</h2>
-        <Link href="/marketing/products" className={f.round} title="Open in Builder" aria-label="Open in Builder"><Icon name="blocks" /></Link>
+        <Link href="/marketing/products" prefetch={false} className={f.round} title="Open in Builder" aria-label="Open in Builder"><Icon name="blocks" /></Link>
         {close ? <button type="button" className={f.round} title="Close" aria-label="Close" onClick={close}><Icon name="x" /></button> : null}
       </header>
       {goods.length > 7 ? (
@@ -40,7 +40,7 @@ export default function Goods({ goods, add, close }: { goods: readonly BookGood[
           {shown.length ? null : <p className={f.none}>No results</p>}
         </div>
       ) : (
-        <div className={b.noGoods}><span>No products yet</span><Link href="/marketing/products" className={`${f.btn} ${f.dark}`}>Builder</Link></div>
+        <div className={b.noGoods}><span>No products yet</span><Link href="/marketing/products" prefetch={false} className={`${f.btn} ${f.dark}`}>Builder</Link></div>
       )}
     </>
   )

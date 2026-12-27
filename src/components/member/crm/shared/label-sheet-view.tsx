@@ -25,8 +25,8 @@ export function LabelSheetView({ s, desk }: { s: ChatLabelSheet | null; desk?: b
     </span>
   );
   const panel: CSSProperties = desk
-    ? { width: "400px", maxWidth: "calc(100vw - 32px)", maxHeight: "calc(100vh - 64px)", overflowY: "auto", boxSizing: "border-box", background: "#fff", borderRadius: "20px", padding: "18px 20px 22px", display: "flex", flexDirection: "column", gap: "14px", boxShadow: "0 16px 36px rgba(42,22,12,.16)", animation: "fadeIn 140ms ease-out" }
-    : { animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px calc(34px + var(--sheet-safe, 0px))", display: "flex", flexDirection: "column", gap: "14px", maxHeight: "86%", overflowY: "auto", boxSizing: "border-box" };
+    ? { width: "400px", maxWidth: "calc(100vw - 32px)", maxHeight: "calc(100vh - 64px)", overflowY: "auto", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "20px", padding: "18px 20px 22px", display: "flex", flexDirection: "column", gap: "14px", boxShadow: "0 16px 36px rgba(42,22,12,.16)", animation: "fadeIn 140ms ease-out" }
+    : { animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px calc(34px + var(--sheet-safe, 0px))", display: "flex", flexDirection: "column", gap: "14px", maxHeight: "86%", overflowY: "auto", boxSizing: "border-box" };
   return (
     <div data-label-sheet="" onClick={s.done} style={desk
       ? { position: "fixed", inset: 0, zIndex: 40, background: "rgba(42,22,12,.18)", display: "grid", placeItems: "center" }
@@ -43,7 +43,7 @@ export function LabelSheetView({ s, desk }: { s: ChatLabelSheet | null; desk?: b
               <div onClick={() => void lb.go()} style={{ display: "flex", alignItems: "center", gap: "12px", minHeight: "52px", borderTop: i ? "1px solid var(--crm-rule)" : "0", fontSize: px(16), color: "var(--crm-ink)", cursor: "pointer" }}>
                 <span style={{ flex: "none", width: "12px", height: "12px", borderRadius: "50%", background: lb.dot }} />
                 <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{lb.label}</span>
-                <span style={{ flex: "none", width: "22px", height: "22px", boxSizing: "border-box", borderRadius: "50%", border: `1.5px solid ${lb.ring}`, background: lb.fill, display: "grid", placeItems: "center", color: "#fff" }}>
+                <span style={{ flex: "none", width: "22px", height: "22px", boxSizing: "border-box", borderRadius: "50%", border: `1.5px solid ${lb.ring}`, background: lb.fill, display: "grid", placeItems: "center", color: "var(--crm-on)" }}>
                   {lb.on && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>}
                 </span>
                 <span onClick={lb.edit} title="Edit label" style={{ flex: "none", width: "36px", height: "36px", marginRight: "-8px", display: "grid", placeItems: "center", color: "var(--crm-muted)", cursor: "pointer" }}>
@@ -65,7 +65,7 @@ export function LabelSheetView({ s, desk }: { s: ChatLabelSheet | null; desk?: b
           </div>
           <label style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             <span style={{ fontSize: px(13), fontWeight: 600, color: "var(--crm-muted)" }}>Name</span>
-            <input value={s.labelFormName} onChange={s.labelSetName} placeholder="e.g. Hot lead" style={{ height: "48px", boxSizing: "border-box", padding: "0 16px", borderRadius: "24px", border: "1px solid var(--crm-rule)", background: "#fff", font: "inherit", fontSize: px(16), color: "var(--crm-ink)", outline: "none" }} />
+            <input value={s.labelFormName} onChange={s.labelSetName} placeholder="e.g. Hot lead" style={{ height: "48px", boxSizing: "border-box", padding: "0 16px", borderRadius: "24px", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", font: "inherit", fontSize: px(16), color: "var(--crm-ink)", outline: "none" }} />
           </label>
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             <span style={{ fontSize: px(13), fontWeight: 600, color: "var(--crm-muted)" }}>Colour</span>
@@ -75,7 +75,7 @@ export function LabelSheetView({ s, desk }: { s: ChatLabelSheet | null; desk?: b
               ))}
             </div>
           </div>
-          <span onClick={s.labelSave ? () => void s.labelSave?.() : undefined} style={{ minHeight: "48px", borderRadius: "24px", display: "grid", placeItems: "center", background: s.labelSaveBg, color: "#fff", fontSize: px(16), fontWeight: 650, cursor: s.labelSaveCur }}>Save</span>
+          <span onClick={s.labelSave ? () => void s.labelSave?.() : undefined} style={{ minHeight: "48px", borderRadius: "24px", display: "grid", placeItems: "center", background: s.labelSaveBg, color: "var(--crm-on)", fontSize: px(16), fontWeight: 650, cursor: s.labelSaveCur }}>Save</span>
           {s.labelCanDelete && (
             <span onClick={() => void s.labelDelete()} style={{ minHeight: "44px", display: "grid", placeItems: "center", color: "var(--crm-oxblood)", fontSize: px(15), fontWeight: 600, cursor: "pointer" }}>Delete label</span>
           )}

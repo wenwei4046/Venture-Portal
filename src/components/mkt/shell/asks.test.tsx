@@ -30,7 +30,12 @@ vi.mock('@/components/layout/AccountMenu', () => ({ ChangePasswordDialog: () => 
 vi.mock('@/components/layout/view-as-actions', () => ({ setViewAs: vi.fn() }))
 vi.mock('@/components/layout/ViewAsPersonPicker', () => ({ default: () => null }))
 vi.mock('@/components/layout/ViewingAsBanner', () => ({ default: () => null }))
-vi.mock('@/components/layout/RouteFreshener', () => ({ default: () => null }))
+// What it keeps of the page on the screen: read as the server drew it.
+vi.mock('@/components/layout/RouteFreshener', async () => {
+  const { useEffect } = await import('react')
+  const { forgetReads } = await import('@/lib/route-freshen')
+  return { default: function Read({ drawn }: { drawn: unknown }) { useEffect(() => forgetReads(window.location.pathname, performance.now()), [drawn]); return null } }
+})
 vi.mock('../campaign/NewCampaign', () => ({ default: () => null }))
 
 import { chatListFromRow, chatThreadFromRow } from '@/lib/marketing/chat'

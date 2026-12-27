@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inquiryGaps, keepFor, brandingDays, combineSpend, daysOf, filledDay, leftOut, metaInquiries, shareOut, sheetInquiries, spendRanges, trackerBrand } from './spend-merge'
+import { inquiryGaps, keepFor, brandingDays, combineSpend, daysFrom, daysOf, filledDay, leftOut, metaInquiries, shareOut, sheetInquiries, spendGaps, spendRanges, trackerBrand, type SheetBranding } from './spend-merge'
 import { tabsIn } from './gsheet'
 
 const mergeSpend = (db: { a: string; day: string; amt: number }[], reads: { a: string; since: string; until: string; rows: { a: string; day: string; amt: number }[] | null }[]) =>
@@ -8,7 +8,7 @@ const mergeSpend = (db: { a: string; day: string; amt: number }[], reads: { a: s
 describe('the report reads ad spend from Meta (2026-12-10: DC spend as the CRM reads it)', () => {
   it('asks the last three days (kept 10 min) and the days before them a calendar month a read (2026-12-11: "不要计算PNG")', () => {
     const r = spendRanges('2025-11-05', '2026-12-10')
-    expect(r[0]).toEqual({ kind: 'old', since: '2025-11-05', until: '2025-11-30' })
+    expect(r[0]).toEqual({ kind: 'old', since: '2025-11-01', until: '2025-11-30' })
     expect(r[1]).toEqual({ kind: 'old', since: '2025-12-01', until: '2025-12-31' })
     expect(r).toContainEqual({ kind: 'old', since: '2026-02-01', until: '2026-02-28' })
     expect(r.at(-2)).toEqual({ kind: 'old', since: '2026-12-01', until: '2026-12-07' })
@@ -17,8 +17,12 @@ describe('the report reads ad spend from Meta (2026-12-10: DC spend as the CRM r
     // every day once, none left out
     for (let i = 1; i < r.length; i++) expect(Date.parse(r[i].since) - Date.parse(r[i - 1].until)).toBe(86_400_000)
     expect(spendRanges('2026-12-01', '2026-12-03')).toEqual([{ kind: 'recent', since: '2026-12-01', until: '2026-12-03' }])
-    expect(spendRanges('2026-11-30', '2026-12-04')).toEqual([{ kind: 'old', since: '2026-11-30', until: '2026-11-30' }, { kind: 'old', since: '2026-12-01', until: '2026-12-01' }, { kind: 'recent', since: '2026-12-02', until: '2026-12-04' }])
-    expect(spendRanges('2026-12-09', '2026-12-10')).toEqual([{ kind: 'recent', since: '2026-12-09', until: '2026-12-10' }])
+  })
+  // 27 Dec 2026: the last answer of a month is kept by the month; one of half of it took the whole one's place (meta-kept.ts).
+  it('asks a month from its first day and the last three days whole, whichever of their days are wanted', () => {
+    expect(spendRanges('2026-11-30', '2026-12-04')).toEqual([{ kind: 'old', since: '2026-11-01', until: '2026-11-30' }, { kind: 'old', since: '2026-12-01', until: '2026-12-01' }, { kind: 'recent', since: '2026-12-02', until: '2026-12-04' }])
+    expect(spendRanges('2026-12-09', '2026-12-10')).toEqual([{ kind: 'recent', since: '2026-12-08', until: '2026-12-10' }])
+    expect(spendRanges('2027-01-01', '2027-01-01')).toEqual([{ kind: 'recent', since: '2026-12-30', until: '2027-01-01' }])
   })
 
   it('puts Meta’s days in place of the database’s for each stretch it answered, and keeps the rest', () => {
@@ -154,6 +158,27 @@ describe('what Meta did not answer for (2026-12-27, Marketing › Performance)',
     expect(inquiryGaps(reads, B, [{ branch: 'CKJ', accounts: ['3'], only: true, days: [] }], '2026-12-01', '2026-12-03')).toEqual([])
     // No token: nobody was asked at all.
     expect(inquiryGaps([], B, [], '2026-12-01', '2026-12-03').map((g) => g.b)).toEqual(['PJ', 'CKJ'])
+  })
+  it('makes a stretch of the last answers there are, each day by the newest that has it', () => {
+    const last = (since: string, until: string, at: number) => ({ since, until, at, rows: [since, until].map((day) => ({ day, at })) })
+    expect(daysFrom({ since: '2026-12-01', until: '2026-12-25' }, [last('2026-12-01', '2026-12-23', 1), last('2026-12-22', '2026-12-24', 2)])).toEqual([
+      { since: '2026-12-01', until: '2026-12-21', at: 1, late: true, rows: [{ day: '2026-12-01', at: 1 }] },
+      { since: '2026-12-22', until: '2026-12-24', at: 2, late: true, rows: [{ day: '2026-12-22', at: 2 }, { day: '2026-12-24', at: 2 }] },
+      { since: '2026-12-25', until: '2026-12-25', at: null, late: false, rows: null },
+    ])
+    expect(daysFrom({ since: '2026-12-01', until: '2026-12-02' }, [])).toEqual([{ since: '2026-12-01', until: '2026-12-02', at: null, late: false, rows: null }])
+  })
+  it('names the days a branch’s ad spend is not known of, and from when its last days are', () => {
+    const day = (a: string, since: string, until: string, over: object = {}) => ({ a, since, until, rows: [], at: 9_000, late: false, ...over })
+    const gone = { rows: null, at: null }
+    const reads = [day('1', '2026-12-01', '2026-12-27'), day('2', '2026-12-01', '2026-12-24'), day('2', '2026-12-25', '2026-12-26', { at: 5_000, late: true }), day('2', '2026-12-27', '2026-12-27', gone), day('3', '2026-12-01', '2026-12-27', gone)]
+    const of = (db: { a: string; day: string; amt: number; at?: number }[], sheets: SheetBranding[] = []) => spendGaps(reads, B, sheets, db, '2026-12-01', '2026-12-27', '2026-12-25')
+    // Lead View's copy has one account's morning, a day of nothing: known, and from when.
+    expect(of([{ a: '2', day: '2026-12-27', amt: 0, at: 4 }])).toEqual({ gaps: [{ b: 'CKJ', since: '2026-12-01', until: '2026-12-27' }], late: [{ b: 'PJ', at: 4_000 }] })
+    expect(of([]).gaps[0]).toEqual({ b: 'PJ', since: '2026-12-27', until: '2026-12-27' })
+    // A showroom whose sheet is filled in needs neither.
+    const filled = [{ branch: 'PJ', accounts: ['1', '2'], days: ['2026-12-25', '2026-12-26', '2026-12-27'].map((d) => ({ day: d, amt: 0, funnel: 5, pm: 1 })) }, { branch: 'CKJ', accounts: ['3'], only: true, days: [] }]
+    expect(of([], filled)).toEqual({ gaps: [], late: [] })
   })
   it('keeps an answer the longer, the longer its days are over', () => {
     expect(['2026-12-27', '2026-12-25', '2026-12-24', '2026-12-19', '2026-11-30', '2026-10-31'].map((d) => keepFor(d, '2026-12-27'))).toEqual([600, 600, 3600, 86400, 86400, 604800])

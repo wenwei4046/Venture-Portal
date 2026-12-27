@@ -116,6 +116,7 @@ export interface SoldRow {
   day: string
   brand: string | null
   source: string | null
+  /** Who served; null too for whoever Performance · Overview is not open to. */
   by: string | null
   products: string | null
   rm: number | null

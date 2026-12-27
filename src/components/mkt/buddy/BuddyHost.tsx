@@ -31,6 +31,8 @@ export interface BuddyHostProps {
   viewer: string
   /** The page's address: with another one they read again, once they are a minute old. */
   at: string
+  /** Changes when the page did, another or this one drawn again: they look for their place on it. */
+  place?: unknown
   /** Opens their settings, where the view keeps its own. */
   onSettings: (at: 'who' | BuddyKind) => void
   /** Opens the bell: what somebody wrote stands in several places. */
@@ -39,7 +41,7 @@ export interface BuddyHostProps {
   page: { indoors: boolean; space: boolean }
 }
 
-export default function BuddyHost({ viewer, at, onSettings, onBell, page }: BuddyHostProps) {
+export default function BuddyHost({ viewer, at, place = at, onSettings, onBell, page }: BuddyHostProps) {
   const data = useBuddies()
   const engine = useRef<BuddyEngine | null>(null)
   const pressed = useRef(0)
@@ -138,7 +140,7 @@ export default function BuddyHost({ viewer, at, onSettings, onBell, page }: Budd
   // Their choice changed, or they went into their house or came out: whoever should be here comes, the others leave.
   const set = data?.set
   useEffect(() => { if (set) engine.current?.look() }, [set, indoors])
-  useEffect(() => corner.current?.look(), [at])
+  useEffect(() => corner.current?.look(), [place])
   useEffect(() => { if (due()) now() }, [at, due, now])
   useEffect(() => {
     const press = () => { pressed.current = Date.now() }

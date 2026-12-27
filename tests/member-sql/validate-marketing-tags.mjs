@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { id, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
 
 const MIG = '20261227210500_marketing_buddies_bring_tags.sql'
-const m = await marketingDb({ until: '20261227210400' })
+const m = await marketingDb({ before: MIG })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 await asSystem()
 // Production's notices know whether a phone was told (web push, 2026-10-06); the stand-in does not.
@@ -15,8 +15,8 @@ await q('CREATE TABLE IF NOT EXISTS public.user_permission_cells (user_id uuid N
 
 // ── It starts from production's bodies (md5(prosrc) without \r, read 2026-12-27) ────────────────────────────────────
 const PRODUCTION = {
-  'mkt_notify(uuid,uuid,text,text,text)': '01808022e53282b826bc78d655b4311b', 'mkt_subtask_tell(uuid,text,text,text)': 'c1430b3f7a117e3aef4cfe619d662107',
-  'mkt_subtask_nudge(uuid)': '6aa9c6f9aee9f6d295ad71ec8307af69', 'mkt_task_create(uuid,text,text,text,text,jsonb,jsonb,uuid,jsonb,jsonb)': '3b52bdb0dcc6e462e6d0a38b1af3d250',
+  'mkt_notify(uuid,uuid,text,text,text)': '481c94a509904e8fbcb197ecb0a270ac', 'mkt_subtask_tell(uuid,text,text,text)': '3d04e791c23145e9cd3ee1c7294857ee',
+  'mkt_subtask_nudge(uuid)': '6ed5faad71fb3edd2b62bd5ad015f45d', 'mkt_task_create(uuid,text,text,text,text,jsonb,jsonb,uuid,jsonb,jsonb)': '3b52bdb0dcc6e462e6d0a38b1af3d250',
   'mkt_chat_send(text,text,uuid)': '1862abbbfbab4fb794ed0fed02ee7b9b', 'mkt_chat_read(text,bigint)': '54ad10ac9cb9533197a430c21736e50d',
   'mkt_talk_tell(uuid,jsonb,boolean)': 'fdb859b6565beb5401f702adef86644d', 'mkt_talk_whole(jsonb)': 'afedec71630387ae2776705cbcb06a2f',
   'mkt_talk_cut(uuid,boolean)': 'c87a3240cc4eaf453e75156d9f3f5d77', 'mkt_talk_counts()': '8ca4ff64360257db89be9862cf8dc0f2',
@@ -347,5 +347,30 @@ await q(`UPDATE public.mkt_thread_says SET deleted_at = now() - interval '2 hour
 await no(U.mei, 'SELECT public.mkt_talk_cut($1, false)', [mine], /no longer be put back/, 'within the hour', VIEW)
 // The lists count as before; the unread ones were the buddies'.
 check(Object.keys(await asked('mkt_talk_counts', U.ali, [], VIEW)), ['rows'], 'how many are open on each page, and which has one unread')
+
+// ── Pressed for a colleague (mig 20261228001000): what comes to that very colleague came from the hands that pressed ─────
+const seen = async p => { await asSystem(); return (await peek(`SELECT s.idx AS stage, s.ver, s.appr_idx AS level FROM public.mkt_projects p JOIN public.mkt_stages s ON s.project_id = p.id AND s.idx = p.cur WHERE p.id = $1`, [p]))[0] }
+const press = (whom, step, args) => as(U.josiah, MANAGER).then(() => one('SELECT public.mkt_press_for($1::uuid, $2, $3::jsonb)', [whom, step, JSON.stringify(args)]))
+const form = [{ label: 'Copy', type: 'Text' }]
+const own = await create('Hers twice', [{ name: 'Design', who: S.mei, sla: 2, appr: [S.siti], form }, { name: 'Print', who: S.siti, sla: 1, form }])
+await press(S.mei, 'start', { project: own.id, ...await seen(own.id) })
+await press(S.mei, 'save', { project: own.id, stage: 0, work: { vals: { Copy: 'x' } } })
+await press(S.mei, 'submit', { project: own.id, ...await seen(own.id) })
+const from = async type => (await calls(U.siti)).filter(c => c.ref === own.id && c.data.type === type).map(c => [c.data.by, c.first])
+check(await from('review'), [[S.mei, 'Mei']], 'handed in for Mei: Mei’s work, and her buddy brings it')
+await press(S.siti, 'approve', { project: own.id, ...await seen(own.id) })
+check(await from('open'), [[S.josiah, 'SIA']], 'approved for Siti, and the next is hers: not her own buddy tells her, his does')
+// A sub-task of hers on a stage that became hers.
+const both = await create('Both ways', [{ name: 'Design', who: S.ali, sla: 1, form }])
+await press(S.ali, 'start', { project: both.id, ...await seen(both.id) })
+const bit = (await press(S.ali, 'sub_add', { project: both.id, stage: 0, title: 'Crop', staff: S.siti, due: await peek1(`SELECT (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date::text`) })).gave.subtask
+await as(U.josiah, MANAGER)
+await one('SELECT public.mkt_stage_reassign($1, 0, $2)', [both.id, S.siti])
+await press(S.siti, 'sub_start', { subtask: bit })
+await press(S.siti, 'sub_save', { subtask: bit, work: { notes: 'v1' } })
+await asSystem()
+await q('DELETE FROM public.app_notifications')
+await press(S.siti, 'sub_send', { subtask: bit })
+check((await calls(U.siti)).map(c => [c.data.type, c.data.by]), [['subtask', S.josiah]], 'a sub-task sent for her, hers to look at: his too')
 
 m.done('Marketing: tags')

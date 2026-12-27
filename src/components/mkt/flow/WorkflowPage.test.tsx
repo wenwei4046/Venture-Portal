@@ -254,6 +254,28 @@ describe('a draft until Save', () => {
     expect(sent().filter(c => c[3])).toHaveLength(1)
     expect(sent()[0][2]).toMatchObject({ stages: [{ name: 'Script it' }, {}, {}, {}, {}] })
   })
+  // The user's own test, 27 Dec 2026 (10): it stood still once as a person was chosen, while production's database did. The page goes on by itself; a
+  // Save without an answer greyed every other workflow's as well.
+  it('while a save has no answer, people are chosen still and another workflow is saved', async () => {
+    draw()
+    const who = async (of: RegExp, name: RegExp) => { await press(left().getAllByRole('button', { name: of })[0]); await press(screen.getByRole('option', { name })) }
+    await open('Reels video')
+    actions.saveMktFlow.mockReturnValueOnce(new Promise(() => undefined))
+    await who(/assignee of Script/, /^Hafiz/)
+    await press(button('Save'))
+    expect(button('Save')).toBeDisabled()
+    await who(/assignee of Shoot/, /^Aina/)
+    await wait(3000)
+    expect([left().getByRole('button', { name: 'Hafiz, assignee of Script' }), left().getByRole('button', { name: 'Aina, assignee of Shoot' }), sent().length]).toEqual([expect.anything(), expect.anything(), 1])
+    await press(back())
+    await open('Banner')
+    await who(/assignee of Copy/, /^Hafiz/)
+    expect(button('Save')).toBeEnabled()
+    await press(button('Save'))
+    await wait(0)
+    expect(sent().filter(c => c[3]).map(c => c[0])).toEqual([REELS, BANNER])
+    expect(button('Saved')).toBeDisabled()
+  })
   it('somebody else changed it since: said, nothing more is sent, Reload reads theirs', async () => {
     draw()
     await open('Reels video')

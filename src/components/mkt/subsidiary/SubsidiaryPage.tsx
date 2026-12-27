@@ -232,13 +232,13 @@ export default function SubsidiaryPage({
                       <span className={`${s.dayN}${c.today ? ` ${s.dayToday}` : ''}`}>{c.n === 1 ? `${c.n} ${monthLabel(c.day).slice(0, 3)}` : c.n}</span>
                     </div>
                     {campaignsOn(campsShown, c.day).map(cp => (
-                      <Link key={`c${cp.id}`} href={href(cp.trackId)} className={campClass(cp)} title={`${cp.title} · runs ${spanWords(cp.from, cp.until)}`}>
+                      <Link key={`c${cp.id}`} href={href(cp.trackId)} prefetch={false} className={campClass(cp)} title={`${cp.title} · runs ${spanWords(cp.from, cp.until)}`}>
                         <span className={s.itemEmoji} aria-hidden="true">📢</span>
                         <span className={s.itemTitle}>{cp.short}</span>
                       </Link>
                     ))}
                     {[...c.events].sort((a, b) => Number(b.tone === 'red') - Number(a.tone === 'red')).map(e => (
-                      <Link key={e.id} href={href(e.trackId)} className={evClass(e)} title={`${e.title} · ${e.line2} · ${e.label}`}>
+                      <Link key={e.id} href={href(e.trackId)} prefetch={false} className={evClass(e)} title={`${e.title} · ${e.line2} · ${e.label}`}>
                         <span className={s.itemEmoji} aria-hidden="true">{evEmoji(e)}</span>
                         <span className={s.itemTitle}>{e.title}</span>
                       </Link>
@@ -260,14 +260,14 @@ export default function SubsidiaryPage({
                   </div>
                   <div className={s.wcolBody}>
                     {campaignsOn(campsShown, c.day).map(cp => (
-                      <Link key={`c${cp.id}`} href={href(cp.trackId)} className={`${campClass(cp)} ${s.witem}`}>
+                      <Link key={`c${cp.id}`} href={href(cp.trackId)} prefetch={false} className={`${campClass(cp)} ${s.witem}`}>
                         <span className={s.witemKind}><span aria-hidden="true">📢</span>Campaign</span>
                         <span className={s.witemTitle}>{cp.short}</span>
                         <span className={s.witemLine}>{spanWords(cp.from, cp.until)}</span>
                       </Link>
                     ))}
                     {[...c.events].sort((a, b) => Number(b.tone === 'red') - Number(a.tone === 'red')).map(e => (
-                      <Link key={e.id} href={href(e.trackId)} className={`${evClass(e)} ${s.witem}`}>
+                      <Link key={e.id} href={href(e.trackId)} prefetch={false} className={`${evClass(e)} ${s.witem}`}>
                         <span className={s.witemKind}><span aria-hidden="true">{evEmoji(e)}</span>{e.kind !== 'due' ? e.kindLabel : e.recur ? 'Run opens' : 'Stage due'}</span>
                         <span className={s.witemTitle}>{e.title}</span>
                         <span className={s.witemLine}>{e.line2}</span>
@@ -298,7 +298,7 @@ export default function SubsidiaryPage({
                       <div key={`c${c.id}`} className={s.tlRow}>
                         <div className={s.tlLabel}><span className={s.tlLabelText}>{c.short}</span></div>
                         <div className={s.tlTrack}>
-                          <Link href={href(c.trackId)} className={`${s.tlBar} ${s.team_brand}${c.ran ? ` ${s.faded}` : ''}`}
+                          <Link href={href(c.trackId)} prefetch={false} className={`${s.tlBar} ${s.team_brand}${c.ran ? ` ${s.faded}` : ''}`}
                             style={{ left: `${c.left}%`, width: `${c.width}%` }} title={`${c.title} · ${c.range}`}>
                             {c.label}
                           </Link>
@@ -318,7 +318,7 @@ export default function SubsidiaryPage({
                   <div key={b.id} className={s.tlRow}>
                     <div className={s.tlLabel}><span className={s.tlLabelText}>{b.title}</span></div>
                     <div className={s.tlTrack}>
-                      <Link href={href(b.trackId)} className={`${s.tlBar} ${b.tone === 'red' ? s.red : b.team ? TEAM(b.team) : s.draft}${b.tone === 'done' ? ` ${s.faded}` : ''}`}
+                      <Link href={href(b.trackId)} prefetch={false} className={`${s.tlBar} ${b.tone === 'red' ? s.red : b.team ? TEAM(b.team) : s.draft}${b.tone === 'done' ? ` ${s.faded}` : ''}`}
                         style={{ left: `${b.left}%`, width: `${b.width}%` }} title={`${b.title} · ${b.range}`}>
                         {b.label}
                       </Link>
@@ -358,7 +358,7 @@ export default function SubsidiaryPage({
           {feed.length ? feed.map(e => {
             const l = feedLine(e)
             return (
-              <Link key={l.key} href={l.href} className={s.feedItem}>
+              <Link key={l.key} href={l.href} prefetch={false} className={s.feedItem}>
                 <span className={s.feedEmoji} aria-hidden="true">{l.emoji}</span>
                 <span className={s.feedText}>
                   <span className={s.feedLine}>{l.text}</span>
@@ -380,7 +380,7 @@ export default function SubsidiaryPage({
           {rows.length ? rows.map(r => {
             const pctDone = r.total ? Math.round((r.done / r.total) * 100) : 0
             return (
-              <Link key={r.id} href={href(r.trackId)} className={`${s.tr}${r.tone === 'red' ? ` ${s.trRed}` : ''}`} role="row">
+              <Link key={r.id} href={href(r.trackId)} prefetch={false} className={`${s.tr}${r.tone === 'red' ? ` ${s.trRed}` : ''}`} role="row">
                 <span className={s.tdProject} role="cell">
                   <span aria-hidden="true">{KIND_EMOJI[r.kind]}</span>
                   <span className={s.tdTitle}>{r.title}</span>

@@ -10,6 +10,7 @@ import {
   type Content, type ContentBook, type ContentDraft, type ContentFilter, type ContentKind,
 } from '@/lib/marketing/contents'
 import ContentForm from './ContentForm'
+import { useBusy } from '../frame/useBusy'
 import i from '../ideas/ideas.module.css'
 import t from '../myspace/task-table.module.css'
 import m from '../meeting-minutes/meeting-minutes.module.css'
@@ -23,7 +24,10 @@ const monthWords = (ym: string) => `${MONTHS[Number(ym.slice(5)) - 1] ?? ''} ${y
 
 export default function ContentTracker({ book, canWrite = false }: { book: ContentBook; canWrite?: boolean }) {
   const router = useRouter()
-  const [pending, start] = useTransition()
+  const [saving, start] = useBusy()
+  // A row is changed on the version it was read: until the page has the new one, it is not changed again.
+  const [redrawing, redraw] = useTransition()
+  const pending = saving || redrawing
   const [kind, setKind] = useState<ContentKind>('image')
   const [f, setF] = useState<ContentFilter>(NO_FILTER)
   const [at, setAt] = useState('')
@@ -51,7 +55,7 @@ export default function ContentTracker({ book, canWrite = false }: { book: Conte
     if (!r.ok) return setError(r.reason)
     setError(null)
     setOpen(null)
-    router.refresh()
+    redraw(() => router.refresh())
   })
   const change = (c: Content, p: Partial<ContentDraft>) => write(() => saveMktContent(c.id, c.rev, { ...draftOf(c), ...p }))
   const tab = (x: ContentKind) => {

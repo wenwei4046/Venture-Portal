@@ -9,7 +9,7 @@ vi.mock('@/lib/auth', () => ({ requireActionOn: vi.fn() }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ rpc: mocks.rpc }) }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
-import { cutMktSold, readMktBills, saveMktSold, sellMktAgain, submitMktBills } from './bill-actions'
+import { cutMktSold, linkMktBill, readMktBills, saveMktSold, sellMktAgain, submitMktBills, tieMktTask } from './bill-actions'
 
 const L = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222'
 const book = { read: 5, today: '2026-12-24', now: '2026-12-01', from: '2026-12-01', to: '2027-12-01', cos: [], goods: [], closed: [], lines: [{ id: L, name: 'Monthly ads', kind: 'recurring', first: '2026-12-01', over: 1, rev: 2, months: [] }] }
@@ -55,6 +55,20 @@ describe('Billing’s writes', () => {
     expect([await submitMktBills('2026-12', [{ id: L, amount: 5, bill: 'mine' }]), mocks.rpc.mock.calls.length]).toEqual([{ ok: false, reason: 'Pick what to submit.' }, 0])
   })
 
+  // The review of #1387: the question is the server's, as it is pressed.
+  it('billed by Finance since the page was read: said, and nothing is submitted; told of it, it goes', async () => {
+    const own = [{ id: 'o1', co: 'car', month: '2026-12-01', no: 'HV-1', total: 100, is: 'sent' }, { id: 'o2', co: 'car', month: '2026-12-01', no: 'HV-2', total: 5, is: 'draft' }, { id: 'o3', co: 'hc', month: '2026-12-01', no: 'HV-3', total: 7, is: 'sent' }, { id: 'o4', co: 'car', month: '2026-11-01', no: 'HV-4', total: 9, is: 'sent' }]
+    const theirs = { ...book, cos: [{ id: 'car', code: 'CAR', name: 'Carres' }, { id: 'hc', code: 'HC', name: 'Houzs Century' }], lines: [{ ...book.lines[0], co: 'car' }], own }
+    const go = (known?: string[]) => submitMktBills('2026-12', [{ id: L, amount: 5, bill: B }], known)
+    says(fine({ bills: [{ id: B, line: L }] }), fine(theirs))
+    expect(await go(['o1'])).toMatchObject({ ok: false, asks: true, reason: 'Finance already billed Carres RM 100 for Dec, and has a draft of RM 5. Nothing was submitted.', book: { own: [{ id: 'o1' }, { id: 'o2' }, { id: 'o3' }, { id: 'o4' }] } })
+    expect(mocks.rpc.mock.calls.map(c => c[0])).toEqual(['mkt_bill_book'])
+    // Another company's, or month's, is none of this.
+    expect(await go(['o1', 'o2'])).toMatchObject({ ok: true, bills: [{ id: B }] })
+    says(fine(), broke('fetch failed'))
+    await expect(go()).rejects.toThrow('No answer')
+  })
+
   it('a line’s change, only what changed: over how many months, and the month they begin in', async () => {
     says(fine(), fine(book))
     await saveMktSold(L, 1, { over: 1, first: '2026-12' })
@@ -97,6 +111,38 @@ describe('Billing’s writes', () => {
     expect(await sellMktAgain(N, L, 4, '2027-01')).toMatchObject({ ok: false, reason: 'Monthly ads was sold again already, from Jan 2027.', book: { read: 5 } })
     says(fine(), fine(book))
     expect([await sellMktAgain(N, 'old', 4, '2027-01'), await sellMktAgain(N, L, 4, 'soon'), mocks.rpc.mock.calls.length]).toMatchObject([{ ok: false }, { ok: false }, 0])
+  })
+
+  it('…or set going again where it was sold again since: refused, and which one that is', async () => {
+    const N = '33333333-3333-4333-8333-333333333333'
+    const clash = (details?: string) => ({ data: null, error: { message: 'Monthly ads was sold again already, from Dec 2026.', code: 'PT409', details } })
+    says(clash(N), fine(book))
+    expect(await saveMktSold(L, 1, { last: null })).toMatchObject({ ok: false, reason: 'Monthly ads was sold again already, from Dec 2026.', newer: N, book: { read: 5 } })
+    says(clash('somebody was faster'), fine(book))
+    expect(await saveMktSold(L, 1, { last: null })).not.toHaveProperty('newer')
+  })
+
+  it('a task that exists, for this line or for none; the answer has the lines whose tasks changed', async () => {
+    says(fine(null), fine(book))
+    expect(await tieMktTask(L, B, [L])).toMatchObject({ ok: true, lines: [{ id: L }] })
+    expect(mocks.rpc).toHaveBeenCalledWith('mkt_sold_task', { p_sold: L, p_project: B })
+    await tieMktTask(null, B, [L])
+    expect(mocks.rpc).toHaveBeenCalledWith('mkt_sold_task', { p_sold: null, p_project: B })
+    says(broke('That line is not on this company\'s bill any more.', 'P0002'), fine(book))
+    expect(await tieMktTask(L, B, [L])).toMatchObject({ ok: false, reason: 'That line is not on this company\'s bill any more.', book: { read: 5 } })
+    says(fine(null), fine(book))
+    expect([await tieMktTask('l', B, []), await tieMktTask(L, 't', []), mocks.rpc.mock.calls.length]).toMatchObject([{ ok: false }, { ok: false }, 0])
+  })
+
+  it('…from the task’s page: done, or why not — never in the database’s own words, never no answer said as a refusal', async () => {
+    says(fine(null))
+    expect([await linkMktBill(B, L), mocks.rpc.mock.calls]).toEqual([{ ok: true }, [['mkt_sold_task', { p_sold: L, p_project: B }]]])
+    says(broke('That task is not there any more.', 'P0002'))
+    expect(await linkMktBill(B, null)).toEqual({ ok: false, reason: 'That task is not there any more.' })
+    says(broke('canceling statement due to statement timeout', '57014'))
+    expect(await linkMktBill(B, L)).toEqual({ ok: false, reason: 'It could not be saved. Please try again.' })
+    says(broke('TypeError: fetch failed'))
+    await expect(linkMktBill(B, L)).rejects.toThrow('No answer')
   })
 
   it('the book read again; it cannot be: said', async () => {

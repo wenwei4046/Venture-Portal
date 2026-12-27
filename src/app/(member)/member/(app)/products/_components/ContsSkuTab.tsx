@@ -8,6 +8,7 @@ import { uploadSkuPhoto } from '@/lib/conts/photo'
 import { watchConts } from '@/lib/conts/watch'
 import FloatingWindow from './FloatingWindow'
 import OwnItemWindow from './OwnItemWindow'
+import SkuWordsWindow from './SkuWordsWindow'
 import PageScrolledTable from './PageScrolledTable'
 import { useProductDraftGuard } from './ProductWorkspace'
 import { ActionRow, CellChip, Chip, ChipRow, Controls, EditingButtons, FilterPanel, money, Notice, plural, SearchField, SelectField, TableFoot } from './ui'
@@ -48,7 +49,6 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState<number | null>(null)
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
-  const [category, setCategory] = useState('')
   const asked = useRef(0)
   /** Prices typed and not saved yet, by code; a blank takes the typed price away. */
   const [typed, setTyped] = useState<ReadonlyMap<string, { sku: ContsSku; text: string }>>(new Map())
@@ -57,6 +57,8 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
   /** Add item is open (new), or Edit on one added here. */
   const [item, setItem] = useState<ContsSku | 'new' | null>(null)
   const [itemError, setItemError] = useState('')
+  /** Edit on an ERP SKU: its words alone. */
+  const [wording, setWording] = useState<ContsSku | null>(null)
   const [deleting, setDeleting] = useState<ContsSku | null>(null)
 
   const read = useCallback(async (f: ContsFilter, upTo = 0) => {
@@ -172,10 +174,26 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
     }
   }
 
+  async function saveWords(s: ContsSku, words: { name: string | null; description: string | null }) {
+    if (busy) return
+    setBusy(true); setItemError('')
+    try {
+      const r = await api.setContsSkus([s.code], null, words)
+      if (!r.ok) { setItemError(r.error); return }
+      setWording(null)
+      await refresh()
+      setNotice({ tone: 'ok', text: `${s.code} is saved.` })
+    } catch {
+      setItemError('Not saved. Check the connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const pickedCount = allMatching ? page.total : picked.size
   async function bulk(patch: ContsPatch, what: string) {
     const ok = await save(() => api.setContsSkus(allMatching ? null : [...picked], allMatching ? filter : null, patch), n => `${plural(Number(n), 'SKU')} ${what}.`)
-    if (ok) { setPicked(new Set()); setAllMatching(false); setCategory('') }
+    if (ok) { setPicked(new Set()); setAllMatching(false) }
   }
 
   async function sync() {
@@ -274,13 +292,9 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
               <span className={c.footSpacer} />
               <button type="button" className={c.secondary} disabled={locked} onClick={() => void bulk({ on: true }, 'switched on')}>Turn on</button>
               <button type="button" className={c.secondary} disabled={locked} onClick={() => void bulk({ on: false }, 'switched off')}>Turn off</button>
-              <input className={c.bulkInput} list="ir-sku-categories" value={category} maxLength={60} placeholder="Category…" aria-label="Category for the picked SKUs" onChange={e => setCategory(e.target.value)} />
-              <button type="button" className={c.secondary} disabled={locked || !category.trim()} onClick={() => void bulk({ category: category.trim() }, `moved to ${category.trim()}`)}>Move</button>
-              <button type="button" className={c.secondary} disabled={locked} onClick={() => void bulk({ category: null }, 'back in the ERP’s category')}>ERP category</button>
               <button type="button" className={c.cellLink} onClick={() => { setPicked(new Set()); setAllMatching(false) }}>Clear</button>
             </div>
           ) : null}
-          <datalist id="ir-sku-categories">{overview.categories.map(x => <option key={x.key} value={x.key} />)}</datalist>
 
           <div className={c.tableCard} data-page="">
             <PageScrolledTable label="IR SKU Master table">
@@ -291,7 +305,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                       onChange={e => { setAllMatching(false); setPicked(e.target.checked ? new Set(page.rows.map(s => s.code)) : new Set()) }} /></th>
                     {['PHOTO', 'PRODUCT CODE', 'DESCRIPTION'].map(h => <th key={h} className={c.th}>{h}</th>)}
                     <th className={c.th} data-num="">SELLING PRICE (RM)</th>
-                    {['IR CATEGORY', 'GROUP', 'SUB-CATEGORY', 'MAIN SUPPLIER', 'MODEL', 'UNIT'].map(h => <th key={h} className={c.th}>{h}</th>)}
+                    {['GROUP', 'SUB-CATEGORY', 'MAIN SUPPLIER', 'MODEL', 'UNIT'].map(h => <th key={h} className={c.th}>{h}</th>)}
                     <th className={c.th} data-last="">ON QUOTE</th>
                   </tr>
                 </thead>
@@ -304,11 +318,10 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                         <Photo sku={s} canEdit={canEdit} disabled={locked} onPick={file => void photo(s, file)} />
                       </td>
                       <td className={`${c.td} ${c.bold}`}>{s.code}{!s.own ? null : !s.erp_sku ? <CellChip tone="removing">NO ERP SKU</CellChip> : s.erp_sku_ok ? <CellChip>SO: {s.erp_sku}</CellChip> : <CellChip tone="removing">{s.erp_sku} NOT ACTIVE</CellChip>}{s.gone ? <CellChip tone="removing">GONE FROM ERP</CellChip> : !s.active ? <CellChip>INACTIVE</CellChip> : null}
+                        {!s.own && canEdit ? <div className={c.ownRow}><button type="button" className={c.cellLink} aria-label={`Edit ${s.code}`} disabled={locked} onClick={() => { setItemError(''); setWording(s) }}>Edit</button></div> : null}
                         {s.own && canEdit ? <div className={c.ownRow}><button type="button" className={c.cellLink} aria-label={`Edit ${s.code}`} disabled={locked} onClick={() => { setItemError(''); setItem(s) }}>Edit</button><button type="button" className={c.cellLink} aria-label={`Delete ${s.code}`} disabled={locked} onClick={() => setDeleting(s)}>Delete</button></div> : null}</td>
-                      <td className={`${c.td} ${c.wrap} ${c.skuName}`} data-wrap="">{s.name}{s.description && s.description !== s.name ? <div className={c.sub}>{s.description}</div> : null}</td>
+                      <td className={`${c.td} ${c.wrap} ${c.skuName}`} data-wrap="">{s.name}{s.description && s.description !== s.name ? <div className={c.sub}>{s.description}</div> : null}{!s.own && s.own_name ? <div className={c.sub}>ERP name: {s.erp_name}</div> : null}</td>
                       <td className={c.td} data-num=""><Price sku={s} text={typed.get(s.code)?.text} disabled={locked} onType={text => typePrice(s, text)} /></td>
-                      <td className={c.td}><Typed key={`${s.code}:${s.category}`} value={s.category} own={s.own_category !== null} list="ir-sku-categories" label={`IR category of ${s.code}`} disabled={locked}
-                        reset="ERP category" onSave={v => one(s, { category: v || null }, v ? `${s.code} moved to ${v}.` : `${s.code} is back in the ERP’s category.`)} /></td>
                       <td className={c.td}>{s.erp_group || '—'}</td>
                       <td className={c.td}>{s.sub_category || '—'}</td>
                       <td className={`${c.td} ${c.wrap}`} data-wrap="">{s.main_supplier || '—'}</td>
@@ -337,8 +350,9 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
           <EditingButtons cancelLabel="Discard" onCancel={() => { setTyped(new Map()); setNotice(null) }} saveLabel="Check and save" onSave={review} changes={changes.length} saving={locked} pending={false} />
         </div>
       ) : null}
-      {item ? <OwnItemWindow key={item === 'new' ? 'new' : item.code} sku={item === 'new' ? null : item} categories={overview.categories.filter(x => x.groups?.includes('Price list')).map(x => x.key)}
+      {item ? <OwnItemWindow key={item === 'new' ? 'new' : item.code} sku={item === 'new' ? null : item} categories={overview.categories.filter(x => x.groups?.some(Boolean)).map(x => x.key)}
         busy={busy} error={itemError} onClose={() => setItem(null)} onSave={x => void saveItem(x)} /> : null}
+      {wording ? <SkuWordsWindow key={wording.code} sku={wording} busy={busy} error={itemError} onClose={() => setWording(null)} onSave={words => void saveWords(wording, words)} /> : null}
       <FloatingWindow open={deleting !== null} layer="combo" labelledBy={deleteId} onDismiss={() => { if (!busy) setDeleting(null) }}>
         {deleting ? (
           <>
@@ -417,28 +431,6 @@ function Price({ sku, text, disabled, onType }: { sku: ContsSku; text: string | 
       {disabled ? null : text !== undefined ? <button type="button" className={c.cellLink} aria-label={`${label}: undo`} onClick={() => onType(null)}>Undo</button>
         : sku.own_price !== null ? <button type="button" className={c.cellLink} aria-label={`${label}: ${reset.toLowerCase()}`} onClick={() => onType('')}>{reset}</button>
         : sku.erp_price !== null ? <span className={c.sub}>From the ERP</span> : null}
-    </span>
-  )
-}
-
-/** A cell typed in place: Enter or leaving it saves, Escape puts it back. `own` = IR's, not the ERP's: it can be given back. */
-function Typed({ value, own, list, label, disabled, reset, onSave }: {
-  value: string; own: boolean; list?: string; label: string; disabled: boolean; reset: string
-  onSave: (v: string) => Promise<boolean>
-}) {
-  const [text, setText] = useState(value)
-  const escaped = useRef(false)
-  async function commit() {
-    if (escaped.current) { escaped.current = false; return }
-    if (text.trim() === value) return
-    if (!(await onSave(text.trim()))) setText(value)
-  }
-  return (
-    <span className={c.typed}>
-      <input className={`${c.cellInput} ${c.textInput}`} value={text} list={list} maxLength={60} aria-label={label} disabled={disabled}
-        data-edited={own || undefined} onChange={e => setText(e.target.value)} onBlur={() => void commit()}
-        onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { escaped.current = true; setText(value); e.currentTarget.blur() } }} />
-      {own && !disabled ? <button type="button" className={c.cellLink} aria-label={`${label}: ${reset}`} onClick={() => void onSave('')}>{reset}</button> : null}
     </span>
   )
 }

@@ -10,19 +10,22 @@ import { MARKETING } from './marketing'
 
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/marketing/performance-server', () => ({
+  POSTS_TAGS: { now: 'now', past: 'past' }, waitsUntil: () => 0,
   readPosts: async () => ({
     posts: [
       { id: '1_2', channel: 'facebook', page: 'Carres', day: '2026-12-20', text: 'Raya is coming', kind: 'photo', photo: null, url: 'https://www.facebook.com/1/posts/2', views: 900, reach: null, likes: 40, comments: 3, shares: 2, saves: null },
       { id: '9', channel: 'instagram', page: '@carres', day: '2026-12-21', text: 'Reel', kind: 'reel', photo: null, url: 'https://www.instagram.com/reel/DAbc/', views: null, reach: null, likes: null, comments: null, shares: null, saves: null },
     ],
     refused: ['@carres · views, reach: (#10) Application does not have permission'],
+    gaps: [{ net: 'instagram', of: '@carres', from: '2026-12-01', to: '2026-12-25', what: ['views', 'reach'] }], asked: [{ net: 'facebook', of: 'Carres', at: Date.parse('2026-12-25T08:50:00Z'), late: true }], readAt: null,
   }),
 }))
 vi.mock('@/lib/marketing/ads-server', () => ({
   readAdsFeed: async (from: string, _today: string, to: string) => {
     const ad = (id: string, name: string, camp: string, as: string, days: number[][]) => ({ id, name, set: 's', camp, outlet: 'KJ', account: '7', as, goal: 'chat', kind: 'video', slides: 0, photo: null, on: true, since: null, url: null, days })
     return {
-      from, to, outlets: {}, accounts: { 7: 'Carres ads' }, sets: {}, sst: 0.08, refused: [],
+      from, to, outlets: { KJ: { name: 'Kelana Jaya' } }, accounts: { 7: 'Carres ads' }, sets: {}, sst: 0.08, refused: [],
+      gaps: [{ of: '7', outlet: 'KJ', from: '2026-12-25', to: '2026-12-25', what: [] }], late: [{ outlet: 'KJ', at: Date.parse('2026-12-24T08:50:00Z') }],
       camps: { r: { name: 'Raya', budget: null, on: true }, h: { name: 'Hiring', budget: null, on: true } },
       ads: [
         ad('a1', 'Raya video', 'r', 'lead', [[3, 100, 10, 8000, 50, 0], [4, 20.5, 2, 1000, 10, 0]]), ad('a2', 'Raya image', 'r', 'lead', [[3, 30, 0, 1000, 0, 0]]), ad('a3', 'Join us', 'h', 'out', [[5, 40, 4, 500, 5, 0]]),
@@ -31,12 +34,12 @@ vi.mock('@/lib/marketing/ads-server', () => ({
   },
 }))
 
-const outlets = vi.hoisted(() => ({ noOrders: null as string | null, unsaid: [] as { from: string; to: string }[] }))
+const outlets = vi.hoisted(() => ({ noOrders: null as string | null, unsaid: [] as { from: string; to: string }[], unspent: [] as { from: string; to: string }[], late: null as number | null }))
 vi.mock('@/lib/marketing/outlets-server', () => ({
   readOutlets: async (from: string, to: string, oneByOne: boolean) => {
     if (from !== '2026-11-01' || to !== '2026-12-25' || !oneByOne) throw new Error('the month before too, for what it is held against; one heavy read after the other')
     // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount]
-    const outlet = (id: string, name: string, brand: string, days: unknown[][], unsaid: unknown[] = []) => ({ id, name, brand: { code: id, name: brand }, also: [], days, unsaid })
+    const outlet = (id: string, name: string, brand: string, days: unknown[][], unsaid: unknown[] = []) => ({ id, name, brand: { code: id, name: brand }, also: [], days, unsaid, unspent: unsaid.length ? outlets.unspent : [], late: unsaid.length ? outlets.late : null })
     return {
       ok: true, goods: { own: null, carres: null }, noOrders: outlets.noOrders, readAt: null,
       outlets: [outlet('kj', 'Kelana Jaya', 'Carres', [['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0]]), outlet('pj', 'Petaling Jaya', '2990 Home', [['2026-12-05', 700, 700, 20, 20, 0, 2, 0, 2]], outlets.unsaid)],
@@ -150,7 +153,7 @@ const ANSWERS: Record<string, unknown> = {
   mkt_ideas_list: { ideas: [{ id: 'i1', title: 'Sofa in the rain', note: 'For Carres', link: 'https://www.tiktok.com/@x/video/1', sub: 'car', by: 'Ali', day: '2026-12-11' }], subs: [{ id: 'car', name: 'Carres' }] },
   mkt_contents_list: { contents: [{ id: 'c1', kind: 'video', no: 7, title: 'Raya film', sub: 'car', campaign: 'Raya', owner: 'ali', ownerName: 'Ali', brief: 'Family comes home', script: 'SCENE 1', stage: 'Ready to Launch', status: 'Winning', day: '2026-12-18', made: '2026-12-01', tasks: [{ id: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', status: 'active', cur: 1, stages: 2, stage: 'Final art' }] }], subs: [{ id: 'car', name: 'Carres' }] },
   mkt_lib_tree: {
-    today: '2026-12-25', subs: [{ ...carres, dot: 'rgb(206 38 84)', vision: 'Rest first', mission: '' }, { ...acme, dot: 'rgb(20 142 152)' }],
+    today: '2026-12-25', subs: [{ ...carres, dot: 'rgb(206 38 84)', vision: 'Rest first', mission: '' }, { ...acme, dot: 'rgb(20 142 152)', closed: true }],
     folders: [{ id: 'f1', sub: 'car', name: 'Brand', n: 1, last: '2026-12-01T01:00:00Z' }, { id: 'f2', sub: 'car', parent: 'f1', name: 'Footage', n: 1, last: '2026-12-10T01:00:00Z' }],
     shares: [{ kind: 'file', id: 'l1', code: CODE, expiry: 'never', expires: null }],
   },
@@ -165,7 +168,7 @@ const ANSWERS: Record<string, unknown> = {
   },
   mkt_ads_page: { today: '2026-12-25', link: true, project: { track: 'TSK-CAR-2612-009', title: 'Raya visual', sub: 'Carres' }, setup: { every: '2w', startsOn: '2026-11-23', figures: ['spend', 'cpl'], targets: { cpl: 20 }, ads: ['12345678'] },
     reports: [{ no: 1, from: '2026-11-23', until: '2026-12-06', values: { spend: 1000, cpl: 25 }, targets: { cpl: 20 }, note: 'Slow week', by: 'Mei', at: '2026-12-07T02:00:00Z' }] },
-  mkt_bill_book: { read: 1, today: '2026-12-25', now: '2026-12-01', from: '2026-07-01', to: '2027-12-01', cos: [{ id: 'car', code: 'CAR', name: 'Carres', group: true }, { id: 'acm', code: 'ACME', name: 'Acme', group: false }], goods: [], lines: [
+  mkt_bill_book: { read: 1, today: '2026-12-25', now: '2026-12-01', from: '2026-07-01', to: '2027-12-01', cos: [{ id: 'car', code: 'CAR', name: 'Carres', group: true }, { id: 'acm', code: 'ACME', name: 'Acme', group: false }], goods: [], own: [{ id: 't', co: 'car', month: '2026-12-01', no: 'HV-INV-202612-0044', total: '14166.05', is: 'sent' }], lines: [
     { id: 'l1', project: launch.trackId, co: 'acm', product: 'p', name: 'Launch pack', note: '', kind: 'one', first: '2026-12-01', last: '2026-12-01', over: 1, rev: 1, items: [], prices: [], tasks: [],
       months: [{ month: '2026-12-01', part: null, amount: 5000, is: 'sent', bill: { id: 'b', on: '2026-12-21', by: 'Mei', no: 'HV-INV-202612-0050', billed: '2026-12-22', paid: null } }] },
     { id: 'l2', project: null, co: 'acm', product: 'p2', name: 'Social', note: 'Raya', kind: 'recurring', first: '2026-11-01', last: null, over: 1, rev: 1, items: [], prices: [{ month: '2026-11-01', amount: 1200.5 }], tasks: [{ id: TASK, code: 'TSK-CAR-2612-009', name: 'Raya visual', done: false }],
@@ -173,7 +176,6 @@ const ANSWERS: Record<string, unknown> = {
     { id: 'l3', project: null, co: 'car', product: 'p2', name: 'Social', note: 'Dealers', kind: 'recurring', first: '2026-09-01', last: '2026-10-01', over: 1, rev: 2, items: [], prices: [{ month: '2026-09-01', amount: 900 }], tasks: [],
       months: ['09', '10'].map(m => ({ month: `2026-${m}-01`, part: 1, amount: 900, is: 'paid', bill: { id: `b${m}`, on: `2026-${m}-20`, by: 'Mei', no: `HV-INV-2026${m}-0009`, billed: `2026-${m}-28`, paid: `2026-${m}-30` } })) },
   ] },
-  mkt_bill_import_preview: { month: '2026-12-01', lines: [], typed: [{ id: 't', no: 'HV-INV-202612-0044', status: 'issued', total: '14166.05', party: 'Carres', code: 'CARRES', words: 'Marketing Service' }] },
   mkt_products: { products: [{ id: 'p', code: 'PRD-26001', name: 'Launch pack', kind: 'one', price: '5000', cost: '2000', status: 'active', version: 2, changed: false, live: 1, intake: 'mt', account: '5019', groups: [{ name: '', items: [{ name: '', qty: 2, workflow: 'w1' }] }] }], workflows: [{ id: 'w1', action: 'Image post', tname: 'Standard' }], minutes: [{ id: 'mt', name: 'Kickoff' }], accounts: [{ code: '5019', name: 'Design Income' }] },
   mkt_quote_book: { today: '2026-12-25', items: [{ id: 'q1', cat: 'Video', name: 'Reel', price: 800, cost: 200, days: 5, extra: { col: 'Instagram' } }, { id: 'q2', cat: 'Video', name: '' }], columns: [{ id: 'col', name: 'Platform', kind: 'text' }], clients: [{ id: 'car', code: 'CAR', name: 'Carres' }], people: [{ id: 'ali', name: 'Ali', full: 'ALI BIN ABU' }],
     quotes: [{ id: 'qt', no: 'QT-2612-001', sub: 'car', date: '2026-12-10', valid: 30, discount: 10, status: 'sent', lines: [{ key: 'k', kind: 'item', item: 'q1', name: 'Reel', cat: 'Video', list: 800, cost: 200, qty: 2 }], history: [{ seq: 1, kind: 'sent', rev: 3, at: '2026-12-10', total: 1440, snap: {} }] }] },
@@ -232,10 +234,11 @@ const db = {
   },
 } as unknown as SupabaseClient
 
-const TABS = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.tracking.view', 'mkt.pool.view']
+const PERF = ['mkt.perf_overview.view', 'mkt.perf_ads.view', 'mkt.perf_products.view', 'mkt.perf_social.view']
+const TABS = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', ...PERF, 'mkt.tracking.view', 'mkt.pool.view']
 const MANAGER = { id: 'u1', name: 'Mei', email: '', role: 'staff', is_active: true, created_at: '', updated_at: '', permissions: ['marketing', 'marketing_pool'], tabs: TABS,
   actions: Object.fromEntries(['marketing.view', 'marketing.create', 'marketing.edit', 'marketing.approve', 'marketing.manage', 'marketing_pool.view', 'marketing_pool.export'].map(a => [a, 'all'])) } as User
-const STAFF = { ...MANAGER, id: 'u2', name: 'Ali', permissions: ['marketing'], actions: { 'marketing.view': 'all', 'marketing.edit': 'all' }, tabs: TABS.slice(0, 3) } as User
+const STAFF = { ...MANAGER, id: 'u2', name: 'Ali', permissions: ['marketing'], actions: { 'marketing.view': 'all', 'marketing.edit': 'all' }, tabs: TABS.slice(0, 7) } as User
 
 async function ask(name: string, given: Record<string, unknown> = {}, user: User = MANAGER): Promise<Record<string, unknown>> {
   const tool = MARKETING.find(t => t.name === name)!
@@ -262,30 +265,41 @@ describe('whose Marketing tools they are', () => {
     expect(names({ ...STAFF, permissions: ['treasury'], actions: { 'treasury.view': 'all' } })).toEqual([])
   })
 
-  it('keeps what the ads cost to managers, and a client’s billing and WhatsApp too', async () => {
-    await expect(ask('marketing_performance', { show: 'ads' }, STAFF)).rejects.toThrow('managers only')
-    await expect(ask('marketing_performance', { show: 'outlets' }, STAFF)).rejects.toThrow('managers only')
+  // 27 Dec 2026, the user: "只要是 marketing 的人都可以看到完，除非我关掉".
+  it('answers Performance for everybody in Marketing, each page as its box stands', async () => {
+    const perf = (...off: string[]) => ({ ...STAFF, tabs: STAFF.tabs!.filter(t => !off.includes(t)) }) as User
+    expect(await ask('marketing_performance', { show: 'ads' }, STAFF)).toMatchObject({ totals: { spend: 150.5 } })
+    expect(await ask('marketing_performance', { show: 'outlets' }, STAFF)).toMatchObject({ all_outlets: { sales: 9000 }, salespeople: [{ name: 'Ana Lim' }] })
+    await expect(ask('marketing_performance', { show: 'ads' }, perf('mkt.perf_ads.view'))).rejects.toThrow('The ads are not open to this account. Of Performance it may ask for: posts, outlets.')
+    await expect(ask('marketing_performance', { show: 'outlets' }, perf('mkt.perf_overview.view'))).rejects.toThrow('The outlets are not open to this account')
+    await expect(ask('marketing_performance', {}, perf('mkt.perf_social.view'))).rejects.toThrow('The posts are not open to this account')
+    // As the AI Connector's own page hands them: a person's tabs less what was taken off.
+    const pages = (user: User) => user.tabs!.map(t => t.replace(/\.view$/, ''))
+    const offered = (user: User) => MARKETING.filter(t => opensFor(t, { pages: pages(user), user })).map(t => t.name)
+    expect(offered(STAFF)).toContain('marketing_performance')
+    expect(offered(perf(...PERF))).not.toContain('marketing_performance')
+  })
+
+  it('keeps a client’s billing and WhatsApp to managers', async () => {
     expect(await ask('marketing_subsidiary', { subsidiary: 'Acme' })).toMatchObject({ pic: [{ name: 'Kelvin Tan', whatsapp: '0123456789' }], billing_details: ['Acme Sdn Bhd', '03-1234567'] })
     const staff = await ask('marketing_subsidiary', { subsidiary: 'Acme' }, STAFF)
     expect(staff.pic).toEqual([{ name: 'Kelvin Tan' }])
     expect(staff).not.toHaveProperty('billing_details')
   })
 
-  it('shows Finance’s typed invoices to whoever reads Finance’s Invoices, and says so to the rest', async () => {
-    const finance = { ...MANAGER, permissions: [...MANAGER.permissions, 'billing'], tabs: [...TABS, 'fin.invoice.view'] } as User
-    const { PAGE_TABS } = await import('@/lib/page-tabs')
-    finance.tabs = [...TABS, `${PAGE_TABS['/statements'][0]}.view`]
-    expect(await ask('marketing_billing', {}, finance)).toMatchObject({ invoices_typed_by_finance: { total: 14166.05, invoices: [{ invoice: 'HV-INV-202612-0044', party: 'Carres', amount: 14166.05 }] } })
-    const without = await ask('marketing_billing')
-    expect(without).not.toHaveProperty('invoices_typed_by_finance')
-    expect(without.note).toContain('Finance')
+  // The user, 27 Dec: "同公司同月已有 invoice 就显示" — as his page has it, for every manager; "leave it first": in no total.
+  it('says what Finance invoiced by hand beside the bill, and counts it nowhere', async () => {
+    expect(await ask('marketing_billing')).toMatchObject({ total: 6200.5, billed: 5000, invoices_by_finance: { total: 14166.05, invoices: [{ invoice: 'HV-INV-202612-0044', company: 'Carres', amount: 14166.05, state: 'Billed' }] } })
+    expect(await ask('marketing_billing', { subsidiary: 'Carres' })).toMatchObject({ total: 0, invoices_by_finance: { total: 14166.05 } })
+    for (const other of [{ subsidiary: 'Acme' }, { month: '2026-11' }]) expect(await ask('marketing_billing', other)).not.toHaveProperty('invoices_by_finance')
+    expect((await ask('marketing_billing', { month: '2023-01' })).note).toContain('Billing goes back to 2026-07')
   })
 })
 
 describe('tasks and dates', () => {
   it('lists what runs by its own page’s reckoning, and one person’s as anybody reads it', async () => {
     expect(await ask('marketing_tasks')).toMatchObject({ counts: { running: 3, late: 1, waiting_for_approval: 2 }, rows: [
-      { track_id: 'TSK-CAR-2612-009', status: 'Needs your approval', doing_it: 'ALI BIN ABU', due: '2026-12-22', days_late: 3 }, { track_id: 'MKT-ACME-2612-001-D01-S1', subtask_of: 'Image post 1/2' }, { track_id: 'MKT-ACME-2612-001-D01', stage: 'Stage 1/1 · Design' }] })
+      { track_id: 'TSK-CAR-2612-009', status: 'Needs your approval', doing_it: 'Ali Bin Abu', due: '2026-12-22', days_late: 3 }, { track_id: 'MKT-ACME-2612-001-D01-S1', subtask_of: 'Image post 1/2' }, { track_id: 'MKT-ACME-2612-001-D01', stage: 'Stage 1/1 · Design' }] })
     // Ali has the design in hand; the art he handed in waits for Mei, by name and not "you".
     expect((await ask('marketing_tasks', { person: 'ali' })).rows).toMatchObject([{ track_id: 'MKT-ACME-2612-001-D01', status: 'In progress' }])
     expect((await ask('marketing_tasks', { person: 'Ali', show: 'waiting_on_others' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2612-009', status: 'Waiting for Mei' }])
@@ -296,11 +310,11 @@ describe('tasks and dates', () => {
   it('tells finished tasks by who opened them', async () => {
     expect((await ask('marketing_tasks', { show: 'done' })).rows).toHaveLength(2)
     expect((await ask('marketing_tasks', { show: 'done', person: 'me' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2611-001', finished: '2026-11-20' }])
-    expect((await ask('marketing_tasks', { show: 'done', person: 'Ali' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2611-002', opened_by: 'ALI BIN ABU' }])
+    expect((await ask('marketing_tasks', { show: 'done', person: 'Ali' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2611-002', opened_by: 'Ali Bin Abu' }])
   })
 
   it('names who or what it could not tell apart, and never guesses', async () => {
-    await expect(ask('marketing_tasks', { person: 'Siti' })).rejects.toThrow('There is no person on Marketing\'s team Siti. It is one of: TAN MEI LING, ALI BIN ABU.')
+    await expect(ask('marketing_tasks', { person: 'Siti' })).rejects.toThrow('There is no person on Marketing\'s team Siti. It is one of: Tan Mei Ling, Ali Bin Abu.')
     await expect(ask('marketing_projects', { subsidiary: 'c' })).rejects.toThrow('Which subsidiary or client is c: Carres, Acme?')
     expect(await ask('marketing_projects', { subsidiary: 'Carres Sdn Bhd' })).toMatchObject({ subsidiary: 'Carres', counts: { open: 1, late: 1 } })
   })
@@ -309,9 +323,9 @@ describe('tasks and dates', () => {
     const all = await ask('marketing_calendar')
     expect(all.rows).toMatchObject([
       { day: '2026-12-07', kind: 'Report day', status: 'Published' }, { day: '2026-12-10', what: 'Stage 1 · Draft', status: 'Completed' }, { day: '2026-12-21', what: 'Report #2 · 7 – 20 Dec', status: 'Overdue' },
-      { day: '2026-12-22', what: 'Stage 2 · Final art', status: 'Overdue', who: 'ALI BIN ABU' }, { day: '2026-12-26', kind: 'Post day', status: 'In production' },
-      { day: '2026-12-28', task: 'Thumbnail', what: 'Sub-task of Image post 1/2', kind: 'Sub-task', who: 'TAN MEI LING', status: 'Waiting for approval', track_id: 'MKT-ACME-2612-001-D01-S1', subsidiary: 'Acme' },
-      { day: '2026-12-29', task: 'Kickoff', what: 'Next meeting', kind: 'Meeting minutes', who: 'TAN MEI LING', track_id: 'MIN-2612-001', subsidiary: 'Acme' }, { day: '2026-12-31', status: 'Due' }])
+      { day: '2026-12-22', what: 'Stage 2 · Final art', status: 'Overdue', who: 'Ali Bin Abu' }, { day: '2026-12-26', kind: 'Post day', status: 'In production' },
+      { day: '2026-12-28', task: 'Thumbnail', what: 'Sub-task of Image post 1/2', kind: 'Sub-task', who: 'Tan Mei Ling', status: 'Waiting for approval', track_id: 'MKT-ACME-2612-001-D01-S1', subsidiary: 'Acme' },
+      { day: '2026-12-29', task: 'Kickoff', what: 'Next meeting', kind: 'Meeting minutes', who: 'Tan Mei Ling', track_id: 'MIN-2612-001', subsidiary: 'Acme' }, { day: '2026-12-31', status: 'Due' }])
     expect(all).toMatchObject({
       counts: { dates: 8, done: 2, overdue: 2 }, public_holidays: [{ day: '2026-12-25', name: 'Christmas Day' }], key_dates: [{ day: '2026-12-30', name: 'Acme’s birthday', subsidiary: 'Acme' }],
       campaigns: [{ id: 'CMP-ACME-2612-001', campaign: '12.12 Sale', from: '2026-12-10', until: '2026-12-13' }, { id: 'CMP-CAR-2612-001', subsidiary: 'Carres' }], open_in_portal: expect.stringContaining('view=days'),
@@ -332,37 +346,34 @@ describe('tasks and dates', () => {
     expect(posts.rows).toMatchObject([{ task: 'Raya visual', what: 'Post day · In production' }])
     expect(posts).not.toHaveProperty('campaigns')
     expect((await ask('marketing_calendar', { person: 'me', open_only: true })).rows).toMatchObject([{ task: 'Raya visual', kind: 'Report day' }, { task: 'Thumbnail' }, { task: 'Kickoff' }])
-    expect(await ask('marketing_month')).toMatchObject({ needs_attention: [{ track_id: 'TSK-CAR-2612-009', late: true }], workload: { people_with_work: 1, by_person: [{ person: 'ALI BIN ABU', days: 6 }] } })
+    expect(await ask('marketing_month')).toMatchObject({ needs_attention: [{ track_id: 'TSK-CAR-2612-009', late: true }], workload: { people_with_work: 1, by_person: [{ person: 'Ali Bin Abu', days: 6 }] } })
   })
 
   it('says how full each person is, and what is late, for the team and the manager', async () => {
     // What waits for somebody's yes is in nobody's hands: Ali has the design, Mei nothing — anybody in Marketing may ask.
-    expect((await ask('marketing_team', {}, STAFF)).people).toMatchObject([{ person: 'ALI BIN ABU', in_hand: 1, tasks: [{ track_id: 'MKT-ACME-2612-001-D01', state: 'On the way', due: '2026-12-31' }] }, { person: 'TAN MEI LING', in_hand: 0 }])
+    expect((await ask('marketing_team', {}, STAFF)).people).toMatchObject([{ person: 'Ali Bin Abu', in_hand: 1, tasks: [{ track_id: 'MKT-ACME-2612-001-D01', state: 'On the way', due: '2026-12-31' }] }, { person: 'Tan Mei Ling', in_hand: 0 }])
     const all = await ask('marketing_tracking', { state: 'overdue' })
     expect(all).toMatchObject({
       figures_over: { from: '2026-12-08', to: '2026-12-25' }, compared_with: null, counts: { overdue: 1, at_risk: 0, on_track: 1, waiting_for_approval: 1 },
       team: { productivity_percent: 36, days_of_work_finished: 9, working_days: 25, answers_take_hours: 3.5 },
-      by_person: [{ person: 'ALI BIN ABU', productivity_percent: 75, leave_days_taken_off: 1, stages_finished: 5, on_time_percent: 75, handed_in_by_the_due_date: '3 of 4', came_too_late_to_count: 1, first_time_ok_percent: 75, jobs_in_hand: 2, next_free: '30 Dec' },
-        { person: 'TAN MEI LING', role: 'Marketing manager', productivity_percent: 0, stages_finished: 0, on_time_percent: 0, handed_in_by_the_due_date: '0 of 1' }],
-      rows: [{ track_id: 'TSK-CAR-2612-009', doing_it: 'ALI BIN ABU', waits_for: 'TAN MEI LING', state: 'Overdue', why: 'Was due 22 Dec', due: '2026-12-22' }],
+      by_person: [{ person: 'Ali Bin Abu', productivity_percent: 75, leave_days_taken_off: 1, stages_finished: 5, on_time_percent: 75, handed_in_by_the_due_date: '3 of 4', first_time_ok_percent: 75, jobs_in_hand: 2, next_free: '30 Dec' },
+        { person: 'Tan Mei Ling', role: 'Marketing manager', productivity_percent: 0, stages_finished: 0, on_time_percent: 0, handed_in_by_the_due_date: '0 of 1' }],
+      rows: [{ track_id: 'TSK-CAR-2612-009', doing_it: 'Ali Bin Abu', waits_for: 'Tan Mei Ling', state: 'Overdue', why: 'Waiting for Mei’s yes, due 22 Dec', due: '2026-12-22', days_late: 3 }],
     })
     expect(all.rows).toHaveLength(1)
-    expect((all.rows as object[])[0]).not.toHaveProperty('late_when_it_came_to_them')
     // One company's is a share of the time; a week has no percentage; one person's jobs are theirs.
-    expect((await ask('marketing_tracking', { subsidiary: 'Carres' })).by_person).toMatchObject([{ person: 'ALI BIN ABU', share_of_time_percent: 25 }, { person: 'TAN MEI LING', share_of_time_percent: 0 }])
+    expect((await ask('marketing_tracking', { subsidiary: 'Carres' })).by_person).toMatchObject([{ person: 'Ali Bin Abu', share_of_time_percent: 25 }, { person: 'Tan Mei Ling', share_of_time_percent: 0 }])
     const week = await ask('marketing_tracking', { period: 'last_7_days', person: 'Ali' })
-    expect(week).toMatchObject({ person: 'ALI BIN ABU', figures_over: { from: '2026-12-19', to: '2026-12-25' }, by_person: [{ days_of_work_finished: 9 }], open_in_portal: 'https://portal.test/marketing/tracking?days=2026-12-19%7E2026-12-25&who=ali' })
+    expect(week).toMatchObject({ person: 'Ali Bin Abu', figures_over: { from: '2026-12-19', to: '2026-12-25' }, by_person: [{ days_of_work_finished: 9 }], open_in_portal: 'https://portal.test/marketing/tracking?days=2026-12-19%7E2026-12-25&who=ali' })
     expect((week.by_person as object[])[0]).not.toHaveProperty('productivity_percent')
     expect(week.rows).toHaveLength(2)
     const usual = ANSWERS.mkt_tracking as (a: object) => { jobs: object[] }
-    // Passed on after its day: overdue, and not by him (2026-12-27).
-    ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, jobs: r.jobs.map(j => ({ ...j, lane: 'todo', waits: [], since: null, given: '2026-12-24', came: '2026-12-24T02:00:00Z' })) } }
-    expect((await ask('marketing_tracking', { state: 'overdue' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2612-009', doing_it: 'ALI BIN ABU', state: 'Overdue', why: 'Was due 22 Dec, given 24 Dec', late_when_it_came_to_them: true }])
-    // Handed in before it was his: it was not late when it came.
-    ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, jobs: r.jobs.map(j => ({ ...j, idle: true })) } }
-    const [idle] = (await ask('marketing_tracking', { state: 'overdue' })).rows as object[]
-    expect(idle).toMatchObject({ why: 'Was due 22 Dec', handed_in_before_it_was_theirs: true })
-    expect(idle).not.toHaveProperty('late_when_it_came_to_them')
+    // Passed on after its day: he has his own to do it, and the plan is behind (2026-12-27).
+    ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, jobs: r.jobs.map((j, i) => (i ? j : { ...j, lane: 'todo', waits: [], since: null, due: '2026-12-29', planned: '2026-12-22', left: 2, came: '2026-12-24T02:00:00Z' })) } }
+    expect(await ask('marketing_tracking', { state: 'overdue' })).toMatchObject({ counts: { overdue: 0, at_risk: 1 }, rows: [] })
+    const [behind] = (await ask('marketing_tracking', { state: 'at_risk' })).rows as object[]
+    expect(behind).toMatchObject({ track_id: 'TSK-CAR-2612-009', doing_it: 'Ali Bin Abu', state: 'At risk', why: '3 days behind the plan', due: '2026-12-29', planned_for: '2026-12-22', days_behind_the_plan: 3 })
+    expect(behind).not.toHaveProperty('days_late')
     // Waited for: a client's PIC is said to be one, somebody who left the team is not.
     ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, others: { zul: 'ZUL' }, jobs: r.jobs.map((j, i) => ({ ...j, lane: 'ok', waits: [i ? 'pic' : 'zul'], pic: 'KELVIN TAN', since: '2026-12-24T02:00:00Z' })) } }
     const waiting = (await ask('marketing_tracking')).rows as { waits_for: string }[]
@@ -370,16 +381,64 @@ describe('tasks and dates', () => {
     expect(waiting.map(j => j.waits_for)).toEqual(['Zul', 'Kelvin Tan (PIC)'])
     expect(await ask('marketing_handover', { person: 'Siti' })).toMatchObject({ places: 1, stands_in: [{ where: 'In Siti’s hands now', places: [{ what: 'Raya visual — Stage 2 Final art', late: true }] }] })
   })
+
+  it('a due date is one’s own: what came late has its own, the plan’s beside it and how far that is behind', async () => {
+    const usual = ANSWERS.mkt_board as { stages: { project: string }[]; subtasks: object[] }
+    const page = ANSWERS.mkt_project as (a: object) => { stages: object[] }
+    // Ali's Design was planned for the 22nd and came to him on the 24th, with four working days of its own; Mei's Thumbnail came back late.
+    ANSWERS.mkt_board = { ...usual, stages: usual.stages.map(s => (s.project === 'd1' ? { ...s, dueOn: '2026-12-22', dayOn: '2026-12-31' } : s)), subtasks: usual.subtasks.map(t => ({ ...t, status: 'revising', dueOn: '2026-12-23', dayOn: '2026-12-28' })) }
+    ANSWERS.mkt_project = (a: object) => { const p = page(a); return { ...p, stages: p.stages.map((s, i) => (i === 1 ? { ...s, status: 'accepted', submittedAt: null, dayOn: '2026-12-29' } : s)) } }
+    const mine = { track_id: 'MKT-ACME-2612-001-D01', due: '2026-12-31', planned_for: '2026-12-22', days_behind_the_plan: 3 }
+    const [tasks, team, my, on, one] = [
+      await ask('marketing_tasks', { search: 'image post' }), await ask('marketing_team', { person: 'Ali' }), await ask('my_marketing_space'),
+      await ask('marketing_calendar', { person: 'me', open_only: true }), await ask('marketing_project', { project: 'raya visual' }),
+    ]
+    ANSWERS.mkt_board = usual
+    ANSWERS.mkt_project = page
+    for (const rows of [tasks.rows, (team.people as { tasks: object[] }[])[0].tasks]) {
+      const [row] = (rows as { track_id: string }[]).filter(r => r.track_id === mine.track_id)
+      expect(row).toMatchObject(mine)
+      expect(row).not.toHaveProperty('days_late')
+    }
+    expect(JSON.stringify(my)).toContain('"due":"2026-12-28","planned_for":"2026-12-23","days_behind_the_plan":2')
+    expect((on.rows as { task: string; day: string }[]).filter(r => r.task === 'Thumbnail')).toMatchObject([{ day: '2026-12-28' }])
+    expect(one).toMatchObject({ days_behind_the_plan: 3, stages: [{ stage: 1 }, { stage: 2, due: '2026-12-29', planned_for: '2026-12-22', days_behind_the_plan: 3 }] })
+    expect([one, (one.stages as object[])[1]].map(x => 'days_late' in x)).toEqual([false, false])
+  })
+
+  it('somebody who has left: what is still theirs says so, and nobody is told to give them more (2026-12-27)', async () => {
+    const [usual, page, track] = [ANSWERS.mkt_board as { team: { id: string }[] }, ANSWERS.mkt_project as (a: object) => { team: { id: string }[] }, ANSWERS.mkt_tracking as (a: object) => { people: { id: string }[] }]
+    const goes = <T extends { id: string }>(all: T[]) => ({ team: all.filter(x => x.id !== 'ali'), gone: all.filter(x => x.id === 'ali').map(x => ({ ...x, left: '2026-12-18' })) })
+    ANSWERS.mkt_board = { ...usual, ...goes(usual.team) }
+    ANSWERS.mkt_project = (a: object) => { const p = page(a); return { ...p, ...goes(p.team) } }
+    ANSWERS.mkt_tracking = (a: object) => { const r = track(a); return { ...r, people: r.people.map(x => (x.id === 'ali' ? { ...x, login: false, left: '2026-12-18' } : x)), left: { ali: '2026-12-18' }, began: { ali: '2026-10-01' } } }
+    // By name, too (the review of #1384, 10).
+    const his = [await ask('marketing_tasks', { person: 'Ali' }), await ask('marketing_team', { person: 'Ali' }), await ask('marketing_calendar', { person: 'Ali' }), await ask('marketing_projects', { person: 'Ali' })]
+    const [team, dash, one, task] = [await ask('marketing_team'), await ask('marketing_tracking'), await ask('marketing_tracking', { person: 'Mei' }), await ask('marketing_project', { project: 'raya visual' })]
+    ANSWERS.mkt_board = usual
+    ANSWERS.mkt_project = page
+    ANSWERS.mkt_tracking = track
+    expect(his.map(x => x.person ?? (x.people as { person: string }[])[0].person)).toEqual(Array(4).fill('Ali Bin Abu'))
+    expect(his[1].people).toMatchObject([{ has_left: '2026-12-18', in_hand: 1 }])
+    expect(team.people).toMatchObject([{ person: 'Ali Bin Abu', has_left: '2026-12-18', in_hand: 1 }, { person: 'Tan Mei Ling', in_hand: 0 }])
+    expect(dash.by_person).toMatchObject([{ person: 'Ali Bin Abu', has_left: '2026-12-18', productivity_percent: 75, jobs_in_hand: 2 }, { person: 'Tan Mei Ling' }])
+    expect((dash.by_person as object[])[0]).not.toHaveProperty('next_free')
+    expect(dash.rows).toMatchObject([{ doing_it: 'Ali Bin Abu (left 2026-12-18)', waits_for: 'Tan Mei Ling' }, { doing_it: 'Ali Bin Abu (left 2026-12-18)', state: 'At risk', why: 'Ali left 18 Dec' }])
+    // Whoever has finished nothing yet has no percentages, and is in nobody's average: the team's is Ali's.
+    expect(dash).toMatchObject({ team: { productivity_percent: 75, working_days: 12 }, by_person: [{}, { person: 'Tan Mei Ling', nothing_finished_yet: true, jobs_in_hand: 0 }] })
+    expect((one.by_person as object[])[0]).not.toHaveProperty('productivity_percent')
+    expect(task.stages).toMatchObject([{ doing_it: 'Ali Bin Abu', state: 'Done' }, { doing_it: 'Ali Bin Abu (left 2026-12-18)' }])
+  })
 })
 
 describe('one project', () => {
   it('tells a task stage by stage: who, when, what was filled in, and what happened without the daily reminders', async () => {
     const one = await ask('marketing_project', { project: 'raya visual', whole_log: true })
     expect(one).toMatchObject({
-      track_id: 'TSK-CAR-2612-009', kind: 'Quick task · Ads', subsidiary: 'Carres', status: 'Waiting for approval', days_late: 3, now_with: 'Mei', owner: 'TAN MEI LING', what_to_do: 'A3 and A4', free_space: '[done] Ask for the logo',
+      track_id: 'TSK-CAR-2612-009', kind: 'Quick task · Ads', subsidiary: 'Carres', status: 'Waiting for approval', days_late: 3, now_with: 'Mei', owner: 'Tan Mei Ling', what_to_do: 'A3 and A4', free_space: '[done] Ask for the logo',
       stages: [
         { stage: 1, name: 'Draft', state: 'Done', finished: '2026-12-09 11:00', notes: 'Blue version', links: ['Mood board (Dropbox)'],
-          answers: [{ field: 'Key visual', answer: 'kv.png, Google Drive' }, { field: 'Sizes', answer: [{ Size: 'A3', By: 'ALI BIN ABU' }] }, { field: 'Checked', answer: 'Yes' }, { field: 'Paid post', answer: 'No' }, { field: 'Where', answer: 'Showroom, LRT' }] },
+          answers: [{ field: 'Key visual', answer: 'kv.png, Google Drive' }, { field: 'Sizes', answer: [{ Size: 'A3', By: 'Ali Bin Abu' }] }, { field: 'Checked', answer: 'Yes' }, { field: 'Paid post', answer: 'No' }, { field: 'Where', answer: 'Showroom, LRT' }] },
         { stage: 2, state: 'Waiting for approval', approval: 'Mei', days_late: 3, version: 2 },
       ],
       subtasks: [{ track_id: 'TSK-CAR-2612-009-S1', subtask: 'Thumbnail', stage: 'Final art', due: '2026-12-20', status: 'Delivered, waiting for its review', delivered: ['thumb.png'] }],
@@ -388,12 +447,12 @@ describe('one project', () => {
     })
     // A sub-task's own ID opens its task.
     expect(await ask('marketing_project', { project: 'tsk-car-2612-009-s1' })).toMatchObject({ track_id: 'TSK-CAR-2612-009' })
-    expect(await ask('marketing_project', { project: 'RCR-CAR-2612-001-R02' })).toMatchObject({ kind: 'Run 2 of a recurring task · Ads', repeats: { rule: 'Every week on Monday', runs_in_all: 2, runs: [{ run: 1, status: 'Done' }, { run: 2, opens: '2026-12-14' }] } })
+    expect(await ask('marketing_project', { project: 'RCR-CAR-2612-001-R02' })).toMatchObject({ kind: 'Run 2 of a recurring task · Ads', repeats: { rule: 'Opens every week on Monday', runs_in_all: 2, runs: [{ run: 1, status: 'Done' }, { run: 2, opens: '2026-12-14' }] } })
   })
 
   it('tells a product project: its product, the PIC’s answer, its deliverables, its amount, its minutes in full', async () => {
-    const minutes = { title: 'Kickoff', attended: ['TAN MEI LING', 'ALI BIN ABU'], signed_by: ['TAN MEI LING'], meeting_notes: 'Before Raya', written: [
-      { field: 'Meeting date', answer: '2026-12-02' }, { field: 'Decisions', answer: 'Go with blue' }, { field: 'Action items', answer: [{ What: 'Book the venue', Who: 'ALI BIN ABU' }] }, { field: 'Campaign period', answer: '2026-12-24 to 2026-12-30' }] }
+    const minutes = { title: 'Kickoff', attended: ['Tan Mei Ling', 'Ali Bin Abu'], signed_by: ['Tan Mei Ling'], meeting_notes: 'Before Raya', written: [
+      { field: 'Meeting date', answer: '2026-12-02' }, { field: 'Decisions', answer: 'Go with blue' }, { field: 'Action items', answer: [{ What: 'Book the venue', Who: 'Ali Bin Abu' }] }, { field: 'Campaign period', answer: '2026-12-24 to 2026-12-30' }] }
     expect(await ask('marketing_project', { project: 'mkt-acme-2612-001' })).toMatchObject({
       status: 'In progress', pic: 'Kelvin Tan', product: { name: 'Launch pack', sold: 'Once' }, pic_answer: { answer: 'Approved', by: 'Kelvin Tan' }, deliverables_done: '1 of 2', billing: { amount: 5000 }, minutes: [minutes],
       deliverables: [{ status: 'Stage 1 of 1 · Design · Ali', due: '2026-12-31' }, { status: 'Done' }],
@@ -474,6 +533,8 @@ describe('what is kept', () => {
     expect((await ask('marketing_library', { show: 'not_read_yet' })).rows).toMatchObject([{ file: 'Raya footage' }])
     expect((await ask('marketing_library', { folder: 'Footage' })).rows).toMatchObject([{ file: 'Raya footage' }])
     expect((await ask('marketing_library', { show: 'companies', subsidiary: 'Carres' })).rows).toMatchObject([{ company: 'Carres', vision: 'Rest first', folders: ['Brand'], files: 2 }])
+    // One nothing new is for says so; of the others nothing is said.
+    expect((await ask('marketing_library', { show: 'companies' })).rows.map((r: Record<string, unknown>) => r.not_offered_for_new_work ?? null)).toEqual([null, true])
     await expect(ask('marketing_library', { folder: 'Nowhere' })).rejects.toThrow()
   })
 
@@ -491,11 +552,11 @@ describe('what is kept', () => {
 
   it('leaves what Meta would not say out, with Meta’s own words for it', async () => {
     const posts = await ask('marketing_performance')
-    expect(posts).toMatchObject({ not_read_from_meta: ['@carres · views, reach: (#10) Application does not have permission'], totals: { posts: 2, views: 900, likes: 40, engagement: 45 }, by_page: [{ page: 'Carres' }, { page: '@carres' }] })
+    expect(posts).toMatchObject({ not_read_from_meta: ['@carres · views, reach: (#10) Application does not have permission'], totals: { posts: 2, views: 900, likes: 40, engagement: 45, without: ['Instagram of Carres, views, reach: 1 – 25 Dec'], as_meta_last_gave_them: ['Facebook of Carres: 2026-12-25 16:50'] }, by_page: [{ page: 'Carres' }, { page: '@carres' }] })
     expect((posts.rows as object[])[0]).not.toHaveProperty('views')
     // As the page: a campaign that is not the outlet's money is listed, and in no total.
     expect(await ask('marketing_performance', { show: 'ads' })).toMatchObject({
-      totals: { ads: 2, spend: 150.5, inquiries: 12, cost_per_inquiry: 12.54 },
+      totals: { ads: 2, spend: 150.5, inquiries: 12, cost_per_inquiry: 12.54, without: ['The ads of Kelana Jaya: 25 Dec'], as_meta_last_gave_them: ['The ads of Kelana Jaya: 2026-12-24 16:50'] },
       by_campaign: [{ campaign: 'Raya', counts_as: 'Lead Gen', spend: 150.5, inquiries: 12 }, { campaign: 'Hiring', counts_as: 'Excluded', spend: 40 }],
       rows: [{ ad: 'Raya video', spend: 120.5, cost_per_inquiry: 10.04, type: 'Video' }, { ad: 'Join us' }, { ad: 'Raya image' }],
     })
@@ -525,7 +586,22 @@ describe('what is kept', () => {
         all_outlets: { ad_spend: 1000, inquiries: 15, cost_per_inquiry: 18 },
       })
       expect((got.rows as object[])[1]).not.toHaveProperty('inquiries')
+      // The month before is whole: held against it, a rate of Kelana Jaya's alone would read as a rise or a fall.
+      expect(got.days_before).toMatchObject({ ad_spend: 200, visits: 4 })
+      for (const key of ['inquiries', 'cost_per_inquiry', 'visits_of_inquiries_pct']) expect(got.days_before).not.toHaveProperty(key)
     } finally { Object.assign(outlets, { noOrders: null, unsaid: [] }) }
+  })
+  // 27 Dec 2026, Meta busy: a rise or a fall against days that had it would be its silence.
+  it('names the days nobody has the ad spend of, says from when the rest is, and leaves out of the days before what cannot be held against them', async () => {
+    const day = { from: '2026-12-25', to: '2026-12-25' }
+    Object.assign(outlets, { unsaid: [day], unspent: [day], late: Date.parse('2026-12-24T08:50:00Z') })
+    try {
+      const got = await ask('marketing_performance', { show: 'outlets' })
+      expect(got).toMatchObject({ ad_spend_not_known: ['Petaling Jaya: 25 Dec'], inquiries_nobody_counted: ['Petaling Jaya: 25 Dec'], ad_figures_as_meta_last_gave_them: ['Petaling Jaya: 2026-12-24 16:50'], all_outlets: { ad_spend: 1000 }, days_before: { sales: 4000 } })
+      for (const key of ['ad_spend', 'roas', 'inquiries', 'cost_per_inquiry', 'cost_per_order']) expect(got.days_before).not.toHaveProperty(key)
+      // Kelana Jaya's are whole: they are held against each other.
+      expect((got.rows as { days_before: object }[])[0].days_before).toMatchObject({ ad_spend: 200, inquiries: 20 })
+    } finally { Object.assign(outlets, { unsaid: [], unspent: [], late: null }) }
   })
 
   it('answers the person’s own space', async () => {
@@ -627,9 +703,9 @@ describe('the manager’s money and templates', () => {
   it('reads the templates at the version running, not the draft', async () => {
     expect(await ask('marketing_builders')).toMatchObject({ option_lists: { Locations: ['Showroom', 'LRT'] }, rows: [
       // One name since 2026-12-27: its category's, where the template's own says nothing.
-      { workflow: 'Image post', working_days: 4, draft_not_published: '2 stages', warnings: ['Longer than product promise (4 > 3 days)'], stages: [{ name: 'Design', group: 'Design', approval: 'TAN MEI LING & PIC' }] },
+      { workflow: 'Image post', working_days: 4, draft_not_published: '2 stages', warnings: ['Longer than product promise (4 > 3 days)'], stages: [{ name: 'Design', group: 'Design', approval: 'Tan Mei Ling & PIC' }] },
       { minutes_template: 'Kickoff', in_use: true, approved_by: 'PIC', sections: [{ section: 'Decisions', kind: 'Text', hidden_from_the_pic: true }, { section: 'Action items', kind: 'Table', columns: ['What', 'Who'] }, { section: 'Campaign period' }, { section: 'Signatures' }] },
-      { minutes_template: 'Weekly', version: 2, always_there: ['TAN MEI LING'], draft_not_saved: true, sections: [{ section: 'Discussion', has_to_be_filled_in: true }, { section: 'Decisions' }, { section: 'Action items' }, { section: 'Photos', kind: 'Photo' }] }] })
+      { minutes_template: 'Weekly', version: 2, always_there: ['Tan Mei Ling'], draft_not_saved: true, sections: [{ section: 'Discussion', has_to_be_filled_in: true }, { section: 'Decisions' }, { section: 'Action items' }, { section: 'Photos', kind: 'Photo' }] }] })
   })
 
   it('gives the pool’s own Profit & Loss, account by account and month by month, with the page and its files', async () => {

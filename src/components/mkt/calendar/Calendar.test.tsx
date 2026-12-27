@@ -68,7 +68,7 @@ const withRow = (p: CalendarProps, kind: 'task' | 'camp', key: string, name: str
 const withTask = (p: CalendarProps, key: string, who: string, due: string): CalendarProps => {
   const id = sampleStaff(who) ?? ''
   const next = withRow(p, 'task', key, 'Raya poster')
-  return { ...next, work: { ...p.work, jobs: [...p.work.jobs, { key, runs: true, late: 0, hands: [id], steps: [{ idx: 0, name: 'Design', who: id, due, done: null, at: 'now', yes: [], asks: [], sign: 'ring', move: null, pass: true }] }] } }
+  return { ...next, work: { ...p.work, jobs: [...p.work.jobs, { key, runs: true, late: 0, hands: [id], steps: [{ idx: 0, name: 'Design', who: id, due, done: null, at: 'now', yes: [], asks: [], plan: null, sign: 'ring', move: null, pass: true }] }] } }
 }
 const withRuns = (p: CalendarProps, key: string, who: string, days: string[]): CalendarProps => {
   const id = sampleStaff(who) ?? ''

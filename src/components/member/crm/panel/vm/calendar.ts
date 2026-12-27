@@ -31,7 +31,7 @@ export function calendarVM(ctx: PanelCtx) {
     const s = SS[a.v.state === "booked" && isPast(a) ? "mark" : (a.v.state as "attended" | "no_show" | "booked")];
     return { status: s[0], sBg: s[1], sFg: s[2] };
   };
-  const view = ui.cView, segv = (k: "list" | "grid", label: string) => ({ label, pick: () => patch({ cView: k }), bg: view === k ? "var(--crm-rust)" : "transparent", fg: view === k ? "#fff" : "var(--crm-muted)", w: view === k ? 500 : 400, sh: "none" });
+  const view = ui.cView, segv = (k: "list" | "grid", label: string) => ({ label, pick: () => patch({ cView: k }), bg: view === k ? "var(--crm-rust)" : "transparent", fg: view === k ? "var(--crm-on)" : "var(--crm-muted)", w: view === k ? 500 : 400, sh: "none" });
   const sel = ui.cDay, shown = view === "grid" && sel != null ? list.filter(a => day0(a.at) === sel) : list;
   const item = (a: typeof all[number], k: number) => ({ name: a.name, who: nameOf(a.who), room: a.room, time: tm(a.at), tc: a.seat.c, rule: k ? "1px solid var(--crm-rule)" : "0", ...statusOf(a),
     // rev 1011 §5.1: a visit opens Customer info first (Open chat there), as RS rev 1010 §3.
@@ -66,13 +66,13 @@ export function calendarVM(ctx: PanelCtx) {
     onCal: ui.tab === "calendar" && !ui.lead, stop,
     cRangeLabel: `${list.length} visits · ${up} upcoming`, cRangeBtn: `${f(rg.a)} – ${f(rg.b)}`,
     cTeams: [["all", "All", ""], ...(ctx.directors.length ? [["hod", "Director", "var(--crm-brown)"]] : []), ...ctx.teams.map(t => [t.id, t.name.replace(/^Team /, ""), t.c])].map(([k, label, dot]) => ({ label, dot,
-      pick: () => patch({ cTeam: k, cPerson: "" }), on: ts === k, bg: ts === k ? "var(--crm-rust)" : "var(--crm-field)", fg: ts === k ? "#fff" : "var(--crm-ink)", bd: ts === k ? "var(--crm-rust)" : "var(--crm-field)" })),
+      pick: () => patch({ cTeam: k, cPerson: "" }), on: ts === k, bg: ts === k ? "var(--crm-rust)" : "var(--crm-field)", fg: ts === k ? "var(--crm-on)" : "var(--crm-ink)", bd: ts === k ? "var(--crm-rust)" : "var(--crm-field)" })),
     cPersonLabel: pp ? nameOf(pp) : "Everyone",
     cpIsOpen: ui.cpSheet, cpOpen: () => patch({ cpSheet: true }), cpClose: () => patch({ cpSheet: false }), cpGroups: groups,
     cpSub: ts === "all" ? "All teams" : seatName(ts), cpAll: { bg: pp ? "transparent" : "var(--crm-sel)", sub: `${persons} people`, pick: () => patch({ cPerson: "", cpSheet: false }) },
     cViews: [segv("grid", "Month"), segv("list", "List")], cIsGrid: view === "grid",
     // Leads (was Visits) · Upcoming · Showed up open their lists; Show-up % does not (rev 1011).
-    cStats: ([["Visits", list.length, "#fff"], ["Upcoming", up, "var(--crm-peach)"], ["Showed up", came, "#fff"], ["Show-up", showRateOnce(list.map(a => a.v), now), "#fff"]] as const).map(([label, v, fg]) => ({ label, v, fg,
+    cStats: ([["Visits", list.length, "var(--crm-on)"], ["Upcoming", up, "var(--crm-peach)"], ["Showed up", came, "var(--crm-on)"], ["Show-up", showRateOnce(list.map(a => a.v), now), "var(--crm-on)"]] as const).map(([label, v, fg]) => ({ label, v, fg,
       // Visits shows them as the List; Upcoming and Showed up open their lists; Show-up % opens nothing.
       open: label === "Show-up" ? undefined : label === "Visits" ? () => patch({ cView: "list", cDay: null }) : () => patch({ cLs: label === "Upcoming" ? "up" as const : "came" as const }),
       cur: label === "Show-up" ? "default" : "pointer", deco: label === "Show-up" ? "none" : "underline dotted rgba(255,255,255,.5)" })),
@@ -86,7 +86,7 @@ export function calendarVM(ctx: PanelCtx) {
     cCells: Array.from({ length: rows * 7 }, (_, k) => {
       const d = new Date(gm[0], gm[1], 1 - lead0 + k), t = d.getTime(), on = t === sel, isT = t === T, inRg = t >= rg.a && t <= rg.b;
       return { n: d.getDate(), dots: list.filter(a => day0(a.at) === t).slice(0, 4).map(a => ({ c: a.seat.c })), edge: k % 7 ? "1px solid var(--crm-rule-soft)" : "0", bg: on ? "var(--crm-tint-attention)" : "transparent", op: inRg ? 1 : 0.4,
-        dotBg: isT ? "var(--crm-rust)" : "transparent", fg: isT ? "#fff" : d.getMonth() === gm[1] ? "var(--crm-ink)" : "var(--crm-faint-2)", w: on || isT ? 700 : 500, pick: () => set(u => ({ ...u, cDay: u.cDay === t ? null : t })) };
+        dotBg: isT ? "var(--crm-rust)" : "transparent", fg: isT ? "var(--crm-on)" : d.getMonth() === gm[1] ? "var(--crm-ink)" : "var(--crm-faint-2)", w: on || isT ? 700 : 500, pick: () => set(u => ({ ...u, cDay: u.cDay === t ? null : t })) };
     }),
     cDayTitle: sel != null ? gb(sel, { weekday: "long", day: "numeric", month: "long" }) : `All visits · ${rg.a === rg.b ? f(rg.a) : `${f(rg.a)} – ${f(rg.b)}`}`,
     cShowAll: sel != null, cAll: () => patch({ cDay: null }),
@@ -109,13 +109,13 @@ export function calendarVM(ctx: PanelCtx) {
     ...base,
     crTitle: gb(c1, { month: "long", year: "numeric" }),
     crPrev: () => setS({ cm: [cm[1] ? cm[0] : cm[0] - 1, (cm[1] + 11) % 12] }), crNext: () => setS({ cm: [cm[1] === 11 ? cm[0] + 1 : cm[0], (cm[1] + 1) % 12] }),
-    crPresets: P.map(([label, a, b]) => { const on = lo === a && hi === b; return { label, bd: on ? "var(--crm-ink)" : "var(--crm-rule)", bg: on ? "var(--crm-ink)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", pick: () => patch({ cRange: { a, b }, crSheet: null, cGM: null, cDay: null }) }; }),
+    crPresets: P.map(([label, a, b]) => { const on = lo === a && hi === b; return { label, bd: on ? "var(--crm-ink)" : "var(--crm-rule)", bg: on ? "var(--crm-ink)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", pick: () => patch({ cRange: { a, b }, crSheet: null, cGM: null, cDay: null }) }; }),
     crCells: Array.from({ length: rr * 7 }, (_, k) => {
       const d = new Date(cm[0], cm[1], 1 - l0 + k), t = d.getTime(), inn = t >= lo && t <= hi, end = t === lo || t === hi, col = k % 7;
-      return { n: d.getDate(), band: inn && lo !== hi ? "var(--crm-tint-attention)" : "transparent",
+      return { n: d.getDate(), band: inn && lo !== hi ? "var(--crm-pick-tint)" : "transparent",
         bandR: !inn || lo === hi ? "0" : t === lo || col === 0 ? (t === hi || col === 6 ? "20px" : "20px 0 0 20px") : t === hi || col === 6 ? "0 20px 20px 0" : "0",
-        bg: end ? "var(--crm-rust)" : t === T ? "#fff" : "transparent", sh: end ? "0 3px 8px rgba(189,74,25,.30)" : t === T ? "inset 0 0 0 1.5px var(--crm-rust)" : "none",
-        fg: end ? "#fff" : d.getMonth() === cm[1] ? "var(--crm-ink)" : "var(--crm-faint-2)", w: end || t === T ? 700 : 500,
+        bg: end ? "var(--crm-rust)" : t === T ? "var(--crm-card)" : "transparent", sh: end ? "0 3px 8px rgba(189,74,25,.30)" : t === T ? "inset 0 0 0 1.5px var(--crm-rust)" : "none",
+        fg: end ? "var(--crm-on)" : d.getMonth() === cm[1] ? "var(--crm-ink)" : "var(--crm-faint-2)", w: end || t === T ? 700 : 500,
         pick: () => setS(sh.step === 1 ? { b: t, step: 0 } : { a: t, b: t, step: 1 }) };
     }),
     crFrom: f(lo), crTo: sh.step === 1 ? "Pick end" : f(hi), crToBd: sh.step === 1 ? "var(--crm-rust)" : "var(--crm-rule)",

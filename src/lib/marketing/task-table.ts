@@ -4,10 +4,11 @@
 // for somebody else. Who is on what is my-space.ts's reckoning (plateColumns); this adds the owner's side. Pure.
 
 import { indexBoard, runsStages, waitsNow, type MktBoard, type MktProject, type MktStage, type MktSubtask } from './board'
-import { lateDays, PIC_ID } from './flow'
+import { calledName } from './called'
+import { PIC_ID } from './flow'
 import { groupTone, toneBg } from './groups'
 import { plateColumns, type PlateColumn } from './my-space'
-import { stageLane, standOf, subtaskStand, type Stand } from './stand'
+import { heldTo, stageLane, standOf, subtaskStand, type Stand } from './stand'
 
 export type TaskView = 'mine' | 'assigned' | 'pending'
 export type TaskSort = 'project' | 'status' | 'title' | 'due' | 'assignee'
@@ -24,8 +25,11 @@ export interface TaskRow {
   status: string
   tone: 'progress' | 'draft' | 'waiting' | 'red' | 'done'
   due: string | null
-  /** Whole days past due, 0 when on time. */
+  /** Whole days late by whoever has it, 0 when on time. */
   late: number
+  /** The plan's day, where whoever has it is held to a later one of their own; how many days it is over. */
+  plan: string | null
+  behind: number
   /** Whoever does it — never its approver (the status names who it waits for); null: nobody yet. */
   assignee: { name: string; bg: string } | null
 }
@@ -55,15 +59,16 @@ function rowMaker(board: MktBoard, now: Date) {
   }
   const stageRow = (p: MktProject, s: MktStage): TaskRow => {
     const waits = s.status === 'review' ? waitsNow(s) : []
+    const stand = standOf({ lane: stageLane(s), due: heldTo(s), plan: s.dueOn, came: s.enteredAt }, now)
     const names = waits.map(id => (id === PIC_ID ? (p.pic ? `${p.pic} (PIC)` : 'PIC') : first(id))).join(', ')
     const [status, tone]: [string, TaskRow['tone']] =
       s.status === 'changes' ? ['Changes requested', 'red']
         : waits.includes(me) ? ['Needs your approval', 'waiting']
           : s.status === 'review' ? [`Waiting for ${names || 'approval'}`, 'waiting']
-            : !s.owner ? ['Not started', 'draft'] : notYet(standOf({ lane: stageLane(s), due: s.dueOn, came: s.enteredAt }, now)) ?? ['In progress', 'progress']
+            : !s.owner ? ['Not started', 'draft'] : notYet(stand) ?? ['In progress', 'progress']
     return {
       ...base(p), key: `${p.id}:${s.idx}`, title: p.title, detail: `Stage ${s.idx + 1}/${ix.stagesOf(p.id).length} · ${s.name}`,
-      status, tone, due: s.dueOn, late: lateDays(s.dueOn, now), assignee: who(s.owner),
+      status, tone, due: heldTo(s), late: stand.late, plan: stand.plan, behind: stand.behind, assignee: who(s.owner),
     }
   }
   const subRow = (p: MktProject, t: MktSubtask): TaskRow => {
@@ -73,7 +78,7 @@ function rowMaker(board: MktBoard, now: Date) {
       t.status === 'ready' ? [owner === me ? 'Needs your review' : `Waiting for ${first(owner)}`, 'waiting']
         : t.status === 'revising' ? ['Revising', 'red'] : notYet(stand) ?? ['In progress', 'progress']
     return {
-      ...base(p), trackId: t.code || p.trackId, key: `sub:${t.id}`, title: t.title, detail: p.title, status, tone, due: t.dueOn, late: stand.late, assignee: who(t.assignee),
+      ...base(p), trackId: t.code || p.trackId, key: `sub:${t.id}`, title: t.title, detail: p.title, status, tone, due: heldTo(t), late: stand.late, plan: stand.plan, behind: stand.behind, assignee: who(t.assignee),
     }
   }
   return { stageNow, stageRow, subRow }
@@ -132,11 +137,11 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '')
 export function doneFromRow(v: unknown): DoneRow[] {
   return (Array.isArray(v) ? v : []).filter(isObj).filter(r => str(r.id) && str(r.trackId)).map(r => {
     const parts = (Array.isArray(r.parts) ? r.parts : []).filter((x): x is string => typeof x === 'string')
-    const who = str(r.who)
+    const who = calledName(str(r.who))
     return {
       key: str(r.id), trackId: str(r.trackId), project: str(r.sub) || '—', emoji: str(r.emoji) || '🏢', title: str(r.title),
       detail: parts.join(', ') || str(r.trackId), status: r.closed === true ? 'Done' : 'My part done', tone: r.closed === true ? 'done' : 'progress',
-      due: str(r.day).slice(0, 10) || null, late: 0, mine: r.mine === true,
+      due: str(r.day).slice(0, 10) || null, late: 0, plan: null, behind: 0, mine: r.mine === true,
       assignee: who ? { name: who, bg: toneBg(groupTone(str(r.whoTitle) || null)) } : null,
     }
   })

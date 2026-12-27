@@ -20,7 +20,7 @@ import { sampleTalk, sampleTalkCounts } from '@/test/mkt-sample-talk'
 
 const actions = vi.hoisted(() => ({
   acceptMktStage: vi.fn(), startMktStage: vi.fn(), submitMktStage: vi.fn(), takeMktSubtask: vi.fn(), deliverMktSubtask: vi.fn(), changeMktSubtask: vi.fn(), removeMktSubtask: vi.fn(),
-  nudgeMkt: vi.fn(), deleteMktProject: vi.fn(), restoreMktProject: vi.fn(),
+  nudgeMkt: vi.fn(), deleteMktProject: vi.fn(), restoreMktProject: vi.fn(), pressMktFor: vi.fn(),
 }))
 vi.mock('@/lib/marketing/actions', () => actions)
 const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn() }))
@@ -34,7 +34,7 @@ vi.mock('../campaign/open-new', () => made)
 const madeMin = vi.hoisted(() => ({ openNewMinutes: vi.fn() }))
 vi.mock('../minutes/open-new', () => madeMin)
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => router }))
+vi.mock('next/navigation', async () => (await import('@/test/mkt-address')).navigation(router))
 const talk = vi.hoisted(() => ({ writeMktTalk: vi.fn() }))
 vi.mock('@/lib/marketing/talk-actions', () => talk)
 const db = vi.hoisted(() => ({ rpc: vi.fn() }))
@@ -121,6 +121,26 @@ describe('by status', () => {
     await press(button('Review', 'Measure the 6 m booth wall'))
     expect(router.push).toHaveBeenLastCalledWith('/marketing/projects/TSK-HC-2612-021-S1')
     expect(Object.values(actions).every(f => !f.mock.calls.length)).toBe(true)
+  })
+})
+
+// Loo, 27 Dec 2026: "他自己的 stage 其实已经过时了，所以他自己要加急去 cover 前面的人" — beside one's own day, the plan's.
+describe('late is one’s own', () => {
+  const of = board.projects.find(p => p.trackId === 'TSK-HC-2612-021') as (typeof board.projects)[number]
+  const line = (dueOn: string, dayOn: string) => {
+    const at = { ...board, stages: board.stages.map(s => (s.project === of.id && s.idx === of.cur ? { ...s, dueOn, dayOn } : s)) }
+    const { unmount } = draw({ tasks: spaceTasks(at, spaceWorkFromRow(sampleSpaceWork('Rachel')) as SpaceWork, { me: R, manage: true, own: true }, SAMPLE_NOW) })
+    const due = card(BACKDROP).querySelector('time') as HTMLElement
+    const plan = card(BACKDROP).querySelector('small')
+    const seen = [due.textContent, due.dataset.tone, plan?.textContent, plan?.title, plan ? 'over' in plan.dataset : null]
+    unmount()
+    return seen
+  }
+  it('came late: the card says its own day, and the plan’s in amber once that is over; red only past its own', () => {
+    expect(line('2026-12-22', '2026-12-29')).toEqual(['29 Dec', undefined, 'Plan 22 Dec', '2 days behind the plan', true])
+    expect(line('2026-12-24', '2026-12-29')).toEqual(['29 Dec', undefined, 'Plan 24 Dec', 'Still in time for the plan', false])
+    expect(line('2026-12-21', '2026-12-23')).toEqual(['1 day late', 'late', 'Plan 21 Dec', '3 days behind the plan', true])
+    expect(line('2026-12-29', '2026-12-29').slice(2)).toEqual([undefined, undefined, null])
   })
 })
 
@@ -372,7 +392,7 @@ describe('the right click', () => {
   })
 
   // As on the Work List (note 10): drawn at once, said with its Undo, taken back where it is refused.
-  it('links it to a campaign, its own company’s first, or to a new one', async () => {
+  it('links it to a campaign of its own company, or to a new one', async () => {
     draw()
     const open = async () => {
       fireEvent.contextMenu(card(BANNER))
@@ -380,7 +400,9 @@ describe('the right click', () => {
       return screen.getByRole('menu', { name: 'Link a campaign' })
     }
     const camp = CAMPS.find(c => c.co.code === '2990' && !c.tasks.includes('TSK-2990-2612-009')) as (typeof CAMPS)[number]
-    await press(within(await open()).getByRole('menuitemcheckbox', { name: new RegExp(camp.name) }))
+    // 2026-12-27 — the user's own test, point 14: no other company's.
+    expect(within(await open()).getAllByRole('menuitemcheckbox').map(x => x.querySelector('span')?.textContent).sort()).toEqual(CAMPS.filter(c => c.co.code === '2990').map(c => c.name).sort())
+    await press(within(screen.getByRole('menu', { name: 'Link a campaign' })).getByRole('menuitemcheckbox', { name: new RegExp(camp.name) }))
     expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith(camp.id, 'task', 'TSK-2990-2612-009', true)
     expect(screen.getByRole('status')).toHaveTextContent(`Linked to ${camp.name}`)
     await press(screen.getByRole('button', { name: 'Undo' }))
@@ -606,6 +628,112 @@ describe('whose space', () => {
     expect(screen.getAllByRole('option')[0]).toHaveTextContent('Lim')
     await choose(/Lim/)
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/marketing?who=boss')
+  })
+})
+
+// 2026-12-27 — Loo: "Manager 和 assistant manager 可以跳去同事的 workspace（My Space）看 … 在那里可以帮同事 Accept task，也可以帮他们按其他的 action"; "画面上
+// 清楚写着现在是在帮谁按，避免按错人". What the database lets through: tests/member-sql/validate-marketing-help.mjs.
+describe('a manager works for a colleague', () => {
+  const A = id('Aina')
+  const theirs = (over: Partial<SpaceProps> = {}, who = 'Aina') => ({ who: id(who), tasks: tasksOf(who, { manage: true, me: 'Rachel' }), approveFor: true, ...over })
+  const band = () => document.querySelector('[data-mv-help]')?.textContent ?? null
+  const address = () => window.location.pathname + window.location.search
+  const acts = (lane: string) => [...document.querySelectorAll<HTMLElement>(`[data-lane="${lane}"] article`)].map(c => [...c.querySelectorAll('button')].map(b => b.textContent).at(-1) ?? c.querySelector('[class*="why"]')?.textContent)
+  beforeEach(() => window.history.replaceState(null, '', `/marketing?who=${A}`))
+  afterEach(() => window.history.replaceState(null, '', '/marketing'))
+
+  it('she looks: no button, and why; then she says so — a band, the address, and each button says for whom', async () => {
+    draw(theirs())
+    const looked = [...document.querySelectorAll('article')].filter(c => ['new', 'todo', 'way', 'ok'].includes(c.closest<HTMLElement>('[data-lane]')?.dataset.lane ?? ''))
+    expect(looked.length).toBeGreaterThan(0)
+    expect(looked.map(c => c.querySelectorAll('button').length)).toEqual(looked.map(() => 0))
+    expect(looked.every(c => /Aina/.test(c.querySelector('[class*="why"]')?.textContent ?? ''))).toBe(true)
+    expect(band()).toBeNull()
+    await press(screen.getAllByRole('button', { name: 'Work for Aina' })[0])
+    expect([band(), address(), screen.queryAllByRole('button', { name: 'Work for Aina' })]).toEqual(['AYou are working for AinaStop', `/marketing?who=${A}&for=${A}`, []])
+    expect(['new', 'todo', 'way', 'ok'].flatMap(acts).every(x => / for Aina$/.test(x ?? ''))).toBe(true)
+    // Its cards open on her behalf too.
+    expect([...document.querySelectorAll('[data-row] a, a[data-row]')].every(a => a.getAttribute('href')?.endsWith(`?for=${A}`))).toBe(true)
+    await press(screen.getByRole('button', { name: 'Stop' }))
+    expect([band(), address(), document.querySelector('[data-row] a')?.getAttribute('href')?.includes('for=')]).toEqual([null, `/marketing?who=${A}`, false])
+  })
+
+  it('her steps, from a card, a right click and a drag’s list, go through the one door — never as one’s own', async () => {
+    window.history.replaceState(null, '', `/marketing?who=${id('Mei')}&for=${id('Mei')}`)
+    const mine = tasksOf('Rachel', { me: 'Rachel' }).find(t => t.row.name === TAGS)!
+    // Two of Rachel's as they would stand with Mei: one to accept, one ready to go on, and a sub-task.
+    const with_ = (t: SpaceTask, over: Partial<SpaceTask> = {}) => ({ ...t, stages: t.stages.map((s, i) => (i === t.at ? { ...s, who: id('Mei') } : s)), ...over })
+    const ready = with_(RACHEL.find(t => t.row.name === BANNER)!)
+    const part = with_({ ...mine, row: { ...mine.row, key: 'x-1', code: 'X-S1', part: 'sub-1', name: 'Cut the card' }, over: 'Fair', at: 0, stages: [{ name: 'Delivery', who: id('Mei'), due: null, doneAt: null, yes: [] }, { name: 'Review', who: R, due: null, doneAt: null, yes: [], review: true }] })
+    draw({ who: id('Mei'), tasks: [with_(mine), ready, part], approveFor: true })
+    await press(button('Accept for Mei', TAGS))
+    expect(actions.pressMktFor).toHaveBeenLastCalledWith(id('Mei'), { step: 'accept', project: 'TSK-2990-2612-008', at: meant(2) })
+    expect(laneOf(TAGS)).toBe('Pending')
+    await wait()
+    await press(button('Pass to Aina for Mei', BANNER))
+    expect(actions.pressMktFor).toHaveBeenLastCalledWith(id('Mei'), { step: 'submit', project: ready.row.task, at: { stage: ready.row.idx, ver: ready.ver, level: ready.level }, pick: null })
+    fireEvent.contextMenu(card('Cut the card'))
+    expect(list()).toEqual(expect.arrayContaining(['Accept for Mei', 'Start for Mei']))
+    await press(screen.getByRole('menuitem', { name: 'Start for Mei' }))
+    expect(actions.pressMktFor).toHaveBeenLastCalledWith(id('Mei'), { step: 'sub_start', project: mine.row.task, subtask: 'sub-1' })
+    expect(laneOf('Cut the card')).toBe('On the way')
+    expect([actions.acceptMktStage, actions.startMktStage, actions.submitMktStage, actions.takeMktSubtask].map(f => f.mock.calls.length)).toEqual([0, 0, 0, 0])
+  })
+
+  it('refused — it is somebody else’s by now: the card goes back, and it is said', async () => {
+    window.history.replaceState(null, '', `/marketing?who=${R}&for=${R}`)
+    actions.pressMktFor.mockResolvedValue({ ok: false, reason: 'It is Siti’s now. Look at it again.' })
+    // The shared login, on nobody's record, for Rachel.
+    draw({ viewer: { id: '', edit: true, manage: true }, approveFor: true })
+    await press(button('Accept for Rachel', TAGS))
+    expect([laneOf(TAGS), screen.getAllByRole('status').at(-1)?.textContent]).toEqual(['Assigned', 'It is Siti’s now. Look at it again.'])
+  })
+
+  it('a yes for somebody is there only where it may be given; what waits for others says for whom', () => {
+    window.history.replaceState(null, '', `/marketing?who=${R}&for=${R}`)
+    const { unmount } = draw({ viewer: { id: '', edit: true, manage: true }, approveFor: false })
+    // A sub-task's review is no approver's.
+    expect(acts('ok')).toEqual(['With Rachel to approve', 'With Rachel to approve', 'Review for Rachel'])
+    expect(acts('wait')).toContain('With Hafiz')
+    unmount()
+    draw({ viewer: { id: '', edit: true, manage: true }, approveFor: true })
+    expect(acts('ok')).toEqual(['Review for Rachel', 'Review for Rachel', 'Review for Rachel'])
+  })
+
+  it('another month stays in the same hands; another person is only looked at', async () => {
+    window.history.replaceState(null, '', `/marketing?who=${A}&for=${A}`)
+    draw(theirs({ read: { from: '2026-12-01', to: '2026-12-31' } }))
+    await press(screen.getAllByRole('button', { name: /^January 2027/ })[0])
+    expect(router.push).toHaveBeenLastCalledWith(`/marketing?who=${A}&month=2027-01&for=${A}`)
+    await press(screen.getByRole('button', { name: 'Whose space: Aina' }))
+    await press(screen.getByRole('option', { name: /Siti/ }))
+    expect(router.push).toHaveBeenLastCalledWith(`/marketing?who=${id('Siti')}`)
+  })
+
+  it('nobody but a manager, and never in one’s own: the address opens nothing', () => {
+    window.history.replaceState(null, '', `/marketing?who=${R}&for=${R}`)
+    const { unmount } = draw()
+    expect([band(), button('Accept', TAGS)]).toEqual([null, expect.anything()])
+    unmount()
+    window.history.replaceState(null, '', `/marketing?who=${A}&for=${A}`)
+    for (const viewer of [{ id: R, edit: true, manage: false }, { id: R, edit: false, manage: false }]) {
+      const page = draw(theirs({ viewer, as: null }))
+      expect([band(), screen.queryAllByRole('button', { name: 'Work for Aina' }), document.querySelectorAll('[data-lane="new"] article button').length]).toEqual([null, [], 0])
+      page.unmount()
+    }
+  })
+
+  it('without a login: said so, and worked for like anybody else; seen as somebody, the page says as whom', async () => {
+    const none = mates.map(m => (m.id === R ? { ...m, login: false } : m))
+    window.history.replaceState(null, '', `/marketing?who=${R}`)
+    const { unmount } = draw({ viewer: { id: '', edit: true, manage: true }, mates: none, approveFor: true })
+    expect(acts('new')).toEqual(['Rachel has no login', 'Rachel has no login'])
+    await press(screen.getAllByRole('button', { name: 'Work for Rachel' })[0])
+    expect(acts('new')).toEqual(['Accept for Rachel', 'Accept for Rachel'])
+    unmount()
+    window.history.replaceState(null, '', '/marketing')
+    draw({ viewer: { id: R, edit: false, manage: false }, as: 'Rachel' })
+    expect([acts('new'), acts('wait').includes('Viewing as Rachel')]).toEqual([['Viewing as Rachel', 'Viewing as Rachel'], false])
   })
 })
 

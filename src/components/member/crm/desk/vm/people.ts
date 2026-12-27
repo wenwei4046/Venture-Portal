@@ -93,7 +93,7 @@ export function peopleVM(ctx: DeskCtx) {
   const sel = (k: string) => { const open = ui.ppOpen === k, cur = F[k] || null;
     const base = rows0.filter(d => Object.entries(F).every(([k2, v]) => k2 === k || !v || !KEYS[k2] || d[k2] === v));
     const put = (val: string | null) => set(u => ({ ...u, ppF: { ...u.ppF, [k]: val }, ppOpen: null, ppPg: 0 }));
-    return { label: KEYS[k][0], value: cur || "Any", open, bd: open || cur ? "var(--crm-rust)" : "var(--crm-line)", bg: cur ? "var(--crm-sel)" : "#fff",
+    return { label: KEYS[k][0], value: cur || "Any", open, bd: open || cur ? "var(--crm-rust)" : "var(--crm-line)", bg: cur ? "var(--crm-sel)" : "var(--crm-card)",
       toggle: () => patch({ ppOpen: open ? null : k }), close: () => patch({ ppOpen: null }),
       opts: [{ v: "Any", n: base.length, on: !cur, pick: () => put(null) }, ...KEYS[k][1].map(v => ({ v, n: base.filter(d => d[k] === v).length, on: cur === v, pick: () => put(v) }))]
         .map(o => ({ ...o, bg: o.on ? "var(--crm-sel)" : "transparent", w: o.on ? 650 : 500, chk: o.on ? "var(--crm-rust)" : "transparent" })) }; };
@@ -147,7 +147,7 @@ export function peopleVM(ctx: DeskCtx) {
         return { pill: false, plain: true, v, bg: "transparent", fg: raw ? "var(--crm-ink)" : "var(--crm-faint)" }; }),
       // A row opens the customer in the side panel when the page is wide enough to show it (the owner, 2026-10-15: "右邊的
       // 畫面有點空" → 1); else, as before, the chat in Inbox with Customer info beside it.
-      on: ui.ppSel === d.id, rowBg: ui.ppSel === d.id ? "var(--crm-sel)" : "#fff",
+      on: ui.ppSel === d.id, rowBg: ui.ppSel === d.id ? "var(--crm-sel)" : "var(--crm-card)",
       open: () => patch({ ppSel: ui.ppSel === d.id && ui.rail ? null : d.id, rail: true }),
       openChat: () => patch({ tab: "inbox", ibListW: null, ibInfoW: null, ibCpW: null, ibCp: null, pane: "docked", kind: "chat", chat: d.id, fromTeam: false, inbF: "All", whoSel: [] }) })),
     ppEmpty: !rows.length, ppHas: rows.length > 0,

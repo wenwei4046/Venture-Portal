@@ -75,6 +75,7 @@ export default function MktNotices({ memos, onMemo, onRead, onClose }: {
             <Link
               key={n.id}
               href={noticeHref(n)}
+              prefetch={false}
               data-opt=""
               title={n.talk?.page || undefined}
               className={`${s.note}${n.read ? '' : ` ${s.fresh}`}`}

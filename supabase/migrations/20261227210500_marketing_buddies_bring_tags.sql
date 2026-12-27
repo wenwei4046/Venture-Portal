@@ -5,7 +5,8 @@
 --   1. WHOSE BUDDY COMES. He: "所有 tag 到谁的话，tag 的人跟被 tag 的人，他们的宠物都要能够跳出来讲 … 或者在他的 notification 那边会累积
 --      下来". What a buddy brings is what stands unread in one's bell, so read on one computer it is read on all of them:
 --        a line of the bell says whose hands it came from (data.by, their People record, and data.who, their name): a comment,
---        one's name in the team's chat, one's turn, an approval, changes, a sub-task, a nudge — never what the clock says
+--        one's name in the team's chat, one's turn, an approval, changes, a sub-task, a nudge — never what the clock says. A manager
+--        pressed for a colleague (mig 20261228001000, before this one): it is that colleague's — unless it comes to themselves
 --        mkt_buddy_calls()        the caller's own: the thirty newest unread of the last fourteen days, each with whose it is and that
 --                                 person's own buddy. A comment while its conversation is open and its page is there; work while it
 --                                 waits — a turn not accepted, an approval not given —, and of one piece of work the newest line
@@ -30,9 +31,9 @@
 --
 -- Every function that was there starts from PRODUCTION's body (read 2026-12-27, md5(prosrc)):
 --   a statement or two swapped (pg_temp.swap_check — production's own, whitespace-blind, exactly once):
---     mkt_notify             01808022e53282b826bc78d655b4311b
---     mkt_subtask_tell       c1430b3f7a117e3aef4cfe619d662107
---     mkt_subtask_nudge      6aa9c6f9aee9f6d295ad71ec8307af69
+--     mkt_notify             481c94a509904e8fbcb197ecb0a270ac
+--     mkt_subtask_tell       3d04e791c23145e9cd3ee1c7294857ee
+--     mkt_subtask_nudge      6ed5faad71fb3edd2b62bd5ad015f45d
 --     mkt_task_create        3b52bdb0dcc6e462e6d0a38b1af3d250
 --     mkt_chat_read          54ad10ac9cb9533197a430c21736e50d
 --     mkt_talk_tell          fdb859b6565beb5401f702adef86644d
@@ -76,12 +77,14 @@ $fn$;
 SELECT pg_temp.swap_check('public.mkt_notify(uuid,uuid,text,text,text)',
   $old$'track', (SELECT p.track_id FROM public.mkt_projects p WHERE p.id = p_project))$old$,
   $new$'track', (SELECT p.track_id FROM public.mkt_projects p WHERE p.id = p_project))
-         -- Whose hands it came from: their buddy brings it (mkt_buddy_calls).
+         -- Whose hands it came from: their buddy brings it (mkt_buddy_calls). Pressed for the very colleague it comes to, whoever pressed.
          || CASE WHEN p_type IN ('open', 'review', 'changes', 'nudge') AND auth.uid() IS NOT NULL
-                 THEN jsonb_build_object('by', public.mkt_me_staff(), 'who', public.mkt_actor()) ELSE '{}'::jsonb END$new$);
+                 THEN jsonb_build_object('by', CASE WHEN public.mkt_me_staff() = p_staff THEN public.mkt_me_own() ELSE public.mkt_me_staff() END, 'who', public.mkt_actor())
+                 ELSE '{}'::jsonb END$new$);
 SELECT pg_temp.swap_check('public.mkt_subtask_tell(uuid,text,text,text)',
   $old$jsonb_build_object('type', 'subtask', 'track', p_code)$old$,
-  $new$jsonb_build_object('type', 'subtask', 'track', p_code, 'by', public.mkt_me_staff(), 'who', public.mkt_actor())$new$);
+  $new$jsonb_build_object('type', 'subtask', 'track', p_code, 'by', CASE WHEN public.mkt_me_staff() = p_staff THEN public.mkt_me_own() ELSE public.mkt_me_staff() END,
+         'who', public.mkt_actor())$new$);
 SELECT pg_temp.swap_check('public.mkt_subtask_nudge(uuid)',
   $old$jsonb_build_object('type', 'nudge', 'track', v_t.code)$old$,
   $new$jsonb_build_object('type', 'nudge', 'track', v_t.code, 'by', v_me, 'who', public.mkt_actor())$new$);

@@ -4,8 +4,8 @@
 // however much they wrote, the newest first; three walk in, one after another, and the rest stands in the bell. Pure: engine.ts walks them
 // in, components/mkt/buddy/news.ts reads them and leads there.
 
+import { calledName } from '../called'
 import { mktNoticesFromRow, noticeWords, type MktNotice } from '../shell'
-import { spoken } from './data'
 import { cleanSet, type BuddyKind } from './rules'
 
 export interface Called extends MktNotice {
@@ -41,7 +41,7 @@ export function calledFromRow(rows: unknown): Called[] {
     const set = isObject(r.buddy) ? cleanSet(r.buddy) : null
     const by = isObject(r.data) && typeof r.data.by === 'string' ? r.data.by : r.first
     const ids = Array.isArray(r.ids) ? r.ids.filter((x): x is string => typeof x === 'string') : []
-    return [{ ...n, ids: ids.length ? ids : [n.id], by, first: spoken(r.first), kind: set?.on ? (set.who[0] ?? null) : null }]
+    return [{ ...n, ids: ids.length ? ids : [n.id], by, first: calledName(r.first), kind: set?.on ? (set.who[0] ?? null) : null }]
   })
 }
 

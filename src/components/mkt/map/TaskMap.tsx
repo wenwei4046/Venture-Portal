@@ -310,7 +310,7 @@ export default function TaskMap({ map, mode = 'map', track }: { map: Model; mode
               </div>
               <div className={s.panelTitle}>{node.full}</div>
               <span className={`${s.pill} ${TONE[node.tone]}`}><span className={s.pillDot} aria-hidden="true" />{node.status}</span>
-              {panel.open ? <Link href={panel.open.href} className={s.panelOpen}>{panel.open.label} →</Link> : null}
+              {panel.open ? <Link href={panel.open.href} prefetch={false} className={s.panelOpen}>{panel.open.label} →</Link> : null}
             </div>
             <div className={s.facts}>
               {panel.facts.map(([k, v]) => <div key={k} className={s.fact}><span className={s.factK}>{k}</span><span>{v}</span></div>)}

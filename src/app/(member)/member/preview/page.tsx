@@ -12,7 +12,8 @@ import ArenaDesignReview from "@/components/member/design-preview/ArenaDesignRev
 import ArenaDesignPreview from "@/components/member/design-preview/ArenaDesignPreview";
 import type { AdminMemberData } from "@/lib/member/server";
 import RevenueApp from "@/components/member/app/RevenueApp";
-import { interTight } from "@/components/member/app/fonts";
+import { hankenGrotesk, interTight } from "@/components/member/app/fonts";
+import { LOOK_BOOT } from "@/components/member/app/look-boot";
 import DeskProto from "@/components/member/crm/desk/DeskProto";
 import AppError from "@/components/member/app/shell/AppError";
 import AppLoading from "@/components/member/app/shell/AppLoading";
@@ -61,6 +62,8 @@ export default async function MemberPreview({
      * `closed=arena,insight`, `sends=quote,requests,track`.
      */
     closed?: string;
+    /** `ir`: the app standing on IR, in its own look (2026-12-27). */
+    sub?: string;
     sends?: string;
   }>;
 }) {
@@ -84,8 +87,11 @@ export default async function MemberPreview({
     const search = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => typeof e[1] === "string")).toString();
     // In the app's own display face, as /member draws it (its layout's wrapper): compared against the prototype, the
     // titles and amounts must be Inter Tight, not the Inter it falls back to (2026-10-14).
-    return <div className={interTight.variable} style={{ display: "contents" }}>
-      <RevenueApp initialData={protoData({ principal: params.role === "principal" })} initialSearch={search ? `?${search}` : ""} device={device} today="2026-10-03" fixture={protoFixture({ brand: params.brand, sheet: params.sheet, charges: params.charges === "1", track: params.track === "sample" })}
+    const data = protoData({ principal: params.role === "principal" });
+    if (params.sub === "ir") data.memberships = [...data.memberships].sort((a, b) => Number(b.code === "IR") - Number(a.code === "IR"));
+    return <div className={`${interTight.variable} ${hankenGrotesk.variable}`} style={{ display: "contents" }}>
+      <script dangerouslySetInnerHTML={{ __html: LOOK_BOOT }} />
+      <RevenueApp initialData={data} initialSearch={search ? `?${search}` : ""} device={device} today="2026-10-03" fixture={protoFixture({ brand: params.brand, sheet: params.sheet, charges: params.charges === "1", track: params.track === "sample" })}
         closed={{ pages: appPages(params.closed), sends: appPages(params.sends) }} />
     </div>;
   }

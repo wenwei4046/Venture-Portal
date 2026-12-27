@@ -1,3 +1,4 @@
+import { IrSimple } from "./ir-simple";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
@@ -113,5 +114,13 @@ describe("9g's figures", () => {
     const { lastWhen } = await import("./up-next");
     expect(lastWhen("2026-11-10T00:40:00Z", "2026-11-10T09:00")).toBe("8:40");
     expect(lastWhen("2026-11-08T00:40:00Z", "2026-11-10T09:00")).toBe("8 Nov, 8:40");
+  });
+  it("draws #1 as a glass card on IR, every word and button kept, and dark elsewhere", () => {
+    const first = (ir: boolean) => { const { container, unmount } = render(<IrSimple.Provider value={ir}><PhoneUpNext head={<div>Head</div>} live={false} book={demoBook} ads={[]} canAct line={null} /></IrSimple.Provider>);
+      const el = container.querySelector<HTMLElement>("[data-un-first]")!, out = { band: el.hasAttribute("data-crm-band"), text: el.textContent, buttons: el.querySelectorAll("[role=button]").length }; unmount(); return out; };
+    const glass = first(true), dark = first(false);
+    expect([glass.band, dark.band]).toEqual([false, true]);
+    expect([glass.text, glass.buttons]).toEqual([dark.text, dark.buttons]);
+    expect(glass.buttons).toBeGreaterThanOrEqual(3);
   });
 });

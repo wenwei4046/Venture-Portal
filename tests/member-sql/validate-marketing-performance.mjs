@@ -2,7 +2,8 @@
 // Products page — the managers' alone, and never whose order it was; the new pages' tabs, by name. No live I/O.
 import { id, MANAGER, marketingDb, STAFF, U } from './marketing-db.mjs'
 
-const m = await marketingDb()
+// As it was: its pages' boxes and its reader's gate are 20261227203000's now (validate-marketing-performance-for-all.mjs).
+const m = await marketingDb({ until: '20261227120000' })
 const { db, q, one, peek, peek1, as, asSystem, check, refuses } = m
 
 await asSystem()
@@ -53,7 +54,7 @@ await refuses('SELECT public.mkt_perf_goods(NULL)', [], /400 days/, 'and always 
 
 const tabs = () => peek(`SELECT page, tab_id FROM public.permission_page_tabs WHERE page LIKE '/marketing/performance%' ORDER BY 1, 2`)
 const TABS = [['', 'mkt.projects'], ['', 'mkt.tracking'], ['/ads', 'mkt.tracking'], ['/products', 'mkt.tracking'], ['/social', 'mkt.projects']].map(([p, t]) => ({ page: `/marketing/performance${p}`, tab_id: t }))
-check(await tabs(), TABS, 'the pages and their tabs, as src/lib/page-tabs.ts')
+check(await tabs(), TABS, 'the pages and their tabs')
 await asSystem()
 await m.run('20261227120000_marketing_performance.sql')
 check(await tabs(), TABS, 'run again, it changes nothing')

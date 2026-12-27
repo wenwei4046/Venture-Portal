@@ -68,6 +68,11 @@
 .stand > :last-child > .content { border: 0; border-radius: 26px; scrollbar-width: thin; scrollbar-color: rgb(var(--mv-black) / .2) transparent; }
 .plain { flex: 1; min-height: 0; display: flex; position: relative; }
 .stand > .plain > .content { border-radius: 16px; }
+/* The page that was pressed for, over the one that is left (Coming.tsx): there with the press, so nothing of it comes in slowly. */
+.stage.coming { background: rgb(var(--mv-ground)); }
+.coming.coming :global(:is(.route-surface, .page-enter)) { opacity: 1; animation: none; transition: none; }
+/* …in another view's frame, in its place. */
+.left { display: none; }
 /* A line that says what just happened. */
 .toast { position: fixed; left: 0; right: 0; bottom: calc(32px + var(--mv-foot, 0px)); z-index: 70; display: flex; justify-content: center; pointer-events: none; }
 .toast > div { max-width: calc(100% - 32px); padding: 9px 18px; border-radius: var(--mv-in); background: rgb(var(--mv-ink)); color: rgb(var(--mv-white)); }

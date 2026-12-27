@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { officeToday } from '@/lib/office-time'
 import { createClient } from '@/lib/supabase/server'
 import { bookFromRow, type Book } from './bill-book'
+import { taskBillFromRow, type TaskBill } from './bill-ties'
 import { clientBillFromRow, type ClientBill } from './billing'
 import { boardFromRow, type MktBoard } from './board'
 import { calendarFromRow, NO_CALENDAR, type CalendarRead } from './cal-days'
@@ -200,6 +201,13 @@ export async function readBillBook(): Promise<Book> {
   const book = error ? null : bookFromRow(data)
   if (!book) throw new Error(error?.message ?? 'Billing could not be read.')
   return book
+}
+
+/** The line of the billing a task is for, and those it may be for (mig 20261227234000) — the manager's; null for anybody else. One that cannot be read holds its task's page back in nothing. */
+export async function readTaskBill(project: string): Promise<TaskBill | null> {
+  const { data, error } = await (await client()).rpc('mkt_task_bill', { p_project: project })
+  if (error) console.error('[marketing] a task’s bill could not be read', error.code)
+  return error ? null : taskBillFromRow(data)
 }
 
 /** An outside client's billing details, for its page's Edit — the manager's; null for a group company. */

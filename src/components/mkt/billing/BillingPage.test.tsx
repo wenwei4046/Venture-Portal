@@ -10,9 +10,11 @@ import { sampleBook, sampleBookRow, sampleCo, sampleGood, sampleLine, type BookR
 // was read at; a month submitted at the amounts that stood on the page, and taken back. The figures: lib/marketing/bill-book.test.ts.
 
 const actions = vi.hoisted(() => ({
-  readMktBills: vi.fn(), addMktSold: vi.fn(), saveMktSold: vi.fn(), cutMktSold: vi.fn(), restoreMktSold: vi.fn(), submitMktBills: vi.fn(), takeBackMktBills: vi.fn(),
+  readMktBills: vi.fn(), addMktSold: vi.fn(), saveMktSold: vi.fn(), cutMktSold: vi.fn(), restoreMktSold: vi.fn(), submitMktBills: vi.fn(), takeBackMktBills: vi.fn(), tieMktTask: vi.fn(),
 }))
 vi.mock('@/lib/marketing/bill-actions', () => actions)
+const db_ = vi.hoisted(() => ({ rpc: vi.fn() }))
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => db_ }))
 const nav = vi.hoisted(() => ({ ears: new Set<() => void>(), router: { refresh: vi.fn(), push: vi.fn() } }))
 vi.mock('next/navigation', async () => {
   const { useMemo, useSyncExternalStore } = await import('react')
@@ -77,7 +79,10 @@ beforeEach(() => {
   actions.cutMktSold.mockImplementation(async (id: string) => { change(id, () => null); return answer([id], { did: 'removed' }) })
   actions.readMktBills.mockImplementation(async () => ({ ok: true, book: { ...db, read: later() } }))
   // As mkt_bill_confirm: at the amounts that stood on the page, under the ids it gives; what somebody submitted at that amount is passed over.
-  actions.submitMktBills.mockImplementation(async (month: string, asked: { id: string; amount: number; bill: string }[]) => {
+  actions.submitMktBills.mockImplementation(async (month: string, asked: { id: string; amount: number; bill: string }[], known: string[]) => {
+    // As the action: an invoice of Finance's nobody was told of is said first.
+    const news = db.own.filter(o => o.month === month && !known.includes(o.id) && asked.some(x => db.lines.find(l => l.id === x.id)?.co === o.co))
+    if (news.length) return { ...refusal('Finance already billed Carres RM 700 for Dec. Nothing was submitted.'), asks: true }
     const at = (id: string) => { const l = db.lines.find(x => x.id === id) as BookLine; return { name: l.name, cell: l.months.find(c => c.month === month) } }
     for (const { id, amount } of asked) {
       const { name, cell } = at(id)
@@ -101,6 +106,7 @@ const key = async (el: Element, k: string) => { await act(async () => { fireEven
 const type = async (el: Element, value: string) => { await act(async () => { fireEvent.change(el, { target: { value } }) }) }
 const wait = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms) }) }
 const card = (name: string) => screen.getByRole('region', { name })
+const rows = (name: string) => within(card(name)).getAllByRole('button').map(x => x.textContent)
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const line = (n: number) => document.querySelector(`[data-line="${sampleLine(n)}"]`) as HTMLElement
 const said = () => [...document.querySelectorAll('[data-mv] [role=status]')].at(-1)?.textContent ?? ''
@@ -112,14 +118,16 @@ const submits = () => actions.submitMktBills.mock.calls.map(([month, asked]) => 
 const billIds = () => (actions.submitMktBills.mock.lastCall?.[1] as { bill: string }[]).map(x => x.bill)
 /** Carres: Social media package 3, Monthly ads for Dealers 9 and Kelana Jaya 14, Product launch 19 — the last to submit. */
 const CARRES = '?co=CAR'
+/** Carres' November: 11.11 as it is there with this bill of it; without one, never submitted. */
+const november = (bill: Record<string, unknown> | null = null) => (r: BookRow): BookRow => ({ ...r, lines: r.lines.map(l => (l.id !== sampleLine(16) ? l : { ...l, months: l.months.map(c => ({ ...c, is: bill ? 'sub' : 'open', bill })) })) })
 
 describe('every company', () => {
   it('the month by how its money stands, the most first; the figure, against the month before it', () => {
     draw()
-    const rows = (name: string) => within(card(name)).getAllByRole('button').filter(x => x.textContent?.includes('RM ') && x.title).map(x => x.textContent)
-    expect(rows('To submit')).toEqual(['Product launchRM 4,500', 'Fair packageRM 2,600', '2 postsRM 2,400'])
-    expect(rows('Billed')).toEqual(['Social media package, Monthly ads, Outlet openingRM 7,400', 'HOOKKAProduct launchRM 4,500'])
-    expect(rows('Paid')).toEqual(['Social media package, Monthly ads ×2RM 8,200', 'Monthly adsRM 1,900', 'Monthly adsRM 1,500'])
+    const stands = (name: string) => within(card(name)).getAllByRole('button').filter(x => x.textContent?.includes('RM ') && x.title).map(x => x.textContent)
+    expect(stands('To submit')).toEqual(['Product launchRM 4,500', 'Fair packageRM 2,600', '2 postsRM 2,400'])
+    expect(stands('Billed')).toEqual(['Social media package, Monthly ads, Outlet openingRM 7,400', 'HOOKKAProduct launchRM 4,500'])
+    expect(stands('Paid')).toEqual(['Social media package, Monthly ads ×2RM 8,200', 'Monthly adsRM 1,900', 'Monthly adsRM 1,500'])
     const month = card('Dec 2026')
     expect(month.textContent).toMatch(/^DecemberRM33,0007,100RecurringRM 17,400One-timeRM 15,600/)
     expect(within(month).getByRole('button', { name: 'Dec 2026: RM 33,000, to submit' }).getAttribute('aria-pressed')).toBe('true')
@@ -387,28 +395,34 @@ describe('one company’s bill', () => {
     expect(within(line(9)).queryByRole('button', { name: 'Take it back' })).toBeNull()
   })
 
-  it('Start the tasks: New Task for this company, with this line; those made already first; a workflow nobody saved waits', async () => {
+  it('Start the tasks, in words: New Task for this company, with this line; those made already first; a workflow nobody saved is saved first', async () => {
     draw({ at: CARRES })
     await press(line(19))
-    expect(within(line(19)).getByRole('link', { name: 'Start the tasks' }).getAttribute('href')).toBe(`/marketing/new?sub=CAR&sold=${sampleLine(19)}`)
+    // 2026-12-27 — the user, on his own test of it: "Start the tasks 只有 icon，加字".
+    const start = within(line(19)).getByRole('link', { name: 'Start the tasks' })
+    expect([start.textContent, start.getAttribute('href')]).toEqual(['Start the tasks', `/marketing/new?sub=CAR&sold=${sampleLine(19)}`])
     cleanup()
     draw({ at: CARRES, book: r => ({ ...r, lines: r.lines.map(l => (l.id === sampleLine(19) ? { ...l, tasks: [{ id: 't1', code: 'TSK-CAR-2612-001', name: 'CNY photos', done: false }] } : l)) }) })
     await press(line(19))
-    await press(within(line(19)).getByRole('button', { name: 'Tasks: 1' }))
-    expect(screen.getAllByRole('menuitem').map(x => [x.textContent, x.getAttribute('href')])).toEqual([['CNY photosTSK-CAR-2612-001', '/marketing/projects/TSK-CAR-2612-001'], ['Start again', `/marketing/new?sub=CAR&sold=${sampleLine(19)}`]])
+    await press(within(line(19)).getByRole('button', { name: '1 task' }))
+    expect(screen.getAllByRole('menuitem').map(x => [x.textContent, x.getAttribute('href')])).toEqual([['CNY photosTSK-CAR-2612-001', '/marketing/projects/TSK-CAR-2612-001'], ['Start again', `/marketing/new?sub=CAR&sold=${sampleLine(19)}`],
+      ['Link a task', null]])
     cleanup()
     // Made of its own workflows: only the rest is still to start; all of them, nothing.
     const made = (n: number) => (r: BookRow) => ({ ...r, lines: r.lines.map(l => (l.id === sampleLine(19) ? { ...l, tasks: (l.items as { flow: string }[]).slice(0, n).map((i, k) => ({ id: `t${k}`, code: `TSK-${k}`, name: 'A task', done: false, flow: i.flow, covers: true })) } : l)) })
     for (const [n, last] of [[2, 'Start the rest'], [3, 'A taskTSK-2']] as const) {
+      // …and, last of all, one that exists already.
       draw({ at: CARRES, book: made(n) })
       await press(line(19))
-      await press(within(line(19)).getByRole('button', { name: `Tasks: ${n}` }))
-      expect(screen.getAllByRole('menuitem').at(-1)?.textContent).toBe(last)
+      await press(within(line(19)).getByRole('button', { name: `${n} tasks` }))
+      expect(screen.getAllByRole('menuitem').slice(-2).map(x => x.textContent)).toEqual([last, 'Link a task'])
       cleanup()
     }
     draw({ at: CARRES, book: r => ({ ...r, lines: r.lines.map(l => ({ ...l, items: [{ name: 'Media buying', icon: 'ads', n: 1, flow: 'w', saved: false }] })) }) })
     await press(line(19))
-    expect(within(line(19)).getByRole('button', { name: 'Save Media buying in Builder first' }).getAttribute('aria-disabled')).toBe('true')
+    // No button that does nothing: the way to what is to be done first.
+    expect(within(line(19)).getByRole('link', { name: 'Save Media buying first' }).getAttribute('href')).toBe('/marketing/workflows?w=w')
+    expect(within(line(19)).queryByText('Start the tasks')).toBeNull()
   })
 
   it('a month gone by: its figures at the left, nothing added; what was never submitted still goes', async () => {
@@ -419,8 +433,6 @@ describe('one company’s bill', () => {
     expect(submits()).toEqual([['2026-11', [[sampleLine(16), 2400]]]])
   })
 
-  /** Carres' November: 11.11 as it is there with this bill of it; without one, never submitted. */
-  const november = (bill: Record<string, unknown> | null = null) => (r: BookRow): BookRow => ({ ...r, lines: r.lines.map(l => (l.id !== sampleLine(16) ? l : { ...l, months: l.months.map(c => ({ ...c, is: bill ? 'sub' : 'open', bill })) })) })
   /** Its Monthly ads for Dealers: October and December submitted, November never, at this price of its own. */
   const between = (amount: number | null) => (r: BookRow): BookRow => ({ ...r, lines: r.lines.map(l => (l.id !== sampleLine(9) ? l : {
     ...l, prices: [['2026-10-01', 2400], ['2026-11-01', amount], ['2026-12-01', 2400]].map(([month, price]) => ({ month, amount: price, given: month })),
@@ -924,5 +936,217 @@ describe('two at once, and nobody', () => {
     expect([line(9).hasAttribute('data-on'), line(14).hasAttribute('data-on')]).toEqual([false, true])
     await press(screen.getByRole('contentinfo'))
     expect(line(14).hasAttribute('data-on')).toBe(false)
+  })
+})
+
+// ── 2026-12-27, the user's own live test of it (his points 2, 12, 13), and the review of Sold ───────────────────────
+describe('what Finance billed by hand', () => {
+  /** Carres: two for December, one of them paid; Houzs Century: a draft of theirs; Carres' November; one of a company that is not here. */
+  const own = [
+    { id: 'o1', co: sampleCo('CAR'), month: '2026-12-01', no: 'HV-INV-202612-0201', total: 35833.33, is: 'sent' }, { id: 'o2', co: sampleCo('CAR'), month: '2026-12-01', no: 'HV-INV-202612-0202', total: 1588.32, is: 'paid' },
+    { id: 'o3', co: sampleCo('HC'), month: '2026-12-01', no: 'HV-INV-202612-0203', total: 500, is: 'draft' }, { id: 'o4', co: sampleCo('CAR'), month: '2026-11-01', no: 'HV-INV-202611-0204', total: 700, is: 'paid' },
+    { id: 'o5', co: 'nobody', month: '2026-12-01', no: 'HV-INV-202612-0205', total: 9, is: 'sent' },
+  ]
+  const book = (r: BookRow): BookRow => ({ ...r, own })
+  const OWN = 'Finance’s own invoices'
+
+  it('stands by itself, over every company and on one: whose, how much; in no sum of the page', async () => {
+    draw({ book })
+    expect(rows(OWN)).toEqual(['2 invoicesRM 37,421.65', 'HV-INV-202612-0203RM 500'])
+    expect(within(card(OWN)).getByText('RM 37,921.65')).toBeInTheDocument()
+    // The month's figure is what it was, and what they billed is said under what it is made of.
+    expect(card('Dec 2026').textContent).toMatch(/^DecemberRM33,0007,100RecurringRM 17,400One-timeRM 15,600Finance’s own invoicesRM 37,921.65/)
+    await press(within(card(OWN)).getAllByRole('button')[0])
+    expect(window.location.search).toBe('?co=CAR')
+    expect([...card(OWN).children].slice(1).map(x => x.textContent)).toEqual(['HV-INV-202612-0201BilledRM 35,833.33', 'HV-INV-202612-0202PaidRM 1,588.32'])
+    expect(within(card(OWN)).queryAllByRole('button')).toEqual([])
+    expect(foot()).toBe('RM 12,700Submit bill')
+    await press(screen.getAllByRole('button', { name: /^Nov 2026/ })[0])
+    expect(card(OWN).textContent).toContain('HV-INV-202611-0204')
+  })
+
+  it('where nothing is sold yet, they stand there all the same; where there are none, nothing is said of it', async () => {
+    draw({ at: '?co=OHN', book: r => ({ ...r, own: [{ ...own[0], co: sampleCo('OHN') }] }) })
+    expect([card(OWN).textContent, screen.getByText('Choose a product')]).toEqual(['Finance’s own invoicesRM 35,833.33HV-INV-202612-0201BilledRM 35,833.33', expect.anything()])
+    cleanup()
+    draw({ at: '?m=2026-12', book: r => ({ ...r, lines: [], own: own.slice(0, 1) }) })
+    expect([screen.queryByText('No bills'), rows(OWN)]).toEqual([null, ['HV-INV-202612-0201RM 35,833.33']])
+    cleanup()
+    draw({ at: CARRES })
+    expect(screen.queryByRole('region', { name: OWN })).toBeNull()
+  })
+
+  it('Submit bill says so first, and submits only then', async () => {
+    draw({ at: CARRES, book })
+    await press(button('Submit bill'))
+    expect(actions.submitMktBills).not.toHaveBeenCalled()
+    const asks = () => screen.getByRole('dialog', { name: 'Finance already billed Carres RM 37,421.65 for Dec' })
+    expect(asks()).toHaveTextContent('Finance already billed Carres RM 37,421.65 for DecNot nowSubmit RM 4,500')
+    expect(document.activeElement).toBe(within(asks()).getByRole('button', { name: 'Not now' }))
+    await press(within(asks()).getByRole('button', { name: 'Not now' }))
+    expect([screen.queryByRole('dialog'), actions.submitMktBills.mock.calls.length]).toEqual([null, 0])
+    await press(button('Submit bill'))
+    await press(within(asks()).getByRole('button', { name: 'Submit RM 4,500' }))
+    expect([submits(), said()]).toEqual([[['2026-12', [[sampleLine(19), 4500]]]], 'Carres: submitted RM 4,500Undo'])
+    // Another month, for which they made none: at once.
+    cleanup()
+    draw({ at: `${CARRES}&m=2026-11`, book: r => ({ ...november(null)(r), own: own.filter(o => o.id !== 'o4') }) })
+    await press(button('Submit bill'))
+    expect(submits().at(-1)).toEqual(['2026-11', [[sampleLine(16), 2400]]])
+  })
+
+  // The review of #1387: a page that stands beside another window is never read again by itself.
+  it('billed by them since the page was read: said as it is pressed, and nothing is submitted; pressed again knowing it, it goes', async () => {
+    const meanwhile = () => { db = { ...db, own: [{ id: 'o9', co: sampleCo('CAR'), month: '2026-12', no: 'HV-INV-202612-0209', total: 700, is: 'sent' }] } }
+    draw({ at: CARRES })
+    meanwhile()
+    await press(button('Submit bill'))
+    expect([said(), foot()]).toEqual(['Finance already billed Carres RM 700 for Dec. Nothing was submitted.Submit anyway', 'RM 12,700Submit bill'])
+    expect(card(OWN).textContent).toContain('HV-INV-202612-0209')
+    // From the foot it asks by itself now; from what was said it goes.
+    await press(button('Submit bill'))
+    expect(screen.getByRole('dialog', { name: 'Finance already billed Carres RM 700 for Dec' })).toBeInTheDocument()
+    await press(button('Not now'))
+    await press(button('Submit anyway'))
+    expect([said(), actions.submitMktBills.mock.calls.map(c => c[2])]).toEqual(['Carres: submitted RM 4,500Undo', [[], ['o9']]])
+    // Undo, and submitted once more: whoever does that knows of it.
+    cleanup()
+    draw({ at: CARRES, book: r => ({ ...r, own: own.slice(0, 1) }) })
+    await press(button('Submit bill'))
+    await press(button('Submit RM 4,500'))
+    expect(actions.submitMktBills.mock.lastCall?.[2]).toEqual(['o1'])
+  })
+
+  it('Submit all: a company they billed for the month is not ticked, and says why; ticked by whoever read it, it goes', async () => {
+    draw({ book })
+    await press(button('Submit all'))
+    const options = () => within(screen.getByRole('listbox', { name: 'Whose bills' })).getAllByRole('option')
+    expect(options().map(o => [o.getAttribute('aria-selected'), o.textContent])).toEqual([
+      ['false', 'RM 4,500Finance already billed Carres RM 37,421.65 for Dec'], ['false', 'RM 2,600Finance has a draft of RM 500 for Houzs Century, for Dec'], ['true', 'RM 2,400']])
+    expect(button('Submit RM 2,400')).toBeEnabled()
+    await press(options()[1])
+    await press(button('Submit RM 5,000'))
+    expect(submits()).toEqual([['2026-12', [[sampleLine(20), 2600], [sampleLine(21), 2400]]]])
+  })
+})
+
+describe('a line asked for by whatever leads here', () => {
+  it('opens on its company’s bill, in sight; the address forgets it, and a company or a month turned opens none', async () => {
+    const seen = vi.fn()
+    Element.prototype.scrollIntoView = seen
+    draw({ at: `${CARRES}&line=${sampleLine(9)}` })
+    expect([line(9).hasAttribute('data-on'), window.location.search, seen.mock.contexts.at(-1)]).toEqual([true, '?co=CAR', line(9)])
+    await press(line(19))
+    expect([line(9).hasAttribute('data-on'), line(19).hasAttribute('data-on')]).toEqual([false, true])
+    // Asked again, from the page itself.
+    await act(async () => { window.history.pushState(null, '', `${HOME}${CARRES}&line=${sampleLine(9)}`) })
+    expect([line(9).hasAttribute('data-on'), window.location.search]).toEqual([true, '?co=CAR'])
+    cleanup()
+    // One that is not this company's, or not there: the bill, nothing open on it.
+    for (const id of [sampleLine(1), 'x']) {
+      draw({ at: `${CARRES}&line=${id}` })
+      expect(document.querySelectorAll('[data-on]').length).toBe(0)
+      cleanup()
+    }
+  })
+})
+
+describe('a task that exists, linked to a line', () => {
+  const TASKS = [
+    { id: 't3', code: 'TSK-CAR-2612-003', name: 'Old banner', due: '2026-12-02', done: true, flow: null, on: false, of: null },
+    { id: 't2', code: 'TSK-CAR-2612-002', name: 'Fair booth', due: '2026-12-30', done: false, flow: null, on: false, of: 'Monthly ads, Dealers' },
+    { id: 't1', code: 'TSK-CAR-2612-001', name: 'CNY photos', due: '2026-12-28', done: false, flow: null, on: false, of: null },
+  ]
+  /** As mkt_sold_task: of one line at most. */
+  const ties = () => actions.tieMktTask.mockImplementation(async (to: string | null, task: string, lines: string[]) => {
+    const t = TASKS.find(x => x.id === task)!
+    db = { ...db, lines: db.lines.map(l => ({ ...l, tasks: [...l.tasks.filter(x => x.id !== task), ...(l.id === to ? [{ id: t.id, code: t.code, name: t.name, done: t.done, flow: t.flow, covers: true }] : [])] })) }
+    return answer(lines)
+  })
+  const items = () => screen.getAllByRole('menuitemcheckbox').map(x => [x.textContent, x.getAttribute('aria-checked')])
+  const open = async (n: number) => { await press(line(n)); await press(within(line(n)).getByRole('button', { name: 'Link a task' })) }
+
+  it('its company’s tasks, read as the list opens: the open ones first, by their day; another line’s says whose', async () => {
+    let go = (_: unknown) => undefined as void
+    db_.rpc.mockReturnValue(new Promise(next => { go = next }))
+    draw({ at: CARRES })
+    await open(19)
+    expect(db_.rpc).toHaveBeenCalledExactlyOnceWith('mkt_sold_tasks', { p_sold: sampleLine(19) })
+    expect(screen.getByRole('menuitem', { name: 'Reading the tasks…' })).toBeDisabled()
+    await act(async () => { go({ data: TASKS, error: null }) })
+    expect(items()).toEqual([['CNY photos28 Dec', 'false'], ['Old bannerDone', 'false'], ['Fair boothMonthly ads, Dealers', 'false']])
+    // Found by its ID, and by the line it is for.
+    await type(screen.getByRole('textbox', { name: 'Search' }), '2612-002')
+    expect(items().map(x => x[0])).toEqual(['Fair boothMonthly ads, Dealers'])
+  })
+
+  it('pressed, it is this line’s — from another’s too — and Undo gives it back; its line lists it; pressed again it is off', async () => {
+    ties()
+    db_.rpc.mockResolvedValue({ data: TASKS, error: null })
+    const withBooth = (r: BookRow): BookRow => ({ ...r, lines: r.lines.map(l => (l.id === sampleLine(9) ? { ...l, tasks: [{ id: 't2', code: 'TSK-CAR-2612-002', name: 'Fair booth', done: false, covers: true, flow: null }] } : l)) })
+    draw({ at: CARRES, book: withBooth })
+    await open(19)
+    await press(screen.getByRole('menuitemcheckbox', { name: /Fair booth/ }))
+    expect(actions.tieMktTask).toHaveBeenLastCalledWith(sampleLine(19), 't2', [sampleLine(19), sampleLine(9)])
+    expect([said(), within(line(19)).getByRole('button', { name: '1 task' })]).toEqual(['Fair booth linked to Product launchUndo', expect.anything()])
+    await undo()
+    expect(actions.tieMktTask).toHaveBeenLastCalledWith(sampleLine(9), 't2', [sampleLine(9), sampleLine(19)])
+    expect(db.lines.find(l => l.id === sampleLine(9))?.tasks.map(t => t.id)).toEqual(['t2'])
+    // One of none, and off again, from the list of its tasks.
+    await press(within(line(19)).getByRole('button', { name: 'Link a task' }))
+    await press(screen.getByRole('menuitemcheckbox', { name: /CNY photos/ }))
+    await press(within(line(19)).getByRole('button', { name: '1 task' }))
+    await press(screen.getByRole('menuitem', { name: 'Link a task' }))
+    expect(items()[0]).toEqual(['CNY photos28 Dec', 'true'])
+    await press(screen.getByRole('menuitemcheckbox', { name: /CNY photos/ }))
+    expect([actions.tieMktTask.mock.lastCall, said()]).toEqual([[null, 't1', [sampleLine(19)]], 'CNY photos taken off Product launchUndo'])
+    expect(within(line(19)).getByRole('link', { name: 'Start the tasks' })).toBeInTheDocument()
+  })
+
+  it('refused, in the database’s words, and the page as it stands; no tasks, or not to be read: said', async () => {
+    actions.tieMktTask.mockImplementation(async () => refusal('That task is not there any more.'))
+    db_.rpc.mockResolvedValue({ data: TASKS, error: null })
+    draw({ at: CARRES })
+    await open(19)
+    await press(screen.getByRole('menuitemcheckbox', { name: /CNY photos/ }))
+    expect([said(), within(line(19)).queryByRole('button', { name: '1 task' })]).toEqual(['That task is not there any more.', null])
+    for (const [answer_, words] of [[{ data: [], error: null }, 'No tasks'], [{ data: null, error: { message: 'down' } }, 'They could not be read']] as const) {
+      db_.rpc.mockResolvedValue(answer_)
+      await press(within(line(19)).getByRole('button', { name: 'Link a task' }))
+      expect(screen.getByRole('menuitem', { name: words })).toBeDisabled()
+      await key(document.body, 'Escape')
+    }
+  })
+
+  it('a product without a workflow has nothing to start, and still takes a task; nobody who only reads is offered one', async () => {
+    draw({ at: CARRES, book: r => ({ ...r, lines: r.lines.map(l => ({ ...l, items: [] })) }) })
+    await press(line(19))
+    expect([within(line(19)).queryByRole('link'), within(line(19)).getByRole('button', { name: 'Link a task' })]).toEqual([null, expect.anything()])
+    cleanup()
+    draw({ at: CARRES, may: false })
+    await press(line(19))
+    expect(within(line(19)).queryByRole('button', { name: 'Link a task' })).toBeNull()
+  })
+})
+
+describe('a line that was sold again by somebody meanwhile', () => {
+  // The review of Sold: set going again from a page read before, the old one was billed beside the new one.
+  it('“Until stopped” on the old one is refused, whoever sold it again is not undone, and the newer line is one press away', async () => {
+    const NEWER = 'newer'
+    // Carres' Monthly ads for Dealers ended with November here; sold again from December by somebody since.
+    const ended = (r: BookRow): BookRow => ({ ...r, lines: r.lines.map(l => (l.id === sampleLine(9) ? { ...l, last: '2026-11-01', months: l.months.filter(c => String(c.month) < '2026-12-01').map(c => ({ ...c, is: 'open', bill: null })) } : l)) })
+    draw({ at: `${CARRES}&m=2026-11`, book: ended })
+    const old = db.lines.find(l => l.id === sampleLine(9))!
+    db = { ...db, lines: [...db.lines.map(l => (l === old ? { ...l, rev: 2 } : l)), patched({ ...old, id: NEWER, rev: 2, first: '2026-12', last: null, instead: [old.id], months: [], prices: [{ month: '2026-12', amount: 2400, given: db.today }] }, {}, db)] }
+    actions.saveMktSold.mockImplementation(async (id: string, rev: number) => (rev === 1 ? refusal('Mei changed Monthly ads since you opened it.') : { ...refusal('Monthly ads was sold again already, from Dec 2026.'), newer: NEWER }))
+    await press(line(9))
+    await press(within(line(9)).getByRole('button', { name: 'Until Nov 2026' }))
+    await press(screen.getByRole('option', { name: 'Until stopped' }))
+    // Asked again on the count it has by now, as any change of another part of it is — and refused there.
+    expect(actions.saveMktSold.mock.calls.map(c => c[1])).toEqual([1, 2])
+    expect(said()).toBe('Monthly ads was sold again already, from Dec 2026.Show it')
+    expect(within(line(9)).getByRole('button', { name: 'Until Nov 2026' })).toBeInTheDocument()
+    await press(button('Show it'))
+    expect([window.location.search, document.querySelector(`[data-line="${NEWER}"]`)?.hasAttribute('data-on')]).toEqual(['?co=CAR', true])
   })
 })

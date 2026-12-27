@@ -1,6 +1,6 @@
 import type { Viewport } from 'next'
 import { cookies, headers } from 'next/headers'
-import { getUser, requireAuth } from '@/lib/auth'
+import { requireAuth } from '@/lib/auth'
 import PortalFrame from '@/components/layout/PortalFrame'
 import { emptyNavData, readsDeptStatements, revenueNavData, type NavData } from '@/components/layout/nav-config'
 import { canAccessRevenue } from '@/lib/roles'
@@ -13,15 +13,17 @@ import { redirect } from 'next/navigation'
 import { isPhone, opensFinApp, opensHrAppOnPhone, opensMktApp } from '@/lib/one-app'
 import { loginIsPersonal } from '@/lib/account/personal-login'
 import { startRead } from '@/lib/start-read'
-import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE, isMarketingView } from '@/lib/marketing-view'
+import { MKT_APP_COOKIE, MKT_LOOK_COOKIE, MKT_NAV_COOKIE, isMarketingView } from '@/lib/marketing-view'
 import { lookFromCookie } from '@/lib/marketing/look'
 
 /** The ground of Marketing's look as a phone's own bar takes it: `--mv-ground` (globals.css; layout.test.tsx holds the two together). */
 const MKT_GROUND = '#efe8de'
 /** Over the Marketing app the phone's bar is its page's from the first byte (2026-12-27): until the script ran it stood in the root's
- * sand, near black on a phone in the dark. Each screen then paints its own (components/pwa/status-bar.ts). */
+ * sand, near black on a phone in the dark. Each screen then paints its own (components/pwa/status-bar.ts). Told by a cookie the app
+ * leaves on the phone, never by the account: Next asks for this with every page it fetches ahead, up to its skeleton too, and the
+ * account's seven reads came with each. */
 export async function generateViewport(): Promise<Viewport> {
-  return isPhone((await headers()).get('user-agent')) && opensMktApp(await getUser()) ? { themeColor: MKT_GROUND } : {}
+  return isPhone((await headers()).get('user-agent')) && (await cookies()).get(MKT_APP_COOKIE)?.value === '1' ? { themeColor: MKT_GROUND } : {}
 }
 
 export default async function PortalLayout({

@@ -69,8 +69,8 @@ interface MinutesPageProps {
   mates: readonly MktMate[]
   /** Whoever opened them, where that is nobody of the team: a director writes minutes too, and is there. */
   me?: { id: string; name: string } | null
-  /** The companies a task may be for. */
-  subs: readonly { id: string; code: string; name: string }[]
+  /** The companies: one that is `closed` is offered for a task only where the minutes are its own. */
+  subs: readonly { id: string; code: string; name: string; closed?: true }[]
   can: TaskViewer
   /** When it was read, by the server's clock: the first drawing is the same in the browser. */
   at: string
@@ -253,7 +253,7 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, at, 
     const own = [...new Set([...doc.camps.map(c => c.sub), ...doc.links.map(l => l.sub)].filter(Boolean))]
     if (own.length === 1) { void make(line, own[0]); return null }
     const first = subs.filter(x => own.includes(x.id))
-    const rest = subs.filter(x => !own.includes(x.id))
+    const rest = subs.filter(x => !own.includes(x.id) && !x.closed)
     return { label: 'Company', find: subs.length > MANY, items: [...first, ...rest].map((x, i) => ({ v: x.id, name: x.name, co: { code: x.code, name: x.name }, gap: first.length > 0 && i === first.length, do: () => void make(line, x.id) })) }
   }
   const makes = (k: string) => (l: Line, e: SyntheticEvent<HTMLElement>) => {

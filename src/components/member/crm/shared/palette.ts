@@ -57,7 +57,7 @@ export const STATUS_BY_KEY: Record<string, (typeof STATUS)[StatusName]> = {
  */
 export const DIRECTOR_COLOUR: [string, string] = [v("st-new"), C.tintNew];
 const TEAM_COLOURS: [string, string][] = [
-  [C.orange, C.tintAttention], [C.amber, C.tintAppt], [C.oxblood, C.tintAttention], [C.brown, C.tintFollow],
+  [v("team-1"), C.tintAttention], [C.amber, C.tintAppt], [C.oxblood, C.tintAttention], [C.brown, C.tintFollow],
   [v("team-6"), C.tintWon], [v("team-7"), C.tintFollow],
 ];
 /** The k-th team's (0 = the first team after the Director) [colour, tint]. */

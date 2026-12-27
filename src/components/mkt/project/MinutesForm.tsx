@@ -1,6 +1,6 @@
 'use client'
 
-import type { MktPerson } from '@/lib/marketing/board'
+import { everybody, type MktPerson } from '@/lib/marketing/board'
 import { tableAnswer, type MinutesColType, type MinutesField } from '@/lib/marketing/minutes'
 import { attendeesOf, filesOf, isPeriod, type MinutesDoc, type MinutesValue } from '@/lib/marketing/project'
 import MinutesFiles from './MinutesFiles'
@@ -23,6 +23,7 @@ export default function MinutesForm({
   track,
   title,
   team,
+  gone,
   me,
   readOnly,
   onVal,
@@ -34,13 +35,15 @@ export default function MinutesForm({
   track: string
   title: string
   team: MktPerson[]
+  /** Whoever is named in them and is on the team no more. */
+  gone?: MktPerson[]
   me: string | null
   readOnly: boolean
   onVal: (name: string, v: MinutesValue | undefined) => void
   onSign: () => void
   signing: boolean
 }) {
-  const nameOf = (id: string) => team.find(x => x.id === id)?.first || 'Somebody'
+  const nameOf = (id: string) => everybody({ team, gone }).find(x => x.id === id)?.first || 'Somebody'
   const attendees = attendeesOf(doc.template.fields, vals)
   const signable = !doc.locked && doc.status !== 'completed'
 

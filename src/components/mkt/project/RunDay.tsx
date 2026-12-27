@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { pauseMktProduct, setMktRunDay } from '@/lib/marketing/actions'
 import { resumedWords, runsLine, type ProductProjectPage } from '@/lib/marketing/project'
 import { ordinal } from '@/lib/marketing/task'
+import { useBusy } from '../frame/useBusy'
 import p from './project.module.css'
 import t from '../task/task.module.css'
 
@@ -25,9 +26,9 @@ export default function RunDay({ page, manage, onPage, say }: {
   const [editing, setEditing] = useState(false)
   const [day, setDay] = useState(runs?.day ?? 1)
   const [pausing, setPausing] = useState(false)
-  // Which of the two is under way — the transition's pending outlives the pause into the paused line.
+  // Which of the two is under way.
   const [doing, setDoing] = useState<'pause' | 'resume' | null>(null)
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   if (!runs) return null
   // Running or paused, not stopped: its months are the manager's to move, pause and resume.
   const open = manage && !runs.until && (status === 'active' || status === 'paused')

@@ -88,7 +88,7 @@ export const NowThere = ({ now, held, className }: { now: string; held?: Unsaved
 function Fact({ icon, logo, name, tip, tone, href }: { icon?: IconName; logo?: ReactNode; name?: string; tip: string; tone?: string; href?: string }) {
   const inner = <>{logo}{icon ? <Icon name={icon} /> : null}{name ? <span>{name}</span> : null}</>
   const look = { className: s.fact, title: tip, style: tone ? (dirTone(tone) as CSSProperties) : undefined }
-  return href ? <Link href={href} {...look}>{inner}</Link> : <span {...look}>{inner}</span>
+  return href ? <Link href={href} prefetch={false} {...look}>{inner}</Link> : <span {...look}>{inner}</span>
 }
 function CoFact({ co }: { co: LibCo }) {
   const has = beside(co)

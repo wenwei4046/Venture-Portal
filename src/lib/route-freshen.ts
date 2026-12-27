@@ -116,17 +116,13 @@ export function forgetReads(keep: string, at: number): void {
   readAt.set(keep, at)
 }
 
-// ── a page read again is no write ──
-let askedAt = -Infinity
-/** The page on screen is asked for again, by itself: what the server draws next is no write of anybody's. */
-export function askedAgain(at: number): void {
-  askedAt = at
-}
-/** Whether what the server has just drawn was only that — asked once: the next one is not (components/mkt/shell/MktShell.tsx). */
-export function wasAskedAgain(at: number): boolean {
-  const yes = at - askedAt < 20_000
-  askedAt = -Infinity
-  return yes
+/** How long the router keeps a page: `experimental.staleTimes` (next.config.ts). */
+const KEPT_MS = 300_000
+/** The router has the page still, as far as this browser knows: a press on its link needs nothing from the server. `back`: gone back to,
+ * a page is taken from its memory however old it is. */
+export function heldInMemory(path: string, now: number, back = false): boolean {
+  const at = readAt.get(path)
+  return at !== undefined && (back || now - at < KEPT_MS)
 }
 
 /** Whether a page shown from memory should be read again: never on record, or read longer ago than FRESH_ENOUGH_MS. */

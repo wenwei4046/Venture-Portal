@@ -7,11 +7,10 @@ import { DropHost } from '../frame/Drop'
 // under it, the name at the foot.
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), prefetch: vi.fn() }) }))
-vi.mock('@/lib/nav-warm', () => ({ warmOnIntent: vi.fn(), cancelWarmIntent: vi.fn() }))
 
 import MktMenu, { type MktMenuProps } from './MktMenu'
 
-const TABS = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.my_claims.view', 'mkt.claims_approve.view', 'mkt.tracking.view', 'mkt.pool.view']
+const TABS = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.perf_overview.view', 'mkt.perf_ads.view', 'mkt.perf_products.view', 'mkt.perf_social.view', 'mkt.my_claims.view', 'mkt.claims_approve.view', 'mkt.tracking.view', 'mkt.pool.view']
 const on = { onFold: vi.fn(), onClose: vi.fn(), onPick: vi.fn(), onSettings: vi.fn(), onMe: vi.fn() }
 const draw = (active: MktNavKey | null = 'work', more: Partial<MktMenuProps> = {}) =>
   render(

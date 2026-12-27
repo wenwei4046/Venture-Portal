@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ideaBrief } from '@/lib/marketing/ideas'
-import { blankForm, formOfDraft, sameForm, typedIn, withLinks, type DraftLine, type NewTaskSheet, type TaskForm } from '@/lib/marketing/new-task'
+import { blankForm, formOfDraft, heldCo, notFor, nothingLeft, sameForm, typedIn, withLinks, type DraftLine, type NewTaskSheet, type TaskForm } from '@/lib/marketing/new-task'
 import type { TaskLinks } from '@/lib/marketing/new-task-links'
 import { askedFrom, draftHere, dropKept, dropLeft, freshKept, keepNow, keepSoon, keptFor, madeKept, readDraft, readIdea, readSheet, setKept, sheetNow, unkept, type Kept, type Say } from './keep'
 
@@ -52,6 +52,7 @@ export function useNewForm(who: string, links: TaskLinks, say: Say) {
         loose.current = true
         k.current = freshKept(who)
       }
+      if (nothingLeft(todo, s)) say('Nothing of it is left to start')
       // What it is opened with is nobody's typing: a draft that is only looked at stays as it was kept.
       const looked = sameForm(k.current.form, k.current.saved)
       const next = withLinks(k.current.form, todo, s)
@@ -87,6 +88,23 @@ export function useNewForm(who: string, links: TaskLinks, say: Say) {
     // Read once as it opens, and again when asked.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tries])
+
+  // A draft's campaign may be of a company nothing new is offered for: read with it, that company is there. Not there even so, it
+  // is made for none of that any more, and that is said.
+  const whose = heldCo(form)
+  const { campaign, sold } = form.to
+  useEffect(() => {
+    if (!sheet || !whose || sheet.subs.some(s => s.id === whose)) return
+    let on = true
+    void readSheet(who, { ...(campaign ? { campaign: campaign.id } : {}), ...(sold ? { sold: sold.id } : {}) }).then(s => {
+      if (!on) return
+      if (!s) return setFailed(true)
+      if (s.subs.some(x => x.id === whose)) return setSheet({ ...sheet, subs: s.subs })
+      put(f => ({ ...notFor(notFor(f, 'campaign'), 'sold'), sub: f.sub === whose ? '' : f.sub }))
+      say(`${campaign?.name || 'What was sold'} is not there any more`)
+    })
+    return () => { on = false }
+  }, [sheet, whose, campaign, sold, who, put, say])
 
   // Leaving with something typed that is not kept yet is asked about.
   useEffect(() => {

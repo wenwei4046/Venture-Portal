@@ -200,7 +200,9 @@ describe('a company', () => {
       row(2, { profile: { book: 'a', avatar_path: 'x' } }, { profile: { book: 'b' } }, { actor_name: '', actor_id: 'u' }),
       row(3, { profile: { at: 50 } }, { profile: { at: 62 } }),
       { id: 4, op: 'INSERT', occurred_at: '2026-12-21T02:10:00Z', new_row: {} },
+      row(5, { offered: true, profile: {} }, { offered: false, profile: {} }), row(6, { offered: false }, { offered: true }), row(7, { name: 'A' }, { name: 'A', offered: true }),
     ])).toEqual([
+      { id: 6, at: '20 Dec, 10:10', who: 'Mei', lines: ['Offered for new work'] }, { id: 5, at: '20 Dec, 10:10', who: 'Mei', lines: ['Not offered for new work'] },
       { id: 4, at: '21 Dec, 10:10', who: 'System', lines: ['Added'] },
       { id: 2, at: '20 Dec, 10:10', who: 'Removed account', lines: ['Logo taken off', 'Brand book changed'] },
       { id: 1, at: '20 Dec, 10:10', who: 'Mei', lines: ['Name: “Lumen” → “Lumen Café”', 'Colour: Blue → Red', 'Background added', 'Vision: – → “Rest first”'] },

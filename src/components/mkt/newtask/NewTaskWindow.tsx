@@ -6,7 +6,7 @@ import { createMktTask } from '@/lib/marketing/actions'
 import { shortDay } from '@/lib/marketing/board'
 import { flowSize, isBlank, usedDoc, type PutDoc } from '@/lib/marketing/flow-doc'
 import { NEW_FLOW } from '@/lib/marketing/flows'
-import { asksPic, daysOf, dueWords, notFor, picOf, readAll, readTask, taskInput, typedIn, waitsFor, withDoc, type OneTask, type TaskForm } from '@/lib/marketing/new-task'
+import { asksPic, daysOf, dueWords, heldCo, notFor, picOf, readAll, readTask, taskInput, typedIn, waitsFor, withDoc, type OneTask, type TaskForm } from '@/lib/marketing/new-task'
 import type { TaskLinks } from '@/lib/marketing/new-task-links'
 import { EVERY, everyNote, everyOf, ruleName, type Every } from '@/lib/marketing/recur'
 import { officeDay, officeToday } from '@/lib/office-time'
@@ -185,7 +185,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
     if (!wasBuilding.current) return
     wasBuilding.current = false
     if (win.current) win.current.scrollTop = formTop.current
-    const to = form.name.trim() ? tilesBox.current?.querySelector<HTMLElement>('[aria-checked="true"]') : nameIn.current
+    const to = task?.name.trim() ? tilesBox.current?.querySelector<HTMLElement>('[aria-checked="true"]') : nameIn.current
     to?.focus({ preventScroll: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [building])
@@ -200,6 +200,10 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
     const draft = await keep()
     const list: Record<string, MadeTask> = { ...done }
     let refused = ''
+    /** Made, and not linked to what it was made for. */
+    const loose: string[] = []
+    /** Said nowhere else: it stands until somebody has read it. */
+    const read = (words: string) => say(words, () => undefined, 'OK', true)
     let left: string | null = null
     for (const t of all) {
       const from = fromOf(t.key, draft)
@@ -210,19 +214,22 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
       if (!r?.ok) { refused = r ? r.reason : UNHEARD; break }
       list[t.key] = { id: r.id, track: r.track, open: r.open }
       forget()
+      if (r.unlinked) loose.push(`${r.track}: ${r.unlinked}`)
       if (draft && draft !== from && !r.again) left = draft
     }
     busy.current = false
     setSending(false)
     if (refused) {
       setDone(list)
-      say(refused)
+      if (loose.length) read([...loose, refused].join(' '))
+      else say(refused)
       requestAnimationFrame(() => createBtn.current?.focus({ preventScroll: true }))
       return
     }
     made(left)
     // The first of them on top.
     onMade(Object.values(list))
+    if (loose.length) read(loose.join(' '))
   }
   const submit = () => {
     if (waits || !sheet) return
@@ -235,7 +242,11 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
     if (!sheet) return
     if (!waits) return submit()
     const to = (q: string) => win.current?.querySelector<HTMLElement>(q)?.focus()
-    if (!form.name.trim()) return nameIn.current?.focus()
+    const nameless = tasks.find(t => !t.name.trim())
+    if (nameless) {
+      if (pack) put(now => ({ ...now, flow: nameless.key }))
+      return nameIn.current?.focus()
+    }
     if (!form.sub) return picks.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
     // Another task of a pack's: its tile first.
     const short = tasks.find(t => waitsFor(form, [t]))
@@ -249,13 +260,16 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   const typed = q.trim().toLowerCase()
   const tiles: TileOf[] = !sheet ? [] : pack ? tasks.map(t => {
     const job = pack.jobs.find(j => j.key === t.key)
-    return { v: t.key, name: job?.name ?? 'To do', icon: t.pick?.icon ?? 'none', note: `Due ${dueWords(t.due)}`, doc: null }
+    return { v: t.key, name: job?.tile ?? 'To do', icon: t.pick?.icon ?? 'none', note: `Due ${dueWords(t.due)}`, doc: null }
   }) : [
     { v: '', name: NEW_FLOW, icon: 'plus', note: flowSize(usedDoc(form.own)), doc: null },
     ...sheet.flows.filter(w => !typed || w.name.toLowerCase().includes(typed)).map(w => ({ v: w.id, name: w.name, icon: w.icon, note: flowSize(w.doc), doc: w.doc })),
   ]
   const setDue = (d: string) => put(now => (pack && task ? { ...now, dues: { ...now.dues, [task.key]: d } } : { ...now, due: d }))
   const words = form.brief.trim()
+  // Made for a campaign or a product sold, it is that company's; taken off the campaign, it is anybody's again.
+  const held = heldCo(form)
+  const cos = (sheet?.subs ?? []).filter(c => !held || c.id === held)
   const madeFor = MADE_FOR.flatMap(x => (form.to[x.v]?.name ? [{ ...x, name: form.to[x.v]!.name }] : []))
   const more: DropItem[] = pack || !(typedIn(form) || drafts.length) ? [] : [
     ...(words ? [] : [{ name: 'Brief', icon: 'text' as const, do: (next: (l: ReturnType<typeof briefList>) => void) => next({ ...briefList('', v => put(now => ({ ...now, brief: v }))), end: true }) }]),
@@ -275,7 +289,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   const inside = builds ? (
     <FlowEditor
       doc={task.doc} onDoc={onDoc} people={people} today={sheet?.today ?? ''} first={building < 0 ? null : building}
-      task={{ co: sheet?.subs.find(c => c.id === form.sub) ?? null, name: form.name, brief: form.brief, due: task.due, days: daysOf(task) }}
+      task={{ co: sheet?.subs.find(c => c.id === form.sub) ?? null, name: task.name, brief: form.brief, due: task.due, days: daysOf(task) }}
       head={
         <>
           <h2 className={fl.winName}><Icon name={task.pick?.icon ?? 'flow'} /><span>{task.pick?.name ?? NEW_FLOW}</span></h2>
@@ -286,13 +300,15 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   ) : (
       <form autoComplete="off" onSubmit={(e: FormEvent) => { e.preventDefault(); goOn() }} inert={sending} aria-busy={!sheet && !failed}>
         <div className={s.head}>
-          <input ref={nameIn} type="text" className={s.title} placeholder="Task name" aria-label="Task name" maxLength={140} value={form.name} onChange={e => put(now => ({ ...now, name: e.target.value }))}
+          <input ref={nameIn} type="text" className={s.title} placeholder="Task name" aria-label="Task name" maxLength={140} value={task?.name ?? form.name}
+            onChange={e => { const name = e.target.value; put(now => (pack && task ? { ...now, names: { ...now.names, [task.key]: name } } : { ...now, name })) }}
             onKeyDown={e => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !composing(e)) { e.preventDefault(); goOn() } }} />
           {more.length ? <button type="button" className={f.round} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'More', end: true, items: more })}><Icon name="more" /></button> : null}
           <button type="button" className={f.round} title="Close" aria-label="Close" onClick={close}><Icon name="x" /></button>
         </div>
-        {form.from || words || madeFor.length ? (
+        {pack || form.from || words || madeFor.length ? (
           <div className={s.links} role="group" aria-label="Linked">
+            {pack ? <span className={s.link} title="Product"><Icon name="pack" /><span>{pack.name}</span></span> : null}
             {madeFor.map(a => (
               <span key={a.v} className={`${s.link}${a.v === 'campaign' ? ` ${s.linkCamp}` : ''}`} title={a.title}>
                 <Icon name={a.icon} /><span>{a.name}</span>
@@ -323,9 +339,9 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
                 win.current?.querySelector<HTMLElement>(task.pick ? '[data-needs]' : '[data-name]')?.focus()
               }}
             >
-              {sheet.subs.map((c, i) => (
+              {cos.map((c, i) => (
                 <button key={c.id} type="button" role="radio" className={s.pick} aria-checked={c.id === form.sub} aria-label={c.name} title={c.name} data-v={c.id} data-called={c.name}
-                  tabIndex={c.id === form.sub || (i === 0 && !sheet.subs.some(x => x.id === form.sub)) ? 0 : -1} onClick={() => put(now => ({ ...now, sub: c.id }))}><CoMark co={c} /></button>
+                  tabIndex={c.id === form.sub || (i === 0 && !cos.some(x => x.id === form.sub)) ? 0 : -1} onClick={() => put(now => ({ ...now, sub: c.id }))}><CoMark co={c} /></button>
               ))}
             </div>
             <div className={s.line}>
@@ -370,6 +386,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
                 <span>{dueWords(task.due)}</span><Icon name="pick" />
               </button>
             ) : null}
+            {task?.opens && sheet ? <span>{task.opens === sheet.today ? 'Opens today' : `Opens ${dueWords(task.opens)}`}</span> : null}
           </div>
           <button ref={createBtn} type="submit" className={`${f.btn} ${f.dark} ${s.create}`} title={waits || undefined} disabled={!!waits || sending}>Create</button>
         </div>

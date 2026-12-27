@@ -20,19 +20,17 @@ import { isSheetRoute } from '@/lib/sheet-routes'
 // route (lib/route-skeleton.ts), and the header and section heads are the real
 // `.page-head` / `.sect-head` — the rule and its accent segment sit exactly where
 // the page's own will, and only the words are still loading.
-export default function RouteSkeleton() {
-  const pathname = usePathname() ?? ''
+//
+// `at` (2026-12-27): drawn by the shell the moment a link is pressed, before the router knows the page at all (useOnItsWay.ts). That one
+// is not counted: the line runs already, and nothing has come from the server yet (RouteFreshener asks the count).
+export default function RouteSkeleton({ at }: { at?: string }) {
+  const here = usePathname() ?? ''
+  const pathname = at ?? here
   const variant = skeletonVariantFor(pathname)
   // On the white sheet a page opens with summary cards, so its skeleton does.
   const sheet = isSheetRoute(pathname)
 
-  // Counted while on screen so the top progress line keeps running until the
-  // page itself has landed (lib/nav-progress.ts). A layout effect, so the count
-  // is in before the frame that shows the skeleton is painted.
-  useLayoutEffect(() => {
-    skeletonShown()
-    return skeletonHidden
-  }, [])
+  useOnTheScreen(at === undefined)
 
   return (
     <div className="route-skeleton" data-variant={variant} role="status" aria-live="polite" aria-busy="true">
@@ -40,6 +38,17 @@ export default function RouteSkeleton() {
       <Body variant={variant} sheet={sheet} />
     </div>
   )
+}
+
+/** Counted while on screen so the top progress line keeps running until the page itself has landed (lib/nav-progress.ts). A layout
+ * effect, so the count is in before the frame that shows the skeleton is painted. A page that stands in for its own skeleton — it
+ * reads nothing — counts itself too: uncounted, it passed for one from memory and was read a second time (RouteFreshener). */
+export function useOnTheScreen(counts = true) {
+  useLayoutEffect(() => {
+    if (!counts) return
+    skeletonShown()
+    return skeletonHidden
+  }, [counts])
 }
 
 function Body({ variant, sheet }: { variant: SkeletonVariant; sheet: boolean }) {

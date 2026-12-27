@@ -538,7 +538,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Marketing's tasks (mig 20261023234000): started by Marketing · Create; a stage accepted, started (mig
   // 20261227010000), worked, handed on by Marketing · Edit as its owner; decided by Marketing · Approve as its approver
   // now; Nudge by whoever waits or Manage; a series paused or ended by Manage; one project read by View.
-  'mkt_task_create', 'mkt_stage_accept', 'mkt_stage_start', 'mkt_stage_step', 'mkt_stage_save', 'mkt_stage_submit', 'mkt_stage_decide', 'mkt_nudge',
+  'mkt_task_create', 'mkt_stage_accept', 'mkt_stage_start', 'mkt_stage_step', 'mkt_press_for', 'mkt_stage_save', 'mkt_stage_submit', 'mkt_stage_decide', 'mkt_nudge',
   'mkt_series_set', 'mkt_project',
   // New Task is one window (mig 20261227030000): what it reads, and the task it makes (mkt_task_create, due on the day
   // picked) — Marketing · Create. Builder › Workflow: a workflow kept and published in one step, its changes taken back —
@@ -628,7 +628,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Marketing's Library (mig 20261227090000): read by View; folders made, files filed, read by an AI, named, moved, deleted
   // and put back, a company's page changed by Edit; a client added or taken off, a file gone for good by Manage.
   'mkt_lib_tree', 'mkt_lib_list', 'mkt_lib_folder_new', 'mkt_lib_usual', 'mkt_lib_unmake', 'mkt_lib_files_new', 'mkt_lib_ai_read', 'mkt_lib_edit', 'mkt_lib_put_in',
-  'mkt_lib_gone', 'mkt_lib_back', 'mkt_sub_brand', 'mkt_sub_drop', 'mkt_lib_delete',
+  'mkt_lib_gone', 'mkt_lib_back', 'mkt_sub_brand', 'mkt_sub_offer', 'mkt_sub_drop', 'mkt_lib_delete',
   // A template or a product never published, deleted by Marketing · Manage (mig 20261025004100 — the user's answer 8).
   'mkt_workflow_delete', 'mkt_minutes_delete', 'mkt_product_delete',
   // A Library file's or folder's guest link (mig 20261024007300): made, changed and stopped by Edit; the page /l/<code>
@@ -658,9 +658,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // full-access title's own login only (the database asks the login, never the shared Principal one), behind Marketing · View.
   'mkt_chat_review_open', 'mkt_chat_review_more', 'mkt_chat_review_log',
   // Billing (migs 20261025121000, 20261227100000), all Marketing · Manage: what each company buys, by month, read whole; a product put
-  // on a bill, a line changed, stopped, removed, put back, the task made for it known; a month's lines submitted and taken back;
+  // on a bill, a line changed, stopped, removed, put back; a task tied to a line, what its page knows of it and what a line picks from; a month's lines submitted and taken back;
   // a product project's amount changed, a recurring one stopped; an outside client's billing details read for its page.
-  'mkt_bill_book', 'mkt_sold_add', 'mkt_sold_save', 'mkt_sold_cut', 'mkt_sold_cancel', 'mkt_sold_again', 'mkt_sold_restore', 'mkt_sold_task', 'mkt_bill_confirm', 'mkt_bills_withdraw',
+  'mkt_bill_book', 'mkt_sold_add', 'mkt_sold_save', 'mkt_sold_cut', 'mkt_sold_cancel', 'mkt_sold_again', 'mkt_sold_restore', 'mkt_sold_task', 'mkt_task_bill', 'mkt_sold_tasks', 'mkt_bill_confirm', 'mkt_bills_withdraw',
   'mkt_project_bill_set', 'mkt_product_stop', 'mkt_client_bill',
   // Builder › Product (mig 20261227100000), Marketing · Manage: a product kept as it is typed, saved, copied, its changes taken back.
   'mkt_pack_save', 'mkt_pack_copy', 'mkt_pack_undo',
@@ -699,8 +699,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Marketing's products (mig 20261227110000): a company's list and series, one product whole — Marketing · View; a story, a spec,
   // photos and homes written, a product put in a series, one typed here taken off, a series and the names on offer — Edit.
   'mkt_product_list', 'mkt_product', 'mkt_product_save', 'mkt_product_put', 'mkt_product_drop', 'mkt_product_series_save', 'mkt_product_series_drop', 'mkt_product_name',
-  // Performance › Products (mig 20261227120000): what sells, for the managers — it asks Marketing · Manage itself.
-  'mkt_perf_goods',
+  // Performance (migs 20261227120000, 20261227203000): what sells; the outlets' rows without a customer's name or number — each asks
+  // Marketing · View and its own pages' boxes itself.
+  'mkt_perf_goods', 'mkt_perf_outlets',
   // A task's posts (mig 20261025151000): marked posted, or the mark taken back, by its owner or Marketing · Manage.
   'mkt_post_mark', 'mkt_post_unmark',
   // Share order (mig 20261021150100): a bill's share sheet, a request sent and withdrawn by the salesperson on the bill
@@ -769,7 +770,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // (Reconciliation · Edit), posting and undoing depreciation (Reconciliation · Create).
   'fa_read', 'fa_save_class', 'fa_save_asset', 'fa_post', 'fa_undo_from',
   // The Sales & Marketing Report (mig 20261210200000): who reads which branch, the report's data (the CRM's View at
-  // All, Marketing · View, a showroom's ticked outlets, a CRM brand's leaders), a branch kept (CRM · Manage at All).
+  // All, Marketing · View with Performance's three pages of money — 20261227203000 —, a showroom's ticked outlets, a CRM
+  // brand's leaders), a branch kept (CRM · Manage at All).
   'report_scope', 'report_read', 'report_erp_read', 'report_products_read', 'report_save_branch', 'report_sheet_due', 'report_sheet_save',
 ])
 
