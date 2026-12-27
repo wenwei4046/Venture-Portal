@@ -9,21 +9,16 @@ const MIG = '20261227060000_marketing_minutes_v3.sql'
 const m = await marketingDb({ skip: [MIG] })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
-// It starts from production's bodies (md5(prosrc) without \r, read 2026-12-27) — three of them stand there without the lines of
-// comment their migrations have, and nothing else differs.
-const BARE = /^mkt_minutes_(check|value|duplicate)\(/
-const md5 = async sig => peek1(`SELECT md5(regexp_replace(replace(prosrc, chr(13), ''), $2, '', 'g')) FROM pg_proc WHERE oid = $1::regprocedure`, [`public.${sig}`, BARE.test(sig) ? '\n\\s*--[^\n]*' : '\r'])
-for (const [sig, was] of Object.entries({
-  'mkt_minutes_check(jsonb, jsonb, boolean)': '19e03cf867a796cc603d4a03ab170ff9', 'mkt_minutes_value(jsonb, jsonb)': 'd9ce127d67f0bbadbb88a0c59adf162f',
-  'mkt_minutes_publish(uuid, integer)': '49a59038a0aaa968de2c6d98302ab4d6', 'mkt_minutes_discard(uuid, integer)': 'b90e7bed4e998eaccc8f04f45bc6963a',
-  'mkt_minutes_duplicate(uuid)': 'bfec14f14ed8f25c1b4abbaac7710033', 'mkt_minutes_templates()': '8fc85080515a7c7d04f5e19a0dbcc961',
-  'mkt_minutes_picker()': 'bef17bc56c0ee02921d14ba4313bb2e1', 'mkt_minutes_fill(uuid, integer, jsonb)': 'e3192850d5b78fde0af4b150eca28794',
-  'mkt_minutes_sign(uuid)': '6fbf4d66eaec2c2b424bffca6e33a18f', 'mkt_minutes_send(uuid, integer)': '82cda4e93e751d67b07c2170222d5ed5',
-  'mkt_minutes_list()': 'bbf5e288923459636208e0a03db8e525', 'mkt_campaign_link(uuid, text, uuid, boolean)': '425cad087ef3fd6d8bf9f3ab8daccef0',
-  'mkt_campaign_whole(uuid)': 'cae91de629b8889a93c01632ac44d3d2', 'mkt_lib_unfiled(text)': '56731a5db482813d5dfe9625bdc18262', 'mkt_lib_uses(uuid[])': '9fa35b08c3685536cf94db62007214cb',
-  'mkt_new_task(jsonb)': 'b79ee17ee55f29a377666e62548fa087', 'mkt_pic_stage_file(text, text)': 'be92e957415433b548ac25d8eedf82b1', 'mkt_pic_may_read(text)': '630dbe1ab3fff2cc48feb1c1fd30cea9',
-  'mkt_talk_doc(text)': 'c397fedeae90cf2e9f35ae3e9673648e',
-})) check(await md5(sig), was, `${sig}: production’s own`)
+// Each function it changes and how many of its lines that takes: whatever else stands in it before — others change other statements
+// of some of them — stands in it afterwards.
+const SWAPPED = {
+  'mkt_minutes_check(jsonb, jsonb, boolean)': 2, 'mkt_minutes_value(jsonb, jsonb)': 2, 'mkt_minutes_publish(uuid, integer)': 2, 'mkt_minutes_discard(uuid, integer)': 1, 'mkt_minutes_duplicate(uuid)': 2,
+  'mkt_minutes_templates()': 2, 'mkt_minutes_picker()': 1, 'mkt_minutes_fill(uuid, integer, jsonb)': 1, 'mkt_minutes_sign(uuid)': 1, 'mkt_minutes_send(uuid, integer)': 1, 'mkt_campaign_link(uuid, text, uuid, boolean)': 1,
+  'mkt_campaign_whole(uuid)': 1, 'mkt_lib_unfiled(text)': 1, 'mkt_lib_uses(uuid[])': 1, 'mkt_new_task(jsonb)': 1, 'mkt_pic_stage_file(text, text)': 1, 'mkt_pic_may_read(text)': 0, 'mkt_talk_doc(text)': 2, 'mkt_calendar(date, date)': 1,
+}
+const linesOf = async sig => (await peek1(`SELECT prosrc FROM pg_proc WHERE oid = $1::regprocedure`, [`public.${sig}`])).split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+const before = new Map()
+for (const sig in SWAPPED) before.set(sig, await linesOf(sig))
 
 const today = await peek1(`SELECT (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date::text`)
 const ym = await peek1(`SELECT to_char((now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date, 'YYMM')`)
@@ -48,7 +43,15 @@ const oldMin = (await peek(`SELECT id, code FROM public.mkt_minutes`))[0]
 
 await asSystem()
 await m.run(MIG)
+const ranOnce = new Map()
+for (const sig in SWAPPED) ranOnce.set(sig, await linesOf(sig))
 await m.run(MIG)
+for (const [sig, lines] of Object.entries(SWAPPED)) {
+  const [now, left] = [await linesOf(sig), await linesOf(sig)]
+  const gone = before.get(sig).filter(l => (left.includes(l) ? left.splice(left.indexOf(l), 1) && false : true))
+  check([gone.length, left.length > 0], [lines, true], `${sig}: its own statement, and nothing else of it`)
+  check(now, ranOnce.get(sig), `${sig}: run twice, changed once`)
+}
 check(await q(`SELECT minutes_id AS m, project_id AS p FROM public.mkt_minutes_links`), [{ m: oldMin.id, p: oldTask }], 'what was linked is carried over, once')
 check((await peek(`SELECT mode, reads, omit FROM public.audit_registered WHERE t IN ('mkt_minutes', 'mkt_minutes_links') ORDER BY t`)).map(x => [x.mode, x.reads]), [['all', ['marketing']], ['all', ['marketing']]], 'both on the audit trail')
 check((await q(`SELECT tab_id FROM public.permission_page_tabs WHERE page = '/marketing/meeting-minutes/[id]'`))[0].tab_id, 'mkt.projects', 'its page stands on the Projects tab')

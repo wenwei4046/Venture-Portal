@@ -37,9 +37,9 @@
 --   mkt_new_task           b79ee17e   (20261227030000)
 --   mkt_campaign_whole     cae91de6   mkt_lib_unfiled        56731a5d   mkt_pic_may_read       630dbe1a   mkt_lib_uses 9fa35b08   (20261227090000)
 --   mkt_talk_doc           c397fede   (20261227040000)
---   where it is there already: mkt_calendar (20261227055000)
+--   mkt_calendar           73527e8e   (20261227055000)
 -- Made again whole, most of it being new: mkt_minutes_list (bbf5e288). Its rows keep every key they had.
--- Apply after 20261227090000 (the Library) and 20261227040000 (Comments). Safe to run twice. PGlite: tests/member-sql/validate-marketing-minutes-v3.mjs.
+-- Apply after 20261227040000 (Comments), 20261227055000 (the Calendar) and 20261227090000 (the Library). Safe to run twice. PGlite: tests/member-sql/validate-marketing-minutes-v3.mjs.
 
 BEGIN;
 
