@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 // 27 Dec 2026, the user's own test: 492 requests in twenty minutes from one open page. Next fetches the page behind every link in view
 // ahead — two requests a link, and all of them again after each write and each time a page is read again. Nobody looked at them: what is
 // pressed for stands there with the press, drawn by the shell (shell/Coming.tsx). So no link of Marketing's is fetched ahead, on a
-// computer or in the app, and no page either, but for the one row of the menu the pointer rests on (lib/nav-warm.ts › warmOnIntent).
+// computer or in the app, and no page either, but for the one row of the menu the pointer rests on (shell/MenuLink.tsx).
 
 const ROOTS = ['src/components/mkt', 'src/components/mkt-app', 'src/app/(portal)/marketing', 'src/app/(portal)/claims']
 const files = (dir: string): string[] =>
@@ -35,7 +35,8 @@ function opened(text: string, name: string): string[] {
 const linkIn = (text: string) => /import\s+(\w+)[^'"]*from\s+['"]next\/link['"]/.exec(text)?.[1]
 
 describe('no page of Marketing’s is fetched ahead', () => {
-  const links = code.flatMap(({ f, text }) => { const name = linkIn(text); return name ? opened(text, name).map(tag => ({ f, tag })) : [] })
+  const RESTED = 'src/components/mkt/shell/MenuLink.tsx'
+  const links = code.filter(x => x.f !== RESTED).flatMap(({ f, text }) => { const name = linkIn(text); return name ? opened(text, name).map(tag => ({ f, tag })) : [] })
 
   it('every link says so', () => {
     expect(links.length).toBeGreaterThan(60)
@@ -43,7 +44,7 @@ describe('no page of Marketing’s is fetched ahead', () => {
   })
 
   it('nothing asks the router for one by itself', () => {
-    expect(code.filter(({ text }) => /\.prefetch\(|\b(warmWhenIdle|warmRoute|usualPages)\b/.test(text)).map(x => x.f)).toEqual([])
+    expect(code.filter(({ text }) => /\.prefetch\(|\b(warmWhenIdle|warmRoute|warmOnIntent|usualPages)\b/.test(text.replace(/\/\/.*$/gm, ''))).map(x => x.f)).toEqual([])
   })
 
   it('it finds one that does not say so', () => {
