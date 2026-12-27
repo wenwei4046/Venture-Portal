@@ -298,6 +298,14 @@ function cut(was: string, now: string): { from: number; to: number; put: string 
   while (from < was.length && from < now.length && was[from] === now[from]) from++
   let end = 0
   while (end < was.length - from && end < now.length - from && was[was.length - 1 - end] === now[now.length - 1 - end]) end++
+  // Something put in, or taken out, may be read at more than one place — "Also " before "Ask" shares its A —: it is the one between words.
+  if (from + end === Math.min(was.length, now.length)) {
+    const [long, short] = was.length > now.length ? [was, now] : [now, was]
+    for (let i = from, e = end; ; i--, e++) {
+      if (![long[i], long[long.length - e]].some((x, n) => joined(n ? long[long.length - e - 1] : long[i - 1], x)) && !joined(short[i - 1], short[i])) { from = i; end = e; break }
+      if (!i || long[i - 1] !== long[long.length - e - 1]) break
+    }
+  }
   while (from > 0 && (joined(was[from - 1], was[from]) || joined(now[from - 1], now[from]))) from--
   while (end > 0 && (joined(was[was.length - 1 - end], was[was.length - end]) || joined(now[now.length - 1 - end], now[now.length - end]))) end--
   return { from, to: was.length - end, put: now.slice(from, now.length - end) }

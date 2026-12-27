@@ -175,6 +175,12 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
     return fresh
   }, [])
 
+  /** What somebody else wrote up to that count, read. */
+  const catchUp = useCallback(async (count: number) => {
+    const fresh = await read().catch(() => null)
+    if (fresh && fresh.rev >= count) came(fresh, fieldsOf(live.current.doc))
+  }, [came, read])
+
   /** There for the first time: said once. */
   const begins = useCallback((doc: MinDoc) => { if (!live.current.doc.rev && doc.rev) born.current?.(doc) }, [])
   /** Nobody answered: said once, and looked up in a while. */
@@ -226,12 +232,13 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
         tell(r.reason)
         return false
       }
-      const made: MinDoc = { ...took(live.current.doc, now, { ...first, vals: Object.fromEntries(doc.parts.map(p => [p.name, 0])) }), code: r.code, rev: r.rev, status: 'draft' }
+      const made: MinDoc = { ...took(live.current.doc, now, { ...first, vals: Object.fromEntries(doc.parts.map(p => [p.name, 0])) }), code: r.code, rev: 1, status: 'draft' }
       newest.set(made.id, made)
       begins(made)
       set({ doc: made })
       quietly.current = quiet
       if (!waiting()) unkept.delete(made.id)
+      if (r.rev > 1) await catchUp(r.rev)
       return true
     }
     if (nothing(patch) && !(quietly.current && !quiet)) return true
@@ -244,9 +251,9 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
     const r = await writeMktMinutes(doc.id, doc.rev, over && !nothing(patch) ? { ...patch, open: true } : patch, quiet).catch(() => null)
     if (!r) return unheard(now, quiet)
     if (r.ok) {
-      // Somebody else wrote in another part since. Until that was read the count stays the one that was: at the new one their words would
-      // seem to be here, and be written over.
-      const others = r.rev > doc.rev + 1
+      // The count moved on by more than what was sent here: somebody else wrote in another part since. Until that was read it stays the
+      // one that was: at the new one their words would seem to be here, and be written over.
+      const others = r.rev > doc.rev + (nothing(patch) ? 0 : 1)
       // What was linked while this was on its way stays.
       const next: MinDoc = {
         ...took(live.current.doc, now, patch), code: r.code, rev: others ? doc.rev : r.rev, status: r.status === 'draft' ? 'draft' : doc.status,
@@ -258,10 +265,7 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
       const sent = new Set(partsOf(patch).map(partKey))
       refused.current = refused.current.filter(p => !sent.has(partKey(p)))
       if (!waiting()) unkept.delete(doc.id)
-      if (others) {
-        const fresh = await read().catch(() => null)
-        if (fresh && fresh.rev >= r.rev) came(fresh, fieldsOf(live.current.doc))
-      }
+      if (others) await catchUp(r.rev)
       return true
     }
     if (r.gone) {
@@ -290,7 +294,7 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
     }
     came(fresh, fieldsOf(doc))
     return send(quiet, false, tries + 1, only)
-  }, [begins, came, read, set, tell, unheard, waiting])
+  }, [begins, came, catchUp, read, set, tell, unheard, waiting])
 
   /** One after another: the next once those before it are through. */
   keep.current = (quiet, make = false) => {
@@ -337,9 +341,10 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
     const at = moves.current
     const fresh = await read().catch(() => undefined)
     if (!fresh || at !== moves.current || fresh.rev < live.current.doc.rev) return
-    if (fresh.rev === live.current.doc.rev && alike(live.current.doc, fresh)) return
-    came(fresh, fieldsOf(live.current.doc))
-  }, [came, read])
+    if (fresh.rev > live.current.doc.rev || !alike(live.current.doc, fresh)) came(fresh, fieldsOf(live.current.doc))
+    // What could not go while they could not be read goes now; what is held, or not taken, still waits.
+    if (!timer.current && waiting()) void keep.current(true)
+  }, [came, read, waiting])
   useEffect(() => {
     if (gone) return
     const again = () => { if (!document.hidden) void look() }

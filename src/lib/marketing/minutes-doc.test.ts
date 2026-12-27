@@ -101,6 +101,11 @@ describe('two people in the same minutes', () => {
     // One's own words, kept a moment ago, come back shorter: no word twice.
     expect(mergeText('Hello world', '', 'Hello w')).toBe('Hello world')
     expect(mergeText('Hello w', '', 'Hello world')).toBe('Hello world')
+    // Both in front of the same words, one beginning as they do: neither that word nor anything else twice.
+    expect(mergeText('Also this. Ask Kelvin.', 'Ask Kelvin.', 'First. Ask Kelvin.')).toBe('First. Also this. Ask Kelvin.')
+    expect(mergeText('One two. One more.', 'One more.', 'Three. One more.')).toBe('Three. One two. One more.')
+    // One took a sentence out that begins as the next one does, the other wrote right behind it.
+    expect(mergeText('Send the reel.', 'See the cut. Send the reel.', 'See the cut. Send the reel. Then post.')).toBe('Send the reel. Then post.')
     // One cleared it, the other wrote in it.
     expect(mergeText('', 'Old', 'Old and new')).toBe('Old and new')
   })

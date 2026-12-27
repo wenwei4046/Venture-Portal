@@ -271,6 +271,18 @@ describe('two people at once', () => {
     expect(acts.writeMktMinutes.mock.calls.map(c => c[1])).toEqual([4, 5])
   })
 
+  it('…and where they could not be read again just then, it goes with the next look: nobody has to type once more', async () => {
+    draw()
+    lay({ vals: { Budget: 'RM 9,000 for ads, inside the monthly package.' } })
+    db.rpc.mockResolvedValueOnce({ data: null, error: { message: 'Failed to fetch' } })
+    type(field('Budget'), 'RM 3,000 for ads, inside the monthly package. Ask Kelvin.')
+    await pass(900)
+    expect([said(), acts.writeMktMinutes.mock.calls.length]).toEqual(['It could not be saved. Please try again.', 1])
+    await pass(15_000)
+    const both = 'RM 9,000 for ads, inside the monthly package. Ask Kelvin.'
+    expect([((rows as Row).vals as Row).Budget, field('Budget').value]).toEqual([both, both])
+  })
+
   it('the same words written by both: neither is lost', async () => {
     draw()
     lay({ vals: { Objective: 'Sell 120 sofa subscriptions before Chinese New Year. In Penang too.' } })
