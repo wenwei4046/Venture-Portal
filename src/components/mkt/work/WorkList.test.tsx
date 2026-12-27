@@ -170,7 +170,7 @@ describe('late is one’s own', () => {
     const { unmount } = render(<DropHost><WorkList rows={came(dueOn, dayOn)} mates={mktMates(board)} view="list" /></DropHost>)
     const [, , , , state, due] = row(BACKDROP).children
     const plan = due.querySelector('small')
-    const seen = [state.textContent, due.lastElementChild?.textContent, plan?.textContent, plan?.title, plan ? 'over' in plan.dataset : null]
+    const seen = [state.textContent, due.firstElementChild?.textContent, plan?.textContent, plan?.title, plan ? 'over' in plan.dataset : null]
     unmount()
     return seen
   }

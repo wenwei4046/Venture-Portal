@@ -75,7 +75,7 @@ const Row = memo(function Row({ r, on, fresh }: { r: WorkRow; on: boolean; fresh
       </td>
       <td>{r.who}</td>
       <td><State stand={r.stand} /></td>
-      <td className={s.due}><PlanDay of={r.stand} /><span>{r.day}</span></td>
+      <td className={s.due}><span>{r.day}</span><PlanDay of={r.stand} /></td>
     </tr>
   )
 })
