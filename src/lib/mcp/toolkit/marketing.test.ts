@@ -173,6 +173,8 @@ const ANSWERS: Record<string, unknown> = {
       months: [{ month: '2026-12-01', part: null, amount: 5000, is: 'sent', bill: { id: 'b', on: '2026-12-21', by: 'Mei', no: 'HV-INV-202612-0050', billed: '2026-12-22', paid: null } }] },
     { id: 'l2', project: null, co: 'acm', product: 'p2', name: 'Social', note: 'Raya', kind: 'recurring', first: '2026-11-01', last: null, over: 1, rev: 1, items: [], prices: [{ month: '2026-11-01', amount: 1200.5 }], tasks: [{ id: TASK, code: 'TSK-CAR-2612-009', name: 'Raya visual', done: false }],
       months: [{ month: '2026-11-01', part: null, amount: 1200.5, is: 'open', bill: null }, { month: '2026-12-01', part: null, amount: 1200.5, is: 'open', bill: null }] },
+    { id: 'l3', project: null, co: 'car', product: 'p2', name: 'Social', note: 'Dealers', kind: 'recurring', first: '2026-09-01', last: '2026-10-01', over: 1, rev: 2, items: [], prices: [{ month: '2026-09-01', amount: 900 }], tasks: [],
+      months: ['09', '10'].map(m => ({ month: `2026-${m}-01`, part: 1, amount: 900, is: 'paid', bill: { id: `b${m}`, on: `2026-${m}-20`, by: 'Mei', no: `HV-INV-2026${m}-0009`, billed: `2026-${m}-28`, paid: `2026-${m}-30` } })) },
   ] },
   mkt_bill_import_preview: { month: '2026-12-01', lines: [], typed: [{ id: 't', no: 'HV-INV-202612-0044', status: 'issued', total: '14166.05', party: 'Carres', code: 'CARRES', words: 'Marketing Service' }] },
   mkt_products: { products: [{ id: 'p', code: 'PRD-26001', name: 'Launch pack', kind: 'one', price: '5000', cost: '2000', status: 'active', version: 2, changed: false, live: 1, intake: 'mt', account: '5019', groups: [{ name: '', items: [{ name: '', qty: 2, workflow: 'w1' }] }] }], workflows: [{ id: 'w1', action: 'Image post', tname: 'Standard' }], minutes: [{ id: 'mt', name: 'Kickoff' }], accounts: [{ code: '5019', name: 'Design Income' }] },
@@ -259,7 +261,7 @@ afterEach(() => {
 
 describe('whose Marketing tools they are', () => {
   it('gives the manager’s to managers, the pool to its holders, none to anybody outside', () => {
-    const managers = ['marketing_tracking', 'marketing_handover', 'marketing_billing', 'marketing_products', 'marketing_quotations', 'marketing_builders', 'marketing_pool']
+    const managers = ['marketing_tracking', 'marketing_handover', 'marketing_billing', 'marketing_sold', 'marketing_products', 'marketing_quotations', 'marketing_builders', 'marketing_pool']
     expect(names(MANAGER)).toHaveLength(MARKETING.length)
     expect(names(STAFF)).toEqual(names(MANAGER).filter(n => !managers.includes(n)))
     expect(names({ ...STAFF, permissions: ['treasury'], actions: { 'treasury.view': 'all' } })).toEqual([])
@@ -627,6 +629,20 @@ describe('the manager’s money and templates', () => {
       { product: 'Social', what_for: 'Raya', sold: 'Every month', amount: 1200.5, state: 'To submit', tasks: ['TSK-CAR-2612-009'] }] }] })
     expect(await ask('marketing_billing', { subsidiary: 'Carres' })).toMatchObject({ subsidiary: 'Carres', total: 0, companies: [] })
     await expect(ask('marketing_billing', { month: '2028-01' })).rejects.toThrow('a year ahead at most')
+  })
+
+  it('says what runs now, for whom and since when, what was sold once, and what stopped; another month, what fell in it', async () => {
+    const social = { product: 'Social', sold: 'Every month' }
+    const raya = { ...social, company: 'Acme', what_for: 'Raya', since: 'Nov 2026', amount: 1200.5, state: 'To submit' }
+    expect(await ask('marketing_sold')).toMatchObject({ month: '2026-12', running_now: 1, running_a_month: 1200.5, one_time: 5000, rows: [
+      raya, { company: 'Acme', product: 'Launch pack', sold: 'Once', amount: 5000, state: 'Billed', project: launch.trackId },
+      { ...social, company: 'Carres', what_for: 'Dealers', state: 'Stopped', since: 'Sep 2026', until: 'Oct 2026', amount: 900 }], open_in_portal: 'https://portal.test/marketing/products?tab=sold' })
+    const october = await ask('marketing_sold', { month: '2026-10', subsidiary: 'CAR', search: 'dealers' })
+    expect(october).toMatchObject({ recurring: 900, one_time: 0, rows: [{ ...social, company: 'Carres', state: 'Paid', invoice: 'HV-INV-202610-0009' }], open_in_portal: 'https://portal.test/marketing/products?tab=sold&m=2026-10&co=CAR' })
+    expect(october).not.toHaveProperty('running_now')
+    expect((await ask('marketing_sold', { search: 'launch' })).rows).toHaveLength(1)
+    await expect(ask('marketing_sold', { subsidiary: 'Nobody' })).rejects.toThrow('There is no company Nobody. It is one of: Carres, Acme.')
+    await expect(ask('marketing_sold', { month: '2028-01' })).rejects.toThrow('a year ahead at most')
   })
 
   it('prices what Marketing sells and what it quoted', async () => {

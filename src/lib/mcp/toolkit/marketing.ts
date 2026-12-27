@@ -1,3 +1,4 @@
+import type { OnMonth } from '@/lib/marketing/bill-book'
 import type { MktBoard, MktPerson, MktSub } from '@/lib/marketing/board'
 import type { CalEvent } from '@/lib/marketing/calendar'
 import type { MinutesField } from '@/lib/marketing/minutes'
@@ -1298,6 +1299,21 @@ const KEPT: readonly PortalTool[] = [
 
 // ── The manager's money and templates ───────────────────────────────────────
 
+/** Billing's book with what reckons it, and how a line is said in a month: on Billing, and of what was sold. */
+async function bills() {
+  const [{ readBillBook }, book] = await Promise.all([server(), import('@/lib/marketing/bill-book')])
+  const now = await readBillBook()
+  const STATES = { open: 'To submit', soon: 'Its month has not begun', going: 'Submitting', sub: 'Submitted to Finance', sent: 'Billed', paid: 'Paid' }
+  const says = ({ line, cell }: OnMonth) => said({
+    product: line.name, what_for: line.note, sold: line.kind === 'recurring' ? 'Every month' : line.over > 1 ? `Once, over ${line.over} months: part ${cell.part}` : 'Once',
+    since: book.monthName(line.first), until: line.last && book.monthName(line.last), amount: cell.amount,
+    state: now.closed.includes(cell.month) && cell.is === 'open' ? 'Never submitted, and Finance has closed the month' : cell.amount === null ? 'No price yet' : STATES[cell.is],
+    submitted: cell.bill?.on, submitted_by: cell.bill?.by, invoice: cell.bill?.no, billed_on: cell.bill?.billed, paid_on: cell.bill?.paid, project: line.project, tasks: line.tasks.map(t => t.code),
+  })
+  return { ...book, book: now, says }
+}
+const TOO_FAR = (asked: string) => new ToolProblem(`${asked} is over a year away: Marketing sells a year ahead at most.`)
+
 const MANAGER: readonly PortalTool[] = [
   tool({
     name: 'marketing_billing',
@@ -1309,12 +1325,10 @@ const MANAGER: readonly PortalTool[] = [
     may: manages,
     input: { month: month(), subsidiary: SUBSIDIARY },
     async run(a, ctx) {
-      const [{ readBillBook }, { monthName, onMonth, openBefore, totalOf }] = await Promise.all([server(), import('@/lib/marketing/bill-book')])
-      const [book, sub] = await Promise.all([readBillBook(), askedSub(a.subsidiary)])
-      if (a.month > book.to) throw new ToolProblem(`${a.month} is over a year away: Marketing sells a year ahead at most.`)
+      const [{ book, says, onMonth, openBefore, totalOf }, sub] = await Promise.all([bills(), askedSub(a.subsidiary)])
+      if (a.month > book.to) throw TOO_FAR(a.month)
       const list = onMonth(book.lines, a.month, sub?.id)
-      const STATES = { open: 'To submit', soon: 'Its month has not begun', going: 'Submitting', sub: 'Submitted to Finance', sent: 'Billed', paid: 'Paid' }
-      const of = (is: keyof typeof STATES) => totalOf(list.filter(x => x.cell.is === is))
+      const of = (is: OnMonth['cell']['is']) => totalOf(list.filter(x => x.cell.is === is))
       const shut = book.closed.includes(a.month)
       const finance = opensPage(ctx.user.tabs, '/statements') && can(ctx.user, 'billing')
       return {
@@ -1322,17 +1336,37 @@ const MANAGER: readonly PortalTool[] = [
         ...said({ closed_by_finance: shut || undefined }),
         to_submit: shut ? 0 : totalOf(list.filter(x => x.cell.is === 'open' || x.cell.is === 'soon')), submitted: of('sub'), billed: of('sent'), paid: of('paid'),
         companies: book.cos.map(co => ({ co, mine: list.filter(x => x.line.co === co.id) })).filter(c => c.mine.length).map(({ co, mine }) => ({
-          company: co.name, total: totalOf(mine),
-          lines: mine.map(({ line, cell }) => said({
-            product: line.name, what_for: line.note, sold: line.kind === 'recurring' ? 'Every month' : line.over > 1 ? `Once, over ${line.over} months: part ${cell.part}` : 'Once',
-            since: monthName(line.first), until: line.last && monthName(line.last), amount: cell.amount, state: shut && cell.is === 'open' ? 'Never submitted, and Finance has closed the month' : cell.amount === null ? 'No price yet' : STATES[cell.is],
-            submitted: cell.bill?.on, submitted_by: cell.bill?.by, invoice: cell.bill?.no, billed_on: cell.bill?.billed, paid_on: cell.bill?.paid, project: line.project, tasks: line.tasks.map(t => t.code),
-          })),
+          company: co.name, total: totalOf(mine), lines: mine.map(says),
         })),
         ...said({ earlier_months_to_submit: openBefore(book.lines, book, a.month, sub?.id) }),
         ...(finance ? { invoices_typed_by_finance: await typedByFinance(ctx, a.month, sub) }
           : { note: 'Finance also types some of Marketing\'s invoices by hand; those are on Finance\'s Invoices, which this person\'s AI does not read.' }),
         ...onPortal(ctx, '/marketing/billing', { m: a.month }),
+      }
+    },
+  }),
+  listTool({
+    name: 'marketing_sold',
+    title: 'What was sold',
+    area: 'Marketing',
+    about: 'What Marketing sold, every company together (Builder › Product › Sold): the products that come every month and run now — whose, what for, since when, how much a month —, what was sold once, and which recurring ones stopped in the last twelve months. Another month says what fell in it. Each with how its money stands: to submit, submitted, billed or paid.',
+    also: 'sold sale running recurring subscription retainer stopped cancelled ended which company buys has product every month one-time',
+    pages: ['/marketing/products'],
+    may: manages,
+    input: { month: month(), subsidiary: SUBSIDIARY, search: text('Words in the product\'s name, or in what it was sold for.') },
+    async run(a, ctx) {
+      const { book, says, monthName, priceAt, soldOn, totalOf } = await bills()
+      if (a.month > book.to) throw TOO_FAR(a.month)
+      const co = a.subsidiary ? named(a.subsidiary, book.cos, c => [c.name, c.code], 'company') : null
+      const { every, once, ended } = soldOn(book.lines.filter(l => (!co || l.co === co.id) && finds(a.search, l.name, l.note)), book.cos, a.month, book)
+      const [now, companies] = [a.month === book.now, new Map(book.cos.map(c => [c.id, c.name]))]
+      return {
+        month: a.month, ...said({ subsidiary: co?.name }), ...(now ? { running_now: every.length, running_a_month: totalOf(every) } : { recurring: totalOf(every) }), one_time: totalOf(once),
+        rows: [
+          ...[...every, ...once].map(x => ({ company: companies.get(x.line.co), ...says(x) })),
+          ...ended.map(l => said({ company: companies.get(l.co), product: l.name, what_for: l.note, sold: 'Every month', state: 'Stopped', since: monthName(l.first), until: l.last && monthName(l.last), amount: priceAt(l, l.last ?? l.first) })),
+        ],
+        ...onPortal(ctx, '/marketing/products', { tab: 'sold', m: now ? undefined : a.month, co: co?.code }),
       }
     },
   }),

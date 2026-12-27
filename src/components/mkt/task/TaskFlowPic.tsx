@@ -11,7 +11,7 @@ import s from './taskflow.module.css'
 export default function TaskFlowPic({ view, title, sub, answer }: {
   view: PicView
   title: string
-  /** "Houzs Marketing · tracking link for 2990 Home". */
+  /** "Venture Marketing · tracking link for 2990 Home". */
   sub: string
   /** The answer's buttons (Approve / Request changes) or its form — shown while the PIC is a pending approver. */
   answer?: ReactNode

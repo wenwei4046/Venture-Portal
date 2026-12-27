@@ -12,6 +12,16 @@
 export const COMPANY_NAME = 'HOUZS Venture Holding Sdn Bhd'
 
 /**
+ * What Marketing is called, over its own menu and on whatever it sends out: the
+ * PIC's link, a shared calendar, shared files, a quotation, an Ads report
+ * (2026-12-27, the user, of *HOUZS Marketing* over the menu: "this change to
+ * venture marketing"; asked about what goes out: "yes, need to chagne
+ * venture"). The H beside it is the company's mark. `src/lib/company.test.ts`
+ * refuses the old name, and this one written a second time, anywhere in `src/`.
+ */
+export const MARKETING_NAME = 'Venture Marketing'
+
+/**
  * Its SSM registration number, the new twelve digits and the old number in
  * brackets (2026-10-16, the user: "202501008262 (1609676-A)") — under the name
  * on the monthly statement's letterhead, which printed a placeholder until then.

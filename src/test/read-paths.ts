@@ -654,7 +654,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Billing (migs 20261025121000, 20261227100000), all Marketing · Manage: what each company buys, by month, read whole; a product put
   // on a bill, a line changed, stopped, removed, put back, the task made for it known; a month's lines submitted and taken back;
   // a product project's amount changed, a recurring one stopped; an outside client's billing details read for its page.
-  'mkt_bill_book', 'mkt_sold_add', 'mkt_sold_save', 'mkt_sold_cut', 'mkt_sold_restore', 'mkt_sold_task', 'mkt_bill_confirm', 'mkt_bills_withdraw',
+  'mkt_bill_book', 'mkt_sold_add', 'mkt_sold_save', 'mkt_sold_cut', 'mkt_sold_cancel', 'mkt_sold_again', 'mkt_sold_restore', 'mkt_sold_task', 'mkt_bill_confirm', 'mkt_bills_withdraw',
   'mkt_project_bill_set', 'mkt_product_stop', 'mkt_client_bill',
   // Builder › Product (mig 20261227100000), Marketing · Manage: a product kept as it is typed, saved, copied, its changes taken back.
   'mkt_pack_save', 'mkt_pack_copy', 'mkt_pack_undo',

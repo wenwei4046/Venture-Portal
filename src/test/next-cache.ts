@@ -6,8 +6,9 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 // Next's place: vi.mock('next/cache', () => import('@/test/next-cache')).
 
 interface Entry { body: string; at: number; tags: string[] }
-const box = globalThis as { nextCacheOfTheTests?: { held: Map<string, Entry>; asked: { key: string[]; keep: number | false; tag?: string }[]; behind: Promise<unknown>[] } }
-const state = (box.nextCacheOfTheTests ??= { held: new Map(), asked: [], behind: [] })
+interface State { held: Map<string, Entry>; asked: { key: string[]; keep: number | false; tag?: string }[]; behind: Promise<unknown>[] }
+const box = globalThis as { nextCacheOfTheTests?: State }
+const state: State = (box.nextCacheOfTheTests ??= { held: new Map(), asked: [], behind: [] })
 const inside = new AsyncLocalStorage<true>()
 
 /** What was asked of it: the key, the seconds, the tag. */

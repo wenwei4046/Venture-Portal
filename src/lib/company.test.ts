@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { COMPANY_ADDRESS, COMPANY_NAME, COMPANY_REG_NO } from './company'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { COMPANY_ADDRESS, COMPANY_NAME, COMPANY_REG_NO, MARKETING_NAME } from './company'
 
 // The company's full name is HOUZS Venture Holding Sdn Bhd (2026-10-16, the
 // user: "holding, without s is correct", then "改成 这个houzs venture holding
@@ -23,6 +23,12 @@ function sources(dir: string): string[] {
 }
 
 const where = (path: string) => relative(ROOT, path).replace(/\\/g, '/')
+
+/** Every source file's words, read once and before the tests: on a busy PC that alone takes longer than a test may. */
+let all: { at: string; text: string }[] = []
+beforeAll(() => {
+  all = sources(resolve(ROOT, 'src')).map(path => ({ at: where(path), text: readFileSync(path, 'utf8') }))
+}, 60_000)
 
 /** The pages and documents that print the company's full name. */
 const PRINTS = [
@@ -59,16 +65,32 @@ describe('the company’s name', () => {
     const letterhead = readFileSync(resolve(ROOT, 'src/app/(paper)/statements/[id]/print/page.tsx'), 'utf8')
     expect(letterhead).toContain('Registration No. {COMPANY_REG_NO}')
     expect(letterhead).toContain('COMPANY_ADDRESS.map(')
-    const placeholder = sources(resolve(ROOT, 'src')).filter(path => /202401000000|1234567-X|Menara HOUZS/.test(readFileSync(path, 'utf8')))
-    expect(placeholder.map(where)).toEqual([])
+    const placeholder = all.filter(f => /202401000000|1234567-X|Menara HOUZS/.test(f.text))
+    expect(placeholder.map(f => f.at)).toEqual([])
   })
 
   it('is never written the old way in src/ (Venture Sdn Bhd, Holdings, Sdn. Bhd.)', () => {
     const old = /HOUZS\s+Venture\s+(Holdings\s+)?Sdn|Venture\s+Holdings\s+Sdn|Venture\s+Holding\s+Sdn\.\s*Bhd/i
-    const found = sources(resolve(ROOT, 'src')).flatMap(path => {
-      const text = readFileSync(path, 'utf8')
-      return text.split('\n').flatMap((line, i) => (old.test(line) ? [`${where(path)}:${i + 1}: ${line.trim()}`] : []))
-    })
+    const found = all.flatMap(({ at, text }) => text.split('\n').flatMap((line, i) => (old.test(line) ? [`${at}:${i + 1}: ${line.trim()}`] : [])))
     expect(found).toEqual([])
+  })
+})
+
+// 2026-12-27 — the user, of *HOUZS Marketing* over Marketing's menu: "this change to venture marketing"; asked about what
+// goes out to others (the PIC's link, a shared calendar, shared files, a quotation, an Ads report): "yes, need to chagne
+// venture". One of them had it in another spelling, *Houzs Marketing · tracking link for …*, and was nearly missed.
+describe('Marketing’s name', () => {
+  /** Every line of src/ that says it, a comment's own words left out (they tell what it was, and the handoff's title). */
+  const saying = (words: RegExp) =>
+    all.flatMap(({ at, text }) => text.split('\n').flatMap((line, i) =>
+      words.test(line) && !/^\s*(\/\/|\/?\*|\{\/\*)/.test(line) ? [`${at}:${i + 1}: ${line.trim()}`] : []))
+
+  it('is Venture Marketing, written in one place', () => {
+    expect(MARKETING_NAME).toBe('Venture Marketing')
+    expect(saying(/Venture\s+Marketing/i).map(l => l.split(':')[0])).toEqual(['src/lib/company.ts'])
+  })
+
+  it('is nowhere HOUZS Marketing any more, in any spelling', () => {
+    expect(saying(/houzs[\s·-]+marketing/i)).toEqual([])
   })
 })
