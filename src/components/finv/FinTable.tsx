@@ -79,6 +79,8 @@ export interface FinTableSelect<R> {
    * always there, as the agreed design draws them).
    */
   boxOnly?: boolean
+  /** What is ticked waits for a yes: no box is ticked again by itself after a new version was loaded (lib/click-trail.ts). */
+  halfDone?: boolean
 }
 
 const viewKey = (id: string) => `fin-table-view:${id}`
@@ -469,6 +471,7 @@ export function FinTable<R>({
                     data-on={allState === 'all' ? 'true' : allState === 'some' ? 'some' : undefined}
                     disabled={tickable.length === 0}
                     onClick={() => select!.onToggleAll(tickable)}
+                    data-half-done={select!.halfDone ? '' : undefined}
                     aria-label={allState === 'all' ? 'Clear the selection' : 'Select every row that can be'}
                     aria-pressed={allState === 'all' ? true : allState === 'some' ? 'mixed' : false}
                   >
@@ -574,6 +577,7 @@ export function FinTable<R>({
                             className={s.tick}
                             data-on={on ? 'true' : undefined}
                             data-faint={select!.canSelect(r) ? undefined : 'true'}
+                            data-half-done={select!.halfDone ? '' : undefined}
                             aria-pressed={on}
                             aria-label={`Tick ${nameColumn ? nameColumn.text(r) : 'this row'}`}
                             onClick={(e) => {

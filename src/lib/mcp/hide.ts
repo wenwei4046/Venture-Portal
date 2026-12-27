@@ -13,7 +13,8 @@ const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 const IDENTITY_OR_KEY =
   /nric|passport|^ic(no|number)?$|password|secret|token|apikey|p256dh|^auth$|^endpoint$|pinhash|^pin$|signature|sha256|keyhash|(link|link2|cal|cal2|guest)code$/
-const ACCOUNT_NUMBER = /account(no|number)2?$|^accno$/
+/** A payment request's payee account is `payeeAccount` (2026-12-27: whoever approves it reads it whole on the page — never here). */
+const ACCOUNT_NUMBER = /account(no|number)2?$|^accno$|^payeeaccount$/
 const NRIC_SHAPE = /\b\d{6}-\d{2}-\d{4}\b/g
 /**
  * An NRIC typed without its dashes: twelve digits that open on a day (a payee's name on a real voucher held one, 2026-12-26).
@@ -35,6 +36,7 @@ export function isHiddenField(name: string): boolean {
 function hideField(name: string, value: unknown): unknown {
   if (value === null || typeof value === 'boolean') return value
   if (ACCOUNT_NUMBER.test(plain(name)) && (typeof value === 'string' || typeof value === 'number')) {
+    if (typeof value === 'string' && /^•+ ?\w{1,4}$/.test(value)) return value // its last four already
     const digits = String(value).replace(/\W/g, '')
     return digits.length > 6 ? `••••${digits.slice(-4)}` : digits ? HIDDEN : value
   }

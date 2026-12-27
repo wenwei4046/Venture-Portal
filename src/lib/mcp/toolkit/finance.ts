@@ -753,7 +753,9 @@ const MONEY: readonly PortalTool[] = [
       search: text('Words in who asked, whom it pays, what it is for, the department or the reference.'),
     },
     async run(a, ctx) {
-      const [{ readPaymentRequests }, { stageChip, waitingForFinance }] = await Promise.all([import('@/app/(portal)/payments/requests/_lib/requests-read'), import('@/app/(portal)/payments/requests/_lib/requests-model')])
+      const [{ readPaymentRequests }, { stageChip, waitingForFinance }, { editLines }] = await Promise.all([
+        import('@/app/(portal)/payments/requests/_lib/requests-read'), import('@/app/(portal)/payments/requests/_lib/requests-model'), import('@/lib/payment-requests/edits'),
+      ])
       const { rows: all } = await readPaymentRequests(ctx.user)
       const waiting = waitingForFinance(all)
       const stage = { waiting: 'finance', principal: 'principal', statutory: 'hr' } as const
@@ -764,7 +766,7 @@ const MONEY: readonly PortalTool[] = [
           from: r.from, department: r.department, what: r.what, pays: r.payTo, borne_by: r.whoPays, sent: r.sent, amount: r2(r.amount), status: english(stageChip(r).text), voucher: r.voucherNo,
           note: r.request?.description, items: (r.request?.items ?? []).map(i => ({ what: i.description, amount: r2(i.amount) })),
           shares: (r.request?.shares ?? []).map(s => said({ party: s.departmentName ?? s.companyName, amount: r2(s.amount), bill_back: s.billBack, invoice: s.invoiceNo })),
-          approved_by: r.request?.approvedByName ?? r.claim?.approvedByName, files: (r.request?.files ?? []).map(f => f.name),
+          approved_by: r.request?.approvedByName ?? r.claim?.approvedByName, edited: editLines(r.request ?? {}), files: (r.request?.files ?? []).map(f => f.name),
           to_fund: (r.payroll?.pools ?? []).map(p => ({ department: p.label, asked: r2(p.required), funded: r2(p.committed), still_to_fund: r2(p.remaining), pool_balance: r2(p.pool_balance) })),
         }))
         .filter(r => finds(a.search, r.reference, r.from, r.department, r.what, r.pays, r.borne_by, r.note, r.voucher))

@@ -279,6 +279,24 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 }
 .said button { flex: none; margin: -4px -10px -4px 0; padding: 4px 10px; border-radius: 14px; font-weight: 600; white-space: nowrap; }
 .said button:hover { background: rgb(var(--mv-white) / .16); }
+/* Several at once: how many, and what can be done with them (Many.tsx). */
+.many {
+  position: fixed; z-index: 46; left: calc((var(--x, 0px) + var(--w, 100vw) / 2) / var(--mv-zoom, 1)); bottom: 20px; display: flex; align-items: center; gap: 6px; min-width: 392px; padding: 6px;
+  border-radius: 27px; translate: -50% 0; zoom: var(--mv-zoom, 1); animation: mvMany .2s cubic-bezier(.2, .8, .2, 1);
+}
+/* Rows of words go by under it: less of them comes through than under the bar on top — and nothing where glass is not wanted. */
+@media not (prefers-reduced-transparency: reduce) { .many { background: rgb(var(--mv-white) / .82); } }
+@keyframes mvMany { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .many { animation: none; } }
+/* How many, and what they come to: beside each other, on a phone over each other. */
+.many > p { display: flex; align-items: baseline; gap: 0 14px; flex: 1; min-width: 0; padding-right: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.many > p > b { font-weight: 600; }
+.many > p > small { font-size: var(--mv-m); color: rgb(var(--mv-label)); }
+.many > span { display: flex; gap: 6px; }
+.many > span > .btn { flex: 1; border-radius: 21px; }
+.many > input { flex: 1; min-width: 200px; height: var(--mv-c); padding: 0 14px; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .06); outline: 0; }
+.many > input:focus { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+.many > input::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
 .window {
   display: flex; flex-direction: column; width: min(600px, 100%); max-height: min(860px, 100%); overflow: hidden; border-radius: 30px;
   background: rgb(var(--mv-sheet)); box-shadow: var(--mv-shadow-window); animation: mvRise .28s cubic-bezier(.2, .8, .2, 1);
@@ -324,6 +342,15 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   .bar > .words a { flex: none; padding: 0 8px; }
 }
 @media (max-width: 640px) {
+  .many { --mv-c: 44px; --mv-in: 22px; left: 12px; right: 12px; bottom: calc(12px + var(--mv-foot, 0px)); min-width: 0; padding: 6px; border-radius: 28px; translate: none; }
+  /* Where there is no room beside them, what can be done goes under them, whole. */
+  .many { flex-wrap: wrap; }
+  .many > p { flex: 1 0 auto; flex-direction: column; padding-right: 0; }
+  .many > p > * { line-height: 19px; }
+  .many > p > small { font-size: 13px; }
+  .many > span { flex: 1 0 auto; }
+  .many > span > .btn { padding: 0 14px; }
+  .many > input { width: 0; min-width: 168px; padding: 0 12px; font-size: 16px; }
   .opt, .dropFind, .dropFit > .dropFind { height: 44px; }
   .dropFind > input, .search > input { font-size: 16px; }
   .dropFinder > .opts { max-height: 352px; }

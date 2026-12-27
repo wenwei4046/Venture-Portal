@@ -175,8 +175,8 @@ export const EVERYONE: readonly PortalTool[] = [
       search: text('Words in the number, what it was for or the note.'),
     },
     async run(a, ctx) {
-      const [{ attachedLine, parseRequests, payeeOf, whatOf, whereItIs, whereItIsNote, whoPaysWords }, { CATEGORY_LABEL, STATUS_LABEL, itRequestsFromRow }] = await Promise.all([
-        import('@/lib/payment-requests/model'), import('@/lib/it-requests/model'),
+      const [{ attachedLine, parseRequests, payeeOf, whatOf, whereItIs, whereItIsNote, whoPaysWords }, { editLines }, { CATEGORY_LABEL, STATUS_LABEL, itRequestsFromRow }] = await Promise.all([
+        import('@/lib/payment-requests/model'), import('@/lib/payment-requests/edits'), import('@/lib/it-requests/model'),
       ])
       const wanted = (kind: 'payment' | 'it' | 'attendance') => a.kind === 'all' || a.kind === kind
       const [payments, tickets, own] = await Promise.all([
@@ -190,7 +190,7 @@ export const EVERYONE: readonly PortalTool[] = [
         open: !['paid', 'cancelled'].includes(r.status), sent: r.submittedAt ?? r.createdAt,
         row: said({
           kind: r.kind === 'claim' ? 'Claim' : 'Direct payment', number: r.requestNo, what: whatOf(r), attached_to: attachedLine(r), amount: r.total, sent_on: dayOf(r.submittedAt), pays: payeeOf(r), borne_by: whoPaysWords(r),
-          status: whereItIs(r).text, note: [whereItIsNote(r), r.status === 'rejected' ? r.rejectReason : null].filter(Boolean).join(': '), files: r.files.map(f => f.name),
+          status: whereItIs(r).text, note: [whereItIsNote(r), r.status === 'rejected' ? r.rejectReason : null].filter(Boolean).join(': '), edited: editLines(r), files: r.files.map(f => f.name),
         }),
       }))
       const asked = (tickets ? itRequestsFromRow(answered(tickets)) : []).map(r => ({

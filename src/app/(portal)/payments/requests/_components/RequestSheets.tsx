@@ -5,6 +5,7 @@ import { DateField } from '@/components/finv/DateField'
 import { DialogButton, DialogConfirm, DialogForm, Field, FinDialog, Hint, Input, TextArea } from '@/components/finv/Dialog'
 import fm from '@/components/finv/form.module.css'
 import { Select } from '@/components/hrv/select'
+import { NO_ANSWER, useKeptWords } from '@/components/payment-requests/kept-words'
 import { CLAIM_PAYMENT_METHODS } from '@/lib/claim-requests'
 import { poolLabel, summariseRound, type RoundLine } from '@/lib/payroll-funding'
 import type { PayrollRequestLine } from '@/lib/fin-app/payroll-requests-model'
@@ -352,29 +353,37 @@ export function ReturnClaimSheet({ claim, onClose, onDone }: { claim: { id: stri
 
 /**
  * Reject… a staff request (2026-10-29, PR ②): back to its requester with a reason they read on their Claim page — they
- * fix it and send it again. Treasury · Void or Approve, as Return to HR.
+ * fix it and send it again. Treasury · Void or Approve, as Return to HR. As it was read (`seen`, 2026-12-27): refused, the page is
+ * read again (`onStale`) and the words wait for it.
  */
-export function RejectRequestSheet({ request, onClose, onDone }: { request: { id: string; label: string; sub: string } | null; onClose: () => void; onDone: () => void }) {
+export function RejectRequestSheet({ request, onClose, onDone, onStale }: { request: { id: string; label: string; sub: string; seen: string } | null; onClose: () => void; onDone: () => void; onStale: () => void }) {
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, start] = useTransition()
+  const kept = useKeptWords()
   useEffect(() => {
     if (!request) return
-    setReason('')
+    setReason(kept.of([request.id]))
     setError(null)
-  }, [request])
+  }, [request, kept])
   const close = () => !busy && onClose()
+  const refused = (why: string) => {
+    if (request) kept.keep([request.id], reason)
+    setError(why)
+    onStale()
+  }
   const confirm = () => {
     if (!request) return
     if (!reason.trim()) return setError('Say why — the requester reads it to fix the request.')
     setError(null)
     start(async () => {
       try {
-        const res = await rejectPaymentRequest(request.id, reason)
-        if (!res.ok) return setError(res.reason)
+        const res = await rejectPaymentRequest(request.id, reason, request.seen)
+        if (!res.ok) return refused(res.reason)
+        kept.sent()
         onDone()
       } catch {
-        setError('That did not go through. Try again.')
+        refused(NO_ANSWER)
       }
     })
   }
@@ -408,7 +417,8 @@ export function RejectRequestSheet({ request, onClose, onDone }: { request: { id
 
 /**
  * Reject several (2026-10-29, PR ④): the ticked requests back to their requesters with one reason, each reading it on
- * their Claim page. One refused is said and stays in the window to try again; the rest are rejected (`onPartly`).
+ * their Claim page. One refused is said and stays in the window to try again; the rest are rejected. Whatever was refused, the
+ * page is read again (`onPartly`): it may have been edited since.
  */
 export function RejectRequestsSheet({
   requests,
@@ -416,7 +426,7 @@ export function RejectRequestsSheet({
   onDone,
   onPartly,
 }: {
-  requests: Array<{ id: string; label: string }> | null
+  requests: Array<{ id: string; label: string; seen: string }> | null
   onClose: () => void
   onDone: (rejected: number) => void
   onPartly: () => void
@@ -426,12 +436,13 @@ export function RejectRequestsSheet({
   // The ones still to reject once some were (null: all of them).
   const [left, setLeft] = useState<string[] | null>(null)
   const [busy, start] = useTransition()
+  const kept = useKeptWords()
   useEffect(() => {
     if (!requests) return
-    setReason('')
+    setReason(kept.of(requests.map((r) => r.id)))
     setError(null)
     setLeft(null)
-  }, [requests])
+  }, [requests, kept])
   const close = () => !busy && onClose()
   const pending = (requests ?? []).filter((r) => !left || left.includes(r.id))
   const n = pending.length
@@ -444,15 +455,22 @@ export function RejectRequestsSheet({
         const res = await rejectPaymentRequests(
           pending.map((r) => r.id),
           reason,
+          Object.fromEntries(pending.map((r) => [r.id, r.seen])),
         )
         if (!res.ok) return setError(res.reason)
-        if (res.failed.length === 0) return onDone(res.rejected)
+        if (res.failed.length === 0) {
+          kept.sent()
+          return onDone(res.rejected)
+        }
         const label = new Map(pending.map((r) => [r.id, r.label]))
         setError([`${res.rejected} rejected.`, ...res.failed.map((f) => `Not ${label.get(f.id) ?? 'one'}: ${f.reason}`)].join(' '))
         setLeft(res.failed.map((f) => f.id))
-        if (res.rejected > 0) onPartly()
+        kept.keep(res.failed.map((f) => f.id), reason)
+        onPartly()
       } catch {
-        setError('That did not go through. Try again.')
+        kept.keep(pending.map((r) => r.id), reason)
+        setError(NO_ANSWER)
+        onPartly()
       }
     })
   }
