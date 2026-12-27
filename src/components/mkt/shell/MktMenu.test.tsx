@@ -22,7 +22,7 @@ const draw = (active: MktNavKey | null = 'work', more: Partial<MktMenuProps> = {
         counts={{ myspace: 2, calendar: 0, projects: 0, tracking: 0, claims: 120 }}
         folded={false}
         open={false}
-        view={<span>HOUZS Marketing</span>}
+        view={<span>Venture Marketing</span>}
         me={{ name: 'Rachel', punch: null, open: false }}
         {...on}
         {...more}
