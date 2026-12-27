@@ -68,6 +68,14 @@ describe('sendBackRequests', () => {
     expect(await sendBackRequests([A], ' The receipt is for September ')).toEqual({ ok: true, data: { sentBack: 1 } })
     expect(mocks.rpc).toHaveBeenCalledWith('payment_request_send_back', { p_ids: [A], p_reason: 'The receipt is for September' })
   })
+  // 2026-12-27: several at once, and one that may have been edited since: what is to be fixed may be fixed already.
+  it('on the version that was read, as a yes: changed since, it is said, and marked', async () => {
+    const v = '2026-12-24T09:40:00.123456+00:00'
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: 'PT409', message: 'Flyer print (PRQ-2612-0018) was changed since you opened it. Please read it again.' } })
+    expect(await sendBackRequests([A, B], 'Which fair?', { [A]: v, [B]: 'never' })).toEqual({ ok: false, reason: 'Flyer print (PRQ-2612-0018) was changed since you opened it. Please read it again.', stale: true })
+    expect(mocks.rpc).toHaveBeenCalledWith('payment_request_send_back', { p_ids: [A, B], p_reason: 'Which fair?', p_seen: { [A]: v, [B]: null } })
+    expect(mocks.revalidate).not.toHaveBeenCalled()
+  })
 })
 
 // 2026-12-27 (Marketing View v2, note 12): saved on the version that was read.
@@ -97,6 +105,35 @@ describe('saveRequest', () => {
     mocks.rpc.mockResolvedValue(as('with_finance'))
     expect('already' in (await saveRequest(A, said, true))).toBe(false)
     expect(mocks.rpc.mock.calls.map(c => c[0])).toEqual(['payment_request_save', 'payment_request_save', 'payment_request_save'])
+  })
+})
+
+// 2026-12-27: one that was sent, edited — on what it was read on, or not at all.
+describe('saveRequest, an edit', () => {
+  const said = { kind: 'claim', items: [{ description: 'Glue', amount: '20' }], id: A, seen: '2026-12-24T09:40:00+00:00', edit: B }
+  const stands = { id: A, status: 'with_finance', kind: 'claim', requestNo: 'PRQ-2612-0020', approvedByName: 'Sia Josiah' }
+  const answers = (error: { code: string; message: string } | null, list: unknown = [stands]) =>
+    mocks.rpc.mockImplementation(async (fn: string) => (fn === 'my_payment_requests' ? { data: list, error: null } : { data: error ? null : { ...stands, status: 'pending_approval' }, error }))
+  it('says that it is one, by its own id', async () => {
+    answers(null)
+    expect(await saveRequest(A, said, true)).toMatchObject({ ok: true, data: { status: 'pending_approval' } })
+    expect(mocks.rpc.mock.calls).toEqual([['payment_request_save', { p_request: A, p_submit: true, p_data: expect.objectContaining({ id: A, seen: said.seen, edit: B }) }]])
+    expect(mocks.revalidate).toHaveBeenCalledWith('/payments/requests')
+  })
+  it('refused, it comes back with the request as it stands now: what is typed goes on from there', async () => {
+    answers({ code: 'PT409', message: 'Sia Josiah approved it meanwhile.' })
+    expect(await saveRequest(A, said, true)).toMatchObject({ ok: false, reason: 'Sia Josiah approved it meanwhile.', stale: true, now: { id: A, status: 'with_finance' } })
+    answers({ code: '22023', message: 'Finance has made its payment voucher — it can no longer be changed.' }, [{ ...stands, status: 'in_pv' }])
+    const no = await saveRequest(A, said, true)
+    expect([no.ok, 'stale' in no, no.ok ? null : no.now?.status]).toEqual([false, false, 'in_pv'])
+    // It could not be read: said, and nothing is made up.
+    answers({ code: 'PT409', message: 'Sia Josiah approved it meanwhile.' }, null)
+    expect(await saveRequest(A, said, true)).toEqual({ ok: false, reason: 'Sia Josiah approved it meanwhile.', stale: true })
+  })
+  it('a draft that is refused reads nothing more', async () => {
+    answers({ code: '22023', message: 'Add the receipt first.' })
+    expect(await saveRequest(A, { ...said, edit: undefined }, true)).toEqual({ ok: false, reason: 'Add the receipt first.' })
+    expect(mocks.rpc.mock.calls.map(c => c[0])).toEqual(['payment_request_save'])
   })
 })
 
