@@ -40,7 +40,7 @@ BEGIN
 END
 $fn$;
 
--- ── 1. The tabs, in the database's copy of the registry — by name ───────────
+-- ── 1. Each page's tab, in the database's copy of the registry — by name ────
 
 DELETE FROM public.permission_page_tabs WHERE (page, tab_id) IN (
   ('/marketing/performance', 'mkt.projects'), ('/marketing/performance', 'mkt.tracking'),
@@ -55,14 +55,14 @@ INSERT INTO public.permission_page_tabs (page, tab_id) VALUES
   ('/marketing/analysis', 'mkt.perf_products')
 ON CONFLICT DO NOTHING;
 
+-- ── 2. What their boxes stand for, and who has them ─────────────────────────
+
 INSERT INTO public.permission_tab_cells (tab_id, action, cell) VALUES
   ('mkt.perf_overview', 'view', 'marketing.view'),
   ('mkt.perf_ads', 'view', 'marketing.view'),
   ('mkt.perf_products', 'view', 'marketing.view'),
   ('mkt.perf_social', 'view', 'marketing.view')
 ON CONFLICT DO NOTHING;
-
--- ── 2. Who has them ─────────────────────────────────────────────────────────
 
 -- An editor left open on a template saves over nothing it did not see. Before the ticks: run again, it moves none.
 UPDATE public.permission_templates t SET version = version + 1, updated_at = now()
