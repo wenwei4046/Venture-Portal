@@ -6,7 +6,7 @@ bring row policies.
 | Part | PR | On main | Migration |
 |---|---|---|---|
 | Sold | #1376 | c37b789d2 | 20261227224500 |
-| Claim | #1378 | 8f08af393 | – |
+| Claim | #1378 | 8f08af393 | 20261227213000 |
 | Library | #1382 | e7bdd0a47 | – |
 | Campaign | #1383 | a088941dd | 20261227235000 |
 | Tracking, late, who has left | #1384 | 2ba40dd74 | 20261227200100, 20261227200200 |
