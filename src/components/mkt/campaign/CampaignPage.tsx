@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { everybody } from '@/lib/marketing/board'
 import { deleteMktCampaign } from '@/lib/marketing/campaign-actions'
 import {
   aiReads, campLine, campStand, campTaskHref, CAMP_MAX_FILES, linesDone, type CampDoc, type CampKit, type CampLine, type CampRow, type CampTask as Made, type TaskPick,
@@ -132,7 +133,7 @@ function Page({ initial, kit, picks, notes = NO_MINUTES, mates, can, at }: Campa
   const scroller = useRef<HTMLDivElement>(null)
   const onTask = (page: MktTaskPage) => {
     opened.keep(page)
-    const names = new Map(page.team.map(p => [p.id, calledName(p.first || p.full)]))
+    const names = new Map(everybody(page).map(p => [p.id, calledName(p.first || p.full)]))
     const made: Made = { project: page.project, stages: page.stages.map(x => ({ ...x, who: x.owner ? names.get(x.owner) ?? '' : '' })) }
     edit.show(d => ({ ...d, tasks: d.tasks.map(x => (x.project.id === page.project.id ? made : x)) }))
   }

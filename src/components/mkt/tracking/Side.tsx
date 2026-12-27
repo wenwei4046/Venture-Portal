@@ -4,7 +4,7 @@ import type { MouseEvent, ReactNode, RefObject } from 'react'
 import Link from 'next/link'
 import { sayDays, type Days } from '@/lib/marketing/range'
 import {
-  agoWords, answerTime, answerTimes, askedWords, chartOf, d1, daysByCo, dayWords, doneIn, dueOf, figOf, heroOf, hoursWords, isFree, jobsOf, jobWords, kindsOf, many, nextFree, percent,
+  agoWords, answerTime, answerTimes, askedWords, chartOf, d1, daysByCo, dayWords, doneIn, dueOf, figOf, hasLeft, heroOf, hoursWords, isFree, jobsOf, jobWords, kindsOf, leftWords, many, nextFree, percent,
   TEAM, waitsFor, waitsLong, type Figure as FigureKey, type Mood, type SidePage, type Somebody, type Track, type TrackDone, type TrackJob, type TrackPerson,
 } from '@/lib/marketing/tracking'
 import { taskHref } from '@/lib/marketing/work-list'
@@ -59,7 +59,7 @@ export default function Side({ t, at, k, bells, go, box, body, waiting }: Props)
         {one ? <Letter of={one} /> : null}
         <div>
           <h2>{one?.name ?? 'Team'}</h2>
-          {one?.role ? <small title={one.role}>{one.role}</small> : null}
+          {one?.left !== undefined ? <small title={one.role || undefined}>{leftWords(one)}</small> : one?.role ? <small title={one.role}>{one.role}</small> : null}
         </div>
         <button type="button" className={`${f.round} ${s.shut}`} title="Close" aria-label="Close" onClick={go.shut}><Icon name="x" /></button>
       </header>
@@ -195,7 +195,7 @@ function PersonLines({ t, who, bells, go }: { t: Track; who: string; bells: Bell
         {waits || answered ? <Line name="To approve" v={String(waits)} from="yes" onPress={() => go.page('yes')} /> : null}
         <Line name="On time" v={percent(now.t)} tip={heroOf(t, 't', who).tip} from="t" onPress={() => go.page('t')} />
         <Line name="First-time OK" v={percent(now.f)} tip={heroOf(t, 'f', who).tip} from="f" onPress={() => go.page('f')} />
-        <Line name="Next free" v={isFree(t, who) ? 'Now' : nextFree(t, who)} tip="The next four weeks" onPress={go.next} />
+        {hasLeft(t, who) ? null : <Line name="Next free" v={isFree(t, who) ? 'Now' : nextFree(t, who)} tip="The next four weeks" onPress={go.next} />}
       </Group>
     </>
   )

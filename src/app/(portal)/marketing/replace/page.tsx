@@ -1,4 +1,5 @@
 import { requireActionOn, requirePage } from '@/lib/auth'
+import { everybody } from '@/lib/marketing/board'
 import { replaceWho } from '@/lib/marketing/replace'
 import { readBoard, readReplaceCounts, readReplacePlaces } from '@/lib/marketing/server'
 import { builderPeople } from '@/lib/marketing/tasks'
@@ -23,7 +24,7 @@ export default async function MarketingReplacePage({ searchParams }: { searchPar
       who={replaceWho(board.team, counts)}
       places={places}
       takers={builderPeople(board).people}
-      names={Object.fromEntries(board.team.map(p => [p.id, p.first || p.full]))}
+      names={Object.fromEntries([...counts, ...everybody(board)].map(p => [p.id, p.first || p.full]))}
     />
   )
 }

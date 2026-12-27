@@ -15,11 +15,11 @@
 --
 -- TRACKING of days when they were here has them still, with their figures up to their last day (mkt_left_since, mkt_days_off); of days after
 -- it, nothing. Somebody with a last day to come is there as before, and has no working day after it in the four weeks to come. And it says
--- since when somebody has finished anything at all (`finished`), so that a page can tell "nothing yet" from 0%.
+-- since when each of them has finished anything at all (`began`), so that a page can tell "nothing yet" from 0%.
 --
 -- Each function starts from the body the migrations before this one left (md5(prosrc)), its statements swapped (pg_temp.swap_check —
--- whitespace-blind, exactly once). Read on production on 2026-12-27: mkt_roster, mkt_nudge, mkt_days_off, and what 20261227200100 holds;
--- the others are the chain's, production being down when this was written — a statement that is not there exactly once refuses the lot.
+-- whitespace-blind, exactly once): all as production has them (read 2026-12-27), but mkt_overdue_sweep, mkt_board_rows and mkt_tracking,
+-- which 20261227200100 changes before.
 --   mkt_roster             0131aa36f4ad0cd5015b73e43fc0f247   mkt_days_off           59b5ca16b77b985addd7b6ea8316a344
 --   mkt_notify             01808022e53282b826bc78d655b4311b   mkt_subtask_tell       c1430b3f7a117e3aef4cfe619d662107
 --   mkt_minutes_tell       f2cd10759bd17d78365e0c3785e9b523   mkt_talk_say           3ad2468376b9e96742694cb176c47d3a
@@ -141,6 +141,7 @@ SELECT pg_temp.swap_check('public.mkt_talk_say(text, uuid, uuid, text, uuid[], j
 $q$OR (h.status = 'active' AND coalesce($q$,
 $q$OR (NOT public.mkt_has_left(h.id) AND coalesce($q$);
 
+SELECT pg_temp.swap_check('public.mkt_nudge(uuid)', $q$ORDER BY u.o LIMIT 1)$q$, $q$ORDER BY public.mkt_has_left(u.x::uuid), u.o LIMIT 1)$q$);
 SELECT pg_temp.swap_check('public.mkt_nudge(uuid)',
 $q$SELECT s.user_id INTO v_user FROM public.hr_staff_costs s WHERE s.id = v_who;$q$,
 $q$IF public.mkt_has_left(v_who) THEN
@@ -247,9 +248,7 @@ $q$WHERE NOT b.sent AND b.owner_staff IN (SELECT t.staff_id FROM team t)),$q$,
 $q$WHERE NOT b.sent AND b.owner_staff IN (SELECT t.staff_id FROM team t WHERE NOT t.gone)),
     -- Whom the page has a row of: the team, and of those who left whoever has something in the days asked, all of it from when they were here.
     shown AS MATERIALIZED (
-      SELECT t.*, (SELECT min(s.done_at) FROM public.mkt_stages s JOIN public.mkt_projects p ON p.id = s.project_id
-                    WHERE s.owner_staff = t.staff_id AND s.status = 'done' AND p.deleted_at IS NULL) AS finished
-        FROM team t
+      SELECT t.* FROM team t
        WHERE NOT t.gone OR (t.last_on >= p_from AND (EXISTS (SELECT 1 FROM done d WHERE d.owner_staff = t.staff_id AND d.day BETWEEN p_from AND p_to)
                                                      OR EXISTS (SELECT 1 FROM said a WHERE a.actor_user = t.user_id AND (a.at AT TIME ZONE 'Asia/Kuala_Lumpur')::date <= t.last_on)))
     ),
@@ -265,14 +264,20 @@ $q$'login', t.user_id IS NOT NULL) ORDER BY t.first_name, t.staff_id) FROM team 
                             FROM (SELECT h.who::text AS id FROM hands h WHERE h.who IS NOT NULL
                                   UNION SELECT w FROM hands h, unnest(h.waits) w WHERE w ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') z
                            WHERE z.id NOT IN (SELECT t.staff_id::text FROM team t)), '{}'::jsonb),$q$,
-$q$'login', t.user_id IS NOT NULL AND NOT t.gone,
-                                             -- The first day they finished a stage, if ever; their last day, once it is over.
-                                             'finished', (t.finished AT TIME ZONE 'Asia/Kuala_Lumpur')::date) || CASE WHEN t.gone THEN jsonb_build_object('left', t.last_on) ELSE '{}'::jsonb END
+$q$'login', t.user_id IS NOT NULL AND NOT t.gone)
+                                           -- Their last day, once it is over.
+                                           || CASE WHEN t.gone THEN jsonb_build_object('left', t.last_on) ELSE '{}'::jsonb END
                                            ORDER BY t.first_name, t.staff_id) FROM shown t), '[]'::jsonb),
       -- Whoever else has a job, or has to say yes to one: somebody who left the team, or Marketing.
       'others', coalesce((SELECT jsonb_object_agg(z.id, public.mkt_staff_name(z.id)) FROM named z WHERE z.id NOT IN (SELECT t.staff_id FROM shown t)), '{}'::jsonb),
       -- …and who of them works here no more: their last day, where People knows it.
-      'left', coalesce((SELECT jsonb_object_agg(z.id, coalesce(h.resignation_date::text, '')) FROM named z JOIN public.hr_staff_costs h ON h.id = z.id WHERE public.mkt_has_left(z.id)), '{}'::jsonb),$q$);
+      'left', coalesce((SELECT jsonb_object_agg(z.id, coalesce(h.resignation_date::text, '')) FROM named z JOIN public.hr_staff_costs h ON h.id = z.id WHERE public.mkt_has_left(z.id)), '{}'::jsonb),
+      -- The first day each of them ever finished a stage: who is not here has not yet.
+      'began', coalesce((SELECT jsonb_object_agg(b.staff_id, b.day)
+                           FROM (SELECT t.staff_id, min((s.done_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date) AS day
+                                   FROM team t JOIN public.mkt_stages s ON s.owner_staff = t.staff_id AND s.status = 'done' JOIN public.mkt_projects p ON p.id = s.project_id AND p.deleted_at IS NULL
+                                  GROUP BY t.staff_id) b
+                          WHERE b.day IS NOT NULL), '{}'::jsonb),$q$);
 SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
 $q$FROM cal c WHERE c.away > 0 AND c.day BETWEEN v_today AND v_today + 27), '[]'::jsonb),$q$,
 $q$FROM cal c WHERE c.away > 0 AND c.day BETWEEN v_today AND v_today + 27 AND c.staff_id IN (SELECT t.staff_id FROM team t WHERE NOT t.gone)), '[]'::jsonb),$q$);

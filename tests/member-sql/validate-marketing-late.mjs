@@ -21,7 +21,7 @@ const { check } = was
   const bodies = () => was.peek(`SELECT p.proname AS fn, md5(replace(p.prosrc, chr(13), '')) AS md5 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY p.oid::regprocedure::text`)
   const before = await bodies()
   check(named.map(([fn]) => [fn, before.filter(b => b.fn === fn).map(b => b.md5)]), named.map(([fn, md5]) => [fn, [md5]]), 'eighteen functions as production has them')
-  const m = await marketingDb()
+  const m = await marketingDb({ until: '20261227200100' })
   const after = await m.peek(`SELECT p.proname AS fn, md5(replace(p.prosrc, chr(13), '')) AS md5 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY p.oid::regprocedure::text`)
   const old = new Map(before.map(b => [b.fn + b.md5, b]))
   const NEW = ['mkt_held_next', 'mkt_own_day', 'mkt_stages_held', 'mkt_subtasks_held']

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { memo, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
 import {
-  badOf, cardOf, holderOf, laneName, lineOf, rungLately, type Faces, type Lanes as OfLane, type SpaceAct, type SpaceFace, type SpaceLane, type SpaceTask,
+  badOf, cardOf, hasIt, laneName, lineOf, rungLately, type Faces, type Lanes as OfLane, type SpaceAct, type SpaceFace, type SpaceLane, type SpaceTask,
 } from '@/lib/marketing/space-lanes'
 import CoMark from '../frame/CoMark'
 import { Icon, type IconName } from '../frame/icons'
@@ -68,7 +68,7 @@ const Slot = memo(function Slot({ t, lane, me, faces, now, on, fresh, held, work
   const act = works ? c.act : null
   // Only on what is late or not accepted.
   const bell = rings && lane === 'wait' && (c.late || c.since?.tone === 'late')
-  const has = faces(holderOf(t), t).name
+  const has = hasIt(t, faces).name
   return (
     <article className={s.slot} data-row={key} data-spot={key} data-on={on || undefined} data-fresh={fresh || undefined} data-held={held || undefined}>
       <div className={s.top}>

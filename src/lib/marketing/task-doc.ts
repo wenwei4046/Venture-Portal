@@ -3,13 +3,13 @@
 // sub-tasks — and what whoever looks may do on it now. A sub-task is a small task of its own: Delivery, then Review by
 // whoever gave it. The database decides again whatever is pressed. Pure.
 
-import { isSeries, shortDay, waitsNow, type MktProject, type MktStage } from './board'
+import { everybody, isSeries, shortDay, waitsNow, type MktProject, type MktStage } from './board'
 import { ASSIGN_ID, backTarget, levelIds, levelWaits, NEXT_ID, PIC_ID, type ApprLevel } from './flow'
 import { calledName } from './shell'
 import { heldTo, subtaskStand, taskStand, type Stand } from './stand'
 import { picApprover, picWaits, type MktTaskPage, type TaskEvent, type TaskStage, type TaskSubtask } from './task'
 import type { FormField, StageWork } from './tasks'
-import { calledBy, stampWords, taskHref } from './work-list'
+import { calledBy, heldBy, stampWords, taskHref } from './work-list'
 
 /** accept, start and do: its person's · ok: whose yes it waits for · wait: somebody else's yes · '': only to read. */
 export type TaskAct = 'accept' | 'start' | 'do' | 'ok' | 'wait' | ''
@@ -126,7 +126,11 @@ export function askSign(f: Pick<FormField, 'type' | 'label' | 'ask'>, files: rea
 }
 
 type Names = (id: string | null | undefined) => string
-const namesOf = (page: Pick<MktTaskPage, 'team'>): Names => id => calledBy(page.team.find(x => x.id === id))
+/** Everybody on it by name — and beside what is still theirs to do: whoever has left says so. */
+function namesOf(page: Pick<MktTaskPage, 'team' | 'gone'>): { did: Names; has: Names } {
+  const all = new Map(everybody(page).map(p => [p.id, p]))
+  return { did: id => calledBy(all.get(id ?? '')), has: id => heldBy(all.get(id ?? '')) }
+}
 /** "SIA JOSIAH → KHO WEI JIE", the way they are called; days stay as they are. */
 const called = (s: string) => s.split(' → ').map(x => (/\d/.test(x) ? x : calledName(x))).join(' → ')
 
@@ -199,11 +203,11 @@ function records(events: readonly TaskEvent[], now: boolean): DocLine[] {
 }
 
 /** A part of a stage as its line says it. */
-function subLine(t: TaskSubtask, now: Date, names: Names): DocSub {
+function subLine(t: TaskSubtask, now: Date, { did, has }: { did: Names; has: Names }): DocSub {
   const stand = subtaskStand(t, now)
   const day = heldTo(t)
   return {
-    id: t.id, code: t.code, href: taskHref(t.code), name: t.title, field: t.field, who: names(t.assignee) || '–', stand,
+    id: t.id, code: t.code, href: taskHref(t.code), name: t.title, field: t.field, who: (stand.lane === 'done' ? did : has)(t.assignee) || '–', stand,
     when: stand.lane === 'done' ? 'Done' : stand.late ? stand.says : day ? shortDay(day) : '–',
   }
 }
@@ -260,7 +264,7 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
     const log = page.events.filter(e => e.stage === s.idx && !e.data?.subtask)
     const once = s.ver > 0 || log.some(e => e.action === 'submitted')
     return {
-      idx: s.idx, name: s.name, at: is, sid: s.sid, who: names(s.owner) || (s.owner ? '–' : NOBODY), staff: s.owner,
+      idx: s.idx, name: s.name, at: is, sid: s.sid, who: names[is === 'done' ? 'did' : 'has'](s.owner) || (s.owner ? '–' : NOBODY), staff: s.owner,
       when: is === 'done' ? (s.doneAt ? stampWords(s.doneAt) : s.dueOn ? shortDay(s.dueOn) : '–') : late ? daysLate(late) : day ? shortDay(day) : `${s.sla} day${s.sla === 1 ? '' : 's'}`,
       late: late > 0, day, plan: on ? stand : null,
       may: {
@@ -269,12 +273,12 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
       },
       shows: is === 'done' ? 'gave' : !on ? 'asks' : act === 'do' ? 'fill' : sent || (!act && once) ? 'gave' : 'asks',
       form: s.form, work: s.work,
-      log: [...(is === 'next' ? [] : records(log, on)), ...(is === 'done' ? [] : yesesToCome(page, s, on && sent, names))],
+      log: [...(is === 'next' ? [] : records(log, on)), ...(is === 'done' ? [] : yesesToCome(page, s, on && sent, names.has))],
       subs: is === 'next' ? [] : page.subtasks.filter(t => t.stage === s.idx).map(t => subLine(t, now, names)),
     }
   })
 
-  const on = cur ? handOn(cur, stages[at + 1], names, p.pic || page.sub?.pic) : null
+  const on = cur ? handOn(cur, stages[at + 1], names.has, p.pic || page.sub?.pic) : null
   const says = act === 'accept' || act === 'start' ? 'Start' : act === 'ok' ? 'Approve' : on?.says ?? 'Finish'
   const back = cur ? backTarget(cur.idx, cur.back) : 0
   const reply = p.picMinutes?.status === 'changes' ? p.picMinutes.reply : null
@@ -315,16 +319,16 @@ export function partDoc(page: MktTaskPage, t: TaskSubtask, v: DocViewer, now: Da
     over: { name: p.title, href: taskHref(p.trackId) }, at, act, sent: at === 1, asked: null,
     stages: [
       {
-        ...base, idx: 0, name: 'Delivery', at: at ? 'done' : 'now', who: names(t.assignee) || '–', staff: t.assignee, when: at ? (t.sentAt ? stampWords(t.sentAt) : when) : when,
+        ...base, idx: 0, name: 'Delivery', at: at ? 'done' : 'now', who: names[at ? 'did' : 'has'](t.assignee) || '–', staff: t.assignee, when: at ? (t.sentAt ? stampWords(t.sentAt) : when) : when,
         late: !at && stand.late > 0, ...(at ? {} : { plan: stand }), may: { pass: free, move: free && !!t.dueOn }, shows: at ? 'gave' : act === 'do' ? 'fill' : !act && t.v > 0 ? 'gave' : 'asks',
         form: t.ask ? [t.ask] : [], work: t.work, log: records(events, !at),
       },
       {
-        ...base, idx: 1, name: 'Review', at: at === 2 ? 'done' : at ? 'now' : 'next', who: names(giver) || '–', staff: giver,
+        ...base, idx: 1, name: 'Review', at: at === 2 ? 'done' : at ? 'now' : 'next', who: names[at === 2 ? 'did' : 'has'](giver) || '–', staff: giver,
         when: at === 2 ? (yes ? stampWords(yes.at) : '–') : when, late: at === 1 && stand.late > 0, ...(at === 1 ? { plan: stand } : {}), may: { pass: false, move: false }, shows: 'asks', form: [], work: t.work, log: [],
       },
     ],
-    go: { says: act === 'ok' ? 'Approve' : act === 'do' ? `Pass to ${names(giver)}` : 'Start', stamp: act === 'ok', pick: null },
+    go: { says: act === 'ok' ? 'Approve' : act === 'do' ? `Pass to ${names.has(giver)}` : 'Start', stamp: act === 'ok', pick: null },
     back: null, splits: false, rings: open && (v.manage || (v.edit && !!v.me && (at ? t.assignee : giver) === v.me)),
   }
 }

@@ -4,7 +4,7 @@
 // Meeting minutes · Tracking link · PIC response), and only what changed, for the save. Pure.
 
 import {
-  campaignFromRow, daysBetween, longDay, periodOf, periodWords, personFromRow, shortDay, sourceFromRow, subFromRow, type MktCampaign, type MktPerson,
+  campaignFromRow, daysBetween, longDay, periodOf, periodWords, personFromRow, shortDay, sourceFromRow, stillWith, subFromRow, type MktCampaign, type MktPerson,
   type MktProjectStatus, type MktSource, type MktStageStatus, type MktSub,
 } from './board'
 import { minutesFieldFromRow, rulesFromRow, type MinutesField, type MinutesRules } from './minutes'
@@ -63,6 +63,8 @@ export interface ProductProjectPage {
   today: string
   me: string | null
   team: MktPerson[]
+  /** Whoever else is named on it: they left Marketing's team. */
+  gone?: MktPerson[]
   sub: MktSub | null
   project: {
     id: string
@@ -266,6 +268,7 @@ export function productProjectFromRow(v: unknown): ProductProjectPage | null {
     today: str(v.today),
     me: strOrNull(v.me),
     team: rows(v.team).map(personFromRow),
+    gone: rows(v.gone).map(personFromRow),
     sub: isObj(v.sub) ? subFromRow(v.sub) : null,
     project: {
       id: str(p.id),
@@ -349,7 +352,8 @@ export function deliverableState(d: ProductDeliverable, team: readonly MktPerson
   if (d.startsOn && today && d.startsOn > today) return { label: `Starts ${longDay(d.startsOn)}`, tone: 'draft' }
   const s = d.stage
   if (!s) return { label: 'In progress', tone: 'waiting' }
-  const who = s.owner ? team.find(p => p.id === s.owner)?.first || 'someone' : 'Picked by the stage before'
+  const by = team.find(p => p.id === s.owner)
+  const who = s.owner ? stillWith(by?.first || 'someone', by) : 'Picked by the stage before'
   const day = heldTo(s)
   const late = !!day && !!today && day < today
   return { label: `Stage ${s.idx + 1} of ${d.stages} · ${s.name} · ${who}`, tone: late ? 'red' : 'waiting' }

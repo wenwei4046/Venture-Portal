@@ -13,8 +13,9 @@ const { db, one, peek, peek1, as, check, refuses } = m
 // ── From the bodies before it, and nothing else moves ───────────────────────────────────────────────────────────────
 {
   const was = await marketingDb({ until: '20261227200199' })
+  const is = await marketingDb({ until: '20261227200200' })
   const BODIES = `SELECT p.proname AS fn, md5(replace(p.prosrc, chr(13), '')) AS md5 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY p.oid::regprocedure::text`
-  const [before, after] = [await was.peek(BODIES), await peek(BODIES)]
+  const [before, after] = [await was.peek(BODIES), await is.peek(BODIES)]
   const named = [...text.matchAll(/(mkt_\w+) +([0-9a-f]{32})/g)].map(([, fn, md5]) => [fn, md5])
   check(named.map(([fn]) => [fn, before.find(b => b.fn === fn)?.md5]), named, 'thirteen functions as the migrations before it left them')
   const old = new Set(before.map(b => b.fn + b.md5))
@@ -23,16 +24,17 @@ const { db, one, peek, peek1, as, check, refuses } = m
   const swaps = [...text.matchAll(/SELECT pg_temp\.swap_check\('public\.(\w+)\([^']*\)',\s*\$q\$([\s\S]*?)\$q\$,\s*\$q\$([\s\S]*?)\$q\$\);/g)]
   const left = []
   for (const [, fn, a, b] of swaps) {
-    const body = flat(await peek1('SELECT prosrc FROM pg_proc WHERE proname = $1', [fn]))
+    const body = flat(await is.peek1('SELECT prosrc FROM pg_proc WHERE proname = $1', [fn]))
     if (!body.includes(flat(b)) || (!flat(b).includes(flat(a)) && body.includes(flat(a)))) left.push(`${fn}: ${flat(a).slice(0, 80)}`)
   }
   check([swaps.length === text.match(/SELECT pg_temp\.swap_check\(/g).length, left], [true, []], 'every one of its statements is there, and what it replaced is not')
-  await m.run(MIG)
-  check(await peek(BODIES), after, 'run again, nothing')
+  await is.run(MIG)
+  check(await is.peek(BODIES), after, 'run again, nothing')
   for (const role of ['anon', 'authenticated']) {
-    check(await peek(`SELECT p.proname AS fn FROM pg_proc p WHERE p.proname IN ('mkt_has_left', 'mkt_left_since', 'mkt_gone', 'mkt_with_gone') AND has_function_privilege($1, p.oid, 'EXECUTE')`, [role]), [], `${role}: may ask none of them`)
+    check(await is.peek(`SELECT p.proname AS fn FROM pg_proc p WHERE p.proname IN ('mkt_has_left', 'mkt_left_since', 'mkt_gone', 'mkt_with_gone') AND has_function_privilege($1, p.oid, 'EXECUTE')`, [role]), [], `${role}: may ask none of them`)
   }
   await was.db.close()
+  await is.db.close()
 }
 
 await db.exec(`
@@ -141,6 +143,8 @@ await at('2026-12-22 09:30')
 await told(U.siti)
 for (const t of [road, yes, either]) await hand(t)
 check(await told(U.siti), [], 'a stage that opens for her, a yes she is asked for: nothing')
+await act(U.mei, `SELECT public.mkt_nudge($1)`, [either.id], STAFF)
+check([await told(U.josiah), (await track('2026-12-22', '2026-12-31')).jobs.find(j => j.code === either.track).waits], [['Mei nudged you: Design'], [S.siti, S.josiah]], 'of several who may say yes, whoever is still here is nudged')
 await act(U.ali, `SELECT public.mkt_talk_say($1, $2, $3, 'Whose is it now?', $4)`.replace('$4)', `$4, '{"part":"top"}')`), [road.track, id(9001), id(9002), [S.siti]], STAFF)
 check([await told(U.siti), await peek1(`SELECT mentions FROM public.mkt_thread_says WHERE id = $1`, [id(9002)])], [[], []], 'named in a comment on what is hers: nothing, and nobody is named')
 await as(U.ali, MANAGER)
@@ -176,16 +180,16 @@ await hand(after)
 await at('2026-12-28 10:00')
 await say(after, true)
 const figures = (x, who = S.siti) => x.spans[0][who]?.map(Number)
-const row = (x, who = 'Siti') => x.people.filter(p => p.first === who).map(p => [p.login, p.finished, p.left])
+const row = (x, who = 'Siti') => x.people.filter(p => p.first === who).map(p => [p.login, x.began[p.id], p.left])
 r = await track('2026-12-07', '2026-12-28')
 // The 7th to the 21st: eleven weekdays, two of them on leave.
 check([row(r), figures(r)], [[[false, '2026-12-09', '2026-12-21']], [5, 9, 2, 2, 1, 0, 0, 2]], 'there with her figures, up to her last day; what was said yes to after it is nobody’s')
 check([row(await track('2026-12-07', '2026-12-11')), figures(await track('2026-12-07', '2026-12-11'))], [[[false, '2026-12-09', '2026-12-21']], [2, 5, 0, 1, 1, 0, 0, 1]], 'a week when she was here, as it was')
-check([row(await track('2026-12-22', '2026-12-28')), row(await track('2026-12-16', '2026-12-18')), row(await track('2026-12-07', '2026-12-28'), 'Ali')], [[], [], [[true, null, undefined]]],
+check([row(await track('2026-12-22', '2026-12-28')), row(await track('2026-12-16', '2026-12-18')), row(await track('2026-12-07', '2026-12-28'), 'Ali')], [[], [], [[true, undefined, undefined]]],
   'days after it: not there; nor where she had nothing in them; and who has finished nothing yet, says so')
 // The team's figures of those days are what they were: hers are in them, whoever the page has a row of.
-const { spans: [was] } = await act(U.josiah, `SELECT public.mkt_tracking('2026-12-22', '2026-12-28', NULL, '[{"from":"2026-12-07","to":"2026-12-11"}]')`).then(x => ({ spans: [x.spans[1]] }))
-check(was[S.siti].map(Number), [2, 5, 0, 1, 1, 0, 0, 1], 'the days before, beside those after it')
+const { spans: [, was], began, people } = await act(U.josiah, `SELECT public.mkt_tracking('2026-12-22', '2026-12-28', NULL, '[{"from":"2026-12-07","to":"2026-12-11"}]')`)
+check([was[S.siti].map(Number), began, people.some(p => p.id === S.siti)], [[2, 5, 0, 1, 1, 0, 0, 1], { [S.siti]: '2026-12-09' }, false], 'the days before, beside those after it: her figures, and since when she had finished something')
 
 // ── A last day to come: as before until then, and no working day after it ───────────────────────────────────────────
 await leaves(S.siti, null)
@@ -194,7 +198,7 @@ await at('2026-12-28 10:00')
 await quick('To the end', [['Design', S.ali, 2], ['Print', S.ali, 4]])
 r = await track('2026-12-07', '2026-12-28')
 const load = Object.fromEntries(r.load.filter(l => l.who === S.ali && l.name === 'To the end').map(l => [l.stage, l.days.map(([d]) => d.slice(5))]))
-check([row(r, 'Ali'), r.away.filter(a => a[0] === S.ali).length > 10, r.away.filter(a => a[0] === S.ali)[0][1], load.Design], [[[true, null, undefined]], true, '2027-01-01', ['12-28', '12-29', '12-30']], 'there, with a login; from the 1st on away')
+check([row(r, 'Ali'), r.away.filter(a => a[0] === S.ali).length > 10, r.away.filter(a => a[0] === S.ali)[0][1], load.Design], [[[true, undefined, undefined]], true, '2027-01-01', ['12-28', '12-29', '12-30']], 'there, with a login; from the 1st on away')
 check(load.Print.every(d => d <= '12-31'), true, 'nothing is spread over days when he is gone')
 
 m.done('validate-marketing-left')

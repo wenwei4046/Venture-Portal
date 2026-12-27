@@ -12,7 +12,7 @@
 // stages, approvers, subtasks and trail). Pure. A product project's own map: productmap.ts.
 
 import { officeTime } from '@/lib/office-time'
-import { KIND_WORDS, shortDay, STATUS_WORDS, type MktSource, type MktSubtask } from './board'
+import { everybody, KIND_WORDS, shortDay, STATUS_WORDS, type MktSource, type MktSubtask } from './board'
 import { groupEmoji, groupLabel, groupTone, type MktTone } from './groups'
 import { heldTo } from './stand'
 import { eventText, nameOf, trailTime, type MktTaskPage, type TaskEvent, type TaskProject } from './task'
@@ -123,7 +123,8 @@ export function taskMap(page: MktTaskPage): TaskMap {
   const p = page.project
   const stages = [...page.stages].sort((a, b) => a.idx - b.idx)
   const events = page.events.filter(e => e.action !== 'free')
-  const who = (id: string | null | undefined) => nameOf(page.team, id)
+  const all = everybody(page)
+  const who = (id: string | null | undefined) => nameOf(all, id)
   // The PIC its 🔗 levels ask: the project's own — a task's named on New Project (②a-5), a run's its series' — else the
   // subsidiary's.
   const picName = p.pic || page.sub?.pic || 'PIC'
@@ -391,7 +392,7 @@ export function taskMap(page: MktTaskPage): TaskMap {
   const startLane: MapLaneId = laneOf(stages[0]?.dept)
   addLane(startLane)
   stages.forEach(s => addLane(laneOf(s.dept)))
-  for (const r of road) if (r.sub) addLane(laneOf(page.team.find(x => x.id === r.sub?.assignee)?.title ?? ''))
+  for (const r of road) if (r.sub) addLane(laneOf(all.find(x => x.id === r.sub?.assignee)?.title ?? ''))
 
   const returnsTo = (idx: number) => [...backs.values()].filter(b => b.to === `s${idx}`).reduce((n, b) => n + b.n, 0)
   const nodes: MapNode[] = road.map((r, col) => {
@@ -440,7 +441,7 @@ export function taskMap(page: MktTaskPage): TaskMap {
     if (r.sub) {
       // A subtask: its person's lane, picked by the stage's owner; done once handed in (Review delivery is where it is).
       const t = r.sub
-      const person = page.team.find(x => x.id === t.assignee)
+      const person = all.find(x => x.id === t.assignee)
       const handedIn = t.status === 'ready' || t.status === 'approved' || stageDone
       const tDue = heldTo(t)
       const tLate = !handedIn && !!(tDue && page.today && tDue < page.today)

@@ -48,7 +48,7 @@ export default function People(p: Props) {
 
 function Team({ t, at, k, box, onPerson, onSort }: Props) {
   const next = at.see === 'next'
-  const rows = peopleRows(t, k, at.by, at.down)
+  const rows = peopleRows(t, k, at.by, at.down).filter(r => !next || r.person.left === undefined)
   const cap = (by: TrackAt['by'], name: string, first: boolean) => {
     const on = at.by === by
     const sign = <Icon name={on && !at.down ? 'mup' : 'mdown'} />
@@ -89,7 +89,7 @@ function Team({ t, at, k, box, onPerson, onSort }: Props) {
             </span>
             <div className={s.who} title={r.tip}>
               {/* Its press is the row's. */}
-              <button type="button" className={s.name} data-name={r.person.id} aria-pressed={on}>{r.person.name}</button>
+              <button type="button" className={s.name} data-name={r.person.id} aria-pressed={on}>{r.name}</button>
               <b>{r.hero.v}</b>
             </div>
             {next ? <Cells cells={cellsOf(t, r.person.id)} /> : (
@@ -176,7 +176,7 @@ function Jobs({ t, box, bells, mood, onPerson, onAll }: Props & { mood: NonNulla
             <span className={s.plain} aria-hidden="true"><Letter of={by ?? { name: '–', hue: null }} /></span>
             <div className={s.who} title={known?.role || undefined}>
               {known
-                ? <button type="button" className={s.name} data-name={known.id} onClick={() => onPerson(known.id)}>{known.name}</button>
+                ? <button type="button" className={s.name} data-name={known.id} onClick={() => onPerson(known.id)}>{by?.name}</button>
                 : <span className={s.name}>{by?.name ?? '–'}</span>}
             </div>
             <div className={s.job}>

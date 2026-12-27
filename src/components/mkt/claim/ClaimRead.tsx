@@ -1,3 +1,4 @@
+import { everybody } from '@/lib/marketing/board'
 import { attachOptions, firstMonth, READ_MOST, type Names } from '@/lib/marketing/claims'
 import { readBoard, readCampaigns } from '@/lib/marketing/server'
 import { calledBy } from '@/lib/marketing/work-list'
@@ -38,7 +39,7 @@ export default async function ClaimRead({ user }: { user: User }) {
   const had = new Set(own.map(r => r.id))
   const rows = claimAccounts([...own, ...(approval?.requests ?? []).filter(r => !had.has(r.id))])
   const cut = approval ? approval.requests.length >= READ_MOST.team : own.length >= READ_MOST.mine
-  const names: Names = Object.fromEntries((board?.team ?? []).map(p => [p.id, calledBy(p)]))
+  const names: Names = Object.fromEntries((board ? everybody(board) : []).map(p => [p.id, calledBy(p)]))
   const ctx = context && !context.error ? parseContext(context.data) : null
   return (
     <ClaimPage

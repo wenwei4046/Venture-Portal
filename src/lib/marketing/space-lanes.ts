@@ -86,10 +86,13 @@ export interface SpaceMate {
   hue: number
   /** Without a login nobody can be nudged. */
   login: boolean
+  /** They work here no more. */
+  left?: true
 }
 export interface SpaceFace {
   name: string
   hue: number | null
+  left?: true
 }
 export type Faces = (who: SpaceWho | string | null | undefined, t?: Pick<SpaceTask, 'pic'>) => SpaceFace
 
@@ -100,8 +103,14 @@ export const facesOf = (mates: readonly SpaceMate[]): Faces => {
     const id = typeof who === 'string' ? who : who?.id
     if (id === PIC_ID) return { name: t?.pic ? t.pic.split(/\s+/)[0] : 'PIC', hue: null }
     const m = id ? by.get(id) : undefined
-    return m ? { name: m.name, hue: m.hue } : { name: (typeof who === 'object' && who?.name) || '–', hue: null }
+    return m ? { name: m.name, hue: m.hue, ...(m.left ? { left: m.left } : {}) } : { name: (typeof who === 'object' && who?.name) || '–', hue: null }
   }
+}
+
+/** The face of whoever has it now: "Jonas (left)", once they work here no more. */
+export const hasIt = (t: SpaceTask, faces: Faces): SpaceFace => {
+  const { name, hue, left } = faces(holderOf(t), t)
+  return { name: left ? `${name} (left)` : name, hue }
 }
 
 // ── Whose turn ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -328,7 +337,7 @@ export function weekBoard(tasks: readonly SpaceTask[], me: string, m: SpaceMonth
       turn: v, key: `${t.row.key}:${i}`, stage: s.name, late,
       day: late ? stand.says : !s.due ? '–' : was ? shortDay(s.due) : s.due === today ? 'Today' : namedDay(s.due),
       says: was ? (s.doneAt ? `Done ${shortDay(officeDay(s.doneAt).format('YYYY-MM-DD'))}` : 'Done') : s.due ? `Due ${shortDay(s.due)}${i === t.at && stand.plan ? `, plan ${shortDay(stand.plan)}` : ''}` : '',
-      sign: kind === 'sent' ? `Sent to ${faces(holderOf(t), t).name}` : kind === 'later' ? `Comes back after ${t.stages[i - 1]?.name ?? ''}`
+      sign: kind === 'sent' ? `Sent to ${hasIt(t, faces).name}` : kind === 'later' ? `Comes back after ${t.stages[i - 1]?.name ?? ''}`
         : { todo: 'Pending', way: 'On the way', back: 'Changes', ok: 'Needs your approval', done: 'Done' }[kind],
     }
   }
@@ -412,7 +421,7 @@ export function cardOf(t: SpaceTask, lane: SpaceLane, me: string, faces: Faces, 
         text: agoWords(at, now), tone: slow(stand) ? 'late' as const : null,
         icon: bell ? 'bell' as const : slow(stand) ? 'late' as const : !wait ? null : asked ? 'stamp' as const : 'inbox' as const,
         says: bell ? `${bell.by} nudged ${faces(me).name}, ${stampWords(at)}`
-          : `${slow(stand) ? 'Not accepted since ' : asked ? `Sent to ${faces(has, t).name}, ` : wait ? 'Not accepted yet, since ' : 'Came '}${stampWords(at)}`,
+          : `${slow(stand) ? 'Not accepted since ' : asked ? `Sent to ${hasIt(t, faces).name}, ` : wait ? 'Not accepted yet, since ' : 'Came '}${stampWords(at)}`,
       }
   const giver: SpaceWho | string | null | undefined = asked ? doer : t.from ?? (t.at ? t.stages[t.at - 1]?.who : t.opener)
   const mine = !giver || (typeof giver === 'string' ? giver : giver.id) === me
@@ -423,15 +432,15 @@ export function cardOf(t: SpaceTask, lane: SpaceLane, me: string, faces: Faces, 
     const on = i === t.at && !unsaid
     const out: WayPiece[] = [{ bar: i < t.at ? 'yes' : !on ? 'next' : asked ? 'ask' : back ? 'back' : 'now' }]
     // Who has it stands at its stage — after it when they are asked for a yes — and this person where it is theirs again.
-    if (wait && on) out[asked && s.who !== has ? 'push' : 'unshift']({ face: faces(has, t) })
+    if (wait && on) out[asked && s.who !== has ? 'push' : 'unshift']({ face: hasIt(t, faces) })
     if (next?.i === i) out[next.yes ? 'push' : 'unshift']({ face: faces(me) })
     return out
   })
-  if (t.row.part) way.unshift(...(unsaid && wait ? [{ face: faces(has, t) }] : []), { bar: unsaid ? 'now' : 'yes' })
+  if (t.row.part) way.unshift(...(unsaid && wait ? [{ face: hasIt(t, faces) }] : []), { bar: unsaid ? 'now' : 'yes' })
   return {
     stage: t.over ?? t.stages[t.at]?.name ?? '', late: stand.late > 0, day: stand.late ? stand.says : t.stages[t.at]?.due ? shortDay(t.stages[t.at].due as string) : '–',
     plan: { plan: stand.plan, behind: stand.behind }, since, from: wait || mine ? null : faces(giver, t), way,
-    waySays: `Stage ${t.at + 1} of ${t.stages.length}${wait ? `, ${faces(has, t).name} has it${next ? `, then ${faces(me).name}` : ''}` : ''}`,
+    waySays: `Stage ${t.at + 1} of ${t.stages.length}${wait ? `, ${hasIt(t, faces).name} has it${next ? `, then ${faces(me).name}` : ''}` : ''}`,
     act: actOf(t, lane),
   }
 }
@@ -443,7 +452,7 @@ export function lineOf(t: SpaceTask, faces: Faces, now: Date): { sub: string; wh
   const end = allDue(t)
   const bad = stand.sign === 'late'
   return {
-    sub: `${faces(holderOf(t), t).name} · ${t.stages[t.at]?.name ?? ''}`, bad, when: bad ? stand.says : end ? shortDay(end) : '–',
+    sub: `${hasIt(t, faces).name} · ${t.stages[t.at]?.name ?? ''}`, bad, when: bad ? stand.says : end ? shortDay(end) : '–',
     says: [end ? `All done by ${shortDay(end)}` : '', stand.behind ? behindWords(stand.behind) : ''].filter(Boolean).join(', '),
   }
 }
