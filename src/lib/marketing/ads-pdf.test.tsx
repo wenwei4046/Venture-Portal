@@ -44,7 +44,7 @@ describe('an Ads report’s PDF', () => {
   it('the project and its days, then each figure against its target in the setup’s order, then its note', async () => {
     // A line may come in more than one run ("3 " · "Nov 2026"): read them run after run.
     const all = (await words(<AdsReportPdf {...props} />)).join('')
-    const order = ['HOUZS Marketing · Ads report', 'Report #2', 'Raya ads · 20 Oct – 2 Nov 2026', 'Project', 'Carres', 'TSK-CAR-2610-001', 'Every 2 weeks',
+    const order = ['Venture Marketing · Ads report', 'Report #2', 'Raya ads · 20 Oct – 2 Nov 2026', 'Project', 'Carres', 'TSK-CAR-2610-001', 'Every 2 weeks',
       'Published', '3 Nov 2026', 'Spend so far', 'RM 3,240', 'of RM 6,000 budget', 'Cost per lead', 'RM 18.40', 'Target RM 20 · on target',
       'Appointments', '46', 'Appointment rate 26.1%', 'ROAS', '2.7', 'Min 3.0 · below',
       // A figure published but since taken off the setup: last.
