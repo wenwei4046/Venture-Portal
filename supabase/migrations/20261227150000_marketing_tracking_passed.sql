@@ -121,7 +121,7 @@ $q$-- Every time a stage (role owner), a sub-task or an approval (appr) went on 
         FROM public.mkt_events e JOIN ran a ON a.id = e.project_id
        WHERE e.action IN ('opened', 'submitted', 'completed', 'delivered', 'changes', 'pic changes', 'delivery returned')
       UNION ALL
-      SELECT g.project_id, g.stage_idx, g.part, g.id, 'given', g.at, NULL, g.was, g.status, g.due
+      SELECT g.project_id, g.stage_idx, g.part, g.id, 'given', greatest(g.at, CASE WHEN g.stage_idx = 0 THEN a.opens END), NULL, g.was, g.status, g.due
         FROM given g JOIN ran a ON a.id = g.project_id WHERE g.role <> 'appr'
     ),
     -- Everybody's turn with it, one after the other (`turn`). `came`: since when it was theirs to do, before they handed it in the

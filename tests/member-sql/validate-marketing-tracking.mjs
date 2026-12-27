@@ -461,8 +461,10 @@ check((await now()).done.filter(d => d.code === chain.code).map(d => [d.stage, N
 // …or before there was a task: due so soon that its first stage's day was past. A run begins on its own day, whatever day it was made.
 const soon = await task('2026-12-17 09:00', [['Design', S.siti, 2, '2026-12-16', { done: '2026-12-18' }]], { status: 'done', sub: HK })
 const pattern = await task('2026-12-01 09:00', [['Post', S.siti, 1, null, { status: 'planned' }]], { kind: 'recurring', sub: HK })
-const [early, right] = [await task('2026-12-01 09:00', [['Post', S.siti, 1, '2026-12-16', { done: '2026-12-18' }]], { status: 'done', sub: HK, kind: 'recurring', series: pattern.project, starts: '2026-12-17' }),
-  await task('2026-12-01 09:00', [['Post', S.siti, 1, '2026-12-17', { done: '2026-12-18' }]], { status: 'done', sub: HK })]
+const early = await task('2026-12-01 09:00', [['Post', S.siti, 1, '2026-12-16', { done: '2026-12-18' }]], { status: 'done', sub: HK, kind: 'recurring', series: pattern.project, starts: '2026-12-17' })
+// …though it was hers a week before.
+await lines(early.project, [given('2026-12-10 10:00', S.kai, S.siti, '2026-12-16', 'todo'), ['completed', '2026-12-18', U.siti]])
+const right = await task('2026-12-01 09:00', [['Post', S.siti, 1, '2026-12-17', { done: '2026-12-18' }]], { status: 'done', sub: HK })
 r = await now()
 check([soon, early, right].map(t => turns(r, t)), [[[S.siti, '18', 0, false]], [[S.siti, '18', 0, false]], [[S.siti, '18', 1, true]]], 'nor before there was any')
 await own(`DELETE FROM public.mkt_projects WHERE subsidiary_id = $1`, [HK])
