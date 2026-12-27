@@ -145,8 +145,8 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
   const has = (id: string | null | undefined) => heldBy(ix.person(id)) || '–'
   /** Whose it is while it is open; handed in, and only somebody who has left could say yes: them too. */
   const open = (doer: string | null, waits: readonly string[]) => {
-    const late = waits.length && waits.every(id => id !== PIC_ID && ix.person(id)?.left !== undefined) ? waits[0] : null
-    return late && late !== doer ? `${has(doer)} → ${has(late)}` : has(doer)
+    const gone = waits.length && waits.every(id => id !== PIC_ID && ix.person(id)?.left !== undefined) ? waits[0] : null
+    return gone && gone !== doer ? `${has(doer)} → ${has(gone)}` : has(doer)
   }
   const byLogin = new Map(everybody(board).flatMap(p => (p.user ? [[p.user, calledBy(p)]] : [])))
   const co = (sub: string) => {
