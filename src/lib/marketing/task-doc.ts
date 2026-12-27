@@ -5,7 +5,6 @@
 
 import { everybody, isSeries, shortDay, waitsNow, type MktProject, type MktStage } from './board'
 import { ASSIGN_ID, backTarget, levelIds, levelWaits, NEXT_ID, PIC_ID, type ApprLevel } from './flow'
-import { calledName } from './shell'
 import { heldTo, standOf, subtaskStand, taskStand, type Stand } from './stand'
 import { picApprover, picWaits, type MktTaskPage, type TaskEvent, type TaskStage, type TaskSubtask } from './task'
 import type { FormField, StageWork } from './tasks'
@@ -133,8 +132,6 @@ function namesOf(page: Pick<MktTaskPage, 'team' | 'gone'>): { did: Names; has: N
   const all = new Map(everybody(page).map(p => [p.id, p]))
   return { did: id => calledBy(all.get(id ?? '')), has: id => heldBy(all.get(id ?? '')) }
 }
-/** "SIA JOSIAH → KHO WEI JIE", the way they are called; days stay as they are. */
-const called = (s: string) => s.split(' → ').map(x => (/\d/.test(x) ? x : calledName(x))).join(' → ')
 
 const daysLate = (n: number) => `${n} day${n === 1 ? '' : 's'} late`
 
@@ -193,8 +190,8 @@ function records(events: readonly TaskEvent[], now: boolean): DocLine[] {
   return events.flatMap((e): DocLine[] => {
     const l = LINES[e.action]
     if (!l || (l.sent && !now)) return []
-    const who = calledName(e.actor)
-    const to = called(e.fromTo ?? '')
+    const who = e.actor
+    const to = e.fromTo ?? ''
     return [{
       key: `e${e.id}`, icon: l.icon, who: l.sent ? e.version ?? 'v1' : l.moved ? to : who, when: stampWords(e.at),
       ...(e.reason && (l.look === 'back' || l.moved) ? { why: e.reason } : {}),

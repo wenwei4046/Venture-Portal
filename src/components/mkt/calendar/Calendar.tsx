@@ -339,6 +339,8 @@ function Days({ rows: sent, work, camps, minutes, mates, former, companies, holi
   }
 
   // ── What the views are drawn from ──
+  /** Whose something is on the page: a company nothing new is for is asked for only then. */
+  const has = useMemo(() => new Set(rows.map(r => r.co?.code)), [rows])
   const dots = useMemo(() => new Map(companies.map(c => [c.code, { '--mv-camp': c.dot } as CSSProperties])), [companies])
   const seen: CalSeen = {
     today, rows: at, mates: people,
@@ -365,7 +367,7 @@ function Days({ rows: sent, work, camps, minutes, mates, former, companies, holi
           ...mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: mateNote(m) })),
         ],
       })}
-      onCo={e => choose(e, { label: 'Company', now: co, pick: v => { hide(); setCo(v) }, items: [{ v: '', name: 'All companies' }, ...companies.map(c => ({ v: c.code, name: c.name }))] })}
+      onCo={e => choose(e, { label: 'Company', now: co, pick: v => { hide(); setCo(v) }, items: [{ v: '', name: 'All companies' }, ...companies.filter(c => !c.closed || c.code === co || has.has(c.code)).map(c => ({ v: c.code, name: c.name }))] })}
     />
   )
   const bar = useMemo(() => ({ ...frame, make: frame.make.length ? makes(place.view === 'days' ? place.day : '') : frame.make }),

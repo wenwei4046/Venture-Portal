@@ -188,9 +188,9 @@ export async function clockOf({ db, q, peek, asSystem }) {
   return at
 }
 
-/** `until`: every migration up to and with that one; `skip`: but these (a suite that runs its own itself, twice); `finance`: false for a suite that brings a
+/** `until`: every migration up to and with that one, by its number; `before`: every one production gets before that one (CHAIN's own order); `skip`: but these (a suite that runs its own itself, twice); `finance`: false for a suite that brings a
  * Finance of its own — then nothing of Marketing's that stands on it. */
-export async function marketingDb({ until = '99999999999999', skip = [], finance = true } = {}) {
+export async function marketingDb({ until = '99999999999999', before = '', skip = [], finance = true } = {}) {
   const db = new PGlite()
   const q = async (text, params = []) => (await db.query(text, params)).rows
   const one = async (text, params = []) => Object.values((await q(text, params))[0])[0]
@@ -312,7 +312,7 @@ export async function marketingDb({ until = '99999999999999', skip = [], finance
   }
   await run('20261023150000_file_storage_r2.sql')
   await db.exec(await functionOf('20261011220000_tabs_in_the_database.sql', 'tab_box_closed_in'))
-  for (const m of CHAIN) if (m.slice(0, 14) <= until && !skip.includes(m) && (finance || !ON_FINANCE.includes(m))) await run(m)
+  for (const m of before ? CHAIN.slice(0, CHAIN.indexOf(before)) : CHAIN) if (m.slice(0, 14) <= until && !skip.includes(m) && (finance || !ON_FINANCE.includes(m))) await run(m)
 
   // Suites count what they checked, and say it at the end.
   let checks = 0

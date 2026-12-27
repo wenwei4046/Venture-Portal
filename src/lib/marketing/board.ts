@@ -4,6 +4,7 @@
 // strings, the office's (the database answers today in Asia/Kuala_Lumpur).
 
 import type { AdsEvery } from './ads'
+import { calledName } from './called'
 import { levelFromRow, levelIds, levelsFromRow, levelWaits, PIC_ID, type ApprLevel, type LevelOk } from './flow'
 import { groupOf } from './groups'
 import type { MktTeam } from './shell'
@@ -285,13 +286,13 @@ function recur(v: unknown): MktRecur | null {
 
 export const EMPTY_BOARD: MktBoard = { today: '', me: null, team: [], subs: [], projects: [], stages: [], subtasks: [], holidays: [], dates: [], ads: [] }
 
-/** One person of the roster as the database answers them. */
+/** One person of the roster as the database answers them, by the name they are called (called.ts). */
 export function personFromRow(p: Record<string, unknown>): MktPerson {
   return {
     id: str(p.id),
     user: strOrNull(p.user),
-    full: str(p.full),
-    first: str(p.first) || str(p.full).trim().split(/\s+/)[0] || '',
+    full: calledName(str(p.full)),
+    first: calledName(str(p.first) || str(p.full).trim().split(/\s+/)[0] || ''),
     title: strOrNull(p.title),
     team: TEAMS.includes(p.team as MktTeam) ? (p.team as MktTeam) : null,
     role: strOrNull(p.role),

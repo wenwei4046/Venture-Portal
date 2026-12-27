@@ -6,18 +6,19 @@
 --   mkt_sub_offer(sub, on)     a manager stops offering a company, or offers it again: in the Library, behind a company's dots.
 --   mkt_offered()              the companies something new may be for, and the one place that says so: not set aside here, not dropped by
 --                              Marketing, and not stopped by its own record (companies.is_active — CMI's still says it is active).
---   Lists one only picks from hold nothing else: New Task (and, offered or not, whose campaign or bill it is opened for), New Campaign, a new
---   bill. Those that hold what exists as well — the board, the Library, the quotations, the contents, the ideas — say `closed` of the
---   others, and their pages leave those out where one picks. Nothing is refused: what exists of a company keeps its name, its page and its bills.
+--   Lists one only picks from hold nothing else: New Task (and, offered or not, whose campaign, bill, task or minutes it is opened from), New
+--   Campaign, a new bill. Those that hold what exists as well — the board, the Library, the quotations, the contents, the ideas, Tracking — say
+--   `closed` of the others, and their pages leave those out where one picks. Nothing is refused: what exists of a company keeps its name, its page and its bills.
 --
 --   "The Conts": Marketing's list had copied Finance's name of it, "The Cont", as it was made (20261023214100). Finance's own
 --   (companies.name), which its statements and invoices print, is Finance's to change.
 --
--- Eight live functions change, one statement swapped in each of PRODUCTION's bodies (read 27 Dec 2026, 18:30 KL, and the same at 19:15, after 20261227224500, which changes none of them; md5(prosrc) without its CRs):
+-- Nine live functions change, one statement swapped in each of PRODUCTION's bodies (read 28 Dec 2026, 00:50 KL, after 20261227235000 and 20261227200200; md5(prosrc) without its CRs):
 --   mkt_new_task(jsonb)          2746ebcbc013d3f416d33f8fb14aa708
---   mkt_campaign_kit(uuid)       eb48e93fda0e78ba62bdfa5532ffedb9   (another statement than 20261227235000's: any order)
+--   mkt_campaign_kit(uuid)       93446f4a6c0bb15dfddfdde388f3b4c3   (as 20261227235000 left it)
 --   mkt_bill_book()              27f95b208f6aaecf5e2adfb00a29fd0f
---   mkt_board_rows(date, date)   c66f6ba5bdd4912c0608d27f07c2b2d9
+--   mkt_board_rows(date, date)   805fd5ada98b93f1d5d61bdbf34056d1   (as 20261227200200 left it, and the next)
+--   mkt_tracking(date, date, text, jsonb) a09d17f1f9833cac6efc9ad2043614e1
 --   mkt_lib_companies(uuid)      863c0639486655c08142ab340bfecad2
 --   mkt_quote_book()             c0a40e0ae0f095076d5f7454e2574428   (production's copy has none of its migration's comments)
 --   mkt_contents_list()          dff1dbb55cade456242fc9a13529a802
@@ -111,10 +112,19 @@ SELECT pg_temp.swap_check('public.mkt_new_task(jsonb)',
 $q$FROM public.mkt_subsidiaries x WHERE x.active), '[]'::jsonb),$q$,
 $q$FROM public.mkt_subsidiaries x
        WHERE x.id IN (SELECT public.mkt_offered())
-          -- …and whose campaign or bill it is opened for: that task can be nobody else's.
+          -- …and whose campaign or bill it is opened for: that task can be nobody else's. Whose task, or minutes, it is opened from as well: what
+          -- was made for a company stays that company's.
           OR (x.active AND x.id IN (SELECT c.subsidiary_id FROM public.mkt_campaigns c WHERE c.id::text = lower(btrim(p_links ->> 'campaign')) AND c.deleted_at IS NULL
                                     UNION ALL
-                                    SELECT d.subsidiary_id FROM public.mkt_sold d WHERE d.id::text = lower(btrim(p_links ->> 'sold')) AND d.deleted_at IS NULL))), '[]'::jsonb),$q$);
+                                    SELECT d.subsidiary_id FROM public.mkt_sold d WHERE d.id::text = lower(btrim(p_links ->> 'sold')) AND d.deleted_at IS NULL
+                                    UNION ALL
+                                    SELECT p.subsidiary_id FROM public.mkt_projects p WHERE v_from <> '' AND (p.track_id = upper(v_from) OR p.id::text = lower(v_from)) AND p.deleted_at IS NULL
+                                    UNION ALL
+                                    SELECT p.subsidiary_id FROM public.mkt_minutes_links l JOIN public.mkt_projects p ON p.id = l.project_id AND p.deleted_at IS NULL
+                                     WHERE l.minutes_id::text = lower(btrim(p_links ->> 'minutes'))
+                                    UNION ALL
+                                    SELECT c.subsidiary_id FROM public.mkt_campaign_links l JOIN public.mkt_campaigns c ON c.id = l.campaign_id AND c.deleted_at IS NULL
+                                     WHERE l.minutes_id::text = lower(btrim(p_links ->> 'minutes'))))), '[]'::jsonb),$q$);
 
 SELECT pg_temp.swap_check('public.mkt_campaign_kit(uuid)',
 $q$ORDER BY s.sort_order, s.name) FROM public.mkt_subsidiaries s WHERE s.active), '[]'::jsonb),$q$,
@@ -136,6 +146,10 @@ $q$'group', x.company_id IS NOT NULL AND o.id IS NOT NULL)
 SELECT pg_temp.swap_check('public.mkt_board_rows(date, date)',
 $q$'emoji', x.emoji, 'client', x.company_id IS NULL, 'pic', x.pic_name,$q$,
 $q$'emoji', x.emoji, 'client', x.company_id IS NULL, 'closed', x.id NOT IN (SELECT public.mkt_offered()), 'pic', x.pic_name,$q$);
+
+SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
+$q$'name', x.name, 'active', x.active) ORDER BY x.sort_order, x.name)$q$,
+$q$'name', x.name, 'active', x.active, 'closed', x.id NOT IN (SELECT public.mkt_offered())) ORDER BY x.sort_order, x.name)$q$);
 
 SELECT pg_temp.swap_check('public.mkt_lib_companies(uuid)',
 $q$'dot', s.dot, 'client', s.company_id IS NULL,$q$,

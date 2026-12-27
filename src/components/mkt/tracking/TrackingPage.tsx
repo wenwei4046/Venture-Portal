@@ -187,6 +187,8 @@ export default function TrackingPage({ data, runs, co, now, may }: {
     </div>
   )
   const mark = data.cos.find(c => c.code === whose) ?? null
+  // One nothing new is for is asked for only while something of it is on the page.
+  const has = (co: string) => [data.jobs, data.done, data.load].some(l => l.some(x => x.sub === co))
   const companies = (look: string, all: string) => (
     <button
       type="button"
@@ -195,7 +197,7 @@ export default function TrackingPage({ data, runs, co, now, may }: {
       aria-haspopup="listbox"
       onClick={(e: MouseEvent<HTMLElement>) => choose(e, {
         label: 'Company', now: whose ?? '', pick: v => ask({ co: v || null }),
-        items: [{ v: '', name: 'All companies', icon: 'all' }, ...data.cos.filter(c => c.active || c.code === whose).map(c => ({ v: c.code, name: c.name, co: c }))],
+        items: [{ v: '', name: 'All companies', icon: 'all' }, ...data.cos.filter(c => (c.active && (!c.closed || has(c.id))) || c.code === whose).map(c => ({ v: c.code, name: c.name, co: c }))],
       })}
     >
       {mark ? <CoMark co={mark} className={s.mark} /> : <><Icon name="all" /><span>{all}</span></>}

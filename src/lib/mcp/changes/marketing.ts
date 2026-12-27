@@ -1,3 +1,4 @@
+import { calledName } from '@/lib/marketing/called'
 import { linkHost } from '@/lib/marketing/library'
 import { heldTo } from '@/lib/marketing/stand'
 import type { MktTaskPage } from '@/lib/marketing/task'
@@ -157,7 +158,7 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
     },
     async run(s) {
       const r = done(await (await actions()).nudgeMkt(s.task))
-      return { said: r.already ? `${r.who} was nudged within the hour already.` : `${r.who} is nudged.`, path: onPage(s.track) }
+      return { said: r.already ? `${calledName(r.who)} was nudged within the hour already.` : `${calledName(r.who)} is nudged.`, path: onPage(s.track) }
     },
   }),
   change({

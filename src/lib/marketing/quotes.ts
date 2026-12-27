@@ -2,6 +2,7 @@
 // from Product List items and packages; their sums (as the database's mkt_quote_subtotal); versions sent and the one
 // accepted; the internal pricing sheet's CSV; the tasks an accepted quotation turns into. Pure.
 
+import { calledName } from './called'
 import { catalogItemFromRow, columnFromRow, extraText, listPrefsFromRow, norm, type CatalogItem, type ExtraValue, type ItemColumn, type ListPrefs } from './catalog'
 import type { ProductKind } from './products'
 
@@ -217,7 +218,7 @@ export function quoteBookFromRow(v: unknown): QuoteBook {
       id: str(c.id), code: str(c.code), name: str(c.name), dot: str(c.dot), group: c.group === true, ...(c.closed === true ? { closed: true } : {}), ar: strOrNull(c.ar),
     })),
     arOther: strOrNull(r.arOther),
-    people: (Array.isArray(r.people) ? r.people : []).filter(isObj).map(p => ({ id: str(p.id), name: str(p.name), full: str(p.full), title: strOrNull(p.title) })),
+    people: (Array.isArray(r.people) ? r.people : []).filter(isObj).map(p => ({ id: str(p.id), name: calledName(str(p.name)), full: calledName(str(p.full)), title: strOrNull(p.title) })),
     prefs: listPrefsFromRow(r.prefs),
   }
 }

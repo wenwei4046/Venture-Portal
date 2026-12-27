@@ -78,9 +78,10 @@ export function runsOf({ runs, rule }: MktRecur): { opens: string; due: string }
 }
 /** The day each run of a series is due; where its rule does not say so, the day it opens. */
 export const runDays = (r: MktRecur): string[] => runsOf(r).map(x => x.due || x.opens)
-/** The next run to open, as a list by the due day takes it: the day it is due. */
-export function nextDue(r: MktRecur, today: string): string | null {
-  const next = runsOf(r).find(x => x.opens >= today)
+/** The next run to open, as a list by the due day takes it: the day it is due. `made`: those by number that opened already — one finished on
+ * the day it opened is over. */
+export function nextDue(r: MktRecur, today: string, made: ReadonlySet<number> = new Set()): string | null {
+  const next = runsOf(r).find((x, i) => x.opens >= today && !made.has(i + 1))
   return next ? next.due || next.opens : null
 }
 /** A rule kept from before, and how it ends: "Every week on Monday until 31 Jan 2027" · "Every month on the 15th · 12 times". */

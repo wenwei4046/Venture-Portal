@@ -231,6 +231,9 @@ describe('the team', () => {
     expect([loginNote({ login: true }), loginNote({ login: false })]).toEqual([undefined, 'No login'])
     // Every list asks here: one that says only what somebody has in hand would hide it again.
     const files = readdirSync(join(process.cwd(), 'src/components/mkt'), { recursive: true, encoding: 'utf8' }).filter(f => /\.tsx?$/.test(f) && !/\.test\./.test(f))
-    expect(files.filter(f => readFileSync(join(process.cwd(), 'src/components/mkt', f), 'utf8').includes('loadWords('))).toEqual([])
+    const lines = files.flatMap(f => readFileSync(join(process.cwd(), 'src/components/mkt', f), 'utf8').split('\n').map(l => [f, l.trim()]))
+    expect(lines.filter(([, l]) => l.includes('loadWords('))).toEqual([])
+    // …and one that says nothing beside anybody hides it too (the review of #1385: the minutes' *Who*).
+    expect(lines.filter(([, l]) => /mates\b.*\.map\(m => \(\{ v: m\.(id|name), name: m\.name, face:/.test(l) && !/note: .*(loginNote|mateNote)\(/.test(l))).toEqual([])
   })
 })

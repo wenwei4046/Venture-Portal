@@ -8,7 +8,7 @@ import {
 } from '@/lib/marketing/minutes-doc'
 import { addLine, backLine, cutLine, setCell } from '@/lib/marketing/minutes-form'
 import { linePart, minPart } from '@/lib/marketing/talk'
-import { stampWords, taskHref, type MktMate } from '@/lib/marketing/work-list'
+import { loginNote, stampWords, taskHref, type MktMate } from '@/lib/marketing/work-list'
 import Link from 'next/link'
 import DayPick from '../frame/DayPick'
 import { clearLine, Face, useDrop, type DropList } from '../frame/Drop'
@@ -61,7 +61,7 @@ const some = (l: Line) => l.c.some(c => c.trim() !== '')
 /** The team, then whoever is named there already (`also`) and is on it no more, or never was: they can be seen, and taken off. */
 export function facesOf({ mates, who }: Pick<Hands, 'mates' | 'who'>, also: readonly (string | null | undefined)[] = []) {
   const off = [...new Set(also)].filter((id): id is string => !!id && !mates.some(m => m.id === id))
-  return [...mates, ...off.map(id => ({ id, ...who(id) }))].map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue } }))
+  return [...mates, ...off.map(id => ({ id, ...who(id) }))].map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: 'login' in m ? loginNote(m) : undefined }))
 }
 /** So many people that the list searches itself. */
 export const MANY = 10

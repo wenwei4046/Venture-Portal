@@ -11,6 +11,7 @@ import {
 } from './board'
 import { adsEventText } from './ads'
 import { monthLabel } from './billing'
+import { calledIn, calledName } from './called'
 import { ruleFromRow, ruleSays, periodText, type RecurRule } from './recur'
 import { runStand, type Stand } from './stand'
 import { formFromRow, TASK_TYPES, workFromRow, type FormField, type StageWork, type TaskType } from './tasks'
@@ -286,16 +287,19 @@ export function freeFromRow(v: unknown): FreeBlock[] {
 }
 
 /** mkt_project's answer — null when there is no such project. */
-/** One line of a trail as the readers give it (mkt_project, mkt_sub_feed, mkt_project_log). */
+/** Those whose "from → to" is no person: an option's words, a content's steps. */
+const NOBODYS = new Set(['option added', 'content moved'])
+/** One line of a trail as the readers give it (mkt_project, mkt_sub_feed, mkt_project_log), whoever is in it written as they are called. */
 export function eventFromRow(e: Record<string, unknown>): TaskEvent {
+  const fromTo = strOrNull(e.fromTo)
   return {
     id: Number(e.id) || 0,
     at: str(e.at),
-    actor: str(e.actor),
+    actor: calledName(str(e.actor)),
     action: str(e.action),
     stage: typeof e.stage === 'number' ? e.stage : null,
     stageName: strOrNull(e.stageName),
-    fromTo: strOrNull(e.fromTo),
+    fromTo: fromTo && !NOBODYS.has(str(e.action)) ? calledIn(fromTo) : fromTo,
     reason: strOrNull(e.reason),
     version: strOrNull(e.version),
     data: isObj(e.data) ? e.data : null,
@@ -587,7 +591,7 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     case 'completed': return `${e.actor} completed ${stage}`
     case 'approved': return `${e.actor} approved ${stage}${v}${e.fromTo ? ` → ${e.fromTo}` : ''}`
     case 'changes': {
-      const to = typeof e.data?.to === 'string' ? ` · back to ${e.data.to}` : ''
+      const to = typeof e.data?.to === 'string' ? ` · back to ${calledName(e.data.to)}` : ''
       return `${e.actor} requested changes on ${stage}${v}: "${e.reason ?? ''}"${to}`
     }
     case 'nudged': return `${e.actor} nudged ${e.fromTo ?? '—'} · ${stage}`
@@ -630,12 +634,12 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     // The PIC on their link (②b-2d) — a task's minutes too (②a-4: no stage, the minutes' name), as a product project's.
     case 'pic approved':
       if (e.stage == null) {
-        return `${e.actor} approved the ${e.reason || 'meeting'} minutes on the link${typeof e.data?.waiting === 'string' && e.data.waiting ? ` · waiting for ${e.data.waiting}` : ''}`
+        return `${e.actor} approved the ${e.reason || 'meeting'} minutes on the link${typeof e.data?.waiting === 'string' && e.data.waiting ? ` · waiting for ${calledName(e.data.waiting)}` : ''}`
       }
       return `${e.actor} approved ${stage}${v} on the link${e.fromTo ? ` → ${e.fromTo}` : ''}`
     case 'pic changes': {
       if (e.stage == null) return `${e.actor} asked for changes to the minutes on the link: "${e.reason ?? ''}"`
-      const to = typeof e.data?.to === 'string' ? ` · back to ${e.data.to}` : ''
+      const to = typeof e.data?.to === 'string' ? ` · back to ${calledName(e.data.to)}` : ''
       return `${e.actor} requested changes on ${stage}${v} on the link: "${e.reason ?? ''}"${to}`
     }
     // A task's minutes on their way to the PIC (②a-4).

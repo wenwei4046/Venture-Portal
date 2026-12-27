@@ -160,7 +160,7 @@ export function mktSearchFromRow(v: unknown): MktSearchResult {
     people: list(v.people)
       .filter(isObj)
       .filter(p => str(p.id))
-      .map(p => ({ id: str(p.id), first: str(p.first), full: str(p.full), title: strOrNull(p.title), team: team(p.team) })),
+      .map(p => ({ id: str(p.id), first: calledName(str(p.first)), full: calledName(str(p.full)), title: strOrNull(p.title), team: team(p.team) })),
   }
 }
 

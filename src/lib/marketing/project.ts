@@ -7,6 +7,7 @@ import {
   campaignFromRow, daysBetween, longDay, periodOf, periodWords, personFromRow, shortDay, sourceFromRow, stillWith, subFromRow, type MktCampaign, type MktPerson,
   type MktProjectStatus, type MktSource, type MktStageStatus, type MktSub,
 } from './board'
+import { calledName } from './called'
 import { minutesFieldFromRow, rulesFromRow, type MinutesField, type MinutesRules } from './minutes'
 import { filesFromRow, type MinFile } from './minutes-doc'
 import {
@@ -276,7 +277,7 @@ export function productProjectFromRow(v: unknown): ProductProjectPage | null {
       title: str(p.title),
       status: STATUSES.find(s => s === p.status) ?? 'minutes',
       owner: strOrNull(p.owner),
-      ownerName: strOrNull(p.ownerName),
+      ownerName: calledName(str(p.ownerName)) || null,
       pic: str(p.pic),
       whatsapp: str(p.whatsapp),
       pic2: str(p.pic2),
@@ -300,7 +301,7 @@ export function productProjectFromRow(v: unknown): ProductProjectPage | null {
       source: sourceFromRow(p.source),
     },
     minutes: rows(v.minutes).map(minutesFromRow),
-    trail: rows(v.trail).map(e => ({ at: str(e.at), actor: str(e.actor), action: str(e.action), reason: str(e.reason), data: isObj(e.data) ? e.data : null })),
+    trail: rows(v.trail).map(e => ({ at: str(e.at), actor: calledName(str(e.actor)), action: str(e.action), reason: str(e.reason), data: isObj(e.data) ? e.data : null })),
     deliverables: rows(v.deliverables).map(deliverableFromRow),
     bill: projectBillFromRow(v.bill),
   }

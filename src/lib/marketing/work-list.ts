@@ -183,7 +183,7 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     const s = stages.find(x => x.idx === p.cur)
     const done = stand.lane === 'done'
     const doer = done ? stages.at(-1)?.owner ?? p.owner : s && p.status === 'active' ? s.owner : p.owner
-    const next = isSeries(p) && p.recur ? nextDue(p.recur, board.today) : null
+    const next = isSeries(p) && p.recur ? nextDue(p.recur, board.today, new Set(board.projects.flatMap(x => (x.series === p.id && x.run ? [x.run] : [])))) : null
     const due = done ? (p.doneAt ? dayAt(p.doneAt) : p.dueOn) : next ?? (s && p.status === 'active' && !isSeries(p) ? heldTo(s) : p.dueOn)
     return made({
       key: p.id, kind: 'task', code: p.trackId, name: p.title, href: taskHref(p.trackId), co: co(p.sub), who: done ? first(doer) : open(doer, s && p.status === 'active' ? waitsNow(s) : []), stand,

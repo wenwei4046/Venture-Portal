@@ -11,7 +11,7 @@ import { fieldPart, filePart } from '@/lib/marketing/talk'
 import type { TaskCol } from '@/lib/marketing/task'
 import { askSign, type DocStage, type DocSub } from '@/lib/marketing/task-doc'
 import type { FieldAsk, FormField, WorkLink } from '@/lib/marketing/tasks'
-import type { MktMate } from '@/lib/marketing/work-list'
+import { loginNote, type MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import DayPick from '../frame/DayPick'
 import { clearLine, useDrop, type DropItem, type DropList } from '../frame/Drop'
@@ -195,7 +195,7 @@ export function Answer({ field, part = '', work, help, sid }: { field: FormField
   if (field.type === 'Person') {
     return (
       <button type="button" className={`${t.ans} ${t.box}${text ? ` ${t.full}` : ''}`} aria-label={field.label} aria-haspopup="listbox"
-        onClick={e => choose(e, { label: field.label, now: text, pick: x => work.answer(field.label, x, true), items: [...help.mates.map(m => ({ v: m.name, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue } })), ...clearLine(!!text, () => work.answer(field.label, null, true))] })}>
+        onClick={e => choose(e, { label: field.label, now: text, pick: x => work.answer(field.label, x, true), items: [...help.mates.map(m => ({ v: m.name, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loginNote(m) })), ...clearLine(!!text, () => work.answer(field.label, null, true))] })}>
         <Icon name="user" /><span>{text || 'Choose person'}</span>
       </button>
     )

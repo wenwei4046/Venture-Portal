@@ -50,7 +50,7 @@ describe('the formal log’s PDFs', () => {
     // A line may come in more than one run ("3 " · "of 3"): read them run after run.
     const text = (await words(<AuditDocPdf {...props} />)).join('')
     for (const want of ['Audit trail — TSK-CAR-2610-001', 'Price update', 'Stage: First draft', 'Mei Ling', '2026-10-25 09:30', '3 of 3',
-      '#2', 'Submitted', 'Mei -> SIA', 'First draft v1', 'Corrected in #3', '#3', 'Correction (correction of #2)', 'Sent at 18:45 — the scan ?', 'Page 1 of 1']) {
+      '#2', 'Submitted', 'Mei -> Sia', 'First draft v1', 'Corrected in #3', '#3', 'Correction (correction of #2)', 'Sent at 18:45 — the scan ?', 'Page 1 of 1']) {
       expect(text).toContain(want)
     }
     expect(text).not.toContain('→')
@@ -58,7 +58,7 @@ describe('the formal log’s PDFs', () => {
 
   it('the table: the screen’s columns, a correction’s line under its action', async () => {
     const text = (await words(<AuditTablePdf {...props} />)).join('')
-    for (const want of ['TSK-CAR-2610-001 — Price update', '3 of 3 records', 'FROM -> TO', 'Mei -> SIA', 'correction of #2', '2026-10-21 09:45', 'Page 1 of 1']) {
+    for (const want of ['TSK-CAR-2610-001 — Price update', '3 of 3 records', 'FROM -> TO', 'Mei -> Sia', 'correction of #2', '2026-10-21 09:45', 'Page 1 of 1']) {
       expect(text).toContain(want)
     }
   })

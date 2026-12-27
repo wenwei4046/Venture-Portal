@@ -5,18 +5,28 @@
 import { id, MANAGER, marketingDb, STAFF, U } from './marketing-db.mjs'
 
 const MIG = '20261227234500_marketing_names_and_companies.sql'
-const m = await marketingDb({ until: '20261227234400' })
+const m = await marketingDb({ before: MIG })
 const { q, one, peek1, as, asSystem, check, refuses } = m
-// What a campaign's products are picked from stands in: the ERP's models and the POS's stories.
+// What a campaign's products are picked from stands in, empty: the ERP's catalogue and the POS's stories.
 await asSystem()
-await q(`CREATE TABLE public.erp_product_models (erp_id uuid PRIMARY KEY, erp_company_id bigint NOT NULL DEFAULT 1, model_code text NOT NULL, name text, category text,
-           branding text, active boolean NOT NULL DEFAULT true, removed_at timestamptz)`)
-await q(`CREATE TABLE public.pos_product_stories (story_id text PRIMARY KEY, model_erp_id text NOT NULL, content jsonb NOT NULL DEFAULT '{}', media_base text)`)
+await q(`CREATE TABLE public.erp_product_models (erp_id uuid PRIMARY KEY, erp_company_id bigint NOT NULL DEFAULT 2, model_code text NOT NULL, name text, category text, branding text,
+           active boolean NOT NULL DEFAULT true, allowed_options jsonb NOT NULL DEFAULT '{}', removed_at timestamptz)`)
+await q(`CREATE TABLE public.erp_products (item_code text NOT NULL, erp_company_id bigint NOT NULL DEFAULT 2, model_erp_id uuid, removed_at timestamptz)`)
+await q(`CREATE TABLE public.erp_fabrics (erp_company_id bigint NOT NULL DEFAULT 2, erp_id text, fabric_code text NOT NULL, active boolean NOT NULL DEFAULT true, removed_at timestamptz)`)
+await q(`CREATE TABLE public.erp_retail_prices (company_id integer NOT NULL DEFAULT 2, item_code text NOT NULL, model_erp_id text, on_sale boolean NOT NULL, price numeric)`)
+await q(`CREATE TABLE public.pos_product_stories (story_id text PRIMARY KEY, model_erp_id text NOT NULL, model_name text NOT NULL DEFAULT '', category text NOT NULL DEFAULT '', series smallint,
+           price numeric, content jsonb NOT NULL DEFAULT '{}', media_base text, story_updated_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now())`)
+// …and what Tracking reads of Attendance.
+await m.db.exec(`ALTER TABLE public.hr_staff_costs ADD COLUMN IF NOT EXISTS hire_date date;
+  CREATE TABLE IF NOT EXISTS public.att_day_marks (staff_id uuid NOT NULL, day date NOT NULL, code text NOT NULL, note text, PRIMARY KEY (staff_id, day));
+  CREATE TABLE IF NOT EXISTS public.att_day_overrides (day date PRIMARY KEY, code text NOT NULL, name text NOT NULL DEFAULT '');
+  CREATE TABLE IF NOT EXISTS public.att_requests (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), ref text, staff_id uuid NOT NULL, kind text NOT NULL, leave_code text, date_from date, date_to date,
+    days numeric(6,2), reason text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'pending');`)
 
-// ── It starts from production's bodies (md5(prosrc) without \r, read 2026-12-27) ────────────────────────────────────
+// ── It starts from production's bodies (md5(prosrc) without \r, read 2026-12-28) ────────────────────────────────────
 const PRODUCTION = {
-  'mkt_new_task(jsonb)': '2746ebcbc013d3f416d33f8fb14aa708', 'mkt_campaign_kit(uuid)': 'eb48e93fda0e78ba62bdfa5532ffedb9', 'mkt_bill_book()': '27f95b208f6aaecf5e2adfb00a29fd0f',
-  'mkt_board_rows(date,date)': 'c66f6ba5bdd4912c0608d27f07c2b2d9', 'mkt_lib_companies(uuid)': '863c0639486655c08142ab340bfecad2', 'mkt_quote_book()': 'c0a40e0ae0f095076d5f7454e2574428',
+  'mkt_new_task(jsonb)': '2746ebcbc013d3f416d33f8fb14aa708', 'mkt_campaign_kit(uuid)': '93446f4a6c0bb15dfddfdde388f3b4c3', 'mkt_bill_book()': '27f95b208f6aaecf5e2adfb00a29fd0f',
+  'mkt_board_rows(date,date)': '805fd5ada98b93f1d5d61bdbf34056d1', 'mkt_tracking(date,date,text,jsonb)': 'a09d17f1f9833cac6efc9ad2043614e1', 'mkt_lib_companies(uuid)': '863c0639486655c08142ab340bfecad2', 'mkt_quote_book()': 'c0a40e0ae0f095076d5f7454e2574428',
   'mkt_contents_list()': 'dff1dbb55cade456242fc9a13529a802', 'mkt_ideas_list()': '48bb1634b74f856e2dfa08a10092619e',
 }
 // Production's copy of it carries none of its migration's comments; nothing else differs.
@@ -54,9 +64,10 @@ const lists = async () => {
     task: codes((await one(`SELECT public.mkt_new_task('{}')`)).subs), campaign: codes((await one(`SELECT public.mkt_campaign_kit(NULL)`)).subs),
     bill: codes((await one(`SELECT public.mkt_bill_book()`)).cos.filter(c => c.group)), board: codes(board.subs), library: codes((await one(`SELECT public.mkt_lib_tree()`)).subs),
     quotes: codes((await one(`SELECT public.mkt_quote_book()`)).clients), contents: codes((await one(`SELECT public.mkt_contents_list()`)).subs), ideas: codes((await one(`SELECT public.mkt_ideas_list()`)).subs),
+    tracking: codes((await one(`SELECT public.mkt_tracking($1, $1)`, [TODAY])).subs.filter(s => s.active)),
   }
 }
-const same = (all, over = {}) => ({ task: all, campaign: all, board: all, library: all, quotes: all, contents: all, ideas: all, ...over })
+const same = (all, over = {}) => ({ task: all, campaign: all, board: all, library: all, quotes: all, contents: all, ideas: all, tracking: all, ...over })
 const EVERY = 'CAR HC OHN CMI CONTS OLD'
 check(await lists(), same(`${EVERY} GYM`, { bill: EVERY }), 'before: every company, stopped or not')
 
@@ -68,7 +79,7 @@ await m.run(MIG)
 
 // ── What is offered ─────────────────────────────────────────────────────────────────────────────────────────────────
 const PICK = 'CAR HC CONTS OLD', SEEN = 'CAR HC OHN· CMI· CONTS OLD GYM'
-const now = { task: `${PICK} GYM`, campaign: `${PICK} GYM`, bill: PICK, board: SEEN, library: SEEN, quotes: SEEN, contents: SEEN, ideas: SEEN }
+const now = { task: `${PICK} GYM`, campaign: `${PICK} GYM`, bill: PICK, board: SEEN, library: SEEN, quotes: SEEN, contents: SEEN, ideas: SEEN, tracking: SEEN }
 check(await lists(), now, 'CMI and Ohana are in no list one picks from; where what exists stands beside, they are there and say so')
 check((await one(`SELECT public.mkt_board($1, $1)`, [TODAY])).subs.find(s => s.code === 'CONTS').name, 'The Conts', 'The Conts, by its name')
 check([(await q(`SELECT public.mkt_ideas_list() AS x`))[0].x.subs.map(s => s.name).includes('The Conts'), (await peek1(`SELECT name FROM public.companies WHERE short_code = 'CONTS'`))],
@@ -85,12 +96,22 @@ const made = await one(`SELECT public.mkt_task_create($1, 'quick', 'Take the sig
   JSON.stringify([{ name: 'Do it', who: await peek1(`SELECT id FROM public.hr_staff_costs WHERE user_id = $1`, [U.mei]), sla: 1, appr: [], form: [] }])])
 check((await one(`SELECT public.mkt_board($1, $1)`, [TODAY])).projects.filter(p => p.sub === co.CMI).map(p => p.id), [made.id], 'nothing is refused: a task made for it is there, under its name')
 check((await one(`SELECT public.mkt_campaign($1)`, [camp.id])).co, { code: 'CMI', name: 'CMI' }, 'its campaign too')
+// The review of #1385, 3: what was made for a company stays that company's — a task opened from its task, or from the minutes of it.
+const track = await peek1(`SELECT track_id FROM public.mkt_projects WHERE id = $1`, [made.id])
+const [byTask, byCamp] = [id(951), id(952)]
+await as(U.josiah, MANAGER)
+const form = (await one(`SELECT public.mkt_minutes_form_save($1, NULL, $2::jsonb, true, $3)`, [id(953), JSON.stringify({ name: 'Talk', fields: [{ id: 't', name: 'Talk', type: 'Title' },
+  { id: 'p', name: 'Project (from Projects)', type: 'Project link', lock: true }, { id: 'a', name: 'Attendees', type: 'People', lock: true }] }), id(954)])).id
+for (const [x, of] of [[byTask, { tasks: [made.id] }], [byCamp, { campaign: camp.id }]]) await one(`SELECT public.mkt_minutes_write($1, NULL, $2::jsonb)`, [x, JSON.stringify({ template: form, version: 1, title: 'About it', ...of })])
+const WITH = 'CAR HC CMI CONTS OLD GYM'
+check([await taskFor({ from: track }), await taskFor({ from: made.id }), await taskFor({ minutes: byTask }), await taskFor({ minutes: byCamp }), await taskFor({ from: 'TSK-NO-0000-000' }), await taskFor({ minutes: id(999) })],
+  [WITH, WITH, WITH, WITH, `${PICK} GYM`, `${PICK} GYM`], 'New Task opened from its task, or from minutes about it, offers it too')
 
 // ── One place, one line ─────────────────────────────────────────────────────────────────────────────────────────────
 const offer = (sub, on) => as(U.josiah, MANAGER).then(() => one(`SELECT public.mkt_sub_offer($1, $2)`, [sub, on]))
 await offer(co.CAR, false)
 const less = 'HC CONTS OLD'
-check(await lists(), { task: `${less} GYM`, campaign: `${less} GYM`, bill: less, ...Object.fromEntries(['board', 'library', 'quotes', 'contents', 'ideas'].map(k => [k, SEEN.replace('CAR', 'CAR·')])) },
+check(await lists(), { task: `${less} GYM`, campaign: `${less} GYM`, bill: less, ...Object.fromEntries(['board', 'library', 'quotes', 'contents', 'ideas', 'tracking'].map(k => [k, SEEN.replace('CAR', 'CAR·')])) },
   'a manager stops offering one: every list follows at once')
 await asSystem()
 const row = () => peek1(`SELECT xmin::text FROM public.mkt_subsidiaries WHERE id = $1`, [co.CAR])
