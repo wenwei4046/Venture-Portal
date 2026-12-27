@@ -32,8 +32,9 @@ const byHand = await readFile(new URL('../../supabase/migrations/20261224173000_
 const photos = await readFile(new URL('../../supabase/migrations/20261224150000_ir_conts_sku_photos.sql', import.meta.url), 'utf8')
 const modular = await readFile(new URL('../../supabase/migrations/20261226233000_ir_conts_modular.sql', import.meta.url), 'utf8')
 const itemSku = await readFile(new URL('../../supabase/migrations/20261227200000_ir_conts_item_sku.sql', import.meta.url), 'utf8')
+const ownWords = await readFile(new URL('../../supabase/migrations/20261228001500_ir_conts_sku_words.sql', import.meta.url), 'utf8')
 const itemPhoto = await readFile(new URL('../../supabase/migrations/20261227233000_ir_conts_item_photo.sql', import.meta.url), 'utf8')
-for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos, byHand, byHand, modular, modular, itemSku, itemSku, itemPhoto, itemPhoto]) await db.exec(m)
+for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos, byHand, byHand, modular, modular, itemSku, itemSku, itemPhoto, itemPhoto, ownWords, ownWords]) await db.exec(m)
 // The live database refuses an API call's UPDATE without a WHERE (safeupdate); PGlite does not, so the functions' text is read.
 const bodies = (await db.query("select proname, prosrc from pg_proc where proname like 'conts\\_%'")).rows
 check(bodies.flatMap(b => b.prosrc.split(';').filter(t => /^\s*(?:--.*\s+)*(update|delete)\s/i.test(t) && !/\swhere\s/i.test(t)).map(() => b.proname)), [], 'every update names its rows')
@@ -266,5 +267,25 @@ await set([P2], { photo: null })
 check(await shows(P2), [ERP_PIC, null], "taken off: the SKU's again")
 await save({ ...paint, code: P2, name: 'Whole Painting', erpSku: 'C1' }, false)
 check(await shows(P2), [null, null], 'another SKU, its photo: here none')
+
+// ── IR's own words for an ERP SKU ──
+const paintErp = desc => [sku('RN-PAINTING', 9, { name: 'Works - Painting', description: desc, model: '' }), sku('RN-OLD', 0, { active: false, model: '' }), sku('C1', 10), sku('C2', 20)]
+const RN = 'RN-PAINTING', said = async () => { const r = await row(RN); return [r.name, r.description, r.own_name, r.own_description, r.erp_name] }
+const forQuote = async () => { const x = (await one('select conts_sku_for_quote()')).find(y => y.code === RN); return [x.name, x.description, x.said ?? null, x.erp ?? null] }
+await sync(paintErp('Supplier 300-T'))
+await set([RN], { on: true })
+check([await said(), await forQuote()], [['Works - Painting', 'Supplier 300-T', null, null, 'Works - Painting'], ['Works - Painting', 'Supplier 300-T', null, null]], "the ERP's until one is typed")
+await set([RN], { name: ' Wall painting ', description: ' Two coats ' })
+check([await said(), await forQuote()], [['Wall painting', 'Two coats', 'Wall painting', 'Two coats', 'Works - Painting'], ['Wall painting', 'Two coats', true, { code: RN, name: 'Works - Painting' }]], "IR's go first, and the quote knows the ERP's name")
+await sync(paintErp('Supplier 301-T'))
+await set([RN], { on: true })
+check(await said(), ['Wall painting', 'Two coats', 'Wall painting', 'Two coats', 'Works - Painting'], 'kept by a sync and by a switch')
+check([(await one('select conts_sku_page($1)', [JSON.stringify({ q: 'wall painting' })])).total > 0, (await one('select conts_sku_page($1)', [JSON.stringify({ q: 'works - painting 301-t' })])).total], [true, 1], 'found by either')
+await set([RN], { name: 'Works - Painting', description: '' })
+check([await said(), (await row(RN)).is_on], [['Works - Painting', 'Supplier 301-T', null, null, 'Works - Painting'], true], "the ERP's name typed, or a blank: the ERP's again, its switch left")
+await reject('select conts_sku_set($1, null, $2)', [['C1', 'C2'], JSON.stringify({ name: 'Same' })], /one SKU at a time/, 'never one name on many')
+await reject('select conts_sku_set(null, $1, $2)', ['{}', JSON.stringify({ description: 'Same' })], /one SKU at a time/, 'nor on all found')
+await reject('select conts_sku_set($1, null, $2)', [[P1], JSON.stringify({ name: 'X' })], /own/, "an item of IR's own is changed in its own window")
+await reject('select conts_sku_set($1, null, $2)', [['C1'], JSON.stringify({ name: 'x'.repeat(201) })], /at most 200/, 'too long')
 
 console.log(`conts sku: ${checks} checks passed`)

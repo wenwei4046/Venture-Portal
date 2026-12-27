@@ -6,8 +6,8 @@ import type { QuoteSku } from "@/lib/conts/sku";
 import { isFileSrc, srcOf, type Catalog, type CatItem } from "./price-list";
 
 /** What a line says of itself to the customer. The ERP's description of a SKU stays out of the quotation, its Excel and the order's
- *  remarks: it names the supplier's codes and quotations (the user, 2026-12-24). Those of IR's own items, b2b and Excel go. */
-export const customerDesc = (l: { src?: string; desc?: string }, sold?: { own?: boolean } | null) => (l.src === "conts" && !sold?.own ? "" : l.desc || "");
+ *  remarks: it names the supplier's codes and quotations (the user, 2026-12-24). Those of IR's own items, b2b and Excel go, and one IR typed for a SKU. */
+export const customerDesc = (l: { src?: string; desc?: string }, sold?: { own?: boolean; said?: boolean } | null) => (l.src === "conts" && !sold?.own && !sold?.said ? "" : l.desc || "");
 
 export const contsKind = (category: string) => "ct:" + category;
 
@@ -17,8 +17,8 @@ export function withContsSkus<T extends Catalog>(catalog: T, skus: readonly Quot
   const items: CatItem[] = skus.map(s => {
     const kind = contsKind(s.category);
     kinds[kind] = kinds[kind] || { label: s.category, url: "", src: "conts" };
-    return { id: "ct:" + s.code, src: "conts", kind, kindLocked: true, code: s.code, name: s.name, desc: s.own ? s.description : "", spec: [s.model, s.uom].filter(Boolean).join(" · "),
-      unit: s.uom, cost: s.price === null ? null : Number(s.price), noPrice: s.price === null, own: !!s.own, erp: s.erp, sample: false, img: s.photo || "", paused: false };
+    return { id: "ct:" + s.code, src: "conts", kind, kindLocked: true, code: s.code, name: s.name, desc: s.own || s.said ? s.description : "", spec: [s.model, s.uom].filter(Boolean).join(" · "),
+      unit: s.uom, cost: s.price === null ? null : Number(s.price), noPrice: s.price === null, own: !!s.own, said: !!s.said, erp: s.erp, sample: false, img: s.photo || "", paused: false };
   });
   return { ...catalog, items: [...(catalog.items || []).filter(i => i.src !== "conts"), ...items], kinds };
 }
@@ -50,9 +50,9 @@ export function convertPayload(q: { ref: string; lines: Line[]; cats: { name: st
     const it = l.src === "conts" ? undefined : q.items.find(i => i.name === l.name && (i.code || "") === (l.code || "") && i.src !== "conts");
     const source = l.src === "conts" ? "conts" : it ? srcOf(it) : "manual", sku = packageSku(l), ours = !!sku || source === "conts" || isFileSrc(source);
     const sold = source === "conts" ? q.items.find(i => i.src === "conts" && i.code === l.code) : it, unit = sold?.unit;
-    const said = customerDesc(l, sold), there = source === "conts" && sold?.own ? sold.erp : undefined;
+    const said = customerDesc(l, sold), there = source === "conts" ? sold?.erp : undefined;
     // Sold there as another SKU: the line's own name is its remark, so many items may share one (the user, 2026-12-27).
-    put(q.cats[l.ci]?.name ?? "", { code: sku || there?.code || (ours ? l.code || "" : ""), name: there?.name || l.name, description: [sku || there ? l.name : "", said, !ours && l.code ? `Supplier code ${l.code}` : ""].filter(Boolean).join("\n"),
+    put(q.cats[l.ci]?.name ?? "", { code: sku || there?.code || (ours ? l.code || "" : ""), name: there?.name || l.name, description: [sku || (there && there.name !== l.name) ? l.name : "", said, !ours && l.code ? `Supplier code ${l.code}` : ""].filter(Boolean).join("\n"),
       qty: l.qty, uom: unit || "", unitPriceSen: sen(Math.round(Number(l.cost) || 0)), source, ...(source === "conts" && sold?.own && !there ? { noSku: true as const } : {}) });
   }
   let less = sen(q.money.disc);
