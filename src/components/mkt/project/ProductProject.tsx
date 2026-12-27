@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { beginMktProduct, fillMktMinutes, overrideMktProject, resendMktProject, sendMktMinutes, signMktMinutes, type Done } from '@/lib/marketing/actions'
 import {
   bothWaiting, campaignLine, canBeginWork, deliverableProgress, editedAfterApproval, fillPatch, linkUrl, productStatus, productTrail, requiredTally, sendProblems,
@@ -18,6 +18,7 @@ import BillCard from './BillCard'
 import Deliverables from './Deliverables'
 import MinutesForm from './MinutesForm'
 import RunDay, { RUN_DAYS } from './RunDay'
+import { useBusy } from '../frame/useBusy'
 import p from './project.module.css'
 import t from '../task/task.module.css'
 
@@ -49,7 +50,7 @@ export default function ProductProject({ initial, can, ads = null }: {
   const [page, setPage] = useState(initial)
   const [edit, setEdit] = useState<MinutesEdit>(() => editOf(initial))
   const [save, setSave] = useState<SaveState>({ state: 'saved' })
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   const [toast, setToast] = useState<string | null>(null)
   const [modal, setModal] = useState(false)
   // How long the PIC has been silent, only once in the browser (the server's clock and the browser's differ).

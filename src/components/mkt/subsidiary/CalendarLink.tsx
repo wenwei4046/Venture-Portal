@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { mktCalendarLink } from '@/lib/marketing/actions'
 import type { MktSub } from '@/lib/marketing/board'
 import { calendarMessage, calendarUrl } from '@/lib/marketing/pic-calendar'
 import { whatsappUrl } from '@/lib/marketing/project'
+import { useBusy } from '../frame/useBusy'
 import p from '../project/project.module.css'
 import t from '../task/task.module.css'
 import s from './subsidiary.module.css'
@@ -21,7 +22,7 @@ export default function CalendarLink({ sub, slot, onClose }: { sub: MktSub; slot
   const [error, setError] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
     if (code !== undefined) return

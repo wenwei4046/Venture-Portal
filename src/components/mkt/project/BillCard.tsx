@@ -1,12 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { setMktProjectAmount, stopMktProduct } from '@/lib/marketing/actions'
 import { amountLocked, canStop, monthKey, monthLabel, projectBillWords, type ProjectBill } from '@/lib/marketing/billing'
 import type { ProductProjectPage } from '@/lib/marketing/project'
 import { formatMoney } from '@/lib/utils'
 import MoneyInput from '../products/MoneyInput'
+import { useBusy } from '../frame/useBusy'
 import p from './project.module.css'
 import t from '../task/task.module.css'
 
@@ -25,7 +26,7 @@ export default function BillCard({ page, bill, onPage, say }: {
   const [editing, setEditing] = useState(false)
   const [amount, setAmount] = useState<number | null>(bill.amount)
   const [stopping, setStopping] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   const locked = amountLocked(kind, bill)
 
   const save = () =>

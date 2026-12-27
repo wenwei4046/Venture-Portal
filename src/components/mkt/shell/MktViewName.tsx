@@ -22,6 +22,7 @@ const NAME = MARKETING_NAME
 export default function MktViewName({ user }: { user: User }) {
   const { choose } = useDrop()
   const [picking, setPicking] = useState(false)
+  // A transition, not useBusy: the answer is the next view's page. Until it is there this one stands, with what is typed on it.
   const [pending, start] = useTransition()
 
   const open = (v: string) => {

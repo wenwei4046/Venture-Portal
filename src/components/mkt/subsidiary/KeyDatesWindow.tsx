@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useTransition, type ChangeEvent } from 'react'
+import { useState, type ChangeEvent } from 'react'
 import { deleteMktKeyDate, saveMktKeyDate } from '@/lib/marketing/actions'
 import type { MktSub } from '@/lib/marketing/board'
 import {
   blankKey, KEY_NAME_MAX, KEY_SHORT_MAX, keyDateRows, keyDraftOf, keyPatch, keyProblems, type KeyDraft, type MktKeyDate,
 } from '@/lib/marketing/key-dates'
+import { useBusy } from '../frame/useBusy'
 import p from '../project/project.module.css'
 import t from '../task/task.module.css'
 import s from './subsidiary.module.css'
@@ -32,7 +33,7 @@ export default function KeyDatesWindow({ sub, keys, today, open, onSaved, onClos
   // The key date whose Delete is asking.
   const [asking, setAsking] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   const rows = keyDateRows(keys, today)
   const problems = keyProblems(now)
   const patch = keyPatch(was, now)

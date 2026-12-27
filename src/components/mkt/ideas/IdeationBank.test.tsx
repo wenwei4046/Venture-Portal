@@ -1,5 +1,6 @@
+import { startTransition, Suspense, use, useState } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { findIdeas, ideaBrief, ideasFromRow } from '@/lib/marketing/ideas'
 
 const actions = vi.hoisted(() => ({ saveMktIdea: vi.fn(), deleteMktIdea: vi.fn() }))
@@ -51,6 +52,31 @@ it('a new one is for no company that is closed; one written for it before still 
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   fireEvent.click(screen.getByRole('button', { name: 'Edit Last fair' }))
   expect(cos('Edit idea')).toEqual(['None', 'Carres', 'CMI'])
+})
+
+// The review of #1390: the answer was there and the page not yet, Delete could be pressed again — and said the idea was gone.
+it('deleted, and until the page has been read again it cannot be asked for once more', async () => {
+  let come!: (d: typeof bank) => void
+  const fresh = new Promise<typeof bank>(r => { come = r })
+  let again: () => void = () => undefined
+  refresh.mockImplementation(() => again())
+  function Page() {
+    const [of, setOf] = useState<typeof bank | Promise<typeof bank>>(bank)
+    again = () => startTransition(() => setOf(fresh))
+    return <IdeationBank data={of instanceof Promise ? use(of) : of} canWrite />
+  }
+  render(<Suspense fallback="…"><Page /></Suspense>)
+  const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+  const del = async () => {
+    await press('Delete Cat on a sofa')
+    await press('Delete')
+  }
+  await del()
+  await del()
+  expect(actions.deleteMktIdea).toHaveBeenCalledOnce()
+  await act(async () => { come({ ...bank, ideas: bank.ideas.slice(1) }) })
+  await waitFor(() => expect(screen.queryByText('Cat on a sofa')).toBeNull())
+  expect([screen.queryByRole('alert'), (screen.getByRole('button', { name: '+ Add Idea' }) as HTMLButtonElement).disabled]).toEqual([null, false])
 })
 
 it('read only without Create or Edit', () => {

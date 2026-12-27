@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { publishMktAds, readMktAdsFigures } from '@/lib/marketing/actions'
 import {
   adsCard, adsValues, figureOf, reportRange, typedValues, valueText, type AdsKey, type AdsPage, type AdsPeriod, type AdsReport,
@@ -9,6 +9,7 @@ import {
 import p from '../project/project.module.css'
 import t from '../task/task.module.css'
 import AdsFigures from './AdsFigures'
+import { useBusy } from '../frame/useBusy'
 import s from './ads.module.css'
 
 // A period published to the PIC's link (2026-10-25 — the user: the Ads person publishes it; an ad not in the CRM keeps
@@ -34,7 +35,7 @@ export default function AdsPublish({ project, title, setup, period, report, onDo
   const [meta, setMeta] = useState<{ read: number; of: number; off: boolean } | null>(null)
   const [reading, setReading] = useState(!report)
   const [error, setError] = useState<string | null>(null)
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
 
   // Only the newest read fills the figures: one overtaken — or still on its way when the window closed — never writes
   // over what was typed since (a development build runs the opening read twice).
