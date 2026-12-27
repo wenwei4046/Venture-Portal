@@ -95,17 +95,17 @@ export async function linkMktMinutes(minutes: string, project: string, on: boole
 }
 
 /** An action item made a task in one step — its words, its person, its day —, linked. */
-export async function taskFromMinutes(minutes: string, item: string, sub: string): Promise<MinAnswer<{ id: string; track: string; title: string; sub: string }>> {
+export async function taskFromMinutes(minutes: string, item: string, sub: string): Promise<MinAnswer<{ id: string; track: string; title: string; sub: string; due: string }>> {
   await requireActionOn('/marketing/meeting-minutes/[id]', 'marketing', 'create')
   if (!isId(minutes) || typeof item !== 'string' || !item) return { ok: false, reason: GONE }
   if (!isId(sub)) return { ok: false, reason: 'Pick who the task is for.' }
   const { data, error } = await (await client()).rpc('mkt_minutes_task', { p_minutes: minutes, p_item: item, p_sub: sub })
   heard(error)
-  const r = (data ?? {}) as { id?: string; track?: string; title?: string; sub?: string }
+  const r = (data ?? {}) as { id?: string; track?: string; title?: string; sub?: string; due?: string }
   if (error || !r.id) return { ok: false, reason: words(error, 'The task could not be created. Please try again.') }
   await push()
   freshen()
-  return { ok: true, id: r.id, track: String(r.track ?? ''), title: String(r.title ?? ''), sub: String(r.sub ?? sub) }
+  return { ok: true, id: r.id, track: String(r.track ?? ''), title: String(r.title ?? ''), sub: String(r.sub ?? sub), due: String(r.due ?? '') }
 }
 
 /** Deleted — by whoever made them or a manager (the database decides); their links and files wait with them. */

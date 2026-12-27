@@ -1370,6 +1370,23 @@ describe('the minutes it is linked to', () => {
 
 // 2026-12-27 — note 10: opened under its line on a campaign's page, the task is worked on there.
 describe('open on a campaign’s page', () => {
+  // Found with Loo's A1, 28 Dec 2026: the page round it came new, the task itself was read by the browser and went on saying the day before.
+  it('a day moved on it is read again there, and taken back too', async () => {
+    const again = vi.fn()
+    moves.moveMktStage.mockResolvedValue({ ok: true, event: 77, later: 0 })
+    moves.undoMktMove.mockResolvedValue({ ok: true })
+    draw(page(MEI), STAFF, { inside: { scroller: { current: null }, onPage: vi.fn(), again } })
+    await press(within(stage('Edit')).getByRole('button', { name: '28 Dec' }))
+    await press(within(screen.getByRole('dialog', { name: 'Due' })).getByRole('option', { name: '30 Dec' }))
+    expect(again).toHaveBeenCalledTimes(1)
+    await press(button('Undo'))
+    expect(again).toHaveBeenCalledTimes(2)
+    // Refused, nothing moved: it is only said.
+    moves.moveMktStage.mockResolvedValue({ ok: false, reason: 'Edit was moved to 2 Jan meanwhile. Look at it again.' })
+    await press(within(stage('Edit')).getByRole('button', { name: '28 Dec' }))
+    await press(within(screen.getByRole('dialog', { name: 'Due' })).getByRole('option', { name: '30 Dec' }))
+    expect([again.mock.calls.length, said()]).toEqual([2, 'Edit was moved to 2 Jan meanwhile. Look at it again.'])
+  })
   it('brings no bar of its own, no name, no dots; what is done to it is told', async () => {
     const [onPage, again] = [vi.fn(), vi.fn()]
     draw(page(ALI, { status: 'todo', startedAt: null }), MANAGER, { inside: { scroller: { current: null }, onPage, again } })

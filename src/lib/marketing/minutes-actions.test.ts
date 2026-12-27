@@ -98,8 +98,8 @@ describe('done, and signed', () => {
 describe('an action item made a task', () => {
   // They heard of it with the next sweep, minutes later; from New Task at once.
   it('whose it is hears of it on their phone at once — of one that was made', async () => {
-    mocks.rpc.mockResolvedValueOnce({ data: { id: B, track: 'TSK-CAR-2612-030', title: 'Script', sub: B }, error: null })
-    expect(await taskFromMinutes(A, 'f0', B)).toEqual({ ok: true, id: B, track: 'TSK-CAR-2612-030', title: 'Script', sub: B })
+    mocks.rpc.mockResolvedValueOnce({ data: { id: B, track: 'TSK-CAR-2612-030', title: 'Script', sub: B, due: '2026-12-29' }, error: null })
+    expect(await taskFromMinutes(A, 'f0', B)).toEqual({ ok: true, id: B, track: 'TSK-CAR-2612-030', title: 'Script', sub: B, due: '2026-12-29' })
     expect(mocks.on).toHaveBeenCalledExactlyOnceWith('/marketing/meeting-minutes/[id]', 'marketing', 'create')
     expect(mocks.push).toHaveBeenCalledTimes(1)
     refuse('22023', 'Pick who does it first.')

@@ -307,7 +307,9 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
     const r = await moveMktStage(doc.project, g.idx, day, g.day).catch(() => ({ ok: false as const, reason: UNSAVED }))
     setBusy(false)
     if (!r.ok) return say(r.reason)
-    say(`${g.name}: due ${shortDay(day)}${r.later ? `, ${r.later} more moved` : ''}`, () => void undoMktMove(doc.project, r.event).then(x => { if (!x.ok) say(x.reason) }))
+    // The page itself comes new from the server; a task open inside another page is read by the browser, and has to be asked again.
+    inside?.again()
+    say(`${g.name}: due ${shortDay(day)}${r.later ? `, ${r.later} more moved` : ''}`, () => void undoMktMove(doc.project, r.event).then(x => { if (x.ok) inside?.again(); else say(x.reason) }))
   }
   const pickDue = (g: DocStage) => (e: SyntheticEvent<HTMLElement>) => {
     // A part is due on or before its stage.

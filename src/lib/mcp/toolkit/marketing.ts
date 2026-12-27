@@ -169,7 +169,7 @@ const MINUTES_STATE: Record<MinutesDoc['status'], string> = { draft: 'Draft', se
 const SITTINGS = 30
 /** Minutes that stand on their own (2026-12-27), section by section, as they were written; who signed them, and what was changed since. */
 async function ownMinutesOf(d: MinDoc, status: string) {
-  const [{ calledMinutes, colKind, files, full, isFiles, isLines, missing, onlyFull, partName, signers, word }, { editWords }, { readMinutesEdits }] = await Promise.all([import('@/lib/marketing/minutes-doc'), import('@/lib/marketing/minutes-changes'), server()])
+  const [{ calledMinutes, cellOf, colKind, files, full, isFiles, isLines, missing, onlyFull, partName, signers, word }, { editWords }, { readMinutesEdits }] = await Promise.all([import('@/lib/marketing/minutes-doc'), import('@/lib/marketing/minutes-changes'), server()])
   const signs = d.status === 'completed' ? signers(d) : []
   const edits = d.edited ? await readMinutesEdits(d) : []
   const nameOf = (id: string) => d.names[id] || 'somebody who left'
@@ -178,7 +178,7 @@ async function ownMinutesOf(d: MinDoc, status: string) {
     if (isFiles(p.t)) return files(v).map(f => f.name)
     if (p.t === 'people') return onlyFull(v).map(l => nameOf(l.id))
     if (p.t === 'decide') return onlyFull(v).map(l => l.c[0])
-    if (isLines(p.t)) return onlyFull(v).map(l => Object.fromEntries(p.cols.flatMap((c, i) => (l.c[i]?.trim() ? [[c.name || `Column ${i + 1}`, colKind(c) === 'Person' ? nameOf(l.c[i]) : l.c[i]]] : []))))
+    if (isLines(p.t)) return onlyFull(v).map(l => Object.fromEntries(p.cols.flatMap((c, i) => { const now = cellOf(p, l, i, d.links.find(x => x.item === l.id)); return now.trim() ? [[c.name || `Column ${i + 1}`, colKind(c) === 'Person' ? nameOf(now) : now]] : [] })))
     return cut(word(v).replace('|', ' to '), 4000)
   }
   return said({
@@ -263,7 +263,7 @@ async function taskAnswer(page: MktTaskPage) {
     track_id: p.trackId, title: p.title, kind, subsidiary: page.sub?.name, status: standWords(doc.stand), days_late: doc.stand.late || null, days_behind_the_plan: doc.stand.behind || null, now_with: some(nowWith), owner: p.owner ? nameOf(p.owner) : p.createdBy,
     pic_asked_for: doc.asked ? `${doc.asked.who}: ${doc.asked.why}` : null,
     pic: picNames(p.pic, p.pic2), part_of: p.parentProject ? `${p.parentProject.trackId} ${p.parentProject.title}` : null, opened_from: p.source ? `${p.source.trackId} ${p.source.title}` : null,
-    workflow: p.wf ? `${p.wf.category} · ${p.wf.tname} v${p.wf.version}` : null, opened: dayOf(p.createdAt), starts: p.startsOn, due: p.dueOn, finished: dayOf(p.doneAt),
+    workflow: p.wf ? `${p.wf.category} · ${p.wf.tname} v${p.wf.version}` : null, opened: dayOf(p.createdAt), starts: p.startsOn, due: doc.due || null, finished: dayOf(p.doneAt),
     what_to_do: page.minutes ? null : cut(p.brief, 4000), stages, subtasks,
     repeats: series ? said({
       track_id: series.trackId, rule: series.rule, period: series.period, status: series.status, runs_in_all: runs.length,

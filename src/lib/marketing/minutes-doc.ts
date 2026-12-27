@@ -153,10 +153,18 @@ const same = (p: MinPart, a: Val, b: Val) => JSON.stringify(rawOf(p, a)) === JSO
 /** A column's kind, for a table read with none. */
 export const colKind = (c: MinutesCol | undefined): MinutesColType => MINUTES_COL_TYPES.find(t => t === c?.type) ?? 'Text'
 
+/** Of an action item: by when. A task is made of it with that day (`mkt_minutes_task`). */
+const BY = 2
+/** A cell of a line as it is said now. An action item that is a task is due when the task is, wherever that day was changed
+ * (Loo, 28 Dec 2026: one due date); what was typed at the meeting stays what it was in the minutes. */
+export const cellOf = (p: Pick<MinPart, 't'>, l: Line, i: number, its: Pick<MinLink, 'due'> | undefined): string => (p.t === 'action' && i === BY && its?.due) || (l.c[i] ?? '')
+/** …and it is the task's day: changed there, not here. */
+export const isTaskDay = (p: Pick<MinPart, 't'>, i: number, its: Pick<MinLink, 'due'> | undefined): boolean => p.t === 'action' && i === BY && !!its?.due
+
 // ── A minutes, whole ─────────────────────────────────────────────────────────────
 
 export interface MinSign { name: string; staff: string | null; at: string }
-export interface MinLink { id: string; track: string; title: string; sub: string; /** The line it was made of. */ item: string | null }
+export interface MinLink { id: string; track: string; title: string; sub: string; /** The line it was made of. */ item: string | null; /** The day it is due. */ due?: string }
 export interface MinCamp { id: string; code: string; name: string; sub: string }
 /** What can be changed on them, as it stands on the screen. */
 export interface MinFields { title: string; on: string; writer: string | null; people: readonly string[]; vals: Vals }
@@ -208,7 +216,7 @@ export function minutesFromDoc(v: unknown): MinDoc | { intake: true; project: st
     id: str(v.id), code: str(v.code), title: str(v.title), on: str(v.on).slice(0, 10) || str(v.today).slice(0, 10), writer: str(v.writer) || null, people: strs(v.people),
     vals: Object.fromEntries(parts.map(p => [p.k, valOf(p, vals[p.name])])), status: v.status === 'completed' ? 'completed' : 'draft', rev: Number(v.rev) || 1, parts, template: { id: str(t.id), version: Number(t.version) || 1, name: str(t.name), icon: str(t.icon) },
     crew: fields.some(f => f.type === 'People' && f.lock && f.req), signed, me: str(v.me) || null, noLogin: strs(v.noLogin),
-    edited: signOf(isObj(v.edited) ? { ...v.edited, name: v.edited.by } : null), links: objs(v.links).map(l => ({ id: str(l.id), track: str(l.trackId), title: str(l.title), sub: str(l.sub), item: str(l.item) || null })),
+    edited: signOf(isObj(v.edited) ? { ...v.edited, name: v.edited.by } : null), links: objs(v.links).map(l => ({ id: str(l.id), track: str(l.trackId), title: str(l.title), sub: str(l.sub), item: str(l.item) || null, due: str(l.due).slice(0, 10) })),
     camps: objs(v.campaigns).map(c => ({ id: str(c.id), code: str(c.code), name: str(c.name), sub: str(c.sub) })), names, mine: v.mine === true,
     today: str(v.today).slice(0, 10), updatedAt: str(v.updatedAt), updatedBy: str(v.updatedBy),
   }
