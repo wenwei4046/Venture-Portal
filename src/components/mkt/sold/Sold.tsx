@@ -167,7 +167,7 @@ export default function Sold({ bill, at, may, page, views, names }: {
             <section className={`${f.sheet} ${b.empty}`}>
               <Icon name="pack" />
               <b>{lines.length ? 'Nothing sold' : 'Nothing sold yet'}</b>
-              {may && !lines.length ? <Link className={`${f.btn} ${f.dark}`} href="/marketing/billing">Billing</Link> : null}
+              {may && !lines.length ? <Link prefetch={false} className={`${f.btn} ${f.dark}`} href="/marketing/billing">Billing</Link> : null}
             </section>
           )}
         </div>
