@@ -184,12 +184,12 @@ const kept2 = (r, t) => r.done.filter(d => d.code === t.track).map(d => [d.who, 
 const DESIGN = [['Design', S.mei, 2, [S.josiah]]]
 const late2 = await quick('Posters', DESIGN)
 await fortnight(late2)
-check(jobOf(await wide(), late2.track).clear, false, 'two weeks old: late, by her')
+check(jobOf(await wide(), late2.track).given, null, 'two weeks old: late, by her')
 const wasDue = await dueOf(late2)
 await pass(late2, S.ali)
 check(await lastOf(late2, 'reassigned'), { idx: 0, data: { from: S.mei, to: S.ali, status: 'todo', due: wasDue } }, 'a stage passed on')
 r = await wide()
-check([kept2(r, late2), jobOf(r, late2.track).clear, held(r, S.mei)[0] - figures(r, S.mei)[4]], [[[S.mei, true, false]], true, 1], 'late by her from that moment; late in his hands, and not by him')
+check([kept2(r, late2), jobOf(r, late2.track).given, held(r, S.mei)[0] - figures(r, S.mei)[4]], [[[S.mei, true, false]], today, 1], 'late by her from that moment; late in his hands, and not by him')
 await hand(late2, U.ali)
 await say(late2, true)
 check(kept2(await wide(), late2), [[S.mei, true, false], [S.ali, false, null]], '…nor when he has done it')
@@ -208,7 +208,7 @@ const swapped2 = await quick('Banners', DESIGN)
 await fortnight(swapped2)
 await act(U.josiah, `SELECT public.mkt_replace_person($1, $2, ARRAY[$3], 'Left us')`, [S.mei, S.siti, `st:${swapped2.id}:0:owner`], MANAGER)
 r = await wide()
-check([kept2(r, swapped2), jobOf(r, swapped2.track).clear], [[[S.mei, true, false]], true], 'replaced: the same')
+check([kept2(r, swapped2), jobOf(r, swapped2.track).given], [[[S.mei, true, false]], today], 'replaced: the same')
 await asSystem()
 await q(`INSERT INTO public.mkt_projects (id, track_id, subsidiary_id, kind, title, status) VALUES ($1, 'MKT-CAR-2612-900', $2, 'product', 'Posts', 'active')`, [id(801), CAR])
 const deliv = { id: id(802), track: 'MKT-CAR-2612-900-D01' }
@@ -220,7 +220,7 @@ await fortnight(deliv)
 const plannedDue = await dueOf(deliv)
 await plan(S.siti, S.ali, { reasons: { 0: 'Mei is away' } })
 r = await wide()
-check([await lastOf(deliv, 'reassigned'), kept2(r, deliv), jobOf(r, deliv.track).clear], [{ idx: 0, data: { from: S.mei, to: S.siti, status: 'todo', due: plannedDue } }, [[S.mei, true, false]], true],
+check([await lastOf(deliv, 'reassigned'), kept2(r, deliv), jobOf(r, deliv.track).given], [{ idx: 0, data: { from: S.mei, to: S.siti, status: 'todo', due: plannedDue } }, [[S.mei, true, false]], today],
   'changed hands on its plan: the same, though nothing in its log says that it opened')
 // An approval, and a sub-task.
 const yesTo = await quick('Labels', [['Design', S.mei, 2, [S.josiah]]])
@@ -241,7 +241,7 @@ await own(`UPDATE public.mkt_subtasks SET created_at = created_at - interval '14
 const before2 = jobOf(await wide(), cut.code)
 await act(U.mei, `SELECT public.mkt_subtask_change($1, $2)`, [cut.subtask, S.ali])
 const after2 = jobOf(await wide(), cut.code)
-check([before2.clear, after2.clear, after2.who, Date.parse(after2.came) - Date.parse(before2.came) > 13 * 864e5], [false, true, S.ali, true], 'a sub-task passed on: new to him, and not late by him')
+check([before2.given, after2.given, after2.who, Date.parse(after2.came) - Date.parse(before2.came) > 13 * 864e5], [null, today, S.ali, true], 'a sub-task passed on: new to him, and not late by him')
 
 // ── Who may ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 const tracking = `SELECT public.mkt_tracking('2026-12-01', '2026-12-24')`
@@ -429,6 +429,7 @@ for (const [what, due, done, list, want] of [
     [[S.mei, '18', 0, true, 'passed'], [S.siti, '21', 0, false]]],
   ['a day late when she handed it in: a day, not three', '2026-12-16', '2026-12-22', [sent('2026-12-17', U.mei), back('2026-12-18'), given('2026-12-21 10:00', S.mei, S.siti, '2026-12-16', 'changes')],
     [[S.mei, '21', 1, true, 'passed'], [S.siti, '22', 0, false]]],
+  ['passed on while it waited, its day still to come: nor is he in time', '2026-12-18', '2026-12-18', [sent('2026-12-16', U.mei), given('2026-12-17 10:00', S.mei, S.siti, '2026-12-18', 'review')], [[S.mei, '17', 0, true, 'passed'], [S.siti, '18', 0, false]]],
   ['passed on while it waited for a yes: whoever has it now had nothing to hand in', '2026-12-16', '2026-12-18', [sent('2026-12-16', U.mei), given('2026-12-17 10:00', S.mei, S.siti, '2026-12-16', 'review')], [[S.mei, '17', 0, true, 'passed'], [S.siti, '18', 0, false]]],
 ]) {
   const t = await task('2026-12-01 09:00', [['Design', S.siti, 2, due, { done, sent: done, ver: 1, ok: [[S.josiah]], yes: S.josiah }]], { status: 'done', sub: HK })
@@ -556,9 +557,12 @@ const [kept, onDay, fresh, inTime, redo, whole2, half, early2, next2] = [
   await inHand([['Shoot', S.kai, 2, '2026-12-21', { done: '2026-12-23' }], ['Edit', S.siti, 1, '2026-12-22', { came: '2026-12-23 15:00', status: 'todo' }]], [['opened', '2026-12-23 15:00']], { idx: 1, cur: 1 }),
 ]
 r = await now()
-const clear = l => l.map(t => job(t).clear)
-check(clear([kept, onDay, fresh, inTime, redo]), Array(5).fill(false), 'hers all along; passed on on its day; with a new day, which went by as well; handed in by her, whether it waits for a yes or came back')
-check(clear([whole2, half, early2, next2]), Array(4).fill(true), 'came to her too late: passed on after its day; while it waited for a yes, after its day or before; opened after its day')
+const came2 = l => l.map(t => job(t).given)
+check(came2([kept, onDay, fresh, inTime, redo]), Array(5).fill(null), 'hers all along; passed on on its day; with a new day, which went by as well; handed in by her, whether it waits for a yes or came back')
+check(came2([whole2, half, early2, next2]), ['2026-12-23', '2026-12-23', '2026-12-22', '2026-12-23'], 'came to her too late, and when: passed on after its day; while it waited for a yes, after its day or before; opened after its day')
+const night = await inHand([['Edit', S.siti, 2, '2026-12-22', { came: '2026-12-22 18:30', status: 'todo' }]], [given('2026-12-22 18:30', S.kai, S.siti, '2026-12-22')])
+r = await now()
+check(came2([night]), ['2026-12-22'], '…on its own day, after six')
 check([whole2, half].map(t => new Date(job(t).came).toISOString()), Array(2).fill('2026-12-23T02:00:00.000Z'), 'hers since it was passed on, while it waited for a yes too')
 // A bell rung before it was passed on was somebody else's — Replace Person leaves one sent back as it stood.
 const rung = await inHand([['Edit', S.siti, 2, '2026-12-28', { came: '2026-12-22 09:00', status: 'changes' }]],
@@ -601,7 +605,7 @@ await lines(split.project, [['subtask reassigned', '2026-12-23 10:00', U.josiah,
   ['delivered', '2026-12-23 10:00', U.mei, of(4)], ['delivery returned', '2026-12-23 12:00', U.josiah, of(4)], given('2026-12-24 10:00', S.josiah, S.siti, '2026-12-28')])
 r = await now()
 const partOf = i => r.jobs.find(j => j.part === parts[i])
-check(parts.map((_, i) => partOf(i).clear), [false, true, true, false, false], 'late by her; passed on after its day, by a manager or by Replace Person; sent by her, whether it waits or came back')
+check(parts.map((_, i) => partOf(i).given), [null, '2026-12-23', '2026-12-23', null, null], 'late by her; passed on after its day, by a manager or by Replace Person; sent by her, whether it waits or came back')
 check([1, 2, 4].map(i => new Date(partOf(i).came).toISOString().slice(5, 16)), ['12-23T02:00', '12-23T02:00', '12-23T04:00'], 'new to her since it was passed on — by its name, as Replace Person writes it —, or since it came back')
 check([partOf(3).waits, new Date(partOf(3).since).toISOString().slice(5, 16)], [[S.siti], '12-24T02:00'], 'sent on Monday: whoever has its stage since Thursday has had it since then')
 await lines(split.project, [['delivery approved', '2026-12-24 11:00', U.siti, of(3)]])

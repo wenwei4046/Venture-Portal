@@ -81,8 +81,8 @@ export interface TrackRaw {
   who: string | null
   plan: number
   due: string | null
-  /** It came to whoever has it too late to be late by them: its day was over, or it was handed in already. */
-  clear: boolean
+  /** The day it came to whoever has it, where that was too late to be late by them: its day was over, or it was handed in already. */
+  given: string | null
   lane: Lane
   /** Since when it is theirs. */
   came: string | null
@@ -171,7 +171,7 @@ export function trackingFromRow(v: unknown, asked: readonly Days[]): Tracking {
     })),
     jobs: list(r.jobs).filter(j => str(j.code)).map(j => ({
       project: str(j.project), part: strOrNull(j.part), code: str(j.code), name: str(j.name), sub: str(j.sub), stage: str(j.stage), who: strOrNull(j.who), plan: num(j.plan),
-      due: strOrNull(j.due), clear: j.clear === true, lane: LANES.find(l => l === j.lane) ?? 'way', came: strOrNull(j.came), waits: (Array.isArray(j.waits) ? j.waits : []).map(str).filter(Boolean),
+      due: strOrNull(j.due), given: strOrNull(j.given), lane: LANES.find(l => l === j.lane) ?? 'way', came: strOrNull(j.came), waits: (Array.isArray(j.waits) ? j.waits : []).map(str).filter(Boolean),
       pic: strOrNull(j.pic), since: strOrNull(j.since), left: num(j.left), nudged: strOrNull(j.nudged),
     })),
     answers: list(r.answers).filter(a => num(a.n) > 0).map(a => ({ who: strOrNull(a.who), name: answerer(str(a.name)), n: num(a.n), hours: num(a.hours) })),
@@ -277,10 +277,7 @@ export function trackOf(data: Tracking, runs: TrackRuns, code: string | null, no
   const all = data.jobs.map((j): TrackJob => {
     const { late } = standOf({ lane: j.lane, due: j.due }, now)
     const slow = j.lane === 'new' && standOf({ lane: 'new', came: j.came }, now).tone === 'late'
-    const doer = j.who ? somebody(j.who, null) : null
-    // Late when it came to them: since when they have it.
-    const had = late && j.clear && j.lane !== 'ok' && doer && j.came && j.due && officeTime(j.came).format('YYYY-MM-DD') > j.due ? `, with ${doer.name} since ${dayWords(j.came)}` : ''
-    const why = late ? `Was due ${j.due ? shortDay(j.due) : ''}${had}`
+    const why = late ? `Was due ${j.due ? shortDay(j.due) : ''}${j.given ? `, given ${shortDay(j.given)}` : ''}`
       : slow && j.came ? `Not accepted since ${dayWords(j.came)}`
       : j.due === data.today ? 'Due today'
       : j.lane === 'ok' && j.since && waitsLong(j, { data, now }) ? `Waiting since ${dayWords(j.since)}`
@@ -291,9 +288,10 @@ export function trackOf(data: Tracking, runs: TrackRuns, code: string | null, no
     // The first of them who is on the team; else whoever it is.
     const first = waits.find(w => people.has(w)) ?? waits[0]
     const staff = waits.find(w => w !== PIC_ID)
+    const doer = j.who ? somebody(j.who, null) : null
     return {
       ...j, waits, co: cos.get(j.sub) ?? null, doer, yes: first ? somebody(first, j.pic) : null, bell: j.lane !== 'ok' ? doer : staff ? somebody(staff, null) : null,
-      mood: late ? 'late' : why ? 'risk' : 'ok', why, days: late, theirs: late > 0 && !j.clear, slow,
+      mood: late ? 'late' : why ? 'risk' : 'ok', why, days: late, theirs: late > 0 && !j.given, slow,
     }
   })
   let working = 0

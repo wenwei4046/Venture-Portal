@@ -141,15 +141,15 @@ describe('how a job stands', () => {
   })
 
   it('late when it came to somebody: the job is late, they are not (2026-12-27)', () => {
-    const given = { due: '2026-12-22', clear: true, came: '2026-12-23T10:00:00+08:00' }
+    const given = { due: '2026-12-22', given: '2026-12-23', came: '2026-12-23T10:00:00+08:00' }
     const [track, own] = [withJob(given), withJob({ due: '2026-12-22' })]
     const says = (at: Track) => { const [j, r] = [at.open[0], row(at, 'Siti')]; return [j.mood, j.why, dueWords(j, at), dueOf(j, at), r?.due, r?.dueTone, r?.moodTip] }
-    expect(says(track)).toEqual(['late', 'Was due 22 Dec, with Siti since 23 Dec', '2 days late', '22 Dec', '22 Dec', null, '1 overdue\nX: was due 22 Dec, with Siti since 23 Dec'])
+    expect(says(track)).toEqual(['late', 'Was due 22 Dec, given 23 Dec', '2 days late', '22 Dec', '22 Dec', null, '1 overdue\nX: was due 22 Dec, given 23 Dec'])
     expect(says(own)).toEqual(['late', 'Was due 22 Dec', '2 days late', '2 days late', '2 days late', 'late', '1 overdue\nX: was due 22 Dec'])
     // It is the first thing to do all the same, and stands under Overdue.
     expect([tilesOf(track)[0].n, jobsIn(track, 'late').length]).toEqual([1, 1])
-    // Handed in before it was theirs, it waits for a yes: whose is said already.
-    expect(one({ ...given, lane: 'ok', waits: [id('Mei')], since: '2026-12-21T10:00:00+08:00' })).toMatchObject({ why: 'Was due 22 Dec', theirs: false })
+    // Handed in since, it waits for somebody's yes: the same.
+    expect(one({ ...given, lane: 'ok', waits: [id('Mei')], since: '2026-12-24T10:00:00+08:00' })).toMatchObject({ why: 'Was due 22 Dec, given 23 Dec', theirs: false })
     // Not late, it is said as ever.
     expect(one({ ...given, due: '2026-12-29' })).toMatchObject({ mood: 'ok', why: '', theirs: false })
   })
