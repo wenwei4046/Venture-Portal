@@ -47,9 +47,11 @@ body.has-bd [data-mkt-own]::after { content: ""; display: block; height: 128px; 
 .bd-tab.show { visibility: visible; transform: none; transition: transform .5s cubic-bezier(.32, 1.4, .4, 1) .55s, visibility 0s .55s, color .2s; }
 .bd-tab:hover { color: rgb(var(--bd-ink)); }
 .bd-tab svg { width: 20px; height: 20px; fill: currentColor; }
-@media (max-width: 699px) { .bd-tab { bottom: calc(90px + var(--safe-bottom, 0px)); width: 38px; height: 54px; } }
-/* On the Marketing app they stand on its tabs. */
-body:has([data-mkt-app]) #bd { bottom: var(--safe-bottom, 0px); }
+@media (max-width: 699px) { .bd-tab { bottom: calc(18px + var(--mv-foot, 72px)); width: 38px; height: 54px; } }
+/* On the Marketing app they stand on its tabs (engine.ts, 72px up), and come down to the foot of the page when those step aside. */
+body:has([data-mkt-app]) #bd { bottom: calc(var(--mv-tabs-gap, 10px) - 10px); transition: bottom .26s cubic-bezier(.2, .8, .2, 1); }
+body:has([data-mkt-tabs][data-away]) #bd { bottom: calc(var(--safe-bottom, 0px) - 60px); }
+@media (prefers-reduced-motion: reduce) { body:has([data-mkt-app]) #bd { transition: none; } }
 
 /* ── Their menu and what is said when one goes home ── */
 .bd-skin { color: rgb(var(--bd-ink)); font-size: 14px; line-height: 1.4; }
@@ -68,7 +70,7 @@ body:has([data-mkt-app]) #bd { bottom: var(--safe-bottom, 0px); }
   padding: 10px 16px; border-radius: 999px; background: rgb(var(--bd-ink)); color: rgb(var(--bd-white)); font-weight: 600; box-shadow: var(--bd-float); animation: bd-up .35s cubic-bezier(.32, 1.4, .4, 1);
 }
 .bd-toast button { border: 0; background: none; color: rgb(var(--bd-act)); font-weight: 700; cursor: pointer; white-space: nowrap; }
-body:has([data-mkt-app]) .bd-toast { bottom: calc(80px + var(--safe-bottom, 0px)); }
+body:has([data-mkt-app]) .bd-toast { bottom: calc(12px + var(--mv-foot, 0px)); }
 @keyframes bd-up { from { opacity: 0; transform: translate(-50%, 14px); } }
 
 /* ── Their settings: InHub's inset groups ── */
