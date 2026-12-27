@@ -3,7 +3,7 @@
 import { useMemo, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
-  againOn, cancelOn, monthNear, monthSum, priceAt, rm, saysOf, sinceOf, soldOn, stopOn, totalOf, wasOf, type BookCell, type BookCo, type BookItem, type BookLine,
+  againFor, againOn, cancelOn, monthNear, monthsSay, monthSum, priceAt, rm, saysOf, sinceOf, soldOn, stopOn, totalOf, type BookCell, type BookCo, type BookItem, type BookLine,
 } from '@/lib/marketing/bill-book'
 import { BUILDER_TABS } from '@/lib/marketing/nav'
 import Month, { MonthNav } from '../billing/Month'
@@ -64,9 +64,11 @@ export default function Sold({ bill, at, may, page, views, names }: {
   const goodOf = (l: BookLine) => book.goods.find(g => g.id === l.product) ?? null
   const sell = (l: BookLine): { says: string; note: string; go: (() => void) | null } | null => {
     const from = may ? againOn(l, book) : null
+    if (!from) return null
     const good = goodOf(l)
-    return from && {
-      says: `Sell again ${(good?.kind ?? l.kind) === 'recurring' ? 'from' : 'in'} ${near(from)}`, note: !good ? 'Not on the list' : good.price === null ? 'No price' : rm(good.price),
+    const much = good && againFor(l, good)
+    return {
+      says: `Sell again ${l.kind === 'recurring' ? 'from' : 'in'} ${near(from)}`, note: !good ? 'Not on the list' : much === null ? 'No price' : rm(much),
       go: good && (() => bill.resell(l, good, from)),
     }
   }
@@ -115,7 +117,7 @@ export default function Sold({ bill, at, may, page, views, names }: {
     const now = coOf(line)
     return now ? (
       <Row
-        key={line.id} line={line} co={now} says={sinceOf(line, cell)} amount={cell.amount} href={billAt(line, month)} on={lit === line.id} unsaved={unsaved.has(line.id)} tip={saysOf(cell)}
+        key={line.id} line={line} co={now} when={sinceOf(line, cell)} amount={cell.amount} href={billAt(line, month)} on={lit === line.id} unsaved={unsaved.has(line.id)} tip={saysOf(cell)}
         stand={<span className={s.stand} data-is={cell.is}>{cell.is === 'open' ? <i aria-hidden="true" /> : <Icon name={STANDS[cell.is].icon} />}{STANDS[cell.is].name}</span>}
       >
         <button type="button" className={`${f.round} ${s.dots}`} title="Stop, cancel, sell again" aria-label={`${line.name}, ${now.name}, more`} aria-haspopup="menu" onClick={e => choose(e, listOf(line, month))}><Icon name="more" /></button>
@@ -138,7 +140,7 @@ export default function Sold({ bill, at, may, page, views, names }: {
                 const whose = coOf(l)
                 const more = sell(l)
                 return whose ? (
-                  <Row key={l.id} line={l} co={whose} says={wasOf(l)} amount={priceAt(l, l.last ?? month)} href={billAt(l, l.last ?? month)} on={lit === l.id} unsaved={unsaved.has(l.id)} tip="" stand={<span className={s.stand}>a month</span>}>
+                  <Row key={l.id} line={l} co={whose} when={monthsSay(l.first, l.last ?? l.first)} amount={priceAt(l, l.last ?? month)} href={billAt(l, l.last ?? month)} on={lit === l.id} unsaved={unsaved.has(l.id)} tip="" stand={<span className={s.stand}>a month</span>}>
                     {more ? (
                       <button
                         type="button" className={`${f.btn} ${s.again}`} title={`${more.says}: ${more.note}`} disabled={!more.go}
@@ -181,10 +183,11 @@ function Card({ icon, is, name, sum, children }: { icon: 'repeat' | 'once' | 'ha
 }
 
 /** One line: the product and what for, whose, how much and where it stands. Pressed, it opens on Billing, where the rest of it is changed. */
-function Row({ line, co, says, amount, href, on, unsaved, stand, tip, children }: {
+function Row({ line, co, when, amount, href, on, unsaved, stand, tip, children }: {
   line: BookLine
   co: BookCo
-  says: string
+  /** Its months, in words: they stand whole, what for gives way. */
+  when: string
   amount: number | null
   href: string
   on: boolean
@@ -199,8 +202,8 @@ function Row({ line, co, says, amount, href, on, unsaved, stand, tip, children }
     <li className={s.row} data-row={line.id} data-on={on || undefined}>
       <Sign items={line.items} />
       <div className={s.what}>
-        <Link href={href} prefetch={false} title={[`${line.name}, ${co.name}`, says, [much, tip].filter(Boolean).join(' · ')].filter(Boolean).join('\n')}>{line.name}</Link>
-        <small>{says}</small>
+        <Link href={href} prefetch={false} title={[`${line.name}, ${co.name}`, [line.note, when].filter(Boolean).join(' · '), [much, tip].filter(Boolean).join(' · ')].filter(Boolean).join('\n')}>{line.name}</Link>
+        {line.note || when ? <small>{line.note ? <span>{line.note}</span> : null}{when ? <time>{line.note ? ' · ' : ''}{when}</time> : null}</small> : null}
         {unsaved ? <small className={s.unsaved}>Not saved</small> : null}
       </div>
       <CoMark co={co} className={s.co} />

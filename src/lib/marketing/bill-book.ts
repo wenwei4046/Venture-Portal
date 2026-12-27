@@ -266,6 +266,18 @@ export function againOn(l: BookLine, span: Pick<Span, 'now' | 'to'>): string | n
   const next = l.kind === 'recurring' && l.last ? plus(l.last, 1) : span.now
   return next > span.to ? null : next > span.now ? next : span.now
 }
+/** What it is sold for then: what it was last. */
+export const againFor = (l: BookLine, good: Pick<BookGood, 'price'>) => priceAt(l, l.last ?? l.first) ?? good.price
+/** …and what of that a product just put on the bill has not: how often, over how many months, its price; what for, where it comes every month — what was
+ * sold once was for something of its own. */
+export function againPatch(l: BookLine, good: Pick<BookGood, 'kind' | 'price'>, month: string): LinePatch | null {
+  const amount = againFor(l, good)
+  const p: LinePatch = {
+    ...(l.kind === 'recurring' && l.note ? { note: l.note } : {}), ...(l.kind === good.kind ? {} : { kind: l.kind }), ...(l.over > 1 ? { over: l.over } : {}),
+    ...(amount === good.price ? {} : { price: { month, amount } }),
+  }
+  return Object.keys(p).length ? p : null
+}
 
 const over = (l: BookLine, month: string, cell: (c: BookCell) => BookCell) => ({ ...l, months: l.months.map(c => (c.month === month ? cell(c) : c)) })
 export const submittedOn = (l: BookLine, month: string, today: string) => over(l, month, c => (c.bill ? c : { ...c, is: 'sub', bill: { id: '', on: today, by: '', no: null, billed: null, paid: null } }))
@@ -429,13 +441,11 @@ export function runsOf(lines: readonly BookLine[], now: string): Map<string, num
   for (const { line } of onMonth(lines, now)) if (line.kind === 'recurring') out.set(line.product, (out.get(line.product) ?? 0) + 1)
   return out
 }
-/** Under its name there: what for; since when, or which part of how many; until when. */
+/** Under its name there, beside what for: since when, or which part of how many; until when. */
 export const sinceOf = (l: BookLine, c: BookCell) => [
-  l.note, l.kind === 'recurring' ? (l.first === c.month ? `new in ${monthShort(c.month)}` : `since ${monthName(l.first)}`) : l.over > 1 && c.part ? `${c.part} of ${l.over}` : '',
+  l.kind === 'recurring' ? (l.first === c.month ? `new in ${monthShort(c.month)}` : `since ${monthName(l.first)}`) : l.over > 1 && c.part ? `${c.part} of ${l.over}` : '',
   l.last ? `until ${monthName(l.last)}` : '',
 ].filter(Boolean).join(' · ')
-/** …of what ended: what for, and its months. */
-export const wasOf = (l: BookLine) => [l.note, monthsSay(l.first, l.last ?? l.first)].filter(Boolean).join(' · ')
 /** What a cancel did, in one line: from when, what was taken back with it, what stays with Finance. */
 export const cancelSays = ({ from, gone, back, stays }: Cancel, now: string, word = 'cancelled') =>
   (gone ? word : `cancelled from ${monthNear(from, now)}`)

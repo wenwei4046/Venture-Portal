@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// 2026-12-27 — Billing's writes (note 17, migs 20261227100000 and 20261227160000): what is a refusal and what is no answer — a page that took one for the
+// 2026-12-27 — Billing's writes (note 17, migs 20261227100000, 20261227160000 and 20261227224500): what is a refusal and what is no answer — a page that took one for the
 // other drew a bill as submitted that never was —, and what became of a line taken off, as the database says it.
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }))
@@ -69,6 +69,19 @@ describe('Billing’s writes', () => {
     expect(await cutMktSold(L, 1, '2026-12')).toMatchObject({ ok: true, did: 'stopped', was: '2027-03', gone: [] })
     says(fine({ did: 'removed' }), fine({ ...book, lines: [] }))
     expect(await cutMktSold(L, 1, '2026-12')).toMatchObject({ ok: true, did: 'removed', was: null, gone: [L] })
+    expect(mocks.rpc).toHaveBeenCalledWith('mkt_sold_cut', { p_id: L, p_rev: 1, p_month: '2026-12-01' })
+  })
+
+  it('…and what was submitted of those months taken back with it: one request, so both or neither', async () => {
+    says(fine({ did: 'stopped', was: null, back: 1 }), fine(book))
+    expect(await cutMktSold(L, 1, '2026-12', [B])).toMatchObject({ ok: true, did: 'stopped' })
+    expect(mocks.rpc.mock.calls.map(c => c[0])).toEqual(['mkt_sold_cancel', 'mkt_bill_book'])
+    expect(mocks.rpc).toHaveBeenCalledWith('mkt_sold_cancel', { p_id: L, p_rev: 1, p_month: '2026-12-01', p_bills: [B] })
+    // Finance has it on an invoice by now: in the database's words, with the book as it stands.
+    says(broke('Finance has it on HV-INV-202612-0044 (Draft) — ask Finance to delete that draft, then withdraw it.', '22023'), fine(book))
+    expect(await cutMktSold(L, 1, '2026-12', [B])).toMatchObject({ ok: false, reason: expect.stringContaining('HV-INV-202612-0044'), book: { read: 5 } })
+    says(fine(), fine(book))
+    expect([await cutMktSold(L, 1, '2026-12', ['mine']), mocks.rpc.mock.calls.length]).toEqual([{ ok: false, reason: 'Pick what to take back.' }, 0])
   })
 
   it('the book read again; it cannot be: said', async () => {

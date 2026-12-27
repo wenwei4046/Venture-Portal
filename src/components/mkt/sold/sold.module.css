@@ -26,7 +26,10 @@
 .what { min-width: 0; }
 .what > :is(a, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .what > a { position: static; isolation: auto; font-size: 15px; line-height: 21px; font-weight: 550; letter-spacing: -.012em; }
-.what > small { font-size: 13px; line-height: 18px; color: rgb(var(--mv-grey)); }
+.what > small { display: flex; font-size: 13px; line-height: 18px; color: rgb(var(--mv-grey)); }
+/* What for gives way to its months. */
+.what > small > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.what > small > time { flex: none; white-space: pre; }
 /* Nobody has answered: what stands here is this page's alone. */
 .what > .unsaved { font-weight: 550; color: var(--mv-wait); }
 /* The whole of it is the way to its bill; what is pressed on it lies above. */

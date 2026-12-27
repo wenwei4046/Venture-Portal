@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addMktSold, cutMktSold, readMktBills, restoreMktSold, saveMktSold, submitMktBills, takeBackMktBills, type BillAnswer } from '@/lib/marketing/bill-actions'
 import {
-  cancelOn, cancelSays, clashes, cutFrom, lineFrom, monthNear, patched, sending, takenBack, type Book, type BookGood, type BookLine, type LinePatch, type OnMonth,
+  againFor, againPatch, cancelOn, cancelSays, clashes, cutFrom, lineFrom, monthNear, patched, rm, sending, takenBack, type Book, type BookGood, type BookLine, type LinePatch,
+  type OnMonth,
 } from '@/lib/marketing/bill-book'
 
 // Billing's book as this window has it, on Billing's page and on Builder › Product's, whose Sold is the same lines: what the database last answered, and over it what was done here and is not answered yet —
@@ -89,7 +90,7 @@ export interface BillBook {
   /** What was typed is kept now. */
   settle: () => void
   add: (good: BookGood, co: string, month: string) => string
-  /** The same product on the same company's bill once more, at its list price; one that comes every month for what it was for. */
+  /** The same product on the same company's bill once more, as it was sold: its price, how often (`againPatch`). */
   resell: (line: BookLine, good: BookGood, month: string) => void
   /** That month is its last. */
   stop: (line: BookLine, last: string) => void
@@ -320,11 +321,14 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
   }, [called, change, push, say, submit])
 
   const resell = useCallback((line: BookLine, good: BookGood, month: string) => {
+    const [every, much] = [line.kind === 'recurring', againFor(line, good)]
     const id = add(good, line.co, month, () => {
       const now = lineIn(live.current.book, id)
-      if (now) say(`${called(now)} sold again, ${good.kind === 'recurring' ? 'from' : 'in'} ${monthNear(month, live.current.book.now)}`, () => cut(now, month, 'cancelled'))
+      const says = `sold again ${every ? 'from' : 'in'} ${monthNear(month, live.current.book.now)}${much === null ? '' : `, ${rm(much)}${every ? ' a month' : ''}`}`
+      if (now) say(`${called(now)} ${says}`, () => cut(now, month, 'cancelled'))
     })
-    if (good.kind === 'recurring' && line.note) change(id, { note: line.note })
+    const more = againPatch(line, good, month)
+    if (more) change(id, more)
   }, [add, called, change, cut, say])
 
   const reread = useCallback(async () => {
