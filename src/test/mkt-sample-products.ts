@@ -26,7 +26,7 @@ export const SERIES_IDS = { signature: 'aaaaaaaa-0000-4000-8000-000000000001', b
 const ALL = Object.values(SERIES_IDS)
 export const sampleSeries = (): Row[] => [1, 2, 3].map((no, i) => ({
   id: ALL[i], no, name: said(`\t\t${no}: { name: '2990’s`, 'name'), text: said(`\t\t${no}: { name: '2990’s`, 'text'), tone: said(`\t\t${no}: { name: '2990’s`, 'tone'), feat: said(`\t\t${no}: { name: '2990’s`, 'feat'),
-  price: [2990, 3990, 4990][i], from: no === 3, shade: 0, rev: 1, by: null, at: '2026-12-24T09:00:00+08:00',
+  price: [2990, 3990, 4990][i], own: false, from: no === 3, shade: 0, rev: 1, by: null, at: '2026-12-24T09:00:00+08:00',
 }))
 const QUESTIONS = JSON.parse(readFileSync(join(root, 'sample-data/product-questions.json'), 'utf8')) as { starts: Record<string, [string, string[]][]> }
 export const sampleNames = (kinds: readonly string[] = Object.keys(KINDS)): Row => Object.fromEntries(kinds.map(k => [KINDS[k], (QUESTIONS.starts[k] ?? []).map(([name, items]) => ({ name, items }))]))
@@ -59,7 +59,7 @@ const lineOf = (brand: '2990' | 'carres', l: Line): Row => {
   const told = brand === '2990' && l[1] === TOLD
   return {
     key: productKey(l[0]), name: l[1], kind: KINDS[l[3]] ?? 'OTHER', code: l[2] || null, on: l[4] === 1, typed: brand === 'carres', skus: brand === 'carres' ? 0 : l[6],
-    series: told ? SERIES_IDS.beyond : null, price: null, rev: brand === 'carres' ? 1 : 0, told, live: told,
+    series: told ? SERIES_IDS.beyond : null, price: null, asks: told ? { series: SERIES_IDS.beyond, price: 3990 } : null, rev: brand === 'carres' ? 1 : 0, told, live: told,
   }
 }
 
@@ -77,6 +77,6 @@ export function sampleProduct(brand: '2990' | 'carres', name: string, change: Ro
   const told = line.told === true
   return {
     ...line, options: brand === 'carres' ? options([]) : options(l[7]), items: told ? items() : [], secs: null, rows: null, off: [], photos: shots(l, from), hero: l[5] ? 'p1' : null, homes: [], homesOn: true,
-    liveAt: told ? '2026-12-22T16:20:00+08:00' : null, here: brand === 'carres', by: null, at: null, pos: told ? { seen: 'seen-1', at: '2026-12-22T16:20:00+08:00', same: false } : null, ...change,
+    telling: brand === 'carres' ? `telling-${name}` : '', kept: [], by: null, at: null, pos: told ? { seen: 'seen-1', at: '2026-12-22T16:20:00+08:00', same: false } : null, ...change,
   }
 }

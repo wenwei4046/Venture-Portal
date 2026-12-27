@@ -8,13 +8,13 @@ import { useTell, type Tell } from '../campaign/useTell'
 // after the typing stops, a pick as it is made — only the parts that changed, one save after another, each on the version the
 // one before it left. Somebody else was faster: what they changed is drawn, what is typed here stays over it and is sent
 // again; the same words changed by both are said, with the way back to theirs. One part the database does not take is said and
-// waits on the screen, and holds nothing else back.
+// holds nothing else back: words wait on the screen, a pick goes back to what it was, a photo that is not there goes off it.
 
 export const UNSAVED = 'It could not be saved. Please try again.'
 const WAIT = 800
 const TRIES = 3
 
-export type Kept<D> = { ok: true; doc: D } | { ok: false; reason: string; fresh?: D; bad?: boolean }
+export type Kept<D> = { ok: true; doc: D } | { ok: false; reason: string; fresh?: D; bad?: boolean; lost?: string }
 /** How a kind of thing is read, compared and sent: a product, a series (books.ts). A patch names its parts as the fields do. */
 export interface Book<D, F extends object, P extends object> {
   /** Its own among everything this window writes. */
@@ -26,6 +26,8 @@ export interface Book<D, F extends object, P extends object> {
   patch: (d: D, now: F) => P
   rebase: (mine: F, was: F, theirs: F) => F
   clashes: (mine: F, was: F, theirs: F) => Clash<F>[]
+  /** What a part that is not taken goes back to; null: it waits on the screen. `lost`: the one thing in it that is not there. */
+  back?: (part: string, d: D, now: F, lost?: string) => Partial<F> | null
   /** `leaving`: its page is left. */
   save: (d: D, patch: P, leaving: boolean) => Promise<Kept<D>>
   /** The newest of it, for whoever opens it next. */
@@ -113,7 +115,15 @@ export function useKept<D, F extends object, P extends object>(book: Book<D, F, 
         for (const p of parts) kept.push(await send(leaving, 0, [p]))
         return kept.every(Boolean)
       }
-      refused.current = { ...refused.current, ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, JSON.stringify(v)])) }
+      const back = book.back?.(parts[0], doc, live.current.now, r.lost)
+      if (back) {
+        set({ now: { ...live.current.now, ...back } })
+        tell(r.reason)
+        // Without it, the rest of that part goes.
+        if (r.lost) await send(leaving, 0, parts)
+        return false
+      }
+      refused.current = { ...refused.current, [parts[0]]: JSON.stringify(patch[parts[0] as keyof P]) }
     }
     if (!r.fresh || tries >= TRIES) {
       tell(r.reason)

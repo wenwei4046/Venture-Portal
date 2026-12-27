@@ -58,6 +58,11 @@
 .carres .bandHead > .bandName { font: 500 30px/44px var(--font-pv-carres), system-ui, sans-serif; letter-spacing: -.02em; }
 .bandHead > .bandName:focus-visible { outline: 0; }
 .bandName::placeholder { color: var(--pv-soft); opacity: 1; }
+.bandPrice { flex: none; display: flex; align-items: center; gap: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.band .bandPrice > label { display: flex; align-items: center; gap: 5px; }
+.bandPrice input { width: 82px; height: 32px; padding: 0 9px; border-radius: 10px; color: inherit; background: none; }
+.bandPrice input:is(:hover, :focus) { background: color-mix(in srgb, var(--pv-fg) 10%, transparent); }
+.bandPrice input::placeholder { color: var(--pv-soft); opacity: 1; }
 .bandBtn { color: var(--pv-fg); background: color-mix(in srgb, var(--pv-fg) 10%, transparent); }
 .bandBtn:hover { background: color-mix(in srgb, var(--pv-fg) 17%, transparent); }
 .bandSave, .bandSave:hover { min-width: 78px; color: var(--pv-bg); background: var(--pv-fg); }

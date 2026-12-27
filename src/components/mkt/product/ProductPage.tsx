@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
-  brandOf, kindName, meantBy, productHref, rowOf, seriesPrice, shortSeries, wordFor,
+  brandOf, kindName, meantBy, priceWords, productHref, rowOf, shortSeries, wordFor,
   type Brand, type BrandId, type ProductDoc, type ProductRow, type Series, type Shop as ShopData,
 } from '@/lib/marketing/stories'
 import { NEW_SERIES, newSeries, type ProductPatch } from '@/lib/marketing/story-edit'
@@ -267,7 +267,7 @@ export default function ProductPage({ shops, first, can }: {
             onPut={(keys, to) => void put(keys, to)} onNewSeries={beginSeries} onAddTo={() => setAdding(true)} onNew={can && !shop.feed ? () => setNaming('new') : null} menu={menu}
             band={series ? (
               <SeriesBand
-                key={series.id} brand={brand.id} series={series} can={can} begin={begin} say={say} onSaved={x => onSeries(brand.id, x)} onAdd={() => setAdding(true)}
+                key={series.id} brand={brand} series={series} can={can} begin={begin} say={say} onSaved={x => onSeries(brand.id, x)} onAdd={() => setAdding(true)}
                 onDelete={() => void deleteSeries(series)} onClose={() => openSeries(null)}
               />
             ) : null}
@@ -305,7 +305,7 @@ function Opened({ brand, row, first, onLost, ...rest }: { brand: Brand; row: Pro
       <section className={p.left}>
         <div className={p.paneHead}><span className={`${f.choice} ${p.paneChoice}`}><span>{row.name}</span></span></div>
         <div className={`${f.sheet} ${p.pane}`}>
-          <div className={p.top}><Pic shot={row.face} className={p.topPic} /><b className={p.topKindOnly}>{series ? shortSeries(series.name) : kindName(row.kind)}</b><div className={p.topPrice}>{brand.priced ? seriesPrice(series) : ''}</div></div>
+          <div className={p.top}><Pic shot={row.face} className={p.topPic} /><b className={p.topKindOnly}>{series ? shortSeries(series.name) : kindName(row.kind)}</b><div className={p.topPrice}>{brand.priced ? priceWords(row, series) : ''}</div></div>
         </div>
       </section>
     </div>

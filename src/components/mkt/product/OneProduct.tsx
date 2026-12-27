@@ -6,14 +6,14 @@ import { useEscape } from '@/components/hrv/overlay'
 import { copyText } from '@/lib/leads/clipboard'
 import { leftBehind, type LibFile } from '@/lib/marketing/library'
 import {
-  arrange, faceOf, factsOf, IS, isFilm, isOf, kindName, MAX_PHOTOS, onWords, priceWords, productHref, sameWords, seriesPrice, shortSeries, twoOf, wordFor,
+  arrange, faceOf, factsOf, IS, isFilm, isOf, kindName, MAX_PHOTOS, onWords, priceOf, priceWords, productHref, sameWords, seriesPrice, shortSeries, tooLow, twoOf, wordFor,
   type Brand, type Goal, type Laid, type NameGroup, type ProductDoc, type ProductRow, type Section, type Series, type Shot, type StoryItem,
 } from '@/lib/marketing/stories'
 import { rebaseProduct, standing, undone, withoutPhotos, type ProductFields } from '@/lib/marketing/story-edit'
-import { officeDay } from '@/lib/office-time'
+import { officeDay, officeTime } from '@/lib/office-time'
 import { useFiles } from '../campaign/useFiles'
 import type { Tell } from '../campaign/useTell'
-import { useDrop, type DropItem } from '../frame/Drop'
+import { useDrop, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import AiCard from './AiCard'
@@ -23,6 +23,7 @@ import NameWindow from './NameWindow'
 import { Mark, Pic, seriesList, SeriesPick } from './parts'
 import { sendPhotos, shotsOf } from './photo'
 import PhotosTab from './PhotosTab'
+import PriceField from './PriceField'
 import SalesView from './SalesView'
 import SpecTab from './SpecTab'
 import StoryTab from './StoryTab'
@@ -203,9 +204,10 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   }
 
   // ── What is done with it as a whole ──
-  const back = undone(now, edit.before)
+  const back = undone(now, edit.before, !!d.pos)
+  const low = tooLow(d, series)
   const publish = async () => {
-    if (series?.from && series.price && d.price !== null && d.price < series.price) return edit.tell(`${shortSeries(series.name)} starts from RM ${series.price.toLocaleString('en-MY')}`)
+    if (low) return edit.tell(`${shortSeries(series!.name)} starts from RM ${series!.price!.toLocaleString('en-MY')}`)
     put(() => ({ live: true }))
     if (await edit.flush()) edit.tell(`${d.name} is published`)
     // Not taken: it stands as it did.
@@ -217,20 +219,27 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
     put(() => ({ name, kind }))
     if (!(await edit.flush())) put((_, kept) => ({ name: kept.name, kind: kept.kind }))
   }
+  /** Another story in this one's place: the POS's, or one written here before. None is lost. */
+  const retell = (telling: string, words: string) => { cut(words, () => ({ telling })); go({ at: '', sec: '', pic: '', reading: false }) }
+  const wrote = (at: string) => officeTime(at).format('D MMM, HH:mm')
+  const earlier = (): DropList => ({
+    label: 'Earlier stories', pick: id => retell(id, `The story of ${wrote(d.kept.find(k => k.id === id)!.at)} is back`),
+    items: d.kept.map(k => ({ v: k.id, name: wrote(k.at), note: k.by })),
+  })
   const more = (): DropItem[] => [
-    { name: 'Undo changes', icon: 'back', off: !Object.keys(back).length, do: () => { cut('Back to how it was', here => undone(here, edit.before)); go({ at: '', sec: '', reading: false }) } },
+    { name: 'Undo changes', icon: 'back', off: !Object.keys(back).length, do: () => { cut('Back to how it was', here => undone(here, edit.before, !!d.pos)); go({ at: '', sec: '', reading: false }) } },
     { name: 'Back to draft', icon: 'eyeoff', off: !d.live, do: () => cut(`${d.name} is a draft again`, () => ({ live: false })) },
-    ...(d.here && d.pos ? [{ name: 'Use the POS’s story', icon: 'repeat' as const, note: officeDay(d.pos.at).format('D MMM'), do: () => { cut('The POS’s story is back', () => ({ here: false })); go({ at: '', sec: '', reading: false }) } }] : []),
+    ...(d.telling && d.pos ? [{ name: 'Use the POS’s story', icon: 'repeat' as const, note: officeDay(d.pos.at).format('D MMM'), do: () => retell('', 'The POS’s story is back') }] : []),
+    ...(d.kept.length ? [{ name: 'Earlier stories', icon: 'clock' as const, way: 'next' as const, do: (next: (l: DropList) => void) => next(earlier()) }] : []),
     ...(d.typed ? [{ name: 'Name and kind', icon: 'pencil' as const, gap: true, do: () => setNaming(true) }, { name: 'Delete product', icon: 'trash' as const, do: onDelete }] : []),
   ]
-  const saved = d.here || !d.pos ? (doc.by ? `Last saved by ${doc.by}` : '') : `As the POS sent it, ${officeDay(d.pos.at).format('D MMM')}`
+  const saved = d.telling || !d.pos ? (doc.by ? `Last saved by ${doc.by}` : '') : `As the POS sent it, ${officeDay(d.pos.at).format('D MMM')}`
 
   const spec = d.rows.filter(r => r.v.trim()).length + factsOf(d).length
   const tabs: readonly { v: Tab; name: string; n: number }[] = [{ v: 'story', name: 'Story', n: d.items.length }, { v: 'spec', name: 'Spec', n: spec }, { v: 'photos', name: 'Photos', n: d.photos.length }, { v: 'homes', name: 'Homes', n: d.homes.length }]
   const toTab = (tab: Tab) => go({ tab, at: tab === 'story' ? d.items[0]?.id ?? '' : tab === 'photos' ? '' : tab, reading: false, sec: '', pic: '' })
   const onOff = <><Icon name={d.on ? 'eye' : 'eyeoff'} />{onWords(d)}</>
   const is = isOf(d)
-  const low = !!series?.from && !!series.price && d.price !== null && d.price < series.price
 
   return (
     <div className={s.two} ref={box} data-looking={v.look || undefined} data-dropping={dropping || undefined}>
@@ -257,7 +266,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
             {all.length ? <SeriesPick series={series} className={s.topSeries} onPick={can ? e => choose(e, seriesList(all, d.series, id => put(() => ({ series: id })))) : null} /> : <b className={s.topKindOnly}>{kindName(d.kind)}</b>}
             <div className={s.topPrice}>
               {!brand.priced ? null : series?.from && can
-                ? <PriceField price={d.price} from={seriesPrice(series)} low={low} onPrice={price => put(() => ({ price }), true)} />
+                ? <PriceField price={d.price} asks={priceOf({ price: null, asks: d.asks }, series)} hint={seriesPrice(series).replace('RM ', '')} low={low} title={low ? seriesPrice(series) : undefined} onPrice={price => put(() => ({ price }), true)} />
                 : priceWords(d, series)}
             </div>
             <div className={s.topKind}>
@@ -304,21 +313,5 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
       ) : null}
       {naming ? <NameWindow brand={brand} was={{ name: d.name, kind: d.kind }} busy={false} onDone={(name, kind) => void rename(name, kind)} onClose={() => setNaming(false)} /> : null}
     </div>
-  )
-}
-
-/** A price of its own, where its series only says from what: figures alone, as they are typed. */
-function PriceField({ price, from, low, onPrice }: { price: number | null; from: string; low: boolean; onPrice: (price: number | null) => void }) {
-  const [typed, setTyped] = useState<string | null>(null)
-  return (
-    <label title={low ? from : undefined}>
-      RM{' '}
-      <input
-        inputMode="decimal" maxLength={10} aria-label="Price in RM" placeholder={from.replace('RM ', '')} aria-invalid={low || undefined}
-        value={typed ?? (price === null ? '' : price.toLocaleString('en-MY', { maximumFractionDigits: 2 }))}
-        onChange={e => { const [t] = /^\d{0,6}(\.\d{0,2})?/.exec(e.target.value.replace(/[^\d.]/g, ''))!; setTyped(t); onPrice(t && t !== '.' ? Number(t) : null) }}
-        onBlur={() => setTyped(null)}
-      />
-    </label>
   )
 }

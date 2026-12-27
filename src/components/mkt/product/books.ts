@@ -1,7 +1,7 @@
 import { shortSeries, type BrandId, type ProductDoc, type Series } from '@/lib/marketing/stories'
 import { saveMktProduct, saveMktSeries } from '@/lib/marketing/story-actions'
 import {
-  productClashes, productFields, productPatch, rebaseProduct, rebaseSeries, seriesClashes, seriesFields, seriesPatch,
+  productClashes, productFields, productPatch, rebaseProduct, rebaseSeries, seriesClashes, seriesFields, seriesPatch, withoutPhotos,
   type ProductFields, type ProductPatch, type SeriesFields, type SeriesPatch,
 } from '@/lib/marketing/story-edit'
 import { keepDoc, keepSeries } from './store'
@@ -9,6 +9,8 @@ import type { Book } from './useKept'
 
 // A product and a series as useKept.ts keeps them: how each is read, compared and sent.
 
+/** What is typed or sent up waits on the screen to be put right; a pick that is not taken goes back to what it was. */
+const TYPED: readonly string[] = ['name', 'items', 'secs', 'rows', 'price', 'photos', 'homes']
 const products = (b: BrandId): Book<ProductDoc, ProductFields, ProductPatch> => ({
   id: d => `product:${b}:${d.key}`,
   rev: d => d.rev,
@@ -17,8 +19,10 @@ const products = (b: BrandId): Book<ProductDoc, ProductFields, ProductPatch> => 
   patch: (d, now) => productPatch(productFields(d), now),
   rebase: rebaseProduct,
   clashes: productClashes,
-  // Not written here yet: on the POS's story as it was read.
-  save: (d, patch, leaving) => saveMktProduct(b, d.key, d.rev, patch, d.here ? null : d.pos?.seen ?? null, leaving),
+  back: (part, d, now, lost) => (!lost ? (TYPED.includes(part) ? null : { [part]: productFields(d)[part as keyof ProductFields] })
+    : part === 'homes' ? { homes: now.homes.filter(h => h.id !== lost) } : withoutPhotos(now, [lost])),
+  // With the POS's story as it was read: the first word written here starts from that one.
+  save: (d, patch, leaving) => saveMktProduct(b, d.key, d.rev, patch, d.pos?.seen ?? null, leaving),
   keep: d => keepDoc(b, d),
 })
 const series = (b: BrandId): Book<Series, SeriesFields, SeriesPatch> => ({

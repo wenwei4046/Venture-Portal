@@ -9,7 +9,7 @@ import type { CutOff, Put } from './StoryTab'
 import s from './story.module.css'
 
 // Photos out of customers' homes (note 15). *Customer agreed* is asked of each: without it nobody but Marketing sees the home,
-// and no AI reads of it.
+// and no AI reads of it. One that came from the POS is agreed while the POS has it.
 
 export default function HomesTab({ d, can, put, cut, onFiles, onLibrary, busy }: { d: ProductDoc; can: boolean; put: Put; cut: CutOff; onFiles: (files: File[]) => void; onLibrary: () => void; busy: boolean }) {
   const set = (id: string, to: Partial<Home>, typed = false) => put(now => ({ homes: now.homes.map(h => (h.id === id ? { ...h, ...to } : h)) }), typed)
@@ -30,7 +30,7 @@ export default function HomesTab({ d, can, put, cut, onFiles, onLibrary, busy }:
             {field(h, 'lay', 'Layout', 200)}
             {field(h, 'say', 'Customer’s own words', 1000)}
             <div className={s.homeFoot}>
-              <button type="button" className={s.agree} role="checkbox" aria-checked={h.ok} disabled={!can} onClick={() => set(h.id, { ok: !h.ok })}><i aria-hidden="true"><Icon name="check" /></i>Customer agreed</button>
+              <button type="button" className={s.agree} role="checkbox" aria-checked={h.ok} disabled={!can || h.lost} onClick={() => set(h.id, { ok: !h.ok })}><i aria-hidden="true"><Icon name="check" /></i>{h.lost ? 'Taken back in the POS' : 'Customer agreed'}</button>
               {can ? <button type="button" className={`${f.round} ${s.quiet}`} title="Remove" aria-label="Remove this home" onClick={() => cut('The home is removed', now => ({ homes: now.homes.filter(x => x.id !== h.id) }))}><Icon name="trash" /></button> : null}
             </div>
           </div>

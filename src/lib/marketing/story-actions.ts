@@ -12,15 +12,15 @@ import { rowsOf } from './board'
  * The writes of Marketing's products (Marketing View v2, 2026-12-27 — note 15, mig 20261227110000), all Marketing · Edit's: a
  * product's story, spec, photos and homes, only the parts that changed, on the version they were read; products put in a
  * series; a series; a product typed here; the names an item is offered. Nothing is sent to the POS. A refusal answers in words
- * (production masks a thrown message) — `bad`: a value sent is not taken, sent again it would not be either —; a change made on
- * a version somebody has moved on from answers with how it stands now.
+ * (production masks a thrown message) — `bad`: a part of what was sent is not taken, sent again it would not be either; `lost`: the
+ * photo that is not there —; a change made on a version somebody has moved on from answers with how it stands now.
  *
  * What is typed is kept without the page being read again: it stands on the screen already, and a window opened on it later
  * reads it itself (components/mkt/product/store.ts). What changes the list — a product or a series made, deleted, moved, a name
  * offered — has the router's own copy of the page read again.
  */
 const PAGE = '/marketing/product'
-export type StoryDone = { ok: true; doc: ProductDoc } | { ok: false; reason: string; fresh?: ProductDoc; bad?: boolean }
+export type StoryDone = { ok: true; doc: ProductDoc } | { ok: false; reason: string; fresh?: ProductDoc; bad?: boolean; lost?: string }
 export type SeriesDone = { ok: true; series: Series } | { ok: false; reason: string; fresh?: Series; bad?: boolean }
 export type StoryAnswer = { ok: true } | { ok: false; reason: string }
 
@@ -35,9 +35,15 @@ const only = <K extends string>(sent: unknown, keys: readonly K[]): Record<strin
 const UNSAVED = 'It could not be saved. Please try again.'
 const GONE = 'That product is not there any more.'
 const NO_SERIES = 'That series is not there any more.'
-const PRODUCT_KEYS = ['here', 'name', 'kind', 'on', 'series', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'off', 'homesOn', 'price'] as const
+/** What is wrong with it: the thing itself is there no more (`gone`) — or a part of what was sent is not taken: a series deleted
+ * meanwhile, a photo that is not there any more. */
+const refusal = (error: { code?: string; message?: string; details?: string } | null, gone: string) => ({
+  ok: false as const, reason: words(error, UNSAVED),
+  ...(error?.code === '22023' || (error?.code === 'P0002' && error.message !== gone) ? { bad: true } : {}), ...(isId(error?.details) ? { lost: error.details } : {}),
+})
+const PRODUCT_KEYS = ['telling', 'name', 'kind', 'on', 'series', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'off', 'homesOn', 'price'] as const
 
-/** What changed of one product. `seen`: the POS's story it was written on, while its story is not written here yet. `leaving`: its
+/** What changed of one product. `seen`: the POS's story its writer had in front of him, where it tells one. `leaving`: its
  * page is left — the page's own copy the router keeps is read again with it; while one writes, nothing is drawn again. */
 export async function saveMktProduct(brand: string, key: string, rev: number, patch: ProductPatch, seen: string | null, leaving = false): Promise<StoryDone> {
   await requireActionOn('/marketing/product', 'marketing', 'edit')
@@ -50,7 +56,7 @@ export async function saveMktProduct(brand: string, key: string, rev: number, pa
     return { ok: false, reason: words(error, UNSAVED), fresh: productFromRow(now.data) ?? undefined }
   }
   const doc = error ? null : productFromRow(data)
-  if (!doc) return { ok: false, reason: words(error, UNSAVED), ...(error?.code === '22023' ? { bad: true } : {}) }
+  if (!doc) return refusal(error, GONE)
   if (leaving || (rev === 0 && doc.typed)) revalidatePath(PAGE)
   return { ok: true, doc }
 }
@@ -78,18 +84,18 @@ export async function dropMktProduct(brand: string, key: string, back = false): 
   return { ok: true }
 }
 
-/** A series: a new one (`rev` 0) with the id its window gave it, or what changed of one. */
+/** A series: a new one (`rev` 0) with the id its window gave it, or what changed of one (`price` '' for none of its own). */
 export async function saveMktSeries(brand: string, id: string, rev: number, patch: SeriesPatch): Promise<SeriesDone> {
   await requireActionOn('/marketing/product', 'marketing', 'edit')
   const b = brandOf(brand)
   if (!b || !isId(id) || !Number.isInteger(rev)) return { ok: false, reason: NO_SERIES }
   const db = await client()
-  const { data, error } = await db.rpc('mkt_product_series_save', { p_brand: b.code, p_id: id, p_rev: rev, p_patch: only(patch, ['name', 'text', 'tone', 'feat']) })
+  const { data, error } = await db.rpc('mkt_product_series_save', { p_brand: b.code, p_id: id, p_rev: rev, p_patch: only(patch, ['name', 'text', 'tone', 'feat', 'price']) })
   if (error?.code === 'PT409') {
     const now = await db.rpc('mkt_product_list', { p_brand: b.code })
     return { ok: false, reason: words(error, UNSAVED), fresh: shopFromRow(now.data).series.find(s => s.id === id) }
   }
-  if (error || !data) return { ok: false, reason: words(error, UNSAVED), ...(error?.code === '22023' ? { bad: true } : {}) }
+  if (error || !data) return refusal(error, NO_SERIES)
   if (rev === 0) revalidatePath(PAGE)
   return { ok: true, series: seriesFromRow(data as Record<string, unknown>) }
 }

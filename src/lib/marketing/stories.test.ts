@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { sampleProduct, sampleShop, SERIES_IDS, type Row } from '@/test/mkt-sample-products'
 import {
-  aiCard, arrange, askOf, BRANDS, brandOf, factsOf, faceOf, filled, homesOf, isOf, kindName, kindsOf, knownOf, laid, leadOf, lookOf, meantBy, priceFigure, priceWords, productFromRow, productHref,
-  rowOf, seriesPrice, shopFromRow, shortSeries, specsOf, tileOf, titleSize, toldOf, twoOf, wordFor, type ProductDoc, type Series,
+  aiCard, arrange, askOf, BRANDS, brandOf, factsOf, faceOf, filled, homesOf, isOf, kindName, kindsOf, knownOf, laid, leadOf, lookOf, meantBy, priceFigure, priceOf, priceWords, productFromRow, productHref,
+  rowOf, seriesPrice, shopFromRow, shortSeries, specsOf, tileOf, titleSize, toldOf, tooLow, twoOf, wordFor, type ProductDoc, type Series,
 } from './stories'
 
 // Marketing's products (note 15): the handoff's own, as the database answers them.
@@ -102,8 +102,21 @@ describe('its face', () => {
 describe('series and prices', () => {
   it('a price is its series’, or its own where the series only says from what', () => {
     expect([1, 2, 3].map(n => seriesPrice(series(n)))).toEqual(['RM 2,990', 'RM 3,990', 'From RM 4,990'])
-    expect([priceWords({ price: null }, series(3)), priceWords({ price: 6990 }, series(3)), priceWords({ price: 6990 }, series(1)), priceWords({ price: null }, null)]).toEqual(['From RM 4,990', 'RM 6,990', 'RM 2,990', ''])
-    expect([priceFigure({ price: null }, series(2)), priceFigure({ price: 6990 }, series(3)), priceFigure({ price: 1 }, null)]).toEqual([{ rm: 'RM', figure: '3,990' }, { rm: '', figure: 'RM 6,990' }, null])
+    const at = (price: number | null) => ({ price, asks: null })
+    expect([priceWords(at(null), series(3)), priceWords(at(6990), series(3)), priceWords(at(6990), series(1)), priceWords(at(null), null)]).toEqual(['From RM 4,990', 'RM 6,990', 'RM 2,990', ''])
+    expect([priceFigure(at(null), series(2)), priceFigure(at(6990), series(3)), priceFigure(at(null), series(3)), priceFigure(at(1), null)]).toEqual([{ rm: 'RM', figure: '3,990' }, { rm: '', figure: 'RM 6,990' }, { rm: '', figure: 'From RM 4,990' }, null])
+    expect([tooLow(at(4000), series(3)), tooLow(at(4990), series(3)), tooLow(at(null), series(3)), tooLow(at(1), series(2)), tooLow(at(1), null)]).toEqual([true, false, false, false, false])
+  })
+  // The review, 2026-12-27: the page said RM 3,990 while the POS asked 4,290.
+  it('follows the POS until somebody types one here, while the product stands where the POS has it', () => {
+    const asks = (price: number, no: number | null = 2) => ({ series: no ? series(no).id : null, price })
+    expect(priceOf({ price: null, asks: asks(4290) }, series(2))).toBe(4290)
+    expect(priceOf({ price: null, asks: asks(4290) }, { ...series(2), price: 4500, own: true })).toBe(4500)
+    // An Atelier's own: the POS's, until one is typed; none known, only what they start from.
+    expect([priceOf({ price: null, asks: asks(5490, 3) }, series(3)), priceOf({ price: 6200, asks: asks(5490, 3) }, series(3)), priceOf({ price: null, asks: null }, series(3))]).toEqual([5490, 6200, null])
+    // Put in another series here: that one says what it costs.
+    expect([priceOf({ price: null, asks: asks(4290) }, series(1)), priceOf({ price: null, asks: asks(4290) }, series(3)), priceOf({ price: null, asks: asks(1490, null) }, null)]).toEqual([2990, null, 1490])
+    expect(aiCard(doc('2392', { asks: asks(4290) }), series(2), HOME).price).toBe('RM 4,290')
   })
   it('wears its series’ colours; one made here has a tile of its own, its stories the plain look', () => {
     const own = { ...series(1), no: null, shade: 5 }
@@ -119,6 +132,8 @@ describe('as customers see it', () => {
     expect(specsOf(d).map(f => f.name)).toEqual(['Seat size', 'Fabric', 'Care'])
     expect(homesOf(d).map(h => h.id)).toEqual(['h1'])
     expect(homesOf({ ...d, homesOn: false })).toEqual([])
+    // Its owner took the yes back in the POS.
+    expect(doc('2392', { homes: [home('h1', false, { lost: true })] }).homes[0]).toMatchObject({ ok: false, lost: true })
   })
   it('the long page lays itself out: a picture of its own takes a side, left and right in turn, words alone are tinted every other time', () => {
     const d = doc('Annsa', { photos: [photo('p1'), photo('p2'), photo('p3')], hero: 'p1', items: [item('a'), item('b', { m: 'p2' }), item('c', { m: 'p3' }), item('d'), item('e', { m: 'p1' })] })
@@ -176,9 +191,16 @@ describe('what an AI reads', () => {
       photos: [{ photo: 1, main: true, video: false, shows: ['About', 'Recliner'] }, { photo: 2, main: false, video: true, shows: ['Recliner'] }], homes: [{ area: 'Kajang', layout: 'L-shape', said: 'We love it' }],
     })
     expect(card.series?.name).toBe('Beyond')
-    expect(card.missing).toEqual(['Series: Tone', 'Series: Features', 'Spec: Care', 'Story: Empty'])
+    expect(card.missing).toEqual(['Series: Tone', 'Series: Features', 'Spec: Care'])
     const words = JSON.stringify(card)
-    expect(/Not for anybody|Fabric|cost|margin|product\/p1|nameless/i.test(words)).toBe(false)
+    expect(/Not for anybody|Fabric|cost|margin|product\/p1|nameless|Empty/i.test(words)).toBe(false)
+  })
+  // The review, 2026-12-27: "Launch in March" stood on the card as a name, under its photo and among what was missing.
+  it('an item nobody wrote yet is not named to an AI, under its photo neither; whoever writes sees it is missing', () => {
+    const d = doc('2392', { photos: [photo('p1')], hero: 'p1', items: [item('Launch in March', { t: ' ', m: 'p1' })] })
+    const card = aiCard(d, series(2), HOME)
+    expect([card.story, card.photos[0].shows, card.missing.includes('Story'), JSON.stringify(card).includes('Launch')]).toEqual([[], [], true, false])
+    expect(knownOf(d, series(2), HOME).parts.find(p => p.name === 'Story')?.list).toEqual([{ name: 'Launch in March', gap: true, goal: { to: 'item', id: 'Launch in March' } }])
   })
   it('Carres’s card sends whoever asks the price to the showroom', () => {
     expect(aiCard(doc('B1201F', { series: SERIES_IDS.beyond }, 'carres'), series(2), CARRES).price).toBe('not shown, ask the showroom')

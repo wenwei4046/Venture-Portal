@@ -1,25 +1,27 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { shortSeries, tileOf, type BrandId, type Series } from '@/lib/marketing/stories'
+import { seriesPrice, shortSeries, tileOf, type Brand, type Series } from '@/lib/marketing/stories'
 import type { SeriesFields } from '@/lib/marketing/story-edit'
 import type { Tell } from '../campaign/useTell'
 import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { SERIES_BOOK } from './books'
+import PriceField from './PriceField'
 import s from './shop.module.css'
 import { useKept } from './useKept'
 
 // A series opened, in its own colours (note 15): what it is, how it should feel and sound, what sets it apart — the words an AI
-// says it in —, and many products put in it at once. Kept as it is typed. One made here may be deleted; the POS's three stay.
+// says it in —, what its products cost — the POS's price until one is typed here —, and many products put in it at once. Kept as
+// it is typed. One made here may be deleted; the POS's three stay.
 
-const FIELDS: readonly { k: keyof SeriesFields; name: string; hint: string; max: number }[] = [
+const FIELDS: readonly { k: Exclude<keyof SeriesFields, 'price'>; name: string; hint: string; max: number }[] = [
   { k: 'text', name: 'Description', hint: 'What this series is', max: 5000 }, { k: 'tone', name: 'Tone', hint: 'How it should feel and sound', max: 2000 }, { k: 'feat', name: 'Features', hint: 'What sets it apart', max: 2000 },
 ]
 
 export default function SeriesBand({ brand, series, can, begin, onSaved, onAdd, onDelete, onClose, say }: {
-  brand: BrandId
+  brand: Brand
   series: Series
   can: boolean
   /** Just made: its name is written first; or the field to begin at. */
@@ -32,7 +34,7 @@ export default function SeriesBand({ brand, series, can, begin, onSaved, onAdd, 
 }) {
   const { choose } = useDrop()
   const box = useRef<HTMLElement>(null)
-  const { doc, now, dirty, put, flush } = useKept(SERIES_BOOK[brand], series, say, onSaved)
+  const { doc, now, dirty, put, flush } = useKept(SERIES_BOOK[brand.id], series, say, onSaved)
   const from = useRef(begin)
   useEffect(() => {
     const el = from.current && box.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-field="${from.current}"]`)
@@ -54,6 +56,11 @@ export default function SeriesBand({ brand, series, can, begin, onSaved, onAdd, 
           className={s.bandName} data-field="name" aria-label="Name" placeholder="Name" maxLength={80} readOnly={!can} value={now.name}
           onChange={e => put(() => ({ name: e.target.value }), true)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save() } }}
         />
+        {!brand.priced ? null : (
+          <span className={s.bandPrice}>
+            {can ? <>{doc.from ? 'From ' : null}<PriceField price={now.price} hint="Price" onPrice={price => put(() => ({ price }), true)} /></> : seriesPrice(doc)}
+          </span>
+        )}
         {can ? (
           <>
             <button type="button" className={`${f.btn} ${s.bandBtn}`} onClick={onAdd}><Icon name="plus" />Products</button>
