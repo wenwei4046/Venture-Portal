@@ -2,6 +2,7 @@ import 'server-only'
 import { cookies } from 'next/headers'
 import { MKT_DAYS_COOKIE } from '@/lib/marketing-view'
 import { officeToday } from '@/lib/office-time'
+import type { PageRoute } from '@/lib/page-tabs'
 import type { PageDays, ReadMark } from '@/components/mkt/perf/useDays'
 import { addMonths } from './board'
 import { daysKept, daysToOpen, daysTooOld, daysWord, sayDays, spanOf } from './range'
@@ -32,8 +33,17 @@ export function markOf(...parts: readonly { readAt: number | null; refused?: rea
   return { at: at.length ? Math.min(...at) : Date.now(), missing: parts.some(p => !!p.refused?.length) }
 }
 
-/** Where an address of before leads: Performance was one page, a month at a time, its posts and (`show=ads`) its ads. */
-export function oldAddress(q: { m?: string; show?: string }, today: string): string | null {
-  if (!q.m && q.show !== 'ads') return null
-  return `/marketing/performance/${q.show === 'ads' ? 'ads' : 'social'}${q.m ? `?days=${daysWord(monthRange(q.m, today))}` : ''}`
+const [OVERVIEW, ADS, PRODUCTS, SOCIAL] = ['/marketing/performance', '/marketing/performance/ads', '/marketing/performance/products', '/marketing/performance/social'] as const satisfies readonly PageRoute[]
+/**
+ * Where Performance's own address leads, when not to the Overview it is of; null: the Overview, or none of the four is open. One of
+ * before — Performance was one page, a month at a time, its posts and (`show=ads`) its ads — leads to the page that has it now; and
+ * where that page is closed to them, any leads to the first that is open, with its days.
+ */
+export function leadsTo(q: { days?: string; m?: string; show?: string }, today: string, opens: (page: PageRoute) => boolean): string | null {
+  const old = !!q.m || q.show === 'ads'
+  const meant = q.show === 'ads' ? ADS : q.m ? SOCIAL : OVERVIEW
+  const to = [meant, OVERVIEW, ADS, PRODUCTS, SOCIAL].find(opens)
+  if (!to || (to === OVERVIEW && !old)) return null
+  const days = q.m ? daysWord(monthRange(q.m, today)) : q.days
+  return days ? `${to}?days=${encodeURIComponent(days)}` : to
 }

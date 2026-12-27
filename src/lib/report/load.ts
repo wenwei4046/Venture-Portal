@@ -72,6 +72,28 @@ export interface RawReport {
   earliest: string | null
 }
 
+/**
+ * What Marketing's Performance reads instead (`mkt_perf_outlets`, mig 20261227203000): the same rows of some days, by the same words,
+ * without whoever they are of — no name but the salesperson's, no number, no reply, no showroom's sheet.
+ */
+export interface PerfRows {
+  branches: Pick<RawBranch, 'id' | 'name' | 'type' | 'color' | 'crmBrand' | 'outletIds' | 'adAccounts' | 'brands' | 'erpBranch'>[]
+  accounts: { id: string; name: string }[]
+  spend: SpendRow[]
+  crm: (Pick<RawCrm, 'brand' | 'channel' | 'status' | 'createdAt'> & Partial<RawCrm>)[]
+  lv: (Pick<RawLv, 'channel' | 'createdAt' | 'outletId'> & Partial<RawLv>)[]
+  visits: (Pick<RawVisit, 'outletId' | 'visitOn'> & Partial<RawVisit>)[]
+}
+const NO_CRM = { id: '', ad: '', form: '', name: null, phone: null, amount: null, agent: '', repAt: null, repBy: '', crAt: null, wonAt: null, apAt: null, apState: null }
+const NO_LV = { id: '', brandId: null, ad: '', name: null, phone: null, phoneState: null, agent: '', repAt: null, repBy: '', crAt: null, appt: null, apptAt: null, shown: null, cameAt: null, closedAt: null, sale: null, lostAt: null }
+const NO_VISIT = { id: '', name: null, phone: null, salesPerson: null, brand: null, source: null, products: null, status: null, purchaseOn: null, orderNo: null, sales: null, contactId: null, updatedAt: null }
+/** Those rows in the report's own shape, so that one set of rules counts both; what they leave out stands empty. */
+export const fromPerf = (x: PerfRows): RawReport => ({
+  scope: { all: false, marketing: true, branches: x.branches.map((b) => b.id) }, outlets: [], pending: [], earliest: null, accounts: x.accounts, spend: x.spend,
+  branches: x.branches.map((b) => ({ ...b, kind: '', portal: 'Lead View', handsTo: [], sheetUrl: '', isNew: false, addedOn: null })),
+  crm: x.crm.map((c) => ({ ...NO_CRM, ...c })), lv: x.lv.map((c) => ({ ...NO_LV, ...c })), visits: x.visits.map((v) => ({ ...NO_VISIT, ...v })),
+})
+
 export const CRM_CHAT = (id: string) => `/member?page=account&view=crm&chat=${id}`
 export const LV_CHAT = (id: string) => `/leads?c=${id}`
 

@@ -8,13 +8,15 @@
  */
 import type { CSSProperties } from "react";
 import { Ic } from "../shared/icons4a";
+import { useIrSimple } from "../shared/ir-simple";
+import { IrDealRows, IrDealSum } from "./IrDeskDeals";
 import { MenuChip } from "./DeskMenuChip";
 import { RpPeriods } from "./DeskReports";
 import type { DeskDealsVM } from "./vm/deals";
 
 const BTN: CSSProperties = { border: 0, background: "transparent", font: "inherit", color: "inherit", cursor: "pointer", textAlign: "left", margin: 0, padding: 0, boxSizing: "border-box" };
 const TIGHT = "var(--font-display-rv), 'Inter Tight', Inter, sans-serif";
-const TH: CSSProperties = { padding: "10px", font: "600 11px Inter, sans-serif", letterSpacing: ".05em", textTransform: "uppercase", color: "var(--crm-muted)", whiteSpace: "nowrap", textAlign: "left", borderBottom: "1px solid var(--crm-rule)", background: "#fff", position: "sticky", top: 0, zIndex: 1 };
+const TH: CSSProperties = { padding: "10px", font: "600 11px Inter, sans-serif", letterSpacing: ".05em", textTransform: "uppercase", color: "var(--crm-muted)", whiteSpace: "nowrap", textAlign: "left", borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-card)", position: "sticky", top: 0, zIndex: 1 };
 const TD: CSSProperties = { padding: "11px 10px", font: "500 13.5px Inter, sans-serif", color: "var(--crm-ink)", verticalAlign: "middle", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", borderTop: "1px solid var(--crm-rule-soft)" };
 const SOFT: CSSProperties = { color: "var(--crm-muted)" };
 // A name, an ad or a place too long for its column runs onto a second line.
@@ -26,6 +28,7 @@ const COLS: [string, string, CSSProperties?][] = [
 ];
 
 export function DeskDeals({ v }: { v: DeskDealsVM }) {
+  const ir = useIrSimple();
   const who = v.people?.find(p => p.on)?.label ?? "Everyone";
   const dash = <span style={{ color: "var(--crm-faint)" }}>—</span>;
   return (
@@ -36,7 +39,7 @@ export function DeskDeals({ v }: { v: DeskDealsVM }) {
           <button type="button" onClick={v.openAlerts} aria-label="CRM alerts" title="CRM alerts" style={{ ...BTN, position: "relative", width: "40px", height: "40px", borderRadius: "10px", border: "1px solid var(--crm-line)", display: "grid", placeItems: "center", color: "var(--crm-ink)" }} className="crm4a-outline">
             <Ic name="bell" size={17} />
             {v.alertsN && <span style={{ position: "absolute", top: "-6px", right: "-6px", minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9px", display: "grid", placeItems: "center",
-              background: "var(--crm-rust)", color: "#fff", font: "600 10px Inter, sans-serif", fontVariantNumeric: "tabular-nums", boxShadow: "0 0 0 2px #fff" }}>{v.alertsN}</span>}
+              background: "var(--crm-rust)", color: "var(--crm-on)", font: "600 10px Inter, sans-serif", fontVariantNumeric: "tabular-nums", boxShadow: "0 0 0 2px var(--crm-card)" }}>{v.alertsN}</span>}
           </button>
         </span>
       </div>
@@ -47,6 +50,7 @@ export function DeskDeals({ v }: { v: DeskDealsVM }) {
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflow: "auto", display: "flex", flexDirection: "column", gap: "20px", padding: "0 32px 32px" }}>
+        {ir ? <IrDealSum v={v} /> : (
         <div style={{ flex: "none", display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", padding: "14px 0", borderRadius: "12px", background: "var(--crm-sum)", border: "1px solid var(--crm-sum-line)" }}>
           {([["Total closed", v.total], ["Deals", v.count], ["Average", v.avg]] as const).map(([k, val], i) => (
             <div key={k} style={{ display: "flex", flexDirection: "column", gap: "2px", padding: "0 20px", minWidth: 0, borderLeft: i ? "1px solid var(--crm-sum-div)" : undefined }}>
@@ -55,14 +59,15 @@ export function DeskDeals({ v }: { v: DeskDealsVM }) {
             </div>
           ))}
         </div>
+        )}
 
         {!v.months.length ? (
           <div style={{ padding: "48px 12px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", font: "500 14px Inter, sans-serif", color: "var(--crm-muted)" }}>
             <span style={{ width: "52px", height: "52px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-field)", color: "var(--crm-rust)" }}><Ic name="circle-check" size={24} /></span>
             {v.empty}
           </div>
-        ) : (
-          <div style={{ flex: "none", border: "1px solid var(--crm-rule)", borderRadius: "12px", overflowX: "auto", overflowY: "hidden", background: "#fff" }}>
+        ) : ir ? <IrDealRows v={v} /> : (
+          <div data-ir-card="" style={{ flex: "none", border: "1px solid var(--crm-rule)", borderRadius: "12px", overflowX: "auto", overflowY: "hidden", background: "var(--crm-card)" }}>
             <table data-deals-table="" style={{ width: "100%", minWidth: "1060px", borderCollapse: "collapse", tableLayout: "fixed" }}>
               <colgroup>{COLS.map(([k, w]) => <col key={k} style={{ width: w }} />)}</colgroup>
               <thead><tr>{COLS.map(([k, , s]) => <th key={k} style={{ ...TH, ...s }}>{k}</th>)}</tr></thead>

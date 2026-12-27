@@ -52,7 +52,9 @@ function asCustomer(c: IrqCrmCustomer) {
  */
 /** The face's own name alone — next/font adds a made-up "… Fallback" face after it, which the prototype never had. */
 const faceOnly = (family: string | undefined) => (family ? family.split(",")[0].trim() : undefined);
-const FACES = { "--font-manrope": faceOnly(manrope.style?.fontFamily), "--font-space-grotesk": faceOnly(spaceGrotesk.style?.fontFamily) } as CSSProperties;
+/** IR's own look (2026-12-27): the quote reads the app's Hanken Grotesk; the prototype's own faces stand behind it. */
+const FACES = Object.fromEntries([["--font-manrope", manrope], ["--font-space-grotesk", spaceGrotesk]].map(([name, face]) =>
+  [name as string, ["var(--font-hanken, Inter)", faceOnly((face as typeof manrope).style?.fontFamily)].filter(Boolean).join(", ") || undefined])) as CSSProperties;
 
 function Frame({ children, css }: { children: ReactNode; css: string }) {
   const host = useRef<HTMLDivElement>(null);
@@ -80,7 +82,7 @@ function Toast({ text, onClose }: { text: string; onClose: () => void }) {
   return (
     <div role="alert" onClick={onClose}
       style={{ position: "fixed", zIndex: 400, left: "50%", bottom: 24, transform: "translateX(-50%)", padding: "10px 16px", borderRadius: 10,
-        background: "var(--irq-c-1f1f1c)", color: "var(--irq-c-ffffff)", fontFamily: "var(--font-manrope), sans-serif", fontSize: 13.5, fontWeight: 600,
+        background: "var(--irq-c-1f1f1c)", color: "var(--irq-on)", fontFamily: "var(--font-manrope), sans-serif", fontSize: 13.5, fontWeight: 600,
         boxShadow: "0 6px 20px rgba(20,20,18,.18)", animation: "rvFade .2s ease" }}>
       {text}
     </div>

@@ -5,7 +5,7 @@
 
 import type { IconName } from '@/components/mkt/frame/icons'
 import { shortDay, WEEKDAYS, weekdayOf } from './board'
-import { addWorkDays, ASSIGN_ID, datesBack, PIC_ID } from './flow'
+import { addWorkDays, ASSIGN_ID, backWorkDays, datesBack, PIC_ID } from './flow'
 import { blankDoc, docFromRow, docPayload, flowDays, flowIcon, isBlank, sameWork, taskStages, tidyDoc, usedDoc, whoOf, type FlowDoc } from './flow-doc'
 import { byName, flowCalled, peopleFromRow, type FlowPerson } from './flows'
 import { EVERY, everyOf, everyRule, nextOf, ruleFromRow, rulePayload, type Every, type RecurRule } from './recur'
@@ -113,6 +113,8 @@ function packFromRow(v: unknown, flows: readonly PickFlow[]): Pack | null {
 export interface MadeOf {
   id: string
   name: string
+  /** Whose it is, where the task has to be the same company's: a campaign's, a sold product's. Minutes are nobody's alone. */
+  sub?: string
   /** A campaign's: the working day before it begins, where the due day starts from. */
   day?: string
 }
@@ -146,26 +148,38 @@ export const blankForm = (): TaskForm => ({
   name: '', brief: '', sub: '', every: '', rule: null, flow: '', due: '', own: blankDoc(), tuned: {}, dues: {}, names: {}, pic: null, from: null, to: {},
 })
 
+/** The company its task has to be: that of what was sold, or of its campaign; '' while it is anybody's to pick. */
+export const heldCo = (f: Pick<TaskForm, 'to'>) => f.to.sold?.sub ?? f.to.campaign?.sub ?? ''
+
 /** Something is in it that would be missed: worth keeping as a draft. A company, a tile or a day alone is not. */
 export const typedIn = (f: TaskForm) => !!f.name.trim() || !!f.brief.trim() || !isBlank(f.own) || Object.keys(f.tuned).length > 0
 
+/** Opened for a line sold of which nothing is left to start: begun meanwhile, or not there any more. */
+export const nothingLeft = (links: TaskLinks, sheet: NewTaskSheet) => !!links.sold && !sheet.pack
+
 /** Opened with these: what they name stands over what was typed before. */
 export function withLinks(f: TaskForm, links: TaskLinks, sheet: NewTaskSheet): TaskForm {
+  // What stands in it was typed for something else.
+  if (nothingLeft(links, sheet)) return f
   const about = (kind: 'campaign' | 'minutes') => sheet.about.find(a => a.kind === kind)
   const camp = links.campaign ? about('campaign') : undefined
   const min = links.minutes ? about('minutes') : undefined
-  // Whose it is: as asked, else that of the campaign, of the task it comes from or of what the minutes are linked to.
-  const sub = sheet.subs.find(s => (links.sub ? s.code === links.sub.toUpperCase() : s.id === (camp?.sub || sheet.from?.sub || min?.sub)))?.id
-  const to: MadeFor = {
+  const asked = links.sub ? sheet.subs.find(s => s.code === links.sub!.toUpperCase())?.id : undefined
+  const of = (id: string | undefined) => (sheet.subs.some(s => s.id === id) ? { sub: id } : {})
+  const made: MadeFor = {
     // One that is not there any more is nothing to be made for.
-    ...(links.campaign && camp ? { campaign: { id: links.campaign, name: camp.name, ...(links.day ? { day: links.day } : {}) } } : {}),
-    ...(links.minutes && min ? { minutes: { id: links.minutes, name: min.name } } : {}), ...(links.sold ? { sold: { id: links.sold, name: '' } } : {}),
+    ...(links.campaign && camp ? { campaign: { id: links.campaign, name: camp.name, ...of(camp.sub), ...(links.day ? { day: links.day } : {}) } } : {}),
+    ...(links.minutes && min ? { minutes: { id: links.minutes, name: min.name } } : {}), ...(links.sold ? { sold: { id: links.sold, name: '', ...of(asked) } } : {}),
   }
+  // Asked for another company than the one it was held to before: it is not made for that any more.
+  const to = Object.keys(made).length ? made : asked && heldCo(f) && heldCo(f) !== asked ? notFor(notFor(f, 'campaign'), 'sold').to : f.to
+  // Whose it is: that of what it is made for, else as asked, or that of the task it comes from or of what the minutes are linked to.
+  const sub = heldCo({ to }) || (links.sub ? asked : of(camp?.sub || sheet.from?.sub || min?.sub).sub)
   return {
-    ...f, ...(sub ? { sub } : {}), ...(links.day && links.day >= sheet.today && !links.campaign ? { due: links.day } : {}),
+    ...f, to, ...(sub ? { sub } : {}), ...(links.day && links.day >= sheet.today && !links.campaign ? { due: links.day } : {}),
     ...(links.flow && sheet.flows.some(x => x.id === links.flow) ? { flow: links.flow } : {}),
     ...(sheet.from ? { from: { id: sheet.from.id, track: sheet.from.track, title: sheet.from.title } } : {}),
-    ...(Object.keys(to).length ? { to } : {}), ...(sheet.pack ? { every: sheet.pack.every, name: f.name || sheet.pack.name, flow: sheet.pack.jobs[0].key } : {}),
+    ...(sheet.pack ? { every: sheet.pack.every, name: f.name || sheet.pack.name, flow: sheet.pack.jobs[0].key } : {}),
   }
 }
 
@@ -195,6 +209,8 @@ export interface OneTask {
   days: string[]
   /** How it repeats; null for once. */
   rule: RecurRule | null
+  /** The day its first run opens; '' for once. */
+  opens: string
 }
 
 /** How it repeats, first due on that day. An older draft's own rule stands as it was; on a day picked since, it is reckoned from
@@ -222,15 +238,19 @@ export function readTask(f: TaskForm, sheet: NewTaskSheet, key = f.flow): OneTas
   const at = own || (day > soon ? day : soon)
   let rule = ruleOf(f, at, sheet.today, !!own)
   let due = at
+  let opens = ''
   if (rule?.first) {
     due = nextOf({ ...rule, start: rule.first }, rule.first) || at
     rule = { ...rule, first: due }
+    // As mkt_recur_days: as many working days before as its stages take, never before it is made.
+    const back = backWorkDays(due, flowDays(work))
+    opens = back > sheet.today ? back : sheet.today
   } else if (rule) {
     // The older kind: its days are those a run opens on, and each is due once its stages have had theirs.
-    const opens = nextOf(rule, sheet.today)
+    opens = nextOf(rule, sheet.today)
     due = opens ? addWorkDays(opens, flowDays(work)) : at
   }
-  return { key, name: job ? f.names[key] ?? job.name : f.name, pick, doc, work, due, picked: !!own, days: datesBack(due, work.stages.map(s => s.sla)), rule }
+  return { key, name: job ? f.names[key] ?? job.name : f.name, pick, doc, work, due, picked: !!own, days: datesBack(due, work.stages.map(s => s.sla)), rule, opens }
 }
 /** The day of each of its stages, by the stage's key. */
 export const daysOf = (t: OneTask): ReadonlyMap<string, string> => new Map(t.work.stages.map((g, k) => [g.sid, t.days[k]]))
@@ -316,12 +336,15 @@ export function formOfDraft(data: unknown, sheet: NewTaskSheet): TaskForm {
   const from = isObj(data.from) && str(data.from.id) ? { id: str(data.from.id), track: str(data.from.track), title: str(data.from.title) } : null
   const pic = isObj(data.pic) ? { name: str(data.pic.name), whatsapp: str(data.pic.whatsapp) } : null
   const kept = isObj(data.to) ? data.to : {}
+  /** Whose a campaign or a sold product is; kept since 2026-12-27, before that as the draft has it. Also a company this sheet does
+   * not offer: the window reads whose it is (useNewForm.ts). */
+  const of = (k: keyof TaskFor, id: string) => (k !== 'minutes' && id ? { sub: id } : {})
   const to: MadeFor = Object.fromEntries(FOR.flatMap(k => {
     const x = kept[k]
-    return isObj(x) && str(x.id) ? [[k, { id: str(x.id), name: str(x.name), ...(DAY.test(str(x.day)) ? { day: str(x.day) } : {}) }]] : []
+    return isObj(x) && str(x.id) ? [[k, { id: str(x.id), name: str(x.name), ...of(k, str(x.sub) || str(data.sub)), ...(DAY.test(str(x.day)) ? { day: str(x.day) } : {}) }]] : []
   }))
   return {
-    ...base, every: EVERY.find(e => e.v === data.every)?.v ?? '', rule: ruleFromRow(data.rule), flow, due: DAY.test(str(data.due)) && str(data.due) >= sheet.today ? str(data.due) : '',
+    ...base, sub: heldCo({ to }) || base.sub, every: EVERY.find(e => e.v === data.every)?.v ?? '', rule: ruleFromRow(data.rule), flow, due: DAY.test(str(data.due)) && str(data.due) >= sheet.today ? str(data.due) : '',
     own: docOf(data.own) ?? f.own, tuned: tuned ? { [flow]: tuned } : {}, pic, from, to,
   }
 }

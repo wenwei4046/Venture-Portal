@@ -13,7 +13,7 @@ export default function OwnItemWindow({ sku, categories, busy, error, onClose, o
   const titleId = useId(), listId = useId()
   const [d, setD] = useState({ code: sku?.code ?? '', name: sku?.name ?? '', description: sku?.description ?? '', category: sku?.category ?? '', uom: sku?.uom ?? '', erpSku: sku?.erp_sku ?? '', price: '', on: true })
   const price = typedPrice(d.price), badPrice = price === undefined
-  const ready = d.name.trim() !== '' && d.category.trim() !== '' && !badPrice
+  const ready = d.name.trim() !== '' && (d.category.trim() !== '' || d.erpSku.trim() !== '') && !badPrice
   const field = (key: 'code' | 'name' | 'description' | 'category' | 'uom' | 'erpSku' | 'price', label: string, max: number, more: { note?: string; placeholder?: string; list?: string; disabled?: boolean } = {}) => (
     <label className={c.field}>
       <span className={c.fieldLabel}>{label.toUpperCase()}</span>
@@ -29,7 +29,7 @@ export default function OwnItemWindow({ sku, categories, busy, error, onClose, o
         <p className={c.note}>An item of the CRM&apos;s own, with its own name and price. The ERP is not changed.</p>
         {field('name', 'Name', 200)}
         {field('description', 'Description', 500, { note: 'Size, material or what is included. Customers can see it.' })}
-        {field('category', 'Category', 60, { list: listId, note: 'Pick one or type a new one.' })}
+        {field('category', 'Category', 60, { list: listId, note: 'One of the ERP’s. With a The Conts SKU below, the item takes that SKU’s category.' })}
         <datalist id={listId}>{categories.map(x => <option key={x} value={x} />)}</datalist>
         {field('uom', 'Unit', 20, { placeholder: 'PCS, SET, SQFT…' })}
         {field('erpSku', 'The Conts SKU', 120, { placeholder: 'RN-PAINTING', note: 'What a sales order sells it as; the name above goes in the remark. Many items can use one SKU.' })}

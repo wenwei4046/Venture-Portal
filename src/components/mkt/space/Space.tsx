@@ -10,12 +10,12 @@ import type { BuddyKind } from '@/lib/marketing/buddy/rules'
 import type { CampRow } from '@/lib/marketing/campaigns'
 import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import {
-  aheadOf, facesOf, holderOf, inMonth, laneName, laneOf, lanesOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, nudgeOf, passOn, rungLately, seenAt, spanWords, stateOf, stepOn, weekBoard,
+  aheadOf, facesOf, hasIt, inMonth, laneName, laneOf, lanesOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, nudgeOf, passOn, rungLately, seenAt, spanWords, stateOf, stepOn, weekBoard,
   type SpaceAct, type SpaceLane, type SpaceMate, type SpaceMonth, type SpaceStep, type SpaceTask, type SpaceViewer,
 } from '@/lib/marketing/space-lanes'
 import type { MktTaskPage } from '@/lib/marketing/task'
 import { reassignMktStage } from '@/lib/marketing/task-actions'
-import { goesWith, loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
+import { goesWith, mateNote, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { calledName } from '@/lib/marketing/shell'
 import { officeDay } from '@/lib/office-time'
 import { useBuddies } from '../buddy/store'
@@ -55,6 +55,8 @@ export interface SpaceProps {
   who: string
   tasks: SpaceTask[]
   mates: MktMate[]
+  /** Whoever has left, for their names. */
+  former?: readonly MktMate[]
   viewer: { id: string; edit: boolean; manage: boolean }
   /** May look at anybody's: a manager — also while seen as one. */
   picks: boolean
@@ -73,6 +75,7 @@ export interface SpaceProps {
 }
 
 const NOTHING = { create: false, link: false }
+const NOBODY: readonly MktMate[] = []
 
 /** A step drawn before its answer. */
 interface Step {
@@ -110,7 +113,7 @@ export default function Space(props: SpaceProps) {
   return <Talk><Mine {...props} /></Talk>
 }
 
-function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, minutes = NO_MINUTES, can = NOTHING, self, month: asked, read, by: first, buddy }: SpaceProps) {
+function Mine({ at, who, tasks: sent, mates, former = NOBODY, viewer, picks, camps = NO_CAMPS, minutes = NO_MINUTES, can = NOTHING, self, month: asked, read, by: first, buddy }: SpaceProps) {
   const router = useRouter()
   const { by: opener, choose, menu: openMenu, isOpen, shut } = useDrop()
   const talk = useTalk()
@@ -123,7 +126,7 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
   const own = who === viewer.id
   const works = own && viewer.edit
   const team = useMemo<SpaceMate[]>(() => (self ? [self, ...mates] : mates), [self, mates])
-  const faces = useMemo(() => facesOf(team), [team])
+  const faces = useMemo(() => facesOf([...former, ...team]), [former, team])
   const looks = useMemo<SpaceViewer>(() => ({ ...viewer, own }), [viewer, own])
 
   const [by, setBy] = useState<SpaceBy>(() => seenBy(first))
@@ -264,9 +267,9 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
         : what === 'accept' ? acceptMktStage(task, seenAt(t)) : what === 'start' ? startMktStage(task, seenAt(t)) : hand())
   }
   const people = (fits: (m: MktMate) => boolean = () => true, off: (m: MktMate) => boolean = () => false): DropItem[] =>
-    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: off(m) }))
+    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: mateNote(m), off: off(m) }))
   const ring = async (t: SpaceTask) => {
-    const has = faces(holderOf(t), t).name
+    const has = hasIt(t, faces).name
     const { task, part } = t.row
     let already = false
     /** Whom the database told: the job may have gone on since this was read. */
@@ -320,7 +323,7 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
   }
 
   // ── What can be done with one: its button, a drag, a right click ──
-  const login = (id: string) => mates.find(m => m.id === id)?.login !== false
+  const login = (id: string) => (mates.find(m => m.id === id) ?? former.find(m => m.id === id))?.login !== false
   const rings = (t: SpaceTask) => mayNudge(t, looks, login)
   const act = (e: MouseEvent<HTMLElement>, key: string, what: SpaceAct) => {
     e.stopPropagation()
@@ -345,7 +348,7 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
   const hands = useMemo<SlotHands>(() => ({ act: (e, key, what) => latest.current.act(e, key, what), ring: (e, key) => latest.current.ring(e, key) }), [])
   /** What it is made for, linked as the Work List links it. */
   const campsFor = ({ row: r }: SpaceTask) => campList({
-    camps: links.camps, co: r.co?.code ?? null, today, has: id => !!links.camps.find(c => c.id === id)?.tasks.includes(r.key), link: (c, on) => links.link(c, 'task', r.key, on),
+    camps: links.camps, co: r.co?.code ?? null, own: true, today, has: id => !!links.camps.find(c => c.id === id)?.tasks.includes(r.key), link: (c, on) => links.link(c, 'task', r.key, on),
     make: can.create ? () => openNewCampaign({ sub: r.co?.code, task: r.key, onMade: c => say(`Linked to ${c.name}`) }) : null,
   })
   const minsFor = ({ row: r }: SpaceTask) => minList({
@@ -466,7 +469,7 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
     <button type="button" className={`${f.choice} ${s.who}`} title="Whose space" aria-label={`Whose space: ${face.name}`} aria-haspopup="listbox"
       onClick={e => choose(e, {
         label: 'Whose space', now: who, pick: v => { if (v !== who) goTo(hrefOf(v, null), v) },
-        items: team.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: 'load' in m ? loadWords((m as MktMate).load) : undefined })),
+        items: team.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: 'load' in m ? mateNote(m as MktMate) : undefined })),
       })}>
       <Letter of={face} /><span>{face.name}</span><Icon name="pick" />
     </button>

@@ -100,13 +100,25 @@ describe('a task’s page', () => {
           run(7, 'active', '2026-11-02', { status: 'planned' }), run(8, 'paused', '2026-10-23', { status: 'todo' })] },
     })!
     const view = seriesView(page, new Date('2026-10-23T10:00:00+08:00'))!
-    expect([view.rule, view.period, view.status]).toEqual(['Every week on Monday', 'from 26 Oct 2026 · 3 runs', 'Active'])
-    expect(view.runs.map(r => [r.code, r.label, r.day, r.stand.says])).toEqual([
-      ['RCR-CAR-2610-002-R06', 'Run 6', 'Fri 23 Oct', '2 days late'], ['RCR-CAR-2610-002-R05', 'Run 5', 'Fri 23 Oct', 'Not accepted'],
-      ['RCR-CAR-2610-002-R04', 'Run 4', 'Thu 22 Oct', 'On the way'], ['RCR-CAR-2610-002-R07', 'Run 7', 'Mon 2 Nov', 'Scheduled'],
-      ['RCR-CAR-2610-002-R08', 'Run 8', 'Fri 23 Oct', 'Paused'], ['RCR-CAR-2610-002-R03', 'Run 3', 'Mon 19 Oct', 'Done'],
-      ['RCR-CAR-2610-002-R01', 'Run 1', 'Mon 5 Oct', 'Done'], ['RCR-CAR-2610-002-R02', 'Run 2', 'Mon 12 Oct', 'Skipped'],
+    expect([view.rule, view.period, view.status]).toEqual(['Opens every week on Monday', 'from 26 Oct 2026 · 3 runs', 'Active'])
+    expect(view.runs.map(r => [r.code, r.label, r.opens, r.stand.says])).toEqual([
+      ['RCR-CAR-2610-002-R06', 'Run 6', 'Opened Fri 23 Oct', '2 days late'], ['RCR-CAR-2610-002-R05', 'Run 5', 'Opened Fri 23 Oct', 'Not accepted'],
+      ['RCR-CAR-2610-002-R04', 'Run 4', 'Opened Thu 22 Oct', 'On the way'], ['RCR-CAR-2610-002-R07', 'Run 7', 'Opens Mon 2 Nov', 'Scheduled'],
+      ['RCR-CAR-2610-002-R08', 'Run 8', '', 'Paused'], ['RCR-CAR-2610-002-R03', 'Run 3', 'Opened Mon 19 Oct', 'Done'],
+      ['RCR-CAR-2610-002-R01', 'Run 1', 'Opened Mon 5 Oct', 'Done'], ['RCR-CAR-2610-002-R02', 'Run 2', '', 'Skipped'],
     ])
+  })
+  // The user's own test, 27 Dec 2026 (7): "every Monday" stood over a list of Fridays, the day a run opens. "Opens 和 due 都写".
+  it('says of a series that it is due on a Monday, and of each run both the Friday it opens and the Monday it is due', () => {
+    const rule = { freq: 'weekly', days: [1], every: 1, start: '2026-12-24', endMode: 'never', first: '2027-01-04', lead: 1 }
+    const run = (n: number, startsOn: string, dueOn: string) => ({ id: `r${n}`, run: n, trackId: `RCR-CAR-2612-003-R0${n}`, status: 'active', startsOn, dueOn, cur: 0, now: { status: 'planned', dueOn } })
+    const page = taskFromRow({ ...row([]), today: '2026-12-27',
+      series: { id: 's1', trackId: 'RCR-CAR-2612-003', title: 'Weekly numbers', status: 'active', recur: { rule, status: 'active' }, runs: [run(1, '2027-01-01', '2027-01-04'), run(2, '2027-01-08', '2027-01-11')] } })!
+    const view = seriesView(page, new Date('2026-12-27T10:00:00+08:00'))!
+    expect([view.rule, view.period]).toEqual(['Due every week on Monday', 'from 4 Jan 2027 · no end date'])
+    expect(view.runs.map(r => [r.label, r.opens, r.due, r.stand.says])).toEqual([['Run 1', 'Opens Fri 1 Jan', 'Due Mon 4 Jan', 'Scheduled'], ['Run 2', 'Opens Fri 8 Jan', 'Due Mon 11 Jan', 'Scheduled']])
+    const said = eventText({ id: 1, at: '2026-12-27T01:00:00Z', actor: 'Rachel', action: 'created', data: { kind: 'recurring', stages: 1, rule } } as never, { ...page, project: { ...page.project, title: 'Weekly numbers' } })
+    expect(said).toBe('Rachel created recurring task "Weekly numbers" · Due every week on Monday · from 4 Jan 2027 · no end date')
   })
 })
 

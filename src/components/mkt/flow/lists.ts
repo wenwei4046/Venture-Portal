@@ -3,7 +3,7 @@ import { ASK_KINDS, COL_KINDS, type AskKind } from '@/lib/marketing/flow-doc'
 import type { FlowPerson } from '@/lib/marketing/flows'
 import { NOBODY } from '@/lib/marketing/task-doc'
 import type { ColType } from '@/lib/marketing/tasks'
-import { loadWords } from '@/lib/marketing/work-list'
+import { loginNote, mateNote } from '@/lib/marketing/work-list'
 import type { DropItem, DropList } from '../frame/Drop'
 
 // What every choice about a stage offers (note 08), in the Builder and in New Task alike: how long, who, who says yes, what kind
@@ -23,20 +23,21 @@ const face = (p: FlowPerson): DropItem => ({ v: p.id, name: p.name, face: { lett
 /** Who does it, each with what they have in hand; `later`: a workflow may leave it to be chosen. */
 export const whoList = (people: readonly FlowPerson[], now: string | null, pick: (id: string | null) => void, later = false): DropList => ({
   label: 'Assignee', now: now ?? '', find: people.length > MANY, pick: v => pick(v || null),
-  items: [...people.map(p => ({ ...face(p), note: loadWords(p.load) })), ...(later ? [{ v: '', name: NOBODY, icon: 'none' as const, gap: true }] : [])],
+  items: [...people.map(p => ({ ...face(p), note: mateNote(p) })), ...(later ? [{ v: '', name: NOBODY, icon: 'none' as const, gap: true }] : [])],
 })
 
 /** Who says yes at a place: the managers, then the rest of the team, the PIC; `taken`: those who say yes already. */
 export function yesList(people: readonly FlowPerson[], now: string | null, pick: (id: string | null) => void, { taken = [], later = false, end = false }: { taken?: readonly string[]; later?: boolean; end?: boolean } = {}): DropList {
   const free = people.filter(p => p.id === now || !taken.includes(p.id))
-  const rest = free.filter(p => !p.leads).map(face)
+  const yes = (p: FlowPerson): DropItem => ({ ...face(p), note: loginNote(p) })
+  const rest = free.filter(p => !p.leads).map(yes)
   if (rest.length) rest[0].gap = true
   const has = (id: string) => id !== now && taken.includes(id)
   return {
     label: 'Approval', now: now ?? '', end, find: people.length > MANY, pick: v => pick(v || null),
     items: [
       ...(now !== null || !later ? [{ v: '', name: 'No approval', icon: 'none' as const }] : []),
-      ...free.filter(p => p.leads).map(face), ...rest,
+      ...free.filter(p => p.leads).map(yes), ...rest,
       ...(has(PIC_ID) ? [] : [{ v: PIC_ID, name: 'PIC', icon: 'user' as const, gap: true }]),
       ...(later ? [{ v: ASSIGN_ID, name: NOBODY, icon: 'none' as const }] : []),
       ...(now === NEXT_ID ? [{ v: NEXT_ID, name: 'Next stage', icon: 'right' as const }] : []),

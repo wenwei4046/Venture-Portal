@@ -17,7 +17,7 @@ vi.mock('next/navigation', async () => (await import('@/test/mkt-address')).navi
 const TODAY = '2026-12-10'
 const CAR = { code: 'CAR', name: 'Carres' }
 const HOME = { code: '2990', name: '2990 Home' }
-const outlet = (id: string, name: string, brand: Outlet['brand'], days: Outlet['days'], also: string[] = []): Outlet => ({ id, name, brand, also, days, unsaid: [] })
+const outlet = (id: string, name: string, brand: Outlet['brand'], days: Outlet['days'], also: string[] = []): Outlet => ({ id, name, brand, also, days, unsaid: [], unspent: [], late: null })
 const OUTLETS = [
   // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount]
   outlet('kj', 'Kelana Jaya', CAR, [['2026-10-15', 50, 50, 5, 5, 1, 1, 700, 0], ['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0]], ['The Sofa Barn']),
@@ -40,7 +40,7 @@ const CARRES: Goods = {
 }
 const post = (id: string, over: Partial<SocialPost> = {}): SocialPost => ({ id, day: '2026-12-04', title: `Post ${id}`, kind: 'photo', brand: CAR, photo: null, track: null, code: null, link: null, on: {}, ...over })
 const on = (views: number | null, likes: number | null) => ({ id: 'x', page: '', url: '', views, reach: null, likes, comments: 0, shares: 0, saves: 0 })
-const SOCIAL: Social = { from: '2026-11-01', crowds: [], refused: [], tasksMissing: false, readAt: null, posts: [post('a', { on: { facebook: on(100, 5) } }), post('b', { brand: HOME, kind: 'reel', on: { facebook: on(300, 10), instagram: on(600, 25) } }), post('old', { day: '2026-11-04', on: { facebook: on(9000, 1) } })] }
+const SOCIAL: Social = { from: '2026-11-01', crowds: [], refused: [], gaps: [], asked: [], tasksMissing: false, readAt: null, posts: [post('a', { on: { facebook: on(100, 5) } }), post('b', { brand: HOME, kind: 'reel', on: { facebook: on(300, 10), instagram: on(600, 25) } }), post('old', { day: '2026-11-04', on: { facebook: on(9000, 1) } })] }
 
 const again = vi.fn(async (_: { posts: boolean; past: boolean }) => undefined)
 const READ = { ok: true as const, outlets: OUTLETS, sellers: SELLERS, noOrders: null as string | null, readAt: null, goods: { own: OWN as Goods | null, carres: CARRES as Goods | null } }
@@ -48,7 +48,7 @@ const draw = async (over: Partial<OverviewProps> = {}, at = '') => {
   window.history.replaceState(null, '', `/marketing/performance${at}`)
   const props: OverviewProps = {
     days: { from: '2026-12-01', to: TODAY }, today: TODAY, first: '2026-07-01', span: { from: '2026-10-01', to: TODAY }, gone: null, near: '2026-11-01', onAgain: again,
-    read: Promise.resolve({ at: Date.parse('2026-12-10T11:10:00Z'), missing: false }), outlets: Promise.resolve(READ), ads: Promise.resolve(slimFeed(SAMPLE_ADS)), social: Promise.resolve(SOCIAL), ...over,
+    read: Promise.resolve({ at: Date.parse('2026-12-10T11:10:00Z'), missing: false }), outlets: Promise.resolve(READ), ads: Promise.resolve(slimFeed(SAMPLE_ADS)), social: Promise.resolve(SOCIAL), products: true, ...over,
   }
   await act(async () => { render(<DropHost><Overview {...props} /></DropHost>) })
 }
@@ -140,12 +140,77 @@ describe('what is not known', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Petaling Jaya 1 – 6 Dec: Meta gave no figures.')
     // RM 270 over Kelana Jaya's 15; RM 700 of money nobody's inquiries stand against would have said RM 64.67.
     expect([tiles()[2], tiles()[4], tiles()[5]].map(t => t.querySelector('b')?.textContent)).toEqual(['RM 1,000', '15', 'RM 18.00'])
-    // …and they are not held against the days before, which are whole.
-    expect(tiles()[4].querySelector('span > span + span')).toBeNull()
+    // …and they are not held against the days before, which are whole: beside the sum stand the days it is without.
+    for (const i of [4, 5, 7]) expect(tiles()[i].querySelector('span > span + span')).toHaveTextContent('without 1 – 6 Dec')
     await brand('2990 Home')
     expect([tiles()[4], tiles()[5]].map(t => [t.querySelector('b')?.textContent, t.title.split('\n')[0]])).toEqual([['–', 'Meta did not say how many asked in these days'], ['–', 'Meta did not say how many asked in these days']])
     await brand('Carres')
     expect(screen.queryByRole('button', { name: /Inquiries of/ })).toBeNull()
+  })
+  // 27 Dec 2026, the user: Meta busy — what did not come is named beside the sum, and no rise or fall is said.
+  it('says which days nobody has the ad spend of, beside every figure that stands on it', async () => {
+    const outlets = OUTLETS.map(o => (o.id === 'pj' ? { ...o, unspent: [{ from: TODAY, to: TODAY }] } : o))
+    await draw({ outlets: Promise.resolve({ ...READ, outlets }) })
+    expect(screen.getByRole('button', { name: 'No ad figures for 10 Dec' }).title).toBe('Petaling Jaya: 10 Dec\nMeta did not answer')
+    const beside = () => tiles().map(t => t.querySelector('span > span + span')?.textContent ?? '')
+    expect([beside()[2], beside()[3], beside()[5]]).toEqual(['without 10 Dec', 'without 10 Dec', 'without 10 Dec'])
+    expect([beside()[0], beside()[4]].every(x => /%$/.test(x))).toBe(true)
+    // Carres' are whole.
+    await brand('Carres')
+    expect(beside()[2]).toMatch(/up 50%/)
+    expect(screen.queryByRole('button', { name: /No ad figures/ })).toBeNull()
+  })
+  it('says of which hour the ad figures are, where Meta did not say them just now', async () => {
+    const outlets = OUTLETS.map(o => (o.id === 'kj' ? { ...o, late: Date.parse('2026-12-10T08:50:00Z') } : o))
+    await draw({ outlets: Promise.resolve({ ...READ, outlets }) })
+    expect(screen.getByRole('button', { name: 'Ad figures as of 4:50 pm' }).title).toBe('Kelana Jaya: 4:50 pm\nMeta did not answer just now')
+    expect(tiles()[2].querySelector('span > span + span')).toHaveTextContent('up 400%')
+  })
+  it('names a platform and an outlet whose posts and ads did not come, on their cards too', async () => {
+    const DEC = { from: '2026-12-01', to: TODAY }
+    const gaps = [CAR, HOME].map(brand => ({ net: 'instagram' as const, brand, of: brand.name, ...DEC, what: [] }))
+    const social: Social = { ...SOCIAL, refused: ['@carres: busy'], gaps, crowds: gaps.map(g => ({ net: g.net, brand: g.brand, n: 1 })), posts: SOCIAL.posts.map(p => ({ ...p, on: p.on.facebook ? { facebook: p.on.facebook } : {} })) }
+    await draw({ social: Promise.resolve(social), ads: Promise.resolve({ ...slimFeed(SAMPLE_ADS), refused: ['Home PJ · figures: busy'], gaps: [{ of: 'a2', outlet: 'pj', ...DEC, what: [] }] }) })
+    expect(screen.getByRole('button', { name: 'Instagram is missing' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ads of Petaling Jaya are missing' })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Social Media' })).getByText('without Instagram')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Ads' })).getByText('without Petaling Jaya')).toBeInTheDocument()
+  })
+  const lost = (of: Outlet['brand'][], outlets: string[]) => {
+    const DEC = { from: '2026-12-01', to: TODAY }
+    const base = slimFeed(SAMPLE_ADS)
+    return {
+      social: Promise.resolve({ ...SOCIAL, refused: ['busy'], crowds: [CAR, HOME].flatMap(b => (['facebook', 'instagram'] as const).map(net => ({ net, brand: b, n: 1 }))), posts: SOCIAL.posts.filter(p => !of.includes(p.brand)),
+        gaps: of.flatMap(b => (['facebook', 'instagram'] as const).map(net => ({ net, brand: b, of: b.name + net, ...DEC, what: [] }))) }),
+      ads: Promise.resolve({ ...base, refused: ['busy'], ads: base.ads.map(a => (a.id === '1' ? { ...a, outlet: 'pj' } : a)).filter(a => !outlets.includes(a.outlet)), unlisted: outlets.map(outlet => ({ outlet, account: outlet })), gaps: outlets.map(outlet => ({ of: outlet, outlet, ...DEC, what: [] })) }),
+    }
+  }
+  const lines = (name: string) => [...screen.getByRole('region', { name }).querySelectorAll('p')].map(x => x.textContent)
+  it('never says none of a brand whose posts and ads did not come: a dash, and whose they are', async () => {
+    await draw(lost([CAR], ['kj']))
+    await brand('Carres')
+    expect(lines('Social Media')).toEqual(['–views', '–engagement', '–posts', 'without Facebook and Instagram', 'Meta gave no posts'])
+    expect(lines('Ads')).toEqual(['–ads running', 'without Kelana Jaya', 'Meta gave no ads'])
+    // All brands together: what runs is what the others said, and it says so.
+    await brand('All brands')
+    expect(lines('Social Media').slice(2, 4)).toEqual(['1post', 'without Carres on Facebook and Carres on Instagram'])
+    expect(lines('Ads')[0]).toBe('1ad running, without Kelana Jaya')
+  })
+  it('nor of everybody, on a first day with nothing kept', async () => {
+    await draw(lost([CAR, HOME], Object.keys(SAMPLE_ADS.outlets)))
+    expect(lines('Social Media')).toEqual(['–views', '–engagement', '–posts', 'without Facebook and Instagram', 'Meta gave no posts'])
+    expect([lines('Ads')[0], lines('Ads')[1].startsWith('without '), lines('Ads').at(-1)]).toEqual(['–ads running', true, 'Meta gave no ads'])
+  })
+  it('marks what is not whole outlet by outlet, and in their sum', async () => {
+    const outlets = OUTLETS.map(o => (o.id === 'pj' ? { ...o, unspent: [{ from: TODAY, to: TODAY }], unsaid: [{ from: '2026-12-08', to: '2026-12-08' }] } : o))
+    await draw({ outlets: Promise.resolve({ ...READ, outlets }) })
+    const row = (name: string) => within(screen.getAllByRole('row').find(r => r.querySelector('td b')?.textContent === name) as HTMLElement).getAllByRole('cell').slice(1)
+    const marked = (name: string) => row(name).flatMap(c => { const t = c.title.split('\n').at(-1)!; return t.startsWith('without ') ? [`${c.dataset.name}: ${t}`] : [] })
+    const less = ['Ad spend: without 10 Dec', 'ROAS: without 10 Dec', 'Inquiries: without 8 Dec', 'CPL: without 8 – 10 Dec', 'Visit rate: without 8 Dec']
+    expect(marked('Petaling Jaya')).toEqual(less.filter(x => !x.startsWith('ROAS')))
+    expect(marked('All')).toEqual(less)
+    expect(marked('Kelana Jaya')).toEqual([])
+    expect([row('All')[2], row('Kelana Jaya')[2]].map(c => c.querySelector('span')?.className ?? '')).toEqual([expect.stringMatching(/pfLess/), ''])
   })
   it('says that 2990’s orders were not read, there and on its products', async () => {
     const why = '2990’s orders could not be read. Try again in a moment.'
@@ -177,6 +242,26 @@ describe('the best of the three pages', () => {
     expect(screen.getByRole('link', { name: 'Open Social Media Performance' })).toHaveAttribute('href', `/marketing/performance/social?${days}`)
     const top = within(screen.getByRole('region', { name: 'Social Media' })).getAllByRole('link')
     expect(top.slice(1).map(l => [l.title, l.getAttribute('href')])).toEqual([['Post b', `/marketing/performance/social?${days}&post=b`], ['Post a', `/marketing/performance/social?${days}&post=a`]])
+  })
+  // 27 Dec 2026: each page of Performance has a box of its own in People › Permissions.
+  it('has no card of a page that is closed to the viewer, and leads to none', async () => {
+    const cards = () => ['Ads', 'Products', 'Social Media'].filter(name => screen.queryByRole('region', { name }))
+    await draw({ ads: null })
+    expect([cards(), screen.queryAllByRole('link').filter(l => l.getAttribute('href')?.includes('/ads'))]).toEqual([['Products', 'Social Media'], []])
+    // What Meta left out of the posts is still said; the ads' own is nobody's here.
+    await press(screen.getByTitle('Read the numbers again'))
+    expect(again).toHaveBeenLastCalledWith({ posts: true, past: false })
+    cleanup()
+    await draw({ social: null, products: false, outlets: Promise.resolve({ ...READ, goods: null }) })
+    expect(cards()).toEqual(['Ads'])
+    await press(screen.getByTitle('Read the numbers again'))
+    expect(again).toHaveBeenLastCalledWith({ posts: false, past: false })
+    cleanup()
+    await draw({ ads: null, social: null, products: false, outlets: Promise.resolve({ ...READ, goods: null }) })
+    expect([cards(), screen.queryAllByRole('link')]).toEqual([[], []])
+    // The Overview's own is whole.
+    expect(tiles()).toHaveLength(10)
+    expect(screen.getByRole('table')).toBeInTheDocument()
   })
   it('says what sold: 2990 by pieces, Carres by orders — a bed frame there is no best seller', async () => {
     await draw()

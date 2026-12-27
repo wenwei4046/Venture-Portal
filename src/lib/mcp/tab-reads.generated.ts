@@ -814,14 +814,30 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'mkt_task_contents',
     'mkt_task_library',
   ],
+  'mkt.perf_overview': [
+    'mkt_board',
+    'mkt_contents_list',
+    'mkt_perf_outlets',
+    'report_erp_read',
+  ],
+  'mkt.perf_ads': [
+    'mkt_perf_outlets',
+    'report_erp_read',
+  ],
+  'mkt.perf_products': [
+    'mkt_perf_goods',
+    'mkt_product_list',
+    'report_erp_read',
+  ],
+  'mkt.perf_social': [
+    'mkt_board',
+    'mkt_contents_list',
+  ],
   'mkt.tracking': [
     'mkt_bill_book',
     'mkt_board',
-    'mkt_contents_list',
     'mkt_minutes_templates',
     'mkt_option_lists',
-    'mkt_perf_goods',
-    'mkt_product_list',
     'mkt_products',
     'mkt_quote_book',
     'mkt_replace_people',
@@ -830,8 +846,6 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'mkt_talk_counts',
     'mkt_tracking',
     'mkt_workflows',
-    'report_erp_read',
-    'report_read',
   ],
   'mkt.pool': [
     'bank_gl_codes',

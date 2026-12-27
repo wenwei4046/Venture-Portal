@@ -6,7 +6,7 @@ import { fileRoute } from '@/lib/storage/browser'
 import type { DropApi, DropItem, DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon, type IconName } from '../frame/icons'
-import { CoLogo, NameIn } from './Covers'
+import { CoLogo, NameIn, NotOffered } from './Covers'
 import { readHistory, readList } from './read'
 import { isNew, type Lib, type Spot } from './useLibrary'
 import s from './library.module.css'
@@ -84,9 +84,10 @@ export function useLists(lib: Lib, on?: { take: Take; readsOf: (id: string) => v
   const whole = !!on
   return useMemo(() => {
     const { ix, can } = lib
-    const cos = ix.tree.subs.filter(c => !isNew(c.id))
+    // Where something new may go; one that is closed only where it is open already.
+    const cos = ix.tree.subs.filter(c => !isNew(c.id) && !c.closed)
     const line = (d: LibDir, deep: number, co: LibCo): DropItem => ({
-      v: d.id, name: d.name, icon: 'dir', tone: dirTone(ix.hue(d))['--c'], deep, of: co, words: `${co.name} ${ix.way(d.id).map(x => x.name).join(' ')}`, off: isNew(d.id),
+      v: d.id, name: d.name, icon: 'dir', tone: dirTone(ix.hue(d))['--c'], deep, of: co, words: `${co.name} ${ix.way(d.id).map(x => x.name).join(' ')}`,
     })
     const linesOf = (co: LibCo, skip?: readonly string[]) => dirLines(ix, co.id, skip).map(x => line(x.d, x.deep, co))
     const companies = (back?: () => DropList): DropList => ({ label: 'Companies', title: 'Companies', end: true, back, body: api => <Companies lib={lib} take={take} api={api} colours={co => lists.colours(co, () => companies(back))} /> })
@@ -99,7 +100,7 @@ export function useLists(lib: Lib, on?: { take: Take; readsOf: (id: string) => v
         return {
           ...AS, label: o.title, title: o.title, find: true, now: o.now,
           pick: v => o.pick(v === 'top' ? { folder: null, sub: co!.id } : at(v)),
-          all: cos.flatMap(c => linesOf(c, o.skip)),
+          all: [...cos, ...(co?.closed ? [co] : [])].flatMap(c => linesOf(c, o.skip)),
           items: co
             ? [
                 { name: co.name, co, way: 'back', do: next => next(lists.where({ ...o, co: null })) },
@@ -178,13 +179,16 @@ export function useLists(lib: Lib, on?: { take: Take; readsOf: (id: string) => v
             { name: 'Colour', icon: 'hue', do: (next: DropApi['next']) => next(lists.colours(co)) } as const,
           ] : []),
           { name: 'History', icon: 'clock', do: next => next({ ...AS, label: 'History', title: co.name, body: () => <Past code={co.code} /> }) },
+          ...(can.manage && !isNew(co.id) ? [co.closed
+            ? { name: 'Offer for new work', icon: 'eye', tip: 'New tasks, campaigns, bills, folders and quotations may be for it again', do: () => lib.offer(co, true) } as const
+            : { name: 'Stop offering', icon: 'eyeoff', tip: 'In no list for a new task, campaign, bill, folder or quotation. What it has stays.', do: () => lib.offer(co, false) } as const] : []),
           ...(can.manage && co.client && co.empty && !ix.count(co.id) ? [{ name: 'Delete', icon: 'trash', gap: true, do: () => lib.dropCo(co) } as const] : []),
         ],
       }),
       ofDir: d => ({
         ...AS, label: d.name,
         items: [
-          { name: 'What AI reads', icon: 'ai', do: () => readsOf(d.id) },
+          { name: 'What AI reads', icon: 'ai', off: isNew(d.id), do: () => readsOf(d.id) },
           ...(can.edit ? [
             { name: 'Rename', icon: 'pencil', do: () => lib.name({ what: 'dir', id: d.id, name: d.name }) } as const,
             { name: 'Move', icon: 'into', do: (next: DropApi['next']) => next(lists.moveTo([d.id])) } as const,
@@ -309,6 +313,7 @@ function Companies({ lib, take, api, colours }: { lib: Lib; take: Take; api: Dro
             {naming?.what === 'co' && naming.id === co.id && naming.list ? <NameIn value={co.name} typed={naming.typed} label="Company name" most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
               : can.manage && co.client && !isNew(co.id) ? <button type="button" className={s.coName} title="Rename" onClick={() => lib.name({ what: 'co', id: co.id, name: co.name, list: true })}>{co.name}</button>
               : <span className={s.coName}>{co.name}</span>}
+            {co.closed ? <NotOffered /> : null}
             {can.manage && co.client && co.empty && !ix.count(co.id) ? <button type="button" className={f.round} title="Delete" aria-label={`Delete ${co.name}`} onClick={() => lib.dropCo(co)}><Icon name="trash" /></button> : null}
             <button type="button" className={f.round} title="Colour" aria-label={`Colour of ${co.name}`} aria-haspopup="dialog" disabled={!can.edit || isNew(co.id)} onClick={() => api.next(colours(co))}><i className={s.spot} /></button>
           </div>

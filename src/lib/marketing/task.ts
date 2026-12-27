@@ -11,7 +11,8 @@ import {
 } from './board'
 import { adsEventText } from './ads'
 import { monthLabel } from './billing'
-import { ruleFromRow, ruleText, periodText, type RecurRule } from './recur'
+import { calledIn, calledName } from './called'
+import { ruleFromRow, ruleSays, periodText, type RecurRule } from './recur'
 import { runStand, type Stand } from './stand'
 import { formFromRow, TASK_TYPES, workFromRow, type FormField, type StageWork, type TaskType } from './tasks'
 import { minutesFromRow, type MinutesDoc, type PicReply } from './project'
@@ -85,7 +86,7 @@ export interface TaskRun {
   dueOn: string | null
   cur: number
   /** Its stage now. */
-  now: Pick<MktStage, 'status' | 'startedAt' | 'enteredAt' | 'dueOn'> | null
+  now: Pick<MktStage, 'status' | 'startedAt' | 'enteredAt' | 'dueOn' | 'dayOn'> | null
 }
 
 export interface TaskSeries {
@@ -259,6 +260,8 @@ export interface MktTaskPage {
   /** Who looks: their staff id (null off the roster), whether they manage (Marketing · Manage — ⇄ Reassign, Nudge). */
   viewer: { staff: string | null; manages: boolean }
   team: MktPerson[]
+  /** Whoever else is named on it: they left Marketing's team. */
+  gone?: MktPerson[]
   sub: MktSub | null
   project: TaskProject
   stages: TaskStage[]
@@ -284,16 +287,19 @@ export function freeFromRow(v: unknown): FreeBlock[] {
 }
 
 /** mkt_project's answer — null when there is no such project. */
-/** One line of a trail as the readers give it (mkt_project, mkt_sub_feed, mkt_project_log). */
+/** Those whose "from → to" is no person: an option's words, a content's steps. */
+const NOBODYS = new Set(['option added', 'content moved'])
+/** One line of a trail as the readers give it (mkt_project, mkt_sub_feed, mkt_project_log), whoever is in it written as they are called. */
 export function eventFromRow(e: Record<string, unknown>): TaskEvent {
+  const fromTo = strOrNull(e.fromTo)
   return {
     id: Number(e.id) || 0,
     at: str(e.at),
-    actor: str(e.actor),
+    actor: calledName(str(e.actor)),
     action: str(e.action),
     stage: typeof e.stage === 'number' ? e.stage : null,
     stageName: strOrNull(e.stageName),
-    fromTo: strOrNull(e.fromTo),
+    fromTo: fromTo && !NOBODYS.has(str(e.action)) ? calledIn(fromTo) : fromTo,
     reason: strOrNull(e.reason),
     version: strOrNull(e.version),
     data: isObj(e.data) ? e.data : null,
@@ -346,6 +352,7 @@ export function taskFromRow(v: unknown): MktTaskPage | null {
     today: day(v.today) ?? '',
     me: strOrNull(v.me),
     team: rowsOf(v.team).filter(x => str(x.id)).map(personFromRow),
+    gone: rowsOf(v.gone).filter(x => str(x.id)).map(personFromRow),
     sub: isObj(v.sub) ? subFromRow(v.sub) : null,
     project: {
       ...base, brief: strOrNull(p.brief), qType, createdBy: strOrNull(p.createdBy), notifyDone: (Array.isArray(p.notifyDone) ? p.notifyDone : []).filter((x): x is string => typeof x === 'string'), free: freeFromRow(p.free),
@@ -572,7 +579,7 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     case 'created': {
       const kind = e.data?.kind
       const rule = ruleFromRow(e.data?.rule)
-      if (kind === 'recurring') return `${e.actor} created recurring task "${page.project.title}"${rule ? ` · ${ruleText(rule)} · ${periodText(rule)}` : ''}${minutesWords(e.data)}${picStagesWords(e.data)}${fromWords(e.data)}`
+      if (kind === 'recurring') return `${e.actor} created recurring task "${page.project.title}"${rule ? ` · ${ruleSays(rule)} · ${periodText(rule)}` : ''}${minutesWords(e.data)}${picStagesWords(e.data)}${fromWords(e.data)}`
       const count = Number(e.data?.stages) || page.stages.length
       return `${e.actor} created quick task "${page.project.title}" · ${count} stage${count === 1 ? '' : 's'}${minutesWords(e.data)}${picStagesWords(e.data)}${fromWords(e.data)}`
     }
@@ -590,7 +597,7 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     case 'completed': return `${e.actor} completed ${stage}`
     case 'approved': return `${e.actor} approved ${stage}${v}${e.fromTo ? ` → ${e.fromTo}` : ''}`
     case 'changes': {
-      const to = typeof e.data?.to === 'string' ? ` · back to ${e.data.to}` : ''
+      const to = typeof e.data?.to === 'string' ? ` · back to ${calledName(e.data.to)}` : ''
       return `${e.actor} requested changes on ${stage}${v}: "${e.reason ?? ''}"${to}`
     }
     case 'nudged': return `${e.actor} nudged ${e.fromTo ?? '—'} · ${stage}`
@@ -633,12 +640,12 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     // The PIC on their link (②b-2d) — a task's minutes too (②a-4: no stage, the minutes' name), as a product project's.
     case 'pic approved':
       if (e.stage == null) {
-        return `${e.actor} approved the ${e.reason || 'meeting'} minutes on the link${typeof e.data?.waiting === 'string' && e.data.waiting ? ` · waiting for ${e.data.waiting}` : ''}`
+        return `${e.actor} approved the ${e.reason || 'meeting'} minutes on the link${typeof e.data?.waiting === 'string' && e.data.waiting ? ` · waiting for ${calledName(e.data.waiting)}` : ''}`
       }
       return `${e.actor} approved ${stage}${v} on the link${e.fromTo ? ` → ${e.fromTo}` : ''}`
     case 'pic changes': {
       if (e.stage == null) return `${e.actor} asked for changes to the minutes on the link: "${e.reason ?? ''}"`
-      const to = typeof e.data?.to === 'string' ? ` · back to ${e.data.to}` : ''
+      const to = typeof e.data?.to === 'string' ? ` · back to ${calledName(e.data.to)}` : ''
       return `${e.actor} requested changes on ${stage}${v} on the link: "${e.reason ?? ''}"${to}`
     }
     // A task's minutes on their way to the PIC (②a-4).
@@ -687,18 +694,23 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
   }
 }
 
-/** A recurring task's rule, its period and its runs: what wants somebody first, then those to come, then those done. */
-export function seriesView(page: MktTaskPage, now: Date): { trackId: string; rule: string; period: string; status: string; runs: { id: string; code: string; label: string; day: string; stand: Stand }[] } | null {
+/** A recurring task's rule, its period and its runs: what wants somebody first, then those to come, then those done — each with the day it
+ * opens and the day it is due. */
+export function seriesView(page: MktTaskPage, now: Date): { trackId: string; rule: string; period: string; status: string; runs: { id: string; code: string; label: string; opens: string; due: string; stand: Stand }[] } | null {
   const s = page.series
   if (!s) return null
   const runs = s.runs.map(r => ({ r, stand: runStand(r, page.stages.length, page.today, now) }))
   const rank = (x: (typeof runs)[number]) => (x.r.status === 'cancelled' ? 9 : x.stand.rank)
   return {
     trackId: s.trackId,
-    rule: s.rule ? ruleText(s.rule) : '—',
+    rule: s.rule ? ruleSays(s.rule) : '—',
     period: s.rule ? periodText(s.rule) : '',
     status: s.status === 'active' ? 'Active' : s.status === 'paused' ? 'Paused' : 'Ended',
     runs: runs.sort((a, b) => rank(a) - rank(b) || (rank(a) > 7 ? b.r.run - a.r.run : a.r.run - b.r.run))
-      .map(({ r, stand }) => ({ id: r.id, code: r.trackId, label: `Run ${r.run}`, day: r.startsOn ? longDay(r.startsOn) : '—', stand })),
+      .map(({ r, stand }) => {
+        // One skipped never opened, nor did one still held when its day came.
+        const says = r.status === 'cancelled' || !r.startsOn ? '' : r.startsOn > page.today ? 'Opens' : r.status === 'paused' ? '' : 'Opened'
+        return { id: r.id, code: r.trackId, label: `Run ${r.run}`, stand, opens: says && `${says} ${longDay(r.startsOn!)}`, due: r.dueOn ? `Due ${longDay(r.dueOn)}` : '' }
+      }),
   }
 }

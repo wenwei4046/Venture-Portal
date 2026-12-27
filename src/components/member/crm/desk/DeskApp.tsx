@@ -26,12 +26,12 @@ import type { DeskVM } from "./vm/app";
 /** The whole desktop CRM: the Revenue app's frame around it (sidebar, top bar), every page, pane, menu and the toast. */
 export default function DeskApp({ v }: { v: DeskVM }) {
   return (<>
-    <div style={{ width: `${v.W}px`, height: `${v.H}px`, position: "relative", overflow: "hidden", borderRadius: v.frameRadius, background: "var(--crm-page)", fontFamily: "Inter, sans-serif", color: "var(--crm-ink)", WebkitFontSmoothing: "antialiased", boxShadow: v.frameShadow }}>
+    <div data-desk-frame="" style={{ width: `${v.W}px`, height: `${v.H}px`, position: "relative", overflow: "hidden", borderRadius: v.frameRadius, background: "var(--crm-page)", fontFamily: "Inter, sans-serif", color: "var(--crm-ink)", WebkitFontSmoothing: "antialiased", boxShadow: v.frameShadow }}>
       {!!(v.sbOpen) && (<>
         <Desk4aSide v={v} />
       </>)}
       {!!(v.sbClosed) && (<>
-        <aside style={{ position: "absolute", left: "0", top: "0", bottom: "0", width: "72px", boxSizing: "border-box", display: "flex", flexDirection: "column", alignItems: "center", background: "var(--crm-cream-nav)", borderRight: "1px solid var(--crm-rule)", zIndex: "6" }}>
+        <aside data-desk-mini="" style={{ position: "absolute", left: "0", top: "0", bottom: "0", width: "72px", boxSizing: "border-box", display: "flex", flexDirection: "column", alignItems: "center", background: "var(--crm-cream-nav)", borderRight: "1px solid var(--crm-rule)", zIndex: "6" }}>
           <div style={{ height: "60px", display: "grid", placeItems: "center", fontSize: "15px", fontWeight: "700", letterSpacing: ".08em", color: "var(--crm-ink)" }}>HV</div>
           <button type="button" onClick={v.toggleSb} title="Expand sidebar" style={{ width: "40px", height: "36px", border: "0", borderRadius: "8px", background: "transparent", color: "var(--crm-faint)", display: "grid", placeItems: "center", cursor: "pointer" }} className={DH.h1}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -51,7 +51,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                       </path>
                     </svg>
                     {!!(n.count) && (<>
-                      <span style={{ position: "absolute", top: "4px", right: "4px", minWidth: "15px", height: "15px", padding: "0 4px", boxSizing: "border-box", borderRadius: "8px", background: "var(--crm-rust)", color: "#fff", fontSize: "9.5px", fontWeight: "700", lineHeight: "15px" }}>{n.count}</span>
+                      <span style={{ position: "absolute", top: "4px", right: "4px", minWidth: "15px", height: "15px", padding: "0 4px", boxSizing: "border-box", borderRadius: "8px", background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: "9.5px", fontWeight: "700", lineHeight: "15px" }}>{n.count}</span>
                     </>)}
                   </button>
                 </>)}
@@ -62,34 +62,34 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                       </path>
                     </svg>
                     {!!(n.count) && (<>
-                      <span style={{ position: "absolute", top: "4px", right: "4px", minWidth: "15px", height: "15px", padding: "0 4px", boxSizing: "border-box", borderRadius: "8px", background: "var(--crm-rust)", color: "#fff", fontSize: "9.5px", fontWeight: "700", lineHeight: "15px" }}>{n.count}</span>
+                      <span style={{ position: "absolute", top: "4px", right: "4px", minWidth: "15px", height: "15px", padding: "0 4px", boxSizing: "border-box", borderRadius: "8px", background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: "9.5px", fontWeight: "700", lineHeight: "15px" }}>{n.count}</span>
                     </>)}
                   </button>
                 </>)}
               </Fragment>))}
             </Fragment>))}
           </div>
-          <button type="button" onClick={v.returnApp} title="Back to Revenue app" style={{ marginBottom: "10px", width: "44px", height: "40px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "#fff", color: "var(--crm-rust)", display: "grid", placeItems: "center", cursor: "pointer" }} className={DH.h5}>
+          <button type="button" onClick={v.returnApp} title="Back to Revenue app" style={{ marginBottom: "10px", width: "44px", height: "40px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "var(--crm-card)", color: "var(--crm-rust)", display: "grid", placeItems: "center", cursor: "pointer" }} className={DH.h5}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11">
               </path>
             </svg>
           </button>
-          <span title={v.me.name} style={{ marginBottom: "18px", width: "36px", height: "36px", borderRadius: "50%", background: "var(--crm-ink)", color: "#fff", fontSize: "12px", fontWeight: "650", display: "grid", placeItems: "center" }}>{v.me.ini}</span>
+          <span title={v.me.name} style={{ marginBottom: "18px", width: "36px", height: "36px", borderRadius: "50%", background: "var(--crm-ink)", color: "var(--crm-on)", fontSize: "12px", fontWeight: "650", display: "grid", placeItems: "center" }}>{v.me.ini}</span>
         </aside>
       </>)}
       <Desk4aTop f4={v.f4} left={v.sbW} />
-      <div style={{ position: "absolute", left: `${v.sbW}px`, top: "56px", right: "0", bottom: "0", display: "flex", flexDirection: "column", background: "var(--crm-page)", fontSize: "14px" }}>
+      <div data-desk-page="" style={{ position: "absolute", left: `${v.sbW}px`, top: "56px", right: "0", bottom: "0", display: "flex", flexDirection: "column", background: "var(--crm-page)", fontSize: "14px" }}>
         <Desk4aHead f4={v.f4} />
         <div style={{ flex: "1", minHeight: "0", position: "relative", display: "flex", borderTop: v.f4.bodyTop }}>
           {!!(v.sheetMode) && (<>
-            <div style={{ flex: "1", minWidth: `${v.listMin}px`, overflow: "auto", background: "#fff", padding: v.pagePad, boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "18px" }}>
+            <div data-desk-list="" style={{ flex: "1", minWidth: `${v.listMin}px`, overflow: "auto", background: "var(--crm-card)", padding: v.pagePad, boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "18px" }}>
               {!(v.adList) && !!(v.opSub) && (<span style={{ font: "400 13px Inter, sans-serif", color: "var(--crm-muted)" }}>{v.opSub}</span>)}
               {!!(v.adList) && (<DeskAdList4a v={v} />)}
               {!!(v.adGrid) && (<>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "14px" }}>
                   {(v.adCards).map((c, c_i) => (<Fragment key={c_i}>
-                    <button type="button" onClick={c.open} style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "18px 20px", border: `1px solid ${c.bd}`, borderRadius: "18px", background: "#fff", boxShadow: c.ring, font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h13}>
+                    <button type="button" onClick={c.open} style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "18px 20px", border: `1px solid ${c.bd}`, borderRadius: "18px", background: "var(--crm-card)", boxShadow: c.ring, font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h13}>
                       <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                         <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", height: "26px", padding: "0 10px", borderRadius: "13px", background: c.chBg, color: c.chFg, fontSize: "12.5px", fontWeight: "650" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12Z">
@@ -186,7 +186,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
               {!!(v.cfOn) && (<DeskForm4a v={v} share={<DeskBookingBar4a v={v.partnerLink} />} preview={<DeskPhoneForm v={v.cfReal} scale={v.cfRealScale} />} />)} {!!(v.isFrmOp) && (<>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "14px" }}>
                   {(v.frmCards).map((fc, fc_i) => (<Fragment key={fc_i}>
-                    <button type="button" onClick={fc.open} style={{ display: "flex", alignItems: "center", gap: "14px", padding: "18px 20px", borderRadius: "18px", border: "1px solid var(--crm-rule)", background: "#fff", font: "inherit", textAlign: "left", color: "var(--crm-ink)", cursor: "pointer", boxShadow: "0 1px 2px rgba(42,22,12,.04)" }} className={DH.h16}>
+                    <button type="button" onClick={fc.open} style={{ display: "flex", alignItems: "center", gap: "14px", padding: "18px 20px", borderRadius: "18px", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", font: "inherit", textAlign: "left", color: "var(--crm-ink)", cursor: "pointer", boxShadow: "0 1px 2px rgba(42,22,12,.04)" }} className={DH.h16}>
                       <span style={{ flex: "0 0 44px", height: "44px", borderRadius: "12px", background: "var(--crm-tint-attention)", color: "var(--crm-rust)", display: "grid", placeItems: "center" }}>
                         {!!(fc.isBase) && (<>
                           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -227,9 +227,9 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   </div>
                   {!!(v.cpCustom) && (<>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <input type="date" value={v.cpFromV} onChange={v.setCpFrom} style={{ height: "34px", boxSizing: "border-box", padding: "0 10px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none" }} className={DH.f1} />
+                      <input type="date" value={v.cpFromV} onChange={v.setCpFrom} style={{ height: "34px", boxSizing: "border-box", padding: "0 10px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none" }} className={DH.f1} />
                       <span style={{ fontSize: "13px", color: "var(--crm-muted)" }}>to</span>
-                      <input type="date" value={v.cpToV} onChange={v.setCpTo} style={{ height: "34px", boxSizing: "border-box", padding: "0 10px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none" }} className={DH.f1} />
+                      <input type="date" value={v.cpToV} onChange={v.setCpTo} style={{ height: "34px", boxSizing: "border-box", padding: "0 10px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none" }} className={DH.f1} />
                     </div>
                   </>)}
                   <span style={{ fontSize: "13.5px", fontWeight: "600", color: "var(--crm-muted)" }}>{v.cpRange}</span>
@@ -239,7 +239,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                         </path>
                       </svg>My actions<span style={{ color: v.cpMineNfg, fontWeight: "500" }}>{v.cpMineN}</span></button>
                     <div style={{ position: "relative" }}>
-                      <button type="button" onClick={v.cpPToggle} style={{ height: "36px", padding: "0 12px 0 14px", borderRadius: "18px", border: `1px solid ${v.cpPBd}`, background: "#fff", font: "inherit", fontSize: "13.5px", fontWeight: "600", color: "var(--crm-ink)", cursor: "pointer", display: "flex", alignItems: "center", gap: "8px", whiteSpace: "nowrap" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={v.cpPDot} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <button type="button" onClick={v.cpPToggle} style={{ height: "36px", padding: "0 12px 0 14px", borderRadius: "18px", border: `1px solid ${v.cpPBd}`, background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", fontWeight: "600", color: "var(--crm-ink)", cursor: "pointer", display: "flex", alignItems: "center", gap: "8px", whiteSpace: "nowrap" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={v.cpPDot} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M20 21a8 8 0 0 0-16 0M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z">
                           </path>
                         </svg>{v.cpPLabel}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--crm-muted)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
@@ -247,7 +247,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           </path>
                         </svg></button>
                       {!!(v.cpPOpen) && (<>
-                        <div style={{ position: "absolute", top: "42px", right: "0", zIndex: "20", width: "260px", maxHeight: "440px", overflow: "auto", padding: "6px", boxSizing: "border-box", background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "14px", boxShadow: "0 10px 30px rgba(42,22,12,.14)", display: "flex", flexDirection: "column" }}>
+                        <div style={{ position: "absolute", top: "42px", right: "0", zIndex: "20", width: "260px", maxHeight: "440px", overflow: "auto", padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "14px", boxShadow: "0 10px 30px rgba(42,22,12,.14)", display: "flex", flexDirection: "column" }}>
                           <span style={{ padding: "8px 10px 6px", fontSize: "11px", fontWeight: "700", letterSpacing: ".08em", color: "var(--crm-muted)" }}>SHOW CHATS OF</span>
                           <button type="button" onClick={v.cpAll.pick} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", height: "38px", padding: "0 10px", border: "0", borderRadius: "9px", background: v.cpAll.bg, font: "inherit", fontSize: "14px", fontWeight: "600", color: v.cpAll.fg, textAlign: "left", cursor: "pointer" }}>
                             <span>Everyone</span>
@@ -288,7 +288,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     <button type="button" onClick={c.pick} style={{ flex: "0 0 auto", height: "34px", padding: `0 ${v.cpChipPad}`, borderRadius: "17px", border: `1px solid ${c.bd}`, background: c.bg, color: c.fg, font: "inherit", fontSize: "13.5px", fontWeight: "600", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap" }}>{c.label}<span style={{ color: c.nfg, fontWeight: "500" }}>{c.n}</span></button>
                   </Fragment>))}
                 </div>
-                <div style={{ border: "1px solid var(--crm-rule)", borderRadius: "18px", background: "#fff", overflowX: "auto" }}>
+                <div style={{ border: "1px solid var(--crm-rule)", borderRadius: "18px", background: "var(--crm-card)", overflowX: "auto" }}>
                   <div style={{ minWidth: v.cpMinW, display: "flex", flexDirection: "column" }}>
                     <div style={{ display: "grid", gridTemplateColumns: v.cpG, gap: "16px", padding: "12px 20px", borderBottom: "1px solid var(--crm-rule)", fontSize: "11.5px", fontWeight: "700", letterSpacing: ".06em", color: "var(--crm-muted)" }}>
                       <span>CUSTOMER</span>
@@ -363,34 +363,34 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           </>)}</button>
                       </Fragment>))}
                     </div>
-                    <div style={{ flex: "0 0 auto", marginLeft: "auto", display: "flex", gap: "2px", padding: "3px", borderRadius: "12px", border: "1px solid var(--crm-rule)", background: "#fff" }}>
+                    <div style={{ flex: "0 0 auto", marginLeft: "auto", display: "flex", gap: "2px", padding: "3px", borderRadius: "12px", border: "1px solid var(--crm-rule)", background: "var(--crm-card)" }}>
                       {(v.ntfTabs).map((b, b_i) => (<Fragment key={b_i}>
                         <button type="button" onClick={b.pick} style={{ height: "34px", padding: "0 14px", display: "flex", alignItems: "center", gap: "6px", border: "0", borderRadius: "9px", background: b.bg, boxShadow: b.sh, font: "inherit", fontSize: "13.5px", fontWeight: b.fw, color: b.fg, cursor: "pointer" }}>{b.label}</button>
                       </Fragment>))}
                     </div>
                     {!!(v.ntfNoSel) && (<>
-                      <button type="button" onClick={v.ntfSelOn} style={{ height: "40px", padding: "0 16px", borderRadius: "20px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: "6px" }} className={DH.h8}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <button type="button" onClick={v.ntfSelOn} style={{ height: "40px", padding: "0 16px", borderRadius: "20px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: "6px" }} className={DH.h8}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <rect x="3" y="3" width="18" height="18" rx="4">
                           </rect>
                           <path d="m8 12 3 3 5-6">
                           </path>
                         </svg>Select</button>
                     </>)}
-                    <button type="button" onClick={v.ntfMarkAll} disabled={v.ntfNoUnread} style={{ height: "40px", padding: "0 16px", borderRadius: "20px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: v.ntfMarkFg, cursor: v.ntfMarkCur, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: "6px" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <button type="button" onClick={v.ntfMarkAll} disabled={v.ntfNoUnread} style={{ height: "40px", padding: "0 16px", borderRadius: "20px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: v.ntfMarkFg, cursor: v.ntfMarkCur, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: "6px" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M18 6 7 17l-5-5M22 10l-7.5 7.5L13 16">
                         </path>
                       </svg>Mark all read</button>
                   </div>
                   {!!(v.ntfSelMode) && (<>
-                    <div style={{ position: "sticky", top: "0", zIndex: "3", display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px 10px 16px", borderRadius: "14px", background: "var(--crm-ink)", color: "#fff" }}>
+                    <div style={{ position: "sticky", top: "0", zIndex: "3", display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px 10px 16px", borderRadius: "14px", background: "var(--crm-ink)", color: "var(--crm-on)" }}>
                       <strong style={{ flex: "1", fontSize: "14px", fontWeight: "650" }}>{v.ntfSelN}</strong>
                       <button type="button" onClick={v.ntfSelAll} style={{ height: "34px", padding: "0 12px", border: "0", borderRadius: "17px", background: "transparent", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-peach)", cursor: "pointer" }}>{v.ntfAllLabel}</button>
-                      <button type="button" onClick={v.ntfReadSel} style={{ height: "34px", padding: "0 14px", borderRadius: "17px", border: "1px solid rgba(255,255,255,.35)", background: "transparent", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "#fff", cursor: v.ntfActCur, opacity: v.ntfActOp }}>Mark read</button>
-                      <button type="button" onClick={v.ntfDelSel} style={{ height: "34px", padding: "0 14px", borderRadius: "17px", border: "0", background: "var(--crm-oxblood)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "#fff", cursor: v.ntfActCur, opacity: v.ntfActOp, display: "inline-flex", alignItems: "center", gap: "6px" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <button type="button" onClick={v.ntfReadSel} style={{ height: "34px", padding: "0 14px", borderRadius: "17px", border: "1px solid rgba(255,255,255,.35)", background: "transparent", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-on)", cursor: v.ntfActCur, opacity: v.ntfActOp }}>Mark read</button>
+                      <button type="button" onClick={v.ntfDelSel} style={{ height: "34px", padding: "0 14px", borderRadius: "17px", border: "0", background: "var(--crm-oxblood)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-on)", cursor: v.ntfActCur, opacity: v.ntfActOp, display: "inline-flex", alignItems: "center", gap: "6px" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6">
                           </path>
                         </svg>Delete</button>
-                      <button type="button" onClick={v.ntfSelOff} title="Cancel" style={{ width: "34px", height: "34px", border: "0", borderRadius: "50%", background: "rgba(255,255,255,.12)", color: "#fff", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                      <button type="button" onClick={v.ntfSelOff} title="Cancel" style={{ width: "34px", height: "34px", border: "0", borderRadius: "50%", background: "rgba(255,255,255,.12)", color: "var(--crm-on)", display: "grid", placeItems: "center", cursor: "pointer" }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
                           <path d="M6 6l12 12M18 6 6 18">
                           </path>
@@ -401,13 +401,13 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   {(v.ntfGroups).map((g, g_i) => (<Fragment key={g_i}>
                     <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                       <span style={{ fontSize: "12px", fontWeight: "700", letterSpacing: ".08em", color: "var(--crm-muted)" }}>{g.label}</span>
-                      <div style={{ background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "18px", overflow: "hidden" }}>
+                      <div style={{ background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "18px", overflow: "hidden" }}>
                         {(g.items).map((n, n_i) => (<Fragment key={n_i}>
                           <button type="button" onClick={n.click} title={n.tip} style={{ display: "grid", gridTemplateColumns: n.cols, alignItems: "center", columnGap: "16px", padding: "18px 22px 18px 14px", boxSizing: "border-box", width: "100%", border: "0", borderBottom: "1px solid var(--crm-field)", background: n.bg, font: "inherit", textAlign: "left", color: "var(--crm-ink)", cursor: "pointer" }} className={DH.h4}>
                             {!!(n.sel) && (<>
                               <span style={{ width: "20px", height: "20px", boxSizing: "border-box", borderRadius: "6px", border: `1.5px solid ${n.cbBd}`, background: n.cbBg, display: "grid", placeItems: "center" }}>
                                 {!!(n.pk) && (<>
-                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--crm-on)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="m5 12 5 5 9-10">
                                     </path>
                                   </svg>
@@ -451,7 +451,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     </div>
                   </Fragment>))}
                   {!!(v.ntfEmpty) && (<>
-                    <div style={{ padding: "56px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", textAlign: "center", background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "18px" }}>
+                    <div style={{ padding: "56px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", textAlign: "center", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "18px" }}>
                       <span style={{ width: "52px", height: "52px", borderRadius: "50%", background: "var(--crm-field)", color: "var(--crm-muted)", display: "grid", placeItems: "center" }}>
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4">
@@ -468,7 +468,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                 <span style={{ fontSize: "14px", color: "var(--crm-muted)", marginTop: "-10px", maxWidth: "760px" }}>Salespeople can send these once the 24-hour reply window has closed on a cold lead's chat. Only approved templates can be switched on.</span>
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                   <span style={{ position: "relative" }}>
-                    <button type="button" onClick={v.cltToggleF} style={{ display: "inline-flex", alignItems: "center", gap: "6px", height: "34px", padding: "0 14px", boxSizing: "border-box", borderRadius: "17px", font: "inherit", fontSize: "13.5px", fontWeight: "650", cursor: "pointer", whiteSpace: "nowrap", border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)" }} className={DH.h8}><span style={{ width: "7px", height: "7px", borderRadius: "50%", background: v.cltFDot }}>
+                    <button type="button" onClick={v.cltToggleF} style={{ display: "inline-flex", alignItems: "center", gap: "6px", height: "34px", padding: "0 14px", boxSizing: "border-box", borderRadius: "17px", font: "inherit", fontSize: "13.5px", fontWeight: "650", cursor: "pointer", whiteSpace: "nowrap", border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-ink)" }} className={DH.h8}><span style={{ width: "7px", height: "7px", borderRadius: "50%", background: v.cltFDot }}>
                       </span>{v.cltFLabel}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--crm-muted)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="m6 9 6 6 6-6">
                         </path>
@@ -476,7 +476,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     {!!(v.cltFOpen) && (<>
                       <div onClick={v.cltToggleF} style={{ position: "fixed", inset: "-2000px", zIndex: "7" }}>
                       </div>
-                      <div style={{ position: "absolute", top: "40px", left: "0", zIndex: "8", width: "220px", padding: "8px", background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "16px", boxShadow: "0 12px 32px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "2px" }}>
+                      <div style={{ position: "absolute", top: "40px", left: "0", zIndex: "8", width: "220px", padding: "8px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "16px", boxShadow: "0 12px 32px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "2px" }}>
                         {(v.cltFOpts).map((o, o_i) => (<Fragment key={o_i}>
                           <button type="button" onClick={o.pick} style={{ display: "flex", alignItems: "center", gap: "10px", height: "38px", padding: "0 12px", border: "0", borderRadius: "10px", background: o.bg, font: "inherit", fontSize: "14px", fontWeight: "600", color: o.fg, cursor: "pointer", textAlign: "left" }} className={DH.h8}>
                             <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: o.dot }}>
@@ -490,14 +490,14 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   </span>
                   <span style={{ flex: "1" }}>
                   </span>
-                  <DeskTemplateImport v={v.cltImport} /><DeskTemplateReview url={v.cltReviewUrl} /><button type="button" onClick={v.cltNewT} style={{ display: "inline-flex", alignItems: "center", gap: "6px", height: "34px", padding: "0 14px", boxSizing: "border-box", borderRadius: "17px", font: "inherit", fontSize: "13.5px", fontWeight: "650", cursor: "pointer", whiteSpace: "nowrap", border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-rust)" }} className={DH.h8}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                  <DeskTemplateImport v={v.cltImport} /><DeskTemplateReview url={v.cltReviewUrl} /><button type="button" onClick={v.cltNewT} style={{ display: "inline-flex", alignItems: "center", gap: "6px", height: "34px", padding: "0 14px", boxSizing: "border-box", borderRadius: "17px", font: "inherit", fontSize: "13.5px", fontWeight: "650", cursor: "pointer", whiteSpace: "nowrap", border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-rust)" }} className={DH.h8}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M12 5v14M5 12h14">
                       </path>
                     </svg>New template</button>
                 </div>{!!(v.cltForm) && (<DeskFormTemplate v={v.cltForm} />)}{!!(v.cltGroups) && (<DeskTemplateGroups v={v.cltGroups} />)}
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "14px", alignItems: "stretch" }}>
                   {(v.cltCards).map((t, t_i) => (<Fragment key={t_i}>
-                    <div style={{ background: "#fff", border: `1px solid ${t.bd}`, borderRadius: "18px", overflow: "hidden", boxShadow: "0 1px 2px rgba(42,22,12,.04)", display: "flex", flexDirection: "column" }}>
+                    <div style={{ background: "var(--crm-card)", border: `1px solid ${t.bd}`, borderRadius: "18px", overflow: "hidden", boxShadow: "0 1px 2px rgba(42,22,12,.04)", display: "flex", flexDirection: "column" }}>
                       <div style={{ display: "flex", alignItems: "flex-start", gap: "14px", padding: "16px 20px" }}>
                         <span style={{ flex: "0 0 40px", width: "40px", height: "40px", borderRadius: "12px", background: t.chBg, color: t.chFg, display: "grid", placeItems: "center" }}>
                           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -509,9 +509,9 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           <span style={{ display: "flex", alignItems: "center", gap: "10px", minHeight: "26px" }}>
                             <strong style={{ flex: "1", minWidth: "0", fontSize: "16px", fontWeight: "700", letterSpacing: "-.005em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.dname}</strong>
                             <span style={{ flex: "0 0 auto", display: "inline-flex", alignItems: "center", gap: "10px", whiteSpace: "nowrap", fontSize: "13px", fontWeight: "650", color: t.onFg }}>{t.onLabel}<button type="button" onClick={t.toggle} disabled={t.locked} title={t.tip} style={{ flex: "0 0 auto", width: "44px", height: "26px", padding: "0", border: "0", borderRadius: "13px", background: t.track, position: "relative", cursor: t.cur }}>
-                                <span style={{ position: "absolute", top: "3px", left: `${t.knob}px`, width: "20px", height: "20px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.2)" }}>
+                                <span style={{ position: "absolute", top: "3px", left: `${t.knob}px`, width: "20px", height: "20px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 3px rgba(0,0,0,.2)" }}>
                                 </span>
-                              </button><button type="button" onClick={t.ask} title="Delete template" style={{ flex: "0 0 auto", width: "30px", height: "30px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", color: "var(--crm-oxblood)", display: "grid", placeItems: "center", cursor: "pointer" }} className={DH.h21}>
+                              </button><button type="button" onClick={t.ask} title="Delete template" style={{ flex: "0 0 auto", width: "30px", height: "30px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", color: "var(--crm-oxblood)", display: "grid", placeItems: "center", cursor: "pointer" }} className={DH.h21}>
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                   <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6">
                                   </path>
@@ -530,13 +530,13 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                         {!!(t.askDel) && (<>
                           <div style={{ marginBottom: "10px", display: "flex", alignItems: "center", gap: "8px", padding: "10px 12px", borderRadius: "12px", border: "1px solid var(--crm-tint-attention)", background: "var(--crm-tint-attention)" }}>
                             <span style={{ flex: "1", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-oxblood)" }}>Delete this template?</span>
-                            <button type="button" onClick={t.askNo} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
-                            <button type="button" onClick={t.delNow} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "0", background: "var(--crm-oxblood)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "#fff", cursor: "pointer" }}>Delete</button>
+                            <button type="button" onClick={t.askNo} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
+                            <button type="button" onClick={t.delNow} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "0", background: "var(--crm-oxblood)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }}>Delete</button>
                           </div>
                         </>)}
                         {!!(t.view) && (<>
                           <div onClick={t.edit} title="Click to edit" style={{ position: "relative", padding: "38px 18px 16px", borderRadius: "14px", background: "var(--crm-cream-nav)", cursor: "pointer" }} className={DH.h22}>
-                            <div style={{ maxWidth: "520px", padding: "10px 14px", borderRadius: "4px 14px 14px 14px", background: "#fff", border: "1px solid var(--crm-field)", fontSize: "14.5px", lineHeight: "1.6", color: "var(--crm-ink)", textWrap: "pretty", whiteSpace: "pre-wrap" }}>
+                            <div style={{ maxWidth: "520px", padding: "10px 14px", borderRadius: "4px 14px 14px 14px", background: "var(--crm-card)", border: "1px solid var(--crm-field)", fontSize: "14.5px", lineHeight: "1.6", color: "var(--crm-ink)", textWrap: "pretty", whiteSpace: "pre-wrap" }}>
                               {(t.segs).map((g, g_i) => (<Fragment key={g_i}>
                                 {!!(g.tag) && (<>
                                   <span style={{ padding: "1px 7px", borderRadius: "6px", background: "var(--crm-tint-attention)", color: "var(--crm-rust)", fontWeight: "650", fontSize: "13.5px" }}>{g.t}</span>
@@ -554,7 +554,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     </div>
                   </Fragment>))}
                   {!!(v.cltEmpty) && (<>
-                    <div style={{ gridColumn: "1 / -1", padding: "32px", textAlign: "center", fontSize: "14px", color: "var(--crm-muted)", background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "16px" }}>No templates in this status</div>
+                    <div style={{ gridColumn: "1 / -1", padding: "32px", textAlign: "center", fontSize: "14px", color: "var(--crm-muted)", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "16px" }}>No templates in this status</div>
                   </>)}
                 </div>
               </>)}
@@ -570,11 +570,11 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   {!!(v.mwtDirty) && (<>
                     <span style={{ fontSize: "13px", color: "var(--crm-brown)", fontWeight: "650" }}>Unsaved changes</span>
                   </>)}
-                  <button type="button" onClick={v.mwtSave} disabled={v.mwtClean} style={{ height: "40px", padding: "0 24px", borderRadius: "20px", border: "0", background: v.mwtBtnBg, font: "inherit", fontSize: "14.5px", fontWeight: "650", color: "#fff", cursor: v.mwtBtnCur }}>Save</button>
+                  <button type="button" onClick={v.mwtSave} disabled={v.mwtClean} style={{ height: "40px", padding: "0 24px", borderRadius: "20px", border: "0", background: v.mwtBtnBg, font: "inherit", fontSize: "14.5px", fontWeight: "650", color: "var(--crm-on)", cursor: v.mwtBtnCur }}>Save</button>
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: "12px", maxWidth: "760px" }}>
                   {(v.mwtTeams).map((g, g_i) => (<Fragment key={g_i}>
-                    <div style={{ background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "16px", overflow: "hidden" }}>
+                    <div style={{ background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "16px", overflow: "hidden" }}>
                       <button type="button" onClick={g.fold} aria-expanded={!g.shut} style={{ width: "100%", display: "flex", alignItems: "center", gap: "8px", padding: "12px 16px", border: "0", borderBottom: g.shut ? "0" : "1px solid var(--crm-field)", background: "transparent", font: "inherit", textAlign: "left", cursor: "pointer" }}><span style={{ display: "flex", color: "var(--crm-ink-soft)", transform: g.shut ? "rotate(-90deg)" : "none", transition: "transform .16s" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></span>
                         <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: g.color }}>
                         </span>
@@ -582,7 +582,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                         <span style={{ fontSize: "12.5px", color: "var(--crm-muted)" }}>{g.count}</span>
                       </button>
                       {!g.shut && (g.people).map((p, p_i) => (<Fragment key={p_i}>
-                        <button type="button" onClick={p.toggle} style={{ width: "100%", display: "flex", alignItems: "center", gap: "12px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "#fff", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h12}>
+                        <button type="button" onClick={p.toggle} style={{ width: "100%", display: "flex", alignItems: "center", gap: "12px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "var(--crm-card)", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h12}>
                           <span style={{ flex: "0 0 36px", width: "36px", height: "36px", borderRadius: "50%", background: "var(--crm-tint-attention)", color: "var(--crm-rust)", fontSize: "12px", fontWeight: "700", display: "grid", placeItems: "center" }}>{p.ini}</span>
                           <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "1px" }}>
                             <strong style={{ fontSize: "14.5px", fontWeight: "650" }}>{p.name}</strong>
@@ -590,7 +590,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           </span>
                           <span style={{ flex: "0 0 auto", height: "24px", padding: "0 10px", borderRadius: "12px", background: p.wtBg, color: p.wtFg, fontSize: "12px", fontWeight: "700", display: "inline-flex", alignItems: "center" }}>{p.wt}</span>
                           <span style={{ flex: "0 0 auto", width: "40px", height: "24px", borderRadius: "12px", background: p.track, position: "relative", display: "block" }}>
-                            <span style={{ position: "absolute", top: "3px", left: `${p.knob}px`, width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.2)" }}>
+                            <span style={{ position: "absolute", top: "3px", left: `${p.knob}px`, width: "18px", height: "18px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 3px rgba(0,0,0,.2)" }}>
                             </span>
                           </span>
                         </button>
@@ -600,7 +600,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                 </div>
               </>)}
               {!!(v.plainOp) && (<>
-                <div style={{ background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "14px", overflow: "hidden" }}>
+                <div style={{ background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "14px", overflow: "hidden" }}>
                   {(v.opRows).map((r, r_i) => (<Fragment key={r_i}>
                     <div onClick={r.open} style={{ display: "flex", alignItems: "center", gap: "14px", padding: "14px 18px", borderBottom: "1px solid var(--crm-field)", background: r.bg, cursor: r.cur }}>
                       <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "3px" }}>
@@ -620,7 +620,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                         </svg>
                       </>)}
                       {!!(r.btn2) && (<>
-                        <button type="button" onClick={r.act2} style={{ height: "34px", padding: "0 14px", boxSizing: "border-box", borderRadius: "17px", border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)", font: "inherit", fontSize: "13px", fontWeight: "650", whiteSpace: "nowrap", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }} className={DH.h8}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <button type="button" onClick={r.act2} style={{ height: "34px", padding: "0 14px", boxSizing: "border-box", borderRadius: "17px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-ink)", font: "inherit", fontSize: "13px", fontWeight: "650", whiteSpace: "nowrap", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }} className={DH.h8}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4">
                             </path>
                           </svg>{r.btn2}</button>
@@ -634,7 +634,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
               </>)}
             </div>
             {!!(v.sheetOpen) && (<>
-              <aside className={DX.slideIn} style={{ flex: `0 0 ${v.menuW}px`, width: `${v.menuW}px`, boxSizing: "border-box", position: "relative", overflow: "auto", background: "#fff", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
+              <aside data-desk-side="" className={DX.slideIn} style={{ flex: `0 0 ${v.menuW}px`, width: `${v.menuW}px`, boxSizing: "border-box", position: "relative", overflow: "auto", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
                 <div onPointerDown={v.dragMenu} onDoubleClick={v.resetMenu} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: "0", bottom: "0", width: "9px", zIndex: "6", cursor: "col-resize", touchAction: "none" }} className={DH.h23}>
                 </div>
                 <div style={{ flex: "0 0 auto", display: "flex", alignItems: "flex-start", gap: "12px", padding: "18px 12px 16px 20px", borderBottom: "1px solid var(--crm-rule)" }}>
@@ -642,7 +642,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     <strong style={{ fontSize: "17px", fontWeight: "650", letterSpacing: "-.01em", color: "var(--crm-ink)" }}>{v.sheetTitle}</strong>
                     <span style={{ fontSize: "12.5px", color: "var(--crm-muted)" }}>{v.sheetSub}</span>
                   </span>
-                  <button type="button" onClick={v.closePane} title="Close (Esc)" style={{ flex: "0 0 auto", width: "32px", height: "32px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", cursor: "pointer", color: "var(--crm-ink)" }} className={DH.h8}>
+                  <button type="button" onClick={v.closePane} title="Close (Esc)" style={{ flex: "0 0 auto", width: "32px", height: "32px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", cursor: "pointer", color: "var(--crm-ink)" }} className={DH.h8}>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M18 6 6 18M6 6l12 12">
                       </path>
@@ -663,7 +663,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                         <span style={{ fontSize: "12.5px", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.sub}</span>
                       </span>
                       {!!(c.badge) && (<>
-                        <span style={{ minWidth: "20px", height: "20px", padding: "0 6px", boxSizing: "border-box", borderRadius: "10px", background: "var(--crm-rust)", color: "#fff", fontSize: "11.5px", fontWeight: "700", display: "grid", placeItems: "center", fontVariantNumeric: "tabular-nums" }}>{c.badge}</span>
+                        <span style={{ minWidth: "20px", height: "20px", padding: "0 6px", boxSizing: "border-box", borderRadius: "10px", background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: "11.5px", fontWeight: "700", display: "grid", placeItems: "center", fontVariantNumeric: "tabular-nums" }}>{c.badge}</span>
                       </>)}
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--crm-faint)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="m9 6 6 6-6 6">
@@ -675,7 +675,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
               </aside>
             </>)}
             {!!(v.mwtLogClosed) && (<>
-              <aside style={{ flex: "0 0 44px", width: "44px", boxSizing: "border-box", background: "var(--crm-cream-nav)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column", alignItems: "center" }}>
+              <aside data-desk-side="" style={{ flex: "0 0 44px", width: "44px", boxSizing: "border-box", background: "var(--crm-cream-nav)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column", alignItems: "center" }}>
                 <button type="button" onClick={v.mwtLogToggle} title="Open audit log" style={{ flex: "0 0 60px", width: "44px", height: "60px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "transparent", color: "var(--crm-muted)", display: "grid", placeItems: "center", cursor: "pointer" }} className={DH.h24}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="m11 17-5-5 5-5M18 17l-5-5 5-5">
@@ -693,7 +693,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
               </aside>
             </>)}
             {!!(v.mwtLogOpen) && (<>
-              <aside style={{ position: "relative", flex: `0 1 ${v.mwtLogW}px`, width: `${v.mwtLogW}px`, minWidth: "220px", boxSizing: "border-box", background: "#fff", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
+              <aside data-desk-side="" style={{ position: "relative", flex: `0 1 ${v.mwtLogW}px`, width: `${v.mwtLogW}px`, minWidth: "220px", boxSizing: "border-box", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
                 <div onPointerDown={v.dragMwtLog} onDoubleClick={v.resetMwtLog} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: "0", bottom: "0", width: "9px", zIndex: "6", cursor: "col-resize", touchAction: "none" }} className={DH.h23}>
                 </div>
                 <div style={{ flex: "0 0 60px", height: "60px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "10px", padding: "0 10px 0 16px", borderBottom: "1px solid var(--crm-rule)" }}>
@@ -701,7 +701,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     <strong style={{ fontSize: "15px", fontWeight: "650" }}>Audit log</strong>
                     <span style={{ fontSize: "12px", color: "var(--crm-muted)" }}>Member work type</span>
                   </span>
-                  <button type="button" onClick={v.mwtLogToggle} title="Close" style={{ flex: "0 0 34px", width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", color: "var(--crm-ink)", display: "grid", placeItems: "center", cursor: "pointer" }} className={DH.h8}>
+                  <button type="button" onClick={v.mwtLogToggle} title="Close" style={{ flex: "0 0 34px", width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", color: "var(--crm-ink)", display: "grid", placeItems: "center", cursor: "pointer" }} className={DH.h8}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="m13 17 5-5-5-5M6 17l5-5-5-5">
                       </path>
@@ -736,7 +736,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
             </>)}
             {!!(v.adNone) && (<>
               <aside style={{ flex: `0 0 ${v.adNoneW}px`, width: `${v.adNoneW}px`, boxSizing: "border-box", background: "var(--crm-cream-nav)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", textAlign: "center", padding: "24px" }}>
-                <span style={{ width: "48px", height: "48px", borderRadius: "50%", background: "#fff", border: "1px solid var(--crm-rule)", display: "grid", placeItems: "center" }}>
+                <span style={{ width: "48px", height: "48px", borderRadius: "50%", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", display: "grid", placeItems: "center" }}>
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--crm-rust)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7">
                     </path>
@@ -747,14 +747,14 @@ export default function DeskApp({ v }: { v: DeskVM }) {
               </aside>
             </>)}
             {!!(v.adOpen) && (<>
-              {!!(v.splitShut) && (<DeskFoldRail v={v.splitRail} />)}<aside className={DX.slideIn} style={{ flex: v.splitFlex, width: `${v.sheetW}px`, minWidth: "320px", position: "relative", boxSizing: "border-box", background: "#fff", borderLeft: "1px solid var(--crm-rule)", display: v.splitShut || !v.paneOn.split ? "none" : "flex", flexDirection: "column" }}>
+              {!!(v.splitShut) && (<DeskFoldRail v={v.splitRail} />)}<aside data-desk-side="" className={DX.slideIn} style={{ flex: v.splitFlex, width: `${v.sheetW}px`, minWidth: "320px", position: "relative", boxSizing: "border-box", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", display: v.splitShut || !v.paneOn.split ? "none" : "flex", flexDirection: "column" }}>
                 <div onPointerDown={v.dragSheet} onDoubleClick={v.resetSheet} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: "0", bottom: "0", width: "9px", zIndex: "6", cursor: "col-resize", touchAction: "none" }} className={DH.h23}>
                 </div>
                 <DeskAdTabs4a v={v} which="split" />
                 <DeskSplit4a v={v} />
                 <div style={{ flex: "0 0 auto", display: "flex", gap: "8px", padding: "16px 24px", borderTop: "1px solid var(--crm-rule)" }}>
-                  <button type="button" onClick={v.closeAd} style={{ flex: "0 0 auto", height: "38px", padding: "0 16px", borderRadius: "7px", border: "1px solid var(--crm-line)", background: "#fff", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)", cursor: "pointer" }} className="crm4a-outline">Cancel</button>
-                  <button type="button" onClick={v.saveOne4} style={{ flex: "0 0 auto", height: "38px", padding: "0 18px", borderRadius: "7px", border: "0", background: "var(--crm-rust)", font: "500 13px Inter, sans-serif", color: "#fff", cursor: "pointer" }} className="crm4a-primary">Save</button>
+                  <button type="button" onClick={v.closeAd} style={{ flex: "0 0 auto", height: "38px", padding: "0 16px", borderRadius: "7px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)", cursor: "pointer" }} className="crm4a-outline">Cancel</button>
+                  <button type="button" onClick={v.saveOne4} style={{ flex: "0 0 auto", height: "38px", padding: "0 18px", borderRadius: "7px", border: "0", background: "var(--crm-rust)", font: "500 13px Inter, sans-serif", color: "var(--crm-on)", cursor: "pointer" }} className="crm4a-primary">Save</button>
                   <button type="button" onClick={v.saveAll4} style={{ flex: "1", height: "38px", borderRadius: "7px", border: "1px solid var(--crm-line)", background: "transparent", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)", cursor: "pointer" }} className="crm4a-outline">{v.applyLabel}</button>
                 </div>
               </aside>
@@ -775,7 +775,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     {!!(v.adPerOpen) && (<>
                       <div onClick={v.adPerToggle} style={{ position: "fixed", inset: "-2000px", zIndex: "7" }}>
                       </div>
-                      <div style={{ position: "absolute", top: "36px", right: "0", zIndex: "8", width: "226px", boxSizing: "border-box", padding: "6px", background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "12px", boxShadow: "0 10px 28px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "2px" }}>
+                      <div style={{ position: "absolute", top: "36px", right: "0", zIndex: "8", width: "226px", boxSizing: "border-box", padding: "6px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "12px", boxShadow: "0 10px 28px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "2px" }}>
                         {!!(v.adCalList) && (<>
                           {(v.adPerOpts).map((o, o_i) => (<Fragment key={o_i}>
                             <button type="button" onClick={o.pick} style={{ display: "flex", alignItems: "center", gap: "8px", height: "36px", padding: "0 10px", border: "0", borderRadius: "8px", background: o.bg, font: "inherit", fontSize: "13px", fontWeight: o.w, color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
@@ -812,7 +812,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                             <span style={{ fontSize: "12px", color: "var(--crm-muted)" }}>{v.adCalHint}</span>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px", paddingTop: "6px", borderTop: "1px solid var(--crm-field)" }}>
                               <span style={{ flex: "1", fontSize: "12.5px", fontWeight: "650", fontVariantNumeric: "tabular-nums" }}>{v.adCalLabel}</span>
-                              <button type="button" onClick={v.adCalApply} style={{ height: "30px", padding: "0 14px", borderRadius: "15px", border: "0", background: "var(--crm-rust)", color: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", cursor: "pointer" }} className={DH.h26}>Apply</button>
+                              <button type="button" onClick={v.adCalApply} style={{ height: "30px", padding: "0 14px", borderRadius: "15px", border: "0", background: "var(--crm-rust)", color: "var(--crm-on)", font: "inherit", fontSize: "12.5px", fontWeight: "650", cursor: "pointer" }} className={DH.h26}>Apply</button>
                             </div>
                           </div>
                         </>)}
@@ -859,7 +859,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   </div>
                 </div>
                 <div style={{ flex: "0 0 auto", padding: "14px 16px", borderTop: "1px solid var(--crm-rule)" }}>
-                  <button type="button" onClick={v.openAdsPerf} style={{ width: "100%", height: "40px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "6px", borderRadius: "20px", border: "1px solid var(--crm-rust)", background: "#fff", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }} className={DH.h11}>Full Ads Performance<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <button type="button" onClick={v.openAdsPerf} style={{ width: "100%", height: "40px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "6px", borderRadius: "20px", border: "1px solid var(--crm-rust)", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }} className={DH.h11}>Full Ads Performance<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M7 17 17 7M8 7h9v9">
                       </path>
                     </svg></button>
@@ -867,7 +867,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
               </aside></>)}
               
               {!!(v.paneOn.audit) && (<>
-                <aside className={DX.slideIn} style={v.adLogStyle}>
+                <aside data-desk-side="" className={DX.slideIn} style={v.adLogStyle}>
                   <div onPointerDown={v.dragAudit} onDoubleClick={v.resetAudit} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: "0", bottom: "0", width: "9px", zIndex: "6", cursor: "col-resize", touchAction: "none" }} className={DH.h23}>
                   </div>
                   <DeskAdTabs4a v={v} which="audit" />
@@ -899,7 +899,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
               </>)}
             </>)}
             {!!(v.cpOpen) && (<>
-              <aside className={DX.slideIn} style={{ flex: `0 0 ${v.sheetW}px`, width: `${v.sheetW}px`, position: "relative", boxSizing: "border-box", background: "#fff", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
+              <aside data-desk-side="" className={DX.slideIn} style={{ flex: `0 0 ${v.sheetW}px`, width: `${v.sheetW}px`, position: "relative", boxSizing: "border-box", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
                 <div onPointerDown={v.dragSheet} onDoubleClick={v.resetSheet} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: "0", bottom: "0", width: "9px", zIndex: "6", cursor: "col-resize", touchAction: "none" }} className={DH.h23}>
                 </div>
                 <div style={{ flex: "0 0 60px", height: "60px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "10px", padding: "0 12px 0 20px", borderBottom: "1px solid var(--crm-rule)" }}>
@@ -908,7 +908,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     <span style={{ fontSize: "12.5px", color: "var(--crm-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.cpSub}</span>
                   </span>
                   <span style={{ display: "inline-flex", alignItems: "center", height: "24px", padding: "0 10px", borderRadius: "12px", background: v.cpSbg, color: v.cpSfg, fontSize: "12.5px", fontWeight: "700" }}>{v.cpStatus}</span>
-                  <button type="button" onClick={v.cpClose} title="Close" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", color: "var(--crm-ink)", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                  <button type="button" onClick={v.cpClose} title="Close" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", color: "var(--crm-ink)", display: "grid", placeItems: "center", cursor: "pointer" }}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
                       <path d="M6 6l12 12M18 6 6 18">
                       </path>
@@ -967,8 +967,8 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     </Fragment>))}
                   </div>
                 </div>
-                <div style={{ flex: "0 0 auto", padding: "14px 20px", borderTop: "1px solid var(--crm-rule)", background: "#fff" }}>
-                  <button type="button" onClick={v.cpOpenChat} style={{ width: "100%", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px", height: "44px", borderRadius: "22px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "#fff", cursor: "pointer" }} className={DH.h26}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <div style={{ flex: "0 0 auto", padding: "14px 20px", borderTop: "1px solid var(--crm-rule)", background: "var(--crm-card)" }}>
+                  <button type="button" onClick={v.cpOpenChat} style={{ width: "100%", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px", height: "44px", borderRadius: "22px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }} className={DH.h26}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12Z">
                       </path>
                     </svg>Open chat</button>
@@ -976,7 +976,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
               </aside>
             </>)}
             {!!(v.frmOpen) && (<>
-              <aside className={DX.slideIn} style={{ flex: `0 0 ${v.sheetW}px`, width: `${v.sheetW}px`, position: "relative", boxSizing: "border-box", background: "#fff", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
+              <aside data-desk-side="" className={DX.slideIn} style={{ flex: `0 0 ${v.sheetW}px`, width: `${v.sheetW}px`, position: "relative", boxSizing: "border-box", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
                 <div onPointerDown={v.dragSheet} onDoubleClick={v.resetSheet} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: "0", bottom: "0", width: "9px", zIndex: "6", cursor: "col-resize", touchAction: "none" }} className={DH.h23}>
                 </div>
                 <div style={{ flex: "0 0 60px", height: "60px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "10px", padding: "0 12px 0 20px", borderBottom: "1px solid var(--crm-rule)" }}>
@@ -990,9 +990,9 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     <span style={{ fontSize: "12.5px", color: "var(--crm-muted)" }}>{v.frmSub}</span>
                   </span>
                   {!!(v.frmCanRm) && (<>
-                    <button type="button" onClick={v.frmRm} title="Delete form" style={{ height: "34px", padding: "0 12px", borderRadius: "17px", border: "1px solid var(--crm-rule)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-oxblood)", cursor: "pointer" }}>Delete form</button>
+                    <button type="button" onClick={v.frmRm} title="Delete form" style={{ height: "34px", padding: "0 12px", borderRadius: "17px", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-oxblood)", cursor: "pointer" }}>Delete form</button>
                   </>)}
-                  <button type="button" onClick={v.frmClose} title="Close" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", color: "var(--crm-ink)", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                  <button type="button" onClick={v.frmClose} title="Close" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", color: "var(--crm-ink)", display: "grid", placeItems: "center", cursor: "pointer" }}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
                       <path d="M6 6l12 12M18 6 6 18">
                       </path>
@@ -1081,7 +1081,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                               <div style={{ display: "flex", flexDirection: "column", gap: "12px", padding: "4px 14px 16px 40px" }}>
                                 <label style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
                                   <span style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: ".06em", color: "var(--crm-muted)" }}>FIELD NAME</span>
-                                  <input value={f.lab} onChange={f.setLabel} placeholder="e.g. Gender" style={{ height: "40px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "14px", color: "var(--crm-ink)", outline: "none", width: "100%" }} className={DH.f1} />
+                                  <input value={f.lab} onChange={f.setLabel} placeholder="e.g. Gender" style={{ height: "40px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "14px", color: "var(--crm-ink)", outline: "none", width: "100%" }} className={DH.f1} />
                                 </label>
                                 {!!(f.typeFree) && (<>
                                   <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
@@ -1098,7 +1098,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                     <span style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: ".06em", color: "var(--crm-muted)" }}>OPTIONS</span>
                                     <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                                       {(f.opts).map((o, o_i) => (<Fragment key={o_i}>
-                                        <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", height: "32px", padding: "0 4px 0 14px", borderRadius: "16px", background: "#fff", border: "1px solid var(--crm-line)", fontSize: "13.5px", fontWeight: "600", whiteSpace: "nowrap" }}>{o.t}<button type="button" onClick={o.rm} title="Remove option" style={{ width: "22px", height: "22px", border: "0", borderRadius: "50%", background: "transparent", color: "var(--crm-muted)", cursor: "pointer", display: "grid", placeItems: "center" }} className={DH.h3}>
+                                        <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", height: "32px", padding: "0 4px 0 14px", borderRadius: "16px", background: "var(--crm-card)", border: "1px solid var(--crm-line)", fontSize: "13.5px", fontWeight: "600", whiteSpace: "nowrap" }}>{o.t}<button type="button" onClick={o.rm} title="Remove option" style={{ width: "22px", height: "22px", border: "0", borderRadius: "50%", background: "transparent", color: "var(--crm-muted)", cursor: "pointer", display: "grid", placeItems: "center" }} className={DH.h3}>
                                             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
                                               <path d="M6 6l12 12M18 6 6 18">
                                               </path>
@@ -1107,22 +1107,22 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                       </Fragment>))}
                                     </div>
                                     <div style={{ display: "flex", gap: "8px" }}>
-                                      <input value={f.optIn} onChange={f.setOptIn} onKeyDown={f.optKey} placeholder="Add an option" style={{ height: "40px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "14px", color: "var(--crm-ink)", outline: "none", width: "100%", flex: "1", minWidth: "0" }} className={DH.f1} />
-                                      <button type="button" onClick={f.addOpt} style={{ height: "40px", padding: "0 14px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }}>Add</button>
+                                      <input value={f.optIn} onChange={f.setOptIn} onKeyDown={f.optKey} placeholder="Add an option" style={{ height: "40px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "14px", color: "var(--crm-ink)", outline: "none", width: "100%", flex: "1", minWidth: "0" }} className={DH.f1} />
+                                      <button type="button" onClick={f.addOpt} style={{ height: "40px", padding: "0 14px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }}>Add</button>
                                     </div>
                                   </div>
                                 </>)}
                                 {!!(f.notC) && (<>
                                   <label style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
                                     <span style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: ".06em", color: "var(--crm-muted)" }}>HINT TEXT</span>
-                                    <input value={f.ph} onChange={f.setPh} placeholder="Shown in the empty box, e.g. RM" style={{ height: "40px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "14px", color: "var(--crm-ink)", outline: "none", width: "100%" }} className={DH.f1} />
+                                    <input value={f.ph} onChange={f.setPh} placeholder="Shown in the empty box, e.g. RM" style={{ height: "40px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "14px", color: "var(--crm-ink)", outline: "none", width: "100%" }} className={DH.f1} />
                                   </label>
                                 </>)}
                                 {!!(f.reqFree) && (<>
                                   <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                                     <span style={{ flex: "1", fontSize: "14px" }}>Required</span>
                                     <button type="button" onClick={f.toggleReq} title="Required" style={{ width: "40px", height: "24px", padding: "0", border: "0", borderRadius: "12px", background: f.track, position: "relative", cursor: "pointer" }}>
-                                      <span style={{ position: "absolute", top: "3px", left: `${f.knob}px`, width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.2)" }}>
+                                      <span style={{ position: "absolute", top: "3px", left: `${f.knob}px`, width: "18px", height: "18px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 3px rgba(0,0,0,.2)" }}>
                                       </span>
                                     </button>
                                   </div>
@@ -1141,13 +1141,13 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   <button type="button" onClick={v.frmAddSec} style={{ height: "44px", flex: "0 0 auto", borderRadius: "14px", border: "1.5px dashed var(--crm-line)", background: "transparent", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }} className={DH.h17}>+ Add section</button>
                 </div>
                 <div style={{ flex: "0 0 auto", display: "flex", gap: "10px", padding: "14px 20px 6px", borderTop: "1px solid var(--crm-rule)" }}>
-                  <button type="button" onClick={v.frmClose} style={{ flex: "1", height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
-                  <button type="button" onClick={v.frmSave} style={{ flex: "1.6", height: "44px", borderRadius: "22px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "#fff", cursor: "pointer" }} className={DH.h26}>Save and update sales app</button>
+                  <button type="button" onClick={v.frmClose} style={{ flex: "1", height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
+                  <button type="button" onClick={v.frmSave} style={{ flex: "1.6", height: "44px", borderRadius: "22px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }} className={DH.h26}>Save and update sales app</button>
                 </div>
               </aside>
             </>)}
             {!!(v.cltOpen) && (<>
-              <aside className={DX.slideIn} style={{ flex: `0 0 ${v.sheetW}px`, width: `${v.sheetW}px`, position: "relative", boxSizing: "border-box", background: "#fff", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
+              <aside data-desk-side="" className={DX.slideIn} style={{ flex: `0 0 ${v.sheetW}px`, width: `${v.sheetW}px`, position: "relative", boxSizing: "border-box", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
                 <div onPointerDown={v.dragSheet} onDoubleClick={v.resetSheet} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: "0", bottom: "0", width: "9px", zIndex: "6", cursor: "col-resize", touchAction: "none" }} className={DH.h23}>
                 </div>
                 <div style={{ flex: "0 0 60px", height: "60px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "10px", padding: "0 12px 0 20px", borderBottom: "1px solid var(--crm-rule)" }}>
@@ -1158,7 +1158,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     </>)}
                   </span>
                   <button type="button" onClick={v.cltE.del} style={{ height: "34px", padding: "0 12px", border: "0", background: "transparent", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-oxblood)", cursor: "pointer" }} className={DH.h20}>Delete</button>
-                  <button type="button" onClick={v.cltE.cancel} title="Close" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", color: "var(--crm-ink)", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                  <button type="button" onClick={v.cltE.cancel} title="Close" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", color: "var(--crm-ink)", display: "grid", placeItems: "center", cursor: "pointer" }}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
                       <path d="M6 6l12 12M18 6 6 18">
                       </path>
@@ -1174,7 +1174,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                     <span style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: ".08em", color: "var(--crm-muted)" }}>TEMPLATE NAME</span>
-                    <input value={v.cltE.dn} onChange={v.cltE.setDN} placeholder="e.g. Weekend promo" style={{ height: "44px", boxSizing: "border-box", padding: "0 14px", border: "1px solid var(--crm-line)", borderRadius: "12px", background: "#fff", font: "inherit", fontSize: "14.5px", color: "var(--crm-ink)", outline: "none" }} className={DH.f1} />
+                    <input value={v.cltE.dn} onChange={v.cltE.setDN} placeholder="e.g. Weekend promo" style={{ height: "44px", boxSizing: "border-box", padding: "0 14px", border: "1px solid var(--crm-line)", borderRadius: "12px", background: "var(--crm-card)", font: "inherit", fontSize: "14.5px", color: "var(--crm-ink)", outline: "none" }} className={DH.f1} />
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                     <span style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: ".08em", color: "var(--crm-muted)" }}>CHANNEL</span>
@@ -1186,19 +1186,19 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   </div>{!!(v.cltE.kind) && (<DeskTemplateKind v={v.cltE.kind} />)}
                   <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                     <span style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: ".08em", color: "var(--crm-muted)" }}>MESSAGE</span>
-                    <textarea ref={v.cltTaRef} value={v.cltE.draft} onChange={v.cltE.setDraft} placeholder="Hi {name}, …" rows={6} style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px", border: "1.5px solid var(--crm-rust)", borderRadius: "12px", background: "#fff", font: "inherit", fontSize: "14.5px", lineHeight: "1.6", color: "var(--crm-ink)", resize: "vertical", outline: "none" }}>
+                    <textarea ref={v.cltTaRef} value={v.cltE.draft} onChange={v.cltE.setDraft} placeholder="Hi {name}, …" rows={6} style={{ width: "100%", boxSizing: "border-box", padding: "12px 14px", border: "1.5px solid var(--crm-rust)", borderRadius: "12px", background: "var(--crm-card)", font: "inherit", fontSize: "14.5px", lineHeight: "1.6", color: "var(--crm-ink)", resize: "vertical", outline: "none" }}>
                     </textarea><DeskTemplateFormat draft={v.cltE.draft} setDraft={v.cltE.setDraft} />
                     <div style={{ position: "relative", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                       <span style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: ".08em", color: "var(--crm-muted)", marginRight: "4px" }}>INSERT</span>
                       {(v.cltE.vars).map((vi, vi_i) => (<Fragment key={vi_i}>
-                        <button type="button" onClick={vi.add} style={{ flex: "0 0 auto", whiteSpace: "nowrap", height: "28px", padding: "0 11px", border: "1px solid var(--crm-tint-attention)", borderRadius: "14px", background: "#fff", color: "var(--crm-rust)", font: "inherit", fontSize: "12.5px", fontWeight: "650", cursor: "pointer" }} className={DH.h29}>+ {vi.label}</button>
+                        <button type="button" onClick={vi.add} style={{ flex: "0 0 auto", whiteSpace: "nowrap", height: "28px", padding: "0 11px", border: "1px solid var(--crm-tint-attention)", borderRadius: "14px", background: "var(--crm-card)", color: "var(--crm-rust)", font: "inherit", fontSize: "12.5px", fontWeight: "650", cursor: "pointer" }} className={DH.h29}>+ {vi.label}</button>
                       </Fragment>))}
                       <span style={{ display: "contents" }}>
                         <button type="button" onClick={v.cltE.toggleMore} style={{ flex: "0 0 auto", whiteSpace: "nowrap", height: "28px", padding: "0 11px", border: "1px dashed var(--crm-line)", borderRadius: "14px", background: "transparent", color: "var(--crm-muted)", font: "inherit", fontSize: "12.5px", fontWeight: "650", cursor: "pointer" }} className={DH.h30}>Add variable</button>
                       </span>
                     </div>
                     {!!(v.cltE.moreOpen) && (<>
-                      <div style={{ width: "100%", padding: "6px", boxSizing: "border-box", background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "14px", display: "flex", flexDirection: "column" }}>
+                      <div style={{ width: "100%", padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "14px", display: "flex", flexDirection: "column" }}>
                         <span style={{ padding: "8px 10px 6px", fontSize: "11px", fontWeight: "700", letterSpacing: ".08em", color: "var(--crm-muted)" }}>FROM CUSTOMER INFO</span>
                         {(v.cltE.moreOpts).map((m, m_i) => (<Fragment key={m_i}>
                           <button type="button" onClick={m.pick} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "9px 10px", border: "0", borderRadius: "10px", background: "transparent", font: "inherit", textAlign: "left", cursor: "pointer" }} className={DH.h4}>
@@ -1216,7 +1216,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                     <span style={{ fontSize: "11.5px", fontWeight: "700", letterSpacing: ".08em", color: "var(--crm-muted)" }}>PREVIEW</span>
                     <div style={{ padding: "16px", borderRadius: "14px", background: "var(--crm-cream-nav)" }}>
-                      <div style={{ padding: "10px 14px", borderRadius: "4px 14px 14px 14px", background: "#fff", border: "1px solid var(--crm-field)", fontSize: "14.5px", lineHeight: "1.6", color: "var(--crm-ink)", textWrap: "pretty", whiteSpace: "pre-wrap" }}>
+                      <div style={{ padding: "10px 14px", borderRadius: "4px 14px 14px 14px", background: "var(--crm-card)", border: "1px solid var(--crm-field)", fontSize: "14.5px", lineHeight: "1.6", color: "var(--crm-ink)", textWrap: "pretty", whiteSpace: "pre-wrap" }}>
                         {(v.cltE.dsegs).map((g, g_i) => (<Fragment key={g_i}>
                           {!!(g.tag) && (<>
                             <span style={{ padding: "1px 7px", borderRadius: "6px", background: "var(--crm-tint-attention)", color: "var(--crm-rust)", fontWeight: "650", fontSize: "13.5px" }}>{g.t}</span>
@@ -1228,20 +1228,20 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   </div>
                 </div>
                 <div style={{ flex: "0 0 auto", display: "flex", gap: "10px", padding: "14px 20px", borderTop: "1px solid var(--crm-rule)" }}>
-                  <button type="button" onClick={v.cltE.saveDraft} style={{ flex: "1", height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Save draft</button>
-                  <button type="button" onClick={v.cltE.submit} disabled={v.cltE.empty} style={{ flex: "1.4", height: "44px", borderRadius: "22px", border: "0", background: v.cltE.subBg, font: "inherit", fontSize: "15px", fontWeight: "650", color: "#fff", cursor: v.cltE.subCur }}>Submit for review</button>
+                  <button type="button" onClick={v.cltE.saveDraft} style={{ flex: "1", height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Save draft</button>
+                  <button type="button" onClick={v.cltE.submit} disabled={v.cltE.empty} style={{ flex: "1.4", height: "44px", borderRadius: "22px", border: "0", background: v.cltE.subBg, font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-on)", cursor: v.cltE.subCur }}>Submit for review</button>
                 </div>
               </aside>
             </>)}
             {!!(v.srOpen) && (<>
-              <aside className={DX.slideIn} style={{ flex: `0 0 ${v.sheetW}px`, width: `${v.sheetW}px`, position: "relative", boxSizing: "border-box", background: "#fff", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
+              <aside data-desk-side="" className={DX.slideIn} style={{ flex: `0 0 ${v.sheetW}px`, width: `${v.sheetW}px`, position: "relative", boxSizing: "border-box", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
                 <div onPointerDown={v.dragSheet} onDoubleClick={v.resetSheet} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: "0", bottom: "0", width: "9px", zIndex: "6", cursor: "col-resize", touchAction: "none" }} className={DH.h23}>
                 </div>
                 <div style={{ flex: "0 0 60px", height: "60px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "10px", padding: "0 12px 0 20px", borderBottom: "1px solid var(--crm-rule)" }}>
                   <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px" }}>
                     <strong style={{ fontSize: "15px", fontWeight: "650" }}>{v.srE.name}</strong>
                   </span>
-                  <button type="button" onClick={v.srClose} title="Close (Esc)" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", cursor: "pointer", color: "var(--crm-ink)" }} className={DH.h8}>
+                  <button type="button" onClick={v.srClose} title="Close (Esc)" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", cursor: "pointer", color: "var(--crm-ink)" }} className={DH.h8}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M18 6 6 18M6 6l12 12">
                       </path>
@@ -1263,7 +1263,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                         <label style={{ position: "relative", display: "block", height: "170px", borderRadius: "14px", overflow: "hidden", border: `1.5px dashed ${v.srE.photoBd}`, background: "var(--crm-cream-nav)", cursor: "pointer" }}>
                           {!!(v.srE.photo) && (<>
                             <img src={v.srE.photo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                            <span style={{ position: "absolute", right: "10px", bottom: "10px", height: "30px", padding: "0 12px", borderRadius: "15px", background: "rgba(42,22,12,.78)", color: "#fff", fontSize: "12.5px", fontWeight: "650", display: "inline-flex", alignItems: "center" }}>Change photo</span>
+                            <span style={{ position: "absolute", right: "10px", bottom: "10px", height: "30px", padding: "0 12px", borderRadius: "15px", background: "rgba(42,22,12,.78)", color: "var(--crm-on)", fontSize: "12.5px", fontWeight: "650", display: "inline-flex", alignItems: "center" }}>Change photo</span>
                           </>)}
                           {!!(v.srE.noPhoto) && (<>
                             <span style={{ position: "absolute", inset: "0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "6px", color: "var(--crm-muted)" }}>
@@ -1299,9 +1299,9 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                               </path>
                             </svg>BOOKING LIMIT</span>
                         </span>
-                        <button type="button" onClick={v.srLimDown} style={{ width: "34px", height: "34px", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "18px", fontWeight: "600", color: "var(--crm-ink)", cursor: "pointer" }}>−</button>
+                        <button type="button" onClick={v.srLimDown} style={{ width: "34px", height: "34px", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "18px", fontWeight: "600", color: "var(--crm-ink)", cursor: "pointer" }}>−</button>
                         <b style={{ minWidth: "24px", textAlign: "center", fontSize: "17px", fontWeight: "700", fontVariantNumeric: "tabular-nums" }}>{v.srE.limit}</b>
-                        <button type="button" onClick={v.srLimUp} style={{ width: "34px", height: "34px", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "18px", fontWeight: "600", color: "var(--crm-ink)", cursor: "pointer" }}>+</button>
+                        <button type="button" onClick={v.srLimUp} style={{ width: "34px", height: "34px", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "18px", fontWeight: "600", color: "var(--crm-ink)", cursor: "pointer" }}>+</button>
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "14px", borderRadius: "14px", background: "var(--crm-cream-nav)" }}>
                         <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -1315,23 +1315,23 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                         {!!(v.srE.manual) && (<>
                           {(v.srE.linkFields).map((lf, lf_i) => (<Fragment key={lf_i}>
                             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                              <span style={{ flex: "0 0 22px", width: "22px", height: "22px", borderRadius: "6px", background: lf.bg, color: "#fff", fontSize: "11px", fontWeight: "800", display: "grid", placeItems: "center" }}>{lf.ch}</span>
-                              <input type="text" value={lf.v} onChange={lf.set} placeholder={lf.ph} style={{ flex: "1", minWidth: "0", height: "40px", padding: "0 12px", boxSizing: "border-box", border: "1.5px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none" }} className={DH.f1} />
+                              <span style={{ flex: "0 0 22px", width: "22px", height: "22px", borderRadius: "6px", background: lf.bg, color: "var(--crm-on)", fontSize: "11px", fontWeight: "800", display: "grid", placeItems: "center" }}>{lf.ch}</span>
+                              <input type="text" value={lf.v} onChange={lf.set} placeholder={lf.ph} style={{ flex: "1", minWidth: "0", height: "40px", padding: "0 12px", boxSizing: "border-box", border: "1.5px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none" }} className={DH.f1} />
                             </div>
                           </Fragment>))}
                           <span style={{ fontSize: "12px", color: "var(--crm-muted)" }}>Paste the share link from Google Maps or Waze. Empty fields fall back to the address.</span>
                         </>)}
                         {!!(v.srE.showAuto) && (<>
-                          <a href={v.srE.gmapUrl} target="_blank" rel="noopener" style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px", borderRadius: "12px", background: "#fff", border: "1px solid var(--crm-rule)", textDecoration: "none", color: "var(--crm-ink)" }} className={DH.h12}>
-                            <span style={{ width: "22px", height: "22px", borderRadius: "6px", background: "var(--crm-brand-maps)", color: "#fff", fontSize: "11px", fontWeight: "800", display: "grid", placeItems: "center" }}>G</span>
+                          <a href={v.srE.gmapUrl} target="_blank" rel="noopener" style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px", borderRadius: "12px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", textDecoration: "none", color: "var(--crm-ink)" }} className={DH.h12}>
+                            <span style={{ width: "22px", height: "22px", borderRadius: "6px", background: "var(--crm-brand-maps)", color: "var(--crm-on)", fontSize: "11px", fontWeight: "800", display: "grid", placeItems: "center" }}>G</span>
                             <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "1px" }}>
                               <b style={{ fontSize: "13.5px", fontWeight: "650" }}>Google Maps</b>
                               <span style={{ fontSize: "11.5px", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.srE.gmapUrl}</span>
                             </span>
                             <span style={{ fontSize: "12.5px", fontWeight: "650", color: "var(--crm-rust)" }}>Test</span>
                           </a>
-                          <a href={v.srE.wazeUrl} target="_blank" rel="noopener" style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px", borderRadius: "12px", background: "#fff", border: "1px solid var(--crm-rule)", textDecoration: "none", color: "var(--crm-ink)" }} className={DH.h12}>
-                            <span style={{ width: "22px", height: "22px", borderRadius: "6px", background: "var(--crm-brand-waze)", color: "#fff", fontSize: "11px", fontWeight: "800", display: "grid", placeItems: "center" }}>W</span>
+                          <a href={v.srE.wazeUrl} target="_blank" rel="noopener" style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px", borderRadius: "12px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", textDecoration: "none", color: "var(--crm-ink)" }} className={DH.h12}>
+                            <span style={{ width: "22px", height: "22px", borderRadius: "6px", background: "var(--crm-brand-waze)", color: "var(--crm-on)", fontSize: "11px", fontWeight: "800", display: "grid", placeItems: "center" }}>W</span>
                             <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "1px" }}>
                               <b style={{ fontSize: "13.5px", fontWeight: "650" }}>Waze</b>
                               <span style={{ fontSize: "11.5px", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.srE.wazeUrl}</span>
@@ -1369,7 +1369,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           {(sl.cells).map((c, c_i) => (<Fragment key={c_i}>
                             <button type="button" onClick={c.toggle} style={{ height: "34px", borderRadius: "9px", border: `1px solid ${c.bd}`, background: c.bg, display: "grid", placeItems: "center", cursor: "pointer", padding: "0" }}>
                               {!!(c.on) && (<>
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--crm-on)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                                   <path d="m5 12 5 5 9-10">
                                   </path>
                                 </svg>
@@ -1392,12 +1392,12 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           </Fragment>))}
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                          <select value={v.srNewT} onChange={v.srSetNewT} style={{ flex: "1", minWidth: "0", height: "40px", padding: "0 10px", boxSizing: "border-box", border: "1.5px solid var(--crm-rule)", borderRadius: "12px", background: "#fff", font: "inherit", fontSize: "14px", fontWeight: "600", color: "var(--crm-ink)" }}>
+                          <select value={v.srNewT} onChange={v.srSetNewT} style={{ flex: "1", minWidth: "0", height: "40px", padding: "0 10px", boxSizing: "border-box", border: "1.5px solid var(--crm-rule)", borderRadius: "12px", background: "var(--crm-card)", font: "inherit", fontSize: "14px", fontWeight: "600", color: "var(--crm-ink)" }}>
                             {(v.srNewOpts).map((h, h_i) => (<Fragment key={h_i}>
                               <option value={h.v}>{h.v}</option>
                             </Fragment>))}
                           </select>
-                          <button type="button" onClick={v.srAddTime} disabled={v.srNoNewT} style={{ flex: "0 0 auto", display: "inline-flex", alignItems: "center", gap: "6px", height: "40px", padding: "0 16px", borderRadius: "20px", border: "0", background: v.srAddTBg, font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "#fff", cursor: "pointer", whiteSpace: "nowrap" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                          <button type="button" onClick={v.srAddTime} disabled={v.srNoNewT} style={{ flex: "0 0 auto", display: "inline-flex", alignItems: "center", gap: "6px", height: "40px", padding: "0 16px", borderRadius: "20px", border: "0", background: v.srAddTBg, font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer", whiteSpace: "nowrap" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M12 5v14M5 12h14">
                               </path>
                             </svg>Add time</button>
@@ -1430,7 +1430,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           <b style={{ fontSize: "13.5px", fontWeight: "700" }}>Which dates</b>
                         </span>
                         <div style={{ display: "flex", gap: "10px" }}>
-                          <button type="button" onClick={v.srCalFrom} style={{ flex: "1", minWidth: "0", display: "flex", alignItems: "center", gap: "10px", height: "50px", padding: "0 14px", boxSizing: "border-box", border: `1.5px solid ${v.srBlk.fromBd}`, borderRadius: "14px", background: "#fff", font: "inherit", textAlign: "left", cursor: "pointer" }}>
+                          <button type="button" onClick={v.srCalFrom} style={{ flex: "1", minWidth: "0", display: "flex", alignItems: "center", gap: "10px", height: "50px", padding: "0 14px", boxSizing: "border-box", border: `1.5px solid ${v.srBlk.fromBd}`, borderRadius: "14px", background: "var(--crm-card)", font: "inherit", textAlign: "left", cursor: "pointer" }}>
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--crm-rust)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z">
                               </path>
@@ -1440,7 +1440,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                               <b style={{ fontSize: "14.5px", fontWeight: "650", color: v.srBlk.fromFg }}>{v.srBlk.fromTxt}</b>
                             </span>
                           </button>
-                          <button type="button" onClick={v.srCalTo} style={{ flex: "1", minWidth: "0", display: "flex", alignItems: "center", gap: "10px", height: "50px", padding: "0 14px", boxSizing: "border-box", border: `1.5px solid ${v.srBlk.toBd}`, borderRadius: "14px", background: "#fff", font: "inherit", textAlign: "left", cursor: "pointer" }}>
+                          <button type="button" onClick={v.srCalTo} style={{ flex: "1", minWidth: "0", display: "flex", alignItems: "center", gap: "10px", height: "50px", padding: "0 14px", boxSizing: "border-box", border: `1.5px solid ${v.srBlk.toBd}`, borderRadius: "14px", background: "var(--crm-card)", font: "inherit", textAlign: "left", cursor: "pointer" }}>
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--crm-rust)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z">
                               </path>
@@ -1452,16 +1452,16 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           </button>
                         </div>
                         {!!(v.srCalOpen) && (<>
-                          <div style={{ padding: "12px", borderRadius: "14px", background: "#fff", border: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column", gap: "8px" }}>
+                          <div style={{ padding: "12px", borderRadius: "14px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column", gap: "8px" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                              <button type="button" onClick={v.srCalPrev} style={{ width: "30px", height: "30px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                              <button type="button" onClick={v.srCalPrev} style={{ width: "30px", height: "30px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", cursor: "pointer" }}>
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--crm-ink)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                   <path d="m15 6-6 6 6 6">
                                   </path>
                                 </svg>
                               </button>
                               <strong style={{ flex: "1", textAlign: "center", fontSize: "14px", fontWeight: "700" }}>{v.srCalLabel}</strong>
-                              <button type="button" onClick={v.srCalNext} style={{ width: "30px", height: "30px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                              <button type="button" onClick={v.srCalNext} style={{ width: "30px", height: "30px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", cursor: "pointer" }}>
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--crm-ink)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                   <path d="m9 6 6 6-6 6">
                                   </path>
@@ -1492,13 +1492,13 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                         {!!(v.srPickTime) && (<>
                           {(v.srRanges).map((r, r_i) => (<Fragment key={r_i}>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                              <select value={r.f} onChange={r.setF} style={{ flex: "1", minWidth: "0", height: "40px", padding: "0 10px", boxSizing: "border-box", border: "1.5px solid var(--crm-rule)", borderRadius: "12px", background: "#fff", font: "inherit", fontSize: "14px", fontWeight: "600", color: "var(--crm-ink)" }}>
+                              <select value={r.f} onChange={r.setF} style={{ flex: "1", minWidth: "0", height: "40px", padding: "0 10px", boxSizing: "border-box", border: "1.5px solid var(--crm-rule)", borderRadius: "12px", background: "var(--crm-card)", font: "inherit", fontSize: "14px", fontWeight: "600", color: "var(--crm-ink)" }}>
                                 {(r.fromHours).map((h, h_i) => (<Fragment key={h_i}>
                                   <option value={h.v}>{h.v}</option>
                                 </Fragment>))}
                               </select>
                               <span style={{ color: "var(--crm-muted)" }}>–</span>
-                              <select value={r.t} onChange={r.setT} style={{ flex: "1", minWidth: "0", height: "40px", padding: "0 10px", boxSizing: "border-box", border: "1.5px solid var(--crm-rule)", borderRadius: "12px", background: "#fff", font: "inherit", fontSize: "14px", fontWeight: "600", color: "var(--crm-ink)" }}>
+                              <select value={r.t} onChange={r.setT} style={{ flex: "1", minWidth: "0", height: "40px", padding: "0 10px", boxSizing: "border-box", border: "1.5px solid var(--crm-rule)", borderRadius: "12px", background: "var(--crm-card)", font: "inherit", fontSize: "14px", fontWeight: "600", color: "var(--crm-ink)" }}>
                                 {(r.toHours).map((h, h_i) => (<Fragment key={h_i}>
                                   <option value={h.v}>{h.v}</option>
                                 </Fragment>))}
@@ -1511,7 +1511,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                               </button>
                             </div>
                           </Fragment>))}
-                          <button type="button" onClick={v.srAddRange} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: "6px", height: "32px", padding: "0 12px", borderRadius: "16px", border: "1px dashed var(--crm-st-won)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                          <button type="button" onClick={v.srAddRange} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: "6px", height: "32px", padding: "0 12px", borderRadius: "16px", border: "1px dashed var(--crm-st-won)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M12 5v14M5 12h14">
                               </path>
                             </svg>Add another time</button>
@@ -1520,12 +1520,12 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           <b style={{ fontSize: "13.5px", fontWeight: "700" }}>Reason</b>
                           <span style={{ fontSize: "12.5px", color: "var(--crm-faint)" }}>· optional</span>
                         </span>
-                        <input type="text" value={v.srBlk.reason} onChange={v.srBlkReason} placeholder="e.g. Staff training" style={{ height: "44px", padding: "0 14px", boxSizing: "border-box", border: "1.5px solid var(--crm-rule)", borderRadius: "14px", background: "#fff", font: "inherit", fontSize: "14.5px", color: "var(--crm-ink)", outline: "none" }} />
+                        <input type="text" value={v.srBlk.reason} onChange={v.srBlkReason} placeholder="e.g. Staff training" style={{ height: "44px", padding: "0 14px", boxSizing: "border-box", border: "1.5px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)", font: "inherit", fontSize: "14.5px", color: "var(--crm-ink)", outline: "none" }} />
                         <div style={{ height: "1px", background: "var(--crm-rule-soft)" }}>
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                           <span style={{ flex: "1", fontSize: "12.5px", color: v.srDtHintFg }}>{v.srDtHint}</span>
-                          <button type="button" onClick={v.srDtAdd} disabled={v.srDtNoAdd} style={{ flex: "0 0 auto", display: "inline-flex", alignItems: "center", gap: "6px", height: "40px", padding: "0 18px", borderRadius: "20px", border: "0", background: v.srDtAddBg, font: "inherit", fontSize: "14px", fontWeight: "650", color: "#fff", cursor: v.srDtCur, whiteSpace: "nowrap" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                          <button type="button" onClick={v.srDtAdd} disabled={v.srDtNoAdd} style={{ flex: "0 0 auto", display: "inline-flex", alignItems: "center", gap: "6px", height: "40px", padding: "0 18px", borderRadius: "20px", border: "0", background: v.srDtAddBg, font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-on)", cursor: v.srDtCur, whiteSpace: "nowrap" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M12 5v14M5 12h14">
                               </path>
                             </svg>Add to blocked</button>
@@ -1535,7 +1535,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                         <span style={{ fontSize: "11px", fontWeight: "700", letterSpacing: ".08em", color: "var(--crm-faint)" }}>BLOCKED DATES</span>
                       </>)}
                       {(v.srE.blocks).map((k, k_i) => (<Fragment key={k_i}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px", borderRadius: "12px", border: "1px solid var(--crm-rule)", background: "#fff" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px", borderRadius: "12px", border: "1px solid var(--crm-rule)", background: "var(--crm-card)" }}>
                           <span style={{ flex: "0 0 auto", height: "22px", padding: "0 8px", borderRadius: "11px", background: k.tagBg, color: k.tagFg, fontSize: "11px", fontWeight: "700", display: "inline-flex", alignItems: "center" }}>{k.tag}</span>
                           <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "1px" }}>
                             <b style={{ fontSize: "13.5px", fontWeight: "650" }}>{k.when}</b>
@@ -1553,16 +1553,16 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   </>)}
                 </div>
                 <div style={{ flex: "0 0 auto", display: "flex", flexDirection: "column", gap: "10px", padding: "14px 20px 16px", borderTop: "1px solid var(--crm-rule)" }}>
-                  <button type="button" onClick={v.srApplyAll} style={{ height: "42px", borderRadius: "21px", border: "1.5px solid var(--crm-rust)", background: "#fff", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }} className={DH.h8}>Save and apply to all {v.srN} showrooms</button>
+                  <button type="button" onClick={v.srApplyAll} style={{ height: "42px", borderRadius: "21px", border: "1.5px solid var(--crm-rust)", background: "var(--crm-card)", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }} className={DH.h8}>Save and apply to all {v.srN} showrooms</button>
                   <div style={{ display: "flex", gap: "10px" }}>
-                    <button type="button" onClick={v.srClose} style={{ flex: "1", height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
-                    <button type="button" onClick={v.srSave} style={{ flex: "1", height: "44px", borderRadius: "22px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "#fff", cursor: "pointer" }} className={DH.h26}>Save</button>
+                    <button type="button" onClick={v.srClose} style={{ flex: "1", height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
+                    <button type="button" onClick={v.srSave} style={{ flex: "1", height: "44px", borderRadius: "22px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }} className={DH.h26}>Save</button>
                   </div>
                 </div>
               </aside>
             </>)}
             {!!(v.ftNone) && (<>
-              <aside className={DX.slideIn} style={{ flex: v.splitFlex, width: `${v.sheetW}px`, minWidth: "320px", position: "relative", boxSizing: "border-box", background: "var(--crm-cream-nav)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", textAlign: "center", padding: "24px" }}>
+              <aside data-desk-side="" className={DX.slideIn} style={{ flex: v.splitFlex, width: `${v.sheetW}px`, minWidth: "320px", position: "relative", boxSizing: "border-box", background: "var(--crm-cream-nav)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", textAlign: "center", padding: "24px" }}>
                 <div onPointerDown={v.dragSheet} onDoubleClick={v.resetSheet} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: "0", bottom: "0", width: "9px", zIndex: "6", cursor: "col-resize", touchAction: "none" }} className={DH.h23}>
                 </div>
                 <strong style={{ fontSize: "15px", fontWeight: "650" }}>Pick a team</strong>
@@ -1570,7 +1570,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
               </aside>
             </>)}
             {!!(v.ftOpen) && (<>
-              <aside className={DX.slideIn} style={{ flex: v.splitFlex, width: `${v.sheetW}px`, minWidth: "320px", position: "relative", boxSizing: "border-box", background: "#fff", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
+              <aside data-desk-side="" className={DX.slideIn} style={{ flex: v.splitFlex, width: `${v.sheetW}px`, minWidth: "320px", position: "relative", boxSizing: "border-box", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
                 <div onPointerDown={v.dragSheet} onDoubleClick={v.resetSheet} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: "0", bottom: "0", width: "9px", zIndex: "6", cursor: "col-resize", touchAction: "none" }} className={DH.h23}>
                 </div>
                 <div style={{ flex: "0 0 60px", height: "60px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "10px", padding: "0 12px 0 20px", borderBottom: "1px solid var(--crm-rule)" }}>
@@ -1580,7 +1580,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     <strong style={{ fontSize: "15px", fontWeight: "650" }}>{v.ftE.name}</strong>
                     <span style={{ fontSize: "12px", color: "var(--crm-muted)" }}>Full time lead allocation</span>
                   </span>
-                  <button type="button" onClick={v.closeFt} title="Close (Esc)" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", cursor: "pointer", color: "var(--crm-ink)" }} className={DH.h8}>
+                  <button type="button" onClick={v.closeFt} title="Close (Esc)" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", cursor: "pointer", color: "var(--crm-ink)" }} className={DH.h8}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M18 6 6 18M6 6l12 12">
                       </path>
@@ -1593,7 +1593,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     <div style={{ display: "flex", background: "var(--crm-field)", borderRadius: "10px", padding: "3px", gap: "2px" }}>
                       {(v.ftModes).map((o, o_i) => (<Fragment key={o_i}>
                         {!!(o.on) && (<>
-                          <button type="button" onClick={o.pick} style={{ flex: "1", display: "flex", alignItems: "center", justifyContent: "center", gap: "7px", border: "0", height: "34px", borderRadius: "8px", background: "#fff", color: "var(--crm-ink)", font: "inherit", fontSize: "13.5px", fontWeight: "650", boxShadow: "0 1px 2px rgba(42,22,12,.12)", cursor: "pointer" }}><span style={{ width: "7px", height: "7px", borderRadius: "50%", background: o.bg }}>
+                          <button type="button" onClick={o.pick} style={{ flex: "1", display: "flex", alignItems: "center", justifyContent: "center", gap: "7px", border: "0", height: "34px", borderRadius: "8px", background: "var(--crm-card)", color: "var(--crm-ink)", font: "inherit", fontSize: "13.5px", fontWeight: "650", boxShadow: "0 1px 2px rgba(42,22,12,.12)", cursor: "pointer" }}><span style={{ width: "7px", height: "7px", borderRadius: "50%", background: o.bg }}>
                             </span>{o.label}</button>
                         </>)}
                         {!!(o.off) && (<>
@@ -1650,14 +1650,14 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     </span>
                   </label>
                   <div style={{ display: "flex", gap: "10px" }}>
-                    <button type="button" onClick={v.closeFt} style={{ flex: "0 0 auto", height: "40px", padding: "0 20px", borderRadius: "20px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }} className={DH.h8}>Cancel</button>
-                    <button type="button" onClick={v.ftSaveOrApply} style={{ flex: "1", height: "40px", borderRadius: "20px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "14px", fontWeight: "650", color: "#fff", cursor: "pointer" }} className={DH.h26}>Save</button>
+                    <button type="button" onClick={v.closeFt} style={{ flex: "0 0 auto", height: "40px", padding: "0 20px", borderRadius: "20px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }} className={DH.h8}>Cancel</button>
+                    <button type="button" onClick={v.ftSaveOrApply} style={{ flex: "1", height: "40px", borderRadius: "20px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }} className={DH.h26}>Save</button>
                   </div>
                 </div>
               </aside>
             </>)}
             {!!(v.sendOpen) && (<>
-              <aside className={DX.slideIn} style={{ flex: `0 0 ${v.sheetW}px`, width: `${v.sheetW}px`, position: "relative", boxSizing: "border-box", background: "#fff", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
+              <aside data-desk-side="" className={DX.slideIn} style={{ flex: `0 0 ${v.sheetW}px`, width: `${v.sheetW}px`, position: "relative", boxSizing: "border-box", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
                 <div onPointerDown={v.dragSheet} onDoubleClick={v.resetSheet} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: "0", bottom: "0", width: "9px", zIndex: "6", cursor: "col-resize", touchAction: "none" }} className={DH.h23}>
                 </div>
                 <div style={{ flex: "0 0 60px", height: "60px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "10px", padding: "0 12px 0 20px", borderBottom: "1px solid var(--crm-rule)" }}>
@@ -1665,7 +1665,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     <strong style={{ fontSize: "15px", fontWeight: "650" }}>Send {v.sendName} to</strong>
                     <span style={{ fontSize: "12.5px", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.sendMeta}</span>
                   </span>
-                  <button type="button" onClick={v.closeSend} title="Close (Esc)" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", cursor: "pointer", color: "var(--crm-ink)" }} className={DH.h8}>
+                  <button type="button" onClick={v.closeSend} title="Close (Esc)" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", cursor: "pointer", color: "var(--crm-ink)" }} className={DH.h8}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M18 6 6 18M6 6l12 12">
                       </path>
@@ -1677,7 +1677,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "14px 20px 6px", fontSize: "11px", fontWeight: "700", letterSpacing: ".1em", color: "var(--crm-muted)" }}><span style={{ width: "8px", height: "8px", borderRadius: "50%", background: g.color }}>
                       </span>{g.label}</div>
                     {(g.people).map((m, m_i) => (<Fragment key={m_i}>
-                      <button type="button" onClick={m.pick} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "10px 20px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "#fff", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
+                      <button type="button" onClick={m.pick} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "10px 20px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "var(--crm-card)", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
                         <span style={{ flex: "0 0 34px", width: "34px", height: "34px", borderRadius: "50%", background: m.bg, color: m.fg, fontSize: "11.5px", fontWeight: "650", display: "grid", placeItems: "center" }}>{m.ini}</span>
                         <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "1px" }}>
                           <strong style={{ fontSize: "14px", fontWeight: "650" }}>{m.name}</strong>
@@ -1691,7 +1691,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
               </aside>
             </>)}
             {!!(v.awOpen) && (<>
-              <aside className={DX.slideIn} style={{ flex: `0 0 ${v.sheetW}px`, width: `${v.sheetW}px`, position: "relative", boxSizing: "border-box", background: "#fff", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
+              <aside data-desk-side="" className={DX.slideIn} style={{ flex: `0 0 ${v.sheetW}px`, width: `${v.sheetW}px`, position: "relative", boxSizing: "border-box", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
                 <div onPointerDown={v.dragSheet} onDoubleClick={v.resetSheet} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: "0", bottom: "0", width: "9px", zIndex: "6", cursor: "col-resize", touchAction: "none" }} className={DH.h23}>
                 </div>
                 <div style={{ flex: "0 0 60px", height: "60px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "10px", padding: "0 12px 0 16px", borderBottom: "1px solid var(--crm-rule)" }}>
@@ -1701,7 +1701,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     <span style={{ fontSize: "12.5px", color: "var(--crm-brown)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.aw.ad}</span>
                   </span>
                   <span style={{ position: "relative", flex: "0 0 auto" }}>
-                    <button type="button" onClick={v.awMenuToggle} title="More" style={{ width: "34px", height: "34px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", boxSizing: "border-box", cursor: "pointer" }} className={DH.h8}>
+                    <button type="button" onClick={v.awMenuToggle} title="More" style={{ width: "34px", height: "34px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", boxSizing: "border-box", cursor: "pointer" }} className={DH.h8}>
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="var(--crm-ink)">
                         <circle cx="12" cy="5" r="1.8">
                         </circle>
@@ -1714,7 +1714,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     {!!(v.awMenu) && (<>
                       <div onClick={v.awMenuToggle} style={{ position: "fixed", inset: "-2000px", zIndex: "7" }}>
                       </div>
-                      <div style={{ position: "absolute", top: "40px", right: "0", zIndex: "8", minWidth: "250px", padding: "8px", background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "18px", boxShadow: "0 10px 30px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <div style={{ position: "absolute", top: "40px", right: "0", zIndex: "8", minWidth: "250px", padding: "8px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "18px", boxShadow: "0 10px 30px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "4px" }}>
                         <button type="button" onClick={v.awAssign} style={{ display: "flex", alignItems: "center", gap: "14px", padding: "8px 10px", border: "0", borderRadius: "14px", background: "transparent", font: "inherit", fontSize: "16px", fontWeight: "700", color: "var(--crm-ink)", cursor: "pointer", textAlign: "left", whiteSpace: "nowrap" }} className={DH.h8}><span style={{ flex: "0 0 40px", width: "40px", height: "40px", borderRadius: "10px", background: "var(--crm-tint-cold)", display: "grid", placeItems: "center" }}>
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--crm-ink-soft)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M17 4l3 3-3 3M4 7h16M7 20l-3-3 3-3M20 17H4">
@@ -1752,18 +1752,18 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                       </div>
                     </>)}
                   </span>
-                  <button type="button" onClick={v.closeAw} title="Close (Esc)" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", cursor: "pointer", color: "var(--crm-ink)" }} className={DH.h8}>
+                  <button type="button" onClick={v.closeAw} title="Close (Esc)" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", cursor: "pointer", color: "var(--crm-ink)" }} className={DH.h8}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M18 6 6 18M6 6l12 12">
                       </path>
                     </svg>
                   </button>
                 </div>
-                <p style={{ flex: "0 0 auto", margin: "0", padding: "8px 20px", fontSize: "12px", color: "var(--crm-muted)", background: "#fff" }}>{v.aw.owner}</p>
+                <p style={{ flex: "0 0 auto", margin: "0", padding: "8px 20px", fontSize: "12px", color: "var(--crm-muted)", background: "var(--crm-card)" }}>{v.aw.owner}</p>
                 <div style={{ flex: "1", minHeight: "0", overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px", padding: "20px 24px 104px", backgroundColor: "var(--crm-field)" }}>
                   <span style={{ alignSelf: "center", padding: "0 0 6px", font: "500 11px Inter, sans-serif", letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--crm-faint)" }}>{v.aw.time}</span>
                   {!!(v.aw.inn) && (<>
-                    <div style={{ alignSelf: "flex-start", maxWidth: "80%", padding: "10px 13px", boxSizing: "border-box", borderRadius: "16px 16px 16px 4px", boxShadow: "rgba(42,22,12,.08) 0 1px 1px", background: "#fff", color: "var(--crm-ink)" }}>
+                    <div style={{ alignSelf: "flex-start", maxWidth: "80%", padding: "10px 13px", boxSizing: "border-box", borderRadius: "16px 16px 16px 4px", boxShadow: "rgba(42,22,12,.08) 0 1px 1px", background: "var(--crm-card)", color: "var(--crm-ink)" }}>
                       <p style={{ margin: "0", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: "14px", lineHeight: "1.45" }}>{v.aw.msg}</p>
                       <span style={{ display: "flex", justifyContent: "flex-end", marginTop: "4px", fontSize: "11px", color: "var(--crm-muted)" }}>{v.aw.clock}</span>
                     </div>
@@ -1784,7 +1784,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                       </svg>{v.aw.remindLog}</span>
                   </>)}
                 </div>
-                <div style={{ flex: "0 0 auto", background: "#fff", padding: "12px 16px", borderTop: "1px solid var(--crm-rule)", display: "flex", alignItems: "center", gap: "6px" }}>
+                <div style={{ flex: "0 0 auto", background: "var(--crm-card)", padding: "12px 16px", borderTop: "1px solid var(--crm-rule)", display: "flex", alignItems: "center", gap: "6px" }}>
                   <span title="Send a file" style={{ flex: "0 0 auto", width: "44px", height: "44px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", display: "grid", placeItems: "center", color: "var(--crm-muted)" }}>
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M12 5v14M5 12h14">
@@ -1806,7 +1806,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                       </path>
                     </svg>
                   </span>
-                  <span title="Voice note" style={{ flex: "0 0 auto", width: "44px", height: "44px", borderRadius: "50%", background: "var(--crm-rust)", color: "#fff", display: "grid", placeItems: "center" }}>
+                  <span title="Voice note" style={{ flex: "0 0 auto", width: "44px", height: "44px", borderRadius: "50%", background: "var(--crm-rust)", color: "var(--crm-on)", display: "grid", placeItems: "center" }}>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm7 9a7 7 0 0 1-14 0m7 7v3">
                       </path>
@@ -1817,7 +1817,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
             </>)}
           </>)}
           {!!(v.isWide) && (<>
-            <div style={{ flex: "0 0 380px", boxSizing: "border-box", borderRight: "1px solid var(--crm-rule)", padding: "8px 16px", display: "flex", flexDirection: "column", overflow: "auto", background: "#fff" }}>
+            <div style={{ flex: "0 0 380px", boxSizing: "border-box", borderRight: "1px solid var(--crm-rule)", padding: "8px 16px", display: "flex", flexDirection: "column", overflow: "auto", background: "var(--crm-card)" }}>
               {(v.listCards).map((c, c_i) => (<Fragment key={c_i}>
                 <button type="button" onClick={c.pick} style={{ display: "flex", alignItems: "center", gap: "14px", padding: "12px 10px", border: "0", borderBottom: "1px solid var(--crm-field)", borderRadius: "0", background: c.rowBg, font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
                   <span style={{ flex: "0 0 44px", width: "44px", height: "44px", borderRadius: "50%", background: c.bg, display: "grid", placeItems: "center" }}>
@@ -1839,7 +1839,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
             </div>
           </>)}
           {!!(v.isCenter) && (<>
-            <div style={{ flex: "1", minWidth: "0", overflow: "auto", padding: "32px 40px", display: "flex", justifyContent: "center", background: "#fff" }}>
+            <div style={{ flex: "1", minWidth: "0", overflow: "auto", padding: "32px 40px", display: "flex", justifyContent: "center", background: "var(--crm-card)" }}>
               <div style={{ width: "100%", maxWidth: "1080px", display: "flex", flexDirection: "column" }}>
                 {(v.listCards).map((c, c_i) => (<Fragment key={c_i}>
                   <button type="button" onClick={c.pick} style={{ display: "flex", alignItems: "center", gap: "22px", padding: "22px 8px", border: "0", borderBottom: "1px solid var(--crm-field)", borderRadius: "0", background: c.rowBg, font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
@@ -1897,36 +1897,36 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "-6px" }}>
                       <span style={{ flex: "1", fontSize: "13px", color: "var(--crm-muted)" }}>Changes are sent to Meta when you save. They can take a few minutes to show.</span>
                       {!!(v.chDirtyNow) && (<>
-                        <button type="button" onClick={v.chDiscard} style={{ height: "36px", padding: "0 14px", borderRadius: "18px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Discard</button>
+                        <button type="button" onClick={v.chDiscard} style={{ height: "36px", padding: "0 14px", borderRadius: "18px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Discard</button>
                       </>)}
-                      <button type="button" onClick={v.chSave} style={{ height: "36px", padding: "0 20px", borderRadius: "18px", border: "0", background: v.chSaveBg, font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "#fff", cursor: "pointer" }}>Save to Meta</button>
+                      <button type="button" onClick={v.chSave} style={{ height: "36px", padding: "0 20px", borderRadius: "18px", border: "0", background: v.chSaveBg, font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }}>Save to Meta</button>
                     </div>
                   </>)}
                   {!!(v.chConn) && (<>
                     <DeskChannels4a v={v} />
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "12px" }}>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "16px 18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff" }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "16px 18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)" }}>
                         <div style={{ display: "flex", alignItems: "center" }}>
                           <strong style={{ flex: "1", fontSize: "14px", fontWeight: "650" }}>API access</strong>
-                          <button type="button" onClick={v.chRefresh} style={{ height: "30px", padding: "0 12px", borderRadius: "15px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap" }}>Refresh</button>
+                          <button type="button" onClick={v.chRefresh} style={{ height: "30px", padding: "0 12px", borderRadius: "15px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap" }}>Refresh</button>
                         </div>
                         <span style={{ fontSize: "12.5px", color: "var(--crm-muted)" }}>{v.chTokenLine}</span>
                         <span style={{ fontSize: "12px", color: "var(--crm-faint)", fontFamily: "ui-monospace, monospace" }}>{v.chTokenMask}</span>
                       </div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "16px 18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff" }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "16px 18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)" }}>
                         <div style={{ display: "flex", alignItems: "center" }}>
                           <strong style={{ flex: "1", fontSize: "14px", fontWeight: "650" }}>Webhook</strong>
-                          <button type="button" onClick={v.chTestHook} style={{ height: "30px", padding: "0 12px", borderRadius: "15px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap" }}>Send test</button>
+                          <button type="button" onClick={v.chTestHook} style={{ height: "30px", padding: "0 12px", borderRadius: "15px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap" }}>Send test</button>
                         </div>
                         <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12.5px", color: v.chHookC, fontWeight: "650" }}><span style={{ width: "7px", height: "7px", borderRadius: "50%", background: v.chHookC }}>
                           </span>{v.chHookLine}</span>
                         <span style={{ fontSize: "12px", color: "var(--crm-faint)", fontFamily: "ui-monospace, monospace" }}>{v.chHookUrl}</span>
                       </div>
                     </div>
-                    <div style={{ display: "flex", flexDirection: "column", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff" }}>
+                    <div style={{ display: "flex", flexDirection: "column", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "14px 18px", borderBottom: "1px solid var(--crm-field)" }}>
                         <strong style={{ flex: "1", fontSize: "14px", fontWeight: "650" }}>What the CRM may do on Meta</strong>
-                        <button type="button" onClick={v.chReconnect} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-rust)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }}>Reconnect</button>
+                        <button type="button" onClick={v.chReconnect} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-rust)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }}>Reconnect</button>
                       </div>
                       {(v.chPerms).map((p, p_i) => (<Fragment key={p_i}>
                         <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "11px 18px", borderTop: "1px solid var(--crm-field)" }}>
@@ -1941,7 +1941,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   </>)}
                   {!!(v.chPage) && (<>
                     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 1fr)", gap: "16px", alignItems: "start" }}>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff" }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)" }}>
                         <strong style={{ fontSize: "14px", fontWeight: "650" }}>Page details</strong>
                         {(v.chPageF).map((f, f_i) => (<Fragment key={f_i}>
                           <label style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -1950,10 +1950,10 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                               <span style={{ color: f.cc, fontVariantNumeric: "tabular-nums" }}>{f.count}</span>
                             </span>
                             {!!(f.short) && (<>
-                              <input type="text" value={f.val} onChange={f.set} readOnly={f.ro} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0" }} />
+                              <input type="text" value={f.val} onChange={f.set} readOnly={f.ro} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0" }} />
                             </>)}
                             {!!(f.long) && (<>
-                              <textarea value={f.val} onChange={f.set} readOnly={f.ro} style={{ boxSizing: "border-box", padding: "10px 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", lineHeight: "1.45", color: "var(--crm-ink)", outline: "none", width: "100%", minHeight: "84px", resize: "vertical" }}>
+                              <textarea value={f.val} onChange={f.set} readOnly={f.ro} style={{ boxSizing: "border-box", padding: "10px 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", lineHeight: "1.45", color: "var(--crm-ink)", outline: "none", width: "100%", minHeight: "84px", resize: "vertical" }}>
                               </textarea>
                             </>)}
                           </label>
@@ -1964,21 +1964,21 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                             </svg></a></span>
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                        <div style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff" }}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)" }}>
                           <strong style={{ fontSize: "14px", fontWeight: "650" }}>Profile picture and cover</strong>
-                          <div style={{ position: "relative", height: "120px", borderRadius: "10px", background: "repeating-linear-gradient(45deg, var(--crm-field) 0 10px, var(--crm-cream-nav) 10px 20px)", display: "grid", placeItems: "center", fontSize: "12px", color: "var(--crm-muted)" }}>Cover photo · 1640 × 624<span style={{ position: "absolute", left: "14px", bottom: "-22px", width: "64px", height: "64px", borderRadius: "50%", border: "3px solid #fff", background: "var(--crm-tint-attention)", color: "var(--crm-rust)", fontSize: "18px", fontWeight: "700", display: "grid", placeItems: "center" }}>{v.chPageIni}</span></div>
+                          <div style={{ position: "relative", height: "120px", borderRadius: "10px", background: "repeating-linear-gradient(45deg, var(--crm-field) 0 10px, var(--crm-cream-nav) 10px 20px)", display: "grid", placeItems: "center", fontSize: "12px", color: "var(--crm-muted)" }}>Cover photo · 1640 × 624<span style={{ position: "absolute", left: "14px", bottom: "-22px", width: "64px", height: "64px", borderRadius: "50%", border: "3px solid var(--crm-card)", background: "var(--crm-tint-attention)", color: "var(--crm-rust)", fontSize: "18px", fontWeight: "700", display: "grid", placeItems: "center" }}>{v.chPageIni}</span></div>
                           <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", paddingTop: "6px" }}>
-                            <button type="button" onClick={v.chOpenPage} style={{ height: "32px", padding: "0 12px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Change picture</button>
-                            <button type="button" onClick={v.chOpenPage} style={{ height: "32px", padding: "0 12px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Change cover</button>
+                            <button type="button" onClick={v.chOpenPage} style={{ height: "32px", padding: "0 12px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Change picture</button>
+                            <button type="button" onClick={v.chOpenPage} style={{ height: "32px", padding: "0 12px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Change cover</button>
                           </div>
                         </div>
-                        <div style={{ display: "flex", flexDirection: "column", padding: "14px 18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff" }}>
+                        <div style={{ display: "flex", flexDirection: "column", padding: "14px 18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)" }}>
                           <strong style={{ paddingBottom: "6px", fontSize: "14px", fontWeight: "650" }}>Opening hours</strong>
                           {(v.chHours).map((h, h_i) => (<Fragment key={h_i}>
                             <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "6px 0", borderTop: "1px solid var(--crm-field)" }}>
                               <b style={{ flex: "0 0 40px", fontSize: "13px", fontWeight: "650" }}>{h.d}</b>
                               <button type="button" onClick={h.toggle} style={{ position: "relative", flex: "0 0 38px", width: "38px", height: "22px", padding: "0", border: "0", borderRadius: "11px", background: h.trk, cursor: "pointer" }}>
-                                <span style={{ position: "absolute", top: "2px", left: h.knob, width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgba(0,0,0,.2)" }}>
+                                <span style={{ position: "absolute", top: "2px", left: h.knob, width: "18px", height: "18px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 2px rgba(0,0,0,.2)" }}>
                                 </span>
                               </button>
                               {!!(h.open) && (<>
@@ -1996,16 +1996,16 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   {!!(v.chMsgr) && (<>
                     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 1fr)", gap: "16px", alignItems: "start" }}>
                       <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                        <div style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff" }}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)" }}>
                           <strong style={{ fontSize: "14px", fontWeight: "650" }}>Greeting</strong>
                           <span style={{ marginTop: "-6px", fontSize: "12.5px", color: "var(--crm-muted)" }}>{v.chGreetHint}</span>
                           <label style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                             <span style={{ alignSelf: "flex-end", fontSize: "12px", color: v.chGreet.cc }}>{v.chGreet.count}</span>
-                            <textarea value={v.chGreet.val} onChange={v.chGreet.set} readOnly={v.chGreet.ro} style={{ boxSizing: "border-box", padding: "10px 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", lineHeight: "1.45", color: "var(--crm-ink)", outline: "none", width: "100%", minHeight: "84px", resize: "vertical" }}>
+                            <textarea value={v.chGreet.val} onChange={v.chGreet.set} readOnly={v.chGreet.ro} style={{ boxSizing: "border-box", padding: "10px 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", lineHeight: "1.45", color: "var(--crm-ink)", outline: "none", width: "100%", minHeight: "84px", resize: "vertical" }}>
                             </textarea>
                           </label>
                         </div>
-                        <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff" }}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)" }}>
                           <div style={{ display: "flex", alignItems: "baseline" }}>
                             <strong style={{ flex: "1", fontSize: "14px", fontWeight: "650" }}>Ice breakers</strong>
                             <span style={{ fontSize: "12px", color: "var(--crm-muted)" }}>{v.chIceN}</span>
@@ -2014,7 +2014,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           {(v.chIce).map((q, q_i) => (<Fragment key={q_i}>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                               <span style={{ flex: "0 0 20px", fontSize: "12px", color: "var(--crm-faint)", textAlign: "right" }}>{q.n}</span>
-                              <input type="text" value={q.q} onChange={q.set} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0" }} />
+                              <input type="text" value={q.q} onChange={q.set} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0" }} />
                               <button type="button" onClick={q.remove} title="Remove" style={{ flex: "0 0 28px", width: "28px", height: "28px", padding: "0", border: "0", borderRadius: "50%", background: "transparent", color: "var(--crm-faint)", cursor: "pointer" }}>×</button>
                             </div>
                           </Fragment>))}
@@ -2022,12 +2022,12 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                             <button type="button" onClick={v.chIceAdd} style={{ alignSelf: "flex-start", marginLeft: "28px", border: "0", background: "transparent", padding: "4px 0", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }}>+ Add question</button>
                           </>)}
                         </div>
-                        <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff" }}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "18px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)" }}>
                           <strong style={{ fontSize: "14px", fontWeight: "650" }}>Menu</strong>
                           <span style={{ marginTop: "-4px", fontSize: "12.5px", color: "var(--crm-muted)" }}>Always there next to the message box</span>
                           {(v.chMenu).map((m, m_i) => (<Fragment key={m_i}>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                              <input type="text" value={m.l} onChange={m.set} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0" }} />
+                              <input type="text" value={m.l} onChange={m.set} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0" }} />
                               <span style={{ flex: "0 0 auto", height: "28px", display: "inline-flex", alignItems: "center", padding: "0 10px", borderRadius: "14px", background: "var(--crm-field)", fontSize: "12px", fontWeight: "650", color: "var(--crm-muted)" }}>{m.t}</span>
                               <button type="button" onClick={m.remove} title="Remove" style={{ flex: "0 0 28px", width: "28px", height: "28px", padding: "0", border: "0", borderRadius: "50%", background: "transparent", color: "var(--crm-faint)", cursor: "pointer" }}>×</button>
                             </div>
@@ -2041,21 +2041,21 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           <span style={{ width: "52px", height: "52px", borderRadius: "50%", background: "var(--crm-tint-attention)", color: "var(--crm-rust)", fontWeight: "700", display: "grid", placeItems: "center" }}>{v.chPageIni}</span>
                           <strong style={{ fontSize: "14px" }}>{v.chPageName}</strong>
                         </div>
-                        <div style={{ alignSelf: "flex-start", maxWidth: "90%", padding: "10px 12px", borderRadius: "16px", background: "#fff", fontSize: "13px", lineHeight: "1.4", color: "var(--crm-black)" }}>{v.chGreet.val}</div>
+                        <div style={{ alignSelf: "flex-start", maxWidth: "90%", padding: "10px 12px", borderRadius: "16px", background: "var(--crm-card)", fontSize: "13px", lineHeight: "1.4", color: "var(--crm-black)" }}>{v.chGreet.val}</div>
                         <div style={{ display: "flex", flexDirection: "column", gap: "6px", alignItems: "flex-end" }}>
                           {(v.chIce).map((q, q_i) => (<Fragment key={q_i}>
-                            <span style={{ padding: "8px 12px", borderRadius: "16px", border: "1px solid var(--crm-messenger)", color: "var(--crm-messenger)", background: "#fff", fontSize: "12.5px", fontWeight: "600" }}>{q.q}</span>
+                            <span style={{ padding: "8px 12px", borderRadius: "16px", border: "1px solid var(--crm-messenger)", color: "var(--crm-messenger)", background: "var(--crm-card)", fontSize: "12.5px", fontWeight: "600" }}>{q.q}</span>
                           </Fragment>))}
                         </div>
                       </div>
                     </div>
                   </>)}
                   {!!(v.chWa) && (<>
-                    <div style={{ display: "grid", gridTemplateColumns: "230px minmax(0, 1fr)", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff", minHeight: "560px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "230px minmax(0, 1fr)", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)", minHeight: "560px" }}>
                       <div style={{ display: "flex", flexDirection: "column", borderRight: "1px solid var(--crm-rule)" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "14px 14px 10px" }}>
                           <strong style={{ flex: "1", fontSize: "13px", fontWeight: "650" }}>Phone numbers · {v.waCount}</strong>
-                          <button type="button" onClick={v.waAdd} title="Add a number" style={{ width: "28px", height: "28px", padding: "0", borderRadius: "50%", border: "1px dashed var(--crm-faint-2)", background: "#fff", color: "var(--crm-rust)", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                          <button type="button" onClick={v.waAdd} title="Add a number" style={{ width: "28px", height: "28px", padding: "0", borderRadius: "50%", border: "1px dashed var(--crm-faint-2)", background: "var(--crm-card)", color: "var(--crm-rust)", display: "grid", placeItems: "center", cursor: "pointer" }}>
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M12 5v14M5 12h14">
                               </path>
@@ -2069,7 +2069,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                 <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z">
                                 </path>
                               </svg>
-                              <span style={{ position: "absolute", right: "-2px", bottom: "-2px", width: "13px", height: "13px", borderRadius: "50%", background: "var(--crm-whatsapp)", border: "2px solid #fff" }}>
+                              <span style={{ position: "absolute", right: "-2px", bottom: "-2px", width: "13px", height: "13px", borderRadius: "50%", background: "var(--crm-whatsapp)", border: "2px solid var(--crm-card)" }}>
                               </span>
                             </span>
                             <span style={{ display: "flex", flexDirection: "column", gap: "1px", minWidth: "0" }}>
@@ -2111,7 +2111,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                   <strong style={{ fontSize: "13.5px", fontWeight: "650" }}>Profile picture</strong>
                                   <span style={{ fontSize: "12.5px", color: "var(--crm-muted)", textWrap: "pretty" }}>Shown on your business profile</span>
                                 </span>
-                                <button type="button" onClick={v.chOpenWaManager} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", alignSelf: "flex-start" }}>Choose file</button>
+                                <button type="button" onClick={v.chOpenWaManager} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", alignSelf: "flex-start" }}>Choose file</button>
                               </div>
                               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                                 <span style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
@@ -2119,14 +2119,14 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                 </span>
                                 {!!(v.waDn.notEditing) && (<>
                                   <span style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13.5px" }}>{v.wn.disp}<span style={{ height: "20px", display: "inline-flex", alignItems: "center", padding: "0 8px", borderRadius: "10px", background: v.waDn.bg, color: v.waDn.fg, fontSize: "11.5px", fontWeight: "700" }}>{v.waDn.st}</span></span>
-                                  <button type="button" onClick={v.waDn.edit} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", alignSelf: "flex-start" }}>Edit</button>
+                                  <button type="button" onClick={v.waDn.edit} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", alignSelf: "flex-start" }}>Edit</button>
                                 </>)}
                                 {!!(v.waDn.editing) && (<>
-                                  <input type="text" value={v.waDn.draft} onChange={v.waDn.setDraft} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0" }} />
+                                  <input type="text" value={v.waDn.draft} onChange={v.waDn.setDraft} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0" }} />
                                   <span style={{ fontSize: "12px", color: "var(--crm-muted)" }}>Meta reviews every new display name. It must match your business.</span>
                                   <span style={{ display: "flex", gap: "8px" }}>
-                                    <button type="button" onClick={v.waDn.cancel} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap" }}>Cancel</button>
-                                    <button type="button" onClick={v.waDn.submit} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", font: "inherit", fontSize: "12.5px", fontWeight: "650", cursor: "pointer", whiteSpace: "nowrap", border: "0", background: "var(--crm-rust)", color: "#fff" }}>Submit for review</button>
+                                    <button type="button" onClick={v.waDn.cancel} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap" }}>Cancel</button>
+                                    <button type="button" onClick={v.waDn.submit} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", font: "inherit", fontSize: "12.5px", fontWeight: "650", cursor: "pointer", whiteSpace: "nowrap", border: "0", background: "var(--crm-rust)", color: "var(--crm-on)" }}>Submit for review</button>
                                   </span>
                                 </>)}
                               </div>
@@ -2136,7 +2136,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                   <span style={{ fontSize: "12.5px", color: "var(--crm-muted)", textWrap: "pretty" }}>A way for customers to reach you without your phone number. Your number still shows on the profile.</span>
                                 </span>
                                 {!!(v.waUserNone) && (<>
-                                  <button type="button" onClick={v.waUserCreate} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", alignSelf: "flex-start" }}>Create</button>
+                                  <button type="button" onClick={v.waUserCreate} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", alignSelf: "flex-start" }}>Create</button>
                                 </>)}
                                 {!!(v.waUserHas) && (<>
                                   <span style={{ fontSize: "13.5px", fontWeight: "650" }}>{v.waUser}</span>
@@ -2148,7 +2148,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                   <span style={{ fontSize: "12.5px", color: "var(--crm-muted)", textWrap: "pretty" }}>A blue tick next to your name. It means WhatsApp has confirmed the account belongs to a real, well-known brand.</span>
                                 </span>
                                 {!!(v.waObaNone) && (<>
-                                  <button type="button" onClick={v.waObaReq} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", alignSelf: "flex-start" }}>Submit request</button>
+                                  <button type="button" onClick={v.waObaReq} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", alignSelf: "flex-start" }}>Submit request</button>
                                 </>)}
                                 {!!(v.waObaHas) && (<>
                                   <span style={{ fontSize: "13px", color: "var(--crm-brown)", fontWeight: "650" }}>{v.waOba}</span>
@@ -2162,7 +2162,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                 <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                                   <span style={{ fontSize: "12.5px", fontWeight: "650" }}>Category</span>
                                   <span style={{ position: "relative" }}>
-                                    <button type="button" onClick={v.waCatToggle} style={{ display: "flex", alignItems: "center", height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0", cursor: "pointer", textAlign: "left" }}>
+                                    <button type="button" onClick={v.waCatToggle} style={{ display: "flex", alignItems: "center", height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0", cursor: "pointer", textAlign: "left" }}>
                                       <span style={{ flex: "1" }}>{v.wn.cat}</span>
                                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--crm-muted)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                         <path d="m6 9 6 6 6-6">
@@ -2172,7 +2172,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                     {!!(v.waCatOpen) && (<>
                                       <div onClick={v.waCatToggle} style={{ position: "fixed", inset: "-2000px", zIndex: "7" }}>
                                       </div>
-                                      <div style={{ position: "absolute", top: "42px", left: "0", right: "0", zIndex: "8", padding: "6px", background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "12px", boxShadow: "0 10px 28px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "2px" }}>
+                                      <div style={{ position: "absolute", top: "42px", left: "0", right: "0", zIndex: "8", padding: "6px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "12px", boxShadow: "0 10px 28px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "2px" }}>
                                         {(v.waCats).map((o, o_i) => (<Fragment key={o_i}>
                                           <button type="button" onClick={o.pick} style={{ height: "34px", padding: "0 10px", border: "0", borderRadius: "8px", background: o.bg, font: "inherit", fontSize: "13px", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>{o.c}</button>
                                         </Fragment>))}
@@ -2185,10 +2185,10 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                     <span style={{ fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)" }}>{f.label} <span style={{ fontWeight: "500", color: "var(--crm-faint)" }}>· Optional</span></span>
                                     <span style={{ position: "relative", display: "block" }}>
                                       {!!(f.short) && (<>
-                                        <input type="text" value={f.val} onChange={f.set} placeholder={f.ph} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0", paddingRight: "70px" }} />
+                                        <input type="text" value={f.val} onChange={f.set} placeholder={f.ph} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0", paddingRight: "70px" }} />
                                       </>)}
                                       {!!(f.long) && (<>
-                                        <textarea value={f.val} onChange={f.set} style={{ boxSizing: "border-box", padding: "10px 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", lineHeight: "1.45", color: "var(--crm-ink)", outline: "none", width: "100%", minHeight: "76px", resize: "vertical" }}>
+                                        <textarea value={f.val} onChange={f.set} style={{ boxSizing: "border-box", padding: "10px 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", lineHeight: "1.45", color: "var(--crm-ink)", outline: "none", width: "100%", minHeight: "76px", resize: "vertical" }}>
                                         </textarea>
                                       </>)}
                                       <span style={{ position: "absolute", right: "12px", top: "11px", fontSize: "11.5px", color: f.cc, fontVariantNumeric: "tabular-nums" }}>{f.count}</span>
@@ -2200,10 +2200,10 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                     <span style={{ fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)" }}>{f.label} <span style={{ fontWeight: "500", color: "var(--crm-faint)" }}>· Optional</span></span>
                                     <span style={{ position: "relative", display: "block" }}>
                                       {!!(f.short) && (<>
-                                        <input type="text" value={f.val} onChange={f.set} placeholder={f.ph} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0", paddingRight: "70px" }} />
+                                        <input type="text" value={f.val} onChange={f.set} placeholder={f.ph} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0", paddingRight: "70px" }} />
                                       </>)}
                                       {!!(f.long) && (<>
-                                        <textarea value={f.val} onChange={f.set} style={{ boxSizing: "border-box", padding: "10px 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", lineHeight: "1.45", color: "var(--crm-ink)", outline: "none", width: "100%", minHeight: "76px", resize: "vertical" }}>
+                                        <textarea value={f.val} onChange={f.set} style={{ boxSizing: "border-box", padding: "10px 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", lineHeight: "1.45", color: "var(--crm-ink)", outline: "none", width: "100%", minHeight: "76px", resize: "vertical" }}>
                                         </textarea>
                                       </>)}
                                       <span style={{ position: "absolute", right: "12px", top: "11px", fontSize: "11.5px", color: f.cc, fontVariantNumeric: "tabular-nums" }}>{f.count}</span>
@@ -2217,23 +2217,23 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                   <span style={{ fontSize: "12.5px", color: "var(--crm-muted)", textWrap: "pretty" }}>Link your Facebook Page or Instagram to run click-to-WhatsApp ads and keep one inbox.</span>
                                 </span>
                                 <span style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                                  <span style={{ flex: "0 0 26px", width: "26px", height: "26px", borderRadius: "6px", background: "var(--crm-messenger)", color: "#fff", fontSize: "12px", fontWeight: "700", display: "grid", placeItems: "center" }}>f</span>
+                                  <span style={{ flex: "0 0 26px", width: "26px", height: "26px", borderRadius: "6px", background: "var(--crm-messenger)", color: "var(--crm-on)", fontSize: "12px", fontWeight: "700", display: "grid", placeItems: "center" }}>f</span>
                                   <span style={{ flex: "1", fontSize: "13px" }}><b style={{ fontWeight: "650" }}>Facebook</b> · {v.waFb}</span>
                                 </span>
                                 <span style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                                  <span style={{ flex: "0 0 26px", width: "26px", height: "26px", borderRadius: "6px", background: "var(--crm-brand-instagram)", color: "#fff", fontSize: "10px", fontWeight: "700", display: "grid", placeItems: "center" }}>IG</span>
+                                  <span style={{ flex: "0 0 26px", width: "26px", height: "26px", borderRadius: "6px", background: "var(--crm-brand-instagram)", color: "var(--crm-on)", fontSize: "10px", fontWeight: "700", display: "grid", placeItems: "center" }}>IG</span>
                                   <span style={{ flex: "1", fontSize: "13px" }}>
                                     <b style={{ fontWeight: "650" }}>Instagram</b>
                                     {!!(v.waIgHas) && (<> · {v.waIg}</>)}
                                   </span>
                                   {!!(v.waIgNone) && (<>
-                                    <button type="button" onClick={v.waIgLink} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap" }}>Link Instagram</button>
+                                    <button type="button" onClick={v.waIgLink} style={{ height: "32px", padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap" }}>Link Instagram</button>
                                   </>)}
                                 </span>
                               </div>
                             </div>
                             <div style={{ position: "sticky", top: "0", display: "flex", flexDirection: "column", gap: "8px", padding: "14px", borderRadius: "14px", background: "var(--crm-field)" }}>
-                              <div style={{ display: "flex", flexDirection: "column", borderRadius: "12px", background: "#fff", overflow: "hidden" }}>
+                              <div style={{ display: "flex", flexDirection: "column", borderRadius: "12px", background: "var(--crm-card)", overflow: "hidden" }}>
                                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", padding: "18px 14px 14px" }}>
                                   <span style={{ width: "72px", height: "72px", borderRadius: "50%", background: "var(--crm-tint-attention)", color: "var(--crm-rust)", fontSize: "22px", fontWeight: "700", display: "grid", placeItems: "center" }}>{v.waPic ? <img src={v.waPic} alt="" style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }} /> : v.waIni}</span>
                                   <strong style={{ fontSize: "15px", textAlign: "center" }}>{v.wn.disp}</strong>
@@ -2271,7 +2271,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                   </span>
                                 </span>
                                 <button type="button" onClick={x.toggle} style={{ position: "relative", flex: "0 0 38px", width: "38px", height: "22px", padding: "0", border: "0", borderRadius: "11px", background: x.trk, cursor: "pointer" }}>
-                                  <span style={{ position: "absolute", top: "2px", left: x.knob, width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgba(0,0,0,.2)" }}>
+                                  <span style={{ position: "absolute", top: "2px", left: x.knob, width: "18px", height: "18px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 2px rgba(0,0,0,.2)" }}>
                                   </span>
                                 </button>
                               </div>
@@ -2286,12 +2286,12 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                               <span style={{ fontSize: "12.5px", color: "var(--crm-muted)", textWrap: "pretty" }}>Opens a chat with this number. Put it on your website or posts.</span>
                             </span>
                             <span style={{ display: "flex", gap: "8px" }}>
-                              <input type="text" readOnly={true} value={v.waLink} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0", fontFamily: "ui-monospace, monospace" }} />
-                              <button type="button" onClick={v.waCopy} style={{ padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", height: "38px" }}>Copy</button>
+                              <input type="text" readOnly={true} value={v.waLink} style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0", fontFamily: "ui-monospace, monospace" }} />
+                              <button type="button" onClick={v.waCopy} style={{ padding: "0 14px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", height: "38px" }}>Copy</button>
                             </span>
                             <label style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                               <span style={{ fontSize: "12.5px", fontWeight: "650" }}>Pre-filled message</span>
-                              <textarea value={v.waLinkMsg} onChange={v.setWaLinkMsg} style={{ boxSizing: "border-box", padding: "10px 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", lineHeight: "1.45", color: "var(--crm-ink)", outline: "none", width: "100%", minHeight: "76px", resize: "vertical" }}>
+                              <textarea value={v.waLinkMsg} onChange={v.setWaLinkMsg} style={{ boxSizing: "border-box", padding: "10px 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", lineHeight: "1.45", color: "var(--crm-ink)", outline: "none", width: "100%", minHeight: "76px", resize: "vertical" }}>
                               </textarea>
                             </label>
                           </div>
@@ -2307,7 +2307,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                                   </span>
                                 </span>
                                 <button type="button" onClick={x.toggle} style={{ position: "relative", flex: "0 0 38px", width: "38px", height: "22px", padding: "0", border: "0", borderRadius: "11px", background: x.trk, cursor: "pointer" }}>
-                                  <span style={{ position: "absolute", top: "2px", left: x.knob, width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgba(0,0,0,.2)" }}>
+                                  <span style={{ position: "absolute", top: "2px", left: x.knob, width: "18px", height: "18px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 2px rgba(0,0,0,.2)" }}>
                                   </span>
                                 </button>
                               </div>
@@ -2329,19 +2329,19 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     </div>
                   </>)}
                   {!!(v.chTpl) && (<>
-                    <div style={{ display: "flex", flexDirection: "column", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff" }}>
+                    <div style={{ display: "flex", flexDirection: "column", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "14px 18px", borderBottom: "1px solid var(--crm-rule)" }}>
                         <span style={{ flex: "1", display: "flex", flexDirection: "column", gap: "2px" }}>
                           <strong style={{ fontSize: "14px", fontWeight: "650" }}>WhatsApp message templates</strong>
                           <span style={{ fontSize: "12.5px", color: "var(--crm-muted)" }}>Needed to message someone after the 24 h reply window. Meta reviews each one.</span>
                         </span>
-                        <button type="button" onClick={v.chNewToggle} style={{ height: "36px", padding: "0 16px", borderRadius: "18px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "#fff", cursor: "pointer" }}>New template</button>
+                        <button type="button" onClick={v.chNewToggle} style={{ height: "36px", padding: "0 16px", borderRadius: "18px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }}>New template</button>
                       </div>
                       {!!(v.chNewOpen) && (<>
                         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "14px", padding: "16px 18px", background: "var(--crm-cream-nav)", borderBottom: "1px solid var(--crm-rule)" }}>
                           <label style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                             <span style={{ fontSize: "12.5px", color: "var(--crm-muted)" }}>Name</span>
-                            <input type="text" value={v.chNewF.name} onChange={v.chNewF.setName} placeholder="e.g. visit_follow_up" style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0" }} />
+                            <input type="text" value={v.chNewF.name} onChange={v.chNewF.setName} placeholder="e.g. visit_follow_up" style={{ height: "38px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none", width: "100%", minWidth: "0" }} />
                           </label>
                           <div style={{ display: "flex", gap: "14px" }}>
                             <span style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -2363,12 +2363,12 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           </div>
                           <label style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: "6px" }}>
                             <span style={{ fontSize: "12.5px", color: "var(--crm-muted)" }}>{v.chTplHint}</span>
-                            <textarea value={v.chNewF.body} onChange={v.chNewF.setBody} placeholder={v.chTplPh} style={{ boxSizing: "border-box", padding: "10px 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", lineHeight: "1.45", color: "var(--crm-ink)", outline: "none", width: "100%", minHeight: "84px", resize: "vertical" }}>
+                            <textarea value={v.chNewF.body} onChange={v.chNewF.setBody} placeholder={v.chTplPh} style={{ boxSizing: "border-box", padding: "10px 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", lineHeight: "1.45", color: "var(--crm-ink)", outline: "none", width: "100%", minHeight: "84px", resize: "vertical" }}>
                             </textarea>
                           </label>
                           <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-                            <button type="button" onClick={v.chNewToggle} style={{ height: "36px", padding: "0 16px", borderRadius: "18px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
-                            <button type="button" onClick={v.chNewF.submit} style={{ height: "36px", padding: "0 18px", borderRadius: "18px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "#fff", cursor: "pointer" }}>Send for review</button>
+                            <button type="button" onClick={v.chNewToggle} style={{ height: "36px", padding: "0 16px", borderRadius: "18px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
+                            <button type="button" onClick={v.chNewF.submit} style={{ height: "36px", padding: "0 18px", borderRadius: "18px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }}>Send for review</button>
                           </div>
                         </div>
                       </>)}
@@ -2393,7 +2393,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     </div>
                   </>)}
                   {!!(v.chAds) && (<>
-                    <div style={{ display: "flex", flexDirection: "column", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff" }}>
+                    <div style={{ display: "flex", flexDirection: "column", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)" }}>
                       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.6fr) 110px 70px 120px 150px", gap: "12px", padding: "10px 18px", fontSize: "11px", fontWeight: "700", letterSpacing: ".08em", color: "var(--crm-muted)", borderBottom: "1px solid var(--crm-field)" }}>
                         <span>AD</span>
                         <span>SPEND · {v.chMonth}</span>
@@ -2415,7 +2415,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           </span>
                           <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                             <button type="button" onClick={a.toggle} style={{ position: "relative", flex: "0 0 38px", width: "38px", height: "22px", padding: "0", border: "0", borderRadius: "11px", background: a.trk, cursor: "pointer" }}>
-                              <span style={{ position: "absolute", top: "2px", left: a.knob, width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgba(0,0,0,.2)" }}>
+                              <span style={{ position: "absolute", top: "2px", left: a.knob, width: "18px", height: "18px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 2px rgba(0,0,0,.2)" }}>
                               </span>
                             </button>
                             <span style={{ fontSize: "13px", fontWeight: "650", color: a.stC }}>{a.stL}</span>
@@ -2427,21 +2427,21 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   {!!(v.chDlgOpen) && (<>
                     <div onClick={v.chDlgClose} style={{ position: "absolute", inset: "0", zIndex: "20", background: "rgba(42,22,12,.32)" }}>
                     </div>
-                    <div style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", zIndex: "21", width: "440px", maxWidth: "calc(100% - 40px)", display: "flex", flexDirection: "column", gap: "14px", padding: "22px", boxSizing: "border-box", borderRadius: "18px", background: "#fff", boxShadow: "0 20px 50px rgba(42,22,12,.25)" }}>
+                    <div style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", zIndex: "21", width: "440px", maxWidth: "calc(100% - 40px)", display: "flex", flexDirection: "column", gap: "14px", padding: "22px", boxSizing: "border-box", borderRadius: "18px", background: "var(--crm-card)", boxShadow: "0 20px 50px rgba(42,22,12,.25)" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                         <strong style={{ flex: "1", fontSize: "17px", fontWeight: "650" }}>{v.chDlg.title}</strong>
-                        <button type="button" onClick={v.chDlgClose} title="Close" style={{ width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", color: "var(--crm-ink)", cursor: "pointer" }}>×</button>
+                        <button type="button" onClick={v.chDlgClose} title="Close" style={{ width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", color: "var(--crm-ink)", cursor: "pointer" }}>×</button>
                       </div>
                       {!!(v.chDlg.isUnlink) && (<>
                         <span style={{ fontSize: "13.5px", lineHeight: "1.5", color: "var(--crm-muted)", textWrap: "pretty" }}>{v.chDlg.body}</span>
                         <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-                          <button type="button" onClick={v.chDlgClose} style={{ height: "38px", padding: "0 16px", borderRadius: "19px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
-                          <button type="button" onClick={v.chDlg.confirm} style={{ height: "38px", padding: "0 18px", borderRadius: "19px", border: "0", background: "var(--crm-oxblood)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "#fff", cursor: "pointer" }}>Unlink</button>
+                          <button type="button" onClick={v.chDlgClose} style={{ height: "38px", padding: "0 16px", borderRadius: "19px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
+                          <button type="button" onClick={v.chDlg.confirm} style={{ height: "38px", padding: "0 18px", borderRadius: "19px", border: "0", background: "var(--crm-oxblood)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }}>Unlink</button>
                         </div>
                       </>)}
                       {!!(v.chDlg.isLink1) && (<>
                         <span style={{ fontSize: "13.5px", lineHeight: "1.5", color: "var(--crm-muted)", textWrap: "pretty" }}>Sign in with the Facebook account that manages it. Meta asks which ones the CRM may use.</span>
-                        <button type="button" onClick={v.chDlg.next} style={{ height: "44px", borderRadius: "22px", border: "0", background: "var(--crm-messenger)", font: "inherit", fontSize: "14px", fontWeight: "650", color: "#fff", cursor: "pointer" }}>Continue with Facebook</button>
+                        <button type="button" onClick={v.chDlg.next} style={{ height: "44px", borderRadius: "22px", border: "0", background: "var(--crm-messenger)", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }}>Continue with Facebook</button>
                       </>)}
                       {!!(v.chDlg.isLink2) && (<>
                         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -2461,8 +2461,8 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           </Fragment>))}
                         </div>
                         <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-                          <button type="button" onClick={v.chDlgClose} style={{ height: "38px", padding: "0 16px", borderRadius: "19px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
-                          <button type="button" onClick={v.chDlg.confirm} style={{ height: "38px", padding: "0 18px", borderRadius: "19px", border: "0", background: v.chDlg.linkBg, font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "#fff", cursor: "pointer" }}>Link</button>
+                          <button type="button" onClick={v.chDlgClose} style={{ height: "38px", padding: "0 16px", borderRadius: "19px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
+                          <button type="button" onClick={v.chDlg.confirm} style={{ height: "38px", padding: "0 18px", borderRadius: "19px", border: "0", background: v.chDlg.linkBg, font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }}>Link</button>
                         </div>
                       </>)}
                       {!!(v.chDlg.isWa1) && (<>
@@ -2476,7 +2476,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                             </Fragment>))}
                           </span></span>
                         <span style={{ fontSize: "12px", color: "var(--crm-faint)", textWrap: "pretty" }}>The number can't be in use on the WhatsApp app at the same time.</span>
-                        <button type="button" onClick={v.chDlg.next} style={{ height: "42px", borderRadius: "21px", border: "0", background: v.chDlg.nextBg, font: "inherit", fontSize: "14px", fontWeight: "650", color: "#fff", cursor: "pointer" }}>Send code</button>
+                        <button type="button" onClick={v.chDlg.next} style={{ height: "42px", borderRadius: "21px", border: "0", background: v.chDlg.nextBg, font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }}>Send code</button>
                       </>)}
                       {!!(v.chDlg.isWa2) && (<>
                         <span style={{ fontSize: "13px", color: "var(--crm-muted)" }}>{v.chDlg.sentTo}</span>
@@ -2485,7 +2485,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           <button type="button" onClick={v.chDlg.resend} style={{ border: "0", background: "transparent", padding: "0", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }}>Send again</button>
                           <span style={{ flex: "1" }}>
                           </span>
-                          <button type="button" onClick={v.chDlg.confirm} style={{ height: "40px", padding: "0 20px", borderRadius: "20px", border: "0", background: v.chDlg.nextBg, font: "inherit", fontSize: "14px", fontWeight: "650", color: "#fff", cursor: "pointer" }}>Verify and add</button>
+                          <button type="button" onClick={v.chDlg.confirm} style={{ height: "40px", padding: "0 20px", borderRadius: "20px", border: "0", background: v.chDlg.nextBg, font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }}>Verify and add</button>
                         </div>
                       </>)}
                     </div>
@@ -2497,18 +2497,18 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                 <div style={{ flex: "0 0 auto", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", padding: v.apStrip ? "20px 0" : "6px 0 10px" }}>
                   <span style={{ position: "relative" }}>
                     <button type="button" onClick={v.apStToggle} style={{ display: "inline-flex", alignItems: "center", gap: "7px", height: "34px", padding: "0 12px", boxSizing: "border-box", borderRadius: "8px", border: "0", background: "var(--crm-field)", font: "500 13.5px Inter, sans-serif", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap" }} className="crm4a-outline"><span style={{ width: "7px", height: "7px", borderRadius: "50%", background: v.apStCur.dot }}></span>{v.apStCur.label}<span style={{ color: "var(--crm-faint)" }}>{v.apStCur.n}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"></path></svg></button>
-                    {!!(v.apStOpen) && (<><div onClick={v.apStToggle} style={{ position: "fixed", inset: "-2000px", zIndex: "7" }}></div><div style={{ position: "absolute", top: "42px", zIndex: "8", minWidth: "200px", padding: "6px", boxSizing: "border-box", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", left: "0" }}>{(v.apStOpts).map((o, o_i) => (<button key={o_i} type="button" onClick={o.pick} style={{ display: "flex", alignItems: "center", gap: "10px", height: "34px", padding: "0 10px", border: "0", borderRadius: "7px", background: o.bg, font: "500 13px Inter, sans-serif", color: "var(--crm-ink)", cursor: "pointer", textAlign: "left" }}><span style={{ width: "8px", height: "8px", borderRadius: "50%", background: o.dot }}></span><span style={{ flex: "1" }}>{o.label}</span><span style={{ color: "var(--crm-faint)" }}>{o.n}</span></button>))}</div></>)}
+                    {!!(v.apStOpen) && (<><div onClick={v.apStToggle} style={{ position: "fixed", inset: "-2000px", zIndex: "7" }}></div><div style={{ position: "absolute", top: "42px", zIndex: "8", minWidth: "200px", padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", left: "0" }}>{(v.apStOpts).map((o, o_i) => (<button key={o_i} type="button" onClick={o.pick} style={{ display: "flex", alignItems: "center", gap: "10px", height: "34px", padding: "0 10px", border: "0", borderRadius: "7px", background: o.bg, font: "500 13px Inter, sans-serif", color: "var(--crm-ink)", cursor: "pointer", textAlign: "left" }}><span style={{ width: "8px", height: "8px", borderRadius: "50%", background: o.dot }}></span><span style={{ flex: "1" }}>{o.label}</span><span style={{ color: "var(--crm-faint)" }}>{o.n}</span></button>))}</div></>)}
                   </span>
                   <span style={{ position: "relative" }}>
                     <button type="button" onClick={v.apSrcToggle} style={{ display: "inline-flex", alignItems: "center", gap: "7px", height: "34px", padding: "0 12px", boxSizing: "border-box", borderRadius: "8px", border: "0", background: "var(--crm-field)", font: "500 13.5px Inter, sans-serif", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap" }} className="crm4a-outline">{v.apSrcCur.label}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"></path></svg></button>
-                    {!!(v.apSrcOpen) && (<><div onClick={v.apSrcToggle} style={{ position: "fixed", inset: "-2000px", zIndex: "7" }}></div><div style={{ position: "absolute", top: "42px", zIndex: "8", minWidth: "200px", padding: "6px", boxSizing: "border-box", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", left: "0" }}>{(v.apSrcOpts).map((o, o_i) => (<button key={o_i} type="button" onClick={o.pick} style={{ display: "flex", alignItems: "center", flex: "none", whiteSpace: "nowrap", height: "34px", padding: "0 10px", paddingLeft: o.pad, border: "0", borderRadius: "7px", background: o.bg, font: "500 13px Inter, sans-serif", fontWeight: o.w, color: "var(--crm-ink)", cursor: "pointer", textAlign: "left" }}>{o.label}</button>))}</div></>)}
+                    {!!(v.apSrcOpen) && (<><div onClick={v.apSrcToggle} style={{ position: "fixed", inset: "-2000px", zIndex: "7" }}></div><div style={{ position: "absolute", top: "42px", zIndex: "8", minWidth: "200px", padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", left: "0" }}>{(v.apSrcOpts).map((o, o_i) => (<button key={o_i} type="button" onClick={o.pick} style={{ display: "flex", alignItems: "center", flex: "none", whiteSpace: "nowrap", height: "34px", padding: "0 10px", paddingLeft: o.pad, border: "0", borderRadius: "7px", background: o.bg, font: "500 13px Inter, sans-serif", fontWeight: o.w, color: "var(--crm-ink)", cursor: "pointer", textAlign: "left" }}>{o.label}</button>))}</div></>)}
                   </span>
                   {!(v.apInIns) && (<span style={{ position: "relative" }}>
                     <button type="button" onClick={v.dpOpen} style={{ display: "inline-flex", alignItems: "center", gap: "7px", height: "34px", padding: "0 12px", boxSizing: "border-box", borderRadius: "8px", border: "0", background: "var(--crm-field)", font: "500 13.5px Inter, sans-serif", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap" }} className="crm4a-outline">{v.apRangeLabel}{!!(v.apCmpOn) && (<span style={{ color: "var(--crm-rust)" }}>{v.apCmpLabel}</span>)}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"></path></svg></button>
                     {!!(v.dp.open) && (<>
                       <div onClick={v.dpCancel} style={{ position: "fixed", inset: "-2000px", zIndex: "7" }}>
                       </div>
-                      <div style={{ position: "absolute", top: "44px", left: "0", zIndex: "8", width: "660px", background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "20px", boxShadow: "0 16px 40px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+                      <div style={{ position: "absolute", top: "44px", left: "0", zIndex: "8", width: "660px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "20px", boxShadow: "0 16px 40px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
                         <div style={{ display: "flex", minHeight: "0" }}>
                           <div style={{ flex: "0 0 230px", display: "flex", flexDirection: "column", borderRight: "1px solid var(--crm-field)", padding: "8px" }}>
                             {(v.dp.presets).map((o, o_i) => (<Fragment key={o_i}>
@@ -2518,7 +2518,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                             <button type="button" onClick={v.dpToggleCmp} style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "8px", padding: "12px 8px 4px", border: "0", borderTop: "1px solid var(--crm-field)", background: "transparent", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", textAlign: "left" }}>
                               <span style={{ flex: "1" }}>Compare</span>
                               <span style={{ width: "40px", height: "24px", borderRadius: "12px", background: v.dp.cmpTrack, position: "relative", display: "block" }}>
-                                <span style={{ position: "absolute", top: "3px", left: `${v.dp.cmpKnob}px`, width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.2)" }}>
+                                <span style={{ position: "absolute", top: "3px", left: `${v.dp.cmpKnob}px`, width: "18px", height: "18px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 3px rgba(0,0,0,.2)" }}>
                                 </span>
                               </span>
                             </button>
@@ -2530,37 +2530,37 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                             <div style={{ display: "flex", alignItems: "flex-end", gap: "8px" }}>
                               <div style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "3px" }}>
                                 <span style={{ fontSize: "11px", fontWeight: "700", letterSpacing: ".06em", color: "var(--crm-rust)" }}>START</span>
-                                <input type="text" inputMode="numeric" placeholder="DD/MM/YYYY" value={v.dp.fromV} onChange={v.dp.fromIn} onFocus={v.dp.fromFocus} onBlur={v.dp.fromBlur} onKeyDown={v.dp.fromKey} style={{ width: "100%", height: "38px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${v.dp.fromBd}`, borderRadius: "10px", outline: "none", background: "#fff", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums", cursor: "text", boxShadow: `0 0 0 2px ${v.dp.fromErr}` }} />
+                                <input type="text" inputMode="numeric" placeholder="DD/MM/YYYY" value={v.dp.fromV} onChange={v.dp.fromIn} onFocus={v.dp.fromFocus} onBlur={v.dp.fromBlur} onKeyDown={v.dp.fromKey} style={{ width: "100%", height: "38px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${v.dp.fromBd}`, borderRadius: "10px", outline: "none", background: "var(--crm-card)", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums", cursor: "text", boxShadow: `0 0 0 2px ${v.dp.fromErr}` }} />
                               </div>
                               <span style={{ paddingBottom: "10px", color: "var(--crm-muted)" }}>–</span>
                               <div style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "3px" }}>
                                 <span style={{ fontSize: "11px", fontWeight: "700", letterSpacing: ".06em", color: "var(--crm-rust)" }}>END</span>
-                                <input type="text" inputMode="numeric" placeholder="DD/MM/YYYY" value={v.dp.toV} onChange={v.dp.toIn} onFocus={v.dp.toFocus} onBlur={v.dp.toBlur} onKeyDown={v.dp.toKey} style={{ width: "100%", height: "38px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${v.dp.toBd}`, borderRadius: "10px", outline: "none", background: "#fff", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums", cursor: "text", boxShadow: `0 0 0 2px ${v.dp.toErr}` }} />
+                                <input type="text" inputMode="numeric" placeholder="DD/MM/YYYY" value={v.dp.toV} onChange={v.dp.toIn} onFocus={v.dp.toFocus} onBlur={v.dp.toBlur} onKeyDown={v.dp.toKey} style={{ width: "100%", height: "38px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${v.dp.toBd}`, borderRadius: "10px", outline: "none", background: "var(--crm-card)", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums", cursor: "text", boxShadow: `0 0 0 2px ${v.dp.toErr}` }} />
                               </div>
                             </div>
                             {!!(v.dp.cmp) && (<>
                               <div style={{ display: "flex", alignItems: "flex-end", gap: "8px" }}>
                                 <div style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "3px" }}>
                                   <span style={{ fontSize: "11px", fontWeight: "700", letterSpacing: ".06em", color: "var(--crm-ink-soft)" }}>COMPARE START</span>
-                                  <input type="text" inputMode="numeric" placeholder="DD/MM/YYYY" value={v.dp.cfV} onChange={v.dp.cfIn} onFocus={v.dp.cfFocus} onBlur={v.dp.cfBlur} onKeyDown={v.dp.cfKey} style={{ width: "100%", height: "38px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${v.dp.cfBd}`, borderRadius: "10px", outline: "none", background: "#fff", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums", cursor: "text", boxShadow: `0 0 0 2px ${v.dp.cfErr}` }} />
+                                  <input type="text" inputMode="numeric" placeholder="DD/MM/YYYY" value={v.dp.cfV} onChange={v.dp.cfIn} onFocus={v.dp.cfFocus} onBlur={v.dp.cfBlur} onKeyDown={v.dp.cfKey} style={{ width: "100%", height: "38px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${v.dp.cfBd}`, borderRadius: "10px", outline: "none", background: "var(--crm-card)", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums", cursor: "text", boxShadow: `0 0 0 2px ${v.dp.cfErr}` }} />
                                 </div>
                                 <span style={{ paddingBottom: "10px", color: "var(--crm-muted)" }}>–</span>
                                 <div style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "3px" }}>
                                   <span style={{ fontSize: "11px", fontWeight: "700", letterSpacing: ".06em", color: "var(--crm-ink-soft)" }}>COMPARE END</span>
-                                  <input type="text" inputMode="numeric" placeholder="DD/MM/YYYY" value={v.dp.ctV} onChange={v.dp.ctIn} onFocus={v.dp.ctFocus} onBlur={v.dp.ctBlur} onKeyDown={v.dp.ctKey} style={{ width: "100%", height: "38px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${v.dp.ctBd}`, borderRadius: "10px", outline: "none", background: "#fff", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums", cursor: "text", boxShadow: `0 0 0 2px ${v.dp.ctErr}` }} />
+                                  <input type="text" inputMode="numeric" placeholder="DD/MM/YYYY" value={v.dp.ctV} onChange={v.dp.ctIn} onFocus={v.dp.ctFocus} onBlur={v.dp.ctBlur} onKeyDown={v.dp.ctKey} style={{ width: "100%", height: "38px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${v.dp.ctBd}`, borderRadius: "10px", outline: "none", background: "var(--crm-card)", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums", cursor: "text", boxShadow: `0 0 0 2px ${v.dp.ctErr}` }} />
                                 </div>
                               </div>
                               <span style={{ fontSize: "12px", color: "var(--crm-muted)" }}>{v.dp.tgtHint}</span>
                             </>)}
                             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                              <button type="button" onClick={v.dpPrev} style={{ width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                              <button type="button" onClick={v.dpPrev} style={{ width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", cursor: "pointer" }}>
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--crm-ink)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                   <path d="m15 6-6 6 6 6">
                                   </path>
                                 </svg>
                               </button>
                               <strong style={{ flex: "1", textAlign: "center", fontSize: "15px", fontWeight: "700" }}>{v.dp.monthLabel}</strong>
-                              <button type="button" onClick={v.dpNext} style={{ width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                              <button type="button" onClick={v.dpNext} style={{ width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", cursor: "pointer" }}>
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--crm-ink)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                   <path d="m9 6 6 6-6 6">
                                   </path>
@@ -2580,8 +2580,8 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           </div>
                         </div>
                         <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", padding: "12px 18px", borderTop: "1px solid var(--crm-field)" }}>
-                          <button type="button" onClick={v.dpCancel} style={{ height: "40px", padding: "0 20px", borderRadius: "20px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
-                          <button type="button" onClick={v.dpApply} style={{ height: "40px", padding: "0 24px", borderRadius: "20px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "14px", fontWeight: "650", color: "#fff", cursor: "pointer" }}>Apply</button>
+                          <button type="button" onClick={v.dpCancel} style={{ height: "40px", padding: "0 20px", borderRadius: "20px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>
+                          <button type="button" onClick={v.dpApply} style={{ height: "40px", padding: "0 24px", borderRadius: "20px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "14px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }}>Apply</button>
                         </div>
                       </div>
                     </>)}
@@ -2602,11 +2602,11 @@ export default function DeskApp({ v }: { v: DeskVM }) {
             </div>
           </>)}
           {!!(v.showScrim) && (<>
-            <div onClick={v.closePane} style={{ position: "absolute", inset: "0", background: "rgba(42,22,12,.18)", cursor: "pointer" }}>
+            <div data-desk-scrim="" onClick={v.closePane} style={{ position: "absolute", inset: "0", background: "rgba(42,22,12,.18)", cursor: "pointer" }}>
             </div>
           </>)}
           {!!(v.paneShown) && (<>
-            <aside style={v.paneStyle}>
+            <aside data-desk-pane="" style={v.paneStyle}>
               {!!(v.paneDrag) && (<>
                 <div onPointerDown={v.dragPane} onDoubleClick={v.resetPane} title="Drag to resize · double-click to reset" style={{ position: "absolute", left: "-5px", top: "0", bottom: "0", width: "9px", zIndex: "6", cursor: "col-resize", touchAction: "none" }} className={DH.h23}>
                 </div>
@@ -2628,7 +2628,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                 </div>
               </>)}
               {!!(v.paneFull) && (<>
-                <div style={{ flex: "0 0 65px", height: "65px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "12px", padding: "0 20px", background: "#fff", borderBottom: "1px solid var(--crm-rule)" }}>
+                <div style={{ flex: "0 0 65px", height: "65px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "12px", padding: "0 20px", background: "var(--crm-card)", borderBottom: "1px solid var(--crm-rule)" }}>
                   {!!(v.ph.avatar) && (<>
                     <span style={{ flex: "0 0 auto", width: "38px", height: "38px", borderRadius: "50%", display: "grid", placeItems: "center", font: "500 13px var(--font-display-rv), 'Inter Tight', Inter, sans-serif", background: v.ph.avBg ?? "var(--crm-cream)", color: v.ph.avFg ?? "var(--crm-ink)" }}>{v.ph.avatar}</span>
                   </>)}
@@ -2638,7 +2638,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   </span>
                   <DeskChatWait4a ph={v.ph} />
                   {!!(v.ph.menu) && (<DeskChatMenu4a v={v} />)}
-                  {!!(!v.ibCols || !v.kChat) && (<button type="button" onClick={v.closePane} title="Close (Esc)" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", cursor: "pointer", color: "var(--crm-ink)" }} className={DH.h8}>
+                  {!!(!v.ibCols || !v.kChat) && (<button type="button" onClick={v.closePane} title="Close (Esc)" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", cursor: "pointer", color: "var(--crm-ink)" }} className={DH.h8}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M18 6 6 18M6 6l12 12">
                       </path>
@@ -2647,13 +2647,13 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                 </div>
                 {!!(v.kChat) && (<>
                   {!!(v.chatFromList) && (<>
-                    <button type="button" onClick={v.backToStatus} style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <button type="button" onClick={v.backToStatus} style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="m15 6-6 6 6 6">
                         </path>
                       </svg>{v.backStatusLabel}</button>
                   </>)}
                   {!!(v.chatFromTeam) && (<>
-                    <button type="button" onClick={v.backToPerson} style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <button type="button" onClick={v.backToPerson} style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="m15 6-6 6 6 6">
                         </path>
                       </svg>{v.backPersonLabel}</button>
@@ -2661,7 +2661,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   
                   <div style={{ flex: "1", minHeight: "0", overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px", padding: v.chatPadB, backgroundColor: "var(--crm-field)" }}>
                     {!!(v.firstDay) && (<><span style={{ alignSelf: "center", padding: "0 0 6px", font: "500 11px Inter, sans-serif", letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--crm-faint)" }}>{v.firstDay}</span></>)}{!!(v.pinShown) && (<>
-                      <div style={{ position: "sticky", top: "-10px", zIndex: "3", margin: "-10px -20px 0", display: "flex", alignItems: "center", gap: "10px", padding: "8px 20px", background: "#fff", borderBottom: "1px solid var(--crm-rule)" }}>
+                      <div style={{ position: "sticky", top: "-10px", zIndex: "3", margin: "-10px -20px 0", display: "flex", alignItems: "center", gap: "10px", padding: "8px 20px", background: "var(--crm-card)", borderBottom: "1px solid var(--crm-rule)" }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--crm-rust)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6Z">
                           </path>
@@ -2674,17 +2674,17 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     </Fragment>))}
                     {(v.msgs).map((m, m_i) => (<Fragment key={m.key}>{!!(m.day) && (<><span style={{ alignSelf: "center", padding: "0 0 6px", font: "500 11px Inter, sans-serif", letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--crm-faint)" }}>{m.day}</span></>)}{!!(m.sys) && (<><span style={{ alignSelf: "center", maxWidth: "86%", padding: "6px 12px", borderRadius: "10px", background: "rgba(107,100,90,.12)", color: "var(--crm-ink-soft)", fontSize: "12px", fontWeight: "600", textAlign: "center" }}>{m.sys}</span></>)}{!!(m.inn) && (<>
                         <div onMouseEnter={m.enter} onMouseLeave={m.leave} style={{ position: "relative", alignSelf: "flex-start", maxWidth: "80%", marginBottom: m.rxGap }}>
-                          <div data-msg={m.id} style={{ display: "flow-root", padding: m.pad, boxSizing: "border-box", borderRadius: "16px 16px 16px 4px", boxShadow: "rgba(42,22,12,.08) 0 1px 1px", background: "#fff", color: "var(--crm-ink)" }}>
-                            {!!(m.quote) && (<span style={{ display: "flex", flexDirection: "column", gap: "1px", margin: m.quoteMargin, padding: "6px 10px", borderRadius: "10px", borderLeft: "3px solid var(--crm-rust)", background: "rgba(42,22,12,.06)" }}><strong style={{ fontSize: "12px", fontWeight: "650", color: "var(--crm-rust)" }}>{m.quote.who}</strong><span style={{ fontSize: "13px", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.quote.text}</span></span>)}{!!(m.call) && (<CallCard c={m.call} />)}{!!(m.album.length) && (<MediaAlbum items={m.album} more={m.albumMore} />)}{!!(m.img) && (<ChatImg onClick={m.view} onLoad={m.shape} src={m.img} style={{ display: "block", width: "240px", maxWidth: "100%", height: m.mh, objectFit: "cover", borderRadius: "13px", background: "rgba(42,22,12,.08)", cursor: "zoom-in" }} />)}{!!(m.vid) && (<span onClick={m.view} style={{ position: "relative", display: "block", width: "240px", maxWidth: "100%", height: m.mh, borderRadius: "13px", overflow: "hidden", background: "#000", cursor: "pointer" }}><ChatVideo src={m.vidSrc} base={m.vid} onLoadedMetadata={m.shape} style={{ display: "block", width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }} /><span style={{ position: "absolute", left: "50%", top: "50%", width: "52px", height: "52px", margin: "-26px 0 0 -26px", borderRadius: "26px", background: "rgba(0,0,0,.45)", display: "grid", placeItems: "center" }}><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z" /></svg></span></span>)}{!!(m.aud) && (<VoiceNote src={m.aud} mine={m.voiceMine} />)}{!!(m.file && m.isPdf) && (<PdfCard src={m.file} name={m.docName} onOpen={m.view} />)}{!!(m.file && !m.isPdf) && (<span onClick={m.view} style={{ display: "flex", alignItems: "center", gap: "10px", width: "250px", maxWidth: "100%", padding: "10px", boxSizing: "border-box", borderRadius: "12px", background: "var(--crm-page)", cursor: "pointer" }}><span style={{ flex: "none", width: "34px", height: "40px", borderRadius: "5px", background: "var(--crm-oxblood)", color: "#fff", display: "grid", placeItems: "center", fontSize: "10px", fontWeight: "700", letterSpacing: ".02em" }}>{m.docType}</span><span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px", textAlign: "left" }}><strong style={{ fontSize: "14px", fontWeight: "600", lineHeight: "1.3", color: "var(--crm-ink)", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: "2", WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.docName}</strong><small style={{ fontSize: "12px", color: "var(--crm-muted)" }}>{m.docType}</small></span></span>)}{!!(m.text) && (<p style={{ display: m.pShow, padding: m.inPad, margin: "0", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: "14px", lineHeight: "1.45" }}>{m.text}</p>)}
+                          <div data-msg={m.id} style={{ display: "flow-root", padding: m.pad, boxSizing: "border-box", borderRadius: "16px 16px 16px 4px", boxShadow: "rgba(42,22,12,.08) 0 1px 1px", background: "var(--crm-card)", color: "var(--crm-ink)" }}>
+                            {!!(m.quote) && (<span style={{ display: "flex", flexDirection: "column", gap: "1px", margin: m.quoteMargin, padding: "6px 10px", borderRadius: "10px", borderLeft: "3px solid var(--crm-rust)", background: "rgba(42,22,12,.06)" }}><strong style={{ fontSize: "12px", fontWeight: "650", color: "var(--crm-rust)" }}>{m.quote.who}</strong><span style={{ fontSize: "13px", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.quote.text}</span></span>)}{!!(m.call) && (<CallCard c={m.call} />)}{!!(m.album.length) && (<MediaAlbum items={m.album} more={m.albumMore} />)}{!!(m.img) && (<ChatImg onClick={m.view} onLoad={m.shape} src={m.img} style={{ display: "block", width: "240px", maxWidth: "100%", height: m.mh, objectFit: "cover", borderRadius: "13px", background: "rgba(42,22,12,.08)", cursor: "zoom-in" }} />)}{!!(m.vid) && (<span onClick={m.view} style={{ position: "relative", display: "block", width: "240px", maxWidth: "100%", height: m.mh, borderRadius: "13px", overflow: "hidden", background: "#000", cursor: "pointer" }}><ChatVideo src={m.vidSrc} base={m.vid} onLoadedMetadata={m.shape} style={{ display: "block", width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }} /><span style={{ position: "absolute", left: "50%", top: "50%", width: "52px", height: "52px", margin: "-26px 0 0 -26px", borderRadius: "26px", background: "rgba(0,0,0,.45)", display: "grid", placeItems: "center" }}><svg width="22" height="22" viewBox="0 0 24 24" fill="var(--crm-on)"><path d="M8 5v14l11-7z" /></svg></span></span>)}{!!(m.aud) && (<VoiceNote src={m.aud} mine={m.voiceMine} />)}{!!(m.file && m.isPdf) && (<PdfCard src={m.file} name={m.docName} onOpen={m.view} />)}{!!(m.file && !m.isPdf) && (<span onClick={m.view} style={{ display: "flex", alignItems: "center", gap: "10px", width: "250px", maxWidth: "100%", padding: "10px", boxSizing: "border-box", borderRadius: "12px", background: "var(--crm-page)", cursor: "pointer" }}><span style={{ flex: "none", width: "34px", height: "40px", borderRadius: "5px", background: "var(--crm-oxblood)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "10px", fontWeight: "700", letterSpacing: ".02em" }}>{m.docType}</span><span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px", textAlign: "left" }}><strong style={{ fontSize: "14px", fontWeight: "600", lineHeight: "1.3", color: "var(--crm-ink)", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: "2", WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.docName}</strong><small style={{ fontSize: "12px", color: "var(--crm-muted)" }}>{m.docType}</small></span></span>)}{!!(m.text) && (<p style={{ display: m.pShow, padding: m.inPad, margin: "0", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: "14px", lineHeight: "1.45" }}>{m.text}</p>)}
                             <span style={{ display: m.tDisp, float: m.tFloat, marginLeft: m.tML, marginBottom: m.tMB, alignItems: "center", justifyContent: "flex-end", gap: "3px", marginTop: m.timeTop, padding: m.inPad, fontSize: "11px", color: "var(--crm-muted)" }}>{!!(m.starred) && (<>
                                 <span style={{ color: "var(--crm-brown)", fontSize: "12px" }}>★</span>
                               </>)}{m.time}</span>
                           </div>
                           {!!(m.hasReaction) && (<>
-                            <span style={{ position: "absolute", bottom: "-14px", left: "10px", minWidth: "26px", height: "24px", padding: "0 5px", boxSizing: "border-box", borderRadius: "12px", background: "#fff", border: "1px solid var(--crm-rule)", fontSize: "14px", display: "grid", placeItems: "center" }}>{m.reaction}</span>
+                            <span style={{ position: "absolute", bottom: "-14px", left: "10px", minWidth: "26px", height: "24px", padding: "0 5px", boxSizing: "border-box", borderRadius: "12px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", fontSize: "14px", display: "grid", placeItems: "center" }}>{m.reaction}</span>
                           </>)}
                           {!!(m.hover) && (<>
-                            <button type="button" onClick={m.menuToggle} title="Message options" style={{ position: "absolute", top: "4px", right: "-34px", width: "28px", height: "28px", border: "1px solid var(--crm-rule)", borderRadius: "50%", background: "#fff", color: "var(--crm-muted)", display: "grid", placeItems: "center", cursor: "pointer", boxShadow: "0 2px 6px rgba(42,22,12,.12)" }}>
+                            <button type="button" onClick={m.menuToggle} title="Message options" style={{ position: "absolute", top: "4px", right: "-34px", width: "28px", height: "28px", border: "1px solid var(--crm-rule)", borderRadius: "50%", background: "var(--crm-card)", color: "var(--crm-muted)", display: "grid", placeItems: "center", cursor: "pointer", boxShadow: "0 2px 6px rgba(42,22,12,.12)" }}>
                               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="m6 9 6 6 6-6">
                                 </path>
@@ -2694,7 +2694,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           {!!(m.menuOpen) && (<>
                             <div onClick={m.menuClose} style={{ position: "fixed", inset: "-2000px", zIndex: "7" }}>
                             </div>
-                            <div style={{ position: "absolute", top: "36px", left: "0", zIndex: "8", width: "230px", padding: "6px", background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "16px", boxShadow: "0 10px 28px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "2px" }}>
+                            <div style={{ position: "absolute", top: "36px", left: "0", zIndex: "8", width: "230px", padding: "6px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "16px", boxShadow: "0 10px 28px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "2px" }}>
                               <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 4px 8px", borderBottom: "1px solid var(--crm-field)", marginBottom: "4px" }}>
                                 {(m.reactBar).map((r, r_i) => (<Fragment key={r_i}>
                                   <button type="button" onClick={r.pick} style={{ width: "32px", height: "32px", padding: "0", border: "0", borderRadius: "50%", background: r.bg, fontSize: "18px", cursor: "pointer" }} className={DH.h3}>{r.e}</button>
@@ -2712,7 +2712,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                       </>)}{!!(m.out) && (<>
                         <div onMouseEnter={m.enter} onMouseLeave={m.leave} style={{ position: "relative", alignSelf: "flex-end", maxWidth: "80%", marginBottom: m.rxGap }}>
                           <div data-msg={m.id} style={{ display: "flow-root", padding: m.pad, boxSizing: "border-box", borderRadius: "16px 16px 4px 16px", boxShadow: "rgba(42,22,12,.08) 0 1px 1px", background: m.outBg ?? "var(--crm-tint-attention)", color: m.outFg ?? "var(--crm-ink)" }}>
-                            {!!(m.quote) && (<span style={{ display: "flex", flexDirection: "column", gap: "1px", margin: m.quoteMargin, padding: "6px 10px", borderRadius: "10px", borderLeft: m.outBg ? "3px solid #fff" : "3px solid var(--crm-rust)", background: m.outBg ? "rgba(255,255,255,.18)" : "rgba(42,22,12,.06)" }}><strong style={{ fontSize: "12px", fontWeight: "650", color: m.outBg ? "#fff" : "var(--crm-rust)" }}>{m.quote.who}</strong><span style={{ fontSize: "13px", color: m.outBg ? "rgba(255,255,255,.9)" : "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.quote.text}</span></span>)}{!!(m.call) && (<CallCard c={m.call} />)}{!!(m.album.length) && (<MediaAlbum items={m.album} more={m.albumMore} />)}{!!(m.img) && (<ChatImg onClick={m.view} onLoad={m.shape} src={m.img} style={{ display: "block", width: "240px", maxWidth: "100%", height: m.mh, objectFit: "cover", borderRadius: "13px", background: "rgba(42,22,12,.08)", cursor: "zoom-in" }} />)}{!!(m.vid) && (<span onClick={m.view} style={{ position: "relative", display: "block", width: "240px", maxWidth: "100%", height: m.mh, borderRadius: "13px", overflow: "hidden", background: "#000", cursor: "pointer" }}><ChatVideo src={m.vidSrc} base={m.vid} onLoadedMetadata={m.shape} style={{ display: "block", width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }} /><span style={{ position: "absolute", left: "50%", top: "50%", width: "52px", height: "52px", margin: "-26px 0 0 -26px", borderRadius: "26px", background: "rgba(0,0,0,.45)", display: "grid", placeItems: "center" }}><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z" /></svg></span></span>)}{!!(m.aud) && (<VoiceNote src={m.aud} mine={m.voiceMine} />)}{!!(m.file && m.isPdf) && (<PdfCard src={m.file} name={m.docName} onOpen={m.view} />)}{!!(m.file && !m.isPdf) && (<span onClick={m.view} style={{ display: "flex", alignItems: "center", gap: "10px", width: "250px", maxWidth: "100%", padding: "10px", boxSizing: "border-box", borderRadius: "12px", background: "var(--crm-page)", cursor: "pointer" }}><span style={{ flex: "none", width: "34px", height: "40px", borderRadius: "5px", background: "var(--crm-oxblood)", color: "#fff", display: "grid", placeItems: "center", fontSize: "10px", fontWeight: "700", letterSpacing: ".02em" }}>{m.docType}</span><span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px", textAlign: "left" }}><strong style={{ fontSize: "14px", fontWeight: "600", lineHeight: "1.3", color: "var(--crm-ink)", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: "2", WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.docName}</strong><small style={{ fontSize: "12px", color: "var(--crm-muted)" }}>{m.docType}</small></span></span>)}{!!(m.text) && (<p style={{ display: m.pShow, padding: m.inPad, margin: "0", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: "14px", lineHeight: "1.45" }}>{m.text}</p>)}
+                            {!!(m.quote) && (<span style={{ display: "flex", flexDirection: "column", gap: "1px", margin: m.quoteMargin, padding: "6px 10px", borderRadius: "10px", borderLeft: m.outBg ? "3px solid var(--crm-card)" : "3px solid var(--crm-rust)", background: m.outBg ? "rgba(255,255,255,.18)" : "rgba(42,22,12,.06)" }}><strong style={{ fontSize: "12px", fontWeight: "650", color: m.outBg ? "var(--crm-on)" : "var(--crm-rust)" }}>{m.quote.who}</strong><span style={{ fontSize: "13px", color: m.outBg ? "rgba(255,255,255,.9)" : "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.quote.text}</span></span>)}{!!(m.call) && (<CallCard c={m.call} />)}{!!(m.album.length) && (<MediaAlbum items={m.album} more={m.albumMore} />)}{!!(m.img) && (<ChatImg onClick={m.view} onLoad={m.shape} src={m.img} style={{ display: "block", width: "240px", maxWidth: "100%", height: m.mh, objectFit: "cover", borderRadius: "13px", background: "rgba(42,22,12,.08)", cursor: "zoom-in" }} />)}{!!(m.vid) && (<span onClick={m.view} style={{ position: "relative", display: "block", width: "240px", maxWidth: "100%", height: m.mh, borderRadius: "13px", overflow: "hidden", background: "#000", cursor: "pointer" }}><ChatVideo src={m.vidSrc} base={m.vid} onLoadedMetadata={m.shape} style={{ display: "block", width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }} /><span style={{ position: "absolute", left: "50%", top: "50%", width: "52px", height: "52px", margin: "-26px 0 0 -26px", borderRadius: "26px", background: "rgba(0,0,0,.45)", display: "grid", placeItems: "center" }}><svg width="22" height="22" viewBox="0 0 24 24" fill="var(--crm-on)"><path d="M8 5v14l11-7z" /></svg></span></span>)}{!!(m.aud) && (<VoiceNote src={m.aud} mine={m.voiceMine} />)}{!!(m.file && m.isPdf) && (<PdfCard src={m.file} name={m.docName} onOpen={m.view} />)}{!!(m.file && !m.isPdf) && (<span onClick={m.view} style={{ display: "flex", alignItems: "center", gap: "10px", width: "250px", maxWidth: "100%", padding: "10px", boxSizing: "border-box", borderRadius: "12px", background: "var(--crm-page)", cursor: "pointer" }}><span style={{ flex: "none", width: "34px", height: "40px", borderRadius: "5px", background: "var(--crm-oxblood)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "10px", fontWeight: "700", letterSpacing: ".02em" }}>{m.docType}</span><span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px", textAlign: "left" }}><strong style={{ fontSize: "14px", fontWeight: "600", lineHeight: "1.3", color: "var(--crm-ink)", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: "2", WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.docName}</strong><small style={{ fontSize: "12px", color: "var(--crm-muted)" }}>{m.docType}</small></span></span>)}{!!(m.text) && (<p style={{ display: m.pShow, padding: m.inPad, margin: "0", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: "14px", lineHeight: "1.45" }}>{m.text}</p>)}
                             <span style={{ display: m.tDisp, float: m.tFloat, marginLeft: m.tML, marginBottom: m.tMB, alignItems: "center", justifyContent: "flex-end", gap: "3px", marginTop: m.timeTop, padding: m.inPad, fontSize: "11px", color: m.outTime ?? "var(--crm-muted)" }}>{!!(m.starred) && (<>
                                 <span style={{ color: "var(--crm-brown)", fontSize: "12px" }}>★</span>
                               </>)}{m.time}{!!(m.hasTick) && (<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={m.tick} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -2721,10 +2721,10 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                               </svg>)}{!!(m.failed) && (<span style={{ color: "var(--crm-oxblood)", fontWeight: "600" }}>Not sent</span>)}</span>
                           </div>
                           {!!(m.hasReaction) && (<>
-                            <span style={{ position: "absolute", bottom: "-14px", right: "10px", minWidth: "26px", height: "24px", padding: "0 5px", boxSizing: "border-box", borderRadius: "12px", background: "#fff", border: "1px solid var(--crm-rule)", fontSize: "14px", display: "grid", placeItems: "center" }}>{m.reaction}</span>
+                            <span style={{ position: "absolute", bottom: "-14px", right: "10px", minWidth: "26px", height: "24px", padding: "0 5px", boxSizing: "border-box", borderRadius: "12px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", fontSize: "14px", display: "grid", placeItems: "center" }}>{m.reaction}</span>
                           </>)}
                           {!!(m.hover) && (<>
-                            <button type="button" onClick={m.menuToggle} title="Message options" style={{ position: "absolute", top: "4px", left: "-34px", width: "28px", height: "28px", border: "1px solid var(--crm-rule)", borderRadius: "50%", background: "#fff", color: "var(--crm-muted)", display: "grid", placeItems: "center", cursor: "pointer", boxShadow: "0 2px 6px rgba(42,22,12,.12)" }}>
+                            <button type="button" onClick={m.menuToggle} title="Message options" style={{ position: "absolute", top: "4px", left: "-34px", width: "28px", height: "28px", border: "1px solid var(--crm-rule)", borderRadius: "50%", background: "var(--crm-card)", color: "var(--crm-muted)", display: "grid", placeItems: "center", cursor: "pointer", boxShadow: "0 2px 6px rgba(42,22,12,.12)" }}>
                               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="m6 9 6 6 6-6">
                                 </path>
@@ -2734,7 +2734,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           {!!(m.menuOpen) && (<>
                             <div onClick={m.menuClose} style={{ position: "fixed", inset: "-2000px", zIndex: "7" }}>
                             </div>
-                            <div style={{ position: "absolute", top: "36px", right: "0", zIndex: "8", width: "230px", padding: "6px", background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "16px", boxShadow: "0 10px 28px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "2px" }}>
+                            <div style={{ position: "absolute", top: "36px", right: "0", zIndex: "8", width: "230px", padding: "6px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "16px", boxShadow: "0 10px 28px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "2px" }}>
                               <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 4px 8px", borderBottom: "1px solid var(--crm-field)", marginBottom: "4px" }}>
                                 {(m.reactBar).map((r, r_i) => (<Fragment key={r_i}>
                                   <button type="button" onClick={r.pick} style={{ width: "32px", height: "32px", padding: "0", border: "0", borderRadius: "50%", background: r.bg, fontSize: "18px", cursor: "pointer" }} className={DH.h3}>{r.e}</button>
@@ -2750,7 +2750,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           </>)}
                         </div>
                       </>)}{!!(m.appt) && (<>
-                      <div data-msg={m.id} onClick={m.appt.go} style={{ cursor: "pointer", alignSelf: "flex-end", maxWidth: "78%", padding: "10px 14px 8px", boxSizing: "border-box", borderRadius: "14px 14px 4px 14px", background: "var(--crm-rust)", border: "1px solid var(--crm-rust)", color: "#fff", display: "flex", flexDirection: "column", gap: "4px" }}>
+                      <div data-msg={m.id} onClick={m.appt.go} style={{ cursor: "pointer", alignSelf: "flex-end", maxWidth: "78%", padding: "10px 14px 8px", boxSizing: "border-box", borderRadius: "14px 14px 4px 14px", background: "var(--crm-rust)", border: "1px solid var(--crm-rust)", color: "var(--crm-on)", display: "flex", flexDirection: "column", gap: "4px" }}>
                         <div style={{ display: "flex", flexDirection: "column", gap: "3px", padding: "2px" }}>
                           <div style={{ display: "flex", alignItems: "center", gap: "6px", font: "500 10px Inter, sans-serif", letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--crm-rust-meta)" }}>Showroom visit · {m.appt.kind}</div>
                           <div style={{ font: "500 16px var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontVariantNumeric: "tabular-nums", textDecoration: m.appt.deco }}>{m.appt.dow} {m.appt.day} {m.appt.mon} · {m.appt.time}</div>
@@ -2761,7 +2761,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     </>)}</Fragment>))}<span data-chat-end="1" style={{ display: "none" }}></span>
                   </div>
                   {!!(v.replyOn) && (<>
-                    <div style={{ position: "absolute", left: "24px", right: "24px", bottom: v.replyBottom, zIndex: "3", display: "flex", alignItems: "center", gap: "10px", padding: "8px 12px", background: "#fff", border: "1px solid var(--crm-line)", borderRadius: "12px", boxShadow: "0 6px 20px rgba(42,22,12,.08)" }}>
+                    <div style={{ position: "absolute", left: "24px", right: "24px", bottom: v.replyBottom, zIndex: "3", display: "flex", alignItems: "center", gap: "10px", padding: "8px 12px", background: "var(--crm-card)", border: "1px solid var(--crm-line)", borderRadius: "12px", boxShadow: "0 6px 20px rgba(42,22,12,.08)" }}>
                       <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "1px", paddingLeft: "10px", borderLeft: "3px solid var(--crm-rust)" }}>
                         <strong style={{ fontSize: "12px", fontWeight: "650", color: "var(--crm-rust)" }}>{v.replyWho}</strong>
                         <span style={{ fontSize: "13px", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.replyText}</span>
@@ -2774,8 +2774,8 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                       </button>
                     </div>
                   </>)}
-                  {v.fbBlocked ? (<div data-fb-blocked="" style={{ position: "absolute", left: "24px", right: "24px", bottom: "22px", zIndex: "3", height: "50px", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 18px", borderRadius: "25px", background: "var(--crm-field)", border: "1px solid var(--crm-line)", font: "500 14px Inter, sans-serif", color: "var(--crm-muted)" }}>{v.fbBlockedNote}</div>) : (<>{!!(v.waShut) && (<div data-wa-cold="" style={{ position: "absolute", left: "24px", right: "24px", bottom: "80px", zIndex: "3", display: "flex", alignItems: "center", gap: "10px", padding: "10px 10px 10px 14px", borderRadius: "16px", background: "var(--crm-tint-attention)", color: "var(--crm-oxblood)" }}><svg style={{ flex: "0 0 auto" }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={v.alertIcon}></path></svg><span style={{ flex: "1", minWidth: "0", font: "500 13px/1.4 Inter, sans-serif" }}>{v.warnText}</span>{!!(v.warnBtn) && (<button type="button" onClick={v.openTpl} style={{ flex: "0 0 auto", height: "36px", padding: "0 12px", border: "0", borderRadius: "18px", display: "flex", alignItems: "center", font: "500 13px Inter, sans-serif", background: "var(--crm-rust)", color: "#fff", cursor: "pointer" }}>Template</button>)}</div>)}<div style={{ position: "absolute", left: "24px", right: "24px", bottom: "22px", zIndex: "3", display: "flex", alignItems: "center", gap: "10px" }}>
-                    <div style={{ flex: "1", minWidth: "0", height: "50px", borderRadius: "25px", display: "flex", alignItems: "center", gap: "16px", padding: "0 18px", boxSizing: "border-box", background: "#fff", border: "1px solid var(--crm-line)", boxShadow: "0 6px 20px rgba(42,22,12,.08)", color: "var(--crm-muted)" }}>
+                  {v.fbBlocked ? (<div data-fb-blocked="" style={{ position: "absolute", left: "24px", right: "24px", bottom: "22px", zIndex: "3", height: "50px", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 18px", borderRadius: "25px", background: "var(--crm-field)", border: "1px solid var(--crm-line)", font: "500 14px Inter, sans-serif", color: "var(--crm-muted)" }}>{v.fbBlockedNote}</div>) : (<>{!!(v.waShut) && (<div data-wa-cold="" style={{ position: "absolute", left: "24px", right: "24px", bottom: "80px", zIndex: "3", display: "flex", alignItems: "center", gap: "10px", padding: "10px 10px 10px 14px", borderRadius: "16px", background: "var(--crm-tint-attention)", color: "var(--crm-oxblood)" }}><svg style={{ flex: "0 0 auto" }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={v.alertIcon}></path></svg><span style={{ flex: "1", minWidth: "0", font: "500 13px/1.4 Inter, sans-serif" }}>{v.warnText}</span>{!!(v.warnBtn) && (<button type="button" onClick={v.openTpl} style={{ flex: "0 0 auto", height: "36px", padding: "0 12px", border: "0", borderRadius: "18px", display: "flex", alignItems: "center", font: "500 13px Inter, sans-serif", background: "var(--crm-rust)", color: "var(--crm-on)", cursor: "pointer" }}>Template</button>)}</div>)}<div style={{ position: "absolute", left: "24px", right: "24px", bottom: "22px", zIndex: "3", display: "flex", alignItems: "center", gap: "10px" }}>
+                    <div style={{ flex: "1", minWidth: "0", height: "50px", borderRadius: "25px", display: "flex", alignItems: "center", gap: "16px", padding: "0 18px", boxSizing: "border-box", background: "var(--crm-card)", border: "1px solid var(--crm-line)", boxShadow: "0 6px 20px rgba(42,22,12,.08)", color: "var(--crm-muted)" }}>
                       <span title="Emoji" onClick={v.emojiToggle} style={{ position: "relative", flex: "0 0 auto", display: "grid", placeItems: "center", color: v.emojiFg, cursor: "pointer" }}>
                         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><line x1="9" x2="9.01" y1="9" y2="9"></line><line x1="15" x2="15.01" y1="9" y2="9"></line></svg>{!!(v.emojiOpen) && (<DeskEmoji v={v.emoji} />)}
                       </span>
@@ -2787,7 +2787,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                         {!!(v.attachOpen) && (<>
                           <div onClick={v.attachClose} style={{ position: "fixed", inset: "-2000px", zIndex: "7" }}>
                           </div>
-                          <div style={{ position: "absolute", bottom: "40px", right: "-40px", zIndex: "8", width: "220px", padding: "6px", boxSizing: "border-box", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
+                          <div style={{ position: "absolute", bottom: "40px", right: "-40px", zIndex: "8", width: "220px", padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
                             {(v.attachOpts).map((o, o_i) => (<Fragment key={o_i}>
                               {!!(o.sep) && (<span style={{ height: "1px", margin: "4px 10px", background: "var(--crm-rule-soft)" }}></span>)}
                               <button type="button" onClick={o.pick} style={{ display: "flex", alignItems: "center", gap: "12px", height: "38px", padding: "0 10px", border: "0", borderRadius: "7px", background: "transparent", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className="crm4a-row"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--crm-muted)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={o.d}></path></svg>{o.label}</button>
@@ -2799,14 +2799,14 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"></path><circle cx="12" cy="13" r="3"></circle></svg>
                       </span>
                     </div>
-                    <span title={v.sendTitle} onClick={v.send} style={{ flex: "0 0 auto", width: "50px", height: "50px", borderRadius: "50%", background: v.sendBg, color: "#fff", display: "grid", placeItems: "center", cursor: v.sendCursor, boxShadow: v.sendSh }} className={v.sendCls}>
+                    <span title={v.sendTitle} onClick={v.send} style={{ flex: "0 0 auto", width: "50px", height: "50px", borderRadius: "50%", background: v.sendBg, color: "var(--crm-on)", display: "grid", placeItems: "center", cursor: v.sendCursor, boxShadow: v.sendSh }} className={v.sendCls}>
                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={v.micD}></path></svg>
                     </span>
                   </div></>)}
                 </>)}
                 {!!(v.kBook) && (<DeskBook v={v.book} />)}{!!(v.kNote) && (<DeskNote v={v.note} />)}{!!(v.kForm) && (<DeskCustomerForm v={v.cform} />)}{!!(v.kAlerts) && (<DeskAlerts v={v.alertsP} />)}
                 {!!(v.kTopMove) && (<>
-                  <button type="button" onClick={v.backToChat} style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <button type="button" onClick={v.backToChat} style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="m15 6-6 6 6 6">
                       </path>
                     </svg>Back to chat</button>
@@ -2819,11 +2819,11 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     </span>
                     <strong style={{ fontSize: "16px", fontWeight: "650" }}>You're the top level</strong>
                     <span style={{ maxWidth: "300px", fontSize: "13.5px", lineHeight: "1.5", color: "var(--crm-muted)", textWrap: "pretty" }}>As Principal there's no one above you, so this chat can't be moved up. You can still invite people from your team into it.</span>
-                    <button type="button" onClick={v.shareFromTop} style={{ marginTop: "8px", height: "38px", padding: "0 18px", borderRadius: "19px", border: "1px solid var(--crm-rust)", background: "#fff", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }} className={DH.h11}>Invite your team</button>
+                    <button type="button" onClick={v.shareFromTop} style={{ marginTop: "8px", height: "38px", padding: "0 18px", borderRadius: "19px", border: "1px solid var(--crm-rust)", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }} className={DH.h11}>Invite your team</button>
                   </div>
                 </>)}
                 {!!(v.kPick) && (<>
-                  <button type="button" onClick={v.backToChat} style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <button type="button" onClick={v.backToChat} style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="m15 6-6 6 6 6">
                       </path>
                     </svg>Back to chat</button>
@@ -2832,7 +2832,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                       <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "14px 16px 6px", fontSize: "11px", fontWeight: "700", letterSpacing: ".1em", color: "var(--crm-muted)" }}><span style={{ width: "8px", height: "8px", borderRadius: "50%", background: g.color }}>
                         </span>{g.label}</div>
                       {(g.people).map((m, m_i) => (<Fragment key={m_i}>
-                        <button type="button" onClick={m.pick} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "#fff", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
+                        <button type="button" onClick={m.pick} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "var(--crm-card)", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
                           <span style={{ flex: "0 0 36px", width: "36px", height: "36px", borderRadius: "50%", background: "var(--crm-tint-attention)", color: "var(--crm-rust)", fontSize: "12px", fontWeight: "650", display: "grid", placeItems: "center" }}>{m.ini}</span>
                           <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "1px" }}>
                             <strong style={{ fontSize: "14px", fontWeight: "650" }}>{m.name}</strong>
@@ -2845,7 +2845,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   </div>
                 </>)}
                 {!!(v.kAssign) && (<>
-                  <button type="button" onClick={v.backToChat} style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <button type="button" onClick={v.backToChat} style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="m15 6-6 6 6 6">
                       </path>
                     </svg>Back to chat</button>
@@ -2854,7 +2854,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                       <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "14px 16px 6px", fontSize: "11px", fontWeight: "700", letterSpacing: ".1em", color: "var(--crm-muted)" }}><span style={{ width: "8px", height: "8px", borderRadius: "50%", background: g.color }}>
                         </span>{g.label}</div>
                       {(g.people).map((m, m_i) => (<Fragment key={m_i}>
-                        <button type="button" onClick={m.pick} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "#fff", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
+                        <button type="button" onClick={m.pick} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "var(--crm-card)", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
                           <span style={{ flex: "0 0 36px", width: "36px", height: "36px", borderRadius: "50%", background: "var(--crm-tint-attention)", color: "var(--crm-rust)", fontSize: "12px", fontWeight: "650", display: "grid", placeItems: "center" }}>{m.ini}</span>
                           <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "1px" }}>
                             <strong style={{ fontSize: "14px", fontWeight: "650" }}>{m.name}</strong>
@@ -2869,14 +2869,14 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                 {!!(v.kTeam) && (<>
                   <div style={{ flex: "1", minHeight: "0", overflow: "auto", display: "flex", flexDirection: "column" }}>
                     {!!(v.teamPeople) && (<>
-                      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 54px 54px 64px", gap: "8px", padding: "10px 16px", fontSize: "10.5px", fontWeight: "700", letterSpacing: ".08em", color: "var(--crm-muted)", borderBottom: "1px solid var(--crm-rule)", background: "#fff" }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 54px 54px 64px", gap: "8px", padding: "10px 16px", fontSize: "10.5px", fontWeight: "700", letterSpacing: ".08em", color: "var(--crm-muted)", borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-card)" }}>
                         <span>PERSON</span>
                         <span style={{ textAlign: "right" }}>LEADS</span>
                         <span style={{ textAlign: "right" }}>APPT</span>
                         <span style={{ textAlign: "right" }}>SHOW-UP</span>
                       </div>
                       {(v.people).map((m, m_i) => (<Fragment key={m_i}>
-                        <button type="button" onClick={m.open} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 54px 54px 64px", gap: "8px", alignItems: "center", padding: "12px 16px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "#fff", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer", fontVariantNumeric: "tabular-nums" }} className={DH.h8}>
+                        <button type="button" onClick={m.open} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 54px 54px 64px", gap: "8px", alignItems: "center", padding: "12px 16px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "var(--crm-card)", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer", fontVariantNumeric: "tabular-nums" }} className={DH.h8}>
                           <span style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: "0" }}>
                             <span style={{ flex: "0 0 32px", width: "32px", height: "32px", borderRadius: "50%", background: "var(--crm-field)", fontSize: "11px", fontWeight: "700", display: "grid", placeItems: "center" }}>{m.ini}</span>
                             <span style={{ display: "flex", flexDirection: "column", minWidth: "0" }}>
@@ -2891,12 +2891,12 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                       </Fragment>))}
                     </>)}
                     {!!(v.personChats) && (<>
-                      <button type="button" onClick={v.backToTeam} style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <button type="button" onClick={v.backToTeam} style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                           <path d="m15 6-6 6 6 6">
                           </path>
                         </svg><span>{v.teamName}</span> · all people</button>
                       {(v.pChats).map((c, c_i) => (<Fragment key={c_i}>
-                        <button type="button" onClick={c.open} style={{ display: "flex", gap: "12px", padding: "12px 16px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "#fff", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
+                        <button type="button" onClick={c.open} style={{ display: "flex", gap: "12px", padding: "12px 16px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "var(--crm-card)", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
                           <span style={{ flex: "0 0 34px", width: "34px", height: "34px", borderRadius: "50%", background: "var(--crm-tint-cold)", fontSize: "11px", fontWeight: "700", display: "grid", placeItems: "center" }}>{c.ini}</span>
                           <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px" }}>
                             <span style={{ display: "flex", gap: "8px", alignItems: "baseline" }}>
@@ -2922,7 +2922,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                   <div style={{ flex: "0 0 auto", position: "relative", zIndex: "5", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", padding: "10px 18px", borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-cream-nav)" }}>
                     <span style={{ fontSize: "13px", color: "var(--crm-muted)" }}>{v.clistN}</span>
                     <div style={{ position: "relative" }}>
-                      <button type="button" onClick={v.clSortToggle} style={{ height: "32px", padding: "0 10px 0 12px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13px", color: "var(--crm-ink)", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap" }} className={DH.h35}>
+                      <button type="button" onClick={v.clSortToggle} style={{ height: "32px", padding: "0 10px 0 12px", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", color: "var(--crm-ink)", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap" }} className={DH.h35}>
                         <span style={{ color: "var(--crm-muted)" }}>Sort by</span>
                         <strong style={{ fontWeight: "650" }}>{v.clSortLabel}</strong>
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--crm-muted)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
@@ -2931,7 +2931,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                         </svg>
                       </button>
                       {!!(v.clSortOpen) && (<>
-                        <div style={{ position: "absolute", top: "38px", right: "0", width: "220px", maxHeight: "min(70vh, 520px)", overflowY: "auto", padding: "6px", boxSizing: "border-box", background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "12px", boxShadow: "0 10px 30px rgba(42,22,12,.14)", display: "grid", gridAutoRows: "max-content" }}>
+                        <div style={{ position: "absolute", top: "38px", right: "0", width: "220px", maxHeight: "min(70vh, 520px)", overflowY: "auto", padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "12px", boxShadow: "0 10px 30px rgba(42,22,12,.14)", display: "grid", gridAutoRows: "max-content" }}>
                           {(v.clSorts).map((o, o_i) => (<Fragment key={o_i}>
                             <button type="button" onClick={o.pick} style={{ height: "36px", padding: "0 10px", border: "0", borderRadius: "8px", background: o.bg, color: o.fg, font: "inherit", fontSize: "13.5px", fontWeight: o.w, textAlign: "left", cursor: "pointer" }} className={DH.h4}>{o.label}</button>
                           </Fragment>))}
@@ -2940,12 +2940,12 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                       </>)}
                     </div>
                   </div>
-                  <div style={{ flex: "1", minHeight: "0", overflow: "auto", background: "#fff", display: "flex", flexDirection: "column" }}>
+                  <div style={{ flex: "1", minHeight: "0", overflow: "auto", background: "var(--crm-card)", display: "flex", flexDirection: "column" }}>
                     {!!(v.clistEmpty) && (<>
                       <div style={{ padding: "40px 20px", textAlign: "center", fontSize: "14px", color: "var(--crm-muted)" }}>No chats in this status yet</div>
                     </>)}
                     {(v.clistRows).map((c, c_i) => (<Fragment key={c_i}>
-                      <button type="button" onClick={c.open} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 18px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "#fff", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
+                      <button type="button" onClick={c.open} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 18px", border: "0", borderBottom: "1px solid var(--crm-field)", background: "var(--crm-card)", font: "inherit", color: "var(--crm-ink)", textAlign: "left", cursor: "pointer" }} className={DH.h8}>
                         <span style={{ flex: "0 0 38px", width: "38px", height: "38px", borderRadius: "50%", background: "var(--crm-tint-attention)", color: "var(--crm-rust)", fontSize: "12px", fontWeight: "700", display: "grid", placeItems: "center" }}>{c.ini}</span>
                         <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px" }}>
                           <strong style={{ fontSize: "14.5px", fontWeight: "650" }}>{c.name}</strong>
@@ -2962,12 +2962,12 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                 </>)}
                 {!!(v.kPartner) && (<DeskPartnerPane4a v={v.partnerPane} close={v.closePane} />)}{!!(v.kInfo) && (<>
                   {!!(v.infoBack) && (<>
-                    <button type="button" onClick={v.backToList} style={{ flex: "0 0 auto", display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <button type="button" onClick={v.backToList} style={{ flex: "0 0 auto", display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="m15 6-6 6 6 6">
                         </path>
                       </svg>{v.infoBackLabel}</button>
                   </>)}
-                  <div style={{ flex: "1", minHeight: "0", overflow: "auto", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "14px", background: "#fff" }}>
+                  <div style={{ flex: "1", minHeight: "0", overflow: "auto", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "14px", background: "var(--crm-card)" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
                       <span style={{ flex: "0 0 52px", width: "52px", height: "52px", borderRadius: "50%", background: "var(--crm-tint-attention)", color: "var(--crm-rust)", fontSize: "17px", fontWeight: "700", display: "grid", placeItems: "center" }}>{v.ci.ini}</span>
                       <strong style={{ flex: "1", minWidth: "0", fontSize: "20px", fontWeight: "700" }}>{v.ci.name}</strong>
@@ -2987,8 +2987,8 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                     <DeskInfoAudit4a items={v.infoAudit} open={v.infoAuditOpen} />
                   </div>
                   {!!(v.infoChat) && (<>
-                    <div style={{ flex: "0 0 auto", padding: "14px 20px", borderTop: "1px solid var(--crm-rule)", background: "#fff" }}>
-                      <button type="button" onClick={v.openInfoChat} style={{ width: "100%", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px", height: "44px", borderRadius: "22px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "#fff", cursor: "pointer" }} className={DH.h26}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <div style={{ flex: "0 0 auto", padding: "14px 20px", borderTop: "1px solid var(--crm-rule)", background: "var(--crm-card)" }}>
+                      <button type="button" onClick={v.openInfoChat} style={{ width: "100%", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px", height: "44px", borderRadius: "22px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "15px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }} className={DH.h26}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12Z">
                           </path>
                         </svg>Open chat</button>
@@ -2997,7 +2997,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                 </>)}
                 {!!(v.kSection) && (<>
                   <div style={{ flex: "1", minHeight: "0", padding: "20px 24px", display: "flex", flexDirection: "column", gap: "12px", overflow: "hidden" }}>
-                    <div style={{ background: "#fff", border: "1px solid var(--crm-rule)", borderRadius: "14px", overflow: "hidden" }}>
+                    <div style={{ background: "var(--crm-card)", border: "1px solid var(--crm-rule)", borderRadius: "14px", overflow: "hidden" }}>
                       {(v.opRows).map((r, r_i) => (<Fragment key={r_i}>
                         <div onClick={r.open} style={{ display: "flex", alignItems: "center", gap: "14px", padding: "14px 18px", borderBottom: "1px solid var(--crm-field)", background: r.bg, cursor: r.cur }}>
                           <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "3px" }}>
@@ -3017,7 +3017,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                             </svg>
                           </>)}
                           {!!(r.btn2) && (<>
-                            <button type="button" onClick={r.act2} style={{ height: "34px", padding: "0 14px", boxSizing: "border-box", borderRadius: "17px", border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)", font: "inherit", fontSize: "13px", fontWeight: "650", whiteSpace: "nowrap", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }} className={DH.h8}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <button type="button" onClick={r.act2} style={{ height: "34px", padding: "0 14px", boxSizing: "border-box", borderRadius: "17px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-ink)", font: "inherit", fontSize: "13px", fontWeight: "650", whiteSpace: "nowrap", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }} className={DH.h8}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4">
                                 </path>
                               </svg>{r.btn2}</button>
@@ -3035,7 +3035,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
           </>)}{!!(v.railOn) && (<DeskRail4a v={v.rail} extra={v.kPeople ? <DeskContactFigures4a v={v.ppStats} /> : <DeskCalFigures4a v={v} />} />)}
           {!!(v.ibCols) && (<DeskInboxSide4a v={v} value={(x, h) => <InfoValue v={x} href={h} />} />)}
           {!!(v.showToast) && (<>
-            <div style={{ position: "absolute", left: "50%", bottom: "24px", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: "16px", padding: "11px 14px 11px 18px", borderRadius: "12px", background: "var(--crm-ink)", color: "#fff", fontSize: "13.5px", fontWeight: "550", boxShadow: "0 8px 24px rgba(42,22,12,.28)", whiteSpace: "nowrap", zIndex: "5" }}>{v.toastText}{!!(v.canUndo) && (<>
+            <div style={{ position: "absolute", left: "50%", bottom: "24px", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: "16px", padding: "11px 14px 11px 18px", borderRadius: "12px", background: "var(--crm-ink)", color: "var(--crm-on)", fontSize: "13.5px", fontWeight: "550", boxShadow: "0 8px 24px rgba(42,22,12,.28)", whiteSpace: "nowrap", zIndex: "5" }}>{v.toastText}{!!(v.canUndo) && (<>
                 <button type="button" onClick={v.undoSend} style={{ border: "0", padding: "0", background: "transparent", font: "inherit", color: "var(--crm-peach)", fontWeight: "700", cursor: "pointer" }}>Undo</button>
               </>)}</div>
           </>)}

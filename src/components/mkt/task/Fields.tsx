@@ -11,7 +11,7 @@ import { fieldPart, filePart } from '@/lib/marketing/talk'
 import type { TaskCol } from '@/lib/marketing/task'
 import { askSign, type DocStage, type DocSub } from '@/lib/marketing/task-doc'
 import type { FieldAsk, FormField, WorkLink } from '@/lib/marketing/tasks'
-import type { MktMate } from '@/lib/marketing/work-list'
+import { loginNote, type MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import DayPick from '../frame/DayPick'
 import { clearLine, useDrop, type DropItem, type DropList } from '../frame/Drop'
@@ -96,7 +96,7 @@ function FileBox({ field, part, work, help: { co, say, Library } }: { field: For
   const items: DropItem[] = [
     { name: 'Upload', icon: 'upload', off: !room, do: () => pick.current?.click() },
     ...(Library ? [{ name: 'Library', icon: 'lib' as const, off: !room && !files.length, do: () => setPicking(true) }] : []),
-    ...(label && links.length ? [] : [{ name: 'Paste link', icon: 'link' as const, do: (next: (l: DropList) => void) => next(lineList({ label: 'Paste link', hint: 'https://…', go: 'Add', ok: linkOk, add: url => link(url, true) })) }]),
+    ...(label && links.length ? [] : [{ name: 'Paste link', icon: 'link' as const, do: (next: (l: DropList) => void) => next(lineList({ label: 'Paste link', hint: 'https://…', go: 'Add', ok: linkOk, late: true, add: url => link(url, true) })) }]),
   ]
   const hands = {
     onDragOver: (e: DragEvent) => { e.preventDefault(); setOver(true) },
@@ -151,7 +151,7 @@ function Choice({ field, work, help }: { field: FormField; work: Work; help: Fie
       items: [
         ...opts.map((o): DropItem => ({ v: o, name: o, do: next => { const to = many ? togglePick(now, o, opts) : [o]; put(to); if (many) next(list(to)) } })),
         ...(many ? [] : clearLine(!!now.length, () => put([]))),
-        ...(more ? [{ name: 'Add an option', icon: 'plus' as const, gap: opts.length > 0 && (many || !now.length), do: (next: (l: DropList) => void) => next(lineList({ label: 'Add an option', hint: 'New option', go: 'Add', ok: x => !!optionWords(x), add: x => void add(x, opts, now) })) }] : []),
+        ...(more ? [{ name: 'Add an option', icon: 'plus' as const, gap: opts.length > 0 && (many || !now.length), do: (next: (l: DropList) => void) => next(lineList({ label: 'Add an option', hint: 'New option', go: 'Add', ok: x => !!optionWords(x), late: !field.list, add: x => void add(x, opts, now) })) }] : []),
       ],
     }
   }
@@ -195,7 +195,7 @@ export function Answer({ field, part = '', work, help, sid }: { field: FormField
   if (field.type === 'Person') {
     return (
       <button type="button" className={`${t.ans} ${t.box}${text ? ` ${t.full}` : ''}`} aria-label={field.label} aria-haspopup="listbox"
-        onClick={e => choose(e, { label: field.label, now: text, pick: x => work.answer(field.label, x, true), items: [...help.mates.map(m => ({ v: m.name, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue } })), ...clearLine(!!text, () => work.answer(field.label, null, true))] })}>
+        onClick={e => choose(e, { label: field.label, now: text, pick: x => work.answer(field.label, x, true), items: [...help.mates.map(m => ({ v: m.name, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loginNote(m) })), ...clearLine(!!text, () => work.answer(field.label, null, true))] })}>
         <Icon name="user" /><span>{text || 'Choose person'}</span>
       </button>
     )

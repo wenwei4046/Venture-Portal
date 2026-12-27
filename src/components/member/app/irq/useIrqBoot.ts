@@ -63,9 +63,14 @@ function wire(boot: IrqBoot, readOnly: boolean, onError: (m: string) => void) {
   );
 }
 
+/** A few made-up ERP items, so the preview draws Change item and Add item as they are with the ERP (2026-12-27). */
+const SAMPLE_SKUS: IrqBoot["contsSkus"] = ([["TV-1801", "TV Cabinet Oak", "TV cabinet", 519], ["TV-1804", "TV Cabinet Walnut 1.8m", "TV cabinet", 640], ["SOF-2001", "Sofa 2.5 Seater", "Sofa", 1455], ["SOF-2002", "Sofa 3 Seater", "Sofa", 1890],
+  ["BED-1013", "Bed Frame Queen", "Bedframe", 890], ["TBL-3001", "Study Desk 1.2m", "Table", 420], ["CHR-3002", "Study Chair", "Chair", 180], ["LGT-4001", "Pendant Light", "Lighting", 260]] as const)
+  .map(([code, name, category, price]) => ({ code, name, category, price, description: "", model: name, uom: "UNIT", photo: null }));
+
 /** The preview and the demo: no session, so the handoff's own price list, nothing sent anywhere. */
 const OFFLINE_BOOT: IrqBoot = {
-  quote: true, edit: true, live: null, liveAt: null, draft: null, drafts: [], contsSkus: [], contsAt: null, convert: false,
+  quote: true, edit: true, live: null, liveAt: null, draft: null, drafts: [], contsSkus: SAMPLE_SKUS, contsAt: null, convert: false,
   crmFields: [
     { id: "name", label: "Name", section: "Contact", core: true }, { id: "phone", label: "Phone", section: "Contact" },
     { id: "type", label: "Property type", section: "Property" }, { id: "size", label: "Unit size", section: "Property" },

@@ -22,10 +22,11 @@ import { ownTask } from '@/lib/marketing/projects'
 import { addMktStageOption, reassignMktApprover, reassignMktStage, setMktTaskNotify } from '@/lib/marketing/task-actions'
 import { extraColsOf, newFromHref, opensFrom, picWaits, seriesView, type MktTaskPage, type TaskViewer } from '@/lib/marketing/task'
 import { partDoc, taskDoc, type DocLine, type DocStage } from '@/lib/marketing/task-doc'
+import { behindDays, behindWords, heldTo } from '@/lib/marketing/stand'
 import { PART_TOP } from '@/lib/marketing/talk'
 import { picLinks } from '@/lib/marketing/task-links'
 import { fieldKey, missingWork, type FormField } from '@/lib/marketing/tasks'
-import { loadWords, taskHref, type MktMate } from '@/lib/marketing/work-list'
+import { loginNote, mateNote, taskHref, type MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import AdsReport from '../ads/AdsReport'
 import ProjectSheet from '../audit/ProjectSheet'
@@ -255,7 +256,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   /** Whoever gave a sub-task: it is never passed to them. */
   const giver = sub ? page.stages.find(s => s.idx === sub.stage)?.owner : null
   const people = (fits: (m: MktMate) => boolean = () => true): DropItem[] =>
-    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: !!doc.part && (!m.login || m.id === giver) }))
+    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: mateNote(m), off: !!doc.part && (!m.login || m.id === giver) }))
   const nameOf = (id: string) => mates.find(m => m.id === id)?.name ?? 'Somebody'
   const pickWho = (g: DocStage) => (e: SyntheticEvent<HTMLElement>) => choose(e, {
     label: 'Assignee', now: g.staff ?? '', items: people(), pick: v => {
@@ -280,7 +281,8 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   }
   const pickDue = (g: DocStage) => (e: SyntheticEvent<HTMLElement>) => {
     // A part is due on or before its stage.
-    const last = doc.part ? page.stages.find(s => s.idx === sub?.stage)?.dueOn ?? null : null
+    const over = doc.part ? page.stages.find(s => s.idx === sub?.stage) : null
+    const last = over ? heldTo(over) : null
     choose(e, {
       label: 'Due', end: true,
       body: ({ close }) => <DayPick day={g.day} today={today} until={last && last > today ? last : last ? today : null} pick={d => { close(true); void move(g, d) }} />,
@@ -302,9 +304,9 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   // ── The campaigns it is for ──
   const links = useLinks(camps, say)
   const deals = doc.part ? [] : links.camps.filter(c => c.tasks.includes(p.id))
-  const mayLink = !doc.part && (!!can.create || (can.edit && links.camps.length > 0))
+  const mayLink = !doc.part && (!!can.create || (can.edit && links.camps.some(c => c.co.code === page.sub?.code || c.tasks.includes(p.id))))
   const linkList = (): DropList => campList({
-    camps: links.camps, co: page.sub?.code ?? null, today, has: id => deals.some(c => c.id === id), link: (c, on) => links.link(c, 'task', p.id, on),
+    camps: links.camps, co: page.sub?.code ?? null, own: true, today, has: id => deals.some(c => c.id === id), link: (c, on) => links.link(c, 'task', p.id, on),
     make: can.create ? () => openNewCampaign({ sub: p.sub, task: p.id }) : null,
   })
 
@@ -334,7 +336,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   const told = (now: readonly string[]): DropList => ({
     label: 'Notify when done', end: true, has: v => now.includes(v),
     items: mates.map(m => ({
-      v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, off: !now.includes(m.id) && now.length >= 20,
+      v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loginNote(m), off: !now.includes(m.id) && now.length >= 20,
       do: again => {
         const to = now.includes(m.id) ? now.filter(x => x !== m.id) : [...now, m.id]
         again(told(to))
@@ -501,9 +503,15 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
         {inside && !inside.whole ? null : (
           <div className={t.top} data-part={PART_TOP}>
             <h2>{doc.name}<Marks part={PART_TOP} className={t.inName} /></h2>
-            {doc.due ? <span className={t.due} title="Due"><Icon name="date" />{shortDay(doc.due)}</span> : null}
+            {doc.due && !doc.opens ? (
+              <span className={t.due}>
+                {doc.stand.behind ? <small title={behindWords(doc.stand.behind)}>{behindDays(doc.stand.behind)}</small> : null}
+                <span title="Due"><Icon name="date" />{shortDay(doc.due)}</span>
+              </span>
+            ) : null}
           </div>
         )}
+        {doc.opens ? <p className={t.brief}>Opens {longDay(doc.opens)}{doc.due ? ` · Due ${longDay(doc.due)}` : ''}</p> : null}
         {series && rule?.period ? <p className={t.brief}>{rule.rule} · {rule.period}</p> : null}
         {doc.brief ? <p className={t.brief} data-part="brief" data-name="Brief">{doc.brief}<Marks part="brief" className={t.inWords} /></p> : null}
         {caps.length || dealCaps.length || minCaps.length || (mayLink && !inside) || mayMin || billed.any ? (
@@ -538,7 +546,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
           <div className={t.runs}>
             <ul aria-label="Runs">
               {(everyRun ? rule.runs : rule.runs.slice(0, RUNS)).map(r => (
-                <li key={r.id}><Link href={taskHref(r.code)} prefetch={false} className={t.run}><b>{r.label}</b><span>{r.day}</span><State stand={r.stand} /></Link></li>
+                <li key={r.id}><Link href={taskHref(r.code)} prefetch={false} className={t.run}><b>{r.label}</b><span>{r.opens}</span><span>{r.due}</span><State stand={r.stand} /></Link></li>
               ))}
             </ul>
             {!everyRun && rule.runs.length > RUNS ? <button type="button" className={t.add} onClick={() => setEveryRun(true)}>All {rule.runs.length}</button> : null}
@@ -571,7 +579,6 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
               <b className={t.mark}>{doneAll ? <Icon name="check" /> : null}</b><h3>Done</h3>
               <div className={t.by}>
                 {can.manage && p.status === 'planning' ? <Link href={`${taskHref(p.trackId)}?plan=1`} className={`${f.btn} ${f.dark}`}>Plan</Link> : null}
-                {p.startsOn && p.startsOn > today && open ? <span>Opens {longDay(p.startsOn)}</span> : null}
               </div>
             </div>
           )}

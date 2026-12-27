@@ -10,6 +10,7 @@ import type { MetaAdRow, MetaFig } from "@/lib/member/crm-ad-names-meta";
 import type { ApptType, CrmData, CrmForm, CrmFormField, CrmPerson } from "@/lib/member/crm-data";
 import type { PanelActions } from "../../panel/actions";
 import type { Team } from "../../panel/vm/common";
+import type { ClosedDays } from "../../shared/won";
 
 export type DeskTab = "insight" | "inbox" | "assignment" | "calendar" | "adsperf" | "showrooms" | "settings" | "people" | "forms" | "channels" | "auditlog" | "reports" | "workspace" | "activity" | "deals";
 export type PaneMode = "closed" | "empty" | "docked" | "overlay" | "wide" | "wideEmpty";
@@ -388,6 +389,7 @@ export interface DeskActions {
 
 export interface DeskCtx {
   data: CrmData;
+  /** IR only: the day each deal closed (shared/won.ts). */ closed?: ClosedDays;
   me: CrmPerson;
   now: Date;
   live: boolean;

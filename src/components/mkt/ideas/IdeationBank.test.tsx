@@ -41,6 +41,18 @@ it('written, changed by whoever wrote it, deleted once asked; opened as a task',
   await waitFor(() => expect(actions.deleteMktIdea).toHaveBeenCalledWith('i1'))
 })
 
+// The user's own test, 27 Dec 2026 (9): a company that has stopped was still there to choose.
+it('a new one is for no company that is closed; one written for it before still says whose it is', () => {
+  const subs = [{ id: 's1', name: 'Carres' }, { id: 's2', name: 'CMI', closed: true }]
+  render(<IdeationBank data={ideasFromRow({ subs, ideas: [{ id: 'i3', title: 'Last fair', sub: 's2', by: 'Mei', day: '2026-12-01', mine: true }] })} canWrite canOpen />)
+  const cos = (form: string) => within(within(screen.getByRole('form', { name: form })).getByLabelText('For')).getAllByRole('option').map(o => o.textContent)
+  fireEvent.click(screen.getByRole('button', { name: '+ Add Idea' }))
+  expect(cos('New idea')).toEqual(['None', 'Carres'])
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Last fair' }))
+  expect(cos('Edit idea')).toEqual(['None', 'Carres', 'CMI'])
+})
+
 it('read only without Create or Edit', () => {
   render(<IdeationBank data={bank} />)
   expect([screen.queryByRole('button'), screen.queryByRole('link', { name: 'Open Task' })]).toEqual([null, null])

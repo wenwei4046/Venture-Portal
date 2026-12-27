@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { letGoOfRows } from '@/lib/marketing/performance-kept'
 import { adminClient } from '@/lib/supabase/admin'
 import { providedSecret } from '@/lib/erp-sync/auth'
 import { keyMatchesHash, parseStoryDelivery } from '@/lib/pos-sync/stories'
@@ -62,6 +63,7 @@ export async function POST(request: Request) {
   if (!stale) {
     revalidatePath('/report')
     revalidatePath('/marketing/performance/products')
+    letGoOfRows(0)
   }
   return NextResponse.json({ ok: true, unreadable: parsed.unreadable, ...result })
 }

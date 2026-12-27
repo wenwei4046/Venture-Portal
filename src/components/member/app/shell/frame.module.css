@@ -48,7 +48,7 @@
   border-radius: 14px;
   border: 0;
   background: var(--rv-accent);
-  color: var(--rv-white);
+  color: var(--rv-on);
   font-size: calc(15.5px * var(--rv-type));
   font-weight: 650;
   box-shadow: 0 3px 9px var(--rv-accent-18);
@@ -58,3 +58,7 @@
 /* Between two pages inside the app (2026-10-08: the Product List is a page of
    its own): the shell stays up and only the page area waits. */
 .pageWait { position: absolute; inset: 0; display: grid; place-items: center; }
+
+/* ── IR'S OWN LOOK (2026-12-27, app/look.ts): light figures, quiet titles, round buttons, cards with no line ── */
+:global([data-rv-look="ir"]) .errorTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .retry { border-radius: 25px; }

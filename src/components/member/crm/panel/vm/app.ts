@@ -101,10 +101,11 @@ export function phoneOverviewProps(ctx: PanelCtx): PhoneOverviewProps {
   // The date sheet's Compare to, when one is picked (Team performance and Ads read the same ui.cmp, 2026-11-17).
   const prev = ui.cmp ? ui.cmp : whole ? { a: new Date(new Date(r.a).getFullYear(), new Date(r.a).getMonth() - 1, 1).getTime(), b: new Date(new Date(r.a).getFullYear(), new Date(r.a).getMonth(), 0).getTime() }
     : { a: r.a - (r.b - r.a + DAY), b: r.a - DAY };
-  return { data: ctx.data, r, prev, now, teams: ctx.teams.map(t => ({ id: t.id, name: t.name, c: t.c, people: t.people })), directors: ctx.directors,
+  return { data: ctx.data, closed: ctx.closed, r, prev, now, teams: ctx.teams.map(t => ({ id: t.id, name: t.name, c: t.c, people: t.people })), directors: ctx.directors,
     directorTeam: "Revenue Director", directorColour: DIRECTOR.c, live: ctx.live, money: readsAds(ctx.data.can),
     openAds: readsAds(ctx.data.can) ? () => patch({ ovSum: false, ovAds: true, ovUp: false, ovAct: false }) : undefined,
     openTeam: () => patch({ ovSum: false, ovAds: false, ovUp: false, ovAct: false }),
+    all: !!ui.ovAll, setAll: (on: boolean) => patch({ ovAll: on }),
     openList: (title: string, ids: string[]) => patch({ cLs: "ad", cLsAd: { title, ids }, calInfo: null }),
     // The viewer's own marketing fee (2026-11-27), saved per person as the desktop's — the same figure on both.
     fee: { value: feeFixedOf(ctx.data.uiPrefs), save: ctx.viewingAs ? undefined : (n: number) => ctx.act.saveUiPref(FEE_PREF, n) } };
@@ -185,7 +186,7 @@ export function panelAppVM(ctx: PanelCtx) {
     pf6: show.pf ? profile6(ctx, !!bl.showBell) : null,
     deals6: show.pf && ctx.ui.pDeals ? deals6(ctx) : null,
     // Ads performance on the phone, as the desktop's, simpler (shared/phone-ads-perf.tsx; the owner, 2026-10-24).
-    adp: { customers: ctx.data.customers, visits: ctx.data.visits, adNames: ctx.data.adNames ?? {}, now, live: ctx.live, manage: readsAds(ctx.data.can), view: ctx.data.view,
+    adp: { closed: ctx.closed, customers: ctx.data.customers, visits: ctx.data.visits, adNames: ctx.data.adNames ?? {}, now, live: ctx.live, manage: readsAds(ctx.data.can), view: ctx.data.view,
       fee: { value: feeFixedOf(ctx.data.uiPrefs), save: ctx.viewingAs ? undefined : (n: number) => ctx.act.saveUiPref(FEE_PREF, n) },
       // Insight's period and its sheet (the owner, 2026-10-24: "日曆顏色有點突兀，換成跟insight 一樣的 … 無法自定義要對比的時間段").
       range: periodRange(ui.period, ui.ovRange, now), cmp: ui.cmp,
