@@ -8,6 +8,7 @@ import {
 import { useDrop, useMenu, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
+import { pressIfStill } from '../frame/press'
 import { Mark, Pic, Search, seriesList, SeriesPick } from './parts'
 import { srcOf } from './photo'
 import s from './shop.module.css'
@@ -110,7 +111,7 @@ export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onP
   }
   const carry = (r: ProductRow) => (can && many ? {
     draggable: true,
-    onDragStart: (e: DragEvent) => { setDragged(r.key); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', r.name) },
+    onDragStart: (e: DragEvent<HTMLElement>) => { setDragged(r.key); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', r.name); pressIfStill(e) },
     onDragEnd: () => { setDragged(''); setOver(null) },
   } : {})
   /** Anywhere on it opens it, but what is pressed for itself. */

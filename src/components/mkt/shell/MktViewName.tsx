@@ -12,9 +12,11 @@ import f from '../frame/frame.module.css'
 
 // The view's name over the menu is what changes it (note 01): every view of the portal and View as a person for an account
 // that may switch (lib/view-switch.ts), the CRM for a Marketing login it was opened to (lib/marketing/change-view.ts).
-// For anybody else it is a name.
+// For anybody else it is a name. *Venture Marketing* since 27 Dec 2026 (the user, of *HOUZS Marketing*: "this change to venture
+// marketing"), and every view beside it in the list goes by the same first word.
 
-const NAME = 'HOUZS Marketing'
+const called = (view: string) => `Venture ${view}`
+const NAME = called('Marketing')
 
 export default function MktViewName({ user }: { user: User }) {
   const { choose } = useDrop()
@@ -33,8 +35,8 @@ export default function MktViewName({ user }: { user: User }) {
     ? SWITCH_VIEWS.map(v =>
         v.value === 'person'
           ? { v: v.value, name: 'View as a person', icon: 'user' as const, gap: true }
-          : { v: v.value, name: `HOUZS ${v.short.replace(/ (team|View)$/, '')}` })
-    : other.map(v => (v.key === 'marketing' ? { v: v.key, name: NAME } : { v: v.key, name: `HOUZS ${v.label}`, do: () => window.location.assign(v.href) }))
+          : { v: v.value, name: called(v.short.replace(/ (team|View)$/, '')) })
+    : other.map(v => (v.key === 'marketing' ? { v: v.key, name: NAME } : { v: v.key, name: called(v.label), do: () => window.location.assign(v.href) }))
 
   if (items.length < 2) return <span className={f.choice}><span>{NAME}</span></span>
   return (
