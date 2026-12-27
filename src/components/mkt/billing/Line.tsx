@@ -115,7 +115,7 @@ export default function Line({ on, month, open, fresh, unsaved, good, co, does, 
             </div>
           ) : null}
           {cell.bill && cell.is !== 'going' ? <span className={b.inv}><b>{invoiceOf(cell.bill).no}</b><small>{invoiceOf(cell.bill).says}</small></span> : null}
-          {line.project ? <Link className={b.ofProject} href={`/marketing/projects/${encodeURIComponent(line.project)}`}>{line.project}</Link> : null}
+          {line.project ? <Link className={b.ofProject} href={`/marketing/projects/${encodeURIComponent(line.project)}`} prefetch={false}>{line.project}</Link> : null}
           {term ? (
             <button
               type="button" className={`${f.choice} ${b.term}`} title={term.what} aria-haspopup="listbox"
@@ -151,7 +151,7 @@ function Tasks({ line, co }: { line: BookLine; co: string }) {
   const left = leftOf(line)
   const some = line.tasks.some(t => t.covers && flows.some(i => i.flow === t.flow))
   const says = waits ? `Save ${flows.length > 1 ? 'its workflows' : flows[0].name} in Builder first` : line.tasks.length ? `Tasks: ${line.tasks.length}` : 'Start the tasks'
-  if (!line.tasks.length && !waits) return <Link className={f.round} href={href} title={says} aria-label={says}><Icon name="task" /></Link>
+  if (!line.tasks.length && !waits) return <Link className={f.round} href={href} prefetch={false} title={says} aria-label={says}><Icon name="task" /></Link>
   return (
     <button
       type="button" className={f.round} title={says} aria-label={says} aria-disabled={waits && !line.tasks.length ? true : undefined} aria-haspopup={line.tasks.length ? 'menu' : undefined}

@@ -33,14 +33,14 @@ export default function Deliverables({ page, manage }: { page: ProductProjectPag
           const open = d.status === 'planning' || d.status === 'active'
           return (
             <div key={d.id} className={p.delRow}>
-              <Link href={`/marketing/projects/${encodeURIComponent(d.trackId)}`} className={p.delMain}>
+              <Link href={`/marketing/projects/${encodeURIComponent(d.trackId)}`} prefetch={false} className={p.delMain}>
                 <span className={p.delTrack}>{suffix}</span>
                 <span className={p.delTitle}>{d.title}</span>
                 {d.workflow ? <span className={p.delWf}>{d.workflow}</span> : null}
               </Link>
               <span className={`${t.pill} ${TONE[st.tone]}`}><span className={t.pillDot} aria-hidden="true" />{st.label}</span>
               {manage && open ? (
-                <Link href={planHref(d.trackId)} className={`${p.ghost} ${p.delPlan}`}>{d.status === 'planning' ? 'Plan' : 'Edit plan'}</Link>
+                <Link href={planHref(d.trackId)} prefetch={false} className={`${p.ghost} ${p.delPlan}`}>{d.status === 'planning' ? 'Plan' : 'Edit plan'}</Link>
               ) : null}
             </div>
           )

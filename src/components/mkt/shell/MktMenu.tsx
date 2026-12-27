@@ -56,6 +56,7 @@ export default function MktMenu(p: MktMenuProps) {
       <Link
         key={r.key}
         href={r.href ?? '/marketing'}
+        prefetch={false}
         className={look(r, on, sub ? ` ${s.sub}` : '')}
         style={hue(r)}
         title={r.label}

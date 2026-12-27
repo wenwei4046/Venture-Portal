@@ -30,7 +30,7 @@ export default function More() {
     if (r.subs) return <Group key={r.key} row={r} />
     const n = r.count && own.counts ? own.counts[r.count.key] : 0
     return (
-      <Link key={r.key} href={r.href ?? '/marketing'} className={s.row} style={hue(r)}>
+      <Link key={r.key} href={r.href ?? '/marketing'} prefetch={false} className={s.row} style={hue(r)}>
         <Icon name={r.icon} /><span>{r.label}</span>
         {n > 0 && r.count ? <b aria-label={`${n} ${r.count.word}`}>{most(n)}</b> : null}
         <Icon name="right" className={s.way} />
@@ -41,7 +41,7 @@ export default function More() {
     <button type="button" className={s.row} onClick={run}><Icon name={icon} /><span>{name}</span>{more}<Icon name="right" className={s.way} /></button>
   )
   const link = (icon: IconName, name: string, href: string) => (
-    <Link href={href} className={s.row}><Icon name={icon} /><span>{name}</span><Icon name="right" className={s.way} /></Link>
+    <Link href={href} prefetch={false} className={s.row}><Icon name={icon} /><span>{name}</span><Icon name="right" className={s.way} /></Link>
   )
   const { today } = own
   const who = (
@@ -99,7 +99,7 @@ function Group({ row }: { row: MktNavRow }) {
       <div className={s.subs} data-open={open || undefined} role="group" aria-label={row.label}>
         <div>
           {row.subs?.map(r => (
-            <Link key={r.key} href={r.href ?? '/marketing'} className={`${s.row} ${s.sub}`} style={hue(r)}><Icon name={r.icon} /><span>{r.label}</span><Icon name="right" className={s.way} /></Link>
+            <Link key={r.key} href={r.href ?? '/marketing'} prefetch={false} className={`${s.row} ${s.sub}`} style={hue(r)}><Icon name={r.icon} /><span>{r.label}</span><Icon name="right" className={s.way} /></Link>
           ))}
         </div>
       </div>

@@ -65,17 +65,17 @@ describe('the phone’s own bar', () => {
   const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36'
   it('has the ground of Marketing’s look over the Marketing app, from the server on; every other page keeps the root’s', async () => {
     const ground = /--mv-ground: (\d+) (\d+) (\d+)/.exec(readFileSync('src/app/globals.css', 'utf8'))!.slice(1).map(n => Number(n).toString(16).padStart(2, '0')).join('')
-    mocks.requireAuth.mockResolvedValue({ ...withActions({ id: 'm', role: 'staff', permissions: ['marketing'] }), tabs: ['mkt.overview.view'] })
+    // The app leaves its mark on the phone it stands on (MktShell.tsx).
+    jar.values = { 'vp-mkt-app': '1' }
     jar.ua = PHONE
     expect(await generateViewport()).toEqual({ themeColor: `#${ground}` })
     jar.ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36'
     expect(await generateViewport()).toEqual({})
     jar.ua = PHONE
-    mocks.requireAuth.mockResolvedValue(withActions({ id: 'f', role: 'finance', permissions: ['treasury'] }))
+    jar.values = {}
     expect(await generateViewport()).toEqual({})
-    // Signed out: the login page is next.
-    mocks.requireAuth.mockResolvedValue(null)
-    expect(await generateViewport()).toEqual({})
+    // Next asks for it with every page it fetches ahead: the account — seven reads — is never asked for it (2026-12-27).
+    expect(mocks.requireAuth).not.toHaveBeenCalled()
     jar.ua = ''
   })
 })

@@ -8,6 +8,7 @@ import { ChangePasswordDialog, RequestEmailDialog, SignOutDialog } from '@/compo
 import { FinViewProvider } from '@/components/layout/fin-view'
 import { useMemoBell } from '@/components/layout/MemoBell'
 import RouteFreshener from '@/components/layout/RouteFreshener'
+import { useOnItsWay } from '@/components/layout/useOnItsWay'
 import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import { MePanel, type MeNow } from '@/components/me/MeDesktop'
 import type { AppOwn, AppToday } from '@/components/mkt-app/app'
@@ -22,7 +23,7 @@ import { mayNewTask } from '@/lib/marketing/may'
 import { mktFinancePage, mktFramedPage, mktNavActive, mktNavRows, mktNewPage, mktOwnPage, mktTaskPage, mktTitle, type MktNavKey } from '@/lib/marketing/nav'
 import { NEW_TASK } from '@/lib/marketing/new-task-links'
 import { calledName, initialOf, personHue, titleWords } from '@/lib/marketing/shell'
-import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE } from '@/lib/marketing-view'
+import { MKT_APP_COOKIE, MKT_LOOK_COOKIE, MKT_NAV_COOKIE } from '@/lib/marketing-view'
 import { appTabAt, appTabOf, appTabs, MKT_MORE, moreRows, type AppTab, type AppTabRow } from '@/lib/mkt-app/tabs'
 import { canDo } from '@/lib/permission-actions'
 import BuddyHost from '../buddy/BuddyHost'
@@ -40,10 +41,12 @@ import NewTaskHost from '../newtask/NewTaskHost'
 import MktAccount, { type MktAccountWindow } from './MktAccount'
 import MktMenu from './MktMenu'
 import MktNotices from './MktNotices'
+import Coming, { anotherPage } from './Coming'
 import { groundStyle, MKT_GROUND, MktBare, MktCard } from './MktPage'
 import MktSettings, { type SettingsTab } from './MktSettings'
 import MktViewName from './MktViewName'
 import { useMktShell } from './useMktShell'
+import { useNews } from './useNews'
 import s from './shell.module.css'
 
 // Marketing's shell (Marketing View v2, 2026-12-26 — docs/design_handoff_marketing_view_v2, note 01): the white menu, and
@@ -103,7 +106,10 @@ export default function MktShell({
   const pathname = usePathname() ?? ''
   const search = useSearchParams()
   const query = search?.toString() ?? ''
-  const { data: shell, reload } = useMktShell(pathname)
+  const news = useNews(user, `${pathname}?${query}`)
+  const { data: shell, reload } = useMktShell(news)
+  // The page pressed for: its skeleton stands from the press on, the menu and the tabs with it.
+  const to = useOnItsWay(`${pathname}${query ? `?${query}` : ''}`, anotherPage)
   const [folded, setFolded] = useState(initialCollapsed)
   const [kept, setLook] = useState(initialLook)
   const look = useMemo(() => (phone ? phoneLook(kept) : kept), [phone, kept])
@@ -144,8 +150,8 @@ export default function MktShell({
   // My Space's Home, somebody's and the Park (note 03): they are in the house then, not at the bottom right.
   const space = pathname === '/marketing'
   const indoors = space && ['home', 'visit', 'chat'].some(k => search?.has(k))
-  // Another page, or this one drawn again after a write (the layout hands over a new account object): they read again.
-  const beat = useMemo(() => ({ user, pathname, query }), [user, pathname, query])
+  // Another page, or this one drawn again (the layout hands over a new account object): they look for their place again.
+  const place = useMemo(() => ({ user, pathname, query }), [user, pathname, query])
 
   const me = shell?.me
   const name = calledName(me?.full || user.name || 'Marketing')
@@ -187,12 +193,19 @@ export default function MktShell({
   const toBuddies = useCallback((at: Extract<SettingsTab, { on: 'buddy' }>['at']) => setSettings({ on: 'buddy', at }), [])
 
   // ── The Marketing app: its tabs, and the way back ──
+  // The next page opens in its colour from the first byte (app/(portal)/layout.tsx › generateViewport), until another view stands here.
+  useEffect(() => {
+    if (!phone) return
+    writeCookie(MKT_APP_COOKIE, '1')
+    return () => writeCookie(MKT_APP_COOKIE, null)
+  }, [phone])
   const root = useRef<HTMLDivElement>(null)
   const tab = phone ? appTabOf(pathname, search) : null
   const five = useMemo(() => appTabs(navUser.tabs), [navUser.tabs])
-  const { way, unread } = useAppFrame({ on: phone, tabs: five, tab, root, me: meOpen, written: user })
+  const { way, unread } = useAppFrame({ on: phone, tab, root, me: meOpen })
   const openMe = useCallback((dir: 'in' | 'out' | null = null) => { setPunch(dir); setMeOpen(true) }, [])
-  const app = useMemo<Frame['app']>(() => {
+  /** …as a page has it: the one on the screen, or the one that is coming. */
+  const appOn = useCallback((tab: AppTab | null): Frame['app'] => {
     if (!phone) return undefined
     return {
       up: tab ? null : { href: MKT_MORE, label: 'More' },
@@ -208,7 +221,8 @@ export default function MktShell({
       },
       clock: tab === 'tasks' && now?.word ? { says: now.word, late: now.late, press: () => openMe(now.punch) } : null,
     }
-  }, [phone, tab, way, now, openMe])
+  }, [phone, way, now, openMe])
+  const toTab = phone && to ? appTabAt(to) : null
   /** From a tab to another: Tasks lies under each of them, so the phone's Back leads there. */
   const onTab = (e: MouseEvent<HTMLAnchorElement>, to: AppTabRow) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
@@ -231,10 +245,12 @@ export default function MktShell({
       make: tab ? NOTHING : make,
       bell: { fresh, open: panel === 'bell', press: () => setPanel(p => (p === 'bell' ? 'none' : 'bell')) },
       came: before ? { ...came, href: before, says: 'Back' } : came,
-      app,
+      app: appOn(tab),
     }),
-    [phone, tab, make, fresh, panel, came, before, app],
+    [phone, tab, make, fresh, panel, came, before, appOn],
   )
+  // A task opened from here leads back to where one is; the one before it is known once it is here.
+  const next = to ? { ...frame, make: toTab ? NOTHING : make, came, app: appOn(toTab) } : null
   const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look), zoom: LOOK_ZOOM[look.size] }), [look])
   // A logo given in the Library is drawn wherever that company is.
   const logos = useMemo(() => (shell?.subs ?? []).filter(x => x.logo), [shell])
@@ -255,7 +271,7 @@ export default function MktShell({
               {panel === 'menu' ? <div className={s.dim} onClick={close} aria-hidden="true" /> : null}
               <MktMenu
                 rows={rows}
-                active={pending ?? (task ? came.key : mktNavActive(pathname, search))}
+                active={pending ?? (mktTaskPage(to ?? pathname) ? came.key : mktNavActive(to ?? pathname, to ? new URLSearchParams(to.split('?')[1]) : search))}
                 counts={shell?.counts ?? null}
                 folded={folded}
                 onFold={fold}
@@ -268,7 +284,7 @@ export default function MktShell({
                 onMe={() => setPanel(p => (p === 'me' ? 'none' : 'me'))}
               />
             </div>}
-            <div className={s.stage} data-mv-stage="">
+            <div className={s.stage} data-mv-stage="" inert={!!to}>
               <div className="print:hidden contents">
                 {user.viewingAs ? <ViewingAsBanner name={user.viewingAs.name} /> : null}
                 {framed ? null : (
@@ -290,9 +306,10 @@ export default function MktShell({
                 </div>
               </FinViewProvider>
             </div>
+            {to && next ? <FrameProvider value={next}><Coming to={to} look={look} /></FrameProvider> : null}
             {phone ? (
               <>
-                <AppTabs tabs={five} at={tab} going={going} make={make} resetKey={`${pathname}?${query}`} onTab={onTab}
+                <AppTabs tabs={five} at={to ? toTab : tab} going={going} make={make} resetKey={`${pathname}?${query}`} onTab={onTab}
                   badges={{ tasks: { n: shell?.counts.myspace ?? 0, word: 'to accept' }, space: { n: unread, word: 'unread' } }} />
                 {user.viewingAs ? null : <PortalPushAsk />}
               </>
@@ -326,10 +343,10 @@ export default function MktShell({
             <RequestEmailDialog open={win === 'email'} onClose={() => setWin(null)} />
             <SignOutDialog open={win === 'signout'} onClose={() => setWin(null)} view="the Marketing view" />
             {/* On a phone they come out on My Space alone. */}
-            {mayBuddies && (own || framed) && !BUILDER.test(pathname) && (!phone || space) ? <BuddyHost viewer={user.id} beat={beat} onSettings={toBuddies} page={{ indoors, space }} /> : null}
+            {mayBuddies && (own || framed) && !BUILDER.test(pathname) && (!phone || space) ? <BuddyHost viewer={user.id} beat={news} place={place} onSettings={toBuddies} page={{ indoors, space }} /> : null}
             <Said />
             <Suspense fallback={null}>
-              <RouteFreshener />
+              <RouteFreshener drawn={user} />
             </Suspense>
             </OwnProvider></NewTaskHost>
           </LogosProvider></FrameProvider>

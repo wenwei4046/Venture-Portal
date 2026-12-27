@@ -88,7 +88,7 @@ export default function AssignTasks({ quote, book, clientName, today, onClose, o
               <span className={v2.asTask}>
                 <b title={r.name}>{r.name}</b>
                 <span className={v2.asFrom}>
-                  {r.track && r.project ? <><Link className={qs.asTrack} href={`/marketing/projects/${r.project}`}>{r.track}</Link> · </> : null}
+                  {r.track && r.project ? <><Link className={qs.asTrack} href={`/marketing/projects/${r.project}`} prefetch={false}>{r.track}</Link> · </> : null}
                   {r.from}
                 </span>
               </span>

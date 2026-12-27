@@ -28,6 +28,9 @@ export const MKT_NAV_COOKIE = 'vp-mkt-nav'
 /** The Appearance panel's choices — font size, face and density (lib/marketing/look.ts). */
 export const MKT_LOOK_COOKIE = 'vp-mkt-look'
 
+/** `1` on a phone while the Marketing app stands on it (components/mkt/shell/MktShell.tsx). */
+export const MKT_APP_COOKIE = 'vp-mkt-app'
+
 /** What a page was last seen by, the usual one first. The server reads the same cookie; the page the router kept from a moment ago
  * does not know what was chosen since, so the browser asks it again. */
 export function viewKept<V extends string>(cookie: string, views: readonly V[], first: V): V {

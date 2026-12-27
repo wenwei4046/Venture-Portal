@@ -8,7 +8,7 @@ import type { User } from '@/types'
 // computer, and since 2026-12-27 on a phone, where it is the Marketing app; HR, Finance and a plain member of staff keep theirs.
 
 const nav = vi.hoisted(() => ({ path: '/marketing', tops: 0 }))
-vi.mock('next/navigation', () => ({ usePathname: () => nav.path, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
+vi.mock('next/navigation', () => ({ usePathname: () => nav.path, useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 vi.mock('./Sidebar', () => ({ default: () => <aside>sidebar</aside> }))
 vi.mock('./TopBar', () => ({ default: () => <div data-testid="topbar" /> }))
 vi.mock('./BottomTabBar', () => ({ default: () => <nav data-testid="tabbar" /> }))

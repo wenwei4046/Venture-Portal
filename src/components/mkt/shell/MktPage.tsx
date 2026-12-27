@@ -1,15 +1,17 @@
 'use client'
 
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
+import { useOnItsWay } from '@/components/layout/useOnItsWay'
 import { LOOK_SIZES, LOOK_ZOOM, type Look } from '@/lib/marketing/look'
-import { mktFramedPage } from '@/lib/marketing/nav'
+import { mktFramedPage, mktOwnPage } from '@/lib/marketing/nav'
 import { BuddiesHere } from '../buddy/here'
 import NewCampaign from '../campaign/NewCampaign'
 import NewMinutes from '../minutes/NewMinutes'
 import { lookFamily, nunito, plex } from '../fonts'
 import { DropHost } from '../frame/Drop'
 import { GroundProvider } from '../frame/Layer'
+import { anotherPage, ComingPage } from './Coming'
 import s from './shell.module.css'
 
 // What a page of Marketing's own stands on, in whichever view it is opened (2026-12-24 — the user, of Performance in the
@@ -37,16 +39,18 @@ export function MktBare({ look, children }: { look: Look; children: ReactNode })
 /**
  * Marketing's page inside another view's frame. The ground takes no box (`contents`): the card is laid out by the frame,
  * and what a page draws outside its card (the Calendar's preview, a card being dragged) finds the tokens on it. The
- * Working Buddies stay in Marketing's own view.
+ * Working Buddies stay in Marketing's own view. A page pressed for in it stands at once in its place, as in the shell.
  */
 export default function MktPage({ look, who, children }: { look: Look; /** The login. */ who: string; children: ReactNode }) {
   const pathname = usePathname() ?? ''
+  const query = useSearchParams()?.toString() ?? ''
+  const to = useOnItsWay(`${pathname}${query ? `?${query}` : ''}`, (from, at) => mktOwnPage(at.pathname) && anotherPage(from, at))
   const framed = mktFramedPage(pathname)
   const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look), zoom: LOOK_ZOOM[look.size] }), [look])
   return (
     <div className={`${MKT_GROUND} contents`} style={ground.style} data-mkt-shell="" data-density={look.density}>
       <BuddiesHere.Provider value={false}>
-        {framed ? (
+        <div className={to ? s.left : 'contents'} inert={!!to}>{framed ? (
           <GroundProvider value={ground}>
             <DropHost at={pathname}>
               <MktBare look={look}>{children}</MktBare>
@@ -54,7 +58,8 @@ export default function MktPage({ look, who, children }: { look: Look; /** The l
               <NewMinutes />
             </DropHost>
           </GroundProvider>
-        ) : <MktCard>{children}</MktCard>}
+        ) : <MktCard>{children}</MktCard>}</div>
+        {to ? <div className={`${s.stand} ${s.coming}`} data-mv-coming=""><ComingPage path={to.split('?')[0]} look={look} /></div> : null}
       </BuddiesHere.Provider>
     </div>
   )

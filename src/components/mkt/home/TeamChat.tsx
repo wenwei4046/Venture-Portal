@@ -110,7 +110,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
             <img src={fileRoute('marketing', x.path)} alt="" loading="lazy" draggable={false} />
           </button>
         ) : m.body ? <p>{m.body}</p> : null}
-        {m.project ? <Link className={s.task} href={`/marketing/projects/${encodeURIComponent(m.project.track || m.project.id)}`}><small>{m.project.track}</small><span>{m.project.title}</span></Link> : null}
+        {m.project ? <Link className={s.task} href={`/marketing/projects/${encodeURIComponent(m.project.track || m.project.id)}`} prefetch={false}><small>{m.project.track}</small><span>{m.project.title}</span></Link> : null}
         <time dateTime={m.at}>{chatTime(m.at)}</time>
       </div>
     )

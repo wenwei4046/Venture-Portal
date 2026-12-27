@@ -93,7 +93,7 @@ export default function ChatReview({ log }: { log: ChatReviewLog }) {
                 <span className={s.meta}>{m.first || 'Someone'} · {chatTime(m.at)}</span>
                 {m.body ? <div className={s.bubble}>{m.body}</div> : null}
                 {m.project ? (
-                  <Link href={`/marketing/projects/${encodeURIComponent(m.project.track || m.project.id)}`} className={s.task}>
+                  <Link href={`/marketing/projects/${encodeURIComponent(m.project.track || m.project.id)}`} prefetch={false} className={s.task}>
                     <span className={s.taskId}>📎 {m.project.track}</span>
                     <span className={s.taskTitle}>{m.project.title}</span>
                   </Link>
