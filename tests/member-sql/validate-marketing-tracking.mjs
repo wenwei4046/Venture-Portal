@@ -1,11 +1,32 @@
 // Local PostgreSQL regression for 20261227080000 (2026-12-27 — Marketing View v2, the Tracking Dashboard): mkt_tracking() reads
 // what the stage machine writes; one person's month, counted by hand, is the figure it gives; two weeks of leave change
-// nobody's; HR's days come without their kind or reason, to nobody's session; and it is the managers' alone.
-// Marketing's migrations run in production's order (marketing-db.mjs). No live I/O.
+// nobody's; HR's days come without their kind or reason, to nobody's session; and it is the managers' alone. And for
+// 20261227150000 (the same day): a stage passed on is late for whoever had it when its day passed, never for whoever took it
+// after; a yes passed on is waited for since then. Marketing's migrations run in production's order (marketing-db.mjs). No live I/O.
 import { id, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
 
 const m = await marketingDb()
 const { db, q, one, peek1, as, asSystem, check, refuses } = m
+
+// ── A stage passed on starts from production's bodies (md5(prosrc) without \r, read 2026-12-27), and may run twice ───
+{
+  const was = await marketingDb({ until: '20261227120000' })
+  const body = fn => was.peek1(`SELECT md5(replace(prosrc, chr(13), '')) FROM pg_proc WHERE oid = $1::regprocedure`, [`public.${fn}`])
+  const PRODUCTION = {
+    'mkt_tracking(date,date,text,jsonb)': 'bf0920286476737a93c43dc434c38698', 'mkt_stage_reassign(uuid,integer,uuid,text)': 'c536008f769abacafa3d6b72888ec92c',
+    'mkt_deliverable_plan(uuid,jsonb)': '0abd93c60fbefcb90a7bc032ef34fe3d', 'mkt_approver_reassign(uuid,integer,integer,text,uuid,text)': '3c82514c0e3562073883634227735273',
+  }
+  for (const [fn, md5] of Object.entries(PRODUCTION)) check(await body(fn), md5, `${fn}: production's own`)
+  const others = () => was.peek(`SELECT p.oid::regprocedure::text AS fn, md5(p.prosrc) AS md5 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY 1`)
+  const before = await others()
+  await was.asSystem()
+  await was.run('20261227150000_marketing_tracking_passed.sql')
+  const once = await others()
+  await was.run('20261227150000_marketing_tracking_passed.sql')
+  check([once.filter((f, i) => f.md5 !== before[i].md5).map(f => f.fn.split('(')[0]).sort(), await others()], [['mkt_approver_reassign', 'mkt_deliverable_plan', 'mkt_stage_reassign', 'mkt_tracking'], once],
+    'four functions, and nothing else; run again, nothing')
+  await was.db.close()
+}
 /** Written by the database's owner, whoever is signed in. */
 const own = m.peek
 
@@ -24,7 +45,9 @@ const ask = async (from, to, { co = null, spans = [], who = U.josiah } = {}) => 
   return one(`SELECT public.mkt_tracking($1, $2, $3, $4::jsonb)`, [from, to, co, JSON.stringify(spans.map(([f, t]) => ({ from: f, to: t })))])
 }
 /** Somebody's figures: planned days finished, working days, days away, stages finished, on time, that needed a yes, approved at once. */
-const figures = (r, who, i = 0) => r.spans[i][who].map(Number)
+const figures = (r, who, i = 0) => r.spans[i][who].slice(0, 7).map(Number)
+/** …and of those stages: held against their day, finished but not held against it. */
+const held = (r, who, i = 0) => r.spans[i][who].slice(7).map(Number)
 const [CAR, OHN] = [await peek1(`SELECT id FROM public.mkt_subsidiaries WHERE code = 'CAR'`), id(702)]
 await q(`INSERT INTO public.mkt_subsidiaries (id, code, name) VALUES ($1, 'OHN', 'Ohana')`, [OHN])
 
@@ -121,12 +144,12 @@ await hand(moved, U.mei)
 await say(moved, false)
 await act(U.josiah, `SELECT public.mkt_stage_reassign($1, 0, $2, 'Mei is busy')`, [moved.id, S.ali], MANAGER)
 r = await wide()
-check([behind(r, moved), figures(r, S.mei).slice(3)], [[[S.mei, 'Design', 2, 0, 'passed']], [1, 1, 2, 0]], 'the day it leaves her hands: no stage of hers, no days, one more that was not approved at once')
+check([behind(r, moved), figures(r, S.mei).slice(3)], [[[S.mei, 'Design', 2, 0, 'passed']], [1, 2, 2, 0]], 'the day it leaves her hands: no stage of hers, no days; one more handed in in time, and one more that was not approved at once')
 await hand(moved, U.ali)
 await say(moved, true)
 r = await wide()
 check(behind(r, moved), [[S.ali, 'Design', 1, 0], [S.mei, 'Design', 2, 0, 'passed']], 'Ali handed in once and it was approved at once')
-check([figures(r, S.ali).filter((_, i) => i !== 1), figures(r, S.mei).filter((_, i) => i !== 1)], [[4, 0, 2, 2, 2, 2], [2, 0, 1, 1, 2, 0]], '…its planned days are his')
+check([figures(r, S.ali).filter((_, i) => i !== 1), figures(r, S.mei).filter((_, i) => i !== 1)], [[4, 0, 2, 2, 2, 2], [2, 0, 1, 2, 2, 0]], '…its planned days are his')
 // Replace Person passes it on as well; an approver replaced does not.
 const swapped = await quick('Flyer', [['Design', S.mei, 1, [S.josiah]]])
 await hand(swapped, U.mei)
@@ -274,6 +297,102 @@ for (const idx of [0, 1]) await event(plain.project, idx, 'completed', '2026-12-
 r = await ask(...MONTH)
 check(r.done.filter(d => d.code === plain.code).map(d => [d.stage, d.ver, Number(d.over)]).sort((a, b) => a[0].localeCompare(b[0])), [['Copy', 0, 0], ['Design', 2, 0], ['Final', 1, 0]], 'a stage without a yes of its own, sent back by a later one; handed in in time the first time')
 await own(`DELETE FROM public.mkt_projects WHERE id = ANY ($1)`, [[link.project, plain.project]])
+
+// ── Passed on: late belongs to whoever had it when its day passed ───────────────────────────────────────────────────
+// December: the 11th a holiday; the 12th and 13th, the 19th and 20th weekends. Mei is away the afternoon of the 9th and the 10th.
+const HK = id(703)
+await own(`INSERT INTO public.mkt_subsidiaries (id, code, name) VALUES ($1, 'HK', 'Houzs KL')`, [HK])
+/** A stage's log: what happened to it, day by day. */
+const lines = async (project, list, idx = 0) => { for (const [action, at, by = null, data = null] of list) await event(project, idx, action, at, by, data) }
+/** Passed on as mkt_stage_reassign writes it; a day moved as mkt_stage_move does. */
+const given = (at, from, to, due, status = 'accepted') => ['reassigned', at, U.josiah, { from, to, status, due }]
+const moved2 = (at, due0, due, idx = 0) => ['moved', at, U.josiah, { stages: [{ idx, due0, due }] }]
+/** A stage of two planned days that went from one to the other: who finished it, when it was due in the end, when it was done. */
+const relay = async (who, due, done, list, x = {}) => {
+  const t = await task('2026-12-01 09:00', [['Design', who, 2, due, { done, ...x }]], { status: 'done', sub: HK })
+  await lines(t.project, [...list, ['completed', done, null]])
+  return t
+}
+const turns = (r, t) => r.done.filter(d => d.code === t.code).map(d => [d.who, d.day.slice(8), Number(d.over), d.timed, ...(d.passed ? ['passed'] : [])])
+const now = () => ask(...MONTH, { co: 'HK' })
+
+// Due Tuesday the 15th with Kai; on Friday the 18th it went to Siti, who handed it in on the 21st: his 16th, 17th and 18th.
+const old = await relay(S.siti, '2026-12-15', '2026-12-21', [given('2026-12-18 10:00', S.kai, S.siti, '2026-12-15')])
+r = await now()
+check(turns(r, old), [[S.kai, '18', 3, true, 'passed'], [S.siti, '21', 0, false]], 'three days late, by whoever had it — she was given it late: neither on time nor late')
+check([figures(r, S.kai), held(r, S.kai), figures(r, S.siti), held(r, S.siti)], [[0, 17, 0, 0, 0, 0, 0], [1, 0], [2, 17, 0, 1, 0, 0, 0], [0, 1]], '…her work all the same, its planned days hers; his is one stage held against its day, and not in time')
+const cases = [
+  ['a new day set with it is hers to keep, and late when she does not', '2026-12-22', '2026-12-23', [given('2026-12-18 10:00', S.kai, S.siti, '2026-12-15'), moved2('2026-12-18 10:05', '2026-12-15', '2026-12-22')],
+    [[S.kai, '18', 3, true, 'passed'], [S.siti, '23', 1, true]]],
+  ['…set just before it was passed on, the same: it was moved for her', '2026-12-22', '2026-12-22', [moved2('2026-12-18 09:50', '2026-12-15', '2026-12-22'), given('2026-12-18 10:00', S.kai, S.siti, '2026-12-22')],
+    [[S.kai, '18', 3, true, 'passed'], [S.siti, '22', 0, true]]],
+  ['…moved twice that morning: the day it began with', '2026-12-22', '2026-12-22', [moved2('2026-12-18 09:00', '2026-12-15', '2026-12-21'), moved2('2026-12-18 09:50', '2026-12-21', '2026-12-22'), given('2026-12-18 10:00', S.kai, S.siti, '2026-12-22')],
+    [[S.kai, '18', 3, true, 'passed'], [S.siti, '22', 0, true]]],
+  ['a day moved for him, the day before: he was not late', '2026-12-22', '2026-12-22', [moved2('2026-12-17 17:00', '2026-12-15', '2026-12-22'), given('2026-12-18 10:00', S.kai, S.siti, '2026-12-22')], [[S.siti, '22', 0, true]]],
+  ['another stage’s day moved is no new day', '2026-12-15', '2026-12-21', [moved2('2026-12-18 09:50', '2026-12-10', '2026-12-22', 1), given('2026-12-18 10:00', S.kai, S.siti, '2026-12-15')], [[S.kai, '18', 3, true, 'passed'], [S.siti, '21', 0, false]]],
+  ['passed on in good time: he has nothing to answer for, it is hers', '2026-12-22', '2026-12-23', [given('2026-12-18 10:00', S.kai, S.siti, '2026-12-22')], [[S.siti, '23', 1, true]]],
+  ['on the day itself: the day is hers', '2026-12-18', '2026-12-21', [given('2026-12-18 10:00', S.kai, S.siti, '2026-12-18')], [[S.siti, '21', 1, true]]],
+  ['…but after six, when it is over', '2026-12-18', '2026-12-21', [given('2026-12-18 18:30', S.kai, S.siti, '2026-12-18')], [[S.siti, '21', 0, false]]],
+  ['through three hands: only the first let its day go by', '2026-12-15', '2026-12-22', [given('2026-12-18 10:00', S.kai, S.siti, '2026-12-15'), given('2026-12-21 10:00', S.siti, S.kai, '2026-12-15')],
+    [[S.kai, '18', 3, true, 'passed'], [S.kai, '22', 0, false]], S.kai],
+  ['…the second a new day of her own', '2026-12-21', '2026-12-23', [given('2026-12-18 10:00', S.kai, S.siti, '2026-12-15'), moved2('2026-12-18 10:05', '2026-12-15', '2026-12-21'), given('2026-12-23 10:00', S.siti, S.josiah, '2026-12-21')],
+    [[S.kai, '18', 3, true, 'passed'], [S.josiah, '23', 0, false], [S.siti, '23', 2, true, 'passed']], S.josiah],
+  ['due on a Friday, passed on that Saturday: not handed in by its day, a day over', '2026-12-18', '2026-12-21', [given('2026-12-19 11:00', S.kai, S.siti, '2026-12-18')], [[S.kai, '19', 1, true, 'passed'], [S.siti, '21', 0, false]]],
+  ['the day after was her leave: the same', '2026-12-09', '2026-12-14', [given('2026-12-10 09:00', S.mei, S.siti, '2026-12-09')], [[S.mei, '10', 1, true, 'passed'], [S.siti, '14', 0, false]]],
+  ['due on her leave, passed on the day she is back: not late — nor whoever has it now, for the office worked that day', '2026-12-10', '2026-12-14', [given('2026-12-14 10:00', S.mei, S.siti, '2026-12-10')], [[S.siti, '14', 0, false]]],
+  ['due on the holiday, passed on over the weekend: it is due on Monday, and that day is hers', '2026-12-11', '2026-12-14', [given('2026-12-13 12:00', S.kai, S.siti, '2026-12-11')], [[S.siti, '14', 0, true]]],
+  ['not accepted by the one before either: it was in his hands', '2026-12-15', '2026-12-21', [given('2026-12-18 10:00', S.kai, S.siti, '2026-12-15', 'todo')], [[S.kai, '18', 3, true, 'passed'], [S.siti, '21', 0, false]]],
+  ['on the plan still, in nobody’s hands', '2026-12-15', '2026-12-21', [given('2026-12-18 10:00', S.kai, S.siti, '2026-12-15', 'planned')], [[S.siti, '21', 0, false]]],
+]
+for (const [what, due, done, list, want, who = S.siti] of cases) {
+  const t = await relay(who, due, done, list)
+  check(turns(await now(), t), want, what)
+}
+// Handed in before it was passed on: that is held against its day, and it is whose who handed it in.
+const sent = (at, by) => ['submitted', at, by]
+const back = (at, data = null) => ['changes', at, U.josiah, data]
+for (const [what, due, done, list, want] of [
+  ['handed in in time, sent back, passed on after its day: in time for her, neither for him', '2026-12-16', '2026-12-21', [sent('2026-12-16', U.mei), back('2026-12-17'), given('2026-12-18 10:00', S.mei, S.siti, '2026-12-16', 'changes')],
+    [[S.mei, '18', 0, true, 'passed'], [S.siti, '21', 0, false]]],
+  ['a day late when she handed it in: a day, not three', '2026-12-16', '2026-12-22', [sent('2026-12-17', U.mei), back('2026-12-18'), given('2026-12-21 10:00', S.mei, S.siti, '2026-12-16', 'changes')],
+    [[S.mei, '21', 1, true, 'passed'], [S.siti, '22', 0, false]]],
+  ['passed on while it waited for a yes: whoever has it now had nothing to hand in', '2026-12-16', '2026-12-18', [sent('2026-12-16', U.mei), given('2026-12-17 10:00', S.mei, S.siti, '2026-12-16', 'review')], [[S.mei, '17', 0, true, 'passed'], [S.siti, '18', 0, false]]],
+]) {
+  const t = await task('2026-12-01 09:00', [['Design', S.siti, 2, due, { done, sent: done, ver: 1, ok: [[S.josiah]], yes: S.josiah }]], { status: 'done', sub: HK })
+  await own(`DELETE FROM public.mkt_events WHERE project_id = $1`, [t.project])
+  await lines(t.project, what.startsWith('passed on while') ? list : [...list, sent(done, U.siti)])
+  check(turns(await now(), t), want, what)
+}
+// …asked for changes after its day, by then somebody else's: that day was over before it was hers to do.
+const asked = await task('2026-12-01 09:00', [['Design', S.siti, 2, '2026-12-17', { done: '2026-12-21', sent: '2026-12-21', ver: 2, ok: [[S.josiah]], yes: S.josiah }]], { status: 'done', sub: HK })
+await own(`DELETE FROM public.mkt_events WHERE project_id = $1`, [asked.project])
+await lines(asked.project, [sent('2026-12-16', U.mei), given('2026-12-16 17:00', S.mei, S.siti, '2026-12-17', 'review'), back('2026-12-18'), sent('2026-12-21', U.siti)])
+check([turns(await now(), asked), (await now()).done.filter(d => d.code === asked.code).map(d => d.ver)], [[[S.mei, '16', 0, true, 'passed'], [S.siti, '21', 0, false]], [0, 2]], 'given while it waited, sent back after its day: she had it from then — and is the one who was asked')
+// Replace Person keeps in its record what the log does not say.
+const gone2 = await relay(S.siti, '2026-12-15', '2026-12-21', [])
+await own(`DELETE FROM public.mkt_events WHERE project_id = $1`, [gone2.project])
+const [{ id: rec }] = await own(`INSERT INTO public.mkt_replacements (from_staff, to_staff, reason, by_name, done) VALUES ($1, $2, 'Left us', 'SIA', $3::jsonb) RETURNING id`,
+  [S.kai, S.siti, JSON.stringify([{ key: `st:${id(990)}:0:owner`, status: 'todo', due: '2026-12-18' }, { key: `st:${gone2.project}:0:owner`, status: 'accepted', due: '2026-12-15' }])])
+await lines(gone2.project, [['replaced', '2026-12-18 10:00', U.josiah, { role: 'owner', rec: Number(rec), dupe: false }], ['completed', '2026-12-21', U.siti]])
+check(turns(await now(), gone2), [[S.kai, '18', 3, true, 'passed'], [S.siti, '21', 0, false]], 'replaced: the same')
+// Passed on before the log kept from whom: whoever had handed it in, and when nobody had, nobody.
+const [known, unknown] = [await relay(S.siti, '2026-12-15', '2026-12-21', [sent('2026-12-17', U.mei), back('2026-12-17 16:00'), ['reassigned', '2026-12-18 10:00', U.josiah]]),
+  await relay(S.siti, '2026-12-15', '2026-12-21', [['reassigned', '2026-12-18 10:00', U.josiah]])]
+r = await now()
+check([turns(r, known), turns(r, unknown)], [[[S.mei, '18', 2, true, 'passed'], [S.siti, '21', 0, false]], [[S.siti, '21', 0, false]]], 'from before 27 Dec: by who had handed it in; when nobody had, nobody is charged')
+
+// Its day over before it opened, for the stage before it was late: the same for whoever has it.
+const chain = await task('2026-12-01 09:00', [['Design', S.kai, 2, '2026-12-14', { done: '2026-12-17' }], ['Print', S.siti, 1, '2026-12-15', { done: '2026-12-18' }], ['Post', S.josiah, 1, '2026-12-18', { done: '2026-12-21' }]], { status: 'done', sub: HK })
+for (const [idx, at] of [[0, '2026-12-17'], [1, '2026-12-18'], [2, '2026-12-21']]) await lines(chain.project, [...(idx ? [['opened', [, '2026-12-17', '2026-12-18'][idx]]] : []), ['completed', at]], idx)
+check((await now()).done.filter(d => d.code === chain.code).map(d => [d.stage, Number(d.over), d.timed]), [['Design', 3, true], ['Print', 0, false], ['Post', 1, true]], 'one that opened after its day; the next one opened on its day, and was a day late')
+// …or before there was a task: due so soon that its first stage's day was past. A run begins on its own day, whatever day it was made.
+const soon = await task('2026-12-17 09:00', [['Design', S.siti, 2, '2026-12-16', { done: '2026-12-18' }]], { status: 'done', sub: HK })
+const pattern = await task('2026-12-01 09:00', [['Post', S.siti, 1, null, { status: 'planned' }]], { kind: 'recurring', sub: HK })
+const [early, right] = [await task('2026-12-01 09:00', [['Post', S.siti, 1, '2026-12-16', { done: '2026-12-18' }]], { status: 'done', sub: HK, kind: 'recurring', series: pattern.project, starts: '2026-12-17' }),
+  await task('2026-12-01 09:00', [['Post', S.siti, 1, '2026-12-17', { done: '2026-12-18' }]], { status: 'done', sub: HK })]
+r = await now()
+check([soon, early, right].map(t => turns(r, t)), [[[S.siti, '18', 0, false]], [[S.siti, '18', 0, false]], [[S.siti, '18', 1, true]]], 'nor before there was any')
+await own(`DELETE FROM public.mkt_projects WHERE subsidiary_id = $1`, [HK])
 
 // HR's own mark on a day stands over the request, and a day HR set for everybody over the list of holidays.
 await own(`INSERT INTO public.att_day_marks (staff_id, day, code, note) VALUES ('${S.ali}', '2026-12-10', 'P', 'Came in'), ('${S.siti}', '2026-12-02', 'SL', 'Private'), ('${S.siti}', '2026-12-03', 'L', 'Late'),
