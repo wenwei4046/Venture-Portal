@@ -472,10 +472,10 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
       : <Link key={c.key} className={`${t.link}${c.camp ? ` ${t.linkCamp}` : ''}`} title={c.title} href={c.href} prefetch={false}>{inner}</Link>
   }
 
-  /** Whom a nudge goes to: whoever has the stage, or has to say yes to it. Nobody before its day, nor the PIC. */
+  /** Whom a nudge goes to: whoever has the stage, or has to say yes to it. Nobody before its day, nor the PIC, nor whoever looks. */
   const waitsOn = doc.sent && !doc.part ? cur?.log.find(l => l.look === 'now' && l.seat?.staff)?.seat?.staff : cur?.staff
   const waiting = doc.at >= 0 && (doc.act === '' || doc.act === 'wait') && doc.rings && !series && p.status === 'active'
-    && !(p.startsOn && p.startsOn > today) && !!waitsOn && mates.find(m => m.id === waitsOn)?.login !== false
+    && !(p.startsOn && p.startsOn > today) && !!waitsOn && waitsOn !== page.me && mates.find(m => m.id === waitsOn)?.login !== false
   const footOf = (g: DocStage) => {
     const says = g.why ? <span className={t.says}>{g.why}</span> : null
     if (g.at !== 'now') return says && <div className={t.foot}>{says}</div>

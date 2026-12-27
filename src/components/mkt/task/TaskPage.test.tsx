@@ -419,7 +419,7 @@ describe('a manager works for whoever has it', () => {
     expect([screen.getByRole('textbox', { name: 'Edit notes' }), button('Send to Rachel for Ali').disabled]).toEqual([expect.anything(), true])
     expect([actions.acceptMktStage, actions.startMktStage].map(f => f.mock.calls.length)).toEqual([0, 0])
     await press(button('Stop'))
-    expect([band(), address(), screen.queryByRole('textbox'), foot()]).toEqual([null, '/marketing/projects/TSK-CAR-2612-014', null, ['Nudge', 'Work for Ali']])
+    expect([band(), address(), screen.queryByRole('textbox'), foot()]).toEqual([null, '/marketing/projects/TSK-CAR-2612-014', null, ['Work for Ali']])
   })
 
   it('what is typed, picked, sent up and given out is his; an option of this task too', async () => {
@@ -545,6 +545,112 @@ describe('a manager works for whoever has it', () => {
     draw(HELPER(), MANAGER, { inside: { scroller: { current: null }, onPage: () => undefined, again: () => undefined } })
     await press(button('Work for Ali'))
     expect([router.push.mock.calls, band()]).toEqual([[['/marketing/projects/TSK-CAR-2612-014?for=s-ali']], null])
+  })
+})
+
+// 2026-12-27 — its person and a manager who works for them, or one person in two windows. The database's side — what is refused, what is put
+// together — is tests/member-sql/validate-marketing-help.mjs. Each on a version of its own: this window remembers what it sent of each.
+describe('two people in one form', () => {
+  const FIELDS = [{ label: 'Hook', type: 'Text' }, { label: 'Mood', type: 'Text' }, { label: 'Shots', type: 'Table', cols: [{ name: 'Part', type: 'Text' }, { name: 'Visual', type: 'Text' }] }, { label: 'When', type: 'Date' }]
+  const open = (ver: number, work: Row = { vals: { Hook: 'Old sofa out' } }) => draw(page(ALI, { ver, spec: { form: FIELDS }, work }), STAFF)
+  const box = (name: string) => screen.getByRole('textbox', { name }) as HTMLTextAreaElement
+  const type = (name: string, value: string) => { fireEvent.change(box(name), { target: { value } }) }
+  const leave = (name: string) => act(async () => { fireEvent.blur(box(name)) })
+  const refused = (clash: Row) => ({ ok: false, reason: `${Object.keys(clash).join(', ')}: changed meanwhile.`, clash })
+  const sent = () => actions.saveMktWork.mock.calls.map(c => c[2])
+
+  it('says what stood there as it was typed over; its own saves are known to it, and one whose answer never came', async () => {
+    open(11)
+    type('Hook', 'New sofa in')
+    await leave('Hook')
+    type('Hook', 'New sofa in, old one out')
+    actions.saveMktWork.mockRejectedValueOnce(new Error('Failed to fetch'))
+    await leave('Hook')
+    expect(said()).toBe('It could not be saved. Please try again.')
+    type('Hook', 'In, out')
+    await leave('Hook')
+    expect(stood).toEqual([{ vals: { Hook: ['Old sofa out'] } }, { vals: { Hook: ['New sofa in', 'New sofa in'] } }, { vals: { Hook: ['New sofa in', 'New sofa in', 'New sofa in, old one out'] } }])
+  })
+
+  it('written in by somebody else meanwhile: theirs beside one’s own, the rest is kept, and nothing is handed in until one is chosen', async () => {
+    open(12)
+    type('Hook', 'Mine')
+    type('Mood', 'Warm')
+    actions.saveMktWork.mockResolvedValueOnce(refused({ Hook: 'Hers' }))
+    await leave('Mood')
+    // Both went, one was refused, and the other went again by itself.
+    expect(sent()).toEqual([{ vals: { Hook: 'Mine', Mood: 'Warm' } }, { vals: { Mood: 'Warm' } }])
+    const beside = screen.getByRole('alert', { name: 'Hook: changed meanwhile' })
+    expect([said(), box('Hook').value, beside.textContent, button('Send to Rachel').title]).toEqual(['Hook: changed meanwhile.', 'Mine', 'Changed meanwhileHersUse thisKeep mine', 'Hook: changed meanwhile'])
+    // Typed on there, it waits; the page read again takes nothing away.
+    type('Hook', 'Mine, better')
+    await leave('Hook')
+    expect([sent().length, screen.getByRole('alert')]).toEqual([2, beside])
+    // Mine, knowing hers.
+    await press(button('Keep mine'))
+    await waitFor(() => expect(sent().at(-1)).toEqual({ vals: { Hook: 'Mine, better' } }))
+    expect([(stood.at(-1) as { vals: Row }).vals.Hook, screen.queryByRole('alert'), box('Hook').value]).toEqual([['Hers'], null, 'Mine, better'])
+  })
+
+  it('or theirs: it stands in the field, and nothing is sent for it', async () => {
+    open(13)
+    type('Hook', 'Mine')
+    actions.saveMktWork.mockResolvedValueOnce(refused({ Hook: 'Hers' }))
+    await leave('Hook')
+    await press(button('Use this'))
+    expect([box('Hook').value, screen.queryByRole('alert'), sent().length]).toEqual(['Hers', null, 1])
+    type('Hook', 'Hers, shorter')
+    await leave('Hook')
+    expect(stood.at(-1)).toEqual({ vals: { Hook: ['Hers'] } })
+  })
+
+  it('a table, a day, one they emptied: in words', async () => {
+    open(14, { vals: { Shots: { rows: [['Opening', 'Logo']] }, When: '2026-12-28', Hook: 'Old sofa out' } })
+    fireEvent.change(within(screen.getByRole('table', { name: 'Shots' })).getByRole('textbox', { name: /Visual/ }), { target: { value: 'Sofa' } })
+    type('Hook', 'Mine')
+    actions.saveMktWork.mockResolvedValueOnce(refused({ Shots: { rows: [['Opening', 'Logo, larger'], ['Ending', 'Price']] }, Hook: null }))
+    await leave('Hook')
+    expect(screen.getAllByRole('alert').map(a => a.querySelector('p')?.textContent)).toEqual(['Emptied', 'Opening · Logo, larger\nEnding · Price'])
+    expect((stood[0] as { vals: Row }).vals).toEqual({ Hook: ['Old sofa out'], Shots: [{ rows: [['Opening', 'Logo']] }] })
+    await press(screen.getAllByRole('button', { name: 'Use this' })[1])
+    expect(within(screen.getByRole('table', { name: 'Shots' })).getAllByRole('row')).toHaveLength(3)
+  })
+
+  it('a stage that asks for nothing by name: its note the same way, and its links from the list they were made from', async () => {
+    draw(page(ALI, { ver: 15, spec: { form: [] }, work: { notes: 'Old', links: [{ url: 'https://a.co/1', label: '' }] } }), STAFF)
+    type('Note', 'Mine')
+    actions.saveMktWork.mockResolvedValueOnce(refused({ '': 'Hers' }))
+    await leave('Note')
+    expect([stood[0], screen.getByRole('alert', { name: 'Note: changed meanwhile' }).querySelector('p')?.textContent, button('Send to Rachel').title]).toEqual([{ vals: {}, notes: ['Old'] }, 'Hers', 'Note: changed meanwhile'])
+    await press(button('Use this'))
+    expect(box('Note').value).toBe('Hers')
+    await press(button('Remove a.co/1'))
+    await waitFor(() => expect([sent().at(-1), stood.at(-1)]).toEqual([{ links: [] }, { links: [{ url: 'https://a.co/1', label: '' }] }]))
+  })
+
+  it('a manager stops working for somebody only once what was typed is kept, or looked at', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    draw({ ...page(RACHEL, { ver: 16, spec: { form: FIELDS }, work: { vals: { Hook: 'Old sofa out' } } }), approveFor: true }, MANAGER)
+    const band = () => document.querySelector('[data-mv-help]')
+    type('Hook', 'Mine')
+    actions.pressMktFor.mockResolvedValueOnce(refused({ Hook: 'Hers' }))
+    await press(button('Stop'))
+    expect([!!band(), said()]).toEqual([true, 'Hook: changed meanwhile.'])
+    await press(button('Stop'))
+    expect([!!band(), said()]).toEqual([true, 'Hook: changed meanwhile'])
+    await press(button('Use this'))
+    type('Mood', 'Warm')
+    await press(button('Stop'))
+    expect([band(), actions.pressMktFor.mock.lastCall?.[0], actions.pressMktFor.mock.lastCall?.[1].work.vals, actions.saveMktWork.mock.calls.length]).toEqual([null, ALI, { Mood: 'Warm' }, 0])
+  })
+
+  it('left by the browser’s Back with a word still on its way: it goes in the hands it was typed in', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    draw({ ...page(RACHEL, { ver: 17, spec: { form: FIELDS } }), approveFor: true }, MANAGER)
+    type('Hook', 'Mine')
+    await act(async () => { window.history.replaceState(null, '', '/marketing/projects/TSK-CAR-2612-014') })
+    await waitFor(() => expect(actions.pressMktFor).toHaveBeenCalledOnce(), { timeout: 2000 })
+    expect([actions.pressMktFor.mock.lastCall?.[0], actions.saveMktWork.mock.calls.length]).toEqual([ALI, 0])
   })
 })
 
