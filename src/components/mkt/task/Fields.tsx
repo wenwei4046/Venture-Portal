@@ -10,7 +10,7 @@ import { linkPlace } from '@/lib/marketing/posts'
 import { fieldPart, filePart } from '@/lib/marketing/talk'
 import type { TaskCol } from '@/lib/marketing/task'
 import { askSign, type AskSign, type DocStage, type DocSub } from '@/lib/marketing/task-doc'
-import { NOTE, tableRows, type FieldAsk, type FormField, type WorkLink } from '@/lib/marketing/tasks'
+import { isLink, NOTE, tableRows, type FieldAsk, type FormField, type WorkLink } from '@/lib/marketing/tasks'
 import { loginNote, type MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import DayPick from '../frame/DayPick'
@@ -50,7 +50,6 @@ export interface FieldHelp {
   handOver?: (e: SyntheticEvent<HTMLElement>, field: FormField) => void
 }
 
-const linkOk = (v: string) => /^https?:\/\/\S+$/i.test(v.trim())
 const MAX_OWN = 30
 
 /** Grows with what is typed in it, where the browser does not do so by itself. */
@@ -100,7 +99,7 @@ function FileBox({ field, part, work, help: { co, say, Library } }: { field: For
   const items: DropItem[] = [
     { name: 'Upload', icon: 'upload', off: !room, do: () => pick.current?.click() },
     ...(Library ? [{ name: 'Library', icon: 'lib' as const, off: !room && !files.length, do: () => setPicking(true) }] : []),
-    ...(label && links.length ? [] : [{ name: 'Paste link', icon: 'link' as const, do: (next: (l: DropList) => void) => next(lineList({ label: 'Paste link', hint: 'https://…', go: 'Add', ok: linkOk, late: true, add: url => link(url, true) })) }]),
+    ...(label && links.length ? [] : [{ name: 'Paste link', icon: 'link' as const, do: (next: (l: DropList) => void) => next(lineList({ label: 'Paste link', hint: 'https://…', go: 'Add', ok: isLink, late: true, add: url => link(url, true) })) }]),
   ]
   const hands = {
     onDragOver: (e: DragEvent) => { e.preventDefault(); setOver(true) },

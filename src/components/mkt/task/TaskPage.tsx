@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { changeMktSubtask, deleteMktProject, detachMktTaskFile, nudgeMkt, removeMktSubtask, setMktSeries } from '@/lib/marketing/actions'
@@ -265,6 +265,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   const left = cur && doc.act === 'do' ? missingWork(cur.form, work.now, cur.sid) : []
   const out = cur?.subs.filter(u => u.stand.lane !== 'done') ?? []
   const clash = Object.keys(work.clash).map(label => (label === NOTE ? 'Note' : label))
+  /** Why handing it on is grey: said beside the button — on a phone nothing can be pointed at (Loo, 28 Dec 2026). */
   const held = clash.length ? `${clash.join(', ')}: changed meanwhile` : left.length ? `Fill in ${left.join(', ')}` : out.length ? `${out.map(u => u.name).join(', ')}: not back yet` : Object.values(work.sending)[0] ?? ''
 
   // ── Pressed for somebody ──
@@ -486,6 +487,8 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
 
   /** Whom a nudge goes to: whoever has the stage, or has to say yes to it. Nobody before its day, nor the PIC, nor whoever looks. */
   const waitsOn = doc.sent && !doc.part ? cur?.log.find(l => l.look === 'now' && l.seat?.staff)?.seat?.staff : cur?.staff
+  const grey = asking ? (why.trim() ? '' : 'Say what should change') : held
+  const greyId = useId()
   const waiting = doc.at >= 0 && (doc.act === '' || doc.act === 'wait') && doc.rings && !series && p.status === 'active'
     && !(p.startsOn && p.startsOn > today) && !!waitsOn && waitsOn !== page.me && mates.find(m => m.id === waitsOn)?.login !== false
   const footOf = (g: DocStage) => {
@@ -507,9 +510,10 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
             </button>
           ) : null}
           {doc.act === 'accept' ? <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} onClick={accept}>Accept{forWhom}</button> : null}
-          {doc.act === 'ok' ? <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} onClick={() => { setAsking(a => !a); setWhy('') }}>{asking ? 'Cancel' : 'Ask for changes'}</button> : null}
+          {doc.act === 'ok' ? <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} onClick={() => { setAsking(a => !a); setWhy('') }}>{asking ? 'Cancel' : `Ask for changes${forWhom}`}</button> : null}
+          {acts && grey ? <span className={t.held} id={greyId}>{grey}</span> : null}
           {!acts ? null : (
-            <button type="button" className={`${f.btn} ${f.dark} ${t.go}`} title={held || undefined} disabled={busy || !!held || (asking && !why.trim())} onClick={go}>
+            <button type="button" className={`${f.btn} ${f.dark} ${t.go}`} aria-describedby={grey ? greyId : undefined} disabled={busy || !!grey} onClick={go}>
               {doc.go.stamp && !asking ? <Icon name="stamp" /> : null}{asking ? (doc.back ? `Send back to ${doc.back}` : 'Send back') : doc.go.says}{forWhom}
             </button>
           )}

@@ -1,9 +1,10 @@
 'use client'
 
+import type { CSSProperties } from 'react'
 import { shortDay } from '@/lib/marketing/board'
 import { loginNote, type MktMate } from '@/lib/marketing/work-list'
 import type { TaskCol } from '@/lib/marketing/task'
-import { tableRows, type FormCol, type FormField } from '@/lib/marketing/tasks'
+import { colCalled, tableRows, type FormCol, type FormField } from '@/lib/marketing/tasks'
 import DayPick from '../frame/DayPick'
 import { clearLine, useDrop } from '../frame/Drop'
 import { Icon, type IconName } from '../frame/icons'
@@ -70,9 +71,9 @@ export default function Grid({ f, value, extra, sid, edit }: {
   }
 
   const cell = (r: number, c: number) => {
-    const { type, name, stage } = cols[c]
+    const { type, stage } = cols[c]
     const v = rows[r][c] ?? ''
-    const label = `${named && rows[r][0] ? rows[r][0] : `Row ${r + 1}`}, ${name || `Column ${c + 1}`}`
+    const label = `${named && rows[r][0] ? rows[r][0] : `Row ${r + 1}`}, ${colCalled(cols[c], c)}`
     const fixed = !edit || !!(preset[r]?.[c] ?? '').trim() || (!!stage && !!sid && stage !== sid)
     if (fixed || !edit) return <td key={c} className={`${t.cell}${edit && !v ? ` ${t.cellOff}` : ''}`}><span>{cellWords(type, v)}</span></td>
     return <td key={c} className={t.cell}><GridCell type={type} label={label} v={v} mates={edit.mates} today={edit.today} put={(x, atOnce) => put(r, c, x, atOnce)} /></td>
@@ -81,11 +82,11 @@ export default function Grid({ f, value, extra, sid, edit }: {
   return (
     <>
       <div className={t.gridBox}>
-        <table className={t.grid} style={{ minWidth: 104 + shown.length * 120 }} aria-label={f.label}>
+        <table className={`${t.grid}${named ? '' : ` ${t.gridNo}`}`} style={{ '--cols': shown.length } as CSSProperties} aria-label={f.label}>
           <thead>
             <tr>
               <td />
-              {shown.map((c, k) => <th key={k} scope="col"><span title={c.name}>{c.name || `Column ${k + 1}`}</span></th>)}
+              {shown.map((c, k) => <th key={k} scope="col"><span title={c.name}>{colCalled(c, k + first)}</span></th>)}
             </tr>
           </thead>
           <tbody>

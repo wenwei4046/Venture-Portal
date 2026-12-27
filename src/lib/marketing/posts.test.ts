@@ -55,7 +55,7 @@ describe('a task’s posts', () => {
 
   it('reads a link as its place, and asks for an https one', () => {
     expect([linkPlace('https://www.instagram.com/p/abc/'), linkPlace('https://fb.com'), linkPlace('not a url')]).toEqual(['instagram.com/p/abc/', 'fb.com', 'not a url'])
-    expect(['https://instagram.com/p/abc', ' http://x.my/1 ', 'instagram.com/p/abc', 'ftp://x', 'https://a b', `https://x.my/${'a'.repeat(500)}`].map(postLinkOk))
-      .toEqual([true, true, false, false, false, false])
+    expect(['https://instagram.com/p/abc', ' https://x.my/1 ', 'http://x.my/1', 'instagram.com/p/abc', 'ftp://x', 'https://a b', `https://x.my/${'a'.repeat(500)}`].map(postLinkOk))
+      .toEqual([true, true, false, false, false, false, false])
   })
 })

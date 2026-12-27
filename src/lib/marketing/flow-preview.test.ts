@@ -29,7 +29,7 @@ describe('the page a workflow makes', () => {
   it('through the eyes of whoever says yes: what was given, approve or ask for changes', () => {
     const v = see({ eye: 0 })
     expect([v.act, v.sent, v.stages[0].shows, v.go.says]).toEqual(['ok', true, 'gave', 'Approve'])
-    expect(v.stages[0].log.map(l => [l.who, l.look])).toEqual([['v1', undefined], ['Rachel', 'now']])
+    expect(v.stages[0].log.map(l => [l.says, l.look])).toEqual([[expect.stringMatching(/ sent v1$/), undefined], ['Rachel to approve', 'now']])
   })
   it('its buttons lead on: sent, approved, the next stage, done after the last', () => {
     const steps: string[] = []
@@ -43,8 +43,8 @@ describe('the page a workflow makes', () => {
   })
   it('sent back, it says by whom and why, and is sent a second time', () => {
     const back = { sid: reels.stages[0].sid, who: 'Rachel', why: 'Shorter' }
-    expect(see({ back }).stages[0].log[0]).toMatchObject({ who: 'Rachel', why: 'Shorter', look: 'back' })
-    expect(see({ back, eye: 0 }).stages[0].log.map(l => l.who)).toEqual(['Rachel', 'v2', 'Rachel'])
+    expect(see({ back }).stages[0].log[0]).toMatchObject({ says: 'Rachel asked for changes', why: 'Shorter', look: 'back' })
+    expect(see({ back, eye: 0 }).stages[0].log.map(l => l.says)).toEqual(['Rachel asked for changes', expect.stringMatching(/ sent v2$/), 'Rachel to approve'])
     expect(lookOn(reels, { ...LOOK, back }).back).toBe(back)
     expect(lookOn(reels, { ...LOOK, eye: 0, back }).back).toBeNull()
   })

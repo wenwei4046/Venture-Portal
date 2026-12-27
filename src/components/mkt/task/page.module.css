@@ -197,6 +197,10 @@
 .foot svg { width: 16px; height: 16px; }
 /* Why whoever looks has no button on it. */
 .says { min-width: 0; color: rgb(var(--mv-grey)); overflow-wrap: anywhere; }
+/* What should change, under what is looked at. */
+.why { margin-top: 12px; }
+/* Why the button is grey, beside it. */
+.held { min-width: 0; max-width: 62ch; text-align: right; text-wrap: balance; color: rgb(var(--mv-grey)); overflow-wrap: anywhere; }
 .now :is(.ans, .plain) { background: rgb(var(--mv-sheet)); }
 .now .plain:hover { background: rgb(var(--mv-white) / .6); }
 .now .go:disabled { opacity: .35; }
@@ -256,14 +260,19 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
 /* ── A table: names on top and on the left, a cell where they meet; it takes the whole width of its stage ── */
 .sec > .work:has(.gridBox), .sec > .work:has(.gridBox) + .told { grid-column: 2 / -1; }
 .gridBox { grid-column: 1 / -1; min-width: 0; margin: 0 -3px; overflow: auto hidden; scrollbar-width: thin; }
-.grid { width: 100%; border-collapse: separate; border-spacing: 3px; table-layout: fixed; }
+/* Never narrower than its cells can be read; where its rows are only numbered, the numbers take no more than they need. */
+.grid {
+  --first: 104px; --cell: 120px; width: 100%; min-width: calc(var(--first) + var(--cols, 1) * var(--cell)); border-collapse: separate; border-spacing: 3px; table-layout: fixed;
+}
+.gridNo { --first: 30px; }
 .grid :is(th, td) { padding: 0; text-align: left; vertical-align: top; font-weight: 400; }
-.grid tr > :first-child { width: 104px; }
+.grid tr > :first-child { width: var(--first); }
 .grid th { font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
 .grid th > :is(input, span) {
   display: block; width: 100%; height: 32px; padding: 0 12px; line-height: 32px; font-weight: 600; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; border-radius: 8px;
 }
 .grid tbody th > :is(input, span) { height: 40px; padding-left: 4px; line-height: 40px; }
+.gridNo tbody th > span { padding-right: 0; }
 .grid th > input::placeholder { color: rgb(var(--mv-grey)); font-weight: 400; opacity: 1; }
 .cell { border-radius: 10px; color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .045); }
 .now .cell { background: rgb(var(--mv-sheet)); }
@@ -287,10 +296,11 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
 .giveHead > input:focus-visible { outline: 0; }
 .giveHead > input::placeholder { color: rgb(var(--mv-black) / .42); opacity: 1; }
 .giveOn { font-weight: 600; background: rgb(var(--mv-black) / .06); }
-.giveFoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; margin-top: 8px; }
+/* Whom it is created for makes the button long: then it stands under the day. */
+.giveFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; flex: none; margin-top: 8px; }
 .giveFoot > button:first-child { height: 34px; margin: 0; padding: 0 10px; border-radius: 14px; font-variant-numeric: tabular-nums; }
 .giveFoot > button:first-child > svg:first-child { width: 16px; height: 16px; margin: 0 5px 0 2px; }
-.giveFoot > button:last-child { height: 34px; padding: 0 18px; border-radius: 14px; }
+.giveFoot > button:last-child { max-width: 100%; height: 34px; margin-left: auto; padding: 0 18px; border-radius: 14px; }
 .askFoot { display: flex; justify-content: flex-end; margin-top: 6px; }
 .askFoot > button { height: 34px; padding: 0 18px; border-radius: 14px; }
 
@@ -329,6 +339,9 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
   .sub > .by > small { grid-area: 2 / 2; justify-self: end; }
   .foot { flex-wrap: wrap; justify-content: flex-end; }
   .foot > i { flex: 1 0 0; }
+  .foot > .held { order: -1; flex: 1 0 100%; max-width: none; text-align: left; }
+  /* Three columns on a phone's width, side by side. */
+  .grid { --cell: 84px; }
   .theirs { grid-template-columns: auto auto minmax(0, 1fr); }
   .theirs > p { grid-column: 1 / -1; }
   .over { flex: 1; }

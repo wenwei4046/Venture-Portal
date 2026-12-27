@@ -184,7 +184,7 @@ describe('the PIC approving a task’s minutes', () => {
     actions.resendMktTask.mockResolvedValue({ ok: true, page: waiting(RACHEL, 'waiting_pic', {}, { ...SIGNED, status: 'sent' }) })
     draw(waiting(RACHEL, 'changes', { reply: { decision: 'changes', name: 'Kelvin Tan', reason: 'Use the green banner', at: '2026-10-26T02:00:00Z', pic: 1 } },
       { ...SIGNED, status: 'sent' }), STAFF)
-    expect(screen.getByTitle('Kelvin Tan (PIC) asked for changes')).toHaveTextContent('Use the green banner')
+    expect(screen.getByText('Kelvin Tan (PIC) asked for changes').parentElement).toHaveTextContent('Use the green banner')
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Resend to Kelvin Tan' }))
     })

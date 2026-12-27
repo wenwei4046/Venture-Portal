@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { filledRows, formFromRow, isPicLevel, missingWork, PIC_BOTH, PIC_LEVEL, picStages, stageDates, stagesPayload, workFromRow, type DraftStage, type FormField } from './tasks'
+import missing from '../../../tests/member-sql/marketing-missing.json'
+import { filledRows, formFromRow, isLink, isPicLevel, missingWork, PIC_BOTH, PIC_LEVEL, picStages, stageDates, stagesPayload, workFromRow, type DraftStage, type FormField, type StageWork } from './tasks'
 import { everyNote, everyOf, everyRule, periodText, ruleFromRow, rulePayload, ruleText, type RecurRule } from './recur'
 
 // The same days and the same needs the database reckons (tests/member-sql/validate-marketing-tasks.mjs holds
@@ -62,6 +63,15 @@ describe('what a stage still needs', () => {
     { label: 'Post link', type: 'Text' as const }, { label: 'Checked', type: 'Checkbox' as const },
     { label: 'Read me', type: 'Note' as const }, { label: 'Items', type: 'Table' as const, cols: [{ name: 'Item', type: 'Text' as const }] },
   ]
+  // Loo, 28 Dec 2026 (A3, A4): the page and the database say the same, held to one list (validate-marketing-what-is-missing.mjs holds mkt_stage_missing to it).
+  it.each(missing.map(c => [c.it, c] as const))('%s', (_, c) => {
+    const { vals = {}, links = [], files = [], notes = '' } = c.work as Partial<StageWork>
+    expect(missingWork(c.form as unknown as FormField[], { vals, links, files, notes }, c.sid ?? null)).toEqual(c.says)
+  })
+  it('a link: https, a place, no blank', () => {
+    expect(['https://instagram.com/p/abc', ' https://x.my/1?a=b#c ', 'https://vt.tiktok.com', 'HTTPS://WWW.X.MY'].map(isLink)).toEqual([true, true, true, true])
+    expect(['http://x.my/1', 'instagram.com/p/abc', 'ftp://x.my', 'https://a b.my', 'https://asdf', 'https://', 'TEST not a link', ''].map(isLink)).toEqual(Array(8).fill(false))
+  })
   it('each field not filled in — No is an answer, a note is not asked for', () => {
     const rows = (...r: string[][]) => JSON.stringify(r)
     expect(missingWork(FORM, { notes: '', links: [], vals: {}, files: [] })).toEqual(['Post link', 'Checked', 'Items'])
@@ -71,14 +81,14 @@ describe('what a stage still needs', () => {
   it('a quick task’s table: something in it, and every cell of the rows it came with', () => {
     const form: FormField[] = [{ label: 'Shot list', type: 'Table', cols: [{ name: 'Part', type: 'Text' }, { name: 'Visual', type: 'Text' }], rows: [['Opening', ''], ['Ending', '']] }]
     const left = (rows: string[][]) => missingWork(form, { notes: '', links: [], vals: { 'Shot list': JSON.stringify(rows) }, files: [] })
-    expect(left([['Opening', 'Old sofa'], ['Ending', '']])).toEqual(['Shot list'])
+    expect(left([['Opening', 'Old sofa'], ['Ending', '']])).toEqual(['Shot list (Ending, Visual)'])
     expect(left([['Opening', 'Old sofa'], ['Ending', 'Logo'], ['', '']])).toEqual([])
   })
   // 2026-12-27: a table of three blank rows kept the button grey once one was filled in — the page held rows the database had not.
   it('a table with a column asked for: on every row with something in it, a row left empty is nothing yet', () => {
     const form: FormField[] = [{ label: 'Shot list', type: 'Table', req: true, cols: [{ name: 'Visual', type: 'Text', req: true }, { name: 'Voice', type: 'Text' }] }]
     const left = (rows: string[][]) => missingWork(form, { notes: '', links: [], vals: { 'Shot list': JSON.stringify(rows) }, files: [] })
-    expect([left([['', ''], ['', '']]), left([['Logo', ''], ['', ''], ['', '']]), left([['Logo', ''], ['', 'Voice only']])]).toEqual([['Shot list'], [], ['Shot list']])
+    expect([left([['', ''], ['', '']]), left([['Logo', ''], ['', ''], ['', '']]), left([['Logo', ''], ['', 'Voice only']])]).toEqual([['Shot list'], [], ['Shot list (row 2, Visual)']])
     // Those it came with stay, empty or not.
     expect(filledRows([['Opening', ''], ['', ''], ['', ''], ['Extra', '']], 2)).toEqual([['Opening', ''], ['', ''], ['Extra', '']])
   })

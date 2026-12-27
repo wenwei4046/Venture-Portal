@@ -31,8 +31,8 @@ describe('a task on its page', () => {
     ])
     expect(askedOf(d.stages[0].form).map(f => [f.label, f.type])).toEqual([['Hook', 'Text'], ['Shot list', 'Table'], ['Script doc', 'File']])
     // A yes given is a record, in green; the one it waits for now comes after what was sent.
-    expect(d.stages[0].log).toEqual([expect.objectContaining({ icon: 'stamp', who: 'Rachel', when: '16 Dec, 4:00 pm', look: 'yes', full: 'Rachel approved v1' })])
-    expect(d.stages[2].log.map(l => [l.icon, l.who, l.look])).toEqual([['mup', 'v1', undefined], ['stamp', 'Rachel', 'now']])
+    expect(d.stages[0].log).toEqual([expect.objectContaining({ icon: 'stamp', says: 'Rachel approved v1', when: '16 Dec, 4:00 pm', look: 'yes' })])
+    expect(d.stages[2].log.map(l => [l.icon, l.says, l.look])).toEqual([['mup', 'Ali sent v1', undefined], ['stamp', 'Rachel to approve', 'now']])
     expect(d.go).toEqual({ says: 'Approve', stamp: true, pick: null })
   })
 
@@ -75,6 +75,7 @@ describe('a task on its page', () => {
     })
     const log = taskDoc(page, as('Rachel'), SAMPLE_NOW).stages[0].log.filter(l => l.icon === 'stamp')
     expect(log.map(l => [l.who, l.look, l.pic ?? l.seat?.level])).toEqual([['Mei', 'now', 1], ['or Siti', 'now', 1], ['Kelvin (PIC)', undefined, true]])
+    expect(log.map(l => l.says)).toEqual(['Mei to approve', 'or Siti', 'Kelvin (PIC) to approve'])
   })
 
   it('somebody who has left: what is still theirs says so, what they did is theirs by name (2026-12-27)', () => {
@@ -91,7 +92,7 @@ describe('a task on its page', () => {
     expect([next.go.says, next.stages[3].who]).toEqual(['Pass to Jason (left)', 'Jason (left)'])
     // Whoever still has to say yes; and a sub-task.
     const asks = taskDoc(leaves('TSK-CAR-2612-014', 'Rachel'), as('Mei', true), SAMPLE_NOW).stages[2].log.filter(l => l.icon === 'stamp')
-    expect(asks.map(l => [l.who, l.full, !!l.seat])).toEqual([['Rachel (left)', 'Rachel (left) approves', true]])
+    expect(asks.map(l => [l.who, l.says, !!l.seat])).toEqual([['Rachel (left)', 'Rachel (left) to approve', true]])
     const small = leaves('TSK-HC-2612-021-S2', 'Hafiz')
     const t = small.subtasks.find(x => x.code === 'TSK-HC-2612-021-S2')
     if (!t) throw new Error('no sub-task')
@@ -103,7 +104,7 @@ describe('a task on its page', () => {
     expect([d.stand.says, d.act]).toEqual(['2 days late', 'do'])
     const now = d.stages.find(s => s.at === 'now')
     expect(now).toMatchObject({ when: '2 days late', late: true, shows: 'fill' })
-    expect(now?.log.filter(l => l.look === 'back').at(-1)).toMatchObject({ icon: 'back', who: 'Rachel', why: 'Open on the wide living-room shot, then the before clip.' })
+    expect(now?.log.filter(l => l.look === 'back').at(-1)).toMatchObject({ icon: 'back', says: 'Rachel asked for changes', why: 'Open on the wide living-room shot, then the before clip.' })
     expect(d.back).toBeNull()
     const back = taskDoc(read('TSK-CAR-2612-014', 'Rachel', r => { (stage(r, 2).spec as Raw).back = 0 }), as('Rachel'), SAMPLE_NOW)
     expect(back.back).toBe('Script')
@@ -131,11 +132,42 @@ describe('a task on its page', () => {
     expect([pattern.at, pattern.act, pattern.stand.says, pattern.stages.some(s => s.may.pass || s.may.move)]).toEqual([-1, '', 'Repeats', false])
   })
 
+  // Loo, 28 Dec 2026 (B5): "Task 历史只有 icon，看不出是 accept、交件还是 approve。要写字，例如 approved v2."
+  it('its history is in words: who did what, on a stage and on a sub-task', () => {
+    let n = 900
+    const line = (action: string, more: Raw = {}): Raw => ({ id: ++n, at: '2026-12-24T01:00:00Z', actor: 'Ali', action, stage: 2, stageName: 'Edit', fromTo: null, reason: null, version: null, data: null, ...more })
+    const says = (events: Raw[]) => taskDoc(read('TSK-CAR-2612-014', 'Rachel', r => { r.events = events }), as('Rachel'), SAMPLE_NOW).stages[2].log.filter(l => !l.seat).map(l => l.says)
+    expect(says([
+      line('accepted'), line('filled in'), line('submitted', { version: 'v1', fromTo: 'Rachel' }), line('changes', { actor: 'Rachel', version: 'v1', reason: 'Louder' }), line('nudged', { actor: 'Rachel', fromTo: 'Ali' }),
+      line('reassigned', { actor: 'Rachel', fromTo: 'Ali → Mei' }), line('moved', { actor: 'Rachel', fromTo: '28 Dec → 30 Dec' }), line('approved', { actor: 'Rachel for Mei', version: 'v2' }), line('pic approved', { actor: 'Kelvin (PIC)', version: 'v2' }),
+    ])).toEqual(['Ali accepted', 'Ali filled it in', 'Ali sent v1 to Rachel', 'Rachel asked for changes', 'Rachel nudged Ali', 'Rachel passed it on, Ali → Mei', 'Rachel moved it, 28 Dec → 30 Dec', 'Rachel for Mei approved v2', 'Kelvin (PIC) approved v2'])
+    const page = read('TSK-HC-2612-021', 'Rachel')
+    const t = { ...page.subtasks[0], status: 'approved' as const, v: 2 }
+    const of = (action: string, more: Raw = {}) => ({ ...line(action, more), data: { subtask: t.id } })
+    const sub = partDoc({ ...page, events: [of('subtask accepted'), of('delivered', { version: 'v2', fromTo: 'Rachel' }), of('delivery returned', { actor: 'Rachel' }), of('delivery approved', { actor: 'Rachel', version: 'v2' })] as never }, t, as('Rachel'), SAMPLE_NOW)
+    expect(sub.stages.map(s => s.log.map(l => l.says))).toEqual([['Ali accepted', 'Rachel asked for changes'], ['Rachel approved v2']])
+  })
+
+  // Loo, 28 Dec 2026 (B6): "改日期再 Undo，历史留下三行." He moved it, moved it back, and pressed Undo.
+  it('a day moved and moved back by the same hand is no change, and leaves no line', () => {
+    let n = 900
+    const move = (fromTo: string, actor = 'Rachel', action = 'moved'): Raw => ({ id: ++n, at: '2026-12-24T01:00:00Z', actor, action, stage: 2, stageName: 'Edit', fromTo, reason: null, version: null, data: null })
+    const says = (...events: Raw[]) => taskDoc(read('TSK-CAR-2612-014', 'Rachel', r => { r.events = events }), as('Rachel'), SAMPLE_NOW).stages[2].log.filter(l => !l.seat).map(l => l.says)
+    expect(says(move('28 Dec → 30 Dec'), move('30 Dec → 28 Dec', 'Rachel', 'moved back'))).toEqual([])
+    expect(says(move('30 Dec → 31 Dec'), move('31 Dec → 30 Dec'), move('30 Dec → 31 Dec', 'Rachel', 'moved back'))).toEqual(['Rachel moved it, 30 Dec → 31 Dec'])
+    // Undone one after the other; and what else was done in between stays.
+    const taken = { ...move('', 'Ali', 'accepted'), fromTo: null }
+    expect(says(move('28 Dec → 29 Dec'), move('29 Dec → 30 Dec'), taken, move('30 Dec → 29 Dec', 'Rachel', 'moved back'), move('29 Dec → 28 Dec', 'Rachel', 'moved back'))).toEqual(['Ali accepted'])
+    // Somebody else's hand, or another day: a change.
+    expect(says(move('28 Dec → 30 Dec'), move('30 Dec → 28 Dec', 'Ali'))).toEqual(['Rachel moved it, 28 Dec → 30 Dec', 'Ali moved it, 30 Dec → 28 Dec'])
+    expect(says(move('28 Dec → 30 Dec'), move('30 Dec → 29 Dec'))).toHaveLength(2)
+  })
+
   it('says what the PIC wants changed in the minutes, before any stage is on', () => {
     const reply = { decision: 'changes', name: 'Kelvin Tan', reason: 'Use the green banner', at: '2026-12-24T02:00:00Z', pic: 1 }
     const d = taskDoc(read('TSK-HC-2612-021', 'Rachel', r => { Object.assign(r.project as Raw, { status: 'changes', picMinutes: { status: 'changes', pic: 'Kelvin', reply } }) }), as('Rachel'), SAMPLE_NOW)
     expect([d.at, d.act, d.stand.says]).toEqual([-1, '', 'Changes'])
-    expect(d.asked).toMatchObject({ who: 'Kelvin Tan (PIC)', when: '24 Dec, 10:00 am', why: 'Use the green banner', look: 'back' })
+    expect(d.asked).toMatchObject({ says: 'Kelvin Tan (PIC) asked for changes', when: '24 Dec, 10:00 am', why: 'Use the green banner', look: 'back' })
     expect(doc('TSK-HC-2612-021').asked).toBeNull()
   })
 })

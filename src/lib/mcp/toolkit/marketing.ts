@@ -261,7 +261,7 @@ async function taskAnswer(page: MktTaskPage) {
 
   return said({
     track_id: p.trackId, title: p.title, kind, subsidiary: page.sub?.name, status: standWords(doc.stand), days_late: doc.stand.late || null, days_behind_the_plan: doc.stand.behind || null, now_with: some(nowWith), owner: p.owner ? nameOf(p.owner) : p.createdBy,
-    pic_asked_for: doc.asked ? `${doc.asked.who}: ${doc.asked.why}` : null,
+    pic_asked_for: doc.asked ? `${doc.asked.says}: ${doc.asked.why}` : null,
     pic: picNames(p.pic, p.pic2), part_of: p.parentProject ? `${p.parentProject.trackId} ${p.parentProject.title}` : null, opened_from: p.source ? `${p.source.trackId} ${p.source.title}` : null,
     workflow: p.wf ? `${p.wf.category} · ${p.wf.tname} v${p.wf.version}` : null, opened: dayOf(p.createdAt), starts: p.startsOn, due: doc.due || null, finished: dayOf(p.doneAt),
     what_to_do: page.minutes ? null : cut(p.brief, 4000), stages, subtasks,

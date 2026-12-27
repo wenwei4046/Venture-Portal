@@ -189,35 +189,49 @@ export function stageDates(base: string, slas: readonly number[], _holidays?: Re
   return flowDates(base, slas)
 }
 
-/** What a stage still needs before it is handed on: each field not filled in — No answers a Yes / No, a note is not asked
- * for; a File field is filled by a link or a file of its own; a quick task's table by something in it and every cell of the
- * rows it came with; a stage with no field, by a note, a file or a link (as mkt_stage_missing). Empty = ready. */
-export function missingWork(form: readonly FormField[], work: StageWork, sid: string | null = null): string[] {
-  // A table its canvas marks (Workflow Builder 2a — it carries `req`): a row when required; a column marked required
-  // and filled in at this stage (or any) filled on every row.
-  const tables = form.filter(f => f.type === 'Table')
-  const tableOut = tables.filter(f => {
-    const rows = filledRows(tableRows(work.vals[f.label]), f.rows?.length)
-    if (typeof f.req !== 'boolean') {
-      const cols = f.cols ?? []
-      return !rows.some(r => r.some(c => c.trim())) || (f.rows ?? []).some((_, i) => cols.some((_, j) => !(rows[i]?.[j] ?? '').trim()))
-    }
-    if (f.req === true && rows.length === 0) return true
-    return (f.cols ?? []).some((c, j) => c.req === true && (!c.stage || c.stage === (sid ?? '')) && rows.some(r => !String(r[j] ?? '').trim()))
-  }).map(f => f.label)
-  const inputs = form.filter(f => f.type !== 'Note' && f.type !== 'Table')
-  const out = inputs
-    .filter(f => {
-      // A field its template marks not required is never asked for (as mkt_stage_missing).
-      if (f.req === false) return false
-      if (f.type === 'File' && work.files.some(x => x.field === f.label)) return false
-      const v = work.vals[f.label]
-      return v === undefined || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0)
+/** A link as it may be handed in: https, a place, no blank (as mkt_is_link). Loo, 28 Dec 2026: with "TEST not a link" as its Post link a task was Done. */
+export const isLink = (v: string): boolean => /^https:\/\/[^\s/?#.]+(\.[^\s/?#.]+)+([/?#]\S*)?$/i.test(v.trim())
+
+/** A column by its name, as every place says it. */
+export const colCalled = (c: Pick<FormCol, 'name'>, i: number): string => c.name.trim() || `Column ${i + 1}`
+
+/** The cells of a table still to be filled in, each by its row and its column (as mkt_table_gaps): of the columns marked, those this stage
+ * (`sid`) fills in; of a table that marks none — a task's own —, every cell of the rows it came with. */
+function tableGaps(f: FormField, rows: readonly string[][], sid: string | null): string[] {
+  const came = f.rows ?? []
+  // Its template wrote a name in the first cell of every row: a row is called by it, else by its number.
+  const named = came.length > 0 && came.every(r => (r[0] ?? '').trim())
+  return Array.from({ length: Math.max(rows.length, came.length) }, (_, r) => rows[r] ?? []).flatMap((row, r) => {
+    const own = r < came.length
+    // A row added and left empty is nothing yet.
+    if (!own && !row.some(c => c.trim())) return []
+    const name = named && row[0]?.trim() ? row[0].trim().slice(0, 40) : `row ${r + 1}`
+    return (f.cols ?? []).flatMap((c, i) => {
+      const asked = typeof f.req === 'boolean' ? c.req === true && (!c.stage || c.stage === sid) : own
+      return asked && !(row[i] ?? '').trim() ? [`${name}, ${colCalled(c, i)}`] : []
     })
-    .map(f => f.label)
-  out.push(...tableOut)
-  if (inputs.length + tables.length === 0 && !work.notes.trim() && work.links.length === 0 && work.files.length === 0) out.push('a note, a file or a link')
-  return out
+  })
+}
+
+/** What a stage — or a sub-task of it, by the same rule — still needs before it is handed on, in the words said beside its button and by the
+ * database when it is asked all the same (mkt_stage_missing; both are held to tests/member-sql/marketing-missing.json). Empty = ready. No
+ * answers a Yes / No, a note is not asked for, a File field is filled by a file of its own or a link; of a table, which row and which cell. */
+export function missingWork(form: readonly FormField[], work: StageWork, sid: string | null = null): string[] {
+  const asked = form.filter(f => f.type !== 'Note')
+  if (!asked.length) return work.notes.trim() || work.links.length || work.files.length ? [] : ['a note, a file or a link']
+  return asked.flatMap((f): string[] => {
+    const v = work.vals[f.label]
+    const none = f.req === false ? [] : [f.label]
+    if (f.type === 'Table') {
+      const rows = tableRows(v)
+      if (!rows.some(r => r.some(c => c.trim()))) return none
+      const gaps = tableGaps(f, rows, sid)
+      return gaps.length ? [`${f.label} (${gaps[0]}${gaps.length > 1 ? ` and ${gaps.length - 1} more` : ''})`] : []
+    }
+    if (f.type === 'File' && work.files.some(x => x.field === f.label)) return []
+    if (v === undefined || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0)) return none
+    return (f.ask === 'link' || f.type === 'File') && !isLink(String(v)) ? [`${f.label} (a link, starting with https://)`] : []
+  })
 }
 
 /** A table's rows as a stage keeps them (mkt_stage_save, mig 20261113210000: {rows}; the page may hold them as the JSON

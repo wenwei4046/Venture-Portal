@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef, type KeyboardEvent } from 'react'
-import { addCol, addRow, canSwap, COL_KINDS, COL_MAX, cutCol, cutRow, setCol, setHead, swapTable, tableOf, type FlowDoc } from '@/lib/marketing/flow-doc'
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react'
+import { addCol, addRow, canSwap, COL_KINDS, COL_MAX, cutCol, cutRow, isUnnamed, setCol, setHead, swapTable, tableOf, type FlowDoc } from '@/lib/marketing/flow-doc'
 import type { CanvasField } from '@/lib/marketing/canvas'
 import type { MktMate } from '@/lib/marketing/work-list'
 import { useDrop } from '../frame/Drop'
@@ -17,6 +17,7 @@ import s from './flow.module.css'
 // and what is typed in them here is looked at, never kept.
 
 type Side = 'col' | 'row'
+const listed = (l: readonly string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0])
 
 export default function GridEdit({ field, doc, onDoc, typed, onTyped, mates, today, fresh, onFresh }: {
   field: CanvasField
@@ -51,6 +52,7 @@ export default function GridEdit({ field, doc, onDoc, typed, onTyped, mates, tod
     if (fresh) onFresh()
   })
 
+  const nameless = v.cols.flatMap((c, k) => (isUnnamed(c) ? [c.name.trim() || `Column ${k + 1}`] : []))
   const cell = (r: number, c: number) => typed[r]?.[c] ?? ''
   const put = (r: number, c: number, x: string) => onTyped(v.heads.map((_, i) => v.cols.map((_, k) => (i === r && k === c ? x : cell(i, k)))))
   /** Its shape changed; what stands in the cells moves along. */
@@ -76,7 +78,7 @@ export default function GridEdit({ field, doc, onDoc, typed, onTyped, mates, tod
   return (
     <>
       <div className={t.gridBox} ref={box}>
-        <table className={t.grid} style={{ minWidth: 104 + v.cols.length * 120 }} aria-label={field.label || 'Table'}>
+        <table className={t.grid} style={{ '--cols': v.cols.length } as CSSProperties} aria-label={field.label || 'Table'}>
           <thead>
             <tr>
               <td />
@@ -86,7 +88,7 @@ export default function GridEdit({ field, doc, onDoc, typed, onTyped, mates, tod
                   <th key={c.id} scope="col" className={s.th}>
                     <button type="button" className={s.thKind} title={kind.name} aria-label={`${c.name || `Column ${k + 1}`}: ${kind.name}`} aria-haspopup="listbox"
                       onClick={e => choose(e, colList(c.type, type => { if (type !== c.type) reshape(setCol(doc, field.id, k, { type }), all().map(r => r.map((x, i) => (i === k ? '' : x)))) }))}><Icon name={kind.icon} /></button>
-                    <input placeholder={`Column ${k + 1}`} aria-label={`Column ${k + 1}`} maxLength={COL_MAX} value={c.name} onChange={e => onDoc(setCol(doc, field.id, k, { name: e.target.value }))} onKeyDown={enter('col', k)} />
+                    <input className={isUnnamed(c) ? s.noName : undefined} placeholder={`Column ${k + 1}`} aria-label={`Column ${k + 1}`} maxLength={COL_MAX} value={c.name} onChange={e => onDoc(setCol(doc, field.id, k, { name: e.target.value }))} onKeyDown={enter('col', k)} />
                     {v.cols.length > 1 ? (
                       <button type="button" className={`${f.round} ${s.thCut}`} title="Remove column" aria-label={`Remove ${c.name || `column ${k + 1}`}`}
                         onClick={() => reshape(cutCol(doc, field.id, k), all().map(r => r.filter((_, i) => i !== k)))}><Icon name="x" /></button>
@@ -122,6 +124,7 @@ export default function GridEdit({ field, doc, onDoc, typed, onTyped, mates, tod
         <button type="button" className={t.add} onClick={() => grow('col')}><Icon name="plus" />Column</button>
         <button type="button" className={t.add} title="Swap rows and columns" disabled={!canSwap(v)} onClick={() => reshape(swapTable(doc, field.id), v.cols.map((_, c) => v.heads.map((_, r) => cell(r, c))))}><Icon name="swap" />Swap</button>
       </div>
+      {nameless.length ? <p className={s.nameThem} role="note">{`Give ${listed(nameless)} a name, so people know what to write.`}</p> : null}
     </>
   )
 }

@@ -1,6 +1,8 @@
 // The Ideation Bank (2026-12-20, mig 20261220180000 — the user: "想要做一个给他们存放 Ideation 的地方，因为 Task 是会 Done
 // 的"): an idea kept until somebody takes it off; a task opened from it leaves it there. Pure.
 
+import { calledName } from './called'
+
 export interface Idea {
   id: string
   title: string

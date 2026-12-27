@@ -29,14 +29,14 @@ export interface DocViewer {
 export interface DocLine {
   key: string
   icon: 'inbox' | 'bell' | 'back' | 'stamp' | 'mup' | 'date' | 'swap' | 'text'
-  who: string
+  /** Who did what — *Rachel approved v2* —, or who has to. The sign alone told nobody which it was (Loo, 28 Dec 2026). */
+  says: string
   when: string
   /** What has to change, in their words. */
   why?: string
-  /** The whole of it, for whoever points at the line. */
-  full: string
   look?: 'yes' | 'back' | 'now'
-  /** A yes still to come: its place, so a manager may ask somebody else. */
+  /** A yes still to come: whose, by name alone; and its place, so a manager may ask somebody else. */
+  who?: string
   seat?: { level: number; from: string; staff: string | null }
   /** The PIC's yes, on their link. */
   pic?: boolean
@@ -116,6 +116,8 @@ export interface TaskDoc {
 }
 
 export const NOBODY = 'Choose later'
+/** Whose yes is asked, or will be. */
+export const toApprove = (who: string) => (who === NOBODY ? 'Nobody to approve yet' : `${who} to approve`)
 
 /** What a stage asks for by name: its fields but the words between them. */
 export const askedOf = (form: readonly FormField[]) => form.filter(f => f.type !== 'Note')
@@ -164,46 +166,60 @@ function yesesToCome(page: MktTaskPage, s: TaskStage, sent: boolean, names: Name
     const both = s.appr.some(a => a.kind === 'pic' && a.all)
     const seats = seatsOf(level).filter(x => !now || out.includes(x.pic ? PIC_ID : x.staff ?? x.from))
     return seats.map((x, n) => {
-      const who = x.pic ? picApprover(page.project, page.sub, both, now ? s.picOk : null) : x.staff ? names(x.staff) || '–' : x.from === NEXT_ID ? 'Next stage' : NOBODY
+      const who = x.pic ? picApprover(page.project, page.sub, both, now ? s.picOk : null) : x.staff ? names(x.staff) || 'Somebody' : x.from === NEXT_ID ? 'Next stage' : NOBODY
       return {
-        key: `yes${k}${x.from}`, icon: 'stamp', who: n && level.rule === 'any' ? `or ${who}` : who, when: '', full: `${who} approves`,
+        key: `yes${k}${x.from}`, icon: 'stamp', ...(n && level.rule === 'any' ? { who: `or ${who}`, says: `or ${who}` } : { who, says: toApprove(who) }), when: '',
         ...(now ? { look: 'now' as const } : {}), ...(x.pic ? { pic: true } : { seat: { level: k, from: x.from, staff: x.staff } }),
       }
     })
   })
 }
 
+/** `sent`: a version, to whoever has to say yes; `moved`: from what to what. */
 const LINES: Readonly<Record<string, { icon: DocLine['icon']; did: string; look?: DocLine['look']; moved?: true; sent?: true }>> = {
   accepted: { icon: 'inbox', did: 'accepted' },
   'filled in': { icon: 'text', did: 'filled it in' },
-  submitted: { icon: 'mup', did: 'submitted', sent: true },
+  submitted: { icon: 'mup', did: 'sent', sent: true },
   changes: { icon: 'back', did: 'asked for changes', look: 'back' },
   'pic changes': { icon: 'back', did: 'asked for changes', look: 'back' },
   approved: { icon: 'stamp', did: 'approved', look: 'yes' },
   'pic approved': { icon: 'stamp', did: 'approved', look: 'yes' },
-  reassigned: { icon: 'swap', did: 'reassigned it,', moved: true },
-  replaced: { icon: 'swap', did: 'reassigned it,', moved: true },
-  moved: { icon: 'date', did: 'moved the due date,', moved: true },
-  'moved back': { icon: 'date', did: 'moved the due date back,', moved: true },
+  reassigned: { icon: 'swap', did: 'passed it on,', moved: true },
+  replaced: { icon: 'swap', did: 'passed it on,', moved: true },
+  moved: { icon: 'date', did: 'moved it,', moved: true },
+  'moved back': { icon: 'date', did: 'moved it,', moved: true },
   nudged: { icon: 'bell', did: 'nudged' },
   'subtask accepted': { icon: 'inbox', did: 'accepted' },
-  delivered: { icon: 'mup', did: 'submitted', sent: true },
+  delivered: { icon: 'mup', did: 'sent', sent: true },
   'delivery returned': { icon: 'back', did: 'asked for changes', look: 'back' },
-  'subtask reassigned': { icon: 'swap', did: 'reassigned it,', moved: true },
-  'subtask moved': { icon: 'date', did: 'moved the due date,', moved: true },
+  'delivery approved': { icon: 'stamp', did: 'approved', look: 'yes' },
+  'subtask reassigned': { icon: 'swap', did: 'passed it on,', moved: true },
+  'subtask moved': { icon: 'date', did: 'moved it,', moved: true },
+}
+
+/** A day moved, and moved back by the same hand next: nothing changed, and nothing is said of it (Loo, 28 Dec 2026: a day moved and undone left
+ * three lines). The audit trail keeps every one. */
+function settled(events: readonly TaskEvent[]): TaskEvent[] {
+  const out: TaskEvent[] = []
+  for (const e of events) {
+    const was = LINES[e.action]?.icon === 'date' ? out.findLast(x => LINES[x.action]?.icon === 'date') : undefined
+    const [from, to] = (e.fromTo ?? '').split(' → ')
+    if (was && was.actor === e.actor && was.fromTo === `${to} → ${from}`) out.splice(out.indexOf(was), 1)
+    else out.push(e)
+  }
+  return out
 }
 
 /** What was done on a stage, oldest first; what was sent, only while the stage is in hand. */
 function records(events: readonly TaskEvent[], now: boolean): DocLine[] {
-  return events.flatMap((e): DocLine[] => {
+  return settled(events).flatMap((e): DocLine[] => {
     const l = LINES[e.action]
     if (!l || (l.sent && !now)) return []
-    const who = e.actor
     const to = e.fromTo ?? ''
     return [{
-      key: `e${e.id}`, icon: l.icon, who: l.sent ? e.version ?? 'v1' : l.moved ? to : who, when: stampWords(e.at),
+      key: `e${e.id}`, icon: l.icon, when: stampWords(e.at),
+      says: [e.actor, l.did, l.sent ? e.version ?? 'v1' : l.look === 'yes' ? e.version : '', l.sent && to ? `to ${to}` : l.moved || e.action === 'nudged' ? to : ''].filter(Boolean).join(' '),
       ...(e.reason && (l.look === 'back' || l.moved) ? { why: e.reason } : {}),
-      full: [who, l.did, l.sent || l.look === 'yes' ? e.version : '', l.sent && to ? `to ${to}` : l.moved || e.action === 'nudged' ? to : ''].filter(Boolean).join(' '),
       ...(l.look ? { look: l.look } : {}),
     }]
   })
@@ -329,7 +345,7 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
   return {
     key: `${p.id}:${at}:${cur?.status ?? p.status}:${cur?.ver ?? 0}`, project: p.id, part: null, code: p.trackId, name: p.title, brief: p.brief ?? '',
     due: isSeries(p) ? '' : lastDay(stages) ?? p.dueOn ?? '', opens, stand, over: null, at, act, sent, stages: drawn,
-    asked: reply ? { key: 'pic', icon: 'back', look: 'back', who: pic, when: reply.at ? stampWords(reply.at) : '', why: reply.reason, full: `${pic} asked for changes` } : null,
+    asked: reply ? { key: 'pic', icon: 'back', look: 'back', says: `${pic} asked for changes`, when: reply.at ? stampWords(reply.at) : '', why: reply.reason } : null,
     go: { says, stamp: act === 'ok' || (act === 'do' && !!on?.asks), pick: act === 'do' ? on?.pick ?? null : null },
     back: cur && back !== cur.idx ? stages[back]?.name ?? null : null,
     splits: act === 'do' && (p.kind !== 'deliverable' || cur.split),
@@ -364,7 +380,8 @@ export function partDoc(page: MktTaskPage, t: TaskSubtask, v: DocViewer, now: Da
     next: !open || at === 2 ? null : at ? 'yes' : t.status === 'todo' ? 'accept' : t.status === 'working' && !t.startedAt ? 'start' : 'work',
     who: waitedFor(page, names.has, waits),
   })
-  const base = { sid: null, late: false, day, plan: null, subs: [] }
+  // It is filled in as its stage is: the columns of a table that stage fills in are this one's too.
+  const base = { sid: s?.sid ?? null, late: false, day, plan: null, subs: [] }
   return {
     key: `${t.id}:${t.status}:${t.v}`, project: p.id, part: t.id, code: t.code, name: t.title, brief: '', due: t.dueOn ?? '', opens: '', stand,
     over: { name: p.title, href: taskHref(p.trackId) }, at, act, sent: at === 1, asked: null,
@@ -372,11 +389,11 @@ export function partDoc(page: MktTaskPage, t: TaskSubtask, v: DocViewer, now: Da
       {
         ...base, idx: 0, name: 'Delivery', at: at ? 'done' : 'now', who: names[at ? 'did' : 'has'](t.assignee) || '–', staff: t.assignee, when: at ? (t.sentAt ? stampWords(t.sentAt) : when) : when,
         late: !at && stand.late > 0, ...(at ? {} : { plan: stand }), may: { pass: free, move: free && !!t.dueOn }, shows: at ? 'gave' : act === 'do' ? 'fill' : !act && t.v > 0 ? 'gave' : 'asks',
-        form: t.ask ? [t.ask] : [], work: t.work, log: records(events, !at), why: at ? '' : why,
+        form: t.ask ? [t.ask] : [], work: t.work, log: records(events.filter(e => e.action !== 'delivery approved'), !at), why: at ? '' : why,
       },
       {
         ...base, idx: 1, name: 'Review', at: at === 2 ? 'done' : at ? 'now' : 'next', who: names[at === 2 ? 'did' : 'has'](giver) || '–', staff: giver,
-        when: at === 2 ? (yes ? stampWords(yes.at) : '–') : when, late: at === 1 && stand.late > 0, ...(at === 1 ? { plan: stand } : {}), may: { pass: false, move: false }, shows: 'asks', form: [], work: t.work, log: [],
+        when: at === 2 ? (yes ? stampWords(yes.at) : '–') : when, late: at === 1 && stand.late > 0, ...(at === 1 ? { plan: stand } : {}), may: { pass: false, move: false }, shows: 'asks', form: [], work: t.work, log: yes ? records([yes], false) : [],
         why: at === 1 ? why : !at && looks && giver === looks ? startsAfter('Delivery') : '',
       },
     ],

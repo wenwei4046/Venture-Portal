@@ -297,6 +297,8 @@ export const setCol = (d: FlowDoc, id: string, c: number, p: { name?: string; ty
   ...v, cols: v.cols.map((x, k) => (k === c ? { ...x, ...p, ...(p.name === undefined ? {} : { name: p.name.slice(0, COL_MAX) }) } : x)),
   cells: p.type && p.type !== v.cols[c]?.type ? v.cells.map(r => r.map((x, k) => (k === c ? '' : x))) : v.cells,
 }))
+/** Nobody gave it a name: whoever fills it in reads "Column 2" over it (Loo, 28 Dec 2026). */
+export const isUnnamed = (c: Pick<CanvasCol, 'name'>): boolean => /^(Column \d+)?$/.test(c.name.trim())
 export const addRow = (d: FlowDoc, id: string) => mapTable(d, id, v => (v.heads.length >= MAX_ROWS ? v : { ...v, heads: [...v.heads, ''], cells: [...v.cells, v.cols.map(() => '')] }))
 export const cutRow = (d: FlowDoc, id: string, r: number) => mapTable(d, id, v => ({ ...v, heads: v.heads.filter((_, k) => k !== r), cells: v.cells.filter((_, k) => k !== r) }))
 export const addCol = (d: FlowDoc, id: string) => mapAsk(d, id, f => {
