@@ -471,6 +471,100 @@ describe('an answer that never came', () => {
     expect([signedOf((rows as Row).signed).also.length, once('mine'), once('siti'), once('more')]).toEqual([0, 1, 1, 1])
   })
 
+  // The second look at #1377: she signed the old text, and her own words were written after it.
+  describe('signs what stands on the screen, never another text', () => {
+    /** Each signature given, and what the database said then. */
+    const given = () => {
+      const on: string[] = []
+      const does = acts.signMktMinutes.getMockImplementation() as (...a: unknown[]) => Promise<{ ok: boolean }>
+      acts.signMktMinutes.mockImplementation(async (...a: unknown[]) => { const [text, r] = [objective(), await does(...a)]; if (r.ok) on.push(text); return r })
+      return on
+    }
+    const DONE = { signed: { by: { name: 'Siti', staff: id('Siti'), at: '2026-12-24T17:10:00+08:00' } }, status: 'completed' }
+    const sign = () => press(screen.getAllByRole('button', { name: 'Sign' })[0])
+    /** Finished ones with a word of hers that could not be kept, opened again. */
+    const unkept = async () => {
+      const { unmount } = draw(KICK, DONE)
+      await more('Edit')
+      acts.writeMktMinutes.mockRejectedValue(new Error('Failed to fetch'))
+      type(field('Objective'), 'Mei words')
+      await pass(900)
+      unmount()
+      await pass(0)
+      drawAgain()
+      expect(within(section('Objective')).getByText('Mei words')).toBeTruthy()
+    }
+
+    it('her own words that could not be kept go first', async () => {
+      const on = given()
+      await unkept()
+      acts.writeMktMinutes.mockImplementation(write)
+      await sign()
+      expect([on, objective(), said()]).toEqual([['Mei words'], 'Mei words', 'Signed'])
+    })
+
+    it('…still not kept, or not taken: nothing is signed, it is said, and they stand', async () => {
+      const on = given()
+      await unkept()
+      await sign()
+      expect([on, said(), !!within(section('Objective')).getByText('Mei words')]).toEqual([[], 'It could not be saved. Please try again.', true])
+      acts.writeMktMinutes.mockResolvedValue({ ok: false, reason: 'That is too long.', bad: true })
+      await sign()
+      expect([on, said(), !!within(section('Objective')).getByText('Mei words')]).toEqual([[], 'That is too long.', true])
+    })
+
+    it('Siti pressed Done while her last word was on its way: it lands, then she signs', async () => {
+      const on = given()
+      draw()
+      type(field('Objective'), 'Mei words')
+      siti()
+      acts.writeMktMinutes.mockImplementation(async (...a: Parameters<typeof write>) => { await new Promise(r => setTimeout(r, 2000)); return write(...a) })
+      window.dispatchEvent(new Event('focus'))
+      await pass(50)
+      await sign()
+      expect(on).toEqual([])
+      await pass(9000)
+      expect([on, objective()]).toEqual([['Mei words'], 'Mei words'])
+    })
+
+    it('what somebody else wrote comes in as hers goes: she reads it first', async () => {
+      const on = given()
+      await unkept()
+      acts.writeMktMinutes.mockImplementation(write)
+      lay({ vals: { Budget: 'RM 9,000' } })
+      await sign()
+      expect([on, said(), !!screen.getByText('RM 9,000')]).toEqual([[], 'Somebody else wrote in them meanwhile. Look again, then sign.', true])
+      await pass(1000)
+      await sign()
+      expect([on, objective()]).toEqual([['Mei words'], 'Mei words'])
+    })
+  })
+
+  it('Done signs as well: not on what somebody else wrote and she has not read', async () => {
+    draw()
+    type(field('Objective'), 'Mei words')
+    lay({ vals: { Objective: 'Siti words' } })
+    await press(screen.getByRole('button', { name: 'Done' }))
+    expect([acts.finishMktMinutes.mock.calls.length, said(), field('Objective').value]).toEqual([0, 'Somebody else wrote in them meanwhile. Look again, then Done.', objective()])
+    expect([once('Mei words'), once('Siti words')]).toEqual([1, 1])
+    await press(screen.getByRole('button', { name: 'Done' }))
+    expect((rows as Row).status).toBe('completed')
+  })
+
+  it('Done found them done, with words of somebody else’s that could not be read: neither signed nor written over', async () => {
+    draw()
+    lay({ vals: { Objective: 'Siti words' } })
+    siti()
+    db.rpc.mockRejectedValueOnce(new Error('Failed to fetch'))
+    await press(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByText('Siti words')).toBeNull()
+    await press(screen.getAllByRole('button', { name: 'Sign' })[0])
+    expect([signedOf((rows as Row).signed).also, said()]).toEqual([[], 'Somebody else wrote in them meanwhile. Look again, then sign.'])
+    expect(screen.getByText('Siti words')).toBeTruthy()
+    await press(screen.getAllByRole('button', { name: 'Sign' })[0])
+    expect(signedOf((rows as Row).signed).also.length).toBe(1)
+  })
+
   it('left, kept all the same, and opened again: what others write still comes in', async () => {
     const { unmount } = draw()
     await arrivedUnheard()

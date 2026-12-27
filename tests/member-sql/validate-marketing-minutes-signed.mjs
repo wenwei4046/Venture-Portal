@@ -89,7 +89,7 @@ check(await peek(`SELECT proname AS f, left(md5(prosrc), 8) AS md5 FROM pg_proc 
 check(await peek(`SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('mkt_pic_minutes', 'mkt_pic_minutes_answer', 'mkt_pic_minutes_file', 'mkt_minutes_unsend', 'mkt_minutes_tell', 'mkt_minutes_pic', 'mkt_minutes_other_pic')`), [], 'nothing of it is left to call')
 check(await peek(`SELECT column_name FROM information_schema.columns WHERE table_name = 'mkt_minutes' AND column_name IN ('link_code', 'sent_at', 'pic_name', 'pic_wa', 'pic_reply')`), [], 'nor to read')
 check((await peek(`SELECT p.oid::regprocedure::text AS f FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'mkt\\_minutes%' AND has_function_privilege('anon', p.oid, 'EXECUTE')`)), [], 'a stranger calls no function of minutes')
-const HELPERS = ['mkt_minutes_part(public.mkt_minutes, text)', 'mkt_minutes_plain(jsonb)', 'mkt_minutes_note(public.mkt_minutes, public.mkt_minutes, text[])', 'mkt_minutes_has_signed(jsonb, text)', 'mkt_minutes_invite(uuid, text, jsonb)', 'mkt_minutes_gaps(public.mkt_minutes)']
+const HELPERS = ['mkt_minutes_part(public.mkt_minutes, text)', 'mkt_minutes_plain(jsonb)', 'mkt_minutes_note(public.mkt_minutes, public.mkt_minutes, text[])', 'mkt_minutes_has_signed(jsonb, text)', 'mkt_minutes_invite(uuid, text, jsonb)', 'mkt_minutes_gaps(public.mkt_minutes)', 'mkt_minutes_bare(jsonb)']
 check(await peek(`SELECT f FROM unnest($1::text[]) f WHERE has_function_privilege('authenticated', ('public.' || f)::regprocedure, 'EXECUTE') OR has_function_privilege('anon', ('public.' || f)::regprocedure, 'EXECUTE')`, [HELPERS]), [], 'the helpers are nobody’s to call')
 await no(U.josiah, MANAGER, `SELECT * FROM public.mkt_minutes_edits`, [], /permission denied/, 'what was changed is read through its function')
 check(await peek(`SELECT t, mode, omit FROM public.audit_registered WHERE t IN ('mkt_minutes', 'mkt_minutes_edits') ORDER BY t`), [{ t: 'mkt_minutes', mode: 'all', omit: ['vals', 'touched', 'notes'] }, { t: 'mkt_minutes_edits', mode: 'none', omit: [] }], 'both on the audit trail’s list')
@@ -336,11 +336,17 @@ check([(await money(N(33))).slice(1), await sittings(N(33))], [[['Mei', 'RM 0', 
 b = (await finish(N(40), (await write(N(40), null, { ...start, title: 'Kept full', vals: { ...FULL, ...RM('3,000').vals } })).rev)).rev
 const full40 = await read(N(40))
 const EMPTY = [['Objective', { vals: { Objective: null } }], ['Objective', { vals: { Objective: '   ' } }], ['Deliverables', { vals: { Deliverables: L([], []) } }], ['Decisions', { vals: { Decisions: L([[' ']], ['z1']) } }],
-  ['Action items', { vals: { 'Action items': null } }], ['Title', { title: ' ' }], ['Title, Objective', { title: '', on: D7, vals: { Objective: null, Budget: 'RM 9' } }]]
+  ['Action items', { vals: { 'Action items': null } }], ['Title', { title: ' ' }],
+  // White space of any kind, as the page's own trim() has it.
+  ['Objective', { vals: { Objective: '\n\t\r\v\f' } }], ['Objective', { vals: { Objective: '\u00a0\u3000\u2028\ufeff' } }], ['Decisions', { vals: { Decisions: L([['\u3000'], ['\n']], ['z1', 'z2']) } }], ['Title', { title: '\u00a0\u3000' }],
+  ['Title, Objective', { title: '', on: D7, vals: { Objective: null, Budget: 'RM 9' } }]]
 for (const [says, patch] of EMPTY) await writeNo(N(40), b, patch, new RegExp(`^The minutes are done: ${says} cannot be left empty\\.$`), `${says}: ${JSON.stringify(patch).slice(0, 60)} is refused`)
 await as(U.mei, MAKER)
 check(await q(`SELECT public.mkt_minutes_write($1, $2, '{"title":""}'::jsonb)`, [N(40), b]).then(() => null, e => e.code), '22023', 'as something the page can say')
 check([await read(N(40)), await count(N(40))], [full40, 0], 'and nothing of it is written')
+// …and of what is written, not a letter is taken for a blank, or changed.
+b = (await write(N(40), b, { vals: { Objective: '\u3000床垫\n0 vt', Decisions: L([['\u00a0x']], ['z1']) } })).rev
+check([(await read(N(40))).vals.Objective.trim(), (await read(N(40))).vals.Decisions.rows[0][0].trim()], ['床垫\n0 vt', 'x'], 'words with white space round them are words')
 b = (await write(N(40), b, { vals: { Budget: null, Objective: 'Sell 150' }, title: 'Kept full still', people: [], writer: null })).rev
 check((await read(N(40))).status, 'completed', 'what may be empty may be emptied, and what has to be filled in changed')
 await asSystem()

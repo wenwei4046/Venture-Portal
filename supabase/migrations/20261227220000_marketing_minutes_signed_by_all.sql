@@ -117,6 +117,28 @@ BEGIN
 END
 $fn$;
 
+-- A value as the page counts it: words that are nothing but white space, of whatever kind (a line break, a full-width blank, one that does
+-- not break — what JavaScript's trim() takes away), are none.
+CREATE OR REPLACE FUNCTION public.mkt_minutes_bare(p_v jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql IMMUTABLE
+SET search_path = public
+AS $fn$
+BEGIN
+  CASE jsonb_typeof(p_v)
+    WHEN 'string' THEN
+      RETURN CASE WHEN translate(p_v #>> '{}', E' \t\n\x0b\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff', '') = ''
+                  THEN '""'::jsonb ELSE p_v END;
+    WHEN 'array' THEN
+      RETURN coalesce((SELECT jsonb_agg(public.mkt_minutes_bare(x) ORDER BY n) FROM jsonb_array_elements(p_v) WITH ORDINALITY a(x, n)), p_v);
+    WHEN 'object' THEN
+      RETURN coalesce((SELECT jsonb_object_agg(k, public.mkt_minutes_bare(x)) FROM jsonb_each(p_v) o(k, x)), p_v);
+    ELSE
+      RETURN p_v;
+  END CASE;
+END
+$fn$;
+
 -- What has to be filled in and is not, by its name: Done waits for it, and finished minutes keep it. Who was there and the day stand on the
 -- page's top.
 CREATE OR REPLACE FUNCTION public.mkt_minutes_gaps(p_m public.mkt_minutes)
@@ -127,7 +149,7 @@ AS $fn$
 DECLARE
   v_fields jsonb := (SELECT v.fields FROM public.mkt_minutes_versions v WHERE v.template_id = p_m.template_id AND v.version = p_m.template_version);
 BEGIN
-  RETURN public.mkt_minutes_missing(v_fields, p_m.vals
+  RETURN public.mkt_minutes_missing(v_fields, public.mkt_minutes_bare(p_m.vals)
     || (SELECT coalesce(jsonb_object_agg(f ->> 'name', CASE f ->> 'type' WHEN 'People' THEN p_m.people ELSE to_jsonb(p_m.held_on::text) END), '{}'::jsonb)
           FROM jsonb_array_elements(v_fields) f WHERE public.mkt_minutes_on_top(f) AND f ->> 'type' IN ('People', 'Date')));
 END
@@ -246,7 +268,7 @@ BEGIN
       RAISE EXCEPTION 'Still to fill in: %.', array_to_string(v_missing, ', ') USING ERRCODE = '22023';
     END IF;
     UPDATE public.mkt_minutes
-       SET title = coalesce(nullif(btrim(title), ''), (SELECT v.name FROM public.mkt_minutes_versions v WHERE v.template_id = v_m.template_id AND v.version = v_m.template_version), 'Minutes'),
+       SET title = coalesce(nullif(btrim(public.mkt_minutes_bare(to_jsonb(title)) #>> '{}'), ''), (SELECT v.name FROM public.mkt_minutes_versions v WHERE v.template_id = v_m.template_id AND v.version = v_m.template_version), 'Minutes'),
            rev = rev + 1, updated_by = auth.uid(), updated_at = now(),
            signed = jsonb_build_object('by', jsonb_strip_nulls(jsonb_build_object('name', public.mkt_actor(), 'staff', public.mkt_me_staff(), 'at', clock_timestamp()))),
            status = 'completed', completed_at = now(), completed_by = public.mkt_actor()
@@ -342,7 +364,7 @@ $q$updated_by = auth.uid(), updated_at = now()
   -- Done, they stay done and signed (2026-12-27): what has to be filled in stays filled in, what was changed on them is written down, and
   -- whoever is said to have been there only now hears that they can sign.
   IF v_m.status <> 'draft' THEN
-    v_by := concat_ws(', ', CASE WHEN btrim(v_m.title) = '' AND btrim(v_old.title) <> '' THEN 'Title' END,
+    v_by := concat_ws(', ', CASE WHEN public.mkt_minutes_bare(to_jsonb(v_m.title)) = '""' AND public.mkt_minutes_bare(to_jsonb(v_old.title)) <> '""' THEN 'Title' END,
                       (SELECT string_agg(g, ', ') FROM unnest(public.mkt_minutes_gaps(v_m)) g WHERE g <> ALL (public.mkt_minutes_gaps(v_old))));
     IF v_by <> '' THEN
       RAISE EXCEPTION 'The minutes are done: % cannot be left empty.', v_by USING ERRCODE = '22023';
@@ -477,11 +499,12 @@ UPDATE public.mkt_minutes_templates SET rules = rules || '{"pic": false, "picAll
 -- ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 REVOKE ALL ON FUNCTION public.mkt_minutes_part(public.mkt_minutes, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_minutes_plain(jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.mkt_minutes_bare(jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_minutes_gaps(public.mkt_minutes) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_minutes_note(public.mkt_minutes, public.mkt_minutes, text[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_minutes_has_signed(jsonb, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_minutes_invite(uuid, text, jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.mkt_minutes_part(public.mkt_minutes, text), public.mkt_minutes_plain(jsonb), public.mkt_minutes_gaps(public.mkt_minutes),
+GRANT EXECUTE ON FUNCTION public.mkt_minutes_part(public.mkt_minutes, text), public.mkt_minutes_plain(jsonb), public.mkt_minutes_bare(jsonb), public.mkt_minutes_gaps(public.mkt_minutes),
   public.mkt_minutes_note(public.mkt_minutes, public.mkt_minutes, text[]), public.mkt_minutes_has_signed(jsonb, text), public.mkt_minutes_invite(uuid, text, jsonb) TO service_role;
 
 REVOKE ALL ON FUNCTION public.mkt_minutes_finish(uuid, integer, jsonb) FROM PUBLIC, anon;

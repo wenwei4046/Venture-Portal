@@ -21,6 +21,7 @@ const GONE = 'These minutes are not there any more.'
 const WAIT = 800
 const EVERY = 15_000
 const TRIES = 3
+const meanwhile = (again: string) => `Somebody else wrote in them meanwhile. Look again, then ${again}.`
 /** So long until a save that nobody answered is looked up. */
 const AGAIN = 5000
 
@@ -88,7 +89,7 @@ export interface MinEdit {
   ready: (enough?: (left: MinPatch) => boolean) => Promise<boolean>
   /** Done: `now` — they are, signed by whoever pressed it —, or they were `before`; null: they are not, and why is said. */
   finish: () => Promise<'now' | 'before' | null>
-  /** Signed by whoever is signed in, on the minutes as they stand here. */
+  /** Signed by whoever is signed in, on the minutes as they stand here: what was changed here is kept first. */
   sign: () => Promise<boolean>
   /** Something else of them changed on this page (a link). */
   show: (change: (doc: MinDoc) => MinDoc) => void
@@ -379,23 +380,35 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
   /** Asked of the database on the minutes as they stand here, then read again: `stands` says of what was read whether it is so — it may be,
    * though nobody answered. */
   const press = useCallback((ask: (id: string, rev: number) => Promise<MinKept>, stands: (d: MinDoc) => boolean, again: string) => beside(async () => {
-    const { id, rev } = live.current.doc
+    const { id, rev, status } = live.current.doc
     const r = await ask(id, rev).catch(() => null)
     const fresh = await read().catch(() => null)
     if (fresh) came(fresh, under(fresh))
-    // Done or signed, and not read again: that much is known.
-    else if (r?.ok) set({ doc: { ...live.current.doc, rev: r.rev, status: 'completed', signed: r.signed ?? live.current.doc.signed } })
+    // Done or signed, and not read again: that much is known. Done counts one, a signature none; more than that is what somebody else
+    // wrote, and until it is read the count stays the one that was.
+    else if (r?.ok) set({ doc: { ...live.current.doc, rev: r.rev === rev + (status === 'draft' ? 1 : 0) ? r.rev : rev, status: 'completed', signed: r.signed ?? live.current.doc.signed } })
     const ok = r ? r.ok : !!fresh && stands(fresh)
-    if (!ok) tell(!r || r.ok ? UNSAVED : r.behind ? `Somebody else wrote in them meanwhile. Look again, then ${again}.` : r.reason)
+    if (!ok) tell(!r || r.ok ? UNSAVED : r.behind ? meanwhile(again) : r.reason)
     return ok
   }), [beside, came, read, set, tell, under])
+
+  /** What was changed here is kept, and what stands on the screen is still what whoever pressed read there: nobody signs another text. */
+  const asRead = useCallback(async (again: 'Done' | 'sign'): Promise<boolean> => {
+    const read_ = asKept(live.current.doc, live.current.now)
+    if (!(await ready())) return false
+    const { doc, now } = live.current
+    // Done elsewhere meanwhile, there is nothing left to press Done for.
+    if ((again === 'Done' && doc.status !== 'draft') || nothing(patchOf(doc.parts, read_, asKept(doc, now)))) return true
+    tell(meanwhile(again))
+    return false
+  }, [ready, tell])
 
   const { doc, now } = state
   return useMemo<MinEdit>(() => ({
     doc, now, made: doc.rev > 0, gone, put, ready, tell, look, beside,
     settle: () => { if (waiting() || quietly.current || timer.current) void flush() },
     finish: async () => {
-      if (!(await ready())) return null
+      if (!(await asRead('Done'))) return null
       if (live.current.doc.status !== 'draft') {
         // What was changed on finished ones is in them; who is said to have changed them is read.
         await look()
@@ -405,11 +418,11 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
       const { signed, me } = live.current.doc
       return (signed.by?.staff ?? null) === me ? 'now' : 'before'
     },
-    sign: () => press(signMktMinutes, hasSigned, 'sign'),
+    sign: async () => (await asRead('sign')) && press(signMktMinutes, hasSigned, 'sign'),
     show: change => {
       const next = change(live.current.doc)
       newest.set(next.id, next)
       set({ doc: next })
     },
-  }), [doc, now, gone, put, flush, ready, tell, look, beside, set, waiting, press])
+  }), [doc, now, gone, put, flush, ready, tell, look, beside, set, waiting, press, asRead])
 }
