@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { sampleBook, sampleCo, sampleLine } from '@/test/mkt-sample-billing'
 import {
-  bookFromRow, clashes, cutFrom, duesOf, fig, footOf, inside, invoiceOf, leftOf, lineFrom, monthSum, onMonth, openBefore, openOn, patched, plus, priceAt, priceOpen, ready, saysOf, sending,
-  standGroups, stillOpen, submittedOn, subOf, takenBack, termOf, totalOf, typedPrice, type Book, type BookItem, type BookLine, type BookTask,
+  againAs, againFor, againFrom, againOn, bookFromRow, cancelOn, cancelSays, clashes, cutFrom, duesOf, fig, footOf, inside, invoiceOf, leftOf, lineFrom, monthNear, monthsSay, monthSum, onMonth, openBefore,
+  openOn, patched, plus, priceAt, priceOpen, ready, runsOf, saysOf, sending, sinceOf, soldOn, standGroups, stillOpen, stopOn, submittedOn, subOf, takenBack, termOf, totalOf, typedPrice, type Book,
+  type BookItem, type BookLine, type BookTask,
 } from './bill-book'
 
 // 2026-12-27 — Marketing View v2, Billing (note 17): the page works out what is changed and not kept yet by the rule the database
@@ -279,6 +281,133 @@ describe('what stands on the page', () => {
     expect(termOf(l, NOW)?.items.slice(0, 4).map(i => [i.name, i.patch])).toEqual([['Until Dec 2026', { last: NOW }], ['All at once', { over: 1 }], ['Over 2 months', { over: 2 }], ['Over 3 months', { over: 3 }]])
     const billed = termOf(sent(l, NOW), NOW)
     expect([billed?.says, billed?.items.map(i => [i.name, i.patch])]).toEqual(['Until Dec 2026', [['All 3 months', { last: null }], ['Until Dec 2026', { last: NOW }]]])
+  })
+})
+
+// Builder › Product › Sold (Loo, 27 Dec: "可以选择 stop 掉那个 product，或者 cancel 掉正在卖着的 product … 如果要加回去，再卖").
+describe('stopped, cancelled, sold again', () => {
+  /** Submitted in a month; `no`: on this invoice of Finance's. */
+  const billed = (l: BookLine, month: string, no: string | null = null): BookLine => {
+    const n = sent(l, month)
+    return { ...n, months: n.months.map(c => (c.month === month && c.bill ? { ...c, is: no ? 'sent' : 'sub', bill: { ...c.bill, id: `b-${month}`, no } } : c)) }
+  }
+  const plan = (l: BookLine, month: string, closed: string[] = []) => {
+    const p = cancelOn(l, month, { ...span, closed })
+    return p && [p.from, p.gone, p.back.map(c => c.month), p.stays?.month ?? null]
+  }
+  const thrice = line({ kind: 'one', over: 3, first: NOW, prices: [step(NOW, 4500)] })
+
+  it('stopped, the month on the page is its last — one submitted later, that one: nothing submitted changes', () => {
+    expect([stopOn(line(), NOW), stopOn(line(), '2027-03'), stopOn(line(), '2026-10'), stopOn(billed(line(), NOW), '2026-10')]).toEqual([NOW, '2027-03', '2026-10', NOW])
+    // It ends by then anyway: a line stopped already, a price billed once, the last part of one; a product project is stopped on its own page.
+    expect([stopOn(line({ last: NOW }), NOW), stopOn(line({ kind: 'one', first: NOW }), NOW), stopOn(thrice, '2027-02'), stopOn(line({ project: 'MKT-1' }), NOW)]).toEqual([null, null, null, null])
+    expect([stopOn(line({ last: '2027-05' }), NOW), stopOn(thrice, NOW)]).toEqual([NOW, NOW])
+  })
+
+  it('cancelled, it goes from the month on the page, and what was submitted from it on, on no invoice yet, is taken back with it', () => {
+    expect([plan(line(), NOW), plan(billed(line(), '2026-11', 'HV-1'), NOW)]).toEqual([[NOW, false, [], null], [NOW, false, [], null]])
+    expect([plan(line(), '2026-10'), plan(line({ kind: 'one', first: NOW }), NOW), plan(billed(line({ first: NOW }), NOW), NOW)]).toEqual([['2026-10', true, [], null], [NOW, true, [], null], [NOW, true, [NOW], null]])
+    expect([plan(billed(line(), NOW), NOW), plan(billed(line(), NOW), '2026-11'), plan(billed(billed(line(), '2026-11'), NOW), '2026-11')])
+      .toEqual([[NOW, false, [NOW], null], ['2026-11', false, [NOW], null], ['2026-11', false, ['2026-11', NOW], null]])
+  })
+
+  it('what Finance has stays — on a draft of theirs, billed, paid —, and it goes from the month after', () => {
+    expect([plan(billed(line(), NOW, 'HV-1'), NOW), plan(billed(line(), NOW, 'HV-1'), '2026-11'), plan(billed(thrice, NOW, 'HV-1'), NOW)])
+      .toEqual([['2027-01', false, [], NOW], ['2027-01', false, [], NOW], ['2027-01', false, [], NOW]])
+    // Before it one that is on no invoice: that one is taken back alone.
+    expect(plan(billed(billed(line(), '2026-11', 'HV-1'), NOW), '2026-11')).toEqual([NOW, false, [NOW], '2026-11'])
+    // Nothing of it is left to go: all of it is billed, or it ended with what is.
+    expect([plan(billed(line({ kind: 'one', first: NOW }), NOW, 'HV-1'), NOW), plan(billed(line({ last: NOW }), NOW, 'HV-1'), NOW), plan(line({ project: 'MKT-1' }), NOW)]).toEqual([null, null, null])
+    // Nothing is changed in a month gone by that Finance has closed; this one may be closed already, and is still changed.
+    expect([plan(line(), '2026-11', ['2026-10', '2026-11']), plan(line(), NOW, [NOW])]).toEqual([[NOW, false, [], '2026-11'], [NOW, false, [], null]])
+    // A bill of a month they closed is not taken back, whichever it is: it could never be submitted again.
+    expect([plan(billed(line(), '2026-11'), '2026-10', ['2026-11']), plan(billed(line(), NOW), NOW, [NOW]), plan(billed(billed(line(), '2026-11'), NOW), '2026-10', ['2026-11'])])
+      .toEqual([[NOW, false, [], '2026-11'], ['2027-01', false, [], NOW], [NOW, false, [NOW], '2026-11']])
+    // October opened again, November closed and never submitted in: what was put on October by mistake goes from October.
+    expect(plan(line(), '2026-10', ['2026-11'])).toEqual(['2026-10', true, [], null])
+  })
+
+  it('what is drawn is what was said: the months it had until then, nothing after', () => {
+    const l = billed(billed(line(), '2026-11', 'HV-1'), NOW)
+    const p = cancelOn(l, NOW, span)!
+    const left = cutFrom(p.back.reduce((x, c) => takenBack(x, c.month, span), l), p.from, span)!
+    expect([left.last, left.months.map(c => [c.month, c.is])]).toEqual(['2026-11', [['2026-10', 'open'], ['2026-11', 'sent']]])
+  })
+
+  it('…in one line: from when, its bill, what stays and why', () => {
+    const says = (l: BookLine, month: string, closed: string[] = [], word?: string) => cancelSays(cancelOn(l, month, { ...span, closed })!, NOW, word)
+    expect([says(line(), NOW), says(line({ first: NOW }), NOW), says(line({ first: NOW }), NOW, [], 'removed')]).toEqual(['cancelled from Dec', 'cancelled', 'removed'])
+    expect([says(billed(line(), NOW), NOW), says(billed(billed(line(), '2026-11'), NOW), '2026-11')]).toEqual(['cancelled from Dec, its bill taken back', 'cancelled from Nov, its 2 bills taken back'])
+    expect([says(billed(line(), NOW, 'HV-INV-202612-0044'), NOW), says(line(), '2026-11', ['2026-11'])])
+      .toEqual(['cancelled from Jan. Dec stays, on HV-INV-202612-0044', 'cancelled from Dec. Nov stays, closed by Finance'])
+    // A year from now has the same name.
+    expect([monthNear('2027-11', NOW), monthNear('2027-12', NOW), monthNear('2025-12', NOW)]).toEqual(['Nov', 'Dec 2027', 'Dec 2025'])
+  })
+
+  it('sold again from this month — still billed until some month, every month or in parts, from the one after it: never twice in one; what goes on by itself is not', () => {
+    const from = (over: Partial<BookLine>, ...others: BookLine[]) => { const l = line(over); return againOn(l, span, [l, ...others]) }
+    expect([from({}), from({ last: '2026-11' }), from({ last: '2026-08' }), from({ last: NOW }), from({ last: '2027-12' })]).toEqual([null, NOW, NOW, '2027-01', null])
+    expect([from({ kind: 'one', first: '2026-10' }), from({ kind: 'one', first: NOW }), from({ kind: 'one', over: 3, first: '2026-11' }), from({ kind: 'one', over: 3, first: '2026-11', last: '2026-11' })]).toEqual([NOW, '2027-01', '2027-02', NOW])
+    expect(from({ project: 'MKT-1', last: '2026-11' })).toBeNull()
+  })
+
+  it('…nor once more where it was already: the same thing, for the same, to the same company, begun after it ended', () => {
+    const l = line({ last: NOW, note: 'Dealers' })
+    const with_ = (over: Partial<BookLine>) => againOn(l, span, [l, line({ id: 'new', first: '2027-01', note: 'dealers ', ...over })])
+    expect([with_({}), with_({ last: '2027-01' })]).toEqual([null, null])
+    // Beside it all along, for something else, another's, once: that is not it.
+    expect([with_({ first: '2026-10' }), with_({ first: '2026-10', last: '2026-11' }), with_({ note: 'Johor' }), with_({ co: 'hc' }), with_({ product: 'p2' }), with_({ kind: 'one' })]).toEqual(Array(6).fill('2027-01'))
+    const once = line({ kind: 'one', first: NOW })
+    expect([againOn(once, span, [once, line({ id: 'on' })]), againOn(once, span, [once, line({ id: 'new', kind: 'one', first: '2027-01' })])]).toEqual(['2027-01', null])
+  })
+
+  it('…whole, as it was sold: its words, how often, over how many months, the price it had last — whatever the list says; the product is today’s', () => {
+    const good = { id: 'g', name: 'Ads by the month', kind: 'one' as const, price: 2600, items: [] }
+    const agreed = line({ last: '2026-11', note: 'Dealers', prices: [step('2026-10', 1900), step('2026-11', 2400), step('2027-01', 3000)] })
+    const made = againFrom(agreed, good, NOW, 'l2', span)
+    expect([made.id, made.co, made.name, made.note, made.kind, made.first, made.last, made.prices.map(p => [p.month, p.amount]), made.months.slice(0, 2).map(c => c.amount)])
+      .toEqual(['l2', agreed.co, 'Ads by the month', 'Dealers', 'recurring', NOW, null, [[NOW, 2400]], [2400, 2400]])
+    const parts = againFrom(line({ kind: 'one', over: 3, first: '2026-09', last: '2026-10', note: 'Puchong', prices: [step('2026-09', 4800)] }), { ...good, kind: 'recurring' }, NOW, 'l3', span)
+    expect([parts.note, parts.last, parts.months.map(c => [c.month, c.amount])]).toEqual(['Puchong', null, [[NOW, 1600], ['2027-01', 1600], ['2027-02', 1600]]])
+    // Never given a price: none again.
+    expect([againFor(line({ last: '2026-11', prices: [] })), againFrom(line({ last: '2026-11', prices: [] }), good, NOW, 'l4', span).months[0].amount]).toEqual([null, null])
+    // Whether it is still what was pressed.
+    expect([againAs({ ...agreed, rev: 9, tasks: [] }) === againAs(agreed), againAs({ ...agreed, last: NOW }) === againAs(agreed), againAs({ ...agreed, note: 'Johor' }) === againAs(agreed)]).toEqual([true, false, false])
+  })
+})
+
+describe('what was sold, over every company', () => {
+  const book = sampleBook()
+  const code = (l: BookLine) => book.cos.find(c => c.id === l.co)?.code
+  it('a month’s: every month and once apart, a product after another, its companies as Venture lists them', () => {
+    const { every, once, ended } = soldOn(book.lines, book.cos, NOW, book)
+    expect(every.map(x => [x.line.name, code(x.line), x.line.note])).toEqual([
+      ['Monthly ads', '2990', ''], ['Monthly ads', 'CAR', 'Dealers'], ['Monthly ads', 'CAR', 'Kelana Jaya'], ['Monthly ads', 'HC', ''], ['Monthly ads', 'CONTS', 'Host sign-up'],
+      ['Social media package', '2990', ''], ['Social media package', 'CAR', '']])
+    expect([totalOf(every), once.map(x => [x.line.name, code(x.line)]), ended]).toEqual([17400, [['2 posts', 'DC'], ['Fair package', 'HC'], ['Outlet opening', '2990'], ['Product launch', 'CAR'], ['Product launch', 'HK']], []])
+    expect(soldOn(book.lines, book.cos, '2027-01', book).once.map(x => [x.line.name, x.cell.part])).toEqual([['Fair package', 1], ['Outlet opening', 3]])
+    expect([...runsOf(book.lines, NOW).values()]).toEqual([5, 2])
+  })
+
+  it('beside this month what ended and was not sold again since, the latest first', () => {
+    const over = (n: number, last: string, more: Partial<BookLine> = {}) => ({ ...book.lines.find(l => l.id === sampleLine(n))!, last, ...more })
+    const ads = over(1, '2026-10'), social = over(3, '2026-11')
+    const at = (lines: BookLine[], month = NOW) => soldOn(lines, book.cos, month, book).ended.map(l => l.id)
+    expect([at([ads, social]), at([ads, social], '2026-11')]).toEqual([[social.id, ads.id], []])
+    // Sold again since, from this month or the next: it is there, not here. Another of the product, for something else, is another.
+    expect([at([ads, { ...ads, id: 'new', first: NOW, last: null }]), at([ads, { ...ads, id: 'new', first: '2027-01', last: null }]), at([ads, { ...ads, id: 'new', note: 'Johor', first: NOW, last: null }])]).toEqual([[], [], [ads.id]])
+    // An identical one that ran beside it all along, and goes on, is not it sold again: else this one stood nowhere.
+    expect([at([ads, { ...ads, id: 'twin', last: null }]), at([ads, { ...ads, id: 'twin' }])]).toEqual([[ads.id], [ads.id, 'twin']])
+    // Sold and stopped twice: the later one. Over a year ago, or a product project's: not here.
+    expect([at([{ ...ads, first: '2026-09' }, { ...ads, id: 'older', first: '2026-07', last: '2026-08' }]), at([over(1, '2025-11')]), at([over(1, '2026-11', { project: 'MKT-1' })])]).toEqual([[ads.id], [], []])
+  })
+
+  it('a line in words: since when, new in its first month, which part, until when', () => {
+    const of = (l: BookLine, month = NOW) => sinceOf(l, l.months.find(c => c.month === month)!)
+    expect([of(line()), of(line({ first: NOW })), of(line({ last: NOW })), of(line({ kind: 'one', first: NOW })), of(line({ kind: 'one', over: 3, first: '2026-11' }))])
+      .toEqual(['since Oct 2026', 'new in Dec', 'since Oct 2026 · until Dec 2026', '', '2 of 3'])
+    expect([monthsSay('2026-07', '2026-11'), monthsSay('2026-11', '2027-01'), monthsSay('2026-11', '2026-11')]).toEqual(['Jul – Nov 2026', 'Nov 2026 – Jan 2027', 'Nov 2026'])
+    expect(sampleCo('CAR')).toBe(book.cos.find(c => c.code === 'CAR')?.id)
   })
 })
 
