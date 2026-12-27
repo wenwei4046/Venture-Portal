@@ -143,6 +143,27 @@ describe('two people in the same minutes', () => {
   })
 })
 
+describe('who approves them', () => {
+  const kelvin = { name: 'Kelvin Tan', wa: '012-345 6789' }
+  const hana = { name: 'Hana', wa: '012-999 8888' }
+  it('is kept with the rest of them, and only once it changed', () => {
+    const d = doc()
+    expect([d.to, fieldsOf(d).to, d.pic]).toEqual([kelvin, kelvin, { code: '', sentAt: '2026-12-14T16:10:00+08:00', reply: null }])
+    expect(patchOf(d.parts, d, on(d, {}, { to: { ...kelvin } }))).toEqual({})
+    expect(patchOf(d.parts, d, on(d, {}, { to: { ...kelvin, wa: '012-345 6780' } }))).toEqual({ pic: { name: 'Kelvin Tan', wa: '012-345 6780' } })
+    // New ones say it only once somebody did.
+    const fresh = { ...d, rev: 0 }
+    expect([firstPatch(fresh, on(d, {}, { to: { name: '', wa: '' } })).pic, firstPatch(fresh, on(d, {}, { to: hana })).pic]).toEqual([undefined, hana])
+  })
+  it('is whoever was named here, else as somebody else left it; looked up as any other part once nobody answered', () => {
+    const d = doc()
+    const was = on(d, {})
+    expect(rebase(d.parts, was, was, on(d, {}, { to: hana })).to).toEqual(hana)
+    expect(rebase(d.parts, on(d, {}, { to: hana }), was, on(d, {}, { title: 'x' })).to).toEqual(hana)
+    expect([arrived(d.parts, was, on(d, {}, { to: hana }), on(d, {}, { to: hana })).to, arrived(d.parts, was, on(d, {}, { to: hana }), was).to]).toEqual([hana, kelvin])
+  })
+})
+
 describe('a save nobody answered', () => {
   it('what of it stands there had arrived: the rest was typed over that, everything else over what was known', () => {
     const d = doc()
@@ -179,7 +200,7 @@ describe('what they are asked for elsewhere', () => {
 
 describe('new minutes', () => {
   const picks = picksFromRow(samplePicks())
-  const start = (name: string, over = {}) => newMinutes('new-1', picks.find(p => p.name === name)!, { me: 'rachel', today: '2026-12-24', links: [], camps: [], picFor: null, ...over })
+  const start = (name: string, over = {}) => newMinutes('new-1', picks.find(p => p.name === name)!, { me: 'rachel', name: 'RACHEL LIM', team: ['rachel', ...['Rachel', 'Mei', 'Siti', 'Ali', 'Jason', 'Hafiz', 'Aina', 'Wei Lun'].map(x => sampleStaff(x) as string)], today: '2026-12-24', links: [], camps: [], picFor: null, ...over })
   it('start from what was last saved: its sections, what is already written, who is always there', () => {
     expect(picks.map(p => [p.name, p.icon, p.parts.length, p.ok])).toEqual([['Weekly meeting', 'repeat', 5, false], ['Kickoff', 'flag', 8, true], ['Fair briefing', 'store', 6, true], ['Monthly review', 'pie', 7, true], ['Photo shoot', 'camera', 6, true]])
     const d = start('Weekly meeting')
@@ -189,6 +210,17 @@ describe('new minutes', () => {
     expect(lines(d.vals.b).map(l => l.c[0])).toEqual(['Late tasks', 'This week', 'Leave'])
     expect(new Set(Object.values(d.vals).flatMap(v => lines(v).map(l => l.id))).size).toBe(3 + 1 + 2)
     expect(start('Weekly meeting', { day: '2026-12-31' }).on).toBe('2026-12-31')
+  })
+  // One who had left was sent along, refused, and nobody's new minutes of that template could be kept.
+  it('leave out whoever is always there and has left since; whoever starts them is named, on the team or not', () => {
+    const [siti, mei] = [sampleStaff('Siti'), sampleStaff('Mei')] as [string, string]
+    const pick = picks.find(p => p.name === 'Weekly meeting')!
+    const from = (people: string[], me: string | null) => newMinutes('new-1', { ...pick, people }, { me, name: 'MOK YEE LING', team: [siti, mei], today: '2026-12-24', links: [], camps: [], picFor: null })
+    expect(from([siti, 'gone', mei], siti).people).toEqual([siti, mei])
+    expect(from(['gone'], siti).people).toEqual([siti])
+    expect([from([], 'off').people, from([], 'off').names]).toEqual([['off'], { off: 'MOK YEE LING' }])
+    // A login of nobody's.
+    expect([from(['gone'], null).people, from([], null).names]).toEqual([[], {}])
   })
   it('are made whole at the first change: what the template wrote in them, what they are for', () => {
     const d = start('Weekly meeting', { links: [{ id: 't1', track: 'TSK-1', title: 'Reel', sub: 'car', item: null }], camps: [{ id: 'c1', code: 'CMP-1', name: 'CNY', sub: 'car' }] })

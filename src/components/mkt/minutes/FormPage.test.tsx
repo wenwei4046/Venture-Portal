@@ -291,6 +291,23 @@ describe('the page at the right', () => {
     expect([all.find(f => f.name === 'Objective')?.pre, all.find(f => f.type === 'Title')?.name]).toEqual(['What do we want to sell?', 'Kickoff of'])
   })
 
+  // The list offered the team alone: one who had left stood there as Somebody, and could not be taken off.
+  it('whoever is always there and has left since is named, and can be taken off', async () => {
+    const row = sampleForms()
+    const [weekly] = row.templates as Record<string, unknown>[]
+    Object.assign(weekly, { people: ['gone-1', id('Mei')], names: { 'gone-1': 'LIM SOO HAN', [id('Mei')]: 'MEI' } })
+    draw(formsFromRow(row))
+    await open('Weekly meeting')
+    const crew = () => right().getByTitle('Who is always there')
+    expect(crew().textContent).toBe('LLim Soo HanMMei')
+    await press(crew())
+    expect(screen.getAllByRole('menuitemcheckbox').filter(x => x.getAttribute('aria-checked') === 'true').map(x => x.textContent)).toEqual([expect.stringContaining('Mei'), expect.stringContaining('Lim Soo Han')])
+    await pick(/Lim Soo Han/, 'menuitemcheckbox')
+    expect([crew().textContent, screen.queryByRole('menuitemcheckbox', { name: /Lim Soo Han/ })]).toEqual(['MMei', null])
+    await wait()
+    expect(sent().at(-1)?.[2]).toEqual({ people: [id('Mei')] })
+  })
+
   it('a table’s columns: named and typed there, one more up to five, one taken off with a way back', async () => {
     draw()
     await open('Fair briefing')

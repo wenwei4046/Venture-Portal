@@ -24,8 +24,10 @@ import s from './minutes.module.css'
 // Backspace takes an empty one away; an action item becomes a task in one press.
 
 export interface Hands {
-  /** Whom a cell for a person offers. */
+  /** The team: whom a cell for a person offers. */
   mates: readonly MktMate[]
+  /** Whoever writes, on the team or not: one can always say that one was there. */
+  me?: string | null
   /** Anybody in them, one who has left the team too. */
   who: (id: string) => { name: string; hue: number }
   today: string
@@ -56,7 +58,11 @@ export interface HeadHands { name: (i: number, name: string) => void; type: (i: 
 const CELL_SIGN: Partial<Record<ReturnType<typeof colKind>, IconName>> = { Person: 'user', Date: 'date' }
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const some = (l: Line) => l.c.some(c => c.trim() !== '')
-export const facesOf = (mates: readonly MktMate[]) => mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue } }))
+/** The team, then whoever is named there already (`also`) and is on it no more, or never was: they can be seen, and taken off. */
+export function facesOf({ mates, who }: Pick<Hands, 'mates' | 'who'>, also: readonly (string | null | undefined)[] = []) {
+  const off = [...new Set(also)].filter((id): id is string => !!id && !mates.some(m => m.id === id))
+  return [...mates, ...off.map(id => ({ id, ...who(id) }))].map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue } }))
+}
 /** So many people that the list searches itself. */
 export const MANY = 10
 
@@ -88,13 +94,13 @@ export function Crew({ people, hands, says, title, onPick }: { people: readonly 
   )
 }
 /** Ticks one more, or one less, and stays open. */
-export const crewList = (label: string, mates: readonly MktMate[], people: readonly string[], tick: (id: string, on: boolean) => void): DropList => ({
-  label, find: mates.length > MANY, has: v => people.includes(v),
-  items: facesOf(mates).map(m => ({
+export const crewList = (label: string, hands: Hands, people: readonly string[], tick: (id: string, on: boolean) => void): DropList => ({
+  label, find: hands.mates.length > MANY, has: v => people.includes(v),
+  items: facesOf(hands, [...people, hands.me]).map(m => ({
     ...m, do: next => {
       const on = !people.includes(m.v)
       tick(m.v, on)
-      next(crewList(label, mates, on ? [...people, m.v] : people.filter(x => x !== m.v), tick))
+      next(crewList(label, hands, on ? [...people, m.v] : people.filter(x => x !== m.v), tick))
     },
   })),
 })
@@ -257,7 +263,7 @@ function Table({ p, v, put, hands, items, heads, template }: { p: MinPart; v: Va
     return (
       <button type="button" className={`${s.pick}${who ? ` ${s.full}` : ''}`} title={label} aria-label={who ? `${label}: ${who.name}` : label} aria-haspopup="listbox" disabled={shut} onClick={e => choose(e, {
         label: colName(c, i), now, find: hands.mates.length > MANY, pick: id => l.set(x.id, i, id, false),
-        items: [...facesOf(hands.mates), ...(template ? [{ v: '', name: 'Choose in the meeting', icon: 'none' as const, gap: true }] : clearLine(!!now, () => l.set(x.id, i, '', false)))],
+        items: [...facesOf(hands, [now]), ...(template ? [{ v: '', name: 'Choose in the meeting', icon: 'none' as const, gap: true }] : clearLine(!!now, () => l.set(x.id, i, '', false)))],
       })}>{who ? <Face letter={who.name.charAt(0)} hue={who.hue} /> : <Icon name={sign} />}<span>{who ? who.name : template ? '' : 'Choose'}</span></button>
     )
   }
@@ -368,7 +374,7 @@ function PeoplePart({ p, v, put, hands, template }: { p: MinPart; v: Val; put: P
   const ids = lines(v).map(l => l.id)
   const tick = (id: string, on: boolean) => put(ticked(lines(now.current).map(l => l.id), id, on).map(x => ({ id: x, c: [x] })))
   if (template) return <div className={`${s.ans} ${s.box}`}><Icon name="user" /><span>People</span></div>
-  return <Crew people={ids} hands={hands} says="Add" title={partName(p)} onPick={e => choose(e, crewList(partName(p), hands.mates, ids, tick))} />
+  return <Crew people={ids} hands={hands} says="Add" title={partName(p)} onPick={e => choose(e, crewList(partName(p), hands, ids, tick))} />
 }
 
 // ── Read ─────────────────────────────────────────────────────────────────────────

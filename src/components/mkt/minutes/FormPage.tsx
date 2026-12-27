@@ -212,7 +212,7 @@ export default function FormPage({ forms: sent, mates, today, edit }: {
     ) : <h2 className={fl.winName}><Icon name={sign(open)} /><span>{title}</span></h2>
     return (
       <MvPage title="Builder" tabs={tabs} back={{ href: PAGE, label: 'all templates', go: e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(null) } }} plus={null} still scroller={scroller} over={said}>
-        <FormEditor key={open.key} doc={open.doc} change={edit ? put : null} head={head} mates={mates} today={today} />
+        <FormEditor key={open.key} doc={open.doc} names={open.names} change={edit ? put : null} head={head} mates={mates} today={today} />
       </MvPage>
     )
   }

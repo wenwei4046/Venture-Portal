@@ -167,7 +167,7 @@ async function ownMinutesOf(d: MinDoc, status: string) {
   return said({
     id: d.code, title: calledMinutes(d.title), status, template: d.template.name, written_by: d.writer ? nameOf(d.writer) : null, attended: d.people.map(nameOf),
     linked_to: d.links.map(l => `${l.track} ${l.title}`), campaigns: d.camps.map(c => `${c.code} ${c.name}`), signed_by: [d.signed.by?.name, d.signed.pic ? `${d.signed.pic.name} (PIC)` : null].filter(Boolean),
-    waiting_for: d.status === 'sent' ? `${d.pic.name} (PIC)` : null, pic_asked_for: d.status === 'draft' && d.pic.reply?.decision === 'changes' ? d.pic.reply.reason : null,
+    waiting_for: d.status === 'sent' ? `${d.to.name} (PIC)` : null, pic_asked_for: d.status === 'draft' && d.pic.reply?.decision === 'changes' ? d.pic.reply.reason : null,
     written: d.parts.filter(p => p.t !== 'sign' && full(d.vals[p.k])).map(p => ({ field: partName(p), answer: answerOf(p) })),
     still_empty: d.status === 'draft' ? missing(d).map(k => (k === 'people' ? 'People' : partName(d.parts.find(p => p.k === k) as MinPart))) : [],
   })

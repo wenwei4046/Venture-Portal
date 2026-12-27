@@ -149,7 +149,7 @@ export function useForms(sent: readonly Form[], say: (text: string, undo?: () =>
   /** A new one: what every meeting needs, or a copy. */
   const add = useCallback((from?: OpenForm): string => {
     const key = crypto.randomUUID()
-    put([...live.current, { key, id: null, kept: null, copyOf: from?.key ?? null, stale: false, rev: 1, version: 0, edited: true, inUse: false, rest: from ? from.rest : NO_REST, doc: from ? copyForm(from.doc) : blankForm() }])
+    put([...live.current, { key, id: null, kept: null, copyOf: from?.key ?? null, stale: false, rev: 1, version: 0, edited: true, inUse: false, names: from?.names ?? {}, rest: from ? from.rest : NO_REST, doc: from ? copyForm(from.doc) : blankForm() }])
     if (from) void keep(key)
     return key
   }, [keep, put])

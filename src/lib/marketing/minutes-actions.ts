@@ -3,8 +3,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { revalidatePath } from 'next/cache'
 import { requireActionOn, requireAnyActionOn } from '@/lib/auth'
+import { pushSoon } from '@/lib/push/outbox'
 import { createClient } from '@/lib/supabase/server'
-import { isAnswer } from './heard'
+import { isAnswer, isBusy } from './heard'
 import type { MinPatch } from './minutes-doc'
 import { formsFromRow, type Form } from './minutes-form'
 
@@ -13,24 +14,24 @@ import { formsFromRow, type Form } from './minutes-form'
  * at the first change with Marketing · Create, written with Create or Edit — only what changed, on the count it was read at —, done
  * and signed, linked to tasks, an action item made a task, deleted and put back as a campaign is; a template saved with Manage.
  * Each asks its gate here and its cell again in the database. A refusal answers in words (production masks a thrown message) —
- * `bad`: one of the values sent is not taken, sent again it would not be either —; one because somebody else changed the same thing
- * says so (`behind`): the page reads the minutes again, puts both together and sends once more. No word from the database at all is no
- * refusal: it is thrown, and whoever asked asks again.
+ * `bad`: something of what was sent is not taken, and sent again it would not be either —; one because somebody else changed the same
+ * thing says so (`behind`): the page reads the minutes again, puts both together and sends once more; `gone`: they were deleted. No word
+ * from the database at all, or that it could not just now, is no refusal: it is thrown, and whoever asked asks again.
  */
-export type MinKept = { ok: true; code: string; rev: number; status: string } | { ok: false; reason: string; bad?: boolean; behind?: boolean }
+export type MinKept = { ok: true; code: string; rev: number; status: string } | { ok: false; reason: string; bad?: boolean; behind?: boolean; gone?: boolean }
 export type MinAnswer<T = object> = ({ ok: true } & T) | { ok: false; reason: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 const client = async () => (await createClient()) as unknown as SupabaseClient
 const words = (error: { message?: string } | null, fallback: string) => error?.message?.trim() || fallback
-/** Nobody answered: whether it was done, nobody knows. */
+/** Nobody answered, or not now: whether it was done, nobody knows. */
 function heard(error: { message?: string; code?: string } | null) {
-  if (error && !isAnswer(error)) throw new Error(error.message || 'The database did not answer.')
+  if (error && (!isAnswer(error) || isBusy(error))) throw new Error(error.message || 'The database did not answer.')
 }
 const UNSAVED = 'It could not be saved. Please try again.'
 const GONE = 'Those minutes are not there any more.'
-const KEYS = ['title', 'on', 'writer', 'people', 'vals', 'open'] as const
+const KEYS = ['title', 'on', 'writer', 'people', 'pic', 'vals', 'open'] as const
 const FIRST = ['template', 'version', 'tasks', 'campaign'] as const
 
 const only = (sent: object, keys: readonly string[]) => Object.fromEntries(keys.flatMap(k => ((sent as Record<string, unknown>)[k] === undefined ? [] : [[k, (sent as Record<string, unknown>)[k]]])))
@@ -38,8 +39,10 @@ const kept = (data: unknown): MinKept => {
   const r = (data ?? {}) as { code?: string; rev?: number; status?: string }
   return { ok: true, code: String(r.code ?? ''), rev: Number(r.rev ?? 1), status: String(r.status ?? 'draft') }
 }
-const refused = (error: { message?: string; code?: string } | null, fallback: string): MinKept =>
-  ({ ok: false, reason: words(error, fallback), ...(error?.code === '22023' ? { bad: true } : {}), ...(error?.code === 'PT409' ? { behind: true } : {}) })
+const refused = (error: { message?: string; code?: string } | null, fallback: string): MinKept => {
+  const reason = words(error, fallback)
+  return { ok: false, reason, ...(error?.code === 'PT409' ? { behind: true } : reason === GONE ? { gone: true } : { bad: true }) }
+}
 const freshen = () => revalidatePath('/marketing', 'layout')
 
 /** Kept as typed. `rev` null: the first change, which makes them under the id the page gave — sent again after its answer was lost on
@@ -67,6 +70,17 @@ export async function finishMktMinutes(id: string, rev: number, pic: { name: str
   return kept(data)
 }
 
+/** The PIC's link stopped: it opens nothing any more. Minutes that wait for the PIC are being written again then; Done sends a new one. */
+export async function stopMktMinutesLink(id: string): Promise<MinAnswer> {
+  await requireAnyActionOn('/marketing/meeting-minutes/[id]', ['marketing', 'create'], ['marketing', 'edit'])
+  if (!isId(id)) return { ok: false, reason: GONE }
+  const { error } = await (await client()).rpc('mkt_minutes_unsend', { p_id: id })
+  heard(error)
+  if (error) return { ok: false, reason: words(error, 'It could not be stopped. Please try again.') }
+  freshen()
+  return { ok: true }
+}
+
 /** Linked to a task, or let go of it. */
 export async function linkMktMinutes(minutes: string, project: string, on: boolean): Promise<MinAnswer> {
   await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'])
@@ -86,6 +100,8 @@ export async function taskFromMinutes(minutes: string, item: string, sub: string
   heard(error)
   const r = (data ?? {}) as { id?: string; track?: string; title?: string; sub?: string }
   if (error || !r.id) return { ok: false, reason: words(error, 'The task could not be created. Please try again.') }
+  // Whose it is hears of it on their phone at once, as from New Task.
+  pushSoon()
   freshen()
   return { ok: true, id: r.id, track: String(r.track ?? ''), title: String(r.title ?? ''), sub: String(r.sub ?? sub) }
 }

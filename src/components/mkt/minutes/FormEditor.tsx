@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { colKind, COLS, lines, PART_KINDS, PARTS, partName, type MinPart, type PartKind } from '@/lib/marketing/minutes-doc'
-import { addCol, asPart, backCol, backPart, calledForm, copyPart, cutCol, cutPart, isBarePart, kindsFor, MAX_FORM_COLS, movePart, nameCol, newPart, onPart, setKind, typeCol, type FormDoc } from '@/lib/marketing/minutes-form'
+import { addCol, asPart, backCol, backPart, calledForm, copyPart, cutCol, cutPart, isBarePart, kindsFor, MAX_FORM_COLS, movePart, nameCol, newPart, onPart, setKind, typeCol, type Form, type FormDoc } from '@/lib/marketing/minutes-form'
 import { MAX_MINUTES_FIELDS, type MinutesColType } from '@/lib/marketing/minutes'
-import { personHue } from '@/lib/marketing/shell'
+import { calledName, personHue } from '@/lib/marketing/shell'
 import type { MktMate } from '@/lib/marketing/work-list'
 import fl from '../flow/flow.module.css'
 import { useDrop, useMenu, type DropList } from '../frame/Drop'
@@ -28,8 +28,10 @@ const under = (p: MinPart, i: number) => lines(p.pre).some(l => (l.c[i] ?? '').t
 const SECTION = '[data-part]:not([data-line])'
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-export default function FormEditor({ doc, change, head, mates, today }: {
+export default function FormEditor({ doc, names: called, change, head, mates, today }: {
   doc: FormDoc
+  /** Whoever is always there, by name: one of them may have left the team. */
+  names: Form['names']
   /** Null: only read. */
   change: FormChange | null
   /** What stands over its sections: its name, its dots, Save. */
@@ -128,8 +130,8 @@ export default function FormEditor({ doc, change, head, mates, today }: {
   // ── The page ──
   const hands = useMemo<Hands>(() => {
     const by = new Map(mates.map(m => [m.id, m]))
-    return { mates, today, who: id => { const m = by.get(id); return m ? { name: m.name, hue: m.hue } : { name: 'Somebody', hue: personHue(id) } } }
-  }, [mates, today])
+    return { mates, today, who: id => { const m = by.get(id); return m ? { name: m.name, hue: m.hue } : { name: calledName(called[id] ?? '') || 'Somebody', hue: personHue(id) } } }
+  }, [mates, called, today])
   const headsOf = (p: MinPart): HeadHands => ({
     name: (i, x) => edit(d => onPart(d, p.k, q => nameCol(q, i, x))),
     type: (i, e) => choose(e, {
@@ -192,7 +194,7 @@ export default function FormEditor({ doc, change, head, mates, today }: {
                 <input className={s.name} placeholder={calledForm(doc)} aria-label="What new minutes are called" title="What new minutes are called" maxLength={60} value={doc.title} onChange={e => { const title = e.target.value; edit(d => ({ ...d, title })) }} />
                 <span className={t.due}><Icon name="date" />Date</span>
               </div>
-              <Crew people={doc.people} hands={hands} says="People" title="Who is always there" onPick={e => choose(e, crewList('Who is always there', mates, doc.people, (id, yes) => edit(d => ({ ...d, people: ticked(d.people, id, yes) }))))} />
+              <Crew people={doc.people} hands={hands} says="People" title="Who is always there" onPick={e => choose(e, crewList('Who is always there', hands, doc.people, (id, yes) => edit(d => ({ ...d, people: ticked(d.people, id, yes) }))))} />
               {doc.parts.map(p => (
                 <PartBox key={p.k} p={p} star={p.req} hid={doc.ok && !p.pic} look={on === p.k ? s.partOn : ''}>
                   <WritePart

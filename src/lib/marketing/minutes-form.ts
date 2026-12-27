@@ -31,6 +31,8 @@ export interface Form {
   rest: FormRest
   /** Minutes were written on it, or a product takes it as its intake: it stays. */
   inUse: boolean
+  /** Whoever is always there, by name, on the team or gone since. */
+  names: Readonly<Record<string, string>>
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -64,6 +66,7 @@ export function formsFromRow(v: unknown): Form[] {
     const head = fields.find(f => f.type === 'Title')?.name.trim() ?? ''
     return [{
       id: str(t.id), rev: Number(t.rev) || 1, version: Number(t.version) || 0, edited: t.changed !== false, inUse: t.inUse === true, rest: { fields, rules },
+      names: isObj(t.names) ? Object.fromEntries(Object.entries(t.names).map(([k, n]) => [k, str(n)])) : {},
       doc: { name, icon: str(t.icon) || null, title: head === name ? '' : head, people: strs(t.people), ok: rules.pic, parts: fields.map(partOf).filter((p): p is MinPart => !!p).map(open) },
     }]
   }).sort((a, b) => a.doc.name.localeCompare(b.doc.name))

@@ -19,7 +19,9 @@
 --   mkt_minutes_write(id, rev, patch) kept as typed: made at the first change under the id the browser gave it, then only what changed.
 --                                     Refused (PT409) only when that very part changed since it was read; `open` says a finished one is
 --                                     being changed: whoever signed it, and the PIC, sign again
---   mkt_minutes_finish(id, rev, pic)  Done: everything required is there, whoever presses it signs, the PIC gets their link
+--   mkt_minutes_finish(id, rev, pic)  Done: everything required is there, whoever presses it signs, the PIC gets their link — a new one
+--                                     whenever the PIC is somebody else, or on another number
+--   mkt_minutes_unsend(id)            their link stopped: it opens nothing any more
 --   mkt_minutes_link(…)               a task linked, or let go
 --   mkt_minutes_task(…)               an action item made a task in one step: New Task's own write, linked
 --   mkt_minutes_remove / _restore     deleted, and put back within the hour
@@ -34,10 +36,11 @@
 --   mkt_minutes_discard    b90e7bed   mkt_minutes_duplicate  bfec14f1   mkt_minutes_templates  8fc85080
 --   mkt_minutes_picker     bef17bc5   mkt_minutes_fill       e3192850   mkt_minutes_sign       6fbf4d66
 --   mkt_minutes_send       82cda4e9   mkt_campaign_link      425cad08   mkt_pic_stage_file     be92e957
+--   mkt_minutes_delete     7a9b6a38
 --   mkt_new_task           b79ee17e   (20261227030000)
 --   mkt_campaign_whole     cae91de6   mkt_pic_may_read       630dbe1a   mkt_lib_uses           9fa35b08   (20261227090000)
 --   mkt_lib_unfiled        abf5920c   (20261227130000)
---   mkt_talk_doc           c397fede   (20261227040000)
+--   mkt_talk_doc           c397fede   mkt_talk_counts        f8d60f49   (20261227040000)
 --   mkt_calendar           73527e8e   (20261227055000)
 -- Made again whole, most of it being new: mkt_minutes_list (bbf5e288). Its rows keep every key they had.
 -- Apply after 20261227040000 (Comments), 20261227055000 (the Calendar) and 20261227090000 (the Library). Safe to run twice. PGlite: tests/member-sql/validate-marketing-minutes-v3.mjs.
@@ -172,13 +175,29 @@ $q$WHERE k.lib_file_id = ANY (p_ids)
     JOIN public.mkt_lib_files l ON l.path = x.p #>> '{}' AND l.id = ANY (p_ids)
    WHERE m.deleted_at IS NULL;$q$);
   END IF;
-  -- The Calendar (20261227055000) shows the days minutes set to whoever writes them and whoever was there.
+  -- The Calendar (20261227055000) shows the day a meeting was held and the days its minutes set — each day once — to whoever writes them
+  -- and whoever was there.
   IF to_regprocedure('public.mkt_calendar(date,date)') IS NOT NULL THEN
     PERFORM pg_temp.swap_check('public.mkt_calendar(date,date)'::regprocedure,
 $q$SELECT s.id::text FROM public.hr_staff_costs s WHERE s.user_id = m.created_by AND s.status = 'active'$q$,
 $q$SELECT s.id::text FROM public.hr_staff_costs s WHERE s.user_id = m.created_by AND s.status = 'active'
                    UNION ALL SELECT m.written_by::text WHERE m.written_by IS NOT NULL
                    UNION ALL SELECT e.x FROM jsonb_array_elements_text(m.people) e(x)$q$);
+    PERFORM pg_temp.swap_check('public.mkt_calendar(date,date)'::regprocedure,
+$q$SELECT jsonb_agg(jsonb_build_object('name', f.v ->> 'name', 'day', m.vals ->> (f.v ->> 'name')) ORDER BY f.n) AS dates
+           FROM jsonb_array_elements(v.fields) WITH ORDINALITY f(v, n)
+          WHERE f.v ->> 'type' = 'Date' AND m.vals ->> (f.v ->> 'name') ~ c_day
+            AND m.vals ->> (f.v ->> 'name') BETWEEN p_from::text AND p_to::text) d
+       WHERE p.deleted_at IS NULL AND d.dates IS NOT NULL$q$,
+$q$SELECT jsonb_agg(jsonb_build_object('name', x.name, 'day', x.day) ORDER BY x.n) AS dates
+           FROM (SELECT DISTINCT ON (y.day) y.name, y.day, y.n
+                   FROM (SELECT 'Meeting' AS name, m.held_on::text AS day, 0::bigint AS n WHERE m.held_on IS NOT NULL
+                         UNION ALL
+                         SELECT f.v ->> 'name', m.vals ->> (f.v ->> 'name'), f.n FROM jsonb_array_elements(v.fields) WITH ORDINALITY f(v, n)
+                          WHERE f.v ->> 'type' = 'Date' AND m.vals ->> (f.v ->> 'name') ~ c_day) y
+                  WHERE y.day BETWEEN p_from::text AND p_to::text
+                  ORDER BY y.day, y.n) x) d
+       WHERE p.deleted_at IS NULL AND m.deleted_at IS NULL AND d.dates IS NOT NULL$q$);
   END IF;
   -- Comments (20261227040000) stand on minutes that are there; whoever writes them hears of one, else whoever made them.
   IF to_regprocedure('public.mkt_talk_doc(text)') IS NOT NULL THEN
@@ -188,6 +207,11 @@ $q$'code', m.code, 'name', coalesce(nullif(btrim(m.title), ''), 'Minutes'), 'sta
            'login', CASE WHEN m.written_by IS NULL THEN m.created_by END)$q$);
     PERFORM pg_temp.swap_check('public.mkt_talk_doc(text)'::regprocedure,
 $q$WHERE p.deleted_at IS NULL AND (m.id = v_id$q$, $q$WHERE p.deleted_at IS NULL AND m.deleted_at IS NULL AND (m.id = v_id$q$);
+  END IF;
+  -- What is said on minutes that were deleted waits with them: nobody has it to read meanwhile.
+  IF to_regprocedure('public.mkt_talk_counts()') IS NOT NULL THEN
+    PERFORM pg_temp.swap_check('public.mkt_talk_counts()'::regprocedure,
+$q$ON t.kind = 'minutes' AND m.id = t.doc_id$q$, $q$ON t.kind = 'minutes' AND m.id = t.doc_id AND m.deleted_at IS NULL$q$);
   END IF;
 END
 $do$;
@@ -202,6 +226,11 @@ $q$IF length(v_f ->> 'pre') > (CASE WHEN v_type = 'Short text' THEN 200 ELSE 400
       RAISE EXCEPTION '"%": what is already written is too long.', v_name USING ERRCODE = '22023';
     END IF;
     IF length(v_help) > 120 THEN$q$);
+-- A starting line takes as much as the line of the minutes it becomes (mkt_minutes_value, below).
+SELECT pg_temp.swap_check('public.mkt_minutes_check(jsonb, jsonb, boolean)',
+$q$OR EXISTS (SELECT 1 FROM jsonb_array_elements(v_row) c WHERE jsonb_typeof(c) <> 'string' OR length(c #>> '{}') > 500) THEN$q$,
+$q$OR EXISTS (SELECT 1 FROM jsonb_array_elements(v_row) c WHERE jsonb_typeof(c) <> 'string'
+                        OR length(c #>> '{}') > (CASE WHEN v_f ->> 'ask' IN ('points', 'decide') THEN 4000 ELSE 500 END)) THEN$q$);
 SELECT pg_temp.swap_check('public.mkt_minutes_check(jsonb, jsonb, boolean)',
 $q$'staffCols', CASE WHEN v_type = 'Table' THEN coalesce(v_f ->> 'staffCols', '') = 'true' END)));$q$,
 $q$'staffCols', CASE WHEN v_type = 'Table' THEN coalesce(v_f ->> 'staffCols', '') = 'true' END,
@@ -508,9 +537,40 @@ BEGIN
 END
 $fn$;
 
+-- Who approves them, as it is kept: a name, and a number their link can go to.
+CREATE OR REPLACE FUNCTION public.mkt_minutes_pic(p_pic jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql IMMUTABLE
+SET search_path = public
+AS $fn$
+DECLARE
+  v_name text := btrim(regexp_replace(coalesce(p_pic ->> 'name', ''), '\s+', ' ', 'g'));
+  v_wa   text := btrim(coalesce(p_pic ->> 'wa', ''));
+BEGIN
+  IF length(v_name) NOT BETWEEN 1 AND 80 THEN
+    RAISE EXCEPTION 'Name the PIC who approves them.' USING ERRCODE = '22023';
+  END IF;
+  IF length(v_wa) > 40 OR v_wa !~ '^[+0-9 ()-]+$' OR length(regexp_replace(v_wa, '[^0-9]', '', 'g')) < 8 THEN
+    RAISE EXCEPTION 'Add the PIC''s WhatsApp: the link goes there.' USING ERRCODE = '22023';
+  END IF;
+  RETURN jsonb_build_object('name', v_name, 'wa', v_wa);
+END
+$fn$;
+-- Somebody else than the minutes name, or the same on another number: what went to the one before opens nothing any more.
+CREATE OR REPLACE FUNCTION public.mkt_minutes_other_pic(p_minutes public.mkt_minutes, p_pic jsonb)
+RETURNS boolean
+LANGUAGE plpgsql IMMUTABLE
+SET search_path = public
+AS $fn$
+BEGIN
+  RETURN lower(p_pic ->> 'name') IS DISTINCT FROM lower(btrim(p_minutes.pic_name)) OR public.mkt_wa_key(p_pic ->> 'wa') IS DISTINCT FROM public.mkt_wa_key(p_minutes.pic_wa);
+END
+$fn$;
+
 -- Kept as typed. The first change makes them, under the id the browser gave (p_rev null; `template`, `version`, and `tasks`, `campaign`
 -- to link): sent again after its answer was lost on the way, they are there once. After that only what changed, on the count it was
--- read at: title, on, writer, people, vals { a section's name: what is in it }.
+-- read at: title, on, writer, people, pic { name, wa }, vals { a section's name: what is in it }. Finished ones take a change only with
+-- `open`: somebody pressed Edit.
 CREATE OR REPLACE FUNCTION public.mkt_minutes_write(p_id uuid, p_rev integer, p_patch jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -537,6 +597,9 @@ DECLARE
   v_writer uuid;
   v_by     text;
   v_new    boolean := false;
+  v_me     uuid := public.mkt_me_staff();
+  v_pic    jsonb;
+  v_other  boolean := false;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.create', 'marketing.edit'], 'Writing minutes is not open to your account.');
   IF p_id IS NULL OR jsonb_typeof(v_patch) IS DISTINCT FROM 'object' OR (v_patch ? 'vals' AND jsonb_typeof(v_patch -> 'vals') IS DISTINCT FROM 'object') THEN
@@ -565,15 +628,16 @@ BEGIN
   SELECT * INTO v_v FROM public.mkt_minutes_versions WHERE template_id = v_m.template_id AND version = v_m.template_version;
 
   -- What changed, by its key; one that changed since it was read is said, and nothing of this is written.
-  v_keys := ARRAY(SELECT k FROM unnest(ARRAY['title', 'on', 'writer', 'people']) k WHERE v_patch ? k)
+  v_keys := ARRAY(SELECT k FROM unnest(ARRAY['title', 'on', 'writer', 'people', 'pic']) k WHERE v_patch ? k)
          || ARRAY(SELECT 'v:' || k FROM jsonb_object_keys(coalesce(v_patch -> 'vals', '{}'::jsonb)) k);
+  -- Nothing did: they stand as they are, finished or not.
+  IF cardinality(v_keys) = 0 AND p_rev IS NOT NULL THEN
+    RETURN jsonb_build_object('id', v_m.id, 'code', v_m.code, 'rev', v_m.rev, 'status', v_m.status);
+  END IF;
   IF EXISTS (SELECT 1 FROM unnest(v_keys) k WHERE (v_m.touched ->> k)::integer > coalesce(p_rev, 1)) OR (p_rev IS NULL AND v_m.created_by IS DISTINCT FROM auth.uid())
      OR (v_m.status <> 'draft' AND coalesce(v_patch ->> 'open', '') <> 'true') THEN
     v_by := coalesce((SELECT u.name FROM public.users u WHERE u.id = v_m.updated_by), 'Somebody');
     RAISE EXCEPTION '% changed these minutes since you opened them.', v_by USING ERRCODE = 'PT409';
-  END IF;
-  IF v_m.status = 'draft' AND cardinality(v_keys) = 0 AND p_rev IS NOT NULL THEN
-    RETURN jsonb_build_object('id', v_m.id, 'code', v_m.code, 'rev', v_m.rev, 'status', v_m.status);
   END IF;
 
   IF length(coalesce(v_patch ->> 'title', '')) > 100 THEN
@@ -589,20 +653,29 @@ BEGIN
       RAISE EXCEPTION 'Pick the day of the meeting.' USING ERRCODE = '22023';
     END IF;
   END IF;
-  -- Somebody on the team, or who is named there already.
-  v_roster := ARRAY(SELECT r.staff_id FROM public.mkt_roster() r);
+  -- Somebody on the team, who is named there already, or whoever is writing: a director, or Finance, may be open to Marketing and is on
+  -- nobody's team.
+  v_roster := array_remove(ARRAY(SELECT r.staff_id FROM public.mkt_roster() r) || ARRAY[v_me, v_m.written_by], NULL);
   IF v_patch ? 'writer' THEN
     v_writer := CASE WHEN coalesce(v_patch ->> 'writer', '') ~* '^[0-9a-f-]{36}$' THEN (v_patch ->> 'writer')::uuid END;
-    IF v_writer IS NOT NULL AND NOT (v_writer = ANY (v_roster)) AND v_writer IS DISTINCT FROM v_m.written_by THEN
+    IF v_writer IS NOT NULL AND NOT (v_writer = ANY (v_roster)) THEN
       RAISE EXCEPTION 'Pick somebody on Marketing''s team.' USING ERRCODE = '22023';
     END IF;
   END IF;
   IF v_patch ? 'people' THEN
-    IF jsonb_typeof(v_patch -> 'people') IS DISTINCT FROM 'array' OR jsonb_array_length(v_patch -> 'people') > 60
-       OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(v_patch -> 'people') x WHERE NOT (x IN (SELECT r::text FROM unnest(v_roster) r) OR v_m.people ? x)) THEN
+    IF jsonb_typeof(v_patch -> 'people') IS DISTINCT FROM 'array' OR jsonb_array_length(v_patch -> 'people') > 60 THEN
       RAISE EXCEPTION 'Pick somebody on Marketing''s team.' USING ERRCODE = '22023';
     END IF;
-    v_people := (SELECT coalesce(jsonb_agg(x ORDER BY n), '[]'::jsonb) FROM (SELECT x, min(n) AS n FROM jsonb_array_elements_text(v_patch -> 'people') WITH ORDINALITY u(x, n) GROUP BY x) d);
+    -- New ones start with whoever is always there: one who has left since is left out, and stops nobody.
+    v_people := (SELECT coalesce(jsonb_agg(x ORDER BY n), '[]'::jsonb) FROM (SELECT x, min(n) AS n FROM jsonb_array_elements_text(v_patch -> 'people') WITH ORDINALITY u(x, n) GROUP BY x) d
+                  WHERE NOT (p_rev IS NULL AND v_v.people ? x AND x <> ALL (v_roster::text[])));
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements_text(v_people) x WHERE x <> ALL (v_roster::text[]) AND NOT v_m.people ? x) THEN
+      RAISE EXCEPTION 'Pick somebody on Marketing''s team.' USING ERRCODE = '22023';
+    END IF;
+  END IF;
+  IF v_patch ? 'pic' THEN
+    v_pic := public.mkt_minutes_pic(v_patch -> 'pic');
+    v_other := public.mkt_minutes_other_pic(v_m, v_pic);
   END IF;
 
   v_vals := v_m.vals;
@@ -648,11 +721,13 @@ BEGIN
          held_on = CASE WHEN v_patch ? 'on' THEN v_day ELSE held_on END,
          written_by = CASE WHEN v_patch ? 'writer' THEN v_writer ELSE written_by END,
          people = CASE WHEN v_patch ? 'people' THEN v_people ELSE people END,
+         pic_name = coalesce(v_pic ->> 'name', pic_name), pic_wa = coalesce(v_pic ->> 'wa', pic_wa),
+         link_code = CASE WHEN NOT v_other THEN link_code END, sent_at = CASE WHEN NOT v_other THEN sent_at END,
          vals = v_vals, rev = rev + (NOT v_new)::integer,
          touched = touched || coalesce((SELECT jsonb_object_agg(k, v_m.rev + (NOT v_new)::integer) FROM unnest(v_keys) k), '{}'::jsonb),
          -- Changed after they were finished: signed, and approved, again.
          status = 'draft', completed_at = NULL, completed_by = NULL, signed = CASE WHEN status = 'draft' THEN signed ELSE '{}'::jsonb END,
-         pic_reply = CASE WHEN status = 'draft' THEN pic_reply END, updated_by = auth.uid(), updated_at = now()
+         pic_reply = CASE WHEN status = 'draft' AND NOT v_other THEN pic_reply END, updated_by = auth.uid(), updated_at = now()
    WHERE id = v_m.id
   RETURNING * INTO v_m;
   -- What was taken off can be put back for an hour; then its bytes go, the next time something is taken off or minutes are made.
@@ -686,7 +761,9 @@ END
 $do$;
 
 -- Done: on the minutes as they were read, everything required there, signed by whoever presses it. Where the PIC approves them they
--- wait for the PIC on a link of their own; p_pic { name, wa } says who that is, once nobody else does.
+-- wait for the PIC on a link of their own; p_pic { name, wa } says who that is. Pressed on finished ones that nobody changed, they stay
+-- as they are, signed and approved — unless the PIC is somebody else now: then they go to that one, on a new link, and the old one is
+-- closed.
 CREATE OR REPLACE FUNCTION public.mkt_minutes_finish(p_id uuid, p_rev integer, p_pic jsonb DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -698,8 +775,8 @@ DECLARE
   v_missing text[];
   v_top     jsonb;
   v_pic     boolean;
-  v_name    text;
-  v_wa      text;
+  v_to      jsonb;
+  v_other   boolean := false;
   v_l       uuid;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.create', 'marketing.edit'], 'Writing minutes is not open to your account.');
@@ -710,13 +787,21 @@ BEGIN
   IF v_m.intake THEN
     RAISE EXCEPTION 'These minutes are written on the page of their task.' USING ERRCODE = '22023';
   END IF;
-  IF v_m.status <> 'draft' AND v_m.updated_by = auth.uid() AND p_rev IN (v_m.rev, v_m.rev - 1) THEN
+  IF v_m.status <> 'draft' AND v_m.updated_by = auth.uid() AND p_rev = v_m.rev - 1 THEN
     RETURN jsonb_build_object('id', v_m.id, 'code', v_m.code, 'rev', v_m.rev, 'status', v_m.status);  -- pressed twice
   END IF;
   IF p_rev IS DISTINCT FROM v_m.rev THEN
     RAISE EXCEPTION '% changed these minutes since you opened them.', coalesce((SELECT u.name FROM public.users u WHERE u.id = v_m.updated_by), 'Somebody') USING ERRCODE = 'PT409';
   END IF;
   SELECT * INTO v_v FROM public.mkt_minutes_versions WHERE template_id = v_m.template_id AND version = v_m.template_version;
+  v_pic := coalesce((v_v.rules -> 'pic') = 'true'::jsonb, false);
+  IF v_pic AND p_pic IS NOT NULL THEN
+    v_to := public.mkt_minutes_pic(p_pic);
+    v_other := public.mkt_minutes_other_pic(v_m, v_to);
+  END IF;
+  IF v_m.status <> 'draft' AND NOT v_other THEN
+    RETURN jsonb_build_object('id', v_m.id, 'code', v_m.code, 'rev', v_m.rev, 'status', v_m.status);  -- opened, and nothing was changed
+  END IF;
   -- Who was there and the day stand on the page's top.
   v_top := (SELECT coalesce(jsonb_object_agg(f ->> 'name', CASE f ->> 'type' WHEN 'People' THEN v_m.people ELSE to_jsonb(v_m.held_on::text) END), '{}'::jsonb)
               FROM jsonb_array_elements(v_v.fields) f WHERE public.mkt_minutes_on_top(f) AND f ->> 'type' IN ('People', 'Date'));
@@ -724,25 +809,17 @@ BEGIN
   IF cardinality(v_missing) > 0 THEN
     RAISE EXCEPTION 'Still to fill in: %.', array_to_string(v_missing, ', ') USING ERRCODE = '22023';
   END IF;
-  v_pic := coalesce((v_v.rules -> 'pic') = 'true'::jsonb, false);
-  IF v_pic THEN
-    v_name := btrim(coalesce(p_pic ->> 'name', v_m.pic_name, ''));
-    v_wa := btrim(coalesce(p_pic ->> 'wa', v_m.pic_wa, ''));
-    IF length(v_name) NOT BETWEEN 1 AND 80 THEN
-      RAISE EXCEPTION 'Name the PIC who approves them.' USING ERRCODE = '22023';
-    END IF;
-    IF length(v_wa) > 40 OR v_wa !~ '^[+0-9 ()-]+$' OR length(regexp_replace(v_wa, '[^0-9]', '', 'g')) < 8 THEN
-      RAISE EXCEPTION 'Add the PIC''s WhatsApp: the link goes there.' USING ERRCODE = '22023';
-    END IF;
+  IF v_pic AND v_to IS NULL THEN
+    v_to := public.mkt_minutes_pic(jsonb_build_object('name', v_m.pic_name, 'wa', v_m.pic_wa));
   END IF;
   UPDATE public.mkt_minutes
      SET title = coalesce(nullif(btrim(title), ''), v_v.name, 'Minutes'), rev = rev + 1, updated_by = auth.uid(), updated_at = now(),
          signed = jsonb_build_object('by', jsonb_strip_nulls(jsonb_build_object('name', public.mkt_actor(), 'staff', public.mkt_me_staff(), 'at', now()))),
          status = CASE WHEN v_pic THEN 'sent' ELSE 'completed' END, completed_at = CASE WHEN v_pic THEN NULL ELSE now() END, completed_by = CASE WHEN v_pic THEN NULL ELSE public.mkt_actor() END,
-         pic_name = CASE WHEN v_pic THEN v_name ELSE pic_name END, pic_wa = CASE WHEN v_pic THEN v_wa ELSE pic_wa END,
+         pic_name = CASE WHEN v_pic THEN v_to ->> 'name' ELSE pic_name END, pic_wa = CASE WHEN v_pic THEN v_to ->> 'wa' ELSE pic_wa END,
          -- Sent again after the changes they asked for: their page says what they asked.
-         pic_reply = CASE WHEN v_pic AND pic_reply ->> 'decision' = 'changes' THEN pic_reply END,
-         link_code = CASE WHEN v_pic THEN coalesce(link_code, replace(gen_random_uuid()::text, '-', '')) ELSE link_code END,
+         pic_reply = CASE WHEN v_pic AND NOT v_other AND pic_reply ->> 'decision' = 'changes' THEN pic_reply END,
+         link_code = CASE WHEN v_pic AND (link_code IS NULL OR v_other) THEN replace(gen_random_uuid()::text, '-', '') ELSE link_code END,
          sent_at = CASE WHEN v_pic THEN now() ELSE sent_at END
    WHERE id = v_m.id
   RETURNING * INTO v_m;
@@ -750,6 +827,32 @@ BEGIN
     FOR v_l IN SELECT l.project_id FROM public.mkt_minutes_links l WHERE l.minutes_id = v_m.id ORDER BY l.seq LOOP
       PERFORM public.mkt_log(v_l, 'minutes done', p_data => jsonb_build_object('minutes', v_m.id, 'code', v_m.code, 'title', v_m.title));
     END LOOP;
+  END IF;
+  RETURN jsonb_build_object('id', v_m.id, 'code', v_m.code, 'rev', v_m.rev, 'status', v_m.status);
+END
+$fn$;
+
+-- The PIC's link stopped: whoever has it opens nothing any more. Minutes that still wait for the PIC are being written again — nobody could
+-- approve them — and Done sends a new link; approved ones stay so.
+CREATE OR REPLACE FUNCTION public.mkt_minutes_unsend(p_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_m public.mkt_minutes;
+BEGIN
+  PERFORM public.mkt_need(ARRAY['marketing.create', 'marketing.edit'], 'Writing minutes is not open to your account.');
+  SELECT * INTO v_m FROM public.mkt_minutes WHERE id = p_id FOR UPDATE;
+  IF NOT FOUND OR v_m.deleted_at IS NOT NULL OR v_m.intake THEN
+    RAISE EXCEPTION 'Those minutes are not there any more.' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_m.link_code IS NOT NULL THEN
+    UPDATE public.mkt_minutes
+       SET link_code = NULL, status = CASE WHEN status = 'sent' THEN 'draft' ELSE status END, signed = CASE WHEN status = 'sent' THEN '{}'::jsonb ELSE signed END,
+           sent_at = CASE WHEN status = 'sent' THEN NULL ELSE sent_at END, rev = rev + (status = 'sent')::integer, updated_by = auth.uid(), updated_at = now()
+     WHERE id = v_m.id
+    RETURNING * INTO v_m;
   END IF;
   RETURN jsonb_build_object('id', v_m.id, 'code', v_m.code, 'rev', v_m.rev, 'status', v_m.status);
 END
@@ -874,6 +977,22 @@ $q$WHERE c.id::text = lower(btrim(p_links ->> 'campaign')) AND c.deleted_at IS N
 
 -- ── The Builder ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
+-- Minutes of a template that were deleted over an hour ago go for good, and what only they held with them: nothing brings them back.
+CREATE OR REPLACE FUNCTION public.mkt_minutes_bury(p_template uuid)
+RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_paths text[];
+BEGIN
+  WITH gone AS (
+    DELETE FROM public.mkt_minutes m WHERE m.template_id = p_template AND m.deleted_at < now() - interval '1 hour' RETURNING m.vals)
+  SELECT array_agg(DISTINCT x #>> '{}') INTO v_paths FROM gone, jsonb_path_query(gone.vals, '$.*[*].*') x WHERE x #>> '{}' LIKE 'minutes/%';
+  DELETE FROM public.file_objects o WHERE o.bucket_id = 'marketing' AND o.name = ANY (v_paths) AND NOT public.mkt_minutes_hold(o.name);
+END
+$fn$;
+
 SELECT pg_temp.swap_check('public.mkt_minutes_publish(uuid, integer)',
 $q$INSERT INTO public.mkt_minutes_versions (template_id, version, name, fields, rules, published_by)
   VALUES (v_t.id, v_t.version + 1, v_t.name,$q$,
@@ -887,7 +1006,21 @@ $q$INSERT INTO public.mkt_minutes_templates (name, fields, rules, folder_id, sor
 $q$INSERT INTO public.mkt_minutes_templates (icon, people, name, fields, rules, folder_id, sort, created_by, updated_by)
   VALUES (v_t.icon, v_t.people, v_name,$q$);
 SELECT pg_temp.swap_check('public.mkt_minutes_templates()',
-$q$'id', t.id, 'name', t.name, 'fields', t.fields,$q$, $q$'id', t.id, 'icon', t.icon, 'people', t.people, 'name', t.name, 'fields', t.fields,$q$);
+$q$'id', t.id, 'name', t.name, 'fields', t.fields,$q$,
+$q$'id', t.id, 'icon', t.icon, 'people', t.people, 'names', (SELECT coalesce(jsonb_object_agg(s.id, public.mkt_staff_name(s.id)), '{}'::jsonb) FROM public.hr_staff_costs s WHERE t.people ? s.id::text),
+               'name', t.name, 'fields', t.fields,$q$);
+-- Minutes that were deleted hold their template for the hour they can be put back, and not after it.
+SELECT pg_temp.swap_check('public.mkt_minutes_templates()',
+$q$'inUse', EXISTS (SELECT 1 FROM public.mkt_minutes mm WHERE mm.template_id = t.id)$q$,
+$q$'inUse', EXISTS (SELECT 1 FROM public.mkt_minutes mm WHERE mm.template_id = t.id AND (mm.deleted_at IS NULL OR mm.deleted_at >= now() - interval '1 hour'))$q$);
+SELECT pg_temp.swap_check('public.mkt_minutes_delete(uuid, integer)',
+$q$IF EXISTS (SELECT 1 FROM public.mkt_minutes mm WHERE mm.template_id = p_id) THEN$q$,
+$q$PERFORM public.mkt_minutes_bury(p_id);
+  IF EXISTS (SELECT 1 FROM public.mkt_minutes mm WHERE mm.template_id = p_id AND mm.deleted_at IS NOT NULL)
+     AND NOT EXISTS (SELECT 1 FROM public.mkt_minutes mm WHERE mm.template_id = p_id AND mm.deleted_at IS NULL) THEN
+    RAISE EXCEPTION 'Minutes written on this template were just deleted, and can still be put back. Try again in an hour.' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.mkt_minutes mm WHERE mm.template_id = p_id) THEN$q$);
 SELECT pg_temp.swap_check('public.mkt_minutes_templates()',
 $q$ELSE jsonb_build_object('name', coalesce(v.name, t.name),$q$, $q$ELSE jsonb_build_object('icon', coalesce(v.icon, t.icon), 'people', v.people, 'name', coalesce(v.name, t.name),$q$);
 SELECT pg_temp.swap_check('public.mkt_minutes_picker()',
@@ -1194,13 +1327,18 @@ REVOKE ALL ON FUNCTION public.mkt_minutes_ids(jsonb) FROM PUBLIC, anon, authenti
 REVOKE ALL ON FUNCTION public.mkt_minutes_on_top(jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_minutes_tell(uuid, text, text, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_pic_minutes_file(text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.mkt_minutes_pic(jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.mkt_minutes_other_pic(public.mkt_minutes, jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.mkt_minutes_bury(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_minutes_own_link(), public.mkt_minutes_hold(text), public.mkt_minutes_ids(jsonb), public.mkt_minutes_on_top(jsonb),
-  public.mkt_minutes_tell(uuid, text, text, text), public.mkt_pic_minutes_file(text, text) TO service_role;
+  public.mkt_minutes_tell(uuid, text, text, text), public.mkt_pic_minutes_file(text, text), public.mkt_minutes_pic(jsonb),
+  public.mkt_minutes_other_pic(public.mkt_minutes, jsonb), public.mkt_minutes_bury(uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.mkt_minutes_whole(text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_minutes_list() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_minutes_write(uuid, integer, jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_minutes_finish(uuid, integer, jsonb) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mkt_minutes_unsend(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_minutes_link(uuid, uuid, boolean) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_minutes_task(uuid, text, uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_minutes_remove(uuid) FROM PUBLIC, anon;
@@ -1208,7 +1346,7 @@ REVOKE ALL ON FUNCTION public.mkt_minutes_restore(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_minutes_form_save(uuid, integer, jsonb, boolean, uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_minutes_form_copy(uuid, uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mkt_minutes_whole(text), public.mkt_minutes_list(), public.mkt_minutes_write(uuid, integer, jsonb),
-  public.mkt_minutes_finish(uuid, integer, jsonb), public.mkt_minutes_link(uuid, uuid, boolean), public.mkt_minutes_task(uuid, text, uuid),
+  public.mkt_minutes_finish(uuid, integer, jsonb), public.mkt_minutes_unsend(uuid), public.mkt_minutes_link(uuid, uuid, boolean), public.mkt_minutes_task(uuid, text, uuid),
   public.mkt_minutes_remove(uuid), public.mkt_minutes_restore(uuid), public.mkt_minutes_form_save(uuid, integer, jsonb, boolean, uuid),
   public.mkt_minutes_form_copy(uuid, uuid) TO authenticated;
 

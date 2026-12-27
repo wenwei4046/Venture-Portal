@@ -562,7 +562,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_minutes_templates', 'mkt_minutes_form_save', 'mkt_minutes_form_copy', 'mkt_minutes_discard',
   // Minutes that stand on their own (mig 20261227060000): one whole, read by Marketing · View; made by Create, written, finished,
   // linked by Create or Edit; an action item made a task by Create; deleted and put back by whoever made them or Marketing · Manage.
-  'mkt_minutes_whole', 'mkt_minutes_write', 'mkt_minutes_finish', 'mkt_minutes_link', 'mkt_minutes_task', 'mkt_minutes_remove', 'mkt_minutes_restore',
+  'mkt_minutes_whole', 'mkt_minutes_write', 'mkt_minutes_finish', 'mkt_minutes_unsend', 'mkt_minutes_link', 'mkt_minutes_task', 'mkt_minutes_remove', 'mkt_minutes_restore',
   // Marketing's Product Builder (mig 20261023235900): the products — and their prices — read, saved, published, retired
   // and reactivated, all by Marketing · Manage.
   'mkt_products', 'mkt_product_save', 'mkt_product_publish', 'mkt_product_status',

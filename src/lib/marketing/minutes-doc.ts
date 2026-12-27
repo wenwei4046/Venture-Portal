@@ -161,8 +161,10 @@ export const colKind = (c: MinutesCol | undefined): MinutesColType => MINUTES_CO
 export interface MinSign { name: string; staff: string | null; at: string }
 export interface MinLink { id: string; track: string; title: string; sub: string; /** The line it was made of. */ item: string | null }
 export interface MinCamp { id: string; code: string; name: string; sub: string }
-/** What can be changed on them, as it stands on the screen. */
-export interface MinFields { title: string; on: string; writer: string | null; people: readonly string[]; vals: Vals }
+/** Who approves them: a name, and the number their link goes to. */
+export interface MinPic { name: string; wa: string }
+/** What can be changed on them, as it stands on the screen. `to`: whom the PIC is, '' until somebody says so. */
+export interface MinFields { title: string; on: string; writer: string | null; people: readonly string[]; to: MinPic; vals: Vals }
 export interface MinDoc extends MinFields {
   id: string
   /** MIN-2612-005; '' until they are kept. */
@@ -176,9 +178,9 @@ export interface MinDoc extends MinFields {
   /** Who was there has to be said. */
   crew: boolean
   signed: { by: MinSign | null; pic: MinSign | null }
-  pic: { name: string; wa: string; code: string; sentAt: string; reply: { decision: 'approved' | 'changes'; name: string; reason: string; at: string } | null }
+  pic: { code: string; sentAt: string; reply: { decision: 'approved' | 'changes'; name: string; reason: string; at: string } | null }
   /** Whom the PIC would be, by the tasks and the campaigns they are linked to. */
-  picFor: { name: string; wa: string } | null
+  picFor: MinPic | null
   links: readonly MinLink[]
   camps: readonly MinCamp[]
   /** Everybody in them, by name. */
@@ -208,9 +210,9 @@ export function minutesFromDoc(v: unknown): MinDoc | { intake: true; project: st
     id: str(v.id), code: str(v.code), title: str(v.title), on: str(v.on).slice(0, 10) || str(v.today).slice(0, 10), writer: str(v.writer) || null, people: strs(v.people),
     vals: Object.fromEntries(parts.filter(p => p.t !== 'sign').map(p => [p.k, valOf(p, vals[p.name])])), status: v.status === 'sent' || v.status === 'completed' ? v.status : 'draft',
     rev: Number(v.rev) || 1, parts, template: { id: str(t.id), version: Number(t.version) || 1, name: str(t.name), icon: str(t.icon) }, ok: rules.pic === true,
-    crew: fields.some(f => f.type === 'People' && f.lock && f.req), signed: { by: signOf(signed.by), pic: signOf(signed.pic) },
+    crew: fields.some(f => f.type === 'People' && f.lock && f.req), signed: { by: signOf(signed.by), pic: signOf(signed.pic) }, to: { name: str(pic.name), wa: str(pic.wa) },
     pic: {
-      name: str(pic.name), wa: str(pic.wa), code: str(pic.linkCode), sentAt: str(pic.sentAt),
+      code: str(pic.linkCode), sentAt: str(pic.sentAt),
       reply: reply && (reply.decision === 'approved' || reply.decision === 'changes') ? { decision: reply.decision, name: str(reply.name), reason: str(reply.reason), at: str(reply.at) } : null,
     },
     picFor: isObj(v.picFor) && str(v.picFor.name) ? { name: str(v.picFor.name), wa: str(v.picFor.wa) } : null,
@@ -220,7 +222,7 @@ export function minutesFromDoc(v: unknown): MinDoc | { intake: true; project: st
   }
 }
 
-export const fieldsOf = (d: MinFields): MinFields => ({ title: d.title, on: d.on, writer: d.writer, people: d.people, vals: d.vals })
+export const fieldsOf = (d: MinFields): MinFields => ({ title: d.title, on: d.on, writer: d.writer, people: d.people, to: d.to, vals: d.vals })
 
 /** What Done still waits for, in the page's order: who was there ('people'), then the sections that have to be filled in. */
 export function missing(d: Pick<MinDoc, 'crew' | 'people' | 'parts' | 'vals'>): string[] {
@@ -252,9 +254,10 @@ export const MAX_LINES = 50
 // ── What is sent ─────────────────────────────────────────────────────────────────
 
 /** What is sent of them (`mkt_minutes_write`'s patch): the sections by their names, as the database keeps them. */
-export interface MinPatch { title?: string; on?: string; writer?: string | null; people?: readonly string[]; vals?: Record<string, unknown>; open?: boolean }
+export interface MinPatch { title?: string; on?: string; writer?: string | null; people?: readonly string[]; pic?: MinPic; vals?: Record<string, unknown>; open?: boolean }
 const words = (s: string) => s.replace(/\s+/g, ' ')
 const set = (l: readonly string[]) => [...l].sort().join()
+const samePic = (a: MinPic, b: MinPic) => a.name === b.name && a.wa === b.wa
 
 /** Only what changed. */
 export function patchOf(parts: readonly MinPart[], was: MinFields, now: MinFields): MinPatch {
@@ -263,6 +266,7 @@ export function patchOf(parts: readonly MinPart[], was: MinFields, now: MinField
   if (now.on !== was.on) patch.on = now.on
   if (now.writer !== was.writer) patch.writer = now.writer
   if (set(now.people) !== set(was.people)) patch.people = now.people
+  if (!samePic(now.to, was.to)) patch.pic = now.to
   const vals = Object.fromEntries(parts.flatMap(p => {
     const [a, b] = [was.vals[p.k], now.vals[p.k]]
     return p.t === 'sign' || b === undefined || (a !== undefined && (a === b || same(p, a, b))) ? [] : [[p.name, rawOf(p, b)]]
@@ -363,7 +367,8 @@ export function rebase(parts: readonly MinPart[], mine: MinFields, was: MinField
   }))
   return {
     title: words(mine.title) === words(theirs.title) ? mine.title : mergeText(mine.title, was.title, theirs.title).slice(0, 100),
-    on: mine.on === was.on ? theirs.on : mine.on, writer: mine.writer === was.writer ? theirs.writer : mine.writer, people: mergeSet(mine.people, was.people, theirs.people), vals,
+    on: mine.on === was.on ? theirs.on : mine.on, writer: mine.writer === was.writer ? theirs.writer : mine.writer, people: mergeSet(mine.people, was.people, theirs.people),
+    to: samePic(mine.to, was.to) ? theirs.to : mine.to, vals,
   }
 }
 
@@ -374,7 +379,7 @@ export function arrived(parts: readonly MinPart[], was: MinFields, sent: MinFiel
   const plain = <T,>(x: T, y: T) => x === y
   return {
     title: of(was.title, sent.title, there.title, (x, y) => words(x) === words(y)), on: of(was.on, sent.on, there.on, plain), writer: of(was.writer, sent.writer, there.writer, plain),
-    people: of(was.people, sent.people, there.people, (x, y) => set(x) === set(y)),
+    people: of(was.people, sent.people, there.people, (x, y) => set(x) === set(y)), to: of(was.to, sent.to, there.to, samePic),
     vals: Object.fromEntries(parts.filter(p => p.t !== 'sign').map(p => { const b = blank(p); return [p.k, of(was.vals[p.k] ?? b, sent.vals[p.k] ?? b, there.vals[p.k] ?? b, (x, y) => same(p, x, y))] })),
   }
 }
@@ -401,13 +406,16 @@ export function newMinutesHref(id: string, template: string, { task, campaign, d
   const q = new URLSearchParams({ template, ...(task ? { task } : {}), ...(campaign ? { campaign } : {}), ...(day ? { day } : {}) })
   return `/marketing/meeting-minutes/${id}?${q}`
 }
-/** New minutes, as they stand before anything is typed: what the template has, today, written by whoever starts them. Nothing is kept
- * yet; `id` is what they will be kept under. */
-export function newMinutes(id: string, pick: MinPick, by: { me: string | null; today: string; day?: string; links: readonly MinLink[]; camps: readonly MinCamp[]; picFor: MinDoc['picFor'] }): MinDoc {
+/** New minutes, as they stand before anything is typed: what the template has, today, written by whoever starts them — with whoever is
+ * always there and still on the team (`team`), else with them alone. Nothing is kept yet; `id` is what they will be kept under.
+ * `name`: what whoever starts them is called: they may be on nobody's team here. */
+export function newMinutes(id: string, pick: MinPick, by: { me: string | null; name?: string; team: readonly string[]; today: string; day?: string; links: readonly MinLink[]; camps: readonly MinCamp[]; picFor: MinDoc['picFor'] }): MinDoc {
+  const always = pick.people.filter(x => by.team.includes(x))
   return {
-    id, code: '', title: pick.title || pick.name, on: by.day || by.today, writer: by.me, people: pick.people.length || !by.me ? pick.people : [by.me], status: 'draft', rev: 0, parts: pick.parts,
+    id, code: '', title: pick.title || pick.name, on: by.day || by.today, writer: by.me, people: always.length || !by.me ? always : [by.me], status: 'draft', rev: 0, parts: pick.parts,
     vals: Object.fromEntries(pick.parts.filter(p => p.t !== 'sign').map(p => [p.k, started(p)])), template: { id: pick.id, version: pick.version, name: pick.name, icon: pick.icon },
-    ok: pick.ok, crew: pick.crew, signed: { by: null, pic: null }, pic: { name: '', wa: '', code: '', sentAt: '', reply: null }, picFor: by.picFor, links: by.links, camps: by.camps, names: {},
+    ok: pick.ok, crew: pick.crew, signed: { by: null, pic: null }, to: { name: '', wa: '' }, pic: { code: '', sentAt: '', reply: null }, picFor: by.picFor, links: by.links, camps: by.camps,
+    names: by.me && by.name ? { [by.me]: by.name } : {},
     mine: true, today: by.today, updatedAt: '', updatedBy: '',
   }
 }
@@ -417,6 +425,6 @@ export function firstPatch(d: MinDoc, now: MinFields): MinPatch & { template: st
   const vals = Object.fromEntries(d.parts.filter(p => p.t !== 'sign' && (full(now.vals[p.k]) || lines(p.pre).length > 0)).map(p => [p.name, rawOf(p, now.vals[p.k])]))
   return {
     template: d.template.id, version: d.template.version, tasks: d.links.map(l => l.id), campaign: d.camps[0]?.id ?? null,
-    title: words(now.title).slice(0, 100), on: now.on, writer: now.writer, people: now.people, ...(Object.keys(vals).length ? { vals } : {}),
+    title: words(now.title).slice(0, 100), on: now.on, writer: now.writer, people: now.people, ...(now.to.name ? { pic: now.to } : {}), ...(Object.keys(vals).length ? { vals } : {}),
   }
 }

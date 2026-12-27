@@ -56,6 +56,11 @@ button.crew:hover { background: rgb(var(--mv-black) / .045); }
 .asked > svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--mv-redo); }
 .asked > q { flex: 1; min-width: 0; quotes: none; overflow-wrap: anywhere; white-space: pre-line; }
 .asked > small { flex: none; font-size: var(--mv-s); line-height: 20px; color: rgb(var(--mv-grey)); }
+/* What came in once they were finished: in, or left out. */
+.held { flex-wrap: wrap; align-items: center; gap: 10px 8px; background: var(--mv-wait-pale); }
+.held > svg { margin-top: 0; color: var(--mv-wait); }
+.held > q { flex: 1 1 220px; }
+.held > span { display: flex; gap: 6px; margin-left: auto; }
 
 /* ── What is written: words, a day, a file ── */
 .body .ans { display: block; width: 100%; min-height: 40px; padding: 10px 14px; border-radius: 10px; text-align: left; color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .045); }

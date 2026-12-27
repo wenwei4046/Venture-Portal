@@ -7,8 +7,8 @@ import { deleteMktProject } from '@/lib/marketing/actions'
 import { periodWords, shortDay } from '@/lib/marketing/board'
 import { campLine, type CampLine, type TaskPick } from '@/lib/marketing/campaigns'
 import { leftBehind, type LibFile, type LibKind } from '@/lib/marketing/library'
-import { linkMktMinutes, removeMktMinutes, taskFromMinutes } from '@/lib/marketing/minutes-actions'
-import { calledMinutes, files, lines, MAX_FILES, missing, partForFile, picWords, written, type Line, type MinDoc, type MinFile, type MinLink, type MinPart } from '@/lib/marketing/minutes-doc'
+import { linkMktMinutes, removeMktMinutes, stopMktMinutesLink, taskFromMinutes } from '@/lib/marketing/minutes-actions'
+import { calledMinutes, files, isFiles, lines, MAX_FILES, missing, partForFile, picWords, written, type Line, type MinDoc, type MinFile, type MinLink, type MinPart, type MinPic } from '@/lib/marketing/minutes-doc'
 import { setCell } from '@/lib/marketing/minutes-form'
 import { linkUrl, whatsappOk, whatsappUrl } from '@/lib/marketing/project'
 import { calledName, personHue } from '@/lib/marketing/shell'
@@ -42,8 +42,9 @@ import s from './minutes.module.css'
 
 // One meeting's minutes on one page (Marketing View v2, 2026-12-27 — note 09, pictures 09a and 09b): their name and their day, who
 // writes, who was there, the tasks they are linked to, then the template's sections, every change kept at once. Done signs them and
-// they are only read — *Edit* opens them again, and what was signed or approved is asked again. One of their tasks stands beside them,
-// at work. New ones are nowhere until something is changed on them.
+// they are only read — *Edit* opens them again, and what was signed or approved is asked again; what comes in after they were finished
+// waits until somebody says that it goes in. One of their tasks stands beside them, at work. New ones are nowhere until something is
+// changed on them.
 
 /** The Library's window: read the first time it is asked for. */
 const Library = dynamic(() => import('../library/Pick'), { ssr: false })
@@ -64,6 +65,8 @@ interface MinutesPageProps {
   /** The tasks they may be linked to, each with where it stands. */
   picks: readonly (TaskPick & { line: CampLine })[]
   mates: readonly MktMate[]
+  /** Whoever opened them, where that is nobody of the team: a director writes minutes too, and is there. */
+  me?: { id: string; name: string } | null
   /** The companies a task may be for. */
   subs: readonly { id: string; code: string; name: string }[]
   can: TaskViewer
@@ -77,30 +80,30 @@ export default function MinutesPage(props: MinutesPageProps) {
   return <Talk page={code || null}><Page {...props} onCode={setCode} /></Talk>
 }
 
-function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: MinutesPageProps & { onCode: (code: string) => void }) {
+function Page({ initial, write = false, picks, mates, me = null, subs, can, at, onCode }: MinutesPageProps & { onCode: (code: string) => void }) {
   const router = useRouter()
   const path = usePathname()
   const openTask = useNewTask()
   const { came } = useFrame()
-  const { choose } = useDrop()
+  const { choose, open: openAt } = useDrop()
   const { say, said } = useSay()
+  const mayWrite = can.edit || !!can.create
   const look = useRef<() => void>(() => undefined)
   // Kept for the first time: opened again from here on, they are read, not begun once more.
   const edit = useMinutes(initial, say, () => {
     window.history.replaceState(null, '', path)
     window.setTimeout(() => look.current(), 0)
-  })
+  }, write && mayWrite)
   look.current = () => void edit.look()
   const { doc, now, put } = edit
   useEffect(() => { onCode(doc.code) }, [doc.code, onCode])
-  const mayWrite = can.edit || !!can.create
   const waits = doc.status === 'sent'
   const title = calledMinutes(now.title)
 
   // ── Written, or read ──
   const article = useRef<HTMLElement>(null)
   const [writes, setWrites] = useState(mayWrite && (write || doc.status === 'draft'))
-  const writing = writes && !edit.gone
+  const writing = (writes || edit.held) && !edit.gone
   const stood = useRef(doc.status)
   useEffect(() => {
     if (stood.current === doc.status) return
@@ -115,9 +118,9 @@ function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: M
   const people = useMemo(() => new Map(mates.map(m => [m.id, m])), [mates])
   const who = useCallback((id: string) => {
     const m = people.get(id)
-    return m ? { name: m.name, hue: m.hue } : { name: calledName(doc.names[id] ?? '') || 'Somebody', hue: personHue(id) }
-  }, [people, doc.names])
-  const hands = useMemo<Hands>(() => ({ mates, who, today: doc.today }), [mates, who, doc.today])
+    return m ? { name: m.name, hue: m.hue } : { name: calledName(doc.names[id] || (id === me?.id ? me.name : '')) || 'Somebody', hue: personHue(id) }
+  }, [people, doc.names, me])
+  const hands = useMemo<Hands>(() => ({ mates, me: me?.id ?? null, who, today: doc.today }), [mates, me, who, doc.today])
   const putVal = useCallback<PutVal>((k, v, typed, back) => {
     put(n => ({ vals: { ...n.vals, [k]: v } }), typed)
     if (back) say('Removed', () => put(n => ({ vals: { ...n.vals, [k]: back(n.vals[k] ?? '') } })))
@@ -199,7 +202,7 @@ function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: M
     edit.show(d => ({ ...d, links: on ? [...d.links.filter(x => x.id !== l.id), { ...l, item: was.find(x => x.id === l.id)?.item ?? null }] : d.links.filter(x => x.id !== l.id) }))
     if (on) setPicked(l.id)
     // New ones are made with what they are linked to.
-    if (!edit.made) return void edit.flush(true)
+    if (!edit.made) return void edit.ready(() => true)
     void edit.beside(() => linkMktMinutes(doc.id, l.id, on)).catch(() => ({ ok: false as const, reason: UNSAVED })).then(r => {
       if (r.ok) return say(on ? `Linked to ${l.title}` : `Taken off ${l.title}`, () => link(l, !on))
       edit.show(d => ({ ...d, links: was }))
@@ -209,7 +212,7 @@ function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: M
   const linked = new Set(doc.links.map(l => l.id))
   const subCode = (id: string) => subs.find(x => x.id === id)?.code ?? ''
   const newTask = async (e?: { clientX: number; clientY: number }) => {
-    if (!edit.made && !(await edit.flush(true))) return
+    if (!edit.made && !(await edit.ready(() => true))) return
     openTask({ minutes: doc.id }, {
       ...(e && (e.clientX || e.clientY) ? { clientX: e.clientX, clientY: e.clientY } : {}),
       onMade: made => { if (made[0]) setPicked(made[0].id); void edit.look() },
@@ -226,7 +229,9 @@ function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: M
   const [making, setMaking] = useState<string | null>(null)
   const make = async (line: string, sub: string) => {
     setMaking(line)
-    const r = (await edit.flush(true)) ? await edit.beside(() => taskFromMinutes(doc.id, line, sub)).catch(() => ({ ok: false as const, reason: UNSAVED })) : null
+    // Its own section has to be there; what is not taken somewhere else holds nothing back.
+    const of = doc.parts.find(p => p.t === 'action' && lines(now.vals[p.k]).some(l => l.id === line))
+    const r = (await edit.ready(left => !of || !(of.name in (left.vals ?? {})))) ? await edit.beside(() => taskFromMinutes(doc.id, line, sub)).catch(() => ({ ok: false as const, reason: UNSAVED })) : null
     setMaking(null)
     if (!r) return
     if (!r.ok) return say(r.reason)
@@ -248,7 +253,7 @@ function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: M
     if (l.c[1] || !writing) { const next = whose(l.id); if (next) choose(e, next); return }
     choose(e, {
       label: 'Who', find: mates.length > MANY,
-      items: facesOf(mates).map(m => ({ ...m, do: next => { putVal(k, setCell(now.vals[k], l.id, 1, m.v)); const more = whose(l.id); if (more) next(more) } })),
+      items: facesOf(hands).map(m => ({ ...m, do: next => { putVal(k, setCell(now.vals[k], l.id, 1, m.v)); const more = whose(l.id); if (more) next(more) } })),
     })
   }
   const itemsOf = (k: string): Items => ({ of: line => doc.links.find(l => l.item === line), make: can.create ? makes(k) : undefined, busy: making })
@@ -256,8 +261,9 @@ function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: M
   // ── Done, and what the PIC is sent ──
   const [miss, setMiss] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [pic, setPic] = useState<{ name: string; wa: string } | null>(null)
-  const picNow = pic ?? (doc.pic.name ? { name: doc.pic.name, wa: doc.pic.wa } : doc.picFor) ?? { name: '', wa: '' }
+  /** Pressed while a photo is still on its way: what was pressed. */
+  const [soon, setSoon] = useState<HTMLElement | null>(null)
+  const picNow: MinPic = now.to.name ? now.to : doc.picFor ?? { name: '', wa: '' }
   const gaps = missing({ crew: doc.crew, people: now.people, parts: doc.parts, vals: now.vals })
   const holds = new Set(miss ? gaps : [])
   const goTo = (k: string) => requestAnimationFrame(() => {
@@ -268,7 +274,7 @@ function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: M
   })
   /** Finished before, or opened to be changed: they stay on their page. */
   const again = useRef(doc.status !== 'draft')
-  const finish = async (to: { name: string; wa: string } | null) => {
+  const finish = async (to: MinPic | null) => {
     setBusy(true)
     const ok = await edit.finish(to)
     setBusy(false)
@@ -285,26 +291,46 @@ function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: M
     }
     top()
   }
-  const askPic = (go: string, on: (p: { name: string; wa: string }) => void): DropList => ({ label: 'Who approves', end: true, look: s.picBox, body: ({ close }) => <PicAsk was={picNow} go={go} onGo={p => { close(true); setPic(p); on(p) }} /> })
-  const done = (e: SyntheticEvent<HTMLElement>) => {
-    if (gaps.length) {
+  /** Who approves them, asked: kept with the rest of them. */
+  const askPic = (go: string, then?: (p: MinPic) => void): DropList => ({ label: 'Who approves', end: true, look: s.picBox, body: ({ close }) => <PicAsk was={picNow} go={go} onGo={p => { close(true); put(() => ({ to: p })); then?.(p) }} /> })
+  const done = (by: HTMLElement) => {
+    // A photo on its way is waited for; what else is missing is said at once.
+    const left = sent.busy ? gaps.filter(k => !doc.parts.some(p => p.k === k && isFiles(p.t))) : gaps
+    if (left.length) {
       setMiss(true)
-      return goTo(gaps[0])
+      return goTo(left[0])
     }
+    if (sent.busy) return setSoon(by)
     if (!doc.ok) return void finish(null)
     if (picNow.name.trim() && whatsappOk(picNow.wa)) return void finish(picNow)
-    choose(e, askPic('Done', p => void finish(p)))
+    openAt(by, askPic('Done', p => void finish(p)))
   }
+  const press = useRef(done)
+  press.current = done
+  useEffect(() => {
+    if (!soon || sent.busy) return
+    setSoon(null)
+    // One that did not arrive was said: whether they are done without it is asked of whoever pressed.
+    if (!sent.lost) press.current(soon)
+  }, [soon, sent.busy, sent.lost])
+  /** Whoever may write them may hand out the PIC's link, and stop it. */
+  const linkOut = !!doc.pic.code && mayWrite
   /** The PIC has not answered: their link can be sent. */
-  const sends = waits && !!doc.pic.code && mayWrite
+  const sends = waits && linkOut
+  const stop = async () => {
+    const r = await edit.beside(() => stopMktMinutesLink(doc.id)).catch(() => ({ ok: false as const, reason: UNSAVED }))
+    await edit.look()
+    say(r.ok ? 'Link stopped' : r.reason)
+  }
   const sendList = (): DropList => {
     const url = linkUrl(window.location.origin, doc.pic.code)
-    const wa = whatsappUrl(doc.pic.wa, picWords(doc.pic.name, title, url))
+    const wa = waits ? whatsappUrl(doc.to.wa, picWords(doc.to.name, title, url)) : null
     return {
       label: 'PIC link', end: true,
       items: [
-        ...(wa ? [{ name: `WhatsApp ${doc.pic.name.split(/\s+/)[0]}`, icon: 'out' as const, do: () => void window.open(wa, '_blank', 'noopener') }] : []),
+        ...(wa ? [{ name: `WhatsApp ${doc.to.name.split(/\s+/)[0]}`, icon: 'out' as const, do: () => void window.open(wa, '_blank', 'noopener') }] : []),
         { name: 'Copy link', icon: 'link', do: () => void navigator.clipboard.writeText(url).then(() => say('Copied'), () => say(url)) },
+        { name: 'Stop link', icon: 'none', gap: true, do: next => next({ label: 'Stop link', end: true, items: [{ name: 'Keep', icon: 'x' }, { name: 'Stop link', icon: 'none', do: () => void stop() }] }) },
       ],
     }
   }
@@ -313,18 +339,25 @@ function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: M
   const by = doc.signed.by
   const hasSign = doc.parts.some(p => p.t === 'sign')
   const asksPic = doc.ok || !!doc.signed.pic || waits
-  const picName = doc.signed.pic?.name || (writing ? picNow.name : doc.pic.name)
+  const picName = doc.signed.pic?.name || (writing ? picNow.name : doc.to.name)
   const signs: Signs[] = [
     by ? { key: 'by', name: by.staff ? who(by.staff).name : calledName(by.name), hue: by.staff ? who(by.staff).hue : personHue(by.name), at: by.at }
       : { key: 'by', name: now.writer ? who(now.writer).name : 'Assignee', hue: now.writer ? who(now.writer).hue : null, at: '' },
     ...(asksPic ? [{
       key: 'pic', name: picName ? `${picName} (PIC)` : 'PIC', hue: null, at: doc.signed.pic?.at ?? '', waits,
-      more: sends && !writing ? { says: 'Their link', open: (e: SyntheticEvent<HTMLElement>) => choose(e, sendList()) } : writing ? { says: 'Who approves', open: (e: SyntheticEvent<HTMLElement>) => choose(e, askPic('Keep', () => undefined)) } : undefined,
+      more: sends && !writing ? { says: 'Their link', open: (e: SyntheticEvent<HTMLElement>) => choose(e, sendList()) } : writing ? { says: 'Who approves', open: (e: SyntheticEvent<HTMLElement>) => choose(e, askPic('Keep')) } : undefined,
     }] : []),
   ]
 
   // ── What can be done with them ──
-  const change = () => { again.current = true; setWrites(true); top() }
+  const change = () => { again.current = true; setWrites(true); edit.reopen() }
+  /** What came in after they were finished goes nowhere, for as long as nobody takes that back. */
+  const leaveOut = () => {
+    const was = now
+    edit.drop()
+    setWrites(false)
+    say('Left out', () => put(() => was))
+  }
   const remove = async () => {
     const r = await removeMktMinutes(doc.id).catch(() => ({ ok: false as const, reason: UNSAVED }))
     if (!r.ok) return say(r.reason)
@@ -334,10 +367,10 @@ function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: M
     router.refresh()
   }
   const items: DropItem[] = edit.gone ? [] : [
-    ...(mayWrite && !writing ? [{ name: 'Edit', icon: 'pencil' as const, do: change }] : []),
+    ...(mayWrite && !writing ? [{ name: 'Edit', icon: 'pencil' as const, do: () => { change(); top() } }] : []),
     ...(can.create ? [{ name: 'New Task', icon: 'plus' as const, do: () => void newTask() }] : []),
     ...(mayWrite ? [{ name: 'Link a task', icon: 'link' as const, do: (next: (l: DropList) => void) => next(tasks(true)) }] : []),
-    ...(sends ? [{ name: 'PIC link', icon: 'share' as const, do: (next: (l: DropList) => void) => next(sendList()) }] : []),
+    ...(linkOut ? [{ name: 'PIC link', icon: 'share' as const, do: (next: (l: DropList) => void) => next(sendList()) }] : []),
     ...(edit.made && doc.mine && mayWrite ? [{
       name: 'Delete', icon: 'trash' as const, gap: true,
       do: (next: (l: DropList) => void) => next({ label: 'Delete', end: true, items: [{ name: 'Keep', icon: 'x' }, { name: `Delete ${title}`, icon: 'trash', do: () => void remove() }] }),
@@ -371,7 +404,7 @@ function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: M
     <MvPage
       title={came.label} back={came} scroller={scroller} over={said}
       tools={!writing && sends ? <button type="button" className={`${f.btn} ${f.dark}`} aria-haspopup="menu" onClick={e => choose(e, sendList())}>Send link</button> : undefined}
-      plus={writing ? <button type="button" className={`${f.btn} ${f.dark}`} disabled={busy} onClick={done}>Done</button> : undefined}
+      plus={writing && !edit.held ? <button type="button" className={`${f.btn} ${f.dark}`} disabled={busy || !!soon} onClick={e => done(e.currentTarget)}>{soon ? 'Uploading' : 'Done'}</button> : undefined}
     >
       <div className={side ? s.beside : undefined}>
         <div className={s.main}>
@@ -401,14 +434,20 @@ function Page({ initial, write = false, picks, mates, subs, can, at, onCode }: M
               ) : <><h2>{title}<Marks part={PART_TOP} className={t.inName} /></h2>{DAY.test(now.on) ? <span className={t.due} title={periodWords(now.on, now.on)}><Icon name="date" />{shortDay(now.on)}</span> : null}</>}
             </div>
             {edit.gone ? <p className={s.asked}><Icon name="trash" /><q>These minutes were deleted.</q></p> : null}
+            {writing && edit.held ? (
+              <div className={`${s.asked} ${s.held}`} role="group" aria-label="Not in them yet">
+                <Icon name="sign" /><q>{(by ? signs[0].name : '') || 'Somebody'} finished these minutes. What was added since is not in them.</q>
+                <span><button type="button" className={f.btn} onClick={leaveOut}>Leave it out</button><button type="button" className={`${f.btn} ${f.dark}`} onClick={change}>Add it</button></span>
+              </div>
+            ) : null}
             {reply?.decision === 'changes' && doc.status === 'draft' ? (
               <p className={s.asked}><Icon name="back" /><q>{reply.reason}</q><small>{[reply.name, stampWords(reply.at)].join(', ')}</small></p>
             ) : null}
             <Top
               writer={now.writer} people={now.people} crewOff={holds.has('people')} links={doc.links} stands={stands} on={shown.length > 1 ? side : null} camps={doc.camps} hands={hands}
               write={writing ? {
-                writer: e => choose(e, { label: 'Assignee', now: now.writer ?? '', find: mates.length > MANY, pick: writer => put(() => ({ writer })), items: facesOf(mates) }),
-                people: e => choose(e, crewList('People', mates, now.people, (id, on) => put(n => ({ people: ticked(n.people, id, on) })))),
+                writer: e => choose(e, { label: 'Assignee', now: now.writer ?? '', find: mates.length > MANY, pick: writer => put(() => ({ writer })), items: facesOf(hands, [now.writer, hands.me]) }),
+                people: e => choose(e, crewList('People', hands, now.people, (id, on) => put(n => ({ people: ticked(n.people, id, on) })))),
               } : null}
               onOpen={show} onLink={mayWrite && !edit.gone ? e => choose(e, tasks()) : null}
             />
