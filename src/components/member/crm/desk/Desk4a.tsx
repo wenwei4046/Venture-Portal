@@ -32,6 +32,9 @@ import { DeskAddCustomer, DeskProfileDrawer, type ProfileDrawerV } from "./DeskE
 import { WA_VERTICALS } from "@/lib/meta/channels";
 import { REVENUE_APP_VIEWS } from "@/lib/view-switch";
 import { ReplyBar } from "../shared/reply-bar";
+import { useIrSimple } from "../shared/ir-simple";
+import { IrDeskAds } from "./IrDeskAds";
+import { IrDeskTeams } from "./IrDeskTeams";
 
 const TIGHT = "var(--font-display-rv), 'Inter Tight', Inter, sans-serif";
 const BTN: CSSProperties = { border: 0, background: "transparent", font: "inherit", color: "inherit", cursor: "pointer", textAlign: "left", margin: 0, boxSizing: "border-box" };
@@ -80,11 +83,11 @@ export function Desk4aSide({ v }: { v: SideBits }) {
   return (<>
     <aside data-rev-side="" data-open={open ? "" : undefined} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
       onFocus={() => setHover(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHover(false); }}
-      style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: open ? "240px" : "68px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "2px",
+      data-crm-band="" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: open ? "240px" : "68px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "2px",
       padding: "22px 12px 18px", background: "var(--crm-ink)", zIndex: open ? 9 : 6, overflow: open ? "visible" : "hidden", whiteSpace: "nowrap",
       transition: "width 180ms ease, box-shadow 180ms ease", boxShadow: open ? "10px 0 28px rgba(20,10,4,.25)" : "none" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: open ? "0 10px 20px" : "0 0 20px 5px" }}>
-        <div style={{ flex: "none", width: "30px", height: "30px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", font: `600 14px ${TIGHT}`, background: "var(--crm-orange)", color: "#fff" }}>H</div>
+        <div style={{ flex: "none", width: "30px", height: "30px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", font: `600 14px ${TIGHT}`, background: "var(--crm-orange)", color: "var(--crm-on-rust)" }}>H</div>
         <div style={{ font: `600 15px ${TIGHT}`, letterSpacing: "0.14em", color: "var(--crm-on-light)", visibility: open ? "visible" : "hidden" }}>HOUZS</div>
       </div>
       {f.revNav.map(n => <RevRow key={n.label} label={n.label} on={n.on} pick={n.pick} badge={n.badge} folded={!open}><Ic name={n.icon} size={17} /></RevRow>)}
@@ -97,7 +100,7 @@ export function Desk4aSide({ v }: { v: SideBits }) {
         {f.modules && (<>
           {mods && (<>
             <div onClick={() => setMods(false)} style={{ position: "fixed", inset: "-2000px", zIndex: 7 }} />
-            <div role="menu" aria-label="Switch module" style={{ position: "absolute", left: 0, right: 0, bottom: "calc(100% - 8px)", zIndex: 8, padding: "6px", background: "#fff",
+            <div role="menu" aria-label="Switch module" style={{ position: "absolute", left: 0, right: 0, bottom: "calc(100% - 8px)", zIndex: 8, padding: "6px", background: "var(--crm-card)",
               borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "2px" }}>
               <span style={{ padding: "6px 8px 4px", font: "500 10px Inter, sans-serif", letterSpacing: "0.14em", color: "var(--crm-faint)" }}>SWITCH MODULE</span>
               {(f.modules.rows ?? MODULE_ROWS).map(([id, label]) => { const on = id === f.modules!.current;
@@ -114,7 +117,7 @@ export function Desk4aSide({ v }: { v: SideBits }) {
         </>)}
         {v.meMenuOpen && (<>
           <div onClick={v.closeMeMenu} style={{ position: "fixed", inset: "-2000px", zIndex: 7 }} />
-          <div style={{ position: "absolute", left: 0, right: 0, bottom: "calc(100% - 4px)", zIndex: 8, padding: "6px", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)" }}>
+          <div style={{ position: "absolute", left: 0, right: 0, bottom: "calc(100% - 4px)", zIndex: 8, padding: "6px", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)" }}>
             <button type="button" onClick={v.signOutMe} style={{ ...BTN, width: "100%", display: "flex", alignItems: "center", gap: "10px", height: "36px", padding: "0 8px", borderRadius: "7px",
               font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }}><Ic name="x" size={15} />Sign out</button>
           </div>
@@ -152,7 +155,7 @@ export function Desk4aSide({ v }: { v: SideBits }) {
             <span style={{ position: "absolute", left: "-12px", top: "9px", bottom: "9px", width: "2px", background: n.on ? "var(--crm-orange)" : "transparent" }} />
             <Ic name={n.icon} size={16} /><span>{n.label}</span>
             {n.badge && <span style={{ marginLeft: "auto", minWidth: "20px", height: "18px", padding: "0 6px", boxSizing: "border-box", borderRadius: "9px", display: "flex", alignItems: "center",
-              justifyContent: "center", font: `600 10px ${TIGHT}`, background: "var(--crm-rust)", color: "#fff" }}>{n.badge}</span>}
+              justifyContent: "center", font: `600 10px ${TIGHT}`, background: "var(--crm-rust)", color: "var(--crm-on-rust)" }}>{n.badge}</span>}
           </button>
         ))}
       </div>))}
@@ -169,12 +172,12 @@ function RevRow({ label, on, pick, badge, folded, children }: { label: string; o
   return (
     <button type="button" onClick={pick} aria-current={on ? "page" : undefined} aria-label={folded ? label : undefined} title={folded ? label : undefined}
       style={{ ...BTN, flex: "none", position: "relative", display: "flex", alignItems: "center", justifyContent: folded ? "center" : undefined, gap: "12px", height: "38px", padding: folded ? 0 : "0 10px",
-      borderRadius: "7px", font: "500 14px Inter, sans-serif", background: on ? "var(--crm-rust)" : "transparent", color: on ? "#fff" : "var(--crm-sidebar-text)" }}>
+      borderRadius: "7px", font: "500 14px Inter, sans-serif", background: on ? "var(--crm-rust)" : "transparent", color: on ? "var(--crm-on-rust)" : "var(--crm-sidebar-text)" }}>
       {children}{!folded && <span>{label}</span>}
       {badge && !folded && <span style={{ marginLeft: "auto", minWidth: "20px", height: "18px", padding: "0 6px", boxSizing: "border-box", borderRadius: "9px", display: "flex", alignItems: "center",
-        justifyContent: "center", font: `600 10px ${TIGHT}`, background: on ? "rgba(255,255,255,.22)" : "var(--crm-rust)", color: "#fff" }}>{badge}</span>}
+        justifyContent: "center", font: `600 10px ${TIGHT}`, background: on ? "rgba(255,255,255,.22)" : "var(--crm-rust)", color: "var(--crm-on-rust)" }}>{badge}</span>}
       {/* Folded, a count is a dot on the icon. */}
-      {badge && folded && <span style={{ position: "absolute", top: "7px", right: "10px", width: "8px", height: "8px", borderRadius: "50%", background: on ? "#fff" : "var(--crm-orange)", boxShadow: "0 0 0 2px var(--crm-ink)" }} />}
+      {badge && folded && <span style={{ position: "absolute", top: "7px", right: "10px", width: "8px", height: "8px", borderRadius: "50%", background: on ? "var(--crm-card)" : "var(--crm-orange)", boxShadow: "0 0 0 2px var(--crm-ink)" }} />}
     </button>
   );
 }
@@ -182,7 +185,7 @@ function RevRow({ label, on, pick, badge, folded, children }: { label: string; o
 /** The 56 px top bar: the greeting, the sub-department's view switch, the date. */
 export function Desk4aTop({ f4, left }: { f4: Frame4a; left: number }) {
   return (
-    <header style={{ position: "absolute", left: `${left}px`, right: 0, top: 0, height: "56px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "18px", padding: "0 36px",
+    <header data-desk-top="" style={{ position: "absolute", left: `${left}px`, right: 0, top: 0, height: "56px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "18px", padding: "0 36px",
       borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-page)" }}>
       <div style={{ font: "400 14px Inter, sans-serif", color: "var(--crm-muted)", whiteSpace: "nowrap" }}>{f4.greet}, <span style={{ fontWeight: 500, color: "var(--crm-ink)" }}>{f4.first}</span></div>
       {f4.subName && !f4.openSubDept && (
@@ -223,7 +226,7 @@ export function Desk4aHead({ f4, extra }: { f4: Frame4a; extra?: ReactNode }) {
             {h.picker && <DateRangePicker value={h.picker.value} onApply={h.picker.apply} onCancel={h.picker.cancel} anchor={pickAt} allFrom={h.picker.allFrom} />}
             {h.tabs.map(t => <button key={t.label} ref={h.picker?.tab === t.label || (!h.picker && t.label === "Custom") ? pickAt : undefined} type="button" onClick={t.pick} aria-pressed={t.on}
               style={{ ...BTN, height: "30px", padding: "0 14px", borderRadius: "8px", display: "flex", alignItems: "center", whiteSpace: "nowrap", font: `${t.on ? 600 : 500} 13.5px Inter, sans-serif`,
-                background: t.on ? "#fff" : "transparent", boxShadow: t.on ? "0 1px 2px #2A160C1F" : "none", color: t.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>
+                background: t.on ? "var(--crm-card)" : "transparent", boxShadow: t.on ? "0 1px 2px #2A160C1F" : "none", color: t.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>
                 {/* Each option keeps its 600 width (crm4a-seg draws a hidden bold copy, desk-root.module.css), so picking one never nudges the rest by a pixel. */}
                 <span className="crm4a-seg" data-label={t.label}>{t.label}</span>
               </button>)}
@@ -255,7 +258,7 @@ export function Desk4aHead({ f4, extra }: { f4: Frame4a; extra?: ReactNode }) {
       {!h.seg && h.sub && <div style={{ font: "400 13px Inter, sans-serif", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{h.sub}</div>}
       {h.vs && (
         <button type="button" onClick={h.vs.toggle} aria-pressed={h.vs.on} title={h.vs.on ? "Stop comparing" : "Compare with the period before"} style={{ ...BTN, flex: "none", height: "28px", padding: "0 10px", borderRadius: "14px", display: "inline-flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap",
-          font: "500 12.5px Inter, sans-serif", border: `1px solid ${h.vs.on ? "var(--crm-line)" : "var(--crm-rule)"}`, background: h.vs.on ? "var(--crm-field)" : "#fff", color: h.vs.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>
+          font: "500 12.5px Inter, sans-serif", border: `1px solid ${h.vs.on ? "var(--crm-line)" : "var(--crm-rule)"}`, background: h.vs.on ? "var(--crm-field)" : "var(--crm-card)", color: h.vs.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>
           {h.vs.on ? <>{h.vs.label}<Ic name="x" size={12} /></> : <><Ic name="plus" size={12} />Compare</>}
         </button>
       )}
@@ -268,7 +271,7 @@ export function Desk4aHead({ f4, extra }: { f4: Frame4a; extra?: ReactNode }) {
           boxSizing: "border-box", border: "1px solid var(--crm-line)", color: "var(--crm-ink)" }} className="crm4a-outline">
           <Ic name="bell" size={16} />
           {f4.alertsN && <span style={{ position: "absolute", top: "-6px", right: "-6px", minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9px", display: "grid", placeItems: "center",
-            background: "var(--crm-rust)", color: "#fff", font: "600 10px Inter, sans-serif", fontVariantNumeric: "tabular-nums", boxShadow: "0 0 0 2px #fff" }}>{f4.alertsN}</span>}
+            background: "var(--crm-rust)", color: "var(--crm-on)", font: "600 10px Inter, sans-serif", fontVariantNumeric: "tabular-nums", boxShadow: "0 0 0 2px var(--crm-card)" }}>{f4.alertsN}</span>}
         </button>
         {h.alt && (
           <button type="button" onClick={h.alt.act} style={{ ...BTN, height: "36px", padding: "0 14px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "8px", boxSizing: "border-box",
@@ -279,12 +282,12 @@ export function Desk4aHead({ f4, extra }: { f4: Frame4a; extra?: ReactNode }) {
         {h.cta && (
           <span style={{ position: "relative" }}>
             <button type="button" onClick={h.cta.act} style={{ ...BTN, height: "36px", padding: "0 16px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "8px",
-              font: "500 13px Inter, sans-serif", whiteSpace: "nowrap", background: "var(--crm-rust)", color: "#fff" }} className="crm4a-primary">
+              font: "500 13px Inter, sans-serif", whiteSpace: "nowrap", background: "var(--crm-rust)", color: "var(--crm-on)" }} className="crm4a-primary">
               {h.cta.icon && <Ic name={h.cta.icon} size={15} />}{h.cta.label}
             </button>
             {h.cta.menu?.open && (<>
               <div onClick={h.cta.menu.close} style={{ position: "fixed", inset: "-2000px", zIndex: 7 }} />
-              <div style={{ position: "absolute", top: "42px", right: 0, zIndex: 8, minWidth: "200px", padding: "6px", boxSizing: "border-box", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
+              <div style={{ position: "absolute", top: "42px", right: 0, zIndex: 8, minWidth: "200px", padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
                 {h.cta.menu.items.map(o => (
                   <button key={o.tag} type="button" onClick={o.pick} style={{ ...BTN, display: "flex", alignItems: "center", gap: "10px", height: "34px", padding: "0 10px", borderRadius: "7px", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-row">
                     <span style={{ minWidth: "30px", height: "18px", padding: "0 5px", borderRadius: "4px", background: o.bg, color: o.fg, font: "600 10px Inter, sans-serif", display: "grid", placeItems: "center" }}>{o.tag}</span>{o.label}</button>
@@ -293,7 +296,7 @@ export function Desk4aHead({ f4, extra }: { f4: Frame4a; extra?: ReactNode }) {
             </>)}
             {f4.bookPick.open && h.cta.label === "Book a visit" && (<>
               <div onClick={f4.bookPick.close} style={{ position: "fixed", inset: "-2000px", zIndex: 7 }} />
-              <div style={{ position: "absolute", top: "42px", right: 0, zIndex: 8, width: "300px", maxHeight: "420px", display: "flex", flexDirection: "column", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", overflow: "hidden" }}>
+              <div style={{ position: "absolute", top: "42px", right: 0, zIndex: 8, width: "300px", maxHeight: "420px", display: "flex", flexDirection: "column", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", overflow: "hidden" }}>
                 <div style={{ padding: "12px 14px 10px", borderBottom: "1px solid var(--crm-rule-soft)", display: "flex", flexDirection: "column", gap: "8px" }}>
                   <div style={{ font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }}>Book a visit for</div>
                   <label style={{ height: "34px", padding: "0 10px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "8px", background: "var(--crm-field)", color: "var(--crm-faint)" }}>
@@ -330,10 +333,10 @@ export function Desk4aHead({ f4, extra }: { f4: Frame4a; extra?: ReactNode }) {
   </>);
 }
 
-interface InsightBits {
-  metrics4: { label: string; value: string; unit: string; d: string; deltaColor: string; first: boolean; vs?: boolean; vsWords?: string; open: () => void }[];
-  teams4: { name: string; sub: string; leads: string; appt: string; apptW: string; show: string; won: string; lost: string; dot: string; person: boolean; open: boolean; pick: () => void }[];
-  status4: { label: string; n: number; color: string; text: string; pct: string; open: () => void }[];
+export interface InsightBits {
+  metrics4: { label: string; value: string; unit: string; d: string; deltaColor: string; first: boolean; vs?: boolean; vsWords?: string; count?: { value: string; d: string; good: boolean }; openCount?: () => void; open: () => void }[];
+  teams4: { name: string; sub: string; leads: string; appt: string; apptW: string; show: string; won: string; lost: string; wonN: number; lostN: number; dot: string; person: boolean; open: boolean; pick: () => void }[];
+  status4: { label: string; n: number; color: string; text: string; pct: string; open: () => void; closed?: { n: number; open: () => void } }[];
   statusTotal: number;
   /** All · The Conts · DC over the page (2026-10-29). */
   src4?: { label: string; on: boolean; pick: () => void }[];
@@ -342,13 +345,15 @@ const T_COLS = "minmax(0,2.2fr) minmax(0,0.7fr) minmax(0,1.5fr) repeat(3,minmax(
 
 /** Frame 01 · Insight: the cream hero of six figures, Team performance (a team opens to its people) and Leads by status. */
 export function DeskInsight4a({ v }: { v: InsightBits }) {
+  const ir = useIrSimple();
+  if (ir) return <IrDeskTeams v={v} />;
   return (<>
     {v.src4 && (
       <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
         <span style={{ font: "500 12px Inter, sans-serif", color: "var(--crm-muted)" }}>Brand</span>
         <div role="group" aria-label="Brand" style={{ height: "32px", padding: "3px", boxSizing: "border-box", borderRadius: "8px", background: "var(--crm-field)", display: "flex", gap: "2px", font: "500 12px Inter, sans-serif" }}>
           {v.src4.map(o => <button key={o.label} type="button" onClick={o.pick} aria-pressed={o.on} style={{ ...BTN, padding: "0 12px", borderRadius: "6px", font: "inherit", whiteSpace: "nowrap",
-            background: o.on ? "#fff" : "transparent", boxShadow: o.on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: o.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{o.label}</button>)}
+            background: o.on ? "var(--crm-card)" : "transparent", boxShadow: o.on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: o.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{o.label}</button>)}
         </div>
       </div>
     )}
@@ -368,7 +373,7 @@ export function DeskInsight4a({ v }: { v: InsightBits }) {
       ))}
     </div>
     <div style={{ flex: "none", display: "grid", gridTemplateColumns: "minmax(0,1.9fr) minmax(0,1fr)", gap: "40px" }}>
-      <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+      <div data-ir-card="pad" style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "baseline", paddingBottom: "12px" }}>
           <div style={{ font: `500 18px ${TIGHT}`, color: "var(--crm-ink)" }}>Team performance</div>
         </div>
@@ -395,7 +400,7 @@ export function DeskInsight4a({ v }: { v: InsightBits }) {
           </button>
         ))}
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 }}>
+      <div data-ir-card="pad" style={{ display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "baseline" }}>
           <div style={{ font: `500 18px ${TIGHT}`, color: "var(--crm-ink)" }}>Leads by status</div>
           <div style={{ marginLeft: "auto", font: `500 22px ${TIGHT}`, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}>{v.statusTotal.toLocaleString("en-MY")}</div>
@@ -470,7 +475,7 @@ export function DeskInboxList4a({ v }: { v: InboxListBits }) {
           <div aria-label="Labels" style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
             {L.labels.map(l => (
               <button key={l.id} type="button" onClick={l.pick} aria-pressed={l.on} style={{ ...BTN, height: "24px", padding: "0 9px", borderRadius: "12px", display: "flex", alignItems: "center", gap: "5px",
-                font: `${l.on ? 600 : 500} 11.5px Inter, sans-serif`, border: `1px solid ${l.on ? l.color : "var(--crm-line)"}`, background: l.on ? l.color : "#fff", color: l.on ? "#fff" : "var(--crm-ink)" }}>
+                font: `${l.on ? 600 : 500} 11.5px Inter, sans-serif`, border: `1px solid ${l.on ? l.color : "var(--crm-line)"}`, background: l.on ? l.color : "var(--crm-on)", color: l.on ? "var(--crm-on)" : "var(--crm-ink)" }}>
                 {!l.on && <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: l.color }} />}{l.name}
                 <span style={{ fontVariantNumeric: "tabular-nums", opacity: 0.75 }}>{l.count}</span>
               </button>
@@ -484,8 +489,8 @@ export function DeskInboxList4a({ v }: { v: InboxListBits }) {
             borderBottom: "1px solid var(--crm-rule-soft)", background: r.sel ? "var(--crm-field)" : "transparent", color: "var(--crm-ink)" }} className={r.sel ? undefined : "crm4a-row"}>
             <span style={{ flex: "none", position: "relative", width: "40px", height: "40px" }}>
               <span style={{ width: "40px", height: "40px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", font: `500 13px ${TIGHT}`, background: r.avBg, color: r.avFg }}>{r.ini}</span>
-              <span style={{ position: "absolute", right: "-2px", bottom: "-2px", width: "16px", height: "16px", boxSizing: "border-box", borderRadius: "50%", border: "2px solid #fff", display: "flex", alignItems: "center", justifyContent: "center",
-                background: r.ch === "whatsapp" ? "var(--crm-whatsapp)" : "var(--crm-messenger)", color: "#fff" }}><Ic name={r.ch === "whatsapp" ? "phone" : "message-circle"} size={8} sw={2.6} /></span>
+              <span style={{ position: "absolute", right: "-2px", bottom: "-2px", width: "16px", height: "16px", boxSizing: "border-box", borderRadius: "50%", border: "2px solid var(--crm-card)", display: "flex", alignItems: "center", justifyContent: "center",
+                background: r.ch === "whatsapp" ? "var(--crm-whatsapp)" : "var(--crm-messenger)", color: "var(--crm-on)" }}><Ic name={r.ch === "whatsapp" ? "phone" : "message-circle"} size={8} sw={2.6} /></span>
             </span>
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "3px" }}>
               {/* Line 1, 20 px: name + label tags · the time, or the wait (icon + "9 h" in its urgency colour). */}
@@ -518,7 +523,7 @@ export function DeskInboxList4a({ v }: { v: InboxListBits }) {
                   <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{r.msg}</span>
                 </span>
                 {r.unread && <span style={{ flex: "none", minWidth: "20px", height: "20px", padding: "0 6px", boxSizing: "border-box", borderRadius: "10px", display: "flex", alignItems: "center", justifyContent: "center",
-                  font: `600 11px ${TIGHT}`, background: "var(--crm-rust)", color: "#fff" }}>{r.unread}</span>}
+                  font: `600 11px ${TIGHT}`, background: "var(--crm-rust)", color: "var(--crm-on)" }}>{r.unread}</span>}
                 {r.dot && <span style={{ flex: "none", width: "10px", height: "10px", borderRadius: "50%", background: "var(--crm-rust)" }} />}
               </span>
             </span>
@@ -558,7 +563,7 @@ function FilterMenu({ f }: { f: PpSel }) {
   const opts = q ? f.opts.filter(o => o.v.toLowerCase().includes(q.trim().toLowerCase())) : f.opts;
   return (<>
     <div onClick={f.close} style={{ position: "fixed", inset: "-2000px", zIndex: 7 }} />
-    <div style={{ position: "absolute", top: "42px", left: 0, zIndex: 8, width: "280px", minWidth: "240px", maxWidth: "calc(100vw - 32px)", boxSizing: "border-box", padding: "8px", background: "#fff",
+    <div style={{ position: "absolute", top: "42px", left: 0, zIndex: 8, width: "280px", minWidth: "240px", maxWidth: "calc(100vw - 32px)", boxSizing: "border-box", padding: "8px", background: "var(--crm-card)",
       border: "1px solid var(--crm-line)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "6px" }}>
       {searchable && (
         <label style={{ height: "34px", padding: "0 10px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "8px", boxSizing: "border-box", background: "var(--crm-field)", color: "var(--crm-faint)", font: "400 13px Inter, sans-serif" }}>
@@ -619,13 +624,13 @@ export function DeskContacts4a({ v, pager }: { v: ContactsBits; pager: ReactNode
             </button>
             {more && (<>
               <div onClick={() => setMore(false)} style={{ position: "fixed", inset: "-2000px", zIndex: 7 }} />
-              <div style={{ position: "absolute", top: "42px", left: 0, zIndex: 8, width: "340px", maxHeight: "420px", overflow: "auto", padding: "10px 12px", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "12px" }}>
+              <div style={{ position: "absolute", top: "42px", left: 0, zIndex: 8, width: "340px", maxHeight: "420px", overflow: "auto", padding: "10px 12px", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "12px" }}>
                 {rest.map(f => (
                   <div key={f.label} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                     <span style={{ font: "500 10px Inter, sans-serif", letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--crm-faint)" }}>{f.group} · {f.label}</span>
                     <span style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                       {f.opts.map(o => <button key={o.v} type="button" onClick={o.pick} style={{ ...BTN, height: "28px", padding: "0 10px", borderRadius: "14px", font: "500 12px Inter, sans-serif",
-                        background: o.on ? "var(--crm-rust)" : "var(--crm-field)", color: o.on ? "#fff" : "var(--crm-ink-soft)" }}>{o.v}<span style={{ marginLeft: "5px", opacity: 0.7 }}>{o.n}</span></button>)}
+                        background: o.on ? "var(--crm-rust)" : "var(--crm-field)", color: o.on ? "var(--crm-on)" : "var(--crm-ink-soft)" }}>{o.v}<span style={{ marginLeft: "5px", opacity: 0.7 }}>{o.n}</span></button>)}
                     </span>
                   </div>
                 ))}
@@ -644,7 +649,7 @@ export function DeskContacts4a({ v, pager }: { v: ContactsBits; pager: ReactNode
       {v.ppHas && (
         // v2 (frame 03): no box round the table — the header sits on an ink rule; the rows scroll under it, sideways too when
         // the columns no longer fit (Name sticky, notes 05 / 06).
-        <div style={{ flex: "1 1 auto", minHeight: "240px", display: "flex", flexDirection: "column", overflow: "auto" }}>
+        <div data-ir-card="" style={{ flex: "1 1 auto", minHeight: "240px", display: "flex", flexDirection: "column", overflow: "auto" }}>
           <div style={{ minWidth: `${v.ppMinW}px`, display: "flex", flexDirection: "column" }}>
           <div style={{ position: "sticky", top: 0, zIndex: 4, display: "grid", gridTemplateColumns: v.ppGrid, gap: "8px", alignItems: "center", padding: "9px 12px", background: "var(--crm-cream-nav)", borderTop: "1px solid var(--crm-ink)", borderBottom: "1px solid var(--crm-nav-line)",
             font: "500 11px Inter, sans-serif", letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--crm-brown)" }}>
@@ -666,7 +671,7 @@ export function DeskContacts4a({ v, pager }: { v: ContactsBits; pager: ReactNode
               </button>
               {v.ppAddOpen && (<>
                 <div onClick={v.ppAddClose} style={{ position: "fixed", inset: "-2000px", zIndex: 7 }} />
-                <div style={{ position: "absolute", top: "32px", right: 0, zIndex: 8, width: "240px", maxHeight: "420px", overflow: "auto", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", textTransform: "none", letterSpacing: 0 }}>
+                <div style={{ position: "absolute", top: "32px", right: 0, zIndex: 8, width: "240px", maxHeight: "420px", overflow: "auto", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", textTransform: "none", letterSpacing: 0 }}>
                   <div style={{ padding: "12px 14px 10px", borderBottom: "1px solid var(--crm-rule-soft)" }}>
                     <div style={{ font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }}>Add columns</div>
                     <div style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-muted)" }}>Any field from the Customer form</div>
@@ -674,7 +679,7 @@ export function DeskContacts4a({ v, pager }: { v: ContactsBits; pager: ReactNode
                   <div style={{ padding: "6px" }}>
                     {v.ppAddOpts.map(o => { const on = o.chk !== "transparent";
                       return <button key={o.label} type="button" onClick={o.toggle} style={{ ...BTN, width: "100%", display: "flex", alignItems: "center", gap: "10px", height: "34px", padding: "0 8px", borderRadius: "7px", font: "400 13px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-row">
-                        <span style={{ width: "16px", height: "16px", borderRadius: "4px", boxSizing: "border-box", display: "grid", placeItems: "center", border: `1.5px solid ${on ? "var(--crm-rust)" : "var(--crm-faint-2)"}`, background: on ? "var(--crm-rust)" : "transparent", color: "#fff" }}>{on && <Ic name="check" size={11} sw={3} />}</span>
+                        <span style={{ width: "16px", height: "16px", borderRadius: "4px", boxSizing: "border-box", display: "grid", placeItems: "center", border: `1.5px solid ${on ? "var(--crm-rust)" : "var(--crm-faint-2)"}`, background: on ? "var(--crm-rust)" : "transparent", color: "var(--crm-on)" }}>{on && <Ic name="check" size={11} sw={3} />}</span>
                         <span style={{ flex: 1 }}>{o.label}</span><span style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-faint)" }}>{o.grp}</span>
                       </button>; })}
                   </div>
@@ -803,7 +808,7 @@ function ContactSelected4a({ s }: { s: RailSide }) {
       </div>
       {s.has && (
         <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
-          <button type="button" onClick={s.openChat} style={{ ...BTN, height: "38px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", font: "500 13px Inter, sans-serif", background: "var(--crm-rust)", color: "#fff" }} className="crm4a-primary">
+          <button type="button" onClick={s.openChat} style={{ ...BTN, height: "38px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", font: "500 13px Inter, sans-serif", background: "var(--crm-rust)", color: "var(--crm-on)" }} className="crm4a-primary">
             <Ic name="message-circle" size={15} />Open chat</button>
           <button type="button" onClick={s.edit} style={{ ...BTN, height: "38px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", font: "500 13px Inter, sans-serif", boxSizing: "border-box", border: "1px solid var(--crm-line)", color: "var(--crm-ink)" }} className="crm4a-outline">Customer info</button>
         </div>
@@ -850,7 +855,7 @@ export function DeskRail4a({ v, extra }: { v: RailBits; extra?: ReactNode }) {
             </button>
             {byOpen && (<>
               <div onClick={() => setByOpen(false)} style={{ position: "fixed", inset: "-2000px", zIndex: 7 }} />
-              <div style={{ position: "absolute", top: "24px", right: 0, zIndex: 8, minWidth: "180px", padding: "6px", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
+              <div style={{ position: "absolute", top: "24px", right: 0, zIndex: 8, minWidth: "180px", padding: "6px", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
                 {c.bys.map(b => <button key={b.label} type="button" onClick={() => { b.pick(); setByOpen(false); }} style={{ ...BTN, height: "32px", padding: "0 10px", borderRadius: "7px", font: `${b.on ? 500 : 400} 13px Inter, sans-serif`,
                   background: b.on ? "var(--crm-sel)" : "transparent", color: "var(--crm-ink)" }} className="crm4a-row">{b.label}</button>)}
               </div>
@@ -859,7 +864,7 @@ export function DeskRail4a({ v, extra }: { v: RailBits; extra?: ReactNode }) {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "18px" }}>
           <div style={{ width: "112px", height: "112px", flex: "none", borderRadius: "50%", position: "relative", background: donut }}>
-            <div style={{ position: "absolute", inset: "18px", borderRadius: "50%", background: "#fff", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+            <div style={{ position: "absolute", inset: "18px", borderRadius: "50%", background: "var(--crm-card)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
               <div style={{ font: `500 20px ${TIGHT}`, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}>{total.toLocaleString("en-MY")}</div>
               <div style={{ font: "400 10px Inter, sans-serif", color: "var(--crm-faint)" }}>customers</div>
             </div>
@@ -905,14 +910,14 @@ export function DeskRail4a({ v, extra }: { v: RailBits; extra?: ReactNode }) {
             <div style={{ display: "flex", flexDirection: "column", gap: "6px", paddingTop: "4px" }}>
               <div style={KICK}>Latest messages</div>
               {s.msgs.map((m, i) => <span key={i} style={{ alignSelf: m.mine ? "flex-end" : "flex-start", maxWidth: "92%", padding: "6px 10px", borderRadius: m.mine ? "12px 12px 4px 12px" : "12px 12px 12px 4px",
-                background: m.mine ? "var(--crm-rust)" : "var(--crm-field)", color: m.mine ? "#fff" : "var(--crm-ink)", font: "400 12px Inter, sans-serif" }}>
+                background: m.mine ? "var(--crm-rust)" : "var(--crm-field)", color: m.mine ? "var(--crm-on)" : "var(--crm-ink)", font: "400 12px Inter, sans-serif" }}>
                 <span style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.text}</span>
                 <small style={{ display: "block", textAlign: "right", fontSize: "10px", opacity: 0.75 }}>{m.at}</small></span>)}
             </div>
           )}
         </div>
         <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
-          <button type="button" onClick={s.openChat} style={{ ...BTN, height: "38px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", font: "500 13px Inter, sans-serif", background: "var(--crm-rust)", color: "#fff" }} className="crm4a-primary"><Ic name="message-circle" size={15} />Open chat</button>
+          <button type="button" onClick={s.openChat} style={{ ...BTN, height: "38px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", font: "500 13px Inter, sans-serif", background: "var(--crm-rust)", color: "var(--crm-on)" }} className="crm4a-primary"><Ic name="message-circle" size={15} />Open chat</button>
           <button type="button" onClick={s.edit} style={{ ...BTN, height: "38px", borderRadius: "7px", textAlign: "center", font: "500 13px Inter, sans-serif", border: "1px solid var(--crm-line)", color: "var(--crm-ink)" }} className="crm4a-outline">Customer info</button>
         </div>
       </>)}
@@ -986,7 +991,7 @@ export function DeskCalFigures4a({ v }: { v: CalBits }) {
           </div>
           <div style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{u.room} · {u.owner}</div>
           <button type="button" onClick={u.remind} style={{ ...BTN, alignSelf: "flex-start", height: "30px", padding: "0 12px", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", font: "500 12px Inter, sans-serif",
-            background: u.sent ? "transparent" : "var(--crm-rust)", color: u.sent ? "var(--crm-ink)" : "#fff", border: `1px solid ${u.sent ? "var(--crm-line)" : "var(--crm-rust)"}` }} className={u.sent ? "crm4a-outline" : "crm4a-primary"}>
+            background: u.sent ? "transparent" : "var(--crm-rust)", color: u.sent ? "var(--crm-ink)" : "var(--crm-on)", border: `1px solid ${u.sent ? "var(--crm-line)" : "var(--crm-rust)"}` }} className={u.sent ? "crm4a-outline" : "crm4a-primary"}>
             {u.sent ? "Reminder sent · Send again" : "Send reminder"}
           </button>
         </div>
@@ -1010,7 +1015,7 @@ interface CalPageBits {
   upDays: { label: string; visits: CalVisit[] }[];
 }
 const TOOL: CSSProperties = { ...BTN, height: "32px", padding: "0 12px", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", font: "500 13px Inter, sans-serif", whiteSpace: "nowrap", border: "1px solid var(--crm-line)", color: "var(--crm-ink)" };
-const POP: CSSProperties = { position: "absolute", top: "38px", left: 0, zIndex: 8, minWidth: "220px", maxHeight: "360px", overflow: "auto", padding: "6px", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "1px" };
+const POP: CSSProperties = { position: "absolute", top: "38px", left: 0, zIndex: 8, minWidth: "220px", maxHeight: "360px", overflow: "auto", padding: "6px", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "1px" };
 
 function Pop({ label, open, onToggle, children }: { label: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
@@ -1082,7 +1087,7 @@ export function DeskCalendar4a({ v }: { v: CalPageBits }) {
           {v.week4.days.map(d => (
             <div key={d.dow} style={{ flex: 1, minWidth: 0, height: "44px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", font: "500 12px Inter, sans-serif", borderLeft: "1px solid var(--crm-rule-soft)", color: d.today ? "var(--crm-ink)" : "var(--crm-muted)" }}>
               {d.dow}<span style={{ minWidth: "26px", height: "26px", borderRadius: "13px", display: "flex", alignItems: "center", justifyContent: "center", font: `500 14px ${TIGHT}`, fontVariantNumeric: "tabular-nums",
-                background: d.today ? "var(--crm-rust)" : "transparent", color: d.today ? "#fff" : "var(--crm-ink)" }}>{d.num}</span>
+                background: d.today ? "var(--crm-rust)" : "transparent", color: d.today ? "var(--crm-on)" : "var(--crm-ink)" }}>{d.num}</span>
             </div>
           ))}
         </div>
@@ -1153,11 +1158,11 @@ export function DeskCalendar4a({ v }: { v: CalPageBits }) {
   );
 }
 
-interface AdsCell { v: string; cv: string; d: string; dc: string; db: string; bar?: number | null; open?: () => void }
+export interface AdsCell { v: string; cv: string; d: string; dc: string; db: string; bar?: number | null; open?: () => void }
 /**
  * A figure that opens its own customers (an ad's Appts, 2026-11-27): underlined, and its press is its own, never the row's.
  */
-function cellPress(c: AdsCell) {
+export function cellPress(c: AdsCell) {
   if (!c.open) return {};
   const open = c.open;
   return { role: "button" as const, tabIndex: 0, title: "Click to see these appointments",
@@ -1165,7 +1170,7 @@ function cellPress(c: AdsCell) {
     onKeyDown: (e: { key: string; preventDefault(): void; stopPropagation(): void }) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); open(); } },
     style: { cursor: "pointer", textDecoration: "underline", textUnderlineOffset: "3px", textDecorationColor: "var(--crm-faint-2)" } as CSSProperties };
 }
-interface AdsBits {
+export interface AdsBits {
   ap4: {
     cols: { id: string; label: string; arrow: string; num: boolean; sort: () => void }[];
     rows: { name: string; headline: string; brand?: string; ch: "whatsapp" | "messenger"; cells: AdsCell[]; url?: string; hidden?: boolean; hide?: () => void; open?: () => void;
@@ -1184,10 +1189,10 @@ interface AdsBits {
   /** v4 D2a: the figure strip (absent in the prototype harness, which keeps the old table). */
   apStrip?: AdsStripBits;
 }
-interface AdsStripBits { items: { key: string; label: string; total: string; color: string; remove: (() => void) | null; sub?: string[]; title?: string; open?: () => void; fee?: { value: number; save: (n: number) => void } }[]; canAdd: boolean; add: () => void; open: boolean; toggle: () => void }
+export interface AdsStripBits { items: { key: string; label: string; total: string; color: string; remove: (() => void) | null; sub?: string[]; title?: string; open?: () => void; fee?: { value: number; save: (n: number) => void } }[]; canAdd: boolean; add: () => void; open: boolean; toggle: () => void }
 
 /** An ad's reply colours under its name (Overview's, 2026-11-28): numbers only, the words on hover; a press is its own. */
-function AdReplies({ r }: { r: NonNullable<AdsBits["ap4"]["rows"][number]["replies"]> }) {
+export function AdReplies({ r }: { r: NonNullable<AdsBits["ap4"]["rows"][number]["replies"]> }) {
   return <span onClick={e => e.stopPropagation()} style={{ display: "inline-flex", minWidth: 0 }}>
     <ReplyBar replied={r.replied} noReply={r.noReply} appt={r.appt} won={r.won} openReplied={r.openReplied} openNoReply={r.openNoReply} openAppt={r.openAppt} openWon={r.openWon} compact bar={36} size={11.5} />
   </span>;
@@ -1197,7 +1202,7 @@ function AdReplies({ r }: { r: NonNullable<AdsBits["ap4"]["rows"][number]["repli
  * An ad's name in Ads Performance: a small ↗ beside it opens the ad (the owner, 2026-10-24: "電腦版也要有可以導入看該廣告");
  * a right click offers View ad and, for CRM · Manage, Hide from Ads Performance / Show again ("右鍵點擊廣告名稱可以選擇hide").
  */
-function AdName({ r, link = true, font = "500 14px Inter, sans-serif" }: { r: { name: string; url?: string; hidden?: boolean; hide?: () => void }; link?: boolean; font?: string }) {
+export function AdName({ r, link = true, font = "500 14px Inter, sans-serif" }: { r: { name: string; url?: string; hidden?: boolean; hide?: () => void }; link?: boolean; font?: string }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const item: CSSProperties = { ...BTN, display: "flex", alignItems: "center", gap: "8px", width: "100%", padding: "8px 12px", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)", textAlign: "left" };
   return (
@@ -1207,7 +1212,7 @@ function AdName({ r, link = true, font = "500 14px Inter, sans-serif" }: { r: { 
       {/* Inside a row that opens the ad's leads: a press on the menu or past it is the menu's alone. */}
       {menu && <span onClick={e => e.stopPropagation()}>
         <span onClick={() => setMenu(null)} onContextMenu={e => { e.preventDefault(); setMenu(null); }} style={{ position: "fixed", inset: 0, zIndex: 40 }} />
-        <span role="menu" style={{ position: "fixed", left: menu.x, top: menu.y, zIndex: 41, minWidth: "210px", padding: "4px 0", borderRadius: "10px", background: "#fff", boxShadow: "0 8px 24px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
+        <span role="menu" style={{ position: "fixed", left: menu.x, top: menu.y, zIndex: 41, minWidth: "210px", padding: "4px 0", borderRadius: "10px", background: "var(--crm-card)", boxShadow: "0 8px 24px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
           {r.url && <a role="menuitem" href={r.url} target="_blank" rel="noopener noreferrer" onClick={() => setMenu(null)} style={{ ...item, textDecoration: "none" }}><Ic name="arrow-up-right" size={13} />View ad</a>}
           {r.hide && <button type="button" role="menuitem" onClick={() => { setMenu(null); r.hide!(); }} style={{ ...item, color: r.hidden ? "var(--crm-ink)" : "var(--crm-oxblood)" }}><Ic name={r.hidden ? "plus" : "x"} size={13} />{r.hidden ? "Show in Ads Performance" : "Hide from Ads Performance"}</button>}
         </span>
@@ -1220,7 +1225,7 @@ function AdName({ r, link = true, font = "500 14px Inter, sans-serif" }: { r: { 
  * An ad's row opens its leads of the range (the owner, 2026-11-27: "点击后看到所有的 leads 名单"): a click, or Enter /
  * Space from the keyboard. The ↗ and the right-click menu keep their own presses (AdName stops them).
  */
-function rowPress(open?: () => void) {
+export function rowPress(open?: () => void) {
   if (!open) return {};
   return { role: "button" as const, tabIndex: 0, title: "Click to see this ad's leads", onClick: open,
     onKeyDown: (e: { key: string; preventDefault(): void }) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } };
@@ -1228,7 +1233,7 @@ function rowPress(open?: () => void) {
 
 /** Frame 05 · Ads Performance's table: the ad (channel, the name managers typed, Meta's headline), the CRM's figures, Meta's "—", the total under an ink rule. */
 export function DeskAdsTable4a({ v }: { v: AdsBits }) {
-  const A = v.ap4;
+  const A = v.ap4, ir = useIrSimple();
   // Each column's width can be dragged by its head's right edge, double-click to reset (the owner, 2026-10-18: the table's
   // columns marked one by one, "可调整宽度"); kept in this browser only.
   const [colW, setColW] = useState<Record<string, number>>(() => { try { return JSON.parse(localStorage.getItem("crm-ads-cols") ?? "{}") as Record<string, number>; } catch { return {}; } });
@@ -1264,7 +1269,7 @@ export function DeskAdsTable4a({ v }: { v: AdsBits }) {
   };
   const C = v.apChartV;
   // v4 notes/21 (frame D2a): the figure strip, the chart folded under it, then By ad.
-  if (C && v.apStrip) return <DeskAdsD2a v={v} C={C} S={v.apStrip} />;
+  if (C && v.apStrip) return ir ? <IrDeskAds v={v} C={C} S={v.apStrip} /> : <DeskAdsD2a v={v} C={C} S={v.apStrip} />;
   // The ad's column stays put while the figures scroll sideways under it (the owner, 2026-10-29: "往右拉动时，广告名称栏位是
   // freeze 的"): sticky at the scroller's left, over the row's own padding, on the row's colour.
   const pin = (bg: string): CSSProperties => ({ position: "sticky", left: 0, zIndex: 1, marginLeft: "-12px", paddingLeft: "12px", alignSelf: "stretch", alignItems: "center", background: bg, boxShadow: "8px 0 8px -8px rgba(42,22,12,.18)" });
@@ -1282,7 +1287,7 @@ export function DeskAdsTable4a({ v }: { v: AdsBits }) {
       {A.rows.map((r, i) => (
         <div key={i} {...rowPress(r.open)} style={{ display: "grid", gridTemplateColumns: grid, gap: "14px", alignItems: "center", height: "44px", padding: "0 12px", boxSizing: "border-box", borderBottom: "1px solid var(--crm-rule-soft)",
           font: "400 14px Inter, sans-serif", fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)", cursor: r.open ? "pointer" : undefined }} className="crm4a-row">
-          <span style={{ ...pin("#fff"), display: "flex", gap: "10px", minWidth: 0 }}>
+          <span style={{ ...pin("var(--crm-card)"), display: "flex", gap: "10px", minWidth: 0 }}>
             <span style={{ display: "flex", color: r.ch === "whatsapp" ? "var(--crm-whatsapp)" : "var(--crm-messenger)" }}><Ic name={r.ch === "whatsapp" ? "phone" : "message-circle"} size={15} /></span>
             <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
               <AdName r={r} />
@@ -1296,7 +1301,7 @@ export function DeskAdsTable4a({ v }: { v: AdsBits }) {
       ))}
       <div style={{ display: "grid", gridTemplateColumns: grid, gap: "14px", alignItems: "center", minHeight: "44px", padding: "0 12px", borderTop: "1px solid var(--crm-ink)", marginTop: "-1px",
         font: "500 14px Inter, sans-serif", fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}>
-        <span style={{ ...pin("#fff"), display: "flex" }}>{A.total.label}</span>
+        <span style={{ ...pin("var(--crm-card)"), display: "flex" }}>{A.total.label}</span>
         {A.total.cells.map((c, j) => <Cell key={j} c={c} id={A.cols[j].id} total />)}
         <span />
       </div>
@@ -1316,10 +1321,10 @@ export function DeskAdsTable4a({ v }: { v: AdsBits }) {
 }
 
 /** D2a's table columns: Ad takes the rest, each figure its frame width (Leads 70 · Appts 70 · Appt rate 84 · Show-up 80 · Won 60 · Won rate 84 · Spend 96 · Per lead 90). */
-const D2A_W: Record<string, number> = { leads: 70, appt: 70, apptrate: 84, showrate: 80, won: 60, winrate: 84, spend: 96, cpl: 90 };
+export const D2A_W: Record<string, number> = { leads: 70, appt: 70, apptrate: 84, showrate: 80, won: 60, winrate: 84, spend: 96, cpl: 90 };
 /** A zero, 0%, an empty or "—" figure is faint (D2a: "zeros and — in grey so the real numbers stand out"). */
 export const adsFaint = (x: string) => !x || x === "—" || /^0(\.0+)?%?$/.test(x.trim());
-const adsShown = (c: AdsCell, id: string) => tidyCell(c.v, id);
+export const adsShown = (c: AdsCell, id: string) => tidyCell(c.v, id);
 
 /**
  * A figure's hover card (Ads Performance's figure strip, 2026-11-12; Insight › Overview's tiles too, 2026-11-17): the first
@@ -1331,7 +1336,7 @@ export function DeskFigureTip({ sub, title, at = "18px", last = false }: { sub: 
   const where: CSSProperties = { top: `calc(100% + ${at})`, ...(last ? { right: 0 } : { left: 0 }) };
   return (
     <span data-ads-figure-sub="" role="tooltip" style={{ position: "absolute", ...where, zIndex: 20, display: "flex", flexDirection: "column", gap: "2px",
-      padding: "10px 12px", borderRadius: "10px", background: "#fff", boxShadow: "0 8px 24px rgba(42,22,12,.18)", font: "500 11px/1.4 Inter, sans-serif", color: "var(--crm-muted)", whiteSpace: "nowrap", pointerEvents: "none" }}>
+      padding: "10px 12px", borderRadius: "10px", background: "var(--crm-card)", boxShadow: "0 8px 24px rgba(42,22,12,.18)", font: "500 11px/1.4 Inter, sans-serif", color: "var(--crm-muted)", whiteSpace: "nowrap", pointerEvents: "none" }}>
       {sub.map((s, j) => <span key={j} style={{ color: j ? undefined : "var(--crm-ink)", fontWeight: j ? 500 : 600 }}>{s}</span>)}
       {title && <span style={{ marginTop: "6px", paddingTop: "6px", borderTop: "1px solid var(--crm-rule-soft)", display: "flex", flexDirection: "column", gap: "2px", color: "var(--crm-faint)" }}>
         {title.split("\n").filter(Boolean).map((s, j) => <span key={j}>{s}</span>)}
@@ -1405,7 +1410,7 @@ function DeskAdsD2a({ v, C, S }: { v: AdsBits; C: NonNullable<AdsBits["apChartV"
       {(() => { const f = S.items.find(x => x.fee)?.fee; return f ? <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "-10px" }}><FeeEdit value={f.value} save={f.save} size={12.5} /></div> : null; })()}
       <DeskAdsStrip S={S} />
       {S.open && <DeskAdsChart v={C} head={false} />}
-      <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+      <div data-ir-card="pad" style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: "8px", paddingBottom: "10px" }}>
           <span style={{ font: `500 18px ${TIGHT}`, color: "var(--crm-ink)" }}>By ad</span>
           <span style={{ font: "400 14px Inter, sans-serif", color: "var(--crm-faint)" }}>{C.adsN}</span>
@@ -1455,8 +1460,8 @@ function DeskAdsD2a({ v, C, S }: { v: AdsBits; C: NonNullable<AdsBits["apChartV"
 }
 
 /** Frame 05's pager: "1–5 of 10 ads · Show [5 ▾] per page", the pages on the right (the one on in ink). */
-function AdsPager4a({ p }: { p: NonNullable<AdsBits["apPager"]> }) {
-  const sq = (on: boolean): CSSProperties => ({ ...BTN, width: "28px", height: "28px", borderRadius: "6px", display: "grid", placeItems: "center", font: `500 12px ${TIGHT}`, background: on ? "var(--crm-ink)" : "transparent", color: on ? "#fff" : "var(--crm-ink-soft)", textAlign: "center" });
+export function AdsPager4a({ p }: { p: NonNullable<AdsBits["apPager"]> }) {
+  const sq = (on: boolean): CSSProperties => ({ ...BTN, width: "28px", height: "28px", borderRadius: "6px", display: "grid", placeItems: "center", font: `500 12px ${TIGHT}`, background: on ? "var(--crm-ink)" : "transparent", color: on ? "var(--crm-on)" : "var(--crm-ink-soft)", textAlign: "center" });
   return (
     <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "14px", padding: "8px 4px 0", font: "400 13px Inter, sans-serif", color: "var(--crm-muted)" }}>
       <span style={{ fontVariantNumeric: "tabular-nums" }}>{p.range}</span>
@@ -1492,7 +1497,7 @@ export function DeskAdList4a({ v }: { v: AdListBits }) {
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "10px 14px", paddingBottom: "16px" }}>
         {L.brands && (
           <div role="group" aria-label="Brand" style={{ alignSelf: "center", height: "30px", padding: "3px", boxSizing: "border-box", borderRadius: "8px", background: "var(--crm-field)", display: "flex", gap: "2px", font: "500 12px Inter, sans-serif" }}>
-            {L.brands.map(o => <button key={o.label} type="button" onClick={o.pick} aria-pressed={o.on} style={{ ...BTN, padding: "0 10px", borderRadius: "6px", whiteSpace: "nowrap", background: o.on ? "#fff" : "transparent", boxShadow: o.on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: o.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{o.label}</button>)}
+            {L.brands.map(o => <button key={o.label} type="button" onClick={o.pick} aria-pressed={o.on} style={{ ...BTN, padding: "0 10px", borderRadius: "6px", whiteSpace: "nowrap", background: o.on ? "var(--crm-card)" : "transparent", boxShadow: o.on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: o.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{o.label}</button>)}
           </div>
         )}
         <div style={{ font: "500 13px Inter, sans-serif", color: "var(--crm-ink)", whiteSpace: "nowrap", alignSelf: "center" }}>{L.summary}{L.unsetN > 0 && <span style={{ color: "var(--crm-oxblood)" }}> · {L.unsetN} not set up</span>}</div>
@@ -1501,7 +1506,7 @@ export function DeskAdList4a({ v }: { v: AdListBits }) {
             <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: v.stCur.color }} />{v.stCur.label}<Ic name="chevron-down" size={11} /></button>
           {v.stOpen && (<>
             <div onClick={v.toggleSt} style={{ position: "fixed", inset: "-2000px", zIndex: 7 }} />
-            <div style={{ position: "absolute", top: "22px", left: 0, zIndex: 8, width: "260px", padding: "6px", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
+            <div style={{ position: "absolute", top: "22px", left: 0, zIndex: 8, width: "260px", padding: "6px", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
               {v.stOpts.map(o => <button key={o.label} type="button" onClick={o.pick} style={{ ...BTN, display: "flex", alignItems: "center", gap: "10px", minHeight: "36px", padding: "4px 8px", borderRadius: "7px", color: "var(--crm-ink)" }} className="crm4a-row">
                 <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: o.color }} />
                 <span style={{ flex: 1, display: "flex", flexDirection: "column" }}><span style={{ font: "500 13px Inter, sans-serif" }}>{o.label}</span>{o.hint && <span style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-muted)" }}>{o.hint}</span>}</span>
@@ -1584,7 +1589,7 @@ function SplitSlider({ pct, color, thumb, onChange, label }: { pct: number; colo
       <span style={{ flex: 1, height: "4px", borderRadius: "2px", background: "var(--crm-track-2)", position: "relative" }}>
         <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${p}%`, borderRadius: "2px", background: color }} />
       </span>
-      <span style={{ position: "absolute", left: `calc(${p}% - ${(thumb * p) / 100}px)`, width: `${thumb}px`, height: `${thumb}px`, borderRadius: "50%", background: "#fff", border: `2px solid ${color}`, boxSizing: "border-box", boxShadow: "0 1px 3px rgba(42,22,12,.2)", pointerEvents: "none" }} />
+      <span style={{ position: "absolute", left: `calc(${p}% - ${(thumb * p) / 100}px)`, width: `${thumb}px`, height: `${thumb}px`, borderRadius: "50%", background: "var(--crm-card)", border: `2px solid ${color}`, boxSizing: "border-box", boxShadow: "0 1px 3px rgba(42,22,12,.2)", pointerEvents: "none" }} />
       <input type="range" min="0" max="100" step="0.5" value={p} onChange={onChange} aria-label={label} style={{ position: "absolute", inset: "-6px 0", width: "100%", margin: 0, opacity: 0, cursor: "pointer" }} />
     </div>
   );
@@ -1594,7 +1599,7 @@ function SplitSlider({ pct, color, thumb, onChange, label }: { pct: number; colo
 function SplitBox({ value, unit, onChange, small, label }: { value: string; unit: string; onChange: (e: { target: { value: string } }) => void; small?: boolean; label: string }) {
   return (
     <label style={{ marginLeft: small ? 0 : "auto", flex: "none", width: "84px", height: small ? "26px" : "34px", padding: "0 10px", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "3px",
-      boxSizing: "border-box", border: "1px solid var(--crm-line)", background: "#fff", font: `500 ${small ? 13 : 14}px ${TIGHT}`, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}>
+      boxSizing: "border-box", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: `500 ${small ? 13 : 14}px ${TIGHT}`, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}>
       <input type="text" inputMode={unit === "%" ? "decimal" : "numeric"} value={value} onChange={onChange} aria-label={label}
         style={{ width: "100%", minWidth: 0, border: 0, outline: "none", padding: 0, background: "transparent", font: "inherit", color: "inherit", textAlign: "right" }} />
       <span style={{ color: "var(--crm-faint)", fontSize: small ? "11px" : "12px" }}>{unit}</span>
@@ -1622,7 +1627,7 @@ export function DeskSplit4a({ v }: { v: SplitBits }) {
       </div>
       <div style={{ display: "flex", padding: "3px", borderRadius: "8px", background: "var(--crm-field)" }}>
         {v.adModes.map(o => <button key={o.label} type="button" onClick={o.pick} aria-pressed={o.on} style={{ ...BTN, flex: 1, height: "32px", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center",
-          font: "500 13px Inter, sans-serif", color: o.on ? "var(--crm-ink)" : "var(--crm-muted)", background: o.on ? "#fff" : "transparent", boxShadow: o.on ? "0 1px 3px rgba(42,22,12,.12)" : "none" }}>{o.label}</button>)}
+          font: "500 13px Inter, sans-serif", color: o.on ? "var(--crm-ink)" : "var(--crm-muted)", background: o.on ? "var(--crm-card)" : "transparent", boxShadow: o.on ? "0 1px 3px rgba(42,22,12,.12)" : "none" }}>{o.label}</button>)}
       </div>
       {!S && (
         <div style={{ display: "flex", flexDirection: "column" }}>
@@ -1661,7 +1666,7 @@ export function DeskSplit4a({ v }: { v: SplitBits }) {
                     {r.modes.map(o => <button key={o.label} type="button" onClick={o.pick} aria-pressed={o.on} style={{ ...BTN, paddingBottom: "3px", font: "inherit",
                       borderBottom: `2px solid ${o.on ? "var(--crm-rust)" : "transparent"}`, color: o.on ? "var(--crm-ink)" : "var(--crm-faint)" }}>{o.label}</button>)}
                     {/* Results first, as the phone; the icon opens each person's box and slider (the phone's Adjust split). */}
-                    {(r.isPct || r.isMax) && <button type="button" onClick={() => setAdj(a => ({ ...a, [r.id]: !a[r.id] }))} aria-pressed={!!adj[r.id]} aria-label="Adjust split" title="Adjust split" style={{ ...BTN, marginLeft: "auto", width: "28px", height: "28px", borderRadius: "50%", display: "grid", placeItems: "center", border: "1px solid var(--crm-line)", background: adj[r.id] ? "var(--crm-ink)" : "#fff", color: adj[r.id] ? "#fff" : "var(--crm-ink)" }}><Ic name="sliders-horizontal" size={13} /></button>}
+                    {(r.isPct || r.isMax) && <button type="button" onClick={() => setAdj(a => ({ ...a, [r.id]: !a[r.id] }))} aria-pressed={!!adj[r.id]} aria-label="Adjust split" title="Adjust split" style={{ ...BTN, marginLeft: "auto", width: "28px", height: "28px", borderRadius: "50%", display: "grid", placeItems: "center", border: "1px solid var(--crm-line)", background: adj[r.id] ? "var(--crm-ink)" : "var(--crm-card)", color: adj[r.id] ? "var(--crm-on)" : "var(--crm-ink)" }}><Ic name="sliders-horizontal" size={13} /></button>}
                   </div>
                   {!adj[r.id] && r.members.map(m => (
                     <div key={m.id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 90px 56px", alignItems: "center", gap: "10px", font: "400 13px Inter, sans-serif", color: m.locked ? "var(--crm-faint)" : "var(--crm-ink)" }}>
@@ -1701,7 +1706,7 @@ export function DeskSplit4a({ v }: { v: SplitBits }) {
 
 /** A typed hour ("10:00"): kept as typed while the box has focus, applied on blur or Enter when it reads as a whole hour. */
 const hourOf = (s: string) => { const m = s.trim().match(/^(\d{1,2})(?::(\d{2}))?$/); if (!m) return null; const h = Number(m[1]); return h >= 0 && h <= 24 && (!m[2] || m[2] === "00") ? h : null; };
-const HOUR_BOX: CSSProperties = { flex: "1 1 0%", minWidth: 0, height: "32px", padding: "0 10px", borderRadius: "6px", boxSizing: "border-box", border: "1px solid var(--crm-line)", background: "#fff",
+const HOUR_BOX: CSSProperties = { flex: "1 1 0%", minWidth: 0, height: "32px", padding: "0 10px", borderRadius: "6px", boxSizing: "border-box", border: "1px solid var(--crm-line)", background: "var(--crm-card)",
   font: `500 13px ${TIGHT}`, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)", outline: "none" };
 function HourBox({ value, onDone, label }: { value: string; onDone: (h: number) => void; label: string }) {
   const [txt, setTxt] = useState<string | null>(null);
@@ -1718,7 +1723,7 @@ function AllDaysHours({ f, t, apply }: { f: string; t: string; apply: (f: number
       <span style={{ color: "var(--crm-faint)" }}>–</span>
       <input value={b ?? t} onChange={e => setB(e.target.value)} aria-label="All days to" inputMode="numeric" style={HOUR_BOX} />
       <button type="button" disabled={!ok} onClick={() => { if (ok) { apply(fa!, tb!); setA(null); setB(null); } }} style={{ ...BTN, flex: "none", height: "32px", padding: "0 12px", borderRadius: "6px", display: "flex", alignItems: "center",
-        background: ok ? "var(--crm-rust)" : "var(--crm-line)", color: "#fff", font: "500 12px Inter, sans-serif", whiteSpace: "nowrap" }} className={ok ? "crm4a-primary" : undefined}>Apply to all</button>
+        background: ok ? "var(--crm-rust)" : "var(--crm-line)", color: "var(--crm-on)", font: "500 12px Inter, sans-serif", whiteSpace: "nowrap" }} className={ok ? "crm4a-primary" : undefined}>Apply to all</button>
     </div>
   );
 }
@@ -1727,7 +1732,7 @@ function DayHours({ d }: { d: { l: string; open: boolean; f: string; t: string; 
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
       <button type="button" role="switch" aria-checked={d.open} aria-label={`${d.l} open`} onClick={d.toggle} style={{ ...BTN, flex: "none", width: "32px", height: "18px", borderRadius: "9px", position: "relative", background: d.open ? "var(--crm-rust)" : "var(--crm-line)", transition: "background .16s" }}>
-        <span style={{ position: "absolute", top: "2px", left: d.open ? "16px" : "2px", width: "14px", height: "14px", borderRadius: "50%", background: "#fff", transition: "left .16s" }} />
+        <span style={{ position: "absolute", top: "2px", left: d.open ? "16px" : "2px", width: "14px", height: "14px", borderRadius: "50%", background: "var(--crm-card)", transition: "left .16s" }} />
       </button>
       <span style={{ flex: "none", width: "34px", font: "500 13px Inter, sans-serif", color: d.open ? "var(--crm-ink)" : "var(--crm-faint)" }}>{d.l}</span>
       {d.open ? (<>
@@ -1747,11 +1752,11 @@ function DeleteRoom({ name, del }: { name: string; del: () => void }) {
       <button type="button" onClick={() => setAsk(a => !a)} title="Delete showroom" aria-label="Delete showroom" aria-expanded={ask} style={{ ...BTN, width: "36px", height: "36px", borderRadius: "50%", display: "grid", placeItems: "center", border: "1px solid var(--crm-line)", color: "var(--crm-oxblood)" }} className="crm4a-outline"><Ic name="trash-2" size={15} /></button>
       {ask && (<>
         <span onClick={() => setAsk(false)} style={{ position: "fixed", inset: 0, zIndex: 7 }} />
-        <span role="dialog" aria-label="Delete showroom" style={{ position: "absolute", top: "42px", right: 0, zIndex: 8, width: "260px", padding: "12px", borderRadius: "10px", background: "#fff", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "10px", font: "400 12px Inter, sans-serif", color: "var(--crm-ink-soft)" }}>
+        <span role="dialog" aria-label="Delete showroom" style={{ position: "absolute", top: "42px", right: 0, zIndex: 8, width: "260px", padding: "12px", borderRadius: "10px", background: "var(--crm-card)", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "10px", font: "400 12px Inter, sans-serif", color: "var(--crm-ink-soft)" }}>
           <span>Delete {name || "this showroom"}? Past visits keep its name.</span>
           <span style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
             <button type="button" onClick={() => setAsk(false)} style={{ ...BTN, height: "30px", padding: "0 12px", borderRadius: "6px", border: "1px solid var(--crm-line)", font: "500 12px Inter, sans-serif", color: "var(--crm-ink)" }}>Cancel</button>
-            <button type="button" onClick={() => { setAsk(false); del(); }} style={{ ...BTN, height: "30px", padding: "0 12px", borderRadius: "6px", background: "var(--crm-oxblood)", color: "#fff", font: "500 12px Inter, sans-serif" }}>Delete</button>
+            <button type="button" onClick={() => { setAsk(false); del(); }} style={{ ...BTN, height: "30px", padding: "0 12px", borderRadius: "6px", background: "var(--crm-oxblood)", color: "var(--crm-on)", font: "500 12px Inter, sans-serif" }}>Delete</button>
           </span>
         </span>
       </>)}
@@ -1769,13 +1774,13 @@ function RemarksBox({ value, set }: { value: string; set: (e: { target: { value:
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(w.start, w.end); });
   };
   return (
-    <div style={{ display: "flex", flexDirection: "column", borderRadius: "8px", border: "1px solid var(--crm-line)", background: "#fff", overflow: "hidden" }}>
+    <div style={{ display: "flex", flexDirection: "column", borderRadius: "8px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", overflow: "hidden" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "6px", padding: "4px 6px", borderBottom: "1px solid var(--crm-rule-soft)" }}>
         <button type="button" onMouseDown={e => e.preventDefault()} onClick={bold} title="Bold the words picked" aria-label="Bold" style={{ ...BTN, width: "26px", height: "24px", borderRadius: "5px", display: "grid", placeItems: "center", font: "700 13px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-row">B</button>
         <span style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-faint)" }}>Pick words, then B</span>
       </div>
       <textarea ref={ref} value={value} onChange={set} aria-label="Remarks" placeholder="Parking, which lift, what to show first…" rows={3} style={{ minHeight: "72px", padding: "10px 12px", border: 0, boxSizing: "border-box",
-        font: "400 13px/1.5 Inter, sans-serif", color: "var(--crm-ink-soft)", resize: "vertical", outline: "none", background: "#fff" }} />
+        font: "400 13px/1.5 Inter, sans-serif", color: "var(--crm-ink-soft)", resize: "vertical", outline: "none", background: "var(--crm-card)" }} />
       {/\*\*[^*\n]+?\*\*/.test(value) && <div style={{ padding: "8px 12px", borderTop: "1px solid var(--crm-rule-soft)", font: "400 12.5px/1.5 Inter, sans-serif", color: "var(--crm-ink)", whiteSpace: "pre-wrap", overflowWrap: "anywhere", background: "var(--crm-sel)" }}>{boldRuns(value)}</div>}
     </div>
   );
@@ -1804,7 +1809,7 @@ interface RoomsBits {
   srE: { manual: boolean; linkFields: { ch: string; ph: string; v: string; set: (e: { target: { value: string } }) => void }[]; photo: string; noPhoto: boolean };
   srSetPhoto: (e: { target: { files: FileList | null } }) => void; srRemovePhoto: () => void;
 }
-const FIELD: CSSProperties = { height: "32px", padding: "0 8px", boxSizing: "border-box", border: "1px solid var(--crm-line)", borderRadius: "6px", font: "400 12px Inter, sans-serif", color: "var(--crm-ink)", background: "#fff" };
+const FIELD: CSSProperties = { height: "32px", padding: "0 8px", boxSizing: "border-box", border: "1px solid var(--crm-line)", borderRadius: "6px", font: "400 12px Inter, sans-serif", color: "var(--crm-ink)", background: "var(--crm-card)" };
 
 /** Frame 07 · Showrooms: one at a time — its name and address typed in place, the map links, visits per slot, closures — and the weekly slots, 24 × 7. */
 export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
@@ -1820,7 +1825,7 @@ export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
   if (!S.has) return (
     <div style={{ padding: "60px 0", display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
       <div style={{ font: "500 15px Inter, sans-serif", color: "var(--crm-ink)" }}>No showroom yet</div>
-      <button type="button" onClick={S.add} style={{ ...BTN, height: "36px", padding: "0 16px", borderRadius: "7px", background: "var(--crm-rust)", color: "#fff", font: "500 13px Inter, sans-serif" }} className="crm4a-primary">Add a showroom</button>
+      <button type="button" onClick={S.add} style={{ ...BTN, height: "36px", padding: "0 16px", borderRadius: "7px", background: "var(--crm-rust)", color: "var(--crm-on)", font: "500 13px Inter, sans-serif" }} className="crm4a-primary">Add a showroom</button>
     </div>
   );
   return (
@@ -1838,7 +1843,7 @@ export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
               <button type="button" onClick={S.move.later} disabled={S.move.laterOff} title="Move later" aria-label="Move later" style={{ ...BTN, width: "24px", height: "24px", borderRadius: "6px", display: "grid", placeItems: "center", color: S.move.laterOff ? "var(--crm-faint-2)" : "var(--crm-ink)" }}><Ic name="arrow-right" size={13} /></button>
             </span>
           )}
-          <button type="button" onClick={S.add} title="Add showroom" aria-label="Add showroom" style={{ ...BTN, marginLeft: "auto", width: "36px", height: "36px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff" }} className="crm4a-primary"><Ic name="plus" size={16} /></button>
+          <button type="button" onClick={S.add} title="Add showroom" aria-label="Add showroom" style={{ ...BTN, marginLeft: "auto", width: "36px", height: "36px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "var(--crm-on)" }} className="crm4a-primary"><Ic name="plus" size={16} /></button>
           {S.canDelete && <DeleteRoom name={S.name} del={S.del} />}
         </div>
         {S.draft && (
@@ -1873,10 +1878,10 @@ export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
         </div>
         {more && (
           <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "12px", padding: "12px", borderRadius: "10px", background: "var(--crm-field)" }}>
-            <div style={{ display: "flex", gap: "6px" }}>{v.srLinkModes.map(m => <button key={m.label} type="button" onClick={() => { if (!S.dirty) S.setName({ target: { value: S.name } }); m.pick(); }} style={{ ...BTN, height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 12px Inter, sans-serif", background: m.fg === "var(--crm-ink)" ? "#fff" : "transparent", color: m.fg }}>{m.label}</button>)}</div>
+            <div style={{ display: "flex", gap: "6px" }}>{v.srLinkModes.map(m => <button key={m.label} type="button" onClick={() => { if (!S.dirty) S.setName({ target: { value: S.name } }); m.pick(); }} style={{ ...BTN, height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 12px Inter, sans-serif", background: m.fg === "var(--crm-ink)" ? "var(--crm-on)" : "transparent", color: m.fg }}>{m.label}</button>)}</div>
             {S.dirty && v.srE.manual && v.srE.linkFields.map(f => <input key={f.ch} value={f.v} onChange={f.set} placeholder={f.ph} aria-label={f.ch === "G" ? "Google Maps link" : "Waze link"} style={{ ...FIELD, width: "100%" }} />)}
             {S.dirty && (v.srE.noPhoto
-              ? <label style={{ ...BTN, alignSelf: "flex-start", height: "30px", padding: "0 12px", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", font: "500 12px Inter, sans-serif", border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)" }}>
+              ? <label style={{ ...BTN, alignSelf: "flex-start", height: "30px", padding: "0 12px", borderRadius: "6px", display: "flex", alignItems: "center", gap: "6px", font: "500 12px Inter, sans-serif", border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-ink)" }}>
                   <Ic name="image" size={13} />Add a photo<input type="file" accept="image/*" onChange={v.srSetPhoto} style={{ display: "none" }} /></label>
               : <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={v.srE.photo} alt="" style={{ width: "56px", height: "40px", objectFit: "cover", borderRadius: "6px" }} />
                   <button type="button" onClick={v.srRemovePhoto} style={{ ...BTN, font: "500 12px Inter, sans-serif", color: "var(--crm-oxblood)" }}>Remove photo</button></div>)}
@@ -1902,7 +1907,7 @@ export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
               <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{S.hide.sub}</span>
             </div>
             <button type="button" role="switch" aria-checked={S.hide.on} aria-label="Hide from sales" onClick={S.hide.toggle} style={{ ...BTN, marginLeft: "auto", width: "40px", height: "22px", borderRadius: "11px", position: "relative", flex: "none", background: S.hide.on ? "var(--crm-rust)" : "var(--crm-line)", transition: "background 150ms" }}>
-              <span style={{ position: "absolute", top: "3px", left: S.hide.on ? "21px" : "3px", width: "16px", height: "16px", borderRadius: "50%", background: "#fff", transition: "left 150ms" }} />
+              <span style={{ position: "absolute", top: "3px", left: S.hide.on ? "21px" : "3px", width: "16px", height: "16px", borderRadius: "50%", background: "var(--crm-card)", transition: "left 150ms" }} />
             </button>
           </div>
         </>)}
@@ -1914,7 +1919,7 @@ export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
               <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>Sales photo the key collected and returned in the app</span>
             </div>
             <button type="button" role="switch" aria-checked={S.keys.on} aria-label="Key handover" onClick={S.keys.toggle} style={{ ...BTN, marginLeft: "auto", width: "40px", height: "22px", borderRadius: "11px", position: "relative", flex: "none", background: S.keys.on ? "var(--crm-rust)" : "var(--crm-line)", transition: "background 150ms" }}>
-              <span style={{ position: "absolute", top: "3px", left: S.keys.on ? "21px" : "3px", width: "16px", height: "16px", borderRadius: "50%", background: "#fff", transition: "left 150ms" }} />
+              <span style={{ position: "absolute", top: "3px", left: S.keys.on ? "21px" : "3px", width: "16px", height: "16px", borderRadius: "50%", background: "var(--crm-card)", transition: "left 150ms" }} />
             </button>
           </div>
         </>)}
@@ -1928,7 +1933,7 @@ export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
             <div style={{ display: "flex", gap: "8px", alignItems: "center", font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>
               <input type="date" value={v.srBlk.from} onChange={v.srBlkFrom} aria-label="From" style={{ ...FIELD, flex: 1 }} />–<input type="date" value={v.srBlk.to} onChange={v.srBlkTo} aria-label="To" style={{ ...FIELD, flex: 1 }} />
             </div>
-            <div style={{ display: "flex", gap: "6px" }}>{v.srTimeModes.map(m => <button key={m.label} type="button" onClick={m.pick} style={{ ...BTN, height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 12px Inter, sans-serif", background: m.fg === "var(--crm-ink)" ? "#fff" : "transparent", color: m.fg }}>{m.label}</button>)}</div>
+            <div style={{ display: "flex", gap: "6px" }}>{v.srTimeModes.map(m => <button key={m.label} type="button" onClick={m.pick} style={{ ...BTN, height: "28px", padding: "0 10px", borderRadius: "6px", font: "500 12px Inter, sans-serif", background: m.fg === "var(--crm-ink)" ? "var(--crm-on)" : "transparent", color: m.fg }}>{m.label}</button>)}</div>
             {v.srPickTime && v.srRanges.map((r, i) => (
               <div key={i} style={{ display: "flex", gap: "6px", alignItems: "center" }}>
                 <select value={r.f} onChange={r.setF} aria-label="From time" style={{ ...FIELD, flex: 1 }}>{r.fromHours.map(h => <option key={h.v}>{h.v}</option>)}</select>–
@@ -1939,7 +1944,7 @@ export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
             {v.srPickTime && <button type="button" onClick={v.srAddRange} style={{ ...BTN, alignSelf: "flex-start", font: "500 12px Inter, sans-serif", color: "var(--crm-rust)" }}>+ Add a time</button>}
             <input value={v.srBlk.reason} onChange={v.srBlkReason} placeholder="Reason (optional)" style={{ ...FIELD, width: "100%" }} />
             <button type="button" onClick={v.srDtAdd} disabled={v.srDtNoAdd} style={{ ...BTN, alignSelf: "flex-start", height: "30px", padding: "0 14px", borderRadius: "6px", font: "500 12px Inter, sans-serif",
-              background: v.srDtNoAdd ? "var(--crm-line)" : "var(--crm-rust)", color: "#fff" }}>Add closure</button>
+              background: v.srDtNoAdd ? "var(--crm-line)" : "var(--crm-rust)", color: "var(--crm-on)" }}>Add closure</button>
             <div style={{ display: "flex", flexDirection: "column", gap: "6px", paddingTop: "4px", borderTop: "1px solid var(--crm-line)" }}>
               <span style={{ font: "500 10px Inter, sans-serif", letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--crm-faint)" }}>Closed every week on</span>
               <div style={{ display: "flex", gap: "4px" }}>{v.srBlkDays.map(dd => <button key={dd.l} type="button" onClick={dd.toggle} style={{ ...BTN, flex: 1, height: "28px", borderRadius: "6px", textAlign: "center", font: "500 11px Inter, sans-serif", background: dd.bg, color: dd.fg, border: "1px solid var(--crm-line)" }}>{dd.l}</button>)}</div>
@@ -2032,7 +2037,7 @@ function ChannelRow({ r, wa }: { r: ChRow; wa: boolean }) {
                 title={w.can ? (w.on ? `${w.label} come into the CRM — turn off` : `${w.label} are kept out of the CRM — turn on`) : "Only CRM · Manage can change this"}
                 style={{ ...BTN, display: "inline-flex", alignItems: "center", gap: "6px", font: "500 11.5px Inter, sans-serif", color: w.on ? "var(--crm-ink)" : "var(--crm-muted)", cursor: w.can ? "pointer" : "default" }}>
                 <span style={{ position: "relative", width: "26px", height: "15px", borderRadius: "8px", flex: "none", background: w.on ? "var(--crm-brown)" : "var(--crm-rule)", transition: "background .15s" }}>
-                  <span style={{ position: "absolute", top: "2px", left: w.on ? "13px" : "2px", width: "11px", height: "11px", borderRadius: "50%", background: "#fff", transition: "left .15s" }} />
+                  <span style={{ position: "absolute", top: "2px", left: w.on ? "13px" : "2px", width: "11px", height: "11px", borderRadius: "50%", background: "var(--crm-card)", transition: "left .15s" }} />
                 </span>
                 {w.label}
               </button>
@@ -2044,7 +2049,7 @@ function ChannelRow({ r, wa }: { r: ChRow; wa: boolean }) {
         <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: r.linked ? "var(--crm-brown)" : "var(--crm-faint-2)" }} />{r.linked ? "Connected" : "Not linked"}
       </span>
       <button type="button" onClick={r.act} style={{ ...BTN, height: "28px", padding: "0 12px", borderRadius: "6px", font: "500 12px Inter, sans-serif", whiteSpace: "nowrap",
-        ...(r.linked ? { border: "1px solid var(--crm-line)", color: "var(--crm-ink)" } : { background: "var(--crm-rust)", color: "#fff" }) }} className={r.linked ? "crm4a-outline" : "crm4a-primary"}>{r.actLabel}</button>
+        ...(r.linked ? { border: "1px solid var(--crm-line)", color: "var(--crm-ink)" } : { background: "var(--crm-rust)", color: "var(--crm-on)" }) }} className={r.linked ? "crm4a-outline" : "crm4a-primary"}>{r.actLabel}</button>
     </div>
   );
 }
@@ -2066,12 +2071,12 @@ export function DeskChannels4a({ v }: { v: ChannelsBits }) {
         {C4.cards.map(c => (
           <Card key={c.number} head={
             <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "14px 18px", background: "var(--crm-cream)" }}>
-              <span style={{ width: "36px", height: "36px", flex: "none", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-ink)", color: "#fff" }}><Ic name="phone" size={16} /></span>
+              <span style={{ width: "36px", height: "36px", flex: "none", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-ink)", color: "var(--crm-on)" }}><Ic name="phone" size={16} /></span>
               <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "1px" }}>
                 <span style={{ font: `500 18px ${TIGHT}`, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}>{c.number}</span>
                 <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{c.label} · {c.route}</span>
               </span>
-              <button type="button" onClick={c.edit} style={{ ...BTN, height: "30px", padding: "0 12px", borderRadius: "6px", font: "500 12px Inter, sans-serif", border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)" }} className="crm4a-outline">Edit</button>
+              <button type="button" onClick={c.edit} style={{ ...BTN, height: "30px", padding: "0 12px", borderRadius: "6px", font: "500 12px Inter, sans-serif", border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-ink)" }} className="crm4a-outline">Edit</button>
             </div>}>
             <ChannelRow r={c.wa} wa />
             <ChannelRow r={c.page} wa={false} />
@@ -2079,7 +2084,7 @@ export function DeskChannels4a({ v }: { v: ChannelsBits }) {
         ))}
         {C4.loose.length > 0 && (
           <Card head={<div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "14px 18px", background: "var(--crm-cream)" }}>
-            <span style={{ width: "36px", height: "36px", flex: "none", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-faint-2)", color: "#fff" }}><Ic name="message-circle" size={16} /></span>
+            <span style={{ width: "36px", height: "36px", flex: "none", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-faint-2)", color: "var(--crm-on)" }}><Ic name="message-circle" size={16} /></span>
             <span style={{ display: "flex", flexDirection: "column" }}><span style={{ font: `500 18px ${TIGHT}`, color: "var(--crm-ink)" }}>No number</span>
               <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>Pages whose listed phone is none of these numbers</span></span></div>}>
             {C4.loose.map(p => <ChannelRow key={p.id} r={p} wa={false} />)}
@@ -2157,7 +2162,7 @@ export function DeskSettings4a({ v }: { v: SettingsBits & { upNextAccess?: UpNex
                   ) : hours ? (
                     // v2 frame 10: the hours typed in an 84 px box, the unit inside (as Split's boxes).
                     <label style={{ width: "84px", height: "34px", padding: "0 10px", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "3px", boxSizing: "border-box",
-                      border: `1px solid ${rising ? "var(--crm-line)" : "var(--crm-oxblood)"}`, background: "#fff", font: `500 14px ${TIGHT}`, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}>
+                      border: `1px solid ${rising ? "var(--crm-line)" : "var(--crm-oxblood)"}`, background: "var(--crm-card)", font: `500 14px ${TIGHT}`, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}>
                       {/* Typed freely — emptied, two digits — and settled (1–24) on leaving the box or Enter (the owner, 2026-11-09:
                           "hours 不好输入": an emptied box snapped back and "12" over "2" read 21). */}
                       <input type="text" inputMode="numeric" value={typing?.k === k ? typing.t : String(d[k!] as number)} aria-label={`${r.t} hours`}
@@ -2171,7 +2176,7 @@ export function DeskSettings4a({ v }: { v: SettingsBits & { upNextAccess?: UpNex
                   ) : (
                     <button type="button" role="switch" aria-checked={!!d[k!]} aria-label={r.t} onClick={() => put(k!, !d[k!])}
                       style={{ ...BTN, width: "40px", height: "24px", borderRadius: "12px", position: "relative", background: d[k!] ? "var(--crm-rust)" : "var(--crm-line)", transition: "background .15s" }}>
-                      <span style={{ position: "absolute", top: "3px", left: d[k!] ? "19px" : "3px", width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgba(42,22,12,.25)", transition: "left .15s" }} />
+                      <span style={{ position: "absolute", top: "3px", left: d[k!] ? "19px" : "3px", width: "18px", height: "18px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 2px rgba(42,22,12,.25)", transition: "left .15s" }} />
                     </button>
                   )}
                 </div>
@@ -2182,7 +2187,7 @@ export function DeskSettings4a({ v }: { v: SettingsBits & { upNextAccess?: UpNex
       </div>
       {v.upNextAccess && v.upNextAccess.rows.length > 0 && <DeskUpNextAccess v={v.upNextAccess} />}
       {dirty && (
-        <div style={{ position: "sticky", bottom: 0, display: "flex", alignItems: "center", gap: "10px", padding: "14px 0", background: "#fff", borderTop: "1px solid var(--crm-rule)" }}>
+        <div style={{ position: "sticky", bottom: 0, display: "flex", alignItems: "center", gap: "10px", padding: "14px 0", background: "var(--crm-card)", borderTop: "1px solid var(--crm-rule)" }}>
           <span style={{ flex: 1, font: "400 12px Inter, sans-serif", color: rising ? "var(--crm-muted)" : "var(--crm-oxblood)" }}>
             {!rising ? "Reply soon, Urgent and Overdue must rise, from 1 to 24 hours."
               : !d.autoAssign ? "Auto-assign off: new leads go to nobody and wait in the Team inbox to be sent by hand."
@@ -2190,7 +2195,7 @@ export function DeskSettings4a({ v }: { v: SettingsBits & { upNextAccess?: UpNex
               : "Saved for everyone in the CRM."}
           </span>
           <button type="button" onClick={() => setDraft(null)} style={{ ...BTN, height: "36px", padding: "0 16px", borderRadius: "7px", border: "1px solid var(--crm-line)", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-outline">Cancel</button>
-          <button type="button" onClick={save} disabled={!rising || busy} style={{ ...BTN, height: "36px", padding: "0 18px", borderRadius: "7px", font: "500 13px Inter, sans-serif", color: "#fff", background: rising ? "var(--crm-rust)" : "var(--crm-line)", cursor: rising && !busy ? "pointer" : "default" }} className={rising ? "crm4a-primary" : undefined}>{busy ? "Saving…" : "Save changes"}</button>
+          <button type="button" onClick={save} disabled={!rising || busy} style={{ ...BTN, height: "36px", padding: "0 18px", borderRadius: "7px", font: "500 13px Inter, sans-serif", color: "var(--crm-on)", background: rising ? "var(--crm-rust)" : "var(--crm-line)", cursor: rising && !busy ? "pointer" : "default" }} className={rising ? "crm4a-primary" : undefined}>{busy ? "Saving…" : "Save changes"}</button>
         </div>
       )}
     </div>
@@ -2219,7 +2224,7 @@ function DeskUpNextAccess({ v }: { v: UpNextAccess }) {
             <button type="button" role="switch" aria-checked={r.on} aria-label={`${r.name} may act in Up next`} disabled={busy === r.id}
               onClick={() => { setBusy(r.id); void r.toggle().finally(() => setBusy(null)); }}
               style={{ ...BTN, width: "40px", height: "24px", borderRadius: "12px", position: "relative", background: r.on ? "var(--crm-rust)" : "var(--crm-line)", transition: "background .15s" }}>
-              <span style={{ position: "absolute", top: "3px", left: r.on ? "19px" : "3px", width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgba(42,22,12,.25)", transition: "left .15s" }} />
+              <span style={{ position: "absolute", top: "3px", left: r.on ? "19px" : "3px", width: "18px", height: "18px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 2px rgba(42,22,12,.25)", transition: "left .15s" }} />
             </button>
           )}
         </div>
@@ -2242,12 +2247,12 @@ export function DeskAudit4a({ v }: { v: AuditBits }) {
   const dates = A.picker ? <DateRangePicker value={A.picker.value} onApply={A.picker.apply} onCancel={A.picker.cancel} /> : null;
   const Menu = ({ k, label, opts }: { k: "who" | "area" | "per"; label: string; opts: AuOpt[] }) => (
     <span style={{ position: "relative" }}>
-      <button type="button" onClick={() => A.toggle(k)} style={{ ...BTN, display: "inline-flex", alignItems: "center", gap: "8px", height: "36px", padding: "0 12px", borderRadius: "8px", border: "1px solid var(--crm-line)", background: "#fff", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)", whiteSpace: "nowrap" }} className="crm4a-outline">
+      <button type="button" onClick={() => A.toggle(k)} style={{ ...BTN, display: "inline-flex", alignItems: "center", gap: "8px", height: "36px", padding: "0 12px", borderRadius: "8px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)", whiteSpace: "nowrap" }} className="crm4a-outline">
         {label}<Ic name="chevron-down" size={14} />
       </button>
       {A.open === k && (<>
         <span onClick={A.close} style={{ position: "fixed", inset: 0, zIndex: 7 }} />
-        <span style={{ position: "absolute", top: "40px", left: 0, zIndex: 8, minWidth: "180px", maxHeight: "320px", overflowY: "auto", padding: "4px", background: "#fff", border: "1px solid var(--crm-line)", borderRadius: "10px", boxShadow: "var(--crm-shadow-pop, 0 10px 30px rgba(42,22,12,.14))", display: "flex", flexDirection: "column" }}>
+        <span style={{ position: "absolute", top: "40px", left: 0, zIndex: 8, minWidth: "180px", maxHeight: "320px", overflowY: "auto", padding: "4px", background: "var(--crm-card)", border: "1px solid var(--crm-line)", borderRadius: "10px", boxShadow: "var(--crm-shadow-pop, 0 10px 30px rgba(42,22,12,.14))", display: "flex", flexDirection: "column" }}>
           {opts.map(o => (
             <button key={o.label} type="button" onClick={o.pick} style={{ ...BTN, display: "flex", alignItems: "center", gap: "8px", height: "34px", padding: "0 10px", borderRadius: "6px", font: `${o.on ? 600 : 400} 13px Inter, sans-serif`, color: "var(--crm-ink)", background: o.on ? "var(--crm-cream-nav)" : "transparent", whiteSpace: "nowrap" }} className="crm4a-row">
               <span style={{ flex: 1 }}>{o.label}</span>{o.on && <Ic name="check" size={14} />}
@@ -2286,11 +2291,11 @@ export function DeskAudit4a({ v }: { v: AuditBits }) {
 type FormBits = Pick<ReturnType<typeof import("./vm/formpage").formPageVM>, "cfPages" | "cfSecs" | "cfDirty" | "cfReset" | "cfDevs" | "cfDesk" | "cfDragEnd" | "cfForms" | "cfKinds" | "cfBooking" | "cfBookPv">;
 const Switch = ({ on, act, locked }: { on: boolean; act?: () => void; locked?: boolean }) => (
   <span role="switch" aria-checked={on} onClick={locked ? undefined : act} style={{ position: "relative", width: "30px", height: "18px", flex: "none", borderRadius: "9px", background: on ? "var(--crm-rust)" : "var(--crm-track)", cursor: locked ? "default" : "pointer", opacity: locked ? 0.6 : 1, transition: "background .15s" }}>
-    <span style={{ position: "absolute", top: "2px", left: on ? "14px" : "2px", width: "14px", height: "14px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgba(42,22,12,.25)", transition: "left .15s" }} />
+    <span style={{ position: "absolute", top: "2px", left: on ? "14px" : "2px", width: "14px", height: "14px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 2px rgba(42,22,12,.25)", transition: "left .15s" }} />
   </span>
 );
 const CHIP: CSSProperties = { flex: "none", maxWidth: "88px", boxSizing: "border-box", padding: "3px 8px", borderRadius: "4px", background: "var(--crm-field)", font: "500 11px Inter, sans-serif", color: "var(--crm-ink-soft)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
-const CF_FIELD: CSSProperties = { height: "34px", boxSizing: "border-box", padding: "0 10px", border: "1px solid var(--crm-line)", borderRadius: "6px", background: "#fff", font: "400 13px Inter, sans-serif", color: "var(--crm-ink)", outline: "none" };
+const CF_FIELD: CSSProperties = { height: "34px", boxSizing: "border-box", padding: "0 10px", border: "1px solid var(--crm-line)", borderRadius: "6px", background: "var(--crm-card)", font: "400 13px Inter, sans-serif", color: "var(--crm-ink)", outline: "none" };
 const CF_LABEL: CSSProperties = { display: "flex", flexDirection: "column", gap: "4px", font: "500 11px Inter, sans-serif", color: "var(--crm-muted)" };
 const CF_KICK: CSSProperties = { font: "500 10.5px Inter, sans-serif", letterSpacing: "0.1em", color: "var(--crm-faint)" };
 /**
@@ -2309,7 +2314,7 @@ export function DeskForm4a({ v, preview, share }: { v: FormBits; preview: ReactN
         <span style={{ font: "500 10px Inter, sans-serif", letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--crm-faint)", paddingBottom: "8px" }}>Which form</span>
         {v.cfKinds.map(k => (
           <button key={k.key} type="button" onClick={k.pick} style={{ ...BTN, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "3px", padding: "10px 12px", marginBottom: "6px", borderRadius: "8px", textAlign: "left",
-            border: `1px solid ${k.on ? "var(--crm-rust)" : "var(--crm-line)"}`, background: k.on ? "var(--crm-tint-attention)" : "#fff" }}>
+            border: `1px solid ${k.on ? "var(--crm-rust)" : "var(--crm-line)"}`, background: k.on ? "var(--crm-tint-attention)" : "var(--crm-card)" }}>
             <span style={{ display: "flex", alignItems: "center", gap: "8px", font: "600 14px Inter, sans-serif", color: k.on ? "var(--crm-rust)" : "var(--crm-ink)" }}>
               <Ic name={k.key === "booking" ? "link" : "user-round"} size={14} />{k.label}
             </span>
@@ -2321,7 +2326,7 @@ export function DeskForm4a({ v, preview, share }: { v: FormBits; preview: ReactN
           <button key={f.id} type="button" onClick={f.pick} className={f.on ? undefined : "crm4a-nav"} style={{ ...BTN, display: "flex", alignItems: "center", gap: "8px", height: "34px", padding: "0 10px", borderRadius: "6px",
             background: f.on ? "var(--crm-cream-nav-active)" : "transparent", font: `${f.on ? 500 : 400} 13px Inter, sans-serif`, color: "var(--crm-ink)" }}>
             <span style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{f.name}</span>
-            {f.inUse && <span style={{ flex: "none", padding: "2px 7px", borderRadius: "10px", background: "var(--crm-rust)", color: "#fff", font: "600 10px Inter, sans-serif" }}>In use</span>}
+            {f.inUse && <span style={{ flex: "none", padding: "2px 7px", borderRadius: "10px", background: "var(--crm-rust)", color: "var(--crm-on)", font: "600 10px Inter, sans-serif" }}>In use</span>}
           </button>
         ))}
         {!v.cfForms.list.length && <span style={{ padding: "4px 10px 6px", font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>The default form · in use</span>}
@@ -2332,17 +2337,17 @@ export function DeskForm4a({ v, preview, share }: { v: FormBits; preview: ReactN
           <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             {v.cfForms.inUse
               ? <span style={{ flex: 1, font: "500 12px Inter, sans-serif", color: "var(--crm-rust)" }}>{v.cfBooking ? "In use · the booking link asks this" : "In use · salespeople fill this"}</span>
-              : <button type="button" onClick={v.cfForms.setActive} style={{ ...BTN, flex: 1, height: "30px", borderRadius: "6px", background: "var(--crm-rust)", color: "#fff", font: "500 12px Inter, sans-serif" }}>Put in use</button>}
-            <button type="button" onClick={v.cfForms.duplicate} title="Duplicate form" aria-label="Duplicate form" style={{ ...BTN, flex: "none", width: "30px", height: "30px", borderRadius: "6px", display: "grid", placeItems: "center", border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink-soft)" }}><Ic name="copy" size={13} /></button>
-            <button type="button" onClick={v.cfForms.canDelete ? v.cfForms.askDelete : undefined} title={v.cfForms.deleteTip} aria-label="Delete form" style={{ ...BTN, flex: "none", width: "30px", height: "30px", borderRadius: "6px", display: "grid", placeItems: "center", border: "1px solid var(--crm-line)", background: "#fff",
+              : <button type="button" onClick={v.cfForms.setActive} style={{ ...BTN, flex: 1, height: "30px", borderRadius: "6px", background: "var(--crm-rust)", color: "var(--crm-on)", font: "500 12px Inter, sans-serif" }}>Put in use</button>}
+            <button type="button" onClick={v.cfForms.duplicate} title="Duplicate form" aria-label="Duplicate form" style={{ ...BTN, flex: "none", width: "30px", height: "30px", borderRadius: "6px", display: "grid", placeItems: "center", border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-ink-soft)" }}><Ic name="copy" size={13} /></button>
+            <button type="button" onClick={v.cfForms.canDelete ? v.cfForms.askDelete : undefined} title={v.cfForms.deleteTip} aria-label="Delete form" style={{ ...BTN, flex: "none", width: "30px", height: "30px", borderRadius: "6px", display: "grid", placeItems: "center", border: "1px solid var(--crm-line)", background: "var(--crm-card)",
               color: v.cfForms.canDelete ? "var(--crm-oxblood)" : "var(--crm-faint-2)", cursor: v.cfForms.canDelete ? "pointer" : "not-allowed" }}><Ic name="trash-2" size={13} /></button>
           </span>
           {v.cfForms.ask && (
             <div style={{ display: "flex", flexDirection: "column", gap: "8px", font: "400 12px Inter, sans-serif", color: "var(--crm-ink-soft)" }}>
               {v.cfBooking ? "Delete this form? Bookings already made keep their answers." : "Delete this form? Answers already given stay on each customer."}
               <span style={{ display: "flex", gap: "8px" }}>
-                <button type="button" onClick={v.cfForms.askDelete} style={{ ...BTN, height: "28px", padding: "0 10px", borderRadius: "6px", border: "1px solid var(--crm-line)", background: "#fff", font: "500 12px Inter, sans-serif" }}>Cancel</button>
-                <button type="button" onClick={v.cfForms.del} style={{ ...BTN, height: "28px", padding: "0 10px", borderRadius: "6px", background: "var(--crm-oxblood)", color: "#fff", font: "500 12px Inter, sans-serif" }}>Delete</button>
+                <button type="button" onClick={v.cfForms.askDelete} style={{ ...BTN, height: "28px", padding: "0 10px", borderRadius: "6px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "500 12px Inter, sans-serif" }}>Cancel</button>
+                <button type="button" onClick={v.cfForms.del} style={{ ...BTN, height: "28px", padding: "0 10px", borderRadius: "6px", background: "var(--crm-oxblood)", color: "var(--crm-on)", font: "500 12px Inter, sans-serif" }}>Delete</button>
               </span>
             </div>
           )}
@@ -2413,7 +2418,7 @@ export function DeskForm4a({ v, preview, share }: { v: FormBits; preview: ReactN
                         <button type="button" onClick={f.typeToggle} style={{ ...BTN, ...CF_FIELD, display: "flex", alignItems: "center", border: `1px solid ${f.typeBd}` }}><span style={{ flex: 1 }}>{f.type}</span><Ic name="chevron-down" size={14} /></button>
                         {f.typeOpen && (<>
                           <span onClick={f.typeClose} style={{ position: "fixed", inset: 0, zIndex: 7 }} />
-                          <span style={{ position: "absolute", top: "58px", left: 0, right: 0, zIndex: 8, padding: "4px", background: "#fff", border: "1px solid var(--crm-line)", borderRadius: "8px", boxShadow: "0 10px 30px rgba(42,22,12,.14)", display: "flex", flexDirection: "column" }}>
+                          <span style={{ position: "absolute", top: "58px", left: 0, right: 0, zIndex: 8, padding: "4px", background: "var(--crm-card)", border: "1px solid var(--crm-line)", borderRadius: "8px", boxShadow: "0 10px 30px rgba(42,22,12,.14)", display: "flex", flexDirection: "column" }}>
                             {f.types.map(t => <button key={t.t} type="button" onClick={() => { t.pick(); f.typeClose(); }} style={{ ...BTN, display: "flex", alignItems: "center", height: "32px", padding: "0 10px", borderRadius: "6px", background: t.bg, font: `${t.w} 13px Inter, sans-serif`, color: t.fg }} className="crm4a-row"><span style={{ flex: 1 }}>{t.t}</span>{t.on && <Ic name="check" size={13} />}</button>)}
                           </span>
                         </>)}
@@ -2448,19 +2453,19 @@ export function DeskForm4a({ v, preview, share }: { v: FormBits; preview: ReactN
         {v.cfBooking
           ? <div style={{ width: "270px", height: "560px", boxSizing: "border-box", border: "8px solid var(--crm-deep)", borderRadius: "36px", background: "var(--crm-cream-nav)", overflow: "hidden", display: "flex", flexDirection: "column" }}><BookingPreview secs={v.cfBookPv} /></div>
           : v.cfDesk
-          ? <div style={{ width: "290px", flex: 1, minHeight: 0, overflowY: "auto", background: "#fff", border: "1px solid var(--crm-line)", borderRadius: "10px", padding: "14px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "10px" }}>
+          ? <div style={{ width: "290px", flex: 1, minHeight: 0, overflowY: "auto", background: "var(--crm-card)", border: "1px solid var(--crm-line)", borderRadius: "10px", padding: "14px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "10px" }}>
               {v.cfSecs.map(s => (
                 <div key={s.anchor} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                   <span style={{ font: `500 14px ${TIGHT}`, color: "var(--crm-ink)" }}>{s.title}</span>
                   {s.pvFields.map(p => (
                     <span key={p.label} style={{ display: "flex", flexDirection: "column", gap: "3px", font: "400 11px Inter, sans-serif", color: "var(--crm-muted)" }}>{p.label}{p.star ? " *" : ""}
-                      <span style={{ height: p.isLong ? "48px" : "28px", border: "1px solid var(--crm-line)", borderRadius: "6px", background: p.isAuto ? "var(--crm-field)" : "#fff" }} />
+                      <span style={{ height: p.isLong ? "48px" : "28px", border: "1px solid var(--crm-line)", borderRadius: "6px", background: p.isAuto ? "var(--crm-field)" : "var(--crm-card)" }} />
                     </span>
                   ))}
                 </div>
               ))}
             </div>
-          : <div style={{ width: "270px", height: "560px", boxSizing: "border-box", border: "8px solid var(--crm-deep)", borderRadius: "36px", background: "#fff", overflow: "hidden", display: "flex", flexDirection: "column" }}>{preview}</div>}
+          : <div style={{ width: "270px", height: "560px", boxSizing: "border-box", border: "8px solid var(--crm-deep)", borderRadius: "36px", background: "var(--crm-card)", overflow: "hidden", display: "flex", flexDirection: "column" }}>{preview}</div>}
       </div>
     </div>
   );
@@ -2468,12 +2473,12 @@ export function DeskForm4a({ v, preview, share }: { v: FormBits; preview: ReactN
 
 /** The booking page's details step as a partner sees it (/b/<code>, PartnerBooking), drawn from the draft — preview only. */
 function BookingPreview({ secs }: { secs: FormBits["cfBookPv"] }) {
-  const box: CSSProperties = { height: "26px", border: "1px solid var(--crm-line)", borderRadius: "7px", background: "#fff" };
+  const box: CSSProperties = { height: "26px", border: "1px solid var(--crm-line)", borderRadius: "7px", background: "var(--crm-card)" };
   return (
     <div style={{ flex: 1, overflowY: "auto", padding: "14px 12px 18px", display: "flex", flexDirection: "column", gap: "8px" }}>
       <span style={{ font: "600 9px Inter, sans-serif", letterSpacing: ".08em", color: "var(--crm-rust)" }}>HOUZS SHOWROOMS · FOR THE PARTNER</span>
       <span style={{ font: `600 17px ${TIGHT}`, color: "var(--crm-ink)" }}>Book a showroom visit</span>
-      <div style={{ background: "#fff", borderRadius: "12px", padding: "10px", display: "flex", flexDirection: "column", gap: "8px" }}>
+      <div style={{ background: "var(--crm-card)", borderRadius: "12px", padding: "10px", display: "flex", flexDirection: "column", gap: "8px" }}>
         <span style={{ font: "500 9px Inter, sans-serif", color: "var(--crm-muted)", textAlign: "right" }}>Step 3 of 3 · Details</span>
         {secs.map((s, i) => (
           <div key={i} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -2483,14 +2488,14 @@ function BookingPreview({ secs }: { secs: FormBits["cfBookPv"] }) {
                 <span key={f.id} style={{ gridColumn: f.type === "Long text" || f.type === "Choice" ? "1 / -1" : "auto", display: "flex", flexDirection: "column", gap: "3px", font: "400 9px Inter, sans-serif", color: "var(--crm-muted)", minWidth: 0 }}>
                   <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{f.label || "Untitled"}{f.req ? " *" : ""}</span>
                   {f.type === "Choice"
-                    ? <span style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>{(f.opts.length ? f.opts : ["Choice"]).map(o => <span key={o} style={{ padding: "3px 7px", borderRadius: "10px", border: "1px solid var(--crm-line)", background: "#fff", font: "500 9px Inter, sans-serif", color: "var(--crm-ink)" }}>{o}</span>)}</span>
+                    ? <span style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>{(f.opts.length ? f.opts : ["Choice"]).map(o => <span key={o} style={{ padding: "3px 7px", borderRadius: "10px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "500 9px Inter, sans-serif", color: "var(--crm-ink)" }}>{o}</span>)}</span>
                     : <span style={{ ...box, height: f.type === "Long text" ? "38px" : "26px" }} />}
                 </span>
               ))}
             </div>
           </div>
         ))}
-        <span style={{ marginTop: "4px", height: "30px", borderRadius: "8px", background: "var(--crm-rust)", color: "#fff", display: "grid", placeItems: "center", font: "600 11px Inter, sans-serif" }}>Book this slot</span>
+        <span style={{ marginTop: "4px", height: "30px", borderRadius: "8px", background: "var(--crm-rust)", color: "var(--crm-on)", display: "grid", placeItems: "center", font: "600 11px Inter, sans-serif" }}>Book this slot</span>
       </div>
     </div>
   );

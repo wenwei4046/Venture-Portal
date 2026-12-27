@@ -38,4 +38,4 @@
 .h37:hover { border-color: var(--crm-rust) !important; border-style: solid !important; }
 .h38:hover { background: rgba(255,255,255,.08) !important; }
 .f1:focus { border-color: var(--crm-rust) !important; }
-.f2:focus { border-color: var(--crm-rust) !important; background: #fff !important; }
+.f2:focus { border-color: var(--crm-rust) !important; background: var(--crm-card) !important; }

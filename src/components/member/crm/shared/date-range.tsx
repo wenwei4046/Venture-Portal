@@ -105,20 +105,20 @@ export function DateRangePicker({ value, onApply, onCancel, anchor, future = fal
     ...(allFrom != null ? [["All time", new Date(Math.min(allFrom, t0.getTime())), t0] as [string, Date, Date]] : [])];
   const setQuick = (x: Date, y: Date) => { setA(iso(x)); setB(iso(y)); setMonth(new Date(y.getFullYear(), y.getMonth(), 1)); };
   const lo = a && b ? a : a, hi = b ?? a;
-  const FIELD: CSSProperties = { flex: 1, minWidth: 0, height: "34px", padding: "0 8px", boxSizing: "border-box", border: "1px solid var(--crm-line)", borderRadius: "7px", font: f(400, 12.5), color: "var(--crm-ink)", background: "#fff" };
+  const FIELD: CSSProperties = { flex: 1, minWidth: 0, height: "34px", padding: "0 8px", boxSizing: "border-box", border: "1px solid var(--crm-line)", borderRadius: "7px", font: f(400, 12.5), color: "var(--crm-ink)", background: "var(--crm-card)" };
   const BTN: CSSProperties = { height: "34px", padding: "0 14px", borderRadius: "7px", font: f(500, 13), cursor: "pointer", display: "flex", alignItems: "center", border: 0 };
   /** The phone sheet's month arrows: the Insight period sheet's 34 px white circles. */
-  const ROUND: CSSProperties = { width: "34px", height: "34px", padding: 0, border: 0, borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", font: f(500, 16), cursor: "pointer" };
+  const ROUND: CSSProperties = { width: "34px", height: "34px", padding: 0, border: 0, borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", font: f(500, 16), cursor: "pointer" };
 
   const body = (
     <div ref={box} role="dialog" aria-label="Pick dates" onClick={e => e.stopPropagation()}
       style={sheet
-        ? { position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 1000, background: "#fff", borderRadius: "26px 26px 0 0", padding: "10px 20px calc(24px + var(--sheet-safe, 0px))", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "12px", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", color: "var(--crm-ink)", fontFamily: "Inter, sans-serif" }
-        : { position: "fixed", zIndex: 1000, width: "320px", boxSizing: "border-box", padding: "14px", borderRadius: "10px", background: "#fff", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "10px", color: "var(--crm-ink)", fontFamily: "Inter, sans-serif", ...pos }}>
+        ? { position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 1000, background: "var(--crm-card)", borderRadius: "26px 26px 0 0", padding: "10px 20px calc(24px + var(--sheet-safe, 0px))", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "12px", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", color: "var(--crm-ink)", fontFamily: "Inter, sans-serif" }
+        : { position: "fixed", zIndex: 1000, width: "320px", boxSizing: "border-box", padding: "14px", borderRadius: "10px", background: "var(--crm-card)", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "10px", color: "var(--crm-ink)", fontFamily: "Inter, sans-serif", ...pos }}>
       {sheet && <div style={{ width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-line)", margin: "0 auto" }} />}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
         {quick.map(([l, x, y]) => { const on = a === iso(x) && (b ?? a) === iso(y);
-          return <button key={l} type="button" onClick={() => setQuick(x, y)} aria-pressed={on} style={{ height: "28px", padding: "0 10px", borderRadius: "14px", border: `1px solid ${on ? "var(--crm-ink)" : "var(--crm-line)"}`, background: on ? "var(--crm-ink)" : "#fff", color: on ? "#fff" : "var(--crm-ink)", font: f(500, 12), cursor: "pointer", whiteSpace: "nowrap" }}>{l}</button>; })}
+          return <button key={l} type="button" onClick={() => setQuick(x, y)} aria-pressed={on} style={{ height: "28px", padding: "0 10px", borderRadius: "14px", border: `1px solid ${on ? "var(--crm-ink)" : "var(--crm-line)"}`, background: on ? "var(--crm-ink)" : "var(--crm-card)", color: on ? "var(--crm-on)" : "var(--crm-ink)", font: f(500, 12), cursor: "pointer", whiteSpace: "nowrap" }}>{l}</button>; })}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
         <button type="button" aria-label="Previous month" onClick={() => step(-1)} style={sheet ? ROUND : { ...BTN, width: "30px", padding: 0, justifyContent: "center", background: "transparent", color: "var(--crm-ink)" }}>‹</button>
@@ -139,7 +139,7 @@ export function DateRangePicker({ value, onApply, onCancel, anchor, future = fal
                 style={{ height: "40px", border: 0, padding: 0, display: "grid", placeItems: "center", cursor: off ? "default" : "pointer", background: band ? CAL.rangeBg : "transparent",
                   borderRadius: band ? `${l ? 20 : 0}px ${r ? 20 : 0}px ${r ? 20 : 0}px ${l ? 20 : 0}px` : 0 }}>
                 <span style={{ width: "36px", height: "36px", borderRadius: "50%", display: "grid", placeItems: "center", font: f(end || today ? 700 : 500, 14), fontVariantNumeric: "tabular-nums",
-                  background: end ? CAL.pickBg : today ? "#fff" : "transparent", boxShadow: end ? "0 3px 8px rgba(42,22,12,.22)" : today ? CAL.todayRing : "none",
+                  background: end ? CAL.pickBg : today ? "var(--crm-card)" : "transparent", boxShadow: end ? "0 3px 8px rgba(42,22,12,.22)" : today ? CAL.todayRing : "none",
                   color: end ? CAL.pickFg : off ? CAL.offFg : c.inM ? CAL.dayFg : CAL.outFg }}>{c.d.getDate()}</span>
               </button>
             );
@@ -159,8 +159,8 @@ export function DateRangePicker({ value, onApply, onCancel, anchor, future = fal
         <input type="date" aria-label="To" value={hi ?? ""} max={future ? undefined : todayIso} onChange={field("b")} style={FIELD} />
       </div>
       <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
-        <button type="button" onClick={onCancel} style={{ ...BTN, background: "#fff", border: "1px solid var(--crm-line)", color: "var(--crm-ink)" }}>Cancel</button>
-        <button type="button" onClick={apply} disabled={!a} style={{ ...BTN, background: "var(--crm-rust)", color: "#fff", opacity: a ? 1 : 0.5 }}>Apply</button>
+        <button type="button" onClick={onCancel} style={{ ...BTN, background: "var(--crm-card)", border: "1px solid var(--crm-line)", color: "var(--crm-ink)" }}>Cancel</button>
+        <button type="button" onClick={apply} disabled={!a} style={{ ...BTN, background: "var(--crm-rust)", color: "var(--crm-on)", opacity: a ? 1 : 0.5 }}>Apply</button>
       </div>
     </div>
   );

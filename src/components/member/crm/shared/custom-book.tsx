@@ -15,7 +15,7 @@ import { Ic } from "./icons4a";
 
 const fs = (px: number) => typePx(Math.round((px / PHONE_TYPE) * 100) / 100);
 const BTN = { border: 0, background: "transparent", padding: 0, font: "inherit", color: "inherit", cursor: "pointer" } as const;
-const FIELD: CSSProperties = { display: "block", width: "100%", minWidth: 0, boxSizing: "border-box", height: "40px", padding: "0 12px", border: "1px solid var(--crm-line)", borderRadius: "12px", background: "#fff", outline: "none", font: "inherit", fontSize: fs(15), color: "var(--crm-ink)" };
+const FIELD: CSSProperties = { display: "block", width: "100%", minWidth: 0, boxSizing: "border-box", height: "40px", padding: "0 12px", border: "1px solid var(--crm-line)", borderRadius: "12px", background: "var(--crm-card)", outline: "none", font: "inherit", fontSize: fs(15), color: "var(--crm-ink)" };
 const LBL: CSSProperties = { display: "flex", flexDirection: "column", gap: "6px", minWidth: 0, fontSize: fs(13), fontWeight: 600, color: "var(--crm-ink)" };
 
 /** "showroom", or one of the Control panel's appointment types (its id). */
@@ -95,7 +95,7 @@ export function Phone4aBookMode({ m }: { m: CustomBook | null }) {
   return (
     <div style={{ flex: "none", display: "flex", gap: "2px", padding: "3px", borderRadius: "20px", background: "var(--crm-field)", overflowX: "auto", scrollbarWidth: "none" }}>
       {m.tabs.map(t => <button key={t.label} type="button" aria-pressed={t.on} onClick={t.pick} style={{ ...BTN, flex: "1 0 auto", padding: "0 12px", whiteSpace: "nowrap", height: "34px", borderRadius: "17px", fontSize: fs(13.5), fontWeight: 600,
-        background: t.on ? "#fff" : "transparent", boxShadow: t.on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: t.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{t.label}</button>)}
+        background: t.on ? "var(--crm-card)" : "transparent", boxShadow: t.on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: t.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{t.label}</button>)}
     </div>
   );
 }
@@ -126,7 +126,7 @@ function CustomForm({ m, bare }: { m: CustomBook; bare?: boolean }) {
       {/* The type's own questions, as the Control panel set them (Showrooms › Appointment types). */}
       {(m.type?.fields ?? []).map(f => <Question key={f.id} f={f} value={m.answers[f.id] ?? ""} set={v => m.answer(f.id, v)} />)}
       {!bare && <button type="button" disabled={!m.confirm} onClick={m.confirm} style={{ ...BTN, minHeight: "48px", borderRadius: "24px", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 16px",
-        background: m.ready ? "var(--crm-rust)" : "var(--crm-line)", color: "#fff", fontSize: fs(16), fontWeight: 650, textAlign: "center", cursor: m.confirm ? "pointer" : "default" }}>{m.label}</button>}
+        background: m.ready ? "var(--crm-rust)" : "var(--crm-line)", color: "var(--crm-on)", fontSize: fs(16), fontWeight: 650, textAlign: "center", cursor: m.confirm ? "pointer" : "default" }}>{m.label}</button>}
     </div>
   );
 }
@@ -140,7 +140,7 @@ function Question({ f, value, set }: { f: ApptField; value: string; set: (v: str
     <div style={LBL}>{head}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
         {(f.options ?? []).map(o => <button key={o} type="button" aria-pressed={value === o} onClick={() => set(value === o ? "" : o)} style={{ ...BTN, height: "34px", padding: "0 14px", borderRadius: "17px", fontSize: fs(13.5), fontWeight: 500,
-          border: `1px solid ${value === o ? "var(--crm-rust)" : "var(--crm-line)"}`, background: value === o ? "var(--crm-rust)" : "#fff", color: value === o ? "#fff" : "var(--crm-ink)" }}>{o}</button>)}
+          border: `1px solid ${value === o ? "var(--crm-rust)" : "var(--crm-line)"}`, background: value === o ? "var(--crm-rust)" : "var(--crm-card)", color: value === o ? "var(--crm-on)" : "var(--crm-ink)" }}>{o}</button>)}
       </div>
     </div>
   );
@@ -162,14 +162,14 @@ function clock(t: string) { const [h, mi] = t.split(":").map(Number); return `${
 function PickField({ text, on, faint, icon, onClick }: { text: string; on: boolean; faint: boolean; icon: "calendar" | "clock"; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} aria-expanded={on} style={{ ...BTN, display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", width: "100%", minWidth: 0, boxSizing: "border-box", height: "44px", padding: "0 12px",
-      border: `1px solid ${on ? "var(--crm-rust)" : "var(--crm-line)"}`, borderRadius: "12px", background: "#fff", fontSize: fs(14.5), fontWeight: 500, color: faint ? "var(--crm-faint)" : "var(--crm-ink)", textAlign: "left" }}>
+      border: `1px solid ${on ? "var(--crm-rust)" : "var(--crm-line)"}`, borderRadius: "12px", background: "var(--crm-card)", fontSize: fs(14.5), fontWeight: 500, color: faint ? "var(--crm-faint)" : "var(--crm-ink)", textAlign: "left" }}>
       <span style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontVariantNumeric: "tabular-nums" }}>{text}</span>
       <span style={{ flex: "none", display: "flex", color: on ? "var(--crm-rust)" : "var(--crm-faint)" }}><Ic name={icon} size={15} /></span>
     </button>
   );
 }
 
-const PANEL: CSSProperties = { display: "flex", flexDirection: "column", gap: "8px", padding: "12px", border: "1px solid var(--crm-rule)", borderRadius: "16px", background: "#fff", boxShadow: "0 4px 14px rgba(42,22,12,.08)" };
+const PANEL: CSSProperties = { display: "flex", flexDirection: "column", gap: "8px", padding: "12px", border: "1px solid var(--crm-rule)", borderRadius: "16px", background: "var(--crm-card)", boxShadow: "0 4px 14px rgba(42,22,12,.08)" };
 const ROUND: CSSProperties = { ...BTN, width: "32px", height: "32px", borderRadius: "50%", display: "grid", placeItems: "center", border: "1px solid var(--crm-rule)", color: "var(--crm-ink)" };
 
 /** The app's own month (as Book visit's showroom calendar): days before today faint, the day picked in rust. */
@@ -193,7 +193,7 @@ function MonthPick({ value, min, pick }: { value: string; min: string; pick: (is
           const d = iso(k + 1), past = d < min, on = d === value, today = d === min;
           return (
             <button key={d} type="button" disabled={past} onClick={() => pick(d)} style={{ ...BTN, justifySelf: "center", width: "36px", height: "36px", borderRadius: "50%", fontSize: fs(14), fontWeight: on || today ? 650 : 500, fontVariantNumeric: "tabular-nums",
-              background: on ? "var(--crm-rust)" : "transparent", color: on ? "#fff" : past ? "var(--crm-faint-2)" : "var(--crm-ink)", border: today && !on ? "1px solid var(--crm-line)" : "1px solid transparent", cursor: past ? "default" : "pointer" }}>{k + 1}</button>
+              background: on ? "var(--crm-rust)" : "transparent", color: on ? "var(--crm-on)" : past ? "var(--crm-faint-2)" : "var(--crm-ink)", border: today && !on ? "1px solid var(--crm-line)" : "1px solid transparent", cursor: past ? "default" : "pointer" }}>{k + 1}</button>
           );
         })}
       </div>
@@ -206,7 +206,7 @@ function TimeGrid({ value, pick }: { value: string; pick: (t: string, done: bool
   const [h, m] = /^\d{2}:\d{2}$/.test(value) ? value.split(":") : ["", ""];
   const mins = ["00", "15", "30", "45"]; if (m && !mins.includes(m)) mins.push(m);
   const chip = (on: boolean): CSSProperties => ({ ...BTN, height: "34px", borderRadius: "10px", fontSize: fs(13), fontWeight: on ? 650 : 500, fontVariantNumeric: "tabular-nums",
-    background: on ? "var(--crm-rust)" : "var(--crm-field)", color: on ? "#fff" : "var(--crm-ink)" });
+    background: on ? "var(--crm-rust)" : "var(--crm-field)", color: on ? "var(--crm-on)" : "var(--crm-ink)" });
   const hourLabel = (i: number) => `${i % 12 || 12} ${i < 12 ? "am" : "pm"}`;
   return (
     <div style={PANEL}>

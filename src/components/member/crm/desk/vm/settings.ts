@@ -110,7 +110,7 @@ export function settingsVM(ctx: DeskCtx, opItem: string) {
       empty: !String(draft).trim(), subBg: String(draft).trim() ? "var(--crm-rust)" : "var(--crm-line)", subCur: String(draft).trim() ? "pointer" : "not-allowed",
       mode: ui.cltIsNew && editing ? "New template" : "", hasMode: ui.cltIsNew && editing, dname: x.t.name, dn: editing ? ui.cltDN ?? x.t.name : x.t.name,
       setDN: (e: { target: { value: string } }) => patch({ cltDN: e.target.value }),
-      chOpts: (["WhatsApp", "Messenger"] as const).map(c => { const sel = ch === c; return { label: c, bg: sel ? "#fff" : "transparent", sh: sel ? "0 1px 3px rgba(42,22,12,.14)" : "none", fw: sel ? 700 : 600, fg: sel ? "var(--crm-ink)" : "var(--crm-muted)", pick: () => patch({ cltDC: c }) }; }),
+      chOpts: (["WhatsApp", "Messenger"] as const).map(c => { const sel = ch === c; return { label: c, bg: sel ? "var(--crm-card)" : "transparent", sh: sel ? "0 1px 3px rgba(42,22,12,.14)" : "none", fw: sel ? 700 : 600, fg: sel ? "var(--crm-ink)" : "var(--crm-muted)", pick: () => patch({ cltDC: c }) }; }),
       subHint: "", askDel: ui.cltAsk === x.t.id, noAsk: ui.cltAsk !== x.t.id,
       ask: (e: { stopPropagation(): void }) => { e.stopPropagation(); patch({ cltAsk: x.t.id }); }, askNo: () => patch({ cltAsk: null }),
       delNow: () => void act.deleteTemplate(x.t.id).then(okd => { if (okd) patch({ cltAsk: null, cltEdit: ed === x.t.id ? null : ed, toast: `Deleted · ${x.t.name}` }); }),
@@ -171,13 +171,13 @@ export function settingsVM(ctx: DeskCtx, opItem: string) {
       fields: sec.fields.map((fl, fi) => { const open = exp === fl.id, isC = fl.type === "Choice", last = fi === sec.fields.length - 1;
         const addOpt = () => { const v = (oi[fl.id] ?? "").trim(); if (!v || (fl.opts ?? []).includes(v)) return; upd(d => { const x = d[si].fields[fi]; x.opts = [...(x.opts ?? []), v]; }); set(u => ({ ...u, frmOptIn: { ...u.frmOptIn, [fl.id]: "" } })); };
         return { label: fl.label || "Untitled field", star: fl.req ? " *" : "", summary: fl.type + (isC ? ` · ${(fl.opts ?? []).length} options` : "") + (fl.locked ? " · Always on" : ""), isNew: !!fl.isNew, open, closed: !open,
-          bt: fi ? "1px solid var(--crm-field)" : "0", bg: open ? "var(--crm-page)" : "#fff", chev: open ? "rotate(180deg)" : "none", toggle: () => patch({ frmExp: open ? null : fl.id }),
+          bt: fi ? "1px solid var(--crm-field)" : "0", bg: open ? "var(--crm-page)" : "var(--crm-card)", chev: open ? "rotate(180deg)" : "none", toggle: () => patch({ frmExp: open ? null : fl.id }),
           up: () => upd(d => { const L = d[si].fields; if (fi > 0) [L[fi - 1], L[fi]] = [L[fi], L[fi - 1]]; else if (si > 0) d[si - 1].fields.push(L.splice(fi, 1)[0]); }),
           down: () => upd(d => { const L = d[si].fields; if (!last) [L[fi + 1], L[fi]] = [L[fi], L[fi + 1]]; else if (si < d.length - 1) d[si + 1].fields.unshift(L.splice(fi, 1)[0]); }),
           upFg: fi === 0 && si === 0 ? "var(--crm-rule)" : "var(--crm-muted)", dnFg: last && si === fs.length - 1 ? "var(--crm-rule)" : "var(--crm-muted)",
           lab: fl.label, setLabel: (e: { target: { value: string } }) => { const v = e.target.value; upd(d => { d[si].fields[fi].label = v; }); },
           ph: fl.ph ?? "", setPh: (e: { target: { value: string } }) => { const v = e.target.value; upd(d => { d[si].fields[fi].ph = v; }); }, notC: !isC,
-          types: TYPES.map(t => { const o = fl.type === t; return { label: t, bg: o ? "var(--crm-ink)" : "#fff", fg: o ? "#fff" : "var(--crm-ink)", bd: o ? "var(--crm-ink)" : "var(--crm-line)", pick: () => upd(d => { const x = d[si].fields[fi]; x.type = t; if (t === "Choice" && !x.opts) x.opts = []; }) }; }),
+          types: TYPES.map(t => { const o = fl.type === t; return { label: t, bg: o ? "var(--crm-ink)" : "var(--crm-card)", fg: o ? "var(--crm-on)" : "var(--crm-ink)", bd: o ? "var(--crm-ink)" : "var(--crm-line)", pick: () => upd(d => { const x = d[si].fields[fi]; x.type = t; if (t === "Choice" && !x.opts) x.opts = []; }) }; }),
           typeLocked: !!fl.locked, typeFree: !fl.locked, isC,
           opts: (fl.opts ?? []).map((t, k) => ({ t, rm: () => upd(d => { d[si].fields[fi].opts?.splice(k, 1); }) })),
           optIn: oi[fl.id] ?? "", setOptIn: (e: { target: { value: string } }) => { const v = e.target.value; set(u => ({ ...u, frmOptIn: { ...u.frmOptIn, [fl.id]: v } })); }, addOpt,
@@ -317,7 +317,7 @@ export function notificationsVM(ctx: DeskCtx) {
     return { cols: selMode ? "20px 10px 46px minmax(0, 1fr) auto" : "10px 46px minmax(0, 1fr) auto",
       click: selMode ? () => set(s => ({ ...s, ntfPick: { ...s.ntfPick, [n.key]: !s.ntfPick[n.key] } })) : openChat,
       who: n.who, rest: n.rest, sub: n.sub, time: new Date(n.at).getTime() >= T ? new Date(n.at).toLocaleTimeString("en-MY", { hour: "numeric", minute: "2-digit" }) : new Date(n.at).toLocaleDateString("en-MY", { weekday: "short" }),
-      type: n.type, unread: u, bg: selMode && pk ? "var(--crm-cream-nav)" : "#fff", dotC: u ? "var(--crm-rust)" : "transparent", sel: selMode, nosel: !selMode, pk, cbBg: pk ? "var(--crm-rust)" : "#fff", cbBd: pk ? "var(--crm-rust)" : "var(--crm-faint-2)",
+      type: n.type, unread: u, bg: selMode && pk ? "var(--crm-cream-nav)" : "var(--crm-card)", dotC: u ? "var(--crm-rust)" : "transparent", sel: selMode, nosel: !selMode, pk, cbBg: pk ? "var(--crm-rust)" : "var(--crm-card)", cbBd: pk ? "var(--crm-rust)" : "var(--crm-faint-2)",
       pickT: (e: { stopPropagation(): void }) => { e.stopPropagation(); set(s => ({ ...s, ntfPick: { ...s.ntfPick, [n.key]: !s.ntfPick[n.key] } })); },
       icFg: ty[0], icBg: ty[1], ic: ty[2], tip: n.cust ? "Open chat" : u ? "Mark as read" : "Mark as unread",
       goAs: n.type === "To assign", goAsLabel: "Assign now",
@@ -330,8 +330,8 @@ export function notificationsVM(ctx: DeskCtx) {
   const ids = shown.map(n => n.key), nP = ids.filter(x => pickd[x]).length, allP = ids.length > 0 && nP === ids.length;
   return {
     ntfCats: CAT.map(([k, label]) => { const o = cat === k, n = inTab.filter(x => inCat(x, k)).length;
-      return { label, n: String(n), hasN: true, bg: o ? "#fff" : "transparent", sh: o ? "0 1px 3px rgba(42,22,12,.14)" : "none", fg: o ? "var(--crm-ink)" : "var(--crm-muted)", fw: o ? 700 : 600,
-        nbg: o ? "var(--crm-rust)" : n ? "var(--crm-rule)" : "transparent", nfg: o ? "#fff" : n ? "var(--crm-ink-soft)" : "var(--crm-faint)", pick: () => patch({ ntfCat: k }) }; }),
+      return { label, n: String(n), hasN: true, bg: o ? "var(--crm-card)" : "transparent", sh: o ? "0 1px 3px rgba(42,22,12,.14)" : "none", fg: o ? "var(--crm-ink)" : "var(--crm-muted)", fw: o ? 700 : 600,
+        nbg: o ? "var(--crm-rust)" : n ? "var(--crm-rule)" : "transparent", nfg: o ? "var(--crm-on)" : n ? "var(--crm-ink-soft)" : "var(--crm-faint)", pick: () => patch({ ntfCat: k }) }; }),
     ntfHead: unreadN ? `${unreadN} unread · ${NL.filter(n => new Date(n.at).getTime() >= T - 6 * 86_400_000).length} this week` : "All caught up",
     ntfSelMode: selMode, ntfNoSel: !selMode, ntfSelOn: () => patch({ ntfSel: true, ntfPick: {} }), ntfSelOff: () => patch({ ntfSel: false, ntfPick: {} }),
     ntfSelN: nP ? `${nP} selected` : "Select messages", ntfAllLabel: allP ? "Clear all" : "Select all", ntfHasPick: nP > 0,
@@ -344,6 +344,6 @@ export function notificationsVM(ctx: DeskCtx) {
     ntfNoUnread: !unreadN, ntfMarkFg: unreadN ? "var(--crm-rust)" : "var(--crm-faint-2)", ntfMarkCur: unreadN ? "pointer" : "default",
     ntfMarkAll: () => { const k = NL.filter(n => !isRead(n)).map(n => n.key); if (k.length) act.readNotifs(k, true); },
     ntfTabs: ([["all", "All", 0], ["unread", "Unread", unreadN], ["read", "Read", 0]] as const).map(([k, label, n]) => { const o = tabK === k;
-      return { label, n: String(n), hasN: n > 0, bg: o ? "#fff" : "transparent", sh: o ? "0 1px 3px rgba(42,22,12,.14)" : "none", fw: o ? 700 : 600, fg: o ? "var(--crm-ink)" : "var(--crm-muted)", pick: () => patch({ ntfTab: k }) }; }),
+      return { label, n: String(n), hasN: n > 0, bg: o ? "var(--crm-card)" : "transparent", sh: o ? "0 1px 3px rgba(42,22,12,.14)" : "none", fw: o ? 700 : 600, fg: o ? "var(--crm-ink)" : "var(--crm-muted)", pick: () => patch({ ntfTab: k }) }; }),
   };
 }

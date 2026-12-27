@@ -19,10 +19,10 @@ export function DeskLoading({ line }: { line: string }) {
   return (
     <div data-crm-desk-loading="" data-revenue-app="" role="status" style={{ position: "fixed", inset: 0, zIndex: 10, background: "var(--crm-page)", color: "var(--crm-ink)",
       fontFamily: "Inter, sans-serif", lineHeight: "normal", WebkitFontSmoothing: "antialiased" }}>
-      <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "68px", boxSizing: "border-box", padding: "22px 12px 18px", background: "var(--crm-ink)" }}>
+      <div data-crm-band="" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "68px", boxSizing: "border-box", padding: "22px 12px 18px", background: "var(--crm-ink)" }}>
         <div style={{ padding: "0 0 20px 5px" }}>
           <div style={{ width: "30px", height: "30px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", font: `600 14px ${TIGHT}`,
-            background: "var(--crm-orange)", color: "#fff" }}>H</div>
+            background: "var(--crm-orange)", color: "var(--crm-on)" }}>H</div>
         </div>
       </div>
       <div style={{ position: "absolute", left: "68px", top: 0, bottom: 0, width: "237px", boxSizing: "border-box", padding: "24px 12px 18px", background: "var(--crm-cream-nav)",

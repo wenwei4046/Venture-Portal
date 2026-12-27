@@ -47,15 +47,15 @@ function monthOf(b: Book, T: number, room: CrmRoom | undefined, put: (p: Partial
     yPrev: () => { if (py > now.getFullYear()) put({ pickYear: py - 1 }); }, yPrevFg: py > now.getFullYear() ? "var(--crm-ink)" : "var(--crm-line)",
     yNext: () => { if (py < now.getFullYear() + 1) put({ pickYear: py + 1 }); }, yNextFg: py < now.getFullYear() + 1 ? "var(--crm-ink)" : "var(--crm-line)",
     ymonths: MONTHS.map((label, i) => { const ym = py * 12 + i, ok = ym >= now.getFullYear() * 12 + now.getMonth() && ym <= lastYM, on = py === y && i === m;
-      return { label, bg: on ? "var(--crm-rust)" : "transparent", fg: on ? "#fff" : ok ? "var(--crm-ink)" : "var(--crm-line)", weight: on ? 700 : 550, cur: ok ? "pointer" : "default",
+      return { label, bg: on ? "var(--crm-rust)" : "transparent", fg: on ? "var(--crm-on)" : ok ? "var(--crm-ink)" : "var(--crm-line)", weight: on ? 700 : 550, cur: ok ? "pointer" : "default",
         pick: () => { if (!ok) return; const t = firstOpen(py, i); put({ day: t, week: weekOf(t), slot: null, monthOpen: false, pickYear: undefined }); } }; }),
     isMonth: mon, isWeek: !mon,
     viewWeek: () => put({ view: "week", week: weekOf(b.day) }), viewMonth: () => put({ view: "month" }),
-    viewWeekBg: mon ? "transparent" : "#fff", viewMonthBg: mon ? "#fff" : "transparent", viewWeekSh: mon ? "none" : "0 1px 3px rgba(42,22,12,.14)", viewMonthSh: mon ? "0 1px 3px rgba(42,22,12,.14)" : "none",
+    viewWeekBg: mon ? "transparent" : "var(--crm-card)", viewMonthBg: mon ? "var(--crm-card)" : "transparent", viewWeekSh: mon ? "none" : "0 1px 3px rgba(42,22,12,.14)", viewMonthSh: mon ? "0 1px 3px rgba(42,22,12,.14)" : "none",
     mCells: [...Array.from({ length: lead }, () => null), ...Array.from({ length: len }, (_, k) => new Date(y, m, k + 1).getTime())].map(t => {
       if (t == null) return { n: "", bg: "transparent", fg: "transparent", deco: "none", cur: "default", pick: () => {} };
       const off = shut(t), on = t === b.day;
-      return { n: String(new Date(t).getDate()), bg: on ? "var(--crm-rust)" : "transparent", fg: on ? "#fff" : off ? "var(--crm-faint-2)" : "var(--crm-ink)", deco: off ? "line-through" : "none", cur: off ? "not-allowed" : "pointer",
+      return { n: String(new Date(t).getDate()), bg: on ? "var(--crm-rust)" : "transparent", fg: on ? "var(--crm-on)" : off ? "var(--crm-faint-2)" : "var(--crm-ink)", deco: off ? "line-through" : "none", cur: off ? "not-allowed" : "pointer",
         pick: () => { if (!off) put({ day: t, week: weekOf(t), slot: null }); } };
     }),
   };
@@ -76,13 +76,13 @@ export function bookVM(ctx: DeskCtx, c: CrmCustomer | undefined) {
   const counts = ctx.slotCounts;
   const days = Array.from({ length: 7 }, (_, k) => T + (b.week * 7 + k) * DAY).map(t => { const closed = !room || roomSlots(room, t).every(l => slotClosed(room, t, l)), on = t === b.day;
     return { wk: new Date(t).toLocaleDateString("en-MY", { weekday: "short" }), dn: String(new Date(t).getDate()), on, closed,
-      bg: on ? "var(--crm-rust)" : "#fff", fg: on ? "#fff" : closed ? "var(--crm-faint-2)" : "var(--crm-ink)", bd: on ? "var(--crm-rust)" : "var(--crm-rule)", deco: closed ? "line-through" : "none",
+      bg: on ? "var(--crm-rust)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : closed ? "var(--crm-faint-2)" : "var(--crm-ink)", bd: on ? "var(--crm-rust)" : "var(--crm-rule)", deco: closed ? "line-through" : "none",
       pick: () => { if (!closed) put({ day: t, slot: null }); } }; });
   const slots = room ? roomSlots(room, b.day).map(label => { const at = slotAt(b.day, label), n = counts[at.toISOString()] ?? 0;
     const mine = !!visit && new Date(visit.start).getTime() === at.getTime() && visit.showroomId === room.id;
     const off = at <= now || slotClosed(room, b.day, label) || (n >= room.cap && !mine), on = b.slot === label;
     return { label, sub: off ? (slotClosed(room, b.day, label) ? "Closed" : at <= now ? "Past" : "Full") : `${Math.max(0, room.cap - n)} of ${room.cap} free`,
-      bg: on ? "var(--crm-rust)" : "#fff", fg: on ? "#fff" : off ? "var(--crm-faint-2)" : "var(--crm-ink)", bd: on ? "var(--crm-rust)" : "var(--crm-rule)", deco: off ? "line-through" : "none", cur: off ? "not-allowed" : "pointer",
+      bg: on ? "var(--crm-rust)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : off ? "var(--crm-faint-2)" : "var(--crm-ink)", bd: on ? "var(--crm-rust)" : "var(--crm-rule)", deco: off ? "line-through" : "none", cur: off ? "not-allowed" : "pointer",
       pick: () => { if (!off) put({ slot: label }); } }; }) : [];
   const ok = !!room && !!b.slot && !!c;
   // Showroom · Online · Other, as the phone's (the owner, 2026-10-24: "電腦版也做"); Online / Other book from the footer.
@@ -94,7 +94,7 @@ export function bookVM(ctx: DeskCtx, c: CrmCustomer | undefined) {
     bkm,
     name: c?.name ?? "", ini: initials(c?.name ?? "?"), has: !!visit, remarks: room?.remarks ?? "",
     current: visit ? `${new Date(visit.start).toLocaleString("en-MY", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} · ${data.rooms.find(r => r.id === visit.showroomId)?.name ?? ""}` : "",
-    rooms: rooms.map((r, i) => ({ label: r.name, on: i === b.room, bg: i === b.room ? "#fff" : "transparent", fg: i === b.room ? "var(--crm-ink)" : "var(--crm-muted)", sh: i === b.room ? "0 1px 3px rgba(42,22,12,.14)" : "none", pick: () => put({ room: i, slot: null }) })),
+    rooms: rooms.map((r, i) => ({ label: r.name, on: i === b.room, bg: i === b.room ? "var(--crm-card)" : "transparent", fg: i === b.room ? "var(--crm-ink)" : "var(--crm-muted)", sh: i === b.room ? "0 1px 3px rgba(42,22,12,.14)" : "none", pick: () => put({ room: i, slot: null }) })),
     weekLabel: `${new Date(days[0] ? T + b.week * 7 * DAY : T).toLocaleDateString("en-MY", { day: "numeric", month: "short" })} – ${new Date(T + (b.week * 7 + 6) * DAY).toLocaleDateString("en-MY", { day: "numeric", month: "short" })}`,
     prev: () => put({ week: Math.max(0, b.week - 1) }), next: () => put({ week: Math.min(12, b.week + 1) }), days, slots, noSlots: !slots.length,
     ...monthOf(b, T, room, put),
@@ -153,7 +153,7 @@ export function customerFormVM(ctx: DeskCtx, c: CrmCustomer | undefined) {
       isText: f.type === "Text" || f.type === "Phone" || f.type === "Number", isLong: f.type === "Long text", isDate: f.type === "Date", isChoice: f.type === "Choice",
       input: f.type === "Number" ? "decimal" : f.type === "Phone" ? "tel" : "text",
       set: (e: { target: { value: string } }) => put(f.id, e.target.value),
-      opts: (f.opts ?? []).map(o => { const on = vals[f.id] === o; return { label: o, bg: on ? "var(--crm-ink)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-line)", pick: () => put(f.id, on ? "" : o) }; }) })) })),
+      opts: (f.opts ?? []).map(o => { const on = vals[f.id] === o; return { label: o, bg: on ? "var(--crm-ink)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-line)", pick: () => put(f.id, on ? "" : o) }; }) })) })),
     hint: missing.length ? `Fill in ${missing.map(f => f.label.toLowerCase()).join(", ")}` : "", saveBg: missing.length ? "var(--crm-line)" : "var(--crm-rust)", saveCur: missing.length ? "not-allowed" : "pointer",
     save: () => { if (!c || missing.length) return;
       void act.saveDetails(c.id, detailsOf(vals, c.name))
@@ -173,7 +173,7 @@ export function historyVM(ctx: DeskCtx) {
   return {
     loading: ui.history === null, empty: ui.history !== null && !shown.length,
     chips: [["all", "All"], ...Object.entries(AREA)].map(([k, label]) => { const on = f === k, n = rows.filter(r => k === "all" || r.table === k).length;
-      return { label, n: String(n), bg: on ? "var(--crm-ink)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-line)", nfg: on ? "var(--crm-rule)" : "var(--crm-muted)", pick: () => patch({ histF: k }) }; }),
+      return { label, n: String(n), bg: on ? "var(--crm-ink)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-line)", nfg: on ? "var(--crm-rule)" : "var(--crm-muted)", pick: () => patch({ histF: k }) }; }),
     rows: shown.map(r => ({ area: AREA[r.table] ?? r.table, who: r.who, ini: initials(r.who), at: new Date(r.at).toLocaleString("en-MY", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }),
       what: r.what, op: r.op === "INSERT" ? "Added" : r.op === "DELETE" ? "Removed" : "Changed", changes: r.changes })),
   };

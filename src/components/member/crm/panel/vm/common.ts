@@ -14,6 +14,7 @@ import type { PanelUi, Period, Range } from "../ui";
 import type { SalesTab } from "../../sales/ui";
 import type { CrmViewSwap } from "../../shared/view-swap";
 import { DIRECTOR_COLOUR, teamColour, URGENCY_COLOUR } from "../../shared/palette";
+import { wonOf, type ClosedDays } from "../../shared/won";
 
 export const DAY = 86_400_000;
 export const day0 = (d: Date | number) => { const x = new Date(d); return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
@@ -35,6 +36,7 @@ export interface Team { id: string; tl: CrmPerson; name: string; who: string; c:
 
 export interface PanelCtx {
   data: CrmData;
+  /** IR only: the day each deal closed (shared/won.ts). */ closed?: ClosedDays;
   me: CrmPerson;
   now: Date;
   live: boolean;
@@ -111,7 +113,7 @@ export const inRange = (iso: string, r: Range) => { const t = day0(new Date(iso)
 export interface Numbers { leads: number; won: number; booked: number; came: number; due: number; noshow: number; replied24: number; waits: number }
 
 /** The numbers of some customers over a range. */
-export function numbersOf(customers: CrmCustomer[], visits: CrmVisit[], r: Range, now: Date): Numbers {
+export function numbersOf(customers: CrmCustomer[], visits: CrmVisit[], r: Range, now: Date, closed?: ClosedDays): Numbers {
   const ids = new Set(customers.map(c => c.id));
   const leads = customers.filter(c => inRange(c.createdAt, r));
   const booked = leads.filter(c => visits.some(v => v.customerId === c.id && v.state !== "cancelled")).length;
@@ -128,7 +130,7 @@ export function numbersOf(customers: CrmCustomer[], visits: CrmVisit[], r: Range
       if (m.from === "me" && !m.auto && wait != null) { if (inRange(new Date(wait).toISOString(), r) && t - wait <= DAY) replied24++; wait = null; }
     }
   }
-  return { leads: leads.length, won: leads.filter(c => c.status === "won").length, booked, came: once.came.size, due: once.due.size, noshow: once.noshow.size, replied24, waits };
+  return { leads: leads.length, won: wonOf(customers, leads, closed, r.a, r.b).length, booked, came: once.came.size, due: once.due.size, noshow: once.noshow.size, replied24, waits };
 }
 
 /* ── The date sheet: Period and Compare to (Overview, Ads Performance) ──── */
@@ -180,19 +182,19 @@ export function dateSheetVM(ctx: PanelCtx) {
     ovrTitle: gb(c1, { month: "long", year: "numeric" }),
     ovrTabs: ([["a", "Period", "var(--crm-rust)"], ["b", "Compare to", "var(--crm-st-won)"]] as const).map(([k, label, dot]) => ({ label, dot,
       pick: () => { const ref = k === "b" ? (hasB ? new Date(cLo!) : new Date(new Date(A0).getFullYear(), new Date(A0).getMonth() - 1, 1)) : new Date(A0); setS({ tab: k, step: 0, cm: [ref.getFullYear(), ref.getMonth()] }); },
-      bg: sh.tab === k ? "#fff" : "transparent", fg: sh.tab === k ? "var(--crm-ink)" : "var(--crm-muted)", w: sh.tab === k ? 650 : 500, sh: sh.tab === k ? "0 1px 3px rgba(42,22,12,.12)" : "none" })),
+      bg: sh.tab === k ? "var(--crm-card)" : "transparent", fg: sh.tab === k ? "var(--crm-ink)" : "var(--crm-muted)", w: sh.tab === k ? 650 : 500, sh: sh.tab === k ? "0 1px 3px rgba(42,22,12,.12)" : "none" })),
     ovrPrev: () => setS({ cm: [cm[1] ? cm[0] : cm[0] - 1, (cm[1] + 11) % 12] }), ovrNext: () => setS({ cm: [cm[1] === 11 ? cm[0] + 1 : cm[0], (cm[1] + 1) % 12] }),
     ovrPresets: list.map(([label, r, per]) => {
       const on = onB ? hasB && cLo === r.a && cHi === r.b : per ? sh.per === per : !sh.per && A0 === r.a && A1 === r.b;
-      return { label, bg: on ? "var(--crm-ink)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-rule)",
+      return { label, bg: on ? "var(--crm-ink)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-rule)",
         pick: () => (onB ? setS({ ca: r.a, cb: r.b, step: 0 }) : setS({ a: r.a, b: r.b, per, step: 0 })) };
     }),
     ovrCells: Array.from({ length: rr * 7 }, (_, k) => {
       const d = new Date(cm[0], cm[1], 1 - l0 + k), t = d.getTime(), has = lo != null && hi != null, inn = has && t >= lo! && t <= hi!, end = has && (t === lo || t === hi), col = k % 7;
       return { n: d.getDate(), band: inn && lo !== hi ? BAND : "transparent",
         bandR: !inn || lo === hi ? "0" : t === lo || col === 0 ? (t === hi || col === 6 ? "20px" : "20px 0 0 20px") : t === hi || col === 6 ? "0 20px 20px 0" : "0",
-        bg: end ? ACC : t === T ? "#fff" : "transparent", sh: end ? "0 3px 8px rgba(42,22,12,.22)" : t === T ? "inset 0 0 0 1.5px var(--crm-rust)" : "none",
-        fg: end ? "#fff" : t > T ? "var(--crm-line)" : d.getMonth() === cm[1] ? "var(--crm-ink)" : "var(--crm-faint-2)", w: end || t === T ? 700 : 500,
+        bg: end ? ACC : t === T ? "var(--crm-card)" : "transparent", sh: end ? "0 3px 8px rgba(42,22,12,.22)" : t === T ? "inset 0 0 0 1.5px var(--crm-rust)" : "none",
+        fg: end ? "var(--crm-on)" : t > T ? "var(--crm-line)" : d.getMonth() === cm[1] ? "var(--crm-ink)" : "var(--crm-faint-2)", w: end || t === T ? 700 : 500,
         pick: t > T ? undefined : () => (onB ? setS(sh.step === 1 ? { cb: t, step: 0 } : { ca: t, cb: t, step: 1 }) : setS(sh.step === 1 ? { b: t, step: 0, per: null } : { a: t, b: t, step: 1, per: null })) };
     }),
     ovrFrom: lo == null ? "—" : fShort(lo), ovrTo: lo == null || hi == null ? "—" : sh.step === 1 ? "Pick end" : fShort(hi), ovrToBd: sh.step === 1 ? ACC : "var(--crm-rule)",

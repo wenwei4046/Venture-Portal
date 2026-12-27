@@ -25,6 +25,10 @@ import { soldIn } from "@/lib/member/crm-orders";
 import type { CrmData } from "@/lib/member/crm-data";
 import { upNextAdsOf, upNextBookOf, upNextOpen } from "../../shared/up-next-data";
 import { officeStamp } from "../../shared/leave-cal-data";
+import { closedDays, closedOf } from "../../shared/won";
+import { replied24 } from "../../shared/replied";
+
+export { replied24 };
 
 /** Up next's props on the desktop. View as (no viewAs on the ctx): that person's line, read-only — everybody's when they
  *  see everybody's (a cross-team viewer at View · All, 2026-11-12). */
@@ -88,15 +92,6 @@ export function insightDates(r: { a: number; b: number }): string {
   return r.a === r.b ? `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(r.a).getDay()]} ${rangeLine(r)}` : rangeLine(r);
 }
 
-/** Replied within 24 h: the customer's first message answered by us (not an auto-reply) within 24 hours (dev changes B2 / D1). */
-export function replied24(c: CrmCustomer): boolean {
-  const firstIn = c.messages.find(m => m.from === "lead");
-  if (!firstIn) return false;
-  const t0 = new Date(firstIn.at).getTime();
-  const reply = c.messages.find(m => m.from === "me" && !m.auto && new Date(m.at).getTime() > t0);
-  return !!reply && new Date(reply.at).getTime() - t0 <= 24 * 3600_000;
-}
-
 /**
  * What Insight compares with (2026-11-17, the owner: "在 custom 做 compare 时间"): on Custom, the range picked under
  * Compare with; otherwise, and on Custom with none picked, the period before (prevRange).
@@ -141,6 +136,14 @@ export function wonIn(ctx: Pick<DeskCtx, "data">, r: { a: number; b: number }) {
   return { n: ids.length, amount: Math.round(soldIn(ctx.data.orders, at => inRange(at, r)).sales), ids };
 }
 
+/**
+ * IR's Won (the owner, 2026-12-27: "won 的要算这段时间成交的，这样才准确"): the customers marked won in the range whenever
+ * they came in, still Won today — a deal taken back is no deal. The card, Leads by status, Teams and the list all read it.
+ */
+export function closedIn(data: DeskCtx["data"], r: { a: number; b: number }) {
+  return closedOf(data.customers, closedDays(data), r.a, r.b);
+}
+
 export function insightVM(ctx0: DeskCtx) {
   // An ad hidden from Ads Performance leaves Insight's figures too (2026-10-24).
   const ctx = { ...ctx0, data: inBrand(withoutHiddenAds(ctx0.data), ctx0.ui.insSrc as SourcePick | undefined) };
@@ -150,7 +153,7 @@ export function insightVM(ctx0: DeskCtx) {
   const leads = data.customers.filter(c => inR(c.createdAt));
   const n = numbersOf(data.customers, data.visits, r, now);
   const rep24 = leads.filter(replied24).length;
-  const openList = (k: string) => () => patch({ pane: "overlay", kind: "clist", clist: k, infoId: null });
+  const openList = (k: string) => () => patch({ pane: "overlay", kind: "clist", clist: k, clistIds: null, infoId: null });
   const hero = { label: `Appt rate · ${name}`, value: pct(n.booked, n.leads), sub: `${n.booked} booked of ${n.leads} leads`, open: openList("Booked") };
   // v2's hero: five cells — Leads · Show-up · Reply 24 h · Avg. reply · Won — each with its change against the period
   // before (README › Insight): a whole month against the month before, a week the week before, a day the day before, a
@@ -175,6 +178,7 @@ export function insightVM(ctx0: DeskCtx) {
     ["Won", String(wonNow.n), `RM ${wonNow.amount.toLocaleString("en-MY")} ${perWord}`, "Won", cntDelta(wonNow.n, wonPrev.n, false)],
   ] as const).map(([label, value, sub, lk, delta], i) => ({ label, value, sub, delta, open: openList(lk), bl: i ? "1px solid rgba(255,255,255,.28)" : "0", pl: i ? 18 : 0 }));
 
+  const closed = closedIn(data, r), openClosed = () => patch({ pane: "overlay", kind: "clist", clist: "Won", clistIds: closed.map(c => c.id), infoId: null });
   // Team performance: the Director's own customers, then each team (dev changes B3: won and lost rates added).
   const rowOf = (ids: string[]) => {
     const cs = data.customers.filter(c => c.assignedTo && ids.includes(c.assignedTo));
@@ -182,7 +186,8 @@ export function insightVM(ctx0: DeskCtx) {
     const won = mine.filter(c => c.status === "won").length, lost = mine.filter(c => c.status === "lost").length;
     // A rate with its people (2026-12-08, "appt rate & showup & conversion 显示 数字 和 %"): "3 (25%)".
     const withN = (a: number, b: number) => { const p = pct(a, b); return p === "—" ? p : `${a} (${p})`; };
-    return { leads: String(m.leads), appt: withN(m.booked, m.leads), show: withN(m.came, m.due), won: pct(won, m.leads), lost: pct(lost, m.leads) };
+    return { leads: String(m.leads), appt: withN(m.booked, m.leads), show: withN(m.came, m.due), won: pct(won, m.leads), lost: pct(lost, m.leads),
+      wonN: closed.filter(c => c.assignedTo && ids.includes(c.assignedTo)).length, lostN: lost };
   };
   const dirRows = ctx.directors.length ? [{ name: DIRECTOR_TEAM, lead: ctx.directors.map(d => d.name).join(", "), ...rowOf(ctx.directors.map(d => d.id)), dot: DIRECTOR_C[0],
     open: () => patch({ pane: "overlay", kind: "team", team: DIRECTOR_TEAM, person: null }) }] : [];
@@ -191,13 +196,15 @@ export function insightVM(ctx0: DeskCtx) {
   const rel = (a: number, b: number) => (!b ? { d: a ? "+" + a : "—", good: true } : { d: `${a >= b ? "+" : "−"}${Math.abs(Math.round(((a - b) / b) * 100))}%`, good: a >= b });
   const wonRate = (w: number, l: number) => (l ? Math.round((w / l) * 1000) / 10 : null);
   const avgV = avgNow == null ? ["—", ""] : avgNow < 60 ? [String(avgNow), "min"] : [String(Math.round((avgNow / 60) * 10) / 10), "h"];
+  // The people behind a rate, and their change: IR's card shows these, never a % (the owner, 2026-12-27: "抓个数，不要%").
+  const cnt4 = (a: number, b: number) => ({ count: { value: String(a), d: a === b ? "—" : `${a > b ? "+" : "−"}${Math.abs(a - b)}`, good: a >= b } });
   const metrics4 = [
-    { label: "Appt rate", value: pct(n.booked, n.leads), unit: "", ...pts(rate(n.booked, n.leads), rate(pn.booked, pn.leads)), open: hero.open },
-    { label: "Leads", value: String(n.leads), unit: "", ...rel(n.leads, prevLeads.length), open: openList("Leads") },
-    { label: "Show-up", value: pct(n.came, n.due), unit: "", ...pts(rate(n.came, n.due), rate(pn.came, pn.due)), open: openList("Show-up") },
-    { label: "Reply 24 h", value: pct(rep24, n.leads), unit: "", ...pts(rate(rep24, n.leads), rate(prevLeads.filter(replied24).length, prevLeads.length)), open: openList("Reply 24 h") },
+    { label: "Appt rate", value: pct(n.booked, n.leads), unit: "", ...pts(rate(n.booked, n.leads), rate(pn.booked, pn.leads)), ...cnt4(n.booked, pn.booked), open: hero.open },
+    { label: "Leads", value: String(n.leads), unit: "", ...rel(n.leads, prevLeads.length), ...cnt4(n.leads, prevLeads.length), open: openList("Leads") },
+    { label: "Show-up", value: pct(n.came, n.due), unit: "", ...pts(rate(n.came, n.due), rate(pn.came, pn.due)), ...cnt4(n.came, pn.came), open: openList("Show-up") },
+    { label: "Reply 24 h", value: pct(rep24, n.leads), unit: "", ...pts(rate(rep24, n.leads), rate(prevLeads.filter(replied24).length, prevLeads.length)), ...cnt4(rep24, prevLeads.filter(replied24).length), open: openList("Reply 24 h") },
     { label: "Avg. reply", value: avgV[0], unit: avgV[1], ...(avgNow == null || avgPrev == null ? { d: "—", good: true } : { d: `${avgNow <= avgPrev ? "−" : "+"}${Math.abs(avgNow - avgPrev)} min`, good: avgNow <= avgPrev }), open: openList("Leads") },
-    { label: "Won", value: wonRate(wonNow.n, n.leads) == null ? "—" : `${wonRate(wonNow.n, n.leads)}%`, unit: "", ...pts(wonRate(wonNow.n, n.leads), wonRate(wonPrev.n, prevLeads.length)), open: openList("Won") },
+    { label: "Won", value: wonRate(wonNow.n, n.leads) == null ? "—" : `${wonRate(wonNow.n, n.leads)}%`, unit: "", ...pts(wonRate(wonNow.n, n.leads), wonRate(wonPrev.n, prevLeads.length)), ...cnt4(closed.length, closedIn(data, pr).length), openCount: openClosed, open: openList("Won") },
   // The design's "vs last", unless Custom compares with a range picked: then that range's dates (2026-11-17).
   ].map((m, i) => ({ ...m, first: i === 0, vs: true, vsWords: ctx.ui.insPer === "custom" && ctx.ui.insCmpRange ? vsName : undefined, deltaColor: m.good ? "var(--crm-ink-soft)" : "var(--crm-oxblood)" }));
   const teamsOut = [...dirRows, ...teams.map((t, k) => ({ name: t.name, lead: teamLead(t), ...rowOf(t.people.map(p => p.id)), dot: teamColours(k)[0],
@@ -217,7 +224,7 @@ export function insightVM(ctx0: DeskCtx) {
     ["Lost", cnt(k => k === "Lost"), "st:Lost"], ["Cold leads", cnt(k => k === "Cold"), "st:Cold"]];
   const tot7 = L7.reduce((a, x) => a + x[1], 0);
   const status4 = L7.map(([label, c, list]) => ({ label, n: c, color: STATUS[label as keyof typeof STATUS].dot, text: label === "Attention" ? "var(--crm-oxblood)" : "var(--crm-ink)",
-    pct: tot7 ? `${Math.round((c / tot7) * 100)}%` : "—", open: openList(list) }));
+    pct: tot7 ? `${Math.round((c / tot7) * 100)}%` : "—", open: openList(list), ...(label === "Won" ? { closed: { n: closed.length, open: openClosed } } : {}) }));
   const max = Math.max(...LS.map(x => x[1]), 1), tot = LS.reduce((a, x) => a + x[1], 0) || 1;
   const leadStatus = LS.map(([label, c, color, list]) => ({ label, n: c, color, share: `${Math.round((c / tot) * 100)}%`, pct: Math.round((c / max) * 100), open: openList(list) }));
 
@@ -261,7 +268,7 @@ export function insightVM(ctx0: DeskCtx) {
       const max = Math.max(...all.map(t => apptN(t.appt)), 1);
       return all.flatMap(t => {
         const open = ctx.ui.insTeam === t.key;
-        const head = { name: t.name, sub: t.lead, leads: t.leads, appt: t.appt, apptW: `${Math.round((apptN(t.appt) / max) * 100)}%`, show: t.show, won: t.won, lost: t.lost,
+        const head = { name: t.name, sub: t.lead, leads: t.leads, appt: t.appt, apptW: `${Math.round((apptN(t.appt) / max) * 100)}%`, show: t.show, won: t.won, lost: t.lost, wonN: t.wonN, lostN: t.lostN,
           dot: t.dot, person: false, open, pick: () => patch({ insTeam: open ? null : t.key }) };
         const people = open ? t.people.map(p => { const f = rowOf([p.id]);
           return { name: p.name, sub: "", ...f, apptW: `${Math.round((apptN(f.appt) / max) * 100)}%`, dot: "transparent", person: true, open: false,
@@ -323,7 +330,7 @@ export function clistVM(ctx: DeskCtx) {
       .map((x, i) => ({ id: x.id, name: x.name, ini: x.ini, sub: `${x.ad} · ${x.owner}`, status: x.status, ord: i, rep: x.owner }));
   } else if (key === "Won") {
     // v2's Won cell: the customers marked won in the period.
-    const ids = new Set(wonIn(ctx, r).ids);
+    const ids = new Set(ui.clistIds ?? wonIn(ctx, r).ids);
     rows = all.filter(x => ids.has(x.id)).map((x, i) => ({ id: x.id, name: x.name, ini: x.ini, sub: `${x.ad} · ${x.owner}`, status: x.status, ord: i, rep: x.owner }));
   } else {
     // Visits: Upcoming, Showed up, Show-up (those due, with their state); v2's No show (past, not showed up) and Not

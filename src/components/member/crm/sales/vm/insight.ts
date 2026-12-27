@@ -12,6 +12,7 @@ import { downlineOf } from "../../shared/people";
 import { BORDER, gb, day0, DAY, ini, isCold, lastReal, stop, timeLabel, urgencyOf, type SalesCtx } from "./common";
 import { customerFormVM, infoRows, phoneLabel } from "./customer";
 import { STATUS } from "../../shared/palette";
+import { closedOf, wonOf } from "../../shared/won";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -33,7 +34,8 @@ export function insightVM(ctx: SalesCtx) {
   // One customer counts once, however many visits they booked or came to (showUpOnce).
   const once = showUpOnce(visits, now), due = [...once.due], showed = once.came.size, noshow = once.noshow.size;
   const upcoming = visits.filter(v => v.state === "booked" && new Date(v.start) > now).length;
-  const wonV = new Set(visits.filter(v => v.state === "attended" && v.outcome === "won").map(v => v.customerId)).size;
+  // IR: the deals closed in the period, as the Overview's Conversion (shared/won.ts).
+  const wonV = ctx.closed ? closedOf(mine, ctx.closed, R0, R1).length : new Set(visits.filter(v => v.state === "attended" && v.outcome === "won").map(v => v.customerId)).size;
   const bookedLeads = leads.filter(c => data.visits.some(v => v.customerId === c.id && v.state !== "cancelled")).length;
   const cold = leads.filter(c => isCold(c, now)).length;
   // Customer's message → our next reply, replies made in the period.
@@ -66,7 +68,7 @@ export function insightVM(ctx: SalesCtx) {
     const o = showUpOnce(vs, now), sh = o.came.size;
     const bk = ls.filter(c => data.visits.some(v => v.customerId === c.id && v.state !== "cancelled")).length;
     const r = (a: number, b: number) => (b ? (a / b) * 100 : null);
-    return [r(Math.min(bk, ls.length), ls.length), r(sh, o.due.size), r(new Set(vs.filter(v => v.state === "attended" && v.outcome === "won").map(v => v.customerId)).size, sh)];
+    return [r(Math.min(bk, ls.length), ls.length), r(sh, o.due.size), r(ctx.closed ? closedOf(mine, ctx.closed, lo, hi).length : new Set(vs.filter(v => v.state === "attended" && v.outcome === "won").map(v => v.customerId)).size, sh)];
   };
   const len = R1 - R0 + DAY;
   const [P0, P1] = per === "month" ? [new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime(), new Date(now.getFullYear(), now.getMonth(), 0).getTime()] : [R0 - len, R0 - DAY];
@@ -78,7 +80,7 @@ export function insightVM(ctx: SalesCtx) {
   const st7: [keyof typeof STATUS, number][] = [
     ["New", warm7.filter(c => c.status === "new" && !att(c)).length], ["Attention", warm7.filter(att).length],
     ["Follow up", warm7.filter(c => c.status === "follow_up" && !att(c)).length], ["Appointment", warm7.filter(c => c.status === "appointment" && !att(c)).length],
-    ["Won", all7.filter(c => c.status === "won").length], ["Lost", all7.filter(c => c.status === "lost").length], ["Cold leads", all7.filter(c => isCold(c, now) && c.status !== "won" && c.status !== "lost").length],
+    ["Won", wonOf(mine, all7, ctx.closed, R0, R1).length], ["Lost", all7.filter(c => c.status === "lost").length], ["Cold leads", all7.filter(c => isCold(c, now) && c.status !== "won" && c.status !== "lost").length],
   ];
   const tot7 = st7.reduce((a, s) => a + s[1], 0);
 
@@ -95,12 +97,12 @@ export function insightVM(ctx: SalesCtx) {
     const days = lo == null || hi == null ? 0 : Math.round((hi - lo) / DAY) + 1;
     ir = {
       irTitle: f1.toLocaleDateString("en-GB", { month: "long", year: "numeric" }), irWk: ["M", "T", "W", "T", "F", "S", "S"],
-      irMonths: MON.slice(0, now.getMonth() + 1).map((n, m) => { const on = cm[1] === m && cm[0] === now.getFullYear(); return { label: n, bg: on ? "var(--crm-ink)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", border: on ? "var(--crm-ink)" : "var(--crm-rule)", pick: () => setS({ cm: [now.getFullYear(), m] }) }; }),
+      irMonths: MON.slice(0, now.getMonth() + 1).map((n, m) => { const on = cm[1] === m && cm[0] === now.getFullYear(); return { label: n, bg: on ? "var(--crm-ink)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", border: on ? "var(--crm-ink)" : "var(--crm-rule)", pick: () => setS({ cm: [now.getFullYear(), m] }) }; }),
       irCells: Array.from({ length: rows * 7 }, (_, k) => {
         const d = new Date(cm[0], cm[1], 1 - lead0 + k), t = d.getTime(), inM = d.getMonth() === cm[1], fut = t > T, inRg = lo != null && hi != null && t >= lo && t <= hi, end = t === lo || t === hi, col = k % 7;
         return { t, n: d.getDate(), cur: fut ? "not-allowed" : "pointer", band: inRg && lo !== hi ? "var(--crm-field)" : "transparent",
           bandR: !inRg || lo === hi ? "0" : t === lo || col === 0 ? (t === hi || col === 6 ? "20px" : "20px 0 0 20px") : t === hi || col === 6 ? "0 20px 20px 0" : "0",
-          bg: end ? "var(--crm-ink)" : "transparent", fg: end ? "#fff" : fut ? "var(--crm-line)" : inM ? "var(--crm-ink)" : "var(--crm-faint-2)", weight: end || t === T ? 700 : 500,
+          bg: end ? "var(--crm-ink)" : "transparent", fg: end ? "var(--crm-on)" : fut ? "var(--crm-line)" : inM ? "var(--crm-ink)" : "var(--crm-faint-2)", weight: end || t === T ? 700 : 500,
           ring: end && lo !== hi ? "0 0 0 3px var(--crm-peach)" : t === T && !end ? "inset 0 0 0 1.5px var(--crm-rust)" : "none",
           down: fut ? undefined : (e: RPointerEvent<HTMLElement>) => {
             e.preventDefault(); refs.irDrag = true;
@@ -168,10 +170,10 @@ export function insightVM(ctx: SalesCtx) {
         : per === "week" ? `This week · ${f(new Date(wk0))} – ${f(new Date(wk0 + 6 * DAY))}`
           : "This month · " + now.toLocaleDateString("en-GB", { month: "long", year: "numeric" }),
     rgLabel: rg ? (rg.a === rg.b ? f(new Date(rg.a)) : `${f(new Date(rg.a))} – ${f(new Date(rg.b))}`) : "Range",
-    rgBg: rg ? "var(--crm-ink)" : "#fff", rgFg: rg ? "#fff" : "var(--crm-ink)", rgBd: rg ? "var(--crm-ink)" : "var(--crm-rule)",
+    rgBg: rg ? "var(--crm-ink)" : "var(--crm-card)", rgFg: rg ? "var(--crm-on)" : "var(--crm-ink)", rgBd: rg ? "var(--crm-ink)" : "var(--crm-rule)",
     openRange: () => patch({ insSheet: { cm: rg ? [new Date(rg.a).getFullYear(), new Date(rg.a).getMonth()] : [now.getFullYear(), now.getMonth()], a: rg ? rg.a : null, b: rg ? rg.b : null } }),
     pPeriods: ([["month", "Month"], ["week", "Week"], ["day", "Day"]] as const).map(([k, label]) => ({
-      label, pick: () => patch({ insPeriod: k }), bg: per === k ? "#fff" : "transparent", fg: per === k ? "var(--crm-ink)" : "var(--crm-muted)", weight: per === k ? 650 : 500, shadow: per === k ? "0 1px 3px rgba(42,22,12,.12)" : "none",
+      label, pick: () => patch({ insPeriod: k }), bg: per === k ? "var(--crm-card)" : "transparent", fg: per === k ? "var(--crm-ink)" : "var(--crm-muted)", weight: per === k ? 650 : 500, shadow: per === k ? "0 1px 3px rgba(42,22,12,.12)" : "none",
     })),
     pHero: {
       rate: pct(Math.min(bookedLeads, leads.length), leads.length), rateNote: `${Math.min(bookedLeads, leads.length)} of ${leads.length} leads booked`,

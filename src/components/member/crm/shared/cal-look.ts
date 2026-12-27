@@ -19,12 +19,12 @@ import { C, LEAVE_TINT } from "./palette";
 
 export const CAL = {
   grid: "var(--crm-cal-grid)",
-  todayBg: C.rust, todayFg: "#fff",
+  todayBg: C.rust, todayFg: "var(--crm-on)",
   /** A month grid's listed day. */
   selBg: "var(--crm-sel)",
   /** A range picker: its ends, the band between, today's ring. */
-  pickBg: C.rust, pickFg: "#fff", rangeBg: C.tintAttention, todayRing: `inset 0 0 0 1.5px ${C.rust}`,
-  dayFg: C.ink, outFg: C.faint2, offFg: C.disabled, outBg: "#fff",
+  pickBg: C.rust, pickFg: "var(--crm-on)", rangeBg: C.tintAttention, todayRing: `inset 0 0 0 1.5px ${C.rust}`,
+  dayFg: C.ink, outFg: C.faint2, offFg: C.disabled, outBg: "var(--crm-card)",
   apptDot: "var(--crm-amber)",
 } as const;
 
