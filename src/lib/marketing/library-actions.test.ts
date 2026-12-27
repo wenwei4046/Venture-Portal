@@ -11,7 +11,7 @@ vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }))
 vi.mock('next/server', () => ({ after: vi.fn() }))
 vi.mock('./library-ai', () => ({ readFiles: vi.fn() }))
 
-import { editMktLib, moveMktLib, prepareMktFiles, saveMktCompany } from './library-actions'
+import { editMktLib, moveMktLib, offerMktCompany, prepareMktFiles, saveMktCompany } from './library-actions'
 
 const [A, B, CO] = ['1', '2', '3'].map(n => `${n.repeat(8)}-${n.repeat(4)}-4${n.repeat(3)}-8${n.repeat(3)}-${n.repeat(12)}`)
 
@@ -46,6 +46,24 @@ describe('the Library’s writes', () => {
     mocks.revalidate.mockClear()
     mocks.rpc.mockResolvedValue({ data: null, error: { code: '22023', message: 'At most 4,000 characters.' } })
     expect([(await editMktLib(A, { script: 'mine' }, { script: '' })).ok, (await saveMktCompany(CO, { vision: 'x' }, { vision: '' })).ok, mocks.revalidate.mock.calls.length]).toEqual([false, false, 0])
+  })
+
+  it('a company is offered for new work, or not, by a manager; every page that lists companies is drawn again', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: null })
+    expect(await offerMktCompany(CO, false)).toEqual({ ok: true })
+    expect(mocks.on).toHaveBeenCalledExactlyOnceWith('/marketing/library', 'marketing', 'manage')
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('mkt_sub_offer', { p_sub: CO, p_on: false })
+    expect(mocks.revalidate).toHaveBeenCalledExactlyOnceWith('/marketing', 'layout')
+    expect((await offerMktCompany(CO, 'yes' as never)).ok).toBe(false)
+    expect(mocks.rpc).toHaveBeenCalledOnce()
+    const reason = 'CMI has stopped by its own record in the portal.'
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: '22023', message: reason } })
+    expect(await offerMktCompany(CO, true)).toEqual({ ok: false, reason })
+    expect(mocks.revalidate).toHaveBeenCalledOnce()
+    // Nobody may: nothing is asked of the database.
+    mocks.on.mockRejectedValueOnce(new Error('NEXT_REDIRECT'))
+    await expect(offerMktCompany(CO, true)).rejects.toThrow()
+    expect(mocks.rpc).toHaveBeenCalledTimes(2)
   })
 
   it('as many as one question asks for (library/send.ts: forty) are each given their way; nothing outside the Library is', async () => {

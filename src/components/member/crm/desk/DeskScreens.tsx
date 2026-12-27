@@ -29,6 +29,7 @@ import { useDeskUpdate } from "../shared/update-place";
 import { ViewAsList, type ViewAsPerson } from "./ViewAsList";
 import { useFollowNewest } from "../shared/stick";
 import { useReadWhenSeen } from "../shared/seen";
+import type { ClosedDays } from "../shared/won";
 import { MediaViewer } from "../shared/viewer";
 import { MessageMenu } from "../shared/msg-menu";
 import { ActionSheetHost } from "../shared/action-sheet";
@@ -42,7 +43,7 @@ import { addedAccount, viewAccount } from "../sales/actions";
 import { newRoomDraftKey, pickedSource } from "@/lib/member/crm-view";
 
 export interface DeskScreensProps {
-  data: CrmData;
+  data: CrmData; /** IR only: the day each deal closed. */ closed?: ClosedDays;
   me: CrmPerson;
   now: Date;
   live: boolean;
@@ -305,7 +306,7 @@ export default function DeskScreens(p: DeskScreensProps) {
     return n;
   }, [data.customers]);
   const ctx = {
-    data: shown.data, me: shown.me, now: p.now, live, ui, set: setUi, patch, act, deskAct, teams: shown.teams, directors: shown.directors, nameOf,
+    data: shown.data, closed: p.closed, me: shown.me, now: p.now, live, ui, set: setUi, patch, act, deskAct, teams: shown.teams, directors: shown.directors, nameOf,
     slotCounts, brandCounts, W: size.W, H: size.H, app: p.app, toMine: p.toMine, viewAs: p.viewAs, exit: p.exit, meta,
   };
   const v = deskVM(ctx);
@@ -544,10 +545,10 @@ export default function DeskScreens(p: DeskScreensProps) {
     <div ref={boxRef} className={R.root} data-revenue-app="" style={{ position: "fixed", inset: 0, zIndex: 10, overflow: "auto" }}>
       <DeskApp v={v} />
       {p.viewing && (
-        <div role="status" style={{ position: "fixed", top: "10px", left: "50%", transform: "translateX(-50%)", zIndex: 30, display: "flex", alignItems: "center", gap: "12px", height: "36px", padding: "0 6px 0 14px", borderRadius: "18px", background: "var(--crm-ink)", color: "#fff", font: "500 13px Inter, sans-serif", boxShadow: "0 8px 24px rgba(42,22,12,.25)", whiteSpace: "nowrap" }}>
+        <div role="status" style={{ position: "fixed", top: "10px", left: "50%", transform: "translateX(-50%)", zIndex: 30, display: "flex", alignItems: "center", gap: "12px", height: "36px", padding: "0 6px 0 14px", borderRadius: "18px", background: "var(--crm-ink)", color: "var(--crm-on)", font: "500 13px Inter, sans-serif", boxShadow: "0 8px 24px rgba(42,22,12,.25)", whiteSpace: "nowrap" }}>
           <span>Viewing {p.viewing.name}&apos;s CRM</span>
           {p.viewing.people.length > 1 && <ViewingSwitch v={p.viewing} />}
-          <button type="button" onClick={p.viewing.exit} style={{ height: "26px", padding: "0 12px", borderRadius: "13px", border: 0, background: "#fff", color: "var(--crm-ink)", font: "600 12px Inter, sans-serif", cursor: "pointer" }}>Exit</button>
+          <button type="button" onClick={p.viewing.exit} style={{ height: "26px", padding: "0 12px", borderRadius: "13px", border: 0, background: "var(--crm-card)", color: "var(--crm-ink)", font: "600 12px Inter, sans-serif", cursor: "pointer" }}>Exit</button>
         </div>
       )}
       {/* Save and apply to all's window (2026-10-24): over the split editor, drawn as the Add customer window. */}
@@ -574,7 +575,7 @@ function ViewingSwitch({ v }: { v: NonNullable<DeskScreensProps["viewing"]> }) {
   const [on, setOn] = useState(false);
   return (
     <span style={{ position: "relative", display: "flex" }}>
-      <button type="button" onClick={() => setOn(o => !o)} aria-expanded={on} style={{ height: "26px", padding: "0 10px", borderRadius: "13px", border: "1px solid rgba(255,255,255,.35)", background: "transparent", color: "#fff", font: "600 12px Inter, sans-serif", cursor: "pointer", display: "flex", alignItems: "center", gap: "4px" }}>
+      <button type="button" onClick={() => setOn(o => !o)} aria-expanded={on} style={{ height: "26px", padding: "0 10px", borderRadius: "13px", border: "1px solid rgba(255,255,255,.35)", background: "transparent", color: "var(--crm-on)", font: "600 12px Inter, sans-serif", cursor: "pointer", display: "flex", alignItems: "center", gap: "4px" }}>
         Switch <span aria-hidden>▾</span>
       </button>
       {on && (<>

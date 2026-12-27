@@ -60,6 +60,15 @@ describe("a quotation as The Conts takes it", () => {
     expect([customerDesc(line), customerDesc({ desc: "56 INCH" })]).toEqual(["", "56 INCH"]);
     expect(JSON.stringify(q)).not.toMatch(/Hin Lim/);
   });
+  it("shows IR's own words for an ERP SKU, and sells it under the ERP's name with them as the remark", () => {
+    const door = { ...SKU, code: "RN-SWINGDOORWARDROBE", name: "Swing door wardrobe", description: "Melamine, soft close", said: true, erp: { code: "RN-SWINGDOORWARDROBE", name: "Built-in Swing Door Wardrobe" } };
+    const items = withContsSkus(catalog, [door]).items!, line = { ci: 0, code: door.code, name: door.name, desc: door.description, cost: 650, qty: 2, src: "conts" };
+    expect(items.at(-1)!.desc).toBe("Melamine, soft close");
+    expect(customerDesc(line, items.at(-1))).toBe("Melamine, soft close");
+    const q = make({ items, lines: [line, { ...line, name: door.erp.name, desc: "" }] });
+    expect(q.rooms[0].lines.map(l => [l.code, l.name, l.description, l.noSku])).toEqual([
+      [door.code, door.erp.name, "Swing door wardrobe\nMelamine, soft close", undefined], [door.code, door.erp.name, "", undefined]]);
+  });
   it("sends our own codes alone: a b2b item that shares a code is left to be matched", () => {
     const q = make(), [sofa, b2b] = q.rooms[0].lines;
     expect(sofa).toMatchObject({ code: "123456", source: "conts", uom: "UNIT" });

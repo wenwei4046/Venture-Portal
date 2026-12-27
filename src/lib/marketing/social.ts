@@ -2,6 +2,7 @@
 // people did — counted for any days, any brand, any platform. What Meta does not give is not known, never 0. Facebook and
 // Instagram are all there is a feed of. Pure.
 
+import { listed, type Gap } from './gaps'
 import type { Days } from './range'
 
 export type Net = 'facebook' | 'instagram'
@@ -49,6 +50,19 @@ export interface Crowd {
   brand: { code: string; name: string }
   n: number | null
 }
+type Brand = SocialPost['brand']
+/** What did not come of an account; no brand: the accounts themselves were not listed. */
+export interface SocialGap extends Gap {
+  net: Net
+  brand: Brand | null
+}
+/** When an account was asked for its newest posts; null: it gave none of them. `late`: Meta did not answer just now, these are the last it said. */
+export interface SocialAsked {
+  net: Net
+  brand: Brand
+  at: number | null
+  late: boolean
+}
 export interface Social {
   /** The first day the posts were read from. */
   from: string
@@ -56,6 +70,8 @@ export interface Social {
   crowds: Crowd[]
   /** What Meta did not give, and why, in its own words. */
   refused: string[]
+  gaps: SocialGap[]
+  asked: SocialAsked[]
   /** Marketing's own tasks and contents could not be read: which of them made a post is then not said. */
   tasksMissing: boolean
   /** When Meta was asked; null when it gave nothing. */
@@ -105,7 +121,24 @@ export function joinPosts(list: readonly PostRead[]): SocialPost[] {
   return out.map(({ said: _said, ...p }) => p)
 }
 
+/** Whose they are, in words: a platform all of whose accounts are among them, else a brand there. `brand`: of one alone. */
+export function whose(l: readonly { net: Net; brand: Brand | null }[], all: readonly { net: Net; brand: Brand }[], brand = ''): string {
+  return listed(NET_KEYS.flatMap(net => {
+    const of = (x: { net: Net; brand: Brand | null }) => x.net === net && (!brand || !x.brand || x.brand.code === brand)
+    const mine = l.filter(of)
+    if (!mine.length) return []
+    const whole = mine.some(x => !x.brand) || all.filter(of).every(x => mine.some(m => m.brand?.code === x.brand.code))
+    return whole ? [NETS[net].name] : mine.map(x => `${x.brand!.name} on ${NETS[net].name}`)
+  }))
+}
+
 export type Figure = keyof PostCount | 'eng' | 'posts'
+/** What a figure is made of: any of them missing, it is not held against one that has it. */
+export const PARTS: Record<Figure, readonly (keyof PostCount)[]> = {
+  views: ['views'], reach: ['reach'], likes: ['likes'], comments: ['comments'], shares: ['shares'], saves: ['saves'], eng: ['likes', 'comments', 'shares', 'saves'], posts: [],
+}
+/** …and what it cannot be told without: engagement begins with who liked it (`engOn`). */
+export const HEART: Record<Figure, readonly (keyof PostCount)[]> = { ...PARTS, eng: ['likes'] }
 /** Of one platform: what people did — once it is known who liked it, or it would read as a quiet post. */
 const engOn = (c: PostCount) => (c.likes === null ? null : c.likes + (c.comments ?? 0) + (c.shares ?? 0) + (c.saves ?? 0))
 const add = (l: (number | null | undefined)[]): number | null => {

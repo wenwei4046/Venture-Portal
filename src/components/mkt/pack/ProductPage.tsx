@@ -1,7 +1,9 @@
 'use client'
 
 import { memo, useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { runsOf, type Book, type BookLine } from '@/lib/marketing/bill-book'
+import { billHref, lineMonth } from '@/lib/marketing/bill-ties'
 import type { FlowPerson } from '@/lib/marketing/flows'
 import { flowStands } from '@/lib/marketing/flows'
 import { everySays, holdsBack, jobsOf, jobsSay, NEW_PACK, priceSays, type Pack, type PackFlow, type PackJob } from '@/lib/marketing/packs'
@@ -52,10 +54,11 @@ export default function ProductPage({ packs, flows, people, cos, book, edit }: {
   edit: boolean
 }) {
   const { choose, shut, isOpen } = useDrop()
+  const router = useRouter()
   const newTask = useNewTask()
   const { say, said } = useSay()
   // Billing's own queue, in both views of the tab. Left with something on its way, what became of it is said wherever one is by then.
-  const bill = useBook(book, useTell(say, 'Sold'), calledFor)
+  const bill = useBook(book, useTell(say, 'Sold'), calledFor, l => router.push(billHref(book.cos.find(c => c.id === l.co)?.code ?? '', l.id, lineMonth({ first: l.first, end: l.last }, book.now), book.now)))
   const { lines, unsaved, waits } = bill
   useLeaving([...new Set(lines.flatMap(l => (unsaved.has(l.id) ? [l.name] : [])))].join(', '))
   const at = useSoldAt(bill.book)

@@ -4,10 +4,11 @@ import Link from 'next/link'
 import { memo, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
 import {
-  badOf, cardOf, holderOf, laneName, lineOf, rungLately, type Faces, type Lanes as OfLane, type SpaceAct, type SpaceFace, type SpaceLane, type SpaceTask,
+  badOf, cardOf, hasIt, laneName, lineOf, rungLately, type Faces, type Lanes as OfLane, type SpaceAct, type SpaceFace, type SpaceLane, type SpaceTask,
 } from '@/lib/marketing/space-lanes'
 import CoMark from '../frame/CoMark'
 import { Icon, type IconName } from '../frame/icons'
+import { PlanDay } from '../frame/State'
 import f from '../frame/frame.module.css'
 import { TalkCount } from '../talk'
 import type { Held } from './useCarry'
@@ -71,7 +72,7 @@ const Slot = memo(function Slot({ t, lane, me, faces, now, on, fresh, held, work
   const act = works ? c.act : null
   // Only on what is late or not accepted.
   const bell = rings && lane === 'wait' && (c.late || c.since?.tone === 'late')
-  const has = faces(holderOf(t), t).name
+  const has = hasIt(t, faces).name
   return (
     <article className={s.slot} data-row={key} data-spot={key} data-on={on || undefined} data-fresh={fresh || undefined} data-held={held || undefined}>
       <div className={s.top}>
@@ -88,6 +89,7 @@ const Slot = memo(function Slot({ t, lane, me, faces, now, on, fresh, held, work
       <Link href={t.row.href} prefetch={false} draggable={false} className={s.name} title={t.row.name}>{t.row.name}</Link>
       <div className={s.line}>
         <span>{c.stage}</span>
+        <PlanDay of={c.plan} />
         <time title="Due" data-tone={c.late ? 'late' : undefined}>{c.late ? <Icon name="late" /> : null}{c.day}</time>
       </div>
       <span className={s.way} role="img" aria-label={c.waySays} title={c.waySays}>

@@ -23,6 +23,8 @@
 .name::placeholder { color: rgb(var(--mv-black) / .42); opacity: 1; }
 /* Whose it is: a mark each. */
 .cos { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 4px; min-height: 48px; margin: 4px 0 12px; }
+/* Held to one company, its mark is as large as one of many. */
+.cos > :only-child { width: 112px; }
 .co { display: grid; place-items: center; height: 48px; border-radius: var(--mv-in); transition: background-color .15s; }
 .co:hover { background: rgb(var(--mv-black) / .04); }
 .co[aria-checked='true'] { background: rgb(var(--mv-black) / .07); box-shadow: inset 0 0 0 2px rgb(var(--mv-ink)); }

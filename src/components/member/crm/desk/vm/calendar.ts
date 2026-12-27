@@ -38,7 +38,7 @@ export function calendarVM(ctx: DeskCtx) {
   // 4a's visit blocks (change list 14): Came filled ink, Booked amber on its tint, No-show a dashed outline — told apart in greyscale.
   const lookOf = (s: VisitRow["status"]) => s === "No show" ? { bg: "transparent", fg: "var(--crm-faint)", bd: "var(--crm-faint)", bs: "dashed" }
     : s === "Booked" || s === "To mark" ? { bg: "var(--crm-tint-appt)", fg: "var(--crm-ink)", bd: "var(--crm-amber-line)", bs: "solid" }
-      : { bg: "var(--crm-ink)", fg: "#fff", bd: "var(--crm-ink)", bs: "solid" };
+      : { bg: "var(--crm-ink)", fg: "var(--crm-on)", bd: "var(--crm-ink)", bs: "solid" };
   const item = (v: VisitRow) => { const st = ST[v.status] ?? ST.Booked, [ink, tint] = teamColour(v.team);
     return { time: timeOf(v.at), short: short(v.at), name: v.name, who: `${v.rep} · ${v.room}`, rep: v.rep, room: v.room, status: v.status, stBg: st[0], stFg: st[1], color: ink, tint, look: lookOf(v.status),
       hour: v.at.getHours() + v.at.getMinutes() / 60, mins: v.v.minutes || 60,
@@ -60,7 +60,7 @@ export function calendarVM(ctx: DeskCtx) {
   const rows = Math.ceil((lead + days) / 7);
   const monthCells = Array.from({ length: rows * 7 }, (_, k) => {
     const d = new Date(mA.getFullYear(), mA.getMonth(), 1 - lead + k), t = d.getTime(), muted = d.getMonth() !== mA.getMonth();
-    return { num: d.getDate(), bg: muted ? "var(--crm-page)" : "#fff", numBg: !muted && t === T ? "var(--crm-rust)" : "transparent", numFg: muted ? "var(--crm-faint-2)" : t === T ? "#fff" : "var(--crm-ink)",
+    return { num: d.getDate(), bg: muted ? "var(--crm-page)" : "var(--crm-card)", numBg: !muted && t === T ? "var(--crm-rust)" : "transparent", numFg: muted ? "var(--crm-faint-2)" : t === T ? "var(--crm-on)" : "var(--crm-ink)",
       visits: muted ? [] : byTime([...vs.filter(v => day0(v.at) === t).map(item), ...pOn(t)]) };
   });
   const weekCols = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"].map((dow, k) => { const t = wkA + k * DAY, n = new Date(t).getDate();
@@ -113,18 +113,18 @@ export function calendarVM(ctx: DeskCtx) {
     calWhoLabel: !sel.length ? "Everyone" : sel.length === 1 ? n0 : `${n0} +${sel.length - 1}`,
     calShowroom: ui.calShowroom, pickShowroom: (e: { target: { value: string } }) => patch({ calShowroom: e.target.value }),
     showroomOpts: [{ v: "all", label: "All showrooms" }, ...data.rooms.filter(x => x.active).map(x => ({ v: x.id, label: x.name }))],
-    calTeams: teamsList.map(([k, l, dot]) => ({ label: l, dot, bg: k === team ? "var(--crm-ink)" : "#fff", fg: k === team ? "#fff" : "var(--crm-ink)", bd: k === team ? "var(--crm-ink)" : "var(--crm-rule)", pick: () => patch({ calTeam: k }) })),
+    calTeams: teamsList.map(([k, l, dot]) => ({ label: l, dot, bg: k === team ? "var(--crm-ink)" : "var(--crm-card)", fg: k === team ? "var(--crm-on)" : "var(--crm-ink)", bd: k === team ? "var(--crm-ink)" : "var(--crm-rule)", pick: () => patch({ calTeam: k }) })),
     calViews: ([["month", "Month"], ["week", "Week"], ["day", "Day"], ["upcoming", "Upcoming"]] as const).map(([k, l]) => ({ label: l, on: k === view, off: k !== view,
       pick: () => patch({ calView: k, calRange: k === "month" ? [monthA, monthB] : k === "week" ? [wkA, wkB] : k === "day" ? [T, T] : [T, monthB] }) })),
     goToday: () => patch({ calView: "today", calRange: [T, T] }), todayN: all.filter(v => day0(v.at) === T).length,
-    todayBg: view === "today" ? "var(--crm-tint-attention)" : "#fff", todayBd: view === "today" ? "var(--crm-rust)" : "var(--crm-line)",
+    todayBg: view === "today" ? "var(--crm-tint-attention)" : "var(--crm-card)", todayBd: view === "today" ? "var(--crm-rust)" : "var(--crm-line)",
     calMonth: view === "month", calWeek: view === "week", calDay: view === "day", calUp: view === "upcoming" || view === "today",
     calTitle: view === "month" ? `${MON[mA.getMonth()]} ${mA.getFullYear()}` : view === "week" ? `${label(wkA)} – ${label(wkB)}` : view === "day" ? `Today · ${new Date(T).toLocaleDateString("en-MY", { weekday: "short", day: "numeric", month: "short" })}` : view === "today" ? "Today's appt" : "Upcoming",
     calSub: `${vs.length} visits · ${upcoming.length} upcoming`,
     // The analysis card over the calendar (the owner, 2026-10-15), folded until opened.
     calAn: calendarAnalysisVM(ctx, vs),
-    calStats: ([[String(leads.length), "Leads", "#fff", "Leads"], [String(upcoming.length), "Upcoming", "var(--crm-peach)", "Upcoming"], [String(showed), "Showed up", "#fff", "Showed up"],
-      [showRateOnce(vs.map(v => v.v), now), "Show-up", "#fff", "Show-up"],
+    calStats: ([[String(leads.length), "Leads", "var(--crm-on)", "Leads"], [String(upcoming.length), "Upcoming", "var(--crm-peach)", "Upcoming"], [String(showed), "Showed up", "var(--crm-on)", "Showed up"],
+      [showRateOnce(vs.map(v => v.v), now), "Show-up", "var(--crm-on)", "Show-up"],
       // v2: No show (past visits not showed up) and Not reminded (tomorrow's visits with no reminder sent).
       [String(vs.filter(v => day0(v.at) < T && v.v.state !== "attended").length), "No show", "var(--crm-rust-meta)", "No show"],
       [String(all.filter(v => v.v.state === "booked" && !v.v.remindedAt && day0(v.at) === T + DAY).length), "Not reminded", "var(--crm-amber-line)", "Not reminded"]] as const)

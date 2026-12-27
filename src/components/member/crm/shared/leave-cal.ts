@@ -168,7 +168,7 @@ export function leaveCalVM(x: LeaveCalIn) {
       });
     const extra = ls.filter(l => lane[l.id] >= 3).length + Math.max(0, aps.length - room);
     const nd = calDay({ today: t, picked: false, inMonth: inM });
-    return { day, num: dd(day).d, chips, appts, more: extra ? `+${extra} more` : "", bg: inM ? "#fff" : CAL.outBg, numBg: nd.bg, numFg: nd.fg,
+    return { day, num: dd(day).d, chips, appts, more: extra ? `+${extra} more` : "", bg: inM ? "var(--crm-card)" : CAL.outBg, numBg: nd.bg, numFg: nd.fg,
       add: () => { if (SL && firstWho) openModal({ who: firstWho, from: `${day}T09:00`, to: `${day}T18:00` }); } };
   });
   /*
@@ -214,7 +214,7 @@ export function leaveCalVM(x: LeaveCalIn) {
       const extra = hidden + aps.length - fit;
       const sel = c.day === st.pDay, today = c.day === TODAY, inM = c.day.slice(0, 7) === st.month;
       const nd = calDay({ today, picked: false, inMonth: inM });
-      return { day: c.day, num: c.num, inM, sel, used, bg: sel ? CAL.selBg : inM ? "#fff" : CAL.outBg, numBg: nd.bg, numFg: nd.fg, numW: nd.w,
+      return { day: c.day, num: c.num, inM, sel, used, bg: sel ? CAL.selBg : inM ? "var(--crm-card)" : CAL.outBg, numBg: nd.bg, numFg: nd.fg, numW: nd.w,
         appts: aps.slice(0, fit).map(a => ({ key: a.visitId, t: a.t, who: first(name(a.who)), title: `${a.t} · ${a.cust} · ${name(a.who)}`,
           open: (e: { stopPropagation(): void }) => { e.stopPropagation(); x.acts.openAppt?.(a); } })),
         more: extra > 0 ? `+${extra}` : "", pick: () => set({ pDay: c.day, month: c.day.slice(0, 7) }) };
@@ -247,7 +247,7 @@ export function leaveCalVM(x: LeaveCalIn) {
       may,
       ft: DOW.map((dow, i) => {
         const on = ft[i];
-        return { dow: dow.slice(0, 2), bg: on ? C.ink : "#fff", fg: on ? "#fff" : C.muted, bd: on ? C.ink : C.line, cursor: may ? "pointer" : "default",
+        return { dow: dow.slice(0, 2), bg: on ? C.ink : "var(--crm-card)", fg: on ? "var(--crm-on)" : C.muted, bd: on ? C.ink : C.line, cursor: may ? "pointer" : "default",
           toggle: () => { if (!may) return; const next = ft.map((v, j) => (j === i ? !v : v)); void x.acts.setDays(pid, next.map((v, j) => (v ? j : -1)).filter(j => j >= 0)); } };
       }),
       leaves: ls.map(l => {
@@ -293,7 +293,7 @@ export function leaveCalVM(x: LeaveCalIn) {
     const day = addDays(gridStart, i), inM = day.slice(0, 7) === st.month, sel = day === st.pDay, t = day === TODAY;
     const dots = [...new Set(leavesOn(day).map(l => calLeave(l.reason)[1]))].slice(0, 2);
     if (apptsOn(null, day).length) dots.push(CAL.apptDot);
-    return { day, num: dd(day).d, dots, w: sel || t ? 600 : 400, bg: sel ? C.ink : "transparent", fg: sel ? "#fff" : t ? C.rust : inM ? C.ink : C.disabled,
+    return { day, num: dd(day).d, dots, w: sel || t ? 600 : 400, bg: sel ? C.ink : "transparent", fg: sel ? "var(--crm-on)" : t ? C.rust : inM ? C.ink : C.disabled,
       ring: t && !sel ? `inset 0 0 0 1.5px ${C.rust}` : "none", pick: () => set({ pDay: day, month: day.slice(0, 7) }) };
   });
   const pd = st.pDay, px = dd(pd), pdow = DOW[dowOf(pd)];
@@ -348,7 +348,7 @@ export function leaveCalVM(x: LeaveCalIn) {
     isCal, showAppt: SA, showLeave: SL, canAdd: !!firstWho,
     layers: ([["showAppt", "Appointments"], ["showLeave", "Leave"]] as const).map(([k, lbl]) => {
       const on = st[k];
-      return { key: k, label: lbl, n: layerCount[k], bg: on ? "#fff" : C.field, fg: on ? C.ink : C.muted, bd: on ? C.line : "transparent", boxBg: on ? C.ink : "#fff", boxBd: on ? C.ink : C.disabled,
+      return { key: k, label: lbl, n: layerCount[k], bg: on ? "var(--crm-card)" : C.field, fg: on ? C.ink : C.muted, bd: on ? C.line : "transparent", boxBg: on ? C.ink : "var(--crm-card)", boxBd: on ? C.ink : C.disabled,
         go: () => set(s => { const other = k === "showAppt" ? "showLeave" : "showAppt"; return s[k] && !s[other] ? { [other]: true, [k]: false } : { [k]: !s[k] }; }) };
     }),
     weekLabel: isMonth ? `${MONF[+st.month.slice(5) - 1]} ${st.month.slice(0, 4)}` : w0.m === w6.m ? `${w0.d}–${w6.d} ${w0.m} ${w0.y}` : `${w0.d} ${w0.m} – ${w6.d} ${w6.m} ${w6.y}`,
@@ -360,9 +360,9 @@ export function leaveCalVM(x: LeaveCalIn) {
     isMonth, isWeek: !isMonth, dowHead: DOW, monthCells, weeks, dl,
     views: ([["month", "Month"], ["week", "Week"]] as const).map(([k, lbl]) => {
       const on = st.view === k;
-      return { key: k, label: lbl, bg: on ? "#fff" : "transparent", fg: on ? C.ink : C.muted, sh: on ? "0 1px 2px rgba(42,22,12,.12)" : "none", go: () => set({ view: k, dDay: null }) };
+      return { key: k, label: lbl, bg: on ? "var(--crm-card)" : "transparent", fg: on ? C.ink : C.muted, sh: on ? "0 1px 2px rgba(42,22,12,.12)" : "none", go: () => set({ view: k, dDay: null }) };
     }),
-    days: days.map((day, i) => { const t = day === TODAY; return { day, dow: DOW[i], num: dd(day).d, fg: t ? C.ink : C.muted, w: t ? 600 : 500, numBg: t ? C.rust : "transparent", numFg: t ? "#fff" : "inherit" }; }),
+    days: days.map((day, i) => { const t = day === TODAY; return { day, dow: DOW[i], num: dd(day).d, fg: t ? C.ink : C.muted, w: t ? 600 : 500, numBg: t ? C.rust : "transparent", numFg: t ? "var(--crm-on)" : "inherit" }; }),
     legend: (SL ? REASONS : []).map(k => ({ label: k, bg: calLeave(k)[0] })),
     groups,
     addLeave: () => { if (firstWho) openModal({ who: firstWho, from: `${TODAY}T09:00`, to: `${TODAY}T18:00` }); },
@@ -389,7 +389,7 @@ export function leaveCalVM(x: LeaveCalIn) {
       canRemove: !!m.editId,
       remove: async () => { if (!m.editId) return; if (await x.acts.removeLeave(m.editId)) { set({ modal: null }); x.flash("Leave removed"); } },
       dayWords: (k: "from" | "to") => longDay(m[k].slice(0, 10)),
-      reasons: REASONS.map(r => ({ label: r, bg: m.reason === r ? C.ink : "#fff", fg: m.reason === r ? "#fff" : C.ink, bd: m.reason === r ? C.ink : C.line, pick: () => patchModal({ reason: r }) })),
+      reasons: REASONS.map(r => ({ label: r, bg: m.reason === r ? C.ink : "var(--crm-card)", fg: m.reason === r ? "var(--crm-on)" : C.ink, bd: m.reason === r ? C.ink : C.line, pick: () => patchModal({ reason: r }) })),
       isOther: m.reason === "Other", note: m.note, setNote: (e: { target: { value: string } }) => patchModal({ note: e.target.value }),
       ends: ([["From", "from"], ["To", "to"]] as const).map(([lb, k]) => ({ key: k, label: lb, date: m[k].split("T")[0], time: m[k].split("T")[1], setDate: setEnd(k, "d"), setTime: setEnd(k, "t") })),
     } : null,

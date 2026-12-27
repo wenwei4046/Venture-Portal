@@ -1,7 +1,7 @@
 'use client'
 
 import { shortDay } from '@/lib/marketing/board'
-import type { MktMate } from '@/lib/marketing/work-list'
+import { loginNote, type MktMate } from '@/lib/marketing/work-list'
 import type { TaskCol } from '@/lib/marketing/task'
 import { tableRows, type FormCol, type FormField } from '@/lib/marketing/tasks'
 import DayPick from '../frame/DayPick'
@@ -38,7 +38,7 @@ export function GridCell({ type, label, v, mates, today, put }: {
       } : type === 'Checkbox' ? {
         label, now: v, pick: x => put(x, true), items: [{ v: 'true', name: 'Yes' }, { v: 'false', name: 'No' }, ...clearLine(!!v, () => put('', true))],
       } : {
-        label, now: v, pick: x => put(x, true), items: [...mates.map(m => ({ v: m.name, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue } })), ...clearLine(!!v, () => put('', true))],
+        label, now: v, pick: x => put(x, true), items: [...mates.map(m => ({ v: m.name, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loginNote(m) })), ...clearLine(!!v, () => put('', true))],
       })}
     >
       <Icon name={sign} /><span>{cellWords(type, v) || (type === 'Checkbox' ? 'Yes / No' : type)}</span>

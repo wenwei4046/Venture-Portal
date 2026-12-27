@@ -99,7 +99,7 @@ export function assignV2VM(ctx: DeskCtx, opItem: string, as: ReturnType<typeof a
   const mOff = Math.min(0, ui.adCalM ?? 0), first = new Date(now.getFullYear(), now.getMonth() + mOff, 1), lead = (first.getDay() + 6) % 7, days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const adCalDays = [...Array.from({ length: lead }, () => ({ l: "", bg: "transparent", fg: "transparent", cur: "default", w: 500, pick: () => {} })),
     ...Array.from({ length: days }, (_, k) => { const d = new Date(first.getFullYear(), first.getMonth(), k + 1).getTime(), fut = d > T, ends = d === t0.a || d === t0.b, inR = d > t0.a && d < t0.b;
-      return { l: String(k + 1), bg: ends ? "var(--crm-rust)" : inR ? "var(--crm-tint-attention)" : "transparent", fg: fut ? "var(--crm-faint-2)" : ends ? "#fff" : "var(--crm-ink)", cur: fut ? "not-allowed" : "pointer", w: ends ? 700 : 500,
+      return { l: String(k + 1), bg: ends ? "var(--crm-rust)" : inR ? "var(--crm-tint-attention)" : "transparent", fg: fut ? "var(--crm-faint-2)" : ends ? "var(--crm-on)" : "var(--crm-ink)", cur: fut ? "not-allowed" : "pointer", w: ends ? 700 : 500,
         pick: () => { if (fut) return; set(u => { const x = u.adCustT ?? { ...cu, step: 0 }; return { ...u, adCustT: x.step !== 1 ? { a: d, b: d, step: 1 } : d < x.a ? { a: d, b: x.a, step: 0 } : { a: x.a, b: d, step: 0 } }; }); } }; })];
   const calLbl = (x: { a: number; b: number }) => `${x.a === x.b ? new Date(x.a).getDate() : `${new Date(x.a).getDate()} – ${new Date(x.b).getDate()}`} ${MON[new Date(x.b).getMonth()].slice(0, 3)} ${new Date(x.b).getFullYear()}`;
 
@@ -116,7 +116,7 @@ export function assignV2VM(ctx: DeskCtx, opItem: string, as: ReturnType<typeof a
   // the page is narrow, opening it folds Ad performance to its strip so the two never cover each other. White, lifted
   // off the sand of Ad performance by its shadow.
   const perfShut = ui.adPerfShut || (logOpen && !dock);
-  const adLogStyle: CSSProperties = { position: "relative", flex: `0 1 ${frame.sheetW}px`, width: frame.sheetW, minWidth: 220, boxSizing: "border-box", background: "#fff", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" };
+  const adLogStyle: CSSProperties = { position: "relative", flex: `0 1 ${frame.sheetW}px`, width: frame.sheetW, minWidth: 220, boxSizing: "border-box", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" };
 
   // ── Member work type's Audit log: full time / part time changes (crm_staff.full_time).
   const mwtEv: LogEv[] = hist.filter(h => h.table === "crm_staff" && (h.op !== "UPDATE" || h.changes.some(c => c.field === "Full time")))
@@ -256,7 +256,7 @@ export function assignV2VM(ctx: DeskCtx, opItem: string, as: ReturnType<typeof a
     applyChk: ui.applyChk, toggleApplyChk: () => patch({ applyChk: !ui.applyChk }), applyChkLabel: `Also apply to all ${shownN || ads.length}${noun} ads`,
     saveOrApply: () => (ui.applyChk ? as.applyAll : as.saveAd)(),
     adSum: { rows: adSumRows }, adFunnel, adCosts, adMetaNeed,
-    adPerLabel: per[0] === "Custom" ? per[1] : per[0], adPerOpen: ui.adPerOpen, adPerBg: ui.adPerOpen ? "var(--crm-tint-attention)" : "#fff",
+    adPerLabel: per[0] === "Custom" ? per[1] : per[0], adPerOpen: ui.adPerOpen, adPerBg: ui.adPerOpen ? "var(--crm-tint-attention)" : "var(--crm-card)",
     adPerToggle: () => patch({ adPerOpen: !ui.adPerOpen, adCal: false }),
     adPerOpts: PER.map(([label, range]) => { const on = label === per[0]; return { label, range, bg: on ? "var(--crm-sel)" : "transparent", w: on ? 650 : 500,
       pick: () => (label === "Custom" ? patch({ adCal: true, adCustT: { ...cu, step: 0 } }) : patch({ adPer: label, adPerOpen: false, adCal: false })) }; }),
@@ -281,7 +281,7 @@ export function assignV2VM(ctx: DeskCtx, opItem: string, as: ReturnType<typeof a
     ftSame, ftApplyDis: !ftSame, ftApplyOn, ftApplyFg: ftSame ? "var(--crm-ink)" : "var(--crm-faint)", ftApplyCur: ftSame ? "pointer" : "not-allowed", ftApplyTip: ftSame ? "" : "Everyone in this team needs the same days",
     toggleFtApplyChk: () => { if (ftSame) patch({ ftApplyChk: !ui.ftApplyChk }); }, ftSaveOrApply: () => (ftApplyOn ? as.ftApplyAll : as.ftSave)(),
     ftNone: frame.isFtOp && inSheet && !as.ftOpen,
-    ftCards: as.ftCards.map(c => ({ ...c, rowBg: ui.ftEdit && as.ftE.name === c.name ? "var(--crm-sel)" : "#fff", stFg: c.state === "On" ? "var(--crm-brown)" : "var(--crm-faint)" })),
+    ftCards: as.ftCards.map(c => ({ ...c, rowBg: ui.ftEdit && as.ftE.name === c.name ? "var(--crm-sel)" : "var(--crm-card)", stFg: c.state === "On" ? "var(--crm-brown)" : "var(--crm-faint)" })),
     // Which ad / team to open on entering (DeskScreens opens it once, as v2's "entering opens the first running ad").
     adSeed: frame.isAdsOp && inSheet && !ui.ad && ads[0] ? ads[0].id : null,
     ftSeed: frame.isFtOp && inSheet && !ui.ftEdit && as.ftCards[0] ? as.ftCards[0].open : null,

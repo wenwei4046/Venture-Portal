@@ -1,13 +1,19 @@
+import { hasTab } from '@/lib/page-tabs'
 import type { ReportState } from '@/lib/report/model'
+import type { User } from '@/types'
 import { ToolProblem, choice, listTool, needText, optionalDay, optionalMonth, text, tool, type PortalTool, type ToolContext } from '../../tool'
 import { finds, onPortal, r2, said, sum } from '../shape'
 import { byName, moment, pct, plain } from './shared'
 
 /** The Sales & Marketing Report as tools (2026-12-25): its own reader and engine. Which branches somebody sees is the database's answer (`report_scope`). */
 
+/** What 2990's Home sells is a page of Marketing's Performance too. */
 const PAGES = ['/marketing/performance/products']
-/** /report is a page of its own, open to whoever leads a brand in the CRM or a showroom in Lead View. */
-const TABS = ['mkt.overview', 'rev.leads', 'rev.crm_team', 'lead.inbox', 'lead.insight']
+/** /report is a page of its own, open to whoever leads a brand in the CRM or a showroom in Lead View… */
+const TABS = ['rev.leads', 'rev.crm_team', 'lead.inbox', 'lead.insight']
+/** …and to everybody in Marketing, while the three pages of Performance it is made of are open to them (2026-12-27). */
+const MONEY = ['mkt.perf_overview', 'mkt.perf_ads', 'mkt.perf_products']
+const hasReport = ({ tabs }: Pick<User, 'tabs'>) => TABS.some(t => hasTab(tabs, t)) || MONEY.every(t => hasTab(tabs, t))
 
 /**
  * The most one question covers. The database works the report out from its day on until today, every chat of it, megabytes for
@@ -49,6 +55,10 @@ function daysOf(a: { month: string | undefined; from: string | undefined; to: st
 const onReport = (ctx: ToolContext, days: { from: string; to: string }, screen?: string, branch?: string) =>
   onPortal(ctx, '/report', { s: screen, b: branch, p: 'custom', from: days.from, to: days.to })
 
+/** What 2990's Home sells, where the person sees it. */
+const onSales = (ctx: ToolContext, days: { from: string; to: string }) =>
+  (hasReport(ctx.user) ? onReport(ctx, days, 'erp') : onPortal(ctx, PAGES[0], { days: `${days.from}~${days.to}`, brand: '2990' }))
+
 /** What 2990's Home sold from a day on, and its prices when they are asked for: only for whoever the database gives those orders to. */
 async function shop(since: string, prices: boolean) {
   const [{ readShop }, { ERP_FROM, erpShowrooms, venueKey }] = await Promise.all([import('@/lib/report/server'), import('@/lib/report/erp-sales')])
@@ -77,8 +87,8 @@ export const REPORT: readonly PortalTool[] = [
     area: 'Revenue',
     about: 'Each branch’s marketing and sales over some days: inquiries, ad spend, cost per lead, response and reply times, appointments, visits, orders won, sales, ROAS — beside the same number of days before. Every branch this person may see, or one branch with its platforms, salespeople, brands, products and ads.',
     also: 'analysis marketing performance roas cpl ad spend facebook instagram leads inquiries showroom branch conversion ckj pj lead view overview monthly report',
-    pages: PAGES,
-    tabs: TABS,
+    tabs: [...MONEY, ...TABS],
+    may: hasReport,
     input: { branch: text('One branch, by name: a showroom, IR, DC, or Lead View. Every branch when left out.'), ...PERIOD },
     async run(a, ctx) {
       const { days, before } = daysOf(a, ctx)
@@ -154,7 +164,7 @@ export const REPORT: readonly PortalTool[] = [
           places: v.venueRows.map(r => ({ place: r.name, orders: r.orders, sales: r2(r.amt) })), states: v.states.map(r => ({ state: r.name, orders: r.orders, sales: r2(r.amt) })),
           salespeople: v.staff.map(r => ({ name: r.name, orders: r.orders, sales: r2(r.amt) })), by_date: v.bars.map(b => ({ days: b.title, orders: b.orders, sales: r2(b.amt) })),
         }),
-        ...onReport(ctx, days, 'erp'),
+        ...onSales(ctx, days),
       }
     },
   }),
@@ -176,7 +186,7 @@ export const REPORT: readonly PortalTool[] = [
       return {
         sold: { ...days, at },
         ...said({ orders_missing: gaps, prices_as_the_erp_sent_them: moment(erp.shop?.pricesAt), units: sum(rows, r => r.units), sales: sum(rows, r => r.amt) }),
-        ...onReport(ctx, days, 'erp'),
+        ...onSales(ctx, days),
         rows: rows.map(r => said({
           product: r.name, category: r.cat, price_from: r.from, price_to: r.to === r.from ? null : r.to, no_price: r.from === null || null, on_sale: r.on, units_sold: r.units, orders: r.orders, sales: r2(r.amt), codes: r.skus.length, story: r.story ? 'Written' : 'None yet',
         })),
@@ -216,7 +226,7 @@ export const REPORT: readonly PortalTool[] = [
           points: r.story.content.items.map(i => said({ about: i.name, headline: i.h, text: i.t, note: i.f, good: [i.b1, i.b2].filter(Boolean) })),
           customers_homes: r.story.content.homes.map(h => said({ area: h.area, layout: h.lay, they_said: h.say })),
         }) : 'No story is written for it yet.',
-        ...onReport(ctx, days, 'erp'),
+        ...onSales(ctx, days),
       }
     },
   }),

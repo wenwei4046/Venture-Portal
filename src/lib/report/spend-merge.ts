@@ -1,7 +1,10 @@
 import { dayOf } from './sales-sheet'
 
 /** One account's ad spend on one day, as `report_read` gives it. */
-export type SpendRow = { a: string; day: string; amt: number; /** the showroom's sheet says it, not Meta */ sh?: true; /** the brand whose tracker it is (a sheet with one a brand) */ brand?: string }
+export type SpendRow = {
+  a: string; day: string; amt: number; /** the showroom's sheet says it, not Meta */ sh?: true; /** the brand whose tracker it is (a sheet with one a brand) */ brand?: string
+  /** when the database's copy of it was taken, in seconds (mkt_perf_outlets alone says) */ at?: number
+}
 
 /**
  * One account's day from Meta: what counts (`amt`, PNG left out), of it the branding campaigns' share (`ba`), and the
@@ -126,13 +129,17 @@ const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00
  * minutes) and the days before them back to `from`, ONE CALENDAR MONTH A READ (kept an hour). A whole year in one read
  * took a busy account ~6 s, past the wait, so those days fell back to the database's copy, which is per account and
  * still holds the PNG campaigns (2026-12-11, the owner: "不要计算PNG"); a month is one page, well inside it.
+ *
+ * A month from its first day and the last three days whole, whichever of their days are wanted (2026-12-27): the last answer
+ * Meta gave is kept by the month (meta-kept.ts), and one of half of it would take the whole one's place. Whoever asks leaves
+ * out the days before `from`.
  */
 export function spendRanges(from: string, today: string): { kind: 'recent' | 'old'; since: string; until: string }[] {
   const cut = addDays(today, -2)
-  if (from >= cut) return [{ kind: 'recent', since: from, until: today }]
+  if (from >= cut) return [{ kind: 'recent', since: cut, until: today }]
   const out: { kind: 'recent' | 'old'; since: string; until: string }[] = []
   const last = addDays(cut, -1)
-  for (let s = from; s <= last;) {
+  for (let s = from.slice(0, 8) + '01'; s <= last;) {
     const monthEnd = addDays(addDays(s.slice(0, 8) + '01', 32).slice(0, 8) + '01', -1)
     const u = monthEnd < last ? monthEnd : last
     out.push({ kind: 'old', since: s, until: u })
@@ -151,8 +158,39 @@ export function keepFor(until: string, today: string): number {
   return ago < 3 ? 600 : ago <= 7 ? 3600 : ago <= 35 ? 86_400 : 604_800
 }
 
+/** Some days of an account as Meta gave them, and when; `rows: null`: it did not. `late`: not just now — it is the last it said. */
+export interface DaysRead<R> { since: string; until: string; rows: R[] | null; at: number | null; late: boolean }
+/**
+ * The days of a stretch Meta did not answer for, out of the last answers there are (27 Dec 2026, the user: Meta busy, and the
+ * figures fell): each day by the newest that has it — yesterday's month so far, yesterday's last three days — and what none of
+ * them has as not given.
+ */
+export function daysFrom<R extends { day: string }>({ since, until }: { since: string; until: string }, lasts: readonly { since: string; until: string; at: number; rows: R[] }[]): DaysRead<R>[] {
+  const out: DaysRead<R>[] = []
+  let open = [{ since, until }]
+  for (const l of [...lasts].sort((a, b) => b.at - a.at)) {
+    open = open.flatMap((o) => {
+      const s = o.since > l.since ? o.since : l.since, u = o.until < l.until ? o.until : l.until
+      if (s > u) return [o]
+      out.push({ since: s, until: u, rows: l.rows.filter((r) => r.day >= s && r.day <= u), at: l.at, late: true })
+      return [...(o.since < s ? [{ since: o.since, until: addDays(s, -1) }] : []), ...(u < o.until ? [{ since: addDays(u, 1), until: o.until }] : [])]
+    })
+  }
+  return [...out, ...open.map((o) => ({ ...o, rows: null, at: null, late: false }))].sort((a, b) => a.since.localeCompare(b.since))
+}
+
 /** Days of a branch, from the first to the last of them. */
 export interface InquiryGap { b: string; since: string; until: string }
+const stretches = (b: string, from: string, to: string, known: (day: string) => boolean): InquiryGap[] => {
+  const out: InquiryGap[] = []
+  for (let day = from; day <= to; day = addDays(day, 1)) {
+    if (known(day)) continue
+    const last = out.at(-1)
+    if (last && addDays(last.until, 1) === day) last.until = day
+    else out.push({ b, since: day, until: day })
+  }
+  return out
+}
 /**
  * The days nobody counted a branch's inquiries of: Meta refused one of its accounts or did not answer in time, and its sheet
  * has no PM for the day. `metaInquiries` has nothing for them and `combineSpend` keeps the database's spend, so what an
@@ -165,15 +203,30 @@ export function inquiryGaps(reads: SpendRead[], branches: { id: string; accounts
     const mine = sheets.filter((s) => s.branch === b.id && s.days)
     if (!b.accounts.length || mine.some((s) => s.only)) return []
     const said = new Set(mine.flatMap((s) => s.days ?? []).filter((d) => d.pm != null).map((d) => d.day))
-    const out: InquiryGap[] = []
-    for (let day = from; day <= to; day = addDays(day, 1)) {
-      if (said.has(day) || b.accounts.every((a) => read(a, day))) continue
-      const last = out.at(-1)
-      if (last && addDays(last.until, 1) === day) last.until = day
-      else out.push({ b: b.id, since: day, until: day })
-    }
-    return out
+    return stretches(b.id, from, to, (day) => said.has(day) || b.accounts.every((a) => read(a, day)))
   })
+}
+
+/**
+ * The days a branch's ad spend is not known of: Meta did not say it of one of its accounts, now or before, the database has no
+ * copy of that day, and its sheet is not filled in. And where what is shown of the last days is of an earlier hour (`late`).
+ */
+export function spendGaps(reads: readonly (DaysRead<MetaDay> & { a: string })[], branches: { id: string; accounts: string[] }[], sheets: SheetBranding[], dbRows: readonly SpendRow[], from: string, to: string, recent: string): { gaps: InquiryGap[]; late: { b: string; at: number }[] } {
+  const copy = new Map(dbRows.map((s) => [s.a + '|' + s.day, s.at === undefined ? null : s.at * 1000]))
+  const gaps: InquiryGap[] = [], late: { b: string; at: number }[] = []
+  for (const b of branches) {
+    const mine = sheets.filter((s) => s.branch === b.id && s.days)
+    if (!b.accounts.length || mine.some((s) => s.only)) continue
+    const filled = new Set(mine.flatMap((s) => s.days ?? []).filter(filledDay).map((d) => d.day))
+    const by = (a: string, day: string) => reads.find((r) => r.a === a && r.rows && day >= r.since && day <= r.until)
+    gaps.push(...stretches(b.id, from, to, (day) => filled.has(day) || b.accounts.every((a) => by(a, day) || copy.has(a + '|' + day))))
+    const old: number[] = []
+    for (let day = from > recent ? from : recent; day <= to; day = addDays(day, 1)) {
+      if (!filled.has(day)) for (const a of b.accounts) { const r = by(a, day), at = r ? (r.late ? r.at : null) : copy.get(a + '|' + day); if (at) old.push(at) }
+    }
+    if (old.length) late.push({ b: b.id, at: Math.min(...old) })
+  }
+  return { gaps, late }
 }
 
 /**
@@ -193,7 +246,7 @@ export function combineSpend(dbRows: SpendRow[], reads: SpendRead[], sheets: She
   const sheet = sheets.flatMap((s) => (s.days ?? [])
     .filter((d) => d.day >= from && !filledDay(d) && d.amt > 0 && s.accounts.every((a) => read(a, d.day)))
     .map((d) => ({ a: sheetAccount(s.branch), day: d.day, amt: cents(d.amt) })))
-  let rows: SpendRow[] = dbRows.filter((s) => !read(s.a, s.day)).concat(meta.filter((d) => d.amt > 0), sheet)
+  let rows: SpendRow[] = dbRows.filter((s) => s.amt > 0 && !read(s.a, s.day)).concat(meta.filter((d) => d.amt > 0), sheet)
   for (const s of sheets) {
     if (s.only && s.days) {
       // The sheet's alone: its accounts' Meta and database figures go, each day's funnel and branding as the sheet keeps them.

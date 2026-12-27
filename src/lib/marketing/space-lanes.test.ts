@@ -8,7 +8,7 @@ import {
 } from './space-lanes'
 import { NO_WORK, pressedMost, spaceTasks, spaceWorkFromRow, type SpaceWork } from './space-tasks'
 import { waitsOn } from './task-doc'
-import { mktMates } from './work-list'
+import { goneMates, mktMates } from './work-list'
 
 // My Space on the handoff's own tasks, Thursday 24 December 2026, 5:05 pm: the same lanes, weeks and words as its pictures
 // (02a, 02b). The database's side — whose space, who may nudge, the menu's count — is tests/member-sql/validate-marketing-my-space.mjs.
@@ -176,6 +176,17 @@ describe('a card', () => {
     expect([drawn(post), post.since?.says]).toEqual(['yes ask Kelvin', 'Sent to Kelvin, 22 Dec, 6:00 pm'])
   })
 
+  it('says of whoever has it that they have left, and nobody nudges them (2026-12-27)', () => {
+    const b: MktBoard = { ...board, team: board.team.filter(p => p.id !== id('Hafiz')), gone: board.team.filter(p => p.id === id('Hafiz')).map(p => ({ ...p, left: '2026-12-18' })) }
+    const seen = facesOf([...goneMates(b), ...mktMates(b)])
+    const window = named('CNY window display', tasksOf('Rachel', b))
+    expect([window.row.who, cardOf(window, 'wait', R, seen, SAMPLE_NOW).waySays]).toEqual(['Hafiz (left)', 'Stage 2 of 5, Hafiz (left) has it, then Rachel'])
+    const login = (who: string) => [...goneMates(b), ...mktMates(b)].find(m => m.id === who)?.login !== false
+    expect(mayNudge(window, { id: R, own: true, edit: true, manage: true }, login)).toBe(false)
+    // What came from them has their name alone.
+    expect(seen(id('Hafiz')).name).toBe('Hafiz')
+  })
+
   it('draws a sub-task as its task’s, given by whoever has the stage: accepted, delivered, looked at', () => {
     const c = card('Measure the 6 m booth wall')
     expect([c.stage, drawn(c), c.from?.name]).toEqual(['Mid Valley fair booth backdrop', 'yes yes ask', 'Aina'])
@@ -309,7 +320,7 @@ describe('no button on a card', () => {
   it('all of them have to say yes, or one of them; handed on, the next stage’s own word is not known yet', () => {
     const two = (every?: true) => ({ ...named('CNY sofa subscription reels'), waits: [R, id('Mei')], every })
     expect([why(two()), why(two(true))]).toEqual(['With Rachel or Mei to approve', 'With Rachel and Mei to approve'])
-    expect(stepOn({ ...named('Outlet year-end clearance banner'), every: true }, 'send', R, 'now').every).toBeUndefined()
+    expect(stepOn({ ...named('Outlet year-end clearance banner'), every: true }, 'send', R, '2026-12-24T02:00:00Z').every).toBeUndefined()
   })
   it('a manager may say yes for them where the database says so', () => {
     const row = sampleSpaceWork('Rachel')

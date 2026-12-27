@@ -71,7 +71,7 @@ function strip(r: ProgressRow, compact: boolean) {
   if (r.cur === "Won" && !firstAt.Won) firstAt.Won = dShort(r.last.at); if (r.cur === "Lost" && !firstAt.Lost) firstAt.Lost = dShort(r.last.at);
   const end = r.cur === "Lost" ? "Lost" : "Won", st = ["New", "Follow up", "Appointment", "Visit", end], got = st.map(k => !!firstAt[k]);
   return st.map((k, i) => { const on = got[i], isCur = k === r.cur, col = SC[k][1], lb = k === "Won" && !on ? "Won / Lost" : k;
-    return { label: compact ? SH[lb] ?? lb : lb, date: firstAt[k] ?? "—", dot: on ? col : "#fff", ring: on ? col : "var(--crm-line)", size: isCur ? 14 : 10, lab: on ? "var(--crm-ink)" : "var(--crm-faint)", w: isCur ? 700 : 500,
+    return { label: compact ? SH[lb] ?? lb : lb, date: firstAt[k] ?? "—", dot: on ? col : "var(--crm-card)", ring: on ? col : "var(--crm-line)", size: isCur ? 14 : 10, lab: on ? "var(--crm-ink)" : "var(--crm-faint)", w: isCur ? 700 : 500,
       lL: i === 0 ? "transparent" : on ? "var(--crm-faint-2)" : "var(--crm-rule)", lR: i === 4 ? "transparent" : got[i + 1] ? "var(--crm-faint-2)" : "var(--crm-rule)" }; });
 }
 
@@ -79,7 +79,7 @@ function strip(r: ProgressRow, compact: boolean) {
 function evRows({ me, nameOf }: DeskCtx, r: ProgressRow, gap: string) {
   return r.ev.slice().reverse().map((e, i, R) => { const k = KD[e.kind] ?? KD.status, showD = !i || dShort(R[i - 1].at) !== dShort(e.at);
     return { date: showD ? dShort(e.at) : "", time: new Date(e.at).toLocaleTimeString("en-MY", { hour: "numeric", minute: "2-digit" }), who: e.who ? (e.who === me.id ? "You" : nameOf(e.who)) : "",
-      text: e.text, fg: k[0], bg: k[1], d: k[2], hasSt: !!e.st, st: e.st ?? "", stbg: e.st ? SC[e.st][0] : "#fff", stfg: e.st ? SC[e.st][1] : "#000",
+      text: e.text, fg: k[0], bg: k[1], d: k[2], hasSt: !!e.st, st: e.st ?? "", stbg: e.st ? SC[e.st][0] : "var(--crm-card)", stfg: e.st ? SC[e.st][1] : "#000",
       hasNote: !!e.note, note: e.note ?? "", line: i === R.length - 1 ? "transparent" : "var(--crm-rule)", pt: showD && i ? gap : "0" }; });
 }
 
@@ -89,8 +89,8 @@ export function chatLogVM(ctx: DeskCtx) {
   // Inbox's fourth column (v2): the open chat's journey — its five steps, a rail of dots when shut, the timeline.
   const one = (id: string | null) => { const c = id ? data.customers.find(x => x.id === id) : undefined; return c && rowOf(ctx, c); }, teamOf = (pid: string) => teamNameOf(ctx, pid);
   const ibR = one(ui.chat);
-  const ibSteps = ibR ? strip(ibR, true) : ["New", "F/up", "Appt", "Visit", "Won/Lost"].map(l => ({ label: l, date: "—", dot: "#fff", ring: "var(--crm-line)", size: 10, lab: "var(--crm-faint)", w: 500, lL: "var(--crm-rule)", lR: "var(--crm-rule)" }));
-  const ibCp = { has: !!ibR, none: !ibR, status: ibR?.cur ?? "", sbg: ibR ? SC[ibR.cur][0] : "#fff", sfg: ibR ? SC[ibR.cur][1] : "#000",
+  const ibSteps = ibR ? strip(ibR, true) : ["New", "F/up", "Appt", "Visit", "Won/Lost"].map(l => ({ label: l, date: "—", dot: "var(--crm-card)", ring: "var(--crm-line)", size: 10, lab: "var(--crm-faint)", w: 500, lL: "var(--crm-rule)", lR: "var(--crm-rule)" }));
+  const ibCp = { has: !!ibR, none: !ibR, status: ibR?.cur ?? "", sbg: ibR ? SC[ibR.cur][0] : "var(--crm-card)", sfg: ibR ? SC[ibR.cur][1] : "#000",
     owner: ibR ? `${ibR.c.assignedTo ? nameOf(ibR.c.assignedTo) : "No one yet"}${ibR.c.assignedTo && teamOf(ibR.c.assignedTo) ? ` · ${teamOf(ibR.c.assignedTo)}` : ""}` : "",
     steps: ibSteps.map((s, i) => ({ ...s, lL: i === 0 ? "transparent" : s.lL, lR: i === 4 ? "transparent" : s.lR })),
     rail: ibSteps.map((s, i) => ({ dot: s.dot, ring: s.ring, size: s.size, tip: `${s.label} · ${s.date}`, gap: i === 4 ? "transparent" : "var(--crm-rule)" })),
@@ -136,13 +136,13 @@ export function chatProgressVM(ctx: DeskCtx, opItem: string) {
   const cmp = open;
   return {
     cpChips: ["All", ...ORD].map(k => { const on = f === k, pr = rows.filter(hasP), n = k === "All" ? pr.length : pr.filter(r => r.cur === k).length;
-      return { label: k, n, bg: on ? "var(--crm-ink)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-line)", nfg: on ? "var(--crm-rule)" : "var(--crm-muted)", pick: () => patch({ cpF: k }) }; }),
-    cpTimes: ["Today", "This week", "This month", "Custom"].map(k => { const on = TR === k; return { label: k, bg: on ? "#fff" : "transparent", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", sh: on ? "0 1px 2px rgba(42,22,12,.12)" : "none", pick: () => patch({ cpT: k }) }; }),
+      return { label: k, n, bg: on ? "var(--crm-ink)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-line)", nfg: on ? "var(--crm-rule)" : "var(--crm-muted)", pick: () => patch({ cpF: k }) }; }),
+    cpTimes: ["Today", "This week", "This month", "Custom"].map(k => { const on = TR === k; return { label: k, bg: on ? "var(--crm-card)" : "transparent", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", sh: on ? "0 1px 2px rgba(42,22,12,.12)" : "none", pick: () => patch({ cpT: k }) }; }),
     cpRange: d0 === d1 ? new Date(d0).toLocaleDateString("en-MY", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : `${dShort(new Date(d0).toISOString())} – ${new Date(d1).toLocaleDateString("en-MY", { day: "numeric", month: "short", year: "numeric" })}`,
     cpCustom: TR === "Custom", cpFromV: isoOf(Math.min(cF, cT)), cpToV: isoOf(Math.max(cF, cT)),
     setCpFrom: (e: { target: { value: string } }) => patch({ cpFrom: e.target.value }), setCpTo: (e: { target: { value: string } }) => patch({ cpTo: e.target.value }),
-    cpSorts: ["Latest update", "Status"].map(k => { const on = ui.cpSort === k; return { label: k, bg: on ? "#fff" : "transparent", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", sh: on ? "0 1px 2px rgba(42,22,12,.12)" : "none", pick: () => patch({ cpSort: k }) }; }),
-    cpEmpty: !list.length, cpMineOn: ui.cpMine, cpMineN: rows.filter(r => myEv(r).length).length, cpMineBg: ui.cpMine ? "var(--crm-ink)" : "#fff", cpMineFg: ui.cpMine ? "#fff" : "var(--crm-ink)",
+    cpSorts: ["Latest update", "Status"].map(k => { const on = ui.cpSort === k; return { label: k, bg: on ? "var(--crm-card)" : "transparent", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", sh: on ? "0 1px 2px rgba(42,22,12,.12)" : "none", pick: () => patch({ cpSort: k }) }; }),
+    cpEmpty: !list.length, cpMineOn: ui.cpMine, cpMineN: rows.filter(r => myEv(r).length).length, cpMineBg: ui.cpMine ? "var(--crm-ink)" : "var(--crm-card)", cpMineFg: ui.cpMine ? "var(--crm-on)" : "var(--crm-ink)",
     cpMineBd: ui.cpMine ? "var(--crm-ink)" : "var(--crm-line)", cpMineNfg: ui.cpMine ? "var(--crm-rule)" : "var(--crm-muted)", cpMineToggle: () => set(u => ({ ...u, cpMine: !u.cpMine })),
     cpWide: !cmp, cpCtlFlex: cmp ? "1 0 100%" : "0 0 auto", cpChipPad: cmp ? "10px" : "14px",
     cpG: cmp ? "minmax(150px, 1fr) minmax(250px, 1.5fr)" : "minmax(220px, 1.3fr) minmax(400px, 2.8fr) 104px 128px", cpMinW: cmp ? "0" : "900px",
@@ -158,11 +158,11 @@ export function chatProgressVM(ctx: DeskCtx, opItem: string) {
         mineTxt: my ? `${my.kind === "assign" ? "You assigned" : my.kind === "move" ? "You moved" : my.kind === "share" ? "You shared" : "You reminded"}${my.text.replace(/^[A-Z][a-z]+ (the chat )?/, " ")} · ${dShort(my.at)}` : "",
         tfg: tc[0], ttint: tc[1], hasSh: !!r.sh.length, shTxt: `Shared with ${r.sh.map(nameOf).join(", ")}`, init: initials(r.c.assignedTo ? nameOf(r.c.assignedTo) : "?"),
         status: r.cur, sbg: SC[r.cur][0], sfg: SC[r.cur][1], last: `${dShort(L.at)} · ${new Date(L.at).toLocaleTimeString("en-MY", { hour: "numeric", minute: "2-digit" })}`,
-        lastWho: L.who ? (L.who === me.id ? "by you" : `by ${nameOf(L.who)}`) : "", steps: strip(r, cmp), bg: on ? "var(--crm-sel)" : "#fff",
+        lastWho: L.who ? (L.who === me.id ? "by you" : `by ${nameOf(L.who)}`) : "", steps: strip(r, cmp), bg: on ? "var(--crm-sel)" : "var(--crm-card)",
         open: () => patch({ stage: "op", cpSel: r.c.id, awChat: null, sendFor: null, frmOpen: false, cltEdit: null }) }; }),
     cpClose: () => patch({ cpSel: null }), cpOpenChat: () => { if (sel) patch({ awChat: sel.c.id, sendFor: null, stage: "op" }); },
     cpName: sel?.c.name ?? "", cpSub: sel ? `${sel.c.ad} · ${sel.c.assignedTo ? nameOf(sel.c.assignedTo) : "No one yet"}` : "", cpStatus: sel?.cur ?? "",
-    cpSbg: sel ? SC[sel.cur][0] : "#fff", cpSfg: sel ? SC[sel.cur][1] : "#000", cpSteps: sel ? strip(sel, false) : [],
+    cpSbg: sel ? SC[sel.cur][0] : "var(--crm-card)", cpSfg: sel ? SC[sel.cur][1] : "#000", cpSteps: sel ? strip(sel, false) : [],
     cpEv: sel ? evRows(ctx, sel, "14px") : [],
   };
 }

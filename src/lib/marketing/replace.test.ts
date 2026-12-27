@@ -40,7 +40,7 @@ const P = (key: string) => read.places.find(p => p.key === key) as ReplacePlace
 
 describe('where a person stands, as read', () => {
   it('reads the person and each place — a template’s stages in order; nothing it cannot place', () => {
-    expect(read.person).toEqual({ id: SITI, full: 'SITI AMINAH', first: 'Siti' })
+    expect(read.person).toEqual({ id: SITI, full: 'Siti Aminah', first: 'Siti' })
     expect(read.places.map(p => p.key)).toEqual(row.places.slice(0, -1).map(p => p.key))
     expect(P('wf:w1')).toMatchObject({ title: 'Graphic post', tname: 'Standard', version: 2, drafted: true,
       at: [{ n: 1, stage: 'Shoot', role: 'appr' }, { n: 2, stage: 'Design', role: 'cand' }] })
@@ -49,7 +49,7 @@ describe('where a person stands, as read', () => {
   })
 
   it('counts, and the record', () => {
-    expect(replaceCountsFromRow([{ id: SITI, full: 'SITI AMINAH', first: 'Siti', places: 9 }, { id: '' }, 'x'])).toEqual([{ id: SITI, full: 'SITI AMINAH', first: 'Siti', places: 9 }])
+    expect(replaceCountsFromRow([{ id: SITI, full: 'SITI AMINAH', first: 'Siti', places: 9 }, { id: '' }, 'x'])).toEqual([{ id: SITI, full: 'Siti Aminah', first: 'Siti', places: 9 }])
     const d = replaceDoneFromRow({ rec: 42, at: '2026-10-24T03:40:00Z', by: 'Josiah', from: { id: SITI, first: 'Siti' }, to: { id: HAFIZ, first: 'Hafiz' },
       reason: 'Resigned', done: [{ ...row.places[0], published: 3 }], kept: [row.places[8]], gone: 1 })
     expect(d).toMatchObject({ rec: 42, by: 'Josiah', reason: 'Resigned', gone: 1 })

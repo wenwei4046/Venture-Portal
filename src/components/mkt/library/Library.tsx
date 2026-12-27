@@ -35,7 +35,6 @@ interface Panel {
   from?: 'file' | (string & {})
 }
 
-const again = (id: string) => void sendAgain(id)
 /** How many of the newest fit: two rows of them, three where they are few across. */
 const fits = (wide: number) => {
   const across = !wide || wide <= 616 ? 6 : Math.max(2, Math.floor((wide + 12) / 196))
@@ -43,7 +42,7 @@ const fits = (wide: number) => {
 }
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 /** One being added: it has no name yet. */
-const NEW_CO: LibCo = { id: 'newco', code: '', name: '', dot: 'rgb(96 100 110)', client: true, logo: null, wide: null, vision: '', mission: '', cover: null, book: null, empty: true }
+const NEW_CO: LibCo = { id: '', code: '', name: '', dot: 'rgb(96 100 110)', client: true, logo: null, wide: null, vision: '', mission: '', cover: null, book: null, empty: true }
 
 export default function Library({ sent, can, list: seen, first, open }: {
   sent: Sent
@@ -140,8 +139,11 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const addLink = (url: string, to: Spot) => {
     if (!to.folder) return
     if (at.t !== 'dir' || at.id !== to.folder || q) lib.go({ t: 'dir', id: to.folder })
-    void lib.addLink(url, to.folder).then(x => { if (x) setCame(x) })
+    void lib.addLink(url, to.folder, () => lib.tell(`${linkHost(url)} was not added`, () => elsewhere.current(url, to.sub), 'Save it elsewhere')).then(x => { if (x) setCame(x) })
   }
+  /** Its folder was not made: it asks for another, among those there are by then. */
+  const elsewhere = useRef<(url: string, sub: string) => void>(() => undefined)
+  elsewhere.current = (url, sub) => { if (make.current) drop.open(make.current, lists.where({ title: 'Save the link to', co: sub, pick: x => addLink(url, x) })) }
   useEffect(() => {
     if (!came || at.t !== 'dir' || at.id !== came.folder) return
     setCame(null)
@@ -173,7 +175,13 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const goneDirs = bin ? (page?.folders ?? []).filter(d => !lib.hidden.has(d.id)) : []
   const all = page?.files ?? []
   const cards = recent ? (list ? [] : all.slice(0, fits(wide))) : all
-  const going = useGoing().filter(g => !!dir && !looking && g.folder === dir.id)
+  const going = useGoing().filter(g => !looking && (g.near ? g.near === (dir ?? own)?.id : !!dir && g.folder === dir.id))
+  /** One that did not arrive, once more; whose folder was not made, it asks where. */
+  const again = (id: string, by: HTMLElement) => {
+    const g = going.find(x => x.id === id)
+    if (!g?.near) return void sendAgain(id)
+    drop.open(by, lists.where({ title: saveTo(1), co: co?.id ?? null, pick: x => { if (x.folder) { letGo(id); save([g.file], { t: 'dir', id: x.folder }) } } }))
+  }
   const waits = !page && !(recent && list)
   const bare = !cos.length && !dirs.length && !goneDirs.length && !cards.length && !going.length && !waits
   /** In a folder that has files of its own. */
@@ -202,7 +210,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const thingOf = (el: Element) => {
     const thing = el.closest<HTMLElement>('[data-file], [data-dir], [data-co]')
     const id = thing?.dataset.file ?? thing?.dataset.dir ?? thing?.dataset.co
-    return thing && id && !isNew(id) ? { el: thing, id, file: thing.dataset.file !== undefined } : null
+    return thing && id ? { el: thing, id, file: thing.dataset.file !== undefined } : null
   }
   const menuOf = (x: { id: string; file: boolean }): DropList | null => {
     if (x.file) {
@@ -213,7 +221,8 @@ export default function Library({ sent, can, list: seen, first, open }: {
     if (gone) return lists.ofGone('folder', gone.id, gone.name)
     const d = ix.dir(x.id)
     const c = ix.co(x.id)
-    return d ? lists.ofDir(d) : c ? lists.ofCo(c) : null
+    // A company still being made takes a press alone: what else is asked of one goes by its own id.
+    return d ? lists.ofDir(d) : c && !isNew(c.id) ? lists.ofCo(c) : null
   }
   const menu = useMenu(el => {
     const x = el.closest('input, textarea') ? null : thingOf(el)
@@ -245,11 +254,11 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const dragged = useRef<readonly string[] | null>(null)
   const [over, setOver] = useState('')
   const free = can.edit && !naming
-  /** What may take it, under the pointer — never itself, nor what is in it. */
+  /** What may take it, under the pointer — never itself, nor what is in it, nor a company still being made. */
   const under = (t: EventTarget) => {
     const el = t instanceof Element && !bin ? t.closest<HTMLElement>('[data-dir], [data-co]') : null
     const id = el?.dataset.dir ?? el?.dataset.co
-    return !el || !id || isNew(id) || dragged.current?.some(x => x === id || ix.way(id).some(d => d.id === x)) ? null : { el, id }
+    return !el || !id || (el.dataset.co && isNew(id)) || dragged.current?.map(lib.idOf).some(x => x === id || ix.way(id).some(d => d.id === x)) ? null : { el, id }
   }
   const fromDisk = (e: DragEvent) => !dragged.current && [...e.dataTransfer.types].includes('Files')
   const hands = {
@@ -353,12 +362,12 @@ export default function Library({ sent, can, list: seen, first, open }: {
   // ── The things themselves ───────────────────────────────────────────────────────
   const nameIn = (label: 'Company name' | 'Folder name', value: string, placeholder?: string) => <NameIn value={value} typed={naming?.typed} label={label} placeholder={placeholder} most={label === 'Folder name' ? 60 : 80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
   const firm = (c: LibCo) => (
-    <FirmCard key={c.id} co={c} n={ix.count(c.id)} into={over === c.id} can={isNew(c.id) ? undefined : { edit: can.edit, more: true }} busy={lib.dressing?.co === c.id}
+    <FirmCard key={lib.keyOf(c.id)} co={c} n={ix.count(c.id)} into={over === c.id} can={isNew(c.id) ? undefined : { edit: can.edit, more: true }} busy={lib.dressing?.co === c.id} waits={lib.waits === c.id}
       naming={naming?.what === 'co' && naming.id === c.id && !naming.list ? nameIn('Company name', c.name) : undefined} />
   )
   const folder = (d: LibDir) => (
-    <DirCard key={d.id} dir={d} color={ix.hue(d)} faces={ix.faces(d.id)} tone={ix.co(d.sub)?.dot ?? ''} n={ix.count(d.id)} where={looking && !mixed ? ix.dir(d.parent)?.name : undefined} of={mixed ? ix.co(d.sub) : undefined}
-      into={over === d.id} can={!isNew(d.id)} drag={free} naming={naming?.what === 'dir' && naming.id === d.id ? nameIn('Folder name', d.name) : undefined} />
+    <DirCard key={lib.keyOf(d.id)} dir={d} color={ix.hue(d)} faces={ix.faces(d.id)} tone={ix.co(d.sub)?.dot ?? ''} n={ix.count(d.id)} where={looking && !mixed ? ix.dir(d.parent)?.name : undefined} of={mixed ? ix.co(d.sub) : undefined}
+      into={over === d.id} can waits={lib.waits === d.id} drag={free} naming={naming?.what === 'dir' && naming.id === d.id ? nameIn('Folder name', d.name) : undefined} />
   )
   const file = (x: LibFile) => {
     const d = ix.dir(x.folder)
@@ -429,7 +438,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
                   <div className={`${s.dirs}${mine ? ` ${s.slim}` : ''}${usual.length && tiles ? ` ${s.none}` : ''}`}>
                     {dirs.map(folder)}
                     {goneDirs.map(d => <DirCard key={d.id} dir={d} color={d.color} faces={d.faces} tone={ix.co(d.sub)?.dot ?? ''} n={null} of={mixed ? ix.co(d.sub) : undefined} can={can.edit || can.manage} />)}
-                    {fresh ? <DirCard dir={{ id: 'new', name: fresh.name }} color="oklch(0.62 0.13 250)" faces={[]} tone="" n={null} naming={nameIn('Folder name', fresh.name)} /> : null}
+                    {fresh ? <DirCard dir={{ id: '', name: fresh.name }} color="oklch(0.62 0.13 250)" faces={[]} tone="" n={null} naming={nameIn('Folder name', fresh.name)} /> : null}
                     {tiles ? <button type="button" className={s.plus} onClick={newDir}><Icon name="newdir" />New folder</button> : null}
                     {tiles && usual.length ? (
                       <button type="button" className={`${s.plus} ${s.usual}`} title={usual.map(u => u.name).join(', ')} onClick={() => own && lib.usual(own)}>

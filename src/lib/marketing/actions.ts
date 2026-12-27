@@ -24,7 +24,7 @@ import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceDoneFromRow, type ReplaceDone } from './replace'
 import { flowsFromRow, type Flow } from './flows'
 import type { TaskFor } from './new-task-links'
-import { linkNewTask } from './task-for'
+import { linkNewTask, UNLINKED } from './task-for'
 import { heard } from './heard'
 import { choiceToRow } from './buddy/data'
 import type { BuddySet } from './buddy/rules'
@@ -139,8 +139,9 @@ export async function dropMktDraft(id: string): Promise<Done> {
 }
 
 /** New Task: a one-time task, or a recurring one and its runs — opened from another, or from nowhere (mkt_task_make, mig
- * 20261227030000). The phone's quick task and the connector's come this way too. */
-export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: string; track: string; open: string; again: boolean }>> {
+ * 20261227030000). The phone's quick task and the connector's come this way too. `unlinked`: it is made, and what it was made for
+ * did not take it — a campaign of another company's —, in words. */
+export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: string; track: string; open: string; again: boolean; unlinked?: string }>> {
   await requireActionOn('/marketing/new', 'marketing', 'create')
   if (!isId(input.sub)) return { ok: false, reason: 'Pick who the task is for.' }
   if (input.kind !== 'quick' && input.kind !== 'recurring') return { ok: false, reason: 'Pick a quick task or a recurring task.' }
@@ -181,9 +182,9 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
   // The task is made whatever this answers: its page says who is told, and changes it.
   const notify = (Array.isArray(input.notify) ? input.notify : []).filter(isId)
   if (notify.length && r.id) await db.rpc('mkt_task_notify', { p_project: r.id, p_people: notify })
-  if (input.links && r.id) await linkNewTask(db, { id: r.id, track: String(r.track ?? '') }, input.links).catch(e => console.error('[marketing] a new task was not linked', e))
+  const unlinked = input.links && r.id ? await linkNewTask(db, { id: r.id, track: String(r.track ?? '') }, input.links).catch(e => { console.error('[marketing] a new task was not linked', e); return [UNLINKED] }) : []
   freshen()
-  return { ok: true, id: String(r.id ?? ''), track: String(r.track ?? ''), open: String(r.open ?? r.id ?? ''), again: r.again === true }
+  return { ok: true, id: String(r.id ?? ''), track: String(r.track ?? ''), open: String(r.open ?? r.id ?? ''), again: r.again === true, ...(unlinked.length ? { unlinked: unlinked.join(' ') } : {}) }
 }
 
 /** Accept the stage that is yours. */

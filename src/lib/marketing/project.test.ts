@@ -58,7 +58,7 @@ describe('a product project as the page reads it', () => {
   it('a team member with no first name is called by the first word of their full name', () => {
     // 2026-10-23: the split read /s+/ (the letter s), so "RACHEL TAN" came out whole and "SITI AMINAH" not at all.
     const pp = page()
-    expect(pp.team.map(x => x.first)).toEqual(['RACHEL', 'Siti'])
+    expect(pp.team.map(x => x.first)).toEqual(['Rachel', 'Siti'])
   })
 
   it('nothing for a missing project', () => {
@@ -162,12 +162,12 @@ describe('where it stands', () => {
       '25 Oct 19:00 Hana Lee (PIC) approved Kickoff on the link · waiting for Kelvin',
       '25 Oct 18:00 Kelvin Tan (PIC) approved Kickoff on the link',
       '25 Oct 17:00 Kelvin (PIC) asked for changes on the link: "Add Penang"',
-      '25 Oct 16:00 RACHEL resent to Kelvin',
-      '25 Oct 15:00 RACHEL started before PIC approval: "Launch is Monday"',
-      '25 Oct 14:00 RACHEL changed Meeting date after approval · back to the PIC',
-      '24 Oct 13:00 RACHEL sent the tracking link to Kelvin',
-      '24 Oct 12:00 SITI signed Kickoff',
-      '24 Oct 09:00 RACHEL started the project · Social Media Package A v2',
+      '25 Oct 16:00 Rachel resent to Kelvin',
+      '25 Oct 15:00 Rachel started before PIC approval: "Launch is Monday"',
+      '25 Oct 14:00 Rachel changed Meeting date after approval · back to the PIC',
+      '24 Oct 13:00 Rachel sent the tracking link to Kelvin',
+      '24 Oct 12:00 Siti signed Kickoff',
+      '24 Oct 09:00 Rachel started the project · Social Media Package A v2',
     ])
   })
 

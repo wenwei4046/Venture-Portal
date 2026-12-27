@@ -59,7 +59,7 @@
 /* Three figures to the sen in a phone's width. */
 .cell { font-size: calc(14.5px * var(--rv-type)); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .step { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--rv-rule); }
-.dot { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--rv-handle); background: var(--rv-white); color: var(--rv-white); display: grid; place-items: center; box-sizing: border-box; }
+.dot { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--rv-handle); background: var(--rv-white); color: var(--rv-on); display: grid; place-items: center; box-sizing: border-box; }
 .dotIn { border-color: var(--rv-green); background: var(--rv-green); }
 .dotPart { border-color: var(--rv-gold); background: linear-gradient(90deg, var(--rv-gold) 50%, var(--rv-white) 50%); }
 .stepText { min-width: 0; }

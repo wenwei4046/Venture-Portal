@@ -51,7 +51,7 @@ export default function ContentForm({ book, content, draft, canWrite, pending, o
       </div>
       <fieldset className={s.fields} disabled={!canWrite}>
         {box('Content Name', <input className={i.input} autoFocus={!content} maxLength={140} value={draft.title} onChange={e => set({ title: e.target.value })} />, true)}
-        {pick('Brand', draft.sub ?? '', [['', 'None'], ...book.subs.map(x => [x.id, x.name] as const)], v => set({ sub: v || null }))}
+        {pick('Brand', draft.sub ?? '', [['', 'None'], ...book.subs.filter(x => !x.closed || x.id === draft.sub).map(x => [x.id, x.name] as const)], v => set({ sub: v || null }))}
         {box('Campaign', (
           <>
             <input className={i.input} list="mkt-campaigns" maxLength={80} value={draft.campaign} onChange={e => set({ campaign: e.target.value })} />

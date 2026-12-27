@@ -18,11 +18,11 @@ beforeEach(() => { vi.useFakeTimers({ now: new Date('2026-12-26T17:00:00Z') }) }
 afterEach(() => { vi.useRealTimers(); rpc.mockReset() })
 
 describe('what the page asks the database', () => {
-  it('this month so far — the office’s, past midnight — the days before it and eight weeks; one question', async () => {
+  it('the last thirty days — the office’s, past midnight — the days before them and eight weeks; one question', async () => {
     answer('2026-10-24')
     const { runs, data } = await readTracking(null, 'CAR')
-    expect(runs.days).toEqual({ from: '2026-12-01', to: '2026-12-27' })
-    expect(rpc).toHaveBeenCalledExactlyOnceWith('mkt_tracking', { p_from: '2026-12-01', p_to: '2026-12-27', p_co: 'CAR', p_spans: [{ from: '2026-11-01', to: '2026-11-27' }, ...runs.bars.list.map(({ from, to }) => ({ from, to }))] })
+    expect(runs.days).toEqual({ from: '2026-11-28', to: '2026-12-27' })
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('mkt_tracking', { p_from: '2026-11-28', p_to: '2026-12-27', p_co: 'CAR', p_spans: [{ from: '2026-10-29', to: '2026-11-27' }, ...runs.bars.list.map(({ from, to }) => ({ from, to }))] })
     expect(runs.bars.list).toHaveLength(8)
     expect(Object.keys(data.spans)).toHaveLength(10)
   })
@@ -35,10 +35,10 @@ describe('what the page asks the database', () => {
     expect(Object.keys(data.spans).sort()).toEqual(['2026-12-13~2026-12-27', ...runs.bars.list.map(b => `${b.from}~${b.to}`)].sort())
   })
 
-  it('the days an address asks for; what is no day there is, this month', async () => {
+  it('the days an address asks for; what is no day there is, the last thirty', async () => {
     answer('2026-10-24')
     expect((await readTracking('2026-11-01~2026-11-30', null)).runs.days).toEqual({ from: '2026-11-01', to: '2026-11-30' })
-    expect((await readTracking('yesterday', null)).runs.days).toEqual({ from: '2026-12-01', to: '2026-12-27' })
+    expect((await readTracking('yesterday', null)).runs.days).toEqual({ from: '2026-11-28', to: '2026-12-27' })
   })
 
   it('the most it ever asks for — five years, month by month — is what the database takes', () => {

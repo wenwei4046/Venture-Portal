@@ -34,6 +34,8 @@
 .mark[data-sign='ads'] > svg { color: var(--mv-camp); }
 .name { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; color: rgb(var(--mv-ink)); }
 .due { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The plan's day stands under one's own. */
+.due > small { display: block; margin-top: -2px; line-height: 15px; }
 /* The ID: a column, and where there is no room for one it stands under the name. */
 .code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .table small.code { display: none; }

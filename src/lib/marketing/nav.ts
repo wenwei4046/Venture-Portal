@@ -26,8 +26,6 @@ export interface MktNavRow {
   hue: MktHue
   /** Its page; Performance has none of its own and opens the pages under it. */
   href?: string
-  /** The page whose tab decides, when the address alone does not say whose it is. */
-  opens?: string
   /** The number it carries, and what waits there. */
   count?: { key: MktCountKey; word: string }
   /** First after the gap. */
@@ -44,9 +42,7 @@ export const MKT_NAV: readonly MktNavRow[] = [
   {
     key: 'performance', icon: 'perf', label: 'Performance', hue: 'perf',
     subs: [
-      // The money is the managers' (their three pages ask Marketing · Manage; the Overview leads anybody else to the posts);
-      // the posts are everybody's.
-      { key: 'over', icon: 'over', label: 'Overview', hue: 'over', href: '/marketing/performance', opens: '/marketing/performance/ads' },
+      { key: 'over', icon: 'over', label: 'Overview', hue: 'over', href: '/marketing/performance' },
       { key: 'ads', icon: 'ads', label: 'Ads', hue: 'ads', href: '/marketing/performance/ads' },
       { key: 'goods', icon: 'pie', label: 'Products', hue: 'goods', href: '/marketing/performance/products' },
       { key: 'social', icon: 'share', label: 'Social Media', hue: 'social', href: '/marketing/performance/social' },
@@ -74,7 +70,7 @@ const bare = (path: string) => path.split('?')[0]
  * `all`: every tab of the account, where `tabs` are Marketing's view's alone. Claim is one page for every view, opened by whichever view's tab
  * holds it — the Principal's is its own view's —, so its row asks all of them. */
 export function mktNavRows(tabs: readonly string[] | undefined, all: readonly string[] | undefined = tabs): MktNavRow[] {
-  const shows = (r: MktNavRow) => opensPath(r.key === 'claims' ? all : tabs, r.opens ?? bare(r.href ?? ''))
+  const shows = (r: MktNavRow) => opensPath(r.key === 'claims' ? all : tabs, bare(r.href ?? ''))
   return MKT_NAV.flatMap(r => {
     if (r.subs) {
       const subs = r.subs.filter(shows)

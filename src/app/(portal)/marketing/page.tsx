@@ -9,7 +9,7 @@ import { HELP } from '@/lib/marketing/help'
 import { readBoard, readCampaigns, readLobby, readMinutesList, readSpaceWork } from '@/lib/marketing/server'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import { NO_WORK, pressedMost, spaceTasks } from '@/lib/marketing/space-tasks'
-import { mktMates } from '@/lib/marketing/work-list'
+import { goneMates, mktMates } from '@/lib/marketing/work-list'
 import { officeToday } from '@/lib/office-time'
 import { canDo } from '@/lib/permission-actions'
 import { startRead } from '@/lib/start-read'
@@ -64,6 +64,7 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
       who={who}
       tasks={spaceTasks(board, work, { me: id, own: edit || create, manage }, now)}
       mates={mates}
+      former={goneMates(board)}
       camps={(await camps).rows}
       minutes={minutesPicks((await minutes).rows)}
       can={{ create, link: edit || create }}

@@ -89,8 +89,8 @@ const sent = () => acts.writeMktMinutes.mock.calls.map(c => c[2])
 
 const Toast = () => <p data-testid="toast">{useCurrentToast()?.message}</p>
 const Fresh = () => <p data-testid="fresh">{useFresh()}</p>
-const drawn = (doc: MinDoc, can: TaskViewer, write_ = false, me: { id: string; name: string } | null = null) => (
-  <DropHost><MinutesPage key={doc.id} initial={doc} write={write_} picks={picks} mates={mates} me={me} subs={subs} can={can} at={SAMPLE_NOW.toISOString()} /></DropHost>
+const drawn = (doc: MinDoc, can: TaskViewer, write_ = false, me: { id: string; name: string } | null = null, cos: Parameters<typeof MinutesPage>[0]['subs'] = subs) => (
+  <DropHost><MinutesPage key={doc.id} initial={doc} write={write_} picks={picks} mates={mates} me={me} subs={cos} can={can} at={SAMPLE_NOW.toISOString()} /></DropHost>
 )
 /** One of the sample's, being written unless `over` says otherwise. */
 const draw = (code = KICK, over: Row = { status: 'draft', signed: {} }, can = ALL, write_ = false) => {
@@ -934,6 +934,25 @@ describe('an action item made a task', () => {
     expect(acts.taskFromMinutes.mock.calls[0][2]).toBe('co-CONTS')
     const kept = ((rows as Row).vals as Record<string, { rows: string[][]; ids: string[] }>)['Next month']
     expect([kept.rows[2], kept.ids[2]]).toEqual([['Call the printer', id('Hafiz'), ''], line])
+  })
+
+  // The user's own test, 27 Dec 2026 (9): a company that has stopped was still there to choose.
+  it('is for no company that is closed; the minutes of one still make theirs', async () => {
+    const shut = (code: string) => subs.map(x => (x.code === code ? { ...x, closed: true as const } : x))
+    rows = { ...sampleNote('MIN-2612-001', { status: 'draft', signed: {} }), id: `min-${n}` }
+    const { unmount } = render(drawn(minutesFromDoc(rows) as MinDoc, ALL, false, null, shut('CONTS')))
+    await press(within(section('Next month')).getByRole('button', { name: 'Row' }))
+    type(field('What, row 3'), 'Call the printer')
+    await press(item('Call the printer'))
+    await press(within(screen.getByRole('menu', { name: 'Who' })).getByRole('menuitem', { name: /Hafiz/ }))
+    const offered = within(screen.getByRole('menu', { name: 'Company' })).getAllByRole('menuitem').map(x => x.getAttribute('aria-label') ?? x.textContent)
+    expect([offered.length, offered.some(x => /Conts/.test(x ?? ''))]).toEqual([subs.length - 1, false])
+    unmount()
+    acts.taskFromMinutes.mockResolvedValue(made)
+    rows = { ...sampleNote(KICK, { status: 'draft', signed: {} }), id: `min-${n}-own` }
+    render(drawn(minutesFromDoc(rows) as MinDoc, ALL, false, null, shut('CAR')))
+    await press(item('Script'))
+    expect(acts.taskFromMinutes.mock.calls.at(-1)?.[2]).toBe('co-CAR')
   })
 
   it('refused, it is said and nothing is a task', async () => {

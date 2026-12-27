@@ -76,7 +76,7 @@ const ACTION: Record<string, string> = {
   'runs paused': 'Monthly runs paused', 'runs resumed': 'Monthly runs resumed',
   'campaign period': 'Campaign period',
   posted: 'Marked posted', unposted: 'Posted mark taken back',
-  'campaign linked': 'Campaign linked', 'campaign unlinked': 'Campaign unlinked',
+  'campaign linked': 'Campaign linked', 'campaign unlinked': 'Campaign unlinked', 'bill linked': 'Bill linked', 'bill unlinked': 'Bill unlinked',
   'minutes linked': 'Minutes linked', 'minutes unlinked': 'Minutes unlinked', 'minutes done': 'Minutes finished', 'minutes approved': 'Minutes approved',
   'content linked': 'Content linked', 'content unlinked': 'Content unlinked', 'content moved': 'Content moved',
   correction: 'Correction',
@@ -141,8 +141,8 @@ export function auditRows(log: ProjectLog): AuditRow[] {
       reason: e.action === 'campaign period' ? periodOf(e.data) ?? 'Taken off'
         // A post's mark (④-2c): its field, and the link it was posted at.
         : e.action === 'posted' || e.action === 'unposted' ? [e.data?.field, e.action === 'posted' ? e.data?.link : null].filter(x => typeof x === 'string' && x).join(' · ') || NONE
-        // A content made for the task (2026-12-24), a campaign it is for (v2, note 10), minutes linked to it (note 09): its code and name.
-        : /^(content|campaign|minutes) /.test(e.action) ? [e.data?.code, e.data?.title].filter(x => typeof x === 'string' && x).join(' · ') || NONE
+        // A content made for the task (2026-12-24), a campaign it is for (v2, note 10), minutes linked to it (note 09): its code and name; the line of the billing it is for: its name.
+        : /^(content|campaign|minutes|bill) /.test(e.action) ? [e.data?.code, e.data?.title].filter(x => typeof x === 'string' && x).join(' · ') || NONE
         // Resumed (②b-2g): the months whose run day came while it was paused.
         : e.action === 'runs resumed' ? leftOutWords(e.data) ?? NONE
         : TO_PIC.has(e.action) || OF_MINUTES.has(e.action) || !reason ? NONE : QUOTED.has(e.action) ? `"${reason}"` : reason,

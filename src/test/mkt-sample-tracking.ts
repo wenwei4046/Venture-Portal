@@ -3,10 +3,11 @@ import { join } from 'node:path'
 import { runsAsked, trackingFromRow, trackOf, trackRuns, type Track } from '@/lib/marketing/tracking'
 import { SAMPLE_NOW, SAMPLE_TODAY } from './mkt-sample'
 
-// The Tracking Dashboard's own sample: what mkt_tracking() answers (mig 20261227080000, run in PGlite) over the handoff's
-// made-up Marketing — its tasks, the stages its book says were finished since 1 October, its leave and holidays — for 1 to
-// 24 December, asked by Rachel on Thursday the 24th at 5:05 pm: every company's, and Carres's alone. The people's ids are
-// mkt-sample.ts's, so a page drawn with it can be held against the handoff's pictures (16a, 16b, 16c, 18l).
+// The Tracking Dashboard's own sample: what mkt_tracking() answers (as mig 20261227200100 leaves it, run in PGlite) over the
+// handoff's made-up Marketing — its tasks, the stages its book says were finished since 1 October, its leave and holidays — for 1
+// to 24 December, asked by Rachel on Thursday the 24th at 5:05 pm: every company's, and Carres's alone. Every stage came in time,
+// so everybody is held to the plan's day. The people's ids are mkt-sample.ts's, so a page drawn with it can be held against the
+// handoff's pictures (16a, 16b, 16c, 18l).
 
 export type TrackRow = Record<string, unknown> & {
   first: string
@@ -23,8 +24,9 @@ const ROWS = JSON.parse(readFileSync(join(process.cwd(), 'src/test/mkt-sample-tr
 
 /** As the database answers it, to change something of. */
 export const sampleTrackRow = (co: 'CAR' | null = null): TrackRow => structuredClone(ROWS[co ?? 'all'])
-/** The page's own days: this month so far. */
-export const SAMPLE_RUNS = trackRuns(null, SAMPLE_TODAY, '2026-10-01')
+/** The days of the pictures, picked: December so far. */
+export const SAMPLE_DAYS = '2026-12-01~2026-12-24'
+export const SAMPLE_RUNS = trackRuns(SAMPLE_DAYS, SAMPLE_TODAY, '2026-10-01')
 
 export const sampleTracking = (co: 'CAR' | null = null, change: (row: TrackRow) => TrackRow = row => row) => ({
   data: trackingFromRow(change(sampleTrackRow(co)), runsAsked(SAMPLE_RUNS)), runs: SAMPLE_RUNS, co, now: SAMPLE_NOW.toISOString(),

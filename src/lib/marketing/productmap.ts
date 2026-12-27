@@ -6,7 +6,7 @@
 // from the product page and its trail: the formal log's every record once it is read, the page's newest 40 until then.
 // Pure.
 
-import { shortDay } from './board'
+import { everybody, shortDay } from './board'
 import { picNames } from './clients'
 import { bothWaiting, deliverableState, productEventText, runsLine, type ProductDeliverable, type ProductProjectPage } from './project'
 import { groupEmoji, groupLabel, groupTone } from './groups'
@@ -34,14 +34,15 @@ const ON_WORK = new Set(['work started', 'run made', 'run day', 'runs paused', '
 export function productMap(page: ProductProjectPage, log?: readonly ProductMapEvent[] | null): TaskMap {
   const p = page.project
   const events: ProductMapEvent[] = log ? [...log] : [...page.trail].reverse()
-  const who = (id: string | null | undefined) => nameOf(page.team, id)
+  const all = everybody(page)
+  const who = (id: string | null | undefined) => nameOf(all, id)
   const doc = page.minutes.find(m => m.intake) ?? page.minutes[0] ?? null
   const picSigns = !!doc?.template.rules.pic
   const pics = picNames(p.pic, p.pic2) || 'PIC'
   // Both PICs sign off and one has: whom it still waits for, as the page says it.
   const firstIn = bothWaiting(page)
   const owner = p.ownerName || who(p.owner)
-  const home: MapLaneId = page.team.find(t => t.id === p.owner)?.title || '—'
+  const home: MapLaneId = all.find(t => t.id === p.owner)?.title || '—'
   const started = p.status === 'active' || p.status === 'paused' || p.status === 'done'
   const picOk = p.picReply?.decision === 'approved' && p.status !== 'waiting_pic' && p.status !== 'changes'
   // Started before the PIC approved (the manager's override): the line round the gate.
@@ -188,7 +189,7 @@ export function productMap(page: ProductProjectPage, log?: readonly ProductMapEv
       })
     }
     const d = delivs.find(x => dId(x) === id)!
-    const st = deliverableState(d, page.team, page.today)
+    const st = deliverableState(d, all, page.today)
     return node({
       id, kind: 'card', lane: DELIV_LANE, col, title: d.title, full: `${d.trackId} · ${d.title}`, person: d.stage?.owner ? who(d.stage.owner) : '—',
       date: d.status === 'done' ? mapDay(d.doneAt) : d.dueOn ? `Due ${shortDay(d.dueOn)}` : '', tone: st.tone, future: st.tone === 'draft',

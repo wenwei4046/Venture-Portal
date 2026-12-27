@@ -44,7 +44,7 @@ export default function SalesCalendar({ v }: { v: CalendarVM }) {
               <span style={{ fontSize: "calc(11px * var(--rv-type, 1))", fontWeight: "600", color: "var(--crm-muted)" }}>{c.wk}</span>
               <span style={{ width: "26px", height: "26px", borderRadius: "50%", display: "grid", placeItems: "center", fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: c.weight, background: c.dotBg, color: c.fg }}>{c.n}</span>
               {(c.ev).map((e, e_i) => (<Fragment key={e_i}>
-                <span onClick={e.open} style={{ alignSelf: "stretch", padding: "4px 3px", borderRadius: "4px", background: e.bg, color: "#fff", fontSize: "9px", fontWeight: "650", lineHeight: "1.25", overflow: "hidden", wordBreak: "break-word" }}>{e.time}<br />{e.name}</span>
+                <span onClick={e.open} style={{ alignSelf: "stretch", padding: "4px 3px", borderRadius: "4px", background: e.bg, color: "var(--crm-on)", fontSize: "9px", fontWeight: "650", lineHeight: "1.25", overflow: "hidden", wordBreak: "break-word" }}>{e.time}<br />{e.name}</span>
               </Fragment>))}
             </div>
           </Fragment>))}
@@ -72,7 +72,7 @@ export default function SalesCalendar({ v }: { v: CalendarVM }) {
               <span style={{ flex: "none", width: "46px", paddingTop: "4px", fontSize: "calc(11px * var(--rv-type, 1))", color: "var(--crm-muted)", fontVariantNumeric: "tabular-nums" }}>{r.label}</span>
               <div style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "4px", padding: "4px 0" }}>
                 {(r.ev).map((e, e_i) => (<Fragment key={e_i}>
-                  <div onClick={e.open} style={{ padding: "6px 10px", borderRadius: "8px", background: e.bg, color: "#fff", cursor: "pointer" }}>
+                  <div onClick={e.open} style={{ padding: "6px 10px", borderRadius: "8px", background: e.bg, color: "var(--crm-on)", cursor: "pointer" }}>
                     <strong style={{ display: "block", fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "650" }}>{e.time} · {e.name}</strong>
                     <span style={{ fontSize: "calc(11px * var(--rv-type, 1))", opacity: ".9" }}>{e.room}</span>
                   </div>
@@ -86,7 +86,7 @@ export default function SalesCalendar({ v }: { v: CalendarVM }) {
     </main>
     {!!(v.outcomeOpen) && (<>
       <div onClick={v.outcomeClose} style={{ position: "absolute", inset: "0", zIndex: "9", boxSizing: "border-box", padding: "24px", background: "rgba(42,22,12,.40)", display: "flex", alignItems: "center", justifyContent: "center", animation: "fadeIn 180ms ease-out" }}>
-        <div onClick={v.stop} style={{ position: "relative", width: "100%", maxWidth: "330px", boxSizing: "border-box", animation: "popIn 220ms cubic-bezier(.2,.8,.2,1)", background: "#fff", borderRadius: "24px", padding: "22px 18px 18px", boxShadow: "0 24px 48px rgba(42,22,12,.24)", display: "flex", flexDirection: "column", gap: "14px" }}>
+        <div onClick={v.stop} style={{ position: "relative", width: "100%", maxWidth: "330px", boxSizing: "border-box", animation: "popIn 220ms cubic-bezier(.2,.8,.2,1)", background: "var(--crm-card)", borderRadius: "24px", padding: "22px 18px 18px", boxShadow: "0 24px 48px rgba(42,22,12,.24)", display: "flex", flexDirection: "column", gap: "14px" }}>
           <span onClick={v.outcomeClose} title="Close" style={{ position: "absolute", top: "12px", right: "12px", width: "32px", height: "32px", borderRadius: "50%", display: "grid", placeItems: "center", color: "var(--crm-muted)", cursor: "pointer" }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="m6 6 12 12M6 18 18 6">
@@ -99,7 +99,7 @@ export default function SalesCalendar({ v }: { v: CalendarVM }) {
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             {(v.outcomeOpts).map((o, o_i) => (<Fragment key={o_i}>
-              <div onClick={o.pick} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 14px", borderRadius: "16px", border: "1px solid var(--crm-rule)", background: "#fff", cursor: "pointer" }} className={H.hov1}>
+              <div onClick={o.pick} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 14px", borderRadius: "16px", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", cursor: "pointer" }} className={H.hov1}>
                 <span style={{ flex: "none", width: "40px", height: "40px", borderRadius: "12px", background: o.bg, color: o.fg, display: "grid", placeItems: "center" }}>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                     <path d={o.icon}>
@@ -142,20 +142,20 @@ export default function SalesCalendar({ v }: { v: CalendarVM }) {
                 </svg>
                 <input value={v.otherText} onChange={v.otherSet} placeholder="Other reason…" style={{ flex: "1", minWidth: "0", height: "44px", border: "0", background: "transparent", font: "inherit", fontSize: "calc(15px * var(--rv-type, 1))", color: "var(--crm-ink)", outline: "none" }} />
               </label>
-              <span onClick={v.lostSave} style={{ height: "50px", borderRadius: "25px", background: v.lostSaveBg, color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Mark as Lost</span>
+              <span onClick={v.lostSave} style={{ height: "50px", borderRadius: "25px", background: v.lostSaveBg, color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Mark as Lost</span>
             </div>
           </>)}
           {!!(v.isWon) && (<>
             <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
               
-              <Phone4aWonFiles v={v.wonFiles} /><span onClick={v.wonSave} style={{ height: "50px", borderRadius: "25px", background: v.wonSaveBg, color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Save</span>
+              <Phone4aWonFiles v={v.wonFiles} /><span onClick={v.wonSave} style={{ height: "50px", borderRadius: "25px", background: v.wonSaveBg, color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Save</span>
             </div>
           </>)}
         </div>
       </div>
     </>)}
     {!!(v.celebrateOpen) && (<>
-      <div style={{ position: "absolute", inset: "0", zIndex: "10", boxSizing: "border-box", padding: "24px", background: "rgba(36,26,20,.62)", display: "flex", alignItems: "center", justifyContent: "center", animation: "fadeIn 180ms ease-out" }}> {v.fireworks} <div style={{ position: "relative", width: "100%", maxWidth: "320px", boxSizing: "border-box", padding: "28px 22px 24px", borderRadius: "26px", background: "#fff", boxShadow: "0 24px 48px rgba(0,0,0,.28)", display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", textAlign: "center", animation: "fwPop 420ms cubic-bezier(.2,.8,.2,1)" }}>
+      <div style={{ position: "absolute", inset: "0", zIndex: "10", boxSizing: "border-box", padding: "24px", background: "rgba(36,26,20,.62)", display: "flex", alignItems: "center", justifyContent: "center", animation: "fadeIn 180ms ease-out" }}> {v.fireworks} <div style={{ position: "relative", width: "100%", maxWidth: "320px", boxSizing: "border-box", padding: "28px 22px 24px", borderRadius: "26px", background: "var(--crm-card)", boxShadow: "0 24px 48px rgba(0,0,0,.28)", display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", textAlign: "center", animation: "fwPop 420ms cubic-bezier(.2,.8,.2,1)" }}>
           <span style={{ width: "64px", height: "64px", borderRadius: "50%", background: "var(--crm-tint-follow)", color: "var(--crm-brown)", display: "grid", placeItems: "center" }}>
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4">
@@ -169,7 +169,7 @@ export default function SalesCalendar({ v }: { v: CalendarVM }) {
     </>)}
     {!!(v.ctOpen) && (<>
       <div onClick={v.ctClose} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" }}>
-        <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
+        <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
           <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
           </span>
           <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
@@ -190,13 +190,13 @@ export default function SalesCalendar({ v }: { v: CalendarVM }) {
               </div>
             </Fragment>))}
           </div>
-          <span onClick={v.ctChat} style={{ flex: "none", height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Open chat</span>
+          <span onClick={v.ctChat} style={{ flex: "none", height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Open chat</span>
         </div>
       </div>
     </>)}
     {!!(v.cfOpen) && (<>
       <div onClick={v.cfClose} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-        <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 22px", display: "flex", flexDirection: "column", gap: "12px" }}>
+        <div onClick={v.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 22px", display: "flex", flexDirection: "column", gap: "12px" }}>
           <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
           </span>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
@@ -258,7 +258,7 @@ export default function SalesCalendar({ v }: { v: CalendarVM }) {
             </span>
           </label></>)}
           </>)}{(v.cfExtra).map((fs, fs_i) => (<Fragment key={fs_i}>{!!(fs.title) && (<><div style={{ display: "flex", alignItems: "flex-start", gap: "10px", paddingTop: "6px" }}><span style={{ flex: "none", marginTop: "7px", width: "7px", height: "7px", borderRadius: "50%", background: "var(--crm-rust)" }}></span><span style={{ display: "flex", flexDirection: "column", gap: "1px" }}><strong style={{ fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "700" }}>{fs.title}</strong></span></div></>)}{(fs.fields).map((fq, fq_i) => (<Fragment key={fq_i}><div style={{ display: "flex", flexDirection: "column", gap: "6px" }}><span style={{ fontSize: "calc(12px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: ".04em", color: "var(--crm-muted)", textTransform: "uppercase" }}>{fq.label}{!!(fq.req) && (<> <b style={{ color: "var(--crm-oxblood)" }}>*</b></>)}</span>{!!(fq.isInput) && (<input value={fq.value} onChange={fq.set} placeholder={fq.ph} type={fq.inputType} inputMode={fq.mode} style={{ height: "46px", boxSizing: "border-box", padding: "0 14px", borderRadius: "12px", border: "1px solid var(--crm-rule)", background: "var(--crm-page)", font: "inherit", fontSize: "calc(15px * var(--rv-type, 1))", color: "var(--crm-ink)", outline: "none" }} />)}{!!(fq.isLong) && (<textarea value={fq.value} onChange={fq.set} placeholder={fq.ph} rows={2} style={{ boxSizing: "border-box", padding: "12px 14px", borderRadius: "12px", border: "1px solid var(--crm-rule)", background: "var(--crm-page)", font: "inherit", fontSize: "calc(15px * var(--rv-type, 1))", color: "var(--crm-ink)", outline: "none", resize: "none" }}></textarea>)}{!!(fq.isChoice) && (<div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>{(fq.chips).map((fc, fc_i) => (<Fragment key={fc_i}><span onClick={fc.pick} style={{ height: "38px", padding: "0 16px", boxSizing: "border-box", borderRadius: "19px", border: `1px solid ${fc.bd}`, background: fc.bg, color: fc.fg, display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}>{fc.label}</span></Fragment>))}</div>)}</div></Fragment>))}</Fragment>))}
-{!!(v.cfBack) && (<span onClick={v.cfBack} style={{ flex: "none", alignSelf: "center", padding: "6px 18px", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-muted)", cursor: "pointer" }}>‹ Back</span>)}<span onClick={v.cfSave} style={{ flex: "none", marginTop: "8px", height: "58px", borderRadius: "29px", display: "grid", placeItems: "center", background: v.cfSaveBg, color: "#fff", fontSize: "calc(17px * var(--rv-type, 1))", fontWeight: "700", cursor: "pointer" }}>{v.cfSaveLabel}</span>
+{!!(v.cfBack) && (<span onClick={v.cfBack} style={{ flex: "none", alignSelf: "center", padding: "6px 18px", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-muted)", cursor: "pointer" }}>‹ Back</span>)}<span onClick={v.cfSave} style={{ flex: "none", marginTop: "8px", height: "58px", borderRadius: "29px", display: "grid", placeItems: "center", background: v.cfSaveBg, color: "var(--crm-on)", fontSize: "calc(17px * var(--rv-type, 1))", fontWeight: "700", cursor: "pointer" }}>{v.cfSaveLabel}</span>
         </div>
       </div>
     </>)}

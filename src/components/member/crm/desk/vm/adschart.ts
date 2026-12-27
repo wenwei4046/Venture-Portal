@@ -10,6 +10,7 @@
  */
 import type { CrmCustomer, CrmVisit } from "@/lib/member/crm-data";
 import type { MetaFig } from "@/lib/member/crm-ad-names-meta";
+import type { ClosedDays } from "../../shared/won";
 
 export type ChartFmt = "rm" | "n" | "pct" | "x";
 /** The chart picks from the table's own metrics (2026-10-23, the owner: "这个 + 要可以选择要看什么资料，他的资料跟下方的
@@ -44,7 +45,7 @@ export const chartFmt = (v: number | null | undefined, f: ChartFmt) =>
  * when Meta cannot show it, undefined while it is being read. Meta's metrics are null on every day until at least one ad
  * has been read.
  */
-export function dailySeries(keys: string[], days: string[], cs: CrmCustomer[], visits: CrmVisit[], meta: (Record<string, MetaFig> | null | undefined)[]): Record<string, (number | null)[]> {
+export function dailySeries(keys: string[], days: string[], cs: CrmCustomer[], visits: CrmVisit[], meta: (Record<string, MetaFig> | null | undefined)[], closed?: ClosedDays): Record<string, (number | null)[]> {
   const idx = new Map(days.map((d, i) => [d, i]));
   const z = () => days.map(() => 0);
   const leads = z(), appt = z(), showup = z(), won = z();
@@ -57,8 +58,10 @@ export function dailySeries(keys: string[], days: string[], cs: CrmCustomer[], v
     const vs = live.get(c.id) ?? [];
     if (vs.length) appt[i]++;
     if (vs.some(v => v.state === "attended")) showup[i]++;
-    if (c.status === "won") won[i]++;
+    if (!closed && c.status === "won") won[i]++;
   }
+  // IR: a deal stands on the day it closed (shared/won.ts).
+  if (closed) for (const c of cs) { const d = closed.get(c.id), i = d == null ? undefined : idx.get(isoOf(d)); if (i != null) won[i]++; }
   const read = meta.filter((m): m is Record<string, MetaFig> => !!m);
   const sum = (k: Exclude<keyof MetaFig, "budget">) => days.map(d => read.reduce((n, m) => n + (m[d]?.[k] ?? 0), 0));
   const spend = sum("spend"), impr = sum("impr"), reach = sum("reach"), clicks = sum("clicks"), allclk = sum("allClicks"), msgconv = sum("msgconv");

@@ -65,7 +65,7 @@ export function overlaysVM(ctx: PanelCtx) {
 
   // Awaiting reply: everyone's waiting customers; tap → their chat; Assign hands one on.
   const by = waitingByLevel(ctx), af = ui.attF, tot = by.reduce((n, g) => n + g.items.length, 0);
-  const seg = (k: typeof af, label: string, dot: string, n: number) => ({ label, dot, n, pick: () => patch({ attF: k }), bg: af === k ? dot : "#fff", bd: af === k ? dot : "var(--crm-rule)", fg: af === k ? "#fff" : "var(--crm-ink)", w: af === k ? 650 : 500, nBg: af === k ? "rgba(255,255,255,.22)" : dot, nFg: "#fff" });
+  const seg = (k: typeof af, label: string, dot: string, n: number) => ({ label, dot, n, pick: () => patch({ attF: k }), bg: af === k ? dot : "var(--crm-card)", bd: af === k ? dot : "var(--crm-rule)", fg: af === k ? "var(--crm-on)" : "var(--crm-ink)", w: af === k ? 650 : 500, nBg: af === k ? "rgba(255,255,255,.22)" : dot, nFg: "var(--crm-on)" });
   const att = {
     attOpen: ui.att, closeAtt: () => patch({ att: false }),
     attTabs: [seg("all", "All", "var(--crm-ink)", tot), ...by.map(g => seg(g.k, g.name, g.c, g.items.length))],

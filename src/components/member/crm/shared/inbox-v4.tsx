@@ -20,6 +20,8 @@ import type { ShellExtras } from "../sales/vm/header";
 import type { InboxVM as TeamVM } from "../panel/vm/inbox";
 import type { TeamMineSwap } from "./team-mine";
 import type { ViewSwapBtn } from "./view-swap";
+import { IrMineHead, IrMineRows, IrTeamInbox } from "./ir-inbox";
+import { useIrSimple } from "./ir-simple";
 
 const fs = (px: number) => typePx(Math.round((px / 0.92) * 100) / 100);
 const TIGHT = "var(--font-display-rv), 'Inter Tight', Inter, sans-serif";
@@ -55,7 +57,7 @@ const SWAP_D = "M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4";
  * The view switch in the bell's place (2026-11-27, shared/view-swap.ts): the bell's 40 px round button with the view one is
  * in — "IR", "DC" — and a swap badge on its corner, as the avatar wears its channel's; a tap goes to the other view.
  */
-const ViewBtn = ({ vs }: { vs: ViewSwapBtn }) => (
+export const ViewBtn = ({ vs }: { vs: ViewSwapBtn }) => (
   <button type="button" onClick={vs.swap} title={vs.title} aria-label={vs.title} data-view-swap="1"
     style={{ ...ROUND, position: "relative", fontFamily: TIGHT, fontSize: fs(13), fontWeight: 600, letterSpacing: "0.02em" }}>
     {vs.label}
@@ -66,7 +68,7 @@ const ViewBtn = ({ vs }: { vs: ViewSwapBtn }) => (
 );
 
 /** The search field in place of the row under the title (same height, so nothing below moves), with Cancel. */
-function SearchField({ q, setQ, clear, cancel, h, r }: { q: string; setQ: (e: ChangeEvent<HTMLInputElement>) => void; clear?: () => void; cancel: () => void; h: number; r: number }) {
+export function SearchField({ q, setQ, clear, cancel, h, r }: { q: string; setQ: (e: ChangeEvent<HTMLInputElement>) => void; clear?: () => void; cancel: () => void; h: number; r: number }) {
   return (
     <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "12px", height: `${h}px` }}>
       <label style={{ flex: 1, minWidth: 0, height: "100%", display: "flex", alignItems: "center", gap: "8px", padding: "0 12px", boxSizing: "border-box", borderRadius: `${r}px`, background: "var(--crm-field)", color: "var(--crm-faint)" }}>
@@ -140,6 +142,8 @@ function Chip({ c, hot }: { c: { label: string; n: number; on: boolean; pick: ()
 
 /** 10b · the title row, then the chip row — or the search field in its place. */
 export function Phone4aInboxHead({ v }: { v: MineHead }) {
+  const simple = useIrSimple();
+  if (simple) return <IrMineHead v={v} />;
   return (<>
     <Head>
       <SearchBtn open={v.openSearch} />
@@ -168,14 +172,21 @@ type MineRow = MineVM["leadsView"][number];
 const ACT: CSSProperties = { ...BTN, position: "absolute", top: 0, bottom: 0, width: "84px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "4px", fontSize: typePx(13), fontWeight: 600 };
 const ActIc = ({ d, sw = 1.65 }: { d: ReactNode; sw?: number }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">{d}</svg>;
 
-/** One row of 10b, its swipe actions behind it (right: Read · Pin; left: Assign · More — as before). */
-function MineRowView({ l }: { l: MineRow }) {
-  return (
-    <div data-inbox-row="1" style={{ position: "relative", overflow: "hidden", borderTop: "1px solid var(--crm-rule-soft)" }}>
+/** What a swipe uncovers behind a row: Read · Pin on the left, Assign · More on the right. */
+export function RowActs({ l }: { l: MineRow }) {
+  return (<>
       {l.canRead && <span onClick={l.read} role="button" style={{ ...ACT, left: 0, background: "var(--crm-ink-soft)", color: "var(--crm-page)" }}><ActIc d={<path d="M3 7l9 6 9-6M3 7v10h18V7M3 7l9-4 9 4" />} />{l.readLabel}</span>}
       <span onClick={l.pin} role="button" style={{ ...ACT, left: l.canRead ? "84px" : 0, background: "var(--crm-faint)", color: "var(--crm-page)" }}><ActIc d={<path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6Z" />} />{l.pinLabel}</span>
       {l.canAssign && <span onClick={l.assign} role="button" style={{ ...ACT, right: "84px", background: "var(--crm-amber)", color: "var(--crm-deep)" }}><ActIc d={<><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" /></>} />Assign</span>}
       <span onClick={l.more} role="button" style={{ ...ACT, right: 0, opacity: l.moreOp, transition: "opacity 120ms", background: "var(--crm-ink)", color: "var(--crm-on-light)" }}><ActIc sw={3} d={<path d="M5 12h.01M12 12h.01M19 12h.01" />} />More</span>
+  </>);
+}
+
+/** One row of 10b, its swipe actions behind it (right: Read · Pin; left: Assign · More — as before). */
+function MineRowView({ l }: { l: MineRow }) {
+  return (
+    <div data-inbox-row="1" style={{ position: "relative", overflow: "hidden", borderTop: "1px solid var(--crm-rule-soft)" }}>
+      <RowActs l={l} />
       <div onClick={l.open} onPointerDown={l.down} onPointerMove={l.move} onPointerUp={l.up} onPointerCancel={l.cancel} onContextMenu={l.noMenu}
         style={{ WebkitTouchCallout: "none", position: "relative", display: "flex", alignItems: "center", gap: "14px", padding: "14px 20px", background: "var(--crm-page)", transform: `translateX(${l.tx})`, transition: "transform 220ms cubic-bezier(.2,.8,.2,1)", touchAction: "pan-y", userSelect: "none", cursor: "pointer" }}>
         <Avatar size={50} font={17} a={l} />
@@ -204,6 +215,8 @@ function MineRowView({ l }: { l: MineRow }) {
 
 /** 10b · the rows, edge to edge, a hairline over each. */
 export function Phone4aInboxRows({ v }: { v: { leadsView: MineRow[] } }) {
+  const simple = useIrSimple();
+  if (simple) return <IrMineRows rows={v.leadsView} />;
   return (
     <section style={{ flex: "none", margin: "-4px -20px 0" }}>
       {v.leadsView.map((l, i) => <MineRowView key={i} l={l} />)}
@@ -230,7 +243,7 @@ function FilterBtn({ icon, label, n, open }: { icon: ReactNode; label: string; n
 const squareDot = (c: string, s = 10, r = 3): CSSProperties => ({ flex: "none", width: `${s}px`, height: `${s}px`, borderRadius: `${r}px`, background: c });
 
 /** The 2c·2 sheet: People (teams, then the people of each team picked) and Status, both multi-select with counts. */
-function FilterSheet({ s }: { s: NonNullable<T2["sheet"]> }) {
+export function FilterSheet({ s }: { s: NonNullable<T2["sheet"]> }) {
   const statusRef = useRef<HTMLDivElement>(null);
   // Opened from Status, it is scrolled to that section.
   useEffect(() => { if (s.at === "status") statusRef.current?.scrollIntoView?.({ block: "start" }); }, [s.at]);
@@ -320,7 +333,8 @@ function TeamCard({ r }: { r: Card }) {
 
 /** 2d · the Team inbox page: the title row, 2c's filters, the card list (and the 2c·2 sheet over it). */
 export function Phone4aTeamInbox({ ib, tm, bl, bell }: { ib: TeamVM; tm: TeamMineSwap; bl: { openNotifs: () => void; notifUnread: string }; bell: boolean }) {
-  const t = ib.t2;
+  const t = ib.t2, simple = useIrSimple();
+  if (simple) return <IrTeamInbox ib={ib} tm={tm} bl={bl} bell={bell} />;
   return (
     <main style={{ flex: "1 1 auto", minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <div style={{ flex: "none", padding: "10px 20px 12px" }}>

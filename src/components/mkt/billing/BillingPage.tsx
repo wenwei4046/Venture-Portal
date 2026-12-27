@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useEscape } from '@/components/hrv/overlay'
-import { monthSum, onMonth, openBefore, ready, rm, standGroups, stillOpen, totalOf, type Book, type CoSum } from '@/lib/marketing/bill-book'
+import { monthSum, onMonth, openBefore, ownOn, ownTotal, ready, rm, standGroups, stillOpen, totalOf, type Book, type BookLine, type CoSum } from '@/lib/marketing/bill-book'
+import { lineMonth } from '@/lib/marketing/bill-ties'
 import { useTell } from '../campaign/useTell'
 import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -15,6 +16,7 @@ import Bill from './Bill'
 import Goods from './Goods'
 import Groups, { PickCo } from './Groups'
 import Month, { MonthNav } from './Month'
+import Own from './Own'
 import Strip from './Strip'
 import { useBillAt } from './useBillAt'
 import { useBook } from './useBook'
@@ -29,14 +31,20 @@ export default function BillingPage({ book: sent, may }: { book: Book; may: bool
   const { choose, isOpen, shut } = useDrop()
   const { say, said } = useSay()
   // Left with something on its way, what became of it is said wherever one is by then.
-  const { book, lines, waits, unsaved, change, settle, add, cut, submit, back, reread } = useBook(sent, useTell(say, 'Billing'))
-  const { month, co, go, turn } = useBillAt(book)
+  const { book, lines, waits, unsaved, change, settle, add, cut, submit, back, tie, reread } = useBook(sent, useTell(say, 'Billing'), undefined, lead)
+  const { month, co, line: asked, go, turn, opened } = useBillAt(book)
+  /** To a line, on the month it is billed in that is nearest to this one. */
+  function lead(l: BookLine) {
+    settle()
+    go(book.cos.find(c => c.id === l.co)?.code ?? '', lineMonth({ first: l.first, end: l.last }, month), l.id)
+  }
   useLeaving([...new Set(lines.flatMap(l => (unsaved.has(l.id) ? [l.name] : [])))].join(', '))
   // What Finance did with a bill meanwhile shows once the window comes back.
   useAgain(() => waits || isOpen())
-  /** The line that is open, and the one just added; the product list over the page, where there is no room beside it. */
+  /** The line that is open, the one just added, and the one to be brought into sight; the product list over the page, where there is no room beside it. */
   const [open, setOpen] = useState('')
   const [fresh, setFresh] = useState('')
+  const [sight, setSight] = useState('')
   const [list, setList] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const over = useRef<HTMLElement>(null)
@@ -63,30 +71,42 @@ export default function BillingPage({ book: sent, may }: { book: Book; may: bool
     setOpen('')
     setList(false)
   }
+  // A line that was asked for by whatever led here: open. The address has done its work then.
+  const [took, setTook] = useState('')
+  if (asked !== took) {
+    setTook(asked)
+    if (asked) {
+      setOpen(asked)
+      setSight(asked)
+    }
+  }
+  useEffect(() => { if (asked) opened() }, [asked, opened])
   useEffect(() => { if (box.current) box.current.scrollTop = 0 }, [co?.id])
-  // The line just added is brought into sight.
   useEffect(() => {
-    if (!fresh) return
-    document.querySelector(`[data-line="${fresh}"]`)?.scrollIntoView?.({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-  }, [fresh])
+    if (!sight) return
+    document.querySelector(`[data-line="${sight}"]`)?.scrollIntoView?.({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }, [sight])
 
   const pick = (code: string, at?: string) => { settle(); go(code, at) }
   const gone = month < book.now
   const on = co ? onMonth(lines, month, co.id) : []
+  /** What Finance billed of the month by hand. */
+  const own = ownOn(book.own, month, co?.id)
   const sells = may && !!co && !gone
   const put = (g: Book['goods'][number]) => {
     if (!co) return
     settle()
     const id = add(g, co.id, month)
     setFresh(id)
+    setSight(id)
     setOpen(id)
     setList(false)
   }
-  const send = (cos: readonly CoSum[]) => {
+  const send = (cos: readonly CoSum[], known: readonly string[]) => {
     submit(cos.flatMap(c => ready(c.list)), month, made => {
       const whose = cos.filter(c => made.some(x => x.line.co === c.co.id))
       return `${whose.length > 1 ? `${whose.length} companies` : whose[0]?.co.name}: submitted ${rm(totalOf(made))}`
-    })
+    }, known)
   }
   const nav = { month, now: book.now, from: book.from, to: book.to, left: openBefore(lines, book, month, co?.id)[0] ?? null, turn: (m: string) => { settle(); turn(m) } }
   return (
@@ -118,18 +138,19 @@ export default function BillingPage({ book: sent, may }: { book: Book; may: bool
         {sells ? (
           <section className={`${b.side} ${b.goods}`} data-side="" aria-label="Product list"><Goods goods={book.goods} add={put} /></section>
         ) : (
-          <Month month={month} of={co?.name ?? ''} sum={monthSum(lines, book, month, co?.id)} turn={nav.turn} />
+          <Month month={month} of={co?.name ?? ''} sum={monthSum(lines, book, month, co?.id)} own={ownTotal(own)} turn={nav.turn} />
         )}
         <div className={b.list}>
+          {co ? <Own list={own} /> : null}
           {co ? (
             <Bill
-              co={co} list={on} month={month} book={book} goods={book.goods} open={open} fresh={fresh} unsaved={unsaved} setOpen={id => { settle(); setOpen(id) }}
-              does={may ? { change, settle, cut, back } : null}
-              submit={may ? () => { setOpen(''); send([{ co, list: on, total: 0, what: '' }]) } : null}
+              co={co} list={on} month={month} book={book} goods={book.goods} own={own} open={open} fresh={fresh} unsaved={unsaved} setOpen={id => { settle(); setOpen(id) }}
+              does={may ? { change, settle, cut, back, tie } : null}
+              submit={may ? known => { setOpen(''); send([{ co, list: on, total: 0, what: '' }], known) } : null}
               empty={{ says: sells ? 'Choose a product' : 'No bill', list: sells ? () => setList(true) : null }}
             />
           ) : (
-            <Groups groups={standGroups(lines, book.cos, month)} month={month} pick={code => pick(code)} submit={may && !book.closed.includes(month) ? send : null} />
+            <Groups groups={standGroups(lines, book.cos, month)} cos={book.cos} own={own} month={month} pick={code => pick(code)} submit={may && !book.closed.includes(month) ? send : null} />
           )}
         </div>
       </main>

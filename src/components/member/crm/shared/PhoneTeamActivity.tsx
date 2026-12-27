@@ -14,6 +14,7 @@ import { ACT_TOP_PHONE, foldTop, type ActivityVM } from "./team-activity";
 import { fs } from "./phone4a";
 import { V4 } from "./up-next-style";
 import { useTeamActivity } from "./use-team-activity";
+import { useIrSimple } from "./ir-simple";
 import { AuditTimeline } from "./audit-timeline";
 
 const TIGHT = "var(--font-display-rv), 'Inter Tight', Inter, sans-serif";
@@ -23,10 +24,10 @@ const COLS = "minmax(0,1fr) 28px 58px 58px 30px 34px";
 const press = (fn: () => void) => ({ role: "button" as const, tabIndex: 0, onClick: fn, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } } });
 const Chev = ({ style, size = 13 }: { style?: CSSProperties; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={style}><path d="m6 9 6 6 6-6" /></svg>;
 const SCRIM: CSSProperties = { position: "absolute", inset: 0, zIndex: 40, background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out" };
-const SHEET: CSSProperties = { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 41, borderRadius: "26px 26px 0 0", background: "#fff", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", color: "var(--crm-ink)", fontFamily: INTER, boxSizing: "border-box" };
+const SHEET: CSSProperties = { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 41, borderRadius: "26px 26px 0 0", background: "var(--crm-card)", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", color: "var(--crm-ink)", fontFamily: INTER, boxSizing: "border-box" };
 /** 8e's filter pill: 36 px, sand, 13 px 500, the 13 px chevron; a long choice ellipsis, never over the clock. */
 const PILL: CSSProperties = { flex: "0 1 auto", minWidth: 0, height: "36px", padding: "0 12px", boxSizing: "border-box", borderRadius: "18px", display: "flex", alignItems: "center", gap: "6px", background: "var(--crm-field)", font: `500 ${fs(13)} ${INTER}`, color: "var(--crm-ink)", whiteSpace: "nowrap", cursor: "pointer" };
-const MENU: CSSProperties = { position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 7, padding: "6px", boxSizing: "border-box", background: "#fff", borderRadius: "12px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", maxHeight: "50vh", overflowY: "auto" };
+const MENU: CSSProperties = { position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 7, padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "12px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", maxHeight: "50vh", overflowY: "auto" };
 const OPT = (on: boolean): CSSProperties => ({ flex: "none", minHeight: "40px", padding: "8px 10px", boxSizing: "border-box", borderRadius: "8px", display: "flex", alignItems: "center", gap: "10px", background: on ? "var(--crm-field)" : "transparent", cursor: "pointer" });
 const MORE: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", minHeight: "44px", borderBottom: "1px solid var(--crm-rule-soft)", font: `500 ${fs(13)} ${INTER}`, color: "var(--crm-rust)", cursor: "pointer" };
 
@@ -43,6 +44,8 @@ const PERIODS = ["Today", "Week", "Month", "Custom"] as const;
 const HEADS = ["", "Leads", "Avg", "Wait", "Appt", "Came"];
 
 export function PhoneTeamActivityView({ v, top }: { v: ActivityVM; top?: ReactNode }) {
+  // IR draws the strip as a glass card like the rest of its pages (the owner, 2026-12-27); the others keep the dark one.
+  const ir = useIrSimple();
   const [greyOpen, setGrey] = useState(GREY.open), [pick, setPick] = useState(false);
   const [menu, setMenu] = useState<"ad" | "per" | null>(null);
   const setGreyOpen = (f: (o: boolean) => boolean) => setGrey(o => (GREY.open = f(o)));
@@ -139,11 +142,11 @@ export function PhoneTeamActivityView({ v, top }: { v: ActivityVM; top?: ReactNo
         {pick && <DateRangePicker sheet value={{ a: at(v.cFrom, false), b: at(v.cTo, true) }} allFrom={v.allFrom} onCancel={() => setPick(false)}
           onApply={r => { v.setFrom({ target: { value: iso(r.a) } }); v.setTo({ target: { value: iso(r.b) } }); setPick(false); }} />}
         {/* 8e: the espresso strip — figures white, the Waiting figure #FFB38A when any wait is late, words light on dark. */}
-        <div data-act-strip="" style={{ flex: "none", display: "grid", gridTemplateColumns: "repeat(5,minmax(0,1fr))", padding: "14px 0", borderRadius: "16px", background: "var(--crm-ink)" }}>
+        <div data-act-strip="" data-crm-band={ir ? undefined : ""} style={{ flex: "none", display: "grid", gridTemplateColumns: "repeat(5,minmax(0,1fr))", padding: "14px 0", borderRadius: ir ? "20px" : "16px", ...(ir ? { background: "var(--rv-glass-card)", boxShadow: "var(--rv-glass-edge)" } : { background: "var(--crm-ink)" }) }}>
           {v.pTiles.map(t => (
             <div key={t.k} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "5px", minWidth: 0, textAlign: "center" }}>
-              <span style={{ font: `500 ${fs(22)} ${TIGHT}`, letterSpacing: "-0.02em", lineHeight: 1, color: t.c, whiteSpace: "nowrap" }}>{v.loading ? "—" : t.v}</span>
-              <span style={{ font: `400 ${fs(11)} ${INTER}`, color: V4.onDark, whiteSpace: "nowrap" }}>{t.k}</span>
+              <span style={{ font: `500 ${fs(22)} ${TIGHT}`, letterSpacing: "-0.02em", lineHeight: 1, color: !ir ? t.c : t.k === "Waiting" && v.anyLate ? "var(--crm-warn)" : "var(--crm-ink)", whiteSpace: "nowrap" }}>{v.loading ? "—" : t.v}</span>
+              <span style={{ font: `400 ${fs(11)} ${INTER}`, color: ir ? "var(--crm-muted)" : V4.onDark, whiteSpace: "nowrap" }}>{t.k}</span>
             </div>
           ))}
         </div>
@@ -194,7 +197,7 @@ export function PhoneTeamActivityView({ v, top }: { v: ActivityVM; top?: ReactNo
             <AuditTimeline lines={v.pd.lines} style={{ paddingTop: "8px" }} />
           </div>
           <div style={{ padding: "12px 22px calc(30px + var(--sheet-safe, 0px))" }}>
-            <span {...press(v.pd.openChat)} style={{ height: "48px", borderRadius: "12px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff", font: `500 ${fs(15)} ${INTER}`, cursor: "pointer" }}>Open chat</span>
+            <span {...press(v.pd.openChat)} style={{ height: "48px", borderRadius: "12px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "var(--crm-on)", font: `500 ${fs(15)} ${INTER}`, cursor: "pointer" }}>Open chat</span>
           </div>
         </div>
       </>)}

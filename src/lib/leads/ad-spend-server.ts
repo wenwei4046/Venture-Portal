@@ -12,9 +12,13 @@ export interface MetaAccount { accountId: string; name: string }
 export interface SpendDay { accountId: string; day: string; funnel: number; branding: number }
 export type SpendRead = { ok: true; accounts: MetaAccount[]; rows: SpendDay[]; refused: string[] } | { ok: false; reason: string }
 
-type Page<T> = { data?: T[]; paging?: { next?: string }; error?: { message?: string; code?: number } }
+type Page<T> = { data?: T[]; paging?: { next?: string }; error?: { message?: string; code?: number; is_transient?: boolean } }
 
-export async function pages<T>(url: string, token: string, fetchImpl: typeof fetch, max = 20): Promise<{ ok: true; rows: T[] } | { ok: false; reason: string }> {
+/** Meta's rate limits: the app's (4), a user's (17), a Page's (32), the application's and a call's (341, 613), each kind of business use's (800xx). */
+const isBusy = (code = 0) => [4, 17, 32, 341, 613].includes(code) || (code >= 80000 && code < 80100)
+
+/** `passing`: Meta was busy, had a fault of its own (1, 2) or did not answer — asked later it may; a permission it wants stays wanted. */
+export async function pages<T>(url: string, token: string, fetchImpl: typeof fetch, max = 20): Promise<{ ok: true; rows: T[] } | { ok: false; reason: string; passing: boolean }> {
   const rows: T[] = []
   let next: string | undefined = url
   for (let i = 0; next && i < max; i++) {
@@ -23,11 +27,15 @@ export async function pages<T>(url: string, token: string, fetchImpl: typeof fet
       const res = await fetchImpl(next, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) })
       body = (await res.json()) as Page<T>
     } catch {
-      return { ok: false, reason: 'Meta did not answer.' }
+      return { ok: false, reason: 'Meta did not answer.', passing: true }
     }
     if (body.error) {
-      const busy = body.error.code === 80004 || body.error.code === 17 || body.error.code === 4
-      return { ok: false, reason: busy ? 'Meta says it is busy — try again in a few minutes.' : body.error.message || 'Meta refused the request.' }
+      const { code, is_transient } = body.error
+      const busy = isBusy(code)
+      return {
+        ok: false, passing: busy || is_transient === true || code === 2 || (code === 1 && is_transient !== false),
+        reason: busy ? 'Meta says it is busy — try again in a few minutes.' : body.error.message || 'Meta refused the request.',
+      }
     }
     rows.push(...(body.data ?? []))
     next = body.paging?.next
@@ -47,7 +55,7 @@ export async function readAdSpend(from: string, to: string, token: string | unde
   if (!token) return { ok: false, reason: 'Meta is not connected on this server (no system user token).' }
   const base = `https://graph.facebook.com/${GRAPH_VERSION}`
   const listed = await pages<{ account_id?: string; name?: string }>(`${base}/me/adaccounts?fields=name,account_id&limit=200`, token, fetchImpl)
-  if (!listed.ok) return listed
+  if (!listed.ok) return { ok: false, reason: listed.reason }
   const accounts = listed.rows.filter(a => typeof a.account_id === 'string' && /^\d{1,24}$/.test(a.account_id))
     .map(a => ({ accountId: a.account_id as string, name: String(a.name ?? '') }))
   const range = encodeURIComponent(JSON.stringify({ since: from, until: to }))

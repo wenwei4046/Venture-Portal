@@ -25,7 +25,7 @@ describe('what a task was made for', () => {
 
   it('one refused holds the others back in nothing; what was refused is said, with the task it was for', async () => {
     const { rpc, client } = db({ mkt_campaign_link: 'That campaign is not there any more.' })
-    await expect(linkNewTask(client, TASK, { campaign: 'c1', sold: 'l1' })).rejects.toThrow('TSK-CAR-2612-001: That campaign is not there any more.')
+    expect(await linkNewTask(client, TASK, { campaign: 'c1', sold: 'l1' })).toEqual(['That campaign is not there any more.'])
     expect(rpc.mock.calls.map(c => c[0])).toEqual(['mkt_campaign_link', 'mkt_sold_task'])
   })
 
@@ -33,7 +33,10 @@ describe('what a task was made for', () => {
   it('nobody answered: it is told once more', async () => {
     const { rpc, client } = db()
     rpc.mockResolvedValueOnce({ data: null, error: { message: 'fetch failed', code: '' } })
-    await linkNewTask(client, TASK, { sold: 'l1' })
+    expect(await linkNewTask(client, TASK, { sold: 'l1' })).toEqual([])
     expect(rpc.mock.calls).toEqual([['mkt_sold_task', { p_sold: 'l1', p_project: 't1' }], ['mkt_sold_task', { p_sold: 'l1', p_project: 't1' }]])
+    // …nor then: said in words of our own.
+    rpc.mockResolvedValue({ data: null, error: { message: 'fetch failed', code: '' } })
+    expect(await linkNewTask(client, TASK, { sold: 'l1' })).toEqual(['It could not be linked.'])
   })
 })

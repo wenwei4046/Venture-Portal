@@ -64,6 +64,7 @@ h1:has(~ .who) { min-width: 0; }
 .line { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: rgb(var(--mv-grey)); }
 .line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .line > time { display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.line > small { margin-left: auto; }
 /* The way it goes: a mark for every stage; with somebody else also who has it, and where it is this person's turn again. */
 .way { display: flex; align-items: center; gap: 3px; margin-top: 12px; }
 .way:has(> b) { margin-top: 8px; }

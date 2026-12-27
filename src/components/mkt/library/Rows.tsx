@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react'
 import { coTone, dirTone, files as howMany, kindName, libDay, type LibCo, type LibDir, type LibFile, type LibSort } from '@/lib/marketing/library'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
-import { CoLogo, Cover, NameIn } from './Covers'
+import { CoLogo, Cover, NameIn, NotOffered, Waits } from './Covers'
 import { useLib } from './useLibrary'
 import s from './library.module.css'
 
@@ -48,11 +48,12 @@ export default function Rows({ cos, dirs, files, mixed, where, on, ticked, into,
         </thead>
         <tbody>
           {cos.map(co => (
-            <tr key={co.id} data-co={co.id} data-do="open" data-into={into === co.id || undefined} style={coTone(co.dot) as CSSProperties}>
+            <tr key={lib.keyOf(co.id)} data-co={co.id} data-do="open" data-into={into === co.id || undefined} aria-busy={lib.waits === co.id || undefined} style={coTone(co.dot) as CSSProperties}>
               <td>
                 <div className={s.nm}>
-                  <span className={s.firmSmall}><CoLogo co={co} /></span>
+                  <span className={s.firmSmall}>{lib.waits === co.id ? <Waits /> : <CoLogo co={co} />}</span>
                   {naming?.what === 'co' && naming.id === co.id ? name : <button type="button" data-do="open">{co.name}</button>}
+                  {co.closed ? <NotOffered /> : null}
                 </div>
               </td>
               <td>{count(ix.count(co.id))}</td>
@@ -69,10 +70,10 @@ export default function Rows({ cos, dirs, files, mixed, where, on, ticked, into,
           {dirs.map(d => {
             const co = ix.co(d.sub)
             return (
-              <tr key={d.id} data-dir={d.id} data-do="open" data-into={into === d.id || undefined} draggable={drag} style={dirTone(ix.hue(d)) as CSSProperties}>
+              <tr key={lib.keyOf(d.id)} data-dir={d.id} data-do="open" data-into={into === d.id || undefined} aria-busy={lib.waits === d.id || undefined} draggable={drag} style={dirTone(ix.hue(d)) as CSSProperties}>
                 <td>
                   <div className={s.nm}>
-                    <span className={s.dirSmall}><Icon name="dir" /></span>
+                    <span className={s.dirSmall}>{lib.waits === d.id ? <Waits /> : <Icon name="dir" />}</span>
                     {naming?.what === 'dir' && naming.id === d.id ? name : <button type="button" data-do="open">{d.name}</button>}
                     {mixed && co ? <small><CoLogo co={co} className={s.small} said /></small> : null}
                   </div>

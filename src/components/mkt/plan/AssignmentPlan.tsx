@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useMemo, useRef, useState, useTransition } from 'react'
 import { planMktDeliverable } from '@/lib/marketing/actions'
+import { everybody, stillWith } from '@/lib/marketing/board'
 import { groupLabel, groupTone, sameGroup } from '@/lib/marketing/groups'
 import {
   datesLabel, firstStart, planChanged, planCrew, planDates, planFromTask, planOpen, planPayload, planProblems, planSummary,
@@ -50,11 +51,12 @@ export default function AssignmentPlan({ initial, people, approvers }: { initial
   // The project's own PICs (its company's when it started — the user's answer 29: one or two).
   const pic = picNames(p.pic || page.sub?.pic, p.pic2)
   const two = !!p.pic2
-  const nameOf = (id: string | null | undefined) => (id ? people.find(x => x.id === id)?.first ?? approvers.find(x => x.id === id)?.first ?? 'someone' : '')
+  const left = (id: string) => { const by = page.gone?.find(x => x.id === id); return by && stillWith(by.first, by) }
+  const nameOf = (id: string | null | undefined) => (id ? people.find(x => x.id === id)?.first ?? approvers.find(x => x.id === id)?.first ?? left(id) ?? 'someone' : '')
   const person = (id: string | null | undefined) => people.find(x => x.id === id) ?? approvers.find(x => x.id === id)
   const dates = planDates(draft, holidays)
   const summary = planSummary(draft, page.holidays)
-  const crew = planCrew(draft, page.team, pic)
+  const crew = planCrew(draft, everybody(page), pic)
   const needed = reasonsNeeded(saved, draft, open)
   const problems = planProblems(saved, draft, open, page.today, reasons)
   const changed = planChanged(saved, draft, planning)

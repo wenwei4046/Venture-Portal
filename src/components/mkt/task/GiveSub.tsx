@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { shortDay } from '@/lib/marketing/board'
-import { loadWords, type MktMate } from '@/lib/marketing/work-list'
+import { mateNote, type MktMate } from '@/lib/marketing/work-list'
 import DayPick from '../frame/DayPick'
 import { OptionLook, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -66,7 +66,7 @@ function Window({ draft, field, icon, mates, owner, says = 'Create', done, toDay
             key={m.id} type="button" role="option" data-opt="" className={`${f.opt}${m.id === who ? ` ${t.giveOn}` : ''}`} aria-selected={m.id === who}
             disabled={m.id === owner} onClick={() => { draft.who = m.id; setWho(m.id) }}
           >
-            <OptionLook name={m.name} face={{ letter: m.name.charAt(0), hue: m.hue }} note={loadWords(m.load)} tick />
+            <OptionLook name={m.name} face={{ letter: m.name.charAt(0), hue: m.hue }} note={mateNote(m)} tick />
           </button>
         ))}
       </div>
@@ -80,18 +80,22 @@ function Window({ draft, field, icon, mates, owner, says = 'Create', done, toDay
   )
 }
 
-/** One line to type, in the same small window: a link, an option of a choice. */
-export function lineList({ label, hint, go, ok, add }: { label: string; hint: string; go: string; ok: (v: string) => boolean; add: (v: string) => void }): DropList {
-  return { label, body: ({ close }) => <Typed label={label} hint={hint} go={go} ok={ok} add={v => { close(true); add(v) }} /> }
+/** One line to type, in the same small window: a link, an option of a choice. `late`: taken as well when one goes on without
+ * pressing its button — never what tells others something. */
+export function lineList({ label, hint, go, ok, add, late = false }: { label: string; hint: string; go: string; ok: (v: string) => boolean; add: (v: string) => void; late?: boolean }): DropList {
+  return {
+    label,
+    body: ({ close, onLeave }) => <Typed label={label} hint={hint} go={go} ok={ok} onType={v => onLeave(late && ok(v) ? () => add(v.trim()) : null)} add={v => { onLeave(null); close(true); add(v) }} />,
+  }
 }
 
-function Typed({ label, hint, go, ok, add }: { label: string; hint: string; go: string; ok: (v: string) => boolean; add: (v: string) => void }) {
+function Typed({ label, hint, go, ok, add, onType }: { label: string; hint: string; go: string; ok: (v: string) => boolean; add: (v: string) => void; onType: (v: string) => void }) {
   const [v, setV] = useState('')
   const press = () => { if (ok(v)) add(v.trim()) }
   return (
     <>
       <div className={t.giveHead}>
-        <input placeholder={hint} aria-label={label} maxLength={500} value={v} onChange={e => setV(e.target.value)}
+        <input placeholder={hint} aria-label={label} maxLength={500} value={v} onChange={e => { setV(e.target.value); onType(e.target.value) }}
           onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); press() } }} />
       </div>
       <div className={t.askFoot}><button type="button" className={`${f.btn} ${f.dark}`} disabled={!ok(v)} onClick={press}>{go}</button></div>
