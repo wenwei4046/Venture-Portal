@@ -514,6 +514,7 @@ const cases = [
     [[S.kai, '18', 3, true, 'passed'], [S.josiah, '22', 0, false]], S.josiah],
   // Come back to whoever had it when its day passed, with that same day: one turn of theirs.
   ['the wrong pick, put right a minute later: late by all of its days, once', '2026-12-15', '2026-12-22', [given('2026-12-16 09:00', S.kai, S.siti, '2026-12-15'), given('2026-12-16 09:01', S.siti, S.kai, '2026-12-15', 'todo')], [[S.kai, '22', 5, true]], S.kai],
+  ['…that very evening, after six', '2026-12-16', '2026-12-21', [given('2026-12-16 18:30', S.kai, S.siti, '2026-12-16'), given('2026-12-16 18:31', S.siti, S.kai, '2026-12-16', 'todo')], [[S.kai, '21', 3, true]], S.kai],
   ['…or days later', '2026-12-15', '2026-12-22', [given('2026-12-18 10:00', S.kai, S.siti, '2026-12-15'), given('2026-12-21 10:00', S.siti, S.kai, '2026-12-15')], [[S.kai, '22', 5, true]], S.kai],
   ['…twice', '2026-12-15', '2026-12-22', [given('2026-12-16 09:00', S.kai, S.siti, '2026-12-15'), given('2026-12-16 09:01', S.siti, S.kai, '2026-12-15', 'todo'), given('2026-12-17 09:00', S.kai, S.josiah, '2026-12-15'),
     given('2026-12-17 09:01', S.josiah, S.kai, '2026-12-15', 'todo')], [[S.kai, '22', 5, true]], S.kai],
@@ -546,8 +547,11 @@ const back = (at, data = null) => ['changes', at, U.josiah, data]
 for (const [what, due, done, list, want] of [
   ['handed in in time, sent back, passed on after its day: in time for her, neither for him', '2026-12-16', '2026-12-21', [sent('2026-12-16', U.mei), back('2026-12-17'), given('2026-12-18 10:00', S.mei, S.siti, '2026-12-16', 'changes')],
     [[S.mei, '18', 0, true, 'passed'], [S.siti, '21', 0, false]]],
+  ['given to somebody that evening after six, who was asked to change it and passed it on: asked, and not late', '2026-12-16', '2026-12-21', [given('2026-12-16 18:30', S.kai, S.mei, '2026-12-16'), sent('2026-12-17', U.mei), back('2026-12-18 09:00'),
+    given('2026-12-18 10:00', S.mei, S.siti, '2026-12-16', 'changes')], [[S.kai, '16', 1, true, 'passed'], [S.mei, '18', 0, false, 'passed'], [S.siti, '21', 0, false]]],
   ['a day late when she handed it in: a day, not three', '2026-12-16', '2026-12-22', [sent('2026-12-17', U.mei), back('2026-12-18'), given('2026-12-21 10:00', S.mei, S.siti, '2026-12-16', 'changes')],
     [[S.mei, '21', 1, true, 'passed'], [S.siti, '22', 0, false]]],
+  ['given to her in good time and handed in by its day; sent back after it: in time', '2026-12-16', '2026-12-21', [given('2026-12-14 10:00', S.mei, S.siti, '2026-12-16'), sent('2026-12-16', U.siti), back('2026-12-18')], [[S.siti, '21', 0, true]]],
   ['back on the plan, and the plan gives it to somebody else with an earlier day: hers is the one she had', '2026-12-14', '2026-12-21',
     [sent('2026-12-16', U.mei), ['reassigned', '2026-12-17 10:00', U.josiah, { from: S.mei, to: S.siti, status: 'planned', due: '2026-12-16', with: '2026-12-14' }]], [[S.mei, '17', 0, true, 'passed'], [S.siti, '21', 0, false]]],
   ['passed on while it waited, its day still to come: nor is he in time', '2026-12-18', '2026-12-18', [sent('2026-12-16', U.mei), given('2026-12-17 10:00', S.mei, S.siti, '2026-12-18', 'review')], [[S.mei, '17', 0, true, 'passed'], [S.siti, '18', 0, 'idle']]],
@@ -744,6 +748,9 @@ const hour = at => new Date(at).toISOString().slice(5, 16)
 const wait = t => [job(t).waits, hour(job(t).since), Object.entries(job(t).took ?? {}).map(([who, at]) => [who, hour(at)])]
 check([yes, byRecord, nextYes].map(wait), Array(3).fill([[S.mei], '12-21T02:00', [[S.mei, '12-24T02:00']]]), 'an approval given to Mei on Thursday at ten, by a manager, by Replace Person, or with the next stage: hers since then')
 check(wait(pair), [[S.mei, S.josiah], '12-21T02:00', [[S.mei, '12-24T02:00']]], 'one of two: the other has had it since Monday')
+const sooner = await inHand([['Copy', S.siti, 2, '2026-12-28', { ...from21, ok: [[S.mei]] }]], [took('2026-12-18 10:00', { level: 1, from: S.josiah, to: S.mei }), sent('2026-12-21 10:00', U.siti)])
+r = await now()
+check(wait(sooner), [[S.mei], '12-21T02:00', []], 'hers before it was sent: since it was sent')
 // Named himself, Josiah is given the next stage as well: he has had it since Monday all the same — also where a second yes is the next one's.
 const named = []
 for (const ok of [[[S.josiah]], [['next', S.josiah]], [[S.josiah], ['next']]]) {

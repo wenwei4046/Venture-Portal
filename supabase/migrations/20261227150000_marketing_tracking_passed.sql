@@ -74,7 +74,7 @@ $q$|| coalesce(public.mkt_staff_name((v_st ->> 'owner')::uuid), 'Picked by the s
 $q$|| coalesce(public.mkt_staff_name((v_st ->> 'owner')::uuid), 'Picked by the stage before'),
                 v_st ->> 'reason',
                 p_data => jsonb_strip_nulls(jsonb_build_object('from', v_st ->> 'was', 'to', v_st ->> 'owner', 'status', v_st ->> 'status', 'due', v_st ->> 'due',
-                            'with', (SELECT nullif(s.due_on::text, v_st ->> 'due') FROM public.mkt_stages s WHERE s.project_id = v_p.id AND s.idx = i))));$q$);
+                            'with', (SELECT nullif(s.due_on, (v_st ->> 'due')::date) FROM public.mkt_stages s WHERE s.project_id = v_p.id AND s.idx = i))));$q$);
 
 SELECT pg_temp.swap_check('public.mkt_subtask_change(uuid, uuid, date, date)',
 $q$public.mkt_staff_name(v_t.assignee) || ' → ' || public.mkt_staff_name(p_staff), p_data => v_data);$q$,
@@ -179,7 +179,7 @@ $q$-- Every time a stage (role owner), a sub-task or an approval (appr) went on 
     took AS MATERIALIZED (
       SELECT g.project_id, g.stage_idx - v.back AS stage_idx, v.kind, g.who, g.at,
              (SELECT max(e.at) FROM given e WHERE e.project_id = g.project_id AND e.stage_idx = g.stage_idx AND e.role = g.role AND e.was = g.who AND e.id < g.id) AS lost
-        FROM given g JOIN (VALUES ('appr', 'stage', 0), ('owner', 'part', 0), ('owner', 'stage', 1)) AS v(role, kind, back) ON v.role = g.role
+        FROM given g JOIN ran a ON a.id = g.project_id JOIN (VALUES ('appr', 'stage', 0), ('owner', 'part', 0), ('owner', 'stage', 1)) AS v(role, kind, back) ON v.role = g.role
        WHERE v.back = 0 OR (SELECT bool_or(l.v -> 'ids' ? 'next') AND NOT bool_or(l.v -> 'ids' ? g.who)
                               FROM public.mkt_stages s, jsonb_array_elements(public.mkt_levels_norm(s.appr)) AS l(v) WHERE s.project_id = g.project_id AND s.idx = g.stage_idx - 1)
     ),$q$);
