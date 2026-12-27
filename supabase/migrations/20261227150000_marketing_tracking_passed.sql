@@ -11,7 +11,8 @@
 --        whoever it was taken from        by the day it had that morning: handed in by then, or late — on the day it left
 --                                         their hands. Taken before its day was over and not handed in: neither.
 --      A day is over at six, as everywhere (stand.ts); one the office does not work is over with the next it does.
---   2. THE SAME OF WHAT IS IN HAND: each job says whether it is late by whoever has it (`clear`: it is not), and since when it is theirs.
+--   2. THE SAME OF WHAT IS IN HAND: a job says when it came to whoever has it too late to be late by them (`clear`), and since
+--      when it is theirs.
 --   3. AND OF A YES: whoever took over an approval has it since then — on the page, and in how long they take to answer.
 --   4. THE LOG KEEPS WHO. A stage or an approval passed on kept two first names; now also from whom, to whom, how it stood
 --      and when it was due (mkt_events.data). Replace Person kept them in its record already (mkt_replacements).
@@ -240,7 +241,7 @@ $q$-- What is in somebody's hands now: a task at its stage, and each sub-task by
     -- has had it — the approval before theirs, else when it was sent.$q$,
 $q$-- What is in somebody's hands now: a task at its stage, and each sub-task by itself. `came`: since when. `since`: how long whoever
     -- says yes has had it — the approval before theirs, else when it was sent, or since it was theirs to give; of several, the
-    -- longest. `mine`, `sent`: from which day it was theirs to do, and on which they handed it in, the first time.$q$);
+    -- longest. `mine`: from which day it was theirs to do; `idle`: it was handed in before that, and waits for its yes.$q$);
 SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
 $q$r.entered_at AS came, r.waits, r.pic_name,
              CASE WHEN r.status = 'review' THEN coalesce((
@@ -252,8 +253,7 @@ $q$greatest(r.entered_at, u.lately) AS came, r.waits, r.pic_name,
              CASE WHEN r.status = 'review' THEN coalesce((
                SELECT min(greatest(b.at, k.at)) FROM unnest(r.waits) AS w(who) LEFT JOIN LATERAL (
                  SELECT max(o.at) AS at FROM took o WHERE o.project_id = r.id AND o.stage_idx = r.idx AND o.kind = 'stage' AND o.who = w.who) k ON true), b.at) END AS since,
-             (u.came AT TIME ZONE 'Asia/Kuala_Lumpur' + interval '6 hours')::date AS mine,
-             (CASE WHEN u.turn > 0 THEN u.sent ELSE coalesce(u.sent, r.submitted_at) END AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS sent
+             (u.came AT TIME ZONE 'Asia/Kuala_Lumpur' + interval '6 hours')::date AS mine, r.status = 'review' AND u.turn > 0 AND u.sent IS NULL AS idle
         FROM running r
         LEFT JOIN turns u ON u.project_id = r.id AND u.idx = r.idx AND u.part IS NULL AND u.until IS NULL
         CROSS JOIN LATERAL (SELECT CASE WHEN r.status = 'review' THEN coalesce((
@@ -271,23 +271,17 @@ $q$CASE WHEN t.status = 'ready' THEN coalesce((t.delivery ->> 'at')::timestamptz
         FROM running r JOIN public.mkt_subtasks t ON t.project_id = r.id AND t.stage_idx = r.idx$q$,
 $q$CASE WHEN t.status = 'ready' THEN greatest(coalesce((t.delivery ->> 'at')::timestamptz, t.updated_at), (
                SELECT max(o.at) FROM took o WHERE o.project_id = r.id AND o.stage_idx = r.idx AND o.kind = 'part' AND o.who = r.owner_staff::text)) END,
-             (coalesce(u.came, t.created_at) AT TIME ZONE 'Asia/Kuala_Lumpur' + interval '6 hours')::date, (u.sent AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+             (coalesce(u.came, t.created_at) AT TIME ZONE 'Asia/Kuala_Lumpur' + interval '6 hours')::date, t.status = 'ready' AND u.turn > 0 AND u.sent IS NULL
         FROM running r JOIN public.mkt_subtasks t ON t.project_id = r.id AND t.stage_idx = r.idx
         LEFT JOIN turns u ON u.project_id = r.id AND u.part = t.id::text AND u.until IS NULL$q$);
 SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
 $q$'since', h.since,
                                            -- The working days its person has left for it after today.$q$,
 $q$'since', h.since,
-                                           -- Past its day, it is late by whoever has it — but where that day was over before it was theirs,
-                                           -- or they had handed it in by then (or whoever had it before them).
-                                           'clear', EXISTS (SELECT 1 FROM generate_series(h.due_on, h.mine - 1, interval '1 day') g(d)
-                                                             WHERE extract(isodow FROM g.d) < 6 AND NOT (g.d::date = ANY (v_shut)))
-                                                    OR coalesce(h.sent <= h.due_on OR c.upto - b.upto <= CASE WHEN b.work = 0 THEN 1 ELSE 0 END, h.lane = 'ok'),
+                                           -- It came to whoever has it too late to be late by them: its day was over, or it was handed in.
+                                           'clear', coalesce(h.idle, false) OR EXISTS (SELECT 1 FROM generate_series(h.due_on, h.mine - 1, interval '1 day') g(d)
+                                                                                        WHERE extract(isodow FROM g.d) < 6 AND NOT (g.d::date = ANY (v_shut))),
                                            -- The working days its person has left for it after today.$q$);
-SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
-$q$LEFT JOIN cal b ON b.staff_id = h.who AND b.day = least(h.due_on, v_z)), '[]'::jsonb),$q$,
-$q$LEFT JOIN cal b ON b.staff_id = h.who AND b.day = least(h.due_on, v_z)
-                          LEFT JOIN cal c ON c.staff_id = h.who AND c.day = h.sent), '[]'::jsonb),$q$);
 
 -- ── 4. How long an answer took ──────────────────────────────────────────────────────────────────────────────────────
 

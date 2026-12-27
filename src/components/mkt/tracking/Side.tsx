@@ -4,7 +4,7 @@ import type { MouseEvent, ReactNode, RefObject } from 'react'
 import Link from 'next/link'
 import { sayDays, type Days } from '@/lib/marketing/range'
 import {
-  agoWords, answerTime, answerTimes, chartOf, d1, daysByCo, dayWords, doneIn, dueWords, figOf, heroOf, hoursWords, isFree, jobsOf, jobWords, kindsOf, many, nextFree, percent,
+  agoWords, answerTime, answerTimes, chartOf, d1, daysByCo, dayWords, doneIn, dueOf, figOf, heroOf, hoursWords, isFree, jobsOf, jobWords, kindsOf, many, nextFree, percent,
   TEAM, waitsFor, waitsLong, type Figure as FigureKey, type Mood, type SidePage, type Somebody, type Track, type TrackDone, type TrackJob, type TrackPerson,
 } from '@/lib/marketing/tracking'
 import { taskHref } from '@/lib/marketing/work-list'
@@ -132,7 +132,7 @@ const jobItems = (t: Track, l: readonly TrackDone[], note: (d: TrackDone) => str
       face: by ? { letter: by.name.charAt(0), hue: by.hue } : undefined,
     }
   })
-const over = (d: TrackDone) => (d.over ? `${d1(d.over)} d over` : 'On time')
+const over = (d: TrackDone) => (!d.timed ? 'Came too late' : d.over ? `${d1(d.over)} d over` : 'On time')
 const NOTE: Record<FigureKey, (d: TrackDone) => string> = { p: d => `${d1(d.plan)} d`, t: over, f: d => (d.ver > 1 ? `${d.ver - 1}×` : 'At once') }
 
 // ── The figure, and what leads on from it ───────────────────────────────────
@@ -185,7 +185,7 @@ function PersonLines({ t, who, bells, go }: { t: Track; who: string; bells: Bell
         <Group>
           {jobs.map(j => (
             <Line
-              key={j.code} two name={j.name} sub={jobWords(j, t)} v={dueWords(j, t)} tone={j.days ? 'late' : undefined} dot={j.mood} tip={j.why || undefined} href={taskHref(j.code)}
+              key={j.code} two name={j.name} sub={jobWords(j, t)} v={dueOf(j, t)} tone={j.theirs ? 'late' : undefined} dot={j.mood} tip={j.why || undefined} href={taskHref(j.code)}
               bell={j.days || j.slow || j.yes ? <Bell job={j} t={t} bells={bells} /> : null}
             />
           ))}
@@ -207,7 +207,8 @@ function Behind({ t, who, page, go }: { t: Track; who: string; page: 't' | 'f'; 
   const kinds = kindsOf(t, page, who)
   if (!kinds.length) {
     const now = figOf(t, who, t.days)
-    return <p className={s.nothing}>{!now.n ? 'Nothing finished in these days' : page === 't' ? 'Everything on plan' : now.asked ? 'Nothing was sent back' : 'Nothing that needs approval'}</p>
+    const none = page === 't' ? (now.timed ? 'Everything on plan' : now.loose && 'All of it came too late to count') : now.asked ? 'Nothing was sent back' : now.n && 'Nothing that needs approval'
+    return <p className={s.nothing}>{none || 'Nothing finished in these days'}</p>
   }
   return (
     <Group name={page === 't' ? 'Days over the plan' : 'Sent back'}>
@@ -236,7 +237,7 @@ function Waiting({ t, who, bells }: { t: Track; who: string; bells: Bells }) {
   const waits = waitsFor(t, who)
   const mean = answerTime(t, who)
   const times = team ? answerTimes(t) : []
-  const sent = (j: TrackJob) => `${j.stage} by ${j.doer?.name ?? '–'}${j.since ? `, sent ${dayWords(j.since)}` : ''}`
+  const sent = (j: TrackJob) => `${j.stage} by ${j.doer?.name ?? '–'}${j.since ? `, with ${j.yes?.name ?? '–'} since ${dayWords(j.since)}` : ''}`
   return (
     <>
       <Top name={team ? 'Waiting for a yes' : 'To approve'} v={String(waits.length)} line={mean === null ? '' : `Answered in ${hoursWords(mean)} on average`} />
