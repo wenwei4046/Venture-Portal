@@ -176,6 +176,20 @@ describe('a page that keeps its place in its address', () => {
     expect(p.back().at).toBe('/marketing')
   })
 
+  it('goes back within itself past what no layer stands on, as far as it counts itself', () => {
+    const p = new Phone().to('/marketing/tracking').to('/marketing/tracking?who=a').to('/marketing/tracking?who=a&show=time').over('list').shut()
+    p.way.went(-1)
+    expect(p.settle().at).toBe('/marketing/tracking?who=a')
+    p.over('list').shut()
+    p.way.went(-1)
+    expect(p.settle().at).toBe('/marketing/tracking')
+    expect(p.back().at).toBe('/marketing')
+    // Two of its own at once, a list just closed over the last.
+    const q = new Phone().to('/marketing/tracking').to('/marketing/tracking?who=a').to('/marketing/tracking?who=a&show=time').over('list').shut()
+    q.way.went(-2)
+    expect(q.settle().at).toBe('/marketing/tracking')
+  })
+
   it('…and when another page was opened from it since', () => {
     const p = new Phone().to('/marketing/performance?days=a').over('list').shut()
     p.way.replaced({ __NA: true }, '/marketing/performance?days=b')

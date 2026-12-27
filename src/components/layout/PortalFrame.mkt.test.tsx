@@ -4,9 +4,8 @@ import { render, screen } from '@testing-library/react'
 import type { User } from '@/types'
 
 // 2026-10-23 — Marketing's own view (the Claude Design handoff "HOUZS Marketing Module Setup"): PortalFrame draws
-// Marketing's shell for the Principal's Marketing lens and for an account whose template opens Marketing's view, on a
-// computer. A phone keeps the portal's phone shell (Marketing's app comes later); HR, Finance and a plain member of
-// staff keep theirs.
+// Marketing's shell for the Principal's Marketing lens and for an account whose template opens Marketing's view — on a
+// computer, and since 2026-12-27 on a phone, where it is the Marketing app; HR, Finance and a plain member of staff keep theirs.
 
 const nav = vi.hoisted(() => ({ path: '/marketing', tops: 0 }))
 vi.mock('next/navigation', () => ({ usePathname: () => nav.path, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
@@ -39,8 +38,8 @@ vi.mock('@/components/mkt/fonts', () => ({
   lookFamily: (f: string) => f,
 }))
 vi.mock('@/components/mkt/shell/MktShell', () => ({
-  default: (p: { initialCollapsed: boolean; initialLook: { size: string }; navUser: User; children: React.ReactNode }) => (
-    <div data-testid="mkt-shell" data-folded={String(p.initialCollapsed)} data-size={p.initialLook.size} data-tabs={(p.navUser.tabs ?? []).join(' ')}>
+  default: (p: { initialCollapsed: boolean; initialLook: { size: string }; navUser: User; phone?: boolean; children: React.ReactNode }) => (
+    <div data-testid="mkt-shell" data-phone={String(!!p.phone)} data-folded={String(p.initialCollapsed)} data-size={p.initialLook.size} data-tabs={(p.navUser.tabs ?? []).join(' ')}>
       {p.children}
     </div>
   ),
@@ -78,8 +77,13 @@ describe('PortalFrame and Marketing’s view', () => {
     expect(screen.getByTestId('mkt-shell')).toHaveAttribute('data-tabs', 'mkt.overview.view')
   })
 
-  it('keeps the portal’s phone shell on a phone', () => {
-    render(<PortalFrame user={person('staff', ['mkt.overview.view'])} navData={navData} phone><span>page</span></PortalFrame>)
+  it('is the Marketing app on a phone; without the key nothing of it would open, so the portal’s phone shell stays', () => {
+    const may = person('staff', ['mkt.overview.view'], { permissions: ['marketing'] } as Partial<User>)
+    const { unmount } = render(<PortalFrame user={may} navData={navData} phone><span>page</span></PortalFrame>)
+    expect(screen.getByTestId('mkt-shell')).toHaveAttribute('data-phone', 'true')
+    expect(screen.queryByTestId('tabbar')).toBeNull()
+    unmount()
+    render(<PortalFrame user={person('staff', ['mkt.overview.view'], { permissions: [] } as Partial<User>)} navData={navData} phone><span>page</span></PortalFrame>)
     expect(screen.queryByTestId('mkt-shell')).toBeNull()
     expect(screen.getByTestId('tabbar')).toBeInTheDocument()
   })
