@@ -1,5 +1,5 @@
 /* What is offered while one types (useTyping.tsx): over the field it is typed in. */
-.list { flex: none; margin: 0 0 6px; padding: 4px; border-radius: 18px; background: rgb(var(--mv-black) / .035); }
+.list { flex: none; max-height: 312px; margin: 0 0 6px; padding: 4px; overflow: hidden auto; border-radius: 18px; background: rgb(var(--mv-black) / .035); }
 .list > button { height: 34px; }
 .list > button > b { margin: 0; }
 .list > .on { background: rgb(var(--mv-black) / .07); }

@@ -6,6 +6,7 @@ import { writeMktTalk, type TalkAnswer, type TalkWrite } from '@/lib/marketing/t
 import type { DropItem, Pressed } from '../frame/Drop'
 import { openFile, originalAt, saveFile } from '../frame/saved'
 import { useSay } from '../frame/Say'
+import { pickedIn, toSend } from '../frame/things'
 import Box from './Box'
 import { idsOf, keepDraft } from './drafts'
 import { HandsContext, StateContext, WHOLE, type Anchor, type Fresh, type TalkHands, type TalkOpen, type TalkState } from './hands'
@@ -178,10 +179,12 @@ export default function Talk({ page = null, first = null, start = null, children
   /** Off it goes; false: it stays where it was typed. */
   const send = (words: string, draft: string): boolean => {
     if (!open) return false
+    /** …as it is sent: what stands behind a # as which one it is. In its place it stays as it was typed. */
+    const body = toSend(words)
     const fresh = 'fresh' in open ? open.fresh : null
     const key = fresh?.page ?? doc?.code ?? page
     if (!key) return false
-    const long = sayLength(words)
+    const long = sayLength(body)
     if (long > SAY_MAX) {
       say(`${long} characters. At most ${SAY_MAX}.`)
       return false
@@ -192,15 +195,15 @@ export default function Talk({ page = null, first = null, start = null, children
     const thread = 'id' in open ? open.id : before?.thread ?? crypto.randomUUID()
     const people = doc?.people ?? []
     const spot = 'id' in open ? null : fresh ? { part: fresh.part, name: fresh.name, x: fresh.x, y: fresh.y, quote: fresh.quote } : WHOLE
-    const mine: TalkSay = { id: before?.say ?? crypto.randomUUID(), by: doc?.me ?? null, who: people.find(p => p.id === doc?.me)?.name ?? 'Me', mine: true, body: words, names: namedIn(words, people), at: new Date().toISOString() }
+    const mine: TalkSay = { id: before?.say ?? crypto.randomUUID(), by: doc?.me ?? null, who: people.find(p => p.id === doc?.me)?.name ?? 'Me', mine: true, body, things: pickedIn(body), names: namedIn(words, people), at: new Date().toISOString() }
     const item: Sending = { page: key, thread, spot: spot ?? stood.current, say: mine }
     const was = open
     setSending(l => [...l, item])
     if (!('id' in open)) setOpen({ id: thread, from: fresh?.anchor })
-    void write({ do: 'say', page: key, thread, say: mine.id, body: words, names: mine.names, ...(spot ? { at: spot } : {}) }).then(async r => {
+    void write({ do: 'say', page: key, thread, say: mine.id, body, names: mine.names, ...(spot ? { at: spot } : {}) }).then(async r => {
       // The answer may have been lost, not the comment: the page says whether it came.
       const came = !r.ok && r.reason === UNSENT ? await readTalk(key) : null
-      const there = !!came?.threads.some(t => t.says.some(m => m.id === mine.id && m.body === words))
+      const there = !!came?.threads.some(t => t.says.some(m => m.id === mine.id && m.body === body))
       if (came && there) answered(came)
       setSending(l => l.filter(x => x !== item))
       if ((r.ok && !r.first) || there) return

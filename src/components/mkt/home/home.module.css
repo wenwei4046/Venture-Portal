@@ -267,15 +267,16 @@
 .line { display: grid; grid-template: 'face name at' auto 'face said said' auto / 34px auto 1fr; align-items: center; justify-items: start; gap: 2px 8px; }
 .line > b { grid-area: name; font-size: var(--mv-s); line-height: 16px; font-weight: 600; }
 .line > time { grid-area: at; font-size: 11px; line-height: 16px; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
-.line > :is(p, .stick, .shot, .task) { grid-area: said; }
-.line > p { padding: 8px 13px 9px; border-radius: 6px 18px 18px; line-height: 20px; background: rgb(var(--mv-white)); overflow-wrap: anywhere; text-wrap: pretty; -webkit-user-select: text; user-select: text; }
+.line > :is(p, .said, .stick, .shot, .task) { grid-area: said; }
+.line > p, .line > .said > p { padding: 8px 13px 9px; border-radius: 6px 18px 18px; line-height: 20px; background: rgb(var(--mv-white)); overflow-wrap: anywhere; text-wrap: pretty; -webkit-user-select: text; user-select: text; }
 .face { grid-area: face; align-self: start; width: 34px; height: 34px; border-radius: 50%; background: rgb(var(--mv-white) / .8) url(/buddies/faces.webp) 0 0 / 400% 300% no-repeat; }
 .letter { display: grid; place-items: center; background-image: none; }
 .letter > b { width: 28px; height: 28px; }
 .same { margin-top: -10px; }
 .same > time { display: none; }
 .mine { grid-template: 'at said' auto / 1fr auto; padding-left: 38px; justify-items: end; }
-.mine > p { border-radius: 18px 18px 6px; color: rgb(var(--mv-white)); background: rgb(var(--mv-ink)); }
+.mine > .said { justify-items: end; }
+.mine > p, .mine > .said > p { border-radius: 18px 18px 6px; color: rgb(var(--mv-white)); background: rgb(var(--mv-ink)); }
 .sending { opacity: .55; }
 .held > p { grid-column: 2; background: rgb(var(--mv-ink) / .55); }
 .held > span { grid-column: 2; display: flex; align-items: center; }

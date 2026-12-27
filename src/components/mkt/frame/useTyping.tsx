@@ -3,13 +3,16 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import { initialOf } from '@/lib/marketing/shell'
 import { namesAt, putAt, type TalkPerson } from '@/lib/marketing/talk'
+import { thingAt, tokenOf, type ThingKind } from '@/lib/marketing/things'
 import { Face } from './Drop'
 import f from './frame.module.css'
+import { nameToType, pickedNames, ThingLine, useFound } from './things'
 import s from './typing.module.css'
 
-// What is offered while one types (Marketing View v3, 27 Dec 2026): after @ the people. The field keeps the focus and the list stands over it:
-// ↑ ↓ choose, Enter and Tab take, Esc puts it away until the words change; a press takes too. One part for every box of words — a comment's
-// (talk/Box.tsx), the team chat's (home/TeamChat.tsx).
+// What is offered while one types (Marketing View v3, 27 Dec 2026): after @ the people; after # a task, a campaign, minutes, a product, the
+// Library's files and folders, a company (28 Dec 2026). The field keeps the focus and the list stands over it: ↑ ↓ choose, Enter and Tab
+// take, Esc puts it away until the words change; a press takes too. One part for every box of words — a comment's (talk/Box.tsx), the
+// team chat's (home/TeamChat.tsx).
 
 type Field = HTMLInputElement | HTMLTextAreaElement
 
@@ -27,6 +30,8 @@ export function useTyping({ words, put, field, people, me }: {
   many: number
   /** A key the list took: the box has nothing to do with it. */
   keys: (e: KeyboardEvent<Field>) => boolean
+  /** Begins a # where one stands, for that kind alone: what the paperclip does. */
+  attach: (kind: ThingKind) => void
   /** The field's own. */
   on: { onChange: (e: ChangeEvent<Field>) => void; onSelect: (e: SyntheticEvent<Field>) => void; 'aria-autocomplete': 'list'; 'aria-controls'?: string; 'aria-activedescendant'?: string }
 } {
@@ -42,7 +47,15 @@ export function useTyping({ words, put, field, people, me }: {
     setAway(false)
   }
   const names = useMemo(() => namesAt(words, caret, people, me), [words, caret, people, me])
-  const open = names && !away ? names : null
+  const thing = thingAt(words, caret, pickedNames())
+  /** The kind the paperclip asked for, at that # alone. */
+  const [only, setOnly] = useState<{ kind: ThingKind; from: number } | null>(null)
+  const kind = only && thing?.from === only.from ? only.kind : null
+  const found = useFound(thing && !names ? thing.q : null, kind)
+  const offered = names ? { label: 'People', from: names.from, lines: names.people.map(p => ({
+    key: p.id, as: () => `@${p.name}`, line: <><Face letter={initialOf(p.name)} hue={p.hue} /><span>{p.name}</span>{p.login ? null : <small>No login</small>}</>,
+  })) } : thing && found.length ? { label: 'Attach', from: thing.from, lines: found.map(t => ({ key: tokenOf(t), as: () => `#${nameToType(t)}`, line: <ThingLine t={t} /> })) } : null
+  const open = away ? null : offered
 
   /** Where one goes on writing after a name was taken: behind it as it comes into the field, before the next key is heard. */
   const going = useRef<number | null>(null)
@@ -53,18 +66,24 @@ export function useTyping({ words, put, field, people, me }: {
     field.current?.focus({ preventScroll: true })
     field.current?.setSelectionRange(to, to)
   })
-  const take = (p: TalkPerson) => {
-    if (!open) return
-    const next = putAt(words, open.from, caret, `@${p.name}`)
+  const to = (next: { words: string; caret: number }) => {
     put(next.words)
     setCaret(next.caret)
     going.current = next.caret
   }
+  const take = (as: string) => { if (open) to(putAt(words, open.from, caret, as)) }
+  const attach = (k: ThingKind) => {
+    const from = Math.min(field.current?.selectionStart ?? words.length, words.length)
+    const before = words.slice(0, from)
+    const begun = /(^|\s)$/.test(before) ? before : `${before} `
+    setOnly({ kind: k, from: begun.length })
+    to({ words: `${begun}#${words.slice(from)}`, caret: begun.length + 1 })
+  }
   const keys = (e: KeyboardEvent<Field>): boolean => {
     if (!open) return false
-    const n = open.people.length
+    const n = open.lines.length
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') setAt(i => (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
-    else if (e.key === 'Enter' || e.key === 'Tab') take(open.people[at] ?? open.people[0])
+    else if (e.key === 'Enter' || e.key === 'Tab') take((open.lines[at] ?? open.lines[0]).as())
     else if (e.key === 'Escape') {
       // Its own layer: the window under it stays.
       e.stopPropagation()
@@ -74,20 +93,21 @@ export function useTyping({ words, put, field, people, me }: {
     return true
   }
   return {
-    keys,
-    many: open?.people.length ?? 0,
+    keys, attach,
+    many: open?.lines.length ?? 0,
     list: open ? (
-      <div className={s.list} role="listbox" id={id} aria-label="People">
-        {open.people.map((p, i) => (
-          <button key={p.id} type="button" role="option" id={`${id}${i}`} aria-selected={i === at} className={`${f.opt}${i === at ? ` ${s.on}` : ''}`} onMouseDown={e => e.preventDefault()} onClick={() => take(p)}>
-            <Face letter={initialOf(p.name)} hue={p.hue} /><span>{p.name}</span>{p.login ? null : <small>No login</small>}
+      <div className={s.list} role="listbox" id={id} aria-label={open.label}>
+        {open.lines.map((x, i) => (
+          <button key={x.key} type="button" role="option" id={`${id}${i}`} aria-selected={i === at} className={`${f.opt}${i === at ? ` ${s.on}` : ''}`} onMouseDown={e => e.preventDefault()} onClick={() => take(x.as())}>
+            {x.line}
           </button>
         ))}
       </div>
     ) : null,
     on: {
       onChange: e => { setCaret(e.target.selectionStart ?? 0); put(e.target.value) },
-      onSelect: e => setCaret(e.currentTarget.selectionStart ?? 0),
+      // Where one stood before the name was taken is told with the very key that took it.
+      onSelect: e => { if (going.current === null) setCaret(e.currentTarget.selectionStart ?? 0) },
       'aria-autocomplete': 'list',
       ...(open ? { 'aria-controls': id, 'aria-activedescendant': `${id}${at}` } : {}),
     },

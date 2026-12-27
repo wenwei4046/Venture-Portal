@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { chatListFromRow, chatMessageFromRow, chatThreadFromRow, type ChatList, type ChatMessage } from '@/lib/marketing/chat'
 import { homesOf } from '@/lib/marketing/home/room'
+import { thingsFromRows } from '@/lib/marketing/things'
 import { said as news } from '@/test/mkt-pulse'
 import { sampleStaff } from '@/test/mkt-sample'
 import { sampleChats, sampleHomes, sampleTalk } from '@/test/mkt-sample-home'
@@ -14,6 +15,8 @@ const actions = vi.hoisted(() => ({ sendMktChat: vi.fn(), readMktChat: vi.fn() }
 vi.mock('@/lib/marketing/actions', () => actions)
 const now = vi.hoisted(() => ({ readChatThread: vi.fn(), readChatListNow: vi.fn() }))
 vi.mock('@/lib/marketing/chat-read', () => now)
+const find = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/marketing/things-read', () => ({ findThings: find }))
 const flash = vi.hoisted(() => vi.fn())
 vi.mock('@/components/hrv/toast', () => ({ flash }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
@@ -70,6 +73,89 @@ describe('the team’s thread', () => {
     fireEvent.click(photo)
     expect(heard.onPhoto).toHaveBeenCalledWith(expect.objectContaining({ id: 21 }))
     expect(lines().slice(-2)).toEqual(['Mei likes your home', 'You like Mei’s home'])
+  })
+})
+
+// 28 Dec 2026, the user (6): "可以加回来。它可以 hashtag 那个 task 或 hashtag 那个 campaign 跟 minutes … 也可以 attach 出来，包括 library 里面的东西都可以，还有 product，所有一切的 folder 都可以".
+describe('what goes with a message', () => {
+  const own = (n: number) => `00000000-0000-4000-8000-0000000007${n}`
+  const ROWS = [
+    { k: 'task', id: own(11), name: 'CNY banner', code: 'TSK-CAR-2612-014', co: 'Carres', is: 'active' }, { k: 'task', id: own(12), name: 'CNY banner', code: 'TSK-CAR-2612-015', co: 'Carres', is: 'done' },
+    { k: 'file', id: own(13), name: 'cny-hero.jpg', co: 'Carres', pic: 'library/x/small.webp' },
+  ]
+  const [BANNER, OTHER, HERO] = ROWS.map(r => `#[${r.k}:${r.id}]`)
+  const write = (text: string) => fireEvent.change(box(), { target: { value: text, selectionStart: text.length } })
+  const options = () => screen.queryAllByRole('option').map(o => o.textContent)
+  beforeEach(() => { find.mockReset().mockImplementation(async (q: string) => thingsFromRows(ROWS.filter(r => r.name.toLowerCase().includes(q)))) })
+
+  it('after #: what fits is offered, taken it is its name in the field, and which one it is in the message', async () => {
+    actions.sendMktChat.mockImplementation(async (_: string, body: string) => ({ ok: true, message: chatMessageFromRow({ id: 60, from: id('Rachel'), first: 'Rachel', body, project: null, data: null, things: ROWS, at: '2026-12-27T01:50:00Z' }) }))
+    draw()
+    write('See #cny ')
+    await waitFor(() => expect(options()).toEqual(['CNY bannerCarres · TSK-CAR-2612-014', 'CNY bannerCarres · TSK-CAR-2612-015 · Done', 'cny-hero.jpgCarres']))
+    expect(find.mock.lastCall).toEqual(['cny', null])
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    expect([box().value, options()]).toEqual(['See #CNY banner ', []])
+    // Another of that name goes by its ID as well.
+    write('See #CNY banner and #cny')
+    await waitFor(() => expect(options()).toHaveLength(3))
+    fireEvent.click(screen.getAllByRole('option')[1])
+    expect(box().value).toBe('See #CNY banner and #CNY banner TSK-CAR-2612-015 ')
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    expect([lines().at(-1), heard.onSay.mock.lastCall]).toEqual(['See #CNY banner and #CNY banner TSK-CAR-2612-015', ['See #CNY banner and #CNY banner TSK-CAR-2612-015']])
+    await later()
+    expect(actions.sendMktChat.mock.lastCall?.[1]).toBe(`See ${BANNER} and ${OTHER}`)
+    // Read again: among the words a name, at their end a card of it.
+    const said = screen.getAllByRole('link', { name: /CNY banner/ })
+    expect(said.map(a => [a.textContent, a.getAttribute('href')])).toEqual([['CNY banner', '/marketing/projects/TSK-CAR-2612-014'], ['CNY bannerCarres · TSK-CAR-2612-015 · Done', '/marketing/projects/TSK-CAR-2612-015']])
+  })
+  it('by the paperclip: one kind, the newest of it at once; sent without a word', async () => {
+    draw()
+    write('Look')
+    fireEvent.click(screen.getByRole('button', { name: 'Attach' }))
+    expect(within(screen.getByRole('menu', { name: 'Attach' })).getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Task', 'Campaign', 'Minutes', 'Product', 'File', 'Folder', 'Company'])
+    find.mockImplementation(async () => thingsFromRows([ROWS[2]]))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'File' }))
+    expect(box().value).toBe('Look #')
+    await waitFor(() => expect(options()).toEqual(['cny-hero.jpgCarres']))
+    expect(find.mock.lastCall).toEqual(['', 'file'])
+    expect(screen.getByRole('option').querySelector('img')).toHaveAttribute('src', '/files/marketing/library/x/small.webp')
+    fireEvent.click(screen.getByRole('option'))
+    write('#cny-hero.jpg ')
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await later()
+    expect(actions.sendMktChat.mock.lastCall?.[1]).toBe(HERO)
+  })
+  it('a slow answer is no answer to what is typed by then; Esc puts the list away, and Enter sends', async () => {
+    let slow = (_: unknown) => {}
+    find.mockImplementationOnce(() => new Promise(r => { slow = r }))
+    draw()
+    write('#cn')
+    await waitFor(() => expect(find).toHaveBeenCalledOnce())
+    write('#hero')
+    await act(async () => slow(thingsFromRows(ROWS.slice(0, 2))))
+    expect(options()).toEqual([])
+    write('#cny')
+    await waitFor(() => expect(options()).toHaveLength(3))
+    fireEvent.keyDown(box(), { key: 'Escape' })
+    expect(options()).toEqual([])
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await later()
+    expect(actions.sendMktChat.mock.lastCall?.[1]).toBe('#cny')
+  })
+  it('one that was deleted says so, and leads nowhere', () => {
+    draw({ more: [chatMessageFromRow({ id: 30, from: id('Mei'), first: 'Mei', body: `${BANNER} was ${HERO}`, project: null, data: null, things: [{ k: 'task', id: own(11), gone: true }, ROWS[2]], at: '2026-12-27T01:30:00Z' })!] })
+    expect(screen.getByText('Deleted task').closest('a')).toBeNull()
+    expect(screen.getByRole('link', { name: /cny-hero/ })).toHaveAttribute('href', `/marketing/library?file=${own(13)}`)
+  })
+  it('more than a message holds is not cut in the middle of one', async () => {
+    draw()
+    write('#cny')
+    await waitFor(() => expect(options()).toHaveLength(3))
+    fireEvent.click(screen.getAllByRole('option')[0])
+    write(`${'x'.repeat(960)} #CNY banner`)
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    expect([actions.sendMktChat.mock.calls.length, flash.mock.lastCall, box().value.length]).toEqual([0, ['That is too much for one message. Send it in two.'], 972])
   })
 })
 

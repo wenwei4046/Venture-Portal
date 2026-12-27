@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent 
 import { useRouter } from 'next/navigation'
 import { initialOf, personHue } from '@/lib/marketing/shell'
 import { lastSay, manyWords, openTalks, pinAt, talkHref, type TalkSay, type TalkThread } from '@/lib/marketing/talk'
+import { saidPlain } from '@/lib/marketing/things'
 import { Face } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
@@ -21,7 +22,7 @@ export const hueOf = (m: Pick<TalkSay, 'by' | 'who'>) => personHue(m.by ?? m.who
 function Mark({ t, pin }: { t: TalkThread; pin?: CSSProperties }) {
   const { show, uid } = useTalk()
   const m = lastSay(t)
-  const says = `${m.who}: ${m.body}`
+  const says = `${m.who}: ${saidPlain(m.body, m.things)}`
   return (
     <button
       type="button" className={`${s.mark}${t.fresh ? ` ${s.new}` : ''}${pin ? ` ${s.pin}` : ''}`} style={pin} data-talk={t.id} data-of={uid} title={says} aria-label={says} aria-haspopup="dialog"

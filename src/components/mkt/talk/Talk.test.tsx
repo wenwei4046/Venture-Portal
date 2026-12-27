@@ -464,6 +464,47 @@ describe('a photo opened large', () => {
   })
 })
 
+// 28 Dec 2026 — the same # as in the team's chat (home/TeamChat.test.tsx has the list itself).
+describe('# and what it means', () => {
+  const POSTER = { k: 'file', id: id(301), name: 'poster.jpg', co: 'Carres' }
+  const TOKEN = `#[file:${id(301)}]`
+  const taken = async (words: string) => {
+    db.rpc.mockImplementation(async (fn: string) => ({ data: fn === 'mkt_talk' ? page : fn === 'mkt_find' ? [POSTER] : { rows: [] }, error: null }))
+    const box = type(words)
+    await waitFor(() => expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['poster.jpgCarres']))
+    fireEvent.keyDown(box, { key: 'Enter' })
+    return box as HTMLTextAreaElement
+  }
+  it('a file goes with a comment: its name while it is typed, which one it is as it is sent; read again, it leads there', async () => {
+    await draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Siti: Sofa moved left. OK?' }))
+    const box = await taken('Like #pos')
+    expect(box.value).toBe('Like #poster.jpg ')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(write.mock.calls.map(c => c[0]).filter(w => w.do === 'say')).toEqual([expect.objectContaining({ body: `Like ${TOKEN}` })])
+    // Before its answer and after it, by its name.
+    expect(within(window_()).getByRole('link', { name: /poster\.jpg/ })).toHaveAttribute('href', `/marketing/library?file=${id(301)}`)
+    page = { ...page, things: [POSTER] } as typeof page
+    await flush()
+    await back()
+    expect(within(window_()).getByRole('link', { name: /poster\.jpg/ })).toBeInTheDocument()
+  })
+  it('not sent, it stands there as it was typed; in the mark and the list it is a word', async () => {
+    await draw([t1({ says: [say(1, 'Siti', `See ${TOKEN}`)] })])
+    expect(screen.getByRole('button', { name: 'Siti: See #deleted file' })).toBeInTheDocument()
+    page = { ...page, things: [POSTER] } as typeof page
+    await back()
+    const mark = await screen.findByRole('button', { name: 'Siti: See #poster.jpg' })
+    fireEvent.click(mark)
+    write.mockImplementation(async w => (w.do === 'say' ? { ok: false, reason: 'No.' } : answers(w)))
+    const box = await taken('#pos')
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await flush()
+    expect((screen.getByRole('textbox', { name: /Reply/ }) as HTMLTextAreaElement).value).toBe('#poster.jpg')
+  })
+})
+
 describe('@ and a name', () => {
   it('offers people, walks them with the arrows, writes the name; Esc closes that list first', async () => {
     await draw()

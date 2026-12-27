@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flash } from '@/components/hrv/toast'
 import { readMktChat, sendMktChat } from '@/lib/marketing/actions'
-import { CHAT_POLL_MS, LOBBY, threadAgain, tidyMessage, type ChatList, type ChatMessage, type ChatThread } from '@/lib/marketing/chat'
+import { CHAT_MAX, CHAT_POLL_MS, LOBBY, threadAgain, tidyMessage, type ChatList, type ChatMessage, type ChatThread } from '@/lib/marketing/chat'
 import { readChatListNow, readChatThread } from '@/lib/marketing/chat-read'
+import { toSend } from '../frame/things'
 import { MINUTE, usePulse } from '../shell/pulse'
 import { countAgain } from '../shell/useMktShell'
 import { setUnsent, useUnsent, type Sending } from './unsent'
@@ -118,10 +119,12 @@ export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }:
   }, [add, setSending])
   /** What is typed in the chat that is open, and whom it names. */
   const send = useCallback(async (names: string[] = []) => {
-    const body = tidyMessage(typed)
+    const body = tidyMessage(toSend(typed))
     if (!body || !canSpeak) return
+    // Cut short, what stands at its end would be none any more.
+    if (toSend(typed).trim().length > CHAT_MAX) return flash('That is too much for one message. Send it in two.')
     type('')
-    await post({ key: crypto.randomUUID(), to, body, names, held: false })
+    await post({ key: crypto.randomUUID(), to, body, typed: tidyMessage(typed) ?? '', names, held: false })
   }, [to, typed, type, canSpeak, post])
   /** One that is held is let go of. */
   const letGo = useCallback((key: string) => setSending(l => l.filter(x => x.key !== key)), [setSending])

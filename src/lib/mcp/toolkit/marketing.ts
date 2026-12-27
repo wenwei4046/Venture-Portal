@@ -659,7 +659,7 @@ const WORK: readonly PortalTool[] = [
       show: choice('open, resolved or all.', ['open', 'resolved', 'all'], 'all'),
     },
     async run(a, ctx) {
-      const [{ readTalkOf }, { talkHref, talkName }] = await Promise.all([server(), import('@/lib/marketing/talk')])
+      const [{ readTalkOf }, { talkHref, talkName }, { saidPlain }] = await Promise.all([server(), import('@/lib/marketing/talk'), import('@/lib/marketing/things')])
       const doc = await readTalkOf(/^[A-Z]{3}-[A-Z0-9-]+$/i.test(a.page) || /^[0-9a-f-]{36}$/i.test(a.page) ? a.page : await trackOf(ctx, a.page))
       if (!doc) throw new ToolProblem(`There is no page ${a.page}. marketing_projects and marketing_campaigns list them with their IDs.`)
       const open = doc.threads.filter(t => !t.doneAt)
@@ -667,7 +667,7 @@ const WORK: readonly PortalTool[] = [
         id: doc.code, page: doc.name, open: open.length, resolved: doc.threads.length - open.length,
         conversations: doc.threads.filter(t => a.show === 'all' || (a.show === 'open') === !t.doneAt).map(t => said({
           about: talkName(t) || 'The whole page', on_a_spot_of_the_photo: t.x === null ? null : true, quotes: t.quote, status: t.doneAt ? 'Resolved' : 'Open', resolved_by: t.doneBy, resolved: dayOf(t.doneAt),
-          said: t.says.map(m => `${minute(m.at)} ${m.who}: ${m.body}`),
+          said: t.says.map(m => `${minute(m.at)} ${m.who}: ${saidPlain(m.body, m.things)}`),
         })),
         ...onPortal(ctx, talkHref(doc.code)),
       }

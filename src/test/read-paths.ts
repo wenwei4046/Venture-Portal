@@ -653,7 +653,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_homes', 'mkt_home_save', 'mkt_home_model_add', 'mkt_home_model_drop', 'mkt_home_say', 'mkt_home_like',
   // The chat (mig 20261025039000): one's chats and a thread read by View (a direct message only by its two people); a
   // message sent and a thread marked read by Edit — the roster's, with a login.
-  'mkt_chat_list', 'mkt_chat_thread', 'mkt_chat_send', 'mkt_chat_read',
+  'mkt_chat_list', 'mkt_chat_thread', 'mkt_chat_send', 'mkt_chat_read', 'mkt_find',
   // Chat review (mig 20261025039500): a direct message opened on a complaint, its older messages, the records — a
   // full-access title's own login only (the database asks the login, never the shared Principal one), behind Marketing · View.
   'mkt_chat_review_open', 'mkt_chat_review_more', 'mkt_chat_review_log',

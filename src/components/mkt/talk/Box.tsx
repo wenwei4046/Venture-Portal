@@ -4,12 +4,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useEscape } from '@/components/hrv/overlay'
 import { initialOf } from '@/lib/marketing/shell'
 import { asSaid, lastSay, openTalks, PART_TOP, sayBits, spotAt, talkAge, talkName, type TalkDoc, type TalkSay, type TalkThread } from '@/lib/marketing/talk'
+import { saidPlain } from '@/lib/marketing/things'
 import { stampWords } from '@/lib/marketing/work-list'
 import { Face } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Focus, keepIn, Layer } from '../frame/Layer'
 import { useKeyboard } from '../frame/onSheet'
+import { Said } from '../frame/things'
 import { useTyping } from '../frame/useTyping'
 import { draftOf, keepDraft } from './drafts'
 import type { Anchor, TalkOpen } from './hands'
@@ -290,7 +292,7 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
     return (
       <button key={x.id} type="button" className={`${s.row}${x.fresh ? ` ${s.rowNew}` : ''}${x.doneAt ? ` ${s.rowOld}` : ''}`} title={x.doneAt && x.doneBy ? `Resolved by ${x.doneBy}` : undefined} onClick={() => show({ id: x.id })}>
         <Who m={m} />
-        <span><b>{talkName(x) || 'Whole page'}</b><small>{m.body}</small></span>
+        <span><b>{talkName(x) || 'Whole page'}</b><small>{saidPlain(m.body, m.things)}</small></span>
         <time dateTime={m.at}>{talkAge(m.at, now)}</time>
       </button>
     )
@@ -329,7 +331,7 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
                     <b>{m.who}</b><time dateTime={m.at} title={stampWords(m.at)}>{talkAge(m.at, now)}</time>
                     {t.says.length > 1 && mayCut(m) ? <button type="button" className={s.cut} title="Delete" aria-label="Delete this comment" onClick={() => cut(t, m)}><Icon name="trash" /></button> : null}
                   </p>
-                  <p className={s.text}>{sayBits(m.body, m.names, people).map((b, i) => <span key={i} className={b.at ? s.at : undefined}>{b.v}</span>)}</p>
+                  <Said className={s.text} body={m.body} things={m.things} words={v => sayBits(v, m.names, people).map((b, i) => <span key={i} className={b.at ? s.at : undefined}>{b.v}</span>)} />
                 </div>
               </li>
             ))}
