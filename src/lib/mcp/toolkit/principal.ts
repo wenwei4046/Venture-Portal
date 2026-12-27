@@ -310,7 +310,7 @@ export const PRINCIPAL: readonly PortalTool[] = [
     name: 'department_claims',
     title: 'Claim & approve',
     area: 'Principal',
-    about: 'For whoever approves a department’s payment requests: every claim and direct payment their own department sent, the ones waiting for their approval first — who sent it, who is paid, how much, for what, the Marketing task or campaign it was for, which pool or company bears it, and where it stands (waiting for approval, with Finance, in a payment voucher, paid, or sent back). One’s own requests are in my_requests.',
+    about: 'For whoever approves a department’s payment requests: every claim and direct payment their own department sent, the ones waiting for their approval first — who sent it, who is paid, how much, for what, the Marketing task or campaign it was for, which pool or company bears it, where it stands (waiting for approval, with Finance, in a payment voucher, paid, or sent back), and what was edited after it was sent. One’s own requests are in my_requests.',
     also: 'claim reimbursement staff expense direct payment department request approve what was spent on a task or campaign',
     pages: ['/claims'],
     may: user => can(user, 'claims') && canDo(user, 'claims', 'view', 'dept'),
@@ -319,7 +319,7 @@ export const PRINCIPAL: readonly PortalTool[] = [
       search: text('Words in the number, the sender, the payee, what it was for, or the task or campaign: its number or its name.'),
     },
     async run(a, ctx) {
-      const { attachedLine, parseApproval, payeeOf, requestDay, waitsForMe, whatOf, whereItIs, whereItIsNote, whoPaysWords } = await import('@/lib/payment-requests/model')
+      const [{ attachedLine, parseApproval, payeeOf, requestDay, waitsForMe, whatOf, whereItIs, whereItIsNote, whoPaysWords }, { editLines }] = await Promise.all([import('@/lib/payment-requests/model'), import('@/lib/payment-requests/edits')])
       const answer = await ctx.db.rpc('payment_requests_for_approval')
       // A shared login is on no People record, so it is in no department to approve for.
       if (answer.error?.code === '22023') return { note: 'This login belongs to no department, so no request waits for its approval. What every department sent to Finance is in payment_requests.', ...onPortal(ctx, '/claims'), rows: [] }
@@ -350,6 +350,7 @@ export const PRINCIPAL: readonly PortalTool[] = [
           borne_by: whoPaysWords(r),
           status: whereItIs(r).text,
           note: whereItIsNote(r),
+          edited: editLines(r),
           reason_rejected: r.status === 'rejected' ? r.rejectReason : null,
           waiting_for_you: (waitsForMe(r) && read.canApprove) || null,
           files: r.files.map(f => f.name),

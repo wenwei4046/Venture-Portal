@@ -4,7 +4,7 @@
  */
 export interface ContsSku {
   code: string; name: string; description: string; erp_group: string; sub_category: string; model: string; model_name: string; uom: string;
-  active: boolean; gone: boolean; /** What is shown: IR's own photo, else the ERP's. */ photo_url: string | null; own_photo: string | null; erp_price: number | null; own_price: number | null; price: number | null;
+  active: boolean; gone: boolean; /** What is shown: IR's own photo, else the ERP's (of one of IR's own items: that of the SKU it is sold as). */ photo_url: string | null; own_photo: string | null; erp_price: number | null; own_price: number | null; price: number | null;
   /** For the Product List alone: a quote never reads it. */ main_supplier: string; /** IR's own item: kept in the CRM alone. */ own: boolean;
   /** The ERP SKU one of IR's own items is sold as; empty = none. Many items may name one. */ erp_sku: string; /** It is still active there. */ erp_sku_ok: boolean;
   is_on: boolean; category: string; own_category: string | null; group_on: boolean; category_on: boolean; model_on: boolean; offered: boolean;

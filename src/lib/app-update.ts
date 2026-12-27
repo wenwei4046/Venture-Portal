@@ -180,6 +180,14 @@ export function saveWaits(standing: readonly string[]): boolean {
   return savesOpen().some((words) => !standing.includes(words))
 }
 
+/**
+ * Boxes ticked towards something not done yet (`data-half-done`: what is about to be approved, or paid). The ticks are the
+ * page's alone, each on what was read; opening one of them and closing it again moves the address, and lets go of none.
+ */
+export function ticksStand(): boolean {
+  return ['aria-checked', 'aria-pressed'].some((state) => document.querySelector(`[data-half-done][${state}="true"], [data-half-done][${state}="mixed"]`) !== null)
+}
+
 /** A menu open, a camera on, something playing: not the moment. */
 export function inTheMiddle(): boolean {
   const shut = '[hidden], [aria-hidden="true"], [inert]'

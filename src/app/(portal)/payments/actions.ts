@@ -10,7 +10,9 @@ import { officeTime } from '@/lib/office-time'
 import { createClient } from '@/lib/supabase/server'
 import { dropStaged, dropStagedIn, formFile, formFiles, type FormFile } from '@/lib/storage/staged'
 import type { FileBucketApi } from '@/lib/storage/server'
-import { openSplits, parseHeadcount, parseRequests, voucherStart, type HeadcountRead } from '@/lib/payment-requests/model'
+import { openSplits, parseHeadcount, parseRequests, voucherStart, whatOf, type HeadcountRead } from '@/lib/payment-requests/model'
+import { askedFrom, paysAsAsked, refusedWords } from '@/lib/payment-requests/instead'
+import { isStamp } from '@/lib/payment-requests/payload'
 import { mayActOn, requireActionOn, requireApproverOn, requirePermission } from '@/lib/auth'
 import { decision } from '@/lib/approval-domains'
 import { canSeePayrollPayouts } from '@/lib/roles'
@@ -909,7 +911,8 @@ export async function createPaymentVoucher(
  */
 export type DialogPaymentResult =
   | { ok: true; id: string; voucherNo: string; submitted: boolean; note?: string }
-  | { ok: false; reason: string }
+  /** `stale`: what it was to be made from is not what stands there by now. */
+  | { ok: false; reason: string; stale?: true }
 
 export async function createPaymentFromDialog(formData: FormData): Promise<DialogPaymentResult> {
   try {
@@ -948,6 +951,17 @@ function jsonList(raw: FormDataEntryValue | null): unknown[] {
   }
 }
 
+/** The version of each request a voucher was filled in from; null for a window that does not say them. */
+function versionsRead(raw: FormDataEntryValue | null): Record<string, string> | null {
+  try {
+    const v: unknown = typeof raw === 'string' ? JSON.parse(raw) : null
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null
+    return Object.fromEntries(Object.entries(v).filter((x): x is [string, string] => REQUEST_ID.test(x[0]) && isStamp(x[1])))
+  } catch {
+    return null
+  }
+}
+
 /**
  * A request sent By headcount, split on the headcount picked in the Create PV window (2026-12-04): each company's and
  * department's part, what stays with the pool that pays, the months with a snapshot — `payment_request_headcount`,
@@ -974,7 +988,9 @@ export async function requestHeadcountParts(requestId: string, source: string): 
  * today's Create payment window makes (createPaymentVoucherInner — every rule), filled in from the staff requests it
  * pays; then, in one database step, the requests are tied to it, each split's Bill back? answered in the window is kept
  * and each Yes split's invoice is drafted (`payment_requests_attach_pv` — refused, the draft voucher is voided again and
- * nothing is tied); then the requests' receipts are carried onto it; then, when asked, it is sent for approval.
+ * nothing is tied; since 2026-12-27 also when one was edited since the window was filled in: asked here before a voucher number
+ * is taken, and once more under its lock; and where the PV pays another sum or payee than they say now, unless Finance said yes to
+ * just that, over what they say); then the requests' receipts are carried onto it; then, when asked, it is sent for approval.
  * Answered in words, never a redirect.
  */
 export async function createPaymentForRequests(formData: FormData): Promise<DialogPaymentResult> {
@@ -1004,8 +1020,22 @@ export async function createPaymentForRequests(formData: FormData): Promise<Dial
     // Asked before anything is written: still with Finance, one payee into one account — and every split the window asks
     // answered (a request changed since the window opened is caught here, before a voucher number is taken).
     const { data: ready, error: readyErr } = await supabase.rpc('payment_requests_for_pv', { p_ids: ids })
-    if (readyErr) return { ok: false, reason: readyErr.message }
-    const started = voucherStart(parseRequests((ready as { requests?: unknown } | null)?.requests))
+    if (readyErr) return { ok: false, reason: readyErr.message, stale: true }
+    const standing = parseRequests((ready as { requests?: unknown } | null)?.requests)
+    // …and as its window was filled in from (2026-12-27): one edited since is another amount, or another account.
+    const seen = versionsRead(formData.get('payment_request_seen'))
+    const edited = standing.filter((r) => (seen ? seen[r.id] !== r.updatedAt : !!r.edits?.length))
+    if (edited.length > 0) {
+      const which = edited.map((r) => r.requestNo ?? whatOf(r)).join(', ')
+      return { ok: false, reason: `${which} ${edited.length === 1 ? 'was' : 'were'} changed since this window opened — close it and Create PV again.`, stale: true }
+    }
+    const started = voucherStart(standing)
+    // It pays what they say (2026-12-27): another sum or payee is Finance's to type, over what they say now and with a yes to it.
+    const pays = { total: Number(formData.get('amount')) || 0, payee: String(formData.get('payee_name') ?? '') }
+    const instead = paysAsAsked(started, pays) ? null : askedFrom(formData.get('payment_request_instead'))
+    if (seen && !paysAsAsked(started, pays) && !(instead && paysAsAsked(started, instead))) {
+      return { ok: false, reason: `${refusedWords(started, pays)} — close it and Create PV again.`, stale: true }
+    }
     const asked = openSplits(started.splits)
     if (asked.some((s) => !bill.some((b) => 'share' in b && b.share === s.shareId))) {
       return { ok: false, reason: 'Each split’s Bill back is needed — close the window and Create PV again.' }
@@ -1024,10 +1054,10 @@ export async function createPaymentForRequests(formData: FormData): Promise<Dial
     )
 
     const made = await createPaymentVoucherInner(formData)
-    const { error: tieErr } = await supabase.rpc('payment_requests_attach_pv', { p_ids: ids, p_pv: made.id, p_bill: bill as never })
+    const { error: tieErr } = await supabase.rpc('payment_requests_attach_pv', { p_ids: ids, p_pv: made.id, p_bill: bill as never, ...(seen ? { p_seen: seen } : {}), ...(seen && instead ? { p_instead: { total: instead.total, payee: instead.payee } } : {}) })
     if (tieErr) {
       const voided = await voidHalfMadeVoucher(supabase, made.id)
-      return { ok: false, reason: `${clause(tieErr.message)} — ${voided ? `${made.voucherNo} was voided, nothing kept` : `void ${made.voucherNo}, it was not tied`}.` }
+      return { ok: false, reason: `${clause(tieErr.message)} — ${voided ? `${made.voucherNo} was voided, nothing kept` : `void ${made.voucherNo}, it was not tied`}.`, ...(tieErr.code === 'PT409' ? { stale: true as const } : {}) }
     }
 
     // The receipts, onto the voucher: each copied inside file storage and filed as its attachment.

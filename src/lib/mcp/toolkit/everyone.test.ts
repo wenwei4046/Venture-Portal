@@ -119,6 +119,18 @@ describe('one’s own things', () => {
     expect((await ask('my_requests', { kind: 'payment' }, ANSWERS, ['my_payment_requests'])).rows).toEqual([])
   })
 
+  // 2026-12-27: one that was sent may be edited, and says so for good.
+  it('a request edited after it was sent tells what it was → what it is — of an account only that it is another one', async () => {
+    const [, was] = ANSWERS.my_payment_requests as Array<Record<string, unknown>>
+    const snap = { kind: 'direct_pay', departmentName: 'Marketing', total: 800, payToSalary: false, payeeName: 'Print Shop', payeeBank: 'CIMB', payeeAccount: '8001234567', items: [{ description: 'Flyers', amount: 800 }], files: [{ name: 'flyer.pdf', path: 'x/f.pdf' }], byHeadcount: false, shares: [], attached: null, unattached: true }
+    const edit = { id: 'e1', at: '2026-10-12T02:05:00Z', byName: ME.name, approvedAt: '2026-10-12T01:00:00Z', approvedByName: 'DANIEL LEE', accountChanged: true, was: snap, now: { ...snap, total: 900, payeeAccount: '556677889900', items: [{ description: 'Flyers', amount: 900 }] } }
+    const { rows } = await ask('my_requests', { kind: 'payment' }, { ...ANSWERS, my_payment_requests: [{ ...was, status: 'with_finance', payeeAccount: '556677889900', edits: [edit] }] }) as unknown as { rows: object[] }
+    expect(rows).toMatchObject([{ status: 'With Finance', note: 'Edited', edited: ['12 Oct 2026, 10:05, Wei Ling Ong: amount RM 800.00 → RM 900.00; another account (DANIEL LEE had approved it)'] }])
+    expect(JSON.stringify(rows)).not.toMatch(/4567|9900/)
+    // Never edited: nothing is said of it.
+    expect((await ask('my_requests', { kind: 'payment' })).rows[0]).not.toHaveProperty('edited')
+  })
+
   it('memos, documents and notices, with what was not opened yet', async () => {
     const memos = await ask('my_memos_and_letters') as unknown as { rows: Array<{ title: string; acknowledgement?: string; text: string }> }
     expect(memos).toMatchObject({ not_read: 1, to_acknowledge: 1 })
