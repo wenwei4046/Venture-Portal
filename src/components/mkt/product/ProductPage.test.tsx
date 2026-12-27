@@ -527,6 +527,17 @@ describe('one product, as it is written', () => {
     await pass(900)
     expect([docOf('2392').items[0].h, docOf('2392').series]).toEqual(['Typed after', SERIES_IDS.beyond])
   })
+  it('picked again before the first pick was refused: the newer one stands', async () => {
+    let refuse = () => undefined as void
+    acts.saveMktProduct.mockImplementation((b, k, rev, patch) => (patch.series === SERIES_IDS.atelier ? new Promise(done => { refuse = () => done(refusal('That series is not there any more.')) }) : save(b, k, rev, patch)))
+    await draw('?brand=2990&model=2392')
+    const pick = async (name: RegExp) => { await press(within(written()).getByTitle('Series')); await press(screen.getByRole('option', { name })); await pass(0) }
+    await pick(/^Atelier/)
+    await pick(/^Signature/)
+    refuse()
+    await pass(0)
+    expect([within(written()).getByTitle('Series').textContent, docOf('2392').series, within(written()).getByRole('button', { name: 'Saved' })]).toEqual(['Signature', SERIES_IDS.signature, expect.anything()])
+  })
   it('a photo that is gone for good goes off the page, said; the others and every word are kept', async () => {
     const p = (id: string) => ({ id, path: `product/${id}/a.jpg`, mime: 'image/jpeg' })
     change('2392', { telling: 't1', photos: [p('p1'), p('p2')], items: docOf('2392').items.map((x, i) => (i ? { ...x, m: 'p2' } : x)) })

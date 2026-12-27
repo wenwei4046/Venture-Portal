@@ -115,7 +115,11 @@ export function useKept<D, F extends object, P extends object>(book: Book<D, F, 
         for (const p of parts) kept.push(await send(leaving, 0, [p]))
         return kept.every(Boolean)
       }
-      const back = book.back?.(parts[0], doc, live.current.now, r.lost)
+      const part = parts[0] as keyof P & string
+      const sent = JSON.stringify(patch[part])
+      // Picked again while it was on its way: the newer pick stands, and goes next.
+      const stands = JSON.stringify(book.patch(doc, live.current.now)[part]) === sent
+      const back = stands || r.lost ? book.back?.(part, doc, live.current.now, r.lost) : null
       if (back) {
         set({ now: { ...live.current.now, ...back } })
         tell(r.reason)
@@ -123,7 +127,7 @@ export function useKept<D, F extends object, P extends object>(book: Book<D, F, 
         if (r.lost) await send(leaving, 0, parts)
         return false
       }
-      refused.current = { ...refused.current, [parts[0]]: JSON.stringify(patch[parts[0] as keyof P]) }
+      refused.current = { ...refused.current, [part]: sent }
     }
     if (!r.fresh || tries >= TRIES) {
       tell(r.reason)
