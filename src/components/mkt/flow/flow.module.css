@@ -134,6 +134,11 @@ tbody .thCut { top: 8px; }
 .thCut > svg { width: 12px; height: 12px; }
 .th:is(:hover, :focus-within) > .thCut { opacity: 1; }
 .th:has(.thCut):is(:hover, :focus-within) > input { padding-right: 28px; }
+/* Without a mouse what takes something away is seen, or it is not there to be pressed. */
+@media (hover: none) {
+  .cut { opacity: 1; }
+  .th:not(:focus-within) > .thCut { pointer-events: none; }
+}
 
 /* ── Builder › Workflow: a card a workflow, who passes it to whom ── */
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 12px; }
@@ -196,7 +201,12 @@ tbody .thCut { top: 8px; }
 @container mv (max-width: 640px) {
   /* What is built keeps its size on a phone (picture 18m): the page's own controls grow, these do not. */
   .editor { --mv-c: 36px; --mv-in: 18px; --mv-out: 26px; }
-  .right > .head { flex-wrap: wrap; height: auto; min-height: var(--mv-c); }
+  .right > .head { --mv-c: 44px; --mv-in: 22px; flex-wrap: wrap; height: auto; min-height: var(--mv-c); }
+  /* …but for what one types in: as high as a finger. */
+  .stageName { margin-block: -4px; padding-block: 10px; }
+  .ask > :first-child, .th.th > input { height: 44px; }
+  .thKind { top: 8px; }
+  .thCut.thCut { top: 10px; }
   .nameIn { font-size: var(--mv-l); }
   .asked, .stageName { font-size: 16px; }
   .th > input { font-size: 16px; }

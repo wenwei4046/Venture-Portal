@@ -156,6 +156,8 @@ b.mark { font-size: 12px; line-height: 20px; }
 .cell { flex: 1 1 0; min-width: 0; height: 42px; border-radius: 7px; background: rgb(var(--mv-black) / .045); transition: box-shadow .12s; }
 .cell[data-monday] { margin-left: 5px; }
 button.cell:hover { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+/* The days stand side by side: under a finger each keeps to its own width, and is only taller. */
+button.cell::after { inset: min(0px, 50% - 22px) -1px; }
 .cell[data-much='some'] { background: color-mix(in srgb, var(--fig) calc(14% + var(--t) * .5), rgb(var(--mv-sheet))); }
 .cell[data-much='over'] { background: color-mix(in oklab, var(--mv-risk) calc(30% + var(--t) * .7), rgb(var(--mv-sheet))); }
 .cell[data-away] { background: linear-gradient(rgb(var(--mv-black) / .16), rgb(var(--mv-black) / .16)) center / 40% 2px no-repeat; }

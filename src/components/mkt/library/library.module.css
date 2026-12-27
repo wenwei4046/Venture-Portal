@@ -466,7 +466,12 @@ button.coName:hover, button.coNew:hover { background: rgb(var(--mv-black) / .05)
 .up:hover { color: rgb(var(--mv-ink)); border-color: rgb(var(--mv-ink) / .5); }
 .up > svg { width: 20px; height: 20px; }
 
-@media (hover: none) { :is(.dir, .file, .firm) > button.dots, .tile > .badge, .book > button.change { opacity: 1; } }
+/* Several are chosen from its list there (Select): the tick comes with the first, and is not pressed unseen before. */
+@media (hover: none) {
+  :is(.dir, .file, .firm) > button.dots, .tile > .badge, .book > button.change { opacity: 1; }
+  .file > .tick { pointer-events: none; }
+  .marking .file > .tick { pointer-events: auto; }
+}
 @media (prefers-reduced-motion: reduce) { .fresh, .many_, .ring[data-busy], .ring[data-busy] > svg { animation: none; } }
 
 @container firm (max-width: 244px) { .firmLine > .unit { display: none; } }
