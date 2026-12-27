@@ -39,6 +39,8 @@ it('the day a run opens and the day it is due are two things, and the rule says 
   const series = { runs: ['2027-01-01', '2027-01-08', '2027-01-15'], status: 'active' as const, rule: { ...rulePayload(r), lead: 1 } }
   expect(runsOf(series)).toEqual([{ opens: '2027-01-01', due: '2027-01-04' }, { opens: '2027-01-08', due: '2027-01-11' }, { opens: '2027-01-15', due: '2027-01-18' }])
   // The next one to open, by the day it is due; none left, none.
+  // Run 1 opened and was finished on that day: the next is run 2.
+  expect([nextDue(series, series.runs[0]), nextDue(series, series.runs[0], new Set([1]))]).toEqual([runsOf(series)[0].due, runsOf(series)[1].due])
   expect(['2026-12-27', '2027-01-02', '2027-01-16'].map(d => nextDue(series, d))).toEqual(['2027-01-04', '2027-01-11', null])
   expect([ruleSays(r), periodText(r)]).toEqual(['Due every week on Monday', 'from 4 Jan 2027 · no end date'])
   // One kept from before names the days its runs open on.

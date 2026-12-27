@@ -61,7 +61,7 @@ const some = (l: Line) => l.c.some(c => c.trim() !== '')
 /** The team, then whoever is named there already (`also`) and is on it no more, or never was: they can be seen, and taken off. */
 export function facesOf({ mates, who }: Pick<Hands, 'mates' | 'who'>, also: readonly (string | null | undefined)[] = []) {
   const off = [...new Set(also)].filter((id): id is string => !!id && !mates.some(m => m.id === id))
-  return [...mates, ...off.map(id => ({ id, ...who(id) }))].map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: 'login' in m ? loginNote(m) : undefined }))
+  return [...mates.map(m => ({ ...m, note: loginNote(m) })), ...off.map(id => ({ id, ...who(id), note: undefined }))].map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: m.note }))
 }
 /** So many people that the list searches itself. */
 export const MANY = 10
