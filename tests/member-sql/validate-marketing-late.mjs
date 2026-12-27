@@ -24,8 +24,8 @@ const { check } = was
   const m = await marketingDb()
   const after = await m.peek(`SELECT p.proname AS fn, md5(replace(p.prosrc, chr(13), '')) AS md5 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY p.oid::regprocedure::text`)
   const old = new Map(before.map(b => [b.fn + b.md5, b]))
-  const NEW = ['mkt_day_then', 'mkt_held_next', 'mkt_own_day', 'mkt_stages_held', 'mkt_subtasks_held']
-  check(after.filter(a => !old.has(a.fn + a.md5)).map(a => a.fn).sort(), [...named.map(([fn]) => fn), ...NEW].sort(), 'those, five of its own, and nothing else')
+  const NEW = ['mkt_held_next', 'mkt_own_day', 'mkt_stages_held', 'mkt_subtasks_held']
+  check(after.filter(a => !old.has(a.fn + a.md5)).map(a => a.fn).sort(), [...named.map(([fn]) => fn), ...NEW].sort(), 'those, four of its own, and nothing else')
   // Every statement it swaps is swapped: also one that is only cut.
   const swaps = [...text.matchAll(/SELECT pg_temp\.swap_check\('public\.(\w+)\([^']*\)',\s*\$q\$([\s\S]*?)\$q\$,\s*\$q\$([\s\S]*?)\$q\$\);/g)].filter(([, fn]) => fn !== 'payment_requests_json')
   const flat = s => s.replace(/\s+/g, ' ')
@@ -38,8 +38,8 @@ const { check } = was
   await m.run(MIG)
   check(await m.peek(`SELECT p.proname AS fn, md5(replace(p.prosrc, chr(13), '')) AS md5 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY p.oid::regprocedure::text`), after, 'run again, nothing')
   for (const [role, sees] of [['anon', false], ['authenticated', false], ['service_role', true]]) {
-    check(await m.peek(`SELECT p.proname AS fn, has_function_privilege($1, p.oid, 'EXECUTE') AS may FROM pg_proc p WHERE p.proname IN ('mkt_day_then', 'mkt_held_next', 'mkt_own_day') ORDER BY 1`, [role]),
-      ['mkt_day_then', 'mkt_held_next', 'mkt_own_day'].map(fn => ({ fn, may: sees })), `${role}: ${sees ? 'may' : 'may not'} ask the rule`)
+    check(await m.peek(`SELECT p.proname AS fn, has_function_privilege($1, p.oid, 'EXECUTE') AS may FROM pg_proc p WHERE p.proname IN ('mkt_held_next', 'mkt_own_day') ORDER BY 1`, [role]),
+      ['mkt_held_next', 'mkt_own_day'].map(fn => ({ fn, may: sees })), `${role}: ${sees ? 'may' : 'may not'} ask the rule`)
   }
   await m.db.close()
 }

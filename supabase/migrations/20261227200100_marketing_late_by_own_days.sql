@@ -26,9 +26,10 @@
 -- mkt_campaign_whole, mkt_product_project_rows. The PLAN's day stays what it was for: mkt_stage_dates, mkt_date_back, mkt_task_create,
 -- mkt_task_begin, mkt_run_make, mkt_product_run_next, mkt_deliverable_plan, mkt_quote_assign — and the task's own day.
 --
--- TRACKING. A stage is held against the day whoever had it was held to, read out of the log (mkt_day_then): what #1365 counted neither
--- way — it came after its day was over — counts now, by its own days. Whoever had it when their day passed still answers for it when it
--- is passed on. The next four weeks give what comes late its own days too.
+-- TRACKING. A stage is held against the day whoever had it was held to, which the stage keeps (`held`): what #1365 counted neither way
+-- — it came after its day was over — counts now, by its own days. Whoever had it when their day passed still answers for it when it is
+-- passed on; one passed on before this is held against the plan's day, as the log has it. The next four weeks give what comes late its
+-- own days too.
 --
 -- Every function here starts from PRODUCTION's body (read 2026-12-27, md5(prosrc)), its statements swapped (pg_temp.swap_check —
 -- production's own statement, whitespace-blind, exactly once):
@@ -90,10 +91,13 @@ $fn$;
 -- somebody has it to do, `yes` it waits for one, `done` — and `new`, what is there with its task: the first stage, a sub-task given.
 -- Whose it was and is; the plan's day, the day it is planned to begin, its working days; whether somebody sets the day by hand;
 -- whether somebody is asked for a yes who was not; when.
---   own    the day whoever does it is held to, and `who` that is
---   day    the day whoever has it now is held to: `own`, or a yes's
---   set    the office day somebody last set its day by hand: what comes to somebody that day, it was set for them — unless it is over by then
---   late   the day of everybody it was taken from with that day over: what comes back to them goes on where they left it
+--   own, who       the day whoever does it is held to, and who that is
+--   day            the day whoever has it now is held to: `own`, or a yes's
+--   set, was       the office day somebody last set its day by hand, and the day it was until then: what comes to somebody that day, it
+--                  was set for them — unless it is over by then —, and never for whoever it is taken from
+--   late           the day of everybody it was taken from with that day over: what comes back to them goes on where they left it
+--   sent, sent_at  the day they were held to when they first handed it in, and when that was
+--   gone           for Tracking: everybody it was taken from — who, when, and the day they were held to
 CREATE OR REPLACE FUNCTION public.mkt_held_next(p_held jsonb, p_was text, p_is text, p_from text, p_to text, p_due date, p_starts date,
                                                 p_days integer, p_hand boolean, p_asked boolean, p_at timestamptz)
 RETURNS jsonb
@@ -101,45 +105,72 @@ LANGUAGE plpgsql IMMUTABLE
 SET search_path = public
 AS $fn$
 DECLARE
-  v_today date  := (p_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
-  v_held  jsonb := coalesce(p_held, '{}'::jsonb);
-  v_day   date;
+  v_today date    := (p_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
+  v_held  jsonb   := coalesce(p_held, '{}'::jsonb);
+  v_who   text    := v_held ->> 'who';
+  v_day   date    := (v_held ->> 'own')::date;
+  v_set   boolean := coalesce(v_held ->> 'set' = v_today::text, false);
+  v_over  boolean := coalesce(p_at > (v_day + time '18:00') AT TIME ZONE 'Asia/Kuala_Lumpur', false);
+  v_back  boolean := false;
+  v_n     integer;
+  v_line  jsonb;
 BEGIN
+  IF p_from <> p_to AND v_who = p_from THEN
+    -- Taken from whoever did it: what it leaves them with.
+    v_held := v_held || jsonb_build_object('gone', coalesce(v_held -> 'gone', '[]'::jsonb) || (jsonb_build_object('who', p_from, 'at', p_at,
+                'day', coalesce(v_held ->> 'sent', CASE WHEN v_set AND NOT v_over THEN v_held ->> 'was' END, v_held ->> 'own'))
+                || CASE WHEN v_held ? 'sent' THEN jsonb_build_object('sent_at', v_held -> 'sent_at') ELSE '{}'::jsonb END));
+    IF p_was = 'do' THEN
+      v_held := v_held - ARRAY['sent', 'sent_at', 'was'];
+      IF v_over THEN
+        v_held := v_held || jsonb_build_object('late', coalesce(v_held -> 'late', '{}'::jsonb) || jsonb_build_object(p_from, v_day));
+      END IF;
+      v_back := coalesce(NOT p_hand AND v_held -> 'late' ? p_to, false);
+    END IF;
+  ELSIF p_from <> p_to THEN
+    -- While it waited, for its yes or for its turn, it only came back.
+    v_back := coalesce(v_who = p_to, false);
+  END IF;
+  IF v_back THEN
+    SELECT max(g.n) - 1 INTO v_n FROM jsonb_array_elements(v_held -> 'gone') WITH ORDINALITY AS g(v, n) WHERE g.v ->> 'who' = p_to;
+    v_line := v_held -> 'gone' -> v_n;
+    v_held := coalesce(v_held #- ARRAY['gone', v_n::text], v_held);
+  END IF;
+
   IF p_is = 'plan' THEN
-    RETURN CASE WHEN p_hand THEN jsonb_build_object('set', v_today)
-                WHEN v_held ? 'set' THEN jsonb_build_object('set', v_held -> 'set') ELSE '{}'::jsonb END;
+    RETURN (v_held - ARRAY['own', 'day', 'was', 'late']) || CASE WHEN p_hand THEN jsonb_build_object('set', v_today) ELSE '{}'::jsonb END;
   END IF;
   IF p_hand THEN
-    RETURN jsonb_build_object('set', v_today, 'own', p_due, 'day', p_due, 'who', CASE WHEN p_is = 'do' THEN p_to ELSE coalesce(v_held ->> 'who', p_to) END);
+    RETURN (v_held - ARRAY['late', 'was']) || jsonb_build_object('set', v_today, 'own', p_due, 'day', p_due, 'who', CASE WHEN p_is = 'do' THEN p_to ELSE coalesce(v_who, p_to) END)
+           || CASE WHEN v_who = p_to THEN jsonb_build_object('was', coalesce(CASE WHEN v_set THEN v_held -> 'was' END, v_held -> 'own')) ELSE '{}'::jsonb END;
   END IF;
   IF p_is IN ('yes', 'done') THEN
-    IF NOT v_held ? 'who' THEN
+    IF v_who IS NULL THEN
       v_held := v_held || jsonb_build_object('own', p_due, 'who', p_to);
+      v_day := p_due;
     END IF;
-    v_day := (v_held ->> 'own')::date;
+    IF p_was = 'do' AND NOT v_held ? 'sent' THEN
+      v_held := v_held || jsonb_build_object('sent', v_day, 'sent_at', p_at);
+    END IF;
     IF p_is = 'yes' AND NOT p_asked THEN
       RETURN v_held;
     END IF;
     RETURN v_held || jsonb_build_object('day', CASE WHEN p_is = 'yes' THEN public.mkt_own_day(v_day, NULL, v_today, 1) ELSE v_day END);
   END IF;
-  v_day := (v_held ->> 'own')::date;
-  IF p_was = 'do' THEN
-    IF p_from = p_to THEN
-      RETURN v_held;
-    END IF;
-    IF p_at > (v_day + time '18:00') AT TIME ZONE 'Asia/Kuala_Lumpur' THEN
-      v_held := v_held || jsonb_build_object('late', coalesce(v_held -> 'late', '{}'::jsonb) || jsonb_build_object(p_from, v_day));
-    END IF;
+
+  IF p_was = 'do' AND p_from = p_to THEN
+    RETURN v_held;
   END IF;
   v_day := CASE
     WHEN p_was = 'new' THEN p_due
-    WHEN p_was = 'do' AND v_held -> 'late' ? p_to THEN (v_held -> 'late' ->> p_to)::date
+    WHEN p_was = 'do' AND v_back THEN (v_held -> 'late' ->> p_to)::date
     -- Sent back to whoever did it.
-    WHEN p_was IN ('yes', 'done') AND v_held ->> 'who' = p_to THEN CASE WHEN v_day > v_today THEN v_day ELSE public.mkt_own_day(v_day, NULL, v_today, p_days) END
+    WHEN p_was IN ('yes', 'done') AND v_who = p_to THEN CASE WHEN v_day > v_today THEN v_day ELSE public.mkt_own_day(v_day, NULL, v_today, p_days) END
     -- It comes to them: opened, passed on, or passed on while it waited for its yes and sent back now.
-    WHEN v_held ->> 'set' = v_today::text AND p_at <= (p_due + time '18:00') AT TIME ZONE 'Asia/Kuala_Lumpur' THEN p_due
+    WHEN v_set AND p_at <= (p_due + time '18:00') AT TIME ZONE 'Asia/Kuala_Lumpur' THEN p_due
     ELSE public.mkt_own_day(p_due, p_starts, v_today, p_days) END;
-  RETURN v_held || jsonb_build_object('own', v_day, 'day', v_day, 'who', p_to);
+  RETURN CASE WHEN v_who = p_to THEN v_held ELSE v_held - ARRAY['sent', 'sent_at', 'was'] END || jsonb_build_object('own', v_day, 'day', v_day, 'who', p_to)
+         || CASE WHEN p_was = 'do' AND v_line ? 'sent_at' THEN jsonb_build_object('sent', v_line -> 'day', 'sent_at', v_line -> 'sent_at') ELSE '{}'::jsonb END;
 END
 $fn$;
 
@@ -201,7 +232,9 @@ BEGIN
       NEW.day_on := (NEW.held ->> 'day')::date;
       RETURN NEW;
     END IF;
-    v_was := CASE WHEN OLD.status = 'planned' AND NEW.idx = 0 THEN 'new' ELSE v_kind ->> OLD.status END;
+    -- The first stage; and what is dated as it is made — counted back from a deadline, a plan not begun yet —: the plan's, nobody's hand.
+    v_was := CASE WHEN (OLD.status = 'planned' AND NEW.idx = 0) OR (NOT v_hand AND NEW.due_on IS DISTINCT FROM OLD.due_on AND OLD.entered_at >= now()) THEN 'new'
+                  ELSE v_kind ->> OLD.status END;
     v_from := coalesce(OLD.owner_staff::text, '-');
     v_hand := v_hand OR (NEW.due_on IS DISTINCT FROM OLD.due_on AND v_was IN ('do', 'yes'));
     -- Handed in, on to the next level, or somebody else asked in an approver's place.
@@ -370,12 +403,12 @@ SELECT pg_temp.swap_check('public.mkt_buddy()', $q$SELECT s.project_id, s.idx, p
 SELECT pg_temp.swap_check('public.mkt_buddy()', $q$SELECT s.project_id, s.idx, p.title, s.name, s.due_on, s.sla, NULL::timestamptz, true$q$,
   $q$SELECT s.project_id, s.idx, p.title, s.name, coalesce(s.day_on, s.due_on) AS due_on, s.sla, NULL::timestamptz, true$q$);
 
--- On time, and a day early: by their own day — and by the day they handed it in, not the day somebody said yes.
+-- On time, and a day early: by their own day, and the day they first handed it in — as Tracking has it —, not the day somebody said yes.
 SELECT pg_temp.swap_check('public.mkt_home_cups()',
 $q$SELECT s.owner_staff AS who, s.project_id AS project, s.ver, s.due_on AS due,
                  (s.done_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS day,$q$,
-$q$SELECT s.owner_staff AS who, s.project_id AS project, s.ver, coalesce(s.day_on, s.due_on) AS due,
-                 (coalesce(s.submitted_at, s.done_at) AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS day,$q$);
+$q$SELECT s.owner_staff AS who, s.project_id AS project, s.ver, coalesce(s.held ->> 'sent', s.day_on::text, s.due_on::text)::date AS due,
+                 (coalesce((s.held ->> 'sent_at')::timestamptz, s.submitted_at, s.done_at) AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS day,$q$);
 
 SELECT pg_temp.swap_check('public.mkt_replace_scan(uuid)', $q$'status', s.status, 'starts', s.starts_on, 'due', s.due_on, 'ver', s.ver,
                             'late', s.due_on < v_today,$q$, $q$'status', s.status, 'starts', s.starts_on, 'due', coalesce(s.day_on, s.due_on), 'ver', s.ver,
@@ -405,63 +438,78 @@ SELECT pg_temp.swap_check('public.mkt_pic_calendar(text)', $q$AND (s.due_on BETW
 
 -- ── 6. Tracking ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
--- The day whoever had a stage was held to when they handed it in the first time, or when it was taken from them (`p_at`), out of the
--- log — by the rule above. `p_first`: they had it first; else `p_came`: since when it was theirs to do. `p_due`: the plan's day while
--- they had it, where the caller knows it.
-CREATE OR REPLACE FUNCTION public.mkt_day_then(p_project uuid, p_idx integer, p_first boolean, p_came timestamptz, p_at timestamptz, p_due date)
-RETURNS date
-LANGUAGE plpgsql STABLE SECURITY DEFINER
-SET search_path = public
-AS $fn$
-DECLARE
-  v_opened timestamptz;
-  v_came   timestamptz;
-  v_due    date;
-  v_starts date;
-  v_days   integer;
-BEGIN
-  SELECT s.due_on, s.starts_on, s.sla INTO v_due, v_starts, v_days FROM public.mkt_stages s WHERE s.project_id = p_project AND s.idx = p_idx;
-  -- Moved since: the plan as it was before that.
-  SELECT coalesce((x.v ->> 'due0')::date, v_due), coalesce((x.v ->> 'start0')::date, v_starts) INTO v_due, v_starts
-    FROM (SELECT 1) one
-    LEFT JOIN LATERAL (SELECT y.v FROM public.mkt_events b, jsonb_array_elements(b.data -> 'stages') AS y(v)
-                        WHERE b.project_id = p_project AND b.action = 'moved' AND b.at > p_at AND (y.v ->> 'idx')::integer = p_idx ORDER BY b.id LIMIT 1) x ON true;
-  v_due := coalesce(p_due, v_due);
-  IF p_first AND p_idx = 0 THEN
-    RETURN v_due;
-  END IF;
-  SELECT max(e.at) INTO v_opened FROM public.mkt_events e
-   WHERE e.project_id = p_project AND e.action = 'opened' AND e.stage_idx = p_idx AND p_idx > 0 AND e.at <= coalesce(p_at, now());
-  v_came := CASE WHEN p_first THEN v_opened ELSE greatest(p_came, v_opened) END;
-  IF v_came IS NULL THEN
-    RETURN v_due;
-  END IF;
-  -- Set by hand while they had it — or for them, the very day it came.
-  IF EXISTS (SELECT 1 FROM public.mkt_events b
-              WHERE b.project_id = p_project AND b.action = 'moved' AND b.stage_idx = p_idx AND b.at <= coalesce(p_at, now())
-                AND (b.at >= v_came OR (b.at >= date_trunc('day', v_came AT TIME ZONE 'Asia/Kuala_Lumpur') AT TIME ZONE 'Asia/Kuala_Lumpur'
-                                        AND v_came <= (v_due + time '18:00') AT TIME ZONE 'Asia/Kuala_Lumpur'))
-                AND NOT EXISTS (SELECT 1 FROM public.mkt_events u WHERE u.project_id = p_project AND u.action = 'moved back' AND (u.data ->> 'event')::bigint = b.id)) THEN
-    RETURN v_due;
-  END IF;
-  RETURN public.mkt_own_day(v_due, v_starts, (v_came AT TIME ZONE 'Asia/Kuala_Lumpur')::date, v_days);
-END
-$fn$;
-
--- What comes back to whoever let their day pass: theirs, not the plan's.
+-- Who had what, and when, is the log's; the day they were held to the stage itself keeps (`held`: mkt_held_next).
 SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
-$q$FROM (SELECT h.*, h.until IS NOT NULL AND EXISTS (
+$q$lines there stand in the order of the log's. `due`: the day for whoever had it — one moved while they had it, on the day it
+    -- was passed on, was moved for whoever got it, unless it was over by then too; `with_due`: the day it was given with.$q$,
+$q$lines there stand in the order of the log's.$q$);
+SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
+$q$CASE WHEN n.due < (e.at AT TIME ZONE 'Asia/Kuala_Lumpur' + interval '6 hours')::date THEN n.due ELSE coalesce(d.due0, n.due) END AS due, coalesce((e.data ->> 'with')::date, n.due) AS with_due$q$,
+$q$coalesce(e.data ->> 'due', o.v ->> 'due')::date AS due$q$);
+SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
+$q$OVER (PARTITION BY e.data ->> 'rec' ORDER BY e.id) AS nth,
+                     coalesce(lag(e.id) OVER (PARTITION BY e.project_id, e.stage_idx, k.role ORDER BY e.id), 0) AS before$q$,
+$q$OVER (PARTITION BY e.data ->> 'rec' ORDER BY e.id) AS nth$q$);
+SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
+$q$ON o.nth = CASE WHEN e.role = 'subtask' THEN e.nth ELSE 1 END
+        CROSS JOIN LATERAL (SELECT coalesce(e.data ->> 'due', o.v ->> 'due')::date AS due) n
+        LEFT JOIN LATERAL (SELECT (x.v ->> 'due0')::date AS due0 FROM public.mkt_events b, jsonb_array_elements(b.data -> 'stages') AS x(v)
+                            WHERE e.role = 'owner' AND b.project_id = e.project_id AND b.action = 'moved' AND b.id > e.before AND b.id < e.id
+                              AND b.at >= date_trunc('day', e.at AT TIME ZONE 'Asia/Kuala_Lumpur') AT TIME ZONE 'Asia/Kuala_Lumpur'
+                              AND (x.v ->> 'idx')::integer = e.stage_idx
+                            ORDER BY b.id LIMIT 1) d ON true$q$,
+$q$ON o.nth = CASE WHEN e.role = 'subtask' THEN e.nth ELSE 1 END$q$);
+SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
+$q$NULL::date AS due, NULL::date AS with_due, NULL::timestamptz AS theirs$q$,
+$q$NULL::date AS due, NULL::timestamptz AS theirs$q$);
+SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
+$q$e.at, e.actor_user, NULL, NULL, NULL, NULL, NULL, NULL
+        FROM public.mkt_events e JOIN ran a$q$,
+$q$e.at, e.actor_user, NULL, NULL, NULL, NULL, NULL
+        FROM public.mkt_events e JOIN ran a$q$);
+SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
+$q$g.was, g.who, g.status, g.due, g.with_due, greatest($q$,
+$q$g.was, g.who, g.status, g.due, greatest($q$);
+SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
+$q$-- Everybody's turn with it, one after the other (`turn`; whose: `who`). `came`: of one it was given to, since when it was
+    -- theirs to do, before they handed it in the first time (`sent`) — that it opened late has nothing to do with who has it;
+    -- `lately`: when it was last given to them; `back`: how often they were asked to change it; `stood`: how it was given to them.
+    -- Of whoever it was taken from: until when, who (`by`: whoever handed it in, where the log does not say), and how it stood then.$q$,
+$q$-- Everybody's turn with it, one after the other (`turn`; whose: `who`). `sent`: when they first handed it in; `lately`: when it was
+    -- last given to them; `back`: how often they were asked to change it. Of whoever it was taken from: until when, who (`by`:
+    -- whoever handed it in, where the log does not say), how it stood then, and when it was due.$q$);
+SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
+$q$min(x.who)) AS who, min(x.status) AS stood, min(x.with_due) AS with_due,
+             CASE WHEN x.turn > 0 THEN max(x.at) FILTER (WHERE x.step <> 'sent' AND x.sends = 0) END AS came, max(x.theirs) AS lately,$q$,
+$q$min(x.who)) AS who, max(x.theirs) AS lately,$q$);
+SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
+$q$FROM (SELECT y.*, count(*) FILTER (WHERE y.step = 'sent') OVER (PARTITION BY y.project_id, y.idx, y.part, y.turn ORDER BY y.id) AS sends
+                FROM (SELECT z.*, count(*) FILTER (WHERE z.step = 'given') OVER (PARTITION BY z.project_id, z.idx, z.part ORDER BY z.id) AS turn FROM steps z) y) x$q$,
+$q$FROM (SELECT z.*, count(*) FILTER (WHERE z.step = 'given') OVER (PARTITION BY z.project_id, z.idx, z.part ORDER BY z.id) AS turn FROM steps z) x$q$);
+SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
+$q$-- …and one turn of what comes back (`again`) to whoever had it when its day passed (`gone`), with that same day: it goes on
+    -- where they left it. Not of what somebody else handed in and only waits for its yes.$q$,
+$q$-- …and one turn of what came back to go on where they left it (`again`): the stage itself keeps whom it was taken from.$q$);
+SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
+$q$min(z.turn) AS turn, (array_agg(z.came ORDER BY z.turn))[1] AS came, max(z.lately) AS lately$q$,
+$q$min(z.turn) AS turn, max(z.lately) AS lately$q$);
+SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
+$q$FROM (SELECT t.*, coalesce(t.who IS NOT NULL AND t.with_due = lag(t.due) OVER v AND lag(t.gone) OVER v
+                                           AND (lag(t.sent) OVER v IS NOT NULL OR (t.stood NOT IN ('review', 'ready') AND lag(t.status) OVER v NOT IN ('review', 'ready'))), false) AS again
+                        FROM (SELECT h.*, h.until IS NOT NULL AND EXISTS (
                                        SELECT 1 FROM generate_series(h.due, (h.until AT TIME ZONE 'Asia/Kuala_Lumpur' + interval '6 hours')::date - 1, interval '1 day') g(d)
-                                        WHERE extract(isodow FROM g.d) < 6 AND NOT (g.d::date = ANY (v_shut))) AS gone FROM held h) t$q$,
-$q$FROM (SELECT h.*, h.part IS NULL AND h.until > (public.mkt_day_then(h.project_id, h.idx, h.turn = 0, h.came,
-                                                    coalesce(h.sent, date_trunc('day', h.until AT TIME ZONE 'Asia/Kuala_Lumpur') AT TIME ZONE 'Asia/Kuala_Lumpur'), h.due) + time '18:00') AT TIME ZONE 'Asia/Kuala_Lumpur' AS gone
-                                FROM held h) t$q$);
+                                        WHERE extract(isodow FROM g.d) < 6 AND NOT (g.d::date = ANY (v_shut))) AS gone FROM held h) t
+                      WINDOW v AS (PARTITION BY t.project_id, t.idx, t.part, t.who ORDER BY t.turn)) y) z$q$,
+$q$FROM (SELECT t.*, coalesce(t.before IS NOT NULL AND s.held ? 'gone' AND NOT EXISTS (
+                                     SELECT 1 FROM jsonb_array_elements(s.held -> 'gone') AS g(v) WHERE g.v ->> 'who' = t.who AND (g.v ->> 'at')::timestamptz = t.before), false) AS again
+                        FROM (SELECT h.*, lag(h.until) OVER (PARTITION BY h.project_id, h.idx, h.part, h.who ORDER BY h.turn) AS before FROM held h) t
+                        LEFT JOIN public.mkt_stages s ON t.part IS NULL AND s.project_id = t.project_id AND s.idx = t.idx) y) z$q$);
 
 -- Held against the day whoever had it was held to.
 SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
 $q$`over`: their own working days from its due
     -- day until they handed it in, the first time; due on a day that is not theirs to work, it is due on the next that is.$q$,
-$q$`due`: the day they were held to (mkt_day_then);
+$q$`due`: the day they were held to then;
     -- `over`: their own working days from it until they handed it in, the first time; on a day that is not theirs to work, it is due on the next that is.$q$);
 SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
 $q$-- `timed`: it is held against its day (On time). Not where that day was over before it was given to them: whoever had it
@@ -474,9 +522,7 @@ $q$f.sent IS NOT NULL AND (f.taken IS NULL OR n.over > 0) AND NOT EXISTS (
 $q$f.sent IS NOT NULL AND (f.taken IS NULL OR n.over > 0) AS timed$q$);
 SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
 $q$s.owner_staff AS who, s.sla, s.due_on AS due, (s.done_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS day,$q$,
-$q$s.owner_staff AS who, s.sla,
-                             public.mkt_day_then(s.project_id, s.idx, coalesce(u.turn, 0) = 0, u.came, coalesce(u.sent, s.submitted_at, s.done_at), NULL) AS due,
-                             (s.done_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS day,$q$);
+$q$s.owner_staff AS who, s.sla, coalesce(s.held ->> 'sent', s.held ->> 'own', s.due_on::text)::date AS due, (s.done_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS day,$q$);
 SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
 $q$false AS passed,
                              (u.came AT TIME ZONE 'Asia/Kuala_Lumpur' + interval '6 hours')::date AS came, NULL::date AS taken,$q$,
@@ -485,8 +531,7 @@ SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
 $q$SELECT p.track_id, p.title, p.subsidiary_id, s.name, w.staff_id, s.sla, coalesce(u.due, s.due_on), (u.until AT TIME ZONE 'Asia/Kuala_Lumpur')::date,
                              CASE WHEN u.back > 0 THEN 1 + u.back ELSE 0 END, true, (u.came AT TIME ZONE 'Asia/Kuala_Lumpur' + interval '6 hours')::date,$q$,
 $q$SELECT p.track_id, p.title, p.subsidiary_id, s.name, w.staff_id, s.sla,
-                             public.mkt_day_then(u.project_id, u.idx, u.turn = 0, u.came,
-                               coalesce(u.sent, date_trunc('day', u.until AT TIME ZONE 'Asia/Kuala_Lumpur') AT TIME ZONE 'Asia/Kuala_Lumpur'), u.due),
+                             coalesce((SELECT g.v ->> 'day' FROM jsonb_array_elements(s.held -> 'gone') AS g(v) WHERE g.v ->> 'who' = u.was AND (g.v ->> 'at')::timestamptz = u.until), u.due::text, s.due_on::text)::date,
                              (u.until AT TIME ZONE 'Asia/Kuala_Lumpur')::date, CASE WHEN u.back > 0 THEN 1 + u.back ELSE 0 END, true,$q$);
 SELECT pg_temp.swap_check('public.mkt_tracking(date, date, text, jsonb)',
 $q$count(*) FILTER (WHERE d.timed) AS timed, count(*) FILTER (WHERE NOT d.passed AND NOT d.timed AND NOT d.idle) AS loose$q$,
@@ -556,12 +601,10 @@ $q$CASE WHEN l.fits THEN r.due_on ELSE greatest(r.due_on, coalesce(e.day, greate
 
 REVOKE ALL ON FUNCTION public.mkt_own_day(date, date, date, integer) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_held_next(jsonb, text, text, text, text, date, date, integer, boolean, boolean, timestamptz) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.mkt_day_then(uuid, integer, boolean, timestamptz, timestamptz, date) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_stages_held() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_subtasks_held() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_own_day(date, date, date, integer),
-  public.mkt_held_next(jsonb, text, text, text, text, date, date, integer, boolean, boolean, timestamptz),
-  public.mkt_day_then(uuid, integer, boolean, timestamptz, timestamptz, date) TO service_role;
+  public.mkt_held_next(jsonb, text, text, text, text, date, date, integer, boolean, boolean, timestamptz) TO service_role;
 
 NOTIFY pgrst, 'reload schema';
 
