@@ -5,6 +5,7 @@
 import { officeTime } from '@/lib/office-time'
 import { longDay, shortDay } from './board'
 import type { CalEvent } from './calendar'
+import { calledName } from './called'
 
 /** A file up to 2 GB is uploaded (the bucket's limit, mig 20261024007100 — the user: "make the size more bigger for all");
  * a bigger one goes in as a link. */
@@ -148,7 +149,7 @@ export function fileFromRow(v: unknown): LibFile | null {
   if (!isObj(v) || !str(v.id)) return null
   return {
     ...faceOf(v), folder: str(v.folder), name: str(v.name), url: orNull(v.url), look: inBucket(v.look),
-    size: num(v.size), mime: str(v.mime), by: str(v.by), known: v.known === true, asked: v.asked === true, gone: orNull(v.gone),
+    size: num(v.size), mime: str(v.mime), by: calledName(str(v.by)), known: v.known === true, asked: v.asked === true, gone: orNull(v.gone),
     uses: rows(v.uses).filter(u => str(u.id)).map(u => ({ id: str(u.id), track: str(u.track), title: str(u.title), open: u.open === true })),
     ...(isObj(v.reads) ? { reads: readsOf(v.reads) } : {}),
   }
@@ -195,7 +196,7 @@ export function pageFromRow(v: unknown): LibPage {
   return {
     total: num(v.total), others: num(v.others), files: filesFromRows(v.files),
     folders: rows(v.folders).filter(d => str(d.id)).map(d => ({
-      id: str(d.id), sub: str(d.sub), parent: orNull(d.parent), name: str(d.name), color: str(d.color), at: str(d.at), by: str(d.by), faces: rows(d.faces).map(faceOf),
+      id: str(d.id), sub: str(d.sub), parent: orNull(d.parent), name: str(d.name), color: str(d.color), at: str(d.at), by: calledName(str(d.by)), faces: rows(d.faces).map(faceOf),
     })),
   }
 }
@@ -623,7 +624,7 @@ export interface TaskFile { id: string; name: string; path: string | null; url: 
 /** mkt_task_library(project) — and mkt_task_attach's / mkt_task_detach's answers. */
 export function taskFilesFromRow(v: unknown): TaskFile[] {
   return rows(v).filter(f => str(f.id) && (inBucket(f.path) || str(f.url))).map(f => ({
-    id: str(f.id), name: str(f.name), path: inBucket(f.path), url: orNull(f.url), size: num(f.size), mime: str(f.mime), folder: str(f.folder), by: str(f.by), at: str(f.at),
+    id: str(f.id), name: str(f.name), path: inBucket(f.path), url: orNull(f.url), size: num(f.size), mime: str(f.mime), folder: str(f.folder), by: calledName(str(f.by)), at: str(f.at),
   }))
 }
 

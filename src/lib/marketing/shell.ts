@@ -202,11 +202,14 @@ export function noticeWords(n: Pick<MktNotice, 'title' | 'body' | 'type' | 'refK
   const title = n.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')
   const acted = ACTED.exec(title)
   const [icon, tone]: [IconName, NoticeTone] = n.refKind === 'payment_request' ? ['claim', 'plain'] : SIGN[n.type ?? ''] ?? ['task', 'plain']
+  // The Track ID goes: what the notice opens says it. The words of a comment and of a message are their writer's own.
+  const what = n.type === 'comment' || n.type === 'chat' ? n.body : n.body.replace(/^[A-Z]{3}(?:-[A-Z0-9]+)+ · /, '')
+  const did = acted ? acted[2] : title
   return {
     who: acted ? calledName(acted[1]) : null,
-    did: acted ? acted[2] : title,
-    // The Track ID goes: what the notice opens says it. The words of a comment and of a message are their writer's own.
-    what: n.type === 'comment' || n.type === 'chat' ? n.body : n.body.replace(/^[A-Z]{3}(?:-[A-Z0-9]+)+ · /, ''),
+    // What stands under it is not said in it too: "Done: Raya visual" over "Raya visual" (Loo, 28 Dec 2026).
+    did: what && did.endsWith(`: ${what}`) ? did.slice(0, -what.length - 2) : did,
+    what,
     icon,
     tone,
   }

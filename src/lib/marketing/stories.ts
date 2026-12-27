@@ -4,6 +4,7 @@
 // card: no cost, no margin, no fact hidden from them, no home without its owner's yes. Pure.
 
 import { rowsOf } from './board'
+import { calledName } from './called'
 import { sayKind } from './campaigns'
 import { tidyFileName } from './library'
 
@@ -204,14 +205,14 @@ export function productFromRow(v: unknown): ProductDoc | null {
     rows: Array.isArray(v.rows) ? rowsOf(v.rows).map(r => ({ id: str(r.id), name: str(r.name), v: str(r.v) })) : asksOf(line.kind),
     off: strings(v.off), photos: rowsOf(v.photos).map(shotOf), hero: str(v.hero) || null,
     homes: rowsOf(v.homes).map((h): Home => ({ ...shotOf(h), area: str(h.area), lay: str(h.lay), say: str(h.say), ok: h.ok === true, ...(h.lost === true ? { lost: true } : {}) })), homesOn: v.homesOn !== false,
-    telling: str(v.telling), kept: rowsOf(v.kept).map((k): Aside => ({ id: str(k.id), at: str(k.at), by: str(k.by) })),
-    by: str(v.by), at: str(v.at), pos: pos && str(pos.seen) ? { seen: str(pos.seen), at: str(pos.at), same: pos.same === true } : null, tablet: tabletFrom(v.tablet),
+    telling: str(v.telling), kept: rowsOf(v.kept).map((k): Aside => ({ id: str(k.id), at: str(k.at), by: calledName(str(k.by)) })),
+    by: calledName(str(v.by)), at: str(v.at), pos: pos && str(pos.seen) ? { seen: str(pos.seen), at: str(pos.at), same: pos.same === true } : null, tablet: tabletFrom(v.tablet),
   }
   return { ...doc, story: storyOf(doc), face: faceOf(doc) }
 }
 
 export const seriesFromRow = (s: Row): Series => ({
-  id: str(s.id), no: num(s.no), name: str(s.name), text: str(s.text), tone: str(s.tone), feat: str(s.feat), price: num(s.price), from: s.from === true, shade: num(s.shade) ?? 0, rev: num(s.rev) ?? 1, by: str(s.by), at: str(s.at),
+  id: str(s.id), no: num(s.no), name: str(s.name), text: str(s.text), tone: str(s.tone), feat: str(s.feat), price: num(s.price), from: s.from === true, shade: num(s.shade) ?? 0, rev: num(s.rev) ?? 1, by: calledName(str(s.by)), at: str(s.at),
 })
 export const groupsFromRow = (v: unknown): NameGroup[] => rowsOf(v).map(g => ({ name: str(g.name), items: strings(g.items) }))
 export const EMPTY_SHOP: Shop = { co: '', feed: false, series: [], names: {}, rows: [] }

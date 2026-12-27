@@ -82,7 +82,7 @@ const cellOf = (c: Record<string, unknown>): BookCell[] => {
   const b = isObj(c.bill) ? c.bill : null
   return [{
     month, part: num(c.part), amount: num(c.amount), is: STANDS.find(s => s === c.is) ?? 'open',
-    bill: b && { id: str(b.id), on: str(b.on), by: str(b.by), no: orNull(b.no), billed: orNull(b.billed), paid: orNull(b.paid) },
+    bill: b && { id: str(b.id), on: str(b.on), by: calledName(str(b.by)), no: orNull(b.no), billed: orNull(b.billed), paid: orNull(b.paid) },
   }]
 }
 const lineOf = (l: Record<string, unknown>): BookLine => ({
