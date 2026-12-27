@@ -125,6 +125,8 @@
 .pStep { display: inline-flex; align-items: center; border: 1px solid rgb(var(--mk-line)); border-radius: 7px; height: 30px; width: max-content; }
 .pStep button { width: 26px; height: 28px; border: 0; background: transparent; cursor: pointer; font: inherit; color: inherit; }
 .pStepN { min-width: 26px; text-align: center; font-family: var(--mk-mono); font-size: 12px; }
+/* As far in as the figure of a stepper beside it stands. */
+.pQty { padding-left: 27px; min-width: 26px; width: max-content; text-align: center; font-family: var(--mk-mono); font-size: 12px; }
 .pStepMoved { color: rgb(var(--mk-brown)); font-weight: 600; }
 .pUnit { text-align: right; font-family: var(--mk-mono); font-size: 12px; color: rgb(var(--mk-text-2)); }
 .pDelta { text-align: right; font-family: var(--mk-mono); font-size: 12px; color: rgb(var(--mk-faint)); }

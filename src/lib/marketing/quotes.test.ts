@@ -73,6 +73,8 @@ describe('a quotation', () => {
     expect(csv[5]).toBe('"Product / item","Code","Term","Item","Qty","Unit price","List","Quoted","Cost","Profit","Margin %","Est. delivery","Remarks"')
     expect(csv[6]).toBe('"Social Starter","PRD-26001","6 months","","","","9000","9000","3600","5400","60","",""')
     expect(csv[7]).toBe('"","","","Reel","2","800"')
+    // A product of Builder's has one price, and none for each of its workflows (2026-12-27).
+    expect(quoteCsv({ ...q, lines: [{ ...packageLine(PACK), items: [{ name: 'Reel', group: 'Video', base: 2, qty: 2, unit: 0 }] }] }, 'Carres', '').split('\n')[7]).toBe('"","","","Reel","2",""')
     expect(csv.at(-1)).toBe('"Total","","","","","","","9000","3600","5400","60"')
   })
 })

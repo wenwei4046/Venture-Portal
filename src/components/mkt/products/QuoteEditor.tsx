@@ -491,7 +491,8 @@ function LineCard({ line: l, shown, items, onChange, onRemove }: {
 }) {
   const c = lineCalc(l)
   const isItem = l.kind === 'item'
-  const adjusted = l.price != null || c.extras !== 0
+  // One moved while its item had no unit price (2026-12-27: it no longer can be) is put back the same way.
+  const adjusted = l.price != null || c.extras !== 0 || (l.kind === 'package' && l.items.some(it => it.qty !== it.base))
   const listUnit = isItem ? l.list : l.list
   const diff = c.price - listUnit
   const cat = isItem ? items.find(x => x.id === l.item)?.cat ?? l.cat : ''
@@ -551,12 +552,15 @@ function LineCard({ line: l, shown, items, onChange, onRemove }: {
                   <span className={qs.pGroup}>{it.group} ·</span>{it.name}
                   {shown?.kind === 'package' && extrasWords(shown.items[ii]?.extra) ? <span className={qs.extras} title={extrasWords(shown.items[ii]?.extra)}>{extrasWords(shown.items[ii]?.extra)}</span> : null}
                 </span>
-                <span className={qs.pStep}>
-                  <button type="button" aria-label="One less" onClick={() => setQty(Math.max(0, it.qty - 1))}>−</button>
-                  <span className={`${qs.pStepN}${it.qty !== it.base ? ` ${qs.pStepMoved}` : ''}`}>{it.qty}</span>
-                  <button type="button" aria-label="One more" onClick={() => setQty(Math.min(999, it.qty + 1))}>+</button>
-                </span>
-                <span className={qs.pUnit}>{rm(it.unit)}</span>
+                {/* A product of Builder's has one price and none for each of its workflows (2026-12-27): another quantity would leave the price as it is. */}
+                {it.unit ? (
+                  <span className={qs.pStep}>
+                    <button type="button" aria-label="One less" onClick={() => setQty(Math.max(0, it.qty - 1))}>−</button>
+                    <span className={`${qs.pStepN}${it.qty !== it.base ? ` ${qs.pStepMoved}` : ''}`}>{it.qty}</span>
+                    <button type="button" aria-label="One more" onClick={() => setQty(Math.min(999, it.qty + 1))}>+</button>
+                  </span>
+                ) : <span className={qs.pQty}>{it.qty}</span>}
+                <span className={qs.pUnit}>{rm(it.unit || null)}</span>
                 <span className={`${qs.pDelta}${d > 0 ? ` ${qs.up}` : d < 0 ? ` ${qs.down}` : ''}`}>{d === 0 ? '—' : `${d > 0 ? '+' : '−'}${rm(Math.abs(d))}`}</span>
               </div>
             )

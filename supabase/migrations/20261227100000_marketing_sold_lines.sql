@@ -394,7 +394,10 @@ BEGIN
   IF v_billed >= v_month THEN
     RAISE EXCEPTION '% is submitted already: take it back first.', to_char(v_billed, 'Mon YYYY') USING ERRCODE = 'PT409';
   END IF;
-  IF v_billed IS NULL AND v_month <= v_d.first_month THEN
+  IF NOT EXISTS (SELECT 1 FROM public.mkt_sold_due(v_month, v_month, p_id)) THEN
+    RAISE EXCEPTION '% is not billed in %.', v_d.name, to_char(v_month, 'Mon YYYY') USING ERRCODE = '22023';
+  END IF;
+  IF v_billed IS NULL AND v_month = v_d.first_month THEN
     UPDATE public.mkt_sold SET deleted_at = now(), deleted_by = auth.uid(), rev = rev + 1, updated_by = auth.uid(), updated_at = now() WHERE id = v_d.id
     RETURNING * INTO v_d;
     RETURN jsonb_build_object('id', v_d.id, 'rev', v_d.rev, 'did', 'removed');
