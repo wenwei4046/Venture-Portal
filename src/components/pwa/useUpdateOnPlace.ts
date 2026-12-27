@@ -36,7 +36,7 @@ export function useUpdateOnPlace(place: string | null, held: () => boolean, load
 }
 
 /**
- * The HR, Marketing and Lead apps on a phone (2026-12-26): loaded again for a new release as they move, each opens where
+ * The HR and Lead apps on a phone (2026-12-26): loaded again for a new release as they move, each opens where
  * it stood. A write that moved it (Approve, back on the list) has its answer seen first.
  *
  * `place`: what puts it back there; `null` while something is open that waits (a sheet); `undefined` while Me is — it
