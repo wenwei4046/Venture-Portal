@@ -392,6 +392,19 @@ describe('a place that is empty, for what cannot be said at the corner', () => {
     put('button', 1440 - 1090, 780, 8, 30)
     expect(corner?.empty(at)).toBe(false)
   })
+  it('something narrow in a tall card is found too', async () => {
+    await start()
+    const card = put('div', 0, 200, 400, 640, CARD)
+    const at = { left: 1084, top: 72, right: 1428, bottom: 172 }
+    expect(corner?.empty(at)).toBe(true)
+    for (const [w, right] of [[20, 23], [16, 45], [12, 200]]) {
+      const button = put('button', right, 780, w, 28, {}, card)
+      expect([w, corner?.empty(at)]).toEqual([w, false])
+      boxes = boxes.filter(b => b.el !== button)
+    }
+    write(put('b', 24, 780, 18, 16, {}, card), '7', 24, 780, 18, 16)
+    expect(corner?.empty(at)).toBe(false)
+  })
   it('never where the buddies stand', async () => {
     rows(64)
     boxes = boxes.filter(b => b.y < 700)

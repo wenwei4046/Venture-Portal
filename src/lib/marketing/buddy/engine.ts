@@ -1567,6 +1567,11 @@ export function createBuddy(host: Host) {
           slow: wide ? 2 : 1,
           ms: stay(call.words),
           then() {
+            // Nobody looked at the page: it was not told, and comes again.
+            if (document.hidden) {
+              walked.pop()
+              return part(true)
+            }
             toldOf(call.ids)
             part()
           },

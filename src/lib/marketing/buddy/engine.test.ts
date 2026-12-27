@@ -230,6 +230,19 @@ describe('when it does not come, or goes', () => {
     await wait(6000)
     expect(bubble()?.[0]).toBe('Mei · a')
   })
+  // The second look at #1381: its words were over while another tab was looked at, and it never came again.
+  it('nobody looked at the page while it spoke: that was not told, and it comes with the same again', async () => {
+    await start()
+    calls = [call('a')]
+    await news()
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    await wait(16_000)
+    expect([guest(), bubble(), told() ?? []]).toEqual([null, null, []])
+    hidden.mockRestore()
+    touch()
+    await news()
+    expect(bubble()?.[0]).toBe('Mei · a')
+  })
   it('read meanwhile, here or on another computer: it turns round', async () => {
     await start()
     calls = [call('a'), call('b')]

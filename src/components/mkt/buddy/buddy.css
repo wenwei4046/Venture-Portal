@@ -40,8 +40,11 @@ body.has-bd [data-mkt-own]::after { content: ""; display: block; height: 128px; 
 .bd-apart.show { visibility: visible; animation: bd-apart .3s cubic-bezier(.3, 1.25, .4, 1); }
 .bd-apart img { flex: none; width: 72px; height: 72px; object-fit: contain; }
 .bd-apart > div { flex: 1; min-width: 0; }
-.bd-apart small { display: block; margin-bottom: 1px; font-size: 11.5px; font-weight: 600; color: rgb(var(--bd-muted)); }
+.bd-apart small { display: block; margin: 0 18px 1px 0; font-size: 11.5px; font-weight: 600; color: rgb(var(--bd-muted)); }
 .bd-apart button { display: block; min-height: 30px; margin-top: 7px; padding: 4px 16px; border: 0; border-radius: 999px; background: rgb(var(--bd-on)); color: rgb(var(--bd-white)); font-size: 13px; font-weight: 650; cursor: pointer; }
+.bd-apart .bd-shut { position: absolute; right: 5px; top: 5px; display: grid; place-items: center; width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; background: none; color: rgb(var(--bd-muted)); }
+.bd-shut::before { content: ""; width: 10px; height: 10px; background: linear-gradient(45deg, transparent 44%, currentColor 44% 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, currentColor 44% 56%, transparent 56%); }
+.bd-shut:hover { color: rgb(var(--bd-ink)); }
 @keyframes bd-apart { from { opacity: 0; transform: translateY(8px); } }
 
 /* Asking, counting, and a quiet page for closed eyes. */
@@ -101,6 +104,6 @@ body:has([data-mkt-app]) #bd > :is(.bd-hit, .bd-dish) { clip-path: inset(-6px -6
 body:has([data-mkt-app]) .bd-toast { bottom: calc(12px + var(--mv-foot, 0px)); }
 @keyframes bd-up { from { opacity: 0; transform: translate(-50%, 14px); } }
 
-@media (pointer: coarse) { #bd .bd-ask button, .bd-menu button, .bd-apart button { min-height: 44px; } }
+@media (pointer: coarse) { #bd .bd-ask button, .bd-menu button, .bd-apart button { min-height: 44px; } .bd-apart .bd-shut { right: 0; top: 0; width: 44px; height: 44px; } .bd-apart small { margin-right: 30px; } }
 @media (prefers-reduced-motion: reduce) { #bd > :is(canvas, .bd-hit, .bd-dish) { transition: none !important; } :is(.bd-toast, .bd-apart.show) { animation: none; } .bd-menu.show, .bd-tab, .bd-tab.show, .bd-tab.show.slim:not(:hover, :focus-visible) { transition: none; } }
 @media print { #bd, .bd-tab, .bd-skin { display: none; } }

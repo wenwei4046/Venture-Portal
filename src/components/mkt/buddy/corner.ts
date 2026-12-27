@@ -153,14 +153,14 @@ export function keepCorner(host: CornerHost): Corner {
     for (let n: Node | null = part; n; n = all.nextNode()) if (said(n)) return true
     return false
   }
-  /** What is in this part of the window: something to press; else something to read or look at; else nothing. `whole`: its left edge
-   * too, wherever the last step ends, and whatever a mouse shows its hand over. */
+  /** What is in this part of the window: something to press; else something to read or look at; else nothing. `whole`: closer, for what is
+   * narrow in a tall part, its left edge too, wherever the last step ends, and whatever a mouse shows its hand over. */
   function inZone(zone: Box, whole = false): 'press' | 'words' | null {
     const [w, h] = [window.innerWidth, window.innerHeight]
     const [right, wide, from, to] = [w - zone.right, zone.right - zone.left, h - zone.bottom, h - zone.top]
     const gone = new Set<Element>()
     const across: number[] = []
-    for (let x = 10; x <= wide; x += 22) across.push(x)
+    for (let x = 10; x <= wide; x += whole ? 10 : 22) across.push(x)
     if (whole) across.push(wide - 1)
     let words = false
     // Its upper edge too.

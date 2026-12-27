@@ -17,8 +17,8 @@ import { createClient } from '@/lib/supabase/client'
  * wrote: this page changed something. read: a line or a comment was read here. */
 export type Word = 'notice' | 'chat' | 'wrote' | 'read'
 /** `of`: whose chat it is about — `lobby`, or a colleague's People record. `n`: counted from the first. `joined`: nobody said it; the
- * channel was heard from then on, and what was said before nobody knows. */
-export interface Said { word: Word; n: number; of?: string; joined?: number }
+ * channel was heard from then on, and what was said before nobody knows. `again`: it had been heard before, and was lost. */
+export interface Said { word: Word; n: number; of?: string; joined?: number; again?: boolean }
 
 /** A moment: words that come so close after one another are one round… */
 const SETTLE = 400
@@ -63,12 +63,12 @@ function settle() {
   }, Math.max(0, Math.min(SETTLE, since + MOST - Date.now())))
 }
 /** Something is new: whoever goes by it asks again, once, in a moment — out of sight, once it is looked at. */
-export function tell(word: Word, of?: string, joined?: number) {
+export function tell(word: Word, of?: string, joined?: number, again?: boolean) {
   if (!heard.length) since = Date.now()
   const same = (x: Said) => x.word === word && x.of === of
   // Said for once, it is so, whatever else is not known.
   const only = joined !== undefined && !heard.some(x => same(x) && x.joined === undefined)
-  heard = [...heard.filter(x => !same(x)), { word, n: ++count, of, ...(only ? { joined } : {}) }]
+  heard = [...heard.filter(x => !same(x)), { word, n: ++count, of, ...(only ? { joined, again } : {}) }]
   settle()
 }
 export function onWord(words: readonly Word[], hear: (said: readonly Said[]) => void): () => void {
@@ -113,9 +113,10 @@ export function useChannel(login: string | null) {
             // Heard from here on: nobody knows what was said before, since each asked last. Back after it was lost, all pages are.
             if (now && !joined) {
               const from = Date.now()
+              const again = was
               const all = () => {
-                tell('notice', undefined, from)
-                tell('chat', undefined, from)
+                tell('notice', undefined, from, again)
+                tell('chat', undefined, from, again)
               }
               clearTimeout(late)
               if (was) late = setTimeout(all, Math.random() * SPREAD)
@@ -166,9 +167,12 @@ export function asker(ask: Ask): Asker {
   /** Asked and not answered yet; and how often in a row there was no answer. */
   let owed = 0
   let missed = 0
+  /** The channel was heard from some moment on, and what was said before that was not asked for yet. */
+  let unsure = false
   const touch = () => {
     at = Date.now()
     knows = count
+    unsure = false
   }
   const ripe = (every: number, from = at) => Date.now() - from >= Math.max(every, owed ? SELDOM : Math.min(every * 2 ** missed, SELDOM))
   const due = () => ripe(MINUTE)
@@ -185,13 +189,25 @@ export function asker(ask: Ask): Asker {
   return {
     now: () => go(), due, touch,
     goOn({ on = [], live = 0, deaf = 0 }) {
-      const off = on.length ? onWord(on, said => { if (said.some(x => x.n > knows && (x.joined === undefined || x.joined - at >= JUST))) go(said) }) : undefined
+      /** How long after it asked last it may ask by itself. Not answered, it is asked for again: what the database said it said once. Heard
+       * from now on, no sooner than if it were not heard: a channel that comes and goes is as good as none. */
+      const every = () => (missed || owed ? (joined ? AGAIN : deaf || AGAIN) : unsure ? deaf || AGAIN : joined ? live * own : deaf)
+      const off = on.length ? onWord(on, said => {
+        const news = said.filter(x => x.n > knows && (x.joined === undefined || x.joined - at >= JUST))
+        if (!news.length) return
+        if (news.every(x => x.joined !== undefined)) {
+          unsure = true
+          const calm = !missed && !owed
+          // For the first time, whoever has its answer asks at once; else once it is time, by the clock.
+          if (!(calm && news.some(x => !x.again)) && !ripe(every())) return
+        }
+        go(unsure ? [] : said)
+      }) : undefined
       const back = () => { if (seen() && at && due()) go() }
       document.addEventListener('visibilitychange', back)
       const clock = on.length || live || deaf ? setInterval(() => {
-        // Not answered, it is asked for again: what the database said it said once.
-        const every = missed || owed ? (joined ? AGAIN : deaf || AGAIN) : joined ? live * own : deaf
-        if (every && seen() && ripe(every, joined ? at : Math.max(at, lost))) go()
+        const wait = every()
+        if (wait && seen() && ripe(wait, joined ? at : Math.max(at, lost))) go()
       }, TICK) : undefined
       return () => {
         off?.()

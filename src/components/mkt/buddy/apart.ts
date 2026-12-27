@@ -25,7 +25,11 @@ export function apart({ nook, empty }: Pick<Corner, 'nook' | 'empty'>, call: Cal
   go.type = 'button'
   go.textContent = open
   said.append(from, call.words, go)
-  card.append(face, said)
+  const x = document.createElement('button')
+  x.type = 'button'
+  x.className = 'bd-shut'
+  x.setAttribute('aria-label', 'Close')
+  card.append(face, said, x)
   // Measured unseen: beside its picture the words are wide, in the menu they stand under it.
   document.body.append(card)
   let at: Box | null = null
@@ -61,7 +65,7 @@ export function apart({ nook, empty }: Pick<Corner, 'nook' | 'empty'>, call: Cal
   // Nobody looked at the page: it was not read.
   const read = setTimeout(() => done(document.hidden ? 'away' : 'read'), stay(call.words))
   const on = { capture: true, passive: true, signal: over.signal }
-  card.addEventListener('click', () => done('open'), { signal: over.signal })
+  card.addEventListener('click', e => done(e.target === x ? 'read' : 'open'), { signal: over.signal })
   window.addEventListener('scroll', look, on)
   // The window changed its size: what stood at its edge does no more.
   window.addEventListener('resize', () => done('away'), on)

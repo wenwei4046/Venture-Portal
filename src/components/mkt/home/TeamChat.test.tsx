@@ -21,6 +21,7 @@ vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `
 import { DropHost } from '../frame/Drop'
 import { onWord } from '../shell/pulse'
 import TeamChat from './TeamChat'
+import { forgetUnsent } from './unsent'
 import { useTalk } from './useTalk'
 
 const id = (name: string) => sampleStaff(name) as string
@@ -44,6 +45,8 @@ const UUID = expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 beforeEach(() => {
   for (const f of [...Object.values(actions), ...Object.values(now), ...Object.values(heard), flash]) f.mockReset()
+  sessionStorage.clear()
+  forgetUnsent()
   now.readChatThread.mockResolvedValue(null)
   now.readChatListNow.mockResolvedValue(null)
   actions.readMktChat.mockResolvedValue({ ok: true })
@@ -109,6 +112,49 @@ describe('what one says', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
     expect(lines()).not.toContain('Hello')
     expect(actions.sendMktChat).toHaveBeenCalledTimes(1)
+  })
+  // The second look at #1381: it stood there only while the Home was open.
+  it('unsent, it is there when one comes back to the Home, and when the page is loaded again; sent then, it is the same message', async () => {
+    actions.sendMktChat.mockRejectedValueOnce(new Error('offline'))
+    const { unmount } = draw()
+    type('@Mei hello')
+    await later()
+    unmount()
+    const again = draw()
+    expect([lines().at(-1), screen.getByRole('button', { name: 'Send again' })]).toEqual(['@Mei hello', expect.anything()])
+    again.unmount()
+    forgetUnsent()
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Send again' }))
+    await later()
+    const [first, second] = actions.sendMktChat.mock.calls
+    expect([second, lines().filter(l => l === '@Mei hello').length, screen.queryByRole('button', { name: 'Send again' }), sessionStorage.length]).toEqual([first, 1, null, 0])
+  })
+  it('refused after one has left the Home: it is there all the same; let go of, it is gone for good', async () => {
+    let answer = (_: unknown) => {}
+    actions.sendMktChat.mockImplementationOnce(() => new Promise(r => { answer = r }))
+    const { unmount } = draw()
+    type('Hello')
+    unmount()
+    await act(async () => { answer({ ok: false, reason: 'No connection.' }) })
+    const again = draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    again.unmount()
+    forgetUnsent()
+    draw()
+    expect(lines()).not.toContain('Hello')
+  })
+  it('it had arrived after all, and the page comes with it: not unsent; and another login on this computer sees nobody else’s', async () => {
+    actions.sendMktChat.mockRejectedValue(new Error('offline'))
+    const { unmount } = draw()
+    type('Hello')
+    await later()
+    unmount()
+    const theirs = draw({ list: chatListFromRow(sampleChats('Mei')) })
+    expect(lines()).not.toContain('Hello')
+    theirs.unmount()
+    draw({ more: [said(60, 'Rachel', 'Hello', { once: ids()[0] })] })
+    expect([lines().filter(l => l === 'Hello').length, screen.queryByRole('button', { name: 'Send again' })]).toEqual([1, null])
   })
   it('its answer lost though it arrived: read in the thread it stands there once, and nothing says that it failed', async () => {
     let answer = (_: unknown) => {}

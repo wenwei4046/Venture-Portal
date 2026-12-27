@@ -7,23 +7,14 @@ import { CHAT_POLL_MS, LOBBY, threadAgain, tidyMessage, type ChatList, type Chat
 import { readChatListNow, readChatThread } from '@/lib/marketing/chat-read'
 import { MINUTE, usePulse } from '../shell/pulse'
 import { countAgain } from '../shell/useMktShell'
+import { setUnsent, useUnsent, type Sending } from './unsent'
 
 // The team chat's state (⑦-3; Marketing View v2, note 03): the team's thread and one's direct messages, read again as somebody
 // writes — the database says so to Marketing's people (shell/pulse.ts); to whoever only reads along it does not, and they ask once a
 // minute. A thread is marked read only on the person's own move — opened, pressed, written in —
 // never by itself (speed.md). What is sent stands there at once, under an id of its own; not through, it goes on standing there until it
-// is sent again or let go of — in its own chat, as what is typed belongs to the chat it was typed in. Sent again though it had arrived, it
+// is sent again or let go of, on another page and back too (unsent.ts) — in its own chat, as what is typed belongs to the chat it was typed in. Sent again though it had arrived, it
 // is the one that is there (27 Dec 2026: an answer lost on the way made two of it, and told whom it named twice).
-
-export interface Sending {
-  /** Its own id. */
-  key: string
-  to: string
-  body: string
-  names: readonly string[]
-  /** It did not go through, as far as anybody knows. */
-  held: boolean
-}
 
 export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }: {
   list: ChatList
@@ -37,7 +28,8 @@ export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }:
   const { me } = first
   const [to, setTo] = useState(openWith && first.dms.some(d => d.staff === openWith) ? openWith : LOBBY)
   const [threads, setThreads] = useState<Record<string, ChatThread>>(talk ? { [LOBBY]: threadAgain(undefined, talk) } : {})
-  const [sending, setSending] = useState<Sending[]>([])
+  const sending = useUnsent(me ?? '')
+  const setSending = useCallback((change: (l: readonly Sending[]) => readonly Sending[]) => setUnsent(me ?? '', change), [me])
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const marked = useRef<Record<string, number>>({})
   /** Those of one's own that were read in the thread. */
@@ -56,13 +48,16 @@ export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }:
     const called = !!t?.messages.some(m => m.id > was && m.names?.includes(me))
     void readMktChat(w, last.id).then(r => { if (r.ok && called) countAgain() }, () => undefined)
   }, [me, canSpeak])
+  /** There by now, whatever became of its answer. */
+  const arrived = useCallback((t: ChatThread) => {
+    for (const m of t.messages) if (m.once) came.current.add(m.once)
+    setSending(l => (l.some(x => came.current.has(x.key)) ? l.filter(x => !came.current.has(x.key)) : l))
+  }, [setSending])
   const load = useCallback(async (w: string, opened = false) => {
     const t = await readChatThread(w)
     if (!t) return false
     setThreads(all => ({ ...all, [w]: threadAgain(all[w], t) }))
-    // There by now, whatever becomes of its answer.
-    for (const m of t.messages) if (m.once) came.current.add(m.once)
-    setSending(l => (l.some(x => came.current.has(x.key)) ? l.filter(x => !came.current.has(x.key)) : l))
+    arrived(t)
     // The list of the chats says so too, without being asked for.
     const last = t.messages.at(-1)
     const news = (d: { last: ChatMessage | null; unread: boolean }) =>
@@ -70,7 +65,7 @@ export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }:
     setList(l => w === LOBBY ? { ...l, lobby: { ...l.lobby, ...news(l.lobby) } } : { ...l, dms: l.dms.map(d => (d.staff === w ? { ...d, ...news(d) } : d)) })
     if (opened) mark(w, t)
     return true
-  }, [mark, me])
+  }, [mark, me, arrived])
   const open = useCallback((w: string) => {
     setTo(w)
     void load(w, true)
@@ -95,8 +90,9 @@ export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }:
     if (begun.current) return
     begun.current = true
     touch()
+    if (talk) arrived(talk)
     if (!thread) void load(to)
-  }, [thread, load, to, touch])
+  }, [thread, load, to, touch, talk, arrived])
 
   const add = useCallback((m: ChatMessage, w = LOBBY) => {
     marked.current[w] = Math.max(marked.current[w] ?? 0, m.id)
@@ -119,7 +115,7 @@ export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }:
     if (came.current.has(one.key)) return
     flash(r.reason)
     setSending(l => l.map(x => (x.key === one.key ? { ...x, held: true } : x)))
-  }, [add])
+  }, [add, setSending])
   /** What is typed in the chat that is open, and whom it names. */
   const send = useCallback(async (names: string[] = []) => {
     const body = tidyMessage(typed)
@@ -128,7 +124,7 @@ export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }:
     await post({ key: crypto.randomUUID(), to, body, names, held: false })
   }, [to, typed, type, canSpeak, post])
   /** One that is held is let go of. */
-  const letGo = useCallback((key: string) => setSending(l => l.filter(x => x.key !== key)), [])
+  const letGo = useCallback((key: string) => setSending(l => l.filter(x => x.key !== key)), [setSending])
   const earlier = useCallback(async () => {
     const at = thread?.messages[0]
     const older = at ? await readChatThread(to, at.id) : null

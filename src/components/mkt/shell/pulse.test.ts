@@ -316,6 +316,61 @@ describe('the channel', () => {
     expect(all.rounds()).toHaveLength(1)
   })
 
+  // The second look at #1381: a channel that came and went every ten seconds made each reader ask thirty times in ten minutes.
+  const flaps = async (times: number) => {
+    for (let i = 0; i < times; i++) {
+      act(() => line.made[0].status('SUBSCRIBED'))
+      await wait(5000)
+      act(() => line.made[0].status('CHANNEL_ERROR'))
+      await wait(5000)
+    }
+  }
+  it.each([
+    ['refuses', () => Promise.resolve(false), 4],
+    ['owes its answer', () => new Promise<boolean>(() => {}), 1],
+    // As while it is not heard at all: the bell's two minutes.
+    ['answers', () => Promise.resolve(true), 5],
+  ])('it comes and goes, and the database %s: asked no oftener than it would be without', async (_, answer, most) => {
+    const it_ = goes({ on: ['notice'], live: 7 * MINUTE, deaf: 2 * MINUTE })
+    await joined()
+    it_.ask.mockReset().mockImplementation(answer)
+    act(() => it_.result.current.now())
+    act(() => line.made[0].status('CHANNEL_ERROR'))
+    it_.ask.mockClear()
+    await flaps(60)
+    expect(it_.asked()).toBeLessThanOrEqual(most)
+  })
+  it('back after a real silence, whoever asked long ago asks at once; whoever asked just now, a while later — once', async () => {
+    const pace = { on: ['notice'] as const, live: 7 * MINUTE, deaf: 2 * MINUTE }
+    const old = goes(pace), young = goes(pace)
+    await joined()
+    act(() => old.result.current.now())
+    await wait(3 * MINUTE)
+    act(() => { line.made[0].status('CHANNEL_ERROR'); young.result.current.now() })
+    old.ask.mockClear()
+    young.ask.mockClear()
+    await wait(5000)
+    act(() => line.made[0].status('SUBSCRIBED'))
+    await wait(11_000)
+    expect([old.asked(), young.asked()]).toEqual([1, 0])
+    await wait(2 * MINUTE)
+    expect([old.asked(), young.asked()]).toEqual([1, 1])
+    await wait(3 * MINUTE)
+    expect([old.asked(), young.asked()]).toEqual([1, 1])
+  })
+  it('joined while a first answer is still owed: what was said in between is asked for once it came', async () => {
+    let answer = (_: boolean) => {}
+    const it_ = goes({ on: ['notice'], live: 7 * MINUTE, deaf: 2 * MINUTE })
+    it_.ask.mockImplementationOnce(() => new Promise<boolean>(go => { answer = go })).mockResolvedValue(true)
+    act(() => it_.result.current.now())
+    await wait(5000)
+    await joined()
+    expect(it_.asked()).toBe(1)
+    answer(true)
+    await wait(2 * MINUTE + 5000)
+    expect(it_.asked()).toBe(2)
+  })
+
   it('lost, the clock begins there: a page long open does not ask in the very second everybody lost it', async () => {
     const it_ = goes({ deaf: 20_000 })
     act(() => it_.result.current.now())

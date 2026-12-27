@@ -67,6 +67,11 @@ describe('a colleague’s words on an empty place', () => {
     card()?.click()
     expect(end.mock.calls).toEqual([['open'], ['open']])
   })
+  it('its × puts it away: it was read, and leads nowhere', () => {
+    show()
+    card()?.querySelector<HTMLButtonElement>('[aria-label="Close"]')?.click()
+    expect([card(), end.mock.calls]).toEqual([null, [['read']]])
+  })
   it('something comes to lie under it: gone, as the page scrolls at once, else within the second', () => {
     show()
     window.dispatchEvent(new Event('scroll'))
