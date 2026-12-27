@@ -4,13 +4,13 @@
 import { id, MAKER, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
 
 const MIG = '20261227234000_marketing_bills_and_their_tasks.sql'
-const m = await marketingDb({ until: '20261227224500' })
+const m = await marketingDb({ before: MIG })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 const codeOf = async (sql, params) => { try { await q(sql, params); return null } catch (e) { return e.code } }
 
-// ── It starts from production's bodies (md5(prosrc) without \r, read 2026-12-27) ────────────────────────────────────
+// ── It starts from production's bodies (md5(prosrc) without \r, read 2026-12-28) ────────────────────────────────────
 const PRODUCTION = {
-  'mkt_bill_book()': '27f95b208f6aaecf5e2adfb00a29fd0f',
+  'mkt_bill_book()': '6263bcf3d0e19fa2c200b59251a74cf2',
   'mkt_sold_again(uuid,uuid,integer,date)': 'bd0d84ec3416a308ea5ee8bf79efd34a', 'mkt_sold_task(uuid,uuid)': '0c6a37714654056ae3d2f245f7ab493f', 'mkt_task_pack(jsonb)': '9f435589ddb868d03655a27b3b516b37',
 }
 /** The table hears these: they stay as they are. */
