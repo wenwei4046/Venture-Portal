@@ -1,0 +1,84 @@
+/* What Marketing sold (Marketing View v2, 2026-12-27 — not drawn in the handoff). It stands on Billing's page (../billing/billing.module.css): the
+   same companies, the same month at the left, the same groups; a line here says whose it is, and where its money stands, in words. */
+
+/* ── Which month, which product: in the bar; under it where the bar has no room ── */
+.inBar, .inBarToo { display: contents; }
+.under { display: none; }
+.pick {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 220px; height: var(--mv-c); padding: 0 10px; border-radius: var(--mv-in); font-weight: 550; white-space: nowrap;
+  transition: background-color .15s;
+}
+.pick:hover { background: rgb(var(--mv-black) / .06); }
+.pick > span { overflow: hidden; text-overflow: ellipsis; }
+.pick > svg { width: 16px; height: 16px; color: rgb(var(--mv-grey)); }
+.pick > svg:last-child { width: 12px; height: 12px; }
+
+/* ── A line: what, whose, how much ── */
+.rows { list-style: none; }
+.row {
+  position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) 78px 128px 36px; align-items: center; column-gap: 14px; min-height: 66px; padding: 0 8px 0 10px; border-radius: 18px;
+  transition: background-color .15s;
+}
+.row:has(> .again) { grid-template-columns: 44px minmax(0, 1fr) 78px 72px 92px; }
+.row:hover, .row[data-on] { background: rgb(var(--mv-black) / .035); }
+.row + .row::before { content: ''; position: absolute; left: 68px; right: 12px; top: 0; height: 1px; background: rgb(var(--mv-black) / .08); transition: opacity .15s; }
+.row:is(:hover, [data-on])::before, .row:is(:hover, [data-on]) + .row::before { opacity: 0; }
+.what { min-width: 0; }
+.what > :is(a, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.what > a { position: static; isolation: auto; font-size: 15px; line-height: 21px; font-weight: 550; letter-spacing: -.012em; }
+.what > small { display: flex; font-size: 13px; line-height: 18px; color: rgb(var(--mv-grey)); }
+/* What for gives way to its months. */
+.what > small > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.what > small > time { flex: none; white-space: pre; }
+/* Nobody has answered: what stands here is this page's alone. */
+.what > .unsaved { font-weight: 550; color: var(--mv-wait); }
+/* The whole of it is the way to its bill; what is pressed on it lies above. */
+.what > a::after { content: ''; position: absolute; z-index: 1; inset: 0; border-radius: 18px; }
+.what > a:focus-visible { outline: 0; }
+.what > a:focus-visible::after { outline: 2px solid rgb(var(--mv-ink)); outline-offset: -2px; }
+.dots, .again.again { position: relative; z-index: 2; }
+.dots { color: rgb(var(--mv-grey)); }
+.dots:hover { color: rgb(var(--mv-ink)); }
+.again.again { height: 34px; padding: 0 12px; border-radius: 17px; }
+.co { width: 70px; height: 24px; }
+.money { display: grid; justify-items: end; min-width: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.money > b { font-size: var(--mv-l); line-height: 22px; font-weight: 600; letter-spacing: -.018em; }
+.row:has(> .again) .money > b { font-size: 15px; line-height: 21px; color: rgb(var(--mv-grey)); }
+.stand { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; line-height: 18px; color: rgb(var(--mv-grey)); }
+.stand > svg { width: 14px; height: 14px; }
+.stand > i { width: 7px; height: 7px; border-radius: 50%; background: var(--mv-open); }
+.stand[data-is='open'] { color: var(--mv-wait); }
+.stand[data-is='sub'] { color: var(--mv-sub); }
+.stand[data-is='sent'] { color: var(--mv-run); }
+
+@container mv (max-width: 1080px) {
+  .inBarToo { display: none; }
+  .under { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  /* The switch stands in the bar still. */
+  .under > :first-child { display: none; }
+  .under > .pick { order: 1; margin-left: auto; }
+  .nav.nav > div { display: flex; margin: 0; }
+}
+@container mv (max-width: 860px) {
+  .inBar { display: none; }
+  .under > :first-child { display: flex; }
+}
+/* A card each. */
+@container mv (max-width: 640px) {
+  .under { flex-wrap: wrap; }
+  .under > .pick { order: 0; min-width: 0; flex: 0 1 auto; }
+  .under > .nav { order: 1; flex: 1 0 100%; }
+  .nav.nav > div { justify-content: center; }
+  .card.card { padding: 0; background: none; }
+  .rows { display: grid; gap: 8px; }
+  .row, .row:has(> .again) { display: flex; flex-wrap: wrap; gap: 10px 12px; min-height: 0; padding: 12px; border-radius: 22px; background: rgb(var(--mv-sheet)); }
+  .row:hover { background: rgb(var(--mv-sheet)); }
+  .row + .row::before { display: none; }
+  .what > a::after { border-radius: 22px; }
+  .what { flex: 1 0 calc(100% - 112px); width: 0; }
+  .row:has(> .again) .what { flex-basis: calc(100% - 56px); }
+  .co, .money, .again.again { order: 1; }
+  .money { display: flex; flex: 1; flex-direction: row-reverse; align-items: center; gap: 10px; }
+  .row:has(> .again) .money { gap: 4px; justify-content: flex-end; flex-direction: row; }
+  .again.again { height: 44px; padding: 0 16px; border-radius: 22px; }
+}

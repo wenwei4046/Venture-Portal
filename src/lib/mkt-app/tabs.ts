@@ -43,20 +43,21 @@ export function appTabAt(href: string | null): AppTab | null {
   return appTabOf(path, new URLSearchParams(q))
 }
 
-/** What a page keeps in its address of what is open on it: a step of its own, as the page goes there itself. */
+/** What a page keeps in its address of what is open on it: a step of its own, as the page goes there itself. `tab=sold`: that one alone — Product's price
+ * list and quotations stand at `tab` too, and are pages of their own. */
 const OPEN_ON: Readonly<Record<string, readonly string[]>> = {
   '/claims': ['open', 'write'], '/marketing/tracking': ['who', 'show', 'only', 'side'], '/marketing/library': ['folder', 'co', 'bin'], '/marketing/product': ['brand', 'model'],
-  '/marketing/performance/products': ['brand', 'tab'], '/marketing/performance/ads': ['outlet'], '/marketing/workflows': ['w'], '/marketing/products': ['p'], '/marketing/minutes': ['t'], '/marketing/billing': ['co'],
+  '/marketing/performance/products': ['brand', 'tab'], '/marketing/performance/ads': ['outlet'], '/marketing/workflows': ['w'], '/marketing/products': ['p', 'tab=sold', 'm', 'co', 'of'], '/marketing/minutes': ['t'], '/marketing/billing': ['co'],
 }
 /** What lies under a page the app was opened on, by a notice or a link: Tasks, as under every tab, and the page itself without what is open on it. */
 export function underOf(href: string): WayUnder[] {
   const [path, q = ''] = href.split('#')[0].split('?')
   const was = new URLSearchParams(q)
   if (appTabOf(path, was) === 'tasks') return []
-  const open = (OPEN_ON[path] ?? []).filter(k => was.has(k))
+  const open = (OPEN_ON[path] ?? []).map(k => k.split('=')).filter(([k, only]) => (only ? was.get(k) === only : was.has(k)))
   const under: WayUnder[] = [{ href: '/marketing', same: false }]
   if (!open.length) return under
-  open.forEach(k => was.delete(k))
+  open.forEach(([k]) => was.delete(k))
   return [...under, { href: was.size ? `${path}?${was}` : path, same: true }]
 }
 
