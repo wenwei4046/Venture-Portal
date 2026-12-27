@@ -9,18 +9,18 @@
 --      mkt_task_bill is what a task's page asks, mkt_sold_tasks what a line asks: each its own company's alone. A recurring task is tied whole, by its series.
 --   3. …OF ONE COMPANY, ON EVERY WAY THERE IS ("从 Billing 开 task 可以换公司，要锁住"): mkt_projects (sold_id, subsidiary_id) → mkt_sold (id, subsidiary_id).
 --   4. THE TASKS OF A PRODUCT ARE CALLED IN FEW WORDS ("开出来的 task 名太长"): mkt_task_pack says what the line is for, and which one of how many each is.
---   5. A LINE SOLD AGAIN IS NOT SET GOING AS WELL. "Until stopped" picked on the old one from a page read before, or Undo of its cancel, and both were billed: mkt_sold_save, mkt_sold_restore
---      and mkt_sold_again refuse it by one rule (mkt_sold_once, PT409), and say which is the newer one (DETAIL: its id). A line knows since when it is stopped (mkt_sold.stopped_at): the same put
---      on the bill after that is this one sold again; one that was there before stood beside it, and holds nothing back.
+--   5. A LINE SOLD AGAIN IS NOT SET GOING AS WELL. "Until stopped" picked on the old one from a page read before, Undo of its cancel, or Undo of the newer one's once the old one was going
+--      again, and both were billed. Two lines that are the same thing sold may stand side by side where somebody put them there so; one that was put on the bill in the PLACE of another that
+--      had ended, or was taken off, never does: the newer one keeps whose place it took (mkt_sold.instead, written as it is put on the bill), and the table itself (the trigger mkt_sold_twice)
+--      refuses whatever would have the two in one month — whichever of them it is done to, in whichever order. PT409, DETAIL: the other one's id, for the page to lead to.
 --
 -- Each function that was there starts from PRODUCTION's body (read 2026-12-27, md5(prosrc) without its CRs):
---   mkt_bill_book     27f95b20  1 and 5, two statements swapped
---   mkt_sold_save     a161f358  5, two swapped
---   mkt_sold_again    20261227224500's, as it was applied   5, one swapped
---   mkt_sold_restore  b675a09a  5
+--   mkt_bill_book     27f95b20  1 and 5, three statements swapped
+--   mkt_sold_again    bd0d84ec  5, two swapped
 --   mkt_sold_task     0c6a3771  2
 --   mkt_task_pack     9f435589  4
--- New: mkt_task_bill, mkt_sold_tasks — Marketing · Manage; mkt_sold_end, mkt_sold_same, mkt_sold_once, nobody's but these functions'; the trigger mkt_sold_stopped. No right given to
+-- mkt_sold_save, mkt_sold_restore and mkt_sold_cut stay as they are: the trigger hears them all.
+-- New: mkt_task_bill, mkt_sold_tasks — Marketing · Manage; mkt_sold_end, mkt_sold_turn, nobody's but these functions'; the triggers mkt_sold_instead and mkt_sold_twice. No right given to
 -- anybody new.
 -- The app that runs until then asks what it asked, and is answered as it was. Safe to run twice. PGlite: tests/member-sql/validate-marketing-bill-ties.mjs.
 
@@ -61,6 +61,13 @@ $q$'lines', coalesce((SELECT jsonb_agg(l.line ORDER BY l.created_at, l.id) FROM 
                          JOIN public.mkt_subsidiaries x ON x.company_id = i.company_id
                         WHERE i.billing_mode::text = 'marketing_project' AND i.status::text <> 'voided' AND i.period_month BETWEEN v_from AND v_to
                           AND NOT EXISTS (SELECT 1 FROM public.mkt_bills b WHERE b.invoice_id = i.id)), '[]'::jsonb)));$q$);
+
+-- …and the book reaches back to the first of them, as to the first month sold: a month Finance billed is there to be turned to, whether or not Marketing sold anything in it.
+SELECT pg_temp.swap_check('public.mkt_bill_book()',
+$q$(SELECT min(m.month) FROM public.mkt_bill_due(v_old, v_now) m)));$q$,
+$q$(SELECT min(m.month) FROM public.mkt_bill_due(v_old, v_now) m),
+                                  (SELECT min(i.period_month) FROM public.invoices i JOIN public.mkt_subsidiaries x ON x.company_id = i.company_id
+                                    WHERE i.billing_mode::text = 'marketing_project' AND i.status::text <> 'voided')));$q$);
 
 -- ── 2, 3. A task and the line it is for ─────────────────────────────────────────────────────────────────────────────
 
@@ -181,7 +188,7 @@ $fn$;
 -- ── 4. What a product's tasks are called ────────────────────────────────────────────────────────────────────────────
 
 -- As it was (20261227100000), and beside `jobs`: `note`, what the line is for, and `parts`, each task's workflow, which one of them it is and how many are in the product — so that
--- the second reel, started after the first, is still the second. Their names are the page's (new-task.ts): "Reels video 2, Dealers".
+-- the second reel, started after the first, is still the second. One started in the place of another that was called off, or is done, comes after all there ever were: no two have one name. Their names are the page's (new-task.ts): "Reels video 2, Dealers".
 CREATE OR REPLACE FUNCTION public.mkt_task_pack(p_links jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -210,7 +217,7 @@ BEGIN
     SELECT p.id, public.mkt_product_in_effect(p.id) INTO v_id, v_ver FROM public.mkt_products p WHERE p.id::text = v_prod;
     SELECT v.name, v.kind INTO v_name, v_kind FROM public.mkt_product_versions v WHERE v.product_id = v_id AND v.version = v_ver;
   END IF;
-  SELECT jsonb_agg(j.flow ORDER BY j.g, j.i, j.k), jsonb_agg(jsonb_build_object('flow', j.flow, 'n', j.nth, 'of', j.many) ORDER BY j.g, j.i, j.k) INTO v_jobs, v_parts
+  SELECT jsonb_agg(j.flow ORDER BY j.g, j.i, j.k), jsonb_agg(jsonb_build_object('flow', j.flow, 'n', j.nth + coalesce(c.ever - c.n, 0), 'of', j.many) ORDER BY j.g, j.i, j.k) INTO v_jobs, v_parts
     FROM (SELECT w.id AS flow, g.o AS g, i.o AS i, k.n AS k, row_number() OVER (PARTITION BY w.id ORDER BY g.o, i.o, k.n) AS nth, count(*) OVER (PARTITION BY w.id) AS many
             FROM public.mkt_product_versions pv
             CROSS JOIN LATERAL jsonb_array_elements(pv.groups) WITH ORDINALITY AS g(v, o)
@@ -218,9 +225,9 @@ BEGIN
             JOIN public.mkt_workflows w ON w.id::text = i.it ->> 'workflow' AND w.version > 0
             CROSS JOIN LATERAL generate_series(1, (i.it ->> 'qty')::integer) AS k(n)
            WHERE pv.product_id = v_id AND pv.version = v_ver) j
-    LEFT JOIN (SELECT t.workflow_id AS flow, count(*) AS n FROM public.mkt_projects t
-                WHERE t.sold_id = v_line AND t.deleted_at IS NULL AND t.status <> 'cancelled' AND NOT (v_kind = 'recurring' AND t.status = 'done')
-                GROUP BY t.workflow_id) c ON c.flow = j.flow
+    LEFT JOIN (SELECT t.workflow_id AS flow, count(*) AS ever,
+                      count(*) FILTER (WHERE t.deleted_at IS NULL AND t.status <> 'cancelled' AND NOT (v_kind = 'recurring' AND t.status = 'done')) AS n
+                 FROM public.mkt_projects t WHERE t.sold_id = v_line GROUP BY t.workflow_id) c ON c.flow = j.flow
    WHERE j.nth > coalesce(c.n, 0);
   RETURN CASE WHEN v_jobs IS NOT NULL
               THEN jsonb_build_object('name', v_name, 'note', coalesce(v_note, ''), 'every', CASE WHEN v_kind = 'recurring' THEN 'month' ELSE '' END, 'jobs', v_jobs, 'parts', v_parts) END;
@@ -229,63 +236,85 @@ $fn$;
 
 -- ── 5. Sold again, and the old one with it ──────────────────────────────────────────────────────────────────────────
 
--- The same as p_d — its company, its product, its words, every month or once as it is — on the bill once more: begun after p_after, by p_to (none: ever), and put there since p_since.
-CREATE OR REPLACE FUNCTION public.mkt_sold_same(p_d public.mkt_sold, p_after date, p_to date, p_since timestamptz)
-RETURNS uuid
-LANGUAGE plpgsql STABLE SECURITY DEFINER
-SET search_path = public
-AS $fn$
-BEGIN
-  RETURN (SELECT x.id FROM public.mkt_sold x
-           WHERE x.subsidiary_id = p_d.subsidiary_id AND x.product_id = p_d.product_id AND x.kind = p_d.kind AND lower(x.note) = lower(p_d.note)
-             AND x.id <> p_d.id AND x.deleted_at IS NULL AND x.first_month > p_after AND x.first_month <= coalesce(p_to, 'infinity') AND x.created_at >= coalesce(p_since, '-infinity')
-           ORDER BY x.first_month, x.created_at, x.id LIMIT 1);
-END
-$fn$;
-
--- …refused: both would be billed. DETAIL: the newer one, for the page to lead to.
-CREATE OR REPLACE FUNCTION public.mkt_sold_once(p_d public.mkt_sold, p_after date, p_to date, p_since timestamptz)
-RETURNS void
-LANGUAGE plpgsql STABLE SECURITY DEFINER
-SET search_path = public
-AS $fn$
-DECLARE
-  v_id uuid := public.mkt_sold_same(p_d, p_after, p_to, p_since);
-BEGIN
-  IF v_id IS NOT NULL THEN
-    RAISE EXCEPTION '% was sold again already, from %.', p_d.name, to_char((SELECT x.first_month FROM public.mkt_sold x WHERE x.id = v_id), 'Mon YYYY') USING ERRCODE = 'PT409', DETAIL = v_id::text;
-  END IF;
-END
-$fn$;
-
-ALTER TABLE public.mkt_sold ADD COLUMN IF NOT EXISTS stopped_at timestamptz;
-COMMENT ON COLUMN public.mkt_sold.stopped_at IS 'Since when it has its last month (2026-12-27): the same put on the bill after that is this one sold again; before, it stood beside it.';
+-- Whose place a line took as it was put on the bill: the same product sold to the same company, stopped before this one begins, or taken off so lately that it may still be put back. What is
+-- merely beside it — going on, or ending later — is not among them. mkt_sold_again adds the line it was sold again from, stopped or simply over, and whatever stands with that one.
+ALTER TABLE public.mkt_sold ADD COLUMN IF NOT EXISTS instead uuid[];
+COMMENT ON COLUMN public.mkt_sold.instead IS 'The lines in whose place this one was put on the bill (2026-12-27): the same thing sold, it is never billed in one month with any of them (mkt_sold_twice).';
 SELECT public.audit_register('mkt_sold', 'Marketing lines sold', 'Billing', '{billing,treasury}', 'all', p_keys => '{id}', p_labels => '{name}',
-  p_ignore => '{rev,updated_at,updated_by,stopped_at}', p_diff => true);
+  p_ignore => '{rev,updated_at,updated_by,instead}', p_diff => true);
+-- Those that are there by now: nobody wrote down when they were stopped, so whatever begins after one that was is in its place.
+UPDATE public.mkt_sold x
+   SET instead = ARRAY(SELECT d.id FROM public.mkt_sold d
+                        WHERE d.subsidiary_id = x.subsidiary_id AND d.product_id = x.product_id AND d.id <> x.id AND d.last_month IS NOT NULL AND public.mkt_sold_end(d) < x.first_month
+                        ORDER BY d.id)
+ WHERE x.instead IS NULL;
+ALTER TABLE public.mkt_sold ALTER COLUMN instead SET DEFAULT '{}';
+ALTER TABLE public.mkt_sold ALTER COLUMN instead SET NOT NULL;
 
--- Stopped, or stopped elsewhere: since now — but one that was sold again keeps the day it was, whatever is done with its months after that.
-CREATE OR REPLACE FUNCTION public.mkt_sold_stopped()
+-- One after another, whatever is done to a product sold to a company: two managers at once each see what the other did.
+CREATE OR REPLACE FUNCTION public.mkt_sold_turn(p_sub uuid, p_product uuid)
+RETURNS void
+LANGUAGE plpgsql VOLATILE
+SET search_path = public
+AS $fn$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('mkt_sold ' || p_sub || ' ' || p_product, 0));
+END
+$fn$;
+
+CREATE OR REPLACE FUNCTION public.mkt_sold_instead()
 RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
 AS $fn$
 BEGIN
-  IF NEW.last_month IS NULL THEN
-    NEW.stopped_at := NULL;
-  ELSIF NEW.last_month IS DISTINCT FROM OLD.last_month AND public.mkt_sold_same(OLD, public.mkt_sold_end(OLD), NULL, OLD.stopped_at) IS NULL THEN
-    NEW.stopped_at := now();
+  PERFORM public.mkt_sold_turn(NEW.subsidiary_id, NEW.product_id);
+  NEW.instead := ARRAY(SELECT d.id FROM public.mkt_sold d
+                        WHERE d.subsidiary_id = NEW.subsidiary_id AND d.product_id = NEW.product_id
+                          AND (d.deleted_at > now() - interval '1 hour' OR (d.deleted_at IS NULL AND d.last_month IS NOT NULL AND public.mkt_sold_end(d) < NEW.first_month))
+                        ORDER BY d.id);
+  RETURN NEW;
+END
+$fn$;
+CREATE OR REPLACE TRIGGER mkt_sold_instead BEFORE INSERT ON public.mkt_sold FOR EACH ROW EXECUTE FUNCTION public.mkt_sold_instead();
+
+-- The rule. A line that is billed in more months than it was — going on again, for longer, put back — or that is the same thing as another by now, by its words or how often it is sold: not where one
+-- of the two took the other's place and both would fall in a month. What two lines have in one month already is not asked about: anything else of them is changed as before.
+CREATE OR REPLACE FUNCTION public.mkt_sold_twice()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_was  date := CASE WHEN OLD.deleted_at IS NOT NULL OR OLD.kind <> NEW.kind OR lower(OLD.note) <> lower(NEW.note) THEN '-infinity' ELSE coalesce(public.mkt_sold_end(OLD), 'infinity') END;
+  v_end  date := coalesce(public.mkt_sold_end(NEW), 'infinity');
+  v_from date := greatest(NEW.first_month, CASE WHEN isfinite(v_was) THEN (v_was + interval '1 month')::date ELSE v_was END);
+  v_x    public.mkt_sold;
+BEGIN
+  IF NEW.deleted_at IS NOT NULL OR v_end <= v_was THEN
+    RETURN NEW;
+  END IF;
+  PERFORM public.mkt_sold_turn(NEW.subsidiary_id, NEW.product_id);
+  SELECT * INTO v_x FROM public.mkt_sold x
+   WHERE x.subsidiary_id = NEW.subsidiary_id AND x.product_id = NEW.product_id AND x.kind = NEW.kind AND lower(x.note) = lower(NEW.note) AND x.id <> NEW.id AND x.deleted_at IS NULL
+     AND (NEW.id = ANY (x.instead) OR x.id = ANY (NEW.instead))
+     AND x.first_month <= v_end AND coalesce(public.mkt_sold_end(x), 'infinity') >= v_from
+   ORDER BY x.first_month, x.created_at, x.id LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION '% % already, from %.', NEW.name, CASE WHEN NEW.id = ANY (v_x.instead) THEN 'was sold again' ELSE 'goes on again' END, to_char(greatest(v_x.first_month, v_from), 'Mon YYYY')
+      USING ERRCODE = 'PT409', DETAIL = v_x.id::text;
   END IF;
   RETURN NEW;
 END
 $fn$;
-CREATE OR REPLACE TRIGGER mkt_sold_stopped BEFORE UPDATE ON public.mkt_sold FOR EACH ROW EXECUTE FUNCTION public.mkt_sold_stopped();
+CREATE OR REPLACE TRIGGER mkt_sold_twice BEFORE UPDATE ON public.mkt_sold FOR EACH ROW EXECUTE FUNCTION public.mkt_sold_twice();
 
--- The page reckons by the same rule what stands under Stopped, and what may be sold again (bill-book.ts).
+-- The page reckons by the same what stands under Stopped, and what may be sold again (soldSince, bill-book.ts).
 SELECT pg_temp.swap_check('public.mkt_bill_book()',
 $q$'first', d.first_month, 'last', d.last_month, 'over', d.over_months, 'rev', d.rev,$q$,
-$q$'first', d.first_month, 'last', d.last_month, 'over', d.over_months, 'rev', d.rev,
-               'made', extract(epoch FROM d.created_at) * 1000, 'stopped', extract(epoch FROM d.stopped_at) * 1000,$q$);
+$q$'first', d.first_month, 'last', d.last_month, 'over', d.over_months, 'rev', d.rev, 'instead', to_jsonb(d.instead),$q$);
 
+-- Sold again already: the same, begun after this one ended — in its place, where it was stopped: one that stood beside it by then is another.
 SELECT pg_temp.swap_check('public.mkt_sold_again(uuid,uuid,integer,date)',
 $q$SELECT min(x.first_month) INTO v_since FROM public.mkt_sold x
    WHERE x.subsidiary_id = v_d.subsidiary_id AND x.product_id = v_d.product_id AND x.kind = v_d.kind AND lower(x.note) = lower(v_d.note)
@@ -293,65 +322,41 @@ $q$SELECT min(x.first_month) INTO v_since FROM public.mkt_sold x
   IF v_since IS NOT NULL THEN
     RAISE EXCEPTION '% was sold again already, from %.', v_d.name, to_char(v_since, 'Mon YYYY') USING ERRCODE = 'PT409';
   END IF;$q$,
-$q$PERFORM public.mkt_sold_once(v_d, v_end, NULL, v_d.stopped_at);$q$);
-
-SELECT pg_temp.swap_check('public.mkt_sold_save(uuid,integer,jsonb)',
-$q$v_billed date := (SELECT max(b.month) FROM public.mkt_bills b WHERE b.sold_id = p_id AND b.status = 'confirmed');$q$,
-$q$v_billed date := (SELECT max(b.month) FROM public.mkt_bills b WHERE b.sold_id = p_id AND b.status = 'confirmed');
-  v_end    date := public.mkt_sold_end(v_d);
-  v_cut    boolean := v_d.last_month IS NOT NULL;$q$);
-SELECT pg_temp.swap_check('public.mkt_sold_save(uuid,integer,jsonb)',
-$q$UPDATE public.mkt_sold
-     SET note = v_d.note, kind = v_d.kind,$q$,
-$q$-- Going on again, or for longer, where the same was sold again once this one had ended (2026-12-27): in those months both would be billed. A one-time line that was not stopped is the
-  -- same money over more months: nothing more is billed of it.
-  IF v_end < coalesce(public.mkt_sold_end(v_d), 'infinity') AND (v_cut OR v_d.kind = 'recurring') THEN
-    PERFORM public.mkt_sold_once(v_d, v_end, public.mkt_sold_end(v_d), v_d.stopped_at);
-  END IF;
-  UPDATE public.mkt_sold
-     SET note = v_d.note, kind = v_d.kind,$q$);
-
--- A line taken off put back, within the hour — not where the same was put on the bill since: that one stands in its place.
-CREATE OR REPLACE FUNCTION public.mkt_sold_restore(p_id uuid)
-RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = public
-AS $fn$
-DECLARE
-  v_d public.mkt_sold;
-BEGIN
-  PERFORM public.mkt_need(ARRAY['marketing.manage'], 'Billing is the manager''s.');
-  SELECT * INTO v_d FROM public.mkt_sold WHERE id = p_id AND deleted_at > now() - interval '1 hour' FOR UPDATE;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'It can no longer be put back.' USING ERRCODE = 'P0002';
-  END IF;
-  PERFORM public.mkt_sold_once(v_d, '-infinity', NULL, v_d.deleted_at);
-  UPDATE public.mkt_sold SET deleted_at = NULL, deleted_by = NULL, rev = rev + 1, updated_by = auth.uid(), updated_at = now() WHERE id = p_id
-  RETURNING * INTO v_d;
-  RETURN jsonb_build_object('id', p_id, 'rev', v_d.rev);
-END
-$fn$;
+$q$PERFORM public.mkt_sold_turn(v_d.subsidiary_id, v_d.product_id);
+  SELECT * INTO v_new FROM public.mkt_sold x
+   WHERE x.subsidiary_id = v_d.subsidiary_id AND x.product_id = v_d.product_id AND x.kind = v_d.kind AND lower(x.note) = lower(v_d.note)
+     AND x.first_month > v_end AND x.deleted_at IS NULL AND (v_d.last_month IS NULL OR v_d.id = ANY (x.instead))
+   ORDER BY x.first_month, x.created_at, x.id LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION '% was sold again already, from %.', v_d.name, to_char(v_new.first_month, 'Mon YYYY') USING ERRCODE = 'PT409', DETAIL = v_new.id::text;
+  END IF;$q$);
+-- …and it is in the place of that one, whichever way it ended, of whatever that one replaced, and of whatever replaced it before.
+SELECT pg_temp.swap_check('public.mkt_sold_again(uuid,uuid,integer,date)',
+$q$v_r := public.mkt_sold_add(p_id, v_d.subsidiary_id, v_d.product_id, v_month);$q$,
+$q$v_r := public.mkt_sold_add(p_id, v_d.subsidiary_id, v_d.product_id, v_month);
+  UPDATE public.mkt_sold n
+     SET instead = ARRAY(SELECT DISTINCT i FROM (SELECT unnest(n.instead || v_d.instead || v_d.id) UNION ALL
+                                                 SELECT x.id FROM public.mkt_sold x WHERE v_d.id = ANY (x.instead) AND x.id <> n.id) t(i) ORDER BY i)
+   WHERE n.id = p_id;$q$);
 
 -- ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 REVOKE ALL ON FUNCTION public.mkt_sold_end(public.mkt_sold) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.mkt_sold_same(public.mkt_sold, date, date, timestamptz) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.mkt_sold_once(public.mkt_sold, date, date, timestamptz) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.mkt_sold_stopped() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.mkt_sold_turn(uuid, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.mkt_sold_instead() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.mkt_sold_twice() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_task_pack(jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_sold_end(public.mkt_sold) TO service_role;
-GRANT EXECUTE ON FUNCTION public.mkt_sold_same(public.mkt_sold, date, date, timestamptz) TO service_role;
-GRANT EXECUTE ON FUNCTION public.mkt_sold_once(public.mkt_sold, date, date, timestamptz) TO service_role;
-GRANT EXECUTE ON FUNCTION public.mkt_sold_stopped() TO service_role;
+GRANT EXECUTE ON FUNCTION public.mkt_sold_turn(uuid, uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.mkt_sold_instead() TO service_role;
+GRANT EXECUTE ON FUNCTION public.mkt_sold_twice() TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_task_pack(jsonb) TO service_role;
 
 REVOKE ALL ON FUNCTION public.mkt_task_bill(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_sold_tasks(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_sold_task(uuid, uuid) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.mkt_sold_restore(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mkt_task_bill(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_sold_tasks(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_sold_task(uuid, uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.mkt_sold_restore(uuid) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
 

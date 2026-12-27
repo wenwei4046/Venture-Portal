@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { revalidatePath } from 'next/cache'
 import { requireActionOn } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { bookFromRow, type Book, type BookLine, type LinePatch } from './bill-book'
+import { alreadySays, bookFromRow, ownOn, type Book, type BookLine, type LinePatch } from './bill-book'
 import { heard } from './heard'
 
 /**
@@ -16,7 +16,7 @@ import { heard } from './heard'
  */
 export type BillAnswer =
   | { ok: true; read: number; lines: BookLine[]; gone: string[]; bills: { id: string; line: string }[]; was: string | null; did: 'removed' | 'stopped' | null; back: string[] }
-  | { ok: false; reason: string; book?: Book; /** The line it was sold again as: that one is billed now. */ newer?: string }
+  | { ok: false; reason: string; book?: Book; /** The line it was sold again as: that one is billed now. */ newer?: string; /** Nothing was submitted: Finance billed for the month themselves, and nobody has been told. */ asks?: true }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
@@ -152,12 +152,20 @@ export async function linkMktBill(task: string, line: string | null): Promise<{ 
 }
 
 /** Submit bill: these lines' month handed to Finance, each at the amount that stood on the page — another by now, and none is. `bill`: the id the
- * page gives each one's bill, so that it knows its own from somebody else's; the answer's `bills` are those this call made. */
-export async function submitMktBills(month: string, lines: readonly { id: string; amount: number; bill: string }[]): Promise<BillAnswer> {
+ * page gives each one's bill, so that it knows its own from somebody else's; the answer's `bills` are those this call made. `known`: the invoices Finance made
+ * themselves that whoever presses was told of. Another by now, for one of these companies and that month, and nothing is submitted yet: that is said, and it
+ * goes once it is pressed knowing it (2026-12-27 — the user: "Submit 前提醒"). It is never refused for them. */
+export async function submitMktBills(month: string, lines: readonly { id: string; amount: number; bill: string }[], known: readonly string[] = []): Promise<BillAnswer> {
   await requireActionOn(['/marketing/billing', '/marketing/products'], 'marketing', 'manage')
   const list = Array.isArray(lines) ? lines.filter(l => isId(l?.id) && isId(l.bill) && Number.isFinite(l.amount)) : []
   if (!isMonth(month) || !list.length || list.length !== lines.length) return { ok: false, reason: 'Pick what to submit.' }
   const db = await client()
+  const now = await book(db)
+  if (!now) throw new Error('No answer: what Finance billed could not be read')
+  const whose = new Set(now.lines.filter(l => list.some(x => x.id === l.id)).map(l => l.co))
+  const own = ownOn(now.own, month).filter(o => whose.has(o.co))
+  const told = now.cos.filter(c => own.some(o => o.co === c.id && !known.includes(o.id)))
+  if (told.length) return { ok: false, reason: `${told.map(c => alreadySays(c, own.filter(o => o.co === c.id), month)).join('. ')}. Nothing was submitted.`, book: now, asks: true }
   const bills: { id: string; line: string }[] = []
   for (let i = 0; i < list.length; i += MANY) {
     const part = list.slice(i, i + MANY)

@@ -1324,10 +1324,11 @@ const MANAGER: readonly PortalTool[] = [
           company: co.name, total: totalOf(mine), lines: mine.map(says),
         })),
         ...said({ earlier_months_to_submit: openBefore(book.lines, book, a.month, sub?.id) }),
+        ...(a.month < book.from ? { note: `Billing goes back to ${book.from}: nothing of an earlier month is kept there.` } : {}),
         // As the page: shown, and counted nowhere.
         ...(own.length ? { invoices_by_finance: {
           total: ownTotal(own), invoices: own.map(o => ({ invoice: o.no, company: book.cos.find(c => c.id === o.co)?.name ?? '', amount: o.total, state: OWN_IS[o.is] })),
-          note: 'Made by Finance by hand, on no line above and in none of its totals: the same work may be in both.',
+          note: 'Made by Finance by hand, on no line above and in none of its totals: the same work may be in both. Those to anybody who is no company of Marketing\'s are on Finance\'s Invoices alone.',
         } } : {}),
         ...onPortal(ctx, '/marketing/billing', { m: a.month }),
       }

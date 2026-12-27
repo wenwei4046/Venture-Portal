@@ -1,11 +1,11 @@
 'use client'
 
 import { useLayoutEffect, useRef } from 'react'
-import { footOf, ready, rm, totalOf, type Book, type BookCo, type BookGood, type BookOwn, type OnMonth } from '@/lib/marketing/bill-book'
+import { alreadySays, footOf, ready, rm, totalOf, type Book, type BookCo, type BookGood, type BookOwn, type OnMonth } from '@/lib/marketing/bill-book'
 import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
-import Already, { alreadySays } from './Already'
+import Already from './Already'
 import Line, { type LineDoes } from './Line'
 import { Mark, STANDS } from './parts'
 import b from './billing.module.css'
@@ -26,7 +26,8 @@ export default function Bill({ co, list, month, book, goods, own, open, fresh, u
   unsaved: ReadonlySet<string>
   does: LineDoes | null
   setOpen: (id: string) => void
-  submit: (() => void) | null
+  /** `known`: Finance's own invoices that were said, by their ids. */
+  submit: ((known: readonly string[]) => void) | null
   empty: { says: string; list: (() => void) | null }
 }) {
   const { choose } = useDrop()
@@ -89,9 +90,9 @@ export default function Bill({ co, list, month, book, goods, own, open, fresh, u
             aria-haspopup={own.length ? 'dialog' : undefined}
             onClick={e => {
               if (e.detail > 1) return
-              if (!own.length) return submit()
+              if (!own.length) return submit([])
               const says = alreadySays(co, own, month)
-              choose(e, { label: says, end: true, look: `${b.pickCo} ${b.give}`, body: ({ close }) => <Already says={says} much={totalOf(ready(list))} close={() => close(true)} go={() => { close(true); submit() }} /> })
+              choose(e, { label: says, end: true, look: `${b.pickCo} ${b.give}`, body: ({ close }) => <Already says={says} much={totalOf(ready(list))} close={() => close(true)} go={() => { close(true); submit(own.map(o => o.id)) }} /> })
             }}
           >
             {foot.says}

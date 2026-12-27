@@ -102,11 +102,11 @@ export default function BillingPage({ book: sent, may }: { book: Book; may: bool
     setOpen(id)
     setList(false)
   }
-  const send = (cos: readonly CoSum[]) => {
+  const send = (cos: readonly CoSum[], known: readonly string[]) => {
     submit(cos.flatMap(c => ready(c.list)), month, made => {
       const whose = cos.filter(c => made.some(x => x.line.co === c.co.id))
       return `${whose.length > 1 ? `${whose.length} companies` : whose[0]?.co.name}: submitted ${rm(totalOf(made))}`
-    })
+    }, known)
   }
   const nav = { month, now: book.now, from: book.from, to: book.to, left: openBefore(lines, book, month, co?.id)[0] ?? null, turn: (m: string) => { settle(); turn(m) } }
   return (
@@ -146,7 +146,7 @@ export default function BillingPage({ book: sent, may }: { book: Book; may: bool
             <Bill
               co={co} list={on} month={month} book={book} goods={book.goods} own={own} open={open} fresh={fresh} unsaved={unsaved} setOpen={id => { settle(); setOpen(id) }}
               does={may ? { change, settle, cut, back, tie } : null}
-              submit={may ? () => { setOpen(''); send([{ co, list: on, total: 0, what: '' }]) } : null}
+              submit={may ? known => { setOpen(''); send([{ co, list: on, total: 0, what: '' }], known) } : null}
               empty={{ says: sells ? 'Choose a product' : 'No bill', list: sells ? () => setList(true) : null }}
             />
           ) : (

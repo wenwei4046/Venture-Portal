@@ -47,9 +47,7 @@ let clock = 10_000
 const later = () => { clock += 1; return clock }
 const answer = (ids: string[], more = {}): BillAnswer => { const lines = db.lines.filter(l => ids.includes(l.id)); return { ok: true, read: later(), lines, gone: ids.filter(i => !lines.some(l => l.id === i)), bills: [], was: null, did: null, back: [], ...more } }
 const refusal = (reason: string): BillAnswer => ({ ok: false, reason, book: { ...db, read: later() } })
-/** What the page draws as just now has its moment once the database has it. */
-const given = (l: BookLine): BookLine => ({ ...l, made: Number.isFinite(l.made) ? l.made : later(), stopped: l.stopped === null || Number.isFinite(l.stopped) ? l.stopped : later() })
-const change = (id: string, fn: (l: BookLine) => BookLine | null) => { db = { ...db, lines: db.lines.flatMap(l => { const n = l.id === id ? fn(l) : l; return n ? [n === l ? l : given(n)] : [] }) } }
+const change = (id: string, fn: (l: BookLine) => BookLine | null) => { db = { ...db, lines: db.lines.flatMap(l => { const n = l.id === id ? fn(l) : l; return n ? [n] : [] }) } }
 const billed = (l: BookLine, month: string, bill: string, no: string | null = null): BookLine => {
   const n = submittedOn(l, month, db.today)
   return { ...n, months: n.months.map(c => (c.month === month && c.bill && !c.bill.id ? { ...c, bill: { ...c.bill, id: bill, no } } : c)) }
@@ -76,7 +74,7 @@ beforeEach(() => {
     if (month < db.now) return refusal('A month gone by takes no new line.')
     const g = db.goods.find(x => x.id === product)!
     if (!db.lines.some(l => l.id === id)) {
-      const l: BookLine = { id, project: null, co, product, name: g.name, note: '', kind: g.kind, first: month, last: null, over: 1, rev: 1, made: later(), stopped: null, items: g.items, tasks: [], months: [], prices: [{ month, amount: g.price, given: db.today }] }
+      const l: BookLine = { id, project: null, co, product, name: g.name, note: '', kind: g.kind, first: month, last: null, over: 1, rev: 1, instead: db.lines.filter(x => x.co === co && x.product === product && x.last && x.last < month).map(x => x.id), items: g.items, tasks: [], months: [], prices: [{ month, amount: g.price, given: db.today }] }
       db = { ...db, lines: [...db.lines, patched(l, {}, db)] }
     }
     return answer([id])
@@ -88,7 +86,7 @@ beforeEach(() => {
     if (month < db.now) return refusal('A month gone by takes no new line.')
     if (db.lines.some(l => l.id !== of && [l.co, l.product, l.kind, l.note].join() === [old.co, old.product, old.kind, old.note].join() && l.first > (old.last ?? old.first))) return refusal(`${old.name} was sold again already, from Dec 2026.`)
     if (old.rev !== rev) return refusal(`Mei changed ${old.name} since you opened it.`)
-    const made = given({ ...againFrom(old, db.goods.find(g => g.id === old.product)!, month, id, db), rev: 2 })
+    const made = { ...againFrom(old, db.goods.find(g => g.id === old.product)!, month, id, db), rev: 2 }
     db = { ...db, lines: [...db.lines.map(l => (l.id === of ? { ...l, rev: rev + 1 } : l)), made] }
     return answer([id, of])
   })

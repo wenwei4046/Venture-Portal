@@ -50,9 +50,9 @@ export default function Tasks({ line, co, tie }: { line: BookLine; co: string; t
   if (!line.tasks.length) {
     return (
       <>
-        {!flows.length ? null : flows.some(i => i.saved) ? <Link className={pill} href={href}><Icon name="task" />Start the tasks</Link> : (
+        {!flows.length ? null : flows.some(i => i.saved) ? <Link className={pill} href={href} prefetch={false}><Icon name="task" />Start the tasks</Link> : (
           // Nothing can be started from a workflow nobody saved: the way to where it is.
-          <Link className={pill} href={`/marketing/workflows${flows.length > 1 ? '' : `?w=${flows[0].flow}`}`}><Icon name="flow" />Save {flows.length > 1 ? 'its workflows' : flows[0].name} first</Link>
+          <Link className={pill} href={`/marketing/workflows${flows.length > 1 ? '' : `?w=${flows[0].flow}`}`} prefetch={false}><Icon name="flow" />Save {flows.length > 1 ? 'its workflows' : flows[0].name} first</Link>
         )}
         <button type="button" className={pill} aria-haspopup="menu" onClick={e => choose(e, tieList(line, tie))}><Icon name="link" />Link a task</button>
       </>

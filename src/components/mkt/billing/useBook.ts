@@ -52,6 +52,8 @@ interface Op {
   /** What the book says became of it; null: it was not done. */
   seen?: (book: Book) => How | null
   then?: (how: How) => void
+  /** Finance billed meanwhile, and nobody was told: the same, knowing it. */
+  knowing?: (book: Book) => void
   /** Nobody answered this one: the book is read for it, in its place. */
   of?: Op
 }
@@ -106,8 +108,8 @@ export interface BillBook {
   /** It goes, from that month on — or from the one after what Finance has of it —, what was submitted of those months taken back with it (`cancelOn`).
    * `word`: what is said of one of which nothing is left. */
   cut: (line: BookLine, month: string, word?: string) => void
-  /** `says`: those of them this press submitted, in words. */
-  submit: (list: readonly OnMonth[], month: string, says: (made: readonly OnMonth[]) => string) => void
+  /** `says`: those of them this press submitted, in words. `known`: Finance's own invoices that whoever pressed was told of. */
+  submit: (list: readonly OnMonth[], month: string, says: (made: readonly OnMonth[]) => string, known: readonly string[]) => void
   back: (line: BookLine, month: string) => void
   /** A task that exists is for this line from now on — for that one, or none, before it —, or for none. */
   tie: (line: BookLine, task: TieTask, on: boolean) => void
@@ -204,7 +206,9 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void, word?
           set({ ...live.current, book, ops: adds ? rest().filter(o => o.on !== on) : rest() })
           const newer = r.newer ? lineIn(book, r.newer) : undefined
           const { show: lead } = calls.current
-          if (newer && lead) say(r.reason, () => lead(newer), 'Show it')
+          const { knowing } = op
+          if (r.asks && knowing) say(r.reason, () => knowing(book), 'Submit anyway')
+          else if (newer && lead) say(r.reason, () => lead(newer), 'Show it')
           else say(r.reason, t && moved ? () => push(changeOp(t.id, t.patch, false, true)) : undefined)
         }
       }
@@ -267,7 +271,7 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void, word?
     then: () => say(`${called(line)} stopped after ${monthNear(last, live.current.book.now)}`, () => change(line.id, { last: line.last })),
   }), [called, change, changeOp, push, say])
 
-  const submit = useCallback((list: readonly OnMonth[], month: string, says: (made: readonly OnMonth[]) => string) => {
+  const submit = useCallback(function submit(list: readonly OnMonth[], month: string, says: (made: readonly OnMonth[]) => string, known: readonly string[]) {
     // Each bill has its id from here: where the answer is lost, the page knows its own from somebody else's.
     const asked = list.map(x => ({ id: x.line.id, amount: x.cell.amount ?? 0, bill: crypto.randomUUID() }))
     const all = (book: Book) => asked.every(x => billAt(book, x.id, month))
@@ -275,7 +279,8 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void, word?
       ready: true, not: 'nothing was submitted',
       see: (lines, book) => lines.map(l => (asked.some(x => x.id === l.id) ? sending(l, month, book.today) : l)),
       // Pressed again before the first was answered: it is done already.
-      send: async book => (all(book) ? 'none' : submitMktBills(month, asked)),
+      send: async book => (all(book) ? 'none' : submitMktBills(month, asked, known)),
+      knowing: book => submit(list, month, says, book.own.map(o => o.id)),
       seen: book => {
         const bills = asked.flatMap(x => (billAt(book, x.id, month) === x.bill ? [{ id: x.bill, line: x.id }] : []))
         return bills.length || all(book) ? { ...DONE, bills } : null
@@ -301,7 +306,7 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void, word?
       see: (lines, book) => swap(lines, line.id, l => takenBack(l, month, book)),
       send: async book => { const id = billAt(book, line.id, month); return id ? takeBackMktBills([id], [line.id]) : 'none' },
       seen: book => (billAt(book, line.id, month) ? null : DONE),
-      then: () => say(`${called(line)} taken back`, amount === null ? undefined : () => submit([{ line, cell: { month, part: null, amount, is: 'open', bill: null } }], month, () => `${called(line)} submitted`)),
+      then: () => say(`${called(line)} taken back`, amount === null ? undefined : () => submit([{ line, cell: { month, part: null, amount, is: 'open', bill: null } }], month, () => `${called(line)} submitted`, live.current.book.own.map(o => o.id))),
     })
   }, [called, push, say, submit])
 
@@ -338,7 +343,7 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void, word?
           })
           else change(line.id, { last: how.was })
           // …and what went back is submitted again, at the amount it had.
-          for (const c of went) submit([{ line, cell: { ...c, is: 'open', bill: null } }], c.month, () => `${called(line)} submitted`)
+          for (const c of went) submit([{ line, cell: { ...c, is: 'open', bill: null } }], c.month, () => `${called(line)} submitted`, live.current.book.own.map(o => o.id))
         })
       },
     })

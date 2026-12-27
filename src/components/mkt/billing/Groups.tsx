@@ -1,12 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { monthShort, ready, rm, totalOf, type BookCo, type BookOwn, type CoSum, type StandGroup } from '@/lib/marketing/bill-book'
+import { alreadySays, monthShort, ready, rm, totalOf, type BookCo, type BookOwn, type CoSum, type StandGroup } from '@/lib/marketing/bill-book'
 import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { rove } from '../frame/Layer'
-import { alreadySays } from './Already'
 import Own from './Own'
 import { Mark, STANDS } from './parts'
 import b from './billing.module.css'
@@ -18,7 +17,8 @@ export default function Groups({ groups, cos, own, month, pick, submit }: {
   own: readonly BookOwn[]
   month: string
   pick: (co: string) => void
-  submit: ((cos: readonly CoSum[]) => void) | null
+  /** `known`: Finance's own invoices that were said, by their ids. */
+  submit: ((cos: readonly CoSum[], known: readonly string[]) => void) | null
 }) {
   const { choose } = useDrop()
   if (!groups.length && !own.length) return <section className={`${f.sheet} ${b.empty}`}><Icon name="bill" /><b>No bills</b></section>
@@ -36,7 +36,7 @@ export default function Groups({ groups, cos, own, month, pick, submit }: {
               {submit && can.length > 1 ? (
                 <button
                   type="button" className={`${f.btn} ${f.dark} ${b.small}`} aria-haspopup="dialog"
-                  onClick={e => choose(e, { label: 'Submit all', end: true, look: `${b.pickCo} ${b.give}`, body: ({ close }) => <SubmitAll cos={can} own={own} month={month} go={picked => { close(true); submit(picked) }} /> })}
+                  onClick={e => choose(e, { label: 'Submit all', end: true, look: `${b.pickCo} ${b.give}`, body: ({ close }) => <SubmitAll cos={can} own={own} month={month} go={picked => { close(true); submit(picked, own.map(o => o.id)) }} /> })}
                 >
                   Submit all
                 </button>

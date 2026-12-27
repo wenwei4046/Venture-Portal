@@ -276,6 +276,7 @@ describe('whose Marketing tools they are', () => {
     expect(await ask('marketing_billing')).toMatchObject({ total: 6200.5, billed: 5000, invoices_by_finance: { total: 14166.05, invoices: [{ invoice: 'HV-INV-202612-0044', company: 'Carres', amount: 14166.05, state: 'Billed' }] } })
     expect(await ask('marketing_billing', { subsidiary: 'Carres' })).toMatchObject({ total: 0, invoices_by_finance: { total: 14166.05 } })
     for (const other of [{ subsidiary: 'Acme' }, { month: '2026-11' }]) expect(await ask('marketing_billing', other)).not.toHaveProperty('invoices_by_finance')
+    expect((await ask('marketing_billing', { month: '2023-01' })).note).toContain('Billing goes back to 2026-07')
   })
 })
 

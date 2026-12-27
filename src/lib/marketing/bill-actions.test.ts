@@ -55,6 +55,20 @@ describe('Billing’s writes', () => {
     expect([await submitMktBills('2026-12', [{ id: L, amount: 5, bill: 'mine' }]), mocks.rpc.mock.calls.length]).toEqual([{ ok: false, reason: 'Pick what to submit.' }, 0])
   })
 
+  // The review of #1387: the question is the server's, as it is pressed.
+  it('billed by Finance since the page was read: said, and nothing is submitted; told of it, it goes', async () => {
+    const own = [{ id: 'o1', co: 'car', month: '2026-12-01', no: 'HV-1', total: 100, is: 'sent' }, { id: 'o2', co: 'car', month: '2026-12-01', no: 'HV-2', total: 5, is: 'draft' }, { id: 'o3', co: 'hc', month: '2026-12-01', no: 'HV-3', total: 7, is: 'sent' }, { id: 'o4', co: 'car', month: '2026-11-01', no: 'HV-4', total: 9, is: 'sent' }]
+    const theirs = { ...book, cos: [{ id: 'car', code: 'CAR', name: 'Carres' }, { id: 'hc', code: 'HC', name: 'Houzs Century' }], lines: [{ ...book.lines[0], co: 'car' }], own }
+    const go = (known?: string[]) => submitMktBills('2026-12', [{ id: L, amount: 5, bill: B }], known)
+    says(fine({ bills: [{ id: B, line: L }] }), fine(theirs))
+    expect(await go(['o1'])).toMatchObject({ ok: false, asks: true, reason: 'Finance already billed Carres RM 100 for Dec, and has a draft of RM 5. Nothing was submitted.', book: { own: [{ id: 'o1' }, { id: 'o2' }, { id: 'o3' }, { id: 'o4' }] } })
+    expect(mocks.rpc.mock.calls.map(c => c[0])).toEqual(['mkt_bill_book'])
+    // Another company's, or month's, is none of this.
+    expect(await go(['o1', 'o2'])).toMatchObject({ ok: true, bills: [{ id: B }] })
+    says(fine(), broke('fetch failed'))
+    await expect(go()).rejects.toThrow('No answer')
+  })
+
   it('a line’s change, only what changed: over how many months, and the month they begin in', async () => {
     says(fine(), fine(book))
     await saveMktSold(L, 1, { over: 1, first: '2026-12' })

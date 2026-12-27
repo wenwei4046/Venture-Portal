@@ -53,9 +53,7 @@ const held = <F extends (...of: never[]) => Promise<unknown>>(real: F) => {
 const billed = (l: BookLine, month: string, bill: string): BookLine => { const n = submittedOn(l, month, db.today); return { ...n, months: n.months.map(c => (c.month === month && c.bill && !c.bill.id ? { ...c, bill: { ...c.bill, id: bill } } : c)) } }
 /** By Ali, meanwhile: this page has not heard of it. */
 const byAli = (n: number, amount?: number, month = '2026-12') => change(sampleLine(n), l => billed(amount ? { ...patched(l, { price: { month, amount } }, db), rev: l.rev + 1 } : l, month, `ali-${n}`))
-/** What the page draws as just now has its moment once the database has it. */
-const given = (l: BookLine): BookLine => ({ ...l, made: Number.isFinite(l.made) ? l.made : later(), stopped: l.stopped === null || Number.isFinite(l.stopped) ? l.stopped : later() })
-const change = (id: string, fn: (l: BookLine) => BookLine | null) => { db = { ...db, lines: db.lines.flatMap(l => { const n = l.id === id ? fn(l) : l; return n ? [n === l ? l : given(n)] : [] }) } }
+const change = (id: string, fn: (l: BookLine) => BookLine | null) => { db = { ...db, lines: db.lines.flatMap(l => { const n = l.id === id ? fn(l) : l; return n ? [n] : [] }) } }
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   vi.clearAllMocks()
@@ -80,7 +78,10 @@ beforeEach(() => {
   actions.cutMktSold.mockImplementation(async (id: string) => { change(id, () => null); return answer([id], { did: 'removed' }) })
   actions.readMktBills.mockImplementation(async () => ({ ok: true, book: { ...db, read: later() } }))
   // As mkt_bill_confirm: at the amounts that stood on the page, under the ids it gives; what somebody submitted at that amount is passed over.
-  actions.submitMktBills.mockImplementation(async (month: string, asked: { id: string; amount: number; bill: string }[]) => {
+  actions.submitMktBills.mockImplementation(async (month: string, asked: { id: string; amount: number; bill: string }[], known: string[]) => {
+    // As the action: an invoice of Finance's nobody was told of is said first.
+    const news = db.own.filter(o => o.month === month && !known.includes(o.id) && asked.some(x => db.lines.find(l => l.id === x.id)?.co === o.co))
+    if (news.length) return { ...refusal('Finance already billed Carres RM 700 for Dec. Nothing was submitted.'), asks: true }
     const at = (id: string) => { const l = db.lines.find(x => x.id === id) as BookLine; return { name: l.name, cell: l.months.find(c => c.month === month) } }
     for (const { id, amount } of asked) {
       const { name, cell } = at(id)
@@ -994,12 +995,34 @@ describe('what Finance billed by hand', () => {
     expect(submits().at(-1)).toEqual(['2026-11', [[sampleLine(16), 2400]]])
   })
 
+  // The review of #1387: a page that stands beside another window is never read again by itself.
+  it('billed by them since the page was read: said as it is pressed, and nothing is submitted; pressed again knowing it, it goes', async () => {
+    const meanwhile = () => { db = { ...db, own: [{ id: 'o9', co: sampleCo('CAR'), month: '2026-12', no: 'HV-INV-202612-0209', total: 700, is: 'sent' }] } }
+    draw({ at: CARRES })
+    meanwhile()
+    await press(button('Submit bill'))
+    expect([said(), foot()]).toEqual(['Finance already billed Carres RM 700 for Dec. Nothing was submitted.Submit anyway', 'RM 12,700Submit bill'])
+    expect(card(OWN).textContent).toContain('HV-INV-202612-0209')
+    // From the foot it asks by itself now; from what was said it goes.
+    await press(button('Submit bill'))
+    expect(screen.getByRole('dialog', { name: 'Finance already billed Carres RM 700 for Dec' })).toBeInTheDocument()
+    await press(button('Not now'))
+    await press(button('Submit anyway'))
+    expect([said(), actions.submitMktBills.mock.calls.map(c => c[2])]).toEqual(['Carres: submitted RM 4,500Undo', [[], ['o9']]])
+    // Undo, and submitted once more: whoever does that knows of it.
+    cleanup()
+    draw({ at: CARRES, book: r => ({ ...r, own: own.slice(0, 1) }) })
+    await press(button('Submit bill'))
+    await press(button('Submit RM 4,500'))
+    expect(actions.submitMktBills.mock.lastCall?.[2]).toEqual(['o1'])
+  })
+
   it('Submit all: a company they billed for the month is not ticked, and says why; ticked by whoever read it, it goes', async () => {
     draw({ book })
     await press(button('Submit all'))
     const options = () => within(screen.getByRole('listbox', { name: 'Whose bills' })).getAllByRole('option')
     expect(options().map(o => [o.getAttribute('aria-selected'), o.textContent])).toEqual([
-      ['false', 'RM 4,500Finance already billed Carres RM 37,421.65 for Dec'], ['false', 'RM 2,600Finance already billed Houzs Century RM 500 for Dec'], ['true', 'RM 2,400']])
+      ['false', 'RM 4,500Finance already billed Carres RM 37,421.65 for Dec'], ['false', 'RM 2,600Finance has a draft of RM 500 for Houzs Century, for Dec'], ['true', 'RM 2,400']])
     expect(button('Submit RM 2,400')).toBeEnabled()
     await press(options()[1])
     await press(button('Submit RM 5,000'))
@@ -1111,10 +1134,10 @@ describe('a line that was sold again by somebody meanwhile', () => {
   it('“Until stopped” on the old one is refused, whoever sold it again is not undone, and the newer line is one press away', async () => {
     const NEWER = 'newer'
     // Carres' Monthly ads for Dealers ended with November here; sold again from December by somebody since.
-    const ended = (r: BookRow): BookRow => ({ ...r, lines: r.lines.map(l => (l.id === sampleLine(9) ? { ...l, last: '2026-11-01', stopped: 5, months: l.months.filter(c => String(c.month) < '2026-12-01').map(c => ({ ...c, is: 'open', bill: null })) } : l)) })
+    const ended = (r: BookRow): BookRow => ({ ...r, lines: r.lines.map(l => (l.id === sampleLine(9) ? { ...l, last: '2026-11-01', months: l.months.filter(c => String(c.month) < '2026-12-01').map(c => ({ ...c, is: 'open', bill: null })) } : l)) })
     draw({ at: `${CARRES}&m=2026-11`, book: ended })
     const old = db.lines.find(l => l.id === sampleLine(9))!
-    db = { ...db, lines: [...db.lines.map(l => (l === old ? { ...l, rev: 2 } : l)), patched({ ...old, id: NEWER, rev: 2, first: '2026-12', last: null, stopped: null, made: later(), months: [], prices: [{ month: '2026-12', amount: 2400, given: db.today }] }, {}, db)] }
+    db = { ...db, lines: [...db.lines.map(l => (l === old ? { ...l, rev: 2 } : l)), patched({ ...old, id: NEWER, rev: 2, first: '2026-12', last: null, instead: [old.id], months: [], prices: [{ month: '2026-12', amount: 2400, given: db.today }] }, {}, db)] }
     actions.saveMktSold.mockImplementation(async (id: string, rev: number) => (rev === 1 ? refusal('Mei changed Monthly ads since you opened it.') : { ...refusal('Monthly ads was sold again already, from Dec 2026.'), newer: NEWER }))
     await press(line(9))
     await press(within(line(9)).getByRole('button', { name: 'Until Nov 2026' }))
