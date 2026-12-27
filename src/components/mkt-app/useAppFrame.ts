@@ -7,7 +7,7 @@ import { useStatusBar, useStatusBarHold } from '@/components/pwa/status-bar'
 import type { ChatList } from '@/lib/marketing/chat'
 import type { AppTab, AppTabRow } from '@/lib/mkt-app/tabs'
 import { warmWhenIdle } from '@/lib/nav-warm'
-import { readChatListNow } from '../mkt/myspace/chat-read'
+import { readChatListNow } from '@/lib/marketing/chat-read'
 import { useWay, type AppWay } from './useWay'
 
 // What the Marketing app adds to Marketing's shell on a phone: the way back, the phone's own bar in the colour of what stands

@@ -812,16 +812,18 @@ const TEAM: readonly PortalTool[] = [
     name: 'my_marketing_space',
     title: 'My Space',
     area: 'Marketing',
-    about: 'The first page of the person asking, theirs alone: every task they have a part in, in one of seven lanes by whose turn it is, for one month — this one also holds what is late from before and all that is going on now — and this week\'s to do and done; their unread Marketing notices, the projects they helped finish this quarter, their notes and unfinished New Project drafts.',
-    also: 'my space my turn my work assigned pending on the way approval waiting following done my notices notifications my notes drafts what should i do today this week',
+    about: 'The first page of the person asking, theirs alone: every task they have a part in, in one of seven lanes by whose turn it is, for one month — this one also holds what is late from before and all that is going on now — and this week\'s to do and done; their unread Marketing notices, the projects they helped finish and the trophies won this quarter, their unfinished New Project drafts.',
+    also: 'my space my turn my work assigned pending on the way approval waiting following done my notices notifications my trophies drafts what should i do today this week',
     pages: ['/marketing'],
     may: user => can(user, 'marketing'),
     input: { month: optionalMonth('YYYY-MM: another month\'s tasks. This month when left out.') },
     async run(a, ctx) {
-      const [{ readBoard, readNewDrafts, readNotices, readSpace, readSpaceWork, readTrophies }, { readWindow }, { spaceTasks }] = await Promise.all([server(), import('@/lib/marketing/calendar'), import('@/lib/marketing/space-tasks')])
+      const [{ readBoard, readHomes, readNewDrafts, readNotices, readSpace, readSpaceWork, readTrophies }, { readWindow }, { spaceTasks }, { CUPS }] = await Promise.all([
+        server(), import('@/lib/marketing/calendar'), import('@/lib/marketing/space-tasks'), import('@/lib/marketing/home/catalogue'),
+      ])
       const window = readWindow(a.month ? `${a.month}-01` : ctx.today)
-      const [board, work, notices, space, trophies, drafts] = await Promise.all([
-        readBoard(window), readSpaceWork(null, window.from), readNotices(30), readSpace(), readTrophies(), canDo(ctx.user, 'marketing', 'create') ? readNewDrafts() : [],
+      const [board, work, notices, space, trophies, homes, drafts] = await Promise.all([
+        readBoard(window), readSpaceWork(null, window.from), readNotices(30), readSpace(), readTrophies(), readHomes(), canDo(ctx.user, 'marketing', 'create') ? readNewDrafts() : [],
       ])
       const me = board.team.find(p => p.id === board.me)
       const now = new Date()
@@ -831,7 +833,8 @@ const TEAM: readonly PortalTool[] = [
           : { note: 'This login is nobody on Marketing\'s team, so no task is its own.' }),
         ...said({
           unread_notices: notices.filter(n => !n.read).map(n => said({ at: minute(n.at), notice: n.title, more: n.body })), finished_this_quarter: trophies?.trophyCount, some_of_them: trophies?.trophies.map(t => `${t.track} ${t.title}`),
-          my_status: space.status, my_notes: space.notes, my_drafts: drafts.map(d => said({ title: d.title || 'Untitled', for: board.subs.find(s => s.id === d.sub)?.name, kept: minute(d.updatedAt) })),
+          my_trophies: me ? CUPS.map(([k, name, how, goal]) => ({ trophy: name, for: how, count: homes.me.cups[k], won: homes.me.cups[k] >= goal })) : null,
+          my_status: space.status, my_drafts: drafts.map(d => said({ title: d.title || 'Untitled', for: board.subs.find(s => s.id === d.sub)?.name, kept: minute(d.updatedAt) })),
         }),
         ...onPortal(ctx, '/marketing', { month: me ? a.month : undefined }),
       }

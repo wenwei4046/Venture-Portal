@@ -3,7 +3,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
 import { LOOK_FONTS, LOOK_SIZES, LOOK_ZOOM, lookWords, type Look, type LookSize } from '@/lib/marketing/look'
-import { BuddyChoices } from '../buddy/BuddySettings'
+import BuddyPage from '../buddy/BuddyPage'
 import { lookFamily } from '../fonts'
 import { Icon } from '../frame/icons'
 import { MvWindow } from '../frame/Layer'
@@ -49,7 +49,7 @@ export default function MktSettings({ tab, onTab, buddies, look, sizes = SIZES, 
       </header>
       <div className={s.setBody}>
         {tab.on === 'buddy' && buddies ? (
-          <div className={`bd-skin ${s.setPage}`}><BuddyChoices at={tab.at} /></div>
+          <BuddyPage at={tab.at} />
         ) : (
           <div className={s.setPage}>
             <div className={s.sample} style={{ fontFamily: lookFamily(look.font), '--mv-zoom': LOOK_ZOOM[look.size] } as CSSProperties}>

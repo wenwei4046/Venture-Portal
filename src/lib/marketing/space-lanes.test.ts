@@ -6,7 +6,7 @@ import {
   actOf, agoWords, aheadOf, badOf, cardOf, dayOf, facesOf, inMonth, laneOf, lanesOf, lineOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, nextOf, passOn, rungLately, spanWords, stepOn,
   turnsOf, waitsFor, weekBoard, type Lanes, type SpaceLane, type SpaceTask, type SpaceViewer,
 } from './space-lanes'
-import { spaceTasks, spaceWorkFromRow, type SpaceWork } from './space-tasks'
+import { NO_WORK, pressedMost, spaceTasks, spaceWorkFromRow, type SpaceWork } from './space-tasks'
 import { waitsOn } from './task-doc'
 import { mktMates } from './work-list'
 
@@ -239,6 +239,27 @@ describe('a step', () => {
     // The same person's next stage begins at once: it stays where it is.
     const own = { ...t, stages: t.stages.map((s, i) => ({ ...s, yes: [], who: i > 1 ? R : s.who })) }
     expect([movesOf(own, 'way', R), actOf(stepOn(own, 'send', R, SAMPLE_NOW.toISOString()), 'way')?.kind]).toEqual([undefined, 'open'])
+  })
+})
+
+describe('whose opens for a manager who is not on the team', () => {
+  it('whoever has the most pressing work: the longest late, then what nobody accepted, then the soonest day; nobody has any: null', () => {
+    const every = spaceTasks(board, NO_WORK, { me: null, manage: false, own: false }, SAMPLE_NOW, true)
+    const without = (gone: readonly string[]): MktBoard => {
+      const ids = new Set(gone.map(n => named(n, every).row.task))
+      return { ...board, projects: board.projects.filter(p => !ids.has(p.id)) }
+    }
+    const opens = (b: MktBoard) => mates.find(m => m.id === pressedMost(b, SAMPLE_NOW))?.name ?? null
+    // Ali's is two days late; Hafiz's and Rachel's one; Siti has not accepted hers; then Hafiz's and Rachel's are for today.
+    const late = ['Before / after reno video', 'Weekly occupancy post', 'Outlet year-end clearance banner']
+    expect(opens(board)).toBe('Ali')
+    expect(opens(without(late.slice(0, 1)))).toBe('Hafiz')
+    expect(opens(without(late))).toBe('Siti')
+    expect(opens(without([...late, 'Image post 3/4']))).toBe('Hafiz')
+    expect(opens(without([...late, 'Image post 3/4', 'CNY window display']))).toBe('Rachel')
+    expect(opens({ ...board, projects: [] })).toBeNull()
+    // Somebody off the team is nobody to open on.
+    expect(opens({ ...board, team: board.team.filter(p => p.id !== id('Ali')) })).toBe('Hafiz')
   })
 })
 

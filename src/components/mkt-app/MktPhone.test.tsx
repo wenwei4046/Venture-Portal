@@ -38,7 +38,7 @@ vi.mock('@/components/pwa/PortalPushAsk', () => ({ default: () => <i data-testid
 vi.mock('@/components/pwa/push-client', () => ({ pushState: async () => 'off', turnPushOn: vi.fn(async () => ({ state: 'on' })), turnPushOff: vi.fn(async () => ({ state: 'off' })), popUpNeedsTurningOn: () => false }))
 vi.mock('@/components/pwa/portal-push', () => ({ PORTAL_PUSH_APP: 'portal', savePushFromBrowser: vi.fn(), removePushFromBrowser: vi.fn() }))
 const chats = vi.hoisted(() => ({ list: null as unknown }))
-vi.mock('@/components/mkt/myspace/chat-read', () => ({ readChatListNow: async () => chats.list }))
+vi.mock('@/lib/marketing/chat-read', () => ({ readChatListNow: async () => chats.list }))
 const me = vi.hoisted(() => ({ today: null as unknown, opened: null as null | { open: boolean; punch: string | null; backLabel: string } }))
 vi.mock('./AppMe', async () => {
   const { useEffect } = await import('react')

@@ -6,7 +6,9 @@ import { officeToday } from '@/lib/office-time'
 import { birthdayOn, type BuddyData } from '@/lib/marketing/buddy/data'
 import type { BuddyEngine, Host, MenuItem } from '@/lib/marketing/buddy/engine'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
+import BuddyNews, { type Letter } from './BuddyNews'
 import BuddySettings from './BuddySettings'
+import { keepCorner, type Corner } from './corner'
 import { ateSnack, buddies, buddiesStand, buddyFailed, onBuddySettings, readBuddies, useBuddies } from './store'
 import './buddy.css'
 
@@ -14,7 +16,7 @@ import './buddy.css'
 // ones (lib/marketing/buddy/engine.ts, fetched only here), and tells them when something changed — a read by the browser on
 // the person's own session after each page, each write that came back, and when the window is looked at again. They react
 // only to what the person has just done: a teammate's work that arrives while nobody presses anything fills the plate,
-// and nobody comments on it.
+// and nobody says a word about it. On the view's pages one of them brings the newest comment nobody has read (BuddyNews.tsx).
 
 const JUST_NOW = 15_000
 interface Menu { items: MenuItem[]; x: number; y: number; pick: (v: string) => void }
@@ -27,9 +29,12 @@ export interface BuddyHostProps {
   beat: unknown
   /** Opens their settings where the view keeps its own (Marketing's Settings); none: a window here. */
   onSettings?: (at: 'who' | BuddyKind) => void
+  /** On the view's pages (27 Dec 2026): they make way for what is there (corner.ts), and are in their house — not in the
+   * corner — while it is open. None: they stand as they always did, the phone app's Space. */
+  page?: { indoors: boolean; space: boolean }
 }
 
-export default function BuddyHost({ viewer, beat, onSettings }: BuddyHostProps) {
+export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostProps) {
   const data = useBuddies()
   const engine = useRef<BuddyEngine | null>(null)
   const pressed = useRef(0)
@@ -41,6 +46,14 @@ export default function BuddyHost({ viewer, beat, onSettings }: BuddyHostProps) 
   open.current = { menu: !!menu, settings: !!settings }
   const ask = useRef<(at: 'who' | BuddyKind) => void>(setSettings)
   ask.current = onSettings ?? setSettings
+  const corner = useRef<Corner | null>(null)
+  const letter = useRef<Letter | null>(null)
+  const where = useRef(page)
+  where.current = page
+  const indoors = !!page?.indoors
+  // The engine — and its 3D — is fetched once somebody is out of the house.
+  const [out, setOut] = useState(!indoors)
+  if (!indoors && !out) setOut(true)
 
   const read = useCallback(async () => {
     const was = buddies()
@@ -66,7 +79,7 @@ export default function BuddyHost({ viewer, beat, onSettings }: BuddyHostProps) 
       today: () => officeToday(),
       look: () => {
         const d = buddies() as BuddyData
-        return { buddy: d.set, fed: d.fed }
+        return { buddy: where.current?.indoors ? { ...d.set, on: false } : d.set, fed: d.fed }
       },
       eaten: ateSnack,
       toast: (text, ms, act) => later({ text, act }, ms),
@@ -77,15 +90,21 @@ export default function BuddyHost({ viewer, beat, onSettings }: BuddyHostProps) 
       settings: at => ask.current(at),
       busy: () => open.current.settings || !!document.querySelector('[role="dialog"][aria-modal="true"]:not([aria-hidden="true"])'),
       here: some => document.body.classList.toggle('has-bd', some),
+      room: e => corner.current?.mayTalk(e) ?? true,
+      unseen: () => corner.current?.hidden() ?? false,
+      mail: () => letter.current?.id ?? '',
+      openMail: () => letter.current?.open(),
     }
     buddiesStand(k => void engine.current?.call(k))
     void (async () => {
-      if (!(await readBuddies()) || gone) return
+      if (!(await readBuddies()) || gone || !out) return
       try {
         const { createBuddy } = await import('@/lib/marketing/buddy/engine')
         if (gone) return
-        engine.current = createBuddy(host)
-        await engine.current.start(viewer)
+        const made = createBuddy(host)
+        engine.current = made
+        if (where.current) corner.current = keepCorner({ standing: made.standing, hush: made.hush, phone: () => !!where.current?.space })
+        await made.start(viewer)
         if (!gone && engine.current?.failed()) buddyFailed('draw')
       } catch {
         if (!gone) buddyFailed('load')
@@ -94,16 +113,19 @@ export default function BuddyHost({ viewer, beat, onSettings }: BuddyHostProps) 
     return () => {
       gone = true
       later(null)
+      corner.current?.stop()
+      corner.current = null
       engine.current?.destroy()
       engine.current = null
       buddiesStand(null)
       document.body.classList.remove('has-bd')
     }
-  }, [viewer])
+  }, [viewer, out])
 
-  // Their choice changed: whoever should be here comes, the others leave.
+  // Their choice changed, or they went into their house or came out: whoever should be here comes, the others leave.
   const set = data?.set
-  useEffect(() => { if (set) engine.current?.look() }, [set])
+  useEffect(() => { if (set) engine.current?.look() }, [set, indoors])
+  useEffect(() => corner.current?.look(), [beat])
 
   const first = useRef(true)
   useEffect(() => {
@@ -131,8 +153,10 @@ export default function BuddyHost({ viewer, beat, onSettings }: BuddyHostProps) 
   useEffect(() => onBuddySettings(at => ask.current(at ?? 'who')), [])
 
   const close = useCallback(() => setSettings(null), [])
+  const onNews = useCallback((n: Letter | null) => { letter.current = n; engine.current?.mail() }, [])
   return (
     <>
+      {page ? <BuddyNews beat={beat} onNews={onNews} /> : null}
       {settings && data ? <BuddySettings at={settings} onClose={close} /> : null}
       {menu ? <BuddyMenu {...menu} onClose={() => setMenu(null)} /> : null}
       {toast ? createPortal(

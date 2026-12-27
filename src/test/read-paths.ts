@@ -637,6 +637,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_buddy', 'mkt_buddy_save',
   // The lobby and a visit (mig 20261025038000): the roster's pets, and a teammate's space — both read by View.
   'mkt_lobby', 'mkt_space_of',
+  // The buddies' Home (mig 20261227130000): everybody's homes read by View; one's own room saved piece by piece, a 3D model of
+  // one's own kept and deleted, a sticker, a photo or a snack given said in the team chat, a colleague's home liked — by Edit.
+  'mkt_homes', 'mkt_home_save', 'mkt_home_model_add', 'mkt_home_model_drop', 'mkt_home_say', 'mkt_home_like',
   // The chat (mig 20261025039000): one's chats and a thread read by View (a direct message only by its two people); a
   // message sent and a thread marked read by Edit — the roster's, with a login.
   'mkt_chat_list', 'mkt_chat_thread', 'mkt_chat_send', 'mkt_chat_read',
