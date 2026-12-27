@@ -40,7 +40,7 @@ export function DeskChatMenu4a({ v }: { v: { menuOpen: boolean; toggleMenu: () =
       </button>
       {v.menuOpen && (<>
         <div onClick={v.closeMenu} style={{ position: "fixed", inset: "-2000px", zIndex: 7, background: "transparent" }} />
-        <div role="menu" style={{ position: "absolute", top: "58px", right: 0, zIndex: 8, width: "264px", padding: "6px", boxSizing: "border-box", borderRadius: "18px", background: "#fff",
+        <div role="menu" style={{ position: "absolute", top: "58px", right: 0, zIndex: 8, width: "264px", padding: "6px", boxSizing: "border-box", borderRadius: "18px", background: "var(--crm-card)",
           border: "1px solid var(--crm-rule-soft)", boxShadow: "0 16px 36px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "2px", animation: "fadeIn 140ms ease-out" }}>
           {v.chatMenuItems.map(o => (
             <Fragment key={o.label}>

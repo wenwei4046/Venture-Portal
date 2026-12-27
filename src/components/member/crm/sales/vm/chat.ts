@@ -181,7 +181,7 @@ export function chatVM(ctx: SalesCtx) {
     const at = it.kind === "msg" ? it.m.at : it.at, prevAt = k ? (arr[k - 1].kind === "msg" ? (arr[k - 1] as { m: CrmChatMessage }).m.at : (arr[k - 1] as { at: string }).at) : null;
     const sep = !prevAt || new Date(at).toDateString() !== new Date(prevAt).toDateString() ? daySep(at, now) : "";
     if (it.kind === "sys") return {
-      sep, plain: true, align: "center", max: "100%", rowDir: "row" as const, rxGap: "0", radius: "12px", bg: "rgba(255,255,255,.8)", borderStyle: "dashed", border: BORDER, textAlign: "center" as const, fg: SUB,
+      sep, plain: true, align: "center", max: "100%", rowDir: "row" as const, rxGap: "0", radius: "12px", bg: "var(--crm-veil-2)", borderStyle: "dashed", border: BORDER, textAlign: "center" as const, fg: SUB,
       ...NO_MEDIA, quote: null, ev: null, pDisp: "block", size: typePx(12), textStyle: "normal", textColor: "inherit", parts: parts(it.text), timeJustify: "center", timeColor: SUB, by: "", at: msgTime(at),
       tick: false, tickColor: "var(--crm-faint)", tickLabel: "", tickPath: "", failNote: "", showTools: false, openMenu: undefined, openReact: undefined, reaction: "", rxLeft: "auto", rxRight: "auto", rbLeft: "auto", rbRight: "auto",
       enter: undefined, leave: undefined, press: NO_PRESS,
@@ -198,8 +198,8 @@ export function chatVM(ctx: SalesCtx) {
     return {
       // An album's other photos are drawn in its first message (shared/chat-media.ts › albumsOf).
       sep, plain: !al.hidden.has(key), align: mine ? "flex-end" : "flex-start", max: "80%", rowDir: mine ? ("row-reverse" as const) : ("row" as const), rxGap: m.myReaction || m.theirReaction ? "14px" : "0",
-      radius: mine ? "16px 16px 4px 16px" : "16px 16px 16px 4px", bg: mine ? MINE_BG : "#fff", borderStyle: "solid", border: mine ? MINE_BG : "#fff",
-      textAlign: "left" as const, fg: mine ? "#fff" : INK, quote: q ? { who: q.from === "me" ? "You" : c.name, text: plain(q.text) } : null,
+      radius: mine ? "16px 16px 4px 16px" : "16px 16px 16px 4px", bg: mine ? MINE_BG : "var(--crm-card)", borderStyle: "solid", border: mine ? MINE_BG : "var(--crm-card)",
+      textAlign: "left" as const, fg: mine ? "var(--crm-on)" : INK, quote: q ? { who: q.from === "me" ? "You" : c.name, text: plain(q.text) } : null,
       ev: card && cd ? {
         kind: card.kind, title: card.mode === "online" ? "Online meeting" : card.mode === "other" ? "Appointment" : "Showroom visit", wk: cd.toLocaleDateString("en-GB", { weekday: "short" }), dn: String(cd.getDate()), mon: gb(cd, { month: "short" }),
         time: timeLabel(cd), room: card.room, addr: card.mode === "online" ? card.link ?? "" : card.addr === card.room ? "" : card.addr,
@@ -367,7 +367,7 @@ export function chatVM(ctx: SalesCtx) {
     bookOpen: false, closeBook, rooms: [] as { name: string; addr: string; pick: () => void; border: string; bg: string; dot: string }[],
     monthLabel: "", monthOpen: false, toggleMonth: () => {}, pickYear: 0, yPrev: undefined as undefined | (() => void), yPrevFg: "var(--crm-line)", yPrevCur: "default", yNext: undefined as undefined | (() => void), yNextFg: "var(--crm-line)", yNextCur: "default",
     ymonths: [] as { label: string; weight: number; cursor: string; bg: string; fg: string; pick?: () => void }[],
-    isWeekView: true, isMonthView: false, viewWeek: () => {}, viewMonth: () => {}, viewWeekBg: "#fff", viewWeekFg: "var(--crm-ink)", viewMonthBg: "transparent", viewMonthFg: "var(--crm-muted)",
+    isWeekView: true, isMonthView: false, viewWeek: () => {}, viewMonth: () => {}, viewWeekBg: "var(--crm-card)", viewWeekFg: "var(--crm-ink)", viewMonthBg: "transparent", viewMonthFg: "var(--crm-muted)",
     days: [] as { wk: string; n: number; pick?: () => void; bg: string; fg: string; border: string }[], wkHead: [] as string[],
     monthCells: [] as { n: number | string; pick?: () => void; cursor: string; weight: number; deco: string; bg: string; fg: string; border: string }[],
     slots: [] as { t: string; left: string; pick?: () => void; cursor: string; deco: string; bg: string; fg: string; border: string; weight: number }[],
@@ -418,7 +418,7 @@ export function chatVM(ctx: SalesCtx) {
           return act.bookCustom(c.id, f);
         }).then(ok => !!ok),
         done: () => { set(u => ({ ...u, book: null, rebookFor: null })); scrollDown(); } }),
-      rooms: rooms.map((r, i) => ({ name: r.name, addr: r.address, border: b.room === i ? RUST : BD, bg: b.room === i ? "var(--crm-sel)" : "#fff", dot: b.room === i ? RUST : "transparent",
+      rooms: rooms.map((r, i) => ({ name: r.name, addr: r.address, border: b.room === i ? RUST : BD, bg: b.room === i ? "var(--crm-sel)" : "var(--crm-card)", dot: b.room === i ? RUST : "transparent",
         pick: () => put({ room: i, slot: null, ...(roomClosed(r, b.day) ? { day: firstOpenDay(i, T) } : {}) }) })),
       monthLabel: gb(dd, { month: "short", year: "numeric" }), monthOpen: !!b.monthOpen,
       toggleMonth: () => put({ monthOpen: !b.monthOpen, pickYear: dd.getFullYear() }),
@@ -429,16 +429,16 @@ export function chatVM(ctx: SalesCtx) {
       ymonths: Array.from({ length: 12 }, (_, m) => {
         const idx = (py - now.getFullYear()) * 12 + m - now.getMonth(), ok = idx >= 0 && idx <= 12, on = idx === curIdx;
         const firstDay = Math.max(T, new Date(py, m, 1).getTime());
-        return { label: gb(new Date(py, m, 1), { month: "short" }), weight: on ? 650 : 500, cursor: ok ? "pointer" : "default", bg: on ? RUST : "transparent", fg: on ? "#fff" : ok ? INK : "var(--crm-line)",
+        return { label: gb(new Date(py, m, 1), { month: "short" }), weight: on ? 650 : 500, cursor: ok ? "pointer" : "default", bg: on ? RUST : "transparent", fg: on ? "var(--crm-on)" : ok ? INK : "var(--crm-line)",
           pick: ok ? () => put({ day: firstDay, slot: null, monthOpen: false, pickYear: undefined }) : undefined };
       }),
       isWeekView: !mv, isMonthView: mv,
       viewWeek: () => put({ view: "week" }), viewMonth: () => put({ view: "month", monthOpen: false }),
-      viewWeekBg: mv ? "transparent" : "#fff", viewWeekFg: mv ? "var(--crm-muted)" : "var(--crm-ink)", viewMonthBg: mv ? "#fff" : "transparent", viewMonthFg: mv ? "var(--crm-ink)" : "var(--crm-muted)",
+      viewWeekBg: mv ? "transparent" : "var(--crm-card)", viewWeekFg: mv ? "var(--crm-muted)" : "var(--crm-ink)", viewMonthBg: mv ? "var(--crm-card)" : "transparent", viewMonthFg: mv ? "var(--crm-ink)" : "var(--crm-muted)",
       days: Array.from({ length: 120 }, (_, i) => {
         const t = T + i * DAY, x = new Date(t), blk = blocked(t), on = b.day === t && !blk;
         return { wk: blk ? "Closed" : i === 0 ? "Today" : x.toLocaleDateString("en-GB", { weekday: "short" }), n: x.getDate(), pick: blk ? undefined : () => put({ day: t, slot: null }),
-          bg: on ? RUST : blk ? "var(--crm-field)" : "#fff", fg: on ? "#fff" : blk ? "var(--crm-faint)" : INK, border: on ? RUST : blk ? "var(--crm-field)" : BD };
+          bg: on ? RUST : blk ? "var(--crm-field)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : blk ? "var(--crm-faint)" : INK, border: on ? RUST : blk ? "var(--crm-field)" : BD };
       }),
       wkHead: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
       monthCells: [
@@ -446,13 +446,13 @@ export function chatVM(ctx: SalesCtx) {
         ...Array.from({ length: dim }, (_, k) => {
           const t = new Date(dd.getFullYear(), dd.getMonth(), k + 1).getTime(), past = t < T, blk = !past && blocked(t), ok = !past && !blk, on = t === b.day && !blk;
           return { n: k + 1, pick: ok ? () => put({ day: t, slot: null }) : undefined, cursor: blk ? "not-allowed" : ok ? "pointer" : "default", weight: on || t === T ? 650 : 500, deco: blk ? "line-through" : "none",
-            bg: on ? RUST : blk ? "var(--crm-field)" : "transparent", fg: on ? "#fff" : blk ? "var(--crm-faint)" : ok ? INK : "var(--crm-faint-2)", border: on ? RUST : blk ? "var(--crm-field)" : t === T ? BD : "transparent" };
+            bg: on ? RUST : blk ? "var(--crm-field)" : "transparent", fg: on ? "var(--crm-on)" : blk ? "var(--crm-faint)" : ok ? INK : "var(--crm-faint-2)", border: on ? RUST : blk ? "var(--crm-field)" : t === T ? BD : "transparent" };
         }),
       ],
       slots: SLOTS.map(t => {
         const off = taken(b.day, t), on = b.slot === t && !off;
         return { t, left: leftOf(b.day, t), pick: off ? undefined : () => put({ slot: t }), cursor: off ? "not-allowed" : "pointer", deco: off ? "line-through" : "none",
-          bg: on ? RUST : off ? "var(--crm-cream-nav)" : "#fff", fg: on ? "#fff" : off ? "var(--crm-faint)" : INK, border: on ? RUST : off ? "var(--crm-cream-nav)" : BD, weight: on ? 650 : 500 };
+          bg: on ? RUST : off ? "var(--crm-cream-nav)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : off ? "var(--crm-faint)" : INK, border: on ? RUST : off ? "var(--crm-cream-nav)" : BD, weight: on ? 650 : 500 };
       }),
       // The showroom's staff-only remarks under the times (the owner, 2026-10-23: "book visit 下方如果有remarks的話要顯示出來").
       bookRemarks: room?.remarks?.trim() ?? "",
@@ -650,7 +650,7 @@ export function chatVM(ctx: SalesCtx) {
       patch({ qrNew: { s: "", m: "" }, qrEditIdx: null, qrPage: "list" });
     } : undefined,
     menuOpen: !!mu, closeMenu: close, menuFull: !!mu?.full, menuAlign: mu?.from === "me" ? "flex-end" : "flex-start",
-    menuMsg: { text: mu ? plain(mu.text) : "", bg: mu?.from === "me" ? MINE : "#fff", border: mu?.from === "me" ? MINE : "var(--crm-rule)", radius: mu?.from === "me" ? "16px 16px 4px 16px" : "16px 16px 16px 4px" },
+    menuMsg: { text: mu ? plain(mu.text) : "", bg: mu?.from === "me" ? MINE : "var(--crm-card)", border: mu?.from === "me" ? MINE : "var(--crm-rule)", radius: mu?.from === "me" ? "16px 16px 4px 16px" : "16px 16px 16px 4px" },
     reactBar: ["👍", "❤️", "😂", "😮", "😢", "🙏"].map(e => ({ e, bg: muMsg?.myReaction === e ? "var(--crm-field)" : "transparent",
       pick: (ev: MouseEvent) => { ev.stopPropagation(); if (!mu) return; close(); void act.react(mu.msgId, muMsg?.myReaction === e ? "" : e); } })),
     menuItems,

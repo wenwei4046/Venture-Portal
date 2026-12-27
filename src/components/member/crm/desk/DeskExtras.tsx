@@ -25,13 +25,13 @@ import { Ic, type Icon4a } from "../shared/icons4a";
 import { Phone4aBookMode, Phone4aCustomBook } from "../shared/custom-book";
 import { SOURCE_SUGGESTIONS, tidySource } from "../shared/add-source";
 
-const BACK = { flex: "0 0 auto", display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" } as const;
-const BODY = { flex: "1", minHeight: "0", overflow: "auto", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "16px", background: "#fff" } as const;
-const FOOT = { flex: "0 0 auto", padding: "14px 20px", borderTop: "1px solid var(--crm-rule)", background: "#fff", display: "flex", gap: "10px" } as const;
+const BACK = { flex: "0 0 auto", display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" } as const;
+const BODY = { flex: "1", minHeight: "0", overflow: "auto", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "16px", background: "var(--crm-card)" } as const;
+const FOOT = { flex: "0 0 auto", padding: "14px 20px", borderTop: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "flex", gap: "10px" } as const;
 const LABEL = { fontSize: "11px", fontWeight: "700", letterSpacing: ".08em", textTransform: "uppercase", color: "var(--crm-muted)" } as const;
-const FIELD = { width: "100%", boxSizing: "border-box", height: "42px", padding: "0 14px", borderRadius: "12px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "14px", color: "var(--crm-ink)", outline: "none" } as const;
-const PRIMARY = (bg: string, cur: string) => ({ flex: "1", height: "44px", borderRadius: "22px", border: "0", background: bg, color: "#fff", font: "inherit", fontSize: "14px", fontWeight: "650", cursor: cur }) as const;
-const GHOST = { height: "44px", padding: "0 18px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)", font: "inherit", fontSize: "14px", fontWeight: "650", cursor: "pointer" } as const;
+const FIELD = { width: "100%", boxSizing: "border-box", height: "42px", padding: "0 14px", borderRadius: "12px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "14px", color: "var(--crm-ink)", outline: "none" } as const;
+const PRIMARY = (bg: string, cur: string) => ({ flex: "1", height: "44px", borderRadius: "22px", border: "0", background: bg, color: "var(--crm-on)", font: "inherit", fontSize: "14px", fontWeight: "650", cursor: cur }) as const;
+const GHOST = { height: "44px", padding: "0 18px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-ink)", font: "inherit", fontSize: "14px", fontWeight: "650", cursor: "pointer" } as const;
 const Chev = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6"></path></svg>;
 
 export function DeskBook({ v }: { v: ReturnType<typeof bookVM> }) {
@@ -56,7 +56,7 @@ export function DeskBook({ v }: { v: ReturnType<typeof bookVM> }) {
         </span>
         {v.monthOpen && <>
           <div onClick={v.toggleMonth} style={{ position: "fixed", inset: "0", zIndex: 2 }} />
-          <div style={{ position: "absolute", top: "38px", left: "0", zIndex: 3, width: "268px", padding: "12px", boxSizing: "border-box", borderRadius: "16px", background: "#fff", boxShadow: "0 8px 24px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "10px" }}>
+          <div style={{ position: "absolute", top: "38px", left: "0", zIndex: 3, width: "268px", padding: "12px", boxSizing: "border-box", borderRadius: "16px", background: "var(--crm-card)", boxShadow: "0 8px 24px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", gap: "10px" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span onClick={v.yPrev} style={{ width: "36px", height: "36px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", display: "grid", placeItems: "center", color: v.yPrevFg, cursor: "pointer" }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6"></path></svg></span>
@@ -75,8 +75,8 @@ export function DeskBook({ v }: { v: ReturnType<typeof bookVM> }) {
           <span onClick={v.viewMonth} style={{ height: "28px", padding: "0 10px", whiteSpace: "nowrap", boxSizing: "border-box", borderRadius: "14px", display: "grid", placeItems: "center", fontSize: "13px", fontWeight: "600", background: v.viewMonthBg, boxShadow: v.viewMonthSh, cursor: "pointer" }}>Month</span>
         </span>
         {v.isWeek && <>
-          <button type="button" onClick={v.prev} style={{ width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "#fff", cursor: "pointer", display: "grid", placeItems: "center", color: "var(--crm-muted)" }}><Chev /></button>
-          <button type="button" onClick={v.next} style={{ width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "#fff", cursor: "pointer", display: "grid", placeItems: "center", color: "var(--crm-muted)", transform: "scaleX(-1)" }}><Chev /></button>
+          <button type="button" onClick={v.prev} style={{ width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "var(--crm-card)", cursor: "pointer", display: "grid", placeItems: "center", color: "var(--crm-muted)" }}><Chev /></button>
+          <button type="button" onClick={v.next} style={{ width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "var(--crm-card)", cursor: "pointer", display: "grid", placeItems: "center", color: "var(--crm-muted)", transform: "scaleX(-1)" }}><Chev /></button>
         </>}
       </div>
       {v.isWeek ? (
@@ -147,7 +147,7 @@ export function DeskHistory({ v }: { v: ReturnType<typeof historyVM> }) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
         {v.chips.map((c, i) => <span key={i} onClick={c.pick} style={{ display: "inline-flex", alignItems: "center", gap: "6px", height: "32px", padding: "0 12px", boxSizing: "border-box", borderRadius: "16px", border: `1px solid ${c.bd}`, background: c.bg, color: c.fg, fontSize: "12.5px", fontWeight: "650", cursor: "pointer" }}>{c.label}<small style={{ fontSize: "11px", color: c.nfg }}>{c.n}</small></span>)}
       </div>
-      <div style={{ border: "1px solid var(--crm-rule)", borderRadius: "16px", overflow: "hidden", background: "#fff" }}>
+      <div style={{ border: "1px solid var(--crm-rule)", borderRadius: "16px", overflow: "hidden", background: "var(--crm-card)" }}>
         {v.loading && <div style={{ padding: "28px", textAlign: "center", fontSize: "14px", color: "var(--crm-faint)" }}>Loading the history…</div>}
         {v.empty && <div style={{ padding: "28px", textAlign: "center", fontSize: "14px", color: "var(--crm-faint)" }}>No changes yet</div>}
         {v.rows.map((r, i) => <div key={i} style={{ display: "grid", gridTemplateColumns: "40px minmax(0, 1fr) auto", gap: "12px", padding: "14px 16px", borderTop: i ? "1px solid var(--crm-field)" : "0", alignItems: "flex-start" }}>
@@ -171,7 +171,7 @@ export function DeskCardPicker({ v }: { v: { insCardsToggle?: () => void; insCar
   // The prototype (DeskProto, the pixel comparison) has no such button.
   if (!v.insCardsToggle) return null;
   return (
-    <button type="button" onClick={v.insCardsToggle} style={{ alignSelf: "center", display: "inline-flex", alignItems: "center", gap: "6px", height: "32px", padding: "0 12px", boxSizing: "border-box", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap" }}>
+    <button type="button" onClick={v.insCardsToggle} style={{ alignSelf: "center", display: "inline-flex", alignItems: "center", gap: "6px", height: "32px", padding: "0 12px", boxSizing: "border-box", borderRadius: "16px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap" }}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--crm-rust)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14"></path></svg>Metrics · {v.insCardsN}
     </button>
   );
@@ -190,7 +190,7 @@ export function DeskEmoji({ v }: { v: ReturnType<typeof import("./vm/chat").chat
     <div onClick={e => { e.stopPropagation(); v.close(); }} style={{ position: "fixed", inset: "0", zIndex: 30, cursor: "default" }} />
     <div onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === "Escape") v.close(); }}
       style={{ position: "absolute", right: "-8px", bottom: "42px", zIndex: 31, width: "336px", boxSizing: "border-box", padding: "6px", borderRadius: "16px", border: "1px solid var(--crm-rule)",
-        background: "#fff", boxShadow: "0 10px 28px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "4px", cursor: "default", color: "var(--crm-ink)", textAlign: "left" }}>
+        background: "var(--crm-card)", boxShadow: "0 10px 28px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "4px", cursor: "default", color: "var(--crm-ink)", textAlign: "left" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "2px", padding: "2px 2px 4px", borderBottom: "1px solid var(--crm-field)" }}>
         {v.searching
           ? <input autoFocus value={v.q} onChange={v.setQ} placeholder="Search emoji" style={{ flex: "1", minWidth: "0", height: "34px", boxSizing: "border-box", padding: "0 12px", borderRadius: "10px", border: "1px solid var(--crm-line)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none" }} />
@@ -218,13 +218,13 @@ export function DeskEmoji({ v }: { v: ReturnType<typeof import("./vm/chat").chat
  */
 export function DeskAlerts({ v }: { v: ReturnType<typeof import("./vm/inbox").alertsVM>["alertsP"] }) {
   return (<>
-    <div style={{ padding: "12px 16px", background: "#fff", borderBottom: "1px solid var(--crm-field)", display: "flex", alignItems: "center", gap: "10px" }}>
+    <div style={{ padding: "12px 16px", background: "var(--crm-card)", borderBottom: "1px solid var(--crm-field)", display: "flex", alignItems: "center", gap: "10px" }}>
       <div style={{ display: "inline-flex", background: "var(--crm-field)", borderRadius: "11px", padding: "3px", gap: "2px" }}>
         {v.tabs.map(t => <span key={t.label} onClick={t.pick} style={{ height: "28px", lineHeight: "28px", padding: "0 12px", borderRadius: "8px", fontSize: "13px", cursor: "pointer",
-          ...(t.on ? { background: "#fff", fontWeight: "650", boxShadow: "rgba(42,22,12,.14) 0 1px 3px", color: "var(--crm-ink)" } : { color: "var(--crm-muted)", fontWeight: "550" }) }}>{t.label}</span>)}
+          ...(t.on ? { background: "var(--crm-card)", fontWeight: "650", boxShadow: "rgba(42,22,12,.14) 0 1px 3px", color: "var(--crm-ink)" } : { color: "var(--crm-muted)", fontWeight: "550" }) }}>{t.label}</span>)}
       </div>
       <span style={{ flex: "1" }} />
-      {v.markAll && <button type="button" onClick={v.markAll} className={DX.emo} style={{ height: "30px", padding: "0 12px", borderRadius: "15px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", whiteSpace: "nowrap" }}>Mark all read</button>}
+      {v.markAll && <button type="button" onClick={v.markAll} className={DX.emo} style={{ height: "30px", padding: "0 12px", borderRadius: "15px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", whiteSpace: "nowrap" }}>Mark all read</button>}
     </div>
     <div style={{ flex: "1", minHeight: "0", overflowY: "auto", display: "flex", flexDirection: "column" }}>
       {!!v.invites.length && <>
@@ -241,8 +241,8 @@ export function DeskAlerts({ v }: { v: ReturnType<typeof import("./vm/inbox").al
               <strong style={{ fontSize: "14px", fontWeight: "650" }}>{i.title}</strong>
               {i.sub && <span style={{ fontSize: "12.5px", color: "var(--crm-muted)" }}>{i.sub}</span>}
               <span style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
-                <button type="button" onClick={i.decline} className={DX.emo} style={{ height: "30px", padding: "0 14px", borderRadius: "15px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Decline</button>
-                <button type="button" onClick={i.accept} style={{ height: "30px", padding: "0 14px", borderRadius: "15px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "#fff", cursor: "pointer" }}>Accept</button>
+                <button type="button" onClick={i.decline} className={DX.emo} style={{ height: "30px", padding: "0 14px", borderRadius: "15px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Decline</button>
+                <button type="button" onClick={i.accept} style={{ height: "30px", padding: "0 14px", borderRadius: "15px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "12.5px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }}>Accept</button>
               </span>
             </span>
           </div>
@@ -279,8 +279,8 @@ export function DeskPie({ v, size = 200 }: { v: ReturnType<typeof import("./vm/p
   if (!v.length) return null;
   return (
     <svg viewBox="0 0 200 200" width={size} height={size} style={{ flex: "0 0 auto" }} role="img" aria-label={v.map(s => `${s.label} ${s.pct}`).join(", ")}>
-      {v.map(s => <path key={s.label} d={s.d} fill={s.color} stroke="#fff" strokeWidth="1.5"><title>{`${s.label} · ${s.pct}`}</title></path>)}
-      {v.filter(s => s.showPct).map(s => <text key={s.label} x={s.x} y={s.y} textAnchor="middle" dominantBaseline="central" fill="#fff" style={{ fontSize: "13px", fontWeight: 650, fontFamily: "inherit" }}>{s.pct}</text>)}
+      {v.map(s => <path key={s.label} d={s.d} fill={s.color} stroke="var(--crm-on)" strokeWidth="1.5"><title>{`${s.label} · ${s.pct}`}</title></path>)}
+      {v.filter(s => s.showPct).map(s => <text key={s.label} x={s.x} y={s.y} textAnchor="middle" dominantBaseline="central" fill="var(--crm-on)" style={{ fontSize: "13px", fontWeight: 650, fontFamily: "inherit" }}>{s.pct}</text>)}
     </svg>
   );
 }
@@ -291,7 +291,7 @@ export function DeskPie({ v, size = 200 }: { v: ReturnType<typeof import("./vm/p
  * property info, each with Fill in. Drawn in the Inbox's Customer info vocabulary. Behaviour: vm/people.ts › sideVM.
  */
 export function DeskContactSide({ v }: { v: ReturnType<typeof import("./vm/people").peopleVM>["ppSide"] }) {
-  const CARD = { border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff" } as const;
+  const CARD = { border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)" } as const;
   const LAB = { fontSize: "11px", fontWeight: "700", letterSpacing: ".08em", textTransform: "uppercase", color: "var(--crm-muted)" } as const;
   const Av = ({ ini, big }: { ini: string; big?: boolean }) => <span style={{ flex: "0 0 auto", width: big ? "44px" : "30px", height: big ? "44px" : "30px", borderRadius: "50%", background: "var(--crm-tint-attention)", color: "var(--crm-rust)", fontSize: big ? "14px" : "11px", fontWeight: "700", display: "grid", placeItems: "center" }}>{ini}</span>;
   if (!v.has) return (
@@ -308,7 +308,7 @@ export function DeskContactSide({ v }: { v: ReturnType<typeof import("./vm/peopl
             <span style={{ fontSize: "13.5px", fontWeight: "650", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.name}</span>
             <span style={{ fontSize: "12px", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.sub}</span>
           </span>
-          <button type="button" onClick={t.fill} className={DX.emo} style={{ height: "28px", padding: "0 11px", borderRadius: "14px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "12px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", whiteSpace: "nowrap" }}>Fill in</button>
+          <button type="button" onClick={t.fill} className={DX.emo} style={{ height: "28px", padding: "0 11px", borderRadius: "14px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "12px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", whiteSpace: "nowrap" }}>Fill in</button>
         </div>
       ))}
     </div>
@@ -321,7 +321,7 @@ export function DeskContactSide({ v }: { v: ReturnType<typeof import("./vm/peopl
           <strong style={{ fontSize: "16px", fontWeight: "700" }}>{v.name}</strong>
           <span style={{ fontSize: "12.5px", color: "var(--crm-muted)" }}>{v.phone} · {v.ch}</span>
         </span>
-        <button type="button" onClick={v.close} title="Close" style={{ width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", color: "var(--crm-muted)", display: "grid", placeItems: "center", cursor: "pointer" }}>
+        <button type="button" onClick={v.close} title="Close" style={{ width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", color: "var(--crm-muted)", display: "grid", placeItems: "center", cursor: "pointer" }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px 14px", padding: "14px 18px", borderBottom: "1px solid var(--crm-field)" }}>
@@ -342,8 +342,8 @@ export function DeskContactSide({ v }: { v: ReturnType<typeof import("./vm/peopl
           <span style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.text}</span><small style={{ display: "block", textAlign: "right", fontSize: "11px", color: "var(--crm-muted)" }}>{m.at}</small></span>)}
       </div>}
       <div style={{ display: "flex", gap: "10px", padding: "14px 18px" }}>
-        <button type="button" onClick={v.edit} className={DX.emo} style={{ height: "40px", padding: "0 16px", borderRadius: "20px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Edit</button>
-        <button type="button" onClick={v.openChat} style={{ flex: "1", height: "40px", borderRadius: "20px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "#fff", cursor: "pointer" }}>Open chat</button>
+        <button type="button" onClick={v.edit} className={DX.emo} style={{ height: "40px", padding: "0 16px", borderRadius: "20px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }}>Edit</button>
+        <button type="button" onClick={v.openChat} style={{ flex: "1", height: "40px", borderRadius: "20px", border: "0", background: "var(--crm-rust)", font: "inherit", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }}>Open chat</button>
       </div>
     </div>
   );
@@ -355,15 +355,15 @@ export function DeskContactSide({ v }: { v: ReturnType<typeof import("./vm/peopl
  */
 export function DeskAnalysis({ v }: { v: ReturnType<typeof import("./vm/analysis").calendarAnalysisVM> }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "18px 20px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "#fff" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "18px 20px", border: "1px solid var(--crm-rule)", borderRadius: "14px", background: "var(--crm-card)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
         <strong onClick={v.toggle} style={{ flex: "1", minWidth: "160px", fontSize: "15px", fontWeight: "650", cursor: "pointer" }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--crm-muted)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: "8px", verticalAlign: "-1px", transform: v.chev, transition: "transform .18s" }}><path d="m6 9 6 6 6-6"></path></svg>
-          {v.title}<span style={{ marginLeft: "10px", fontSize: "12.5px", fontWeight: "500", color: "var(--crm-muted)" }}>{v.sum}</span><span style={{ marginLeft: "12px", display: "inline-flex", alignItems: "center", gap: "5px", height: "26px", padding: "0 11px", borderRadius: "13px", border: "1px solid var(--crm-line)", background: "#fff", fontSize: "12px", fontWeight: "650", color: "var(--crm-rust)", verticalAlign: "1px" }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12A9 9 0 1 1 12 3v9h9Z"></path><path d="M15 3.5A9 9 0 0 1 20.5 9H15V3.5Z"></path></svg>{v.btn}</span>
+          {v.title}<span style={{ marginLeft: "10px", fontSize: "12.5px", fontWeight: "500", color: "var(--crm-muted)" }}>{v.sum}</span><span style={{ marginLeft: "12px", display: "inline-flex", alignItems: "center", gap: "5px", height: "26px", padding: "0 11px", borderRadius: "13px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", fontSize: "12px", fontWeight: "650", color: "var(--crm-rust)", verticalAlign: "1px" }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12A9 9 0 1 1 12 3v9h9Z"></path><path d="M15 3.5A9 9 0 0 1 20.5 9H15V3.5Z"></path></svg>{v.btn}</span>
         </strong>
         <div style={{ display: "flex", flexWrap: "wrap", background: "var(--crm-field)", borderRadius: "10px", padding: "3px", gap: "2px" }}>
           {v.bys.map(o => <button key={o.label} type="button" onClick={o.pick} style={{ border: "0", height: "28px", padding: "0 10px", borderRadius: "8px", font: "inherit", fontSize: "12.5px", cursor: "pointer",
-            ...(o.on ? { background: "#fff", color: "var(--crm-ink)", fontWeight: "650", boxShadow: "0 1px 2px rgba(42,22,12,.12)" } : { background: "transparent", color: "var(--crm-muted)", fontWeight: "550" }) }}>{o.label}</button>)}
+            ...(o.on ? { background: "var(--crm-card)", color: "var(--crm-ink)", fontWeight: "650", boxShadow: "0 1px 2px rgba(42,22,12,.12)" } : { background: "transparent", color: "var(--crm-muted)", fontWeight: "550" }) }}>{o.label}</button>)}
         </div>
       </div>
       {v.open && (v.empty
@@ -395,7 +395,7 @@ export function DeskAnalysis({ v }: { v: ReturnType<typeof import("./vm/analysis
 export function DeskPhoneForm({ v, scale }: { v: CustomerFormVM; scale: number }) {
   // Drawn as a phone page (frame 08: "‹ Customer info"), not a sheet over a dimmed screen — desk-extras › pvForm.
   return (
-    <div style={{ flex: "1", minHeight: "0", display: "flex", flexDirection: "column", background: "#fff" }}>
+    <div style={{ flex: "1", minHeight: "0", display: "flex", flexDirection: "column", background: "var(--crm-card)" }}>
       <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "6px", height: "44px", padding: "14px 12px 0", boxSizing: "content-box", borderBottom: "1px solid var(--crm-rule)", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"></path></svg>Customer info
       </div>
@@ -426,23 +426,23 @@ export function DeskRail({ v }: { v: ReturnType<typeof import("./vm/rail").railV
   );
   const c = v.chart;
   return (
-    <aside style={{ flex: "0 0 360px", width: "360px", minWidth: "0", boxSizing: "border-box", background: "#fff", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
+    <aside style={{ flex: "0 0 360px", width: "360px", minWidth: "0", boxSizing: "border-box", background: "var(--crm-card)", borderLeft: "1px solid var(--crm-rule)", display: "flex", flexDirection: "column" }}>
       <div style={{ flex: "0 0 60px", display: "flex", alignItems: "center", gap: "10px", padding: "0 0 0 18px", borderBottom: "1px solid var(--crm-rule)" }}>
         <strong style={{ flex: "1", fontSize: "15px", fontWeight: "650" }}>{v.title}</strong>
         <button type="button" onClick={v.toggle} title="Close" className={DX.emo} style={{ width: "44px", height: "59px", border: "0", background: "transparent", color: "var(--crm-muted)", display: "grid", placeItems: "center", cursor: "pointer" }}>
           {ICO("m13 17 5-5-5-5M6 17l5-5-5-5")}</button>
       </div>
       <div style={{ flex: "1", minHeight: "0", overflowY: "auto", display: "flex", flexDirection: "column", gap: "14px", padding: "16px" }}>
-        {v.stats && <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: "14px", padding: "14px", borderRadius: "16px", background: "linear-gradient(135deg, var(--crm-ink), var(--crm-deep))", color: "#fff" }}>
+        {v.stats && <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: "14px", padding: "14px", borderRadius: "16px", background: "linear-gradient(135deg, var(--crm-ink), var(--crm-deep))", color: "var(--crm-on)" }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "6px" }}>
-            {v.stats.figures.map(k => <button key={k.label} type="button" onClick={k.open} className={DX.emo} style={{ display: "flex", flexDirection: "column", gap: "2px", padding: "8px 10px", border: "0", borderRadius: "12px", background: "transparent", font: "inherit", color: "#fff", textAlign: "left", cursor: "pointer" }}>
+            {v.stats.figures.map(k => <button key={k.label} type="button" onClick={k.open} className={DX.emo} style={{ display: "flex", flexDirection: "column", gap: "2px", padding: "8px 10px", border: "0", borderRadius: "12px", background: "transparent", font: "inherit", color: "var(--crm-on)", textAlign: "left", cursor: "pointer" }}>
               <b style={{ fontSize: "22px", fontWeight: "700", color: k.color, fontVariantNumeric: "tabular-nums" }}>{k.value}</b>
               <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12.5px", opacity: ".85" }}>{k.label}{ICO("m9 6 6 6-6 6", 12)}</span>
             </button>)}
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
             <span style={{ display: "flex", gap: "4px", marginBottom: "2px" }}>
-              {v.stats.by.map(o => <button key={o.l} type="button" onClick={o.pick} style={{ height: "22px", padding: "0 9px", border: "0", borderRadius: "11px", background: o.bg, opacity: o.op, font: "inherit", fontSize: "11.5px", fontWeight: "650", color: "#fff", cursor: "pointer" }}>{o.l}</button>)}
+              {v.stats.by.map(o => <button key={o.l} type="button" onClick={o.pick} style={{ height: "22px", padding: "0 9px", border: "0", borderRadius: "11px", background: o.bg, opacity: o.op, font: "inherit", fontSize: "11.5px", fontWeight: "650", color: "var(--crm-on)", cursor: "pointer" }}>{o.l}</button>)}
             </span>
             {v.stats.bars.map(t => <span key={t.name} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
               <span style={{ flex: "0 0 90px", fontWeight: "650", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.name}</span>
@@ -460,7 +460,7 @@ export function DeskRail({ v }: { v: ReturnType<typeof import("./vm/rail").railV
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
             {c.bys.map(o => <button key={o.label} type="button" onClick={o.pick} style={{ height: "26px", padding: "0 9px", borderRadius: "13px", font: "inherit", fontSize: "12px", cursor: "pointer",
-              ...(o.on ? { border: "1px solid var(--crm-ink)", background: "var(--crm-ink)", color: "#fff", fontWeight: "650" } : { border: "1px solid var(--crm-rule)", background: "#fff", color: "var(--crm-ink-soft)", fontWeight: "550" }) }}>{o.label}</button>)}
+              ...(o.on ? { border: "1px solid var(--crm-ink)", background: "var(--crm-ink)", color: "var(--crm-on)", fontWeight: "650" } : { border: "1px solid var(--crm-rule)", background: "var(--crm-card)", color: "var(--crm-ink-soft)", fontWeight: "550" }) }}>{o.label}</button>)}
           </div>
           {c.empty ? <div style={{ padding: "18px 0", textAlign: "center", fontSize: "13px", color: "var(--crm-muted)" }}>Nothing to chart in this range</div> : <>
             <div style={{ display: "flex", justifyContent: "center" }}><DeskPie v={c.pie} size={180} /></div>
@@ -515,7 +515,7 @@ export function DeskPager({ v }: { v: ReturnType<typeof import("./vm/people").pe
         </span>
         {open && <>
           <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: "0", zIndex: 7 }}></div>
-          <div role="listbox" style={{ position: "absolute", bottom: "28px", left: "36px", zIndex: 8, minWidth: "140px", padding: "6px", background: "#fff", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
+          <div role="listbox" style={{ position: "absolute", bottom: "28px", left: "36px", zIndex: 8, minWidth: "140px", padding: "6px", background: "var(--crm-card)", borderRadius: "10px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
             {v.sizes.map(o => <button key={o.n} type="button" role="option" aria-selected={o.on} onClick={() => { o.pick(); setOpen(false); }}
               style={{ ...BTN, display: "flex", alignItems: "center", gap: "10px", height: "32px", padding: "0 10px", borderRadius: "7px", background: o.on ? "var(--crm-sel)" : "transparent", font: `${o.on ? 500 : 400} 13px Inter, sans-serif`, color: "var(--crm-ink)" }}>
               <span style={{ flex: 1, textAlign: "left" }}>{o.n} per page</span>{o.on && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--crm-rust)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10"></path></svg>}
@@ -577,11 +577,11 @@ export function DeskFormPages({ v }: { v: ReturnType<typeof import("./vm/formpag
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
         <span style={{ fontSize: "11px", fontWeight: "700", letterSpacing: ".08em", textTransform: "uppercase", color: "var(--crm-muted)" }}>Page name</span>
-        <input type="text" value={v.title} onChange={v.setTitle} placeholder="Page name" style={{ height: "34px", width: "220px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none" }} />
+        <input type="text" value={v.title} onChange={v.setTitle} placeholder="Page name" style={{ height: "34px", width: "220px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", outline: "none" }} />
         <span style={{ flex: "1" }}></span>
-        <button type="button" onClick={v.addSection} style={{ display: "inline-flex", alignItems: "center", gap: "6px", height: "34px", padding: "0 14px", borderRadius: "17px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }} className={DX.emo}>
+        <button type="button" onClick={v.addSection} style={{ display: "inline-flex", alignItems: "center", gap: "6px", height: "34px", padding: "0 14px", borderRadius: "17px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-ink)", cursor: "pointer" }} className={DX.emo}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14"></path></svg>Add section</button>
-        {v.many && <button type="button" onClick={v.remove} disabled={!v.canDelete} title={v.deleteTip} style={{ height: "34px", padding: "0 14px", borderRadius: "17px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: v.canDelete ? "var(--crm-oxblood)" : "var(--crm-faint-2)", cursor: v.canDelete ? "pointer" : "not-allowed" }}>Delete page</button>}
+        {v.many && <button type="button" onClick={v.remove} disabled={!v.canDelete} title={v.deleteTip} style={{ height: "34px", padding: "0 14px", borderRadius: "17px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13px", fontWeight: "650", color: v.canDelete ? "var(--crm-oxblood)" : "var(--crm-faint-2)", cursor: v.canDelete ? "pointer" : "not-allowed" }}>Delete page</button>}
       </div>
     </div>
   );
@@ -614,7 +614,7 @@ export function DeskActive({ v }: { v: ActiveVM & { leads?: Record<string, numbe
   const groups = v.groups.map(g => ({ ...g, rows: g.people.filter(p => (f === "all" || (f === "active") === p.active) && (!ql || p.name.toLowerCase().includes(ql) || g.name.toLowerCase().includes(ql))) })).filter(g => g.rows.length);
   return (
     <div style={{ flex: "1 1 auto", minHeight: 0, height: "100%", display: "flex", marginTop: "1px", marginBottom: "-12px", boxSizing: "border-box" }}>
-      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", overflow: "hidden" }}>
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", overflow: "hidden" }}>
         <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "10px", padding: "12px 16px" }}>
           <span style={{ font: `500 16px ${TIGHT_X}`, color: "var(--crm-ink)", whiteSpace: "nowrap" }}>Active members</span>
           <span style={{ font: "400 12px Inter, sans-serif", fontVariantNumeric: "tabular-nums", color: "var(--crm-muted)", whiteSpace: "nowrap" }}>{nOn} active · {all.length - nOn} locked</span>
@@ -626,7 +626,7 @@ export function DeskActive({ v }: { v: ActiveVM & { leads?: Record<string, numbe
           <div style={{ ...SEG, flex: "none" }}>{([["all", "All"], ["active", "Active"], ["locked", "Locked"]] as const).map(([k, l]) => (
             <button key={k} type="button" onClick={() => setF(k)} aria-pressed={f === k} style={{ ...segOpt(f === k), padding: "0 10px", gap: "6px" }}>{l}</button>))}</div>
           {v.dirty && <button type="button" onClick={v.cancel} style={{ ...XBTN, flex: "none", height: "32px", padding: "0 12px", borderRadius: "7px", border: "1px solid var(--crm-line)", font: "500 12px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-outline">Cancel</button>}
-          <button type="button" onClick={v.save} disabled={!v.dirty} style={{ ...XBTN, flex: "none", height: "32px", padding: "0 14px", borderRadius: "7px", font: "500 12px Inter, sans-serif", color: "#fff", background: v.dirty ? "var(--crm-rust)" : "var(--crm-line)", cursor: v.dirty ? "pointer" : "default" }} className={v.dirty ? "crm4a-primary" : undefined}>{v.dirty ? v.saveLabel : "Save"}</button>
+          <button type="button" onClick={v.save} disabled={!v.dirty} style={{ ...XBTN, flex: "none", height: "32px", padding: "0 14px", borderRadius: "7px", font: "500 12px Inter, sans-serif", color: "var(--crm-on)", background: v.dirty ? "var(--crm-rust)" : "var(--crm-line)", cursor: v.dirty ? "pointer" : "default" }} className={v.dirty ? "crm4a-primary" : undefined}>{v.dirty ? v.saveLabel : "Save"}</button>
         </div>
         <div style={{ flex: "none", display: "grid", gridTemplateColumns: ACT_GRID, gap: "16px", alignItems: "center", height: "36px", padding: "0 16px", background: "var(--crm-cream-nav)", borderTop: "1px solid var(--crm-nav-line)",
           font: "600 11px Inter, sans-serif", letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--crm-brown)" }}>
@@ -665,7 +665,7 @@ export function DeskActive({ v }: { v: ActiveVM & { leads?: Record<string, numbe
                     <span style={{ textAlign: "right", font: `500 14px ${TIGHT_X}`, fontVariantNumeric: "tabular-nums", color: p.active ? "var(--crm-ink)" : "var(--crm-faint-2)" }}>{p.active ? n ?? 0 : "—"}</span>
                     <span style={{ textAlign: "right" }}>
                       <button type="button" role="switch" aria-checked={p.active} aria-label={`${p.name} takes new leads`} onClick={p.toggle} style={{ ...XBTN, width: "36px", height: "20px", borderRadius: "10px", position: "relative", display: "inline-block", verticalAlign: "middle", background: p.active ? "var(--crm-rust)" : "var(--crm-line)", transition: "background .16s" }}>
-                        <span style={{ position: "absolute", top: "2px", left: p.active ? "18px" : "2px", width: "16px", height: "16px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgba(42,22,12,.2)", transition: "left .16s" }} />
+                        <span style={{ position: "absolute", top: "2px", left: p.active ? "18px" : "2px", width: "16px", height: "16px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 2px rgba(42,22,12,.2)", transition: "left .16s" }} />
                       </button>
                     </span>
                   </div>
@@ -695,11 +695,11 @@ function LeaveDialog({ who, bits, close }: { who: { id: string; name: string }; 
   const bad = f.to < f.from ? "To can't be before From." : f.reason === "Other" && !f.note.trim() ? "Write the reason." : null;
   const times = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
   const [fd, ft] = f.from.split("T"), [td, tt] = f.to.split("T");
-  const field = { height: "36px", boxSizing: "border-box" as const, padding: "0 10px", borderRadius: "8px", border: "1px solid var(--crm-line)", background: "#fff", font: "400 13px Inter, sans-serif", color: "var(--crm-ink)", outline: "none" };
+  const field = { height: "36px", boxSizing: "border-box" as const, padding: "0 10px", borderRadius: "8px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "400 13px Inter, sans-serif", color: "var(--crm-ink)", outline: "none" };
   const save = () => { if (bad || busy) return; setBusy(true); void bits.save({ id: f.id, staffId: who.id, fromAt: f.from, toAt: f.to, reason: f.reason, note: f.note }).then(ok => { setBusy(false); if (ok) setF(blank); }); };
   return (
     <div onClick={close} style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(42,22,12,.28)", display: "grid", placeItems: "center" }}>
-      <div onClick={e => e.stopPropagation()} role="dialog" aria-label={`${who.name} · Leave`} style={{ width: "min(460px, calc(100vw - 48px))", background: "#fff", borderRadius: "16px", boxShadow: "0 20px 50px rgba(42,22,12,.25)", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "12px" }}>
+      <div onClick={e => e.stopPropagation()} role="dialog" aria-label={`${who.name} · Leave`} style={{ width: "min(460px, calc(100vw - 48px))", background: "var(--crm-card)", borderRadius: "16px", boxShadow: "0 20px 50px rgba(42,22,12,.25)", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "12px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <strong style={{ flex: 1, font: `500 17px ${TIGHT_X}`, color: "var(--crm-ink)" }}>{who.name} · Leave</strong>
           <button type="button" onClick={close} aria-label="Close" style={{ ...XBTN, width: "30px", height: "30px", borderRadius: "15px", background: "var(--crm-field)", color: "var(--crm-ink)", fontSize: "15px" }}>×</button>
@@ -716,7 +716,7 @@ function LeaveDialog({ who, bits, close }: { who: { id: string; name: string }; 
         {!list.length && <span style={{ font: "400 13px Inter, sans-serif", color: "var(--crm-faint)" }}>No leave set.</span>}
         {bits.can && (<>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "4px" }}>
-            {(["Annual", "Sick", "Training", "Other"] as const).map(r => <button key={r} type="button" onClick={() => setF({ ...f, reason: r })} aria-pressed={f.reason === r} style={{ ...XBTN, height: "34px", padding: "0 14px", boxSizing: "border-box", borderRadius: "17px", border: `1px solid ${f.reason === r ? "var(--crm-ink)" : "var(--crm-line)"}`, background: f.reason === r ? "var(--crm-ink)" : "#fff", color: f.reason === r ? "#fff" : "var(--crm-ink)", font: "500 13px Inter, sans-serif" }}>{r}</button>)}
+            {(["Annual", "Sick", "Training", "Other"] as const).map(r => <button key={r} type="button" onClick={() => setF({ ...f, reason: r })} aria-pressed={f.reason === r} style={{ ...XBTN, height: "34px", padding: "0 14px", boxSizing: "border-box", borderRadius: "17px", border: `1px solid ${f.reason === r ? "var(--crm-ink)" : "var(--crm-line)"}`, background: f.reason === r ? "var(--crm-ink)" : "var(--crm-card)", color: f.reason === r ? "var(--crm-on)" : "var(--crm-ink)", font: "500 13px Inter, sans-serif" }}>{r}</button>)}
           </div>
           {f.reason === "Other" && <input value={f.note} maxLength={200} onChange={e => setF({ ...f, note: e.target.value })} placeholder="Write the reason" style={field} />}
           {([["From", fd, ft, (d: string, t: string) => { const v = `${d}T${t}`; setF({ ...f, from: v, to: f.to < v ? v : f.to }); }], ["To", td, tt, (d: string, t: string) => setF({ ...f, to: `${d}T${t}` })]] as const).map(([label, d, t, put]) => (
@@ -730,7 +730,7 @@ function LeaveDialog({ who, bits, close }: { who: { id: string; name: string }; 
           {bad && <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-oxblood)" }}>{bad}</span>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
             {f.id && <button type="button" onClick={() => setF(blank)} style={{ ...XBTN, height: "34px", padding: "0 14px", borderRadius: "8px", border: "1px solid var(--crm-line)", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }}>New leave instead</button>}
-            <button type="button" disabled={!!bad || busy} onClick={save} style={{ ...XBTN, height: "34px", padding: "0 16px", borderRadius: "8px", font: "600 13px Inter, sans-serif", color: "#fff", background: bad ? "var(--crm-line)" : "var(--crm-rust)" }}>{busy ? "Saving…" : f.id ? "Save changes" : "Add leave"}</button>
+            <button type="button" disabled={!!bad || busy} onClick={save} style={{ ...XBTN, height: "34px", padding: "0 16px", borderRadius: "8px", font: "600 13px Inter, sans-serif", color: "var(--crm-on)", background: bad ? "var(--crm-line)" : "var(--crm-rust)" }}>{busy ? "Saving…" : f.id ? "Save changes" : "Add leave"}</button>
           </div>
         </>)}
       </div>
@@ -745,10 +745,10 @@ function LeaveDialog({ who, bits, close }: { who: { id: string; name: string }; 
  */
 export function DeskAddAd({ v }: { v: { close: () => void; q: string; onQ: (e: { target: { value: string } }) => void; loading: boolean; failed: boolean;
   rows: { id: string; name: string; account: string; run: string; have: boolean; pick: () => void }[]; typed: string; onTyped: (e: { target: { value: string } }) => void; addTyped: () => void } }) {
-  const field = { height: "38px", boxSizing: "border-box" as const, padding: "0 12px", borderRadius: "10px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "14px", color: "var(--crm-ink)", outline: "none" };
+  const field = { height: "38px", boxSizing: "border-box" as const, padding: "0 12px", borderRadius: "10px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "14px", color: "var(--crm-ink)", outline: "none" };
   return (
     <div onClick={v.close} style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(42,22,12,.28)", display: "grid", placeItems: "center" }}>
-      <div onClick={e => e.stopPropagation()} role="dialog" aria-label="Add an ad" style={{ width: "min(620px, calc(100vw - 48px))", maxHeight: "min(680px, calc(100vh - 80px))", display: "flex", flexDirection: "column", background: "#fff", borderRadius: "16px", boxShadow: "0 20px 50px rgba(42,22,12,.25)", overflow: "hidden" }}>
+      <div onClick={e => e.stopPropagation()} role="dialog" aria-label="Add an ad" style={{ width: "min(620px, calc(100vw - 48px))", maxHeight: "min(680px, calc(100vh - 80px))", display: "flex", flexDirection: "column", background: "var(--crm-card)", borderRadius: "16px", boxShadow: "0 20px 50px rgba(42,22,12,.25)", overflow: "hidden" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "16px 20px", borderBottom: "1px solid var(--crm-rule)" }}>
           <strong style={{ flex: 1, fontSize: "17px", fontWeight: 600, color: "var(--crm-ink)" }}>Add an ad</strong>
           <button type="button" onClick={v.close} aria-label="Close" style={{ width: "32px", height: "32px", border: 0, borderRadius: "16px", background: "var(--crm-field)", color: "var(--crm-ink)", cursor: "pointer", fontSize: "16px" }}>×</button>
@@ -761,7 +761,7 @@ export function DeskAddAd({ v }: { v: { close: () => void; q: string; onQ: (e: {
           {v.failed && <div style={{ padding: "28px", textAlign: "center", fontSize: "14px", color: "var(--crm-oxblood)" }}>Meta&apos;s ads could not be read. Type the ad id below instead.</div>}
           {!v.loading && !v.failed && !v.rows.length && <div style={{ padding: "28px", textAlign: "center", fontSize: "14px", color: "var(--crm-muted)" }}>No ad matches.</div>}
           {v.rows.map(r => (
-            <button key={r.id} type="button" onClick={r.pick} style={{ width: "100%", display: "flex", alignItems: "center", gap: "12px", padding: "10px 20px", border: 0, borderBottom: "1px solid var(--crm-field)", background: "#fff", font: "inherit", textAlign: "left", cursor: "pointer" }} className="crm4a-row">
+            <button key={r.id} type="button" onClick={r.pick} style={{ width: "100%", display: "flex", alignItems: "center", gap: "12px", padding: "10px 20px", border: 0, borderBottom: "1px solid var(--crm-field)", background: "var(--crm-card)", font: "inherit", textAlign: "left", cursor: "pointer" }} className="crm4a-row">
               <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" }}>
                 <span style={{ fontSize: "14px", fontWeight: 500, color: "var(--crm-ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</span>
                 <span style={{ fontSize: "12px", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.account} · {r.run}</span>
@@ -773,7 +773,7 @@ export function DeskAddAd({ v }: { v: { close: () => void; q: string; onQ: (e: {
         <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "12px 20px", borderTop: "1px solid var(--crm-rule)", background: "var(--crm-page)" }}>
           <span style={{ fontSize: "13px", color: "var(--crm-muted)" }}>Or an ad id</span>
           <input value={v.typed} onChange={v.onTyped} inputMode="numeric" placeholder="e.g. 120254841448710368" style={{ ...field, flex: 1 }} />
-          <button type="button" onClick={v.addTyped} disabled={!/^\d{5,32}$/.test(v.typed)} style={{ height: "38px", padding: "0 18px", borderRadius: "19px", border: 0, background: /^\d{5,32}$/.test(v.typed) ? "var(--crm-rust)" : "var(--crm-line)", color: "#fff", font: "inherit", fontSize: "14px", fontWeight: 600, cursor: "pointer" }}>Add</button>
+          <button type="button" onClick={v.addTyped} disabled={!/^\d{5,32}$/.test(v.typed)} style={{ height: "38px", padding: "0 18px", borderRadius: "19px", border: 0, background: /^\d{5,32}$/.test(v.typed) ? "var(--crm-rust)" : "var(--crm-line)", color: "var(--crm-on)", font: "inherit", fontSize: "14px", fontWeight: 600, cursor: "pointer" }}>Add</button>
         </div>
       </div>
     </div>
@@ -805,7 +805,7 @@ const LBA_MIN: Record<(typeof LBA_COLS)[number], number> = { ad: 180, team: 110,
 const LBA_DEF: Record<(typeof LBA_COLS)[number], string> = { ad: "2.2fr", team: "1.1fr", status: "84px", members: "1.1fr" };
 const SEG: CSSProperties = { height: "32px", padding: "3px", boxSizing: "border-box", borderRadius: "8px", background: "var(--crm-field)", display: "flex", gap: "2px", font: "500 12px Inter, sans-serif", whiteSpace: "nowrap" };
 const segOpt = (on: boolean): CSSProperties => ({ ...XBTN, padding: "0 8px", display: "flex", alignItems: "center", gap: "5px", borderRadius: "6px", font: "inherit",
-  background: on ? "#fff" : "transparent", boxShadow: on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: on ? "var(--crm-ink)" : "var(--crm-muted)" });
+  background: on ? "var(--crm-card)" : "transparent", boxShadow: on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: on ? "var(--crm-ink)" : "var(--crm-muted)" });
 const STPILL: CSSProperties = { height: "22px", padding: "0 9px", borderRadius: "11px", display: "inline-flex", alignItems: "center", gap: "5px", font: "500 11px Inter, sans-serif", whiteSpace: "nowrap" };
 
 function useLbaCols() {
@@ -839,7 +839,7 @@ export function LeadsPanel({ P }: { P: LeadsPanelV }) {
       </button>
     )}
     {P && !P.shut && (
-      <div className={DX.slideIn} style={{ width: "300px", flex: "none", display: "flex", flexDirection: "column", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", overflow: "hidden" }}>
+      <div className={DX.slideIn} style={{ width: "300px", flex: "none", display: "flex", flexDirection: "column", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", overflow: "hidden" }}>
         <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: "8px", padding: "14px 16px", borderBottom: "1px solid var(--crm-rule)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <span style={{ flex: "none", width: "36px", height: "36px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-cream)", font: `500 13px ${TIGHT_X}`, color: "var(--crm-ink)" }}>{P.ini}</span>
@@ -866,8 +866,8 @@ export function LeadsPanel({ P }: { P: LeadsPanelV }) {
               <div style={{ display: "flex", flexDirection: "column", gap: "7px", padding: "2px 16px 12px" }}>
                 {l.facts.map(([k, val]) => <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: "10px", font: "400 12px Inter, sans-serif" }}><span style={{ color: "var(--crm-muted)" }}>{k}</span><span style={{ color: "var(--crm-ink)", textAlign: "right" }}>{val}</span></div>)}
                 <div style={{ display: "flex", gap: "8px", paddingTop: "4px" }}>
-                  <button type="button" onClick={l.openChat} style={{ ...XBTN, flex: 1, height: "34px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", background: "var(--crm-rust)", color: "#fff", font: "500 12px Inter, sans-serif" }} className="crm4a-primary"><Ic name="message-circle" size={13} />Open chat</button>
-                  <button type="button" onClick={l.openInfo} style={{ ...XBTN, flex: 1, height: "34px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", boxSizing: "border-box", border: "1px solid var(--crm-line)", background: "#fff", font: "500 12px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-outline"><Ic name="user-round" size={13} />Customer info</button>
+                  <button type="button" onClick={l.openChat} style={{ ...XBTN, flex: 1, height: "34px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", background: "var(--crm-rust)", color: "var(--crm-on)", font: "500 12px Inter, sans-serif" }} className="crm4a-primary"><Ic name="message-circle" size={13} />Open chat</button>
+                  <button type="button" onClick={l.openInfo} style={{ ...XBTN, flex: 1, height: "34px", borderRadius: "7px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", boxSizing: "border-box", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "500 12px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-outline"><Ic name="user-round" size={13} />Customer info</button>
                 </div>
               </div>
             </div>
@@ -921,7 +921,7 @@ export function DeskLeadsByAd({ v }: { v: LbaV }) {
   const ell: CSSProperties = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 };
   return (
     <div style={{ flex: "1 1 auto", minHeight: 0, height: "100%", display: "flex", gap: "14px", marginTop: "1px", marginBottom: "-12px", boxSizing: "border-box" }}>
-      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "#fff", overflow: "hidden" }}>
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", border: "1px solid var(--crm-rule)", borderRadius: "10px", background: "var(--crm-card)", overflow: "hidden" }}>
         <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "10px", padding: "12px 14px 8px" }}>
           <span style={{ font: `500 16px ${TIGHT_X}`, whiteSpace: "nowrap", color: "var(--crm-ink)" }}>{v.title}</span>
           <span style={{ font: "400 12px Inter, sans-serif", fontVariantNumeric: "tabular-nums", color: "var(--crm-muted)", whiteSpace: "nowrap" }}>{v.count}</span>
@@ -929,12 +929,12 @@ export function DeskLeadsByAd({ v }: { v: LbaV }) {
             <Ic name="search" size={13} />
             <input value={v.q} onChange={v.setQ} placeholder="Search ad or member" aria-label="Search ad or member" style={{ flex: 1, minWidth: 0, border: 0, outline: "none", padding: 0, background: "transparent", font: "400 12px Inter, sans-serif", color: "var(--crm-ink)" }} />
           </label>
-          <button type="button" onClick={() => void exportLeadsByAd(v)} disabled={v.empty} title="Download what the table shows as Excel" style={{ ...XBTN, height: "32px", padding: "0 12px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "6px", boxSizing: "border-box", border: "1px solid var(--crm-line)", background: "#fff", font: "500 12px Inter, sans-serif", color: "var(--crm-ink)", opacity: v.empty ? 0.5 : 1 }} className="crm4a-outline"><Ic name="download" size={13} />Export</button>
+          <button type="button" onClick={() => void exportLeadsByAd(v)} disabled={v.empty} title="Download what the table shows as Excel" style={{ ...XBTN, height: "32px", padding: "0 12px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "6px", boxSizing: "border-box", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "500 12px Inter, sans-serif", color: "var(--crm-ink)", opacity: v.empty ? 0.5 : 1 }} className="crm4a-outline"><Ic name="download" size={13} />Export</button>
         </div>
         <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", padding: "0 14px 12px" }}>
           <div style={SEG}>{v.periods.map(o => <button key={o.label} type="button" onClick={o.pick} aria-pressed={o.on} style={segOpt(o.on)}>{o.label}</button>)}</div>
           {v.custom && (
-            <button ref={pickAt} type="button" onClick={() => setPick(o => !o)} aria-expanded={pick} style={{ ...XBTN, height: "32px", padding: "0 10px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "7px", boxSizing: "border-box", border: "1px solid var(--crm-rust)", background: "#fff", font: "500 12px Inter, sans-serif", whiteSpace: "nowrap", color: "var(--crm-ink)" }}>
+            <button ref={pickAt} type="button" onClick={() => setPick(o => !o)} aria-expanded={pick} style={{ ...XBTN, height: "32px", padding: "0 10px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "7px", boxSizing: "border-box", border: "1px solid var(--crm-rust)", background: "var(--crm-card)", font: "500 12px Inter, sans-serif", whiteSpace: "nowrap", color: "var(--crm-ink)" }}>
               <span style={{ display: "flex", color: "var(--crm-rust)" }}><Ic name="calendar" size={13} /></span>{v.custom.label}
             </button>
           )}
@@ -963,7 +963,7 @@ export function DeskLeadsByAd({ v }: { v: LbaV }) {
                       <span style={{ ...ell, fontWeight: 500 }}>{a.name}</span>
                     </span>
                     <span style={{ display: "flex", alignItems: "center", gap: "8px", font: "400 12px Inter, sans-serif", color: "var(--crm-muted)", ...ell }}>
-                      <span style={{ display: "flex", gap: "2px", flex: "none" }}>{a.teamDots.map((d, i) => <span key={i} style={{ width: "8px", height: "8px", borderRadius: "50%", background: d, boxShadow: "0 0 0 2px #fff" }} />)}</span>{a.teamsLabel}
+                      <span style={{ display: "flex", gap: "2px", flex: "none" }}>{a.teamDots.map((d, i) => <span key={i} style={{ width: "8px", height: "8px", borderRadius: "50%", background: d, boxShadow: "0 0 0 2px var(--crm-card)" }} />)}</span>{a.teamsLabel}
                     </span>
                     <span><span style={{ ...STPILL, background: a.stBg, color: a.stFg }}><span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "currentcolor" }} />{a.status}</span></span>
                     <span style={{ ...ell, color: "var(--crm-ink-soft)" }}>{a.first}{a.more && <span style={{ color: "var(--crm-faint)" }}> {a.more}</span>}</span>
@@ -1010,7 +1010,7 @@ export interface ProfileDrawerV {
   key: string; title: string; waId: string; waLabel: string; waName: string; pageId: string; pageLabel: string; photo: string | null; nameStatus: string; can: boolean;
   init: ProfileInit; synced: string; close: () => void; save: (form: FormData) => Promise<ProfileRes | null>;
 }
-const PF_BOX: CSSProperties = { height: "34px", padding: "0 10px", borderRadius: "7px", boxSizing: "border-box", border: "1px solid var(--crm-line)", font: "400 13px/1.45 Inter, sans-serif", color: "var(--crm-ink)", background: "#fff", outline: "none", width: "100%" };
+const PF_BOX: CSSProperties = { height: "34px", padding: "0 10px", borderRadius: "7px", boxSizing: "border-box", border: "1px solid var(--crm-line)", font: "400 13px/1.45 Inter, sans-serif", color: "var(--crm-ink)", background: "var(--crm-card)", outline: "none", width: "100%" };
 const PF_LABEL: CSSProperties = { display: "flex", alignItems: "center", gap: "6px", font: "500 12px Inter, sans-serif", color: "var(--crm-ink-soft)" };
 export function DeskProfileDrawer({ v, verticals }: { v: ProfileDrawerV; verticals: readonly (readonly [string, string])[] }) {
   const [f, setF] = useState<ProfileInit>(v.init);
@@ -1034,9 +1034,9 @@ export function DeskProfileDrawer({ v, verticals }: { v: ProfileDrawerV; vertica
   };
   const chip = (on: boolean, toggle: () => void, icon: Icon4a, color: string, name: string, sub: string, off?: boolean) => (
     <button type="button" onClick={off ? undefined : toggle} aria-pressed={on} disabled={off} style={{ ...XBTN, flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px", borderRadius: "8px", boxSizing: "border-box",
-      border: `1.5px solid ${on ? "var(--crm-rust)" : "var(--crm-line)"}`, background: on ? "#fff" : "var(--crm-hover)", cursor: off ? "not-allowed" : "pointer", opacity: off ? 0.6 : 1 }}>
-      <span style={{ flex: "none", width: "18px", height: "18px", borderRadius: "4px", boxSizing: "border-box", display: "grid", placeItems: "center", color: "#fff",
-        background: on ? "var(--crm-rust)" : "#fff", border: on ? "0" : "1.5px solid var(--crm-faint-2)" }}>{on && <Ic name="check" size={12} />}</span>
+      border: `1.5px solid ${on ? "var(--crm-rust)" : "var(--crm-line)"}`, background: on ? "var(--crm-card)" : "var(--crm-hover)", cursor: off ? "not-allowed" : "pointer", opacity: off ? 0.6 : 1 }}>
+      <span style={{ flex: "none", width: "18px", height: "18px", borderRadius: "4px", boxSizing: "border-box", display: "grid", placeItems: "center", color: "var(--crm-on)",
+        background: on ? "var(--crm-rust)" : "var(--crm-card)", border: on ? "0" : "1.5px solid var(--crm-faint-2)" }}>{on && <Ic name="check" size={12} />}</span>
       <span style={{ display: "flex", flex: "none", color }}><Ic name={icon} size={16} /></span>
       <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
         <span style={{ font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }}>{name}</span>
@@ -1056,7 +1056,7 @@ export function DeskProfileDrawer({ v, verticals }: { v: ProfileDrawerV; vertica
   const ini = (v.waName || "?").split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
   return (
     <div onClick={v.close} style={{ position: "fixed", inset: 0, zIndex: 40, background: "rgba(42,22,12,.2)", display: "flex", justifyContent: "flex-end" }}>
-      <div onClick={e => e.stopPropagation()} className={DX.slideIn} style={{ width: "460px", height: "100%", display: "flex", flexDirection: "column", background: "#fff", boxShadow: "-12px 0 32px rgba(42,22,12,.18)" }}>
+      <div onClick={e => e.stopPropagation()} className={DX.slideIn} style={{ width: "460px", height: "100%", display: "flex", flexDirection: "column", background: "var(--crm-card)", boxShadow: "-12px 0 32px rgba(42,22,12,.18)" }}>
         <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "10px", padding: "16px 22px", borderBottom: "1px solid var(--crm-rule)" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 }}>
             <span style={{ font: `500 17px ${TIGHT_X}`, color: "var(--crm-ink)" }}>Business profile</span>
@@ -1118,7 +1118,7 @@ export function DeskProfileDrawer({ v, verticals }: { v: ProfileDrawerV; vertica
           <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{v.synced}</span>
           <button type="button" onClick={v.close} style={{ ...XBTN, marginLeft: "auto", height: "36px", padding: "0 14px", borderRadius: "7px", display: "flex", alignItems: "center", border: "1px solid var(--crm-line)", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-outline">Cancel</button>
           <button type="button" onClick={() => void send()} disabled={busy || !v.can || (!toWa && !toPage)} title={v.can ? "" : "Only CRM · Manage may change the profile"} style={{ ...XBTN, height: "36px", padding: "0 16px", borderRadius: "7px", display: "flex", alignItems: "center",
-            background: busy || !v.can || (!toWa && !toPage) ? "var(--crm-line)" : "var(--crm-rust)", color: "#fff", font: "500 13px Inter, sans-serif" }} className="crm4a-primary">{busy ? "Sending…" : label}</button>
+            background: busy || !v.can || (!toWa && !toPage) ? "var(--crm-line)" : "var(--crm-rust)", color: "var(--crm-on)", font: "500 13px Inter, sans-serif" }} className="crm4a-primary">{busy ? "Sending…" : label}</button>
         </div>
       </div>
     </div>
@@ -1164,7 +1164,7 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
   const ok = !problem && !busy;
   const fields = S ? S.sections.flatMap(s => s.fields) : [];
   const missing = fields.filter(f => f.req && !String(vals[f.id] ?? "").trim());
-  const box: CSSProperties = { height: "36px", padding: "0 10px", borderRadius: "7px", boxSizing: "border-box", border: "1px solid var(--crm-line)", font: "400 13px Inter, sans-serif", color: "var(--crm-ink)", background: "#fff", outline: "none", width: "100%" };
+  const box: CSSProperties = { height: "36px", padding: "0 10px", borderRadius: "7px", boxSizing: "border-box", border: "1px solid var(--crm-line)", font: "400 13px Inter, sans-serif", color: "var(--crm-ink)", background: "var(--crm-card)", outline: "none", width: "100%" };
   const label: CSSProperties = { display: "flex", flexDirection: "column", gap: "5px", font: "500 12px Inter, sans-serif", color: "var(--crm-ink-soft)" };
   // Nothing is stored until Customer info's Save (the owner, 2026-12-09: "只有当save了才会储存"): Next only moves on, and
   // leaving Customer info goes back to the first step with what was typed. Once Save added the customer there is no way out
@@ -1208,13 +1208,13 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
     if (saved) await finish(cid, id ? resume : { id: cid });
   };
   const put = (k: string, x: string) => setVals(o => ({ ...o, [k]: x }));
-  const primary = (on: boolean): CSSProperties => ({ ...XBTN, height: "36px", padding: "0 16px", borderRadius: "7px", background: on ? "var(--crm-rust)" : "var(--crm-line)", color: "#fff", font: "500 13px Inter, sans-serif" });
+  const primary = (on: boolean): CSSProperties => ({ ...XBTN, height: "36px", padding: "0 16px", borderRadius: "7px", background: on ? "var(--crm-rust)" : "var(--crm-line)", color: "var(--crm-on)", font: "500 13px Inter, sans-serif" });
   const infoStep = !!S && step === "info";
   const goLabel = busy ? (added ? "Saving…" : "Adding…") : !S ? v.go : added ? (won ? "Mark Won" : "Done") : "Next";
   return (
     <div onClick={close} style={{ position: "fixed", inset: 0, zIndex: 40, background: "rgba(42,22,12,.2)", display: "grid", placeItems: "center" }}>
       <div onClick={e => e.stopPropagation()} role="dialog" aria-label={infoStep ? "Customer info" : v.title} data-add-step={infoStep ? "info" : "add"}
-        style={{ width: infoStep ? "520px" : "420px", maxHeight: "calc(100vh - 64px)", borderRadius: "12px", background: "#fff", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
+        style={{ width: infoStep ? "520px" : "420px", maxHeight: "calc(100vh - 64px)", borderRadius: "12px", background: "var(--crm-card)", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
         <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "10px", padding: "16px 20px", borderBottom: "1px solid var(--crm-rule)" }}>
           <span style={{ font: `500 17px ${TIGHT_X}`, color: "var(--crm-ink)" }}>{infoStep ? `Customer info · ${name.trim()}` : v.title}</span>
           {S && <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-faint)" }}>Step {infoStep ? 2 : 1} of 2</span>}
@@ -1230,7 +1230,7 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
                 {!added && (
                   <span style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                     {SOURCE_SUGGESTIONS.map(o => { const on = source.trim().toLowerCase() === o.toLowerCase(); return (
-                      <button key={o} type="button" onClick={() => setSource(on ? "" : o)} data-source-chip="" style={{ ...XBTN, height: "26px", padding: "0 10px", borderRadius: "13px", border: `1px solid ${on ? "var(--crm-ink)" : "var(--crm-line)"}`, background: on ? "var(--crm-ink)" : "#fff", color: on ? "#fff" : "var(--crm-ink)", font: "500 12px Inter, sans-serif" }}>{o}</button>); })}
+                      <button key={o} type="button" onClick={() => setSource(on ? "" : o)} data-source-chip="" style={{ ...XBTN, height: "26px", padding: "0 10px", borderRadius: "13px", border: `1px solid ${on ? "var(--crm-ink)" : "var(--crm-line)"}`, background: on ? "var(--crm-ink)" : "var(--crm-card)", color: on ? "var(--crm-on)" : "var(--crm-ink)", font: "500 12px Inter, sans-serif" }}>{o}</button>); })}
                   </span>
                 )}
               </div>
@@ -1245,7 +1245,7 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
                 <span role="radiogroup" aria-label="Status" style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                   {ADD_STATUSES.map(x => (
                     <button key={x.value} type="button" role="radio" aria-checked={status === x.value} data-add-status={x.value} disabled={added && status !== x.value}
-                      onClick={() => setStatus(x.value)} style={{ ...XBTN, height: "30px", padding: "0 12px", borderRadius: "15px", border: `1px solid ${status === x.value ? "var(--crm-brown)" : "var(--crm-line)"}`, background: status === x.value ? "var(--crm-tint-follow)" : "#fff", color: "var(--crm-ink)", font: "500 12.5px Inter, sans-serif" }}>{x.label}</button>))}
+                      onClick={() => setStatus(x.value)} style={{ ...XBTN, height: "30px", padding: "0 12px", borderRadius: "15px", border: `1px solid ${status === x.value ? "var(--crm-brown)" : "var(--crm-line)"}`, background: status === x.value ? "var(--crm-tint-follow)" : "var(--crm-card)", color: "var(--crm-ink)", font: "500 12.5px Inter, sans-serif" }}>{x.label}</button>))}
                 </span>
               </div>
             )}
@@ -1253,7 +1253,7 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
               <div style={label}>Why lost *
                 <span style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                   {CRM_LOST_REASONS.map(x => (
-                    <button key={x.value} type="button" data-lost-reason={x.value} onClick={() => setLostReason(x.value)} style={{ ...XBTN, height: "30px", padding: "0 12px", borderRadius: "15px", border: `1px solid ${lostReason === x.value ? "var(--crm-brown)" : "var(--crm-line)"}`, background: lostReason === x.value ? "var(--crm-tint-follow)" : "#fff", color: "var(--crm-ink)", font: "500 12.5px Inter, sans-serif" }}>{x.label}</button>))}
+                    <button key={x.value} type="button" data-lost-reason={x.value} onClick={() => setLostReason(x.value)} style={{ ...XBTN, height: "30px", padding: "0 12px", borderRadius: "15px", border: `1px solid ${lostReason === x.value ? "var(--crm-brown)" : "var(--crm-line)"}`, background: lostReason === x.value ? "var(--crm-tint-follow)" : "var(--crm-card)", color: "var(--crm-ink)", font: "500 12.5px Inter, sans-serif" }}>{x.label}</button>))}
                 </span>
                 {lostReason === "other" && <input value={lostNote} onChange={e => setLostNote(e.target.value)} placeholder="What happened?" maxLength={200} aria-label="What happened" style={box} />}
               </div>
@@ -1274,7 +1274,7 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
                     <div key={f.id} style={label}><span>{lab}</span>
                       <span style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                         {(f.opts ?? []).map(o => { const on = val === o; return (
-                          <button key={o} type="button" onClick={() => put(f.id, on ? "" : o)} style={{ ...XBTN, height: "30px", padding: "0 12px", borderRadius: "15px", border: `1px solid ${on ? "var(--crm-ink)" : "var(--crm-line)"}`, background: on ? "var(--crm-ink)" : "#fff", color: on ? "#fff" : "var(--crm-ink)", font: "500 12.5px Inter, sans-serif" }}>{o}</button>); })}
+                          <button key={o} type="button" onClick={() => put(f.id, on ? "" : o)} style={{ ...XBTN, height: "30px", padding: "0 12px", borderRadius: "15px", border: `1px solid ${on ? "var(--crm-ink)" : "var(--crm-line)"}`, background: on ? "var(--crm-ink)" : "var(--crm-card)", color: on ? "var(--crm-on)" : "var(--crm-ink)", font: "500 12.5px Inter, sans-serif" }}>{o}</button>); })}
                       </span>
                     </div>);
                   if (f.type === "Long text") return <label key={f.id} style={label}>{lab}<textarea value={val} onChange={e => put(f.id, e.target.value)} placeholder={f.ph} rows={3} style={{ ...box, height: "auto", padding: "8px 10px", resize: "vertical" }} /></label>;
@@ -1313,7 +1313,7 @@ export function DeskApplyAds({ v }: { v: ApplyWindowVM }) {
     <span style={{ flex: "none", height: "20px", padding: "0 8px", borderRadius: "10px", display: "inline-flex", alignItems: "center", background: bg, color: fg, font: "500 11px Inter, sans-serif", whiteSpace: "nowrap" }}>{label}</span>);
   return (
     <div onClick={v.close} style={{ position: "fixed", inset: 0, zIndex: 40, background: "rgba(42,22,12,.2)", display: "grid", placeItems: "center" }}>
-      <div onClick={e => e.stopPropagation()} role="dialog" aria-label="Save and apply to all" style={{ width: "460px", maxHeight: "calc(100vh - 64px)", borderRadius: "12px", background: "#fff", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
+      <div onClick={e => e.stopPropagation()} role="dialog" aria-label="Save and apply to all" style={{ width: "460px", maxHeight: "calc(100vh - 64px)", borderRadius: "12px", background: "var(--crm-card)", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
         <div style={{ flex: "none", display: "flex", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--crm-rule)" }}>
           <span style={{ font: `500 17px ${TIGHT_X}`, color: "var(--crm-ink)" }}>Save and apply to all</span>
           <button type="button" onClick={v.close} aria-label="Close" style={{ ...XBTN, marginLeft: "auto", display: "flex", color: "var(--crm-faint)" }}><Ic name="x" size={14} /></button>
@@ -1321,7 +1321,7 @@ export function DeskApplyAds({ v }: { v: ApplyWindowVM }) {
         <div role="radiogroup" aria-label="Apply" style={{ flex: "none", display: "flex", gap: "2px", margin: "16px 20px 6px", padding: "3px", borderRadius: "9px", background: "var(--crm-field)" }}>
           {v.modes.map(m => (
             <button key={m.label} type="button" role="radio" aria-checked={m.on} onClick={m.pick} style={{ ...XBTN, flex: 1, height: "32px", borderRadius: "7px", textAlign: "center", font: "500 13px Inter, sans-serif",
-              background: m.on ? "#fff" : "transparent", boxShadow: m.on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: m.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{m.label}</button>))}
+              background: m.on ? "var(--crm-card)" : "transparent", boxShadow: m.on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: m.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{m.label}</button>))}
         </div>
         <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "8px", padding: "10px 20px 6px" }}>
           <span style={LABEL}>Ads</span>
@@ -1343,7 +1343,7 @@ export function DeskApplyAds({ v }: { v: ApplyWindowVM }) {
         </div>
         <div style={{ flex: "none", display: "flex", justifyContent: "flex-end", gap: "10px", padding: "14px 20px", borderTop: "1px solid var(--crm-rule)" }}>
           <button type="button" onClick={v.close} style={{ ...XBTN, height: "36px", padding: "0 14px", borderRadius: "7px", border: "1px solid var(--crm-line)", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-outline">Cancel</button>
-          <button type="button" onClick={() => void go()} disabled={!ok} style={{ ...XBTN, height: "36px", padding: "0 16px", borderRadius: "7px", background: ok ? "var(--crm-rust)" : "var(--crm-line)", color: "#fff", font: "500 13px Inter, sans-serif" }} className={ok ? "crm4a-primary" : undefined}>{busy ? "Saving…" : v.go.label}</button>
+          <button type="button" onClick={() => void go()} disabled={!ok} style={{ ...XBTN, height: "36px", padding: "0 16px", borderRadius: "7px", background: ok ? "var(--crm-rust)" : "var(--crm-line)", color: "var(--crm-on)", font: "500 13px Inter, sans-serif" }} className={ok ? "crm4a-primary" : undefined}>{busy ? "Saving…" : v.go.label}</button>
         </div>
       </div>
     </div>

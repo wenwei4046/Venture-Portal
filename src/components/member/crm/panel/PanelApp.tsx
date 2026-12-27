@@ -15,7 +15,7 @@ import { InfoValue } from "../shared/AdLink";
 import { ReplyMark } from "../shared/reply-mark";
 import { CallCard, ChatImg, ChatVideo, MediaAlbum, PdfCard, VoiceNote } from "../shared/chat-media-parts";
 import ChatComposer from "../sales/ChatComposer";
-import { Phone4aActive, Phone4aActiveSave, Phone4aAdCard, Phone4aAdjustSheet, Phone4aAdsPerf, Phone4aBar, Phone4aBookMode, Phone4aCustomBook, Phone4aDeals, Phone4aKeepHeight, Phone4aLabelSheet, Phone4aProfile, Phone4aRoom, Phone4aRoomRemarks, Phone4aSplitTeams, Phone4aStrip, Phone4aTeamHead, Phone4aTeamInbox, Phone4aTeamOverview } from "../shared/phone4a";
+import { Phone4aActive, Phone4aActiveSave, Phone4aAdCard, Phone4aAdSplit, Phone4aAdjustSheet, Phone4aAdsPerf, Phone4aBar, Phone4aBookMode, Phone4aCustomBook, Phone4aDeals, Phone4aKeepHeight, Phone4aLabelSheet, Phone4aProfile, Phone4aRoom, Phone4aRoomRemarks, Phone4aSplitTeams, Phone4aStrip, Phone4aTeamHead, Phone4aTeamInbox, Phone4aTeamOverview, Phone4aWorkType } from "../shared/phone4a";
 import { Ic } from "../shared/icons4a";
 import type { PanelAppVM } from "./vm/app";
 
@@ -39,7 +39,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               </path>
             </svg>
             {!!(v.bl.notifUnread) && (<>
-              <span style={{ position: "absolute", top: "4px", right: "3px", minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9px", border: "2px solid var(--crm-page)", background: "var(--crm-rust)", color: "#fff", display: "grid", placeItems: "center", fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700" }}>{v.bl.notifUnread}</span>
+              <span style={{ position: "absolute", top: "4px", right: "3px", minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9px", border: "2px solid var(--crm-page)", background: "var(--crm-rust)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700" }}>{v.bl.notifUnread}</span>
             </>)}
           </span>
         </>)}
@@ -53,7 +53,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
         </main>
         {!!(v.ov.ovrOpen) && (<>
           <div onClick={v.ov.ovrClose} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-            <div onClick={v.ov.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "26px 26px 0 0", padding: "10px 20px 26px", display: "flex", flexDirection: "column", gap: "16px" }}>
+            <div onClick={v.ov.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "26px 26px 0 0", padding: "10px 20px 26px", display: "flex", flexDirection: "column", gap: "16px" }}>
               <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
               </span>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -80,14 +80,14 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "12px 10px 10px", borderRadius: "20px", background: "var(--crm-page)" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 2px 4px" }}>
-                  <span onClick={v.ov.ovrPrev} style={{ width: "34px", height: "34px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
+                  <span onClick={v.ov.ovrPrev} style={{ width: "34px", height: "34px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="m15 6-6 6 6 6">
                       </path>
                     </svg>
                   </span>
                   <strong style={{ fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.01em" }}>{v.ov.ovrTitle}</strong>
-                  <span onClick={v.ov.ovrNext} style={{ width: "34px", height: "34px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
+                  <span onClick={v.ov.ovrNext} style={{ width: "34px", height: "34px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="m9 6 6 6-6 6">
                       </path>
@@ -121,7 +121,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                   <strong style={{ fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650" }}>{v.ov.ovrTo}</strong>
                 </span>
               </div>
-              <span onClick={v.ov.ovrApply} style={{ height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: v.ov.ovrApplyBg, color: "#fff", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>{v.ov.ovrApplyLabel}</span>
+              <span onClick={v.ov.ovrApply} style={{ height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: v.ov.ovrApplyBg, color: "var(--crm-on)", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>{v.ov.ovrApplyLabel}</span>
             </div>
           </div>
         </>)}
@@ -154,18 +154,18 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             </div>
           </>)}
           {!!(v.ld.lx.inbox) && (<>
-            <div data-chat-head="" style={{ position: "absolute", left: "0", right: "0", top: "0", zIndex: "4", background: "#fff", borderBottom: "1px solid var(--crm-rule)" }}>
+            <div data-chat-head="" style={{ position: "absolute", left: "0", right: "0", top: "0", zIndex: "4", background: "var(--crm-card)", borderBottom: "1px solid var(--crm-rule)" }}>
             <div style={{ position: "relative", display: "flex", alignItems: "center", gap: "10px", padding: "2px 16px 12px" }}>
               <span onClick={v.ld.back} title="Back to Inbox" style={{ flex: "none", width: "40px", height: "40px", display: "inline-flex", alignItems: "center", justifyContent: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
                 <Ic name="chevron-left" size={24} />
               </span>
-              <span title={v.ld.lx.chanName} style={{ flex: "none", position: "relative", width: "40px", height: "40px" }}>
+              <span data-chat-av="" title={v.ld.lx.chanName} style={{ flex: "none", position: "relative", width: "40px", height: "40px" }}>
                 <span style={{ width: "40px", height: "40px", borderRadius: "50%", display: "grid", placeItems: "center", background: v.ld.ld.avBg, color: v.ld.ld.avFg, fontFamily: "var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontSize: "calc(16.3px * var(--rv-type, 1))", fontWeight: "500" }}>{v.ld.ld.ini}</span>
                 
               </span>
               <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column" }}>
                 <strong style={{ fontSize: "calc(17.39px * var(--rv-type, 1))", fontWeight: "600", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.ld.ld.name}</strong>
-                <small style={{ fontSize: "calc(13.04px * var(--rv-type, 1))", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.ld.ld.sub}</small>
+                <small style={{ fontSize: "calc(13.04px * var(--rv-type, 1))", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><span data-ir-only="">{v.ld.ld.ownerName} · </span>{v.ld.ld.sub}</small>
                 {v.ld.ld.reply && <span style={{ display: "flex", marginTop: "3px" }}><ReplyMark m={v.ld.ld.reply} size={11} /></span>}
               </span>
               <span data-hm-toggle="1" onClick={v.ld.lx.toggleMenu} title="More" style={{ flex: "none", width: "40px", height: "40px", borderRadius: "50%", background: v.ld.lx.menuBg, display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
@@ -179,7 +179,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                 </svg>
               </span>
               {!!(v.ld.lx.menuOpen) && (<>
-                <div data-hm-menu="1" style={{ position: "absolute", top: "50px", right: "16px", zIndex: "7", width: "240px", padding: "6px", boxSizing: "border-box", borderRadius: "20px", background: "#fff", border: "1px solid var(--crm-rule-soft)", boxShadow: "0 16px 36px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "2px", animation: "fadeIn 140ms ease-out" }}>
+                <div data-hm-menu="1" style={{ position: "absolute", top: "50px", right: "16px", zIndex: "7", width: "240px", padding: "6px", boxSizing: "border-box", borderRadius: "20px", background: "var(--crm-card)", border: "1px solid var(--crm-rule-soft)", boxShadow: "0 16px 36px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "2px", animation: "fadeIn 140ms ease-out" }}>
                   {(v.ld.lx.menu).map((it, it_i) => (<Fragment key={it_i}>
                     <div onClick={it.go} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "8px 10px", borderRadius: "14px", cursor: "pointer" }} className={H.hov2}>
                       <span style={{ flex: "none", width: "36px", height: "36px", borderRadius: "11px", background: it.bg, color: it.fg, display: "grid", placeItems: "center" }}>
@@ -194,7 +194,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                 </div>
               </>)}
             </div><Phone4aStrip s={v.ld.ld.strip} />
-            <p style={{ flex: "none", margin: "0 16px 12px", fontSize: "calc(12px * var(--rv-type, 1))", color: "var(--crm-muted)" }}>{v.ld.ld.ownerName}'s customer{v.ld.ld.windowNote}</p>
+            <p data-chat-owner="" style={{ flex: "none", margin: "0 16px 12px", fontSize: "calc(12px * var(--rv-type, 1))", color: "var(--crm-muted)" }}>{v.ld.ld.ownerName}'s customer{v.ld.ld.windowNote}</p>
             
             {!!(v.ld.ld.movedTo) && (<>
               <div style={{ flex: "none", margin: "0 16px 12px", padding: "8px 12px", borderRadius: "12px", background: "var(--crm-tint-follow)", color: "var(--crm-brown)", fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "600" }}>{v.ld.ld.movedTo}</div>
@@ -202,7 +202,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             </div>
             {!!(v.ld.lx.infoOpen) && (<>
               <div onClick={v.ld.lx.closeInfo} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" }}>
-                <div onClick={v.ld.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "90%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
+                <div onClick={v.ld.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "90%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
                   <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
                   </span>
                   <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
@@ -224,10 +224,10 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             <div data-chat-list="1" onClick={v.ld.lx.dismiss} style={{ position: "absolute", left: "0", right: "0", top: "0", bottom: "calc(0px - var(--safe-bottom, 0px))", overflowY: "auto", scrollbarWidth: "none", display: "flex", flexDirection: "column", boxSizing: "border-box", padding: "calc(var(--chat-top, 55px) + 25px) 16px calc(var(--chat-foot, 64px) + 6px)", backgroundColor: "var(--crm-field)" }}><div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: "10px" }}>
               {(v.ld.ld.msgs).map((m, m_i) => (<Fragment key={m_i}>
                 {!!(m.sep) && (<>
-                  <span style={{ alignSelf: "center", margin: "4px 0 2px", padding: "4px 10px", borderRadius: "12px", background: "rgba(255,255,255,.7)", color: "var(--crm-muted)", fontSize: "calc(13.04px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "0.08em", textTransform: "uppercase" }}>{m.sep}</span>
+                  <span data-chat-day="" style={{ alignSelf: "center", margin: "4px 0 2px", padding: "4px 10px", borderRadius: "12px", background: "var(--crm-veil)", color: "var(--crm-muted)", fontSize: "calc(13.04px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "0.08em", textTransform: "uppercase" }}>{m.sep}</span>
                 </>)}
                 <div {...m.press} style={{ WebkitTouchCallout: "none", position: "relative", marginBottom: m.rxGap, display: m.vis, alignSelf: m.align, maxWidth: "80%", padding: m.pad, boxSizing: "border-box", borderRadius: m.radius, boxShadow: "0 1px 1px rgba(42,22,12,.10)", background: m.bg, border: `1px solid ${m.bd}`, color: m.fg }}>
-                  {!!(m.ev) && (<><div onClick={m.ev.go} style={{ width: "248px", maxWidth: "100%", borderRadius: "16px", background: "#fff", border: "1px solid var(--crm-rule)", overflow: "hidden", textAlign: "left", cursor: "pointer" }}><div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px" }}><span style={{ flex: "none", width: "54px", padding: "6px 0", borderRadius: "12px", background: m.ev.bg, color: m.ev.fg, display: "flex", flexDirection: "column", alignItems: "center", lineHeight: "1.1" }}><small style={{ fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700", letterSpacing: ".06em", textTransform: "uppercase" }}>{m.ev.wk}</small><strong style={{ fontSize: "calc(24px * var(--rv-type, 1))", fontWeight: "700", fontVariantNumeric: "tabular-nums" }}>{m.ev.dn}</strong><small style={{ fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700", letterSpacing: ".06em", textTransform: "uppercase" }}>{m.ev.mon}</small></span><span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "3px" }}><span style={{ alignSelf: "flex-start", padding: "2px 7px", borderRadius: "5px", background: m.ev.bg, color: m.ev.fg, fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700", letterSpacing: ".05em", textTransform: "uppercase" }}>{m.ev.kind}</span><strong style={{ fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-ink)" }}>{m.ev.title}</strong><span style={{ fontSize: "calc(17px * var(--rv-type, 1))", fontWeight: "700", color: "var(--crm-ink)", textDecoration: m.ev.deco, fontVariantNumeric: "tabular-nums" }}>{m.ev.time}</span></span></div><div style={{ display: "flex", gap: "10px", padding: "11px 12px", borderTop: "1px solid var(--crm-rule)", background: "var(--crm-page)" }}><svg style={{ flex: "none", marginTop: "1px", color: "var(--crm-muted)" }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Zm0-8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"></path></svg><span style={{ display: "flex", flexDirection: "column", gap: "1px", minWidth: "0" }}><strong style={{ fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-ink)" }}>{m.ev.room}</strong>{!!(m.ev.addr) && (<><span style={{ fontSize: "calc(13px * var(--rv-type, 1))", color: "var(--crm-muted)", lineHeight: "1.35" }}>{m.ev.addr}</span></>)}</span></div></div></>)}{!!(m.quote) && (<div style={{ margin: "0 0 6px", padding: "6px 10px", borderRadius: "8px", borderLeft: "3px solid var(--crm-rust)", background: "rgba(42,22,12,.06)", display: "flex", flexDirection: "column", gap: "2px" }}><strong style={{ fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-rust)" }}>{m.quote.who}</strong><span style={{ fontSize: "calc(13px * var(--rv-type, 1))", lineHeight: "1.35", color: "var(--crm-muted)", display: "-webkit-box", WebkitLineClamp: "2", WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.quote.text}</span></div>)}{!!(m.reaction) && (<span style={{ position: "absolute", bottom: "-14px", left: m.rxSide, right: m.rxRight, padding: "1px 5px", borderRadius: "12px", background: "#fff", boxShadow: "0 1px 3px rgba(42,22,12,.25)", fontSize: "calc(15px * var(--rv-type, 1))", lineHeight: "22px" }}>{m.reaction}</span>)}{!!(m.call) && (<CallCard c={m.call} />)}{!!(m.album.length) && (<MediaAlbum items={m.album} more={m.albumMore} />)}{!!(m.img) && (<ChatImg onClick={m.view} onLoad={m.shape} src={m.img} style={{ display: "block", width: "240px", maxWidth: "100%", height: m.mh, objectFit: "cover", borderRadius: "13px", background: "rgba(42,22,12,.08)", cursor: "zoom-in" }} />)}{!!(m.vid) && (<span onClick={m.view} style={{ position: "relative", display: "block", width: "240px", maxWidth: "100%", height: m.mh, borderRadius: "13px", overflow: "hidden", background: "#000", cursor: "pointer" }}><ChatVideo src={m.vidSrc} base={m.vid} onLoadedMetadata={m.shape} style={{ display: "block", width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }} /><span style={{ position: "absolute", left: "50%", top: "50%", width: "52px", height: "52px", margin: "-26px 0 0 -26px", borderRadius: "26px", background: "rgba(0,0,0,.45)", display: "grid", placeItems: "center" }}><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z" /></svg></span></span>)}{!!(m.aud) && (<VoiceNote src={m.aud} mine={m.voiceMine} />)}{!!(m.file && m.isPdf) && (<PdfCard src={m.file} name={m.docName} onOpen={m.view} />)}{!!(m.file && !m.isPdf) && (<span onClick={m.view} style={{ display: "flex", alignItems: "center", gap: "10px", width: "250px", maxWidth: "100%", padding: "10px", boxSizing: "border-box", borderRadius: "12px", background: "var(--crm-page)", cursor: "pointer" }}><span style={{ flex: "none", width: "34px", height: "40px", borderRadius: "5px", background: "var(--crm-oxblood)", color: "#fff", display: "grid", placeItems: "center", fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700", letterSpacing: ".02em" }}>{m.docType}</span><span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px", textAlign: "left" }}><strong style={{ fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", lineHeight: "1.3", color: "var(--crm-ink)", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: "2", WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.docName}</strong><small style={{ fontSize: "calc(12px * var(--rv-type, 1))", color: "var(--crm-muted)" }}>{m.docType}</small></span></span>)}<p style={{ display: m.pDisp, margin: "0", padding: m.inPad, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: "calc(16.3px * var(--rv-type, 1))", lineHeight: "1.45" }}>{m.text}</p>
+                  {!!(m.ev) && (<><div onClick={m.ev.go} style={{ width: "248px", maxWidth: "100%", borderRadius: "16px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", overflow: "hidden", textAlign: "left", cursor: "pointer" }}><div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px" }}><span style={{ flex: "none", width: "54px", padding: "6px 0", borderRadius: "12px", background: m.ev.bg, color: m.ev.fg, display: "flex", flexDirection: "column", alignItems: "center", lineHeight: "1.1" }}><small style={{ fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700", letterSpacing: ".06em", textTransform: "uppercase" }}>{m.ev.wk}</small><strong style={{ fontSize: "calc(24px * var(--rv-type, 1))", fontWeight: "700", fontVariantNumeric: "tabular-nums" }}>{m.ev.dn}</strong><small style={{ fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700", letterSpacing: ".06em", textTransform: "uppercase" }}>{m.ev.mon}</small></span><span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "3px" }}><span style={{ alignSelf: "flex-start", padding: "2px 7px", borderRadius: "5px", background: m.ev.bg, color: m.ev.fg, fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700", letterSpacing: ".05em", textTransform: "uppercase" }}>{m.ev.kind}</span><strong style={{ fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-ink)" }}>{m.ev.title}</strong><span style={{ fontSize: "calc(17px * var(--rv-type, 1))", fontWeight: "700", color: "var(--crm-ink)", textDecoration: m.ev.deco, fontVariantNumeric: "tabular-nums" }}>{m.ev.time}</span></span></div><div style={{ display: "flex", gap: "10px", padding: "11px 12px", borderTop: "1px solid var(--crm-rule)", background: "var(--crm-page)" }}><svg style={{ flex: "none", marginTop: "1px", color: "var(--crm-muted)" }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Zm0-8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"></path></svg><span style={{ display: "flex", flexDirection: "column", gap: "1px", minWidth: "0" }}><strong style={{ fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-ink)" }}>{m.ev.room}</strong>{!!(m.ev.addr) && (<><span style={{ fontSize: "calc(13px * var(--rv-type, 1))", color: "var(--crm-muted)", lineHeight: "1.35" }}>{m.ev.addr}</span></>)}</span></div></div></>)}{!!(m.quote) && (<div style={{ margin: "0 0 6px", padding: "6px 10px", borderRadius: "8px", borderLeft: "3px solid var(--crm-rust)", background: "rgba(42,22,12,.06)", display: "flex", flexDirection: "column", gap: "2px" }}><strong style={{ fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-rust)" }}>{m.quote.who}</strong><span style={{ fontSize: "calc(13px * var(--rv-type, 1))", lineHeight: "1.35", color: "var(--crm-muted)", display: "-webkit-box", WebkitLineClamp: "2", WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.quote.text}</span></div>)}{!!(m.reaction) && (<span style={{ position: "absolute", bottom: "-14px", left: m.rxSide, right: m.rxRight, padding: "1px 5px", borderRadius: "12px", background: "var(--crm-card)", boxShadow: "0 1px 3px rgba(42,22,12,.25)", fontSize: "calc(15px * var(--rv-type, 1))", lineHeight: "22px" }}>{m.reaction}</span>)}{!!(m.call) && (<CallCard c={m.call} />)}{!!(m.album.length) && (<MediaAlbum items={m.album} more={m.albumMore} />)}{!!(m.img) && (<ChatImg onClick={m.view} onLoad={m.shape} src={m.img} style={{ display: "block", width: "240px", maxWidth: "100%", height: m.mh, objectFit: "cover", borderRadius: "13px", background: "rgba(42,22,12,.08)", cursor: "zoom-in" }} />)}{!!(m.vid) && (<span onClick={m.view} style={{ position: "relative", display: "block", width: "240px", maxWidth: "100%", height: m.mh, borderRadius: "13px", overflow: "hidden", background: "#000", cursor: "pointer" }}><ChatVideo src={m.vidSrc} base={m.vid} onLoadedMetadata={m.shape} style={{ display: "block", width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }} /><span style={{ position: "absolute", left: "50%", top: "50%", width: "52px", height: "52px", margin: "-26px 0 0 -26px", borderRadius: "26px", background: "rgba(0,0,0,.45)", display: "grid", placeItems: "center" }}><svg width="22" height="22" viewBox="0 0 24 24" fill="var(--crm-on)"><path d="M8 5v14l11-7z" /></svg></span></span>)}{!!(m.aud) && (<VoiceNote src={m.aud} mine={m.voiceMine} />)}{!!(m.file && m.isPdf) && (<PdfCard src={m.file} name={m.docName} onOpen={m.view} />)}{!!(m.file && !m.isPdf) && (<span onClick={m.view} style={{ display: "flex", alignItems: "center", gap: "10px", width: "250px", maxWidth: "100%", padding: "10px", boxSizing: "border-box", borderRadius: "12px", background: "var(--crm-page)", cursor: "pointer" }}><span style={{ flex: "none", width: "34px", height: "40px", borderRadius: "5px", background: "var(--crm-oxblood)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700", letterSpacing: ".02em" }}>{m.docType}</span><span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px", textAlign: "left" }}><strong style={{ fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", lineHeight: "1.3", color: "var(--crm-ink)", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: "2", WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.docName}</strong><small style={{ fontSize: "calc(12px * var(--rv-type, 1))", color: "var(--crm-muted)" }}>{m.docType}</small></span></span>)}<p style={{ display: m.pDisp, margin: "0", padding: m.inPad, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: "calc(16.3px * var(--rv-type, 1))", lineHeight: "1.45" }}>{m.text}</p>
                   <span style={{ display: m.tDisp, float: m.tFloat, marginLeft: m.tML, marginBottom: m.tMB, alignItems: "center", justifyContent: "flex-end", gap: "3px", marginTop: m.timeTop, padding: m.inPad, fontSize: "calc(11px * var(--rv-type, 1))", color: m.timeC }}>{!!(m.hasBy) && (<>
                       <em style={{ fontStyle: "italic" }}>{m.by} · </em>
                     </>)}{m.time}{!!(m.mine) && (<>
@@ -266,20 +266,20 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               </>)}
               <span style={{ fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "600", color: "var(--crm-muted)" }}>Reassign to</span>
               <div style={{ display: "flex", gap: "8px" }}>
-                <span onClick={v.ld.ld.openSheet} style={{ position: "relative", flex: "1", minWidth: "0", height: "46px", boxSizing: "border-box", padding: "0 36px 0 14px", border: "1px solid var(--crm-rule)", borderRadius: "23px", background: "#fff", display: "flex", alignItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}>
+                <span onClick={v.ld.ld.openSheet} style={{ position: "relative", flex: "1", minWidth: "0", height: "46px", boxSizing: "border-box", padding: "0 36px 0 14px", border: "1px solid var(--crm-rule)", borderRadius: "23px", background: "var(--crm-card)", display: "flex", alignItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}>
                   <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.ld.ld.pickLabel}</span>
                   <svg style={{ position: "absolute", right: "14px", color: "var(--crm-muted)" }} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="m6 9 6 6 6-6">
                     </path>
                   </svg>
                 </span>
-                <span onClick={v.ld.ld.move} style={{ flex: "none", height: "46px", padding: "0 18px", borderRadius: "23px", background: v.ld.ld.moveBg, color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Move</span>
+                <span onClick={v.ld.ld.move} style={{ flex: "none", height: "46px", padding: "0 18px", borderRadius: "23px", background: v.ld.ld.moveBg, color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Move</span>
               </div>
             </div>
           </>)}
           {!!(v.ld.lx.bookOpen) && (<>
             <div onClick={v.ld.lx.closeBook} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" }}>
-              <div onClick={v.ld.ld.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div onClick={v.ld.ld.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
                 <span style={{ flex: "none", alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
                 </span>
                 <h2 style={{ flex: "none", margin: "0", fontSize: "calc(20px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>Book a visit · {v.ld.ld.name}</h2>
@@ -352,13 +352,13 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                     </Fragment>))}
                   </div>
                 </div>
-                <Phone4aRoomRemarks text={v.ld.lx.bookRemarks} /><span onClick={v.ld.lx.confirm} style={{ flex: "none", height: "48px", borderRadius: "24px", background: v.ld.lx.bookBg, color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>{v.ld.lx.bookLabel}</span></>) : (<Phone4aCustomBook m={v.ld.lx.bkm} />)}</Phone4aKeepHeight>
+                <Phone4aRoomRemarks text={v.ld.lx.bookRemarks} /><span onClick={v.ld.lx.confirm} style={{ flex: "none", height: "48px", borderRadius: "24px", background: v.ld.lx.bookBg, color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>{v.ld.lx.bookLabel}</span></>) : (<Phone4aCustomBook m={v.ld.lx.bkm} />)}</Phone4aKeepHeight>
               </div>
             </div>
           </>)}
           {!!(v.ld.ld.sheetOpen) && (<>
             <div onClick={v.ld.ld.closeSheet} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-              <div onClick={v.ld.ld.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 28px", display: "flex", flexDirection: "column", gap: "4px", boxShadow: "0 -8px 24px rgba(42,22,12,.12)" }}>
+              <div onClick={v.ld.ld.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 28px", display: "flex", flexDirection: "column", gap: "4px", boxShadow: "0 -8px 24px rgba(42,22,12,.12)" }}>
                 <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)", marginBottom: "8px" }}>
                 </span>
                 <h2 style={{ margin: "4px 0 0", fontSize: "calc(20px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>Reassign {v.ld.ld.name} to</h2>
@@ -388,7 +388,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
           </>)}
           {!!(v.ld.lx.shareOpen) && (<>
             <div onClick={v.ld.lx.closeShare} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" }}>
-              <div onClick={v.ld.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 26px", display: "flex", flexDirection: "column", gap: "6px" }}>
+              <div onClick={v.ld.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 26px", display: "flex", flexDirection: "column", gap: "6px" }}>
                 <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
                 </span>
                 <h2 style={{ margin: "6px 0 4px", fontSize: "calc(20px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>Share with your team</h2>
@@ -406,13 +406,13 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             </div>
           </>)}
           {!!(v.ld.toast) && (<>
-            <div style={{ position: "absolute", left: "16px", right: "16px", bottom: "74px", zIndex: "6", padding: "12px 14px", borderRadius: "14px", background: "var(--crm-ink)", color: "#fff", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", animation: "fadeIn 160ms ease-out" }}>{v.ld.toast}</div>
+            <div style={{ position: "absolute", left: "16px", right: "16px", bottom: "74px", zIndex: "6", padding: "12px 14px", borderRadius: "14px", background: "var(--crm-ink)", color: "var(--crm-on)", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", animation: "fadeIn 160ms ease-out" }}>{v.ld.toast}</div>
           </>)}
         </main>
       </>)}
       {!!(v.cf.cfOpen) && (<>
         <div onClick={v.cf.cfClose} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-          <div onClick={v.cf.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 22px", display: "flex", flexDirection: "column", gap: "12px" }}>
+          <div onClick={v.cf.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 22px", display: "flex", flexDirection: "column", gap: "12px" }}>
             <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
             </span>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
@@ -474,7 +474,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               </span>
             </label></>)}
             </>)}{(v.cf.cfExtra).map((fs, fs_i) => (<Fragment key={fs_i}>{!!(fs.title) && (<><div style={{ display: "flex", alignItems: "flex-start", gap: "10px", paddingTop: "6px" }}><span style={{ flex: "none", marginTop: "7px", width: "7px", height: "7px", borderRadius: "50%", background: "var(--crm-rust)" }}></span><span style={{ display: "flex", flexDirection: "column", gap: "1px" }}><strong style={{ fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "700" }}>{fs.title}</strong></span></div></>)}{(fs.fields).map((fq, fq_i) => (<Fragment key={fq_i}><div style={{ display: "flex", flexDirection: "column", gap: "6px" }}><span style={{ fontSize: "calc(12px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: ".04em", color: "var(--crm-muted)", textTransform: "uppercase" }}>{fq.label}{!!(fq.req) && (<> <b style={{ color: "var(--crm-oxblood)" }}>*</b></>)}</span>{!!(fq.isInput) && (<input value={fq.value} onChange={fq.set} placeholder={fq.ph} type={fq.inputType} inputMode={fq.mode} style={{ height: "46px", boxSizing: "border-box", padding: "0 14px", borderRadius: "12px", border: "1px solid var(--crm-rule)", background: "var(--crm-page)", font: "inherit", fontSize: "calc(15px * var(--rv-type, 1))", color: "var(--crm-ink)", outline: "none" }} />)}{!!(fq.isLong) && (<textarea value={fq.value} onChange={fq.set} placeholder={fq.ph} rows={2} style={{ boxSizing: "border-box", padding: "12px 14px", borderRadius: "12px", border: "1px solid var(--crm-rule)", background: "var(--crm-page)", font: "inherit", fontSize: "calc(15px * var(--rv-type, 1))", color: "var(--crm-ink)", outline: "none", resize: "none" }}></textarea>)}{!!(fq.isChoice) && (<div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>{(fq.chips).map((fc, fc_i) => (<Fragment key={fc_i}><span onClick={fc.pick} style={{ height: "38px", padding: "0 16px", boxSizing: "border-box", borderRadius: "19px", border: `1px solid ${fc.bd}`, background: fc.bg, color: fc.fg, display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}>{fc.label}</span></Fragment>))}</div>)}</div></Fragment>))}</Fragment>))}
-{!!(v.cf.cfBack) && (<span onClick={v.cf.cfBack} style={{ flex: "none", alignSelf: "center", padding: "6px 18px", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-muted)", cursor: "pointer" }}>‹ Back</span>)}<span onClick={v.cf.cfSave} style={{ flex: "none", marginTop: "8px", height: "58px", borderRadius: "29px", display: "grid", placeItems: "center", background: v.cf.cfSaveBg, color: "#fff", fontSize: "calc(17px * var(--rv-type, 1))", fontWeight: "700", cursor: "pointer" }}>{v.cf.cfSaveLabel}</span>
+{!!(v.cf.cfBack) && (<span onClick={v.cf.cfBack} style={{ flex: "none", alignSelf: "center", padding: "6px 18px", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-muted)", cursor: "pointer" }}>‹ Back</span>)}<span onClick={v.cf.cfSave} style={{ flex: "none", marginTop: "8px", height: "58px", borderRadius: "29px", display: "grid", placeItems: "center", background: v.cf.cfSaveBg, color: "var(--crm-on)", fontSize: "calc(17px * var(--rv-type, 1))", fontWeight: "700", cursor: "pointer" }}>{v.cf.cfSaveLabel}</span>
           </div>
         </div>
       </>)}
@@ -487,7 +487,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
         <Phone4aAdsPerf p={v.adp} head={v.ad.inIns ? (<Phone4aTeamHead h={v.th} />) : (<h1 style={{ flex: "none", margin: "0", fontFamily: "var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontSize: "calc(28.26px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "-0.02em" }}>Ads Performance</h1>)} />
         {!!(v.ad.ovrOpen) && (<>
           <div onClick={v.ad.ovrClose} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-            <div onClick={v.ad.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "26px 26px 0 0", padding: "10px 20px 26px", display: "flex", flexDirection: "column", gap: "16px" }}>
+            <div onClick={v.ad.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "26px 26px 0 0", padding: "10px 20px 26px", display: "flex", flexDirection: "column", gap: "16px" }}>
               <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
               </span>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -514,14 +514,14 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "12px 10px 10px", borderRadius: "20px", background: "var(--crm-page)" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 2px 4px" }}>
-                  <span onClick={v.ad.ovrPrev} style={{ width: "34px", height: "34px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
+                  <span onClick={v.ad.ovrPrev} style={{ width: "34px", height: "34px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="m15 6-6 6 6 6">
                       </path>
                     </svg>
                   </span>
                   <strong style={{ fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.01em" }}>{v.ad.ovrTitle}</strong>
-                  <span onClick={v.ad.ovrNext} style={{ width: "34px", height: "34px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
+                  <span onClick={v.ad.ovrNext} style={{ width: "34px", height: "34px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="m9 6 6 6-6 6">
                       </path>
@@ -555,7 +555,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                   <strong style={{ fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650" }}>{v.ad.ovrTo}</strong>
                 </span>
               </div>
-              <span onClick={v.ad.ovrApply} style={{ height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: v.ad.ovrApplyBg, color: "#fff", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>{v.ad.ovrApplyLabel}</span>
+              <span onClick={v.ad.ovrApply} style={{ height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: v.ad.ovrApplyBg, color: "var(--crm-on)", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>{v.ad.ovrApplyLabel}</span>
             </div>
           </div>
         </>)}
@@ -568,8 +568,8 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
           {!!(v.asx.onHome) && (<>
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
               {(v.asx.cards).map((k, k_i) => (<Fragment key={k_i}>
-                <div onClick={k.go} style={{ display: "flex", alignItems: "center", gap: "14px", padding: "16px", borderRadius: "18px", background: "#fff", border: "1px solid var(--crm-rule)", boxShadow: "0 1px 3px rgba(42,22,12,.05)", cursor: "pointer" }} className={H.hov11}>
-                  <span style={{ flex: "none", width: "40px", height: "40px", borderRadius: "12px", background: k.c, color: "#fff", display: "grid", placeItems: "center" }}>
+                <div onClick={k.go} style={{ display: "flex", alignItems: "center", gap: "14px", padding: "16px", borderRadius: "18px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", boxShadow: "0 1px 3px rgba(42,22,12,.05)", cursor: "pointer" }} className={H.hov11}>
+                  <span style={{ flex: "none", width: "40px", height: "40px", borderRadius: "12px", background: k.c, color: "var(--crm-on)", display: "grid", placeItems: "center" }}>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                       <path d={k.icon}>
                       </path>
@@ -580,7 +580,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                     <small style={{ fontSize: "calc(13px * var(--rv-type, 1))", lineHeight: "17px", color: k.subFg }}>{k.sub}</small>
                   </span>
                   {!!(k.hasN) && (<>
-                    <span style={{ flex: "none", minWidth: "24px", height: "24px", padding: "0 8px", boxSizing: "border-box", borderRadius: "12px", background: k.c, color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(12px * var(--rv-type, 1))", fontWeight: "700", fontVariantNumeric: "tabular-nums" }}>{k.n}</span>
+                    <span style={{ flex: "none", minWidth: "24px", height: "24px", padding: "0 8px", boxSizing: "border-box", borderRadius: "12px", background: k.c, color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(12px * var(--rv-type, 1))", fontWeight: "700", fontVariantNumeric: "tabular-nums" }}>{k.n}</span>
                   </>)}
                   <svg style={{ flex: "none", color: "var(--crm-faint-2)" }} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="m9 6 6 6-6 6">
@@ -596,7 +596,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                 <span style={{ position: "absolute", left: "0", top: "0", bottom: "0", width: "5px", background: "var(--crm-rust)" }}>
                 </span>
                 <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  <span style={{ flex: "none", width: "36px", height: "36px", borderRadius: "12px", background: "var(--crm-rust)", color: "#fff", display: "grid", placeItems: "center" }}>
+                  <span style={{ flex: "none", width: "36px", height: "36px", borderRadius: "12px", background: "var(--crm-rust)", color: "var(--crm-on)", display: "grid", placeItems: "center" }}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M4 5h16v11H9l-5 4V5Zm4 4h8M8 12h5">
                       </path>
@@ -605,16 +605,16 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                   <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "1px" }}>
                     <strong style={{ fontSize: "calc(18px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.01em" }}>Organic Leads</strong>
                   </span>
-                  <span style={{ flex: "none", display: "grid", placeItems: "center", minWidth: "28px", height: "28px", padding: "0 9px", boxSizing: "border-box", borderRadius: "14px", background: "var(--crm-rust)", color: "#fff", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "700" }}>{v.as.waitingN}</span>
+                  <span style={{ flex: "none", display: "grid", placeItems: "center", minWidth: "28px", height: "28px", padding: "0 9px", boxSizing: "border-box", borderRadius: "14px", background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "700" }}>{v.as.waitingN}</span>
                 </div>
-                <div style={{ display: "flex", flexDirection: "column", borderRadius: "14px", background: "#fff", border: "1px solid var(--crm-tint-attention)", padding: "0 12px" }}>
+                <div style={{ display: "flex", flexDirection: "column", borderRadius: "14px", background: "var(--crm-card)", border: "1px solid var(--crm-tint-attention)", padding: "0 12px" }}>
                   {(v.as.waitList).map((w, w_i) => (<Fragment key={w_i}>
                     <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 0", borderTop: w.rule }}>
                       <span onClick={w.open} style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px", cursor: "pointer" }}>
                         <strong style={{ fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650" }}>{w.name}</strong>
                         <small style={{ fontSize: "calc(12px * var(--rv-type, 1))", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{w.ad} · {w.when}</small>
                       </span>
-                      <span onClick={w.openSend} style={{ flex: "none", height: "36px", padding: "0 12px 0 14px", boxSizing: "border-box", borderRadius: "18px", background: "var(--crm-rust)", color: "#fff", display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Send to<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                      <span onClick={w.openSend} style={{ flex: "none", height: "36px", padding: "0 12px 0 14px", boxSizing: "border-box", borderRadius: "18px", background: "var(--crm-rust)", color: "var(--crm-on)", display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Send to<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                           <path d="m6 9 6 6 6-6">
                           </path>
                         </svg></span>
@@ -628,7 +628,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             {!!(v.as.notTL) && (<>
               <section style={{ flex: "none", display: "flex", flexDirection: "column", gap: "8px" }}>
                 
-                {(v.as.brandTabs).length > 0 && (<div data-ad-brand="" style={{ display: "flex", gap: "4px", padding: "3px", borderRadius: "999px", background: "var(--crm-tint-cold)" }}>{(v.as.brandTabs).map((t, t_i) => (<span key={t_i} role="button" aria-pressed={t.on} onClick={t.pick} style={{ flex: "1", height: "30px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "5px", borderRadius: "999px", background: t.on ? "var(--crm-rust)" : "transparent", fontSize: "calc(14.13px * var(--rv-type, 1))", fontWeight: "500", color: t.on ? "#fff" : "var(--crm-faint)", cursor: "pointer" }}>{t.label}<span style={{ opacity: .75, fontSize: "calc(13.04px * var(--rv-type, 1))" }}>{t.n}</span></span>))}</div>)}<div style={{ display: "flex", gap: "4px", padding: "3px", borderRadius: "999px", background: "var(--crm-tint-cold)" }}>{(v.as.adTabs).map((t, t_i) => (<span key={t_i} onClick={t.pick} style={{ flex: "1", height: "30px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "5px", borderRadius: "999px", background: t.on ? "#fff" : "transparent", boxShadow: t.on ? "0 1px 2px rgba(0,0,0,.08)" : "none", fontSize: "calc(14.13px * var(--rv-type, 1))", fontWeight: t.on ? "500" : "400", color: t.on ? "var(--crm-ink)" : "var(--crm-faint)", cursor: "pointer" }}>{t.label}<span style={{ color: "var(--crm-faint)", fontSize: "calc(13.04px * var(--rv-type, 1))" }}>{t.n}</span></span>))}</div>{!!(v.as.adsEmpty) && (<div style={{ padding: "18px 0", textAlign: "center", fontSize: "calc(14.13px * var(--rv-type, 1))", color: "var(--crm-faint)" }}>{v.as.adsEmpty}</div>)}
+                {(v.as.brandTabs).length > 0 && (<div data-ad-brand="" style={{ display: "flex", gap: "4px", padding: "3px", borderRadius: "999px", background: "var(--crm-tint-cold)" }}>{(v.as.brandTabs).map((t, t_i) => (<span key={t_i} role="button" aria-pressed={t.on} onClick={t.pick} style={{ flex: "1", height: "30px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "5px", borderRadius: "999px", background: t.on ? "var(--crm-rust)" : "transparent", fontSize: "calc(14.13px * var(--rv-type, 1))", fontWeight: "500", color: t.on ? "var(--crm-on)" : "var(--crm-faint)", cursor: "pointer" }}>{t.label}<span style={{ opacity: .75, fontSize: "calc(13.04px * var(--rv-type, 1))" }}>{t.n}</span></span>))}</div>)}<div style={{ display: "flex", gap: "4px", padding: "3px", borderRadius: "999px", background: "var(--crm-tint-cold)" }}>{(v.as.adTabs).map((t, t_i) => (<span key={t_i} onClick={t.pick} style={{ flex: "1", height: "30px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "5px", borderRadius: "999px", background: t.on ? "var(--crm-card)" : "transparent", boxShadow: t.on ? "0 1px 2px rgba(0,0,0,.08)" : "none", fontSize: "calc(14.13px * var(--rv-type, 1))", fontWeight: t.on ? "500" : "400", color: t.on ? "var(--crm-ink)" : "var(--crm-faint)", cursor: "pointer" }}>{t.label}<span style={{ color: "var(--crm-faint)", fontSize: "calc(13.04px * var(--rv-type, 1))" }}>{t.n}</span></span>))}</div>{!!(v.as.adsEmpty) && (<div style={{ padding: "18px 0", textAlign: "center", fontSize: "calc(14.13px * var(--rv-type, 1))", color: "var(--crm-faint)" }}>{v.as.adsEmpty}</div>)}
                 {!!(v.asx.heldAny) && (<>
                   <div onClick={v.asx.openHeld} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "12px 14px", borderRadius: "14px", background: "var(--crm-cream)", border: "1px solid var(--crm-tint-attention)", cursor: "pointer" }} className={H.hov12}>
                     <svg style={{ flex: "none", marginTop: "1px", color: "var(--crm-oxblood)" }} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -653,9 +653,9 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             {!!(v.as.isTL) && (<>
               <section style={{ flex: "none", display: "flex", flexDirection: "column", gap: "8px" }}>
                 
-                {(v.as.brandTabs).length > 0 && (<div data-ad-brand="" style={{ display: "flex", gap: "4px", padding: "3px", borderRadius: "999px", background: "var(--crm-tint-cold)" }}>{(v.as.brandTabs).map((t, t_i) => (<span key={t_i} role="button" aria-pressed={t.on} onClick={t.pick} style={{ flex: "1", height: "30px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "5px", borderRadius: "999px", background: t.on ? "var(--crm-rust)" : "transparent", fontSize: "calc(14.13px * var(--rv-type, 1))", fontWeight: "500", color: t.on ? "#fff" : "var(--crm-faint)", cursor: "pointer" }}>{t.label}<span style={{ opacity: .75, fontSize: "calc(13.04px * var(--rv-type, 1))" }}>{t.n}</span></span>))}</div>)}<div style={{ display: "flex", gap: "4px", padding: "3px", borderRadius: "999px", background: "var(--crm-tint-cold)" }}>{(v.as.adTabs).map((t, t_i) => (<span key={t_i} onClick={t.pick} style={{ flex: "1", height: "30px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "5px", borderRadius: "999px", background: t.on ? "#fff" : "transparent", boxShadow: t.on ? "0 1px 2px rgba(0,0,0,.08)" : "none", fontSize: "calc(14.13px * var(--rv-type, 1))", fontWeight: t.on ? "500" : "400", color: t.on ? "var(--crm-ink)" : "var(--crm-faint)", cursor: "pointer" }}>{t.label}<span style={{ color: "var(--crm-faint)", fontSize: "calc(13.04px * var(--rv-type, 1))" }}>{t.n}</span></span>))}</div>{!!(v.as.adsEmpty) && (<div style={{ padding: "18px 0", textAlign: "center", fontSize: "calc(14.13px * var(--rv-type, 1))", color: "var(--crm-faint)" }}>{v.as.adsEmpty}</div>)}
+                {(v.as.brandTabs).length > 0 && (<div data-ad-brand="" style={{ display: "flex", gap: "4px", padding: "3px", borderRadius: "999px", background: "var(--crm-tint-cold)" }}>{(v.as.brandTabs).map((t, t_i) => (<span key={t_i} role="button" aria-pressed={t.on} onClick={t.pick} style={{ flex: "1", height: "30px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "5px", borderRadius: "999px", background: t.on ? "var(--crm-rust)" : "transparent", fontSize: "calc(14.13px * var(--rv-type, 1))", fontWeight: "500", color: t.on ? "var(--crm-on)" : "var(--crm-faint)", cursor: "pointer" }}>{t.label}<span style={{ opacity: .75, fontSize: "calc(13.04px * var(--rv-type, 1))" }}>{t.n}</span></span>))}</div>)}<div style={{ display: "flex", gap: "4px", padding: "3px", borderRadius: "999px", background: "var(--crm-tint-cold)" }}>{(v.as.adTabs).map((t, t_i) => (<span key={t_i} onClick={t.pick} style={{ flex: "1", height: "30px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "5px", borderRadius: "999px", background: t.on ? "var(--crm-card)" : "transparent", boxShadow: t.on ? "0 1px 2px rgba(0,0,0,.08)" : "none", fontSize: "calc(14.13px * var(--rv-type, 1))", fontWeight: t.on ? "500" : "400", color: t.on ? "var(--crm-ink)" : "var(--crm-faint)", cursor: "pointer" }}>{t.label}<span style={{ color: "var(--crm-faint)", fontSize: "calc(13.04px * var(--rv-type, 1))" }}>{t.n}</span></span>))}</div>{!!(v.as.adsEmpty) && (<div style={{ padding: "18px 0", textAlign: "center", fontSize: "calc(14.13px * var(--rv-type, 1))", color: "var(--crm-faint)" }}>{v.as.adsEmpty}</div>)}
                 {(v.as.tlAds).map((a, a_i) => (<Fragment key={a_i}>
-                  <div style={{ padding: "14px", borderRadius: "14px", background: "#fff", border: "1px solid var(--crm-tint-cold)", display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <div style={{ padding: "14px", borderRadius: "14px", background: "var(--crm-card)", border: "1px solid var(--crm-tint-cold)", display: "flex", flexDirection: "column", gap: "10px" }}>
                     <span style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
                       <strong style={{ fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650" }}>{a.name}</strong>
                       <small style={{ fontSize: "calc(12px * var(--rv-type, 1))", color: "var(--crm-muted)" }}>{a.page}</small>
@@ -680,7 +680,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               <span style={{ position: "absolute", left: "0", top: "0", bottom: "0", width: "5px", background: "var(--crm-ink-soft)" }}>
               </span>
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <span style={{ flex: "none", width: "36px", height: "36px", borderRadius: "12px", background: "var(--crm-ink-soft)", color: "#fff", display: "grid", placeItems: "center" }}>
+                <span style={{ flex: "none", width: "36px", height: "36px", borderRadius: "12px", background: "var(--crm-ink-soft)", color: "var(--crm-on)", display: "grid", placeItems: "center" }}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z">
                     </path>
@@ -699,7 +699,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                   </span>
                 </Fragment>))}
               </div>
-              <div style={{ padding: "2px 14px", borderRadius: "14px", background: "#fff", border: "1px solid var(--crm-tint-new)" }}>
+              <div style={{ padding: "2px 14px", borderRadius: "14px", background: "var(--crm-card)", border: "1px solid var(--crm-tint-new)" }}>
                 {(v.as.asgAtt).map((l, l_i) => (<Fragment key={l_i}>
                   <div onClick={l.open} style={{ display: "grid", gridTemplateColumns: "36px minmax(0, 1fr) auto 34px", gap: "10px", alignItems: "center", padding: "10px 0", borderTop: l.rule, cursor: "pointer" }}>
                     <span style={{ width: "36px", height: "36px", borderRadius: "50%", background: "var(--crm-tint-new)", color: "var(--crm-ink-soft)", display: "grid", placeItems: "center", fontSize: "calc(12px * var(--rv-type, 1))", fontWeight: "650" }}>{l.ini}</span>
@@ -716,7 +716,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                       <span style={{ fontSize: "calc(12px * var(--rv-type, 1))", fontWeight: "700", color: l.c, whiteSpace: "nowrap" }}>{l.lv}</span>
                       <small style={{ fontSize: "calc(11px * var(--rv-type, 1))", color: "var(--crm-muted)", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{l.wait}</small>
                     </span>
-                    <span onClick={l.move} title="Assign to someone else" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", color: "var(--crm-ink-soft)", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                    <span onClick={l.move} title="Assign to someone else" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", color: "var(--crm-ink-soft)", display: "grid", placeItems: "center", cursor: "pointer" }}>
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3">
                         </path>
@@ -732,7 +732,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               <span style={{ position: "absolute", left: "0", top: "0", bottom: "0", width: "5px", background: "var(--crm-brown)" }}>
               </span>
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <span style={{ flex: "none", width: "36px", height: "36px", borderRadius: "12px", background: "var(--crm-brown)", color: "#fff", display: "grid", placeItems: "center" }}>
+                <span style={{ flex: "none", width: "36px", height: "36px", borderRadius: "12px", background: "var(--crm-brown)", color: "var(--crm-on)", display: "grid", placeItems: "center" }}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M8 2v4m8-4v4M3 10h18M5 4h14v17H5V4Zm4 11 2 2 4-4">
                     </path>
@@ -744,7 +744,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                 {(v.ftx.sum).map((t, t_i) => (<Fragment key={t_i}>
-                  <div onClick={t.open} style={{ display: "flex", flexDirection: "column", padding: "4px 12px 8px", borderRadius: "14px", background: "#fff", border: "1px solid var(--crm-tint-follow)", cursor: "pointer" }} className={H.hov4}>
+                  <div onClick={t.open} style={{ display: "flex", flexDirection: "column", padding: "4px 12px 8px", borderRadius: "14px", background: "var(--crm-card)", border: "1px solid var(--crm-tint-follow)", cursor: "pointer" }} className={H.hov4}>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "8px 0 4px" }}>
                       <span style={{ flex: "1", fontSize: "calc(12px * var(--rv-type, 1))", fontWeight: "700", color: "var(--crm-brown)" }}>{t.name}</span>
                       <small style={{ fontSize: "calc(12px * var(--rv-type, 1))", fontWeight: "600", color: "var(--crm-muted)" }}>{t.mode}</small>
@@ -772,14 +772,14 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             </section>
           </>)}
         </main>
-        {!!(v.as.adEdOpen) && (<>
-          <div style={{ position: "absolute", inset: "0", zIndex: "9", background: "#fff", display: "flex", flexDirection: "column", animation: "slideIn 280ms cubic-bezier(.2,.8,.2,1)" }}>
+        {!!(v.as.adEdOpen) && (<Phone4aAdSplit ae={v.as.ae} inner={v.bp.inner} sheet={v.bp.sheet} enterNext={v.enterNext}>
+          <div style={{ position: "absolute", inset: "0", zIndex: "9", background: "var(--crm-card)", display: "flex", flexDirection: "column", animation: "slideIn 280ms cubic-bezier(.2,.8,.2,1)" }}>
             <div style={{ flex: "1 1 auto", minHeight: "0", display: "flex", flexDirection: "column" }}>
-              <div style={{ flex: "none", padding: "10px 20px 14px", display: "flex", flexDirection: "column", gap: "12px", borderBottom: "1px solid var(--crm-rule)", background: "#fff", position: "relative", zIndex: "1" }}>
+              <div style={{ flex: "none", padding: "10px 20px 14px", display: "flex", flexDirection: "column", gap: "12px", borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-card)", position: "relative", zIndex: "1" }}>
                 <span onClick={v.as.ae.close} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: "8px", marginLeft: "-4px", color: "var(--crm-ink)", cursor: "pointer" }}><Ic name="chevron-left" size={26} /><span style={{ fontFamily: "var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontSize: "calc(32.61px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "-0.025em" }}>Split leads</span></span>
                 <div style={{ display: "flex", alignItems: "flex-start", gap: "12px" }}>
                   <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px" }}>
-                    {v.as.ae.canName ? (<input aria-label="Ad name" value={v.as.ae.nameDraft} onChange={v.as.ae.onName} onBlur={v.as.ae.saveName} onKeyDown={v.as.ae.nameKey} placeholder={v.as.ae.headline} maxLength={120} style={{ width: "100%", boxSizing: "border-box", margin: "0", padding: "0 44px 0 14px", height: "50px", border: "1px solid var(--crm-ink)", borderRadius: "12px", background: "#fff", font: "inherit", fontFamily: "var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontSize: "calc(21.74px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "-0.01em", color: "var(--crm-ink)", outline: "none" }} />) : (<h2 style={{ margin: "0", fontSize: "calc(22px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>{v.as.ae.name}</h2>)}
+                    {v.as.ae.canName ? (<input aria-label="Ad name" value={v.as.ae.nameDraft} onChange={v.as.ae.onName} onBlur={v.as.ae.saveName} onKeyDown={v.as.ae.nameKey} placeholder={v.as.ae.headline} maxLength={120} style={{ width: "100%", boxSizing: "border-box", margin: "0", padding: "0 44px 0 14px", height: "50px", border: "1px solid var(--crm-ink)", borderRadius: "12px", background: "var(--crm-card)", font: "inherit", fontFamily: "var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontSize: "calc(21.74px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "-0.01em", color: "var(--crm-ink)", outline: "none" }} />) : (<h2 style={{ margin: "0", fontSize: "calc(22px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>{v.as.ae.name}</h2>)}
                     
                   </span>
                 </div>
@@ -791,7 +791,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                   </Fragment>))}
                 </div>
                 {!!(v.as.ae.isEven) && (<>
-                  <div style={{ display: "flex", flexDirection: "column", borderRadius: "18px", background: "#fff", border: "1px solid var(--crm-tint-cold)", overflow: "hidden" }}>
+                  <div style={{ display: "flex", flexDirection: "column", borderRadius: "18px", background: "var(--crm-card)", border: "1px solid var(--crm-tint-cold)", overflow: "hidden" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "16px", padding: "18px", background: "var(--crm-tint-cold)" }}>
                       <strong style={{ flex: "none", fontSize: "calc(44px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.04em", lineHeight: "1", color: "var(--crm-ink-soft)", fontVariantNumeric: "tabular-nums" }}>{v.as.ae.evenN}</strong>
                       <span style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
@@ -802,7 +802,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                       <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "14px 18px", borderTop: "1px solid var(--crm-tint-cold)" }}>
                         <span style={{ flex: "none", display: "flex" }}>
                           {(t.av).map((a, a_i) => (<Fragment key={a_i}>
-                            <span style={{ width: "32px", height: "32px", marginLeft: a.ml, borderRadius: "50%", background: t.c, border: "2px solid #fff", color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(11px * var(--rv-type, 1))", fontWeight: "700" }}>{a.ini}</span>
+                            <span style={{ width: "32px", height: "32px", marginLeft: a.ml, borderRadius: "50%", background: t.c, border: "2px solid var(--crm-card)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(11px * var(--rv-type, 1))", fontWeight: "700" }}>{a.ini}</span>
                           </Fragment>))}
                         </span>
                         <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "1px" }}>
@@ -816,20 +816,20 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                 {!!(v.as.ae.isSplit) && (<><Phone4aSplitTeams s={v.as.ae} inner={v.bp.inner} enterNext={v.enterNext} />
                 </>)}
               </div>
-              {!!(v.bp.sheet) && (<Phone4aAdjustSheet s={v.bp.sheet} />)}<div style={{ flex: "none", padding: "12px 20px 26px", borderTop: "1px solid var(--crm-rule)", background: "#fff", display: "flex", flexDirection: "column-reverse", gap: "8px" }}>
-                <span onClick={v.as.ae.applyAll} style={{ gridColumn: "1 / -1", height: "44px", boxSizing: "border-box", borderRadius: "22px", border: `1px solid ${v.as.ae.applyBd}`, background: "#fff", color: v.as.ae.applyFg, display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", cursor: v.as.ae.applyCur }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              {!!(v.bp.sheet) && (<Phone4aAdjustSheet s={v.bp.sheet} />)}<div style={{ flex: "none", padding: "12px 20px 26px", borderTop: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "flex", flexDirection: "column-reverse", gap: "8px" }}>
+                <span onClick={v.as.ae.applyAll} style={{ gridColumn: "1 / -1", height: "44px", boxSizing: "border-box", borderRadius: "22px", border: `1px solid ${v.as.ae.applyBd}`, background: "var(--crm-card)", color: v.as.ae.applyFg, display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", cursor: v.as.ae.applyCur }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M8 8h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2zM16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3">
                     </path>
                   </svg>{v.as.ae.applyLabel}</span>
                 
-                <span style={{ display: "flex", gap: "10px" }}><span onClick={v.as.ae.close} role="button" style={{ flex: "1", height: "44px", boxSizing: "border-box", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)", display: "grid", placeItems: "center", fontSize: "calc(15.22px * var(--rv-type, 1))", fontWeight: "500", cursor: "pointer" }}>Cancel</span><span onClick={v.as.ae.save} style={{ flex: "2", height: "44px", borderRadius: "22px", background: v.as.ae.save ? "var(--crm-rust)" : "var(--crm-faint-2)", color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Save</span></span>{!!(v.as.ae.why) && (<span role="status" style={{ fontSize: "calc(14.13px * var(--rv-type, 1))", lineHeight: "1.4", color: "var(--crm-oxblood)", textAlign: "center" }}>{v.as.ae.why}</span>)}
+                <span style={{ display: "flex", gap: "10px" }}><span onClick={v.as.ae.close} role="button" style={{ flex: "1", height: "44px", boxSizing: "border-box", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-ink)", display: "grid", placeItems: "center", fontSize: "calc(15.22px * var(--rv-type, 1))", fontWeight: "500", cursor: "pointer" }}>Cancel</span><span onClick={v.as.ae.save} style={{ flex: "2", height: "44px", borderRadius: "22px", background: v.as.ae.save ? "var(--crm-rust)" : "var(--crm-faint-2)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Save</span></span>{!!(v.as.ae.why) && (<span role="status" style={{ fontSize: "calc(14.13px * var(--rv-type, 1))", lineHeight: "1.4", color: "var(--crm-oxblood)", textAlign: "center" }}>{v.as.ae.why}</span>)}
               </div>
             </div>
           </div>
-        </>)}
+        </Phone4aAdSplit>)}
         {!!(v.ftx.open) && (<>
           <div style={{ position: "absolute", inset: "0", zIndex: "9", background: "var(--crm-page)", display: "flex", flexDirection: "column", animation: "slideIn 280ms cubic-bezier(.2,.8,.2,1)" }}>
-            <div style={{ flex: "none", padding: "10px 16px 12px", display: "flex", flexDirection: "column", gap: "6px", background: "#fff", borderBottom: "1px solid var(--crm-rule)" }}>
+            <div style={{ flex: "none", padding: "10px 16px 12px", display: "flex", flexDirection: "column", gap: "6px", background: "var(--crm-card)", borderBottom: "1px solid var(--crm-rule)" }}>
               <span onClick={v.ftx.close} style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "4px", height: "36px", color: "var(--crm-rust)", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="m15 18-6-6 6-6">
                   </path>
@@ -837,7 +837,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               <strong style={{ fontSize: "calc(22px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>{v.ftx.name}</strong>
             </div>
             <div style={{ flex: "1 1 auto", minHeight: "0", overflowY: "auto", scrollbarWidth: "none", padding: "14px 16px 0", display: "flex", flexDirection: "column", gap: "14px" }} data-scroll-keep="">
-              <div style={{ flex: "none", display: "flex", flexDirection: "column", borderRadius: "16px", background: "#fff", border: "1px solid var(--crm-rule)", overflow: "hidden" }}>
+              <div style={{ flex: "none", display: "flex", flexDirection: "column", borderRadius: "16px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", overflow: "hidden" }}>
                 <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) repeat(7, 30px)", alignItems: "center", gap: "4px", padding: "10px 12px 6px" }}>
                   <span style={{ fontSize: "calc(11px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: ".04em", color: "var(--crm-faint)" }}>PERSON</span>
                   {(v.ftx.heads).map((h, h_i) => (<Fragment key={h_i}>
@@ -863,7 +863,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                 <span style={{ fontSize: "calc(12px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: ".05em", color: "var(--crm-muted)" }}>WHO GETS THE ENQUIRIES</span>
-                <div style={{ display: "flex", flexDirection: "column", borderRadius: "16px", background: "#fff", border: "1px solid var(--crm-rule)", padding: "0 14px" }}>
+                <div style={{ display: "flex", flexDirection: "column", borderRadius: "16px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", padding: "0 14px" }}>
                   {(v.ftx.week).map((w, w_i) => (<Fragment key={w_i}>
                     <div style={{ display: "grid", gridTemplateColumns: "40px minmax(0, 1fr)", gap: "10px", alignItems: "baseline", padding: "10px 0", borderTop: w.rule, fontSize: "calc(13px * var(--rv-type, 1))", lineHeight: "18px" }}>
                       <strong style={{ fontWeight: "700", color: "var(--crm-ink)" }}>{w.day}</strong>
@@ -873,13 +873,13 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                 </div>
               </div>
             </div>
-            <div style={{ flex: "none", display: "grid", gridTemplateColumns: "1fr 2fr", gap: "10px", padding: "12px 16px 16px", background: "#fff", borderTop: "1px solid var(--crm-rule)" }}>
-              <span onClick={v.ftx.applyAll} style={{ gridColumn: "1 / -1", height: "44px", boxSizing: "border-box", borderRadius: "22px", border: `1px solid ${v.ftx.applyBd}`, background: "#fff", color: v.ftx.applyFg, display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", cursor: v.ftx.applyCur }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <div style={{ flex: "none", display: "grid", gridTemplateColumns: "1fr 2fr", gap: "10px", padding: "12px 16px 16px", background: "var(--crm-card)", borderTop: "1px solid var(--crm-rule)" }}>
+              <span onClick={v.ftx.applyAll} style={{ gridColumn: "1 / -1", height: "44px", boxSizing: "border-box", borderRadius: "22px", border: `1px solid ${v.ftx.applyBd}`, background: "var(--crm-card)", color: v.ftx.applyFg, display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", cursor: v.ftx.applyCur }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M8 8h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2zM16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3">
                   </path>
                 </svg>{v.ftx.applyLabel}</span>
               <span onClick={v.ftx.clear} style={{ height: "48px", boxSizing: "border-box", borderRadius: "24px", border: "1px solid var(--crm-line)", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "600", color: "var(--crm-ink)", cursor: "pointer" }}>Clear all</span>
-              <span onClick={v.ftx.save} style={{ height: "48px", borderRadius: "24px", background: "var(--crm-brown)", color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Save</span>
+              <span onClick={v.ftx.save} style={{ height: "48px", borderRadius: "24px", background: "var(--crm-brown)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Save</span>
             </div>
           </div>
         </>)}
@@ -892,7 +892,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             <div style={{ flex: "1", minWidth: "0" }}>
               <h1 style={{ margin: "0", fontFamily: "var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontSize: "calc(32.61px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "-0.025em", lineHeight: "1.2" }}>Calendar</h1>
             </div>
-            <span onClick={v.cal.cOpenRange} style={{ flex: "none", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: "8px", height: "40px", padding: "0 12px 0 14px", boxSizing: "border-box", borderRadius: "20px", border: "1px solid var(--crm-rule)", background: "#fff", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", boxShadow: "0 2px 8px rgba(42,22,12,.06)", cursor: "pointer" }}><svg style={{ color: "var(--crm-rust)" }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <span onClick={v.cal.cOpenRange} style={{ flex: "none", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: "8px", height: "40px", padding: "0 12px 0 14px", boxSizing: "border-box", borderRadius: "20px", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", boxShadow: "0 2px 8px rgba(42,22,12,.06)", cursor: "pointer" }}><svg style={{ color: "var(--crm-rust)" }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M5 5h14v16H5V5Zm3-3v6m8-6v6M5 11h14">
                 </path>
               </svg>{v.cal.cRangeBtn}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -900,13 +900,13 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                 </path>
               </svg></span>
             {!!(v.bellIn) && (<>
-              <span onClick={v.bl.openNotifs} title="Notifications" style={{ position: "relative", flex: "none", width: "40px", height: "40px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", display: "grid", placeItems: "center", color: "var(--crm-ink)", boxShadow: "0 2px 8px rgba(42,22,12,.06)", cursor: "pointer" }}>
+              <span onClick={v.bl.openNotifs} title="Notifications" style={{ position: "relative", flex: "none", width: "40px", height: "40px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", display: "grid", placeItems: "center", color: "var(--crm-ink)", boxShadow: "0 2px 8px rgba(42,22,12,.06)", cursor: "pointer" }}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Zm4 11a2 2 0 0 0 4 0">
                   </path>
                 </svg>
                 {!!(v.bl.notifUnread) && (<>
-                  <span style={{ position: "absolute", top: "-4px", right: "-4px", minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9px", background: "var(--crm-rust)", border: "2px solid #fff", color: "#fff", display: "grid", placeItems: "center", fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700" }}>{v.bl.notifUnread}</span>
+                  <span style={{ position: "absolute", top: "-4px", right: "-4px", minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9px", background: "var(--crm-rust)", border: "2px solid var(--crm-card)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "max(10px, calc(10px * var(--rv-type, 1)))", fontWeight: "700" }}>{v.bl.notifUnread}</span>
                 </>)}
               </span>
             </>)}
@@ -920,7 +920,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             </Fragment>))}
           </div>
           <div style={{ flex: "none", display: "flex", gap: "8px", alignItems: "center" }}>
-            <span onClick={v.cal.cpOpen} style={{ position: "relative", flex: "1", minWidth: "0", height: "40px", boxSizing: "border-box", padding: "0 34px 0 14px", border: "1px solid var(--crm-rule)", borderRadius: "20px", background: "#fff", display: "flex", alignItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}>
+            <span onClick={v.cal.cpOpen} style={{ position: "relative", flex: "1", minWidth: "0", height: "40px", boxSizing: "border-box", padding: "0 34px 0 14px", border: "1px solid var(--crm-rule)", borderRadius: "20px", background: "var(--crm-card)", display: "flex", alignItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}>
               <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.cal.cPersonLabel}</span>
               <span style={{ position: "absolute", right: "12px", top: "13px", color: "var(--crm-muted)" }}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -935,7 +935,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               </Fragment>))}
             </div>
           </div>
-          <div style={{ flex: "none", padding: "16px", borderRadius: "16px", background: "var(--crm-ink)", color: "#fff", display: "flex", flexDirection: "column", gap: "12px" }}>
+          <div data-crm-band="" style={{ flex: "none", padding: "16px", borderRadius: "16px", background: "var(--crm-ink)", color: "var(--crm-on)", display: "flex", flexDirection: "column", gap: "12px" }}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "6px" }}>
               {(v.cal.cStats).map((s, s_i) => (<Fragment key={s_i}>
                 <div onClick={s.open} style={{ display: "flex", flexDirection: "column", gap: "2px", cursor: s.cur }}>
@@ -947,7 +947,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             <div style={{ display: "flex", flexDirection: "column", gap: "8px", paddingTop: "10px", borderTop: "1px solid rgba(255,255,255,.14)" }}><span onClick={v.cal.cTeamsToggle} role="button" aria-expanded={v.cal.cTeamsOpen} style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "calc(13.04px * var(--rv-type, 1))", fontWeight: "500", color: "var(--crm-peach-soft)", cursor: "pointer" }}>By team<span style={{ display: "flex", marginLeft: "auto", transform: `rotate(${v.cal.cTeamsChev})`, transition: "transform 160ms" }}><Ic name="chevron-down" size={14} /></span></span>
               {(v.cal.cByTeam).map((b, b_i) => (<Fragment key={b_i}>
                 <div style={{ display: "grid", gridTemplateColumns: "118px minmax(0, 1fr) 54px", alignItems: "center", gap: "10px" }}>
-                  <span style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: "0", fontSize: "calc(13.04px * var(--rv-type, 1))", fontWeight: "500", color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><span style={{ flex: "none", width: "9px", height: "9px", boxSizing: "border-box", borderRadius: "50%", border: `2px solid ${b.c}` }} />{b.name}</span>
+                  <span style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: "0", fontSize: "calc(13.04px * var(--rv-type, 1))", fontWeight: "500", color: "var(--crm-on)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><span style={{ flex: "none", width: "9px", height: "9px", boxSizing: "border-box", borderRadius: "50%", border: `2px solid ${b.c}` }} />{b.name}</span>
                   <span style={{ height: "6px", borderRadius: "3px", background: "rgba(255,255,255,.14)", overflow: "hidden" }}>
                     <i style={{ display: "block", height: "100%", width: b.w, borderRadius: "3px", background: "var(--crm-peach)" }}>
                     </i>
@@ -1004,7 +1004,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: "8px" }}>
               <span style={{ display: "flex", alignItems: "baseline", gap: "8px", padding: "8px 2px 0" }}><span style={{ fontFamily: "var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontSize: "calc(18.48px * var(--rv-type, 1))", fontWeight: "500", color: "var(--crm-ink)" }}>{d.head}</span><span style={{ fontSize: "calc(13.04px * var(--rv-type, 1))", color: "var(--crm-faint)" }}>{d.sub}</span></span>
               {(d.items).map((a, a_i) => (<Fragment key={a_i}>
-                <div onClick={a.open} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 16px", borderRadius: "14px", border: "1px solid var(--crm-rule)", background: "#fff", cursor: "pointer" }}>
+                <div onClick={a.open} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 16px", borderRadius: "14px", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", cursor: "pointer" }}>
                   <span style={{ flex: "none", width: "3px", height: "34px", borderRadius: "2px", background: a.tc }}>
                   </span>
                   <span style={{ flex: "none", order: "-1", minWidth: "70px", whiteSpace: "nowrap", fontFamily: "var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontSize: "calc(18.48px * var(--rv-type, 1))", fontWeight: "500", fontVariantNumeric: "tabular-nums" }}>{a.time}</span>
@@ -1024,7 +1024,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
         </main>
         {!!(v.cal.cpIsOpen) && (<>
           <div onClick={v.cal.cpClose} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-            <div onClick={v.cal.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 28px", display: "flex", flexDirection: "column", gap: "4px" }}>
+            <div onClick={v.cal.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 28px", display: "flex", flexDirection: "column", gap: "4px" }}>
               <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)", marginBottom: "4px" }}>
               </span>
               <h2 style={{ margin: "4px 0 0", fontSize: "calc(20px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>Show visits for</h2>
@@ -1066,7 +1066,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
         </>)}
         {!!(v.cal.crOpen) && (<>
           <div onClick={v.cal.crClose} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-            <div onClick={v.cal.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "26px 26px 0 0", padding: "10px 20px 26px", display: "flex", flexDirection: "column", gap: "16px" }}>
+            <div onClick={v.cal.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "94%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "26px 26px 0 0", padding: "10px 20px 26px", display: "flex", flexDirection: "column", gap: "16px" }}>
               <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
               </span>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -1085,14 +1085,14 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "12px 10px 10px", borderRadius: "20px", background: "var(--crm-page)" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 2px 4px" }}>
-                  <span onClick={v.cal.crPrev} style={{ width: "34px", height: "34px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
+                  <span onClick={v.cal.crPrev} style={{ width: "34px", height: "34px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="m15 6-6 6 6 6">
                       </path>
                     </svg>
                   </span>
                   <strong style={{ fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.01em" }}>{v.cal.crTitle}</strong>
-                  <span onClick={v.cal.crNext} style={{ width: "34px", height: "34px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
+                  <span onClick={v.cal.crNext} style={{ width: "34px", height: "34px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 3px rgba(42,22,12,.10)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="m9 6 6 6-6 6">
                       </path>
@@ -1126,7 +1126,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                   <strong style={{ fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650" }}>{v.cal.crTo}</strong>
                 </span>
               </div>
-              <span onClick={v.cal.crApply} style={{ height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: v.cal.crApplyBg, color: "#fff", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>{v.cal.crApplyLabel}</span>
+              <span onClick={v.cal.crApply} style={{ height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: v.cal.crApplyBg, color: "var(--crm-on)", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>{v.cal.crApplyLabel}</span>
             </div>
           </div>
         </>)}
@@ -1134,7 +1134,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
     </>)}
     {!!(v.cl.open) && (<>
       <div onClick={v.cl.close} style={{ position: "absolute", inset: "0", zIndex: "24", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" }}>
-        <div onClick={v.cl.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", height: "72%", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 0 0", display: "flex", flexDirection: "column", gap: "12px" }}>
+        <div onClick={v.cl.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", height: "72%", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 0 0", display: "flex", flexDirection: "column", gap: "12px" }}>
           <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
           </span>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "0 20px 0 12px" }}>
@@ -1180,7 +1180,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
     </>)}
     {!!(v.ci.Open) && (<>
       <div onClick={v.ci.Close} style={{ position: "absolute", inset: "0", zIndex: "25", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" }}>
-        <div onClick={v.ci.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
+        <div onClick={v.ci.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
           <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
           </span>
           <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
@@ -1209,7 +1209,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               </div>
             </Fragment>))}
           </div>
-          <span onClick={v.ci.Chat} style={{ flex: "none", height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Open chat</span>
+          <span onClick={v.ci.Chat} style={{ flex: "none", height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Open chat</span>
         </div>
       </div>
     </>)}
@@ -1220,7 +1220,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
     </>)}
     {!!(v.rm.rmDelOpen) && (<>
       <div onClick={v.rm.rmDelNo} style={{ position: "absolute", inset: "0", zIndex: "12", background: "rgba(42,22,12,.40)", display: "grid", placeItems: "center", padding: "28px", boxSizing: "border-box", animation: "fadeIn 160ms ease-out" }}>
-        <div onClick={v.rm.stop} style={{ width: "100%", maxWidth: "300px", padding: "22px 20px 16px", boxSizing: "border-box", borderRadius: "22px", background: "#fff", boxShadow: "0 16px 40px rgba(42,22,12,.25)", display: "flex", flexDirection: "column", gap: "8px", textAlign: "center" }}>
+        <div onClick={v.rm.stop} style={{ width: "100%", maxWidth: "300px", padding: "22px 20px 16px", boxSizing: "border-box", borderRadius: "22px", background: "var(--crm-card)", boxShadow: "0 16px 40px rgba(42,22,12,.25)", display: "flex", flexDirection: "column", gap: "8px", textAlign: "center" }}>
           <span style={{ alignSelf: "center", width: "48px", height: "48px", borderRadius: "50%", background: "var(--crm-tint-attention)", color: "var(--crm-oxblood)", display: "grid", placeItems: "center", marginBottom: "4px" }}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3">
@@ -1229,7 +1229,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
           </span>
           <strong style={{ fontSize: "calc(18px * var(--rv-type, 1))", fontWeight: "700" }}>Delete {v.rm.rmDelName}?</strong>
           <p style={{ margin: "0 0 8px", fontSize: "calc(14px * var(--rv-type, 1))", lineHeight: "1.45", color: "var(--crm-muted)", textWrap: "pretty" }}>It will no longer appear in Book visit. This can't be undone.</p>
-          <span onClick={v.rm.rmDelYes} style={{ height: "46px", borderRadius: "23px", background: "var(--crm-oxblood)", color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Delete</span>
+          <span onClick={v.rm.rmDelYes} style={{ height: "46px", borderRadius: "23px", background: "var(--crm-oxblood)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Delete</span>
           <span onClick={v.rm.rmDelNo} style={{ height: "44px", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "600", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</span>
         </div>
       </div>
@@ -1239,13 +1239,13 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
       <div style={{ position: "absolute", left: "0", right: "0", top: "0", bottom: "0", zIndex: "8", background: "var(--crm-page)", overflowY: "auto", scrollbarWidth: "none", padding: "4px 20px 32px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "14px", animation: "fadeIn 160ms ease-out" }}>
         
         <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: "6px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}><h1 style={{ flex: "1", minWidth: "0", margin: "0", display: "flex", alignItems: "center", gap: "8px", fontFamily: "var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontSize: "calc(23.91px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "-0.02em", lineHeight: "1.15" }}><span onClick={v.rm.closeRooms} role="button" aria-label="Back to Profile" style={{ flex: "none", display: "flex", marginLeft: "-4px", cursor: "pointer" }}><Ic name="chevron-left" size={22} /></span><span style={{ minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Showrooms</span></h1>{!!(v.rm.rmPager) && (<span style={{ flex: "none", display: "flex", alignItems: "center", gap: "6px" }}><span onClick={v.rm.rmPrev} role="button" aria-label="Previous showroom" style={{ flex: "none", width: "36px", height: "36px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "#fff", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer", opacity: v.rm.rmPrevOp }}><Ic name="chevron-left" size={16} /></span><span style={{ minWidth: "34px", textAlign: "center", fontSize: "calc(16.3px * var(--rv-type, 1))", color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums" }}>{v.rm.rmPos}</span><span onClick={v.rm.rmNext} role="button" aria-label="Next showroom" style={{ flex: "none", width: "36px", height: "36px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "#fff", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer", opacity: v.rm.rmNextOp }}><Ic name="chevron-right" size={16} /></span></span>)}{!!(v.rm.rmCanDel) && (<span onClick={v.rm.rmDelCur} role="button" aria-label="Delete showroom" title="Delete showroom" style={{ flex: "none", width: "36px", height: "36px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "#fff", display: "grid", placeItems: "center", color: "var(--crm-oxblood)", cursor: "pointer" }}><Ic name="trash-2" size={16} /></span>)}<span onClick={v.rm.rmAdd} role="button" aria-label="Add showroom" title="Add showroom" style={{ flex: "none", width: "40px", height: "40px", borderRadius: "50%", background: "var(--crm-rust)", color: "#fff", display: "grid", placeItems: "center", cursor: "pointer" }}><Ic name="plus" size={20} /></span></div>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}><h1 style={{ flex: "1", minWidth: "0", margin: "0", display: "flex", alignItems: "center", gap: "8px", fontFamily: "var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontSize: "calc(23.91px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "-0.02em", lineHeight: "1.15" }}><span onClick={v.rm.closeRooms} role="button" aria-label="Back to Profile" style={{ flex: "none", display: "flex", marginLeft: "-4px", cursor: "pointer" }}><Ic name="chevron-left" size={22} /></span><span style={{ minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Showrooms</span></h1>{!!(v.rm.rmPager) && (<span style={{ flex: "none", display: "flex", alignItems: "center", gap: "6px" }}><span onClick={v.rm.rmPrev} role="button" aria-label="Previous showroom" style={{ flex: "none", width: "36px", height: "36px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "var(--crm-card)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer", opacity: v.rm.rmPrevOp }}><Ic name="chevron-left" size={16} /></span><span style={{ minWidth: "34px", textAlign: "center", fontSize: "calc(16.3px * var(--rv-type, 1))", color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums" }}>{v.rm.rmPos}</span><span onClick={v.rm.rmNext} role="button" aria-label="Next showroom" style={{ flex: "none", width: "36px", height: "36px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "var(--crm-card)", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer", opacity: v.rm.rmNextOp }}><Ic name="chevron-right" size={16} /></span></span>)}{!!(v.rm.rmCanDel) && (<span onClick={v.rm.rmDelCur} role="button" aria-label="Delete showroom" title="Delete showroom" style={{ flex: "none", width: "36px", height: "36px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "var(--crm-card)", display: "grid", placeItems: "center", color: "var(--crm-oxblood)", cursor: "pointer" }}><Ic name="trash-2" size={16} /></span>)}<span onClick={v.rm.rmAdd} role="button" aria-label="Add showroom" title="Add showroom" style={{ flex: "none", width: "40px", height: "40px", borderRadius: "50%", background: "var(--crm-rust)", color: "var(--crm-on)", display: "grid", placeItems: "center", cursor: "pointer" }}><Ic name="plus" size={20} /></span></div>
         </div>
         {(v.rm.rmList).map((r, r_i) => (<Fragment key={r_i}>
-          <section style={{ flex: "none", borderRadius: r.view ? "0" : "18px", border: r.view ? "0" : "1px solid var(--crm-rule)", background: "#fff", overflow: r.view ? "visible" : "hidden", boxShadow: r.view ? "none" : "0 2px 8px rgba(42,22,12,.04)" }}>
+          <section style={{ flex: "none", borderRadius: r.view ? "0" : "18px", border: r.view ? "0" : "1px solid var(--crm-rule)", background: "var(--crm-card)", overflow: r.view ? "visible" : "hidden", boxShadow: r.view ? "none" : "0 2px 8px rgba(42,22,12,.04)" }}>
             {!!(r.view) && (<Phone4aRoom r={r} />)}
             {!!(r.editing) && (<>
-              <div style={{ padding: "16px", display: "flex", flexDirection: "column", gap: "12px", background: "#fff" }}>
+              <div style={{ padding: "16px", display: "flex", flexDirection: "column", gap: "12px", background: "var(--crm-card)" }}>
                 <label style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                   <span style={{ fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "600", color: "var(--crm-muted)" }}>Showroom name</span>
                   <input value={r.dName} onChange={r.setName} placeholder="e.g. Puchong showroom" style={{ height: "46px", boxSizing: "border-box", padding: "0 14px", border: "1px solid var(--crm-rule)", borderRadius: "14px", outline: "none", font: "inherit", fontSize: "calc(15px * var(--rv-type, 1))", color: "var(--crm-ink)", background: "var(--crm-page)", fontWeight: "650" }} />
@@ -1309,7 +1309,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                       </Fragment>))}
                     </div>
                     <div style={{ display: "flex", gap: "6px" }}>
-                      <span onClick={r.openTP} style={{ flex: "1", minWidth: "0", height: "44px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "12px", background: "#fff", display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" }}>
+                      <span onClick={r.openTP} style={{ flex: "1", minWidth: "0", height: "44px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "12px", background: "var(--crm-card)", display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" }}>
                         <svg style={{ flex: "none", color: "var(--crm-rust)" }} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-14v5l3 2">
                           </path>
@@ -1320,7 +1320,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                           </path>
                         </svg>
                       </span>
-                      <span onClick={r.addSlot} title="Add time slot" style={{ flex: "none", width: "44px", height: "44px", borderRadius: "12px", background: r.addBg, color: "#fff", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                      <span onClick={r.addSlot} title="Add time slot" style={{ flex: "none", width: "44px", height: "44px", borderRadius: "12px", background: r.addBg, color: "var(--crm-on)", display: "grid", placeItems: "center", cursor: "pointer" }}>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
                           <path d="M12 5v14M5 12h14">
                           </path>
@@ -1333,7 +1333,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                   <span style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
                     <strong style={{ fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "700", color: "var(--crm-ink)" }}>Booking limit</strong>
                   </span>
-                  <span style={{ flex: "none", display: "flex", alignItems: "center", height: "40px", border: "1px solid var(--crm-rule)", borderRadius: "12px", background: "#fff" }}>
+                  <span style={{ flex: "none", display: "flex", alignItems: "center", height: "40px", border: "1px solid var(--crm-rule)", borderRadius: "12px", background: "var(--crm-card)" }}>
                     <span onClick={r.capMinus} style={{ width: "40px", height: "40px", display: "grid", placeItems: "center", color: r.capMinusFg, cursor: "pointer" }}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
                         <path d="M5 12h14">
@@ -1378,7 +1378,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                     </div>
                   </Fragment>))}
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
-                    <span onClick={r.openA} style={{ minWidth: "0", height: "52px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${r.dBAbd}`, borderRadius: "12px", background: "#fff", display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" }}>
+                    <span onClick={r.openA} style={{ minWidth: "0", height: "52px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${r.dBAbd}`, borderRadius: "12px", background: "var(--crm-card)", display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" }}>
                       <svg style={{ flex: "none", color: "var(--crm-rust)" }} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M5 5h14v16H5V5Zm3-3v6m8-6v6M5 11h14">
                         </path>
@@ -1388,7 +1388,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                         <strong style={{ fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", color: r.dBAfg, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.dBAtxt}</strong>
                       </span>
                     </span>
-                    <span onClick={r.openB} style={{ minWidth: "0", height: "52px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${r.dBBbd}`, borderRadius: "12px", background: "#fff", display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" }}>
+                    <span onClick={r.openB} style={{ minWidth: "0", height: "52px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${r.dBBbd}`, borderRadius: "12px", background: "var(--crm-card)", display: "flex", alignItems: "center", gap: "10px", cursor: "pointer" }}>
                       <svg style={{ flex: "none", color: "var(--crm-rust)" }} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M5 5h14v16H5V5Zm3-3v6m8-6v6M5 11h14">
                         </path>
@@ -1400,7 +1400,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                     </span>
                   </div>
                   {!!(r.calOpen) && (<>
-                    <div style={{ padding: "12px", borderRadius: "16px", border: "1px solid var(--crm-rule)", background: "#fff", boxShadow: "0 8px 20px rgba(42,22,12,.10)", display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <div style={{ padding: "12px", borderRadius: "16px", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", boxShadow: "0 8px 20px rgba(42,22,12,.10)", display: "flex", flexDirection: "column", gap: "8px" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         <span onClick={r.calPrev} style={{ width: "36px", height: "36px", borderRadius: "50%", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }} className={H.hov5}>
                           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -1434,7 +1434,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                   </div>
                   {!!(r.dBHours) && (<>
                     <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                      <span onClick={r.openT1} style={{ flex: "1", minWidth: "0", height: "44px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${r.dBT1bd}`, borderRadius: "12px", background: "#fff", display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+                      <span onClick={r.openT1} style={{ flex: "1", minWidth: "0", height: "44px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${r.dBT1bd}`, borderRadius: "12px", background: "var(--crm-card)", display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
                         <svg style={{ flex: "none", color: "var(--crm-rust)" }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z">
                           </path>
@@ -1442,7 +1442,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                         <strong style={{ fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", color: r.dBT1fg, whiteSpace: "nowrap" }}>{r.dBT1txt}</strong>
                       </span>
                       <span style={{ flex: "none", color: "var(--crm-faint)" }}>–</span>
-                      <span onClick={r.openT2} style={{ flex: "1", minWidth: "0", height: "44px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${r.dBT2bd}`, borderRadius: "12px", background: "#fff", display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+                      <span onClick={r.openT2} style={{ flex: "1", minWidth: "0", height: "44px", boxSizing: "border-box", padding: "0 12px", border: `1.5px solid ${r.dBT2bd}`, borderRadius: "12px", background: "var(--crm-card)", display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
                         <svg style={{ flex: "none", color: "var(--crm-rust)" }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z">
                           </path>
@@ -1451,7 +1451,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                       </span>
                     </div>
                     {!!(r.dBTOpen) && (<>
-                      <div style={{ padding: "12px", borderRadius: "16px", border: "1px solid var(--crm-rule)", background: "#fff", boxShadow: "0 8px 20px rgba(42,22,12,.10)", display: "flex", flexDirection: "column", gap: "10px" }}>
+                      <div style={{ padding: "12px", borderRadius: "16px", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", boxShadow: "0 8px 20px rgba(42,22,12,.10)", display: "flex", flexDirection: "column", gap: "10px" }}>
                         <strong style={{ fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "700", color: "var(--crm-ink)" }}>{r.dBTTitle}</strong>
                         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "6px" }}>
                           {(r.dBTimes).map((o, o_i) => (<Fragment key={o_i}>
@@ -1465,8 +1465,8 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                     </>)}
                   </>)}
                   <div style={{ display: "flex", gap: "6px" }}>
-                    <input value={r.dBWhy} onChange={r.setBWhy} placeholder="Reason, e.g. Training" style={{ flex: "1", minWidth: "0", height: "44px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "12px", outline: "none", font: "inherit", fontSize: "calc(14px * var(--rv-type, 1))", color: "var(--crm-ink)", background: "#fff" }} />
-                    <span onClick={r.addBlock} title="Add closed dates" style={{ flex: "none", width: "44px", height: "44px", borderRadius: "12px", background: r.blockBg, color: "#fff", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                    <input value={r.dBWhy} onChange={r.setBWhy} placeholder="Reason, e.g. Training" style={{ flex: "1", minWidth: "0", height: "44px", boxSizing: "border-box", padding: "0 12px", border: "1px solid var(--crm-rule)", borderRadius: "12px", outline: "none", font: "inherit", fontSize: "calc(14px * var(--rv-type, 1))", color: "var(--crm-ink)", background: "var(--crm-card)" }} />
+                    <span onClick={r.addBlock} title="Add closed dates" style={{ flex: "none", width: "44px", height: "44px", borderRadius: "12px", background: r.blockBg, color: "var(--crm-on)", display: "grid", placeItems: "center", cursor: "pointer" }}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
                         <path d="M12 5v14M5 12h14">
                         </path>
@@ -1478,7 +1478,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                   <span onClick={r.remove} style={{ fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", color: "var(--crm-oxblood)", cursor: "pointer" }}>Remove</span>
                   <span style={{ display: "flex", gap: "8px" }}>
                     <span onClick={r.cancel} style={{ height: "40px", padding: "0 16px", boxSizing: "border-box", borderRadius: "20px", border: "1px solid var(--crm-rule)", display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}>Cancel</span>
-                    <span onClick={r.save} style={{ height: "40px", padding: "0 18px", borderRadius: "20px", background: "var(--crm-rust)", color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Save</span>
+                    <span onClick={r.save} style={{ height: "40px", padding: "0 18px", borderRadius: "20px", background: "var(--crm-rust)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Save</span>
                   </span>
                 </div>
               </div>
@@ -1488,7 +1488,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
       </div>
       {!!(v.rm.tpOpen) && (<>
         <div onClick={v.rm.tpClose} style={{ position: "absolute", inset: "0", zIndex: "9", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" }}>
-          <div onClick={v.rm.tpStop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 28px", display: "flex", flexDirection: "column", gap: "14px" }}>
+          <div onClick={v.rm.tpStop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 28px", display: "flex", flexDirection: "column", gap: "14px" }}>
             <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
             </span>
             <h2 style={{ margin: "0", fontSize: "calc(20px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>Add time slot</h2>
@@ -1509,7 +1509,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                 </Fragment>))}
               </div>
             </div>
-            <span onClick={v.rm.tpDone} style={{ height: "48px", borderRadius: "24px", background: "var(--crm-rust)", color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Done · {v.rm.tpLabel}</span>
+            <span onClick={v.rm.tpDone} style={{ height: "48px", borderRadius: "24px", background: "var(--crm-rust)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Done · {v.rm.tpLabel}</span>
           </div>
         </div>
       </>)}
@@ -1517,10 +1517,10 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
     {!!(v.ol.undoOn) && (<>
       <div onClick={v.ol.undoClose} style={{ position: "absolute", inset: "0", zIndex: "9" }}>
       </div>
-      <div style={{ position: "absolute", left: "14px", right: "14px", bottom: "96px", zIndex: "10", borderRadius: "16px", background: "var(--crm-ink)", color: "#fff", boxShadow: "0 10px 28px rgba(42,22,12,.30)", overflow: "hidden", animation: "sheetUp 260ms cubic-bezier(.2,.8,.2,1)" }}>
+      <div data-crm-band="" style={{ position: "absolute", left: "14px", right: "14px", bottom: "96px", zIndex: "10", borderRadius: "16px", background: "var(--crm-ink)", color: "var(--crm-on)", boxShadow: "0 10px 28px rgba(42,22,12,.30)", overflow: "hidden", animation: "sheetUp 260ms cubic-bezier(.2,.8,.2,1)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "12px 8px 12px 14px" }}>
           <span style={{ flex: "none", width: "28px", height: "28px", borderRadius: "50%", background: "var(--crm-brown)", display: "grid", placeItems: "center" }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--crm-on)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
               <path d="m5 12 5 5 9-10">
               </path>
             </svg>
@@ -1529,7 +1529,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             <strong style={{ fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.ol.undoText}</strong>
             <small style={{ fontSize: "calc(12px * var(--rv-type, 1))", color: "var(--crm-line)" }}>You can undo for {v.ol.undoLeft}</small>
           </span>
-          <span onClick={v.ol.undoDo} style={{ flex: "none", height: "36px", padding: "0 14px", borderRadius: "18px", background: "#fff", color: "var(--crm-ink)", display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "700", cursor: "pointer" }}>Undo</span>
+          <span onClick={v.ol.undoDo} style={{ flex: "none", height: "36px", padding: "0 14px", borderRadius: "18px", background: "var(--crm-card)", color: "var(--crm-ink)", display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "700", cursor: "pointer" }}>Undo</span>
           <span onClick={v.ol.undoClose} title="Dismiss" style={{ flex: "none", width: "32px", height: "32px", display: "grid", placeItems: "center", color: "var(--crm-line)", cursor: "pointer" }}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
               <path d="m6 6 12 12M6 18 18 6">
@@ -1545,7 +1545,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
     </>)}
     {!!(v.ol.sdOpen) && (<>
       <div onClick={v.ol.sdClose} style={{ position: "absolute", inset: "0", zIndex: "8", background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-        <div onClick={v.ol.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 28px", display: "flex", flexDirection: "column", gap: "6px" }}>
+        <div onClick={v.ol.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 28px", display: "flex", flexDirection: "column", gap: "6px" }}>
           <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
           </span>
           <h2 style={{ margin: "4px 0 0", fontSize: "calc(20px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>Send {v.ol.sdName} to</h2>
@@ -1570,13 +1570,13 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               </Fragment>))}
             </div>
           </Fragment>))}
-          <span onClick={v.ol.sdConfirm} style={{ flex: "none", marginTop: "12px", height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", padding: "0 16px", background: v.ol.sdBtnBg, color: "#fff", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", textAlign: "center", cursor: v.ol.sdBtnCur }}>{v.ol.sdBtnLabel}</span>
+          <span onClick={v.ol.sdConfirm} style={{ flex: "none", marginTop: "12px", height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", padding: "0 16px", background: v.ol.sdBtnBg, color: "var(--crm-on)", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", textAlign: "center", cursor: v.ol.sdBtnCur }}>{v.ol.sdBtnLabel}</span>
         </div>
       </div>
     </>)}
     {!!(v.ol.mvOpen) && (<>
       <div onClick={v.ol.mvClose} style={{ position: "absolute", inset: "0", zIndex: "11", background: "rgba(42,22,12,.32)", animation: "fadeIn 200ms ease-out", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-        <div onClick={v.ol.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 28px", display: "flex", flexDirection: "column", gap: "6px" }}>
+        <div onClick={v.ol.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 28px", display: "flex", flexDirection: "column", gap: "6px" }}>
           <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
           </span>
           <h2 style={{ margin: "4px 0 0", fontSize: "calc(20px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>Assign {v.ol.mvName} to</h2>
@@ -1601,12 +1601,12 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               </Fragment>))}
             </div>
           </Fragment>))}
-          <span onClick={v.ol.mvConfirm} style={{ flex: "none", marginTop: "12px", height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", padding: "0 16px", background: v.ol.mvBtnBg, color: "#fff", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", textAlign: "center", cursor: v.ol.mvBtnCur }}>{v.ol.mvBtnLabel}</span>
+          <span onClick={v.ol.mvConfirm} style={{ flex: "none", marginTop: "12px", height: "50px", borderRadius: "25px", display: "grid", placeItems: "center", padding: "0 16px", background: v.ol.mvBtnBg, color: "var(--crm-on)", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", textAlign: "center", cursor: v.ol.mvBtnCur }}>{v.ol.mvBtnLabel}</span>
         </div>
       </div>
     </>)}
     {!!(v.ol.attOpen) && (<>
-      <div style={{ position: "absolute", left: "0", right: "0", top: "0", bottom: "0", zIndex: "8", background: "#fff", overflowY: "auto", scrollbarWidth: "none", padding: "4px 20px 32px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "14px", animation: "fadeIn 160ms ease-out" }}>
+      <div style={{ position: "absolute", left: "0", right: "0", top: "0", bottom: "0", zIndex: "8", background: "var(--crm-card)", overflowY: "auto", scrollbarWidth: "none", padding: "4px 20px 32px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "14px", animation: "fadeIn 160ms ease-out" }}>
         <span onClick={v.ol.closeAtt} style={{ flex: "none", alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "6px", height: "44px", color: "var(--crm-rust)", fontSize: "calc(17px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="m15 6-6 6 6 6">
             </path>
@@ -1636,7 +1636,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                 <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "1px" }}>
                   <span style={{ fontSize: "calc(12px * var(--rv-type, 1))", fontWeight: "700", color: g.c, whiteSpace: "nowrap" }}>{l.wait}</span>
                 </span>
-                <span onClick={l.move} title="Assign to someone else" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "#fff", color: "var(--crm-rust)", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                <span onClick={l.move} title="Assign to someone else" style={{ width: "34px", height: "34px", boxSizing: "border-box", borderRadius: "50%", border: "1px solid var(--crm-rule)", background: "var(--crm-card)", color: "var(--crm-rust)", display: "grid", placeItems: "center", cursor: "pointer" }}>
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3">
                     </path>
@@ -1652,7 +1652,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
       </div>
     </>)}
     {!!(v.ol.vaOpen) && (<>
-      <div style={{ position: "absolute", left: "0", right: "0", top: "0", bottom: "0", zIndex: "8", background: "#fff", overflowY: "auto", scrollbarWidth: "none", padding: "4px 20px 32px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "14px", animation: "fadeIn 160ms ease-out" }}>
+      <div style={{ position: "absolute", left: "0", right: "0", top: "0", bottom: "0", zIndex: "8", background: "var(--crm-card)", overflowY: "auto", scrollbarWidth: "none", padding: "4px 20px 32px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "14px", animation: "fadeIn 160ms ease-out" }}>
         <span onClick={v.ol.closeViewAs} style={{ flex: "none", alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "6px", height: "44px", color: "var(--crm-rust)", fontSize: "calc(17px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="m15 6-6 6 6 6">
             </path>
@@ -1661,7 +1661,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
           <h1 style={{ margin: "0", fontSize: "calc(30px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.03em", lineHeight: "1.15" }}>View as</h1>
           <p style={{ margin: "0", fontSize: "calc(14px * var(--rv-type, 1))", lineHeight: "1.45", color: "var(--crm-muted)", textWrap: "pretty" }}>See the CRM exactly as this person sees it.</p>
         </div>
-        <label style={{ flex: "none", display: "flex", alignItems: "center", gap: "12px", height: "54px", padding: "0 18px", boxSizing: "border-box", borderRadius: "18px", border: "1px solid var(--crm-tint-attention)", background: "#fff", boxShadow: "0 4px 14px rgba(42,22,12,.06)" }}>
+        <label style={{ flex: "none", display: "flex", alignItems: "center", gap: "12px", height: "54px", padding: "0 18px", boxSizing: "border-box", borderRadius: "18px", border: "1px solid var(--crm-tint-attention)", background: "var(--crm-card)", boxShadow: "0 4px 14px rgba(42,22,12,.06)" }}>
           <svg style={{ flex: "none", color: "var(--crm-rust)" }} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm9 2-4.35-4.35">
             </path>
@@ -1673,7 +1673,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             <span style={{ padding: "8px 0 4px", fontSize: "calc(12px * var(--rv-type, 1))", fontWeight: "700", color: "var(--crm-muted)" }}>{g.name} · {g.n}</span>
             {(g.people).map((p, p_i) => (<Fragment key={p_i}>
               <div onClick={p.pick} style={{ display: "flex", alignItems: "center", gap: "14px", padding: "12px 0", borderTop: p.rule, cursor: "pointer" }}>
-                <span style={{ flex: "none", width: "48px", height: "48px", borderRadius: "50%", background: "var(--crm-ink)", color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650" }}>{p.ini}</span>
+                <span style={{ flex: "none", width: "48px", height: "48px", borderRadius: "50%", background: "var(--crm-ink)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650" }}>{p.ini}</span>
                 <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px" }}>
                   <strong style={{ fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "700" }}>{p.name}</strong>
                   <small style={{ fontSize: "calc(13px * var(--rv-type, 1))", color: "var(--crm-muted)" }}>{p.title}</small>
@@ -1697,7 +1697,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             </svg>Inbox</span>
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
             <h1 style={{ margin: "0", fontSize: "calc(28px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.03em" }}>Contacts</h1>
-            {!!(v.ol.pcAdd) && (<><button type="button" onClick={v.ol.pcAdd} data-add-customer="" aria-label="Add customer" title="Add customer" style={{ flex: "none", alignSelf: "center", width: "40px", height: "40px", padding: "0", border: "0", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff", cursor: "pointer" }}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14"></path></svg></button></>)}
+            {!!(v.ol.pcAdd) && (<><button type="button" onClick={v.ol.pcAdd} data-add-customer="" aria-label="Add customer" title="Add customer" style={{ flex: "none", alignSelf: "center", width: "40px", height: "40px", padding: "0", border: "0", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "var(--crm-on)", cursor: "pointer" }}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14"></path></svg></button></>)}
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: "8px", height: "44px", padding: "0 14px", boxSizing: "border-box", borderRadius: "14px", background: "var(--crm-field)" }}>
             <svg style={{ flex: "none", color: "var(--crm-muted)" }} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -1757,7 +1757,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
           <div style={{ display: "flex", gap: "4px", padding: "3px", borderRadius: "12px", background: "var(--crm-field)" }}>
             {(v.ol.nfTabs).map((t, t_i) => (<Fragment key={t_i}>
               <span onClick={t.pick} style={{ flex: "1", height: "34px", borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: t.w, background: t.bg, color: t.fg, boxShadow: t.sh, cursor: "pointer" }}>{t.label}{!!(t.n) && (<>
-                  <span style={{ minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9px", background: "var(--crm-rust)", color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(11px * var(--rv-type, 1))", fontWeight: "700", fontVariantNumeric: "tabular-nums" }}>{t.n}</span>
+                  <span style={{ minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9px", background: "var(--crm-rust)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(11px * var(--rv-type, 1))", fontWeight: "700", fontVariantNumeric: "tabular-nums" }}>{t.n}</span>
                 </>)}</span>
             </Fragment>))}
           </div>
@@ -1772,7 +1772,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
           {(v.ol.nfGroups).map((g, g_i) => (<Fragment key={g_i}>
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
               <span style={{ fontSize: "calc(11px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: ".06em", textTransform: "uppercase", color: "var(--crm-faint)" }}>{g.day}</span>
-              <div style={{ borderRadius: "18px", background: "#fff", border: "1px solid var(--crm-rule)", overflow: "hidden" }}>
+              <div style={{ borderRadius: "18px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", overflow: "hidden" }}>
                 {(g.items).map((n, n_i) => (<Fragment key={n_i}>
                   <div onClick={n.tap} style={{ display: "grid", gridTemplateColumns: "40px minmax(0, 1fr) auto", gap: "12px", alignItems: "flex-start", padding: "14px", borderTop: n.rule, background: n.rowBg, cursor: "pointer" }}>
                     <span style={{ width: "40px", height: "40px", borderRadius: "12px", background: n.iBg, color: n.iFg, display: "grid", placeItems: "center" }}>
@@ -1808,7 +1808,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
     </>)}
     {!!(v.hl.open) && (<>
       <div style={{ position: "absolute", inset: "0", zIndex: "7", background: "var(--crm-page)", display: "flex", flexDirection: "column", animation: "fadeIn 160ms ease-out" }}>
-        <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "8px", padding: "14px 12px 10px", borderBottom: "1px solid var(--crm-rule)", background: "#fff" }}>
+        <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "8px", padding: "14px 12px 10px", borderBottom: "1px solid var(--crm-rule)", background: "var(--crm-card)" }}>
           <span onClick={v.hl.back} title="Back" style={{ flex: "none", width: "40px", height: "40px", borderRadius: "50%", display: "grid", placeItems: "center", color: "var(--crm-ink)", cursor: "pointer" }} className={H.hov7}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="m15 18-6-6 6-6">
@@ -1831,7 +1831,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             <div style={{ padding: "48px 16px", textAlign: "center", fontSize: "calc(14px * var(--rv-type, 1))", color: "var(--crm-muted)" }}>Nothing waiting. Every lead has someone.</div>
           </>)}
           {(v.hl.groups).map((g, g_i) => (<Fragment key={g_i}>
-            <div style={{ display: "flex", flexDirection: "column", borderRadius: "16px", background: "#fff", border: "1px solid var(--crm-rule)", overflow: "hidden" }}>
+            <div style={{ display: "flex", flexDirection: "column", borderRadius: "16px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", overflow: "hidden" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "12px 14px", background: "var(--crm-cream)", borderBottom: "1px solid var(--crm-tint-attention)" }}>
                 <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px" }}>
                   <strong style={{ fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "700", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{g.ad}</strong>
@@ -1851,7 +1851,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                       </path>
                     </svg>
                   </span>
-                  <span onClick={r.send} style={{ flex: "none", height: "36px", padding: "0 14px", borderRadius: "18px", background: "var(--crm-rust)", color: "#fff", display: "flex", alignItems: "center", fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }} className={H.hov8}>Send to</span>
+                  <span onClick={r.send} style={{ flex: "none", height: "36px", padding: "0 14px", borderRadius: "18px", background: "var(--crm-rust)", color: "var(--crm-on)", display: "flex", alignItems: "center", fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }} className={H.hov8}>Send to</span>
                 </div>
               </Fragment>))}
             </div>
@@ -1859,7 +1859,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
         </div>
       </div>
     </>)}
-    {!!(v.fts.open) && (<>
+    {!!(v.fts.open) && (<Phone4aWorkType v={v.fts} tabs={v.asx.tabs4}>
       <div style={{ position: "absolute", inset: "0", zIndex: "10", background: "var(--crm-page)", display: "flex", flexDirection: "column", animation: "slideIn 280ms cubic-bezier(.2,.8,.2,1)" }}>
         <div style={{ flex: "none", padding: "10px 20px 12px", display: "flex", flexDirection: "column", gap: "8px" }}>
           <span onClick={v.fts.close} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: "4px", height: "36px", marginLeft: "-4px", color: "var(--crm-rust)", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -1871,7 +1871,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
         </div>
         <div style={{ flex: "1", minHeight: "0", overflowY: "auto", scrollbarWidth: "none", padding: "4px 20px 32px", display: "flex", flexDirection: "column", gap: "14px" }}>
           {(v.fts.groups).map((g, g_i) => (<Fragment key={g_i}>
-            <div style={{ flex: "none", display: "flex", flexDirection: "column", borderRadius: "16px", background: "#fff", border: "1px solid var(--crm-rule)", overflow: "hidden" }}>
+            <div style={{ flex: "none", display: "flex", flexDirection: "column", borderRadius: "16px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", overflow: "hidden" }}>
               <div onClick={g.fold} role="button" aria-expanded={g.open} style={{ display: "flex", alignItems: "center", gap: "8px", padding: "12px 14px", borderBottom: g.headRule, cursor: "pointer" }}>
                 <span style={{ flex: "none", width: "8px", height: "8px", borderRadius: "50%", background: g.c }}>
                 </span>
@@ -1886,16 +1886,16 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                     <small style={{ fontSize: "calc(12px * var(--rv-type, 1))", color: "var(--crm-muted)" }}>{p.title}</small>
                   </span>
                   <span style={{ flex: "none", position: "relative", width: "44px", height: "26px", borderRadius: "13px", background: p.swBg, transition: "background 160ms" }}>
-                    <span style={{ position: "absolute", top: "3px", left: p.swX, width: "20px", height: "20px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgba(42,22,12,.25)", transition: "left 160ms" }}>
+                    <span style={{ position: "absolute", top: "3px", left: p.swX, width: "20px", height: "20px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 2px rgba(42,22,12,.25)", transition: "left 160ms" }}>
                     </span>
                   </span>
                 </div>
               </Fragment>))}
             </div>
           </Fragment>))}
-        </div>{!!(v.fts.dirty) && (<div style={{ flex: "none", display: "flex", gap: "10px", padding: "12px 20px calc(14px + var(--safe-bottom, 0px))", borderTop: "1px solid var(--crm-rule)", background: "#fff" }}><span onClick={v.fts.cancel} role="button" style={{ flex: "0 0 auto", height: "48px", padding: "0 20px", boxSizing: "border-box", borderRadius: "24px", border: "1px solid var(--crm-line)", display: "grid", placeItems: "center", fontSize: "calc(16.3px * var(--rv-type, 1))", fontWeight: "500", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</span><span onClick={v.fts.save} role="button" style={{ flex: "1", height: "48px", borderRadius: "24px", background: "var(--crm-rust)", color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(16.3px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}>{v.fts.saveLabel}</span></div>)}
+        </div>{!!(v.fts.dirty) && (<div style={{ flex: "none", display: "flex", gap: "10px", padding: "12px 20px calc(14px + var(--safe-bottom, 0px))", borderTop: "1px solid var(--crm-rule)", background: "var(--crm-card)" }}><span onClick={v.fts.cancel} role="button" style={{ flex: "0 0 auto", height: "48px", padding: "0 20px", boxSizing: "border-box", borderRadius: "24px", border: "1px solid var(--crm-line)", display: "grid", placeItems: "center", fontSize: "calc(16.3px * var(--rv-type, 1))", fontWeight: "500", color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</span><span onClick={v.fts.save} role="button" style={{ flex: "1", height: "48px", borderRadius: "24px", background: "var(--crm-rust)", color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(16.3px * var(--rv-type, 1))", fontWeight: "600", cursor: "pointer" }}>{v.fts.saveLabel}</span></div>)}
       </div>
-    </>)}
+    </Phone4aWorkType>)}
     {!!(v.tp.open) && (<>
       <div style={{ position: "absolute", inset: "0", zIndex: "10", background: "var(--crm-page)", display: "flex", flexDirection: "column", animation: "slideIn 280ms cubic-bezier(.2,.8,.2,1)" }}>
         <div style={{ flex: "none", padding: "10px 20px 8px", display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -1912,12 +1912,12 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             <span onClick={v.tp.add} style={{ fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }}>+ New template</span>
           </div>
           {(v.tp.list).map((t, t_i) => (<Fragment key={t_i}>
-            <div onClick={t.edit} style={{ flex: "none", display: "flex", flexDirection: "column", gap: "8px", padding: "14px", borderRadius: "16px", background: "#fff", border: "1px solid var(--crm-rule)", cursor: "pointer" }} className={H.hov11}>
+            <div onClick={t.edit} style={{ flex: "none", display: "flex", flexDirection: "column", gap: "8px", padding: "14px", borderRadius: "16px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", cursor: "pointer" }} className={H.hov11}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <strong style={{ flex: "1", minWidth: "0", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.name}</strong>
                 <span style={{ flex: "none", padding: "3px 8px", borderRadius: "10px", background: t.stBg, color: t.stFg, fontSize: "calc(11px * var(--rv-type, 1))", fontWeight: "700" }}>{t.status}</span>
                 <span onClick={t.toggle} title={t.swTitle} style={{ flex: "none", position: "relative", width: "40px", height: "24px", borderRadius: "12px", background: t.swBg, opacity: t.swOp, cursor: t.swCur, transition: "background 160ms" }}>
-                  <span style={{ position: "absolute", top: "3px", left: t.swX, width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgba(42,22,12,.25)", transition: "left 160ms" }}>
+                  <span style={{ position: "absolute", top: "3px", left: t.swX, width: "18px", height: "18px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 2px rgba(42,22,12,.25)", transition: "left 160ms" }}>
                   </span>
                 </span>
               </div>
@@ -1928,7 +1928,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
         </div>
         {!!(v.tp.edOpen) && (<>
           <div onClick={v.tp.edClose} style={{ position: "absolute", inset: "0", zIndex: "2", background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", animation: "fadeIn 200ms ease-out" }}>
-            <div onClick={v.tp.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
+            <div onClick={v.tp.stop} style={{ animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)", maxHeight: "92%", overflowY: "auto", scrollbarWidth: "none", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 20px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
               <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }}>
               </span>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -1960,7 +1960,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
               </label>
               <div style={{ display: "flex", gap: "10px" }}>
                 <span onClick={v.tp.edDraft} style={{ flex: "1", height: "50px", borderRadius: "25px", border: "1px solid var(--crm-rule)", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Save draft</span>
-                <span onClick={v.tp.edSubmit} style={{ flex: "1.4", height: "50px", borderRadius: "25px", background: v.tp.edOkBg, color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "700", cursor: "pointer" }}>Submit for review</span>
+                <span onClick={v.tp.edSubmit} style={{ flex: "1.4", height: "50px", borderRadius: "25px", background: v.tp.edOkBg, color: "var(--crm-on)", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "700", cursor: "pointer" }}>Submit for review</span>
               </div>
             </div>
           </div>
@@ -1969,7 +1969,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
     </>)}
     <Phone4aBar items={v.nv.nav} hidden={!v.navOn} />
     {!!(v.toast) && (<>
-      <div style={{ position: "absolute", left: "20px", right: "20px", bottom: v.toastBottom, zIndex: "30", padding: "12px 14px", borderRadius: "14px", background: "var(--crm-ink)", color: "#fff", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", animation: "fadeIn 160ms ease-out" }}>{v.toast}</div>
+      <div style={{ position: "absolute", left: "20px", right: "20px", bottom: v.toastBottom, zIndex: "30", padding: "12px 14px", borderRadius: "14px", background: "var(--crm-ink)", color: "var(--crm-on)", fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "600", animation: "fadeIn 160ms ease-out" }}>{v.toast}</div>
     </>)}
   </>);
 }
