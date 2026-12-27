@@ -354,7 +354,7 @@ export function quoteCsv(q: QuoteCore & { no: string }, clientName: string, acco
       ...(extraNames.length ? extraCells(l.kind === 'item' ? l.extra : undefined) : []),
     ])
     if (l.kind === 'package') {
-      l.items.forEach(it => rows.push(extraNames.length ? ['', '', '', it.name, it.qty, it.unit, '', '', '', '', '', '', '', ...extraCells(it.extra)] : ['', '', '', it.name, it.qty, it.unit]))
+      l.items.forEach(it => rows.push(['', '', '', it.name, it.qty, it.unit || '', ...(extraNames.length ? ['', '', '', '', '', '', '', ...extraCells(it.extra)] : [])]))
     }
   })
   rows.push([], ['Subtotal', '', '', '', '', '', r2(t.list), r2(t.sub)], ['Discount %', t.disc],

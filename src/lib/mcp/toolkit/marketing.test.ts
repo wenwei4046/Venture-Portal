@@ -150,12 +150,14 @@ const ANSWERS: Record<string, unknown> = {
   },
   mkt_ads_page: { today: '2026-12-25', link: true, project: { track: 'TSK-CAR-2612-009', title: 'Raya visual', sub: 'Carres' }, setup: { every: '2w', startsOn: '2026-11-23', figures: ['spend', 'cpl'], targets: { cpl: 20 }, ads: ['12345678'] },
     reports: [{ no: 1, from: '2026-11-23', until: '2026-12-06', values: { spend: 1000, cpl: 25 }, targets: { cpl: 20 }, note: 'Slow week', by: 'Mei', at: '2026-12-07T02:00:00Z' }] },
-  mkt_billing: { today: '2026-12-25', month: '2026-12-01', now: '2026-12-01', subs: [{ ...acme, bill: null }], open: [{ month: '2026-11-01', due: 2 }], lines: [
-    { project: PRODUCT, track: launch.trackId, title: launch.title, sub: 'acm', status: 'done', product: 'Launch pack', kind: 'one', doneAt: '2026-12-20T01:00:00Z', amount: '5000.00', bill: { id: 'b', amount: '5000.00', words: 'Launch pack', by: 'Mei', at: '2026-12-21T01:00:00Z', invoice: { no: 'HV-INV-202612-0050', status: 'draft' } } },
-    { project: 'p2', track: 'MKT-ACME-2612-002', title: 'Acme · Social', sub: 'acm', status: 'active', product: 'Social', kind: 'recurring', from: '2026-10-01', amount: '1200.50' },
+  mkt_bill_book: { read: 1, today: '2026-12-25', now: '2026-12-01', from: '2026-07-01', to: '2027-12-01', cos: [{ id: 'car', code: 'CAR', name: 'Carres', group: true }, { id: 'acm', code: 'ACME', name: 'Acme', group: false }], goods: [], lines: [
+    { id: 'l1', project: launch.trackId, co: 'acm', product: 'p', name: 'Launch pack', note: '', kind: 'one', first: '2026-12-01', last: '2026-12-01', over: 1, rev: 1, items: [], prices: [], tasks: [],
+      months: [{ month: '2026-12-01', part: null, amount: 5000, is: 'sent', bill: { id: 'b', on: '2026-12-21', by: 'Mei', no: 'HV-INV-202612-0050', billed: '2026-12-22', paid: null } }] },
+    { id: 'l2', project: null, co: 'acm', product: 'p2', name: 'Social', note: 'Raya', kind: 'recurring', first: '2026-11-01', last: null, over: 1, rev: 1, items: [], prices: [{ month: '2026-11-01', amount: 1200.5 }], tasks: [{ id: TASK, code: 'TSK-CAR-2612-009', name: 'Raya visual', done: false }],
+      months: [{ month: '2026-11-01', part: null, amount: 1200.5, is: 'open', bill: null }, { month: '2026-12-01', part: null, amount: 1200.5, is: 'open', bill: null }] },
   ] },
   mkt_bill_import_preview: { month: '2026-12-01', lines: [], typed: [{ id: 't', no: 'HV-INV-202612-0044', status: 'issued', total: '14166.05', party: 'Carres', code: 'CARRES', words: 'Marketing Service' }] },
-  mkt_products: { products: [{ id: 'p', code: 'PRD-26001', name: 'Launch pack', kind: 'one', price: '5000', cost: '2000', status: 'active', version: 2, changed: false, live: 1, intake: 'mt', account: '5019', groups: [{ name: 'Social', items: [{ name: 'Image post', qty: 2, price: '500', workflow: 'w1' }] }] }], workflows: [{ id: 'w1', action: 'Image post', tname: 'Standard' }], minutes: [{ id: 'mt', name: 'Kickoff' }], accounts: [{ code: '5019', name: 'Design Income' }] },
+  mkt_products: { products: [{ id: 'p', code: 'PRD-26001', name: 'Launch pack', kind: 'one', price: '5000', cost: '2000', status: 'active', version: 2, changed: false, live: 1, intake: 'mt', account: '5019', groups: [{ name: '', items: [{ name: '', qty: 2, workflow: 'w1' }] }] }], workflows: [{ id: 'w1', action: 'Image post', tname: 'Standard' }], minutes: [{ id: 'mt', name: 'Kickoff' }], accounts: [{ code: '5019', name: 'Design Income' }] },
   mkt_quote_book: { today: '2026-12-25', items: [{ id: 'q1', cat: 'Video', name: 'Reel', price: 800, cost: 200, days: 5, extra: { col: 'Instagram' } }, { id: 'q2', cat: 'Video', name: '' }], columns: [{ id: 'col', name: 'Platform', kind: 'text' }], clients: [{ id: 'car', code: 'CAR', name: 'Carres' }], people: [{ id: 'ali', name: 'Ali', full: 'ALI BIN ABU' }],
     quotes: [{ id: 'qt', no: 'QT-2612-001', sub: 'car', date: '2026-12-10', valid: 30, discount: 10, status: 'sent', lines: [{ key: 'k', kind: 'item', item: 'q1', name: 'Reel', cat: 'Video', list: 800, cost: 200, qty: 2 }], history: [{ seq: 1, kind: 'sent', rev: 3, at: '2026-12-10', total: 1440, snap: {} }] }] },
   mkt_workflows: { categories: [], groups: [{ key: 'design', name: 'Design' }], workflows: [{ id: 'w1', action: 'Image post', tname: 'Standard', version: 1, changed: true, live: 1, promise: 3, draft: [{ sid: 'a', name: 'Design' }, { sid: 'b', name: 'Check' }], pubStages: [{ sid: 'a', name: 'Design', dept: 'design', sla: 4, who: { mode: 'assign' }, appr: [{ ids: ['mei', 'pic'], rule: 'all' }] }], pubPromise: 3, publishedAt: '2026-12-01T01:00:00Z', publishedBy: 'Mei' }] },
@@ -554,16 +556,18 @@ describe('its products, as a customer may be told of them', () => {
 })
 
 describe('the manager’s money and templates', () => {
-  it('says what a month bills, line by line, confirmed or not', async () => {
-    expect(await ask('marketing_billing', { month: '2026-12' })).toMatchObject({ to_confirm: 1200.5, confirmed: 5000, other_months_to_confirm: [{ month: '2026-11', lines: 2 }], clients: [{ client: 'Acme', billing_details_missing: true, lines: [
-      { state: 'Confirmed', amount: 5000, billed: 'One-time · done 20 Dec', invoice: 'On HV-INV-202612-0050 · Draft' }, { state: 'To confirm', amount: 1200.5, billed: 'Monthly · from Oct 2026' }] }] })
-    expect(await ask('marketing_billing', { subsidiary: 'Carres' })).toMatchObject({ subsidiary: 'Carres', to_confirm: 0, clients: [] })
-    await expect(ask('marketing_billing', { month: '2027-01' })).rejects.toThrow('still to come')
+  it('says what a month bills, company by company, and how each line stands', async () => {
+    expect(await ask('marketing_billing', { month: '2026-12' })).toMatchObject({ total: 6200.5, recurring: 1200.5, one_time: 5000, to_submit: 1200.5, submitted: 0, billed: 5000, paid: 0, earlier_months_to_submit: ['2026-11'], companies: [{ company: 'Acme', total: 6200.5, lines: [
+      { product: 'Launch pack', sold: 'Once', amount: 5000, state: 'Billed', invoice: 'HV-INV-202612-0050', submitted: '2026-12-21', project: launch.trackId },
+      { product: 'Social', what_for: 'Raya', sold: 'Every month', amount: 1200.5, state: 'To submit', tasks: ['TSK-CAR-2612-009'] }] }] })
+    expect(await ask('marketing_billing', { subsidiary: 'Carres' })).toMatchObject({ subsidiary: 'Carres', total: 0, companies: [] })
+    await expect(ask('marketing_billing', { month: '2028-01' })).rejects.toThrow('a year ahead at most')
   })
 
   it('prices what Marketing sells and what it quoted', async () => {
-    expect(await ask('marketing_products')).toMatchObject({ counts: { packages: 1, items: 1 }, rows: [
-      { package: 'Launch pack', price: 5000, margin_percent: 60, includes: [{ category: 'Social', items: [{ item: 'Image post', quantity: 2, workflow: 'Image post · Standard' }] }], meeting_minutes_template: 'Kickoff', revenue_account: '5019 · Design Income' },
+    expect(await ask('marketing_products')).toMatchObject({ counts: { products: 1, items: 1 }, rows: [
+      // A workflow in a draft carries no name of its own: it is called what the workflow is called.
+      { product: 'Launch pack', price: 5000, margin_percent: 60, includes: [{ item: 'Image post', quantity: 2 }], meeting_minutes_template: 'Kickoff', revenue_account: '5019 · Design Income' },
       { item: 'Reel', margin_percent: 75, more: ['Platform: Instagram'] }] })
     expect(await ask('marketing_quotations')).toMatchObject({ counts: { total: 1440 }, in_full: { lines: [{ line: 'Reel', quoted: 1600 }] }, rows: [{ number: 'QT-2612-001', client: 'Carres', valid_until: '2027-01-09', total: 1440, margin_percent: 72 }] })
     expect((await ask('marketing_quotations')).in_full).toMatchObject({ pdf: 'https://portal.test/marketing/products/pdf?q=qt&v=3' })

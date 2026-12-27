@@ -1,0 +1,99 @@
+/* What Marketing sells — Marketing View v2 (note 17), the prototype's `ProductBuilder` value for value. It stands on the Workflow tab's
+   page (../flow/flow.module.css): the same cards, the same two sides. */
+
+/* ── A card: a sign for each workflow in it; at its foot, its price ── */
+.card.card { min-height: 192px; }
+.signs { display: flex; gap: 6px; }
+.cost {
+  display: flex; align-items: baseline; gap: 6px; margin-top: auto; padding-top: 18px; font-size: var(--mv-l); line-height: 22px; font-weight: 650; letter-spacing: -.014em;
+  font-variant-numeric: tabular-nums;
+}
+.cost > small { font-size: var(--mv-s); line-height: 1; font-weight: 400; letter-spacing: 0; color: rgb(var(--mv-grey)); }
+
+/* ── What is in it, how many of each; at the end its price ── */
+.lines { display: grid; gap: 6px; list-style: none; }
+.lines + button { height: 44px; }
+.line {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 0 8px 0 10px; border-radius: var(--mv-in);
+  background: rgb(var(--mv-black) / .03);
+}
+.sign { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--mv-flow); background: color-mix(in srgb, var(--mv-flow) 11%, transparent); }
+.sign > svg { width: 17px; height: 17px; }
+.what { position: relative; display: flex; align-items: baseline; gap: 8px; min-width: 0; font-weight: 600; }
+.what > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.what > a::after { content: ''; position: absolute; inset: -6px 0; }
+@media (hover: hover) { .what > a:hover { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; } }
+.what > small { flex: none; font-size: var(--mv-s); font-weight: 400; color: rgb(var(--mv-grey)); }
+.count { display: flex; align-items: center; height: 32px; border-radius: 16px; background: rgb(var(--mv-sheet)); }
+.count > button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: rgb(var(--mv-grey)); transition: background-color .15s, color .15s; }
+.count > button:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .06); }
+.count > button:disabled { opacity: .3; background: none; cursor: default; }
+.count svg { width: 14px; height: 14px; }
+.count > b, .line > b:last-child { min-width: 22px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.price { display: flex; align-items: center; gap: 12px; min-height: 60px; margin-top: 8px; padding: 0 10px 0 17px; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .03); }
+.price > svg { color: rgb(var(--mv-grey)); }
+.price > span { flex: 1; padding-left: 3px; font-weight: 600; }
+.price > b { font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; font-variant-numeric: tabular-nums; }
+.price > button { margin-left: -4px; }
+.typed { display: flex; align-items: center; gap: 6px; height: var(--mv-c); padding: 0 12px; border-radius: 12px; color: rgb(var(--mv-grey)); background: rgb(var(--mv-sheet)); cursor: text; }
+.typed:focus-within { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+.typed input {
+  width: 66px; height: 100%; outline: 0; font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; text-align: right; font-variant-numeric: tabular-nums; color: rgb(var(--mv-ink));
+  background: none;
+}
+@supports (field-sizing: content) { .typed input { width: auto; min-width: 66px; max-width: 124px; field-sizing: content; } }
+.typed input::placeholder { color: rgb(var(--mv-black) / .3); opacity: 1; }
+
+/* ── How it looks: what the team does and what it costs, for the team and the client alike ── */
+.says { font-weight: 600; }
+.look.look.look { flex: 0 1 auto; padding: 0; }
+.leaf { padding: 24px 28px; container: leaf / inline-size; }
+.leaf > h2 { font-size: 22px; line-height: 30px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.jobs { display: grid; margin: 18px -14px 0; list-style: none; }
+.jobs > li {
+  position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) 236px; align-items: center; gap: 0 14px; min-height: 52px; padding: 6px 14px; border-radius: var(--mv-in);
+  transition: background-color .15s;
+}
+.jobs > li:nth-child(odd) { background: rgb(var(--mv-black) / .024); }
+.jobs > li:has(a):hover { background: rgb(var(--mv-black) / .05); }
+.jobs > li > svg { color: var(--mv-flow); }
+.job { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.job > small { font-size: inherit; font-weight: 400; color: rgb(var(--mv-grey)); }
+/* The whole row is the way to its workflow. */
+.job > a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.job > a:focus-visible { outline: 0; }
+.job > a:focus-visible::after { outline: 2px solid rgb(var(--mv-ink)); outline-offset: -2px; border-radius: var(--mv-in); }
+.relay.relay { margin: 0; padding: 0; }
+.relay.relay > li { flex: 0 1 52px; }
+.relay.relay > li:last-child { flex: 0 0 28px; }
+/* More of them than there is room for lines between: they stand close. */
+.relay.relay:has(li:nth-child(6)) > li::after, .relay.relay:has(li:nth-child(6)) > li > svg { display: none; }
+.total { display: flex; align-items: baseline; gap: 8px; margin: 14px -14px 0; padding: 16px 16px 16px 18px; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .035); white-space: nowrap; }
+.total > span { flex: 1; font-weight: 600; }
+.total > b { font-size: 22px; line-height: 28px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.total > small { font-size: var(--mv-m); color: rgb(var(--mv-grey)); }
+.see.see { display: none; }
+
+/* ── Whom it is provided to ── */
+.give { width: 268px; }
+.to { display: flex; flex-direction: column; min-height: 0; }
+.start.start { flex: 1; }
+
+@container leaf (max-width: 560px) {
+  .jobs > li { grid-template-columns: 18px minmax(0, 1fr); gap: 8px 12px; padding-block: 12px; }
+  .jobs > li > .relay { grid-area: 2 / 2 / auto / -1; }
+}
+@container mv (max-width: 860px) {
+  .see.see { display: inline-grid; margin-left: -4px; }
+}
+@container mv (max-width: 640px) {
+  /* Its controls grow with the page's own. */
+  .pack.pack { --mv-c: 44px; --mv-in: 22px; --mv-out: 30px; }
+  .card.card { min-height: 0; }
+  .line { min-height: 56px; }
+  .count { height: 44px; border-radius: 22px; }
+  .count > button { width: 40px; height: 44px; border-radius: 22px; }
+  .price { gap: 8px; padding: 0 8px 0 14px; }
+  .leaf { padding: 20px; }
+}
+@media (max-width: 640px) { .start.start { height: 44px; } }

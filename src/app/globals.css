@@ -8040,6 +8040,10 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mv-tk-t: oklch(.52 .1 215); --mv-tk-t-pale: oklch(.93 .028 215); --mv-tk-t-lap: oklch(.4 .08 215);
   --mv-tk-f: oklch(.52 .18 335); --mv-tk-f-pale: oklch(.93 .028 335); --mv-tk-f-lap: oklch(.38 .17 335);
   --mv-risk: oklch(.77 .155 72); --mv-ok: oklch(.65 .15 152);
+  /* Billing and Builder › Product (note 17): their green — deep for what comes every month, light for what comes once — and how money
+     stands: to submit, with Finance, billed, paid. */
+  --mv-bl: oklch(.47 .105 158); --mv-bl-2: oklch(.8 .1 155); --mv-bl-ink: oklch(.3 .08 158);
+  --mv-open: oklch(.77 .155 72); --mv-sub: oklch(.55 .15 300); --mv-sent: oklch(.58 .15 250); --mv-paid: 132 132 138;
   background: rgb(var(--mk-app));
 }
 /* What a product's story wears (note 15, components/mkt/product): 2990's series each their own colours, as on the POS's
