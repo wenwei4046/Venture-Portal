@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
+import { MARKETING_NAME } from '@/lib/company'
 import { EVERY_WORDS, picReportPdfUrl, reportCards, reportRange } from '@/lib/marketing/ads'
 import { ACCEPT_HOURS, workingHours } from '@/lib/marketing/board'
 import { answerPic, answerPicStage } from '@/lib/marketing/pic-actions'
@@ -56,7 +57,7 @@ export default function PicPage({ code, initial }: { code: string; initial: Page
     <header className={s.top}>
       <div className={s.topIn}>
         <span className={s.logo} aria-hidden="true">H</span>
-        <span className={s.brand}>HOUZS Marketing</span>
+        <span className={s.brand}>{MARKETING_NAME}</span>
         <span className={s.grow} />
         <span className={s.topNote}>Project tracking</span>
       </div>
@@ -79,7 +80,7 @@ export default function PicPage({ code, initial }: { code: string; initial: Page
     const w = page.work[0]
     return (
       <div className={`mkt-pic ${s.root}`}>
-        <TaskFlowPic view={picFlowView(page, w)} title={page.title} sub={`Houzs Marketing · tracking link for ${page.sub}`}
+        <TaskFlowPic view={picFlowView(page, w)} title={page.title} sub={`${MARKETING_NAME} · tracking link for ${page.sub}`}
           answer={w.stage ? <PicAnswer key={`${w.id}:${w.stage.ver}`} what={w.stage.name} eg="e.g. Make the logo bigger" most={1000} send={async (decision, name, reason) => {
             const r = await answerPicStage(code, w.id, w.stage?.ver ?? 0, decision, name, reason)
             if (r.ok) setPage(r.page)

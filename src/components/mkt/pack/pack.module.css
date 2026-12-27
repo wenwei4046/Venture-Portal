@@ -9,6 +9,13 @@
   font-variant-numeric: tabular-nums;
 }
 .cost > small { font-size: var(--mv-s); line-height: 1; font-weight: 400; letter-spacing: 0; color: rgb(var(--mv-grey)); }
+/* How many of it run now, and the way to them: money, so Billing's green. */
+.cost > .runs {
+  display: inline-flex; align-items: center; gap: 5px; align-self: center; height: 26px; margin: -2px -8px -2px auto; padding: 0 8px; border-radius: 13px; font-size: var(--mv-s); line-height: 1; font-weight: 550;
+  letter-spacing: 0; color: var(--mv-bl); transition: background-color .15s;
+}
+.cost > .runs:hover { background: color-mix(in srgb, var(--mv-bl) 10%, transparent); }
+.cost > .runs > svg { width: 13px; height: 13px; }
 
 /* ── What is in it, how many of each; at the end its price ── */
 .lines { display: grid; gap: 6px; list-style: none; }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { MARKETING_NAME } from '@/lib/company'
 import { WEEKDAYS } from '@/lib/marketing/board'
 import { monthLabel, monthOf } from '@/lib/marketing/calendar'
 import {
@@ -80,7 +81,7 @@ export default function PicCalendarView({ cal }: { cal: PicCalendar | null }) {
     <header className={s.top}>
       <div className={s.topIn}>
         <span className={s.logo} aria-hidden="true">H</span>
-        <span className={s.brand}>HOUZS Marketing</span>
+        <span className={s.brand}>{MARKETING_NAME}</span>
         <span className={s.grow} />
         <span className={s.topNote}>Marketing calendar</span>
       </div>

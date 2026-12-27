@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
 import { readPicPage } from '@/lib/marketing/pic-server'
 import PicPage from './_components/PicPage'
+import { MARKETING_NAME } from '@/lib/company'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
-  title: 'HOUZS Marketing · Project tracking',
+  title: `${MARKETING_NAME} · Project tracking`,
   robots: { index: false, follow: false },
 }
 

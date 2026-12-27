@@ -1,10 +1,11 @@
 import React from 'react'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
+import { MARKETING_NAME } from '@/lib/company'
 import { pdfText } from './audit'
 import { addDays, clientLines, dmy, includedOf, type ClientShows, lineCalc, lineExtrasWords, quoteTotals, rm, termOf, type QuoteCore } from './quotes'
 
 // A quotation's client PDF (docs/design_handoff_product_builder/ › the client quotation): what the subsidiary receives —
-// HOUZS Marketing, the quotation's number, Prepared for · Date · Valid until, each line (its est. delivery, what it
+// Venture Marketing, the quotation's number, Prepared for · Date · Valid until, each line (its est. delivery, what it
 // includes and its remark, its term, its amount — an internal item left off, still in the sums), Subtotal · Discount · Total and the notes. No cost or margin anywhere.
 // Paper, in Helvetica as every portal PDF: its words through pdfText.
 
@@ -57,12 +58,12 @@ export function QuotePdf({ quote: q, shows = { remark: true, eta: true } }: Quot
   const t = quoteTotals(q)
   const T = pdfText
   return (
-    <Document title={`${q.no} — Quotation`} author="HOUZS Marketing">
+    <Document title={`${q.no} — Quotation`} author={MARKETING_NAME}>
       <Page size="A4" style={s.page}>
         <View style={s.head}>
           <View style={s.tile}><Text style={s.tileH}>H</Text></View>
           <View>
-            <Text style={s.brand}>HOUZS Marketing</Text>
+            <Text style={s.brand}>{MARKETING_NAME}</Text>
             <Text style={s.kicker}>Marketing services</Text>
           </View>
           <View style={s.grow} />
