@@ -71,7 +71,8 @@ export default function BuilderTab<T extends Thing & K, K extends { name: string
   const at = useSearchParams()?.get(param) ?? ''
   const open = all.find(x => x.id === at) ?? null
   const [q, setQ] = useState('')
-  const [busy, setBusy] = useState(false)
+  /** Those whose Save has no answer yet. */
+  const [busy, setBusy] = useState<readonly string[]>([])
   const [naming, setNaming] = useState<{ id: string; text: string; then: boolean } | null>(null)
   const titled = (x: One) => x.name || words.fresh
   const edited = (x: One) => isChanged<T, K, P>(kind, x)
@@ -155,14 +156,14 @@ export default function BuilderTab<T extends Thing & K, K extends { name: string
   }
 
   // ── Save ──
-  const saving = useRef(false)
+  const saving = useRef(new Set<string>())
   const press = async (which: string) => {
-    if (saving.current) return
-    saving.current = true
-    setBusy(true)
+    if (saving.current.has(which)) return
+    saving.current.add(which)
+    setBusy([...saving.current])
     await save(which)
-    saving.current = false
-    setBusy(false)
+    saving.current.delete(which)
+    setBusy([...saving.current])
   }
   /** One without a name is asked for it, and saved once it has one. */
   const saveIt = (x: One) => {
@@ -230,7 +231,7 @@ export default function BuilderTab<T extends Thing & K, K extends { name: string
         <button type="button" className={f.round} title={says} aria-label={says} aria-haspopup="menu" onClick={e => choose(e, openList(open))}><Icon name="more" /></button>
         {open.stale ? <button type="button" className={`${f.btn} ${f.dark} ${s.save}`} onClick={() => void reread(open.id)}>Reload</button> : (
           // It stands where it is pressed: the name being typed is taken with it.
-          <button type="button" className={`${f.btn} ${s.save} ${dirty ? f.dark : s.saved}`} disabled={!dirty || busy} onPointerDown={e => { if (naming) e.preventDefault() }} onClick={() => saveIt(open)}>
+          <button type="button" className={`${f.btn} ${s.save} ${dirty ? f.dark : s.saved}`} disabled={!dirty || busy.includes(open.id)} onPointerDown={e => { if (naming) e.preventDefault() }} onClick={() => saveIt(open)}>
             {dirty ? 'Save' : <><Icon name="check" />Saved</>}
           </button>
         )}

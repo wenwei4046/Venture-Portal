@@ -282,12 +282,12 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
 .runs > ul { display: grid; gap: 6px; list-style: none; }
 .runs > button { margin-top: 8px; }
 .run {
-  display: grid; grid-template-columns: minmax(0, 1fr) 128px 112px 132px; align-items: center; gap: 0 14px; min-height: 40px; padding: 0 14px; border-radius: 12px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 10em 8.5em 132px; align-items: center; gap: 0 14px; min-height: 40px; padding: 0 14px; border-radius: 12px;
   background: rgb(var(--mv-black) / .035); font-variant-numeric: tabular-nums;
 }
 .run:hover { background: rgb(var(--mv-black) / .07); }
 .run > b { font-weight: 550; }
-.run > span { color: rgb(var(--mv-grey)); }
+.run > span { white-space: nowrap; color: rgb(var(--mv-grey)); }
 /* A window over the page: its name, its ×, what is in it. */
 .winHead { display: flex; align-items: center; gap: 8px; flex: none; padding: 16px 16px 0 26px; }
 .winHead > h2 { flex: 1; min-width: 0; font-size: var(--mv-l); line-height: 24px; font-weight: 650; letter-spacing: -.014em; }
@@ -311,7 +311,7 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
   .foot > i { flex: 1 0 0; }
   .over { flex: 1; }
   .over + small { display: none; }
-  .run { grid-template-columns: minmax(0, 1fr) auto; padding-block: 8px; }
+  .run { grid-template-columns: minmax(0, 1fr) 8.5em; padding-block: 8px; }
   .run > span:last-child { grid-area: 1 / 2; }
 }
 /* Beside another page, with its way to the full page: the ID goes under them sooner. */
