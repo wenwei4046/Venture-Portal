@@ -1,7 +1,8 @@
 import type { Viewport } from 'next'
 import { cookies, headers } from 'next/headers'
-import { requireAuth } from '@/lib/auth'
+import { getUser } from '@/lib/auth'
 import PortalFrame from '@/components/layout/PortalFrame'
+import ToLogin from '@/components/layout/ToLogin'
 import { emptyNavData, readsDeptStatements, revenueNavData, type NavData } from '@/components/layout/nav-config'
 import { canAccessRevenue } from '@/lib/roles'
 import { primedRegistryRows } from '@/lib/dept-registry'
@@ -31,7 +32,9 @@ export default async function PortalLayout({
 }: {
   children: React.ReactNode
 }) {
-  const user = await requireAuth()
+  const user = await getUser()
+  // Nothing of the portal is drawn; each page and each action asks for itself as before (requireAuth).
+  if (!user) return <ToLogin />
   if (user.role === 'revenue_member') redirect('/member')
   const phone = isPhone((await headers()).get('user-agent'))
   // Marketing's view on a phone is the Marketing app: these very pages in the app's frame (2026-12-27, PortalFrame › MktShell),
