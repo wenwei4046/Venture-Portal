@@ -417,7 +417,10 @@ describe('the one list', () => {
     const has = (v: string) => v === 'a'
     draw({ label: 'Names', find: true, add, has, items })
     enter()
+    // All it finds is on already: no name of its own is made of the half of it.
     enter('alph')
+    expect([flip.mock.calls, add.mock.calls.length, (screen.getByRole('textbox') as HTMLInputElement).value]).toEqual([[], 0, ''])
+    enter('Gamma')
     expect([flip.mock.calls, add.mock.calls.length]).toEqual([[], 1])
     cleanup()
     draw({ label: 'Link a task', find: true, has, items })

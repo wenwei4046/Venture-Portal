@@ -84,6 +84,8 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
     set({ ...live.current, sub: id, fields: { ...fields, products } })
     if (!gone.length) return
     say(`${gone[0].name}${gone.length > 1 ? ` and ${gone.length - 1} more are not` : ' is not one of'} ${of(id)?.name ?? ''}’s`, () => {
+      // Made meanwhile: nothing of it comes back as a draft.
+      if (keptDraft(who)?.id !== live.current.id) return
       const now = live.current.fields
       // What was put on since stays, but for what is the other company's.
       set({ ...live.current, sub: was, fields: { ...now, products: [...fields.products, ...now.products.filter(p => !p.id && !products.includes(p))] } })

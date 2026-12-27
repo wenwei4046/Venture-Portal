@@ -453,7 +453,11 @@ describe('New Campaign', () => {
         // The first it finds that is not on; the same words pressed again are answered already.
         expect(chips()).toEqual(['AM 9015', 'AM 9055'])
         enter()
+        // All it finds is on already: half a name is no product of its own, but where its line is pressed.
         type('AM 901')
+        expect(chips()).toEqual(['AM 9015', 'AM 9055'])
+        find('AM 901')
+        await press(screen.getByRole('menuitem', { name: 'Add “AM 901”' }))
         expect(chips()).toEqual(['AM 9015', 'AM 9055', 'AM 901'])
       })
       it('by the keys on its line neither; a press on it, or Space, does', async () => {
@@ -525,6 +529,21 @@ describe('New Campaign', () => {
         expect([chips(), screen.getByRole('status').textContent]).toEqual([[], 'TAMMAN is not one of Houzs Century’sUndo'])
         await press(screen.getByRole('button', { name: 'Undo' }))
         expect([chips(), whose()]).toEqual([['TAMMAN'], ['2990 Home', 'Promotion']])
+      })
+      it('…and once it is made, that way back brings nothing of it back', async () => {
+        db.rpc.mockResolvedValue({ data: wide, error: null })
+        draw()
+        // From the Calendar: nothing is said over it as it is made.
+        await open({ onMade: vi.fn() })
+        await fill()
+        await press(radio('2990 Home'))
+        await list()
+        type('tamman')
+        fireEvent.keyDown(document, { key: 'Escape' })
+        await press(radio('Houzs Century'))
+        await press(make())
+        await press(screen.getByRole('button', { name: 'Undo' }))
+        expect([acts.createMktCampaign.mock.calls.length, keptDraft('rachel')]).toEqual([1, null])
       })
       it('typed before on campaigns of two companies, it is one line', async () => {
         const err = vi.spyOn(console, 'error').mockImplementation(() => undefined)

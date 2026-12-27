@@ -376,8 +376,9 @@ function List({ list, by, at, close, next }: Open & Pick<DropApi, 'close' | 'nex
       // The name of one that is on already: it stays on.
       else if (same && isOn(same)) list.has ? setQ('') : close(true)
       else if (putsOn) {
-        // The first it finds that is not on — once: pressed again, those words had their answer.
-        const to = typed && !said ? items.find(o => !o.off && !isOn(o)) : undefined
+        // The first it finds that is not on — once: pressed again, those words had their answer. Is all it finds on already, nothing:
+        // half a name is no name of its own, but where its line is pressed.
+        const to = typed && !said ? items.find(o => o !== own && !o.off && !isOn(o)) : undefined
         if (to) press(to, true)
         else if (add) setQ('')
       }
