@@ -8,22 +8,45 @@ import {
 
 // Billing's book as this window has it: what the database last answered, and over it what was done here and is not answered yet —
 // one after another, in the order it was done, so that a bill is submitted at the price typed a moment before. Words and a price
-// are kept a moment after the typing stops, a pick at once. Somebody else was faster: theirs is drawn, and what was changed
-// here is sent again on top of it — unless both changed the same thing: then theirs stands, that is said, and Undo puts this one's there.
+// are kept a moment after the typing stops, a pick at once, on the count the line had as that began. Somebody else was faster: theirs
+// is drawn, and what was changed here is sent again on top of it — unless both changed the same thing: then theirs stands, that
+// is said, and Undo puts this one's there.
+// Nobody answered. A line's change, and a product put on the bill, are the same however often they are asked: they stay, and are asked
+// again until somebody does. Submitted, taken back, taken off is drawn only where it is so: the book is read, until it can be, and says
+// what became of it. Whatever was done after that was never sent: it goes off the page, and that is said — what was typed stays.
 
 const WAIT = 700
+/** So long until what nobody answered is asked again. */
+const AGAIN = 5000
 const TRIES = 3
-const UNSAVED = 'It could not be saved. Please try again.'
+const UNSAVED = 'It could not be saved'
+const UNHEARD = 'No answer came back'
+
+type Answered = Extract<BillAnswer, { ok: true }>
+/** What became of it. */
+type How = Pick<Answered, 'bills' | 'was' | 'did'>
+const DONE: How = { bills: [], was: null, did: null }
 
 interface Op {
   key: number
+  ready: boolean
+  /** The line it is about; a submission is about several. */
+  on?: string
   /** The page with it done. */
   see: (lines: BookLine[], book: Book) => BookLine[]
-  send: (book: Book) => Promise<BillAnswer | null>
-  /** A line's change, still being typed: the next one goes into it. */
-  typed?: { id: string; patch: LinePatch; quiet: boolean; tries: number }
-  ready: boolean
-  then?: (r: Extract<BillAnswer, { ok: true }>) => void
+  /** null: nobody answered. `none`: there is nothing left to do. */
+  send: (book: Book) => Promise<BillAnswer | 'none' | null>
+  /** A line's change; while it is typed, what is typed next goes into it. `was`: the line as that began. */
+  typed?: { id: string; patch: LinePatch; quiet: boolean; tries: number; was: BookLine | null }
+  /** A product put on the bill: `on` is its line. */
+  adds?: true
+  /** Said where it was not done. */
+  not: string
+  /** What the book says became of it; null: it was not done. */
+  seen?: (book: Book) => How | null
+  then?: (how: How) => void
+  /** Nobody answered this one: the book is read for it, in its place. */
+  of?: Op
 }
 interface State { book: Book; ops: readonly Op[] }
 
@@ -31,12 +54,15 @@ interface State { book: Book; ops: readonly Op[] }
 let newest: Book | null = null
 const known = (read: Book) => (newest && newest.read > read.read ? newest : read)
 /** What the answer says of the lines it touched, in the book. */
-function take(book: Book, r: Extract<BillAnswer, { ok: true }>): Book {
+function take(book: Book, r: Answered): Book {
   const got = new Map(r.lines.map(l => [l.id, l]))
   const kept = book.lines.filter(l => !r.gone.includes(l.id)).map(l => got.get(l.id) ?? l)
   return { ...book, read: Math.max(book.read, r.read), lines: [...kept, ...r.lines.filter(l => !book.lines.some(x => x.id === l.id))] }
 }
 const swap = (lines: BookLine[], id: string, change: (l: BookLine) => BookLine | null) => lines.flatMap(l => { const next = l.id === id ? change(l) : l; return next ? [next] : [] })
+const lineIn = (book: Book, id: string) => book.lines.find(l => l.id === id)
+const billAt = (book: Book, id: string, month: string) => lineIn(book, id)?.months.find(c => c.month === month)?.bill?.id
+const readBook = async () => { const r = await readMktBills().catch(() => null); return r?.ok ? r.book : null }
 
 export interface BillBook {
   book: Book
@@ -65,8 +91,12 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
     setState(next)
   }, [])
   const timer = useRef(0)
+  const again = useRef(0)
   const going = useRef(false)
   const count = useRef(0)
+  /** That nobody answers was said already. */
+  const told = useRef(false)
+  const here = useRef(true)
 
   // The page drawn again: what it brought, unless this window knows better.
   useEffect(() => {
@@ -74,38 +104,67 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
   }, [sent, set])
 
   const run = useRef<() => Promise<void>>(async () => undefined)
+  /** Nobody answered this one: it stays, to be asked again in a while. What was done after it was never sent. */
+  const unheard = (op: Op) => {
+    const behind = live.current.ops.filter(o => o.key !== op.key)
+    const off = behind.filter(o => !o.typed)
+    set({ ...live.current, ops: [op, ...behind.filter(o => o.typed && !off.some(x => x.adds && x.on === o.on))] })
+    const says = op.of ? UNHEARD : UNSAVED
+    if (off.length) say(`${says}: ${[...new Set(off.map(o => o.not))].join(', ')}.`)
+    else if (!told.current) say(`${says}. Please try again.`)
+    told.current = true
+    if (here.current) again.current = window.setTimeout(() => void run.current(), AGAIN)
+  }
+
   run.current = async () => {
     if (going.current) return
     going.current = true
+    window.clearTimeout(again.current)
     try {
       for (let op = live.current.ops[0]; op?.ready; op = live.current.ops[0]) {
-        const was = live.current.book
-        const r = await op.send(was).catch((): BillAnswer => ({ ok: false, reason: UNSAVED }))
-        const rest = live.current.ops.filter(o => o.key !== op.key)
-        if (!r) set({ ...live.current, ops: rest })
+        const { key, on, of, typed: t, adds } = op
+        const rest = () => live.current.ops.filter(o => o.key !== key)
+        if (of) {
+          const now = (await readBook()) ?? (await readBook())
+          if (!now) { unheard(op); break }
+          const how = of.seen?.(now) ?? null
+          told.current = false
+          set({ book: now.read > live.current.book.read ? now : live.current.book, ops: rest() })
+          if (how) of.then?.(how)
+          else say(`${UNHEARD}: ${of.not}.`)
+          continue
+        }
+        const go = () => op.send(live.current.book).catch(() => null)
+        const r = (await go()) ?? (t || adds ? await go() : null)
+        if (!r) {
+          if (t || adds) { unheard(op); break }
+          set({ ...live.current, ops: [{ key, ready: true, see: lines => lines, send: async () => null, not: op.not, of: op }, ...rest()] })
+          continue
+        }
+        told.current = false
+        if (r === 'none') set({ ...live.current, ops: rest() })
         else if (r.ok) {
-          set({ book: take(live.current.book, r), ops: rest })
+          for (const o of rest()) {
+            // What this window had kept of a line since something of it began to be typed is nobody else's change.
+            const y = o.typed
+            if (t?.was && y?.was && y.id === t.id) y.was = { ...patched(y.was, t.patch, live.current.book), rev: y.was.rev === t.was.rev ? t.was.rev + 1 : y.was.rev }
+          }
+          set({ book: take(live.current.book, r), ops: rest() })
           op.then?.(r)
         } else {
-          const t = op.typed
           const book = r.book && r.book.read > live.current.book.read ? r.book : live.current.book
-          const before = t && was.lines.find(l => l.id === t.id)
-          const after = t && book.lines.find(l => l.id === t.id)
-          if (t && before && after && after.rev !== before.rev && t.tries < TRIES && !clashes(before, after, t.patch)) {
+          const now = t && lineIn(book, t.id)
+          const moved = !!t?.was && !!now && now.rev !== t.was.rev
+          if (t?.was && now && moved && t.tries < TRIES && !clashes(t.was, now, t.patch)) {
             // Somebody changed something else of it: this goes on top.
             t.tries += 1
+            t.was = now
             set({ ...live.current, book })
             continue
           }
-          if (t && !r.book) {
-            // It never got there: it stays on the page, and goes with the next thing done.
-            set({ ...live.current, ops: live.current.ops.map(o => (o.key === op.key ? { ...o, ready: false } : o)) })
-            say(r.reason)
-            break
-          }
-          set({ book, ops: rest })
-          const mine = t && before && after && after.rev !== before.rev ? t : null
-          say(r.reason, mine ? () => push(changeOp(mine.id, mine.patch, false, true)) : undefined)
+          // One that was not put on the bill takes what was typed on it with it.
+          set({ book, ops: adds ? rest().filter(o => o.on !== on) : rest() })
+          say(r.reason, t && moved ? () => push(changeOp(t.id, t.patch, false, true)) : undefined)
         }
       }
     } finally {
@@ -120,18 +179,24 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
     set({ ...live.current, ops: [...live.current.ops.map(o => ({ ...o, ready: true })), { ...op, key: count.current }] })
     if (op.ready) void run.current()
   }, [set])
-  const changeOp = useCallback((id: string, patch: LinePatch, quiet: boolean, ready: boolean): Omit<Op, 'key'> => {
-    const typed = { id, patch, quiet, tries: 0 }
+  const changeOp = useCallback((id: string, patch: LinePatch, quiet: boolean, ready: boolean, was = lineIn(live.current.book, id) ?? null): Omit<Op, 'key'> => {
+    const typed = { id, patch, quiet, tries: 0, was }
     return {
-      typed, ready, see: (lines, book) => swap(lines, id, l => patched(l, typed.patch, book)),
-      send: async book => { const l = book.lines.find(x => x.id === id); return l ? saveMktSold(id, l.rev, typed.patch, typed.quiet) : null },
+      typed, ready, on: id, not: '', see: (lines, book) => swap(lines, id, l => patched(l, typed.patch, book)),
+      send: async book => {
+        const now = lineIn(book, id)
+        if (!now) return { ok: false, reason: `${typed.was?.name ?? 'That line'} is not on the bill any more.` }
+        // One just added has no count until it is answered.
+        typed.was ??= now
+        return saveMktSold(id, typed.was.rev, typed.patch, typed.quiet)
+      },
     }
   }, [])
 
   const settle = useCallback(() => {
     window.clearTimeout(timer.current)
-    if (!live.current.ops.some(o => !o.ready)) return
-    set({ ...live.current, ops: live.current.ops.map(o => (o.ready ? o : { ...o, ready: true })) })
+    if (!live.current.ops.length) return
+    if (live.current.ops.some(o => !o.ready)) set({ ...live.current, ops: live.current.ops.map(o => (o.ready ? o : { ...o, ready: true })) })
     void run.current()
   }, [set])
   const change = useCallback((id: string, patch: LinePatch, typed = false) => {
@@ -139,7 +204,7 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
     const last = live.current.ops.at(-1)
     const into = last && !last.ready && last.typed?.id === id && (!patch.price || !last.typed.patch.price || last.typed.patch.price.month === patch.price.month) ? last : null
     if (into?.typed) {
-      const op: Op = { ...into, ...changeOp(id, { ...into.typed.patch, ...patch }, into.typed.quiet && typed, !typed), key: into.key }
+      const op: Op = { ...changeOp(id, { ...into.typed.patch, ...patch }, into.typed.quiet && typed, !typed, into.typed.was), key: into.key }
       set({ ...live.current, ops: [...live.current.ops.slice(0, -1), op] })
       if (!typed) return void run.current()
     } else push(changeOp(id, patch, typed, !typed))
@@ -147,61 +212,75 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
   }, [changeOp, push, set, settle])
 
   const add = useCallback((good: BookGood, co: string, month: string) => {
+    // Its id is this page's: asked twice, it is there once.
     const id = crypto.randomUUID()
-    push({ ready: true, see: (lines, book) => (lines.some(l => l.id === id) ? lines : [...lines, lineFrom(good, co, month, id, book)]), send: () => addMktSold(id, co, good.id, month) })
+    push({
+      ready: true, adds: true, on: id, not: `${good.name} was not added`,
+      see: (lines, book) => (lines.some(l => l.id === id) ? lines : [...lines, lineFrom(good, co, month, id, book)]), send: () => addMktSold(id, co, good.id, month),
+    })
     return id
   }, [push])
 
-  const cut = useCallback((line: BookLine, month: string) => {
-    const removed = !cutFrom(line, month, live.current.book)
-    push({
-      ready: true,
-      see: (lines, book) => swap(lines, line.id, l => cutFrom(l, month, book)),
-      send: async book => { const l = book.lines.find(x => x.id === line.id); return l ? cutMktSold(line.id, l.rev, month) : null },
-      then: r => say(`${line.name} ${removed ? 'removed' : 'stopped'}`, () => {
-        if (removed) push({ ready: true, see: lines => (lines.some(l => l.id === line.id) ? lines : [...lines, line]), send: () => restoreMktSold(line.id) })
-        else change(line.id, { last: r.was })
-      }),
-    })
-  }, [change, push, say])
+  const cut = useCallback((line: BookLine, month: string) => push({
+    ready: true, on: line.id, not: `${line.name} was not ${cutFrom(line, month, live.current.book) ? 'stopped' : 'removed'}`,
+    see: (lines, book) => swap(lines, line.id, l => cutFrom(l, month, book)),
+    send: async book => { const l = lineIn(book, line.id); return l ? cutMktSold(line.id, l.rev, month) : 'none' },
+    seen: book => {
+      const l = lineIn(book, line.id)
+      return !l ? { ...DONE, did: 'removed' } : l.last && l.last < month ? { ...DONE, did: 'stopped', was: line.last } : null
+    },
+    // Which of the two it was, the database says: the page may not know of a month somebody submitted.
+    then: how => say(`${line.name} ${how.did}`, () => (how.did === 'removed' ? push({
+      ready: true, on: line.id, not: `${line.name} was not put back`, see: lines => (lines.some(l => l.id === line.id) ? lines : [...lines, line]),
+      send: () => restoreMktSold(line.id), seen: book => (lineIn(book, line.id) ? DONE : null),
+    }) : change(line.id, { last: how.was }))),
+  }), [change, push, say])
 
   const submit = useCallback((list: readonly OnMonth[], month: string, says: string) => {
     const ids = list.map(x => x.line.id)
     const seen = list.map(x => ({ id: x.line.id, amount: x.cell.amount ?? 0 }))
     push({
-      ready: true,
+      ready: true, not: 'nothing was submitted',
       see: (lines, book) => lines.map(l => (ids.includes(l.id) ? submittedOn(l, month, book.today) : l)),
       send: () => submitMktBills(month, seen),
-      then: r => say(says, r.bills.length ? () => push({
-        ready: true, see: (lines, book) => lines.map(l => (r.bills.some(b => b.line === l.id) ? takenBack(l, month, book) : l)),
-        send: () => takeBackMktBills(r.bills.map(b => b.id), r.bills.map(b => b.line)),
+      seen: book => { const bills = ids.flatMap(line => { const id = billAt(book, line, month); return id ? [{ id, line }] : [] }); return bills.length === ids.length ? { ...DONE, bills } : null },
+      then: how => say(says, how.bills.length ? () => push({
+        ready: true, not: 'nothing was taken back', see: (lines, book) => lines.map(l => (how.bills.some(b => b.line === l.id) ? takenBack(l, month, book) : l)),
+        send: () => takeBackMktBills(how.bills.map(b => b.id), how.bills.map(b => b.line)),
+        seen: book => (how.bills.some(b => billAt(book, b.line, month) === b.id) ? null : DONE),
       }) : undefined),
     })
   }, [push, say])
 
   const back = useCallback((line: BookLine, month: string) => {
     const amount = line.months.find(c => c.month === month)?.amount ?? null
-    const bill = () => live.current.book.lines.find(l => l.id === line.id)?.months.find(c => c.month === month)?.bill?.id
     push({
-      ready: true,
+      ready: true, on: line.id, not: `${line.name} was not taken back`,
       see: (lines, book) => swap(lines, line.id, l => takenBack(l, month, book)),
-      send: async () => { const id = bill(); return id ? takeBackMktBills([id], [line.id]) : null },
+      send: async book => { const id = billAt(book, line.id, month); return id ? takeBackMktBills([id], [line.id]) : 'none' },
+      seen: book => (billAt(book, line.id, month) ? null : DONE),
       then: () => say(`${line.name} taken back`, amount === null ? undefined : () => submit([{ line, cell: { month, part: null, amount, is: 'open', bill: null } }], month, `${line.name} submitted`)),
     })
   }, [push, say, submit])
 
   const reread = useCallback(async () => {
-    const r = await readMktBills().catch(() => ({ ok: false as const, reason: 'It could not be read. Please try again.' }))
-    if (!r.ok) { say(r.reason); return null }
-    if (r.book.read > live.current.book.read) set({ ...live.current, book: r.book })
-    return r.book
+    const now = await readBook()
+    if (!now) say('It could not be read. Please try again.')
+    else if (now.read > live.current.book.read) set({ ...live.current, book: now })
+    return now
   }, [say, set])
 
   // Leaving with something not kept yet is asked about; leaving within the view keeps it on the way.
   useEffect(() => {
+    here.current = true
     const ask = (e: BeforeUnloadEvent) => { if (live.current.ops.length) e.preventDefault() }
     window.addEventListener('beforeunload', ask)
-    return () => { window.removeEventListener('beforeunload', ask); settle() }
+    return () => {
+      here.current = false
+      window.clearTimeout(again.current)
+      window.removeEventListener('beforeunload', ask)
+      settle()
+    }
   }, [settle])
 
   const lines = useMemo(() => state.ops.reduce((l, op) => op.see(l, state.book), state.book.lines), [state])

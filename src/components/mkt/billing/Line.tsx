@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import Link from 'next/link'
 import {
-  cutFrom, fig, invoiceOf, lastSent, monthShort, priceAt, rm, saysOf, subOf, termOf, typedPrice, type Book, type BookGood, type BookLine, type LinePatch, type OnMonth,
+  cutFrom, fig, invoiceOf, lastSent, leftOf, monthShort, priceAt, priceOpen, rm, saysOf, subOf, termOf, typedPrice, type BookGood, type BookLine, type LinePatch,
+  type OnMonth, type Span,
 } from '@/lib/marketing/bill-book'
 import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -21,7 +22,8 @@ const stop = (e: MouseEvent) => e.stopPropagation()
 /** A pointer that hovers has keys beside it: the price is ready to be typed. */
 const keys = () => !!window.matchMedia?.('(hover: hover)').matches
 
-/** One line of a bill. Pressed, it opens where it stands: its price, how often and until when; once submitted it says where it is. */
+/** One line of a bill. Pressed, it opens where it stands: its price, how often and until when; once submitted it says where it is. In a month gone by
+ * it is read — but for its price, where it has none. */
 export default function Line({ on, month, open, fresh, good, co, does, span, setOpen }: {
   on: OnMonth
   month: string
@@ -34,7 +36,7 @@ export default function Line({ on, month, open, fresh, good, co, does, span, set
   co: string
   /** null: nobody changes anything here. */
   does: LineDoes | null
-  span: Pick<Book, 'now' | 'from' | 'to'>
+  span: Span
   setOpen: (open: boolean) => void
 }) {
   const { line, cell } = on
@@ -42,8 +44,9 @@ export default function Line({ on, month, open, fresh, good, co, does, span, set
   const button = useRef<HTMLButtonElement>(null)
   const price = useRef<HTMLInputElement>(null)
   const [typed, setTyped] = useState<string | null>(null)
-  const mine = !!does && !line.project
+  const mine = !!does && !line.project && month >= span.now
   const edit = open && mine && !cell.bill
+  const asks = open && !!does && !cell.bill && priceOpen(line, month, span)
   const past = !!lastSent(line)
   const full = priceAt(line, month)
 
@@ -66,7 +69,7 @@ export default function Line({ on, month, open, fresh, good, co, does, span, set
     button.current?.focus({ preventScroll: true })
   }
   const setPrice = (amount: number | null, still = true) => does?.change(line.id, { price: { month, amount } }, still)
-  const list = edit && good?.price && !past && full !== good.price ? good.price : null
+  const list = asks && good?.price && (!past || full === null) && full !== good.price ? good.price : null
   const term = mine ? termOf(line, month) : null
   const removes = !cutFrom(line, month, span)
   const cutSays = removes ? 'Remove' : `Stop it from ${monthShort(month)}`
@@ -83,7 +86,7 @@ export default function Line({ on, month, open, fresh, good, co, does, span, set
         ) : null}
         {subOf(line, cell, edit) ? <small>{subOf(line, cell, edit)}</small> : null}
       </div>
-      {edit ? (
+      {asks ? (
         <div className={b.ask}>
           <label className={b.price} onClick={stop}>
             RM
@@ -110,17 +113,17 @@ export default function Line({ on, month, open, fresh, good, co, does, span, set
           ) : null}
           {cell.bill ? <span className={b.inv}><b>{invoiceOf(cell.bill).no}</b><small>{invoiceOf(cell.bill).says}</small></span> : null}
           {line.project ? <Link className={b.ofProject} href={`/marketing/projects/${encodeURIComponent(line.project)}`}>{line.project}</Link> : null}
-          {term && month >= span.now ? (
+          {term ? (
             <button
               type="button" className={`${f.choice} ${b.term}`} title={term.what} aria-haspopup="listbox"
-              onClick={e => choose(e, { label: term.what, now: term.now, items: term.items, pick: v => { if (v !== term.now) does?.change(line.id, line.kind === 'recurring' ? { last: v || null } : { over: Number(v) }) } })}
+              onClick={e => choose(e, { label: term.what, now: term.now, items: term.items, pick: v => { const to = term.items.find(x => x.v === v); if (to && v !== term.now) does?.change(line.id, to.patch) } })}
             >
               <span>{term.says}</span><Icon name="pick" />
             </button>
           ) : null}
-          {line.over > 1 && cell.amount !== null ? <span className={b.each}>{rm(cell.amount)} {cell.bill ? `of ${fig(full ?? 0)}` : 'this month'}</span> : null}
+          {line.over > 1 && cell.amount !== null ? <span className={b.each}>{rm(cell.amount)} {asks ? 'this month' : `of ${fig(full ?? 0)}`}</span> : null}
           <span className={b.acts}>
-            {mine ? <Tasks line={line} co={co} /> : null}
+            {does && !line.project ? <Tasks line={line} co={co} /> : null}
             {does && cell.is === 'sub' && cell.bill && !cell.bill.no ? (
               <button type="button" className={f.round} title="Take it back" aria-label="Take it back" onClick={() => does.back(line, month)}><Icon name="back" /></button>
             ) : null}
@@ -134,13 +137,16 @@ export default function Line({ on, month, open, fresh, good, co, does, span, set
   )
 }
 
-/** Start the tasks: New Task with the product's workflows, for this company. Those made for the line already are listed first. */
+/** Start the tasks: New Task with the product's workflows, for this company. Those made for the line already are listed first; what none of them
+ * covers yet is started after them. */
 function Tasks({ line, co }: { line: BookLine; co: string }) {
   const { choose } = useDrop()
   const flows = line.items.filter(i => i.flow)
   if (!flows.length) return null
   const href = `/marketing/new?sub=${encodeURIComponent(co)}&sold=${line.id}`
   const waits = !flows.some(i => i.saved)
+  const left = leftOf(line)
+  const some = line.tasks.some(t => t.covers && flows.some(i => i.flow === t.flow))
   const says = waits ? `Save ${flows.length > 1 ? 'its workflows' : flows[0].name} in Builder first` : line.tasks.length ? `Tasks: ${line.tasks.length}` : 'Start the tasks'
   if (!line.tasks.length && !waits) return <Link className={f.round} href={href} title={says} aria-label={says}><Icon name="task" /></Link>
   return (
@@ -152,7 +158,7 @@ function Tasks({ line, co }: { line: BookLine; co: string }) {
           label: 'Tasks', end: true,
           items: [
             ...line.tasks.map(t => ({ name: t.name, note: t.done ? 'Done' : t.code, icon: 'task' as const, href: `/marketing/projects/${encodeURIComponent(t.code)}`, v: t.id })),
-            { name: 'Start again', icon: 'plus' as const, gap: true, off: waits, href },
+            ...(left ? [{ name: some ? 'Start the rest' : 'Start again', icon: 'plus' as const, gap: true, href }] : []),
           ],
         })
       }}

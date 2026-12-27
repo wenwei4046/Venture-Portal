@@ -1173,19 +1173,21 @@ const MANAGER: readonly PortalTool[] = [
       const list = onMonth(book.lines, a.month, sub?.id)
       const STATES = { open: 'To submit', soon: 'Its month has not begun', sub: 'Submitted to Finance', sent: 'Billed', paid: 'Paid' }
       const of = (is: keyof typeof STATES) => totalOf(list.filter(x => x.cell.is === is))
+      const shut = book.closed.includes(a.month)
       const finance = opensPage(ctx.user.tabs, '/statements') && can(ctx.user, 'billing')
       return {
         month: a.month, ...said({ subsidiary: sub?.name }), total: totalOf(list), recurring: totalOf(list.filter(x => x.line.kind === 'recurring')), one_time: totalOf(list.filter(x => x.line.kind === 'one')),
-        to_submit: totalOf(list.filter(x => x.cell.is === 'open' || x.cell.is === 'soon')), submitted: of('sub'), billed: of('sent'), paid: of('paid'),
+        ...said({ closed_by_finance: shut || undefined }),
+        to_submit: shut ? 0 : totalOf(list.filter(x => x.cell.is === 'open' || x.cell.is === 'soon')), submitted: of('sub'), billed: of('sent'), paid: of('paid'),
         companies: book.cos.map(co => ({ co, mine: list.filter(x => x.line.co === co.id) })).filter(c => c.mine.length).map(({ co, mine }) => ({
           company: co.name, total: totalOf(mine),
           lines: mine.map(({ line, cell }) => said({
             product: line.name, what_for: line.note, sold: line.kind === 'recurring' ? 'Every month' : line.over > 1 ? `Once, over ${line.over} months: part ${cell.part}` : 'Once',
-            since: monthName(line.first), until: line.last && monthName(line.last), amount: cell.amount, state: cell.amount === null ? 'No price yet' : STATES[cell.is],
+            since: monthName(line.first), until: line.last && monthName(line.last), amount: cell.amount, state: shut && cell.is === 'open' ? 'Never submitted, and Finance has closed the month' : cell.amount === null ? 'No price yet' : STATES[cell.is],
             submitted: cell.bill?.on, submitted_by: cell.bill?.by, invoice: cell.bill?.no, billed_on: cell.bill?.billed, paid_on: cell.bill?.paid, project: line.project, tasks: line.tasks.map(t => t.code),
           })),
         })),
-        ...said({ earlier_months_to_submit: openBefore(book.lines, a.month, sub?.id) }),
+        ...said({ earlier_months_to_submit: openBefore(book.lines, book, a.month, sub?.id) }),
         ...(finance ? { invoices_typed_by_finance: await typedByFinance(ctx, a.month, sub) }
           : { note: 'Finance also types some of Marketing\'s invoices by hand; those are on Finance\'s Invoices, which this person\'s AI does not read.' }),
         ...onPortal(ctx, '/marketing/billing', { m: a.month }),

@@ -23,12 +23,12 @@ const NOW = '2026-12', FROM = '2026-07', TO = '2027-12'
 const first = (m: string) => `${m}-01`
 
 const itemsOf = (p: Pack) => p.lines.map(([id, n]) => { const i = FLOWS.findIndex(f => f.id === id); return { name: FLOWS[i].name, icon: FLOWS[i].icon, n, flow: uuid(4, i + 1), saved: true } })
-export interface BookRow { read: number; today: string; now: string; from: string; to: string; cos: Record<string, unknown>[]; goods: Record<string, unknown>[]; lines: (Record<string, unknown> & { months: Record<string, unknown>[] })[] }
+export interface BookRow { read: number; today: string; now: string; from: string; to: string; closed: string[]; cos: Record<string, unknown>[]; goods: Record<string, unknown>[]; lines: (Record<string, unknown> & { months: Record<string, unknown>[] })[] }
 
 /** As the database answers it, to change something of. */
 export function sampleBookRow(): BookRow {
   return {
-    read: 1, today: SAMPLE_BILL_DAY, now: first(NOW), from: first(FROM), to: first(TO),
+    read: 1, today: SAMPLE_BILL_DAY, now: first(NOW), from: first(FROM), to: first(TO), closed: [],
     cos: SOLD.companies.map(([code, name]) => ({ id: sampleCo(code), code, name, group: true })),
     goods: PACKS.map(p => ({ id: sampleGood(p.name), name: p.name, kind: p.per ? 'recurring' : 'one', price: p.price, items: itemsOf(p) })),
     lines: SOLD.first.map((l, i) => {
@@ -36,7 +36,7 @@ export function sampleBookRow(): BookRow {
       const rule = { kind: l.every ? 'recurring' as const : 'one' as const, first: l.from, last: l.to || null, over: l.over, prices: l.price.map(([month, amount]) => ({ month, amount })) }
       return {
         id: sampleLine(i + 1), project: null, co: sampleCo(l.co), product: sampleGood(pack.name), name: l.name, note: l.note, kind: rule.kind, first: first(l.from), last: rule.last && first(rule.last),
-        over: l.over, rev: 1, items: itemsOf(pack), prices: rule.prices.map(p => ({ month: first(p.month), amount: p.amount })), tasks: [],
+        over: l.over, rev: 1, items: itemsOf(pack), prices: rule.prices.map(p => ({ month: first(p.month), amount: p.amount, given: first(p.month) })), tasks: [],
         months: duesOf(rule, FROM, TO).map(d => {
           const done = l.done[d.month]
           return {

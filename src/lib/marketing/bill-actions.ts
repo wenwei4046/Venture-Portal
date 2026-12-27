@@ -5,15 +5,17 @@ import { revalidatePath } from 'next/cache'
 import { requireActionOn } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { bookFromRow, type Book, type BookLine, type LinePatch } from './bill-book'
+import { heard } from './heard'
 
 /**
  * Billing's writes (Marketing View v2, 2026-12-27 — note 17, mig 20261227100000), all Marketing · Manage: a product put on a company's
  * bill, a line changed — only what changed, on the count it was read at —, stopped, removed and put back, a month's lines submitted to
  * Finance and taken back. Each asks its gate here and its cell again in the database, and answers with the lines it touched as they
- * stand now. A refusal answers in words (production masks a thrown message), with the whole book where somebody was faster.
+ * stand now. A refusal answers in words (production masks a thrown message), with the whole book where somebody was faster. No answer from
+ * the database — nor of how it stands, once it is written — is thrown as none: the page asks again, or reads what became of it (heard.ts).
  */
 export type BillAnswer =
-  | { ok: true; read: number; lines: BookLine[]; gone: string[]; bills: { id: string; line: string }[]; was: string | null }
+  | { ok: true; read: number; lines: BookLine[]; gone: string[]; bills: { id: string; line: string }[]; was: string | null; did: 'removed' | 'stopped' | null }
   | { ok: false; reason: string; book?: Book }
 
 const PAGE = '/marketing/billing'
@@ -32,18 +34,22 @@ async function book(db: SupabaseClient): Promise<Book | null> {
   const { data, error } = await db.rpc('mkt_bill_book')
   return error ? null : bookFromRow(data)
 }
-/** Refused: in the database's words; somebody was faster — or the line is gone — and the page learns how it stands. */
+/** What a refusal of ours carries: its words are the page's. Anything else is the database's own trouble, in words of its own. */
+const OURS = ['22023', 'P0002', 'PT409', '42501']
+/** Refused: in those words; somebody was faster — or the line is gone — and the page learns how it stands. */
 async function refused(db: SupabaseClient, error: Refused, fallback = UNSAVED): Promise<BillAnswer> {
-  const reason = error?.message?.trim() || fallback
-  const now = error?.code === 'PT409' || error?.code === 'P0002' || error?.code === '22023' ? await book(db) : null
-  return { ok: false, reason, ...(now ? { book: now } : {}) }
+  heard(error)
+  const ours = OURS.includes(error?.code ?? '')
+  const now = ours ? await book(db) : null
+  if (error?.code === 'PT409' && !now) throw new Error('No answer: how it stands could not be read')
+  return { ok: false, reason: (ours && error?.message?.trim()) || fallback, ...(now ? { book: now } : {}) }
 }
 /** The lines touched, as they stand now; one not there any more is gone. */
 async function answer(db: SupabaseClient, ids: readonly string[], more: Partial<Extract<BillAnswer, { ok: true }>> = {}): Promise<BillAnswer> {
   const now = (await book(db)) ?? (await book(db))
-  if (!now) return { ok: false, reason: 'It is saved. Open the page again to see it.' }
+  if (!now) throw new Error('No answer: it is saved, and how it stands could not be read')
   const lines = now.lines.filter(l => ids.includes(l.id))
-  return { ok: true, read: now.read, lines, gone: ids.filter(id => !lines.some(l => l.id === id)), bills: [], was: null, ...more }
+  return { ok: true, read: now.read, lines, gone: ids.filter(id => !lines.some(l => l.id === id)), bills: [], was: null, did: null, ...more }
 }
 
 /** The page read again (its Venture button). */
@@ -90,8 +96,8 @@ export async function cutMktSold(id: string, rev: number, month: string): Promis
   const { data, error } = await db.rpc('mkt_sold_cut', { p_id: id, p_rev: rev, p_month: `${month}-01` })
   if (error) return refused(db, error)
   revalidatePath(PAGE)
-  const was = (data as { was?: unknown } | null)?.was
-  return answer(db, [id], { was: typeof was === 'string' ? was.slice(0, 7) : null })
+  const { did, was } = (data ?? {}) as { did?: unknown; was?: unknown }
+  return answer(db, [id], { did: did === 'stopped' ? 'stopped' : 'removed', was: typeof was === 'string' ? was.slice(0, 7) : null })
 }
 
 /** One removed put back, within the hour. */

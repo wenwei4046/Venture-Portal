@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useEscape } from '@/components/hrv/overlay'
-import { monthSum, onMonth, openBefore, ready, rm, standGroups, totalOf, type Book, type CoSum } from '@/lib/marketing/bill-book'
+import { monthSum, onMonth, openBefore, ready, rm, standGroups, stillOpen, totalOf, type Book, type CoSum } from '@/lib/marketing/bill-book'
 import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
@@ -82,7 +82,7 @@ export default function BillingPage({ book: sent, may }: { book: Book; may: bool
     const all = cos.flatMap(c => ready(c.list))
     submit(all, month, `${cos.length > 1 ? `${cos.length} companies` : cos[0]?.co.name}: submitted ${rm(totalOf(all))}`)
   }
-  const nav = { month, now: book.now, from: book.from, to: book.to, left: openBefore(lines, month, co?.id)[0] ?? null, turn: (m: string) => { settle(); turn(m) } }
+  const nav = { month, now: book.now, from: book.from, to: book.to, left: openBefore(lines, book, month, co?.id)[0] ?? null, turn: (m: string) => { settle(); turn(m) } }
   return (
     <MvPage
       title="Billing" beside={<MonthNav {...nav} />} scroller={box}
@@ -107,7 +107,7 @@ export default function BillingPage({ book: sent, may }: { book: Book; may: bool
       ) : null}
     >
       <MonthNav {...nav} phone />
-      <Strip cos={book.cos} at={co} waiting={c => onMonth(lines, month, c.id).some(x => x.cell.is === 'open')} pick={code => pick(code)} reread={async () => { const now = await reread(); if (now) say(`${now.cos.length} companies, up to date with Venture`) }} />
+      <Strip cos={book.cos} at={co} waiting={c => stillOpen(onMonth(lines, month, c.id), book)} pick={code => pick(code)} reread={async () => { const now = await reread(); if (now) say(`${now.cos.length} companies, up to date with Venture`) }} />
       <main className={b.main}>
         {sells ? (
           <section className={`${b.side} ${b.goods}`} data-side="" aria-label="Product list"><Goods goods={book.goods} add={put} /></section>
@@ -123,7 +123,7 @@ export default function BillingPage({ book: sent, may }: { book: Book; may: bool
               empty={{ says: sells ? 'Choose a product' : 'No bill', list: sells ? () => setList(true) : null }}
             />
           ) : (
-            <Groups groups={standGroups(lines, book.cos, month)} month={month} pick={code => pick(code)} submit={may ? send : null} />
+            <Groups groups={standGroups(lines, book.cos, month)} month={month} pick={code => pick(code)} submit={may && !book.closed.includes(month) ? send : null} />
           )}
         </div>
       </main>

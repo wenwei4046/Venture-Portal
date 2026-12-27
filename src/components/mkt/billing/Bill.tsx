@@ -43,7 +43,7 @@ export default function Bill({ co, list, month, book, goods, open, fresh, does, 
     }
     was.current = now
   })
-  const foot = footOf(list, month)
+  const foot = footOf(list, month, book)
   if (!list.length) {
     return (
       <section className={`${f.sheet} ${b.empty}`}>
@@ -77,7 +77,12 @@ export default function Bill({ co, list, month, book, goods, open, fresh, does, 
         <Mark co={co} />
         <b>{rm(foot.total)}</b>
         {foot.open && submit ? (
-          <button type="button" className={`${f.btn} ${f.dark} ${b.submit}`} disabled={!!foot.wait} title={foot.wait ?? `Submit to Finance, who bills ${co.name}`} onClick={submit}>{foot.says}</button>
+          <button type="button" className={`${f.btn} ${f.dark} ${b.submit}`} disabled={!!foot.wait} title={foot.wait ?? `Submit to Finance, who bills ${co.name}`}
+            // The second press of two that was meant for what stood over it — the product list, closed by the first — submits nothing.
+            onClick={e => { if (e.detail < 2) submit() }}
+          >
+            {foot.says}
+          </button>
         ) : foot.open ? null : (
           <span className={b.state} data-is={foot.is}><Icon name={STANDS[foot.is].icon} />{STANDS[foot.is].name}</span>
         )}

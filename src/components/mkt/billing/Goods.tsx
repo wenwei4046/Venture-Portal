@@ -8,7 +8,8 @@ import { Icon } from '../frame/icons'
 import { Sign } from './parts'
 import b from './billing.module.css'
 
-/** The product list, as Builder has it saved: a press puts one on the company's bill at its list price. `close`: it stands over the page. */
+/** The product list, as Builder has it saved: a press puts one on the company's bill at its list price — a double one too, or a key held down, once.
+ * `close`: it stands over the page. */
 export default function Goods({ goods, add, close }: { goods: readonly BookGood[]; add: (good: BookGood) => void; close?: () => void }) {
   const [q, setQ] = useState('')
   const typed = q.trim().toLowerCase()
@@ -26,7 +27,10 @@ export default function Goods({ goods, add, close }: { goods: readonly BookGood[
       {goods.length ? (
         <div className={b.shelf}>
           {shown.map(g => (
-            <button key={g.id} type="button" className={b.good} title={`Add ${g.name}\n${inside(g.items)}`} aria-label={`Add ${g.name}`} onClick={() => add(g)}>
+            <button
+              key={g.id} type="button" className={b.good} title={`Add ${g.name}\n${inside(g.items)}`} aria-label={`Add ${g.name}`}
+              onClick={e => { if (e.detail < 2) add(g) }} onKeyDown={e => { if (e.repeat && e.key === 'Enter') e.preventDefault() }}
+            >
               <Sign items={g.items} />
               <span className={b.what}><b>{g.name}</b><small>{inside(g.items)}</small></span>
               <span className={b.cost}><b>{g.price === null ? 'No price' : rm(g.price)}</b>{g.kind === 'recurring' ? <small>per month</small> : null}</span>
