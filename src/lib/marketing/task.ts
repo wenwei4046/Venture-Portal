@@ -85,7 +85,7 @@ export interface TaskRun {
   dueOn: string | null
   cur: number
   /** Its stage now. */
-  now: Pick<MktStage, 'status' | 'startedAt' | 'enteredAt' | 'dueOn'> | null
+  now: Pick<MktStage, 'status' | 'startedAt' | 'enteredAt' | 'dueOn' | 'dayOn'> | null
 }
 
 export interface TaskSeries {

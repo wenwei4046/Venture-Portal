@@ -9,7 +9,7 @@ import { campDays, campFinds, campHref, campLength, campStand, daysWords, giveOf
 import type { MinutesRow } from './minutes-list'
 import { ownTask } from './projects'
 import { calledName, personHue } from './shell'
-import { standOf, subtaskStand, taskStand, type Lane, type Stand, type StandLook } from './stand'
+import { heldTo, standOf, subtaskStand, taskStand, type Lane, type Stand, type StandLook } from './stand'
 import { officeTime } from '../office-time'
 
 export type WorkTab = 'all' | 'task' | 'min' | 'camp'
@@ -48,7 +48,7 @@ export interface WorkRow {
   co: { code: string; name: string } | null
   who: string
   stand: Stand
-  /** The day it is sorted by ('' for none) and how it reads. */
+  /** The day it is sorted by ('' for none) and how it reads: the one whoever has it is held to — the plan's is `stand`'s. */
   due: string
   day: string
   /** Minutes linked to it, in words. */
@@ -162,7 +162,7 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     const done = stand.lane === 'done'
     const doer = done ? stages.at(-1)?.owner ?? p.owner : s && p.status === 'active' ? s.owner : p.owner
     const next = isSeries(p) ? p.recur?.runs.find(d => d >= board.today) ?? null : null
-    const due = done ? (p.doneAt ? dayAt(p.doneAt) : p.dueOn) : next ?? (s && p.status === 'active' && !isSeries(p) ? s.dueOn : p.dueOn)
+    const due = done ? (p.doneAt ? dayAt(p.doneAt) : p.dueOn) : next ?? (s && p.status === 'active' && !isSeries(p) ? heldTo(s) : p.dueOn)
     return made({
       key: p.id, kind: 'task', code: p.trackId, name: p.title, href: taskHref(p.trackId), co: co(p.sub), who: first(doer), stand,
       due: due ?? '', day: due ? shortDay(due) : '–', minutes: minutesOf(p), steps: taskSteps(p, stages, stand, first),
@@ -176,7 +176,7 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     const giver = ix.stagesOf(p.id).find(x => x.idx === t.stage)?.owner ?? null
     const stand = subtaskStand(t, now)
     const over = stand.lane === 'done' ? t.okAt ?? t.sentAt : null
-    const due = over ? dayAt(over) : t.dueOn
+    const due = over ? dayAt(over) : heldTo(t)
     const theirs = viewer.manage || (viewer.own && !!viewer.me && giver === viewer.me)
     return [made({
       key: t.id, kind: 'part', code: t.code, name: t.title, href: taskHref(t.code), co: co(p.sub), who: first(t.assignee), stand,
@@ -239,14 +239,16 @@ function taskSteps(p: MktProject, stages: readonly MktStage[], stand: Stand, fir
       const day = s.dueOn ? shortDay(s.dueOn) : ''
       if (stand.lane === 'done' || s.status === 'done') return { ...line, when: s.doneAt ? stampWords(s.doneAt) : day, at: 'done' }
       if (!run || s.idx !== p.cur) return { ...line, when: day, at: 'next' }
-      return { ...line, when: stand.late ? stand.says : day, at: 'now', late: stand.late > 0, why: s.status === 'changes' ? s.changes?.reason : undefined }
+      const own = heldTo(s)
+      return { ...line, when: stand.late ? stand.says : own ? shortDay(own) : '', at: 'now', late: stand.late > 0, why: s.status === 'changes' ? s.changes?.reason : undefined }
     }),
   ]
 }
 
 /** A sub-task: given, delivered, reviewed by whoever gave it. */
 function partSteps(t: MktSubtask, stand: Stand, first: Named, by: string, giver: string | null): WorkStep[] {
-  const day = t.dueOn ? shortDay(t.dueOn) : ''
+  const own = heldTo(t)
+  const day = own ? shortDay(own) : ''
   const now: Pick<WorkStep, 'when' | 'at' | 'late'> = { when: stand.late ? stand.says : day, at: 'now', late: stand.late > 0 }
   const sent = t.status === 'ready' || t.status === 'approved'
   return [

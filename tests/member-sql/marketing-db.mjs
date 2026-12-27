@@ -54,7 +54,7 @@ export const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marke
   '20261227090000_marketing_library_folders.sql', '20261227040000_marketing_comments.sql',
   '20261227120000_marketing_performance.sql', '20261227130000_marketing_home.sql', '20261227110000_marketing_product_stories.sql', '20261227100000_marketing_sold_lines.sql',
   '20261227060000_marketing_minutes_v3.sql', '20261227150000_marketing_tracking_passed.sql',
-  '20261227160000_marketing_sold_lines_after_the_month.sql']
+  '20261227160000_marketing_sold_lines_after_the_month.sql', '20261227200100_marketing_late_by_own_days.sql']
 
 /** Finance's side as production keeps it (2026-12-27), as far as Marketing's billing touches it: its chart, its invoices with their lines, a month
  * closed, a receipt; mint_invoice_no and address_compose are production's own bodies, a company's receivable account is its lookup. */
@@ -144,6 +144,8 @@ const FINANCE = `
 const ONLY_MARKETING = {
   '20261029200000_payment_request_approval.sql': text =>
     text.slice(text.indexOf('CREATE OR REPLACE FUNCTION pg_temp.swap_check'), text.indexOf('-- ── Who may call them')),
+  // A claim's line of its task: validate-marketing-claim.mjs has the claims.
+  '20261227200100_marketing_late_by_own_days.sql': text => text.replace(/SELECT pg_temp\.swap_check\('public\.payment_requests_json[^;]+;\n/, ''),
 }
 
 /** What of a migration these suites run: the whole of it, or its Marketing statements. */
@@ -152,6 +154,25 @@ export const marketingOf = (name, text) => (ONLY_MARKETING[name] ? ONLY_MARKETIN
 const ON_FINANCE = ['20261026023000_marketing_bill_import.sql', '20261113100000_marketing_quotes.sql', '20261113160000_marketing_product_wf_optional.sql',
   '20261113220000_marketing_product_begin_unlinked.sql', '20261114010000_marketing_quote_delete.sql', '20261116200000_marketing_product_builder_v2.sql',
   '20261227100000_marketing_sold_lines.sql', '20261227160000_marketing_sold_lines_after_the_month.sql']
+
+/** A clock that can be set, "2026-12-21 17:59" by the office: Marketing's functions read it where they read now(), and so does what its tables
+ * fill in by themselves. `at.stop()`: the functions as they were, to run a migration on. */
+export async function clockOf({ db, q, peek, asSystem }) {
+  await asSystem()
+  await db.exec(`CREATE FUNCTION public.test_now() RETURNS timestamptz LANGUAGE sql STABLE AS $$ SELECT current_setting('test.now')::timestamptz $$`)
+  const at = async when => { await q(`SELECT set_config('test.now', $1, false)`, [new Date(`${when.replace(' ', 'T')}:00+08:00`).toISOString()]) }
+  await at('2026-12-14 08:00')
+  const defs = await peek(`SELECT pg_get_functiondef(p.oid) AS def FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public' AND p.prokind = 'f' AND p.proname LIKE 'mkt%' AND p.prosrc LIKE '%now()%'`)
+  for (const { def } of defs) await db.exec(def.replace(/\bnow\(\)/g, 'public.test_now()'))
+  for (const { t, c } of await peek(`SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND table_name LIKE 'mkt%' AND column_default LIKE '%now()%'`))
+    await db.exec(`ALTER TABLE public.${t} ALTER COLUMN ${c} SET DEFAULT public.test_now()`)
+  at.stop = async () => {
+    await asSystem()
+    for (const { def } of defs) await db.exec(def)
+  }
+  return at
+}
 
 /** `until`: every migration up to and with that one; `skip`: but these (a suite that runs its own itself, twice); `finance`: false for a suite that brings a
  * Finance of its own — then nothing of Marketing's that stands on it. */

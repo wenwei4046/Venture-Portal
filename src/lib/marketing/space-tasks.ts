@@ -7,7 +7,7 @@ import { indexBoard, isSeries, runsStages, waitsNow, type MktBoard, type MktProj
 import { ASSIGN_ID, levelIds } from './flow'
 import { calledName } from './shell'
 import { laneOf, standNow, type SpaceStage, type SpaceTask, type SpaceWho } from './space-lanes'
-import { stageLane, subtaskLane } from './stand'
+import { heldTo, stageLane, subtaskLane } from './stand'
 import { handOn } from './task-doc'
 import { calledBy, goesWith, mktMates, workRows, type WorkRow, type WorkViewer } from './work-list'
 
@@ -72,7 +72,7 @@ export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer,
     const { says, pick } = handOn(s, stages[at + 1], name, pic)
     return {
       row: r, over: null, at, lane: done ? 'done' : stageLane(s), done: done ? p.doneAt || p.updatedAt || null : null,
-      stages: stages.map((x): SpaceStage => ({ name: x.name, who: x.owner, due: x.dueOn, doneAt: x.doneAt, yes: x.levels.map(l => levelIds(l).filter(id => id !== ASSIGN_ID)) })),
+      stages: stages.map((x): SpaceStage => ({ name: x.name, who: x.owner, due: heldTo(x), plan: x.dueOn, starts: x.startsOn, days: x.sla, doneAt: x.doneAt, yes: x.levels.map(l => levelIds(l).filter(id => id !== ASSIGN_ID)) })),
       waits: done ? [] : waitsNow(s), level: s.apprIdx, ver: s.ver, came: s.enteredAt, sent: s.submittedAt, from: hand.from, pic, missing: hand.missing, open: hand.open,
       opener: { id: p.owner, name: p.owner ? name(p.owner) : calledName(p.by ?? '') || '–' }, go: { says, pick }, nudge: work.nudges.get(p.id) ?? null, more: goes(r),
       had: (!!me && (p.owner === me || stages.some(x => x.owner === me && (done || x.status === 'done')))) || work.parts.has(p.id),
@@ -85,11 +85,13 @@ export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer,
     const giver = s?.owner ?? null
     const sent = done || t.status === 'ready'
     const hand = inHand(t.id)
+    // It has no working days of its own: passed on or sent back too late, one.
+    const plan = { plan: t.dueOn, starts: null, days: 1 }
     return {
       row: r, over: p.title, at: sent ? 1 : 0, lane: subtaskLane(t), done: done ? t.okAt ?? t.sentAt ?? t.createdAt : null,
       stages: [
-        { name: 'Delivery', who: t.assignee, due: t.dueOn, doneAt: sent ? t.sentAt : null, yes: [] },
-        { name: 'Review', who: giver, due: t.dueOn, doneAt: done ? t.okAt ?? t.sentAt : null, yes: [], review: true },
+        { name: 'Delivery', who: t.assignee, due: sent ? t.dueOn : heldTo(t), ...plan, doneAt: sent ? t.sentAt : null, yes: [] },
+        { name: 'Review', who: giver, due: t.status === 'ready' ? heldTo(t) : t.dueOn, ...plan, doneAt: done ? t.okAt ?? t.sentAt : null, yes: [], review: true },
       ],
       waits: t.status === 'ready' && giver ? [giver] : [], level: 0, ver: t.v, came: t.givenAt ?? t.createdAt, sent: t.sentAt, from: hand.from, pic: null, missing: hand.missing, open: 0,
       opener: { id: giver, name: giver ? name(giver) : byLogin.get(t.by ?? '') ?? '–' }, go: { says: `Pass to ${name(giver)}`, pick: null }, nudge: work.nudges.get(t.id) ?? null, more: 0,

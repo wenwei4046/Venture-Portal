@@ -62,11 +62,12 @@ export function dashOf(events: readonly CalEvent[], paths: Record<string, TaskPa
     const over = path.stages.filter((s): s is PathStage & { due: string } => s.late && !!s.due).sort((a, b) => a.due.localeCompare(b.due))[0]
     const next = outs.filter(e => !isOut(e)).sort((a, b) => a.day.localeCompare(b.day))[0]
     const before = work.find(s => s.state !== 'done')
+    const behind = path.stages.find(s => s.behind)
     if (over) late.push({ ...base, sub, late: true, day: over.due, words: `${over.name} was due ${shortDay(over.due)}` })
     else if (next && next.day < today) late.push({ ...base, sub, late: true, day: next.day, words: `Was to post ${shortDay(next.day)}` })
     else if (next && before && next.day <= soon) {
       risk.push({ ...base, sub, late: false, day: next.day, words: `Posts ${next.day === today ? 'today' : shortDay(next.day)}, ${before.name} is not done` })
-    }
+    } else if (behind?.behind) risk.push({ ...base, sub, late: false, day: behind.behind, words: `${behind.name} was planned for ${shortDay(behind.behind)}` })
   }
   const at = (s: DashState) => DASH_STATES.indexOf(s)
   posts.sort((a, b) => at(a.state) - at(b.state) || a.day.localeCompare(b.day) || a.title.localeCompare(b.title))

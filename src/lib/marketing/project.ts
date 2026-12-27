@@ -13,6 +13,7 @@ import {
   campLinkText, delivFromRow, fromWords, minutesLineText, openedProjectText, ordinal, picOkFromRow, runMadeText, runsResumedText, trailTime, type PicOk, type TaskDeliv, type Tone,
 } from './task'
 import { adsEventText } from './ads'
+import { heldTo } from './stand'
 import { monthLabel, projectBillFromRow, shiftMonth, type ProjectBill } from './billing'
 
 /** A product project's way to its work. */
@@ -126,7 +127,7 @@ export interface ProductDeliverable {
   doneAt: string | null
   stages: number
   done: number
-  stage: { idx: number; name: string; status: MktStageStatus; owner: string | null; dueOn: string | null } | null
+  stage: { idx: number; name: string; status: MktStageStatus; owner: string | null; dueOn: string | null; dayOn: string | null } | null
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -322,7 +323,7 @@ function deliverableFromRow(d: Record<string, unknown>): ProductDeliverable {
     stages: count(d.stages),
     done: count(d.done),
     stage: s
-      ? { idx: count(s.idx), name: str(s.name), status: S_STATUSES.find(x => x === s.status) ?? 'planned', owner: strOrNull(s.owner), dueOn: strOrNull(s.dueOn) }
+      ? { idx: count(s.idx), name: str(s.name), status: S_STATUSES.find(x => x === s.status) ?? 'planned', owner: strOrNull(s.owner), dueOn: strOrNull(s.dueOn), dayOn: strOrNull(s.dayOn) }
       : null,
   }
 }
@@ -349,7 +350,8 @@ export function deliverableState(d: ProductDeliverable, team: readonly MktPerson
   const s = d.stage
   if (!s) return { label: 'In progress', tone: 'waiting' }
   const who = s.owner ? team.find(p => p.id === s.owner)?.first || 'someone' : 'Picked by the stage before'
-  const late = !!s.dueOn && !!today && s.dueOn < today
+  const day = heldTo(s)
+  const late = !!day && !!today && day < today
   return { label: `Stage ${s.idx + 1} of ${d.stages} · ${s.name} · ${who}`, tone: late ? 'red' : 'waiting' }
 }
 

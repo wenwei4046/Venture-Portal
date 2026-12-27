@@ -112,7 +112,10 @@ export interface MktStage {
   /** Working days the stage is planned to take. */
   sla: number
   startsOn: string | null
+  /** The plan's day. */
   dueOn: string | null
+  /** The day whoever has it now is held to, or had it (mig 20261227200100); none before anybody has it. Read it as `heldTo()`. */
+  dayOn?: string | null
   status: MktStageStatus
   apprIdx: number
   ver: number
@@ -157,7 +160,10 @@ export interface MktSubtask {
   stage: number
   title: string
   assignee: string
+  /** The day it was given with, or moved to. */
   dueOn: string | null
+  /** The day whoever has it now is held to, as a stage's. */
+  dayOn?: string | null
   status: MktSubtaskStatus
   returns: number
   delivery: MktDelivery | null
@@ -380,6 +386,7 @@ export function stageFromRow(s: Record<string, unknown>): MktStage {
     sla: Math.max(1, int(s.sla, 1)),
     startsOn: day(s.startsOn),
     dueOn: day(s.dueOn),
+    ...(s.dayOn ? { dayOn: day(s.dayOn) } : {}),
     status: oneOf(s.status, SSTATUS, 'planned'),
     apprIdx: Math.max(0, int(s.apprIdx)),
     ver: Math.max(0, int(s.ver)),
@@ -401,6 +408,7 @@ export function subtaskFromRow(t: Record<string, unknown>): MktSubtask {
     title: str(t.title),
     assignee: str(t.assignee),
     dueOn: day(t.dueOn),
+    ...(t.dayOn ? { dayOn: day(t.dayOn) } : {}),
     status: oneOf(t.status, TSTATUS, 'working'),
     returns: Math.max(0, int(t.returns)),
     delivery,

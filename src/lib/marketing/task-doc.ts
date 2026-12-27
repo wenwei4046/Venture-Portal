@@ -6,7 +6,7 @@
 import { isSeries, shortDay, waitsNow, type MktProject, type MktStage } from './board'
 import { ASSIGN_ID, backTarget, levelIds, levelWaits, NEXT_ID, PIC_ID, type ApprLevel } from './flow'
 import { calledName } from './shell'
-import { subtaskStand, taskStand, type Stand } from './stand'
+import { heldTo, subtaskStand, taskStand, type Stand } from './stand'
 import { picApprover, picWaits, type MktTaskPage, type TaskEvent, type TaskStage, type TaskSubtask } from './task'
 import type { FormField, StageWork } from './tasks'
 import { calledBy, stampWords, taskHref } from './work-list'
@@ -62,8 +62,10 @@ export interface DocStage {
   staff: string | null
   when: string
   late: boolean
-  /** Its due day. */
+  /** The day whoever has it is held to; before anybody has it, the plan's. */
   day: string | null
+  /** The plan's day beside theirs, on the stage in hand. */
+  plan: Pick<Stand, 'plan' | 'behind'> | null
   may: { pass: boolean; move: boolean }
   /** What it asks for, what was handed in, or its fields to fill in. */
   shows: 'asks' | 'gave' | 'fill'
@@ -82,6 +84,7 @@ export interface TaskDoc {
   code: string
   name: string
   brief: string
+  /** When all of it is due, by the plan. */
   due: string
   stand: Stand
   /** The task a sub-task is of. */
@@ -198,9 +201,10 @@ function records(events: readonly TaskEvent[], now: boolean): DocLine[] {
 /** A part of a stage as its line says it. */
 function subLine(t: TaskSubtask, now: Date, names: Names): DocSub {
   const stand = subtaskStand(t, now)
+  const day = heldTo(t)
   return {
     id: t.id, code: t.code, href: taskHref(t.code), name: t.title, field: t.field, who: names(t.assignee) || '–', stand,
-    when: stand.lane === 'done' ? 'Done' : stand.late ? stand.says : t.dueOn ? shortDay(t.dueOn) : '–',
+    when: stand.lane === 'done' ? 'Done' : stand.late ? stand.says : day ? shortDay(day) : '–',
   }
 }
 
@@ -252,12 +256,13 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
     const on = is === 'now'
     const free = is !== 'done' && !(on && sent)
     const late = on ? stand.late : 0
+    const day = heldTo(s)
     const log = page.events.filter(e => e.stage === s.idx && !e.data?.subtask)
     const once = s.ver > 0 || log.some(e => e.action === 'submitted')
     return {
       idx: s.idx, name: s.name, at: is, sid: s.sid, who: names(s.owner) || (s.owner ? '–' : NOBODY), staff: s.owner,
-      when: is === 'done' ? (s.doneAt ? stampWords(s.doneAt) : s.dueOn ? shortDay(s.dueOn) : '–') : late ? daysLate(late) : s.dueOn ? shortDay(s.dueOn) : `${s.sla} day${s.sla === 1 ? '' : 's'}`,
-      late: late > 0, day: s.dueOn,
+      when: is === 'done' ? (s.doneAt ? stampWords(s.doneAt) : s.dueOn ? shortDay(s.dueOn) : '–') : late ? daysLate(late) : day ? shortDay(day) : `${s.sla} day${s.sla === 1 ? '' : 's'}`,
+      late: late > 0, day, plan: on ? stand : null,
       may: {
         pass: free && v.manage && p.status === 'active' && !isSeries(p),
         move: free && owns && !!s.dueOn && !isSeries(p) && (p.status === 'active' || p.status === 'paused'),
@@ -301,21 +306,22 @@ export function partDoc(page: MktTaskPage, t: TaskSubtask, v: DocViewer, now: Da
     : at || !mine ? '' : t.status === 'todo' ? 'accept' : t.status === 'working' && !t.startedAt ? 'start' : 'do'
   const events = page.events.filter(e => e.data?.subtask === t.id)
   const free = open && !at && (v.manage || (v.edit && !!v.me && giver === v.me))
-  const when = stand.late ? daysLate(stand.late) : t.dueOn ? shortDay(t.dueOn) : '–'
+  const day = heldTo(t)
+  const when = stand.late ? daysLate(stand.late) : day ? shortDay(day) : '–'
   const yes = events.filter(e => e.action === 'delivery approved').at(-1)
-  const base = { sid: null, late: false, day: t.dueOn, subs: [] }
+  const base = { sid: null, late: false, day, plan: null, subs: [] }
   return {
     key: `${t.id}:${t.status}:${t.v}`, project: p.id, part: t.id, code: t.code, name: t.title, brief: '', due: t.dueOn ?? '', stand,
     over: { name: p.title, href: taskHref(p.trackId) }, at, act, sent: at === 1, asked: null,
     stages: [
       {
         ...base, idx: 0, name: 'Delivery', at: at ? 'done' : 'now', who: names(t.assignee) || '–', staff: t.assignee, when: at ? (t.sentAt ? stampWords(t.sentAt) : when) : when,
-        late: !at && stand.late > 0, may: { pass: free, move: free && !!t.dueOn }, shows: at ? 'gave' : act === 'do' ? 'fill' : !act && t.v > 0 ? 'gave' : 'asks',
+        late: !at && stand.late > 0, ...(at ? {} : { plan: stand }), may: { pass: free, move: free && !!t.dueOn }, shows: at ? 'gave' : act === 'do' ? 'fill' : !act && t.v > 0 ? 'gave' : 'asks',
         form: t.ask ? [t.ask] : [], work: t.work, log: records(events, !at),
       },
       {
         ...base, idx: 1, name: 'Review', at: at === 2 ? 'done' : at ? 'now' : 'next', who: names(giver) || '–', staff: giver,
-        when: at === 2 ? (yes ? stampWords(yes.at) : '–') : when, late: at === 1 && stand.late > 0, may: { pass: false, move: false }, shows: 'asks', form: [], work: t.work, log: [],
+        when: at === 2 ? (yes ? stampWords(yes.at) : '–') : when, late: at === 1 && stand.late > 0, ...(at === 1 ? { plan: stand } : {}), may: { pass: false, move: false }, shows: 'asks', form: [], work: t.work, log: [],
       },
     ],
     go: { says: act === 'ok' ? 'Approve' : act === 'do' ? `Pass to ${names(giver)}` : 'Start', stamp: act === 'ok', pick: null },
