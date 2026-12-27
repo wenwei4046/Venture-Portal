@@ -440,6 +440,12 @@ async function setEmployment(id: string, status: 'active' | 'inactive'): Promise
       `Failed to ${status === 'inactive' ? 'deactivate' : 'reactivate'}: ${error.message}`,
     )
   }
+  // Back at work: a last day that is over goes too — Marketing's team is asked by it (mkt_roster, 2026-12-27), and they would stay off it.
+  // One still to come stays.
+  if (status === 'active') {
+    const { error: stuck } = await supabase.from('hr_staff_costs').update({ resignation_date: null }).eq('id', id).lt('resignation_date', officeToday())
+    if (stuck) throw new Error(`Reactivated — but their last day is still on their record: ${stuck.message}`)
+  }
 
   revalidatePath('/hr-costing', 'layout')
   revalidatePath('/team', 'layout')
@@ -460,11 +466,6 @@ export async function deactivateStaff(id: string): Promise<string | void> {
   if (error) return `Deactivated — but their login is still on: ${error.message}`
 }
 
-/** Back at work: a last day that is over goes too — Marketing's team is asked by it (mkt_roster, 2026-12-27), and they would stay off it. One still
- * to come stays. */
 export async function reactivateStaff(id: string): Promise<void> {
   await setEmployment(id, 'active')
-  const supabase = await createClient()
-  const { error } = await supabase.from('hr_staff_costs').update({ resignation_date: null }).eq('id', id).lt('resignation_date', officeToday())
-  if (error) throw new Error(`Reactivated — but their last day is still on their record: ${error.message}`)
 }
