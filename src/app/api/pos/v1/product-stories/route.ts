@@ -13,6 +13,9 @@ import { keyMatchesHash, parseStoryDelivery } from '@/lib/pos-sync/stories'
  * compared in constant time and failing closed when none is set, the service role for this feed's own functions alone, and
  * every delivery logged. Its key is its own — it opens nothing of the ERP's — and the portal keeps only the SHA-256 of it.
  *
+ * Since 2026-12-27 the POS reads its stories from here (../stories): what it still pushes is taken in as before, and a story
+ * somebody changed there meanwhile is kept on its product, for Marketing to take over or leave (`pos_stories_heard`).
+ *
  * 401 wrong key, 422 a delivery the portal cannot read, 500 a database fault, 503 no key set yet.
  */
 
@@ -43,7 +46,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: parsed.error }, { status: 422 })
   }
 
-  const { data, error } = await sb.rpc('ingest_pos_product_stories', { p_batch: parsed.delivery })
+  const { data, error } = await sb.rpc('pos_stories_heard', { p_batch: parsed.delivery })
   if (error) {
     await sb.from('erp_sync_events').insert({ doc_no: FEED, status: 'error', message: error.message, snapshot_at: parsed.delivery.snapshotAt })
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 })
@@ -55,6 +58,7 @@ export async function POST(request: Request) {
     status: stale ? 'stale' : 'applied',
     message: stale ? 'older stories than the ones held — nothing changed'
       : `${String(result.stories)} product stories` + (Number(result.retired) > 0 ? `, ${String(result.retired)} gone` : '') +
+        (Array.isArray(result.changedThere) && result.changedThere.length ? `, changed in the POS: ${result.changedThere.join(', ')}` : '') +
         (parsed.unreadable > 0 ? ` — ${parsed.unreadable} unreadable and skipped` : ''),
     snapshot_at: parsed.delivery.snapshotAt,
     payload: { result },

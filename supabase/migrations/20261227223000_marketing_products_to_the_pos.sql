@@ -429,8 +429,8 @@ END
 $fn$;
 
 -- A product as its page reads it, with where its story stands on the tablets once they read from here — `is`: on, on its way (way),
--- another one stands there (other), taken back and not gone yet (leaving), turned off in the POS (off) —, and whether its public
--- copies want making or taking away (`copy`).
+-- another one stands there (other), taken back and not gone yet (leaving), turned off in the POS (off); `at`: when the POS asked last,
+-- `quiet`: that is a while ago —, and whether its public copies want making or taking away (`copy`).
 CREATE OR REPLACE FUNCTION public.mkt_product_seen(p_doc jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -450,7 +450,7 @@ BEGIN
   RETURN p_doc || jsonb_build_object(
     'copy', public.mkt_product_copy_plan(p_doc ->> 'key', v_t) <> '{"want": [], "off": []}'::jsonb
          OR EXISTS (SELECT 1 FROM public.mkt_product_copies c WHERE c.model_key = p_doc ->> 'key' AND c.off_at IS NOT NULL),
-    'tablet', CASE WHEN v_st.reads_since <= now() THEN jsonb_build_object('at', v_st.read_at, 'is',
+    'tablet', CASE WHEN v_st.reads_since <= now() THEN jsonb_build_object('at', v_st.read_at, 'quiet', v_st.read_at < now() - interval '5 minutes', 'is',
       CASE WHEN v_t IS NULL THEN CASE WHEN coalesce(v_b.has, '') <> '' THEN 'leaving' END
            WHEN p_doc -> 'on' IS DISTINCT FROM 'true'::jsonb THEN 'off'
            WHEN v_b.other AND v_b.sent = v_t ->> 'sum' THEN 'other'

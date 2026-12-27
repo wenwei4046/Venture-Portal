@@ -6,11 +6,11 @@ import { useEscape } from '@/components/hrv/overlay'
 import { copyText } from '@/lib/leads/clipboard'
 import { leftBehind, type LibFile } from '@/lib/marketing/library'
 import {
-  arrange, faceOf, factsOf, IS, isFilm, isOf, kindName, MAX_PHOTOS, onWords, priceOf, priceWords, productHref, sameWords, seriesPrice, shortSeries, tooLow, twoOf, wordFor,
+  arrange, faceOf, factsOf, IS, isFilm, isOf, kindName, MAX_PHOTOS, onWords, priceOf, priceWords, productHref, sameWords, seriesPrice, shortSeries, stampOf, tabletWords, tooLow, twoOf, waits, wordFor,
   type Brand, type Goal, type Laid, type NameGroup, type ProductDoc, type ProductRow, type Section, type Series, type Shot, type StoryItem,
 } from '@/lib/marketing/stories'
-import { rebaseProduct, standing, undone, withoutPhotos, type ProductFields } from '@/lib/marketing/story-edit'
-import { officeDay, officeTime } from '@/lib/office-time'
+import { moves, productFields, productPatch, rebaseProduct, standing, undone, withoutPhotos, type ProductFields } from '@/lib/marketing/story-edit'
+import { officeDay, officeTime, officeToday } from '@/lib/office-time'
 import { useFiles } from '../campaign/useFiles'
 import type { Tell } from '../campaign/useTell'
 import { useDrop, type DropItem, type DropList } from '../frame/Drop'
@@ -34,8 +34,8 @@ import { calm, newId, opened, type Look, type Tab, type ViewAt } from './view'
 
 // One product (Marketing View v2, 2026-12-27 — note 15): at the left what is written of it — its story, its spec, its photos,
 // the homes it stands in —, at the right what customers see of it, letter by letter: the sales view, the full story, a phone,
-// and what an AI knows. Kept as it is typed. Published says Marketing and its AI may tell it; nothing here reaches the POS: its
-// tablets show the POS's own story.
+// and what an AI knows. Kept as it is typed. Published says it may be told; one of 2990's is on its tablets then, once the POS reads
+// its stories from here (round 2): beside Publish stands what they will show, and where the story is.
 
 /** The Library's window: read the first time it is asked for. */
 const Pick = dynamic(() => import('../library/Pick'), { ssr: false })
@@ -44,9 +44,14 @@ type Into = 'photos' | 'homes' | { item: string; side: 'm' | 'p1' }
 
 const NARROW = 640
 const LOOKS: readonly { v: Look; name: string; short?: string }[] = [{ v: 'sales', name: 'Sales view', short: 'Sales' }, { v: 'page', name: 'Full story' }, { v: 'phone', name: 'Phone' }, { v: 'ai', name: 'AI' }]
-const PUBLISHED = 'Marketing and its AI may tell it. The tablets show the POS’s own story.'
+const TOLD = 'Marketing and its AI may tell it.'
+const READ = `Customers read it on the tablets. ${TOLD}`
+const SOON = `${TOLD} The tablets show it once the POS reads from here.`
+/** The POS asks twice a minute: while a change is on its way to the tablets the product is read again, for so many times. */
+const AGAIN = 20_000
+const TIMES = 30
 
-export default function OneProduct({ brand, co, doc: read, rows, series: all, names, can, say, onOpen, onRow, onName, onAbout, onList, onDelete }: {
+export default function OneProduct({ brand, co, doc: read, rows, series: all, names, can, say, onAgain, onOpen, onRow, onName, onAbout, onList, onDelete }: {
   brand: Brand
   /** Which of Marketing's companies it is: whose files the Library opens on. */
   co: string
@@ -58,6 +63,8 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   names: Readonly<Record<string, readonly NameGroup[]>>
   can: boolean
   say: Tell
+  /** It is read again. */
+  onAgain: () => void
   /** Another product, in this one's place. */
   onOpen: (r: ProductRow) => void
   /** How it stands now, for the list. */
@@ -81,6 +88,18 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   const box = useRef<HTMLDivElement>(null)
   const pane = useRef<HTMLDivElement>(null)
   const paper = useRef<HTMLDivElement>(null)
+
+  // Until a change is on the tablets, or a story taken back is off them: asked again, as long as somebody looks.
+  const { is: stands } = doc.tablet ?? { is: null }
+  const under = stands === 'way' || stands === 'leaving'
+  const again = useRef(onAgain)
+  again.current = onAgain
+  useEffect(() => {
+    if (!under) return
+    let left = TIMES
+    const t = window.setInterval(() => { if (document.hidden) return; if (left-- > 0) again.current(); else window.clearInterval(t) }, AGAIN)
+    return () => window.clearInterval(t)
+  }, [under, doc.rev])
 
   // Left with something still on its way: the list has it already.
   const last = useRef({ d, onRow })
@@ -134,12 +153,14 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [busy])
+  /** Only what a tablet can show, where there are any. */
+  const tablets = !d.typed
   const bring = async (files: File[], home: boolean, to: (shots: Shot[]) => void) => {
     const room = MAX_PHOTOS - (home ? now.homes : now.photos).length
     if (files.length > room) edit.tell(`At most ${MAX_PHOTOS} photos`)
     setBusy(n => n + 1)
     try {
-      const shots = await sendPhotos(files.slice(0, Math.max(0, room)), edit.tell, !home)
+      const shots = await sendPhotos(files.slice(0, Math.max(0, room)), edit.tell, !home, tablets)
       if (shots.length) to(shots)
     } finally {
       setBusy(n => n - 1)
@@ -162,7 +183,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
     const home = into === 'homes'
     const room = MAX_PHOTOS - (home ? now.homes : now.photos).length + off.length
     if (add.length > room) edit.tell(`At most ${MAX_PHOTOS} photos`)
-    const shots = shotsOf(add.slice(0, Math.max(0, room)), edit.tell, !home)
+    const shots = shotsOf(add.slice(0, Math.max(0, room)), edit.tell, !home, tablets)
     if (!shots.length && !off.length) return
     put(here => {
       if (home) return { homes: [...here.homes.filter(h => !h.lib || !off.includes(h.lib)), ...shots.map(x => ({ ...x, area: '', lay: '', say: '', ok: false }))] }
@@ -208,12 +229,16 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   // ── What is done with it as a whole ──
   const back = undone(now, edit.before, !!d.pos)
   const low = tooLow(d, series)
+  /** Published, and in another series or at another price since: published again, that goes to the tablets. */
+  const waiting = waits(d, all)
+  const done = d.live && !waiting
   const publish = async () => {
     if (low) return edit.tell(`${shortSeries(series!.name)} starts from RM ${series!.price!.toLocaleString('en-MY')}`)
-    put(() => ({ live: true }))
+    // At the series and the price that stand here now, and at no other.
+    put(() => ({ live: true, said: d.typed ? '' : stampOf(d) }))
     if (await edit.flush()) edit.tell(`${d.name} is published`)
     // Not taken: it stands as it did.
-    else put((_, kept) => ({ live: kept.live }))
+    else put((_, kept) => { const was = productFields(kept); return { live: was.live, said: was.said } })
   }
   const share = async () => edit.tell((await copyText(`${window.location.origin}${productHref(brand.id, { model: wordFor(rows, d) })}`)) ? 'Link copied' : 'This browser blocks copying')
   const rename = async (name: string, kind: string) => {
@@ -224,6 +249,14 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   /** Another story in this one's place: the POS's, or one written here before. None is lost. */
   const retell = (telling: string, words: string) => { cut(words, () => ({ telling })); go({ at: '', sec: '', pic: '', reading: false }) }
   const wrote = (at: string) => officeTime(at).format('D MMM, HH:mm')
+  /** One's own day needs no date. */
+  const when = (at: string) => officeTime(at).format(officeDay(at).format('YYYY-MM-DD') === officeToday() ? 'HH:mm' : 'D MMM, HH:mm')
+  /** Changed in the POS after it began to read from here: taken over, or left, by whoever says so. */
+  const theirs = d.kept.find(k => k.pos && !k.left)
+  // What is typed and not kept yet is on no tablet.
+  const moving = useMemo(() => moves(productPatch(productFields(doc), now)), [doc, now])
+  const words = tabletWords(moving && stands === 'on' ? { ...d, tablet: { is: 'way', at: '', quiet: false } } : d, all, when)
+  const published = d.typed ? TOLD : d.tablet ? READ : SOON
   const earlier = (): DropList => ({
     label: 'Earlier stories', pick: id => retell(id, `The story of ${wrote(d.kept.find(k => k.id === id)!.at)} is back`),
     items: d.kept.map(k => ({ v: k.id, name: wrote(k.at), note: k.by })),
@@ -231,6 +264,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   const more = (): DropItem[] => [
     { name: 'Undo changes', icon: 'back', off: !Object.keys(back).length, do: () => { cut('Back to how it was', here => undone(here, edit.before, !!d.pos)); go({ at: '', sec: '', reading: false }) } },
     { name: 'Back to draft', icon: 'eyeoff', off: !d.live, do: () => cut(`${d.name} is a draft again`, () => ({ live: false })) },
+    ...(stands === 'other' ? [{ name: 'Send again', icon: 'again' as const, do: () => { put(() => ({ again: true })); edit.tell('Sent to the tablets again') } }] : []),
     ...(d.telling && d.pos ? [{ name: 'Use the POS’s story', icon: 'repeat' as const, note: officeDay(d.pos.at).format('D MMM'), do: () => retell('', 'The POS’s story is back') }] : []),
     ...(d.kept.length ? [{ name: 'Earlier stories', icon: 'clock' as const, way: 'next' as const, do: (next: (l: DropList) => void) => next(earlier()) }] : []),
     ...(d.typed ? [{ name: 'Name and kind', icon: 'pencil' as const, gap: true, do: () => setNaming(true) }, { name: 'Delete product', icon: 'trash' as const, do: onDelete }] : []),
@@ -263,6 +297,17 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
           <button type="button" className={`${f.round} ${s.eye}`} title="What customers see" aria-label="What customers see" onClick={() => go({ look: true, ...((box.current?.clientWidth ?? 0) <= NARROW && v.see !== 'ai' ? { see: 'phone' as const } : {}) })}><Icon name="eye" /></button>
         </div>
         <div className={`${f.sheet} ${s.pane}`} ref={pane}>
+          {theirs ? (
+            <div className={s.theirs} role="status">
+              <span>Changed in the POS<small>{when(theirs.at)}</small></span>
+              {can ? (
+                <>
+                  <button type="button" className={f.btn} onClick={() => retell(theirs.id, 'The POS’s change is taken over')}>Take it over</button>
+                  <button type="button" className={`${f.round} ${s.quiet}`} title="Leave it" aria-label="Leave it" onClick={() => put(() => ({ leave: theirs.id }))}><Icon name="x" /></button>
+                </>
+              ) : null}
+            </div>
+          ) : null}
           <div className={s.top}>
             <Pic shot={d.face} className={s.topPic} />
             {all.length ? <SeriesPick series={series} className={s.topSeries} onPick={can ? e => choose(e, seriesList(all, d.series, id => put(() => ({ series: id })))) : null} /> : <b className={s.topKindOnly}>{kindName(d.kind)}</b>}
@@ -297,9 +342,10 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
               </button>
             ))}
           </div>
-          {is === 'live' && can ? null : <span className={s.is} data-can={can || undefined} title={is === 'live' ? PUBLISHED : undefined}><Mark is={is} words={IS[is].name} /></span>}
+          {is === 'live' && can ? null : <span className={s.is} data-can={can || undefined} title={is === 'live' ? published : undefined}><Mark is={is} words={IS[is].name} /></span>}
+          {words ? <span className={s.tablets} role="status"><span>{words[0]}</span>{' '}<b>{words[1]}</b></span> : null}
           <button type="button" className={`${f.round} ${s.share}`} title="Copy link" aria-label="Copy link" onClick={() => void share()}><Icon name="sendup" /></button>
-          {can ? <button type="button" className={`${f.btn} ${f.dark} ${s.publish}`} data-done={d.live || undefined} disabled={d.live || is === 'none'} title={PUBLISHED} aria-label={d.live ? 'Published' : 'Publish'} onClick={() => void publish()}>{d.live ? <><Icon name="check" /><span>Published</span></> : 'Publish'}</button> : null}
+          {can ? <button type="button" className={`${f.btn} ${f.dark} ${s.publish}`} data-done={done || undefined} disabled={done || is === 'none'} title={published} aria-label={done ? 'Published' : 'Publish'} onClick={() => void publish()}>{done ? <><Icon name="check" /><span>Published</span></> : 'Publish'}</button> : null}
         </div>
         <div className={s.stage}>
           {v.see === 'sales' ? <SalesView d={later} series={series} brand={brand} v={v} go={go} onStory={() => go({ see: (box.current?.clientWidth ?? 0) <= NARROW ? 'phone' : 'page', reading: false })} />

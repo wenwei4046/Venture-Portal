@@ -36,7 +36,7 @@ export default function HomesTab({ d, can, put, cut, onFiles, onLibrary, busy }:
           </div>
         </div>
       ))}
-      {can ? <AddPhotos label="photos from customers’ homes" className={s.homeAdd} busy={busy} onFiles={onFiles} onLibrary={onLibrary}>Photos from customers’ homes</AddPhotos> : d.homes.length ? null : <p className={f.none}>No homes yet</p>}
+      {can ? <AddPhotos label="photos from customers’ homes" tablets={!d.typed} className={s.homeAdd} busy={busy} onFiles={onFiles} onLibrary={onLibrary}>Photos from customers’ homes</AddPhotos> : d.homes.length ? null : <p className={f.none}>No homes yet</p>}
     </>
   )
 }

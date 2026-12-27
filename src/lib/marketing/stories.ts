@@ -48,12 +48,19 @@ export interface SpecRow { id: string; name: string; v: string }
 /** A customer's home, shown to nobody without their yes (`ok`). `lost`: it came from the POS, which has it no more — the yes is
  * the POS's to give back. */
 export interface Home extends Shot { area: string; lay: string; say: string; ok: boolean; lost?: true }
-/** A story written here and set aside: who wrote on it last, and when. */
-export interface Aside { id: string; at: string; by: string }
+/** A story written here and set aside: who wrote on it last, and when. `pos`: somebody changed it in the POS after the POS began to read
+ * from here — shown until it is taken over, or left (`left`). */
+export interface Aside { id: string; at: string; by: string; pos?: true; left?: true }
 /** What SKU Master knows, as it says it. */
 export interface Options { sizes: string[]; modules: number | null; divan: string[]; total: string[]; thick: number | null; legs: string[]; fabrics: number | null }
 /** One of those facts in words. */
 export interface Fact { id: string; name: string; v: string }
+/** What its price on the POS's tablets goes by: the series and the price of its own it was last published at here, or the series the
+ * POS has it in (`by`). */
+export interface Shown { by: 'here' | 'pos'; series: string | null; price: number | null }
+/** Where its story stands on the tablets, once the POS reads from here: there (`on`), on its way, another one there, taken back
+ * and not gone yet, turned off in the POS; null: none is there, and none goes. `at`: when the POS asked last; `quiet`: a while ago. */
+export interface Tablet { is: 'on' | 'way' | 'other' | 'leaving' | 'off' | null; at: string; quiet: boolean }
 
 /** A product as a list needs it. */
 export interface ProductRow {
@@ -76,6 +83,10 @@ export interface ProductRow {
   told: boolean
   /** Published. */
   live: boolean
+  /** What the tablets show of its price; null: nothing yet, or none reads of it (typed here). */
+  shown: Shown | null
+  /** Its story was changed in the POS, and nobody here has said what of it. */
+  heard: boolean
   face: Shot | null
 }
 /** A product, whole. */
@@ -99,14 +110,17 @@ export interface ProductDoc extends ProductRow {
   at: string
   /** The POS's own story of it: which telling (`seen`), when, and whether the one here started from that very one. */
   pos: { seen: string; at: string; same: boolean } | null
+  /** null until the POS reads its stories from here. */
+  tablet: Tablet | null
 }
 
-/** `price`: what each of its products costs a customer, or, `from`, the least one does; `own`: typed here, else as the POS asks it. */
-export interface Series { id: string; no: number | null; name: string; text: string; tone: string; feat: string; price: number | null; own: boolean; from: boolean; shade: number; rev: number; by: string; at: string }
+/** `price`: what each of its products costs a customer, or, `from`, the least one does; `own`: typed here, else as the POS asks it;
+ * `asks`: what the POS itself asks for it, which is what its tablets show. */
+export interface Series { id: string; no: number | null; name: string; text: string; tone: string; feat: string; price: number | null; own: boolean; asks: number | null; from: boolean; shade: number; rev: number; by: string; at: string }
 export interface NameGroup { name: string; items: string[] }
 /** A brand's page: which of Marketing's companies it is (its files in the Library), its series, its products, the names an item
- * of a story is offered, by kind. */
-export interface Shop { co: string; feed: boolean; series: Series[]; names: Record<string, NameGroup[]>; rows: ProductRow[] }
+ * of a story is offered, by kind. `tablets`: when its POS asked for its stories last; null while it does not read them from here. */
+export interface Shop { co: string; feed: boolean; tablets: string | null; series: Series[]; names: Record<string, NameGroup[]>; rows: ProductRow[] }
 
 // ── What each kind is asked in its spec, until somebody writes it otherwise ──
 
@@ -167,6 +181,9 @@ const shotOf = (p: Row): Shot => ({
   ...Object.fromEntries((['path', 'preview', 'url', 'name', 'lib', 'pos', 'by', 'at'] as const).flatMap(k => (str(p[k]) ? [[k, str(p[k])]] : []))), ...(num(p.size) ? { size: num(p.size)! } : {}),
 })
 const itemOf = (x: Row): StoryItem => ({ id: str(x.id), name: str(x.name), h: str(x.h), t: str(x.t), f: str(x.f), two: x.two === true, b1: str(x.b1), b2: str(x.b2), m: str(x.m) || null, p1: str(x.p1) || null })
+const shownFrom = (v: unknown): Shown | null => (isObj(v) && (v.by === 'here' || v.by === 'pos') ? { by: v.by, series: str(v.series) || null, price: num(v.price) } : null)
+const STANDS: readonly Tablet['is'][] = ['on', 'way', 'other', 'leaving', 'off']
+const tabletFrom = (v: unknown): Tablet | null => (isObj(v) ? { is: STANDS.find(x => x === v.is) ?? null, at: str(v.at), quiet: v.quiet === true } : null)
 const asksFrom = (v: unknown): ProductRow['asks'] => (isObj(v) && num(v.price) ? { series: str(v.series) || null, price: num(v.price)! } : null)
 const LAYS: readonly Lay[] = ['text', 'wide', 'left', 'right']
 const secOf = (x: Row): Section => ({
@@ -176,6 +193,7 @@ const secOf = (x: Row): Section => ({
 const lineOf = (r: Row): Omit<ProductRow, 'face'> => ({
   key: str(r.key), name: str(r.name).replace(/\s+/g, ' ').trim(), kind: str(r.kind) || 'OTHER', code: str(r.code) || null, on: r.on === true, typed: r.typed === true, skus: num(r.skus) ?? 0,
   series: str(r.series) || null, price: num(r.price), asks: asksFrom(r.asks), rev: num(r.rev) ?? 0, told: r.told === true, live: r.live === true,
+  shown: shownFrom(r.shown), heard: r.heard === true,
 })
 export const rowFromRow = (r: Row): ProductRow => ({ ...lineOf(r), face: isObj(r.face) ? { ...shotOf(r.face), mime: str(r.face.mime) || 'image/jpeg' } : null })
 
@@ -191,28 +209,29 @@ export function productFromRow(v: unknown): ProductDoc | null {
     rows: Array.isArray(v.rows) ? rowsOf(v.rows).map(r => ({ id: str(r.id), name: str(r.name), v: str(r.v) })) : asksOf(line.kind),
     off: strings(v.off), photos: rowsOf(v.photos).map(shotOf), hero: str(v.hero) || null,
     homes: rowsOf(v.homes).map((h): Home => ({ ...shotOf(h), area: str(h.area), lay: str(h.lay), say: str(h.say), ok: h.ok === true, ...(h.lost === true ? { lost: true } : {}) })), homesOn: v.homesOn !== false,
-    telling: str(v.telling), kept: rowsOf(v.kept).map(k => ({ id: str(k.id), at: str(k.at), by: str(k.by) })), by: str(v.by), at: str(v.at), pos: pos && str(pos.seen) ? { seen: str(pos.seen), at: str(pos.at), same: pos.same === true } : null,
+    telling: str(v.telling), kept: rowsOf(v.kept).map((k): Aside => ({ id: str(k.id), at: str(k.at), by: str(k.by), ...(k.pos === true ? { pos: true } : {}), ...(k.left === true ? { left: true } : {}) })),
+    by: str(v.by), at: str(v.at), pos: pos && str(pos.seen) ? { seen: str(pos.seen), at: str(pos.at), same: pos.same === true } : null, tablet: tabletFrom(v.tablet),
   }
   return { ...doc, face: faceOf(doc) }
 }
 
 export const seriesFromRow = (s: Row): Series => ({
-  id: str(s.id), no: num(s.no), name: str(s.name), text: str(s.text), tone: str(s.tone), feat: str(s.feat), price: num(s.price), own: s.own === true, from: s.from === true, shade: num(s.shade) ?? 0, rev: num(s.rev) ?? 1, by: str(s.by), at: str(s.at),
+  id: str(s.id), no: num(s.no), name: str(s.name), text: str(s.text), tone: str(s.tone), feat: str(s.feat), price: num(s.price), own: s.own === true, asks: num(s.asks), from: s.from === true, shade: num(s.shade) ?? 0, rev: num(s.rev) ?? 1, by: str(s.by), at: str(s.at),
 })
 export const groupsFromRow = (v: unknown): NameGroup[] => rowsOf(v).map(g => ({ name: str(g.name), items: strings(g.items) }))
-export const EMPTY_SHOP: Shop = { co: '', feed: false, series: [], names: {}, rows: [] }
+export const EMPTY_SHOP: Shop = { co: '', feed: false, tablets: null, series: [], names: {}, rows: [] }
 export function shopFromRow(v: unknown): Shop {
   if (!isObj(v)) return EMPTY_SHOP
   return {
-    co: isObj(v.co) ? str(v.co.id) : '', feed: v.feed === true, series: rowsOf(v.series).map(seriesFromRow), rows: rowsOf(v.rows).map(rowFromRow),
+    co: isObj(v.co) ? str(v.co.id) : '', feed: v.feed === true, tablets: str(v.tablets) || null, series: rowsOf(v.series).map(seriesFromRow), rows: rowsOf(v.rows).map(rowFromRow),
     names: Object.fromEntries(Object.entries(isObj(v.names) ? v.names : {}).map(([k, g]) => [k, groupsFromRow(g)])),
   }
 }
 
 // ── How far it is ───────────────────────────────────────────────────────────
 
-/** No info: nothing is written yet. Draft: only Marketing sees it. Published: Marketing and its AI read it as what may be told — a
- * story of the POS's by itself, what is written here once somebody says so. */
+/** No info: nothing is written yet. Draft: only Marketing sees it. Published: it may be told — by Marketing and its AI, and on 2990's
+ * tablets once the POS reads from here; a story of the POS's by itself, what is written here once somebody says so. */
 export type Is = 'none' | 'draft' | 'live'
 export const IS: Record<Is, { name: string; rank: number }> = { none: { name: 'No info', rank: 0 }, draft: { name: 'Draft', rank: 1 }, live: { name: 'Published', rank: 2 } }
 /** An item says something once it has a name and its short text. */
@@ -229,7 +248,7 @@ export function faceOf(d: Pick<ProductDoc, 'photos' | 'hero' | 'items'>): Shot |
 }
 /** What a list says of a product as it stands now. */
 export const rowOf = (d: ProductDoc): ProductRow => ({
-  key: d.key, name: d.name, kind: d.kind, code: d.code, on: d.on, typed: d.typed, skus: d.skus, series: d.series, price: d.price, asks: d.asks, rev: d.rev, told: toldOf(d), live: d.live, face: faceOf(d),
+  key: d.key, name: d.name, kind: d.kind, code: d.code, on: d.on, typed: d.typed, skus: d.skus, series: d.series, price: d.price, asks: d.asks, rev: d.rev, told: toldOf(d), live: d.live, shown: d.shown, heard: d.heard, face: faceOf(d),
 })
 
 /** At most this many (`mkt_product_shots`, `mkt_product_items`). */
@@ -266,6 +285,51 @@ export const tooLow = (p: Pick<ProductRow, 'price'>, s: Series | null) => !!s?.f
  * all of Carres; a series made here has a tile of the next colour, its stories the plain look. */
 export const lookOf = (b: BrandId, s: Series | null) => (b === 'carres' ? 'car' : s?.no === 2 || s?.no === 3 ? String(s.no) : '0')
 export const tileOf = (s: Series | null) => (!s ? 'none' : s.no === 2 || s.no === 3 ? String(s.no) : s.no ? '0' : `s${s.shade % 4}`)
+
+// ── On the POS's tablets (round 2, 2026-12-27 — mig 20261227223000) ─────────────────────────────────────────────────────
+
+type Placed = Pick<ProductRow, 'series' | 'price'>
+/** Its series and its price as one word: what whoever presses Publish read (`mkt_product_stamp`). */
+export const stampOf = (p: Placed) => `${p.series ?? ''}|${p.price ?? ''}`
+/** …and back: what the tablets will go by once it is taken. */
+export function shownAt(stamp: string): Shown {
+  const [series, price] = stamp.split('|')
+  return { by: 'here', series: series || null, price: price ? Number(price) : null }
+}
+const NO_PRICE = 'no price'
+/** The POS's number of its series; 0 in none it knows. */
+const posNo = (p: Placed, all: readonly Series[]) => { const no = all.find(s => s.id === p.series)?.no ?? 0; return no <= 3 ? no : 0 }
+/** What a tablet shows of its price (`mkt_product_price_words`): the POS's own for each of its three series, whatever was typed here
+ * — a design's own where the series says "From" —, and none in any other. */
+export function tabletPrice(p: Placed, all: readonly Series[]): string {
+  const s = posNo(p, all) ? all.find(x => x.id === p.series)! : null
+  const own = s?.from ? p.price : null
+  const n = own ?? s?.asks
+  return n ? `${s?.from && own === null ? 'From ' : ''}RM ${rm(n)}` : NO_PRICE
+}
+/** Published, and put in another series or at another price since: the tablets go on showing what they show until it is published at
+ * that. */
+export const waits = (p: Pick<ProductRow, 'live' | 'shown' | 'series' | 'price'>, all: readonly Series[]) =>
+  p.live && !!p.shown && (posNo(p, all) !== posNo(p.shown, all) || tabletPrice(p, all) !== tabletPrice(p.shown, all))
+
+/** What stands beside Publish of the tablets, in two short lines: what they will show, before it is pressed; where the story stands,
+ * once the POS reads from here — never that it is on its way while the POS does not ask. null: nothing is to be said. `when`: a time as
+ * the page writes one. */
+export function tabletWords(d: ProductDoc, all: readonly Series[], when: (at: string) => string): [string, string] | null {
+  if (d.typed) return null
+  const asked = d.tablet?.quiet ? `The POS last asked ${when(d.tablet.at)}` : ''
+  if (d.tablet?.is === 'leaving') return asked ? ['Still on the tablets', asked] : ['Leaving', 'the tablets']
+  if (!d.items.some(filled)) return null
+  if (!d.live) return ['The tablets will show', tabletPrice(d, all)]
+  if (waits(d, all)) return ['The tablets will show', `${tabletPrice(d, all)}, now ${tabletPrice(d.shown!, all)}`]
+  switch (d.tablet?.is) {
+    case 'on': return ['On the tablets', d.tablet.at ? when(d.tablet.at) : '']
+    case 'way': return asked ? ['Not on the tablets yet', asked] : ['On its way', 'to the tablets']
+    case 'other': return ['Not on the tablets', '']
+    case 'off': return ['Off in the POS', '']
+    default: return null
+  }
+}
 
 /** What stands under a product's name while it is looked for. */
 export const findsProduct = (p: ProductRow) => `${p.name} ${p.code ?? ''} ${kindName(p.kind)}`.toLowerCase()

@@ -21,6 +21,13 @@
 .pane:is(:hover, :focus-within) { scrollbar-color: rgb(var(--mv-black) / .2) transparent; }
 .reading { min-height: 320px; }
 
+/* Somebody changed it in the POS: to be taken over, or left. */
+.theirs { display: flex; align-items: center; gap: 4px; min-height: 48px; margin: 0 4px 12px; padding: 0 6px 0 14px; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .045); }
+.theirs > span { flex: 1; min-width: 0; font-weight: 550; }
+.theirs small { margin-left: 8px; font-size: inherit; font-weight: 400; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.theirs > :is(button) { height: 36px; border-radius: 18px; }
+.theirs > .quiet { width: 36px; color: rgb(var(--mv-grey)); }
+
 /* ── What it is ── */
 .top { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: 0 14px; margin: 0 8px 14px 4px; }
 .top > .topPic { grid-row: 1 / 3; width: 76px; height: 76px; }
@@ -164,7 +171,11 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .looks > button[aria-pressed='true'] { color: rgb(var(--mv-ink)); }
 .stage { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); justify-items: center; align-items: start; container: prstage / size; }
 /* Where it stands, in one word; then the link and the switch. */
-.right > .paneHead > .is, .looks + .share { margin-left: auto; }
+.right > .paneHead > .is, .looks + :is(.share, .tablets) { margin-left: auto; }
+/* What the tablets will show once it is published; then where it is. */
+.tablets { flex: none; font-size: var(--mv-s); line-height: 16px; text-align: right; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.tablets > :is(span, b) { display: block; }
+.tablets > b { font-weight: 550; color: rgb(var(--mv-ink)); }
 .right > .paneHead > .share { color: rgb(var(--mv-grey)); }
 .slim { display: none; }
 .two[data-dropping] > .left > .pane { box-shadow: inset 0 0 0 2px var(--mv-pro); }
@@ -198,6 +209,11 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .knowPic > img { width: 100%; height: 100%; object-fit: cover; }
 .knowPic:hover > img { opacity: .86; }
 
+/* No room beside it: under it, in one line. */
+@container prright (max-width: 760px) {
+  .right > .paneHead > .is[data-can] { display: none; }
+  .looks + .is[data-can] + .tablets { margin-left: auto; }
+}
 @container mv (max-width: 1060px) {
   .two { grid-template-columns: minmax(320px, 380px) minmax(0, 1fr); }
 }

@@ -107,7 +107,7 @@ export default function StoryTab({ d, can, v, go, put, cut, names, onName, onAdd
                 </button>
               )
             })}
-            {can ? <AddPhotos label="a photo or video" films busy={busy} onFiles={files => onFiles(x, files)} onLibrary={() => onLibrary(x)} /> : null}
+            {can ? <AddPhotos label="a photo or video" films tablets={!d.typed} busy={busy} onFiles={files => onFiles(x, files)} onLibrary={() => onLibrary(x)} /> : null}
           </div>
         ) : null}
       </div>

@@ -9,6 +9,7 @@ import { refreshAdStatuses } from '@/lib/member/crm-ad-names-meta'
 import { refreshMessengerBlocked } from '@/lib/messenger/blocked'
 import { keepCustomerMedia } from '@/lib/member/crm-media-keep'
 import { sweepFileObjects } from '@/lib/storage/sweep'
+import { syncProductPhotos } from '@/lib/marketing/story-copies'
 import { autoSyncConts } from '@/lib/conts/auto-sync'
 
 export const runtime = 'nodejs'
@@ -113,6 +114,11 @@ export async function GET(request: Request) {
     // it was deleted — its photos and its customers' homes with it —, even when nobody writes on another.
     const productBin = await db.rpc('mkt_product_sweep')
     if (productBin.error) console.error('Marketing product sweep failed', productBin.error.code ?? 'unknown')
+    // …and the public copies of the photos its published stories show (mig 20261227223000), where a save could not see to it:
+    // a photo a tablet shows no more is taken away, one that never arrived is copied again. Counts only.
+    const productPhotos = await syncProductPhotos(db, null).catch(() => null)
+    if (!productPhotos) console.error('Marketing product photos not looked after')
+    else if (productPhotos.made || productPhotos.gone) console.info('Marketing product photos copied', productPhotos.made, 'taken away', productPhotos.gone)
     // The buckets in R2 (2026-10-23): a row whose file never arrived, a file no row names, a file sent ahead that no
     // Server Action took (2026-10-23) — a day old. Counts only.
     const files = await sweepFileObjects(db).catch(() => null)

@@ -3,7 +3,7 @@
 // meanwhile: a field left alone is theirs, one changed here is ours, and a story goes item by item, field by field. Words are
 // kept as they are typed, spaces and all. Pure.
 
-import { arrange, faceOf, shortSeries, toldOf, type Home, type ProductDoc, type Section, type Series, type Shot, type SpecRow, type StoryItem } from './stories'
+import { arrange, faceOf, shortSeries, shownAt, stampOf, toldOf, type Home, type ProductDoc, type Section, type Series, type Shot, type SpecRow, type StoryItem } from './stories'
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
@@ -53,17 +53,23 @@ export const mergeMarks = (mine: readonly string[], was: readonly string[], thei
 // ── A product ───────────────────────────────────────────────────────────────
 
 const FIELDS = ['telling', 'name', 'kind', 'on', 'series', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'off', 'homesOn', 'price', 'live'] as const
-/** What can be changed of it, as it stands on the screen. */
-export type ProductFields = Pick<ProductDoc, (typeof FIELDS)[number]>
-export const productFields = (d: ProductDoc) => Object.fromEntries(FIELDS.map(k => [k, d[k]])) as ProductFields
+/** What can be changed of it, as it stands on the screen. `said`: the series and the price it was last published at, as whoever pressed
+ * read them (`stampOf`) — '' where that was not here. Two are asked and done, and never stand: `again`, the tablets are to put it in once
+ * more; `leave`, a change made in the POS (its id among those kept) that is not taken over. */
+export type ProductFields = Pick<ProductDoc, (typeof FIELDS)[number]> & { said: string; again: boolean; leave: string }
+const saidOf = (d: ProductDoc) => (d.shown?.by === 'here' ? stampOf(d.shown) : '')
+export const productFields = (d: ProductDoc) => ({ ...Object.fromEntries(FIELDS.map(k => [k, d[k]])), said: saidOf(d), again: false, leave: '' }) as ProductFields
 /** The product with what stands on the screen: what every view of it is drawn from. */
-export function standing(d: ProductDoc, now: ProductFields): ProductDoc {
-  const p = { ...d, ...now }
+export function standing(d: ProductDoc, { said, again: _, leave, ...now }: ProductFields): ProductDoc {
+  const p = { ...d, ...now, ...(said && said !== saidOf(d) ? { shown: shownAt(said) } : {}), ...(leave ? { kept: d.kept.map(k => (k.id === leave ? { ...k, left: true as const } : k)) } : {}) }
   return { ...p, told: toldOf(p), face: faceOf(p) }
 }
+/** What of it a tablet shows: while one of these is not kept yet, what the POS has is another story. */
+const ON_TABLETS: readonly (keyof ProductPatch)[] = ['telling', 'photos', 'homes', 'hero', 'items', 'secs', 'homesOn', 'live', 'again']
+export const moves = (p: ProductPatch) => ON_TABLETS.some(k => p[k] !== undefined)
 
 type Sent = Pick<Shot, 'id' | 'path' | 'preview' | 'name' | 'lib'>
-/** What is sent of it (`mkt_product_save`'s patch, where `live` is `pub`): the names are the fields' own. */
+/** What is sent of it (`mkt_product_save`'s patch, where `live` is `pub`, and `out` what it was pressed at): the names are the fields' own. */
 export interface ProductPatch {
   /** Which story stands: '' the POS's, or one written here, by its id. */
   telling?: string
@@ -80,7 +86,10 @@ export interface ProductPatch {
   off?: string[]
   homesOn?: boolean
   price?: string
-  live?: boolean
+  /** Back to a draft; or published — at the series and the price that were read (`said`), one word with it: never the one without the other. */
+  live?: boolean | string
+  again?: true
+  leave?: string
 }
 const fileOf = (f: Shot): Sent => ({ id: f.id, ...(f.lib ? { lib: f.lib } : f.path ? { path: f.path, ...(f.preview ? { preview: f.preview } : {}), ...(f.name ? { name: f.name } : {}) } : {}) })
 
@@ -102,7 +111,9 @@ export function productPatch(was: ProductFields, now: ProductFields): ProductPat
   if (!same(now.off, was.off)) p.off = now.off
   if (now.homesOn !== was.homesOn) p.homesOn = now.homesOn
   if (now.price !== was.price) p.price = now.price === null ? '' : String(now.price)
-  if (now.live !== was.live) p.live = now.live
+  if (now.live !== was.live || (now.live && now.said !== was.said)) p.live = now.live && now.said ? now.said : now.live
+  if (now.again) p.again = true
+  if (now.leave) p.leave = now.leave
   return p
 }
 
@@ -138,7 +149,8 @@ function mergeSecs(mine: ProductFields, was: ProductFields, theirs: ProductField
 export function rebaseProduct(mine: ProductFields, was: ProductFields, theirs: ProductFields): ProductFields {
   const one = <K extends keyof ProductFields>(k: K): ProductFields[K] => (same(mine[k], was[k]) ? theirs[k] : mine[k])
   return {
-    telling: one('telling'), name: one('name'), kind: one('kind'), on: one('on'), series: one('series'), hero: one('hero'), homesOn: one('homesOn'), price: one('price'), live: one('live'),
+    telling: one('telling'), name: one('name'), kind: one('kind'), on: one('on'), series: one('series'), hero: one('hero'), homesOn: one('homesOn'), price: one('price'), live: one('live'), said: one('said'),
+    again: one('again'), leave: one('leave'),
     secs: mergeSecs(mine, was, theirs), off: mergeMarks(mine.off, was.off, theirs.off),
     photos: mergeById(mine.photos, was.photos, theirs.photos), homes: mergeById(mine.homes, was.homes, theirs.homes),
     items: mergeById(mine.items, was.items, theirs.items), rows: mergeById(mine.rows, was.rows, theirs.rows),
@@ -182,7 +194,7 @@ const EMPTY: SeriesFields = { name: '', text: '', tone: '', feat: '', price: nul
 const SAYS: readonly (readonly [keyof SeriesWords, string])[] = [['name', 'name'], ['text', 'description'], ['tone', 'tone'], ['feat', 'features']]
 
 /** One begun in this window, that nobody wrote on yet: it is nowhere else, and gone once it is left. */
-export const newSeries = (id: string, shade: number): Series => ({ id, no: null, ...EMPTY, name: NEW_SERIES, own: false, from: false, shade, rev: 0, by: '', at: '' })
+export const newSeries = (id: string, shade: number): Series => ({ id, no: null, ...EMPTY, name: NEW_SERIES, own: false, asks: null, from: false, shade, rev: 0, by: '', at: '' })
 export const untouched = (s: Pick<Series, 'rev'>, now: SeriesFields) => s.rev === 0 && same(now, { ...EMPTY, name: NEW_SERIES })
 /** Only what changed; of a new one, all there is of it. Without a name it has nothing to be kept under. */
 export function seriesPatch(s: Series, now: SeriesFields): SeriesPatch {

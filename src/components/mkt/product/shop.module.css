@@ -102,6 +102,8 @@
 .card[data-dragged] { opacity: .5; }
 .card > .pic { width: 100%; aspect-ratio: 4 / 3; }
 .card:hover > .pic > img { transform: scale(1.035); }
+/* A change made in the POS, or one that waits for Publish. */
+.flag { position: absolute; left: 16px; top: 16px; height: 24px; padding: 0 10px; border-radius: 12px; font-size: var(--mv-s); line-height: 24px; font-weight: 600; color: rgb(var(--mv-ink)); background: rgb(var(--mv-white) / .9); }
 .cardTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px 0; }
 .cardTop > .name { text-align: left; font-weight: 600; }
 .cardFoot { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 28px; padding: 0 10px; color: rgb(var(--mv-grey)); }
@@ -121,7 +123,7 @@
 .list th { height: 32px; padding: 0 12px; text-align: left; font-weight: 400; }
 .list td { height: 58px; padding: 0 12px; color: rgb(var(--mv-grey)); transition: background-color .12s; }
 .list :is(th, td):first-child { padding-left: 10px; border-radius: var(--mv-in) 0 0 var(--mv-in); }
-.list :is(th, td):last-child { width: 150px; padding-right: 18px; border-radius: 0 var(--mv-in) var(--mv-in) 0; }
+.list :is(th, td):last-child { width: 176px; padding-right: 18px; border-radius: 0 var(--mv-in) var(--mv-in) 0; }
 .list :is(th, td):nth-child(2) { width: 150px; }
 .list :is(th, td):nth-child(3) { width: 170px; }
 .list :is(th, td):nth-child(4) { width: 110px; }

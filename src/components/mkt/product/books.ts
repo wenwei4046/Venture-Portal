@@ -11,6 +11,11 @@ import type { Book } from './useKept'
 
 /** What is typed or sent up waits on the screen to be put right; a pick that is not taken goes back to what it was. */
 const TYPED: readonly string[] = ['name', 'items', 'secs', 'rows', 'price', 'photos', 'homes']
+/** A pick, as it was; published goes with what it was published at. */
+const picked = (part: string, d: ProductDoc): Partial<ProductFields> => {
+  const was = productFields(d)
+  return part === 'live' ? { live: was.live, said: was.said } : { [part]: was[part as keyof ProductFields] }
+}
 const products = (b: BrandId): Book<ProductDoc, ProductFields, ProductPatch> => ({
   id: d => `product:${b}:${d.key}`,
   rev: d => d.rev,
@@ -19,7 +24,7 @@ const products = (b: BrandId): Book<ProductDoc, ProductFields, ProductPatch> => 
   patch: (d, now) => productPatch(productFields(d), now),
   rebase: rebaseProduct,
   clashes: productClashes,
-  back: (part, d, now, lost) => (!lost ? (TYPED.includes(part) ? null : { [part]: productFields(d)[part as keyof ProductFields] })
+  back: (part, d, now, lost) => (!lost ? (TYPED.includes(part) ? null : picked(part, d))
     : part === 'homes' ? { homes: now.homes.filter(h => h.id !== lost) } : withoutPhotos(now, [lost])),
   // With the POS's story as it was read: the first word written here starts from that one.
   save: (d, patch, leaving) => saveMktProduct(b, d.key, d.rev, patch, d.pos?.seen ?? null, leaving),

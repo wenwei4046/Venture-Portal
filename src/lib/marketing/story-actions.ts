@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { revalidatePath } from 'next/cache'
+import { after } from 'next/server'
 import { requireActionOn } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { brandOf, groupsFromRow, productFromRow, rowFromRow, seriesFromRow, shopFromRow, type NameGroup, type ProductDoc, type ProductRow, type Series } from './stories'
@@ -11,7 +12,8 @@ import { rowsOf } from './board'
 /**
  * The writes of Marketing's products (Marketing View v2, 2026-12-27 — note 15, mig 20261227110000), all Marketing · Edit's: a
  * product's story, spec, photos and homes, only the parts that changed, on the version they were read; products put in a
- * series; a series; a product typed here; the names an item is offered. Nothing is sent to the POS. A refusal answers in words
+ * series; a series; a product typed here; the names an item is offered. Nothing is sent to the POS: it asks (api/pos/v1/stories), and a
+ * tablet reads the photos of what is published from the public copies made here (story-copies.ts). A refusal answers in words
  * (production masks a thrown message) — `bad`: a part of what was sent is not taken, sent again it would not be either; `lost`: the
  * photo that is not there —; a change made on a version somebody has moved on from answers with how it stands now.
  *
@@ -41,7 +43,9 @@ const refusal = (error: { code?: string; message?: string; details?: string } | 
   ok: false as const, reason: words(error, UNSAVED),
   ...(error?.code === '22023' || (error?.code === 'P0002' && error.message !== gone) ? { bad: true } : {}), ...(isId(error?.details) ? { lost: error.details } : {}),
 })
-const PRODUCT_KEYS = ['telling', 'name', 'kind', 'on', 'series', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'off', 'homesOn', 'price'] as const
+const PRODUCT_KEYS = ['telling', 'name', 'kind', 'on', 'series', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'off', 'homesOn', 'price', 'again', 'leave'] as const
+/** Published, or back to a draft; `out`: the series and the price whoever pressed Publish read. */
+const pubOf = (live: unknown) => (typeof live === 'string' && live.length <= 80 ? { pub: true, out: live } : typeof live === 'boolean' ? { pub: live } : {})
 
 /** What changed of one product. `seen`: the POS's story its writer had in front of him, where it tells one. `leaving`: its
  * page is left — the page's own copy the router keeps is read again with it; while one writes, nothing is drawn again. */
@@ -50,7 +54,7 @@ export async function saveMktProduct(brand: string, key: string, rev: number, pa
   const b = brandOf(brand)
   if (!b || !isId(key) || !Number.isInteger(rev)) return { ok: false, reason: GONE }
   const db = await client()
-  const { data, error } = await db.rpc('mkt_product_save', { p_brand: b.code, p_key: key, p_rev: rev, p_patch: { ...only(patch, PRODUCT_KEYS), ...(typeof patch?.live === 'boolean' ? { pub: patch.live } : {}), ...(seen ? { pos: seen } : {}) } })
+  const { data, error } = await db.rpc('mkt_product_save', { p_brand: b.code, p_key: key, p_rev: rev, p_patch: { ...only(patch, PRODUCT_KEYS), ...pubOf(patch?.live), ...(seen ? { pos: seen } : {}) } })
   if (error?.code === 'PT409') {
     const now = await db.rpc('mkt_product', { p_brand: b.code, p_key: key })
     return { ok: false, reason: words(error, UNSAVED), fresh: productFromRow(now.data) ?? undefined }
@@ -58,6 +62,10 @@ export async function saveMktProduct(brand: string, key: string, rev: number, pa
   const doc = error ? null : productFromRow(data)
   if (!doc) return refusal(error, GONE)
   if (leaving || (rev === 0 && doc.typed)) revalidatePath(PAGE)
+  // Published: its managers' notice goes to their phones (mkt_product_tell).
+  if (patch.live) (await import('@/lib/push/outbox')).pushSoon()
+  // Its public photos are not those it shows: copied, or taken away, once the answer has gone back.
+  if ((data as { copy?: unknown }).copy === true) after(async () => { await (await import('./story-copies')).syncProductPhotos(db, key) })
   return { ok: true, doc }
 }
 

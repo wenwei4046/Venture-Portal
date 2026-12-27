@@ -34,7 +34,9 @@ export function customerContent(raw: Row): StoryContent {
   return {
     hero: media(raw.hero),
     items: rows(raw.items).map((x) => ({
-      name: str(x.name, 200), h: str(x.h, 200), t: str(x.t), f: str(x.f), b1: str(x.b1, 200), b2: str(x.b2, 200), m: media(x.m), p1: media(x.p1),
+      name: str(x.name, 200), h: str(x.h, 200), t: str(x.t), f: str(x.f), m: media(x.m),
+      // Back to one position, an item keeps the names and the photo of its other one there: no customer sees them.
+      ...(x.two === false ? { b1: '', b2: '', p1: null } : { b1: str(x.b1, 200), b2: str(x.b2, 200), p1: media(x.p1) }),
     })).filter((x) => x.name.trim() && x.t.trim()),
     homes: raw.homesOn === false ? [] : rows(raw.homes).flatMap((h) => {
       const photo = media(h.photo)
