@@ -9,6 +9,7 @@ import { calm } from '../motion'
 import { mondayOf } from '../board'
 import { ACT, FACE, JOKER, OWN, PACE, TOY, TREAT, type Act, type FaceName, type Happening, type MoveName } from './acts'
 import { REST, TAU, build, has, lim, load, studio, type Body, type Pose } from './bodies'
+import { LULL, nextCall, stay, type Call } from './calls'
 import * as BR from './rules'
 import type { BuddyEvent, BuddyKind, BuddySet, BuddyTask, Care, FoodKind, Snack } from './rules'
 import * as F from './treats'
@@ -43,13 +44,15 @@ export interface Host {
   busy: () => boolean
   /** Somebody is here, or nobody any more: the page leaves them room. */
   here: (some: boolean) => void
-  /** Whether there is room to say something now (components/mkt/buddy/corner.ts); none: always. */
-  room?: (e: Happening) => boolean
+  /** Whether there is room to say something now (components/mkt/buddy/corner.ts), with `more` of them there too; none: always. */
+  room?: (e: Happening, more?: number) => boolean
   /** They are out of sight: nothing is drawn. */
   unseen?: () => boolean
-  /** The newest comment nobody has read for this person, by its id ('': none), and off to it. None: they bring none. */
-  mail?: () => string
-  openMail?: () => void
+  /** Who wrote to this person and was not read yet (calls.ts), but for the lines this device was told already; and off to one. */
+  calls?: (told: ReadonlySet<string>) => readonly Call[]
+  openCall?: (c: Call) => void
+  /** Ask again whether somebody wrote: now and then, while the person is there. */
+  ask?: () => void
 }
 /** Where they stand, for whoever finds them a place that is not in the way: from the window's right and bottom edge, in px. */
 export interface Standing {
@@ -169,11 +172,18 @@ interface Dish {
   vsq: number
 }
 interface Caring {
-  k: Care | 'mail'
+  k: Care | 'call'
   b: Buddy
   nth: number
   till?: number
   tick?: ReturnType<typeof setInterval>
+}
+/** A colleague's buddy that came over — or, `guest` off, one of one's own that says it — and whom for; `off`: on its way out. */
+interface Visit {
+  call: Call
+  b: Buddy
+  guest: boolean
+  off?: boolean
 }
 interface Said {
   t?: BuddyTask
@@ -206,24 +216,26 @@ export function createBuddy(host: Host) {
     return id
   }
   /* set: what this person chose. away: who was sent home for a while. mem: what they remember to know when it is time for a break.
-     The last two stay on this device, and are nobody else's: me says whose they are. */
+     told: which lines of the bell a buddy came with. All but the first stay on this device, and are nobody else's: me says whose they are. */
   let set = BR.cleanSet(null),
     away: BuddyKind[] = [],
     mem = BR.arrive(null, Date.now()),
     wished = '',
+    told: string[] = [],
     me: string | null = null,
     kept = 0
-  const DAY = 'vp-buddy'
+  const DAY = 'vp-buddy',
+    TOLD = 300
   const store = () => {
     kept = Date.now()
     try {
-      localStorage.setItem(DAY, JSON.stringify({ me, away, mem, wished }))
+      localStorage.setItem(DAY, JSON.stringify({ me, away, mem, wished, told }))
     } catch {
       /* private mode */
     }
   }
   function recall() {
-    let o: { me?: unknown; away?: unknown; mem?: unknown; wished?: unknown } | null = null
+    let o: { me?: unknown; away?: unknown; mem?: unknown; wished?: unknown; told?: unknown } | null = null
     try {
       o = JSON.parse(localStorage.getItem(DAY) || 'null')
     } catch {
@@ -233,6 +245,7 @@ export function createBuddy(host: Host) {
     away = Array.isArray(o.away) ? BR.KINDS.filter(k => (o.away as unknown[]).includes(k)) : []
     mem = BR.arrive(o.mem, Date.now())
     wished = typeof o.wished === 'string' ? o.wished : ''
+    told = [...new Set([...(Array.isArray(o.told) ? o.told.filter((x): x is string => typeof x === 'string') : []), ...told])].slice(-TOLD)
   }
   const called = (k: BuddyKind) => set.names[k] || given(k, set.lang)
 
@@ -747,11 +760,14 @@ export function createBuddy(host: Host) {
     failed = false,
     shades: THREE.Texture,
     GEO: Record<BitKind, THREE.BufferGeometry>
-  const home = (b: Buddy) => {
-      const i = crew.indexOf(b),
-        n = crew.length,
-        wide = P.phone ? 84 : 106
-      return P.w - (P.phone ? 50 : 60) - (n - 1 - i) * wide
+  /** Everybody there: one's own, and at the edge it came from a colleague's that is over. */
+  let visit: Visit | null = null
+  const all = () => (visit?.guest ? [...crew, visit.b] : crew),
+    /** Where one of `n` stands. */
+    place = (i: number, n: number) => P.w - (P.phone ? 50 : 60) - (n - 1 - i) * (P.phone ? 84 : 106),
+    home = (b: Buddy) => {
+      const l = all()
+      return place(l.indexOf(b), l.length)
     },
     roam = (b: Buddy) => lim(home(b) - BR.stroll(PACE[b.kind], Math.random()) * (P.phone ? 0.6 : 1), 60, P.w - 54)
   function fit(high = false) {
@@ -824,7 +840,8 @@ export function createBuddy(host: Host) {
       { passive: true, signal },
     )
   }
-  function join(kind: BuddyKind, quiet: boolean) {
+  /** One of them, just outside the page, on its way in. */
+  function made(kind: BuddyKind, says: string): Buddy {
     const r = build(kind),
       b: Buddy = {
         kind,
@@ -872,13 +889,17 @@ export function createBuddy(host: Host) {
     scene.add(b.shade, r.root)
     b.hit.type = 'button'
     b.hit.className = 'bd-hit'
-    b.hit.setAttribute('aria-label', `${called(kind)}, your Working Buddy`)
+    b.hit.setAttribute('aria-label', says)
     el?.append(b.hit)
+    b.x = P.w + 70
+    b.fast = true
+    return b
+  }
+  function join(kind: BuddyKind, quiet: boolean) {
+    const b = made(kind, `${called(kind)}, your Working Buddy`)
     hands(b)
     crew.push(b)
-    b.x = P.w + 70
     b.path = [home(b)]
-    b.fast = true
     dress()
     if (!quiet)
       after(() => {
@@ -894,6 +915,9 @@ export function createBuddy(host: Host) {
     }
     label()
     if (caring && caring.b === b) rested(true)
+    drop(b)
+  }
+  function drop(b: Buddy) {
     scene.remove(b.r.root, b.shade)
     b.r.free()
     b.shade.geometry.dispose()
@@ -945,6 +969,7 @@ export function createBuddy(host: Host) {
     void sync()
   }
   function send(l: BuddyKind[]) {
+    part()
     if (caring && (l.length > 1 || caring.b.kind === l[0] || crew.length === 1)) rested(true)
     const name = l.length > 1 ? 'Your buddies' : set.names[l[0]] || ownName(l[0], set.lang)
     away = [...new Set([...away, ...l])]
@@ -1010,6 +1035,7 @@ export function createBuddy(host: Host) {
     flap()
     if (none()) {
       host.here(false)
+      part(true)
       if (caring) rested(true)
       crew.slice().forEach(leave)
       if (ren) ren.clear()
@@ -1165,14 +1191,20 @@ export function createBuddy(host: Host) {
     typed: ReturnType<typeof setInterval> | undefined,
     off: ReturnType<typeof setTimeout> | undefined,
     caring: Caring | null = null
-  const told: Record<string, string[]> = {}
-  const hush = () => {
-    if (!el) return
-    if (caring && !caring.till) caring = null
+  const heard: Record<string, string[]> = {}
+  /* The bubble is gone, whatever it was. */
+  const mute = () => {
     clearInterval(typed)
     clearTimeout(off)
     say.classList.remove('show')
     speaker = null
+  }
+  const hush = () => {
+    if (!el) return
+    // What a colleague's came to say is over: it goes with its words.
+    if (caring?.k === 'call') return part()
+    if (caring && !caring.till) caring = null
+    mute()
   }
   function talk(b: Buddy, e: Happening, o: Said = {}) {
     /* What it asks or counts stays until it is answered. */
@@ -1183,21 +1215,27 @@ export function createBuddy(host: Host) {
     const key = set.lang + b.kind + e,
       slow = set.lang === 'en' ? 1 : 2,
       who = short(host.called()),
-      { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random, !who ? '' : o.me || !told[key] ? 'first' : 'any')
-    told[key] = had
+      { line: raw, had } = BR.pick(all, heard[key] || [], !!o.t, Math.random, !who ? '' : o.me || !heard[key] ? 'first' : 'any')
+    heard[key] = had
     hush()
-    speaker = b
     const text = BR.withName(raw, who)
-        .replace('{n}', () => (o.t ? short(o.t.title) : ''))
-        .replace('{d}', String(o.d || '')),
-      w = [...text]
-    heardBy.textContent = called(b.kind) + ': ' + text
+      .replace('{n}', () => (o.t ? short(o.t.title) : ''))
+      .replace('{d}', String(o.d || ''))
+    bubble(b, text, { from: crew.length > 1 ? called(b.kind) : '', ask: o.ask, slow, ms: o.ask ? 30000 : 1900 + [...text].length * 65 * slow, then: hush })
+  }
+  /* Words over one of them, letter by letter. from: whose they are, small above them. */
+  function bubble(b: Buddy, text: string, o: { from: string; ask?: HTMLElement; slow: number; ms: number; then: () => void }) {
+    const w = [...text],
+      { slow } = o
+    mute()
+    speaker = b
+    heardBy.textContent = (o.from || called(b.kind)) + ': ' + text
     say.className = 'bd-say show'
     const on = document.createElement('span'),
       rest = document.createElement('i')
-    if (crew.length > 1) {
+    if (o.from) {
       const small = document.createElement('small')
-      small.textContent = called(b.kind)
+      small.textContent = o.from
       say.replaceChildren(small, on, rest)
     } else say.replaceChildren(on, rest)
     if (o.ask) say.append(o.ask)
@@ -1227,7 +1265,7 @@ export function createBuddy(host: Host) {
         duration: 420,
         easing: 'cubic-bezier(.3,1.5,.45,1)',
       })
-    off = after(hush, e === 'mail' ? 9000 : o.ask ? 30000 : 1900 + w.length * 65 * slow)
+    off = after(o.then, o.ms)
   }
   /* The bubble stays above its head and inside the window; only its tip follows further. */
   function follow() {
@@ -1355,7 +1393,7 @@ export function createBuddy(host: Host) {
     const c = caring
     if (!c || !el) return
     const { b, k } = c
-    if (k === 'mail') return
+    if (k === 'call') return
     const till = (c.till = Date.now() + (SECS[k] ?? 0) * 1000)
     if (k === 'eyes') {
       crew.forEach(nap)
@@ -1393,6 +1431,7 @@ export function createBuddy(host: Host) {
   function rested(cut = false) {
     const c = caring
     if (!c) return
+    if (c.k === 'call') return part()
     clearInterval(c.tick)
     caring = null
     el?.classList.remove('dim')
@@ -1416,11 +1455,8 @@ export function createBuddy(host: Host) {
       if (!caring || !(e.target instanceof Element)) return
       const v = e.target.closest<HTMLElement>('[data-care]')?.dataset.care,
         { k } = caring
-      if (k === 'mail') {
-        if (v !== 'mail') return
-        caring = null
-        hush()
-        host.openMail?.()
+      if (k === 'call') {
+        if (v === 'call') answer()
       } else if (v === 'yes') {
         if (SECS[k]) begin()
         else {
@@ -1459,36 +1495,108 @@ export function createBuddy(host: Host) {
     { capture: true, signal },
   )
 
-  /* ---------- a comment nobody has read ----------
-     One of them brings the newest, with a button that leads there: each once, for nine seconds. A window or a card that takes its
-     place takes it back, and they come with it again. */
-  let brought = ''
+  /* ---------- a colleague's comes over ----------
+     Somebody wrote to this person, and their own buddy walks in to say so: who and on what, their first words, a button that leads
+     there. The newest first, three within ten minutes at most, each once on this device — and only to a person who is there. A window
+     or a card that takes their place sends it off, and it comes again. Nobody of theirs, or no room for one more: one of one's own says it. */
+  const THERE = 30_000,
+    lost = new Set<BuddyKind>()
+  let walked: number[] = []
+  const toldOf = (ids: readonly string[]) => {
+    told = [...new Set([...told, ...ids])].slice(-TOLD)
+    store()
+  }
   function bring() {
-    const id = host.mail?.() ?? ''
-    if (!id && caring?.k === 'mail') {
-      caring = null
-      hush()
+    const l = me && crew.length ? (host.calls?.(new Set(told)) ?? []) : [],
+      now = Date.now()
+    /* Read meanwhile, here or on another computer. */
+    if (visit && !visit.off && !l.some(c => visit?.call.ids.some(id => c.ids.includes(id)))) part()
+    if (visit || caring || !l.length || document.hidden || now - touched > THERE || busy(now) || host.room?.('call') === false) return
+    const { call, bell } = nextCall(l, walked, now)
+    if (bell.length) toldOf(bell)
+    if (!call) return
+    const kind = call.kind && !lost.has(call.kind) && host.room?.('call', 1) !== false ? call.kind : null
+    if (kind && !has(kind)) {
+      void load([kind])
+        .catch(() => undefined)
+        .then(() => {
+          if (!has(kind)) lost.add(kind)
+          if (!signal.aborted) bring()
+        })
+      return
     }
-    const up = awake()
-    if (!me || !id || id === brought || caring || !up.length || document.hidden || busy(Date.now()) || host.room?.('mail') === false) return
-    const b = any(up)
-    brought = id
-    feel(b, 'mail')
-    talk(b, 'mail', { ask: buttons([['mail', ASKS[set.lang].open]]) })
-    caring = { k: 'mail', b, nth: ++turn }
+    const b = kind ? made(kind, call.from) : any(awake())
+    if (!b) return
+    visit = { call, b, guest: !!kind }
+    caring = { k: 'call', b, nth: ++turn }
+    walked = [...walked.filter(t => now - t < LULL), now]
+    if (kind) {
+      b.hit.classList.add('bd-guest')
+      b.hit.onclick = answer
+      b.path = [home(b)]
+    }
+    const v = visit
+    after(
+      () => {
+        if (visit !== v || v.off) return
+        feel(b, 'call')
+        /* It came to say something, not to look around. */
+        b.next = clock + 60
+        const wide = /[\u2E80-\uFFFF]/.test(call.words)
+        bubble(b, call.words, {
+          from: call.from,
+          ask: buttons([['call', ASKS[set.lang].open]]),
+          slow: wide ? 2 : 1,
+          ms: stay(call.words),
+          then() {
+            toldOf(call.ids)
+            part()
+          },
+        })
+      },
+      kind && !calm() ? 620 : 0,
+    )
+  }
+  /* Off it goes, the way it came. at once: its place is taken. */
+  function part(atOnce = false) {
+    const v = visit
+    if (!v || v.off) return
+    if (caring?.k === 'call') caring = null
+    if (speaker === v.b) mute()
+    if (!v.guest) {
+      visit = null
+      return
+    }
+    v.off = true
+    const gone = () => {
+      if (visit !== v) return
+      visit = null
+      drop(v.b)
+    }
+    if (atOnce || calm()) return gone()
+    Object.assign<Buddy, Partial<Buddy>>(v.b, { asleep: false, face: 'happy', until: 1e9, moves: [], move: null, tx: null, path: [P.w + 90], fast: true, next: clock + 9 })
+    after(gone, 700)
+  }
+  function answer() {
+    const v = visit
+    if (!v || v.off) return
+    toldOf(v.call.ids)
+    part()
+    host.openCall?.(v.call)
   }
 
   /* ---------- nobody asked ----------
      care: when it is time, see buddy-rules.js. idle: nothing was touched for five minutes. Said once, then quiet until somebody is back.
      chat: now and then, only to a person who is there and wants to hear everything. None of it while a window or a menu is open, while
      something is typed or dragged, while they look after somebody, on a page nobody looks at, or from one that sleeps. */
-  const WAIT = { idle: 300, chat: [600, 1200] as const, look: 5 }
+  const WAIT = { idle: 300, chat: [600, 1200] as const, look: 5, ask: 60 }
   let touched = Date.now(),
     still = touched,
     wrote = 0,
     elsewhere = false,
     nudged = false,
-    joke = 0
+    joke = 0,
+    asked = Date.now()
   const awake = () => crew.filter(b => !b.asleep && here(b))
   ;(['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const).forEach(n =>
     addEventListener(
@@ -1535,12 +1643,16 @@ export function createBuddy(host: Host) {
       elsewhere = !document.hasFocus()
       if (now - kept > 30000) store()
     }
+    if (!document.hidden && now - asked > WAIT.ask * 1000 && now - touched < 2 * WAIT.ask * 1000) {
+      asked = now
+      host.ask?.()
+    }
     if (document.hidden || caring) {
       still = now
       return
     }
     bring()
-    if (busy(now) || !awake().length || host.room?.('chat') === false) return
+    if (visit || busy(now) || !awake().length || host.room?.('chat') === false) return
     if (now - touched < 60000 && wish()) return
     const k = BR.careDue(mem, now, set, { full: full() })
     if (k) return care(k)
@@ -2334,39 +2446,42 @@ export function createBuddy(host: Host) {
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016
     frame++
     /* Nothing much going on: every second frame is enough. */
-    if (frame % 2 && !bits.length && !cooking() && crew.every(b => !b.move && here(b) && !b.chute && b.tx === null && b.y === 0)) return
+    if (frame % 2 && !bits.length && !cooking() && all().every(b => !b.move && here(b) && !b.chute && b.tx === null && b.y === 0)) return
     last = now
     clock += dt
-    crew.forEach(b => live(b, dt))
+    all().forEach(b => live(b, dt))
     kitchen(dt)
     drift(dt)
     follow()
     {
-      const at = crew.map(b => b.x / P.s)
+      const at = all().map(b => b.x / P.s)
       if (at.length) cover(Math.min(...at), Math.max(...at))
     }
     ren?.render(scene, cam)
   }
 
-  function standing(): Standing | null {
+  /** `more`: as they would stand with so many more there. */
+  function standing(more = 0): Standing | null {
     if (!el || !crew.length) return null
-    const at = crew.map(b => P.w - home(b)),
-      plate = served.length ? [P.w - spot()] : []
+    const l = all(),
+      n = l.length + more,
+      at = Array.from({ length: n }, (_, i) => P.w - place(i, n)),
+      plate = served.length ? [P.w - place(0, n) + (P.phone ? 66 : 92)] : []
     return {
       at: [...plate, ...at],
       wide: Math.max(...at) + (plate.length ? 66 + 36 : 0.95 * P.s),
-      tall: Math.max(...crew.map(b => b.r.h)) * P.s,
+      tall: Math.max(...l.map(b => b.r.h)) * P.s,
       floor: P.floor,
       unit: P.s,
       busy: !!grab || !!caring?.till || crew.some(b => b.held || b.fell || !!b.charge || !!b.fly || b.chute > 0),
       asks: !!caring,
     }
   }
-  /** No room for them now: what one was saying is over; what they asked waits; a comment is brought again. */
+  /** No room for them now: what one was saying is over; what they asked waits; a colleague's goes, and comes again. */
   const quieten = () => {
-    if (caring?.k === 'mail') {
-      brought = ''
-      caring = null
+    if (visit && !visit.off) {
+      walked.pop()
+      part(true)
     }
     if (speaker && !caring) hush()
   }
@@ -2383,8 +2498,9 @@ export function createBuddy(host: Host) {
     clearInterval(caring?.tick)
     waits.forEach(clearTimeout)
     cancelAnimationFrame(raf)
-    crew.forEach(b => b.r.free())
+    all().forEach(b => b.r.free())
     crew = []
+    visit = null
     tab?.remove()
     el?.remove()
     host.here(false)
@@ -2392,7 +2508,7 @@ export function createBuddy(host: Host) {
     ren?.forceContextLoss()
     ren = null
   }
-  /** Another comment, or the last one read. */
-  const mail = () => void after(bring, 1400)
-  return { start, look, saw, serve, mail, toggle, call, destroy, standing, hush: quieten, failed: () => failed }
+  /** Somebody else wrote, or was read. */
+  const news = () => void after(bring, 1400)
+  return { start, look, saw, serve, news, toggle, call, destroy, standing, hush: quieten, failed: () => failed }
 }

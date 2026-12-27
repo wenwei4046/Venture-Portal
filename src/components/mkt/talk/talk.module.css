@@ -37,7 +37,7 @@
 .by > time, .row > time { font-size: var(--mv-s); color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .at { font-weight: 600; color: var(--mv-run); }
-/* One's own words, taken back: there for whoever points at them. */
+/* Deleting one, for whoever may: there when they point at it. */
 .cut { align-self: center; display: grid; place-items: center; width: 24px; height: 24px; margin: -3px -4px -3px auto; border-radius: 12px; color: rgb(var(--mv-grey)); opacity: 0; transition: opacity .12s; }
 .cut > svg { width: 14px; height: 14px; }
 .cut:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .06); }
@@ -69,10 +69,6 @@
 .old[aria-expanded='true'] > svg { rotate: 180deg; }
 
 /* ── What is written ── */
-.people { flex: none; margin: 0 0 6px; padding: 4px; border-radius: 18px; background: rgb(var(--mv-black) / .035); }
-.people > button { height: 34px; }
-.people > button > b { margin: 0; }
-.people > .pick { background: rgb(var(--mv-black) / .07); }
 .write { display: flex; align-items: flex-end; gap: 4px; flex: none; padding: 4px; border-radius: 20px; background: rgb(var(--mv-black) / .05); }
 .write > textarea {
   flex: 1; min-width: 0; height: 32px; min-height: 32px; max-height: 120px; padding: 6px 4px 6px 12px; resize: none; line-height: 20px; outline: 0; color: rgb(var(--mv-ink)); background: none;
@@ -131,6 +127,5 @@ button.mark:hover { transform: translateY(-1px) scale(1.06); }
   .mark { min-width: 32px; height: 32px; border-radius: 16px 16px 16px 4px; }
   .mark > b { width: 28px; height: 28px; font-size: 12px; }
   .all { min-width: 44px; height: 44px; margin-block: -2px; }
-  .people > button { height: 44px; }
   .cut { width: 36px; height: 36px; margin-block: -9px; }
 }

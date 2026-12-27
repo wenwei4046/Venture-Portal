@@ -2,13 +2,13 @@
 
 import { useEffect, useSyncExternalStore } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { NO_TALKS, talkCountsFromRow, talkFromRow, type TalkCount, type TalkCounts, type TalkDoc, type TalkNews } from '@/lib/marketing/talk'
+import { talkCountsFromRow, talkFromRow, type TalkCount, type TalkCounts, type TalkDoc } from '@/lib/marketing/talk'
 import { VIEW_AS_PERSON_MARK } from '@/lib/view-as'
 import { createClient } from '@/lib/supabase/client'
 
 // What comments are read from (Marketing View v2, 2026-12-27 — note 07): the browser, on the person's own session, as the bell's
 // list and the chat are — never a Server Action, nor a page's own read. One store for how many are open on each page: every
-// row of every list, and the working buddies, look into it.
+// row of every list looks into it.
 
 const db = () => createClient() as unknown as SupabaseClient
 
@@ -28,7 +28,7 @@ export const onlyLooking = () => typeof document !== 'undefined' && document.coo
 // ── How many are open on each page ──
 
 const STALE = 20_000
-let counts: TalkCounts = NO_TALKS
+let counts: TalkCounts = new Map()
 let readAt = 0
 let going: Promise<void> | null = null
 const ears = new Set<() => void>()
@@ -53,13 +53,13 @@ export function askCounts(now = false): Promise<void> {
 /** A page's conversations as they were just read or changed: its row says so at once. */
 export function countsOf(doc: TalkDoc) {
   const open = doc.threads.filter(t => !t.doneAt)
-  const was = counts.of.get(doc.id)
+  const was = counts.get(doc.id)
   const now = open.length ? { n: open.length, fresh: open.some(t => t.fresh), one: open.length === 1 ? open[0].id : null } : undefined
   if (was?.n === now?.n && was?.fresh === now?.fresh && was?.one === now?.one) return
-  const of = new Map(counts.of)
-  if (now) of.set(doc.id, now)
-  else of.delete(doc.id)
-  tell({ ...counts, of })
+  const next = new Map(counts)
+  if (now) next.set(doc.id, now)
+  else next.delete(doc.id)
+  tell(next)
 }
 
 const back = () => { if (document.visibilityState === 'visible') void askCounts() }
@@ -71,21 +71,12 @@ function listen(f: () => void) {
     if (!ears.size) document.removeEventListener('visibilitychange', back)
   }
 }
-export function useTalkCounts(): TalkCounts {
-  const now = useSyncExternalStore(listen, () => counts, () => NO_TALKS)
-  useEffect(() => { void askCounts() }, [])
-  return now
-}
 /** One page's: a row is drawn again only when it has some. */
 export function useTalkCount(id: string): TalkCount | undefined {
-  const now = useSyncExternalStore(listen, () => counts.of.get(id), () => undefined)
+  const now = useSyncExternalStore(listen, () => counts.get(id), () => undefined)
   useEffect(() => { void askCounts() }, [])
   return now
 }
-/** The newest comment nobody has read for this login yet: what the working buddies come with. `openTalk`, or its address
- * (`talkHref(code, thread)`), opens it, and opened it is read: a `readNow` with the press would keep that from the database. */
-export const useTalkNews = (): TalkNews | null => useTalkCounts().news
-
 // ── Read, on the person's own move ──
 
 const GRACE = 10_000
@@ -95,7 +86,6 @@ const readNowAt = new Map<string, { at: number; say: string }>()
 export function readNow(read: readonly { thread: string; say: string }[]) {
   const at = Date.now()
   read.forEach(r => readNowAt.set(r.thread, { at, say: r.say }))
-  if (counts.news && read.some(r => r.thread === counts.news?.thread)) tell({ ...counts, news: null, unread: Math.max(0, counts.unread - 1) })
 }
 export const justRead = (thread: string, say: string) => {
   const r = readNowAt.get(thread)
@@ -115,7 +105,7 @@ export const openTalk = (code: string, thread: string | null) => [...hosts].some
 
 /** For tests: as a browser that just came. */
 export function forgetTalks() {
-  counts = NO_TALKS
+  counts = new Map()
   readAt = 0
   readNowAt.clear()
 }

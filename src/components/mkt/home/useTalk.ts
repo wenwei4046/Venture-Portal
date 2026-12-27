@@ -5,6 +5,7 @@ import { flash } from '@/components/hrv/toast'
 import { readMktChat, sendMktChat } from '@/lib/marketing/actions'
 import { CHAT_POLL_MS, LOBBY, threadAgain, tidyMessage, type ChatList, type ChatMessage, type ChatThread } from '@/lib/marketing/chat'
 import { readChatListNow, readChatThread } from '@/lib/marketing/chat-read'
+import { countAgain } from '../shell/useMktShell'
 
 // The team chat's state (⑦-3; Marketing View v2, note 03): the team's thread and one's direct messages, read again now and
 // then while the page is looked at. A thread is marked read only on the person's own move — opened, pressed, written in —
@@ -35,9 +36,13 @@ export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }:
     const last = t?.messages.at(-1)
     if (!last || !me || !canSpeak) return
     setList(l => w === LOBBY ? { ...l, lobby: { ...l.lobby, unread: false } } : { ...l, dms: l.dms.map(d => (d.staff === w ? { ...d, unread: false } : d)) })
-    if (last.id <= (marked.current[w] ?? 0)) return
+    const was = marked.current[w] ?? 0
+    if (last.id <= was) return
     marked.current[w] = last.id
-    if (last.from !== me) void readMktChat(w, last.id).catch(() => undefined)
+    if (last.from === me) return
+    // One's name in it was read with it: the bell has one line less.
+    const called = !!t?.messages.some(m => m.id > was && m.names?.includes(me))
+    void readMktChat(w, last.id).then(r => { if (r.ok && called) countAgain() }, () => undefined)
   }, [me, canSpeak])
   const load = useCallback(async (w: string, opened = false) => {
     const t = await readChatThread(w)
@@ -74,15 +79,15 @@ export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }:
   }, [])
   const typed = drafts[to] ?? ''
   const type = useCallback((text: string) => setDrafts(d => ({ ...d, [to]: text })), [to])
-  /** What is typed in the chat that is open. Refused, it is back in that chat's box, whichever is open by then — unless
-   * something else was typed there meanwhile. */
-  const send = useCallback(async () => {
+  /** What is typed in the chat that is open, and whom it names. Refused, it is back in that chat's box, whichever is open by
+   * then — unless something else was typed there meanwhile. */
+  const send = useCallback(async (names: string[] = []) => {
     const body = tidyMessage(typed)
     if (!body || !canSpeak) return
     const one = { key: ++keys.current, to, body }
     type('')
     setSending(l => [...l, one])
-    const r = await sendMktChat(to, body).catch(() => ({ ok: false as const, reason: 'Your message could not be sent. Please try again.' }))
+    const r = await sendMktChat(to, body, names).catch(() => ({ ok: false as const, reason: 'Your message could not be sent. Please try again.' }))
     if (r.ok) add(r.message, to)
     else {
       flash(r.reason)

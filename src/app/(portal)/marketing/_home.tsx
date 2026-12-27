@@ -13,7 +13,7 @@ import { startRead } from '@/lib/start-read'
 // asks nobody; the team's newest messages with it.
 
 /** `visit`: a colleague's — nobody of Marketing's, or somebody without a login, is not to be found; `chat`: one's chat with
- * them opened (`?chat=`). */
+ * them opened (`?chat=`), or the team's. */
 export async function homePage(user: User, visit: string | null, chat: string | null) {
   const talk = startRead(readLobbyTalk())
   const list = startRead(readChatList())

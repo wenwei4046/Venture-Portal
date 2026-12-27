@@ -13,6 +13,8 @@
 #bd[data-place='away'] > :is(.bd-hit, .bd-dish, .bd-say) { pointer-events: none; }
 .bd-hit { position: absolute; left: 0; bottom: 0; padding: 0; border: 0; background: none; border-radius: 46%; pointer-events: auto; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .bd-hit:active { cursor: grabbing; }
+/* A colleague's: a press on it is a press on its button. */
+.bd-hit.bd-guest, .bd-hit.bd-guest:active { cursor: pointer; }
 .bd-hit:focus-visible, .bd-dish:focus-visible, .bd-tab:focus-visible, .bd-ask button:focus-visible, .bd-skin :is(button, input):focus-visible { outline: 2.5px solid rgb(var(--bd-link)); outline-offset: 2px; }
 .bd-say {
   position: absolute; left: 0; bottom: 0; box-sizing: border-box; max-width: min(250px, calc(100vw - 28px)); padding: 7px 13px 8px; border-radius: 17px; background: var(--bd-thumb);
@@ -31,7 +33,7 @@ body.has-bd [data-mkt-own]::after { content: ""; display: block; height: 128px; 
 /* Asking, counting, and a quiet page for closed eyes. */
 .bd-ask { display: flex; justify-content: center; gap: 6px; margin: 7px 0 2px; }
 #bd .bd-ask button { min-width: 58px; min-height: 30px; padding: 4px 13px; border: 0; border-radius: 999px; background: rgb(var(--bd-soft) / .16); font-size: 13px; font-weight: 650; cursor: pointer; pointer-events: auto; }
-#bd .bd-ask button:is(:first-child:not(:only-child), [data-care="mail"]) { background: rgb(var(--bd-on)); color: rgb(var(--bd-white)); }
+#bd .bd-ask button:is(:first-child:not(:only-child), [data-care="call"]) { background: rgb(var(--bd-on)); color: rgb(var(--bd-white)); }
 .bd-ask button:active { transform: scale(.95); }
 .bd-say.count { text-align: center; padding: 9px 18px 10px; }
 .bd-say.count b { display: block; min-width: 74px; font-size: 26px; line-height: 1.15; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }

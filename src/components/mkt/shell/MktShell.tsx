@@ -43,7 +43,7 @@ import MktNotices from './MktNotices'
 import { groundStyle, MKT_GROUND, MktBare, MktCard } from './MktPage'
 import MktSettings, { type SettingsTab } from './MktSettings'
 import MktViewName from './MktViewName'
-import { useMktShell } from './useMktShell'
+import { countAgain, useMktShell } from './useMktShell'
 import s from './shell.module.css'
 
 // Marketing's shell (Marketing View v2, 2026-12-26 — docs/design_handoff_marketing_view_v2, note 01): the white menu, and
@@ -103,7 +103,7 @@ export default function MktShell({
   const pathname = usePathname() ?? ''
   const search = useSearchParams()
   const query = search?.toString() ?? ''
-  const { data: shell, reload } = useMktShell(pathname)
+  const shell = useMktShell(pathname)
   const [folded, setFolded] = useState(initialCollapsed)
   const [kept, setLook] = useState(initialLook)
   const look = useMemo(() => (phone ? phoneLook(kept) : kept), [phone, kept])
@@ -184,6 +184,7 @@ export default function MktShell({
     setLook(next)
   }
   const close = useCallback(() => setPanel('none'), [])
+  const toBell = useCallback(() => setPanel('bell'), [])
   const toBuddies = useCallback((at: Extract<SettingsTab, { on: 'buddy' }>['at']) => setSettings({ on: 'buddy', at }), [])
 
   // ── The Marketing app: its tabs, and the way back ──
@@ -314,7 +315,7 @@ export default function MktShell({
                 onClose={close}
               />
             ) : null}
-            {panel === 'bell' ? <MktNotices memos={memo.fresh} onMemo={memo.open} onRead={reload} onClose={close} /> : null}
+            {panel === 'bell' ? <MktNotices memos={memo.fresh} onMemo={memo.open} onRead={countAgain} onClose={close} /> : null}
             {settings ? <MktSettings tab={settings} onTab={setSettings} buddies={mayBuddies} look={look} sizes={phone ? PHONE_SIZES : undefined} onLook={pickLook} onClose={() => setSettings(null)} /> : null}
             {make.length ? <NewCampaign who={user.id} /> : null}
             {make.length ? <NewMinutes /> : null}
@@ -326,7 +327,7 @@ export default function MktShell({
             <RequestEmailDialog open={win === 'email'} onClose={() => setWin(null)} />
             <SignOutDialog open={win === 'signout'} onClose={() => setWin(null)} view="the Marketing view" />
             {/* On a phone they come out on My Space alone. */}
-            {mayBuddies && (own || framed) && !BUILDER.test(pathname) && (!phone || space) ? <BuddyHost viewer={user.id} beat={beat} onSettings={toBuddies} page={{ indoors, space }} /> : null}
+            {mayBuddies && (own || framed) && !BUILDER.test(pathname) && (!phone || space) ? <BuddyHost viewer={user.id} beat={beat} onSettings={toBuddies} onBell={toBell} page={{ indoors, space }} /> : null}
             <Said />
             <Suspense fallback={null}>
               <RouteFreshener />

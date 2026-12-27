@@ -19,7 +19,7 @@ vi.mock('../fonts', () => ({
 }))
 const shell = vi.hoisted(() => ({ data: null as unknown, notices: [] as unknown[], reload: vi.fn() }))
 vi.mock('./useMktShell', () => ({
-  useMktShell: () => ({ data: shell.data, reload: shell.reload }), readMktNotices: async () => shell.notices, readQuoteStates: async () => ({ q1: { status: 'accepted', tasks: 3 } }),
+  useMktShell: () => shell.data, countAgain: () => shell.reload(), readMktNotices: async () => shell.notices, readQuoteStates: async () => ({ q1: { status: 'accepted', tasks: 3 } }),
 }))
 const push = vi.hoisted(() => ({ readNotices: vi.fn(async () => ({ ok: true })) }))
 vi.mock('@/lib/push/actions', () => push)
@@ -62,6 +62,7 @@ vi.mock('../campaign/NewCampaign', async () => {
 
 import { closeNewCampaign } from '../campaign/open-new'
 import { useFrame } from '../frame/Bar'
+import { hostChat } from '../home/open-chat'
 import { hostTalk } from '../talk/store'
 import MktShell from './MktShell'
 import { flash, resetToast } from '@/components/hrv/toast'
@@ -271,6 +272,31 @@ describe('the bar', () => {
       expect([talk.writeMktTalk.mock.calls, push.readNotices.mock.calls]).toEqual([[[{ do: 'read', says: ['said-c2', 'said-c0'] }]], [[['n1']]]])
       await waitFor(() => expect(bell.queryByRole('button', { name: 'Mark all read' })).toBeNull())
     })
+  })
+
+  // 2026-12-27 — one's name in the team's chat (the user's 14): it stands with the comments, and leads to the chat.
+  it('one’s name in the team’s chat: who and their words, one line however often; on the Home it opens there', async () => {
+    const named = (id: string, body: string) => ({ id, title: 'SITI named you in the team chat', body, ref: 'chat', at: '2026-12-25T09:00:00Z', read: false, type: 'chat', refKind: 'mkt_project' })
+    shell.notices = [NOTICES[0], named('h2', '@Josiah lunch?'), named('h1', '@Josiah 看一下')]
+    draw()
+    const open = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Notifications, 2 new' }))
+      const bell = within(screen.getByRole('dialog', { name: 'Notifications' }))
+      await bell.findByRole('link', { name: /Mei submitted/ })
+      return bell
+    }
+    let bell = await open()
+    expect(bell.getAllByRole('link').map(a => a.querySelector('span > b')?.textContent)).toEqual(['Siti named you in the team chat', 'Mei submitted Edit v1 for your approval'])
+    let line = bell.getByRole('link', { name: /Siti named you/ })
+    expect([line.getAttribute('href'), line.querySelector('small')?.textContent]).toEqual(['/marketing?chat=team', '@Josiah lunch?'])
+    expect(fireEvent.click(line)).toBe(true)
+    expect(push.readNotices.mock.calls).toEqual([[['h2', 'h1']]])
+    const here = vi.fn()
+    const off = hostChat(here)
+    bell = await open()
+    line = bell.getByRole('link', { name: /Siti named you/ })
+    expect([fireEvent.click(line), here.mock.calls]).toEqual([false, [['lobby']]])
+    off()
   })
 
   it('Mark all read reads the ones shown and counts again', async () => {

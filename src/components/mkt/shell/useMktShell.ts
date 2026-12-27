@@ -10,7 +10,7 @@ import { mktNoticesFromRow, mktShellFromRow, type MktNotice, type MktShellData }
  * shell mounts, after each page it opens, and when the window comes back into view. Never a Server Action fired by a
  * navigation (speed.md). Null until the first answer — the rows draw without their counts meanwhile.
  */
-export function useMktShell(pathname: string): { data: MktShellData | null; reload: () => void } {
+export function useMktShell(pathname: string): MktShellData | null {
   const [data, setData] = useState<MktShellData | null>(null)
   const read = useCallback(async () => {
     try {
@@ -37,8 +37,10 @@ export function useMktShell(pathname: string): { data: MktShellData | null; relo
       window.removeEventListener('mkt:shell-reload', again)
     }
   }, [read])
-  return { data, reload: () => void read() }
+  return data
 }
+/** Something the shell counts was read or changed: the menu, the bell and the buddies ask again. */
+export const countAgain = () => window.dispatchEvent(new Event('mkt:shell-reload'))
 
 export interface QuoteState { status: string; tasks: number | null }
 

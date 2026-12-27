@@ -8,8 +8,8 @@ import { officeToday } from '@/lib/office-time'
 import { birthdayOn, type BuddyData } from '@/lib/marketing/buddy/data'
 import type { BuddyEngine, Host, MenuItem } from '@/lib/marketing/buddy/engine'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
-import BuddyNews, { type Letter } from './BuddyNews'
 import { keepCorner, type Corner } from './corner'
+import { useNews } from './news'
 import { ateSnack, buddies, buddiesStand, buddyFailed, readBuddies, useBuddies } from './store'
 import './buddy.css'
 
@@ -17,7 +17,7 @@ import './buddy.css'
 // ones (lib/marketing/buddy/engine.ts, fetched only here), and tells them when something changed — a read by the browser on
 // the person's own session after each page, each write that came back, and when the window is looked at again. They react
 // only to what the person has just done: a teammate's work that arrives while nobody presses anything fills the plate,
-// and nobody says a word about it. One of them brings the newest comment nobody has read (BuddyNews.tsx).
+// and nobody says a word about it. Whoever wrote to the person sends their own buddy over to say so (news.ts).
 
 const JUST_NOW = 15_000
 interface Menu { items: MenuItem[]; x: number; y: number; pick: (v: string) => void }
@@ -30,11 +30,13 @@ export interface BuddyHostProps {
   beat: unknown
   /** Opens their settings, where the view keeps its own. */
   onSettings: (at: 'who' | BuddyKind) => void
+  /** Opens the bell: what somebody wrote stands in several places. */
+  onBell: () => void
   /** Where one is (27 Dec 2026): in their house while it is open, not in the corner; on a phone out on My Space alone. */
   page: { indoors: boolean; space: boolean }
 }
 
-export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostProps) {
+export default function BuddyHost({ viewer, beat, onSettings, onBell, page }: BuddyHostProps) {
   const data = useBuddies()
   const engine = useRef<BuddyEngine | null>(null)
   const pressed = useRef(0)
@@ -46,7 +48,7 @@ export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostP
   const ask = useRef(onSettings)
   ask.current = onSettings
   const corner = useRef<Corner | null>(null)
-  const letter = useRef<Letter | null>(null)
+  const news = useNews({ beat, onBell, changed: () => engine.current?.news() })
   const where = useRef(page)
   where.current = page
   const { indoors } = page
@@ -90,10 +92,11 @@ export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostP
       settings: at => ask.current(at),
       busy: () => !!document.querySelector('[role="dialog"][aria-modal="true"]:not([aria-hidden="true"])'),
       here: some => document.body.classList.toggle('has-bd', some),
-      room: e => corner.current?.mayTalk(e) ?? true,
+      room: (e, more) => corner.current?.mayTalk(e, more) ?? true,
       unseen: () => corner.current?.hidden() ?? false,
-      mail: () => letter.current?.id ?? '',
-      openMail: () => letter.current?.open(),
+      calls: news.calls,
+      openCall: news.open,
+      ask: news.ask,
     }
     buddiesStand(k => void engine.current?.call(k))
     void (async () => {
@@ -124,7 +127,7 @@ export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostP
       buddiesStand(null)
       document.body.classList.remove('has-bd')
     }
-  }, [viewer, out])
+  }, [viewer, out, news])
 
   // Their choice changed, or they went into their house or came out: whoever should be here comes, the others leave.
   const set = data?.set
@@ -155,10 +158,8 @@ export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostP
     }
   }, [read])
 
-  const onNews = useCallback((n: Letter | null) => { letter.current = n; engine.current?.mail() }, [])
   return (
     <>
-      <BuddyNews beat={beat} onNews={onNews} />
       {menu ? <BuddyMenu {...menu} onClose={() => setMenu(null)} /> : null}
       {toast ? createPortal(
         <div className="bd-skin bd-toast" role="status">

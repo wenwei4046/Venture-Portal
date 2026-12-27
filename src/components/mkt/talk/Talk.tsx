@@ -30,7 +30,7 @@ interface Sending { page: string; thread: string; spot: TalkSpot; say: TalkSay }
 /** A page's conversations with what is still on its way. */
 function withSending(read: TalkDoc | null, sending: readonly Sending[]): TalkDoc | null {
   if (!sending.length) return read
-  const doc: TalkDoc = read ?? { kind: 'task', id: '', code: sending[0].page, name: '', user: '', me: null, people: [], threads: [] }
+  const doc: TalkDoc = read ?? { kind: 'task', id: '', code: sending[0].page, name: '', user: '', me: null, manage: false, cut: {}, people: [], threads: [] }
   let threads = doc.threads
   for (const s of sending) {
     const was = threads.find(t => t.id === s.thread)
@@ -295,7 +295,7 @@ export default function Talk({ page = null, first = null, start = null, children
     setAsked(null)
     if ('list' in asked) setOpen({ list: true })
     else if (read.threads.some(t => t.id === asked.id)) setOpen({ id: asked.id })
-    else say('That comment is not there any more')
+    else say(read.cut[asked.id] ? `Deleted by ${read.cut[asked.id]}` : 'That comment is not there any more')
   }, [asked, read, say])
   useEffect(() => (page ? hostTalk((code, thread) => {
     const { doc: d } = now.current

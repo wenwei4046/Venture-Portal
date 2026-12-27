@@ -29,7 +29,7 @@ const said = (n: number, from: string, body: string, data: unknown = null): Chat
 
 function Chat({ list = chatListFromRow(sampleChats()), more = [], canSpeak = true, openWith = null, seen }: { list?: ChatList; more?: ChatMessage[]; canSpeak?: boolean; openWith?: string | null; seen?: boolean }) {
   const talk = useTalk({ list, talk: { ...chatThreadFromRow(sampleTalk())!, messages: [...chatThreadFromRow(sampleTalk())!.messages, ...more] }, canSpeak, openWith, seen })
-  return <TeamChat talk={talk} who={{ people, nameOf: (kind, who) => (who === id('Rachel') ? `my ${kind}` : kind), own: 'rabbit' }} phone={false} {...heard} />
+  return <TeamChat talk={talk} who={{ first: 'RACHEL', people, nameOf: (kind, who) => (who === id('Rachel') ? `my ${kind}` : kind), own: 'rabbit' }} phone={false} {...heard} />
 }
 const draw = (p: Parameters<typeof Chat>[0] = {}) => render(<DropHost><Chat {...p} /></DropHost>)
 const box = () => screen.getByRole('textbox') as HTMLInputElement
@@ -70,7 +70,7 @@ describe('what one says', () => {
     type('  Lunch   at one? ')
     expect([box().value, lines().at(-1), heard.onSay.mock.calls]).toEqual(['', 'Lunch at one?', [['Lunch   at one?']]])
     await later()
-    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith('lobby', 'Lunch at one?')
+    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith('lobby', 'Lunch at one?', [])
     expect(lines().filter(l => l === 'Lunch at one?')).toHaveLength(1)
   })
   it('refused, it is said why and back in the box — not over what one typed meanwhile', async () => {
@@ -127,7 +127,7 @@ describe('direct messages, by its title', () => {
     type('Yes')
     expect(heard.onSay).not.toHaveBeenCalled()
     await later()
-    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith(id('Mei'), 'Yes')
+    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith(id('Mei'), 'Yes', [])
   })
   /** Another chat, from the title. */
   const go = async (name: RegExp) => { fireEvent.click(screen.getByRole('button', { name: /^(Mei|Team chat)/ })); fireEvent.click(screen.getByRole('option', { name })); await later() }

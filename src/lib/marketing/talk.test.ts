@@ -176,10 +176,9 @@ describe('as the database answers', () => {
     expect([talkFromRow(null), talkFromRow({}), talkFromRow({ doc: {} })]).toEqual([null, null, null])
   })
   it('how many are open on each page', () => {
-    const c = talkCountsFromRow({ rows: [{ doc: 'a', n: 2, fresh: true, one: null }, { doc: 'b', n: 1, fresh: false, one: 't' }, { doc: 'c', n: 0 }], unread: 1, news: { thread: 't', say: 'm', code: 'TSK-1', page: 'CNY', name: 'Artwork', who: 'SITI', words: 'OK?', at: 'x' } })
-    expect([...c.of]).toEqual([['a', { n: 2, fresh: true, one: null }], ['b', { n: 1, fresh: false, one: 't' }]])
-    expect([c.unread, c.news?.who, c.news?.say]).toEqual([1, 'Siti', 'm'])
-    expect(talkCountsFromRow(null)).toEqual({ of: new Map(), unread: 0, news: null })
+    const c = talkCountsFromRow({ rows: [{ doc: 'a', n: 2, fresh: true, one: null }, { doc: 'b', n: 1, fresh: false, one: 't' }, { doc: 'c', n: 0 }] })
+    expect([...c]).toEqual([['a', { n: 2, fresh: true, one: null }], ['b', { n: 1, fresh: false, one: 't' }]])
+    expect(talkCountsFromRow(null).size).toBe(0)
   })
   // As mkt_talk_say writes it: a page read again knows the words it sent.
   it('what was typed is kept without what no line needs, and counted by its letters', () => {

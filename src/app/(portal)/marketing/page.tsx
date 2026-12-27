@@ -4,6 +4,7 @@ import type { User } from '@/types'
 import { requirePage, requirePermission } from '@/lib/auth'
 import { MKT_SPACE_COOKIE } from '@/lib/marketing-view'
 import { readWindow } from '@/lib/marketing/calendar'
+import { LOBBY } from '@/lib/marketing/chat'
 import { minutesPicks } from '@/lib/marketing/minutes-list'
 import { readBoard, readCampaigns, readLobby, readMinutesList, readSpaceWork } from '@/lib/marketing/server'
 import { calledName, personHue } from '@/lib/marketing/shell'
@@ -79,14 +80,14 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
 /** My Space — Marketing's first page (Marketing View v2, 2026-12-27 — notes 02 and 03): what one person has a part in, by
  * status or by week, `?who=<staff>` a manager's look at somebody else's, `?month=YYYY-MM` a month further than the eight
  * ahead; and its Home, `?home=1`: `?home=park` the park with everybody (where it opens off Marketing's roster: one's own is
- * `?home=mine` then), `?visit=<staff>` a colleague's, `?chat=<staff>` one's chat with them. */
+ * `?home=mine` then), `?visit=<staff>` a colleague's, `?chat=<staff>` one's chat with them, `?chat=team` the team's. */
 export default async function MarketingMySpacePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requirePage('/marketing')
   // Its tab, My Space, asks no key of its own (every view's Overview): the page asks Marketing.
   const user = await requirePermission('marketing')
   const sp = await searchParams
   const visit = staffOf(sp.visit)
-  const chat = staffOf(sp.chat)
+  const chat = sp.chat === 'team' ? LOBBY : staffOf(sp.chat)
   if (visit || chat || sp.home === '1' || sp.home === 'park' || sp.home === 'mine') return homePage(user, visit, chat)
   return lanesPage(user, staffOf(sp.who), monthOf(sp.month))
 }

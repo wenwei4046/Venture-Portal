@@ -13,7 +13,11 @@ const flash = vi.hoisted(() => vi.fn())
 vi.mock('@/components/hrv/toast', () => ({ flash }))
 const router = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
-const eng = vi.hoisted(() => ({ host: null as unknown, api: { start: vi.fn(async () => undefined), standing: vi.fn(() => null), hush: vi.fn(), look: vi.fn(), saw: vi.fn(), serve: vi.fn(), mail: vi.fn(), toggle: vi.fn(), call: vi.fn(), destroy: vi.fn(), failed: vi.fn(() => false) } }))
+const talk = vi.hoisted(() => ({ writeMktTalk: vi.fn() }))
+vi.mock('@/lib/marketing/talk-actions', () => talk)
+const push = vi.hoisted(() => ({ readNotices: vi.fn() }))
+vi.mock('@/lib/push/actions', () => push)
+const eng = vi.hoisted(() => ({ host: null as unknown, api: { start: vi.fn(async () => undefined), standing: vi.fn(() => null), hush: vi.fn(), look: vi.fn(), saw: vi.fn(), serve: vi.fn(), news: vi.fn(), toggle: vi.fn(), call: vi.fn(), destroy: vi.fn(), failed: vi.fn(() => false) } }))
 vi.mock('@/lib/marketing/buddy/engine', () => ({ createBuddy: (h: unknown) => { eng.host = h; return eng.api } }))
 
 const idle = vi.hoisted(() => ({ then: null as null | (() => void), off: vi.fn() }))
@@ -22,6 +26,7 @@ vi.mock('@/lib/idle', () => ({ whenIdle: (then: () => void) => { idle.then = the
 import BuddyHostAs, { mine, type BuddyHostProps } from './BuddyHost'
 import BuddyPage from './BuddyPage'
 import { buddyFromRow } from '@/lib/marketing/buddy/data'
+import { hostChat } from '../home/open-chat'
 import { forgetTalks, hostTalk } from '../talk/store'
 import { resetBuddies } from './store'
 
@@ -29,8 +34,9 @@ const stage = (p: string, o: Record<string, unknown> = {}) => ({ p, i: 0, title:
 const row = (o: Record<string, unknown> = {}) => ({ set: { on: true, who: ['tiger'], names: {} }, fed: [], first: 'MEI', tasks: [stage('a')], ...o })
 const host = () => eng.host as Host
 const onSettings = vi.fn()
+const onBell = vi.fn()
 /** On a page of the view, unless said otherwise. */
-const BuddyHost = ({ page = { indoors: false, space: true }, ...p }: Omit<BuddyHostProps, 'onSettings' | 'page'> & Partial<Pick<BuddyHostProps, 'page'>>) => <BuddyHostAs {...p} page={page} onSettings={onSettings} />
+const BuddyHost = ({ page = { indoors: false, space: true }, ...p }: Omit<BuddyHostProps, 'onSettings' | 'onBell' | 'page'> & Partial<Pick<BuddyHostProps, 'page'>>) => <BuddyHostAs {...p} page={page} onSettings={onSettings} onBell={onBell} />
 const started = () => waitFor(() => expect(eng.api.start).toHaveBeenCalledWith('v1'))
 
 beforeEach(() => {
@@ -41,6 +47,8 @@ beforeEach(() => {
   forgetTalks()
   db.rpc.mockResolvedValue({ data: row(), error: null })
   actions.saveMktBuddy.mockImplementation(async (p: { set?: unknown }) => ({ ok: true, buddy: { set: p.set, fed: [] } }))
+  talk.writeMktTalk.mockResolvedValue({ ok: true, talk: null })
+  push.readNotices.mockResolvedValue({ ok: true })
 })
 afterEach(() => { vi.useRealTimers() })
 
@@ -152,41 +160,107 @@ describe('in their house', () => {
   })
 })
 
-describe('the newest comment nobody has read (notes 04 and 07)', () => {
+// 2026-12-27 — whoever writes to somebody sends their own buddy over (the user's 14): what the host hands the engine.
+describe('who wrote, and was not read yet', () => {
   const page = { indoors: false, space: false }
   const THREAD = '00000000-0000-4000-8000-0000000000a1'
-  const comments = (news: unknown) => db.rpc.mockImplementation(async (name: string) => ({ data: name === 'mkt_talk_counts' ? { rows: [], unread: news ? 1 : 0, news } : row(), error: null }))
-  const NEWS = { thread: THREAD, say: 'say-1', kind: 'task', code: 'TSK-CAR-2612-014', page: 'CNY reels', name: 'Draft video', who: 'Mei', words: 'The logo comes in late.', at: '2026-12-24T07:40:00Z' }
-  const asked = () => db.rpc.mock.calls.filter(c => c[0] === 'mkt_talk_counts').length
-  it('is theirs to bring, and leads to its conversation: its page, or right here when that is open', async () => {
-    comments(NEWS)
-    render(<BuddyHost viewer="v1" beat={1} page={page} />)
-    await started()
-    await waitFor(() => expect(host().mail?.()).toBe('say-1'))
-    host().openMail?.()
-    expect(router.push).toHaveBeenCalledExactlyOnceWith(`/marketing/projects/TSK-CAR-2612-014#talk-${THREAD}`)
-    // Opened is read, there: bringing it marks nothing, or the database would never hear that it was.
-    expect(host().mail?.()).toBe('say-1')
-    const opened = vi.fn(() => true)
-    const away = hostTalk(opened)
-    host().openMail?.()
-    expect([opened.mock.calls, router.push.mock.calls.length]).toEqual([[['TSK-CAR-2612-014', THREAD]], 1])
-    away()
+  const line = (id: string, o: Record<string, unknown> = {}) => ({
+    id, ids: [id], title: 'MEI commented on Draft video', body: 'The logo comes in late.', ref: 'TSK-CAR-2612-014', refKind: 'mkt_project', at: '2026-12-24T07:40:00Z', read: false, first: 'MEI',
+    buddy: { on: true, who: ['snake'], names: {} }, ...o, data: { type: 'comment', thread: THREAD, say: `say-${id}`, name: 'CNY reels', by: 'mei', who: 'MEI', ...(o.data as object) },
   })
-  it('told when another one comes and when the last one was read; asked with a page, not with every one of them', async () => {
-    comments(NEWS)
-    const { rerender } = render(<BuddyHost viewer="v1" beat={1} page={page} />)
+  const CHAT = line('c', { title: 'MEI named you in the team chat', body: 'Lunch?', ref: 'chat', data: { type: 'chat', thread: undefined, say: 7 } })
+  const wrote = (...rows: unknown[]) => db.rpc.mockImplementation(async (name: string) => ({ data: name === 'mkt_buddy_calls' ? rows : row(), error: null }))
+  const asked = () => db.rpc.mock.calls.filter(c => c[0] === 'mkt_buddy_calls').length
+  const calls = (told: string[] = []) => (host().calls?.(new Set(told)) ?? []).map(c => [c.kind, c.from, c.words])
+  const stand = async () => {
+    const drawn = render(<BuddyHost viewer="v1" beat={1} page={page} />)
     await started()
-    await waitFor(() => expect(host().mail?.()).toBe('say-1'))
+    return drawn
+  }
+  const count = vi.fn()
+  beforeEach(() => window.addEventListener('mkt:shell-reload', count))
+  afterEach(() => window.removeEventListener('mkt:shell-reload', count))
+
+  it('is theirs to say: who, on what, the first words — but for what this device was told', async () => {
+    wrote(line('n1'))
+    await stand()
+    await waitFor(() => expect(calls()).toEqual([['snake', 'Mei · Draft video', 'The logo comes in late.']]))
+    expect(calls(['n1'])).toEqual([])
+    // What stood there as the page came is in the bell's count already.
+    expect(count).not.toHaveBeenCalled()
+  })
+  it('opened, it is read — here, in the bell, everywhere — and leads to its conversation; its page on the screen, it opens there', async () => {
+    wrote(line('n1'))
+    await stand()
+    await waitFor(() => expect(calls()).toHaveLength(1))
+    const [call] = host().calls?.(new Set()) ?? []
+    act(() => host().openCall?.(call))
+    expect([talk.writeMktTalk.mock.calls, router.push.mock.calls]).toEqual([[[{ do: 'read', says: ['say-n1'] }]], [[`/marketing/projects/TSK-CAR-2612-014#talk-${THREAD}`]]])
+    // Gone at once, before anybody was asked again; then the bell counts.
+    expect(calls()).toEqual([])
+    await waitFor(() => expect(count).toHaveBeenCalled())
+    const here = vi.fn(() => true)
+    const off = hostTalk(here)
+    act(() => host().openCall?.(call))
+    expect([here.mock.calls, router.push.mock.calls.length]).toEqual([[['TSK-CAR-2612-014', THREAD]], 1])
+    off()
+  })
+  it('one’s name in the team’s chat leads there: the Home on the screen opens it, else its address', async () => {
+    wrote(CHAT)
+    await stand()
+    await waitFor(() => expect(calls()).toEqual([['snake', 'Mei · Team chat', 'Lunch?']]))
+    const [call] = host().calls?.(new Set()) ?? []
+    act(() => host().openCall?.(call))
+    expect([push.readNotices.mock.calls, router.push.mock.calls]).toEqual([[[['c']]], [['/marketing?chat=team']]])
+    const here = vi.fn()
+    const off = hostChat(here)
+    act(() => host().openCall?.(call))
+    expect([here.mock.calls, router.push.mock.calls.length]).toEqual([[['lobby']], 1])
+    off()
+  })
+  it('in several places: the bell has them, and nothing is read by opening it', async () => {
+    wrote(CHAT, line('n1'))
+    await stand()
+    await waitFor(() => expect(calls()).toEqual([['snake', 'Mei · 2 条', 'Lunch?']]))
+    const [call] = host().calls?.(new Set()) ?? []
+    act(() => host().openCall?.(call))
+    expect([onBell.mock.calls.length, router.push.mock.calls.length, talk.writeMktTalk.mock.calls.length, push.readNotices.mock.calls.length]).toEqual([1, 0, 0, 0])
+  })
+  it('asked with a page, not with every one of them; asked for by the engine it is asked at once, and what came since the bell counts too', async () => {
+    wrote(line('n1'))
+    const { rerender } = await stand()
+    await waitFor(() => expect(calls()).toHaveLength(1))
     rerender(<BuddyHost viewer="v1" beat={2} page={page} />)
-    expect(asked()).toBe(1)
-    eng.api.mail.mockClear()
-    comments(null)
-    forgetTalks()
-    rerender(<BuddyHost viewer="v1" beat={3} page={page} />)
-    await waitFor(() => expect(asked()).toBe(2))
-    await waitFor(() => expect(host().mail?.()).toBe(''))
-    expect(eng.api.mail).toHaveBeenCalled()
+    expect([asked(), count.mock.calls.length]).toEqual([1, 0])
+    eng.api.news.mockClear()
+    wrote(line('n2', { data: { say: 'later', by: 'ali' }, first: 'ALI', title: 'ALI replied on Draft video' }), line('n1'))
+    await act(async () => { host().ask?.() })
+    expect([asked(), calls().map(c => c[1]), eng.api.news.mock.calls.length, count.mock.calls.length]).toEqual([2, ['Ali · Draft video', 'Mei · Draft video'], 1, 1])
+    // The same again tells nobody.
+    await act(async () => { host().ask?.() })
+    expect([eng.api.news.mock.calls.length, count.mock.calls.length]).toEqual([1, 1])
+  })
+  it('read elsewhere — the bell, another computer —, the engine hears that it is gone', async () => {
+    wrote(line('n1'))
+    await stand()
+    await waitFor(() => expect(calls()).toHaveLength(1))
+    eng.api.news.mockClear()
+    wrote()
+    await act(async () => { window.dispatchEvent(new Event('mkt:shell-reload')) })
+    expect([calls(), eng.api.news.mock.calls.length]).toEqual([[], 1])
+  })
+  it('a slow answer never takes the place of a later one; one that fails leaves what was known', async () => {
+    const slow: Array<(v: unknown) => void> = []
+    db.rpc.mockImplementation((name: string) => (name === 'mkt_buddy_calls' ? new Promise(r => { slow.push(r) }) : Promise.resolve({ data: row(), error: null })))
+    await stand()
+    act(() => host().ask?.())
+    expect(slow).toHaveLength(2)
+    await act(async () => { slow[1]({ data: [line('n2')], error: null }) })
+    await act(async () => { slow[0]({ data: [line('n1')], error: null }) })
+    expect(host().calls?.(new Set()).map(c => c.ids)).toEqual([['n2']])
+    act(() => host().ask?.())
+    await act(async () => { slow[2]({ data: null, error: { message: 'no' } }) })
+    expect(calls()).toHaveLength(1)
   })
 })
 

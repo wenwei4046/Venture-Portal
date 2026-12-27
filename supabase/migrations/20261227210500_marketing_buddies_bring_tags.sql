@@ -7,8 +7,9 @@
 --        a line of the bell says whose hands it came from (data.by, their People record, and data.who, their name): a comment,
 --        one's name in the team's chat, one's turn, an approval, changes, a sub-task, a nudge — never what the clock says
 --        mkt_buddy_calls()        the caller's own: the thirty newest unread of the last fourteen days, each with whose it is and that
---                                 person's own buddy; work only while it waits — a turn not accepted, an approval not given —, and of
---                                 one piece of work the newest line alone, with the ids of the older ones it stands for
+--                                 person's own buddy. A comment while its conversation is open and its page is there; work while it
+--                                 waits — a turn not accepted, an approval not given —, and of one piece of work the newest line
+--                                 alone, with the ids of the older ones it stands for
 --        mkt_waits_for(staff, ref)  what of a task or a sub-task waits for somebody now (nobody's to call)
 --      The first person of a new quick task is told it is their turn (type `open`), as every later one is.
 --   2. A NAME IN THE TEAM'S CHAT. mkt_chat_send takes `p_more {names: [People records]}`, keeps them with the message (mkt_chat.data)
@@ -31,7 +32,7 @@
 --     mkt_talk_tell          fdb859b6565beb5401f702adef86644d
 --     mkt_talk_whole         afedec71630387ae2776705cbcb06a2f
 --     mkt_talk_cut           c87a3240cc4eaf453e75156d9f3f5d77
---     mkt_talk_counts        8ca4ff64360257db89be9862cf8dc0f2   (its newest unread one was the buddies': they read the bell now)
+--     mkt_talk_counts        8ca4ff64360257db89be9862cf8dc0f2   (its unread ones were the buddies': they read the bell now)
 --     mkt_lib_unfiled        aeece775ba298c312eab72beedc22959
 --   written again, from the copy production runs:
 --     mkt_chat_send          1862abbbfbab4fb794ed0fed02ee7b9b   (one parameter more; a call without it still answers)
@@ -136,7 +137,8 @@ BEGIN
                      WHERE n.user_id = auth.uid() AND n.kind = 'marketing' AND n.read_at IS NULL AND n.created_at > now() - interval '14 days'
                        AND n.data ->> 'who' IS NOT NULL
                        AND CASE n.data ->> 'type'
-                             WHEN 'comment' THEN true
+                             WHEN 'comment' THEN EXISTS (SELECT 1 FROM public.mkt_threads t WHERE t.id = (n.data ->> 'thread')::uuid AND t.done_at IS NULL
+                                                                                              AND public.mkt_talk_page(t.doc_id, t.sub_id) IS NOT NULL)
                              WHEN 'chat' THEN true
                              WHEN 'open' THEN public.mkt_waits_for(v_me, n.ref_id) = 'todo'
                              WHEN 'changes' THEN public.mkt_waits_for(v_me, n.ref_id) = 'changes'
@@ -289,15 +291,16 @@ SELECT pg_temp.swap_check('public.mkt_talk_tell(uuid,jsonb,boolean)',
   $new$s.at, CASE WHEN p_again THEN now() END,
          CASE WHEN p_again AND s.seq <= (SELECT r.last FROM public.mkt_thread_reads r WHERE r.thread_id = s.thread_id AND r.user_id = u.id) THEN now() END$new$);
 
--- The newest one unread was read for the buddies: they read the bell now.
+-- The newest one unread, and how many, were read for the buddies: they read the bell now.
 SELECT pg_temp.swap_check('public.mkt_talk_counts()',
-  $old$'unread', (SELECT count(*) FROM standing z WHERE z.fresh),
+  $old$FROM standing z GROUP BY z.doc) d), '[]'::jsonb),
+      'unread', (SELECT count(*) FROM standing z WHERE z.fresh),
       'news', (SELECT jsonb_build_object('thread', z.id, 'say', s.id, 'kind', z.kind, 'code', z.code, 'page', z.name, 'name', z.part_name,
                         'who', coalesce(public.mkt_staff_name(s.by_staff), s.by_name), 'words', s.body, 'at', s.at)
                  FROM standing z JOIN public.mkt_thread_says s ON s.thread_id = z.id AND s.seq = z.mine
                 WHERE z.fresh ORDER BY z.mine DESC LIMIT 1)));$old$,
-  $new$'unread', (SELECT count(*) FROM standing z WHERE z.fresh)));$new$);
-COMMENT ON FUNCTION public.mkt_talk_counts() IS 'How many conversations are open on each Marketing page, and how many the caller has not read.';
+  $new$FROM standing z GROUP BY z.doc) d), '[]'::jsonb)));$new$);
+COMMENT ON FUNCTION public.mkt_talk_counts() IS 'How many conversations are open on each Marketing page, and whether the caller has one unread there.';
 
 -- ── 4. The old My Space ─────────────────────────────────────────────────────────────────────────────────────────────
 

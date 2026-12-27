@@ -8,8 +8,8 @@ import type { Standing } from '@/lib/marketing/buddy/engine'
 
 export type Place = 'stand' | 'peek' | 'away'
 export interface Corner {
-  /** Whether they may say something now: `e` what happened (`hi`, `done`, `care-water`, …). */
-  mayTalk: (e: string) => boolean
+  /** Whether they may say something now: `e` what happened (`hi`, `done`, `care-water`, …), with `more` of them there too. */
+  mayTalk: (e: string, more?: number) => boolean
   /** Nobody can see them. */
   hidden: () => boolean
   /** Looked at again at once: another page. */
@@ -17,7 +17,7 @@ export interface Corner {
   stop: () => void
 }
 export interface CornerHost {
-  standing: () => Standing | null
+  standing: (more?: number) => Standing | null
   /** What one was saying is over. */
   hush: () => void
   /** On a phone they come out on My Space alone. */
@@ -181,14 +181,17 @@ export function keepCorner(host: CornerHost): Corner {
   const eye = setInterval(look, EVERY)
 
   return {
-    mayTalk(e) {
+    mayTalk(e, more = 0) {
       if (place === 'away') return false
       if (HANDS.test(e)) return true
       if (Date.now() - wrote < 15_000 || document.querySelector(OPEN)) return false
-      if (place === 'stand') return true
-      const s = host.standing()
+      if (place === 'stand' && !more) return true
+      const s = host.standing(more)
       const [low] = ground()
-      return !SMALL.test(e) && !!s && !hits(s, low + HEADS + 8, low + HEADS + 116)
+      if (!s || SMALL.test(e)) return false
+      // One more of them must not send them all away again (`look`).
+      if (more && hits(s, low + 6, low + HEADS + 4)) return false
+      return (more > 0 && free(s)) || !hits(s, low + HEADS + 8, low + HEADS + 116)
     },
     hidden: () => place === 'away' && Date.now() - since > 600,
     look: () => after(260, 'look', look),

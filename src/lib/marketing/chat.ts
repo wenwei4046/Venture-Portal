@@ -31,6 +31,8 @@ export interface ChatMessage {
   body: string | null
   project: ChatTask | null
   extra?: ChatExtra | null
+  /** Those it names with @ (the team's chat alone), by their People records. */
+  names?: string[]
   at: string
 }
 
@@ -102,7 +104,8 @@ export function chatMessageFromRow(v: unknown): ChatMessage | null {
   const project = taskFromRow(v.project)
   if (!body && !project) return null
   const extra = chatExtraFromRow(v.data)
-  return { id, from: v.from, first: str(v.first), body, project, ...(extra ? { extra } : {}), at: str(v.at) }
+  const names = isObject(v.data) && Array.isArray(v.data.names) ? v.data.names.filter((x): x is string => typeof x === 'string') : []
+  return { id, from: v.from, first: str(v.first), body, project, ...(extra ? { extra } : {}), ...(names.length ? { names } : {}), at: str(v.at) }
 }
 
 export function chatListFromRow(row: unknown): ChatList {

@@ -193,9 +193,10 @@ export interface NoticeWords {
 const SIGN: Readonly<Record<string, [IconName, NoticeTone]>> = {
   overdue: ['late', 'late'], changes: ['back', 'redo'], pic_changes: ['back', 'redo'], review: ['stamp', 'wait'], approve: ['stamp', 'wait'],
   done: ['check', 'done'], pic_approved: ['check', 'done'], accepted: ['bill', 'done'], ads_due: ['ads', 'plain'], plan: ['cal', 'plain'], nudge: ['bell', 'plain'], comment: ['talk', 'plain'],
+  chat: ['talk', 'plain'],
 }
 /** "Mei nudged you: …", "Kelvin Tan (PIC) approved Design", "Carres accepted QT-2612-001": the database's own words. */
-const ACTED = /^([^:"“]+?) ((?:\(PIC\) )?(?:nudged you|submitted|approved|asked for changes|accepted|gave you a sub-?task|sent .+ for your review|delivered|returned your|took back|commented on|replied on)\b.*)$/
+const ACTED = /^([^:"“]+?) ((?:\(PIC\) )?(?:nudged you|submitted|approved|asked for changes|accepted|gave you a sub-?task|sent .+ for your review|delivered|returned your|took back|commented on|replied on|named you in)\b.*)$/
 
 export function noticeWords(n: Pick<MktNotice, 'title' | 'body' | 'type' | 'refKind'>): NoticeWords {
   const title = n.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')
@@ -204,20 +205,20 @@ export function noticeWords(n: Pick<MktNotice, 'title' | 'body' | 'type' | 'refK
   return {
     who: acted ? calledName(acted[1]) : null,
     did: acted ? acted[2] : title,
-    // The Track ID goes: what the notice opens says it. A comment's words are its writer's own.
-    what: n.type === 'comment' ? n.body : n.body.replace(/^[A-Z]{3}(?:-[A-Z0-9]+)+ · /, ''),
+    // The Track ID goes: what the notice opens says it. The words of a comment and of a message are their writer's own.
+    what: n.type === 'comment' || n.type === 'chat' ? n.body : n.body.replace(/^[A-Z]{3}(?:-[A-Z0-9]+)+ · /, ''),
     icon,
     tone,
   }
 }
 
-/** A stage overdue is told again every day, and a conversation goes on: the latest stands for all of them, and reading it
- * reads them all. Comments nobody has read yet come first (note 07), then everything, the latest first. */
+/** A stage overdue is told again every day, a conversation and the team's chat go on: the latest stands for all of them, and
+ * reading it reads them all. Where one was written to and has not read it comes first (note 07), then everything, the latest first. */
 export function foldNotices(list: readonly MktNotice[]): (MktNotice & { ids: string[] })[] {
   const out: (MktNotice & { ids: string[] })[] = []
   const first = new Map<string, MktNotice & { ids: string[] }>()
   for (const n of list) {
-    const key = n.type === 'overdue' ? `${n.ref} ${n.title.replace(/\d+d overdue/, '')}` : n.talk ? `talk ${n.talk.thread}` : n.id
+    const key = n.type === 'overdue' ? `${n.ref} ${n.title.replace(/\d+d overdue/, '')}` : n.talk ? `talk ${n.talk.thread}` : n.type === 'chat' ? 'chat' : n.id
     const kept = first.get(key)
     if (kept) {
       kept.ids.push(n.id)
@@ -228,7 +229,7 @@ export function foldNotices(list: readonly MktNotice[]): (MktNotice & { ids: str
     first.set(key, row)
     out.push(row)
   }
-  const waits = (n: MktNotice) => !!n.talk && !n.read
+  const waits = (n: MktNotice) => (!!n.talk || n.type === 'chat') && !n.read
   return [...out.filter(waits), ...out.filter(n => !waits(n))]
 }
 

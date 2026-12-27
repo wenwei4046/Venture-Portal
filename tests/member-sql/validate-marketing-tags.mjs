@@ -119,6 +119,13 @@ await say(U.mei, null, c1, 'Thank you')
 const bell = (await asked('mkt_notices', U.ali, [30], VIEW)).filter(n => !n.read).map(n => n.id)
 check((await calls(U.ali)).map(c => c.id), bell, 'they bring what stands unread in the bell')
 
+// Closed, it is dealt with: the bell has it, nobody comes; open again, they do.
+const done = on => as(U.siti, VIEW).then(() => one('SELECT public.mkt_talk_done($1, $2)', [c1, on]))
+await done(true)
+check([(await calls(U.ali)).length, (await asked('mkt_notices', U.ali, [30], VIEW)).filter(n => !n.read).length], [0, 1], 'resolved meanwhile: the bell alone')
+await done(false)
+check((await calls(U.ali)).length, 1, 'opened again: they come')
+
 // The shared login has a name and no buddy; one who sent theirs home says so.
 await asSystem()
 await q('DELETE FROM public.app_notifications')
@@ -255,7 +262,7 @@ check((await cut(U.ali, oldSay, false)).threads.map(x => x.id), [old], 'its writ
 await asSystem()
 await q(`UPDATE public.mkt_thread_says SET deleted_at = now() - interval '2 hours', deleted_by = $2 WHERE id = $1`, [mine, U.mei])
 await no(U.mei, 'SELECT public.mkt_talk_cut($1, false)', [mine], /no longer be put back/, 'within the hour', VIEW)
-// The lists count as before; the newest one unread was the buddies'.
-check(Object.keys(await asked('mkt_talk_counts', U.ali, [], VIEW)).sort(), ['rows', 'unread'], 'how many, and how many unread')
+// The lists count as before; the unread ones were the buddies'.
+check(Object.keys(await asked('mkt_talk_counts', U.ali, [], VIEW)), ['rows'], 'how many are open on each page, and which has one unread')
 
 m.done('Marketing: tags')
