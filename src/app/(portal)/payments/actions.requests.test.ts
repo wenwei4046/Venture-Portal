@@ -157,6 +157,37 @@ describe('createPaymentForRequests', () => {
     expect(db.writes('approval_requests')[0].values).toMatchObject({ request_type: 'payment_voucher', reference_id: 'pv-new' })
   })
 
+  // 2026-12-27: whoever sent one may edit it until Finance has a voucher for it. A window filled in from what it was pays nothing.
+  describe('as its window was filled in from', () => {
+    const ID = '11111111-1111-4111-8111-111111111111'
+    const [READ, SINCE] = ['2026-12-27T01:00:00.123456+00:00', '2026-12-27T02:00:00+00:00']
+    const stands = (updatedAt: string, edits: unknown[] = []) => ({ ...READY, requests: [{ ...READY.requests[0], id: ID, updatedAt, edits }] })
+    const EDIT = [{ id: 'e1', at: SINCE, byName: 'ALI HASSAN', was: {}, now: {} }]
+    const seen = (at: string) => ({ payment_request_seen: JSON.stringify({ [ID]: at }) })
+    it('the same still: its version goes along to be asked for once more, under the database’s lock', async () => {
+      const db = database((fn) => (fn === 'payment_requests_for_pv' ? { data: stands(READ, EDIT) } : {}))
+      expect(await createPaymentForRequests(form(seen(READ)))).toMatchObject({ ok: true })
+      expect(db.rpcs.find((r) => r.fn === 'payment_requests_attach_pv')?.args).toMatchObject({ p_seen: { [ID]: READ } })
+    })
+    it('edited since: refused before a voucher number is taken — and where the window does not say what it read, or says nonsense', async () => {
+      const db = database((fn) => (fn === 'payment_requests_for_pv' ? { data: stands(SINCE, EDIT) } : {}))
+      const said = { ok: false, reason: 'PRQ-2610-0001 was changed since this window opened — close it and Create PV again.' }
+      for (const over of [seen(READ), {}, seen('yesterday'), { payment_request_seen: '{}' }]) expect(await createPaymentForRequests(form(over))).toEqual(said)
+      expect([db.writes('payment_vouchers').length, db.rpcs.some((r) => r.fn === 'payment_requests_attach_pv')]).toEqual([0, false])
+      // Fixed and sent again, not edited: the same, where the window says what it read; a window of before goes on as before.
+      const fixed = database((fn) => (fn === 'payment_requests_for_pv' ? { data: stands(SINCE) } : {}))
+      expect(await createPaymentForRequests(form(seen(READ)))).toEqual(said)
+      expect(await createPaymentForRequests(form())).toMatchObject({ ok: true })
+      expect(fixed.rpcs.filter((r) => r.fn === 'payment_requests_attach_pv').map((r) => 'p_seen' in (r.args as object))).toEqual([false])
+    })
+    it('edited in that very second: the database says no, and the voucher is voided again', async () => {
+      const db = database((fn) => (fn === 'payment_requests_for_pv' ? { data: stands(READ) }
+        : fn === 'payment_requests_attach_pv' ? { error: { message: 'It was changed since you opened it. Please read it again.' } } : {}))
+      expect(await createPaymentForRequests(form(seen(READ)))).toEqual({ ok: false, reason: 'It was changed since you opened it. Please read it again — HV-PV-202610-0700 was voided, nothing kept.' })
+      expect(db.writes('payment_vouchers').find((w) => w.op === 'update')?.values).toEqual({ status: 'voided' })
+    })
+  })
+
   it('names its requests, or makes nothing', async () => {
     const db = database()
     expect(await createPaymentForRequests(form({ payment_request_ids: '[]' }))).toEqual({ ok: false, reason: 'Which requests? Reload the page and try again.' })

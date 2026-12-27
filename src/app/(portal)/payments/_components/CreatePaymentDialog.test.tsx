@@ -365,6 +365,7 @@ describe('from staff requests', () => {
     headcount: [],
     department: 'Marketing',
     files: [{ id: 'f1', name: 'Receipt-2932.pdf', size: 1200 }],
+    seen: { r1: '2026-10-29T02:00:00+00:00', r2: '2026-10-29T03:00:00+00:00' },
   }
   const pick = (who: string, answer: 'Yes' | 'No') =>
     fireEvent.click(within(screen.getByRole('group', { name: `Bill back ${who}?` })).getByRole('button', { name: answer }))
@@ -395,6 +396,8 @@ describe('from staff requests', () => {
     const form = create.mock.calls[0][0] as FormData
     expect(JSON.parse(form.get('payment_request_ids') as string)).toEqual(['r1', 'r2'])
     expect(JSON.parse(form.get('payment_request_bill') as string)).toEqual([{ share: 's1', billBack: true, category: '6000' }, { share: 's2', billBack: false }])
+    // …and as each was read, so that one edited since is not paid as what it was (2026-12-27).
+    expect(JSON.parse(form.get('payment_request_seen') as string)).toEqual(requests.seen)
     expect(form.get('notes')).toBe('From Payment request · PRQ-2610-0001, PRQ-2610-0002')
     expect(form.get('source_rows[1][pool]')).toBe('dept_pool_marketing')
     expect(mocks.create).not.toHaveBeenCalled()

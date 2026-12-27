@@ -13,7 +13,8 @@ import { cleanPayload, isStamp } from './payload'
 // words: production hides a thrown Server Action message behind a digest.
 
 /** `stale`: somebody — or oneself in another window — changed it since it was read; what was typed stays with whoever asked. */
-type Answer<T> = { ok: true; data: T } | { ok: false; reason: string; stale?: true }
+type Refused = { ok: false; reason: string; stale?: true }
+type Answer<T> = { ok: true; data: T } | Refused
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
@@ -37,8 +38,10 @@ export async function openNewRequest(): Promise<Answer<RequestContext>> {
  * Save one's own request — new, a draft, or a rejected one being fixed — and with `submit`, send it to Finance. The
  * database checks it whole first (the items, a receipt, who is paid, the shares under the total) and refuses in words.
  * `already` (2026-12-27): it had been sent, or cancelled, before this — nothing of the payload went in; as it stands.
+ * One that was sent and is edited (`edit`, the same day) goes in on the version it was read on, or not at all: refused, it is
+ * answered with the request as it stands `now` — approved a moment ago, sent back, in a voucher.
  */
-export async function saveRequest(id: string | null, payload: unknown, submit: boolean): Promise<Answer<PaymentRequest> & { already?: true }> {
+export async function saveRequest(id: string | null, payload: unknown, submit: boolean): Promise<{ ok: true; data: PaymentRequest; already?: true } | (Refused & { now?: PaymentRequest })> {
   const user = await requireActionOn('/claims', 'claims', 'create', 'own')
   if (user.viewingAs) return { ok: false, reason: READ_ONLY_MESSAGE }
   if (id !== null && !isId(id)) return { ok: false, reason: 'Which request? Reload the page and try again.' }
@@ -47,7 +50,10 @@ export async function saveRequest(id: string | null, payload: unknown, submit: b
 
   const supabase = await createClient()
   const { data: saved, error } = await supabase.rpc('payment_request_save', { p_request: id, p_data: data as never, p_submit: submit === true })
-  if (error) return { ok: false, reason: words(error, 'The request could not be saved. Please try again.'), ...(error.code === 'PT409' ? { stale: true as const } : {}) }
+  if (error) {
+    const now = data.edit && data.id ? parseRequests((await supabase.rpc('my_payment_requests')).data).find((r) => r.id === data.id) : undefined
+    return { ok: false, reason: words(error, 'The request could not be saved. Please try again.'), ...(error.code === 'PT409' ? { stale: true as const } : {}), ...(now ? { now } : {}) }
+  }
   const request = parseRequest(saved)
   if (!request) return { ok: false, reason: 'The request could not be saved. Please try again.' }
 
@@ -93,6 +99,9 @@ const idList = (ids: unknown): string[] | null => {
   return list.length > 0 && list.length <= 50 && list.every(isId) ? (list as string[]) : null
 }
 
+/** Each on the version it was read: one whose version is not a version has not been read, and the database refuses it. */
+const seenOf = (ids: readonly string[], read?: Record<string, string>) => (read ? { p_seen: Object.fromEntries(ids.map((id) => [id, isStamp(read[id]) ? read[id] : null])) } : {})
+
 /**
  * Claim & approve (2026-10-29, PR ③): their department's requests waiting for approval, sent to Finance — several at
  * once. The database asks Claims · Approve at Dept, the department theirs, none their own (mig 20261029200000).
@@ -106,9 +115,7 @@ export async function approveRequests(ids: string[], read?: Record<string, strin
   if (!list) return { ok: false, reason: 'Which requests? Reload the page and try again.' }
 
   const supabase = await createClient()
-  // One whose version is not a version has not been read: the database refuses it.
-  const seen = read && Object.fromEntries(list.map(id => [id, isStamp(read[id]) ? read[id] : null]))
-  const { data, error } = await supabase.rpc('payment_request_approve', { p_ids: list, ...(seen ? { p_seen: seen } : {}) })
+  const { data, error } = await supabase.rpc('payment_request_approve', { p_ids: list, ...seenOf(list, read) })
   if (error) return { ok: false, reason: error.message?.trim() || 'They could not be approved. Please try again.', ...(error.code === 'PT409' ? { stale: true as const } : {}) }
 
   revalidatePath('/claims')
@@ -116,8 +123,8 @@ export async function approveRequests(ids: string[], read?: Record<string, strin
   return { ok: true, data: { approved: typeof data === 'number' ? data : list.length } }
 }
 
-/** …or back to their senders with one reason for all, to fix and send again. */
-export async function sendBackRequests(ids: string[], reason: string): Promise<Answer<{ sentBack: number }>> {
+/** …or back to their senders with one reason for all, to fix and send again — each, too, as it was `read`. */
+export async function sendBackRequests(ids: string[], reason: string, read?: Record<string, string>): Promise<Answer<{ sentBack: number }>> {
   const user = await requireActionOn('/claims', 'claims', 'approve', 'dept')
   if (user.viewingAs) return { ok: false, reason: READ_ONLY_MESSAGE }
   const list = idList(ids)
@@ -126,8 +133,8 @@ export async function sendBackRequests(ids: string[], reason: string): Promise<A
   if (!why) return { ok: false, reason: 'Say what to fix — they read it to send the request again.' }
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('payment_request_send_back', { p_ids: list, p_reason: why })
-  if (error) return { ok: false, reason: error.message?.trim() || 'They could not be sent back. Please try again.' }
+  const { data, error } = await supabase.rpc('payment_request_send_back', { p_ids: list, p_reason: why, ...seenOf(list, read) })
+  if (error) return { ok: false, reason: error.message?.trim() || 'They could not be sent back. Please try again.', ...(error.code === 'PT409' ? { stale: true as const } : {}) }
 
   revalidatePath('/claims')
   return { ok: true, data: { sentBack: typeof data === 'number' ? data : list.length } }

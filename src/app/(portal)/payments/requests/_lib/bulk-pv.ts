@@ -158,6 +158,7 @@ export function voucherForm(v: BulkVoucher, shared: BulkShared): FormData {
   fd.set('attachment_count', '0')
   fd.set('payment_request_ids', JSON.stringify(v.start.requestIds))
   fd.set('payment_request_bill', JSON.stringify(voucherBill(v)))
+  fd.set('payment_request_seen', JSON.stringify(v.start.seen))
   return fd
 }
 

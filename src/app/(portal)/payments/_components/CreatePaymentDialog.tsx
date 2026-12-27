@@ -325,6 +325,7 @@ export default function CreatePaymentDialog({
     if (preset?.requests) {
       fd.set('payment_request_ids', JSON.stringify(preset.requests.requestIds))
       fd.set('payment_request_bill', JSON.stringify(billBack))
+      fd.set('payment_request_seen', JSON.stringify(preset.requests.seen))
     }
     try {
       // Each file sent ahead, the save carrying only its line (2026-10-23 — no longer 4 MB for them all).

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useEscape } from '@/components/hrv/overlay'
 import {
-  attachedWords, backBy, causeOf, kinOf, last4, senderOf, spacedNo, standName, standOf, sumOf, toSender, trailOf, twinOf, type Names,
+  attachedWords, backBy, causeOf, kinOf, senderOf, shownNo, standName, standOf, sumOf, toSender, trailOf, twinOf, type Names,
 } from '@/lib/marketing/claims'
 import { shortDay } from '@/lib/marketing/board'
 import { calledName, personHue } from '@/lib/marketing/shell'
@@ -13,13 +13,15 @@ import { useDrop } from '../frame/Drop'
 import { Icon } from '../frame/icons'
 import f from '../frame/frame.module.css'
 import s from './claim.module.css'
+import Edited from './Edited'
 import { Logo, Shop, Who } from './parts'
 import { Warn } from './Write'
 
 // One that was sent (note 12, picture 12d): how it stands, how much, what for, who is paid, what it is attached to, its way so
-// far — and, for whoever is asked for a yes, Approve and Send back.
+// far — and, for whoever is asked for a yes, Approve and Send back. Whoever sent it may edit it until Finance has a voucher for it;
+// one that was edited says so for good (2026-12-27).
 
-export default function Look({ r, rows, names, whole, asks, own, busy, onYes, onNo, onFix, onCancel, onAttached, onKin, onClose }: {
+export default function Look({ r, rows, names, whole, asks, own, edit, busy, onYes, onNo, onFix, onCancel, onAttached, onKin, onClose }: {
   r: PaymentRequest
   rows: readonly PaymentRequest[]
   names: Names
@@ -29,6 +31,8 @@ export default function Look({ r, rows, names, whole, asks, own, busy, onYes, on
   asks: boolean
   /** One's own, and one may do something about it. */
   own: boolean
+  /** It may be edited still; `begun`: something of that lies here, not sent. */
+  edit: { begun: boolean; go: () => void } | null
   busy: '' | 'yes' | 'no' | 'cancel'
   onYes: () => void
   onNo: (why: string) => void
@@ -50,11 +54,10 @@ export default function Look({ r, rows, names, whole, asks, own, busy, onYes, on
   const who = senderOf(r, names)
   const pays = r.kind === 'direct_pay'
   const name = pays ? payeeOf(r) ?? 'Supplier' : !toSender(r) ? calledName(payeeOf(r) ?? '') : r.mine ? 'My account' : `${who}’s account`
-  // The salary account is HR's: its last four, also to whoever it is of. It says that it is that one: a claim may be paid into
-  // another, and whoever says yes has to see it.
+  // The whole number, for whoever sent it and whoever says yes (the user: "看到整个号码比较好"). Of a salary account it says that it is
+  // that one: a claim may be paid into another.
   const salary = r.kind === 'claim' && r.payToSalary
-  const typed = r.payeeAccount ?? ''
-  const no = salary ? last4(typed) : typed.includes('•') ? typed : spacedNo(typed)
+  const no = shownNo(r.payeeAccount)
   const bank = [salary && 'Salary account', r.payeeBank].filter(Boolean).join(' · ') || (pays || no ? '' : 'Another account')
   const a = r.attached
   const cause = causeOf(r)
@@ -80,6 +83,7 @@ export default function Look({ r, rows, names, whole, asks, own, busy, onYes, on
       {back && r.rejectReason ? <p className={s.reply}><b>{backBy(r)}</b>{r.rejectReason}</p> : null}
       <div className={s.big}><small>RM</small><b>{formatMoneyBare(r.total)}</b></div>
       {r.items.length > 1 ? <Parts list={r.items.map(x => ({ id: x.id, who: x.description, rm: x.amount }))} /> : <p className={s.for}>{whatOf(r)}</p>}
+      {r.edits?.length ? <Edited edits={r.edits} who={who} /> : null}
       {twin ? <Warn tip={[twin.requestNo, whatOf(twin)].filter(Boolean).join('\n')}>Same amount sent on {shortDay(requestDay(twin))}</Warn> : null}
       <div className={s.payee}>
         {pays ? <Shop /> : <Who name={toSender(r) ? who : name} hue={personHue(r.requesterStaffId ?? r.requesterName)} />}
@@ -115,9 +119,10 @@ export default function Look({ r, rows, names, whole, asks, own, busy, onYes, on
       <ol className={s.trail} title={r.requestNo ?? undefined}>
         {trailOf(r, names).map(t => <li key={t.name} data-at={t.state}><i /><b>{t.name}</b><small>{t.by}</small></li>)}
       </ol>
-      {asks || (own && back) ? (
+      {asks || (own && back) || edit ? (
         <footer>
-          {!asks ? <button type="button" className={`${f.btn} ${f.dark}`} disabled={!!busy} onClick={onFix}>Fix and send again</button> : saying ? (
+          {edit ? <button type="button" className={f.btn} disabled={!!busy} onClick={edit.go}>{edit.begun ? 'Go on editing' : 'Edit'}</button>
+          : !asks ? <button type="button" className={`${f.btn} ${f.dark}`} disabled={!!busy} onClick={onFix}>Fix and send again</button> : saying ? (
             <div className={s.sayBox}>
               <input
                 ref={box} placeholder={`What should ${who} fix?`} aria-label={`What should ${who} fix?`} maxLength={500} value={why} readOnly={!!busy}

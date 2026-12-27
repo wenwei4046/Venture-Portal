@@ -135,7 +135,7 @@ describe('a paper', () => {
   it('where a claim goes: my account, or whoever it was made for elsewhere', () => {
     expect(claimAccount(CLAIM.draft, ctx)).toEqual({ name: 'My account', account: 'Maybank •••• 4821' })
     expect(claimAccount(CLAIM.draft, { ...ctx, salaryAccount: null })).toEqual({ name: 'My account', account: 'None with HR yet' })
-    expect(claimAccount({ ...CLAIM.draft, payToName: 'LOKE KAI YEE', salary: false, bank: 'RHB Bank', accountNo: '123456789' }, ctx)).toEqual({ name: 'LOKE KAI YEE', account: 'RHB Bank •••• 6789' })
+    expect(claimAccount({ ...CLAIM.draft, payToName: 'LOKE KAI YEE', salary: false, bank: 'RHB Bank', accountNo: '123456789' }, ctx)).toEqual({ name: 'LOKE KAI YEE', account: 'RHB Bank 1234 5678 9' })
   })
 })
 

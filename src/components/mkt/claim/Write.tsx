@@ -17,9 +17,10 @@ import More, { Pick } from './More'
 import { Logo } from './parts'
 
 // Submit claim and Submit payment (note 12, pictures 12b and 12c): the facts beside the invoice. Its button is grey until
-// everything is there: pointed at, it says what is missing; pressed, it leads there.
+// everything is there: pointed at, it says what is missing; pressed, it leads there. The same window for one that was sent and is
+// edited (2026-12-27): grey until something is changed, and where it had a yes, it says that it needs one again.
 
-export default function Write({ paper, ctx, rows, picks, busy, change, onTurn, onSend, onDiscard, onClose, say }: {
+export default function Write({ paper, ctx, rows, picks, busy, edit, change, onTurn, onSend, onDiscard, onClose, say }: {
   paper: Paper
   ctx: RequestContext
   rows: readonly PaymentRequest[]
@@ -27,6 +28,8 @@ export default function Write({ paper, ctx, rows, picks, busy, change, onTurn, o
   picks: AttachOptions | null
   /** On its way: '' while it is written. */
   busy: string
+  /** One that was sent: is anything of it changed; whose yes it had, and has to have again. */
+  edit: { changed: boolean; yes: string } | null
   change: (to: (p: Paper) => Paper) => void
   onTurn: (kind: RequestKind) => void
   onSend: () => void
@@ -47,7 +50,7 @@ export default function Write({ paper, ctx, rows, picks, busy, change, onTurn, o
   const several = hasLines(paper)
   const set = (to: (d: RequestDraft) => RequestDraft) => change(p => ({ ...p, draft: to(p.draft) }))
   const total = paperTotal(paper)
-  const miss = missing(paper, ctx)
+  const miss: Miss | null = missing(paper, ctx) ?? (edit && !edit.changed ? { on: 'more', says: 'Nothing is changed yet' } : null)
   const inMore = goTo?.on === 'dept' || goTo?.on === 'share' || goTo?.on === 'over'
 
   const twin = twinOf(rows, { id: paper.id, kind: d.kind ?? 'claim', total, payee: claim ? d.payToName : d.supplier })
@@ -128,7 +131,8 @@ export default function Write({ paper, ctx, rows, picks, busy, change, onTurn, o
     })
   }
 
-  const says = claim ? 'Submit claim' : 'Submit payment'
+  const says = edit ? 'Send again' : claim ? 'Submit claim' : 'Submit payment'
+  const away = edit ? 'Discard the changes' : 'Discard this draft'
   const askers = ctx.reviewers?.map(calledName) ?? []
   const goTip = busy ? undefined : miss ? miss.says : askers.length ? `To ${orWords(askers)}, then Finance` : 'To Finance'
   return (
@@ -141,8 +145,8 @@ export default function Write({ paper, ctx, rows, picks, busy, change, onTurn, o
         <i className={s.gap} />
         {onDiscard && !busy ? (
           <button
-            type="button" className={f.round} title="Discard this draft" aria-label="Discard this draft" aria-haspopup="menu"
-            onClick={e => choose(e, { label: 'Discard this draft?', end: true, items: [{ name: 'Discard it', icon: 'trash', do: onDiscard }, { name: 'Keep it', icon: 'back', do: () => undefined }] })}
+            type="button" className={f.round} title={away} aria-label={away} aria-haspopup="menu"
+            onClick={e => choose(e, { label: `${away}?`, end: true, items: [{ name: edit ? 'Discard them' : 'Discard it', icon: 'trash', do: onDiscard }, { name: edit ? 'Keep them' : 'Keep it', icon: 'back', do: () => undefined }] })}
           ><Icon name="trash" /></button>
         ) : null}
         <button type="button" className={f.round} title="Close" aria-label="Close" disabled={!!busy} onClick={onClose}><Icon name="x" /></button>
@@ -221,6 +225,7 @@ export default function Write({ paper, ctx, rows, picks, busy, change, onTurn, o
         <More draft={d} ctx={ctx} set={set} next={next} open={inMore} />
       </div>
       <footer>
+        {edit?.yes ? <p className={s.again} role="status"><Icon name="stamp" /><span>{edit.yes} approved it. It needs a yes again</span></p> : null}
         <button type="button" className={`${f.btn} ${s.main2} ${miss && !busy ? s.notYet : f.dark}`} title={goTip} aria-busy={!!busy || undefined} disabled={!!busy} onClick={send}>{busy || says}</button>
       </footer>
     </div>

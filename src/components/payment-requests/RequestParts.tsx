@@ -5,6 +5,7 @@ import { drawerStyles as d } from '@/components/finv/Drawer'
 import { DrawerGroup as Group, DrawerLine as Line, fd } from '@/components/finv/DrawerParts'
 import { fileSize } from '@/components/finv/form-words'
 import { officeDay } from '@/lib/office-time'
+import { changesOf, editedAt } from '@/lib/payment-requests/edits'
 import { billBackWords, intoWords, ownPart, payeeOf, requestDay, rmOf, shareTyped, shareWho, type PaymentRequest } from '@/lib/payment-requests/model'
 
 // A payment request in a hub's drawer (2026-10-29, PR ② of docs/module-spec-payment-requests.md): the dark hero as a
@@ -73,6 +74,15 @@ export function RequestGroups({
 }) {
   return (
     <>
+      {/* Edited after it was sent (2026-12-27): who, when, and what it was before — the last one first. */}
+      {[...(r.edits ?? [])].reverse().map((e) => (
+        <Group key={e.id} n="—" title={`Edited · ${editedAt(e.at)} · ${e.byName}`}>
+          {changesOf(e).map((c) => (
+            <Line key={c.what} label={c.what} value={`${c.was || '—'} → ${c.now || '—'}`} mono={c.what === 'Amount' || c.what === 'Account'} />
+          ))}
+        </Group>
+      ))}
+
       <Group n="I." title="What it was for" foot={{ l: 'Total', v: rmOf(r.total) }} empty={r.items.length === 0 ? 'No items yet.' : undefined}>
         {r.items.map((i) => (
           <Line key={i.id} label={i.description || '—'} value={rmOf(i.amount)} mono />

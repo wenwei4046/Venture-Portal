@@ -3,12 +3,13 @@
 import { useEffect, useState, useTransition } from 'react'
 import { DialogConfirm, FinDialog, TextArea } from '@/components/finv/Dialog'
 import { sendBackRequests } from '@/lib/payment-requests/actions'
-import { rmOf, type PaymentRequest } from '@/lib/payment-requests/model'
+import { rmOf, versionsOf, type PaymentRequest } from '@/lib/payment-requests/model'
 
 // Claim & approve's Reject (2026-10-29, PR ③ — the mockup's "Tell KHO WEI JIE what to fix — he can submit it again"):
 // back to whoever sent each, with one reason for all of them, read on their Claim page.
 
-export function SendBackSheet({ requests, onClose, onDone }: { requests: PaymentRequest[] | null; onClose: () => void; onDone: (n: number) => void }) {
+/** `onStale`: one was changed since it was read (2026-12-27) — it wants reading again before anything is said of it. */
+export function SendBackSheet({ requests, onClose, onDone, onStale }: { requests: PaymentRequest[] | null; onClose: () => void; onDone: (n: number) => void; onStale: (reason: string) => void }) {
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, start] = useTransition()
@@ -26,8 +27,8 @@ export function SendBackSheet({ requests, onClose, onDone }: { requests: Payment
     setError(null)
     start(async () => {
       try {
-        const res = await sendBackRequests(requests.map((r) => r.id), reason)
-        if (!res.ok) return setError(res.reason)
+        const res = await sendBackRequests(requests.map((r) => r.id), reason, versionsOf(requests))
+        if (!res.ok) return res.stale ? onStale(res.reason) : setError(res.reason)
         onDone(res.data.sentBack)
       } catch {
         setError('That did not go through. Try again.')

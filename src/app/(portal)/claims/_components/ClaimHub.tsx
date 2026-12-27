@@ -22,6 +22,7 @@ import {
   rowsOfStaffCard,
   staffCards,
   staffHero,
+  versionsOf,
   waitsForMe,
   whatOf,
   whereItIs,
@@ -192,10 +193,11 @@ export default function ClaimHub({
     setBusy(true)
     setStepError(null)
     try {
-      const res = await approveRequests(list.map((r) => r.id))
+      const res = await approveRequests(list.map((r) => r.id), versionsOf(list))
       if (!res.ok) {
         setStepError(res.reason)
         if (!open) flash(res.reason)
+        if (res.stale) router.refresh()
         return
       }
       decided(`${plural(res.data.approved, 'request')} approved — with Finance now`)
@@ -328,6 +330,10 @@ export default function ClaimHub({
           onDone={(n) => {
             setSendingBack(null)
             decided(`${plural(n, 'request')} sent back to fix`)
+          }}
+          onStale={(reason) => {
+            setSendingBack(null)
+            decided(reason)
           }}
         />
       ) : null}

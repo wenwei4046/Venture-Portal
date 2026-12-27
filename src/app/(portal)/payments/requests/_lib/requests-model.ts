@@ -127,7 +127,7 @@ export function staffRequestRow(r: PaymentRequest, departments: readonly Request
     source: 'request',
     card: dept?.key ?? 'other',
     from: r.requesterName,
-    fromSub: [r.departmentName, r.kind === 'claim' ? 'claim' : 'direct payment'].join(' · '),
+    fromSub: [r.departmentName, r.kind === 'claim' ? 'claim' : 'direct payment', ...(r.edits?.length ? ['edited'] : [])].join(' · '),
     what: whatOf(r),
     sent: r.submittedAt ? day(r.submittedAt) : '',
     ref: r.requestNo ?? '',
