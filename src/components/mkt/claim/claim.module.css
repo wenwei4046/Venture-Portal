@@ -19,6 +19,8 @@
 /* Two parts, 0.382 to 0.618. On the left what to do, and what the month went to. */
 .main { --line: rgb(var(--mv-black) / .08); display: grid; grid-template-columns: minmax(0, .382fr) minmax(0, .618fr); gap: 12px; align-items: start; }
 .left { position: sticky; top: 76px; display: grid; gap: 12px; min-width: 0; }
+/* The last lines come out from under the bar at the foot. */
+.main[data-many] { padding-bottom: 72px; }
 /* Nothing to do and nothing spent: the list has the page. */
 .main:has(> .left:empty) { grid-template-columns: minmax(0, 1fr); }
 .left:empty { display: none; }
@@ -112,10 +114,10 @@ b.logo { font-size: 11px; line-height: 20px; }
 .what > *, .why > :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .what > b { font-size: 15px; line-height: 21px; font-weight: 550; letter-spacing: -.012em; }
 /* That it was edited is never what gives way. */
-.what > small { display: flex; gap: 5px; }
+.what > small { display: flex; gap: 0 8px; }
 .what > small > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.what > small > i { flex: none; font-style: normal; font-weight: 550; color: rgb(var(--mv-label)); }
-.what > small > i::before { content: '· '; font-weight: 400; color: rgb(var(--mv-grey)); }
+.what > small > i { display: inline-flex; align-items: center; gap: 4px; flex: none; font-style: normal; font-weight: 550; color: rgb(var(--mv-label)); }
+.what > small > i > svg { width: 12px; height: 12px; }
 .row small { font-size: 13px; line-height: 18px; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .why { grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; align-items: center; }
 .why > b { font-size: 14px; line-height: 21px; font-weight: 450; letter-spacing: -.01em; }
@@ -138,9 +140,10 @@ b.logo { font-size: 11px; line-height: 20px; }
 .tick:disabled { cursor: default; }
 .head:has(> .tick) { padding-left: 0; }
 .head > .tick { margin-right: -10px; }
-.ticked > .row { padding-left: 4px; }
-.ticked[data-on] > .row { background: rgb(var(--mv-black) / .05); }
-.ticked + .ticked > .row::before { content: ''; position: absolute; left: 58px; right: 12px; top: 0; height: 1px; background: var(--line); transition: opacity .15s; }
+/* Two that are ticked stay two. */
+.ticked > .row { padding-left: 4px; border-block: 1px solid transparent; background-clip: padding-box; }
+.ticked[data-on] > .row { background-color: rgb(var(--mv-black) / .05); }
+.ticked + .ticked > .row::before { content: ''; position: absolute; left: 58px; right: 12px; top: -1px; height: 1px; background: var(--line); transition: opacity .15s; }
 .ticked > .row:hover::before, .ticked:has(> .row:hover) + .ticked > .row::before, .ticked[data-on] > .row::before, .ticked[data-on] + .ticked > .row::before { opacity: 0; }
 .fresh { animation: clCome 1.6s cubic-bezier(.2, .8, .2, 1); }
 @keyframes clCome { from { background: color-mix(in srgb, var(--mv-cl-in) 22%, rgb(var(--mv-sheet))); } 30% { background: color-mix(in srgb, var(--mv-cl-in) 14%, rgb(var(--mv-sheet))); } }
@@ -313,7 +316,10 @@ b.logo { font-size: 11px; line-height: 20px; }
 .edited dl > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; }
 .edited :is(dt, dd) { margin: 0; font-size: 13px; line-height: 19px; }
 .edited dt { color: rgb(var(--mv-grey)); }
-.edited dd { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.edited dd { overflow-wrap: anywhere; }
+.edited dd[data-figures] { font-variant-numeric: tabular-nums; }
+/* What it is now goes to a line of its own before it breaks in two. */
+.edited :is(del, ins) { display: inline-block; }
 .edited dd > i { margin: 0 6px; font-style: normal; color: rgb(var(--mv-grey)); }
 .edited del { color: rgb(var(--mv-label)); text-decoration: none; }
 .edited ins { font-weight: 600; text-decoration: none; }
@@ -401,7 +407,8 @@ b.logo { font-size: 11px; line-height: 20px; }
   .ticked + .ticked > .row::before { left: 48px; }
   .edited > button { height: 36px; border-radius: 18px; }
   .rm { font-size: 15px; }
-  .what > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+  .what > b, .what > small > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+  .what > small { flex-wrap: wrap; }
   .row > .more { display: none; }
   .row > .mark { grid-area: 2 / 3; align-self: center; }
   .row:has(> .mark) > .rm { grid-row: 1; }

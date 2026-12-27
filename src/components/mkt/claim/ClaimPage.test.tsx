@@ -391,7 +391,8 @@ describe('several at once', () => {
     const why = () => within(bar()!).getByLabelText('What should they fix?') as HTMLInputElement
     expect([document.activeElement === why(), inBar('Send 2 back').hasAttribute('disabled')]).toEqual([true, true])
     await key('Escape', why())
-    expect(bar()!.textContent).toMatch(/^2 ticked/)
+    await act(async () => { await new Promise(r => window.requestAnimationFrame(r)) })
+    expect([bar()!.textContent, document.activeElement === inBar('Send back')]).toEqual(['2 tickedRM 1,611.40Send backApprove', true])
     await press(inBar('Send back'))
     await type(why(), '  The invoice is not for us  ')
     await key('Enter', why())

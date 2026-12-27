@@ -121,6 +121,10 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   const several = ticked.length > 0 && !win
   // None is ticked any more: neither is there a reason to give.
   useEffect(() => { if (!ticked.length) setWhy(null) }, [ticked.length])
+  // The reason was left: back to the button that asked for it.
+  const toBack = useRef<HTMLButtonElement>(null)
+  const asks = why !== null
+  useEffect(() => (asks ? () => { window.requestAnimationFrame(() => toBack.current?.focus({ preventScroll: true })) } : undefined), [asks])
   // What is said stands over that bar.
   const { say, said } = useSay(several ? 90 : undefined)
 
@@ -442,7 +446,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   return (
     <FrameProvider value={plain}>
       <MvPage title="Claim" beside={nav} tools={find} scroller={scroller}>
-        <main className={s.main} data-drag={dragging || undefined}>
+        <main className={s.main} data-drag={dragging || undefined} data-many={several || undefined}>
           <div className={s.left}>
             {write ? (
               <div className={s.two} {...tileMenu}>
@@ -521,11 +525,11 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
         <Many label="Those that are ticked" onClear={untick}>
           {why === null ? (
             <>
-              <b role="status">{ticked.length} ticked</b>
-              <small>{formatMoney(sumOf(ticked))}</small>
-              <i className={s.gap} />
-              <button type="button" className={f.btn} disabled={!!doing} onClick={() => setWhy('')}>Send back</button>
-              <button type="button" className={`${f.btn} ${f.dark}`} disabled={!!doing} onClick={() => void yes(ticked)}>{doing === 'yes' ? 'Approving' : 'Approve'}</button>
+              <p><b role="status">{ticked.length} ticked</b><small>{formatMoney(sumOf(ticked))}</small></p>
+              <span>
+                <button type="button" ref={toBack} className={f.btn} disabled={!!doing} onClick={() => setWhy('')}>Send back</button>
+                <button type="button" className={`${f.btn} ${f.dark}`} disabled={!!doing} onClick={() => void yes(ticked)}>{doing === 'yes' ? 'Approving' : 'Approve'}</button>
+              </span>
             </>
           ) : (
             <WhyBack all={ticked} names={names} why={why} busy={doing === 'no'} onWhy={setWhy} onSend={reason => void no(ticked, reason)} />
@@ -551,7 +555,7 @@ function WhyBack({ all, names, why, busy, onWhy, onSend }: { all: readonly Payme
         ref={box} placeholder={asks} aria-label={asks} maxLength={500} value={why} readOnly={busy}
         onChange={e => onWhy(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }}
       />
-      <button type="button" className={`${f.btn} ${f.dark}`} disabled={!why.trim() || busy} onClick={send}>{busy ? 'Sending back' : `Send ${all.length} back`}</button>
+      <span><button type="button" className={`${f.btn} ${f.dark}`} disabled={!why.trim() || busy} onClick={send}>{busy ? 'Sending back' : `Send ${all.length} back`}</button></span>
     </>
   )
 }
@@ -645,7 +649,7 @@ function Line({ r, names, fresh, found, onOpen }: { r: PaymentRequest; names: Na
       title={[whatOf(r), r.requestNo, r.kind === 'claim' ? `Claim by ${who}` : `Payment to ${to}, sent by ${who}`, says?.name, r.edits?.length ? 'Edited' : null].filter(Boolean).join('\n')} onClick={onOpen}
     >
       <span className={s.who}>{r.kind === 'direct_pay' ? <Shop /> : null}{face}</span>
-      <span className={s.what}><b>{whatOf(r)}</b><small><span>{`${to} · ${shortDay(requestDay(r))}`}</span>{r.edits?.length ? <i>Edited</i> : null}</small></span>
+      <span className={s.what}><b>{whatOf(r)}</b><small><span>{`${to} · ${shortDay(requestDay(r)).replace(' ', '\u00a0')}`}</span>{r.edits?.length ? <i><Icon name="pencil" />Edited</i> : null}</small></span>
       <span className={s.why}>{a ? <><Icon name={a.kind === 'campaign' ? 'ads' : 'task'} /><b>{a.name}</b><small>{a.co?.name}</small></> : <b className={s.loose}>No attachment</b>}</span>
       <b className={s.rm}>{formatMoney(r.total)}</b>
       {found && says ? <i className={s.mark} data-stand={stand} title={says.name}><Icon name={says.icon} /></i> : <Icon name="right" className={s.more} />}

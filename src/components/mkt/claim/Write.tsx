@@ -4,7 +4,7 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Mous
 import {
   addLine, attachOf, claimAccount, cutLine, hasLines, knownAs, leftRm, missing, named, paperTotal, setLine, typedNo, typedRm, type Attach, type Miss, type Missing, type Paper,
 } from '@/lib/marketing/claim-form'
-import { BANKS, isOtherAccount, last4, paidBefore, spacedNo, twinOf, type AttachOptions } from '@/lib/marketing/claims'
+import { BANKS, isOtherAccount, paidBefore, spacedNo, twinOf, type AttachOptions } from '@/lib/marketing/claims'
 import { shortDay } from '@/lib/marketing/board'
 import { calledName } from '@/lib/marketing/shell'
 import { orWords, PR_LIMITS, requestDay, whatOf, type PaymentRequest, type RequestContext, type RequestDraft, type RequestKind } from '@/lib/payment-requests/model'
@@ -188,7 +188,7 @@ export default function Write({ paper, ctx, rows, picks, busy, edit, change, onT
                 {known.length ? (
                   <button
                     type="button" className={`${f.round} ${s.mini}`} title="Paid before" aria-label="Paid before" aria-haspopup="listbox"
-                    onClick={e => choose(e, { label: 'Paid before', end: true, find: known.length > 8, now: knownAs(d.supplier, known)?.name, items: known.map(x => ({ v: x.name, name: x.name, note: last4(x.no) })), pick: pay })}
+                    onClick={e => choose(e, { label: 'Paid before', end: true, find: known.length > 8, now: knownAs(d.supplier, known)?.name, items: known.map(x => ({ v: x.name, name: x.name, note: x.no })), pick: pay })}
                   ><Icon name="pick" /></button>
                 ) : null}
               </div>

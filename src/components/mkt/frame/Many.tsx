@@ -5,8 +5,9 @@ import { Icon } from './icons'
 import { Layer, useGround } from './Layer'
 import s from './frame.module.css'
 
-// Several things of a page at once (2026-12-27): a bar at the page's foot — how many they are, and what can be done with them.
-// Its ✕ lets them go; so does Esc, which is the page's to mind. On a phone it lies over the tabs.
+// Several things of a page at once (2026-12-27): a bar at the page's foot — in a <p> how many they are and what they come to, in
+// a <span> what can be done with them. Its ✕ lets them go; so does Esc, which is the page's to mind. On a phone it lies over the
+// tabs.
 
 /** Where the page lies in the window, beside the menu. */
 function usePlace(): CSSProperties {
