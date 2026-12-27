@@ -2,7 +2,7 @@
 // 跳出来讲 … 或者在他的 notification 那边会累积下来"): the lines of one's own bell nobody has read and somebody stands behind — one's name in a
 // comment or in the team's chat, an answer, work that waits for one (`mkt_buddy_calls()`, mig 20261227210500). Whoever wrote is one call,
 // however much they wrote, the newest first; three walk in, one after another, and the rest stands in the bell. Pure: engine.ts walks them
-// in, components/mkt/buddy/BuddyNews.tsx reads them and leads there.
+// in, components/mkt/buddy/news.ts reads them and leads there.
 
 import { mktNoticesFromRow, noticeWords, type MktNotice } from '../shell'
 import { spoken } from './data'

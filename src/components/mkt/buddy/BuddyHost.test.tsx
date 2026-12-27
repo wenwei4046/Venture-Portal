@@ -240,6 +240,13 @@ describe('who wrote, and was not read yet', () => {
     await act(async () => { host().ask?.() })
     expect([eng.api.news.mock.calls.length, count.mock.calls.length]).toEqual([1, 1])
   })
+  it('their buddies switched off, nobody is asked for: the bell has it', async () => {
+    db.rpc.mockImplementation(async (name: string) => ({ data: name === 'mkt_buddy_calls' ? [line('n1')] : row({ set: { on: false, who: ['tiger'], names: {} } }), error: null }))
+    await stand()
+    const before = asked()
+    await act(async () => { host().ask?.() })
+    expect(asked()).toBe(before)
+  })
   it('read elsewhere — the bell, another computer —, the engine hears that it is gone', async () => {
     wrote(line('n1'))
     await stand()

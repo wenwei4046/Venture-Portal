@@ -34,6 +34,8 @@ export function useNews({ beat, onBell, changed }: { beat: unknown; onBell: () =
 
   /** `soon`: not again within twenty seconds. */
   const ask = useCallback(async (soon = false) => {
+    // Nobody of theirs is out to bring it: the bell has it.
+    if (buddies()?.set.on === false) return
     const t = turn.current
     if (soon && Date.now() - t.at < FRESH) return
     t.at = Date.now()

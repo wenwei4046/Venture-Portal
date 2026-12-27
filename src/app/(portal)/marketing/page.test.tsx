@@ -129,8 +129,11 @@ it('its Home, the park, a colleague’s home and a chat stay at their addresses'
   await open({ visit: id('Aina').toUpperCase() }).catch(() => undefined)
   expect(m.home).toHaveBeenLastCalledWith(expect.anything(), id('Aina'), null)
   expect(m.home).toHaveBeenCalledTimes(5)
+  // Where the bell's line of one's name in the team's chat leads (V3 — TAGS).
+  await open({ chat: 'team' }).catch(() => undefined)
+  expect(m.home).toHaveBeenLastCalledWith(expect.anything(), null, 'lobby')
   expect(m.board).not.toHaveBeenCalled()
   // Anything else in its place is the lanes.
-  await open({ home: '2', visit: 'x' })
-  expect(m.home).toHaveBeenCalledTimes(5)
+  await open({ home: '2', visit: 'x', chat: 'all' })
+  expect(m.home).toHaveBeenCalledTimes(6)
 })

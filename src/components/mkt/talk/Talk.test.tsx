@@ -97,7 +97,7 @@ beforeEach(() => {
   forgetTalks()
   document.cookie = 'vp-viewing-as=; max-age=0'
   window.history.replaceState(null, '', '/marketing/projects/TSK-CAR-2612-014')
-  db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [{ doc: id(9), n: 1, fresh: true, one: T1 }], unread: 1, news: null }, error: null }))
+  db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [{ doc: id(9), n: 1, fresh: true, one: T1 }] }, error: null }))
   write.mockImplementation(async w => answers(w))
 })
 afterEach(cleanup)
@@ -616,7 +616,7 @@ describe('in a list', () => {
   })
   it('a comment on a row is about the whole of it, under its name; its bubble counts it', async () => {
     page = row([])
-    db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [], unread: 0, news: null }, error: null }))
+    db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [] }, error: null }))
     render(<DropHost><Talk><Rows /></Talk></DropHost>)
     await flush()
     right(screen.getByTestId('row'))
@@ -625,7 +625,7 @@ describe('in a list', () => {
     expect(within(window_()).getByText('CNY banner')).toBeInTheDocument()
     type('@')
     expect(screen.getAllByRole('option')).toHaveLength(3)
-    db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [{ doc: id(9), n: 1, fresh: false, one: T3 }], unread: 0, news: null }, error: null }))
+    db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [{ doc: id(9), n: 1, fresh: false, one: T3 }] }, error: null }))
     fireEvent.keyDown(type('Urgent'), { key: 'Enter' })
     await flush()
     expect(write).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ do: 'say', page: 'TSK-CAR-2612-014', at: { part: 'top', name: '', x: null, y: null, quote: null } }))
@@ -664,7 +664,7 @@ describe('in a list', () => {
   // 2026-12-27: the answer to the last one took the place of the row one was writing about, and closed its window as it was sent.
   it('the next row before the answer to the last one is in: each stays its own', async () => {
     const of = (code: string, threads: object[]) => row(threads, { doc: { kind: 'task', id: id(code === 'A' ? 9 : 8), code, name: code } })
-    db.rpc.mockImplementation(async (fn: string, a?: { p_key: string }) => ({ data: fn === 'mkt_talk' ? of(a?.p_key ?? '', []) : { rows: [], unread: 0, news: null }, error: null }))
+    db.rpc.mockImplementation(async (fn: string, a?: { p_key: string }) => ({ data: fn === 'mkt_talk' ? of(a?.p_key ?? '', []) : { rows: [] }, error: null }))
     const answered: ((r: TalkAnswer) => void)[] = []
     write.mockImplementation(() => new Promise(r => { answered.push(r) }))
     const Two = () => {

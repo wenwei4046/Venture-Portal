@@ -53,7 +53,7 @@ const of = (code: string) => TALKS.map((t, i) => ({ t, i })).filter(x => x.t.doc
 export function sampleTalk(code: string, me = 'Rachel'): Row {
   const head = isCampaign(code) ? sampleCampaign(code, me) : (sampleTask(code, me).project as Row)
   return {
-    doc: { kind: isCampaign(code) ? 'campaign' : 'task', id: head.id, code, name: head.name ?? head.title }, user: `login-${sampleStaff(me)}`, me: sampleStaff(me),
+    doc: { kind: isCampaign(code) ? 'campaign' : 'task', id: head.id, code, name: head.name ?? head.title }, user: `login-${sampleStaff(me)}`, me: sampleStaff(me), manage: me === 'Rachel', cut: {},
     people: rowsOf(sampleBoard(me).team).map(p => ({ id: p.id, first: p.first, full: p.full, login: true })), threads: of(code).map(x => threadOf(x.t, x.i, me)),
   }
 }
@@ -67,9 +67,5 @@ export function sampleTalkCounts(me = 'Rachel'): Row {
       const here = open.filter(x => x.t.doc === doc)
       return { doc, n: here.length, fresh: here.some(x => mine.includes(x)), one: here.length === 1 ? uuid(here[0].i + 1) : null }
     }),
-    unread: mine.length,
-    news: mine.length ? {
-      thread: uuid(mine[0].i + 1), code: mine[0].t.doc, page: (sampleTalk(mine[0].t.doc, me).doc as Row).name, name: mine[0].t.name, who: mine[0].t.says[0][0], words: mine[0].t.says[0][2], at: at(last(mine[0].t)),
-    } : null,
   }
 }

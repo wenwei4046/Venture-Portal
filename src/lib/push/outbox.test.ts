@@ -243,6 +243,12 @@ describe('a Marketing push opens through the start', () => {
     expect(['CMP-CAR-2612-001', 'MIN-2612-004', 'TSK-CAR-2612-014-S1'].map(refId => noticeUrl({ refKind: 'mkt_project', refId }, 'hr')))
       .toEqual(['/marketing/campaigns/CMP-CAR-2612-001', '/marketing/meeting-minutes/MIN-2612-004', '/marketing/projects/TSK-CAR-2612-014-S1'])
   })
+  // 2026-12-27 (V3 — TAGS): one's name in the team's chat has no page of its own but the chat.
+  it('one’s name in the team’s chat goes to the chat', () => {
+    const line = { refKind: 'mkt_project' as const, refId: 'chat' }
+    expect([noticeUrl(line, 'hr'), pushUrl(line, 'hr')]).toEqual(['/marketing?chat=team', '/?open=mkt:chat'])
+    expect([talkFromPush({ type: 'chat', say: 7, by: 'x', who: 'Mei' }), openTarget('mkt:chat')]).toEqual([null, { k: 'mkt', id: 'chat' }])
+  })
   it('reads the start’s targets and the ones it hands the Marketing app', () => {
     expect(openTarget('mkt:TSK-CAR-2611-004')).toEqual({ k: 'mkt', id: 'TSK-CAR-2611-004' })
     expect(openTarget('claim:p1')).toEqual({ k: 'claim', id: 'p1' })

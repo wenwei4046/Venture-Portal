@@ -595,7 +595,7 @@ describe('its comments', () => {
     const T = '0b5f1c3e-0000-4000-8000-000000000071'
     db.rpc.mockImplementation(async (fn: string, a: { p_key?: string }) => ({
       data: fn === 'mkt_project' ? sampleTask(a.p_key as string)
-        : fn === 'mkt_talk_counts' ? { rows: [{ doc: (sampleTask('MKT-CAR-2612-003-D03').project as { id: string }).id, n: 1, fresh: false, one: T }], unread: 0, news: null }
+        : fn === 'mkt_talk_counts' ? { rows: [{ doc: (sampleTask('MKT-CAR-2612-003-D03').project as { id: string }).id, n: 1, fresh: false, one: T }] }
         : fn === 'mkt_talk' && a.p_key === 'MKT-CAR-2612-003-D03' ? { ...sampleTalk('MKT-CAR-2612-003-D03'), threads: [{ ...offer, id: T, part: 'top', name: '' }] } : [], error: null,
     }))
     draw()
