@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { mayActOn, requireActionOn, requireAnyActionOn, requirePermission } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { parseRequests, type PaymentRequest } from '@/lib/payment-requests/model'
+import { isStamp } from '@/lib/payment-requests/payload'
 
 // Payments › Payment request's own steps (2026-10-29, PR ① of docs/module-spec-payment-requests.md): a member's claim
 // returned to HR, and its invoice opened. Each answers in words — production hides a thrown Server Action message
@@ -52,19 +53,23 @@ export async function openMemberClaimInvoice(claimId: string): Promise<{ ok: tru
   return { ok: true, url: signed.data.signedUrl, name: file.file_name }
 }
 
+/** The version a request was read at; one that is not a version has not been read, and the database refuses it. */
+const seenOf = (id: string, read?: string) => (read === undefined ? {} : { p_seen: { [id]: isStamp(read) ? read : null } })
+
 /**
  * Reject a staff request back to its requester with a reason they read on the Claim page (`payment_request_reject`) —
- * Treasury · Void or Approve, as Return to HR. Only while it waits for Finance, before its voucher.
+ * Treasury · Void or Approve, as Return to HR. Only while it waits for Finance, before its voucher — and as it was `read`: edited
+ * since, what is to be put right may be right already (`stale`).
  */
-export async function rejectPaymentRequest(requestId: string, reason: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+export async function rejectPaymentRequest(requestId: string, reason: string, read?: string): Promise<{ ok: true } | { ok: false; reason: string; stale?: true }> {
   await requireAnyActionOn('/payments/requests', ['treasury', 'void'], ['treasury', 'approve'])
   if (typeof requestId !== 'string' || !UUID.test(requestId)) return { ok: false, reason: 'Which request? Reload the page and try again.' }
   const words = typeof reason === 'string' ? reason.trim().slice(0, 500) : ''
   if (!words) return { ok: false, reason: 'Say why — the requester reads it to fix the request.' }
 
   const supabase = await createClient()
-  const { error } = await supabase.rpc('payment_request_reject', { p_request: requestId, p_reason: words })
-  if (error) return { ok: false, reason: error.message }
+  const { error } = await supabase.rpc('payment_request_reject', { p_request: requestId, p_reason: words, ...seenOf(requestId, read) })
+  if (error) return { ok: false, reason: error.message, ...(error.code === 'PT409' ? { stale: true as const } : {}) }
 
   revalidatePath('/payments/requests')
   revalidatePath('/claims')
@@ -116,11 +121,12 @@ export async function openRequestsForPvs(
 
 /**
  * Reject several (PR ④): each as Reject… does (`payment_request_reject`), one reason for all — each requester reads it
- * on their Claim page. One refused is said by its id and the rest go on.
+ * on their Claim page, each as it was `read`. One refused is said by its id and the rest go on.
  */
 export async function rejectPaymentRequests(
   requestIds: string[],
   reason: string,
+  read?: Record<string, string>,
 ): Promise<{ ok: true; rejected: number; failed: Array<{ id: string; reason: string }> } | { ok: false; reason: string }> {
   await requireAnyActionOn('/payments/requests', ['treasury', 'void'], ['treasury', 'approve'])
   const ids = [...new Set((Array.isArray(requestIds) ? requestIds : []).filter((id) => typeof id === 'string' && UUID.test(id)))]
@@ -132,7 +138,7 @@ export async function rejectPaymentRequests(
   const supabase = await createClient()
   const failed: Array<{ id: string; reason: string }> = []
   for (const id of ids) {
-    const { error } = await supabase.rpc('payment_request_reject', { p_request: id, p_reason: words })
+    const { error } = await supabase.rpc('payment_request_reject', { p_request: id, p_reason: words, ...seenOf(id, read && (read[id] ?? '')) })
     if (error) failed.push({ id, reason: error.message })
   }
 

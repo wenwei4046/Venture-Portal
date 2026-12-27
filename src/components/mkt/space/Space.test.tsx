@@ -353,7 +353,8 @@ describe('dragged', () => {
       // The browser's own goes to the lane under a card that was in the hand, and to one that was not.
       await press(name === TAGS ? card(name).closest('[data-lane]') as HTMLElement : card(name))
       expect(router.push.mock.calls).toEqual([[`/marketing/projects/${page}`]])
-      await wait()
+      // A click right after a card was let go is nobody's, for 350 ms (useCarry's `quiet`).
+      await act(async () => { await new Promise(r => setTimeout(r, 400)) })
     }
     expect(Object.values(actions).every(f => !f.mock.calls.length)).toBe(true)
   })

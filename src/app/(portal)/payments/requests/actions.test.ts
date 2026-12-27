@@ -15,14 +15,14 @@ vi.mock('@/lib/auth', () => ({
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
-import { openRequestsForPvs, rejectPaymentRequests } from './actions'
+import { openRequestsForPvs, rejectPaymentRequest, rejectPaymentRequests } from './actions'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
 const C = '33333333-3333-4333-8333-333333333333'
 const request = (id: string, payee: string) => ({ id, requestNo: `PRQ-${id.slice(0, 4)}`, status: 'with_finance', kind: 'claim', requesterName: payee, payeeName: payee, total: 10, items: [], shares: [], files: [] })
 
-function database(rpc: (fn: string, args: { p_ids?: string[]; p_request?: string }) => { data?: unknown; error?: { message: string } | null }) {
+function database(rpc: (fn: string, args: { p_ids?: string[]; p_request?: string }) => { data?: unknown; error?: { message: string; code?: string } | null }) {
   const db = recordingSupabase(() => ({}), (fn, args) => rpc(fn, args as { p_ids?: string[]; p_request?: string }))
   mocks.createClient.mockResolvedValue(db.client)
   return db
@@ -68,6 +68,17 @@ describe('rejectPaymentRequests', () => {
     expect(res).toEqual({ ok: true, rejected: 2, failed: [{ id: B, reason: 'This request is not waiting for Finance' }] })
     expect(mocks.requireAnyActionOn).toHaveBeenCalledWith('/payments/requests', ['treasury', 'void'], ['treasury', 'approve'])
     expect(db.rpcs.map((r) => r.args)).toEqual([A, B, C].map((id) => ({ p_request: id, p_reason: 'The ticket is for September' })))
+  })
+
+  // 2026-12-27, the review of #1378: on what was read, as the approver's.
+  it('each on the version it was read: one whose version is not said, or is none, has not been read', async () => {
+    const V = '2026-12-27T01:00:00.123456+00:00'
+    const db = database((_fn, args) => (args.p_request === B ? { error: { message: 'It was changed since you opened it. Please read it again.', code: 'PT409' } } : {}))
+    expect(await rejectPaymentRequests([A, B, C], 'Which hall?', { [A]: V, [B]: V })).toEqual({ ok: true, rejected: 2, failed: [{ id: B, reason: 'It was changed since you opened it. Please read it again.' }] })
+    expect(db.rpcs.map((r) => (r.args as { p_seen: unknown }).p_seen)).toEqual([{ [A]: V }, { [B]: V }, { [C]: null }])
+    expect(await rejectPaymentRequest(B, 'Which hall?', V)).toEqual({ ok: false, stale: true, reason: 'It was changed since you opened it. Please read it again.' })
+    expect(await rejectPaymentRequest(A, 'Which hall?', 'today')).toEqual({ ok: true })
+    expect(db.rpcs.slice(3).map((r) => r.args)).toEqual([{ p_request: B, p_reason: 'Which hall?', p_seen: { [B]: V } }, { p_request: A, p_reason: 'Which hall?', p_seen: { [A]: null } }])
   })
 
   it('asks for a reason, and which requests', async () => {

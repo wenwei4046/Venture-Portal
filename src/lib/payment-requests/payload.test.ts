@@ -83,6 +83,11 @@ describe('what a save hands the database', () => {
     const bad = cleanPayload({ ...plain, id: 'x', seen: 'yesterday' })!
     expect(['id', 'seen'].filter(k => k in bad)).toEqual([])
   })
+  it('that it is an edit of one that was sent, by an id of its own, and only so', () => {
+    const plain = draftPayload(draft(), [], [])!
+    expect(cleanPayload({ ...plain, edit: DC })?.edit).toBe(DC)
+    for (const o of [plain, { ...plain, edit: true }, { ...plain, edit: 'yes' }, { ...plain, edit: null }]) expect('edit' in cleanPayload(o)!).toBe(false)
+  })
   it('that its files are all there are, only said outright and beside a list of them: nothing is taken off by a slip', () => {
     const plain = draftPayload(draft(), [], [])!
     expect(cleanPayload({ ...plain, filesAll: true })?.filesAll).toBe(true)
