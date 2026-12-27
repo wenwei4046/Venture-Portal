@@ -35,11 +35,15 @@ together (`tests/member-sql/validate-marketing-products-to-the-pos.mjs`). `2990s
   - `spec`: `[{ name, text }]`, in its order; `[]` for none.
   - `story`: `{ hero, items, sections, homesOn, homes }` in the POS's own shape (its `contentSchema`), or `null`: no story page.
   - `stamp` changes when anything of the product changes: put in only those.
-- `gone`: the products taken back. **What is in neither list stays as it is**: words being typed, a story whose photos are still being copied.
+- `gone`: every product a word of which was given once and that is told no more, in every answer from then on: taking one off that is not there is nothing to do.
+- **What is in neither list stays as it is**: words being typed, a story whose photos are still being copied.
 - **No price, ever**: not a series', not a design's own; nor a combo, a size, a compartment, a leg, a fabric. The portal's suite looks at every key of an answer.
 - Nobody's name, no draft, no customer's home without their consent.
 - Photos: `product-stories/<uuid>.<ext>`, as the POS names its own. What came from the POS stays in its bucket; the portal's are at `mediaBase` + `/<uuid>.<ext>`, and the
   POS's `GET /product-stories/media/:file` passes them through (`max-age=300`: one taken back is gone within minutes).
+- **The first question has the photos copied.** Until the POS asked for the first time no photo of the portal's is public. So the first answer comes without the products that show
+  one: they are in neither list, and stay on the tablets as they are. The POS puts that answer in and confirms it as any other, the switch turns by it, and they come with a later
+  answer, within minutes, once their copies are there. A photo that cannot be copied holds its story back for ten minutes at most; it then comes without it.
 
 ## What the POS tells
 
@@ -72,7 +76,17 @@ Each step is safe if the next one comes a week later.
    Look a minute or two later: `SELECT version, heard_at, last_status, last_error FROM vp_feed.portal_products_state;` (304, no error) and
    `SELECT model_id, put_at, gone, error FROM vp_feed.portal_products;` (no error).
 
-Before step 3 finish any draft in the POS's story editor: a draft is never told, and stays behind. (None on 27 December.)
+**Before step 3:**
+
+- Finish any draft in the POS's story editor: a draft is never told, and stays behind. (None on 27 December.)
+- **Read what was written on a series in Marketing View.** Its words go with the first answer, with no *Publish* of their own. On the portal's database, what differs from the
+  POS's (none on 27 December: nobody had written on one):
+  `SELECT pos_no, name, description, tone, features, by_name, updated_at FROM public.mkt_product_series WHERE pos_no BETWEEN 1 AND 3 AND updated_by IS NOT NULL AND deleted_at IS NULL ORDER BY pos_no;`
+  held against the POS's `SELECT series, name, description, tone, features FROM public.product_series WHERE series > 0 ORDER BY series;`. What is not meant for customers yet is put
+  right on the series' page first.
+
+What waits all the same: a spec that is a draft in Marketing View while the POS tells a story of that product. The story becomes Marketing's, published as it stands; the spec
+waits for *Publish* there. A home whose yes was taken back, in the POS or in Marketing View, comes over without it.
 
 ## What a customer sees when
 
@@ -87,10 +101,12 @@ Before step 3 finish any draft in the POS's story editor: a draft is never told,
 
 ## The way back
 
-First on the POS's database. It has its own stories, series and places again, as they stood before the first answer, and its editor is open:
+First on the POS's database, the whole block in one go. It has its own stories, series and places again, as they stood before the first answer, and its editor is open. The
+prices typed since the switch stay (`vp_feed.putting` keeps the block's own writing from touching them), and stand in the stories again:
 
 <!-- back, the POS -->
 ```sql
+SELECT set_config('vp_feed.putting', 'on', false);
 UPDATE vp_feed.portal_products_state SET enabled = false, version = NULL, request_id = NULL;
 UPDATE public.products_from_marketing SET since = NULL;
 UPDATE public.product_stories SET archived_at = now(), archived_by = 'venture-portal', archived_by_name = 'Marketing View' WHERE archived_at IS NULL;
@@ -103,16 +119,19 @@ UPDATE public.product_series s
   FROM vp_feed.before_marketing b WHERE b.what = 'product_series' AND b.key = s.series::text;
 UPDATE public.product_series_models m
    SET series = coalesce((SELECT (b.was ->> 'series')::smallint FROM vp_feed.before_marketing b WHERE b.what = 'product_series_models' AND b.key = m.model_id), 0);
+UPDATE public.product_stories s SET content = s.content || jsonb_build_object('price', (SELECT p.price FROM public.product_own_prices p WHERE p.model_id = s.model_id))
+ WHERE s.archived_at IS NULL AND s.content ->> 'price' IS DISTINCT FROM (SELECT p.price::text FROM public.product_own_prices p WHERE p.model_id = s.model_id);
 DELETE FROM public.product_specs;
+SELECT set_config('vp_feed.putting', '', false);
 ```
 
-To stop reading and keep everything as it stands instead, only the first two lines.
+To stop reading and keep everything as it stands instead, leave out the four statements between `products_from_marketing` and the one with `product_own_prices`, and the `DELETE`.
 
 Then on the portal's, so that its page follows the POS's feed again. Nothing written there is lost:
 
 <!-- back, the portal -->
 ```sql
-UPDATE public.pos_feed_state SET reads_since = 'infinity', given = NULL WHERE feed = 'product-stories';
+UPDATE public.pos_feed_state SET reads_since = 'infinity', given = NULL, first_read_at = NULL WHERE feed = 'product-stories';
 ```
 
-From then on the portal answers 503 to whatever the POS asks. To start over: `reads_since = NULL` there, and step 3 again.
+From then on the portal answers 503 to whatever the POS asks, and the public copies of its photos go within the hour. To start over: `reads_since = NULL` there, and step 3 again.

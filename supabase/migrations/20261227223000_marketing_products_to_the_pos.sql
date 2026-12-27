@@ -30,10 +30,13 @@
 -- takes no edit any more, and what it pushes is read for its prices alone. Only a POS that tells its prices apart turns it — the
 -- version of it that reads —; a look by hand turns nothing.
 -- Turned back, for good — the POS is given nothing more, whatever it asks —, and open again (NULL):
---   UPDATE public.pos_feed_state SET reads_since = 'infinity', given = NULL WHERE feed = 'product-stories';
+--   UPDATE public.pos_feed_state SET reads_since = 'infinity', given = NULL, first_read_at = NULL WHERE feed = 'product-stories';
+-- What only this page knows of the turning: a home's yes that was taken back, here or there, stays taken back (withdrawn), and a spec that
+-- was a draft beside the POS's story waits for Publish (held).
 --
 -- PHOTOS. A tablet cannot sign in: the public bucket product-stories holds a copy of each photo a published story shows, under a name
--- of its own that nothing tells (mkt_product_copies), and nothing else — no draft's, no home's without a yes. Shown no more, the copy
+-- of its own that nothing tells (mkt_product_copies), and nothing else — no draft's, no home's without a yes, none at all before the POS
+-- asked for the first time (its question has them made) nor while it is held off. Shown no more, the copy
 -- goes: a home's, and those of a story taken back, at once; another once the tablets have the story without it. A photo that came
 -- from the POS stays where it is, at the POS's address.
 --
@@ -102,9 +105,11 @@ ALTER TABLE public.pos_feed_state
   ADD COLUMN IF NOT EXISTS read_at     timestamptz,
   ADD COLUMN IF NOT EXISTS given       text,
   ADD COLUMN IF NOT EXISTS looked_at   timestamptz,
-  ADD COLUMN IF NOT EXISTS prices      jsonb NOT NULL DEFAULT '{}'::jsonb;
+  ADD COLUMN IF NOT EXISTS prices      jsonb NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS first_read_at timestamptz;
 COMMENT ON COLUMN public.pos_feed_state.reads_since IS 'THE SWITCH: since when the POS reads its products from here (it said that it has an answer). NULL: it does not, and what was written there stands on its tablets. infinity: held off — it is given nothing.';
 COMMENT ON COLUMN public.pos_feed_state.given IS 'The version of the answer it was given last; read_at: when it asked last; looked_at: when everything was looked through last, nothing of it waiting.';
+COMMENT ON COLUMN public.pos_feed_state.first_read_at IS 'When the POS asked for its products for the first time: until then no photo has a public copy.';
 COMMENT ON COLUMN public.pos_feed_state.prices IS 'What the POS asks, as it told last: { series: { "1": 2990, … }, products: { "<model id>": a design''s own price } }. Its alone to say.';
 
 ALTER TABLE public.mkt_product_stories
@@ -153,8 +158,10 @@ CREATE TABLE IF NOT EXISTS public.mkt_product_tablets (
   sent      text,
   has       text,
   has_at    timestamptz,
-  -- The POS has the answer, but could not put this one in.
-  other     boolean NOT NULL DEFAULT false
+  -- The POS has the answer, but could not put this one in: it goes on having what `has` says.
+  other     boolean NOT NULL DEFAULT false,
+  -- A word of it was given once: not told any more, it is named as gone in every answer, for good — whatever the POS missed meanwhile.
+  told      boolean NOT NULL DEFAULT false
 );
 COMMENT ON TABLE public.mkt_product_tablets IS 'What the 2990 POS was given of each product, and what it says it has (2026-12-27).';
 
@@ -456,21 +463,27 @@ AS $fn$
 $fn$;
 
 -- Its public copies: { want: the photos shown that have none yet, off: the names of those over }. One its story shows no more stays
--- until the tablets have the story without it; a home's, one of a story taken back, and one that never arrived do not.
+-- until the tablets have the story without it; a home's, one of a story taken back, and one that never arrived do not. Nothing is copied
+-- before the POS asked for the first time; held off, every copy goes.
 CREATE OR REPLACE FUNCTION public.mkt_product_copy_plan(p_key text, p_tablet jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public
 AS $fn$
 DECLARE
-  v_shows jsonb := coalesce(p_tablet -> 'shows', '[]'::jsonb);
+  v_st    public.pos_feed_state;
+  v_held  boolean;
+  v_shows jsonb;
 BEGIN
+  SELECT * INTO v_st FROM public.pos_feed_state s WHERE s.feed = 'product-stories';
+  v_held := coalesce(v_st.reads_since = 'infinity', false);
+  v_shows := CASE WHEN v_held OR v_st.first_read_at IS NULL THEN '[]'::jsonb ELSE coalesce(p_tablet -> 'shows', '[]'::jsonb) END;
   RETURN jsonb_build_object(
     'want', coalesce((SELECT jsonb_agg(w) FROM jsonb_array_elements(v_shows) w
                        WHERE NOT EXISTS (SELECT 1 FROM public.mkt_product_copies c WHERE c.model_key = p_key AND c.photo = w ->> 'photo' AND c.source = w ->> 'source' AND c.ready_at IS NOT NULL AND c.off_at IS NULL)), '[]'::jsonb),
     'off', coalesce((SELECT jsonb_agg(c.name ORDER BY c.name) FROM public.mkt_product_copies c
                       WHERE c.model_key = p_key AND c.off_at IS NULL
-                        AND ((c.ready_at IS NULL AND c.asked_at < now() - interval '10 minutes')
+                        AND (v_held OR (c.ready_at IS NULL AND c.asked_at < now() - interval '10 minutes')
                           OR (NOT v_shows @> jsonb_build_array(jsonb_build_object('photo', c.photo, 'source', c.source))
                               AND (jsonb_typeof(p_tablet #> '{told,story}') IS DISTINCT FROM 'object' OR c.home OR c.ready_at IS NULL
                                 OR NOT EXISTS (SELECT 1 FROM public.mkt_product_tablets t WHERE t.model_key = p_key AND t.has <> '' AND t.has <> p_tablet ->> 'sum'))))), '[]'::jsonb));
@@ -500,7 +513,7 @@ BEGIN
     'copy', public.mkt_product_copy_plan(p_doc ->> 'key', v_t) <> '{"want": [], "off": []}'::jsonb
          OR EXISTS (SELECT 1 FROM public.mkt_product_copies c WHERE c.model_key = p_doc ->> 'key' AND c.off_at IS NOT NULL),
     'tablet', CASE WHEN v_st.reads_since <= now() THEN jsonb_build_object('at', v_st.read_at, 'quiet', v_st.read_at < now() - interval '5 minutes', 'is',
-      CASE WHEN v_t -> 'says' IS DISTINCT FROM 'true'::jsonb THEN CASE WHEN v_b.has <> '' AND v_b.has NOT LIKE 's%' THEN 'leaving' END
+      CASE WHEN v_t -> 'says' IS DISTINCT FROM 'true'::jsonb THEN CASE WHEN v_b.told AND coalesce(v_b.has, '-') <> '' AND coalesce(v_b.has, '-') NOT LIKE 's%' THEN 'leaving' END
            WHEN NOT p_doc @> '{"on": true}'::jsonb THEN 'off'
            WHEN v_b.other AND v_b.sent = v_t ->> 'sum' THEN 'other'
            WHEN v_b.has = v_t ->> 'sum' THEN 'on'
@@ -821,7 +834,8 @@ $fn$;
 -- words of its series, every product of which a customer may read something, whole, and those taken back. What is in neither — words
 -- being typed, a story whose photos are being copied, a series nobody touched — stays as it is there. No price is among it.
 -- p_have is sent once that answer was PUT IN, and says so: this is what turns the switch, and what the page's "On the tablets" goes
--- by; p_not: the products it could not put in. { off: true }: it is held off. Asked by the service role alone.
+-- by; p_not: the products it could not put in. { off: true }: it is held off. `copy`: photos want a public copy that nobody tried to make
+-- lately — for the route, which makes them once it has answered, never for the POS. Asked by the service role alone.
 CREATE OR REPLACE FUNCTION public.pos_products_read(p_have text DEFAULT NULL, p_not text[] DEFAULT '{}')
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -833,6 +847,7 @@ DECLARE
   v_not      text[] := coalesce(p_not, '{}');
   v_turned   boolean := false;
   v_waits    boolean;
+  v_copy     boolean := false;
   v_told     text[] := '{}';
   v_series   jsonb;
   v_products jsonb := '[]'::jsonb;
@@ -850,6 +865,11 @@ BEGIN
   IF v_st.reads_since = 'infinity' THEN
     RETURN '{"off": true}'::jsonb;
   END IF;
+  IF v_st.first_read_at IS NULL THEN
+    -- From now on a photo that is shown may have a public copy.
+    v_st.first_read_at := now();
+    UPDATE public.pos_feed_state SET first_read_at = v_st.first_read_at WHERE feed = 'product-stories';
+  END IF;
 
   -- It has the answer it was given last. Said for the first time this turns the switch, by a POS that tells its prices apart.
   IF p_have = v_st.given AND (v_st.reads_since IS NOT NULL OR v_st.prices ? 'series') THEN
@@ -859,8 +879,8 @@ BEGIN
       v_turned := true;
     END IF;
     UPDATE public.mkt_product_tablets t
-       SET other = t.model_key = ANY (v_not), has = CASE WHEN t.model_key = ANY (v_not) THEN NULL ELSE t.sent END, has_at = now()
-     WHERE t.sent IS NOT NULL AND (t.other, t.has) IS DISTINCT FROM (t.model_key = ANY (v_not), CASE WHEN t.model_key = ANY (v_not) THEN NULL ELSE t.sent END);
+       SET other = t.model_key = ANY (v_not), has = CASE WHEN t.model_key = ANY (v_not) THEN t.has ELSE t.sent END, has_at = now()
+     WHERE t.sent IS NOT NULL AND (t.other, t.has) IS DISTINCT FROM (t.model_key = ANY (v_not), CASE WHEN t.model_key = ANY (v_not) THEN t.has ELSE t.sent END);
     -- A yes that was taken back is taken back there too: its words may wait again when they are typed.
     UPDATE public.mkt_product_stories s SET typed_at = NULL
      WHERE s.subsidiary_id = v_sub AND s.typed_at = 'infinity' AND s.updated_at <= v_st.read_at
@@ -894,18 +914,26 @@ BEGIN
     v_told := v_told || (d ->> 'key');
     -- The POS tells a story of it, and none of it is published here: that one stays there until all of them are ours.
     CONTINUE WHEN jsonb_typeof(v_t #> '{told,story}') = 'null' AND NOT public.mkt_pos_reads() AND EXISTS (SELECT 1 FROM public.pos_product_stories s WHERE s.model_erp_id = d ->> 'key');
+    -- A photo of it has no public copy, and nobody tried in the last ten minutes.
+    v_copy := v_copy OR EXISTS (SELECT 1 FROM jsonb_array_elements(v_t -> 'shows') w
+                                 WHERE NOT EXISTS (SELECT 1 FROM public.mkt_product_copies c WHERE c.model_key = d ->> 'key' AND c.photo = w ->> 'photo' AND c.source = w ->> 'source' AND c.off_at IS NULL
+                                                      AND (c.ready_at IS NOT NULL OR c.asked_at > now() - interval '10 minutes')));
+    -- A yes taken back waits for neither, where a tablet may have it.
     IF EXISTS (SELECT 1 FROM public.mkt_product_stories s
-                WHERE s.subsidiary_id = v_sub AND s.model_key = d ->> 'key' AND s.typed_at IS DISTINCT FROM 'infinity'
-                  AND (s.typed_at > now() - interval '20 seconds' OR (v_t @> '{"bare": true}'::jsonb AND s.updated_at > now() - interval '10 minutes'))) THEN
+                WHERE s.subsidiary_id = v_sub AND s.model_key = d ->> 'key'
+                  AND ((s.typed_at > now() - interval '20 seconds' AND s.typed_at <> 'infinity')
+                    OR (v_t @> '{"bare": true}'::jsonb AND greatest(s.updated_at, v_st.first_read_at) > now() - interval '10 minutes'
+                        AND (s.typed_at IS DISTINCT FROM 'infinity' OR NOT EXISTS (SELECT 1 FROM public.mkt_product_tablets t WHERE t.model_key = s.model_key AND t.told))))) THEN
       v_waits := true;
       CONTINUE;
     END IF;
     v_products := v_products || jsonb_build_array((v_t -> 'told') || jsonb_build_object('stamp', v_t -> 'sum', 'rev', d -> 'rev', 'updatedAt', coalesce(d ->> 'at', d #>> '{pos,at}')));
   END LOOP;
-  -- Taken back since it was given: only what had a word. Until the POS reads from here, what it takes off its tablets is its own.
+  -- Taken back since a word of it was given, whether or not the POS ever said that it has it. Until the POS reads from here, what it takes
+  -- off its tablets is its own.
   IF public.mkt_pos_reads() THEN
     v_gone := coalesce((SELECT jsonb_agg(t.model_key ORDER BY t.model_key) FROM public.mkt_product_tablets t
-                         WHERE t.model_key <> ALL (v_told) AND (coalesce(t.sent, 's') NOT LIKE 's%' OR coalesce(t.has, 's') NOT LIKE 's%')), '[]'::jsonb);
+                         WHERE t.told AND t.model_key <> ALL (v_told)), '[]'::jsonb);
   END IF;
   v_version := md5(coalesce((SELECT string_agg((p ->> 'modelId') || ':' || (p ->> 'stamp'), ',' ORDER BY p ->> 'modelId') FROM jsonb_array_elements(v_products) p), '') || '|' || v_gone::text || '|' || v_series::text);
 
@@ -917,9 +945,9 @@ BEGIN
     v_off := (SELECT count(*) FROM public.mkt_product_tablets t WHERE v_gone ? t.model_key AND '' NOT IN (coalesce(t.sent, '-'), coalesce(t.has, '-')));
     UPDATE public.mkt_product_tablets t SET sent = CASE WHEN v_gone ? t.model_key THEN '' END
      WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_products) p WHERE p ->> 'modelId' = t.model_key);
-    INSERT INTO public.mkt_product_tablets AS t (model_key, sent)
-    SELECT p ->> 'modelId', p ->> 'stamp' FROM jsonb_array_elements(v_products) p
-    ON CONFLICT (model_key) DO UPDATE SET sent = EXCLUDED.sent;
+    INSERT INTO public.mkt_product_tablets AS t (model_key, sent, told)
+    SELECT p ->> 'modelId', p ->> 'stamp', p ->> 'stamp' NOT LIKE 's%' FROM jsonb_array_elements(v_products) p
+    ON CONFLICT (model_key) DO UPDATE SET sent = EXCLUDED.sent, told = t.told OR EXCLUDED.told;
     -- Noted when something is news; a log that fails takes no answer with it.
     IF v_new > 0 OR v_off > 0 THEN
       BEGIN
@@ -932,7 +960,7 @@ BEGIN
     END IF;
   END IF;
   UPDATE public.pos_feed_state SET given = v_version, read_at = now(), looked_at = CASE WHEN NOT v_waits THEN now() END WHERE feed = 'product-stories';
-  RETURN jsonb_build_object('version', v_version) || CASE WHEN p_have = v_version THEN '{"same": true}'::jsonb ELSE jsonb_build_object('series', v_series, 'products', v_products, 'gone', v_gone) END;
+  RETURN jsonb_build_object('version', v_version) || CASE WHEN v_copy THEN '{"copy": true}'::jsonb ELSE '{}'::jsonb END || CASE WHEN p_have = v_version THEN '{"same": true}'::jsonb ELSE jsonb_build_object('series', v_series, 'products', v_products, 'gone', v_gone) END;
 END
 $fn$;
 

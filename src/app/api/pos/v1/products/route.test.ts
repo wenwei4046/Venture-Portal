@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // and an answer that says no more than that function did.
 
 const db = vi.hoisted(() => ({ rpc: vi.fn() }))
+const photos = vi.hoisted(() => vi.fn(async () => ({ made: 1, gone: 0 })))
+const later = vi.hoisted(() => [] as (() => Promise<unknown>)[])
 vi.mock('@/lib/supabase/admin', () => ({ adminClient: () => db }))
+vi.mock('@/lib/marketing/story-copies', () => ({ syncProductPhotos: photos }))
+vi.mock('next/server', async original => ({ ...(await original<typeof import('next/server')>()), after: (job: () => Promise<unknown>) => { later.push(job) } }))
 
 import { GET } from './route'
 import * as route from './route'
@@ -19,6 +23,8 @@ const ask = (headers: Record<string, string> = { 'x-sync-secret': KEY }, query =
 
 beforeEach(() => {
   vi.restoreAllMocks()
+  photos.mockClear()
+  later.length = 0
   hash = { data: createHash('sha256').update(KEY).digest('hex'), error: null }
   read = { data: ANSWER, error: null }
   db.rpc.mockReset().mockImplementation(async (name: string) => (name === 'pos_feed_key_hash' ? hash : read))
@@ -55,6 +61,18 @@ describe('GET /api/pos/v1/products', () => {
     read = { data: null, error: { message: 'relation "secret_table" does not exist' } }
     const r = await ask()
     expect([r.status, await r.json()]).toEqual([500, { error: 'the products could not be read' }])
+  })
+  it('photos that want a public copy are copied once the answer has gone, and the POS hears nothing of it', async () => {
+    read = { data: { ...ANSWER, copy: true }, error: null }
+    const r = await ask()
+    expect([Object.keys(await r.json()).sort(), photos.mock.calls.length]).toEqual([['gone', 'mediaBase', 'products', 'series', 'version'], 0])
+    read = { data: { version: V, same: true, copy: true }, error: null }
+    expect((await ask({ 'x-sync-secret': KEY, 'if-none-match': `"${V}"` })).status).toBe(304)
+    for (const job of later) await job()
+    expect(photos.mock.calls).toEqual([[db, null], [db, null]])
+    read = { data: ANSWER, error: null }
+    await ask()
+    expect(later).toHaveLength(2)
   })
   it('reads, and takes nothing in', () => {
     expect(['POST', 'PUT', 'PATCH', 'DELETE'].filter(m => m in route)).toEqual([])

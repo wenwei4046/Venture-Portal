@@ -69,7 +69,7 @@ for (const [f, was] of Object.entries(SWAPPED)) {
 }
 check(await peek1(`SELECT count(*)::int FROM public.permission_page_tabs WHERE page = '/marketing/product' AND tab_id = 'mkt.projects'`), 1, 'its page stands on the Projects tab')
 check((await peek(`SELECT t, mode FROM public.audit_registered WHERE t LIKE 'mkt_product\\_s%' OR t = 'mkt_product_names' ORDER BY t`)).map(x => `${x.t} ${x.mode}`), ['mkt_product_names all', 'mkt_product_series all', 'mkt_product_stories all'], 'its tables are in the history')
-check(await peek1(`SELECT omit FROM public.audit_registered WHERE t = 'mkt_product_stories'`), ['story', 'spec', 'photos', 'homes', 'gone', 'kept', 'pos_seen'], 'but not every letter typed')
+check(await peek1(`SELECT omit FROM public.audit_registered WHERE t = 'mkt_product_stories'`), ['story', 'spec', 'photos', 'homes', 'gone', 'kept', 'pos_seen', 'withdrawn'], 'but not every letter typed')
 
 for (const t of ['mkt_product_series', 'mkt_product_stories', 'mkt_product_names']) {
   await as(U.josiah, MANAGER)

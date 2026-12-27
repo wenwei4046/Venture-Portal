@@ -62,6 +62,8 @@ INSERT INTO public.product_own_prices (model_id, model_name, price, updated_by, 
 SELECT s.model_id, s.model_name, (s.content ->> 'price')::integer, s.updated_by, s.updated_by_name, s.updated_at
   FROM public.product_stories s
  WHERE s.archived_at IS NULL AND s.content ->> 'price' ~ '^[1-9][0-9]{0,6}$'
+   -- Since the switch the price is typed in product_own_prices itself; what a story still holds is old.
+   AND EXISTS (SELECT 1 FROM public.products_from_marketing f WHERE f.since IS NULL)
 ON CONFLICT (model_id) DO NOTHING;
 
 -- Service role only: apps/api/src/routes/product-stories.ts is the one reader, and of the prices the one writer.
@@ -440,6 +442,31 @@ BEGIN
   RETURN 'asked';
 END
 $$;
+
+/* ── until then, a price typed in the story editor ────────────────────────── */
+
+-- A design's own price is typed inside its story until the switch: it goes to product_own_prices with every save, and goes from there with
+-- its story. What the portal's answers and the way back write (vp_feed.putting) is no typing, and leaves the prices alone.
+CREATE OR REPLACE FUNCTION public.story_price_kept()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  IF coalesce(current_setting('vp_feed.putting', true), '') = 'on' OR NOT EXISTS (SELECT 1 FROM public.products_from_marketing f WHERE f.since IS NULL) THEN
+    RETURN NULL;
+  END IF;
+  IF NEW.archived_at IS NULL AND NEW.content ->> 'price' ~ '^[1-9][0-9]{0,6}$' THEN
+    INSERT INTO public.product_own_prices AS p (model_id, model_name, price, updated_by, updated_by_name)
+    VALUES (NEW.model_id, NEW.model_name, (NEW.content ->> 'price')::integer, NEW.updated_by, NEW.updated_by_name)
+    ON CONFLICT (model_id) DO UPDATE SET model_name = excluded.model_name, price = excluded.price, updated_by = excluded.updated_by, updated_by_name = excluded.updated_by_name, updated_at = now()
+     WHERE p.price IS DISTINCT FROM excluded.price;
+  ELSIF NEW.archived_at IS NULL OR NOT EXISTS (SELECT 1 FROM public.product_stories s WHERE s.model_id = NEW.model_id AND s.archived_at IS NULL) THEN
+    DELETE FROM public.product_own_prices p WHERE p.model_id = NEW.model_id;
+  END IF;
+  RETURN NULL;
+END
+$$;
+REVOKE ALL ON FUNCTION public.story_price_kept() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS story_price_kept ON public.product_stories;
+CREATE TRIGGER story_price_kept AFTER INSERT OR UPDATE OF content, archived_at ON public.product_stories FOR EACH ROW EXECUTE FUNCTION public.story_price_kept();
 
 /* ── nobody writes it here any more ───────────────────────────────────────── */
 
