@@ -85,8 +85,8 @@ export interface MinEdit {
   held: boolean
   /** Edit: what is changed on finished ones goes in from here on, what is held too. */
   reopen: () => void
-  /** What is held is left out: they stand as they were finished. */
-  drop: () => void
+  /** What is held is left out: they stand as they were finished. What it answers puts it back, into whatever they are by then. */
+  drop: () => () => void
   put: (change: (now: MinFields) => Partial<MinFields>, typed?: boolean) => void
   /** The page's fields were left: every other page says what was typed too. */
   settle: () => void
@@ -377,17 +377,23 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
 
   const { doc, now, opened } = state
   const held = doc.rev > 0 && doc.status !== 'draft' && !opened && !nothing(unsaved(state))
+  // Edit was pressed, here or by somebody else: what was held goes in.
+  const wasHeld = useRef(held)
+  useEffect(() => {
+    const free = wasHeld.current && !held
+    wasHeld.current = held
+    if (free && waiting()) void flush()
+  }, [held, flush, waiting])
   return useMemo<MinEdit>(() => ({
     doc, now, made: doc.rev > 0, gone, held, put, ready, tell, look, beside,
     settle: () => { if (waiting() || quietly.current || timer.current) void flush() },
-    reopen: () => {
-      set({ opened: true })
-      if (waiting()) void flush()
-    },
+    reopen: () => set({ opened: true }),
     drop: () => {
+      const { doc: was, now: mine } = live.current
       refused.current = []
-      unkept.delete(live.current.doc.id)
-      set({ now: fieldsOf(live.current.doc) })
+      unkept.delete(was.id)
+      set({ now: fieldsOf(was) })
+      return () => put(n => rebase(was.parts, mine, fieldsOf(was), n))
     },
     finish: async pic => {
       if (!(await ready())) return false

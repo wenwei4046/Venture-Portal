@@ -311,7 +311,7 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, at, 
     if (!soon || sent.busy) return
     setSoon(null)
     // One that did not arrive was said: whether they are done without it is asked of whoever pressed.
-    if (!sent.lost) press.current(soon)
+    if (!sent.lost && soon.isConnected) press.current(soon)
   }, [soon, sent.busy, sent.lost])
   /** Whoever may write them may hand out the PIC's link, and stop it. */
   const linkOut = !!doc.pic.code && mayWrite
@@ -353,10 +353,9 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, at, 
   const change = () => { again.current = true; setWrites(true); edit.reopen() }
   /** What came in after they were finished goes nowhere, for as long as nobody takes that back. */
   const leaveOut = () => {
-    const was = now
-    edit.drop()
+    const back = edit.drop()
     setWrites(false)
-    say('Left out', () => put(() => was))
+    say('Left out', back)
   }
   const remove = async () => {
     const r = await removeMktMinutes(doc.id).catch(() => ({ ok: false as const, reason: UNSAVED }))

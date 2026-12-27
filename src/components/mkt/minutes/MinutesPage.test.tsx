@@ -252,6 +252,14 @@ describe('two people at once', () => {
     expect(within(section('People')).getByText('Siti')).toBeInTheDocument()
   })
 
+  it('…at the same count too: what the database left out as they were made', async () => {
+    draw()
+    rows = { ...(rows as Row), people: [id('Siti')] }
+    await pass(15_000)
+    expect(within(section('People')).getByRole('button').textContent).toBe('SSiti')
+    expect(acts.writeMktMinutes).not.toHaveBeenCalled()
+  })
+
   it('both on the same section: read again, put together and sent once more — both stand', async () => {
     draw()
     lay({ vals: { Decisions: { rows: [['The reel goes live on 28 Dec'], ['Kelvin approves within one day'], ['Siti calls Kelvin']], ids: ['d0', 'd1', 'x9'] } } })
@@ -391,6 +399,32 @@ describe('finished while something was still on its way', () => {
     await undo()
     await pass(0)
     expect([field('Objective').value, !!waits(), signed()]).toEqual(['Sell 150', true, 'Siti'])
+  })
+
+  it('opened again by somebody else meanwhile, they take it: nobody has to press anything', async () => {
+    draw()
+    siti()
+    type(field('Objective'), 'Sell 150')
+    await pass(900)
+    expect(!!waits()).toBe(true)
+    lay({ vals: { Budget: 'RM 9,000' }, open: true })
+    await pass(15_000)
+    expect([waits(), (rows as Row).vals]).toEqual([null, expect.objectContaining({ Objective: 'Sell 150', Budget: 'RM 9,000' })])
+    expect(sent().at(-1)).toEqual({ vals: { Objective: 'Sell 150' } })
+  })
+
+  it('left out, and taken back once somebody else has written on: theirs stands', async () => {
+    draw()
+    siti()
+    type(field('Objective'), 'Sell 150')
+    await pass(900)
+    await press(screen.getByRole('button', { name: 'Leave it out' }))
+    lay({ vals: { Budget: 'RM 9,000' }, open: true })
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    await pass(0)
+    await undo()
+    await pass(0)
+    expect((rows as Row).vals).toMatchObject({ Objective: 'Sell 150', Budget: 'RM 9,000' })
   })
 
   it('words that could not be kept, opened again once the PIC has approved: they wait, and wipe nothing', async () => {
