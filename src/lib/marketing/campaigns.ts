@@ -187,17 +187,20 @@ export const offerId = (taken: readonly { id: string }[], now = Date.now()) => {
 export interface CampKit {
   today: string
   subs: { id: string; code: string; name: string }[]
+  /** Every company there is, those nothing new is offered for too: whose a task is that a campaign is made for. */
+  known: { id: string; code: string; name: string }[]
   holidays: { day: string; name: string }[]
   /** `face`: its photo's place in the portal's own bucket; `pic`: its address at the POS. `off`: off sale. */
   models: { sub: string; id: string; name: string; kind: string; brand: string; pic: string | null; face: string | null; off: boolean }[]
   /** Names typed on a company's campaigns before. */
   typed: { sub: string; name: string }[]
 }
-export const EMPTY_KIT: CampKit = { today: '', subs: [], holidays: [], models: [], typed: [] }
+export const EMPTY_KIT: CampKit = { today: '', subs: [], known: [], holidays: [], models: [], typed: [] }
 export function campKitFromRow(v: unknown): CampKit {
   if (!isObj(v)) return EMPTY_KIT
+  const cos = (x: unknown) => rowsOf(x).map(s => ({ id: str(s.id), code: str(s.code), name: str(s.name) || str(s.code) }))
   return {
-    today: day(v.today), subs: rowsOf(v.subs).map(s => ({ id: str(s.id), code: str(s.code), name: str(s.name) || str(s.code) })),
+    today: day(v.today), subs: cos(v.subs), known: cos(v.known),
     holidays: rowsOf(v.holidays).map(h => ({ day: day(h.day), name: str(h.name) })),
     models: rowsOf(v.models).map(m => ({ sub: str(m.sub), id: str(m.id), name: str(m.name), kind: str(m.kind), brand: str(m.brand), pic: strOrNull(m.pic), face: strOrNull(m.face), off: m.off === true })),
     typed: rowsOf(v.typed).map(t => ({ sub: str(t.sub), name: str(t.name) })),

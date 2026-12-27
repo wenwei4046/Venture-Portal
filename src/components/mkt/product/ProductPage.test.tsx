@@ -653,6 +653,15 @@ describe('its story', () => {
     expect(button('Storage')).toBeEnabled()
     expect(acts.saveMktProduct).not.toHaveBeenCalled()
   })
+  // 2026-12-27, the review of #1383: the pencil no longer emptied the field, and Done made it a name for every sofa.
+  it('a word begun for this product alone never becomes a name for every one of its kind', async () => {
+    await draw('?brand=2990&model=Annsa')
+    type(field('Your own'), 'Only here')
+    await press(button('Edit this list'))
+    expect(field('New name for every sofa').value).toBe('')
+    await press(button('Done'))
+    expect(acts.nameMktItem).not.toHaveBeenCalled()
+  })
   it('moved, and taken off with a way back that keeps what was written meanwhile', async () => {
     await draw('?brand=2990&model=2392')
     await press(button('Move or remove Featured'))

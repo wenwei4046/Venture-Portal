@@ -159,7 +159,7 @@ export default function StoryTab({ d, can, v, go, put, cut, names, onName, onAdd
           <div className={s.own}>
             <input className={s.in} aria-label={v.listing ? `New name for every ${kindName(d.kind).toLowerCase()}` : 'Your own'} placeholder={v.listing ? `New name for every ${kindName(d.kind).toLowerCase()}` : 'Your own'} maxLength={100} value={own} onChange={e => setOwn(e.target.value)} onKeyDown={enter} />
             {typed ? <EnterKey press={take} /> : null}
-            <button type="button" className={f.round} title={v.listing ? 'Done' : 'Edit this list'} aria-label={v.listing ? 'Done' : 'Edit this list'} aria-pressed={v.listing} onClick={() => { if (v.listing) take(); go({ listing: !v.listing }) }}><Icon name={v.listing ? 'check' : 'pencil'} /></button>
+            <button type="button" className={f.round} title={v.listing ? 'Done' : 'Edit this list'} aria-label={v.listing ? 'Done' : 'Edit this list'} aria-pressed={v.listing} onClick={() => { if (v.listing) take(); else setOwn(''); go({ listing: !v.listing }) }}><Icon name={v.listing ? 'check' : 'pencil'} /></button>
             <button type="button" className={f.round} title="Close" aria-label="Close" onClick={() => { setOwn(''); go({ adding: false, listing: false }) }}><Icon name="x" /></button>
           </div>
         </div>

@@ -6,14 +6,17 @@
 --                       typed on that page, were in no list of a campaign's. HOUZS Century, which has no such page, keeps the
 --                       ERP's models. One off sale is there too — a launch, a clearance — and says so (`off`); a photo in the
 --                       portal's own bucket comes as `face`, one at the POS's public address as `pic`.
+--                       `known`: every company there is, beside `subs`, those a new campaign is offered for
+--                       (20261227234500 leaves CMI and Ohana out of these): one made for a task is that task's company's.
 --   mkt_campaign_link   only a task of the campaign's own company is linked to it, whoever asks: its page, New Task, New Campaign
 --                       for a task, minutes. One linked across companies before stays as it is; taken off, its Undo puts it back
 --                       (within the hour, by what the task's trail says).
 --
 -- Two live functions change, one statement swapped in each of PRODUCTION's bodies; md5(prosrc) without its CRs, by the migrations
 -- (production was down as this was written: compare before applying):
---   mkt_campaign_kit(uuid)                        eb48e93fda0e78ba62bdfa5532ffedb9 -> 03547c8a51bfe3f422cb53c1d454aabb   (20261227050000's)
+--   mkt_campaign_kit(uuid)                        eb48e93fda0e78ba62bdfa5532ffedb9 -> fcf34d050951a73ed2b3abbf43fcfbea   (20261227050000's)
 --   mkt_campaign_link(uuid, text, uuid, boolean)  a379fef9e1028534b6124576462c115c -> ca037ab018d0d76377ba75d42ab9e54e   (the same, with 20261227060000's swap)
+-- 20261227234500 swaps another statement of mkt_campaign_kit's: any order (after it, neither md5 is the one here).
 -- It needs 20261227110000 (the Product page). No table, no new function, no grant. The app that runs now reads both as before.
 -- Safe to run twice. PGlite: tests/member-sql/validate-marketing-campaign-picks.mjs.
 
@@ -61,7 +64,9 @@ $q$'models', coalesce((
            WHERE t.model_erp_id = m.erp_id::text AND t.media_base LIKE 'https://%' AND i.m ->> 'kind' = 'image' AND coalesce(i.m ->> 'key', '') <> ''
            ORDER BY i.n LIMIT 1) p ON true
        WHERE s.active AND (p_sub IS NULL OR s.id = p_sub) AND m.active AND m.removed_at IS NULL AND m.category IS DISTINCT FROM 'SERVICE'), '[]'::jsonb),$q$,
-$q$'models', coalesce((
+$q$-- Every company there is, offered for something new or not: a campaign made for a task is that task's company's.
+    'known', coalesce((SELECT jsonb_agg(jsonb_build_object('id', n.id, 'code', n.code, 'name', n.name) ORDER BY n.sort_order, n.name) FROM public.mkt_subsidiaries n WHERE n.active), '[]'::jsonb),
+    'models', coalesce((
       SELECT jsonb_agg(jsonb_strip_nulls(x.good) ORDER BY x.sort_order, x.co, lower(x.good ->> 'name'), x.good ->> 'id')
         FROM (
           -- As the Product page has them, of whichever company it holds some: on sale or off, by their series and code too.

@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { createMktCampaign } from '@/lib/marketing/campaign-actions'
 import { offersKept, tidy } from '@/lib/marketing/campaign-edit'
+import { forCompany } from '@/lib/marketing/campaign-goods'
 import { leftBehind, type LibFile } from '@/lib/marketing/library'
-import { CAMP_MAX_FILES, campHref, type CampDoc, type CampKit } from '@/lib/marketing/campaigns'
+import { CAMP_MAX_FILES, campHref, shelfOf, type CampDoc, type CampKit } from '@/lib/marketing/campaigns'
 import { officeToday } from '@/lib/office-time'
 import CoMark from '../frame/CoMark'
 import FormWindow from '../frame/FormWindow'
@@ -73,25 +74,27 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
     return fields
   }
   const { sub } = draft
-  /** Another company: its products are other ones; names typed go along. */
-  const choose = (id: string) => {
-    const { sub: was, fields } = live.current
-    if (id !== was) set({ ...live.current, sub: id, fields: was ? { ...fields, products: fields.products.filter(p => !p.id) } : fields })
-  }
-  // Opened for a company: it is chosen once the companies are read.
+  /** Its products are that company's: those it has none of by that name go, names typed go along. */
   const asked = useRef(preset.sub)
+  const choose = (id: string) => {
+    asked.current = undefined
+    const { sub: was, fields } = live.current
+    if (id !== was) set({ ...live.current, sub: id, fields: { ...fields, products: forCompany(fields.products, shelfOf(kit, id)) } })
+  }
+  const of = (key: string) => [...kit.subs, ...kit.known].find(x => x.id === key || x.code === key.toUpperCase())
+  // Opened for a company: it is chosen once the companies are read.
   useEffect(() => {
     const key = asked.current
-    if (!key || !kit.subs.length) return
-    asked.current = undefined
-    const co = kit.subs.find(x => x.id === key || x.code === key.toUpperCase())
-    if (co) choose(co.id)
+    if (!key) return
+    const co = of(key)
+    if (co && (preset.task || kit.subs.some(x => x.id === co.id))) choose(co.id)
   })
-  // Made for a task, it is that task's company's, and no other is to pick.
-  const held = preset.task && preset.sub ? kit.subs.find(x => x.id === preset.sub || x.code === preset.sub!.toUpperCase()) : undefined
+  // Made for a task, it is that task's company's, offered for other new things or not, and no other is to pick.
+  const held = preset.task && preset.sub ? of(preset.sub) : undefined
+  const cos = preset.task && preset.sub ? (held ? [held] : []) : kit.subs
   const holidays = useMemo(() => new Map(kit.holidays.map(h => [h.day, h.name])), [kit])
   const now = draft.fields
-  const whole = !!tidy(now.name) && !!sub && !!now.from && !!now.until && !half
+  const whole = !!tidy(now.name) && !!sub && (!kit.subs.length || cos.some(c => c.id === sub)) && !!now.from && !!now.until && !half
 
   const add = async (files: File[]) => {
     const room = CAMP_MAX_FILES - live.current.files.length
@@ -170,7 +173,7 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
           <button type="button" className={f.round} title="Close" aria-label="Close" onClick={close}><Icon name="x" /></button>
         </div>
         <div className={w.cos} role="radiogroup" aria-label="Company">
-          {(held ? [held] : kit.subs).map(c => (
+          {cos.map(c => (
             <button key={c.id} type="button" className={w.co} role="radio" aria-checked={sub === c.id} aria-label={c.name} title={c.name} disabled={!!busy} onClick={() => choose(c.id)}><CoMark co={c} /></button>
           ))}
         </div>

@@ -84,6 +84,8 @@ export interface DropList {
   hint?: string
   /** Takes what is typed and is not in the list, as it is typed: by its line, by Enter — which its field says —, and by going on. */
   add?: (typed: string, next: (list: DropList) => void) => void
+  /** Which of its lines (`v`) a name typed is, where that is more than its very letters; '' — the name itself, whatever is found by it. */
+  means?: (typed: string) => string | null
   /** What is typed there is a name of its own before it is a search. */
   names?: boolean
   /** A window of its own in place of the list. */
@@ -325,10 +327,14 @@ function List({ list, by, at, close, next }: Open & Pick<DropApi, 'close' | 'nex
   const items = ((typed && list.all) || list.items || []).filter(o => !typed || o.always || typed.split(/\s+/).every(w => `${o.name} ${o.words ?? ''}`.toLowerCase().includes(w)))
   // Of a list that takes what is typed: the one that goes by that name, else the name itself — no search, where nothing is found
   // by it or there is little to look for.
-  const same = add && typed ? (list.items ?? []).find(o => o.name.toLowerCase() === typed) : undefined
+  const means = add && typed ? list.means?.(words) ?? null : null
+  const same = add && typed ? (list.items ?? []).find(o => (means === null ? o.name.toLowerCase() === typed : o.v === means)) : undefined
+  const first = list.names || means === ''
   const own: DropItem | null = add && typed && !same ? { name: `Add “${words}”`, icon: 'plus', do: to => { setQ(''); add(words, to) } } : null
-  const meant = said ? null : same ? (same.off || isOn(same) ? null : same) : own && (list.names || !items.some(o => !o.off && !o.always)) ? own : null
-  if (own) items.splice(list.names ? 0 : items.length, 0, own)
+  const meant = said ? null : same ? (same.off || isOn(same) ? null : same) : own && (first || !items.some(o => !o.off && !o.always)) ? own : null
+  if (own) items.splice(first ? 0 : items.length, 0, own)
+  // Written otherwise than any search finds it: there all the same.
+  else if (same && !items.includes(same)) items.unshift(same)
   useEffect(() => {
     if (!list.body) left.current = meant && (() => (meant.do ? meant.do(() => undefined) : list.pick?.(meant.v ?? '')))
   })

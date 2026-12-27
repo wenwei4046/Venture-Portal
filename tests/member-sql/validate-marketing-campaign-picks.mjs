@@ -51,7 +51,7 @@ const other = await task(POS, 'Bedframe reel')
 await link(promo.id, other.id)
 
 // ── The migration, twice: one statement in each of the two, all the rest as it was ──────────────────────────────────
-const SWAPPED = { 'mkt_campaign_kit(uuid)': ["'models', coalesce((", "'typed', coalesce(("], 'mkt_campaign_link(uuid, text, uuid, boolean)': ["'That task is not there any more.'", "ELSIF p_kind = 'minutes' THEN"] }
+const SWAPPED = { 'mkt_campaign_kit(uuid)': ["public.mkt_holiday_ok(x.states)) h), '[]'::jsonb),", "'typed', coalesce(("], 'mkt_campaign_link(uuid, text, uuid, boolean)': ["'That task is not there any more.'", "ELSIF p_kind = 'minutes' THEN"] }
 const body = f => peek1(`SELECT replace(prosrc, chr(13), '') FROM pg_proc WHERE oid = 'public.${f}'::regprocedure`)
 const md5 = f => peek1(`SELECT md5(replace(prosrc, chr(13), '')) FROM pg_proc WHERE oid = 'public.${f}'::regprocedure`)
 const HEAD = (await sql(MIG)).split('\nBEGIN;')[0]
@@ -81,6 +81,8 @@ check(of(all, HC), [{ sub: HC, id: `model:${K.hc}`, name: 'Akemi one', kind: 'MA
 check(all.models.map(x => x.sub).filter((x, i, a) => x !== a[i - 1]), [CAR, POS, HC], 'company by company, each once')
 check([of(all, OHN).length, of(await kit(OHN), OHN).length], [0, 0], 'a company with none: a name is typed, as now')
 check(/price|cost|margin|2990,|3990|"asks"/i.test(JSON.stringify(all.models)), false, 'no price and no cost')
+
+check(all.known, await peek1(`SELECT jsonb_agg(jsonb_build_object('id', id, 'code', code, 'name', name) ORDER BY sort_order, name) FROM public.mkt_subsidiaries WHERE active`), 'and whose a task may be: every company there is')
 
 // Typed on the Product page: there at once. Its photo in the bucket is a path of its own, never an address.
 const F = id(7001)

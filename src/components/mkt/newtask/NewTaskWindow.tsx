@@ -200,6 +200,8 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
     const draft = await keep()
     const list: Record<string, MadeTask> = { ...done }
     let refused = ''
+    /** Made, and not linked to what it was made for. */
+    const loose: string[] = []
     let left: string | null = null
     for (const t of all) {
       const from = fromOf(t.key, draft)
@@ -210,19 +212,21 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
       if (!r?.ok) { refused = r ? r.reason : UNHEARD; break }
       list[t.key] = { id: r.id, track: r.track, open: r.open }
       forget()
+      if (r.unlinked) loose.push(`${r.track}: ${r.unlinked}`)
       if (draft && draft !== from && !r.again) left = draft
     }
     busy.current = false
     setSending(false)
     if (refused) {
       setDone(list)
-      say(refused)
+      say([...loose, refused].join(' '))
       requestAnimationFrame(() => createBtn.current?.focus({ preventScroll: true }))
       return
     }
     made(left)
     // The first of them on top.
     onMade(Object.values(list))
+    if (loose.length) say(loose.join(' '))
   }
   const submit = () => {
     if (waits || !sheet) return

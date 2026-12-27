@@ -151,8 +151,13 @@ export const heldCo = (f: Pick<TaskForm, 'to'>) => f.to.sold?.sub ?? f.to.campai
 /** Something is in it that would be missed: worth keeping as a draft. A company, a tile or a day alone is not. */
 export const typedIn = (f: TaskForm) => !!f.name.trim() || !!f.brief.trim() || !isBlank(f.own) || Object.keys(f.tuned).length > 0
 
+/** Opened for a line sold of which nothing is left to start: begun meanwhile, or not there any more. */
+export const nothingLeft = (links: TaskLinks, sheet: NewTaskSheet) => !!links.sold && !sheet.pack
+
 /** Opened with these: what they name stands over what was typed before. */
 export function withLinks(f: TaskForm, links: TaskLinks, sheet: NewTaskSheet): TaskForm {
+  // What stands in it was typed for something else.
+  if (nothingLeft(links, sheet)) return f
   const about = (kind: 'campaign' | 'minutes') => sheet.about.find(a => a.kind === kind)
   const camp = links.campaign ? about('campaign') : undefined
   const min = links.minutes ? about('minutes') : undefined
@@ -322,11 +327,12 @@ export function formOfDraft(data: unknown, sheet: NewTaskSheet): TaskForm {
   const from = isObj(data.from) && str(data.from.id) ? { id: str(data.from.id), track: str(data.from.track), title: str(data.from.title) } : null
   const pic = isObj(data.pic) ? { name: str(data.pic.name), whatsapp: str(data.pic.whatsapp) } : null
   const kept = isObj(data.to) ? data.to : {}
-  /** Whose a campaign or a sold product is; kept since 2026-12-27, before that as the draft has it. */
-  const of = (k: keyof TaskFor, id: string) => (k !== 'minutes' && sheet.subs.some(s => s.id === id) ? { sub: id } : {})
+  /** Whose a campaign or a sold product is; kept since 2026-12-27, before that as the draft has it. Also a company this sheet does
+   * not offer: the window reads whose it is (useNewForm.ts). */
+  const of = (k: keyof TaskFor, id: string) => (k !== 'minutes' && id ? { sub: id } : {})
   const to: MadeFor = Object.fromEntries(FOR.flatMap(k => {
     const x = kept[k]
-    return isObj(x) && str(x.id) ? [[k, { id: str(x.id), name: str(x.name), ...of(k, str(x.sub) || base.sub), ...(DAY.test(str(x.day)) ? { day: str(x.day) } : {}) }]] : []
+    return isObj(x) && str(x.id) ? [[k, { id: str(x.id), name: str(x.name), ...of(k, str(x.sub) || str(data.sub)), ...(DAY.test(str(x.day)) ? { day: str(x.day) } : {}) }]] : []
   }))
   return {
     ...base, sub: heldCo({ to }) || base.sub, every: EVERY.find(e => e.v === data.every)?.v ?? '', rule: ruleFromRow(data.rule), flow, due: DAY.test(str(data.due)) && str(data.due) >= sheet.today ? str(data.due) : '',
