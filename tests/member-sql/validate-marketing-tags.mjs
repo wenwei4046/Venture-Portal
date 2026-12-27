@@ -86,6 +86,19 @@ check(await peek1('SELECT public.mkt_lib_unfiled($1)', [face]), false, 'and is n
 await as(U.mei, STAFF)
 await q('DELETE FROM public.file_objects WHERE name = $1', [art])
 check(await there(art), 1, 'nor what hangs in a frame')
+// What a picture or a model of one's own asks stands as it did (their policies are the old board's).
+{
+  const model = `mine/${id(706)}/rocket.glb`, spare = `space/${id(707)}/spare.webp`, take = name => q(`DELETE FROM public.file_objects WHERE bucket_id = 'marketing' AND name = $1 RETURNING name`, [name]).then(r => r.length)
+  await no(U.mei, `INSERT INTO public.file_objects (bucket_id, name, metadata) VALUES ('marketing', $1, '{"size":2048,"mimetype":"image/webp"}')`, [spare], /row-level security/, 'a picture is sent by whoever may edit', VIEW)
+  await no(U.mei, `INSERT INTO public.file_objects (bucket_id, name, metadata) VALUES ('marketing', $1, '{"size":2048,"mimetype":"image/webp"}')`, [`elsewhere/${id(708)}/x.webp`], /row-level security/, 'nowhere else')
+  for (const f of [model, spare]) await file(U.mei, f)
+  const sees = (user, actions) => as(user, actions).then(() => one(`SELECT count(*)::int FROM public.file_objects WHERE name = $1`, [model]))
+  check([await sees(U.ali, STAFF), await sees(U.josiah, MANAGER), await sees(U.mei, VIEW)], [0, 0, 1], 'what is under mine/ is one’s own to read — not a manager’s')
+  await as(U.josiah, MANAGER)
+  check(await take(model), 0, 'nor a manager’s to delete')
+  await as(U.mei, STAFF)
+  check([await take(model), await take(spare)], [1, 1], 'what nothing shows is its sender’s to take back')
+}
 
 // ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 const may = async (role, fn) => peek1(`SELECT has_function_privilege('${role}', 'public.${fn}', 'EXECUTE')`)

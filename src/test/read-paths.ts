@@ -631,17 +631,14 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_replace_people', 'mkt_replace_places', 'mkt_replace_person',
   // The Tracking Dashboard (mig 20261227080000): everybody's figures for some days, what is in hand — Marketing · Manage.
   'mkt_tracking',
-  // My Space's own side (migs 20261024007500 and 20261024007600): the caller's own space read by View; saved — only the
-  // parts sent — by Edit.
-  'mkt_space', 'mkt_space_save',
-  // The pet's levels (mig 20261025037000): the trophies are counted from it, read by View (its feeding and workouts are
-  // no longer called since the buddies took its place).
+  // The pet's levels (mig 20261025037000): the trophies are counted from it, read by View (its feeding and workouts went with
+  // the old My Space, mig 20261227210500).
   'mkt_pet',
-  // The Working Buddies (mig 20261224170000): one's own choice and the work they see, read by View; the choice and a snack
-  // eaten saved on one's own row by Edit.
-  'mkt_buddy', 'mkt_buddy_save',
-  // The lobby and a visit (mig 20261025038000): the roster's pets, and a teammate's space — both read by View.
-  'mkt_lobby', 'mkt_space_of',
+  // The Working Buddies (migs 20261224170000 and 20261227210500): one's own choice, the work they see and whose buddy comes over
+  // with what, read by View; the choice and a snack eaten saved on one's own row by Edit.
+  'mkt_buddy', 'mkt_buddy_save', 'mkt_buddy_calls',
+  // The lobby (mig 20261025038000): the roster's buddies, read by View.
+  'mkt_lobby',
   // The buddies' Home (mig 20261227130000): everybody's homes read by View; one's own room saved piece by piece, a 3D model of
   // one's own kept and deleted, a sticker, a photo or a snack given said in the team chat, a colleague's home liked — by Edit.
   'mkt_homes', 'mkt_home_save', 'mkt_home_model_add', 'mkt_home_model_drop', 'mkt_home_say', 'mkt_home_like',

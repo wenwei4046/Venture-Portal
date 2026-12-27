@@ -30,7 +30,7 @@ import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceCountsFromRow, replacePlacesFromRow, type ReplaceCount, type ReplacePlaces } from './replace'
 import { buddyFromRow, type BuddyData } from './buddy/data'
 import { homesOf, type Homes } from './home/room'
-import { lobbyFromRow, spaceFromRow, trophiesFromRow, type LobbyMate, type Space, type TrophyStats } from './space'
+import { lobbyFromRow, trophiesFromRow, type LobbyMate, type TrophyStats } from './space'
 import { spaceWorkFromRow, type SpaceWork } from './space-tasks'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
 import { productFromRow, shopFromRow, type ProductDoc, type Shop } from './stories'
@@ -349,14 +349,6 @@ export async function readTaskFiles(project: string): Promise<TaskFile[]> {
   const { data, error } = await db.rpc('mkt_task_library', { p_project: project })
   if (error) throw new Error(error.message)
   return taskFilesFromRow(data)
-}
-
-/** The viewer's own space (⑦-1, mig 20261024007500) — the design's default before the first save. */
-export async function readSpace(): Promise<Space> {
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_space')
-  if (error) throw new Error(error.message)
-  return spaceFromRow(data)
 }
 
 /** This quarter's trophies, counted by `mkt_pet()` (⑦-5, mig 20261025037000); null off Marketing's roster. */

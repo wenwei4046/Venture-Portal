@@ -151,14 +151,13 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_lib_tree', 'mkt_lib_list',
   // A Marketing task's files from the Library (mig 20261024007400) — STABLE.
   'mkt_task_library',
-  // My Space's own side (mig 20261024007500): the caller's own space — STABLE.
-  'mkt_space',
-  // The pet's levels (mig 20261025037000): the caller's own pet in numbers — STABLE.
+  // This quarter's trophies (mig 20261025037000), counted from the stages one finished — STABLE.
   'mkt_pet',
-  // The Working Buddies (mig 20261224170000): one's own choice and the work they see — STABLE.
-  'mkt_buddy',
-  // The lobby and a visit (mig 20261025038000): the roster's pets, a teammate's space — STABLE.
-  'mkt_lobby', 'mkt_space_of',
+  // The Working Buddies (migs 20261224170000 and 20261227210500): one's own choice and the work they see; who wrote to one,
+  // or waits for one, and was not read — STABLE.
+  'mkt_buddy', 'mkt_buddy_calls',
+  // The lobby (mig 20261025038000): the roster's buddies — STABLE.
+  'mkt_lobby',
   // The buddies' Home (mig 20261227130000): one's own and each colleague's, as they stand — STABLE.
   'mkt_homes',
   // The chat (mig 20261025039000): one's chats, a thread — STABLE.
