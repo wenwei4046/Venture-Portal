@@ -67,8 +67,8 @@ const laneOf = (name: string) => card(name)?.closest<HTMLElement>('[data-lane]')
 const press = async (el: HTMLElement, more = {}) => { await act(async () => { fireEvent.click(el, { detail: 1, ...more }) }) }
 const button = (name: string, of: string) => within(card(of)).getByRole('button', { name })
 const list = () => screen.queryAllByRole('menuitem').map(o => o.textContent)
-/** Another card's button follows only a moment later: a double click is one press. */
-const wait = () => act(async () => { await new Promise(r => setTimeout(r, 340)) })
+/** Another card's button follows only a moment later: a double click is one press, and a card let go opens nothing for 350 ms (`useCarry`). */
+const wait = () => act(async () => { await new Promise(r => setTimeout(r, 400)) })
 /** The stage a card shows, as its step says it. */
 const meant = (stage: number, ver = 0, level = 0) => ({ stage, ver, level })
 /** The page read again: the same tasks, but for what is said of them. */
