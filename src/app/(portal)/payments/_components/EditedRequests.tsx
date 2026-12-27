@@ -1,4 +1,4 @@
-import { changesOf, changeWords, editedAt } from '@/lib/payment-requests/edits'
+import { changesOf, editedAt } from '@/lib/payment-requests/edits'
 import type { RequestVoucherStart } from '@/lib/payment-requests/model'
 import c from './create.module.css'
 
@@ -19,7 +19,7 @@ export function EditedRequests({ edited }: { edited: RequestVoucherStart['edited
               {changesOf(e).map((x) => (
                 <div key={x.what}>
                   <dt>{x.what}</dt>
-                  <dd>{changeWords(x)}</dd>
+                  <dd>{x.said ?? <><span>{x.was || '—'}</span> → <span>{x.now || '—'}</span></>}</dd>
                 </div>
               ))}
               {e.approvedByName ? (

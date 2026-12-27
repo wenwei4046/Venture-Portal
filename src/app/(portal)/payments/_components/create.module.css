@@ -93,6 +93,7 @@
 .edit dl > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; padding: 2px 0; font-size: 12.5px; }
 .edit dt { color: rgb(var(--hvs-muted)); }
 .edit dd { margin: 0; color: var(--ds-ink); overflow-wrap: anywhere; }
+.edit dd span { display: inline-block; } /* the line breaks between what it was and what it is, not inside a sum */
 
 /* A PV that pays something else than was asked for: its yes. */
 .instead { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.4; color: var(--ds-danger); cursor: pointer; }
