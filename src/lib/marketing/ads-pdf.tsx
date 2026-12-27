@@ -1,5 +1,6 @@
 import React from 'react'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
+import { MARKETING_NAME } from '@/lib/company'
 import { EVERY_WORDS, reportCards, type AdsEvery, type AdsKey, type AdsReport } from './ads'
 import { pdfText } from './audit'
 import { periodWords } from './board'
@@ -61,9 +62,9 @@ export function AdsReportPdf({ sub, title, track, every, figures, report, publis
   ]
   const cards = reportCards(report, figures)
   return (
-    <Document title={t(`Ads report #${report.no} ${track}`)} author={t('HOUZS Marketing')}>
+    <Document title={t(`Ads report #${report.no} ${track}`)} author={t(MARKETING_NAME)}>
       <Page size="A4" style={s.page}>
-        <Text style={s.head}>{t('HOUZS Marketing · Ads report')}</Text>
+        <Text style={s.head}>{t(`${MARKETING_NAME} · Ads report`)}</Text>
         <Text style={s.title}>{t(`Report #${report.no}`)}</Text>
         <Text style={s.sub}>{t(`${title} · ${period}`)}</Text>
         <View style={s.meta}>

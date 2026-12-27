@@ -1,12 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { MARKETING_NAME } from '@/lib/company'
 import { addDays, clientLines, dmy, includedOf, lineCalc, lineExtrasWords, quoteCsv, quoteTotals, rm, termOf, type ClientShows, type QuoteCore } from '@/lib/marketing/quotes'
 import Lock from './Lock'
 import qs from './quotes.module.css'
 
 // The quotation as a document (`Product Builder.dc.html` › the client PDF and the internal pricing sheet): an A4-like
-// sheet on the desk — HOUZS Marketing, Prepared for · Date · Valid until, its lines, its totals and notes. The client's
+// sheet on the desk — Venture Marketing, Prepared for · Date · Valid until, its lines, its totals and notes. The client's
 // carries no cost or margin anywhere; the internal sheet adds them and what "We make". A version from the history is
 // read-only, under an amber banner. Download: the PDF (`/marketing/products/pdf`, a GET route) or the CSV.
 
@@ -82,7 +83,7 @@ export default function QuoteDoc({ kind, quote: q, quoteId, viewing, account, sh
           <div className={qs.sheet}>
             <div className={qs.docHead}>
               <span className={qs.hTile}>H</span>
-              <div className={qs.docBrand}><b>HOUZS Marketing</b><span className={qs.docKicker}>{client ? 'Marketing services' : 'Internal · not for the client'}</span></div>
+              <div className={qs.docBrand}><b>{MARKETING_NAME}</b><span className={qs.docKicker}>{client ? 'Marketing services' : 'Internal · not for the client'}</span></div>
               <span className={qs.grow} />
               <div className={qs.docTitleBox}><span className={qs.docTitle}>{client ? 'Quotation' : 'Pricing sheet'}</span><span className={qs.docNo}>{q.no}</span></div>
             </div>
