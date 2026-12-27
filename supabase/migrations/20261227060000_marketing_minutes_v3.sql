@@ -156,7 +156,8 @@ $q$NOT EXISTS (SELECT 1 FROM public.mkt_campaign_files cf WHERE$q$,
 $q$NOT public.mkt_minutes_hold(p_name)
      AND NOT EXISTS (SELECT 1 FROM public.mkt_campaign_files cf WHERE$q$);
 
--- A Library file minutes hold is in use, as one on a task is — where the Library already asks (20261227090000).
+-- A Library file minutes hold is in use, as one on a task is — where the Library already asks (20261227090000). Each minutes' files are
+-- read once, not once a file: a folder of 200 asks this whenever it opens.
 DO $do$
 BEGIN
   IF to_regprocedure('public.mkt_lib_uses(uuid[])') IS NOT NULL THEN
@@ -164,10 +165,11 @@ BEGIN
 $q$WHERE k.lib_file_id = ANY (p_ids);$q$,
 $q$WHERE k.lib_file_id = ANY (p_ids)
   UNION ALL
-  SELECT l.id, m.id, m.code, coalesce(nullif(btrim(m.title), ''), 'Minutes'), m.status <> 'completed'
-    FROM public.mkt_lib_files l
-    JOIN public.mkt_minutes m ON m.deleted_at IS NULL AND jsonb_path_exists(m.vals, '$.*[*] ? (@.path == $p)', jsonb_build_object('p', l.path))
-   WHERE l.id = ANY (p_ids) AND l.path IS NOT NULL;$q$);
+  SELECT DISTINCT l.id, m.id, m.code, coalesce(nullif(btrim(m.title), ''), 'Minutes'), m.status <> 'completed'
+    FROM public.mkt_minutes m
+   CROSS JOIN LATERAL jsonb_path_query(m.vals, '$.*[*].path') x(p)
+    JOIN public.mkt_lib_files l ON l.path = x.p #>> '{}' AND l.id = ANY (p_ids)
+   WHERE m.deleted_at IS NULL;$q$);
   END IF;
   -- The Calendar (20261227055000) shows the days minutes set to whoever writes them and whoever was there.
   IF to_regprocedure('public.mkt_calendar(date,date)') IS NOT NULL THEN

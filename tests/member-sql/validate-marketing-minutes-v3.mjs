@@ -233,7 +233,17 @@ await q(`INSERT INTO public.mkt_lib_files (id, folder_id, name, path, size, mime
 await q(`INSERT INTO public.file_objects (bucket_id, name, metadata) VALUES ('marketing', $1, '{"size":99,"mimetype":"image/png"}')`, [LOGO])
 f = await write(N(3), f.rev, { vals: { Reference: [{ path: LOGO, name: 'Something else' }] } })
 check(await seen(), [{ path: LOGO, name: 'Logo.png', size: 99, mime: 'image/png' }], 'one of the Library’s')
+// The Library says where it is used: needed while they are being written, not any more once they are done, nowhere once they are gone.
+const inUse = await read(N(3))
+const uses = async change => {
+  await asSystem()
+  if (change) await q(`UPDATE public.mkt_minutes SET ${change} WHERE id = $1`, [N(3)])
+  return (await peek(`SELECT file, used_by AS m, track, title, open FROM public.mkt_lib_uses(ARRAY[$1, $2]::uuid[])`, [id(651), id(650)])).map(x => [x.file === id(651), x.m === N(3), x.track, x.title, x.open])
+}
+const needed = open => [[true, true, inUse.code, inUse.title || 'Minutes', open]]
+check([await uses(), await uses(`status = 'completed', completed_at = now()`), await uses(`deleted_at = now()`), await uses(`status = 'draft', completed_at = NULL, deleted_at = NULL`)], [needed(true), needed(false), [], needed(true)], 'where the Library says it is used')
 f = await write(N(3), f.rev, { vals: { Reference: null } })
+check(await uses(), [], '…and no more once it is taken off')
 check(await there(LOGO), 1, 'taken off, the Library keeps it')
 await asSystem()
 await q(`UPDATE public.mkt_lib_files SET trashed_at = now() WHERE id = $1`, [id(651)])
