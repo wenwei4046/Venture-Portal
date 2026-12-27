@@ -7,13 +7,13 @@ import { behindWords, heldNext, heldTo, planWords, standOf, subtaskStand, type H
 // 2026-12-27 — late is one's own (Loo): whoever has a stage is held to a day of their own. The same table of cases is asked of
 // the database (tests/member-sql/validate-marketing-late.mjs), step by step.
 
-type Step = [when: string, what: string, to: string, day: string]
+type Step = [when: string, what: string, to: string, day: string | null]
 interface Case { name: string; first?: boolean; plan?: Plan; steps: Step[]; late?: [when: string, days: number][] }
 interface Plan { starts: string | null; due: string; days: number }
 const at = (when: string) => new Date(`${when.replace(' ', 'T')}:00+08:00`)
 
 /** A case lived through: the day after every step. */
-function live(c: Case, plan: Plan, part: boolean): (string | null | undefined)[] {
+function live(c: Case, plan: Plan, part: boolean): (string | null)[] {
   let held: Held = {}
   let [is, who, due]: [Hands, string, string] = ['plan', '', plan.due]
   return c.steps.map(([when, what, to]) => {
@@ -25,7 +25,7 @@ function live(c: Case, plan: Plan, part: boolean): (string | null | undefined)[]
     else if (what === 'set') { due = to; step({ is, hand: true }) }
     if (what !== 'to' || is === 'do') is = what === 'sent' || what === 'asked' ? 'yes' : what === 'done' ? 'done' : what === 'set' ? is : 'do'
     if (what === 'comes' || what === 'to' || what === 'back') who = to
-    return held.day
+    return held.day ?? null
   })
 }
 
@@ -36,7 +36,7 @@ describe('whose day it is', () => {
   ]
   it.each(all.map(x => [`${x.part ? 'a sub-task ' : ''}${x.c.name}`, x] as const))('%s', (_, { c, plan, part }) => {
     expect(live(c, plan, part)).toEqual(c.steps.map(s => s[3]))
-    for (const [when, days] of c.late ?? []) expect([when, lateDays(c.steps.at(-1)![3], at(when))]).toEqual([when, days])
+    for (const [when, days] of c.late ?? []) expect([when, lateDays(c.steps.at(-1)?.[3] ?? null, at(when))]).toEqual([when, days])
   })
   it('is asked of every kind of step', () => {
     expect([...new Set(all.flatMap(x => x.c.steps.map(s => s[1])))].sort()).toEqual(['asked', 'back', 'comes', 'done', 'sent', 'set', 'to'])

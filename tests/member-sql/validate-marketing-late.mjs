@@ -26,6 +26,15 @@ const { check } = was
   const old = new Map(before.map(b => [b.fn + b.md5, b]))
   const NEW = ['mkt_day_then', 'mkt_held_next', 'mkt_own_day', 'mkt_stages_held', 'mkt_subtasks_held']
   check(after.filter(a => !old.has(a.fn + a.md5)).map(a => a.fn).sort(), [...named.map(([fn]) => fn), ...NEW].sort(), 'those, five of its own, and nothing else')
+  // Every statement it swaps is swapped: also one that is only cut.
+  const swaps = [...text.matchAll(/SELECT pg_temp\.swap_check\('public\.(\w+)\([^']*\)',\s*\$q\$([\s\S]*?)\$q\$,\s*\$q\$([\s\S]*?)\$q\$\);/g)].filter(([, fn]) => fn !== 'payment_requests_json')
+  const flat = s => s.replace(/\s+/g, ' ')
+  const left = []
+  for (const [, fn, was, now] of swaps) {
+    const body = flat(await m.peek1('SELECT prosrc FROM pg_proc WHERE proname = $1', [fn]))
+    if (!body.includes(flat(now)) || (!flat(now).includes(flat(was)) && body.includes(flat(was)))) left.push(`${fn}: ${flat(was).slice(0, 80)}`)
+  }
+  check([swaps.length === text.match(/SELECT pg_temp\.swap_check\(/g).length - 1, left], [true, []], 'every one of its statements is there, and what it replaced is not')
   await m.run(MIG)
   check(await m.peek(`SELECT p.proname AS fn, md5(replace(p.prosrc, chr(13), '')) AS md5 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY p.oid::regprocedure::text`), after, 'run again, nothing')
   for (const [role, sees] of [['anon', false], ['authenticated', false], ['service_role', true]]) {
@@ -53,7 +62,7 @@ const refuses = async (text, params, pattern, what) => check(await q(text, param
       held = await next(held, { ...base, ...s }, when)
       is = s.is
       if (to && what !== 'set') who = to
-      days.push(held.day)
+      days.push(held.day ?? null)
     }
     check(days, c.steps.map(s => s[3]), `${part ? 'a sub-task ' : ''}${c.name}`)
   }
@@ -105,7 +114,7 @@ for (const c of cases.stages) {
       await peek(`SELECT public.mkt_date_back($1, $2::date, $3::date)`, [p, plan.due, plan.starts])
     } else if (what === 'comes') await hand(p, 0)
     else if (what === 'to') await go(U.josiah, `SELECT public.mkt_stage_reassign($1, $2, $3)`, [p, idx, WHO[to]])
-    else if (what === 'set') await go(U.josiah, `SELECT public.mkt_stage_move($1, $2, $3::date, $4::date)`, [p, idx, to, (await stage(p, idx)).day])
+    else if (what === 'set') await go(U.josiah, `SELECT public.mkt_stage_move($1, $2, $3::date, $4::date)`, [p, idx, to, (await stage(p, idx)).day ?? (await stage(p, idx)).due])
     else if (what === 'sent') await hand(p, idx)
     else if (what === 'asked' || what === 'done') await says(p, true)
     else if (what === 'back') {

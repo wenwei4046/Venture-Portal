@@ -4,10 +4,10 @@ import { useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState, u
 import { useRouter } from 'next/navigation'
 import { useEscape } from '@/components/hrv/overlay'
 import { nudgeMkt } from '@/lib/marketing/actions'
-import { daysToOpen, daysWord, type Days } from '@/lib/marketing/range'
+import { daysWord, type Days } from '@/lib/marketing/range'
 import { calledName } from '@/lib/marketing/shell'
 import {
-  chartOf, heroOf, nudgeTo, TEAM, tilesOf, trackOf, type Figure as FigureKey, type Mood, type Tracking, type TrackJob, type TrackRuns, type TrackSort,
+  chartOf, heroOf, nudgeTo, TEAM, tilesOf, trackDays, trackOf, type Figure as FigureKey, type Mood, type Tracking, type TrackJob, type TrackRuns, type TrackSort,
 } from '@/lib/marketing/tracking'
 import CoMark from '../frame/CoMark'
 import { useDrop } from '../frame/Drop'
@@ -57,8 +57,7 @@ export default function TrackingPage({ data, runs, co, now, may }: {
   const ask = (next: { days?: Days; co?: string | null }) => {
     const to = { days, co: whose, ...next }
     const q = new URLSearchParams(window.location.search)
-    const usual = daysToOpen({ today: data.today, first: data.first })
-    if (daysWord(to.days) === daysWord(usual)) q.delete('days')
+    if (daysWord(to.days) === daysWord(trackDays(data.today, data.first))) q.delete('days')
     else q.set('days', daysWord(to.days))
     if (to.co) q.set('co', to.co)
     else q.delete('co')

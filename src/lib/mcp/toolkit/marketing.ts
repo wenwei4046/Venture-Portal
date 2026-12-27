@@ -39,6 +39,8 @@ const minute = (at: string | null | undefined) => (at ? officeTime(at).format('Y
 const dayOf = (at: string | null | undefined) => (at ? officeDay(at).format('YYYY-MM-DD') : null)
 /** A long text's start: the rest is read on the page. */
 const cut = (words: string | null | undefined, max = 1500) => (words && words.length > max ? `${words.slice(0, max)}…` : words || null)
+/** By when: the day whoever has it now is held to; the plan's beside it, where it came to them late and theirs is a later one. */
+const byWhen = (due: string | null | undefined, s: Pick<Stand, 'plan' | 'behind' | 'late'>) => ({ due, planned_for: s.plan, days_late: s.late || null, days_behind_the_plan: s.behind || null })
 /** The portal's own words without their signs: "🔗 PIC" is PIC. */
 const plain = (words: string) => words.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]+\s*/gu, '').trim()
 const amount = (n: number | null | undefined) => (n === null || n === undefined ? null : r2(n))
@@ -180,7 +182,7 @@ const STANDS: Partial<Record<Stand['lane'], string>> = { new: 'Assigned, not acc
 const standWords = (s: Stand) => (s.own.says === 'Draft' ? 'Draft' : STANDS[s.lane] ?? s.own.says)
 
 async function taskAnswer(page: MktTaskPage) {
-  const [{ readTaskContents, readTaskFiles }, { approvalText, eventText, extraColsOf, seriesView }, { TASK_TYPES, tableRows }, { answerWords }, { lateDays }, { linkHost }, { picNames }, { minutesState }, { taskDoc }, { subtaskStand }] = await Promise.all([
+  const [{ readTaskContents, readTaskFiles }, { approvalText, eventText, extraColsOf, seriesView }, { TASK_TYPES, tableRows }, { answerWords }, { lateDays }, { linkHost }, { picNames }, { minutesState }, { taskDoc }, { heldTo, subtaskStand }] = await Promise.all([
     server(), import('@/lib/marketing/task'), import('@/lib/marketing/tasks'), import('@/lib/marketing/options'), import('@/lib/marketing/flow'),
     import('@/lib/marketing/library'), import('@/lib/marketing/clients'), import('@/lib/marketing/task-minutes'), import('@/lib/marketing/task-doc'), import('@/lib/marketing/stand'),
   ])
@@ -210,10 +212,12 @@ async function taskAnswer(page: MktTaskPage) {
   })
   const stages = page.stages.map((s, i) => {
     const is = doc.stages[i].at
+    const day = heldTo(s)
+    const given = s.submittedAt ?? s.doneAt
     return said({
       stage: s.idx + 1, name: s.name, state: is === 'done' ? 'Done' : is === 'next' ? 'Not started' : standWords(doc.stand), doing_it: s.owner ? nameOf(s.owner) : doc.stages[i].who,
-      approval: s.levels.length ? plain(approvalText(team, s)) : 'None', starts: s.startsOn, due: s.dueOn, working_days: s.sla,
-      days_late: is === 'next' ? null : lateDays(s.dueOn, s.doneAt ? new Date(s.doneAt) : now) || null,
+      approval: s.levels.length ? plain(approvalText(team, s)) : 'None', starts: s.startsOn, due: day, planned_for: day === s.dueOn ? null : s.dueOn, working_days: s.sla,
+      days_late: is === 'next' ? null : lateDays(day, is === 'done' && given ? new Date(given) : now) || null, days_behind_the_plan: is === 'now' ? doc.stand.behind || null : null,
       accepted: minute(s.acceptedAt), started: minute(s.startedAt), handed_in: minute(s.submittedAt), version: s.ver || null, finished: minute(s.doneAt),
       changes_asked: s.changes && is === 'now' ? said({ by: s.changes.by, reason: s.changes.reason, from_stage: s.changes.from }) : null,
       ...(is === 'next' ? {} : {
@@ -225,7 +229,7 @@ async function taskAnswer(page: MktTaskPage) {
   const subtasks = page.subtasks.map(t => {
     const stand = subtaskStand(t, now)
     return said({
-      track_id: t.code, subtask: t.title, for_field: t.field, stage: page.stages.find(s => s.idx === t.stage)?.name, doing_it: nameOf(t.assignee), due: t.dueOn, days_late: stand.late || null,
+      track_id: t.code, subtask: t.title, for_field: t.field, stage: page.stages.find(s => s.idx === t.stage)?.name, doing_it: nameOf(t.assignee), ...byWhen(heldTo(t), stand),
       status: t.status === 'ready' ? 'Delivered, waiting for its review' : standWords(stand), times_returned: t.returns || null,
       why_returned: t.status === 'revising' ? page.events.filter(e => e.action === 'delivery returned' && e.data?.subtask === t.id).at(-1)?.reason : null,
       delivered: t.delivery ? [...t.delivery.files.map(f => f.name), ...t.delivery.links.map(linkWords)] : [], delivery_note: cut(t.delivery?.note),
@@ -238,7 +242,7 @@ async function taskAnswer(page: MktTaskPage) {
   const near = runs.slice(Math.max(0, (ahead < 0 ? runs.length : ahead) - 10)).slice(0, 20)
 
   return said({
-    track_id: p.trackId, title: p.title, kind, subsidiary: page.sub?.name, status: standWords(doc.stand), days_late: doc.stand.late || null, now_with: some(nowWith), owner: p.owner ? nameOf(p.owner) : p.createdBy,
+    track_id: p.trackId, title: p.title, kind, subsidiary: page.sub?.name, status: standWords(doc.stand), days_late: doc.stand.late || null, days_behind_the_plan: doc.stand.behind || null, now_with: some(nowWith), owner: p.owner ? nameOf(p.owner) : p.createdBy,
     pic_asked_for: doc.asked ? `${doc.asked.who}: ${doc.asked.why}` : null,
     pic: picNames(p.pic, p.pic2), part_of: p.parentProject ? `${p.parentProject.trackId} ${p.parentProject.title}` : null, opened_from: p.source ? `${p.source.trackId} ${p.source.title}` : null,
     workflow: p.wf ? `${p.wf.category} · ${p.wf.tname} v${p.wf.version}` : null, opened: dayOf(p.createdAt), starts: p.startsOn, due: p.dueOn, finished: dayOf(p.doneAt),
@@ -256,8 +260,8 @@ async function taskAnswer(page: MktTaskPage) {
 }
 
 async function productAnswer(page: ProductProjectPage) {
-  const [{ bothWaiting, campaignLine, deliverableProgress, deliverableState, productEventText, productStatus, runsLine }, { projectBillWords }, { picNames }] = await Promise.all([
-    import('@/lib/marketing/project'), import('@/lib/marketing/billing'), import('@/lib/marketing/clients'),
+  const [{ bothWaiting, campaignLine, deliverableProgress, deliverableState, productEventText, productStatus, runsLine }, { projectBillWords }, { picNames }, { heldTo }] = await Promise.all([
+    import('@/lib/marketing/project'), import('@/lib/marketing/billing'), import('@/lib/marketing/clients'), import('@/lib/marketing/stand'),
   ])
   const p = page.project
   const made = deliverableProgress(page.deliverables)
@@ -272,7 +276,7 @@ async function productAnswer(page: ProductProjectPage) {
     monthly_work: p.runs ? runsLine(p.runs, p.status === 'paused') : null,
     deliverables_done: made.all ? `${made.done} of ${made.all}` : null,
     deliverables: page.deliverables.slice(0, 80).map(d => said({
-      track_id: d.trackId, title: d.title, status: deliverableState(d, page.team, page.today).label, starts: d.startsOn, due: d.stage?.dueOn ?? d.dueOn, finished: dayOf(d.doneAt),
+      track_id: d.trackId, title: d.title, status: deliverableState(d, page.team, page.today).label, starts: d.startsOn, due: (d.stage && heldTo(d.stage)) ?? d.dueOn, finished: dayOf(d.doneAt),
     })),
     deliverables_not_listed: Math.max(0, page.deliverables.length - 80) || null,
     // The database hands the amount to a manager alone.
@@ -337,9 +341,9 @@ async function lanesOfSpace(tasks: readonly SpaceTask[], me: string, board: MktB
     const card = cardOf(t, lane, me, faces, now)
     const over = lane === 'follow' || lane === 'done'
     return said({
-      track_id: t.row.code, title: t.row.name, subtask_of: t.over, subsidiary: t.row.co?.name, stage: over ? null : t.stages[t.at]?.name, due: over ? null : t.stages[t.at]?.due, days_late: stand.late || null,
+      track_id: t.row.code, title: t.row.name, subtask_of: t.over, subsidiary: t.row.co?.name, stage: over ? null : t.stages[t.at]?.name, ...byWhen(over ? null : t.stages[t.at]?.due, stand),
       not_accepted_in_4_working_hours: (stand.sign === 'late' && !stand.late) || null, changes_asked: t.lane === 'back' || null, came: lane === 'new' ? minute(t.came) : null, from: card.from?.name,
-      with: lane === 'wait' || lane === 'follow' ? faces(holderOf(t), t).name : null, all_due: lane === 'follow' ? t.stages.at(-1)?.due : null, finished: lane === 'done' ? doneOn(t, lane) : null,
+      with: lane === 'wait' || lane === 'follow' ? faces(holderOf(t), t).name : null, all_due: lane === 'follow' ? t.stages.at(-1)?.plan : null, finished: lane === 'done' ? doneOn(t, lane) : null,
       next_step: card.act?.says, still_to_fill_in: lane === 'way' ? t.missing.filter(x => x !== '…') : null, sub_tasks_not_approved: lane === 'way' ? t.open || null : null,
     })
   }
@@ -357,7 +361,7 @@ const WORK: readonly PortalTool[] = [
     name: 'marketing_tasks',
     title: 'Work List',
     area: 'Marketing',
-    about: 'Marketing\'s tasks and sub-tasks running now, the longest due first: the stage each is at, who is doing it, who it waits for, its due date and how many days late it is. For one person: what is on them, what they gave out, what they wait on. Finished tasks with show = done.',
+    about: 'Marketing\'s tasks and sub-tasks running now, the longest due first: the stage each is at, who is doing it, who it waits for, its due date and how many days late it is — a due date is one\'s own: planned_for is the plan\'s, where the stage came to them late. For one person: what is on them, what they gave out, what they wait on. Finished tasks with show = done.',
     also: 'my tasks to do todo task assigned pending overdue late deadline approval changes finished completed who is doing what between two dates',
     pages: ['/marketing/projects'],
     may: reads,
@@ -396,7 +400,7 @@ const WORK: readonly PortalTool[] = [
         ...(done ? {} : { counts: { running: kept.length, ...Object.fromEntries(Object.entries(TASK_STATES).map(([k, is]) => [k, kept.filter(is).length])) } }),
         rows: sortTasks(a.status === 'any' || done ? kept : kept.filter(TASK_STATES[a.status]), 'due', done).map(r => said({
           track_id: r.trackId, task: r.title, ...(r.key.startsWith('sub:') ? { subtask_of: r.detail } : { stage: done && r.detail === r.trackId ? null : r.detail }), subsidiary: some(r.project), status: r.status,
-          ...(done ? { opened_by: r.assignee?.name, finished: r.due } : { doing_it: r.assignee?.name ?? 'Nobody yet', due: r.due, days_late: r.late || null }),
+          ...(done ? { opened_by: r.assignee?.name, finished: r.due } : { doing_it: r.assignee?.name ?? 'Nobody yet', ...byWhen(r.due, r) }),
         })),
         ...onPortal(ctx, '/marketing/projects'),
       }
@@ -420,7 +424,7 @@ const WORK: readonly PortalTool[] = [
       search: text('Words in the task, its stage or its Track ID.'),
     },
     async run(a, ctx) {
-      const [{ readBoard, readCalendar, readCampaigns, readMinutesList }, { ALL_LAYERS, calendarEvents, passes }, { addDays, addMonths, daysBetween, shortDay }, { namedDays }, { subtaskStand }] = await Promise.all([
+      const [{ readBoard, readCalendar, readCampaigns, readMinutesList }, { ALL_LAYERS, calendarEvents, passes }, { addDays, addMonths, daysBetween, shortDay }, { namedDays }, { heldTo, subtaskStand }] = await Promise.all([
         server(), import('@/lib/marketing/calendar'), import('@/lib/marketing/board'), import('@/lib/marketing/cal-days'), import('@/lib/marketing/stand'),
       ])
       const from = a.from ?? `${(a.to ?? ctx.today).slice(0, 7)}-01`
@@ -438,10 +442,11 @@ const WORK: readonly PortalTool[] = [
         ...calendarEvents(board).map((e): OnDay => (e.due ? { ...e, day: e.due, line2: `${e.line2.replace(' opens', '')} · opens ${shortDay(e.day)}` } : e)),
         ...board.subtasks.flatMap((t): OnDay[] => {
           const of = task.get(t.project)
-          if (!of || !t.dueOn) return []
+          const day = heldTo(t)
+          if (!of || !day) return []
           const stand = subtaskStand(t, now)
           return [{
-            kind: 'due', day: t.dueOn, title: t.title, line2: `Sub-task of ${of.title}`, trackId: t.code, sub: whose(of.sub), people: [t.assignee], who: '',
+            kind: 'due', day, title: t.title, line2: `Sub-task of ${of.title}`, trackId: t.code, sub: whose(of.sub), people: [t.assignee], who: '',
             label: standWords(stand), tone: t.status === 'approved' ? 'done' : stand.late ? 'red' : 'waiting', kindLabel: 'Sub-task',
           }]
         }),
@@ -716,7 +721,7 @@ const WORK: readonly PortalTool[] = [
 const STATE_WORDS: Record<Mood, string> = { late: 'Overdue', risk: 'At risk', ok: 'On track' }
 const TRACK_STATES = { all: null, overdue: 'late', at_risk: 'risk', on_track: 'ok' } as const
 /** The runs of days the page offers, by their names there. */
-const TRACK_RUNS = { this_month: null, last_7_days: 'Last 7 days', last_30_days: 'Last 30 days', last_month: 'Last month', last_90_days: 'Last 90 days' } as const
+const TRACK_RUNS = { last_30_days: null, last_7_days: 'Last 7 days', this_month: 'This month', last_month: 'Last month', last_90_days: 'Last 90 days' } as const
 const rate = (x: number | null) => (x === null ? null : Math.round(x * 100))
 /** What a person has in hand now: neither done, nor waiting for somebody's yes. */
 const IN_HAND: readonly Stand['lane'][] = ['new', 'todo', 'way', 'back']
@@ -741,7 +746,7 @@ const TEAM: readonly PortalTool[] = [
       return {
         people: people.map(({ p, mine }) => said({
           person: p.full || p.first, role: p.role || p.title, in_hand: mine.length, late: mine.filter(r => r.stand.late).length || null,
-          tasks: listed ? mine.map(r => said({ track_id: r.code, task: r.name, subsidiary: r.co?.name, state: r.stand.own.says, days_late: r.stand.late || null, due: r.due })) : [],
+          tasks: listed ? mine.map(r => said({ track_id: r.code, task: r.name, subsidiary: r.co?.name, state: r.stand.own.says, ...byWhen(r.due, r.stand) })) : [],
         })),
         ...(listed ? {} : { note: 'Name a person for their tasks.' }),
         ...onPortal(ctx, '/marketing/projects'),
@@ -752,7 +757,7 @@ const TEAM: readonly PortalTool[] = [
     name: 'marketing_tracking',
     title: 'Tracking Dashboard',
     area: 'Marketing',
-    about: 'The manager\'s dashboard over Marketing\'s people. Productivity is the planned days of the stages somebody finished against the working days in those days, leave and holidays taken off: 100% is as fast as the workflow plans it. With it: handed in on time, approved at the first try, how long answers take, which jobs are overdue, at risk or on track and why, and who is free, now or next. Late belongs to whoever had a stage when its due date passed, never to whoever it was given to after that.',
+    about: 'The manager\'s dashboard over Marketing\'s people. Productivity is the planned days of the stages somebody finished against the working days in those days, leave and holidays taken off: 100% is as fast as the workflow plans it. With it: handed in on time, approved at the first try, how long answers take, which jobs are overdue, at risk or on track and why, and who is free, now or next. Late is one\'s own: a stage that came to somebody late has its working days from then, so a job may be behind the plan (planned_for) with nobody late — it is at risk.',
     also: 'manager overview productivity on time rate first-time ok performance of staff overdue at risk waiting for approval free next four weeks load kpi',
     pages: ['/marketing/tracking'],
     may: manages,
@@ -760,7 +765,7 @@ const TEAM: readonly PortalTool[] = [
       state: choice('Only the jobs that stand so.', ['all', 'overdue', 'at_risk', 'on_track'], 'all'),
       person: PERSON,
       subsidiary: SUBSIDIARY,
-      period: choice('The days the figures are counted over.', ['this_month', 'last_7_days', 'last_30_days', 'last_month', 'last_90_days'], 'this_month'),
+      period: choice('The days the figures are counted over.', ['last_30_days', 'last_7_days', 'this_month', 'last_month', 'last_90_days'], 'last_30_days'),
       from: optionalDay('…or their first day, with to.'),
       to: optionalDay('…and their last day.'),
     },
@@ -778,7 +783,7 @@ const TEAM: readonly PortalTool[] = [
           // Under ten working days one job more or less decides a percentage; one company's is its share of the time.
           ...(t.few ? {} : t.co ? { share_of_time_percent: rate(now.p) } : { productivity_percent: rate(now.p), productivity_percent_before: was && rate(was.p) }),
           days_of_work_finished: now.plan, working_days: now.days, leave_days_taken_off: now.away || null, stages_finished: now.n,
-          on_time_percent: rate(now.t), handed_in_by_the_due_date: now.timed ? `${now.good} of ${now.timed}` : null, came_too_late_to_count: now.loose || null, first_time_ok_percent: rate(now.f), answers_take_hours: r2(m.answerTime(t, who) ?? 0) || null,
+          on_time_percent: rate(now.t), handed_in_by_the_due_date: now.timed ? `${now.good} of ${now.timed}` : null, first_time_ok_percent: rate(now.f), answers_take_hours: r2(m.answerTime(t, who) ?? 0) || null,
         }
       }
       const mood = TRACK_STATES[a.state]
@@ -795,7 +800,7 @@ const TEAM: readonly PortalTool[] = [
         })),
         rows: jobs.map(j => said({
           track_id: j.code, task: j.name, subsidiary: j.co?.name, stage: j.stage, doing_it: j.doer && nameOf(j.doer.id, j.doer.name), waits_for: j.yes && nameOf(j.yes.id, j.yes.id ? j.yes.name : `${j.yes.name} (PIC)`),
-          state: STATE_WORDS[j.mood], why: j.why, late_when_it_came_to_them: (j.days > 0 && !!j.given) || null, handed_in_before_it_was_theirs: j.idle || null, due: j.due, planned_days: j.plan || null,
+          state: STATE_WORDS[j.mood], why: j.why, due: j.due, planned_for: j.planned === j.due ? null : j.planned, days_late: j.days || null, days_behind_the_plan: j.behind || null, planned_days: j.plan || null,
         })),
         ...onPortal(ctx, '/marketing/tracking', { days: a.from || run ? daysWord(t.days) : undefined, co: sub?.code, who: person?.id }),
       }

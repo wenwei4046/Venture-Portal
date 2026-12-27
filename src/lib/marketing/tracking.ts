@@ -2,17 +2,17 @@
 // figures are the database's — mkt_tracking(), mig 20261227080000: planned days of the stages finished against the working
 // days, handed in by the due day, approved at once — each person's, for any run of days. How a job stands is said here, in
 // the words of every other page (stand.ts): late, at risk and why, or on track. And what the four weeks to come hold.
-// It measures against the plan, never the number of tasks. Late is whoever had it when its day passed, never whoever was
-// given it after (mig 20261227150000). Pure.
+// It measures against the plan, never the number of tasks. Late is one's own (Loo, 27 Dec 2026; mig 20261227200100): everybody by
+// the day they are held to themselves (stand.ts) — whoever had it when that passed, never whoever got it after. Pure.
 
 import { addDays, longDay, shortDay, weekdayOf, workingHours } from './board'
 import { PIC_ID } from './flow'
 import { barsOf, daysBefore, daysLong, daysToOpen, daysWord, sayDays, type Bars, type Days } from './range'
 import { calledName, personHue, titleWords } from './shell'
-import { standOf, type Lane } from './stand'
+import { behindWords, standOf, type Lane } from './stand'
 import { officeTime } from '../office-time'
 
-/** p: work finished against the plan · t: handed in by its due day · f: approved without changes. */
+/** p: work finished against the plan · t: handed in by the day they had for it · f: approved without changes. */
 export type Figure = 'p' | 't' | 'f'
 /** How a job stands: past its day, at risk of it, or neither. */
 export type Mood = 'late' | 'risk' | 'ok'
@@ -47,8 +47,6 @@ export interface Tally {
   /** Held against their day — what they handed in, and what was taken from them once it was over —, and `good` of them in time. */
   timed: number
   good: number
-  /** Finished, and not held against its day: that was over before it was given to them. */
-  loose: number
   asked: number
   once: number
 }
@@ -64,7 +62,7 @@ export interface TrackDone {
   over: number
   ver: number
   day: string
-  /** Held against its day: not where that was over before it was given to them, or the stage handed in (`idle`). */
+  /** Held against their day: not where it was handed in before it was theirs (`idle`). */
   timed: boolean
   idle?: true
   /** Not finished by them: given to somebody else that day. What stays with them: whether they had handed it in by its day, and
@@ -81,11 +79,9 @@ export interface TrackRaw {
   stage: string
   who: string | null
   plan: number
+  /** The day whoever has it now is held to — who does it, or who has to say yes —, and the plan's. */
   due: string | null
-  /** The day it was given to whoever has it, where its own was over by then: it is not late by them… */
-  given: string | null
-  /** …nor where it was handed in before it was theirs, and waits for its yes. */
-  idle: boolean
+  planned: string | null
   lane: Lane
   /** Since when it is theirs. */
   came: string | null
@@ -167,8 +163,8 @@ export function trackingFromRow(v: unknown, asked: readonly Days[]): Tracking {
       const people = isObj(spans[i]) ? spans[i] : {}
       return [daysWord(d), Object.fromEntries(Object.entries(people).map(([id, x]) => {
         // Before mig 20261227150000 all that was finished was held against its day.
-        const [plan = 0, days = 0, away = 0, n = 0, good = 0, asked = 0, once = 0, timed = n, loose = 0] = (Array.isArray(x) ? x : []).map(num)
-        return [id, { plan, days, away, n, good, asked, once, timed, loose }]
+        const [plan = 0, days = 0, away = 0, n = 0, good = 0, asked = 0, once = 0, timed = n] = (Array.isArray(x) ? x : []).map(num)
+        return [id, { plan, days, away, n, good, asked, once, timed }]
       }))]
     })),
     done: list(r.done).map(d => ({
@@ -177,7 +173,7 @@ export function trackingFromRow(v: unknown, asked: readonly Days[]): Tracking {
     })),
     jobs: list(r.jobs).filter(j => str(j.code)).map(j => ({
       project: str(j.project), part: strOrNull(j.part), code: str(j.code), name: str(j.name), sub: str(j.sub), stage: str(j.stage), who: strOrNull(j.who), plan: num(j.plan),
-      due: strOrNull(j.due), given: strOrNull(j.given), idle: j.idle === true, lane: LANES.find(l => l === j.lane) ?? 'way', came: strOrNull(j.came), waits: (Array.isArray(j.waits) ? j.waits : []).map(str).filter(Boolean),
+      due: strOrNull(j.due), planned: strOrNull(j.planned), lane: LANES.find(l => l === j.lane) ?? 'way', came: strOrNull(j.came), waits: (Array.isArray(j.waits) ? j.waits : []).map(str).filter(Boolean),
       pic: strOrNull(j.pic), since: strOrNull(j.since),
       took: Object.fromEntries(Object.entries(isObj(j.took) ? j.took : {}).flatMap(([id, at]) => (str(at) ? [[id, str(at)]] : []))), left: num(j.left), nudged: strOrNull(j.nudged),
     })),
@@ -198,8 +194,10 @@ export interface TrackRuns {
   was: Days | null
   bars: Bars
 }
+/** The days it opens on: the last thirty (Loo, 27 Dec 2026: "tracking date 可以改去看最近 30 天") — a month just begun says nothing of anybody yet. */
+export const trackDays = (today: string, first: string): Days => ({ from: [addDays(today, -29), first].sort()[1], to: today })
 export function trackRuns(word: string | null | undefined, today: string, first: string): TrackRuns {
-  const open = daysToOpen({ asked: word, today, first })
+  const open = daysToOpen({ asked: word, today, first, usual: trackDays(today, first) })
   // The figures are asked for five years at most.
   const days = daysLong(open) > 1800 ? { from: addDays(open.to, -1799), to: open.to } : open
   return { days, was: daysBefore(days, first), bars: barsOf(daysLong(days) <= 31 ? { from: addDays(days.to, -48), to: days.to } : days, today, first) }
@@ -236,10 +234,12 @@ export interface TrackJob extends TrackRaw {
   mood: Mood
   /** Why it is late or at risk. */
   why: string
-  /** Whole days past due. */
+  /** Whole days late, by whoever has it now. */
   days: number
-  /** …late by whoever has it. */
+  /** …and that is whoever does it, not whose yes it waits for. */
   theirs: boolean
+  /** Whole days behind the plan, where its person has a later day of their own. */
+  behind: number
   /** Nobody accepted it within four working hours. */
   slow: boolean
 }
@@ -284,25 +284,28 @@ export function trackOf(data: Tracking, runs: TrackRuns, code: string | null, no
   }
   const co = code ? data.cos.find(c => c.code === code) ?? null : null
   const all = data.jobs.map((j): TrackJob => {
-    const { late } = standOf({ lane: j.lane, due: j.due }, now)
+    const { late, plan, behind } = standOf({ lane: j.lane, due: j.due, plan: j.planned }, now)
     const slow = j.lane === 'new' && standOf({ lane: 'new', came: j.came }, now).tone === 'late'
     const waits = j.lane === 'ok' ? j.waits : []
     // Of several, whoever has had it the longest: any of them could have said it. Nobody there to say it, since it was sent.
     const longest = waits.map(w => hasSince(j, w)).reduce((a, b) => (a && b && Date.parse(b) < Date.parse(a) ? b : a ?? b), null) ?? (j.lane === 'ok' ? j.since : null)
-    const why = late ? `Was due ${j.due ? shortDay(j.due) : ''}${j.given ? `, given ${shortDay(j.given)}` : ''}`
+    // The first of them who is on the team; else whoever it is.
+    const first = waits.find(w => people.has(w)) ?? waits[0]
+    const yes = first ? somebody(first, j.pic) : null
+    const day = j.due ? shortDay(j.due) : ''
+    const why = late ? (yes ? `Waiting for ${yes.name}’s yes, due ${day}` : `Was due ${day}${plan ? `, plan ${shortDay(plan)}` : ''}`)
       : slow && j.came ? `Not accepted since ${dayWords(j.came)}`
       : j.due === data.today ? 'Due today'
       : longest && waitsLong(longest, { data, now }) ? `Waiting since ${dayWords(longest)}`
       : (j.lane === 'new' || j.lane === 'todo') && j.due && j.left < j.plan ? `${many(j.left, 'day')} left for ${many(j.plan, 'day')} of work`
       : j.lane === 'back' && j.due && j.left < 2 ? `Changes to make, ${many(j.left, 'day')} left`
+      : behind ? behindWords(behind)
       : ''
-    // The first of them who is on the team; else whoever it is.
-    const first = waits.find(w => people.has(w)) ?? waits[0]
     const staff = waits.find(w => w !== PIC_ID)
     const doer = j.who ? somebody(j.who, null) : null
     return {
-      ...j, waits, co: cos.get(j.sub) ?? null, doer, yes: first ? somebody(first, j.pic) : null, yesSince: first ? hasSince(j, first) : null, bell: j.lane !== 'ok' ? doer : staff ? somebody(staff, null) : null,
-      mood: late ? 'late' : why ? 'risk' : 'ok', why, days: late, theirs: late > 0 && !j.given && !j.idle, slow,
+      ...j, waits, co: cos.get(j.sub) ?? null, doer, yes, yesSince: first ? hasSince(j, first) : null, bell: j.lane !== 'ok' ? doer : staff ? somebody(staff, null) : null,
+      mood: late ? 'late' : why ? 'risk' : 'ok', why, days: late, theirs: late > 0 && j.lane !== 'ok', behind, slow,
     }
   })
   let working = 0
@@ -317,7 +320,7 @@ export interface Fig extends Tally {
   t: number | null
   f: number | null
 }
-const NOTHING: Tally = { plan: 0, days: 0, away: 0, n: 0, good: 0, asked: 0, once: 0, timed: 0, loose: 0 }
+const NOTHING: Tally = { plan: 0, days: 0, away: 0, n: 0, good: 0, asked: 0, once: 0, timed: 0 }
 /** Somebody's figures for some days — everybody's together for TEAM. */
 export function figOf(t: Track, who: string, days: Days): Fig {
   const span = t.data.spans[daysWord(days)] ?? {}
@@ -325,7 +328,7 @@ export function figOf(t: Track, who: string, days: Days): Fig {
     const b = span[id] ?? NOTHING
     return {
       plan: a.plan + b.plan, days: a.days + b.days, away: a.away + b.away, n: a.n + b.n, good: a.good + b.good, asked: a.asked + b.asked, once: a.once + b.once,
-      timed: a.timed + b.timed, loose: a.loose + b.loose,
+      timed: a.timed + b.timed,
     }
   }, NOTHING)
   return { ...x, p: x.days ? x.plan / x.days : null, t: x.timed ? x.good / x.timed : null, f: x.asked > 2 ? x.once / x.asked : null }
@@ -333,10 +336,7 @@ export function figOf(t: Track, who: string, days: Days): Fig {
 
 /** What a figure is called and how it is made: under ten working days the days finished, for one company its share of the time. */
 function markOf(t: Track, k: Figure): { name: string; says: (f: Fig) => string } {
-  if (k === 't') {
-    const says = (f: Fig) => [f.timed ? `${f.good} of ${f.timed} handed in by the due date` : '', f.loose ? `${f.loose}${f.timed ? ' more' : ''} came too late to count` : '']
-    return { name: 'On time', says: f => says(f).filter(Boolean).join('\n') || 'Nothing was handed in' }
-  }
+  if (k === 't') return { name: 'On time', says: f => (f.timed ? `${f.good} of ${f.timed} handed in by their due date` : 'Nothing was handed in') }
   if (k === 'f') {
     return { name: 'First-time OK', says: f => (f.asked ? `${f.once} of ${f.asked} approved without changes${f.asked < 3 ? ', too few to say' : ''}` : 'Nothing that needs approval') }
   }
@@ -439,11 +439,13 @@ export function chartOf(t: Track, k: Figure, who: string): Chart {
 
 // ── The people and their jobs ───────────────────────────────────────────────
 
+/** Beside whoever has to say yes: "Carres · Design by Mei". */
+export const askedWords = (j: TrackJob) => `${j.co?.name ?? 'Marketing'} · ${j.stage} by ${j.doer?.name ?? '–'}`
 /** Whose it is and what happens with it: "Carres · Design", "Carres · With Rachel 5h". */
 export const jobWords = (j: TrackJob, t: Track) =>
   `${j.co?.name ?? 'Marketing'} · ${j.yes ? `With ${j.yes.name} ${agoWords(j.yesSince, t.now)}` : `${j.stage}${j.slow ? ' · Not accepted' : j.lane === 'new' ? ' · Assigned' : j.lane === 'back' ? ' · Changes' : ''}`}`
 export const dueWords = (j: TrackJob, t: Track) => (j.days ? `${many(j.days, 'day')} late` : j.due === t.data.today ? 'Today' : j.due ? shortDay(j.due) : '–')
-/** …beside whoever has it: late only by them; else the day it was due. */
+/** …beside whoever does it: late only by them; else the day its yes was due. */
 export const dueOf = (j: TrackJob, t: Track) => (j.days && !j.theirs && j.due ? shortDay(j.due) : dueWords(j, t))
 
 const byDue = (a: TrackJob, b: TrackJob) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.code.localeCompare(b.code)
@@ -451,10 +453,10 @@ const ORDER: Partial<Record<Lane, number>> = { way: 0, back: 0, todo: 1, new: 2,
 /** What somebody has to do first: the late, then what they are on, then what is to come; what waits for a yes last. */
 const byNeed = (a: TrackJob, b: TrackJob) => Number(!!a.yes) - Number(!!b.yes) || b.days - a.days || (ORDER[a.lane] ?? 0) - (ORDER[b.lane] ?? 0) || byDue(a, b)
 export const jobsOf = (t: Track, who: string) => t.open.filter(j => j.who === who).sort(byNeed)
-/** What waits for somebody's yes — anybody's for TEAM — the longest first: by how long they have had it themselves. */
+/** What waits for somebody's yes — anybody's for TEAM — the longest first: by how long they have had it themselves, and late by them. */
 export function waitsFor(t: Track, who: string): TrackJob[] {
   const one = t.data.people.find(p => p.id === who)
-  return t.open.flatMap((j): TrackJob[] => (who === TEAM ? (j.yes ? [j] : []) : j.waits.includes(who) ? [{ ...j, yes: one ?? j.yes, yesSince: hasSince(j, who) }] : []))
+  return t.open.flatMap((j): TrackJob[] => (who === TEAM ? (j.yes ? [{ ...j, theirs: j.days > 0 }] : []) : j.waits.includes(who) ? [{ ...j, yes: one ?? j.yes, yesSince: hasSince(j, who), theirs: j.days > 0 }] : []))
     .sort((a, b) => (a.yesSince ?? '').localeCompare(b.yesSince ?? '') || byDue(a, b))
 }
 export const jobsIn = (t: Track, mood: Mood) => t.open.filter(j => j.mood === mood).sort(byDue)
@@ -473,7 +475,7 @@ export const isFree = (t: Track, who: string) => !isOut(t, who) && !t.all.some(j
 
 const MOODS: readonly { v: Mood; name: string; says: string; tip: string }[] = [
   { v: 'late', name: 'Overdue', says: 'overdue', tip: 'Past the due date' },
-  { v: 'risk', name: 'At risk', says: 'at risk', tip: 'Due today, not accepted, waiting a day for a yes,\nor too few days left' },
+  { v: 'risk', name: 'At risk', says: 'at risk', tip: 'Due today, not accepted, waiting a day for a yes,\ntoo few days left, or behind the plan' },
   { v: 'ok', name: 'On track', says: 'on track', tip: 'Nothing to do' },
 ]
 export interface Tile {
@@ -522,15 +524,17 @@ export function peopleRows(t: Track, k: Figure, by: TrackSort, down: boolean): P
     const first = mine[0] ?? yes[0]
     const out = isOut(t, person.id)
     const free = isFree(t, person.id)
-    const says = MOODS.flatMap(m => { const n = mine.filter(j => j.mood === m.v).length; return n ? [`${n} ${m.says}`] : [] }).join(', ')
+    // A dot for each of their jobs, red only for what they are late with themselves — a yes too; one that waits for somebody late with it is at risk.
+    const all = [...mine.map(j => ({ j, m: j.days && !j.theirs ? 'risk' as const : j.mood })), ...yes.filter(j => j.theirs).map(j => ({ j, m: j.mood }))]
+    const says = MOODS.flatMap(m => { const n = all.filter(x => x.m === m.v).length; return n ? [`${n} ${m.says}`] : [] }).join(', ')
     return {
       person, hero, ring: fig[k], tip: `${person.name}${person.role ? `, ${person.role}` : ''}\n${hero.tip}`,
       job: first?.name ?? (t.co ? `Nothing for ${t.co.name}` : 'Nothing in hand'), idle: !first,
       sub: !first ? '' : mine.length ? jobWords(first, t) : `${first.co?.name ?? 'Marketing'} · To approve`,
-      due: out ? 'On leave' : free ? 'Free' : mine.length ? dueOf(mine[0], t) : '',
-      dueTone: free ? 'free' : mine[0]?.theirs ? 'late' : null,
-      moods: MOODS.flatMap(m => mine.filter(j => j.mood === m.v).map(() => m.v)).slice(0, 7),
-      says, moodTip: says + mine.map(j => `\n${j.name}${j.why ? `: ${lower(j.why)}` : ''}`).join(''),
+      due: out ? 'On leave' : free ? 'Free' : first ? dueOf(first, t) : '',
+      dueTone: free ? 'free' : first?.theirs ? 'late' : null,
+      moods: MOODS.flatMap(m => all.filter(x => x.m === m.v).map(() => m.v)).slice(0, 7),
+      says, moodTip: says + all.map(({ j }) => `\n${j.name}${j.why ? `: ${lower(j.why)}` : ''}`).join(''),
     }
   })
 }
@@ -604,7 +608,7 @@ export function nextFree(t: Track, who: string): string {
 // ── What lies behind a figure ───────────────────────────────────────────────
 
 /** What somebody — anybody — finished in some of the days chosen, for the company chosen; for on time, with what was taken from
- * them and is held against its day; for first-time OK, what needed a yes. */
+ * them and is held against their day; for first-time OK, what needed a yes. */
 export const doneIn = (t: Track, who: string, days: Days = t.days, k: Figure = 'p') =>
   t.data.done.filter(d => (who === TEAM || d.who === who) && d.day >= days.from && d.day <= days.to && (!t.co || d.sub === t.co.id)
     && (k === 'f' ? d.ver > 0 : !d.passed || (k === 't' && d.timed)))

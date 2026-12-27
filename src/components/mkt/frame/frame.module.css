@@ -248,6 +248,9 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 :is(.state, .sign)[data-tone='camp'] { color: var(--mv-camp); }
 .sign { display: inline-grid; place-items: center; flex: none; color: rgb(var(--mv-grey)); }
 .sign[data-tone='late'] { color: rgb(var(--mv-late)); }
+/* The plan's day beside somebody's own: amber once it is over; red is only for what somebody is late with themselves. */
+.plan { flex: none; font-size: var(--mv-s); font-weight: 400; white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.plan[data-over] { color: var(--mv-wait); }
 .ring {
   flex: none; width: 14px; height: 14px; padding: 2px; border: 1.5px solid currentColor; border-radius: 50%;
   background: conic-gradient(currentColor var(--p, 0%), transparent 0) content-box;

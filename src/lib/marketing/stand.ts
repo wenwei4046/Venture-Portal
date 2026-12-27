@@ -47,7 +47,7 @@ export interface Held {
   /** The day whoever does it is held to, and who that is. */
   own?: string | null
   who?: string
-  /** The office's day somebody last set its day by hand. */
+  /** The office's day somebody last set its day by hand: what comes to somebody that very day, it was set for them. */
   set?: string
   /** The day of everybody it was taken from with that day over. */
   late?: Readonly<Record<string, string>>
@@ -88,15 +88,16 @@ export function heldNext(held: Held, { was, is, from = '', to, due, starts, days
     return { ...on, day: is === 'yes' ? ownDay(on.own ?? null, null, today, 1) : on.own }
   }
   let { late } = held
-  let own: string | null
   if (was === 'do') {
     if (from === to) return held
     if (held.own && at > dueAt(held.own)) late = { ...late, [from]: held.own }
-    own = late?.[to] ?? (held.set === today ? due : ownDay(due, starts, today, days))
-  } else if (was === 'new') own = due
-  // Sent back to be changed: a day still to come stays; on that day or after it, its working days again from now.
-  else if (was !== 'plan' && held.who === to) own = held.own && held.own > today ? held.own : ownDay(held.own ?? null, null, today, days)
-  else own = ownDay(due, starts, today, days)
+  }
+  const own = was === 'new' ? due
+    : was === 'do' && late?.[to] ? late[to]
+    // Sent back to whoever did it: a day still to come stays; on that day or after it, its working days again from now.
+    : (was === 'yes' || was === 'done') && held.who === to ? (held.own && held.own > today ? held.own : ownDay(held.own ?? null, null, today, days))
+    // It comes to them: opened, passed on, or passed on while it waited for its yes and sent back now.
+    : due && held.set === today && at <= dueAt(due) ? due : ownDay(due, starts, today, days)
   return { ...held, ...(late ? { late } : {}), own, day: own, who: to }
 }
 
@@ -105,8 +106,9 @@ export const heldTo = (s: Pick<MktStage, 'dueOn' | 'dayOn'>): string | null => s
 
 /** Beside one's own day: "Plan 24 Dec"; '' where it is the plan's. */
 export const planWords = (s: Pick<Stand, 'plan'>) => (s.plan ? `Plan ${shortDay(s.plan)}` : '')
-/** …and what that means now. */
-export const behindWords = (n: number) => (n ? `${n} day${n === 1 ? '' : 's'} behind the plan` : 'Still in time for the plan')
+/** …and what that means now: "3 days behind", the plan. */
+export const behindDays = (n: number) => `${n} day${n === 1 ? '' : 's'} behind`
+export const behindWords = (n: number) => (n ? `${behindDays(n)} the plan` : 'Still in time for the plan')
 
 // ── How it stands ───────────────────────────────────────────────────────────
 

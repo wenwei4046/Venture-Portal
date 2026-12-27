@@ -1,4 +1,5 @@
 import { linkHost } from '@/lib/marketing/library'
+import { heldTo } from '@/lib/marketing/stand'
 import type { MktTaskPage } from '@/lib/marketing/task'
 import { taskDoc, waitsOn } from '@/lib/marketing/task-doc'
 import { TASK_TYPES, newStage, stagesPayload, type TaskType } from '@/lib/marketing/tasks'
@@ -113,8 +114,9 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
       if (to.id === task.viewer.staff) throw new ToolProblem('A subtask goes to somebody else on the team.')
       if (a.what.length > 120) throw new ToolProblem('what is 120 characters at most.')
       // On or before its stage's day — today when that day has passed.
-      const last = stage.dueOn && stage.dueOn > ctx.today ? stage.dueOn : ctx.today
-      if (a.due < ctx.today || (stage.dueOn && a.due > last)) throw new ToolProblem(!stage.dueOn ? 'due is a day from today.' : last === ctx.today ? 'due is today: the stage’s own day is today or passed.' : `due is a day from today to ${last}, the stage’s own.`)
+      const day = heldTo(stage)
+      const last = day && day > ctx.today ? day : ctx.today
+      if (a.due < ctx.today || (day && a.due > last)) throw new ToolProblem(!day ? 'due is a day from today.' : last === ctx.today ? 'due is today: the stage’s own day is today or passed.' : `due is a day from today to ${last}, the stage’s own.`)
       return { task: task.project.id, track: task.project.trackId, stage: stage.idx, what: a.what, who: to.id, due: a.due }
     },
     async card(s, ctx): Promise<Card> {

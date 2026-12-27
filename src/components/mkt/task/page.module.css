@@ -26,8 +26,9 @@
 .over > svg { width: 16px; height: 16px; }
 .top { display: flex; align-items: baseline; gap: 16px; margin-top: 14px; }
 .top > h2 { flex: 1; min-width: 0; font-size: 22px; line-height: 30px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
-.due { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
-.due > svg { align-self: center; width: 16px; height: 16px; }
+.due, .due > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.due > small { margin-right: 8px; font-size: var(--mv-s); color: var(--mv-wait); }
+.due svg { align-self: center; width: 16px; height: 16px; }
 /* Where the comments of each part stand (components/mkt/talk). */
 .sec > h3 > .inName, .top > h2 > .inName { margin: -4px 0 -2px 6px; }
 .brief > .inWords, .bit > .inWords { margin: -4px 0 -4px 6px; }
@@ -103,6 +104,7 @@
 .by > time:last-child:not(:only-child) { margin-right: 0; }
 .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .by > time { white-space: nowrap; }
+.by > small { margin-left: auto; }
 .now > .by { color: rgb(var(--mv-ink)); }
 .pick { flex: none; color: rgb(var(--mv-ink)); }
 .pick.late { color: rgb(var(--mv-late)); }

@@ -16,7 +16,7 @@ import { useDrop, useMenu } from '../frame/Drop'
 import { Icon, type IconName } from '../frame/icons'
 import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
-import { State } from '../frame/State'
+import { PlanDay, State } from '../frame/State'
 import f from '../frame/frame.module.css'
 import { TalkCount } from '../talk'
 import Talk from '../talk/Talk'
@@ -75,7 +75,7 @@ const Row = memo(function Row({ r, on, fresh }: { r: WorkRow; on: boolean; fresh
       </td>
       <td>{r.who}</td>
       <td><State stand={r.stand} /></td>
-      <td className={s.due}>{r.day}</td>
+      <td className={s.due}><PlanDay of={r.stand} /><span>{r.day}</span></td>
     </tr>
   )
 })

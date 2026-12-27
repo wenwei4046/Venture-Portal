@@ -4,7 +4,7 @@ import type { CSSProperties, KeyboardEvent, MouseEvent, RefObject } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  cellsOf, dueWords, jobsIn, jobWords, markName, peopleRows, weekHeads, type Cell, type Figure as FigureKey, type Track, type TrackJob,
+  askedWords, cellsOf, dueWords, jobsIn, jobWords, markName, peopleRows, weekHeads, type Cell, type Figure as FigureKey, type Track, type TrackJob,
 } from '@/lib/marketing/tracking'
 import { taskHref } from '@/lib/marketing/work-list'
 import { useDrop } from '../frame/Drop'
@@ -167,18 +167,21 @@ function Jobs({ t, box, bells, mood, onPerson, onAll }: Props & { mood: NonNulla
         <span>Due</span>
       </div>
       {jobs.map(j => {
-        const known = j.doer && t.data.people.find(x => x.id === j.doer?.id)
+        // Late with a yes: it stands under whoever has to say it.
+        const asked = j.days ? j.yes : null
+        const by = asked ?? j.doer
+        const known = by && t.data.people.find(x => x.id === by.id)
         return (
           <div key={j.code} className={s.row} data-row="" onClick={e => open(e, j)}>
-            <span className={s.plain} aria-hidden="true"><Letter of={j.doer ?? { name: '–', hue: null }} /></span>
+            <span className={s.plain} aria-hidden="true"><Letter of={by ?? { name: '–', hue: null }} /></span>
             <div className={s.who} title={known?.role || undefined}>
               {known
                 ? <button type="button" className={s.name} data-name={known.id} onClick={() => onPerson(known.id)}>{known.name}</button>
-                : <span className={s.name}>{j.doer?.name ?? '–'}</span>}
+                : <span className={s.name}>{by?.name ?? '–'}</span>}
             </div>
             <div className={s.job}>
               <Link href={taskHref(j.code)} prefetch={false}>{j.name}</Link>
-              <small>{jobWords(j, t)}</small>
+              <small>{asked ? askedWords(j) : jobWords(j, t)}</small>
             </div>
             <div className={s.due}>
               <span className={j.days ? s.late : undefined}>{dueWords(j, t)}</span>
