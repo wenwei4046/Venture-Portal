@@ -6,7 +6,9 @@ import { createHash } from 'node:crypto'
 import { id, MANAGER, marketingDb, STAFF, U, VIEW } from './marketing-db.mjs'
 
 const MIG = '20261227110000_marketing_product_stories.sql'
-const m = await marketingDb({ skip: [MIG] })
+// The second round's: until the POS reads from here (its own suite), everything below stands as it did.
+const NEXT = '20261227223000_marketing_stories_to_the_pos.sql'
+const m = await marketingDb({ skip: [MIG, NEXT] })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
 // The Library's two functions are other pages' too (Home's, the Minutes'), each adding a line of its own: whatever they made of
@@ -27,6 +29,7 @@ await q(`CREATE TABLE public.erp_fabrics (erp_company_id bigint NOT NULL DEFAULT
 await q(`CREATE TABLE public.erp_retail_prices (company_id integer NOT NULL DEFAULT 2, item_code text NOT NULL, model_erp_id text, on_sale boolean NOT NULL, price numeric)`)
 await q(`CREATE TABLE public.pos_product_stories (story_id text PRIMARY KEY, model_erp_id text NOT NULL, model_name text NOT NULL DEFAULT '', category text NOT NULL DEFAULT '', series smallint,
            price numeric, content jsonb NOT NULL DEFAULT '{}', media_base text, story_updated_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now())`)
+await q(`CREATE TABLE public.user_permission_cells (user_id uuid NOT NULL, function_key text NOT NULL, action text NOT NULL, scope text)`)
 await q(`INSERT INTO public.mkt_subsidiaries (code, name, sort_order) VALUES ('2990', '2990', 20) ON CONFLICT DO NOTHING`)
 
 const K = { sofa: id(9001), aria: id(9002), akka: id(9003), off: id(9004), fee: id(9005), gone: id(9006), hc: id(9007), makoto: id(9008), pillow: id(9009) }
@@ -59,6 +62,7 @@ const FEED = await feed()
 await asSystem()
 await m.run(MIG)
 await m.run(MIG)
+await m.run(NEXT)
 for (const [f, was] of Object.entries(SWAPPED)) {
   const [now, [head, tail]] = [await body(f), BEFORE[f].split(was)]
   check([now.startsWith(head), now.endsWith(was + tail), now.split('mkt_product_stories').length], [true, true, 2], `${f}: one statement more, once, however often it runs; all the rest as it was`)
@@ -91,7 +95,7 @@ const [SIG, BEY, ATE] = all.series.map(s => s.id)
 check(all.series[1].text.startsWith('2990’s Beyond is a collection of designs that take one idea further; Be it a material'), true, 'in the owner’s own words')
 check(Object.keys(all.names).sort(), ['ACCESSORY', 'BEDFRAME', 'DINING', 'FABRIC_ACCESSORY', 'MATTRESS', 'SOFA'], 'the names its items are offered, by kind')
 check(all.names.SOFA.map(g => [g.name, g.items.length]), [['Introduction', 3], ['Movement', 5], ['Comfort', 3]], 'in their groups')
-check(row(all.rows, K.sofa), { key: K.sofa, name: '2392', kind: 'SOFA', on: true, typed: false, skus: 2, code: null, series: BEY, price: null, asks: { series: BEY, price: 3990 }, rev: 0, told: true, live: true, face: { url: `https://pos.example/media/${id(8001)}.jpg` } },
+check(row(all.rows, K.sofa), { key: K.sofa, name: '2392', kind: 'SOFA', on: true, typed: false, skus: 2, code: null, series: BEY, price: null, asks: { series: BEY, price: 3990 }, rev: 0, told: true, live: true, shown: { by: 'pos', series: BEY }, heard: false, face: { url: `https://pos.example/media/${id(8001)}.jpg` } },
   'the one the POS tells a story of: published, in its series, with its picture')
 check([row(all.rows, K.aria).told, row(all.rows, K.aria).live, row(all.rows, K.aria).face, row(all.rows, K.aria).series], [false, false, null, null], 'nothing is known of the others yet')
 check(/cost|margin/i.test(JSON.stringify(await list('2990', true))), false, 'no cost and no margin, whoever reads')

@@ -684,7 +684,7 @@ $fn$;
 
 -- What 2990's stories are to whoever reads the feed's own table (the report, Performance): once the POS reads from here, what its
 -- tablets were given, whether it still pushes them back or not.
-CREATE OR REPLACE FUNCTION public.mkt_product_mirror(p_stories jsonb, p_gone jsonb)
+CREATE OR REPLACE FUNCTION public.pos_stories_mirror(p_stories jsonb, p_gone jsonb)
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
@@ -781,7 +781,7 @@ BEGIN
   v_version := md5(coalesce((SELECT string_agg((s ->> 'modelId') || ':' || (s ->> 'stamp'), ',' ORDER BY s ->> 'modelId') FROM jsonb_array_elements(v_stories) s), '') || '|' || v_gone::text);
 
   IF v_turned OR (v_version IS DISTINCT FROM v_st.given AND public.mkt_pos_reads()) THEN
-    PERFORM public.mkt_product_mirror(v_stories, v_gone);
+    PERFORM public.pos_stories_mirror(v_stories, v_gone);
   END IF;
   IF v_version IS DISTINCT FROM v_st.given THEN
     v_new := (SELECT count(*) FROM jsonb_array_elements(v_stories) s WHERE NOT EXISTS (SELECT 1 FROM public.mkt_product_tablets t WHERE t.model_key = s ->> 'modelId' AND (s ->> 'stamp') IN (t.sent, t.has)));
@@ -871,12 +871,12 @@ REVOKE ALL ON FUNCTION public.mkt_product_plain(jsonb) FROM PUBLIC, anon, authen
 REVOKE ALL ON FUNCTION public.mkt_product_seen(jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_copy_plan(text, jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_take_over() FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.mkt_product_mirror(jsonb, jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.pos_stories_mirror(jsonb, jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.pos_stories_read(text, text[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.pos_stories_heard(jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_pos_reads(), public.mkt_product_pos_price(public.mkt_product_series), public.mkt_product_stamp(uuid, numeric), public.mkt_product_price_words(uuid, numeric),
   public.mkt_product_news(boolean, uuid, numeric, uuid, numeric), public.mkt_product_tell(text, text, text, text), public.mkt_product_fit(text, integer), public.mkt_product_tablet(jsonb),
-  public.mkt_product_plain(jsonb), public.mkt_product_copy_plan(text, jsonb), public.mkt_product_seen(jsonb), public.mkt_product_take_over(), public.mkt_product_mirror(jsonb, jsonb),
+  public.mkt_product_plain(jsonb), public.mkt_product_copy_plan(text, jsonb), public.mkt_product_seen(jsonb), public.mkt_product_take_over(), public.pos_stories_mirror(jsonb, jsonb),
   public.pos_stories_read(text, text[]), public.pos_stories_heard(jsonb) TO service_role;
 
 REVOKE ALL ON FUNCTION public.mkt_product_copy_may(text, boolean) FROM PUBLIC, anon;

@@ -87,7 +87,7 @@ for (const t of ['mkt_product_tablets', 'mkt_product_copies', 'pos_feed_state'])
   await as(U.josiah, MANAGER)
   await refuses(`SELECT * FROM public.${t}`, [], /permission denied/, `${t}: nobody reads the table itself`)
 }
-for (const f of [`pos_stories_read(NULL, '{}')`, `pos_stories_heard('{}'::jsonb)`, `mkt_product_take_over()`, `mkt_product_mirror('[]'::jsonb, '[]'::jsonb)`, `mkt_pos_reads()`, `mkt_product_tablet('{}'::jsonb)`, `mkt_product_seen('{}'::jsonb)`,
+for (const f of [`pos_stories_read(NULL, '{}')`, `pos_stories_heard('{}'::jsonb)`, `mkt_product_take_over()`, `pos_stories_mirror('[]'::jsonb, '[]'::jsonb)`, `mkt_pos_reads()`, `mkt_product_tablet('{}'::jsonb)`, `mkt_product_seen('{}'::jsonb)`,
   `mkt_product_tell('2990', 'x', 'x', 'x')`, `mkt_product_copy_plan('x', NULL)`, `mkt_product_price_words(NULL, NULL)`, `mkt_product_plain('{}'::jsonb)`]) {
   await as(U.josiah, MANAGER)
   await refuses(`SELECT public.${f}`, [], /permission denied/, `${f.split('(')[0]}: no browser may call it, a manager's neither`)
