@@ -18,6 +18,8 @@ export interface Going {
   part: number
   /** Why it did not arrive: it waits to be sent again. */
   failed: string | null
+  /** Where its folder was to stand, which was not made: it stands there itself, until it is sent somewhere else. */
+  near?: string
   file: File
 }
 
@@ -98,15 +100,26 @@ function start(folder: string, going: readonly Going[], filed?: Filed): Promise<
 }
 
 /** Files from the disk into a folder, however many: `came`, once each has arrived or has not — those that arrived, filed. The
- * rest stay on the list, to be sent again. */
-export function sendTo(folder: string, files: readonly File[], refuse: (reason: string) => void, filed?: Filed): { ids: string[]; came: Promise<LibFile[]> } {
+ * rest stay on the list, to be sent again. `making`: the folder is still being made — they are on the list from now on, by
+ * its passing name, and go once it has its own; `near`: where it is to stand. */
+export function sendTo(
+  folder: string, files: readonly File[], refuse: (reason: string) => void, filed?: Filed, making?: { its: Promise<string | null>; near: string },
+): { ids: string[]; came: Promise<LibFile[]> } {
   const fit = files.filter(f => {
     if (f.size > LIB_MAX_BYTES) refuse(`${f.name} is over 2 GB. Add it as a link.`)
     return f.size <= LIB_MAX_BYTES
   })
   const going = fit.map((file): Going => ({ id: crypto.randomUUID(), folder, name: listedName(file.name), kind: kindOfUpload(file), picture: null, part: 0, failed: null, file }))
   put([...going, ...list])
-  return { ids: going.map(g => g.id), came: start(folder, going, filed) }
+  const ids = going.map(g => g.id)
+  if (!making) return { ids, came: start(folder, going, filed) }
+  return {
+    ids,
+    came: making.its.then(id => {
+      change(new Set(ids), g => (id ? { ...g, folder: id } : { ...g, near: making.near, failed: 'Its folder was not made.' }))
+      return id ? start(id, going, filed) : []
+    }),
+  }
 }
 
 /** One that did not arrive, sent once more. */
