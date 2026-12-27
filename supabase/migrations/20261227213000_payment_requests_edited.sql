@@ -1,11 +1,14 @@
 -- 20261227213000_payment_requests_edited.sql
 -- 2026-12-27 — Claim, as the user answered it the same morning (.claude/rules/marketing/marketing-view.md › CLAIM, EDITED):
---   7  "看到整个号码比较好"                                  whoever decides a request reads the whole account it is paid into
+--   7  "看到整个号码比较好"                                  whoever decides a request reads the whole account that was typed on it, to
+--                                                             hold it against the paper; a salary account, HR's, stays its last four
 --   8  "可以加回来"                                         several approved, or sent back, at once
 --   9  "送出的 claim 可以按 edit，但是 of course 它会显示曾经被 edit 过了"   one that was sent may be edited, and says so for good
 --
 --   payment_request_edits   an edit of a request that was sent: who, when, how it stood, the yes it undid, all of it before and
 --                           all of it since — and every file either names, so that one taken off can still be opened. Function-only.
+--                           From the first sending on: what is changed after a send-back too. What it was when it came back is kept
+--                           the first time it is written on, and becomes an edit when it goes again as something else.
 --
 -- Changed by statements swapped in PRODUCTION's body (read 2026-12-27 after 20261227070000, md5(prosrc)):
 --   payment_request_save(uuid, jsonb, boolean)          416e0e6f80987ca72920c6005d257a58
@@ -16,22 +19,29 @@
 --                 In a voucher, or with a share billed back already: refused. Nothing changed: refused, and nothing is written.
 --                 Pressed again after its answer was lost, it is found, and answered `already`.
 --     It keeps its number and the day it was sent, and is none of the thirty a day (fifty edits a day are its own limit).
---     A call without `edit` is answered as before: one that was sent is `already`, and nothing goes into it.
+--     A call without `edit` is answered as before: one that was sent is `already`, and nothing goes into it. One that was sent back
+--     and goes again changed has an edit of it written down; whoever is asked is told that it was edited, and from what.
 --   payment_requests_json(uuid[])                       b6f9710b867fc9712dfc07f34e23de1d
 --     says `edits`; the account whole also for whoever decides it (Claims · Approve at their department, one that went to them
---     for a yes; sees_sensitive('bank') is what it was); `accountMoved` counts from its last edit.
+--     for a yes) — where somebody typed it: a salary account is HR's, and its last four without sees_sensitive('bank'), which is
+--     what it was; `accountMoved` counts from its last edit.
 --   payment_request_approve(uuid[], jsonb)              4a40fdcce6c55717d2a1b759387f0cff
 --     names what it refuses; one that was edited is approved only on the version that was read.
 --   payment_request_send_back(uuid[], text)             416676c90d576dd65400f92f4b8243d3   → (uuid[], text, jsonb DEFAULT NULL)
 --     the same: `p_seen` as approve has it.
---   payment_requests_attach_pv(uuid[], uuid, jsonb)     d2e74bcb542d9d15f9d91aa38d2c4d46   → (uuid[], uuid, jsonb, jsonb DEFAULT NULL)
+--   payment_requests_attach_pv(uuid[], uuid, jsonb)     d2e74bcb542d9d15f9d91aa38d2c4d46   → (uuid[], uuid, jsonb, jsonb DEFAULT NULL, jsonb DEFAULT NULL)
 --     `p_seen`: the version Finance's window was filled in from. One edited since is another amount, or another account: refused
---     (PT409) under the lock, and so is one that was edited where no version is said.
+--     (PT409) under the lock, and so is one that was edited where no version is said. And the voucher itself is held against
+--     them: another sum, or another payee, than they say now is refused — unless `p_instead` says that very sum and payee: what
+--     the window showed beside the other ones Finance typed.
+--   payment_request_reject(uuid, text)                  39ef072a1aa3465178b6f3ee372b2531   → (uuid, text, jsonb DEFAULT NULL)
+--     Finance's no: `p_seen`, as the approver's.
 --   payment_request_object_readable(text)               c9ec8ae3fd40767d4e84327d456abf76
 --   payment_request_object_removable(text)              9ca24ab193cc6f9d843d540fa131f729
 --     a file an edit took off is still read by whoever reads the request, and stays.
--- New, nobody's to call: payment_request_snap, payment_request_snap_read, payment_request_edit_may, payment_request_unread,
--- payment_request_not_waiting. The same grants everywhere. The running app calls none of it differently.
+-- New, nobody's to call: payment_request_snap, payment_request_snap_read, payment_request_edit_may, payment_request_before,
+-- payment_request_unread, payment_request_not_waiting, payment_requests_pv_otherwise. The same grants everywhere. The running app
+-- calls none of it differently.
 -- Safe to run twice. PGlite: tests/member-sql/validate-payment-requests-edited.mjs.
 
 BEGIN;
@@ -70,17 +80,19 @@ CREATE TABLE IF NOT EXISTS public.payment_request_edits (
   edited_by   uuid NOT NULL REFERENCES public.users(id),
   edited_name text NOT NULL CHECK (length(btrim(edited_name)) BETWEEN 1 AND 200),
   edited_at   timestamptz NOT NULL DEFAULT now(),
-  from_status text NOT NULL CHECK (from_status IN ('pending_approval', 'with_finance')),
+  from_status text NOT NULL CHECK (from_status IN ('pending_approval', 'with_finance', 'rejected')),
   approved_by uuid REFERENCES public.users(id),
   approved_at timestamptz,
   was         jsonb NOT NULL,
-  became      jsonb NOT NULL,
+  -- None yet: it was sent back, and is being put right.
+  became      jsonb,
   paths       text[] NOT NULL DEFAULT '{}'
 );
-COMMENT ON TABLE public.payment_request_edits IS 'Each edit of a payment request after it was sent (2026-12-27): who, when, the yes it undid, all of it before and since. Written by payment_request_save alone; never changed.';
+COMMENT ON TABLE public.payment_request_edits IS 'Each edit of a payment request after it was sent (2026-12-27): who, when, the yes it undid, all of it before and since. Written by payment_request_save alone; never changed — but for the one of a request that came back, which waits here for what it becomes.';
 COMMENT ON COLUMN public.payment_request_edits.approved_by IS 'Whoever had approved it: that yes was for what it was.';
 COMMENT ON COLUMN public.payment_request_edits.paths IS 'Every file it had or has: still opened by whoever reads the request, and nobody''s to remove.';
 CREATE INDEX IF NOT EXISTS payment_request_edits_request ON public.payment_request_edits (request_id, edited_at);
+CREATE UNIQUE INDEX IF NOT EXISTS payment_request_edits_open ON public.payment_request_edits (request_id) WHERE became IS NULL;
 CREATE INDEX IF NOT EXISTS payment_request_edits_by ON public.payment_request_edits (edited_by, edited_at DESC);
 CREATE INDEX IF NOT EXISTS payment_request_edits_paths ON public.payment_request_edits USING gin (paths);
 
@@ -136,13 +148,14 @@ LANGUAGE plpgsql IMMUTABLE
 SET search_path = public
 AS $fn$
 DECLARE
-  -- A colleague's salary account stays out of the reach of whoever picked them, here too.
-  v_kept boolean := coalesce(p_mine AND NOT p_bank AND p_snap ->> 'kind' = 'claim' AND (p_snap ->> 'payToSalary')::boolean
-                             AND (p_snap ->> 'payeeStaffId')::uuid IS DISTINCT FROM p_staff, false);
+  -- A salary account is HR's: nobody typed it, and whoever says yes reads its last four.
+  v_salary boolean := coalesce(p_snap ->> 'kind' = 'claim' AND (p_snap ->> 'payToSalary')::boolean, false);
+  -- A colleague's stays out of the reach of whoever picked them, here too.
+  v_kept   boolean := coalesce(p_mine AND NOT p_bank AND v_salary AND (p_snap ->> 'payeeStaffId')::uuid IS DISTINCT FROM p_staff, false);
 BEGIN
   RETURN (p_snap - 'payeeStaffId') || jsonb_build_object(
     'payeeBank', CASE WHEN v_kept THEN NULL ELSE p_snap ->> 'payeeBank' END,
-    'payeeAccount', CASE WHEN v_kept THEN NULL ELSE public.payment_request_account(p_snap ->> 'payeeAccount', p_mine OR p_bank OR p_decides) END,
+    'payeeAccount', CASE WHEN v_kept THEN NULL ELSE public.payment_request_account(p_snap ->> 'payeeAccount', p_mine OR p_bank OR (p_decides AND NOT v_salary)) END,
     'attached', CASE WHEN p_mkt OR p_mine THEN p_snap -> 'attached' END,
     'unattached', (p_mkt OR p_mine) AND coalesce((p_snap ->> 'unattached')::boolean, false));
 END
@@ -186,6 +199,28 @@ BEGIN
 END
 $fn$;
 
+-- What a request that was sent back was when it came back: kept the first time it is written on since, before anything is — its files
+-- with it, which are nobody's to throw away from then on. Whoever had approved it said yes to that.
+CREATE OR REPLACE FUNCTION public.payment_request_before(p_request uuid)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_was jsonb;
+BEGIN
+  SELECT e.was INTO v_was FROM public.payment_request_edits e WHERE e.request_id = p_request AND e.became IS NULL;
+  IF NOT FOUND THEN
+    v_was := public.payment_request_snap(p_request);
+    INSERT INTO public.payment_request_edits (id, request_id, edited_by, edited_name, from_status, approved_by, approved_at, was, paths)
+    SELECT gen_random_uuid(), r.id, r.requester_id, left(coalesce(nullif(btrim(r.requester_name), ''), 'Whoever sent it'), 200), 'rejected', r.approved_by, r.approved_at, v_was,
+           ARRAY(SELECT f.value ->> 'path' FROM jsonb_array_elements(v_was -> 'files') f)
+      FROM public.payment_requests r WHERE r.id = p_request;
+  END IF;
+  RETURN v_was;
+END
+$fn$;
+
 -- Which of these are not on the version that was read, named in a sentence; NULL when every one is. No version said at all: only
 -- those that were edited — an amount, an account may be another one than the page in front of somebody shows.
 CREATE OR REPLACE FUNCTION public.payment_request_unread(p_ids uuid[], p_seen jsonb)
@@ -199,7 +234,7 @@ BEGIN
   SELECT array_agg(coalesce(nullif(left(r.description, 60), ''), 'A request') || coalesce(' (' || r.request_no || ')', '') ORDER BY r.submitted_at, r.id) INTO v_names
     FROM public.payment_requests r
    WHERE r.id = ANY (p_ids)
-     AND CASE WHEN p_seen IS NULL THEN EXISTS (SELECT 1 FROM public.payment_request_edits e WHERE e.request_id = r.id)
+     AND CASE WHEN p_seen IS NULL THEN EXISTS (SELECT 1 FROM public.payment_request_edits e WHERE e.request_id = r.id AND e.became IS NOT NULL)
               ELSE r.updated_at IS DISTINCT FROM (p_seen ->> r.id::text)::timestamptz END;
   RETURN CASE
     WHEN v_names IS NULL THEN NULL
@@ -230,16 +265,53 @@ BEGIN
 END
 $fn$;
 
+-- Does a voucher pay what the requests it is made for say now: their sum, and whom they pay? NULL when it does — or where Finance
+-- typed another sum or name over that very one (`p_instead`: what its window showed beside it). If not, in a sentence.
+CREATE OR REPLACE FUNCTION public.payment_requests_pv_otherwise(p_ids uuid[], p_pv uuid, p_instead jsonb)
+RETURNS text
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_total numeric;
+  v_names text[];
+  v_payee text;
+  v       record;
+BEGIN
+  -- A claim made before it could name anybody pays whoever sent it.
+  SELECT sum(x.total), array_agg(DISTINCT lower(btrim(x.payee))), min(btrim(x.payee)) INTO v_total, v_names, v_payee
+    FROM (SELECT r.total, coalesce(r.payee_name, CASE WHEN r.kind = 'claim' THEN r.requester_name END, '') AS payee
+            FROM public.payment_requests r WHERE r.id = ANY (p_ids)) x;
+  IF cardinality(v_names) <> 1 THEN
+    RETURN 'One voucher pays one payee into one account — these requests pay different ones.';
+  END IF;
+  SELECT pv.amount, coalesce(btrim(pv.payee_name), '') AS payee INTO v FROM public.payment_vouchers pv WHERE pv.id = p_pv;
+  IF v.amount = v_total AND lower(v.payee) = v_names[1] THEN
+    RETURN NULL;
+  END IF;
+  IF jsonb_typeof(p_instead) = 'object' AND lower(btrim(p_instead ->> 'payee')) = v_names[1]
+     AND (CASE WHEN p_instead ->> 'total' ~ '^\d{1,13}(\.\d{1,2})?$' THEN (p_instead ->> 'total')::numeric = v_total ELSE false END) THEN
+    RETURN NULL;
+  END IF;
+  RETURN 'The PV pays RM ' || to_char(coalesce(v.amount, 0), 'FM999,999,999,990.00') || ' to ' || coalesce(nullif(v.payee, ''), 'nobody')
+         || '. RM ' || to_char(v_total, 'FM999,999,999,990.00') || ' to ' || coalesce(nullif(v_payee, ''), 'nobody') || ' is asked for.';
+END
+$fn$;
+
 REVOKE ALL ON FUNCTION public.payment_request_snap(uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.payment_request_snap_read(jsonb, boolean, boolean, boolean, boolean, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.payment_request_edit_may(uuid, timestamptz) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.payment_request_before(uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.payment_request_unread(uuid[], jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.payment_request_not_waiting(uuid[], uuid, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.payment_requests_pv_otherwise(uuid[], uuid, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.payment_request_snap(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.payment_request_snap_read(jsonb, boolean, boolean, boolean, boolean, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.payment_request_edit_may(uuid, timestamptz) TO service_role;
+GRANT EXECUTE ON FUNCTION public.payment_request_before(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.payment_request_unread(uuid[], jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.payment_request_not_waiting(uuid[], uuid, uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.payment_requests_pv_otherwise(uuid[], uuid, jsonb) TO service_role;
 
 -- ── Edited ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -254,7 +326,9 @@ $q$  v_key       uuid;
   v_edit      uuid := CASE WHEN coalesce(p_submit, false) AND nullif(p_data ->> 'seen', '') IS NOT NULL
                             AND (p_data ->> 'edit') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (p_data ->> 'edit')::uuid END;
   v_was       jsonb;
-  v_now       jsonb;$q$);
+  v_now       jsonb;
+  -- …or one that was sent back: what it was when it came back.
+  v_sent      jsonb;$q$);
 
 SELECT pg_temp.swap_check('public.payment_request_save(uuid, jsonb, boolean)',
 $q$      IF r.status NOT IN ('draft', 'rejected') THEN
@@ -287,6 +361,18 @@ $q$    IF v_was IS NULL AND r.status NOT IN ('draft', 'rejected') THEN
       RAISE EXCEPTION 'This request is with Finance — it can no longer be changed. Cancel it to send another.' USING ERRCODE = '22023';$q$);
 
 SELECT pg_temp.swap_check('public.payment_request_save(uuid, jsonb, boolean)',
+$q$      RAISE EXCEPTION 'It was changed somewhere else since you opened it.' USING ERRCODE = 'PT409';
+    END IF;
+  END IF;$q$,
+$q$      RAISE EXCEPTION 'It was changed somewhere else since you opened it.' USING ERRCODE = 'PT409';
+    END IF;
+    -- Sent back (2026-12-27): what it was is kept before anything is written over it.
+    IF r.status = 'rejected' THEN
+      v_sent := public.payment_request_before(v_id);
+    END IF;
+  END IF;$q$);
+
+SELECT pg_temp.swap_check('public.payment_request_save(uuid, jsonb, boolean)',
 $q$by_headcount = v_hc, hc_source = NULL, status = 'draft', updated_at = now()$q$,
 $q$by_headcount = v_hc, hc_source = NULL, status = CASE WHEN v_was IS NULL THEN 'draft' ELSE status END, updated_at = now()$q$);
 
@@ -313,15 +399,29 @@ $q$    IF v_was IS NOT NULL THEN
       INSERT INTO public.payment_request_edits (id, request_id, edited_by, edited_name, from_status, approved_by, approved_at, was, became, paths)
       VALUES (v_edit, v_id, v_me, m.staff_name, r.status, r.approved_by, r.approved_at, v_was, v_now,
               ARRAY(SELECT DISTINCT f.value ->> 'path' FROM jsonb_array_elements((v_was -> 'files') || (v_now -> 'files')) f));
+    ELSIF v_sent IS NOT NULL THEN
+      -- It goes again. As it was, it was never edited; as anything else, that is an edit of what was sent.
+      v_now := public.payment_request_snap(v_id);
+      IF v_now = v_sent THEN
+        DELETE FROM public.payment_request_edits e WHERE e.request_id = v_id AND e.became IS NULL;
+        v_sent := NULL;
+      ELSE
+        UPDATE public.payment_request_edits e
+           SET became = v_now, edited_by = v_me, edited_name = m.staff_name, edited_at = now(),
+               paths = ARRAY(SELECT DISTINCT f.value ->> 'path' FROM jsonb_array_elements((v_sent -> 'files') || (v_now -> 'files')) f)
+         WHERE e.request_id = v_id AND e.became IS NULL;
+      END IF;
+    END IF;
+    IF coalesce(v_was, v_sent) IS NOT NULL THEN
       INSERT INTO public.access_log (user_id, resource_type, resource_id, action, metadata)
-      VALUES (v_me, 'payment_request', v_id::text, 'edit', jsonb_build_object('request', r.request_no, 'amount', v_total, 'was', r.total));
+      VALUES (v_me, 'payment_request', v_id::text, 'edit', jsonb_build_object('request', r.request_no, 'amount', v_total, 'was', (coalesce(v_was, v_sent) ->> 'total')::numeric));
     END IF;
     IF cardinality(v_reviewers) > 0 THEN
       PERFORM public.payment_request_tell(v_reviewers,
         CASE WHEN v_kind = 'claim' THEN 'A claim ' ELSE 'A payment ' END
-          || CASE WHEN v_was IS NULL THEN 'to approve — ' WHEN r.approved_at IS NOT NULL THEN 'to approve again, edited — '
-                  WHEN r.status = 'with_finance' THEN 'to approve, edited — ' ELSE 'was edited — ' END || m.staff_name,
-        CASE WHEN v_was IS NOT NULL AND r.total <> v_total THEN 'RM ' || to_char(r.total, 'FM999,999,990.00') || ' → ' ELSE '' END
+          || CASE WHEN coalesce(v_was, v_sent) IS NULL THEN 'to approve — ' WHEN r.approved_at IS NOT NULL THEN 'to approve again, edited — '
+                  WHEN r.status = 'pending_approval' THEN 'was edited — ' ELSE 'to approve, edited — ' END || m.staff_name,
+        CASE WHEN (coalesce(v_was, v_sent) ->> 'total')::numeric <> v_total THEN 'RM ' || to_char((coalesce(v_was, v_sent) ->> 'total')::numeric, 'FM999,999,990.00') || ' → ' ELSE '' END
           || 'RM ' || to_char(v_total, 'FM999,999,990.00') || ' · ' || coalesce(nullif(v_desc, ''), 'no description'), v_id);
     END IF;$q$);
 
@@ -331,29 +431,31 @@ SELECT pg_temp.swap_check('public.payment_requests_json(uuid[])',
 $q$  v_bank boolean := coalesce(public.sees_sensitive('bank'), false);$q$,
 $q$  v_bank boolean := coalesce(public.sees_sensitive('bank'), false);
   -- Whoever says yes for their department reads the whole account of what went to them for it (2026-12-27, the user: "看到整个号码
-  -- 比较好").
+  -- 比较好"), to hold it against the paper. A salary account is on no paper: nobody typed it, and it stays its last four.
   v_dept uuid := CASE WHEN coalesce(public.has_any_action(ARRAY['claims.approve:dept']), false) THEN (SELECT x.department_id FROM public.payment_request_me(v_me) x) END;$q$);
 
 SELECT pg_temp.swap_check('public.payment_requests_json(uuid[])',
 $q$ELSE public.payment_request_account(r.payee_account_no, r.requester_id = v_me OR v_bank) END,$q$,
-$q$ELSE public.payment_request_account(r.payee_account_no, r.requester_id = v_me OR v_bank OR coalesce(r.needs_approval AND r.department_id = v_dept, false)) END,$q$);
+$q$ELSE public.payment_request_account(r.payee_account_no, r.requester_id = v_me OR v_bank OR coalesce(r.needs_approval AND r.department_id = v_dept AND NOT (r.kind = 'claim' AND r.pay_to_salary), false)) END,$q$);
 
 SELECT pg_temp.swap_check('public.payment_requests_json(uuid[])',
 $q$AND x.submitted_at < r.submitted_at AND x.id <> r.id$q$,
-$q$AND x.submitted_at < greatest(r.submitted_at, (SELECT max(e.edited_at) FROM public.payment_request_edits e WHERE e.request_id = r.id)) AND x.id <> r.id$q$);
+$q$AND x.submitted_at < greatest(r.submitted_at, (SELECT max(e.edited_at) FROM public.payment_request_edits e WHERE e.request_id = r.id AND e.became IS NOT NULL)) AND x.id <> r.id$q$);
 
 SELECT pg_temp.swap_check('public.payment_requests_json(uuid[])',
 $q$             'items', coalesce((SELECT jsonb_agg(jsonb_build_object('id', i.id, 'description', i.description, 'amount', i.amount)$q$,
 $q$             -- Each edit after it was sent (2026-12-27), the first one first: who, when, the yes it undid, what it was and what it became.
-             -- Two accounts whose last four are the same are still said to be two.
+             -- Two accounts whose last four are the same are still said to be two; and that it is attached to something else is said
+             -- to whoever is not told what.
              'edits', coalesce((SELECT jsonb_agg(jsonb_build_object(
                                          'id', e.id, 'at', e.edited_at, 'byName', e.edited_name, 'approvedAt', e.approved_at,
                                          'approvedByName', (SELECT coalesce(nullif(btrim(u.name), ''), 'Their manager') FROM public.users u WHERE u.id = e.approved_by),
                                          'accountChanged', (e.was ->> 'payeeAccount') IS DISTINCT FROM (e.became ->> 'payeeAccount'),
+                                         'attachedChanged', (e.was -> 'attached' ->> 'id') IS DISTINCT FROM (e.became -> 'attached' ->> 'id') OR (e.was -> 'unattached') IS DISTINCT FROM (e.became -> 'unattached'),
                                          'was', public.payment_request_snap_read(e.was, r.requester_id = v_me, v_bank, coalesce(r.needs_approval AND r.department_id = v_dept, false), v_mkt, r.staff_id),
                                          'now', public.payment_request_snap_read(e.became, r.requester_id = v_me, v_bank, coalesce(r.needs_approval AND r.department_id = v_dept, false), v_mkt, r.staff_id))
                                          ORDER BY e.edited_at, e.id)
-                                  FROM public.payment_request_edits e WHERE e.request_id = r.id), '[]'::jsonb),
+                                  FROM public.payment_request_edits e WHERE e.request_id = r.id AND e.became IS NOT NULL), '[]'::jsonb),
              'items', coalesce((SELECT jsonb_agg(jsonb_build_object('id', i.id, 'description', i.description, 'amount', i.amount)$q$);
 
 -- ── Decided: each on the version that was read, all or none, and what is refused by its name ────────────────────────
@@ -413,18 +515,18 @@ BEGIN
   IF v_sig IS NULL THEN
     RETURN;  -- it has them already
   END IF;
-  v_def := replace(pg_get_functiondef(v_sig), 'payment_requests_attach_pv(p_ids uuid[], p_pv uuid, p_bill jsonb)', 'payment_requests_attach_pv(p_ids uuid[], p_pv uuid, p_bill jsonb, p_seen jsonb DEFAULT NULL::jsonb)');
-  IF position('p_seen jsonb DEFAULT NULL::jsonb' IN v_def) = 0 THEN
+  v_def := replace(pg_get_functiondef(v_sig), 'payment_requests_attach_pv(p_ids uuid[], p_pv uuid, p_bill jsonb)', 'payment_requests_attach_pv(p_ids uuid[], p_pv uuid, p_bill jsonb, p_seen jsonb DEFAULT NULL::jsonb, p_instead jsonb DEFAULT NULL::jsonb)');
+  IF position('p_instead jsonb DEFAULT NULL::jsonb' IN v_def) = 0 THEN
     RAISE EXCEPTION '% is not written as expected', v_sig;
   END IF;
   DROP FUNCTION public.payment_requests_attach_pv(uuid[], uuid, jsonb);
   EXECUTE v_def;
 END
 $do$;
-REVOKE ALL ON FUNCTION public.payment_requests_attach_pv(uuid[], uuid, jsonb, jsonb) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.payment_requests_attach_pv(uuid[], uuid, jsonb, jsonb) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.payment_requests_attach_pv(uuid[], uuid, jsonb, jsonb, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.payment_requests_attach_pv(uuid[], uuid, jsonb, jsonb, jsonb) TO authenticated, service_role;
 
-SELECT pg_temp.swap_check('public.payment_requests_attach_pv(uuid[], uuid, jsonb, jsonb)',
+SELECT pg_temp.swap_check('public.payment_requests_attach_pv(uuid[], uuid, jsonb, jsonb, jsonb)',
 $q$    RAISE EXCEPTION 'A request is no longer waiting for Finance — reload and try again.';
   END IF;$q$,
 $q$    RAISE EXCEPTION 'A request is no longer waiting for Finance — reload and try again.';
@@ -432,9 +534,43 @@ $q$    RAISE EXCEPTION 'A request is no longer waiting for Finance — reload an
   -- The voucher was filled in from what the window read (2026-12-27): one edited since is another amount, or another account.
   IF public.payment_request_unread(p_ids, p_seen) IS NOT NULL THEN
     RAISE EXCEPTION '%', public.payment_request_unread(p_ids, p_seen) USING ERRCODE = 'PT409';
+  END IF;
+  -- And the voucher itself is held against them: a window may say that it read what it was not filled in from.
+  IF p_seen IS NOT NULL AND public.payment_requests_pv_otherwise(p_ids, p_pv, p_instead) IS NOT NULL THEN
+    RAISE EXCEPTION '%', public.payment_requests_pv_otherwise(p_ids, p_pv, p_instead) USING ERRCODE = 'PT409';
   END IF;$q$);
 
--- Made again, it still asks its page first (tab-write-guards.test.ts reads this line; here it is checked against the body).
+-- Finance's no, on what Finance read.
+DO $do$
+DECLARE
+  v_sig regprocedure := to_regprocedure('public.payment_request_reject(uuid, text)');
+  v_def text;
+BEGIN
+  IF v_sig IS NULL THEN
+    RETURN;  -- it has it already
+  END IF;
+  v_def := replace(pg_get_functiondef(v_sig), 'payment_request_reject(p_request uuid, p_reason text)', 'payment_request_reject(p_request uuid, p_reason text, p_seen jsonb DEFAULT NULL::jsonb)');
+  IF position('p_seen jsonb DEFAULT NULL::jsonb' IN v_def) = 0 THEN
+    RAISE EXCEPTION '% is not written as expected', v_sig;
+  END IF;
+  DROP FUNCTION public.payment_request_reject(uuid, text);
+  EXECUTE v_def;
+END
+$do$;
+REVOKE ALL ON FUNCTION public.payment_request_reject(uuid, text, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.payment_request_reject(uuid, text, jsonb) TO authenticated, service_role;
+
+SELECT pg_temp.swap_check('public.payment_request_reject(uuid, text, jsonb)',
+$q$    RAISE EXCEPTION 'This request is not waiting for Finance';
+  END IF;$q$,
+$q$    RAISE EXCEPTION 'This request is not waiting for Finance';
+  END IF;
+  -- On the version that was read (2026-12-27), as the approver's: what is to be put right may be right already.
+  IF public.payment_request_unread(ARRAY[p_request], p_seen) IS NOT NULL THEN
+    RAISE EXCEPTION '%', public.payment_request_unread(ARRAY[p_request], p_seen) USING ERRCODE = 'PT409';
+  END IF;$q$);
+
+-- Made again, both still ask their page first (tab-write-guards.test.ts reads these lines; here each is checked against its body).
 CREATE OR REPLACE FUNCTION pg_temp.tab_guard(p_sig text, p_pages text, p_wants text[])
 RETURNS void
 LANGUAGE plpgsql AS $g$
@@ -448,8 +584,10 @@ BEGIN
 END
 $g$;
 
-SELECT pg_temp.tab_guard('public.payment_requests_attach_pv(uuid[], uuid, jsonb, jsonb)',
+SELECT pg_temp.tab_guard('public.payment_requests_attach_pv(uuid[], uuid, jsonb, jsonb, jsonb)',
   $$ARRAY['/payments/requests']$$, ARRAY['treasury.create']);
+SELECT pg_temp.tab_guard('public.payment_request_reject(uuid, text, jsonb)',
+  $$ARRAY['/payments/requests']$$, ARRAY['treasury.void', 'treasury.approve']);
 
 -- ── A file an edit took off ─────────────────────────────────────────────────────────────────────────────────────────
 

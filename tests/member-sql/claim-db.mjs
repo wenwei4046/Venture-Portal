@@ -37,7 +37,7 @@ export async function claimDb() {
     ALTER TABLE public.departments ADD COLUMN billing_mode_key text, ADD COLUMN is_internal boolean NOT NULL DEFAULT false;
     ALTER TABLE public.hr_staff_costs ADD COLUMN bank_name text, ADD COLUMN bank_account_no text;
     ALTER TABLE public.payment_vouchers ADD COLUMN voucher_no text, ADD COLUMN direction text NOT NULL DEFAULT 'debit', ADD COLUMN payment_date date,
-      ADD COLUMN executed_at timestamptz, ADD COLUMN reference_type text, ADD COLUMN created_by uuid;
+      ADD COLUMN executed_at timestamptz, ADD COLUMN reference_type text, ADD COLUMN created_by uuid, ADD COLUMN amount numeric(15,2), ADD COLUMN payee_name text;
     CREATE TABLE public.payment_voucher_sources (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), voucher_id uuid NOT NULL, pool text, account_code text, amount numeric);
     CREATE TYPE public.billing_mode AS ENUM ('marketing_project', 'hr_attribution', 'finance_attribution', 'venture_attribution');
     CREATE TYPE public.billable_to_kind AS ENUM ('subsidiary', 'dept_pool');

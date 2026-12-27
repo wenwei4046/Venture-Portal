@@ -19,11 +19,12 @@ const LIVE = {
   'public.payment_request_approve(uuid[], jsonb)': '4a40fdcce6c55717d2a1b759387f0cff',
   'public.payment_request_send_back(uuid[], text)': '416676c90d576dd65400f92f4b8243d3',
   'public.payment_requests_attach_pv(uuid[], uuid, jsonb)': 'd2e74bcb542d9d15f9d91aa38d2c4d46',
+  'public.payment_request_reject(uuid, text)': '39ef072a1aa3465178b6f3ee372b2531',
   'public.payment_request_object_readable(text)': 'c9ec8ae3fd40767d4e84327d456abf76',
   'public.payment_request_object_removable(text)': '9ca24ab193cc6f9d843d540fa131f729',
 }
 for (const [sig, md] of Object.entries(LIVE)) check(await md5(sig), md, `${sig} is production’s own`)
-const KEPT = ['public.payment_request_cancel(uuid)', 'public.payment_request_reject(uuid, text)', 'public.payment_requests_for_pv(uuid[])', 'public.payment_requests_for_approval()',
+const KEPT = ['public.payment_request_cancel(uuid)', 'public.payment_requests_for_pv(uuid[])', 'public.payment_requests_for_approval()',
   'public.payment_requests_for_finance()', 'public.my_payment_requests()', 'public.payment_request_context()', 'public.payment_request_file(uuid)', 'public.payment_requests_waiting_count()',
   'public.payment_requests_follow_their_voucher()', 'public.payment_request_account(text, boolean)', 'public.payment_request_files_check(jsonb)', 'public.payment_request_file_in(uuid, jsonb)']
 const kept = await Promise.all(KEPT.map(md5))
@@ -34,18 +35,20 @@ const old = await save(U.mei, PIC, null, payment('Taxi vouchers', '80', PRINT, {
 const MIG = '20261227213000_payment_requests_edited.sql'
 await asSystem()
 await m.run(MIG)
-const once = await Promise.all(['save(uuid, jsonb, boolean)', 'approve(uuid[], jsonb)', 'send_back(uuid[], text, jsonb)', 'object_readable(text)', 'object_removable(text)'].map(f => md5(`public.payment_request_${f}`)))
+const NEW = ['payment_request_save(uuid, jsonb, boolean)', 'payment_requests_json(uuid[])', 'payment_request_approve(uuid[], jsonb)', 'payment_request_send_back(uuid[], text, jsonb)', 'payment_request_reject(uuid, text, jsonb)',
+  'payment_requests_attach_pv(uuid[], uuid, jsonb, jsonb, jsonb)', 'payment_request_object_readable(text)', 'payment_request_object_removable(text)']
+const once = await Promise.all(NEW.map(f => md5(`public.${f}`)))
 await m.run(MIG)
-check(await Promise.all(['save(uuid, jsonb, boolean)', 'approve(uuid[], jsonb)', 'send_back(uuid[], text, jsonb)', 'object_readable(text)', 'object_removable(text)'].map(f => md5(`public.payment_request_${f}`))), once, 'run twice: the same')
+check(await Promise.all(NEW.map(f => md5(`public.${f}`))), once, 'run twice: the same')
 check(await Promise.all(KEPT.map(md5)), kept, 'nothing else of the payment requests changed')
 const may = x => [x.name, x.acl.includes('authenticated=X'), x.acl.includes('service_role=X'), /anon=X|[{,]=X/.test(x.acl)]
 check((await peek(`SELECT proname AS name, proacl::text AS acl FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN
-  ('payment_request_save', 'payment_request_approve', 'payment_request_send_back', 'payment_requests_attach_pv', 'payment_request_object_readable', 'payment_request_object_removable') ORDER BY 1`)).map(may),
-  ['payment_request_approve', 'payment_request_object_readable', 'payment_request_object_removable', 'payment_request_save', 'payment_request_send_back', 'payment_requests_attach_pv'].map(n => [n, true, true, false]),
+  ('payment_request_save', 'payment_request_approve', 'payment_request_send_back', 'payment_request_reject', 'payment_requests_attach_pv', 'payment_request_object_readable', 'payment_request_object_removable') ORDER BY 1`)).map(may),
+  ['payment_request_approve', 'payment_request_object_readable', 'payment_request_object_removable', 'payment_request_reject', 'payment_request_save', 'payment_request_send_back', 'payment_requests_attach_pv'].map(n => [n, true, true, false]),
   'one of each, the signed-in’s as before')
 check((await peek(`SELECT proname AS name, proacl::text AS acl FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN
-  ('payment_requests_json', 'payment_request_snap', 'payment_request_snap_read', 'payment_request_edit_may', 'payment_request_unread', 'payment_request_not_waiting') ORDER BY 1`)).map(may),
-  ['payment_request_edit_may', 'payment_request_not_waiting', 'payment_request_snap', 'payment_request_snap_read', 'payment_request_unread', 'payment_requests_json'].map(n => [n, false, true, false]),
+  ('payment_requests_json', 'payment_request_snap', 'payment_request_snap_read', 'payment_request_edit_may', 'payment_request_unread', 'payment_request_not_waiting', 'payment_request_before', 'payment_requests_pv_otherwise') ORDER BY 1`)).map(may),
+  ['payment_request_before', 'payment_request_edit_may', 'payment_request_not_waiting', 'payment_request_snap', 'payment_request_snap_read', 'payment_request_unread', 'payment_requests_json', 'payment_requests_pv_otherwise'].map(n => [n, false, true, false]),
   'what the others stand on is nobody’s to call')
 check(await peek(`SELECT relrowsecurity AS rls, (SELECT count(*)::int FROM pg_policies WHERE tablename = 'payment_request_edits') AS policies FROM pg_class WHERE oid = 'public.payment_request_edits'::regclass`), [{ rls: true, policies: 0 }], 'the history is behind its functions')
 check(await peek(`SELECT mode, area, reason IS NOT NULL AS why FROM public.audit_registered WHERE t = 'payment_request_edits'`), [{ mode: 'none', area: 'Payments', why: true }], '…and is its own record')
@@ -114,19 +117,29 @@ check([(await team(old.id)).edits, (await mine(old.id, U.mei)).edits], [[], []],
   check([other.status, other.needsApproval, (await team(other.id)).payeeAccount, (await mine(other.id, U.siti, HEAD)).payeeAccount], ['with_finance', false, '•••• 7766', '514099887766'], 'what nobody was asked for shows its last four to a fellow manager')
   await asSystem()
   await q(`UPDATE public.hr_staff_costs SET title_id = $2, bank_name = NULL, bank_account_no = NULL WHERE id = $1`, [S.siti, id(303)])
-  // Into a salary account: whose it is reads it, whoever decides reads it, and whoever picked a colleague still does not.
+  // Into another account, typed on the claim: as a supplier's. Into a salary account: nobody typed it, it comes from HR's records —
+  // whose it is reads it, whoever decides its last four, and whoever picked a colleague none of it.
   const own = await spent('Parking', '12')
   const forJosiah = await spent('Dinner Josiah paid', '60', { payTo: { salary: true, staffId: S.josiah } })
-  check([(await mine(own.id, U.mei)).payeeAccount, (await team(own.id)).payeeAccount], ['514012340009', '514012340009'], 'a claim into one’s salary account: the number it is paid into')
-  check([(await mine(forJosiah.id, U.mei)).payeeAccount, (await mine(forJosiah.id, U.mei)).payeeBank, (await team(forJosiah.id)).payeeAccount], [null, null, '80091187'], 'a colleague’s salary account stays out of the reach of whoever picked them')
+  const typed = await spent('Parking, hall 4', '14', { payTo: { salary: false, bank: 'RHB Bank', accountNo: '2140 0098 7766' } })
+  check([(await mine(typed.id, U.mei)).payeeAccount, (await team(typed.id)).payeeAccount], ['214000987766', '214000987766'], 'a claim into an account that was typed: whole, for whoever typed it and whoever decides it')
+  check([(await mine(own.id, U.mei)).payeeAccount, (await team(own.id)).payeeAccount, (await team(own.id)).payeeBank], ['514012340009', '•••• 0009', 'Maybank'], 'a claim into one’s salary account: whole for whose it is, its last four for whoever decides it')
+  check([(await mine(forJosiah.id, U.mei)).payeeAccount, (await mine(forJosiah.id, U.mei)).payeeBank, (await team(forJosiah.id)).payeeAccount], [null, null, '•••• 1187'], 'a colleague’s salary account: nothing for whoever picked them, the last four for whoever decides it')
+  check([(await team(own.id, U.josiah, [...HEAD, 'see.bank'])).payeeAccount, (await team(forJosiah.id, U.josiah, [...HEAD, 'see.bank'])).payeeAccount], ['514012340009', '80091187'], '…and whole for whoever holds the Bank tick')
   // …in what it was before, too.
   await later(own.id)
   const moved = await edit(await mine(own.id, U.mei), U.mei, { payTo: { salary: true, staffId: S.josiah } })
   check([moved.edits[0].was.payeeAccount, moved.edits[0].now.payeeAccount, moved.edits[0].now.payeeBank, moved.edits[0].accountChanged], ['514012340009', null, null, true], 'whoever edited it: their own number, not the colleague’s — but that it is another one')
   const seen = (await team(own.id)).edits[0]
-  check([seen.was.payeeAccount, seen.now.payeeAccount, 'payeeStaffId' in seen.was], ['514012340009', '80091187', false], 'whoever decides it: both')
+  check([seen.was.payeeAccount, seen.now.payeeAccount, 'payeeStaffId' in seen.was], ['•••• 0009', '•••• 1187', false], 'whoever decides it: the last four of both, in what it was before too')
+  const banked = (await team(own.id, U.josiah, [...HEAD, 'see.bank'])).edits[0]
+  check([banked.was.payeeAccount, banked.now.payeeAccount], ['514012340009', '80091187'], '…whole with the Bank tick')
+  await later(typed.id)
+  await edit(await mine(typed.id, U.mei), U.mei, { payTo: { salary: true } })
+  const from = (await team(typed.id)).edits[0]
+  check([from.was.payeeAccount, from.now.payeeAccount], ['214000987766', '•••• 0009'], 'from an account that was typed to the salary account: each by its own rule')
   check((await team(own.id, U.siti, LOOKS)).edits[0].was.payeeAccount, '•••• 0009', 'whoever only looks: the last four of what it was')
-  await yes(await team(own.id), await team(forJosiah.id), await team(old.id))
+  await yes(await team(own.id), await team(forJosiah.id), await team(typed.id), await team(old.id))
 }
 
 // ── 8 · "可以加回来": several at once, on what was read, all or none, and what is refused by its name ────────────────
@@ -172,9 +185,9 @@ check([(await team(old.id)).edits, (await mine(old.id, U.mei)).edits], [[], []],
   const plain = await sent('Glue', '3')
   await as(U.josiah, HEAD)
   check(await one('SELECT public.payment_request_send_back($1, $2)', [[plain.id], 'Which?']), 1, 'a page that says no version sends back as before')
-  const g = await save(U.ali, PIC, plain.id, again(await mine(plain.id, U.ali), line('Glue', '4')), true)
+  const g = await save(U.ali, PIC, plain.id, again(await mine(plain.id, U.ali)), true)
   await as(U.josiah, HEAD)
-  check([g.edits, await one('SELECT public.payment_request_approve($1)', [[plain.id]])], [[], 1], '…and approves as before what was only sent back and fixed: that is no edit')
+  check([g.edits, await one('SELECT public.payment_request_approve($1)', [[plain.id]])], [[], 1], '…and approves as before what was sent back and sent again as it was: that is no edit')
 }
 
 // ── 9 · Edited while it waits ───────────────────────────────────────────────────────────────────────────────────────
@@ -247,7 +260,7 @@ const booth = await sent('Backdrop print, 50% deposit', '1425')
   check(await editNo(now, U.ali, line('Props', '260')), ['PT409', 'Sia Josiah sent it back meanwhile.'], 'sent back meanwhile: said, by whom')
   const back = await mine(r.id, U.ali)
   const fixed = await save(U.ali, PIC, r.id, again(back, line('Props for the fair', '260')), true)
-  check([fixed.status, fixed.total, fixed.edits.length], ['pending_approval', 260, 1], 'fixed and sent again, as ever: no edit of one that was sent — and the edit it had stays on it')
+  check([fixed.status, fixed.total, fixed.edits.map(x => [x.was.total, x.now.total])], ['pending_approval', 260, [[200, 250], [250, 260]]], 'fixed and sent again, as ever: what it was changed to since it came back is its second edit')
   // Cancelled meanwhile.
   await as(U.ali, PIC)
   await one('SELECT public.payment_request_cancel($1)', [r.id])
@@ -313,14 +326,14 @@ const booth = await sent('Backdrop print, 50% deposit', '1425')
 {
   const PV = 'SELECT public.payment_requests_attach_pv($1, $2, $3::jsonb, $4::jsonb)'
   let n = 960
-  const voucher = async () => { await asSystem(); const v = id(n++); await q(`INSERT INTO public.payment_vouchers (id, status, voucher_no) VALUES ($1, 'draft', $2)`, [v, `HV-PV-${n}`]); return v }
+  const voucher = async (amount, payee = 'Van Man') => { await asSystem(); const v = id(n++); await q(`INSERT INTO public.payment_vouchers (id, status, voucher_no, amount, payee_name) VALUES ($1, 'draft', $2, $3, $4)`, [v, `HV-PV-${n}`, amount, payee]); return v }
   // The manager's own needs no yes: edited, it stays with Finance — and says so.
   const own = await save(U.josiah, HEAD, null, payment('Hall visit, van', '124.60', ['Van Man', 'Maybank', '514000001111'], { files: [await upload(U.josiah)] }), true)
   await later(own.id)
   const opened = await desk(own.id)
   const now = await edit(await mine(own.id, U.josiah, HEAD), U.josiah, line('Hall visit, van and toll', '144.60'), HEAD)
   check([now.status, now.needsApproval, (await desk(own.id)).total, (await desk(own.id)).edits.length, (await desk(own.id)).edits[0].now.payeeAccount], ['with_finance', false, 144.6, 1, '•••• 1111'], 'it stays with Finance, edited, the accounts in it as Finance reads them')
-  const pv = await voucher()
+  const pv = await voucher(244.6)
   check(await no(U.lee, FINANCE, PV, [[own.id], pv, '[]', seenOf(opened)]), ['PT409', 'It was changed since you opened it. Please read it again.'], 'a voucher filled in from what it was does not take it')
   check((await no(U.lee, FINANCE, 'SELECT public.payment_requests_attach_pv($1, $2, $3::jsonb)', [[own.id], pv, '[]']))[0], 'PT409', '…nor one that does not say what it was filled in from')
   check([(await desk(own.id)).status, (await desk(own.id)).pvId], ['with_finance', null], 'it is on no voucher')
@@ -339,13 +352,13 @@ const booth = await sent('Backdrop print, 50% deposit', '1425')
   await as(U.lee, FINANCE)
   const plain = await save(U.josiah, HEAD, null, payment('Tolls', '20', ['Van Man', 'Maybank', '514000001111'], { files: [await upload(U.josiah)] }), true)
   await as(U.lee, FINANCE)
-  await one('SELECT public.payment_requests_attach_pv($1, $2, $3::jsonb)', [[plain.id], await voucher().then(async v => { await as(U.lee, FINANCE); return v }), '[]'])
+  await one('SELECT public.payment_requests_attach_pv($1, $2, $3::jsonb)', [[plain.id], await voucher(21.5, 'Van Man Sdn Bhd').then(async v => { await as(U.lee, FINANCE); return v }), '[]'])
   check((await mine(plain.id, U.josiah, HEAD)).status, 'in_pv', 'one that was never edited goes on a voucher from the running app as before')
 
   // A voucher voided: it waits again, and may be edited — unless a share of it is billed back already.
   const CAR = id(101)
   const billed = await save(U.josiah, HEAD, null, payment('Lights', '300', ['Van Man', 'Maybank', '514000001111'], { files: [await upload(U.josiah)], shares: [{ party: 'company', companyId: CAR, amount: '120' }] }), true)
-  const pv2 = await voucher()
+  const pv2 = await voucher(300)
   await q(`INSERT INTO public.payment_voucher_sources (voucher_id, pool, account_code, amount) VALUES ($1, 'dept_pool_marketing', '6010', 300)`, [pv2])
   await as(U.lee, FINANCE)
   await one(PV, [[billed.id], pv2, JSON.stringify([{ share: billed.shares[0].id, billBack: true, category: '6010' }]), seenOf(await desk(billed.id))])
@@ -372,7 +385,7 @@ const booth = await sent('Backdrop print, 50% deposit', '1425')
   check([his.was.attached, his.was.unattached, his.now.attached], [null, true, { kind: 'campaign', id: id(811), code: 'CMP-CAR-2612-001', name: 'CNY sofa' }], 'from None to a campaign')
   await yes(await team(r.id))
   const theirs = (await desk(r.id)).edits[0]
-  check([fin, theirs.now.attached, theirs.was.unattached], [null, null, false], 'what it is attached to is Marketing’s: Finance is not told')
+  check([fin, theirs.now.attached, theirs.was.unattached, theirs.attachedChanged, his.attachedChanged], [null, null, false, true, true], 'what it is attached to is Marketing’s: Finance is told that it is another, not which')
   // Another request paid the same payee since; edited to an account that was not it, it says so — though it was sent first.
   const next = await sent('Banner, hall 4', '90', {}, U.mei, ['Kapas Props', 'CIMB Bank', '5142009877'])
   check((await team(r.id)).accountMoved, false, 'the account it was paid into last')
@@ -409,6 +422,149 @@ const booth = await sent('Backdrop print, 50% deposit', '1425')
   const asked = await edit(await mine(r.id, U.mei), U.mei, line('Printer ink, black', '41'))
   check([asked.status, asked.needsApproval, asked.edits.at(-1).approvedAt], ['pending_approval', true, null], 'somebody to ask again: asked, though it never had a yes')
   check(await lastTold(U.josiah), { title: 'A payment to approve, edited — MEI LING TAN', body: 'RM 40.00 → RM 41.00 · Printer ink, black' }, '…and not told that they said one')
+}
+
+// ── Sent back, and changed before it goes again: an edit as any other ───────────────────────────────────────────────
+{
+  const INTO = { supplier: { name: 'Bright Print', bank: 'Maybank', accountNo: '999988887777' } }
+  const shows = r => r.edits.map(e => [e.was.total, e.was.payeeAccount, e.now.total, e.now.payeeAccount, e.approvedByName])
+  // Never edited: approved, sent back by Finance, the fix kept first and sent later — with another amount, into another account.
+  const r = await sent('Backdrop, hall 5', '1425')
+  await later(r.id)
+  await yes(await team(r.id))
+  await later(r.id)
+  await as(U.lee, FINANCE)
+  await one('SELECT public.payment_request_reject($1, $2)', [r.id, 'The receipt is blurred'])
+  await later(r.id)
+  const right = await upload(U.ali, 'Clear.pdf')
+  const fix = { ...line('Backdrop, hall 5', '9900'), ...INTO, files: [right] }
+  const kept = await save(U.ali, PIC, r.id, again(await mine(r.id, U.ali), fix), false)
+  check([kept.status, kept.total, kept.edits, (await team(r.id)).edits], ['rejected', 9900, [], []], 'kept while it is put right: sent back still, and no edit yet')
+  await as(U.ali, PIC)
+  check(await one('SELECT public.payment_request_object_removable($1)', [r.files[0].path]), false, '…and the invoice it had is not whoever sent it to throw away any more')
+  await later(r.id)
+  // Kept twice: what it is measured against is still what was sent back.
+  await save(U.ali, PIC, r.id, again(await mine(r.id, U.ali), { ...fix, ...line('Backdrop, hall 5', '9800') }), false)
+  await later(r.id)
+  const gone = await save(U.ali, PIC, r.id, again(await mine(r.id, U.ali), fix), true)
+  check([gone.status, shows(gone)], ['pending_approval', [[1425, '8001234567', 9900, '999988887777', 'Sia Josiah']]], 'sent again: what was sent back → what it is, and whose yes it had')
+  check([gone.edits[0].was.files.map(f => f.name), gone.edits[0].now.files.map(f => f.name)], [['Backdrop, hall 5.pdf'], ['Clear.pdf']], '…its files with it')
+  const his = await team(r.id)
+  check([shows(his), await lastTold(U.josiah)], [shows(gone), { title: 'A payment to approve again, edited — ALI HASSAN', body: 'RM 1,425.00 → RM 9,900.00 · Backdrop, hall 5' }], 'whoever is asked for the yes reads it, and is told')
+  check((await no(U.josiah, HEAD, 'SELECT public.payment_request_approve($1)', [[r.id]]))[0], 'PT409', 'a page that does not say what it read approves none of it')
+  await yes(his)
+  check([shows(await desk(r.id, [...FINANCE, 'see.bank'])), (await desk(r.id)).edits[0].was.payeeAccount], [shows(gone), '•••• 4567'], 'Finance reads it, the accounts by its own rule')
+  await as(U.josiah, HEAD)
+  check(await one('SELECT public.payment_request_object_readable($1)', [r.files[0].path]), true, 'the invoice it had still opens')
+
+  // Sent back by the approver: twice, each fix its own edit. Nobody had said yes.
+  const two = await sent('Bunting', '50')
+  await later(two.id)
+  for (const [n, amount] of [['Which hall?', '60'], ['And the tax?', '66']]) {
+    await as(U.josiah, HEAD)
+    await one(BACK, [[two.id], n, seenOf(await team(two.id))])
+    await later(two.id)
+    await save(U.ali, PIC, two.id, again(await mine(two.id, U.ali), line('Bunting', amount)), true)
+    await later(two.id)
+  }
+  check((await team(two.id)).edits.map(e => [e.was.total, e.now.total, e.approvedByName]), [[50, 60, null], [60, 66, null]], 'sent back twice, changed twice: both')
+  check(await lastTold(U.josiah), { title: 'A payment to approve, edited — ALI HASSAN', body: 'RM 60.00 → RM 66.00 · Bunting' }, '…and whoever is asked is told')
+
+  // Changed and changed back before it goes: it is what it was, and was never edited.
+  const same = await sent('Ribbon', '7')
+  await later(same.id)
+  await as(U.josiah, HEAD)
+  await one(BACK, [[same.id], 'Is it for the fair?', seenOf(await team(same.id))])
+  await later(same.id)
+  const its = await mine(same.id, U.ali)
+  await save(U.ali, PIC, same.id, again(its, line('Ribbon', '70')), false)
+  await later(same.id)
+  const asIt = await save(U.ali, PIC, same.id, again(await mine(same.id, U.ali), line('Ribbon', '7')), true)
+  check([asIt.edits, await peek1(`SELECT count(*)::int FROM public.payment_request_edits WHERE request_id = $1`, [same.id]), await lastTold(U.josiah)],
+    [[], 0, { title: 'A payment to approve — ALI HASSAN', body: 'RM 7.00 · Ribbon' }], 'sent again as it was: no edit, and nothing of it is kept')
+
+  // Whoever may send back as Finance, and sends back one of their own: it is written down all the same.
+  const both = [...HEAD, ...FINANCE]
+  const own = await save(U.josiah, both, null, payment('Van, third day', '100', ['Van Man', 'Maybank', '514000001111'], { files: [await upload(U.josiah)] }), true)
+  await later(own.id)
+  await as(U.josiah, both)
+  await one('SELECT public.payment_request_reject($1, $2)', [own.id, 'x'])
+  await later(own.id)
+  const n = await save(U.josiah, both, own.id, again(await mine(own.id, U.josiah, both), { ...line('Van, third day', '900'), supplier: { name: 'Van Man', bank: 'CIMB Bank', accountNo: '777766665555' } }), true)
+  check([n.status, n.edits.map(e => [e.was.total, e.now.total, e.accountChanged]), (await desk(own.id)).edits.length], ['with_finance', [[100, 900, true]], 1], 'one’s own, sent back by oneself and changed: Finance sees that it was')
+
+  // From another view's page, which gives it no id of its own: the same.
+  const plain = await sent('Rope', '12')
+  await later(plain.id)
+  await as(U.josiah, HEAD)
+  await one(BACK, [[plain.id], 'How long?', seenOf(await team(plain.id))])
+  const old = { ...again(await mine(plain.id, U.ali), line('Rope, 20 m', '18')), id: undefined, seen: undefined, filesAll: undefined, files: [] }
+  check((await save(U.ali, PIC, plain.id, old, true)).edits.map(e => [e.was.total, e.now.total]), [[12, 18]], 'fixed on another view’s page: the same')
+}
+
+// ── A voucher made for requests pays what they say ──────────────────────────────────────────────────────────────────
+{
+  const PV = 'SELECT public.payment_requests_attach_pv($1, $2, $3::jsonb, $4::jsonb, $5::jsonb)'
+  let n = 980
+  const voucher = async (amount, payee) => { await asSystem(); const v = id(n++); await q(`INSERT INTO public.payment_vouchers (id, status, voucher_no, amount, payee_name) VALUES ($1, 'draft', $2, $3, $4)`, [v, `HV-PV-${n}`, amount, payee]); return v }
+  const says = (total, payee) => JSON.stringify({ total, payee })
+  const mk = (what, amount, who) => save(U.josiah, HEAD, null, payment(what, amount, who, { files: [awaited.pop()] }), true)
+  const awaited = []
+  for (let i = 0; i < 6; i++) awaited.push(await upload(U.josiah))
+  const [BRIGHT, KAPAS] = [['Bright Print', 'CIMB Bank', '8001234567'], ['Kapas Props', 'Maybank', '514298779877']]
+  // Filled in from RM 9,000 to Bright Print; edited to RM 900 to Kapas Props; its window says the version of now all the same.
+  const r = await mk('Backdrop, hall 6', '9000', BRIGHT)
+  await later(r.id)
+  await edit(await mine(r.id, U.josiah, HEAD), U.josiah, { ...line('Small backdrop', '900'), supplier: { name: KAPAS[0], bank: KAPAS[1], accountNo: KAPAS[2] } }, HEAD)
+  const now = seenOf(await desk(r.id))
+  const stale = await voucher(9000, 'Bright Print')
+  check(await no(U.lee, FINANCE, PV, [[r.id], stale, '[]', now, null]), ['PT409', 'The PV pays RM 9,000.00 to Bright Print. RM 900.00 to Kapas Props is asked for.'], 'the old sum and the old payee, on the version of now: refused')
+  check((await no(U.lee, FINANCE, PV, [[r.id], stale, '[]', now, says(9000, 'Bright Print')]))[0], 'PT409', '…though it says that Finance wants it so, over what was asked for before')
+  for (const [amount, payee, what] of [[9000, 'Kapas Props', 'the old sum alone'], [900, 'Bright Print', 'the old payee alone']]) check((await no(U.lee, FINANCE, PV, [[r.id], await voucher(amount, payee), '[]', now, null]))[0], 'PT409', `${what}: refused`)
+  check([(await desk(r.id)).status, (await desk(r.id)).pvId, await peek1('SELECT count(*)::int FROM public.payment_requests WHERE pv_id = $1', [stale])], ['with_finance', null, 0], 'it is on none of them')
+  for (const bad of ['{}', '{"total":"x","payee":"Kapas Props"}', '{"total":900}', '"yes"', '[900]']) check((await no(U.lee, FINANCE, PV, [[r.id], stale, '[]', now, bad]))[0], 'PT409', `not whole (${bad}): refused`)
+  // Finance may pay another sum, or another name — over what is asked for now.
+  await as(U.lee, FINANCE)
+  const other = await voucher(905.5, 'Kapas Props Sdn Bhd')
+  await as(U.lee, FINANCE)
+  await one(PV, [[r.id], other, '[]', now, says(900, ' kapas props ')])
+  check((await desk(r.id)).pvId, other, 'typed over what it says now: it goes')
+  // As they say it, in other letters: two of them, their sum.
+  const [a, b] = [await mk('Rack', '40.10', KAPAS), await mk('Rack, two', '59.95', KAPAS)]
+  const pair = seenOf(await desk(a.id), await desk(b.id))
+  check((await no(U.lee, FINANCE, PV, [[a.id, b.id], await voucher(40.1, 'Kapas Props'), '[]', pair, null]))[1], 'The PV pays RM 40.10 to Kapas Props. RM 100.05 to Kapas Props is asked for.', 'two of them: their sum')
+  const sum = await voucher(100.05, 'KAPAS PROPS ')
+  await as(U.lee, FINANCE)
+  await one(PV, [[a.id, b.id], sum, '[]', pair, null])
+  check([(await desk(a.id)).pvId, (await desk(b.id)).pvId], [sum, sum], 'what they say, however it is written: it goes')
+  // One for each of two payees is nobody's sum.
+  const [c, d] = [await mk('Tape', '5', KAPAS), await mk('Tape, two', '5', BRIGHT)]
+  check((await no(U.lee, FINANCE, PV, [[c.id, d.id], await voucher(10, 'Kapas Props'), '[]', seenOf(await desk(c.id), await desk(d.id)), says(10, 'Kapas Props')]))[0], 'PT409', 'two payees on one voucher: refused, whatever is said')
+  // The window of before says no version, and nothing was edited: as it was, whatever Finance typed in it.
+  const v = await voucher(6.2, 'Kapas')
+  await as(U.lee, FINANCE)
+  await one('SELECT public.payment_requests_attach_pv($1, $2, $3::jsonb)', [[c.id], v, '[]'])
+  check((await desk(c.id)).pvId, v, 'the running app’s window: as before')
+}
+
+// ── Finance's no, on what Finance read ──────────────────────────────────────────────────────────────────────────────
+{
+  const NO = 'SELECT public.payment_request_reject($1, $2, $3::jsonb)'
+  const own = await save(U.josiah, HEAD, null, payment('Hall visit, van', '124.60', ['Van Man', 'Maybank', '514000001111'], { files: [await upload(U.josiah)] }), true)
+  await later(own.id)
+  const opened = await desk(own.id)
+  await edit(await mine(own.id, U.josiah, HEAD), U.josiah, line('Hall visit, van and toll', '144.60'), HEAD)
+  check(await no(U.lee, FINANCE, NO, [own.id, 'The toll is missing', seenOf(opened)]), ['PT409', 'It was changed since you opened it. Please read it again.'], 'edited since it was read: not sent back for what may be put right already')
+  check((await no(U.lee, FINANCE, 'SELECT public.payment_request_reject($1, $2)', [own.id, 'The toll is missing']))[0], 'PT409', '…nor by a page that does not say what it read')
+  check([(await desk(own.id)).status, await told(U.josiah, 'Rejected by Finance — fix it and send it again')], ['with_finance', await told(U.josiah, 'Rejected by Finance — fix it and send it again')], 'it waits still')
+  const before = await told(U.josiah, 'Rejected by Finance — fix it and send it again')
+  await as(U.lee, FINANCE)
+  await one(NO, [own.id, 'Which hall?', seenOf(await desk(own.id))])
+  check([(await mine(own.id, U.josiah, HEAD)).status, (await mine(own.id, U.josiah, HEAD)).rejectReason, await told(U.josiah, 'Rejected by Finance — fix it and send it again')], ['rejected', 'Which hall?', before + 1], 'as it was read: sent back, and told')
+  const plain = await save(U.josiah, HEAD, null, payment('Van, fourth day', '10', ['Van Man', 'Maybank', '514000001111'], { files: [await upload(U.josiah)] }), true)
+  await as(U.lee, FINANCE)
+  await one('SELECT public.payment_request_reject($1, $2)', [plain.id, 'Which day?'])
+  check((await mine(plain.id, U.josiah, HEAD)).status, 'rejected', 'never edited, and no version said: as before')
 }
 
 // ── How many ────────────────────────────────────────────────────────────────────────────────────────────────────────
