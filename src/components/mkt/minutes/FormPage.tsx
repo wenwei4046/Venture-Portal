@@ -16,7 +16,6 @@ import { useSay } from '../frame/Say'
 import FormEditor, { type FormChange } from './FormEditor'
 import Mini from './Mini'
 import { isEdited, isEmpty, useForms, type OpenForm } from './useForms'
-import s from './minutes.module.css'
 
 // Builder › Minutes (Marketing View v2, 2026-12-27 — note 09, pictures 09c and 09d): a card a template with its format drawn small; +
 // makes a new one, a card opens it. What is changed is a draft until Save, and only what is saved is offered in New Minutes. The one
