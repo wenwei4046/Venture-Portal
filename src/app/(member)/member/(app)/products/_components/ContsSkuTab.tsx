@@ -350,7 +350,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
           <EditingButtons cancelLabel="Discard" onCancel={() => { setTyped(new Map()); setNotice(null) }} saveLabel="Check and save" onSave={review} changes={changes.length} saving={locked} pending={false} />
         </div>
       ) : null}
-      {item ? <OwnItemWindow key={item === 'new' ? 'new' : item.code} sku={item === 'new' ? null : item} categories={overview.categories.filter(x => x.groups?.includes('Price list')).map(x => x.key)}
+      {item ? <OwnItemWindow key={item === 'new' ? 'new' : item.code} sku={item === 'new' ? null : item} categories={overview.categories.filter(x => x.groups?.some(Boolean)).map(x => x.key)}
         busy={busy} error={itemError} onClose={() => setItem(null)} onSave={x => void saveItem(x)} /> : null}
       {wording ? <SkuWordsWindow key={wording.code} sku={wording} busy={busy} error={itemError} onClose={() => setWording(null)} onSave={words => void saveWords(wording, words)} /> : null}
       <FloatingWindow open={deleting !== null} layer="combo" labelledBy={deleteId} onDismiss={() => { if (!busy) setDeleting(null) }}>
