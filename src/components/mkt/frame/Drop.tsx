@@ -9,7 +9,7 @@ import { useEscape } from '@/components/hrv/overlay'
 import CoMark, { type MarkedCo } from './CoMark'
 import { Icon, type IconName } from './icons'
 import { Layer, listOf, rove } from './Layer'
-import { onSheets, useKeyboard } from './sheet'
+import { onSheets, useKeyboard } from './onSheet'
 import s from './frame.module.css'
 
 // The one list of the new look (note 01; the prototype's `choose`): every choice, every + and every right click opens this

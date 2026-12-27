@@ -334,7 +334,7 @@ b.tiny::first-letter { font-size: 13px; letter-spacing: 0; }
   .it > .tiny[style*='/co/car.png'] { margin: 0; background-position: left center; }
   .it[data-at='soon'] > .tiny { opacity: .45; }
   .it[data-at='late']::after {
-    content: ''; position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border: 1.5px solid rgb(var(--mv-sheet)); border-radius: 50%; background: rgb(var(--mv-late));
+    content: ''; position: absolute; z-index: auto; inset: -3px -3px auto auto; width: 7px; height: 7px; border: 1.5px solid rgb(var(--mv-sheet)); border-radius: 50%; background: rgb(var(--mv-late));
   }
   .items > .more { height: 14px; margin: 0; padding: 0; line-height: 14px; pointer-events: none; }
   .week > .more { pointer-events: none; }

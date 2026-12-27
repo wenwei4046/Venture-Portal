@@ -1140,7 +1140,8 @@ body:has([data-mkt-app]) { --mv-tabs-gap: max(10px, calc(8px + var(--safe-bottom
 @supports (-webkit-touch-callout: none) { body:has([data-mkt-app]) { --mv-tabs-gap: max(10px, calc(var(--safe-bottom, 0px) - 10px)); } }
 body:has([data-mkt-tabs='on']) { --mv-foot: calc(62px + var(--mv-tabs-gap)); }
 /* Under a finger everything pressed in Marketing's new look is 44px (2026-12-27, note 18): what is drawn smaller is pressed as far as
-   that round it, unseen. It weighs nothing — a control that draws with its own ::after, or lies over more than itself, says so. */
+   that round it, unseen. It weighs nothing — a control that draws with its own ::after names all its sides and its z-index, one pressed on
+   more than itself is `position: static; isolation: auto` (frame/finger.test.ts). */
 @media (pointer: coarse) {
   :where([data-mv]) :where(button:not(:disabled), a[href], label) { position: relative; isolation: isolate; }
   :where([data-mv]) :where(button:not(:disabled), a[href], label)::after { content: ''; position: absolute; z-index: -1; inset: min(0px, 50% - 22px); }

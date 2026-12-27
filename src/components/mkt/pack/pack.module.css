@@ -21,7 +21,9 @@
 .sign > svg { width: 17px; height: 17px; }
 .what { position: relative; display: flex; align-items: baseline; gap: 8px; min-width: 0; font-weight: 600; }
 .what > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.what > a::after { content: ''; position: absolute; inset: -6px 0; }
+/* Pressed on more than themselves: their own size is no matter (globals.css › Under a finger). */
+.what > a, .job > a { position: static; isolation: auto; }
+.what > a::after { content: ''; position: absolute; z-index: auto; inset: -6px 0; }
 @media (hover: hover) { .what > a:hover { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; } }
 .what > small { flex: none; font-size: var(--mv-s); font-weight: 400; color: rgb(var(--mv-grey)); }
 .count { display: flex; align-items: center; height: 32px; border-radius: 16px; background: rgb(var(--mv-sheet)); }
@@ -60,7 +62,7 @@
 .job { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
 .job > small { font-size: inherit; font-weight: 400; color: rgb(var(--mv-grey)); }
 /* The whole row is the way to its workflow. */
-.job > a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.job > a::after { content: ''; position: absolute; z-index: 1; inset: 0; border-radius: inherit; }
 .job > a:focus-visible { outline: 0; }
 .job > a:focus-visible::after { outline: 2px solid rgb(var(--mv-ink)); outline-offset: -2px; border-radius: var(--mv-in); }
 .relay.relay { margin: 0; padding: 0; }
@@ -91,6 +93,7 @@
   .pack.pack { --mv-c: 44px; --mv-in: 22px; --mv-out: 30px; }
   .card.card { min-height: 0; }
   .line { min-height: 56px; }
+  .what > a::after { inset: -12px 0; }
   .count { height: 44px; border-radius: 22px; }
   .count > button { width: 40px; height: 44px; border-radius: 22px; }
   .price { gap: 8px; padding: 0 8px 0 14px; }
