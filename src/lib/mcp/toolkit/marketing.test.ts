@@ -343,10 +343,9 @@ describe('tasks and dates', () => {
       team: { productivity_percent: 36, days_of_work_finished: 9, working_days: 25, answers_take_hours: 3.5 },
       by_person: [{ person: 'ALI BIN ABU', productivity_percent: 75, leave_days_taken_off: 1, stages_finished: 5, on_time_percent: 75, handed_in_by_the_due_date: '3 of 4', first_time_ok_percent: 75, jobs_in_hand: 2, next_free: '30 Dec' },
         { person: 'TAN MEI LING', role: 'Marketing manager', productivity_percent: 0, stages_finished: 0, on_time_percent: 0, handed_in_by_the_due_date: '0 of 1' }],
-      rows: [{ track_id: 'TSK-CAR-2612-009', doing_it: 'ALI BIN ABU', waits_for: 'TAN MEI LING', state: 'Overdue', why: 'Was due 22 Dec', due: '2026-12-22' }],
+      rows: [{ track_id: 'TSK-CAR-2612-009', doing_it: 'ALI BIN ABU', waits_for: 'TAN MEI LING', state: 'Overdue', why: 'Waiting for Mei’s yes, due 22 Dec', due: '2026-12-22', days_late: 3 }],
     })
     expect(all.rows).toHaveLength(1)
-    expect((all.rows as object[])[0]).not.toHaveProperty('late_when_it_came_to_them')
     // One company's is a share of the time; a week has no percentage; one person's jobs are theirs.
     expect((await ask('marketing_tracking', { subsidiary: 'Carres' })).by_person).toMatchObject([{ person: 'ALI BIN ABU', share_of_time_percent: 25 }, { person: 'TAN MEI LING', share_of_time_percent: 0 }])
     const week = await ask('marketing_tracking', { period: 'last_7_days', person: 'Ali' })
@@ -354,20 +353,42 @@ describe('tasks and dates', () => {
     expect((week.by_person as object[])[0]).not.toHaveProperty('productivity_percent')
     expect(week.rows).toHaveLength(2)
     const usual = ANSWERS.mkt_tracking as (a: object) => { jobs: object[] }
-    // Passed on after its day: overdue, and not by him (2026-12-27).
-    ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, jobs: r.jobs.map(j => ({ ...j, lane: 'todo', waits: [], since: null, given: '2026-12-24', came: '2026-12-24T02:00:00Z' })) } }
-    expect((await ask('marketing_tracking', { state: 'overdue' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2612-009', doing_it: 'ALI BIN ABU', state: 'Overdue', why: 'Was due 22 Dec, given 24 Dec', late_when_it_came_to_them: true }])
-    // Handed in before it was his: it was not late when it came.
-    ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, jobs: r.jobs.map(j => ({ ...j, idle: true })) } }
-    const [idle] = (await ask('marketing_tracking', { state: 'overdue' })).rows as object[]
-    expect(idle).toMatchObject({ why: 'Was due 22 Dec', handed_in_before_it_was_theirs: true })
-    expect(idle).not.toHaveProperty('late_when_it_came_to_them')
+    // Passed on after its day: he has his own to do it, and the plan is behind (2026-12-27).
+    ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, jobs: r.jobs.map((j, i) => (i ? j : { ...j, lane: 'todo', waits: [], since: null, due: '2026-12-29', planned: '2026-12-22', left: 2, came: '2026-12-24T02:00:00Z' })) } }
+    expect(await ask('marketing_tracking', { state: 'overdue' })).toMatchObject({ counts: { overdue: 0, at_risk: 1 }, rows: [] })
+    const [behind] = (await ask('marketing_tracking', { state: 'at_risk' })).rows as object[]
+    expect(behind).toMatchObject({ track_id: 'TSK-CAR-2612-009', doing_it: 'ALI BIN ABU', state: 'At risk', why: '3 days behind the plan', due: '2026-12-29', planned_for: '2026-12-22', days_behind_the_plan: 3 })
+    expect(behind).not.toHaveProperty('days_late')
     // Waited for: a client's PIC is said to be one, somebody who left the team is not.
     ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, others: { zul: 'ZUL' }, jobs: r.jobs.map((j, i) => ({ ...j, lane: 'ok', waits: [i ? 'pic' : 'zul'], pic: 'KELVIN TAN', since: '2026-12-24T02:00:00Z' })) } }
     const waiting = (await ask('marketing_tracking')).rows as { waits_for: string }[]
     ANSWERS.mkt_tracking = usual
     expect(waiting.map(j => j.waits_for)).toEqual(['Zul', 'Kelvin Tan (PIC)'])
     expect(await ask('marketing_handover', { person: 'Siti' })).toMatchObject({ places: 1, stands_in: [{ where: 'In Siti’s hands now', places: [{ what: 'Raya visual — Stage 2 Final art', late: true }] }] })
+  })
+
+  it('a due date is one’s own: what came late has its own, the plan’s beside it and how far that is behind', async () => {
+    const usual = ANSWERS.mkt_board as { stages: { project: string }[]; subtasks: object[] }
+    const page = ANSWERS.mkt_project as (a: object) => { stages: object[] }
+    // Ali's Design was planned for the 22nd and came to him on the 24th, with four working days of its own; Mei's Thumbnail came back late.
+    ANSWERS.mkt_board = { ...usual, stages: usual.stages.map(s => (s.project === 'd1' ? { ...s, dueOn: '2026-12-22', dayOn: '2026-12-31' } : s)), subtasks: usual.subtasks.map(t => ({ ...t, status: 'revising', dueOn: '2026-12-23', dayOn: '2026-12-28' })) }
+    ANSWERS.mkt_project = (a: object) => { const p = page(a); return { ...p, stages: p.stages.map((s, i) => (i === 1 ? { ...s, status: 'accepted', submittedAt: null, dayOn: '2026-12-29' } : s)) } }
+    const mine = { track_id: 'MKT-ACME-2612-001-D01', due: '2026-12-31', planned_for: '2026-12-22', days_behind_the_plan: 3 }
+    const [tasks, team, my, on, one] = [
+      await ask('marketing_tasks', { search: 'image post' }), await ask('marketing_team', { person: 'Ali' }), await ask('my_marketing_space'),
+      await ask('marketing_calendar', { person: 'me', open_only: true }), await ask('marketing_project', { project: 'raya visual' }),
+    ]
+    ANSWERS.mkt_board = usual
+    ANSWERS.mkt_project = page
+    for (const rows of [tasks.rows, (team.people as { tasks: object[] }[])[0].tasks]) {
+      const [row] = (rows as { track_id: string }[]).filter(r => r.track_id === mine.track_id)
+      expect(row).toMatchObject(mine)
+      expect(row).not.toHaveProperty('days_late')
+    }
+    expect(JSON.stringify(my)).toContain('"due":"2026-12-28","planned_for":"2026-12-23","days_behind_the_plan":2')
+    expect((on.rows as { task: string; day: string }[]).filter(r => r.task === 'Thumbnail')).toMatchObject([{ day: '2026-12-28' }])
+    expect(one).toMatchObject({ days_behind_the_plan: 3, stages: [{ stage: 1 }, { stage: 2, due: '2026-12-29', planned_for: '2026-12-22', days_behind_the_plan: 3 }] })
+    expect([one, (one.stages as object[])[1]].map(x => 'days_late' in x)).toEqual([false, false])
   })
 })
 
