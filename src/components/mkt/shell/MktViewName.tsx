@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import type { User } from '@/types'
 import { setViewAs } from '@/components/layout/view-as-actions'
 import ViewAsPersonPicker from '@/components/layout/ViewAsPersonPicker'
+import { MARKETING_NAME } from '@/lib/company'
 import { changeViews } from '@/lib/marketing/change-view'
 import { SWITCH_VIEWS } from '@/lib/view-switch'
 import { useDrop, type DropItem } from '../frame/Drop'
@@ -16,7 +17,7 @@ import f from '../frame/frame.module.css'
 // marketing"), and every view beside it in the list goes by the same first word.
 
 const called = (view: string) => `Venture ${view}`
-const NAME = called('Marketing')
+const NAME = MARKETING_NAME
 
 export default function MktViewName({ user }: { user: User }) {
   const { choose } = useDrop()

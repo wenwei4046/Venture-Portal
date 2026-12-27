@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import Link from 'next/link'
 import {
-  cutFrom, fig, invoiceOf, lastSent, leftOf, monthShort, openOn, priceAt, priceOpen, rm, saysOf, subOf, termOf, typedPrice, type BookGood, type BookLine, type LinePatch,
+  cancelOn, fig, invoiceOf, lastSent, leftOf, monthNear, openOn, priceAt, priceOpen, rm, saysOf, subOf, termOf, typedPrice, type BookGood, type BookLine, type LinePatch,
   type OnMonth, type Span,
 } from '@/lib/marketing/bill-book'
 import { useDrop } from '../frame/Drop'
@@ -73,8 +73,8 @@ export default function Line({ on, month, open, fresh, unsaved, good, co, does, 
   const setPrice = (amount: number | null, still = true) => does?.change(line.id, { price: { month, amount } }, still)
   const list = asks && good?.price && (!past || full === null) && full !== good.price ? good.price : null
   const term = mine ? termOf(line, month) : null
-  const removes = !cutFrom(line, month, span)
-  const cutSays = removes ? 'Remove' : `Stop it from ${monthShort(month)}`
+  const cuts = mine && !cell.bill ? cancelOn(line, month, span) : null
+  const cutSays = cuts?.gone ? 'Remove' : `Cancel it from ${monthNear(cuts?.from ?? month, span.now)}`
   return (
     <div className={`${b.line}${open ? ` ${b.open}` : ''}${fresh ? ` ${b.fresh}` : ''}`} data-line={line.id} data-on={open || undefined} onClick={toggle}>
       <Sign items={line.items} />
@@ -130,7 +130,7 @@ export default function Line({ on, month, open, fresh, unsaved, good, co, does, 
             {does && cell.is === 'sub' && cell.bill && !cell.bill.no ? (
               <button type="button" className={f.round} title="Take it back" aria-label="Take it back" onClick={() => does.back(line, month)}><Icon name="back" /></button>
             ) : null}
-            {mine && !cell.bill ? (
+            {cuts ? (
               <button type="button" className={f.round} title={cutSays} aria-label={cutSays} onClick={() => { setOpen(false); does?.cut(line, month) }}><Icon name="trash" /></button>
             ) : null}
           </span>

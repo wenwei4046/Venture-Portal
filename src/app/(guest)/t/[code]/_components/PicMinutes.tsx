@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { MARKETING_NAME } from '@/lib/company'
 import { ACCEPT_HOURS, workingHours } from '@/lib/marketing/board'
 import { picFileHref, receiptTime } from '@/lib/marketing/pic'
 import { answerPicMinutes } from '@/lib/marketing/pic-actions'
@@ -64,7 +65,7 @@ export default function PicMinutes({ code, initial }: { code: string; initial: P
       <header className={s.top}>
         <div className={s.topIn}>
           <span className={s.logo} aria-hidden="true">H</span>
-          <span className={s.brand}>HOUZS Marketing</span>
+          <span className={s.brand}>{MARKETING_NAME}</span>
         </div>
       </header>
       <main className={s.main}>
