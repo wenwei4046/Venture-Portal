@@ -73,7 +73,7 @@ export default function ContentForm({ book, content, draft, canWrite, pending, o
             <ul className={s.tasks}>
               {picked.map(x => (
                 <li key={x.id}>
-                  <Link href={`/marketing/projects/${encodeURIComponent(x.track)}`} className={s.task}>{x.title}</Link>
+                  <Link href={`/marketing/projects/${encodeURIComponent(x.track)}`} prefetch={false} className={s.task}>{x.title}</Link>
                   <span className={s.track}>{[x.track, x.status === 'done' ? 'Done' : x.at].filter(Boolean).join(' · ')}</span>
                   {canWrite ? <button type="button" className={s.drop} aria-label={`Unlink ${x.title}`} onClick={() => set({ tasks: draft.tasks.filter(y => y !== x.id) })}>✕</button> : null}
                 </li>

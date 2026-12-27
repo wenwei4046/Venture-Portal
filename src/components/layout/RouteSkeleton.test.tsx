@@ -50,6 +50,13 @@ describe('RouteSkeleton', () => {
     expect(container.querySelectorAll('.stat-card').length).toBeGreaterThan(0)
   })
 
+  it('drawn by the shell for the page that was pressed for, it has that page’s shape and is not counted: nothing came from the server yet', () => {
+    const before = visibleSkeletons()
+    const { container } = render(<RouteSkeleton at="/fund-in/new" />)
+    expect(container.querySelector('.route-skeleton')).toHaveAttribute('data-variant', 'form')
+    expect(visibleSkeletons()).toBe(before)
+  })
+
   it('counts itself in for as long as it is on screen', () => {
     const before = visibleSkeletons()
     const { unmount } = render(<RouteSkeleton />)

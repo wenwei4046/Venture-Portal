@@ -533,7 +533,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
       <article className={`${t.task}${inside ? ` ${inside.whole ? t.beside : t.inside}` : ''}`} ref={article} data-part={PART_TOP} {...menu}>
         <header className={t.head}>
           {page.sub ? <CoMark co={page.sub} className={t.logo} /> : null}
-          {doc.over ? <Link href={doc.over.href} className={t.over} title={doc.over.name}><Icon name="left" /><span>{doc.over.name}</span></Link> : null}
+          {doc.over ? <Link href={doc.over.href} prefetch={false} className={t.over} title={doc.over.name}><Icon name="left" /><span>{doc.over.name}</span></Link> : null}
           <small>{doc.code}</small>
           <State stand={doc.stand} />
           {inside ? <Link href={taskHref(p.trackId)} className={`${t.over} ${t.toFull}`} prefetch={false}><span>Full page</span><Icon name="right" /></Link> : null}
@@ -620,7 +620,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
             <div className={`${t.sec} ${t.end}${doneAll ? ` ${t.done}` : ''}`} ref={el => { if (el) secs.current.set(doc.stages.length, el) }} tabIndex={-1}>
               <b className={t.mark}>{doneAll ? <Icon name="check" /> : null}</b><h3>Done</h3>
               <div className={t.by}>
-                {can.manage && p.status === 'planning' ? <Link href={`${taskHref(p.trackId)}?plan=1`} className={`${f.btn} ${f.dark}`}>Plan</Link> : null}
+                {can.manage && p.status === 'planning' ? <Link href={`${taskHref(p.trackId)}?plan=1`} prefetch={false} className={`${f.btn} ${f.dark}`}>Plan</Link> : null}
               </div>
             </div>
           )}

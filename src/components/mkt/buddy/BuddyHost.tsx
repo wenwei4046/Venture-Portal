@@ -15,7 +15,8 @@ import './buddy.css'
 
 // Working Buddy on the page (InHub's js/buddy.js, 2026-12-23): it reads the work and the person's choice, starts the little
 // ones (lib/marketing/buddy/engine.ts, fetched only here), and tells them when something changed — a read by the browser on
-// the person's own session after each page, each write that came back, and when the window is looked at again. They react
+// the person's own session after each write that came back, and once a minute at most with another page or as the window is
+// looked at again (shell/useNews.ts). They react
 // only to what the person has just done: a teammate's work that arrives while nobody presses anything fills the plate,
 // and nobody says a word about it. One of them brings the newest comment nobody has read (BuddyNews.tsx).
 
@@ -26,15 +27,17 @@ interface Toast { text: string; act?: { label: string; run: () => void } }
 export interface BuddyHostProps {
   /** Whose they are. */
   viewer: string
-  /** Changes when the page did: another page, or the same one drawn again after a write. */
+  /** Changes when the work is to be read again. */
   beat: unknown
+  /** …and when the page did: they look for their place on it. */
+  place?: unknown
   /** Opens their settings, where the view keeps its own. */
   onSettings: (at: 'who' | BuddyKind) => void
   /** Where one is (27 Dec 2026): in their house while it is open, not in the corner; on a phone out on My Space alone. */
   page: { indoors: boolean; space: boolean }
 }
 
-export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostProps) {
+export default function BuddyHost({ viewer, beat, place = beat, onSettings, page }: BuddyHostProps) {
   const data = useBuddies()
   const engine = useRef<BuddyEngine | null>(null)
   const pressed = useRef(0)
@@ -129,7 +132,7 @@ export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostP
   // Their choice changed, or they went into their house or came out: whoever should be here comes, the others leave.
   const set = data?.set
   useEffect(() => { if (set) engine.current?.look() }, [set, indoors])
-  useEffect(() => corner.current?.look(), [beat])
+  useEffect(() => corner.current?.look(), [place])
 
   const first = useRef(true)
   useEffect(() => {
@@ -141,19 +144,13 @@ export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostP
   }, [beat, read])
   useEffect(() => {
     const press = () => { pressed.current = Date.now() }
-    const back = () => { if (document.visibilityState === 'visible') void read() }
-    const again = () => void read()
     window.addEventListener('pointerup', press, true)
     window.addEventListener('keydown', press, true)
-    document.addEventListener('visibilitychange', back)
-    window.addEventListener('mkt:shell-reload', again)
     return () => {
       window.removeEventListener('pointerup', press, true)
       window.removeEventListener('keydown', press, true)
-      document.removeEventListener('visibilitychange', back)
-      window.removeEventListener('mkt:shell-reload', again)
     }
-  }, [read])
+  }, [])
 
   const onNews = useCallback((n: Letter | null) => { letter.current = n; engine.current?.mail() }, [])
   return (

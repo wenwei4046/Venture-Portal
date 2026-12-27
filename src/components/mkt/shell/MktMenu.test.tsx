@@ -7,7 +7,6 @@ import { DropHost } from '../frame/Drop'
 // under it, the name at the foot.
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), prefetch: vi.fn() }) }))
-vi.mock('@/lib/nav-warm', () => ({ warmOnIntent: vi.fn(), cancelWarmIntent: vi.fn() }))
 
 import MktMenu, { type MktMenuProps } from './MktMenu'
 

@@ -117,15 +117,15 @@ export default function AssignmentPlan({ initial, people, approvers }: { initial
   return (
     <div className={s.page} onClick={() => menu && setMenu(null)}>
       <div className={s.crumbs}>
-        <Link href="/marketing/projects" className={s.crumbLink}>← Projects</Link>
+        <Link href="/marketing/projects" prefetch={false} className={s.crumbLink}>← Projects</Link>
         <span>/</span>
         {p.parentProject ? (
           <>
-            <Link href={`/marketing/projects/${encodeURIComponent(p.parentProject.trackId)}`} className={s.crumbLink}>{p.parentProject.title}</Link>
+            <Link href={`/marketing/projects/${encodeURIComponent(p.parentProject.trackId)}`} prefetch={false} className={s.crumbLink}>{p.parentProject.title}</Link>
             <span>/</span>
           </>
         ) : null}
-        <Link href={`/marketing/projects/${encodeURIComponent(p.trackId)}`} className={s.crumbLink}>{p.title}</Link>
+        <Link href={`/marketing/projects/${encodeURIComponent(p.trackId)}`} prefetch={false} className={s.crumbLink}>{p.title}</Link>
         <span>/</span>
         <span>Assignment plan</span>
       </div>

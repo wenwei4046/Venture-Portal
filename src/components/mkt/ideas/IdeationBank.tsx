@@ -120,7 +120,7 @@ export default function IdeationBank({ data, canWrite = false, canOpen = false }
                                 onClick={() => open({ id: i.id, title: i.title, note: i.note, link: i.link ?? '', sub: i.sub ?? '' })}>Edit</button>
                             </>
                           ) : null}
-                          {canOpen ? <Link href={`/marketing/new?idea=${i.id}`} className={s.btn}>Open Task</Link> : null}
+                          {canOpen ? <Link href={`/marketing/new?idea=${i.id}`} prefetch={false} className={s.btn}>Open Task</Link> : null}
                         </>
                       )}
                     </div>

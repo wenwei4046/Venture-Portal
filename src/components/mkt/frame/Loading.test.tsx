@@ -27,6 +27,12 @@ describe('on its way', () => {
     expect([bar(), document.body.textContent]).toEqual([null, 'soon'])
   })
 
+  it('before the router has the page, by the address it is given', () => {
+    nav.path = '/marketing/chat-review'
+    render(<MvLoading at="/marketing/calendar">soon</MvLoading>)
+    expect(bar()).toBe('Calendar')
+  })
+
   it('what did not load is said the same way, and asked for again', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const reset = vi.fn()

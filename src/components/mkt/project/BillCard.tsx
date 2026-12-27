@@ -72,7 +72,7 @@ export default function BillCard({ page, bill, onPage, say }: {
           <button type="button" className={p.textBtn} disabled={pending} onClick={() => { setAmount(bill.amount); setEditing(true) }}>Change amount</button>
         ) : null}
         {bill.last || pr.status === 'done' || bill.from ? (
-          <Link className={p.textBtn} href={bill.last ? `/marketing/billing?m=${monthKey(bill.last)}` : '/marketing/billing'}>Billing →</Link>
+          <Link className={p.textBtn} href={bill.last ? `/marketing/billing?m=${monthKey(bill.last)}` : '/marketing/billing'} prefetch={false}>Billing →</Link>
         ) : null}
         {canStop(kind, bill, pr.status) ? (
           <button type="button" className={`${p.textBtn} ${p.billStop}`} disabled={pending} onClick={() => setStopping(true)}>Stop…</button>

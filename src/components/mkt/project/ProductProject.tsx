@@ -223,18 +223,18 @@ export default function ProductProject({ initial, can, ads = null }: {
   return (
     <div className={p.page}>
       <div className={p.crumbs}>
-        <Link href="/marketing/projects" className={p.crumbLink}>← Projects</Link>
+        <Link href="/marketing/projects" prefetch={false} className={p.crumbLink}>← Projects</Link>
         <span>/</span>
         {page.sub ? (
           <>
-            <Link href={`/marketing/subsidiaries/${encodeURIComponent(page.sub.code)}`} className={p.crumbLink}>{page.sub.name}</Link>
+            <Link href={`/marketing/subsidiaries/${encodeURIComponent(page.sub.code)}`} prefetch={false} className={p.crumbLink}>{page.sub.name}</Link>
             <span>/</span>
           </>
         ) : null}
         <span className={p.crumbText}>{pr.track}</span>
         <span className={p.grow} />
         {/* A project opened from this one (④-4c — answer 23): Marketing · Create's. */}
-        {can.create ? <Link href={newFromHref(pr.track)} className={p.crumbLink}>+ Open a project from here</Link> : null}
+        {can.create ? <Link href={newFromHref(pr.track)} prefetch={false} className={p.crumbLink}>+ Open a project from here</Link> : null}
       </div>
 
       <div className={p.steps}>
@@ -269,7 +269,7 @@ export default function ProductProject({ initial, can, ads = null }: {
             {pr.source ? (
               <>
                 <span>·</span>
-                <Link href={`/marketing/projects/${encodeURIComponent(pr.source.trackId)}`} className={t.from} title={pr.source.title}>
+                <Link href={`/marketing/projects/${encodeURIComponent(pr.source.trackId)}`} prefetch={false} className={t.from} title={pr.source.title}>
                   ↳ Opened from <span className={t.fromTrack}>{pr.source.trackId}</span>
                 </Link>
               </>

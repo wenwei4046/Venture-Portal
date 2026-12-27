@@ -9,7 +9,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 import RouteFreshener, { FRESHEN_DELAY_MS } from './RouteFreshener'
-import { FRESH_ENOUGH_MS } from '@/lib/route-freshen'
+import { FRESH_ENOUGH_MS, markWarmed } from '@/lib/route-freshen'
 import { navigationStarted, skeletonHidden, skeletonShown } from '@/lib/nav-progress'
 
 beforeEach(() => {
@@ -88,6 +88,22 @@ describe('a page answered from memory is read again behind itself (2026-10-08)',
     arriveFromMemory(rerender, '/statements')
     act(() => { vi.advanceTimersByTime(FRESHEN_DELAY_MS) })
     expect(nav.refresh.mock.calls.length).toBe(afterDashboard)
+  })
+
+  it('a write empties the router’s memory: one fetched under the pointer since is a moment old, whenever it was last on the screen (2026-12-27)', () => {
+    const shell = { drawn: {} }
+    const { rerender } = render(<RouteFreshener drawn={shell.drawn} />)
+    const go = (path: string) => { act(() => { vi.advanceTimersByTime(1) }); navigationStarted(); nav.path = path; rerender(<RouteFreshener drawn={shell.drawn} />); act(() => { vi.advanceTimersByTime(FRESHEN_DELAY_MS) }) }
+    act(() => { vi.advanceTimersByTime(FRESH_ENOUGH_MS * 2) })
+    go('/marketing/projects')
+    nav.refresh.mockClear()
+    act(() => { vi.advanceTimersByTime(FRESH_ENOUGH_MS * 2) })
+    // The server drew the shell again with a write; then the pointer rests on the first page's link.
+    shell.drawn = {}
+    rerender(<RouteFreshener drawn={shell.drawn} />)
+    markWarmed('/dashboard', performance.now())
+    go('/dashboard')
+    expect(nav.refresh).not.toHaveBeenCalled()
   })
 
   it('never a page that writes the audit log while it renders', () => {

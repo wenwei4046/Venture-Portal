@@ -419,7 +419,7 @@ function List({ list, by, at, close, next }: Open & Pick<DropApi, 'close' | 'nex
         const inner = <OptionLook {...o} of={typed ? o.of : undefined} deep={typed ? 0 : o.deep} tick={ticks && !o.way} />
         if (o.href && !o.off) {
           return (
-            <Link key={o.v ?? o.name} href={o.href} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => close()}>
+            <Link key={o.v ?? o.name} href={o.href} prefetch={false} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => close()}>
               {inner}
             </Link>
           )

@@ -7,10 +7,10 @@ import { mktNoticesFromRow, mktShellFromRow, type MktNotice, type MktShellData }
 
 /**
  * The sidebar's counts and subsidiaries (`mkt_shell()`), read on the person's own session from the browser: when the
- * shell mounts, after each page it opens, and when the window comes back into view. Never a Server Action fired by a
- * navigation (speed.md). Null until the first answer — the rows draw without their counts meanwhile.
+ * shell mounts and whenever they are due again (`news`, useNews.ts — with every page until 2026-12-27). Never a Server
+ * Action fired by a navigation (speed.md). Null until the first answer — the rows draw without their counts meanwhile.
  */
-export function useMktShell(pathname: string): { data: MktShellData | null; reload: () => void } {
+export function useMktShell(news: number): { data: MktShellData | null; reload: () => void } {
   const [data, setData] = useState<MktShellData | null>(null)
   const read = useCallback(async () => {
     try {
@@ -23,20 +23,7 @@ export function useMktShell(pathname: string): { data: MktShellData | null; relo
   }, [])
   useEffect(() => {
     void read()
-  }, [read, pathname])
-  useEffect(() => {
-    const back = () => {
-      if (document.visibilityState === 'visible') void read()
-    }
-    // A page that changed what the shell counts (an accepted quotation's notice, 2026-11-12) asks it to read again.
-    const again = () => void read()
-    document.addEventListener('visibilitychange', back)
-    window.addEventListener('mkt:shell-reload', again)
-    return () => {
-      document.removeEventListener('visibilitychange', back)
-      window.removeEventListener('mkt:shell-reload', again)
-    }
-  }, [read])
+  }, [read, news])
   return { data, reload: () => void read() }
 }
 

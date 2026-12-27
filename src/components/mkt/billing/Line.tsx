@@ -119,7 +119,7 @@ export default function Line({ on, month, open, fresh, unsaved, good, co, does, 
             </div>
           ) : null}
           {cell.bill && cell.is !== 'going' ? <span className={b.inv}><b>{invoiceOf(cell.bill).no}</b><small>{invoiceOf(cell.bill).says}</small></span> : null}
-          {line.project ? <Link className={b.ofProject} href={`/marketing/projects/${encodeURIComponent(line.project)}`}>{line.project}</Link> : null}
+          {line.project ? <Link className={b.ofProject} href={`/marketing/projects/${encodeURIComponent(line.project)}`} prefetch={false}>{line.project}</Link> : null}
           {term ? (
             <button
               type="button" className={`${f.choice} ${b.term}`} title={term.what} aria-haspopup="listbox"

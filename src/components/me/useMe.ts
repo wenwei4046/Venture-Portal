@@ -96,12 +96,12 @@ export function useMe(enabled = true) {
     }
   }, [put])
 
-  // Today, as the page comes up; again every five minutes, and when the tab comes back.
+  // Today, as the page comes up; again every five minutes while it is looked at, and when the tab comes back.
   useEffect(() => {
     if (!enabled) return
     void loadToday()
-    const t = setInterval(() => void loadToday(), 5 * 60 * 1000)
     const vis = () => { if (document.visibilityState === 'visible') void loadToday() }
+    const t = setInterval(vis, 5 * 60 * 1000)
     document.addEventListener('visibilitychange', vis)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis) }
   }, [enabled, loadToday])
