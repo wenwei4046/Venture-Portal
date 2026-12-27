@@ -191,7 +191,7 @@ const ANSWERS: Record<string, unknown> = {
   // Marketing's first task was on the 8th: thirteen working days since. Ali finished nine planned days in twelve of them.
   mkt_tracking: ({ p_co, p_spans }: { p_co: string | null; p_spans: object[] }) => ({
     today: '2026-12-25', first: '2026-12-08', me: 'mei', people: team.map(p => ({ ...p, role: null, login: true })), others: {}, subs: [{ ...carres, active: true }, { ...acme, active: true }],
-    spans: [0, ...p_spans].map(() => ({ ali: [p_co ? 3 : 9, 12, 1, 4, 3, 4, 3], mei: [0, 13, 0, 0, 0, 0, 0] })), done: [], answers: [{ who: 'mei', name: 'Mei', n: 2, hours: 7 }],
+    spans: [0, ...p_spans].map(() => ({ ali: [p_co ? 3 : 9, 12, 1, 5, 3, 4, 3, 4, 1], mei: [0, 13, 0, 0, 0, 0, 0, 1, 0] })), done: [], answers: [{ who: 'mei', name: 'Mei', n: 2, hours: 7 }],
     jobs: [
       { project: TASK, code: task.trackId, name: task.title, sub: 'car', stage: 'Final art', who: 'ali', plan: 2, due: '2026-12-22', lane: 'ok', came: '2026-12-10T02:00:00Z', waits: ['mei'], since: '2026-12-21T02:00:00Z', left: 0 },
       { project: 'd1', code: 'MKT-ACME-2612-001-D01', name: 'Image post 1/2', sub: 'acm', stage: 'Design', who: 'ali', plan: 2, due: '2026-12-31', lane: 'way', came: '2026-12-24T02:00:00Z', waits: [], left: 4 }],
@@ -341,18 +341,28 @@ describe('tasks and dates', () => {
     expect(all).toMatchObject({
       figures_over: { from: '2026-12-08', to: '2026-12-25' }, compared_with: null, counts: { overdue: 1, at_risk: 0, on_track: 1, waiting_for_approval: 1 },
       team: { productivity_percent: 36, days_of_work_finished: 9, working_days: 25, answers_take_hours: 3.5 },
-      by_person: [{ person: 'ALI BIN ABU', productivity_percent: 75, leave_days_taken_off: 1, on_time_percent: 75, first_time_ok_percent: 75, jobs_in_hand: 2, next_free: '30 Dec' }, { person: 'TAN MEI LING', role: 'Marketing manager', productivity_percent: 0 }],
+      by_person: [{ person: 'ALI BIN ABU', productivity_percent: 75, leave_days_taken_off: 1, stages_finished: 5, on_time_percent: 75, handed_in_by_the_due_date: '3 of 4', came_too_late_to_count: 1, first_time_ok_percent: 75, jobs_in_hand: 2, next_free: '30 Dec' },
+        { person: 'TAN MEI LING', role: 'Marketing manager', productivity_percent: 0, stages_finished: 0, on_time_percent: 0, handed_in_by_the_due_date: '0 of 1' }],
       rows: [{ track_id: 'TSK-CAR-2612-009', doing_it: 'ALI BIN ABU', waits_for: 'TAN MEI LING', state: 'Overdue', why: 'Was due 22 Dec', due: '2026-12-22' }],
     })
     expect(all.rows).toHaveLength(1)
+    expect((all.rows as object[])[0]).not.toHaveProperty('late_when_it_came_to_them')
     // One company's is a share of the time; a week has no percentage; one person's jobs are theirs.
     expect((await ask('marketing_tracking', { subsidiary: 'Carres' })).by_person).toMatchObject([{ person: 'ALI BIN ABU', share_of_time_percent: 25 }, { person: 'TAN MEI LING', share_of_time_percent: 0 }])
     const week = await ask('marketing_tracking', { period: 'last_7_days', person: 'Ali' })
     expect(week).toMatchObject({ person: 'ALI BIN ABU', figures_over: { from: '2026-12-19', to: '2026-12-25' }, by_person: [{ days_of_work_finished: 9 }], open_in_portal: 'https://portal.test/marketing/tracking?days=2026-12-19%7E2026-12-25&who=ali' })
     expect((week.by_person as object[])[0]).not.toHaveProperty('productivity_percent')
     expect(week.rows).toHaveLength(2)
-    // Waited for: a client's PIC is said to be one, somebody who left the team is not.
     const usual = ANSWERS.mkt_tracking as (a: object) => { jobs: object[] }
+    // Passed on after its day: overdue, and not by him (2026-12-27).
+    ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, jobs: r.jobs.map(j => ({ ...j, lane: 'todo', waits: [], since: null, given: '2026-12-24', came: '2026-12-24T02:00:00Z' })) } }
+    expect((await ask('marketing_tracking', { state: 'overdue' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2612-009', doing_it: 'ALI BIN ABU', state: 'Overdue', why: 'Was due 22 Dec, given 24 Dec', late_when_it_came_to_them: true }])
+    // Handed in before it was his: it was not late when it came.
+    ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, jobs: r.jobs.map(j => ({ ...j, idle: true })) } }
+    const [idle] = (await ask('marketing_tracking', { state: 'overdue' })).rows as object[]
+    expect(idle).toMatchObject({ why: 'Was due 22 Dec', handed_in_before_it_was_theirs: true })
+    expect(idle).not.toHaveProperty('late_when_it_came_to_them')
+    // Waited for: a client's PIC is said to be one, somebody who left the team is not.
     ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, others: { zul: 'ZUL' }, jobs: r.jobs.map((j, i) => ({ ...j, lane: 'ok', waits: [i ? 'pic' : 'zul'], pic: 'KELVIN TAN', since: '2026-12-24T02:00:00Z' })) } }
     const waiting = (await ask('marketing_tracking')).rows as { waits_for: string }[]
     ANSWERS.mkt_tracking = usual

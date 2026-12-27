@@ -3,7 +3,7 @@ import { SAMPLE_NOW, sampleStaff } from '@/test/mkt-sample'
 import { sampleTrack, sampleTracking, sampleTrackRow, type TrackRow } from '@/test/mkt-sample-tracking'
 import { standOf } from './stand'
 import {
-  agoWords, answerTime, answerTimes, cellsOf, chartOf, daysByCo, doneIn, dueWords, figOf, fourWeeks, heroOf, hoursWords, isFree, isOut, jobsIn, jobsOf, jobWords, kindsOf, many,
+  agoWords, answerTime, answerTimes, cellsOf, chartOf, daysByCo, doneIn, dueOf, dueWords, figOf, fourWeeks, heroOf, hoursWords, isFree, isOut, jobsIn, jobsOf, jobWords, kindsOf, many,
   nextFree, nudgedNow, nudgeTo, peopleRows, runsAsked, TEAM, tilesOf, trackingFromRow, trackOf, trackRuns, waitsFor, weekHeads, workingDays, type Track,
 } from './tracking'
 
@@ -75,6 +75,8 @@ describe('one company, and only some days', () => {
     const week = trackOf(data, runs, null, SAMPLE_NOW)
     expect(week.few).toBe(true)
     expect(heroOf(week, 'p', id('Siti'))).toEqual({ name: 'Days finished', v: '4 d', was: { n: '1', up: true, tone: 'same' }, line: 'in 5 days', tip: '4 days of work finished in 5 working days\nA percentage needs two weeks or more\n11 – 17 Dec: 3 days' })
+    // Answered by the function as it was before stages passed on: all that was finished is held against its day.
+    expect(heroOf(week, 't', id('Siti'))).toMatchObject({ v: '100%', line: '2 of 2 jobs' })
     // The ring still fills by the days there were.
     expect(peopleRows(week, 'p', 'mark', true)[0].ring).toBeCloseTo(0.8)
   })
@@ -85,6 +87,17 @@ describe('one company, and only some days', () => {
     expect([heroOf(few, 'p', id('Siti')).v, heroOf(few, 't', id('Mei')).v, heroOf(few, 't', id('Mei')).tip]).toEqual(['–', '–', 'Nothing was handed in'])
     // Whoever has no figure comes last, whichever way it is sorted.
     expect(peopleRows(few, 'f', 'mark', false).at(-1)?.hero.v).toBe('–')
+  })
+
+  it('On time is of what is held against its day; what came to somebody too late for that is said beside it', () => {
+    // [planned, days, away, finished, in time, needed a yes, at once, held against their day, came too late]
+    const few = sampleTrack('CAR', r => ({ ...r, jobs: [], spans: r.spans.map(() => ({ [id('Siti')]: [6, 18, 0, 3, 1, 0, 0, 2, 1], [id('Ali')]: [2, 18, 0, 1, 0, 0, 0, 0, 1], [id('Mei')]: [0, 18, 0, 0, 0, 0, 0, 1, 0] })) }))
+    const said = (who: string) => { const { v, line, tip } = heroOf(few, 't', who); return [v, line, tip.split('\n').slice(0, 2)] }
+    expect(said(id('Siti'))).toEqual(['50%', '1 of 2 jobs', ['1 of 2 handed in by the due date', '1 more came too late to count']])
+    expect([figOf(few, id('Ali'), few.days).t, heroOf(few, 't', id('Ali')).tip]).toEqual([null, '1 came too late to count'])
+    expect(said(TEAM)).toEqual(['33%', '1 of 3 jobs', ['1 of 3 handed in by the due date', '2 more came too late to count']])
+    // Mei has finished nothing: one taken from her once its day was over is all there is, and it is hers — nought, not nothing.
+    expect(peopleRows(few, 't', 'mark', true).map(r => `${r.person.name} ${r.hero.v}`)).toEqual(['Siti 50%', 'Mei 0%', 'Ali –'])
   })
 
   it('asks for the days before and every bar; what lies before the first day there is anything of is not asked', () => {
@@ -122,11 +135,29 @@ describe('how a job stands', () => {
     expect(why({ lane: 'new', came: '2026-12-24T11:00:00+08:00' })).toEqual(['risk', 'Not accepted since 24 Dec'])
     expect(why({ lane: 'ok', waits: [id('Rachel')], since: '2026-12-23T17:30:00+08:00' })).toEqual(['ok', ''])
     expect(why({ lane: 'ok', waits: [id('Rachel')], since: '2026-12-23T15:30:00+08:00' })).toEqual(['risk', 'Waiting since 23 Dec'])
+    // Nobody left to say it: it waits all the same.
+    expect(why({ lane: 'ok', waits: [], since: '2026-12-23T15:30:00+08:00' })).toEqual(['risk', 'Waiting since 23 Dec'])
     expect(why({ lane: 'todo', plan: 3, left: 2.5 })).toEqual(['risk', '2.5 days left for 3 days of work'])
     expect(why({ lane: 'todo', plan: 3, left: 3 })).toEqual(['ok', ''])
     // Begun already, its days are behind it too.
     expect(why({ lane: 'way', plan: 3, left: 1 })).toEqual(['ok', ''])
     expect([why({ lane: 'back', left: 1 }), why({ lane: 'back', left: 2 })]).toEqual([['risk', 'Changes to make, 1 day left'], ['ok', '']])
+  })
+
+  it('late when it came to somebody: the job is late, they are not (2026-12-27)', () => {
+    const given = { due: '2026-12-22', given: '2026-12-23', came: '2026-12-23T10:00:00+08:00' }
+    const [track, own] = [withJob(given), withJob({ due: '2026-12-22' })]
+    const says = (at: Track) => { const [j, r] = [at.open[0], row(at, 'Siti')]; return [j.mood, j.why, dueWords(j, at), dueOf(j, at), r?.due, r?.dueTone, r?.moodTip] }
+    expect(says(track)).toEqual(['late', 'Was due 22 Dec, given 23 Dec', '2 days late', '22 Dec', '22 Dec', null, '1 overdue\nX: was due 22 Dec, given 23 Dec'])
+    expect(says(own)).toEqual(['late', 'Was due 22 Dec', '2 days late', '2 days late', '2 days late', 'late', '1 overdue\nX: was due 22 Dec'])
+    // It is the first thing to do all the same, and stands under Overdue.
+    expect([tilesOf(track)[0].n, jobsIn(track, 'late').length]).toEqual([1, 1])
+    // Handed in since, it waits for somebody's yes: the same.
+    expect(one({ ...given, lane: 'ok', waits: [id('Mei')], since: '2026-12-24T10:00:00+08:00' })).toMatchObject({ why: 'Was due 22 Dec, given 23 Dec', theirs: false })
+    // Handed in before it was theirs, it waits past its day: no more theirs, and nothing was given late.
+    expect(one({ due: '2026-12-22', idle: true, lane: 'ok', waits: [id('Mei')], since: '2026-12-24T10:00:00+08:00' })).toMatchObject({ mood: 'late', why: 'Was due 22 Dec', theirs: false })
+    // Not late, it is said as ever.
+    expect(one({ ...given, due: '2026-12-29' })).toMatchObject({ mood: 'ok', why: '', theirs: false })
   })
 
   it('a public holiday is no time anybody waited', () => {
@@ -140,6 +171,19 @@ describe('how a job stands', () => {
     expect([waitsFor(two, id('Mei')).length, waitsFor(two, id('Rachel')).length, waitsFor(two, id('Ali')).length, waitsFor(two, TEAM).length]).toEqual([1, 1, 0, 1])
     expect([isFree(two, id('Siti')), isFree(two, id('Mei')), isFree(two, id('Ali'))]).toEqual([true, false, true])
     expect(one({ lane: 'ok', waits: ['pic'], pic: 'KELVIN TAN', since: '2026-12-24T12:00:00+08:00' }).yes).toEqual({ id: null, name: 'Kelvin Tan', hue: null, login: false })
+  })
+
+  it('one of two took it over an hour ago: each has their own wait, and the task as long as the longest (2026-12-27)', () => {
+    const since = '2026-12-21T10:00:00+08:00', took = { [id('Mei')]: '2026-12-24T16:00:00+08:00' }
+    const two = withJob({ lane: 'ok', waits: [id('Mei'), id('Rachel')], since, took })
+    expect([jobWords(two.open[0], two), two.open[0].mood, two.open[0].why]).toEqual(['Carres · With Mei 1h', 'risk', 'Waiting since 21 Dec'])
+    const list = (who: string) => waitsFor(two, who).map(j => `${j.yes?.name} ${agoWords(j.yesSince, two.now)}`)
+    expect([list(id('Mei')), list(id('Rachel')), list(TEAM)]).toEqual([['Mei 1h'], ['Rachel 3d'], ['Mei 1h']])
+    // Alone with it, she has not waited: nor has the task, for her.
+    expect(one({ lane: 'ok', waits: [id('Mei')], since, took })).toMatchObject({ mood: 'ok', why: '' })
+    // The longest first, by how long each has had it herself.
+    const more = sampleTrack(null, r => ({ ...r, jobs: ['A', 'B'].map((code, i) => ({ ...r.jobs[0], part: null, code, lane: 'ok', waits: [id('Mei'), id('Rachel')], since: `2026-12-2${1 + i}T10:00:00+08:00`, took: i ? {} : took })) }))
+    expect([waitsFor(more, id('Mei')), waitsFor(more, id('Rachel'))].map(l => l.map(j => j.code).join(''))).toEqual(['BA', 'AB'])
   })
 
   it('what somebody has to do first: the late, then what they are on, then what is new, then what waits for a yes', () => {
@@ -227,12 +271,21 @@ describe('what lies behind a figure', () => {
     expect(kindsOf(t, 'f', id('Siti'))).toEqual([])
   })
 
+  const on = (who: string, more: object) => ({ who: id(who), code: 'X', name: 'X', sub: 'co-CAR', stage: 'Poster', plan: 3, over: 0, ver: 1, day: '2026-12-15', timed: true, ...more })
   it('sent back and then given to somebody else: what was asked stays with whoever was asked, and nothing else of it', () => {
-    const on = (who: string, more: object) => ({ who: id(who), code: 'X', name: 'X', sub: 'co-CAR', stage: 'Poster', plan: 3, over: 0, ver: 1, day: '2026-12-15', ...more })
-    const track = sampleTrack(null, r => ({ ...r, done: [on('Siti', { plan: 0, ver: 2, passed: true }), on('Mei', {})] }))
+    const track = sampleTrack(null, r => ({ ...r, done: [on('Siti', { ver: 2, passed: true, timed: false }), on('Mei', {})] }))
     expect(kindsOf(track, 'f', TEAM).map(k => [k.who, k.n, k.tip])).toEqual([[id('Siti'), 1, '1 of 1 job needed changes']])
     expect([doneIn(track, id('Siti')), doneIn(track, id('Siti'), track.days, 't'), kindsOf(track, 't', TEAM)]).toEqual([[], [], []])
     expect([doneIn(track, TEAM, track.days, 'f').length, doneIn(track, TEAM).map(d => d.who), daysByCo(track, TEAM).map(c => c.plan)]).toEqual([2, [id('Mei')], [3]])
+  })
+
+  // 2026-12-27 — the user's: late belongs to whoever had it when its day passed.
+  it('passed on after its day: the days over are whose it was, the work is whose it is', () => {
+    const track = sampleTrack(null, r => ({ ...r, done: [on('Siti', { over: 2, ver: 0, passed: true }), on('Mei', { timed: false }), on('Mei', { code: 'Y', over: 1 })] }))
+    expect(kindsOf(track, 't', TEAM).map(k => [k.who, k.n, k.tip])).toEqual([[id('Siti'), 2, '1 of 1 job ran over\n5 days each, planned 3'], [id('Mei'), 1, '1 of 1 job ran over\n4 days each, planned 3']])
+    // Listed with the rest, but not held against its day; Siti finished nothing.
+    expect([doneIn(track, id('Mei'), track.days, 't').map(d => d.timed), doneIn(track, id('Siti'), track.days, 't').length, doneIn(track, id('Siti')).length]).toEqual([[false, true], 1, 0])
+    expect([kindsOf(track, 'f', id('Siti')), daysByCo(track, TEAM).map(c => c.plan)]).toEqual([[], [6]])
   })
 
   it('the days by company, whichever is chosen; how long an answer takes, in the office’s hours', () => {
