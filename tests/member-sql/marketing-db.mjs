@@ -54,7 +54,8 @@ export const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marke
   '20261227090000_marketing_library_folders.sql', '20261227040000_marketing_comments.sql',
   '20261227120000_marketing_performance.sql', '20261227130000_marketing_home.sql', '20261227110000_marketing_product_stories.sql', '20261227100000_marketing_sold_lines.sql',
   '20261227060000_marketing_minutes_v3.sql', '20261227150000_marketing_tracking_passed.sql',
-  '20261227160000_marketing_sold_lines_after_the_month.sql', '20261227200100_marketing_late_by_own_days.sql', '20261227200200_marketing_who_has_left.sql']
+  '20261227160000_marketing_sold_lines_after_the_month.sql', '20261227200100_marketing_late_by_own_days.sql', '20261227200200_marketing_who_has_left.sql',
+  '20261227224500_marketing_sold_tab.sql']
 
 /** Finance's side as production keeps it (2026-12-27), as far as Marketing's billing touches it: its chart, its invoices with their lines, a month
  * closed, a receipt; mint_invoice_no and address_compose are production's own bodies, a company's receivable account is its lookup. */
@@ -153,7 +154,7 @@ export const marketingOf = (name, text) => (ONLY_MARKETING[name] ? ONLY_MARKETIN
 /** Marketing's bills, its products and quotations: they stand on Finance's side. */
 const ON_FINANCE = ['20261026023000_marketing_bill_import.sql', '20261113100000_marketing_quotes.sql', '20261113160000_marketing_product_wf_optional.sql',
   '20261113220000_marketing_product_begin_unlinked.sql', '20261114010000_marketing_quote_delete.sql', '20261116200000_marketing_product_builder_v2.sql',
-  '20261227100000_marketing_sold_lines.sql', '20261227160000_marketing_sold_lines_after_the_month.sql']
+  '20261227100000_marketing_sold_lines.sql', '20261227160000_marketing_sold_lines_after_the_month.sql', '20261227224500_marketing_sold_tab.sql']
 
 /** A clock that can be set, "2026-12-21 17:59" by the office: Marketing's functions read it where they read now(), and so does what its tables
  * fill in by themselves. `at.stop()`: the functions as they were, to run a migration on. */
