@@ -68,9 +68,11 @@ export default function Stage({ stage: g, doc, box, id, title, look = '', onGo, 
   foot: ReactNode
 }) {
   const ask = g.at === 'now' && doc.sent
+  // What somebody is asked to say yes to is shown at the size it is judged at: a stage's own work, and what a sub-task delivered — its yes is the step after.
+  const big = g.shows === 'gave' && doc.sent && (ask || !!doc.part)
   // A thing given to somebody else stands in its field while its person fills the stage in.
   const own = g.shows === 'fill' ? g.subs.filter(u => !u.field || !g.form.some(x => x.label === u.field)) : g.subs
-  const stands = `${t.sec} ${g.at === 'done' ? t.done : g.at === 'now' ? t.now : t.next}${ask ? ` ${t.ask}` : ''} ${look}`
+  const stands = `${t.sec} ${g.at === 'done' ? t.done : g.at === 'now' ? t.now : t.next}${ask ? ` ${t.ask}` : ''}${big ? ` ${t.big}` : ''} ${look}`
   return (
     <section className={stands} aria-label={g.name} ref={box} id={id} tabIndex={-1} data-part={stagePart(g.idx)} data-name={g.name} data-to={g.staff ? g.who : undefined} data-mild="" onClick={onGo}>
       <Mark n={g.idx + 1} done={g.at === 'done'} />
@@ -87,7 +89,7 @@ export default function Stage({ stage: g, doc, box, id, title, look = '', onGo, 
         ) : <time className={g.late ? t.isLate : undefined}>{g.when}</time>}
       </div>
       <div className={t.work}>
-        {g.shows === 'fill' ? fields : g.shows === 'gave' ? <Given stage={g.idx} form={g.form} work={g.work} big={ask} extraOf={extraOf} sid={g.sid} after={after} /> : (
+        {g.shows === 'fill' ? fields : g.shows === 'gave' ? <Given stage={g.idx} form={g.form} work={g.work} big={big} extraOf={extraOf} sid={g.sid} after={after} /> : (
           <div className={t.bits}>
             {askedOf(g.form).map(x => {
               const part = fieldPart(g.idx, g.form.indexOf(x), x.label)
