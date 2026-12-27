@@ -7,7 +7,7 @@ import { id, MANAGER, marketingDb, STAFF, U, VIEW } from './marketing-db.mjs'
 
 const MIG = '20261227110000_marketing_product_stories.sql'
 // The second round's: until the POS reads from here (its own suite), everything below stands as it did.
-const NEXT = '20261227223000_marketing_stories_to_the_pos.sql'
+const NEXT = '20261227223000_marketing_products_to_the_pos.sql'
 const m = await marketingDb({ skip: [MIG, NEXT] })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
