@@ -527,6 +527,7 @@ A navigation that keeps its page on screen (a `?tab=` switch, a link nothing had
 - **A page already in memory opens with no skeleton at all.** That means a page visited in the last five minutes (`staleTimes.dynamic`), one warmed because the pointer rested 120 ms on its link, or one of the person's usual pages warmed while the portal sat idle (`lib/nav-warm.ts` — one link at a time, three at most, never a page that writes the audit log as it renders).
   - A page shown from memory reads itself again the moment it lands (`RouteFreshener`, `lib/route-freshen.ts`): no skeleton, no dimming, no line. The figures that moved swap in where they stand.
   - Inside a page the same warm is `WarmLink`.
+- **Marketing's view fetches no page ahead** (2026-12-27, but the menu's row the pointer rests on), and step 2 is the shell's own: the next page's skeleton stands with the press, over the page that is left, for a link, a button and Back alike (`components/mkt/shell/Coming.tsx`, `layout/useOnItsWay.ts`). A page still in memory opens with none.
 - **Motion here is feedback, never decoration.** Under reduced motion the line appears without travelling and everything else lands at its end state.
 
 ### Update prompt (2026-10-06 — every surface; by itself since 2026-12-25; no window since 2026-12-26)
@@ -1989,6 +1990,7 @@ Marketing's own pages (Marketing's view, above), each at its own address and fol
 ---
 
 ## Part IV — Version index
+- **v4.374** · 2026-12-27 · **Marketing: nothing is fetched that nobody looks at** (the user, of a live test: "一个人 20 分钟有 492 个 _rsc request") — no link is fetched ahead; what is pressed for stands there as its skeleton with the press, on a computer and in the app; counts, comments and today's punch are read again only while the page is seen → Navigation feedback
 - **v4.368** · 2026-12-27 · ***Venture Marketing* on what goes out too** (the user, asked whether what others see should follow the name over the menu: "yes, need to chagne venture") — the PIC's link, a shared calendar, shared files, a quotation and its PDF, the Ads report's PDF, and the title a link is shared under; the H tile is the company's mark and stays; one place, `MARKETING_NAME` → Marketing's view
 - **v4.366** · 2026-12-27 · **Marketing — what was sold, in Builder › Product** (the user: "product 本身要多一个 tab，显示它已经卖了什么 product") — *List | Sold*: what runs now and since when, what was sold in a month, over every company; a line stopped, cancelled with its bill, or sold again. New components: `Sold` (`components/mkt/sold`); `BuilderTab` takes a tab's other view → Marketing's view · Builder › Product › Sold
 - **v4.359** · 2026-12-27 · **A card that can be dragged opens under a hand that moves; *Venture Marketing*** (the user: "它应该是可以跳进去 … 但是我发现它跳不进去"; "this change to venture marketing") — let go before it left its own place, a product's card, a folder or a file of the Library, a line of the Calendar and a card of My Space are pressed; the name over Marketing's menu, and the views in its list, begin with *Venture* → Marketing's view
