@@ -1,4 +1,4 @@
-# Marketing View v2, round 2 — state, 28 Dec 2026, 01:55 KL
+# Marketing View v2, round 2 — state, 28 Dec 2026, 02:15 KL
 
 The integrator works alone, inline (no agents). The user (00:46): "may skip all the ci" — land after the local checks, read CI after.
 
@@ -24,6 +24,6 @@ Main (387ccb774 / the #1396 squash) is merged into each; every check green; the 
 Land one, merge main into the next (DESIGN.md, marketing-db.mjs, package.json, shell.ts will conflict), run its suites, apply, merge.
 
 ## Left
-- **B2** attachments and `#` in chat and comments: design in parts/chat.md; branch feat/marketing-v3-attach to be made on top of Chat; mig 20261227213500; DESIGN v4.367. Its own files need two row policies: another yes.
+- **B2** attachments and `#` in the chat and comments: BUILT, on top of Chat — `mv3-attach`, branch feat/marketing-v3-attach @ 12782131f, mig 20261228014500_marketing_chat_things.sql, DESIGN v4.367. No column, table or policy, so no yes of its own; it lands after Chat (merge main, open its PR then). Checked: its suite 31, eight neighbours' suites, 3,300 page and lib tests, types, lint, looked at in a browser with sample data (computer, low window, phone, a comment).
 - The POS's half (0240) and the switch: only with his word, and another session works in that repository.
 - After round 2: his full-stack test (template → task → ongoing → done) in the desktop app.
