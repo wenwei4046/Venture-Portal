@@ -16,6 +16,7 @@ import { keyDatesFromRow, type MktKeyDate } from './key-dates'
 import { reviewLogFromRow, type ChatReviewLog } from './chat-review'
 import { pageFromRow, taskFilesFromRow, treeFromRow, type LibAsk, type LibPage, type LibTree, type TaskFile } from './library'
 import { mktNoticesFromRow, type MktNotice } from './shell'
+import { editsFromRow, type Edit } from './minutes-changes'
 import { minutesFromDoc, picksFromRow, type MinDoc, type MinPick } from './minutes-doc'
 import { formsFromRow, type Form } from './minutes-form'
 import { talkFromRow, type TalkDoc } from './talk'
@@ -122,6 +123,13 @@ export async function readMinutesDoc(key: string): Promise<MinDoc | { intake: tr
   const { data, error } = await db.rpc('mkt_minutes_whole', { p_key: key })
   if (error) throw new Error(error.message)
   return minutesFromDoc(data)
+}
+/** …and what was changed on one that stands on its own since it was done, the latest first (mig 20261227220000). */
+export async function readMinutesEdits(doc: Pick<MinDoc, 'id' | 'parts'>): Promise<Edit[]> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_minutes_changed', { p_id: doc.id })
+  if (error) throw new Error(error.message)
+  return editsFromRow(data, doc.parts)
 }
 
 /** Replace Person (④-5, mig 20261025036000) — Marketing · Manage: everybody who stands somewhere, and in how many places. */

@@ -191,10 +191,10 @@ export interface NoticeWords {
 
 const SIGN: Readonly<Record<string, [IconName, NoticeTone]>> = {
   overdue: ['late', 'late'], changes: ['back', 'redo'], pic_changes: ['back', 'redo'], review: ['stamp', 'wait'], approve: ['stamp', 'wait'],
-  done: ['check', 'done'], pic_approved: ['check', 'done'], accepted: ['bill', 'done'], ads_due: ['ads', 'plain'], plan: ['cal', 'plain'], nudge: ['bell', 'plain'], comment: ['talk', 'plain'], helped: ['user', 'plain'],
+  done: ['check', 'done'], pic_approved: ['check', 'done'], accepted: ['bill', 'done'], ads_due: ['ads', 'plain'], plan: ['cal', 'plain'], nudge: ['bell', 'plain'], comment: ['talk', 'plain'], helped: ['user', 'plain'], minutes_sign: ['sign', 'plain'],
 }
 /** "Mei nudged you: …", "Kelvin Tan (PIC) approved Design", "Carres accepted QT-2612-001": the database's own words. */
-const ACTED = /^([^:"“]+?) ((?:\(PIC\) )?(?:nudged you|submitted|approved|asked for changes|accepted|gave you a sub-?task|sent .+ for your review|delivered|returned your|took back|commented on|replied on|started|handed in|filled in|gave out|marked)\b.*)$/
+const ACTED = /^([^:"“]+?) ((?:\(PIC\) )?(?:nudged you|submitted|approved|asked for changes|accepted|gave you a sub-?task|sent .+ for your review|delivered|returned your|took back|commented on|replied on|started|handed in|filled in|gave out|marked|finished the minutes|added you to the minutes)\b.*)$/
 
 export function noticeWords(n: Pick<MktNotice, 'title' | 'body' | 'type' | 'refKind'>): NoticeWords {
   const title = n.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')

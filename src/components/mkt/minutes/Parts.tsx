@@ -66,18 +66,19 @@ export function facesOf({ mates, who }: Pick<Hands, 'mates' | 'who'>, also: read
 /** So many people that the list searches itself. */
 export const MANY = 10
 
+/** What has to be filled in was taken out of finished minutes: said where it was. */
+export const Asks = () => <p className={s.asks} role="alert">Has to be filled in</p>
 /** A section with its name at the left. */
-export function PartBox({ p, star, hid, look = '', children }: { p: MinPart; /** It has to be filled in. */ star: boolean; /** The PIC does not see it. */ hid: boolean; look?: string; children: ReactNode }) {
+export function PartBox({ p, star, look = '', asks = false, children }: { p: MinPart; /** It has to be filled in. */ star: boolean; look?: string; /** …and that is said. */ asks?: boolean; children: ReactNode }) {
   const name = partName(p)
   return (
     <section className={`${s.part} ${look}`} aria-label={name} data-part={minPart(p.k)} data-name={name}>
       <h3 title={p.help || undefined}>
         {name}
         {star ? <span title="Has to be filled in" role="img" aria-label="Has to be filled in"><Icon name="star" /></span> : null}
-        {hid ? <span className={s.hid} title="Hidden from the PIC" role="img" aria-label="Hidden from the PIC"><Icon name="eyeoff" /></span> : null}
         <Marks part={minPart(p.k)} className={s.onHead} />
       </h3>
-      <div className={s.body}>{children}</div>
+      <div className={s.body}>{children}{asks ? <Asks /> : null}</div>
     </section>
   )
 }
@@ -333,7 +334,7 @@ function Days({ p, v, put, hands }: { p: MinPart; v: Val; put: PutOwn; hands: Ha
 }
 
 /** A section as it is written. */
-export const WritePart = memo(function WritePart({ p, v, put: keep, hands, items = null, heads = null, up = null, signs = null, template = false }: {
+export const WritePart = memo(function WritePart({ p, v, put: keep, hands, items = null, heads = null, up = null, template = false }: {
   p: MinPart
   v: Val
   put: PutVal
@@ -342,13 +343,10 @@ export const WritePart = memo(function WritePart({ p, v, put: keep, hands, items
   items?: Items | null
   heads?: HeadHands | null
   up?: FileHands | null
-  /** Who signs. */
-  signs?: ReactNode
   /** The template's own page: what is written on it is there each time new minutes start. */
   template?: boolean
 }) {
   const put: PutOwn = (x, typed = false, back) => keep(p.k, x, typed, back)
-  if (p.t === 'sign') return <>{signs}</>
   if (p.t === 'points') return <Points p={p} v={v} put={put} />
   if (p.t === 'decide') return <Decided p={p} v={v} put={put} />
   if (isGrid(p.t)) return <Table p={p} v={v} put={put} hands={hands} items={p.t === 'action' ? items : null} heads={p.t === 'table' && !p.free ? heads : null} template={template} />
@@ -404,8 +402,7 @@ function ReadTable({ p, list, hands, items }: { p: MinPart; list: readonly Line[
 }
 
 /** A section as it is read: the words, a dash where there are none. */
-export const ReadPart = memo(function ReadPart({ p, v, hands, items = null, signs = null }: { p: MinPart; v: Val; hands: Hands; items?: Items | null; signs?: ReactNode }) {
-  if (p.t === 'sign') return <>{signs}</>
+export const ReadPart = memo(function ReadPart({ p, v, hands, items = null }: { p: MinPart; v: Val; hands: Hands; items?: Items | null }) {
   if (!full(v)) return <p className={s.said}>–</p>
   if (isLines(p.t)) {
     const list = onlyFull(v)
@@ -427,23 +424,26 @@ export const ReadPart = memo(function ReadPart({ p, v, hands, items = null, sign
 export interface Signs {
   key: string
   name: string
-  /** Null: the PIC, or somebody nobody has a face for. */
-  hue: number | null
-  /** When; '' while it has not been. */
+  hue: number
+  /** When; '' while they have not. */
   at: string
-  /** It is waited for. */
-  waits?: boolean
-  more?: { says: string; open: (e: SyntheticEvent<HTMLElement>) => void }
+  /** Changed since they signed: when, the last time. */
+  before: string
+  /** They have one to sign with. */
+  login: boolean
+  /** It is asked of whoever reads this. */
+  mine: boolean
 }
-export function SignList({ list }: { list: readonly Signs[] }) {
+/** Everybody who was there, each signing for themselves; whoever has not stands there all the same. */
+export function SignList({ list, busy, onSign }: { list: readonly Signs[]; busy: boolean; onSign: () => void }) {
   return (
     <ol className={s.signs}>
       {list.map(x => (
         <li key={x.key}>
-          {x.hue === null ? <i className={s.nobody}><Icon name="user" /></i> : <Face letter={x.name.charAt(0)} hue={x.hue} />}
+          <Face letter={x.name.charAt(0)} hue={x.hue} />
           <span title={x.name}>{x.name}</span>
-          {x.at ? <time dateTime={x.at}><i className={s.tick}><Icon name="check" /></i>{stampWords(x.at)}</time> : x.waits ? <span className={s.waits}><Icon name="stamp" />Waiting</span> : null}
-          {x.more ? <button type="button" className={f.round} title={x.more.says} aria-label={`${x.name}: ${x.more.says}`} aria-haspopup="dialog" onClick={x.more.open}><Icon name={x.waits ? 'share' : 'pencil'} /></button> : null}
+          {x.at ? <time dateTime={x.at} title={x.before ? `Signed before the change of ${stampWords(x.before).split(',')[0]}` : undefined}><i className={s.tick}><Icon name="check" /></i>{stampWords(x.at)}</time> : x.login ? null : <small>No login</small>}
+          {x.mine ? <button type="button" className={f.btn} disabled={busy} onClick={onSign}>Sign</button> : null}
         </li>
       ))}
     </ol>

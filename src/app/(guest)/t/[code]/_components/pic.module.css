@@ -55,6 +55,8 @@
 .table td { padding: 7px 10px; border-top: 1px solid rgb(var(--pk-line-3)); vertical-align: top; overflow-wrap: anywhere; }
 
 .choose { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+/* In a task's box, beside its words (components/mkt/task › picStatus): the room of two buttons, or a line of their own. */
+.wide { flex: 1 1 300px; }
 .step { padding: 16px; border-top: 1px solid rgb(var(--pk-line-2)); background: rgb(var(--pk-soft)); display: flex; flex-direction: column; gap: 10px; animation: mkIn .2s ease-out; }
 .stepTitle { font-size: 15px; font-weight: 600; }
 .stepText { font-size: 13px; color: rgb(var(--pk-text-2)); }
@@ -161,18 +163,3 @@
 @media (prefers-reduced-motion: reduce) {
   .card, .step, .answered { animation: none; }
 }
-
-/* Minutes that stand on their own (Marketing View v2, 2026-12-27): what was talked about, numbered; what was decided, ticked; their photos. */
-.points { margin: 0; padding: 0; list-style: none; counter-reset: point; display: flex; flex-direction: column; gap: 8px; }
-.points li { counter-increment: point; position: relative; padding-left: 26px; }
-.points li::before { content: counter(point); position: absolute; left: 0; top: 1px; width: 18px; height: 18px; border-radius: 50%; background: rgb(var(--pk-draft-bg)); display: flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 600; }
-.points b { font-weight: 600; }
-.points p { margin: 1px 0 0; color: rgb(var(--pk-text-2)); }
-.ticks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
-.ticks li { display: flex; gap: 8px; align-items: baseline; }
-.ticks span { color: rgb(var(--pk-done)); font-weight: 600; flex: none; }
-.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-top: 4px; }
-.shots:not(:last-child) { margin-bottom: 8px; }
-.shots a { display: block; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: rgb(var(--pk-soft)); }
-.shots img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.asked { margin: 12px 16px 0; padding: 10px 12px; border-radius: 8px; background: rgb(var(--pk-page)); font-size: 13px; overflow-wrap: anywhere; }

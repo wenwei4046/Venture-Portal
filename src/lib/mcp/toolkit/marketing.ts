@@ -164,9 +164,13 @@ async function minutesOf(doc: MinutesDoc, team: readonly MktPerson[], status: st
 }
 const MINUTES_STATE: Record<MinutesDoc['status'], string> = { draft: 'Draft', sent: 'Sent to the PIC', completed: 'Completed' }
 
-/** Minutes that stand on their own (2026-12-27), section by section, as they were written. */
+/** So many sittings of what was changed on minutes after they were done. */
+const SITTINGS = 30
+/** Minutes that stand on their own (2026-12-27), section by section, as they were written; who signed them, and what was changed since. */
 async function ownMinutesOf(d: MinDoc, status: string) {
-  const { calledMinutes, colKind, files, full, isFiles, isLines, missing, onlyFull, partName, word } = await import('@/lib/marketing/minutes-doc')
+  const [{ calledMinutes, colKind, files, full, isFiles, isLines, missing, onlyFull, partName, signers, word }, { editWords }, { readMinutesEdits }] = await Promise.all([import('@/lib/marketing/minutes-doc'), import('@/lib/marketing/minutes-changes'), server()])
+  const signs = d.status === 'completed' ? signers(d) : []
+  const edits = d.edited ? await readMinutesEdits(d) : []
   const nameOf = (id: string) => d.names[id] || 'somebody who left'
   const answerOf = (p: MinPart) => {
     const v = d.vals[p.k]
@@ -178,9 +182,11 @@ async function ownMinutesOf(d: MinDoc, status: string) {
   }
   return said({
     id: d.code, title: calledMinutes(d.title), status, template: d.template.name, written_by: d.writer ? nameOf(d.writer) : null, attended: d.people.map(nameOf),
-    linked_to: d.links.map(l => `${l.track} ${l.title}`), campaigns: d.camps.map(c => `${c.code} ${c.name}`), signed_by: [d.signed.by?.name, d.signed.pic ? `${d.signed.pic.name} (PIC)` : null].filter(Boolean),
-    waiting_for: d.status === 'sent' ? `${d.to.name} (PIC)` : null, pic_asked_for: d.status === 'draft' && d.pic.reply?.decision === 'changes' ? d.pic.reply.reason : null,
-    written: d.parts.filter(p => p.t !== 'sign' && full(d.vals[p.k])).map(p => ({ field: partName(p), answer: answerOf(p) })),
+    linked_to: d.links.map(l => `${l.track} ${l.title}`), campaigns: d.camps.map(c => `${c.code} ${c.name}`),
+    signed_by: signs.flatMap(x => (x.sign ? [`${x.sign.name}, ${minute(x.sign.at)}${x.before ? ' (before the last change)' : ''}`] : [])), was_there_and_did_not_sign: signs.flatMap(x => (x.sign || !x.staff || !x.login ? [] : [nameOf(x.staff)])),
+    was_there_and_has_no_login: signs.flatMap(x => (x.sign || !x.staff || x.login ? [] : [nameOf(x.staff)])),
+    written: d.parts.filter(p => full(d.vals[p.k])).map(p => ({ field: partName(p), answer: answerOf(p) })),
+    changed_after_done: edits.slice(0, SITTINGS).map(e => ({ by: e.by, when: minute(e.at), changes: e.parts.map(p => { const [w, at] = [editWords(p), minute(p.at)]; return said({ section: p.name, when: at === minute(e.at) ? null : at, before: w.before, after: w.after }) }) })),
     still_empty: d.status === 'draft' ? missing(d).map(k => (k === 'people' ? 'People' : partName(d.parts.find(p => p.k === k) as MinPart))) : [],
   })
 }
@@ -1000,8 +1006,8 @@ const KEPT: readonly PortalTool[] = [
     name: 'marketing_minutes',
     title: 'Meeting Minutes',
     area: 'Marketing',
-    about: 'The meeting minutes written in Marketing, the newest meeting first: their ID, day and title, the tasks they are linked to, who attended and where they stand. The words search the whole minutes; when one is left it comes in full, with everything written in it (decisions, action items, notes).',
-    also: 'meeting minutes notes of meeting decisions action items attendees signed pic approved mom',
+    about: 'The meeting minutes written in Marketing, the newest meeting first: their ID, day and title, the tasks they are linked to, who attended and where they stand. The words search the whole minutes; when one is left it comes in full, with everything written in it (decisions, action items, notes), who signed it and what was changed after it was done.',
+    also: 'meeting minutes notes of meeting decisions action items attendees signed changed edited history mom',
     pages: ['/marketing/projects', '/marketing/meeting-minutes/[id]'],
     may: reads,
     input: {
@@ -1480,7 +1486,7 @@ const MANAGER: readonly PortalTool[] = [
     name: 'marketing_builders',
     title: 'Workflow & Minutes Builder',
     area: 'Marketing',
-    about: 'What Marketing\'s work starts from: each workflow New Task offers, its stages with who does and who approves them and how many working days they take, what each asks for, its version and the tasks running on it, and whether it is still a draft; each meeting minutes template\'s sections, who is always there and who approves; and the shared option lists.',
+    about: 'What Marketing\'s work starts from: each workflow New Task offers, its stages with who does and who approves them and how many working days they take, what each asks for, its version and the tasks running on it, and whether it is still a draft; each meeting minutes template\'s sections and who is always there; and the shared option lists.',
     also: 'workflow template templates sop process stages approval builder minutes template sections fields option list locations',
     pages: ['/marketing/workflows', '/marketing/minutes'],
     may: manages,
@@ -1513,8 +1519,8 @@ const MANAGER: readonly PortalTool[] = [
         // What New Minutes offers: the one last saved; the draft while there is none.
         const now = picks.find(x => x.id === t.id) ?? { ...t, name: calledForm(t) }
         return { find: [now.name, ...now.parts.map(partName)], row: said({
-          minutes_template: now.name, version: t.version || 'Draft, never saved', in_use: t.inUse || null, always_there: now.people.map(nameOf), approved_by: now.ok ? 'PIC' : null,
-          sections: now.parts.map(p => said({ section: partName(p), kind: PARTS[p.t].name, has_to_be_filled_in: p.req || null, hidden_from_the_pic: (now.ok && !p.pic) || null, columns: p.t === 'table' ? p.cols.map(c => c.name) : [], hint: p.help })),
+          minutes_template: now.name, version: t.version || 'Draft, never saved', in_use: t.inUse || null, always_there: now.people.map(nameOf),
+          sections: now.parts.map(p => said({ section: partName(p), kind: PARTS[p.t].name, has_to_be_filled_in: p.req || null, columns: p.t === 'table' ? p.cols.map(c => c.name) : [], hint: p.help })),
           draft_not_saved: (t.version > 0 && t.edited) || null,
         }) }
       })

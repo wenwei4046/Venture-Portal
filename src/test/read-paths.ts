@@ -569,9 +569,10 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Builder › Minutes (migs 20261023235800, 20261227060000): the minutes templates read, saved — and with that published —,
   // copied and put back — all by Marketing · Manage.
   'mkt_minutes_templates', 'mkt_minutes_form_save', 'mkt_minutes_form_copy', 'mkt_minutes_discard',
-  // Minutes that stand on their own (mig 20261227060000): one whole, read by Marketing · View; made by Create, written, finished,
-  // linked by Create or Edit; an action item made a task by Create; deleted and put back by whoever made them or Marketing · Manage.
-  'mkt_minutes_whole', 'mkt_minutes_write', 'mkt_minutes_finish', 'mkt_minutes_unsend', 'mkt_minutes_link', 'mkt_minutes_task', 'mkt_minutes_remove', 'mkt_minutes_restore',
+  // Minutes that stand on their own (migs 20261227060000, 20261227220000): one whole, and what was changed on it since it was done, read by
+  // Marketing · View, which also signs for oneself; made by Create, written, finished, linked by Create or Edit; an action item made a task
+  // by Create; deleted and put back by whoever made them or Marketing · Manage.
+  'mkt_minutes_whole', 'mkt_minutes_changed', 'mkt_minutes_write', 'mkt_minutes_finish', 'mkt_minutes_sign_own', 'mkt_minutes_link', 'mkt_minutes_task', 'mkt_minutes_remove', 'mkt_minutes_restore',
   // Marketing's products (mig 20261023235900) — and their prices — read by Marketing · Manage; what is written of them is Builder ›
   // Product's, below.
   'mkt_products',
@@ -601,9 +602,6 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // …and a deliverable's stage the PIC decides on the same link (mig 20261025033000): the code is the deliverable's product
   // project's, the stage waits for the PIC, at the version they read.
   'mkt_pic_stage_answer',
-  // …and minutes that stand on their own (mig 20261227060000): anon's by name, their own code deciding; an answer only while they
-  // wait for the PIC, to what was sent.
-  'mkt_pic_minutes', 'mkt_pic_minutes_answer',
   // …and a file of that work (mig 20261025113000): anon's by name, the code deciding — the stage now's own Files or a File
   // field the PIC sees; the bucket asks the code again (mkt_pic_may_read) before R2 signs a link.
   'mkt_pic_file',
