@@ -4,7 +4,7 @@ import { sampleSpaceBoard, sampleSpaceWork } from '@/test/mkt-sample-space'
 import { boardFromRow, indexBoard, type MktBoard } from './board'
 import {
   actOf, agoWords, aheadOf, badOf, cardOf, dayOf, facesOf, inMonth, laneOf, lanesOf, lineOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, nextOf, passOn, rungLately, spanWords, stepOn,
-  turnsOf, waitsFor, weekBoard, type Lanes, type SpaceLane, type SpaceTask, type SpaceViewer,
+  turnsOf, waitsFor, weekBoard, whyOf, type Lanes, type SpaceLane, type SpaceTask, type SpaceViewer,
 } from './space-lanes'
 import { NO_WORK, pressedMost, spaceTasks, spaceWorkFromRow, type SpaceWork } from './space-tasks'
 import { waitsOn } from './task-doc'
@@ -305,6 +305,27 @@ it('says who waits for a task as its page does', () => {
     const by = (waits: (p: MktBoard['projects'][number]) => boolean) => board.projects.filter(p => p.status === 'active' && waits(p)).map(p => p.trackId)
     expect(by(p => their.some(t => t.row.key === p.id && waitsFor(t, id(who)))), who).toEqual(by(p => waitsOn(p, ix.stagesOf(p.id), id(who))))
   }
+})
+
+// 2026-12-27 — "Task 没有按钮时写原因": what stands in a button's place on a card.
+describe('no button on a card', () => {
+  const has = (id: string) => mates.find(m => m.id === id)?.login ?? false
+  const why = (t: SpaceTask, login = has, as: string | null = null) => whyOf(t, faces, login, as)
+  it('says who has it and what they do next, or whose yes it waits for', () => {
+    expect(['CNY window display', 'New year price tags', 'Sofa care card', 'CNY sofa subscription reels', 'Mid Valley fair booth backdrop'].map(n => why(named(n))))
+      .toEqual(['With Hafiz', 'Waiting for Rachel to accept', 'Waiting for Rachel to start', 'With Rachel to approve', 'With Rachel'])
+    expect(why(named('Image post 2/4'))).toMatch(/^With \S+( \(PIC\))? to approve$/)
+    expect([why(named('New year price tags'), () => false), why(named('New year price tags'), has, 'Rachel'), why(named('Sofa swatch book'))]).toEqual(['Rachel has no login', 'Viewing as Rachel', ''])
+  })
+  it('all of them have to say yes, or one of them; handed on, the next stage’s own word is not known yet', () => {
+    const two = (every?: true) => ({ ...named('CNY sofa subscription reels'), waits: [R, id('Mei')], every })
+    expect([why(two()), why(two(true))]).toEqual(['With Rachel or Mei to approve', 'With Rachel and Mei to approve'])
+    expect(stepOn({ ...named('Outlet year-end clearance banner'), every: true }, 'send', R, '2026-12-24T02:00:00Z').every).toBeUndefined()
+  })
+  it('a manager may say yes for them where the database says so', () => {
+    const row = sampleSpaceWork('Rachel')
+    expect([spaceWorkFromRow(row)?.approveFor, spaceWorkFromRow({ ...row, approveFor: true })?.approveFor, NO_WORK.approveFor]).toEqual([false, true, false])
+  })
 })
 
 describe('nudge', () => {

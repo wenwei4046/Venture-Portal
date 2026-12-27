@@ -538,7 +538,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Marketing's tasks (mig 20261023234000): started by Marketing · Create; a stage accepted, started (mig
   // 20261227010000), worked, handed on by Marketing · Edit as its owner; decided by Marketing · Approve as its approver
   // now; Nudge by whoever waits or Manage; a series paused or ended by Manage; one project read by View.
-  'mkt_task_create', 'mkt_stage_accept', 'mkt_stage_start', 'mkt_stage_step', 'mkt_stage_save', 'mkt_stage_submit', 'mkt_stage_decide', 'mkt_nudge',
+  'mkt_task_create', 'mkt_stage_accept', 'mkt_stage_start', 'mkt_stage_step', 'mkt_press_for', 'mkt_stage_save', 'mkt_stage_submit', 'mkt_stage_decide', 'mkt_nudge',
   'mkt_series_set', 'mkt_project',
   // New Task is one window (mig 20261227030000): what it reads, and the task it makes (mkt_task_create, due on the day
   // picked) — Marketing · Create. Builder › Workflow: a workflow kept and published in one step, its changes taken back —

@@ -124,6 +124,17 @@ describe('a project’s formal log', () => {
     expect(auditCount(1, 1)).toBe('1 of 1 record')
   })
 
+  it('what was pressed for somebody (2026-12-27) says both of them, and is found under each', () => {
+    const line = (id: number, actor: string, action: string, data?: Record<string, unknown>) => ({ id, at: '2026-12-27T02:00:00Z', actor, action, stage: 0, stageName: 'Design', data })
+    const rows = auditRows(projectLogFromRow({ kind: 'quick', trackId: 'TSK-1', title: 'T', rows: [
+      line(1, 'Rachel for Aina', 'accepted'), line(2, 'Rachel for Aina', 'filled in', { round: '0:0' }), line(3, 'Principal for Aina', 'filled in', { round: '0', subtask: 's', title: 'Thumbnail' }), line(4, 'Aina', 'submitted'),
+    ] })!)
+    expect(rows.map(r => [r.actor, r.action, r.version])).toEqual([['Rachel for Aina', 'Accepted', '—'], ['Rachel for Aina', 'Filled in', '—'], ['Principal for Aina', 'Filled in', 'Thumbnail'], ['Aina', 'Submitted', '—']])
+    expect(auditGroups(rows, NO_AUDIT_FILTER)[0].opts.map(o => [o.value, o.n])).toEqual([['Rachel', 2], ['Aina', 4], ['Principal', 1]])
+    const by = (...person: string[]) => rows.filter(r => passesAudit(r, { ...NO_AUDIT_FILTER, person })).map(r => r.no)
+    expect([by('Rachel'), by('Aina'), by('Principal'), by('Siti')]).toEqual([[1, 2], [1, 2, 3, 4], [3], []])
+  })
+
   it('reads nothing for no such project, and skips what is not a record', () => {
     expect(projectLogFromRow(null)).toBeNull()
     expect(projectLogFromRow({ track: 'X', kind: 'odd', rows: [1, { id: 2, action: 'accepted' }] })).toMatchObject({ kind: 'quick', rows: [{ id: 2 }] })

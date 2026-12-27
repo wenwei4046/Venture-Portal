@@ -23,10 +23,12 @@ export interface SpaceWork {
   parts: ReadonlySet<string>
   hands: ReadonlyMap<string, SpaceHand>
   nudges: ReadonlyMap<string, { at: string; by: string; to: string }>
+  /** A manager may say yes for whoever's yes a task waits for (mkt_approve_for). */
+  approveFor: boolean
 }
 
 /** Of a login that is on nobody's record. */
-export const NO_WORK: SpaceWork = { staff: null, parts: new Set(), hands: new Map(), nudges: new Map() }
+export const NO_WORK: SpaceWork = { staff: null, parts: new Set(), hands: new Map(), nudges: new Map(), approveFor: false }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -43,6 +45,7 @@ export function spaceWorkFromRow(v: unknown): SpaceWork | null {
       missing: strings(h.missing), open: Math.max(0, Number(h.open) || 0), from: isObj(h.from) ? { id: str(h.from.staff) || null, name: calledName(str(h.from.name)) } : null,
     }])),
     nudges: new Map(rows(v.nudges).filter(n => str(n.at)).map(n => [str(n.key), { at: str(n.at), by: calledName(str(n.by)) || 'Somebody', to: str(n.to) }])),
+    approveFor: v.approveFor === true,
   }
 }
 
@@ -74,7 +77,7 @@ export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer,
     return {
       row: r, over: null, at, lane: done ? 'done' : stageLane(s), done: done ? p.doneAt || p.updatedAt || null : null,
       stages: stages.map((x): SpaceStage => ({ name: x.name, who: x.owner, due: heldTo(x), plan: x.dueOn, starts: x.startsOn, days: x.sla, doneAt: x.doneAt, yes: x.levels.map(l => levelIds(l).filter(id => id !== ASSIGN_ID)) })),
-      waits: done ? [] : waitsNow(s), level: s.apprIdx, ver: s.ver, came: s.enteredAt, sent: s.submittedAt, from: hand.from, pic, missing: hand.missing, open: hand.open,
+      waits: done ? [] : waitsNow(s), ...(s.levels[s.apprIdx]?.rule === 'all' ? { every: true as const } : {}), level: s.apprIdx, ver: s.ver, came: s.enteredAt, sent: s.submittedAt, from: hand.from, pic, missing: hand.missing, open: hand.open,
       opener: { id: p.owner, name: p.owner ? name(p.owner) : calledName(p.by ?? '') || '–' }, go: { says, pick }, nudge: work.nudges.get(p.id) ?? null, more: goes(r),
       had: (!!me && (p.owner === me || stages.some(x => x.owner === me && (done || x.status === 'done')))) || work.parts.has(p.id),
     }

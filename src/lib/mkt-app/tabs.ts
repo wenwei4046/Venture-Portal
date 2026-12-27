@@ -61,8 +61,8 @@ export function underOf(href: string): WayUnder[] {
   return [...under, { href: was.size ? `${path}?${was}` : path, same: true }]
 }
 
-/** What stands under More: the menu's rows but for those a tab is. */
-export const moreRows = (tabs: readonly string[] | undefined): MktNavRow[] => mktNavRows(tabs).filter(r => r.key !== 'myspace' && r.key !== 'work')
+/** What stands under More: the menu's rows but for those a tab is (`all`: as mktNavRows has it). */
+export const moreRows = (tabs: readonly string[] | undefined, all: readonly string[] | undefined = tabs): MktNavRow[] => mktNavRows(tabs, all).filter(r => r.key !== 'myspace' && r.key !== 'work')
 
 /** Today in a word, for the chip beside My Space: what a press does, else when they came or went. None on a day without a punch. */
 export function punchWord(card: TodayCard | null): string | null {

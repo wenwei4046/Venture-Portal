@@ -66,9 +66,11 @@ export const BUILDER_TABS: readonly { name: string; href: string }[] = [
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + '/')
 const bare = (path: string) => path.split('?')[0]
 
-/** The rows a viewer's tabs open (an account with no tabs worked out is not asked — opensPath). Claim's number is theirs who approve claims. */
-export function mktNavRows(tabs: readonly string[] | undefined): MktNavRow[] {
-  const shows = (r: MktNavRow) => opensPath(tabs, bare(r.href ?? ''))
+/** The rows a viewer's tabs open (an account with no tabs worked out is not asked — opensPath). Claim's number is theirs who approve claims.
+ * `all`: every tab of the account, where `tabs` are Marketing's view's alone. Claim is one page for every view, opened by whichever view's tab
+ * holds it — the Principal's is its own view's —, so its row asks all of them. */
+export function mktNavRows(tabs: readonly string[] | undefined, all: readonly string[] | undefined = tabs): MktNavRow[] {
+  const shows = (r: MktNavRow) => opensPath(r.key === 'claims' ? all : tabs, bare(r.href ?? ''))
   return MKT_NAV.flatMap(r => {
     if (r.subs) {
       const subs = r.subs.filter(shows)

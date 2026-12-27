@@ -59,12 +59,19 @@ describe('a stage’s sub-tasks', () => {
       eventText(e('delivery returned', { reason: 'Logo too small', version: 'v1' }), page),
       eventText(e('delivery approved', { version: 'v2' }), page),
       eventText(e('subtask removed', {}), page),
+      // Pressed by a manager for whoever has it, and typed for them.
+      eventText(e('subtask accepted', { actor: 'Mei for Siti' }), page),
+      eventText(e('filled in', { actor: 'Mei for Siti', data: { round: '0', subtask: 't1', title: 'Thumbnail' } }), page),
+      eventText(e('filled in', { actor: 'Mei for Siti', data: { round: '0:0' } }), page),
     ]).toEqual([
       'Mei created subtask "Thumbnail" → Siti · due 24 Oct',
       'Siti delivered "Thumbnail" v2 → Mei · 1 file',
       'Mei returned "Thumbnail" v1 to Siti: "Logo too small"',
       'Mei approved "Thumbnail" v2',
       'Mei took back subtask "Thumbnail" from Siti',
+      'Mei for Siti accepted "Thumbnail"',
+      'Mei for Siti filled in "Thumbnail"',
+      'Mei for Siti filled in Edit',
     ])
   })
 

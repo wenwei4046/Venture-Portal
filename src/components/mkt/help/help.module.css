@@ -1,0 +1,13 @@
+/* A manager works for a colleague: her face, whose work it is, and the way out, on black over the whole page (frame/Page.tsx `band`). */
+.band {
+  position: absolute; inset: 0 0 auto; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 10px; height: var(--mv-band); padding: 0 12px;
+  color: rgb(var(--mv-white)); background: rgb(var(--mv-ink));
+}
+.band > p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.band strong { font-weight: 650; }
+.band > button { flex: none; height: 32px; margin-left: 6px; padding: 0 16px; border-radius: 16px; font-weight: 600; color: rgb(var(--mv-ink)); background: rgb(var(--mv-white)); transition: opacity .15s; }
+.band > button:hover { opacity: .85; }
+.band > button:focus-visible { outline: 2px solid rgb(var(--mv-white)); outline-offset: 2px; }
+.band > button:disabled { opacity: .5; }
+@container mv (max-width: 640px) { .band > button { height: 36px; border-radius: 18px; } }
+@media print { .band { display: none; } }

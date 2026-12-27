@@ -19,7 +19,7 @@ import {
 import { keyDatesFromRow, keyPatchOf, type KeyPatch, type MktKeyDate } from './key-dates'
 import { taskFromRow, type MktTaskPage } from './task'
 import type { StageWork } from './tasks'
-import { picksOf } from './options'
+import { optionWords, picksOf } from './options'
 import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceDoneFromRow, type ReplaceDone } from './replace'
 import { flowsFromRow, type Flow } from './flows'
@@ -44,6 +44,16 @@ import { taskFilesFromRow, type TaskFile } from './library'
  * masks a thrown message).
  */
 export type Done<T = object> = ({ ok: true } & T) | { ok: false; reason: string }
+/** What somebody else wrote in a field since the window that saves looked at it: by its label, '' for the notes; null: they emptied it. */
+export type Clash = Readonly<Record<string, unknown>>
+/** What is typed on a task, saved — or refused, with what stands there now where somebody else wrote in it meanwhile. */
+export type Kept<T = object> = ({ ok: true } & T) | { ok: false; reason: string; clash?: Clash }
+/** Kept — and of a field typed in and put back to what it said before, what stands there by now, where somebody else wrote it (mkt_work_theirs). */
+interface Theirs { theirs?: Clash }
+const theirsIn = (saved: unknown): Theirs => {
+  const theirs = (saved as Theirs | null)?.theirs
+  return theirs && typeof theirs === 'object' ? { theirs } : {}
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
@@ -58,6 +68,12 @@ const meant = (project: string, step: 'accept' | 'start' | 'submit' | 'approve' 
 const amountOf = (v: unknown): number | null | undefined =>
   v == null ? null : typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e13 && Math.round(v * 100) === v * 100 ? v : undefined
 const DAY = /^\d{4}-\d{2}-\d{2}$/
+/** A save refused: with what stands there now, where that is why (mkt_work_meet). */
+function notKept(error: { message?: string; code?: string; details?: string | null }, fallback: string): { ok: false; reason: string; clash?: Clash } {
+  let clash: unknown = null
+  if (error.code === 'PT409' && error.details) try { clash = JSON.parse(error.details) } catch { /* another refusal's words */ }
+  return { ok: false, reason: words(error, fallback), ...(clash && typeof clash === 'object' && !Array.isArray(clash) ? { clash: clash as Clash } : {}) }
+}
 
 async function client(): Promise<SupabaseClient> {
   return (await createClient()) as unknown as SupabaseClient
@@ -244,6 +260,10 @@ export interface MktWorkPatch {
   /** The whole list: the Library's, by where they lie there — those just sent among them, with what goes with each as it is
    * filed (library-actions.ts › LibNew). */
   files?: { path: string; name: string; field: string | null; preview?: string | null; look?: string | null; shape?: number | null; text?: string | null }[]
+  /** What stood there when it was changed, as the window that saves knows it: everything it knows to have stood in a field and in the
+   * notes, and the links and files its own lists were made from. Somebody else's words since are never written over, and their links and
+   * files stay (mkt_work_meet, mig 20261228001000). */
+  was?: { vals?: Record<string, readonly unknown[]>; notes?: readonly string[]; links?: StageWork['links']; files?: { path: string; field: string | null }[] }
 }
 type Listed = NonNullable<MktWorkPatch['files']>
 const listed = (files: Listed): Listed => (Array.isArray(files) ? files : []).slice(0, 40).map(f => ({
@@ -261,24 +281,24 @@ const readLater = (db: SupabaseClient, page: MktTaskPage | null, files: Listed) 
 /** Your stage's work: only what changed — a field cleared is sent as null. `stage`: the one it was typed on; over by now, it is
  * refused, never written on the next. Nothing is drawn again for it: the page that typed it keeps it, with when it was saved
  * (task/useWork.ts). */
-export async function saveMktWork(project: string, stage: number, work: Omit<MktWorkPatch, 'files'>): Promise<Done<{ missing: string[]; at: string }>> {
+export async function saveMktWork(project: string, stage: number, work: Omit<MktWorkPatch, 'files'>): Promise<Kept<{ missing: string[]; at: string } & Theirs>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   const { data, error } = await (await client()).rpc('mkt_stage_save', { p_project: project, p_work: { ...(work ?? {}), stage } })
-  if (error) return { ok: false, reason: words(error, 'Your work could not be saved. Please try again.') }
+  if (error) return notKept(error, 'Your work could not be saved. Please try again.')
   const missing = Array.isArray((data as { missing?: unknown })?.missing) ? ((data as { missing: unknown[] }).missing.map(String)) : []
-  return { ok: true, missing, at: new Date().toISOString() }
+  return { ok: true, missing, at: new Date().toISOString(), ...theirsIn(data) }
 }
 
 /** Your stage's files (②b-2e, mig 20261025113000): the whole list — those already the stage's, the Library's picked for it,
  * the ones just sent — each a File field's (field: its label) or the stage's own Files (null); one left out is taken off.
  * Answered with the task as it now stands (each file's size, who sent it, when). */
-export async function saveMktStageFiles(project: string, stage: number, files: Listed): Promise<Done<{ page: MktTaskPage | null; at: string }>> {
+export async function saveMktStageFiles(project: string, stage: number, files: Listed, was?: NonNullable<MktWorkPatch['was']>['files']): Promise<Done<{ page: MktTaskPage | null; at: string }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   const db = await client()
   const list = listed(files)
-  const { error } = await db.rpc('mkt_stage_save', { p_project: project, p_work: { files: list, stage } })
+  const { error } = await db.rpc('mkt_stage_save', { p_project: project, p_work: { files: list, stage, ...(was ? { was: { files: was } } : {}) } })
   if (error) return { ok: false, reason: words(error, 'The files could not be saved. Please try again.') }
   const at = new Date().toISOString()
   freshen()
@@ -348,15 +368,15 @@ export async function takeMktSubtask(project: string, subtask: string, start: bo
 
 /** What stands in your sub-task, only what changed — its files the whole list, as a stage's. Answered with the task as it now
  * stands once its files changed, else with nothing new. */
-export async function saveMktSubtask(project: string, subtask: string, work: MktWorkPatch): Promise<Done<{ page: MktTaskPage | null; at: string }>> {
+export async function saveMktSubtask(project: string, subtask: string, work: MktWorkPatch): Promise<Kept<{ page: MktTaskPage | null; at: string } & Theirs>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That sub-task is not there.' }
   const files = work?.files ? listed(work.files) : null
   const db = await client()
-  const { error } = await db.rpc('mkt_subtask_save', { p_subtask: subtask, p_work: { ...(work ?? {}), ...(files ? { files } : {}) } })
-  if (error) return { ok: false, reason: words(error, 'It could not be saved. Please try again.') }
+  const { data, error } = await db.rpc('mkt_subtask_save', { p_subtask: subtask, p_work: { ...(work ?? {}), ...(files ? { files } : {}) } })
+  if (error) return notKept(error, 'It could not be saved. Please try again.')
   const at = new Date().toISOString()
-  if (!files) return { ok: true, page: null, at }
+  if (!files) return { ok: true, page: null, at, ...theirsIn(data) }
   freshen()
   const page = await fresh(db, project)
   readLater(db, page, files)
@@ -409,6 +429,83 @@ export async function removeMktSubtask(project: string, subtask: string): Promis
   if (error) return { ok: false, reason: words(error, 'The subtask could not be taken back. Please try again.') }
   freshen()
   return { ok: true, page: await fresh(db, project) }
+}
+
+// ── A step pressed for a colleague (Loo, 27 Dec 2026: "manager 和 assistant manager 可以帮同事按"; mig 20261228001000) ─────────────
+
+/** One step of theirs, with what it takes: as the person themselves would press it, on what the page showed. */
+export type MktPress =
+  | { step: 'accept' | 'start' | 'approve'; project: string; at: StageAt | null }
+  | { step: 'submit'; project: string; at: StageAt | null; pick: string | null }
+  | { step: 'changes'; project: string; at: StageAt | null; reason: string }
+  | { step: 'save'; project: string; stage: number; work: MktWorkPatch }
+  | { step: 'option'; project: string; stage: number; field: string; option: string }
+  | { step: 'post'; project: string; stage: number; field: string; link: string }
+  | { step: 'unpost'; project: string; stage: number; field: string }
+  | { step: 'sub_add'; project: string; stage: number; title: string; staff: string; due: string; field: string | null }
+  | { step: 'sub_accept' | 'sub_start' | 'sub_send'; project: string; subtask: string }
+  | { step: 'sub_save'; project: string; subtask: string; work: MktWorkPatch }
+  /** `v`: the one of it that was looked at — sent again since, nothing is done. */
+  | { step: 'sub_approve'; project: string; subtask: string; v: number }
+  | { step: 'sub_changes'; project: string; subtask: string; v: number; reason: string }
+
+/** What the door takes for it — each step its own, and nothing else —, or why it is no step at all. */
+function pressArgs(p: MktPress): { args: Record<string, unknown> } | { reason: string } {
+  const isStage = (v: unknown) => Number.isInteger(v) && (v as number) >= 0
+  const text = (v: unknown, most: number) => String(v ?? '').slice(0, most)
+  const work = (w: MktWorkPatch) => ({ ...(w ?? {}), ...(w?.files ? { files: listed(w.files) } : {}) })
+  if (!isId(p.project)) return { reason: 'That task is not there.' }
+  switch (p.step) {
+    case 'accept': case 'start': case 'approve': case 'submit': case 'changes':
+      if (!p.at || !isAt(p.at)) return { reason: HANDED_ON }
+      if (p.step === 'submit' && p.pick !== null && !isId(p.pick)) return { reason: 'Pick who takes the next stage.' }
+      return { args: {
+        project: p.project, stage: p.at.stage, ver: p.at.ver, level: p.at.level ?? 0,
+        ...(p.step === 'submit' && p.pick ? { pick: p.pick } : {}), ...(p.step === 'changes' ? { reason: text(p.reason, 2000) } : {}),
+      } }
+    case 'save': return isStage(p.stage) ? { args: { project: p.project, stage: p.stage, work: work(p.work) } } : { reason: HANDED_ON }
+    case 'option': {
+      const option = optionWords(String(p.option ?? ''))
+      if (!isStage(p.stage) || typeof p.field !== 'string' || !p.field) return { reason: 'That stage is not there.' }
+      return option ? { args: { project: p.project, stage: p.stage, field: text(p.field, 200), option } } : { reason: 'An option is 1 to 40 characters.' }
+    }
+    case 'post': case 'unpost':
+      if (!isStage(p.stage) || typeof p.field !== 'string' || !p.field) return { reason: 'That post is not there.' }
+      return { args: { project: p.project, stage: p.stage, field: text(p.field, 200), ...(p.step === 'post' ? { link: text(p.link, 600) } : {}) } }
+    case 'sub_add':
+      if (!isStage(p.stage)) return { reason: HANDED_ON }
+      if (!isId(p.staff)) return { reason: 'Pick who does it.' }
+      if (!DAY.test(String(p.due ?? ''))) return { reason: 'Give it a deadline.' }
+      return { args: { project: p.project, stage: p.stage, title: text(p.title, 200), staff: p.staff, due: p.due, ...(p.field ? { field: text(p.field, 200) } : {}) } }
+    case 'sub_accept': case 'sub_start': case 'sub_send': case 'sub_approve': case 'sub_save': case 'sub_changes':
+      if (!isId(p.subtask)) return { reason: 'That sub-task is not there.' }
+      if ((p.step === 'sub_approve' || p.step === 'sub_changes') && !isStage(p.v)) return { reason: 'It was sent again meanwhile. Look at it again.' }
+      return { args: { subtask: p.subtask, ...(p.step === 'sub_save' ? { work: work(p.work) } : p.step === 'sub_approve' ? { v: p.v } : p.step === 'sub_changes' ? { v: p.v, reason: text(p.reason, 2000) } : {}) } }
+    default: return { reason: 'There is no such step.' }
+  }
+}
+
+/** A manager presses a step for somebody on the team: whoever holds Marketing · Manage, the shared login too; `who`: for whom — whose
+ * the stage or the sub-task has to be at that moment, or nothing is done. One way for all of them (`mkt_press_for`): it is kept as theirs,
+ * by whoever pressed. Answered with the task as it now stands; what is only typed, with nothing new. */
+export async function pressMktFor(who: string, press: MktPress): Promise<Kept<{ page: MktTaskPage | null; at: string; option: string } & Theirs>> {
+  await requireActionOn(['/marketing', '/marketing/projects/[id]'], 'marketing', 'manage')
+  if (!isId(who)) return { ok: false, reason: 'Pick a person on Marketing’s team.' }
+  const made = pressArgs(press)
+  if ('reason' in made) return { ok: false, reason: made.reason }
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_press_for', { p_for: who, p_step: press.step, p_args: made.args })
+  if (error) return notKept(error, 'It could not be saved. Please try again.')
+  const at = new Date().toISOString()
+  const gave = (data as { gave?: unknown } | null)?.gave
+  const option = typeof gave === 'string' ? gave : ''
+  const files = press.step === 'save' || press.step === 'sub_save' ? press.work.files : undefined
+  // What is typed: the page that typed it keeps it, as one's own (saveMktWork).
+  if ((press.step === 'save' || press.step === 'sub_save') && !files) return { ok: true, page: null, at, option, ...theirsIn(gave) }
+  freshen()
+  const page = await fresh(db, press.project)
+  if (files) readLater(db, page, files)
+  return { ok: true, page, at, option }
 }
 
 /** Nudge: a notice to whoever the task — or, named, its sub-task — waits on, at most one an hour. For whoever waits for it

@@ -71,6 +71,13 @@ describe('the read-only server client', () => {
       expect(READS_WHILE_VIEWING_AS.has(fn), fn).toBe(false)
     }
   })
+
+  it('presses nothing for a colleague either: the one door a manager has is shut while viewing as somebody (27 Dec 2026)', async () => {
+    const { client, spies } = fakeClient()
+    expect(READS_WHILE_VIEWING_AS.has('mkt_press_for')).toBe(false)
+    expect(await readOnly(client).rpc('mkt_press_for')).toMatchObject({ data: null, error: { message: READ_ONLY_MESSAGE, code: 'VIEW_AS' } })
+    expect(spies.rpc).not.toHaveBeenCalled()
+  })
 })
 
 const browser = vi.hoisted(() => ({ upsert: vi.fn(() => Promise.resolve({ data: null, error: null })) }))

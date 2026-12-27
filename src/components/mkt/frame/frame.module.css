@@ -204,6 +204,9 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .scroll {
   position: absolute; inset: 0; overflow: hidden auto; padding: 0 12px calc(12px + var(--mv-foot, 0px)); scrollbar-width: thin; scrollbar-color: rgb(var(--mv-black) / .2) transparent;
 }
+/* Something is said over the whole of it (Page.tsx `band`): it begins under that. */
+.page[data-band] { --mv-band: 44px; }
+.page[data-band] > .scroll { top: var(--mv-band); }
 /* The buddies stand at the foot of the page: what is last on it ends above them. */
 :global(.has-bd) .scroll { padding-bottom: calc(72px + var(--mv-foot, 0px)); }
 /* What is on it fills the place, and scrolls by itself. */

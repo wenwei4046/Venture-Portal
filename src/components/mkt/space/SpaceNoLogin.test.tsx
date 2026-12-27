@@ -14,7 +14,8 @@ vi.mock('@/lib/marketing/task-actions', () => ({}))
 vi.mock('@/lib/marketing/campaign-actions', () => ({}))
 vi.mock('@/lib/marketing/minutes-actions', () => ({}))
 vi.mock('@/lib/marketing/talk-actions', () => ({}))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
+vi.mock('next/navigation', async () => (await import('@/test/mkt-address')).navigation(router))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: vi.fn().mockResolvedValue({ data: null, error: null }) }) }))
 
 import { DropHost } from '../frame/Drop'

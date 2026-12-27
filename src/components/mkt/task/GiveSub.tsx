@@ -31,6 +31,8 @@ export interface Give {
   /** Its stage's day: on or before it. */
   until: string | null
   end?: boolean
+  /** What the button says, where that is more than *Create*. */
+  says?: string
   create: (d: SubDraft) => void
 }
 
@@ -42,7 +44,7 @@ const dayList = (g: Give): DropList => ({
   body: ({ next }) => <DayPick day={g.draft.due} today={g.today} until={g.until} pick={d => { g.draft.due = d; next(giveList(g)) }} />,
 })
 
-function Window({ draft, field, icon, mates, owner, done, toDay }: Give & { done: () => void; toDay: () => void }) {
+function Window({ draft, field, icon, mates, owner, says = 'Create', done, toDay }: Give & { done: () => void; toDay: () => void }) {
   const [name, setName] = useState(draft.name)
   const [who, setWho] = useState(draft.who)
   const ready = !!who && !!(field ?? name.trim())
@@ -62,7 +64,7 @@ function Window({ draft, field, icon, mates, owner, done, toDay }: Give & { done
         {mates.map(m => (
           <button
             key={m.id} type="button" role="option" data-opt="" className={`${f.opt}${m.id === who ? ` ${t.giveOn}` : ''}`} aria-selected={m.id === who}
-            disabled={!m.login || m.id === owner} onClick={() => { draft.who = m.id; setWho(m.id) }}
+            disabled={m.id === owner} onClick={() => { draft.who = m.id; setWho(m.id) }}
           >
             <OptionLook name={m.name} face={{ letter: m.name.charAt(0), hue: m.hue }} note={mateNote(m)} tick />
           </button>
@@ -72,7 +74,7 @@ function Window({ draft, field, icon, mates, owner, done, toDay }: Give & { done
         <button type="button" className={f.choice} title="Due" aria-haspopup="dialog" onClick={toDay}>
           <Icon name="date" /><span>{shortDay(draft.due)}</span><Icon name="pick" />
         </button>
-        <button type="button" className={`${f.btn} ${f.dark}`} disabled={!ready} onClick={done}>Create</button>
+        <button type="button" className={`${f.btn} ${f.dark}`} disabled={!ready} onClick={done}>{says}</button>
       </div>
     </>
   )
