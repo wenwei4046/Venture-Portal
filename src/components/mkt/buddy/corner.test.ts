@@ -8,10 +8,11 @@ import { HEADS, keepCorner, type Corner } from './corner'
 let boxes: { el: HTMLElement; x: number; y: number; w: number; h: number }[] = []
 let corner: Corner | null = null
 let busy = false
+let says = false
 const hush = vi.fn()
 let floor = 12
 /** The four of them, and where they would stand with one more. */
-const standing = (more = 0): Standing | null => ({ at: more ? [425, 320, 270, 165, 60] : [320, 270, 165, 60], wide: more ? 435 : 330, tall: 110, floor, unit: 40, busy, asks: false })
+const standing = (more = 0): Standing | null => ({ at: more ? [425, 320, 270, 165, 60] : [320, 270, 165, 60], wide: more ? 435 : 330, tall: 110, floor, unit: 40, busy, asks: false, says })
 const place = () => document.getElementById('bd')?.dataset.place
 /** Something of the page, `right` and `bottom` from the window's edge. */
 function put(tag: string, right: number, bottom: number, w: number, h: number, style: Partial<CSSStyleDeclaration> = {}, into: HTMLElement = room()) {
@@ -24,6 +25,16 @@ function put(tag: string, right: number, bottom: number, w: number, h: number, s
   return el
 }
 const room = () => document.querySelector<HTMLElement>('[data-mv-room]') as HTMLElement
+/** Where what is written stands: happy-dom does not say. */
+const lines = new Map<Node, { left: number; top: number; right: number; bottom: number }>()
+/** Words in one of them, `right` and `bottom` from the window's edge. */
+function write(el: HTMLElement, words: string, right: number, bottom: number, w = 60, h = 14) {
+  const said = document.createTextNode(words)
+  el.append(said)
+  const [x, y] = [innerWidth - right - w, innerHeight - bottom - h]
+  lines.set(said, { left: x, top: y, right: x + w, bottom: y + h })
+  return said
+}
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 const CARD = { backgroundColor: 'rgb(255, 255, 255)' }
 
@@ -31,7 +42,13 @@ beforeEach(() => {
   vi.useFakeTimers()
   document.body.innerHTML = '<main><div data-mv-room style="background-color: rgb(239, 232, 222)"></div></main><div id="bd"><button class="bd-hit"></button></div>'
   boxes = []
+  lines.clear()
+  vi.spyOn(document, 'createRange').mockImplementation(() => {
+    let of: Node | null = null
+    return { selectNodeContents: (n: Node) => { of = n }, getClientRects: () => (of && lines.has(of) ? [lines.get(of)] : []) } as unknown as Range
+  })
   busy = false
+  says = false
   floor = 12
   hush.mockClear()
   document.elementsFromPoint = (x: number, y: number) => [
@@ -43,6 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   corner?.stop()
   corner = null
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 const start = async (phone = false) => {
@@ -137,6 +155,124 @@ describe('where they stand', () => {
     corner?.stop()
     await start(true)
     expect(place()).toBe('stand')
+  })
+})
+
+// 27 Dec 2026, the user on his live test: "Working Buddy 盖住右下角的字". Their heads stood on the Work List's last dates.
+describe('nothing to read is ever behind them', () => {
+  const ROW = 46
+  /** A list on a white card down to the window's foot: rows of a line each, `words` at the end of each. */
+  const list = (words: string | null, rows = 6) => {
+    const card = put('div', 12, 0, 1184, rows * ROW, CARD)
+    return Array.from({ length: rows }, (_, i) => {
+      const row = put('div', 20, i * ROW, 1168, ROW, {}, card)
+      write(row, 'CNY window display', 800, i * ROW + 16, 140)
+      if (words) write(row, words, 38, i * ROW + 16, 48)
+      return row
+    })
+  }
+  it('a list that goes on under them, with a date at the end of each line: they are gone', async () => {
+    list('29 Dec')
+    await start()
+    expect(place()).toBe('away')
+    await wait(700)
+    expect(corner?.hidden()).toBe(true)
+  })
+  it('the same lines blank at their end: their heads', async () => {
+    list(null)
+    await start()
+    expect(place()).toBe('peek')
+  })
+  it('a sum at the foot, a mark, a picture, a chart, a bar, a dot: each by itself sends them away', async () => {
+    const there: [string, () => void][] = [
+      ['a sum', () => { write(put('p', 60, 20, 300, 30), 'RM 12,700.00', 100, 28, 90) }],
+      ['a photo', () => { put('img', 80, 10, 90, 60) }],
+      ['a chart', () => { put('svg', 60, 0, 400, 200) }],
+      ['a company’s mark, drawn as a background', () => { put('span', 150, 20, 60, 22, { backgroundImage: 'url("/carres.svg")' }) }],
+      ['a stage’s bar', () => { const card = put('div', 40, 0, 300, 90, CARD); put('i', 150, 30, 60, 4, { backgroundColor: 'rgb(16, 112, 64)' }, card) }],
+    ]
+    for (const [what, lay] of there) {
+      lay()
+      await start()
+      expect([what, place()]).toEqual([what, 'away'])
+      corner?.stop()
+      room().replaceChildren()
+      boxes = []
+      await start()
+      expect([what, 'gone', place()]).toEqual([what, 'gone', 'stand'])
+      corner?.stop()
+    }
+  })
+  it('words above their heads alone: the heads stay, and a mouse does not make them stand before those', async () => {
+    write(put('p', 60, HEADS + 24, 300, 30), 'Two days late', 100, HEADS + 32, 90)
+    await start()
+    expect(place()).toBe('peek')
+    const move = new Event('pointermove', { bubbles: true }) as Event & { pointerType: string }
+    move.pointerType = 'mouse'
+    document.querySelector('.bd-hit')?.dispatchEvent(move)
+    expect(place()).toBe('peek')
+  })
+  it('what nobody sees is nothing to read: cut off at its box, see-through, a word for screen readers', async () => {
+    const card = put('div', 12, 0, 600, 90, CARD)
+    // One long line that ends in … before it comes to them.
+    const cut = put('span', 420, 30, 180, 20, { overflow: 'hidden' }, card)
+    write(cut, 'A name that goes on and on, far under them', 100, 34, 500)
+    write(put('span', 200, 40, 1, 1, { overflow: 'hidden' }, card), 'Open the task', 100, 34, 100)
+    const faint = put('i', 160, 30, 30, 20, {}, card)
+    write(faint, 'more', 164, 34, 20)
+    faint.checkVisibility = () => false
+    await start()
+    expect(place()).toBe('peek')
+  })
+  it('a page of thousands of lines is not gone through: only what stands at the corner', async () => {
+    const asked = vi.spyOn(document, 'createTreeWalker')
+    const rows = list('29 Dec', 4000)
+    await start()
+    expect(place()).toBe('away')
+    expect(asked.mock.calls.every(([of]) => rows.slice(0, 4).includes(of as HTMLElement))).toBe(true)
+  })
+  it('over words they come up to say something, and go with it; to say hello they do not, nor over a button', async () => {
+    const rows = list('29 Dec')
+    await start()
+    expect([corner?.mayTalk('done'), corner?.mayTalk('call', 1), corner?.mayTalk('hi'), corner?.mayTalk('poke')]).toEqual([true, true, false, false])
+    says = true
+    corner?.rise()
+    expect([place(), document.getElementById('bd')?.hasAttribute('inert')]).toEqual(['peek', false])
+    await wait(5000)
+    expect(place()).toBe('peek')
+    says = false
+    await wait(720)
+    expect(place()).toBe('away')
+    put('button', 100, 20, 30, 30, {}, rows[0])
+    await wait(720)
+    says = true
+    corner?.rise()
+    expect([place(), corner?.mayTalk('done'), corner?.mayTalk('call')]).toEqual(['away', false, false])
+  })
+  it('the page scrolls under them: what they had to say waits', async () => {
+    list('29 Dec')
+    await start()
+    window.dispatchEvent(new Event('scroll'))
+    expect(corner?.mayTalk('done')).toBe(false)
+    await wait(820)
+    expect(corner?.mayTalk('done')).toBe(true)
+  })
+  it('all of them sent home, their paw at the edge is a sliver over words, and whole again where there are none', async () => {
+    const paw = document.createElement('button')
+    paw.className = 'bd-tab show'
+    paw.style.bottom = '26px'
+    Object.defineProperties(paw, { offsetWidth: { value: 34 }, offsetHeight: { value: 48 } })
+    document.body.append(paw)
+    corner = keepCorner({ standing: () => null, hush, phone: () => false })
+    await wait(720)
+    expect(paw.className).toBe('bd-tab show')
+    write(put('p', 12, 20, 300, 40), '29 Dec', 16, 34, 48)
+    await wait(720)
+    expect(paw.className).toBe('bd-tab show slim')
+    room().replaceChildren()
+    boxes = []
+    await wait(720)
+    expect(paw.className).toBe('bd-tab show')
   })
 })
 

@@ -97,6 +97,7 @@ export default function BuddyHost({ viewer, at, onSettings, onBell, page }: Budd
       here: some => document.body.classList.toggle('has-bd', some),
       room: (e, more) => corner.current?.mayTalk(e, more) ?? true,
       unseen: () => corner.current?.hidden() ?? false,
+      rise: () => corner.current?.rise(),
       calls: news.calls,
       openCall: news.open,
     }

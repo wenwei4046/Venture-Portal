@@ -301,4 +301,26 @@ describe('who says it', () => {
     await news()
     expect(buddies?.standing()).toMatchObject({ at: [378, 272, 166, 60], asks: true })
   })
+  // Over words they are down, and come up for what they have to say (components/mkt/buddy/corner.ts).
+  it('as it sets off, and as its words stand there, the page is told that somebody speaks; once they are said, nobody does', async () => {
+    const rise = vi.fn()
+    await start({ ...host(), rise: () => rise(buddies?.standing()?.says) })
+    expect(buddies?.standing()?.says).toBe(false)
+    rise.mockClear()
+    calls = [call('a')]
+    await news()
+    expect(rise.mock.calls).toEqual([[true], [true]])
+    await wait(16_000)
+    expect([buddies?.standing()?.says, bubble()]).toEqual([false, null])
+  })
+  it('sent away in that very moment, nothing of it is left, and it comes with the same again', async () => {
+    let shut = true
+    await start({ ...host(), rise: () => { if (shut) buddies?.hush() } })
+    calls = [call('a')]
+    await news()
+    expect([guest(), bubble(), told()]).toEqual([null, null, []])
+    shut = false
+    await news()
+    expect(bubble()?.[0]).toBe('Mei · a')
+  })
 })

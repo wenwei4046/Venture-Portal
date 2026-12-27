@@ -4,7 +4,8 @@
 #bd { position: fixed; inset: auto 0 0 0; height: 0; z-index: 44; pointer-events: none; }
 #bd canvas { position: absolute; left: 0; bottom: 0; display: block; pointer-events: none; }
 #bd button, .bd-skin button { font: inherit; color: inherit; }
-/* On the view's pages they make way (corner.ts): over a card only their heads show, over a button and with a window open they are gone. */
+/* On the view's pages they make way (corner.ts): over a card that is blank there only their heads show; over words, a picture, a button and with a
+   window open they are gone. */
 #bd > :is(canvas, .bd-hit, .bd-dish) { translate: 0 var(--bd-down, 0px); transition: translate .5s cubic-bezier(.3, 1.25, .4, 1), clip-path .5s cubic-bezier(.3, 1.25, .4, 1); }
 #bd > .bd-say { translate: 0 var(--bd-down, 0px); }
 #bd[data-place='peek'] { --bd-down: 58px; }
@@ -54,6 +55,8 @@ body.has-bd [data-mkt-own]::after { content: ""; display: block; height: 128px; 
   visibility: hidden; transform: translateX(110%); transition: transform .45s cubic-bezier(.32, 1.4, .4, 1), visibility 0s .45s, color .2s;
 }
 .bd-tab.show { visibility: visible; transform: none; transition: transform .5s cubic-bezier(.32, 1.4, .4, 1) .55s, visibility 0s .55s, color .2s; }
+/* Over something to read or press: no wider than the page's own margin. */
+.bd-tab.show.slim:not(:hover, :focus-visible) { transform: translateX(calc(100% - 12px)); transition: transform .3s cubic-bezier(.3, 1, .4, 1), visibility 0s; }
 .bd-tab:hover { color: rgb(var(--bd-ink)); }
 .bd-tab svg { width: 20px; height: 20px; fill: currentColor; }
 @media (max-width: 699px) { .bd-tab { bottom: calc(18px + var(--mv-foot, 72px)); width: 38px; height: 54px; } }
@@ -86,5 +89,5 @@ body:has([data-mkt-app]) .bd-toast { bottom: calc(12px + var(--mv-foot, 0px)); }
 @keyframes bd-up { from { opacity: 0; transform: translate(-50%, 14px); } }
 
 @media (pointer: coarse) { #bd .bd-ask button, .bd-menu button { min-height: 44px; } }
-@media (prefers-reduced-motion: reduce) { #bd > :is(canvas, .bd-hit, .bd-dish) { transition: none !important; } .bd-toast { animation: none; } .bd-menu.show, .bd-tab, .bd-tab.show { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #bd > :is(canvas, .bd-hit, .bd-dish) { transition: none !important; } .bd-toast { animation: none; } .bd-menu.show, .bd-tab, .bd-tab.show, .bd-tab.show.slim:not(:hover, :focus-visible) { transition: none; } }
 @media print { #bd, .bd-tab, .bd-skin { display: none; } }

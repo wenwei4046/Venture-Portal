@@ -48,6 +48,8 @@ export interface Host {
   room?: (e: Happening, more?: number) => boolean
   /** They are out of sight: nothing is drawn. */
   unseen?: () => boolean
+  /** One of them begins to say something: where they had made way they come up for it. */
+  rise?: () => void
   /** Who wrote to this person and was not read yet (calls.ts), but for the lines this device was told already; and off to one. */
   calls?: (told: ReadonlySet<string>) => readonly Call[]
   openCall?: (c: Call) => void
@@ -66,6 +68,8 @@ export interface Standing {
   busy: boolean
   /** A question of theirs waits for its answer. */
   asks: boolean
+  /** One of them is saying something, or about to. */
+  says: boolean
 }
 
 interface Spot {
@@ -1264,6 +1268,7 @@ export function createBuddy(host: Host) {
         easing: 'cubic-bezier(.3,1.5,.45,1)',
       })
     off = after(o.then, o.ms)
+    host.rise?.()
   }
   /* The bubble stays above its head and inside the window; only its tip follows further. */
   function follow() {
@@ -1554,6 +1559,7 @@ export function createBuddy(host: Host) {
       },
       kind && !calm() ? 620 : 0,
     )
+    host.rise?.()
   }
   /* Off it goes, the way it came. at once: its place is taken. */
   function part(atOnce = false) {
@@ -2468,6 +2474,7 @@ export function createBuddy(host: Host) {
       unit: P.s,
       busy: !!grab || !!caring?.till || crew.some(b => b.held || b.fell || !!b.charge || !!b.fly || b.chute > 0),
       asks: !!caring,
+      says: !!speaker || !!caring,
     }
   }
   /** No room for them now: what one was saying is over; what they asked waits; a colleague's goes, and comes again. */
