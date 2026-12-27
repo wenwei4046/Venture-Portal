@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, type ClipboardEvent, type CSSProperties, type 
 import { longDay, periodWords, shortDay } from '@/lib/marketing/board'
 import type { MinutesCol } from '@/lib/marketing/minutes'
 import {
-  another, colKind, COLS, files, full, isFiles, isGrid, isLines, lineName, lines, MAX_LINES, onlyFull, partName, word, type Line, type MinLink, type MinPart, type Val,
+  another, cellOf, colKind, COLS, files, full, isFiles, isGrid, isLines, isTaskDay, lineName, lines, MAX_LINES, onlyFull, partName, word, type Line, type MinLink, type MinPart, type Val,
 } from '@/lib/marketing/minutes-doc'
 import { addLine, backLine, cutLine, setCell } from '@/lib/marketing/minutes-form'
 import { linePart, minPart } from '@/lib/marketing/talk'
@@ -245,7 +245,8 @@ function Table({ p, v, put, hands, items, heads, template }: { p: MinPart; v: Va
   const shut = template && p.free
   const cell = (x: Line, r: number, c: MinutesCol, i: number) => {
     const kind = colKind(c)
-    const now = x.c[i] ?? ''
+    const its = items?.of(x.id)
+    const now = cellOf(p, x, i, its)
     const label = `${colName(c, i)}, row ${r + 1}`
     if (!CELL_SIGN[kind]) {
       const keys = i === 0 && p.t === 'action' ? l.keys(x, r) : undefined
@@ -254,6 +255,7 @@ function Table({ p, v, put, hands, items, heads, template }: { p: MinPart; v: Va
     const sign = CELL_SIGN[kind] as IconName
     if (kind === 'Date') {
       if (template) return <span className={s.left}><Icon name={sign} /></span>
+      if (isTaskDay(p, i, its)) return <span className={`${s.left} ${s.full}`} title="Its task’s due date"><Icon name={sign} /><span>{shortDay(now)}</span></span>
       return (
         <button type="button" className={`${s.pick}${now ? ` ${s.full}` : ''}`} title={label} aria-label={now ? `${label}: ${DAY.test(now) ? shortDay(now) : now}` : label} aria-haspopup="dialog" onClick={e => choose(e, {
           label: colName(c, i), body: ({ close }) => <DayPick day={DAY.test(now) ? now : null} today={hands.today} from={null} pick={d => { close(true); l.set(x.id, i, d, false) }} clear={now ? () => { close(true); l.set(x.id, i, '', false) } : undefined} />,
@@ -389,7 +391,7 @@ function ReadTable({ p, list, hands, items }: { p: MinPart; list: readonly Line[
         {list.map(x => (
           <tr key={x.id} {...lineOf(p, x)}>
             {p.cols.map((c, i) => {
-              const now = x.c[i] ?? ''
+              const now = cellOf(p, x, i, items?.of(x.id))
               const kind = colKind(c)
               if (kind === 'Person' && now) { const w = hands.who(now); return <td key={i} className={s.by}><Face letter={w.name.charAt(0)} hue={w.hue} />{w.name}{i ? null : <OnLine p={p} l={x} look={s.inWords} />}</td> }
               return <td key={i}>{kind === 'Date' && DAY.test(now) ? shortDay(now) : now}{i ? null : <OnLine p={p} l={x} look={s.inWords} />}{items && i === 0 ? <Its line={x} items={items} /> : null}</td>
