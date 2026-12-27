@@ -35,10 +35,20 @@ function near(s: string, before: boolean, after: boolean): string {
 /** One text and what became of it. */
 export function pieces(was: string, now: string): Piece[] {
   const out: Piece[] = []
+  const put = (s: string, is: Piece['is']) => {
+    const last = out.at(-1)
+    if (!s) return
+    if (is === 'same' && last?.is === 'same') last.s += s
+    else out.push({ s, is })
+  }
   const say = (s: string, is: Piece['is']) => {
-    // A blank more or less is nothing anybody reads.
-    if (!s || (is === 'gone' && !s.trim())) return
-    out.push({ s, is: s.trim() ? is : 'same' })
+    // A blank more or less is nothing anybody reads, and those round a word that changed are no part of it.
+    if (is === 'gone' && !s.trim()) return
+    const words = s.trim()
+    const from = words ? s.indexOf(words) : s.length
+    put(s.slice(0, from), 'same')
+    put(words, is)
+    put(s.slice(from + words.length), 'same')
   }
   let at = 0
   for (const c of cuts(was, now)) {

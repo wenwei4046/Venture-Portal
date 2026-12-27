@@ -141,8 +141,10 @@ beforeEach(() => {
   })
   acts.signMktMinutes.mockImplementation(async (_id: string, rev: number) => {
     const was = rows as Row
-    if (rev !== was.rev) return BEHIND
     const { by, also } = signedOf(was.signed)
+    // Signed already, by a press nobody answered: it is the signature that is there.
+    if ([by, ...also].some(x => x?.staff === id('Mei'))) return signedNow()
+    if (rev !== was.rev) return BEHIND
     rows = { ...was, signed: { by, also: [...also, { name: 'Mei', staff: id('Mei'), at: '2026-12-24T18:10:00+08:00' }] } }
     return signedNow()
   })

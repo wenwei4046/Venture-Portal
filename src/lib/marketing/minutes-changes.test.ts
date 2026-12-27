@@ -24,8 +24,8 @@ const L = (rows: string[][], ids: string[]) => ({ rows, ids })
 describe('what became of a text', () => {
   it('says the words that changed, and what stands beside them', () => {
     expect(drawn(pieces('Sell 120 before the fair', 'Sell 140 before the fair'))).toBe('Sell ~120~+140+ before the fair')
-    expect(drawn(pieces('Sell 120', 'Sell 120 at the fair'))).toBe('Sell 120+ at the fair+')
-    expect(drawn(pieces('Sell the old bed', 'Sell the bed'))).toBe('Sell the ~old ~bed')
+    expect(drawn(pieces('Sell 120', 'Sell 120 at the fair'))).toBe('Sell 120 +at the fair+')
+    expect(drawn(pieces('Sell the old bed', 'Sell the bed'))).toBe('Sell the ~old~ bed')
     expect([drawn(pieces('', 'Sell')), drawn(pieces('Sell', ''))]).toEqual(['+Sell+', '~Sell~'])
     expect(drawn(pieces('先订场地', '先订好场地'))).toBe('先订+好+场地')
   })
@@ -52,7 +52,7 @@ describe('what was changed after they were done', () => {
   it('says a list line by line: gone, put in, or saying something else', () => {
     expect(first(row('v:Decisions', L([['Reel on 29 Dec'], ['White wall']], ['d1', 'd2']), L([['Reel on 28 Dec'], ['Poster too']], ['d1', 'd3'])))).toEqual(['Decisions', 'Reel on ~29~+28+ Dec', '− ~White wall~', '+ +Poster too+'])
     expect(first(row('v:Action items', L([['Write the script', ALI, '2026-12-29'], ['Shoot it', '', '']], ['t1', 't2']), L([['Write the script', SITI, '2026-12-29'], ['Shoot it', '', '2026-12-30']], ['t1', 't2'])))).toEqual(['Action items', 'Write the script · ~Ali~+Siti+ · 29 Dec', 'Shoot it · +30 Dec+'])
-    expect(first(row('v:Discussion', L([['Look', 'Warm']], ['p1']), L([['Look', 'Warm and light'], ['Place', '']], ['p1', 'p2'])))).toEqual(['Discussion', 'Look · Warm+ and light+', '+ +Place+'])
+    expect(first(row('v:Discussion', L([['Look', 'Warm']], ['p1']), L([['Look', 'Warm and light'], ['Place', '']], ['p1', 'p2'])))).toEqual(['Discussion', 'Look · Warm +and light+', '+ +Place+'])
     // An empty list, or none at all, is nothing; the template's own lines were written when the minutes were made.
     expect(first(row('v:Sizes', null, L([['Bed', '2']], ['s1'])))).toEqual(['Sizes', '+ +Bed · 2+'])
     expect(first(row('v:Sizes', L([['Bed', '2']], ['s1']), L([], [])))).toEqual(['Sizes', '− ~Bed · 2~'])
