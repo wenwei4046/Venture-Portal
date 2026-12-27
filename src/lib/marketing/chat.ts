@@ -33,6 +33,8 @@ export interface ChatMessage {
   extra?: ChatExtra | null
   /** Those it names with @ (the team's chat alone), by their People records. */
   names?: string[]
+  /** Its own id, from the page it was sent from (mig 20261227210500): sent again, it is this one. */
+  once?: string
   at: string
 }
 
@@ -105,7 +107,8 @@ export function chatMessageFromRow(v: unknown): ChatMessage | null {
   if (!body && !project) return null
   const extra = chatExtraFromRow(v.data)
   const names = isObject(v.data) && Array.isArray(v.data.names) ? v.data.names.filter((x): x is string => typeof x === 'string') : []
-  return { id, from: v.from, first: str(v.first), body, project, ...(extra ? { extra } : {}), ...(names.length ? { names } : {}), at: str(v.at) }
+  const once = isObject(v.data) ? str(v.data.once) : ''
+  return { id, from: v.from, first: str(v.first), body, project, ...(extra ? { extra } : {}), ...(names.length ? { names } : {}), ...(once ? { once } : {}), at: str(v.at) }
 }
 
 export function chatListFromRow(row: unknown): ChatList {

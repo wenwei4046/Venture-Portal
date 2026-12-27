@@ -43,11 +43,12 @@ const goes = (pace: Parameters<typeof usePulse>[1]) => {
   const out = renderHook((p: typeof pace) => usePulse(ask, p), { initialProps: pace })
   return { ...out, ask, asked: () => ask.mock.calls.length }
 }
-/** The channel joined, and heard. */
-const joined = async () => {
+/** The channel joined, and heard — once what is asked for then was. */
+const joined = async (moment = 500) => {
   const out = renderHook(({ login }: { login: string | null }) => useChannel(login), { initialProps: { login: 'u1' as string | null } })
   await wait(0)
   act(() => line.made.at(-1)?.status('SUBSCRIBED'))
+  await wait(moment)
   return out
 }
 
@@ -57,6 +58,8 @@ beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse('2026-12-27T02:00:00Z') + day++ * 86_400_000 })
   sight = 'visible'
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => sight)
+  // The pace of its own that each page goes at: the very one that is said.
+  vi.spyOn(Math, 'random').mockReturnValue(0.5)
   Object.assign(line, { made: [], left: [], there: [] })
   line.token.mockReset().mockResolvedValue(undefined)
 })
@@ -160,7 +163,10 @@ describe('whoever goes by it', () => {
     act(() => it_.result.current.now())
     await wait(MINUTE)
     expect([listening(), it_.asked()]).toEqual([false, 4])
+    await wait(5000)
     const { unmount } = await joined()
+    // Heard from now on: what was said before nobody knows.
+    expect(it_.asked()).toBe(5)
     it_.ask.mockClear()
     await wait(4 * MINUTE)
     expect([listening(), it_.asked()]).toEqual([true, 0])
@@ -216,6 +222,39 @@ describe('whoever goes by it', () => {
     expect(it_.asked()).toBeGreaterThan(2)
   })
 
+  // The review of 27 Dec 2026: the database says once that there is something. Read just as it stumbled, a notice was never looked for again —
+  // one ask, still one after three hours.
+  it('not answered while the database is heard, it is asked again by the clock, twice as seldom each time, until it is', async () => {
+    const it_ = goes({ on: ['notice'] })
+    await joined()
+    it_.ask.mockReset().mockResolvedValue(false)
+    tell('notice')
+    await wait(400)
+    const at: number[] = []
+    for (let s = 5; s <= 1800; s += 5) {
+      const was = it_.asked()
+      await wait(5000)
+      if (it_.asked() > was) at.push(s)
+    }
+    expect([listening(), at]).toEqual([true, [45, 125, 285, 605, 1205]])
+    it_.ask.mockResolvedValue(true)
+    await wait(10 * MINUTE)
+    it_.ask.mockClear()
+    await wait(3 * 60 * MINUTE)
+    expect(it_.asked()).toBe(0)
+  })
+
+  it('no two pages go by the clock at one pace: a quarter faster, or slower', async () => {
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(1)
+    const quick = goes({ live: 4 * MINUTE }), slow = goes({ live: 4 * MINUTE })
+    await joined()
+    for (const p of [quick, slow]) { act(() => p.result.current.now()); p.ask.mockClear() }
+    await wait(3 * MINUTE + 5000)
+    expect([quick.asked(), slow.asked()]).toEqual([1, 0])
+    await wait(2 * MINUTE)
+    expect([quick.asked(), slow.asked()]).toEqual([1, 1])
+  })
+
   it('switched off it neither hears nor looks at the clock', async () => {
     const it_ = goes({ on: ['notice'], live: MINUTE, deaf: MINUTE, off: true })
     tell('notice')
@@ -231,8 +270,8 @@ describe('whoever goes by it', () => {
 
 describe('the channel', () => {
   it('is the login’s own, private, joined with their token; it says that there is something, and whose chat', async () => {
-    const all = heard('notice', 'chat')
     await joined()
+    const all = heard('notice', 'chat')
     expect([line.token.mock.calls.length, line.made.map(c => [c.topic, c.params, Object.keys(c.hears)])]).toEqual([1, [['realtime:bell:u1', { config: { private: true } }, ['notice', 'chat']]]])
     const { notice, chat } = line.made[0].hears as Record<string, Hear>
     notice({})
@@ -242,12 +281,27 @@ describe('the channel', () => {
     expect(all.rounds()).toEqual([['notice', 'chat mei', 'chat']])
   })
 
-  it('lost and heard again, nobody knows what was said meanwhile: both are asked — at any moment of twenty seconds, not by all open pages in one', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.5)
-    const all = heard('notice', 'chat')
-    const { unmount } = await joined()
+  // The review of 27 Dec 2026: what was told between the first reading and a channel that came late was lost.
+  it('heard for the first time, what was said before nobody knows: whoever asked a while ago asks again, once — not whoever asked just now', async () => {
+    const early = goes({ on: ['notice'] }), late = goes({ on: ['chat'] }), never = goes({ on: ['wrote'] })
+    act(() => { early.result.current.now(); never.result.current.now() })
+    renderHook(() => useChannel('u1'))
+    await wait(1500)
+    act(() => late.result.current.now())
+    await wait(300)
+    act(() => line.made[0].status('SUBSCRIBED'))
     await wait(1000)
-    expect(all.rounds()).toEqual([])
+    expect([early.asked(), late.asked(), never.asked()]).toEqual([2, 1, 1])
+    // Said for once in that very moment, it is news to both.
+    act(() => { late.result.current.now(); line.made[0].status('CLOSED'); line.made[0].status('SUBSCRIBED') })
+    tell('chat')
+    await wait(1000)
+    expect(late.asked()).toBe(3)
+  })
+
+  it('lost and heard again, nobody knows what was said meanwhile: both are asked — at any moment of twenty seconds, not by all open pages in one', async () => {
+    const { unmount } = await joined()
+    const all = heard('notice', 'chat')
     act(() => line.made[0].status('CHANNEL_ERROR'))
     expect(listening()).toBe(false)
     act(() => line.made[0].status('SUBSCRIBED'))
@@ -266,6 +320,8 @@ describe('the channel', () => {
     const it_ = goes({ deaf: 20_000 })
     act(() => it_.result.current.now())
     await joined()
+    it_.ask.mockClear()
+    act(() => it_.result.current.now())
     await wait(10 * MINUTE)
     act(() => line.made[0].status('CHANNEL_ERROR'))
     await wait(15_000)

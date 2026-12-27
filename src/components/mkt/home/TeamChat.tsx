@@ -150,7 +150,17 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
         {thread?.more ? <button type="button" className={s.earlier} onClick={() => { low.current = false; void talk.earlier() }}>Earlier</button> : null}
         {thread && !all.length && !sending.length ? <p className={s.silent}>No messages yet</p> : null}
         {all.map(line)}
-        {sending.map(x => <div key={`s${x.key}`} className={`${s.line} ${s.mine} ${s.sending}`}><p>{x.body}</p></div>)}
+        {sending.map(x => (
+          <div key={x.key} className={`${s.line} ${s.mine} ${x.held ? s.held : s.sending}`}>
+            <p>{x.body}</p>
+            {x.held ? (
+              <span>
+                <button type="button" onClick={() => void talk.again(x)}>Send again</button>
+                <button type="button" title="Discard" aria-label="Discard" onClick={() => talk.letGo(x.key)}><Icon name="x" /></button>
+              </span>
+            ) : null}
+          </div>
+        ))}
       </div>
       {canSpeak && sticks ? (
         <div className={s.sticks} role="group" aria-label="Stickers">

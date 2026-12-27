@@ -10,11 +10,11 @@ import type { User } from '@/types'
 const nav = vi.hoisted(() => ({ path: '', q: '', refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ usePathname: () => nav.path, useSearchParams: () => new URLSearchParams(nav.q), useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: nav.refresh, replace: vi.fn() }) }))
 vi.mock('../fonts', () => ({ nunito: { variable: '' }, plex: { variable: '' }, lookFamily: (f: string) => f }))
-/** `heard`: the login's channel can be joined; `say`: how it stands since. */
-const db = vi.hoisted(() => ({ rpc: vi.fn(), tells: {} as Record<string, (m: object) => void>, heard: true, say: (_: string) => {} }))
+/** `heard`: the login's channel can be joined, null: nobody knows yet; `say`: how it stands since. */
+const db = vi.hoisted(() => ({ rpc: vi.fn(), tells: {} as Record<string, (m: object) => void>, heard: true as boolean | null, say: (_: string) => {} }))
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => {
-    const channel = { on: (_: string, f: { event: string }, fn: () => void) => { db.tells[f.event] = fn; return channel }, subscribe: (say: (s: string) => void) => { db.say = say; say(db.heard ? 'SUBSCRIBED' : 'CHANNEL_ERROR'); return channel } }
+    const channel = { on: (_: string, f: { event: string }, fn: () => void) => { db.tells[f.event] = fn; return channel }, subscribe: (say: (s: string) => void) => { db.say = say; if (db.heard !== null) say(db.heard ? 'SUBSCRIBED' : 'CHANNEL_ERROR'); return channel } }
     return { rpc: db.rpc, realtime: { setAuth: async () => undefined }, getChannels: () => [], channel: () => channel, removeChannel: async () => 'ok' }
   },
 }))
@@ -56,12 +56,12 @@ const ROWS: Record<string, unknown> = {
   mkt_chat_thread: sampleTalk(), mkt_chat_list: sampleChats(), mkt_buddy_calls: [], mkt_talk_counts: { rows: [] },
 }
 
-let user = josiah(), page = <List />, sight: 'visible' | 'hidden' = 'visible', view: ReturnType<typeof render>
-const ui = () => <DropHost><MktShell user={user} navUser={user} initialCollapsed={false} initialLook={DEFAULT_LOOK}>{page}</MktShell></DropHost>
+let user = josiah(), page = <List />, sight: 'visible' | 'hidden' = 'visible', wrote = false, view: ReturnType<typeof render>
+const ui = () => <DropHost><MktShell user={user} navUser={user} initialCollapsed={false} initialLook={DEFAULT_LOOK} wrote={wrote}>{page}</MktShell></DropHost>
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 const draw = async (ms = 1500) => { view.rerender(ui()); await wait(ms) }
 /** What the server hands over with a write, and with the page asked for again: the layout too, with a new account. */
-const served = () => { user = josiah(); return draw() }
+const served = async (by: 'write' | 'page' = 'page') => { user = josiah(); wrote = by === 'write'; await draw() }
 const go = async (path: string, q = '') => { Object.assign(nav, { path, q }); await draw() }
 const see = async (now: 'visible' | 'hidden') => {
   sight = now
@@ -97,27 +97,69 @@ beforeEach(() => {
   resetBuddies()
   forgetTalks()
   user = josiah()
+  wrote = false
   sight = 'visible'
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => sight)
+  // Each page goes by the clock at a pace of its own: here the very one that is said.
+  vi.spyOn(Math, 'random').mockReturnValue(0.5)
   db.rpc.mockReset().mockImplementation(async (name: string) => ({ data: ROWS[name] ?? null, error: null }))
   nav.refresh.mockReset()
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 describe('what an open page asks by itself', () => {
-  it('opened, each thing once; left open, nothing at all', async () => {
+  it('opened, each thing once; left open, only the bell is looked into, once in seven minutes', async () => {
     expect(await open(<List />)).toEqual({ ...EACH, my_memos: 1 })
-    await wait(10 * 60_000)
+    await wait(6 * 60_000)
     expect(asked()).toEqual({})
+    await wait(8 * 60_000)
+    expect(asked()).toEqual({ mkt_shell: 2, mkt_buddy_calls: 2 })
   })
   it('a task’s comments and the Home’s chat, now and then: once in five minutes', async () => {
     await open(<Task />, '/marketing/projects/TSK-CAR-2612-014')
-    await wait(10 * 60_000)
-    expect(asked()).toEqual({ mkt_talk: 2 })
+    await wait(6 * 60_000)
+    expect(asked()).toEqual({ mkt_talk: 1 })
     cleanup()
     await open(<Home />, '/marketing')
-    await wait(10 * 60_000)
-    expect(asked()).toEqual({ mkt_chat_thread: 2, mkt_chat_list: 2 })
+    await wait(6 * 60_000)
+    expect(asked()).toEqual({ mkt_chat_thread: 1, mkt_chat_list: 1 })
+  })
+  // The review of 27 Dec 2026: whatever was drawn within twenty seconds of coming back was taken for the page reading itself again.
+  it('something written just after one came back is a write, whichever of the two is drawn first', async () => {
+    await open(<List />)
+    await see('hidden')
+    await wait(2 * 60_000)
+    // Back: the page is asked for, and before it comes a stage is accepted.
+    sight = 'visible'
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await wait(2000)
+    expect(asked()).toEqual({ ...EACH, my_memos: 1, redrawn: 1 })
+    await served('write')
+    expect(asked()).toEqual({ mkt_shell: 1, mkt_buddy: 1, mkt_buddy_calls: 1 })
+    // …then the page itself, read again: nobody wrote.
+    await served('page')
+    expect(asked()).toEqual({})
+  })
+  // The review of 27 Dec 2026: "one ask, still one after three hours".
+  it('a line of the bell that could not be read is asked for again, though the database is heard — by whoever missed it alone', async () => {
+    await open(<List />)
+    let down = true
+    db.rpc.mockImplementation(async (name: string) => (down && name === 'mkt_buddy_calls' ? { data: null, error: { message: 'upstream' } } : { data: ROWS[name] ?? null, error: null }))
+    act(() => db.tells.notice({}))
+    await wait(1000)
+    expect(asked()).toEqual({ mkt_shell: 1, mkt_buddy_calls: 1, mkt_talk_counts: 1 })
+    down = false
+    await wait(60_000)
+    expect(asked()).toEqual({ mkt_buddy_calls: 1 })
+    await wait(5 * 60_000)
+    expect(asked()).toEqual({})
+  })
+  it('its channel joined late: whatever goes by the bell asks once more, for what was said before', async () => {
+    db.heard = null
+    await open(<List />)
+    act(() => db.say('SUBSCRIBED'))
+    await wait(1000)
+    expect(asked()).toEqual({ mkt_shell: 1, mkt_buddy_calls: 1, mkt_talk_counts: 1 })
   })
   it('what is typed in the address asks nothing; six pages in forty seconds, once', async () => {
     await open(<List />)
@@ -142,7 +184,7 @@ describe('what an open page asks by itself', () => {
   it('a write, and a line of the bell: whoever counts it, once each', async () => {
     await open(<List />)
     await act(async () => { window.dispatchEvent(new Event('mkt:shell-reload')) })
-    await served()
+    await served('write')
     expect(asked()).toEqual({ mkt_shell: 1, mkt_buddy: 1, mkt_buddy_calls: 1 })
     act(() => { db.tells.notice({}); db.tells.notice({}) })
     await wait(2000)

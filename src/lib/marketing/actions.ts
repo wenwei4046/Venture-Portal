@@ -935,12 +935,14 @@ export async function saveMktBuddy(patch: { set: BuddySet; bday: string } | { ea
 
 /** A chat message (⑦-3, mig 20261025039000) to the lobby or a teammate. Marketing · Edit; the database asks that both are on the
  * roster with a login. Those it names with @ in the team's chat are told, in their bell and on their phone (27 Dec 2026, mig
- * 20261227210500); nobody else is (the user's answer 39). */
-export async function sendMktChat(to: string, body: string, names: string[] = []): Promise<Done<{ message: ChatMessage }>> {
+ * 20261227210500); nobody else is (the user's answer 39). `once`: the message's own id — sent again because its answer was lost, it is
+ * the one that is there. */
+export async function sendMktChat(to: string, body: string, names: string[] = [], once = ''): Promise<Done<{ message: ChatMessage }>> {
   await requireActionOn('/marketing', 'marketing', 'edit')
   if (to !== 'lobby' && !isId(to)) return { ok: false, reason: 'A message goes to the lobby or to somebody on Marketing’s roster.' }
   const said = to === 'lobby' ? names.filter(isId).slice(0, 20) : []
-  const { data, error } = await (await client()).rpc('mkt_chat_send', { p_with: to.toLowerCase(), p_body: String(body ?? ''), ...(said.length ? { p_more: { names: said } } : {}) })
+  const more = { ...(said.length ? { names: said } : {}), ...(isId(once) ? { once: once.toLowerCase() } : {}) }
+  const { data, error } = await (await client()).rpc('mkt_chat_send', { p_with: to.toLowerCase(), p_body: String(body ?? ''), ...(Object.keys(more).length ? { p_more: more } : {}) })
   if (error) return { ok: false, reason: words(error, 'Your message could not be sent. Please try again.') }
   const message = chatMessageFromRow(data)
   if (!message) return { ok: false, reason: 'Your message could not be sent. Please try again.' }

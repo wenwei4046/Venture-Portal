@@ -37,6 +37,16 @@ describe('sendMktChat', () => {
     expect(mocks.rpc).toHaveBeenLastCalledWith('mkt_chat_send', { p_with: 'lobby', p_body: '@Mei look', p_more: { names: [MEI] } })
     expect(mocks.push).not.toHaveBeenCalled()
   })
+  it('goes under the id it was given on the page, so that sent again it is the same one', async () => {
+    const once = id(9)
+    mocks.rpc.mockResolvedValue({ data: { ...kept([MEI]), data: { names: [MEI], once } }, error: null })
+    expect(await sendMktChat('lobby', '@Mei look', [MEI], once.toUpperCase())).toMatchObject({ ok: true, message: { id: 7, once } })
+    expect(mocks.rpc).toHaveBeenLastCalledWith('mkt_chat_send', { p_with: 'lobby', p_body: '@Mei look', p_more: { names: [MEI], once } })
+    await sendMktChat(MEI, 'x', [], once)
+    expect(mocks.rpc).toHaveBeenLastCalledWith('mkt_chat_send', { p_with: MEI, p_body: 'x', p_more: { once } })
+    await sendMktChat('lobby', 'x', [], '7; drop')
+    expect(mocks.rpc).toHaveBeenLastCalledWith('mkt_chat_send', { p_with: 'lobby', p_body: 'x' })
+  })
   it('in a chat of two nobody is called by a name', async () => {
     mocks.rpc.mockResolvedValue({ data: kept(), error: null })
     await sendMktChat(MEI.toUpperCase(), '@Mei look', [MEI])

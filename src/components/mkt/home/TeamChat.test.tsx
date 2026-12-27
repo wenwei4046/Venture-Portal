@@ -38,13 +38,17 @@ const box = () => screen.getByRole('textbox') as HTMLInputElement
 const lines = () => [...screen.getByRole('log').querySelectorAll('p')].map(p => p.textContent)
 const type = (text: string, key: object = { key: 'Enter' }) => { fireEvent.change(box(), { target: { value: text } }); fireEvent.keyDown(box(), key) }
 const later = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
+/** The ids of its own under which each was sent. */
+const ids = () => actions.sendMktChat.mock.calls.map(c => c[3] as string)
+const UUID = expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
 
 beforeEach(() => {
   for (const f of [...Object.values(actions), ...Object.values(now), ...Object.values(heard), flash]) f.mockReset()
   now.readChatThread.mockResolvedValue(null)
   now.readChatListNow.mockResolvedValue(null)
   actions.readMktChat.mockResolvedValue({ ok: true })
-  actions.sendMktChat.mockImplementation(async (_to: string, body: string) => ({ ok: true, message: said(50, 'Rachel', body) }))
+  let n = 50
+  actions.sendMktChat.mockImplementation(async (_to: string, body: string) => ({ ok: true, message: said(n++, 'Rachel', body) }))
 })
 afterEach(cleanup)
 
@@ -72,21 +76,59 @@ describe('what one says', () => {
     type('  Lunch   at one? ')
     expect([box().value, lines().at(-1), heard.onSay.mock.calls]).toEqual(['', 'Lunch at one?', [['Lunch   at one?']]])
     await later()
-    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith('lobby', 'Lunch at one?', [])
+    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith('lobby', 'Lunch at one?', [], UUID)
     expect(lines().filter(l => l === 'Lunch at one?')).toHaveLength(1)
   })
-  it('refused, it is said why and back in the box — not over what one typed meanwhile', async () => {
-    actions.sendMktChat.mockResolvedValue({ ok: false, reason: 'Only the team speaks here.' })
+  // The review of 27 Dec 2026: refused while the next one was being typed, the first was gone; its answer lost, it was sent twice.
+  it('refused, it is said why and stands there unsent, whatever is typed meanwhile — sent again it is the same message', async () => {
+    let answer = (_: unknown) => {}
+    actions.sendMktChat.mockImplementationOnce(() => new Promise(r => { answer = r }))
+    draw()
+    type('@Mei hello')
+    fireEvent.change(box(), { target: { value: 'Something else' } })
+    expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull()
+    await act(async () => { answer({ ok: false, reason: 'No connection.' }) })
+    expect([flash.mock.calls, box().value, lines().at(-1)]).toEqual([[['No connection.']], 'Something else', '@Mei hello'])
+    // Another one may be sent meanwhile; the first waits below it.
+    type('Something else')
+    await later()
+    expect(lines().slice(-2)).toEqual(['Something else', '@Mei hello'])
+    fireEvent.click(screen.getByRole('button', { name: 'Send again' }))
+    expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull()
+    await later()
+    const [first, second, again] = actions.sendMktChat.mock.calls
+    expect([again, second[3] === first[3], new Set(ids()).size]).toEqual([first, false, 2])
+    expect([first[2], lines().filter(l => l === '@Mei hello')]).toEqual([[id('Mei')], ['@Mei hello']])
+  })
+  it('one that will never go through is let go of', async () => {
+    actions.sendMktChat.mockRejectedValue(new Error('offline'))
     draw()
     type('Hello')
     await later()
-    expect([flash.mock.calls, box().value, lines().includes('Hello')]).toEqual([[['Only the team speaks here.']], 'Hello', false])
+    expect([flash.mock.calls.length, lines().at(-1)]).toEqual([1, 'Hello'])
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(lines()).not.toContain('Hello')
+    expect(actions.sendMktChat).toHaveBeenCalledTimes(1)
+  })
+  it('its answer lost though it arrived: read in the thread it stands there once, and nothing says that it failed', async () => {
     let answer = (_: unknown) => {}
-    actions.sendMktChat.mockImplementationOnce(() => new Promise(r => { answer = r }))
+    actions.sendMktChat.mockImplementation(() => new Promise(r => { answer = r }))
+    draw()
     type('Hello')
-    fireEvent.change(box(), { target: { value: 'Something else' } })
-    await act(async () => { answer({ ok: false, reason: 'x' }) })
-    expect(box().value).toBe('Something else')
+    const there = () => chatThreadFromRow({ with: 'lobby', messages: [{ id: 60, from: id('Rachel'), first: 'Rachel', body: 'Hello', data: { once: ids().at(-1) }, at: '2026-12-27T02:00:00Z' }], more: false })
+    now.readChatThread.mockImplementation(async () => there())
+    await news('chat', 'lobby')
+    expect(lines().filter(l => l === 'Hello')).toHaveLength(1)
+    await act(async () => { answer({ ok: false, reason: 'No connection.' }) })
+    expect([flash.mock.calls, screen.queryByRole('button', { name: 'Send again' })]).toEqual([[], null])
+    // …and one that was held until then is no longer.
+    now.readChatThread.mockResolvedValue(null)
+    type('Bye')
+    await act(async () => { answer({ ok: false, reason: 'No connection.' }) })
+    expect(screen.getByRole('button', { name: 'Send again' })).toBeInTheDocument()
+    now.readChatThread.mockImplementation(async () => chatThreadFromRow({ with: 'lobby', messages: [{ id: 61, from: id('Rachel'), first: 'Rachel', body: 'Bye', data: { once: ids().at(-1) }, at: '2026-12-27T02:01:00Z' }], more: false }))
+    await news('chat', 'lobby')
+    expect([lines().filter(l => l === 'Bye').length, screen.queryByRole('button', { name: 'Send again' })]).toEqual([1, null])
   })
   it('an Enter that ends a Chinese word sends nothing; blank neither', () => {
     draw()
@@ -129,7 +171,7 @@ describe('direct messages, by its title', () => {
     type('Yes')
     expect(heard.onSay).not.toHaveBeenCalled()
     await later()
-    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith(id('Mei'), 'Yes', [])
+    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith(id('Mei'), 'Yes', [], UUID)
   })
   /** Another chat, from the title. */
   const go = async (name: RegExp) => { fireEvent.click(screen.getByRole('button', { name: /^(Mei|Team chat)/ })); fireEvent.click(screen.getByRole('option', { name })); await later() }
@@ -145,7 +187,7 @@ describe('direct messages, by its title', () => {
     await go(/Mei/)
     expect(box().value).toBe('Between us')
   })
-  it('refused once another chat is open, they go back into their own box', async () => {
+  it('refused once another chat is open, they stand unsent in their own', async () => {
     let answer = (_: unknown) => {}
     actions.sendMktChat.mockImplementationOnce(() => new Promise(r => { answer = r }))
     draw({ list: list() })
@@ -153,9 +195,11 @@ describe('direct messages, by its title', () => {
     type('Between us')
     await go(/Team chat/)
     await act(async () => { answer({ ok: false, reason: 'No connection.' }) })
-    expect([flash.mock.calls, box().value]).toEqual([[['No connection.']], ''])
+    expect([flash.mock.calls, box().value, lines().includes('Between us')]).toEqual([[['No connection.']], '', false])
     await go(/Mei/)
-    expect(box().value).toBe('Between us')
+    expect([box().value, lines().at(-1)]).toEqual(['', 'Between us'])
+    fireEvent.click(screen.getByRole('button', { name: 'Send again' }))
+    expect(actions.sendMktChat).toHaveBeenLastCalledWith(id('Mei'), 'Between us', [], ids()[0])
   })
   it('seen as somebody, the list is never read again: it would be the login’s own', async () => {
     vi.useFakeTimers()
@@ -238,7 +282,7 @@ describe('@ and a name, in the team’s chat', () => {
     write('Can you look @Mei please')
     press('Enter')
     await later()
-    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith('lobby', 'Can you look @Mei please', [id('Mei')])
+    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith('lobby', 'Can you look @Mei please', [id('Mei')], UUID)
   })
   it('↓ and ↑ go round; Tab takes too; Esc puts the list away, and nothing else', () => {
     draw()
@@ -285,7 +329,7 @@ describe('@ and a name, in the team’s chat', () => {
     write(`${box().value}可以吗？`)
     press('Enter')
     await later()
-    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith('lobby', '这张图 你看@Mei 可以吗？', [id('Mei')])
+    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith('lobby', '这张图 你看@Mei 可以吗？', [id('Mei')], UUID)
   })
   it('a name that is no longer in the words is not called; one’s own never', async () => {
     draw()
@@ -293,7 +337,7 @@ describe('@ and a name, in the team’s chat', () => {
     write('@Rachel see this')
     press('Enter')
     await later()
-    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith('lobby', '@Rachel see this', [])
+    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith('lobby', '@Rachel see this', [], UUID)
   })
   it('those named stand out in what was said — a name nobody was told by stays words', () => {
     draw({ more: [{ ...said(20, 'Mei', '@Rachel 开会了 @Ali'), names: [id('Rachel')] }, said(21, 'Mei', '@Rachel again')] })
@@ -323,7 +367,7 @@ describe('@ and a name, in the team’s chat', () => {
     expect(offered()).toEqual([])
     press('Enter')
     await later()
-    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith(id('Mei'), '@a', [])
+    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith(id('Mei'), '@a', [], UUID)
   })
 })
 

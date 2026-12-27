@@ -7,7 +7,7 @@ import { calledFromRow, callsOf, type Call, type Called } from '@/lib/marketing/
 import { ASKS } from '@/lib/marketing/buddy/words'
 import { createClient } from '@/lib/supabase/client'
 import { noticeHref, openHere, readLines } from '../shell/notice-way'
-import { MINUTE, usePulse } from '../shell/pulse'
+import { BELL, MINUTE, usePulse } from '../shell/pulse'
 import { countAgain } from '../shell/useMktShell'
 import { buddies } from './store'
 
@@ -49,7 +49,7 @@ export function useNews({ page, off, onBell, changed }: {
       // They come with what they knew.
       return false
     }
-  }, { on: ['notice', 'wrote', 'read'], deaf: 2 * MINUTE, off })
+  }, { on: ['notice', 'wrote', 'read'], live: BELL, deaf: 2 * MINUTE, off })
   useEffect(() => { if (!off && due()) now() }, [page, off, due, now])
 
   const [news] = useState<News>(() => ({

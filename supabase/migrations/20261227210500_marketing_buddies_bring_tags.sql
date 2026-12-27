@@ -11,13 +11,16 @@
 --                                 waits — a turn not accepted, an approval not given —, and of one piece of work the newest line
 --                                 alone, with the ids of the older ones it stands for
 --        mkt_waits_for(staff, ref)  what of a task or a sub-task waits for somebody now (nobody's to call)
---      The first person of a new quick task is told it is their turn (type `open`), as every later one is.
+--      The first person of a new task is told it is their turn (type `open`), as every later one is: of a recurring one the run that
+--      opens today. One that begins later waits for nobody yet.
 --   2. A NAME IN THE TEAM'S CHAT. mkt_chat_send takes `p_more {names: [People records]}`, keeps them with the message (mkt_chat.data)
 --      and puts one line in the bell of each, never the writer's: ref mkt_project / `chat`, data {type chat, say <message>, by, who}.
---      Reading the chat, or writing in it, reads them.
+--      Reading the chat, or writing in it, reads them. `once`: the message's own id from the page, unique among its writer's — sent again
+--      because its answer was lost on the way, it is the one that is there, and nobody is told twice.
 --        mkt_chat_ping()          whoever has the chat open is told that somebody wrote, on their own channel (`bell:<login>`, mig
---                                 20261014223000): the event `chat` and whose chat it is, never a word of it. Until now every open
---                                 Home asked six times a minute; what is new in the bell is told there already.
+--                                 20261014223000): the event `chat` and whose chat it is, never a word of it — whoever wrote too, for
+--                                 their other windows. Until now every open Home asked six times a minute; what is new in the bell is
+--                                 told there already.
 --   3. A MANAGER DELETES A COMMENT (Marketing · Manage), as its writer does; it is put back by whoever deleted it. What was deleted
 --      whole says by whom: mkt_thread_says.deleted_by, deleted_name; mkt_talk_whole gives `cut` and whether the caller is one.
 --   4. THE OLD MY SPACE. He: "旧的 MySpace 的 cover status 和照片那边，资料全部都可以删除掉，因为没有用到了". Ten columns of mkt_spaces that no page
@@ -82,10 +85,14 @@ SELECT pg_temp.swap_check('public.mkt_subtask_tell(uuid,text,text,text)',
 SELECT pg_temp.swap_check('public.mkt_subtask_nudge(uuid)',
   $old$jsonb_build_object('type', 'nudge', 'track', v_t.code)$old$,
   $new$jsonb_build_object('type', 'nudge', 'track', v_t.code, 'by', v_me, 'who', public.mkt_actor())$new$);
+-- A new task's first person: it is their turn — on the task, or on the run of it that opens today; the series itself waits for nobody.
+SELECT pg_temp.swap_check('public.mkt_task_create(uuid,text,text,text,text,jsonb,jsonb,uuid,jsonb,jsonb)',
+  $old$PERFORM public.mkt_notify(o.who, v_id,$old$,
+  $new$PERFORM public.mkt_notify(o.who, CASE WHEN o.n = 1 AND public.mkt_waits_for(o.who, v_open::text) = 'todo' THEN v_open ELSE v_id END,$new$);
 SELECT pg_temp.swap_check('public.mkt_task_create(uuid,text,text,text,text,jsonb,jsonb,uuid,jsonb,jsonb)',
   $old$' · starts once the PIC approves the minutes' ELSE '' END, 'task')$old$,
   $new$' · starts once the PIC approves the minutes' ELSE '' END,
-            CASE WHEN o.n = 1 AND NOT v_wait THEN 'open' ELSE 'task' END)$new$);
+            CASE WHEN o.n = 1 AND public.mkt_waits_for(o.who, v_open::text) = 'todo' THEN 'open' ELSE 'task' END)$new$);
 
 -- What of a task (its database id) or a sub-task (its own ID) waits for somebody now: where it stands, NULL when nothing does.
 CREATE OR REPLACE FUNCTION public.mkt_waits_for(p_staff uuid, p_ref text)
@@ -171,6 +178,7 @@ BEGIN
   END IF;
 END
 $do$;
+CREATE UNIQUE INDEX IF NOT EXISTS mkt_chat_once ON public.mkt_chat (sender, (data ->> 'once')) WHERE data ? 'once';
 CREATE OR REPLACE FUNCTION public.mkt_chat_send(p_with text, p_body text, p_project uuid DEFAULT NULL, p_more jsonb DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -181,6 +189,8 @@ DECLARE
   v_key   text;
   v_body  text;
   v_names uuid[] := '{}';
+  v_once  text := CASE WHEN p_more ->> 'once' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN p_more ->> 'once' END;
+  v_new   boolean;
   v_id    bigint;
   v_out   jsonb;
 BEGIN
@@ -209,11 +219,21 @@ BEGIN
     v_names := ARRAY(SELECT r.staff_id FROM public.mkt_roster() r
                       WHERE r.staff_id <> v_me AND r.staff_id::text IN (SELECT jsonb_array_elements_text(p_more -> 'names')) ORDER BY r.first_name, r.staff_id);
   END IF;
-  INSERT INTO public.mkt_chat (thread, sender, body, project, data)
-  VALUES (v_key, v_me, v_body, p_project, CASE WHEN v_names <> '{}' THEN jsonb_build_object('names', to_jsonb(v_names)) END) RETURNING id INTO v_id;
+  -- There already: its answer was lost on the way. Two presses at once: the second waits for the first, and finds it.
+  IF v_once IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtext('mkt_chat:' || v_once));
+    SELECT c.id INTO v_id FROM public.mkt_chat c WHERE c.sender = v_me AND c.data ->> 'once' = v_once AND c.data ? 'once';
+  END IF;
+  v_new := v_id IS NULL;
+  IF v_new THEN
+    INSERT INTO public.mkt_chat (thread, sender, body, project, data)
+    VALUES (v_key, v_me, v_body, p_project,
+            nullif(jsonb_strip_nulls(jsonb_build_object('names', CASE WHEN v_names <> '{}' THEN to_jsonb(v_names) END, 'once', v_once)), '{}'::jsonb))
+    RETURNING id INTO v_id;
+  END IF;
   INSERT INTO public.mkt_chat_reads (staff, thread, last) VALUES (v_me, v_key, v_id)
   ON CONFLICT (staff, thread) DO UPDATE SET last = greatest(public.mkt_chat_reads.last, excluded.last);
-  IF v_key = 'lobby' THEN
+  IF v_new AND v_key = 'lobby' THEN
     -- Whoever speaks has read what stands there, and the bell with it.
     UPDATE public.app_notifications n SET read_at = now()
      WHERE n.user_id = auth.uid() AND n.kind = 'marketing' AND n.read_at IS NULL AND n.data ->> 'type' = 'chat';
@@ -246,7 +266,8 @@ SELECT pg_temp.swap_check('public.mkt_chat_read(text,bigint)',
        AND CASE WHEN n.data ->> 'type' = 'chat' THEN (n.data ->> 'say')::bigint <= p_last ELSE false END;
   END IF;$new$);
 
--- Marketing's people are told that somebody wrote: the page that has that chat open reads it then, and asks no more by the clock. A
+-- Marketing's people are told that somebody wrote: the page that has that chat open reads it then, and asks no more by the clock. Whoever
+-- wrote is told too — they may have it open in another window —, of a direct message by the other one's name, as their page has it. A
 -- database without Realtime only warns, and a message never waits for it.
 CREATE OR REPLACE FUNCTION public.mkt_chat_ping()
 RETURNS trigger
@@ -257,9 +278,12 @@ DECLARE
   r record;
 BEGIN
   FOR r IN
-    SELECT DISTINCT t.user_id, CASE WHEN f.thread = 'lobby' THEN 'lobby' ELSE f.sender::text END AS whose
+    SELECT DISTINCT t.user_id,
+           CASE WHEN f.thread = 'lobby' THEN 'lobby'
+                WHEN t.staff_id::text = split_part(f.thread, ':', 2) THEN split_part(f.thread, ':', 3)
+                ELSE split_part(f.thread, ':', 2) END AS whose
       FROM fresh f
-      JOIN public.mkt_roster() t ON t.user_id IS NOT NULL AND t.staff_id <> f.sender
+      JOIN public.mkt_roster() t ON t.user_id IS NOT NULL
                                 AND (f.thread = 'lobby' OR t.staff_id::text IN (split_part(f.thread, ':', 2), split_part(f.thread, ':', 3)))
   LOOP
     BEGIN

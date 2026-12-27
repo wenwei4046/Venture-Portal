@@ -91,6 +91,7 @@ export default function MktShell({
   initialCollapsed,
   initialLook,
   phone = false,
+  wrote = false,
   children,
 }: {
   user: User
@@ -100,6 +101,8 @@ export default function MktShell({
   initialLook: Look
   /** On a phone: the Marketing app. */
   phone?: boolean
+  /** The server drew it with a write's answer. */
+  wrote?: boolean
   children: ReactNode
 }) {
   const pathname = usePathname() ?? ''
@@ -108,13 +111,14 @@ export default function MktShell({
   const shell = useMktShell(pathname)
   // What is new for the login is told on its own channel; viewing as somebody, it would be the login's, not theirs.
   useChannel(user.viewingAs ? null : user.id)
-  // The layout hands over a new account object when the server drew it again: after a write, unless the page only asked.
+  // The layout hands over a new account object when the server drew it again: with a write's answer — it says so itself, whatever else
+  // was on its way —, or because it was asked to, by whoever wrote or by the page alone.
   const drawn = useRef(user)
   useEffect(() => {
     if (drawn.current === user) return
     drawn.current = user
-    if (!wasAskedAgain(performance.now())) tell('wrote')
-  }, [user])
+    if (wrote || !wasAskedAgain(performance.now())) tell('wrote')
+  }, [user, wrote])
   const [folded, setFolded] = useState(initialCollapsed)
   const [kept, setLook] = useState(initialLook)
   const look = useMemo(() => (phone ? phoneLook(kept) : kept), [phone, kept])

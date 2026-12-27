@@ -165,6 +165,25 @@ await q('DELETE FROM public.app_notifications')
 const job = await create('CNY reels', [{ name: 'Script', who: S.mei, sla: 2, appr: [S.josiah], form: [{ label: 'Hook', type: 'Text' }] }, { name: 'Post', who: S.ali, sla: 1 }])
 check(await brief(U.mei), [['SIA', 'open', 'You\'re on quick task "CNY reels"', 'Stage 1 · Script']], 'a new task: whoever begins it hears from whoever made it')
 check([await calls(U.ali), (await peek(`SELECT data ->> 'type' AS type, data ->> 'who' AS who FROM public.app_notifications WHERE user_id = $1`, [U.ali]))[0]], [[], { type: 'task', who: null }], 'whose turn comes later: the bell alone')
+// A recurring one: the run that opens today is her turn; one that begins later waits for nobody, whatever its series says.
+{
+  const now = await peek1(`SELECT (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date::text`)
+  const repeats = async (title, start) => {
+    await as(U.josiah, MANAGER)
+    return one(`SELECT public.mkt_task_create($1, 'recurring', $2, 'social', 'A brief', $3::jsonb, $4::jsonb)`,
+      [CAR, title, JSON.stringify([{ name: 'Story', who: S.siti, sla: 1 }, { name: 'Post', who: S.ali, sla: 1 }]), JSON.stringify({ freq: 'daily', start, endMode: 'count', count: 3 })])
+  }
+  const bellOf = async (user, id_) => (await peek(`SELECT data ->> 'type' AS type, ref_id AS ref FROM public.app_notifications WHERE user_id = $1 AND title LIKE '%recurring%' ORDER BY created_at DESC, id LIMIT 1`, [user])).map(x => [x.type, x.ref === id_])[0]
+  const daily = await repeats('Daily story', now)
+  check([daily.open !== daily.id, await brief(U.siti)], [true, [['SIA', 'open', 'You\'re on recurring task "Daily story"', 'Stage 1 · Story']]], 'a recurring task that begins today: whoever begins it hears from whoever made it')
+  check([await bellOf(U.siti, daily.open), await bellOf(U.ali, daily.id)], [['open', true], ['task', true]], 'on the run that is open; the others of its series')
+  await asSystem()
+  await q(`DELETE FROM public.app_notifications WHERE title LIKE '%recurring%'`)
+  const later = await repeats('Story next week', await peek1('SELECT ($1::date + 7)::text', [now]))
+  check([await calls(U.siti), await bellOf(U.siti, later.id)], [[], ['task', true]], 'one that begins next week: the bell alone')
+  await asSystem()
+  await q(`DELETE FROM public.app_notifications WHERE title LIKE '%recurring%'`)
+}
 const step = (user, text, params, actions = STAFF) => as(user, actions).then(() => one(text, params))
 await step(U.mei, 'SELECT public.mkt_stage_accept($1)', [job.id])
 check([await calls(U.mei), (await peek('SELECT read_at IS NULL AS unread FROM public.app_notifications WHERE user_id = $1', [U.mei]))[0].unread], [[], true], 'accepted: nobody comes for it, though its line was never opened')
@@ -237,6 +256,22 @@ check((await one(`SELECT public.mkt_chat_send(p_with => 'lobby', p_body => 'As t
 for (const bad of ['x', { names: 'x' }, { names: [1, null] }, { names: {} }, []]) check((await chat(U.mei, 'rubbish', bad)).data, null, `what is no list of people names nobody: ${JSON.stringify(bad)}`)
 check((await lines(U.ali)).length, 2, 'and tells nobody')
 await no(U.mei, `SELECT public.mkt_chat_send('lobby', 'x', NULL, NULL)`, [], /not open to your account/, 'chatting: Marketing · Edit', VIEW)
+// Its answer lost on the way, it is sent again: the one that is there comes back, and nobody hears of it twice.
+{
+  const many = () => peek1('SELECT count(*)::int FROM public.mkt_chat')
+  const [was, told0] = [await many(), (await lines(U.ali)).length]
+  const once = randomUUID()
+  const sent = await chat(U.mei, '@Ali the poster', { names: [S.ali], once })
+  const again = await chat(U.mei, '@Ali the poster', { names: [S.ali], once })
+  check([again, await many() - was, (await lines(U.ali)).length - told0], [sent, 1, 1], 'sent twice under one id: one message, one line in the bell')
+  check([sent.data, (await asked('mkt_chat_thread', U.mei, ['lobby', null], VIEW)).messages.at(-1).data], [{ names: [S.ali], once }, { names: [S.ali], once }], 'its page knows it by that id')
+  check((await chat(U.mei, 'and other words by now', { once })).id, sent.id, 'whatever it says by now')
+  const his = await chat(U.siti, 'Mine', { once })
+  check([his.id !== sent.id, his.body, await many() - was], [true, 'Mine', 2], 'somebody else’s id is no concern of it')
+  check([(await chat(U.mei, 'plain again')).data, (await chat(U.mei, 'plain again', { once: 'x' })).data, await many() - was], [null, null, 4], 'without one, each is its own')
+  await asSystem()
+  await refuses(`INSERT INTO public.mkt_chat (thread, sender, body, data) VALUES ('lobby', $1, 'x', jsonb_build_object('once', $2::text))`, [S.mei, once], /mkt_chat_once/, 'the table itself holds it to one')
+}
 
 // ── Whoever has the chat open is told that somebody wrote ───────────────────────────────────────────────────────────
 // Realtime is a stand-in: what production's realtime.send() was asked, kept.
@@ -252,11 +287,17 @@ const told = async () => {
 {
   await chat(U.mei, 'Lunch at one?')
   const rows = await told()
-  const logins = (await peek('SELECT user_id FROM public.mkt_roster() WHERE user_id IS NOT NULL AND staff_id <> $1', [S.mei])).map(r => `bell:${r.user_id}`).sort()
-  check(rows.map(r => r.topic).sort(), logins, 'everybody of the team who has a login, on their own channel — never whoever wrote')
+  const logins = (await peek('SELECT user_id FROM public.mkt_roster() WHERE user_id IS NOT NULL')).map(r => `bell:${r.user_id}`).sort()
+  check([rows.map(r => r.topic).sort(), logins.includes(`bell:${U.mei}`)], [logins, true], 'everybody of the team who has a login, on their own channel — whoever wrote too: they may have it open in another window')
   check([...new Set(rows.map(r => [r.event, r.whose, r.private, JSON.stringify(r.more)].join('|')))], ['chat|lobby|true|{}'], 'that somebody wrote in the team’s chat, and not a word of it')
   await chat(U.mei, 'Between us', null, S.ali)
-  check((await told()).map(r => [r.topic, r.event, r.whose]), [[`bell:${U.ali}`, 'chat', S.mei]], 'a direct message: the other one alone, and whose it is')
+  check((await told()).map(r => [r.topic, r.event, r.whose]).sort(), [[`bell:${U.ali}`, 'chat', S.mei], [`bell:${U.mei}`, 'chat', S.ali]].sort(), 'a direct message: its two alone, each by the other one’s name')
+  await chat(U.ali, 'And back', null, S.mei)
+  check((await told()).map(r => [r.topic, r.event, r.whose]).sort(), [[`bell:${U.ali}`, 'chat', S.mei], [`bell:${U.mei}`, 'chat', S.ali]].sort(), 'whichever of them wrote')
+  await chat(U.mei, 'Sent once more', { once: id(77) })
+  await told()
+  await chat(U.mei, 'Sent once more', { once: id(77) })
+  check(await told(), [], 'one that was there already: nobody is told again')
   await as(U.ali, STAFF)
   await one('SELECT public.mkt_home_say($1::jsonb)', [JSON.stringify({ stick: 'wave', pet: 'dog' })])
   check((await told()).length, logins.length, 'a sticker is a message too')

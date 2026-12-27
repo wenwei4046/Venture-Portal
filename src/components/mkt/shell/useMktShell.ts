@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 import { mktNoticesFromRow, mktShellFromRow, type MktNotice, type MktShellData } from '@/lib/marketing/shell'
-import { MINUTE, tell, usePulse } from './pulse'
+import { BELL, MINUTE, tell, usePulse } from './pulse'
 
 /**
  * The sidebar's counts and subsidiaries (`mkt_shell()`), read on the person's own session from the browser: when the
@@ -24,7 +24,7 @@ export function useMktShell(pathname: string): MktShellData | null {
       // The sidebar keeps what it drew.
       return false
     }
-  }, { on: ['notice', 'wrote', 'read'], deaf: 2 * MINUTE })
+  }, { on: ['notice', 'wrote', 'read'], live: BELL, deaf: 2 * MINUTE })
   useEffect(() => { if (due()) now() }, [pathname, due, now])
   useEffect(() => {
     // A page that changed what the shell counts (an accepted quotation's notice, 2026-11-12) says so.
