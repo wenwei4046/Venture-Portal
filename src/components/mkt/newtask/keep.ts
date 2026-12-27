@@ -117,12 +117,16 @@ export function dropKept(k: Kept) {
     return true
   })
 }
+/** A task is made: what was read before it is not so any more — a line sold offers what is left of it. */
+export function forget() {
+  read = null
+  going = null
+}
 /** Made into its task, which took its draft with it. */
 export function madeKept(k: Kept) {
   window.clearTimeout(timer)
   if (typing === k) { typing = null; pointAt(k.who, null) }
-  read = null
-  going = null
+  forget()
 }
 /** Something typed that no draft holds yet. */
 export const unkept = (k: Kept) => !sameForm(k.form, k.saved) && typedIn(k.form)

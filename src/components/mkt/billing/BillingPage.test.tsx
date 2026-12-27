@@ -535,6 +535,18 @@ describe('two at once, and nobody', () => {
     await press(button('Submit bill'))
     expect([said(), screen.getByRole('contentinfo').textContent]).toEqual(['No answer came back. Please try again.', 'RM 12,700Submit bill'])
     actions.readMktBills.mockImplementation(reads)
+    // Pressed again meanwhile, it is not sent twice.
+    await press(button('Submit bill'))
+    expect([said(), screen.getByRole('contentinfo').textContent, actions.submitMktBills.mock.calls.length]).toEqual(['Carres: submitted RM 4,500Undo', 'RM 12,700Submitted', 1])
+  })
+
+  it('…read in a while by itself', async () => {
+    draw({ at: CARRES })
+    const real = actions.submitMktBills.getMockImplementation()!
+    actions.submitMktBills.mockImplementationOnce(async (...of: unknown[]) => { await real(...of); throw new Error('lost') })
+    actions.readMktBills.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'))
+    await press(button('Submit bill'))
+    expect(screen.getByRole('contentinfo').textContent).toBe('RM 12,700Submit bill')
     await wait(5100)
     expect([said(), screen.getByRole('contentinfo').textContent, actions.submitMktBills.mock.calls.length]).toEqual(['Carres: submitted RM 4,500Undo', 'RM 12,700Submitted', 1])
   })

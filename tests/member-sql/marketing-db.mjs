@@ -57,6 +57,7 @@ export const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marke
 /** Finance's side as production keeps it (2026-12-27), as far as Marketing's billing touches it: its chart, its invoices with their lines, a month
  * closed, a receipt; mint_invoice_no and address_compose are production's own bodies, a company's receivable account is its lookup. */
 const FINANCE = `
+  ALTER TABLE public.payment_vouchers ADD COLUMN invoice_id uuid, ADD COLUMN payment_date date, ADD COLUMN direction text;
   CREATE TYPE public.account_type AS ENUM ('asset', 'liability', 'equity', 'revenue', 'expense', 'fixed_asset', 'cost', 'other_income');
   CREATE TYPE public.billing_mode AS ENUM ('marketing_project', 'non_billable', 'hr_attribution');
   CREATE TYPE public.invoice_status AS ENUM ('draft', 'issued', 'paid', 'paid_via_netting', 'voided');
@@ -209,7 +210,7 @@ export async function marketingDb({ until = '99999999999999', skip = [], finance
     CREATE FUNCTION public.member_form_template_unused(p text) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
     CREATE FUNCTION public.payment_requests_waiting_count() RETURNS bigint LANGUAGE sql STABLE AS $$ SELECT 0::bigint $$;
     CREATE TYPE public.payment_voucher_status AS ENUM ('draft', 'pending_approval', 'approved', 'paid');
-    CREATE TABLE public.payment_vouchers (id uuid PRIMARY KEY, status public.payment_voucher_status NOT NULL, invoice_id uuid, payment_date date, direction text);
+    CREATE TABLE public.payment_vouchers (id uuid PRIMARY KEY, status public.payment_voucher_status NOT NULL);
     CREATE TABLE public.payment_attachments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), storage_path text NOT NULL);
     CREATE TABLE public.crm_contacts (id uuid PRIMARY KEY);
     CREATE TABLE public.member_requests (id uuid PRIMARY KEY, created_by uuid, status text, kind text);

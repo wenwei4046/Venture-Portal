@@ -242,7 +242,8 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
     push({
       ready: true, not: 'nothing was submitted',
       see: (lines, book) => lines.map(l => (ids.includes(l.id) ? submittedOn(l, month, book.today) : l)),
-      send: () => submitMktBills(month, seen),
+      // Pressed again before the first was answered: it is done already.
+      send: async book => (ids.every(id => billAt(book, id, month)) ? 'none' : submitMktBills(month, seen)),
       seen: book => { const bills = ids.flatMap(line => { const id = billAt(book, line, month); return id ? [{ id, line }] : [] }); return bills.length === ids.length ? { ...DONE, bills } : null },
       then: how => say(says, how.bills.length ? () => push({
         ready: true, not: 'nothing was taken back', see: (lines, book) => lines.map(l => (how.bills.some(b => b.line === l.id) ? takenBack(l, month, book) : l)),
