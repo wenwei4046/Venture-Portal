@@ -14,7 +14,7 @@ const T = (id: string, o: Partial<BuddyTask> = {}): BuddyTask => ({ id, title: `
 describe('what is stored', () => {
   it('a new account starts with the tiger, talking after everything, caring about every hour', () => {
     for (const raw of [null, undefined, 5, 'x', [], {}]) expect(BR.cleanSet(raw)).toEqual(D)
-    expect(D).toEqual({ on: true, who: ['tiger'], talk: 'all', care: 'hour', skip: [], names: {} })
+    expect(D).toEqual({ on: true, who: ['tiger'], talk: 'all', care: 'hour', skip: [], names: {}, lang: 'zh' })
   })
   it('what was chosen stays: up to three, each once, only ones that exist', () => {
     expect(BR.cleanSet({ who: ['pig', 'pig', 'shrek', 'dog', 'rat', 'ox'] }).who).toEqual(['pig', 'dog', 'rat'])
@@ -22,7 +22,8 @@ describe('what is stored', () => {
     expect(BR.cleanSet({ who: ['constructor'] }).who).toEqual(['tiger'])
     expect(BR.cleanSet({ who: 'dog' }).who).toEqual(['tiger'])
     const v = BR.cleanSet({ on: false, talk: 'big', care: 'half', skip: ['eyes', 'x', 'eyes'], names: { dog: '  Milo  ', cat: 'No', ox: '', pig: 7, tiger: 'A very long name indeed' }, more: 1 })
-    expect(v).toEqual({ on: false, who: ['tiger'], talk: 'big', care: 'half', skip: ['eyes'], names: { dog: 'Milo', tiger: 'A very long' } })
+    expect(v).toEqual({ on: false, who: ['tiger'], talk: 'big', care: 'half', skip: ['eyes'], names: { dog: 'Milo', tiger: 'A very long' }, lang: 'zh' })
+    expect([BR.cleanSet({ lang: 'en' }).lang, BR.cleanSet({ lang: 'ms' }).lang]).toEqual(['en', 'zh'])
     expect(BR.cleanSet(v)).toEqual(v)
   })
   it('a name is cut at twelve signs without breaking one in half', () => {

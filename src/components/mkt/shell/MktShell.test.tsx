@@ -41,9 +41,9 @@ vi.mock('@/components/me/MeDesktop', async () => {
 })
 // The buddies' host draws outside React; what it does is its own test's.
 const buddies = vi.hoisted(() => ({ settings: null as null | ((at: string) => void) }))
-vi.mock('../buddy/BuddyHost', () => ({ default: (p: { onSettings: (at: string) => void }) => { buddies.settings = p.onSettings; return <i data-testid="buddies" /> } }))
+vi.mock('../buddy/BuddyHost', () => ({ default: (p: { onSettings: (at: string) => void; page: { indoors: boolean; space: boolean } }) => { buddies.settings = p.onSettings; return <i data-testid="buddies" data-page={JSON.stringify(p.page)} /> } }))
 vi.mock('../buddy/store', () => ({ useBuddies: () => ({ set: { on: true, who: ['tiger', 'rabbit'] } }) }))
-vi.mock('../buddy/BuddySettings', () => ({ BuddyChoices: ({ at }: { at: string }) => <p>choices at {at}</p> }))
+vi.mock('../buddy/BuddyPage', () => ({ default: ({ at }: { at: string }) => <p>choices at {at}</p> }))
 vi.mock('@/components/layout/AccountMenu', () => ({
   ChangePasswordDialog: (p: { open: boolean }) => (p.open ? <div role="dialog" aria-label="Change password" /> : null),
   RequestEmailDialog: () => null, SignOutDialog: (p: { open: boolean }) => (p.open ? <div role="dialog" aria-label="Sign out?" /> : null),
@@ -338,6 +338,7 @@ describe('Settings', () => {
     nav.path = '/it-support'
     draw()
     const win = open()
+    fireEvent.click(win.getByRole('button', { name: 'Appearance' }))
     expect(win.getByText('Inter, medium')).toBeInTheDocument()
     fireEvent.click(within(win.getByRole('group', { name: 'Text size' })).getByRole('button', { name: 'XL' }))
     fireEvent.click(win.getByRole('button', { name: 'Plex' }))
@@ -348,10 +349,9 @@ describe('Settings', () => {
     expect(lookFromCookie(kept)).toEqual({ size: 'XL', font: 'IBM Plex', density: 'compact' })
   })
 
-  it('Working Buddy is its other tab, where the little ones and the account open it', () => {
+  it('Working Buddy is its first tab, where the little ones and the account open it too', () => {
     draw()
     const win = open()
-    fireEvent.click(win.getByRole('button', { name: 'Working Buddy' }))
     expect(win.getByText('choices at who')).toBeInTheDocument()
     fireEvent.click(win.getByRole('button', { name: 'Close' }))
     act(() => buddies.settings?.('tiger'))

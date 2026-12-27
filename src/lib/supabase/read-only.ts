@@ -114,6 +114,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_done_tasks', 'mkt_ideas_list', 'mkt_contents_list', 'mkt_task_contents',
   // Marketing's campaigns (mig 20261227050000): the list, one whole, what one is made with — STABLE.
   'mkt_campaign_list', 'mkt_campaign', 'mkt_campaign_kit',
+  // …and what else falls on a day of its Calendar (mig 20261227055000): minutes' dates, key dates, holidays — STABLE.
+  'mkt_calendar',
   // Marketing's comments (mig 20261227040000): a page's conversations, how many are open on each page — STABLE.
   'mkt_talk', 'mkt_talk_counts',
   // Marketing's Performance › Products (mig 20261227120000): what the showrooms' visit logs say was bought, never by whom — STABLE.
@@ -155,6 +157,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_buddy',
   // The lobby and a visit (mig 20261025038000): the roster's pets, a teammate's space — STABLE.
   'mkt_lobby', 'mkt_space_of',
+  // The buddies' Home (mig 20261227130000): one's own and each colleague's, as they stand — STABLE.
+  'mkt_homes',
   // The chat (mig 20261025039000): one's chats, a thread — STABLE.
   'mkt_chat_list', 'mkt_chat_thread',
   // Replace Person (mig 20261025036000): who stands where, one person's places — STABLE.

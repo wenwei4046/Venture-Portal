@@ -384,7 +384,7 @@ export async function deliverMktSubtask(project: string, subtask: string): Promi
 
 /** A sub-task passed to somebody else, or due another day (`was`: the day the screen showed) — whoever gave it, or a manager. */
 export async function changeMktSubtask(project: string, subtask: string, change: { staff: string } | { day: string; was: string | null }): Promise<Done<{ page: MktTaskPage | null }>> {
-  await requireAnyActionOn(['/marketing', '/marketing/projects', '/marketing/projects/[id]'], ['marketing', 'edit'], ['marketing', 'manage'])
+  await requireAnyActionOn(['/marketing', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That sub-task is not there.' }
   const staff = 'staff' in change ? change.staff : null
   const day = 'day' in change ? change.day : null
@@ -410,7 +410,7 @@ export async function reviewMktSubtask(project: string, subtask: string, approve
 
 /** A sub-task not approved yet, taken back by whoever gave it, or a manager: what stood in it goes back into its field. */
 export async function removeMktSubtask(project: string, subtask: string): Promise<Done<{ page: MktTaskPage | null }>> {
-  await requireAnyActionOn(['/marketing', '/marketing/projects', '/marketing/projects/[id]'], ['marketing', 'edit'], ['marketing', 'manage'])
+  await requireAnyActionOn(['/marketing', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That subtask is not there.' }
   const db = await client()
   const { error } = await db.rpc('mkt_subtask_remove', { p_subtask: subtask })
@@ -1147,8 +1147,8 @@ export async function detachMktTaskFile(project: string, file: string): Promise<
   return { ok: true, files: taskFilesFromRow(data) }
 }
 
-/** My Space's own side (⑦-1, migs 20261024007500 and 20261024007600): only the parts sent — the layout, the look, the
- * cover, the avatar, the status, the notes, the photo. The page keeps what it drew; the space as saved comes back. */
+/** What the phone app's Space tab saves of a person besides their home (⑦-1, migs 20261024007500 and 20261024007600): the
+ * status. The page keeps what it drew; the space as saved comes back. */
 export async function saveMktSpace(patch: SpacePatch): Promise<Done<{ space: Space }>> {
   await requireActionOn('/marketing', 'marketing', 'edit')
   const clean = spacePatchOf(patch ?? {})
@@ -1211,7 +1211,7 @@ export async function readMktChat(to: string, last: number): Promise<Done> {
  * a series with its runs — by a manager, or a quick or recurring task by whoever opened it (2026-12-20, mig 20261220180000;
  * the database says whose). The batch comes back for Undo. */
 export async function deleteMktProject(id: string): Promise<Done<{ batch: string; title: string }>> {
-  await requireAnyActionOn(['/marketing', '/marketing/projects', '/marketing/projects/[id]'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
+  await requireAnyActionOn(['/marketing', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(id)) return { ok: false, reason: 'That project is not there any more.' }
   const { data, error } = await (await client()).rpc('mkt_project_delete', { p_id: id })
   if (error) return { ok: false, reason: words(error, 'It could not be deleted. Please try again.') }
@@ -1222,7 +1222,7 @@ export async function deleteMktProject(id: string): Promise<Done<{ batch: string
 
 /** Undo: the batch a delete made, put back as it was (within the hour; the page offers it for 6 seconds). */
 export async function restoreMktProject(batch: string): Promise<Done> {
-  await requireAnyActionOn(['/marketing', '/marketing/projects'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
+  await requireAnyActionOn(['/marketing', '/marketing/projects', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(batch)) return { ok: false, reason: 'It can no longer be put back.' }
   const { error } = await (await client()).rpc('mkt_project_restore', { p_batch: batch })
   if (error) return { ok: false, reason: words(error, 'It could not be put back. Please try again.') }

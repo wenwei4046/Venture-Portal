@@ -126,7 +126,11 @@ const ANSWERS: Record<string, unknown> = {
     { id: 'x1', trackId: 'TSK-CAR-2611-001', title: 'Bunting', sub: 'Carres', closed: true, day: '2026-11-20', who: 'TAN MEI LING', mine: true },
     { id: 'x2', trackId: 'TSK-CAR-2611-002', title: 'Standee', sub: 'Carres', closed: true, day: '2026-11-21', who: 'ALI BIN ABU', mine: false },
   ],
-  mkt_minutes_list: { rows: [{ id: 'min-1', title: 'Kickoff', status: 'completed', project: PRODUCT, trackId: launch.trackId, projectTitle: launch.title, projectStatus: 'active', sub: 'acm', day: '2026-12-02', attendees: ['mei', 'ali'], who: ['mei', 'ali'], text: 'Go with blue' }], people: { mei: 'Mei', ali: 'Ali' }, subs: [{ id: 'acm', name: 'Acme' }] },
+  mkt_calendar: {
+    minutes: [{ id: 'min-1', dates: [{ name: 'Next meeting', day: '2026-12-29' }], people: ['mei'] }],
+    holidays: [{ day: '2026-12-25', name: 'Christmas Day' }], keyDates: [{ id: 'k1', sub: 'acm', day: '2025-12-30', name: 'Acme’s birthday', yearly: true }],
+  },
+  mkt_minutes_list: { rows: [{ id: 'min-1', code: 'MIN-2612-001', title: 'Kickoff', status: 'completed', project: PRODUCT, trackId: launch.trackId, projectTitle: launch.title, projectStatus: 'active', sub: 'acm', day: '2026-12-02', attendees: ['mei', 'ali'], who: ['mei', 'ali'], text: 'Go with blue' }], people: { mei: 'Mei', ali: 'Ali' }, subs: [{ id: 'acm', name: 'Acme' }] },
   mkt_ideas_list: { ideas: [{ id: 'i1', title: 'Sofa in the rain', note: 'For Carres', link: 'https://www.tiktok.com/@x/video/1', sub: 'car', by: 'Ali', day: '2026-12-11' }], subs: [{ id: 'car', name: 'Carres' }] },
   mkt_contents_list: { contents: [{ id: 'c1', kind: 'video', no: 7, title: 'Raya film', sub: 'car', campaign: 'Raya', owner: 'ali', ownerName: 'Ali', brief: 'Family comes home', script: 'SCENE 1', stage: 'Ready to Launch', status: 'Winning', day: '2026-12-18', made: '2026-12-01', tasks: [{ id: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', status: 'active', cur: 1, stages: 2, stage: 'Final art' }] }], subs: [{ id: 'car', name: 'Carres' }] },
   mkt_lib_tree: {
@@ -157,7 +161,8 @@ const ANSWERS: Record<string, unknown> = {
   mkt_minutes_templates: { folders: [], templates: [{ id: 'mt', name: 'Kickoff', version: 1, changed: false, fields: kickoff.template.fields, rules: kickoff.template.rules, published: { name: 'Kickoff', fields: kickoff.template.fields, rules: kickoff.template.rules }, usedBy: ['Launch pack'], open: 0 }] },
   mkt_option_lists: { Locations: ['Showroom', 'LRT'] },
   mkt_notices: [{ id: 'n1', title: 'Ali submitted Final art v2 for your approval', body: 'Raya visual', at: '2026-12-21T02:00:00Z', read: false }, { id: 'n2', title: 'Old', at: '2026-12-01T02:00:00Z', read: true }],
-  mkt_space: { notes: 'Call Kelvin', status: 'On leave Monday' },
+  mkt_space: { status: 'On leave Monday' },
+  mkt_homes: { me: { staff: 'mei', first: 'Mei', room: null, cups: { ontime: 4, first: 1 }, likes: 2 }, models: [], people: [] },
   mkt_pet: { trophies: [{ track: 'TSK-CAR-2611-001', title: 'Bunting', at: '2026-11-20' }], trophyCount: 1 },
   mkt_new_drafts: [{ id: 'dr', title: 'New standee', sub: 'car', updatedAt: '2026-12-24T09:00:00Z' }],
   mkt_replace_people: [{ id: 'ali', full: 'ALI BIN ABU', first: 'Ali', places: 1 }, { id: 'gone', full: 'SITI', first: 'Siti', places: 1 }],
@@ -272,9 +277,29 @@ describe('tasks and dates', () => {
     const all = await ask('marketing_calendar')
     expect(all.rows).toMatchObject([
       { day: '2026-12-07', kind: 'Report day', status: 'Published' }, { day: '2026-12-10', what: 'Stage 1 · Draft', status: 'Completed' }, { day: '2026-12-21', what: 'Report #2 · 7 – 20 Dec', status: 'Overdue' },
-      { day: '2026-12-22', what: 'Stage 2 · Final art', status: 'Overdue', who: 'ALI BIN ABU' }, { day: '2026-12-26', kind: 'Post day', status: 'In production' }, { day: '2026-12-31', status: 'Due' }])
-    expect(all).toMatchObject({ counts: { dates: 6, done: 2, overdue: 2 }, public_holidays: [{ name: 'Christmas Day' }] })
-    expect((await ask('marketing_calendar', { kind: 'posts', open_only: true })).rows).toMatchObject([{ task: 'Raya visual', what: 'Post day · In production' }])
+      { day: '2026-12-22', what: 'Stage 2 · Final art', status: 'Overdue', who: 'ALI BIN ABU' }, { day: '2026-12-26', kind: 'Post day', status: 'In production' },
+      { day: '2026-12-28', task: 'Thumbnail', what: 'Sub-task of Image post 1/2', kind: 'Sub-task', who: 'TAN MEI LING', status: 'Waiting for approval', track_id: 'MKT-ACME-2612-001-D01-S1', subsidiary: 'Acme' },
+      { day: '2026-12-29', task: 'Kickoff', what: 'Next meeting', kind: 'Meeting minutes', who: 'TAN MEI LING', track_id: 'MIN-2612-001', subsidiary: 'Acme' }, { day: '2026-12-31', status: 'Due' }])
+    expect(all).toMatchObject({
+      counts: { dates: 8, done: 2, overdue: 2 }, public_holidays: [{ day: '2026-12-25', name: 'Christmas Day' }], key_dates: [{ day: '2026-12-30', name: 'Acme’s birthday', subsidiary: 'Acme' }],
+      campaigns: [{ id: 'CMP-ACME-2612-001', campaign: '12.12 Sale', from: '2026-12-10', until: '2026-12-13' }, { id: 'CMP-CAR-2612-001', subsidiary: 'Carres' }], open_in_portal: expect.stringContaining('view=days'),
+    })
+    // Another company's key date and campaign are not this one's.
+    expect(await ask('marketing_calendar', { subsidiary: 'Carres' })).toMatchObject({ campaigns: [{ id: 'CMP-CAR-2612-001' }], public_holidays: [{ name: 'Christmas Day' }] })
+    expect(await ask('marketing_calendar', { subsidiary: 'Carres' })).not.toHaveProperty('key_dates')
+    // A recurring task from New Task: its next run, on the day it is due.
+    const usual = ANSWERS.mkt_board as { projects: object[]; stages: object[] }
+    ANSWERS.mkt_board = {
+      ...usual, stages: [...usual.stages, stage(SERIES, 0, { name: 'Count' })],
+      projects: [...usual.projects, { ...task, id: SERIES, trackId: 'RCR-CAR-2612-003', kind: 'recurring', title: 'Stock photos', recur: { status: 'active', runs: ['2026-12-29', '2027-01-05'], rule: { freq: 'weekly', days: [4], every: 1, start: '2026-12-25', endMode: 'never', first: '2026-12-31', lead: 2 } } }],
+    }
+    const runs = await ask('marketing_calendar', { search: 'stock photos' })
+    ANSWERS.mkt_board = usual
+    expect(runs.rows).toMatchObject([{ day: '2026-12-31', task: 'Stock photos', what: 'Run 1 · Count · opens 29 Dec', kind: 'Recurring task · next run', status: 'Scheduled' }])
+    const posts = await ask('marketing_calendar', { kind: 'posts', open_only: true })
+    expect(posts.rows).toMatchObject([{ task: 'Raya visual', what: 'Post day · In production' }])
+    expect(posts).not.toHaveProperty('campaigns')
+    expect((await ask('marketing_calendar', { person: 'me', open_only: true })).rows).toMatchObject([{ task: 'Raya visual', kind: 'Report day' }, { task: 'Thumbnail' }, { task: 'Kickoff' }])
     expect(await ask('marketing_month')).toMatchObject({ needs_attention: [{ track_id: 'TSK-CAR-2612-009', late: true }], workload: { people_with_work: 1, by_person: [{ person: 'ALI BIN ABU', days: 6 }] } })
   })
 
@@ -462,9 +487,14 @@ describe('what is kept', () => {
       month: '2026-12', counts: { Assigned: 0, Pending: 0, 'On the way': 0, Approval: 1, Waiting: 1, Following: 0, Done: 0 },
       lanes: { Approval: [{ track_id: 'TSK-CAR-2612-009', stage: 'Final art', due: '2026-12-22', days_late: 3, from: 'Ali', next_step: 'Review' }], Waiting: [{ track_id: 'MKT-ACME-2612-001-D01-S1', subtask_of: 'Image post 1/2', with: 'Ali' }] },
       this_week: { from: '2026-12-21', to: '2026-12-27', to_do: [{ track_id: 'TSK-CAR-2612-009', state: 'Needs your approval', late: true }], done: [] },
-      unread_notices: [{ notice: 'Ali submitted Final art v2 for your approval' }], finished_this_quarter: 1, my_notes: 'Call Kelvin', my_drafts: [{ title: 'New standee', for: 'Carres' }],
+      unread_notices: [{ notice: 'Ali submitted Final art v2 for your approval' }], finished_this_quarter: 1, my_status: 'On leave Monday', my_drafts: [{ title: 'New standee', for: 'Carres' }],
     })
     expect(Object.keys(space.lanes as object)).toEqual(['Approval', 'Waiting'])
+    // The shelf of its Home: each trophy, how it is won, how far this quarter.
+    expect(space.my_trophies).toHaveLength(6)
+    expect((space.my_trophies as object[]).slice(0, 2)).toEqual([
+      { trophy: 'On time', for: 'Stages finished by the due day', count: 4, won: true }, { trophy: 'First try', for: 'Approved with no changes', count: 1, won: false },
+    ])
     // Another month: what is due in it, no week.
     const next = await ask('my_marketing_space', { month: '2027-01' })
     expect(next).toMatchObject({ month: '2027-01', counts: { Approval: 0, Waiting: 0 }, open_in_portal: 'https://portal.test/marketing?month=2027-01' })

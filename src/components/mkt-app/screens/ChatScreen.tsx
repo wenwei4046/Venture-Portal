@@ -7,7 +7,7 @@ import {
 } from '@/lib/marketing/chat'
 import { groupTone, toneBg } from '@/lib/marketing/groups'
 import { initialOf } from '@/lib/marketing/shell'
-import { readChatListNow, readChatThread } from '@/components/mkt/myspace/chat-read'
+import { readChatListNow, readChatThread } from '@/lib/marketing/chat-read'
 import { BackStep, Seg } from '../kit'
 import { Shell } from './TaskScreen'
 import s from '../mkt-app.module.css'

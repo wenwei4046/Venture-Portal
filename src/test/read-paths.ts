@@ -637,6 +637,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_buddy', 'mkt_buddy_save',
   // The lobby and a visit (mig 20261025038000): the roster's pets, and a teammate's space — both read by View.
   'mkt_lobby', 'mkt_space_of',
+  // The buddies' Home (mig 20261227130000): everybody's homes read by View; one's own room saved piece by piece, a 3D model of
+  // one's own kept and deleted, a sticker, a photo or a snack given said in the team chat, a colleague's home liked — by Edit.
+  'mkt_homes', 'mkt_home_save', 'mkt_home_model_add', 'mkt_home_model_drop', 'mkt_home_say', 'mkt_home_like',
   // The chat (mig 20261025039000): one's chats and a thread read by View (a direct message only by its two people); a
   // message sent and a thread marked read by Edit — the roster's, with a login.
   'mkt_chat_list', 'mkt_chat_thread', 'mkt_chat_send', 'mkt_chat_read',
@@ -672,6 +675,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Marketing's campaigns (mig 20261227050000): the list, one whole, and what one is made with — Marketing · View; made by
   // Marketing · Create, changed by Edit, linked by either; deleted and put back by whoever made it or Marketing · Manage.
   'mkt_campaign_list', 'mkt_campaign', 'mkt_campaign_kit', 'mkt_campaign_save', 'mkt_campaign_link', 'mkt_campaign_delete', 'mkt_campaign_restore',
+  // What else falls on a day of Marketing's Calendar (mig 20261227055000): the dates minutes set, key dates, holidays — read by
+  // Marketing · View.
+  'mkt_calendar',
   // Marketing's comments (mig 20261227040000): whoever may open a page reads and writes there — Marketing · View; one's own
   // words are taken back by whoever wrote them alone.
   'mkt_talk', 'mkt_talk_counts', 'mkt_talk_say', 'mkt_talk_done', 'mkt_talk_cut', 'mkt_talk_read',

@@ -110,7 +110,8 @@ export function usePeek(busy: () => boolean): Peek {
     const key = row.dataset.row ?? null
     const at: [number, number] = [e.clientX, e.clientY]
     if (s.key === key) {
-      s.at = at
+      // The same task may stand in two places: it is told beside the one pointed at.
+      Object.assign(s, { row, at })
       if (drawn.current === key) place()
       return
     }

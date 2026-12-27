@@ -10,7 +10,7 @@ const { db, q, one, peek1, as, asSystem, check, refuses } = m
 
 // ── A stage passed on starts from production's bodies (md5(prosrc) without \r, read 2026-12-27), and may run twice ───
 {
-  const was = await marketingDb({ until: '20261227120000' })
+  const was = await marketingDb({ until: '20261227149999' })
   const body = fn => was.peek1(`SELECT md5(replace(prosrc, chr(13), '')) FROM pg_proc WHERE oid = $1::regprocedure`, [`public.${fn}`])
   const PRODUCTION = {
     'mkt_tracking(date,date,text,jsonb)': 'bf0920286476737a93c43dc434c38698', 'mkt_stage_reassign(uuid,integer,uuid,text)': 'c536008f769abacafa3d6b72888ec92c',

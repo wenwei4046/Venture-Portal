@@ -36,6 +36,7 @@ export const EVENTS = [
   'bday',
   'bdlate',
   'noted',
+  'mail',
   'eat',
   'love',
   'envy',
@@ -80,8 +81,10 @@ export interface BuddySet {
   /** What it does not remind of. */
   skip: Care[]
   names: Partial<Record<BuddyKind, string>>
+  /** What they speak: 中文, as from the first day, or English (27 Dec 2026). */
+  lang: 'zh' | 'en'
 }
-export const DEFAULT_SET: BuddySet = { on: true, who: ['tiger'], talk: 'all', care: 'hour', skip: [], names: {} }
+export const DEFAULT_SET: BuddySet = { on: true, who: ['tiger'], talk: 'all', care: 'hour', skip: [], names: {}, lang: 'zh' }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const some = <T extends string>(l: unknown, of: readonly T[]): T[] | null =>
@@ -98,6 +101,7 @@ export function cleanSet(raw: unknown): BuddySet {
     care: o.care === 'half' || o.care === 'off' ? o.care : 'hour',
     skip: some(o.skip, CARES) ?? [],
     names: Object.fromEntries(KINDS.map(k => [k, Object.hasOwn(names, k) ? nameOf(names[k]) : ''] as const).filter(([, n]) => n)),
+    lang: o.lang === 'en' ? 'en' : 'zh',
   }
 }
 
@@ -341,7 +345,6 @@ const FOOD_OF: Record<BuddyTask['kind'], FoodKind[]> = {
   meet: [],
 }
 export const FOODS: readonly FoodKind[] = ['toast', 'popcorn', 'icecream', 'boba', 'cake', 'durian']
-export const FOOD_EMOJI: Record<FoodKind, string> = { toast: '🍞', popcorn: '🍿', icecream: '🍦', boba: '🧋', cake: '🍰', durian: '🥭' }
 /** Everyone eats everything; two of them love each. */
 export const LOVES: Record<BuddyKind, FoodKind> = {
   rat: 'toast',

@@ -11,11 +11,14 @@ const db = vi.hoisted(() => ({ rpc: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => db }))
 const flash = vi.hoisted(() => vi.fn())
 vi.mock('@/components/hrv/toast', () => ({ flash }))
-const eng = vi.hoisted(() => ({ host: null as unknown, api: { start: vi.fn(async () => undefined), look: vi.fn(), saw: vi.fn(), serve: vi.fn(), toggle: vi.fn(), call: vi.fn(), destroy: vi.fn(), failed: vi.fn(() => false) } }))
+const router = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
+const eng = vi.hoisted(() => ({ host: null as unknown, api: { start: vi.fn(async () => undefined), standing: vi.fn(() => null), hush: vi.fn(), look: vi.fn(), saw: vi.fn(), serve: vi.fn(), mail: vi.fn(), toggle: vi.fn(), call: vi.fn(), destroy: vi.fn(), failed: vi.fn(() => false) } }))
 vi.mock('@/lib/marketing/buddy/engine', () => ({ createBuddy: (h: unknown) => { eng.host = h; return eng.api } }))
 
 import BuddyHost, { mine } from './BuddyHost'
 import { buddyFromRow } from '@/lib/marketing/buddy/data'
+import { forgetTalks, hostTalk } from '../talk/store'
 import { openBuddySettings, resetBuddies } from './store'
 
 const stage = (p: string, o: Record<string, unknown> = {}) => ({ p, i: 0, title: p, stage: 'Editing', due: '2026-12-23', days: 1, doneAt: null, mine: true, ...o })
@@ -26,6 +29,7 @@ const started = () => waitFor(() => expect(eng.api.start).toHaveBeenCalledWith('
 beforeEach(() => {
   vi.clearAllMocks()
   resetBuddies()
+  forgetTalks()
   db.rpc.mockResolvedValue({ data: row(), error: null })
   actions.saveMktBuddy.mockImplementation(async (p: { set?: unknown }) => ({ ok: true, buddy: { set: p.set, fed: [] } }))
 })
@@ -96,6 +100,66 @@ describe('on the page', () => {
   })
 })
 
+describe('in their house', () => {
+  const page = (indoors: boolean) => ({ indoors, space: true })
+  it('opened there, nothing of the corner is fetched; out of it they come, and go in again', async () => {
+    const { rerender } = render(<BuddyHost viewer="v1" beat={1} page={page(true)} />)
+    await waitFor(() => expect(db.rpc).toHaveBeenCalled())
+    expect(eng.api.start).not.toHaveBeenCalled()
+    rerender(<BuddyHost viewer="v1" beat={2} page={page(false)} />)
+    await started()
+    expect(host().look().buddy.on).toBe(true)
+    eng.api.look.mockClear()
+    rerender(<BuddyHost viewer="v1" beat={3} page={page(true)} />)
+    expect([host().look().buddy.on, eng.api.look.mock.calls.length]).toEqual([false, 1])
+    expect(actions.saveMktBuddy).not.toHaveBeenCalled()
+  })
+})
+
+describe('the newest comment nobody has read (notes 04 and 07)', () => {
+  const page = { indoors: false, space: false }
+  const THREAD = '00000000-0000-4000-8000-0000000000a1'
+  const comments = (news: unknown) => db.rpc.mockImplementation(async (name: string) => ({ data: name === 'mkt_talk_counts' ? { rows: [], unread: news ? 1 : 0, news } : row(), error: null }))
+  const NEWS = { thread: THREAD, say: 'say-1', kind: 'task', code: 'TSK-CAR-2612-014', page: 'CNY reels', name: 'Draft video', who: 'Mei', words: 'The logo comes in late.', at: '2026-12-24T07:40:00Z' }
+  const asked = () => db.rpc.mock.calls.filter(c => c[0] === 'mkt_talk_counts').length
+  it('is theirs to bring, and leads to its conversation: its page, or right here when that is open', async () => {
+    comments(NEWS)
+    render(<BuddyHost viewer="v1" beat={1} page={page} />)
+    await started()
+    await waitFor(() => expect(host().mail?.()).toBe('say-1'))
+    host().openMail?.()
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(`/marketing/projects/TSK-CAR-2612-014#talk-${THREAD}`)
+    // Opened is read, there: bringing it marks nothing, or the database would never hear that it was.
+    expect(host().mail?.()).toBe('say-1')
+    const opened = vi.fn(() => true)
+    const away = hostTalk(opened)
+    host().openMail?.()
+    expect([opened.mock.calls, router.push.mock.calls.length]).toEqual([[['TSK-CAR-2612-014', THREAD]], 1])
+    away()
+  })
+  it('told when another one comes and when the last one was read; asked with a page, not with every one of them', async () => {
+    comments(NEWS)
+    const { rerender } = render(<BuddyHost viewer="v1" beat={1} page={page} />)
+    await started()
+    await waitFor(() => expect(host().mail?.()).toBe('say-1'))
+    rerender(<BuddyHost viewer="v1" beat={2} page={page} />)
+    expect(asked()).toBe(1)
+    eng.api.mail.mockClear()
+    comments(null)
+    forgetTalks()
+    rerender(<BuddyHost viewer="v1" beat={3} page={page} />)
+    await waitFor(() => expect(asked()).toBe(2))
+    await waitFor(() => expect(host().mail?.()).toBe(''))
+    expect(eng.api.mail).toHaveBeenCalled()
+  })
+  it('none on the phone app, which has no comments of its own yet: nothing is asked', async () => {
+    comments(NEWS)
+    render(<BuddyHost viewer="v1" beat={1} />)
+    await started()
+    expect([host().mail?.(), asked()]).toEqual(['', 0])
+  })
+})
+
 describe('the settings', () => {
   const open = async () => {
     render(<BuddyHost viewer="v1" beat={1} />)
@@ -105,39 +169,46 @@ describe('the settings', () => {
   }
   it('twelve to choose from, three at a time; chosen is called over and kept once it settles', async () => {
     const d = await open()
-    const who = within(d.getByRole('group', { name: 'Who' }))
+    const who = within(d.getByRole('group', { name: 'Choose up to three' }))
     expect(who.getAllByRole('button')).toHaveLength(12)
     fireEvent.click(who.getByRole('button', { name: /Cheddar/ }))
     fireEvent.click(who.getByRole('button', { name: /Boba/ }))
     expect(eng.api.call.mock.calls.map(c => (c as unknown[])[0])).toEqual(['rat', 'ox'])
     fireEvent.click(who.getByRole('button', { name: /Mochi/ }))
-    expect(flash).toHaveBeenCalledWith('Three at a time. Tap one of them to send it home first.', 3200)
+    expect(d.getByText('Three at a time. Click one of them to send it home first')).toBeInTheDocument()
     await waitFor(() => expect(actions.saveMktBuddy).toHaveBeenCalledTimes(1), { timeout: 2000 })
     expect(actions.saveMktBuddy.mock.calls[0][0]).toMatchObject({ set: { on: true, who: ['tiger', 'rat', 'ox'] }, bday: '' })
   })
   it('a name kept, its own name typed again is none; when it talks, what it reminds of, the birthday', async () => {
     const d = await open()
-    const name = () => d.getByLabelText('Name') as HTMLInputElement
-    expect(name().placeholder).toBe('大猫 Big Cat')
+    const name = () => d.getByLabelText('Name of Big Cat') as HTMLInputElement
+    expect(name().placeholder).toBe('大猫')
     fireEvent.change(name(), { target: { value: ' Simba ' } })
     fireEvent.blur(name())
     expect(host().look().buddy.names).toEqual({ tiger: 'Simba' })
     fireEvent.change(name(), { target: { value: 'Big Cat' } })
     fireEvent.blur(name())
     expect(host().look().buddy.names).toEqual({})
-    fireEvent.change(d.getByLabelText('Talks'), { target: { value: 'big' } })
-    fireEvent.click(d.getByRole('button', { name: 'Drink water' }))
+    fireEvent.click(d.getByRole('button', { name: 'English' }))
+    expect([host().look().buddy.lang, name().placeholder]).toEqual(['en', 'Big Cat'])
+    fireEvent.click(d.getByRole('button', { name: 'Big moments' }))
+    fireEvent.click(d.getByRole('button', { name: /Reminders/ }))
+    fireEvent.click(d.getByRole('button', { name: 'Water' }))
     expect(host().look().buddy).toMatchObject({ talk: 'big', skip: ['water'] })
-    fireEvent.change(d.getByLabelText('Looks after you'), { target: { value: 'off' } })
-    expect(d.queryByRole('button', { name: 'Drink water' })).toBeNull()
-    fireEvent.change(d.getByLabelText('Birthday, day'), { target: { value: '31' } })
-    fireEvent.change(d.getByLabelText('Birthday, month'), { target: { value: '2' } })
-    await waitFor(() => expect(actions.saveMktBuddy.mock.lastCall?.[0]).toMatchObject({ bday: '02-29' }), { timeout: 2000 })
+    expect(d.getByRole('button', { name: /Reminders/ })).toHaveTextContent('8 of 9')
+    fireEvent.click(d.getByRole('button', { name: 'Off' }))
+    expect(d.queryByRole('button', { name: /Reminders/ })).toBeNull()
+    fireEvent.click(d.getByRole('button', { name: /Birthday/ }))
+    fireEvent.click(d.getByRole('button', { name: 'Feb' }))
+    expect(within(d.getByRole('group', { name: 'Day' })).getAllByRole('button')).toHaveLength(29)
+    fireEvent.click(d.getByRole('button', { name: '29' }))
+    expect(d.getByRole('button', { name: /Birthday/ })).toHaveTextContent('29 Feb')
+    await waitFor(() => expect(actions.saveMktBuddy.mock.lastCall?.[0]).toMatchObject({ bday: '02-29', set: { lang: 'en' } }), { timeout: 2000 })
   })
   it('a refused save is said and put back; × closes', async () => {
     actions.saveMktBuddy.mockResolvedValue({ ok: false, reason: 'Not open to your account.' })
     const d = await open()
-    fireEvent.click(d.getByRole('switch'))
+    fireEvent.click(d.getByRole('switch', { name: 'Show my buddies' }))
     expect(host().look().buddy.on).toBe(false)
     await waitFor(() => expect(flash).toHaveBeenCalledWith('Not open to your account.'), { timeout: 2000 })
     expect(host().look().buddy.on).toBe(true)
