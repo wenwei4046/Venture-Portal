@@ -134,7 +134,7 @@ const press = async (el: Element) => { await act(async () => { fireEvent.pointer
 const wait = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms) }) }
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`)
 const card = (name: string) => screen.queryByRole('region', { name })
-const group = (name: string) => { const c = card(name); return c && [c.querySelector('small')?.textContent, [...c.querySelectorAll('[data-row]')].map(x => x.textContent)] }
+const group = (name: string): [string, (string | null)[]] | null => { const c = card(name); return c && [c.querySelector('small')?.textContent ?? '', [...c.querySelectorAll('[data-row]')].map(x => x.textContent)] }
 const button = (name: string | RegExp) => screen.getAllByRole('button', { name })[0]
 const said = () => [...document.querySelectorAll('[data-mv] [role=status]')].at(-1)?.textContent ?? ''
 const undo = () => press(screen.getByRole('button', { name: 'Undo' }))
