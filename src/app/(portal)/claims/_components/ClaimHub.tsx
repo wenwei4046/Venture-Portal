@@ -227,7 +227,7 @@ export default function ClaimHub({
     })
   }
   const toggleAll = (list: PaymentRequest[]) => {
-    if (ticked.length > 0 && (ticked.length === list.length || ticked.length >= AT_ONCE)) return setSelected(new Map())
+    if (ticked.length >= AT_ONCE || (list.length > 0 && list.every(isTicked))) return setSelected(new Map())
     if (list.length > AT_ONCE) flash(MOST)
     setSelected(new Map(list.slice(0, AT_ONCE).map((r) => [r.id, r.updatedAt])))
   }
