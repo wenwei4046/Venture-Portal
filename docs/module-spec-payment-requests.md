@@ -395,12 +395,15 @@ of course 它会显示曾经被 edit 过了". The rules: `.claude/rules/marketin
 `.claude/rules/finance/finance-view.md` › A REQUEST EDITED BEFORE ITS VOUCHER.
 
 - **States**: `pending_approval` → edit → `pending_approval`; `with_finance` → edit → `pending_approval` where somebody is asked
-  for a yes, else `with_finance`. `in_pv`, `paid`, `cancelled`: no edit. `rejected`: fixed and sent again, as before.
-- **Versions**: `payment_request_save` (an edit), `_approve`, `_send_back` and `payment_requests_attach_pv` compare
+  for a yes, else `with_finance`. `in_pv`, `paid`, `cancelled`: no edit. `rejected`: fixed and sent again, as before — and what
+  was changed in between is one edit, against what was sent back.
+- **Versions**: `payment_request_save` (an edit), `_approve`, `_send_back`, `_reject` and `payment_requests_attach_pv` compare
   `updated_at` with what was read (`seen` / `p_seen`) under the row's lock, and answer `PT409` by name. No version said: an
   edited one is refused.
+- **A voucher pays what its requests say now**, their sum to their payee — or another, which Finance said yes to beside it
+  (`p_instead`, that very sum and payee).
 - **Who reads the account whole**: its sender, the Bank tick, and since this day whoever approves for the department — of what
-  came to them for a yes.
+  came to them for a yes, where somebody typed it. A salary account (HR's) is its last four for them.
 - Validator `validate-payment-requests-edited.mjs`.
 
 Later PRs are detailed here when they start.
@@ -413,6 +416,10 @@ Later PRs are detailed here when they start.
 - Approved, then edited → no voucher before it has its yes again; Finance's open window refuses it by its number.
 - Two ticked, one edited since → neither approved, the one named.
 - An invoice taken off by an edit → still opened from *Edited*, by whoever reads the request and nobody else.
+- Finance's window refused, closed and opened again → it shows the new amount, payee and account, and *Edited*; one at a time and
+  in bulk, on the phone too. Never the old amount on the new version.
+- Approved at 1,425, sent back, sent again at 9,900 into another account → the approver and Finance both see it.
+- An answer lost → never said to be a no; the page read again.
 
 PR ⑥:
 
