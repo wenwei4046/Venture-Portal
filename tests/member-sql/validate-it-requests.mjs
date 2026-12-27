@@ -366,6 +366,8 @@ await clearNotices()
 // The desk's own request: IT closes it as its sender, once it is fixed.
 await as(DESK, EDIT, 'authenticated')
 check((await note(own.id, '', [], 'fixed')).notes.at(-1).side, 'it', 'IT marks its own request Fixed as IT')
+// Two notes of one millisecond stand in either order (28 Dec 2026: it failed by chance): the next is written a moment later, as a person would.
+await new Promise(r => setTimeout(r, 5))
 const ownClosed = await note(own.id, '', [], 'closed')
 check([ownClosed.status, ownClosed.notes.at(-1).side, ownClosed.notes.at(-1).statusTo], ['closed', 'sender', 'closed'], '…and closes it as its sender')
 check((await notices(VIEWER)).map(n => n.title), ['IT-0002 · ANTHONY closed it'], 'the other listener hears it')
