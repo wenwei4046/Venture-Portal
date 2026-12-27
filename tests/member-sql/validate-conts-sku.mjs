@@ -31,7 +31,8 @@ const ownItems = await readFile(new URL('../../supabase/migrations/2026122414000
 const byHand = await readFile(new URL('../../supabase/migrations/20261224173000_ir_conts_own_items_by_hand.sql', import.meta.url), 'utf8')
 const photos = await readFile(new URL('../../supabase/migrations/20261224150000_ir_conts_sku_photos.sql', import.meta.url), 'utf8')
 const modular = await readFile(new URL('../../supabase/migrations/20261226233000_ir_conts_modular.sql', import.meta.url), 'utf8')
-for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos, byHand, byHand, modular, modular]) await db.exec(m)
+const itemSku = await readFile(new URL('../../supabase/migrations/20261227200000_ir_conts_item_sku.sql', import.meta.url), 'utf8')
+for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos, byHand, byHand, modular, modular, itemSku, itemSku]) await db.exec(m)
 // The live database refuses an API call's UPDATE without a WHERE (safeupdate); PGlite does not, so the functions' text is read.
 const bodies = (await db.query("select proname, prosrc from pg_proc where proname like 'conts\\_%'")).rows
 check(bodies.flatMap(b => b.prosrc.split(';').filter(t => /^\s*(?:--.*\s+)*(update|delete)\s/i.test(t) && !/\swhere\s/i.test(t)).map(() => b.proname)), [], 'every update names its rows')
@@ -231,5 +232,26 @@ check((await board({ q: 'C1' })).cards[0].skus[0].is_on, true, 'its SKU keeps it
 const [p1, p2] = [await board({}, 0, 2), await board({}, 2, 2)]
 check([p1.total === p2.total, [...p1.cards, ...p2.cards].map(x => x.key), p1.sections.length === p2.sections.length], [true, (await board({}, 0, 4)).cards.map(x => x.key), true], 'a page at a time, the counts whole')
 check(JSON.stringify(await board({})).includes('HIN LIM'), false, 'no supplier on it')
+
+// ── IR's own items sold as one ERP SKU ──
+await sync([sku('RN-PAINTING', 0, { name: 'Works - Painting', model: '' }), sku('RN-OLD', 0, { active: false, model: '' }), sku('C1', 10), sku('C2', 20)])
+const paint = { code: '', name: 'Painting- Living Sofa', description: 'One Colour', category: 'Walls', uom: '', erpSku: ' rn-painting ' }
+const P1 = await save({ ...paint, price: 500, on: true }, true), P2 = await save({ ...paint, name: 'Whole Painting', price: 1000, on: true }, true)
+const quoted = async () => (await one('select conts_sku_for_quote()')).filter(x => [P1, P2].includes(x.code)).map(x => [x.name, x.price, x.erp ?? null])
+const works = { code: 'RN-PAINTING', name: 'Works - Painting' }
+check(await quoted(), [['Painting- Living Sofa', 500, works], ['Whole Painting', 1000, works]], 'two items, two prices, one SKU')
+check([(await row(P1)).erp_sku, (await row(P1)).erp_sku_ok, (await row('C1')).erp_sku], ['RN-PAINTING', true, ''], 'on the list, as the ERP writes it')
+check((await one('select conts_sku_page($1)', [JSON.stringify({ q: 'RN-PAINTING' })])).total, 3, 'found by the SKU')
+for (const [erpSku, what] of [['NOPE', 'no such SKU'], ['RN-OLD', 'an inactive one'], [P2, "another of IR's own"]])
+  await reject('select conts_sku_own_save($1, false)', [JSON.stringify({ ...paint, code: P1, erpSku })], /no active SKU/, what)
+const { erpSku: _, ...words } = paint
+await save({ ...words, code: P1, name: 'Painting- Sofa wall' }, false)
+check((await row(P1)).erp_sku, 'RN-PAINTING', 'a save that does not name it leaves it')
+await sync([sku('RN-PAINTING', 0, { name: 'Works - Painting', model: '', active: false }), sku('RN-OLD', 0, { active: false, model: '' }), sku('C1', 10), sku('C2', 20)])
+check([(await row(P1)).erp_sku_ok, (await quoted())[0]], [false, ['Painting- Sofa wall', 500, null]], 'no longer sold there: not sent')
+await save({ ...paint, code: P1, name: 'Sofa wall', erpSku: 'RN-PAINTING' }, false)
+check((await row(P1)).name, 'Sofa wall', 'and its words can still be changed')
+await save({ ...paint, code: P1, erpSku: '' }, false)
+check((await row(P1)).erp_sku, '', 'taken off')
 
 console.log(`conts sku: ${checks} checks passed`)
