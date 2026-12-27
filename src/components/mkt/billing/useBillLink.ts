@@ -44,7 +44,7 @@ export function useBillLink(sent: TaskBill | null, task: { id: string; co: strin
     })
   }
   const list = (): DropList => ({
-    label: 'Link to a bill', find: true, has: id => id === on,
+    label: 'Link to a bill', find: true, fit: true, has: id => id === on,
     items: sent ? linesFor({ ...sent, on }).map(l => ({ v: l.id, name: lineCalled(l), icon: 'bill' as const, note: lineWhen(l), do: () => link(l.id === on ? null : l) })) : [],
   })
   return {

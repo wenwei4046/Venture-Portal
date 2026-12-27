@@ -21,7 +21,7 @@ async function readTasks(line: string): Promise<TieTask[] | null> {
 
 /** Its company's tasks to pick from — those of this line ticked, those of another by its name —, read as the list opens. Pressed, one is this line's, or no longer. */
 function tieList(line: BookLine, tie: Tie): DropList {
-  const list: DropList = { label: 'Link a task', find: true, end: true }
+  const list: DropList = { label: 'Link a task', find: true, fit: true, end: true }
   const only = (name: string): DropList => ({ ...list, items: [{ name, off: true }] })
   const mine = (id: string) => line.tasks.some(t => t.id === id)
   return {

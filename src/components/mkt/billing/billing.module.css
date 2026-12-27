@@ -283,6 +283,7 @@ h1:has(+ .nav.nav) { min-width: 0; padding: 0 6px 0 12px; }
   .row + .row::before { left: 84px; }
   .names { font-size: 14px; }
   .head { min-height: 46px; }
+  .head > h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .line { column-gap: 12px; min-height: 68px; padding-inline: 8px; }
   .open { grid-template-columns: 44px minmax(0, 1fr) 20px; }
   .open > .mark { grid-area: 1 / 3; }

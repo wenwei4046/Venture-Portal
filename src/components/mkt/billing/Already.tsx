@@ -11,7 +11,7 @@ export const alreadySays = (co: BookCo, own: readonly BookOwn[], month: string) 
 export default function Already({ says, much, go, close }: { says: string; much: number; go: () => void; close: () => void }) {
   return (
     <div className={b.already}>
-      <p>{says}</p>
+      <p>{says.replace(/RM (?=\d)/, 'RM\u00a0')}</p>
       <div>
         <button type="button" data-opt="" className={f.btn} onClick={close}>Not now</button>
         <button type="button" data-opt="" className={`${f.btn} ${f.dark}`} onClick={go}>Submit {rm(much)}</button>
