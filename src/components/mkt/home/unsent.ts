@@ -9,6 +9,8 @@ export interface Sending {
   key: string
   to: string
   body: string
+  /** …as it was typed: what stands there until it is read again. */
+  typed?: string
   names: readonly string[]
   /** It did not go through, as far as anybody knows. */
   held: boolean

@@ -5,6 +5,7 @@
 
 import { officeTime } from '@/lib/office-time'
 import { chatMessageFromRow, type ChatMessage } from './chat'
+import { thingsFromRows } from './things'
 
 /** Somebody whose chat may be opened: the roster's with a login, or anybody in a direct chat. */
 export interface ReviewPerson {
@@ -86,8 +87,9 @@ export function reviewLogFromRow(row: unknown): ChatReviewLog {
 export function reviewPageFromRow(row: unknown): { messages: ChatMessage[]; more: boolean } {
   const r = isObject(row) ? row : {}
   const messages: ChatMessage[] = []
+  const things = thingsFromRows(r.things)
   for (const m of Array.isArray(r.messages) ? r.messages : []) {
-    const msg = chatMessageFromRow(m)
+    const msg = chatMessageFromRow(m, things)
     if (msg) messages.push(msg)
   }
   return { messages, more: r.more === true }

@@ -13,8 +13,10 @@ import { stillPic } from '@/lib/marketing/home/view'
 import { ONE_OF } from '@/lib/marketing/home/words'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import { namedIn, sayBits, type TalkPerson } from '@/lib/marketing/talk'
+import { THINGS } from '@/lib/marketing/things'
 import { Face, useDrop, type DropItem } from '../frame/Drop'
 import { Icon } from '../frame/icons'
+import { Said, THING_ICON } from '../frame/things'
 import { useTyping } from '../frame/useTyping'
 import f from '../frame/frame.module.css'
 import type { Talk } from './useTalk'
@@ -23,7 +25,8 @@ import s from './home.module.css'
 // The team chat on the wall (Marketing View v2, note 03; ⑦-3): the team's thread, newest at the foot — each by the face of
 // their buddy, stickers that are its movements, photos of a home, what one gave or liked as a line in the middle. Its title
 // opens one's direct messages, and the review for whoever may. What is typed, one's own buddy says out loud; a name after @ is
-// told, in their bell and by one's own buddy (Marketing View v3, 27 Dec 2026).
+// told, in their bell and by one's own buddy (Marketing View v3, 27 Dec 2026). After #, or by the paperclip, a task, a campaign, minutes,
+// a product, a file, a folder or a company goes with it (frame/things.tsx, 28 Dec 2026).
 
 const picOf = (id: Sticker, kind: BuddyKind, w: number): CSSProperties => {
   const [, , act, frame] = STICKERS.find(x => x[0] === id) ?? STICKERS[0]
@@ -123,7 +126,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
             {/* eslint-disable-next-line @next/next/no-img-element -- behind the session, small */}
             <img src={fileRoute('marketing', x.path)} alt="" loading="lazy" draggable={false} />
           </button>
-        ) : m.body ? <p>{m.names ? sayBits(m.body, m.names, team).map((b, k) => (b.at ? <b key={k} className={s.named}>{b.v}</b> : b.v)) : m.body}</p> : null}
+        ) : m.body ? <Said className={s.said} body={m.body} things={m.things} words={v => (m.names ? sayBits(v, m.names, team).map((b, k) => (b.at ? <b key={k} className={s.named}>{b.v}</b> : b.v)) : v)} /> : null}
         {m.project ? <Link className={s.task} href={`/marketing/projects/${encodeURIComponent(m.project.track || m.project.id)}`} prefetch={false}><small>{m.project.track}</small><span>{m.project.title}</span></Link> : null}
         <time dateTime={m.at}>{chatTime(m.at)}</time>
       </div>
@@ -151,7 +154,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
         {all.map(line)}
         {sending.map(x => (
           <div key={x.key} className={`${s.line} ${s.mine} ${x.held ? s.held : s.sending}`}>
-            <p>{x.body}</p>
+            <p>{x.typed || x.body}</p>
             {x.held ? (
               <span>
                 <button type="button" onClick={() => void talk.again(x)}>Send again</button>
@@ -170,6 +173,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
       {canSpeak ? (
         <div className={s.write}>
           {lobby ? <button type="button" className={f.round} title="Stickers" aria-label="Stickers" aria-expanded={sticks} onClick={() => setSticks(v => !v)}><Icon name="paw" /></button> : null}
+          <button type="button" className={f.round} title="Attach" aria-label="Attach" aria-haspopup="menu" onClick={e => choose(e, { label: 'Attach', items: THINGS.map(x => ({ name: x.name, icon: THING_ICON[x.k], do: () => typing.attach(x.k) })) })}><Icon name="file" /></button>
           <input
             ref={box} type="text" placeholder="Say something" aria-label={lobby ? 'Say something' : `Message ${title}`} maxLength={CHAT_MAX} autoComplete="off" value={typed} onFocus={talk.mark}
             onKeyDown={e => {

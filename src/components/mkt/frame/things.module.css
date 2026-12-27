@@ -1,0 +1,18 @@
+/* What is attached to a word (things.tsx): a line of the list, a name among the words, a card under them. */
+.sign { display: grid; place-items: center; flex: none; width: 24px; height: 24px; overflow: hidden; border-radius: 8px; color: rgb(var(--mv-grey)); background: rgb(var(--mv-black) / .05); }
+.sign > svg { width: 15px; height: 15px; }
+.sign > img { width: 100%; height: 100%; object-fit: cover; }
+.chip { padding: 1px 6px 1px 4px; border-radius: 8px; font-weight: 600; color: inherit; background: color-mix(in srgb, currentColor 12%, transparent); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.chip > span { white-space: nowrap; }
+.chip svg { display: inline-block; width: 13px; height: 13px; margin: -2px 4px 0 0; vertical-align: middle; }
+a.chip:hover { background: color-mix(in srgb, currentColor 22%, transparent); }
+.gone { font-style: normal; opacity: .6; }
+.under { display: grid; gap: 4px; min-width: 0; max-width: 100%; }
+.card { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 14px 8px 8px; border-radius: 14px; color: rgb(var(--mv-ink)); background: var(--thing, rgb(var(--mv-white))); }
+.card > .sign { width: 34px; height: 34px; border-radius: 10px; }
+/* Its name, and under it whose it is: a narrow box cuts what is said of it before it cuts the name. */
+.two { display: grid; min-width: 0; text-align: left; }
+.two > :is(b, small) { display: block; overflow: hidden; width: auto; height: auto; text-overflow: ellipsis; white-space: nowrap; }
+.two > b { font-size: inherit; font-weight: 600; line-height: 18px; color: inherit; background: none; border-radius: 0; }
+.two > small { margin: 0; font-size: 11px; line-height: 15px; color: rgb(var(--mv-grey)); }
+a.card:hover b { text-decoration: underline; }

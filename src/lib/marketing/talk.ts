@@ -4,6 +4,7 @@
 // large. The database (mig 20261227040000) says who said what, whom it told and what is unread. Pure.
 
 import { calledName, noticeAge, personHue } from './shell'
+import { thingsFromRows, thingsOf, type Thing } from './things'
 
 export type TalkKind = 'task' | 'campaign' | 'minutes'
 
@@ -16,6 +17,8 @@ export interface TalkSay {
   body: string
   /** Those named with @. */
   names: string[]
+  /** What its words mean by a #, as each is called now. */
+  things?: Thing[]
   at: string
 }
 export interface TalkThread {
@@ -79,6 +82,7 @@ const KINDS: readonly TalkKind[] = ['task', 'campaign', 'minutes']
 export function talkFromRow(v: unknown): TalkDoc | null {
   if (!isObj(v) || !isObj(v.doc) || !str(v.doc.id)) return null
   const d = v.doc
+  const things = thingsFromRows(v.things)
   return {
     kind: KINDS.find(k => k === d.kind) ?? 'task', id: str(d.id), code: str(d.code), name: str(d.name), user: str(v.user), me: strOrNull(v.me), manage: v.manage === true,
     cut: Object.fromEntries(Object.entries(isObj(v.cut) ? v.cut : {}).filter(([, who]) => str(who)).map(([id, who]) => [id, calledName(str(who))])),
@@ -93,6 +97,7 @@ export function talkFromRow(v: unknown): TalkDoc | null {
         says: list(t.says).filter(m => str(m.id)).map((m): TalkSay => ({
           id: str(m.id), by: strOrNull(m.by), who: calledName(str(m.who)) || 'Somebody', mine: m.mine === true, body: str(m.body),
           names: Array.isArray(m.names) ? m.names.filter((x): x is string => typeof x === 'string') : [], at: str(m.at),
+          ...(thingsOf(str(m.body), things).length ? { things: thingsOf(str(m.body), things) } : {}),
         })),
       }
     }).filter(t => t.says.length),

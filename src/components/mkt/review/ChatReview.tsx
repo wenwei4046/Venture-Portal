@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react'
 import { flash } from '@/components/hrv/toast'
 import { openMktChatReview } from '@/lib/marketing/actions'
 import { chatTime } from '@/lib/marketing/chat'
+import { saidPlain } from '@/lib/marketing/things'
 import {
   REASON_MAX, reviewPair, reviewProblem, reviewWhen, tidyReason, type ChatReview as Review, type ChatReviewLog, type ChatReviewOpen,
 } from '@/lib/marketing/chat-review'
@@ -92,7 +93,7 @@ export default function ChatReview({ log }: { log: ChatReviewLog }) {
             {open.messages.map(m => (
               <div key={m.id} className={s.msg} data-side={m.from === open.review.b.staff ? 'b' : 'a'}>
                 <span className={s.meta}>{m.first || 'Someone'} · {chatTime(m.at)}</span>
-                {m.body ? <div className={s.bubble}>{m.body}</div> : null}
+                {m.body ? <div className={s.bubble}>{saidPlain(m.body, m.things)}</div> : null}
                 {m.project ? (
                   <Link href={`/marketing/projects/${encodeURIComponent(m.project.track || m.project.id)}`} prefetch={false} className={s.task}>
                     <span className={s.taskId}>📎 {m.project.track}</span>

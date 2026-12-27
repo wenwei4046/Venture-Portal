@@ -6,6 +6,7 @@
 import { officeTime } from '@/lib/office-time'
 import { FOODS, KINDS, type BuddyKind, type FoodKind } from './buddy/rules'
 import { STICKERS, type Sticker } from './home/catalogue'
+import { thingsFromRows, thingsOf, type Thing } from './things'
 
 export interface ChatTask {
   id: string
@@ -33,6 +34,8 @@ export interface ChatMessage {
   extra?: ChatExtra | null
   /** Those it names with @ (the team's chat alone), by their People records. */
   names?: string[]
+  /** What its words mean by a # (mig 20261228014500), as each is called now. */
+  things?: Thing[]
   /** Its own id, from the page it was sent from (mig 20261227210500): sent again, it is this one. */
   once?: string
   at: string
@@ -98,7 +101,8 @@ export function chatExtraFromRow(v: unknown): ChatExtra | null {
   return typeof v.liked === 'string' && v.liked ? { kind: 'liked', staff: v.liked } : null
 }
 
-export function chatMessageFromRow(v: unknown): ChatMessage | null {
+/** `all`: what came along with the thread it stands in. */
+export function chatMessageFromRow(v: unknown, all?: readonly Thing[]): ChatMessage | null {
   if (!isObject(v)) return null
   const id = typeof v.id === 'number' ? v.id : Number(v.id)
   if (!Number.isFinite(id) || typeof v.from !== 'string') return null
@@ -108,7 +112,8 @@ export function chatMessageFromRow(v: unknown): ChatMessage | null {
   const extra = chatExtraFromRow(v.data)
   const names = isObject(v.data) && Array.isArray(v.data.names) ? v.data.names.filter((x): x is string => typeof x === 'string') : []
   const once = isObject(v.data) ? str(v.data.once) : ''
-  return { id, from: v.from, first: str(v.first), body, project, ...(extra ? { extra } : {}), ...(names.length ? { names } : {}), ...(once ? { once } : {}), at: str(v.at) }
+  const things = body ? thingsOf(body, all ?? thingsFromRows(v.things)) : []
+  return { id, from: v.from, first: str(v.first), body, project, ...(extra ? { extra } : {}), ...(names.length ? { names } : {}), ...(things.length ? { things } : {}), ...(once ? { once } : {}), at: str(v.at) }
 }
 
 export function chatListFromRow(row: unknown): ChatList {
@@ -133,8 +138,9 @@ export function chatListFromRow(row: unknown): ChatList {
 export function chatThreadFromRow(row: unknown): ChatThread | null {
   if (!isObject(row) || typeof row.with !== 'string') return null
   const messages: ChatMessage[] = []
+  const things = thingsFromRows(row.things)
   for (const m of Array.isArray(row.messages) ? row.messages : []) {
-    const msg = chatMessageFromRow(m)
+    const msg = chatMessageFromRow(m, things)
     if (msg) messages.push(msg)
   }
   return { with: row.with, messages, more: row.more === true }
