@@ -97,11 +97,11 @@ describe('the Work List', () => {
       'tick | The reel goes live on 29 Dec', 'tick | Kelvin approves within one day', 'task | Script | Mei | 16 Dec', 'task | Shoot at the house | Ali | 17 Dec', 'task | Caption and post | Jason | 29 Dec'])
   })
 
-  it('done once they are written, whether or not the PIC has answered; a project’s own wait for theirs', () => {
+  it('done once they are done with; a project’s own wait for their PIC', () => {
     const of = (more: object) => workRows(board, minutesListFromRow({ people: {}, subs: [], rows: [{ id: 'm', code: 'MIN-1', title: 'A', by: 'Mei', made: '2026-12-10', ...more }] }).rows, RACHEL, SAMPLE_NOW).find(r => r.kind === 'min')!
     const says = (more: object) => of(more).stand.says
-    expect([says({ intake: false, status: 'draft' }), says({ intake: false, status: 'sent' }), says({ intake: false, status: 'completed' }), says({ intake: false, status: 'draft', reply: 'changes' })]).toEqual(['On the way', 'Done', 'Done', 'Changes'])
-    expect([says({ status: 'sent', projectStatus: 'waiting_pic', project: 'p' }), says({ status: 'completed', project: 'p' })]).toEqual(['Approval', 'Done'])
+    expect([says({ intake: false, status: 'draft' }), says({ intake: false, status: 'completed' })]).toEqual(['On the way', 'Done'])
+    expect([says({ status: 'sent', projectStatus: 'waiting_pic', project: 'p' }), says({ status: 'draft', projectStatus: 'changes', project: 'p' }), says({ status: 'completed', project: 'p' })]).toEqual(['Approval', 'Changes', 'Done'])
     // Deleted by whoever made them, or a manager; a project's own go with it.
     expect([of({ intake: false, mine: true }).may.remove, of({ intake: false, mine: false }).may.remove, of({ mine: true, project: 'p' }).may.remove]).toEqual([true, false, false])
   })

@@ -2,17 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { boardFromRow } from '@/lib/marketing/board'
 import { taskPicks } from '@/lib/marketing/campaigns'
-import { minutesFromDoc, newMinutes, picksFromRow, type MinDoc, type MinPatch } from '@/lib/marketing/minutes-doc'
+import { minutesFromDoc, newMinutes, picksFromRow, signedOf, type MinDoc, type MinPatch } from '@/lib/marketing/minutes-doc'
 import type { TaskViewer } from '@/lib/marketing/task'
 import { mktMates } from '@/lib/marketing/work-list'
 import { SAMPLE_NOW, sampleBoard, sampleStaff, SAMPLE_TODAY } from '@/test/mkt-sample'
 import { sampleNote, samplePicks } from '@/test/mkt-sample-minutes'
 
 // 2026-12-27 — meeting minutes on a page of their own (Marketing View v2, note 09), drawn with the handoff's: kept as typed, and
-// nothing lost by two people at once, by an answer that never came, by a refusal; Done, and what it still waits for; the PIC's
-// link; the tasks they are linked to and the ones made of them. What the database does with it: validate-marketing-minutes-v3.mjs.
+// nothing lost by two people at once, by an answer that never came, by a refusal; Done, and what it still waits for; signed by
+// everybody who was there, each for themselves; changed after it, done and signed still, and who changed what; the tasks they are
+// linked to and the ones made of them. What the database does with it: validate-marketing-minutes-v3.mjs, -signed.mjs.
 
-const acts = vi.hoisted(() => ({ writeMktMinutes: vi.fn(), finishMktMinutes: vi.fn(), stopMktMinutesLink: vi.fn(), linkMktMinutes: vi.fn(), taskFromMinutes: vi.fn(), removeMktMinutes: vi.fn(), restoreMktMinutes: vi.fn() }))
+const acts = vi.hoisted(() => ({ writeMktMinutes: vi.fn(), finishMktMinutes: vi.fn(), signMktMinutes: vi.fn(), linkMktMinutes: vi.fn(), taskFromMinutes: vi.fn(), removeMktMinutes: vi.fn(), restoreMktMinutes: vi.fn() }))
 vi.mock('@/lib/marketing/minutes-actions', () => acts)
 const taskActs = vi.hoisted(() => ({ deleteMktProject: vi.fn() }))
 vi.mock('@/lib/marketing/actions', () => taskActs)
@@ -54,50 +55,49 @@ let touched: Record<string, number>
 let threads: Row[]
 /** An id of its own each time: what the browser remembers of one is no other's. */
 let n = 0
-const partsOf = ({ vals, open: _, ...rest }: MinPatch) => [...Object.keys(rest).filter(k => ['title', 'on', 'writer', 'people', 'pic'].includes(k)), ...Object.keys(vals ?? {}).map(k => `v:${k}`)]
+const partsOf = ({ vals, ...rest }: MinPatch) => [...Object.keys(rest).filter(k => ['title', 'on', 'writer', 'people'].includes(k)), ...Object.keys(vals ?? {}).map(k => `v:${k}`)]
 const stands = () => { const r = rows as Row; return { ok: true as const, code: String(r.code), rev: r.rev as number, status: String(r.status) } }
+/** …and who signed them, as Done and Sign answer. */
+const signedNow = () => ({ ...stands(), signed: signedOf((rows as Row).signed) })
 const BEHIND = { ok: false as const, reason: 'Siti changed these minutes since you opened them.', behind: true }
-/** Somebody, here or elsewhere, wrote this: they are a draft again, and another PIC gets a link of their own. */
-const lay = (patch: MinPatch) => {
-  const { vals, open: _, pic, ...rest } = patch
+/** Somebody, here or elsewhere, wrote this: once they are done they stay so, and who changed them last is known. */
+const lay = (patch: MinPatch, by = 'Siti') => {
+  const { vals, ...rest } = patch
   const was = rows as Row
-  rows = {
-    ...was, ...rest, vals: { ...(was.vals as Row), ...vals }, rev: (was.rev as number) + 1, ...(was.status === 'draft' ? {} : { status: 'draft', signed: {} }),
-    ...(pic ? { pic: { ...pic, linkCode: null, sentAt: null, reply: null } } : {}),
-  }
-  for (const k of partsOf(patch)) touched[k] = rows.rev as number
+  const rev = (was.rev as number) + 1
+  rows = { ...was, ...rest, vals: { ...(was.vals as Row), ...vals }, rev, ...(was.status === 'draft' ? {} : { edited: { by, staff: id(by), at: `2026-12-24T17:${20 + rev}:00+08:00` } }) }
+  for (const k of partsOf(patch)) touched[k] = rev
   return stands()
 }
-/** `mkt_minutes_write`: refused only when that very part was written since it was read — or when they are finished, and nobody pressed
- * Edit. */
+/** `mkt_minutes_write`: refused only when that very part was written since it was read. */
 const write = async (key: string, rev: number | null, patch: MinPatch & { tasks?: string[] }) => {
   if (rev === null && !rows) {
-    rows = { ...sampleNote(KICK), id: key, code: 'MIN-2612-006', rev: 0, status: 'draft', signed: {}, pic: {}, vals: {}, links: [], template: samplePicks()[1] as Row }
-    return lay({ title: patch.title, on: patch.on, writer: patch.writer, people: patch.people, vals: patch.vals })
+    rows = { ...sampleNote(KICK), id: key, code: 'MIN-2612-006', rev: 0, status: 'draft', signed: {}, vals: {}, links: [], template: samplePicks()[1] as Row }
+    return lay({ title: patch.title, on: patch.on, writer: patch.writer, people: patch.people, vals: patch.vals }, 'Mei')
   }
   if (rev !== null && !partsOf(patch).length) return stands()
-  if (partsOf(patch).some(k => (touched[k] ?? 0) > (rev ?? 1)) || ((rows as Row).status !== 'draft' && !patch.open)) return BEHIND
-  return lay(patch)
+  if (partsOf(patch).some(k => (touched[k] ?? 0) > (rev ?? 1))) return BEHIND
+  return lay(patch, 'Mei')
 }
-/** Siti pressed Done, somewhere else: each time is another. */
-const siti = (more: Row = {}) => {
+/** Siti pressed Done, somewhere else. */
+const siti = () => {
   const rev = ((rows as Row).rev as number) + 1
-  rows = { ...(rows as Row), rev, status: 'sent', signed: { by: { name: 'Siti', staff: id('Siti'), at: `2026-12-24T17:${10 + rev}:00+08:00` } }, ...more }
+  rows = { ...(rows as Row), rev, status: 'completed', signed: { by: { name: 'Siti', staff: id('Siti'), at: `2026-12-24T17:${10 + rev}:00+08:00` } } }
 }
 /** The words sent, save by save. */
 const sent = () => acts.writeMktMinutes.mock.calls.map(c => c[2])
 
 const Toast = () => <p data-testid="toast">{useCurrentToast()?.message}</p>
 const Fresh = () => <p data-testid="fresh">{useFresh()}</p>
-const drawn = (doc: MinDoc, can: TaskViewer, write_ = false, me: { id: string; name: string } | null = null) => (
-  <DropHost><MinutesPage key={doc.id} initial={doc} write={write_} picks={picks} mates={mates} me={me} subs={subs} can={can} at={SAMPLE_NOW.toISOString()} /></DropHost>
+const drawn = (doc: MinDoc, can: TaskViewer, write_ = false, me: { id: string; name: string } | null = null, signs = true) => (
+  <DropHost><MinutesPage key={doc.id} initial={doc} write={write_} picks={picks} mates={mates} me={me} subs={subs} can={can} signs={signs} at={SAMPLE_NOW.toISOString()} /></DropHost>
 )
 /** One of the sample's, being written unless `over` says otherwise. */
-const draw = (code = KICK, over: Row = { status: 'draft', signed: {} }, can = ALL, write_ = false) => {
+const draw = (code = KICK, over: Row = { status: 'draft', signed: {} }, can = ALL, write_ = false, signs = true) => {
   rows = { ...sampleNote(code, over), id: `min-${n}` }
-  return render(drawn(minutesFromDoc(rows) as MinDoc, can, write_))
+  return render(drawn(minutesFromDoc(rows) as MinDoc, can, write_, null, signs))
 }
-const NEW = { me: id('Mei'), team: mates.map(m => m.id), today: SAMPLE_TODAY, links: [], camps: [], picFor: null }
+const NEW = { me: id('Mei'), team: mates.map(m => m.id), today: SAMPLE_TODAY, links: [], camps: [] }
 const drawNew = (over = {}, me: { id: string; name: string } | null = null, pick = picksFromRow(samplePicks())[1]) => {
   rows = null
   return render(drawn(newMinutes(`min-${n}`, pick, { ...NEW, ...over }), ALL, false, me))
@@ -112,6 +112,14 @@ const section = (name: string) => screen.getByRole('region', { name })
 const said = () => screen.queryByRole('status')?.textContent
 const undo = () => press(screen.getByRole('button', { name: 'Undo' }))
 const words = (name: string, what: string) => within(section(name)).queryAllByRole('textbox', { name: new RegExp(`^${what}`) }).map(x => (x as HTMLInputElement).value)
+/** Who signed, or did not, and when. */
+const signs = () => within(section('Signatures')).getAllByRole('listitem').map(x => x.textContent)
+/** The line that says who changed them last. */
+const edited = () => screen.queryByRole('button', { name: /^Edited by/ })
+const more = async (item: string) => {
+  await press(screen.getByRole('button', { name: 'More' }))
+  await press(screen.getByRole('menuitem', { name: item }))
+}
 
 beforeEach(() => {
   n += 1
@@ -123,14 +131,20 @@ beforeEach(() => {
   for (const f of [...Object.values(acts), ...Object.values(taskActs), ...Object.values(talk), ...Object.values(db), ...Object.values(router)]) f.mockReset()
   talk.writeMktTalk.mockResolvedValue({ ok: true, talk: null })
   acts.writeMktMinutes.mockImplementation(write)
-  acts.finishMktMinutes.mockImplementation(async (_id: string, rev: number, pic: { name: string; wa: string } | null) => {
+  acts.finishMktMinutes.mockImplementation(async (_id: string, rev: number) => {
+    const was = rows as Row
+    // Done already: they stay as they are, signed by whoever was first.
+    if (was.status !== 'draft') return signedNow()
+    if (rev !== was.rev) return BEHIND
+    rows = { ...was, rev: rev + 1, status: 'completed', signed: { by: { name: 'Mei', staff: id('Mei'), at: '2026-12-24T17:05:00+08:00' } } }
+    return signedNow()
+  })
+  acts.signMktMinutes.mockImplementation(async (_id: string, rev: number) => {
     const was = rows as Row
     if (rev !== was.rev) return BEHIND
-    // Opened, and nothing was changed: signed and approved as they are.
-    if (was.status !== 'draft' && (!pic || pic.wa === (was.pic as Row).wa)) return stands()
-    const by = { name: 'Mei', staff: id('Mei'), at: '2026-12-24T17:05:00+08:00' }
-    rows = { ...was, rev: rev + 1, status: pic ? 'sent' : 'completed', signed: { by }, pic: pic ? { name: pic.name, wa: pic.wa, linkCode: 'c'.repeat(32), sentAt: by.at, reply: null } : {} }
-    return stands()
+    const { by, also } = signedOf(was.signed)
+    rows = { ...was, signed: { by, also: [...also, { name: 'Mei', staff: id('Mei'), at: '2026-12-24T18:10:00+08:00' }] } }
+    return signedNow()
   })
   for (const f of [acts.linkMktMinutes, acts.removeMktMinutes, taskActs.deleteMktProject]) f.mockResolvedValue({ ok: true })
   db.rpc.mockImplementation(async (fn: string, a?: { p_key?: string }) => ({
@@ -295,16 +309,16 @@ describe('two people at once', () => {
 
   it('finished by somebody else, they are read — but a word being written stays on the screen', async () => {
     draw()
-    siti({ status: 'completed' })
+    siti()
     field('Objective').focus()
     await pass(15_000)
     expect([said(), !!screen.queryByRole('textbox', { name: 'Objective' })]).toEqual(['Siti finished these minutes', true])
     cleanup()
     n += 1
     draw()
-    siti({ status: 'completed' })
+    siti()
     await pass(15_000)
-    expect(screen.queryByRole('textbox', { name: 'Objective' })).toBeNull()
+    expect([said(), screen.queryByRole('textbox', { name: 'Objective' })]).toEqual(['Siti finished these minutes', null])
   })
 
   // Mei's page held count 7 with the old Objective, and wrote it over Siti's.
@@ -381,97 +395,34 @@ describe('an answer that never came', () => {
   })
 })
 
-// A word, or a photo, that came in after Done opened them again by itself: whoever had signed, and the PIC, were asked once more.
+// A word, or a photo, that came in after Done once waited until somebody said that it goes in: it would have undone the signatures. They
+// stand now, whatever is written after them, so it goes in, and who wrote it is on record.
 describe('finished while something was still on its way', () => {
-  const waits = () => screen.queryByRole('group', { name: 'Not in them yet' })
   const signed = () => ((rows as Row).signed as { by?: { name: string } }).by?.name
 
-  it('Siti’s signature stands; what was typed here since waits, and goes in only when it is said', async () => {
+  it('what was typed here goes in; Siti’s signature stands, and the page says who changed them since', async () => {
     draw()
     siti()
     type(field('Objective'), 'Sell 150')
     await pass(900)
-    expect([signed(), (rows as Row).status, ((rows as Row).vals as Row).Objective]).toEqual(['Siti', 'sent', 'Sell 120 sofa subscriptions before Chinese New Year.'])
-    expect([waits()?.textContent, field('Objective').value, screen.queryByRole('button', { name: 'Done' })]).toEqual(['Siti finished these minutes. What was added since is not in them.Leave it outAdd it', 'Sell 150', null])
-    // Nor by itself, however long it waits.
-    await pass(60_000)
-    expect(acts.writeMktMinutes).toHaveBeenCalledTimes(1)
-    await press(screen.getByRole('button', { name: 'Add it' }))
-    await pass(0)
-    expect(sent().at(-1)).toEqual({ vals: { Objective: 'Sell 150' }, open: true })
-    expect([(rows as Row).status, ((rows as Row).vals as Row).Objective, waits(), !!screen.getByRole('button', { name: 'Done' })]).toEqual(['draft', 'Sell 150', null, true])
+    expect([signed(), (rows as Row).status, ((rows as Row).vals as Row).Objective]).toEqual(['Siti', 'completed', 'Sell 150'])
+    expect([said(), screen.queryByRole('textbox'), !!screen.getByText('Sell 150'), signs()[0], edited()?.textContent]).toEqual(['Siti finished these minutes', null, true, 'SSiti24 Dec, 5:15 pm', 'Edited by Mei · 24 Dec, 5:26 pm'])
   })
 
-  // Edit was for the signatures it was pressed on: whoever signed after it was asked once more, unasked.
-  it('put in, its answer lost, and signed by Siti once more: her signature stands, the next word waits', async () => {
+  it('…its answer lost, and more typed since: all of it is in them, once', async () => {
     draw()
+    field('Objective').focus()
     siti()
+    acts.writeMktMinutes.mockImplementationOnce(async (...a: Parameters<typeof write>) => { await write(...a); throw new Error('Failed to fetch') })
     type(field('Objective'), 'Sell 150')
     await pass(900)
-    acts.writeMktMinutes.mockImplementationOnce(async (...a: Parameters<typeof write>) => { await write(...a); throw new Error('Failed to fetch') })
-    db.rpc.mockResolvedValueOnce({ data: null, error: { message: 'Failed to fetch' } })
-    await press(screen.getByRole('button', { name: 'Add it' }))
-    await pass(0)
-    expect([(rows as Row).status, ((rows as Row).vals as Row).Objective]).toEqual(['draft', 'Sell 150'])
-    siti()
     type(field('Objective'), 'Sell 150 by Sunday')
     await pass(20_000)
-    expect([signed(), (rows as Row).status, ((rows as Row).vals as Row).Objective, !!waits(), field('Objective').value]).toEqual(['Siti', 'sent', 'Sell 150', true, 'Sell 150 by Sunday'])
-    await press(screen.getByRole('button', { name: 'Add it' }))
-    await pass(0)
-    expect([(rows as Row).status, ((rows as Row).vals as Row).Objective]).toEqual(['draft', 'Sell 150 by Sunday'])
+    expect([signed(), (rows as Row).status, ((rows as Row).vals as Row).Objective, field('Objective').value]).toEqual(['Siti', 'completed', 'Sell 150 by Sunday', 'Sell 150 by Sunday'])
+    expect(sent()).toEqual([{ vals: { Objective: 'Sell 150' } }, { vals: { Objective: 'Sell 150 by Sunday' } }])
   })
 
-  it('Edit pressed, and approved by the PIC before a word was typed: the approval stands, and that is said', async () => {
-    draw(KICK, {}, ALL, true)
-    field('Objective').focus()
-    rows = { ...(rows as Row), status: 'completed', signed: { ...((rows as Row).signed as Row), pic: { name: 'KELVIN TAN', at: '2026-12-24T18:00:00+08:00' } } }
-    await pass(15_000)
-    expect(said()).toBe('Kelvin Tan approved these minutes')
-    type(field('Objective'), 'Sell 150')
-    await pass(900)
-    expect([(rows as Row).status, Object.keys((rows as Row).signed as Row), waits()?.textContent]).toEqual(['completed', ['by', 'pic'], 'Kelvin Tan approved these minutes. What was added since is not in them.Leave it outAdd it'])
-  })
-
-  it('left out: they are read as they were finished — with a way back for as long as it is said', async () => {
-    draw()
-    siti()
-    type(field('Objective'), 'Sell 150')
-    await pass(900)
-    await press(screen.getByRole('button', { name: 'Leave it out' }))
-    expect([said(), screen.queryByRole('textbox'), waits(), !!screen.getByText('Sell 120 sofa subscriptions before Chinese New Year.')]).toEqual(['Left outUndo', null, null, true])
-    await undo()
-    await pass(0)
-    expect([field('Objective').value, !!waits(), signed()]).toEqual(['Sell 150', true, 'Siti'])
-  })
-
-  it('opened again by somebody else meanwhile, they take it: nobody has to press anything', async () => {
-    draw()
-    siti()
-    type(field('Objective'), 'Sell 150')
-    await pass(900)
-    expect(!!waits()).toBe(true)
-    lay({ vals: { Budget: 'RM 9,000' }, open: true })
-    await pass(15_000)
-    expect([waits(), (rows as Row).vals]).toEqual([null, expect.objectContaining({ Objective: 'Sell 150', Budget: 'RM 9,000' })])
-    expect(sent().at(-1)).toEqual({ vals: { Objective: 'Sell 150' } })
-  })
-
-  it('left out, and taken back once somebody else has written on: theirs stands', async () => {
-    draw()
-    siti()
-    type(field('Objective'), 'Sell 150')
-    await pass(900)
-    await press(screen.getByRole('button', { name: 'Leave it out' }))
-    lay({ vals: { Budget: 'RM 9,000' }, open: true })
-    await act(async () => { window.dispatchEvent(new Event('focus')) })
-    await pass(0)
-    await undo()
-    await pass(0)
-    expect((rows as Row).vals).toMatchObject({ Objective: 'Sell 150', Budget: 'RM 9,000' })
-  })
-
-  it('words that could not be kept, opened again once the PIC has approved: they wait, and wipe nothing', async () => {
+  it('words that could not be kept, opened again once they are done: they go in beside what was written since, and wipe nothing', async () => {
     const { unmount } = draw()
     acts.writeMktMinutes.mockRejectedValue(new Error('Failed to fetch'))
     type(field('Objective'), 'Sell 150')
@@ -479,12 +430,12 @@ describe('finished while something was still on its way', () => {
     unmount()
     await pass(0)
     acts.writeMktMinutes.mockImplementation(write)
-    siti({ status: 'completed' })
-    rows = { ...(rows as Row), signed: { ...((rows as Row).signed as Row), pic: { name: 'Kelvin Tan', at: '2026-12-24T18:00:00+08:00' } } }
-    acts.writeMktMinutes.mockClear()
+    siti()
+    lay({ vals: { Budget: 'RM 9,000' } })
     drawAgain()
-    await pass(20_000)
-    expect([acts.writeMktMinutes.mock.calls.length, (rows as Row).status, Object.keys((rows as Row).signed as Row), !!waits(), field('Objective').value]).toEqual([0, 'completed', ['by', 'pic'], true, 'Sell 150'])
+    expect([screen.queryByRole('textbox'), !!screen.getByText('Sell 150')]).toEqual([null, true])
+    await pass(7000)
+    expect([(rows as Row).status, signed(), (rows as Row).vals]).toEqual(['completed', 'Siti', expect.objectContaining({ Objective: 'Sell 150', Budget: 'RM 9,000' })])
   })
 
   /** A photo on its way, until it is let land. */
@@ -509,9 +460,9 @@ describe('finished while something was still on its way', () => {
     expect((screen.getByRole('button', { name: 'Uploading' }) as HTMLButtonElement).disabled).toBe(true)
     await land()
     expect(reference()).toEqual(['Bedroom, evening light.jpg', 'Headboard close-up.jpg', 'Lamp.pdf'])
-    expect(acts.finishMktMinutes).toHaveBeenCalledExactlyOnceWith(`min-${n}`, 5, { name: 'Kelvin Tan', wa: '012-345 6789' })
+    expect(acts.finishMktMinutes).toHaveBeenCalledExactlyOnceWith(`min-${n}`, 5)
     await pass(20_000)
-    expect((rows as Row).status).toBe('sent')
+    expect([(rows as Row).status, edited()]).toEqual(['completed', null])
   })
 
   it('one that does not arrive is said, and they are not done without it unasked', async () => {
@@ -530,17 +481,12 @@ describe('finished while something was still on its way', () => {
     expect(acts.finishMktMinutes).toHaveBeenCalledTimes(1)
   })
 
-  it('one that lands once the page was left, on minutes finished since: they stay finished, it is said, and it waits', async () => {
+  it('one that lands once the page was left, on minutes finished since, is in them: they stay finished', async () => {
     const { unmount, land } = await picture()
-    render(<Toast />)
     unmount()
-    siti({ status: 'completed' })
+    siti()
     await land()
-    expect([(rows as Row).status, signed(), reference()]).toEqual(['completed', 'Siti', ['Bedroom, evening light.jpg', 'Headboard close-up.jpg']])
-    expect(screen.getByTestId('toast').textContent).toContain('They were finished meanwhile. What was added since is not in them.')
-    drawAgain()
-    await pass(0)
-    expect([!!waits(), [...section('Reference').querySelectorAll<HTMLElement>('[data-shot] > :first-child')].map(x => x.title).at(-1)]).toEqual([true, 'Lamp.pdf'])
+    expect([(rows as Row).status, signed(), reference(), ((rows as Row).edited as Row).by]).toEqual(['completed', 'Siti', ['Bedroom, evening light.jpg', 'Headboard close-up.jpg', 'Lamp.pdf'], 'Mei'])
   })
 })
 
@@ -707,56 +653,37 @@ describe('Done', () => {
     await done()
     expect(acts.finishMktMinutes).not.toHaveBeenCalled()
     expect([(into.mock.contexts[0] as HTMLElement).dataset.name, document.activeElement?.closest('section')?.dataset.name]).toEqual(['Deliverables', 'Deliverables'])
-    // Every section that has to be filled in has its star; what is hidden from the PIC says so.
+    // Every section that has to be filled in has its star.
     expect(screen.getAllByRole('img', { name: 'Has to be filled in' }).map(x => x.closest('section')?.dataset.name)).toEqual(['Objective', 'Deliverables', 'Decisions', 'Action items'])
-    expect(within(section('Budget')).getByRole('img', { name: 'Hidden from the PIC' })).toBeInTheDocument()
   })
 
-  it('signs them, sends the PIC their link, and they are read', async () => {
+  it('signs them, asks nobody else, and goes into the list, on top; nobody signs before', async () => {
     draw()
+    render(<Fresh />)
+    expect([screen.queryByRole('region', { name: 'Signatures' }), screen.queryByRole('button', { name: 'Sign' })]).toEqual([null, null])
     type(field('Objective'), 'Sell 150')
     await done()
     // What was typed goes first; then they are signed on the count it left.
     expect(sent()).toEqual([{ vals: { Objective: 'Sell 150' } }])
-    expect(acts.finishMktMinutes).toHaveBeenCalledExactlyOnceWith(`min-${n}`, 5, { name: 'Kelvin Tan', wa: '012-345 6789' })
-    expect([screen.queryByRole('textbox'), router.push.mock.calls.length]).toEqual([null, 0])
-    expect(within(section('Signatures')).getAllByRole('listitem').map(x => x.textContent)).toEqual(['MMei24 Dec, 5:05 pm', 'Kelvin Tan (PIC)Waiting'])
-    const open = vi.spyOn(window, 'open').mockReturnValue(null)
-    await press(screen.getByRole('button', { name: 'Send link' }))
-    await press(screen.getByRole('menuitem', { name: 'WhatsApp Kelvin' }))
-    expect(decodeURIComponent(String(open.mock.calls[0][0]))).toContain(`https://wa.me/60123456789?text=Hi Kelvin, the minutes of “CNY campaign kickoff” are ready for your approval: ${window.location.origin}/t/${'c'.repeat(32)}`)
-    open.mockRestore()
+    expect(acts.finishMktMinutes).toHaveBeenCalledExactlyOnceWith(`min-${n}`, 5)
+    expect([screen.queryByRole('textbox'), said(), router.push.mock.calls, screen.getByTestId('fresh').textContent]).toEqual([null, undefined, [['/marketing/projects']], `min-${n}`])
+    expect(signs()).toEqual(['MMei24 Dec, 5:05 pm', 'AAli', 'JJason', 'RRachel'])
   })
 
-  it('asks who approves where nobody knows: a name and a number they can be reached at', async () => {
-    draw(KICK, { status: 'draft', signed: {}, pic: { name: null, wa: null, linkCode: null, sentAt: null, reply: null } })
+  it('somebody else was first: that is said, they stay here, and one signs oneself', async () => {
+    draw()
+    siti()
     await done()
-    const ask = screen.getByRole('dialog', { name: 'Who approves' })
-    expect(within(ask).getByRole('button', { name: 'Done' })).toBeDisabled()
-    type(within(ask).getByRole('textbox', { name: 'PIC’s name' }), ' Hana ')
-    type(within(ask).getByRole('textbox', { name: 'PIC’s WhatsApp' }), '012-999 8888')
-    await press(within(ask).getByRole('button', { name: 'Done' }))
-    expect(sent()).toEqual([{ pic: { name: 'Hana', wa: '012-999 8888' } }])
-    expect(acts.finishMktMinutes).toHaveBeenCalledExactlyOnceWith(`min-${n}`, 5, { name: 'Hana', wa: '012-999 8888' })
-  })
-
-  it('with nobody to approve them they go into the list, on top', async () => {
-    draw('MIN-2612-005')
-    render(<Fresh />)
-    await done()
-    expect(acts.finishMktMinutes).toHaveBeenCalledExactlyOnceWith(`min-${n}`, 4, null)
-    expect([router.push.mock.calls, screen.getByTestId('fresh').textContent]).toEqual([[['/marketing/projects']], `min-${n}`])
+    expect([said(), router.push.mock.calls.length, screen.queryByRole('textbox'), signs()[0]]).toEqual(['Siti finished these minutes', 0, null, 'SSiti24 Dec, 5:15 pm'])
+    expect(screen.getAllByRole('button', { name: 'Sign' })).toHaveLength(2)
   })
 
   it('signed, and what stands there could not be read just then: they are read as finished all the same', async () => {
-    draw(KICK, { status: 'draft', signed: {}, pic: { name: 'Kelvin Tan', wa: '012-345 6789', linkCode: null, sentAt: null, reply: null } })
+    draw()
     const rpc = db.rpc.getMockImplementation() as (...a: unknown[]) => Promise<unknown>
     db.rpc.mockImplementation(async (fn: string, ...a: unknown[]) => (fn === 'mkt_minutes_whole' ? { data: null, error: { message: 'Failed to fetch' } } : rpc(fn, ...a)))
     await done()
-    expect([screen.queryByRole('textbox'), screen.queryByRole('button', { name: 'Done' }), !!screen.getByText('Done')]).toEqual([null, null, true])
-    db.rpc.mockImplementation(rpc)
-    await pass(15_000)
-    expect(screen.getByRole('button', { name: 'Send link' })).toBeInTheDocument()
+    expect([screen.queryByRole('textbox'), screen.queryByRole('button', { name: 'Done' }), !!screen.getByText('Done'), signs()[0]]).toEqual([null, null, true, 'MMei24 Dec, 5:05 pm'])
   })
 
   it('refused, they stay as they are; nobody answered, what stands there says whether they were signed', async () => {
@@ -771,80 +698,156 @@ describe('Done', () => {
   })
 })
 
+describe('signed by everybody who was there', () => {
+  const [MEI, ALI, SITI] = ['Mei', 'Ali', 'Siti'].map(id)
+  const at = (time: string) => `2026-12-14T${time}:00+08:00`
+  const RACHEL = { name: 'Rachel', staff: id('Rachel'), at: at('16:10') }
+  /** Done by Rachel: she, Mei, Ali and Siti were there. */
+  const four = (over: Row = {}) => ({ people: [id('Rachel'), MEI, ALI, SITI], signed: { by: RACHEL }, ...over })
+  const asked = () => screen.queryAllByRole('button', { name: 'Sign' })
+
+  it('each for themselves, in one press; whoever has not stands there all the same', async () => {
+    draw(KICK, four({ signed: { by: RACHEL, also: [{ name: 'Siti', staff: SITI, at: at('17:40') }] } }))
+    expect(signs()).toEqual(['RRachel14 Dec, 4:10 pm', 'MMeiSign', 'AAli', 'SSiti14 Dec, 5:40 pm'])
+    // On one's own line, and where the next step always stands.
+    expect(asked()).toHaveLength(2)
+    await press(asked()[0])
+    expect(acts.signMktMinutes).toHaveBeenCalledExactlyOnceWith(`min-${n}`, 4)
+    expect([said(), signs(), asked().length]).toEqual(['Signed', ['RRachel14 Dec, 4:10 pm', 'MMei24 Dec, 6:10 pm', 'AAli', 'SSiti14 Dec, 5:40 pm'], 0])
+    expect(acts.writeMktMinutes).not.toHaveBeenCalled()
+  })
+
+  it('is asked of whoever was there and has not, and of nobody else; reading them is enough', () => {
+    const ask = (over: Row, can = ALL, may = true) => {
+      cleanup()
+      n += 1
+      draw(KICK, four(over), can, false, may)
+      return asked().length
+    }
+    expect([ask({}), ask({}, NONE), ask({ people: [ALI, SITI] }), ask({ me: null }), ask({ me: id('Rachel') }), ask({ status: 'draft', signed: {} }), ask({}, ALL, false)]).toEqual([2, 2, 0, 0, 0, 0, 0])
+  })
+
+  it('signs what was read: changed meanwhile, that comes in and is looked at first', async () => {
+    draw(KICK, four())
+    lay({ vals: { Budget: 'RM 9,000' } })
+    await press(asked()[0])
+    expect([said(), !!screen.getByText('RM 9,000'), signs()[1]]).toEqual(['Somebody else wrote in them meanwhile. Look again, then sign.', true, 'MMeiSign'])
+    await press(asked()[0])
+    expect([acts.signMktMinutes.mock.lastCall, signs()[1]]).toEqual([[`min-${n}`, 5], 'MMei24 Dec, 6:10 pm'])
+  })
+
+  it('nobody answered: what stands there says whether they signed; refused, why', async () => {
+    draw(KICK, four())
+    acts.signMktMinutes.mockRejectedValueOnce(new Error('Failed to fetch'))
+    await press(asked()[0])
+    expect([said(), signs()[1]]).toEqual(['It could not be saved. Please try again.', 'MMeiSign'])
+    acts.signMktMinutes.mockResolvedValueOnce({ ok: false, reason: 'Only whoever was there signs.', bad: true })
+    await press(asked()[0])
+    expect(said()).toBe('Only whoever was there signs.')
+    const really = acts.signMktMinutes.getMockImplementation() as (...a: unknown[]) => Promise<unknown>
+    acts.signMktMinutes.mockImplementationOnce(async (...a: unknown[]) => { await really(...a); throw new Error('Failed to fetch') })
+    await press(asked()[0])
+    expect([said(), signs()[1]]).toEqual(['Signed', 'MMei24 Dec, 6:10 pm'])
+  })
+
+  it('somebody else’s comes in while they are open', async () => {
+    draw(KICK, four())
+    rows = { ...(rows as Row), signed: { by: RACHEL, also: [{ name: 'Ali', staff: ALI, at: at('17:45') }] } }
+    await pass(15_000)
+    expect(signs()).toEqual(['RRachel14 Dec, 4:10 pm', 'MMeiSign', 'AAli14 Dec, 5:45 pm', 'SSiti'])
+  })
+
+  it('stays where somebody is taken off after it, and says when it was given before a change', () => {
+    draw(KICK, four({
+      people: [id('Rachel'), MEI], signed: { by: RACHEL, also: [{ name: 'Siti', staff: SITI, at: at('17:40') }, { name: 'LIM SOO HAN', staff: 'gone-1', at: '2026-12-28T17:00:00+08:00' }] },
+      edited: { by: 'Rachel', staff: id('Rachel'), at: '2026-12-28T15:10:00+08:00' },
+    }))
+    expect(signs()).toEqual(['RRachel14 Dec, 4:10 pm', 'MMeiSign', 'SSiti14 Dec, 5:40 pm', 'LLim Soo Han28 Dec, 5:00 pm'])
+    expect([...section('Signatures').querySelectorAll('time')].map(x => x.title)).toEqual(['Signed before the change of 28 Dec', 'Signed before the change of 28 Dec', ''])
+  })
+
+  it('stands at the foot, but where an older template has a place for it', () => {
+    const where = (over: Row) => {
+      cleanup()
+      n += 1
+      draw(KICK, four(over))
+      const all = screen.getAllByRole('region').map(x => x.getAttribute('aria-label'))
+      return all[all.indexOf('Signatures') + 1] ?? 'the foot'
+    }
+    const t = sampleNote(KICK).template as { fields: Row[] }
+    const signs_ = t.fields.find(x => x.type === 'Signature') as Row
+    const rest = t.fields.filter(x => x !== signs_)
+    expect([where({}), where({ template: { ...t, fields: rest } }), where({ template: { ...t, fields: [...rest.slice(0, 5), signs_, ...rest.slice(5)] } })]).toEqual(['the foot', 'the foot', 'Discussion'])
+    // Nothing was written in what follows it: it stands before the next that has something.
+    expect(where({ template: { ...t, fields: [...rest.slice(0, 5), signs_, ...rest.slice(5)] }, vals: { ...(sampleNote(KICK).vals as Row), Discussion: null } })).toBe('Decisions')
+  })
+})
+
 describe('finished', () => {
-  it('they are read: only what was written, the words of it alone; Edit opens them, and asks again whoever signed', async () => {
+  const OBJECTIVE = 'Sell 120 sofa subscriptions before Chinese New Year.'
+
+  it('they are read: only what was written, the words of it alone; Edit opens them, and they stay done and signed', async () => {
     draw(KICK, { vals: { ...(sampleNote(KICK).vals as Row), Budget: '' } })
-    expect([screen.queryByRole('textbox'), screen.queryByRole('region', { name: 'Budget' }), screen.queryByRole('button', { name: 'Done' })]).toEqual([null, null, null])
+    expect([screen.queryByRole('textbox'), screen.queryByRole('region', { name: 'Budget' }), screen.queryByRole('button', { name: 'Done' }), edited()]).toEqual([null, null, null, null])
     expect(within(section('Action items')).getAllByRole('row').map(x => x.textContent)).toEqual(['WhatWhoDue', 'ScriptMMei16 Dec', 'Shoot at the houseAAli17 Dec', 'Caption and postJJason29 Dec'])
-    expect(within(section('Signatures')).getAllByRole('listitem').map(x => x.textContent)).toEqual(['RRachel14 Dec, 4:10 pm', 'Kelvin Tan (PIC)14 Dec, 5:05 pm'])
-    await press(screen.getByRole('button', { name: 'More' }))
-    await press(screen.getByRole('menuitem', { name: 'Edit' }))
+    await more('Edit')
     expect(acts.writeMktMinutes).not.toHaveBeenCalled()
     type(field('Objective'), 'Sell 150')
     await pass(900)
-    expect(sent()).toEqual([{ vals: { Objective: 'Sell 150' }, open: true }])
-    expect(within(section('Signatures')).getAllByRole('listitem').map(x => x.textContent)).toEqual(['RRachel', 'Kelvin Tan (PIC)'])
-    // Done again: they stay here.
+    expect(sent()).toEqual([{ vals: { Objective: 'Sell 150' } }])
+    // While they are written nobody signs them.
+    expect([(rows as Row).status, signs()[0], screen.queryByRole('button', { name: 'Sign' })]).toEqual(['completed', 'RRachel14 Dec, 4:10 pm', null])
+    // Done again: they stay here, signed as they were, and the page says who changed them.
     await press(screen.getByRole('button', { name: 'Done' }))
-    expect(router.push).not.toHaveBeenCalled()
+    expect([acts.finishMktMinutes.mock.calls.length, router.push.mock.calls.length, screen.queryByRole('textbox'), signs()[0], edited()?.textContent]).toEqual([0, 0, null, 'RRachel14 Dec, 4:10 pm', 'Edited by Mei · 24 Dec, 5:25 pm'])
   })
 
-  it('Edit, then Done with nothing changed: nothing is written, whoever signed and approved them stays', async () => {
+  it('Edit, then Done with nothing changed: nothing is written, and nothing is said of it', async () => {
     draw(KICK, {})
     const was = rows
-    await press(screen.getByRole('button', { name: 'More' }))
-    await press(screen.getByRole('menuitem', { name: 'Edit' }))
+    await more('Edit')
     await press(screen.getByRole('button', { name: 'Done' }))
-    expect([acts.writeMktMinutes.mock.calls.length, rows === was, screen.queryByRole('textbox')]).toEqual([0, true, null])
-    expect(within(section('Signatures')).getAllByRole('listitem').map(x => x.textContent)).toEqual(['RRachel14 Dec, 4:10 pm', 'Kelvin Tan (PIC)14 Dec, 5:05 pm'])
+    expect([acts.writeMktMinutes.mock.calls.length, acts.finishMktMinutes.mock.calls.length, rows === was, screen.queryByRole('textbox'), edited()]).toEqual([0, 0, true, null, null])
   })
 
-  // Keep only remembered it on the page: Done said nothing and changed nothing.
-  it('a wrong number of the PIC is put right: Edit, Who approves, Keep — and Done sends it there', async () => {
-    draw(KICK, { status: 'sent', signed: { by: { name: 'Mei', staff: id('Mei'), at: '2026-12-24T17:05:00+08:00' } }, pic: { name: 'Kelvin Tan', wa: '012-345 6780', linkCode: 'a'.repeat(32), sentAt: '2026-12-24T17:05:00+08:00', reply: null } })
-    await press(screen.getByRole('button', { name: 'More' }))
-    await press(screen.getByRole('menuitem', { name: 'Edit' }))
-    await press(screen.getByRole('button', { name: 'Kelvin Tan (PIC): Who approves' }))
-    const ask = screen.getByRole('dialog', { name: 'Who approves' })
-    type(within(ask).getByRole('textbox', { name: 'PIC’s WhatsApp' }), '012-345 6789')
-    await press(within(ask).getByRole('button', { name: 'Keep' }))
-    await pass(0)
-    // The old link is closed with it.
-    expect([sent(), (rows as Row).pic]).toEqual([[{ pic: { name: 'Kelvin Tan', wa: '012-345 6789' }, open: true }], { name: 'Kelvin Tan', wa: '012-345 6789', linkCode: null, sentAt: null, reply: null }])
+  it('Done still asks for what has to be filled in, though they were finished before', async () => {
+    draw(KICK, {})
+    await more('Edit')
+    type(field('Objective'), '')
     await press(screen.getByRole('button', { name: 'Done' }))
-    expect(acts.finishMktMinutes).toHaveBeenCalledExactlyOnceWith(`min-${n}`, 5, { name: 'Kelvin Tan', wa: '012-345 6789' })
-    expect([(rows as Row).status, ((rows as Row).pic as Row).linkCode]).toEqual(['sent', 'c'.repeat(32)])
+    expect([!!screen.getByRole('button', { name: 'Done' }), document.activeElement]).toEqual([true, field('Objective')])
   })
 
-  it('the PIC’s link stops when it is asked twice: they are being written again', async () => {
-    draw('MIN-2612-004', { status: 'sent', signed: { by: { name: 'Mei', staff: id('Mei'), at: '2026-12-24T17:05:00+08:00' } }, pic: { name: 'Kelvin Tan', wa: '012-345 6789', linkCode: 'a'.repeat(32), sentAt: '2026-12-24T17:05:00+08:00', reply: null } })
-    acts.stopMktMinutesLink.mockImplementation(async () => { rows = { ...(rows as Row), rev: 5, status: 'draft', signed: {}, pic: { ...((rows as Row).pic as Row), linkCode: null, sentAt: null } }; return { ok: true } })
-    await press(screen.getByRole('button', { name: 'Send link' }))
-    await press(screen.getByRole('menuitem', { name: 'Stop link' }))
-    expect(acts.stopMktMinutesLink).not.toHaveBeenCalled()
-    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Keep', 'Stop link'])
-    await press(screen.getByRole('menuitem', { name: 'Stop link' }))
-    await pass(0)
-    expect(acts.stopMktMinutesLink).toHaveBeenCalledExactlyOnceWith(`min-${n}`)
-    expect([said(), screen.queryByRole('button', { name: 'Send link' }), !!screen.getByRole('button', { name: 'Done' })]).toEqual(['Link stopped', null, true])
+  it('one line says who changed them last; it opens what was changed — who, when, where, what it said and what it says since', async () => {
+    draw(KICK, { edited: { by: 'Siti', staff: id('Siti'), at: '2026-12-28T15:10:00+08:00' } })
+    const rpc = db.rpc.getMockImplementation() as (...a: unknown[]) => Promise<unknown>
+    const row = (over: Row) => ({ id: 1, sitting: 's1', by: 'Siti', staff: id('Siti'), at: '2026-12-28T15:10:00+08:00', ...over })
+    db.rpc.mockImplementation(async (fn: string, ...a: unknown[]) => (fn === 'mkt_minutes_changed' ? {
+      data: {
+        names: { [id('Ali')]: 'Ali', [id('Mei')]: 'Mei' },
+        rows: [row({ sitting: 's0', part: 'v:Budget', was: null, now: 'RM 3,000', by: 'ALI HASSAN', staff: id('Ali'), at: '2026-12-27T09:00:00+08:00' }), row({ id: 2, part: 'v:Objective', was: OBJECTIVE, now: OBJECTIVE.replace('120', '150') }),
+          row({ id: 3, part: 'v:Action items', was: { rows: [['Script', id('Mei'), '2026-12-16']], ids: ['f0'] }, now: { rows: [['Script', id('Ali'), '2026-12-16'], ['Van', '', '']], ids: ['f0', 'x1'] } })],
+      }, error: null,
+    } : rpc(fn, ...a)))
+    expect(edited()?.textContent).toBe('Edited by Siti · 28 Dec, 3:10 pm')
+    await press(edited() as Element)
+    const list = screen.getByRole('dialog', { name: 'Edited' })
+    expect(db.rpc).toHaveBeenLastCalledWith('mkt_minutes_changed', { p_id: `min-${n}` })
+    const [first, second] = within(list).getAllByRole('listitem')
+    expect([within(first).getByText('Siti').tagName, first.querySelector('time')?.textContent, [...first.querySelectorAll('dt')].map(x => x.textContent)]).toEqual(['B', '28 Dec, 3:10 pm', ['Objective', 'Action items']])
+    expect([...first.querySelectorAll('dd p')].map(x => x.textContent)).toEqual(['Sell 120150 sofa subscriptions before Chinese New Year.', 'Script · MeiAli · 16 Dec', 'Van'])
+    expect([[...first.querySelectorAll('del')].map(x => x.textContent), [...first.querySelectorAll('ins')].map(x => x.textContent)]).toEqual([['120', 'Mei'], ['150', 'Ali', 'Van']])
+    expect(second.textContent).toBe('AAli Hassan27 Dec, 9:00 amBudgetRM 3,000')
+    // It cannot be read just now: that is said, and it is asked for again the next time.
+    fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' })
+    db.rpc.mockImplementation(async (fn: string, ...a: unknown[]) => (fn === 'mkt_minutes_changed' ? { data: null, error: { message: 'Failed to fetch' } } : rpc(fn, ...a)))
+    await press(edited() as Element)
+    expect(within(screen.getByRole('dialog', { name: 'Edited' })).getByText('It could not be read. Please open it again.')).toBeInTheDocument()
   })
 
-  it('one they have approved is still open to them until it is stopped: under the dots', async () => {
-    draw(KICK, { pic: { name: 'Kelvin Tan', wa: '012-345 6789', linkCode: 'a'.repeat(32), sentAt: '2026-12-24T17:05:00+08:00', reply: null } })
-    expect(screen.queryByRole('button', { name: 'Send link' })).toBeNull()
-    await press(screen.getByRole('button', { name: 'More' }))
-    await press(screen.getByRole('menuitem', { name: 'PIC link' }))
-    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Copy link', 'Stop link'])
-  })
-
-  it('what the PIC asked for stands over them while they are written again', () => {
-    draw(KICK, { status: 'draft', signed: {}, pic: { name: 'Kelvin Tan', wa: '012-345 6789', linkCode: null, sentAt: null, reply: { decision: 'changes', name: 'Kelvin Tan', reason: 'Add the Penang date.', at: '2026-12-15T09:00:00+08:00' } } })
-    expect(screen.getByText('Add the Penang date.').closest('p')?.textContent).toBe('Add the Penang date.Kelvin Tan, 15 Dec, 9:00 am')
-  })
-
-  it('whoever may only look has no field, no list and no link to hand out', async () => {
-    draw('MIN-2612-004', {}, NONE)
-    expect([screen.queryByRole('textbox'), screen.queryByRole('button', { name: 'More' }), screen.queryByRole('button', { name: 'Send link' }), screen.queryByRole('button', { name: 'Link a task' })]).toEqual([null, null, null, null])
+  it('whoever may only look has no field and no list, and signs all the same', async () => {
+    draw('MIN-2612-004', { people: [id('Aina'), id('Mei')] }, NONE)
+    expect([screen.queryByRole('textbox'), screen.queryByRole('button', { name: 'More' }), screen.queryByRole('button', { name: 'Link a task' }), screen.getAllByRole('button', { name: 'Sign' }).length]).toEqual([null, null, null, 2])
     // Whoever may open them may say something on them.
     fireEvent.contextMenu(screen.getByText('MIN-2612-004'))
     expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Comment'])

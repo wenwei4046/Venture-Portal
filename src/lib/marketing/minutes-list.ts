@@ -1,4 +1,4 @@
-// Every meeting minutes written (`mkt_minutes_list()`, migs 20261220120000, 20261227060000) — its ID, its day, who writes it, who
+// Every meeting minutes written (`mkt_minutes_list()`, migs 20261220120000, 20261227060000, 20261227220000) — its ID, its day, who writes it, who
 // attended, the tasks it is linked to, what was decided, where it stands: the Work List's minutes (work-list.ts) and the AI
 // connector's, which searches and sorts them here. Read only. Pure.
 
@@ -31,7 +31,7 @@ export interface MinutesRow {
   acts: { what: string; who: string; due: string }[]
   /** Whoever looks may delete it. */
   mine: boolean
-  /** Written and signed, whether or not the PIC has answered. */
+  /** Done with; a project's own, whether or not the PIC has answered. */
   written: boolean
   status: string
   tone: 'draft' | 'waiting' | 'red' | 'done'
@@ -45,9 +45,10 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const objs = (v: unknown) => (Array.isArray(v) ? v.filter(isObj) : [])
 const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
-function standing(status: string, project: string, reply: string, intake: boolean): Pick<MinutesRow, 'status' | 'tone'> {
+/** Only a project's own go to a PIC. */
+function standing(status: string, project: string, intake: boolean): Pick<MinutesRow, 'status' | 'tone'> {
   if (status === 'completed') return { status: 'Completed', tone: 'done' }
-  if (!intake) return reply === 'changes' ? { status: 'Changes requested', tone: 'red' } : status === 'sent' ? { status: 'Waiting for PIC', tone: 'waiting' } : { status: 'Draft', tone: 'draft' }
+  if (!intake) return { status: 'Draft', tone: 'draft' }
   if (project === 'changes') return { status: 'Changes requested', tone: 'red' }
   if (status !== 'sent') return { status: 'Draft', tone: 'draft' }
   // Sent, and the work started before the PIC answered: nobody is waited for any more.
@@ -79,7 +80,7 @@ export function minutesListFromRow(v: unknown): MinutesList {
       subs: of, project: sub?.name ?? '—', emoji: sub?.emoji ?? '🏢', task: tasks[0]?.title ?? '', of: tasks[0]?.id ?? '', trackId: tasks[0]?.track ?? '', tasks,
       href: intake ? `/marketing/projects/${own.id}?minutes=1` : minutesHref(code || str(r.id)), attendees: names(r.attendees),
       decided: strs(r.decided), acts: (Array.isArray(r.acts) ? r.acts : []).filter(Array.isArray).map(a => ({ what: str(a[0]), who: str(people[str(a[1])]), due: str(a[2]) })),
-      mine: !intake && r.mine === true, written: r.status !== 'draft', ...standing(str(r.status), str(r.projectStatus), str(r.reply), intake),
+      mine: !intake && r.mine === true, written: r.status !== 'draft', ...standing(str(r.status), str(r.projectStatus), intake),
     }
     return { ...row, find: [row.title, row.code, row.by, ...of.map(id => subs.find(s => s.id === id)?.name ?? ''), ...tasks.flatMap(t => [t.title, t.track]), ...names(r.who), str(r.text)].join(' ').toLowerCase() }
   })

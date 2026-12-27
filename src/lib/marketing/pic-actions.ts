@@ -2,8 +2,7 @@
 
 import { pushSoon } from '@/lib/push/outbox'
 import { isPicCode, picPageFromRow, picRefusal, type PicPage } from './pic'
-import type { PicMinutes } from './pic-minutes'
-import { picClient, readPicMinutes } from './pic-server'
+import { picClient } from './pic-server'
 
 /**
  * The PIC's answer on their link (⑤-1, mig 20261024003000). There is no sign-in to ask for: the link's CODE is the
@@ -46,22 +45,4 @@ export async function answerPicStage(code: string, project: string, version: num
   if (error) return { ok: false, reason: picRefusal(error, 'Your answer could not be sent. Please try again.') }
   pushSoon()
   return { ok: true, page: picPageFromRow(data) }
-}
-
-/** The PIC's answer on minutes that stand on their own (2026-12-27, mig 20261227060000): mkt_pic_minutes_answer checks the code, that they
- * wait for the PIC, and that what is answered is what was sent at `sent`. Refused, they come back as they stand now. */
-export async function answerPicMinutes(code: string, decision: 'approve' | 'changes', name: string, reason: string, sent: string | null): Promise<{ ok: true; page: PicMinutes | null } | { ok: false; reason: string; page: PicMinutes | null }> {
-  if (typeof code !== 'string' || !isPicCode(code)) return { ok: false, reason: 'This link is closed.', page: null }
-  if (decision !== 'approve' && decision !== 'changes') return { ok: false, reason: 'Approve, or say what should change.', page: null }
-  const { error } = await picClient().rpc('mkt_pic_minutes_answer', {
-    p_code: code,
-    p_decision: decision,
-    p_name: String(name ?? '').slice(0, 200),
-    p_reason: decision === 'changes' ? String(reason ?? '').slice(0, 2000) : null,
-    p_sent: typeof sent === 'string' ? sent : null,
-  })
-  const page = await readPicMinutes(code)
-  if (error) return { ok: false, reason: picRefusal(error, 'Your answer could not be sent. Please try again.'), page }
-  pushSoon()
-  return { ok: true, page }
 }

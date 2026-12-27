@@ -4,8 +4,8 @@ import { sampleStaff } from '@/test/mkt-sample'
 import { full, lines, type MinPart } from './minutes-doc'
 import { MAX_MINUTES_FIELDS } from './minutes'
 import {
-  addCol, addLine, asPart, backCol, backLine, backPart, blankForm, calledForm, copyForm, copyPart, cutCol, cutLine, cutPart, FORM_ICONS, formFields, formIcon, formPatch, formsFromRow, formWords, isBarePart, isBlankForm, kindsFor, MAX_FORM_COLS, movePart, nameCol, namedParts,
-  newPart, NO_REST, onPart, savedForm, setCell, setKind, typeCol, unnamedForm, type Form,
+  addCol, addLine, asPart, backCol, backLine, backPart, blankForm, calledForm, copyForm, copyPart, cutCol, cutLine, cutPart, FORM_ICONS, formFields, formIcon, formPatch, formsFromRow, formWords, isBarePart, isBlankForm, MAX_FORM_COLS, movePart, nameCol, namedParts,
+  newPart, NO_REST, onPart, savedForm, setCell, setKind, typeCol, unnamedForm, type Form, type FormDoc,
 } from './minutes-form'
 
 const forms = formsFromRow(sampleForms())
@@ -20,8 +20,8 @@ const OLD = {
 }
 
 describe('the templates', () => {
-  it('are read by name, each with its sections, who is always there and whether the PIC approves', () => {
-    expect(forms.map(f => [f.name, f.icon, f.ok, f.parts.length, f.people.length])).toEqual([['Fair briefing', 'store', true, 6, 0], ['Kickoff', 'flag', true, 8, 0], ['Monthly review', 'pie', true, 7, 0], ['Photo shoot', 'camera', true, 6, 0], ['Weekly meeting', 'repeat', false, 5, 6]])
+  it('are read by name, each with its sections and who is always there', () => {
+    expect(forms.map(f => [f.name, f.icon, f.parts.length, f.people.length])).toEqual([['Fair briefing', 'store', 5, 0], ['Kickoff', 'flag', 7, 0], ['Monthly review', 'pie', 6, 0], ['Photo shoot', 'camera', 6, 0], ['Weekly meeting', 'repeat', 5, 6]])
     const booth = find('Fair briefing').parts[1]
     expect([booth.t, booth.cols.map(c => c.type), lines(booth.pre).map(l => l.c[0])]).toEqual(['table', ['Text', 'Text', 'Person'], ['Back wall', 'Front left', 'Counter']])
     expect(lines(find('Fair briefing').parts[3].pre)[0].c).toEqual(['Print the backdrop', sampleStaff('Hafiz'), ''])
@@ -32,10 +32,20 @@ describe('the templates', () => {
   })
   it('production’s one survives being changed and saved: what the page does not draw is as it was', () => {
     const [f] = formsFromRow({ templates: [OLD] })
-    expect([f.title, f.parts.map(p => p.name)]).toEqual(['Monthly Report X Dream Crafter', ['Ideation', 'Signatures']])
+    expect([f.title, f.parts.map(p => p.name)]).toEqual(['Monthly Report X Dream Crafter', ['Ideation']])
     expect(formFields(f, f.rest)).toEqual(OLD.fields)
-    const next = savedForm({ ...onPart(f, 'a5', p => ({ ...p, req: true, pre: 'Dear all' })), ok: true }, f.rest)
-    expect(formPatch(f, next, f.rest)).toEqual({ fields: OLD.fields.map(x => (x.id === 'a5' ? { ...x, req: true, pre: 'Dear all' } : x)), rules: { ...OLD.rules, pic: true } })
+    const next = savedForm(onPart(f, 'a5', p => ({ ...p, req: true, pre: 'Dear all' })), f.rest)
+    expect(formPatch(f, next, f.rest)).toEqual({ fields: OLD.fields.map(x => (x.id === 'a5' ? { ...x, req: true, pre: 'Dear all' } : x)) })
+  })
+  it('one that has a place for the signatures keeps it there, whatever is done round it; nobody is asked where', () => {
+    const [f] = formsFromRow({ templates: [{ ...OLD, fields: [...OLD.fields, { id: 'a7', name: 'Budget', type: 'Long text', req: false, pic: false, lock: false }] }] })
+    const order = (d: FormDoc) => formFields(savedForm(d, f.rest), f.rest).slice(4).map(x => x.name)
+    expect([f.parts.map(p => p.name), order(f)]).toEqual([['Ideation', 'Budget'], ['Ideation', 'Signatures', 'Budget']])
+    expect(order({ ...f, parts: [...f.parts, newPart('date')] })).toEqual(['Ideation', 'Signatures', 'Budget', 'Date'])
+    expect([order(cutPart(f, 'a5')), order(movePart(f, 'a7', -1))]).toEqual([['Signatures', 'Budget'], ['Budget', 'Ideation', 'Signatures']])
+    // A section may not be called as that is; one that was hidden from a PIC stays so for a project's own.
+    expect(order({ ...f, parts: [newPart('text', { name: 'signatures' })] })).toEqual(['Signatures', 'signatures 2'])
+    expect(formFields(f, f.rest).map(x => x.pic)).toEqual([true, true, true, true, true, true, false])
   })
   it('send only what changed; a new one is sent whole, with what stands on top of every minutes', () => {
     const f = find('Kickoff')
@@ -43,8 +53,8 @@ describe('the templates', () => {
     // Its name heads it, so the title goes along.
     expect(Object.keys(formPatch(f, { ...f, name: 'Start' }, f.rest) ?? {})).toEqual(['name', 'fields'])
     const d = { ...blankForm(), name: 'Standup' }
-    const patch = formPatch(null, d, NO_REST) as { name: string; fields: Record<string, unknown>[]; rules: Record<string, boolean>; people: string[] }
-    expect([patch.name, patch.people, patch.rules.pic]).toEqual(['Standup', [], true])
+    const patch = formPatch(null, d, NO_REST) as { name: string; fields: Record<string, unknown>[]; people: string[] }
+    expect([patch.name, patch.people, Object.keys(patch)]).toEqual(['Standup', [], ['name', 'people', 'fields']])
     expect(patch.fields.slice(0, 3)).toEqual(TOP_FIELDS('Standup'))
     expect(patch.fields.slice(3).map(x => [x.name, x.type, x.ask, x.req])).toEqual([['Discussion', 'Table', 'points', true], ['Decisions', 'Table', 'decide', true], ['Action items', 'Table', 'action', true], ['Next meeting', 'Date', undefined, false]])
   })
@@ -65,7 +75,7 @@ describe('working on one', () => {
   const d = blankForm()
   const names = (x: { parts: readonly MinPart[] }) => x.parts.map(p => p.name)
   it('begins with what every meeting needs, and is nobody’s until something stands in it', () => {
-    expect([names(d), d.ok, isBlankForm(d)]).toEqual([['Discussion', 'Decisions', 'Action items', 'Next meeting'], true, true])
+    expect([names(d), isBlankForm(d)]).toEqual([['Discussion', 'Decisions', 'Action items', 'Next meeting'], true])
     expect([isBlankForm({ ...d, name: 'x' }), isBlankForm({ ...d, people: ['a'] }), isBlankForm(onPart(d, d.parts[0].k, p => ({ ...p, req: false })))]).toEqual([false, false, false])
   })
   it('moves, copies and takes off its sections; the last one stays', () => {
@@ -82,9 +92,6 @@ describe('working on one', () => {
     const p = { ...d.parts[0], pre: [{ id: 'a', c: ['x', 'y'] }] }
     expect((({ t, name, cols, pre, k, req }) => [t, name, cols.length, full(pre), k === p.k, req])(setKind(p, 'action'))).toEqual(['action', 'Action items', 3, false, true, true])
     expect([setKind(p, 'text').name, setKind({ ...p, name: 'Money' }, 'date').name, setKind(p, 'points')]).toEqual(['', 'Money', p])
-    // One set of signatures is enough.
-    const signed = { ...d, parts: [...d.parts, newPart('sign')] }
-    expect([kindsFor(signed, 'text')('sign'), kindsFor(signed, 'sign')('sign'), kindsFor(d, null)('sign')]).toEqual([false, true, true])
   })
   it('has a table of its own columns, and the lines under them', () => {
     let t = { ...newPart('table'), pre: [{ id: 'a', c: ['Back wall', 'x'] }] } as MinPart

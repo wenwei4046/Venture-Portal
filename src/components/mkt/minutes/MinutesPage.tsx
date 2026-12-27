@@ -7,10 +7,9 @@ import { deleteMktProject } from '@/lib/marketing/actions'
 import { periodWords, shortDay } from '@/lib/marketing/board'
 import { campLine, type CampLine, type TaskPick } from '@/lib/marketing/campaigns'
 import { leftBehind, type LibFile, type LibKind } from '@/lib/marketing/library'
-import { linkMktMinutes, removeMktMinutes, stopMktMinutesLink, taskFromMinutes } from '@/lib/marketing/minutes-actions'
-import { calledMinutes, files, isFiles, lines, MAX_FILES, missing, partForFile, picWords, signedAs, written, type Line, type MinDoc, type MinFile, type MinLink, type MinPart, type MinPic } from '@/lib/marketing/minutes-doc'
+import { linkMktMinutes, removeMktMinutes, taskFromMinutes } from '@/lib/marketing/minutes-actions'
+import { asksSign, calledMinutes, files, isFiles, lines, MAX_FILES, missing, partForFile, signers, written, type Line, type MinDoc, type MinFile, type MinLink, type MinPart } from '@/lib/marketing/minutes-doc'
 import { setCell } from '@/lib/marketing/minutes-form'
-import { linkUrl, whatsappOk, whatsappUrl } from '@/lib/marketing/project'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import { standOf } from '@/lib/marketing/stand'
 import { linePart, minPart, PART_TOP } from '@/lib/marketing/talk'
@@ -33,8 +32,8 @@ import t from '../task/page.module.css'
 import { markFresh } from '../work/fresh'
 import { GONE } from '../work/gone'
 import Beside from './Beside'
-import { crewList, facesOf, MANY, PartBox, ReadPart, SignList, ticked, WritePart, type FileHands, type Hands, type Items, type PutVal, type Signs } from './Parts'
-import PicAsk from './PicAsk'
+import Changes from './Changes'
+import { crewList, facesOf, MANY, PartBox, ReadPart, SignList, ticked, WritePart, type FileHands, type Hands, type Items, type PutVal } from './Parts'
 import Top from './Top'
 import { UNSAVED, useMinutes } from './useMinutes'
 import { useUploads } from './useUploads'
@@ -42,9 +41,9 @@ import s from './minutes.module.css'
 
 // One meeting's minutes on one page (Marketing View v2, 2026-12-27 — note 09, pictures 09a and 09b): their name and their day, who
 // writes, who was there, the tasks they are linked to, then the template's sections, every change kept at once. Done signs them and
-// they are only read — *Edit* opens them again, and what was signed or approved is asked again; what comes in after they were finished
-// waits until somebody says that it goes in. One of their tasks stands beside them, at work. New ones are nowhere until something is
-// changed on them.
+// they are only read; whoever else was there signs for themselves. *Edit* opens them again: they stay done and signed, and one line
+// says who changed them last, and opens what was changed. One of their tasks stands beside them, at work. New ones are nowhere until
+// something is changed on them.
 
 /** The Library's window: read the first time it is asked for. */
 const Library = dynamic(() => import('../library/Pick'), { ssr: false })
@@ -53,8 +52,6 @@ const KINDS: Record<'photo' | 'file', readonly LibKind[]> = { photo: ['photo', '
 const fromLibrary = (x: LibFile): MinFile[] => (x.path ? [{ path: x.path, name: x.name, size: x.size, mime: x.mime, ...(x.preview ? { look: x.preview } : {}) }] : [])
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
-/** Why they take no word any more: by whoever was last. */
-const closedWords = ({ signed: { by, pic } }: MinDoc) => (pic ? `${calledName(pic.name) || 'The PIC'} approved these minutes` : `${calledName(by?.name ?? '') || 'Somebody'} finished these minutes`)
 /** A product project has a page of its own kind: it is never opened beside. */
 const isProduct = (track: string) => track.startsWith('MKT-') && !/-D\d+$/.test(track)
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -72,6 +69,8 @@ interface MinutesPageProps {
   /** The companies a task may be for. */
   subs: readonly { id: string; code: string; name: string }[]
   can: TaskViewer
+  /** Whoever opened them signs for themselves: not while viewing as somebody. */
+  signs?: boolean
   /** When it was read, by the server's clock: the first drawing is the same in the browser. */
   at: string
 }
@@ -82,12 +81,12 @@ export default function MinutesPage(props: MinutesPageProps) {
   return <Talk page={code || null}><Page {...props} onCode={setCode} /></Talk>
 }
 
-function Page({ initial, write = false, picks, mates, me = null, subs, can, at, onCode }: MinutesPageProps & { onCode: (code: string) => void }) {
+function Page({ initial, write = false, picks, mates, me = null, subs, can, signs = false, at, onCode }: MinutesPageProps & { onCode: (code: string) => void }) {
   const router = useRouter()
   const path = usePathname()
   const openTask = useNewTask()
   const { came } = useFrame()
-  const { choose, open: openAt } = useDrop()
+  const { choose } = useDrop()
   const { say, said } = useSay()
   const mayWrite = can.edit || !!can.create
   const look = useRef<() => void>(() => undefined)
@@ -95,28 +94,28 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, at, 
   const edit = useMinutes(initial, say, () => {
     window.history.replaceState(null, '', path)
     window.setTimeout(() => look.current(), 0)
-  }, write && mayWrite)
+  })
   look.current = () => void edit.look()
   const { doc, now, put } = edit
   useEffect(() => { onCode(doc.code) }, [doc.code, onCode])
-  const waits = doc.status === 'sent'
+  const done = doc.status !== 'draft'
   const title = calledMinutes(now.title)
 
   // ── Written, or read ──
   const article = useRef<HTMLElement>(null)
-  const [writes, setWrites] = useState(mayWrite && (write || doc.status === 'draft'))
-  const writing = (writes || edit.held) && !edit.gone
-  const under = signedAs(doc)
-  const closed = closedWords(doc)
-  const stood = useRef(under)
+  const [writes, setWrites] = useState(mayWrite && (write || !done))
+  const writing = writes && !edit.gone
+  const { by } = doc.signed
+  const theirs = done && (by?.staff ?? null) !== doc.me ? calledName(by?.name ?? '') || 'Somebody' : ''
+  const stood = useRef(done)
   useEffect(() => {
-    if (stood.current === under) return
-    stood.current = under
-    // Opened again by somebody else: they are written here too. Signed by somebody else: read — unless a word is being written here.
-    if (!under) setWrites(mayWrite)
-    else if (!article.current?.contains(document.activeElement)) setWrites(false)
-    else say(closed)
-  }, [under, closed, mayWrite, say])
+    if (stood.current === done) return
+    stood.current = done
+    // Somebody else was done with them: they are read — unless a word is being written here.
+    if (!theirs) return
+    say(`${theirs} finished these minutes`)
+    if (!article.current?.contains(document.activeElement)) setWrites(false)
+  }, [done, theirs, say])
 
   // ── Whom they name ──
   const people = useMemo(() => new Map(mates.map(m => [m.id, m])), [mates])
@@ -265,12 +264,11 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, at, 
   }
   const itemsOf = (k: string): Items => ({ of: line => doc.links.find(l => l.item === line), make: can.create ? makes(k) : undefined, busy: making })
 
-  // ── Done, and what the PIC is sent ──
+  // ── Done, and signed ──
   const [miss, setMiss] = useState(false)
   const [busy, setBusy] = useState(false)
-  /** Pressed while a photo is still on its way: what was pressed. */
-  const [soon, setSoon] = useState<HTMLElement | null>(null)
-  const picNow: MinPic = now.to.name ? now.to : doc.picFor ?? { name: '', wa: '' }
+  /** Pressed while a photo is still on its way. */
+  const [soon, setSoon] = useState(false)
   const gaps = missing({ crew: doc.crew, people: now.people, parts: doc.parts, vals: now.vals })
   const holds = new Set(miss ? gaps : [])
   const goTo = (k: string) => requestAnimationFrame(() => {
@@ -279,91 +277,56 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, at, 
     el.scrollIntoView?.({ block: 'center', behavior: calm() ? 'auto' : 'smooth' })
     el.querySelector<HTMLElement>(`.${s.body} :is(input, textarea, button)`)?.focus({ preventScroll: true })
   })
-  /** Finished before, or opened to be changed: they stay on their page. */
-  const again = useRef(doc.status !== 'draft')
-  const finish = async (to: MinPic | null) => {
+  const finish = async () => {
     setBusy(true)
-    const ok = await edit.finish(to)
+    const how = await edit.finish()
     setBusy(false)
-    if (!ok) return
+    if (!how) return
     setMiss(false)
     setWrites(false)
-    const first = !again.current
-    again.current = true
-    // The PIC's link is sent from here, an edited one is read where it is; else back to the task they were made for, or into the list.
-    if (first && !doc.ok && came.says) return router.push(came.href)
-    if (first && !doc.ok && came.href === WORK_LIST.href) {
+    // Changed after they were done, they are read where they are; else back to the task they were made for, or into the list.
+    if (how === 'now' && came.says) return router.push(came.href)
+    if (how === 'now' && came.href === WORK_LIST.href) {
       markFresh(doc.id)
       return router.push(came.href)
     }
     top()
   }
-  /** Who approves them, asked: kept with the rest of them. */
-  const askPic = (go: string, then?: (p: MinPic) => void): DropList => ({ label: 'Who approves', end: true, look: s.picBox, body: ({ close }) => <PicAsk was={picNow} go={go} onGo={p => { close(true); put(() => ({ to: p })); then?.(p) }} /> })
-  const done = (by: HTMLElement) => {
+  const press = () => {
     // A photo on its way is waited for; what else is missing is said at once.
     const left = sent.busy ? gaps.filter(k => !doc.parts.some(p => p.k === k && isFiles(p.t))) : gaps
     if (left.length) {
       setMiss(true)
       return goTo(left[0])
     }
-    if (sent.busy) return setSoon(by)
-    if (!doc.ok) return void finish(null)
-    if (picNow.name.trim() && whatsappOk(picNow.wa)) return void finish(picNow)
-    openAt(by, askPic('Done', p => void finish(p)))
+    if (sent.busy) return setSoon(true)
+    void finish()
   }
-  const press = useRef(done)
-  press.current = done
+  const pressed = useRef(press)
+  pressed.current = press
   useEffect(() => {
     if (!soon || sent.busy) return
-    setSoon(null)
+    setSoon(false)
     // One that did not arrive was said: whether they are done without it is asked of whoever pressed.
-    if (!sent.lost && soon.isConnected) press.current(soon)
+    if (!sent.lost) pressed.current()
   }, [soon, sent.busy, sent.lost])
-  /** Whoever may write them may hand out the PIC's link, and stop it. */
-  const linkOut = !!doc.pic.code && mayWrite
-  /** The PIC has not answered: their link can be sent. */
-  const sends = waits && linkOut
-  const stop = async () => {
-    const r = await edit.beside(() => stopMktMinutesLink(doc.id)).catch(() => ({ ok: false as const, reason: UNSAVED }))
-    await edit.look()
-    say(r.ok ? 'Link stopped' : r.reason)
+  /** Their own signature is asked of whoever reads them. */
+  const asks = signs && !writing && !edit.gone && asksSign(doc)
+  const sign = async () => {
+    setBusy(true)
+    if (await edit.sign()) say('Signed')
+    setBusy(false)
   }
-  const sendList = (): DropList => {
-    const url = linkUrl(window.location.origin, doc.pic.code)
-    const wa = waits ? whatsappUrl(doc.to.wa, picWords(doc.to.name, title, url)) : null
-    return {
-      label: 'PIC link', end: true,
-      items: [
-        ...(wa ? [{ name: `WhatsApp ${doc.to.name.split(/\s+/)[0]}`, icon: 'out' as const, do: () => void window.open(wa, '_blank', 'noopener') }] : []),
-        { name: 'Copy link', icon: 'link', do: () => void navigator.clipboard.writeText(url).then(() => say('Copied'), () => say(url)) },
-        { name: 'Stop link', icon: 'none', gap: true, do: next => next({ label: 'Stop link', end: true, items: [{ name: 'Keep', icon: 'x' }, { name: 'Stop link', icon: 'none', do: () => void stop() }] }) },
-      ],
-    }
-  }
-
-  // ── Who signed ──
-  const by = doc.signed.by
-  const hasSign = doc.parts.some(p => p.t === 'sign')
-  const asksPic = doc.ok || !!doc.signed.pic || waits
-  const picName = doc.signed.pic?.name || (writing ? picNow.name : doc.to.name)
-  const signs: Signs[] = [
-    by ? { key: 'by', name: by.staff ? who(by.staff).name : calledName(by.name), hue: by.staff ? who(by.staff).hue : personHue(by.name), at: by.at }
-      : { key: 'by', name: now.writer ? who(now.writer).name : 'Assignee', hue: now.writer ? who(now.writer).hue : null, at: '' },
-    ...(asksPic ? [{
-      key: 'pic', name: picName ? `${picName} (PIC)` : 'PIC', hue: null, at: doc.signed.pic?.at ?? '', waits,
-      more: sends && !writing ? { says: 'Their link', open: (e: SyntheticEvent<HTMLElement>) => choose(e, sendList()) } : writing ? { says: 'Who approves', open: (e: SyntheticEvent<HTMLElement>) => choose(e, askPic('Keep')) } : undefined,
-    }] : []),
-  ]
+  const signedBy = done ? (
+    <SignList
+      list={signers(doc).map(x => {
+        const name = x.sign && !x.staff ? calledName(x.sign.name) : ''
+        return { key: x.staff ?? name, ...(x.staff ? who(x.staff) : { name, hue: personHue(name) }), at: x.sign?.at ?? '', before: x.before ? doc.edited?.at ?? '' : '', mine: asks && x.staff === doc.me }
+      })} busy={busy} onSign={() => void sign()}
+    />
+  ) : null
 
   // ── What can be done with them ──
-  const change = () => { again.current = true; setWrites(true); edit.reopen() }
-  /** What came in after they were finished goes nowhere, for as long as nobody takes that back. */
-  const leaveOut = () => {
-    const back = edit.drop()
-    setWrites(false)
-    say('Left out', back)
-  }
   const remove = async () => {
     const r = await removeMktMinutes(doc.id).catch(() => ({ ok: false as const, reason: UNSAVED }))
     if (!r.ok) return say(r.reason)
@@ -373,10 +336,9 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, at, 
     router.refresh()
   }
   const items: DropItem[] = edit.gone ? [] : [
-    ...(mayWrite && !writing ? [{ name: 'Edit', icon: 'pencil' as const, do: () => { change(); top() } }] : []),
+    ...(mayWrite && !writing ? [{ name: 'Edit', icon: 'pencil' as const, do: () => { setWrites(true); top() } }] : []),
     ...(can.create ? [{ name: 'New Task', icon: 'plus' as const, do: () => void newTask() }] : []),
     ...(mayWrite ? [{ name: 'Link a task', icon: 'link' as const, do: (next: (l: DropList) => void) => next(tasks(true)) }] : []),
-    ...(linkOut ? [{ name: 'PIC link', icon: 'share' as const, do: (next: (l: DropList) => void) => next(sendList()) }] : []),
     ...(edit.made && doc.mine && mayWrite ? [{
       name: 'Delete', icon: 'trash' as const, gap: true,
       do: (next: (l: DropList) => void) => next({ label: 'Delete', end: true, items: [{ name: 'Keep', icon: 'x' }, { name: `Delete ${title}`, icon: 'trash', do: () => void remove() }] }),
@@ -402,15 +364,17 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, at, 
   }
   const menu = useMenu((el, point) => talk.menu(el, point, ownList(el)), { words: true })
 
-  const stand = doc.status === 'draft' ? standOf({ lane: 'way', part: 0.5 }, clock) : standOf({ lane: 'done', part: 1 }, clock)
+  const stand = done ? standOf({ lane: 'done', part: 1 }, clock) : standOf({ lane: 'way', part: 0.5 }, clock)
   const parts = writing ? doc.parts : written({ parts: doc.parts, vals: now.vals })
-  const reply = doc.pic.reply
-  const signList = <SignList list={signs} />
+  // At the foot, but where an older template has a place for it.
+  const signsAt = parts.find(p => doc.parts.indexOf(p) >= doc.signsAt)?.k ?? null
+  const signatures = signedBy ? <section key="signed" className={s.part} aria-label="Signatures"><h3>Signatures</h3><div className={s.body}>{signedBy}</div></section> : null
+  const { edited } = doc
   return (
     <MvPage
       title={came.label} back={came} scroller={scroller} over={said}
-      tools={!writing && sends ? <button type="button" className={`${f.btn} ${f.dark}`} aria-haspopup="menu" onClick={e => choose(e, sendList())}>Send link</button> : undefined}
-      plus={writing && !edit.held ? <button type="button" className={`${f.btn} ${f.dark}`} disabled={busy || !!soon} onClick={e => done(e.currentTarget)}>{soon ? 'Uploading' : 'Done'}</button> : undefined}
+      tools={asks ? <button type="button" className={`${f.btn} ${f.dark}`} disabled={busy} onClick={() => void sign()}>Sign</button> : undefined}
+      plus={writing ? <button type="button" className={`${f.btn} ${f.dark}`} disabled={busy || soon} onClick={press}>{soon ? 'Uploading' : 'Done'}</button> : undefined}
     >
       <div className={side ? s.beside : undefined}>
         <div className={s.main}>
@@ -440,14 +404,10 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, at, 
               ) : <><h2>{title}<Marks part={PART_TOP} className={t.inName} /></h2>{DAY.test(now.on) ? <span className={t.due} title={periodWords(now.on, now.on)}><Icon name="date" />{shortDay(now.on)}</span> : null}</>}
             </div>
             {edit.gone ? <p className={s.asked}><Icon name="trash" /><q>These minutes were deleted.</q></p> : null}
-            {writing && edit.held ? (
-              <div className={`${s.asked} ${s.held}`} role="group" aria-label="Not in them yet">
-                <Icon name="sign" /><q>{closed}. What was added since is not in them.</q>
-                <span><button type="button" className={f.btn} onClick={leaveOut}>Leave it out</button><button type="button" className={`${f.btn} ${f.dark}`} onClick={change}>Add it</button></span>
-              </div>
-            ) : null}
-            {reply?.decision === 'changes' && doc.status === 'draft' ? (
-              <p className={s.asked}><Icon name="back" /><q>{reply.reason}</q><small>{[reply.name, stampWords(reply.at)].join(', ')}</small></p>
+            {edited ? (
+              <button type="button" className={s.edited} aria-haspopup="dialog" onClick={e => choose(e, { label: 'Edited', title: 'Edited', look: s.changes, body: () => <Changes id={doc.id} parts={doc.parts} hue={(staff, by) => (staff ? who(staff).hue : personHue(by))} /> })}>
+                Edited by {calledName(edited.name) || 'Somebody'} · {stampWords(edited.at)}
+              </button>
             ) : null}
             <Top
               writer={now.writer} people={now.people} crewOff={holds.has('people')} links={doc.links} stands={stands} on={shown.length > 1 ? side : null} camps={doc.camps} hands={hands}
@@ -457,13 +417,14 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, at, 
               } : null}
               onOpen={show} onLink={mayWrite && !edit.gone ? e => choose(e, tasks()) : null}
             />
-            {parts.map(p => (
-              <PartBox key={p.k} p={p} star={writing && p.req && p.t !== 'sign'} hid={doc.ok && !p.pic} look={holds.has(p.k) ? s.miss : ''}>
-                {writing ? <WritePart p={p} v={now.vals[p.k] ?? ''} put={putVal} hands={hands} items={p.t === 'action' ? itemsOf(p.k) : null} up={up} signs={p.t === 'sign' ? signList : null} />
-                  : <ReadPart p={p} v={now.vals[p.k]} hands={hands} items={p.t === 'action' ? itemsOf(p.k) : null} signs={p.t === 'sign' ? signList : null} />}
-              </PartBox>
-            ))}
-            {asksPic && !hasSign ? <section className={s.part} aria-label="Signatures"><h3>Signatures</h3><div className={s.body}>{signList}</div></section> : null}
+            {parts.flatMap(p => [
+              p.k === signsAt ? signatures : null,
+              <PartBox key={p.k} p={p} star={writing && p.req} look={holds.has(p.k) ? s.miss : ''}>
+                {writing ? <WritePart p={p} v={now.vals[p.k] ?? ''} put={putVal} hands={hands} items={p.t === 'action' ? itemsOf(p.k) : null} up={up} />
+                  : <ReadPart p={p} v={now.vals[p.k]} hands={hands} items={p.t === 'action' ? itemsOf(p.k) : null} />}
+              </PartBox>,
+            ])}
+            {signsAt === null ? signatures : null}
           </article>
         </div>
         {writing ? <input ref={disk} type="file" multiple hidden aria-label="Upload" onChange={e => { const got = [...(e.target.files ?? [])]; e.target.value = ''; if (into.current && got.length) up.add?.(into.current, got) }} /> : null}

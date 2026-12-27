@@ -121,6 +121,8 @@ describe("Marketing's shell", () => {
     expect(say('JOSIAH submitted First draft v1 for your approval', 'TSK-CAR-2612-001 · Testing 1', 'review')).toMatchObject({ who: 'Josiah', did: 'submitted First draft v1 for your approval', what: 'Testing 1', icon: 'stamp' })
     expect(say('Kelvin Tan (PIC) approved Design', 'MKT-CAR-2612-003-D02 · Image post 2/4', 'pic_approved')).toMatchObject({ who: 'Kelvin Tan', did: '(PIC) approved Design', what: 'Image post 2/4' })
     expect(say('KHO WEI JIE nudged you: Design', '', 'nudge').who).toBe('Kho Wei Jie')
+    expect(say('Mei finished the minutes', 'CNY kickoff · you can sign them', 'minutes_sign')).toEqual({ who: 'Mei', did: 'finished the minutes', what: 'CNY kickoff · you can sign them', icon: 'sign', tone: 'plain' })
+    expect(say('ALI added you to the minutes', '', 'minutes_sign')).toMatchObject({ who: 'Ali', did: 'added you to the minutes' })
     expect(say('Carres accepted QT-2611-001', 'RM 4,500', 'accepted', 'mkt_quote')).toMatchObject({ who: 'Carres', did: 'accepted QT-2611-001', what: 'RM 4,500' })
     expect(say('⏰ First draft is 11d overdue', 'TSK-2990-2612-001 · The Conts Sales Kit Design', 'overdue')).toEqual({ who: null, did: 'First draft is 11d overdue', what: 'The Conts Sales Kit Design', icon: 'late', tone: 'late' })
     expect(say('🏁 Done: Raya visual', 'TSK-CAR-2612-004 · Raya visual', 'done')).toMatchObject({ who: null, did: 'Done: Raya visual', icon: 'check', tone: 'done' })
