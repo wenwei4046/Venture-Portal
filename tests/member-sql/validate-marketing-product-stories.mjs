@@ -5,12 +5,19 @@
 import { createHash } from 'node:crypto'
 import { id, MANAGER, marketingDb, STAFF, U, VIEW } from './marketing-db.mjs'
 
-const m = await marketingDb({ until: '20261227090000' })
+const MIG = '20261227110000_marketing_product_stories.sql'
+const m = await marketingDb({ skip: [MIG] })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
-// It starts from production's bodies (md5(prosrc) without \r, read 2026-12-27).
-for (const [f, md5] of [['mkt_lib_unfiled(text)', '56731a5db482813d5dfe9625bdc18262'], ['mkt_lib_uses(uuid[])', '9fa35b08c3685536cf94db62007214cb']])
-  check(await peek1(`SELECT md5(replace(prosrc, chr(13), '')) FROM pg_proc WHERE oid = 'public.${f}'::regprocedure`), md5, `${f}: production’s own`)
+// The Library's two functions are other pages' too (Home's, the Minutes'), each adding a line of its own: whatever they made of
+// them stays, but for the one statement swapped here.
+const SWAPPED = { 'mkt_lib_unfiled(text)': 'NOT EXISTS (SELECT 1 FROM public.mkt_subtasks t', 'mkt_lib_uses(uuid[])': "SELECT DISTINCT x.f, p.id, p.track_id, p.title, p.status NOT IN ('done', 'cancelled')" }
+const body = f => peek1(`SELECT replace(prosrc, chr(13), '') FROM pg_proc WHERE oid = 'public.${f}'::regprocedure`)
+const BEFORE = {}
+for (const [f, was] of Object.entries(SWAPPED)) {
+  BEFORE[f] = await body(f)
+  check([BEFORE[f].split(was).length, BEFORE[f].includes('mkt_product')], [2, false], `${f}: its statement, once`)
+}
 
 // The ERP's catalogue and the POS's stories stand in, with the columns production has.
 await q(`CREATE TABLE public.erp_product_models (erp_id uuid PRIMARY KEY, erp_company_id bigint NOT NULL DEFAULT 2, model_code text NOT NULL, name text, category text,
@@ -49,11 +56,13 @@ await q(`INSERT INTO public.pos_product_stories (story_id, model_erp_id, model_n
 const feed = () => peek1(`SELECT md5(string_agg(t::text, '|' ORDER BY t.story_id)) FROM public.pos_product_stories t`)
 const FEED = await feed()
 
-const MIG = '20261227110000_marketing_product_stories.sql'
 await asSystem()
 await m.run(MIG)
 await m.run(MIG)
-for (const f of ['mkt_lib_unfiled(text)', 'mkt_lib_uses(uuid[])']) check((await peek(`SELECT prosrc FROM pg_proc WHERE oid = 'public.${f}'::regprocedure`))[0].prosrc.split('mkt_product_stories').length, 2, `${f}: swapped once, however often it runs`)
+for (const [f, was] of Object.entries(SWAPPED)) {
+  const [now, [head, tail]] = [await body(f), BEFORE[f].split(was)]
+  check([now.startsWith(head), now.endsWith(was + tail), now.split('mkt_product_stories').length], [true, true, 2], `${f}: one statement more, once, however often it runs; all the rest as it was`)
+}
 check(await peek1(`SELECT count(*)::int FROM public.permission_page_tabs WHERE page = '/marketing/product' AND tab_id = 'mkt.projects'`), 1, 'its page stands on the Projects tab')
 check((await peek(`SELECT t, mode FROM public.audit_registered WHERE t LIKE 'mkt_product\\_s%' OR t = 'mkt_product_names' ORDER BY t`)).map(x => `${x.t} ${x.mode}`), ['mkt_product_names all', 'mkt_product_series all', 'mkt_product_stories all'], 'its tables are in the history')
 check(await peek1(`SELECT omit FROM public.audit_registered WHERE t = 'mkt_product_stories'`), ['story', 'spec', 'photos', 'homes', 'gone', 'kept', 'pos_seen'], 'but not every letter typed')

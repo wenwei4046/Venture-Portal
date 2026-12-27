@@ -28,8 +28,9 @@
 -- the version it was read (PT409). No cost and no margin is read anywhere here; a price is its series' own.
 --
 -- Two live functions change, by one statement each swapped in PRODUCTION's body (read 2026-12-27, md5(prosrc) without its CRs;
--- both with the Library's 20261227090000, which has to be there):
---   mkt_lib_unfiled(text)   56731a5db482813d5dfe9625bdc18262   a product's photo is filed: its sender cannot take it back
+-- both with the Library's 20261227090000, which has to be there; Home and the Minutes swap statements of their own in them, in
+-- whatever order they come):
+--   mkt_lib_unfiled(text)   abf5920c259edea36c12a4d8632e1aee   a product's photo is filed: its sender cannot take it back
 --   mkt_lib_uses(uuid[])    9fa35b08c3685536cf94db62007214cb   a product uses a file of the Library: it says so, and keeps it
 -- Safe to run twice. PGlite: tests/member-sql/validate-marketing-product-stories.mjs.
 
