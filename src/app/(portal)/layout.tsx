@@ -1,5 +1,6 @@
+import type { Viewport } from 'next'
 import { cookies, headers } from 'next/headers'
-import { requireAuth } from '@/lib/auth'
+import { getUser, requireAuth } from '@/lib/auth'
 import PortalFrame from '@/components/layout/PortalFrame'
 import { emptyNavData, readsDeptStatements, revenueNavData, type NavData } from '@/components/layout/nav-config'
 import { canAccessRevenue } from '@/lib/roles'
@@ -14,6 +15,14 @@ import { loginIsPersonal } from '@/lib/account/personal-login'
 import { startRead } from '@/lib/start-read'
 import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE, isMarketingView } from '@/lib/marketing-view'
 import { lookFromCookie } from '@/lib/marketing/look'
+
+/** The ground of Marketing's look as a phone's own bar takes it: `--mv-ground` (globals.css; layout.test.tsx holds the two together). */
+const MKT_GROUND = '#efe8de'
+/** Over the Marketing app the phone's bar is its page's from the first byte (2026-12-27): until the script ran it stood in the root's
+ * sand, near black on a phone in the dark. Each screen then paints its own (components/pwa/status-bar.ts). */
+export async function generateViewport(): Promise<Viewport> {
+  return isPhone((await headers()).get('user-agent')) && opensMktApp(await getUser()) ? { themeColor: MKT_GROUND } : {}
+}
 
 export default async function PortalLayout({
   children,

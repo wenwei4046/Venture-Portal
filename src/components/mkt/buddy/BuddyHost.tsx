@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useEscape } from '@/components/hrv/overlay'
+import { whenIdle } from '@/lib/idle'
 import { officeToday } from '@/lib/office-time'
 import { birthdayOn, type BuddyData } from '@/lib/marketing/buddy/data'
 import type { BuddyEngine, Host, MenuItem } from '@/lib/marketing/buddy/engine'
@@ -65,6 +66,7 @@ export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostP
   // The engine: once, with the first read — taken down with the page's shell.
   useEffect(() => {
     let gone = false
+    let off = () => {}
     const later = (t: Toast | null, ms = 0) => {
       if (toastTimer.current) clearTimeout(toastTimer.current)
       toastTimer.current = t ? setTimeout(() => setToast(null), ms) : null
@@ -96,6 +98,9 @@ export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostP
     buddiesStand(k => void engine.current?.call(k))
     void (async () => {
       if (!(await readBuddies()) || gone || !out) return
+      // In the Marketing app the page comes first: the engine and their bodies are a megabyte and more, and Tasks is where one begins.
+      if (document.querySelector('[data-mkt-app]')) await new Promise<void>(go => { off = whenIdle(go) })
+      if (gone) return
       try {
         const { createBuddy } = await import('@/lib/marketing/buddy/engine')
         if (gone) return
@@ -110,6 +115,7 @@ export default function BuddyHost({ viewer, beat, onSettings, page }: BuddyHostP
     })()
     return () => {
       gone = true
+      off()
       later(null)
       corner.current?.stop()
       corner.current = null

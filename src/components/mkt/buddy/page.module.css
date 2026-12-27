@@ -93,7 +93,7 @@
 
 @container buddy (max-width: 460px) {
   .who { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .name { font-size: 16px; }
+  .name { bottom: 7px; height: 44px; border-radius: 22px; font-size: 16px; }
   .row { min-height: 52px; }
   .play { grid-template-columns: repeat(3, 1fr); gap: 12px 4px; }
   .days { grid-template-columns: repeat(7, 1fr); }

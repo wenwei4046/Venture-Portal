@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 import { withActions } from '@/test/with-actions'
@@ -15,7 +16,7 @@ const mocks = vi.hoisted(() => ({
     { id: 'rd', name: 'Revenue Department', segmentKey: 'revenue_department', poolGlCode: '1090', billingModeKey: 'revenue_department_attribution', isInternal: false },
   ],
 }))
-vi.mock('@/lib/auth', () => ({ requirePage: async () => undefined, requireAuth: mocks.requireAuth }))
+vi.mock('@/lib/auth', () => ({ requirePage: async () => undefined, requireAuth: mocks.requireAuth, getUser: mocks.requireAuth }))
 vi.mock('./revenue/_lib/sub-departments', () => ({ listSubDepartments: mocks.listSubDepartments }))
 vi.mock('@/lib/dept-registry', async (orig) => ({ ...(await orig<object>()), primedRegistryRows: () => mocks.REGISTRY }))
 vi.mock('@/components/layout/PortalFrame', () => ({ default: () => null }))
@@ -32,7 +33,7 @@ vi.mock('next/headers', () => ({
 const login = vi.hoisted(() => ({ personal: false }))
 vi.mock('@/lib/account/personal-login', () => ({ loginIsPersonal: async () => login.personal }))
 
-import PortalLayout from './layout'
+import PortalLayout, { generateViewport } from './layout'
 
 type FrameProps = {
   user: { id: string; personalLogin?: boolean }
@@ -56,6 +57,26 @@ describe('the account the shell is drawn for', () => {
     expect((await frameFor()).user.personalLogin).toBeUndefined()
     login.personal = true
     expect((await frameFor()).user).toMatchObject({ id: 'carrie', personalLogin: true })
+  })
+})
+
+// 27 Dec 2026, the review of the Marketing app: the phone's bar opened in the portal's sand, near black in the dark, until the script ran.
+describe('the phone’s own bar', () => {
+  const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36'
+  it('has the ground of Marketing’s look over the Marketing app, from the server on; every other page keeps the root’s', async () => {
+    const ground = /--mv-ground: (\d+) (\d+) (\d+)/.exec(readFileSync('src/app/globals.css', 'utf8'))!.slice(1).map(n => Number(n).toString(16).padStart(2, '0')).join('')
+    mocks.requireAuth.mockResolvedValue({ ...withActions({ id: 'm', role: 'staff', permissions: ['marketing'] }), tabs: ['mkt.overview.view'] })
+    jar.ua = PHONE
+    expect(await generateViewport()).toEqual({ themeColor: `#${ground}` })
+    jar.ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36'
+    expect(await generateViewport()).toEqual({})
+    jar.ua = PHONE
+    mocks.requireAuth.mockResolvedValue(withActions({ id: 'f', role: 'finance', permissions: ['treasury'] }))
+    expect(await generateViewport()).toEqual({})
+    // Signed out: the login page is next.
+    mocks.requireAuth.mockResolvedValue(null)
+    expect(await generateViewport()).toEqual({})
+    jar.ua = ''
   })
 })
 

@@ -1145,6 +1145,9 @@ body:has([data-mkt-tabs='on']) { --mv-foot: calc(62px + var(--mv-tabs-gap)); }
 @media (pointer: coarse) {
   :where([data-mv]) :where(button:not(:disabled), a[href], label) { position: relative; isolation: isolate; }
   :where([data-mv]) :where(button:not(:disabled), a[href], label)::after { content: ''; position: absolute; z-index: -1; inset: min(0px, 50% - 22px); }
+  /* …and in the windows of the portal's own that open over the app: a password, Sign out, the memos. */
+  :where(body:has([data-mkt-app]) :is([data-fin-dialog], .hrv-overlay)) :where(button:not(:disabled), a[href]) { position: relative; isolation: isolate; }
+  :where(body:has([data-mkt-app]) :is([data-fin-dialog], .hrv-overlay)) :where(button:not(:disabled), a[href])::after { content: ''; position: absolute; z-index: -1; inset: min(0px, 50% - 22px); }
 }
 /* …and a finger held on one opens the page's own list, nothing of the phone's. A link that leads out keeps it: its address is there to copy. */
 body:has([data-mkt-app]) :where([data-mv]) :where(button, a[href^='/']) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }

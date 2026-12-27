@@ -16,6 +16,9 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }))
 const eng = vi.hoisted(() => ({ host: null as unknown, api: { start: vi.fn(async () => undefined), standing: vi.fn(() => null), hush: vi.fn(), look: vi.fn(), saw: vi.fn(), serve: vi.fn(), mail: vi.fn(), toggle: vi.fn(), call: vi.fn(), destroy: vi.fn(), failed: vi.fn(() => false) } }))
 vi.mock('@/lib/marketing/buddy/engine', () => ({ createBuddy: (h: unknown) => { eng.host = h; return eng.api } }))
 
+const idle = vi.hoisted(() => ({ then: null as null | (() => void), off: vi.fn() }))
+vi.mock('@/lib/idle', () => ({ whenIdle: (then: () => void) => { idle.then = then; return idle.off } }))
+
 import BuddyHostAs, { mine, type BuddyHostProps } from './BuddyHost'
 import BuddyPage from './BuddyPage'
 import { buddyFromRow } from '@/lib/marketing/buddy/data'
@@ -32,6 +35,8 @@ const started = () => waitFor(() => expect(eng.api.start).toHaveBeenCalledWith('
 
 beforeEach(() => {
   vi.clearAllMocks()
+  Object.assign(eng, { host: null })
+  idle.then = null
   resetBuddies()
   forgetTalks()
   db.rpc.mockResolvedValue({ data: row(), error: null })
@@ -53,6 +58,31 @@ describe('on the page', () => {
     expect([host().called(), host().tasks().length]).toEqual(['Mei', 1])
     unmount()
     expect(eng.api.destroy).toHaveBeenCalledTimes(1)
+  })
+
+  // 27 Dec 2026, the review of PR 15: Tasks, where one begins, fetched the engine and a megabyte of figures with the page.
+  it('in the Marketing app they wait until the phone is idle, and never come once the page is gone', async () => {
+    const app = document.createElement('div')
+    app.dataset.mktApp = ''
+    document.body.append(app)
+    try {
+      const { unmount } = render(<BuddyHost viewer="v1" beat={1} />)
+      await waitFor(() => expect(idle.then).not.toBeNull())
+      expect([eng.host, eng.api.start.mock.calls.length]).toEqual([null, 0])
+      await act(async () => { idle.then?.() })
+      await started()
+      unmount()
+      idle.then = null
+      eng.api.start.mockClear()
+      const again = render(<BuddyHost viewer="v1" beat={1} />)
+      await waitFor(() => expect(idle.then).not.toBeNull())
+      again.unmount()
+      expect(idle.off).toHaveBeenCalled()
+      await act(async () => { (idle.then as unknown as () => void)() })
+      expect(eng.api.start).not.toHaveBeenCalled()
+    } finally {
+      app.remove()
+    }
   })
 
   it('what the person has just done is told; what comes in while nobody presses anything only fills the plate', async () => {

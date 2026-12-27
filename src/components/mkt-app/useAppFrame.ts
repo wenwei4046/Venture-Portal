@@ -31,13 +31,15 @@ const unreadOf = (l: ChatList) => l.dms.filter(d => d.unread).length + (l.lobby.
 /** A window has come up by then. */
 const UP = 260
 
-export function useAppFrame({ on, tabs, tab, root, me }: {
+export function useAppFrame({ on, tabs, tab, root, me, written }: {
   on: boolean
   tabs: readonly AppTabRow[]
   tab: AppTab | null
   root: RefObject<HTMLDivElement | null>
   /** Me stands over it, white. */
   me: boolean
+  /** Another one once the page was drawn again after a write: the account, as the layout hands it over. */
+  written: unknown
 }): { way: AppWay; unread: number } {
   const router = useRouter()
   const way = useWay(on)
@@ -64,9 +66,11 @@ export function useAppFrame({ on, tabs, tab, root, me }: {
   }, [on, root])
   useStatusBarHold(white)
 
-  // The other tabs' pages, once the phone has nothing better to do: a press then finds them there.
+  // The other tabs' pages, once the phone has nothing better to do: a press then finds them there. A write empties the router's
+  // memory of them — a task accepted, and Projects waited for the server —, so they are asked for again after each.
   const rest = useRef(tabs)
-  useEffect(() => (on ? warmWhenIdle(router, rest.current.map(t => t.href)) : undefined), [on, router])
+  rest.current = tabs
+  useEffect(() => (on ? warmWhenIdle(router, rest.current.map(t => t.href)) : undefined), [on, router, written])
 
   // Read as the app opens, as it comes back into view and as Space is left.
   const [unread, setUnread] = useState(0)
