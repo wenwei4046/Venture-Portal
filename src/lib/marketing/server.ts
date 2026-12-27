@@ -7,7 +7,7 @@ import { billingFromRow, clientBillFromRow, type BillingPage, type ClientBill } 
 import { boardFromRow, type MktBoard } from './board'
 import { calendarFromRow, NO_CALENDAR, type CalendarRead } from './cal-days'
 import { campaignFromDoc, campaignsFromRow, campKitFromRow, type CampDoc, type CampKit, type CampRow } from './campaigns'
-import { chatListFromRow, type ChatList } from './chat'
+import { chatListFromRow, chatThreadFromRow, LOBBY, type ChatList, type ChatThread } from './chat'
 import { adsPageFromRow, type AdsPage } from './ads'
 import { draftsFromRow, type DraftRow } from './drafts'
 import { keyDatesFromRow, type MktKeyDate } from './key-dates'
@@ -27,7 +27,8 @@ import { quoteBookFromRow, type QuoteBook } from './quotes'
 import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceCountsFromRow, replacePlacesFromRow, type ReplaceCount, type ReplacePlaces } from './replace'
 import { buddyFromRow, type BuddyData } from './buddy/data'
-import { lobbyFromRow, spaceFromRow, trophiesFromRow, visitFromRow, type LobbyMate, type Space, type TrophyStats, type Visit } from './space'
+import { homesOf, type Homes } from './home/room'
+import { lobbyFromRow, spaceFromRow, trophiesFromRow, type LobbyMate, type Space, type TrophyStats } from './space'
 import { spaceWorkFromRow, type SpaceWork } from './space-tasks'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
 import { runsAsked, trackingFromRow, trackRuns, type Tracking, type TrackRuns } from './tracking'
@@ -380,12 +381,20 @@ export async function readLobby(): Promise<LobbyMate[]> {
   return lobbyFromRow(data)
 }
 
-/** A teammate's space for a visit (⑦-4): null for anybody off the roster or without a login. */
-export async function readVisit(staff: string): Promise<Visit | null> {
+/** Everybody's homes (27 Dec 2026, mig 20261227130000): one's own — its room, its models with their files, its trophies this
+ * quarter, its hearts — and each colleague's as it stands: a visit and the park are drawn from the same read. */
+export async function readHomes(): Promise<Homes> {
   const db = await client()
-  const { data, error } = await db.rpc('mkt_space_of', { p_staff: staff })
+  const { data, error } = await db.rpc('mkt_homes')
   if (error) throw new Error(error.message)
-  return visitFromRow(data)
+  return homesOf(data)
+}
+
+/** The lobby's newest messages (⑦-3), so that the Home's chat is there at once. Null when they could not be read. */
+export async function readLobbyTalk(): Promise<ChatThread | null> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_chat_thread', { p_with: LOBBY, p_before: null })
+  return error ? null : chatThreadFromRow(data)
 }
 
 /** One project by its id or Track ID — its stages' work, its trail, its series (mig 20261023234000); null when none. */

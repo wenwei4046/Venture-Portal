@@ -38,7 +38,7 @@ function patchOf(sent: object): Record<string, unknown> {
 
 /** A new campaign, with its ID. */
 export async function createMktCampaign(input: NewCamp): Promise<CampDone> {
-  await requireActionOn(['/marketing', '/marketing/campaigns/new'], 'marketing', 'create')
+  await requireActionOn('/marketing/campaigns/new', 'marketing', 'create')
   if (!input || !isId(input.sub)) return { ok: false, reason: 'Pick whose campaign it is.' }
   if (!isId(input.id)) return { ok: false, reason: 'Open New Campaign again.' }
   if ((input.task && !isId(input.task)) || (input.minutes && !isId(input.minutes))) return { ok: false, reason: 'Open it from the task again.' }

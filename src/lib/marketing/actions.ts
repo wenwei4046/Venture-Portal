@@ -1040,8 +1040,8 @@ export async function detachMktTaskFile(project: string, file: string): Promise<
   return { ok: true, files: taskFilesFromRow(data) }
 }
 
-/** My Space's own side (⑦-1, migs 20261024007500 and 20261024007600): only the parts sent — the layout, the look, the
- * cover, the avatar, the status, the notes, the photo. The page keeps what it drew; the space as saved comes back. */
+/** What the phone app's Space tab saves of a person besides their home (⑦-1, migs 20261024007500 and 20261024007600): the
+ * status. The page keeps what it drew; the space as saved comes back. */
 export async function saveMktSpace(patch: SpacePatch): Promise<Done<{ space: Space }>> {
   await requireActionOn('/marketing', 'marketing', 'edit')
   const clean = spacePatchOf(patch ?? {})

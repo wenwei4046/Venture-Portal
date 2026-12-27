@@ -6,10 +6,10 @@
 import { indexBoard, isSeries, runsStages, waitsNow, type MktBoard, type MktProject, type MktStage, type MktSubtask } from './board'
 import { ASSIGN_ID, levelIds } from './flow'
 import { calledName } from './shell'
-import { laneOf, type SpaceStage, type SpaceTask, type SpaceWho } from './space-lanes'
+import { laneOf, standNow, type SpaceStage, type SpaceTask, type SpaceWho } from './space-lanes'
 import { stageLane, subtaskLane } from './stand'
 import { handOn } from './task-doc'
-import { calledBy, goesWith, workRows, type WorkRow, type WorkViewer } from './work-list'
+import { calledBy, goesWith, mktMates, workRows, type WorkRow, type WorkViewer } from './work-list'
 
 export interface SpaceHand {
   missing: string[]
@@ -46,8 +46,9 @@ export function spaceWorkFromRow(v: unknown): SpaceWork | null {
   }
 }
 
-/** Everything one person has a part in, each as it stands. `viewer`: who looks — their own space, or a manager's look at it. */
-export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer, now: Date): SpaceTask[] {
+/** Everything one person has a part in, each as it stands. `viewer`: who looks — their own space, or a manager's look at it.
+ * `every`: whoever has a part in it. */
+export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer, now: Date, every = false): SpaceTask[] {
   const me = work.staff ?? ''
   const ix = indexBoard(board)
   const all = workRows(board, [], viewer, now)
@@ -107,6 +108,17 @@ export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer,
       const its = row.get(t.id)
       return its ? part(p, its, t, stages.find(x => x.idx === t.stage), open) : null
     })
-    return [own, ...parts].filter((t): t is SpaceTask => !!t && laneOf(t, me) !== null)
+    return [own, ...parts].filter((t): t is SpaceTask => !!t && (every || laneOf(t, me) !== null))
   })
+}
+
+/** Whoever on the team has the most pressing work in hand, their own to do or to say yes to: late first, the longest; then what
+ * nobody accepted within four working hours; then the soonest day — as a lane is ordered. None has any: null. Two alike: the
+ * first by name. */
+export function pressedMost(board: MktBoard, now: Date): string | null {
+  const all = spaceTasks(board, NO_WORK, { me: null, manage: false, own: false }, now, true).map(t => ({ t, stand: standNow(t, now), day: t.stages[t.at]?.due || '9999' }))
+  const slow = (s: { late: number; sign: string }) => Number(s.sign === 'late' && !s.late)
+  return mktMates(board)
+    .flatMap(m => all.filter(({ t }) => ['new', 'todo', 'way', 'ok'].includes(laneOf(t, m.id) ?? '')).map(x => ({ ...x, who: m.id })))
+    .sort((a, b) => b.stand.late - a.stand.late || slow(b.stand) - slow(a.stand) || a.day.localeCompare(b.day))[0]?.who ?? null
 }

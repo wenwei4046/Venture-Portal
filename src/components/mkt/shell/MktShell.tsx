@@ -123,6 +123,9 @@ export default function MktShell({
   // viewing as somebody.
   const mayBuddies = !user.viewingAs && canDo(user, 'marketing', 'edit')
   const pets = useBuddies()?.set
+  // My Space's Home, somebody's and the Park (note 03): they are in the house then, not at the bottom right.
+  const space = pathname === '/marketing'
+  const indoors = space && ['home', 'visit', 'chat'].some(k => search?.has(k))
   // Another page, or this one drawn again after a write (the layout hands over a new account object): they read again.
   const beat = useMemo(() => ({ user, pathname, query }), [user, pathname, query])
 
@@ -197,7 +200,7 @@ export default function MktShell({
                 onClose={close}
                 view={<MktViewName user={user} />}
                 onPick={setPending}
-                onSettings={() => { close(); setSettings({ on: 'look' }) }}
+                onSettings={() => { close(); setSettings(mayBuddies ? { on: 'buddy', at: 'who' } : { on: 'look' }) }}
                 me={{ name: first, punch: today?.punch ? (today.late ? 'late' : 'due') : null, open: panel === 'me' }}
                 onMe={() => setPanel(p => (p === 'me' ? 'none' : 'me'))}
               />
@@ -250,7 +253,7 @@ export default function MktShell({
             <ChangePasswordDialog open={win === 'password'} onClose={() => setWin(null)} />
             <RequestEmailDialog open={win === 'email'} onClose={() => setWin(null)} />
             <SignOutDialog open={win === 'signout'} onClose={() => setWin(null)} view="the Marketing view" />
-            {mayBuddies && (own || framed) && !BUILDER.test(pathname) ? <BuddyHost viewer={user.id} beat={beat} onSettings={toBuddies} /> : null}
+            {mayBuddies && (own || framed) && !BUILDER.test(pathname) ? <BuddyHost viewer={user.id} beat={beat} onSettings={toBuddies} page={{ indoors, space }} /> : null}
             <Said />
             <Suspense fallback={null}>
               <RouteFreshener />
