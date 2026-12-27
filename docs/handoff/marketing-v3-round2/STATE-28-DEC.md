@@ -1,10 +1,12 @@
-# Marketing View v2, round 2 — state, 28 Dec 2026, 02:15 KL
+# Marketing View v2, round 2 — state, 28 Dec 2026, 02:35 KL: ALL THIRTEEN PARTS ARE LIVE
 
-The integrator works alone, inline (no agents). The user (00:46): "may skip all the ci" — land after the local checks, read CI after.
+Landed by one session, alone and inline. The user (00:46): "may skip all the ci"; (about 02:20): "1 yes, 2 , yes , 3 yes" to the three that drop columns or
+bring row policies.
 
-## Live on production (nine landings this night; CI green on main for each)
 | Part | PR | On main | Migration |
 |---|---|---|---|
+| Sold | #1376 | c37b789d2 | 20261227224500 |
+| Claim | #1378 | 8f08af393 | – |
 | Library | #1382 | e7bdd0a47 | – |
 | Campaign | #1383 | a088941dd | 20261227235000 |
 | Tracking, late, who has left | #1384 | 2ba40dd74 | 20261227200100, 20261227200200 |
@@ -14,16 +16,19 @@ The integrator works alone, inline (no agents). The user (00:46): "may skip all 
 | A manager works for a colleague | #1386 | f57ec6b64 | 20261228001000 |
 | A page opens while something is saved | #1390 | 23485ead9 | – |
 | Nothing fetched that nobody looks at | #1389 | 387ccb774 | – |
-(Sold and Claim were live before; #1396 put a version number of IR's right in DESIGN.md.)
+| Minutes signed by everybody who was there | #1377 | 7a1cd6adb | 20261227220000 |
+| Chat: whoever writes sends their own buddy | #1381 | 488a3ef97 | 20261227210500 |
+| Product: read by the 2990 POS | #1380 | 1cb781c16 | 20261227223000 |
+| # and the paperclip | #1397 | a9ef1b236 | 20261228014500 |
 
-## Ready to land, each waiting for the user's own yes in the conversation
-Main (387ccb774 / the #1396 squash) is merged into each; every check green; the three migrations go on together in either order (PGlite).
-1. **Minutes #1377**, `mv3-minutes` @ 154c55eed, mig 20261227220000. Needs yes: drops five empty columns of mkt_minutes and seven functions of the PIC's link. Just before applying: count that the five are still empty.
-2. **Chat #1381**, `mv3-chat` @ dfd93ac15, mig 20261227210500. Needs yes: drops ten columns of mkt_spaces (the old My Space: one old board, two old pet set-ups, three cover numbers).
-3. **Product → POS #1380**, `mv3-product` @ 7b41371cc, mig 20261227223000. Needs yes: three row policies on file_objects, and the PUBLIC bucket `product-stories`. The second look's three faults of the portal and three of the POS's half (0240, applied nowhere) are fixed with red checks first.
-Land one, merge main into the next (DESIGN.md, marketing-db.mjs, package.json, shell.ts will conflict), run its suites, apply, merge.
+After it, on production: 14 "TEST Claude" tasks as they were, 2 minutes, 3 homes, 1 avatar; 0 photos in the public bucket, the POS has not asked yet.
 
-## Left
-- **B2** attachments and `#` in the chat and comments: BUILT, on top of Chat — `mv3-attach`, branch feat/marketing-v3-attach @ 12782131f, mig 20261228014500_marketing_chat_things.sql, DESIGN v4.367. No column, table or policy, so no yes of its own; it lands after Chat (merge main, open its PR then). Checked: its suite 31, eight neighbours' suites, 3,300 page and lib tests, types, lint, looked at in a browser with sample data (computer, low window, phone, a comment).
-- The POS's half (0240) and the switch: only with his word, and another session works in that repository.
-- After round 2: his full-stack test (template → task → ongoing → done) in the desktop app.
+## Left, with the user
+1. **His full-stack test** (build a template → a task → ongoing → done) in the Claude Code desktop app with localhost beside it. localhost writes to
+   PRODUCTION. Nobody has clicked through round 2 on the live site: this PC has no login that works, and none may be tried again.
+2. **The POS's half**: `docs/pos-sync/2990s-side/0240_products_from_marketing_view.sql` and the switch, by `docs/pos-sync/contract.md`. Only with his word: it is
+   the POS's repository and database, where another session works too. Until then nothing on a tablet changes.
+
+## Small things seen and left
+- `mkt_product_save(uuid,integer,jsonb)` on production lacks one comment line the repository's copy has. No difference in what it does.
+- The review checkouts `rv-*` under `.claude/worktrees` still hold the reviewers' probe files; every finding they were for is fixed and has a test.
