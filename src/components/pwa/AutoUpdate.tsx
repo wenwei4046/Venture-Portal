@@ -17,6 +17,7 @@ import {
   readLiveVersion,
   saveWaits,
   savesOpen,
+  ticksStand,
   updateStep,
   wasBusy,
 } from '@/lib/app-update'
@@ -73,7 +74,8 @@ function refusalShown(): boolean {
  *     what it opened is opened again after (lib/click-trail.ts).
  * No click is ever swallowed. It is not loaded while the page holds something:
  * a field edited and still on screen (after an action: any field edited since the
- * page was opened), an open window, a `beforeunload` guard, a write on its way. The next click asks again.
+ * page was opened), an open window, a `beforeunload` guard, a write on its way, a box ticked towards an action. The next
+ * click asks again.
  *
  * After thirty minutes away the Revenue app still loads it on return
  * (lib/app-update.ts › mayReloadOn).
@@ -135,7 +137,7 @@ export default function AutoUpdate({
     take.current = (wordsOnly = false) => {
       const build = live.current
       if (!build || triedFor(build, now()) || !navigator.onLine) return false
-      if (sendingNow() || (wordsOnly ? edited.current.words() : edited.current.any()) || dialogOpen() || guardHolds()) return false
+      if (sendingNow() || (wordsOnly ? edited.current.words() : edited.current.any()) || dialogOpen() || ticksStand() || guardHolds()) return false
       try {
         sessionStorage.setItem(TRIED_KEY, `${build}|${now()}`)
       } catch {

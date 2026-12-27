@@ -118,6 +118,9 @@ export function claimRow(c: ClaimQueueRow, departments: readonly RequestDepartme
   }
 }
 
+/** Edited after it was sent (2026-12-27): said beside what it is for, and what it was before in its drawer. */
+export const editedTag = (r: PaymentRequestRow): string | null => (r.request?.edits?.length ? 'Edited' : null)
+
 /** A staff member's request (a claim or a direct payment), under its department's card — with Finance, or in its PV. */
 export function staffRequestRow(r: PaymentRequest, departments: readonly RequestDepartment[]): PaymentRequestRow {
   const dept = departments.find((d) => d.key === `dept:${r.departmentId}`) ?? null
@@ -127,7 +130,7 @@ export function staffRequestRow(r: PaymentRequest, departments: readonly Request
     source: 'request',
     card: dept?.key ?? 'other',
     from: r.requesterName,
-    fromSub: [r.departmentName, r.kind === 'claim' ? 'claim' : 'direct payment'].join(' · '),
+    fromSub: [r.departmentName, r.kind === 'claim' ? 'claim' : 'direct payment', ...(r.edits?.length ? ['edited'] : [])].join(' · '),
     what: whatOf(r),
     sent: r.submittedAt ? day(r.submittedAt) : '',
     ref: r.requestNo ?? '',
@@ -243,6 +246,8 @@ export function stageChip(r: PaymentRequestRow): { text: string; tone: ChipTone 
 // Several at once (PR ④; the phone's too since PR ⑥): a staff request waiting for its PV is ticked; payroll, a Revenue
 // claim and a statutory voucher are worked one by one, and a press on their box says why.
 export const tickable = (r: PaymentRequestRow) => r.source === 'request' && r.stage === 'finance' && r.request?.status === 'with_finance' && !r.request.pvId
+/** A tick is of what was read (2026-12-27): edited since, it is another version, and is ticked no more. */
+export const tickedAt = (r: PaymentRequestRow): string => r.request?.updatedAt ?? ''
 export const whyNot = (r: PaymentRequestRow) =>
   r.source === 'payroll'
     ? 'Payroll is funded one by one — open it to Generate PV.'

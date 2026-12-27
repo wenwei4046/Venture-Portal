@@ -17,7 +17,8 @@ export function useSay(foot?: number): { say: (text: string, undo?: () => void, 
   const say = useCallback((text: string, undo?: () => void, word?: string) => {
     window.clearTimeout(timer.current)
     setLine(was => ({ id: (was?.id ?? 0) + 1, text, undo, word }))
-    timer.current = window.setTimeout(() => setLine(null), undo ? 6000 : 3200)
+    // A longer sentence stands longer.
+    timer.current = window.setTimeout(() => setLine(null), Math.max(undo ? 6000 : 3200, text.length * 55))
   }, [])
   const said = line ? (
     <Layer>
