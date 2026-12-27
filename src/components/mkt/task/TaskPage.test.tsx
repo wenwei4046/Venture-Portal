@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import postcss from 'postcss'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { taskFromRow, type MktTaskPage, type TaskViewer } from '@/lib/marketing/task'
@@ -66,6 +68,7 @@ import { back } from '@/test/mkt-pulse'
 import { sampleMinutes } from '@/test/mkt-sample'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 import { DropHost } from '../frame/Drop'
+import look from './page.module.css'
 import TaskPage from './TaskPage'
 
 const [RACHEL, ALI, MEI] = ['s-rachel', 's-ali', 's-mei']
@@ -1450,6 +1453,52 @@ describe('open on a campaign’s page', () => {
     // A right click in it is about the task: a comment on that part, nothing of what stands behind its dots.
     fireEvent.contextMenu(screen.getByText('A family swaps its sofa.'))
     expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Comment'])
+  })
+})
+
+// Loo, 28 Dec 2026 (A2): a reel and a poster lost their top and their foot where he was asked to approve them.
+describe('what is approved is seen whole', () => {
+  const files = [
+    { path: 'stage/k/reel.mp4', name: 'reel.mp4', size: 9, mime: 'video/mp4', field: 'Draft video' }, { path: 'stage/k/poster.jpg', name: 'poster.jpg', size: 9, mime: 'image/jpeg', field: 'Draft video' },
+  ]
+  /** The film and the picture: how each is laid in its box, and whether its stage shows them at the size they are judged at. */
+  const seen = (on: HTMLElement) => ({
+    laid: [within(on).getByRole(/reel/.test(on.innerHTML) && within(on).queryByRole('button', { name: 'Play reel.mp4' }) ? 'button' : 'link', { name: /reel.mp4/ }), within(on).getByRole('img', { name: 'poster.jpg' })]
+      .map(x => x.closest<HTMLElement>('[data-shot]')?.dataset.shot),
+    big: on.classList.contains(look.big),
+  })
+
+  it('a stage that waits for a yes: whole and large; once it is approved, small tiles again', () => {
+    const { unmount } = draw(page(RACHEL, { status: 'review', ver: 1, work: { ...FULL, files } }), MANAGER)
+    expect(seen(stage('Edit'))).toEqual({ laid: ['contain', 'contain'], big: true })
+    unmount()
+    draw(page(RACHEL, { status: 'done', ver: 1, doneAt: '2026-12-24T07:00:00Z', work: { ...FULL, files } }, { project: { cur: 2 } }), MANAGER)
+    expect(seen(stage('Edit'))).toEqual({ laid: ['cover', 'cover'], big: false })
+  })
+
+  it('what a sub-task delivered too, though its yes is the step after it', () => {
+    const work = { vals: {}, files: files.map(f => ({ ...f, field: null })) }
+    const at = (more: Row) => page(ALI, {}, { subtasks: [PART({ v: 1, sentAt: '2026-12-24T04:00:00Z', work, delivery: { v: 1, files: work.files, links: [], at: '2026-12-24T04:00:00Z' }, ...more })] })
+    const { unmount } = draw(at({ status: 'ready' }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    expect(seen(stage('Delivery'))).toEqual({ laid: ['contain', 'contain'], big: true })
+    expect(stage('Review').classList.contains(look.big)).toBe(false)
+    unmount()
+    draw(at({ status: 'approved' }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    expect(seen(stage('Delivery'))).toEqual({ laid: ['cover', 'cover'], big: false })
+  })
+
+  it('its look cuts nothing: each is as high as it is, on a computer and a phone alike', () => {
+    const css = postcss.parse(readFileSync('src/components/mkt/task/page.module.css', 'utf8'))
+    const rule = (name: string) => {
+      const said: Record<string, string> = {}
+      css.walkRules(r => { if (r.selector === name) r.walkDecls(d => { said[d.prop] = d.value }) })
+      return said
+    }
+    for (const media of ['.big .shot > img', '.big .film > video']) expect(rule(media)).toMatchObject({ height: 'auto', 'object-fit': 'contain' })
+    expect([rule('.big .shot').height, rule('.big .film')['aspect-ratio'], rule('.big .film > video').position]).toEqual(['auto', 'auto', 'static'])
+    // Nowhere, at any width, is it cropped again.
+    css.walkRules(/\.big\b/, r => r.walkDecls('object-fit', d => expect(d.value).toBe('contain')))
+    css.walkRules(/\.ask .*(shot|film|gave)/, r => { throw new Error(`${r.selector}: a sub-task's delivery would not have it`) })
   })
 })
 
