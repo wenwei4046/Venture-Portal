@@ -48,6 +48,12 @@ export type Done<T = object> = ({ ok: true } & T) | { ok: false; reason: string 
 export type Clash = Readonly<Record<string, unknown>>
 /** What is typed on a task, saved — or refused, with what stands there now where somebody else wrote in it meanwhile. */
 export type Kept<T = object> = ({ ok: true } & T) | { ok: false; reason: string; clash?: Clash }
+/** Kept — and of a field typed in and put back to what it said before, what stands there by now, where somebody else wrote it (mkt_work_theirs). */
+interface Theirs { theirs?: Clash }
+const theirsIn = (saved: unknown): Theirs => {
+  const theirs = (saved as Theirs | null)?.theirs
+  return theirs && typeof theirs === 'object' ? { theirs } : {}
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
@@ -275,13 +281,13 @@ const readLater = (db: SupabaseClient, page: MktTaskPage | null, files: Listed) 
 /** Your stage's work: only what changed — a field cleared is sent as null. `stage`: the one it was typed on; over by now, it is
  * refused, never written on the next. Nothing is drawn again for it: the page that typed it keeps it, with when it was saved
  * (task/useWork.ts). */
-export async function saveMktWork(project: string, stage: number, work: Omit<MktWorkPatch, 'files'>): Promise<Kept<{ missing: string[]; at: string }>> {
+export async function saveMktWork(project: string, stage: number, work: Omit<MktWorkPatch, 'files'>): Promise<Kept<{ missing: string[]; at: string } & Theirs>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   const { data, error } = await (await client()).rpc('mkt_stage_save', { p_project: project, p_work: { ...(work ?? {}), stage } })
   if (error) return notKept(error, 'Your work could not be saved. Please try again.')
   const missing = Array.isArray((data as { missing?: unknown })?.missing) ? ((data as { missing: unknown[] }).missing.map(String)) : []
-  return { ok: true, missing, at: new Date().toISOString() }
+  return { ok: true, missing, at: new Date().toISOString(), ...theirsIn(data) }
 }
 
 /** Your stage's files (②b-2e, mig 20261025113000): the whole list — those already the stage's, the Library's picked for it,
@@ -362,15 +368,15 @@ export async function takeMktSubtask(project: string, subtask: string, start: bo
 
 /** What stands in your sub-task, only what changed — its files the whole list, as a stage's. Answered with the task as it now
  * stands once its files changed, else with nothing new. */
-export async function saveMktSubtask(project: string, subtask: string, work: MktWorkPatch): Promise<Kept<{ page: MktTaskPage | null; at: string }>> {
+export async function saveMktSubtask(project: string, subtask: string, work: MktWorkPatch): Promise<Kept<{ page: MktTaskPage | null; at: string } & Theirs>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That sub-task is not there.' }
   const files = work?.files ? listed(work.files) : null
   const db = await client()
-  const { error } = await db.rpc('mkt_subtask_save', { p_subtask: subtask, p_work: { ...(work ?? {}), ...(files ? { files } : {}) } })
+  const { data, error } = await db.rpc('mkt_subtask_save', { p_subtask: subtask, p_work: { ...(work ?? {}), ...(files ? { files } : {}) } })
   if (error) return notKept(error, 'It could not be saved. Please try again.')
   const at = new Date().toISOString()
-  if (!files) return { ok: true, page: null, at }
+  if (!files) return { ok: true, page: null, at, ...theirsIn(data) }
   freshen()
   const page = await fresh(db, project)
   readLater(db, page, files)
@@ -437,9 +443,11 @@ export type MktPress =
   | { step: 'post'; project: string; stage: number; field: string; link: string }
   | { step: 'unpost'; project: string; stage: number; field: string }
   | { step: 'sub_add'; project: string; stage: number; title: string; staff: string; due: string; field: string | null }
-  | { step: 'sub_accept' | 'sub_start' | 'sub_send' | 'sub_approve'; project: string; subtask: string }
+  | { step: 'sub_accept' | 'sub_start' | 'sub_send'; project: string; subtask: string }
   | { step: 'sub_save'; project: string; subtask: string; work: MktWorkPatch }
-  | { step: 'sub_changes'; project: string; subtask: string; reason: string }
+  /** `v`: the one of it that was looked at — sent again since, nothing is done. */
+  | { step: 'sub_approve'; project: string; subtask: string; v: number }
+  | { step: 'sub_changes'; project: string; subtask: string; v: number; reason: string }
 
 /** What the door takes for it — each step its own, and nothing else —, or why it is no step at all. */
 function pressArgs(p: MktPress): { args: Record<string, unknown> } | { reason: string } {
@@ -471,7 +479,8 @@ function pressArgs(p: MktPress): { args: Record<string, unknown> } | { reason: s
       return { args: { project: p.project, stage: p.stage, title: text(p.title, 200), staff: p.staff, due: p.due, ...(p.field ? { field: text(p.field, 200) } : {}) } }
     case 'sub_accept': case 'sub_start': case 'sub_send': case 'sub_approve': case 'sub_save': case 'sub_changes':
       if (!isId(p.subtask)) return { reason: 'That sub-task is not there.' }
-      return { args: { subtask: p.subtask, ...(p.step === 'sub_save' ? { work: work(p.work) } : p.step === 'sub_changes' ? { reason: text(p.reason, 2000) } : {}) } }
+      if ((p.step === 'sub_approve' || p.step === 'sub_changes') && !isStage(p.v)) return { reason: 'It was sent again meanwhile. Look at it again.' }
+      return { args: { subtask: p.subtask, ...(p.step === 'sub_save' ? { work: work(p.work) } : p.step === 'sub_approve' ? { v: p.v } : p.step === 'sub_changes' ? { v: p.v, reason: text(p.reason, 2000) } : {}) } }
     default: return { reason: 'There is no such step.' }
   }
 }
@@ -479,7 +488,7 @@ function pressArgs(p: MktPress): { args: Record<string, unknown> } | { reason: s
 /** A manager presses a step for somebody on the team: whoever holds Marketing · Manage, the shared login too; `who`: for whom — whose
  * the stage or the sub-task has to be at that moment, or nothing is done. One way for all of them (`mkt_press_for`): it is kept as theirs,
  * by whoever pressed. Answered with the task as it now stands; what is only typed, with nothing new. */
-export async function pressMktFor(who: string, press: MktPress): Promise<Kept<{ page: MktTaskPage | null; at: string; option: string }>> {
+export async function pressMktFor(who: string, press: MktPress): Promise<Kept<{ page: MktTaskPage | null; at: string; option: string } & Theirs>> {
   await requireActionOn(['/marketing', '/marketing/projects/[id]'], 'marketing', 'manage')
   if (!isId(who)) return { ok: false, reason: 'Pick a person on Marketing’s team.' }
   const made = pressArgs(press)
@@ -492,7 +501,7 @@ export async function pressMktFor(who: string, press: MktPress): Promise<Kept<{ 
   const option = typeof gave === 'string' ? gave : ''
   const files = press.step === 'save' || press.step === 'sub_save' ? press.work.files : undefined
   // What is typed: the page that typed it keeps it, as one's own (saveMktWork).
-  if ((press.step === 'save' || press.step === 'sub_save') && !files) return { ok: true, page: null, at, option }
+  if ((press.step === 'save' || press.step === 'sub_save') && !files) return { ok: true, page: null, at, option, ...theirsIn(gave) }
   freshen()
   const page = await fresh(db, press.project)
   if (files) readLater(db, page, files)

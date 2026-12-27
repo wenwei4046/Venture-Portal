@@ -15,11 +15,13 @@
 --     mkt_actor()        "Rachel for Aina", "Principal for Aina" — the trail, its PDF, a file's card and the notices say it with it
 --     mkt_log()          the login that pressed, as ever (actor_user) — and for whom, in a column of its own (mkt_events.for_staff)
 --     mkt_me_login()     whose a sub-task given is: her login's, nobody's where she has none
---     mkt_notify(), mkt_subtask_tell()   everybody hears as if she had pressed; she has a line of her own instead (mkt_helped: one a task, in
---                        the bell, no push). Where whoever presses is next in line, it stands in their bell too, and their phone stays still.
+--     mkt_notify(), mkt_subtask_tell()   everybody hears as if she had pressed — she too, of what comes to her with it: the next stage, a yes, a
+--                        stage sent back. Of what was done for her she has a line of her own instead (mkt_helped: one a task, in the bell, no push).
+--                        Where whoever presses is next in line, it stands in their bell too, and their phone stays still.
 --   auth.uid() is the login that pressed, everywhere: the portal's audit names it, and a file sent up is that login's own.
 --
--- APPROVING FOR SOMEBODY is one word in one function, mkt_approve_for(): 'all' (his answer) · 'others', never whoever handed that round in · 'none'.
+-- APPROVING FOR SOMEBODY is one word in one function, mkt_approve_for(): 'all' (his answer) · 'others', never whoever handed that round in · 'none' — a
+-- stage's yes and a sub-task's review alike. What one approves in one's own name is one's own, whoever handed it in.
 --
 -- THE FIGURES stay the person's: what is read off a stage never knew who pressed; the two that go by the trail's author read for whom it was
 -- (My Space's "a part in it", and Tracking's answers — who said yes, and how fast). Left as it is on purpose: Tracking's reading of who handed a stage in where
@@ -32,16 +34,16 @@
 -- refused (PT409, with what stands there now); one that says what it said before changes nothing; links and files are put together one by one.
 -- Without `was` — the app as it runs until the deployment — a save is what it was.
 --
--- Every function changed starts from production's body (read 27 Dec 2026, 18:20 KL; md5(prosrc) without \r), its statements swapped exactly once
--- (pg_temp.swap_check); mkt_me_staff and mkt_actor are written whole:
+-- Every function changed starts from production's body (read 28 Dec 2026, 01:20 KL, after Tracking, Names and Billing; md5(prosrc) without \r), its
+-- statements swapped exactly once (pg_temp.swap_check); mkt_me_staff and mkt_actor are written whole:
 --   mkt_me_staff        f50ce1dd8fae3d2b0a576a32cac44495   mkt_actor           5a20928cd9747ebf06dddbb4c5976c40
---   mkt_log             dbaa827145d484f4c381547a136e75b8   mkt_notify          01808022e53282b826bc78d655b4311b
---   mkt_subtask_tell    c1430b3f7a117e3aef4cfe619d662107   mkt_top_up_due      2b097f0bcbad0c61fee4ea054308c1a5
---   mkt_subtask_add     ab6906a1461d6eadfacecc55a60c56e5   mkt_subtask_change  e8fc56604737d28a85cea59736620ef8
+--   mkt_log             dbaa827145d484f4c381547a136e75b8   mkt_notify          b6792ded651d2e2192ee26973cebe783
+--   mkt_subtask_tell    89bd391af4b334cc0f7aee1851f97f8b   mkt_top_up_due      2b097f0bcbad0c61fee4ea054308c1a5
+--   mkt_subtask_add     ac059bee3da3c0e17c8337dde09faaff   mkt_subtask_change  58d876b7e388570b8b6e77140a862b74
 --   mkt_post_mark       9c3522af96da6b48dc4dc611c75cc5df   mkt_stage_save      d250e3dfe3abfa38d2ed089b92aa0a85
 --   mkt_subtask_save    05ba741ab1b42a52a4e939f123c7e03e   mkt_space_work      9b27127d7f4f51ed6b2ec41e804b4923
---   mkt_project         adff51affdf9a886f231f0f534566fe9   mkt_tracking        29acfe1609ceb245aee98c77c794c452
--- The statements swapped are none that 20261227200100, 20261227200200 (Tracking) or 20261227210500 (the chat) swap: any order works.
+--   mkt_project         65d5450f1b89a6fcd1a6597ca3f1fe8f   mkt_tracking        4523696a3c79dfd6246c3e3097ed6ab5
+-- The statements swapped are none that 20261227210500 (the chat) swaps: either order works.
 -- Every answer only grows; no signature changes. Safe to run twice. PGlite: tests/member-sql/validate-marketing-help.mjs.
 
 BEGIN;
@@ -212,7 +214,8 @@ BEGIN
 END
 $fn$;
 
--- Everybody else as ever; whoever it was pressed for has a line of her own (mkt_helped).
+-- Everybody else as ever. Whoever it was pressed for has a line of her own (mkt_helped) of what was done for her, and hears as ever of what comes to her
+-- with it: her turn, a yes she is asked for, a stage sent back to her — but for the stage that went straight on from her own, and is begun already.
 SELECT pg_temp.swap_check('public.mkt_notify(uuid, uuid, text, text, text)',
 $q$BEGIN
   INSERT INTO public.app_notifications (user_id, kind,$q$,
@@ -222,7 +225,10 @@ $q$BEGIN
 SELECT pg_temp.swap_check('public.mkt_notify(uuid, uuid, text, text, text)',
 $q$JOIN public.users u ON u.id = s.user_id
 $q$,
-$q$JOIN public.users u ON u.id = s.user_id AND s.id IS DISTINCT FROM public.mkt_for_whom()
+$q$JOIN public.users u ON u.id = s.user_id
+     AND (s.id IS DISTINCT FROM public.mkt_for_whom()
+          OR (p_type IN ('open', 'changes', 'review')
+              AND EXISTS (SELECT 1 FROM public.mkt_projects y JOIN public.mkt_stages x ON x.project_id = y.id AND x.idx = y.cur WHERE y.id = p_project AND x.status <> 'accepted')))
 $q$);
 SELECT pg_temp.swap_check('public.mkt_subtask_tell(uuid, text, text, text)',
 $q$BEGIN
@@ -233,7 +239,8 @@ $q$BEGIN
 SELECT pg_temp.swap_check('public.mkt_subtask_tell(uuid, text, text, text)',
 $q$JOIN public.users u ON u.id = s.user_id
 $q$,
-$q$JOIN public.users u ON u.id = s.user_id AND s.id IS DISTINCT FROM public.mkt_for_whom()
+$q$JOIN public.users u ON u.id = s.user_id
+     AND (s.id IS DISTINCT FROM public.mkt_for_whom() OR EXISTS (SELECT 1 FROM public.mkt_subtasks y WHERE y.code = p_code AND y.status <> 'approved'))
 $q$);
 
 -- What was done for somebody, in her own bell: one line a task however many steps, the last one standing for them, and no push. What is only typed
@@ -268,8 +275,9 @@ $fn$;
 
 -- ── 4. The door ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
--- May a manager say yes — or ask for changes — for an approver? 'all' (Loo, 27 Dec 2026: "开放") · 'others': everybody but whoever handed that
--- round in · 'none'. This one word is the whole of it: the door and the pages ask the same.
+-- May a manager say yes — or ask for changes — for whoever's it is, on a stage or a sub-task? 'all' (Loo, 27 Dec 2026: "开放") · 'others': everybody but
+-- whoever handed that round in · 'none'. This one word is the whole of it: the door and the pages ask the same. It is about a yes given FOR somebody: one's
+-- own is one's own.
 CREATE OR REPLACE FUNCTION public.mkt_approve_for()
 RETURNS text
 LANGUAGE plpgsql IMMUTABLE
@@ -280,7 +288,7 @@ BEGIN
 END
 $fn$;
 
-CREATE OR REPLACE FUNCTION public.mkt_may_approve_for(p_project uuid)
+CREATE OR REPLACE FUNCTION public.mkt_may_approve_for(p_project uuid, p_part uuid DEFAULT NULL)
 RETURNS boolean
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public
@@ -290,6 +298,12 @@ DECLARE
 BEGIN
   IF v_rule = 'none' OR auth.uid() IS NULL OR NOT coalesce(public.has_any_action(ARRAY['marketing.manage']), false) THEN
     RETURN false;
+  END IF;
+  IF p_part IS NOT NULL THEN
+    RETURN v_rule = 'all' OR NOT EXISTS (
+      SELECT 1 FROM public.mkt_subtasks t
+        JOIN public.mkt_events e ON e.project_id = t.project_id AND e.action = 'delivered' AND e.data ->> 'subtask' = t.id::text AND e.version = 'v' || (t.delivery ->> 'v')
+       WHERE t.id = p_part AND e.actor_user = auth.uid());
   END IF;
   RETURN v_rule = 'all' OR NOT EXISTS (
     SELECT 1 FROM public.mkt_projects p
@@ -321,8 +335,8 @@ DECLARE
     "sub_start":   [["subtask"], []],
     "sub_save":    [["subtask", "work"], []],
     "sub_send":    [["subtask"], []],
-    "sub_approve": [["subtask"], []],
-    "sub_changes": [["subtask", "reason"], []]
+    "sub_approve": [["subtask", "v"], []],
+    "sub_changes": [["subtask", "v", "reason"], []]
   }';
   v_takes  jsonb := v_steps -> p_step;
   v_name   text;
@@ -403,8 +417,12 @@ BEGIN
     RAISE EXCEPTION '%', CASE WHEN v_has IS NULL THEN 'It is not ' || v_name || '''s now. Look at it again.'
                               ELSE 'It is ' || public.mkt_staff_name(v_has) || '''s now. Look at it again.' END USING ERRCODE = 'PT409';
   END IF;
-  IF p_step IN ('approve', 'changes') AND NOT v_own AND NOT public.mkt_may_approve_for(v_p.id) THEN
+  IF p_step IN ('approve', 'changes', 'sub_approve', 'sub_changes') AND NOT v_own AND NOT public.mkt_may_approve_for(v_p.id, v_t.id) THEN
     RAISE EXCEPTION 'This approval is %''s own.', v_name USING ERRCODE = '42501';
+  END IF;
+  -- A stage says which version of it was looked at (mkt_stage_step); so does a sub-task's review: one sent again since is not approved unseen.
+  IF p_step IN ('sub_approve', 'sub_changes') AND p_args ->> 'v' IS DISTINCT FROM v_t.delivery ->> 'v' THEN
+    RAISE EXCEPTION 'It was sent again meanwhile. Look at it again.' USING ERRCODE = 'PT409';
   END IF;
   v_ref := coalesce(v_ref, v_p.id::text);
   v_round := coalesce(v_round, v_s.idx || ':' || v_s.ver);
@@ -573,12 +591,41 @@ BEGIN
 END
 $fn$;
 
+-- What was typed and taken back, where somebody else's words stand by now: said, with those words, so that the page shows what is kept.
+CREATE OR REPLACE FUNCTION public.mkt_work_theirs(p_sent jsonb, p_met jsonb, p_kept jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql IMMUTABLE
+SET search_path = public
+AS $fn$
+DECLARE
+  v_theirs jsonb := '{}'::jsonb;
+BEGIN
+  IF jsonb_typeof(p_sent -> 'vals') = 'object' THEN
+    SELECT coalesce(jsonb_object_agg(k, p_kept -> 'vals' -> k), '{}'::jsonb) INTO v_theirs FROM jsonb_object_keys(p_sent -> 'vals') k WHERE NOT coalesce(p_met -> 'vals' ? k, false);
+  END IF;
+  IF p_sent ? 'notes' AND NOT p_met ? 'notes' THEN
+    v_theirs := v_theirs || jsonb_build_object('', coalesce(p_kept ->> 'notes', ''));
+  END IF;
+  RETURN CASE WHEN v_theirs = '{}'::jsonb THEN '{}'::jsonb ELSE jsonb_build_object('theirs', v_theirs) END;
+END
+$fn$;
+
+SELECT pg_temp.swap_check('public.mkt_stage_save(uuid, jsonb)', $q$v_work jsonb;$q$, $q$v_work jsonb;
+  v_met  jsonb;$q$);
 SELECT pg_temp.swap_check('public.mkt_stage_save(uuid, jsonb)',
-$q$public.mkt_work_keep(v_s.spec, v_p.extra_cols, v_s.work, p_work, 'stage',$q$,
-$q$public.mkt_work_keep(v_s.spec, v_p.extra_cols, v_s.work, public.mkt_work_meet(v_s.spec, v_p.extra_cols, v_s.work, p_work), 'stage',$q$);
+$q$v_work := public.mkt_work_keep(v_s.spec, v_p.extra_cols, v_s.work, p_work, 'stage',$q$,
+$q$v_met := public.mkt_work_meet(v_s.spec, v_p.extra_cols, v_s.work, p_work);
+  v_work := public.mkt_work_keep(v_s.spec, v_p.extra_cols, v_s.work, v_met, 'stage',$q$);
+SELECT pg_temp.swap_check('public.mkt_stage_save(uuid, jsonb)',
+$q$'missing', to_jsonb(public.mkt_stage_missing(v_s.spec, v_work)));$q$, $q$'missing', to_jsonb(public.mkt_stage_missing(v_s.spec, v_work))) || public.mkt_work_theirs(p_work, v_met, v_work);$q$);
+SELECT pg_temp.swap_check('public.mkt_subtask_save(uuid, jsonb)', $q$v_work jsonb;$q$, $q$v_work jsonb;
+  v_met  jsonb;$q$);
 SELECT pg_temp.swap_check('public.mkt_subtask_save(uuid, jsonb)',
-$q$public.mkt_work_keep(v_spec, NULL, v_t.work, p_work, 'subtask',$q$,
-$q$public.mkt_work_keep(v_spec, NULL, v_t.work, public.mkt_work_meet(v_spec, NULL, v_t.work, p_work), 'subtask',$q$);
+$q$v_work := public.mkt_work_keep(v_spec, NULL, v_t.work, p_work, 'subtask',$q$,
+$q$v_met := public.mkt_work_meet(v_spec, NULL, v_t.work, p_work);
+  v_work := public.mkt_work_keep(v_spec, NULL, v_t.work, v_met, 'subtask',$q$);
+SELECT pg_temp.swap_check('public.mkt_subtask_save(uuid, jsonb)',
+$q$'missing', to_jsonb(public.mkt_stage_missing(v_spec, v_work)));$q$, $q$'missing', to_jsonb(public.mkt_stage_missing(v_spec, v_work))) || public.mkt_work_theirs(p_work, v_met, v_work);$q$);
 
 -- ── 6. What the pages are told, and the figures ───────────────────────────────────────────────────────────────────────
 
@@ -628,8 +675,8 @@ DECLARE
 BEGIN
   -- The parts of it are the functions' own.
   FOREACH v_fn IN ARRAY ARRAY['mkt_for_whom()', 'mkt_me_own()', 'mkt_me_staff()', 'mkt_me_login()', 'mkt_own_name()', 'mkt_actor()',
-      'mkt_tell_presser(uuid, text, text, text, text)', 'mkt_helped(uuid, text, text, text, text, text, boolean)', 'mkt_approve_for()', 'mkt_may_approve_for(uuid)',
-      'mkt_work_plain(jsonb, jsonb, text, jsonb)', 'mkt_list_meet(jsonb, jsonb, jsonb)', 'mkt_work_meet(jsonb, jsonb, jsonb, jsonb)'] LOOP
+      'mkt_tell_presser(uuid, text, text, text, text)', 'mkt_helped(uuid, text, text, text, text, text, boolean)', 'mkt_approve_for()', 'mkt_may_approve_for(uuid, uuid)',
+      'mkt_work_plain(jsonb, jsonb, text, jsonb)', 'mkt_list_meet(jsonb, jsonb, jsonb)', 'mkt_work_meet(jsonb, jsonb, jsonb, jsonb)', 'mkt_work_theirs(jsonb, jsonb, jsonb)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon, authenticated', v_fn);
     EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO service_role', v_fn);
   END LOOP;

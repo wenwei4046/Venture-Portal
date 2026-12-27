@@ -18,7 +18,8 @@ import type { TaskHands } from './hands'
 //
 // Two people may be in one form — its person, and a manager who works for them (2026-12-27), or one person in two windows. A save
 // says what this window knows to have stood in each field it changes; written in by somebody else since, that field is refused, and
-// it alone: what was typed stays, theirs is shown beside it, and one of the two is chosen before anything is handed in.
+// it alone: what was typed stays, theirs is shown beside it, and one of the two is chosen before anything is handed in — here, or once
+// the page is opened again in this window. Typed in and put back to what it said before, it changes nothing: theirs stand, and are shown.
 
 export type Answer = string | boolean | string[]
 interface Typed { vals: Record<string, Answer | null>; notes?: string }
@@ -85,6 +86,10 @@ const keep = (key: string, at: string, { vals, notes, links, files }: Partial<Ty
 const sentOf = new Map<string, unknown[]>()
 const SENT = 20
 const sentKey = (key: string, label: string) => `${key}\n${label}`
+/** What was typed in a field somebody else wrote in meanwhile, neither chosen yet: by its hand and version, and in whose hands. */
+interface Unsettled { typed: Typed; clash: Clash; began: Record<string, unknown> }
+const unsettled = new Map<string, Unsettled>()
+const unsettledKey = (key: string, { who }: TaskHands) => `${key}\n${who ?? ''}`
 /** An answer as it is saved: a table's rows, a line without the spaces round it; null — none. */
 function asSaved(form: readonly FormField[], label: string, v: Answer | null | undefined): NonNullable<MktWorkPatch['vals']>[string] {
   const table = form.find(f => f.type === 'Table' && f.label === label)
@@ -128,11 +133,12 @@ export function useWork({ doc, hands, at, onPage, say }: {
   const stage = doc.act === 'do' ? doc.stages[doc.at] : undefined
   const from = stage?.work ?? EMPTY_WORK
   const [base, held, putBase] = useNewest(() => read(from, doc.key, at))
-  const [typed, typing, putTyped] = useNewest<Typed>(() => NONE)
+  const [left] = useState(() => unsettled.get(unsettledKey(doc.key, hands)))
+  const [typed, typing, putTyped] = useNewest<Typed>(() => left?.typed ?? NONE)
   const [linked, linking, putLinked] = useNewest<readonly Linked[]>(() => [])
-  const [clash, clashing, putClash] = useNewest<Clash>(() => ({}))
+  const [clash, clashing, putClash] = useNewest<Clash>(() => left?.clash ?? {})
   /** What stood in a field when the typing in it began, and in whose hands it is typed. */
-  const began = useRef<Record<string, unknown>>({})
+  const began = useRef<Record<string, unknown>>(left?.began ?? {})
   const by = useRef(hands)
   const [seen, setSeen] = useState(from)
   const [key, setKey] = useState(doc.key)
@@ -147,6 +153,16 @@ export function useWork({ doc, hands, at, onPage, say }: {
     setSeen(from)
     putBase(read(from, doc.key, at))
   }
+
+  useEffect(() => {
+    const of = unsettledKey(doc.key, by.current)
+    const labels = Object.keys(clash)
+    if (!labels.length) return void unsettled.delete(of)
+    unsettled.set(of, {
+      clash, began: Object.fromEntries(labels.map(label => [label, began.current[label]])),
+      typed: { vals: Object.fromEntries(Object.entries(typed.vals).filter(([label]) => label in clash)), ...(typed.notes !== undefined && NOTE in clash ? { notes: typed.notes } : {}) },
+    })
+  }, [doc.key, clash, typed])
 
   const live = useRef({ doc, hands, onPage, say })
   live.current = { doc, hands, onPage, say }
@@ -207,13 +223,20 @@ export function useWork({ doc, hands, at, onPage, say }: {
         reason ||= r.reason
         continue
       }
+      // Put back to what they said before, these are as somebody else wrote them: said, and looked at before anything is handed in.
+      const theirs = r.theirs ?? {}
+      if (Object.keys(theirs).length) reason ||= `${Object.keys(theirs).map(label => (label === NOTE ? 'Notes' : label)).join(', ')}: changed meanwhile.`
       const draw = () => {
         meet()
-        keep(d.key, r.at, now)
-        putBase({ ...held.current, vals: withVals(held.current, now.vals), notes: now.notes ?? held.current.notes })
+        const kept: Typed = {
+          vals: { ...now.vals, ...Object.fromEntries(Object.entries(theirs).flatMap(([label, v]) => (label === NOTE ? [] : [[label, asHeld(label, v)]]))) },
+          ...(now.notes === undefined ? {} : { notes: NOTE in theirs ? String(theirs[NOTE] ?? '') : now.notes }),
+        }
+        keep(d.key, r.at, kept)
+        putBase({ ...held.current, vals: withVals(held.current, kept.vals), notes: kept.notes ?? held.current.notes })
         // What was typed on meanwhile stays, to be saved next — begun from what stands there now.
         const { vals: more, notes } = typing.current
-        for (const [label, v] of all) began.current[label] = v
+        for (const [label, v] of all) began.current[label] = label in theirs ? theirs[label] : v
         putTyped({ vals: Object.fromEntries(Object.entries(more).filter(([label, v]) => !(label in now.vals) || v !== now.vals[label])), ...(notes !== undefined && notes !== now.notes ? { notes } : {}) })
       }
       return reason ? { ok: false, reason, draw } : { ok: true, draw }
@@ -245,9 +268,9 @@ export function useWork({ doc, hands, at, onPage, say }: {
     }
   }, [flush, typing])
 
-  /** The whole list of files, changed from what it is by then; answered with the task, its files' sizes and who sent them. */
-  const keepFiles = useCallback((change: (was: Listed) => Listed) => {
-    const mine = live.current.hands
+  /** The whole list of files, changed from what it is by then; answered with the task, its files' sizes and who sent them. `mine`: in whose
+   * hands it was changed — a file's, when it was sent up, whoever's page it is by the time it has arrived. */
+  const keepFiles = useCallback((change: (was: Listed) => Listed, mine: TaskHands = live.current.hands) => {
     return turn(async (d): Promise<Sent> => {
       const was = listOf(held.current)
       const files = change(was)
@@ -268,7 +291,7 @@ export function useWork({ doc, hands, at, onPage, say }: {
   }, [turn, held, putBase])
 
   const send = useCallback(async (field: string | null, list: FileList | File[]) => {
-    const { doc: d, say: tell } = live.current
+    const { doc: d, say: tell, hands: mine } = live.current
     const at = field ?? ''
     const fit = [...list].filter(f => {
       if (f.size > LIB_MAX_BYTES) tell(`${f.name} is over 2 GB. Add it as a link.`)
@@ -292,7 +315,7 @@ export function useWork({ doc, hands, at, onPage, say }: {
       return r.ok ? [{ ...r.file, name: picked[i].name, field }] : []
     })
     // Refused, or the stage over by now: what was just sent is taken back. Where no answer came it may be kept: it stays.
-    if (sent.length && (live.current.doc.key !== d.key || await keepFiles(was => [...was, ...sent]) === 'refused')) await takeBack(sent)
+    if (sent.length && (live.current.doc.key !== d.key || await keepFiles(was => [...was, ...sent], mine) === 'refused')) await takeBack(sent)
     out.current.going -= 1
     setSending(s => Object.fromEntries(Object.entries(s).filter(([k]) => k !== at)))
   }, [keepFiles, held])

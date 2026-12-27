@@ -553,7 +553,8 @@ describe('a manager works for whoever has it', () => {
     // Ali gave it: the review is his.
     await press(button('Work for Ali'))
     await press(button('Approve for Ali'))
-    expect(door()[3]).toEqual([ALI, { step: 'sub_approve', project: 'p1', subtask: 't1' }])
+    // …of the one that was looked at: sent again since, it is refused (the review of #1386, 4).
+    expect(door()[3]).toEqual([ALI, { step: 'sub_approve', project: 'p1', subtask: 't1', v: 1 }])
   })
 
   it('refused — passed on a second ago: said, and the page is read again', async () => {
@@ -665,6 +666,61 @@ describe('two people in one form', () => {
     type('Mood', 'Warm')
     await press(button('Stop'))
     expect([band(), actions.pressMktFor.mock.lastCall?.[0], actions.pressMktFor.mock.lastCall?.[1].work.vals, actions.saveMktWork.mock.calls.length]).toEqual([null, ALI, { Mood: 'Warm' }, 0])
+  })
+
+  // The review of #1386, 5: the old words stood on the page as kept, theirs in the database — and were handed in unseen.
+  it('typed and taken back, where somebody else wrote meanwhile: theirs stand in the field, as they are kept', async () => {
+    open(18, { vals: { Hook: 'Old sofa out' }, notes: '' })
+    type('Hook', 'Old sofa out!')
+    type('Hook', 'Old sofa out')
+    actions.saveMktWork.mockResolvedValueOnce({ ok: true, missing: [], at: clock(), theirs: { Hook: 'Hers' } })
+    await leave('Hook')
+    expect([box('Hook').value, screen.queryByRole('alert'), sent()]).toEqual(['Hers', null, [{ vals: { Hook: 'Old sofa out' } }]])
+    type('Hook', 'Hers, shorter')
+    await leave('Hook')
+    expect((stood.at(-1) as { vals: Record<string, string[]> }).vals.Hook[0]).toBe('Hers')
+  })
+  it('…and found so on the way to handing in, it is said, and nothing goes until it was seen', async () => {
+    draw(page(ALI, { ver: 21, spec: { form: [{ label: 'Hook', type: 'Text' }] }, work: { vals: { Hook: 'Old sofa out' } } }), STAFF)
+    type('Hook', 'Old sofa out!')
+    type('Hook', 'Old sofa out')
+    actions.saveMktWork.mockResolvedValueOnce({ ok: true, missing: [], at: clock(), theirs: { Hook: 'Hers' } })
+    await press(button('Send to Rachel'))
+    expect([said(), box('Hook').value, actions.submitMktStage.mock.calls.length]).toEqual(['Hook: changed meanwhile.', 'Hers', 0])
+    await press(button('Send to Rachel'))
+    expect(actions.submitMktStage).toHaveBeenCalledOnce()
+  })
+
+  // …6: ‹ or a row of the menu took what was typed along, without a word.
+  it('left with theirs and one’s own still side by side: both are there when the page is', async () => {
+    const first = open(19)
+    type('Hook', 'Mine')
+    actions.saveMktWork.mockResolvedValueOnce(refused({ Hook: 'Hers' }))
+    await leave('Hook')
+    type('Hook', 'Mine, better')
+    first.unmount()
+    const again = open(19)
+    expect([box('Hook').value, screen.getByRole('alert', { name: 'Hook: changed meanwhile' }).textContent, button('Send to Rachel').title]).toEqual(['Mine, better', 'Changed meanwhileHersUse thisKeep mine', 'Hook: changed meanwhile'])
+    await press(button('Keep mine'))
+    await waitFor(() => expect(sent().at(-1)).toEqual({ vals: { Hook: 'Mine, better' } }))
+    expect((stood.at(-1) as { vals: Row }).vals.Hook).toEqual(['Hers'])
+    again.unmount()
+    open(19)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  // …2: it went in the manager's own hands, was refused, and the file was thrown away.
+  it('a file on its way up when she stops working for him: it is his all the same', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    let arrive: () => void = () => undefined
+    bucket.upload.mockImplementation(() => new Promise(r => { arrive = () => r({ data: { path: 'x' }, error: null }) }))
+    draw({ ...page(RACHEL, { ver: 20, spec: { form: [{ label: 'Clip', type: 'File' }] } }), approveFor: true }, MANAGER)
+    await act(async () => { fireEvent.change(screen.getByLabelText('Upload Clip'), { target: { files: [new File(['x'], 'cut.mp4', { type: 'video/mp4' })] } }) })
+    await press(button('Stop'))
+    await act(async () => arrive())
+    await waitFor(() => expect(actions.pressMktFor).toHaveBeenCalledOnce())
+    expect(actions.pressMktFor.mock.lastCall).toEqual([ALI, { step: 'save', project: 'p1', stage: 1, work: { files: [expect.objectContaining({ name: 'cut.mp4', field: 'Clip' })], was: { files: [] } } }])
+    expect([actions.saveMktStageFiles.mock.calls.length, bucket.remove.mock.calls.length]).toEqual([0, 0])
   })
 
   it('left by the browser’s Back with a word still on its way: it goes in the hands it was typed in', async () => {

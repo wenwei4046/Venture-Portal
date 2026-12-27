@@ -1,6 +1,6 @@
 import {
   acceptMktStage, addMktSubtask, decideMktStage, deliverMktSubtask, markMktPost, pressMktFor, reviewMktSubtask, saveMktStageFiles, saveMktSubtask, saveMktWork,
-  startMktStage, submitMktStage, takeMktSubtask, unmarkMktPost, type Kept, type MktPress, type MktWorkPatch,
+  startMktStage, submitMktStage, takeMktSubtask, unmarkMktPost, type Clash, type Kept, type MktPress, type MktWorkPatch,
 } from '@/lib/marketing/actions'
 import type { StageAt } from '@/lib/marketing/board'
 import { addMktStageOption } from '@/lib/marketing/task-actions'
@@ -30,9 +30,9 @@ export function handsOf(who: string | null) {
     /** Handed in, or — a sub-task — sent to whoever gave it. */
     send: ({ project, part }: HandOf, at: StageAt | null, pick: string | null): Promise<Pressed> =>
       who ? press(part ? { step: 'sub_send', project, subtask: part } : { step: 'submit', project, at, pick }) : part ? deliverMktSubtask(project, part) : submitMktStage(project, pick, at),
-    /** The yes it waits for; `why`: not yet, and what should change. */
-    answer: ({ project, part }: HandOf, at: StageAt | null, why?: string): Promise<Pressed> => {
-      if (who && part) return press(why === undefined ? { step: 'sub_approve', project, subtask: part } : { step: 'sub_changes', project, subtask: part, reason: why })
+    /** The yes it waits for; `why`: not yet, and what should change. `v`: which one of a sub-task was looked at. */
+    answer: ({ project, part }: HandOf, at: StageAt | null, v: number, why?: string): Promise<Pressed> => {
+      if (who && part) return press(why === undefined ? { step: 'sub_approve', project, subtask: part, v } : { step: 'sub_changes', project, subtask: part, v, reason: why })
       if (who) return press(why === undefined ? { step: 'approve', project, at } : { step: 'changes', project, at, reason: why })
       if (part) return why === undefined ? reviewMktSubtask(project, part, true) : reviewMktSubtask(project, part, false, why)
       return decideMktStage(project, why === undefined, why, at)
@@ -40,7 +40,7 @@ export function handsOf(who: string | null) {
     give: ({ project }: HandOf, stage: number, sub: { title: string; staff: string; due: string; field: string | null }): Promise<Pressed> =>
       who ? press({ step: 'sub_add', project, stage, ...sub }) : addMktSubtask(project, sub.title, sub.staff, sub.due, sub.field),
     /** What is typed: only what changed. */
-    save: ({ project, part }: HandOf, stage: number, work: Omit<MktWorkPatch, 'files'>): Promise<Kept<{ at: string }>> =>
+    save: ({ project, part }: HandOf, stage: number, work: Omit<MktWorkPatch, 'files'>): Promise<Kept<{ at: string; theirs?: Clash }>> =>
       who ? press(part ? { step: 'sub_save', project, subtask: part, work } : { step: 'save', project, stage, work }) : part ? saveMktSubtask(project, part, work) : saveMktWork(project, stage, work),
     files: ({ project, part }: HandOf, stage: number, files: Files, was: FilesWere): Promise<Kept<{ page: MktTaskPage | null; at: string }>> => {
       const work = { files, was: { files: was } }

@@ -246,8 +246,8 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   const send = (pick: string | null, at = seenAt()) => runKept(() => hands.send(doc, at, pick))
   const go = (e: SyntheticEvent<HTMLElement>) => {
     if (doc.act === 'accept' || doc.act === 'start') return void run(() => hands.start(doc, seenAt()))
-    if (asking) return void run(() => hands.answer(doc, seenAt(), why.trim()))
-    if (doc.act === 'ok') return void run(() => hands.answer(doc, seenAt()))
+    if (asking) return void run(() => hands.answer(doc, seenAt(), sub?.v ?? 0, why.trim()))
+    if (doc.act === 'ok') return void run(() => hands.answer(doc, seenAt(), sub?.v ?? 0))
     const pick = doc.go.pick
     if (!pick) return void send(null)
     choose(e, { label: next?.name ?? 'Next', end: true, pick: v => void send(v), items: people(m => pick.includes(m.id)) })

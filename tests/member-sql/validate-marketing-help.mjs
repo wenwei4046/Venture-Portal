@@ -5,18 +5,19 @@
 // run in production's order (marketing-db.mjs), then this one, twice. No live I/O.
 import { id, MAKER, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
 
-const m = await marketingDb({ until: '20261227160000' })
+const MIG = '20261228001000_marketing_press_for_a_colleague.sql'
+const m = await marketingDb({ before: MIG })
 const { db, q, one, peek, peek1, as, asSystem, check, refuses } = m
 
-// ── It starts from production's bodies (md5(prosrc) without \r, read 27 Dec 2026, 18:20) ───────────────────────────────
+// ── It starts from production's bodies (md5(prosrc) without \r, read 28 Dec 2026, 01:20) ───────────────────────────────
 const PRODUCTION = {
   'mkt_me_staff()': 'f50ce1dd8fae3d2b0a576a32cac44495', 'mkt_actor()': '5a20928cd9747ebf06dddbb4c5976c40',
-  'mkt_log(uuid,text,integer,text,text,text,text,jsonb)': 'dbaa827145d484f4c381547a136e75b8', 'mkt_notify(uuid,uuid,text,text,text)': '01808022e53282b826bc78d655b4311b',
-  'mkt_subtask_tell(uuid,text,text,text)': 'c1430b3f7a117e3aef4cfe619d662107', 'mkt_top_up_due()': '2b097f0bcbad0c61fee4ea054308c1a5',
-  'mkt_subtask_add(uuid,text,uuid,date,text)': 'ab6906a1461d6eadfacecc55a60c56e5', 'mkt_subtask_change(uuid,uuid,date,date)': 'e8fc56604737d28a85cea59736620ef8',
+  'mkt_log(uuid,text,integer,text,text,text,text,jsonb)': 'dbaa827145d484f4c381547a136e75b8', 'mkt_notify(uuid,uuid,text,text,text)': 'b6792ded651d2e2192ee26973cebe783',
+  'mkt_subtask_tell(uuid,text,text,text)': '89bd391af4b334cc0f7aee1851f97f8b', 'mkt_top_up_due()': '2b097f0bcbad0c61fee4ea054308c1a5',
+  'mkt_subtask_add(uuid,text,uuid,date,text)': 'ac059bee3da3c0e17c8337dde09faaff', 'mkt_subtask_change(uuid,uuid,date,date)': '58d876b7e388570b8b6e77140a862b74',
   'mkt_post_mark(uuid,integer,text,text)': '9c3522af96da6b48dc4dc611c75cc5df', 'mkt_stage_save(uuid,jsonb)': 'd250e3dfe3abfa38d2ed089b92aa0a85',
   'mkt_subtask_save(uuid,jsonb)': '05ba741ab1b42a52a4e939f123c7e03e', 'mkt_space_work(uuid,date)': '9b27127d7f4f51ed6b2ec41e804b4923',
-  'mkt_project(text)': 'adff51affdf9a886f231f0f534566fe9', 'mkt_tracking(date,date,text,jsonb)': '29acfe1609ceb245aee98c77c794c452',
+  'mkt_project(text)': '65d5450f1b89a6fcd1a6597ca3f1fe8f', 'mkt_tracking(date,date,text,jsonb)': '4523696a3c79dfd6246c3e3097ed6ab5',
 }
 for (const [fn, md5] of Object.entries(PRODUCTION)) {
   check(await peek1(`SELECT md5(replace(prosrc, chr(13), '')) FROM pg_proc WHERE oid = $1::regprocedure`, [`public.${fn}`]), md5, `${fn}: production's own`)
@@ -30,14 +31,13 @@ await db.exec(`ALTER TABLE public.app_notifications ADD COLUMN push_taken_at tim
     days numeric(6,2), reason text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'pending')`)
 const bodies = () => peek(`SELECT p.oid::regprocedure::text AS fn, md5(p.prosrc) AS md5 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY 1`)
 const before = await bodies()
-const MIG = '20261228001000_marketing_press_for_a_colleague.sql'
 await m.run(MIG)
 const once = await bodies()
 await m.run(MIG)
 const bare = fn => fn.split('(')[0]
 const was = new Map(before.map(f => [f.fn, f.md5]))
 check(once.filter(f => was.has(f.fn) && was.get(f.fn) !== f.md5).map(f => bare(f.fn)).sort(), Object.keys(PRODUCTION).map(bare).sort(), 'fourteen functions changed, and no other')
-check(once.length - before.length, 12, 'twelve new ones, none another shape of one there was')
+check(once.length - before.length, 13, 'thirteen new ones, none another shape of one there was')
 const twice = await bodies()
 check(twice.filter((f, i) => f.md5 !== once[i]?.md5).map(f => f.fn), [], 'run again: nothing')
 
@@ -112,10 +112,10 @@ await press(BOSS, S.aina, 'sub_accept', { subtask: cut.subtask })
 await press(BOSS, S.aina, 'sub_start', { subtask: cut.subtask })
 await press(BOSS, S.aina, 'sub_save', { subtask: cut.subtask, work: { vals: { Cover: 'Grey sofa' } } })
 await press(BOSS, S.aina, 'sub_send', { subtask: cut.subtask })
-await press(BOSS, S.kai, 'sub_changes', { subtask: cut.subtask, reason: 'Red, please' })
+await press(BOSS, S.kai, 'sub_changes', { subtask: cut.subtask, v: 1, reason: 'Red, please' })
 await press(BOSS, S.aina, 'sub_save', { subtask: cut.subtask, work: { vals: { Cover: 'Red sofa' } } })
 await press(BOSS, S.aina, 'sub_send', { subtask: cut.subtask })
-await press(BOSS, S.kai, 'sub_approve', { subtask: cut.subtask })
+await press(BOSS, S.kai, 'sub_approve', { subtask: cut.subtask, v: 2 })
 check((await stage(P)).work.vals, { Hook: 'Old sofa out', Tone: 'Calm', Cover: 'Red sofa' }, 'what Aina made is in Kai’s field')
 await step(BOSS, S.kai, 'submit', P)
 check([(await stage(P)).status, (await stage(P)).ver], ['review', 1], 'handed in: Siti’s to approve')
@@ -204,12 +204,12 @@ check(await peek1(`SELECT created_by FROM public.mkt_subtasks WHERE id = $1`, [p
 await call('mkt_subtask_change', U.josiah, [props.subtask, S.aina, null, null], MANAGER)
 check(await peek1(`SELECT assignee FROM public.mkt_subtasks WHERE id = $1`, [props.subtask]), S.aina, 'a sub-task passed on to somebody without a login')
 await no(BOSS, S.mei, 'sub_start', { subtask: props.subtask }, /^It is Aina's now/, 'the same of a sub-task', { code: 'PT409' })
-await no(BOSS, S.mei, 'sub_approve', { subtask: props.subtask }, /^It is Ali's now/, 'its review is of whoever gave it', { code: 'PT409' })
+await no(BOSS, S.mei, 'sub_approve', { subtask: props.subtask, v: 1 }, /^It is Ali's now/, 'its review is of whoever gave it', { code: 'PT409' })
 await no(BOSS, S.mei, 'sub_start', { subtask: id(999) }, /not there/, 'one that is gone')
 await press(BOSS, S.aina, 'sub_start', { subtask: props.subtask })
 await press(BOSS, S.aina, 'sub_save', { subtask: props.subtask, work: { notes: 'Two cushions' } })
 await press(BOSS, S.aina, 'sub_send', { subtask: props.subtask })
-await press(BOSS, S.ali, 'sub_approve', { subtask: props.subtask })
+await press(BOSS, S.ali, 'sub_approve', { subtask: props.subtask, v: 1 })
 check((await helped(U.ali)).filter(n => n.ref.startsWith(moved.track)).map(n => [n.ref, n.title]), [[props.code, 'Principal approved Props for you']], 'a sub-task has its own page, and its own line')
 check((await helped(U.ali)).filter(n => n.ref === M).map(n => n.title), ['Principal gave out Props for you'], '…its task’s stands as the last step left it')
 await step(BOSS, S.ali, 'submit', M)
@@ -385,6 +385,65 @@ await call('mkt_subtask_save', U.siti, [bit.subtask, JSON.stringify({ notes: 'a'
 await press(U.josiah, S.siti, 'sub_save', { subtask: bit.subtask, work: { notes: 'b', was: { notes: ['a'] } } })
 await as(U.siti, STAFF)
 await refuses(`SELECT public.mkt_subtask_save($1, $2::jsonb)`, [bit.subtask, JSON.stringify({ notes: 'c', was: { notes: ['a'] } })], /Notes: changed meanwhile/, 'a sub-task’s form too')
+
+
+// ── The review of #1386 ───────────────────────────────────────────────────────────────────────────────────────────────────
+{
+// 1: what comes to whoever it was pressed for is news to them. A yes given for Siti, and the next stage is hers: she was told of neither.
+/** By kind: what one press writes has one moment, and no order. */
+const rang = async (user, p) => (await bell(user)).filter(n => n.ref === p).map(n => [n.type, n.quiet]).sort(([a], [b]) => a.localeCompare(b))
+const hers = await create('Next is hers', [{ name: 'Design', who: S.kai, sla: 1, appr: [S.siti], form: TEXT }, { name: 'Print', who: S.siti, sla: 1, form: TEXT }, { name: 'Fold', who: S.siti, sla: 1, form: TEXT }], BOSS)
+const walk = async (whom, p) => { await step(BOSS, whom, 'start', p); await fill(BOSS, whom, p, { Copy: 'x' }); await step(BOSS, whom, 'submit', p) }
+await walk(S.kai, hers.id)
+await step(BOSS, S.siti, 'approve', hers.id)
+check([(await stage(hers.id, 1)).status, await rang(U.siti, hers.id)], ['todo', [['helped', true], ['open', false], ['review', false], ['task', false]]], 'approved for Siti, and Print is hers: her turn, on her phone too, beside the line of what was done for her')
+await walk(S.siti, hers.id)
+check([(await stage(hers.id, 2)).status, (await rang(U.siti, hers.id)).filter(([t]) => t === 'open').length], ['accepted', 1], 'handed in for her, her own next one is begun already: nothing to tell')
+// …a sub-task of hers, on a stage that became hers: sent in for her, it waits for her own look.
+const both = await create('Hers both ways', [{ name: 'Design', who: S.ali, sla: 1, form: TEXT }])
+await step(BOSS, S.ali, 'start', both.id)
+const mine2 = (await press(BOSS, S.ali, 'sub_add', { project: both.id, stage: 0, title: 'Crop', staff: S.siti, due: today })).gave
+await call('mkt_stage_reassign', U.josiah, [both.id, 0, S.siti], MANAGER)
+await press(BOSS, S.siti, 'sub_start', { subtask: mine2.subtask })
+await press(BOSS, S.siti, 'sub_save', { subtask: mine2.subtask, work: { notes: 'v1' } })
+await asSystem()
+await q('DELETE FROM public.app_notifications')
+await press(BOSS, S.siti, 'sub_send', { subtask: mine2.subtask })
+check((await bell(U.siti)).map(n => `${n.type}: ${n.title}`).sort(), ['helped: Principal handed in Crop for you', 'subtask: Principal for Siti sent Crop for your review'], 'sent in for her: hers to look at')
+await press(BOSS, S.siti, 'sub_approve', { subtask: mine2.subtask, v: 1 })
+check((await bell(U.siti)).map(n => n.title).sort(), ['Principal approved Crop for you', 'Principal for Siti sent Crop for your review'], '…approved for her, it wants nothing of her: one line')
+
+// 3, 4: a sub-task's review asks the same word, and says which one of it was looked at.
+const split = await create('Sub review', [{ name: 'Design', who: S.mei, sla: 1, form: TEXT }], BOSS)
+await step(BOSS, S.mei, 'start', split.id)
+const bit = (await press(BOSS, S.mei, 'sub_add', { project: split.id, stage: 0, title: 'Part', staff: S.kai, due: today })).gave.subtask
+const sent = async notes => { await press(BOSS, S.kai, 'sub_save', { subtask: bit, work: { notes } }); await press(BOSS, S.kai, 'sub_send', { subtask: bit }) }
+await press(BOSS, S.kai, 'sub_start', { subtask: bit })
+await sent('v1')
+await no(BOSS, S.mei, 'sub_approve', { subtask: bit }, /not what this step takes/, 'which one of it: said', { code: '22023' })
+await press(U.josiah, S.mei, 'sub_changes', { subtask: bit, v: 1, reason: 'no' })
+await sent('v2')
+for (const what of ['sub_approve', 'sub_changes']) await no(U.josiah, S.mei, what, { subtask: bit, v: 1, ...(what === 'sub_changes' ? { reason: 'no' } : {}) }, /^It was sent again meanwhile\. Look at it again\.$/, `${what} from the page of the first, once the second is in`, { code: 'PT409' })
+await rule('none')
+for (const who of [BOSS, U.josiah]) await no(who, S.mei, 'sub_approve', { subtask: bit, v: 2 }, /This approval is Mei's own/, 'closed: a sub-task’s review too', { code: '42501' })
+await rule('others')
+await no(BOSS, S.mei, 'sub_approve', { subtask: bit, v: 2 }, /This approval is Mei's own/, 'narrowed: never whoever sent that one in', { code: '42501' })
+await press(U.josiah, S.mei, 'sub_changes', { subtask: bit, v: 2, reason: 'no' })
+await rule('all')
+await sent('v3')
+await press(BOSS, S.mei, 'sub_approve', { subtask: bit, v: 3 })
+check(await peek1(`SELECT status FROM public.mkt_subtasks WHERE id = $1`, [bit]), 'approved', 'open: whoever sent it in too')
+
+// 5: typed and taken back, where somebody else's words stand by now: the save says whose stand, and what they are.
+const back = await create('Put back', [{ name: 'Design', who: S.mei, sla: 1, form: TEXT }], BOSS)
+await call('mkt_stage_start', U.mei, [back.id])
+await call('mkt_stage_save', U.mei, [back.id, JSON.stringify({ vals: { Copy: 'A' }, notes: 'n' })])
+await fill(U.josiah, S.mei, back.id, { Copy: 'B' }, { notes: 'm' })
+const put = work => call('mkt_stage_save', U.mei, [back.id, JSON.stringify(work)])
+const kept = await put({ vals: { Copy: 'A' }, notes: 'n', was: { vals: { Copy: ['A'] }, notes: ['n'] } })
+check([kept.theirs, (await stage(back.id)).work.vals, (await stage(back.id)).work.notes], [{ Copy: 'B', '': 'm' }, { Copy: 'B' }, 'm'], 'put back to what it said before: theirs stand, and are said')
+check((await put({ vals: { Copy: 'C' }, was: { vals: { Copy: ['B'] } } })).theirs, undefined, 'what is kept as it was sent has nothing to say')
+}
 
 m.done('marketing-help')
 await db.close()
