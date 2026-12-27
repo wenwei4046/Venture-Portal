@@ -8,6 +8,7 @@ import type { SpaceTask } from '@/lib/marketing/space-lanes'
 import { spaceTasks, spaceWorkFromRow, type SpaceWork } from '@/lib/marketing/space-tasks'
 import { talkFromRow } from '@/lib/marketing/talk'
 import { mktMates } from '@/lib/marketing/work-list'
+import { back } from '@/test/mkt-pulse'
 import { SAMPLE_NOW, SAMPLE_TODAY, sampleMinutes, sampleStaff } from '@/test/mkt-sample'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 import { sampleSpaceBoard, sampleSpaceWork } from '@/test/mkt-sample-space'
@@ -474,7 +475,7 @@ describe('comments', () => {
     const box = screen.getByRole('dialog', { name: 'Comment' })
     expect([within(box).getByText(BACKDROP).tagName, card(BACKDROP).dataset.on]).toEqual(['B', 'true'])
     // The window comes back: no card moves under what is being written.
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await back()
     expect(router.refresh).not.toHaveBeenCalled()
     talk.writeMktTalk.mockImplementation(async (w: { thread: string; say: string; body: string }) => {
       const was = sampleTalk('TSK-HC-2612-021')
@@ -527,7 +528,6 @@ describe('nudge', () => {
 })
 
 describe('read again', () => {
-  const back = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
   it('when the window comes back — but nothing is taken from under a hand', async () => {
     const { answered, say } = later()
     actions.acceptMktStage.mockReturnValue(answered)

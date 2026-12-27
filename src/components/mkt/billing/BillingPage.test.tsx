@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { BillAnswer } from '@/lib/marketing/bill-actions'
 import { bookFromRow, patched, rm, submittedOn, takenBack, type Book, type BookLine } from '@/lib/marketing/bill-book'
+import { back } from '@/test/mkt-pulse'
 import { sampleBook, sampleBookRow, sampleCo, sampleGood, sampleLine, type BookRow } from '@/test/mkt-sample-billing'
 
 // 2026-12-27 — Billing of Marketing View v2 (note 17), drawn with the handoff's sample on 24 December: every company's month by how
@@ -861,7 +862,6 @@ describe('two at once, and nobody', () => {
 
   it('the window back: read again once nothing is on its way — what Finance billed meanwhile shows, what is typed stays', async () => {
     const { rerender } = draw({ at: CARRES })
-    const back = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
     await back()
     expect(nav.router.refresh).toHaveBeenCalledTimes(1)
     await press(line(19))
