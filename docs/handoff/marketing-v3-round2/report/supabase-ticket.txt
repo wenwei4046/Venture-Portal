@@ -1,0 +1,19 @@
+Subject: Database host stops answering: 4 times in 15 days (project gixpptmfuryskbwkmiwz, ap-southeast-1, Small, Postgres 17.6.1.104)
+
+Our production database stopped answering four times. Please check the underlying host and tell us the cause. Times are UTC.
+
+1. 2026-12-12 06:12 to 07:21 (69 min). Every request returned 522. It came back only after we pressed Restart project.
+2. 2026-12-27 02:43 (about 1 min). The host rebooted by itself; Postgres started again at 02:44:24.
+3. 2026-12-27 09:02:45 to 09:04:26 (about 100 s). No reboot. Every query waited 20 to 80 s, even the simplest ones.
+4. 2026-12-27 09:33:10 to 09:59 (26 min). Every request returned 522. It came back only after we pressed Restart project (Postgres started at 09:59:05).
+
+What we saw just before number 4, from your metrics endpoint, sampled every 30 s:
+- 09:33:02: 756 MB memory available of 1835 MB, load 0.57, swap use unchanged, iowait about 2%, no OOM kill.
+- Traffic was low: about 30 requests in 10 s. No deployment and no migration was running.
+- The last line in the Postgres log is a normal checkpoint at 09:29:56. There is no FATAL, PANIC or out-of-memory line.
+- The dashboard showed the project as healthy, and status.supabase.com showed no incident.
+
+Questions:
+1. What happened on the host at these four times?
+2. Is the project still on the same physical host? If yes, please move it to another one.
+3. Would changing the compute size move it to a different host?
