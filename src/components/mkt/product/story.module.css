@@ -28,9 +28,6 @@
 .top > .topSeries > i { width: 14px; height: 14px; margin-right: 2px; }
 .topKindOnly { align-self: end; font-size: var(--mv-l); line-height: 32px; font-weight: 650; letter-spacing: -.014em; }
 .topPrice { align-self: end; line-height: 32px; font-weight: 550; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.topPrice input { width: 104px; height: 32px; padding: 0 10px; border-radius: 10px; text-align: right; background: rgb(var(--mv-black) / .045); }
-.topPrice input::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
-.topPrice input[aria-invalid='true'] { color: rgb(var(--mv-late)); }
 .topKind { grid-column: 2 / -1; align-self: start; display: flex; align-items: center; gap: 6px; line-height: 24px; color: rgb(var(--mv-grey)); }
 .topKind svg { width: 16px; height: 16px; }
 .topKind > * + .onOff { margin-left: 8px; }
@@ -164,7 +161,11 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .looks > button[aria-pressed='true'] { color: rgb(var(--mv-ink)); }
 .stage { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); justify-items: center; align-items: start; container: prstage / size; }
 /* Where it stands, in one word; then the link and the switch. */
-.right > .paneHead > .is, .looks + .share { margin-left: auto; }
+.right > .paneHead > .is, .looks + :is(.share, .tablets) { margin-left: auto; }
+/* What the tablets will show once it is published; then where it is. */
+.tablets { flex: none; font-size: var(--mv-s); line-height: 16px; text-align: right; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.tablets > :is(span, b) { display: block; }
+.tablets > b { font-weight: 550; color: rgb(var(--mv-ink)); }
 .right > .paneHead > .share { color: rgb(var(--mv-grey)); }
 .slim { display: none; }
 .two[data-dropping] > .left > .pane { box-shadow: inset 0 0 0 2px var(--mv-pro); }
@@ -198,6 +199,17 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .knowPic > img { width: 100%; height: 100%; object-fit: cover; }
 .knowPic:hover > img { opacity: .86; }
 
+/* No room for the state's word beside what is said of the tablets, which says as much; then none beside Publish: under it, on one line. */
+@container prright (max-width: 760px) {
+  .right > .paneHead > .is[data-can]:has(+ .tablets) { display: none; }
+  .looks + .is[data-can] + .tablets { margin-left: auto; }
+}
+@container prright (max-width: 660px) {
+  .right > .paneHead:has(> .tablets) { position: relative; margin-bottom: 26px; }
+  .right > .paneHead > .tablets { position: absolute; right: 12px; top: calc(100% + 2px); white-space: nowrap; }
+  .tablets > :is(span, b) { display: inline; }
+  .tablets + .share { margin-left: auto; }
+}
 @container mv (max-width: 1060px) {
   .two { grid-template-columns: minmax(320px, 380px) minmax(0, 1fr); }
 }
@@ -214,7 +226,6 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 }
 @container mv (max-width: 640px) {
   .top > .topSeries { height: 44px; margin-block: -8px -4px; }
-  .topPrice input { height: 40px; }
   .itemRow { grid-template-columns: 40px minmax(0, 1fr) 18px 44px; gap: 0 10px; min-height: 60px; padding-right: 0; }
   .itemRow > .rowMore { width: 44px; height: 44px; }
   .in, .sides > .in, .homeIn > .in, .own > .in { min-height: 44px; }

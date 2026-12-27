@@ -233,7 +233,15 @@ describe('a bucket in R2', () => {
     expect(res).toEqual({ data: { path: 'pv-1/x-Receipt.pdf' }, error: null })
     expect(log).toEqual(['insert payment-attachments/pv-1/x-Receipt.pdf'])
     expect(files.find(f => f.name === 'pv-1/x-Receipt.pdf')).toMatchObject({ bucket_id: 'payment-attachments', metadata: { size: 9, mimetype: 'application/pdf' } })
-    expect(r2.r2Copy).toHaveBeenCalledWith({ r2Bucket: 'priv', key: 'payment-request-files/u1/k/Receipt.pdf' }, { r2Bucket: 'priv', key: 'payment-attachments/pv-1/x-Receipt.pdf' })
+    expect(r2.r2Copy).toHaveBeenCalledWith({ r2Bucket: 'priv', key: 'payment-request-files/u1/k/Receipt.pdf' }, { r2Bucket: 'priv', key: 'payment-attachments/pv-1/x-Receipt.pdf' }, undefined)
+  })
+
+  // A published story's photo (2026-12-27): public, and gone from everywhere within minutes once it is taken away.
+  it('a public copy may be kept for as long as is said, and says its type again', async () => {
+    const { db } = fakeDb({ backends: { marketing: 'r2', 'product-stories': 'r2' }, files: [{ id: '1', bucket_id: 'marketing', name: 'product/a/a.jpg', metadata: { size: 9, mimetype: 'image/jpeg' } }] })
+    const bucket = withFileStorage(db).storage.from('marketing') as unknown as FileBucketApi
+    expect((await bucket.copyTo('product-stories', 'product/a/a.jpg', 'n1.jpg', { cacheControl: 'public, max-age=300' })).error).toBeNull()
+    expect(r2.r2Copy.mock.calls.at(-1)?.[2]).toEqual({ cacheControl: 'public, max-age=300', contentType: 'image/jpeg' })
   })
 
   it('a file the caller may not read, or a bucket not in R2, is not copied across', async () => {

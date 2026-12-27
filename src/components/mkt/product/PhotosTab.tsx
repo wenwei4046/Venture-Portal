@@ -45,7 +45,7 @@ export default function PhotosTab({ d, can, put, cut, onFiles, onLibrary, busy }
           ? <button key={p.id} type="button" className={s.shot} data-photo={p.id} title={p.name} aria-label={name} aria-haspopup="menu" onClick={e => choose(e, { label: name, items: items(p) })}>{inner}</button>
           : <a key={p.id} className={s.shot} title={p.name} aria-label={name} href={srcOf(p) ?? undefined} target="_blank" rel="noreferrer">{inner}</a>
       })}
-      {can && d.photos.length < MAX_PHOTOS ? <AddPhotos label="photos or videos" films busy={busy} onFiles={onFiles} onLibrary={onLibrary} /> : null}
+      {can && d.photos.length < MAX_PHOTOS ? <AddPhotos label="photos or videos" films tablets={!d.typed} busy={busy} onFiles={onFiles} onLibrary={onLibrary} /> : null}
     </div>
   )
 }

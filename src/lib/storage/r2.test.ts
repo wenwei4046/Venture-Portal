@@ -129,6 +129,16 @@ describe('R2 (lib/storage/r2.ts)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4)
   })
 
+  it('copies inside R2 with the headers the file has; given a cache time of its own, with its type said anew', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo, _init?: RequestInit) => new Response(null, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { r2Copy } = await import('./r2')
+    const [from, to] = [{ r2Bucket: 'priv', key: 'marketing/product/a/a b.jpg' }, { r2Bucket: 'pub', key: 'product-stories/n1.jpg' }]
+    expect([await r2Copy(from, to), await r2Copy(from, to, { cacheControl: 'public, max-age=300', contentType: 'image/jpeg' })]).toEqual([{ ok: true }, { ok: true }])
+    const said = fetchMock.mock.calls.map(([input, init]) => { const h = new Request(input, init).headers; return ['x-amz-copy-source', 'x-amz-metadata-directive', 'cache-control', 'content-type', 'if-none-match'].map(k => h.get(k)) })
+    expect(said).toEqual([['/priv/marketing/product/a/a%20b.jpg', null, null, null, '*'], ['/priv/marketing/product/a/a%20b.jpg', 'REPLACE', 'public, max-age=300', 'image/jpeg', '*']])
+  })
+
   it('says why R2 refused', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<Error><Code>PreconditionFailed</Code></Error>', { status: 412 })))
     const { r2Put } = await import('./r2')

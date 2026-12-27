@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { sampleProduct, sampleShop, SERIES_IDS, type Row } from '@/test/mkt-sample-products'
 import {
-  aiCard, arrange, askOf, BRANDS, brandOf, factsOf, faceOf, filled, homesOf, isOf, kindName, kindsOf, knownOf, laid, leadOf, lookOf, meantBy, priceFigure, priceOf, priceWords, productFromRow, productHref,
-  rowOf, seriesPrice, shopFromRow, shortSeries, specsOf, tileOf, titleSize, toldOf, tooLow, twoOf, wordFor, type ProductDoc, type Series,
+  aiCard, arrange, askOf, BRANDS, brandOf, factsOf, faceOf, filled, homesOf, isOf, kindName, kindsOf, knownOf, laid, leadOf, lookOf, meantBy, otherPrice, priceFigure, priceWords, productFromRow, productHref,
+  rowOf, seriesPrice, shopFromRow, shortSeries, shownNow, specsOf, tabletWords, tileOf, titleSize, toldIn, toldOf, twoOf, waits, wordFor, type ProductDoc, type Series, type Shown,
 } from './stories'
 
 // Marketing's products (note 15): the handoff's own, as the database answers them.
@@ -100,29 +100,87 @@ describe('its face', () => {
 })
 
 describe('series and prices', () => {
-  it('a price is its series’, or its own where the series only says from what', () => {
+  it('a price is what the POS asks: its series’, or this design’s own where the series only says from what', () => {
     expect([1, 2, 3].map(n => seriesPrice(series(n)))).toEqual(['RM 2,990', 'RM 3,990', 'From RM 4,990'])
-    const at = (price: number | null) => ({ price, asks: null })
-    expect([priceWords(at(null), series(3)), priceWords(at(6990), series(3)), priceWords(at(6990), series(1)), priceWords(at(null), null)]).toEqual(['From RM 4,990', 'RM 6,990', 'RM 2,990', ''])
+    const at = (asks: number | null) => ({ asks })
+    expect([priceWords(at(null), series(3)), priceWords(at(6990), series(3)), priceWords(at(6990), series(1)), priceWords(at(6990), null)]).toEqual(['From RM 4,990', 'RM 6,990', 'RM 2,990', ''])
     expect([priceFigure(at(null), series(2)), priceFigure(at(6990), series(3)), priceFigure(at(null), series(3)), priceFigure(at(1), null)]).toEqual([{ rm: 'RM', figure: '3,990' }, { rm: '', figure: 'RM 6,990' }, { rm: '', figure: 'From RM 4,990' }, null])
-    expect([tooLow(at(4000), series(3)), tooLow(at(4990), series(3)), tooLow(at(null), series(3)), tooLow(at(1), series(2)), tooLow(at(1), null)]).toEqual([true, false, false, false, false])
+    expect(aiCard(doc('2392'), { ...series(2), price: 4290 }, HOME).price).toBe('RM 4,290')
+    // One made here has none until the POS knows it.
+    expect([seriesPrice({ ...series(1), no: null, price: null }), priceWords(at(6990), { ...series(1), no: null, price: null })]).toEqual(['', ''])
   })
-  // The review, 2026-12-27: the page said RM 3,990 while the POS asked 4,290.
-  it('follows the POS until somebody types one here, while the product stands where the POS has it', () => {
-    const asks = (price: number, no: number | null = 2) => ({ series: no ? series(no).id : null, price })
-    expect(priceOf({ price: null, asks: asks(4290) }, series(2))).toBe(4290)
-    expect(priceOf({ price: null, asks: asks(4290) }, { ...series(2), price: 4500, own: true })).toBe(4500)
-    // An Atelier's own: the POS's, until one is typed; none known, only what they start from.
-    expect([priceOf({ price: null, asks: asks(5490, 3) }, series(3)), priceOf({ price: 6200, asks: asks(5490, 3) }, series(3)), priceOf({ price: null, asks: null }, series(3))]).toEqual([5490, 6200, null])
-    // Put in another series here: that one says what it costs.
-    expect([priceOf({ price: null, asks: asks(4290) }, series(1)), priceOf({ price: null, asks: asks(4290) }, series(3)), priceOf({ price: null, asks: asks(1490, null) }, null)]).toEqual([2990, null, 1490])
-    expect(aiCard(doc('2392', { asks: asks(4290) }), series(2), HOME).price).toBe('RM 4,290')
+  it('words that name another price than the POS’s are seen; its own, and any other number, are not', () => {
+    const says = (words: string, price: number | null) => otherPrice(words, { price })
+    expect([1, 2, 3].map(n => says(series(n).text, series(n).price))).toEqual([false, false, false])
+    expect([says('One clear price: RM2,990.', 3990), says('From rm 4990 on', 5490), says('RM2,990, was RM 3,990', 2990)]).toEqual([true, true, true])
+    expect([says('One clear price: RM2,990.00.', 2990), says('Made to the same 2990’s standard, an edition of 99', 3990), says('RM2,990', null)]).toEqual([false, false, false])
   })
   it('wears its series’ colours; one made here has a tile of its own, its stories the plain look', () => {
     const own = { ...series(1), no: null, shade: 5 }
     expect([lookOf('2990', series(1)), lookOf('2990', series(2)), lookOf('2990', series(3)), lookOf('2990', own), lookOf('2990', null), lookOf('carres', own)]).toEqual(['0', '2', '3', '0', '0', 'car'])
     expect([tileOf(series(1)), tileOf(series(3)), tileOf(own), tileOf(null)]).toEqual(['0', '3', 's1', 'none'])
     expect([shortSeries('2990’s Beyond'), shortSeries('2990s Atelier'), shortSeries('Sleep well'), shortSeries('  ')]).toEqual(['Beyond', 'Atelier', 'Sleep well', 'No name yet'])
+  })
+})
+
+describe('on the POS’s tablets', () => {
+  const id = (no: number) => series(no).id
+  const care = [{ id: 'care', name: 'Care', v: 'Wipe it' }]
+  const shown = (no: number | null, story = true): Shown => ({ by: 'here', series: no ? id(no) : null, story })
+  const when = (at: string) => at.slice(11, 16)
+  const words = (change: Row, all: readonly Series[] = shop.series) => tabletWords(doc('2392', change), all, when)
+  const summer: Series = { ...series(1), id: 'made-here', no: null, name: 'Summer', price: null }
+
+  it('beside Publish stands the price they will show, before it is pressed; of a spec alone, that', () => {
+    const said = (change: Row) => words({ live: false, shown: null, ...change })
+    expect([said({}), said({ series: id(3) }), said({ series: id(3), asks: 6990 }), said({ series: null })]).toEqual([
+      ['The tablets will show', 'RM 3,990'], ['The tablets will show', 'From RM 4,990'], ['The tablets will show', 'RM 6,990'], ['The tablets will show', 'no price']])
+    expect(said({ items: [], rows: care })).toEqual(['The tablets will show', 'its spec'])
+    // Nothing a customer could read: a name without its words, words without a name.
+    expect([said({ items: [item('about', { t: ' ' })], rows: [{ id: 'x', name: '', v: 'nameless' }] }), said({ items: [], rows: [] })]).toEqual([null, null])
+    // Nothing reads Carres's.
+    expect(tabletWords(doc('B1201F', { items: [item('about')] }, 'carres'), [], when)).toBeNull()
+  })
+  it('published and put in another series since: the old and the new stand there, and it waits', () => {
+    expect(words({ series: id(2), shown: shown(1) })).toEqual(['The tablets will show', 'RM 3,990, now RM 2,990'])
+    expect(words({ series: null, shown: shown(3), asks: 6990 })).toEqual(['The tablets will show', 'no price, now RM 6,990'])
+    // At one price, or with a spec alone, it is the series that changes; one made here is none the tablets know.
+    expect(words({ series: id(2), shown: shown(1) }, shop.series.map(s => ({ ...s, price: 3990 })))).toEqual(['The tablets will show', 'Beyond, now Signature'])
+    expect(words({ series: id(2), items: [], rows: care, shown: shown(1, false) })).toEqual(['The tablets will show', 'Beyond, now Signature'])
+    expect(words({ series: summer.id, items: [], rows: care, shown: shown(1, false) }, [...shop.series, summer])).toEqual(['The tablets will show', 'Non-series, now Signature'])
+    // Its story was taken off meanwhile, which goes by itself: only the series is left to change.
+    expect(words({ series: id(2), items: [], rows: care, shown: shown(1) })).toEqual(['The tablets will show', 'Beyond, now Signature'])
+    // Its first story.
+    expect(words({ rows: care, shown: shown(2, false) })).toEqual(['The tablets will show', 'RM 3,990, now its spec'])
+  })
+  it('a spec that was a draft when the POS’s story became ours waits, and is said to', () => {
+    const held = (change: Row = {}) => ({ rows: care, shown: { by: 'pos', series: id(2), story: true, held: true }, tablet: { is: 'on', at: '', quiet: false }, ...change })
+    const d = doc('2392', held())
+    expect([d.shown?.held, waits(d, shop.series), waits(rowOf(d), shop.series), words(held()), waits(doc('2392', held({ live: false })), shop.series)]).toEqual([true, true, true, ['Its spec', 'waits for Publish'], false])
+    expect(words(held({ series: id(1) }))).toEqual(['The tablets will show', 'RM 2,990, now RM 3,990'])
+  })
+  it('what waits is told by a row of the list as by the product itself', () => {
+    const at = (change: Row) => { const d = doc('2392', change); return [waits(d, shop.series), waits(rowOf(d), shop.series)] }
+    expect([at({}), at({ series: id(1) }), at({ series: id(1), live: false }), at({ series: id(1), shown: null }), at({ shown: shown(2, false) }), at({ items: [], rows: care, shown: shown(2, false) })])
+      .toEqual([[false, false], [true, true], [false, false], [false, false], [true, true], [false, false]])
+    // From none into one made here: nothing the tablets would show otherwise.
+    expect(waits({ live: true, story: true, series: summer.id, shown: { by: 'pos', series: null, story: true } }, [...shop.series, summer])).toBe(false)
+    expect(shownNow(doc('2392', { series: id(1) }))).toEqual({ by: 'here', series: id(1), story: true })
+  })
+  it('says where it stands once the POS reads from here, and never that it is on its way while the POS does not ask', () => {
+    const at = '2026-12-27T15:07:00+08:00'
+    const says = (is: string | null, quiet = false, change: Row = {}) => words({ tablet: { is, at, quiet }, ...change })
+    expect([says('on'), says('way'), says('other'), says('off'), says('leaving', false, { live: false }), says(null, false, { items: [], rows: [], live: false })]).toEqual([
+      ['On the tablets', '15:07'], ['On its way', 'to the tablets'], ['Not on the tablets', ''], ['Off in the POS', ''], ['Leaving', 'the tablets'], null])
+    expect([says('way', true), says('leaving', true, { live: false })]).toEqual([['Not on the tablets yet', 'The POS last asked 15:07'], ['Still on the tablets', 'The POS last asked 15:07']])
+    // A change that waits for Publish is said before anything else.
+    expect(says('on', false, { series: id(1) })).toEqual(['The tablets will show', 'RM 2,990, now RM 3,990'])
+    // It does not read from here yet: nothing is said of what it has.
+    expect(words({})).toBeNull()
+  })
+  it('a customer is told the series the tablets have it in, until the other one is published', () => {
+    const told = (change: Row) => toldIn(doc('2392', change), shop.series)?.no ?? null
+    expect([told({ series: id(1) }), told({ series: id(1), live: false }), told({ series: id(1), shown: shown(1) }), told({ series: null }), told({ series: id(1), shown: shown(null) })]).toEqual([2, 1, 1, 2, null])
   })
 })
 

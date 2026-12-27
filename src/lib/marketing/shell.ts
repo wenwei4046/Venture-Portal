@@ -56,8 +56,8 @@ export interface MktNotice {
   read: boolean
   /** What it says: 'plan' (put on an Assignment plan), 'approve', 'changes' … (its data's `type`). */
   type: string | null
-  /** What it opens: a project, or (2026-10-29, the claim process's PR ③) a payment request on the Claim page. */
-  refKind: 'mkt_project' | 'payment_request' | 'mkt_quote'
+  /** What it opens: a project, a payment request on the Claim page (2026-10-29), a quotation, or a product (2026-12-27). */
+  refKind: 'mkt_project' | 'payment_request' | 'mkt_quote' | 'mkt_product'
   /** A comment (2026-12-27): its conversation, which one of it, the page it stands on by its ID, what that page is called, and whose it is. */
   talk?: { thread: string; say: string; code: string; page: string; by: string | null }
 }
@@ -84,6 +84,7 @@ export interface MktSearchResult {
 }
 
 const TEAMS: readonly MktTeam[] = ['manager', 'content', 'social', 'design', 'ads', 'brand']
+const OPENS: readonly MktNotice['refKind'][] = ['payment_request', 'mkt_quote', 'mkt_product']
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const strOrNull = (v: unknown) => (typeof v === 'string' && v ? v : null)
@@ -146,7 +147,7 @@ export function mktNoticesFromRow(v: unknown): MktNotice[] {
       id: str(n.id), title: str(n.title), body: str(n.body), ref: strOrNull(n.ref), at: str(n.at), read: n.read === true,
       type: isObj(n.data) ? strOrNull(n.data.type) : null,
       talk: isObj(n.data) && n.data.type === 'comment' && str(n.data.thread) && str(n.ref) ? { thread: str(n.data.thread), say: str(n.data.say), code: str(n.ref), page: str(n.data.name), by: strOrNull(n.data.by) } : undefined,
-      refKind: n.refKind === 'payment_request' ? ('payment_request' as const) : n.refKind === 'mkt_quote' ? ('mkt_quote' as const) : ('mkt_project' as const),
+      refKind: OPENS.find(k => k === n.refKind) ?? 'mkt_project',
     }))
 }
 
@@ -192,10 +193,10 @@ export interface NoticeWords {
 const SIGN: Readonly<Record<string, [IconName, NoticeTone]>> = {
   overdue: ['late', 'late'], changes: ['back', 'redo'], pic_changes: ['back', 'redo'], review: ['stamp', 'wait'], approve: ['stamp', 'wait'],
   done: ['check', 'done'], pic_approved: ['check', 'done'], accepted: ['bill', 'done'], ads_due: ['ads', 'plain'], plan: ['cal', 'plain'], nudge: ['bell', 'plain'], comment: ['talk', 'plain'], helped: ['user', 'plain'], minutes_sign: ['sign', 'plain'],
-  chat: ['talk', 'plain'],
+  chat: ['talk', 'plain'], published: ['sofa', 'done'],
 }
-/** "Mei nudged you: …", "Kelvin Tan (PIC) approved Design", "Carres accepted QT-2612-001": the database's own words. */
-const ACTED = /^([^:"“]+?) ((?:\(PIC\) )?(?:nudged you|submitted|approved|asked for changes|accepted|gave you a sub-?task|sent .+ for your review|delivered|returned your|took back|commented on|replied on|started|handed in|filled in|gave out|marked|finished the minutes|added you to the minutes|named you in)\b.*)$/
+/** "Mei nudged you: …", "Kelvin Tan (PIC) approved Design", "Carres accepted QT-2612-001", "Mei published 2392": the database's own words. */
+const ACTED = /^([^:"“]+?) ((?:\(PIC\) )?(?:nudged you|submitted|approved|asked for changes|accepted|gave you a sub-?task|sent .+ for your review|delivered|returned your|took back|commented on|replied on|started|handed in|filled in|gave out|marked|finished the minutes|added you to the minutes|named you in|published)\b.*)$/
 
 export function noticeWords(n: Pick<MktNotice, 'title' | 'body' | 'type' | 'refKind'>): NoticeWords {
   const title = n.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')

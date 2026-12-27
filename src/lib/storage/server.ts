@@ -57,8 +57,9 @@ export interface FileBucketApi {
   download(path: string): Promise<Answer<Blob>>
   remove(paths: string[]): Promise<Answer<FileObjectRow[]>>
   copy(fromPath: string, toPath: string): Promise<Answer<{ path: string }>>
-  /** A copy into ANOTHER bucket in file storage — a request's receipt onto its payment voucher (2026-10-29). */
-  copyTo(toBucket: string, fromPath: string, toPath: string): Promise<Answer<{ path: string }>>
+  /** A copy into ANOTHER bucket in file storage — a request's receipt onto its payment voucher (2026-10-29). `cacheControl`: how long
+   * a public copy may be kept by whoever it was given to (2026-12-27: a product's photo that is taken away again). */
+  copyTo(toBucket: string, fromPath: string, toPath: string, options?: { cacheControl?: string }): Promise<Answer<{ path: string }>>
   createSignedUrl(path: string, expiresIn: number, options?: SignOptions): Promise<Answer<{ signedUrl: string }>>
   createSignedUrls(paths: string[], expiresIn: number): Promise<Answer<Array<{ path: string | null; signedUrl: string; error: string | null }>>>
   getPublicUrl(path: string): { data: { publicUrl: string } }
@@ -211,7 +212,7 @@ function r2Bucket(db: SupabaseClient, original: SupabaseStorage | null, id: stri
 
     // As copy, across two buckets: the source read under this bucket's SELECT policy, the copy's row written under the
     // other's INSERT policy (its size and type rules too) — both buckets in R2, so the object is copied inside it.
-    async copyTo(toBucket, fromPath, toPath) {
+    async copyTo(toBucket, fromPath, toPath, options) {
       const b = await which()
       if (isError(b)) return fail(b.message, b.status)
       if (b === 'supabase') return fail('Only a file in file storage is copied to another bucket.', 400)
@@ -235,7 +236,8 @@ function r2Bucket(db: SupabaseClient, original: SupabaseStorage | null, id: stri
         return fail(refusal.message, refusal.status)
       }
       const { r2Copy, r2Location } = await r2()
-      const copied = await r2Copy(r2Location(id, fromPath, b.public), r2Location(toBucket, toPath, target.public)).catch(() => ({ ok: false as const, status: 502, message: '' }))
+      const kept = options?.cacheControl ? { cacheControl: options.cacheControl, contentType: source.metadata?.mimetype ?? 'application/octet-stream' } : undefined
+      const copied = await r2Copy(r2Location(id, fromPath, b.public), r2Location(toBucket, toPath, target.public), kept).catch(() => ({ ok: false as const, status: 502, message: '' }))
       if (!copied.ok) {
         await db.from('file_objects').delete().eq('id', rowId)
         return fail('The file could not be copied. Please try again.', 502)

@@ -18,23 +18,28 @@ export function srcOf(f: Pick<Shot, 'path' | 'preview' | 'url'> | null | undefin
 export const tileSrc = (f: Shot): string | null => (isFilm(f) ? (f.preview ? fileRoute('marketing', f.preview) : null) : srcOf(f, true))
 
 const DRAWN = /^image\/(jpeg|png|gif|webp|avif|svg\+xml|bmp)$/
+/** What a tablet of the POS's shows: its stories hold no other file (`mkt_product_tablet`). */
+const PHOTOS = ['image/jpeg', 'image/png', 'image/webp']
+const FILMS = ['video/mp4', 'video/quicktime', 'video/webm']
+/** What is asked for, as a file field asks. */
+export const takes = (films: boolean, tablets: boolean) => (tablets ? [...PHOTOS, ...(films ? FILMS : [])].join(',') : films ? 'image/*,video/*' : 'image/*')
 const bucket = () => (createClient() as unknown as SupabaseClient).storage.from('marketing')
 
-/** A picture the browser cannot draw (HEIC) is no use on a page: said, and left out. */
-function drawn(f: { name: string }, mime: string, films: boolean, say: (words: string) => void) {
-  if (DRAWN.test(mime) || (films && mime.startsWith('video/'))) return true
-  say(`${f.name} is not a ${films ? 'photo or a video' : 'photo'} a browser can draw`)
+/** A picture the browser cannot draw (HEIC), or a file no tablet shows, is no use on a page: said, and left out. */
+function drawn(f: { name: string }, mime: string, films: boolean, tablets: boolean, say: (words: string) => void) {
+  if (tablets ? PHOTOS.includes(mime) || (films && FILMS.includes(mime)) : DRAWN.test(mime) || (films && mime.startsWith('video/'))) return true
+  say(tablets ? `The tablets cannot show ${f.name}: ${films ? 'JPG, PNG, WebP, MP4, MOV or WebM' : 'JPG, PNG or WebP'}` : `${f.name} is not a ${films ? 'photo or a video' : 'photo'} a browser can draw`)
   return false
 }
 /** Files of the Library's as its photos: named, never copied. */
-export const shotsOf = (files: readonly LibFile[], say: (words: string) => void, films = true): Shot[] =>
-  files.filter(f => f.path && drawn(f, f.mime, films, say)).map(f => ({ id: crypto.randomUUID(), lib: f.id, path: f.path!, ...(f.preview ? { preview: f.preview } : {}), name: f.name, mime: f.mime, size: f.size }))
+export const shotsOf = (files: readonly LibFile[], say: (words: string) => void, films = true, tablets = false): Shot[] =>
+  files.filter(f => f.path && drawn(f, f.mime, films, tablets, say)).map(f => ({ id: crypto.randomUUID(), lib: f.id, path: f.path!, ...(f.preview ? { preview: f.preview } : {}), name: f.name, mime: f.mime, size: f.size }))
 
 /** Sends them, a few at a time; what could not go is said. */
-export async function sendPhotos(files: readonly File[], say: (words: string) => void, films = true): Promise<Shot[]> {
+export async function sendPhotos(files: readonly File[], say: (words: string) => void, films = true, tablets = false): Promise<Shot[]> {
   const fit = files.filter(f => {
     if (f.size > LIB_MAX_BYTES) say(`${f.name} is over 2 GB`)
-    else return drawn(f, f.type, films, say) && f.size > 0
+    else return drawn(f, f.type, films, tablets, say) && f.size > 0
     return false
   })
   const out: (Shot | null)[] = fit.map(() => null)

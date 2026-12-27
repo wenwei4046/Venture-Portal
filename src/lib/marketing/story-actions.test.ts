@@ -4,10 +4,13 @@ import { sampleProduct, sampleSeries, SERIES_IDS } from '@/test/mkt-sample-produ
 // What is written of Marketing's products (Marketing View v2, 2026-12-27 — note 15): one gate, only what the database can read is
 // sent, and a refusal said as what it is — the product gone, somebody faster, or one part of it that is not taken.
 
-const mocks = vi.hoisted(() => ({ on: vi.fn(), rpc: vi.fn(), again: vi.fn() }))
+const mocks = vi.hoisted(() => ({ on: vi.fn(), rpc: vi.fn(), again: vi.fn(), push: vi.fn(), copies: vi.fn(async () => null), later: [] as (() => Promise<unknown>)[] }))
 vi.mock('@/lib/auth', () => ({ requireActionOn: mocks.on }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ rpc: mocks.rpc }) }))
 vi.mock('next/cache', () => ({ revalidatePath: mocks.again }))
+vi.mock('next/server', () => ({ after: (f: () => Promise<unknown>) => { mocks.later.push(f) } }))
+vi.mock('@/lib/push/outbox', () => ({ pushSoon: mocks.push }))
+vi.mock('./story-copies', () => ({ syncProductPhotos: mocks.copies }))
 
 import { saveMktProduct, saveMktSeries } from './story-actions'
 
@@ -19,6 +22,7 @@ const refuse = (code: string, message: string, details: string | null = null) =>
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.later.length = 0
   mocks.rpc.mockResolvedValue({ data: DOC, error: null })
 })
 
@@ -28,6 +32,25 @@ describe('saveMktProduct', () => {
     expect(mocks.on).toHaveBeenCalledExactlyOnceWith('/marketing/product', 'marketing', 'edit')
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('mkt_product_save', { p_brand: '2990', p_key: KEY, p_rev: 4, p_patch: { telling: 't1', items: [], pub: true, pos: 'seen-1' } })
     expect(mocks.again).not.toHaveBeenCalled()
+  })
+  it('published in the series that was read, none as well, and the managers’ phones are told; back to a draft tells nobody', async () => {
+    const sent = async (live: unknown) => { mocks.rpc.mockClear(); mocks.push.mockClear(); await save({ live } as never); return [mocks.rpc.mock.calls[0][1].p_patch, mocks.push.mock.calls.length] }
+    expect([await sent(SERIES_IDS.beyond), await sent(''), await sent(false)]).toEqual([[{ pub: true, out: SERIES_IDS.beyond }, 1], [{ pub: true, out: '' }, 1], [{ pub: false }, 0]])
+    // Anything else is no word of ours.
+    expect(await sent('drop table')).toEqual([{}, 0])
+  })
+  it('a price goes nowhere: it is the POS’s to say', async () => {
+    await save({ price: '1', items: [] } as never)
+    expect(mocks.rpc.mock.calls[0][1].p_patch).toEqual({ items: [] })
+  })
+  it('its public photos are seen to once the answer has gone back, where they are not those it shows', async () => {
+    await save({ items: [] })
+    expect(mocks.later).toEqual([])
+    mocks.rpc.mockResolvedValue({ data: { ...DOC, copy: true }, error: null })
+    expect(await save({ items: [] })).toMatchObject({ ok: true })
+    expect([mocks.later.length, mocks.copies.mock.calls.length]).toEqual([1, 0])
+    await mocks.later[0]()
+    expect(mocks.copies).toHaveBeenCalledExactlyOnceWith(expect.anything(), KEY)
   })
   // The review, 2026-12-27: a series deleted elsewhere was picked on an older page, and nothing typed afterwards was saved.
   it('a part that is not there any more is one part not taken; the product gone is all of it', async () => {
@@ -49,14 +72,14 @@ describe('saveMktProduct', () => {
 })
 
 describe('saveMktSeries', () => {
-  it('sends its words and its price; the series gone is no part of it', async () => {
+  it('sends its words, never a price; the series gone is no part of it', async () => {
     const [row] = sampleSeries()
     mocks.rpc.mockResolvedValue({ data: row, error: null })
-    expect(await saveMktSeries('2990', SERIES_IDS.signature, 2, { tone: 'Calm', price: '' })).toMatchObject({ ok: true, series: { no: 1 } })
-    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('mkt_product_series_save', { p_brand: '2990', p_id: SERIES_IDS.signature, p_rev: 2, p_patch: { tone: 'Calm', price: '' } })
+    expect(await saveMktSeries('2990', SERIES_IDS.signature, 2, { tone: 'Calm', price: '1' } as never)).toMatchObject({ ok: true, series: { no: 1 } })
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('mkt_product_series_save', { p_brand: '2990', p_id: SERIES_IDS.signature, p_rev: 2, p_patch: { tone: 'Calm' } })
     refuse('P0002', 'That series is not there any more.')
     expect(await saveMktSeries('2990', SERIES_IDS.signature, 2, { tone: 'x' })).toEqual({ ok: false, reason: 'That series is not there any more.' })
-    refuse('22023', 'A price in RM, up to 999,999.')
-    expect(await saveMktSeries('2990', SERIES_IDS.signature, 2, { price: '0' })).toMatchObject({ bad: true })
+    refuse('22023', 'A name of up to 80 letters.')
+    expect(await saveMktSeries('2990', SERIES_IDS.signature, 2, { name: 'x' })).toMatchObject({ bad: true })
   })
 })

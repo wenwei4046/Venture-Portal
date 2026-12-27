@@ -3,13 +3,12 @@
 // meanwhile: a field left alone is theirs, one changed here is ours, and a story goes item by item, field by field. Words are
 // kept as they are typed, spaces and all. Pure.
 
-import { arrange, faceOf, shortSeries, toldOf, type Home, type ProductDoc, type Section, type Series, type Shot, type SpecRow, type StoryItem } from './stories'
+import { arrange, faceOf, shortSeries, storyOf, toldOf, type Home, type ProductDoc, type Section, type Series, type Shot, type Shown, type SpecRow, type StoryItem } from './stories'
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
 /** Something both changed: what the other put there, and the way to take that instead of one's own. */
 export interface Clash<F> { field: string; words: string; take: (now: F) => Partial<F> }
-const figure = (n: number | null) => (n === null ? '–' : `RM ${n.toLocaleString('en-MY')}`)
 const cut = (s: string) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > 60 ? `${t.slice(0, 59).trimEnd()}…` : t || '–' }
 
 /** Two people's changes of one list, line by line: put on, taken off or moved here stands; a line both wrote on is ours where
@@ -52,18 +51,23 @@ export const mergeMarks = (mine: readonly string[], was: readonly string[], thei
 
 // ── A product ───────────────────────────────────────────────────────────────
 
-const FIELDS = ['telling', 'name', 'kind', 'on', 'series', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'off', 'homesOn', 'price', 'live'] as const
-/** What can be changed of it, as it stands on the screen. */
-export type ProductFields = Pick<ProductDoc, (typeof FIELDS)[number]>
-export const productFields = (d: ProductDoc) => Object.fromEntries(FIELDS.map(k => [k, d[k]])) as ProductFields
+const FIELDS = ['telling', 'name', 'kind', 'on', 'series', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'off', 'homesOn', 'live'] as const
+/** What can be changed of it, as it stands on the screen. `said`: the series it was last published in and whether it had a story then, as
+ * whoever pressed read them — whosever pick that is: *Publish* answers with the POS's where nobody picked one here. */
+export type ProductFields = Pick<ProductDoc, (typeof FIELDS)[number]> & { said: Shown | null }
+const saidOf = (d: ProductDoc): Shown | null => (d.shown ? { ...d.shown, by: 'here' } : null)
+export const productFields = (d: ProductDoc) => ({ ...Object.fromEntries(FIELDS.map(k => [k, d[k]])), said: saidOf(d) }) as ProductFields
 /** The product with what stands on the screen: what every view of it is drawn from. */
-export function standing(d: ProductDoc, now: ProductFields): ProductDoc {
-  const p = { ...d, ...now }
-  return { ...p, told: toldOf(p), face: faceOf(p) }
+export function standing(d: ProductDoc, { said, ...now }: ProductFields): ProductDoc {
+  const p = { ...d, ...now, shown: said && !same(said, saidOf(d)) ? said : d.shown }
+  return { ...p, told: toldOf(p), story: storyOf(p), face: faceOf(p) }
 }
+/** What of it a tablet shows: while one of these is not kept yet, the POS has what stood there before. */
+const ON_TABLETS: readonly (keyof ProductPatch)[] = ['telling', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'homesOn', 'live']
+export const moves = (p: ProductPatch) => ON_TABLETS.some(k => p[k] !== undefined)
 
 type Sent = Pick<Shot, 'id' | 'path' | 'preview' | 'name' | 'lib'>
-/** What is sent of it (`mkt_product_save`'s patch, where `live` is `pub`): the names are the fields' own. */
+/** What is sent of it (`mkt_product_save`'s patch, where `live` is `pub`, with the series it was pressed at): the names are the fields' own. */
 export interface ProductPatch {
   /** Which story stands: '' the POS's, or one written here, by its id. */
   telling?: string
@@ -79,8 +83,8 @@ export interface ProductPatch {
   rows?: SpecRow[]
   off?: string[]
   homesOn?: boolean
-  price?: string
-  live?: boolean
+  /** Back to a draft; or published — in the series that was read, by its id, '' for none: never the one without the other. */
+  live?: boolean | string
 }
 const fileOf = (f: Shot): Sent => ({ id: f.id, ...(f.lib ? { lib: f.lib } : f.path ? { path: f.path, ...(f.preview ? { preview: f.preview } : {}), ...(f.name ? { name: f.name } : {}) } : {}) })
 
@@ -101,19 +105,23 @@ export function productPatch(was: ProductFields, now: ProductFields): ProductPat
   if (!same(now.rows, was.rows)) p.rows = now.rows
   if (!same(now.off, was.off)) p.off = now.off
   if (now.homesOn !== was.homesOn) p.homesOn = now.homesOn
-  if (now.price !== was.price) p.price = now.price === null ? '' : String(now.price)
-  if (now.live !== was.live) p.live = now.live
+  if (now.live !== was.live || (now.live && !same(now.said, was.said))) p.live = now.live && now.said ? now.said.series ?? '' : now.live
   return p
 }
+
+/** A home as it stood before, put back over what stands there since: the yes its owner gave is not somebody's to put back. Taken back meanwhile,
+ * or the home taken off, it comes with a new tick alone (mkt_product_stories.withdrawn has it so too). */
+const withoutLostYes = (back: readonly Home[], since: readonly Home[]): Home[] => back.map(h => (h.ok && !since.find(x => x.id === h.id)?.ok ? { ...h, ok: false } : h))
 
 /** What *Undo changes* puts back: its words and pictures as they were, never where it stands (its series, published or not, its
  * name). `pos`: the POS tells a story of it. Where it was the POS's until then, that one stands again; where the POS has none, what
  * was written here is taken out of it. */
 export function undone(now: ProductFields, before: ProductFields, pos: boolean): Partial<ProductFields> {
   const put = (keys: readonly (keyof ProductFields)[]) => Object.fromEntries(keys.filter(k => !same(now[k], before[k])).map(k => [k, before[k]]))
-  const facts = ['rows', 'off', 'price'] as const
+  const facts = ['rows', 'off'] as const
   if (pos && !before.telling && now.telling) return { ...put(facts), telling: '' }
-  return { ...put([...facts, 'items', 'secs', 'photos', 'hero', 'homes', 'homesOn']), ...(before.telling && before.telling !== now.telling ? { telling: before.telling } : {}) }
+  const homes = withoutLostYes(before.homes, now.homes)
+  return { ...put([...facts, 'items', 'secs', 'photos', 'hero', 'homesOn']), ...(same(homes, now.homes) ? {} : { homes }), ...(before.telling && before.telling !== now.telling ? { telling: before.telling } : {}) }
 }
 
 /** Photos taken off: named nowhere any more. */
@@ -138,9 +146,11 @@ function mergeSecs(mine: ProductFields, was: ProductFields, theirs: ProductField
 export function rebaseProduct(mine: ProductFields, was: ProductFields, theirs: ProductFields): ProductFields {
   const one = <K extends keyof ProductFields>(k: K): ProductFields[K] => (same(mine[k], was[k]) ? theirs[k] : mine[k])
   return {
-    telling: one('telling'), name: one('name'), kind: one('kind'), on: one('on'), series: one('series'), hero: one('hero'), homesOn: one('homesOn'), price: one('price'), live: one('live'),
+    telling: one('telling'), name: one('name'), kind: one('kind'), on: one('on'), series: one('series'), hero: one('hero'), homesOn: one('homesOn'), live: one('live'), said: one('said'),
     secs: mergeSecs(mine, was, theirs), off: mergeMarks(mine.off, was.off, theirs.off),
-    photos: mergeById(mine.photos, was.photos, theirs.photos), homes: mergeById(mine.homes, was.homes, theirs.homes),
+    photos: mergeById(mine.photos, was.photos, theirs.photos),
+    // Written on here while they took it off: what was written stays, the yes does not.
+    homes: mergeById(mine.homes, was.homes, theirs.homes).map(h => (h.ok && was.homes.some(x => x.id === h.id) && !theirs.homes.some(x => x.id === h.id) ? { ...h, ok: false } : h)),
     items: mergeById(mine.items, was.items, theirs.items), rows: mergeById(mine.rows, was.rows, theirs.rows),
   }
 }
@@ -150,7 +160,6 @@ export function productClashes(mine: ProductFields, was: ProductFields, theirs: 
   const out: Clash<ProductFields>[] = []
   const both = (a: unknown, b: unknown, c: unknown) => !same(a, b) && !same(c, b) && !same(a, c)
   if (both(mine.name, was.name, theirs.name)) out.push({ field: 'name', words: cut(theirs.name), take: () => ({ name: theirs.name }) })
-  if (both(mine.price, was.price, theirs.price)) out.push({ field: 'price', words: figure(theirs.price), take: () => ({ price: theirs.price }) })
   const lines = <T extends { id: string }>(l: 'items' | 'rows' | 'homes' | 'secs', keys: readonly (readonly [keyof T & string, string])[], of: (x: T) => string) => {
     const list = (d: ProductFields) => (d[l] ?? []) as unknown as T[]
     for (const x of list(theirs)) {
@@ -172,34 +181,24 @@ export function productClashes(mine: ProductFields, was: ProductFields, theirs: 
 
 // ── A series ────────────────────────────────────────────────────────────────
 
-type SeriesWords = Pick<Series, 'name' | 'text' | 'tone' | 'feat'>
-/** `price`: as it stands; taken out, it is the POS's again, where the POS has the series. */
-export type SeriesFields = SeriesWords & Pick<Series, 'price'>
-export const seriesFields = (s: Series): SeriesFields => ({ name: s.name, text: s.text, tone: s.tone, feat: s.feat, price: s.price })
-export type SeriesPatch = Partial<SeriesWords> & { price?: string }
+export type SeriesFields = Pick<Series, 'name' | 'text' | 'tone' | 'feat'>
+export const seriesFields = (s: Series): SeriesFields => ({ name: s.name, text: s.text, tone: s.tone, feat: s.feat })
+export type SeriesPatch = Partial<SeriesFields>
 export const NEW_SERIES = 'New series'
-const EMPTY: SeriesFields = { name: '', text: '', tone: '', feat: '', price: null }
-const SAYS: readonly (readonly [keyof SeriesWords, string])[] = [['name', 'name'], ['text', 'description'], ['tone', 'tone'], ['feat', 'features']]
+const EMPTY: SeriesFields = { name: '', text: '', tone: '', feat: '' }
+const SAYS: readonly (readonly [keyof SeriesFields, string])[] = [['name', 'name'], ['text', 'description'], ['tone', 'tone'], ['feat', 'features']]
 
 /** One begun in this window, that nobody wrote on yet: it is nowhere else, and gone once it is left. */
-export const newSeries = (id: string, shade: number): Series => ({ id, no: null, ...EMPTY, name: NEW_SERIES, own: false, from: false, shade, rev: 0, by: '', at: '' })
+export const newSeries = (id: string, shade: number): Series => ({ id, no: null, ...EMPTY, name: NEW_SERIES, price: null, from: false, shade, rev: 0, by: '', at: '' })
 export const untouched = (s: Pick<Series, 'rev'>, now: SeriesFields) => s.rev === 0 && same(now, { ...EMPTY, name: NEW_SERIES })
 /** Only what changed; of a new one, all there is of it. Without a name it has nothing to be kept under. */
 export function seriesPatch(s: Series, now: SeriesFields): SeriesPatch {
   if (untouched(s, now)) return {}
   const was = s.rev === 0 ? EMPTY : seriesFields(s)
-  return {
-    ...Object.fromEntries(SAYS.map(([k]) => k).filter(k => now[k] !== was[k] && (k !== 'name' || now.name.trim())).map(k => [k, now[k]])),
-    ...(now.price === was.price ? {} : { price: now.price === null ? '' : String(now.price) }),
-  }
+  return Object.fromEntries(SAYS.map(([k]) => k).filter(k => now[k] !== was[k] && (k !== 'name' || now.name.trim())).map(k => [k, now[k]]))
 }
-const PARTS: readonly (keyof SeriesFields)[] = [...SAYS.map(([k]) => k), 'price']
 export const rebaseSeries = (mine: SeriesFields, was: SeriesFields, theirs: SeriesFields) =>
-  Object.fromEntries(PARTS.map(k => [k, mine[k] === was[k] ? theirs[k] : mine[k]])) as unknown as SeriesFields
-export function seriesClashes(mine: SeriesFields, was: SeriesFields, theirs: SeriesFields): Clash<SeriesFields>[] {
-  const both = (k: keyof SeriesFields) => mine[k] !== was[k] && theirs[k] !== was[k] && mine[k] !== theirs[k]
-  return [
-    ...SAYS.filter(([k]) => both(k)).map(([k, field]) => ({ field, words: cut(k === 'name' ? shortSeries(theirs[k]) : theirs[k]), take: () => ({ [k]: theirs[k] }) })),
-    ...(both('price') ? [{ field: 'price', words: figure(theirs.price), take: () => ({ price: theirs.price }) }] : []),
-  ]
-}
+  Object.fromEntries(SAYS.map(([k]) => [k, mine[k] === was[k] ? theirs[k] : mine[k]])) as unknown as SeriesFields
+export const seriesClashes = (mine: SeriesFields, was: SeriesFields, theirs: SeriesFields): Clash<SeriesFields>[] =>
+  SAYS.filter(([k]) => mine[k] !== was[k] && theirs[k] !== was[k] && mine[k] !== theirs[k])
+    .map(([k, field]) => ({ field, words: cut(k === 'name' ? shortSeries(theirs[k]) : theirs[k]), take: () => ({ [k]: theirs[k] }) }))

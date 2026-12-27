@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import {
-  findsProduct, IS, isOf, kindName, kindsOf, NO_SERIES, seriesPrice, shortSeries, tileOf,
+  findsProduct, IS, isOf, kindName, kindsOf, NO_SERIES, seriesPrice, shortSeries, tileOf, waits,
   type Brand, type Is, type ProductRow, type Series, type Shop as ShopData,
 } from '@/lib/marketing/stories'
 import { useDrop, useMenu, type DropItem } from '../frame/Drop'
@@ -80,6 +80,8 @@ export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onP
     { label: feed ? 'Off in the POS' : 'Off sale', title: feed ? 'Off in POS' : 'Off sale', rows: shown.filter(r => !r.on) },
   ].filter(g => g.rows.length)
   const seriesOf = (r: ProductRow) => series.find(x => x.id === r.series) ?? null
+  /** Another series, or a first story, that the tablets do not show yet. */
+  const flag = (r: ProductRow) => (waits(r, series) ? 'Waits for Publish' : '')
 
   const clicks = useMenu(el => {
     const box = el.closest<HTMLElement>('[data-key]')
@@ -155,6 +157,7 @@ export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onP
               {g.rows.map(r => (
                 <article key={r.key} className={s.card} data-dragged={dragged === r.key || undefined} {...opens(r)} {...carry(r)}>
                   <Pic shot={r.face} />
+                  {flag(r) ? <span className={s.flag}>{flag(r)}</span> : null}
                   <div className={s.cardTop}>{nameOf(r)}<Mark is={isOf(r)} /></div>
                   <div className={s.cardFoot}>
                     {many ? <SeriesPick series={seriesOf(r)} onPick={pick(r)} /> : null}
@@ -186,7 +189,7 @@ export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onP
                       <td>{kindName(r.kind)}</td>
                       <td><SeriesPick series={seriesOf(r)} onPick={pick(r)} /></td>
                       <td className={s.skus}>{r.typed ? '–' : r.skus}</td>
-                      <td><Mark is={isOf(r)} words={IS[isOf(r)].name} /></td>
+                      <td><Mark is={isOf(r)} words={flag(r) || IS[isOf(r)].name} /></td>
                     </tr>
                   ))}
                 </tbody>

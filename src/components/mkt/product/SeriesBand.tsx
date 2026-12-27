@@ -1,22 +1,22 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { seriesPrice, shortSeries, tileOf, type Brand, type Series } from '@/lib/marketing/stories'
+import { otherPrice, seriesPrice, shortSeries, tileOf, type Brand, type Series } from '@/lib/marketing/stories'
 import type { SeriesFields } from '@/lib/marketing/story-edit'
 import type { Tell } from '../campaign/useTell'
 import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { SERIES_BOOK } from './books'
-import PriceField from './PriceField'
 import s from './shop.module.css'
 import { useKept } from './useKept'
 
 // A series opened, in its own colours (note 15): what it is, how it should feel and sound, what sets it apart — the words an AI
-// says it in —, what its products cost — the POS's price until one is typed here —, and many products put in it at once. Kept as
-// it is typed. One made here may be deleted; the POS's three stay.
+// says it in, and a customer reads on the tablets —, what its products cost, as the POS asks it, and many products put in it at once.
+// Kept as it is typed. Words that name another price than the POS's: said under them. One made here may be deleted; the POS's
+// three stay.
 
-const FIELDS: readonly { k: Exclude<keyof SeriesFields, 'price'>; name: string; hint: string; max: number }[] = [
+const FIELDS: readonly { k: Exclude<keyof SeriesFields, 'name'>; name: string; hint: string; max: number }[] = [
   { k: 'text', name: 'Description', hint: 'What this series is', max: 5000 }, { k: 'tone', name: 'Tone', hint: 'How it should feel and sound', max: 2000 }, { k: 'feat', name: 'Features', hint: 'What sets it apart', max: 2000 },
 ]
 
@@ -43,11 +43,15 @@ export default function SeriesBand({ brand, series, can, begin, onSaved, onAdd, 
     if (from.current === 'name') el.select()
   }, [])
   const save = () => { if (!now.name.trim()) return say('Give this series a name'); void flush() }
+  const other = brand.priced ? FIELDS.find(x => otherPrice(now[x.k], doc))?.k : undefined
   const field = ({ k, name, hint, max }: (typeof FIELDS)[number]) => (
-    <label key={k}>
-      <span>{name}</span>
-      <textarea data-field={k} maxLength={max} readOnly={!can} placeholder={can ? hint : '–'} value={now[k]} onChange={e => put(() => ({ [k]: e.target.value }), true)} />
-    </label>
+    <div key={k}>
+      <label>
+        <span>{name}</span>
+        <textarea data-field={k} maxLength={max} readOnly={!can} placeholder={can ? hint : '–'} value={now[k]} onChange={e => put(() => ({ [k]: e.target.value }), true)} />
+      </label>
+      {k === other ? <p className={s.bandOther} role="status">In the POS: {seriesPrice(doc)}</p> : null}
+    </div>
   )
   return (
     <section ref={box} className={s.band} data-pv={tileOf(doc)} aria-label={shortSeries(now.name)}>
@@ -56,11 +60,7 @@ export default function SeriesBand({ brand, series, can, begin, onSaved, onAdd, 
           className={s.bandName} data-field="name" aria-label="Name" placeholder="Name" maxLength={80} readOnly={!can} value={now.name}
           onChange={e => put(() => ({ name: e.target.value }), true)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save() } }}
         />
-        {!brand.priced ? null : (
-          <span className={s.bandPrice}>
-            {can ? <>{doc.from ? 'From ' : null}<PriceField price={now.price} hint="Price" onPrice={price => put(() => ({ price }), true)} /></> : seriesPrice(doc)}
-          </span>
-        )}
+        {brand.priced ? <span className={s.bandPrice}>{seriesPrice(doc)}</span> : null}
         {can ? (
           <>
             <button type="button" className={`${f.btn} ${s.bandBtn}`} onClick={onAdd}><Icon name="plus" />Products</button>

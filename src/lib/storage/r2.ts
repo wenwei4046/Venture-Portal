@@ -182,12 +182,16 @@ export async function r2DeleteMany(locs: readonly R2Location[]): Promise<R2Locat
   return left
 }
 
-/** Copies an object to a new key in R2 itself — nothing passes through the server. */
-export async function r2Copy(from: R2Location, to: R2Location): Promise<R2Answer> {
+/** Copies an object to a new key in R2 itself — nothing passes through the server. `as`: with a cache time of its own; its headers are
+ * said anew then, its type among them, or the copy would have none. */
+export async function r2Copy(from: R2Location, to: R2Location, as?: { cacheControl: string; contentType: string }): Promise<R2Answer> {
   const s = settings()
   const res = await aws(s).fetch(objectUrl(s, to), {
     method: 'PUT',
-    headers: { 'x-amz-copy-source': `/${from.r2Bucket}/${encodeKey(from.key)}`, 'if-none-match': '*' },
+    headers: {
+      'x-amz-copy-source': `/${from.r2Bucket}/${encodeKey(from.key)}`, 'if-none-match': '*',
+      ...(as ? { 'x-amz-metadata-directive': 'REPLACE', 'cache-control': as.cacheControl, 'content-type': as.contentType } : {}),
+    },
   })
   return answer(res)
 }

@@ -248,7 +248,8 @@ if (NOW) {
   // What those since ask of the rest of the portal.
   await db.exec(`
     CREATE FUNCTION public.payment_requests_waiting_count() RETURNS bigint LANGUAGE sql STABLE AS $$ SELECT 0::bigint $$;
-    ALTER TABLE public.invoices ADD COLUMN settlement_voucher_id uuid REFERENCES public.payment_vouchers(id);`)
+    ALTER TABLE public.invoices ADD COLUMN settlement_voucher_id uuid REFERENCES public.payment_vouchers(id);
+    CREATE TABLE public.pos_feed_state (feed text PRIMARY KEY, key_sha256 text NOT NULL, snapshot_at timestamptz, applied_at timestamptz);`)
   for (const name of CHAIN.filter(n => n > '20261026023000_marketing_bill_import.sql')) {
     try {
       await db.exec(marketingOf(name, await sql(name)))

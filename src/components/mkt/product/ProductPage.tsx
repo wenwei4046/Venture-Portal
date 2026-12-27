@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
-  brandOf, kindName, meantBy, priceWords, productHref, rowOf, shortSeries, wordFor,
+  brandOf, kindName, meantBy, priceWords, productHref, rowOf, shortSeries, waits, wordFor,
   type Brand, type BrandId, type ProductDoc, type ProductRow, type Series, type Shop as ShopData,
 } from '@/lib/marketing/stories'
 import { NEW_SERIES, newSeries, type ProductPatch } from '@/lib/marketing/story-edit'
@@ -153,7 +153,9 @@ export default function ProductPage({ shops, first, can }: {
     const r = await send(b, moved.map(x => ({ key: x.key, series: to })))
     if (!r.ok) return refused(r.reason)
     const into = begun ?? list.series.find(x => x.id === to)
-    say(`${moved.length === 1 ? `${moved[0].name} is` : `${moved.length} products are`} ${into ? `now in ${shortSeries(into.name)}` : 'in no series now'}`, () => {
+    // Published, they stand on the tablets as they stood: that goes with the next Publish.
+    const wait = r.rows.some(x => waits(x, list.series))
+    say(`${moved.length === 1 ? `${moved[0].name} is` : `${moved.length} products are`} ${into ? `now in ${shortSeries(into.name)}` : 'in no series now'}${wait ? '. Publish to change the tablets' : ''}`, () => {
       setRows(b, moved)
       void send(b, moved.map(x => ({ key: x.key, series: x.series }))).then(x => { if (!x.ok) say(x.reason) })
     })
@@ -289,7 +291,7 @@ export default function ProductPage({ shops, first, can }: {
 
 /** A product, as soon as it is read: what this window knows of it at once, and read again meanwhile — somebody may have
  * written on it. */
-function Opened({ brand, row, first, onLost, ...rest }: { brand: Brand; row: ProductRow; first: ProductDoc | null; onLost: () => void } & Omit<Parameters<typeof OneProduct>[0], 'brand' | 'doc'>) {
+function Opened({ brand, row, first, onLost, ...rest }: { brand: Brand; row: ProductRow; first: ProductDoc | null; onLost: () => void } & Omit<Parameters<typeof OneProduct>[0], 'brand' | 'doc' | 'onAgain'>) {
   const sent = first?.key === row.key ? first : null
   const [doc, setDoc] = useState<ProductDoc | null>(() => { const mine = knownDoc(brand.id, row.key); return mine && sent && mine.rev < sent.rev ? sent : mine ?? sent })
   const lost = useRef({ had: !!doc, tell: onLost })
@@ -303,7 +305,10 @@ function Opened({ brand, row, first, onLost, ...rest }: { brand: Brand; row: Pro
     })
     return () => { here = false }
   }, [brand.id, row.key])
-  if (doc) return <OneProduct brand={brand} doc={doc} {...rest} />
+  const there = useRef(true)
+  useEffect(() => { there.current = true; return () => { there.current = false } }, [])
+  const again = useCallback(() => { void readDoc(brand.id, row.key).then(d => { if (d && there.current) setDoc(d) }) }, [brand.id, row.key])
+  if (doc) return <OneProduct brand={brand} doc={doc} onAgain={again} {...rest} />
   const series = rest.series.find(x => x.id === row.series) ?? null
   return (
     <div className={p.two} aria-busy="true">

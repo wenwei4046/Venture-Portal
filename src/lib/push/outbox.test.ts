@@ -119,6 +119,9 @@ describe('a notice', () => {
     expect(noticesFromRow({ unread: 1, items: [{ id: 'n', kind: 'claims', title: 'A claim to approve — CHIN YEE RU', body: '', refKind: 'payment_request', refId: 'p1', at: 'x', read: false }] }).items)
       .toHaveLength(1)
     expect(noticeUrl({ refKind: 'share_request', refId: 's1' }, 'hr')).toBe('/member?share=s1')
+    // A product published (2026-12-27): its own page, whichever company's; anything else, the list.
+    const model = '0f0e0d0c-0000-4000-8000-000000000001'
+    expect(['2990:' + model, 'CAR:' + model, '2990:x&y'].map(refId => noticeUrl({ refKind: 'mkt_product', refId }, 'hr'))).toEqual([`/marketing/product?brand=2990&model=${model}`, `/marketing/product?brand=carres&model=${model}`, '/marketing/product'])
     // A Not my order request HR answered (2026-11-14): the Revenue app's, its request open, from either app — and the bells
     // read the notice.
     expect(noticeUrl({ refKind: 'not_mine_request', refId: 'n 1' }, 'revenue')).toBe('/member?notmine=n%201')
