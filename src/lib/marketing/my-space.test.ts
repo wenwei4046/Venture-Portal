@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { boardFromRow } from './board'
-import { cardHref, cardMeta, plateColumns, weekRows } from './my-space'
+import { cardMeta, plateColumns, weekRows } from './my-space'
 
 // My Space's three columns, from the board as mkt_board() answers it. Mei owns stages, Rachel approves, Aina and
 // Hafiz take subtasks — the handoff's own people (`My Space.dc.html`).
@@ -111,8 +111,8 @@ describe('My Space columns', () => {
       'Shot reference board | Ready | review',
     ])
     expect(cols[1].cards[0].assignee).toBe('Aina')
-    // A small task of its own: its card opens its own page.
-    expect(cardHref(cols[1].cards[0])).toBe('/marketing/projects/MKT-CAR-2610-001-S1')
+    // A small task of its own, by its own ID.
+    expect(cols[1].cards[0].trackId).toBe('MKT-CAR-2610-001-S1')
     // …and on Aina's side: hers to do, and the one she delivered, waiting for Mei.
     const hers = cols_(board('2026-10-22', AINA, p))
     expect(titles(hers, 'turn')).toEqual(['Storyboard sketch | In progress | open'])

@@ -7911,30 +7911,16 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   /* The Library's six categories (`Library.dc.html`). */
   --mk-cat-brand: oklch(0.55 0.12 300); --mk-cat-product: oklch(0.50 0.08 175); --mk-cat-photo: oklch(0.58 0.12 50);
   --mk-cat-video: oklch(0.48 0.04 240); --mk-cat-content: oklch(0.62 0.10 80); --mk-cat-minutes: oklch(0.55 0.01 60);
-  /* A card just put on somebody's plate; My Space's first cover. */
+  /* A card just put on somebody's plate. */
   --mk-new-bg: 255 251 244; --mk-new-line: 214 180 140;
-  --mk-cover: linear-gradient(135deg, oklch(0.86 0.07 60), oklch(0.84 0.07 20) 50%, oklch(0.82 0.06 330));
-  /* My Space's own look (⑦-1, `My Space Bento.dc.html`): the board's five backgrounds, the five accents (lettering on
-     an accent: dark on orange, white on the rest), the four covers and the Notes tile. */
-  --mk-sp-linen: 246 244 240; --mk-sp-mint: 238 246 241; --mk-sp-lilac: 243 240 248; --mk-sp-sand: 244 233 218; --mk-sp-white: 255 255 255;
-  --mk-sp-orange: #EC9B55; --mk-sp-walnut: rgb(90 62 43); --mk-sp-blue: oklch(0.52 0.12 235); --mk-sp-green: oklch(0.52 0.13 150);
-  --mk-sp-pink: oklch(0.55 0.15 350);
+  /* My Space on the phone app (⑦-1): its four covers, a tint, its accent; the lobby. */
+  --mk-sp-lilac: 243 240 248; --mk-sp-orange: #EC9B55;
   --mk-sp-cover-0: linear-gradient(135deg, oklch(0.86 0.07 60), oklch(0.84 0.07 20) 50%, oklch(0.82 0.06 330));
   --mk-sp-cover-1: linear-gradient(135deg, oklch(0.87 0.06 200), oklch(0.84 0.07 160));
   --mk-sp-cover-2: linear-gradient(135deg, oklch(0.38 0.06 280), oklch(0.52 0.09 320));
   --mk-sp-cover-3: linear-gradient(135deg, oklch(0.92 0.06 95), oklch(0.85 0.08 55));
-  --mk-sp-notes: 255 249 222;
-  /* ⑦-2 — the room's walls, its floors (two tones each), the window's frame and skies, the line under the wall. */
-  --mk-room-peach: #f3dcc8; --mk-room-sage: #dfe6d3; --mk-room-sky: #d9e6f0; --mk-room-blush: #f1d9df; --mk-room-cream: #efe6d8;
-  --mk-room-night: #2f2b3d;
-  --mk-floor-oak: #e9cfa8; --mk-floor-oak-2: #dcbd92; --mk-floor-walnut: #b98a62; --mk-floor-walnut-2: #a57650;
-  --mk-floor-tile: #f2efe9; --mk-floor-tile-2: #e0d9cd; --mk-floor-grass: #cfe3b5; --mk-floor-grass-2: #b9d49c;
-  --mk-floor-carpet: #d9cfe6; --mk-floor-carpet-2: #c8bcda;
-  --mk-room-frame: #ffffff; --mk-room-frame-night: #4b4560; --mk-room-base: rgb(255 255 255 / .5); --mk-room-base-night: #1f1c2b;
   --mk-lobby-wall: #efe6d8; --mk-lobby-floor: #e9dfcf; --mk-lobby-floor-2: #e1d4c0;
   --mk-on-ink: 246 238 230;
-  --mk-sky-day: linear-gradient(#fbe3b0, #cfe4f2); --mk-sky-evening: linear-gradient(#f5a97f, #6f6aa8);
-  --mk-sky-night: linear-gradient(#2c3a66, #56679c);
 
   --mk-today-ink: 246 238 230;
   --mk-shadow-sm: 0 1px 2px rgb(51 36 27 / .04);
@@ -8011,6 +7997,25 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mv-shadow-glass: inset 0 0 0 1px rgb(var(--mv-white) / .55), 0 0 0 .5px rgb(var(--mv-black) / .1), 0 10px 30px -10px rgb(var(--mv-black) / .16);
   --mv-shadow-thumb: 0 1px 3px rgb(var(--mv-black) / .14);
   --mv-sample: radial-gradient(120% 90% at 50% 0, oklch(.96 .035 85), oklch(.9 .05 70));
+  /* Working Buddy's page (27 Dec 2026, note 04): the stage's floor and its words, the switch, one that is chosen, a heart. */
+  --mv-stage-floor: linear-gradient(oklch(.86 .055 68), oklch(.9 .045 72)); --mv-stage-word: 62 46 28; --mv-switch: oklch(.62 .16 150); --mv-chosen: oklch(.95 .035 75);
+  --mv-heart: #ff6f91;
+  --mv-heart-shape: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5%22 stroke=%22%23000%22 stroke-width=%221.75%22 stroke-linejoin=%22round%22 /%3E%3C/svg%3E");
+  --mv-tick: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%223.4%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M20 6 9 17l-5-5%22 /%3E%3C/svg%3E");
+  --mv-hm-p1: #f0553b; --mv-hm-p2: #f7c948; --mv-hm-p3: #4fc3a1; --mv-hm-p4: #5aa9f0; --mv-hm-p5: #ff8fa3; --mv-hm-p6: #b9a4f0;
+  /* The buddies' Home (note 03): walls, floors, the park, the window, the evening, and what one draws with. */
+  --mv-hm-cream: #f6e9d6; --mv-hm-blush: #f5d9cc; --mv-hm-sage: #d3dfc8; --mv-hm-sky: #cfe0ea; --mv-hm-lilac: #e0d6ea; --mv-hm-sun: #f8e0a8; --mv-hm-air: #cde6f0;
+  --mv-hm-oak: #e9c9a0; --mv-hm-walnut: #b3835a; --mv-hm-tile: #f5eee3; --mv-hm-grout: #e6d9c6; --mv-hm-wool: #ead9c6; --mv-hm-lawn: #a7cf86; --mv-hm-lawn-near: #94c274;
+  --mv-hm-shade: 78 44 16; --mv-hm-light: 255 246 226; --mv-hm-ray: #fff5d6; --mv-hm-tag: 62 44 28; --mv-hm-tree: #5a9a54;
+  --mv-hm-park-1: #a9d7ec; --mv-hm-park-2: #dff0f0; --mv-hm-park-3: #f6efd9; --mv-hm-sunball: 255 242 196; --mv-hm-hill-1: #a4cd8a; --mv-hm-hill-2: #b4d69a; --mv-hm-hill-3: #c8e0b2;
+  --mv-hm-day-1: #96cbea; --mv-hm-day-2: #d6ecf4; --mv-hm-day-3: #fbe6c2; --mv-hm-night-1: #1b2547; --mv-hm-night-2: #465384; --mv-hm-moon: #fff3c9; --mv-hm-board: #fffdf9; --mv-hm-board-2: #f4ece1;
+  --mv-hm-town: linear-gradient(#b9c9d2, #cfd8d6) 6% 100% / 14% 62% no-repeat, linear-gradient(#a9bdc9, #c2d0d2) 24% 100% / 12% 92% no-repeat, linear-gradient(#bccbd2, #d2dad6) 45% 100% / 17% 48% no-repeat,
+    linear-gradient(#a6bac6, #c0ced1) 66% 100% / 11% 100% no-repeat, linear-gradient(#b9c9d2, #cfd8d6) 88% 100% / 18% 70% no-repeat;
+  --mv-hm-lamp: 255 226 170; --mv-hm-glow: 214 160 130; --mv-hm-dusk: 94 78 128; --mv-hm-dark: 66 56 104; --mv-hm-hand: #4a3428; --mv-hm-wet: #6fbfe6; --mv-hm-liked: #ff5f86;
+  --mv-hm-n1: #e2714e; --mv-hm-n2: #3f9a9b; --mv-hm-n3: #9a7bb0; --mv-hm-n4: #d99a2b;
+  --mv-hm-i1: #3b312b; --mv-hm-i2: #e2714e; --mv-hm-i3: #f2b53c; --mv-hm-i4: #5e9e62; --mv-hm-i5: #3f9a9b; --mv-hm-i6: #4c78b8; --mv-hm-i7: #f08ba4; --mv-hm-i8: #ffffff;
+  --mv-hm-wheel: conic-gradient(#ee7f5c, #f0bd4d, #7fb56b, #4f9fb5, #9a7bb0, #ee7f5c); --mv-hm-lab: radial-gradient(80% 80% at 40% 20%, #fdf6ea, #ecdcc5);
+  --mv-hm-rain: radial-gradient(60% 40% at 30% 12%, rgb(255 255 255 / .7), transparent), linear-gradient(#bfe2f0, #e8f3ec 72%, #a9d08c 72%, #97c479);
   --mv-h-space: oklch(.62 .15 50); --mv-h-work: oklch(.55 .17 250); --mv-h-cal: oklch(.58 .18 350); --mv-h-claim: oklch(.56 .13 155);
   --mv-h-perf: oklch(.55 .18 295); --mv-h-over: oklch(.57 .1 195); --mv-h-ads: oklch(.54 .12 235); --mv-h-goods: oklch(.56 .17 285); --mv-h-social: oklch(.58 .18 350);
   --mv-h-library: oklch(.6 .12 80); --mv-h-product: oklch(.56 .12 128); --mv-h-tracking: oklch(.55 .17 270); --mv-h-builder: oklch(.57 .18 320);

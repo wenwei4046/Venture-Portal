@@ -9,6 +9,7 @@ import {
   acceptMktStage, createMktTask, decideMktStage, deliverMktSubtask, nudgeMkt, readMktChat, reviewMktSubtask, saveMktSpace, saveMktSubtask, saveMktWork, sendMktChat, startMktStage,
   submitMktStage, takeMktSubtask,
 } from '@/lib/marketing/actions'
+import { saveMktHome } from '@/lib/marketing/home-actions'
 import type { MktAppData } from '@/lib/mkt-app/model'
 import { approveRequests, cancelRequest, openNewRequest, openRequestFile, saveRequest, sendBackRequests } from '@/lib/payment-requests/actions'
 import { readNotices } from '@/lib/push/actions'
@@ -45,6 +46,7 @@ export default function MktAppLive({ data, platform }: { data: MktAppData; platf
     nudge: nudgeMkt,
     createTask: createMktTask,
     saveSpace: saveMktSpace,
+    saveHome: saveMktHome,
     send: sendMktChat,
     read: readMktChat,
     noticesRead: readNotices,
