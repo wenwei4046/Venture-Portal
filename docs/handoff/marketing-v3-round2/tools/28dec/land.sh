@@ -11,6 +11,7 @@ g() { git -C "$wt" "$@"; }
 g fetch -q origin
 [ "$(g rev-parse HEAD)" = "$(g rev-parse origin/$branch)" ] || { echo "STOP: this is not the PR's tip"; exit 1; }
 g merge-base --is-ancestor origin/main HEAD || { echo "STOP: main is not in it"; exit 1; }
+node $S/w/suites.mjs "$wt" | grep -q "not there: none" || { echo "STOP: the list of SQL checks names files that are not there"; exit 1; }
 [ -z "$(g status --short)" ] || { echo "STOP: not clean"; g status --short | head; exit 1; }
 g diff --quiet "$tested" HEAD || { echo "STOP: not the tree CI was green on"; exit 1; }
 red=$(gh pr checks "$pr" -R $R 2>/dev/null | cut -f1,2 | grep -E "fail" ); [ -z "$red" ] || { echo "STOP: red: $red"; exit 1; }

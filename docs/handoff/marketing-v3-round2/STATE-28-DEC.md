@@ -1,4 +1,4 @@
-# Marketing View v2, round 2 — state, 28 Dec 2026, 02:35 KL: ALL THIRTEEN PARTS ARE LIVE
+# Marketing View v2, round 2 — state, 28 Dec 2026, 02:55 KL: ALL THIRTEEN PARTS ARE LIVE, CI GREEN
 
 Landed by one session, alone and inline. The user (00:46): "may skip all the ci"; (about 02:20): "1 yes, 2 , yes , 3 yes" to the three that drop columns or
 bring row policies.
@@ -22,6 +22,9 @@ bring row policies.
 | # and the paperclip | #1397 | a9ef1b236 | 20261228014500 |
 
 After it, on production: 14 "TEST Claude" tasks as they were, 2 minutes, 3 homes, 1 avatar; 0 photos in the public bucket, the POS has not asked yet.
+
+CI on main @ 160b36406: all ten jobs green. #1381, #1380 and #1397 had been red for one reason: the list of SQL checks named two that were deleted with the old
+My Space (a merge put them back); #1398 mends it and holds the list to the files (`src/lib/sql-checks-list.test.ts`).
 
 ## Left, with the user
 1. **His full-stack test** (build a template → a task → ongoing → done) in the Claude Code desktop app with localhost beside it. localhost writes to
