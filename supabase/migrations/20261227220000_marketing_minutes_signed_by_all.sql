@@ -7,14 +7,16 @@
 -- 知道是谁改的，然后几时改。"
 --
 --   mkt_minutes.signed  { by: { name, staff, at }, also: [the same, one a person, as they signed], told: [who heard that they can sign] }
---   mkt_minutes_edits   what was changed after they were done: one row a part of them a person changed at one sitting — until ten minutes
---                       pass without a change of theirs —, what stood there and what stands there since. Put back as it was, no row
+--   mkt_minutes_edits   what was changed after they were done: one row a part of them a person changed at one sitting, what stood there and
+--                       what stands there since. Put back as it was, no row. A sitting is over once ten minutes pass without a change of
+--                       theirs, an hour after it began, and as soon as anybody signs: what somebody signed can always be read there
 --
 --   mkt_minutes_finish(id, rev, _)    Done: whoever presses it signs, they are completed, and whoever else was there hears once that they
 --                                     can sign. (p_pic: the app before this one still sends it; it says nothing any more.)
 --   mkt_minutes_sign_own(id, rev)     one press of whoever was there, for themselves alone, on the minutes as they read them
 --   mkt_minutes_changed(id)           what was changed since Done, by whom and when; mkt_minutes_whole says the last one (`edited`)
---   mkt_minutes_write(…)              finished ones stay finished and signed: what is changed on them is kept in mkt_minutes_edits
+--   mkt_minutes_write(…)              finished ones stay finished and signed: what is changed on them is kept in mkt_minutes_edits, and what has
+--                                     to be filled in is not emptied any more
 --
 -- Gone, with the PIC's link of minutes (a task's own, /t/<code>, stays as it is): mkt_pic_minutes, mkt_pic_minutes_answer,
 -- mkt_pic_minutes_file, mkt_minutes_unsend, mkt_minutes_tell, mkt_minutes_pic, mkt_minutes_other_pic; mkt_minutes.link_code, sent_at,
@@ -67,7 +69,7 @@ CREATE TABLE IF NOT EXISTS public.mkt_minutes_edits (
 );
 CREATE INDEX IF NOT EXISTS mkt_minutes_edits_minutes ON public.mkt_minutes_edits (minutes_id, id);
 COMMENT ON TABLE public.mkt_minutes_edits IS 'What was changed on meeting minutes after they were done (2026-12-27): a row for each part a person changed at one sitting.';
-COMMENT ON COLUMN public.mkt_minutes_edits.sitting IS 'Theirs, until ten minutes pass without a change of theirs on these minutes.';
+COMMENT ON COLUMN public.mkt_minutes_edits.sitting IS 'Theirs, until ten minutes pass without a change of theirs on these minutes, an hour is over, or somebody signs them.';
 COMMENT ON COLUMN public.mkt_minutes_edits.part IS 'title, on, writer, people, or v:<a section''s name>, as in mkt_minutes.touched.';
 COMMENT ON COLUMN public.mkt_minutes_edits.was IS 'What stood there before, as mkt_minutes keeps it; none: nothing.';
 COMMENT ON COLUMN public.mkt_minutes_edits.name IS 'What whoever changed it was called then.';
@@ -115,22 +117,43 @@ BEGIN
 END
 $fn$;
 
+-- What has to be filled in and is not, by its name: Done waits for it, and finished minutes keep it. Who was there and the day stand on the
+-- page's top.
+CREATE OR REPLACE FUNCTION public.mkt_minutes_gaps(p_m public.mkt_minutes)
+RETURNS text[]
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_fields jsonb := (SELECT v.fields FROM public.mkt_minutes_versions v WHERE v.template_id = p_m.template_id AND v.version = p_m.template_version);
+BEGIN
+  RETURN public.mkt_minutes_missing(v_fields, p_m.vals
+    || (SELECT coalesce(jsonb_object_agg(f ->> 'name', CASE f ->> 'type' WHEN 'People' THEN p_m.people ELSE to_jsonb(p_m.held_on::text) END), '{}'::jsonb)
+          FROM jsonb_array_elements(v_fields) f WHERE public.mkt_minutes_on_top(f) AND f ->> 'type' IN ('People', 'Date')));
+END
+$fn$;
+
 -- What whoever is signed in just changed on finished minutes, kept beside what it was: more of the same sitting on the same part is one
--- change, from what stood there first; put back as it was, there was none.
+-- change, from what stood there first; put back as it was, there was none. By the clock as it is now that the minutes are held: whoever
+-- signed them meanwhile did so before.
 CREATE OR REPLACE FUNCTION public.mkt_minutes_note(p_was public.mkt_minutes, p_now public.mkt_minutes, p_parts text[])
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
 AS $fn$
 DECLARE
+  v_now     timestamptz := clock_timestamp();
+  v_signed  timestamptz := (SELECT max((s ->> 'at')::timestamptz)
+                              FROM jsonb_array_elements(coalesce(p_now.signed -> 'also', '[]'::jsonb) || coalesce(p_now.signed -> 'by', '[]'::jsonb)) s);
   v_sitting uuid;
   v_part    text;
   v_new     jsonb;
   v_last    public.mkt_minutes_edits;
 BEGIN
-  v_sitting := coalesce((SELECT e.sitting FROM public.mkt_minutes_edits e
-                          WHERE e.minutes_id = p_now.id AND e.user_id = auth.uid() AND e.last_at > now() - interval '10 minutes'
-                          ORDER BY e.last_at DESC, e.id DESC LIMIT 1), gen_random_uuid());
+  v_sitting := coalesce((SELECT e.sitting FROM public.mkt_minutes_edits e WHERE e.minutes_id = p_now.id AND e.user_id = auth.uid()
+                          GROUP BY e.sitting
+                         HAVING max(e.last_at) > greatest(v_now - interval '10 minutes', v_signed) AND min(e.began_at) > v_now - interval '1 hour'
+                          ORDER BY max(e.last_at) DESC LIMIT 1), gen_random_uuid());
   FOREACH v_part IN ARRAY p_parts LOOP
     v_new := public.mkt_minutes_part(p_now, v_part);
     SELECT * INTO v_last FROM public.mkt_minutes_edits e WHERE e.minutes_id = p_now.id AND e.part = v_part ORDER BY e.id DESC LIMIT 1;
@@ -138,11 +161,11 @@ BEGIN
       IF public.mkt_minutes_plain(v_new) IS NOT DISTINCT FROM public.mkt_minutes_plain(v_last.was) THEN
         DELETE FROM public.mkt_minutes_edits WHERE id = v_last.id;
       ELSE
-        UPDATE public.mkt_minutes_edits SET became = v_new, last_at = now() WHERE id = v_last.id;
+        UPDATE public.mkt_minutes_edits SET became = v_new, last_at = v_now WHERE id = v_last.id;
       END IF;
     ELSIF public.mkt_minutes_plain(v_new) IS DISTINCT FROM public.mkt_minutes_plain(public.mkt_minutes_part(p_was, v_part)) THEN
-      INSERT INTO public.mkt_minutes_edits (minutes_id, sitting, part, was, became, user_id, staff_id, name)
-      VALUES (p_now.id, v_sitting, v_part, public.mkt_minutes_part(p_was, v_part), v_new, auth.uid(), public.mkt_me_staff(), public.mkt_actor());
+      INSERT INTO public.mkt_minutes_edits (minutes_id, sitting, part, was, became, user_id, staff_id, name, began_at, last_at)
+      VALUES (p_now.id, v_sitting, v_part, public.mkt_minutes_part(p_was, v_part), v_new, auth.uid(), public.mkt_me_staff(), public.mkt_actor(), v_now, v_now);
     END IF;
   END LOOP;
 END
@@ -203,9 +226,7 @@ SET search_path = public
 AS $fn$
 DECLARE
   v_m       public.mkt_minutes;
-  v_v       public.mkt_minutes_versions;
   v_missing text[];
-  v_top     jsonb;
   v_l       uuid;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.create', 'marketing.edit'], 'Writing minutes is not open to your account.');
@@ -220,17 +241,14 @@ BEGIN
     IF p_rev IS DISTINCT FROM v_m.rev THEN
       RAISE EXCEPTION '% changed these minutes since you opened them.', coalesce((SELECT u.name FROM public.users u WHERE u.id = v_m.updated_by), 'Somebody') USING ERRCODE = 'PT409';
     END IF;
-    SELECT * INTO v_v FROM public.mkt_minutes_versions WHERE template_id = v_m.template_id AND version = v_m.template_version;
-    -- Who was there and the day stand on the page's top.
-    v_top := (SELECT coalesce(jsonb_object_agg(f ->> 'name', CASE f ->> 'type' WHEN 'People' THEN v_m.people ELSE to_jsonb(v_m.held_on::text) END), '{}'::jsonb)
-                FROM jsonb_array_elements(v_v.fields) f WHERE public.mkt_minutes_on_top(f) AND f ->> 'type' IN ('People', 'Date'));
-    v_missing := public.mkt_minutes_missing(v_v.fields, v_m.vals || v_top);
+    v_missing := public.mkt_minutes_gaps(v_m);
     IF cardinality(v_missing) > 0 THEN
       RAISE EXCEPTION 'Still to fill in: %.', array_to_string(v_missing, ', ') USING ERRCODE = '22023';
     END IF;
     UPDATE public.mkt_minutes
-       SET title = coalesce(nullif(btrim(title), ''), v_v.name, 'Minutes'), rev = rev + 1, updated_by = auth.uid(), updated_at = now(),
-           signed = jsonb_build_object('by', jsonb_strip_nulls(jsonb_build_object('name', public.mkt_actor(), 'staff', public.mkt_me_staff(), 'at', now()))),
+       SET title = coalesce(nullif(btrim(title), ''), (SELECT v.name FROM public.mkt_minutes_versions v WHERE v.template_id = v_m.template_id AND v.version = v_m.template_version), 'Minutes'),
+           rev = rev + 1, updated_by = auth.uid(), updated_at = now(),
+           signed = jsonb_build_object('by', jsonb_strip_nulls(jsonb_build_object('name', public.mkt_actor(), 'staff', public.mkt_me_staff(), 'at', clock_timestamp()))),
            status = 'completed', completed_at = now(), completed_by = public.mkt_actor()
      WHERE id = v_m.id;
     PERFORM public.mkt_minutes_invite(v_m.id, public.mkt_actor() || ' finished the minutes');
@@ -273,7 +291,7 @@ BEGIN
       RAISE EXCEPTION '% changed these minutes since you opened them.', coalesce((SELECT u.name FROM public.users u WHERE u.id = v_m.updated_by), 'Somebody') USING ERRCODE = 'PT409';
     END IF;
     UPDATE public.mkt_minutes
-       SET signed = signed || jsonb_build_object('also', coalesce(signed -> 'also', '[]'::jsonb) || jsonb_build_object('name', public.mkt_actor(), 'staff', v_me, 'at', now()))
+       SET signed = signed || jsonb_build_object('also', coalesce(signed -> 'also', '[]'::jsonb) || jsonb_build_object('name', public.mkt_actor(), 'staff', v_me, 'at', clock_timestamp()))
      WHERE id = v_m.id
     RETURNING * INTO v_m;
   END IF;
@@ -321,9 +339,14 @@ $q$-- Changed after they were finished: signed, and approved, again.
 $q$updated_by = auth.uid(), updated_at = now()
    WHERE id = v_m.id
   RETURNING * INTO v_m;
-  -- Done, they stay done and signed (2026-12-27): what was changed on them is written down, and whoever is said to have been there only
-  -- now hears that they can sign.
+  -- Done, they stay done and signed (2026-12-27): what has to be filled in stays filled in, what was changed on them is written down, and
+  -- whoever is said to have been there only now hears that they can sign.
   IF v_m.status <> 'draft' THEN
+    v_by := concat_ws(', ', CASE WHEN btrim(v_m.title) = '' AND btrim(v_old.title) <> '' THEN 'Title' END,
+                      (SELECT string_agg(g, ', ') FROM unnest(public.mkt_minutes_gaps(v_m)) g WHERE g <> ALL (public.mkt_minutes_gaps(v_old))));
+    IF v_by <> '' THEN
+      RAISE EXCEPTION 'The minutes are done: % cannot be left empty.', v_by USING ERRCODE = '22023';
+    END IF;
     PERFORM public.mkt_minutes_note(v_old, v_m, v_keys);
     IF v_patch ? 'people' THEN
       PERFORM public.mkt_minutes_invite(v_m.id, public.mkt_actor() || ' added you to the minutes', v_old.people);
@@ -354,8 +377,10 @@ BEGIN$q$);
 SELECT pg_temp.swap_check('public.mkt_minutes_whole(text)',
 $q$'signed', CASE WHEN v_m.intake THEN '{}'::jsonb ELSE v_m.signed END,$q$,
 $q$'signed', CASE WHEN v_m.intake THEN '{}'::jsonb ELSE v_m.signed - 'told' END,
-      -- Whoever reads them, by their People record; and who changed them last since they were done.
+      -- Whoever reads them, by their People record; whoever was there and has no login to sign with; who changed them last since they were done.
       'me', public.mkt_me_staff(),
+      'noLogin', (SELECT coalesce(jsonb_agg(x.id ORDER BY x.n), '[]'::jsonb) FROM jsonb_array_elements_text(v_m.people) WITH ORDINALITY x(id, n)
+                   WHERE NOT EXISTS (SELECT 1 FROM public.hr_staff_costs s JOIN public.users u ON u.id = s.user_id AND u.is_active WHERE s.id::text = x.id)),
       'edited', (SELECT jsonb_build_object('by', e.name, 'staff', e.staff_id, 'at', e.last_at) FROM public.mkt_minutes_edits e WHERE e.minutes_id = v_m.id ORDER BY e.last_at DESC, e.id DESC LIMIT 1),$q$);
 SELECT pg_temp.swap_check('public.mkt_minutes_whole(text)',
 $q$'rules', v.rules),
@@ -386,7 +411,8 @@ $q$'[]'::jsonb),
 $q$'[]'::jsonb),
            'decided',$q$);
 
--- What was changed since they were done, the newest 200 changes, as each part was kept; and what everybody named in them is called.
+-- What was changed since they were done, the newest 200 changes, as each part was kept; and what everybody named in them is called, and is
+-- called in full: there may be two of a name.
 CREATE OR REPLACE FUNCTION public.mkt_minutes_changed(p_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -400,9 +426,8 @@ BEGIN
     INTO v_rows
     FROM (SELECT x.* FROM public.mkt_minutes_edits x JOIN public.mkt_minutes m ON m.id = x.minutes_id AND m.deleted_at IS NULL
            WHERE x.minutes_id = p_id ORDER BY x.id DESC LIMIT 200) e;
-  RETURN jsonb_build_object('rows', v_rows,
-    'names', coalesce((SELECT jsonb_object_agg(s.id, public.mkt_staff_name(s.id)) FROM public.hr_staff_costs s
-                        WHERE s.id::text IN (SELECT j #>> '{}' FROM jsonb_path_query(v_rows, 'strict $.** ? (@.type() == "string")') j)), '{}'::jsonb));
+  RETURN (SELECT jsonb_build_object('rows', v_rows, 'names', coalesce(jsonb_object_agg(s.id, public.mkt_staff_name(s.id)), '{}'::jsonb), 'full', coalesce(jsonb_object_agg(s.id, s.employee_name), '{}'::jsonb))
+            FROM public.hr_staff_costs s WHERE s.id::text IN (SELECT j #>> '{}' FROM jsonb_path_query(v_rows, 'strict $.** ? (@.type() == "string")') j));
 END
 $fn$;
 
@@ -452,10 +477,11 @@ UPDATE public.mkt_minutes_templates SET rules = rules || '{"pic": false, "picAll
 -- ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 REVOKE ALL ON FUNCTION public.mkt_minutes_part(public.mkt_minutes, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_minutes_plain(jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.mkt_minutes_gaps(public.mkt_minutes) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_minutes_note(public.mkt_minutes, public.mkt_minutes, text[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_minutes_has_signed(jsonb, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_minutes_invite(uuid, text, jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.mkt_minutes_part(public.mkt_minutes, text), public.mkt_minutes_plain(jsonb),
+GRANT EXECUTE ON FUNCTION public.mkt_minutes_part(public.mkt_minutes, text), public.mkt_minutes_plain(jsonb), public.mkt_minutes_gaps(public.mkt_minutes),
   public.mkt_minutes_note(public.mkt_minutes, public.mkt_minutes, text[]), public.mkt_minutes_has_signed(jsonb, text), public.mkt_minutes_invite(uuid, text, jsonb) TO service_role;
 
 REVOKE ALL ON FUNCTION public.mkt_minutes_finish(uuid, integer, jsonb) FROM PUBLIC, anon;

@@ -65,7 +65,7 @@ const oldLink = await linkOf(N(2))
 const own = (await as(U.josiah, MANAGER).then(() => one(`SELECT public.mkt_task_create($1, 'quick', 'Kickoff first', 'other', '', $2::jsonb, NULL, NULL, $3::jsonb)`,
   [CAR, JSON.stringify([{ name: 'Do', who: S.mei, sla: 2, appr: [], form: [] }]), JSON.stringify({ template: kick.id, sign: false, vals: { Attendees: [S.mei, S.ali], ...FULL } })]))).id
 const ownMin = (await peek(`SELECT id, code FROM public.mkt_minutes WHERE project_id = $1`, [own]))[0]
-const KEPT = ({ signed: _s, pic: _p, picFor: _f, me: _m, edited: _e, status: _t, updatedAt: _u, template, ...rest }) => ({ ...rest, template: { ...template, rules: null } })
+const KEPT = ({ signed: _s, pic: _p, picFor: _f, me: _m, noLogin: _n, edited: _e, status: _t, updatedAt: _u, template, ...rest }) => ({ ...rest, template: { ...template, rules: null } })
 const was = {}
 for (const x of [N(1), N(2), N(3), N(4), N(5), ownMin.id]) was[x] = await read(x, U.mei, MAKER)
 const drafts = await templates()
@@ -89,7 +89,7 @@ check(await peek(`SELECT proname AS f, left(md5(prosrc), 8) AS md5 FROM pg_proc 
 check(await peek(`SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('mkt_pic_minutes', 'mkt_pic_minutes_answer', 'mkt_pic_minutes_file', 'mkt_minutes_unsend', 'mkt_minutes_tell', 'mkt_minutes_pic', 'mkt_minutes_other_pic')`), [], 'nothing of it is left to call')
 check(await peek(`SELECT column_name FROM information_schema.columns WHERE table_name = 'mkt_minutes' AND column_name IN ('link_code', 'sent_at', 'pic_name', 'pic_wa', 'pic_reply')`), [], 'nor to read')
 check((await peek(`SELECT p.oid::regprocedure::text AS f FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'mkt\\_minutes%' AND has_function_privilege('anon', p.oid, 'EXECUTE')`)), [], 'a stranger calls no function of minutes')
-const HELPERS = ['mkt_minutes_part(public.mkt_minutes, text)', 'mkt_minutes_plain(jsonb)', 'mkt_minutes_note(public.mkt_minutes, public.mkt_minutes, text[])', 'mkt_minutes_has_signed(jsonb, text)', 'mkt_minutes_invite(uuid, text, jsonb)']
+const HELPERS = ['mkt_minutes_part(public.mkt_minutes, text)', 'mkt_minutes_plain(jsonb)', 'mkt_minutes_note(public.mkt_minutes, public.mkt_minutes, text[])', 'mkt_minutes_has_signed(jsonb, text)', 'mkt_minutes_invite(uuid, text, jsonb)', 'mkt_minutes_gaps(public.mkt_minutes)']
 check(await peek(`SELECT f FROM unnest($1::text[]) f WHERE has_function_privilege('authenticated', ('public.' || f)::regprocedure, 'EXECUTE') OR has_function_privilege('anon', ('public.' || f)::regprocedure, 'EXECUTE')`, [HELPERS]), [], 'the helpers are nobody’s to call')
 await no(U.josiah, MANAGER, `SELECT * FROM public.mkt_minutes_edits`, [], /permission denied/, 'what was changed is read through its function')
 check(await peek(`SELECT t, mode, omit FROM public.audit_registered WHERE t IN ('mkt_minutes', 'mkt_minutes_edits') ORDER BY t`), [{ t: 'mkt_minutes', mode: 'all', omit: ['vals', 'touched', 'notes'] }, { t: 'mkt_minutes_edits', mode: 'none', omit: [] }], 'both on the audit trail’s list')
@@ -171,7 +171,15 @@ check((await sign(N(5), (await read(N(5))).rev, U.siti)).signed.also.map(x => x.
 const changed = (mid, user = U.siti, actions = VIEW) => as(user, actions).then(() => one(`SELECT public.mkt_minutes_changed($1)`, [mid]))
 const rowsOf = async mid => (await changed(mid)).rows.map(x => [x.by, x.part, x.was, x.now])
 /** So many minutes go by. */
-const wait = async (n, mid = N(10)) => { await asSystem(); await q(`UPDATE public.mkt_minutes_edits SET began_at = began_at - make_interval(mins => $1), last_at = last_at - make_interval(mins => $1) WHERE minutes_id = $2`, [n, mid]) }
+const wait = async (n, mid = N(10)) => {
+  await asSystem()
+  await q(`UPDATE public.mkt_minutes_edits SET began_at = began_at - make_interval(mins => $1), last_at = last_at - make_interval(mins => $1) WHERE minutes_id = $2`, [n, mid])
+  await q(`UPDATE public.mkt_minutes SET signed = signed || jsonb_strip_nulls(jsonb_build_object(
+      'by', (SELECT signed -> 'by' || jsonb_build_object('at', (signed #>> '{by,at}')::timestamptz - make_interval(mins => $1))),
+      'also', (SELECT jsonb_agg(s || jsonb_build_object('at', (s ->> 'at')::timestamptz - make_interval(mins => $1)) ORDER BY i) FROM jsonb_array_elements(signed -> 'also') WITH ORDINALITY a(s, i)))) WHERE id = $2`, [n, mid])
+}
+/** Two presses are never at one moment. */
+const tick = () => new Promise(next => setTimeout(next, 4))
 const doneAt = await peek1(`SELECT completed_at FROM public.mkt_minutes WHERE id = $1`, [N(10)])
 const s1 = (await read(N(10))).signed
 await writeNo(N(10), r, { title: 'x' }, /not open to your account/, 'who may change them is as it was', U.siti, VIEW)
@@ -216,7 +224,7 @@ check(await count(), n, 'another key, a blank line, a blank more, another order:
 r = (await write(N(10), r, { vals: { Decisions: L([['Reel on 28 Dec'], ['Poster too']], ['d1', 'd2']) }, people: [S.siti, S.ali, S.mei, S.josiah] }, U.ali, STAFF)).rev
 x = await changed(N(10))
 check(x.rows.slice(n).map(e => [e.part, e.now]), [['people', [S.siti, S.ali, S.mei, S.josiah]], ['v:Decisions', L([['Reel on 28 Dec'], ['Poster too']], ['d1', 'd2'])]], 'a list as it is kept, line by line')
-check([x.names[S.josiah], x.names[S.kai]], ['SIA', 'Kai'], 'everybody named in it by name')
+check([x.names[S.josiah], x.names[S.kai], x.full[S.josiah], x.full[S.kai]], ['SIA', 'Kai', 'SIA JOSIAH', 'KAI MING'], 'everybody named in it by name, and by their whole one: there may be two of a name')
 // Put under People after they were done: told once, and signs; taken off after signing, the signature stays.
 check((await told()).map(e => [e.who, e.title]).slice(2), [['Sia Josiah', 'Ali added you to the minutes']], 'whoever is said to have been there only now hears that they can sign')
 r = (await write(N(10), r, { people: [S.siti, S.ali, S.mei] }, U.ali, STAFF)).rev
@@ -260,7 +268,7 @@ await as(U.mei, MAKER)
 await q(`SELECT public.mkt_minutes_restore($1)`, [N(10)])
 check(await count(), n, 'put back with it')
 await no(U.siti, [], `SELECT public.mkt_minutes_changed($1)`, [N(10)], /not open to your account/, 'it is Marketing’s to read')
-check(await changed(id(1)), { rows: [], names: {} }, 'of none there is nothing')
+check(await changed(id(1)), { rows: [], names: {}, full: {} }, 'of none there is nothing')
 
 // The app before this one, for the minutes until the new one is up: its Edit, its Done, its PIC.
 let o = (await finish(N(11), (await write(N(11), null, { ...start, title: 'From the older page', pic: PIC })).rev, PIC)).rev
@@ -287,25 +295,114 @@ await q(`INSERT INTO public.mkt_minutes_edits (minutes_id, sitting, part, was, b
 x = (await changed(N(12))).rows
 check([x.length, x[0].was, x.at(-1).now], [200, 't31', 't231'], 'the newest of them, the oldest first')
 
-// ── Whatever two people do, what is written down leads from how they stood when they were done to how they stand ─────
+// ── What somebody signed stays on record: a signature ends a sitting, and so does an hour ───────────────────────────
+const RM = n => ({ vals: { Budget: `RM ${n}` } })
+const money = async mid => (await changed(mid)).rows.map(e => [e.by, e.was, e.now])
+const sittings = async mid => new Set((await changed(mid)).rows.map(e => e.sitting)).size
+/** Done at 3,000, changed to 5,000 by Mei; then `how`. */
+const at5000 = async (mid, title, how) => {
+  let at = (await finish(mid, (await write(mid, null, { ...start, title, vals: { ...FULL, ...RM('3,000').vals } })).rev)).rev
+  await tick()
+  at = (await write(mid, at, RM('5,000'))).rev
+  await tick()
+  await how(at)
+  await tick()
+  return at
+}
+const signedBefore = async mid => { const d = await read(mid); return d.signed.also.map(e => !!d.edited && Date.parse(e.at) < Date.parse(d.edited.at)) }
+let b = await at5000(N(30), 'Put back', at => sign(N(30), at))
+check(await signedBefore(N(30)), [false], 'signed as it was changed')
+b = (await write(N(30), b, RM('3,000'))).rev
+check(await money(N(30)), [['Mei', 'RM 3,000', 'RM 5,000'], ['Mei', 'RM 5,000', 'RM 3,000']], 'put back once somebody signed it: what they signed is on record, and that it is that no more')
+check(await signedBefore(N(30)), [true], '…changed since they did')
+await tick()
+b = (await write(N(30), b, RM('5,000'))).rev
+check([await money(N(30)), await signedBefore(N(30))], [[['Mei', 'RM 3,000', 'RM 5,000']], [false]], 'as they signed it again: since then nothing was')
+b = await at5000(N(31), 'On to a third', at => sign(N(31), at))
+b = (await write(N(31), b, RM('9,000'))).rev
+check([await money(N(31)), await sittings(N(31))], [[['Mei', 'RM 3,000', 'RM 5,000'], ['Mei', 'RM 5,000', 'RM 9,000']], 2], 'changed on: the one they signed stands between the two')
+b = (await write(N(31), b, RM('9,500'))).rev
+check((await money(N(31))).at(-1), ['Mei', 'RM 5,000', 'RM 9,500'], 'typing on after it is one change again')
+b = await at5000(N(32), 'Done, last', async () => { await asSystem(); await q(`UPDATE public.mkt_minutes SET signed = jsonb_set(signed, '{by,at}', to_jsonb(clock_timestamp())) WHERE id = $1`, [N(32)]) })
+await write(N(32), b, RM('3,000'))
+check(await money(N(32)), [['Mei', 'RM 3,000', 'RM 5,000'], ['Mei', 'RM 5,000', 'RM 3,000']], 'the signature of whoever was done with them ends one too')
+b = (await finish(N(33), (await write(N(33), null, { ...start, title: 'All afternoon', vals: { ...FULL, ...RM('0').vals } })).rev)).rev
+b = (await write(N(33), b, { title: 'All afternoon long' })).rev
+await wait(9, N(33))
+for (let i = 1; i <= 9; i++) { b = (await write(N(33), b, RM(i))).rev; await wait(9, N(33)) }
+check([(await money(N(33))).slice(1), await sittings(N(33))], [[['Mei', 'RM 0', 'RM 6'], ['Mei', 'RM 6', 'RM 9']], 2], 'a change every nine minutes, whatever part it is of, is one sitting; after an hour another begins')
+
+// ── Done, what has to be filled in stays filled in ──────────────────────────────────────────────────────────────────
+b = (await finish(N(40), (await write(N(40), null, { ...start, title: 'Kept full', vals: { ...FULL, ...RM('3,000').vals } })).rev)).rev
+const full40 = await read(N(40))
+const EMPTY = [['Objective', { vals: { Objective: null } }], ['Objective', { vals: { Objective: '   ' } }], ['Deliverables', { vals: { Deliverables: L([], []) } }], ['Decisions', { vals: { Decisions: L([[' ']], ['z1']) } }],
+  ['Action items', { vals: { 'Action items': null } }], ['Title', { title: ' ' }], ['Title, Objective', { title: '', on: D7, vals: { Objective: null, Budget: 'RM 9' } }]]
+for (const [says, patch] of EMPTY) await writeNo(N(40), b, patch, new RegExp(`^The minutes are done: ${says} cannot be left empty\\.$`), `${says}: ${JSON.stringify(patch).slice(0, 60)} is refused`)
+await as(U.mei, MAKER)
+check(await q(`SELECT public.mkt_minutes_write($1, $2, '{"title":""}'::jsonb)`, [N(40), b]).then(() => null, e => e.code), '22023', 'as something the page can say')
+check([await read(N(40)), await count(N(40))], [full40, 0], 'and nothing of it is written')
+b = (await write(N(40), b, { vals: { Budget: null, Objective: 'Sell 150' }, title: 'Kept full still', people: [], writer: null })).rev
+check((await read(N(40))).status, 'completed', 'what may be empty may be emptied, and what has to be filled in changed')
+await asSystem()
+await q(`UPDATE public.mkt_minutes SET vals = vals - 'Decisions' WHERE id = $1`, [N(40)])
+b = (await write(N(40), b, RM('4,000'))).rev
+check((await write(N(40), b, { vals: { Decisions: L([['Reel']], ['d1']) } })).rev, b + 1, 'one that was empty before holds nobody back')
+const making = await write(N(41), null, { ...start, title: 'Being made' })
+check((await write(N(41), making.rev, { title: '', vals: { Objective: null, Decisions: L([], []) } })).status, 'draft', 'before they are done anything may be')
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_finish($1, $2)`, [N(41), making.rev + 1], /^Still to fill in: Objective, Decisions\.$/, 'and Done asks for it')
+// A template that asks who was there, as the older ones do.
+const crew = nowT.find(t => t.id === OLD.id)
+b = (await finish(N(43), (await write(N(43), null, { template: crew.id, version: crew.version + 1, people: [S.mei, S.ali] })).rev)).rev
+await writeNo(N(43), b, { people: [] }, /^The minutes are done: Attendees cannot be left empty\.$/, 'nor who was there, where it is asked')
+check((await write(N(43), b, { people: [S.ali], vals: { Ideation: 'More' } })).rev, b + 1, '…which may be somebody else')
+await writeNo(N(43), b + 1, { title: '' }, /Title cannot be left empty/, 'what their template called them is a title too')
+
+// ── Whoever has no login cannot sign: it is said ────────────────────────────────────────────────────────────────────
+b = (await write(N(42), null, { ...start, title: 'Who can sign', people: [S.kai, S.mei, S.ali] })).rev
+check((await read(N(42))).noLogin, [S.kai], 'one who has none')
+await asSystem()
+await q('UPDATE public.users SET is_active = false WHERE id = $1', [U.ali])
+check((await read(N(42))).noLogin, [S.kai, S.ali], '…or whose was closed')
+await asSystem()
+await q('UPDATE public.users SET is_active = true WHERE id = $1', [U.ali])
+check([(await read(N(42))).noLogin, (await read(N(30))).noLogin], [[S.kai], []], 'and nobody else')
+
+// ── Whatever two people do, what is written down leads from how they stood when they were done to how they stand, by way of what
+// each of those who signed had read ─────────────────────────────────────────────────────────────────────────────────
 let seed = 7
 const roll = k => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % k }
 const plain = v => peek1(`SELECT public.mkt_minutes_plain($1::jsonb)::text`, [v === null || v === undefined ? null : JSON.stringify(v)])
 const WORDS = ['Sell', ' Sell ', 'Sell more', 'Sell  more', '', 'Hold', 'Hold it']
 const LINES = [L([['a']], ['l1']), L([['a'], ['b']], ['l1', 'l2']), L([['b']], ['l2']), L([], []), L([['a '], ['']], ['l3', 'l4'])]
+const blankIn = p => p.title?.trim() === '' || p.vals?.Objective?.trim() === '' || p.vals?.Decisions?.rows.length === 0
+let [signedOnes, refusedOnes] = [0, 0]
 for (let run = 0; run < 12; run++) {
   const mid = N(100 + run)
   let at = (await finish(mid, (await write(mid, null, { ...start, title: 'Two at once' })).rev)).rev
   const first = await read(mid)
   const seen = { [U.mei]: at, [U.ali]: at }
+  const stoodAs = {}
   for (let step = 0; step < 40; step++) {
+    if (!roll(8)) {
+      const [login, staff] = [[U.ali, S.ali], [U.siti, S.siti], [U.josiah, S.josiah]][roll(3)]
+      const now = await read(mid)
+      if (!stoodAs[staff] && now.people.includes(staff)) {
+        await tick()
+        await sign(mid, now.rev, login)
+        await tick()
+        stoodAs[staff] = now
+        signedOnes++
+      }
+    }
     const user = roll(2) ? U.mei : U.ali
     if (!roll(4)) await wait([1, 4, 9, 11, 30][roll(5)], mid)
-    const patch = [{ vals: { Objective: WORDS[roll(7)] } }, { vals: { Decisions: LINES[roll(5)] } }, { title: WORDS[roll(7)] }, { on: roll(2) ? D7 : today }, { people: [[S.mei], [S.ali, S.mei], [S.mei, S.ali], []][roll(4)] }, { writer: roll(2) ? S.mei : null }][roll(6)]
+    const patch = [{ vals: { Objective: WORDS[roll(7)] } }, { vals: { Decisions: LINES[roll(5)] } }, { title: WORDS[roll(7)] }, { on: roll(2) ? D7 : today }, { people: [[S.mei, S.siti], [S.ali, S.mei, S.josiah], [S.mei, S.ali], []][roll(4)] }, { writer: roll(2) ? S.mei : null }][roll(6)]
     try {
       at = (await write(mid, roll(5) ? at : seen[user], patch, user)).rev
       seen[user] = at
+      if (blankIn(patch)) throw new Error(`${run}: ${JSON.stringify(patch)} was taken`)
     } catch (e) {
+      if (e.code === '22023' && blankIn(patch)) { refusedOnes++; continue }
       if (e.code !== 'PT409') throw e
       seen[user] = at
     }
@@ -315,14 +412,23 @@ for (let run = 0; run < 12; run++) {
   const of = (d, part) => (part.startsWith('v:') ? d.vals[part.slice(2)] ?? null : d[part])
   for (const part of ['title', 'on', 'writer', 'people', 'v:Objective', 'v:Decisions']) {
     let stood = await plain(of(first, part))
+    const its = [{ at: '', now: stood }]
     for (const c of e.filter(c => c.part === part)) {
       const [a, b] = [await plain(c.was), await plain(c.now)]
       if (a !== stood || a === b) throw new Error(`${run} ${part}: ${stood} → ${a} → ${b}`)
       stood = b
+      its.push({ at: c.at, now: b })
     }
     check(stood, await plain(of(last, part)), `${run}: ${part} leads to what stands there`)
+    for (const [staff, d] of Object.entries(stoodAs)) {
+      const when = Date.parse(last.signed.also.find(s => s.staff === staff).at)
+      const then = its.filter(c => !c.at || Date.parse(c.at) <= when).at(-1).now
+      if (then !== await plain(of(d, part))) throw new Error(`${run} ${part}: ${staff} signed ${await plain(of(d, part))}, and it says ${then}`)
+    }
   }
   check([last.status, last.signed.by.name, e.every((c, i) => !i || c.id > e[i - 1].id)], ['completed', 'Mei', true], `${run}: done and signed all the while`)
 }
+
+check([signedOnes > 12, refusedOnes > 12], [true, true], 'signed, and refused, often enough to tell')
 
 m.done('marketing minutes signed')
