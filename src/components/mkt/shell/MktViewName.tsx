@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import type { User } from '@/types'
 import { setViewAs } from '@/components/layout/view-as-actions'
 import ViewAsPersonPicker from '@/components/layout/ViewAsPersonPicker'
@@ -9,6 +9,7 @@ import { changeViews } from '@/lib/marketing/change-view'
 import { SWITCH_VIEWS } from '@/lib/view-switch'
 import { useDrop, type DropItem } from '../frame/Drop'
 import { Icon } from '../frame/icons'
+import { useBusy } from '../frame/useBusy'
 import f from '../frame/frame.module.css'
 
 // The view's name over the menu is what changes it (note 01): every view of the portal and View as a person for an account
@@ -22,7 +23,7 @@ const NAME = MARKETING_NAME
 export default function MktViewName({ user }: { user: User }) {
   const { choose } = useDrop()
   const [picking, setPicking] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
 
   const open = (v: string) => {
     if (v === 'person') return setPicking(true)

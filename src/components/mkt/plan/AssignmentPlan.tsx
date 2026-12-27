@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useRef, useState, useTransition } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { planMktDeliverable } from '@/lib/marketing/actions'
 import { groupLabel, groupTone, sameGroup } from '@/lib/marketing/groups'
 import {
@@ -13,6 +13,7 @@ import { picNames } from '@/lib/marketing/clients'
 import type { PickPerson } from '@/lib/marketing/tasks'
 import { personBg } from '../builder/people'
 import PlanLevels from './PlanLevels'
+import { useBusy } from '../frame/useBusy'
 import s from './plan.module.css'
 
 // A deliverable's Assignment Plan (`Assignment Plan.dc.html`; ②b-2a — the user's answer 10): each stage's person (the
@@ -43,7 +44,7 @@ export default function AssignmentPlan({ initial, people, approvers }: { initial
   const [ask, setAsk] = useState<{ i: number; who: string; reason: string } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [justSaved, setJustSaved] = useState(false)
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const p = page.project

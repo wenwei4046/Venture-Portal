@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useTransition, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { popUpNeedsTurningOn, pushState, turnPushOff, turnPushOn, type PushState } from '@/components/pwa/push-client'
@@ -13,6 +13,7 @@ import { Face } from '../mkt/frame/Drop'
 import { Icon, type IconName } from '../mkt/frame/icons'
 import MvPage from '../mkt/frame/Page'
 import { useOwn } from './app'
+import { useBusy } from '../mkt/frame/useBusy'
 import s from './app.module.css'
 
 // More, the app's last tab (note 18): the person with today's punch, the menu's rows a tab is not — a row where its page opens —
@@ -112,7 +113,7 @@ function PhoneNotices() {
   const [state, setState] = useState<PushState | null>(null)
   const [reason, setReason] = useState('')
   const [guide, setGuide] = useState(false)
-  const [busy, start] = useTransition()
+  const [busy, start] = useBusy()
   useEffect(() => { void pushState().then(setState).catch(() => setState('unsupported')) }, [])
   if (state === null || state === 'unsupported') return null
   const on = state === 'on'

@@ -2,11 +2,12 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useMemo, useState, useTransition } from 'react'
+import { useMemo, useState } from 'react'
 import { Select } from '@/components/hrv/select'
 import { shortDay } from '@/lib/marketing/board'
 import { deleteMktIdea, saveMktIdea } from '@/lib/marketing/idea-actions'
 import { findIdeas, type Idea, type IdeaBank } from '@/lib/marketing/ideas'
+import { useBusy } from '../frame/useBusy'
 import t from '../myspace/task-table.module.css'
 import m from '../meeting-minutes/meeting-minutes.module.css'
 import s from './ideas.module.css'
@@ -18,7 +19,7 @@ const BLANK: Draft = { id: null, title: '', note: '', link: '', sub: '' }
 
 export default function IdeationBank({ data, canWrite = false, canOpen = false }: { data: IdeaBank; canWrite?: boolean; canOpen?: boolean }) {
   const router = useRouter()
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   const [q, setQ] = useState('')
   const [sub, setSub] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)

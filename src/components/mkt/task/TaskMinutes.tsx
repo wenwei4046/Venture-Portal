@@ -1,12 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { fillMktTaskMinutes, overrideMktTask, resendMktTask, sendMktTaskMinutes, signMktTaskMinutes, type Done } from '@/lib/marketing/actions'
 import { fillPatch, requiredTally, sendProblems, type MinutesDoc, type MinutesEdit, type MinutesValue } from '@/lib/marketing/project'
 import { nameOf, picWaits, type MktTaskPage, type TaskPicMinutes, type TaskViewer } from '@/lib/marketing/task'
 import { minutesState, picWho } from '@/lib/marketing/task-minutes'
 import MinutesForm from '../project/MinutesForm'
 import TaskPicCard from './TaskPicCard'
+import { useBusy } from '../frame/useBusy'
 import s from './task.module.css'
 
 // A task's meeting minutes (②a-3 — the user's answers 52–55), in a window over its page — on the page itself while they are
@@ -30,7 +31,7 @@ export default function TaskMinutes({ page, doc, can, onPage, say }: {
 }) {
   const p = page.project
   const pm = p.picMinutes
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   const mineToWrite = can.manage || (can.edit && !!page.me && p.owner === page.me)
   const writes = mineToWrite && !doc.locked && p.status !== 'done' && p.status !== 'cancelled'
   // The minutes' own project — a run's are its series' (the PIC's approval is the series').
