@@ -1,17 +1,16 @@
-import { requireActionOn, requirePage } from '@/lib/auth'
-import { readBoard, readMinutesTemplates } from '@/lib/marketing/server'
-import MinutesBuilder from '@/components/mkt/minutes/MinutesBuilder'
+import { requireActionOn, requireAuth, requirePage } from '@/lib/auth'
+import { readBoard, readMinutesForms } from '@/lib/marketing/server'
+import { mktMates } from '@/lib/marketing/work-list'
+import FormPage from '@/components/mkt/minutes/FormPage'
 
 export const dynamic = 'force-dynamic'
 
-/** The Minutes Builder — what each kind of meeting minutes asks for (2026-10-23, `Minutes Builder.dc.html`; v2 2026-11-12,
- * `docs/design_handoff_minutes_builder_v2/`). */
-export default async function MarketingMinutesPage({ searchParams }: { searchParams: Promise<{ t?: string }> }) {
+/** Builder › Minutes (Marketing View v2, 2026-12-27 — note 09): the templates New Minutes offers, a draft each until Save. */
+export default async function MarketingMinutesFormsPage() {
   await requirePage('/marketing/minutes')
   // The manager's: Marketing · Manage.
   await requireActionOn('/marketing/minutes', 'marketing', 'manage')
-  const [board, book, sp] = await Promise.all([readBoard(), readMinutesTemplates(), searchParams])
-  // The live preview's attendees: Marketing's own people.
-  const attendees = board.team.slice(0, 4).map(p => p.first || p.full)
-  return <MinutesBuilder initial={book.templates} folders={book.folders} first={typeof sp.t === 'string' ? sp.t : null} attendees={attendees} />
+  const user = await requireAuth()
+  const [board, forms] = await Promise.all([readBoard(), readMinutesForms()])
+  return <FormPage forms={forms} mates={mktMates(board)} today={board.today} edit={!user.viewingAs} />
 }

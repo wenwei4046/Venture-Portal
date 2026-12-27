@@ -285,7 +285,7 @@ p = await say(U.siti, camp.code, c5, 'First month only?', { at: { part: 'offer:o
 check([p.doc, p.threads[0].part], [{ kind: 'campaign', id: camp.id, code: camp.code, name: 'Warm Home' }, 'offer:o7'], 'on an offer, by its own id')
 check((await lines(U.josiah)).map(x => [x.title, x.ref, x.data.on]).at(-1), ['Siti commented on Offer', camp.code, 'campaign'], 'whoever made the campaign is told')
 await asSystem()
-await q(`INSERT INTO public.mkt_minutes_templates (id, name, created_by) VALUES ('${id(501)}', 'Kickoff', '${U.josiah}') ON CONFLICT DO NOTHING`)
+await q(`INSERT INTO public.mkt_minutes_templates (id, name, created_by) VALUES ('${id(501)}', 'Talked over', '${U.josiah}') ON CONFLICT DO NOTHING`)
 await q(`INSERT INTO public.mkt_minutes_versions (template_id, version, fields, rules) VALUES ('${id(501)}', 1, '[]', '{}')`)
 const [min] = await q(`INSERT INTO public.mkt_minutes (project_id, template_id, template_version, title, created_by) VALUES ($1, '${id(501)}', 1, 'Kickoff', '${U.mei}') RETURNING id, code`, [t.id])
 const c6 = randomUUID()

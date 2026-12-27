@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { NEW_RULES } from './minutes'
 import type { MinutesDoc } from './project'
 import { minutesState, picWho } from './task-minutes'
 import type { TaskPicMinutes } from './task'
@@ -8,7 +7,7 @@ import type { TaskPicMinutes } from './task'
 // makes none since it is one window (2026-12-27); the tasks that have them keep them. The database's side is
 // tests/member-sql/validate-marketing-task-minutes.mjs and validate-marketing-task-pic.mjs.
 
-const RULES = { ...NEW_RULES, sign: true }
+const RULES = { sign: true, pic: false, picAll: false, project: true, file: false, lock: true }
 const doc: MinutesDoc = {
   id: 'm1', title: 'Kickoff', intake: true, status: 'draft', rev: 1, locked: false, notes: '', vals: { Attendees: ['s1', 's2', 's3'], Agenda: 'x' }, signed: { s1: 'now' },
   completedAt: null, completedBy: null, updatedBy: null,

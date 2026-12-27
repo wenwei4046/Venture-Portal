@@ -99,12 +99,12 @@ export function mktOwnPage(pathname: string): boolean {
 /** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. My Space is
  * asked by its whole address: every other page's begins with it. Claim is every view's page and has that face in Marketing's
  * alone, whose shell is the only one to ask about it here. */
-const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/calendar', '/marketing/library', '/marketing/tracking', '/marketing/performance', '/marketing/product', '/marketing/new', '/marketing/workflows', '/marketing/products', '/marketing/billing', '/claims']
+const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/meeting-minutes', '/marketing/calendar', '/marketing/library', '/marketing/tracking', '/marketing/performance', '/marketing/product', '/marketing/new', '/marketing/workflows', '/marketing/products', '/marketing/minutes', '/marketing/billing', '/claims']
 export const mktFramedPage = (pathname: string) => ['/marketing', '/marketing/more'].includes(bare(pathname)) || FRAMED.some(p => under(bare(pathname), p))
 /** The windows something new is made in, by their address: over the Work List. */
 export const mktNewPage = (pathname: string) => ['/marketing/new', '/marketing/campaigns/new'].includes(bare(pathname))
-/** A task's own page, or a campaign's: opened from a list, which its ‹ leads back to. */
-export const mktTaskPage = (pathname: string) => /^\/marketing\/(projects|campaigns)\/[^/]/.test(bare(pathname)) && !mktNewPage(pathname)
+/** A task's own page, a campaign's, one meeting's minutes: opened from a list, which its ‹ leads back to. */
+export const mktTaskPage = (pathname: string) => /^\/marketing\/(projects|campaigns|meeting-minutes)\/[^/]/.test(bare(pathname)) && !mktNewPage(pathname)
 
 /** The pages a row lights beside its own: what is opened from it, and what the design folds into it. */
 const LIGHTS: readonly [string, MktNavKey][] = [

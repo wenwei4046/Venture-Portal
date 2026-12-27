@@ -43,9 +43,11 @@ describe('opened with', () => {
     expect(withLinks(form({ sub: HC }), { sub: 'NOPE', day: '2026-12-01', flow: 'gone' }, S)).toMatchObject({ sub: HC, due: '', flow: '' })
   })
   it('a campaign, minutes, a line of the billing are handed on, by their names; a campaign’s day is only a first word', () => {
-    const at = sheet({ about: [{ kind: 'campaign', name: 'Raya sale', sub: HC }] })
+    const at = sheet({ about: [{ kind: 'campaign', name: 'Raya sale', sub: HC }, { kind: 'minutes', name: 'Weekly catch-up', sub: CAR }] })
     const f = withLinks(form(), { campaign: 'c1', minutes: 'm1', sold: 'l1', day: '2027-01-15' }, at)
-    expect([f.to, f.due, f.sub]).toEqual([{ campaign: { id: 'c1', name: 'Raya sale', day: '2027-01-15' }, minutes: { id: 'm1', name: '' }, sold: { id: 'l1', name: '' } }, '', HC])
+    expect([f.to, f.due, f.sub]).toEqual([{ campaign: { id: 'c1', name: 'Raya sale', day: '2027-01-15' }, minutes: { id: 'm1', name: 'Weekly catch-up' }, sold: { id: 'l1', name: '' } }, '', HC])
+    // Minutes linked to one company's tasks alone are that company's.
+    expect(withLinks(form(), { minutes: 'm1' }, at).sub).toBe(CAR)
     // The working day before it begins, unless the work takes longer.
     expect(readTask(f, at).due).toBe('2027-01-15')
     expect(readTask(withLinks(form({ flow: REELS }), { campaign: 'c1', day: '2026-12-28' }, at), at).due).toBe('2027-01-05')
@@ -53,7 +55,7 @@ describe('opened with', () => {
     // Taken off, it is for none, and its day is no word any more.
     expect([notFor(f, 'campaign').to, readTask(notFor(f, 'campaign'), at).due]).toEqual([{ minutes: f.to.minutes, sold: f.to.sold }, '2026-12-25'])
     // One that is not there any more: nothing to be made for.
-    expect(withLinks(form(), { campaign: 'gone', sub: 'CAR' }, S)).toMatchObject({ to: {}, sub: CAR })
+    expect(withLinks(form(), { campaign: 'gone', minutes: 'gone', sub: 'CAR' }, S)).toMatchObject({ to: {}, sub: CAR })
   })
 })
 

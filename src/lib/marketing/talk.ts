@@ -126,7 +126,7 @@ export function talkAsked(hash: string): { id: string } | { list: true } | null 
 // ── The parts ──
 //
 //   top · brief · s:<stage's index> · f:<stage's index>:<field's index>:<its name> · offer:<its id> · product:<its key> ·
-//   photo:<its id> · p:<a section of minutes> · any of them with |<file> for one of several photos in it
+//   photo:<its id> · p:<a section of minutes> · any of them with |<file> for one of several photos in it, |<line> for a line of its list
 
 export const PART_TOP = 'top'
 const KEY_MAX = 200
@@ -135,6 +135,10 @@ export const stagePart = (stage: number) => `s:${stage}`
 export const fieldPart = (stage: number, i: number, label: string) => `f:${stage}:${i}:${label.replace(/\|/g, '/').slice(0, KEY_MAX)}`
 /** One photo of a part: by the folder it was sent under, which is its own, or its file's name. */
 export const filePart = (part: string, path: string) => `${part}|${/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i.exec(path)?.[0].toLowerCase() ?? path.split('/').at(-1)?.slice(-60) ?? ''}`
+
+/** A section of minutes, and one line of its list: by the keys they have for good. */
+export const minPart = (k: string) => `p:${k}`
+export const linePart = (part: string, line: string) => `${part}|${line}`
 
 const FIELD = /^f:(\d+):(\d+):([^]*)$/
 /** What a key falls back on while its own part is not on the page: the photo's field, the field's stage, the offer's row, the page. */

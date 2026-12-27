@@ -127,6 +127,16 @@ describe('bottom bars stand on --safe-bottom', () => {
     expect(readFileSync(resolve(ROOT, 'src/components/layout/BottomTabBar.tsx'), 'utf8')).toContain('pb-[var(--safe-bottom)]')
   })
 
+  // 27 Dec 2026, the review of the Marketing app: the kit's drawers end above the portal's tab bar, and left the app's own — which floats —
+  // free under them: a tab pressed there changed the page behind an open drawer.
+  it('in the Marketing app what the HR kit opens covers the tabs, and stands on it at its foot', () => {
+    const kit = uncommented(readFileSync(resolve(ROOT, 'src/components/hrv/hrv.module.css'), 'utf8')).replace(/\s+/g, ' ')
+    const inApp = (cls: string) => new RegExp(`:global\\(body:has\\(\\[data-mkt-app\\]\\)\\) \\.${cls} \\{([^}]*)\\}`).exec(kit)?.[1] ?? ''
+    expect(inApp('scrim')).toContain('inset: 0')
+    expect(inApp('drawer')).toMatch(/inset: 0;.*padding-bottom: var\(--safe-bottom\)/)
+    expect(uncommented(readFileSync(resolve(ROOT, 'src/app/globals.css'), 'utf8'))).toMatch(/body:has\(\[data-mkt-app\]\) \{[^}]*--tabbar-h: 0px/)
+  })
+
   // Everything the Revenue app slides over the whole screen reaches its bottom
   // edge: on a phone with three buttons the last ~48px sat behind them, a
   // reload or not (Start a quote's last brand, Add to quote's foot). Each keeps

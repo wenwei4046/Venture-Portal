@@ -55,8 +55,8 @@ export default function BuilderTab<T extends Thing & K, K extends { name: string
   note: (x: T) => string
   /** What a search looks through. */
   finds: (x: T) => string
-  /** Why one cannot be deleted. */
-  stays?: (x: T) => string | null
+  /** Why one cannot be deleted; `of`: how many there are. */
+  stays?: (x: T, of: number) => string | null
   card: (x: Draft<T, K>, edited: boolean) => ReactNode
   /** …of a card: `at`, where it was pressed. */
   onCard: (x: Draft<T, K>, acts: Acts, at: At | undefined) => DropItem[]
@@ -192,7 +192,7 @@ export default function BuilderTab<T extends Thing & K, K extends { name: string
     if (await remove(x.id) && id === x.id) go(null)
   }
   const acts = (x: One, end: boolean): Acts => {
-    const why = stays?.(x) ?? undefined
+    const why = stays?.(x, all.filter(y => !bare(y)).length) ?? undefined
     return {
       edit: { name: 'Edit', icon: 'pencil', do: () => go(x.id) },
       rename: { name: 'Rename', icon: 'pencil', do: () => rename(x) },

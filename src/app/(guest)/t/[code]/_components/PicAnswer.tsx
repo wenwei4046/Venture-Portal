@@ -1,36 +1,38 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { answerPicStage } from '@/lib/marketing/pic-actions'
-import { nameOk, stageReasonOk, type PicPage } from '@/lib/marketing/pic'
+import { nameOk } from '@/lib/marketing/pic'
 import s from './pic.module.css'
 
-// The PIC's answer on the simpler task view (Workflow Builder 2a › PIC link view): Request changes · Approve in the
-// status card; Approve asks their full name, Request changes what should change — sent with the version they read
-// (mkt_pic_stage_answer checks the code itself, as before).
+// The PIC's answer on the simpler views (Workflow Builder 2a › PIC link view; minutes that stand on their own): Request
+// changes · Approve; Approve asks their full name, Request changes what should change — sent with what they read (the
+// database checks the code itself, as before).
 
-export default function PicAnswer({ code, work, stage, ver, onPage }: {
-  code: string
-  work: string
-  stage: string
-  ver: number
-  onPage: (p: PicPage | null) => void
+export default function PicAnswer({ what, eg, most, send }: {
+  /** What they are approving. */
+  what: string
+  /** A change somebody might ask for. */
+  eg: string
+  /** So many characters say what should change, at most; five at least. */
+  most: number
+  /** Null: it went, and the page is what it is now; else why not. */
+  send: (decision: 'approve' | 'changes', name: string, reason: string) => Promise<string | null>
 }) {
   const [step, setStep] = useState<'choose' | 'approve' | 'changes'>('choose')
   const [name, setName] = useState('')
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
+  const said = reason.trim().length >= 5 && reason.trim().length <= most
   const go = (to: typeof step) => {
     setError(null)
     setStep(to)
   }
-  const send = (decision: 'approve' | 'changes') =>
+  const answer = (decision: 'approve' | 'changes') =>
     start(async () => {
       setError(null)
-      const r = await answerPicStage(code, work, ver, decision, name, reason)
-      if (!r.ok) return setError(r.reason)
-      onPage(r.page)
+      const no = await send(decision, name, reason).catch(() => 'Your answer could not be sent. Please try again.')
+      if (no) return setError(no)
       setStep('choose')
       setReason('')
     })
@@ -44,23 +46,22 @@ export default function PicAnswer({ code, work, stage, ver, onPage }: {
   }
   return step === 'approve' ? (
     <div className={s.step} style={{ flexBasis: '100%' }}>
-      <div className={s.stepTitle}>You’re approving {stage}</div>
+      <div className={s.stepTitle}>You’re approving {what}</div>
       <input className={s.nameInput} value={name} maxLength={80} placeholder="Full name" aria-label="Full name" autoComplete="name" onChange={e => setName(e.target.value)} />
       {error ? <div className={s.error} role="alert">{error}</div> : null}
       <div className={s.stepBtns}>
         <button type="button" className={`${s.btn} ${s.ghost} ${s.back}`} disabled={pending} onClick={() => go('choose')}>Back</button>
-        <button type="button" className={`${s.btn} ${s.approve}`} disabled={pending || !nameOk(name)} onClick={() => send('approve')}>{pending ? 'Sending…' : 'Confirm approval'}</button>
+        <button type="button" className={`${s.btn} ${s.approve}`} disabled={pending || !nameOk(name)} onClick={() => answer('approve')}>{pending ? 'Sending…' : 'Confirm approval'}</button>
       </div>
     </div>
   ) : (
     <div className={s.step} style={{ flexBasis: '100%' }}>
       <div className={s.stepTitle}>What should change?</div>
-      <textarea className={`${s.reasonInput}${reason && !stageReasonOk(reason) ? ` ${s.reasonBad}` : ''}`} value={reason} maxLength={1000}
-        placeholder="e.g. Make the logo bigger" aria-label="What should change" onChange={e => setReason(e.target.value)} />
+      <textarea className={`${s.reasonInput}${reason && !said ? ` ${s.reasonBad}` : ''}`} value={reason} maxLength={most} placeholder={eg} aria-label="What should change" onChange={e => setReason(e.target.value)} />
       {error ? <div className={s.error} role="alert">{error}</div> : null}
       <div className={s.stepBtns}>
         <button type="button" className={`${s.btn} ${s.ghost} ${s.back}`} disabled={pending} onClick={() => go('choose')}>Back</button>
-        <button type="button" className={`${s.btn} ${s.dark}`} disabled={pending || !stageReasonOk(reason)} onClick={() => send('changes')}>{pending ? 'Sending…' : 'Send to the team'}</button>
+        <button type="button" className={`${s.btn} ${s.dark}`} disabled={pending || !said} onClick={() => answer('changes')}>{pending ? 'Sending…' : 'Send to the team'}</button>
       </div>
     </div>
   )

@@ -108,8 +108,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_workflows',
   // Marketing's shared option lists (mig 20261025191000): every list by its name — STABLE.
   'mkt_option_lists',
-  // Marketing's Meeting Minutes (mig 20261220120000): every minutes written, in one list — STABLE.
-  'mkt_minutes_list',
+  // Marketing's Meeting Minutes (migs 20261220120000, 20261227060000): every minutes written, in one list, and one whole — STABLE.
+  'mkt_minutes_list', 'mkt_minutes_whole',
   // Marketing's finished tasks and its Ideation Bank (mig 20261220180000) — STABLE.
   'mkt_done_tasks', 'mkt_ideas_list', 'mkt_contents_list', 'mkt_task_contents',
   // Marketing's campaigns (mig 20261227050000): the list, one whole, what one is made with — STABLE.

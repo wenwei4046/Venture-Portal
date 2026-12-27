@@ -5,7 +5,7 @@ import { boardFromRow, type MktBoard } from './board'
 import { campaignsFromRow } from './campaigns'
 import { minutesListFromRow } from './minutes-list'
 import { standOf, stageLane, subtaskLane, taskStand } from './stand'
-import { findWork, loadWords, mktMates, sortWork, workRows, type WorkViewer } from './work-list'
+import { findWork, goesWith, loadWords, mktMates, sortWork, workRows, type WorkViewer } from './work-list'
 
 const board = boardFromRow(sampleBoard())
 const minutes = minutesListFromRow(sampleMinutes()).rows
@@ -86,10 +86,32 @@ describe('the Work List', () => {
     ])
   })
 
-  it('holds the minutes as Marketing’s own, each open on its project, and marks the task they are for', () => {
+  it('holds the minutes as Marketing’s own, each on its own page, and marks the task they are for', () => {
     const m = row('MIN-2612-002')
-    expect([m.kind, m.co, m.who, m.stand.says, m.day, m.href]).toEqual(['min', null, 'Rachel', 'Done', '14 Dec', '/marketing/projects/TSK-CAR-2612-014?minutes=1'])
+    expect([m.kind, m.co, m.who, m.stand.says, m.day, m.href]).toEqual(['min', null, 'Rachel', 'Done', '14 Dec', '/marketing/meeting-minutes/MIN-2612-002'])
     expect([row('TSK-CAR-2612-014').minutes, row('TSK-HC-2612-019').minutes]).toEqual(['Minutes linked', null])
+    // One minutes on two tasks: marked on both.
+    expect([row('MIN-2612-004').linked, row('TSK-HC-2612-021').minutes, row('TSK-HC-2612-018').minutes]).toEqual([['TSK-HC-2612-021', 'TSK-HC-2612-018'], 'Minutes linked', 'Minutes linked'])
+    // At a glance: what was decided, who does what by when.
+    expect(row('MIN-2612-002').gist.map(l => [l.icon ?? l.sign?.sign, l.name, l.who, l.when].filter(Boolean).join(' | '))).toEqual([
+      'tick | The reel goes live on 29 Dec', 'tick | Kelvin approves within one day', 'task | Script | Mei | 16 Dec', 'task | Shoot at the house | Ali | 17 Dec', 'task | Caption and post | Jason | 29 Dec'])
+  })
+
+  it('done once they are written, whether or not the PIC has answered; a project’s own wait for theirs', () => {
+    const of = (more: object) => workRows(board, minutesListFromRow({ people: {}, subs: [], rows: [{ id: 'm', code: 'MIN-1', title: 'A', by: 'Mei', made: '2026-12-10', ...more }] }).rows, RACHEL, SAMPLE_NOW).find(r => r.kind === 'min')!
+    const says = (more: object) => of(more).stand.says
+    expect([says({ intake: false, status: 'draft' }), says({ intake: false, status: 'sent' }), says({ intake: false, status: 'completed' }), says({ intake: false, status: 'draft', reply: 'changes' })]).toEqual(['On the way', 'Done', 'Done', 'Changes'])
+    expect([says({ status: 'sent', projectStatus: 'waiting_pic', project: 'p' }), says({ status: 'completed', project: 'p' })]).toEqual(['Approval', 'Done'])
+    // Deleted by whoever made them, or a manager; a project's own go with it.
+    expect([of({ intake: false, mine: true }).may.remove, of({ intake: false, mine: false }).may.remove, of({ mine: true, project: 'p' }).may.remove]).toEqual([true, false, false])
+  })
+
+  it('what goes with a task: its sub-tasks and the minutes it starts from; minutes that stand on their own go alone', () => {
+    const task = row('TSK-HC-2612-021')
+    const own = { ...row('MIN-2612-004'), intake: true, task: task.task }
+    const with_ = (gone: typeof task) => [...rowsOf(), own].filter(r => r.key !== gone.key && goesWith(r, gone)).map(r => r.code)
+    expect(with_(task)).toEqual(['TSK-HC-2612-021-S1', 'TSK-HC-2612-021-S2', 'MIN-2612-004'])
+    expect([with_(row('MIN-2612-004')).length, goesWith(task, row('MIN-2612-002'))]).toEqual([0, false])
   })
 
   it('finds a name, an ID, a person, a company and a state, within the tab', () => {

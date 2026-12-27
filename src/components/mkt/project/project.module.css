@@ -111,6 +111,8 @@
 .tAdd { height: 26px; padding: 0 10px; border-radius: 6px; border: 1px dashed rgb(var(--mk-dash)); background: transparent; font: inherit; font-size: .84em; color: rgb(var(--mk-muted)); cursor: pointer; }
 .tAdd:hover:not(:disabled) { border-color: rgb(var(--mk-hover-line)); color: rgb(var(--mk-ink)); }
 .tAdd:disabled { opacity: .45; cursor: not-allowed; }
+.addFile { display: inline-flex; align-items: center; }
+.addFile:focus-within { border-color: rgb(var(--mk-hover-line)); color: rgb(var(--mk-ink)); }
 
 /* The side: where the minutes stand, the link, the PIC's answer, the override; the trail. */
 .side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }

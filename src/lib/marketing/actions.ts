@@ -19,7 +19,6 @@ import {
 import { keyDatesFromRow, keyPatchOf, type KeyPatch, type MktKeyDate } from './key-dates'
 import { taskFromRow, type MktTaskPage } from './task'
 import type { StageWork } from './tasks'
-import { minutesFoldersFromRow, minutesTemplatesFromRow, type MinutesFolder, type MinutesTemplate } from './minutes'
 import { picksOf } from './options'
 import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceDoneFromRow, type ReplaceDone } from './replace'
@@ -34,11 +33,12 @@ import { reviewOpenFromRow, type ChatReviewOpen } from './chat-review'
 import { taskFilesFromRow, type TaskFile } from './library'
 
 /**
- * Marketing's writes (2026-10-23, migs 20261023234000, 20261023235500, 20261023235800, 20261023235900, 20261024002000 and
+ * Marketing's writes (2026-10-23, migs 20261023234000, 20261023235500, 20261023235900, 20261024002000 and
  * 20261024004000) — New Project's quick and recurring tasks, a stage accepted, worked, handed on, approved or sent back,
- * Nudge, a series paused or ended, the Free space; the Workflow Builder's and the Minutes Builder's drafts saved and
- * published (Builder › Product's: pack-actions.ts); a 📦 product project started, its intake minutes written, signed, sent to the PIC, started before approval, resent; Marketing's own client added, a
- * client's details edited (mig 20261025034000).
+ * Nudge, a series paused or ended, the Free space; the Workflow Builder's drafts saved and published (Builder › Product's:
+ * pack-actions.ts; minutes that stand on their own, and Builder › Minutes: minutes-actions.ts); a 📦 product project started, its
+ * intake minutes written, signed, sent to the PIC, started before approval, resent; Marketing's own client added, a client's details
+ * edited (mig 20261025034000).
  * Each asks its gate here and its cell again in
  * the database, which also decides whose stage it is. A refusal answers `{ ok: false, reason }` in words (production
  * masks a thrown message).
@@ -490,112 +490,6 @@ export async function deleteMktFlow(id: string, rev: number): Promise<Done> {
   if (error) return { ok: false, reason: words(error, 'It could not be deleted. Please try again.') }
   revalidatePath('/marketing', 'layout')
   return { ok: true }
-}
-
-/** The Minutes Builder's templates as they now stand (mig 20261023235800); null when they cannot be read. */
-async function freshMinutes(db: SupabaseClient): Promise<MinutesTemplate[] | null> {
-  return (await freshMinutesBook(db))?.templates ?? null
-}
-/** …with their folders (v2, mig 20261112180000). */
-async function freshMinutesBook(db: SupabaseClient): Promise<{ templates: MinutesTemplate[]; folders: MinutesFolder[] } | null> {
-  const { data, error } = await db.rpc('mkt_minutes_templates')
-  return error ? null : { templates: minutesTemplatesFromRow(data), folders: minutesFoldersFromRow(data) }
-}
-
-/** A minutes template made (`id` null: its name, first fields and rules), or what changed of its draft saved — `rev`,
- * the draft the builder last saw; a draft somebody saved since is not written over. */
-export async function saveMktMinutes(id: string | null, rev: number | null, patch: Record<string, unknown>): Promise<Done<{ id: string; rev: number; templates: MinutesTemplate[] | null }>> {
-  await requireActionOn('/marketing/minutes', 'marketing', 'manage')
-  if (id !== null && !isId(id)) return { ok: false, reason: 'That template is not there any more.' }
-  if (id !== null && !Number.isInteger(rev)) return { ok: false, reason: 'Reload the builder and try again.' }
-  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { ok: false, reason: 'Nothing to save.' }
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_minutes_save', { p_id: id, p_rev: id === null ? null : rev, p_patch: patch })
-  if (error) return { ok: false, reason: words(error, 'The template could not be saved. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  const r = (data ?? {}) as { id?: string; rev?: number }
-  // A new template: the list again, so the builder shows it where it belongs.
-  return { ok: true, id: String(r.id ?? ''), rev: Number(r.rev ?? 1), templates: id === null ? await freshMinutes(db) : null }
-}
-
-/** The minutes template's draft, as its publisher saw it, published as its next version. */
-export async function publishMktMinutes(id: string, rev: number): Promise<Done<{ version: number }>> {
-  await requireActionOn('/marketing/minutes', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That template is not there any more.' }
-  if (!Number.isInteger(rev)) return { ok: false, reason: 'Reload the builder and try again.' }
-  const { data, error } = await (await client()).rpc('mkt_minutes_publish', { p_id: id, p_rev: rev })
-  if (error) return { ok: false, reason: words(error, 'The template could not be published. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  return { ok: true, version: Number((data as { version?: number } | null)?.version ?? 0) }
-}
-
-/** A minutes template never published, deleted (mig 20261025004100) — refused while a product takes it as its intake. */
-export async function deleteMktMinutes(id: string, rev: number): Promise<Done<{ templates: MinutesTemplate[] | null }>> {
-  await requireActionOn('/marketing/minutes', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That template is not there any more.' }
-  if (!Number.isInteger(rev)) return { ok: false, reason: 'Reload the builder and try again.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_minutes_delete', { p_id: id, p_rev: rev })
-  if (error) return { ok: false, reason: words(error, 'The template could not be deleted. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  return { ok: true, templates: await freshMinutes(db) }
-}
-
-/** A minutes template copied as a new draft, never published — "<name> copy", after the original (v2). */
-export async function duplicateMktMinutes(id: string): Promise<Done<{ id: string; name: string; templates: MinutesTemplate[] | null }>> {
-  await requireActionOn('/marketing/minutes', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That template is not there any more.' }
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_minutes_duplicate', { p_id: id })
-  if (error) return { ok: false, reason: words(error, 'The template could not be duplicated. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  const r = (data ?? {}) as { id?: string; name?: string }
-  return { ok: true, id: String(r.id ?? ''), name: String(r.name ?? ''), templates: await freshMinutes(db) }
-}
-
-/** The draft put back to the version last published (v2) — `rev`, the draft the builder last saw. */
-export async function discardMktMinutes(id: string, rev: number): Promise<Done<{ rev: number; templates: MinutesTemplate[] | null }>> {
-  await requireActionOn('/marketing/minutes', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That template is not there any more.' }
-  if (!Number.isInteger(rev)) return { ok: false, reason: 'Reload the builder and try again.' }
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_minutes_discard', { p_id: id, p_rev: rev })
-  if (error) return { ok: false, reason: words(error, 'The changes could not be discarded. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  return { ok: true, rev: Number((data as { rev?: number } | null)?.rev ?? rev), templates: await freshMinutes(db) }
-}
-
-/** A minutes template moved into a folder, or out of every folder (`folder` null) — no new draft (v2). */
-export async function moveMktMinutes(id: string, folder: string | null): Promise<Done<{ moved: true }>> {
-  await requireActionOn('/marketing/minutes', 'marketing', 'manage')
-  if (!isId(id) || (folder !== null && !isId(folder))) return { ok: false, reason: 'That template or folder is not there any more.' }
-  const { error } = await (await client()).rpc('mkt_minutes_move', { p_id: id, p_folder: folder })
-  if (error) return { ok: false, reason: words(error, 'The template could not be moved. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  return { ok: true, moved: true }
-}
-
-/** A minutes folder made (`id` null, inside `parent`) or renamed (v2). */
-export async function saveMktMinutesFolder(id: string | null, parent: string | null, name: string): Promise<Done<{ folder: MinutesFolder }>> {
-  await requireActionOn('/marketing/minutes', 'marketing', 'manage')
-  if ((id !== null && !isId(id)) || (parent !== null && !isId(parent))) return { ok: false, reason: 'That folder is not there any more.' }
-  if (typeof name !== 'string') return { ok: false, reason: 'Name the folder.' }
-  const { data, error } = await (await client()).rpc('mkt_minutes_folder_save', { p_id: id, p_parent: parent, p_name: name })
-  if (error) return { ok: false, reason: words(error, 'The folder could not be saved. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  const [folder] = minutesFoldersFromRow({ folders: [data] })
-  return folder ? { ok: true, folder } : { ok: false, reason: 'The folder could not be saved. Please try again.' }
-}
-
-/** A minutes folder deleted — its folders and templates move up a level (v2). */
-export async function deleteMktMinutesFolder(id: string): Promise<Done<{ book: { templates: MinutesTemplate[]; folders: MinutesFolder[] } | null }>> {
-  await requireActionOn('/marketing/minutes', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That folder is not there any more.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_minutes_folder_delete', { p_id: id })
-  if (error) return { ok: false, reason: words(error, 'The folder could not be deleted. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  return { ok: true, book: await freshMinutesBook(db) }
 }
 
 /** A product project's page as it now stands, for the page that wrote it. */

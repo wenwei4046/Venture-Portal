@@ -8,8 +8,9 @@ import {
   type MktProjectStatus, type MktSource, type MktStageStatus, type MktSub,
 } from './board'
 import { minutesFieldFromRow, rulesFromRow, type MinutesField, type MinutesRules } from './minutes'
+import { filesFromRow, type MinFile } from './minutes-doc'
 import {
-  campLinkText, delivFromRow, fromWords, openedProjectText, ordinal, picOkFromRow, runMadeText, runsResumedText, trailTime, type PicOk, type TaskDeliv, type Tone,
+  campLinkText, delivFromRow, fromWords, minutesLineText, openedProjectText, ordinal, picOkFromRow, runMadeText, runsResumedText, trailTime, type PicOk, type TaskDeliv, type Tone,
 } from './task'
 import { adsEventText } from './ads'
 import { monthLabel, projectBillFromRow, shiftMonth, type ProjectBill } from './billing'
@@ -19,8 +20,8 @@ export type ProductStatus = 'minutes' | 'waiting_pic' | 'changes' | 'approved' |
 const STATUSES: readonly ProductStatus[] = ['minutes', 'waiting_pic', 'changes', 'approved', 'active', 'paused', 'done', 'cancelled']
 
 /** What a field holds: text (a date, a number as written), people (ids), a table's rows (and the columns the staff added,
- * where the template lets them — Minutes Builder v2), the Free space's columns and rows, a campaign's run period. */
-export type MinutesValue = string | string[] | { rows: string[][]; cols?: string[]; xcols?: string[] } | MinutesPeriod
+ * where the template lets them — Minutes Builder v2), the Free space's columns and rows, a campaign's run period, files (2026-12-27). */
+export type MinutesValue = string | string[] | { rows: string[][]; cols?: string[]; xcols?: string[] } | MinutesPeriod | { files: MinFile[] }
 
 /** A *Campaign period* as written (the user's answer 13): its two days, '' while one is not picked yet. */
 export interface MinutesPeriod {
@@ -28,6 +29,7 @@ export interface MinutesPeriod {
   to: string
 }
 
+export const filesOf = (v: MinutesValue | undefined): MinFile[] => (!!v && typeof v === 'object' && 'files' in v ? v.files : [])
 export const isPeriod = (v: MinutesValue | undefined | null): v is MinutesPeriod => !!v && typeof v === 'object' && !Array.isArray(v) && 'from' in v
 
 export interface MinutesDoc {
@@ -135,6 +137,7 @@ const strRows = (v: unknown): string[][] => (Array.isArray(v) ? v.filter(Array.i
 
 function valueFromRow(v: unknown): MinutesValue | null {
   if (typeof v === 'string') return v
+  if (Array.isArray(v) && v.some(isObj)) return { files: filesFromRow(v) }
   if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string')
   if (isObj(v) && ('from' in v || 'to' in v) && !('rows' in v)) return { from: str(v.from), to: str(v.to) }
   if (isObj(v)) {
@@ -368,7 +371,7 @@ export function deliverableGroups(list: readonly ProductDeliverable[]): { group:
 // ── Reckoned from the minutes ───────────────────────────────────────────────────
 
 const blank = (v: MinutesValue | undefined) =>
-  v === undefined ? true : typeof v === 'string' ? !v.trim() : Array.isArray(v) ? v.length === 0 : isPeriod(v) ? !v.from || !v.to : !v.rows.some(r => r.some(c => c.trim()))
+  v === undefined ? true : typeof v === 'string' ? !v.trim() : Array.isArray(v) ? v.length === 0 : isPeriod(v) ? !v.from || !v.to : 'files' in v ? !v.files.length : !v.rows.some(r => r.some(c => c.trim()))
 
 /** The required fields still empty (as mkt_minutes_missing says) — the project link fills itself, signatures are their own;
  * a table nobody wrote in yet holds its starting rows (Minutes Builder v2). */
@@ -449,11 +452,11 @@ const same = (a: MinutesValue | undefined, b: MinutesValue | undefined) => JSON.
 /** Only what changed, as mkt_minutes_fill takes it (a field emptied: null); null when nothing did. */
 export function fillPatch(saved: MinutesEdit, now: MinutesEdit, intake: boolean): Record<string, unknown> | null {
   const patch: Record<string, unknown> = {}
-  const vals: Record<string, MinutesValue | null> = {}
+  const vals: Record<string, MinutesValue | MinFile[] | null> = {}
   for (const k of new Set([...Object.keys(saved.vals), ...Object.keys(now.vals)])) {
     if (same(saved.vals[k], now.vals[k])) continue
     const v = now.vals[k]
-    vals[k] = v === undefined || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0) || (isPeriod(v) && !v.from && !v.to) ? null : v
+    vals[k] = v === undefined || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0) || (isPeriod(v) && !v.from && !v.to) ? null : filesOf(v).length ? filesOf(v) : v
   }
   if (Object.keys(vals).length) patch.vals = vals
   if (now.notes !== saved.notes) patch.notes = now.notes
@@ -528,7 +531,7 @@ export function productEventText(e: { actor: string; action: string; reason: str
     // A campaign's run period (④-2b — the user's answer 13), as the intake minutes set it.
     : e.action === 'campaign period' ? (periodOf(e.data) ? `${who} set the campaign period · ${periodOf(e.data)}` : `${who} took the campaign period off`)
     // Its Ads report (2026-10-25 — the user's answer 57).
-    : adsEventText(who, e.action, e.data) ?? `${who} · ${e.action}${e.reason ? `: ${e.reason}` : ''}`
+    : minutesLineText(who, e.action, e.data) ?? adsEventText(who, e.action, e.data) ?? `${who} · ${e.action}${e.reason ? `: ${e.reason}` : ''}`
 }
 
 /** The trail newest first, in the store's words. */

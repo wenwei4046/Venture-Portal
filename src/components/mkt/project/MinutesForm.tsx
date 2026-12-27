@@ -2,7 +2,8 @@
 
 import type { MktPerson } from '@/lib/marketing/board'
 import { tableAnswer, type MinutesColType, type MinutesField } from '@/lib/marketing/minutes'
-import { attendeesOf, isPeriod, type MinutesDoc, type MinutesValue } from '@/lib/marketing/project'
+import { attendeesOf, filesOf, isPeriod, type MinutesDoc, type MinutesValue } from '@/lib/marketing/project'
+import MinutesFiles from './MinutesFiles'
 import p from './project.module.css'
 
 // The table's column marks as this form has always shown them: the Builder's icons became emoji, this page did not change.
@@ -10,7 +11,7 @@ const COL_GLYPH: Record<MinutesColType, string> = { Text: 'Aa', Number: '#', Dat
 
 // Meeting minutes as they are written (`New Project.dc.html` step 2, on the product's intake template): each field as its
 // kind asks — text, a date, a campaign's run period, a number, people from the team, a typed table, the Free space, the
-// project it is for — with
+// project it is for, files (Builder › Minutes' Photo and File) — with
 // ⭐ (required) and 👁 / 🔒 (the PIC sees it, or it stays internal); the signatures of those who attended, each signing
 // for themselves. Read-only when the viewer does not write minutes or they are locked.
 
@@ -54,7 +55,7 @@ export default function MinutesForm({
   // template lets the staff add rows, columns of their own only where it lets them add columns.
   const table = (f: MinutesField, v: MinutesValue | undefined) => {
     const free = f.type === 'Free space'
-    const cur = typeof v === 'object' && !Array.isArray(v) && !isPeriod(v) ? v : null
+    const cur = typeof v === 'object' && !Array.isArray(v) && 'rows' in v ? v : null
     const ans = free ? null : tableAnswer(f, cur ?? undefined)
     const own = free ? 0 : (f.cols ?? []).length
     const cols = free ? cur?.cols ?? FREE_COLS : ans?.cols ?? []
@@ -191,6 +192,7 @@ export default function MinutesForm({
     } else if (f.type === 'People') input = people(f, v)
     else if (f.type === 'Table' || f.type === 'Free space') input = table(f, v)
     else if (f.type === 'Campaign period') input = period(f, v)
+    else if (f.type === 'File') input = <MinutesFiles name={f.name} list={filesOf(v)} onList={readOnly ? null : files => onVal(f.name, files.length ? { files } : undefined)} />
     else if (f.type === 'Long text') input = <textarea className={p.textarea} rows={3} value={text} maxLength={4000} readOnly={readOnly} aria-label={f.name} onChange={e => onVal(f.name, e.target.value)} />
     else {
       input = (

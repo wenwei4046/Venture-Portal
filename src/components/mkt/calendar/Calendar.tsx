@@ -10,6 +10,7 @@ import {
   agenda, campsOf, coRows, daysIn, daySpan, homePlace, landsOn, linesThatFit, namedOn, offToday, onDay, seen as seenAs, showing, spanWords, turned, type CalCard, type CalEntry, type CalPlace, type CalView,
 } from '@/lib/marketing/cal-views'
 import type { CampRow } from '@/lib/marketing/campaigns'
+import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import { reduced } from '@/lib/marketing/motion'
 import { MKT_CAL_COOKIE, viewKept } from '@/lib/marketing-view'
 import { loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
@@ -19,10 +20,11 @@ import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
+import { openNewMinutes } from '../minutes/open-new'
 import { useNewTask } from '../newtask/open'
 import Talk from '../talk/Talk'
 import AuditLook from '../work/AuditLook'
-import CampLook from '../work/CampLook'
+import CampLook, { hasLook } from '../work/CampLook'
 import { markFresh, useFresh } from '../work/fresh'
 import { usePeek } from '../work/usePeek'
 import { useWorkMenu } from '../work/useWorkMenu'
@@ -48,6 +50,8 @@ export interface CalendarProps {
   work: CalWork
   /** The campaigns a task may be linked to. */
   camps: CampRow[]
+  /** Every minutes, for a task to be linked to. */
+  minutes?: readonly MinutesPick[]
   mates: MktMate[]
   companies: { code: string; name: string; dot: string }[]
   /** HR's: no day to have a campaign's task ready by. */
@@ -93,7 +97,7 @@ export default function Calendar(props: CalendarProps) {
   return <Talk><Days {...props} /></Talk>
 }
 
-function Days({ rows: sent, work, camps, mates, companies, holidays, today, me, read, opens, can }: CalendarProps) {
+function Days({ rows: sent, work, camps, minutes, mates, companies, holidays, today, me, read, opens, can }: CalendarProps) {
   const router = useRouter()
   const query = useSearchParams()?.toString() ?? ''
   const [waiting, start] = useTransition()
@@ -136,7 +140,7 @@ function Days({ rows: sent, work, camps, mates, companies, holidays, today, me, 
   }, [])
   const onTask = useCallback((l: readonly { open: string; id: string }[]) => onMade(l[0]), [onMade])
   const held = useRef<() => boolean>(() => false)
-  const { rows, camps: linked, listOf, talking, again } = useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say, busy: () => isOpen() || held.current(), onTask })
+  const { rows, camps: linked, listOf, talking, again } = useWorkMenu({ rows: sent, mates, camps, minutes, today, holidays, can, say, busy: () => isOpen() || held.current(), onTask })
   const { moved, move, moving } = useMoves(work, say, again)
   const at = useMemo(() => new Map(rows.map(r => [r.key, r])), [rows])
   const people = useMemo(() => new Map(mates.map(m => [m.id, m])), [mates])
@@ -265,11 +269,13 @@ function Days({ rows: sent, work, camps, mates, companies, holidays, today, me, 
   }, [made])
   const newTask = useNewTask()
   const newCampaign = (preset: NewCampPreset) => openNewCampaign({ ...preset, onMade: c => onMade({ open: c.id, id: c.id }) })
-  /** What + makes, for the company in view and on a day of it: a task has it ready by then, a campaign begins then. */
+  /** What + makes, for the company in view and on a day of it: a task has it ready by then, a campaign begins then, minutes are of a
+   * meeting then. */
   const makes = (day: string): DropItem[] => {
-    const all: readonly DropItem[] = frame.make.length ? frame.make : can.create ? [{ name: 'New Task', icon: 'task', href: '/marketing/new' }, { name: 'New Campaign', icon: 'ads' }] : []
+    const all: readonly DropItem[] = frame.make.length ? frame.make : can.create ? [{ name: 'New Task', icon: 'task', href: '/marketing/new' }, { name: 'New Minutes', icon: 'note' }, { name: 'New Campaign', icon: 'ads' }] : []
     return all.map(o => {
       if (o.name === 'New Campaign') return { ...o, href: undefined, do: () => newCampaign({ sub: co || undefined, from: day || undefined }) }
+      if (o.name === 'New Minutes') return { ...o, href: undefined, do: () => openNewMinutes({ day: day || undefined }) }
       return o.name === 'New Task' ? { ...o, href: undefined, do: () => newTask({ sub: co || undefined, day: day >= today ? day : undefined }, { onMade: onTask }) } : o
     })
   }
@@ -379,7 +385,7 @@ function Days({ rows: sent, work, camps, mates, companies, holidays, today, me, 
         tools={picks}
         over={
           <>
-            {near?.camp ? <CampLook box={peek.look} row={near} camp={near.camp} named /> : near ? <AuditLook box={peek.look} row={near} named /> : null}
+            {near && hasLook(near) ? <CampLook box={peek.look} row={near} named /> : near ? <AuditLook box={peek.look} row={near} named /> : null}
             {said}
           </>
         }

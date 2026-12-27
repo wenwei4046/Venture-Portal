@@ -26,6 +26,8 @@ const campActions = vi.hoisted(() => ({ linkMktCampaign: vi.fn(), deleteMktCampa
 vi.mock('@/lib/marketing/campaign-actions', () => campActions)
 const made = vi.hoisted(() => ({ openNewCampaign: vi.fn() }))
 vi.mock('../campaign/open-new', () => made)
+const madeMin = vi.hoisted(() => ({ openNewMinutes: vi.fn() }))
+vi.mock('../minutes/open-new', () => madeMin)
 const tasks = vi.hoisted(() => ({ newTask: vi.fn() }))
 vi.mock('../newtask/open', () => ({ useNewTask: () => tasks.newTask }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
@@ -119,7 +121,7 @@ async function drag(from: Element, to: Element | null) {
 }
 
 beforeEach(() => {
-  for (const f of [...Object.values(moves), ...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions), ...Object.values(made), ...Object.values(tasks), ...Object.values(nav.router)]) f.mockReset()
+  for (const f of [...Object.values(moves), ...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions), ...Object.values(made), ...Object.values(madeMin), ...Object.values(tasks), ...Object.values(nav.router)]) f.mockReset()
   moves.moveMktStage.mockResolvedValue({ ok: true, event: 7, later: 1 })
   moves.undoMktMove.mockResolvedValue({ ok: true })
   actions.deleteMktProject.mockResolvedValue({ ok: true, batch: 'b1' })
@@ -341,13 +343,16 @@ describe('something new', () => {
     Element.prototype.scrollIntoView = scrolled
   })
 
-  it('on a day: a task to have ready by then, a campaign from then, for the company in view', async () => {
+  it('on a day: a task to have ready by then, minutes of a meeting then, a campaign from then, for the company in view', async () => {
     draw()
     await newOn('2026-12-28', 'New on Mon 28 Dec')
     expect(await newTask()).toEqual({ day: '2026-12-28' })
     await newOn('2026-12-28', 'New on Mon 28 Dec')
     await press(screen.getByRole('menuitem', { name: 'New Campaign' }))
     expect(made.openNewCampaign).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-12-28', sub: undefined }))
+    await newOn('2026-12-28', 'New on Mon 28 Dec')
+    await press(screen.getByRole('menuitem', { name: 'New Minutes' }))
+    expect(madeMin.openNewMinutes).toHaveBeenCalledExactlyOnceWith({ day: '2026-12-28' })
     await pick(/^Company/, 'Carres')
     fireEvent.contextMenu(small('2026-12-30'))
     expect(await newTask()).toEqual({ day: '2026-12-30', sub: 'CAR' })
@@ -699,7 +704,7 @@ describe('comments', () => {
     return !click.defaultPrevented
   }
 
-  it('the first line of every right click: a stage, a sub-task, a run to come, a campaign, a card by company — minutes once they have a page', async () => {
+  it('the first line of every right click: a stage, a sub-task, a run to come, a campaign, minutes, a card by company', async () => {
     const p = withRuns(props({ whose: '' }), 'r1', 'Rachel', ['2026-12-29'])
     render(show(p))
     for (const name of [BACKDROP, 'Measure the 6 m booth wall', 'Weekly price check', 'Year-end clearance']) {
@@ -709,11 +714,11 @@ describe('comments', () => {
     }
     const minutes = [...document.querySelectorAll<HTMLElement>('[data-row]')].find(el => p.rows.find(r => r.key === el.dataset.row)?.kind === 'min') as HTMLElement
     right(minutes)
-    expect(says()).toEqual(['Link campaign'])
+    expect(says()).toEqual(['Comment', 'New Task', 'Link a task', 'Edit', 'Link campaign', 'Delete'])
     fireEvent.keyDown(window, { key: 'Escape' })
     await press(tool('By company'))
     right(row(BACKDROP))
-    expect(says()).toEqual(['Comment', 'Pass to', 'Link campaign', 'Delete'])
+    expect(says()).toEqual(['Comment', 'Pass to', 'Link minutes', 'Link campaign', 'Delete'])
   })
 
   it('it is about the task, not its stage of that day: all its lines stand out, it goes under the task’s ID; the press that closes it opens nothing', async () => {
@@ -758,7 +763,7 @@ describe('comments', () => {
     await pressed(small('2026-12-30'))
     expect([window_(), screen.queryByRole('menu')]).toEqual([null, null])
     await pressed(small('2026-12-30'))
-    expect(says()).toEqual(['New Task', 'New Campaign'])
+    expect(says()).toEqual(['New Task', 'New Minutes', 'New Campaign'])
   })
 
   it('how many are open stands on its line, day by day; pressed, its page with that one — and the calendar stays as it was', async () => {

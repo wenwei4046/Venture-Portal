@@ -207,7 +207,7 @@ tbody .thCut { top: 8px; }
   .ask > :first-child, .th.th > input { height: 44px; }
   .thKind { top: 8px; }
   .thCut.thCut { top: 10px; }
-  .nameIn { font-size: var(--mv-l); }
+  .nameIn { height: 44px; margin-block: -4px; font-size: var(--mv-l); }
   .asked, .stageName { font-size: 16px; }
   .th > input { font-size: 16px; }
   .row { min-height: 56px; padding-block: 8px; }

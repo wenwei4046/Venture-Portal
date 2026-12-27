@@ -225,6 +225,7 @@ export const PAGE_TABS = {
   // What Marketing says of each product: its story, spec, photos and series (2026-12-27).
   '/marketing/product': ['mkt.projects'],
   '/marketing/meeting-minutes': ['mkt.projects'],
+  '/marketing/meeting-minutes/[id]': ['mkt.projects'],
   '/marketing/tasks': ['mkt.projects'],
   '/marketing/content': ['mkt.projects'],
   // The money is the managers', the posts everybody's: the Overview leads whoever may not see the one to the other.
