@@ -35,7 +35,6 @@ interface Panel {
   from?: 'file' | (string & {})
 }
 
-const again = (id: string) => void sendAgain(id)
 /** How many of the newest fit: two rows of them, three where they are few across. */
 const fits = (wide: number) => {
   const across = !wide || wide <= 616 ? 6 : Math.max(2, Math.floor((wide + 12) / 196))
@@ -124,7 +123,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const save = (picked: readonly File[], to: LibAt) => {
     if (!picked.length) return
     if (to.t === 'dir') {
-      void lib.send(picked, to.id)
+      lib.send(picked, to.id)
       if (at.t !== 'dir' || at.id !== to.id || q) lib.go(to)
       return
     }
@@ -173,7 +172,13 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const goneDirs = bin ? (page?.folders ?? []).filter(d => !lib.hidden.has(d.id)) : []
   const all = page?.files ?? []
   const cards = recent ? (list ? [] : all.slice(0, fits(wide))) : all
-  const going = useGoing().filter(g => !!dir && !looking && g.folder === dir.id)
+  const going = useGoing().filter(g => !looking && (g.near ? g.near === (dir ?? own)?.id : !!dir && g.folder === dir.id))
+  /** One that did not arrive, once more; whose folder was not made, it asks where. */
+  const again = (id: string, by: HTMLElement) => {
+    const g = going.find(x => x.id === id)
+    if (!g?.near) return void sendAgain(id)
+    drop.open(by, lists.where({ title: saveTo(1), co: co?.id ?? null, pick: x => { if (x.folder) { letGo(id); save([g.file], { t: 'dir', id: x.folder }) } } }))
+  }
   const waits = !page && !(recent && list)
   const bare = !cos.length && !dirs.length && !goneDirs.length && !cards.length && !going.length && !waits
   /** In a folder that has files of its own. */

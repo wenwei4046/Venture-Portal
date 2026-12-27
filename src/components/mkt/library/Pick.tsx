@@ -125,12 +125,14 @@ function Wall({ tree, co: first, kinds, got, sent: ids, onPick, onDone }: {
       return
     }
     if (at.t !== 'dir' || at.id !== to.id || q) lib.go(to)
-    wait(lib.send(list, to.id, onPick).then(going => {
-      ids.current.push(...going.ids)
-      return going.came
-    }))
+    const going = lib.send(list, to.id, onPick)
+    ids.current.push(...going.ids)
+    wait(going.came)
   }
-  const again = (id: string) => {
+  const again = (id: string, by: HTMLElement) => {
+    // Its folder was not made: it asks where.
+    const g = going.find(x => x.id === id)
+    if (g?.near) return drop.open(by, lists.where({ title: saveTo(1), co: co?.id ?? null, pick: x => { if (x.folder) { letGo(id); save([g.file], { t: 'dir', id: x.folder }) } } }))
     if (!ids.current.includes(id)) ids.current.push(id)
     wait(sendAgain(id, onPick))
   }
@@ -142,8 +144,9 @@ function Wall({ tree, co: first, kinds, got, sent: ids, onPick, onDone }: {
     if (!lost.length || told.current === which) return onDone()
     told.current = which
     setLeaving(false)
-    const { folder } = lost[0]
-    if (at.t !== 'dir' || at.id !== folder || q) lib.go({ t: 'dir', id: folder })
+    const { folder, near } = lost[0]
+    const to = near ?? folder
+    if (!('id' in at) || at.id !== to || q) lib.go({ t: ix.dir(to) ? 'dir' : 'co', id: to })
     lib.tell(notArrived(lost.map(g => g.name)))
   }
   // Done, pressed while some are still on their way: it closes once they are in.
@@ -154,7 +157,7 @@ function Wall({ tree, co: first, kinds, got, sent: ids, onPick, onDone }: {
   const named = useMemo(() => findDirs(ix, found, co?.id), [ix, found, co?.id])
   const cos = looking ? named.cos : at.t === 'home' ? ix.tree.subs : []
   const dirs = looking ? named.dirs : at.t === 'co' || at.t === 'dir' ? ix.inside(at.id) : []
-  const going = useGoing().filter(g => !!dir && !looking && g.folder === dir.id)
+  const going = useGoing().filter(g => !looking && (g.near ? g.near === (dir ?? (at.t === 'co' ? co : undefined))?.id : !!dir && g.folder === dir.id))
   const own = !!dir && !looking && !recent && (dir.n > 0 || cards.length > 0 || going.length > 0)
   const foot = useGrow(files, recent, scroller)
   const press = (e: MouseEvent<HTMLElement>) => {

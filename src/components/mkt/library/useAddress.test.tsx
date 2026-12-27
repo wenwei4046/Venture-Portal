@@ -38,6 +38,15 @@ describe('the page’s place', () => {
     expect(page.at()).toEqual({ t: 'dir', id: PHOTOS })
   })
 
+  // Found by the review: *Library* in the side menu, pressed before Next had caught up with a move of the page's own.
+  it('follows a link back to the address Next still holds', async () => {
+    const page = open('')
+    await page.to(PHOTOS)
+    window.history.pushState(null, '', '/marketing/library')
+    await nextSays('', page.rerender)
+    expect(page.at()).toEqual({ t: 'home' })
+  })
+
   it('follows a link that leads here from elsewhere, and leaves with the page', async () => {
     const page = open('co=2990')
     window.history.pushState(null, '', `/marketing/library?folder=${BRAND}`)

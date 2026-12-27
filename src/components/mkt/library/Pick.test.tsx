@@ -127,6 +127,27 @@ describe('files picked from the Library', () => {
     expect(names()).toEqual(['Lobby'])
   })
 
+  it('that folder not made: its file stands where it was to stand, and asks where it goes', async () => {
+    let made: (r: unknown) => void = () => undefined
+    actions.newMktFolder.mockImplementation(() => new Promise(r => { made = r }))
+    sent.bring.mockImplementation(arrive)
+    files()
+    await draw()
+    await upload(png('Lobby.png'))
+    await press(screen.getByRole('option', { name: 'New folder' }))
+    const box = screen.getByRole('textbox', { name: 'Folder name' })
+    await act(async () => { fireEvent.change(box, { target: { value: 'Cut-outs' } }) })
+    await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }) })
+    await upload(png('Hall.png'))
+    await press(screen.getByRole('option', { name: 'Cut-outs' }))
+    await act(async () => made({ ok: false, reason: 'Folders go 8 deep at most.' }))
+    await press(button('Send Hall again'))
+    await press(screen.getByRole('option', { name: 'Product photos' }))
+    await waitFor(() => expect(button('Done, 1')).toBeInTheDocument())
+    await press(button('Done, 1'))
+    expect([names(), actions.fileMktLib.mock.calls.map(c => c[0]), onDone.mock.lastCall![2]]).toEqual([['Hall'], [PHOTOS], []])
+  })
+
   it('what is uploaded in it is filed in the folder it stands in, and picked; Done waits for what is still on its way', async () => {
     let go: () => void = () => undefined
     sent.bring.mockImplementation(async (list: File[]) => { await new Promise<void>(r => { go = r }); return arrive(list) })

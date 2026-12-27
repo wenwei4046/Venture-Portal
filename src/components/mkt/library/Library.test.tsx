@@ -441,6 +441,14 @@ describe('a folder just made', () => {
   const make = async (name = 'Cut-outs') => { await press(button('New folder')); await type('Folder name', name) }
   const dir = (name: string) => [...document.querySelectorAll<HTMLElement>('[data-dir]')].find(d => within(d).queryByText(name))!
   const at = () => [window.location.search, screen.getByRole('heading', { level: 1 }).textContent]
+  /** What the browser does as the page is closed or loaded again: whether it asks first. */
+  const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  const goes = () => {
+    sent.bring.mockImplementation(async (list: File[]) => list.map(f => ({ ok: true, file: { name: f.name, path: 'library/k/a.png' } })))
+    act_.fileMktLib.mockImplementation(async (folder: string, list: { name: string }[]) => ({ ok: true, files: list.map(f => ({ ...pageFromRow(sampleLibList({ in: 'ids', ids: [MAKOTO] })).files[0], id: `up ${f.name}`, folder, name: f.name })) }))
+  }
+  /** The usual folders of Lumen Café, as the database has them once they are made. */
+  const withUsual = (t: LibTree): LibTree => ({ ...t, folders: [...t.folders, ...t.usual.map(u => ({ ...MADE.folder, id: `d-${u.name}`, sub: 'co-LUME', name: u.name, tasks: false, n: 0, last: '', faces: [] }))] })
   const held = (files: File[] = []) => ({ types: files.length ? ['Files'] : ['text/plain'], items: [], files, setData: vi.fn(), effectAllowed: '' })
   const drag = async (from: HTMLElement | null, to: HTMLElement, dataTransfer = held()) => {
     if (from) await act(async () => { fireEvent.dragStart(from, { dataTransfer }) })
@@ -511,12 +519,13 @@ describe('a folder just made', () => {
 
   it('files dropped on it go into it, and the page with them', async () => {
     const made = slow()
-    sent.bring.mockImplementation(async (list: File[]) => list.map(f => ({ ok: true, file: { name: f.name, path: 'library/k/a.png' } })))
-    act_.fileMktLib.mockResolvedValue({ ok: true, files: [] })
+    goes()
     draw('?co=2990')
     await make()
+    expect(asks()).toBe(false)
     await drag(null, dir('Cut-outs'), held([png('Lobby.png')]))
-    expect(sent.bring).not.toHaveBeenCalled()
+    // On their way from now on: whoever loads the page again is asked first.
+    expect([sent.bring.mock.calls.length, asks()]).toEqual([0, true])
     await made.says()
     await waitFor(() => expect(act_.fileMktLib).toHaveBeenCalledExactlyOnceWith('d-cut', [expect.objectContaining({ name: 'Lobby' })]))
     expect(at()).toEqual(['?folder=d-cut', 'Cut-outs'])
@@ -563,8 +572,58 @@ describe('a folder just made', () => {
     await drag(dir('Campaign'), dir('Cut-outs'))
     await drag(null, dir('Cut-outs'), held([png('Lobby.png')]))
     await made.says({ ok: false, reason: 'Folders go 8 deep at most.' })
-    await waitFor(() => expect(said()).toBe('Lobby.png did not arrive'))
+    await waitFor(() => expect(said()).toBe('Lobby did not arrive'))
     expect([at()[0], written('Folder name'), dirs().includes('Campaign'), act_.moveMktLib.mock.calls.length, sent.bring.mock.calls.length]).toEqual(['?co=2990', 'Cut-outs', true, 0, 0])
+  })
+
+  it('…and its files stand where it was to stand: sent again, they ask where', async () => {
+    const made = slow()
+    goes()
+    draw('?co=2990')
+    await make()
+    await drag(null, dir('Cut-outs'), held([png('Lobby.png'), png('Hall.png')]))
+    await made.says({ ok: false, reason: 'Folders go 8 deep at most.' })
+    await type('Folder name', 'Cut-outs', 'Escape')
+    await press(button('Leave Hall'))
+    await press(button('Send Lobby again'))
+    expect(screen.getByText('Save 1 file to')).toBeInTheDocument()
+    await pick('Brand')
+    await waitFor(() => expect(act_.fileMktLib).toHaveBeenCalledExactlyOnceWith(BRAND, [expect.objectContaining({ name: 'Lobby' })]))
+    expect(at()).toEqual([`?folder=${BRAND}`, 'Brand'])
+    expect(screen.queryByRole('button', { name: /^Send .+ again$/ })).toBeNull()
+  })
+
+  // Found by the review of 27 Dec: the menu held the passing name, no box came, and nothing could be dragged any more.
+  it('its menu open as the answer comes, Rename opens its box; refused, what was typed stands there again', async () => {
+    const made = slow()
+    draw('?co=2990')
+    await make()
+    await press(button('More for Cut-outs'))
+    await made.says()
+    await pick('Rename')
+    expect(written('Folder name')).toBe('Cut-outs')
+    await type('Folder name', 'Clay', 'Escape')
+    expect(dir('Brand').getAttribute('draggable')).toBe('true')
+    // Named anew before it was made, and refused after.
+    const next = slow()
+    await make('Two')
+    await press(button('More for Two'))
+    await pick('Rename')
+    act_.editMktLib.mockResolvedValueOnce({ ok: false, reason: 'That folder is there already.' })
+    await type('Folder name', 'Three')
+    await next.says({ ok: true, folder: { ...MADE.folder, id: 'd-two', name: 'Two' } })
+    await waitFor(() => expect([said(), written('Folder name')]).toEqual(['That folder is there already.', 'Three']))
+  })
+
+  it('left with the browser’s Back while it is made, nobody is pulled into it', async () => {
+    const made = slow()
+    draw()
+    await press(button('Open 2990 Home, 46 files'))
+    await make()
+    await press(button(/^Open Cut-outs/))
+    await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 30)) })
+    await made.says()
+    expect(at()).toEqual(['', 'Library'])
   })
 
   it('only its answer lost: it is looked for, and never made twice', async () => {
@@ -608,12 +667,54 @@ describe('a folder just made', () => {
     }
   })
 
+  // Found by the review of 27 Dec: the page drawn again before they were told apart took them away, with what waited.
+  it.each([['the page drawn again first', false], ['told by that page alone', true]])('the usual folders, %s: the one pressed opens', async (_, unread) => {
+    const usual = slow(act_.usualMktFolders)
+    read.readTree.mockImplementation(() => (unread ? Promise.resolve(null) : new Promise(() => undefined)))
+    const view = draw('?co=LUME')
+    await press(button('Usual folders'))
+    await press(button(/^Open Brand/))
+    if (unread) await usual.says({ ok: true, ids: ['d-Brand'] })
+    await act(async () => view.rerender(page('?co=LUME', all, {}, withUsual)))
+    expect([dirs().length, at()[0]]).toEqual(unread ? [0, '?folder=d-Brand'] : [7, '?co=LUME'])
+    if (!unread) await usual.says({ ok: true, ids: ['d-Brand'] })
+    expect(at()[0]).toBe('?folder=d-Brand')
+  })
+
+  it('…and a name half written over one of them stays in its box, and is theirs', async () => {
+    const usual = slow(act_.usualMktFolders)
+    read.readTree.mockResolvedValue(null)
+    const view = draw('?co=LUME')
+    await press(button('Usual folders'))
+    await press(button('More for Brand'))
+    await pick('Rename')
+    await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: 'Folder name' }), { target: { value: 'Brand 2027' } }) })
+    await usual.says({ ok: true, ids: ['d-Brand'] })
+    await act(async () => view.rerender(page('?co=LUME', all, {}, withUsual)))
+    expect([written('Folder name'), document.querySelectorAll('[data-dir]').length]).toEqual(['Brand 2027', 7])
+    await key('Enter', screen.getByRole('textbox', { name: 'Folder name' }))
+    expect(act_.editMktLib).toHaveBeenCalledExactlyOnceWith('d-Brand', { name: 'Brand 2027' }, { name: 'Brand' })
+  })
+
+  it('a brand book, uploaded while Brand is being made, arrives in it', async () => {
+    const usual = slow(act_.usualMktFolders)
+    goes()
+    draw('?co=LUME')
+    await press(button('Usual folders'))
+    await press(button('Brand book'))
+    await act(async () => { fireEvent.change(screen.getByLabelText('Choose one file'), { target: { files: [new File(['x'], 'Lumen book.pdf', { type: 'application/pdf' })] } }) })
+    read.readTree.mockImplementation(async () => withUsual(treeFromRow(sampleLibTree())))
+    await usual.says({ ok: true, ids: ['d-Brand'] })
+    await waitFor(() => expect(act_.saveMktCompany).toHaveBeenCalledExactlyOnceWith('co-LUME', { book: 'up Lumen book' }))
+    expect(act_.fileMktLib.mock.calls.map(c => c[0])).toEqual(['d-Brand'])
+  })
+
   it('the usual folders, and a new company, open the same way', async () => {
     const usual = slow(act_.usualMktFolders)
     const view = draw('?co=LUME')
     await press(button('Usual folders'))
     await press(button(/^Open Brand/))
-    read.readTree.mockImplementation(async () => { const t = treeFromRow(sampleLibTree()); return { ...t, folders: [...t.folders, ...t.usual.map(u => ({ ...MADE.folder, id: `d-${u.name}`, sub: 'co-LUME', name: u.name, tasks: false, n: 0, last: '', faces: [] }))] } })
+    read.readTree.mockImplementation(async () => withUsual(treeFromRow(sampleLibTree())))
     await usual.says({ ok: true, ids: ['d-Brand'] })
     await waitFor(() => expect(at()[0]).toBe('?folder=d-Brand'))
     view.unmount()

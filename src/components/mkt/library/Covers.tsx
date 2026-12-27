@@ -245,7 +245,7 @@ export const FileCard = memo(function FileCard({ file, tone, where, hue, of, on,
 
 /** One on its way up: its own picture, how far it is — or what to do when it did not arrive. Drawn again only as it changes
  * itself: of a thousand sent together four move at a time. */
-export const GoingCard = memo(function GoingCard({ g, onAgain, onLeave }: { g: Going; onAgain: (id: string) => void; onLeave: (id: string) => void }) {
+export const GoingCard = memo(function GoingCard({ g, onAgain, onLeave }: { g: Going; /** `by`: what was pressed, for a list to open at. */ onAgain: (id: string, by: HTMLElement) => void; onLeave: (id: string) => void }) {
   return (
     <div className={`${s.file} ${s.sending}`}>
       <div className={s.go}>
@@ -253,7 +253,7 @@ export const GoingCard = memo(function GoingCard({ g, onAgain, onLeave }: { g: G
           {g.picture ? <img src={g.picture} alt="" /> : g.kind === 'paper' || g.kind === 'zip' ? <Paper look={paperLook(g.file.name)} first={null} /> : <Icon name={g.kind === 'video' ? 'video' : 'photo'} />}
           {g.failed ? (
             <span className={s.again}>
-              <button type="button" className={f.round} title={g.failed} aria-label={`Send ${g.name} again`} onClick={() => onAgain(g.id)}><Icon name="repeat" /></button>
+              <button type="button" className={f.round} title={g.failed} aria-label={`Send ${g.name} again`} onClick={e => onAgain(g.id, e.currentTarget)}><Icon name="repeat" /></button>
               <button type="button" className={f.round} title="Leave it" aria-label={`Leave ${g.name}`} onClick={() => onLeave(g.id)}><Icon name="x" /></button>
             </span>
           ) : (
