@@ -101,6 +101,10 @@ describe('two people in the same minutes', () => {
     // One's own words, kept a moment ago, come back shorter: no word twice.
     expect(mergeText('Hello world', '', 'Hello w')).toBe('Hello world')
     expect(mergeText('Hello w', '', 'Hello world')).toBe('Hello world')
+    expect(mergeText('Oh Hello there Sell sofas', 'Sell sofas', 'Hello Sell sofas')).toBe('Oh Hello there Sell sofas')
+    expect(mergeText('周三先在家里拍', '在家里拍', '先在家里拍')).toBe('周三先在家里拍')
+    // …but a word is not the piece of another it is spelled in.
+    expect(mergeText('mascara', '', 'car')).toBe('car mascara')
     // Both in front of the same words, one beginning as they do: neither that word nor anything else twice.
     expect(mergeText('Also this. Ask Kelvin.', 'Ask Kelvin.', 'First. Ask Kelvin.')).toBe('First. Also this. Ask Kelvin.')
     expect(mergeText('One two. One more.', 'One more.', 'Three. One more.')).toBe('Three. One two. One more.')
@@ -108,6 +112,33 @@ describe('two people in the same minutes', () => {
     expect(mergeText('Send the reel.', 'See the cut. Send the reel.', 'See the cut. Send the reel. Then post.')).toBe('Send the reel. Then post.')
     // One cleared it, the other wrote in it.
     expect(mergeText('', 'Old', 'Old and new')).toBe('Old and new')
+  })
+  // Whatever one changed was one place, from the first to the last word of it: the other's word within it, and the whole text stood there twice.
+  it('one wrote at the start and at the end of it, the other in between: once, with all of it', () => {
+    const was = 'The stand is by the door on the left.'
+    const theirs = 'Note: The stand is by the door on the left. Bring tape.'
+    const mine = 'The stand is by the wide door on the left.'
+    const both = 'Note: The stand is by the wide door on the left. Bring tape.'
+    expect([mergeText(mine, was, theirs, '\n'), mergeText(theirs, was, mine, '\n')]).toEqual([both, both])
+    expect(mergeText('在展厅门口拍两张合照', '在展厅门口拍一张合照', '先在展厅门口拍一张合照再发')).toBe('先在展厅门口拍两张合照再发')
+    // Both at both ends.
+    expect(mergeText('mine one two three four ours', 'one two three four', 'theirs one two three four end')).toBe('theirs mine one two three four end ours')
+    // Two words the same are no place of their own: the figure and its day are one thing.
+    expect(mergeText('RM 3,500 for ads by Friday', 'RM 3,000 for ads by Monday', 'RM 4,000 for ads by Tuesday')).toBe('RM 4,000 3,500 for ads by Tuesday Friday')
+    expect(mergeText('RM 3,500 on Friday', 'RM 3,000 on Monday', 'RM 3,000 on Tuesday')).toBe('RM 3,000 on Tuesday 3,500 on Friday')
+  })
+  it('of three places changed by one and two by the other, no word is lost and none stands there twice', () => {
+    const was = Array.from({ length: 40 }, (_, i) => `w${i}`)
+    let seed = 7
+    const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n }
+    for (let round = 0; round < 300; round++) {
+      // Each puts words in at places of their own, four words apart at least: no two of them touch.
+      const places = Array.from({ length: 9 }, (_, i) => 4 * i + 2).sort(() => rnd(3) - 1)
+      const write = (who: string, at: readonly number[]) => was.flatMap((w, i) => (at.includes(i) ? [`${who}${i}`, w] : [w])).join(' ')
+      const [a, b] = [places.slice(0, 3), places.slice(3, 5)]
+      const want = was.flatMap((w, i) => [...(a.includes(i) ? [`a${i}`] : []), ...(b.includes(i) ? [`b${i}`] : []), w]).join(' ')
+      expect(mergeText(write('a', a), was.join(' '), write('b', b))).toBe(want)
+    }
   })
   it('puts lines together: both new ones, one written on by each, one taken off by one', () => {
     const d = doc()

@@ -293,7 +293,8 @@ export function withoutRefused(patch: MinPatch, refused: readonly MinPatch[]): M
 const LETTER = /[^\s\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/
 const joined = (a: string | undefined, b: string | undefined) => !!a && !!b && LETTER.test(a) && LETTER.test(b)
 /** Where a text was changed, whole words of it, and what stands there now. */
-function cut(was: string, now: string): { from: number; to: number; put: string } {
+interface Cut { from: number; to: number; put: string }
+function cut(was: string, now: string): Cut {
   let from = 0
   while (from < was.length && from < now.length && was[from] === now[from]) from++
   let end = 0
@@ -310,21 +311,63 @@ function cut(was: string, now: string): { from: number; to: number; put: string 
   while (end > 0 && (joined(was[was.length - 1 - end], was[was.length - end]) || joined(now[now.length - 1 - end], now[now.length - end]))) end--
   return { from, to: was.length - end, put: now.slice(from, now.length - end) }
 }
+/** A word, a blank, a letter of Chinese. */
+const WORDS = /[^\s\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]+|[\s\S]/g
+/** So many words that stand as they were are no accident: what is changed on each side of them is two places. */
+const RUN = 3
+const weight = (l: readonly string[]) => l.reduce((n, x) => n + (LETTER.test(x) ? 1 : x.trim() ? .5 : 0), 0)
+/** Every place a text was changed at. */
+function cuts(was: string, now: string): Cut[] {
+  const one = cut(was, now)
+  const [a, b] = [was.slice(one.from, one.to), one.put].map(x => x.match(WORDS) ?? [])
+  if (weight(a) < RUN || weight(b) < RUN || a.length * b.length > 2e7) return [one]
+  // By word: how many of both are the same from there on.
+  const w = b.length + 1
+  const same = new Uint16Array((a.length + 1) * w)
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) same[i * w + j] = a[i] === b[j] ? same[(i + 1) * w + j + 1] + 1 : Math.max(same[(i + 1) * w + j], same[i * w + j + 1])
+  const runs: { a: number; b: number; n: number }[] = []
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (a[i] !== b[j]) { if (same[(i + 1) * w + j] >= same[i * w + j + 1]) i++; else j++; continue }
+    const last = runs.at(-1)
+    if (last && last.a + last.n === i && last.b + last.n === j) last.n++
+    else runs.push({ a: i, b: j, n: 1 })
+    i++
+    j++
+  }
+  const out: Cut[] = []
+  let [i, j, at] = [0, 0, one.from]
+  for (const r of [...runs.filter(r => weight(a.slice(r.a, r.a + r.n)) >= RUN), { a: a.length, b: b.length, n: 0 }]) {
+    const [old, put] = [a.slice(i, r.a).join(''), b.slice(j, r.b).join('')]
+    if (old !== put) { const c = cut(old, put); out.push({ from: at + c.from, to: at + c.to, put: c.put }) }
+    at += old.length + a.slice(r.a, r.a + r.n).join('').length
+    ;[i, j] = [r.a + r.n, r.b + r.n]
+  }
+  return out
+}
+/** Every word of the one stands in the other as it is: one's own, kept a moment ago, come back before or behind what was typed since. */
+const inWords = (x: string) => `\n${(x.match(WORDS) ?? []).filter(w => w.trim()).join('\n')}\n`
+const holds = (x: string, y: string) => x.startsWith(y) || inWords(x).includes(inWords(y))
 /** Both wrote in it: each where they wrote; in the same place, theirs and then ours. */
 export function mergeText(mine: string, was: string, theirs: string, between = ' '): string {
   if (mine === was || mine === theirs) return theirs
   if (theirs === was) return mine
-  const [a, b] = [cut(was, mine), cut(was, theirs)]
-  if (a.from === b.from && a.to === b.to && a.put.startsWith(b.put)) return mine
-  if (a.from === b.from && a.to === b.to && b.put.startsWith(a.put)) return theirs
+  const all = [...cuts(was, mine).map(c => ({ ...c, own: true })), ...cuts(was, theirs).map(c => ({ ...c, own: false }))].sort((x, y) => x.from - y.from || x.to - y.to)
   // One took a piece away and the other wrote right after it: that is one place.
-  const apart = (x: typeof a, y: typeof a) => x.from !== y.from && (x.to < y.from || (x.to === y.from && !!x.put && !!y.put))
-  if (apart(a, b)) return was.slice(0, a.from) + a.put + was.slice(a.to, b.from) + b.put + was.slice(b.to)
-  if (apart(b, a)) return was.slice(0, b.from) + b.put + was.slice(b.to, a.from) + a.put + was.slice(a.to)
-  const [from, to] = [Math.min(a.from, b.from), Math.max(a.to, b.to)]
-  const [ours, their] = [a, b].map(x => was.slice(from, x.from) + x.put + was.slice(x.to, to))
-  if (!ours.trim() || !their.trim()) return was.slice(0, from) + (their.trim() ? their : ours) + was.slice(to)
-  return was.slice(0, from) + their + (/\s$/.test(their) || /^\s/.test(ours) ? '' : between) + ours + was.slice(to)
+  const apart = (x: Cut, y: Cut) => x.from !== y.from && (x.to < y.from || (x.to === y.from && !!x.put && !!y.put))
+  let [out, at] = ['', 0]
+  while (all.length) {
+    const here = [all.shift()!]
+    while (all.length && here.some(x => !apart(x, all[0]))) here.push(all.shift()!)
+    const [from, to] = [here[0].from, Math.max(...here.map(c => c.to))]
+    const [a, b] = [here.filter(c => c.own), here.filter(c => !c.own)]
+    const says = (l: readonly Cut[]) => l.reduce((s, c, i) => s + was.slice(i ? l[i - 1].to : from, c.from) + c.put, '') + was.slice(l.length ? l[l.length - 1].to : from, to)
+    const [ours, their] = [says(a), says(b)]
+    const alike = a.length === 1 && b.length === 1 && a[0].from === b[0].from && a[0].to === b[0].to
+    out += was.slice(at, from) + (!b.length || (alike && holds(ours, their)) ? ours : !a.length || ours === their || (alike && holds(their, ours)) ? their
+      : !ours.trim() || !their.trim() ? (their.trim() ? their : ours) : their + (/\s$/.test(their) || /^\s/.test(ours) ? '' : between) + ours)
+    at = to
+  }
+  return out + was.slice(at)
 }
 const sameLine = (a: Line, b: Line) => a.c.join('\u0000') === b.c.join('\u0000')
 /** Line by line: one we took off goes unless they wrote on it since; one they took off stays only if we did; one both wrote on is
