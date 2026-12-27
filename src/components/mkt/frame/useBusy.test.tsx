@@ -66,11 +66,16 @@ describe('useBusy', () => {
   })
 })
 
-/** An async function handed to a transition: to `startTransition`, or to what `useTransition` gave, whatever it is called there. */
-function heldBack(text: string): string[] {
-  const code = text.replace(/\/\/.*$/gm, '')
-  const starts = [...code.matchAll(/\[[^\]]*?,\s*(\w+)\s*\]\s*=\s*(?:React\.)?useTransition\(/g)].map(m => m[1])
-  return ['startTransition', ...starts].filter(n => new RegExp(`\\b${n}\\(\\s*async\\b`).test(code))
+/** Where a transition is right: what it waits for is a page. Any other place is asked about here first — an answer awaited in one, in
+ * whatever form (`start(async …)`, `start(run)`, `start(() => save(id))`), holds every navigation back. */
+const FOR_A_PAGE: Record<string, string> = {
+  'mkt/calendar/Calendar.tsx': 'the calendar at another address',
+  'mkt/content/ContentTracker.tsx': 'the page read again after a save',
+  'mkt/ideas/IdeationBank.tsx': 'the page read again after a save',
+  'mkt/perf/useDays.ts': 'the figures at another address',
+  'mkt/shell/MktViewName.tsx': 'another view: its action answers with that page (a redirect), and until it is there this one stays as it is',
+  'mkt/space/Space.tsx': 'the next page',
+  'mkt/tracking/TrackingPage.tsx': 'Tracking at another address',
 }
 describe('no answer is awaited inside a transition', () => {
   const files = (dir: string): string[] =>
@@ -79,16 +84,10 @@ describe('no answer is awaited inside a transition', () => {
       return e.isDirectory() ? files(at) : /\.tsx?$/.test(e.name) && !e.name.includes('.test.') ? [at] : []
     })
 
-  it('in none of Marketing’s — useBusy instead', () => {
+  it('in none of Marketing’s: a transition is for a page, useBusy for an answer', () => {
     const all = ['src/components/mkt', 'src/components/mkt-app'].flatMap(files)
     expect(all.length).toBeGreaterThan(200)
-    expect(all.filter(f => heldBack(readFileSync(f, 'utf8')).length).map(f => f.replace(/\\/g, '/'))).toEqual([])
-  })
-
-  it('it finds one, by any name', () => {
-    expect(heldBack('const [busy, go] = useTransition()\ngo(async () => {})')).toEqual(['go'])
-    expect(heldBack('startTransition(async () => {})')).toEqual(['startTransition'])
-    expect(heldBack('const [p, start] = useTransition()\nstart(() => router.push(to))')).toEqual([])
-    expect(heldBack('const [p, start] = useBusy()\nstart(async () => {})')).toEqual([])
+    const uses = all.filter(f => /\b(useTransition|startTransition|useActionState|useFormStatus)\b/.test(readFileSync(f, 'utf8').replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')))
+    expect(uses.map(f => f.replace(/\\/g, '/').replace('src/components/', '')).sort()).toEqual(Object.keys(FOR_A_PAGE))
   })
 })

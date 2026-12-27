@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import { Select } from '@/components/hrv/select'
 import { shortDay } from '@/lib/marketing/board'
 import { deleteMktIdea, saveMktIdea } from '@/lib/marketing/idea-actions'
@@ -19,7 +19,10 @@ const BLANK: Draft = { id: null, title: '', note: '', link: '', sub: '' }
 
 export default function IdeationBank({ data, canWrite = false, canOpen = false }: { data: IdeaBank; canWrite?: boolean; canOpen?: boolean }) {
   const router = useRouter()
-  const [pending, start] = useBusy()
+  const [saving, start] = useBusy()
+  // Until the page has the new list, nothing on the old one is asked for again.
+  const [redrawing, redraw] = useTransition()
+  const pending = saving || redrawing
   const [q, setQ] = useState('')
   const [sub, setSub] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -43,14 +46,14 @@ export default function IdeationBank({ data, canWrite = false, canOpen = false }
     if (!r.ok) return setError(r.reason)
     setDraft(null)
     setError(null)
-    router.refresh()
+    redraw(() => router.refresh())
   })
   const remove = (i: Idea) => start(async () => {
     const r = await deleteMktIdea(i.id)
     setAsking(null)
     if (!r.ok) return setError(r.reason)
     setError(null)
-    router.refresh()
+    redraw(() => router.refresh())
   })
 
   const form = draft ? (
