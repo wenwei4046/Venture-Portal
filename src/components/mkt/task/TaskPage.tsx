@@ -21,7 +21,7 @@ import { extraColsOf, newFromHref, opensFrom, picWaits, seriesView, type MktTask
 import { partDoc, taskDoc, type DocLine, type DocStage } from '@/lib/marketing/task-doc'
 import { PART_TOP } from '@/lib/marketing/talk'
 import { picLinks } from '@/lib/marketing/task-links'
-import { fieldKey, missingWork, type FormField } from '@/lib/marketing/tasks'
+import { NOTE, fieldKey, missingWork, type FormField } from '@/lib/marketing/tasks'
 import { loadWords, taskHref, type MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import AdsReport from '../ads/AdsReport'
@@ -55,7 +55,7 @@ import { giveList, lineList } from './GiveSub'
 import { handsOf } from './hands'
 import Stage, { Mark, Record } from './Stage'
 import TaskMinutes from './TaskMinutes'
-import { NOTE, UNSAVED, useWork } from './useWork'
+import { UNSAVED, useWork } from './useWork'
 import t from './page.module.css'
 
 // One task on one page, one line from the first stage to the last (Marketing View v2, 2026-12-26 — note 06): what was handed

@@ -235,6 +235,8 @@ export function tableRows(v: unknown): string[][] {
  * left empty is nothing yet. */
 export const filledRows = (rows: readonly string[][], preset = 0): string[][] => rows.filter((r, i) => i < preset || r.some(c => c.trim()))
 
+/** The note, where a stage's fields go by their labels. */
+export const NOTE = ''
 export const EMPTY_WORK: StageWork = { notes: '', links: [], vals: {}, files: [] }
 
 /** A stage's form as the database keeps it (spec.form). */

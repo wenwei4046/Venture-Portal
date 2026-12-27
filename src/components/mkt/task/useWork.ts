@@ -5,7 +5,7 @@ import type { Clash, MktWorkPatch } from '@/lib/marketing/actions'
 import { LIB_MAX_BYTES, STAGE_MAX_FILES, type LibFile } from '@/lib/marketing/library'
 import type { MktTaskPage } from '@/lib/marketing/task'
 import type { TaskDoc } from '@/lib/marketing/task-doc'
-import { EMPTY_WORK, filledRows, tableRows, workFromRow, type FormField, type StageFile, type StageWork, type WorkLink } from '@/lib/marketing/tasks'
+import { EMPTY_WORK, NOTE, filledRows, tableRows, workFromRow, type FormField, type StageFile, type StageWork, type WorkLink } from '@/lib/marketing/tasks'
 import { bring, takeBack } from '../library/send'
 import { askTwice } from '../library/twice'
 import type { TaskHands } from './hands'
@@ -52,8 +52,6 @@ export interface Work {
 export const UNSAVED = 'It could not be saved. Please try again.'
 const WAIT = 700
 const NONE: Typed = { vals: {} }
-/** The note, where fields go by their labels. */
-export const NOTE = ''
 const empty = (t: Typed) => t.notes === undefined && !Object.keys(t.vals).length
 /** The same file in the same place: one of the Library's may answer two fields. */
 const same = (a: { path: string; field: string | null }, b: { path: string; field: string | null }) => a.path === b.path && a.field === b.field
