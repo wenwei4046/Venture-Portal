@@ -344,6 +344,10 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
   .grid { --cell: 84px; }
   .theirs { grid-template-columns: auto auto minmax(0, 1fr); }
   .theirs > p { grid-column: 1 / -1; }
+  /* …and a company's name under its mark, so the ID keeps its room. */
+  .head > [data-named] { flex-direction: column; align-items: flex-start; gap: 1px; }
+  .head > [data-named] > :first-child:not(:last-child) { height: 18px; }
+  .head > [data-named] > :last-child { font-size: 10px; line-height: 12px; }
   .over { flex: 1; }
   .over + small { display: none; }
   .run { grid-template-columns: minmax(0, 1fr) 8.5em; padding-block: 8px; }

@@ -3,8 +3,6 @@
 // figures are the database's. What is changed here and not kept yet is worked out by the same rule until the database has
 // answered (bill-book.test.ts holds the two to the same numbers). Months are 'YYYY-MM'; money is added in sen. Pure.
 
-import { calledName } from './called'
-
 export type BillKind = 'one' | 'recurring'
 /** To submit · its month has not begun · with Finance · billed · paid. The invoice says it, never a word typed here. `going`: this page has handed
  * it in, and the database has not said yet that it is. */
@@ -84,7 +82,7 @@ const cellOf = (c: Record<string, unknown>): BookCell[] => {
   const b = isObj(c.bill) ? c.bill : null
   return [{
     month, part: num(c.part), amount: num(c.amount), is: STANDS.find(s => s === c.is) ?? 'open',
-    bill: b && { id: str(b.id), on: str(b.on), by: calledName(str(b.by)), no: orNull(b.no), billed: orNull(b.billed), paid: orNull(b.paid) },
+    bill: b && { id: str(b.id), on: str(b.on), by: str(b.by), no: orNull(b.no), billed: orNull(b.billed), paid: orNull(b.paid) },
   }]
 }
 const lineOf = (l: Record<string, unknown>): BookLine => ({
