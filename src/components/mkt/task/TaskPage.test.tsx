@@ -11,9 +11,21 @@ import type { MktMate } from '@/lib/marketing/work-list'
 
 const actions = vi.hoisted(() => Object.fromEntries([
   'acceptMktStage', 'startMktStage', 'saveMktWork', 'saveMktStageFiles', 'submitMktStage', 'decideMktStage', 'addMktSubtask', 'takeMktSubtask', 'saveMktSubtask', 'deliverMktSubtask',
-  'reviewMktSubtask', 'changeMktSubtask', 'removeMktSubtask', 'nudgeMkt', 'setMktSeries', 'markMktPost', 'unmarkMktPost', 'deleteMktProject', 'detachMktTaskFile', 'addMktOption',
+  'reviewMktSubtask', 'changeMktSubtask', 'removeMktSubtask', 'nudgeMkt', 'setMktSeries', 'markMktPost', 'unmarkMktPost', 'deleteMktProject', 'detachMktTaskFile', 'addMktOption', 'pressMktFor',
 ].map(n => [n, vi.fn()])))
-vi.mock('@/lib/marketing/actions', () => actions)
+/** What each save says to have stood there: beside what changed, which is all the other tests ask about. */
+const stood = vi.hoisted(() => [] as unknown[])
+vi.mock('@/lib/marketing/actions', () => {
+  const bare = (name: string) => (project: string, of: unknown, { was, ...work }: { was?: unknown }) => {
+    stood.push(was)
+    return actions[name](project, of, work)
+  }
+  const files = (project: string, of: unknown, list: unknown, was: unknown) => {
+    stood.push({ files: was })
+    return actions.saveMktStageFiles(project, of, list)
+  }
+  return { ...actions, saveMktWork: bare('saveMktWork'), saveMktSubtask: bare('saveMktSubtask'), saveMktStageFiles: files }
+})
 const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn(), reassignMktApprover: vi.fn(), setMktTaskNotify: vi.fn(), addMktStageOption: vi.fn() }))
 vi.mock('@/lib/marketing/task-actions', () => taskActions)
 const moves = vi.hoisted(() => ({ moveMktStage: vi.fn(), undoMktMove: vi.fn() }))
@@ -32,7 +44,7 @@ vi.mock('../library/looks', () => ({ looksOf: async () => ({ preview: null, look
 const library = vi.hoisted(() => ({ asked: null as { co: string | null; several?: boolean; taken?: readonly string[]; onDone: (add: unknown[], off: string[], late: string[]) => void } | null }))
 vi.mock('../library/Pick', () => ({ default: (p: NonNullable<typeof library.asked>) => { library.asked = p; return <div role="dialog" aria-label="Library" /> } }))
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => router }))
+vi.mock('next/navigation', async () => (await import('@/test/mkt-address')).navigation(router))
 vi.mock('../audit/read', () => ({ readProjectLog: vi.fn(async () => ({ log: null })) }))
 const campActions = vi.hoisted(() => ({ linkMktCampaign: vi.fn(), saveMktCampaign: vi.fn() }))
 vi.mock('@/lib/marketing/campaign-actions', () => campActions)
@@ -84,7 +96,8 @@ const draw = (initial: MktTaskPage, can: TaskViewer, more: Partial<Parameters<ty
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
 const press = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el, { detail: 1 }) }) }
 const stage = (name: string) => screen.getByRole('region', { name })
-const said = () => screen.getByRole('status').textContent
+/** What was last said: over the page, a band may say whom one works for. */
+const said = () => screen.getAllByRole('status').at(-1)?.textContent
 /** The stage a step is for: the one the page shows. */
 const meant = (ver = 0, stage = 1) => ({ stage, ver, level: 0 })
 const wait = (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
@@ -101,6 +114,8 @@ beforeEach(() => {
   bucket.upload.mockResolvedValue({ data: { path: 'x' }, error: null })
   bucket.remove.mockResolvedValue({ data: [], error: null })
   sessionStorage.clear()
+  stood.length = 0
+  window.history.replaceState(null, '', '/marketing/projects/TSK-CAR-2612-014')
 })
 afterEach(cleanup)
 
@@ -369,6 +384,167 @@ describe('what a stage asks for', () => {
     await press(button('Row'))
     expect(within(table).getAllByRole('row')).toHaveLength(4)
     expect(button('Send to Rachel').title).toBe('Fill in Shot list')
+  })
+})
+
+// 2026-12-27 — Loo: "manager 和 assistant manager 可以帮同事按"; "帮按也要对没有 login 的人有效"; "画面上清楚写着现在是在帮谁按". The same steps, through
+// the one door the database has for it: tests/member-sql/validate-marketing-help.mjs.
+describe('a manager works for whoever has it', () => {
+  const HELPER = (over: Row = {}, more: Parameters<typeof page>[2] = {}, me = RACHEL) => {
+    const p = page(me, over, more)
+    return { ...p, approveFor: true }
+  }
+  const noLogin = (p: MktTaskPage) => ({ ...p, team: p.team.map(x => (x.id === ALI ? { ...x, user: null } : x)) })
+  /** The buttons at the foot of a stage: whoever has it and its day are buttons too, over them. */
+  const foot = (name = 'Edit') => [...stage(name).querySelectorAll('[class*="foot"] button')].map(b => b.textContent)
+  const door = () => actions.pressMktFor.mock.calls
+  const band = () => document.querySelector('[data-mv-help]')?.textContent ?? null
+  const address = () => window.location.pathname + window.location.search
+
+  it('she only looks, until she says so: whose it is, then the band, the address and every button say for whom', async () => {
+    draw(noLogin(HELPER({ status: 'todo', startedAt: null })), MANAGER, { mates: MATES.map(m => (m.id === ALI ? { ...m, login: false } : m)) })
+    // Nobody can ring somebody without a login.
+    expect([within(stage('Edit')).getByText('Ali has no login'), foot(), band()]).toEqual([expect.anything(), ['Work for Ali'], null])
+    await press(button('Work for Ali'))
+    expect([band(), address(), foot()]).toEqual(['AYou are working for AliStop', '/marketing/projects/TSK-CAR-2612-014?for=s-ali', ['Accept for Ali', 'Start for Ali']])
+    expect(within(stage('Edit')).queryByText('Ali has no login')).toBeNull()
+    actions.pressMktFor.mockResolvedValue({ ok: true, page: HELPER({ startedAt: null }), at: clock(), option: '' })
+    await press(button('Accept for Ali'))
+    expect(door()).toEqual([[ALI, { step: 'accept', project: 'p1', at: meant() }]])
+    expect(foot()).toEqual(['Start for Ali'])
+    actions.pressMktFor.mockResolvedValue({ ok: true, page: HELPER(), at: clock(), option: '' })
+    await press(button('Start for Ali'))
+    expect(door()[1]).toEqual([ALI, { step: 'start', project: 'p1', at: meant() }])
+    // The form is open as it is for him.
+    expect([screen.getByRole('textbox', { name: 'Edit notes' }), button('Send to Rachel for Ali').disabled]).toEqual([expect.anything(), true])
+    expect([actions.acceptMktStage, actions.startMktStage].map(f => f.mock.calls.length)).toEqual([0, 0])
+    await press(button('Stop'))
+    expect([band(), address(), screen.queryByRole('textbox'), foot()]).toEqual([null, '/marketing/projects/TSK-CAR-2612-014', null, ['Nudge', 'Work for Ali']])
+  })
+
+  it('what is typed, picked, sent up and given out is his; an option of this task too', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    const form = [{ label: 'Edit notes', type: 'Text' }, { label: 'Mood', type: 'Select', opts: ['Bright', 'Calm'] }, { label: 'Clip', type: 'File' }]
+    // A version of its own: this window remembers what it sent of each.
+    draw(HELPER({ ver: 3, spec: { form }, work: { vals: { 'Edit notes': '28 s' } } }), MANAGER)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Edit notes' }), { target: { value: '28 s cut' } })
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Edit notes' }))
+    await waitFor(() => expect(door()).toEqual([[ALI, { step: 'save', project: 'p1', stage: 1, work: { vals: { 'Edit notes': '28 s cut' }, was: { vals: { 'Edit notes': ['28 s'] } } } }]]))
+    actions.pressMktFor.mockResolvedValueOnce({ ok: true, page: null, at: clock(), option: 'Warm' })
+    await press(button('Mood'))
+    await press(screen.getByRole('menuitem', { name: 'Add an option' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Add an option' }), { target: { value: 'Warm' } })
+    await press(button('Add'))
+    expect(door()[1]).toEqual([ALI, { step: 'option', project: 'p1', stage: 1, field: 'Mood', option: 'Warm' }])
+    await waitFor(() => expect(door()[2]).toEqual([ALI, { step: 'save', project: 'p1', stage: 1, work: { vals: { Mood: 'Warm' }, was: { vals: { Mood: [null] } } } }]))
+    await act(async () => { fireEvent.change(screen.getByLabelText('Upload Clip'), { target: { files: [new File(['x'], 'cut.mp4', { type: 'video/mp4' })] } }) })
+    await waitFor(() => expect(door()[3]).toEqual([ALI, { step: 'save', project: 'p1', stage: 1, work: { files: [expect.objectContaining({ name: 'cut.mp4', field: 'Clip' })], was: { files: [] } } }]))
+    await press(within(stage('Edit')).getByRole('button', { name: 'Sub-task' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Sub-task' }), { target: { value: 'Thumbnail' } })
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    await press(button('Create for Ali'))
+    expect(door()[4]).toEqual([ALI, { step: 'sub_add', project: 'p1', stage: 1, title: 'Thumbnail', staff: MEI, due: '2026-12-28', field: null }])
+    expect([actions.saveMktWork, actions.saveMktStageFiles, actions.addMktSubtask, taskActions.addMktStageOption].map(f => f.mock.calls.length)).toEqual([0, 0, 0, 0])
+  })
+
+  it('handed in for him, it is with its approver: her own yes is given as herself, anybody else’s for them', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    draw(HELPER({ work: FULL }), MANAGER)
+    const sent = { status: 'review', ver: 1, work: FULL }
+    actions.pressMktFor.mockResolvedValue({ ok: true, page: HELPER(sent), at: clock(), option: '' })
+    await press(button('Send to Rachel for Ali'))
+    expect(door()).toEqual([[ALI, { step: 'submit', project: 'p1', at: meant(), pick: null }]])
+    expect([within(stage('Edit')).getByText('With Rachel to approve'), foot()]).toEqual([expect.anything(), ['Work as myself']])
+    await press(button('Work as myself'))
+    expect([band(), address()]).toEqual([null, '/marketing/projects/TSK-CAR-2612-014'])
+    await press(button('Approve'))
+    expect(actions.decideMktStage).toHaveBeenCalledExactlyOnceWith('p1', true, undefined, meant(1))
+    cleanup()
+    // The shared login, on nobody's record: it presses for Rachel too.
+    window.history.replaceState(null, '', '/marketing/projects/TSK-CAR-2612-014')
+    draw({ ...HELPER(sent), me: null }, MANAGER)
+    await press(button('Work for Rachel'))
+    actions.pressMktFor.mockReset().mockResolvedValue({ ok: true, page: { ...HELPER(sent), me: null }, at: clock(), option: '' })
+    await press(button('Ask for changes'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'What should change?' }), { target: { value: 'Louder' } })
+    await press(button('Send back for Rachel'))
+    expect(door()).toEqual([[RACHEL, { step: 'changes', project: 'p1', at: meant(1), reason: 'Louder' }]])
+    await press(button('Cancel'))
+    await press(button('Approve for Rachel'))
+    expect(door()[1]).toEqual([RACHEL, { step: 'approve', project: 'p1', at: meant(1) }])
+  })
+
+  it('a yes is only offered where it may be given for them; several: she picks whose', async () => {
+    const two = { status: 'review', ver: 1, work: FULL, levels: [{ ids: [MEI, ALI], rule: 'any' }], owner: RACHEL }
+    const { unmount } = draw({ ...page(RACHEL, two), approveFor: false }, MANAGER)
+    expect([within(stage('Edit')).getByText('With Mei or Ali to approve'), foot()]).toEqual([expect.anything(), ['Nudge']])
+    unmount()
+    draw({ ...page(RACHEL, two), approveFor: true }, MANAGER)
+    await press(button('Work for …'))
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual([expect.stringContaining('Ali'), expect.stringContaining('Mei')])
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    expect([band(), foot()]).toEqual(['MYou are working for MeiStop', ['Ask for changes', 'Approve for Mei']])
+  })
+
+  it('a stage that is somebody else’s by now says whose, and offers that one; the address of nobody on the team is none', async () => {
+    window.history.replaceState(null, '', '?for=s-mei')
+    const { unmount } = draw(HELPER(), MANAGER)
+    // Mei's comes after his.
+    expect([band(), within(stage('Edit')).getByText('With Ali'), within(stage('Post')).getByText('Starts after Edit')].every(Boolean)).toBe(true)
+    await press(button('Work for Ali'))
+    expect([address(), band()]).toEqual(['/marketing/projects/TSK-CAR-2612-014?for=s-ali', 'AYou are working for AliStop'])
+    unmount()
+    window.history.replaceState(null, '', '?for=somebody')
+    draw(HELPER(), MANAGER)
+    expect(band()).toBeNull()
+  })
+
+  it('nobody but a manager: the address opens nothing, and nothing is offered; seen as somebody neither', () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    for (const [me, can] of [[MEI, STAFF], [null, { edit: false, approve: false, manage: false, as: { name: 'Ali', staff: ALI } }]] as [string | null, TaskViewer][]) {
+      const { unmount } = draw({ ...HELPER(), me }, can)
+      expect([band(), screen.queryByRole('textbox'), screen.queryByRole('button', { name: /^Work for/ })]).toEqual([null, null, null])
+      expect(within(stage('Edit')).getByText(can.as ? 'Viewing as Ali' : 'With Ali')).toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('a sub-task: from its task and back in the same hands, its steps his, its review whoever gave it', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    const sub = (over: Row = {}) => ({ id: 't1', code: 'TSK-CAR-2612-014-S1', project: 'p1', stage: 1, title: 'Thumbnail', assignee: MEI, status: 'todo', dueOn: '2026-12-28', ...over })
+    const { unmount } = draw(HELPER({}, { subtasks: [sub()] }), MANAGER)
+    expect(within(stage('Edit')).getByRole('link', { name: /Thumbnail/ })).toHaveAttribute('href', '/marketing/projects/TSK-CAR-2612-014-S1?for=s-ali')
+    unmount()
+    draw(HELPER({}, { subtasks: [sub()] }), MANAGER, { part: 'TSK-CAR-2612-014-S1' })
+    expect(within(stage('Delivery')).getByText('Waiting for Mei to accept')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'CNY reels' })).toHaveAttribute('href', '/marketing/projects/TSK-CAR-2612-014?for=s-ali')
+    await press(button('Work for Mei'))
+    expect(screen.getByRole('link', { name: 'CNY reels' })).toHaveAttribute('href', '/marketing/projects/TSK-CAR-2612-014?for=s-mei')
+    actions.pressMktFor.mockResolvedValue({ ok: true, page: HELPER({}, { subtasks: [sub({ status: 'working', startedAt: '2026-12-24T01:00:00Z' })] }), at: clock(), option: '' })
+    await press(button('Start for Mei'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Two sizes' } })
+    actions.pressMktFor.mockResolvedValueOnce({ ok: true, page: null, at: clock(), option: '' }).mockResolvedValue({ ok: true, page: HELPER({}, { subtasks: [sub({ status: 'ready', delivery: { v: 1 } })] }), at: clock(), option: '' })
+    await press(button('Pass to Ali for Mei'))
+    expect(door().map(([who, p]) => [who, p.step, p.subtask])).toEqual([[MEI, 'sub_start', 't1'], [MEI, 'sub_save', 't1'], [MEI, 'sub_send', 't1']])
+    expect(door()[1][1].work).toEqual({ vals: {}, notes: 'Two sizes', was: { vals: {}, notes: [''] } })
+    // Ali gave it: the review is his.
+    await press(button('Work for Ali'))
+    await press(button('Approve for Ali'))
+    expect(door()[3]).toEqual([ALI, { step: 'sub_approve', project: 'p1', subtask: 't1' }])
+  })
+
+  it('refused — passed on a second ago: said, and the page is read again', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    draw(HELPER({ status: 'todo', startedAt: null }), MANAGER)
+    actions.pressMktFor.mockResolvedValue({ ok: false, reason: 'It is Mei’s now. Look at it again.' })
+    await press(button('Accept for Ali'))
+    expect([said(), router.refresh.mock.calls.length]).toEqual(['It is Mei’s now. Look at it again.', 1])
+  })
+
+  it('open on another page, it opens on its own', async () => {
+    draw(HELPER(), MANAGER, { inside: { scroller: { current: null }, onPage: () => undefined, again: () => undefined } })
+    await press(button('Work for Ali'))
+    expect([router.push.mock.calls, band()]).toEqual([[['/marketing/projects/TSK-CAR-2612-014?for=s-ali']], null])
   })
 })
 

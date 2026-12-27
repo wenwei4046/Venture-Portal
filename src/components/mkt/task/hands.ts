@@ -34,7 +34,8 @@ export function handsOf(who: string | null) {
     answer: ({ project, part }: HandOf, at: StageAt | null, why?: string): Promise<Pressed> => {
       if (who && part) return press(why === undefined ? { step: 'sub_approve', project, subtask: part } : { step: 'sub_changes', project, subtask: part, reason: why })
       if (who) return press(why === undefined ? { step: 'approve', project, at } : { step: 'changes', project, at, reason: why })
-      return part ? reviewMktSubtask(project, part, why === undefined, why) : decideMktStage(project, why === undefined, why, at)
+      if (part) return why === undefined ? reviewMktSubtask(project, part, true) : reviewMktSubtask(project, part, false, why)
+      return decideMktStage(project, why === undefined, why, at)
     },
     give: ({ project }: HandOf, stage: number, sub: { title: string; staff: string; due: string; field: string | null }): Promise<Pressed> =>
       who ? press({ step: 'sub_add', project, stage, ...sub }) : addMktSubtask(project, sub.title, sub.staff, sub.due, sub.field),

@@ -3,8 +3,8 @@
 // one may is the page's to say (Marketing · Manage), and the database's again (`mkt_press_for`, mig 20261227233000). Pure.
 
 export const HELP = 'for'
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-export const helpIn = (v: unknown): string | null => (typeof v === 'string' && UUID.test(v) ? v.toLowerCase() : null)
+/** Whoever is named there — a staff id: a page looks them up on the team. */
+export const helpIn = (v: unknown): string | null => (typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : null)
 
 /** An address with whom one works for put into it — null: taken out of it. Whatever else stands in it stays. */
 export function withHelp(href: string, who: string | null): string {

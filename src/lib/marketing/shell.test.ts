@@ -68,6 +68,16 @@ describe("Marketing's shell", () => {
     expect([claim([...STAFF, 'mkt.claims_approve.view']).label, claim([...STAFF, 'mkt.claims_approve.view']).count?.key]).toEqual(['Claim', 'claims'])
   })
 
+  // 2026-12-27 — the user: "Principal 看 Marketing view 时 menu 没有 Claim". The Principal's tick for it is its own view's (pri.claims), which the
+  // lens leaves out of the rows: Claim is one page for every view, so its row asks every tab of the account.
+  it('Claim stands for whoever’s tabs open it, in whichever view they are ticked', () => {
+    const lens = MANAGER.filter(t => t !== 'mkt.my_claims.view')
+    const has = (all: string[]) => mktNavRows(lens, all).some(r => r.key === 'claims')
+    expect([has(lens), has([...lens, 'pri.claims.view']), has([...lens, 'pri.approvals.view'])]).toEqual([false, true, false])
+    // Nothing else comes with it from another view.
+    expect(mktNavRows(lens, [...lens, 'pri.claims.view', 'fin.payments.view']).filter(r => r.key !== 'claims')).toEqual(mktNavRows(lens))
+  })
+
   it('draws the Pool on Finance’s sheet, as Dept Pool draws it — Marketing’s pages on its own card', () => {
     expect(['/marketing', '/marketing/billing', '/marketing/projects/TSK-1', '/marketing/performance/products'].map(mktOwnPage)).toEqual([true, true, true, true])
     expect(['/marketing/pool', '/marketing/pool?view=pnl', '/claims', '/admin/rooms', '/marketing-x'].map(mktOwnPage)).toEqual([false, false, false, false, false])
@@ -127,6 +137,10 @@ describe("Marketing's shell", () => {
     expect(say('Changes requested on Design', '"Logo too small"', 'changes')).toMatchObject({ who: null, did: 'Changes requested on Design', what: '"Logo too small"', icon: 'back' })
     expect(say('Your turn: Edit, due 28 Dec', 'TSK-CAR-2612-014 · CNY reels', 'open')).toMatchObject({ who: null, icon: 'task' })
     expect(say('MEI’s claim needs you', 'RM 186.40', null, 'payment_request').icon).toBe('claim')
+    // What a manager did for them: one line a task, the last step.
+    expect(['accepted Design', 'started Design', 'handed in Design', 'filled in Design', 'gave out Thumbnail', 'marked Post day posted', 'asked for changes on Design'].map(did => say(`RACHEL ${did} for you`, 'TSK-CAR-2612-001 · Raya visual', 'helped')))
+      .toEqual(['accepted Design', 'started Design', 'handed in Design', 'filled in Design', 'gave out Thumbnail', 'marked Post day posted', 'asked for changes on Design'].map(did => ({ who: 'Rachel', did: `${did} for you`, what: 'Raya visual', icon: 'user', tone: 'plain' })))
+    expect(calledName('RACHEL TAN for AINA BINTI ALI')).toBe('Rachel Tan for Aina Binti Ali')
     expect([calledName('SIA JOSIAH'), calledName('Mei Ling'), titleWords('MARKETING MANAGER'), titleWords('Social Lead')]).toEqual(['Sia Josiah', 'Mei Ling', 'Marketing manager', 'Social Lead'])
   })
 

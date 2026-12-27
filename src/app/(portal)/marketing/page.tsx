@@ -5,7 +5,7 @@ import { requirePage, requirePermission } from '@/lib/auth'
 import { MKT_SPACE_COOKIE } from '@/lib/marketing-view'
 import { readWindow } from '@/lib/marketing/calendar'
 import { minutesPicks } from '@/lib/marketing/minutes-list'
-import { HELP, helpIn } from '@/lib/marketing/help'
+import { HELP } from '@/lib/marketing/help'
 import { readBoard, readCampaigns, readLobby, readMinutesList, readSpaceWork } from '@/lib/marketing/server'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import { NO_WORK, pressedMost, spaceTasks } from '@/lib/marketing/space-tasks'
@@ -92,5 +92,5 @@ export default async function MarketingMySpacePage({ searchParams }: { searchPar
   const visit = staffOf(sp.visit)
   const chat = staffOf(sp.chat)
   if (visit || chat || sp.home === '1' || sp.home === 'park' || sp.home === 'mine') return homePage(user, visit, chat)
-  return lanesPage(user, staffOf(sp.who) ?? helpIn(sp[HELP]), monthOf(sp.month))
+  return lanesPage(user, staffOf(sp.who) ?? staffOf(sp[HELP]), monthOf(sp.month))
 }
