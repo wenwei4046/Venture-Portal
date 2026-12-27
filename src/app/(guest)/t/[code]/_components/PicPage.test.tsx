@@ -250,7 +250,7 @@ describe('a task’s link for its stages alone', () => {
   it('the simpler page: the stage’s words, its answer, the steps — no minutes card, no staff names', async () => {
     render(<PicPage code={CODE} initial={task()} />)
     expect(screen.queryByRole('region', { name: 'Meeting minutes' })).toBeNull()
-    expect(screen.getByText('Houzs Marketing · tracking link for Carres')).toBeTruthy()
+    expect(screen.getByText('Venture Marketing · tracking link for Carres')).toBeTruthy()
     const status = screen.getByTestId('pic-status')
     expect(within(status).getByText('Your approval is needed')).toBeTruthy()
     expect(within(status).getByText('Check the logo size. Approve, or tell us what to change.')).toBeTruthy()
