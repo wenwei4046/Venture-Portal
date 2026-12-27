@@ -270,7 +270,7 @@ export default function MktShell({
                 {user.viewingAs ? <ViewingAsBanner name={user.viewingAs.name} /> : null}
                 {framed ? null : (
                   <div className={`${f.mv} ${s.bar}`} style={{ '--mv-zoom': LOOK_ZOOM[look.size] } as CSSProperties} data-mv="">
-                    <Bar {...title} title={called ?? title.title} tabs={tabs?.map(t => ({ ...t, on: t.href === pathname || pathname.startsWith(t.href + '/') }))} />
+                    <Bar {...title} title={called ?? title.title} plus={phone && tabs ? null : undefined} tabs={tabs?.map(t => ({ ...t, on: t.href === pathname || pathname.startsWith(t.href + '/') }))} />
                   </div>
                 )}
               </div>
