@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
+import { MARKETING_NAME } from '@/lib/company'
 import { readShared } from '@/lib/marketing/share-server'
 import SharedPage from './_components/SharedPage'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
-  title: 'HOUZS Marketing · Shared files',
+  title: `${MARKETING_NAME} · Shared files`,
   robots: { index: false, follow: false },
 }
 
