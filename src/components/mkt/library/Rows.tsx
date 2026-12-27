@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react'
 import { coTone, dirTone, files as howMany, kindName, libDay, type LibCo, type LibDir, type LibFile, type LibSort } from '@/lib/marketing/library'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
-import { CoLogo, Cover, NameIn } from './Covers'
+import { CoLogo, Cover, NameIn, NotOffered } from './Covers'
 import { useLib } from './useLibrary'
 import s from './library.module.css'
 
@@ -53,6 +53,7 @@ export default function Rows({ cos, dirs, files, mixed, where, on, ticked, into,
                 <div className={s.nm}>
                   <span className={s.firmSmall}><CoLogo co={co} /></span>
                   {naming?.what === 'co' && naming.id === co.id ? name : <button type="button" data-do="open">{co.name}</button>}
+                  {co.closed ? <NotOffered /> : null}
                 </div>
               </td>
               <td>{count(ix.count(co.id))}</td>

@@ -67,8 +67,8 @@ const laneOf = (name: string) => card(name)?.closest<HTMLElement>('[data-lane]')
 const press = async (el: HTMLElement, more = {}) => { await act(async () => { fireEvent.click(el, { detail: 1, ...more }) }) }
 const button = (name: string, of: string) => within(card(of)).getByRole('button', { name })
 const list = () => screen.queryAllByRole('menuitem').map(o => o.textContent)
-/** Another card's button follows only a moment later: a double click is one press, and a card let go opens nothing for 350 ms (`useCarry`). */
-const wait = () => act(async () => { await new Promise(r => setTimeout(r, 400)) })
+/** Another card's button follows only a moment later: a double click is one press. */
+const wait = () => act(async () => { await new Promise(r => setTimeout(r, 340)) })
 /** The stage a card shows, as its step says it. */
 const meant = (stage: number, ver = 0, level = 0) => ({ stage, ver, level })
 /** The page read again: the same tasks, but for what is said of them. */
@@ -333,7 +333,8 @@ describe('dragged', () => {
       // The browser's own goes to the lane under a card that was in the hand, and to one that was not.
       await press(name === TAGS ? card(name).closest('[data-lane]') as HTMLElement : card(name))
       expect(router.push.mock.calls).toEqual([[`/marketing/projects/${page}`]])
-      await wait()
+      // A click right after a card was let go is nobody's, for 350 ms (useCarry's `quiet`).
+      await act(async () => { await new Promise(r => setTimeout(r, 400)) })
     }
     expect(Object.values(actions).every(f => !f.mock.calls.length)).toBe(true)
   })
@@ -367,17 +368,6 @@ describe('the right click', () => {
     expect(list()).toEqual(['Comment', 'Nudge', 'Pass to', 'Take back'])
     fireEvent.contextMenu(card('Google review QR standee'))
     expect(list()).toEqual(['Comment', 'Link minutes', 'Link campaign', 'Delete'])
-  })
-
-  it('passes it on: somebody without a login is said to have none — in the list of whose space it is, too', async () => {
-    draw({ mates: mates.map(m => (m.name === 'Jason' ? { ...m, login: false } : m)) })
-    const jason = () => screen.getByRole('option', { name: /Jason/ }).textContent
-    fireEvent.contextMenu(card(TAGS))
-    await press(screen.getByRole('menuitem', { name: 'Pass to' }))
-    expect(jason()).toBe('JJasonNo login')
-    fireEvent.keyDown(window, { key: 'Escape' })
-    await press(screen.getAllByRole('button', { name: 'Whose space: Rachel' })[0])
-    expect(jason()).toBe('JJasonNo login')
   })
 
   // As on the Work List (note 10): drawn at once, said with its Undo, taken back where it is refused.

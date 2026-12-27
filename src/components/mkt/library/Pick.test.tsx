@@ -8,7 +8,7 @@ import { sampleId, sampleLibList, sampleLibTree } from '@/test/mkt-sample-librar
 
 const actions = vi.hoisted(() => Object.fromEntries([
   'fileMktLib', 'readMktFile', 'newMktFolder', 'usualMktFolders', 'editMktLib', 'moveMktLib', 'deleteMktLib', 'restoreMktLib', 'wipeMktLib', 'shareMktLib', 'stopMktLibShare', 'saveMktCompany',
-  'newMktCompany', 'renameMktCompany', 'dropMktCompany', 'prepareMktFiles',
+  'newMktCompany', 'renameMktCompany', 'offerMktCompany', 'dropMktCompany', 'prepareMktFiles',
 ].map(n => [n, vi.fn()])))
 vi.mock('@/lib/marketing/library-actions', () => actions)
 vi.mock('@/lib/marketing/actions', () => ({ attachMktTaskFiles: vi.fn() }))

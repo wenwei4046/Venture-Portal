@@ -2,8 +2,8 @@
 -- 2026-12-27 — Marketing View v2, round 2: the companies one chooses from. The user, of his live test (point 9): "选公司：CMI 已停还在；The Cont
 -- 改 The Conts；Ohana 要不要出现先问" — and of Ohana, asked: "no need".
 --
---   mkt_subsidiaries.offered   false: nothing new is for it. CMI and Ohana to begin with. One line changes a company:
---                                UPDATE public.mkt_subsidiaries SET offered = true WHERE code = 'OHN';
+--   mkt_subsidiaries.offered   false: nothing new is for it. CMI and Ohana to begin with.
+--   mkt_sub_offer(sub, on)     a manager stops offering a company, or offers it again: in the Library, behind a company's dots.
 --   mkt_offered()              the companies something new may be for, and the one place that says so: not set aside here, not dropped by
 --                              Marketing, and not stopped by its own record (companies.is_active — CMI's still says it is active).
 --   Lists one only picks from hold nothing else: New Task (and, offered or not, whose campaign or bill it is opened for), New Campaign, a new
@@ -73,6 +73,33 @@ $fn$;
 COMMENT ON FUNCTION public.mkt_offered() IS 'The companies something new may be for: not set aside (mkt_subsidiaries.offered), not dropped, not stopped by their own record. Marketing''s own functions ask it.';
 REVOKE ALL ON FUNCTION public.mkt_offered() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_offered() TO service_role;
+
+/* A manager's word on it. Kept in the company's history, as its name and its colour are (audit_changes over mkt_subsidiaries). */
+CREATE OR REPLACE FUNCTION public.mkt_sub_offer(p_sub uuid, p_on boolean)
+RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_s public.mkt_subsidiaries;
+BEGIN
+  PERFORM public.mkt_need(ARRAY['marketing.manage'], 'Which companies are offered is a manager''s to say.');
+  IF p_on IS NULL THEN
+    RAISE EXCEPTION 'Offer it, or not.' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO v_s FROM public.mkt_subsidiaries WHERE id = p_sub AND active FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'That company is not there any more.' USING ERRCODE = 'P0002';
+  END IF;
+  -- One stopped by its own record is in no list whatever is said here.
+  IF p_on AND EXISTS (SELECT 1 FROM public.companies c WHERE c.id = v_s.company_id AND NOT c.is_active) THEN
+    RAISE EXCEPTION '% has stopped by its own record in the portal.', v_s.name USING ERRCODE = '22023';
+  END IF;
+  UPDATE public.mkt_subsidiaries SET offered = p_on, updated_at = now() WHERE id = p_sub AND offered IS DISTINCT FROM p_on;
+END
+$fn$;
+REVOKE ALL ON FUNCTION public.mkt_sub_offer(uuid, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.mkt_sub_offer(uuid, boolean) TO authenticated;
 
 -- ── Its name ────────────────────────────────────────────────────────────────────────────────────────────────────────
 

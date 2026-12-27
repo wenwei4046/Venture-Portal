@@ -677,7 +677,7 @@ const WORK: readonly PortalTool[] = [
         const [{ driveLevel }, { projectRows }] = await Promise.all([import('@/lib/marketing/drive'), import('@/lib/marketing/projects')])
         const level = driveLevel(projectRows(board), board.subs, { sub: null, project: null }, 'open', '')
         return {
-          subsidiaries: level.subFolders.map(f => said({ subsidiary: f.sub.name, code: f.sub.code, kind: kindOf(f.sub), open: f.items, late_or_sent_back: f.late, pic: picNames(f.sub.pic, f.sub.pic2) })),
+          subsidiaries: level.subFolders.map(f => said({ subsidiary: f.sub.name, code: f.sub.code, kind: kindOf(f.sub), open: f.items, late_or_sent_back: f.late, pic: picNames(f.sub.pic, f.sub.pic2), not_offered_for_new_work: f.sub.closed })),
           ...onPortal(ctx, '/marketing/projects'),
         }
       }
@@ -1099,7 +1099,7 @@ const KEPT: readonly PortalTool[] = [
         return {
           ...head, ...at,
           rows: tree.subs.filter(c => (!co || c.id === co.id) && finds(a.search, c.name, c.vision, c.mission))
-            .map(c => said({ company: c.name, code: c.code, files: ix.count(c.id), folders: ix.inside(c.id).map(d => d.name), vision: c.vision, mission: c.mission, brand_book: c.book?.name })),
+            .map(c => said({ company: c.name, code: c.code, not_offered_for_new_work: c.closed, files: ix.count(c.id), folders: ix.inside(c.id).map(d => d.name), vision: c.vision, mission: c.mission, brand_book: c.book?.name })),
         }
       }
       const bin = a.show === 'recently_deleted'

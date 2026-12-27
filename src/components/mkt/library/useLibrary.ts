@@ -8,7 +8,7 @@ import {
   type LibAsk, type LibAt, type LibCo, type LibDir, type LibFile, type LibIx, type LibKind, type LibPage, type LibSort, type LibTask, type LibTree, type ReadKey, type ShareExpiry,
 } from '@/lib/marketing/library'
 import {
-  deleteMktLib, dropMktCompany, editMktLib, fileMktLib, moveMktLib, newMktCompany, newMktFolder, readMktFile, renameMktCompany, restoreMktLib, saveMktCompany, shareMktLib,
+  deleteMktLib, dropMktCompany, editMktLib, fileMktLib, moveMktLib, newMktCompany, newMktFolder, offerMktCompany, readMktFile, renameMktCompany, restoreMktLib, saveMktCompany, shareMktLib,
   stopMktLibShare, usualMktFolders, wipeMktLib, type CoPatch, type Done, type LibMove,
 } from '@/lib/marketing/library-actions'
 import { useSay } from '../frame/Say'
@@ -136,6 +136,8 @@ export interface Lib {
   dress: (co: LibCo, what: 'logo' | 'cover' | 'book', file: File) => Promise<void>
   /** Which company's, while it is on its way. */
   dressing: { co: string; what: string } | null
+  /** Whether something new may be for it. */
+  offer: (co: LibCo, on: boolean) => void
   dropCo: (co: LibCo) => void
   correct: (file: LibFile, key: ReadKey, text: string, was: string) => Promise<void>
   /** Asks an AI to read one again. */
@@ -550,6 +552,12 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
       setDressing(null)
     }
   }, [ix, makeFolder, tell, book, keepCo])
+  const offer = useCallback(async (of: LibCo, on: boolean) => {
+    const l = lay(withCo(of.id, { closed: on ? undefined : true }))
+    if (!await save(() => offerMktCompany(of.id, on), l.back)) return
+    l.done()
+    tell(`${of.name} is ${on ? '' : 'not '}offered for new work`, () => void offer(of, !on))
+  }, [lay, save, tell])
   const dropCo = useCallback((of: LibCo) => {
     if (live.current.ix.co(coAt(live.current.ix, live.current.at)?.id)?.id === of.id) go({ t: 'home' })
     const l = lay(t => ({ ...t, subs: t.subs.filter(s => s.id !== of.id), folders: t.folders.filter(d => d.sub !== of.id) }))
@@ -593,11 +601,11 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
   const sortBy = useCallback((b: LibSort) => setSort(s => ({ by: b, down: s.by === b ? !s.down : b === 'day' })), [])
   const lib = useMemo<Lib>(() => ({
     ix, can, today, at, co, dir, go, files, fileOf, whole, readWhole, q, search, found, recent, sort: sort.by, down: sort.down, sortBy, naming, name, keepName, newFolder, makeFolder,
-    usual, send, addLink, move, cut, putBack, wipe, hidden, share, stop, attach, saveOut: ids => void saveOut(ids), zipping, colour, cover, book, say, dress, dressing, dropCo, correct, readAgain,
+    usual, send, addLink, move, cut, putBack, wipe, hidden, share, stop, attach, saveOut: ids => void saveOut(ids), zipping, colour, cover, book, say, dress, dressing, offer: (co, on) => void offer(co, on), dropCo, correct, readAgain,
     tell, fresh,
   }), [
     ix, can, today, at, co, dir, go, files, fileOf, whole, readWhole, q, search, found, recent, sort, sortBy, naming, keepName, newFolder, makeFolder, usual, send, addLink, move, cut, putBack,
-    wipe, hidden, share, stop, attach, saveOut, zipping, colour, cover, book, say, dress, dressing, dropCo, correct, readAgain, tell, fresh,
+    wipe, hidden, share, stop, attach, saveOut, zipping, colour, cover, book, say, dress, dressing, offer, dropCo, correct, readAgain, tell, fresh,
   ])
   return { lib, said, here }
 }

@@ -6,7 +6,7 @@ import { fileRoute } from '@/lib/storage/browser'
 import type { DropApi, DropItem, DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon, type IconName } from '../frame/icons'
-import { CoLogo, NameIn } from './Covers'
+import { CoLogo, NameIn, NotOffered } from './Covers'
 import { readHistory, readList } from './read'
 import { isNew, type Lib, type Spot } from './useLibrary'
 import s from './library.module.css'
@@ -179,6 +179,9 @@ export function useLists(lib: Lib, on?: { take: Take; readsOf: (id: string) => v
             { name: 'Colour', icon: 'hue', do: (next: DropApi['next']) => next(lists.colours(co)) } as const,
           ] : []),
           { name: 'History', icon: 'clock', do: next => next({ ...AS, label: 'History', title: co.name, body: () => <Past code={co.code} /> }) },
+          ...(can.manage && !isNew(co.id) ? [co.closed
+            ? { name: 'Offer for new work', icon: 'eye', tip: 'New tasks, campaigns, bills, folders and quotations may be for it again', do: () => lib.offer(co, true) } as const
+            : { name: 'Stop offering', icon: 'eyeoff', tip: 'In no list for a new task, campaign, bill, folder or quotation. What it has stays.', do: () => lib.offer(co, false) } as const] : []),
           ...(can.manage && co.client && co.empty && !ix.count(co.id) ? [{ name: 'Delete', icon: 'trash', gap: true, do: () => lib.dropCo(co) } as const] : []),
         ],
       }),
@@ -310,6 +313,7 @@ function Companies({ lib, take, api, colours }: { lib: Lib; take: Take; api: Dro
             {naming?.what === 'co' && naming.id === co.id && naming.list ? <NameIn value={co.name} typed={naming.typed} label="Company name" most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
               : can.manage && co.client && !isNew(co.id) ? <button type="button" className={s.coName} title="Rename" onClick={() => lib.name({ what: 'co', id: co.id, name: co.name, list: true })}>{co.name}</button>
               : <span className={s.coName}>{co.name}</span>}
+            {co.closed ? <NotOffered /> : null}
             {can.manage && co.client && co.empty && !ix.count(co.id) ? <button type="button" className={f.round} title="Delete" aria-label={`Delete ${co.name}`} onClick={() => lib.dropCo(co)}><Icon name="trash" /></button> : null}
             <button type="button" className={f.round} title="Colour" aria-label={`Colour of ${co.name}`} aria-haspopup="dialog" disabled={!can.edit || isNew(co.id)} onClick={() => api.next(colours(co))}><i className={s.spot} /></button>
           </div>

@@ -576,6 +576,7 @@ export function coHistory(list: unknown): CoChange[] {
     else {
       if (moved('name')) lines.push(`Name: ${said(str(was.name))} → ${said(str(now.name))}`)
       if (moved('dot')) lines.push(`Colour: ${colourName(str(was.dot)) || '–'} → ${colourName(str(now.dot)) || '–'}`)
+      if (typeof was.offered === 'boolean' && was.offered !== now.offered) lines.push(now.offered ? 'Offered for new work' : 'Not offered for new work')
       put('Logo', str(a.avatar_path), str(b.avatar_path))
       put('Background', str(a.cover) || str(a.banner_path), str(b.cover) || str(b.banner_path))
       if (str(a.vision) !== str(b.vision)) lines.push(`Vision: ${said(str(a.vision))} → ${said(str(b.vision))}`)

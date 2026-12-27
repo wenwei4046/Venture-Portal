@@ -30,6 +30,8 @@ export interface DropItem {
   /** A series of products: the dot of its colour, by its look (`data-pv`, globals.css). */
   dot?: string
   note?: string
+  /** What it means, under the pointer. */
+  tip?: string
   off?: boolean
   /** Set apart from those before it. */
   gap?: boolean
@@ -359,6 +361,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
             type="button"
             data-opt=""
             className={look}
+            title={o.tip}
             role={choice ? 'option' : list.has && o.v !== undefined ? 'menuitemcheckbox' : 'menuitem'}
             aria-selected={choice ? on : undefined}
             aria-checked={!choice && list.has && o.v !== undefined ? on : undefined}

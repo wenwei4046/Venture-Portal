@@ -6,7 +6,7 @@ import { fileRoute } from '@/lib/storage/browser'
 import { useDrop, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
-import { CoLogo, Cover, NameIn } from './Covers'
+import { CoLogo, Cover, NameIn, NotOffered } from './Covers'
 import type { Lists, Take } from './lists'
 import { NowThere, WordsIn } from './Reads'
 import { leaveWords, useUnsaved, wordsKey } from './unsaved'
@@ -57,6 +57,7 @@ export default function Head({ co, lists, take, writing, write }: {
           {naming?.what === 'co' && naming.id === co.id && !naming.list ? <NameIn value={co.name} typed={naming.typed} label="Company name" most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
             : can.manage && co.client ? <button type="button" className={s.brandTitle} title="Rename" onClick={() => lib.name({ what: 'co', id: co.id, name: co.name })}><h2>{co.name}</h2></button>
             : <div className={s.brandTitle}><h2>{co.name}</h2></div>}
+          {co.closed ? <NotOffered said /> : null}
         </div>
       </div>
       {can.edit || co.vision || co.mission || co.book ? (

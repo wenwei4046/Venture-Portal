@@ -619,7 +619,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Marketing's Library (mig 20261227090000): read by View; folders made, files filed, read by an AI, named, moved, deleted
   // and put back, a company's page changed by Edit; a client added or taken off, a file gone for good by Manage.
   'mkt_lib_tree', 'mkt_lib_list', 'mkt_lib_folder_new', 'mkt_lib_usual', 'mkt_lib_unmake', 'mkt_lib_files_new', 'mkt_lib_ai_read', 'mkt_lib_edit', 'mkt_lib_put_in',
-  'mkt_lib_gone', 'mkt_lib_back', 'mkt_sub_brand', 'mkt_sub_drop', 'mkt_lib_delete',
+  'mkt_lib_gone', 'mkt_lib_back', 'mkt_sub_brand', 'mkt_sub_offer', 'mkt_sub_drop', 'mkt_lib_delete',
   // A template or a product never published, deleted by Marketing · Manage (mig 20261025004100 — the user's answer 8).
   'mkt_workflow_delete', 'mkt_minutes_delete', 'mkt_product_delete',
   // A Library file's or folder's guest link (mig 20261024007300): made, changed and stopped by Edit; the page /l/<code>

@@ -150,7 +150,7 @@ const ANSWERS: Record<string, unknown> = {
   mkt_ideas_list: { ideas: [{ id: 'i1', title: 'Sofa in the rain', note: 'For Carres', link: 'https://www.tiktok.com/@x/video/1', sub: 'car', by: 'Ali', day: '2026-12-11' }], subs: [{ id: 'car', name: 'Carres' }] },
   mkt_contents_list: { contents: [{ id: 'c1', kind: 'video', no: 7, title: 'Raya film', sub: 'car', campaign: 'Raya', owner: 'ali', ownerName: 'Ali', brief: 'Family comes home', script: 'SCENE 1', stage: 'Ready to Launch', status: 'Winning', day: '2026-12-18', made: '2026-12-01', tasks: [{ id: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', status: 'active', cur: 1, stages: 2, stage: 'Final art' }] }], subs: [{ id: 'car', name: 'Carres' }] },
   mkt_lib_tree: {
-    today: '2026-12-25', subs: [{ ...carres, dot: 'rgb(206 38 84)', vision: 'Rest first', mission: '' }, { ...acme, dot: 'rgb(20 142 152)' }],
+    today: '2026-12-25', subs: [{ ...carres, dot: 'rgb(206 38 84)', vision: 'Rest first', mission: '' }, { ...acme, dot: 'rgb(20 142 152)', closed: true }],
     folders: [{ id: 'f1', sub: 'car', name: 'Brand', n: 1, last: '2026-12-01T01:00:00Z' }, { id: 'f2', sub: 'car', parent: 'f1', name: 'Footage', n: 1, last: '2026-12-10T01:00:00Z' }],
     shares: [{ kind: 'file', id: 'l1', code: CODE, expiry: 'never', expires: null }],
   },
@@ -475,6 +475,8 @@ describe('what is kept', () => {
     expect((await ask('marketing_library', { show: 'not_read_yet' })).rows).toMatchObject([{ file: 'Raya footage' }])
     expect((await ask('marketing_library', { folder: 'Footage' })).rows).toMatchObject([{ file: 'Raya footage' }])
     expect((await ask('marketing_library', { show: 'companies', subsidiary: 'Carres' })).rows).toMatchObject([{ company: 'Carres', vision: 'Rest first', folders: ['Brand'], files: 2 }])
+    // One nothing new is for says so; of the others nothing is said.
+    expect((await ask('marketing_library', { show: 'companies' })).rows.map((r: Record<string, unknown>) => r.not_offered_for_new_work ?? null)).toEqual([null, true])
     await expect(ask('marketing_library', { folder: 'Nowhere' })).rejects.toThrow()
   })
 

@@ -35,6 +35,11 @@ export function CoName({ co }: { co: LibCo }) {
 /** Whether its name stands beside its logo, and whether there is a logo to stand beside. */
 export const beside = (co: LibCo) => ({ word: !saysName(co), logo: saysName(co) || !!markOf(co) })
 
+/** Nothing new is for it (mkt_offered): its sign, beside its name. */
+export const NotOffered = ({ said = false }: { /** In words, not under the pointer alone. */ said?: boolean }) => (
+  <span className={s.shut} title={said ? undefined : 'Not offered for new work'} {...(said ? {} : { role: 'img', 'aria-label': 'Not offered for new work' })}><Icon name="eyeoff" />{said ? 'Not offered for new work' : null}</span>
+)
+
 // ── What a file shows ───────────────────────────────────────────────────────────────
 
 const LINES: Record<PaperLook, readonly (readonly [x: number, y: number, w: number, h: number, dark: number])[]> = {
@@ -143,6 +148,7 @@ export const FirmCard = memo(function FirmCard({ co, n, into, naming, can, busy 
         {naming ?? (
           <>
             {has.word ? <b>{co.name}</b> : null}
+            {co.closed ? <NotOffered /> : null}
             <small>{n}</small>
             <small className={s.unit}>{n === 1 ? 'file' : 'files'}</small>
           </>
