@@ -122,6 +122,10 @@ describe('a line changed here, before the database answers', () => {
     const l = submittedOn(line(), NOW, '2026-12-24')
     expect(l.months.find(c => c.month === NOW)).toMatchObject({ is: 'sub', amount: 1900, bill: { on: '2026-12-24', no: null } })
     expect(takenBack(l, NOW, span).months.find(c => c.month === NOW)).toMatchObject({ is: 'open', bill: null })
+    // At the price that counts in it by now; a project's, whose price is its page's, at what it was.
+    const since = patched(l, { price: { month: '2026-11', amount: 100 } }, span)
+    expect([amounts(since)[NOW], amounts(takenBack(since, NOW, span))[NOW]]).toEqual([1900, 100])
+    expect(amounts(takenBack({ ...l, project: 'MKT-1', prices: [] }, NOW, span))[NOW]).toBe(1900)
   })
 
   it('a product just put on a bill: at its list price, from the month on the page', () => {

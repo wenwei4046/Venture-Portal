@@ -229,7 +229,12 @@ export function cutFrom(l: BookLine, month: string, span: Span): BookLine | null
 }
 const over = (l: BookLine, month: string, cell: (c: BookCell) => BookCell) => ({ ...l, months: l.months.map(c => (c.month === month ? cell(c) : c)) })
 export const submittedOn = (l: BookLine, month: string, today: string) => over(l, month, c => (c.bill ? c : { ...c, is: 'sub', bill: { id: '', on: today, by: '', no: null, billed: null, paid: null } }))
-export const takenBack = (l: BookLine, month: string, span: Span) => over(l, month, c => ({ ...c, is: month > span.now ? 'soon' : 'open', bill: null }))
+/** To submit again, at the price that counts in it by now; a product project's line keeps its amount: its own page has its price. */
+export function takenBack(l: BookLine, month: string, span: Span): BookLine {
+  if (l.project) return over(l, month, c => ({ ...c, is: month > span.now ? 'soon' : 'open', bill: null }))
+  const rest = { ...l, months: l.months.filter(c => c.month !== month) }
+  return { ...rest, months: monthsOf(rest, span) }
+}
 
 // ── What a line says ────────────────────────────────────────────────────────────────────────────────────────────────
 

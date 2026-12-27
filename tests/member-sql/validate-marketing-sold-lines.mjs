@@ -606,6 +606,53 @@ await q(`UPDATE public.period_locks SET is_locked = false`)
 await as(U.josiah, MANAGER)
 check([(await submit([Q], LAST)).confirmed, (await book()).closed], [1, []], 'opened again: submitted')
 
+// ── Every move the page offers, against the page ────────────────────────────────────────────────────────────────────
+// The page reckons a line before the database has answered (bill-book.ts). Move after move, picked by a fixed throw of the dice among what it
+// offers there: each is taken — but a price of less than RM 1 a month —, and the line stands afterwards as the page had it.
+{
+  const page = await import('../../src/lib/marketing/bill-book.ts')
+  let seed = 27
+  const dice = list => { seed = (seed * 1103515245 + 12345) % 2147483648; return list[Math.floor(seed / 2147483648 * list.length)] }
+  const read = async lid => { const b = page.bookFromRow(await book()); return [b, b.lines.find(l => l.id === lid) ?? null] }
+  const shape = l => l && [l.kind, l.over, l.last, l.prices.map(p => [p.month, p.amount, p.given]), l.months.map(c => [c.month, c.part, c.amount, c.is, !!c.bill])]
+  const day = month => `${month}-01`
+  const moves = {}, wrong = []
+  for (let s = 0; s < 60 && !wrong.length; s++) {
+    const lid = await add(HC, dice([ADS, FAIR, NONE]))
+    if (dice([true, false])) await since(lid, at(dice([-1, -2, -3])))
+    const trail = []
+    for (let k = 0; k < 12 && !wrong.length; k++) {
+      const [b, l] = await read(lid)
+      if (!l) break
+      const { month } = dice(l.months.slice(0, 7)), cell = l.months.find(c => c.month === month), now = month >= b.now
+      const term = now ? page.termOf(l, month) : null
+      const can = [
+        ...(!cell.bill && page.priceOpen(l, month, b) ? [['price', { price: { month, amount: dice([null, 100, 250.5, 1000, 4500]) } }]] : []),
+        ...(now && !cell.bill && !page.lastSent(l) && month === l.first ? [['kind', { kind: l.kind === 'one' ? 'recurring' : 'one' }]] : []),
+        ...(term ? [['term', dice(term.items.filter(i => i.v !== term.now)).patch]] : []),
+        ...(now && !cell.bill ? [['cut']] : []), ...(cell.is === 'open' && cell.amount !== null ? [['submit']] : []), ...(cell.is === 'sub' && !cell.bill.no ? [['back']] : []),
+      ]
+      if (!can.length) continue
+      const [what, p] = dice(can)
+      trail.push([what, month, p])
+      const expected = p ? page.patched(l, p, b) : what === 'cut' ? page.cutFrom(l, month, b) : what === 'submit' ? page.submittedOn(l, month, b.today) : page.takenBack(l, month, b)
+      try {
+        if (p) await save(lid, { ...p, ...(p.last ? { last: day(p.last) } : {}), ...(p.price ? { price: { month: day(month), amount: p.price.amount } } : {}) })
+        else if (what === 'cut') await cut(lid, day(month))
+        else if (what === 'submit') await submit([lid], day(month), { [lid]: cell.amount })
+        else await one(`SELECT public.mkt_bills_withdraw($1)`, [[cell.bill.id]])
+        moves[what] = (moves[what] ?? 0) + 1
+        const [is, should] = [shape((await read(lid))[1]), shape(expected)]
+        if (JSON.stringify(is) !== JSON.stringify(should)) wrong.push({ trail, is, should })
+      } catch (e) {
+        if (!/RM 1 a month/.test(e.message)) wrong.push({ trail, refused: e.message })
+      }
+    }
+  }
+  check(wrong, [], 'none of them is refused, and the line stands as the page had it')
+  check(Object.keys(moves).sort(), ['back', 'cut', 'kind', 'price', 'submit', 'term'], 'every kind of move was among them')
+}
+
 await as(U.mei, VIEW)
 await refuses(`SELECT public.mkt_bill_book()`, [], /manager/, 'to look at Marketing is not to read its billing')
 await as(U.mei, STAFF)
