@@ -75,6 +75,8 @@ describe('one company, and only some days', () => {
     const week = trackOf(data, runs, null, SAMPLE_NOW)
     expect(week.few).toBe(true)
     expect(heroOf(week, 'p', id('Siti'))).toEqual({ name: 'Days finished', v: '4 d', was: { n: '1', up: true, tone: 'same' }, line: 'in 5 days', tip: '4 days of work finished in 5 working days\nA percentage needs two weeks or more\n11 – 17 Dec: 3 days' })
+    // Answered by the function as it was before stages passed on: all that was finished is held against its day.
+    expect(heroOf(week, 't', id('Siti'))).toMatchObject({ v: '100%', line: '2 of 2 jobs' })
     // The ring still fills by the days there were.
     expect(peopleRows(week, 'p', 'mark', true)[0].ring).toBeCloseTo(0.8)
   })

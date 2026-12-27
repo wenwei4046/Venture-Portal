@@ -161,13 +161,14 @@ export function trackingFromRow(v: unknown, asked: readonly Days[]): Tracking {
     spans: Object.fromEntries(asked.map((d, i) => {
       const people = isObj(spans[i]) ? spans[i] : {}
       return [daysWord(d), Object.fromEntries(Object.entries(people).map(([id, x]) => {
-        const [plan = 0, days = 0, away = 0, n = 0, good = 0, asked = 0, once = 0, timed = 0, loose = 0] = (Array.isArray(x) ? x : []).map(num)
+        // Before mig 20261227150000 all that was finished was held against its day.
+        const [plan = 0, days = 0, away = 0, n = 0, good = 0, asked = 0, once = 0, timed = n, loose = 0] = (Array.isArray(x) ? x : []).map(num)
         return [id, { plan, days, away, n, good, asked, once, timed, loose }]
       }))]
     })),
     done: list(r.done).map(d => ({
       who: str(d.who), code: str(d.code), name: str(d.name), sub: str(d.sub), stage: str(d.stage), plan: num(d.plan), over: num(d.over), ver: num(d.ver), day: str(d.day),
-      timed: d.timed === true, ...(d.passed === true ? { passed: true } : {}),
+      timed: typeof d.timed === 'boolean' ? d.timed : d.passed !== true, ...(d.passed === true ? { passed: true } : {}),
     })),
     jobs: list(r.jobs).filter(j => str(j.code)).map(j => ({
       project: str(j.project), part: strOrNull(j.part), code: str(j.code), name: str(j.name), sub: str(j.sub), stage: str(j.stage), who: strOrNull(j.who), plan: num(j.plan),
