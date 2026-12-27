@@ -1,7 +1,7 @@
-// What is on somebody's plate as the phone app's Tasks and the AI connector draw it (on the computer it is My Space's lanes
-// since 2026-12-27 — space-lanes.ts), in three columns — My turn ("It's on you — red first"), Delegated by me (subtasks out with others,
-// back to them for Review delivery) and Waiting on others (submitted, waiting for an approval) — and This week, the
-// dates among them. The stage machine is the store's: a stage opens `todo` for its owner, who Accepts it, works,
+// What is on somebody's plate as the AI connector's list of tasks draws it (My Space draws lanes since 2026-12-27 —
+// space-lanes.ts), in three columns — My turn ("It's on you — red first"), Delegated by me (subtasks out with others,
+// back to them for Review delivery) and Waiting on others (submitted, waiting for an approval).
+// The stage machine is the store's: a stage opens `todo` for its owner, who Accepts it, works,
 // Submits it (`review`, through its approvers in turn — a person in the portal or the PIC through the link) or
 // Completes it; an approver Approves or Requests changes (`changes`, back to the owner).
 //
@@ -12,9 +12,7 @@
 // sub-task is a small task of its own: its card opens its own page. Pure: the page draws what this returns.
 
 import {
-  addDays, daysBetween, indexBoard, runsStages, shortDay, waitsNow, weekdayOf, type MktBoard, type MktGroup,
-  type MktStage,
-  type MktSub,
+  daysBetween, indexBoard, runsStages, shortDay, waitsNow, type MktBoard, type MktGroup, type MktStage, type MktSub,
 } from './board'
 import { actorsNow, lateDays, PIC_ID, tileOf, turnOf, type FlowAt, type FlowStage } from './flow'
 import { stageLane, standOf, subtaskStand } from './stand'
@@ -172,38 +170,4 @@ export function plateColumns(board: MktBoard, me: string | null = board.me, now:
     column('delegated', '📤', 'Delegated by me', delegated),
     column('waiting', '⏳', 'Waiting on others', waiting),
   ]
-}
-
-/** The card's grey line: whose it is for, the stage, the date, who has it. */
-export function cardMeta(c: PlateCard): string {
-  return [
-    c.sub?.name ?? c.parent,
-    c.parent && c.sub ? c.parent : null,
-    c.stage,
-    c.due ? `Due ${shortDay(c.due)}` : null,
-    c.assignee ? `with ${c.assignee}` : null,
-    c.nowWith ? `with ${c.nowWith}` : null,
-  ].filter(Boolean).join(' · ')
-}
-
-export interface WeekRow {
-  key: string
-  when: string
-  title: string
-  red: boolean
-  trackId: string
-}
-
-/** This week: the dates on the viewer's plate up to Sunday — late ones too — the soonest five. */
-export function weekRows(columns: PlateColumn[], today: string): WeekRow[] {
-  if (!today) return []
-  const sunday = addDays(today, 6 - weekdayOf(today))
-  const seen = new Set<string>()
-  return columns
-    .flatMap(col => col.cards)
-    .filter(c => c.due && c.due <= sunday)
-    .filter(c => (seen.has(c.key) ? false : (seen.add(c.key), true)))
-    .sort((a, b) => (a.due as string).localeCompare(b.due as string))
-    .slice(0, 5)
-    .map(c => ({ key: c.key, when: shortDay(c.due as string), title: c.title, red: c.tone === 'red', trackId: c.trackId }))
 }

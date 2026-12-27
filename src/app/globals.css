@@ -7906,10 +7906,7 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mk-draft-bg: 243 242 239; --mk-draft-line: 226 223 217; --mk-draft: 98 92 86; --mk-draft-dot: 160 154 146;
   --mk-risk-dot: 230 170 60; --mk-risk: 150 96 10;
   /* The sidebar's tile tones. */
-  --mk-tone-sand: 239 228 217;
   --mk-tone-mist: 230 237 241;
-  --mk-tone-peach: 249 231 216;
-  --mk-tone-cream: 246 238 222;
   /* A group's colour — a chip's ground and words (since 2026-10-24 a group is a People title, its tone read from its
      words: lib/marketing/groups.ts › groupTone; the names below are the tones, not teams). */
   --mk-team-content-bg: oklch(0.94 0.04 295); --mk-team-content: oklch(0.40 0.12 295); --mk-team-content-bar: oklch(0.87 0.07 295);
@@ -7924,15 +7921,7 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   /* The Library's six categories (`Library.dc.html`). */
   --mk-cat-brand: oklch(0.55 0.12 300); --mk-cat-product: oklch(0.50 0.08 175); --mk-cat-photo: oklch(0.58 0.12 50);
   --mk-cat-video: oklch(0.48 0.04 240); --mk-cat-content: oklch(0.62 0.10 80); --mk-cat-minutes: oklch(0.55 0.01 60);
-  /* A card just put on somebody's plate. */
-  --mk-new-bg: 255 251 244; --mk-new-line: 214 180 140;
-  /* My Space on the phone app (⑦-1): its four covers, a tint, its accent; the lobby. */
-  --mk-sp-lilac: 243 240 248; --mk-sp-orange: #EC9B55;
-  --mk-sp-cover-0: linear-gradient(135deg, oklch(0.86 0.07 60), oklch(0.84 0.07 20) 50%, oklch(0.82 0.06 330));
-  --mk-sp-cover-1: linear-gradient(135deg, oklch(0.87 0.06 200), oklch(0.84 0.07 160));
-  --mk-sp-cover-2: linear-gradient(135deg, oklch(0.38 0.06 280), oklch(0.52 0.09 320));
-  --mk-sp-cover-3: linear-gradient(135deg, oklch(0.92 0.06 95), oklch(0.85 0.08 55));
-  --mk-lobby-wall: #efe6d8; --mk-lobby-floor: #e9dfcf; --mk-lobby-floor-2: #e1d4c0;
+  --mk-sp-orange: #EC9B55;
   --mk-on-ink: 246 238 230;
 
   --mk-today-ink: 246 238 230;
@@ -7950,7 +7939,6 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mk-shadow-drawer: 0 12px 32px rgb(51 36 27 / .08);
   --mk-shadow-pop: 0 14px 36px rgb(51 36 27 / .18), 0 2px 6px rgb(51 36 27 / .06);
   --mk-shadow-modal: 0 24px 64px rgb(51 36 27 / .3);
-  --mk-ease: cubic-bezier(.2, .8, .2, 1);
   --mk-mono: var(--font-mono), Menlo, monospace;
   /* New Project and the task page (②a, `New Project.dc.html`, `Workflow Builder.dc.html`, `New Task Page.dc.html`). */
   --mk-hover-line: 150 136 120; --mk-dash: 214 206 196; --mk-dash-2: 220 212 202; --mk-radio: 200 192 182;
@@ -7969,7 +7957,7 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
      a level passed, an avatar's dashed ring, an empty cell, the modal's scrim, the focused stage's shadow, and the
      celebrations' skies, sparks and confetti. */
   --mk-tf-gate-ok: 240 248 242; --mk-tf-av-line: 200 190 178; --mk-tf-empty: 190 180 170;
-  --mk-tf-scrim: rgb(40 30 22 / .32); --mk-tf-sel-shadow: 0 6px 16px rgb(51 36 27 / .12);
+  --mk-tf-scrim: rgb(40 30 22 / .32);
   --mk-tf-cur-shadow: 0 6px 18px rgb(51 36 27 / .10);
   --mk-celeb-night: rgb(28 22 40 / .9); --mk-celeb-movie: rgb(24 18 14 / .92); --mk-celeb-light: rgb(255 252 246 / .94);
   --mk-celeb-sub-dark: 230 220 210; --mk-celeb-gif-shadow: 0 18px 48px rgb(51 36 27 / .25);
@@ -7988,11 +7976,6 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mk-cv-blank: 214 190 160; --mk-cv-blank-key: 196 170 140; --mk-cv-blank-focus: 150 120 90; --mk-cv-stripe: 253 252 250;
   --mk-cv-pk-line: 226 223 217; --mk-cv-pk-line-2: 236 234 230; --mk-cv-pk-soft: 248 247 245; --mk-cv-pk-text: 98 92 86;
   --mk-cv-col-off: 243 241 237; --mk-cv-col-off-ink: 130 120 110; --mk-cv-shadow-icons: 0 12px 30px rgb(51 36 27 / .16);
-  /* The Marketing app (2026-11-28, `Marketing App iOS + Android.dc.html`): the Tasks segment's ground, the dark hero's
-     second line, the sheet's scrim, the raised ＋, the toast, a screen pushed over the tabs and a sheet rising. */
-  --mk-seg: 236 233 228; --mk-on-ink-2: 200 186 172; --mk-app-scrim: rgb(51 36 27 / .45);
-  --mk-shadow-plus: 0 6px 14px rgb(51 36 27 / .22); --mk-shadow-toast: 0 8px 24px rgb(51 36 27 / .25);
-  --mk-shadow-push: -12px 0 32px rgb(51 36 27 / .08); --mk-shadow-up: 0 -12px 32px rgb(51 36 27 / .12);
   /* Marketing View v2 (2026-12-26, docs/design_handoff_marketing_view_v2, note 01): the calm look the frame and every
      rebuilt page stand in — a white menu, sand ground, white sheets, one orange for + and New, each state one colour,
      each menu row its own. Channels, but where a colour is an oklch. Sizes: three of type, one control, two radii. */
@@ -8088,7 +8071,7 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
 #bd, .bd-tab, .bd-skin {
   color-scheme: light;
   --bd-ink: 4 50 47; --bd-muted: 82 103 100; --bd-link: 162 60 34; --bd-soft: 120 140 136; --bd-white: 255 255 255; --bd-on: 15 118 110; --bd-tick: 31 154 69;
-  --bd-act: 255 210 122; --bd-thumb: rgb(255 255 255); --bd-field: rgb(255 255 255 / .78); --bd-sheet: rgb(238 246 243 / .96); --bd-scrim: rgb(4 50 47 / .28);
+  --bd-act: 255 210 122; --bd-thumb: rgb(255 255 255); --bd-field: rgb(255 255 255 / .78);
   --bd-dim: rgb(6 26 26 / .62); --bd-glass: linear-gradient(168deg, rgb(255 255 255 / .9), rgb(255 255 255 / .78));
   --bd-float: 0 0 0 .5px rgb(4 50 47 / .14), 0 2px 6px rgb(4 50 47 / .08), 0 24px 44px -18px rgb(4 50 47 / .38);
 }

@@ -22,8 +22,7 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: async () =
 vi.mock('@/components/layout/MemoBell', () => ({ useMemoBell: () => ({ count: 2, fresh: [], open: vi.fn(), word: 'Memos', drawer: null }) }))
 vi.mock('@/components/me/MeDesktop', () => ({ MePanel: () => null }))
 vi.mock('@/components/mkt/buddy/BuddyHost', () => ({ default: (p: { page?: { indoors: boolean } }) => <i data-testid="buddies" data-in={String(!!p.page?.indoors)} /> }))
-vi.mock('@/components/mkt/buddy/store', () => ({ useBuddies: () => ({ set: { on: true, who: ['tiger'] } }), openBuddySettings: vi.fn() }))
-vi.mock('@/components/mkt/buddy/BuddySettings', () => ({ BuddyChoices: () => null }))
+vi.mock('@/components/mkt/buddy/store', () => ({ useBuddies: () => ({ set: { on: true, who: ['tiger'] } }) }))
 vi.mock('@/components/layout/AccountMenu', () => ({
   ChangePasswordDialog: (p: { open: boolean }) => (p.open ? <div role="dialog" aria-label="Change password" /> : null),
   RequestEmailDialog: () => null, SignOutDialog: (p: { open: boolean }) => (p.open ? <div role="dialog" aria-label="Sign out?" /> : null),

@@ -53,9 +53,3 @@ export function togglePick(picks: readonly string[], o: string, order: readonly 
 
 /** An answer in words: a Multi-select's picks joined ("Showroom, LRT"), else as it is. */
 export const answerWords = (v: unknown): string => (Array.isArray(v) ? picksOf(v).join(', ') : typeof v === 'string' ? v : '')
-
-/** Two answers alike — a Multi-select's picks the same, in the same order. */
-export function sameAnswer(a: unknown, b: unknown): boolean {
-  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i])
-  return a === b
-}

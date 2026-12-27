@@ -11,8 +11,8 @@ import { UNIT, useStage } from './stage'
 import { buddies, callBuddy, chooseBuddies, readBuddies, useBuddies, useBuddyFailed } from './store'
 import s from './page.module.css'
 
-// Working Buddy's page (Marketing View v2, note 04 — picture 04a): the first tab of Settings, and what the phone app's window
-// shows. A stage with the ones chosen and one switch for all; the twelve, up to three, their names typed right under them;
+// Working Buddy's page (Marketing View v2, note 04 — picture 04a): the first tab of Settings.
+// A stage with the ones chosen and one switch for all; the twelve, up to three, their names typed right under them;
 // then a line each: what they speak, when they talk, when they look after somebody and of what, the birthday, how to play.
 // Every change is kept as it is made, and one of them answers it.
 

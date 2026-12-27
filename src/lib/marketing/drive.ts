@@ -96,9 +96,3 @@ export function driveLevel(rows: ProjectRow[], subs: MktSub[], path: DrivePath, 
     counts,
   }
 }
-
-/** A project folder's line: "{status} · {n} tasks". */
-export function folderMeta(rows: ProjectRow[], p: ProjectRow): string {
-  const n = tasksOf(rows, p.id).length
-  return `${p.label} · ${n} task${n === 1 ? '' : 's'}`
-}

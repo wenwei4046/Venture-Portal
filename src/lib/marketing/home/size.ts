@@ -51,7 +51,7 @@ export function sizeOf(width: number, height: number, chat: boolean): Size {
   const top = phone ? 116 : 70
   return { W, H, phone, tight, top, u, yf, K, low: lim(10.6 - (yf - top) / u, 0, 3), deep: (H - yf - (phone ? 84 : 86)) / K, wide, mid, lo: -mid / u, hi: (wide - mid) / u, aside }
 }
-/** The same room as a small still: the photo for the chat, the phone app. */
+/** The same room as a small still: the photo for the chat. */
 export function stillSize(W: number, H = Math.round(W * 0.72)): Size {
   const u = W / 23
   const yf = H * 0.62

@@ -83,24 +83,6 @@ body:has([data-mkt-app]) #bd > :is(.bd-hit, .bd-dish) { clip-path: inset(-6px -6
 body:has([data-mkt-app]) .bd-toast { bottom: calc(12px + var(--mv-foot, 0px)); }
 @keyframes bd-up { from { opacity: 0; transform: translate(-50%, 14px); } }
 
-/* ── Their settings' own window, the phone app's (what is in it: page.module.css) ── */
-.bd-window { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; }
-.bd-veil { position: absolute; inset: 0; background: var(--bd-scrim); }
-.bd-sheet {
-  position: relative; display: flex; flex-direction: column; width: min(620px, 100%); max-height: min(820px, calc(100dvh - 32px)); border-radius: 28px; background: var(--bd-sheet); outline: 0; overflow: hidden;
-  -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); box-shadow: var(--bd-float); animation: bd-in .4s cubic-bezier(.32, 1.3, .4, 1);
-}
-@keyframes bd-in { from { opacity: 0; transform: translateY(18px) scale(.97); } }
-.bd-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 8px 24px; }
-.bd-head h2 { margin: 0; color: inherit; font: inherit; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
-.bd-x { width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgb(var(--bd-soft) / .12); font-size: 20px; line-height: 1; cursor: pointer; }
-.bd-x:hover { background: rgb(var(--bd-soft) / .22); }
-.bd-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 6px 16px 20px; }
-@media (max-width: 560px) {
-  .bd-window { place-items: end center; padding: 0; }
-  .bd-sheet { width: 100%; max-height: 90dvh; border-radius: 28px 28px 0 0; }
-  .bd-scroll { padding-bottom: calc(24px + var(--safe-bottom, 0px)); }
-}
-@media (pointer: coarse) { #bd .bd-ask button { min-height: 40px; } .bd-x { width: 44px; height: 44px; } }
-@media (prefers-reduced-motion: reduce) { #bd > :is(canvas, .bd-hit, .bd-dish) { transition: none !important; } .bd-sheet, .bd-toast { animation: none; } .bd-menu.show, .bd-tab, .bd-tab.show { transition: none; } }
+@media (pointer: coarse) { #bd .bd-ask button, .bd-menu button { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { #bd > :is(canvas, .bd-hit, .bd-dish) { transition: none !important; } .bd-toast { animation: none; } .bd-menu.show, .bd-tab, .bd-tab.show { transition: none; } }
 @media print { #bd, .bd-tab, .bd-skin { display: none; } }

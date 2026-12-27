@@ -414,8 +414,6 @@ img.paperPad { cursor: default; }
   .under > .who > button[aria-pressed='true'] { padding-right: 14px; }
 }
 
-/* A small still of a home (the phone app). */
-.still { position: relative; overflow: hidden; background: var(--wall); pointer-events: none; }
 
 @media (prefers-reduced-transparency: reduce) {
   .glass, .tool, .tray, .chat, .night .chat, .phone > .chat { background: rgb(var(--mv-sheet)); -webkit-backdrop-filter: none; backdrop-filter: none; }

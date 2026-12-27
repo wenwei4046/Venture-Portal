@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import type { User } from '@/types'
 import { useCurrentToast } from '@/components/hrv/toast'
 import { ChangePasswordDialog, RequestEmailDialog, SignOutDialog } from '@/components/layout/AccountMenu'
@@ -26,7 +26,7 @@ import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE } from '@/lib/marketing-view'
 import { appTabAt, appTabOf, appTabs, MKT_MORE, moreRows, type AppTab, type AppTabRow } from '@/lib/mkt-app/tabs'
 import { canDo } from '@/lib/permission-actions'
 import BuddyHost from '../buddy/BuddyHost'
-import { openBuddySettings, useBuddies } from '../buddy/store'
+import { useBuddies } from '../buddy/store'
 import NewCampaign from '../campaign/NewCampaign'
 import { openNewCampaign } from '../campaign/open-new'
 import Bar, { FrameProvider, WORK_LIST, type Frame } from '../frame/Bar'
@@ -99,7 +99,6 @@ export default function MktShell({
 }) {
   const pathname = usePathname() ?? ''
   const search = useSearchParams()
-  const router = useRouter()
   const query = search?.toString() ?? ''
   const { data: shell, reload } = useMktShell(pathname)
   const [folded, setFolded] = useState(initialCollapsed)

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { boardFromRow } from './board'
-import { cardMeta, plateColumns, weekRows } from './my-space'
+import { plateColumns } from './my-space'
 
 // My Space's three columns, from the board as mkt_board() answers it. Mei owns stages, Rachel approves, Aina and
 // Hafiz take subtasks — the handoff's own people (`My Space.dc.html`).
@@ -150,15 +150,6 @@ describe('My Space columns', () => {
   it('has nothing for a viewer with no People record (the Principal)', () => {
     const b = board('2026-10-22', MEI, project([{ owner: MEI, status: 'todo' }]))
     expect(plateColumns(b, null).flatMap(c => c.cards)).toEqual([])
-  })
-
-  it('writes the card line and the week', () => {
-    const p = project([{ owner: MEI, status: 'accepted', dueOn: '2026-10-21' }, { owner: MEI }], {}, [])
-    const b = board('2026-10-22', MEI, p, project([{ owner: MEI, status: 'todo', dueOn: '2026-11-05' }]))
-    const cols = cols_(b)
-    expect(cardMeta(cols[0].cards[0])).toBe('Carres · Stage 1/2 · Stage 0 · Due 21 Oct')
-    // Sunday 25 Oct ends the week: the 5 Nov one is not this week's.
-    expect(weekRows(cols, '2026-10-22')).toEqual([{ key: cols[0].cards[0].key, when: '21 Oct', title: cols[0].cards[0].title, red: true, trackId: cols[0].cards[0].trackId }])
   })
 
   it('no red for a stage not accepted any more: red is past due only (18:00 office time)', () => {

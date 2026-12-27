@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { popUpNeedsTurningOn, pushState, turnPushOff, turnPushOn, type PushState } from '@/components/pwa/push-client'
 import { PORTAL_PUSH_APP, removePushFromBrowser, savePushFromBrowser } from '@/components/pwa/portal-push'
 import PopUpGuide from '@/components/pwa/PopUpGuide'
+import { smallOf } from '@/lib/marketing/buddy/figure'
 import type { MktNavRow } from '@/lib/marketing/nav'
 import { reportPushTrouble } from '@/lib/push/actions'
 import { Face } from '../mkt/frame/Drop'
@@ -72,7 +73,7 @@ export default function More() {
           <div className={`${s.row} ${s.view}`}><Icon name="swap" />{own.view}</div>
           {line('gear', 'Settings', own.openLook)}
           {own.buddies ? line('paw', 'Working Buddy', own.openBuddies, (
-            <i className={s.pets} aria-hidden="true">{own.buddies.map(k => <img key={k} src={`/buddies/${k}.webp`} alt="" width={30} height={30} />)}</i>
+            <i className={s.pets} aria-hidden="true">{own.buddies.map(k => <img key={k} src={smallOf(k)} alt="" width={30} height={30} />)}</i>
           )) : null}
           {own.personal ? line('note', 'Memos', own.openMemos, own.memos ? <b aria-label={`${own.memos} new`}>{most(own.memos)}</b> : null) : null}
           {own.personal ? line('key', 'Change password', () => own.openWindow('password')) : null}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerWords, choiceOptions, optionListsFromRow, optionThere, optionWords, picksOf, sameAnswer, togglePick } from './options'
+import { answerWords, choiceOptions, optionListsFromRow, optionThere, optionWords, picksOf, togglePick } from './options'
 
 // 2026-10-25 — ③d-2: a choice's options from a shared list (the user's answer 9: "a shared option list (Locations) as a
 // dropdown — the person filling it in adds a missing option on the spot"). The database's side is
@@ -33,7 +33,5 @@ describe('shared option lists', () => {
     expect([togglePick([], 'LRT', order), togglePick(['LRT'], 'Showroom', order), togglePick(['Showroom', 'LRT'], 'LRT', order), togglePick(['Gone'], 'LRT', order)])
       .toEqual([['LRT'], ['Showroom', 'LRT'], ['Showroom'], ['LRT', 'Gone']])
     expect([answerWords(['Showroom', 'LRT']), answerWords('Calm'), answerWords(true), answerWords(undefined)]).toEqual(['Showroom, LRT', 'Calm', '', ''])
-    expect([sameAnswer(['a', 'b'], ['a', 'b']), sameAnswer(['a', 'b'], ['b', 'a']), sameAnswer('a', ['a']), sameAnswer('a', 'a'), sameAnswer(undefined, [])])
-      .toEqual([true, false, false, true, false])
   })
 })

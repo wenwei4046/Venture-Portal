@@ -101,15 +101,6 @@ export function buddiesStand(call: ((k: BuddyKind) => void) | null) {
 /** Called over, even one sent home. */
 export const callBuddy = (k: BuddyKind) => over?.(k)
 
-const OPEN = 'mkt:buddy-settings'
-/** Their settings, at the twelve or at one's name. */
-export const openBuddySettings = (at: 'who' | BuddyKind = 'who') => window.dispatchEvent(new CustomEvent(OPEN, { detail: at }))
-export function onBuddySettings(f: (at: 'who' | BuddyKind) => void) {
-  const l = (e: Event) => f((e as CustomEvent<'who' | BuddyKind>).detail)
-  window.addEventListener(OPEN, l)
-  return () => window.removeEventListener(OPEN, l)
-}
-
 /** Test-only: nothing read yet. */
 export function resetBuddies(next: BuddyData | null = null) {
   if (timer) clearTimeout(timer)
