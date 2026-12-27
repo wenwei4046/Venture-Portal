@@ -629,6 +629,29 @@ describe('a piece of work', () => {
     expect(within(group('2026-12-29')).getByText(BANNER).closest('[data-row]')).toHaveAttribute('data-at', 'turn')
   })
 
+  // 27 Dec 2026 — a product's card did not open under a hand that moves a little; a line here neither, from six pixels on.
+  it('let go before it left its line, it was a press: the click that comes opens it; past the line it does not', async () => {
+    draw()
+    const line = row(BACKDROP)
+    vi.spyOn(line, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 400, top: 0, bottom: 40, width: 400, height: 40 } as DOMRect)
+    const clicked = vi.fn((e: Event) => e.preventDefault())
+    line.addEventListener('click', clicked)
+    const nudge = async (y: number) => {
+      under = line
+      fireEvent.pointerDown(line, { ...at, clientX: 10, clientY: 10 })
+      await act(async () => { fireEvent.pointerMove(window, { ...at, clientX: 30, clientY: y }) })
+      expect(line.dataset.lifted).toBe('')
+      await act(async () => { fireEvent.pointerUp(window, { ...at, clientX: 30, clientY: 12 }) })
+      await press(line)
+      await later()
+    }
+    await nudge(12)
+    expect(clicked).toHaveBeenCalledTimes(1)
+    await nudge(90)
+    expect(clicked).toHaveBeenCalledTimes(1)
+    expect(moves.moveMktStage).not.toHaveBeenCalled()
+  })
+
   // The review, 2026-12-27: it was given the weekday late work stands on, today's.
   it('by company, late work taken to another week keeps the weekday it was due on', async () => {
     // Due on Tuesday the 22nd; today is a Thursday.
