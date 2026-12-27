@@ -127,11 +127,15 @@ await q(`DELETE FROM public.mkt_projects`)
 const road = await quick('Price tags', [['Design', S.mei, 2, [S.josiah]], ['Layout', S.ali, 2, [S.josiah]], ['Final', S.siti, 1, [S.josiah], { back: 0 }]])
 for (const u of [U.mei, U.ali]) { await hand(road, u); await say(road, true) }
 await hand(road, U.siti)
+/** All that happened to a task so far, two weeks ago: its days are long over. */
+const fortnight = async t => {
+  await own(`UPDATE public.mkt_events SET at = at - interval '14 days' WHERE project_id = $1`, [t.id])
+  await own(`UPDATE public.mkt_projects SET created_at = created_at - interval '14 days', starts_on = starts_on - 14 WHERE id = $1`, [t.id])
+  await own(`UPDATE public.mkt_stages SET entered_at = entered_at - interval '14 days', accepted_at = accepted_at - interval '14 days', started_at = started_at - interval '14 days',
+    submitted_at = submitted_at - interval '14 days', done_at = done_at - interval '14 days', due_on = due_on - 14, starts_on = starts_on - 14 WHERE project_id = $1`, [t.id])
+}
 // …all of that two weeks ago, each in good time.
-await own(`UPDATE public.mkt_events SET at = at - interval '14 days'`)
-await own(`UPDATE public.mkt_projects SET created_at = created_at - interval '14 days', starts_on = starts_on - 14`)
-await own(`UPDATE public.mkt_stages SET entered_at = entered_at - interval '14 days', accepted_at = accepted_at - interval '14 days', started_at = started_at - interval '14 days',
-  submitted_at = submitted_at - interval '14 days', done_at = done_at - interval '14 days', due_on = due_on - 14, starts_on = starts_on - 14`)
+await fortnight(road)
 await say(road, false)
 for (const u of [U.mei, U.ali, U.siti]) { await hand(road, u); await say(road, true) }
 r = await wide()
@@ -169,6 +173,75 @@ await say(two, false, U.ali)
 for (const t of [two, both]) { await hand(t, U.siti); await say(t, true); await say(t, true, U.ali) }
 r = await wide()
 check([behind(r, two), behind(r, both)], [[[S.siti, 'Design', 2, 0]], [[S.siti, 'Design', 1, 0]]], 'two approvals: sent back by the second, or approved by both at once')
+
+// ── Passed on, by the functions that do it: the log keeps from whom and to whom, how it stood and when it was due ──
+const lastOf = async (t, action) => (await own(`SELECT stage_idx AS idx, data FROM public.mkt_events WHERE project_id = $1 AND action = $2 ORDER BY id DESC LIMIT 1`, [t.id, action]))[0]
+const dueOf = (t, idx = 0) => peek1(`SELECT due_on::text FROM public.mkt_stages WHERE project_id = $1 AND idx = $2`, [t.id, idx])
+const pass = (t, to, idx = 0) => act(U.josiah, `SELECT public.mkt_stage_reassign($1, $2, $3, 'Mei is busy')`, [t.id, idx, to], MANAGER)
+const move = async (t, day) => act(U.josiah, `SELECT public.mkt_stage_move($1, 0, $2::date, $3::date)`, [t.id, day, await dueOf(t)], MANAGER)
+/** Whose, whether it was passed on by them, in time or not — null: not held against its day. */
+const kept2 = (r, t) => r.done.filter(d => d.code === t.track).map(d => [d.who, d.passed === true, d.timed ? Number(d.over) === 0 : null]).sort((a, b) => a[0].localeCompare(b[0]) || Number(b[1]) - Number(a[1]))
+const DESIGN = [['Design', S.mei, 2, [S.josiah]]]
+const late2 = await quick('Posters', DESIGN)
+await fortnight(late2)
+check(jobOf(await wide(), late2.track).clear, false, 'two weeks old: late, by her')
+const wasDue = await dueOf(late2)
+await pass(late2, S.ali)
+check(await lastOf(late2, 'reassigned'), { idx: 0, data: { from: S.mei, to: S.ali, status: 'todo', due: wasDue } }, 'a stage passed on')
+r = await wide()
+check([kept2(r, late2), jobOf(r, late2.track).clear, held(r, S.mei)[0] - figures(r, S.mei)[4]], [[[S.mei, true, false]], true, 1], 'late by her from that moment; late in his hands, and not by him')
+await hand(late2, U.ali)
+await say(late2, true)
+check(kept2(await wide(), late2), [[S.mei, true, false], [S.ali, false, null]], '…nor when he has done it')
+// A new day with it: the same whichever is pressed first.
+for (const first of ['move', 'pass']) {
+  const t = await quick(`New day, ${first} first`, DESIGN)
+  await fortnight(t)
+  const day = plus(today, 7)
+  if (first === 'move') { await move(t, day); await pass(t, S.ali) } else { await pass(t, S.ali); await move(t, day) }
+  await hand(t, U.ali)
+  await say(t, true)
+  check(kept2(await wide(), t), [[S.mei, true, false], [S.ali, false, true]], `a new day set with it, ${first} pressed first: she was late, he is on time`)
+}
+// Replace Person, and the Assignment Plan mid-way.
+const swapped2 = await quick('Banners', DESIGN)
+await fortnight(swapped2)
+await act(U.josiah, `SELECT public.mkt_replace_person($1, $2, ARRAY[$3], 'Left us')`, [S.mei, S.siti, `st:${swapped2.id}:0:owner`], MANAGER)
+r = await wide()
+check([kept2(r, swapped2), jobOf(r, swapped2.track).clear], [[[S.mei, true, false]], true], 'replaced: the same')
+await asSystem()
+await q(`INSERT INTO public.mkt_projects (id, track_id, subsidiary_id, kind, title, status) VALUES ($1, 'MKT-CAR-2612-900', $2, 'product', 'Posts', 'active')`, [id(801), CAR])
+const deliv = { id: id(802), track: 'MKT-CAR-2612-900-D01' }
+await q(`INSERT INTO public.mkt_projects (id, track_id, subsidiary_id, kind, title, status, parent_id, deliv) VALUES ($1, $2, $3, 'deliverable', 'Image post', 'planning', $4, '{"n":1,"of":1}')`, [deliv.id, deliv.track, CAR, id(801)])
+await q(`INSERT INTO public.mkt_stages (project_id, idx, name) VALUES ($1, 0, 'Design'), ($1, 1, 'Caption')`, [deliv.id])
+const plan = (a, b, x) => act(U.josiah, `SELECT public.mkt_deliverable_plan($1, $2::jsonb)`, [deliv.id, JSON.stringify({ ...x, stages: [a, b].map(owner => ({ owner, appr: [], sla: 1, split: false })) })], MANAGER)
+await plan(S.mei, S.ali, { start: today })
+await fortnight(deliv)
+const plannedDue = await dueOf(deliv)
+await plan(S.siti, S.ali, { reasons: { 0: 'Mei is away' } })
+r = await wide()
+check([await lastOf(deliv, 'reassigned'), kept2(r, deliv), jobOf(r, deliv.track).clear], [{ idx: 0, data: { from: S.mei, to: S.siti, status: 'todo', due: plannedDue } }, [[S.mei, true, false]], true],
+  'changed hands on its plan: the same, though nothing in its log says that it opened')
+// An approval, and a sub-task.
+const yesTo = await quick('Labels', [['Design', S.mei, 2, [S.josiah]]])
+await hand(yesTo, U.mei)
+await fortnight(yesTo)
+const waited = Date.parse(jobOf(await wide(), yesTo.track).since)
+await act(U.josiah, `SELECT public.mkt_approver_reassign($1, 0, 0, $2, $3, 'On leave')`, [yesTo.id, S.josiah, S.siti], MANAGER)
+r = await wide()
+check([(await lastOf(yesTo, 'replaced')).data, jobOf(r, yesTo.track).waits, Date.parse(jobOf(r, yesTo.track).since) - waited > 13 * 864e5, jobOf(r, yesTo.track).clear],
+  [{ role: 'appr', level: 1, swap: 'SIA → Siti', from: S.josiah, to: S.siti }, [S.siti], true, true], 'an approval passed on: hers since now, not for two weeks; and what was handed in in time is not late by whoever did')
+const parted = await quick('Boards', [['Design', S.mei, 2, [], {}]])
+await asSystem()
+await q(`UPDATE public.mkt_stages SET split = true WHERE project_id = $1`, [parted.id])
+await act(U.mei, `SELECT public.mkt_stage_accept($1)`, [parted.id])
+const cut = await act(U.mei, `SELECT public.mkt_subtask_add($1, 'Cut-outs', $2, $3::date)`, [parted.id, S.siti, today])
+await fortnight(parted)
+await own(`UPDATE public.mkt_subtasks SET created_at = created_at - interval '14 days', due_on = due_on - 14 WHERE id = $1`, [cut.subtask])
+const before2 = jobOf(await wide(), cut.code)
+await act(U.mei, `SELECT public.mkt_subtask_change($1, $2)`, [cut.subtask, S.ali])
+const after2 = jobOf(await wide(), cut.code)
+check([before2.clear, after2.clear, after2.who, Date.parse(after2.came) - Date.parse(before2.came) > 13 * 864e5], [false, true, S.ali, true], 'a sub-task passed on: new to him, and not late by him')
 
 // ── Who may ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 const tracking = `SELECT public.mkt_tracking('2026-12-01', '2026-12-24')`
@@ -459,6 +532,81 @@ await own(`DELETE FROM public.mkt_projects WHERE id = ANY ($1)`, [[behindLate.pr
 await leave(S.ali, '2026-12-28', '2026-12-28', 1)
 r = await ask(...MONTH)
 check(load(S.ali, evening.code), { '2026-12-28': 1 }, 'none of its days his to work: all of it stands on its last one')
+
+// ── In hand past its day: late by whoever has it — or not ───────────────────────────────────────────────────────────
+const inHand = async (stages, list = [], { idx = 0, cur = 0 } = {}) => {
+  const t = await task('2026-12-07 09:00', stages, { sub: HK, cur })
+  await lines(t.project, list, idx)
+  return t
+}
+await own(`INSERT INTO public.mkt_subsidiaries (id, code, name) VALUES ($1, 'HK', 'Houzs KL') ON CONFLICT DO NOTHING`, [HK])
+const at7 = '2026-12-07 09:00'
+const waits = { came: at7, status: 'review', ver: 1, ok: [[S.josiah]] }
+const [kept, onDay, fresh, whole2, inTime, tooLate, redo, half, next2] = [
+  await inHand([['Edit', S.siti, 2, '2026-12-22', { came: at7 }]]),
+  await inHand([['Edit', S.siti, 2, '2026-12-23', { came: '2026-12-23 10:00' }]], [given('2026-12-23 10:00', S.kai, S.siti, '2026-12-23')]),
+  await inHand([['Edit', S.siti, 2, '2026-12-23', { came: '2026-12-22 10:00' }]], [given('2026-12-22 10:00', S.kai, S.siti, '2026-12-21'), moved2('2026-12-22 10:05', '2026-12-21', '2026-12-23')]),
+  await inHand([['Edit', S.siti, 2, '2026-12-22', { came: '2026-12-23 10:00', status: 'todo' }]], [given('2026-12-23 10:00', S.kai, S.siti, '2026-12-22')]),
+  await inHand([['Edit', S.siti, 2, '2026-12-22', { ...waits, sent: '2026-12-22' }]], [sent('2026-12-22', U.siti)]),
+  await inHand([['Edit', S.siti, 2, '2026-12-22', { ...waits, sent: '2026-12-23' }]], [sent('2026-12-23', U.siti)]),
+  await inHand([['Edit', S.siti, 2, '2026-12-22', { came: '2026-12-23 11:00', status: 'changes', sent: '2026-12-22', ver: 1 }]], [sent('2026-12-22', U.siti), back('2026-12-23 11:00')]),
+  await inHand([['Edit', S.siti, 2, '2026-12-22', { ...waits, sent: '2026-12-21' }]], [sent('2026-12-21', U.mei), given('2026-12-23 10:00', S.mei, S.siti, '2026-12-22', 'review')]),
+  await inHand([['Shoot', S.kai, 2, '2026-12-21', { done: '2026-12-23' }], ['Edit', S.siti, 1, '2026-12-22', { came: '2026-12-23 15:00', status: 'todo' }]], [['opened', '2026-12-23 15:00']], { idx: 1, cur: 1 }),
+]
+r = await now()
+const clear = l => l.map(t => job(t).clear)
+check(clear([kept, onDay, fresh]), [false, false, false], 'late by her: hers all along; passed on on its day; with a new day of its own, which went by as well')
+check(clear([whole2, inTime, redo, half, next2]), [true, true, true, true, true],
+  'late, and not by her: passed on after its day; handed in by its day, and it waits for a yes or came back to be changed; given while it waited; opened after its day')
+check(clear([tooLate]), [false], 'handed in a day late: late by her, whoever it waits for')
+check([whole2, half].map(t => new Date(job(t).came).toISOString()), Array(2).fill('2026-12-23T02:00:00.000Z'), 'hers since it was passed on, while it waited for a yes too')
+// A bell rung before it was passed on was somebody else's — Replace Person leaves one sent back as it stood.
+const rung = await inHand([['Edit', S.siti, 2, '2026-12-28', { came: '2026-12-22 09:00', status: 'changes' }]],
+  [sent('2026-12-21', U.mei), back('2026-12-22 09:00'), ['nudged', '2026-12-23 09:00', U.josiah], given('2026-12-23 10:00', S.mei, S.siti, '2026-12-28', 'changes')])
+const bellOf = async () => job.call(null, rung, r = await now()).nudged
+check(await bellOf(), null, 'nobody rang for her yet')
+await lines(rung.project, [['nudged', '2026-12-23 11:00', U.josiah]])
+check(new Date(await bellOf()).toISOString(), '2026-12-23T03:00:00.000Z', '…now somebody did')
+
+// ── A yes passed on is waited for since then ────────────────────────────────────────────────────────────────────────
+const from21 = { came: at7, status: 'review', ver: 1, sent: '2026-12-21 10:00' }
+const took = (at, data) => ['replaced', at, U.boss, { role: 'appr', ...data }]
+const [yes, pair, byRecord, nextYes] = [
+  await inHand([['Copy', S.siti, 2, '2026-12-28', { ...from21, ok: [[S.mei]] }]], [sent('2026-12-21 10:00', U.siti), took('2026-12-24 10:00', { level: 1, from: S.josiah, to: S.mei })]),
+  await inHand([['Copy', S.siti, 2, '2026-12-28', { ...from21, ok: [[S.mei, S.josiah]] }]], [sent('2026-12-21 10:00', U.siti), took('2026-12-24 10:00', { level: 1, from: S.kai, to: S.mei })]),
+  await inHand([['Copy', S.siti, 2, '2026-12-28', { ...from21, ok: [[S.mei]] }]], [sent('2026-12-21 10:00', U.siti)]),
+  await inHand([['Copy', S.siti, 2, '2026-12-28', { ...from21, ok: [['next']] }], ['Print', S.mei, 1, '2026-12-29']], [sent('2026-12-21 10:00', U.siti)]),
+]
+const [{ id: rec2 }] = await own(`INSERT INTO public.mkt_replacements (from_staff, to_staff, reason, by_name) VALUES ($1, $2, 'On leave', 'SIA') RETURNING id`, [S.josiah, S.mei])
+await lines(byRecord.project, [took('2026-12-24 10:00', { rec: Number(rec2), dupe: false })])
+await own(`UPDATE public.mkt_stages SET appr = jsonb_set(appr, '{0,nextWho}', to_jsonb($2::text)) WHERE project_id = $1 AND idx = 0`, [nextYes.project, S.mei])
+await lines(nextYes.project, [given('2026-12-24 10:00', S.kai, S.mei, '2026-12-29', 'planned')], 1)
+r = await now()
+const since = t => new Date(job(t).since).toISOString().slice(5, 16)
+check([yes, byRecord, nextYes].map(t => [job(t).waits, since(t)]), Array(3).fill([[S.mei], '12-24T02:00']), 'an approval given to Mei on Thursday at ten, by a manager, by Replace Person, or with the next stage: hers since then')
+check([job(pair).waits, since(pair)], [[S.mei, S.josiah], '12-21T02:00'], 'one of two: the other has had it since Monday')
+await lines(yes.project, [['approved', '2026-12-24 12:00', U.mei]])
+await lines(pair.project, [['approved', '2026-12-24 12:00', U.josiah]])
+const thursday = async () => (await ask('2026-12-24', '2026-12-24', { co: 'HK' })).answers.map(a => [a.name, a.n, Number(a.hours)])
+check(await thursday(), [['Mei', 1, 2], ['SIA', 1, 26]], 'two hours of hers; who had it from the beginning took them all: 7, 8, 8 and 3')
+
+// A sub-task the same: its person's lateness, and the yes of whoever has its stage.
+const split = await inHand([['Edit', S.siti, 2, '2026-12-28', { came: '2026-12-24 10:00', begun: '2026-12-24 10:00' }]])
+const part2 = async (n, title, who, status, due, delivery = {}) => (await own(`INSERT INTO public.mkt_subtasks (project_id, stage_idx, code, title, assignee, status, due_on, created_at, delivery) VALUES ($1, 0, $2, $3, $4, $5, $6, '2026-12-14 09:00+08', $7::jsonb) RETURNING id`,
+  [split.project, `${split.code}-S${n}`, title, who, status, due, JSON.stringify(delivery)]))[0].id
+const parts = [await part2(1, 'Script', S.mei, 'working', '2026-12-22'), await part2(2, 'Voice', S.mei, 'todo', '2026-12-22'), await part2(3, 'Music', S.mei, 'todo', '2026-12-22'),
+  await part2(4, 'Cover', S.mei, 'ready', '2026-12-22', { at: '2026-12-21T10:00:00+08:00', v: 1 }), await part2(5, 'Titles', S.mei, 'revising', '2026-12-22')]
+const of = (i, x = {}) => ({ subtask: parts[i], code: `${split.code}-S${i + 1}`, ...x })
+await lines(split.project, [['subtask reassigned', '2026-12-23 10:00', U.josiah, of(1)], ['replaced', '2026-12-23 10:00', U.josiah, { role: 'subtask', rec: Number(rec2), subtask: 'Music' }], ['delivered', '2026-12-21 10:00', U.mei, of(3)],
+  ['delivered', '2026-12-23 10:00', U.mei, of(4)], ['delivery returned', '2026-12-23 12:00', U.josiah, of(4)], given('2026-12-24 10:00', S.josiah, S.siti, '2026-12-28')])
+r = await now()
+const partOf = i => r.jobs.find(j => j.part === parts[i])
+check(parts.map((_, i) => partOf(i).clear), [false, true, true, true, false], 'late by her; passed on after its day, by a manager or by Replace Person; sent in time and it waits; sent a day late')
+check([1, 2, 4].map(i => new Date(partOf(i).came).toISOString().slice(5, 16)), ['12-23T02:00', '12-23T02:00', '12-23T04:00'], 'new to her since it was passed on — by its name, as Replace Person writes it —, or since it came back')
+check([partOf(3).waits, new Date(partOf(3).since).toISOString().slice(5, 16)], [[S.siti], '12-24T02:00'], 'sent on Monday: whoever has its stage since Thursday has had it since then')
+await lines(split.project, [['delivery approved', '2026-12-24 11:00', U.siti, of(3)]])
+check((await thursday()).at(-1), ['Siti', 1, 1], '…and answered in an hour')
+await own(`DELETE FROM public.mkt_projects WHERE subsidiary_id = $1`, [HK])
 
 // The PIC's answers count under their name, and only in those days; one of a pair's first yes ends nobody's wait.
 await own(`INSERT INTO public.mkt_events (project_id, at, actor_name, action, stage_idx, version, data) VALUES
