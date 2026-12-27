@@ -18,12 +18,12 @@ export function withContsSkus<T extends Catalog>(catalog: T, skus: readonly Quot
     const kind = contsKind(s.category);
     kinds[kind] = kinds[kind] || { label: s.category, url: "", src: "conts" };
     return { id: "ct:" + s.code, src: "conts", kind, kindLocked: true, code: s.code, name: s.name, desc: s.own ? s.description : "", spec: [s.model, s.uom].filter(Boolean).join(" · "),
-      unit: s.uom, cost: s.price === null ? null : Number(s.price), noPrice: s.price === null, own: !!s.own, sample: false, img: s.photo || "", paused: false };
+      unit: s.uom, cost: s.price === null ? null : Number(s.price), noPrice: s.price === null, own: !!s.own, erp: s.erp, sample: false, img: s.photo || "", paused: false };
   });
   return { ...catalog, items: [...(catalog.items || []).filter(i => i.src !== "conts"), ...items], kinds };
 }
 
-export interface ConvertLine { code: string; name: string; description: string; qty: number; uom: string; unitPriceSen: number; source: string; /** One of IR's own items: The Conts has no SKU for it yet, and is told its code so it matches once there is one. */ noSku?: true }
+export interface ConvertLine { code: string; name: string; description: string; qty: number; uom: string; unitPriceSen: number; source: string; /** One of IR's own items that names no SKU there: The Conts is told its code so it matches once there is one. */ noSku?: true }
 export interface ConvertQuote {
   quoteRef: string; quoteDate: string;
   customer: { name: string; phone: string; email: string; building: string; unitNo: string; address: string; propertyType: string; builtUpSqft: string };
@@ -50,9 +50,10 @@ export function convertPayload(q: { ref: string; lines: Line[]; cats: { name: st
     const it = l.src === "conts" ? undefined : q.items.find(i => i.name === l.name && (i.code || "") === (l.code || "") && i.src !== "conts");
     const source = l.src === "conts" ? "conts" : it ? srcOf(it) : "manual", sku = packageSku(l), ours = !!sku || source === "conts" || isFileSrc(source);
     const sold = source === "conts" ? q.items.find(i => i.src === "conts" && i.code === l.code) : it, unit = sold?.unit;
-    const said = customerDesc(l, sold);
-    put(q.cats[l.ci]?.name ?? "", { code: sku || (ours ? l.code || "" : ""), name: l.name, description: [said, !ours && l.code ? `Supplier code ${l.code}` : ""].filter(Boolean).join("\n"),
-      qty: l.qty, uom: unit || "", unitPriceSen: sen(Math.round(Number(l.cost) || 0)), source, ...(source === "conts" && sold?.own ? { noSku: true as const } : {}) });
+    const said = customerDesc(l, sold), there = source === "conts" && sold?.own ? sold.erp : undefined;
+    // Sold there as another SKU: the line's own name is its remark, so many items may share one (the user, 2026-12-27).
+    put(q.cats[l.ci]?.name ?? "", { code: sku || there?.code || (ours ? l.code || "" : ""), name: there?.name || l.name, description: [sku || there ? l.name : "", said, !ours && l.code ? `Supplier code ${l.code}` : ""].filter(Boolean).join("\n"),
+      qty: l.qty, uom: unit || "", unitPriceSen: sen(Math.round(Number(l.cost) || 0)), source, ...(source === "conts" && sold?.own && !there ? { noSku: true as const } : {}) });
   }
   let less = sen(q.money.disc);
   const extra = (name: string, qty: number, rm: number) => rm < 0 ? void (less += sen(-rm * qty)) : put(q.money.xTitle || "Others", { code: "", name, description: "", qty, uom: "", unitPriceSen: sen(rm), source: "manual" });

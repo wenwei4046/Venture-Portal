@@ -5,7 +5,8 @@
 export interface ContsSku {
   code: string; name: string; description: string; erp_group: string; sub_category: string; model: string; model_name: string; uom: string;
   active: boolean; gone: boolean; /** What is shown: IR's own photo, else the ERP's. */ photo_url: string | null; own_photo: string | null; erp_price: number | null; own_price: number | null; price: number | null;
-  /** For the Product List alone: a quote never reads it. */ main_supplier: string; /** IR's own item: the ERP has no SKU for it yet. */ own: boolean;
+  /** For the Product List alone: a quote never reads it. */ main_supplier: string; /** IR's own item: kept in the CRM alone. */ own: boolean;
+  /** The ERP SKU one of IR's own items is sold as; empty = none. Many items may name one. */ erp_sku: string; /** It is still active there. */ erp_sku_ok: boolean;
   is_on: boolean; category: string; own_category: string | null; group_on: boolean; category_on: boolean; model_on: boolean; offered: boolean;
 }
 export type ContsState = "" | "on" | "off" | "offered" | "attention" | "new" | "gone";
@@ -24,9 +25,9 @@ export interface ContsBoardFilter { q?: string; group?: string; category?: strin
 export interface ContsBoard { total: number; sections: { group: string; category: string; cards: number; on: number }[]; cards: ContsCard[] }
 export type ContsPatch = { on?: boolean; category?: string | null; price?: number | null; /** An address uploadSkuPhoto answered; null = the ERP's again. */ photo?: string | null };
 /** An item IR adds itself (conts_sku_own_save). A blank code on a new one is the next IR number; price and on are a new one's alone. */
-export interface ContsOwnItem { code: string; name: string; description: string; category: string; uom: string; price?: number | null; on?: boolean }
+export interface ContsOwnItem { code: string; name: string; description: string; category: string; uom: string; /** Blank = none; absent = left as it is. */ erpSku?: string; price?: number | null; on?: boolean }
 /** A SKU a quote may pick (conts_sku_for_quote). */
-export interface QuoteSku { code: string; name: string; description: string; category: string; model: string; uom: string; /** Null: IR's own item that still needs one. */ price: number | null; photo: string | null; /** The ERP has no SKU for it yet. */ own?: boolean }
+export interface QuoteSku { code: string; name: string; description: string; category: string; model: string; uom: string; /** Null: IR's own item that still needs one. */ price: number | null; photo: string | null; /** One of IR's own items. */ own?: boolean; /** What it is sold as in the ERP, by the ERP's name; absent = nothing there yet. */ erp?: { code: string; name: string } }
 
 /** Why a SKU that is switched on is still not on the quote; empty when it is offered or simply off. */
 export function heldBack(s: ContsCardSku): string {

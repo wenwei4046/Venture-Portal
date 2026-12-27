@@ -43,6 +43,14 @@ describe("a quotation as The Conts takes it", () => {
     expect(unmatchedCount({ ...q, rooms: q.rooms.slice(0, 1) })).toBe(1);
     expect(withContsSkus(catalog, [{ ...own, price: null }]).items!.at(-1)).toMatchObject({ cost: null, noPrice: true });
   });
+  it("sells many of IR's own items as one SKU, each at its own price with its name as the remark", () => {
+    const paint = (code: string, name: string, price: number, description = "") => ({ ...SKU, code, name, price, description, own: true, erp: { code: "RN-PAINTING", name: "Works - Painting" } });
+    const mine = [paint("IR-0001", "Painting- Living Sofa", 500, "One Colour"), paint("IR-0006", "Whole Painting", 1000)];
+    const q = make({ items: withContsSkus(catalog, mine).items!, lines: mine.map(i => ({ ci: 0, name: i.name, desc: i.description, code: i.code, cost: i.price, qty: 1, src: "conts" })) });
+    expect(q.rooms[0].lines.map(l => [l.code, l.name, l.description, l.unitPriceSen, l.noSku])).toEqual([
+      ["RN-PAINTING", "Works - Painting", "Painting- Living Sofa\nOne Colour", 50_000, undefined], ["RN-PAINTING", "Works - Painting", "Whole Painting", 100_000, undefined]]);
+    expect(unmatchedCount({ ...q, rooms: q.rooms.slice(0, 1) })).toBe(0);
+  });
   it("keeps the ERP's description of a SKU, which names its supplier, off the quotation and the order's remarks", () => {
     const hlm = { ...SKU, code: "FUR-HLM-336103", name: "TV cabinet", description: "Size: W1800 Hin Lim code: 336103" }, own = { ...SKU, code: "RN-OWN", name: "Wainscoting", description: "Incl. paint finish", own: true };
     const line = { ci: 0, code: hlm.code, name: hlm.name, desc: hlm.description, cost: 1200, qty: 1, src: "conts" };
@@ -62,6 +70,7 @@ describe("a quotation as The Conts takes it", () => {
   it("sends the SKU a room type's item names, until the item is swapped", () => {
     const orig = { name: "PAINTING- LIVING TV", code: "", sku: "RN-PAINTING" }, line = { ci: 0, name: orig.name, code: "", cost: 500, qty: 1, orig };
     const q = make({ lines: [line, { ...line, name: "Wallpaper" }, { ...line, code: "Z9" }] });
+    expect(q.rooms[0].lines.map(l => l.description)).toEqual(["PAINTING- LIVING TV", "", "Supplier code Z9"]);
     expect(q.rooms[0].lines.map(l => [l.code, l.name, l.unitPriceSen])).toEqual([["RN-PAINTING", "PAINTING- LIVING TV", 50_000], ["", "Wallpaper", 50_000], ["", "PAINTING- LIVING TV", 50_000]]);
   });
   it("carries the customer", () => {

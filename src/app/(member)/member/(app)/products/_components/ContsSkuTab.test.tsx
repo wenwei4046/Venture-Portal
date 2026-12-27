@@ -9,7 +9,7 @@ type Api = NonNullable<ComponentProps<typeof ContsSkuTab>['api']>
 afterEach(cleanup)
 
 const sku = (code: string, over: Partial<ContsSku> = {}): ContsSku => ({
-  code, name: `Name ${code}`, description: '', erp_group: 'FURNITURE', sub_category: 'Sofa', model: 'M1', model_name: 'Milan', uom: 'UNIT', active: true, gone: false, photo_url: null, own_photo: null, main_supplier: 'HIN LIM FURNITURE', own: false,
+  code, name: `Name ${code}`, description: '', erp_group: 'FURNITURE', sub_category: 'Sofa', model: 'M1', model_name: 'Milan', uom: 'UNIT', active: true, gone: false, photo_url: null, own_photo: null, main_supplier: 'HIN LIM FURNITURE', own: false, erp_sku: '', erp_sku_ok: false,
   erp_price: null, own_price: 100, price: 100, is_on: false, category: 'Sofa', own_category: null, group_on: true, category_on: true, model_on: true, offered: false, ...over,
 })
 const overview: ContsOverview = {
@@ -156,7 +156,7 @@ it('adds an item of its own, and keeps the form with the reason when it is refus
   expect((await within(box).findByRole('alert')).textContent).toContain('already on the list')
   press()
   await screen.findByText(/IR-0001 is added/)
-  expect(api.saveContsOwn).toHaveBeenLastCalledWith({ code: '', name: 'Shelf', description: '', category: 'Walls', uom: 'PCS', price: 1250, on: true }, true)
+  expect(api.saveContsOwn).toHaveBeenLastCalledWith({ code: '', name: 'Shelf', description: '', category: 'Walls', uom: 'PCS', erpSku: '', price: 1250, on: true }, true)
   expect(api.contsSkuPage).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'IR-0001' }), 0)
 })
 it('edits and deletes only what was added here', async () => {
@@ -165,8 +165,9 @@ it('edits and deletes only what was added here', async () => {
   expect(screen.queryByRole('button', { name: 'Delete A1' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Edit IR-0001' }))
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Wall shelf' } })
+  fireEvent.change(screen.getByLabelText('The Conts SKU'), { target: { value: ' RN-SHELF ' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  await waitFor(() => expect(api.saveContsOwn).toHaveBeenCalledWith(expect.objectContaining({ code: 'IR-0001', name: 'Wall shelf' }), false))
+  await waitFor(() => expect(api.saveContsOwn).toHaveBeenCalledWith(expect.objectContaining({ code: 'IR-0001', name: 'Wall shelf', erpSku: 'RN-SHELF' }), false))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   cleanup()
   render(<ContsSkuTab overview={overview} first={{ total: 1, rows: [sku('IR-0001', { own: true })] }} canEdit connected api={api} />)
@@ -174,6 +175,11 @@ it('edits and deletes only what was added here', async () => {
   expect(api.removeContsOwn).not.toHaveBeenCalled()
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
   await waitFor(() => expect(api.removeContsOwn).toHaveBeenCalledWith('IR-0001'))
+})
+it('says which The Conts SKU an item of its own is sold as', () => {
+  const api = mount(); cleanup()
+  render(<ContsSkuTab overview={overview} first={{ total: 3, rows: [sku('IR-0001', { own: true, erp_sku: 'RN-PAINTING', erp_sku_ok: true }), sku('IR-0002', { own: true, erp_sku: 'RN-OLD' }), sku('IR-0003', { own: true })] }} canEdit connected api={api} />)
+  for (const said of ['SO: RN-PAINTING', 'RN-OLD NOT ACTIVE', 'NO ERP SKU']) expect(screen.getByText(said)).toBeTruthy()
 })
 it('shows each main supplier', () => {
   mount()
