@@ -17,7 +17,7 @@ vi.mock('next/navigation', async () => (await import('@/test/mkt-address')).navi
 const TODAY = '2026-12-10'
 const CAR = { code: 'CAR', name: 'Carres' }
 const HOME = { code: '2990', name: '2990 Home' }
-const outlet = (id: string, name: string, brand: Outlet['brand'], days: Outlet['days'], also: string[] = []): Outlet => ({ id, name, brand, also, days, unsaid: [] })
+const outlet = (id: string, name: string, brand: Outlet['brand'], days: Outlet['days'], also: string[] = []): Outlet => ({ id, name, brand, also, days, unsaid: [], unspent: [], late: null })
 const OUTLETS = [
   // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount]
   outlet('kj', 'Kelana Jaya', CAR, [['2026-10-15', 50, 50, 5, 5, 1, 1, 700, 0], ['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0]], ['The Sofa Barn']),
@@ -40,7 +40,7 @@ const CARRES: Goods = {
 }
 const post = (id: string, over: Partial<SocialPost> = {}): SocialPost => ({ id, day: '2026-12-04', title: `Post ${id}`, kind: 'photo', brand: CAR, photo: null, track: null, code: null, link: null, on: {}, ...over })
 const on = (views: number | null, likes: number | null) => ({ id: 'x', page: '', url: '', views, reach: null, likes, comments: 0, shares: 0, saves: 0 })
-const SOCIAL: Social = { from: '2026-11-01', crowds: [], refused: [], tasksMissing: false, readAt: null, posts: [post('a', { on: { facebook: on(100, 5) } }), post('b', { brand: HOME, kind: 'reel', on: { facebook: on(300, 10), instagram: on(600, 25) } }), post('old', { day: '2026-11-04', on: { facebook: on(9000, 1) } })] }
+const SOCIAL: Social = { from: '2026-11-01', crowds: [], refused: [], gaps: [], asked: [], tasksMissing: false, readAt: null, posts: [post('a', { on: { facebook: on(100, 5) } }), post('b', { brand: HOME, kind: 'reel', on: { facebook: on(300, 10), instagram: on(600, 25) } }), post('old', { day: '2026-11-04', on: { facebook: on(9000, 1) } })] }
 
 const again = vi.fn(async (_: { posts: boolean; past: boolean }) => undefined)
 const READ = { ok: true as const, outlets: OUTLETS, sellers: SELLERS, noOrders: null as string | null, readAt: null, goods: { own: OWN as Goods | null, carres: CARRES as Goods | null } }
@@ -140,12 +140,41 @@ describe('what is not known', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Petaling Jaya 1 – 6 Dec: Meta gave no figures.')
     // RM 270 over Kelana Jaya's 15; RM 700 of money nobody's inquiries stand against would have said RM 64.67.
     expect([tiles()[2], tiles()[4], tiles()[5]].map(t => t.querySelector('b')?.textContent)).toEqual(['RM 1,000', '15', 'RM 18.00'])
-    // …and they are not held against the days before, which are whole.
-    expect(tiles()[4].querySelector('span > span + span')).toBeNull()
+    // …and they are not held against the days before, which are whole: beside the sum stand the days it is without.
+    expect(tiles()[4].querySelector('span > span + span')).toHaveTextContent('without 1 – 6 Dec')
     await brand('2990 Home')
     expect([tiles()[4], tiles()[5]].map(t => [t.querySelector('b')?.textContent, t.title.split('\n')[0]])).toEqual([['–', 'Meta did not say how many asked in these days'], ['–', 'Meta did not say how many asked in these days']])
     await brand('Carres')
     expect(screen.queryByRole('button', { name: /Inquiries of/ })).toBeNull()
+  })
+  // 27 Dec 2026, the user: Meta busy — what did not come is named beside the sum, and no rise or fall is said.
+  it('says which days nobody has the ad spend of, beside every figure that stands on it', async () => {
+    const outlets = OUTLETS.map(o => (o.id === 'pj' ? { ...o, unspent: [{ from: TODAY, to: TODAY }] } : o))
+    await draw({ outlets: Promise.resolve({ ...READ, outlets }) })
+    expect(screen.getByRole('button', { name: 'No ad figures for 10 Dec' }).title).toBe('Petaling Jaya: 10 Dec\nMeta did not answer')
+    const beside = () => tiles().map(t => t.querySelector('span > span + span')?.textContent ?? '')
+    expect([beside()[2], beside()[3], beside()[5]]).toEqual(['without 10 Dec', 'without 10 Dec', 'without 10 Dec'])
+    expect([beside()[0], beside()[4]].every(x => /%$/.test(x))).toBe(true)
+    // Carres' are whole.
+    await brand('Carres')
+    expect(beside()[2]).toMatch(/up 50%/)
+    expect(screen.queryByRole('button', { name: /No ad figures/ })).toBeNull()
+  })
+  it('says of which hour the ad figures are, where Meta did not say them just now', async () => {
+    const outlets = OUTLETS.map(o => (o.id === 'kj' ? { ...o, late: Date.parse('2026-12-10T08:50:00Z') } : o))
+    await draw({ outlets: Promise.resolve({ ...READ, outlets }) })
+    expect(screen.getByRole('button', { name: 'Ad figures as of 4:50 pm' }).title).toBe('Kelana Jaya: 4:50 pm\nMeta did not answer just now')
+    expect(tiles()[2].querySelector('span > span + span')).toHaveTextContent('up 400%')
+  })
+  it('names a platform and an outlet whose posts and ads did not come, on their cards too', async () => {
+    const DEC = { from: '2026-12-01', to: TODAY }
+    const gaps = [CAR, HOME].map(brand => ({ net: 'instagram' as const, brand, of: brand.name, ...DEC, what: [] }))
+    const social: Social = { ...SOCIAL, refused: ['@carres: busy'], gaps, crowds: gaps.map(g => ({ net: g.net, brand: g.brand, n: 1 })), posts: SOCIAL.posts.map(p => ({ ...p, on: p.on.facebook ? { facebook: p.on.facebook } : {} })) }
+    await draw({ social: Promise.resolve(social), ads: Promise.resolve({ ...slimFeed(SAMPLE_ADS), refused: ['Home PJ · figures: busy'], gaps: [{ of: 'a2', outlet: 'pj', ...DEC, what: [] }] }) })
+    expect(screen.getByRole('button', { name: 'Instagram is missing' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ads of Petaling Jaya are missing' })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Social Media' })).getByText('without Instagram')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Ads' })).getByText('without Petaling Jaya')).toBeInTheDocument()
   })
   it('says that 2990’s orders were not read, there and on its products', async () => {
     const why = '2990’s orders could not be read. Try again in a moment.'

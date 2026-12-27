@@ -279,6 +279,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .soCharts h3 { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 20px; font-size: var(--mv-m); font-weight: 600; white-space: nowrap; }
 .soKeys { display: flex; gap: 14px; font-size: var(--mv-s); font-weight: 400; color: rgb(var(--mv-grey)); }
 .soKeys > span { display: inline-flex; align-items: center; gap: 6px; }
+.soKeys em { font-style: normal; }
 .soWeeks { display: grid; grid-template-columns: repeat(var(--n, 8), minmax(0, 1fr)); height: 176px; margin: 2px 0 22px; border-bottom: 1px solid rgb(var(--mv-black) / .12); }
 .soWeeks > span { position: relative; display: flex; align-items: flex-end; justify-content: center; padding-top: 20px; outline-offset: -2px; border-radius: 6px; }
 .soWeeks > span > i { position: relative; display: flex; flex-direction: column; gap: 2px; width: 56%; max-width: 40px; min-height: 2px; font-style: normal; transition: height .3s cubic-bezier(.2, .8, .2, 1); }
@@ -325,6 +326,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .soMoney > b { font-weight: 600; }
 .soRowOff { opacity: .55; }
 .soRead { font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
+.soRead.pfLess { color: var(--mv-wait); }
 
 .soHead { display: flex; align-items: center; gap: 8px; height: var(--mv-c); margin: 12px 4px 8px 12px; }
 .soHead h2 { margin-right: auto; font-size: var(--mv-l); line-height: 22px; font-weight: 650; letter-spacing: -.014em; }
@@ -457,7 +459,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .ovTag { display: flex; justify-content: space-between; gap: 6px; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
 .ovTag > :first-child { overflow: hidden; text-overflow: ellipsis; }
 .ovTag > .pfUp { color: var(--mv-done); }
-.ovTag > .pfLess { color: var(--mv-wait); }
+.ovTag > .pfLess { overflow: hidden; text-overflow: ellipsis; color: var(--mv-wait); }
 .ovSame svg { width: 12px; height: 12px; margin-right: 2px; vertical-align: -1px; }
 .ovTile > b { display: block; margin-top: 1px; font-size: 22px; line-height: 30px; font-weight: 650; letter-spacing: -.022em; }
 
@@ -491,6 +493,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .ovGo > svg[data-icon='right'] { width: 14px; height: 14px; margin-left: auto; color: rgb(var(--mv-grey)); }
 .ovFigs { gap: 26px; height: 46px; margin: 2px 12px 0; }
 .ovFigs b { font-size: 20px; line-height: 28px; letter-spacing: -.02em; }
+.ovLess { margin: 4px 12px 0; font-size: var(--mv-s); line-height: 16px; font-weight: 550; color: var(--mv-wait); }
 .ovCap { height: 28px; margin: 0 12px; padding-top: 10px; font-size: var(--mv-s); line-height: 16px; font-weight: 550; }
 .ovRows > a { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; height: 58px; padding: 0 12px 0 8px; border-radius: 15px; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; transition: background-color .15s; }
 .ovRows > a > span { min-width: 0; }

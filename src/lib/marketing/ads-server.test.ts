@@ -96,8 +96,11 @@ describe('readAdsFeed', () => {
     graph = url => (url.includes('act_702') ? new Promise<Response>(() => undefined) : usual(url))
     const feed = read('2026-12-18', '2026-12-20')
     await vi.advanceTimersByTimeAsync(12_001)
-    expect((await feed).refused).toEqual(['702 · figures, pictures, what runs: Meta did not answer in time. Open the page again in a minute.'])
+    expect((await feed).refused).toEqual(['702 · figures, pictures, what runs: Meta did not answer in time.'])
     expect((await feed).ads.map(a => a.account)).toEqual(['701'])
+    // Whose days did not come: the sums are without them.
+    expect((await feed).gaps).toEqual([{ of: '702', outlet: 'KJ', from: '2026-12-18', to: '2026-12-20', what: [] }])
+    expect((await feed).late).toEqual([])
   })
   it('says why there are none at all', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: '42501', message: 'no' } })

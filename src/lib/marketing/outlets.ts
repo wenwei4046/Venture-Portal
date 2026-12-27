@@ -2,6 +2,7 @@
 // who bought — of every outlet, a day at a time (outlets-of.ts makes the days on the server), so any days can be asked for in
 // the browser. Pure.
 
+import { gapDays, listed } from './gaps'
 import { daysLong, type Days } from './range'
 
 /**
@@ -24,6 +25,10 @@ export interface Outlet {
   days: OutletDay[]
   /** The days nobody has its inquiries of: Meta did not answer for them, and its sheet does not say. */
   unsaid: Days[]
+  /** The days nobody has its ad spend of. */
+  unspent: Days[]
+  /** Its last days' ad figures are of this hour: Meta did not say them just now. Null: they are as new as the others. */
+  late: number | null
 }
 /** One salesperson at one showroom, from its visit log: [day, visits, orders, sales]. */
 export interface Seller {
@@ -57,18 +62,24 @@ export interface Path {
   blank: number
   /** Days nobody has the inquiries of, an outlet's each. Their money and their visits are in no rate over inquiries. */
   unsaid: number
+  /** …and those nobody has the ad spend of: their inquiries are in no cost of one. */
+  unspent: number
 }
-const NOTHING: Path = { spend: 0, inq: 0, lead: 0, asked: 0, visits: 0, came: 0, orders: 0, sales: 0, blank: 0, unsaid: 0 }
+const NOTHING: Path = { spend: 0, inq: 0, lead: 0, asked: 0, visits: 0, came: 0, orders: 0, sales: 0, blank: 0, unsaid: 0, unspent: 0 }
 
-/** The days of these an outlet's inquiries are not known of. */
-export const unsaidIn = (o: Outlet, { from, to }: Days): Days[] =>
-  o.unsaid.filter(d => d.to >= from && d.from <= to).map(d => ({ from: d.from < from ? from : d.from, to: d.to > to ? to : d.to }))
+/** The days of these an outlet's inquiries, or its ad spend, are not known of. */
+export const unknownIn = (gone: readonly Days[], { from, to }: Days): Days[] =>
+  gone.filter(d => d.to >= from && d.from <= to).map(d => ({ from: d.from < from ? from : d.from, to: d.to > to ? to : d.to }))
+export const unsaidIn = (o: Outlet, days: Days): Days[] => unknownIn(o.unsaid, days)
+export const unspentIn = (o: Outlet, days: Days): Days[] => unknownIn(o.unspent, days)
 
 export function pathOf(outlets: readonly Outlet[], days: Days): Path {
   const t = { ...NOTHING }
   for (const o of outlets) {
     const gone = unsaidIn(o, days)
+    const dark = unspentIn(o, days)
     t.unsaid += gone.reduce((n, d) => n + daysLong(d), 0)
+    t.unspent += dark.reduce((n, d) => n + daysLong(d), 0)
     for (const [day, spend, lead, inq, asked, visits, orders, sales, blank] of o.days) {
       if (day < days.from || day > days.to) continue
       t.spend += spend
@@ -77,10 +88,11 @@ export function pathOf(outlets: readonly Outlet[], days: Days): Path {
       t.sales += sales
       t.blank += blank
       if (gone.some(d => day >= d.from && day <= d.to)) continue
-      t.lead += lead
       t.inq += inq
-      t.asked += asked
       t.came += visits
+      if (dark.some(d => day >= d.from && day <= d.to)) continue
+      t.lead += lead
+      t.asked += asked
     }
   }
   return t
@@ -118,7 +130,7 @@ export const FIGURES: Record<FigureKey, Figure> = {
   // Orders, and none of them has its amount yet: what was sold is not known.
   sales: { name: 'Sales', of: p => (p.sales || !p.blank ? p.sales : null), up: 1, say: rm, small: kilo },
   aov: { name: 'AOV', of: p => per(p.sales, p.orders), up: 1, say: rm, small: kilo, how: p => `${rm(p.sales)} ÷ ${n(p.orders)} orders` },
-  spend: { name: 'Ad spend', of: p => p.spend, up: 0, say: rm, small: kilo },
+  spend: { name: 'Ad spend', of: p => (p.spend || !p.unspent ? p.spend : null), up: 0, say: rm, small: kilo },
   roas: { name: 'ROAS', of: p => per(p.sales, p.spend), up: 1, say: v => `${v.toFixed(1)}×`, small: v => v.toFixed(1), how: p => `${rm(p.sales)} sales ÷ ${rm(p.spend)} ad spend` },
   inq: { name: 'Inquiries', of: p => (p.inq || !p.unsaid ? p.inq : null), up: 1, say: n, small: n },
   cpl: { name: 'CPL', of: p => per(p.lead, p.asked), up: -1, say: rmSen, small: v => String(Math.round(v)), how: p => `What one of the ${n(p.asked)} inquiries ${p.asked === p.inq ? '' : 'from ads '}cost, SST included` },
@@ -129,7 +141,7 @@ export const FIGURES: Record<FigureKey, Figure> = {
   pv: { name: 'Per visit', of: p => per(p.spend, p.visits), up: -1, say: rm, small: kilo, how: p => `${rm(p.spend)} ad spend ÷ ${n(p.visits)} visits` },
   cpa: { name: 'Per order (CPA)', of: p => per(p.spend, p.orders), up: -1, say: rm, small: kilo, how: p => `${rm(p.spend)} ad spend ÷ ${n(p.orders)} orders` },
   cost: { name: 'Ad cost, of sales', of: p => per(p.spend, p.sales), up: -1, rate: true, say: pct, small: whole, how: p => `${rm(p.spend)} ad spend ÷ ${rm(p.sales)} sales` },
-  day: { name: 'Ad spend a day', of: (p, days) => p.spend / days, up: 0, say: rm, small: kilo, how: (p, days) => `${rm(p.spend)} ÷ ${days} ${days === 1 ? 'day' : 'days'}` },
+  day: { name: 'Ad spend a day', of: (p, days) => (p.spend || !p.unspent ? p.spend / days : null), up: 0, say: rm, small: kilo, how: (p, days) => `${rm(p.spend)} ÷ ${days} ${days === 1 ? 'day' : 'days'}` },
 }
 
 export interface Change {
@@ -147,9 +159,19 @@ export function changeOf(f: Pick<Figure, 'up' | 'rate'>, now: number | null, was
   return +said ? { word: said + (f.rate ? ' pts' : '%'), down: by < 0, good: f.up === 0 ? null : by * f.up > 0 } : null
 }
 
-/** What a figure of these days moved by since the days before. Inquiries are held against each other only where both are known whole. */
+/** What is worked out from the ad spend. */
+const SPENT: ReadonlySet<FigureKey> = new Set(['spend', 'roas', 'cpl', 'pv', 'cpa', 'cost', 'day'])
+/** Whether some of a figure is not known: inquiries, or the ad spend it stands on. */
+export const notWhole = (key: FigureKey, p: Path): boolean => (key === 'inq' && p.unsaid > 0) || (SPENT.has(key) && p.unspent > 0)
+/** Beside a figure some of which is not known, in few words: the outlets whose days are all missing, else the days. */
+export function lessOf(key: FigureKey, outlets: readonly Outlet[], days: Days, today: string): string {
+  const gone = outlets.map(o => ({ o, l: (key === 'inq' ? unsaidIn : unspentIn)(o, days) })).filter(x => x.l.length)
+  const whole = gone.every(({ l }) => l.length === 1 && l[0].from === days.from && l[0].to === days.to)
+  return `without ${whole ? listed(gone.map(x => x.o.name)) : gapDays(gone.flatMap(x => x.l), today)}`
+}
+/** What a figure of these days moved by since the days before; nothing is said unless both are known whole. */
 export function movedOf(key: FigureKey, now: Path, long: number, was: Path | null, wasLong: number): Change | null {
-  if (!was || (key === 'inq' && (now.unsaid || was.unsaid))) return null
+  if (!was || notWhole(key, now) || notWhole(key, was)) return null
   return changeOf(FIGURES[key], FIGURES[key].of(now, long), FIGURES[key].of(was, wasLong))
 }
 
@@ -160,7 +182,7 @@ export const outletBrands = (outlets: readonly Outlet[]): OutletBrand[] =>
 /** The outlets that did anything in these days, the most sold first. */
 export function outletRows(outlets: readonly Outlet[], days: Days): { outlet: Outlet; path: Path }[] {
   return outlets.map(outlet => ({ outlet, path: pathOf([outlet], days) }))
-    .filter(({ path: { unsaid: _, ...did } }) => Object.values(did).some(Boolean))
+    .filter(({ path: { unsaid: _, unspent: _none, ...did } }) => Object.values(did).some(Boolean))
     .sort((a, b) => b.path.sales - a.path.sales || b.path.spend - a.path.spend || a.outlet.name.localeCompare(b.outlet.name))
 }
 

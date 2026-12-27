@@ -31,7 +31,7 @@ await db.exec(`
   CREATE TABLE public.report_branches (id text PRIMARY KEY, name text NOT NULL, type text NOT NULL, color text NOT NULL DEFAULT '#000000', crm_brand text, outlet_ids uuid[] NOT NULL DEFAULT '{}',
     ad_accounts text[] NOT NULL DEFAULT '{}', brands text[] NOT NULL DEFAULT '{}', erp_branch text NOT NULL DEFAULT '', sheet_url text NOT NULL DEFAULT '', sort_order int NOT NULL DEFAULT 0);
   CREATE TABLE public.lead_ad_accounts (account_id text PRIMARY KEY, name text);
-  CREATE TABLE public.lead_ad_spend (account_id text, day date, funnel numeric, branding numeric, PRIMARY KEY (account_id, day));
+  CREATE TABLE public.lead_ad_spend (account_id text, day date, funnel numeric, branding numeric, fetched_at timestamptz NOT NULL DEFAULT '2026-12-27T01:12:33.9Z', PRIMARY KEY (account_id, day));
   CREATE TABLE public.lead_ad_outlets (ad_id text PRIMARY KEY, outlet_id uuid);
   ALTER TABLE public.crm_contacts ADD COLUMN channel text, ADD COLUMN account_id text, ADD COLUMN name text, ADD COLUMN phone text, ADD COLUMN ad_source_id text, ADD COLUMN status text,
     ADD COLUMN created_at timestamptz, ADD COLUMN won_amount numeric, ADD COLUMN lead_form jsonb;
@@ -248,7 +248,8 @@ const got = await outlets()
 check(/rahsia|60123456789|60198765432|docs\.google|SCARLETT/i.test(JSON.stringify(got)), false, 'never a customer: no name, number, remark or order; no sheet’s link, no ad’s id of theirs')
 check(got.branches.map(b => [b.id, b.erpBranch, b.crmBrand, b.adAccounts]), [['IR', 'HQ', 'conts', ['14']], ['DC', 'HQ', 'dc', ['13']], ['CKJ', 'Hill Park', null, ['11']], ['PJ', 'Riverside', null, ['12']], ['LV', '', null, []]], 'the branches, in their order')
 check(got.accounts.map(a => a.id), ['12', '11', '13', '14'], 'their ad accounts by name, nobody else’s')
-check(got.spend, [{ a: '11', amt: 120, day: ago(5) }], 'what was spent in these days, a day of nothing left out')
+check([...got.spend].sort((x, y) => x.a.localeCompare(y.a)), [{ a: '11', amt: 120, day: ago(5) }, { a: '12', amt: 0, day: ago(5) }].map(s => ({ ...s, at: Date.parse('2026-12-27T01:12:33Z') / 1000 })),
+  'what was spent in these days as Lead View copied it, and when it did; a day of nothing is known to be one; nobody else’s account')
 const kept = rows => rows.map(r => [r.status ?? r.channel, r.createdAt.slice(0, 10)]).sort()
 check(kept(got.crm), [['follow_up', ago(3)], ['follow_up', ago(60)], ['won', ago(60)]].sort(), 'whoever asked, came or bought in these days, however long ago they first wrote')
 check([got.crm.find(c => c.status === 'won').wonAt.slice(0, 10), got.crm.find(c => c.apAt)?.apAt.slice(0, 10), got.crm.map(c => c.ad).sort()], [ago(4), ago(7), ['', '', '1']], '…the day of it, and that an ad brought them, never which')

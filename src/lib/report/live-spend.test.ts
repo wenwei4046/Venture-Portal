@@ -51,5 +51,7 @@ describe('liveSpend', () => {
     expect(got.rows.filter(r => r.a === '15' && r.day < '2026-12-01')).toEqual([{ a: '15', day: '2026-11-03', amt: 77 }])
     expect(got.inq.some(x => x.b === 'PJ' && x.day < '2026-12-01')).toBe(false)
     expect(got.gaps).toEqual([{ b: 'PJ', since: '2026-11-01', until: '2026-11-30' }])
+    // The copy has the 3rd of November alone: of the other days nobody knows what was spent.
+    expect([got.unspent, got.late]).toEqual([[{ b: 'PJ', since: '2026-11-01', until: '2026-11-02' }, { b: 'PJ', since: '2026-11-04', until: '2026-11-30' }], []])
   })
 })

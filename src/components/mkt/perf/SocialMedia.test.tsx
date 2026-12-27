@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { PostOn, Social, SocialPost } from '@/lib/marketing/social'
+import type { Net, PostOn, Social, SocialGap, SocialPost } from '@/lib/marketing/social'
 import { DropHost } from '../frame/Drop'
 import SocialMedia, { type SocialProps } from './SocialMedia'
 
@@ -22,8 +22,9 @@ const POSTS = [
   post('before', { day: '2026-11-04', on: { facebook: on(500, 1) } }),
 ]
 const READ = Date.parse('2026-12-10T11:10:00Z')
+const asked = (net: Net, brand: Social['asked'][number]['brand'], at: number | null = READ, late = false) => ({ net, brand, at, late })
 const SOCIAL: Social = {
-  from: '2026-10-01', refused: [], tasksMissing: false, readAt: READ, posts: POSTS,
+  from: '2026-10-01', refused: [], gaps: [], asked: [asked('facebook', CAR), asked('instagram', CAR), asked('facebook', HOME), asked('instagram', HOME)], tasksMissing: false, readAt: READ, posts: POSTS,
   crowds: [{ net: 'facebook', brand: CAR, n: 1200 }, { net: 'instagram', brand: CAR, n: 300 }, { net: 'facebook', brand: HOME, n: 90 }, { net: 'instagram', brand: HOME, n: null }],
 }
 const NO = 'Carres: views need read_insights'
@@ -130,6 +131,60 @@ describe('what Meta does not give', () => {
   })
 })
 
+// 27 Dec 2026, the user's own test: Meta was busy, the views fell from 55,892 to 15,246 and the page said ↓47%.
+describe('a platform that did not answer', () => {
+  const DEC = { from: '2026-12-01', to: TODAY }
+  const gone = (brand: SocialGap['brand'], days = DEC, what: string[] = []): SocialGap => ({ net: 'instagram', brand, of: brand?.name ?? '', ...days, what })
+  const BUSY = '@carres, @2990: Meta says it is busy — try again in a few minutes.'
+  const less = (of: string[]) => POSTS.map(p => ({ ...p, on: Object.fromEntries(Object.entries(p.on).filter(([k]) => k !== 'instagram' || !of.includes(p.brand.code))) }))
+  const LOST: Social = { ...SOCIAL, refused: [BUSY], posts: less(['CAR', '2990']), gaps: [gone(CAR), gone(HOME)], asked: SOCIAL.asked.map(a => (a.net === 'instagram' ? { ...a, at: null } : a)) }
+  const line = (name: string) => within(screen.getAllByRole('row').find(r => r.textContent?.startsWith(name)) as HTMLElement).getAllByRole('cell').map(c => c.textContent)
+  it('is named beside every sum it is missing from, and no rise or fall is said', async () => {
+    await draw(LOST)
+    expect(tiles().map(t => [t.querySelector('b')?.textContent, t.querySelector('small')?.textContent])).toEqual([
+      ['400', 'without Instagram'], ['200', 'without Instagram'], ['20', 'without Instagram'], ['–', '1,590 in all'], ['2', 'without Instagram'],
+    ])
+    expect(tiles()[0].title).toBe(BUSY)
+    expect(screen.getByRole('img', { name: /8 Dec.*: 300 without Instagram/ })).toBeInTheDocument()
+    expect(screen.getByText('without 1 – 10 Dec')).toBeInTheDocument()
+    expect(line('Instagram').slice(1)).toEqual(['–', '–', '–', '–', '–', '300', 'No answer'])
+    expect(line('Facebook').at(-1)).toBe('7:10 pm')
+    await press(screen.getByRole('button', { name: 'Instagram is missing' }))
+    expect(screen.getByRole('status')).toHaveTextContent(BUSY)
+    // Facebook alone is whole, and so are its days before.
+    await press(within(screen.getByRole('group', { name: 'Platform' })).getByRole('button', { name: 'Facebook' }))
+    expect(tiles()[0].querySelector('small')).toHaveTextContent('200 a postdown 20%')
+  })
+  it('of one brand alone: that brand is named, the other’s figures are whole', async () => {
+    await draw({ ...LOST, posts: less(['2990']), gaps: [gone(HOME)] })
+    expect(tiles()[0]).toHaveTextContent('600without 2990 Home on Instagram')
+    await press(screen.getByTitle('Brand'))
+    await press(within(screen.getByRole('listbox')).getByRole('option', { name: /Carres/ }))
+    expect(tiles()[0]).toHaveTextContent('300150 a postdown 40%')
+    expect(screen.queryByRole('button', { name: /missing/ })).toBeNull()
+  })
+  it('missing from the days before alone: nothing is held against them', async () => {
+    await draw({ ...SOCIAL, refused: [BUSY], gaps: [gone(CAR, { from: '2026-11-01', to: '2026-11-30' }), gone(HOME, { from: '2026-11-01', to: '2026-11-30' })] })
+    expect(tiles()[0]).toHaveTextContent('1,200400 a post')
+    expect(tiles()[0].textContent).not.toContain('%')
+    expect(screen.getByRole('button', { name: 'Instagram of 1 – 30 Nov is missing' })).toBeInTheDocument()
+  })
+  it('stands as it said it last, with its hour: the sums are whole', async () => {
+    const then = Date.parse('2026-12-10T08:50:00Z')
+    await draw({ ...SOCIAL, refused: [BUSY], readAt: then, asked: SOCIAL.asked.map(a => (a.net === 'instagram' ? { ...a, at: then, late: true } : a)) })
+    expect(tiles()[0]).toHaveTextContent('1,200400 a postup 140%')
+    expect(screen.getByRole('button', { name: 'Instagram as of 4:50 pm' })).toBeInTheDocument()
+    expect([line('Instagram').at(-1), line('Facebook').at(-1)]).toEqual(['4:50 pm', '7:10 pm'])
+  })
+  it('a figure it never gives of a platform is in neither: named, and still held against the days before', async () => {
+    const what = ['views', 'reach']
+    const posts = POSTS.map(p => ({ ...p, on: { ...p.on, ...(p.on.instagram ? { instagram: { ...p.on.instagram, views: null, reach: null } } : {}) } }))
+    await draw({ ...SOCIAL, refused: [NO], posts, gaps: [CAR, HOME].flatMap(b => [gone(b, DEC, what), gone(b, { from: '2026-11-01', to: '2026-11-30' }, what)]) })
+    expect(tiles()[0]).toHaveTextContent('400without Instagramdown 20%')
+    expect(tiles()[2].querySelector('small > span')).toHaveTextContent('of views')
+  })
+})
+
 describe('when it was read', () => {
   it('is when Meta was asked, in the bar and beside each platform; pressed, Meta is asked again', async () => {
     await draw()
@@ -139,7 +194,8 @@ describe('when it was read', () => {
     expect(again).toHaveBeenCalledExactlyOnceWith({ past: false })
     cleanup()
     // Something was refused: what is over is asked for too.
-    await draw({ ...SOCIAL, refused: [NO], readAt: Date.parse('2026-12-08T11:10:00Z') })
+    const then = Date.parse('2026-12-08T11:10:00Z')
+    await draw({ ...SOCIAL, refused: [NO], readAt: then, asked: SOCIAL.asked.map(a => ({ ...a, at: then })) })
     expect(within(screen.getAllByRole('row').find(r => r.textContent?.startsWith('Facebook')) as HTMLElement).getAllByRole('cell').at(-1)).toHaveTextContent('8 Dec')
     await press(screen.getByRole('button', { name: /Read the numbers again/ }))
     expect(again).toHaveBeenLastCalledWith({ past: true })

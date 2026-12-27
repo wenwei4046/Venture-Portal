@@ -1,11 +1,10 @@
 import 'server-only'
 import { after } from 'next/server'
 import { unstable_cache } from 'next/cache'
-import { GRAPH_VERSION } from '@/lib/whatsapp/send'
-import { pages } from '@/lib/leads/ad-spend-server'
 import { read, utils } from 'xlsx'
 import { fetchSheetCsv, namedTabs, sheetLinkOf, sheetTabs } from './gsheet'
-import { SHEET_ONLY, adDaysOf, brandingDays, combineSpend, daysOf, inquiryGaps, keepFor, metaInquiries, spendRanges, trackerBrand, type AdDay, type InqRow, type InquiryGap, type MetaDay, type SheetDay, type SpendRow } from './spend-merge'
+import { graphRows, metaDays } from './meta-kept'
+import { SHEET_ONLY, adDaysOf, brandingDays, combineSpend, daysOf, inquiryGaps, keepFor, metaInquiries, spendGaps, spendRanges, trackerBrand, type AdDay, type InqRow, type InquiryGap, type MetaDay, type SheetDay, type SpendRow } from './spend-merge'
 
 /**
  * The report's ad spend read from Meta when the report opens (2026-12-10, the owner picked "打开报告时直接向 Meta 读" so DC's
@@ -21,11 +20,11 @@ import { SHEET_ONLY, adDaysOf, brandingDays, combineSpend, daysOf, inquiryGaps, 
  * counted (combineSpend). A sheet not read keeps them, so nothing is counted twice or lost.
  *
  * A read that does not come back in time (each is one calendar month — spendRanges — so rarely) is not waited
- * for: those days keep the figures the database has (`lead_ad_spend`, Lead View's copy) and the read carries on behind
- * the answer (after()) so the next open has it. An account Meta refuses keeps the database's figures too.
+ * for: those days are as Meta last gave them (meta-kept.ts), else as the database has them (`lead_ad_spend`, Lead View's copy),
+ * and the read carries on behind the answer so the next open has it. An account Meta refuses the same.
  */
 
-const WAIT_MS = { recent: 4000, old: 4000 } as const
+const WAIT_MS = 4000
 /** The last three days' spend, let go when somebody asks for it again (lib/marketing/performance-actions.ts); and the days before. */
 export const SPEND_TAGS = { recent: 'meta-spend-now', old: 'meta-spend-past' } as const
 const SHEET_WAIT_MS = 5000
@@ -36,12 +35,8 @@ const SHEET_KEEP_S = 300
 /** One account's spend a day over [since, until], its PNG campaigns left out (`leftOut`). Throws when Meta refuses. */
 async function accountDays(account: string, since: string, until: string, token: string): Promise<MetaDay[]> {
   const range = encodeURIComponent(JSON.stringify({ since, until }))
-  const got = await pages<{ campaign_name?: string; spend?: string; date_start?: string; actions?: { action_type?: string; value?: string }[] }>(
-    `https://graph.facebook.com/${GRAPH_VERSION}/act_${account}/insights?level=campaign&fields=campaign_name,spend,actions&time_increment=1&limit=500&time_range=${range}`,
-    token, fetch)
-  // Thrown, so the data cache keeps nothing and the next open asks Meta again.
-  if (!got.ok) throw new Error(got.reason)
-  return daysOf(account, got.rows)
+  return daysOf(account, await graphRows<{ campaign_name?: string; spend?: string; date_start?: string; actions?: { action_type?: string; value?: string }[] }>(
+    `act_${account}/insights?level=campaign&fields=campaign_name,spend,actions&time_increment=1&limit=500&time_range=${range}`, token))
 }
 
 function keepGoing(p: Promise<unknown>) {
@@ -95,7 +90,7 @@ async function sheetBrandTrackers(link: string, brands: string[]): Promise<Sheet
 export interface SpendBranch { id: string; adAccounts: string[]; sheetUrl: string; brands: string[] }
 
 /**
- * The report's spend rows (combineSpend): Meta's wherever it answered in time, else the database's; a showroom sheet's
+ * The report's spend rows (combineSpend): Meta's, as it gives them now or gave them last, else the database's; a showroom sheet's
  * branding under `sheet:<branch>`. `to`: the last day that is wanted, when it is not today — the months after it are not asked.
  */
 export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], from: string, today: string, to: string = today): Promise<{
@@ -105,40 +100,41 @@ export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], fro
   read: string[]
   /** the days nobody counted a branch's inquiries of */
   gaps: InquiryGap[]
+  /** the days a branch's ad spend is not known of */
+  unspent: InquiryGap[]
+  /** the branches whose last days Meta did not say just now: from when they are */
+  late: { b: string; at: number }[]
   /** when Meta was asked for the newest of these days, the earliest of its accounts; null when it gave none of them */
   readAt: number | null
 }> {
   const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
   const ids = [...new Set(branches.flatMap((b) => b.adAccounts ?? []))].filter((a) => /^\d{1,24}$/.test(a)).sort()
   const ranges = spendRanges(from, today).filter((r) => r.since <= to)
-  const reads = token ? ranges.flatMap((r) => ids.map(async (a) => {
-    const cached = unstable_cache(async () => ({ rows: await accountDays(a, r.since, r.until, token), at: Date.now() }), ['report-spend-v5', a, r.since, r.until], { revalidate: keepFor(r.until, today), tags: [SPEND_TAGS[r.kind]] })
-    const got = await inTime(cached(), WAIT_MS[r.kind])
-    return { a, since: r.since, until: r.until, rows: got?.rows ?? null, at: r === ranges.at(-1) ? got?.at ?? null : null }
-  })) : []
+  const reads = token ? ids.map(async (a) => (await metaDays<MetaDay>('report-spend-v6', a, ranges, {
+    keep: (until) => keepFor(until, today), tags: SPEND_TAGS, wait: WAIT_MS, read: (since, until) => accountDays(a, since, until, token),
+  })).days.map((d) => ({ a, ...d }))) : []
   const sheets = branches.filter((b) => b.sheetUrl && sheetLinkOf(b.sheetUrl)).map(async (b) => {
     const cached = SHEET_ONLY.has(b.id)
       ? unstable_cache(() => sheetBrandTrackers(b.sheetUrl, b.brands ?? []), ['report-sheet-trackers-v1', b.sheetUrl, ...(b.brands ?? [])], { revalidate: SHEET_KEEP_S })
       : unstable_cache(() => sheetBranding(b.sheetUrl), ['report-sheet-branding-v3', b.sheetUrl], { revalidate: SHEET_KEEP_S })
     return { branch: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)), days: await inTime(cached(), SHEET_ONLY.has(b.id) ? SHEET_ONLY_WAIT_MS : SHEET_WAIT_MS), ...(SHEET_ONLY.has(b.id) ? { only: true } : {}) }
   })
-  const [metaReads, sheetReads] = await Promise.all([Promise.all(reads), Promise.all(sheets)])
+  const [metaReads, sheetReads] = await Promise.all([Promise.all(reads).then((l) => l.flat()), Promise.all(sheets)])
   const mine = branches.map((b) => ({ id: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)) }))
-  const at = metaReads.flatMap((r) => r.at ?? [])
+  const newest = ranges.at(-1)
+  const { gaps: unspent, late } = spendGaps(metaReads, mine, sheetReads, dbRows, from, to, newest?.kind === 'recent' ? newest.since : '9999')
+  const at = [...metaReads.flatMap((r) => (newest && r.since >= newest.since ? r.at ?? [] : [])), ...late.map((x) => x.at)]
   return {
     read: sheetReads.filter((s) => s.days).map((s) => s.branch), rows: combineSpend(dbRows, metaReads, sheetReads, from), inq: metaInquiries(metaReads, mine, sheetReads, from),
-    gaps: inquiryGaps(metaReads, mine, sheetReads, from, to), readAt: at.length ? Math.min(...at) : null,
+    gaps: inquiryGaps(metaReads, mine, sheetReads, from, to), unspent, late, readAt: at.length ? Math.min(...at) : null,
   }
 }
 
 /** One account's spend a day, ad by ad. Throws when Meta refuses. */
 async function accountAdDays(account: string, since: string, until: string, token: string): Promise<AdDay[]> {
   const range = encodeURIComponent(JSON.stringify({ since, until }))
-  const got = await pages<{ ad_id?: string; ad_name?: string; campaign_name?: string; spend?: string; date_start?: string }>(
-    `https://graph.facebook.com/${GRAPH_VERSION}/act_${account}/insights?level=ad&fields=ad_id,ad_name,campaign_name,spend&time_increment=1&limit=500&time_range=${range}`,
-    token, fetch)
-  if (!got.ok) throw new Error(got.reason)
-  return adDaysOf(account, got.rows)
+  return adDaysOf(account, await graphRows<{ ad_id?: string; ad_name?: string; campaign_name?: string; spend?: string; date_start?: string }>(
+    `act_${account}/insights?level=ad&fields=ad_id,ad_name,campaign_name,spend&time_increment=1&limit=500&time_range=${range}`, token))
 }
 
 /**
@@ -152,7 +148,7 @@ export async function liveAds(accounts: string[], from: string, today: string): 
   const ranges = spendRanges(from, today)
   const got = await Promise.all(ranges.flatMap((r) => ids.map(async (a) => {
     const cached = unstable_cache(() => accountAdDays(a, r.since, r.until, token ?? ''), ['report-ads-v1', a, r.since, r.until], { revalidate: keepFor(r.until, today) })
-    return { a, since: r.since, until: r.until, rows: token ? await inTime(cached(), WAIT_MS[r.kind]) : null }
+    return { a, since: r.since, until: r.until, rows: token ? await inTime(cached(), WAIT_MS) : null }
   })))
   return { rows: got.flatMap((g) => g.rows ?? []), missing: got.filter((g) => !g.rows).map(({ a, since, until }) => ({ a, since, until })) }
 }

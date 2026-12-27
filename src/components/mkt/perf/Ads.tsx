@@ -5,8 +5,9 @@ import { useSearchParams } from 'next/navigation'
 import { MKT_ADS_COLS_COOKIE } from '@/lib/marketing-view'
 import { writeCookie } from '@/lib/hr-view'
 import { AD_KINDS, adName, adSum, each, gotWord, shortPlace, type AdsFeed, type FeedAd } from '@/lib/marketing/ads-feed'
+import { gapsIn } from '@/lib/marketing/gaps'
 import { adState, budgetADay, CARD_SORTS, cardRows, colsFrom, NO_PICKS, NO_SIFT, splitOf, USUAL_SIFT, weeksTo, type CardRow, type CardSort, type ColKey, type Level, type Picks, type Sift } from '@/lib/marketing/ads-table'
-import { count, FIGURES, movedOf, outletRows, pathOf, pct, rm, rmSen, type Change, type FigureKey, type Outlet, type Outlets, type Path } from '@/lib/marketing/outlets'
+import { count, FIGURES, lessOf, movedOf, notWhole, outletRows, pathOf, pct, rm, rmSen, type Change, type FigureKey, type Outlet, type Outlets, type Path } from '@/lib/marketing/outlets'
 import type { Read } from '@/lib/marketing/outlets-server'
 import { barsOf, daysBefore, daysLong, sayDay, sayDays, type Bars, type Days } from '@/lib/marketing/range'
 import CoMark from '../frame/CoMark'
@@ -18,7 +19,7 @@ import RangePick from '../frame/RangePick'
 import f from '../frame/frame.module.css'
 import AdPic from './AdPic'
 import AdsTable, { siftWords } from './AdsTable'
-import { Cautions, DaysTools, Gone, NotAll, Wait } from './parts'
+import { adsWord, Cautions, DaysTools, Gone, NotAll, Wait } from './parts'
 import { useDays, type PageDays } from './useDays'
 import p from './perf.module.css'
 import s from './ads.module.css'
@@ -234,7 +235,8 @@ const NONE: Partial<Record<FigureKey, string>> = {
   sales: 'The orders of these days are without their amounts', cost: 'No sales in these days', cpl: 'No inquiry from an ad in these days', vr: 'No visit, or no inquiry, in these days', cv: 'No order, or no visit, in these days',
   aov: 'No order with an amount in these days', pv: 'No visit in these days', cpa: 'No order in these days',
 }
-const noneWord = (key: FigureKey, path: Path) => (path.unsaid && (key === 'inq' || key === 'cpl' || key === 'vr') ? 'Meta did not say how many asked in these days' : NONE[key])
+const noneWord = (key: FigureKey, path: Path) => (notWhole(key, path) && key !== 'inq' ? 'Meta did not say what was spent in these days'
+  : path.unsaid && (key === 'inq' || key === 'cpl' || key === 'vr') ? 'Meta did not say how many asked in these days' : NONE[key])
 const read = (key: FigureKey, path: Path) => FIGURES[key].of(path, 1)
 const say = (key: FigureKey, v: number | null) => (v === null ? '–' : FIGURES[key].say(v))
 const tip = (key: FigureKey, path: Path, v: number | null) => (v === null ? noneWord(key, path) : FIGURES[key].how?.(path, 1))
@@ -257,11 +259,12 @@ function Look({ outlets: from, ads, outlet, days, today, first, onOpen }: Part &
         <div className={s.flow} role="group" aria-label="From ad to sale">
           {STEPS.map(x => {
             const [v, r] = [read(x.key, now), read(x.rate, now)]
+            const less = v !== null && notWhole(x.key, now) ? lessOf(x.key, mine, days, today) : ''
             return (
               <button key={x.key} type="button" className={`${s.part}${on === x.key ? ` ${s.partOn}` : ''}`} aria-pressed={on === x.key} title={tip(x.rate, now, r)} onClick={() => setOn(x.key)}>
                 <span className={s.label}>{x.name}</span>
                 <b>{say(x.key, v)}</b>
-                <span className={s.rate}>{r === null ? '–' : x.says(r)}</span>
+                <span className={`${s.rate}${less ? ` ${s.less}` : ''}`}>{less || (r === null ? '–' : x.says(r))}</span>
               </button>
             )
           })}
@@ -437,6 +440,7 @@ function OnScreen({ ads, outlet: asked, days, today, first, view, onView, q, sea
   const live = here.filter(a => a.on).length
   const known = here.some(a => a.on !== null)
   const why = feed.refused.join('\n')
+  const word = adsWord(feed, days, outlet ? [outlet] : Object.keys(feed.outlets), today)
   const open = (e: MouseEvent<HTMLElement>, ad: FeedAd) => {
     if (window.matchMedia?.(NARROW).matches) return setSheet(ad)
     choose(e, { label: ad.name, look: s.pop, middle: true, body: () => <OneAd feed={feed} ad={ad} days={days} today={today} /> })
@@ -457,7 +461,7 @@ function OnScreen({ ads, outlet: asked, days, today, first, view, onView, q, sea
     card.click()
   }, [feed, view, onView])
   const none = !feed.ads.length
-  if (view === 'list' && !none) return <AdsTable feed={feed} outlet={outlet} days={days} before={daysBefore(days, first)} today={today} q={q} onOpen={open} {...table} why={why} />
+  if (view === 'list' && !none) return <AdsTable feed={feed} outlet={outlet} days={days} before={daysBefore(days, first)} today={today} q={q} onOpen={open} {...table} why={why} word={word} />
   const shown = view === 'look' ? rows.slice(0, room) : rows
   const goals = new Set(rows.map(r => r.ad.goal))
   const unit = goals.size === 1 ? [...goals][0] : null
@@ -468,7 +472,7 @@ function OnScreen({ ads, outlet: asked, days, today, first, view, onView, q, sea
       <div className={s.head}>
         <span className={s.count}>{none ? '' : total}</span>
         {view === 'cards' && q && rows.length ? <p className={s.sums}><span><b>{got ? rmSen(money / got) : '–'}</b> per {unit ?? 'inquiry'}</span><span><b>{count(got)}</b> {unit ? gotWord(unit, got) : 'inquiries'}</span><span><b>{rm(money)}</b> spent</span></p> : null}
-        <NotAll refused={feed.refused} />
+        <NotAll refused={feed.refused} word={word} />
         {view === 'look' && rows.length ? <button type="button" className={`${f.choice} ${s.sort}`} onClick={() => onView('cards', true)}><span>See all</span><Icon name="right" /></button> : null}
         {view === 'cards' && rows.length ? (
           <button type="button" className={`${f.choice} ${s.sort}`} title="Order" aria-haspopup="listbox" onClick={e => choose(e, { label: 'Order', end: true, now: sort, items: Object.entries(CARD_SORTS).map(([v, name]) => ({ v, name })), pick: v => setSort(v as CardSort) })}>
@@ -545,7 +549,7 @@ function OneAd({ feed, ad, days, today, onClose }: { feed: AdsFeed; ad: FeedAd; 
           ref={bars}
           className={s.weeks}
           role="img"
-          aria-label={`Cost per ${ad.goal} by week: ${weeks.map(w => { const v = each(w); return `${name(w)} ${v === null ? (w.rm ? `no ${gotWord(ad.goal, 0)}` : 'not running') : rmSen(v)}` }).join(', ')}`}
+          aria-label={`Cost per ${ad.goal} by week: ${weeks.map(w => { const v = each(w); return `${name(w)} ${v === null ? (w.rm ? `no ${gotWord(ad.goal, 0)}` : gapsIn(feed.gaps, w.d).some(g => g.of === ad.account) ? 'not read' : 'not running') : rmSen(v)}` }).join(', ')}`}
           onPointerMove={e => scrub(e.clientX)}
           onPointerDown={e => scrub(e.clientX)}
           onPointerLeave={() => setWeek(-1)}

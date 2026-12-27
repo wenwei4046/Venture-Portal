@@ -9,7 +9,7 @@ vi.mock('server-only', () => ({}))
 vi.mock('@/lib/auth', () => ({ getUser: async () => ({ id: 'mei', actions: { 'marketing.view': 'all' }, tabs: ['mkt.perf_overview.view', 'mkt.perf_products.view'] }) }))
 vi.mock('@/lib/report/sheet-cron', () => ({ sheetLinks: async () => ({}) }))
 const meta = vi.hoisted(() => ({ readAt: null as number | null }))
-vi.mock('@/lib/report/live-spend', () => ({ liveSpend: async (rows: unknown[]) => ({ rows, inq: [], read: [], gaps: [], readAt: meta.readAt }), liveAds: async () => ({ rows: [], missing: [] }) }))
+vi.mock('@/lib/report/live-spend', () => ({ liveSpend: async (rows: unknown[]) => ({ rows, inq: [], read: [], gaps: [], unspent: [], late: [], readAt: meta.readAt }), liveAds: async () => ({ rows: [], missing: [] }) }))
 const asked = vi.hoisted(() => [] as string[])
 /** Whoever changes them is told. */
 const still = <T,>(x: T): T => { if (x && typeof x === 'object') { Object.freeze(x); Object.values(x).forEach(still) } return x }

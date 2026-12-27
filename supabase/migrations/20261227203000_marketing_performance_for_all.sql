@@ -160,9 +160,10 @@ BEGIN
   v_named := ARRAY(SELECT DISTINCT v.contact_id FROM lead_visits v WHERE v.contact_id IS NOT NULL AND v.deleted_at IS NULL AND v.outlet_id = ANY (v_rooms));
 
   RETURN v_out || jsonb_build_object(
-    'spend', coalesce((SELECT jsonb_agg(jsonb_build_object('a', s.account_id, 'day', s.day, 'amt', coalesce(s.funnel, 0) + coalesce(s.branding, 0)))
+    -- Lead View's copy of what Meta said, for the days it does not say now: with the hour it was taken, a day of nothing too.
+    'spend', coalesce((SELECT jsonb_agg(jsonb_build_object('a', s.account_id, 'day', s.day, 'amt', coalesce(s.funnel, 0) + coalesce(s.branding, 0), 'at', floor(extract(epoch FROM s.fetched_at))))
         FROM lead_ad_spend s
-       WHERE s.day >= p_from AND s.account_id IN (SELECT unnest(b.ad_accounts) FROM report_branches b) AND coalesce(s.funnel, 0) + coalesce(s.branding, 0) > 0), '[]'::jsonb),
+       WHERE s.day >= p_from AND s.account_id IN (SELECT unnest(b.ad_accounts) FROM report_branches b)), '[]'::jsonb),
     -- The CRM's customers of DC and IR: when each asked, came and bought.
     'crm', coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('brand', k.brand, 'channel', k.channel, 'ad', k.ad, 'form', k.form, 'status', k.status,
                'amount', k.amount, 'createdAt', k.created_at, 'wonAt', k.won_at, 'apAt', k.start_at, 'apState', k.state)))

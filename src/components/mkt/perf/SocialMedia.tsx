@@ -2,10 +2,12 @@
 
 import { Suspense, use, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
+import { alike, gapDays, gapsIn, without } from '@/lib/marketing/gaps'
 import { changeOf, count, pct } from '@/lib/marketing/outlets'
 import { barsOf, daysBefore, sayDay, sayDays, type Days } from '@/lib/marketing/range'
 import {
-  firstKnown, isFilm, NET_KEYS, NETS, ofPost, POST_KINDS, postsIn, rateOf, short, sortPosts, sumPosts, type Figure, type Net, type PostKind, type PostSort, type Social, type SocialPost,
+  firstKnown, HEART, isFilm, NET_KEYS, NETS, ofPost, PARTS, POST_KINDS, postsIn, rateOf, short, sortPosts, sumPosts, whose,
+  type Figure, type Net, type PostKind, type PostSort, type Social, type SocialGap, type SocialPost,
 } from '@/lib/marketing/social'
 import CoMark from '../frame/CoMark'
 import { useDrop } from '../frame/Drop'
@@ -14,7 +16,7 @@ import { MvWindow } from '../frame/Layer'
 import MvPage from '../frame/Page'
 import RangePick from '../frame/RangePick'
 import f from '../frame/frame.module.css'
-import { Ask, BrandChip, DaysTools, Gone, Moved, NotAll, readAt, Shot, Wait } from './parts'
+import { Ask, BrandChip, DaysTools, Gone, Moved, NotAll, postsWord, readAt, Shot, Wait } from './parts'
 import { useDays, type PageDays } from './useDays'
 import s from './perf.module.css'
 
@@ -122,7 +124,7 @@ function Posts({ social, open: asked, days, today, first, gone, view, onView, br
           {NET_KEYS.map(k => <button key={k} type="button" aria-pressed={net === k} onClick={() => onNet(k)}><i className={s.soDot} style={{ background: NETS[k].hue }} />{NETS[k].name}</button>)}
         </div>
         <Gone days={gone} first={first} today={today} />
-        <NotAll refused={got.refused} />
+        <NotAll refused={got.refused} word={postsWord(got, days, brand, today)} />
         {got.tasksMissing ? <Ask more="Which task made a post is not said until they can be read again">Marketing’s tasks could not be read</Ask> : null}
       </div>
       {view === 'look' ? (
@@ -147,6 +149,8 @@ function Posts({ social, open: asked, days, today, first, gone, view, onView, br
 }
 
 const said = (v: number | null) => (v === null ? '–' : count(v))
+/** What did not come of the platforms and the brand that are looked at. */
+const gapsOf = (got: Social, nets: readonly Net[], brand: string): SocialGap[] => got.gaps.filter(g => nets.includes(g.net) && (!brand || !g.brand || g.brand.code === brand))
 
 function Look({ got, posts, nets, brand, days, today, first, see, onSee, net, onNet, why }: {
   got: Social
@@ -173,14 +177,23 @@ function Look({ got, posts, nets, brand, days, today, first, see, onSee, net, on
   const rate = rateOf(posts, nets)
   const places = sumPosts(posts, 'posts', nets) ?? 0
   const all = follow(nets)
-  const old = (k: Figure) => (was ? sumPosts(was, k, nets) : null)
+  const gaps = gapsOf(got, nets, brand)
+  /** Held against the days before only where both are made of the same. */
+  const old = (k: Figure, v: number | null) => (before && alike(gaps, days, before, PARTS[k]) ? v : null)
+  const less = (k: Figure) => { const l = gapsIn(gaps, days, HEART[k]); return l.length ? without(whose(l, got.crowds, brand), l, days, today) : '' }
   const up = { up: 1 } as const
-  const tiles: { k: See; v: number | null; line: string; was: number | null; tip?: string }[] = [
-    { k: 'views', v: views, line: views === null ? 'Not given' : `${count(views / Math.max(1, posts.length))} a post`, was: old('views'), tip: views === null ? why : undefined },
-    { k: 'reach', v: reach, line: reach === null ? 'Not given' : 'Added up by post', was: old('reach'), tip: reach === null ? why : undefined },
-    { k: 'eng', v: eng, line: eng === null ? 'Not given' : rate === null ? `${count(eng / Math.max(1, posts.length))} a post` : `${pct(rate)} of views`, was: old('eng'), tip: eng === null ? why : 'Likes, comments, shares and saves' },
+  const sum = (k: 'views' | 'reach' | 'eng', v: number | null, line: string, tip?: string) =>
+    ({ k, v, line: v === null ? 'Not given' : less(k) || line, less: v !== null && !!less(k), was: old(k, was && sumPosts(was, k, nets)), tip: v === null || less(k) ? why : tip })
+  const none = !posts.length && !!less('posts')
+  const tiles: { k: See; v: number | null; line: string; less?: boolean; was: number | null; tip?: string }[] = [
+    sum('views', views, `${count((views ?? 0) / Math.max(1, posts.length))} a post`),
+    sum('reach', reach, 'Added up by post'),
+    sum('eng', eng, rate === null ? `${count((eng ?? 0) / Math.max(1, posts.length))} a post` : `${pct(rate)} of views`, 'Likes, comments, shares and saves'),
     { k: 'fans', v: null, line: all === null ? 'Not given' : `${count(all)} in all`, was: null, tip: NO_FANS },
-    { k: 'posts', v: posts.length, line: posts.length ? `${count(places)} on ${nets.length === 1 ? NETS[nets[0]].name : `${nets.length} platforms`}` : 'None', was: was ? was.length : null },
+    {
+      k: 'posts', v: none ? null : posts.length, less: !none && !!less('posts'), was: old('posts', was && was.length), tip: less('posts') ? why : undefined,
+      line: none ? 'Not given' : less('posts') || (posts.length ? `${count(places)} on ${nets.length === 1 ? NETS[nets[0]].name : `${nets.length} platforms`}` : 'None'),
+    },
   ]
   return (
     <>
@@ -190,7 +203,7 @@ function Look({ got, posts, nets, brand, days, today, first, see, onSee, net, on
             <button key={t.k} type="button" className={`${s.soTop}${see === t.k ? ` ${s.pfTopOn}` : ''}`} title={t.tip || undefined} aria-pressed={see === t.k} onClick={() => onSee(t.k)}>
               <span className={s.pfLabel}>{NAMES[t.k]}</span>
               <b>{said(t.v)}</b>
-              <small><span>{t.line}</span><Moved by={changeOf(up, t.v, t.was)} title={before ? `Against ${sayDays(before, today)}` : undefined} /></small>
+              <small><span className={t.less ? s.pfLess : undefined}>{t.line}</span><Moved by={changeOf(up, t.v, t.was)} title={before ? `Against ${sayDays(before, today)}` : undefined} /></small>
             </button>
           ))}
         </div>
@@ -207,16 +220,21 @@ function Look({ got, posts, nets, brand, days, today, first, see, onSee, net, on
               const seen = sumPosts(posts, 'views', [k])
               const most = Math.max(1, ...NET_KEYS.map(x => sumPosts(posts, 'views', [x]) ?? 0))
               const r = rateOf(posts, [k])
+              const placed = posts.filter(p => p.on[k]).length
+              const gone = gapsIn(gapsOf(got, [k], brand), days)
+              const asked = got.asked.filter(a => a.net === k && (!brand || a.brand.code === brand))
+              const at = asked.flatMap(a => a.at ?? [])
+              const late = asked.some(a => a.late)
               return (
                 <tr key={k} className={net === k ? s.soRowOn : net ? s.soRowOff : undefined} onClick={() => onNet(net === k ? '' : k)}>
                   <td><button type="button" aria-pressed={net === k}><i className={s.soDot} style={{ background: NETS[k].hue }} />{NETS[k].name}</button></td>
                   <td title={seen === null ? why || undefined : undefined}><span className={s.soMoney}><i><i style={{ width: `${(((seen ?? 0) / most) * 100).toFixed(1)}%`, background: NETS[k].hue }} /></i><b>{said(seen)}</b></span></td>
-                  <td>{count(posts.filter(p => p.on[k]).length)}</td>
+                  <td>{!placed && gone.length ? '–' : count(placed)}</td>
                   <td>{said(sumPosts(posts, 'reach', [k]))}</td>
                   <td>{said(sumPosts(posts, 'eng', [k]))}</td>
                   <td>{r === null ? '–' : pct(r)}</td>
                   <td>{said(follow([k]))}</td>
-                  <td><span className={s.soRead}>{got.readAt === null ? '–' : readAt(got.readAt, today)}</span></td>
+                  <td><span className={`${s.soRead}${late || gone.length ? ` ${s.pfLess}` : ''}`} title={late || gone.length ? why || undefined : undefined}>{!at.length ? (asked.length || gone.length ? 'No answer' : '–') : gone.length && !late ? 'Not all' : readAt(Math.min(...at), today)}</span></td>
                 </tr>
               )
             })}
@@ -231,18 +249,20 @@ function Look({ got, posts, nets, brand, days, today, first, see, onSee, net, on
 function Over({ got, brand, nets, days, today, first, see, why }: { got: Social; brand: string; nets: readonly Net[]; days: Days; today: string; first: string; see: See; why: string }) {
   const bars = barsOf(days, today, first)
   const name = `${NAMES[see]} by ${bars.unit}`
+  const gaps = see === 'fans' ? [] : gapsIn(gapsOf(got, nets, brand), { from: bars.list[0]?.from ?? days.from, to: days.to }, HEART[see])
   const cols = see === 'fans' ? [] : bars.list.map(b => {
     const l = postsIn(got.posts, { days: b, brand, nets })
-    const parts = nets.map(k => ({ k, n: sumPosts(l, see, [k]) ?? 0 }))
-    return { b, parts, all: parts.reduce((t, p) => t + p.n, 0) }
+    const gone = gapsIn(gaps, b, HEART[see])
+    const parts = nets.map(k => ({ k, n: sumPosts(l, see, [k]) ?? 0, gone: gone.some(g => g.net === k) }))
+    return { b, parts, all: parts.reduce((t, p) => t + p.n, 0), less: gone.length ? ` ${without(whose(gone, got.crowds, brand), gone, b, today)}` : '' }
   })
   const max = Math.max(1, ...cols.map(c => c.all))
   const blank = see === 'fans' ? NO_FANS : cols.every(c => !c.all) ? (see === 'posts' ? 'Nothing posted' : why ? 'Meta does not give it' : 'Nothing yet') : ''
   return (
     <section aria-label={name}>
-      <h3>{name}{nets.length > 1 && !blank ? <span className={s.soKeys}>{nets.map(k => <span key={k}><i className={s.soDot} style={{ background: NETS[k].hue }} />{NETS[k].name}</span>)}</span> : null}</h3>
+      <h3>{name}{nets.length > 1 && !blank ? <span className={s.soKeys}>{nets.map(k => <span key={k}><i className={s.soDot} style={{ background: NETS[k].hue }} />{NETS[k].name}{gaps.some(g => g.net === k) ? <em className={s.pfLess}>without {gapDays(gaps.filter(g => g.net === k), today)}</em> : null}</span>)}</span> : null}</h3>
       {blank ? <p className={s.soBlank} title={see === 'fans' ? undefined : why || undefined}>{blank}</p> : (
-        <div className={`${s.soWeeks}${bars.thin ? ` ${s.soThin}` : cols.length > 8 ? ` ${s.soMany}` : ''}`} style={{ '--n': cols.length } as CSSProperties} role="img" aria-label={cols.map(c => `${c.b.name}: ${count(c.all)}`).join(', ')}>
+        <div className={`${s.soWeeks}${bars.thin ? ` ${s.soThin}` : cols.length > 8 ? ` ${s.soMany}` : ''}`} style={{ '--n': cols.length } as CSSProperties} role="img" aria-label={cols.map(c => `${c.b.name}: ${count(c.all)}${c.less}`).join(', ')}>
           {cols.map((c, i) => (
             <span key={c.b.from} className={c.b.lit ? undefined : s.soPast} tabIndex={0}>
               <i style={{ height: `${((c.all / max) * 100).toFixed(1)}%` }}>
@@ -252,7 +272,7 @@ function Over({ got, brand, nets, days, today, first, see, why }: { got: Social;
               <small>{c.b.word}</small>
               <span className={`${s.soTip}${i > cols.length * 0.55 ? ` ${s.soTipLeft}` : ''}`}>
                 <em>{c.b.name}</em>
-                {c.parts.map(p => <span key={p.k}><i className={s.soDot} style={{ background: NETS[p.k].hue }} />{NETS[p.k].name}<b>{count(p.n)}</b></span>)}
+                {c.parts.map(p => <span key={p.k}><i className={s.soDot} style={{ background: NETS[p.k].hue }} />{NETS[p.k].name}<b>{!p.gone ? count(p.n) : p.n ? `${count(p.n)}, not all` : '–'}</b></span>)}
               </span>
             </span>
           ))}

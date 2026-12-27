@@ -3,14 +3,25 @@ import { cache } from 'react'
 import type { ManagedPage } from '@/lib/leads/pages'
 import { managedPages } from '@/lib/leads/pages-server'
 import { officeDay } from '@/lib/office-time'
+import { metaKept, MetaRefusal } from '@/lib/report/meta-kept'
 import { addMonths, indexBoard } from './board'
 import { contentPosts } from './contents'
 import { pageBrand, postRows, type KnownPost } from './performance'
 import { kept } from './performance-kept'
-import { readPosts } from './performance-server'
+import { POSTS_TAGS, readPosts } from './performance-server'
 import { monthEnd, type Days } from './range'
 import { readBoard, readContents } from './server'
 import { joinPosts, type Crowd, type PostRead, type Social } from './social'
+
+/** The Pages, asked for once and kept a quarter of an hour; Meta busy, those it listed last. */
+const listPages = async (): Promise<ManagedPage[] | null> => (await metaKept({
+  key: ['mkt-pages-v1'], last: ['mkt-pages'], keep: 900, tag: POSTS_TAGS.now, wait: 8000,
+  read: async () => {
+    const list = await managedPages()
+    if (!list) throw new MetaRefusal('Meta did not list the Pages.', true)
+    return list
+  },
+})).got
 
 /**
  * The brands' posts from Meta, each with the task or the content that made it, then the portal's own that Meta did not give —
@@ -21,12 +32,14 @@ import { joinPosts, type Crowd, type PostRead, type Social } from './social'
 export async function readPostRows(from: string, to: string, today: string): Promise<Omit<Social, 'posts' | 'crowds' | 'from'> & { posts: PostRead[]; pages: ManagedPage[] }> {
   const months: Days[] = []
   for (let m = addMonths(from, 0); m <= to; m = addMonths(m, 1)) months.push({ from: m, to: monthEnd(m) < today ? monthEnd(m) : today })
-  const list = managedPages()
+  const list = listPages()
   const [{ got: own }, pages, ...meta] = await Promise.all([kept(`posts ${from} ${to}`, () => knownPosts(from, to), k => !k.missing), list, ...months.map(async m => readPosts(await list, m, m.to < today))])
   // An Instagram account is its Page's brand, whatever it calls itself.
   const brands = new Map((pages ?? []).flatMap(p => (p.ig && p.name ? [[`@${p.ig.username}`, p.name] as const] : [])))
+  const brandIs = (of: string) => pageBrand(brands.get(of) ?? of)
   return {
     posts: postRows(meta.flatMap(m => m.posts), own.known, from, to, brands), pages: pages ?? [], refused: [...new Set(meta.flatMap(m => m.refused))], tasksMissing: own.missing,
+    gaps: meta.flatMap(m => m.gaps.map(g => ({ ...g, brand: g.of ? brandIs(g.of) : null }))), asked: (meta.at(-1)?.asked ?? []).map(({ of, ...a }) => ({ ...a, brand: brandIs(of) })),
     // The months before are settled: what the page says it was read at is the newest of them.
     readAt: meta.at(-1)?.readAt ?? null,
   }

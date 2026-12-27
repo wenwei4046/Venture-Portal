@@ -6,6 +6,7 @@ import {
   BRINGS, COLS, deltaOf, figsOf, LEVELS, LEVEL_WORDS, NO_PICKS, piecesOf, sortRows, tableRows, totalOf, USUAL_COLS, USUAL_SIFT, NO_SIFT,
   type Brings, type Col, type ColKey, type Cut, type FigKey, type Figs, type Level, type Picks, type Sift, type SortKey, type TableRow,
 } from '@/lib/marketing/ads-table'
+import { alike, gapsIn, listed, without } from '@/lib/marketing/gaps'
 import { count, rmSen } from '@/lib/marketing/outlets'
 import { sayDays, type Days } from '@/lib/marketing/range'
 import { useDrop } from '../frame/Drop'
@@ -13,7 +14,7 @@ import { Icon, type IconName } from '../frame/icons'
 import { rove } from '../frame/Layer'
 import f from '../frame/frame.module.css'
 import AdPic from './AdPic'
-import { Ask } from './parts'
+import { NotAll } from './parts'
 import s from './ads.module.css'
 
 // Performance › Ads, the table (Marketing View v2, note 13), as Lead Gen OS and Meta's own Ads Manager have it: campaigns, ad
@@ -49,7 +50,9 @@ export interface AdsTableProps {
   before: Days | null
   today: string
   q: string
+  /** What Meta did not give: why, in its own words; and whose is missing, in few. */
   why: string
+  word: string | null
   level: Level
   onLevel: (l: Level) => void
   picks: Picks
@@ -63,7 +66,7 @@ export interface AdsTableProps {
   onOpen: (e: MouseEvent<HTMLElement>, ad: FeedAd) => void
 }
 
-export default function AdsTable({ feed, outlet, days, before, today, q, why, level, onLevel, picks, onPicks, sift, onSift, cols: chosen, onCols, onClear, onOpen }: AdsTableProps) {
+export default function AdsTable({ feed, outlet, days, before, today, q, why, word, level, onLevel, picks, onPicks, sift, onSift, cols: chosen, onCols, onClear, onOpen }: AdsTableProps) {
   const { choose, by: opener } = useDrop()
   const [by, setBy] = useState<{ key: SortKey; down: boolean }>({ key: 'rm', down: true })
   const [cut, setCut] = useState<Cut>('none')
@@ -82,6 +85,10 @@ export default function AdsTable({ feed, outlet, days, before, today, q, why, le
   const ticked = picks[level]
   const all = ids.length > 0 && ids.every(id => ticked.includes(id))
   const filters = siftWords(sift, '').length
+  /** The days that did not come of the accounts the rows are of. Held against the days before only what is made of the same. */
+  const gaps = feed.gaps.filter(g => (!outlet || g.outlet === outlet) && (!sift.accounts.length || sift.accounts.includes(g.of)))
+  const gone = gapsIn(gaps, days)
+  const same = (account?: string) => !before || alike(account ? gaps.filter(g => g.of === account) : gaps, days, before)
 
   /** Ticked otherwise, what stands under it is chosen afresh. */
   const tick = (what: readonly string[], on: boolean) => {
@@ -109,10 +116,10 @@ export default function AdsTable({ feed, outlet, days, before, today, q, why, le
   const wide = (c: Col) => (c.fig && versus ? 3 : 1) * c.wide
   const least: CSSProperties = { minWidth: 338 + cols.reduce((t, c) => t + wide(c), 0) }
   const widths = <colgroup><col style={{ width: 40 }} /><col style={{ width: 82 }} /><col />{cols.flatMap(c => Array.from({ length: c.fig && versus ? 3 : 1 }, (_, i) => <col key={c.key + i} style={{ width: c.wide }} />))}</colgroup>
-  const fig = (key: FigKey, now: Figs, was: Figs | null, note = '') => {
+  const fig = (key: FigKey, now: Figs, was: Figs | null, note: string, account?: string) => {
     const first = <td key={key}><span>{said(key, now[key])}</span>{note ? <small>{note}</small> : null}</td>
     if (!versus) return [first]
-    const d = deltaOf(key, now[key], was ? was[key] : null)
+    const d = deltaOf(key, now[key], was && same(account) ? was[key] : null)
     return [first, <td key={`${key}-was`} className={s.was}><span>{said(key, was ? was[key] : null)}</span></td>, <td key={`${key}-by`} className={d.good === null ? undefined : d.good ? s.good : s.bad}><span>{d.text}</span></td>]
   }
   const cell = (r: TableRow, c: Col) => {
@@ -120,7 +127,7 @@ export default function AdsTable({ feed, outlet, days, before, today, q, why, le
     if (c.key === 'account') return [<td key="account" className={`${s.tdL} ${s.was}`} title={r.account}><span>{r.account}</span></td>]
     if (c.key === 'budget') return [<td key="budget"><span>{r.budget.rm === null ? '–' : rmSen(r.budget.rm)}</span>{r.budget.word ? <small>{r.budget.word}</small> : null}</td>]
     if (c.key === 'days') return [<td key="days"><span>{r.days ? count(r.days) : '–'}</span></td>]
-    return fig(c.key, r.now, r.was, c.key === 'got' && r.now.got !== null ? BRINGS[r.brings].many : '')
+    return fig(c.key, r.now, r.was, c.key === 'got' && r.now.got !== null ? BRINGS[r.brings].many : '', r.ads[0].account)
   }
   const head = (key: SortKey, name: string, look: string, c?: Col) => {
     const on = by.key === key
@@ -149,7 +156,7 @@ export default function AdsTable({ feed, outlet, days, before, today, q, why, le
             </span>
           ))}
         </div>
-        {why ? <Ask more={why}>Not everything came from Meta</Ask> : null}
+        <NotAll refused={why ? [why] : []} word={word} />
       </div>
       <div className={`${f.sheet} ${s.grid}`} ref={grid}>
         <div className={s.gBar}>
@@ -185,7 +192,7 @@ export default function AdsTable({ feed, outlet, days, before, today, q, why, le
                     <td className={`${s.fz} ${s.fz3}`}>
                       <div className={level === 'ad' ? s.whoPic : undefined}>
                         {level === 'ad' ? <AdPic ad={r.ads[0]} /> : null}
-                        <div><button type="button" id={`row-${r.id}`} className={s.go} title={r.name} aria-haspopup={level === 'ad' ? 'dialog' : undefined} onClick={e => into(e, r)}>{r.name}</button><small title={r.note}>{r.note}</small></div>
+                        <div><button type="button" id={`row-${r.id}`} className={s.go} title={r.name} aria-haspopup={level === 'ad' ? 'dialog' : undefined} onClick={e => into(e, r)}>{r.name}</button><small title={r.note}>{r.note}{gone.some(g => g.of === r.ads[0].account) ? <span className={s.less}> · {without('', gone.filter(g => g.of === r.ads[0].account), days, today)}</span> : null}</small></div>
                       </div>
                     </td>
                     {cols.flatMap(c => cell(r, c))}
@@ -214,7 +221,7 @@ export default function AdsTable({ feed, outlet, days, before, today, q, why, le
               <tfoot>
                 <tr>
                   <td className={`${s.fz} ${s.fz1}`} /><td className={`${s.fz} ${s.fz2}`} />
-                  <td className={`${s.fz} ${s.fz3}`}><span>Results from {some(total.n, words.one)}</span>{total.left ? <small>{count(total.left)} excluded, not counted</small> : null}</td>
+                  <td className={`${s.fz} ${s.fz3}`}><span>Results from {some(total.n, words.one)}</span>{gone.length ? <small className={s.less}>{without(outlet ? '' : listed(gone.map(g => feed.outlets[g.outlet]?.name ?? '')), gone, days, today)}</small> : null}{total.left ? <small>{count(total.left)} excluded, not counted</small> : null}</td>
                   {cols.flatMap(c => {
                     if (c.key === 'budget') return [<td key="budget">{level === 'ad' ? null : <><span>{total.budget === null ? '–' : rmSen(total.budget)}</span><small>{rows.every(r => r.on) ? 'Total daily' : 'Daily, active only'}</small></>}</td>]
                     return c.fig ? fig(c.key as FigKey, total.now, total.was, footNote(c.key as FigKey, total.brings)) : [<td key={c.key} />]

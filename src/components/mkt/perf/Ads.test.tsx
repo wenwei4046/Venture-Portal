@@ -13,7 +13,7 @@ const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.
 vi.mock('next/navigation', async () => (await import('@/test/mkt-address')).navigation(router))
 
 const TODAY = '2026-12-10'
-const outlet = (id: string, name: string, code: string, brand: string, days: Outlet['days']): Outlet => ({ id, name, brand: { code, name: brand }, also: [], days, unsaid: [] })
+const outlet = (id: string, name: string, code: string, brand: string, days: Outlet['days']): Outlet => ({ id, name, brand: { code, name: brand }, also: [], days, unsaid: [], unspent: [], late: null })
 const OUTLETS = [
   // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount]
   outlet('kj', 'Kelana Jaya', 'CAR', 'Carres', [['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0]]),
@@ -194,6 +194,21 @@ describe('the table', () => {
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Ads for 1 ad set')
     await press(screen.getByRole('button', { name: '[产品USP] Corner sofa' }))
     expect(screen.getByRole('dialog', { name: '[产品USP] Corner sofa' })).toBeInTheDocument()
+  })
+  // 27 Dec 2026, the user: Meta busy — an account whose days did not come is named, and held against nothing.
+  it('names an account whose days did not come, and says no rise or fall of it', async () => {
+    const gaps = [{ of: 'a1', outlet: 'kj', from: '2026-12-08', to: TODAY, what: [] }]
+    await draw('?view=list', {}, { ...SAMPLE_ADS, refused: ['Carres KJ · figures: Meta says it is busy — try again in a few minutes.'], gaps })
+    await press(screen.getByRole('button', { name: 'Compare' }))
+    expect(screen.getByRole('button', { name: 'Ads of Kelana Jaya of 8 – 10 Dec are missing' })).toBeInTheDocument()
+    const [first] = table()
+    expect(first[2]).toContain('without 8 – 10 Dec')
+    expect(document.querySelectorAll('tbody [class*="good"], tbody [class*="bad"], tfoot [class*="good"], tfoot [class*="bad"]')).toHaveLength(0)
+    expect(document.querySelector('tfoot')).toHaveTextContent('without Kelana Jaya, 8 – 10 Dec')
+    cleanup()
+    await draw('?view=list')
+    await press(screen.getByRole('button', { name: 'Compare' }))
+    expect(document.querySelectorAll('tfoot [class*="good"], tfoot [class*="bad"]').length).toBeGreaterThan(0)
   })
   it('is narrowed by its filters, each a word in the search field that comes off with one press', async () => {
     await draw('?view=list')

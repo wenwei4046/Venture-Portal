@@ -3,19 +3,20 @@
 import { Suspense, use, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { cheapest, each, gotWord, type AdsFeed } from '@/lib/marketing/ads-feed'
+import { gapsIn, listed, without } from '@/lib/marketing/gaps'
 import { buyersOf, moduleWord, ordersIn, partsOf, productLines, type Goods } from '@/lib/marketing/goods'
 import {
-  COSTS, count, FIGURES, movedOf, outletBrands, outletRows, pathOf, pct, rm, rmSen, sellerRows, TILES, type FigureKey, type Outlet, type Outlets, type Path, type Seller,
+  COSTS, count, FIGURES, lessOf, movedOf, notWhole, outletBrands, outletRows, pathOf, pct, rm, rmSen, sellerRows, TILES, type FigureKey, type Outlet, type Outlets, type Path, type Seller,
 } from '@/lib/marketing/outlets'
 import type { Read } from '@/lib/marketing/outlets-server'
 import { barsOf, dayCount, daysBefore, daysLong, daysWord, sayDay, sayDays, type Days } from '@/lib/marketing/range'
-import { firstKnown, isFilm, NET_KEYS, NETS, ofPost, postsIn, rateOf, sortPosts, sumPosts, type Social } from '@/lib/marketing/social'
+import { firstKnown, HEART, isFilm, NET_KEYS, NETS, ofPost, postsIn, rateOf, sortPosts, sumPosts, whose, type Social } from '@/lib/marketing/social'
 import CoMark from '../frame/CoMark'
 import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
 import f from '../frame/frame.module.css'
 import { BedSide, canDraw, SofaPlan } from './Drawings'
-import { BrandChip, Cautions, DaysTools, Gone, Mini, Moved, NotAll, Shot, TimeBars, Wait } from './parts'
+import { adsWord, BrandChip, Cautions, DaysTools, Gone, Mini, Moved, NotAll, postsWord, Shot, TimeBars, Wait } from './parts'
 import { useDays, type PageDays } from './useDays'
 import s from './perf.module.css'
 
@@ -84,9 +85,17 @@ const ofBrand = (outlets: readonly Outlet[], brand: string) => outlets.filter(o 
 
 // ── The figures ──
 
+/** The outlets that have ads, of a brand or of all. */
+const adOutlets = (feed: AdsFeed, brand: string) => Object.entries(feed.outlets).flatMap(([id, o]) => (!brand || o.brand.code === brand ? [id] : []))
 /** What the ads and the posts under it are without, once they are in. */
-function Rest({ ads, social }: Pick<OverviewProps, 'ads' | 'social'>) {
-  return <NotAll refused={[...(ads ? use(ads).refused : []), ...(social ? use(social).refused : [])]} />
+function Rest({ ads, social, days, brand, today }: Pick<OverviewProps, 'ads' | 'social'> & Pick<At, 'days' | 'brand' | 'today'>) {
+  const [feed, posts] = [ads && use(ads), social && use(social)]
+  const said = [
+    ...(feed ? [{ word: adsWord(feed, days, adOutlets(feed, brand), today), refused: feed.refused }] : []),
+    ...(posts ? [{ word: postsWord(posts, days, brand, today), refused: posts.refused }] : []),
+  ]
+  if (said.every(x => !x.word)) return <NotAll refused={said.flatMap(x => x.refused)} />
+  return <>{said.map((x, i) => (x.word ? <NotAll key={i} {...x} /> : null))}</>
 }
 function Money({ outlets: read, ads, social, gone, days, today, first, brand, onBrand }: At & Pick<OverviewProps, 'outlets' | 'ads' | 'social'> & { gone: string | null; onBrand: (code: string) => void }) {
   const got = use(read)
@@ -105,6 +114,7 @@ function Money({ outlets: read, ads, social, gone, days, today, first, brand, on
     const old = was ? m.of(was, wasLong) : null
     return {
       m, value: v === null ? '–' : m.say(v), moved: movedOf(key, now, long, was, wasLong),
+      less: v !== null && notWhole(key, now) ? lessOf(key, mine, days, today) : null,
       tip: [m.how && v !== null ? m.how(now, long) : v === null ? noneWord(key, now) : '', before && old !== null ? `${sayDays(before, today)}: ${m.say(old)}` : ''].filter(Boolean).join('\n'),
     }
   }
@@ -114,7 +124,7 @@ function Money({ outlets: read, ads, social, gone, days, today, first, brand, on
         <BrandChip brands={outletBrands(got.outlets)} now={brand} onPick={onBrand} />
         <Gone days={gone} first={first} today={today} />
         <Cautions outlets={mine} days={days} today={today} noOrders={got.noOrders} />
-        <Suspense fallback={null}><Rest ads={ads} social={social} /></Suspense>
+        <Suspense fallback={null}><Rest ads={ads} social={social} days={days} brand={brand} today={today} /></Suspense>
       </div>
       <div className={f.sheet}>
         <div className={s.ovTops} role="group" aria-label="What to look at">
@@ -122,7 +132,7 @@ function Money({ outlets: read, ads, social, gone, days, today, first, brand, on
             const t = tile(key)
             return (
               <button key={key} type="button" className={`${s.ovTile}${see === key ? ` ${s.pfTopOn}` : ''}`} title={t.tip || undefined} aria-pressed={see === key} onClick={() => setSee(key)}>
-                <span className={s.ovTag}><span>{t.m.name}</span><Moved by={t.moved} /></span>
+                <span className={s.ovTag}><span>{t.m.name}</span>{t.less ? <span className={s.pfLess}>{t.less}</span> : <Moved by={t.moved} />}</span>
                 <b>{t.value}</b>
               </button>
             )
@@ -137,7 +147,7 @@ function Money({ outlets: read, ads, social, gone, days, today, first, brand, on
                 const t = tile(key)
                 return (
                   <button key={key} type="button" className={`${s.ovCost}${see === key ? ` ${s.pfTopOn}` : ''}`} title={t.tip || undefined} aria-pressed={see === key} onClick={() => setSee(key)}>
-                    <span>{t.m.name}</span><b>{t.value}</b><span><Moved by={t.moved} /></span>
+                    <span>{t.m.name}</span><b>{t.value}</b><span>{t.less ? <span className={s.pfLess}>{t.less}</span> : <Moved by={t.moved} />}</span>
                   </button>
                 )
               })}
@@ -153,7 +163,8 @@ const NONE: Partial<Record<FigureKey, string>> = {
   aov: 'No order in these days', roas: 'No sales, or no ad spend, in these days', cpl: 'No inquiry from an ad in these days', vr: 'No visit, or no inquiry, in these days',
   cv: 'No order, or no visit, in these days', pv: 'No visit in these days', cpa: 'No order in these days', cost: 'No sales in these days',
 }
-const noneWord = (key: FigureKey, p: Path) => (p.unsaid && (key === 'inq' || key === 'cpl' || key === 'vr') ? 'Meta did not say how many asked in these days' : NONE[key] ?? 'Not known for these days')
+const noneWord = (key: FigureKey, p: Path) => (notWhole(key, p) && key !== 'inq' ? 'Meta did not say what was spent in these days'
+  : p.unsaid && (key === 'inq' || key === 'cpl' || key === 'vr') ? 'Meta did not say how many asked in these days' : NONE[key] ?? 'Not known for these days')
 
 function Over({ outlets, see, days, today, first }: { outlets: readonly Outlet[]; see: FigureKey; days: Days; today: string; first: string }) {
   const m = FIGURES[see]
@@ -190,6 +201,8 @@ function Card({ name, icon, look, href, children }: { name: string; icon: 'ads' 
     </section>
   )
 }
+/** Beside a sum: whose part it is without. */
+const Less = ({ children, title }: { children: ReactNode; title: string }) => <p className={s.ovLess} title={title || undefined}>{children}</p>
 const None = ({ children, title }: { children: ReactNode; title?: string }) => <p className={s.ovNone} title={title}>{children}</p>
 const Fig = ({ v, k, title }: { v: string; k: string; title?: string }) => <p title={title}><b>{v}</b>{k}</p>
 
@@ -202,9 +215,12 @@ function AdsCard({ ads: read, days, today, brand, to }: At & { ads: Promise<AdsF
   const on = told.filter(a => a.on).length
   const early = days.from < feed.from
   const rows = days.to < feed.from ? [] : cheapest(feed, mine, early ? { from: feed.from, to: days.to } : days)
+  const here = adOutlets(feed, brand)
+  const gone = gapsIn(feed.gaps, days).filter(g => here.includes(g.outlet))
   return (
     <>
       <div className={`${s.pfFigs} ${s.ovFigs}`}>{told.length || !mine.length ? <Fig v={count(on)} k={on === 1 ? 'ad running' : 'ads running'} /> : <Fig v="–" k="ads running" title={why || 'Meta did not say which ads run'} />}</div>
+      {gone.length ? <Less title={why}>{without(listed(gone.map(g => feed.outlets[g.outlet]?.name ?? '')), gone, days, today)}</Less> : null}
       <p className={s.ovCap}>Cheapest inquiries{early && rows.length ? ` since ${sayDay(feed.from, today)}` : ''}</p>
       {rows.length ? (
         <div className={s.ovRows}>
@@ -305,6 +321,7 @@ function SocialCard({ social: read, days, today, brand, to }: At & { social: Pro
   const eng = sumPosts(posts, 'eng', NET_KEYS)
   const by = firstKnown(posts)
   const top = sortPosts(posts, by === 'posts' ? 'day' : by === 'eng' ? 'eng' : 'views', NET_KEYS).slice(0, 3)
+  const gone = gapsIn(got.gaps, days, HEART[by]).filter(g => !brand || !g.brand || g.brand.code === brand)
   return (
     <>
       <div className={`${s.pfFigs} ${s.ovFigs}`}>
@@ -312,6 +329,7 @@ function SocialCard({ social: read, days, today, brand, to }: At & { social: Pro
         {rate !== null || eng === null ? <Fig v={rate === null ? '–' : pct(rate)} k="engagement" title={rate === null ? why || 'Not known without the views' : `${count(eng ?? 0)} likes, comments, shares and saves, out of the views`} /> : <Fig v={count(eng)} k="engagement" title="Likes, comments, shares and saves" />}
         <Fig v={count(posts.length)} k={posts.length === 1 ? 'post' : 'posts'} />
       </div>
+      {gone.length && posts.length ? <Less title={why}>{without(whose(gone, got.crowds, brand), gone, days, today)}</Less> : null}
       {top.length ? (
         <>
           <p className={s.ovCap}>{by === 'views' ? 'Most viewed' : by === 'eng' ? 'Most engagement' : 'Latest'}{early ? ` since ${sayDay(got.from, today)}` : ''}</p>

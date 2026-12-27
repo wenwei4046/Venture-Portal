@@ -52,8 +52,11 @@ export interface Branches {
   /** 2990's orders; null, and then `erpError` says whether they are not this person's to see (42501) or were not read. */
   erp: ErpSales | null
   erpError: string | null
-  /** The days nobody counted a branch's inquiries of. */
+  /** The days nobody counted a branch's inquiries of, and those its ad spend is not known of. */
   gaps: InquiryGap[]
+  unspent: InquiryGap[]
+  /** The branches whose last days Meta did not say just now: from when they are. */
+  late: { b: string; at: number }[]
   /** When these were read, the oldest of them: the database's rows, and what Meta said of the newest days. */
   readAt: number
 }
@@ -76,9 +79,9 @@ export async function readBranches(from: string, { to = officeToday(), oneByOne 
   const raw = fromPerf(data as PerfRows)
   for (const b of raw.branches) b.sheetUrl = links.got[b.id] ?? ''
   raw.spend = raw.spend.filter((s) => s.day <= to)
-  const { gaps, readAt } = await withSpend(raw, from, to)
+  const { gaps, unspent, late, readAt } = await withSpend(raw, from, to)
   const erp = orders.got
-  return { ok: true, raw, erp: erp.error ? null : (erp.data as ErpSales), erpError: erp.error ? erp.error.code || 'unread' : null, gaps, readAt: Math.min(rows.at, orders.at, readAt ?? rows.at) }
+  return { ok: true, raw, erp: erp.error ? null : (erp.data as ErpSales), erpError: erp.error ? erp.error.code || 'unread' : null, gaps, unspent, late, readAt: Math.min(rows.at, orders.at, readAt ?? rows.at) }
 }
 
 /**
@@ -89,7 +92,7 @@ export async function readBranches(from: string, { to = officeToday(), oneByOne 
  * the messages its ads started, from Meta (the sheet's PM, read at the source — 2026-12-11), else the sheet's PM for a day
  * Meta did not answer.
  */
-async function withSpend(raw: RawReport, from: string, to?: string): Promise<{ gaps: InquiryGap[]; readAt: number | null }> {
+async function withSpend(raw: RawReport, from: string, to?: string): Promise<Pick<Branches, 'gaps' | 'unspent' | 'late'> & { readAt: number | null }> {
   const live = await liveSpend(raw.spend, raw.branches, from, officeToday(), to)
   raw.spend = live.rows
   // A showroom read from its sheet alone is so only while its sheet was read (else Meta's figures stood in combineSpend).

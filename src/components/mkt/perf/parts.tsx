@@ -1,8 +1,12 @@
 'use client'
 
 import { Suspense, use, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import { count, pathOf, unsaidIn, type Change, type Outlet } from '@/lib/marketing/outlets'
+import type { AdsFeed } from '@/lib/marketing/ads-feed'
+import { addDays, addMonths } from '@/lib/marketing/board'
+import { gapDays, gapsIn, listed, missing } from '@/lib/marketing/gaps'
+import { count, pathOf, unsaidIn, unspentIn, type Change, type Outlet } from '@/lib/marketing/outlets'
 import { daysLong, sayDay, sayDays, type Bars, type Days } from '@/lib/marketing/range'
+import { whose, type Social } from '@/lib/marketing/social'
 import { officeTime } from '@/lib/office-time'
 import CoMark from '../frame/CoMark'
 import { useDrop, type DropItem } from '../frame/Drop'
@@ -79,7 +83,10 @@ export const Gone = ({ days, first, today }: { days: string | null; first: strin
  * not read — nobody's inquiries, or 2990's own orders. */
 export function Cautions({ outlets, days, today, noOrders }: { outlets: readonly Outlet[]; days: Days; today: string; noOrders: string | null }) {
   const { blank } = pathOf(outlets, days)
-  const quiet = days.to === today && daysLong(days) <= 7 && !pathOf(outlets, { from: today, to: today }).spend
+  // Meta did not say the last days just now: they stand as it said them before, and the day after that is not there yet.
+  const late = days.to > addDays(today, -3) ? outlets.filter(o => o.late !== null) : []
+  const dark = outlets.filter(o => !late.includes(o) && unspentIn(o, days).length)
+  const quiet = !late.length && !dark.length && days.to === today && daysLong(days) <= 7 && !pathOf(outlets, { from: today, to: today }).spend
   const where = outlets.flatMap(o => { const n = pathOf([o], days).blank; return n ? [`${o.name} ${n}`] : [] }).join(', ')
   const unsaid = outlets.flatMap(o => { const l = unsaidIn(o, days).map(d => sayDays(d, today)); return l.length ? [{ at: o.name, l }] : [] })
   const all = [...new Set(unsaid.flatMap(u => u.l))]
@@ -88,13 +95,35 @@ export function Cautions({ outlets, days, today, noOrders }: { outlets: readonly
     <>
       {unsaid.length ? <Ask more={`${unsaid.map(u => `${u.at} ${u.l.join(', ')}`).join('; ')}: Meta gave no figures. The spend and the visits of these days are in no rate over inquiries`}>{all.length === 1 ? `Inquiries of ${all[0]} are missing` : 'Some inquiries are missing'}</Ask> : null}
       {noOrders && own.length ? <Ask more={`${noOrders} ${own.join(', ')}: the sales are the visit log’s`}>2990’s orders are missing</Ask> : null}
+      {late.length ? <Ask more={`${late.map(o => `${o.name}: ${readAt(o.late!, today)}`).join('\n')}\nMeta did not answer just now`}>Ad figures as of {readAt(Math.min(...late.map(o => o.late!)), today)}</Ask> : null}
+      {dark.length ? <Ask more={`${dark.map(o => `${o.name}: ${unspentIn(o, days).map(d => sayDays(d, today)).join(', ')}`).join('\n')}\nMeta did not answer`}>No ad figures for {gapDays(dark.flatMap(o => unspentIn(o, days)), today)}</Ask> : null}
       {quiet ? <Ask>No ad figures for {sayDay(today)} yet</Ask> : null}
       {blank ? <Ask more={`${where}: sales, and what is worked out from them, read too low until the amounts are in`}>{count(blank)} {blank === 1 ? 'order' : 'orders'} without an amount</Ask> : null}
     </>
   )
 }
-/** What Meta did not give, in its own words. */
-export const NotAll = ({ refused }: { refused: readonly string[] }) => (refused.length ? <Ask more={[...new Set(refused)].join('\n')}>Not everything came from Meta</Ask> : null)
+/** What Meta did not give: `word`, whose part is missing or of an earlier hour; pressed, why, in its own words. */
+export const NotAll = ({ refused, word }: { refused: readonly string[]; word?: string | null }) =>
+  (word || refused.length ? <Ask more={[...new Set(refused)].join('\n') || undefined}>{word || 'Not everything came from Meta'}</Ask> : null)
+const oldest = (l: readonly { at: number | null }[], today: string) => readAt(Math.min(...l.flatMap(x => x.at ?? [])), today)
+/** Beside the posts of some days: whose did not come, else whose are as Meta said them before. */
+export function postsWord(got: Social, days: Days, brand: string, today: string): string | null {
+  const late = days.to >= addMonths(today, 0) ? got.asked.filter(a => a.late && (!brand || a.brand.code === brand)) : []
+  // One that did not answer today has none of today: that is said with its hour.
+  const gone = (l: Social['gaps']) => l.filter(g => (!brand || !g.brand || g.brand.code === brand) && !late.some(a => a.net === g.net && a.brand.code === g.brand?.code))
+  const here = gone(gapsIn(got.gaps, days))
+  const all = here.length ? here : gone(got.gaps.filter(g => !g.what.length))
+  if (all.length) return missing(whose(all, got.crowds, brand), all, days, today)
+  return late.length ? `${whose(late, got.crowds, brand)} as of ${oldest(late, today)}` : null
+}
+/** Beside the ads of some outlets and days: the same. */
+export function adsWord(feed: AdsFeed, days: Days, outlets: readonly string[], today: string): string | null {
+  const late = days.to > addDays(today, -3) ? feed.late.filter(l => outlets.includes(l.outlet)) : []
+  const of = (l: readonly { outlet: string }[]) => (outlets.every(id => l.some(x => x.outlet === id)) ? 'Ads' : `Ads of ${listed(l.map(x => feed.outlets[x.outlet]?.name ?? ''))}`)
+  const gone = gapsIn(feed.gaps, days).filter(g => outlets.includes(g.outlet) && !late.some(l => l.outlet === g.outlet))
+  if (gone.length) return missing(of(gone), gone, days, today, true)
+  return late.length ? `${of(late)} as of ${oldest(late, today)}` : null
+}
 
 /** What moved since the days before. */
 export function Moved({ by, title }: { by: Change | null; title?: string }) {

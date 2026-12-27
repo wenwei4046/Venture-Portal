@@ -3,8 +3,9 @@ import { buildView } from '@/lib/report/engine'
 import { fromPerf, toReportData, viewerFrom, withErp, type PerfRows } from '@/lib/report/load'
 import { DEFAULT_STATE } from '@/lib/report/model'
 import { BRANCHES, NOW, sampleOrders, sampleReport, TODAY } from '@/test/mkt-sample-performance'
-import { changeOf, FIGURES, movedOf, outletBrands, outletRows, pathOf, sellerRows, type FigureKey, type Outlet } from './outlets'
+import { changeOf, FIGURES, lessOf, movedOf, notWhole, outletBrands, outletRows, pathOf, sellerRows, type FigureKey, type Outlet } from './outlets'
 import { brandOf, noOrders, outletsOf, sellersOf } from './outlets-of'
+import { sayDays } from './range'
 
 const RAW = sampleReport()
 const D = withErp(toReportData(RAW, NOW), sampleOrders())
@@ -87,6 +88,28 @@ describe('the inquiries of a showroom', () => {
     const december = pathOf(pj, { from: '2026-12-01', to: TODAY })
     expect([movedOf('inq', december, 20, all, 50), movedOf('spend', december, 20, all, 50)?.word]).toEqual([null, '50%'])
     expect(outletRows([{ ...pj[0], days: [] }], { from: '2026-11-01', to: '2026-11-30' })).toEqual([])
+  })
+})
+// 27 Dec 2026, the user: Meta was busy — "缺 platform 就写明，不显示升跌 %".
+describe('the ad spend of a team', () => {
+  const raw = { ...RAW, crm: [], visits: [], lv: [], sheetInq: [], spend: ['2026-11-20', '2026-12-10'].map(day => ({ a: '13', day, amt: 100 })) }
+  const dc = (over: object = {}) => outletsOf(toReportData(raw, NOW), RAW.branches, { ...ALL, gaps: [], ...over }).filter(o => o.id === 'DC')
+  const [NOV, DEC] = [{ from: '2026-11-01', to: '2026-11-20' }, { from: '2026-12-01', to: TODAY }]
+  it('of a day nobody has it of is named, and nothing that stands on it is held against the days before', () => {
+    const [now, was] = [DEC, NOV].map(d => pathOf(dc({ unspent: [{ b: 'DC', since: TODAY, until: TODAY }, { b: 'IR', since: '2026-12-01', until: TODAY }] }), d))
+    expect([now.unspent, was.unspent, FIGURES.spend.of(now, 20)]).toEqual([1, 0, 108])
+    expect((['spend', 'roas', 'cpl', 'pv', 'cpa', 'cost', 'day', 'inq', 'sales'] as const).map(k => notWhole(k, now))).toEqual([true, true, true, true, true, true, true, false, false])
+    expect([movedOf('spend', now, 20, was, 20), movedOf('spend', was, 20, now, 20)]).toEqual([null, null])
+    expect(lessOf('spend', dc({ unspent: [{ b: 'DC', since: TODAY, until: TODAY }] }), DEC, TODAY)).toBe(`without ${sayDays({ from: TODAY, to: TODAY })}`)
+    expect(lessOf('spend', dc({ unspent: [{ b: 'DC', since: '2026-12-01', until: TODAY }] }), DEC, TODAY)).toBe('without Dreamcrafter')
+  })
+  it('that nobody has at all is not known, never nought', () => {
+    const today = pathOf(dc({ unspent: [{ b: 'DC', since: TODAY, until: TODAY }] }), { from: TODAY, to: TODAY })
+    expect([FIGURES.spend.of(today, 1), FIGURES.day.of(today, 1), FIGURES.roas.of(today, 1)]).toEqual([null, null, null])
+    expect(FIGURES.spend.of(pathOf(dc(), { from: TODAY, to: TODAY }), 1)).toBe(0)
+  })
+  it('as Meta said it before has its hour', () => {
+    expect([dc()[0].late, dc({ late: [{ b: 'DC', at: 7 }] })[0].late]).toEqual([null, 7])
   })
 })
 it('says apart whether 2990’s orders are not this person’s to see or were not read', () => {

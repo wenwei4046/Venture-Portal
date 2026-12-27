@@ -37,7 +37,7 @@ const server = () => import('@/lib/marketing/server')
 const PERSON = text('Somebody on Marketing\'s team, by name — or "me", for the person asking.')
 const SUBSIDIARY = text('A subsidiary or client, by its name or code: Carres, 2990, HOUZS Century …')
 
-const minute = (at: string | null | undefined) => (at ? officeTime(at).format('YYYY-MM-DD HH:mm') : null)
+const minute = (at: string | number | null | undefined) => (at ? officeTime(at).format('YYYY-MM-DD HH:mm') : null)
 const dayOf = (at: string | null | undefined) => (at ? officeDay(at).format('YYYY-MM-DD') : null)
 /** A long text's start: the rest is read on the page. */
 const cut = (words: string | null | undefined, max = 1500) => (words && words.length > max ? `${words.slice(0, max)}…` : words || null)
@@ -1206,8 +1206,10 @@ const KEPT: readonly PortalTool[] = [
       const cost = (spend: number, n: number) => amount(n > 0 ? spend / n : null)
       // What Meta would not say, in its own words: those figures are missing below, never nought.
       const missing = (refused: string[]) => (refused.length ? { not_read_from_meta: refused } : {})
+      /** Beside a sum: whose part it is without, and whose is as Meta said it before, when it does not answer now. */
+      const lacks = (without: string[], late: string[]) => said({ without, as_meta_last_gave_them: late })
       if (a.show === 'outlets') {
-        const [{ readOutlets }, { FIGURES, outletRows, pathOf, sellerRows, unsaidIn }, { daysBefore, daysLong, sayDays }, { PERF_MONTHS }, { addMonths }] = await Promise.all([
+        const [{ readOutlets }, { FIGURES, notWhole, outletRows, pathOf, sellerRows, unsaidIn, unspentIn }, { daysBefore, daysLong, sayDays }, { PERF_MONTHS }, { addMonths }] = await Promise.all([
           import('@/lib/marketing/outlets-server'), import('@/lib/marketing/outlets'), import('@/lib/marketing/range'), import('@/lib/marketing/performance-days'), import('@/lib/marketing/board'),
         ])
         const first = addMonths(ctx.today, -PERF_MONTHS.sales)
@@ -1218,20 +1220,25 @@ const KEPT: readonly PortalTool[] = [
         if (!got.ok) throw new ToolProblem(got.reason)
         const outlets = got.outlets.filter(o => finds(a.search, o.name, o.brand.name, ...o.also))
         /** Days Meta did not answer for: their spend and visits are in no rate over inquiries. */
-        const unsaid = outlets.flatMap(o => unsaidIn(o, { from: before?.from ?? range.from, to: range.to }).map(d => `${o.name}: ${sayDays(d, ctx.today)}`))
-        /** The page's own formulas; one nobody can work out (no order, no visit) is left out. */
+        const all = { from: before?.from ?? range.from, to: range.to }
+        const gone = (of: typeof unsaidIn) => outlets.flatMap(o => of(o, all).map(d => `${o.name}: ${sayDays(d, ctx.today)}`))
+        /** The page's own formulas; one nobody can work out (no order, no visit) is left out — and, of the days before, one that
+         * is not known whole in both: a rise or a fall would be Meta's silence. */
         const figures = (l: typeof outlets, d: { from: string; to: string }) => {
           const p = pathOf(l, d)
-          const of = (k: keyof typeof FIGURES) => FIGURES[k].of(p, daysLong(d))
+          const now = d === before ? pathOf(l, range) : null
+          const of = (k: keyof typeof FIGURES) => (now && (notWhole(k, now) || notWhole(k, p)) ? null : FIGURES[k].of(p, daysLong(d)))
           const share = (k: keyof typeof FIGURES) => { const v = of(k); return v === null ? null : r2(v * 100) }
           return said({
-            sales: amount(of('sales')), orders: p.orders, orders_without_an_amount: p.blank || null, average_order: amount(of('aov')), ad_spend: amount(p.spend), roas: amount(of('roas')), inquiries: of('inq'), cost_per_inquiry: amount(of('cpl')),
+            sales: amount(of('sales')), orders: p.orders, orders_without_an_amount: p.blank || null, average_order: amount(of('aov')), ad_spend: amount(of('spend')), roas: amount(of('roas')), inquiries: of('inq'), cost_per_inquiry: amount(of('cpl')),
             visits: p.visits, visits_of_inquiries_pct: share('vr'), orders_of_visits_pct: share('cv'), cost_per_visit: amount(of('pv')), cost_per_order: amount(of('cpa')), ad_spend_of_sales_pct: share('cost'),
           })
         }
         return {
           month: range.month, from: range.from, to: range.to, money: 'RM; the ad spend with SST',
-          ...said({ inquiries_nobody_counted: unsaid, orders_not_read: got.noOrders && `${got.noOrders} Its sales here are the visit log's.` }),
+          ...said({
+            inquiries_nobody_counted: gone(unsaidIn), ad_spend_not_known: gone(unspentIn), ad_figures_as_meta_last_gave_them: outlets.flatMap(o => (o.late ? [`${o.name}: ${minute(o.late)}`] : [])),
+            orders_not_read: got.noOrders && `${got.noOrders} Its sales here are the visit log's.` }),
           all_outlets: figures(outlets, range), ...(before ? { days_before: { ...before, ...figures(outlets, before) } } : {}),
           // The visit logs name whoever served: walk-ins too, so these are not the outlets' own numbers again.
           salespeople: sellerRows(got.sellers, outlets, range).map(x => ({ name: x.name || 'Not named', outlet: x.outlet, visits: x.visits, orders: x.orders, sales: r2(x.sales) })),
@@ -1240,7 +1247,8 @@ const KEPT: readonly PortalTool[] = [
         }
       }
       if (a.show === 'ads') {
-        const [{ readAdsFeed }, { AD_KINDS, adSum, COUNTS_AS }] = await Promise.all([import('@/lib/marketing/ads-server'), import('@/lib/marketing/ads-feed')])
+        const [{ readAdsFeed }, { AD_KINDS, adSum, COUNTS_AS }, { sayDays }] = await Promise.all([import('@/lib/marketing/ads-server'), import('@/lib/marketing/ads-feed'), import('@/lib/marketing/range')])
+        const at = (outlet: string) => `The ads of ${feed.outlets[outlet]?.name ?? 'an outlet'}`
         const feed = await readAdsFeed(range.from, ctx.today, range.to)
         const rows = feed.ads.map(ad => ({ ad, campaign: feed.camps[ad.camp]?.name ?? '–', ...adSum(feed, [ad], range) }))
           .filter(x => (x.rm || x.got || x.shown) && finds(a.search, x.ad.name, x.campaign)).sort((x, y) => y.rm - x.rm || x.ad.name.localeCompare(y.ad.name))
@@ -1252,14 +1260,17 @@ const KEPT: readonly PortalTool[] = [
         }
         const campaigns = [...new Set(rows.map(x => x.ad.camp))].map(id => rows.filter(x => x.ad.camp === id))
         return {
-          month: range.month, from: range.from, to: range.to, ...missing(feed.refused), totals: { ads: counted.length, ...figures(counted) },
+          month: range.month, from: range.from, to: range.to, ...missing(feed.refused),
+          totals: { ads: counted.length, ...figures(counted), ...lacks(feed.gaps.map(g => `${at(g.outlet)}: ${sayDays(g, ctx.today)}`), feed.late.map(l => `${at(l.outlet)}: ${minute(l.at)}`)) },
           by_campaign: campaigns.map(l => ({ campaign: l[0].campaign, counts_as: COUNTS_AS[l[0].ad.as], ads: l.length, ...figures(l) })),
           rows: rows.map(x => said({ ad: x.ad.name, campaign: x.campaign, counts_as: COUNTS_AS[x.ad.as], inquiries_are: x.ad.goal === 'lead' ? 'forms filled in' : 'chats', type: x.ad.kind && AD_KINDS[x.ad.kind], running: x.ad.on, ...figures([x]) })),
           ...onPortal(ctx, '/marketing/performance/ads', { days }),
         }
       }
-      const [{ readPostRows }, { POST_KINDS }] = await Promise.all([import('@/lib/marketing/social-server'), import('@/lib/marketing/social')])
-      const { posts, refused, tasksMissing } = await readPostRows(range.from, range.to, ctx.today)
+      const [{ readPostRows }, { NETS, POST_KINDS }, { sayDays }] = await Promise.all([import('@/lib/marketing/social-server'), import('@/lib/marketing/social'), import('@/lib/marketing/range')])
+      const { posts, refused, tasksMissing, gaps, asked } = await readPostRows(range.from, range.to, ctx.today)
+      const on = <T extends { net: 'facebook' | 'instagram' }>(l: readonly T[]) => l.filter(x => a.channel === 'all' || x.net === a.channel)
+      const where = (x: { net: 'facebook' | 'instagram'; brand: { name: string } | null }) => `${NETS[x.net].name}${x.brand ? ` of ${x.brand.name}` : ''}`
       const kept = posts.filter(x => (a.channel === 'all' || x.net === a.channel) && finds(a.search, x.title, x.page, x.track, x.code))
       type Post = (typeof kept)[number]
       /** Likes, comments, shares and saves; null while the likes are not known — the rest alone would read as a quiet post. */
@@ -1273,7 +1284,7 @@ const KEPT: readonly PortalTool[] = [
         engagement: add(l, engaged),
       })
       return {
-        month: range.month, from: range.from, to: range.to, ...missing(refused), ...(tasksMissing ? { note: 'Which task or content made each post could not be read just now.' } : {}), totals: figures(kept),
+        month: range.month, from: range.from, to: range.to, ...missing(refused), ...(tasksMissing ? { note: 'Which task or content made each post could not be read just now.' } : {}), totals: { ...figures(kept), ...lacks(on(gaps).map(g => `${where(g)}${g.what.length ? `, ${g.what.join(', ')}` : ''}: ${sayDays(g, ctx.today)}`), on(asked).flatMap(x => (x.late ? [`${where(x)}: ${minute(x.at)}`] : []))) },
         by_page: [...new Set(kept.map(x => x.page))].map(page => ({ page: page || 'No subsidiary', ...figures(kept.filter(x => x.page === page)) })).sort((x, y) => (y.engagement ?? 0) - (x.engagement ?? 0)),
         rows: kept.map(x => said({
           day: x.day, post: x.title || POST_KINDS[x.kind], page: x.page, channel: x.net, kind: POST_KINDS[x.kind], views: x.views, reach: x.reach, likes: x.likes, comments: x.comments, shares: x.shares, saves: x.saves, engagement: engaged(x),
