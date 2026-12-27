@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { runsOf, type Book, type BookLine } from '@/lib/marketing/bill-book'
 import type { FlowPerson } from '@/lib/marketing/flows'
 import { flowStands } from '@/lib/marketing/flows'
@@ -16,6 +16,7 @@ import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { rove } from '../frame/Layer'
 import { useSay } from '../frame/Say'
+import { useAgain } from '../frame/useAgain'
 import { useNewTask } from '../newtask/open'
 import Sold from '../sold/Sold'
 import { useSoldAt } from '../sold/useSoldAt'
@@ -30,6 +31,8 @@ import p from './pack.module.css'
 
 const WORDS: Words = { fresh: NEW_PACK, one: 'Product', many: 'products', dots: 'Provide, edit, duplicate, delete' }
 const PAGE = '/marketing/products'
+/** What was sold is opened on a book read so long ago at most. */
+const FRESH = 60_000
 /** So many signs a card has room for. */
 const SIGNS = 4
 
@@ -48,14 +51,22 @@ export default function ProductPage({ packs, flows, people, cos, book, edit }: {
   /** Viewing as somebody, they are only read. */
   edit: boolean
 }) {
-  const { choose, shut } = useDrop()
+  const { choose, shut, isOpen } = useDrop()
   const newTask = useNewTask()
   const { say, said } = useSay()
   // Billing's own queue, in both views of the tab. Left with something on its way, what became of it is said wherever one is by then.
   const bill = useBook(book, useTell(say, 'Sold'), calledFor)
-  const { lines, unsaved } = bill
+  const { lines, unsaved, waits } = bill
   useLeaving([...new Set(lines.flatMap(l => (unsaved.has(l.id) ? [l.name] : [])))].join(', '))
   const at = useSoldAt(bill.book)
+  // What Finance did with a bill meanwhile, or somebody else on Billing, shows once the window comes back — and as Sold is opened, from a page that has
+  // stood there for a while.
+  const again = useAgain(() => waits || isOpen())
+  const { read } = bill.book
+  useEffect(() => {
+    if (at.on && Date.now() - read > FRESH) again()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as it is opened, never as it is read
+  }, [at.on, again])
   const runs = useMemo(() => runsOf(lines, bill.book.now), [lines, bill.book.now])
   const called = useMemo(() => new Map(packs.map(x => [x.id, x.name])), [packs])
   const byId = useMemo(() => new Map(flows.map(w => [w.id, w])), [flows])

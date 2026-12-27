@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useMemo, useRef, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
   againFor, againOn, cancelOn, monthNear, monthsSay, monthSum, priceAt, rm, saysOf, sinceOf, soldOn, stopOn, totalOf, type BookCell, type BookCo, type BookItem, type BookLine,
@@ -16,7 +16,6 @@ import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
-import { useAgain } from '../frame/useAgain'
 import type { SoldAt } from './useSoldAt'
 import s from './sold.module.css'
 
@@ -39,12 +38,10 @@ export default function Sold({ bill, at, may, page, views, names }: {
   /** What the products are called now: a line keeps the name it was sold by. */
   names: ReadonlyMap<string, string>
 }) {
-  const { choose, isOpen, by } = useDrop()
-  const { book, lines, waits, unsaved } = bill
+  const { choose, shut, by } = useDrop()
+  const { book, lines, unsaved } = bill
   const { month, co, of, narrow } = at
   const box = useRef<HTMLDivElement>(null)
-  // What Finance did with a bill meanwhile, or somebody else on Billing, shows once the window comes back.
-  useAgain(() => waits || isOpen())
 
   const shown = useMemo(() => lines.filter(l => (!co || l.co === co.id) && (!of || l.product === of)), [lines, co, of])
   const { every, once, ended } = useMemo(() => soldOn(shown, book.cos, month, book), [shown, book, month])
@@ -66,7 +63,7 @@ export default function Sold({ bill, at, may, page, views, names }: {
     const from = may ? againOn(l, book, lines) : null
     if (!from) return null
     const good = goodOf(l)
-    const much = good && againFor(l, good)
+    const much = againFor(l)
     return {
       says: `Sell again ${l.kind === 'recurring' ? 'from' : 'in'} ${near(from)}`, note: !good ? 'Not on the list' : much === null ? 'No price' : rm(much),
       go: good && (() => bill.resell(l, good, from)),
@@ -81,7 +78,7 @@ export default function Sold({ bill, at, may, page, views, names }: {
     if (cut) {
       items.push({
         name: l.kind === 'one' && l.over === 1 ? 'Cancel' : `Cancel from ${near(cut.from)}`, icon: 'trash',
-        note: cut.back.length ? 'bill taken back' : cut.stays ? `${near(cut.stays.month)} stays` : undefined, do: () => bill.cut(l, m, 'cancelled'),
+        note: cut.back.length > 1 ? `${cut.back.length} bills taken back` : cut.back.length ? 'bill taken back' : cut.stays ? `${near(cut.stays.month)} stays` : undefined, do: () => bill.cut(l, m, 'cancelled'),
       })
     }
     if (more) items.push({ name: more.says, icon: 'plus', note: more.note, off: !more.go, do: () => more.go?.() })
@@ -97,9 +94,20 @@ export default function Sold({ bill, at, may, page, views, names }: {
     return row && line ? { el: row.querySelector<HTMLElement>('a') ?? row, list: { ...listOf(line, aboutOf(line)), end: false } } : null
   })
   const lit = by?.closest<HTMLElement>('[data-row]')?.dataset.row ?? null
+  const hands = {
+    ...menu,
+    // The press that closed a list opens nothing: stopped here, before a line's own link hears it.
+    onClickCapture: (e: MouseEvent<HTMLElement>) => {
+      menu.onClickCapture(e)
+      if (!shut()) return
+      e.preventDefault()
+      e.stopPropagation()
+    },
+  }
 
   // ── What stands over the lists ──
-  const turn = (m: string) => narrow({ m: m === book.now ? '' : m })
+  /** No month before the first there is anything of, nor over a year ahead. */
+  const turn = (m: string) => { if (m >= book.from && m <= book.to) narrow({ m: m === book.now ? '' : m }) }
   const nav = { month, now: book.now, from: book.from, to: book.to, left: null, turn }
   const good = goods.find(g => g.id === of)
   const pick = (
@@ -131,7 +139,7 @@ export default function Sold({ bill, at, may, page, views, names }: {
       <Strip cos={book.cos} at={co} waiting={() => false} pick={code => narrow({ co: code })} reread={async () => { await bill.reread() }} />
       <main className={b.main}>
         <Month month={month} of={[good?.name, co?.name].filter(Boolean).join(', ')} sum={sum} turn={turn} />
-        <div className={b.list} {...menu}>
+        <div className={b.list} {...hands}>
           {every.length ? <Card icon="repeat" is="recurring" name={now ? 'Running' : 'Recurring'} sum={`${rm(totalOf(every))}${now ? ' a month' : ''}`}>{every.map(x => row(x.line, x.cell))}</Card> : null}
           {once.length ? <Card icon="once" is="one" name="One-time" sum={rm(totalOf(once))}>{once.map(x => row(x.line, x.cell))}</Card> : null}
           {ended.length ? (

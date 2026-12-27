@@ -15,7 +15,7 @@ import { sampleFlowId, sampleWorkflows } from '@/test/mkt-sample-newtask'
 
 const actions = vi.hoisted(() => ({ saveMktPack: vi.fn(), copyMktPack: vi.fn(), undoMktPack: vi.fn(), deleteMktPack: vi.fn() }))
 vi.mock('@/lib/marketing/pack-actions', () => actions)
-vi.mock('@/lib/marketing/bill-actions', () => ({ readMktBills: vi.fn(), addMktSold: vi.fn(), saveMktSold: vi.fn(), cutMktSold: vi.fn(), restoreMktSold: vi.fn(), submitMktBills: vi.fn(), takeBackMktBills: vi.fn() }))
+vi.mock('@/lib/marketing/bill-actions', () => ({ readMktBills: vi.fn(), addMktSold: vi.fn(), sellMktAgain: vi.fn(), saveMktSold: vi.fn(), cutMktSold: vi.fn(), restoreMktSold: vi.fn(), submitMktBills: vi.fn(), takeBackMktBills: vi.fn() }))
 const db = vi.hoisted(() => ({ rpc: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => db }))
 /** The address, as Next's own history keeps it. */

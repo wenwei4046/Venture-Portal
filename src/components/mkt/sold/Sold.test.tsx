@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { BillAnswer } from '@/lib/marketing/bill-actions'
 import { boardFromRow } from '@/lib/marketing/board'
-import { bookFromRow, cutFrom, patched, submittedOn, takenBack, type Book, type BookLine, type LinePatch } from '@/lib/marketing/bill-book'
+import { againFrom, bookFromRow, cutFrom, monthName, patched, submittedOn, takenBack, type Book, type BookLine, type LinePatch } from '@/lib/marketing/bill-book'
 import { flowPeople } from '@/lib/marketing/flows'
 import { packFlowsFromRow, packsFromRow } from '@/lib/marketing/packs'
 import { sampleBoard } from '@/test/mkt-sample'
@@ -14,10 +14,11 @@ import { sampleWorkflows } from '@/test/mkt-sample-newtask'
 // billing/BillingPage.test.tsx's: it is the same one. The rules: lib/marketing/bill-book.test.ts.
 
 const actions = vi.hoisted(() => ({
-  readMktBills: vi.fn(), addMktSold: vi.fn(), saveMktSold: vi.fn(), cutMktSold: vi.fn(), restoreMktSold: vi.fn(), submitMktBills: vi.fn(), takeBackMktBills: vi.fn(),
+  readMktBills: vi.fn(), addMktSold: vi.fn(), sellMktAgain: vi.fn(), saveMktSold: vi.fn(), cutMktSold: vi.fn(), restoreMktSold: vi.fn(), submitMktBills: vi.fn(), takeBackMktBills: vi.fn(),
 }))
+const packs = vi.hoisted(() => ({ saveMktPack: vi.fn(), copyMktPack: vi.fn(), undoMktPack: vi.fn(), deleteMktPack: vi.fn() }))
 vi.mock('@/lib/marketing/bill-actions', () => actions)
-vi.mock('@/lib/marketing/pack-actions', () => ({ saveMktPack: async (_: string, rev: number) => ({ ok: true, rev: rev + 1, version: 1, name: '2 posts' }), copyMktPack: vi.fn(), undoMktPack: vi.fn(), deleteMktPack: vi.fn() }))
+vi.mock('@/lib/marketing/pack-actions', () => packs)
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: vi.fn() }) }))
 const nav = vi.hoisted(() => ({ ears: new Set<() => void>(), router: { refresh: vi.fn(), push: vi.fn() } }))
 vi.mock('next/navigation', async () => {
@@ -44,7 +45,7 @@ const move = (to: number) => { on = to; put(null, '', stack[on]); nav.ears.forEa
 let db: Book
 let clock = 10_000
 const later = () => { clock += 1; return clock }
-const answer = (ids: string[], more = {}): BillAnswer => { const lines = db.lines.filter(l => ids.includes(l.id)); return { ok: true, read: later(), lines, gone: ids.filter(i => !lines.some(l => l.id === i)), bills: [], was: null, did: null, ...more } }
+const answer = (ids: string[], more = {}): BillAnswer => { const lines = db.lines.filter(l => ids.includes(l.id)); return { ok: true, read: later(), lines, gone: ids.filter(i => !lines.some(l => l.id === i)), bills: [], was: null, did: null, back: [], ...more } }
 const refusal = (reason: string): BillAnswer => ({ ok: false, reason, book: { ...db, read: later() } })
 const change = (id: string, fn: (l: BookLine) => BookLine | null) => { db = { ...db, lines: db.lines.flatMap(l => { const n = l.id === id ? fn(l) : l; return n ? [n] : [] }) } }
 const billed = (l: BookLine, month: string, bill: string, no: string | null = null): BookLine => {
@@ -78,19 +79,35 @@ beforeEach(() => {
     }
     return answer([id])
   })
-  // As mkt_sold_cancel: what is submitted from that month on is taken back with it where the page knew of it and no invoice has it — or nothing is done.
+  // As mkt_sold_again: whole, as the old one was sold, and once.
+  actions.sellMktAgain.mockImplementation(async (id: string, of: string, rev: number, month: string) => {
+    if (db.lines.some(l => l.id === id)) return answer([id, of])
+    const old = db.lines.find(l => l.id === of)!
+    if (month < db.now) return refusal('A month gone by takes no new line.')
+    if (db.lines.some(l => l.id !== of && [l.co, l.product, l.kind, l.note].join() === [old.co, old.product, old.kind, old.note].join() && l.first > (old.last ?? old.first))) return refusal(`${old.name} was sold again already, from Dec 2026.`)
+    if (old.rev !== rev) return refusal(`Mei changed ${old.name} since you opened it.`)
+    const made = { ...againFrom(old, db.goods.find(g => g.id === old.product)!, month, id, db), rev: 2 }
+    db = { ...db, lines: [...db.lines.map(l => (l.id === of ? { ...l, rev: rev + 1 } : l)), made] }
+    return answer([id, of])
+  })
+  packs.saveMktPack.mockImplementation(async (_: string, rev: number) => ({ ok: true, rev: rev + 1, version: 1, name: '2 posts' }))
+  // As mkt_sold_cancel: what is submitted from that month on is taken back with it where the page knew of it and no invoice has it — or nothing is done. A bill
+  // somebody took back before is not among those that went back with it.
   actions.cutMktSold.mockImplementation(async (id: string, rev: number, month: string, bills: string[]) => {
     const l = db.lines.find(x => x.id === id)
     if (!l) return refusal('That line is not on the bill any more.')
     if (l.rev !== rev) return refusal(`Mei changed ${l.name} since you opened it.`)
     const mine = l.months.filter(c => c.bill && bills.includes(c.bill.id))
+    const back = mine.map(c => c.bill!.id)
+    const shut = mine.find(c => db.closed.includes(c.month))
+    if (shut) return refusal(`Finance has closed ${monthName(shut.month)}: its bill stays.`)
     const held = mine.find(c => c.bill?.no)
     if (held) return refusal(`Finance has it on ${held.bill?.no} (Draft) — ask Finance to delete that draft, then withdraw it.`)
     if (l.months.some(c => c.bill && c.month >= month && !mine.includes(c))) return refusal('Dec 2026 is submitted already: take it back first.')
     const left = cutFrom(mine.reduce((x, c) => takenBack(x, c.month, db), l), month, db)
     if (!left) off = mine.reduce((x, c) => takenBack(x, c.month, db), l)
     change(id, () => left && { ...left, rev: rev + 1 })
-    return answer([id], left ? { did: 'stopped', was: l.last } : { did: 'removed' })
+    return answer([id], left ? { did: 'stopped', was: l.last, back } : { did: 'removed', back })
   })
   actions.restoreMktSold.mockImplementation(async (id: string) => { if (off) db = { ...db, lines: [...db.lines, { ...off, rev: off.rev + 2 }] }; return answer([id]) })
   actions.submitMktBills.mockImplementation(async (month: string, asked: { id: string; amount: number; bill: string }[]) => {
@@ -219,6 +236,49 @@ describe('what was sold', () => {
     expect([at(), stack.length]).toEqual([HOME, 1])
   })
 
+  it('opened from a page that has stood there for a while it is read again, and so is either view once the window comes back', async () => {
+    clock = Date.now()
+    draw({ at: '' })
+    await press(button('Sold'))
+    expect(nav.router.refresh).not.toHaveBeenCalled()
+    await press(button('List'))
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(nav.router.refresh).toHaveBeenCalledTimes(1)
+    await wait(61_000)
+    await press(button('Sold'))
+    expect(nav.router.refresh).toHaveBeenCalledTimes(2)
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(nav.router.refresh).toHaveBeenCalledTimes(3)
+  })
+
+  it('a press beside an open list closes it, and opens nobody’s bill', async () => {
+    draw()
+    await acts(OPEN)
+    const link = within(row(PAID)!).getByRole('link')
+    let went = true
+    await act(async () => { fireEvent.pointerDown(link); went = fireEvent.click(link, { detail: 1 }) })
+    expect([went, screen.queryByRole('menu')]).toEqual([false, null])
+  })
+
+  it('a month before the first there is anything of opens nothing', async () => {
+    draw({ at: '?tab=sold&m=2026-11', book: r => ({ ...sample(r), from: '2026-10-01' }) })
+    await press(within(card('Nov 2026')!).getByRole('button', { name: /^Aug 2026/ }))
+    expect(at()).toBe(`${HOME}?tab=sold&m=2026-11`)
+    await press(within(card('Nov 2026')!).getByRole('button', { name: /^Oct 2026/ }))
+    expect(at()).toBe(`${HOME}?tab=sold&m=2026-10`)
+  })
+
+  it('a draft that could not be kept is said while Sold is looked at', async () => {
+    draw({ at: '' })
+    packs.saveMktPack.mockResolvedValue({ ok: false, reason: 'Mei changed this product since you opened it' })
+    await press(screen.getByRole('article', { name: '2 posts' }))
+    await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: 'Price in RM' }), { target: { value: '2600' } }) })
+    await press(button('Rename, duplicate, delete'))
+    await act_('Sold')
+    await wait(900)
+    expect([button('Sold').getAttribute('aria-pressed'), [...document.querySelectorAll('[role=status]')].some(x => x.textContent?.includes('Mei changed this product'))]).toEqual(['true', true])
+  })
+
   it('nothing sold yet: the way to Billing; while viewing as somebody, everything to read and nothing to do', async () => {
     draw({ book: r => ({ ...r, lines: [] }) })
     expect(screen.getByText('Nothing sold yet').parentElement?.querySelector('a')?.getAttribute('href')).toBe('/marketing/billing')
@@ -270,6 +330,34 @@ describe('stopped, cancelled, sold again', () => {
     expect([said(), row(SENT)?.textContent]).toEqual(['Monthly ads for The Conts submittedUndo', 'Monthly adsHost sign-up · since Oct 2026RM 1,500Submitted'])
   })
 
+  it('…a bill a colleague had taken back before is not this one’s: it is not said, and Undo does not submit it', async () => {
+    draw()
+    // Mei took it back on Billing; this page does not know.
+    change(SENT, l => takenBack(l, '2026-12', db))
+    await acts(SENT)
+    await act_(/^Cancel from Dec/)
+    expect(said()).toBe('Monthly ads for The Conts cancelled from DecUndo')
+    await undo()
+    expect([actions.saveMktSold.mock.lastCall, actions.submitMktBills.mock.calls, row(SENT)?.textContent]).toEqual([[SENT, 2, { last: null }, false], [], 'Monthly adsHost sign-up · since Oct 2026RM 1,500To submit'])
+  })
+
+  it('…two months’ bills: as many are said, before and after, and both are submitted again', async () => {
+    draw({ at: '?tab=sold&m=2026-11', book: r => { const s = sample(r); return { ...s, lines: s.lines.map(l => (l.id === SENT ? cell(l, '2026-11', { is: 'sub', bill: { id: 'b-nov', on: '2026-11-22', by: 'Rachel', no: null, billed: null, paid: null } }) : l)) } } })
+    expect(await acts(SENT)).toContain('Cancel from Nov2 bills taken back')
+    await act_(/^Cancel from Nov/)
+    expect([actions.cutMktSold.mock.lastCall, said()]).toEqual([[SENT, 1, '2026-11', ['b-nov', 'b-11']], 'Monthly ads for The Conts cancelled from Nov, its 2 bills taken backUndo'])
+    await undo()
+    expect(actions.submitMktBills.mock.calls.map(([month]) => month)).toEqual(['2026-11', '2026-12'])
+  })
+
+  it('…a month Finance closed since the page was read: refused, and from then on its bill stays', async () => {
+    draw({ at: '?tab=sold&m=2026-11', book: r => { const s = sample(r); return { ...s, lines: s.lines.map(l => (l.id === SENT ? cell(l, '2026-11', { is: 'sub', bill: { id: 'b-nov', on: '2026-11-22', by: 'Rachel', no: null, billed: null, paid: null } }) : l)) } } })
+    db = { ...db, closed: ['2026-11'] }
+    await acts(SENT)
+    await act_(/^Cancel from Nov/)
+    expect([said(), await acts(SENT)]).toEqual(['Finance has closed Nov 2026: its bill stays.', ['Stop after Dec', 'Cancel from Decbill taken back', 'Open in Billing']])
+  })
+
   it('…what Finance has stays, and is said: it goes from the month after', async () => {
     draw()
     expect(await acts(PAID)).toEqual(['Stop after Dec', 'Cancel from JanDec stays', 'Open in Billing'])
@@ -280,7 +368,7 @@ describe('stopped, cancelled, sold again', () => {
 
   it('…nothing of it is left: gone, and Undo puts it back', async () => {
     draw()
-    expect(await acts(LAUNCH)).toEqual(['Cancel', 'Sell again in DecRM 4,500', 'Open in Billing'])
+    expect(await acts(LAUNCH)).toEqual(['Cancel', 'Sell again in JanRM 4,500', 'Open in Billing'])
     await act_('Cancel')
     expect([said(), row(LAUNCH)]).toEqual(['Product launch for Carres cancelledUndo', null])
     await undo()
@@ -289,10 +377,11 @@ describe('stopped, cancelled, sold again', () => {
 
   it('a price over some months: the parts to come go, the one Finance has stays; all of it billed, there is nothing left to cancel', async () => {
     draw()
-    expect(await acts(PARTS)).toEqual(['Stop after Dec', 'Cancel from JanDec stays', 'Sell again in DecRM 4,800', 'Open in Billing'])
+    // Sold again from the month after its last part: never twice in one.
+    expect(await acts(PARTS)).toEqual(['Stop after Dec', 'Cancel from JanDec stays', 'Sell again in FebRM 4,800', 'Open in Billing'])
     await act_('Stop after Dec')
     expect([said(), row(PARTS)?.textContent]).toEqual(['Outlet opening for 2990 Home stopped after DecUndo', 'Outlet openingPuchong · 2 of 3 · until Dec 2026RM 1,600Billed'])
-    expect(await acts(sampleLine(18))).toEqual(['Sell again in DecRM 4,500', 'Open in Billing'])
+    expect(await acts(sampleLine(18))).toEqual(['Sell again in JanRM 4,500', 'Open in Billing'])
   })
 
   it('in another month the words name it: from that one on, or up to it', async () => {
@@ -316,9 +405,9 @@ describe('stopped, cancelled, sold again', () => {
     await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }) })
     const el = again()
     await act(async () => { fireEvent.click(el, { detail: 1 }); fireEvent.click(el, { detail: 2 }) })
-    expect(actions.addMktSold.mock.calls).toEqual([[expect.any(String), sampleCo('DC'), sampleGood('Social media package'), '2026-12']])
-    const id = actions.addMktSold.mock.calls[0][0]
-    expect(actions.saveMktSold).toHaveBeenCalledExactlyOnceWith(id, 1, { note: 'Kitchens', price: { month: '2026-12', amount: 3600 } }, false)
+    // One request, whole: there is no moment between a line at the list's price and one at its own.
+    expect([actions.sellMktAgain.mock.calls, actions.addMktSold.mock.calls, actions.saveMktSold.mock.calls]).toEqual([[[expect.any(String), ENDED, 1, '2026-12']], [], []])
+    const id = actions.sellMktAgain.mock.calls[0][0]
     // It runs again: it does not stand under Stopped any more.
     expect([said(), row(id)?.textContent, card('Stopped'), group('Running')?.[0]]).toEqual(['Social media package for Dreamcrafter sold again from Dec, RM 3,600 a monthUndo', 'Social media packageKitchens · new in DecRM 3,600To submit', null, 'RM 21,000 a month'])
     await undo()
@@ -329,17 +418,58 @@ describe('stopped, cancelled, sold again', () => {
     draw()
     expect(await acts(STOPS)).toEqual(['Sell again from JanRM 1,900', 'Open in Billing'])
     await act_(/^Sell again/)
-    expect(actions.addMktSold).toHaveBeenCalledExactlyOnceWith(expect.any(String), sampleCo('2990'), sampleGood('Monthly ads'), '2027-01')
+    expect(actions.sellMktAgain).toHaveBeenCalledExactlyOnceWith(expect.any(String), STOPS, 1, '2027-01')
     expect([said(), group('Running')?.[1].length, await acts(STOPS)]).toEqual(['Monthly ads for 2990 Home sold again from Jan, RM 1,900 a monthUndo', 7, ['Open in Billing']])
     await press(button('Jan 2027'))
-    expect(row(actions.addMktSold.mock.calls[0][0])?.textContent).toBe('Monthly adsnew in JanRM 1,900Coming')
+    expect(row(actions.sellMktAgain.mock.calls[0][0])?.textContent).toBe('Monthly adsnew in JanRM 1,900Coming')
+  })
+
+  it('…whatever the list says by now: at the price it was sold at, as often — what is said is what is billed', async () => {
+    draw()
+    // The list put up its price, and sells it once, since this page was read.
+    db = { ...db, goods: db.goods.map(g => (g.name === 'Monthly ads' ? { ...g, price: 2600, kind: 'one' as const } : g)) }
+    expect(await acts(STOPS)).toContain('Sell again from JanRM 1,900')
+    await act_(/^Sell again/)
+    const made = db.lines.find(l => l.id === actions.sellMktAgain.mock.calls[0][0])!
+    expect([made.kind, made.prices.map(p => p.amount), said()]).toEqual(['recurring', [1900], 'Monthly ads for 2990 Home sold again from Jan, RM 1,900 a monthUndo'])
+  })
+
+  it('…somebody else sold it again meanwhile: that is said, theirs shows, and nothing is billed twice', async () => {
+    draw()
+    const old = db.lines.find(l => l.id === ENDED)!
+    db = { ...db, lines: [...db.lines, { ...againFrom(old, db.goods.find(g => g.id === old.product)!, '2026-12', 'rachel', db), rev: 2 }] }
+    await press(within(row(ENDED)!).getByRole('button', { name: 'Sell again' }))
+    expect([said(), row('rachel')?.textContent, db.lines.filter(l => l.co === old.co && l.product === old.product && !l.last).length, card('Stopped')])
+      .toEqual(['Social media package was sold again already, from Dec 2026.', 'Social media packageKitchens · new in DecRM 3,600To submit', 1, null])
+  })
+
+  it('…its answer lost, it is asked again under the same id: there once, whole', async () => {
+    draw()
+    actions.sellMktAgain.mockRejectedValue(new Error('offline'))
+    await press(within(row(ENDED)!).getByRole('button', { name: 'Sell again' }))
+    const id = actions.sellMktAgain.mock.calls[0][0]
+    expect([row(id)?.textContent, said()]).toEqual(['Social media packageKitchens · new in DecNot savedRM 3,600To submit', 'It could not be saved. Please try again.'])
+    actions.sellMktAgain.mockImplementation(async (now: string, of: string) => {
+      const old = db.lines.find(l => l.id === of)!
+      db = { ...db, lines: [...db.lines, { ...againFrom(old, db.goods.find(g => g.id === old.product)!, '2026-12', now, db), rev: 2 }] }
+      return answer([now, of])
+    })
+    await wait(5100)
+    expect([new Set(actions.sellMktAgain.mock.calls.map(c => c[0])).size, row(id)?.textContent]).toEqual([1, 'Social media packageKitchens · new in DecRM 3,600To submit'])
+  })
+
+  it('…one cancelled beside an identical one that goes on stands under Stopped still, and may be sold again', async () => {
+    draw({ book: r => { const s = sample(r); return { ...s, lines: s.lines.map(l => (l.id === OPEN || l.id === PAID ? { ...l, note: '' } : l)) } } })
+    await acts(OPEN)
+    await act_('Cancel from Dec')
+    expect([row(PAID)?.textContent, group('Stopped')?.[1]]).toEqual(['Monthly adssince Oct 2026RM 2,400Paid', ['Monthly adsNov 2026RM 1,900a monthSell again', 'Social media packageKitchens · Aug – Nov 2026RM 3,600a monthSell again']])
   })
 
   it('…a product no longer on the list cannot be: said where it is asked', async () => {
     draw({ book: r => { const s = sample(r); return { ...s, goods: s.goods.filter(g => g.name !== 'Social media package' && g.name !== 'Product launch') } } })
     const again = within(row(ENDED)!).getByRole('button', { name: 'Sell again' }) as HTMLButtonElement
     expect([again.disabled, again.title]).toEqual([true, 'Sell again from Dec: Not on the list'])
-    expect(await acts(LAUNCH)).toEqual(['Cancel', 'Sell again in DecNot on the list (off)', 'Open in Billing'])
+    expect(await acts(LAUNCH)).toEqual(['Cancel', 'Sell again in JanNot on the list (off)', 'Open in Billing'])
   })
 
   it('a product project’s line is stopped on its own page', async () => {

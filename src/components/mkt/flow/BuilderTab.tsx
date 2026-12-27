@@ -247,7 +247,8 @@ export default function BuilderTab<T extends Thing & K, K extends { name: string
     )
   }
 
-  if (instead) return <>{instead}</>
+  // What became of a draft left behind is said over it too.
+  if (instead) return <>{instead}{said}</>
 
   const typed = q.trim().toLowerCase()
   const found = all.filter(x => !bare(x) && (!typed || finds(x).toLowerCase().includes(typed)))

@@ -37,7 +37,7 @@ let db: Book
 /** A later reading than any before it, whichever test asks. */
 let clock = 10
 const later = () => { clock += 1; return clock }
-const answer = (ids: string[], more = {}): BillAnswer => { const lines = db.lines.filter(l => ids.includes(l.id)); return { ok: true, read: later(), lines, gone: ids.filter(i => !lines.some(l => l.id === i)), bills: [], was: null, did: null, ...more } }
+const answer = (ids: string[], more = {}): BillAnswer => { const lines = db.lines.filter(l => ids.includes(l.id)); return { ok: true, read: later(), lines, gone: ids.filter(i => !lines.some(l => l.id === i)), bills: [], was: null, did: null, back: [], ...more } }
 /** Refused, with the book as it stands. */
 const refusal = (reason: string): BillAnswer => ({ ok: false, reason, book: { ...db, read: later() } })
 const offline = async () => { throw new Error('offline') }
@@ -425,6 +425,13 @@ describe('one company’s bill', () => {
     ...l, prices: [['2026-10-01', 2400], ['2026-11-01', amount], ['2026-12-01', 2400]].map(([month, price]) => ({ month, amount: price, given: month })),
     months: l.months.map(c => (c.month === '2026-11-01' ? { ...c, amount, is: 'open', bill: null } : c)) })) })
   const inside = (n: number) => [within(line(n)).queryAllByRole('textbox').map(x => x.getAttribute('aria-label')), within(line(n)).queryAllByRole('button', { name: /Remove|Stop it|All at once|Until|Recurring/ }).map(x => x.getAttribute('aria-label') ?? x.textContent)]
+  it('…October opened again while November is closed: put on October by mistake, it is removed from October', async () => {
+    draw({ at: `${CARRES}&m=2026-10`, book: r => ({ ...r, closed: ['2026-11-01'], from: '2026-07-01', lines: r.lines.filter(l => l.id === sampleLine(14)).map(l => ({ ...l, first: '2026-10-01', prices: [{ month: '2026-10-01', amount: 1900, given: '2026-10-02' }], months: ['10', '11', '12'].map(m => ({ month: `2026-${m}-01`, part: 1, amount: 1900, is: 'open', bill: null })) })) }) })
+    await press(line(14))
+    await press(within(line(14)).getByRole('button', { name: 'Remove' }))
+    expect([actions.cutMktSold.mock.calls, line(14), said()]).toEqual([[[sampleLine(14), 1, '2026-10', []]], null, 'Monthly ads removedUndo'])
+  })
+
   it('its month gone by and not submitted, a line is put right as before: its price, its words, taken off the bill', async () => {
     draw({ at: `${CARRES}&m=2026-11`, book: november() })
     await press(line(16))

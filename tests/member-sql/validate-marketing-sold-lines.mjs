@@ -7,7 +7,7 @@ import { id, MAKER, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-
 const MIG = '20261227100000_marketing_sold_lines.sql'
 /** What the review found once that one was live. */
 const AFTER = '20261227160000_marketing_sold_lines_after_the_month.sql'
-/** Builder › Product › Sold: a line cancelled with what was submitted of it. */
+/** Builder › Product › Sold: a line cancelled with what was submitted of it; one that ended sold again. */
 const TAB = '20261227224500_marketing_sold_tab.sql'
 // Minutes (20261227060000) ran between the two.
 const m = await marketingDb({ until: '20261227090000', skip: ['20261227060000_marketing_minutes_v3.sql'] })
@@ -83,19 +83,20 @@ await m.run(AFTER)
 const swapped = await Promise.all(Object.keys(LIVE).map(body))
 await m.run(AFTER)
 check([await Promise.all(Object.keys(LIVE).map(body)), swapped.some(x => Object.values(LIVE).includes(x))], [swapped, false], 'run twice, it changes nothing more')
-// The third puts one function beside them, and touches none.
+// The third puts two functions beside them, and touches none.
+const NEW = ['mkt_sold_cancel(uuid,integer,date,uuid[])', 'mkt_sold_again(uuid,uuid,integer,date)']
 const others = () => peek(`SELECT p.oid::regprocedure::text AS fn, md5(prosrc) AS md5, proacl::text AS acl FROM pg_proc p
-                             WHERE pronamespace = 'public'::regnamespace AND proname <> 'mkt_sold_cancel' ORDER BY 1`)
+                             WHERE pronamespace = 'public'::regnamespace AND proname NOT IN ('mkt_sold_cancel', 'mkt_sold_again') ORDER BY 1`)
 const beside = await others()
 await m.run(TAB)
-const cancels = await body('mkt_sold_cancel(uuid,integer,date,uuid[])')
+const added = await Promise.all(NEW.map(body))
 await m.run(TAB)
-check([await others(), await body('mkt_sold_cancel(uuid,integer,date,uuid[])')], [beside, cancels], 'one function more, run once or twice; no other touched')
+check([await others(), await Promise.all(NEW.map(body))], [beside, added], 'two functions more, run once or twice; no other touched')
 
 // ── Who may call what; nobody reads the tables ──────────────────────────────────────────────────────────────────────
 const may = (role, fn) => peek1(`SELECT has_function_privilege($1, $2, 'EXECUTE')`, [role, `public.${fn}`])
 const OPEN = ['mkt_bill_book()', 'mkt_bill_confirm(date,uuid[],jsonb)', 'mkt_bills_withdraw(uuid[])', 'mkt_sold_add(uuid,uuid,uuid,date)',
-  'mkt_sold_save(uuid,integer,jsonb)', 'mkt_sold_cut(uuid,integer,date)', 'mkt_sold_cancel(uuid,integer,date,uuid[])', 'mkt_sold_restore(uuid)', 'mkt_sold_task(uuid,uuid)',
+  'mkt_sold_save(uuid,integer,jsonb)', 'mkt_sold_cut(uuid,integer,date)', ...NEW, 'mkt_sold_restore(uuid)', 'mkt_sold_task(uuid,uuid)',
   'mkt_pack_save(uuid,integer,jsonb,boolean,uuid)', 'mkt_pack_copy(uuid,uuid)', 'mkt_pack_undo(uuid,integer)']
 const HELPERS = ['mkt_sold_due(date,date,uuid)', 'mkt_sold_hold(uuid,integer)', 'mkt_sold_flows()', 'mkt_pack_groups(jsonb,boolean)', 'mkt_pack_free(text,uuid)', 'mkt_task_pack(jsonb)']
 for (const fn of OPEN) check([await may('anon', fn), await may('authenticated', fn)], [false, true], `${fn}: signed in only`)
@@ -113,7 +114,7 @@ for (const t of ['mkt_sold', 'mkt_sold_prices']) {
 const NIL = id(999)
 await as(U.mei, MAKER)
 for (const [sql, params] of [['mkt_bill_book()', []], ['mkt_sold_add($1, $2, $3, $4)', [id(800), CAR, NIL, MONTH]], [`mkt_sold_save($1, 1, '{"note":"x"}')`, [NIL]],
-  ['mkt_sold_cut($1, 1, $2)', [NIL, MONTH]], ['mkt_sold_cancel($1, 1, $2, ARRAY[$1::uuid])', [NIL, MONTH]], ['mkt_sold_restore($1)', [NIL]], ['mkt_sold_task($1, $1)', [NIL]], ['mkt_bill_confirm($1, $2)', [MONTH, [NIL]]],
+  ['mkt_sold_cut($1, 1, $2)', [NIL, MONTH]], ['mkt_sold_cancel($1, 1, $2, ARRAY[$1::uuid])', [NIL, MONTH]], ['mkt_sold_again($1, $1, 1, $2)', [NIL, MONTH]], ['mkt_sold_restore($1)', [NIL]], ['mkt_sold_task($1, $1)', [NIL]], ['mkt_bill_confirm($1, $2)', [MONTH, [NIL]]],
   ['mkt_bills_withdraw($1)', [[NIL]]], [`mkt_pack_save(NULL, NULL, '{}')`, []], ['mkt_pack_copy($1, $1)', [NIL]], ['mkt_pack_undo($1, 1)', [NIL]]]) {
   await refuses(`SELECT public.${sql}`, params, /manager/, `${sql.split('(')[0]}: the manager's`)
 }
@@ -627,7 +628,7 @@ const what = ({ did, last, was, back }) => [did, last, was, back]
 const C1 = await add(HC, ADS)
 await submit([C1])
 const gone1 = await bill(C1)
-check([what(await cancel(C1, MONTH, [gone1])), await line(C1)], [['removed', undefined, undefined, 1], undefined], 'submitted in its first month: its bill taken back and the line gone, with one press')
+check([what(await cancel(C1, MONTH, [gone1])), await line(C1)], [['removed', undefined, undefined, [gone1]], undefined], 'submitted in its first month: its bill taken back and the line gone, with one press')
 check(await peek1(`SELECT jsonb_build_array(status, withdrawn_by, withdrawn_at IS NOT NULL) FROM public.mkt_bills WHERE id = $1`, [gone1]), ['withdrawn', U.josiah, true], '…the bill keeps who took it back, and when')
 await one(`SELECT public.mkt_sold_restore($1)`, [C1])
 check([(await cell(C1)).is, (await submit([C1])).confirmed, (await cell(C1)).amount], ['open', 1, 2100], 'Undo: put back, to submit again')
@@ -647,7 +648,7 @@ for (const [month, bills, why] of [[LAST, [older, last_, now_], 'one of a month 
   await refuses(...cancelling(C2, revOf, month, bills), /Pick what to take back/, `${why}: refused`)
 }
 check(await untouched(), whole, '…nothing of it is done')
-check([what(await cancel(C2, LAST, [last_, now_])), Object.fromEntries((await line(C2)).months.map(c => [c.month, c.is]))], [['stopped', at(-2), null, 2], { [at(-2)]: 'sub' }], 'both named: taken back, and the month before is its last')
+check([what(await cancel(C2, LAST, [now_, last_])), Object.fromEntries((await line(C2)).months.map(c => [c.month, c.is]))], [['stopped', at(-2), null, [last_, now_]], { [at(-2)]: 'sub' }], 'both named: taken back, and the month before is its last')
 await save(C2, { last: null })
 for (const month of [LAST, MONTH]) await submit([C2], month)
 check(await untouched(), whole, 'Undo: it goes on, and what was taken back is submitted again')
@@ -655,7 +656,21 @@ check(await untouched(), whole, 'Undo: it goes on, and what was taken back is su
 // Somebody took one back while it stood open here; somebody else's draft has another.
 const stale = await billOf(C2, MONTH)
 await one(`SELECT public.mkt_bills_withdraw($1)`, [[stale]])
-check(what(await cancel(C2, MONTH, [stale])), ['stopped', LAST, null, 0], 'taken back by somebody meanwhile: that is what was wanted')
+const earlier = await billOf(C2, LAST)
+check(what(await cancel(C2, LAST, [earlier, stale])), ['stopped', at(-2), null, [earlier]], 'one of them taken back by somebody meanwhile: that is what was wanted — and it says which went back with it, for Undo to submit that one again and no other')
+await save(C2, { last: null })
+for (const month of [LAST, MONTH]) await submit([C2], month)
+// A month Finance has closed since the page was read: taken back, its bill could never be submitted again.
+await asSystem()
+await q(`INSERT INTO public.period_locks (period_month) VALUES ($1)`, [LAST])
+await as(U.josiah, MANAGER)
+const shutOff = [(await line(C2)).rev, LAST, [await billOf(C2, LAST), await bill(C2)]]
+await refuses(...cancelling(C2, ...shutOff), new RegExp(`Finance has closed ${nameOf(LAST)}: its bill stays`), 'a bill of a month Finance has closed is not taken back')
+check([await codeOf(...cancelling(C2, ...shutOff)), await untouched()], ['PT409', whole], '…a conflict: nothing of it is done, and the page learns which month is closed')
+check(what(await cancel(C2, MONTH, [await bill(C2)]))[1], LAST, '…cancelled from the month after, its bill of that one stays')
+await asSystem()
+await q(`DELETE FROM public.period_locks`)
+await as(U.josiah, MANAGER)
 await save(C2, { last: null })
 await submit([C2])
 const C3 = await add(HC, FAIR)
@@ -668,23 +683,72 @@ await as(U.josiah, MANAGER)
 const held = [(await line(C2)).rev, LAST, [await billOf(C2, LAST), await bill(C2)]]
 await refuses(...cancelling(C2, ...held), /Finance has it on HV-INV-\d{6}-\d{4} \(Draft\)/, 'on a draft of Finance’s by now: refused')
 check(await untouched(), whole, '…and the month before it, on none, is not taken back either')
-check(what(await cancel(C2, NEXT, [])), ['stopped', MONTH, null, 0], 'cancelled from the month after: what Finance has stays')
-check([what(await cancel(C3, NEXT, [])), await cells(C3)], [['stopped', MONTH, null, 0], { [MONTH]: ['sub', 333.33, 1] }], 'a price over three: the parts to come go, the one Finance has stays')
+check(what(await cancel(C2, NEXT, [])), ['stopped', MONTH, null, []], 'cancelled from the month after: what Finance has stays')
+check([what(await cancel(C3, NEXT, [])), await cells(C3)], [['stopped', MONTH, null, []], { [MONTH]: ['sub', 333.33, 1] }], 'a price over three: the parts to come go, the one Finance has stays')
 await as(U.lee, FINANCE)
 check((await one(`SELECT public.mkt_bill_import($1)`, [MONTH])).lines, 0, 'and Finance’s import has nothing of it left to take')
 await q(`DELETE FROM public.invoices WHERE invoice_no = ANY ($1)`, [draft])
 await as(U.josiah, MANAGER)
 await one(`SELECT public.mkt_bills_withdraw($1)`, [[await bill(C2), await bill(C3), await bill(C1), await billOf(C2, LAST)]])
 
-// Sold again, as the page sends it (bill-book.ts › againPatch): as it was sold, a month after its last.
-const again = await add(HC, FAIR, NEXT)
-await save(again, { note: 'x', kind: 'recurring', price: { month: NEXT, amount: 750 } })
-check([(await line(again)).kind, await amounts(again, NEXT, at(2))], ['recurring', [750, 750]], 'how often and what for in one breath with its price')
-await cut(again, NEXT)
-const parts = await add(HC, NONE)
-await save(parts, { over: 3, price: { month: MONTH, amount: 4800 } })
-check(await cells(parts), { [MONTH]: ['open', 1600, 1], [NEXT]: ['soon', 1600, 2], [at(2)]: ['soon', 1600, 3] }, '…over as many months as it was')
-await cut(parts, MONTH)
+// ── Sold again: whole, as it was sold, and once ─────────────────────────────────────────────────────────────────────
+const again = async (of, month, by = id(++n), rev) => { await one(`SELECT public.mkt_sold_again($1, $2, $3, $4)`, [by, of, rev ?? (await line(of)).rev, month]); return by }
+const agains = (by, of, rev, month) => [`SELECT public.mkt_sold_again($1, $2, $3, $4)`, [by, of, rev, month]]
+const VISIT = await packSave(null, null, { name: 'Shop visit monthly', kind: 'recurring', price: 1900, groups: lines([poster, 1]) }, true)
+const E1 = await add(HC, VISIT.id)
+await save(E1, { note: 'Dealers' })
+await since(E1, at(-3))
+await save(E1, { price: { month: LAST, amount: 2400 } })
+await save(E1, { last: LAST })
+// The product costs more by now, and is sold once: what is said on the line is what is sold.
+await packSave(VISIT.id, VISIT.rev, { price: 2600, kind: 'one', name: 'Shop visits by us' }, true)
+const readAs = (await line(E1)).rev
+const mine = await again(E1, MONTH)
+const was = l => [l.name, l.note, l.kind, l.over, l.first, l.last, l.prices.map(p => [p.month, p.amount]), l.months.slice(0, 2).map(c => c.amount)]
+check(was(await line(mine)), ['Shop visits by us', 'Dealers', 'recurring', 1, MONTH, null, [[MONTH, 2400]], [2400, 2400]], 'its words, how often, the price it had last — not what the list says by now; the product is today’s')
+// Its answer lost on the way, it is asked again: there once. Somebody else at the same moment, or later: they learn it, and nothing more is billed.
+const hc = async () => (await book()).lines.filter(l => l.co === HC && l.product === VISIT.id && (!l.last || l.last >= MONTH)).length
+check([await one(...agains(mine, E1, readAs, MONTH)), await hc()], [{ id: mine, rev: 2 }, 1], 'asked twice under one id: once')
+await as(U.ali, MANAGER)
+await refuses(...agains(id(++n), E1, readAs, MONTH), new RegExp(`Shop visit monthly was sold again already, from ${nameOf(MONTH)}`), 'pressed by somebody else too: refused')
+check([await codeOf(...agains(id(++n), E1, (await line(E1)).rev, MONTH)), await hc()], ['PT409', 1], '…a conflict, on whichever count they read it: one line, one bill')
+await as(U.josiah, MANAGER)
+await save(mine, { note: 'Dealers north' })
+await refuses(...agains(id(++n), E1, readAs, MONTH), /changed Shop visit monthly since you opened it/, '…its words changed since: whoever read the old one before it was sold again is told so')
+await refuses(...agains(E1, H, 1, MONTH), /somebody else/, 'under the id of another line: never')
+await cut(mine, MONTH)
+const back2 = await again(E1, NEXT)
+check([(await line(back2)).first, (await line(E1)).last], [NEXT, LAST], 'that one taken off, the line may be sold again — from a month to come too')
+await cut(back2, NEXT)
+for (const [month, why, pattern] of [[LAST, 'in a month it is billed in', new RegExp(`Shop visit monthly is billed until ${nameOf(LAST)}`)], [null, 'from no month', /Pick the month/], [at(13), 'over a year ahead', /year ahead/]]) {
+  await refuses(...agains(id(++n), E1, (await line(E1)).rev, month), pattern, `never ${why}`)
+}
+await refuses(...agains(id(++n), E1, 1, MONTH), /changed Shop visit monthly since you opened it/, 'nor on a count it had before somebody changed it')
+await refuses(...agains(id(++n), NIL, 1, MONTH), /not on the bill any more/, 'nor one that is not there')
+const goes = await add(HC, ADS)
+await refuses(...agains(id(++n), goes, 1, MONTH), /Ads by the month goes on already/, 'nor one that goes on by itself')
+await as(U.mei, STAFF)
+await refuses(...agains(id(++n), E1, 1, MONTH), /manager/, '…and by nobody but a manager')
+await as(U.josiah, MANAGER)
+// Beside one that is the same and ran all along it is still one to sell again: that one did not begin after it.
+const twinA = await add(HC, NONE), twinB = await add(HC, NONE)
+for (const t of [twinA, twinB]) { await save(t, { kind: 'recurring' }); await since(t, at(-2)); await save(t, { price: { month: at(-2), amount: 300 } }) }
+await cut(twinA, MONTH)
+const third = await again(twinA, MONTH)
+check((await line(third)).months[0].amount, 300, 'cancelled beside an identical one that goes on: sold again as any other')
+for (const [lid, month] of [[third, MONTH], [twinB, MONTH], [goes, MONTH]]) await cut(lid, month)
+// Once, over some months: from the month after its last part, over as many, its words with it.
+const Y1 = await add(HC, NONE)
+await save(Y1, { note: 'Puchong', over: 3, price: { month: MONTH, amount: 4800 } })
+await refuses(...agains(id(++n), Y1, (await line(Y1)).rev, NEXT), new RegExp(`Unpriced is billed until ${nameOf(at(2))}`), 'a price over three months is not billed twice in one')
+const Y2 = await again(Y1, at(3))
+check([(await line(Y2)).note, await cells(Y2)], ['Puchong', { [at(3)]: ['soon', 1600, 1], [at(4)]: ['soon', 1600, 2], [at(5)]: ['soon', 1600, 3] }], '…after the third: over three again')
+await refuses(...agains(id(++n), Y1, (await line(Y1)).rev, at(3)), new RegExp(`Unpriced was sold again already, from ${nameOf(at(3))}`), '…once')
+await cut(Y2, at(3))
+await cut(Y1, MONTH)
+// One nobody gave a price has none again.
+const P0 = await add(HC, NONE)
+check((await line(await again(P0, NEXT))).prices, [{ month: NEXT, amount: null, given: TODAY }], 'without a price as it was')
 
 // ── What this press submitted, and what somebody else had ───────────────────────────────────────────────────────────
 const billsOf = lid => peek(`SELECT id, amount::float8 AS amount, confirmed_by AS by FROM public.mkt_bills WHERE sold_id = $1 AND status = 'confirmed'`, [lid])
@@ -783,6 +847,8 @@ check([(await submit([Q], LAST)).confirmed, (await book()).closed], [1, []], 'op
   const moves = {}, wrong = []
   for (let s = 0; s < 60 && !wrong.length; s++) {
     const lid = await add(HC, dice([ADS, FAIR, NONE]))
+    // Words of its own: the lines of the throws before are something else.
+    await save(lid, { note: `Throw ${s}` })
     if (dice([true, false])) await since(lid, at(dice([-1, -2, -3])))
     const trail = []
     for (let k = 0; k < 12 && !wrong.length; k++) {
@@ -792,7 +858,7 @@ check([(await submit([Q], LAST)).confirmed, (await book()).closed], [1, []], 'op
       const { month } = dice(l.months.slice(0, 7)), cell = l.months.find(c => c.month === month), open = page.openOn(l, month, b), typed = page.priceOpen(l, month, b)
       const term = open ? page.termOf(l, month) : null
       // Builder › Product › Sold: on whichever month, stopped after it, cancelled from it with what was submitted of it, sold once more.
-      const [end, away, from] = [page.stopOn(l, month), page.cancelOn(l, month, b), page.againOn(l, b, [l])]
+      const [end, away, from] = [page.stopOn(l, month), page.cancelOn(l, month, b), page.againOn(l, b, b.lines)]
       const good = b.goods.find(g => g.id === l.product)
       const can = [
         ...(!cell.bill && typed ? [['price', { price: { month, amount: dice([null, 100, 250.5, 1000, 4500]) } }]] : []),
@@ -813,18 +879,16 @@ check([(await submit([Q], LAST)).confirmed, (await book()).closed], [1, []], 'op
       trail.push([what, month, p])
       if (what === 'again') {
         // A line of its own: as the page draws it before the database has answered, and never twice in a month.
-        const more = page.againPatch(l, good, from), drawn = page.lineFrom(good, l.co, from, '', b)
-        const made = await add(HC, l.product, day(from))
         try {
-          if (more) await save(made, { ...more, ...(more.price ? { price: { month: day(from), amount: more.price.amount } } : {}) })
-          const [now, should] = [(await read(made))[1], more ? page.patched(drawn, more, b) : drawn]
-          if (JSON.stringify(shape(now)) !== JSON.stringify(shape(should))) wrong.push({ trail, is: shape(now), should: shape(should) })
-          if (l.kind === 'recurring' && now.months.some(c => l.months.some(x => x.month === c.month))) wrong.push({ trail, twice: now.months.map(c => c.month) })
+          const made = await again(lid, day(from))
+          const [now, should] = [(await read(made))[1], page.againFrom(l, good, from, '', b)]
+          if (JSON.stringify([now.note, shape(now)]) !== JSON.stringify([should.note, shape(should)])) wrong.push({ trail, is: shape(now), should: shape(should) })
+          if (now.months.some(c => l.months.some(x => x.month === c.month))) wrong.push({ trail, twice: now.months.map(c => c.month) })
           moves.again = (moves.again ?? 0) + 1
+          await cut(made, day(from))
         } catch (e) {
           wrong.push({ trail, refused: e.message })
         }
-        await cut(made, day(from))
         continue
       }
       const expected = what === 'cancel' ? page.cutFrom(away.back.reduce((x, c) => page.takenBack(x, c.month, b), l), away.from, b) : p ? page.patched(l, p, b) : what === 'cut' ? page.cutFrom(l, month, b) : what === 'submit' ? page.submittedOn(l, month, b.today) : page.takenBack(l, month, b)

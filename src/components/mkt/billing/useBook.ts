@@ -1,10 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { addMktSold, cutMktSold, readMktBills, restoreMktSold, saveMktSold, submitMktBills, takeBackMktBills, type BillAnswer } from '@/lib/marketing/bill-actions'
+import { addMktSold, cutMktSold, readMktBills, restoreMktSold, saveMktSold, sellMktAgain, submitMktBills, takeBackMktBills, type BillAnswer } from '@/lib/marketing/bill-actions'
 import {
-  againFor, againPatch, cancelOn, cancelSays, clashes, cutFrom, lineFrom, monthNear, patched, rm, sending, takenBack, type Book, type BookGood, type BookLine, type LinePatch,
-  type OnMonth,
+  againAs, againFrom, cancelOn, cancelSays, clashes, cutFrom, lineFrom, monthNear, patched, priceAt, rm, sending, takenBack, type Book, type BookCell, type BookGood, type BookLine,
+  type LinePatch, type OnMonth,
 } from '@/lib/marketing/bill-book'
 
 // Billing's book as this window has it, on Billing's page and on Builder › Product's, whose Sold is the same lines: what the database last answered, and over it what was done here and is not answered yet —
@@ -28,8 +28,8 @@ const UNHEARD = 'No answer came back'
 
 type Answered = Extract<BillAnswer, { ok: true }>
 /** What became of it. */
-type How = Pick<Answered, 'bills' | 'was' | 'did'>
-const DONE: How = { bills: [], was: null, did: null }
+type How = Pick<Answered, 'bills' | 'was' | 'did' | 'back'>
+const DONE: How = { bills: [], was: null, did: null, back: [] }
 
 interface Op {
   key: number
@@ -98,7 +98,7 @@ export interface BillBook {
   /** What was typed is kept now. */
   settle: () => void
   add: (good: BookGood, co: string, month: string) => string
-  /** The same product on the same company's bill once more, as it was sold: its price, how often (`againPatch`). */
+  /** The same product on the same company's bill once more, whole, as it was sold (`againFrom`). */
   resell: (line: BookLine, good: BookGood, month: string) => void
   /** That month is its last. */
   stop: (line: BookLine, last: string) => void
@@ -246,11 +246,11 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
     if (typed) timer.current = window.setTimeout(settle, WAIT)
   }, [changeOp, push, set, settle])
 
-  const add = useCallback((good: BookGood, co: string, month: string, then?: () => void) => {
+  const add = useCallback((good: BookGood, co: string, month: string) => {
     // Its id is this page's: asked twice, it is there once.
     const id = crypto.randomUUID()
     push({
-      ready: true, adds: true, on: id, not: `${good.name} was not added`, then,
+      ready: true, adds: true, on: id, not: `${good.name} was not added`,
       see: (lines, book) => (lines.some(l => l.id === id) ? lines : [...lines, lineFrom(good, co, month, id, book)]), send: () => addMktSold(id, co, good.id, month),
     })
     return id
@@ -305,43 +305,55 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
     const { from, gone, back: bills } = plan
     const opened = (l: BookLine, book: Book) => bills.reduce((x, c) => takenBack(x, c.month, book), l)
     const cuts = { rev: line.rev }
+    /** The bills that stood on it as it was pressed: one submitted since is not taken back unseen — the database says so. */
+    let named: { id: string; cell: BookCell }[] = []
     push({
       ready: true, on: line.id, cuts, not: `${called(line)} was not ${gone ? word : 'cancelled'}`,
       see: (lines, book) => swap(lines, line.id, l => cutFrom(opened(l, book), from, book)),
-      // The bills that stood on it as it was pressed: one submitted since is not taken back unseen — the database says so.
       send: async book => {
         const l = lineIn(book, line.id)
         if (!l) return 'none'
         cuts.rev = l.rev
-        return cutMktSold(line.id, l.rev, from, bills.flatMap(c => c.bill?.id || billAt(book, line.id, c.month) || []))
+        named = bills.flatMap(cell => { const id = cell.bill?.id || billAt(book, line.id, cell.month); return id ? [{ id, cell }] : [] })
+        return cutMktSold(line.id, l.rev, from, named.map(x => x.id))
       },
       seen: book => {
         const l = lineIn(book, line.id)
         return !l ? { ...DONE, did: 'removed' } : l.last && l.last < from ? { ...DONE, did: 'stopped', was: line.last } : null
       },
-      // Whether something of it is left, the database says: the page may not know of a month somebody submitted.
-      then: how => say(`${called(line)} ${cancelSays({ ...plan, gone: how.did === 'removed' }, live.current.book.now, word)}`, () => {
-        if (how.did === 'removed') push({
-          ready: true, on: line.id, not: `${called(line)} was not put back`, see: (lines, book) => (lines.some(l => l.id === line.id) ? lines : [...lines, opened(line, book)]),
-          send: () => restoreMktSold(line.id), seen: book => (lineIn(book, line.id) ? DONE : null),
+      // Whether something of it is left, and which bills went back with it, the database says: the page may not know what somebody did before. Where the
+      // answer was lost nobody can say whose they were: they are not submitted again.
+      then: how => {
+        const went = named.filter(x => how.back.includes(x.id)).map(x => x.cell)
+        say(`${called(line)} ${cancelSays({ ...plan, back: went, gone: how.did === 'removed' }, live.current.book.now, word)}`, () => {
+          if (how.did === 'removed') push({
+            ready: true, on: line.id, not: `${called(line)} was not put back`, see: (lines, book) => (lines.some(l => l.id === line.id) ? lines : [...lines, opened(line, book)]),
+            send: () => restoreMktSold(line.id), seen: book => (lineIn(book, line.id) ? DONE : null),
+          })
+          else change(line.id, { last: how.was })
+          // …and what went back is submitted again, at the amount it had.
+          for (const c of went) submit([{ line, cell: { ...c, is: 'open', bill: null } }], c.month, () => `${called(line)} submitted`)
         })
-        else change(line.id, { last: how.was })
-        // …and what was taken back is submitted again, at the amount it had.
-        for (const c of bills) submit([{ line, cell: { ...c, is: 'open', bill: null } }], c.month, () => `${called(line)} submitted`)
-      }),
+      },
     })
   }, [called, change, push, say, submit])
 
   const resell = useCallback((line: BookLine, good: BookGood, month: string) => {
-    const [every, much] = [line.kind === 'recurring', againFor(line, good)]
-    const id = add(good, line.co, month, () => {
-      const now = lineIn(live.current.book, id)
-      const says = `sold again ${every ? 'from' : 'in'} ${monthNear(month, live.current.book.now)}${much === null ? '' : `, ${rm(much)}${every ? ' a month' : ''}`}`
-      if (now) say(`${called(now)} ${says}`, () => cut(now, month, 'cancelled'))
+    // Its id is this page's: asked twice, it is there once.
+    const id = crypto.randomUUID()
+    push({
+      ready: true, adds: true, on: id, not: `${good.name} was not sold again`,
+      see: (lines, book) => (lines.some(l => l.id === id) ? lines : [...lines, againFrom(line, good, month, id, book)]),
+      // On the count it has by now, where it is still what was pressed; else on the one it had: somebody changed it, and the database says who.
+      send: async book => { const now = lineIn(book, line.id); return sellMktAgain(id, line.id, now && againAs(now) === againAs(line) ? now.rev : line.rev, month) },
+      then: () => {
+        const now = lineIn(live.current.book, id)
+        if (!now) return
+        const [every, much] = [now.kind === 'recurring', priceAt(now, month)]
+        say(`${called(now)} sold again ${every ? 'from' : 'in'} ${monthNear(month, live.current.book.now)}${much === null ? '' : `, ${rm(much)}${every ? ' a month' : ''}`}`, () => cut(now, month, 'cancelled'))
+      },
     })
-    const more = againPatch(line, good, month)
-    if (more) change(id, more)
-  }, [add, called, change, cut, say])
+  }, [called, cut, push, say])
 
   const reread = useCallback(async () => {
     const now = await readBook()

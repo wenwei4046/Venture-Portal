@@ -15,7 +15,7 @@ import { heard } from './heard'
  * the database — nor of how it stands, once it is written — is thrown as none: the page asks again, or reads what became of it (heard.ts).
  */
 export type BillAnswer =
-  | { ok: true; read: number; lines: BookLine[]; gone: string[]; bills: { id: string; line: string }[]; was: string | null; did: 'removed' | 'stopped' | null }
+  | { ok: true; read: number; lines: BookLine[]; gone: string[]; bills: { id: string; line: string }[]; was: string | null; did: 'removed' | 'stopped' | null; back: string[] }
   | { ok: false; reason: string; book?: Book }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -50,7 +50,7 @@ async function answer(db: SupabaseClient, ids: readonly string[], more: Partial<
   const now = (await book(db)) ?? (await book(db))
   if (!now) throw new Error('No answer: it is saved, and how it stands could not be read')
   const lines = now.lines.filter(l => ids.includes(l.id))
-  return { ok: true, read: now.read, lines, gone: ids.filter(id => !lines.some(l => l.id === id)), bills: [], was: null, did: null, ...more }
+  return { ok: true, read: now.read, lines, gone: ids.filter(id => !lines.some(l => l.id === id)), bills: [], was: null, did: null, back: [], ...more }
 }
 
 /** The page read again (its Venture button). */
@@ -69,6 +69,18 @@ export async function addMktSold(id: string, sub: string, product: string, month
   if (error) return refused(db, error)
   drawAgain()
   return answer(db, [id])
+}
+
+/** One that ended, on the same company's bill once more: whole, as it was sold, in one request. `rev`: the count of the line it is sold again from — what
+ * somebody changed of that one, or sold again themselves, is not what was pressed. `id` is the page's own: sent twice, it is there once. */
+export async function sellMktAgain(id: string, of: string, rev: number, month: string): Promise<BillAnswer> {
+  await requireActionOn(['/marketing/billing', '/marketing/products'], 'marketing', 'manage')
+  if (!isId(id) || !isId(of) || !Number.isInteger(rev) || !isMonth(month)) return { ok: false, reason: UNSAVED }
+  const db = await client()
+  const { error } = await db.rpc('mkt_sold_again', { p_id: id, p_of: of, p_rev: rev, p_month: `${month}-01` })
+  if (error) return refused(db, error)
+  drawAgain()
+  return answer(db, [id, of])
 }
 
 /** What changed of a line. `quiet`: words or a price still being typed — the page is not drawn again for them. */
@@ -90,7 +102,7 @@ export async function saveMktSold(id: string, rev: number, patch: LinePatch, qui
 }
 
 /** Off the bill from this month on: removed, or stopped — then `was` is what its last month was. `bills`: what was submitted of those months, taken
- * back with it — all of it, or nothing is done. */
+ * back with it — all of it, or nothing is done; `back`: those that went back with it, not before it. */
 export async function cutMktSold(id: string, rev: number, month: string, bills: readonly string[] = []): Promise<BillAnswer> {
   await requireActionOn(['/marketing/billing', '/marketing/products'], 'marketing', 'manage')
   if (!isId(id) || !Number.isInteger(rev) || !isMonth(month)) return { ok: false, reason: GONE }
@@ -100,8 +112,8 @@ export async function cutMktSold(id: string, rev: number, month: string, bills: 
   const { data, error } = await (bills.length ? db.rpc('mkt_sold_cancel', { ...of, p_bills: bills }) : db.rpc('mkt_sold_cut', of))
   if (error) return refused(db, error)
   drawAgain()
-  const { did, was } = (data ?? {}) as { did?: unknown; was?: unknown }
-  return answer(db, [id], { did: did === 'stopped' ? 'stopped' : 'removed', was: typeof was === 'string' ? was.slice(0, 7) : null })
+  const { did, was, back } = (data ?? {}) as { did?: unknown; was?: unknown; back?: unknown }
+  return answer(db, [id], { did: did === 'stopped' ? 'stopped' : 'removed', was: typeof was === 'string' ? was.slice(0, 7) : null, back: Array.isArray(back) ? back.filter(isId) : [] })
 }
 
 /** One removed put back, within the hour. */
