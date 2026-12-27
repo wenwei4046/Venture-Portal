@@ -9,11 +9,14 @@ import { Select } from '@/components/hrv/select'
 import { flash } from '@/components/hrv/toast'
 import { typeLabel, type AccountType } from '@/lib/coa'
 import { plural } from '@/lib/fin-app/page-model'
+import { yesTo } from '@/lib/payment-requests/instead'
 import { bulkGroups, type PaymentRequest } from '@/lib/payment-requests/model'
 import { createPaymentForRequests, submitPaymentsTogether } from '../../actions'
 import { openCreatePayment } from '../../create-actions'
 import type { CreatePaymentOptions } from '../../_lib/create-payment-options'
 import c from '../../_components/create.module.css'
+import { EditedRequests } from '../../_components/EditedRequests'
+import { PaysInstead } from '../../_components/PaysInstead'
 import {
   BULK_METHODS,
   NO_EDITS,
@@ -21,8 +24,10 @@ import {
   bulkVouchers,
   carriedNote,
   lineKeys,
+  paysOtherwise,
   runWords,
   voucherForm,
+  voucherPays,
   voucherProblem,
   voucherTotal,
   withEdits,
@@ -59,6 +64,7 @@ export default function CreatePaymentsDialog({
   initial = null,
   onClose,
   onDone,
+  onStale,
 }: {
   open: boolean
   start: CreatePaymentsStart
@@ -70,6 +76,8 @@ export default function CreatePaymentsDialog({
   onClose: () => void
   /** Something was made — the page lists it now. */
   onDone: () => void
+  /** One was refused for it is not what it was, or no answer came: the page wants reading again. */
+  onStale?: () => void
 }) {
   const [opts, setOpts] = useState<CreatePaymentOptions | null>(initial)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -121,6 +129,7 @@ export default function CreatePaymentsDialog({
 
   const setLine = (key: string, patch: Partial<BulkLine>) => setEdits((e) => ({ ...e, lines: { ...e.lines, [key]: { ...e.lines[key], ...patch } } }))
   const setAnswer = (shareId: string, yes: boolean) => setEdits((e) => ({ ...e, answers: { ...e.answers, [shareId]: yes } }))
+  const setInstead = (key: string, to: string | null) => setEdits((e) => ({ ...e, instead: { ...e.instead, [key]: to } }))
   const setDescription = (key: string, text: string) => setEdits((e) => ({ ...e, descriptions: { ...e.descriptions, [key]: text } }))
 
   const close = () => {
@@ -139,6 +148,7 @@ export default function CreatePaymentsDialog({
     const shared = { bankId, date, method }
     const made: BulkMade[] = []
     const refused: BulkRefused[] = []
+    let stale = false
     for (const [i, v] of blocks.entries()) {
       setBusy({ submit, at: i + 1, of: blocks.length })
       try {
@@ -146,9 +156,14 @@ export default function CreatePaymentsDialog({
         if (res.ok) {
           const note = carriedNote(res.note, res.voucherNo)
           made.push({ key: v.key, payee: v.start.payee, id: res.id, voucherNo: res.voucherNo, ...(note ? { note } : {}) })
-        } else refused.push({ key: v.key, payee: v.start.payee, reason: res.reason })
+        } else {
+          refused.push({ key: v.key, payee: v.start.payee, reason: res.reason })
+          stale ||= !!res.stale
+        }
       } catch {
-        refused.push({ key: v.key, payee: v.start.payee, reason: 'It could not be saved. Try again.' })
+        // No answer is no refusal: it may be there. Pressed again, its requests go on no second one.
+        refused.push({ key: v.key, payee: v.start.payee, reason: 'No answer. It may have been made: look at the list before you press again.' })
+        stale = true
       }
     }
     let sent: string[] = []
@@ -175,6 +190,7 @@ export default function CreatePaymentsDialog({
     // Nothing made: the window stays as it was, the refusals said; else what was made is listed for reading.
     if (made.length === 0) {
       setError(words.lines.map((l) => l.text).join(' · '))
+      if (stale) onStale?.()
       return
     }
     setResult(words)
@@ -290,6 +306,8 @@ export default function CreatePaymentsDialog({
                   </Hint>
                 ) : null}
 
+                <EditedRequests edited={v.start.edited} />
+
                 <Field label="Description" htmlFor={`cps-desc-${i}`}>
                   <Input id={`cps-desc-${i}`} value={v.description} onChange={(e) => setDescription(v.key, e.target.value)} placeholder="What is this for?" />
                 </Field>
@@ -326,6 +344,10 @@ export default function CreatePaymentsDialog({
                     </div>
                   ))}
                 </div>
+
+                {paysOtherwise(v) ? (
+                  <PaysInstead asked={v.start} pays={voucherPays(v)} yes={v.instead === yesTo(voucherPays(v))} onYes={(yes) => setInstead(v.key, yes ? yesTo(voucherPays(v)) : null)} disabled={busy !== null} />
+                ) : null}
 
                 {v.start.splits.length > 0 ? (
                   <>
