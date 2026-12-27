@@ -24,7 +24,7 @@ import { partDoc, taskDoc, type DocLine, type DocStage } from '@/lib/marketing/t
 import { PART_TOP } from '@/lib/marketing/talk'
 import { picLinks } from '@/lib/marketing/task-links'
 import { fieldKey, missingWork, type FormField } from '@/lib/marketing/tasks'
-import { loadWords, taskHref, type MktMate } from '@/lib/marketing/work-list'
+import { loginNote, mateNote, taskHref, type MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import AdsReport from '../ads/AdsReport'
 import ProjectSheet from '../audit/ProjectSheet'
@@ -251,7 +251,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   /** Whoever gave a sub-task: it is never passed to them. */
   const giver = sub ? page.stages.find(s => s.idx === sub.stage)?.owner : null
   const people = (fits: (m: MktMate) => boolean = () => true): DropItem[] =>
-    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: !!doc.part && (!m.login || m.id === giver) }))
+    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: mateNote(m), off: !!doc.part && (!m.login || m.id === giver) }))
   const nameOf = (id: string) => mates.find(m => m.id === id)?.name ?? 'Somebody'
   const pickWho = (g: DocStage) => (e: SyntheticEvent<HTMLElement>) => choose(e, {
     label: 'Assignee', now: g.staff ?? '', items: people(), pick: v => {
@@ -327,7 +327,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   const told = (now: readonly string[]): DropList => ({
     label: 'Notify when done', end: true, has: v => now.includes(v),
     items: mates.map(m => ({
-      v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, off: !now.includes(m.id) && now.length >= 20,
+      v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loginNote(m), off: !now.includes(m.id) && now.length >= 20,
       do: again => {
         const to = now.includes(m.id) ? now.filter(x => x !== m.id) : [...now, m.id]
         again(told(to))

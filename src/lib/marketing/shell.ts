@@ -6,8 +6,10 @@
 
 import type { IconName } from '@/components/mkt/frame/icons'
 import { formatIntlDate } from '@/lib/utils'
-import { spoken } from './buddy/data'
+import { calledName } from './called'
 import type { MktCountKey } from './nav'
+
+export { calledName }
 
 export type MktTeam = 'manager' | 'content' | 'social' | 'design' | 'ads' | 'brand'
 
@@ -175,9 +177,6 @@ export function noticeAge(at: string, now: Date): string {
   if (d < 7) return `${d}d ago`
   return formatIntlDate(new Date(t), { day: 'numeric', month: 'short', timeZone: 'Asia/Kuala_Lumpur' })
 }
-
-/** A name written in capitals, as People keeps it, the way it is said: "KHO WEI JIE" is Kho Wei Jie. */
-export const calledName = (name: string) => name.split(/\s+/).map(spoken).join(' ')
 
 export type NoticeTone = 'late' | 'wait' | 'redo' | 'done' | 'plain'
 

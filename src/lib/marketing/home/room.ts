@@ -1,5 +1,5 @@
 import { cleanSet, type BuddyKind } from '../buddy/rules'
-import { spoken } from '../buddy/data'
+import { calledName } from '../called'
 import { ARTS, CUPS, FLOORS, GIVEN, PARK_HAS, PIECE_KINDS, WALLS, isPiece, pieceOf, type CupKind, type FloorKey, type Piece, type WallKey } from './catalogue'
 
 // Whose home it is and what stands in it (Marketing View v2, note 03): everybody's homes as `mkt_homes()` hands them over (mig
@@ -112,13 +112,13 @@ export function homesOf(raw: unknown): Homes {
   const o = isObject(raw) ? raw : {}
   const me = isObject(o.me) ? o.me : {}
   return {
-    me: { staff: typeof me.staff === 'string' ? me.staff : null, first: spoken(typeof me.first === 'string' ? me.first : ''), room: roomOf(me.room), cups: cupsOf(me.cups), likes: count(me.likes) },
+    me: { staff: typeof me.staff === 'string' ? me.staff : null, first: calledName(typeof me.first === 'string' ? me.first : ''), room: roomOf(me.room), cups: cupsOf(me.cups), likes: count(me.likes) },
     models: modelsOf(o.models),
     people: (Array.isArray(o.people) ? o.people : []).flatMap((p): HomeOf[] => {
       if (!isObject(p) || typeof p.staff !== 'string') return []
       const { on, who, names } = cleanSet(p.buddy)
       return [{
-        id: p.staff, first: spoken(typeof p.first === 'string' && p.first ? p.first : '—'), who, names, out: on, room: roomOf(p.room) ?? givenRoom(p.staff), models: modelsOf(p.models),
+        id: p.staff, first: calledName(typeof p.first === 'string' && p.first ? p.first : '—'), who, names, out: on, room: roomOf(p.room) ?? givenRoom(p.staff), models: modelsOf(p.models),
         cups: cupsOf(p.cups), likes: count(p.likes), liked: p.liked === true,
       }]
     }),

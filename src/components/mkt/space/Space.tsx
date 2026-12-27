@@ -15,7 +15,7 @@ import {
 } from '@/lib/marketing/space-lanes'
 import type { MktTaskPage } from '@/lib/marketing/task'
 import { reassignMktStage } from '@/lib/marketing/task-actions'
-import { goesWith, loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
+import { goesWith, mateNote, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { calledName } from '@/lib/marketing/shell'
 import { officeDay } from '@/lib/office-time'
 import { useBuddies } from '../buddy/store'
@@ -264,7 +264,7 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
         : what === 'accept' ? acceptMktStage(task, seenAt(t)) : what === 'start' ? startMktStage(task, seenAt(t)) : hand())
   }
   const people = (fits: (m: MktMate) => boolean = () => true, off: (m: MktMate) => boolean = () => false): DropItem[] =>
-    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: off(m) }))
+    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: mateNote(m), off: off(m) }))
   const ring = async (t: SpaceTask) => {
     const has = faces(holderOf(t), t).name
     const { task, part } = t.row
@@ -466,7 +466,7 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, mi
     <button type="button" className={`${f.choice} ${s.who}`} title="Whose space" aria-label={`Whose space: ${face.name}`} aria-haspopup="listbox"
       onClick={e => choose(e, {
         label: 'Whose space', now: who, pick: v => { if (v !== who) goTo(hrefOf(v, null), v) },
-        items: team.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: 'load' in m ? loadWords((m as MktMate).load) : undefined })),
+        items: team.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: 'load' in m ? mateNote(m as MktMate) : undefined })),
       })}>
       <Letter of={face} /><span>{face.name}</span><Icon name="pick" />
     </button>

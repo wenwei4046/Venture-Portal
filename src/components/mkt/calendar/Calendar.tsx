@@ -13,7 +13,7 @@ import type { CampRow } from '@/lib/marketing/campaigns'
 import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import { reduced } from '@/lib/marketing/motion'
 import { MKT_CAL_COOKIE, viewKept } from '@/lib/marketing-view'
-import { loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
+import { mateNote, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { openNewCampaign, type NewCampPreset } from '../campaign/open-new'
 import { FrameProvider, useFrame } from '../frame/Bar'
 import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
@@ -360,7 +360,7 @@ function Days({ rows: sent, work, camps, minutes, mates, companies, holidays, to
         label: 'Whose days', now: who ?? EVERYONE, pick: v => { hide(); setChosen(v) },
         items: [
           ...(can.all ? [{ v: EVERYONE, name: 'Everyone', icon: 'team' as const }] : []),
-          ...mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load) })),
+          ...mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: mateNote(m) })),
         ],
       })}
       onCo={e => choose(e, { label: 'Company', now: co, pick: v => { hide(); setCo(v) }, items: [{ v: '', name: 'All companies' }, ...companies.map(c => ({ v: c.code, name: c.name }))] })}

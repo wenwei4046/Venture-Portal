@@ -7,7 +7,7 @@ import { campTaskHref, type CampRow } from '@/lib/marketing/campaigns'
 import { removeMktMinutes, restoreMktMinutes } from '@/lib/marketing/minutes-actions'
 import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import { reassignMktStage } from '@/lib/marketing/task-actions'
-import { goesWith, loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
+import { goesWith, mateNote, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { campList, taskList } from '../campaign/lists'
 import { openNewCampaign } from '../campaign/open-new'
 import { useLinks } from '../campaign/useLinks'
@@ -153,7 +153,7 @@ export function useWorkMenu({ rows: sent, mates, camps, minutes = NO_MINUTES, to
         name: 'Pass to', icon: 'user',
         do: next => next({
           label: 'Pass to', now: (on ? on.who : r.staff) ?? '', pick: v => pass(r, v, on),
-          items: mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: !!r.part && (!m.login || m.id === r.giver) })),
+          items: mates.map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: mateNote(m), off: !!r.part && (!m.login || m.id === r.giver) })),
         }),
       })
     }

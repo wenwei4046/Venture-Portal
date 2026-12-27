@@ -102,6 +102,12 @@ export const stampWords = (at: string) => officeTime(at).format('D MMM, h:mm a')
 const dayAt = (at: string) => officeTime(at).format('YYYY-MM-DD')
 /** "3 tasks" · "1 task" · "Free". */
 export const loadWords = (n: number) => (n ? `${n} task${n === 1 ? '' : 's'}` : 'Free')
+const NO_LOGIN = 'No login'
+/** What a list to choose from says of somebody: what they have in hand, and that they have no login — nothing given to them reaches
+ * them by itself (the user, 27 Dec 2026: "没有 login 的人写 No login，现在只写 Free"). They can be chosen all the same. */
+export const mateNote = (m: Pick<MktMate, 'load' | 'login'>) => (m.login ? loadWords(m.load) : m.load ? `${loadWords(m.load)} · ${NO_LOGIN}` : NO_LOGIN)
+/** …where a list says nothing of what they have in hand. */
+export const loginNote = (m: Pick<MktMate, 'login'>) => (m.login ? undefined : NO_LOGIN)
 
 const IN_HAND: readonly Lane[] = ['new', 'todo', 'way', 'back']
 const inHand = (s: Stand) => IN_HAND.includes(s.lane)

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { shortDay } from '@/lib/marketing/board'
-import { loadWords, type MktMate } from '@/lib/marketing/work-list'
+import { mateNote, type MktMate } from '@/lib/marketing/work-list'
 import DayPick from '../frame/DayPick'
 import { OptionLook, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -64,7 +64,7 @@ function Window({ draft, field, icon, mates, owner, done, toDay }: Give & { done
             key={m.id} type="button" role="option" data-opt="" className={`${f.opt}${m.id === who ? ` ${t.giveOn}` : ''}`} aria-selected={m.id === who}
             disabled={!m.login || m.id === owner} onClick={() => { draft.who = m.id; setWho(m.id) }}
           >
-            <OptionLook name={m.name} face={{ letter: m.name.charAt(0), hue: m.hue }} note={loadWords(m.load)} tick />
+            <OptionLook name={m.name} face={{ letter: m.name.charAt(0), hue: m.hue }} note={mateNote(m)} tick />
           </button>
         ))}
       </div>
