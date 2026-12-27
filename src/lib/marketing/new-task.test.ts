@@ -3,7 +3,7 @@ import { sampleStaff } from '@/test/mkt-sample'
 import { sampleFlowId, sampleNewTask } from '@/test/mkt-sample-newtask'
 import { addAsk, addStage, asksOf, setDays, setName, setWho, setYes, whoOf } from './flow-doc'
 import {
-  asksPic, blankForm, draftOf, dueWords, formOfDraft, notFor, picOf, readAll, readTask, sameForm, sheetFromRow, taskInput, typedIn, waitsFor, waOk, withDoc, withLinks, type NewTaskSheet, type TaskForm,
+  asksPic, blankForm, draftOf, dueWords, formOfDraft, heldCo, notFor, picOf, readAll, readTask, sameForm, sheetFromRow, taskInput, typedIn, waitsFor, waOk, withDoc, withLinks, type NewTaskSheet, type TaskForm,
 } from './new-task'
 
 // 2026-12-27 — New Task as one window (Marketing View v2, note 08): what it reads, the days it makes, what Create waits for, the
@@ -44,8 +44,9 @@ describe('opened with', () => {
   })
   it('a campaign, minutes, a line of the billing are handed on, by their names; a campaign’s day is only a first word', () => {
     const at = sheet({ about: [{ kind: 'campaign', name: 'Raya sale', sub: HC }, { kind: 'minutes', name: 'Weekly catch-up', sub: CAR }] })
-    const f = withLinks(form(), { campaign: 'c1', minutes: 'm1', sold: 'l1', day: '2027-01-15' }, at)
-    expect([f.to, f.due, f.sub]).toEqual([{ campaign: { id: 'c1', name: 'Raya sale', day: '2027-01-15' }, minutes: { id: 'm1', name: 'Weekly catch-up' }, sold: { id: 'l1', name: '' } }, '', HC])
+    const f = { ...withLinks(form(), { campaign: 'c1', minutes: 'm1', day: '2027-01-15' }, at) }
+    f.to = { ...f.to, sold: { id: 'l1', name: '' } }
+    expect([f.to, f.due, f.sub]).toEqual([{ campaign: { id: 'c1', name: 'Raya sale', sub: HC, day: '2027-01-15' }, minutes: { id: 'm1', name: 'Weekly catch-up' }, sold: { id: 'l1', name: '' } }, '', HC])
     // Minutes linked to one company's tasks alone are that company's.
     expect(withLinks(form(), { minutes: 'm1' }, at).sub).toBe(CAR)
     // The working day before it begins, unless the work takes longer.
@@ -57,6 +58,31 @@ describe('opened with', () => {
     // One that is not there any more: nothing to be made for.
     expect(withLinks(form(), { campaign: 'gone', minutes: 'gone', sub: 'CAR' }, S)).toMatchObject({ to: {}, sub: CAR })
   })
+  // 2026-12-27 — the user's own test, points 6 and 14: a task of a campaign, or of a product sold, is that company's.
+  it('what a campaign or a product sold is made for says whose it is, whatever was asked or typed; minutes do not', () => {
+    const at = sheet({ about: [{ kind: 'campaign', name: 'Raya sale', sub: HC }, { kind: 'minutes', name: 'Weekly catch-up', sub: CAR }] })
+    const camp = withLinks(form({ sub: CAR, name: 'Kept' }), { campaign: 'c1', sub: 'CAR' }, at)
+    expect([heldCo(camp), camp.sub, camp.name]).toEqual([HC, HC, 'Kept'])
+    const sold = withLinks(form(), { sold: 'l1', sub: 'car' }, sheet({ pack: { name: 'Launch pack', every: '', jobs: [REELS] } }))
+    expect([heldCo(sold), sold.sub, sold.to.sold]).toEqual([CAR, CAR, { id: 'l1', name: '', sub: CAR }])
+    expect(heldCo(withLinks(form(), { minutes: 'm1' }, at))).toBe('')
+    // Read again a moment later, with what it was opened with taken in already: it is held as before.
+    expect([withLinks(camp, {}, at).sub, withLinks({ ...sold, sub: HC }, {}, S).sub]).toEqual([HC, CAR])
+    // Taken off the campaign it is anybody's again; a company that is not there any more holds nobody.
+    expect(heldCo(notFor(camp, 'campaign'))).toBe('')
+    expect(heldCo(withLinks(form(), { campaign: 'c1' }, sheet({ about: [{ kind: 'campaign', name: 'Raya sale', sub: 'gone' }] })))).toBe('')
+    // Opened for another company with this still in the window: it is made for that campaign no more, and still of those minutes.
+    const both = withLinks(form({ name: 'Kept' }), { campaign: 'c1', minutes: 'm1' }, at)
+    expect(withLinks(both, { sub: 'CAR' }, at)).toMatchObject({ name: 'Kept', sub: CAR, to: { minutes: { id: 'm1', name: 'Weekly catch-up' } } })
+    expect(withLinks(both, { sub: 'CAR' }, at).to.campaign).toBeUndefined()
+    expect(withLinks(both, { sub: 'HC' }, at).to.campaign?.id).toBe('c1')
+  })
+})
+
+// 2026-12-27, the review of #1383: a line with nothing left to start took over whatever stood half typed in the window.
+it('a product sold of which nothing is left to start: what was typed stays what it was', () => {
+  const was = form({ name: 'Half typed', sub: HC, own: written() })
+  expect(withLinks(was, { sold: 'l1', sub: 'CAR' }, S)).toBe(was)
 })
 
 describe('the day it is due', () => {
@@ -184,8 +210,15 @@ describe('kept as a draft', () => {
   })
   it('put back as it was', () => {
     const f = form({ name: 'New year banner', brief: 'Two sizes', sub: CAR, every: 'two', due: '2027-01-08', own: addAsk(written(), 0, 'Hook').doc, pic: { name: 'Lim', whatsapp: '019' }, from: { id: 'p1', track: 'T', title: 'x' }, to: { campaign: { id: 'c1', name: 'Raya sale', day: '2027-01-15' }, minutes: { id: 'm1', name: '' } } })
-    expect(back(f)).toEqual(f)
+    // Kept before a campaign said whose it is: the draft's own company is.
+    const whose = { ...f, to: { ...f.to, campaign: { ...f.to.campaign!, sub: CAR } } }
+    expect([back(f), back(whose)]).toEqual([whose, whose])
+    expect(back({ ...whose, sub: HC }).sub).toBe(CAR)
     expect(draftOf(f)).toMatchObject({ v: 2, title: 'New year banner', sub: CAR, mode: 'recurring' })
+    // 2026-12-27, the review of #1383: its company is offered for nothing new since. It is still whose campaign it is.
+    const without = sheet({ subs: (sampleNewTask().subs as { id: string }[]).filter(s => s.id !== CAR) })
+    expect([back(whose, without).sub, heldCo(back(whose, without)), heldCo(back(f, without))]).toEqual([CAR, CAR, CAR])
+    expect(back(form({ name: 'X', sub: CAR }), without).sub).toBe('')
     const tuned = form({ name: 'X', flow: REELS, tuned: { [REELS]: setWho(readTask(form({ flow: REELS }), S).doc, 0, SITI) } })
     expect(whoOf(readTask(back(tuned), S).doc.stages[0])).toBe(SITI)
   })

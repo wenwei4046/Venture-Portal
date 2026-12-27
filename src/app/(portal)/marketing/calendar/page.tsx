@@ -6,7 +6,7 @@ import { homePlace, onDay, seen, type CalView } from '@/lib/marketing/cal-views'
 import { readWindow } from '@/lib/marketing/calendar'
 import { minutesPicks } from '@/lib/marketing/minutes-list'
 import { readBoard, readCalendar, readCampaigns, readMinutesList } from '@/lib/marketing/server'
-import { mktMates } from '@/lib/marketing/work-list'
+import { goneMates, mktMates } from '@/lib/marketing/work-list'
 import { MKT_CAL_COOKIE } from '@/lib/marketing-view'
 import { officeToday } from '@/lib/office-time'
 
@@ -52,6 +52,7 @@ export default async function MarketingCalendarPage({ searchParams }: {
       camps={camps.rows}
       minutes={minutesPicks(minutes.rows)}
       mates={mktMates(board)}
+      former={goneMates(board)}
       companies={board.subs.map(s => ({ code: s.code, name: s.name, dot: s.dot, closed: s.closed }))}
       holidays={extra.holidays.map(h => h.day)}
       today={today}

@@ -45,11 +45,21 @@ describe('liveSpend', () => {
     await read('2026-10-01', '2026-10-31')
     expect(asked).toHaveLength(3)
   })
+  it('asked from the middle of a month, asks for all of it and hands over the days that were wanted', async () => {
+    const got = await read('2026-12-10')
+    expect(asked.filter(u => u.includes('act_13')).map(u => /"since":"([\d-]+)","until":"([\d-]+)"/.exec(u)!.slice(1).join(' '))).toEqual(['2026-12-01 2026-12-17', '2026-12-18 2026-12-20'])
+    expect([...new Set([...got.rows, ...got.inq].map(r => r.day))].filter(d => d >= '2026-12-01')).toEqual(['2026-12-18'])
+    const { liveAds } = await import('./live-spend')
+    refuse = url => url.includes('level=ad')
+    expect((await liveAds(['13'], '2026-12-10', '2026-12-20')).missing).toEqual([{ a: '13', since: '2026-12-10', until: '2026-12-17' }, { a: '13', since: '2026-12-18', until: '2026-12-20' }])
+  })
   it('a month Meta refuses one account keeps the database’s spend — and says nobody counted its inquiries', async () => {
     refuse = url => url.includes('act_15') && url.includes('"since":"2026-11-01"')
     const got = await read('2026-11-01')
     expect(got.rows.filter(r => r.a === '15' && r.day < '2026-12-01')).toEqual([{ a: '15', day: '2026-11-03', amt: 77 }])
     expect(got.inq.some(x => x.b === 'PJ' && x.day < '2026-12-01')).toBe(false)
     expect(got.gaps).toEqual([{ b: 'PJ', since: '2026-11-01', until: '2026-11-30' }])
+    // The copy has the 3rd of November alone: of the other days nobody knows what was spent.
+    expect([got.unspent, got.late]).toEqual([[{ b: 'PJ', since: '2026-11-01', until: '2026-11-02' }, { b: 'PJ', since: '2026-11-04', until: '2026-11-30' }], []])
   })
 })

@@ -42,9 +42,11 @@ interface Tally { spend: number; lead: number; counted: number; chats: number; p
  *
  * Whose count of the inquiries stands is settled here, a month at a time, so any bars of these days add up to them. A team's are
  * its CRM's customers, those a form brought too. A showroom's are its sheet's or Meta's — Lead View gets no Instagram chats —
- * and Lead View's chats in a month neither has any for. The days Meta did not answer for are `gaps`: nobody knows them.
+ * and Lead View's chats in a month neither has any for. The days Meta did not answer for are `gaps` — nobody knows them — and,
+ * of the ad spend, `unspent`; `late`: whose last days are as Meta said them before.
  */
-export function outletsOf(D: ReportData, raw: readonly RawBranch[], { from, to, gaps }: Days & { gaps: readonly InquiryGap[] }): Outlet[] {
+export function outletsOf(D: ReportData, raw: readonly RawBranch[], { from, to, gaps, unspent = [], late = [] }: Days & { gaps: readonly InquiryGap[]; unspent?: readonly InquiryGap[]; late?: readonly { b: string; at: number }[] }): Outlet[] {
+  const of = (l: readonly InquiryGap[], id: string): Days[] => l.filter(g => g.b === id).map(g => ({ from: g.since, to: g.until }))
   const erpFirst = daysBetween(D.today, ERP_FROM)
   const dayOf = (ago: number) => isoDay(dayMs(D.today) - ago * 86400000)
   return D.branches.filter(b => !b.leadgen).flatMap((b: ReportBranch) => {
@@ -79,7 +81,7 @@ export function outletsOf(D: ReportData, raw: readonly RawBranch[], { from, to, 
         const [inq, asked] = b.sheetOnly || months.has(day.slice(0, 7)) ? [t.counted, t.counted] : [t.chats, t.paid]
         return [day, sen(t.spend), sen(t.lead), inq, asked, t.visits, t.orders, sen(t.sales), t.blank]
       }),
-      unsaid: room ? gaps.filter(g => g.b === b.id).map(g => ({ from: g.since, to: g.until })) : [],
+      unsaid: room ? of(gaps, b.id) : [], unspent: of(unspent, b.id), late: late.find(x => x.b === b.id)?.at ?? null,
     }]
   })
 }

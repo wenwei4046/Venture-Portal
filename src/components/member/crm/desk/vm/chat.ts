@@ -114,7 +114,7 @@ export function messagesOf(ctx: DeskCtx, c: CrmCustomer): Msg[] {
       hover: ui.msgHov === m.id || ui.msgMenu === m.id, menuToggle: () => menu(ui.msgMenu !== m.id), menuOpen: ui.msgMenu === m.id, menuClose: () => menu(false),
       reactBar: REACTIONS.map(e => ({ e, bg: rx === e ? "var(--crm-field)" : "transparent", pick: () => { patch({ msgMenu: null }); void act.react(m.id, rx === e ? "" : e); } })),
       // Your own bubble: the brand's orange, white words, white time and ticks (the owner, 2026-10-16 — the phone's, chat-media.ts).
-      outBg: MINE_BG, outFg: "#fff", outTime: MINE_TIME,
+      outBg: MINE_BG, outFg: "var(--crm-on)", outTime: MINE_TIME,
       // A Messenger send refused past the window is drawn as sent — its tick and time — until Human Agent (v4 notes/12).
       acts, tick: tickColor(shownStatus(m)), hasTick: mine && shownStatus(m) !== "failed" && m.status !== "sending", failed: m.status === "failed" && !quietFailure(m.status, m.error),
       quote: q ? { who: q.from === "me" ? "You" : c.name, text: q.text || mediaWord(q) } : null, quoteMargin: media.pad === NO_MEDIA.pad ? "0 0 6px" : "0 0 4px", appt,

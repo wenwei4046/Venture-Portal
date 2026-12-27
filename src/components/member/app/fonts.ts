@@ -1,4 +1,4 @@
-import { Inter_Tight } from "next/font/google";
+import { Hanken_Grotesk, Inter_Tight } from "next/font/google";
 
 /**
  * Inter Tight (2026-10-14, the HOUZS Venture Design System) — the Revenue app's
@@ -15,4 +15,12 @@ export const interTight = Inter_Tight({
   subsets: ["latin"],
   variable: "--font-inter-tight",
   display: "swap",
+});
+
+/** IR's face (2026-12-27, look.ts): its titles, words and figures. Not preloaded — only IR reads it. */
+export const hankenGrotesk = Hanken_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-hanken",
+  display: "swap",
+  preload: false,
 });

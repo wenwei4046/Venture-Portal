@@ -20,6 +20,7 @@ import { BRAND_LABEL, adPageInSource, brandOf, sourceOf, type SourceBrand, type 
 import { adDay, feeFixedOf, feeMonths, isoOf, monthFee, noAdRepeats } from "../desk/vm/figures";
 import { inRange, numbersOf } from "../panel/vm/common";
 import { replyGroups } from "./reply-groups";
+import { wonOf, type ClosedDays } from "./won";
 export { replyGroups, templateReplies } from "./reply-groups";
 
 export interface OvRange { a: number; b: number }
@@ -30,6 +31,8 @@ export interface OvTeamIn { id: string; name: string; people: { id: string; name
 export interface OverviewIn {
   /** The CRM's data with hidden ads already left out and the brand already picked (`inBrand`). */
   data: CrmData;
+  /** IR only: the day each deal closed; Won is then the period's deals (won.ts). */
+  closed?: ClosedDays;
   r: OvRange;
   prev: OvRange;
   now: Date;
@@ -72,6 +75,8 @@ export interface OvTeamRow extends OvWork { key: string; name: string; people: O
 export interface OvAdTeams { id: string; name: string; leads: number; teams: { key: string; name: string; leads: number; booked: number; won: number; sales: number; wonPaid: number; came: number }[] }
 
 export interface OverviewFigures {
+  /** Won is the deals closed in the period (IR), not its leads now Won. */
+  byClose?: boolean;
   ads: OvMoney & { leads: number; appt: number; won: number; ready: boolean };
   adsPrev: OvMoney & { leads: number };
   /** The period's sales orders that are linked to a CRM customer — the ones an ad's row can count. */
@@ -109,14 +114,14 @@ export function avgReplyOf(customers: CrmCustomer[], r: OvRange): number | null 
 }
 
 /** A group of customers' work over the range: Insight's own rules (numbersOf — a customer counted once). */
-export function workOf(cs: CrmCustomer[], data: CrmData, r: OvRange, now: Date, sales: OvSales): OvWork {
-  const n = numbersOf(cs, data.visits, r, now);
+export function workOf(cs: CrmCustomer[], data: CrmData, r: OvRange, now: Date, sales: OvSales, closed?: ClosedDays): OvWork {
+  const n = numbersOf(cs, data.visits, r, now, closed);
   return { leads: n.leads, avgReply: avgReplyOf(cs, r), booked: n.booked, apptRate: n.leads ? (n.booked / n.leads) * 100 : null,
     came: n.came, due: n.due, showRate: n.due ? (n.came / n.due) * 100 : null, won: n.won, ...sales };
 }
 
 export function overviewFigures(p: OverviewIn): OverviewFigures {
-  const { data, r, prev, now, meta } = p;
+  const { data, r, prev, now, meta, closed } = p;
   const T = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const fixed = p.fee ?? feeFixedOf(data.uiPrefs);
   const repeats = noAdRepeats(data.customers);
@@ -124,7 +129,7 @@ export function overviewFigures(p: OverviewIn): OverviewFigures {
   // Leads count each PERSON once, everywhere (the owner, 2026-11-23: 185 / 180 / 186 → "能不能统一"; picked "一人只算一次"):
   // a "no ad" chat that is already an ad's lead (noAdRepeats) is not a lead again — its visits and its sale still count.
   const workAll = (cs: CrmCustomer[], rr: OvRange, sales: OvSales): OvWork => {
-    const w = workOf(cs, data, rr, now, sales), extra = cs.filter(c => repeats.has(c.id) && inRange(c.createdAt, rr)).length;
+    const w = workOf(cs, data, rr, now, sales, closed), extra = cs.filter(c => repeats.has(c.id) && inRange(c.createdAt, rr)).length;
     if (!extra) return w;
     const leads = Math.max(0, w.leads - extra);
     return { ...w, leads, apptRate: leads ? (w.booked / leads) * 100 : null };
@@ -197,7 +202,7 @@ export function overviewFigures(p: OverviewIn): OverviewFigures {
   const leadsIn = (cs: CrmCustomer[], rr: OvRange) => cs.filter(c => inRange(c.createdAt, rr));
 
   const adRows: OvAdRow[] = ids.map(id => {
-    const cs = adCs.filter(c => adKey(c) === id), w = workOf(cs, data, r, now, sold(broughtBy.get(id) ?? [], r)), paid = isMetaId(id);
+    const cs = adCs.filter(c => adKey(c) === id), w = workOf(cs, data, r, now, sold(broughtBy.get(id) ?? [], r), closed), paid = isMetaId(id);
     const first = data.customers.find(c => adKey(c) === id);
     const name = first?.adId ? first.ad : first ? `No ad · ${first.channel === "whatsapp" ? "WhatsApp" : "Messenger"}` : data.adNames?.[id]?.name ?? id;
     const b = brandOfAd(id);
@@ -206,11 +211,11 @@ export function overviewFigures(p: OverviewIn): OverviewFigures {
     const apptIds = lc.filter(c => data.visits.some(v => v.customerId === c.id && v.state !== "cancelled")).map(c => c.id);
     const g = replyGroups(lc, data.visits);
     return { id, name, leadIds, apptIds, repliedIds: g.replied, noReplyIds: g.noReply, tplApptIds: g.appt, tplWonIds: g.won, brand: b ? BRAND_LABEL[b] : "", leads: w.leads, appt: w.booked, won: w.won, sales: w.sales, wonPaid: w.wonPaid, came: w.came, paid, start: data.adNames?.[id]?.startAt ?? null, end: data.adNames?.[id]?.endAt ?? null, fig: paid ? figOf([id], r.a, r.b) : null, ...money(paid ? spendOf([id], r.a, r.b) : 0, w.leads, rate) };
-  }).filter(a => a.leads > 0 || a.sales > 0 || (a.paid && (a.spend ?? 0) > 0) || (a.paid && a.spend == null && p.money))
+  }).filter(a => a.leads > 0 || a.sales > 0 || (!!closed && a.won > 0) || (a.paid && (a.spend ?? 0) > 0) || (a.paid && a.spend == null && p.money))
     .sort((x, y) => y.leads - x.leads || (y.spend ?? 0) - (x.spend ?? 0) || x.name.localeCompare(y.name));
 
   const leadsNow = leadsIn(adCs, r).length;
-  const nAll = numbersOf(adCs, data.visits, r, now);
+  const nAll = numbersOf(adCs, data.visits, r, now, closed);
   const spendNow = spendOf(paidIds, r.a, r.b);
   const ads = { ...money(spendNow, leadsNow, rate, wholeFee(r.a, r.b)), leads: leadsNow, appt: nAll.booked, won: nAll.won, ready: !p.money || spendNow != null };
   const leadsPrev = leadsIn(adCs, prev).length;
@@ -220,9 +225,9 @@ export function overviewFigures(p: OverviewIn): OverviewFigures {
   const brandKeys: (SourceBrand | "none")[] = ["conts", "dc", "none"];
   const brands: OvBrandRow[] = brandKeys.map(k => {
     const mine = ids.filter(id => (brandOfAd(id) ?? "none") === k), cs = adCs.filter(c => mine.includes(adKey(c)));
-    const w = workOf(cs, data, r, now, sold(orders.filter(o => o.brand === k), r));
+    const w = workOf(cs, data, r, now, sold(orders.filter(o => o.brand === k), r), closed);
     return { key: k, label: k === "none" ? "Other" : BRAND_LABEL[k], leads: w.leads, appt: w.booked, won: w.won, sales: w.sales, wonPaid: w.wonPaid, came: w.came, fig: figOf(mine.filter(isMetaId), r.a, r.b), ...money(spendOf(mine.filter(isMetaId), r.a, r.b), w.leads, rate) };
-  }).filter(b => b.leads > 0 || b.sales > 0 || (b.spend ?? 0) > 0);
+  }).filter(b => b.leads > 0 || b.sales > 0 || (!!closed && b.won > 0) || (b.spend ?? 0) > 0);
 
   // The teams, each person; customers nobody has yet last, and the sales of somebody no team has.
   const ofIds = (pids: string[]) => data.customers.filter(c => c.assignedTo && pids.includes(c.assignedTo));
@@ -233,15 +238,15 @@ export function overviewFigures(p: OverviewIn): OverviewFigures {
   }));
   const NONE: OvSales = { sales: 0, wonPaid: 0 };
   const nobodyW = workAll(data.customers.filter(c => !c.assignedTo || !placed.has(c.assignedTo)), r, NONE);
-  if (nobodyW.leads) teams.push({ key: "", name: NOBODY, ...nobodyW, people: [] });
+  if (nobodyW.leads || (closed && nobodyW.won)) teams.push({ key: "", name: NOBODY, ...nobodyW, people: [] });
   const outside = sold(orders, r, new Set(orders.flatMap(o => o.holders.map(h => h.id)).filter(id => !placed.has(id))));
   if (outside.sales > 0) teams.push({ key: "out", name: OUTSIDE, ...workAll([], r, outside), people: [] });
 
   // Ad → teams: each ad's leads of the period, by the team that has them now.
   const teamOfPerson = new Map<string, { key: string; name: string }>();
   for (const g of groups) for (const x of g.people) if (!teamOfPerson.has(x.id)) teamOfPerson.set(x.id, { key: g.key, name: g.name });
-  const adTeams: OvAdTeams[] = adRows.filter(a => a.leads > 0 || a.sales > 0).map(a => {
-    const cs = leadsIn(adCs.filter(c => adKey(c) === a.id), r);
+  const adTeams: OvAdTeams[] = adRows.filter(a => a.leads > 0 || a.sales > 0 || (!!closed && a.won > 0)).map(a => {
+    const own = adCs.filter(c => adKey(c) === a.id), cs = leadsIn(own, r);
     const by = new Map<string, OvAdTeams["teams"][number]>();
     const rowFor = (c: CrmCustomer) => {
       const t = (c.assignedTo && teamOfPerson.get(c.assignedTo)) || { key: "", name: NOBODY };
@@ -254,8 +259,8 @@ export function overviewFigures(p: OverviewIn): OverviewFigures {
       row.leads++;
       if (data.visits.some(v => v.customerId === c.id && v.state !== "cancelled")) row.booked++;
       if (data.visits.some(v => v.customerId === c.id && v.state === "attended" && inRange(v.start, r))) row.came++;
-      if (c.status === "won") row.won++;
     }
+    for (const c of wonOf(own, cs, closed, r.a, r.b)) rowFor(c).won++;
     // Its sales by the team that has the customer, whenever they came.
     for (const o of broughtBy.get(a.id) ?? []) {
       const s = sold([o], r);
@@ -271,7 +276,7 @@ export function overviewFigures(p: OverviewIn): OverviewFigures {
     .map(([a, b]) => ({ key: metaKey(a, b), since: isoOf(a), until: isoOf(b), ids: p.askAll?.(metaKey(a, b), isoOf(b)) ? paidIds : paidIds.filter(id => !(id in (meta?.[metaKey(a, b)] ?? {}))) }))
     .filter(n => n.ids.length);
 
-  return { ads, adsPrev, linked: sold([...broughtBy.values()].flat(), r).wonPaid, work: workAll(data.customers, r, sold(orders, r)), workPrev: workAll(data.customers, prev, sold(orders, prev)), brands, adRows, teams, adTeams, need };
+  return { byClose: !!closed, ads, adsPrev, linked: sold([...broughtBy.values()].flat(), r).wonPaid, work: workAll(data.customers, r, sold(orders, r)), workPrev: workAll(data.customers, prev, sold(orders, prev)), brands, adRows, teams, adTeams, need };
 }
 
 /* ── Words, the same on both screens ───────────────────────────────────── */
@@ -327,12 +332,12 @@ export function overviewTiles(f: OverviewFigures, withMoney: boolean, vs = "vs l
     t("Show-up", w.came.toLocaleString("en-MY"), change(w.showRate, wp.showRate, "rate"), {
       sub: ["Show-up = customers who came ÷ visits due", ...div(w.came, w.due, pctOf(w.showRate))], title: was(pctOf(wp.showRate)) }, ofLine(w.showRate, w.due)),
     t("Won", w.won.toLocaleString("en-MY"), change(w.won, wp.won, "count"), {
-      sub: ["Won = the period's leads marked won"], title: was(wp.won.toLocaleString("en-MY")) }),
+      sub: f.byClose ? ["Won = deals closed in the period", "Counted on the day they closed, whenever the customer came in"] : ["Won = the period's leads marked won"], title: was(wp.won.toLocaleString("en-MY")) }),
     // The owner, 2026-11-17: "新增：conversion rate, total sales, ROAS, AOV".
     t("Total sales", rm(w.sales), change(w.sales, wp.sales, "count"), {
       sub: ["Total sales = The Conts ERP's sales orders signed in the period", ...(w.wonPaid ? [`${orders(w.wonPaid)} · ${rm2(w.sales)}`, `${f.linked.toLocaleString("en-MY")} linked to a chat`] : [none])], title: was(rm(wp.sales)) }),
     t("Conversion", w.won.toLocaleString("en-MY"), change(convOf(w), convOf(wp), "rate"), {
-      sub: ["Conversion = won ÷ customers who showed up", w.came ? div(w.won, w.came, pctOf(convOf(w)))[0] : "Nobody showed up in the period"], title: was(pctOf(convOf(wp))) }, ofLine(convOf(w), w.came)),
+      sub: [f.byClose ? "Conversion = deals closed in the period ÷ customers who showed up" : "Conversion = won ÷ customers who showed up", w.came ? div(w.won, w.came, pctOf(convOf(w)))[0] : "Nobody showed up in the period"], title: was(pctOf(convOf(wp))) }, ofLine(convOf(w), w.came)),
     t("AOV", rm(aovOf(w)), change(aovOf(w), aovOf(wp), "count"), {
       sub: ["AOV = total sales ÷ sales orders", w.wonPaid ? `${rm2(w.sales)} ÷ ${w.wonPaid.toLocaleString("en-MY")} = ${rm2(aovOf(w))}` : none], title: was(rm(aovOf(wp))) }),
     ...(withMoney ? [
@@ -403,3 +408,19 @@ export function colValue(key: OvColKey, x: { leads: number; won: number; sales: 
 
 /** Days in a range, both ends counted. */
 export const daysIn = (r: OvRange) => Math.round((r.b - r.a) / DAY) + 1;
+
+export interface SalesMonth { key: string; label: string; year: number; sales: number; running: boolean }
+/**
+ * The sales of the months up to a day, for the line on IR's All figures (2026-12-27): whole calendar months, the one that is
+ * running so far. A month before the first sales order here is left out — the ERP's orders start there, and RM 0 would say
+ * nothing was sold.
+ */
+export function salesMonths(orders: readonly CrmOrder[] | undefined, until: number, now: Date, count = 6): SalesMonth[] {
+  const last = new Date(Math.min(until, now.getTime())), first = (orders ?? []).reduce((m, o) => (!m || o.date < m ? o.date : m), "").slice(0, 7);
+  return Array.from({ length: count }, (_, i) => new Date(last.getFullYear(), last.getMonth() - count + 1 + i, 1)).flatMap(d => {
+    const y = d.getFullYear(), m = d.getMonth(), key = `${y}-${String(m + 1).padStart(2, "0")}`;
+    if (!first || key < first) return [];
+    return [{ key, label: MONTHS[m], year: y, sales: soldIn((orders ?? []).filter(o => o.date.startsWith(key)), () => true).sales, running: y === now.getFullYear() && m === now.getMonth() }];
+  });
+}
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

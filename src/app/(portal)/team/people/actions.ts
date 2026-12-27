@@ -16,6 +16,8 @@ import { addressRefusal } from '@/lib/address/address'
 import { addressFromForm, addressPatch } from '@/lib/address/address-form'
 import { MALAYSIA_DATA } from '@/lib/address/malaysia-data'
 import { statusColumns } from '@/lib/employment-status'
+import { officeToday } from '@/lib/office-time'
+import { formatDate } from '@/lib/utils'
 import type { TablesUpdate } from '@/lib/supabase/database.types'
 
 /**
@@ -426,24 +428,32 @@ async function saveLoginEmail(supabase: Awaited<ReturnType<typeof createClient>>
  * active staff only, so a person deactivated without it stays on the chart
  * until the next hard reload.
  */
-/** Answers their login's id, when they have one (Deactivate turns it off). */
-async function setEmployment(id: string, status: 'active' | 'inactive'): Promise<string | null> {
+/** Answers their login's id, when they have one (Deactivate turns it off), and the last day that Reactivate took off their record. */
+async function setEmployment(id: string, status: 'active' | 'inactive'): Promise<{ login: string | null; last: string | null }> {
   // Its buttons are on the person's full page (PersonChanges › Employment).
   await requireActionOn('/team/people/[id]', 'team', 'edit')
   const supabase = await createClient()
 
-  const { data, error } = await supabase.from('hr_staff_costs').update({ status }).eq('id', id).select('user_id').maybeSingle()
+  const { data, error } = await supabase.from('hr_staff_costs').update({ status }).eq('id', id).select('user_id, resignation_date').maybeSingle()
 
   if (error) {
     throw new Error(
       `Failed to ${status === 'inactive' ? 'deactivate' : 'reactivate'}: ${error.message}`,
     )
   }
+  // Back at work: a last day that is over goes too — Marketing's team is asked by it (mkt_roster, 2026-12-27), and they would stay off it.
+  // One still to come stays.
+  const row = data as { user_id: string | null; resignation_date: string | null } | null
+  const last = status === 'active' && row?.resignation_date && row.resignation_date < officeToday() ? row.resignation_date : null
+  if (last) {
+    const { error: stuck } = await supabase.from('hr_staff_costs').update({ resignation_date: null }).eq('id', id).lt('resignation_date', officeToday())
+    if (stuck) throw new Error(`Reactivated — but their last day is still on their record: ${stuck.message}`)
+  }
 
   revalidatePath('/hr-costing', 'layout')
   revalidatePath('/team', 'layout')
   revalidatePath('/revenue', 'layout')
-  return (data as { user_id: string | null } | null)?.user_id ?? null
+  return { login: row?.user_id ?? null, last }
 }
 
 /**
@@ -452,13 +462,15 @@ async function setEmployment(id: string, status: 'active' | 'inactive'): Promise
  * is said in words, and stays on. Reactivate never turns it back on — that is the person page's Enable login.
  */
 export async function deactivateStaff(id: string): Promise<string | void> {
-  const userId = await setEmployment(id, 'inactive')
+  const { login: userId } = await setEmployment(id, 'inactive')
   if (!userId) return
   const supabase = await createClient()
   const { error } = await (supabase as unknown as SupabaseClient).rpc('account_set_login', { p_user: userId, p_enabled: false })
   if (error) return `Deactivated — but their login is still on: ${error.message}`
 }
 
-export async function reactivateStaff(id: string): Promise<void> {
-  await setEmployment(id, 'active')
+/** The last day it took off their record is said: that month was paid up to it, and is paid to its end where it is worked out again. */
+export async function reactivateStaff(id: string): Promise<string | void> {
+  const { last } = await setEmployment(id, 'active')
+  if (last) return `Their last day, ${formatDate(last)}, is off their record. If that month's pay is worked out again, it counts to the month's end.`
 }

@@ -114,6 +114,7 @@ const claimsApprove = (view: TabView, keys: readonly string[]): PermissionTab =>
 // one is on; Approve decides a stage as its approver; Manage — the manager tools — is each such page's View.
 const MARKETING: Opens = { view: ['marketing.view'], create: ['marketing.create'], edit: ['marketing.edit'], approve: ['marketing.approve'] }
 const MARKETING_MANAGE: Opens = { view: ['marketing.manage'] }
+const MARKETING_VIEW: Opens = { view: ['marketing.view'] }
 // Marketing's own pool (mig 20261028120000): Finance's Marketing P&L and Cash Flow; their Excel and PDF ride with View.
 const MARKETING_POOL: Opens = { view: ['marketing_pool.view', 'marketing_pool.export'] }
 
@@ -231,8 +232,14 @@ export const PERMISSION_TABS: readonly PermissionTab[] = [
   // ── Marketing view (2026-10-23 — the handoff's sidebar: My Space, Calendar, Subsidiaries, Projects, Library and the
   // manager tools; one's own claims and the meeting rooms, which every member of staff keeps) ──
   tab('mkt', 'overview', 'My Space', [], OVERVIEW),
-  tab('mkt', 'calendar', 'Calendar', ['marketing'], { view: ['marketing.view'] }),
+  tab('mkt', 'calendar', 'Calendar', ['marketing'], MARKETING_VIEW),
   tab('mkt', 'projects', 'Projects', ['marketing'], MARKETING),
+  // Performance, a box a page (2026-12-27 — the user: "只要是 marketing 的人都可以看到完，除非我关掉"), so that each is taken off a title or
+  // a person alone. The database's readers behind a page ask its box too (mig 20261227203000).
+  { ...tab('mkt', 'perf_overview', 'Performance · Overview', ['marketing'], MARKETING_VIEW), hints: { view: 'What was spent and sold at each outlet, and by each salesperson' } },
+  { ...tab('mkt', 'perf_ads', 'Performance · Ads', ['marketing'], MARKETING_VIEW), hints: { view: 'What every ad costs and brings in' } },
+  { ...tab('mkt', 'perf_products', 'Performance · Products', ['marketing'], MARKETING_VIEW), hints: { view: 'What 2990 and Carres sell, for how much, and where the buyers are' } },
+  { ...tab('mkt', 'perf_social', 'Performance · Social Media', ['marketing'], MARKETING_VIEW), hints: { view: 'The brands’ posts, as Facebook and Instagram count them' } },
   // The manager's tools — the Tracking Dashboard and the builders — one box: a second box for Marketing · Manage would
   // make the cell narrow, and every write asking it would have to ask the pages first (tab-write-guards).
   tab('mkt', 'tracking', 'Manager tools', ['marketing'], MARKETING_MANAGE),

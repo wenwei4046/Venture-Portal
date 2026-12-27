@@ -12,6 +12,10 @@ import { useEffect, useRef, useState, Fragment } from "react";
 import { Ic, type Icon4a } from "./icons4a";
 import { PhoneOverview, type PhoneOverviewProps } from "./phone-overview";
 import { boldRuns } from "./bold-text";
+import { IrInsightHead } from "./ir-insight";
+import { IrActive, IrAdCard, IrCalHead, IrCalLists, IrCalMonth, IrInsightMine, IrProfile, type CalMonthProps, type IrVisit, type ProfileProps } from "./ir-pages";
+import { IrAdSplit, IrWorkType, type AdSplitProps } from "./ir-assign";
+import { useIrSimple } from "./ir-simple";
 import { PHONE_TYPE, typePx } from "./type";
 import type { ActiveVM } from "./locked";
 import type { ApplyWindowVM } from "./apply-ads";
@@ -30,15 +34,33 @@ const BTN: CSSProperties = { border: 0, background: "transparent", font: "inheri
 const TAB_ICON: Record<string, Icon4a> = { Inbox: "inbox", Contacts: "contact", Calendar: "calendar", Insight: "trending-up", Profile: "user-round", Assignment: "users", Overview: "trending-up" };
 
 /** Change list 16 · the bottom bar: a 52 × 30 pill per tab, the active one rust with a white icon and a rust label. */
-export function Phone4aBar({ items, hidden }: { items: { label: string; on: boolean; badge?: number | string | null; go: () => void }[]; hidden?: boolean }) {
+/** IR's (ir-simple.ts): a glass bar off the edges, the tab on show a filled pill. */
+function IrBar({ items, hidden }: BarProps) {
   return (
-    <nav style={{ flex: "none", display: hidden ? "none" : "flex", padding: "8px 6px 8px", boxSizing: "border-box", background: "#fff", borderTop: "1px solid var(--crm-rule)" }}>
+    <nav data-ir-bar="" style={{ flex: "none", display: hidden ? "none" : "flex", margin: "6px 16px 12px", padding: "5px", borderRadius: "32px", boxSizing: "border-box", background: "var(--rv-glass-bar)", boxShadow: "var(--rv-glass-lift)" }}>
+      {items.map(t => (
+        <button key={t.label} type="button" onClick={t.go} aria-current={t.on ? "page" : undefined} style={{ ...BTN, flex: 1, minWidth: 0, height: "54px", borderRadius: "27px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "3px", background: t.on ? "var(--crm-ink)" : "transparent", color: t.on ? "var(--crm-page)" : "var(--crm-muted)" }}>
+          <span style={{ position: "relative", display: "flex" }}>
+            <Ic name={TAB_ICON[t.label] ?? "inbox"} size={21} />
+            {!!t.badge && <span style={{ position: "absolute", top: "-6px", left: "13px", minWidth: "17px", height: "17px", padding: "0 4px", boxSizing: "border-box", borderRadius: "9px", display: "grid", placeItems: "center", fontWeight: 700, fontSize: fs(10), background: "var(--crm-rust)", color: "var(--crm-on)" }}>{t.badge}</span>}
+          </span>
+          <span style={{ fontWeight: 600, fontSize: fs(11), whiteSpace: "nowrap" }}>{t.label}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+type BarProps = { items: { label: string; on: boolean; badge?: number | string | null; go: () => void }[]; hidden?: boolean };
+export function Phone4aBar(p: BarProps) { return useIrSimple() ? <IrBar {...p} /> : <Bar {...p} />; }
+function Bar({ items, hidden }: { items: { label: string; on: boolean; badge?: number | string | null; go: () => void }[]; hidden?: boolean }) {
+  return (
+    <nav style={{ flex: "none", display: hidden ? "none" : "flex", padding: "8px 6px 8px", boxSizing: "border-box", background: "var(--crm-card)", borderTop: "1px solid var(--crm-rule)" }}>
       {items.map(t => (
         <button key={t.label} type="button" onClick={t.go} style={{ ...BTN, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", color: t.on ? "var(--crm-rust)" : "var(--crm-muted)" }}>
-          <span style={{ position: "relative", width: "52px", height: "30px", borderRadius: "15px", display: "flex", alignItems: "center", justifyContent: "center", background: t.on ? "var(--crm-rust)" : "transparent", color: t.on ? "#fff" : "var(--crm-muted)", transition: "background .18s" }}>
+          <span style={{ position: "relative", width: "52px", height: "30px", borderRadius: "15px", display: "flex", alignItems: "center", justifyContent: "center", background: t.on ? "var(--crm-rust)" : "transparent", color: t.on ? "var(--crm-on)" : "var(--crm-muted)", transition: "background .18s" }}>
             <Ic name={TAB_ICON[t.label] ?? "inbox"} size={22} />
             {!!t.badge && (
-              <span style={{ position: "absolute", top: "-4px", right: "2px", minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: TIGHT, fontWeight: 600, fontSize: fs(10), background: "var(--crm-rust)", color: "#fff", border: "2px solid #fff" }}>{t.badge}</span>
+              <span style={{ position: "absolute", top: "-4px", right: "2px", minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: TIGHT, fontWeight: 600, fontSize: fs(10), background: "var(--crm-rust)", color: "var(--crm-on)", border: "2px solid var(--crm-card)" }}>{t.badge}</span>
             )}
           </span>
           <span style={{ fontWeight: t.on ? 600 : 500, fontSize: fs(11) }}>{t.label}</span>
@@ -54,7 +76,7 @@ export function Phone4aChip({ label, count, on, hot, onClick, children }: { labe
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (on) ref.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }, [on]);
   return (
-    <button ref={ref} type="button" onClick={onClick} style={{ ...BTN, flex: "none", height: "32px", padding: "0 12px", borderRadius: "16px", display: "flex", alignItems: "center", gap: "6px", fontWeight: 500, fontSize: fs(13), whiteSpace: "nowrap", background: on ? "var(--crm-rust)" : "var(--crm-field)", color: on ? "#fff" : "var(--crm-ink)" }}>
+    <button ref={ref} type="button" onClick={onClick} style={{ ...BTN, flex: "none", height: "32px", padding: "0 12px", borderRadius: "16px", display: "flex", alignItems: "center", gap: "6px", fontWeight: 500, fontSize: fs(13), whiteSpace: "nowrap", background: on ? "var(--crm-rust)" : "var(--crm-field)", color: on ? "var(--crm-on)" : "var(--crm-ink)" }}>
       {children}{label}
       {count != null && count !== "" && <span style={{ fontVariantNumeric: "tabular-nums", color: on ? "var(--crm-rust-meta)" : hot ? "var(--crm-oxblood)" : "var(--crm-faint)" }}>{count}</span>}
     </button>
@@ -85,7 +107,7 @@ export function Phone4aStatusPick({ cols }: { cols: { title: string; c: string; 
         <Ic name="chevron-down" size={14} />
       </button>
       {open && (
-        <div role="listbox" aria-label="Status" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 7, padding: "6px", boxSizing: "border-box", background: "#fff", borderRadius: "12px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", maxHeight: "60vh", overflowY: "auto" }}>
+        <div role="listbox" aria-label="Status" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 7, padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "12px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", maxHeight: "60vh", overflowY: "auto" }}>
           {cols.map(g => (
             <button key={g.title} type="button" role="option" aria-selected={g.on} onClick={() => { g.jump(); setOpen(false); }}
               style={{ ...BTN, flex: "none", height: "44px", padding: "0 10px", borderRadius: "8px", display: "flex", alignItems: "center", gap: "10px", fontSize: fs(14), fontWeight: g.on ? 600 : 400, background: g.on ? "var(--crm-field)" : "transparent", textAlign: "left" }}>
@@ -124,7 +146,7 @@ export function Phone4aWhoPick({ v }: { v: { label: string; dot: string; n: numb
         <Ic name="chevron-down" size={14} />
       </button>
       {open && (
-        <div role="listbox" aria-label="Whose chats" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 8, padding: "6px", boxSizing: "border-box", background: "#fff", borderRadius: "12px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", maxHeight: "60vh", overflowY: "auto" }}>
+        <div role="listbox" aria-label="Whose chats" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 8, padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "12px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", maxHeight: "60vh", overflowY: "auto" }}>
           <button type="button" role="option" aria-selected={v.all.on} onClick={pick(v.all.pick)} style={row(v.all.on, "10px")}><span style={{ flex: 1 }}>All</span>{n(v.all.n)}</button>
           {v.groups.map(g => (
             <div key={g.key} style={{ display: "flex", flexDirection: "column", borderTop: "1px solid var(--crm-rule-2)", marginTop: "4px", paddingTop: "4px" }}>
@@ -144,6 +166,17 @@ export function Phone4aWhoPick({ v }: { v: { label: string; dot: string; n: numb
 
 /** Change list 18 · the chat's 34 px status strip: status and wait (oxblood on pale orange), the reply window on the right; grey when cold. */
 export function Phone4aStrip({ s }: { s: { cold: boolean; left: string; right: string; dot: string } }) {
+  // IR's (ir-simple.ts): one plain line under the name, the window in fewer words.
+  if (!useIrSimple()) return <Strip s={s} />;
+  return (
+    <div data-chat-strip="" style={{ height: "34px", padding: "0 20px 8px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "8px", fontSize: fs(14), whiteSpace: "nowrap" }}>
+      <span style={{ width: "8px", height: "8px", flex: "none", borderRadius: "50%", background: s.dot }} />
+      <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", fontWeight: 600, color: s.cold ? "var(--crm-muted)" : "var(--crm-ink)" }}>{s.left}</span>
+      {s.right && <span style={{ flex: "none", color: "var(--crm-muted)" }}>{s.right.replace(/^Reply window · (.+) left$/, "$1 to reply")}</span>}
+    </div>
+  );
+}
+function Strip({ s }: { s: { cold: boolean; left: string; right: string; dot: string } }) {
   return (
     <div data-chat-strip="" style={{ height: "34px", padding: "0 16px", boxSizing: "border-box", display: "flex", alignItems: "center", gap: "8px", borderTop: "1px solid var(--crm-rule)", background: s.cold ? "var(--crm-field)" : "var(--crm-tint-attention)", fontSize: fs(13), whiteSpace: "nowrap" }}>
       <span style={{ width: "7px", height: "7px", flex: "none", borderRadius: "50%", background: s.dot }} />
@@ -154,14 +187,14 @@ export function Phone4aStrip({ s }: { s: { cold: boolean; left: string; right: s
 }
 
 type MouseH = (e: RMouseEvent<HTMLElement>) => void;
-const card: CSSProperties = { border: "1px solid var(--crm-line)", borderRadius: "16px", background: "#fff", boxSizing: "border-box" };
+const card: CSSProperties = { border: "1px solid var(--crm-line)", borderRadius: "16px", background: "var(--crm-card)", boxSizing: "border-box" };
 
 /** Change list 17 · a segmented control: the active segment rust with white words. */
 export function Phone4aSeg({ items }: { items: { label: string; on: boolean; pick: () => void }[] }) {
   return (
     <div style={{ display: "flex", padding: "4px", borderRadius: "22px", background: "var(--crm-field)" }}>
       {items.map(o => (
-        <button key={o.label} type="button" onClick={o.pick} style={{ ...BTN, flex: 1, height: "34px", borderRadius: "17px", fontSize: fs(14), fontWeight: o.on ? 500 : 400, background: o.on ? "var(--crm-rust)" : "transparent", color: o.on ? "#fff" : "var(--crm-muted)", transition: "background .15s" }}>{o.label}</button>
+        <button key={o.label} type="button" onClick={o.pick} style={{ ...BTN, flex: 1, height: "34px", borderRadius: "17px", fontSize: fs(14), fontWeight: o.on ? 500 : 400, background: o.on ? "var(--crm-rust)" : "transparent", color: o.on ? "var(--crm-on)" : "var(--crm-muted)", transition: "background .15s" }}>{o.label}</button>
       ))}
     </div>
   );
@@ -170,9 +203,10 @@ export function Phone4aSeg({ items }: { items: { label: string; on: boolean; pic
 /** Change list 19 · the rust hero: three rates in white, an amber mark over the first, each one's change readable on rust. */
 /** `compact` = v3 T01's smaller hero: 14px padding, 24px figures. */
 export function Phone4aHero({ items, cols, compact }: { items: { label: string; value: string; delta: string; good: boolean; open?: () => void }[]; cols?: number; compact?: boolean }) {
-  const n = cols ?? items.length;
+  const n = cols ?? items.length, simple = useIrSimple();
+  if (simple) return <IrHero items={items} />;
   if (compact) return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${n}, minmax(0,1fr))`, rowGap: "12px", padding: "14px 0", borderRadius: "16px", background: "var(--crm-rust)", color: "#fff" }}>
+    <div style={{ display: "grid", gridTemplateColumns: `repeat(${n}, minmax(0,1fr))`, rowGap: "12px", padding: "14px 0", borderRadius: "16px", background: "var(--crm-rust)", color: "var(--crm-on)" }}>
       {items.map((m, i) => (
         <div key={m.label} onClick={m.open} role={m.open ? "button" : undefined} style={{ display: "flex", flexDirection: "column", gap: "3px", padding: "0 16px", borderLeft: i % n ? "1px solid rgba(255,255,255,.22)" : "1px solid transparent", minWidth: 0, cursor: m.open ? "pointer" : "default" }}>
           <span style={{ width: "18px", height: "2px", background: i ? "transparent" : "var(--crm-amber)" }} />
@@ -184,7 +218,7 @@ export function Phone4aHero({ items, cols, compact }: { items: { label: string; 
     </div>
   );
   return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${n}, minmax(0,1fr))`, rowGap: "22px", padding: n === 2 ? "20px 20px 22px" : "20px 16px", borderRadius: "20px", background: "var(--crm-rust)", color: "#fff" }}>
+    <div style={{ display: "grid", gridTemplateColumns: `repeat(${n}, minmax(0,1fr))`, rowGap: "22px", padding: n === 2 ? "20px 20px 22px" : "20px 16px", borderRadius: "20px", background: "var(--crm-rust)", color: "var(--crm-on)" }}>
       {items.map((m, i) => (
         <div key={m.label} style={{ display: "flex", flexDirection: "column", gap: "4px", padding: i % n ? "0 0 0 20px" : "0 20px 0 0", borderLeft: i % n ? "1px solid rgba(255,255,255,.22)" : "0", minWidth: 0 }}>
           <span style={{ width: "18px", height: "3px", borderRadius: "2px", background: i ? "transparent" : "var(--crm-amber)", marginBottom: "6px", display: i >= n ? "none" : "block" }} />
@@ -197,15 +231,40 @@ export function Phone4aHero({ items, cols, compact }: { items: { label: string; 
   );
 }
 
+/** IR's hero (ir-simple.ts): a row a figure on glass, its change under it; one with a list behind it opens it. */
+function IrHero({ items }: { items: { label: string; value: string; delta: string; good: boolean; open?: () => void }[] }) {
+  return (
+    <div data-ir-hero="" style={{ flex: "none", padding: "2px 16px", borderRadius: "20px", background: "var(--rv-glass-card)", boxShadow: "var(--rv-glass-edge)" }}>
+      {items.map((m, i) => (
+        <div key={m.label} onClick={m.open} role={m.open ? "button" : undefined} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", minHeight: "60px", borderTop: i ? "1px solid var(--crm-rule)" : 0, cursor: m.open ? "pointer" : "default" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: fs(16) }}>{m.label}{m.open && <Ic name="chevron-right" size={14} />}</span>
+          <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "1px", fontVariantNumeric: "tabular-nums" }}>
+            <span style={{ fontSize: fs(20), fontWeight: 600, lineHeight: 1.2 }}>{m.value}</span>
+            {m.delta && <span style={{ fontSize: fs(13), color: m.good ? "var(--crm-st-won)" : "var(--crm-warn)" }}>{m.delta}</span>}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** T01 (v3) · Team Insight's head: the avatar left, "Hello, …" and the line under it, the house right; then, for CRM ·
  * Manage, Team performance | Ads performance (the Ads side is the Ads Performance page drawn under this head). */
 export function Phone4aTeamHead({ h }: { h: { greet: string; sub: string; ini: string; house: boolean; exit: () => void; sw: { sum?: boolean; sumPick?: () => void; ads: boolean; up: boolean; act?: boolean; canAds: boolean; canUp: boolean; canAct?: boolean; team: () => void; adsPick: () => void; upPick: () => void; actPick?: () => void } | null } }) {
   // Order (the owner, 2026-11-09: "整理一下手机版的 insight 顺序; team-ads-up next-activity"): Team · Ads · Up next · Activity —
   // with Overview first since 2026-11-17 (ads + team on one page, shared/phone-overview.tsx).
+  const simple = useIrSimple();
   // v4 8b (every Insight side): the words at 13 px, 500 / 600 on show; the full names kept for a screen reader.
   const seg = (label: string, on: boolean, pick: () => void, aria?: string) => (
     <button type="button" onClick={pick} aria-pressed={on} aria-label={aria} style={{ ...BTN, flex: 1, height: "34px", borderRadius: "17px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: fs(13), fontWeight: on ? 600 : 500,
-      background: on ? "#fff" : "transparent", boxShadow: on ? "0 1px 2px #2A160C1F" : "none", color: on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{label}</button>);
+      background: on ? "var(--crm-card)" : "transparent", boxShadow: on ? "0 1px 2px #2A160C1F" : "none", color: on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{label}</button>);
+  if (simple) return <IrInsightHead title={h.greet} house={h.house} exit={h.exit} tabs={h.sw ? [
+    ...(h.sw.sumPick ? [{ label: "Overview", on: !!h.sw.sum, pick: h.sw.sumPick }] : []),
+    { label: "Team", on: !h.sw.sum && !h.sw.ads && !h.sw.up && !h.sw.act, pick: h.sw.team, aria: "Team performance" },
+    ...(h.sw.canAds ? [{ label: "Ads", on: h.sw.ads, pick: h.sw.adsPick, aria: "Ads performance" }] : []),
+    ...(h.sw.canUp ? [{ label: "Up next", on: h.sw.up, pick: h.sw.upPick }] : []),
+    ...(h.sw.canAct && h.sw.actPick ? [{ label: "Activity", on: !!h.sw.act, pick: h.sw.actPick, aria: "Team activity" }] : []),
+  ] : []} />;
   // One block, 14 px between its rows whatever page it heads — so Team · Ads · Up next · Activity never move (the owner:
   // "no layout jump when switching segments"). v4 8b: "Good morning, Peter" stays; the line under it goes.
   return (
@@ -215,7 +274,7 @@ export function Phone4aTeamHead({ h }: { h: { greet: string; sub: string; ini: s
       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
         <h1 title={h.sub || undefined} style={{ margin: 0, fontFamily: TIGHT, fontSize: fs(20), fontWeight: 500, letterSpacing: "-0.01em", lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{h.greet}</h1>
       </span>
-      {h.house && <button type="button" onClick={h.exit} title="Back to Revenue app" aria-label="Back to Revenue app" style={{ ...BTN, flex: "none", width: "40px", height: "40px", borderRadius: "50%", display: "grid", placeItems: "center", boxSizing: "border-box", border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)" }}><Ic name="house" size={18} /></button>}
+      {h.house && <button type="button" onClick={h.exit} title="Back to Revenue app" aria-label="Back to Revenue app" style={{ ...BTN, flex: "none", width: "40px", height: "40px", borderRadius: "50%", display: "grid", placeItems: "center", boxSizing: "border-box", border: "1px solid var(--crm-line)", background: "var(--crm-card)", color: "var(--crm-ink)" }}><Ic name="house" size={18} /></button>}
     </div>
     {h.sw && <div style={{ flex: "none", display: "flex", padding: "3px", borderRadius: "20px", background: "var(--crm-field)" }}>{h.sw.sumPick && seg("Overview", !!h.sw.sum, h.sw.sumPick)}{seg("Team", !h.sw.sum && !h.sw.ads && !h.sw.up && !h.sw.act, h.sw.team, "Team performance")}{h.sw.canAds && seg("Ads", h.sw.ads, h.sw.adsPick, "Ads performance")}{h.sw.canUp && seg("Up next", h.sw.up, h.sw.upPick)}{h.sw.canAct && h.sw.actPick && seg("Activity", !!h.sw.act, h.sw.actPick, "Team activity")}</div>}
     </div>
@@ -231,9 +290,13 @@ type OvTeam = { name: string; c: string; leads: number; appt: string; show: stri
  * opens to its people, in the same columns.
  */
 export function Phone4aTeamOverview({ ov }: { ov: { adPerT: string; adPerD: string; vsLabel: string; ovOpenPeriod: () => void; cmpPick: () => void;
-  hero4: { label: string; value: string; delta: string; good: boolean; open?: () => void }[]; teamRows: OvTeam[]; sum?: PhoneOverviewProps | null } }) {
-  const COLS = "minmax(0,1fr) 52px 52px 52px";
+  hero4: { label: string; value: string; delta: string; good: boolean; open?: () => void }[]; byCount?: boolean; teamRows: OvTeam[]; sum?: PhoneOverviewProps | null } }) {
+  // IR counts people and has Won (the owner, 2026-12-27: "改成个数并加上 Won"); Fair and DC stay without it.
+  const won = !!ov.byCount, COLS = `minmax(0,1fr) repeat(${won ? 4 : 3}, ${won ? 42 : 52}px)`;
   const num = (bold: boolean): CSSProperties => ({ textAlign: "right", fontWeight: bold ? 500 : 400, whiteSpace: "nowrap" });
+  // IR's Overview draws the period row itself, with the brand (ir-insight.tsx).
+  const simple = useIrSimple();
+  if (simple && ov.sum) return <PhoneOverview {...ov.sum} period={{ label: ov.adPerT, dates: ov.adPerD, vs: ov.vsLabel, open: ov.ovOpenPeriod, cmp: ov.cmpPick }} />;
   return (<>
     <div data-ov-period="" style={{ flex: "none", display: "flex", alignItems: "center", gap: "6px" }}>
       <button type="button" onClick={ov.ovOpenPeriod} aria-label={`Period: ${ov.adPerT}`} style={{ ...BTN, flex: "none", height: "36px", padding: "0 12px", boxSizing: "border-box", borderRadius: "18px", display: "flex", alignItems: "center", gap: "6px", fontSize: fs(13), fontWeight: 500, background: "var(--crm-field)", color: "var(--crm-ink)", whiteSpace: "nowrap" }}>{ov.adPerT}<Ic name="chevron-down" size={13} /></button>
@@ -244,7 +307,7 @@ export function Phone4aTeamOverview({ ov }: { ov: { adPerT: string; adPerD: stri
     </div>
     {/* Insight › Overview (2026-11-17): the same period row, then ads + team on one page in place of the hero and Teams. */}
     {ov.sum ? <PhoneOverview {...ov.sum} /> : (<>
-    <div data-ov-hero="" style={{ flex: "none", display: "grid", gridTemplateColumns: "1fr 1fr", rowGap: "12px", padding: "14px 0", borderRadius: "16px", background: "var(--crm-rust)", color: "#fff" }}>
+    {simple ? <Phone4aHero items={ov.hero4} /> : <div data-ov-hero="" style={{ flex: "none", display: "grid", gridTemplateColumns: "1fr 1fr", rowGap: "12px", padding: "14px 0", borderRadius: "16px", background: "var(--crm-rust)", color: "var(--crm-on)" }}>
       {ov.hero4.map((m, i) => (
         <div key={m.label} onClick={m.open} role={m.open ? "button" : undefined} style={{ display: "flex", flexDirection: "column", gap: "3px", minWidth: 0, padding: "0 16px", borderLeft: i % 2 ? "1px solid rgba(255,255,255,.22)" : "1px solid transparent", cursor: m.open ? "pointer" : "default" }}>
           <span style={{ width: "18px", height: "2px", background: i ? "transparent" : "var(--crm-amber)" }} />
@@ -255,11 +318,11 @@ export function Phone4aTeamOverview({ ov }: { ov: { adPerT: string; adPerD: stri
           </span>
         </div>
       ))}
-    </div>
+    </div>}
     <div data-ov-teams="" style={{ flex: "none", display: "flex", flexDirection: "column" }}>
       <div style={{ display: "grid", gridTemplateColumns: COLS, columnGap: "6px", alignItems: "baseline", paddingBottom: "8px", borderBottom: "1px solid var(--crm-rule)" }}>
         <h2 style={{ margin: 0, fontFamily: TIGHT, fontSize: fs(17), fontWeight: 500 }}>Teams</h2>
-        {["Leads", "Appt", "Show"].map(c => <span key={c} style={{ fontSize: fs(11), fontWeight: 500, color: "var(--crm-muted)", textAlign: "right" }}>{c}</span>)}
+        {["Leads", "Appt", "Show", ...(won ? ["Won"] : [])].map(c => <span key={c} style={{ fontSize: fs(11), fontWeight: 500, color: "var(--crm-muted)", textAlign: "right" }}>{c}</span>)}
       </div>
       {ov.teamRows.map(t => (
         <div key={t.name} style={{ display: "flex", flexDirection: "column", borderBottom: "1px solid var(--crm-rule-soft)" }}>
@@ -269,7 +332,7 @@ export function Phone4aTeamOverview({ ov }: { ov: { adPerT: string; adPerD: stri
               <span style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.name}</span>
               {t.canOpen && <span style={{ flex: "none", display: "flex", color: "var(--crm-faint-2)", transform: `rotate(${t.rot})`, transition: "transform 150ms" }}><Ic name="chevron-right" size={12} /></span>}
             </span>
-            <span style={num(true)}>{t.leads}</span><span style={num(false)}>{t.appt}</span><span style={num(false)}>{t.show}</span>
+            <span style={num(true)}>{t.leads}</span><span style={num(false)}>{t.appt}</span><span style={num(false)}>{t.show}</span>{won && <span style={{ ...num(!!t.won), color: t.won ? "var(--crm-rust)" : undefined }}>{t.won ?? 0}</span>}
           </div>
           {t.open && t.people.map(p => (
             <div key={p.name} onClick={p.open} role="button" style={{ display: "grid", gridTemplateColumns: COLS, columnGap: "6px", alignItems: "center", minHeight: "48px", padding: `0 0 0 ${p.pad}`, borderTop: "1px dashed var(--crm-rule)", fontSize: fs(13), fontVariantNumeric: "tabular-nums", cursor: "pointer" }}>
@@ -280,7 +343,7 @@ export function Phone4aTeamOverview({ ov }: { ov: { adPerT: string; adPerD: stri
                   <span style={{ fontSize: fs(11), color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.tag}<b style={{ fontWeight: 600, color: "var(--crm-oxblood)" }}>{p.waiting}</b></span>
                 </span>
               </span>
-              <span style={num(true)}>{p.leads}</span><span style={num(false)}>{p.appt}</span><span style={num(false)}>{p.show}</span>
+              <span style={num(true)}>{p.leads}</span><span style={num(false)}>{p.appt}</span><span style={num(false)}>{p.show}</span>{won && <span style={{ ...num(!!p.won), color: p.won ? "var(--crm-rust)" : undefined }}>{p.won ?? 0}</span>}
             </div>
           ))}
         </div>
@@ -289,6 +352,10 @@ export function Phone4aTeamOverview({ ov }: { ov: { adPerT: string; adPerD: stri
     </>)}
   </>);
 }
+
+/** Member work type and an ad's split: IR's own drawing, or the generated one inside (tools/crm-design/ir-marks.cjs). */
+export function Phone4aWorkType({ children, ...p }: Parameters<typeof IrWorkType>[0] & { children: ReactNode }) { return useIrSimple() ? <IrWorkType {...p} /> : <>{children}</>; }
+export function Phone4aAdSplit({ children, ...p }: AdSplitProps & { children: ReactNode }) { return useIrSimple() ? <IrAdSplit {...p} /> : <>{children}</>; }
 
 type SplitRow = { team: string; c: string; v: string; range: number; set: (e: RChangeEvent<HTMLInputElement>) => void; setN: (e: RChangeEvent<HTMLInputElement>) => void; selAll: (e: FocusEvent<HTMLInputElement>) => void };
 type InnerVM = { id: string; name: string; c: string; ok: boolean; modeLbl: string; held: number; count: number; custom: boolean; isEven: boolean; sum: string; sumFg: string; evenLine: string;
@@ -319,7 +386,7 @@ export function Phone4aSplitTeams({ s, inner, enterNext }: { s: { splits: SplitR
                   <span style={{ fontSize: fs(11.5), color: g?.held ? "var(--crm-oxblood)" : "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{line}</span>
                 </span>
               </button>
-              <label style={{ flex: "none", width: "88px", height: "34px", padding: "0 8px 0 6px", boxSizing: "border-box", borderRadius: "10px", border: "1px solid var(--crm-line)", background: "#fff", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "4px" }}>
+              <label style={{ flex: "none", width: "88px", height: "34px", padding: "0 8px 0 6px", boxSizing: "border-box", borderRadius: "10px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "4px" }}>
                 <input type="text" inputMode="decimal" aria-label={`${r.team} share`} value={r.v} onChange={r.setN} onFocus={r.selAll} enterKeyHint="next" onKeyDown={enterNext}
                   style={{ width: "100%", minWidth: 0, border: 0, background: "transparent", textAlign: "right", font: "inherit", fontFamily: TIGHT, fontSize: fs(15), fontWeight: 500, color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums", outline: "none", padding: 0 }} />
                 <span style={{ flex: "none", fontSize: fs(11), color: "var(--crm-faint)" }}>%</span>
@@ -331,7 +398,7 @@ export function Phone4aSplitTeams({ s, inner, enterNext }: { s: { splits: SplitR
                 <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>{g.modes.map(m => (
                   <button key={m.label} type="button" onClick={m.pick} style={{ ...BTN, padding: "2px 0 4px", fontSize: fs(13), color: m.w > 500 ? "var(--crm-ink)" : "var(--crm-muted)", fontWeight: m.w > 500 ? 600 : 500, borderBottom: `2px solid ${m.w > 500 ? "var(--crm-rust)" : "transparent"}` }}>{m.label}</button>))}
                   {/* Adjust split is an icon at the top-right (the owner, 2026-10-24: "adjust split放到右上角，或者變成一個調整的符號"). */}
-                  {g.custom && <button type="button" onClick={g.adjust} aria-label="Adjust split" title="Adjust split" style={{ ...BTN, marginLeft: "auto", width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "#fff", display: "grid", placeItems: "center", color: "var(--crm-ink)" }}><Ic name="sliders-horizontal" size={14} /></button>}
+                  {g.custom && <button type="button" onClick={g.adjust} aria-label="Adjust split" title="Adjust split" style={{ ...BTN, marginLeft: "auto", width: "32px", height: "32px", borderRadius: "50%", border: "1px solid var(--crm-line)", background: "var(--crm-card)", display: "grid", placeItems: "center", color: "var(--crm-ink)" }}><Ic name="sliders-horizontal" size={14} /></button>}
                 </div>
                 {g.isEven && <span style={{ fontSize: fs(12), lineHeight: 1.45, color: "var(--crm-muted)" }}>{g.evenLine}</span>}
                 {g.custom && g.people.map(p => (
@@ -359,7 +426,7 @@ export function Phone4aAdjustSheet({ s }: { s: { name: string; c: string; sub: s
   const pct = s.modeLbl === "By %", even = s.modeLbl === "Evenly";
   return (
     <div style={{ position: "absolute", inset: 0, zIndex: 20, display: "flex", flexDirection: "column", justifyContent: "flex-end", background: "rgba(42,22,12,.38)" }} onClick={s.cancel}>
-      <div role="dialog" aria-label={`Adjust split · ${s.name}`} onClick={e => e.stopPropagation()} style={{ maxHeight: "78%", display: "flex", flexDirection: "column", borderRadius: "24px 24px 0 0", background: "#fff" }}>
+      <div role="dialog" aria-label={`Adjust split · ${s.name}`} onClick={e => e.stopPropagation()} style={{ maxHeight: "78%", display: "flex", flexDirection: "column", borderRadius: "24px 24px 0 0", background: "var(--crm-card)" }}>
         <span style={{ alignSelf: "center", width: "36px", height: "4px", margin: "8px 0 4px", borderRadius: "2px", background: "var(--crm-line)" }} />
         <div style={{ flex: "none", display: "flex", alignItems: "flex-start", gap: "10px", padding: "4px 20px 10px" }}>
           <span style={{ flex: "none", width: "9px", height: "9px", marginTop: "8px", borderRadius: "2px", background: s.c }} />
@@ -371,7 +438,7 @@ export function Phone4aAdjustSheet({ s }: { s: { name: string; c: string; sub: s
         </div>
         <div style={{ flex: "none", display: "flex", gap: "2px", margin: "0 20px 6px", padding: "3px", borderRadius: "20px", background: "var(--crm-field)" }}>{s.modes.map(m => (
           <button key={m.label} type="button" onClick={m.pick} aria-pressed={m.w > 500} style={{ ...BTN, flex: 1, height: "30px", borderRadius: "15px", fontSize: fs(12.5), fontWeight: 500,
-            background: m.w > 500 ? "#fff" : "transparent", boxShadow: m.w > 500 ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: m.w > 500 ? "var(--crm-ink)" : "var(--crm-muted)" }}>{m.label}</button>))}</div>
+            background: m.w > 500 ? "var(--crm-card)" : "transparent", boxShadow: m.w > 500 ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: m.w > 500 ? "var(--crm-ink)" : "var(--crm-muted)" }}>{m.label}</button>))}</div>
         <div style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "0 20px" }}>
           {s.people.map(p => (
             <div key={p.name} style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "8px 0", borderTop: "1px solid var(--crm-rule-soft)", opacity: p.locked ? 0.55 : 1 }}>
@@ -397,8 +464,8 @@ export function Phone4aAdjustSheet({ s }: { s: { name: string; c: string; sub: s
           {s.ok && <span style={{ display: "flex", color: "var(--crm-ink)" }}><Ic name="check" size={14} /></span>}
         </div>}
         <div style={{ flex: "none", display: "flex", gap: "10px", padding: "10px 20px calc(12px + var(--safe-bottom, 0px))" }}>
-          <button type="button" onClick={s.cancel} style={{ ...BTN, flex: 1, height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "#fff", fontSize: fs(15), fontWeight: 500, color: "var(--crm-ink)" }}>Cancel</button>
-          <button type="button" onClick={s.apply} disabled={!s.apply} style={{ ...BTN, flex: 1.6, height: "44px", borderRadius: "22px", background: s.apply ? "var(--crm-rust)" : "var(--crm-faint-2)", color: "#fff", fontSize: fs(15), fontWeight: 600 }}>Apply</button>
+          <button type="button" onClick={s.cancel} style={{ ...BTN, flex: 1, height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", fontSize: fs(15), fontWeight: 500, color: "var(--crm-ink)" }}>Cancel</button>
+          <button type="button" onClick={s.apply} disabled={!s.apply} style={{ ...BTN, flex: 1.6, height: "44px", borderRadius: "22px", background: s.apply ? "var(--crm-rust)" : "var(--crm-faint-2)", color: "var(--crm-on)", fontSize: fs(15), fontWeight: 600 }}>Apply</button>
         </div>
       </div>
     </div>
@@ -409,13 +476,13 @@ export function Phone4aAdjustSheet({ s }: { s: { name: string; c: string; sub: s
  *  always — as the desktop's window (DeskApplyAds). Over the whole screen (PanelScreens draws it, beside the generated
  *  markup). Behaviour: shared/apply-ads.ts. */
 export function Phone4aApplySheet({ s }: { s: ApplyWindowVM }) {
-  const [busy, setBusy] = useState(false), ok = s.go.ok && !busy;
+  const [busy, setBusy] = useState(false), ok = s.go.ok && !busy, ir = useIrSimple();
   const go = async () => { if (!ok || !s.go.run) return; setBusy(true); try { await s.go.run(); } finally { setBusy(false); } };
   const tag = (label: string, bg: string, fg: string) => (
     <span style={{ flex: "none", height: "20px", padding: "0 8px", borderRadius: "10px", display: "inline-flex", alignItems: "center", background: bg, color: fg, fontSize: fs(11), fontWeight: 500, whiteSpace: "nowrap" }}>{label}</span>);
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 40, display: "flex", flexDirection: "column", justifyContent: "flex-end", background: "rgba(42,22,12,.38)" }} onClick={s.close}>
-      <div role="dialog" aria-label="Save and apply to all" onClick={e => e.stopPropagation()} style={{ maxHeight: "82%", display: "flex", flexDirection: "column", borderRadius: "24px 24px 0 0", background: "#fff" }}>
+      <div role="dialog" aria-label="Save and apply to all" onClick={e => e.stopPropagation()} style={{ maxHeight: "82%", display: "flex", flexDirection: "column", borderRadius: "24px 24px 0 0", background: "var(--crm-card)" }}>
         <span style={{ alignSelf: "center", width: "36px", height: "4px", margin: "8px 0 4px", borderRadius: "2px", background: "var(--crm-line)" }} />
         <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "10px", padding: "4px 20px 10px" }}>
           <span style={{ flex: 1, minWidth: 0, fontFamily: TIGHT, fontSize: fs(16), fontWeight: 500, color: "var(--crm-ink)" }}>Save and apply to all</span>
@@ -423,7 +490,7 @@ export function Phone4aApplySheet({ s }: { s: ApplyWindowVM }) {
         </div>
         <div role="radiogroup" aria-label="Apply" style={{ flex: "none", display: "flex", gap: "2px", margin: "0 20px 8px", padding: "3px", borderRadius: "20px", background: "var(--crm-field)" }}>{s.modes.map(m => (
           <button key={m.label} type="button" role="radio" aria-checked={m.on} onClick={m.pick} style={{ ...BTN, flex: 1, height: "32px", borderRadius: "16px", fontSize: fs(13), fontWeight: 500,
-            background: m.on ? "#fff" : "transparent", boxShadow: m.on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: m.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{m.label}</button>))}</div>
+            background: m.on ? "var(--crm-card)" : "transparent", boxShadow: m.on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: m.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{m.label}</button>))}</div>
         <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "8px", padding: "4px 20px 6px" }}>
           <span style={{ fontSize: fs(11), fontWeight: 600, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--crm-muted)" }}>Ads</span>
           <span style={{ fontSize: fs(12), color: "var(--crm-faint)" }}>{s.count}</span>
@@ -437,14 +504,14 @@ export function Phone4aApplySheet({ s }: { s: ApplyWindowVM }) {
                 <span style={{ fontSize: fs(13.5), fontWeight: 500, color: "var(--crm-ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</span>
                 <span style={{ fontSize: fs(11.5), color: "var(--crm-muted)" }}>{r.leads}</span>
               </span>
-              {r.fixed && tag("This ad", "var(--crm-tint-attention)", "var(--crm-ink)")}
+              {r.fixed && tag("This ad", ir ? "var(--crm-field)" : "var(--crm-tint-attention)", "var(--crm-ink)")}
               {r.together && tag("Together", "var(--crm-tint-cold)", "var(--crm-ink-soft)")}
               {r.status && tag(r.status.label, r.status.bg, r.status.fg)}
             </label>))}
         </div>
         <div style={{ flex: "none", display: "flex", gap: "10px", padding: "10px 20px calc(12px + var(--safe-bottom, 0px))", borderTop: "1px solid var(--crm-rule)" }}>
-          <button type="button" onClick={s.close} style={{ ...BTN, flex: 1, height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "#fff", fontSize: fs(15), fontWeight: 500, color: "var(--crm-ink)" }}>Cancel</button>
-          <button type="button" onClick={() => void go()} disabled={!ok} style={{ ...BTN, flex: 1.6, height: "44px", borderRadius: "22px", background: ok ? "var(--crm-rust)" : "var(--crm-faint-2)", color: "#fff", fontSize: fs(15), fontWeight: 600 }}>{busy ? "Saving…" : s.go.label}</button>
+          <button type="button" onClick={s.close} style={{ ...BTN, flex: 1, height: "44px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", fontSize: fs(15), fontWeight: 500, color: "var(--crm-ink)" }}>Cancel</button>
+          <button type="button" onClick={() => void go()} disabled={!ok} style={{ ...BTN, flex: 1.6, height: "44px", borderRadius: "22px", background: ok ? "var(--crm-rust)" : "var(--crm-faint-2)", color: "var(--crm-on)", fontSize: fs(15), fontWeight: 600 }}>{busy ? "Saving…" : s.go.label}</button>
         </div>
       </div>
     </div>
@@ -466,17 +533,18 @@ type ProfRow = { label: string; icon: Icon4a; open: () => void; n: string; badge
 /** v3 T06 / M12 · a Profile as the prototype draws it: the house top-right, the avatar centred with its name and line, on
  * the Team side View as a team member (the dark card), then groups of rows (MANAGE · ME, or MESSAGES) as white cards —
  * each row a solid rust tile, a count or state, a chevron. */
-export function Phone4aProfile({ p }: { p: { ini: string; name: string; sub: string; house: boolean; exit: () => void; viewAs?: () => void; groups: { title: string; rows: ProfRow[] }[]; flush?: boolean } }) {
+export function Phone4aProfile({ p }: { p: ProfileProps }) { return useIrSimple() ? <IrProfile p={p} /> : <Profile p={p} />; }
+function Profile({ p }: { p: { ini: string; name: string; sub: string; house: boolean; exit: () => void; viewAs?: () => void; groups: { title: string; rows: ProfRow[] }[]; flush?: boolean } }) {
   const Group = ({ title, rows }: { title: string; rows: ProfRow[] }) => rows.length ? (
     <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
       <span style={{ padding: "0 6px", fontSize: fs(11), fontWeight: 500, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--crm-faint)" }}>{title}</span>
-      <div style={{ borderRadius: "16px", background: "#fff", boxShadow: "0 1px 2px rgba(42,22,12,.04), 0 6px 18px rgba(42,22,12,.06)", overflow: "hidden" }}>
+      <div style={{ borderRadius: "16px", background: "var(--crm-card)", boxShadow: "0 1px 2px rgba(42,22,12,.04), 0 6px 18px rgba(42,22,12,.06)", overflow: "hidden" }}>
         {rows.map((r, i) => (
           <button key={r.label} type="button" onClick={r.open} style={{ ...BTN, width: "100%", display: "flex", alignItems: "center", gap: "14px", padding: "12px 16px", boxSizing: "border-box", borderTop: i ? "1px solid var(--crm-rule-soft)" : 0, textAlign: "left" }}>
-            <span style={{ flex: "none", width: "34px", height: "34px", borderRadius: "10px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff" }}><Ic name={r.icon} size={17} /></span>
+            <span style={{ flex: "none", width: "34px", height: "34px", borderRadius: "10px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "var(--crm-on)" }}><Ic name={r.icon} size={17} /></span>
             <span style={{ flex: 1, minWidth: 0, fontSize: fs(15), fontWeight: 500, color: "var(--crm-ink)" }}>{r.label}</span>
             {r.n && (r.badge
-              ? <span style={{ minWidth: "22px", height: "22px", padding: "0 6px", boxSizing: "border-box", borderRadius: "11px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff", fontSize: fs(12), fontWeight: 600 }}>{r.n}</span>
+              ? <span style={{ minWidth: "22px", height: "22px", padding: "0 6px", boxSizing: "border-box", borderRadius: "11px", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: fs(12), fontWeight: 600 }}>{r.n}</span>
               : <span style={{ fontSize: fs(14), color: "var(--crm-muted)", fontVariantNumeric: "tabular-nums" }}>{r.n}</span>)}
             <span style={{ display: "flex", color: "var(--crm-faint-2)" }}><Ic name="chevron-right" size={15} /></span>
           </button>
@@ -487,22 +555,22 @@ export function Phone4aProfile({ p }: { p: { ini: string; name: string; sub: str
   return (
     // flush: drawn inside a page that pads itself (Mine's Profile) — it takes that padding back.
     <main data-prof-glow="1" style={{ flex: "1 1 auto", minHeight: 0, margin: p.flush ? "-14px -20px -24px" : 0, overflowY: "auto", scrollbarWidth: "none", padding: "14px 20px 24px", display: "flex", flexDirection: "column", gap: "16px",
-      background: "linear-gradient(180deg, var(--crm-sand) 0%, var(--crm-sel) 18%, #fff 42%)" }}>
+      background: "linear-gradient(180deg, var(--crm-sand) 0%, var(--crm-sel) 18%, var(--crm-card) 42%)" }}>
       <div style={{ display: "flex", justifyContent: "flex-end", minHeight: "40px" }}>
-        {p.house && <button type="button" onClick={p.exit} title="Back to Revenue app" aria-label="Back to Revenue app" style={{ ...BTN, width: "40px", height: "40px", borderRadius: "50%", display: "grid", placeItems: "center", background: "rgba(255,255,255,.7)", color: "var(--crm-ink)" }}><Ic name="house" size={18} /></button>}
+        {p.house && <button type="button" onClick={p.exit} title="Back to Revenue app" aria-label="Back to Revenue app" style={{ ...BTN, width: "40px", height: "40px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-veil)", color: "var(--crm-ink)" }}><Ic name="house" size={18} /></button>}
       </div>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", marginTop: "-6px" }}>
-        <span style={{ width: "92px", height: "92px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff", border: "4px solid #fff", boxShadow: "0 4px 14px rgba(42,22,12,.12)", fontFamily: TIGHT, fontSize: fs(32), fontWeight: 500 }}>{p.ini}</span>
+        <span style={{ width: "92px", height: "92px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "var(--crm-on)", border: "4px solid var(--crm-card)", boxShadow: "0 4px 14px rgba(42,22,12,.12)", fontFamily: TIGHT, fontSize: fs(32), fontWeight: 500 }}>{p.ini}</span>
         <h1 style={{ margin: "6px 0 0", fontFamily: TIGHT, fontSize: fs(22), fontWeight: 500, letterSpacing: "-0.01em", color: "var(--crm-ink)" }}>{p.name}</h1>
         <span style={{ fontSize: fs(13), color: "var(--crm-muted)" }}>{p.sub}</span>
       </div>
-      {p.viewAs && <button type="button" onClick={p.viewAs} style={{ ...BTN, display: "flex", alignItems: "center", gap: "12px", padding: "14px 16px", borderRadius: "16px", background: "var(--crm-ink)", color: "#fff", textAlign: "left" }}>
+      {p.viewAs && <button type="button" onClick={p.viewAs} data-crm-band="" style={{ ...BTN, display: "flex", alignItems: "center", gap: "12px", padding: "14px 16px", borderRadius: "16px", background: "var(--crm-ink)", color: "var(--crm-on)", textAlign: "left" }}>
         <span style={{ flex: "none", width: "36px", height: "36px", borderRadius: "50%", display: "grid", placeItems: "center", background: "rgba(255,255,255,.12)", color: "var(--crm-peach)" }}><Ic name="users" size={17} /></span>
         <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" }}>
           <span style={{ fontSize: fs(15), fontWeight: 600 }}>View as a team member</span>
-          <span style={{ fontSize: fs(12), color: "var(--crm-peach-soft)" }}>Open anyone&apos;s CRM · reply and book for them</span>
+          <span style={{ fontSize: fs(12), color: "var(--crm-view-sub)" }}>Open anyone&apos;s CRM · reply and book for them</span>
         </span>
-        <span style={{ display: "flex", color: "var(--crm-peach-soft)" }}><Ic name="chevron-right" size={15} /></span>
+        <span style={{ display: "flex", color: "var(--crm-view-sub)" }}><Ic name="chevron-right" size={15} /></span>
       </button>}
       {p.groups.map(g => <Group key={g.title} title={g.title} rows={g.rows} />)}
     </main>
@@ -510,11 +578,13 @@ export function Phone4aProfile({ p }: { p: { ini: string; name: string; sub: str
 }
 
 /** M11 · Mine's Insight: Month / Week / Day / Range, the rust hero, the counts, Avg. reply time and Leads by status. */
-export function Phone4aInsightMine({ v }: { v: { p4: {
+type MineVM = { v: { p4: {
   periods: { label: string; on: boolean; pick: () => void }[]; range: string;
   hero: { label: string; value: string; delta: string; good: boolean }[];
   counts: { label: string; n: number; open: MouseH }[]; reply: { n: string; unit: string };
-  status: { label: string; n: number; c: string; hot: boolean; open: () => void }[]; total: number } } }) {
+  status: { label: string; n: number; c: string; hot: boolean; open: () => void }[]; total: number } } };
+export function Phone4aInsightMine({ v }: MineVM) { return useIrSimple() ? <IrInsightMine p={v.p4} /> : <InsightMine v={v} />; }
+function InsightMine({ v }: MineVM) {
   const P = v.p4;
   return (
     <main style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", scrollbarWidth: "none", padding: "6px 20px 24px", display: "flex", flexDirection: "column", gap: "16px" }}>
@@ -562,24 +632,25 @@ export function Phone4aInsightMine({ v }: { v: { p4: {
 
 
 /** M10 · the Calendar's title row: "Calendar" and its views (Month · Week · Day — production's three; 4a's segmented look). */
-export function Phone4aCalHead({ v }: { v: { calViews: { label: string; weight: number; pick: () => void }[]; calBook?: () => void } }) {
+type CalHeadVM = { v: { calViews: { label: string; weight: number; pick: () => void }[]; calBook?: () => void } };
+export function Phone4aCalHead({ v }: CalHeadVM) { return useIrSimple() ? <IrCalHead v={v} /> : <CalHead v={v} />; }
+function CalHead({ v }: CalHeadVM) {
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "0 20px" }}>
       <h1 style={{ margin: 0, fontFamily: TIGHT, fontWeight: 500, fontSize: fs(30), letterSpacing: "-0.025em", lineHeight: 1.2 }}>Calendar</h1>
       <div style={{ marginLeft: "auto", display: "flex", padding: "4px", borderRadius: "22px", background: "var(--crm-field)" }}>
         {v.calViews.map(o => { const on = o.weight > 600;
-          return <button key={o.label} type="button" onClick={o.pick} style={{ ...BTN, height: "34px", padding: "0 14px", borderRadius: "17px", fontSize: fs(14), fontWeight: on ? 500 : 400, background: on ? "var(--crm-rust)" : "transparent", color: on ? "#fff" : "var(--crm-muted)" }}>{o.label}</button>; })}
+          return <button key={o.label} type="button" onClick={o.pick} style={{ ...BTN, height: "34px", padding: "0 14px", borderRadius: "17px", fontSize: fs(14), fontWeight: on ? 500 : 400, background: on ? "var(--crm-rust)" : "transparent", color: on ? "var(--crm-on)" : "var(--crm-muted)" }}>{o.label}</button>; })}
       </div>
       {/* Book appt, top right (the owner, 2026-11-19): pick a customer, then their Book visit. */}
-      {v.calBook && <button type="button" onClick={v.calBook} data-book-appt="" aria-label="Book appt" title="Book appt" style={{ ...BTN, flex: "none", width: "40px", height: "40px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff" }}><Ic name="plus" size={20} /></button>}
+      {v.calBook && <button type="button" onClick={v.calBook} data-book-appt="" aria-label="Book appt" title="Book appt" style={{ ...BTN, flex: "none", width: "40px", height: "40px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "var(--crm-on)" }}><Ic name="plus" size={20} /></button>}
     </div>
   );
 }
 
-type CalCell = { n: number; pick: () => void; isT: boolean; isS: boolean; inM: boolean; has: boolean; evC: string };
 /** M10 · the month: October 2026 with Today and ‹ ›, the weekday letters, a number per day and a dot under a day with visits. */
-export function Phone4aCalMonth({ v }: { v: { cal4: { month: string; prev: () => void; next: () => void }; calToday: (e: RMouseEvent<HTMLElement>) => void; calWk: string[]; calCells: CalCell[];
-  calSwDown: (e: RPointerEvent<HTMLElement>) => void; calSwUp: (e: RPointerEvent<HTMLElement>) => void } }) {
+export function Phone4aCalMonth({ v }: { v: CalMonthProps }) { return useIrSimple() ? <IrCalMonth v={v} /> : <CalMonth v={v} />; }
+function CalMonth({ v }: { v: CalMonthProps }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "0 10px 14px", borderBottom: "1px solid var(--crm-rule)" }}>
       <div data-drag-scroll="" style={{ display: "flex", alignItems: "center", gap: "4px", padding: "4px 10px 0" }}>
@@ -595,7 +666,7 @@ export function Phone4aCalMonth({ v }: { v: { cal4: { month: string; prev: () =>
         {v.calCells.map((c, i) => (
           <button key={i} type="button" onClick={c.pick} style={{ ...BTN, height: "42px", display: "flex", flexDirection: "column", alignItems: "center", gap: "2px", visibility: c.inM ? "visible" : "hidden" }}>
             <span style={{ width: "34px", height: "34px", borderRadius: "50%", display: "grid", placeItems: "center", fontSize: fs(16), fontVariantNumeric: "tabular-nums", fontWeight: c.isT ? 500 : 400,
-              background: c.isT ? "var(--crm-rust)" : c.isS ? "var(--crm-sel)" : "transparent", color: c.isT ? "#fff" : "var(--crm-ink)" }}>{c.n}</span>
+              background: c.isT ? "var(--crm-rust)" : c.isS ? "var(--crm-sel)" : "transparent", color: c.isT ? "var(--crm-on)" : "var(--crm-ink)" }}>{c.n}</span>
             <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: c.has ? c.evC : "transparent" }} />
           </button>
         ))}
@@ -615,7 +686,7 @@ function KeyRow({ k }: { k: CalKeys }) {
     <div data-key-row="" style={{ display: "flex", flexWrap: "wrap", gap: "6px", padding: "2px 0 8px" }}>
       {k.keyOut
         ? <button type="button" onClick={k.keyOut.view} title="See the photo of the key collected" style={done}><Ic name="key-round" size={14} />Key collected · {k.keyOut.time}</button>
-        : <button type="button" onClick={k.takeKey} style={{ ...chip, background: "#fff", color: "var(--crm-rust)", border: "1px dashed var(--crm-rust)" }}><Ic name="key-round" size={14} />Collect key · photo<Ic name="camera" size={14} /></button>}
+        : <button type="button" onClick={k.takeKey} style={{ ...chip, background: "var(--crm-card)", color: "var(--crm-rust)", border: "1px dashed var(--crm-rust)" }}><Ic name="key-round" size={14} />Collect key · photo<Ic name="camera" size={14} /></button>}
       {k.keyBack && <button type="button" onClick={k.keyBack.view} title="See the photo of the key returned" style={done}><Ic name="check" size={14} />Key returned · {k.keyBack.time}</button>}
     </div>
   );
@@ -627,9 +698,10 @@ export function Phone4aCalLists({ v }: { v: {
   hasToday: boolean; todayCount: string; noUpcoming: boolean; upTitle: string; upCount: string;
   todayList: (CalItem & CalKeys & { due: boolean; soon: string; change: unknown; came: () => void; noShow: () => void; cameLabel?: string })[];
   upList: (CalItem & { done: boolean; remind: () => void; rLabel: string; change: unknown })[]; cal4: { today: string } } }) {
+  const simple = useIrSimple();
   const Kick = ({ children }: { children: ReactNode }) => <span style={{ padding: "4px 4px 0", fontSize: fs(11), fontWeight: 500, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--crm-faint)" }}>{children}</span>;
   const Card = ({ a, today, btns, keys }: { a: CalItem; today?: boolean; btns: CalBtn[]; keys?: CalKeys }) => {
-    const bg = today ? "var(--crm-today-bg)" : "#fff", bd = today ? "var(--crm-today-line)" : "var(--crm-nav-line)", bar = `inset 4px 0 0 ${today ? "var(--crm-today)" : "transparent"}`;
+    const bg = today ? "var(--crm-today-bg)" : "var(--crm-card)", bd = today ? "var(--crm-today-line)" : "var(--crm-nav-line)", bar = `inset 4px 0 0 ${today ? "var(--crm-today)" : "transparent"}`;
     return (<div>
       <div style={{ display: "flex", gap: "12px", padding: "12px 14px 10px", borderRadius: "16px 16px 0 0", background: bg, border: `1px solid ${bd}`, borderBottom: 0, boxShadow: bar }}>
         <button type="button" onClick={a.open as () => void} style={{ ...BTN, width: "52px", flex: "none", display: "flex", flexDirection: "column", gap: "1px", alignItems: "flex-start" }}>
@@ -639,7 +711,7 @@ export function Phone4aCalLists({ v }: { v: {
         <button type="button" onClick={a.open as () => void} style={{ ...BTN, flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "2px", textAlign: "left" }}>
           <span style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
             <span style={{ fontSize: fs(15), fontWeight: 500, color: "var(--crm-ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.name}</span>
-            {today && <span style={{ flex: "none", height: "20px", padding: "0 8px", borderRadius: "10px", display: "inline-flex", alignItems: "center", gap: "4px", background: "var(--crm-today)", color: "#fff", fontSize: fs(10), fontWeight: 600, letterSpacing: ".04em" }}><span style={{ width: "5px", height: "5px", borderRadius: "50%", background: "#fff" }} />TODAY</span>}
+            {today && <span style={{ flex: "none", height: "20px", padding: "0 8px", borderRadius: "10px", display: "inline-flex", alignItems: "center", gap: "4px", background: "var(--crm-today)", color: "var(--crm-on)", fontSize: fs(10), fontWeight: 600, letterSpacing: ".04em" }}><span style={{ width: "5px", height: "5px", borderRadius: "50%", background: "var(--crm-card)" }} />TODAY</span>}
           </span>
           <span style={{ fontSize: fs(12), color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.room}</span>
         </button>
@@ -649,7 +721,7 @@ export function Phone4aCalLists({ v }: { v: {
         {btns.map(x => {
           const fill = x.kind === "green" ? "var(--crm-today)" : x.kind === "main" ? "var(--crm-rust)" : "";
           return <button key={x.label} type="button" onClick={x.on} style={{ ...BTN, flex: "1 1 0", minWidth: 0, height: "36px", borderRadius: "18px", display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", fontSize: fs(13), fontWeight: 500, whiteSpace: "nowrap",
-            background: fill || "#fff", color: fill ? "#fff" : "var(--crm-ink)", border: `1px solid ${fill || "var(--crm-line)"}` }}>{x.label}</button>;
+            background: fill || "var(--crm-card)", color: fill ? "var(--crm-on)" : "var(--crm-ink)", border: `1px solid ${fill || "var(--crm-line)"}` }}>{x.label}</button>;
         })}
       </div>
     </div>);
@@ -659,6 +731,14 @@ export function Phone4aCalLists({ v }: { v: {
   const today = v.todayList.filter(a => !a.due), due = v.todayList.filter(a => a.due);
   const marks = (a: (typeof v.todayList)[number], green: boolean): CalBtn[] => [
     { label: "Change", on: a.change as () => void }, { label: "No show", on: a.noShow }, { label: a.cameLabel ?? "Show up", kind: green ? "green" : "main", on: a.came }];
+  if (simple) {
+    const visit = (a: CalItem, btns: CalBtn[], room = a.room, k?: CalKeys): IrVisit => ({ name: a.name, room, open: a.open as () => void, t: a.t, ap: a.ap, btns, keys: k?.keyOn ? <KeyRow k={k} /> : undefined });
+    return <IrCalLists none={v.noUpcoming ? v.upTitle : undefined} days={[
+      ...(v.hasToday && today.length ? [{ title: `Today · ${v.cal4.today}`, today: true, items: today.map(a => visit(a, marks(a, true), a.soon ? `${a.room} · ${a.soon}` : a.room, a)) }] : []),
+      ...(v.hasToday ? byDay(due).map(([d, xs]) => ({ title: `Did they come? · ${d}`, items: xs.map(a => visit(a, marks(a, false), a.room, a)) })) : []),
+      ...byDay(v.upList).map(([d, xs]) => ({ title: `Upcoming · ${d}`, items: xs.map(a => visit(a, [{ label: "Change", on: a.change as () => void }, { label: a.done ? "Send again" : a.rLabel, kind: "main" as const, on: a.remind }])) })),
+    ]} />;
+  }
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: "10px", margin: "4px 0 -24px", padding: "14px 16px 28px", background: "var(--crm-hover)", flex: "1 0 auto" }}>
       {v.hasToday && today.length > 0 && (<><Kick>Today · {v.cal4.today}</Kick>{today.map((a, i) => <Card key={"t" + i} a={{ ...a, room: a.soon ? `${a.room} · ${a.soon}` : a.room }} today btns={marks(a, true)} keys={a} />)}</>)}
@@ -672,15 +752,17 @@ export function Phone4aCalLists({ v }: { v: {
 
 /** T03 · an ad on Assignment: its channel, name and headline, the leads, the split bar in team colours, a chevron (the card opens
  * its split) and, unset, "Not set up" (v3). */
-export function Phone4aAdCard({ a }: { a: { name: string; head: string; wa: boolean; leads: number; setUp: boolean; held?: boolean; heldTxt?: string; bar: { w: string; c: string; op?: number }[]; edit: () => void } }) {
+type AdCardVM = { a: { name: string; head: string; wa: boolean; leads: number; setUp: boolean; held?: boolean; heldTxt?: string; bar: { w: string; c: string; op?: number }[]; edit: () => void } };
+export function Phone4aAdCard({ a }: AdCardVM) { return useIrSimple() ? <IrAdCard a={a} /> : <AdCard a={a} />; }
+function AdCard({ a }: AdCardVM) {
   // Compact (the owner, 2026-10-23: "下方的廣告也是有沒有可能小一點，如果同時打很多廣告就很亂"): one line — channel, name,
   // leads, chevron — and a thin split bar under it; the headline is the title tooltip.
   return (
-    <div onClick={a.edit} title={a.head || undefined} style={{ display: "flex", flexDirection: "column", padding: "11px 12px", borderRadius: "12px", border: `1px solid ${a.setUp ? "var(--crm-tint-attention)" : "var(--crm-line)"}`, background: "#fff", cursor: "pointer" }}>
+    <div onClick={a.edit} title={a.head || undefined} style={{ display: "flex", flexDirection: "column", padding: "11px 12px", borderRadius: "12px", border: `1px solid ${a.setUp ? "var(--crm-tint-attention)" : "var(--crm-line)"}`, background: "var(--crm-card)", cursor: "pointer" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
         <span style={{ flex: "none", display: "flex", color: a.wa ? "var(--crm-whatsapp)" : "var(--crm-messenger)" }}><Ic name={a.wa ? "phone" : "message-circle"} size={14} /></span>
         <span style={{ flex: 1, minWidth: 0, fontSize: fs(13.5), fontWeight: 500, color: "var(--crm-ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.name}</span>
-        {a.held && <span style={{ flex: "none", padding: "2px 7px", borderRadius: "9px", background: "var(--crm-oxblood)", color: "#fff", fontSize: fs(10.5), fontWeight: 600 }}>{a.heldTxt}</span>}
+        {a.held && <span style={{ flex: "none", padding: "2px 7px", borderRadius: "9px", background: "var(--crm-oxblood)", color: "var(--crm-on)", fontSize: fs(10.5), fontWeight: 600 }}>{a.heldTxt}</span>}
         {/* v3 T03: the whole card opens the split; an unset ad says "Not set up". */}
         {a.setUp && <span style={{ flex: "none", height: "20px", padding: "0 8px", borderRadius: "10px", display: "grid", placeItems: "center", background: "var(--crm-tint-attention)", color: "var(--crm-oxblood)", fontSize: fs(11), fontWeight: 500, whiteSpace: "nowrap" }}>Not set up</span>}
         <span style={{ flex: "none", fontSize: fs(12), color: "var(--crm-muted)", fontVariantNumeric: "tabular-nums" }}>{a.leads} leads</span>
@@ -699,7 +781,7 @@ type Room4 = {
     groups: { label: string; hours: string; open: boolean; days: { l: string; open: boolean; f: string; t: string; set: (f: string, t: string) => void; toggle: () => void }[] }[] };
   remarks: string; setRemarks: (e: RChangeEvent<HTMLTextAreaElement>) => void;
 };
-const TIME: CSSProperties = { flex: 1, minWidth: 0, height: "40px", padding: "0 12px", boxSizing: "border-box", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "#fff", outline: "none", color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums" };
+const TIME: CSSProperties = { flex: 1, minWidth: 0, height: "40px", padding: "0 12px", boxSizing: "border-box", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "var(--crm-card)", outline: "none", color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums" };
 /** v3 T07 · Opening hours: All days + Apply to all days, then the days grouped by the same hours; a group opens to its days. */
 function RoomHours({ h }: { h: Room4["hours"] }) {
   const [f, setF] = useState(h.all.f), [t, setT] = useState(h.all.t), [open, setOpen] = useState<number | null>(null);
@@ -716,7 +798,7 @@ function RoomHours({ h }: { h: Room4["hours"] }) {
           <span style={{ color: "var(--crm-faint)" }}>–</span>
           <input type="time" step={3600} aria-label="All days to" value={t} onChange={e => setT(e.target.value)} style={TIME} />
         </div>
-        <button type="button" onClick={() => h.all.apply(f, t)} style={{ ...BTN, height: "40px", borderRadius: "20px", background: "var(--crm-rust)", color: "#fff", fontSize: fs(14), fontWeight: 600 }}>Apply to all days</button>
+        <button type="button" onClick={() => h.all.apply(f, t)} style={{ ...BTN, height: "40px", borderRadius: "20px", background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: fs(14), fontWeight: 600 }}>Apply to all days</button>
       </div>
       <div style={{ display: "flex", flexDirection: "column", border: "1px solid var(--crm-line)", borderRadius: "14px", overflow: "hidden" }}>
         {h.groups.map((g, i) => (
@@ -754,7 +836,7 @@ export function Phone4aRoom({ r }: { r: { q4: Room4 } }) {
       <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
         {/* A phone field is 16 px (the app's rule, so iOS does not zoom): the name is the title until tapped, then a field. */}
         {editName || !q.name
-          ? <input autoFocus={editName} value={q.name} onChange={q.setName} onBlur={() => setEditName(false)} placeholder="Showroom name" aria-label="Showroom name" style={{ height: "40px", padding: "0 12px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "#fff", outline: "none", fontWeight: 500, color: "var(--crm-ink)" }} />
+          ? <input autoFocus={editName} value={q.name} onChange={q.setName} onBlur={() => setEditName(false)} placeholder="Showroom name" aria-label="Showroom name" style={{ height: "40px", padding: "0 12px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "var(--crm-card)", outline: "none", fontWeight: 500, color: "var(--crm-ink)" }} />
           : <button type="button" onClick={() => setEditName(true)} title="Rename" style={{ ...BTN, textAlign: "left", fontFamily: TIGHT, fontWeight: 500, fontSize: fs(20), letterSpacing: "-0.01em", lineHeight: 1.2, color: "var(--crm-ink)" }}>{q.name}</button>}
         <input value={q.addr} onChange={q.setAddr} placeholder="Add the address" aria-label="Address" style={{ border: 0, padding: 0, background: "transparent", outline: "none", fontSize: fs(13), color: q.addr ? "var(--crm-ink-soft)" : "var(--crm-faint)" }} />
       </div>
@@ -816,13 +898,13 @@ export function Phone4aRoom({ r }: { r: { q4: Room4 } }) {
           <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", height: "22px", padding: "0 8px", borderRadius: "11px", background: "var(--crm-field)", color: "var(--crm-muted)", fontSize: fs(11), fontWeight: 500 }}><Ic name="lock" size={10} />Staff only</span>
         </div>
         <textarea value={q.remarks} onChange={q.setRemarks} rows={3} placeholder="Notes for the team — parking, where to meet the customer…" aria-label="Remarks"
-          style={{ padding: "12px 14px", border: "1px solid var(--crm-line)", borderRadius: "12px", background: "#fff", outline: "none", resize: "none", font: "inherit", lineHeight: 1.45, color: "var(--crm-ink)" }} />
+          style={{ padding: "12px 14px", border: "1px solid var(--crm-line)", borderRadius: "12px", background: "var(--crm-card)", outline: "none", resize: "none", font: "inherit", lineHeight: 1.45, color: "var(--crm-ink)" }} />
         <span style={{ fontSize: fs(12), color: "var(--crm-faint)" }}>Customers never see this.</span>
       </div>
       {q.dirty && (
-        <div style={{ position: "sticky", bottom: "0", display: "flex", gap: "8px", margin: "0 -20px", padding: "12px 20px", background: "#fff", borderTop: "1px solid var(--crm-rule)" }}>
+        <div style={{ position: "sticky", bottom: "0", display: "flex", gap: "8px", margin: "0 -20px", padding: "12px 20px", background: "var(--crm-card)", borderTop: "1px solid var(--crm-rule)" }}>
           <button type="button" onClick={q.cancel} style={{ ...BTN, flex: 1, height: "46px", borderRadius: "23px", border: "1px solid var(--crm-line)", fontSize: fs(15), fontWeight: 500 }}>Cancel</button>
-          <button type="button" onClick={q.save} style={{ ...BTN, flex: 2, height: "46px", borderRadius: "23px", background: "var(--crm-rust)", color: "#fff", fontSize: fs(15), fontWeight: 500 }}>Save changes</button>
+          <button type="button" onClick={q.save} style={{ ...BTN, flex: 2, height: "46px", borderRadius: "23px", background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: fs(15), fontWeight: 500 }}>Save changes</button>
         </div>
       )}
     </div>
@@ -836,7 +918,7 @@ export function Phone4aEmpty({ e }: { e: { icon: Icon4a; title: string; sub: str
       <span style={{ width: "72px", height: "72px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-tint-attention)", color: "var(--crm-rust)" }}><Ic name={e.icon} size={28} /></span>
       <span style={{ marginTop: "16px", fontFamily: TIGHT, fontWeight: 500, fontSize: fs(22), letterSpacing: "-0.02em", color: "var(--crm-ink)" }}>{e.title}</span>
       <span style={{ marginTop: "8px", maxWidth: "270px", fontSize: fs(15), lineHeight: 1.5, color: "var(--crm-muted)" }}>{e.sub}</span>
-      {e.all && <button type="button" onClick={e.all} style={{ ...BTN, marginTop: "20px", height: "44px", padding: "0 20px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "#fff", fontWeight: 500, fontSize: fs(15), color: "var(--crm-ink)" }}>See all chats</button>}
+      {e.all && <button type="button" onClick={e.all} style={{ ...BTN, marginTop: "20px", height: "44px", padding: "0 20px", borderRadius: "22px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", fontWeight: 500, fontSize: fs(15), color: "var(--crm-ink)" }}>See all chats</button>}
     </div>
   );
 }
@@ -847,7 +929,8 @@ export function Phone4aEmpty({ e }: { e: { icon: Icon4a; title: string; sub: str
  * by Save — Phone4aActiveSave, in Assignment's title row (the owner, 2026-10-22: "为什么 apps 没有 save button", then "save
  * button overlap"): always there, grey until something changed, Cancel beside it while there are changes.
  */
-export function Phone4aActive({ v }: { v: ActiveVM }) {
+export function Phone4aActive({ v }: { v: ActiveVM }) { return useIrSimple() ? <IrActive v={v} /> : <Active v={v} />; }
+function Active({ v }: { v: ActiveVM }) {
   const { groups } = v;
   // Each team folds to its head and opens again (the owner, 2026-10-23: "做可以下拉收起展開"); folded at first (2026-10-24:
   // "member work type & active 默認收起") — `opened` keeps the ones opened.
@@ -855,7 +938,7 @@ export function Phone4aActive({ v }: { v: ActiveVM }) {
   return (
     <section style={{ flex: "none", display: "flex", flexDirection: "column", gap: "12px" }}>
       {groups.map(g => { const off = !opened[g.name]; return (
-        <div key={g.name} style={{ borderRadius: "16px", background: "#fff", border: "1px solid var(--crm-rule)", overflow: "hidden" }}>
+        <div key={g.name} style={{ borderRadius: "16px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)", overflow: "hidden" }}>
           <button type="button" aria-expanded={!off} onClick={() => setOpened(x => ({ ...x, [g.name]: off }))} style={{ ...BTN, width: "100%", display: "flex", alignItems: "center", gap: "8px", padding: "10px 14px", boxSizing: "border-box", borderBottom: off ? "0" : "1px solid var(--crm-rule-soft)", textAlign: "left" }}>
             <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: g.color }} />
             <strong style={{ flex: "1", fontSize: fs(13.5), fontWeight: 600, color: "var(--crm-ink)" }}>{g.name}</strong>
@@ -870,7 +953,7 @@ export function Phone4aActive({ v }: { v: ActiveVM }) {
                 <small style={{ fontSize: fs(11.5), color: "var(--crm-muted)" }}>{p.active ? p.role : "Locked · no new leads"}</small>
               </span>
               <span style={{ flex: "none", position: "relative", width: "40px", height: "24px", borderRadius: "12px", background: p.active ? "var(--crm-brown)" : "var(--crm-line)", transition: "background 160ms" }}>
-                <span style={{ position: "absolute", top: "3px", left: p.active ? "19px" : "3px", width: "18px", height: "18px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgba(42,22,12,.25)", transition: "left 160ms" }} />
+                <span style={{ position: "absolute", top: "3px", left: p.active ? "19px" : "3px", width: "18px", height: "18px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 2px rgba(42,22,12,.25)", transition: "left 160ms" }} />
               </span>
             </div>
           ))}
@@ -882,10 +965,11 @@ export function Phone4aActive({ v }: { v: ActiveVM }) {
 
 /** Assignment › Active's Save, at the right of the title (grey until a switch changed; Cancel beside it then). */
 export function Phone4aActiveSave({ v }: { v: ActiveVM }) {
+  const simple = useIrSimple();
   return (
     <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "8px" }}>
-      {v.dirty && <button type="button" onClick={v.cancel} style={{ height: "36px", padding: "0 14px", borderRadius: "18px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: fs(13), fontWeight: 500, color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>}
-      <button type="button" onClick={v.save} disabled={!v.dirty} style={{ height: "36px", padding: "0 18px", borderRadius: "18px", border: "0", background: v.dirty ? "var(--crm-rust)" : "var(--crm-line)", font: "inherit", fontSize: fs(13), fontWeight: 600, color: "#fff", whiteSpace: "nowrap", cursor: v.dirty ? "pointer" : "default" }}>{v.dirty ? v.saveLabel : "Save"}</button>
+      {v.dirty && <button type="button" onClick={v.cancel} style={{ height: "36px", padding: "0 14px", borderRadius: "18px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: fs(13), fontWeight: 500, color: "var(--crm-ink)", cursor: "pointer" }}>Cancel</button>}
+      <button type="button" onClick={v.save} disabled={!v.dirty} style={{ height: "36px", padding: "0 18px", borderRadius: "18px", border: "0", background: v.dirty ? "var(--crm-rust)" : simple ? "var(--crm-field)" : "var(--crm-line)", font: "inherit", fontSize: fs(13), fontWeight: 600, color: simple && !v.dirty ? "var(--crm-muted)" : "var(--crm-on)", whiteSpace: "nowrap", cursor: v.dirty ? "pointer" : "default" }}>{v.dirty ? v.saveLabel : "Save"}</button>
     </span>
   );
 }

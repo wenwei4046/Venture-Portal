@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { everybody } from '@/lib/marketing/board'
 import {
   deliverableGroups, deliverableProgress, deliverableRuns, deliverableState, type ProductDeliverable, type ProductProjectPage,
 } from '@/lib/marketing/project'
@@ -28,7 +29,7 @@ export default function Deliverables({ page, manage }: { page: ProductProjectPag
       <div key={g.group || '—'} className={p.delGroup}>
         {g.group ? <div className={p.delGroupName}>{g.group}</div> : null}
         {g.items.flatMap(it => it.rows).map(d => {
-          const st = deliverableState(d, page.team, page.today)
+          const st = deliverableState(d, everybody(page), page.today)
           const suffix = d.trackId.slice(d.trackId.lastIndexOf('-') + 1)
           const open = d.status === 'planning' || d.status === 'active'
           return (

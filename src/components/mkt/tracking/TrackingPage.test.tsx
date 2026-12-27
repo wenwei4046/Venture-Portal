@@ -2,7 +2,7 @@ import { Suspense, use, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { sampleStaff } from '@/test/mkt-sample'
-import { sampleTracking, type TrackRow } from '@/test/mkt-sample-tracking'
+import { SAMPLE_DAYS, sampleTracking, type TrackRow } from '@/test/mkt-sample-tracking'
 import { readAt, writeAt } from './useTrackAt'
 
 // 2026-12-27 — the Tracking Dashboard of Marketing View v2 (note 16), drawn with the handoff's sample: tiles, people, one
@@ -24,7 +24,9 @@ vi.mock('next/navigation', async () => {
 import { DropHost } from '../frame/Drop'
 import TrackingPage from './TrackingPage'
 
+/** Where it stands with the days of the pictures: December so far, picked. */
 const HOME = '/marketing/tracking'
+const DEC = String(new URLSearchParams({ days: SAMPLE_DAYS }))
 const id = (name: string) => sampleStaff(name) as string
 /** The browser's history, as Next hears it. */
 const put = window.history.replaceState.bind(window.history)
@@ -168,49 +170,79 @@ describe('what lies behind a figure', () => {
     await press(within(side()).getByRole('button', { name: 'Back' }))
     await press(inSide('Days by company'))
     await press(inSide('Carres'))
-    expect(nav.router.replace).toHaveBeenCalledExactlyOnceWith('/marketing/tracking?show=companies&co=CAR', { scroll: false })
+    expect(nav.router.replace).toHaveBeenCalledExactlyOnceWith(`/marketing/tracking?show=companies&${DEC}&co=CAR`, { scroll: false })
   })
 })
 
-describe('late belongs to whoever had it when its day passed (2026-12-27)', () => {
-  it('a job late when it came: Overdue, but not in red beside whoever has it now', async () => {
-    const given = (r: TrackRow): TrackRow => ({ ...r, jobs: r.jobs.map(j => (j.code === 'TSK-2990-2612-009' ? { ...j, given: '2026-12-24', came: '2026-12-24T09:30:00+08:00' } : j)) })
-    draw({ at: `?who=${id('Rachel')}`, change: given })
-    const line = within(side()).getByRole('link', { name: 'Outlet year-end clearance banner' }).closest<HTMLElement>('[title]') as HTMLElement
-    expect(line.title).toBe('Was due 23 Dec, given 24 Dec')
-    expect([line, rows()[5]].map(x => [within(x).getByText('23 Dec').className.includes('late'), within(x).queryByText(/late/)])).toEqual(Array(2).fill([false, null]))
+describe('who has left, and who has finished nothing yet (2026-12-27)', () => {
+  const ALI = id('Ali')
+  const gone = (r: TrackRow): TrackRow => ({ ...r, left: { [ALI]: '2026-12-18' }, people: r.people.map(p => (p.id === ALI ? { ...p, login: false, left: '2026-12-18' } : p)) })
+  const names = () => rows().map(r => within(r).getAllByRole('button')[0].textContent)
+
+  it('stands in the list and says so, with what they still have; not in the weeks to come', async () => {
+    const { unmount } = draw({ at: `?who=${ALI}`, change: gone })
+    expect(names()).toEqual(['Siti', 'Jason', 'Mei', 'Aina', 'Wei Lun', 'Rachel', 'Ali (left)', 'Hafiz'])
+    expect(within(side()).getByText('Left 18 Dec')).toBeInTheDocument()
+    expect([within(side()).queryByRole('button', { name: 'Next free' }), within(side()).queryByRole('button', { name: /^Nudge/ })]).toEqual([null, null])
+    expect(within(side()).getByRole('link', { name: 'Bed frame product photos' }).closest('[title]')?.getAttribute('title')).toBe('Ali left 18 Dec')
+    await press(screen.getByRole('button', { name: /At risk/ }))
+    expect(screen.getAllByText('Ali left 18 Dec').every(x => x.className.includes('amber'))).toBe(true)
+    unmount()
+    draw({ at: '?see=next', change: gone })
+    expect(names()).not.toContain('Ali (left)')
+  })
+
+  it('"–" and no red, in the list and beside it', () => {
+    const none = (r: TrackRow): TrackRow => ({ ...r, began: Object.fromEntries(r.people.filter(p => p.id !== id('Hafiz')).map(p => [p.id, '2026-10-01'])) })
+    draw({ at: `?who=${id('Hafiz')}`, change: none })
+    const row = rows().at(-1) as HTMLElement
+    expect([names().at(-1), within(row).getByText('–') !== null, row.querySelector('[data-empty]') !== null]).toEqual(['Hafiz', true, true])
+    expect(within(side()).getByText('Nothing finished yet')).toBeInTheDocument()
+    expect(within(side()).queryByText('0%')).toBeNull()
+  })
+})
+
+describe('late is one’s own (2026-12-27)', () => {
+  const BANNER = 'TSK-2990-2612-009'
+  const change = (more: object) => (r: TrackRow): TrackRow => ({ ...r, jobs: r.jobs.map(j => (j.code === BANNER ? { ...j, ...more } : j)) })
+  const line = () => within(side()).getByRole('link', { name: 'Outlet year-end clearance banner' }).closest<HTMLElement>('[title]') as HTMLElement
+  it('a job that came late: at risk, for the plan is behind, and nobody late with it', async () => {
+    draw({ at: `?who=${id('Rachel')}`, change: change({ due: '2026-12-28', planned: '2026-12-23' }) })
+    expect(line().title).toBe('1 day behind the plan')
+    expect([line(), rows()[5]].map(x => [within(x).getByText('28 Dec').className.includes('late'), within(x).queryByText(/late/)])).toEqual(Array(2).fill([false, null]))
     await press(screen.getByRole('button', { name: /Overdue/ }))
-    expect(rows().length).toBe(3)
-    expect(screen.getByText('Was due 23 Dec, given 24 Dec')).toBeInTheDocument()
-    expect(screen.getAllByText('1 day late').map(x => x.className.includes('late'))).toEqual([true, true])
+    expect(rows().length).toBe(2)
+    await press(screen.getByRole('button', { name: /At risk/ }))
+    expect(rows().length).toBe(8)
+    expect(screen.getByText('1 day behind the plan').className).toContain('amber')
   })
 
-  it('what came too late is listed as that, and nothing of it is on plan or over it', async () => {
-    const late = (r: TrackRow): TrackRow => ({
-      ...r, spans: r.spans.map(x => ({ ...x, [id('Siti')]: [3, 18, 0, 1, 0, 0, 0, 0, 1] })), done: r.done.filter(d => d.who === id('Siti')).slice(0, 1).map(d => ({ ...d, timed: false, over: 0, day: '2026-12-08' })),
-    })
-    draw({ at: `?who=${id('Siti')}&show=time`, change: late })
-    expect(within(side()).getByText('All of it came too late to count')).toBeInTheDocument()
-    await press(within(within(side()).getByRole('group', { name: /^On time by week/ })).getByRole('button', { name: /^7 – 13 Dec/ }))
-    expect(within(screen.getByRole('menu')).getByRole('menuitem').textContent).toContain('Came too late')
+  it('a yes past its day: under whoever has to say it, among what is overdue as well', async () => {
+    const waits = change({ lane: 'ok', waits: [id('Siti')], since: '2026-12-21T10:00:00+08:00', due: '2026-12-23', planned: '2026-12-21' })
+    const { unmount } = draw({ at: `?who=${id('Rachel')}`, change: waits })
+    expect([within(line()).getByText('23 Dec').className.includes('late'), within(line()).queryByText(/late/)]).toEqual([false, null])
+    unmount()
+    draw({ at: `?who=${id('Siti')}&show=approve`, change: waits })
+    expect(within(line()).getByText('3 d').className).toContain('late')
+    await press(screen.getByRole('button', { name: /Overdue/ }))
+    const row = screen.getByRole('link', { name: 'Outlet year-end clearance banner' }).closest<HTMLElement>('[data-row]') as HTMLElement
+    expect([within(row).getByRole('button', { name: 'Siti' }).textContent, within(row).getByText('2990 · Final check by Rachel') !== null, within(row).getByText('Waiting for Siti’s yes, due 23 Dec') !== null]).toEqual(['Siti', true, true])
   })
 
-  it('…and what was handed in before it was theirs came no more too late than in time', async () => {
+  it('what was handed in before it was theirs is listed as that, and neither in time nor late', async () => {
     const before = (r: TrackRow): TrackRow => ({
-      ...r, spans: r.spans.map(x => ({ ...x, [id('Siti')]: [3, 18, 0, 1, 0, 0, 0, 0, 0] })), done: r.done.filter(d => d.who === id('Siti')).slice(0, 1).map(d => ({ ...d, timed: false, idle: true, over: 0, day: '2026-12-08' })),
+      ...r, spans: r.spans.map(x => ({ ...x, [id('Siti')]: [3, 18, 0, 1, 0, 0, 0, 0] })), done: r.done.filter(d => d.who === id('Siti')).slice(0, 1).map(d => ({ ...d, timed: false, idle: true, over: 0, day: '2026-12-08' })),
     })
     draw({ at: `?who=${id('Siti')}&show=time`, change: before })
     expect(within(side()).getByText('Nothing that counts here')).toBeInTheDocument()
     await press(within(within(side()).getByRole('group', { name: /^On time by week/ })).getByRole('button', { name: /^7 – 13 Dec/ }))
     expect(within(screen.getByRole('menu')).getByRole('menuitem').textContent).toContain('Handed in before')
-    expect(document.body.textContent).not.toMatch(/too late/i)
   })
 
   it('what waits for one of two: on each one’s page with their own name and since when they have it', () => {
     const two = (r: TrackRow): TrackRow => ({
       ...r, jobs: r.jobs.filter(j => j.code === 'TSK-2990-2612-009').map(j => ({ ...j, lane: 'ok', waits: [id('Siti'), id('Rachel')], since: '2026-12-21T10:00:00+08:00', took: { [id('Siti')]: '2026-12-24T16:00:00+08:00' } })),
     })
-    const line = () => within(side()).getByRole('link', { name: 'Outlet year-end clearance banner' }).closest<HTMLElement>('[title]') as HTMLElement
     const seen = ['Siti', 'Rachel'].map(who => {
       const { unmount } = draw({ at: `?who=${id(who)}&show=approve`, change: two })
       const x = [line().title, line().textContent]
@@ -304,8 +336,8 @@ describe('the next four weeks, the days, the company', () => {
     expect(window.location.search).toBe(`?who=${id('Rachel')}&see=next&side=0`)
   })
 
-  it('asks the server for other days and another company, the rest of the address kept; this month is no address', async () => {
-    draw({ at: `?who=${id('Ali')}` })
+  it('asks the server for other days and another company, the rest of the address kept; the last thirty days are no address', async () => {
+    draw({ at: `?who=${id('Ali')}&${DEC}` })
     await press(screen.getAllByTitle('Dates')[0])
     await press(screen.getByRole('button', { name: 'Last 7 days' }))
     expect(nav.router.replace).toHaveBeenLastCalledWith(`/marketing/tracking?who=${id('Ali')}&days=2026-12-18%7E2026-12-24`, { scroll: false })
@@ -313,9 +345,9 @@ describe('the next four weeks, the days, the company', () => {
     const list = screen.getByRole('listbox', { name: 'Company' })
     expect(within(list).getAllByRole('option')).toHaveLength(8)
     await press(within(list).getByRole('option', { name: /Hookka/ }))
-    expect(nav.router.replace).toHaveBeenLastCalledWith(`/marketing/tracking?who=${id('Ali')}&co=HK`, { scroll: false })
+    expect(nav.router.replace).toHaveBeenLastCalledWith(`/marketing/tracking?who=${id('Ali')}&${DEC}&co=HK`, { scroll: false })
     await press(screen.getAllByTitle('Dates')[0])
-    await press(screen.getByRole('button', { name: 'This month' }))
+    await press(screen.getByRole('button', { name: 'Last 30 days' }))
     expect(nav.router.replace).toHaveBeenLastCalledWith(`/marketing/tracking?who=${id('Ali')}`, { scroll: false })
   })
 
@@ -330,7 +362,7 @@ describe('the next four weeks, the days, the company', () => {
     await press(within(screen.getByRole('listbox', { name: 'Company' })).getByRole('option', { name: /Carres/ }))
     await press(name('Ali'))
     expect([side().getAttribute('aria-label'), window.location.search]).toEqual(['Ali', `?who=${id('Ali')}`])
-    expect(nav.router.replace.mock.calls.map(c => c[0])).toEqual(['/marketing/tracking?co=CAR', `/marketing/tracking?who=${id('Ali')}&co=CAR`])
+    expect(nav.router.replace.mock.calls.map(c => c[0])).toEqual([`/marketing/tracking?${DEC}&co=CAR`, `/marketing/tracking?who=${id('Ali')}&${DEC}&co=CAR`])
     await act(async () => { answer() })
     await press(name('Mei'))
     expect(nav.router.replace).toHaveBeenCalledTimes(2)
@@ -340,7 +372,7 @@ describe('the next four weeks, the days, the company', () => {
     draw({ change: r => ({ ...r, people: [], jobs: [], done: [], load: [], answers: [], away: [], spans: r.spans.map(() => ({})) }) })
     expect(screen.getByText('Nothing here')).toBeInTheDocument()
     // A figure nobody can know is a dash.
-    expect(within(side()).getByText('0 of 0 days').previousSibling?.textContent).toBe('–')
+    expect(within(side()).getByText('Nothing finished yet').previousSibling?.textContent).toBe('–')
   })
 })
 

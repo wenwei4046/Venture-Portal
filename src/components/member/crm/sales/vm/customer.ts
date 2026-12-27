@@ -133,7 +133,7 @@ export function customerForm({ form: f, data, saveDetails, setForm, onSaved }: {
   const put = (p: Partial<CustomerForm>) => setForm(x => ({ ...x, ...p }));
   const chip = (k: "type" | "size", opts: string[]): Chip[] => opts.map(o => {
     const on = v(k) === o;
-    return { label: o, pick: () => put({ [k]: on ? "" : o }), bg: on ? "var(--crm-ink)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-rule)" };
+    return { label: o, pick: () => put({ [k]: on ? "" : o }), bg: on ? "var(--crm-ink)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-rule)" };
   });
   // The form's own questions (CRM Desktop rev 1, B5): typed into the form, else what the customer already has.
   const { has, extra, paged } = formOf(data);
@@ -200,7 +200,7 @@ export function extraField(q: CrmFormField, value: string, put: (v: string) => v
     label: q.label, req: !!q.req, value, ph: q.ph ?? "", isInput: !choice && !long, isLong: long, isChoice: choice,
     inputType: q.type === "Date" ? "date" : "text", mode: q.type === "Number" ? "numeric" : q.type === "Phone" ? "tel" : "text",
     chips: choice ? (q.opts ?? []).map(o => { const on = value === o;
-      return { label: o, pick: () => put(on ? "" : o), bg: on ? "var(--crm-ink)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-rule)" }; }) : [],
+      return { label: o, pick: () => put(on ? "" : o), bg: on ? "var(--crm-ink)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-rule)" }; }) : [],
     set: e => put(e.target.value),
   };
 }

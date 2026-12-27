@@ -62,6 +62,9 @@ describe('a task on its page', () => {
     // The next stage's person is this one's to choose.
     const cands = [sampleStaff('Ali'), sampleStaff('Mei')]
     expect(at('TSK-HC-2612-021', 'Rachel', r => { Object.assign(stage(r, 1), { owner: null, mode: 'prev', cands }) }).go).toEqual({ says: 'Pass to…', stamp: false, pick: cands })
+    // …from those still here; none of them is: a manager chooses, and handing in waits for nobody (2026-12-27).
+    const left = (ids: string[]) => at('TSK-HC-2612-021', 'Rachel', r => { Object.assign(stage(r, 1), { owner: null, mode: 'prev', cands }); r.team = (r.team as Raw[]).filter(p => !ids.includes(String(p.id))) }).go
+    expect([left([cands[0]]), left(cands)]).toEqual([{ says: 'Pass to…', stamp: false, pick: [cands[1]] }, { says: 'Pass to a manager', stamp: false, pick: null }])
   })
 
   it('names who still has to say yes, a level after another', () => {
@@ -72,6 +75,27 @@ describe('a task on its page', () => {
     })
     const log = taskDoc(page, as('Rachel'), SAMPLE_NOW).stages[0].log.filter(l => l.icon === 'stamp')
     expect(log.map(l => [l.who, l.look, l.pic ?? l.seat?.level])).toEqual([['Mei', 'now', 1], ['or Siti', 'now', 1], ['Kelvin (PIC)', undefined, true]])
+  })
+
+  it('somebody who has left: what is still theirs says so, what they did is theirs by name (2026-12-27)', () => {
+    const leaves = (code: string, who: string, edit: (r: Raw) => void = () => undefined) => read(code, 'Rachel', r => {
+      const team = r.team as Raw[]
+      Object.assign(r, { team: team.filter(p => p.id !== sampleStaff(who)), gone: team.filter(p => p.id === sampleStaff(who)).map(p => ({ ...p, left: '2026-12-18' })) })
+      edit(r)
+    })
+    const page = leaves('TSK-CAR-2612-014', 'Ali')
+    const d = taskDoc(page, as('Rachel'), SAMPLE_NOW)
+    expect(d.stages.map(s => s.who)).toEqual(['Mei', 'Ali', 'Ali (left)', 'Jason', 'Jason'])
+    // Passed on by a manager; and the button that hands a stage to them says whom it meets.
+    const next = taskDoc(leaves('TSK-CAR-2612-014', 'Jason', r => { Object.assign(stage(r, 2), { status: 'accepted', levels: [], appr: [] }) }), as('Ali', false), SAMPLE_NOW)
+    expect([next.go.says, next.stages[3].who]).toEqual(['Pass to Jason (left)', 'Jason (left)'])
+    // Whoever still has to say yes; and a sub-task.
+    const asks = taskDoc(leaves('TSK-CAR-2612-014', 'Rachel'), as('Mei', true), SAMPLE_NOW).stages[2].log.filter(l => l.icon === 'stamp')
+    expect(asks.map(l => [l.who, l.full, !!l.seat])).toEqual([['Rachel (left)', 'Rachel (left) approves', true]])
+    const small = leaves('TSK-HC-2612-021-S2', 'Hafiz')
+    const t = small.subtasks.find(x => x.code === 'TSK-HC-2612-021-S2')
+    if (!t) throw new Error('no sub-task')
+    expect(partDoc(small, t, as('Rachel'), SAMPLE_NOW).stages.map(s => [s.who, s.may.pass])).toEqual([[t.assignee === sampleStaff('Hafiz') ? 'Hafiz (left)' : expect.any(String), true], ['Rachel', false]])
   })
 
   it('keeps what was sent back with its reason, and where it goes back to', () => {

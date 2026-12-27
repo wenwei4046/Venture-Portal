@@ -13,7 +13,7 @@ import { createClient } from '@/lib/supabase/client'
 // save after another; this browser remembers which one it was typing in — two PCs on one login keep each its own. One changed
 // in another window meanwhile is never written over: what stands here goes on as a draft of its own.
 
-export type Say = (text: string, undo?: () => void) => void
+export type Say = (text: string, undo?: () => void, word?: string, stay?: boolean) => void
 export interface Kept {
   /** Whose: a login. */
   who: string

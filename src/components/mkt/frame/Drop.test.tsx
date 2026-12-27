@@ -263,6 +263,176 @@ describe('the one list', () => {
     expect(add).toHaveBeenCalledExactlyOnceWith('Shelf', expect.any(Function))
   })
 
+  // 2026-12-27 — the user's own test, point 14: "自己打字要提示按 Enter". A name typed is taken by Enter, which its field says, and by
+  // going on without it.
+  describe('a word of one’s own', () => {
+    const add = vi.fn()
+    const GOODS: DropList = { label: 'Products', find: true, hint: 'Search or type', now: 'b', pick, add, items: [{ v: 'a', name: 'All sofas' }, { v: 'b', name: 'Lotti' }, { v: 'c', name: 'Sofa' }] }
+    const find = () => screen.getByPlaceholderText('Search or type')
+    const type = (value: string) => fireEvent.change(find(), { target: { value } })
+    const key = () => screen.queryByRole('button', { name: /^(Enter|Add)$/ })
+    const names = () => [...document.querySelectorAll('[data-opt]')].map(x => x.querySelector('span')?.textContent)
+    const elsewhere = () => fireEvent.pointerDown(screen.getByText('elsewhere'))
+    beforeEach(() => add.mockReset())
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('its field says Enter as soon as nothing goes by it; Enter, or a press on that, takes it once', () => {
+      const opener = draw(GOODS)
+      expect([key(), find().getAttribute('enterkeyhint')]).toEqual([null, 'done'])
+      // Something is found: it is a search still.
+      type('sof')
+      expect(key()).toBeNull()
+      type('Corner shelf')
+      expect(key()).toHaveTextContent('Enter')
+      fireEvent.keyDown(find(), { key: 'Enter' })
+      expect(add).toHaveBeenCalledExactlyOnceWith('Corner shelf', expect.any(Function))
+      expect([screen.queryByRole('listbox'), document.activeElement]).toEqual([null, opener])
+      fireEvent.click(opener)
+      type(' Bench ')
+      // The keys stay where one types.
+      expect(fireEvent.mouseDown(key()!)).toBe(false)
+      fireEvent.click(key()!)
+      expect(add.mock.calls.map(c => c[0])).toEqual(['Corner shelf', 'Bench'])
+    })
+
+    it('under a finger it is a button, for no key there says Enter', () => {
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('700px'), addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+      draw(GOODS)
+      type('Corner shelf')
+      expect([key()!.textContent, key()!.dataset.touch]).toEqual(['Add', 'true'])
+      fireEvent.click(key()!)
+      expect(add).toHaveBeenCalledExactlyOnceWith('Corner shelf', expect.any(Function))
+    })
+
+    it('gone on without it, it is taken all the same: a press elsewhere, Tab, the opener again', () => {
+      const opener = draw(GOODS)
+      type('One')
+      elsewhere()
+      fireEvent.click(opener)
+      type('Two')
+      fireEvent.keyDown(find(), { key: 'Tab' })
+      fireEvent.click(opener)
+      type('Three')
+      fireEvent.pointerDown(opener)
+      fireEvent.click(opener)
+      expect(screen.queryByRole('listbox')).toBeNull()
+      expect(add.mock.calls.map(c => c[0])).toEqual(['One', 'Two', 'Three'])
+    })
+
+    it('Esc takes nothing; nor does a search, an empty field, or what was answered by a pick', () => {
+      const opener = draw(GOODS)
+      type('One')
+      fireEvent.keyDown(window, { key: 'Escape' })
+      fireEvent.click(opener)
+      type('lot')
+      elsewhere()
+      fireEvent.click(opener)
+      type('Two')
+      type('')
+      elsewhere()
+      fireEvent.click(opener)
+      type('Two')
+      fireEvent.click(screen.getByRole('option', { name: 'Add “Two”' }))
+      expect([add.mock.calls.map(c => c[0]), pick.mock.calls]).toEqual([['Two'], []])
+    })
+
+    it('the name of one in the list is that one, whichever stands first — and nothing is done twice to the one chosen', () => {
+      const opener = draw(GOODS)
+      type('sofa')
+      expect(names()).toEqual(['All sofas', 'Sofa'])
+      expect(key()).toHaveTextContent('Enter')
+      fireEvent.keyDown(find(), { key: 'Enter' })
+      fireEvent.click(opener)
+      type('SOFA')
+      elsewhere()
+      fireEvent.click(opener)
+      type('lotti')
+      expect(key()).toBeNull()
+      elsewhere()
+      fireEvent.click(opener)
+      type('lotti')
+      fireEvent.keyDown(find(), { key: 'Enter' })
+      expect(screen.queryByRole('listbox')).toBeNull()
+      expect([pick.mock.calls, add.mock.calls]).toEqual([[['c'], ['c']], []])
+    })
+
+    it('typed again, one that is ticked stays ticked', () => {
+      const flip = vi.fn()
+      draw({ label: 'Products', find: true, hint: 'Search or type', has: v => v === 'a', add, items: [{ v: 'a', name: 'Lotti', do: flip }, { v: 'b', name: 'Lotti lounge', do: flip }] })
+      type('lotti')
+      fireEvent.keyDown(find(), { key: 'Enter' })
+      expect([flip.mock.calls.length, add.mock.calls.length, (find() as HTMLInputElement).value]).toEqual([0, 0, ''])
+      expect(screen.getByRole('menu', { name: 'Products' })).toBeInTheDocument()
+    })
+
+    it('where there is little to look for it is a name first: its own line on top, though something is like it', () => {
+      const next = vi.fn()
+      const opener = draw({ label: 'Products', find: true, hint: 'Search or type', names: true, has: () => false, add, items: [{ v: 'a', name: 'Corner shelf', do: next }] })
+      type('Corner')
+      expect([names(), key()?.textContent]).toEqual([['Add “Corner”', 'Corner shelf'], 'Enter'])
+      fireEvent.keyDown(find(), { key: 'Enter' })
+      expect([add.mock.calls.map(c => c[0]), next.mock.calls.length]).toEqual([['Corner'], 0])
+      // One of the others ticked instead: that was the answer, and going on adds nothing to it.
+      next.mockImplementation((to: (l: DropList) => void) => to({ label: 'Products', find: true, hint: 'Search or type', names: true, has: () => true, add, items: [{ v: 'a', name: 'Corner shelf', do: next }] }))
+      fireEvent.click(opener)
+      type('Corner')
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Corner shelf' }))
+      expect([find(), key()]).toEqual([find(), null])
+      elsewhere()
+      expect(add).toHaveBeenCalledOnce()
+    })
+
+    it('the Enter that ends a word of Chinese is the keyboard’s own', () => {
+      draw(GOODS)
+      type('沙发')
+      fireEvent.keyDown(find(), { key: 'Enter', isComposing: true })
+      fireEvent.keyDown(find(), { key: 'Enter', keyCode: 229 })
+      expect(add).not.toHaveBeenCalled()
+      fireEvent.keyDown(find(), { key: 'Enter' })
+      expect(add).toHaveBeenCalledExactlyOnceWith('沙发', expect.any(Function))
+    })
+
+    it('a small window of its own says what going on takes; Esc takes nothing there either', () => {
+      const taken = vi.fn()
+      const opener = draw({ label: 'Paste link', body: ({ onLeave }) => <input aria-label="Link" onChange={e => onLeave(e.target.value ? () => taken(e.target.value) : null)} /> })
+      const link = (value: string) => fireEvent.change(screen.getByRole('textbox', { name: 'Link' }), { target: { value } })
+      link('https://a.my')
+      elsewhere()
+      fireEvent.click(opener)
+      link('https://b.my')
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(taken.mock.calls).toEqual([['https://a.my']])
+    })
+  })
+
+  // 2026-12-27, the second look at #1383: only where names of one's own are typed and several are ticked does Enter put on alone.
+  it('Enter in a list that searches: where names are typed it never takes one off; in every other list it presses the first line', () => {
+    const [flip, add] = [vi.fn(), vi.fn()]
+    const enter = (value?: string) => {
+      const field = screen.getByRole('textbox')
+      if (value !== undefined) fireEvent.change(field, { target: { value } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+    }
+    const items = [{ v: 'a', name: 'Alpha', do: () => flip('a') }, { v: 'b', name: 'Beta', do: () => flip('b') }]
+    const has = (v: string) => v === 'a'
+    draw({ label: 'Names', find: true, add, has, items })
+    enter()
+    // All it finds is on already: no name of its own is made of the half of it.
+    enter('alph')
+    expect([flip.mock.calls, add.mock.calls.length, (screen.getByRole('textbox') as HTMLInputElement).value]).toEqual([[], 0, ''])
+    enter('Gamma')
+    expect([flip.mock.calls, add.mock.calls.length]).toEqual([[], 1])
+    cleanup()
+    draw({ label: 'Link a task', find: true, has, items })
+    enter()
+    expect(flip.mock.calls).toEqual([['a']])
+    cleanup()
+    const pick = vi.fn()
+    draw({ label: 'Bank', find: true, add, now: 'b', pick, items: [{ v: 'a', name: 'Alpha' }, { v: 'b', name: 'Beta' }] })
+    enter()
+    expect(pick.mock.calls).toEqual([['a']])
+  })
+
   it('a list of pages is links, a list of things to do runs them', () => {
     const run = vi.fn()
     draw({ label: 'New', items: [{ name: 'New Task', href: '/marketing/new' }, { name: 'Nudge', do: run }] })

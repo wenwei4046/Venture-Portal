@@ -31,7 +31,7 @@
   border: 0;
   border-radius: 19px;
   background: var(--rv-accent);
-  color: var(--rv-white);
+  color: var(--rv-on);
   display: flex;
   align-items: center;
   font-size: calc(14.5px * var(--rv-type));
@@ -76,7 +76,7 @@
   justify-content: center;
   gap: 2px;
 }
-.dayOn { border-color: var(--rv-accent); background: var(--rv-accent); color: var(--rv-white); }
+.dayOn { border-color: var(--rv-accent); background: var(--rv-accent); color: var(--rv-on); }
 .dayWd { font-size: calc(11.9565px * var(--rv-type)); font-weight: 400; }
 .dayN { font-family: var(--font-display-rv); font-size: calc(18.4783px * var(--rv-type)); font-weight: 700; }
 
@@ -260,7 +260,7 @@
   font-size: calc(16px * var(--rv-type));
 }
 .cancel { flex: 1; border: 1px solid var(--rv-line); background: transparent; color: inherit; font-weight: 650; }
-.go { flex: 2; border: 0; background: var(--rv-accent); color: var(--rv-white); font-weight: 700; }
+.go { flex: 2; border: 0; background: var(--rv-accent); color: var(--rv-on); font-weight: 700; }
 .go:disabled { opacity: .55; cursor: default; }
 
 /* A booking, opened */
@@ -285,3 +285,8 @@
 .armed { background: var(--rv-err-bg); }
 .cancelMeeting:disabled { opacity: .55; cursor: default; }
 .only { font-size: calc(13.5px * var(--rv-type)); color: var(--rv-sub); }
+
+/* ── IR'S OWN LOOK (2026-12-27, app/look.ts): light figures, quiet titles, round buttons, cards with no line ── */
+:global([data-rv-look="ir"]) .title { font-weight: 600; letter-spacing: -.02em; font-size: calc(24px * var(--rv-type)); }
+:global([data-rv-look="ir"]) .dayN { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .sheetTitle { font-weight: 600; letter-spacing: -.02em; }

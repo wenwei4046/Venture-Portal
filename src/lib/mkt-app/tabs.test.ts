@@ -41,6 +41,12 @@ describe('what stands under More', () => {
     expect(keys).not.toContain('tracking')
     expect(moreRows([...STAFF, 'mkt.tracking.view']).map(r => r.key)).toContain('tracking')
   })
+  it('has Performance’s pages as their boxes stand', () => {
+    const perf = (...tabs: string[]) => moreRows([...STAFF, ...tabs]).find(r => r.key === 'performance')?.subs?.map(r => r.label)
+    expect(perf('mkt.perf_overview.view', 'mkt.perf_ads.view', 'mkt.perf_products.view', 'mkt.perf_social.view')).toEqual(['Overview', 'Ads', 'Products', 'Social Media'])
+    expect(perf('mkt.perf_products.view')).toEqual(['Products'])
+    expect(perf()).toBeUndefined()
+  })
 })
 
 describe('the punch in a word', () => {

@@ -6,7 +6,7 @@ import { createMktTask } from '@/lib/marketing/actions'
 import { shortDay } from '@/lib/marketing/board'
 import { flowSize, isBlank, usedDoc, type PutDoc } from '@/lib/marketing/flow-doc'
 import { NEW_FLOW } from '@/lib/marketing/flows'
-import { asksPic, daysOf, dueWords, notFor, picOf, readAll, readTask, taskInput, typedIn, waitsFor, withDoc, type OneTask, type TaskForm } from '@/lib/marketing/new-task'
+import { asksPic, daysOf, dueWords, heldCo, notFor, picOf, readAll, readTask, taskInput, typedIn, waitsFor, withDoc, type OneTask, type TaskForm } from '@/lib/marketing/new-task'
 import type { TaskLinks } from '@/lib/marketing/new-task-links'
 import { EVERY, everyNote, everyOf, ruleName, type Every } from '@/lib/marketing/recur'
 import { officeDay, officeToday } from '@/lib/office-time'
@@ -200,6 +200,10 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
     const draft = await keep()
     const list: Record<string, MadeTask> = { ...done }
     let refused = ''
+    /** Made, and not linked to what it was made for. */
+    const loose: string[] = []
+    /** Said nowhere else: it stands until somebody has read it. */
+    const read = (words: string) => say(words, () => undefined, 'OK', true)
     let left: string | null = null
     for (const t of all) {
       const from = fromOf(t.key, draft)
@@ -210,19 +214,22 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
       if (!r?.ok) { refused = r ? r.reason : UNHEARD; break }
       list[t.key] = { id: r.id, track: r.track, open: r.open }
       forget()
+      if (r.unlinked) loose.push(`${r.track}: ${r.unlinked}`)
       if (draft && draft !== from && !r.again) left = draft
     }
     busy.current = false
     setSending(false)
     if (refused) {
       setDone(list)
-      say(refused)
+      if (loose.length) read([...loose, refused].join(' '))
+      else say(refused)
       requestAnimationFrame(() => createBtn.current?.focus({ preventScroll: true }))
       return
     }
     made(left)
     // The first of them on top.
     onMade(Object.values(list))
+    if (loose.length) read(loose.join(' '))
   }
   const submit = () => {
     if (waits || !sheet) return
@@ -256,6 +263,9 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   ]
   const setDue = (d: string) => put(now => (pack && task ? { ...now, dues: { ...now.dues, [task.key]: d } } : { ...now, due: d }))
   const words = form.brief.trim()
+  // Made for a campaign or a product sold, it is that company's; taken off the campaign, it is anybody's again.
+  const held = heldCo(form)
+  const cos = (sheet?.subs ?? []).filter(c => !held || c.id === held)
   const madeFor = MADE_FOR.flatMap(x => (form.to[x.v]?.name ? [{ ...x, name: form.to[x.v]!.name }] : []))
   const more: DropItem[] = pack || !(typedIn(form) || drafts.length) ? [] : [
     ...(words ? [] : [{ name: 'Brief', icon: 'text' as const, do: (next: (l: ReturnType<typeof briefList>) => void) => next({ ...briefList('', v => put(now => ({ ...now, brief: v }))), end: true }) }]),
@@ -323,9 +333,9 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
                 win.current?.querySelector<HTMLElement>(task.pick ? '[data-needs]' : '[data-name]')?.focus()
               }}
             >
-              {sheet.subs.map((c, i) => (
+              {cos.map((c, i) => (
                 <button key={c.id} type="button" role="radio" className={s.pick} aria-checked={c.id === form.sub} aria-label={c.name} title={c.name} data-v={c.id} data-called={c.name}
-                  tabIndex={c.id === form.sub || (i === 0 && !sheet.subs.some(x => x.id === form.sub)) ? 0 : -1} onClick={() => put(now => ({ ...now, sub: c.id }))}><CoMark co={c} /></button>
+                  tabIndex={c.id === form.sub || (i === 0 && !cos.some(x => x.id === form.sub)) ? 0 : -1} onClick={() => put(now => ({ ...now, sub: c.id }))}><CoMark co={c} /></button>
               ))}
             </div>
             <div className={s.line}>

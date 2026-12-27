@@ -23,7 +23,7 @@ const ROLE: Record<string, string> = { stl: "Senior TL", tl: "Team Lead", ta: "T
 const digits = (e: ChangeEvent<HTMLInputElement>) => parseInt(e.target.value.replace(/\D/g, "")) || 0;
 const selAll = (e: FocusEvent<HTMLInputElement>) => e.target.select();
 // 4a change list 17: the active segment is rust with white words.
-const seg = (cur: string, k: string, label: string, pick: () => void) => ({ label, pick, bg: cur === k ? "var(--crm-rust)" : "transparent", fg: cur === k ? "#fff" : "var(--crm-muted)", w: cur === k ? 500 : 400, sh: "none" });
+const seg = (cur: string, k: string, label: string, pick: () => void) => ({ label, pick, bg: cur === k ? "var(--crm-rust)" : "transparent", fg: cur === k ? "var(--crm-on)" : "var(--crm-muted)", w: cur === k ? 500 : 400, sh: "none" });
 
 /**
  * Auto-balance %: set one value and the others share what is left of 100 —
@@ -92,14 +92,14 @@ function mkRow(teams: Team[], a: AdDraft, set: (p: Partial<AdDraft>) => void) {
       const put = (n: number, typing: { id: string; text: string } | null = null) => set({ mode: "split", split: { ...a.split, ...balance(teams.map(x => x.id), a.split, t.id, n, a.lockT) }, lockT: nextLock(a.lockT, t.id), typing });
       // The box keeps what is typed ("33."), two decimals (shared/pct.ts); the slider moves in fives.
       const shown = a.typing?.id === t.id ? a.typing.text : pctShow(v);
-      return { team: t.name, c: t.c, v: shown, w: `${pctShow(v)}%`, ppl: `${t.people.length} people`, lockTxt: isL ? "Set" : "Auto", lockBg: isL ? "var(--crm-ink)" : "var(--crm-tint-cold)", lockFg: isL ? "#fff" : "var(--crm-muted)",
+      return { team: t.name, c: t.c, v: shown, w: `${pctShow(v)}%`, ppl: `${t.people.length} people`, lockTxt: isL ? "Set" : "Auto", lockBg: isL ? "var(--crm-ink)" : "var(--crm-tint-cold)", lockFg: isL ? "var(--crm-on)" : "var(--crm-muted)",
         range: v, set: (e: ChangeEvent<HTMLInputElement>) => put(+e.target.value), setN: (e: ChangeEvent<HTMLInputElement>) => { const tx = pctText(e.target.value); put(pctOf(tx), { id: t.id, text: tx }); }, selAll,
         minus: () => put(v - 5), plus: () => put(v + 5), minusFg: v > 0 ? "var(--crm-ink)" : "var(--crm-line)", plusFg: v < 100 ? "var(--crm-ink)" : "var(--crm-line)" };
     }),
     sumOk: is100(total), sumTot: `${pctShow(total)}%`,
     splitReset: () => set({ mode: "split", split: Object.fromEntries(teams.map((t, k) => [t.id, Math.floor(100 / teams.length) + (k < 100 % teams.length ? 1 : 0)])), lockT: [] }),
     sumNote: is100(total) ? "Adds up to 100%" : `Adds up to ${pctShow(total)}% · make it 100%`, sumFg: is100(total) ? "var(--crm-brown)" : "var(--crm-oxblood)", sumBg: is100(total) ? "var(--crm-tint-follow)" : "var(--crm-tint-attention)",
-    pModes: ([["cnt", "Max per person"], ["pct", "By %"]] as const).map(([k, label]) => ({ label, bg: pm === k ? "var(--crm-ink-soft)" : "#fff", fg: pm === k ? "#fff" : "var(--crm-ink)", bd: pm === k ? "var(--crm-ink-soft)" : "var(--crm-tint-cold)", pick: () => set({ mode: "people", pm: k, pp: {}, lockP: [] }) })),
+    pModes: ([["cnt", "Max per person"], ["pct", "By %"]] as const).map(([k, label]) => ({ label, bg: pm === k ? "var(--crm-ink-soft)" : "var(--crm-card)", fg: pm === k ? "var(--crm-on)" : "var(--crm-ink)", bd: pm === k ? "var(--crm-ink-soft)" : "var(--crm-tint-cold)", pick: () => set({ mode: "people", pm: k, pp: {}, lockP: [] }) })),
     pIsPct: pm === "pct", pIsCnt: pm === "cnt", pGroups: P.groups, pSumNote: P.note, pSumFg: P.noteFg,
     resNone: !segs.length,
     resLine: cur === "split" ? teams.filter(t => (a.split[t.id] || 0) > 0).map(t => `${t.name} ${pctShow(a.split[t.id])}%`).join(" · ") : cur === "people" ? P.line : a.mode === "even" ? "Evenly to everyone" : "",
@@ -201,7 +201,7 @@ export function assignVM(ctx: PanelCtx) {
 
   // Awaiting reply, on Assignment: counts per level, then every waiting customer.
   const by = waitingByLevel(ctx);
-  const asgAttSum = by.map(g => { const on = ui.asgF === g.k; return { name: g.name, n: g.items.length, c: on ? "#fff" : g.c, bg: on ? g.c : "#fff", bd: on ? g.c : "var(--crm-tint-new)", pick: () => set(u => ({ ...u, asgF: u.asgF === g.k ? null : g.k })) }; });
+  const asgAttSum = by.map(g => { const on = ui.asgF === g.k; return { name: g.name, n: g.items.length, c: on ? "var(--crm-on)" : g.c, bg: on ? g.c : "var(--crm-card)", bd: on ? g.c : "var(--crm-tint-new)", pick: () => set(u => ({ ...u, asgF: u.asgF === g.k ? null : g.k })) }; });
   const asgAtt = by.filter(g => !ui.asgF || g.k === ui.asgF).flatMap(g => g.items.map(i => ({ ...i, c: g.c, lv: g.name })))
     .map((i, k) => ({ ...i, rule: k ? "1px solid var(--crm-tint-new)" : "0", open: () => patch({ lead: i.id, pick: "", toast: "" }) }));
 
@@ -222,7 +222,7 @@ export function assignVM(ctx: PanelCtx) {
     return { name: t.name, mode: on.length ? `${dLbl(on)} · ${c.m === "pct" ? "By %" : "Max"}` : "Off · follows Ads to teams",
       open: () => patch({ ftEd: { tid: t.id, m: c.m, on: [...on], v: JSON.parse(JSON.stringify(c.v)), sel: null, lockD: {} } }),
       rs: rsOf(t).map(p => ({ name: p.name, label: "", tagBg: "transparent", tagFg: "transparent",
-        days: ALL7.map(d => { const x = c.v[p.id]?.[d] || 0, o = on.includes(d); return { t: WK[d], bg: o && x > 0 ? "var(--crm-brown)" : o ? "var(--crm-tint-follow)" : "var(--crm-tint-follow)", fg: o && x > 0 ? "#fff" : o ? "var(--crm-brown)" : "var(--crm-faint-2)" }; }) })) };
+        days: ALL7.map(d => { const x = c.v[p.id]?.[d] || 0, o = on.includes(d); return { t: WK[d], bg: o && x > 0 ? "var(--crm-brown)" : o ? "var(--crm-tint-follow)" : "var(--crm-tint-follow)", fg: o && x > 0 ? "var(--crm-on)" : o ? "var(--crm-brown)" : "var(--crm-faint-2)" }; }) })) };
   });
   const fe = feVM(ctx, ui.ftEd, rsOf, dLbl);
 
@@ -284,11 +284,11 @@ function feVM(ctx: PanelCtx, E: FtDraft | null, rsOf: (t: Team) => Team["people"
     name: t.name,
     dayChips: ALL7.map(d => {
       const o = on.includes(d);
-      return { t: WKL[d], bg: o ? "var(--crm-brown)" : "#fff", fg: o ? "#fff" : "var(--crm-muted)", bd: o ? "var(--crm-brown)" : "var(--crm-tint-follow)",
+      return { t: WKL[d], bg: o ? "var(--crm-brown)" : "var(--crm-card)", fg: o ? "var(--crm-on)" : "var(--crm-muted)", bd: o ? "var(--crm-brown)" : "var(--crm-tint-follow)",
         pick: () => { const nOn = o ? on.filter(x => x !== d) : [...on, d].sort(), v: FtDraft["v"] = {}; rsIds.forEach(k => { v[k] = { ...(E.v[k] ?? {}), ...(o ? { [d]: 0 } : {}) }; }); setE({ on: nOn, v, sel: null, lockD: { ...E.lockD, [d]: [] } }); } };
     }),
     onLbl: on.length ? dLbl(on) : "No days chosen · all days follow Ads to teams",
-    modes: ([["cnt", "Max per person"], ["pct", "By %"]] as const).map(([k, label]) => ({ label, bg: m === k ? "var(--crm-brown)" : "#fff", fg: m === k ? "#fff" : "var(--crm-ink)", bd: m === k ? "var(--crm-brown)" : "var(--crm-tint-follow)", pick: () => setE({ m: k, v: blank(), sel: null, lockD: {} }) })),
+    modes: ([["cnt", "Max per person"], ["pct", "By %"]] as const).map(([k, label]) => ({ label, bg: m === k ? "var(--crm-brown)" : "var(--crm-card)", fg: m === k ? "var(--crm-on)" : "var(--crm-ink)", bd: m === k ? "var(--crm-brown)" : "var(--crm-tint-follow)", pick: () => setE({ m: k, v: blank(), sel: null, lockD: {} }) })),
     heads: WK, isPct: m === "pct", isCnt: m === "cnt", hasPeople: rsIds.length > 0, noPeople: !rsIds.length,
     people: rs.map(p => {
       const mine = sel && sel.id === p.id ? sel.days : [];
@@ -297,7 +297,7 @@ function feVM(ctx: PanelCtx, E: FtDraft | null, rsOf: (t: Team) => Team["people"
         cells: ALL7.map(d => {
           const o = on.includes(d), x = val(E, p.id, d), sOn = mine.includes(d);
           return { off: !o, txt: "", num: !o ? "—" : m === "cnt" && x >= 999 ? "∞" : String(x), pctMark: o && m === "pct" ? "%" : "", pctW: o && m === "pct" ? "8px" : "0px",
-            bg: !o ? "var(--crm-field)" : sOn ? "var(--crm-brown)" : x > 0 ? "var(--crm-tint-follow)" : "#fff", fg: !o ? "var(--crm-faint-2)" : sOn ? "#fff" : x > 0 ? "var(--crm-brown)" : "var(--crm-muted)", bd: !o ? "var(--crm-rule-soft)" : sOn ? "var(--crm-brown)" : x > 0 ? "var(--crm-tint-follow)" : "var(--crm-tint-follow)",
+            bg: !o ? "var(--crm-field)" : sOn ? "var(--crm-brown)" : x > 0 ? "var(--crm-tint-follow)" : "var(--crm-card)", fg: !o ? "var(--crm-faint-2)" : sOn ? "var(--crm-on)" : x > 0 ? "var(--crm-brown)" : "var(--crm-muted)", bd: !o ? "var(--crm-rule-soft)" : sOn ? "var(--crm-brown)" : x > 0 ? "var(--crm-tint-follow)" : "var(--crm-tint-follow)",
             focus: (e: FocusEvent<HTMLInputElement>) => { if (!o) { e.target.blur(); return; } e.target.select(); setE({ sel: { id: p.id, days: [d] } }); },
             type: (e: ChangeEvent<HTMLInputElement>) => { if (!o) return; const n = digits(e); set(u => (u.ftEd ? { ...u, ftEd: { ...u.ftEd, ...applyDays(u.ftEd, p.id, [d], n) } } : u)); } };
         }) };

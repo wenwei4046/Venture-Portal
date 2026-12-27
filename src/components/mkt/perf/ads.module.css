@@ -31,7 +31,8 @@
 .part + .part::before { content: ''; position: absolute; left: -3px; top: 38px; box-sizing: content-box; width: 6px; height: 6px; border: solid rgb(var(--mv-grey) / .55); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); pointer-events: none; }
 .label { display: block; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
 .part > b { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 22px; line-height: 30px; font-weight: 650; letter-spacing: -.022em; }
-.rate { display: block; height: 16px; margin-top: 4px; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
+.rate { display: block; overflow: hidden; height: 16px; margin-top: 4px; font-size: var(--mv-s); line-height: 16px; text-overflow: ellipsis; color: rgb(var(--mv-grey)); }
+.less, .table .less { color: var(--mv-wait); }
 .partOn, .partOn:hover { background: color-mix(in srgb, var(--mv-fig) 12%, transparent); }
 .partOn::before, .partOn + .part::before { opacity: 0; }
 

@@ -222,7 +222,8 @@ export interface LibIx {
 
 const newest = (a: LibFace, b: LibFace) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id)
 
-export function libIx(tree: LibTree): LibIx {
+/** `idOf`: what a thing is called by now that was drawn before the server had named it — it is found by either name. */
+export function libIx(tree: LibTree, idOf: (id: string) => string = id => id): LibIx {
   const cos = new Map(tree.subs.map(s => [s.id, s]))
   const dirs = new Map(tree.folders.map(d => [d.id, d]))
   const under = new Map<string, LibDir[]>()
@@ -232,15 +233,16 @@ export function libIx(tree: LibTree): LibIx {
     if (l) l.push(d)
     else under.set(at, [d])
   }
-  const inside = (id: string): readonly LibDir[] => under.get(id) ?? []
+  const inside = (id: string): readonly LibDir[] => under.get(idOf(id)) ?? []
   const way = (id: string) => {
     const out: LibDir[] = []
-    for (let d = dirs.get(id); d && !out.includes(d); d = d.parent ? dirs.get(d.parent) : undefined) out.unshift(d)
+    for (let d = dirs.get(idOf(id)); d && !out.includes(d); d = d.parent ? dirs.get(d.parent) : undefined) out.unshift(d)
     return out
   }
   const kept = new Map<string, { n: number; last: string; pool: LibFace[] }>()
   /** All that is in it, however deep: reckoned once. */
-  const all = (id: string): { n: number; last: string; pool: LibFace[] } => {
+  const all = (of: string): { n: number; last: string; pool: LibFace[] } => {
+    const id = idOf(of)
     const was = kept.get(id)
     if (was) return was
     const d = dirs.get(id)
@@ -257,15 +259,16 @@ export function libIx(tree: LibTree): LibIx {
   }
   return {
     tree,
-    co: id => (id ? cos.get(id) : undefined),
-    dir: id => (id ? dirs.get(id) : undefined),
+    co: id => (id ? cos.get(idOf(id)) : undefined),
+    dir: id => (id ? dirs.get(idOf(id)) : undefined),
     inside, way,
     count: id => all(id).n,
     last: id => all(id).last,
     hue: d => (d.parent ? way(d.parent)[0]?.color : undefined) ?? d.color,
     // One from each folder in it, then the next ones; its own first. A company shows first what it has most of. Where there
     // are pictures, pictures alone; a logo is none, it stands among its papers.
-    faces: id => {
+    faces: of => {
+      const id = idOf(of)
       const own = dirs.get(id)?.faces ?? []
       const from = [own, ...[...inside(id)].sort((a, b) => (cos.has(id) ? all(b.id).n - all(a.id).n : 0)).map(c => all(c.id).pool)]
       const seen = from.some(l => l.some(f => f.preview && !drawnWhole(f))) ? from.map(l => l.filter(f => f.preview)) : from

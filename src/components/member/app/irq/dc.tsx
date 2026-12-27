@@ -25,6 +25,17 @@ export const dcList = <T,>(v: T[] | unknown): T[] => (Array.isArray(v) ? (v as T
 export const dcValue = (v: unknown) => (v === undefined ? "" : v);
 export const dcChecked = (v: unknown) => (v === undefined ? false : v);
 
+/** A colour the logic hands a style, as its token (irq-css.ts): so the app's look reaches it as it reaches the template's. */
+const HEX6 = /#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})\b/g;
+function lookColour(prop: string, value: string): string {
+  if (prop.startsWith("border")) value = value.replace(/rgba\(20,\s*20,\s*18,/g, "rgba(var(--irq-edge, 20,20,18),");
+  if (!value.includes("#")) return value;
+  return value.replace(HEX6, (hex, h: string) => {
+    const six = (h.length === 3 ? [...h].map(c => c + c).join("") : h).toLowerCase();
+    return prop === "color" && six === "ffffff" ? "var(--irq-on, #FFFFFF)" : `var(--irq-c-${six}, ${hex})`;
+  });
+}
+
 const cssCache = new Map<string, CSSProperties>();
 /** An inline style with holes, as the prototype's runtime reads it (`cssToObj`). */
 export function dcCss(css: string): CSSProperties {
@@ -35,7 +46,7 @@ export function dcCss(css: string): CSSProperties {
     const i = decl.indexOf(":");
     if (i < 0) continue;
     const prop = decl.slice(0, i).trim();
-    o[prop.startsWith("--") ? prop : prop.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())] = decl.slice(i + 1).trim();
+    o[prop.startsWith("--") ? prop : prop.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())] = lookColour(prop, decl.slice(i + 1).trim());
   }
   if (cssCache.size > 4000) cssCache.clear();
   cssCache.set(css, o as CSSProperties);

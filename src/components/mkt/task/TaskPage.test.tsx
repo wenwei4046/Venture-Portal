@@ -333,6 +333,25 @@ describe('what a stage asks for', () => {
     await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledWith('p1', 1, { vals: { 'Draft video': 'https://drive.google.com/cut' } }))
   })
 
+  // 2026-12-27 — the user's own test, point 14: what was typed is not lost when one goes on without pressing for it.
+  it('a link pasted and gone on from is there; half a link, or one left with Esc, is not', async () => {
+    draw(page(ALI, { work: FULL }), STAFF)
+    await press(button(/^Remove cut.mp4/))
+    const paste = async (value: string) => {
+      await press(within(stage('Edit')).getByRole('button', { name: 'Add video or link' }))
+      await press(screen.getByRole('menuitem', { name: 'Paste link' }))
+      fireEvent.change(screen.getByRole('textbox', { name: 'Paste link' }), { target: { value } })
+    }
+    await paste('drive.goo')
+    await act(async () => { fireEvent.pointerDown(document.body) })
+    await paste('https://drive.google.com/no')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(actions.saveMktWork).not.toHaveBeenCalled()
+    await paste('https://drive.google.com/cut')
+    await act(async () => { fireEvent.pointerDown(document.body) })
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledExactlyOnceWith('p1', 1, { vals: { 'Draft video': 'https://drive.google.com/cut' } }))
+  })
+
   it('a choice: ticked one after another, a missing one added on the spot; a shared list keeps it for everybody', async () => {
     const form = [{ label: 'Location', type: 'Multi-select', list: 'Locations' }, { label: 'Mood', type: 'Select', opts: ['Bright', 'Calm'] }]
     draw(page(ALI, { spec: { form } }), STAFF, { lists: { Locations: ['Showroom', 'LRT'] } })
@@ -601,6 +620,40 @@ describe('who, and by when', () => {
 
 const PART = (more: Row = {}): Row => ({ id: 't1', code: 'TSK-CAR-2612-014-S1', project: 'p1', stage: 1, title: 'Subtitles', assignee: MEI, by: `u-${ALI}`, createdAt: '2026-12-24T01:00:00Z', dueOn: '2026-12-28', status: 'todo', returns: 0, field: null, v: 0, work: {}, ...more })
 
+// Loo, 27 Dec 2026: "前面的人迟到的话 … 这个 stage 的人就算 on time，但是他可以知道，按照整个 total task 的 timeline 来看，他自己的 stage 其实已经过时了".
+describe('late is one’s own', () => {
+  const day = (on: HTMLElement, words: string) => within(on).getByText(words)
+  it('a stage that came late: its person’s own day, the plan’s beside it, and at the top how far the task is behind — nothing red', () => {
+    draw(page(ALI, { dueOn: '2026-12-22', dayOn: '2026-12-28' }), STAFF)
+    const on = stage('Edit')
+    expect([day(on, 'Plan 22 Dec').title, 'over' in day(on, 'Plan 22 Dec').dataset]).toEqual(['2 days behind the plan', true])
+    expect(on.querySelector('time')?.textContent).toBe('28 Dec')
+    expect(screen.getByText('2 days behind').title).toBe('2 days behind the plan')
+    expect(screen.queryByText(/late$/)).toBeNull()
+    // The others are as they were planned.
+    expect(['Script', 'Post'].map(n => within(stage(n)).queryByText(/^Plan /))).toEqual([null, null])
+  })
+
+  it('the plan’s day still to come: said in grey, and the task is behind nothing', () => {
+    draw(page(ALI, { dueOn: '2026-12-24', dayOn: '2026-12-28' }), STAFF)
+    expect([day(stage('Edit'), 'Plan 24 Dec').title, 'over' in day(stage('Edit'), 'Plan 24 Dec').dataset]).toEqual(['Still in time for the plan', false])
+    expect(screen.queryByText(/behind$/)).toBeNull()
+  })
+
+  it('past one’s own day it is late, by that day', () => {
+    draw(page(ALI, { dueOn: '2026-12-21', dayOn: '2026-12-23' }), STAFF)
+    expect(screen.getAllByText('1 day late').length).toBe(2)
+    expect([day(stage('Edit'), '1 day late').className.includes('isLate'), day(stage('Edit'), 'Plan 21 Dec').title]).toEqual([true, '3 days behind the plan'])
+  })
+
+  it('a part of it: its own day too, and it is moved within the day its stage has', async () => {
+    const part = { id: 'u1', code: 'TSK-CAR-2612-014-S1', project: 'p1', stage: 1, title: 'Subtitles', assignee: MEI, status: 'working', startedAt: '2026-12-23T02:00:00Z', dueOn: '2026-12-22', dayOn: '2026-12-28', field: null, createdAt: '2026-12-20T02:00:00Z', createdBy: 'Ali' }
+    draw(page(ALI, { dueOn: '2026-12-22', dayOn: '2026-12-29' }, { subtasks: [part] }), STAFF)
+    const line = within(stage('Edit')).getByRole('link', { name: /Subtitles/ })
+    expect([day(line, 'Plan 22 Dec').title, line.querySelector('time')?.textContent, line.querySelector('time')?.className.includes('isLate')]).toEqual(['2 days behind the plan', '28 Dec', false])
+  })
+})
+
 describe('a part for somebody else', () => {
   it('+ Sub-task: what, who, by when — in one small window, the days in it too', async () => {
     draw(page(ALI, { work: FULL }), STAFF)
@@ -804,9 +857,8 @@ describe('the campaign it is for', () => {
     draw(page(MEI), STAFF, { camps: for_('') })
     await press(button('Link campaign'))
     const list = screen.getByRole('menu', { name: 'Link a campaign' })
-    // Its own company's first, then the others' by their days; over, last.
-    expect(within(list).getAllByRole('menuitemcheckbox').map(x => x.querySelector('span')?.textContent)).toEqual([
-      'CNY sofa subscription', 'Year-end clearance', 'New year, new home', 'Host sign-up', 'Mid Valley fair', 'Penang fair', '12.12 Sale'])
+    // 2026-12-27 — the user's own test, point 14: its own company's alone.
+    expect(within(list).getAllByRole('menuitemcheckbox').map(x => x.querySelector('span')?.textContent)).toEqual(['CNY sofa subscription'])
     await press(within(list).getByRole('menuitemcheckbox', { name: /CNY sofa/ }))
     expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith('CMP-CAR-2612-001', 'task', 'p1', true)
     expect(linked()).toBeTruthy()
@@ -814,6 +866,27 @@ describe('the campaign it is for', () => {
     await press(button('Undo'))
     expect(campActions.linkMktCampaign).toHaveBeenLastCalledWith('CMP-CAR-2612-001', 'task', 'p1', false)
     expect([said(), !!linked()]).toEqual(['Linking is not open to you.', true])
+  })
+
+  it('one of another company, linked before, stays: whose it is beside its name, and it can be taken off', async () => {
+    draw(page(MEI), STAFF, { camps: for_('CMP-2990-2612-003') })
+    await press(button('More'))
+    await press(screen.getByRole('menuitem', { name: 'Link campaign' }))
+    const rows = within(screen.getByRole('menu', { name: 'Link a campaign' })).getAllByRole('menuitemcheckbox')
+    expect(rows.map(x => [x.querySelector('span')?.textContent, x.getAttribute('aria-checked'), x.querySelector('small')?.textContent])).toEqual([['New year, new home', 'true', '2990 Home'], ['CNY sofa subscription', 'false', expect.stringMatching(/Dec/)]])
+    await press(rows[0])
+    expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith('CMP-2990-2612-003', 'task', 'p1', false)
+  })
+
+  it('no campaign of its company: nothing to link for somebody who may make none — but one linked is there to take off', async () => {
+    const others = (id: string) => ({ camps: for_(id).filter(c => c.co.code !== 'CAR') })
+    const may = { ...STAFF, create: false }
+    const { unmount } = draw(page(MEI), may, others(''))
+    expect(screen.queryByRole('button', { name: 'Link campaign' })).toBeNull()
+    unmount()
+    draw(page(MEI), may, others('CMP-2990-2612-003'))
+    await press(button('More'))
+    expect(screen.getByRole('menuitem', { name: 'Link campaign' })).toBeInTheDocument()
   })
 
   it('a new one is made for this task; whoever may only look links nothing', async () => {
