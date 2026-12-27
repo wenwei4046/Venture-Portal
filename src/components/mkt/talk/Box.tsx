@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
 import { useEscape } from '@/components/hrv/overlay'
 import { initialOf } from '@/lib/marketing/shell'
-import { asSaid, lastSay, namesAt, openTalks, PART_TOP, sayBits, spotAt, talkAge, talkName, type TalkDoc, type TalkPerson, type TalkSay, type TalkThread } from '@/lib/marketing/talk'
+import { asSaid, lastSay, openTalks, PART_TOP, sayBits, spotAt, talkAge, talkName, type TalkDoc, type TalkSay, type TalkThread } from '@/lib/marketing/talk'
 import { stampWords } from '@/lib/marketing/work-list'
 import { Face } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Focus, keepIn, Layer } from '../frame/Layer'
 import { useKeyboard } from '../frame/onSheet'
+import { useTyping } from '../frame/useTyping'
 import { draftOf, keepDraft } from './drafts'
 import type { Anchor, TalkOpen } from './hands'
 import { hueOf } from './Marks'
@@ -46,7 +47,7 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
   doc: TalkDoc | null
   /** Opened from a row of a list: a conversation on the whole of it goes by its name. */
   listed: boolean
-  /** All that was said in the open one was taken back by somebody else. */
+  /** All that was said in the open one was deleted by somebody else. */
   gone: boolean
   /** Counts what could not be sent: its words are back in their place. */
   again: number
@@ -69,6 +70,8 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
   /** What it was called, while it is open. */
   const was = useRef<TalkThread | null>(null)
   if (t) was.current = t
+  /** One's own, and for a manager anybody's. */
+  const mayCut = (m: TalkSay) => !looking && (m.mine || !!doc?.manage)
   const people = useMemo(() => doc?.people ?? [], [doc])
   const me = people.find(p => p.id === doc?.me)?.name ?? null
   const [now, setNow] = useState(() => new Date())
@@ -150,11 +153,6 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
   const login = doc?.user ?? ''
   const [words, setWords] = useState(() => draftOf(login, key))
   const [at, setAt] = useState(`${key} ${again}`)
-  const [pick, setPick] = useState(0)
-  const [caret, setCaret] = useState(0)
-  /** Where one goes on writing after a name was picked. */
-  const typing = useRef<number | null>(null)
-  const [quiet, setQuiet] = useState(false)
   const [old, setOld] = useState(false)
   // Whose it is comes with the page: in a list a moment after the window. What waits for them stands there then.
   const [who, setWho] = useState(login)
@@ -170,7 +168,6 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
     setAt(`${key} ${again}`)
     setWords(draftOf(login, key))
     setOld(false)
-    setPick(0)
   }
   const moved = useRef('')
   useLayoutEffect(() => {
@@ -245,26 +242,9 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
   // ── The words ──
   const put = (v: string) => {
     setWords(v)
-    setPick(0)
-    setQuiet(false)
     keepDraft(login, key, v)
   }
-  const names = quiet || looking ? null : namesAt(words, caret, people, doc?.me ?? null)
-  const name = (p: TalkPerson) => {
-    if (!names) return
-    const to = names.from + p.name.length + 2
-    put(`${words.slice(0, names.from)}@${p.name} ${words.slice(caret).replace(/^ /, '')}`)
-    setCaret(to)
-    typing.current = to
-  }
-  // Behind the name as it comes into the field, before the next key is heard.
-  useLayoutEffect(() => {
-    const to = typing.current
-    if (to === null) return
-    typing.current = null
-    write.current?.focus({ preventScroll: true })
-    write.current?.setSelectionRange(to, to)
-  })
+  const typing = useTyping({ words, put, field: write, people, me: doc?.me ?? null })
   const go = () => {
     const said = asSaid(words)
     if (!said || !send(said, key)) return
@@ -274,22 +254,7 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
   const keys = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // A word still being put together (Chinese, on an IME) is not sent by its Enter, nor closed by its Esc.
     if (e.nativeEvent.isComposing || e.keyCode === 229) return e.key === 'Escape' ? e.stopPropagation() : undefined
-    if (names) {
-      const n = names.people.length
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault()
-        return setPick(i => (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
-      }
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault()
-        return name(names.people[pick] ?? names.people[0])
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        return setQuiet(true)
-      }
-    }
+    if (typing.keys(e)) return
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       go()
@@ -339,7 +304,7 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
         <header className={s.head}>
           <b title={title}>{title}</b>
           {t && !looking ? <button type="button" className={f.round} title={t.doneAt ? 'Open again' : 'Resolve'} aria-label={t.doneAt ? 'Open again' : 'Resolve'} onClick={() => done(t, !t.doneAt)}><Icon name={t.doneAt ? 'back' : 'done'} /></button> : null}
-          {t && t.says.length === 1 && t.says[0].mine && !looking ? <button type="button" className={f.round} title="Delete" aria-label="Delete" onClick={() => cut(t, t.says[0])}><Icon name="trash" /></button> : null}
+          {t && t.says.length === 1 && mayCut(t.says[0]) ? <button type="button" className={f.round} title="Delete" aria-label="Delete" onClick={() => cut(t, t.says[0])}><Icon name="trash" /></button> : null}
           <button type="button" className={`${f.round} ${s.x}`} title="Close" aria-label="Close" onClick={() => show(null)}><Icon name="x" /></button>
         </header>
         {pic && spot ? (
@@ -362,14 +327,14 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
                 <div>
                   <p className={s.by}>
                     <b>{m.who}</b><time dateTime={m.at} title={stampWords(m.at)}>{talkAge(m.at, now)}</time>
-                    {m.mine && !looking && t.says.length > 1 ? <button type="button" className={s.cut} title="Delete" aria-label="Delete this comment" onClick={() => cut(t, m)}><Icon name="trash" /></button> : null}
+                    {t.says.length > 1 && mayCut(m) ? <button type="button" className={s.cut} title="Delete" aria-label="Delete this comment" onClick={() => cut(t, m)}><Icon name="trash" /></button> : null}
                   </p>
                   <p className={s.text}>{sayBits(m.body, m.names, people).map((b, i) => <span key={i} className={b.at ? s.at : undefined}>{b.v}</span>)}</p>
                 </div>
               </li>
             ))}
           </ol>
-        ) : gone ? <p className={s.hint} role="status">This comment was deleted</p> : null}
+        ) : gone ? <p className={s.hint} role="status">{'id' in open && doc?.cut[open.id] ? `Deleted by ${doc.cut[open.id]}` : 'This comment was deleted'}</p> : null}
         {all ? (
           <>
             {opened.length || (old && closed.length) ? <div className={s.rows}>{opened.map(row)}{old ? closed.map(row) : null}</div> : null}
@@ -377,21 +342,10 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
             {closed.length ? <button type="button" className={s.old} aria-expanded={old} onClick={() => setOld(o => !o)}>{closed.length} resolved<Icon name="down" /></button> : null}
           </>
         ) : null}
-        {names ? (
-          <div className={s.people} role="listbox" aria-label="People">
-            {names.people.map((p, i) => (
-              <button key={p.id} type="button" role="option" aria-selected={i === pick} className={`${f.opt}${i === pick ? ` ${s.pick}` : ''}`} onMouseDown={e => e.preventDefault()} onClick={() => name(p)}>
-                <Face letter={initialOf(p.name)} hue={p.hue} /><span>{p.name}</span>{p.login ? null : <small>No login</small>}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {looking ? null : typing.list}
         {looking ? null : (
           <form className={s.write} onSubmit={e => { e.preventDefault(); go() }}>
-            <textarea
-              ref={write} rows={1} placeholder={ask} aria-label={ask} value={words} onChange={e => { setCaret(e.target.selectionStart); put(e.target.value) }}
-              onSelect={e => setCaret(e.currentTarget.selectionStart)} onKeyDown={keys}
-            />
+            <textarea ref={write} rows={1} placeholder={ask} aria-label={ask} value={words} onKeyDown={keys} {...typing.on} />
             <button type="submit" className={s.send} title="Send" aria-label="Send" disabled={!words.trim()}><Icon name="send" /></button>
           </form>
         )}

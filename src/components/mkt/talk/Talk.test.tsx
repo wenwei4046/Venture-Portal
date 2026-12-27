@@ -14,6 +14,7 @@ vi.mock('@/lib/marketing/talk-actions', () => ({ writeMktTalk: write }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 
 import { fieldPart, filePart, talkFromRow } from '@/lib/marketing/talk'
+import { back, said } from '@/test/mkt-pulse'
 import { DropHost, useMenu, type DropList } from '../frame/Drop'
 import { original } from '../frame/saved'
 import { forgetDrafts } from './drafts'
@@ -87,8 +88,6 @@ const type = (words: string, at = words.length) => {
   return box
 }
 const flush = () => act(async () => { await new Promise(r => setTimeout(r, 0)) })
-/** One comes back to the page: it is read again. */
-const again = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); await new Promise(r => setTimeout(r, 0)) })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -97,7 +96,7 @@ beforeEach(() => {
   forgetTalks()
   document.cookie = 'vp-viewing-as=; max-age=0'
   window.history.replaceState(null, '', '/marketing/projects/TSK-CAR-2612-014')
-  db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [{ doc: id(9), n: 1, fresh: true, one: T1 }], unread: 1, news: null }, error: null }))
+  db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [{ doc: id(9), n: 1, fresh: true, one: T1 }] }, error: null }))
   write.mockImplementation(async w => answers(w))
 })
 afterEach(cleanup)
@@ -209,6 +208,27 @@ describe('a conversation', () => {
     await flush()
     expect(write).toHaveBeenLastCalledWith({ do: 'cut', say: id(101), on: true })
   })
+  // 2026-12-27 — the user's 4: a manager may delete anybody's.
+  it('a manager deletes anybody’s, and Undo puts it back; whose it was says so nowhere else', async () => {
+    await draw()
+    page = row([t1({ says: [say(1, 'Siti', 'Wrong page'), say(2, 'Ali', 'Oops')] })], { manage: true })
+    await back()
+    fireEvent.click(screen.getByRole('button', { name: /Oops/ }))
+    const cuts = within(window_()).getAllByRole('button', { name: 'Delete this comment' })
+    expect(cuts).toHaveLength(2)
+    page = row([t1({ says: [say(2, 'Ali', 'Oops')] })], { manage: true })
+    fireEvent.click(cuts[0])
+    expect(within(window_()).queryByText('Wrong page')).toBeNull()
+    await flush()
+    expect(write).toHaveBeenLastCalledWith({ do: 'cut', say: id(101), on: true })
+    // The last words left: the bin stands in the head, and the conversation goes with them.
+    fireEvent.click(within(window_()).getByRole('button', { name: 'Delete' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await flush()
+    expect(write).toHaveBeenLastCalledWith({ do: 'cut', say: id(102), on: false })
+  })
   // 2026-12-27, the review: a reply that came in while one looked was marked read before anybody saw it.
   it('is read as far as it was shown: what is said while it stands open, when it is left', async () => {
     await draw()
@@ -222,7 +242,7 @@ describe('a conversation', () => {
     expect(within(window_()).getByText('And the price?')).toBeInTheDocument()
     expect(reads()).toEqual([[id(101)]])
     more(5, 'RM 500?')
-    await again()
+    await said('notice')
     expect(within(window_()).getByText('RM 500?')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Siti: RM 500?' }).className).toMatch(/new/)
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -235,7 +255,7 @@ describe('a conversation', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
     type('Yes, and the')
     page = row([])
-    await again()
+    await back()
     expect(within(window_()).getByText('This comment was deleted')).toBeInTheDocument()
     expect(within(window_()).getByText('Artwork')).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Reply' })).toHaveValue('Yes, and the')
@@ -249,6 +269,14 @@ describe('a conversation', () => {
     expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ do: 'say', thread: T1, body: 'Yes, and the price' }))
     expect(screen.queryByText('This comment was deleted')).toBeNull()
     expect(within(window_()).getAllByRole('listitem')).toHaveLength(1)
+  })
+  it('deleted by a manager while it stands open: it says by whom', async () => {
+    await draw()
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    page = row([], { cut: { [T1]: 'JOSIAH' } })
+    await back()
+    expect(within(window_()).getByRole('status')).toHaveTextContent('Deleted by Josiah')
+    expect(screen.queryByText('This comment was deleted')).toBeNull()
   })
   it('over 600 characters nothing is cut and nothing is sent: how many there are is said', async () => {
     await draw()
@@ -547,6 +575,12 @@ describe('led there', () => {
     await draw()
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('That comment is not there any more'))
   })
+  it('to one a manager deleted: says by whom', async () => {
+    window.history.replaceState(null, '', `/marketing/projects/TSK-CAR-2612-014#talk-${T3}`)
+    page = row([t1()], { cut: { [T3]: 'Josiah' } })
+    render(<DropHost><Talk page="TSK-CAR-2612-014"><Page /></Talk></DropHost>)
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Deleted by Josiah'))
+  })
 })
 
 describe('viewing as somebody', () => {
@@ -581,7 +615,7 @@ describe('in a list', () => {
   })
   it('a comment on a row is about the whole of it, under its name; its bubble counts it', async () => {
     page = row([])
-    db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [], unread: 0, news: null }, error: null }))
+    db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [] }, error: null }))
     render(<DropHost><Talk><Rows /></Talk></DropHost>)
     await flush()
     right(screen.getByTestId('row'))
@@ -590,7 +624,7 @@ describe('in a list', () => {
     expect(within(window_()).getByText('CNY banner')).toBeInTheDocument()
     type('@')
     expect(screen.getAllByRole('option')).toHaveLength(3)
-    db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [{ doc: id(9), n: 1, fresh: false, one: T3 }], unread: 0, news: null }, error: null }))
+    db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [{ doc: id(9), n: 1, fresh: false, one: T3 }] }, error: null }))
     fireEvent.keyDown(type('Urgent'), { key: 'Enter' })
     await flush()
     expect(write).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ do: 'say', page: 'TSK-CAR-2612-014', at: { part: 'top', name: '', x: null, y: null, quote: null } }))
@@ -629,7 +663,7 @@ describe('in a list', () => {
   // 2026-12-27: the answer to the last one took the place of the row one was writing about, and closed its window as it was sent.
   it('the next row before the answer to the last one is in: each stays its own', async () => {
     const of = (code: string, threads: object[]) => row(threads, { doc: { kind: 'task', id: id(code === 'A' ? 9 : 8), code, name: code } })
-    db.rpc.mockImplementation(async (fn: string, a?: { p_key: string }) => ({ data: fn === 'mkt_talk' ? of(a?.p_key ?? '', []) : { rows: [], unread: 0, news: null }, error: null }))
+    db.rpc.mockImplementation(async (fn: string, a?: { p_key: string }) => ({ data: fn === 'mkt_talk' ? of(a?.p_key ?? '', []) : { rows: [] }, error: null }))
     const answered: ((r: TalkAnswer) => void)[] = []
     write.mockImplementation(() => new Promise(r => { answered.push(r) }))
     const Two = () => {

@@ -188,7 +188,6 @@ const ANSWERS: Record<string, unknown> = {
   mkt_minutes_templates: { folders: [], templates: [{ id: 'mt', name: 'Kickoff', version: 1, changed: false, fields: kickoff.template.fields, rules: kickoff.template.rules, published: { name: 'Kickoff', fields: kickoff.template.fields, rules: kickoff.template.rules }, inUse: true }, { id: 'mw', name: 'Weekly', version: 2, rev: 5, changed: true, fields: [...weekly.template.fields, { id: 'z', name: 'Not saved yet', type: 'Long text' }], rules: weekly.template.rules, people: ['mei'] }] },
   mkt_option_lists: { Locations: ['Showroom', 'LRT'] },
   mkt_notices: [{ id: 'n1', title: 'Ali submitted Final art v2 for your approval', body: 'Raya visual', at: '2026-12-21T02:00:00Z', read: false }, { id: 'n2', title: 'Old', at: '2026-12-01T02:00:00Z', read: true }],
-  mkt_space: { status: 'On leave Monday' },
   mkt_homes: { me: { staff: 'mei', first: 'Mei', room: null, cups: { ontime: 4, first: 1 }, likes: 2 }, models: [], people: [] },
   mkt_pet: { trophies: [{ track: 'TSK-CAR-2611-001', title: 'Bunting', at: '2026-11-20' }], trophyCount: 1 },
   mkt_new_drafts: [{ id: 'dr', title: 'New standee', sub: 'car', updatedAt: '2026-12-24T09:00:00Z' }],
@@ -623,7 +622,7 @@ describe('what is kept', () => {
       month: '2026-12', counts: { Assigned: 0, Pending: 0, 'On the way': 0, Approval: 1, Waiting: 1, Following: 0, Done: 0 },
       lanes: { Approval: [{ track_id: 'TSK-CAR-2612-009', stage: 'Final art', due: '2026-12-22', days_late: 3, from: 'Ali', next_step: 'Review' }], Waiting: [{ track_id: 'MKT-ACME-2612-001-D01-S1', subtask_of: 'Image post 1/2', with: 'Ali' }] },
       this_week: { from: '2026-12-21', to: '2026-12-27', to_do: [{ track_id: 'TSK-CAR-2612-009', state: 'Needs your approval', late: true }], done: [] },
-      unread_notices: [{ notice: 'Ali submitted Final art v2 for your approval' }], finished_this_quarter: 1, my_status: 'On leave Monday', my_drafts: [{ title: 'New standee', for: 'Carres' }],
+      unread_notices: [{ notice: 'Ali submitted Final art v2 for your approval' }], finished_this_quarter: 1, my_drafts: [{ title: 'New standee', for: 'Carres' }],
     })
     expect(Object.keys(space.lanes as object)).toEqual(['Approval', 'Waiting'])
     // The shelf of its Home: each trophy, how it is won, how far this quarter.

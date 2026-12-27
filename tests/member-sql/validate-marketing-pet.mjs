@@ -1,9 +1,9 @@
 // Local PostgreSQL regression for 20261025037000 (2026-10-24 — Marketing ⑦-5, the pet's levels, XP, energy and the
 // trophies; the user's answers 32–34). Marketing's migrations up to both PICs run; a stage is finished; then this one,
 // twice. What is under test: who may call what; a stage finished before it credited once; +10 a stage, +20 a product
-// project's, a snack each — once a stage and person, nothing taken back; feeding (a snack, +20 to 100; none left; full)
-// and workouts (−15, +10 XP the first three a day; too tired); the office's day; the trophies — this quarter's projects
-// where you did a stage, a product project through its deliverables; who may care for a pet. No live I/O.
+// project's, a snack each — once a stage and person, nothing taken back; the trophies — this quarter's projects where you
+// did a stage, a product project through its deliverables. (Feeding and workouts went with the old My Space: mig
+// 20261227210500.) No live I/O.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
@@ -156,7 +156,7 @@ await db.exec(mig)
 await db.exec(mig) // twice: nothing changes, nothing breaks
 
 // ── Who may call what ─────────────────────────────────────────────────────────────
-for (const fn of ['mkt_pet()', 'mkt_pet_care(text)']) {
+for (const fn of ['mkt_pet()']) {
   check([await peek1(`SELECT has_function_privilege('anon', 'public.${fn}', 'EXECUTE')`),
     await peek1(`SELECT has_function_privilege('authenticated', 'public.${fn}', 'EXECUTE')`)], [false, true], `${fn}: signed in only`)
 }
@@ -221,43 +221,5 @@ for (let i = 2; i <= 8; i++) {
 }
 const many = await pet(U.ali)
 check([many.trophyCount, many.trophies.length, many.trophies[0].track], [9, 6, 'TSK-CAR-2610-108'], 'six listed, the newest first; all nine counted')
-
-// ── Caring for the pet ────────────────────────────────────────────────────────────────
-const care = async (user, what, actions = STAFF) => { await as(user, actions); return one(`SELECT public.mkt_pet_care($1)`, [what]) }
-await as(U.mei, VIEW)
-await refuses(`SELECT public.mkt_pet_care('feed')`, [], /Changing your space is not open/, 'View alone: no care')
-await as(U.lee, STAFF)
-await refuses(`SELECT public.mkt_pet_care('feed')`, [], /somebody on Marketing's roster/, 'off the roster: no pet')
-await as(U.mei, STAFF)
-await refuses(`SELECT public.mkt_pet_care('feed')`, [], /Set up your pet first/, 'a pet not set up')
-await asSystem()
-await q(`INSERT INTO public.mkt_spaces (user_id, pet) VALUES ($1, '{"species":"cat","name":"Kopi","color":"original","onboarded":true}'::jsonb),
-         ($2, '{"species":"dog","name":"Bao","color":"cocoa","onboarded":true}'::jsonb)`, [U.mei, U.ali])
-await as(U.mei, STAFF)
-await refuses(`SELECT public.mkt_pet_care('dance')`, [], /Feed it, or work it out/, 'only a feed or a workout')
-check(await care(U.mei, 'feed').then(p => [p.energy, p.snacks]), [84, 5], 'a feed: a snack, +20 energy')
-check(await care(U.mei, 'feed').then(p => [p.energy, p.snacks]), [100, 4], '…up to 100 (+16)')
-await refuses(`SELECT public.mkt_pet_care('feed')`, [], /Kopi is full/, 'full: refused, the snack kept')
-const outs = []
-for (let i = 0; i < 6; i++) outs.push(await care(U.mei, 'workout').then(p => [p.energy, p.xp, p.workouts]))
-check(outs, [[85, 50, 1], [70, 60, 2], [55, 70, 3], [40, 70, 4], [25, 70, 5], [10, 70, 6]],
-  'a workout: −15 energy; +10 XP the first three a day, none after')
-await refuses(`SELECT public.mkt_pet_care('workout')`, [], /Kopi is too tired — feed it first/, 'too tired under 15')
-const feeds = []
-for (let i = 0; i < 4; i++) feeds.push(await care(U.mei, 'feed').then(p => [p.energy, p.snacks]))
-check(feeds, [[30, 3], [50, 2], [70, 1], [90, 0]], 'fed back up, a snack a time')
-await refuses(`SELECT public.mkt_pet_care('feed')`, [], /No snacks left — finish a stage to earn more/, 'no snack left')
-// The office's day turns: three more workouts earn XP again; a stage finished brings a snack.
-await asSystem()
-await q(`UPDATE public.mkt_pet_log SET day = day - 1 WHERE staff = $1 AND kind = 'workout'`, [S.mei])
-await q(`INSERT INTO public.mkt_pet_log (staff, kind, xp, snacks, project_id, stage_idx) VALUES ($1, 'stage', 10, 1, $2, 9)`, [S.mei, A.id])
-check(await care(U.mei, 'feed').then(p => [p.energy, p.snacks, p.workouts]), [100, 0, 0], 'a new day: a snack earned fed (+10 to 100), no workouts yet today')
-check(await care(U.mei, 'workout').then(p => [p.energy, p.xp, p.workouts]), [85, 90, 1], '…and the first earns XP again')
-// Bao: every care a line in the ledger, a refusal none.
-await care(U.ali, 'feed')
-await care(U.ali, 'feed')
-await as(U.ali, STAFF)
-await refuses(`SELECT public.mkt_pet_care('feed')`, [], /Bao is full/, 'Bao: full')
-check(await peek1(`SELECT count(*)::int FROM public.mkt_pet_log WHERE staff = $1 AND kind = 'feed'`, [S.ali]), 2, 'every care a line in the ledger; a refusal none')
 
 console.log(`marketing pet levels: ${checks} checks passed`)

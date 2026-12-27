@@ -31,6 +31,10 @@ export interface ChatMessage {
   body: string | null
   project: ChatTask | null
   extra?: ChatExtra | null
+  /** Those it names with @ (the team's chat alone), by their People records. */
+  names?: string[]
+  /** Its own id, from the page it was sent from (mig 20261227210500): sent again, it is this one. */
+  once?: string
   at: string
 }
 
@@ -68,8 +72,8 @@ export interface ChatThread {
 export const LOBBY = 'lobby'
 /** A message's words, at most (the database's). */
 export const CHAT_MAX = 1000
-/** An open thread is read again this often while it is in view. */
-export const CHAT_POLL_MS = 15000
+/** An open thread is read again this often while it is in view and the database cannot be heard (components/mkt/shell/pulse.ts). */
+export const CHAT_POLL_MS = 20000
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -102,7 +106,9 @@ export function chatMessageFromRow(v: unknown): ChatMessage | null {
   const project = taskFromRow(v.project)
   if (!body && !project) return null
   const extra = chatExtraFromRow(v.data)
-  return { id, from: v.from, first: str(v.first), body, project, ...(extra ? { extra } : {}), at: str(v.at) }
+  const names = isObject(v.data) && Array.isArray(v.data.names) ? v.data.names.filter((x): x is string => typeof x === 'string') : []
+  const once = isObject(v.data) ? str(v.data.once) : ''
+  return { id, from: v.from, first: str(v.first), body, project, ...(extra ? { extra } : {}), ...(names.length ? { names } : {}), ...(once ? { once } : {}), at: str(v.at) }
 }
 
 export function chatListFromRow(row: unknown): ChatList {

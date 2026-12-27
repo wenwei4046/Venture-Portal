@@ -98,6 +98,8 @@ describe('the Marketing app', () => {
     expect(mktOpenPlace({ k: 'claim', id: 'p 1' })).toBe('/claims?open=p%201')
     // A comment (2026-12-27): its page with its conversation open — a campaign has a page of its own.
     expect([mktOpenPlace({ k: 'mkt', id: 'TSK-1', talk: 't1' }), mktOpenPlace({ k: 'mkt', id: 'CMP-1', talk: 't1' })]).toEqual(['/marketing/projects/TSK-1#talk-t1', '/marketing/campaigns/CMP-1#talk-t1'])
+    // One's name in the team's chat: that chat.
+    expect([mktOpenPlace({ k: 'mkt', id: 'chat' }), mktAppPlace(staff, { k: 'task', id: 'chat' })]).toEqual(['/marketing?chat=team', '/marketing?chat=team'])
   })
   it('/mkt-app, still named by a notice on a lock screen and by a page kept open, leads to the page it meant', () => {
     expect(mktAppPlace(staff, null)).toBe('/marketing')

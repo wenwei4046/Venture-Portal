@@ -1,29 +1,13 @@
-// What is kept of a person's space besides their home (⑦-1 to ⑦-5; migs 20261024007500 … 20261025038000): the cover, the
-// avatar and the status, this quarter's finished projects (all read by the AI connector), and who is in the lobby with which
-// buddies. The board of tiles, a visit and the phone's Space tab that drew them are gone since 27 Dec 2026 (V2 — HOME, V2 —
-// THE PHONE): a room is lib/marketing/home's now. Pure.
+// What a person is read by besides their home (⑦-4, ⑦-5; migs 20261025037000 and 20261025038000): this quarter's finished
+// projects, read by the AI connector, and who is in the lobby with which buddies. The board of tiles, its cover, status, notes
+// and photo, a visit and the phone's Space tab that drew them are gone since 27 Dec 2026 — the rows' columns too (V3 — TAGS):
+// a room is lib/marketing/home's. Pure.
 
 import { cleanSet, type BuddyKind } from './buddy/rules'
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null)
 const text = (v: unknown) => (typeof v === 'string' ? v : '')
-const path = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
-
-export const COVERS = 4
-export interface Space {
-  /** A preset, 0–3 — drawn when no picture is. */
-  cover: number
-  coverPath: string | null
-  avatarPath: string | null
-  status: string
-}
-/** What `mkt_space()` hands over; null (nothing saved) is an empty one. */
-export function spaceFromRow(row: unknown): Space {
-  const r = isObject(row) ? row : {}
-  const cover = num(r.cover)
-  return { cover: cover != null && cover >= 0 && cover < COVERS ? Math.round(cover) : 0, coverPath: path(r.coverPath), avatarPath: path(r.avatarPath), status: text(r.status) }
-}
 
 // ── ⑦-5: the projects finished (mig 20261025037000) ─────────────────────────────────
 /** A project finished this quarter where its owner did a stage. */

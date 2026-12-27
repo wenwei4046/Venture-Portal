@@ -54,6 +54,7 @@ export default function PortalFrame({
   mktNavCollapsed = false,
   mktLook = DEFAULT_LOOK,
   phone = false,
+  wrote = false,
   children,
 }: {
   user: User
@@ -66,6 +67,8 @@ export default function PortalFrame({
   mktLook?: Look
   /** A phone, by its browser's own words (lib/one-app.ts): Finance's view keeps the portal's phone shell there. */
   phone?: boolean
+  /** Drawn with a Server Action's answer (that request's own header): somebody wrote here. */
+  wrote?: boolean
   children: React.ReactNode
 }) {
   const [moreOpen, setMoreOpen] = useState(false)
@@ -159,7 +162,7 @@ export default function PortalFrame({
 
   if (mkt) {
     return (
-      <MktShell user={user} navUser={navUser} initialCollapsed={mktNavCollapsed} initialLook={mktLook} phone={phone}>
+      <MktShell user={user} navUser={navUser} initialCollapsed={mktNavCollapsed} initialLook={mktLook} phone={phone} wrote={wrote}>
         {children}
       </MktShell>
     )

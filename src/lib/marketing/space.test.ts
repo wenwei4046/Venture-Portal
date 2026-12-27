@@ -1,15 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { buddiesFromRow, lobbyFromRow, spaceFromRow, trophiesFromRow } from './space'
+import { buddiesFromRow, lobbyFromRow, trophiesFromRow } from './space'
 
-// What is kept of a person's space besides their home (⑦-1 to ⑦-5). The board of tiles went on 27 Dec 2026 (V2 — HOME), the
-// phone's Space tab, its visit and its trophy shelf with it (V2 — THE PHONE); the room is lib/marketing/home's.
-
-describe('a space', () => {
-  it('reads what it has; a cover outside the four is the first', () => {
-    expect(spaceFromRow({ cover: 9, avatarPath: ' ', status: 'Out', layout: [], room: {} })).toEqual({ cover: 0, coverPath: null, avatarPath: null, status: 'Out' })
-    expect(spaceFromRow(null)).toEqual({ cover: 0, coverPath: null, avatarPath: null, status: '' })
-  })
-})
+// What a person is read by besides their home (⑦-4, ⑦-5). The board of tiles went on 27 Dec 2026 (V2 — HOME), the phone's Space
+// tab, its visit and its trophy shelf with it (V2 — THE PHONE), then their rows' columns (V3 — TAGS); the room is
+// lib/marketing/home's.
 
 // 2026-12-23 — InHub's Working Buddies took the pet's place (user); what a teammate sees of them.
 describe('the buddies in a space', () => {
@@ -29,8 +23,8 @@ describe('the trophies', () => {
   })
 })
 
-// 2026-10-24 — ⑦-4: the lobby (the user's answers 37, 38 and 40; the database's side:
-// tests/member-sql/validate-marketing-lobby.mjs).
+// 2026-10-24 — ⑦-4: the lobby (the user's answers 37 and 40; the database's side:
+// tests/member-sql/validate-marketing-buddies.mjs).
 describe('the lobby', () => {
   it('its people, read by their keys', () => {
     expect(lobbyFromRow([

@@ -36,7 +36,6 @@ export const EVENTS = [
   'bday',
   'bdlate',
   'noted',
-  'mail',
   'eat',
   'love',
   'envy',

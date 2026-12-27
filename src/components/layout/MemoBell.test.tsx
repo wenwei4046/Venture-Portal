@@ -14,6 +14,7 @@ vi.mock('@/app/(portal)/team/people/probation-actions', () => probationActions)
 const contractActions = vi.hoisted(() => ({ acknowledgeContract: vi.fn() }))
 vi.mock('@/app/(portal)/team/people/contract-actions', () => contractActions)
 
+import { back } from '@/test/mkt-pulse'
 import { PNG, padPicture, sign } from '@/test/signature'
 import MemoBell from './MemoBell'
 import { officeToday } from '@/lib/office-time'
@@ -55,6 +56,18 @@ describe('MemoBell', () => {
     render(<MemoBell />)
     expect(await screen.findByRole('button', { name: 'Memos, 1 new' })).toBeInTheDocument()
     expect(db.rpc).toHaveBeenCalledWith('my_memos')
+  })
+
+  // 2026-12-27 — the database stood still: a window looked at again within a minute asks nothing.
+  it('looked at again it reads them again, once a minute has passed', async () => {
+    render(<MemoBell />)
+    await screen.findByRole('button', { name: 'Memos, 1 new' })
+    const asked = () => db.rpc.mock.calls.filter(c => c[0] === 'my_memos').length
+    await back(30_000)
+    await back(20_000)
+    expect(asked()).toBe(1)
+    await back()
+    expect(asked()).toBe(2)
   })
 
   it('lists them, waiting first; a memo opens as it reads, and opening it reads it', async () => {

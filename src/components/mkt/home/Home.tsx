@@ -41,6 +41,7 @@ import { Ground, Pieces, artSrc, type PieceHands } from './Room'
 import { dropSketch, keepSketch, sketchLeft, type Sketch } from './sketch'
 import { playTune } from './sound'
 import TeamChat from './TeamChat'
+import { hostChat } from './open-chat'
 import Tray from './Tray'
 import { useHomes } from './useHomes'
 import { useTalk } from './useTalk'
@@ -59,7 +60,7 @@ export interface HomeProps {
   chat: ChatList
   /** The team's newest messages; null: the browser reads them. */
   talk: ChatThread | null
-  /** Its chat opened on a colleague (`?chat=<staff>`). */
+  /** Its chat opened: on a colleague (`?chat=<staff>`), or the team's (`?chat=team`). */
   chatWith: string | null
   buddy: BuddyData
   /** Marketing · Edit, and nobody is viewed as. */
@@ -101,7 +102,7 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
   // One's own buddies and their plate: as this tab knows them, once it read them.
   const store = useBuddies()
   const live = seen ? buddy : (store ?? buddy)
-  useEffect(() => { if (!seen && !buddies()) void readBuddies() }, [seen])
+  useEffect(() => { if (!seen && !buddies()) void readBuddies(true) }, [seen])
   const { set } = live
   const lang = set.lang
   const plate = useMemo(() => (may ? snacks(live.tasks, { now: Date.now(), fed: live.fed }) : null), [may, live])
@@ -119,10 +120,12 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
   const [box, setBox] = useState<{ W: number; H: number } | null>(null)
   const [prefs, setPrefs] = useState<Prefs>({ night: false, chat: true, best: 0 })
   const [calm, setCalm] = useState(false)
+  const chatAsked = useRef(!!chatWith)
   useLayoutEffect(() => {
     const el = house.current
     if (!el) return
-    setPrefs(readPrefs())
+    // Come for the chat, one finds it there.
+    setPrefs({ ...readPrefs(), ...(chatAsked.current ? { chat: true } : {}) })
     setCalm(reduced())
     const measure = () => setBox(was => {
       // Without the foot that is the app's, on a phone.
@@ -380,6 +383,19 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
   useEscape(decorating, () => (pick ? setPick('') : endEdit()))
   // Over the room, where there is none beside it: a layer of its own, which Esc and a phone's Back close.
   useEscape(narrow && chatOn, () => setSheet(false))
+  const showChat = () => {
+    setFood(false)
+    if (narrow) setSheet(true)
+    else keep({ chat: true })
+  }
+  // From the bell, or the buddy that brings one's name in it.
+  const toChat = useRef<(to: string) => void>(() => undefined)
+  toChat.current = to => {
+    if (editing) endEdit()
+    talk.open(to)
+    showChat()
+  }
+  useEffect(() => hostChat(to => toChat.current(to)), [])
   const startEdit = () => {
     setEditing(true)
     setFood(false)
@@ -579,12 +595,12 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
             ) : null}
             {size && chatOn ? (
               <TeamChat
-                talk={talk} who={{ people, nameOf, own: ownKind }} phone={phone} style={phone ? undefined : { height: chatH }} onHide={() => (narrow ? setSheet(false) : keep({ chat: false }))}
+                talk={talk} who={{ first: mySelf.first, people, nameOf, own: ownKind }} phone={phone} style={phone ? undefined : { height: chatH }} onHide={() => (narrow ? setSheet(false) : keep({ chat: false }))}
                 onSay={sayOut} onStick={stick} onPhoto={setOpen}
               />
             ) : null}
             {size && !chatOn && !decorating ? (
-              <button type="button" className={`${s.talk} ${s.glass}`} title="Team chat" aria-label={talk.unread ? 'Team chat, new messages' : 'Team chat'} onClick={() => { setFood(false); if (narrow) setSheet(true); else keep({ chat: true }) }}>
+              <button type="button" className={`${s.talk} ${s.glass}`} title="Team chat" aria-label={talk.unread ? 'Team chat, new messages' : 'Team chat'} onClick={showChat}>
                 <Icon name="talk" />
                 {talk.unread ? <i aria-hidden="true" /> : null}
               </button>

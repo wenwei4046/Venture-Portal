@@ -61,6 +61,12 @@ describe('what goes to the chat by itself', () => {
     for (const data of [null, 'x', {}, { stick: 'dance', pet: 'dog' }, { stick: 'wave', pet: 'cat' }, { photo: 'https://x.my/a.webp' }, { photo: 'mine/a/b.webp' }, { fed: ALI, pet: 'dog', food: 'sushi' }]) expect(chatExtraFromRow(data)).toBeNull()
     expect(chatMessageFromRow({ ...msg(2, MEI, 'Hi'), data: { stick: 'dance' } })).not.toHaveProperty('extra')
   })
+  // Mig 20261227210500: whom a message in the team's chat names.
+  it('whom it names, by their records — none for a message of before', () => {
+    expect(chatMessageFromRow({ ...msg(1, MEI, '@Ali 看一下'), data: { names: [ALI, 3, null] } })).toMatchObject({ body: '@Ali 看一下', names: [ALI] })
+    expect(chatMessageFromRow({ ...msg(1, MEI, 'x'), data: { names: 'all' } })).not.toHaveProperty('names')
+    expect(chatMessageFromRow(msg(1, MEI, 'x'))).not.toHaveProperty('names')
+  })
   it('a snack and a heart are a line in the middle, a sticker is somebody’s', () => {
     const of = (data: unknown) => isNote(chatMessageFromRow({ ...msg(1, MEI, 'x'), data })!)
     expect([of({ liked: ALI }), of({ fed: ALI, pet: 'dog', food: 'cake' }), of({ stick: 'wave', pet: 'dog' }), of(null)]).toEqual([true, true, false, false])

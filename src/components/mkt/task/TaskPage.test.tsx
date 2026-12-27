@@ -61,6 +61,8 @@ import type { TaskBill } from '@/lib/marketing/bill-ties'
 import { campaignsFromRow, type CampRow } from '@/lib/marketing/campaigns'
 import { minutesListFromRow, minutesPicks, type MinutesPick } from '@/lib/marketing/minutes-list'
 import { fieldPart, filePart } from '@/lib/marketing/talk'
+import { forgetReads, markRead } from '@/lib/route-freshen'
+import { back } from '@/test/mkt-pulse'
 import { sampleMinutes } from '@/test/mkt-sample'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 import { DropHost } from '../frame/Drop'
@@ -178,7 +180,12 @@ describe('from one state to the next', () => {
     expect([said(), router.refresh.mock.calls.length]).toEqual(['That stage was handed on. Look at it again.', 1])
     const notes = () => screen.getByRole('textbox', { name: 'Edit notes' }) as HTMLTextAreaElement
     fireEvent.change(notes(), { target: { value: 'Two endings' } })
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    // Looked at again within a minute, it is as it was.
+    markRead(window.location.pathname, performance.now())
+    await back()
+    expect(router.refresh).toHaveBeenCalledTimes(1)
+    forgetReads('/elsewhere', performance.now())
+    await back()
     expect(router.refresh).toHaveBeenCalledTimes(2)
     rerender(<DropHost><TaskPage initial={page(ALI, { work: FULL })} can={STAFF} at={clock()} mates={MATES} files={[]} lists={{}} ads={null} contents={[]} /></DropHost>)
     expect(notes().value).toBe('Two endings')

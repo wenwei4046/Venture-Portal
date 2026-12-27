@@ -44,6 +44,10 @@ export interface TalkDoc {
   /** The login, and its People record. */
   user: string
   me: string | null
+  /** A manager of Marketing's: may delete anybody's comment. */
+  manage: boolean
+  /** The conversations all of which was deleted: who did. */
+  cut: Readonly<Record<string, string>>
   people: TalkPerson[]
   /** The one last spoken in first. */
   threads: TalkThread[]
@@ -51,9 +55,7 @@ export interface TalkDoc {
 
 /** The open conversations of one page, for its row in a list. */
 export interface TalkCount { n: number; fresh: boolean; /** The one, when there is one. */ one: string | null }
-/** The newest one unread, for the working buddies. */
-export interface TalkNews { thread: string; say: string; code: string; page: string; name: string; who: string; words: string; at: string }
-export interface TalkCounts { of: ReadonlyMap<string, TalkCount>; unread: number; news: TalkNews | null }
+export type TalkCounts = ReadonlyMap<string, TalkCount>
 
 /** What a new conversation stands on. */
 export interface TalkSpot { part: string; name: string; x: number | null; y: number | null; quote: string | null }
@@ -78,7 +80,8 @@ export function talkFromRow(v: unknown): TalkDoc | null {
   if (!isObj(v) || !isObj(v.doc) || !str(v.doc.id)) return null
   const d = v.doc
   return {
-    kind: KINDS.find(k => k === d.kind) ?? 'task', id: str(d.id), code: str(d.code), name: str(d.name), user: str(v.user), me: strOrNull(v.me),
+    kind: KINDS.find(k => k === d.kind) ?? 'task', id: str(d.id), code: str(d.code), name: str(d.name), user: str(v.user), me: strOrNull(v.me), manage: v.manage === true,
+    cut: Object.fromEntries(Object.entries(isObj(v.cut) ? v.cut : {}).filter(([, who]) => str(who)).map(([id, who]) => [id, calledName(str(who))])),
     people: list(v.people).filter(p => str(p.id)).map(p => ({
       id: str(p.id), name: calledName(str(p.first) || str(p.full)), full: calledName(str(p.full)), hue: personHue(str(p.id)), login: p.login === true,
     })),
@@ -96,23 +99,18 @@ export function talkFromRow(v: unknown): TalkDoc | null {
   }
 }
 
-export const NO_TALKS: TalkCounts = { of: new Map(), unread: 0, news: null }
-export function talkCountsFromRow(v: unknown): TalkCounts {
-  if (!isObj(v)) return NO_TALKS
-  const n = isObj(v.news) && str(v.news.thread) ? v.news : null
-  return {
-    of: new Map(list(v.rows).filter(r => str(r.doc) && Number(r.n) > 0).map(r => [str(r.doc), { n: Number(r.n), fresh: r.fresh === true, one: strOrNull(r.one) }])),
-    unread: typeof v.unread === 'number' ? v.unread : 0,
-    news: n && { thread: str(n.thread), say: str(n.say), code: str(n.code), page: str(n.page), name: str(n.name), who: calledName(str(n.who)), words: str(n.words), at: str(n.at) },
-  }
-}
+export const talkCountsFromRow = (v: unknown): TalkCounts =>
+  new Map(list(isObj(v) ? v.rows : null).filter(r => str(r.doc) && Number(r.n) > 0).map(r => [str(r.doc), { n: Number(r.n), fresh: r.fresh === true, one: strOrNull(r.one) }]))
 
 // ── Where a conversation is ──
 
-/** The page an ID is of: a campaign's, minutes', else a task's. */
+/** What a line of the bell goes by when it is about the team's chat (mig 20261227210500), and where that is. */
+export const TEAM_CHAT = 'chat'
+export const TEAM_CHAT_HREF = '/marketing?chat=team'
+/** The page an ID is of: a campaign's, minutes', the team's chat, else a task's. */
 export function talkPage(code: string): string {
   const id = encodeURIComponent(code)
-  return /^CMP-/i.test(code) ? `/marketing/campaigns/${id}` : /^MIN-/i.test(code) ? `/marketing/meeting-minutes/${id}` : `/marketing/projects/${id}`
+  return code === TEAM_CHAT ? TEAM_CHAT_HREF : /^CMP-/i.test(code) ? `/marketing/campaigns/${id}` : /^MIN-/i.test(code) ? `/marketing/meeting-minutes/${id}` : `/marketing/projects/${id}`
 }
 /** …with that conversation open on it, or — none named — the list of them all. */
 export const talkHash = (thread: string | null | undefined) => (thread ? `#talk-${thread}` : '#talk')
@@ -225,6 +223,9 @@ export function namesAt(text: string, end: number, people: readonly TalkPerson[]
   const fits = people.filter(p => p.id !== me && (p.name.toLowerCase().startsWith(typed) || (typed && p.full.toLowerCase().startsWith(typed))))
   return fits.length ? { from: end - (m[2] ?? '').length - 1, people: fits.slice(0, 5) } : null
 }
+/** The words with `it` in the place of what was typed from `from` to `end`, a space after it, and where one goes on writing. */
+export const putAt = (text: string, from: number, end: number, it: string): { words: string; caret: number } =>
+  ({ words: `${text.slice(0, from)}${it} ${text.slice(end).replace(/^ /, '')}`, caret: from + it.length + 1 })
 
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** @Wei Lun before @Wei; a longer word that only begins like a name is none. */

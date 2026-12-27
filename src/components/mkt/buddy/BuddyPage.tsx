@@ -35,7 +35,7 @@ function Seg<V extends string>({ label, now, of, pick }: { label: string; now: V
 export default function BuddyPage({ at }: { at: 'who' | BuddyKind }) {
   const data = useBuddies()
   // A page they do not stand on has not read them yet.
-  useEffect(() => { if (!buddies()) void readBuddies() }, [])
+  useEffect(() => { if (!buddies()) void readBuddies(true) }, [])
   return data ? <Choices at={at} set={data.set} bday={data.bday} me={data.first} /> : <div className={s.stage} aria-busy="true" />
 }
 

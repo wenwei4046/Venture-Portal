@@ -1,31 +1,41 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 import { mktNoticesFromRow, mktShellFromRow, type MktNotice, type MktShellData } from '@/lib/marketing/shell'
+import { BELL, MINUTE, tell, usePulse } from './pulse'
 
 /**
  * The sidebar's counts and subsidiaries (`mkt_shell()`), read on the person's own session from the browser: when the
- * shell mounts and whenever they are due again (`news`, useNews.ts — with every page until 2026-12-27). Never a Server
- * Action fired by a navigation (speed.md). Null until the first answer — the rows draw without their counts meanwhile.
+ * shell mounts, as something is new for them or was changed here (pulse.ts), and with another page or the window looked at
+ * again once they are a minute old. Never a Server Action fired by a navigation (speed.md). Null until the first answer —
+ * the rows draw without their counts meanwhile.
  */
-export function useMktShell(news: number): { data: MktShellData | null; reload: () => void } {
+export function useMktShell(pathname: string): MktShellData | null {
   const [data, setData] = useState<MktShellData | null>(null)
-  const read = useCallback(async () => {
+  const { now, due } = usePulse(async () => {
     try {
       const db = createClient() as unknown as SupabaseClient
       const { data: row, error } = await db.rpc('mkt_shell')
       if (!error) setData(mktShellFromRow(row))
+      return !error
     } catch {
       // The sidebar keeps what it drew.
+      return false
     }
-  }, [])
+  }, { on: ['notice', 'wrote', 'read'], live: BELL, deaf: 2 * MINUTE })
+  useEffect(() => { if (due()) now() }, [pathname, due, now])
   useEffect(() => {
-    void read()
-  }, [read, news])
-  return { data, reload: () => void read() }
+    // A page that changed what the shell counts (an accepted quotation's notice, 2026-11-12) says so.
+    const wrote = () => tell('wrote')
+    window.addEventListener('mkt:shell-reload', wrote)
+    return () => window.removeEventListener('mkt:shell-reload', wrote)
+  }, [])
+  return data
 }
+/** A line of the bell or a comment was read here: what counts them asks again. */
+export const countAgain = () => tell('read')
 
 export interface QuoteState { status: string; tasks: number | null }
 
