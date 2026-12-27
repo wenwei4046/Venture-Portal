@@ -14,8 +14,8 @@
 --      had ended, or was taken off, never does: the newer one keeps whose place it took (mkt_sold.instead, written as it is put on the bill), and the table itself (the trigger mkt_sold_twice)
 --      refuses whatever would have the two in one month — whichever of them it is done to, in whichever order. PT409, DETAIL: the other one's id, for the page to lead to.
 --
--- Each function that was there starts from PRODUCTION's body (read 2026-12-27, md5(prosrc) without its CRs):
---   mkt_bill_book     27f95b20  1 and 5, three statements swapped
+-- Each function that was there starts from PRODUCTION's body (read 2026-12-28, 01:05 KL, md5(prosrc) without its CRs):
+--   mkt_bill_book     6263bcf3  1 and 5, three statements swapped (as 20261227234500 left it)
 --   mkt_sold_again    bd0d84ec  5, two swapped
 --   mkt_sold_task     0c6a3771  2
 --   mkt_task_pack     9f435589  4

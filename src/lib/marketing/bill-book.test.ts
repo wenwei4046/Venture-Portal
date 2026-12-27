@@ -353,7 +353,7 @@ describe('stopped, cancelled, sold again', () => {
 
   it('…nor once more where it was already: the same thing, for the same, to the same company, begun after it ended', () => {
     const l = line({ last: NOW, note: 'Dealers' })
-    const with_ = (over: Partial<BookLine>) => againOn(l, span, [l, line({ id: 'new', first: '2027-01', note: 'dealers ', ...over })])
+    const with_ = (over: Partial<BookLine>) => againOn(l, span, [l, line({ id: 'new', first: '2027-01', note: 'dealers ', instead: ['l1'], ...over })])
     expect([with_({}), with_({ last: '2027-01' })]).toEqual([null, null])
     // Beside it all along, for something else, another's, once: that is not it.
     expect([with_({ first: '2026-10' }), with_({ first: '2026-10', last: '2026-11' }), with_({ note: 'Johor' }), with_({ co: 'hc' }), with_({ product: 'p2' }), with_({ kind: 'one' })]).toEqual(Array(6).fill('2027-01'))
@@ -407,11 +407,12 @@ describe('what was sold, over every company', () => {
     const at = (lines: BookLine[], month = NOW) => soldOn(lines, book.cos, month, book).ended.map(l => l.id)
     expect([at([ads, social]), at([ads, social], '2026-11')]).toEqual([[social.id, ads.id], []])
     // Sold again since, from this month or the next: it is there, not here. Another of the product, for something else, is another.
-    expect([at([ads, { ...ads, id: 'new', first: NOW, last: null }]), at([ads, { ...ads, id: 'new', first: '2027-01', last: null }]), at([ads, { ...ads, id: 'new', note: 'Johor', first: NOW, last: null }])]).toEqual([[], [], [ads.id]])
+    const anew = (more: Partial<BookLine>) => at([ads, { ...ads, id: 'new', first: NOW, last: null, instead: [ads.id], ...more }])
+    expect([anew({}), anew({ first: '2027-01' }), anew({ note: 'Johor' })]).toEqual([[], [], [ads.id]])
     // An identical one that ran beside it all along, and goes on, is not it sold again: else this one stood nowhere.
     expect([at([ads, { ...ads, id: 'twin', last: null }]), at([ads, { ...ads, id: 'twin' }])]).toEqual([[ads.id], [ads.id, 'twin']])
     // Sold and stopped twice: the later one. Over a year ago, or a product project's: not here.
-    expect([at([{ ...ads, first: '2026-09' }, { ...ads, id: 'older', first: '2026-07', last: '2026-08' }]), at([over(1, '2025-11')]), at([over(1, '2026-11', { project: 'MKT-1' })])]).toEqual([[ads.id], [], []])
+    expect([at([{ ...ads, first: '2026-09', instead: ['older'] }, { ...ads, id: 'older', first: '2026-07', last: '2026-08' }]), at([over(1, '2025-11')]), at([over(1, '2026-11', { project: 'MKT-1' })])]).toEqual([[ads.id], [], []])
   })
 
   it('a line in words: since when, new in its first month, which part, until when', () => {

@@ -326,7 +326,8 @@ describe('stopped, cancelled, sold again', () => {
     expect([said(), actions.takeBackMktBills.mock.calls.length, row(SENT)?.textContent]).toEqual(['Monthly ads for The Conts cancelled from Dec, its bill taken backUndo', 0, 'Monthly adsHost sign-up · Oct – Nov 2026RM 1,500a monthSell again'])
     await undo()
     expect(actions.saveMktSold).toHaveBeenLastCalledWith(SENT, 2, { last: null }, false)
-    expect(actions.submitMktBills).toHaveBeenCalledExactlyOnceWith('2026-12', [{ id: SENT, amount: 1500, bill: expect.any(String) }])
+    // What Finance billed by hand was there to see already: nothing is asked again.
+    expect(actions.submitMktBills).toHaveBeenCalledExactlyOnceWith('2026-12', [{ id: SENT, amount: 1500, bill: expect.any(String) }], db.own.map(o => o.id))
     expect([said(), row(SENT)?.textContent]).toEqual(['Monthly ads for The Conts submittedUndo', 'Monthly adsHost sign-up · since Oct 2026RM 1,500Submitted'])
   })
 
