@@ -21,7 +21,7 @@ export function useSay(foot?: number): { say: (text: string, undo?: () => void, 
   }, [])
   const said = line ? (
     <Layer>
-      <div className={`${s.mv} ${s.said}`} style={foot ? { bottom: foot } : undefined} data-mv="">
+      <div className={`${s.mv} ${s.said}`} style={foot ? { bottom: `calc(${foot}px + var(--mv-foot, 0px))` } : undefined} data-mv="">
         <div key={line.id} role="status">
           <span>{line.text}</span>
           {line.undo ? (

@@ -21,7 +21,7 @@ vi.mock('@/lib/marketing/talk-actions', () => ({ writeMktTalk: vi.fn(async () =>
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: async () => ({ data: null, error: null }) }) }))
 vi.mock('@/components/layout/MemoBell', () => ({ useMemoBell: () => ({ count: 2, fresh: [], open: vi.fn(), word: 'Memos', drawer: null }) }))
 vi.mock('@/components/me/MeDesktop', () => ({ MePanel: () => null }))
-vi.mock('@/components/mkt/buddy/BuddyHost', () => ({ default: () => <i data-testid="buddies" /> }))
+vi.mock('@/components/mkt/buddy/BuddyHost', () => ({ default: (p: { page?: { indoors: boolean } }) => <i data-testid="buddies" data-in={String(!!p.page?.indoors)} /> }))
 vi.mock('@/components/mkt/buddy/store', () => ({ useBuddies: () => ({ set: { on: true, who: ['tiger'] } }), openBuddySettings: vi.fn() }))
 vi.mock('@/components/mkt/buddy/BuddySettings', () => ({ BuddyChoices: () => null }))
 vi.mock('@/components/layout/AccountMenu', () => ({
@@ -252,10 +252,13 @@ describe('seen as somebody', () => {
 })
 
 describe('what a phone draws otherwise', () => {
-  it('the buddies come out on My Space alone', async () => {
+  it('the buddies come out on My Space alone — in the house where that is what one sees', async () => {
     await draw('/marketing')
-    expect(screen.getByTestId('buddies')).toBeInTheDocument()
-    for (const href of ['/marketing/projects', '/marketing?home=1', '/marketing/tracking']) {
+    expect(screen.getByTestId('buddies')).toHaveAttribute('data-in', 'false')
+    cleanup()
+    await draw('/marketing?home=1')
+    expect(screen.getByTestId('buddies')).toHaveAttribute('data-in', 'true')
+    for (const href of ['/marketing/projects', '/marketing/tracking', '/marketing/more']) {
       cleanup()
       await draw(href)
       expect(screen.queryByTestId('buddies')).toBeNull()

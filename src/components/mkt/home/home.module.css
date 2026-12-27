@@ -20,7 +20,8 @@
 .host[data-over] { z-index: 5; }
 
 /* ── The house ── */
-.house { position: absolute; inset: 0; overflow: hidden; background: var(--wall); -webkit-user-select: none; user-select: none; }
+/* At the foot, the room the app's tabs take on a phone: nobody walks there, and what is pressed stands above it. */
+.house { position: absolute; inset: 0; padding-bottom: var(--mv-foot, 0px); overflow: hidden; background: var(--wall); -webkit-user-select: none; user-select: none; }
 .house input { -webkit-user-select: text; user-select: text; }
 .see { position: absolute; inset: 0; overflow: hidden; }
 .phone > .see { overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -386,15 +387,15 @@ img.paperPad { cursor: default; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ── On a phone ── */
-.phone > .dock { left: 12px; bottom: 12px; translate: none; padding: 5px; border-radius: 26px; }
+.phone > .dock { left: 12px; bottom: calc(12px + var(--mv-foot, 0px)); translate: none; padding: 5px; border-radius: 26px; }
 .phone .do { display: grid; grid-template-rows: 35px 14px; place-items: center; align-content: center; gap: 0; width: 74px; height: 58px; padding: 0; border-radius: 21px; font-size: 11px; line-height: 14px; }
 .phone .doFood { margin: -8px 0; translate: 0 -4px; }
 .phone .do > b { position: absolute; right: 8px; top: 2px; margin: 0; min-width: 18px; height: 18px; line-height: 18px; font-size: 11px; }
-.phone > .talk { right: 12px; bottom: 17px; }
-.phone > .foods { left: 12px; bottom: 92px; translate: none; max-width: calc(100% - 24px); overflow: auto hidden; scrollbar-width: none; }
-.phone > .tray { left: 8px; bottom: 8px; width: calc(100% - 16px); translate: none; }
-.phone > .chat { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; height: min(64%, 480px); background: rgb(var(--mv-white) / .9); animation: rise .34s cubic-bezier(.3, 1.2, .4, 1); }
-.phone > .over { padding: 116px 8px 8px; align-items: end; }
+.phone > .talk { right: 12px; bottom: calc(17px + var(--mv-foot, 0px)); }
+.phone > .foods { left: 12px; bottom: calc(92px + var(--mv-foot, 0px)); translate: none; max-width: calc(100% - 24px); overflow: auto hidden; scrollbar-width: none; }
+.phone > .tray { left: 8px; bottom: calc(8px + var(--mv-foot, 0px)); width: calc(100% - 16px); translate: none; }
+.phone > .chat { left: 8px; right: 8px; top: auto; bottom: calc(8px + var(--mv-foot, 0px)); width: auto; height: min(64%, 480px); background: rgb(var(--mv-white) / .9); animation: rise .34s cubic-bezier(.3, 1.2, .4, 1); }
+.phone > .over { padding: 116px 8px calc(8px + var(--mv-foot, 0px)); align-items: end; }
 .phone .card { justify-self: center; }
 .phone .ask { min-height: 280px; }
 .phone .tabs > button { padding: 0 14px; }
