@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import type { Stand, StandLook, StandSign } from '@/lib/marketing/stand'
+import { behindWords, planWords, type Stand, type StandLook, type StandSign } from '@/lib/marketing/stand'
 import { Icon, type IconName } from './icons'
 import s from './frame.module.css'
 
@@ -23,6 +23,11 @@ export function State({ stand, className = '' }: { stand: Pick<Stand, 'says' | '
       {stand.says}
     </span>
   )
+}
+
+/** Beside the day somebody is held to, the plan's, where theirs is a later one: "Plan 24 Dec" — amber once it is over, never red. */
+export function PlanDay({ of }: { of: Pick<Stand, 'plan' | 'behind'> | null }) {
+  return of?.plan ? <small className={s.plan} data-over={of.behind ? '' : undefined} title={behindWords(of.behind)}>{planWords(of)}</small> : null
 }
 
 /** The sign alone, its word for whoever cannot see it. */

@@ -7,7 +7,7 @@ import { officeTime } from '../office-time'
 import { addDays, daysBetween, indexBoard, isSeries, projectFromRow, rowsOf, shortDay, stageFromRow, weekdayOf, type MktBoard, type MktProject, type MktStage } from './board'
 import { extOf, tidyFileName } from './library'
 import { calledName } from './shell'
-import { taskStand, type Stand, type StandLook } from './stand'
+import { heldTo, taskStand, type Stand, type StandLook } from './stand'
 
 export type CampKind = 'promotion' | 'launch' | 'fair' | 'festive' | 'branding'
 export const CAMP_KINDS: readonly { v: CampKind; name: string; icon: IconName }[] = [
@@ -122,7 +122,7 @@ const ENDED: StandLook = { says: 'Ended', sign: 'tick', tone: 'done' }
 
 /** Planned, running or over — said by its days: *In 5 days*, *Tomorrow*, *Day 3 of 14*, *Ended*. Over, it sorts with the work done. */
 export function campStand(c: { from: string; until: string }, today: string): Stand {
-  const rest = { part: 0, late: 0 }
+  const rest = { part: 0, late: 0, plan: null, behind: 0 }
   if (today < c.from) {
     const n = daysBetween(today, c.from)
     return { ...PLANNED, ...rest, own: PLANNED, lane: 'off', rank: 5, says: n > 1 ? `In ${n} days` : 'Tomorrow' }
@@ -252,7 +252,7 @@ export function campLine({ project: p, stages }: CampTask, now: Date): CampLine 
   const stand = taskStand(p, stages, now)
   const done = stand.lane === 'done'
   const s = p.status === 'active' && !isSeries(p) ? stages.find(x => x.idx === p.cur) : undefined
-  const due = done ? (p.doneAt ? officeTime(p.doneAt).format('YYYY-MM-DD') : p.dueOn) : s?.dueOn ?? p.dueOn
+  const due = done ? (p.doneAt ? officeTime(p.doneAt).format('YYYY-MM-DD') : p.dueOn) : (s && heldTo(s)) ?? p.dueOn
   return { id: p.id, code: p.trackId, name: p.title, stage: done ? '' : s?.name ?? '', who: done ? '' : s?.who ?? '', due: due ?? '', day: due ? shortDay(due) : '', done, stand }
 }
 /** A task as the list to link one offers it; `find`: what its search looks through. */

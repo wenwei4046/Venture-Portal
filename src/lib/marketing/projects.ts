@@ -6,6 +6,7 @@
 import {
   approverNow, daysBetween, indexBoard, isSeries, shortDay, type MktBoard, type MktProject, type MktProjectKind, type MktSub,
 } from './board'
+import { heldTo } from './stand'
 
 export type ProjectTone = 'red' | 'waiting' | 'done' | 'draft'
 export type ProjectScope = 'open' | 'done' | 'all'
@@ -53,7 +54,7 @@ export function projectRows(board: MktBoard): ProjectRow[] {
     const stages = ix.stagesOf(p.id)
     const s = stages.find(x => x.idx === p.cur) ?? null
     const open = !['done', 'cancelled'].includes(p.status)
-    const due = p.status === 'active' && s ? s.dueOn : p.dueOn
+    const due = p.status === 'active' && s ? heldTo(s) : p.dueOn
     const late = !!(open && due && board.today && daysBetween(due, board.today) > 0)
     let tone: ProjectTone = 'waiting'
     let label = ''

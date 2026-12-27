@@ -12,8 +12,9 @@
 // stages, approvers, subtasks and trail). Pure. A product project's own map: productmap.ts.
 
 import { officeTime } from '@/lib/office-time'
-import { KIND_WORDS, shortDay, STATUS_WORDS, type MktSource, type MktSubtask } from './board'
+import { everybody, KIND_WORDS, shortDay, STATUS_WORDS, type MktSource, type MktSubtask } from './board'
 import { groupEmoji, groupLabel, groupTone, type MktTone } from './groups'
+import { heldTo } from './stand'
 import { eventText, nameOf, trailTime, type MktTaskPage, type TaskEvent, type TaskProject } from './task'
 import { minutesState, picWho } from './task-minutes'
 
@@ -122,7 +123,8 @@ export function taskMap(page: MktTaskPage): TaskMap {
   const p = page.project
   const stages = [...page.stages].sort((a, b) => a.idx - b.idx)
   const events = page.events.filter(e => e.action !== 'free')
-  const who = (id: string | null | undefined) => nameOf(page.team, id)
+  const all = everybody(page)
+  const who = (id: string | null | undefined) => nameOf(all, id)
   // The PIC its 🔗 levels ask: the project's own — a task's named on New Project (②a-5), a run's its series' — else the
   // subsidiary's.
   const picName = p.pic || page.sub?.pic || 'PIC'
@@ -390,7 +392,7 @@ export function taskMap(page: MktTaskPage): TaskMap {
   const startLane: MapLaneId = laneOf(stages[0]?.dept)
   addLane(startLane)
   stages.forEach(s => addLane(laneOf(s.dept)))
-  for (const r of road) if (r.sub) addLane(laneOf(page.team.find(x => x.id === r.sub?.assignee)?.title ?? ''))
+  for (const r of road) if (r.sub) addLane(laneOf(all.find(x => x.id === r.sub?.assignee)?.title ?? ''))
 
   const returnsTo = (idx: number) => [...backs.values()].filter(b => b.to === `s${idx}`).reduce((n, b) => n + b.n, 0)
   const nodes: MapNode[] = road.map((r, col) => {
@@ -434,18 +436,20 @@ export function taskMap(page: MktTaskPage): TaskMap {
     const s = stages.find(x => x.idx === r.stage)!
     const stageDone = s.status === 'done' || p.status === 'done' || s.idx < p.cur
     const here = active && s.idx === p.cur && !stageDone
-    const late = !!(s.dueOn && page.today && s.dueOn < page.today)
+    const due = heldTo(s)
+    const late = !!(due && page.today && due < page.today)
     if (r.sub) {
       // A subtask: its person's lane, picked by the stage's owner; done once handed in (Review delivery is where it is).
       const t = r.sub
-      const person = page.team.find(x => x.id === t.assignee)
+      const person = all.find(x => x.id === t.assignee)
       const handedIn = t.status === 'ready' || t.status === 'approved' || stageDone
-      const tLate = !handedIn && !!(t.dueOn && page.today && t.dueOn < page.today)
+      const tDue = heldTo(t)
+      const tLate = !handedIn && !!(tDue && page.today && tDue < page.today)
       const current = here && !handedIn
       const tone: MapTone = handedIn ? 'done' : tLate || t.returns >= 3 ? 'red' : 'waiting'
       return {
         id: r.id, kind: 'card', lane: laneOf(person?.title ?? ''), col, title: t.title, full: t.title, person: who(t.assignee), icon: '',
-        date: t.dueOn ? (handedIn ? shortDay(t.dueOn) : `Due ${shortDay(t.dueOn)}`) : '', tone, current, future: false,
+        date: tDue ? (handedIn ? shortDay(tDue) : `Due ${shortDay(tDue)}`) : '', tone, current, future: false,
         tag: t.returns ? `returned ×${t.returns}` : 'Subtask', stage: s.idx, handoff: `🔓 Picked by ${who(s.owner)}`,
         status: t.status === 'approved' || stageDone ? 'Approved' : t.status === 'ready' ? 'Delivered · waiting for review'
           : t.status === 'revising' ? 'Revising' : tLate ? 'Overdue' : t.status === 'todo' ? 'Assigned' : t.startedAt ? 'In progress' : 'Pending',
@@ -473,7 +477,7 @@ export function taskMap(page: MktTaskPage): TaskMap {
       const n = returnsTo(s.idx)
       return {
         id: r.id, kind: 'card', lane: laneOf(s.dept), col, title: s.name, full: s.name, person: who(s.owner), icon: '',
-        date: stageDone ? day(s.doneAt) || (s.dueOn ? shortDay(s.dueOn) : '') : handedIn ? day(s.submittedAt) : s.dueOn ? `Due ${shortDay(s.dueOn)}` : '',
+        date: stageDone ? day(s.doneAt) || (s.dueOn ? shortDay(s.dueOn) : '') : handedIn ? day(s.submittedAt) : due ? `Due ${shortDay(due)}` : '',
         tone, current, future: tone === 'draft', tag: n ? `returned ×${n}` : null, stage: s.idx, handoff,
         status: current ? (s.status === 'changes' ? 'Changes requested' : late ? 'Overdue' : 'Waiting · now here') : handedIn ? 'Submitted' : TONE_LABEL[tone],
       }
@@ -544,7 +548,7 @@ export function taskMap(page: MktTaskPage): TaskMap {
       : n.id === 'min' ? (pm ? `🔗 ${pics}` : '— No PIC sign-off')
       : n.kind === 'gate' ? (n.icon === '🔗' ? '🔗 PIC approves via link' : '👤 Internal approver')
       : s && s.appr.length ? s.appr.map(a => (a.kind === 'pic' ? `🔗 ${picName}` : `👤 ${who(a.staff)}`)).join(' → ') : '— No approval'
-    const due = t ? t.dueOn : s?.dueOn
+    const due = t ? heldTo(t) : s && heldTo(s)
     stations[n.id] = {
       facts: [
         ['Track ID', p.trackId],

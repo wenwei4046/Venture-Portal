@@ -85,7 +85,7 @@ export interface TaskRun {
   dueOn: string | null
   cur: number
   /** Its stage now. */
-  now: Pick<MktStage, 'status' | 'startedAt' | 'enteredAt' | 'dueOn'> | null
+  now: Pick<MktStage, 'status' | 'startedAt' | 'enteredAt' | 'dueOn' | 'dayOn'> | null
 }
 
 export interface TaskSeries {
@@ -259,6 +259,8 @@ export interface MktTaskPage {
   /** Who looks: their staff id (null off the roster), whether they manage (Marketing · Manage — ⇄ Reassign, Nudge). */
   viewer: { staff: string | null; manages: boolean }
   team: MktPerson[]
+  /** Whoever else is named on it: they left Marketing's team. */
+  gone?: MktPerson[]
   sub: MktSub | null
   project: TaskProject
   stages: TaskStage[]
@@ -346,6 +348,7 @@ export function taskFromRow(v: unknown): MktTaskPage | null {
     today: day(v.today) ?? '',
     me: strOrNull(v.me),
     team: rowsOf(v.team).filter(x => str(x.id)).map(personFromRow),
+    gone: rowsOf(v.gone).filter(x => str(x.id)).map(personFromRow),
     sub: isObj(v.sub) ? subFromRow(v.sub) : null,
     project: {
       ...base, brief: strOrNull(p.brief), qType, createdBy: strOrNull(p.createdBy), notifyDone: (Array.isArray(p.notifyDone) ? p.notifyDone : []).filter((x): x is string => typeof x === 'string'), free: freeFromRow(p.free),

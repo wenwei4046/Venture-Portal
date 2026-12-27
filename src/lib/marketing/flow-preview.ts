@@ -61,7 +61,7 @@ export function previewDoc(d: FlowDoc, look: Look, nameOf: (id: string) => strin
       ...yes,
     ]
     return {
-      idx: i, name: titled(s, i), at: is, sid: s.sid, who: doer(i), staff: whoOf(s), when, late: false, day: days[i], may: { pass: false, move: false },
+      idx: i, name: titled(s, i), at: is, sid: s.sid, who: doer(i), staff: whoOf(s), when, late: false, day: days[i], plan: null, may: { pass: false, move: false },
       shows: is === 'done' || (is === 'now' && sent) ? 'gave' : is === 'now' ? 'fill' : 'asks', form: formOf(d, i), work: workOf(d, i, look.said[s.sid]), log, subs: [],
     }
   })

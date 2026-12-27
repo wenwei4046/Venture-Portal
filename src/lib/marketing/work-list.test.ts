@@ -5,7 +5,7 @@ import { boardFromRow, type MktBoard } from './board'
 import { campaignsFromRow } from './campaigns'
 import { minutesListFromRow } from './minutes-list'
 import { standOf, stageLane, subtaskLane, taskStand } from './stand'
-import { findWork, goesWith, loadWords, mktMates, sortWork, workRows, type WorkViewer } from './work-list'
+import { findWork, goesWith, goneMates, loadWords, mktMates, sortWork, workRows, type WorkViewer } from './work-list'
 
 const board = boardFromRow(sampleBoard())
 const minutes = minutesListFromRow(sampleMinutes()).rows
@@ -148,6 +148,33 @@ describe('the Work List', () => {
     expect(row('TSK-HC-2612-021-S2', board, { ...jason, me: sampleStaff('Rachel') }).may).toEqual({ pass: true, remove: true })
     expect(row('TSK-HC-2612-021-S1').may).toEqual({ pass: false, remove: true })
     expect(rowsOf(board, { me: null, manage: false, own: false }).every(r => !r.may.pass && !r.may.remove)).toBe(true)
+  })
+
+  it('somebody who has left keeps their name on what they did, and what is still theirs says that they left (2026-12-27)', () => {
+    const [ali, jason] = [sampleStaff('Ali') as string, sampleStaff('Jason') as string]
+    const goes = (who: string, left?: string) => { const { team = [], ...rest } = sampleBoard() as { team: { id: string }[] }; return boardFromRow({ ...rest, team: team.filter(p => p.id !== who), gone: team.filter(p => p.id === who).map(p => ({ ...p, ...(left === undefined ? {} : { left }) })) }) }
+    const b = goes(ali, '2026-12-18')
+    expect(row('TSK-CAR-2612-014', b)).toMatchObject({ who: 'Ali (left)' })
+    expect(row('TSK-CAR-2612-014', b).steps.map(s => `${s.name} ${s.who}`)).toEqual(['Created Rachel', 'Script Mei', 'Shoot Ali', 'Edit Ali (left)', 'Caption Jason', 'Post Jason'])
+    // A manager passes it on; nobody is offered them.
+    const edit = row('TSK-DC-2612-004', b)
+    expect([edit.who, edit.may.pass, mktMates(b).some(m => m.id === ali), goneMates(b)]).toEqual(['Ali (left)', true, false, [expect.objectContaining({ id: ali, name: 'Ali', login: false, left: true })]])
+    // What was done has the name alone; so has somebody who only moved to another department.
+    const done = rowsOf(b).filter(r => r.stand.lane === 'done').map(r => r.who)
+    expect([done.length > 0, done.some(n => / \(left\)$/.test(n))]).toEqual([true, false])
+    expect(row('TSK-DC-2612-004', goes(ali)).who).toBe('Ali')
+    expect(row('TSK-HC-2612-019', goes(jason, '')).steps.filter(s => s.who.startsWith('Jason')).every(s => s.who === (s.at === 'done' ? 'Jason' : 'Jason (left)'))).toBe(true)
+  })
+
+  it('handed in, and only somebody who has left could say yes: them too', () => {
+    const rachel = sampleStaff('Rachel') as string
+    const { team, stages, ...rest } = sampleBoard() as { team: { id: string }[]; stages: Record<string, unknown>[] }
+    const b = (ids: string[]) => boardFromRow({
+      ...rest, team: team.filter(p => p.id !== rachel), gone: team.filter(p => p.id === rachel).map(p => ({ ...p, left: '2026-12-18' })),
+      stages: stages.map(s => (s.status === 'review' ? { ...s, levels: [{ ids, rule: 'any' }], apprIdx: 0, apprOk: [] } : s)),
+    })
+    expect(row('TSK-CAR-2612-014', b([rachel])).who).toBe('Ali → Rachel (left)')
+    expect(row('TSK-CAR-2612-014', b([rachel, sampleStaff('Mei') as string])).who).toBe('Ali')
   })
 
   it('shows a series by its runs, and by itself only while none is open', () => {

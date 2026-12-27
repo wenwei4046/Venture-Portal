@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import { fillMktTaskMinutes, overrideMktTask, resendMktTask, sendMktTaskMinutes, signMktTaskMinutes, type Done } from '@/lib/marketing/actions'
 import { fillPatch, requiredTally, sendProblems, type MinutesDoc, type MinutesEdit, type MinutesValue } from '@/lib/marketing/project'
+import { everybody } from '@/lib/marketing/board'
 import { nameOf, picWaits, type MktTaskPage, type TaskPicMinutes, type TaskViewer } from '@/lib/marketing/task'
 import { minutesState, picWho } from '@/lib/marketing/task-minutes'
 import MinutesForm from '../project/MinutesForm'
@@ -145,7 +146,8 @@ export default function TaskMinutes({ page, doc, can, onPage, say }: {
   const stale = save.state === 'error' && save.stale
   const readOnly = !writes || pending || stale
   const live = { ...doc, vals: edit.vals }
-  const state = minutesState(live, id => nameOf(page.team, id), pm)
+  const all = everybody(page)
+  const state = minutesState(live, id => nameOf(all, id), pm)
   // To the PIC the WhatsApp is always asked: the task chose the PIC (mkt_minutes_send).
   const toPic = { ...live, template: { ...live.template, rules: { ...live.template.rules, pic: true } } }
   const pics = { name: edit.pic, whatsapp: edit.whatsapp, name2: edit.pic2, whatsapp2: edit.whatsapp2 }
@@ -168,10 +170,10 @@ export default function TaskMinutes({ page, doc, can, onPage, say }: {
       <div className={`${s.req} ${s.reqMinutes}`}>
         {pm ? (
           <TaskPicCard page={page} pm={pm} edit={edit} readOnly={readOnly || !picWaits(pm)} sends={mineToWrite} manage={can.manage}
-            problems={sendProblems(toPic, pics, page.team)} tally={requiredTally(toPic, edit.vals, pics)} pending={pending}
+            problems={sendProblems(toPic, pics, all)} tally={requiredTally(toPic, edit.vals, pics)} pending={pending}
             onChange={next => change({ ...editRef.current, ...next })} onSend={send} onResend={resend} onOverride={override} say={say} />
         ) : null}
-        <MinutesForm doc={doc} vals={edit.vals} track={p.trackId} title={p.title} team={page.team} me={can.edit ? page.me : null}
+        <MinutesForm doc={doc} vals={edit.vals} track={p.trackId} title={p.title} team={page.team} gone={page.gone} me={can.edit ? page.me : null}
           readOnly={readOnly} onVal={setVal} onSign={sign} signing={pending} />
         {writes || edit.notes.trim() ? (
           <label className={s.minutesNotes}>

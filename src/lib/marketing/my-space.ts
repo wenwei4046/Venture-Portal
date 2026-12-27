@@ -5,7 +5,7 @@
 // Submits it (`review`, through its approvers in turn — a person in the portal or the PIC through the link) or
 // Completes it; an approver Approves or Requests changes (`changes`, back to the owner).
 //
-// Red is what is late: a stage, subtask or approval past its due date (18:00 office time), changes asked for, a stage
+// Red is what is late: a stage, subtask or approval past the day whoever has it is held to (18:00 office time), changes asked for, a stage
 // nobody accepted within four working hours. Accept, then Start (Marketing View v2, 2026-12-26 — it takes back *No Accept*
 // of 13 November): Assigned, then Pending, then the work itself — stand.ts. My turn = the doer now, or anybody the level now
 // still waits for; Waiting = on the task (a doer or an approver of any stage) but not their turn — flow.ts › tileOf. A
@@ -15,7 +15,7 @@ import {
   daysBetween, indexBoard, runsStages, shortDay, waitsNow, type MktBoard, type MktGroup, type MktStage, type MktSub,
 } from './board'
 import { actorsNow, lateDays, PIC_ID, tileOf, turnOf, type FlowAt, type FlowStage } from './flow'
-import { stageLane, standOf, subtaskStand } from './stand'
+import { heldTo, stageLane, standOf, subtaskStand } from './stand'
 
 export type CardTone = 'red' | 'waiting' | 'done' | 'draft'
 export type CardAction = 'accept' | 'open' | 'review' | 'none'
@@ -98,7 +98,7 @@ export function plateColumns(board: MktBoard, me: string | null = board.me, now:
         sub: ix.sub(p.sub) ?? null,
         parent: null,
         stage: stageText(s, stages.length),
-        due: s.dueOn,
+        due: heldTo(s),
         assignee: null,
         nowWith: null,
         isNew: false,
@@ -108,7 +108,7 @@ export function plateColumns(board: MktBoard, me: string | null = board.me, now:
         ...extra,
       })
       const owner = s.owner === me
-      const lateBy = s.dueOn ? lateDays(s.dueOn, now) : 0
+      const lateBy = lateDays(heldTo(s), now)
       const overdue = lateBy > 0 ? `${lateBy}d overdue` : null
       const fl = flowOfStages(stages, s)
       const turn = turnOf(fl.stages, fl.at, me)
@@ -121,7 +121,7 @@ export function plateColumns(board: MktBoard, me: string | null = board.me, now:
           turn_.push(base({ key: `${p.id}:${s.idx}:changes`, kind: 'doer', late: lateBy, tone: 'red', label: `Changes requested · ${s.changes?.by || 'approver'}`, action: 'open' }))
         } else {
           const fresh = !!s.enteredAt && now.getTime() - Date.parse(s.enteredAt) < 864e5 && now.getTime() >= Date.parse(s.enteredAt)
-          const stand = standOf({ lane: stageLane(s), due: s.dueOn, came: s.enteredAt }, now)
+          const stand = standOf({ lane: stageLane(s), due: heldTo(s), came: s.enteredAt }, now)
           const red = stand.sign === 'late'
           turn_.push(base({
             key: `${p.id}:${s.idx}:doer`, kind: 'doer', late: lateBy, tone: red ? 'red' : 'waiting', label: overdue ?? (stand.lane === 'way' ? 'Your turn' : stand.says), action: 'open', isNew: !red && fresh,
@@ -144,8 +144,9 @@ export function plateColumns(board: MktBoard, me: string | null = board.me, now:
         const behind = stand.late ? `Overdue ${plural(stand.late, 'day')}` : null
         const tone: CardTone = stand.sign === 'late' ? 'red' : 'waiting'
         const sub = (extra: Partial<PlateCard> & Pick<PlateCard, 'key' | 'label' | 'action'>) =>
-          base({ trackId: t.code || p.trackId, title: t.title, parent: p.title, stage: null, due: t.dueOn, late: stand.late, tone, ...extra })
+          base({ trackId: t.code || p.trackId, title: t.title, parent: p.title, stage: null, due: heldTo(t), late: stand.late, tone, ...extra })
         const words = stand.lane === 'way' ? 'In progress' : stand.says
+        const day = heldTo(t)
         if (t.assignee === me && !owner && t.status !== 'ready' && t.status !== 'approved') {
           turn_.push(sub({ key: `sub:${t.id}`, kind: 'subtask', label: behind ?? (t.status === 'revising' ? `Revising · returned ${plural(t.returns, 'time')}` : words), action: 'open', nowWith: null }))
         } else if (t.assignee === me && !owner && t.status === 'ready') {
@@ -155,7 +156,7 @@ export function plateColumns(board: MktBoard, me: string | null = board.me, now:
           const back = t.status === 'ready'
           delegated.push(sub({
             key: `sub:${t.id}`, kind: 'delegated', assignee: first(t.assignee), action: back ? 'review' : 'none',
-            label: back ? (behind ? `${behind} · Ready` : 'Ready') : behind ?? (t.status === 'revising' ? 'Revising' : t.dueOn ? `${words} · due ${shortDay(t.dueOn)}` : words),
+            label: back ? (behind ? `${behind} · Ready` : 'Ready') : behind ?? (t.status === 'revising' ? 'Revising' : day ? `${words} · due ${shortDay(day)}` : words),
           }))
         }
       }
