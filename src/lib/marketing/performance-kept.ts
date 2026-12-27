@@ -24,15 +24,16 @@ const held = new Map<string, { at: number; got: Promise<unknown> }>()
 const MONEY: readonly PageRoute[] = ['/marketing/performance', '/marketing/performance/ads', '/marketing/performance/products']
 /**
  * Whom the database answers as it does the one who asks: everybody of Marketing with the same pages of money open. Whoever holds
- * anything of the CRM's may be told more (`report_scope`: who sold an order), so what was read for them stays theirs. Null, asked
- * each time: an AI's question — its pages may be fewer than the answer is made for — and whoever views as somebody, whom the
- * database answers as themselves.
+ * anything of the CRM's or Lead View's may be told more (`report_scope`: who sold an order, what was in their showroom's), and
+ * whoever has none of these pages is not known by them: what was read for them stays theirs. Null, asked each time: an AI's
+ * question — its pages may be fewer than the answer is made for — and whoever views as somebody, whom the database answers as
+ * themselves.
  */
 async function alike(): Promise<string | null> {
   const user = await getUser()
   if (!user || user.viewingAs || agentSession()) return null
-  if (Object.keys(user.actions ?? {}).some(a => a.startsWith('crm.'))) return user.id
-  return MONEY.filter(p => opensPage(user.tabs, p)).join(' ')
+  if (Object.keys(user.actions ?? {}).some(a => /^(crm|leads)\./.test(a))) return user.id
+  return MONEY.filter(p => opensPage(user.tabs, p)).join(' ') || user.id
 }
 
 /** What `read` gives, or gave somebody the database answers alike in the last five minutes; and when that was. */

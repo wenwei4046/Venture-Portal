@@ -71,6 +71,11 @@ describe('what the database answered for Performance', () => {
     expect((await open({ ...boss, id: 'director' })).data).toBe('answer 4')
     // The posts alone say nothing of the money: that page is no difference.
     expect((await open(staff('sia', { tabs: MONEY }))).data).toBe('answer 1')
+    // A showroom's manager in Lead View is told what was in its orders, Products open or not.
+    expect((await open(staff('ann', { actions: { 'marketing.view': 'all', 'leads.view': 'own' } }))).data).toBe('answer 5')
+    // Two with none of the pages of money open are not known to be alike.
+    const posts = { tabs: ['mkt.perf_social.view'] }
+    expect([(await open(staff('ben', posts))).data, (await open(staff('cat', posts))).data, (await open(staff('ben', posts))).data]).toEqual(['answer 6', 'answer 7', 'answer 6'])
   })
   it('is asked for each time by an AI, and by whoever views as somebody: the answer is not made for the pages they have', async () => {
     await open(staff('mei'))

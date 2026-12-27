@@ -10,8 +10,8 @@
 --    name and phone, what was written of each visit and the links of the showrooms' sheets — and works out how fast every reply was,
 --    three quarters of its time (measured 2026-12-27: 6.5 MB and some 140 MB of memory for a year, 2 to 5 seconds of the database,
 --    each time the page opened). This one hands over what the pages count, of the days they ask about.
--- 5. The report itself (report_read, /report) holds more than the four pages, so in Marketing it is its managers' alone, and theirs
---    while the three pages of money are open to them. Marketing · View opened it to the whole department until now.
+-- 5. The report itself (report_read, /report) stays as it was opened on 10 December, to Marketing · View ("Marketing — every branch, no
+--    Sales team") — while the three pages of money it is made of are open to that person: one of them taken off closes it too.
 -- 6. Both readers of 2990's orders and prices look a line's product up by its index; they read every product of the company for
 --    every line (1.3 seconds of the database a call).
 BEGIN;
@@ -204,10 +204,10 @@ SELECT pg_temp.swap_check('public.mkt_perf_goods(date)',
     RAISE EXCEPTION 'What sells is not open to your account.' USING ERRCODE = '42501';
   END IF;$q$);
 
--- The report: in Marketing its managers', while the three pages of money are open to them.
+-- The report: in Marketing everybody's, as since 10 December — while the three pages of money are open to them.
 SELECT pg_temp.swap_check('public.report_scope()',
   $q$v_mkt boolean := coalesce(public.has_any_action(ARRAY['marketing.view']), false);$q$,
-  $q$v_mkt boolean := coalesce(public.has_any_action(ARRAY['marketing.manage']), false) AND public.mkt_perf_pages() @> ARRAY['overview', 'ads', 'products'];$q$);
+  $q$v_mkt boolean := public.mkt_perf_pages() @> ARRAY['overview', 'ads', 'products'];$q$);
 
 -- 2990's orders with any of the three pages; what was in them with Products (and for the report's own readers, as before).
 SELECT pg_temp.swap_check('public.report_erp_read(date)',

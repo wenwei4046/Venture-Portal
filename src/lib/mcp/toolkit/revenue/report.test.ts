@@ -38,19 +38,21 @@ it('refuses a year, a month too far back and one still to come before anything i
   expect(asked).toEqual([])
 })
 
-// 27 Dec 2026: the report names every customer and how fast each was answered. In Marketing it is the managers'; what 2990 sells is on
-// Performance › Products, everybody's until its box is unticked.
-it('offers the report to Marketing’s managers alone, and what 2990 sells to whoever has Products', async () => {
-  const of = (tabs: string[], ...acts: string[]) => {
-    const user = { permissions: ['marketing'], tabs: tabs.map(t => `${t}.view`), actions: Object.fromEntries(acts.map(a => [`marketing.${a}`, 'all'])) } as unknown as User
+// 27 Dec 2026: the report is everybody's in Marketing, as since 10 December, until one of the three pages it is made of is unticked;
+// what 2990 sells goes with Performance › Products.
+it('offers the report to whoever has its three pages of Performance, and what 2990 sells to whoever has Products', async () => {
+  const of = (...tabs: string[]) => {
+    const user = { permissions: ['marketing'], tabs: tabs.map(t => `${t}.view`), actions: { 'marketing.view': 'all' } } as unknown as User
     return REPORT.filter(t => opensFor(t, { pages: tabs, user })).map(t => t.name)
   }
   const sales = ['retail_sales', 'retail_products', 'retail_product']
-  expect(of(['mkt.perf_overview', 'mkt.perf_products'], 'view', 'manage')).toEqual(['sales_marketing_report', ...sales])
-  expect(of(['mkt.perf_overview', 'mkt.perf_products'], 'view')).toEqual(sales)
-  expect(of(['mkt.overview', 'mkt.projects', 'mkt.perf_overview'], 'view')).toEqual([])
-  // Whoever leads a brand or a showroom has both, as before — one of Marketing's staff too.
-  expect(of(['mkt.perf_overview', 'mkt.perf_products', 'rev.leads'], 'view')).toEqual(['sales_marketing_report', ...sales])
+  const money = ['mkt.perf_overview', 'mkt.perf_ads', 'mkt.perf_products']
+  expect(of(...money)).toEqual(['sales_marketing_report', ...sales])
+  expect(of('mkt.perf_ads', 'mkt.perf_products', 'mkt.perf_social')).toEqual(sales)
+  expect(of('mkt.perf_overview', 'mkt.perf_products')).toEqual(sales)
+  expect(of('mkt.overview', 'mkt.projects', 'mkt.perf_overview', 'mkt.perf_ads')).toEqual([])
+  // Whoever leads a brand or a showroom has both, as before — one of Marketing's with a box off too.
+  expect(of('mkt.perf_overview', 'rev.leads')).toEqual(['sales_marketing_report', ...sales])
   expect(REPORT.filter(t => opensFor(t, { pages: ['lead.insight'], user: { permissions: ['leads'], actions: { 'leads.view': 'all' } } as unknown as User }))).toHaveLength(4)
   const staff = { permissions: ['marketing'], tabs: ['mkt.perf_products.view'], actions: { 'marketing.view': 'all' } } as unknown as User
   expect(decodeURIComponent(String((await ask('retail_sales', {}, staff)).open_in_portal))).toBe('https://erp/marketing/performance/products?days=2026-12-01~2026-12-26&brand=2990')

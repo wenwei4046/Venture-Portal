@@ -1,5 +1,4 @@
 import { hasTab } from '@/lib/page-tabs'
-import { canDo } from '@/lib/permission-actions'
 import type { ReportState } from '@/lib/report/model'
 import type { User } from '@/types'
 import { ToolProblem, choice, listTool, needText, optionalDay, optionalMonth, text, tool, type PortalTool, type ToolContext } from '../../tool'
@@ -12,9 +11,9 @@ import { byName, moment, pct, plain } from './shared'
 const PAGES = ['/marketing/performance/products']
 /** /report is a page of its own, open to whoever leads a brand in the CRM or a showroom in Lead View… */
 const TABS = ['rev.leads', 'rev.crm_team', 'lead.inbox', 'lead.insight']
-/** …and, of Marketing, to its managers (2026-12-27): the staff have Performance (marketing_performance). */
-const REPORT_TABS = ['mkt.perf_overview', ...TABS]
-const onlyStaffOfMarketing = (user: User) => canDo(user, 'marketing', 'view') && !canDo(user, 'marketing', 'manage') && !TABS.some(t => hasTab(user.tabs, t))
+/** …and to everybody in Marketing, while the three pages of Performance it is made of are open to them (2026-12-27). */
+const MONEY = ['mkt.perf_overview', 'mkt.perf_ads', 'mkt.perf_products']
+const hasReport = ({ tabs }: Pick<User, 'tabs'>) => TABS.some(t => hasTab(tabs, t)) || MONEY.every(t => hasTab(tabs, t))
 
 /**
  * The most one question covers. The database works the report out from its day on until today, every chat of it, megabytes for
@@ -58,7 +57,7 @@ const onReport = (ctx: ToolContext, days: { from: string; to: string }, screen?:
 
 /** What 2990's Home sells, where the person sees it. */
 const onSales = (ctx: ToolContext, days: { from: string; to: string }) =>
-  (onlyStaffOfMarketing(ctx.user) ? onPortal(ctx, PAGES[0], { days: `${days.from}~${days.to}`, brand: '2990' }) : onReport(ctx, days, 'erp'))
+  (hasReport(ctx.user) ? onReport(ctx, days, 'erp') : onPortal(ctx, PAGES[0], { days: `${days.from}~${days.to}`, brand: '2990' }))
 
 /** What 2990's Home sold from a day on, and its prices when they are asked for: only for whoever the database gives those orders to. */
 async function shop(since: string, prices: boolean) {
@@ -88,8 +87,8 @@ export const REPORT: readonly PortalTool[] = [
     area: 'Revenue',
     about: 'Each branch’s marketing and sales over some days: inquiries, ad spend, cost per lead, response and reply times, appointments, visits, orders won, sales, ROAS — beside the same number of days before. Every branch this person may see, or one branch with its platforms, salespeople, brands, products and ads.',
     also: 'analysis marketing performance roas cpl ad spend facebook instagram leads inquiries showroom branch conversion ckj pj lead view overview monthly report',
-    tabs: REPORT_TABS,
-    may: user => !onlyStaffOfMarketing(user),
+    tabs: [...MONEY, ...TABS],
+    may: hasReport,
     input: { branch: text('One branch, by name: a showroom, IR, DC, or Lead View. Every branch when left out.'), ...PERIOD },
     async run(a, ctx) {
       const { days, before } = daysOf(a, ctx)

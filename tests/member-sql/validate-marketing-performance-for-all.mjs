@@ -2,8 +2,8 @@
 // for everybody in Marketing, a box a page. The templates as production ticks them, the boxes as its own current_tabs() reads
 // them, and the report's readers in production's own bodies (held to its md5) before the migration changes them; it runs whole,
 // twice. Under test: who gets which page and what stays closed; a box taken off a title or one person closes that page's figures
-// and no other's; the outlets' reader hands over the days asked for, whole, and nobody's name; the report keeps its readers and
-// loses Marketing's staff. No live I/O.
+// and no other's; the outlets' reader hands over the days asked for, whole, and nobody's name; the report stays everybody's in
+// Marketing until one of its three pages is taken off. No live I/O.
 import { functionOf, id, MANAGER, marketingDb, sql, STAFF, U } from './marketing-db.mjs'
 
 const NAME = '20261227203000_marketing_performance_for_all.sql'
@@ -129,11 +129,14 @@ await q(`INSERT INTO public.erp_retail_prices VALUES (2, 'BOAAT-2A', 'SOFA BOAAT
 
 // ── Before: the money is the managers', and the report every one's in Marketing ──
 const from = ago(10)
+/** What the report's own readers answer whoever is signed in. */
+const report = async () => [await one('SELECT public.report_erp_read($1)', [from]), await one('SELECT public.report_products_read()'), await one('SELECT public.report_scope()')]
 await as(U.mei, STAFF)
 await refuses('SELECT public.mkt_perf_goods($1)', [from], /managers/, 'until now what sells was the managers’')
-check(await one(`SELECT jsonb_array_length(public.report_scope() -> 'branches')`), 5, '…and the report, every customer’s name and number in it, was open to the staff')
+const staffBefore = await report()
+check(staffBefore[2], { all: false, marketing: true, branches: ['IR', 'DC', 'CKJ', 'PJ', 'LV'] }, '…and the report was open to the staff')
 await as(U.josiah, MANAGER)
-const before = [await one('SELECT public.report_erp_read($1)', [from]), await one('SELECT public.report_products_read()'), await one('SELECT public.mkt_perf_goods($1)', [from]), await one('SELECT public.report_scope()')]
+const before = [...await report(), await one('SELECT public.mkt_perf_goods($1)', [from])]
 
 await asSystem()
 await db.exec(await sql(NAME))
@@ -163,11 +166,11 @@ const opens = async () => {
 }
 const none = { outlets: false, accounts: false, goods: false, orders: false, prices: false, report: false }
 await as(U.mei, STAFF)
-check(await opens(), { outlets: true, accounts: true, goods: true, orders: true, prices: true, report: false }, 'the staff read what the four pages show; the report is not theirs any more')
+check(await opens(), { outlets: true, accounts: true, goods: true, orders: true, prices: true, report: true }, 'the staff read what the four pages show, and the report')
+check(await report(), staffBefore, '…the report to the letter as before')
 await as(U.josiah, MANAGER)
-check(await opens(), { outlets: true, accounts: true, goods: true, orders: true, prices: true, report: true }, 'a manager has the report too')
-check([await one('SELECT public.report_erp_read($1)', [from]), await one('SELECT public.report_products_read()'), await one('SELECT public.mkt_perf_goods($1)', [from]), await one('SELECT public.report_scope()')], before,
-  'and all he read before, to the letter — the old app’s own calls while it still runs')
+check(await opens(), { outlets: true, accounts: true, goods: true, orders: true, prices: true, report: true }, 'a manager the same')
+check([...await report(), await one('SELECT public.mkt_perf_goods($1)', [from])], before, 'and all he read before, to the letter — the old app’s own calls while it still runs')
 check(before[0].orders.map(o => [o.id, o.by, o.lines.map(l => [l.c, l.m ?? null])]), [['2990-SO-1', null, [['BOAAT-2A', 'BOAAT'], [' boaat-l', null]]]], 'a line’s product is still its own code’s, letter by letter')
 await as(U.boss, MANAGER)
 check(await opens(), { outlets: true, accounts: true, goods: true, orders: true, prices: true, report: true }, 'an account with no template (the shared Principal login): nothing is closed')
@@ -216,11 +219,18 @@ await as(U.mei, STAFF)
 check((await opens()).outlets, false, 'taken off the staff’s title')
 await as(U.ali, STAFF)
 check((await opens()).outlets, true, 'given to one of them')
-// The report holds all three pages of money: one of them off, a manager has it no more.
-for (const page of ['overview', 'ads', 'products']) {
-  await boxes(U.josiah, [page])
-  await as(U.josiah, MANAGER)
-  check(await one('SELECT public.report_scope()'), { all: false, marketing: false, branches: [] }, `${page} off: not through the report either`)
+// The report holds all three pages of money: one of them off, it is closed too — to a manager as to anybody.
+await asSystem()
+await q(`INSERT INTO public.permission_template_tabs VALUES ($1, 'mkt.perf_overview', 'view'), ($1, 'mkt.perf_ads', 'view')`, [STAFF_T])
+for (const [user, acts, who] of [[U.mei, STAFF, 'the staff'], [U.josiah, MANAGER, 'a manager']]) {
+  for (const page of ['overview', 'ads', 'products']) {
+    await boxes(user, [page])
+    await as(user, acts)
+    check(await one('SELECT public.report_scope()'), { all: false, marketing: false, branches: [] }, `${who}, ${page} off: not through the report either`)
+  }
+  await boxes(user, ['social'])
+  await as(user, acts)
+  check(await one('SELECT public.report_scope()'), before[2], `${who}, the posts off: the report has none of them`)
 }
 await boxes(U.josiah, [])
 
@@ -233,8 +243,6 @@ check([await one('SELECT public.report_scope()'), (await one('SELECT public.repo
   [{ all: false, marketing: false, branches: ['PJ'] }, [['2990-SO-1', null, 2]], 1], 'an outlet’s manager: that showroom’s orders with what was in them, as before')
 
 // ── What the outlets' reader hands over ─────────────────────────────────────
-await asSystem()
-await q(`INSERT INTO public.permission_template_tabs VALUES ($1, 'mkt.perf_overview', 'view'), ($1, 'mkt.perf_ads', 'view')`, [STAFF_T])
 await as(U.mei, STAFF)
 const got = await outlets()
 check(/rahsia|60123456789|60198765432|docs\.google|SCARLETT/i.test(JSON.stringify(got)), false, 'never a customer: no name, number, remark or order; no sheet’s link, no ad’s id of theirs')
