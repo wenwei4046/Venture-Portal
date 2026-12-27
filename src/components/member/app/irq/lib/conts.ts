@@ -3,6 +3,7 @@
 // opens and are never saved into the settings: what is sold and at what price is the SKU Master's alone.
 // And the way back: a finished quotation as The Conts takes it, to become a sales order there.
 import type { QuoteSku } from "@/lib/conts/sku";
+import { catOf, type CatKey } from "./own-cats";
 import { isFileSrc, srcOf, type Catalog, type CatItem } from "./price-list";
 
 /** What a line says of itself to the customer. The ERP's description of a SKU stays out of the quotation, its Excel and the order's
@@ -29,7 +30,7 @@ export interface ConvertQuote {
   customer: { name: string; phone: string; email: string; building: string; unitNo: string; address: string; propertyType: string; builtUpSqft: string };
   rooms: { name: string; lines: ConvertLine[] }[]; discountSen: number; totalSen: number; note: string;
 }
-type Line = { ci: number; name?: string; desc?: string; code?: string; cost?: number; qty: number; src?: string; /** The room type's own item this line started as; `sku` = its product in The Conts (Quote settings). */ orig?: { name?: string; code?: string; sku?: string } | null };
+type Line = { ci: CatKey; name?: string; desc?: string; code?: string; cost?: number; qty: number; src?: string; /** The room type's own item this line started as; `sku` = its product in The Conts (Quote settings). */ orig?: { name?: string; code?: string; sku?: string } | null };
 type Money = { disc: number; total: number; xrows: { item?: string; price?: unknown; qty?: unknown }[]; adjust: { label: string; amount: number }[]; xTitle: string };
 
 const sen = (rm: number) => Math.round(rm * 100);
@@ -42,7 +43,7 @@ const sen = (rm: number) => Math.round(rm * 100);
 /** The Conts' SKU a room type's item stands for, while the line is still that item: one swapped for another has its own code. */
 const packageSku = (l: Line) => (l.src !== "conts" && l.orig?.sku && l.orig.name === l.name && (l.orig.code || "") === (l.code || "") ? l.orig.sku.trim() : "");
 
-export function convertPayload(q: { ref: string; lines: Line[]; cats: { name: string }[]; money: Money; items: CatItem[]; cust: Record<string, string>; crm: Record<string, string>; address?: string; layout?: string }): ConvertQuote {
+export function convertPayload(q: { ref: string; lines: Line[]; cats: { name: string; key?: CatKey }[]; money: Money; items: CatItem[]; cust: Record<string, string>; crm: Record<string, string>; address?: string; layout?: string }): ConvertQuote {
   const byRoom = new Map<string, ConvertLine[]>();
   const put = (room: string, line: ConvertLine) => { const r = room.trim() || "Others"; byRoom.set(r, [...(byRoom.get(r) || []), line]); };
   for (const l of q.lines) {
@@ -52,7 +53,7 @@ export function convertPayload(q: { ref: string; lines: Line[]; cats: { name: st
     const sold = source === "conts" ? q.items.find(i => i.src === "conts" && i.code === l.code) : it, unit = sold?.unit;
     const said = customerDesc(l, sold), there = source === "conts" ? sold?.erp : undefined;
     // Sold there as another SKU: the line's own name is its remark, so many items may share one (the user, 2026-12-27).
-    put(q.cats[l.ci]?.name ?? "", { code: sku || there?.code || (ours ? l.code || "" : ""), name: there?.name || l.name, description: [sku || (there && there.name !== l.name) ? l.name : "", said, !ours && l.code ? `Supplier code ${l.code}` : ""].filter(Boolean).join("\n"),
+    put(catOf(q.cats, l.ci)?.name ?? "", { code: sku || there?.code || (ours ? l.code || "" : ""), name: there?.name || l.name, description: [sku || (there && there.name !== l.name) ? l.name : "", said, !ours && l.code ? `Supplier code ${l.code}` : ""].filter(Boolean).join("\n"),
       qty: l.qty, uom: unit || "", unitPriceSen: sen(Math.round(Number(l.cost) || 0)), source, ...(source === "conts" && sold?.own && !there ? { noSku: true as const } : {}) });
   }
   let less = sen(q.money.disc);

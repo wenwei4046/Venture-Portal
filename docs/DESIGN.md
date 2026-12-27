@@ -1990,6 +1990,7 @@ Marketing's own pages (Marketing's view, above), each at its own address and fol
 ---
 
 ## Part IV — Version index
+- **v4.373** · 2026-12-27 · **IR Quote: + Category in Customize** (the user: "增加+號，業務可以自己加catagory, 比方說masterroom, 2nd room 之類的") — *+ Category* stands at the right of each group's heading (on a phone, above the open tab's first category): a name, or one of six ideas; the new category is the quotation's own, with a bin beside its name → Revenue app › IR Quote
 - **v4.372** · 2026-12-27 · **Quote settings without *Master list*** (the user: "masterlist 收起来") — the tab is gone on the computer and the phone; its items stay behind, for room types' prices and photos and for saved quotations → Revenue app › IR Quote
 - **v4.371** · 2026-12-27 · **No *Price list* group in IR's SKU Master** (the user: "pricelist可以删掉") — IR's own items stand under the ERP's categories; *Category* in the item's window offers the ERP's, and an item with a The Conts SKU takes that SKU's → Product List
 - **v4.370** · 2026-12-27 · **IR's SKU Master without *IR CATEGORY*** (the user: "删掉IR Catagory") — the column and *Move* on the picked SKUs are gone; GROUP and SUB-CATEGORY stay → Product List

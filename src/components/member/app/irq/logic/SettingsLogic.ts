@@ -545,7 +545,9 @@ export class SettingsLogic extends DcLogic {
     // unit types
     const groups = lib.deriveGroups(cfg.packages);
     const buildingOpts = cfg.buildings.map(b => ({ v: b.name, l: b.name }));
-    const kindOpts = [{ v: "", l: "—" }, ...Object.entries(cfg.catalog.kinds).map(([k, v]) => ({ v: k, l: v.label }))];
+    const kindOpts = [{ v: "", l: "—" }, ...Object.entries(cfg.catalog.kinds).map(([k, v]) => ({ v: k, l: v.label })),
+      // A room type's item may be changed for The Conts SKUs of one ERP category (2026-12-27); those come with the quote, not with the settings.
+      ...[...new Set((cfg.packages || []).flatMap(p => (p.cats || []).flatMap(c => (c.items || []).map(i => i.kind))))].filter(k => k && k.startsWith("ct:") && !cfg.catalog.kinds[k]).map(k => ({ v: k, l: k.slice(3) }))];
     const ep = cfg.packages.find(p => p.id === st.pid);
     let ed = null;
     if (ep) {
