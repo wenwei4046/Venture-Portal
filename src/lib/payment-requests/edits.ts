@@ -36,15 +36,21 @@ type File = RequestSnap['files'][number]
 const without = (some: readonly File[], others: readonly File[]) => some.filter((f) => !others.some((o) => (f.path ? o.path === f.path : o.name === f.name)))
 const named = (files: readonly File[]) => files.map((f) => f.name).join(', ')
 
+/** The same one by its id: what it was called before is no change of the request (a rename is somebody else's). */
+const same = (a: string | null | undefined, b: string | null | undefined) => !!a && a === b
+/** …and is read by the name it has in what the request became. */
+const renamed = (was: RequestSnap, now: RequestSnap): RequestSnap => ({ ...was, shares: was.shares.map((x) => ({ ...x, who: now.shares.find((y) => same(x.partyId, y.partyId))?.who ?? x.who })) })
+const parties = (s: RequestSnap) => s.shares.map((x) => x.partyId).join()
+
 /** `call`: a person's name as this page calls them; a supplier's stays as it was typed. */
-export function changesOf({ was, now, accountChanged, attachedChanged }: RequestEdit, call: (name: string) => string = (x) => x): Change[] {
+export function changesOf({ was, now, accountChanged, attachedChanged, samePerson }: RequestEdit, call: (name: string) => string = (x) => x): Change[] {
   const out: Change[] = []
   const say = (what: string, a: string, b: string, other = false) => {
     if (a !== b || other) out.push({ what, was: a, now: a === b && b ? `${b}, another one` : b })
   }
   const paid = (s: RequestSnap) => (s.payeeName ? (s.kind === 'claim' ? call(s.payeeName) : s.payeeName) : '')
   say('Amount', rmOf(was.total), rmOf(now.total))
-  say('Paid to', paid(was), paid(now))
+  if (!samePerson) say('Paid to', paid(was), paid(now))
   say('Account', into(was), into(now), accountChanged)
   say('What for', lines(was), lines(now))
   const [off, on] = [without(was.files, now.files), without(now.files, was.files)]
@@ -52,11 +58,11 @@ export function changesOf({ was, now, accountChanged, attachedChanged }: Request
     say('Invoice', named(off), named(on), true)
     out[out.length - 1].off = off
   }
-  say('Who bears it', bears(was), bears(now))
+  say('Who bears it', bears(renamed(was, now)), bears(now), parties(was) !== parties(now))
   if (attachedChanged && linked(was) === linked(now)) out.push({ what: 'Attached to', was: '', now: '', said: 'Something else' })
-  else say('Attached to', linked(was), linked(now))
+  else if (!same(was.attached?.id, now.attached?.id)) say('Attached to', linked(was), linked(now))
   say('Kind', KIND[was.kind], KIND[now.kind])
-  say('Department', was.departmentName, now.departmentName)
+  if (!same(was.departmentId, now.departmentId)) say('Department', was.departmentName, now.departmentName)
   return out
 }
 

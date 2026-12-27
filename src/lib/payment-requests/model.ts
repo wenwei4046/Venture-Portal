@@ -84,6 +84,8 @@ export interface Attached {
 /** A request as one of its edits kept it (mig 20261227213000). */
 export interface RequestSnap {
   kind: RequestKind
+  /** The ids say whether it is another one; a name may have been changed by somebody else since. */
+  departmentId: string | null
   departmentName: string
   total: number
   payToSalary: boolean
@@ -95,8 +97,8 @@ export interface RequestSnap {
   /** Each file as it was, one taken off since still there to be opened. */
   files: Array<{ name: string; path: string | null }>
   byHeadcount: boolean
-  shares: Array<{ who: string; amount: number; percent: number | null }>
-  attached: { kind: 'task' | 'campaign'; code: string; name: string } | null
+  shares: Array<{ partyId: string | null; who: string; amount: number; percent: number | null }>
+  attached: { kind: 'task' | 'campaign'; id: string | null; code: string; name: string } | null
   unattached: boolean
 }
 
@@ -110,6 +112,8 @@ export interface RequestEdit {
   approvedByName: string | null
   /** Another account number — also where both read the same to whoever sees only the last four. */
   accountChanged: boolean
+  /** Paid to the same person on HR's list, whatever they are called there now. */
+  samePerson?: boolean
   /** Attached to something else — also for whoever is not told to what (it is Marketing's). */
   attachedChanged?: boolean
   was: RequestSnap
@@ -237,13 +241,13 @@ function snapOf(v: unknown): RequestSnap {
   const s = obj(v)
   const a = obj(s.attached)
   return {
-    kind: s.kind === 'direct_pay' ? 'direct_pay' : 'claim', departmentName: str(s.departmentName) ?? '', total: n(s.total),
+    kind: s.kind === 'direct_pay' ? 'direct_pay' : 'claim', departmentId: str(s.departmentId), departmentName: str(s.departmentName) ?? '', total: n(s.total),
     payToSalary: s.payToSalary === true, payeeName: str(s.payeeName), payeeBank: str(s.payeeBank), payeeAccount: str(s.payeeAccount),
     items: list(s.items).map((i) => ({ description: str(i.description) ?? '', amount: n(i.amount) })),
     files: list(s.files).map((f) => ({ name: str(f.name) ?? 'file', path: str(f.path) })),
     byHeadcount: s.byHeadcount === true,
-    shares: list(s.shares).map((x) => ({ who: str(x.who) ?? '—', amount: n(x.amount), percent: x.percent == null || x.percent === '' ? null : n(x.percent) })),
-    attached: str(a.name) && (a.kind === 'task' || a.kind === 'campaign') ? { kind: a.kind, code: str(a.code) ?? '', name: str(a.name)! } : null,
+    shares: list(s.shares).map((x) => ({ partyId: str(x.partyId), who: str(x.who) ?? '—', amount: n(x.amount), percent: x.percent == null || x.percent === '' ? null : n(x.percent) })),
+    attached: str(a.name) && (a.kind === 'task' || a.kind === 'campaign') ? { kind: a.kind, id: str(a.id), code: str(a.code) ?? '', name: str(a.name)! } : null,
     unattached: s.unattached === true,
   }
 }
@@ -320,7 +324,7 @@ export function parseRequest(raw: unknown): PaymentRequest | null {
     accountMoved: r.accountMoved === true,
     edits: list(r.edits).flatMap((e) => (str(e.id) && str(e.at) ? [{
       id: str(e.id)!, at: str(e.at)!, byName: str(e.byName) ?? 'Somebody', approvedAt: str(e.approvedAt), approvedByName: str(e.approvedByName),
-      accountChanged: e.accountChanged === true, attachedChanged: e.attachedChanged === true, was: snapOf(e.was), now: snapOf(e.now),
+      accountChanged: e.accountChanged === true, attachedChanged: e.attachedChanged === true, samePerson: e.samePerson === true, was: snapOf(e.was), now: snapOf(e.now),
     }] : [])),
   }
 }

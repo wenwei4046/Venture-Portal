@@ -20,7 +20,8 @@
 --                 Pressed again after its answer was lost, it is found, and answered `already`.
 --     It keeps its number and the day it was sent, and is none of the thirty a day (fifty edits a day are its own limit).
 --     A call without `edit` is answered as before: one that was sent is `already`, and nothing goes into it. One that was sent back
---     and goes again changed has an edit of it written down; whoever is asked is told that it was edited, and from what.
+--     and goes again changed has an edit of it written down; whoever is asked is told that it was edited, and from what. A campaign,
+--     a department or a person given another name meanwhile is no change of it.
 --   payment_requests_json(uuid[])                       b6f9710b867fc9712dfc07f34e23de1d
 --     says `edits`; the account whole also for whoever decides it (Claims · Approve at their department, one that went to them
 --     for a yes) — where somebody typed it: a salary account is HR's, and its last four without sees_sensitive('bank'), which is
@@ -33,14 +34,15 @@
 --     `p_seen`: the version Finance's window was filled in from. One edited since is another amount, or another account: refused
 --     (PT409) under the lock, and so is one that was edited where no version is said. And the voucher itself is held against
 --     them: another sum, or another payee, than they say now is refused — unless `p_instead` says that very sum and payee: what
---     the window showed beside the other ones Finance typed.
+--     the window showed beside the other ones Finance typed. And two payees, or two accounts, are never one voucher: what
+--     payment_requests_for_pv says to the window is asked here too, of every call.
 --   payment_request_reject(uuid, text)                  39ef072a1aa3465178b6f3ee372b2531   → (uuid, text, jsonb DEFAULT NULL)
 --     Finance's no: `p_seen`, as the approver's.
 --   payment_request_object_readable(text)               c9ec8ae3fd40767d4e84327d456abf76
 --   payment_request_object_removable(text)              9ca24ab193cc6f9d843d540fa131f729
 --     a file an edit took off is still read by whoever reads the request, and stays.
--- New, nobody's to call: payment_request_snap, payment_request_snap_read, payment_request_edit_may, payment_request_before,
--- payment_request_unread, payment_request_not_waiting, payment_requests_pv_otherwise. The same grants everywhere. The running app
+-- New, nobody's to call: payment_request_snap, payment_request_asks, payment_request_snap_read, payment_request_edit_may,
+-- payment_request_before, payment_request_unread, payment_request_not_waiting, payment_requests_pv_otherwise. The same grants everywhere. The running app
 -- calls none of it differently.
 -- Safe to run twice. PGlite: tests/member-sql/validate-payment-requests-edited.mjs.
 
@@ -138,6 +140,21 @@ BEGIN
       FROM public.payment_requests r
       JOIN public.departments d ON d.id = r.department_id
      WHERE r.id = p_request);
+END
+$fn$;
+
+-- …as two of them are compared: by what the request itself holds. The name of a department, of a campaign or a task, of a person on
+-- HR's list is kept beside its id to be read, and is somebody else's to change.
+CREATE OR REPLACE FUNCTION public.payment_request_asks(p_snap jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql IMMUTABLE
+SET search_path = public
+AS $fn$
+BEGIN
+  RETURN (p_snap - 'departmentName') || jsonb_build_object(
+    'payeeName', CASE WHEN p_snap ->> 'payeeStaffId' IS NULL THEN p_snap ->> 'payeeName' END,
+    'attached', p_snap -> 'attached' ->> 'id',
+    'shares', coalesce((SELECT jsonb_agg(s.value - 'who' ORDER BY s.ordinality) FROM jsonb_array_elements(p_snap -> 'shares') WITH ORDINALITY s), '[]'::jsonb));
 END
 $fn$;
 
@@ -299,6 +316,7 @@ END
 $fn$;
 
 REVOKE ALL ON FUNCTION public.payment_request_snap(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.payment_request_asks(jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.payment_request_snap_read(jsonb, boolean, boolean, boolean, boolean, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.payment_request_edit_may(uuid, timestamptz) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.payment_request_before(uuid) FROM PUBLIC, anon, authenticated;
@@ -306,6 +324,7 @@ REVOKE ALL ON FUNCTION public.payment_request_unread(uuid[], jsonb) FROM PUBLIC,
 REVOKE ALL ON FUNCTION public.payment_request_not_waiting(uuid[], uuid, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.payment_requests_pv_otherwise(uuid[], uuid, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.payment_request_snap(uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.payment_request_asks(jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.payment_request_snap_read(jsonb, boolean, boolean, boolean, boolean, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.payment_request_edit_may(uuid, timestamptz) TO service_role;
 GRANT EXECUTE ON FUNCTION public.payment_request_before(uuid) TO service_role;
@@ -393,7 +412,7 @@ $q$    IF cardinality(v_reviewers) > 0 THEN
 $q$    IF v_was IS NOT NULL THEN
       -- What it was and what it is, kept with whose yes it undid: shown to whoever reads it, for good.
       v_now := public.payment_request_snap(v_id);
-      IF v_now = v_was THEN
+      IF public.payment_request_asks(v_now) = public.payment_request_asks(v_was) THEN
         RAISE EXCEPTION 'Nothing was changed.' USING ERRCODE = '22023';
       END IF;
       INSERT INTO public.payment_request_edits (id, request_id, edited_by, edited_name, from_status, approved_by, approved_at, was, became, paths)
@@ -402,7 +421,7 @@ $q$    IF v_was IS NOT NULL THEN
     ELSIF v_sent IS NOT NULL THEN
       -- It goes again. As it was, it was never edited; as anything else, that is an edit of what was sent.
       v_now := public.payment_request_snap(v_id);
-      IF v_now = v_sent THEN
+      IF public.payment_request_asks(v_now) = public.payment_request_asks(v_sent) THEN
         DELETE FROM public.payment_request_edits e WHERE e.request_id = v_id AND e.became IS NULL;
         v_sent := NULL;
       ELSE
@@ -452,6 +471,8 @@ $q$             -- Each edit after it was sent (2026-12-27), the first one first
                                          'approvedByName', (SELECT coalesce(nullif(btrim(u.name), ''), 'Their manager') FROM public.users u WHERE u.id = e.approved_by),
                                          'accountChanged', (e.was ->> 'payeeAccount') IS DISTINCT FROM (e.became ->> 'payeeAccount'),
                                          'attachedChanged', (e.was -> 'attached' ->> 'id') IS DISTINCT FROM (e.became -> 'attached' ->> 'id') OR (e.was -> 'unattached') IS DISTINCT FROM (e.became -> 'unattached'),
+                                         -- One person still, whatever HR's list calls them now.
+                                         'samePerson', coalesce((e.was ->> 'payeeStaffId') = (e.became ->> 'payeeStaffId'), false),
                                          'was', public.payment_request_snap_read(e.was, r.requester_id = v_me, v_bank, coalesce(r.needs_approval AND r.department_id = v_dept, false), v_mkt, r.staff_id),
                                          'now', public.payment_request_snap_read(e.became, r.requester_id = v_me, v_bank, coalesce(r.needs_approval AND r.department_id = v_dept, false), v_mkt, r.staff_id))
                                          ORDER BY e.edited_at, e.id)
@@ -534,6 +555,11 @@ $q$    RAISE EXCEPTION 'A request is no longer waiting for Finance — reload an
   -- The voucher was filled in from what the window read (2026-12-27): one edited since is another amount, or another account.
   IF public.payment_request_unread(p_ids, p_seen) IS NOT NULL THEN
     RAISE EXCEPTION '%', public.payment_request_unread(p_ids, p_seen) USING ERRCODE = 'PT409';
+  END IF;
+  -- One payee into one account, as payment_requests_for_pv has it for the window: the voucher carries one account alone.
+  IF (SELECT count(DISTINCT (lower(btrim(coalesce(r.payee_name, ''))), coalesce(r.payee_account_no, '')))
+        FROM public.payment_requests r WHERE r.id = ANY (p_ids)) > 1 THEN
+    RAISE EXCEPTION 'One voucher pays one payee into one account — these requests pay different ones.' USING ERRCODE = 'PT409';
   END IF;
   -- And the voucher itself is held against them: a window may say that it read what it was not filled in from.
   IF p_seen IS NOT NULL AND public.payment_requests_pv_otherwise(p_ids, p_pv, p_instead) IS NOT NULL THEN

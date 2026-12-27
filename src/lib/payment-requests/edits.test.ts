@@ -53,7 +53,27 @@ describe('what an edit changed', () => {
     expect(again).toEqual([{ what: 'Invoice', was: 'One.pdf', now: 'One.pdf, another one', off: [one] }])
   })
   it('by headcount; not asked what it is for; another department', () => {
-    expect(of({}, { byHeadcount: true, unattached: false, departmentName: 'HR' })).toEqual(['Who bears it: No split → By headcount', 'Attached to: None → –', 'Department: Marketing → HR'])
+    expect(of({}, { byHeadcount: true, unattached: false, departmentId: 'hr', departmentName: 'HR' })).toEqual(['Who bears it: No split → By headcount', 'Attached to: None → –', 'Department: Marketing → HR'])
+  })
+})
+
+// 2026-12-27, the second look at #1378: a rename between a fix that was kept and its sending was listed as the sender's own change.
+describe('a name that somebody else changed', () => {
+  const share = { party: 'department', partyId: 'hr', who: 'HR', amount: 300, percent: null }
+  const at = { unattached: false, attached: { kind: 'campaign', id: 'c', code: 'CMP-1', name: 'CNY sofa' } }
+  const [was, now] = [{ ...at, shares: [share] }, { attached: { ...at.attached, name: 'Raya sofa' }, unattached: false, shares: [{ ...share, who: 'People' }], departmentName: 'Brand' }]
+  it('is no change of the request: beside what was changed it is not said', () => {
+    expect(of(was, now)).toEqual([])
+    expect(of(was, { ...now, total: 5 })).toEqual(['Amount: RM 1,425.00 → RM 5.00'])
+    expect(of(was, { ...now, shares: [{ ...share, who: 'People', amount: 200 }] })).toEqual(['Who bears it: People 300.00 → People 200.00'])
+  })
+  it('of a person HR has on its list: the same one; without that, another', () => {
+    const [ali, bin] = [{ kind: 'claim', payeeName: 'ALI HASSAN' }, { kind: 'claim', payeeName: 'ALI BIN HASSAN' }]
+    expect([of(ali, bin, { samePerson: true }), of(ali, bin)]).toEqual([[], ['Paid to: ALI HASSAN → ALI BIN HASSAN']])
+  })
+  it('another one of the same name is another one', () => {
+    expect(of(was, { ...was, shares: [{ ...share, partyId: 'x' }] })).toEqual(['Who bears it: HR 300.00 → HR 300.00, another one'])
+    expect(changesOf(request({ edits: [edit(was, { ...was, attached: { ...at.attached, id: 'd' } }, { attachedChanged: true })] }).edits![0]).map(changeWords)).toEqual(['Something else'])
   })
 })
 

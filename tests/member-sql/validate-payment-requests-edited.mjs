@@ -47,8 +47,8 @@ check((await peek(`SELECT proname AS name, proacl::text AS acl FROM pg_proc WHER
   ['payment_request_approve', 'payment_request_object_readable', 'payment_request_object_removable', 'payment_request_reject', 'payment_request_save', 'payment_request_send_back', 'payment_requests_attach_pv'].map(n => [n, true, true, false]),
   'one of each, the signed-in’s as before')
 check((await peek(`SELECT proname AS name, proacl::text AS acl FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN
-  ('payment_requests_json', 'payment_request_snap', 'payment_request_snap_read', 'payment_request_edit_may', 'payment_request_unread', 'payment_request_not_waiting', 'payment_request_before', 'payment_requests_pv_otherwise') ORDER BY 1`)).map(may),
-  ['payment_request_before', 'payment_request_edit_may', 'payment_request_not_waiting', 'payment_request_snap', 'payment_request_snap_read', 'payment_request_unread', 'payment_requests_json', 'payment_requests_pv_otherwise'].map(n => [n, false, true, false]),
+  ('payment_requests_json', 'payment_request_snap', 'payment_request_asks', 'payment_request_snap_read', 'payment_request_edit_may', 'payment_request_unread', 'payment_request_not_waiting', 'payment_request_before', 'payment_requests_pv_otherwise') ORDER BY 1`)).map(may),
+  ['payment_request_asks', 'payment_request_before', 'payment_request_edit_may', 'payment_request_not_waiting', 'payment_request_snap', 'payment_request_snap_read', 'payment_request_unread', 'payment_requests_json', 'payment_requests_pv_otherwise'].map(n => [n, false, true, false]),
   'what the others stand on is nobody’s to call')
 check(await peek(`SELECT relrowsecurity AS rls, (SELECT count(*)::int FROM pg_policies WHERE tablename = 'payment_request_edits') AS policies FROM pg_class WHERE oid = 'public.payment_request_edits'::regclass`), [{ rls: true, policies: 0 }], 'the history is behind its functions')
 check(await peek(`SELECT mode, area, reason IS NOT NULL AS why FROM public.audit_registered WHERE t = 'payment_request_edits'`), [{ mode: 'none', area: 'Payments', why: true }], '…and is its own record')
@@ -483,7 +483,8 @@ const booth = await sent('Backdrop print, 50% deposit', '1425')
   check([asIt.edits, await peek1(`SELECT count(*)::int FROM public.payment_request_edits WHERE request_id = $1`, [same.id]), await lastTold(U.josiah)],
     [[], 0, { title: 'A payment to approve — ALI HASSAN', body: 'RM 7.00 · Ribbon' }], 'sent again as it was: no edit, and nothing of it is kept')
   // …though what it is attached to was given another name meanwhile: it is the same one still.
-  const rename = async name => { await asSystem(); await q('UPDATE public.mkt_campaigns SET name = $2 WHERE id = $1', [id(811), name]) }
+  const named = async (table, col, key, name) => { await asSystem(); await q(`UPDATE public.${table} SET ${col} = $2 WHERE id = $1`, [key, name]) }
+  const rename = name => named('mkt_campaigns', 'name', id(811), name)
   const fair = await sent('Balloons', '9', { attach: { kind: 'campaign', id: id(811) } })
   await later(fair.id)
   await as(U.josiah, HEAD)
@@ -492,8 +493,49 @@ const booth = await sent('Backdrop print, 50% deposit', '1425')
   await rename('CNY sofa, hall 3')
   const renamed = await save(U.ali, PIC, fair.id, again(await mine(fair.id, U.ali), {}), true)
   check([renamed.edits, renamed.attached.name], [[], 'CNY sofa, hall 3'], 'its campaign was renamed: sent again as it was, it was never edited')
-  await later(fair.id)
+  // …and renamed after the fix was kept, when what it was is written down already: its campaign, its department, a department that
+  // bears a share, whoever is paid on HR's list. Sent as it was, it was never edited, and whoever is asked is not told that it was.
   await rename('CNY sofa')
+  const between = async (r, who, change, back) => {
+    await later(r.id)
+    await as(U.josiah, HEAD)
+    await one(BACK, [[r.id], 'Which hall?', seenOf(await team(r.id))])
+    await later(r.id)
+    await save(who, PIC, r.id, again(await mine(r.id, who), {}), false)
+    await later(r.id)
+    await change()
+    const x = await save(who, PIC, r.id, again(await mine(r.id, who), {}), true)
+    const told = (await lastTold(U.josiah)).title
+    await back()
+    return [x.status, x.edits, told]
+  }
+  const plainly = (kind, who) => ['pending_approval', [], `A ${kind} to approve — ${who}`]
+  const bySofa = await sent('Balloons, hall 3', '9', { attach: { kind: 'campaign', id: id(811) } })
+  check(await between(bySofa, U.ali, () => rename('Renamed'), () => rename('CNY sofa')), plainly('payment', 'ALI HASSAN'), 'kept, its campaign renamed, sent as it was: never edited')
+  check(await between(await sent('Balloons, hall 4', '9'), U.ali, () => named('departments', 'name', MKT, 'Marketing X'), () => named('departments', 'name', MKT, 'Marketing')), plainly('payment', 'ALI HASSAN'), '…its department renamed')
+  const shared = await sent('Balloons, hall 5', '9', { shares: [{ party: 'department', departmentId: HR_DEPT, amount: '3' }] })
+  check(await between(shared, U.ali, () => named('departments', 'name', HR_DEPT, 'HR X'), () => named('departments', 'name', HR_DEPT, 'HR')), plainly('payment', 'ALI HASSAN'), '…a department that bears a share renamed')
+  const legal = await peek1('SELECT employee_name FROM public.hr_staff_costs WHERE id = $1', [S.josiah])
+  const paidTo = await spent('Lunch Josiah paid', '9', { payTo: { salary: true, staffId: S.josiah } })
+  const theirs = r => again(r, { payTo: { salary: true, staffId: S.josiah } })
+  await later(paidTo.id)
+  await as(U.josiah, HEAD)
+  await one(BACK, [[paidTo.id], 'Which day?', seenOf(await team(paidTo.id))])
+  await later(paidTo.id)
+  await save(U.mei, PIC, paidTo.id, theirs(await mine(paidTo.id, U.mei)), false)
+  await later(paidTo.id)
+  await named('hr_staff_costs', 'employee_name', S.josiah, 'SIA JOSIAH X')
+  const paid = await save(U.mei, PIC, paidTo.id, theirs(await mine(paidTo.id, U.mei)), true)
+  check([paid.payeeName, paid.edits], ['SIA JOSIAH X', []], '…whoever is paid has another name on HR’s list')
+  await later(paidTo.id)
+  await named('hr_staff_costs', 'employee_name', S.josiah, legal)
+  const more9 = await save(U.mei, PIC, paidTo.id, { ...theirs(await mine(paidTo.id, U.mei)), ...line('Lunch Josiah paid', '10'), edit: newKey() }, true)
+  check(more9.edits.map(e => [e.was.total, e.now.total, e.samePerson]), [[9, 10, true]], '…and of an edit that is one it is said that they are the same person')
+  // Another department for the share, the same amount: that is an edit.
+  await later(shared.id)
+  const other = await edit(await mine(shared.id, U.ali), U.ali, { shares: [{ party: 'company', companyId: id(101), amount: '3' }] })
+  check(other.edits.map(e => [e.was.shares[0].who, e.now.shares[0].who]), [['HR', 'Carres']], 'borne by another one: an edit')
+  await later(fair.id)
   check((await editNo(await mine(fair.id, U.ali), U.ali, {}))[1], 'Nothing was changed.', '…nor is that an edit of one that waits')
   const more = await edit(await mine(fair.id, U.ali), U.ali, line('Balloons', '10'))
   check(more.edits.map(e => [e.now.total, e.attachedChanged]), [[10, false]], '…and of one whose amount was changed it is not said')
@@ -528,7 +570,7 @@ const booth = await sent('Backdrop print, 50% deposit', '1425')
   const says = (total, payee) => JSON.stringify({ total, payee })
   const mk = (what, amount, who) => save(U.josiah, HEAD, null, payment(what, amount, who, { files: [awaited.pop()] }), true)
   const awaited = []
-  for (let i = 0; i < 6; i++) awaited.push(await upload(U.josiah))
+  for (let i = 0; i < 8; i++) awaited.push(await upload(U.josiah))
   const [BRIGHT, KAPAS] = [['Bright Print', 'CIMB Bank', '8001234567'], ['Kapas Props', 'Maybank', '514298779877']]
   // Filled in from RM 9,000 to Bright Print; edited to RM 900 to Kapas Props; its window says the version of now all the same.
   const r = await mk('Backdrop, hall 6', '9000', BRIGHT)
@@ -558,6 +600,14 @@ const booth = await sent('Backdrop print, 50% deposit', '1425')
   // One for each of two payees is nobody's sum.
   const [c, d] = [await mk('Tape', '5', KAPAS), await mk('Tape, two', '5', BRIGHT)]
   check((await no(U.lee, FINANCE, PV, [[c.id, d.id], await voucher(10, 'Kapas Props'), '[]', seenOf(await desk(c.id), await desk(d.id)), says(10, 'Kapas Props')]))[0], 'PT409', 'two payees on one voucher: refused, whatever is said')
+  // One payee, two accounts: the voucher would carry the first one's alone — refused, whichever way it is asked for.
+  const [e, f] = [await mk('Glue', '5', KAPAS), await mk('Glue, two', '5', [KAPAS[0], 'CIMB Bank', '999988887777'])]
+  const [both, two] = [await voucher(10, 'Kapas Props'), seenOf(await desk(e.id), await desk(f.id))]
+  const ONE = ['PT409', 'One voucher pays one payee into one account — these requests pay different ones.']
+  check(await no(U.lee, FINANCE, PV, [[e.id, f.id], both, '[]', two, null]), ONE, 'one payee, two accounts: refused')
+  check(await no(U.lee, FINANCE, PV, [[e.id, f.id], both, '[]', two, says(10, 'Kapas Props')]), ONE, '…whatever is said')
+  check(await no(U.lee, FINANCE, 'SELECT public.payment_requests_attach_pv($1, $2, $3::jsonb)', [[e.id, f.id], both, '[]']), ONE, '…and with no version said')
+  check([(await desk(e.id)).pvId, (await desk(f.id)).pvId, await peek1('SELECT count(*)::int FROM public.payment_voucher_payees WHERE voucher_id = $1', [both])], [null, null, 0], 'both wait still, and the voucher has no account')
   // The window of before says no version, and nothing was edited: as it was, whatever Finance typed in it.
   const v = await voucher(6.2, 'Kapas')
   await as(U.lee, FINANCE)

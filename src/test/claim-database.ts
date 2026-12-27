@@ -9,10 +9,10 @@ type Saved = { ok: true; data: PaymentRequest; already?: true } | { ok: false; r
 const CLOSED = 'This request is with Finance — it can no longer be changed. Cancel it to send another.'
 /** A request as an edit keeps it. */
 export const snapOf = (r: PaymentRequest): RequestSnap => ({
-  kind: r.kind, departmentName: r.departmentName, total: r.total, payToSalary: r.payToSalary, payeeName: r.payeeName, payeeBank: r.payeeBank, payeeAccount: r.payeeAccount,
+  kind: r.kind, departmentId: r.departmentId, departmentName: r.departmentName, total: r.total, payToSalary: r.payToSalary, payeeName: r.payeeName, payeeBank: r.payeeBank, payeeAccount: r.payeeAccount,
   items: r.items.map(i => ({ description: i.description, amount: i.amount })), files: r.files.map(f => ({ name: f.name, path: f.path ?? null })), byHeadcount: r.byHeadcount,
-  shares: r.shares.map(x => ({ who: x.departmentName ?? x.companyName ?? '', amount: x.amount, percent: x.percent })),
-  attached: r.attached ? { kind: r.attached.kind, code: r.attached.code, name: r.attached.name } : null, unattached: r.unattached === true,
+  shares: r.shares.map(x => ({ partyId: x.departmentId ?? x.companyId, who: x.departmentName ?? x.companyName ?? '', amount: x.amount, percent: x.percent })),
+  attached: r.attached ? { kind: r.attached.kind, id: r.attached.id, code: r.attached.code, name: r.attached.name } : null, unattached: r.unattached === true,
 })
 /** Why one that was sent takes no edit read at `seen`; null: it does. */
 function refuses(r: PaymentRequest, seen: string | undefined): { reason: string; stale?: true } | null {

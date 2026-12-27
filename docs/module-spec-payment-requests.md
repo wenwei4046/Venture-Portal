@@ -396,12 +396,12 @@ of course 它会显示曾经被 edit 过了". The rules: `.claude/rules/marketin
 
 - **States**: `pending_approval` → edit → `pending_approval`; `with_finance` → edit → `pending_approval` where somebody is asked
   for a yes, else `with_finance`. `in_pv`, `paid`, `cancelled`: no edit. `rejected`: fixed and sent again, as before — and what
-  was changed in between is one edit, against what was sent back.
+  was changed in between is one edit, against what was sent back. Compared by ids (`payment_request_asks`): a rename is no edit.
 - **Versions**: `payment_request_save` (an edit), `_approve`, `_send_back`, `_reject` and `payment_requests_attach_pv` compare
   `updated_at` with what was read (`seen` / `p_seen`) under the row's lock, and answer `PT409` by name. No version said: an
   edited one is refused.
 - **A voucher pays what its requests say now**, their sum to their payee — or another, which Finance said yes to beside it
-  (`p_instead`, that very sum and payee).
+  (`p_instead`, that very sum and payee). Two payees or two accounts on one voucher: refused in every call.
 - **Who reads the account whole**: its sender, the Bank tick, and since this day whoever approves for the department — of what
   came to them for a yes, where somebody typed it. A salary account (HR's) is its last four for them.
 - Validator `validate-payment-requests-edited.mjs`.
