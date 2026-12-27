@@ -37,7 +37,7 @@ let db: Book
 /** A later reading than any before it, whichever test asks. */
 let clock = 10
 const later = () => { clock += 1; return clock }
-const answer = (ids: string[], more = {}): BillAnswer => { const lines = db.lines.filter(l => ids.includes(l.id)); return { ok: true, read: later(), lines, gone: ids.filter(i => !lines.some(l => l.id === i)), bills: [], was: null, did: null, ...more } }
+const answer = (ids: string[], more = {}): BillAnswer => { const lines = db.lines.filter(l => ids.includes(l.id)); return { ok: true, read: later(), lines, gone: ids.filter(i => !lines.some(l => l.id === i)), bills: [], was: null, did: null, back: [], ...more } }
 /** Refused, with the book as it stands. */
 const refusal = (reason: string): BillAnswer => ({ ok: false, reason, book: { ...db, read: later() } })
 const offline = async () => { throw new Error('offline') }
@@ -155,6 +155,23 @@ describe('every company', () => {
     // Undo: the whole submission, taken back.
     await undo()
     expect(actions.takeBackMktBills).toHaveBeenCalledWith(billIds(), [sampleLine(19), sampleLine(21)])
+    expect(screen.queryByRole('region', { name: 'Submitted' })).toBeNull()
+  })
+
+  it('one of a submission taken back meanwhile: Undo takes back the others', async () => {
+    draw()
+    await press(button('Submit all'))
+    await press(button('Submit RM 9,500'))
+    const [launch, ...others] = billIds()
+    await press(within(card('Submitted')).getByRole('button', { name: /Product launch/ }))
+    const slow = held(actions.takeBackMktBills.getMockImplementation()!)
+    actions.takeBackMktBills.mockImplementation(slow.fn)
+    await press(line(19))
+    await press(within(line(19)).getByRole('button', { name: 'Take it back' }))
+    await undo()
+    await slow.go()
+    expect(actions.takeBackMktBills.mock.calls.map(([bills]) => bills)).toEqual([[launch], others])
+    await press(button('All companies'))
     expect(screen.queryByRole('region', { name: 'Submitted' })).toBeNull()
   })
 
@@ -316,11 +333,11 @@ describe('one company’s bill', () => {
     expect(actions.saveMktSold).toHaveBeenLastCalledWith(sampleLine(19), 1, { last: null }, false)
   })
 
-  it('removed, and put back; a line billed before is stopped from this month on', async () => {
+  it('removed, and put back; a line billed before is cancelled from this month on', async () => {
     draw({ at: CARRES })
     await press(line(19))
     await press(within(line(19)).getByRole('button', { name: 'Remove' }))
-    expect(actions.cutMktSold).toHaveBeenCalledExactlyOnceWith(sampleLine(19), 1, '2026-12')
+    expect(actions.cutMktSold).toHaveBeenCalledExactlyOnceWith(sampleLine(19), 1, '2026-12', [])
     expect([line(19), said()]).toEqual([null, 'Product launch removedUndo'])
     actions.restoreMktSold.mockImplementation(async (id: string) => { db = { ...db, lines: [...db.lines, sampleBook().lines[18]] }; return answer([id]) })
     await undo()
@@ -330,8 +347,8 @@ describe('one company’s bill', () => {
     draw({ at: `${CARRES}&m=2027-01` })
     actions.cutMktSold.mockImplementation(async (id: string) => { change(id, l => patched(l, { last: '2026-12' }, db)); return answer([id], { did: 'stopped', was: null }) })
     await press(line(9))
-    await press(within(line(9)).getByRole('button', { name: 'Stop it from Jan' }))
-    expect([line(9), said()]).toEqual([null, 'Monthly ads stoppedUndo'])
+    await press(within(line(9)).getByRole('button', { name: 'Cancel it from Jan' }))
+    expect([line(9), said()]).toEqual([null, 'Monthly ads cancelled from JanUndo'])
     await undo()
     expect(actions.saveMktSold).toHaveBeenLastCalledWith(sampleLine(9), 1, { last: null }, false)
   })
@@ -348,7 +365,7 @@ describe('one company’s bill', () => {
     actions.cutMktSold.mockImplementationOnce(async (id: string) => { change(id, l => ({ ...l, first: '2026-11', last: '2026-11', months: [] })); return answer([id], { did: 'stopped', was: '2027-03' }) })
     await press(line(19))
     await press(within(line(19)).getByRole('button', { name: 'Remove' }))
-    expect(said()).toBe('Product launch stoppedUndo')
+    expect(said()).toBe('Product launch cancelled from DecUndo')
     await undo()
     expect([actions.restoreMktSold.mock.calls.length, actions.saveMktSold.mock.lastCall?.[2]]).toEqual([0, { last: '2027-03' }])
   })
@@ -408,6 +425,13 @@ describe('one company’s bill', () => {
     ...l, prices: [['2026-10-01', 2400], ['2026-11-01', amount], ['2026-12-01', 2400]].map(([month, price]) => ({ month, amount: price, given: month })),
     months: l.months.map(c => (c.month === '2026-11-01' ? { ...c, amount, is: 'open', bill: null } : c)) })) })
   const inside = (n: number) => [within(line(n)).queryAllByRole('textbox').map(x => x.getAttribute('aria-label')), within(line(n)).queryAllByRole('button', { name: /Remove|Stop it|All at once|Until|Recurring/ }).map(x => x.getAttribute('aria-label') ?? x.textContent)]
+  it('…October opened again while November is closed: put on October by mistake, it is removed from October', async () => {
+    draw({ at: `${CARRES}&m=2026-10`, book: r => ({ ...r, closed: ['2026-11-01'], from: '2026-07-01', lines: r.lines.filter(l => l.id === sampleLine(14)).map(l => ({ ...l, first: '2026-10-01', prices: [{ month: '2026-10-01', amount: 1900, given: '2026-10-02' }], months: ['10', '11', '12'].map(m => ({ month: `2026-${m}-01`, part: 1, amount: 1900, is: 'open', bill: null })) })) }) })
+    await press(line(14))
+    await press(within(line(14)).getByRole('button', { name: 'Remove' }))
+    expect([actions.cutMktSold.mock.calls, line(14), said()]).toEqual([[[sampleLine(14), 1, '2026-10', []]], null, 'Monthly ads removedUndo'])
+  })
+
   it('its month gone by and not submitted, a line is put right as before: its price, its words, taken off the bill', async () => {
     draw({ at: `${CARRES}&m=2026-11`, book: november() })
     await press(line(16))
@@ -416,7 +440,7 @@ describe('one company’s bill', () => {
     await wait(800)
     expect(actions.saveMktSold).toHaveBeenCalledExactlyOnceWith(sampleLine(16), 1, { price: { month: '2026-11', amount: 2100 } }, true)
     await press(within(line(16)).getByRole('button', { name: 'Remove' }))
-    expect(actions.cutMktSold).toHaveBeenCalledExactlyOnceWith(sampleLine(16), 2, '2026-11')
+    expect(actions.cutMktSold).toHaveBeenCalledExactlyOnceWith(sampleLine(16), 2, '2026-11', [])
     expect([line(16), said()]).toEqual([null, '2 posts removedUndo'])
     cleanup()
     // Submitted, and taken back once its month had gone by: the same.

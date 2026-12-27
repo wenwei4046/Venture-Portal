@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
+import { MARKETING_NAME } from '@/lib/company'
 import { readPicCalendar } from '@/lib/marketing/pic-server'
 import PicCalendarView from './_components/PicCalendarView'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
-  title: 'HOUZS Marketing · Calendar',
+  title: `${MARKETING_NAME} · Calendar`,
   robots: { index: false, follow: false },
 }
 

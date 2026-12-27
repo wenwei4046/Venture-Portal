@@ -5,7 +5,7 @@ import { QuotePdf } from './quote-pdf'
 import type { QuoteCore } from './quotes'
 
 // 2026-11-12 — a quotation's client PDF (docs/design_handoff_product_builder/ › the client quotation), rendered for real
-// and read back: HOUZS Marketing, its number, Prepared for · Date · Valid until, each line (est. delivery, what it
+// and read back: Venture Marketing, its number, Prepared for · Date · Valid until, each line (est. delivery, what it
 // includes, its remark, its term, its amount), Subtotal · Discount · Total, the notes — and no cost or margin anywhere.
 
 const quote: QuoteCore & { no: string } = {
@@ -46,7 +46,7 @@ describe("a quotation's client PDF", () => {
   it('is a real PDF with the quotation as the client reads it', async () => {
     // A line the PDF wraps reads back as its pieces: read them as one.
     const text = (await words(<QuotePdf quote={quote} />)).join(' ').replace(/\s+/g, ' ')
-    for (const w of ['HOUZS Marketing', 'Quotation', 'QT-2611-003', 'Prepared for', 'Carres', 'Attn: Kelvin', '10/11/2026', '10/12/2026',
+    for (const w of ['Venture Marketing', 'Quotation', 'QT-2611-003', 'Prepared for', 'Carres', 'Attn: Kelvin', '10/11/2026', '10/12/2026',
       'Social Media Package A', 'Est. delivery 15/12/2026', '10 image post + 2 reels video per month', '6 months × RM 5,100', 'RM 30,600',
       'Product photo shoot', 'Client provides the products', '3 × RM 400', 'RM 1,200', 'Subtotal', 'RM 31,800', 'Discount 5', 'RM 1,590',
       'Total', 'RM 30,210', 'Payment: 50% on confirmation, 50% on delivery.']) {

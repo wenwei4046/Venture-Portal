@@ -13,7 +13,7 @@
 --   "The Conts": Marketing's list had copied Finance's name of it, "The Cont", as it was made (20261023214100). Finance's own
 --   (companies.name), which its statements and invoices print, is Finance's to change.
 --
--- Eight live functions change, one statement swapped in each of PRODUCTION's bodies (read 27 Dec 2026, 18:30 KL; md5(prosrc) without its CRs):
+-- Eight live functions change, one statement swapped in each of PRODUCTION's bodies (read 27 Dec 2026, 18:30 KL, and the same at 19:15, after 20261227224500, which changes none of them; md5(prosrc) without its CRs):
 --   mkt_new_task(jsonb)          2746ebcbc013d3f416d33f8fb14aa708
 --   mkt_campaign_kit(uuid)       eb48e93fda0e78ba62bdfa5532ffedb9   (another statement than 20261227235000's: any order)
 --   mkt_bill_book()              27f95b208f6aaecf5e2adfb00a29fd0f
