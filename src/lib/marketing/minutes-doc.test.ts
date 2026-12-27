@@ -189,6 +189,22 @@ describe('two people in the same minutes', () => {
     const typing = [L('y', 'Theirs'), L('z', '')]
     expect(rebase(d.parts, on(d, { [k]: typing }), on(d, { [k]: [L('y', 'Theirs')] }), on(d, { [k]: [L('y', 'Theirs!')] })).vals[k]).toEqual([L('y', 'Theirs!')])
   })
+  // Its answer was lost: she took a line's words out, and wrote on it again while Siti did.
+  it('a line emptied here and written on again keeps what somebody else wrote on it meanwhile', () => {
+    const d = doc()
+    const k = part(d, 'Decisions').k
+    const both = rebase(d.parts, on(d, { [k]: [L('d0', 'Sunday'), L('d1', 'Kelvin approves')] }), on(d, { [k]: [L('d0', ''), L('d1', 'Kelvin approves')] }), on(d, { [k]: [L('d0', 'The reel goes live, says Siti'), L('d1', 'Kelvin approves')] }))
+    expect(both.vals[k]).toEqual([L('d0', 'The reel goes live, says Siti Sunday'), L('d1', 'Kelvin approves')])
+  })
+  it('a line made here, that had arrived though nobody answered, keeps what somebody else wrote on it since', () => {
+    const d = doc()
+    const k = part(d, 'Decisions').k
+    const [was, sent, there] = [[], [L('n1', 'Sunday')], [L('n1', 'Sunday, says Siti')]].map(l => on(d, { [k]: [...l, L('d1', 'Kelvin approves')] }))
+    const base = arrived(d.parts, was, sent, there)
+    expect(base.vals[k]).toBe(sent.vals[k])
+    expect(rebase(d.parts, sent, base, there).vals[k]).toEqual(there.vals[k])
+    expect(lines(rebase(d.parts, on(d, { [k]: [L('n1', 'Sunday at nine'), L('d1', 'Kelvin approves')] }), base, there).vals[k])[0]).toEqual(L('n1', 'Sunday, says Siti at nine'))
+  })
   it('takes a person or a day from whoever changed it here, people and files from both', () => {
     const d = doc()
     const [act, day] = [part(d, 'Action items').k, part(d, 'Next meeting').k]

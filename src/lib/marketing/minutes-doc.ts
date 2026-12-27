@@ -416,9 +416,11 @@ function mergeLines(mine: readonly Line[], was: readonly Line[], theirs: readonl
     const own = m.get(x.id)
     const old = w.get(x.id)
     if (!own) return old && sameLine(old, x) ? [] : [x]
-    if (!old || sameLine(own, x) || sameLine(own, old)) return [sameLine(own, x) || !old ? own : x]
-    if (sameLine(x, old)) return [own]
-    return [{ id: x.id, c: x.c.map((c, i) => (own.c[i] === old.c[i] ? c : c === old.c[i] ? own.c[i] : colKind(cols[i]) === 'Text' ? mergeText(own.c[i], old.c[i], c) : own.c[i])) }]
+    if (sameLine(own, x)) return [own]
+    // Made here, and nobody here knows that it had arrived: it was blank before.
+    const from = old ?? { id: x.id, c: x.c.map(() => '') }
+    if (sameLine(own, from) || sameLine(x, from)) return [sameLine(x, from) ? own : x]
+    return [{ id: x.id, c: x.c.map((c, i) => (own.c[i] === from.c[i] ? c : c === from.c[i] ? own.c[i] : colKind(cols[i]) === 'Text' ? mergeText(own.c[i], from.c[i], c) : own.c[i])) }]
   })
   mine.forEach((x, i) => {
     if (t.has(x.id)) return
@@ -449,8 +451,8 @@ export function rebase(parts: readonly MinPart[], mine: MinFields, was: MinField
       return [p.k, paths.map(k => [...z, ...x].find(f => f.path === k)!)]
     }
     if (p.t === 'people') return [p.k, mergeSet(lines(a).map(l => l.id), lines(b).map(l => l.id), lines(c).map(l => l.id)).map(id => ({ id, c: [id] }))]
-    // Lines begun here and not written on yet are nobody's to merge, but they stay where they stand.
-    const both = mergeLines(lines(a), kept(p, b), kept(p, c), p.cols)
+    // Lines begun here and not written on yet are nobody's to merge, but they stay where they stand; one that was emptied here was empty.
+    const both = mergeLines(lines(a), lines(b), kept(p, c), p.cols)
     return [p.k, both.length ? both : blank(p)]
   }))
   return {
