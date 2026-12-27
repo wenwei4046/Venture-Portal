@@ -167,6 +167,27 @@ describe('whose products, and which', () => {
     await press(screen.getByRole('link', { name: 'All brands' }))
     expect([window.location.search, on]).toEqual(['', 0])
   })
+  // 27 Dec 2026, the review of PR 15: the eye, Back, then Delete product stood on the two brands.
+  it('what is closed by the phone’s Back is no step of the page; an address the app’s ‹ wrote is where one is', async () => {
+    await draw()
+    await press(screen.getByRole('link', { name: /^2990 Home/ }))
+    await press(screen.getAllByRole('article')[0])
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    await press(screen.getByRole('link', { name: 'All products' }))
+    expect([window.location.search, on]).toEqual(['?brand=2990', 1])
+    await pass(700)
+    // Opened by a link, its list written in its place by the app; a list over that closed by Back; then one of them, and back.
+    cleanup()
+    stack = ['/marketing', `${HOME}?brand=2990&model=2392`]
+    move(1)
+    render(page())
+    await act(async () => { window.history.replaceState(null, '', `${HOME}?brand=2990`) })
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    await press(screen.getAllByRole('article')[0])
+    expect(on).toBe(2)
+    await press(screen.getByRole('link', { name: 'All products' }))
+    expect([window.location.search, on]).toEqual(['?brand=2990', 1])
+  })
   it('a link opens the product it names, by its name, its code or its id', async () => {
     for (const word of ['BADDAK', '2385', productKey('3f143d81')]) {
       const { unmount } = await draw(`?brand=2990&model=${word}`)

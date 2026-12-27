@@ -49,7 +49,7 @@ vi.mock('./AppMe', async () => {
     },
   }
 })
-const way = vi.hoisted(() => ({ under: vi.fn((): string | null => null), back: vi.fn(() => true), swap: vi.fn() }))
+const way = vi.hoisted(() => ({ under: vi.fn((): string | null => null), back: vi.fn(() => true), backTo: vi.fn((_: (href: string) => boolean) => false), swap: vi.fn() }))
 vi.mock('./useWay', () => ({ useWay: () => way }))
 
 import MktShell from '@/components/mkt/shell/MktShell'
@@ -134,10 +134,12 @@ describe('the five tabs', () => {
     await draw('/marketing/projects')
     fireEvent.click(tab(/^Space/))
     expect(way.swap).toHaveBeenLastCalledWith('/marketing?home=1')
-    way.under.mockReturnValue('/marketing')
+    // The nearest Tasks on the way one came, however far down: Space, then somebody's home, lay over it.
+    way.backTo.mockReturnValueOnce(true)
     fireEvent.click(tab(/^Tasks/))
-    expect(way.back).toHaveBeenCalledOnce()
-    way.under.mockReturnValue('/marketing/more')
+    const [is] = way.backTo.mock.calls[0]
+    expect(['/marketing', '/marketing?open=me:r1', '/marketing?home=1', '/marketing?visit=aina', '/marketing/projects', ''].map(is)).toEqual([true, true, false, false, false, false])
+    expect(way.swap).toHaveBeenCalledOnce()
     fireEvent.click(tab(/^Tasks/))
     expect(way.swap).toHaveBeenLastCalledWith('/marketing')
     document.removeEventListener('click', stay)
@@ -159,16 +161,26 @@ describe('the way back', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Back to More' }))
     expect(way.swap).toHaveBeenCalledWith('/marketing/more')
   })
-  it('a page that steps back within itself does so, unless that is what lies under it', async () => {
+  // 27 Dec 2026, the review of PR 15: the page's own step put its parent on top, and ‹ went round for ever.
+  it('up to a place of the same page: that takes this one’s place, unless it is what lies under it', async () => {
     const go = vi.fn((e: { preventDefault: () => void }) => e.preventDefault())
     const page = <MvPage title="Reels video" back={{ href: '/marketing/workflows', label: 'Workflows', go }}><p>one</p></MvPage>
-    way.under.mockReturnValue('/marketing/projects')
+    const put = vi.spyOn(window.history, 'replaceState').mockImplementation(() => undefined)
+    const deeper = vi.spyOn(window.history, 'pushState').mockImplementation(() => undefined)
+    for (const under of ['/marketing/projects', null]) {
+      way.under.mockReturnValue(under)
+      await draw('/marketing/workflows?w=1', { page })
+      fireEvent.click(screen.getByRole('link', { name: 'Back to Workflows' }))
+      expect(put.mock.calls).toEqual([[null, '', '/marketing/workflows']])
+      expect([go, way.back, way.swap, deeper].map(f => f.mock.calls.length)).toEqual([0, 0, 0, 0])
+      put.mockClear()
+      cleanup()
+    }
+    way.under.mockReturnValue('/marketing/workflows')
     await draw('/marketing/workflows?w=1', { page })
     fireEvent.click(screen.getByRole('link', { name: 'Back to Workflows' }))
-    expect([go.mock.calls.length, way.back.mock.calls.length]).toEqual([1, 0])
-    way.under.mockReturnValue('/marketing/workflows')
-    fireEvent.click(screen.getByRole('link', { name: 'Back to Workflows' }))
-    expect([go.mock.calls.length, way.back.mock.calls.length]).toEqual([1, 1])
+    expect([put.mock.calls.length, way.back.mock.calls.length]).toEqual([0, 1])
+    vi.restoreAllMocks()
   })
 })
 

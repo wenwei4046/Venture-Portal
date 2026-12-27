@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Way, type WayEntry } from './way'
+import { onTheWay, Way, type WayEntry } from './way'
 
 // The phone's Back in the Marketing app, on a browser made of an array: entries with a state and an address, moves that arrive a
 // moment later (`settle`), as a real one's do.
@@ -55,6 +55,11 @@ class Phone {
   over(name: string) { this.open.push(name); this.way.layersMoved(); return this }
   /** Closed on the screen: its ×, a pick, a press beside it. */
   shut() { this.open.pop(); this.way.layersMoved(); return this }
+  /** The page's address, written in place; and the moment after anything, with nothing on its way. */
+  at_(href: string) { this.way.replaced({ __NA: true }, href); return this.quiet() }
+  quiet() { this.way.tidy(); return this.settle() }
+  /** Another page has taken this one's place, as the way asked for it. */
+  come() { this.way.replaced({ __NA: true, tree: 'new' }, this.swapped.pop()!); return this }
   get at() { return this.entries[this.i].href }
 }
 
@@ -233,5 +238,131 @@ describe('a page in another’s place', () => {
     expect(p.way.under()).toBeNull()
     p.back()
     expect(p.swapped).toEqual(['/marketing/projects'])
+  })
+})
+
+// What the review of 27 Dec 2026 found (PR 15).
+describe('up to a place of the same page', () => {
+  it('takes this one’s place where that does not lie under it: ‹ leads out, never round', () => {
+    const p = new Phone().to('/marketing/performance').to('/marketing/performance/products?brand=2990')
+    expect(p.way.under()).toBe('/marketing/performance')
+    p.at_('/marketing/performance/products')
+    expect(p.entries).toHaveLength(3)
+    p.way.back()
+    expect(p.settle().at).toBe('/marketing/performance')
+  })
+  it('and once that is what lies under it, the two are one', () => {
+    const p = new Phone().to('/marketing/library').to('/marketing/library?folder=x')
+    p.at_('/marketing/library?co=2990')
+    expect(p.at).toBe('/marketing/library?co=2990')
+    p.at_('/marketing/library')
+    expect([p.i, p.at]).toEqual([1, '/marketing/library'])
+    expect(p.back().at).toBe('/marketing')
+  })
+})
+
+describe('a tab', () => {
+  it('goes back to the nearest page that is so, past all that stands on the way', () => {
+    const p = new Phone().to('/marketing?home=1').to('/marketing?visit=aina').over('list').shut()
+    const tasks = (href: string) => href === '/marketing'
+    expect(p.way.backTo(tasks)).toBe(true)
+    expect([p.settle().i, p.at]).toEqual([0, '/marketing'])
+    expect(p.way.backTo(tasks)).toBe(false)
+  })
+})
+
+describe('on the first page there is', () => {
+  it('a layer closed on the screen leaves nothing: the next Back leaves the app', () => {
+    const p = new Phone().over('list').shut().quiet()
+    expect(p.i).toBe(0)
+    // One closed over another: the other has its step still.
+    p.over('window').over('list').shut().quiet()
+    expect([p.i, p.open]).toEqual([1, ['window']])
+    expect(p.back().open).toEqual([])
+    expect(p.i).toBe(0)
+  })
+  it('one that opens while its step is on its way back has one again', () => {
+    const p = new Phone().over('list').shut()
+    p.way.tidy()
+    p.over('another')
+    expect([p.settle().i, p.open]).toEqual([1, ['another']])
+    expect(p.back().open).toEqual([])
+  })
+  it('a page opened meanwhile is the one that stands in the end', () => {
+    const p = new Phone().over('list').shut()
+    p.way.tidy()
+    expect(p.way.moving).toBe(true)
+    p.to('/marketing/projects/TSK-1').settle()
+    expect(p.at).toBe('/marketing/projects/TSK-1')
+    expect([p.way.moving, p.back().at]).toEqual([false, '/marketing'])
+  })
+  it('a tab pressed meanwhile waits for it', () => {
+    const p = new Phone().over('list').shut()
+    p.way.tidy()
+    const then = vi.fn()
+    p.way.settle(then)
+    expect(then).not.toHaveBeenCalled()
+    p.settle()
+    expect([then.mock.calls.length, p.i]).toEqual([1, 0])
+  })
+  it('elsewhere it stays: Back goes past it, and nothing on its way is lost', () => {
+    const p = new Phone().to('/marketing/projects').over('list').shut().quiet()
+    expect(p.i).toBe(2)
+    expect(p.back().at).toBe('/marketing')
+  })
+})
+
+describe('opened on a page of its own, by a notice or a link', () => {
+  const claim = '/claims?open=c1'
+  const cold = (href = claim, under = [{ href: '/marketing', same: false }, { href: '/claims', same: true }]) => {
+    const p = new Phone([{ state: { __NA: true, tree: 'its' }, href }])
+    expect(onTheWay({ __NA: true })).toBe(false)
+    p.way.found(under)
+    return p
+  }
+  it('Back closes what is open on it, then comes to Tasks, and only then leaves', () => {
+    const p = cold()
+    expect([p.at, p.way.under(), p.entries.length]).toEqual([claim, '/claims', 3])
+    // The router finds its own on each of them.
+    expect(p.entries.every(e => e.state?.__NA === true && e.state.tree === 'its')).toBe(true)
+    expect(p.back().at).toBe('/claims')
+    expect(p.swapped).toEqual([])
+    p.back()
+    expect([p.i, p.swapped]).toEqual([0, ['/marketing']])
+    p.come()
+    expect([p.at, p.way.under(), onTheWay(p.entries[0].state)]).toEqual(['/marketing', null, true])
+    // Come to again, it is there already.
+    p.to('/marketing/projects').back()
+    expect([p.at, p.swapped]).toEqual(['/marketing', []])
+  })
+  it('closed with its ×, it is the page under it: no Back that does nothing', () => {
+    const p = cold()
+    p.at_('/claims')
+    expect(p.i).toBe(1)
+    p.back()
+    expect(p.swapped).toEqual(['/marketing'])
+  })
+  it('a page with nothing open on it has Tasks under it, and a ‹ leads there', () => {
+    const p = cold('/marketing/projects/TSK-1#c9', [{ href: '/marketing', same: false }])
+    expect([p.at, p.way.under()]).toEqual(['/marketing/projects/TSK-1#c9', '/marketing'])
+    // Until Tasks is drawn the address is that of what is on the screen.
+    expect(p.entries[0].href).toBe('/marketing/projects/TSK-1')
+    p.way.back()
+    p.settle()
+    expect(p.swapped).toEqual(['/marketing'])
+  })
+  it('loaded again on the way, Tasks still waits under it', () => {
+    const p = cold()
+    const again = new Phone(p.entries, 1, p.kept)
+    expect(again.way.under()).toBe('/marketing')
+    again.back()
+    expect(again.swapped).toEqual(['/marketing'])
+    // …and one loaded again on Tasks’ own entry, before it was drawn, asks for it at once.
+    expect(new Phone(p.entries, 0, p.kept).swapped).toEqual(['/marketing'])
+  })
+  it('nothing is put under a page one came to', () => {
+    const p = new Phone().to('/claims')
+    p.way.found([{ href: '/marketing', same: false }])
+    expect(p.entries).toHaveLength(2)
   })
 })

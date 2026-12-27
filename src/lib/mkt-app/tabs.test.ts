@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TodayCard } from '@/lib/me/today'
-import { appTabAt, appTabOf, appTabs, moreRows, punchWord } from './tabs'
+import { appTabAt, appTabOf, appTabs, moreRows, punchWord, underOf } from './tabs'
 
 // The Marketing app's five tabs (2026-12-27, Marketing View v2 — note 18): each is a page at that page's own address, every other
 // page is opened over them.
@@ -47,5 +47,19 @@ describe('the punch in a word', () => {
   const card = (over: Partial<TodayCard>) => ({ line: '', chip: null, punch: null, in: null, out: null, ...over }) as TodayCard
   it('what a press does, else when they came or went; nothing on a day without one', () => {
     expect([card({ punch: 'in' }), card({ in: '09:41', punch: 'out' }), card({ in: '09:41', out: '18:02' }), card({}), null].map(punchWord)).toEqual(['Clock in', 'In 09:41', 'Out 18:02', null, null])
+  })
+})
+
+describe('what lies under a page the app was opened on', () => {
+  const says = (href: string) => underOf(href).map(u => `${u.href}${u.same ? ' =' : ''}`)
+  it('Tasks under every page, nothing under Tasks', () => {
+    expect(['/marketing', '/marketing?open=me:r1', '/marketing/projects', '/marketing?home=1', '/marketing/projects/TSK-1?x=1#c2', '/claims'].map(says))
+      .toEqual([[], [], ['/marketing'], ['/marketing'], ['/marketing'], ['/marketing']])
+  })
+  it('and the page itself without what is open on it; what it is filtered by stays', () => {
+    expect(says('/claims?open=c1')).toEqual(['/marketing', '/claims ='])
+    expect(says('/marketing/tracking?days=a~b&who=mei&show=time')).toEqual(['/marketing', '/marketing/tracking?days=a~b ='.replace('~', '%7E')])
+    expect(says('/marketing/product?brand=2990&model=2392')).toEqual(['/marketing', '/marketing/product ='])
+    expect(says('/marketing/library?folder=x')).toEqual(['/marketing', '/marketing/library ='])
   })
 })

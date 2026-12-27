@@ -71,6 +71,22 @@ describe('its steps', () => {
     go(1)
     expect(moved).toHaveBeenLastCalledWith({ month: '', open: A, write: '' })
   })
+  // 27 Dec 2026, the review of PR 15: the task's list in Submit claim closed by the phone's Back, the window by its × — and a Back that did nothing.
+  it('a list closed by the phone’s Back is no step of this page: closing the window still takes one back', () => {
+    const { put: to, back, moved } = draw()
+    to({ write: 'claim' }, true)
+    pop()
+    pop()
+    expect(moved).not.toHaveBeenCalled()
+    back()
+    expect(step).not.toBeNull()
+    // Nor does one of them say that the way back has arrived.
+    pop()
+    to({ open: B }, true)
+    expect(window.location.search).toBe('?write=claim')
+    step!()
+    expect([on, window.location.search]).toEqual([1, `?open=${B}`])
+  })
   it('another opened while the first is still closing waits for it', () => {
     const { put: to, back } = draw()
     to({ open: A }, true)

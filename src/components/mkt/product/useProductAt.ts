@@ -22,8 +22,10 @@ export function useProductAt() {
   useEffect(() => {
     here.current = window.location.pathname + window.location.search
     const popped = () => {
-      leaving.current = false
       const to = window.location.pathname + window.location.search
+      // A list over the page, or what customers see, closed by the phone's Back: a step of the app's, none of this page's.
+      if (to === here.current) return
+      leaving.current = false
       const i = trail.current.lastIndexOf(to)
       if (i >= 0) trail.current.length = i
       else trail.current.push(here.current)
@@ -32,6 +34,8 @@ export function useProductAt() {
     window.addEventListener('popstate', popped)
     return () => window.removeEventListener('popstate', popped)
   }, [])
+  // …and one another wrote — the app's ‹ — is where one is, too.
+  useEffect(() => { here.current = window.location.pathname + window.location.search }, [params])
   const put = useCallback((to: ProductAt, deeper: boolean) => {
     const now = window.location.pathname + window.location.search
     const next = write(to)

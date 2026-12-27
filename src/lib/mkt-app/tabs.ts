@@ -9,6 +9,7 @@ import type { IconName } from '@/components/mkt/frame/icons'
 import { mktNavRows, SPACE_HOME, type MktHue, type MktNavRow } from '@/lib/marketing/nav'
 import type { TodayCard } from '@/lib/me/today'
 import { opensPath } from '@/lib/page-tabs'
+import type { WayUnder } from './way'
 
 export type AppTab = 'tasks' | 'projects' | 'space' | 'more'
 /** The one page the app has and a computer has not: what the menu lists there, and the account. */
@@ -40,6 +41,23 @@ export function appTabAt(href: string | null): AppTab | null {
   if (!href) return null
   const [path, q = ''] = href.split('#')[0].split('?')
   return appTabOf(path, new URLSearchParams(q))
+}
+
+/** What a page keeps in its address of what is open on it: a step of its own, as the page goes there itself. */
+const OPEN_ON: Readonly<Record<string, readonly string[]>> = {
+  '/claims': ['open', 'write'], '/marketing/tracking': ['who', 'show', 'only', 'side'], '/marketing/library': ['folder', 'co', 'bin'], '/marketing/product': ['brand', 'model'],
+  '/marketing/performance/products': ['brand', 'tab'], '/marketing/performance/ads': ['outlet'], '/marketing/workflows': ['w'], '/marketing/products': ['p'], '/marketing/billing': ['co'],
+}
+/** What lies under a page the app was opened on, by a notice or a link: Tasks, as under every tab, and the page itself without what is open on it. */
+export function underOf(href: string): WayUnder[] {
+  const [path, q = ''] = href.split('#')[0].split('?')
+  const was = new URLSearchParams(q)
+  if (appTabOf(path, was) === 'tasks') return []
+  const open = (OPEN_ON[path] ?? []).filter(k => was.has(k))
+  const under: WayUnder[] = [{ href: '/marketing', same: false }]
+  if (!open.length) return under
+  open.forEach(k => was.delete(k))
+  return [...under, { href: was.size ? `${path}?${was}` : path, same: true }]
 }
 
 /** What stands under More: the menu's rows but for those a tab is. */

@@ -20,8 +20,11 @@
  */
 
 type Listener = () => void
+/** Where a navigation leads, and how it gets there: a step of the history, another page in this one's place, back or forward. */
+export interface NavStart { url: string; how: 'push' | 'replace' | 'traverse' }
+type StartListener = (to?: NavStart) => void
 
-const startListeners = new Set<Listener>()
+const startListeners = new Set<StartListener>()
 const skeletonListeners = new Set<Listener>()
 let skeletons = 0
 // When the last navigation began and a skeleton last came on screen (performance.now()) — what tells a page
@@ -31,18 +34,18 @@ let skeletonAt: number | null = null
 const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
 
 /** A client navigation has begun. Called from instrumentation-client. */
-export function navigationStarted(): void {
+export function navigationStarted(to?: NavStart): void {
   startedAt = clock()
   for (const listener of startListeners) {
     try {
-      listener()
+      listener(to)
     } catch {
       // Feedback must never be the thing that breaks a navigation.
     }
   }
 }
 
-export function onNavigationStart(listener: Listener): () => void {
+export function onNavigationStart(listener: StartListener): () => void {
   startListeners.add(listener)
   return () => {
     startListeners.delete(listener)

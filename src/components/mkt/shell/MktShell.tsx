@@ -195,14 +195,12 @@ export default function MktShell({
       up: tab ? null : { href: MKT_MORE, label: 'More' },
       leave: (e, to) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
-        const under = way.under()
-        // A page that steps back within itself: only where that is what lies under it.
-        if (under !== null && (!to.go || under === to.href)) {
-          e.preventDefault()
-          return void way.back()
-        }
-        if (to.go) return to.go(e)
         e.preventDefault()
+        const under = way.under()
+        // Up to a place of the same page goes along the way only where that lies under this one. Else it takes this one's place:
+        // put on top of it, the next ‹ would lead down again, and round and round.
+        if (under !== null && (!to.go || under === to.href)) return void way.back()
+        if (to.go) return void window.history.replaceState(null, '', to.href)
         way.swap(to.href)
       },
       clock: tab === 'tasks' && now?.word ? { says: now.word, late: now.late, press: () => openMe(now.punch) } : null,
@@ -218,7 +216,7 @@ export default function MktShell({
     setGoing(to.key)
     if (tab === 'tasks') return
     e.preventDefault()
-    if (to.key === 'tasks' && appTabAt(way.under()) === 'tasks') return void way.back()
+    if (to.key === 'tasks' && way.backTo(href => appTabAt(href) === 'tasks')) return
     way.swap(to.href)
   }
 

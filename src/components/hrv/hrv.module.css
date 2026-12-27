@@ -576,6 +576,10 @@
     max-height: min(760px, calc(100% - 40px - var(--tabbar-h) - var(--safe-bottom)));
   }
   .toast { bottom: calc(var(--tabbar-h) + 30px + var(--safe-bottom)); }
+  /* In the Marketing app (2026-12-27, components/mkt-app) there is no sheet to stay inside of, and the tabs float over the page:
+     what opens covers them, to the edges of the screen — a page changed behind an open drawer. */
+  :global(body:has([data-mkt-app])) .scrim { inset: 0; border-radius: 0; }
+  :global(body:has([data-mkt-app])) .drawer { inset: 0; max-width: 100%; border: 0; border-radius: 0; padding-bottom: var(--safe-bottom); }
 }
 
 /* ── Toggle ── */
