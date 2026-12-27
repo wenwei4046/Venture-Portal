@@ -1334,7 +1334,7 @@ async function bills() {
     state: now.closed.includes(cell.month) && cell.is === 'open' ? 'Never submitted, and Finance has closed the month' : cell.amount === null ? 'No price yet' : STATES[cell.is],
     submitted: cell.bill?.on, submitted_by: cell.bill?.by, invoice: cell.bill?.no, billed_on: cell.bill?.billed, paid_on: cell.bill?.paid, project: line.project, tasks: line.tasks.map(t => t.code),
   })
-  return { ...book, book: now, says }
+  return { ...book, book: now, says, OWN_IS: { draft: 'Draft', sent: STATES.sent, paid: STATES.paid } }
 }
 const TOO_FAR = (asked: string) => new ToolProblem(`${asked} is over a year away: Marketing sells a year ahead at most.`)
 
@@ -1343,18 +1343,17 @@ const MANAGER: readonly PortalTool[] = [
     name: 'marketing_billing',
     title: 'Billing',
     area: 'Marketing',
-    about: 'What Marketing bills each company for a month: the products it bought — every month, or once, over some months — with their amounts, and how each stands: to submit, submitted to Finance, billed with its invoice number, or paid. A month to come says what is already sold for it. Marketing\'s invoices Finance typed by hand are beside it for whoever reads Finance\'s Invoices.',
+    about: 'What Marketing bills each company for a month: the products it bought — every month, or once, over some months — with their amounts, and how each stands: to submit, submitted to Finance, billed with its invoice number, or paid. A month to come says what is already sold for it. Beside it, counted in none of these, Marketing\'s invoices Finance made by hand.',
     also: 'marketing bill charge invoice what did we bill how much month subsidiary company client fee recurring one-time submitted paid',
     pages: ['/marketing/billing'],
     may: manages,
     input: { month: month(), subsidiary: SUBSIDIARY },
     async run(a, ctx) {
-      const [{ book, says, onMonth, openBefore, totalOf }, sub] = await Promise.all([bills(), askedSub(a.subsidiary)])
+      const [{ book, says, onMonth, openBefore, ownOn, ownTotal, totalOf, OWN_IS }, sub] = await Promise.all([bills(), askedSub(a.subsidiary)])
       if (a.month > book.to) throw TOO_FAR(a.month)
-      const list = onMonth(book.lines, a.month, sub?.id)
+      const list = onMonth(book.lines, a.month, sub?.id), own = ownOn(book.own, a.month, sub?.id)
       const of = (is: OnMonth['cell']['is']) => totalOf(list.filter(x => x.cell.is === is))
       const shut = book.closed.includes(a.month)
-      const finance = opensPage(ctx.user.tabs, '/statements') && can(ctx.user, 'billing')
       return {
         month: a.month, ...said({ subsidiary: sub?.name }), total: totalOf(list), recurring: totalOf(list.filter(x => x.line.kind === 'recurring')), one_time: totalOf(list.filter(x => x.line.kind === 'one')),
         ...said({ closed_by_finance: shut || undefined }),
@@ -1363,8 +1362,12 @@ const MANAGER: readonly PortalTool[] = [
           company: co.name, total: totalOf(mine), lines: mine.map(says),
         })),
         ...said({ earlier_months_to_submit: openBefore(book.lines, book, a.month, sub?.id) }),
-        ...(finance ? { invoices_typed_by_finance: await typedByFinance(ctx, a.month, sub) }
-          : { note: 'Finance also types some of Marketing\'s invoices by hand; those are on Finance\'s Invoices, which this person\'s AI does not read.' }),
+        ...(a.month < book.from ? { note: `Billing goes back to ${book.from}: nothing of an earlier month is kept there.` } : {}),
+        // As the page: shown, and counted nowhere.
+        ...(own.length ? { invoices_by_finance: {
+          total: ownTotal(own), invoices: own.map(o => ({ invoice: o.no, company: book.cos.find(c => c.id === o.co)?.name ?? '', amount: o.total, state: OWN_IS[o.is] })),
+          note: 'Made by Finance by hand, on no line above and in none of its totals: the same work may be in both. Those to anybody who is no company of Marketing\'s are on Finance\'s Invoices alone.',
+        } } : {}),
         ...onPortal(ctx, '/marketing/billing', { m: a.month }),
       }
     },
@@ -1547,14 +1550,5 @@ const MANAGER: readonly PortalTool[] = [
     },
   }),
 ]
-
-/** Marketing's invoices of a month Finance typed by hand, none of Marketing's lines on them: as Finance's Invoices lists them. */
-async function typedByFinance(ctx: ToolContext, asked: string, sub: { name: string; code: string } | null) {
-  const { marketingLinesFromRow } = await import('@/app/(portal)/statements/_lib/marketing-lines')
-  const { data, error } = await ctx.db.rpc('mkt_bill_import_preview', { p_month: `${asked}-01` })
-  if (error) throw new Error(error.message)
-  const typed = (marketingLinesFromRow(data)?.typed ?? []).filter(t => !sub || t.code === sub.code || finds(sub.name, t.party, t.words))
-  return { total: sum(typed, t => t.total), invoices: typed.map(t => said({ invoice: t.no, party: t.party, words: t.words, amount: t.total, status: t.status })) }
-}
 
 export const MARKETING: readonly PortalTool[] = [...WORK, ...TEAM, ...KEPT, ...PRODUCTS, ...MANAGER]

@@ -40,9 +40,12 @@ const camp = vi.hoisted(() => ({ openNewCampaign: vi.fn() }))
 vi.mock('../campaign/open-new', () => camp)
 const minActions = vi.hoisted(() => ({ linkMktMinutes: vi.fn() }))
 vi.mock('@/lib/marketing/minutes-actions', () => minActions)
+const billActions = vi.hoisted(() => ({ linkMktBill: vi.fn() }))
+vi.mock('@/lib/marketing/bill-actions', () => billActions)
 const newMin = vi.hoisted(() => ({ openNewMinutes: vi.fn() }))
 vi.mock('../minutes/open-new', () => newMin)
 
+import type { TaskBill } from '@/lib/marketing/bill-ties'
 import { campaignsFromRow, type CampRow } from '@/lib/marketing/campaigns'
 import { minutesListFromRow, minutesPicks, type MinutesPick } from '@/lib/marketing/minutes-list'
 import { fieldPart, filePart } from '@/lib/marketing/talk'
@@ -93,6 +96,7 @@ beforeEach(() => {
   for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(moves), ...Object.values(router), ...Object.values(campActions), camp.openNewCampaign, minActions.linkMktMinutes, newMin.openNewMinutes, bucket.upload, bucket.remove]) f.mockReset()
   campActions.linkMktCampaign.mockResolvedValue({ ok: true })
   minActions.linkMktMinutes.mockResolvedValue({ ok: true })
+  billActions.linkMktBill.mockReset().mockResolvedValue({ ok: true })
   talk.writeMktTalk.mockReset().mockResolvedValue({ ok: true, talk: null })
   db.rpc.mockReset().mockResolvedValue({ data: null, error: null })
   for (const f of [...Object.values(actions), ...Object.values(taskActions)]) f.mockImplementation(async () => ({ ok: true, page: null, missing: [], at: clock() }))
@@ -897,6 +901,80 @@ describe('the campaign it is for', () => {
     unmount()
     draw(page(MEI), { edit: false, approve: false, manage: false, create: false }, { camps: for_('') })
     expect(screen.queryByRole('button', { name: 'Link campaign' })).toBeNull()
+  })
+})
+
+// 2026-12-27 — the user, on his live test: "Task page 要有 bill 的 link，已有的 task 也能连去 bill line".
+describe('the line of the billing it is for', () => {
+  const LINES: TaskBill['lines'] = [
+    { id: 'l-ads', name: 'Monthly ads', note: 'Dealers', kind: 'recurring', first: '2026-10', end: null }, { id: 'l-fair', name: 'Fair package', note: '', kind: 'one', first: '2027-01', end: '2027-01' }]
+  const bill = (on: string | null, lines = LINES): TaskBill => ({ now: '2026-12', on, lines })
+  const linked = (name: string) => screen.queryByRole('link', { name })
+  const pickLine = async (name: RegExp) => press(within(screen.getByRole('menu', { name: 'Link to a bill' })).getByRole('menuitemcheckbox', { name }))
+
+  it('stands as a capsule that opens it on Billing, in a month it is billed in', () => {
+    const { unmount } = draw(page(RACHEL), MANAGER, { bill: bill('l-ads') })
+    expect(linked('Monthly ads, Dealers')).toHaveAttribute('href', '/marketing/billing?co=CAR&line=l-ads')
+    expect(linked('Monthly ads, Dealers')).toHaveAttribute('title', 'Billing, since Oct 2026')
+    expect(screen.queryByRole('button', { name: 'Link to a bill' })).toBeNull()
+    unmount()
+    draw(page(RACHEL), MANAGER, { bill: bill('l-fair') })
+    expect(linked('Fair package')).toHaveAttribute('href', '/marketing/billing?co=CAR&m=2027-01&line=l-fair')
+  })
+
+  it('+ Bill links one: drawn at once; Undo takes it off, and Undo of that puts it back', async () => {
+    draw(page(RACHEL), MANAGER, { bill: bill(null) })
+    await press(button('Link to a bill'))
+    await pickLine(/Monthly ads, Dealers/)
+    expect(billActions.linkMktBill).toHaveBeenCalledExactlyOnceWith('p1', 'l-ads')
+    expect([!!linked('Monthly ads, Dealers'), said()]).toEqual([true, expect.stringContaining('Linked to Monthly ads, Dealers')])
+    await press(button('Undo'))
+    expect(billActions.linkMktBill).toHaveBeenLastCalledWith('p1', null)
+    expect([linked('Monthly ads, Dealers'), said()]).toEqual([null, expect.stringContaining('Taken off Monthly ads, Dealers')])
+    await press(button('Undo'))
+    expect(billActions.linkMktBill).toHaveBeenLastCalledWith('p1', 'l-ads')
+    expect(!!linked('Monthly ads, Dealers')).toBe(true)
+  })
+
+  it('behind the dots, for another line — refused, the one it had is back — or, pressed once more, for none', async () => {
+    draw(page(RACHEL), MANAGER, { bill: bill('l-ads') })
+    const open = async () => { await press(button('More')); await press(screen.getByRole('menuitem', { name: 'Link to a bill' })) }
+    billActions.linkMktBill.mockResolvedValueOnce({ ok: false, reason: 'That line is not on this company’s bill any more.' })
+    await open()
+    await pickLine(/Fair package/)
+    expect(billActions.linkMktBill).toHaveBeenLastCalledWith('p1', 'l-fair')
+    expect([said(), !!linked('Monthly ads, Dealers'), linked('Fair package')]).toEqual(['That line is not on this company’s bill any more.', true, null])
+    await open()
+    await pickLine(/Monthly ads/)
+    expect(billActions.linkMktBill).toHaveBeenLastCalledWith('p1', null)
+    expect(button('Link to a bill')).toBeInTheDocument()
+  })
+
+  it('read again, what the database says stands — but for what is on its way', async () => {
+    const at = clock()
+    const drawn = (b: TaskBill) => <DropHost><TaskPage initial={page_} can={MANAGER} at={at} mates={MATES} files={[]} lists={{}} ads={null} contents={[]} bill={b} /></DropHost>
+    const page_ = page(RACHEL)
+    const { rerender } = render(drawn(bill(null)))
+    rerender(drawn(bill('l-fair')))
+    expect(!!linked('Fair package')).toBe(true)
+    let done: (r: { ok: true }) => void = () => undefined
+    billActions.linkMktBill.mockReturnValueOnce(new Promise(r => { done = r }))
+    await press(button('More'))
+    await press(screen.getByRole('menuitem', { name: 'Link to a bill' }))
+    await pickLine(/Monthly ads/)
+    rerender(drawn(bill('l-fair')))
+    expect(!!linked('Monthly ads, Dealers')).toBe(true)
+    await act(async () => done({ ok: true }))
+    rerender(drawn(bill('l-ads')))
+    expect(!!linked('Monthly ads, Dealers')).toBe(true)
+  })
+
+  it('not a word of it for whoever does not manage, where nothing is sold to the company, or on another page', () => {
+    for (const more of [{ bill: null }, { bill: bill(null, []) }, { bill: bill('l-ads'), inside: { scroller: { current: null }, onPage: () => undefined, again: () => undefined } }]) {
+      draw(page(RACHEL), MANAGER, more)
+      expect([linked('Monthly ads, Dealers'), screen.queryByRole('button', { name: 'Link to a bill' })]).toEqual([null, null])
+      cleanup()
+    }
   })
 })
 

@@ -185,7 +185,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
     if (!wasBuilding.current) return
     wasBuilding.current = false
     if (win.current) win.current.scrollTop = formTop.current
-    const to = form.name.trim() ? tilesBox.current?.querySelector<HTMLElement>('[aria-checked="true"]') : nameIn.current
+    const to = task?.name.trim() ? tilesBox.current?.querySelector<HTMLElement>('[aria-checked="true"]') : nameIn.current
     to?.focus({ preventScroll: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [building])
@@ -242,7 +242,11 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
     if (!sheet) return
     if (!waits) return submit()
     const to = (q: string) => win.current?.querySelector<HTMLElement>(q)?.focus()
-    if (!form.name.trim()) return nameIn.current?.focus()
+    const nameless = tasks.find(t => !t.name.trim())
+    if (nameless) {
+      if (pack) put(now => ({ ...now, flow: nameless.key }))
+      return nameIn.current?.focus()
+    }
     if (!form.sub) return picks.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
     // Another task of a pack's: its tile first.
     const short = tasks.find(t => waitsFor(form, [t]))
@@ -256,7 +260,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   const typed = q.trim().toLowerCase()
   const tiles: TileOf[] = !sheet ? [] : pack ? tasks.map(t => {
     const job = pack.jobs.find(j => j.key === t.key)
-    return { v: t.key, name: job?.name ?? 'To do', icon: t.pick?.icon ?? 'none', note: `Due ${dueWords(t.due)}`, doc: null }
+    return { v: t.key, name: job?.tile ?? 'To do', icon: t.pick?.icon ?? 'none', note: `Due ${dueWords(t.due)}`, doc: null }
   }) : [
     { v: '', name: NEW_FLOW, icon: 'plus', note: flowSize(usedDoc(form.own)), doc: null },
     ...sheet.flows.filter(w => !typed || w.name.toLowerCase().includes(typed)).map(w => ({ v: w.id, name: w.name, icon: w.icon, note: flowSize(w.doc), doc: w.doc })),
@@ -285,7 +289,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   const inside = builds ? (
     <FlowEditor
       doc={task.doc} onDoc={onDoc} people={people} today={sheet?.today ?? ''} first={building < 0 ? null : building}
-      task={{ co: sheet?.subs.find(c => c.id === form.sub) ?? null, name: form.name, brief: form.brief, due: task.due, days: daysOf(task) }}
+      task={{ co: sheet?.subs.find(c => c.id === form.sub) ?? null, name: task.name, brief: form.brief, due: task.due, days: daysOf(task) }}
       head={
         <>
           <h2 className={fl.winName}><Icon name={task.pick?.icon ?? 'flow'} /><span>{task.pick?.name ?? NEW_FLOW}</span></h2>
@@ -296,13 +300,15 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   ) : (
       <form autoComplete="off" onSubmit={(e: FormEvent) => { e.preventDefault(); goOn() }} inert={sending} aria-busy={!sheet && !failed}>
         <div className={s.head}>
-          <input ref={nameIn} type="text" className={s.title} placeholder="Task name" aria-label="Task name" maxLength={140} value={form.name} onChange={e => put(now => ({ ...now, name: e.target.value }))}
+          <input ref={nameIn} type="text" className={s.title} placeholder="Task name" aria-label="Task name" maxLength={140} value={task?.name ?? form.name}
+            onChange={e => { const name = e.target.value; put(now => (pack && task ? { ...now, names: { ...now.names, [task.key]: name } } : { ...now, name })) }}
             onKeyDown={e => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !composing(e)) { e.preventDefault(); goOn() } }} />
           {more.length ? <button type="button" className={f.round} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'More', end: true, items: more })}><Icon name="more" /></button> : null}
           <button type="button" className={f.round} title="Close" aria-label="Close" onClick={close}><Icon name="x" /></button>
         </div>
-        {form.from || words || madeFor.length ? (
+        {pack || form.from || words || madeFor.length ? (
           <div className={s.links} role="group" aria-label="Linked">
+            {pack ? <span className={s.link} title="Product"><Icon name="pack" /><span>{pack.name}</span></span> : null}
             {madeFor.map(a => (
               <span key={a.v} className={`${s.link}${a.v === 'campaign' ? ` ${s.linkCamp}` : ''}`} title={a.title}>
                 <Icon name={a.icon} /><span>{a.name}</span>

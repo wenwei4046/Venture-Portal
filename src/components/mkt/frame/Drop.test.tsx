@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import Bar, { FrameProvider, WORK_LIST } from './Bar'
 import DayPick from './DayPick'
 import { DropHost, useDrop, type DropItem, type DropList } from './Drop'
@@ -92,6 +92,22 @@ describe('the one list', () => {
     expect(screen.getByRole('listbox')).toBeInTheDocument()
     fireEvent.pointerDown(screen.getByText('elsewhere'))
     expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  // 2026-12-27 — Billing: a company's tasks are read as their list opens.
+  it('what is still to be read takes its place once it is; closed meanwhile, nothing opens', async () => {
+    let bring: (l: DropList) => void = () => undefined
+    const list: DropList = { label: 'Link a task', items: [{ name: 'Reading…', off: true }], read: () => new Promise<DropList>(done => { bring = done }) }
+    const read = { label: 'Link a task', items: [{ v: 'r', name: 'Reels' }], pick }
+    const opener = draw(list)
+    expect(screen.getByText('Reading…')).toBeInTheDocument()
+    await act(async () => bring(read))
+    expect([screen.queryByText('Reading…'), screen.getByRole('option', { name: 'Reels' }) === null]).toEqual([null, false])
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(opener)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await act(async () => bring(read))
+    expect(screen.queryByText('Reels')).toBeNull()
   })
 
   it('goes when what opened it is scrolled away, not for a pixel or two', () => {

@@ -20,7 +20,7 @@ export interface SoldAt extends BillAt {
   narrow: (to: { m?: string; co?: string; of?: string }) => void
 }
 
-export function useSoldAt(book: Pick<Book, 'now' | 'from' | 'to' | 'cos'>): SoldAt {
+export function useSoldAt(book: Pick<Book, 'now' | 'from' | 'to' | 'cos' | 'lines'>): SoldAt {
   const params = useSearchParams()
   const at = useMemo(() => {
     const q = new URLSearchParams(params?.toString() ?? '')

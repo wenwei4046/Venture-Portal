@@ -12,6 +12,7 @@ import { isSeries, longDay, shortDay, type StageAt } from '@/lib/marketing/board
 import { calledName } from '@/lib/marketing/shell'
 import { moveMktStage, undoMktMove } from '@/lib/marketing/calendar-actions'
 import { campHref, kindOf, type CampRow } from '@/lib/marketing/campaigns'
+import type { TaskBill } from '@/lib/marketing/bill-ties'
 import type { TaskContent } from '@/lib/marketing/contents'
 import type { TaskFile } from '@/lib/marketing/library'
 import type { MinutesPick } from '@/lib/marketing/minutes-list'
@@ -29,6 +30,7 @@ import { loginNote, mateNote, taskHref, type MktMate } from '@/lib/marketing/wor
 import { fileRoute } from '@/lib/storage/browser'
 import AdsReport from '../ads/AdsReport'
 import ProjectSheet from '../audit/ProjectSheet'
+import { useBillLink } from '../billing/useBillLink'
 import { campList } from '../campaign/lists'
 import { openNewCampaign } from '../campaign/open-new'
 import { NO_CAMPS, useLinks } from '../campaign/useLinks'
@@ -106,6 +108,8 @@ interface TaskPageProps {
   camps?: readonly CampRow[]
   /** Every meeting's minutes: the ones it is linked to, and those it may be. */
   mins?: readonly MinutesPick[]
+  /** The line of the billing it is for, and those it may be: a manager's. */
+  bill?: TaskBill | null
   inside?: TaskInside
 }
 
@@ -114,7 +118,7 @@ export default function TaskPage(props: TaskPageProps) {
   return <Talk page={props.part ?? props.initial.project.trackId}><Page {...props} /></Talk>
 }
 
-function Page({ initial, part = null, can, at, mates, files, lists: firstLists, ads = null, contents = [], minutes: opens = false, camps = NO_CAMPS, mins = NO_MINUTES, inside }: TaskPageProps) {
+function Page({ initial, part = null, can, at, mates, files, lists: firstLists, ads = null, contents = [], minutes: opens = false, camps = NO_CAMPS, mins = NO_MINUTES, bill = null, inside }: TaskPageProps) {
   const router = useRouter()
   const { came } = useFrame()
   const { choose } = useDrop()
@@ -315,6 +319,9 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
     minutes: notes, task: p.id, link: (m, on) => linkMin(m, { id: p.id, name: p.title }, on), make: can.create ? () => openNewMinutes({ task: { id: p.id, name: p.title } }) : null,
   })
 
+  // ── The line of the billing it is for ──
+  const billed = useBillLink(doc.part || inside ? null : bill, { id: p.id, co: page.sub?.code ?? '' }, say)
+
   // ── What can be done with the task: behind the dots, and with a right click ──
   const pics = picLinks(page, typeof window === 'undefined' ? '' : window.location.origin)
   const picList: DropList = {
@@ -359,6 +366,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
     ...(can.create && opensFrom(p) ? [{ name: 'New Task from this', icon: 'plus' as const, href: newFromHref(p.trackId) }] : []),
     ...(mayMin ? [{ name: 'Link minutes', icon: 'link' as const, do: (to: (l: DropList) => void) => to({ ...minutesList(), end: true }) }] : []),
     ...(mayLink ? [{ name: 'Link campaign', icon: 'ads' as const, do: (to: (l: DropList) => void) => to({ ...linkList(), end: true }) }] : []),
+    ...(billed.any ? [{ name: 'Link to a bill', icon: 'bill' as const, do: (to: (l: DropList) => void) => to({ ...billed.list(), end: true }) }] : []),
     ...(can.manage && planned ? [{ name: 'Assignment plan', icon: 'user' as const, href: `${taskHref(p.trackId)}?plan=1` }] : []),
     ...(owns && open ? [{ name: 'Notify when done', icon: 'bell' as const, note: p.notifyDone.length ? String(p.notifyDone.length) : undefined, do: (to: (l: DropList) => void) => to(told(p.notifyDone)) }] : []),
     ...(pics.length ? [{ name: 'PIC link', icon: 'link' as const, do: (to: (l: DropList) => void) => to({ ...picList, end: true }) }] : []),
@@ -506,7 +514,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
         {doc.opens ? <p className={t.brief}>Opens {longDay(doc.opens)}{doc.due ? ` · Due ${longDay(doc.due)}` : ''}</p> : null}
         {series && rule?.period ? <p className={t.brief}>{rule.rule} · {rule.period}</p> : null}
         {doc.brief ? <p className={t.brief} data-part="brief" data-name="Brief">{doc.brief}<Marks part="brief" className={t.inWords} /></p> : null}
-        {caps.length || dealCaps.length || minCaps.length || (mayLink && !inside) || mayMin ? (
+        {caps.length || dealCaps.length || minCaps.length || (mayLink && !inside) || mayMin || billed.any ? (
           <div className={t.links} role="group" aria-label="Linked">
             {dealCaps.map(capOf)}
             {mayLink && !inside && !deals.length ? (
@@ -515,6 +523,9 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
             {minCaps.map(capOf)}
             {mayMin ? (
               <button type="button" className={`${t.link} ${t.linkAdd}${minCaps.length ? ` ${t.linkMore}` : ''}`} title="Link minutes" aria-label="Link minutes" aria-haspopup="menu" onClick={e => choose(e, minutesList())}><Icon name="plus" />{minCaps.length ? null : 'Minutes'}</button>
+            ) : null}
+            {billed.line ? capOf({ key: 'bill', icon: 'bill', name: billed.line.name, title: `Billing, ${billed.line.when}`, href: billed.line.href }) : billed.any ? (
+              <button type="button" className={`${t.link} ${t.linkAdd}`} title="Link to a bill" aria-label="Link to a bill" aria-haspopup="menu" onClick={e => choose(e, billed.list())}><Icon name="plus" />Bill</button>
             ) : null}
             {caps.map(capOf)}
           </div>

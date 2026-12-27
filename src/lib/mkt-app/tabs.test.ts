@@ -69,6 +69,8 @@ describe('what lies under a page the app was opened on', () => {
     expect(says('/marketing/library?folder=x')).toEqual(['/marketing', '/marketing/library ='])
     // Builder › Product › Sold, on one product: the products lie under it.
     expect(says('/marketing/products?tab=sold&m=2026-11&co=CAR&of=p1')).toEqual(['/marketing', '/marketing/products ='])
+    // A line of a company's bill, open on the month one came for.
+    expect(says('/marketing/billing?m=2026-11&co=CAR&line=l1')).toEqual(['/marketing', '/marketing/billing?m=2026-11 ='])
     // The price list and the quotations stand at `tab` too: pages of their own, one Back from Tasks.
     expect([says('/marketing/products?tab=catalog'), says('/marketing/products?tab=quotes&q=1')]).toEqual([['/marketing'], ['/marketing']])
   })

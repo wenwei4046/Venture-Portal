@@ -302,7 +302,7 @@ const FEED_EMOJI: Record<string, string> = {
   closed: '🏁', nudged: '👋', paused: '⏸', resumed: '▶', ended: '⏹', 'link sent': '🔗', resent: '🔗', 'pic approved': '🔗',
   'pic changes': '🔗', signed: '✍️', 'minutes completed': '📝', 'edited after approval': '✏️', 'started before approval': '⚡',
   attached: '📚', detached: '📚', replaced: '🔁',
-  'work started': '▶', 'run made': '🔁', 'run day': '📅', 'runs paused': '⏸', 'runs resumed': '▶', 'amount set': '💰', 'billing confirmed': '💰', 'billing withdrawn': '💰', stopped: '⏹',
+  'work started': '▶', 'run made': '🔁', 'run day': '📅', 'runs paused': '⏸', 'runs resumed': '▶', 'amount set': '💰', 'billing confirmed': '💰', 'billing withdrawn': '💰', 'bill linked': '💰', 'bill unlinked': '💰', stopped: '⏹',
   'campaign period': '📢', 'campaign linked': '📢', 'campaign unlinked': '📢', 'minutes linked': '📝', 'minutes unlinked': '📝', 'minutes done': '📝', 'minutes approved': '📝', posted: '📣', unposted: '📣', 'opened project': '🔀',
 }
 

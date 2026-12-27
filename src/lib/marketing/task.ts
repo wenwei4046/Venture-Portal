@@ -550,6 +550,12 @@ export function campLinkText(actor: string, on: boolean, data: Record<string, un
   return `${actor || 'Somebody'} ${on ? `linked the ${deal}` : `took the ${deal} off`}`
 }
 
+/** "Mei linked it to the bill "Monthly ads, Dealers"" (2026-12-27) — the line it is for by its name, never a figure. */
+export function billLinkText(actor: string, on: boolean, data: Record<string, unknown> | null | undefined): string {
+  const line = `the bill${typeof data?.title === 'string' && data.title ? ` "${data.title}"` : ''}`
+  return `${actor || 'Somebody'} ${on ? `linked it to ${line}` : `took it off ${line}`}`
+}
+
 const MINUTES_LINES: Record<string, (minutes: string) => string> = {
   'minutes linked': m => `linked ${m}`, 'minutes unlinked': m => `took ${m} off`, 'minutes done': m => `finished ${m}`, 'minutes approved': m => `approved ${m}`,
 }
@@ -676,6 +682,8 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     // A content made for the task (2026-12-24): linked, each step it takes, taken off.
     case 'campaign linked': return campLinkText(e.actor, true, e.data)
     case 'campaign unlinked': return campLinkText(e.actor, false, e.data)
+    case 'bill linked': return billLinkText(e.actor, true, e.data)
+    case 'bill unlinked': return billLinkText(e.actor, false, e.data)
     case 'content linked': return `${e.actor} linked ${contentName(e)}`
     case 'content unlinked': return `${e.actor} took ${contentName(e)} off the task`
     case 'content moved': return `${e.actor} moved ${contentName(e)}: ${e.fromTo ?? '—'}`
