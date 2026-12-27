@@ -420,6 +420,67 @@ describe('an answer that never came', () => {
     await pass(7000)
     expect(((rows as Row).vals as Row).Objective).toBe('Sell 150')
   })
+
+  /** Mei's word arrived, its answer did not. */
+  const arrivedUnheard = async () => {
+    acts.writeMktMinutes.mockImplementationOnce(async (...a: Parameters<typeof write>) => { await write(...a); throw new Error('Failed to fetch') })
+    type(field('Objective'), `mine ${field('Objective').value}`)
+  }
+  const objective = () => String(((rows as Row).vals as Row).Objective)
+  const once = (word: string) => objective().split(word).length - 1
+
+  it('left before it was known that it had arrived, written on by somebody else, and opened again as it was read then: it stands there once', async () => {
+    const { unmount } = draw()
+    const before = minutesFromDoc(rows) as MinDoc
+    await arrivedUnheard()
+    unmount()
+    await pass(0)
+    lay({ vals: { Objective: `siti ${objective()}` } })
+    render(drawn(before, ALL))
+    type(field('Objective'), `more ${field('Objective').value}`)
+    await pass(7000)
+    expect([once('mine'), once('siti'), once('more'), field('Objective').value]).toEqual([1, 1, 1, objective()])
+  })
+
+  it('the page drawn again meanwhile, with what somebody else wrote: it stands there once', async () => {
+    const { rerender } = draw()
+    await arrivedUnheard()
+    await pass(900)
+    lay({ vals: { Objective: `siti ${objective()}` } })
+    type(field('Objective'), `more ${field('Objective').value}`)
+    rerender(drawn(minutesFromDoc(rows) as MinDoc, ALL))
+    await pass(7000)
+    expect([once('mine'), once('siti'), once('more'), field('Objective').value]).toEqual([1, 1, 1, objective()])
+  })
+
+  it('left like that, opened again and signed at once, written on by somebody else: it stands there once', async () => {
+    const { unmount } = draw(KICK, { signed: { by: { name: 'Siti', staff: id('Siti'), at: '2026-12-24T17:10:00+08:00' } }, status: 'completed' })
+    await more('Edit')
+    const before = minutesFromDoc(rows) as MinDoc
+    await arrivedUnheard()
+    await pass(900)
+    type(field('Objective'), `more ${field('Objective').value}`)
+    db.rpc.mockRejectedValueOnce(new Error('Failed to fetch'))
+    unmount()
+    await pass(0)
+    lay({ vals: { Objective: `siti ${objective()}` } })
+    render(drawn(before, ALL))
+    await press(screen.getAllByRole('button', { name: 'Sign' })[0])
+    await pass(7000)
+    // Not as she had read them: she is told to look again.
+    expect([signedOf((rows as Row).signed).also.length, once('mine'), once('siti'), once('more')]).toEqual([0, 1, 1, 1])
+  })
+
+  it('left, kept all the same, and opened again: what others write still comes in', async () => {
+    const { unmount } = draw()
+    await arrivedUnheard()
+    unmount()
+    await pass(0)
+    drawAgain()
+    lay({ vals: { Budget: 'RM 9,000' } })
+    await pass(20_000)
+    expect([once('mine'), field('Budget').value]).toEqual([1, 'RM 9,000'])
+  })
 })
 
 // A word, or a photo, that came in after Done once waited until somebody said that it goes in: it would have undone the signatures. They

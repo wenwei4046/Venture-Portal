@@ -40,6 +40,13 @@ const open = (read: MinDoc): State => {
 }
 /** What of what stands on the screen the database has not. */
 const unsaved = ({ doc, now }: State) => patchOf(doc.parts, fieldsOf(doc), asKept(doc, now))
+/** Left while nobody had answered, and opened again: whether it had arrived is still to be looked up, before anything else is sent. */
+function unanswered(state: State): { sent: MinFields } | null {
+  const { doc } = state
+  const left = unkept.get(doc.id)
+  if (!left?.sent || nothing(unsaved(state))) return null
+  return { sent: doc.rev && left.was ? rebase(doc.parts, left.sent, left.was, fieldsOf(doc)) : left.sent }
+}
 /** What of them is nobody's typing. */
 const aside = (d: MinDoc) => JSON.stringify([d.status, d.signed, d.edited, d.links, d.camps, d.code])
 /** The same minutes, word for word: at one count they may still differ — somebody else's words were not read yet, or somebody who left was
@@ -111,7 +118,8 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
   /** What was not taken, as it was then. */
   const refused = useRef<MinPatch[]>([])
   /** Sent, and nobody answered: the screen as it was then; `sent` null: they were only made, with nothing of it. */
-  const lost = useRef<{ sent: MinFields | null } | null>(null)
+  const [first] = useState(() => unanswered(state))
+  const lost = useRef<{ sent: MinFields | null } | null>(first)
   const told = useRef(false)
   const born = useRef(onMade)
   born.current = onMade
@@ -144,10 +152,20 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
     seen.current = initial
     const { doc } = live.current
     if (initial.id !== doc.id) return set(open(initial))
-    if (initial.rev < doc.rev || going.current) return
+    // While nobody has answered, whether its words are ours is not known: they are read again as that is looked up.
+    if (initial.rev < doc.rev || going.current || lost.current) return
     came(initial, fieldsOf(doc))
   }, [initial, set, came])
 
+  /** What stands on the screen was typed over this, now that they are read again: what nobody had answered for had arrived, or had not. */
+  const under = useCallback((there: MinDoc): MinFields => {
+    const was = fieldsOf(live.current.doc)
+    if (!lost.current) return was
+    const { sent } = lost.current
+    lost.current = null
+    told.current = false
+    return sent ? arrived(there.parts, was, sent, fieldsOf(there)) : fieldsOf(there)
+  }, [])
   /** Something on the screen is not kept yet. */
   const waiting = useCallback(() => !nothing(unsaved(live.current)), [])
   /** Left with something not kept: it waits here for the page to be opened next. */
@@ -185,13 +203,14 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
       const { sent } = lost.current
       const there = await read().catch(() => undefined)
       if (there === undefined) return unheard(sent, quiet)
-      lost.current = null
-      told.current = false
       if (there) {
-        const { doc: was } = live.current
         begins(there)
-        came(there, sent ? arrived(there.parts, fieldsOf(was), sent, fieldsOf(there)) : fieldsOf(there))
-      } else if (live.current.doc.rev) return false
+        came(there, under(there))
+      } else {
+        lost.current = null
+        told.current = false
+        if (live.current.doc.rev) return false
+      }
     }
     const { doc, now } = live.current
     const all = withoutRefused(unsaved(live.current), refused.current)
@@ -271,7 +290,7 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
     }
     came(fresh, fieldsOf(doc))
     return send(quiet, false, tries + 1, only)
-  }, [begins, came, catchUp, read, set, tell, unheard, waiting])
+  }, [begins, came, catchUp, read, set, tell, under, unheard, waiting])
 
   /** One after another: the next once those before it are through. */
   keep.current = (quiet, make = false) => {
@@ -363,13 +382,13 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
     const { id, rev } = live.current.doc
     const r = await ask(id, rev).catch(() => null)
     const fresh = await read().catch(() => null)
-    if (fresh) came(fresh, fieldsOf(live.current.doc))
+    if (fresh) came(fresh, under(fresh))
     // Done or signed, and not read again: that much is known.
     else if (r?.ok) set({ doc: { ...live.current.doc, rev: r.rev, status: 'completed', signed: r.signed ?? live.current.doc.signed } })
     const ok = r ? r.ok : !!fresh && stands(fresh)
     if (!ok) tell(!r || r.ok ? UNSAVED : r.behind ? `Somebody else wrote in them meanwhile. Look again, then ${again}.` : r.reason)
     return ok
-  }), [beside, came, read, set, tell])
+  }), [beside, came, read, set, tell, under])
 
   const { doc, now } = state
   return useMemo<MinEdit>(() => ({
