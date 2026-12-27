@@ -79,9 +79,10 @@ const write = async (key: string, rev: number | null, patch: MinPatch & { tasks?
   if (partsOf(patch).some(k => (touched[k] ?? 0) > (rev ?? 1)) || ((rows as Row).status !== 'draft' && !patch.open)) return BEHIND
   return lay(patch)
 }
-/** Siti pressed Done, somewhere else. */
+/** Siti pressed Done, somewhere else: each time is another. */
 const siti = (more: Row = {}) => {
-  rows = { ...(rows as Row), rev: ((rows as Row).rev as number) + 1, status: 'sent', signed: { by: { name: 'Siti', staff: id('Siti'), at: '2026-12-24T17:06:00+08:00' } }, ...more }
+  const rev = ((rows as Row).rev as number) + 1
+  rows = { ...(rows as Row), rev, status: 'sent', signed: { by: { name: 'Siti', staff: id('Siti'), at: `2026-12-24T17:${10 + rev}:00+08:00` } }, ...more }
 }
 /** The words sent, save by save. */
 const sent = () => acts.writeMktMinutes.mock.calls.map(c => c[2])
@@ -399,6 +400,37 @@ describe('finished while something was still on its way', () => {
     await pass(0)
     expect(sent().at(-1)).toEqual({ vals: { Objective: 'Sell 150' }, open: true })
     expect([(rows as Row).status, ((rows as Row).vals as Row).Objective, waits(), !!screen.getByRole('button', { name: 'Done' })]).toEqual(['draft', 'Sell 150', null, true])
+  })
+
+  // Edit was for the signatures it was pressed on: whoever signed after it was asked once more, unasked.
+  it('put in, its answer lost, and signed by Siti once more: her signature stands, the next word waits', async () => {
+    draw()
+    siti()
+    type(field('Objective'), 'Sell 150')
+    await pass(900)
+    acts.writeMktMinutes.mockImplementationOnce(async (...a: Parameters<typeof write>) => { await write(...a); throw new Error('Failed to fetch') })
+    db.rpc.mockResolvedValueOnce({ data: null, error: { message: 'Failed to fetch' } })
+    await press(screen.getByRole('button', { name: 'Add it' }))
+    await pass(0)
+    expect([(rows as Row).status, ((rows as Row).vals as Row).Objective]).toEqual(['draft', 'Sell 150'])
+    siti()
+    type(field('Objective'), 'Sell 150 by Sunday')
+    await pass(20_000)
+    expect([signed(), (rows as Row).status, ((rows as Row).vals as Row).Objective, !!waits(), field('Objective').value]).toEqual(['Siti', 'sent', 'Sell 150', true, 'Sell 150 by Sunday'])
+    await press(screen.getByRole('button', { name: 'Add it' }))
+    await pass(0)
+    expect([(rows as Row).status, ((rows as Row).vals as Row).Objective]).toEqual(['draft', 'Sell 150 by Sunday'])
+  })
+
+  it('Edit pressed, and approved by the PIC before a word was typed: the approval stands, and that is said', async () => {
+    draw(KICK, {}, ALL, true)
+    field('Objective').focus()
+    rows = { ...(rows as Row), status: 'completed', signed: { ...((rows as Row).signed as Row), pic: { name: 'KELVIN TAN', at: '2026-12-24T18:00:00+08:00' } } }
+    await pass(15_000)
+    expect(said()).toBe('Kelvin Tan approved these minutes')
+    type(field('Objective'), 'Sell 150')
+    await pass(900)
+    expect([(rows as Row).status, Object.keys((rows as Row).signed as Row), waits()?.textContent]).toEqual(['completed', ['by', 'pic'], 'Kelvin Tan approved these minutes. What was added since is not in them.Leave it outAdd it'])
   })
 
   it('left out: they are read as they were finished — with a way back for as long as it is said', async () => {

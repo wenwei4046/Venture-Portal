@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { finishMktMinutes, writeMktMinutes, type MinKept } from '@/lib/marketing/minutes-actions'
-import { arrived, calledMinutes, fieldsOf, firstPatch, minutesFromDoc, nothing, partsOf, patchOf, rebase, withoutRefused, type MinDoc, type MinFields, type MinPatch } from '@/lib/marketing/minutes-doc'
+import { arrived, calledMinutes, fieldsOf, firstPatch, minutesFromDoc, nothing, partsOf, patchOf, rebase, signedAs, withoutRefused, type MinDoc, type MinFields, type MinPatch } from '@/lib/marketing/minutes-doc'
 import { createClient } from '@/lib/supabase/client'
 import { useTell, type Tell } from '../campaign/useTell'
 
@@ -13,8 +13,8 @@ import { useTell, type Tell } from '../campaign/useTell'
 // and sent once more —, and every few seconds what somebody else wrote comes in, under what is being typed here. A save whose answer
 // never came is looked up before anything else is sent: what had arrived is not written twice, what had not goes again. One thing
 // the database does not take is said and waits on the screen; it holds nothing else back. Finished minutes take a change only once Edit
-// was pressed here: a word, or a photo, that comes in after somebody pressed Done undoes no signature — it stands on the screen, held,
-// until somebody says that it goes in or is left out.
+// was pressed here, on the signatures that stood there then: a word, or a photo, that comes in after somebody pressed Done — once more,
+// or the PIC approved — undoes no signature. It stands on the screen, held, until somebody says that it goes in or is left out.
 
 export const UNSAVED = 'It could not be saved. Please try again.'
 const GONE = 'These minutes are not there any more.'
@@ -33,16 +33,16 @@ const unkept = new Map<string, { was: MinFields | null; now: MinFields; sent: Mi
 interface State {
   doc: MinDoc
   now: MinFields
-  /** Edit was pressed on finished ones: what is changed goes in, and they are signed again. */
-  opened: boolean
+  /** The signatures Edit was pressed on (`signedAs`): what is changed goes in, and they are signed again. '': it was not. */
+  opened: string
 }
-const open = (read: MinDoc, opened: boolean): State => {
+const open = (read: MinDoc, edit: boolean): State => {
   const mine = newest.get(read.id)
   const doc = mine && mine.rev > read.rev ? mine : read
   const left = unkept.get(doc.id)
   const was = left && (left.was && left.sent ? arrived(doc.parts, left.was, left.sent, fieldsOf(doc)) : left.was ?? fieldsOf(doc))
   // Never made: nobody else can have written in them, and the template's lines stand in what was typed.
-  return { doc, now: !left || !was ? fieldsOf(doc) : doc.rev ? rebase(doc.parts, left.now, was, fieldsOf(doc)) : left.now, opened: opened && doc.status !== 'draft' }
+  return { doc, now: !left || !was ? fieldsOf(doc) : doc.rev ? rebase(doc.parts, left.now, was, fieldsOf(doc)) : left.now, opened: edit ? signedAs(doc) : '' }
 }
 /** What of what stands on the screen the database has not. */
 const unsaved = ({ doc, now }: State) => patchOf(doc.parts, fieldsOf(doc), now)
@@ -109,10 +109,10 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
   const [gone, setGone] = useState(false)
   const live = useRef(state)
   const caret = useRef<{ el: HTMLInputElement | HTMLTextAreaElement; at: number; was: string } | null>(null)
-  /** Being written again, they take every change: Edit was for the time they were finished. */
+  /** Being written again, they take every change; signed again since, Edit was not pressed on that. */
   const set = useCallback((next: Partial<State>) => {
     const all = { ...live.current, ...next }
-    live.current = { ...all, opened: all.opened && all.doc.status !== 'draft' }
+    live.current = { ...all, opened: all.opened === signedAs(all.doc) ? all.opened : '' }
     setState(live.current)
   }, [])
   const timer = useRef(0)
@@ -394,7 +394,7 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
   return useMemo<MinEdit>(() => ({
     doc, now, made: doc.rev > 0, gone, held, put, ready, tell, look, beside,
     settle: () => { if (waiting() || quietly.current || timer.current) void flush() },
-    reopen: () => set({ opened: true }),
+    reopen: () => set({ opened: signedAs(live.current.doc) }),
     drop: () => {
       const { doc: was, now: mine } = live.current
       refused.current = []
@@ -412,7 +412,7 @@ export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) =>
         // Nobody answered: what stands there now says whether they were signed.
         const ok = r ? r.ok : !!fresh && fresh.status !== 'draft'
         // Signed, and not read again: that much is known.
-        if (ok) set({ opened: false, ...(r?.ok && !fresh ? { doc: { ...live.current.doc, rev: r.rev, status: r.status === 'sent' ? 'sent' : 'completed' } } : {}) })
+        if (ok) set({ opened: '', ...(r?.ok && !fresh ? { doc: { ...live.current.doc, rev: r.rev, status: r.status === 'sent' ? 'sent' : 'completed' } } : {}) })
         else tell(!r ? UNSAVED : !r.ok && r.behind ? 'Somebody else wrote in them meanwhile. Look again, then Done.' : !r.ok ? r.reason : UNSAVED)
         return ok
       })

@@ -222,6 +222,10 @@ export function minutesFromDoc(v: unknown): MinDoc | { intake: true; project: st
   }
 }
 
+/** Whose signatures they stand under, and since when; '' while they are being written. Edit is pressed on these alone: signed again, by
+ * whomever, they are closed again. */
+export const signedAs = (d: Pick<MinDoc, 'status' | 'signed'>) => (d.status === 'draft' ? '' : JSON.stringify([d.signed.by, d.signed.pic]))
+
 export const fieldsOf = (d: MinFields): MinFields => ({ title: d.title, on: d.on, writer: d.writer, people: d.people, to: d.to, vals: d.vals })
 
 /** What Done still waits for, in the page's order: who was there ('people'), then the sections that have to be filled in. */
