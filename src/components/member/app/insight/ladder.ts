@@ -1,5 +1,5 @@
 import type { MemberBand } from "@/lib/member/types";
-import { penaltyCovers } from "@/lib/commission/penalty-edge";
+import { judgedMargin, penaltyCovers } from "@/lib/commission/penalty-edge";
 
 /**
  * A brand's margin ladder, read straight off `comm_margin_bands` — never a
@@ -8,8 +8,8 @@ import { penaltyCovers } from "@/lib/commission/penalty-edge";
  * brand's rows, ranges and bar come from its own bands.
  *
  * How a margin finds its row is the run's rule (`bandFor`): a penalty when the
- * margin is short of the next hundredth above its threshold (`penaltyCovers` —
- * 32.99% covers everything below 33%), the most severe one winning; otherwise
+ * margin, read to one decimal, is short of the next hundredth above its threshold
+ * (`penaltyCovers` — 32.94% is under 33%, 32.95% is 33.0%), the most severe one winning; otherwise
  * the highest incentive or reference reached. A margin under every reference
  * but above every penalty reads as the LOWEST reference — the prototype's
  * "Low margin 27 – 33%" — because nothing between them changes the pay.
@@ -170,7 +170,7 @@ export function rowFor(margin: number | null, ladder: Ladder): LadderRow | null 
     .filter(r => r.kind === "penalty" && penaltyCovers(margin, r.threshold, 100))
     .sort((a, b) => a.multiplier - b.multiplier || a.threshold - b.threshold)[0];
   if (penalty) return penalty;
-  const reached = ladder.rows.filter(r => r.kind !== "penalty" && margin + EPS >= r.threshold).sort((a, b) => b.threshold - a.threshold)[0];
+  const reached = ladder.rows.filter(r => r.kind !== "penalty" && (r.kind === "reference" ? judgedMargin(margin, 100) : margin) + EPS >= r.threshold).sort((a, b) => b.threshold - a.threshold)[0];
   if (reached) return reached;
   const references = ladder.rows.filter(r => r.kind === "reference");
   return references[references.length - 1] ?? ladder.rows.filter(r => r.kind !== "penalty").pop() ?? null;

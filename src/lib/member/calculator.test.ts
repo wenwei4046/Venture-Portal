@@ -76,7 +76,8 @@ describe("member quote money parsing", () => {
 
 describe("member quote Margin bands", () => {
   it.each([
-    [32.99, "Low range"],
+    [32.94, "Low range"],
+    [32.99, "Standard range"], // a reference is read to one decimal (2026-12-27)
     [33, "Standard range"],
     [33.01, "Standard range"],
     [35.99, "Standard range"],
@@ -99,13 +100,16 @@ describe("member quote Margin bands", () => {
 
   it.each([
     [28, 1],
-    [27.01, 1],
+    [27.05, 1],
+    [27.01, 0.5], // read to one decimal (2026-12-27): 27.0%
     [27, 0.5],
     [26.99, 0.5],
-    [25.01, 0.5],
+    [25.05, 0.5],
+    [25.01, 0.25],
     [25, 0.25],
     [24.99, 0.25],
-    [24.01, 0.25],
+    [24.05, 0.25],
+    [24.01, 0],
     [24, 0],
     [23.99, 0],
   ])(

@@ -391,14 +391,15 @@ export function noSalesCost(lines: SalesLine[], base: MarginBase, groupIndex: Ma
 }
 
 /**
- * Below-margin penalty for one bill. A penalty band covers every margin short
- * of the next hundredth above its threshold (`penaltyCovers`, 2026-12-21: a
- * band keyed 32.99% is "below 33%"), and the MOST SEVERE match wins — so with
+ * Below-margin penalty for one bill. The margin is read to one decimal of a
+ * percent (`penaltyCovers`, 2026-12-27) and a band keyed 32.99% is "below
+ * 33%", and the MOST SEVERE match wins — so with
  * Akemi's ladder (32.99% → x0.75, 29.99% → x0.5, 26.99% → x0.25, 24.99% → x0):
  *
- *   32.994% → only the 32.99% band covers it → x 0.75
+ *   32.94%  → 32.9%, only the 32.99% band    → x 0.75
+ *   32.994% → 33.0%, nothing covers it       → x 1 (no penalty)
  *   30%     → the 32.99% band                → x 0.75
- *   29.995% → the 32.99% and 29.99% bands    → x 0.50
+ *   29.94%  → 29.9%, the 32.99% and 29.99%   → x 0.50
  *   33%     → nothing covers it              → x 1 (no penalty)
  */
 export function penaltyBandFor(

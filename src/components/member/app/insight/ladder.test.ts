@@ -100,18 +100,18 @@ describe("Fair's Akemi and Ergotex ladder, read to the hundredth (2026-11-27)", 
   });
   const ladder = brandLadder(LADDER);
   it.each([
-    [36, "Incentive Tier 1"], [33, "Standard margin"], [32.995, "Below margin Tier 1"], [32.99, "Below margin Tier 1"], [30, "Below margin Tier 1"],
-    [29.995, "Below margin Tier 2"], [29.99, "Below margin Tier 2"], [27, "Below margin Tier 2"], [26.99, "Below margin Tier 3"], [25, "Below margin Tier 3"], [24.99, "Below margin Tier 4"], [10, "Below margin Tier 4"],
+    [36, "Incentive Tier 1"], [33, "Standard margin"], [32.95, "Standard margin"], [32.94, "Below margin Tier 1"], [30, "Below margin Tier 1"],
+    [29.95, "Below margin Tier 1"], [29.94, "Below margin Tier 2"], [27, "Below margin Tier 2"], [26.94, "Below margin Tier 3"], [25, "Below margin Tier 3"], [24.94, "Below margin Tier 4"], [10, "Below margin Tier 4"],
   ])("%s%% reads as %s", (m, label) => expect(rowFor(m, ladder)?.label).toBe(label));
   it("writes a threshold to the hundredth it was keyed at", () => {
     expect([36, 33.5, 32.99, 27.5, 24.99, 30.004].map(pctText)).toEqual(["36", "33.5", "32.99", "27.5", "24.99", "30"]);
   });
-  // 2026-12-21 — Sally's HC-SO-2612-185 is 32.99403%. Read "at or under 32.99%" it fell between Tier 1 and Standard
-  // and was paid × 1; the user: "改，没到就算 Tier 1" — a band keyed 32.99% covers everything below 33%.
-  it("puts a margin short of 33% in Tier 1, however little short (Sally's 185)", () => {
-    expect(rowFor(32.99402795164898, ladder)?.label).toBe("Below margin Tier 1");
-    expect(rowFor(32.9999, ladder)?.label).toBe("Below margin Tier 1");
-    expect(rowFor(33.0000001, ladder)?.label).toBe("Standard margin");
+  // 2026-12-27 — the user: "以后所有单都四舍五入到一位小数，019 和 185 都会升档": the row a bill reads is the figure
+  // written beside it. An incentive is still the margin as it is.
+  it("reads a bill's margin to one decimal before its row (Sally's 185, Lucas's 019)", () => {
+    expect(rowFor(32.99402795164898, ladder)?.label).toBe("Standard margin");
+    expect(rowFor(29.9879, ladder)?.label).toBe("Below margin Tier 1");
+    expect(rowFor(35.99, ladder)?.label).toBe("Standard margin");
   });
 });
 
@@ -142,8 +142,8 @@ describe("Fair's Dunlopillo and Zanotti ladder, read to the hundredth (2026-12-0
   });
   const ladder = brandLadder(LADDER);
   it.each([
-    [36, "Incentive Tier 2"], [33, "Incentive Tier 1"], [32.99, "Standard Margin"], [30, "Standard Margin"], [29.995, "Below margin Tier 1"],
-    [29.99, "Below margin Tier 1"], [27, "Below margin Tier 1"], [26.99, "Below margin Tier 2"], [25, "Below margin Tier 2"],
-    [24.99, "Below margin Tier 3"], [10, "Below margin Tier 3"],
+    [36, "Incentive Tier 2"], [33, "Incentive Tier 1"], [32.99, "Standard Margin"], [30, "Standard Margin"], [29.95, "Standard Margin"],
+    [29.94, "Below margin Tier 1"], [27, "Below margin Tier 1"], [26.94, "Below margin Tier 2"], [25, "Below margin Tier 2"],
+    [24.94, "Below margin Tier 3"], [10, "Below margin Tier 3"],
   ])("%s%% reads as %s", (m, label) => expect(rowFor(m, ladder)?.label).toBe(label));
 });
