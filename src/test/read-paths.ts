@@ -68,6 +68,12 @@ export const GUARDS: Readonly<Record<string, Gate>> = {
     { wants: ['service_role'], text: 'every read goes through adminClient(), once Marketing pool · View is held on its page — Marketing’s segment only' },
   'src/app/(portal)/marketing/pool/export/route.tsx#GET':
     { wants: ['service_role'], text: 'every read goes through adminClient(), once Marketing pool · Export is held on its page — Marketing’s segment only' },
+  // 2026-12-27 — Lead Gen OS's server reads the CRM's leads of IR and DC: no session, the feed's own key (lib/leadgen-feed/key.ts),
+  // and the two routes hand their adminClient() to these reads (docs/leadgen-feed/contract.md). Of a salesperson, the name alone.
+  'src/lib/leadgen-feed/leads-read.ts#readLeads':
+    { wants: ['service_role'], text: 'every read goes through the leads route’s adminClient(), once the feed’s key is held — Lead Gen OS’s server, no session' },
+  'src/lib/leadgen-feed/leads-read.ts#readPeople':
+    { wants: ['service_role'], text: 'every read goes through the people route’s adminClient(), once the feed’s key is held — Lead Gen OS’s server, no session' },
 }
 
 /**
@@ -279,6 +285,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'member_conts_orders', 'crm_sales_orders', 'conts_order_chat_set',
   // …the sync's too (mig 20261226070000): an order made from a quotation links itself, asked as the quotation's owner.
   'conts_orders_quotes',
+  // …and the rows crm_sales_orders is made of (mig 20261226060000), asked straight by Lead Gen OS's reader alone: EXECUTE for the
+  // service role and nobody else (lib/leadgen-feed/leads-read.ts, 2026-12-27).
+  'conts_sales_rows',
   // People › Invite user (mig 20261016170000): which logins have an invite link not used yet — auth.users, Logins & invites · View.
   'account_invite_states',
   // Comm Cal › Tally › By sales order (mig 20261224110000): asks what comm_salesperson_closes' policies ask; NULL to anybody else.

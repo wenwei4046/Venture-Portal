@@ -63,5 +63,6 @@ export function cleanPayload(raw: unknown): SavePayload | null {
     ...(isId(o.id) ? { id: o.id } : {}),
     ...(isStamp(o.seen) ? { seen: o.seen } : {}),
     ...(o.filesAll === true && Array.isArray(o.files) ? { filesAll: true } : {}),
+    ...(isId(o.edit) ? { edit: o.edit } : {}),
   }
 }
