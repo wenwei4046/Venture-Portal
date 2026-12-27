@@ -28,6 +28,16 @@ describe('what is drawn with an ::after, under a finger', () => {
     expect(loose.filter(r => !FORMER.test(r.of) && !NOT_PRESSED.some(x => x.test(r.at))).map(r => `${r.of} ${r.at}`)).toEqual([])
   })
 
+  // The review of 27 Dec 2026: the password's window, Sign out and the memos stand outside the look (`data-mv`): their × was 32 px.
+  it('the windows of the portal’s kits that open over the app are pressed as far as the rest', () => {
+    const css = readFileSync(join(process.cwd(), 'src/app/globals.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const rule = css.slice(css.indexOf('@media (pointer: coarse) {\n'.replace('\n', '')))
+    expect(rule).toMatch(/:where\(body:has\(\[data-mkt-app\]\) :is\(\[data-fin-dialog\], \.hrv-overlay\)\) :where\(button:not\(:disabled\), a\[href\]\)::after \{[^}]*inset: min\(0px, 50% - 22px\)/)
+    // …by the names those windows have.
+    expect(readFileSync(join(root, 'finv/Dialog.tsx'), 'utf8')).toContain('data-fin-dialog=""')
+    expect(readFileSync(join(root, 'hrv/overlay.tsx'), 'utf8')).toMatch(/className="[^"]*\bhrv-overlay\b/)
+  })
+
   it('a link that lies over its row is no box of its own', () => {
     const wide = all.filter(r => /> (a|button|:is\([^)]*\b(a|button)\b[^)]*\))::after$/.test(r.at) && names(r, 'inset'))
     const still = (r: Rule) => all.some(x => x.of === r.of && x.at === r.at.replace('::after', '') && /position: static/.test(x.says) && /isolation: auto/.test(x.says))

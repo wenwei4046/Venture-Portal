@@ -190,7 +190,7 @@ export default function MktShell({
   const root = useRef<HTMLDivElement>(null)
   const tab = phone ? appTabOf(pathname, search) : null
   const five = useMemo(() => appTabs(navUser.tabs), [navUser.tabs])
-  const { way, unread } = useAppFrame({ on: phone, tabs: five, tab, root, me: meOpen })
+  const { way, unread } = useAppFrame({ on: phone, tabs: five, tab, root, me: meOpen, written: user })
   const openMe = useCallback((dir: 'in' | 'out' | null = null) => { setPunch(dir); setMeOpen(true) }, [])
   const app = useMemo<Frame['app']>(() => {
     if (!phone) return undefined
