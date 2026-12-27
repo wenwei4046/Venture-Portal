@@ -56,7 +56,7 @@ await m.run(MIG)
 for (const f of ['mkt_lib_unfiled(text)', 'mkt_lib_uses(uuid[])']) check((await peek(`SELECT prosrc FROM pg_proc WHERE oid = 'public.${f}'::regprocedure`))[0].prosrc.split('mkt_product_stories').length, 2, `${f}: swapped once, however often it runs`)
 check(await peek1(`SELECT count(*)::int FROM public.permission_page_tabs WHERE page = '/marketing/product' AND tab_id = 'mkt.projects'`), 1, 'its page stands on the Projects tab')
 check((await peek(`SELECT t, mode FROM public.audit_registered WHERE t LIKE 'mkt_product\\_s%' OR t = 'mkt_product_names' ORDER BY t`)).map(x => `${x.t} ${x.mode}`), ['mkt_product_names all', 'mkt_product_series all', 'mkt_product_stories all'], 'its tables are in the history')
-check(await peek1(`SELECT omit FROM public.audit_registered WHERE t = 'mkt_product_stories'`), ['story', 'spec', 'photos', 'homes', 'gone', 'pos_seen'], 'but not every letter typed')
+check(await peek1(`SELECT omit FROM public.audit_registered WHERE t = 'mkt_product_stories'`), ['story', 'spec', 'photos', 'homes', 'gone', 'kept', 'pos_seen'], 'but not every letter typed')
 
 for (const t of ['mkt_product_series', 'mkt_product_stories', 'mkt_product_names']) {
   await as(U.josiah, MANAGER)
@@ -82,13 +82,13 @@ const [SIG, BEY, ATE] = all.series.map(s => s.id)
 check(all.series[1].text.startsWith('2990’s Beyond is a collection of designs that take one idea further; Be it a material'), true, 'in the owner’s own words')
 check(Object.keys(all.names).sort(), ['ACCESSORY', 'BEDFRAME', 'DINING', 'FABRIC_ACCESSORY', 'MATTRESS', 'SOFA'], 'the names its items are offered, by kind')
 check(all.names.SOFA.map(g => [g.name, g.items.length]), [['Introduction', 3], ['Movement', 5], ['Comfort', 3]], 'in their groups')
-check(row(all.rows, K.sofa), { key: K.sofa, name: '2392', kind: 'SOFA', on: true, typed: false, skus: 2, code: null, series: BEY, price: null, rev: 0, told: true, live: true, face: { url: `https://pos.example/media/${id(8001)}.jpg` } },
+check(row(all.rows, K.sofa), { key: K.sofa, name: '2392', kind: 'SOFA', on: true, typed: false, skus: 2, code: null, series: BEY, price: null, asks: { series: BEY, price: 3990 }, rev: 0, told: true, live: true, face: { url: `https://pos.example/media/${id(8001)}.jpg` } },
   'the one the POS tells a story of: published, in its series, with its picture')
 check([row(all.rows, K.aria).told, row(all.rows, K.aria).live, row(all.rows, K.aria).face, row(all.rows, K.aria).series], [false, false, null, null], 'nothing is known of the others yet')
 check(/cost|margin/i.test(JSON.stringify(await list('2990', true))), false, 'no cost and no margin, whoever reads')
 
 const car = await list('car')
-check([car.feed, car.series, car.rows.length, car.rows.filter(r => r.kind === 'SOFA').length, car.rows.every(r => r.typed && r.on && !r.told)], [false, [], 23, 9, true], 'Carres: the models its visit log names, no series yet')
+check([car.feed, car.series, car.rows.length, car.rows.filter(r => r.kind === 'SOFA').length, car.rows.every(r => r.typed && !r.told && !r.live), car.rows.filter(r => !r.on).map(r => r.name)], [false, [], 23, 9, true, ['AM 9038', 'DSL 8019']], 'Carres: the models its visit log names, no series yet; the two the handoff has off sale come in off')
 await as(U.siti, VIEW)
 await refuses(`SELECT public.mkt_product_list('HC', false)`, [], /Pick 2990 or Carres/, 'no other company has the page')
 await refuses(`SELECT public.mkt_product_list(NULL, false)`, [], /Pick 2990 or Carres/, 'nor none')
@@ -101,7 +101,7 @@ await refuses(`SELECT public.mkt_product_list(NULL, false)`, [], /permission den
 // ── One product, whole ──────────────────────────────────────────────────────────────────────────────────────────────
 const told = await read(K.sofa)
 check(told.options, { sizes: ['24', '30'], modules: 3, divan: null, total: null, thick: null, legs: ['DEFAULT', '6"'], fabrics: 5 }, 'what SKU Master knows: a series of fabrics counts its colours, one not on the list itself, one no longer sold does not')
-check([told.here, told.rev, told.live, told.liveAt.slice(0, 10), told.by, told.pos.same], [false, 0, true, '2026-12-22', null, false], 'the POS’s own story, as it stands there')
+check([told.telling, told.rev, told.live, told.pos.at.slice(0, 10), told.by, told.pos.same, told.kept], ['', 0, true, '2026-12-22', null, false, []], 'the POS’s own story, as it stands there')
 check(told.items.map(x => [x.id, x.name, x.two, x.m, x.p1]), [[POS('about'), 'About', false, id(8001), null], [POS('Recliner'), 'Recliner', true, id(8002), id(8001)]], 'its items, each on its photo; two positions where it has them')
 check(told.photos, [{ id: id(8001), pos: PIC(8001), url: `https://pos.example/media/${id(8001)}.jpg`, mime: 'image/jpeg' }, { id: id(8002), pos: `product-stories/${id(8002)}.mp4`, url: `https://pos.example/media/${id(8002)}.mp4`, mime: 'video/mp4' }],
   'its photos once each, at the POS’s own address')
@@ -125,8 +125,8 @@ await saveNo(K.fee, 0, { off: ['legs'] }, /not there any more/, 'not a fee')
 await saveNo(K.gone, 0, { off: ['legs'] }, /not there any more/, 'not one taken off the list')
 
 // Its spec is Marketing's alone: writing it leaves the POS's story as it comes in.
-const spec1 = await save(K.sofa, 0, { rows: [{ id: 'material', name: 'Material', v: ' Aniline leather ' }, { id: 'care', name: 'Care', v: '' }], off: ['legs'] })
-check([spec1.rev, spec1.here, spec1.live, spec1.items.length, spec1.rows[0].v, spec1.off, spec1.by, spec1.series], [1, false, true, 2, ' Aniline leather ', ['legs'], 'Mei', BEY], 'kept as typed; the story is still the POS’s')
+const spec1 = await save(K.sofa, 0, { rows: [{ id: 'material', name: 'Material', v: ' Aniline leather ' }, { id: 'care', name: 'Care', v: '' }], off: ['legs'], pos: SEEN })
+check([spec1.rev, spec1.telling, spec1.live, spec1.items.length, spec1.rows[0].v, spec1.off, spec1.by, spec1.series], [1, '', true, 2, ' Aniline leather ', ['legs'], 'Mei', BEY], 'kept as typed; the story is still the POS’s')
 await q(`RESET ROLE`)
 await q(`UPDATE public.pos_product_stories SET content = jsonb_set(content, '{items,0,t}', '"from Selat, told anew"'), story_updated_at = '2026-12-26T03:00:00Z'`)
 const anew = await read(K.sofa)
@@ -135,28 +135,30 @@ await saveNo(K.sofa, 1, { items: anew.items, pos: SEEN }, /sent a newer story/, 
 
 const mine = anew.items.map(x => (x.id === POS('About') ? { ...x, h: 'A single line ', t: 'from Selat, told here' } : x))
 const here = await save(K.sofa, 1, { items: [...mine, { id: 'n1', name: 'Seat', h: '', t: '', f: '', two: false, b1: '', b2: '', m: id(7777), p1: null }], pos: anew.pos.seen })
-check([here.rev, here.here, here.live, here.pos.same], [2, true, true, true], 'written here from now on, published as it was')
+const OURS = here.telling
+check([here.rev, /^[0-9a-f-]{36}$/.test(OURS), here.live, here.pos.same], [2, true, true, true], 'written here from now on, published as it was')
 check(here.items.map(x => [x.id, x.h, x.t, x.m]), [[POS('About'), 'A single line ', 'from Selat, told here', id(8001)], [POS('Recliner'), 'Lean back', 'It reclines', id(8002)], ['n1', '', '', null]], 'as typed; a photo that is not there is none')
 check([here.photos.length, here.homes.length, here.homes[0].ok], [2, 1, true], 'with the photos and the home it had')
 
 await q(`RESET ROLE`)
 await q(`UPDATE public.pos_product_stories SET content = jsonb_set(content, '{items,0,t}', '"from Selat, told a third time"'), series = 1`)
 const stands = await read(K.sofa)
-check([stands.items[0].t, stands.series, stands.pos.same, row((await list()).rows, K.sofa).series], ['from Selat, told here', BEY, false, BEY], 'the feed never writes over what stands here, and says that it has another')
+check([stands.items[0].t, stands.series, stands.pos.same, row((await list()).rows, K.sofa).series], ['from Selat, told here', SIG, false, SIG], 'the feed never writes over what stands here, and says that it has another; its series, which nobody picked here, goes with the POS')
 
 // Back to the POS's, and forth: nothing written is lost.
-const back = await save(K.sofa, 2, { here: false })
-check([back.here, back.items[0].t, back.rows[0].v, back.live, back.series], [false, 'from Selat, told a third time', ' Aniline leather ', true, SIG], 'back to the POS’s story, in the series the POS has it in')
-const forth = await save(K.sofa, 3, { here: true })
-check([forth.here, forth.items[0].t, forth.rev, forth.series], [true, 'from Selat, told here', 4, BEY], 'and forth again')
-await saveNo(K.aria, 0, { here: false }, /The POS has no story/, 'only where it has one')
+const back = await save(K.sofa, 2, { telling: '' })
+check([back.telling, back.items[0].t, back.rows[0].v, back.live, back.series, back.kept.map(x => [x.id, x.by])], ['', 'from Selat, told a third time', ' Aniline leather ', true, SIG, [[OURS, 'Mei']]], 'back to the POS’s story; ours is set aside, with who wrote it')
+await saveNo(K.sofa, 3, { telling: id(4041) }, /That story is not there any more/, 'one that is there')
+const forth = await save(K.sofa, 3, { telling: OURS })
+check([forth.telling, forth.items[0].t, forth.rev, forth.live, forth.kept], [OURS, 'from Selat, told here', 4, true, []], 'and forth again')
 check(await peek1(`SELECT content #>> '{items,0,t}' FROM public.pos_product_stories`), 'from Selat, told a third time', 'the POS’s own table is as its feed left it')
 
 // ── Two at once ─────────────────────────────────────────────────────────────────────────────────────────────────────
 const a1 = await save(K.aria, 0, { items: [{ id: 'n1', name: 'About', t: 'A bed' }] })
-check([a1.rev, a1.items[0], a1.here, a1.live], [1, { id: 'n1', name: 'About', h: '', t: 'A bed', f: '', two: false, b1: '', b2: '', m: null, p1: null }, true, false], 'one nobody wrote of: a draft')
+check([a1.rev, a1.items[0], !!a1.telling, a1.live], [1, { id: 'n1', name: 'About', h: '', t: 'A bed', f: '', two: false, b1: '', b2: '', m: null, p1: null }, true, false], 'one nobody wrote of: a draft')
 await as(U.ali, STAFF)
 check(await codeOf(`SELECT public.mkt_product_save('2990', $1, 0, $2::jsonb)`, [K.aria, JSON.stringify({ rows: [] })]), 'PT409', 'the second first word is told')
+await saveNo(K.aria, 1, { telling: '' }, /The POS has no story/, 'back to the POS’s only where it has one')
 const a2 = await save(K.aria, 1, { rows: [{ id: 'frame', name: 'Frame', v: 'Solid wood' }] }, { user: U.ali })
 check([a2.rev, a2.items.length, a2.by], [2, 1, 'Ali'], 'on the version as it stands: only its part changes')
 
@@ -182,7 +184,7 @@ check((await save(K.aria, 3, { secs: null })).secs, null, 'and by itself again')
 await saveNo(K.akka, 0, { pub: true }, /Nothing is written of it yet/, 'nothing written, nothing published')
 await saveNo(K.akka, 0, { pub: true, items: [{ id: 'n1', name: 'About', t: '  ' }] }, /Nothing is written of it yet/, 'spaces are nothing')
 const pub = await save(K.aria, 4, { pub: true })
-check([pub.live, !!pub.liveAt, row((await list()).rows, K.aria).live, row((await list()).rows, K.aria).told], [true, true, true, true], 'published')
+check([pub.live, await peek1(`SELECT published AND published_at IS NOT NULL AND published_by = $1 FROM public.mkt_product_stories WHERE model_key = $2`, [U.mei, K.aria]), row((await list()).rows, K.aria).live, row((await list()).rows, K.aria).told], [true, true, true, true], 'published')
 check((await save(K.aria, 5, { pub: false })).live, false, 'and a draft again')
 check((await save(K.akka, 0, { rows: [{ id: 'feel', name: 'Feel', v: 'Firm' }], pub: true })).live, true, 'a spec alone is enough')
 check([(await save(K.akka, 1, { rows: [{ id: 'feel', name: 'Feel', v: '' }] })).live, row((await list()).rows, K.akka).told], [true, false], 'all of it taken out again: published, but nothing is told')
@@ -190,7 +192,7 @@ check([(await save(K.akka, 1, { rows: [{ id: 'feel', name: 'Feel', v: '' }] })).
 // ── Series, many at once ────────────────────────────────────────────────────────────────────────────────────────────
 const moved = await put([{ key: K.aria, series: SIG }, { key: K.makoto, series: SIG }, { key: K.sofa, series: ATE }])
 check(moved.map(r => [r.name, r.series]), [['2392', ATE], ['ARIA', SIG], ['Makoto', SIG]], 'each in its series, whatever is written of it')
-check([row(moved, K.makoto).rev, row(moved, K.makoto).told, (await read(K.makoto)).here], [1, false, false], 'one nobody wrote of stays unwritten')
+check([row(moved, K.makoto).rev, row(moved, K.makoto).told, (await read(K.makoto)).telling], [1, false, ''], 'one nobody wrote of stays unwritten')
 check((await put([{ key: K.makoto, series: SIG }]))[0].rev, 1, 'put there twice, it moved once')
 check((await put([{ key: K.makoto, series: null }, { key: K.aria, series: null }])).map(r => r.series), [null, null], 'and in none')
 await as(U.siti, VIEW)
@@ -204,10 +206,11 @@ for (const [moves, pattern, what] of [[[], /Pick the products/, 'something to mo
 await q(`RESET ROLE`)
 await q(`INSERT INTO public.pos_product_stories (story_id, model_erp_id, series, price, content, media_base) VALUES ('st-2', $1, 3, 6990, $2::jsonb, 'https://pos.example/media')`, [K.makoto, JSON.stringify({ hero: { key: PIC(8001), kind: 'image' }, items: [{ name: 'About', t: 'Relax' }], homes: [] })])
 const mak = await read(K.makoto)
-check([mak.series, mak.items[0].t, mak.hero, mak.live, mak.here], [ATE, 'Relax', id(8001), true, false], 'in no series here as there was none there: the POS’s once it has one')
+check([mak.series, mak.items[0].t, mak.hero, mak.live, mak.telling], [ATE, 'Relax', id(8001), true, ''], 'in no series here as there was none there: the POS’s once it has one')
 const none = (await put([{ key: K.makoto, series: null }]))[0]
 check([none.series, (await read(K.makoto)).series, (await read(K.makoto)).items[0].t], [null, null, 'Relax'], 'in none, picked here: the story the POS’s all the same')
-check([(await put([{ key: K.makoto, series: ATE }]))[0].price, (await read(K.sofa)).price], [6990, null], 'a design’s own price comes with the POS’s story, where its series starts from one')
+const asked = (await put([{ key: K.makoto, series: ATE }]))[0]
+check([asked.price, asked.asks], [null, { series: ATE, price: 6990 }], 'what the POS asks for it comes with its story')
 // Nobody here said where it belongs: it moves with the POS, whatever else is written of it here.
 await q(`RESET ROLE`)
 await q(`INSERT INTO public.pos_product_stories (story_id, model_erp_id, series, price, content, media_base) VALUES ('st-3', $1, 1, 2990, $2::jsonb, 'https://pos.example/media')`,
@@ -226,10 +229,10 @@ await put([{ key: K.off, series: ATE }])
 vic = await read(K.off)
 check([vic.series, vic.price], [ATE, null], 'picked here: another series than the POS’s')
 vic = await save(K.off, vic.rev, { items: [{ ...vic.items[0], h: 'First words' }], pos: vic.pos.seen })
-check([vic.series, vic.price, vic.live, vic.here], [ATE, null, true, true], 'its first word here is taken: the POS’s RM 2,990 is no price of an Atelier')
+check([vic.series, vic.price, vic.asks.series, vic.live, !!vic.telling], [ATE, null, SIG, true, true], 'its first word here is taken: the POS’s RM 2,990 is no price of an Atelier')
 await q(`RESET ROLE`)
 await q(`UPDATE public.pos_product_stories SET series = 2 WHERE story_id = 'st-3'`)
-check((await save(K.off, vic.rev, { here: false })).series, ATE, 'the POS’s story again, in the series picked here')
+check((await save(K.off, vic.rev, { telling: '' })).series, ATE, 'the POS’s story again, in the series picked here')
 
 // ── A price of its own ──────────────────────────────────────────────────────────────────────────────────────────────
 let sofa = await read(K.sofa)
@@ -260,9 +263,9 @@ await refuses(`INSERT INTO public.file_objects (bucket_id, name, metadata) VALUE
 const P1 = await send(1, 'front.jpg', U.mei), S1 = await send(1, 'small.jpg', U.mei), P2 = await send(2, 'side.jpg', U.mei), V3 = await send(3, 'recline.mp4', U.mei, 'video/mp4'), D4 = await send(4, 'price.pdf', U.mei, 'application/pdf'), A5 = await send(5, 'ali.jpg', U.ali)
 let aria = await read(K.aria)
 const keep = aria.photos
-await saveNo(K.aria, aria.rev, { photos: [{ id: F(5), path: A5 }] }, /has not arrived/, 'one’s own photo, not somebody else’s')
-await saveNo(K.aria, aria.rev, { photos: [{ id: F(9), path: `product/${F(9)}/x.jpg` }] }, /has not arrived/, 'one that arrived')
-await saveNo(K.aria, aria.rev, { photos: [{ id: F(2), path: P1 }] }, /has not arrived/, 'under its own id')
+await saveNo(K.aria, aria.rev, { photos: [{ id: F(5), path: A5 }] }, /is not there\. Upload it again/, 'one’s own photo, not somebody else’s')
+await saveNo(K.aria, aria.rev, { photos: [{ id: F(9), path: `product/${F(9)}/x.jpg` }] }, /is not there\. Upload it again/, 'one that arrived')
+await saveNo(K.aria, aria.rev, { photos: [{ id: F(2), path: P1 }] }, /is not there\. Upload it again/, 'under its own id')
 await saveNo(K.aria, aria.rev, { photos: [{ id: 'x', path: P1 }] }, /an id of its own/, 'with one')
 await saveNo(K.aria, aria.rev, { photos: [{ id: F(4), path: D4 }] }, /A photo or a video/, 'no paper')
 await saveNo(K.aria, aria.rev, { photos: Array.from({ length: 81 }, () => ({ id: F(1), path: P1 })) }, /At most 80 photos/, 'at most 80')
@@ -274,7 +277,7 @@ check([aria.hero, aria.items[0].m, aria.items[0].p1], [F(1), F(2), F(3)], 'the m
 check(row((await list()).rows, K.aria).face, { path: P1, preview: S1 }, 'its face is the main one, small')
 await as(U.mei, STAFF)
 check([await peek1(`SELECT public.mkt_lib_unfiled($1)`, [P1]), await peek1(`SELECT public.mkt_lib_unfiled($1)`, [S1]), await peek1(`SELECT public.mkt_lib_unfiled($1)`, [D4])], [false, false, true], 'filed: its sender cannot take it back')
-await saveNo(K.akka, 2, { photos: [{ id: F(1), path: P1 }] }, /has not arrived/, 'nor is it another product’s')
+await saveNo(K.akka, 2, { photos: [{ id: F(1), path: P1 }] }, /is not there\. Upload it again/, 'nor is it another product’s')
 
 // One taken off waits an hour, and is named nowhere.
 let less = await save(K.aria, aria.rev, { photos: [aria.photos[0]] })
@@ -285,7 +288,7 @@ await q(`RESET ROLE`)
 await q(`UPDATE public.mkt_product_stories SET gone = (SELECT jsonb_agg(e || jsonb_build_object('off', now() - interval '61 minutes')) FROM jsonb_array_elements(gone) e) WHERE model_key = $1`, [K.aria])
 less = await save(K.aria, less.rev, { off: ['legs'] })
 check([await has(V3), await has(P1), await has(P2), await peek1(`SELECT gone FROM public.mkt_product_stories WHERE model_key = $1`, [K.aria])], [0, 1, 1, []], 'an hour later its row goes, the others stay')
-await saveNo(K.aria, less.rev, { photos: [{ id: F(3), path: V3 }] }, /has not arrived/, 'and it cannot be put back')
+await saveNo(K.aria, less.rev, { photos: [{ id: F(3), path: V3 }] }, /is not there\. Upload it again/, 'and it cannot be put back')
 
 const H6 = await send(6, 'home.jpg', U.mei), H7 = await send(7, 'home.mp4', U.mei, 'video/mp4')
 await saveNo(K.aria, less.rev, { homes: [{ id: F(7), path: H7, area: '' }] }, /A photo of the home/, 'a home is a photo')
@@ -337,7 +340,8 @@ await saveNo(id(3005), 0, { name: '沙-发', kind: 'SOFA' }, /沙-发 is on the 
 await as(U.mei, STAFF)
 for (const k of [3003, 3004]) await one(`SELECT public.mkt_product_drop('CAR', $1, false)`, [id(k)])
 let noah = await save(NEW, 0, { name: ' Noah  LSD013 ', kind: 'BEDFRAME' }, C)
-check([noah.name, noah.kind, noah.on, noah.typed, noah.skus, noah.rev, noah.here, noah.pos], ['Noah LSD013', 'BEDFRAME', true, true, 0, 1, true, null], 'a model added by its name')
+check([noah.name, noah.kind, noah.on, noah.typed, noah.skus, noah.rev, !!noah.telling, noah.pos, noah.live], ['Noah LSD013', 'BEDFRAME', true, true, 0, 1, true, null, false], 'a model added by its name')
+await saveNo(NEW, 1, { telling: '' }, /The POS has no story/, 'it has no other story than the one written here', C)
 noah = await save(NEW, 1, { on: false, name: 'Noah', items: [{ id: 'n1', name: 'About', t: 'A bed' }], pub: true }, C)
 check([noah.on, noah.name, noah.live], [false, 'Noah', true], 'turned off, renamed, told of')
 await saveNo(NEW, 0, { name: 'Another', kind: 'SOFA' }, /changed this product meanwhile/, 'pressed twice, it is made once', C)
@@ -379,6 +383,174 @@ await as(U.mei, STAFF)
 await refuses(`SELECT public.mkt_product_series_drop($1, false)`, [SIG], /it stays/, 'the POS’s three stay')
 await refuses(`SELECT public.mkt_product_series_drop($1, true)`, [id(2002)], /not there any more/, 'nothing to put back')
 
+// ── What the review found (2026-12-27): each of them, held ──────────────────────────────────────────────────────────
+await q(`RESET ROLE`)
+const R = { uborr: id(9010), hilton: id(9011), dune: id(9012), lana: id(9013), nova: id(9014), orla: id(9015) }
+await q(`INSERT INTO public.erp_product_models (erp_id, model_code, name, category) VALUES ${Object.entries(R).map(([k, v]) => `('${v}', '${k}', '${k.toUpperCase()}', 'SOFA')`).join(', ')}`)
+/** The POS publishes a story of it, or tells it anew; it takes one back. */
+const tellPos = async (sid, key, items, more = {}) => {
+  await q(`RESET ROLE`)
+  await q(`INSERT INTO public.pos_product_stories (story_id, model_erp_id, series, price, content, media_base, story_updated_at) VALUES ($1, $2, $3, $4, $5::jsonb, 'https://pos.example/media', clock_timestamp())
+           ON CONFLICT (story_id) DO UPDATE SET content = EXCLUDED.content, series = EXCLUDED.series, price = EXCLUDED.price, story_updated_at = clock_timestamp()`,
+    [sid, key, more.series ?? null, more.price ?? null, JSON.stringify({ hero: null, items, homes: more.homes ?? [] })])
+}
+const takePos = async sid => { await q(`RESET ROLE`); await q(`DELETE FROM public.pos_product_stories WHERE story_id = $1`, [sid]) }
+const ABOUT = t => [{ id: 'n1', name: 'About', h: '', t, f: '', two: false, b1: '', b2: '', m: null, p1: null }]
+const FEEL = v => [{ id: 'feel', name: 'Feel', v }]
+const words = d => d.items.map(x => x.t)
+
+// 2 · What was written here is never lost to the POS's story — written while the POS had none, too.
+let u = await save(R.uborr, 0, { items: ABOUT('Ours, before the POS had any') })
+const FIRST = u.telling
+await tellPos('st-u', R.uborr, [{ name: 'About', t: 'The POS’s' }], { series: 2, price: 3990 })
+u = await read(R.uborr)
+check([words(u), u.live, u.pos.same], [['Ours, before the POS had any'], false, false], 'ours stands, a draft as it was')
+u = await save(R.uborr, u.rev, { telling: '' })
+check([words(u), u.kept.map(x => x.id)], [['The POS’s'], [FIRST]], 'the POS’s in its place, ours set aside')
+u = await save(R.uborr, u.rev, { telling: FIRST })
+check([words(u), u.telling, u.kept], [['Ours, before the POS had any'], FIRST, []], 'and there again, though it never came from the POS')
+u = await save(R.uborr, u.rev, { telling: '' })
+u = await save(R.uborr, u.rev, { items: u.items.map(x => ({ ...x, t: 'The POS’s, with a letter' })), pos: u.pos.seen })
+const SECOND = u.telling
+check([words(u), SECOND !== FIRST, u.kept.map(x => x.id)], [['The POS’s, with a letter'], true, [FIRST]], 'a letter typed on the POS’s story writes over nothing of ours')
+u = await save(R.uborr, u.rev, { telling: FIRST })
+check([words(u), u.kept.map(x => x.id)], [['Ours, before the POS had any'], [SECOND]], 'one written here for another: they change places')
+u = await save(R.uborr, u.rev, { telling: '' })
+check(u.kept.map(x => x.id), [FIRST, SECOND], 'the newest first')
+u = await save(R.uborr, u.rev, { items: u.items, pos: u.pos.seen })
+u = await save(R.uborr, u.rev, { telling: '' })
+check(u.kept.length, 2, 'one that says what the POS says, word for word, is not kept')
+// Its photos wait with it: filed, and the Library's known to be used, by nothing that is still going on.
+const PU = await send(20, 'ours.jpg', U.mei)
+u = await save(R.uborr, u.rev, { telling: FIRST })
+u = await save(R.uborr, u.rev, { photos: [{ id: F(20), path: PU }, { id: F(21), lib: file }] })
+const usesOf = async f => { await asSystem(); return peek(`SELECT track, title, open FROM public.mkt_lib_uses(ARRAY[$1]::uuid[])`, [f]) }
+check(await usesOf(file), [{ track: 'Product 2990', title: 'UBORR', open: true }], 'the Library’s photo is used')
+u = await save(R.uborr, u.rev, { telling: '' })
+await asSystem()
+check([await peek1(`SELECT public.mkt_lib_unfiled($1)`, [PU]), await usesOf(file)], [false, [{ track: 'Product 2990', title: 'UBORR', open: false }]], 'set aside, its photo stays filed; the Library’s is named still, as no more in use')
+for (let n = 0; n < 10; n++) {
+  u = await save(R.uborr, u.rev, { items: u.items.map(x => ({ ...x, t: `Try ${n}` })), pos: u.pos.seen })
+  u = await save(R.uborr, u.rev, { telling: '' })
+}
+await asSystem()
+check([u.kept.length, u.kept.some(x => x.id === FIRST), await has(PU), await peek1(`SELECT jsonb_path_query_array(gone, '$[*].path') FROM public.mkt_product_stories WHERE model_key = $1`, [R.uborr])], [10, false, 1, [PU]], 'ten are kept: the eleventh goes, its photo an hour later')
+
+// 4 · What is written here has its own switch: the feed never publishes it, and it never shuts the POS's story out.
+let h = await save(R.hilton, 0, { rows: FEEL('Soft') })
+check(h.live, false, 'a spec nobody published: a draft')
+await tellPos('st-h', R.hilton, [{ name: 'About', t: 'Told in the POS' }], { series: 1, price: 2990 })
+h = await read(R.hilton)
+check([words(h), h.live, row((await list()).rows, R.hilton).live, h.rows[0].v], [['Told in the POS'], false, false, 'Soft'], 'the POS publishes its story: it shows, and the spec is a draft still')
+h = await save(R.hilton, h.rev, { pub: true, pos: h.pos.seen })
+check([h.live, h.telling], [true, ''], 'published by whoever presses it; the story is still the POS’s')
+await tellPos('st-h', R.hilton, [{ name: 'About', t: 'Told anew' }], { series: 1, price: 2990 })
+check(words(await read(R.hilton)), ['Told anew'], 'and follows it')
+let l = await save(R.lana, 0, { rows: FEEL('Firm'), pub: true })
+check([l.live, l.telling], [true, ''], 'a spec alone, published')
+await tellPos('st-l', R.lana, [{ name: 'About', t: 'Later' }])
+l = await read(R.lana)
+check([words(l), l.live, l.telling], [['Later'], true, ''], 'the story the POS tells later shows')
+// Taken back to a draft and published again, nothing is copied: it follows the POS all the while.
+l = await save(R.lana, l.rev, { rows: FEEL(''), pos: l.pos.seen })
+l = await save(R.lana, l.rev, { pub: false, pos: l.pos.seen })
+check([l.live, l.telling, words(l)], [false, '', ['Later']], 'the POS’s story as a draft')
+await tellPos('st-l', R.lana, [{ name: 'About', t: 'Later still' }])
+l = await read(R.lana)
+check([words(l), l.live], [['Later still'], false], 'told anew it stays one')
+l = await save(R.lana, l.rev, { rows: FEEL('Firm'), pos: l.pos.seen })
+check(l.live, false, 'what is typed on a draft is a draft')
+l = await save(R.lana, l.rev, { pub: true })
+l = await save(R.lana, l.rev, { items: l.items.map(x => ({ ...x, h: 'Ours' })), pos: l.pos.seen })
+check([l.live, !!l.telling], [true, true], 'what is typed on a published one is told')
+// Typed before the POS had any, and taken out again: nobody wrote of it.
+let n1 = await save(R.nova, 0, { items: ABOUT('x'), rows: FEEL('y') })
+n1 = await save(R.nova, n1.rev, { items: [], rows: FEEL('') })
+check([n1.telling, n1.live], ['', false], 'all of it taken out again')
+await tellPos('st-n', R.nova, [{ name: 'About', t: 'The first word' }], { series: 3, price: 5490 })
+n1 = await read(R.nova)
+check([words(n1), n1.live], [['The first word'], true], 'the POS’s shows, published as the POS has it')
+// The writer had not seen that the POS tells it: what he typed is a draft.
+let o = await read(R.orla)
+await tellPos('st-o', R.orla, [{ name: 'About', t: 'Meanwhile' }])
+o = await save(R.orla, 0, { rows: FEEL('Typed on a page that said No info') })
+check([o.live, words(o)], [false, ['Meanwhile']], 'published by the POS after the page was read: typed as a draft, it is one')
+
+// 7 · A price follows the POS until somebody types one here.
+const price = async no => Number((await list()).series.find(x => x.no === no).price)
+await tellPos('st-u', R.uborr, [{ name: 'About', t: 'The POS’s' }], { series: 2, price: 4290 })
+const beyond = (await list()).series.find(x => x.no === 2)
+check([await price(2), beyond.own, (await read(R.uborr)).asks], [4290, false, { series: BEY, price: 4290 }], 'the series costs what the POS asks with the story of it told last')
+check([await price(3), (await list()).series.find(x => x.no === 3).from], [4990, true], 'what a series starts from is no story’s price')
+n1 = await save(R.nova, n1.rev, { items: n1.items.map(x => ({ ...x, h: 'A first letter' })), pos: n1.pos.seen })
+check([n1.price, n1.asks], [null, { series: ATE, price: 5490 }], 'a design’s first letter freezes no price')
+await tellPos('st-n', R.nova, [{ name: 'About', t: 'The first word' }], { series: 3, price: 5990 })
+check((await read(R.nova)).asks.price, 5990, 'the POS’s new one stands')
+n1 = await save(R.nova, n1.rev, { price: '6200' })
+await tellPos('st-n', R.nova, [{ name: 'About', t: 'The first word' }], { series: 3, price: 6100 })
+n1 = await read(R.nova)
+check([Number(n1.price), n1.asks.price], [6200, 6100], 'typed here, it stays what was typed')
+check((await save(R.nova, n1.rev, { price: '' })).price, null, 'taken out, it follows again')
+let bey = (await list()).series.find(x => x.no === 2)
+bey = await ser(BEY, bey.rev, { price: '4500' }, '2990')
+check([Number(bey.price), bey.own, await price(2)], [4500, true, 4500], 'a series’ price, typed here')
+await serNo(BEY, bey.rev, { price: '0' }, /A price in RM/, 'a price', '2990')
+await serNo(BEY, bey.rev, { price: 'free' }, /A price in RM/, 'in ringgit', '2990')
+bey = await ser(BEY, bey.rev, { price: '' }, '2990')
+check([Number(bey.price), bey.own], [4290, false], 'taken out: the POS’s again')
+await takePos('st-u')
+await q(`UPDATE public.pos_product_stories SET price = NULL WHERE series = 2`)
+check(await price(2), 3990, 'while the POS tells no story of it: as it was when its series were read')
+const ours = await ser(id(2010), 0, { name: 'Weekend', price: '1990.50' }, '2990')
+check([Number(ours.price), ours.own, ours.from], [1990.5, true, false], 'one made here has the price it is given')
+
+// 8 · A home of the POS's is agreed only while its feed has it.
+const HOME = n => ({ area: 'Kajang', lay: 'Terrace', say: 'Lovely', photo: { key: PIC(n), kind: 'image' } })
+await tellPos('st-o', R.orla, [{ name: 'About', t: 'Meanwhile' }], { homes: [HOME(8101), HOME(8102)] })
+o = await read(R.orla)
+o = await save(R.orla, o.rev, { items: o.items.map(x => ({ ...x, h: 'Ours' })), pos: o.pos.seen })
+check(o.homes.map(x => [x.ok, x.lost ?? null]), [[true, null], [true, null]], 'copied with the first word, each with its yes')
+await tellPos('st-o', R.orla, [{ name: 'About', t: 'Meanwhile' }], { homes: [HOME(8101)] })
+o = await read(R.orla)
+check(o.homes.map(x => [x.id, x.ok, x.lost ?? null]), [[id(8101), true, null], [id(8102), false, true]], 'the yes taken back in the POS is taken back here')
+o = await save(R.orla, o.rev, { homes: o.homes.map(x => ({ ...x, ok: true, say: x.lost ? 'Said again' : x.say })) })
+check(o.homes.map(x => [x.ok, x.say]), [[true, 'Lovely'], [false, 'Said again']], 'no tick here brings it back')
+await tellPos('st-o', R.orla, [{ name: 'About', t: 'Meanwhile' }], { homes: [HOME(8101), HOME(8102)] })
+check((await read(R.orla)).homes.map(x => x.ok), [true, true], 'the POS’s does')
+await takePos('st-o')
+check((await read(R.orla)).homes.map(x => x.ok), [false, false], 'no story in the POS, no home of its')
+
+// 9 · Published, never under what its series starts from — and nothing else waits for that.
+let d9 = await save(R.dune, 0, { items: ABOUT('A dune'), series: ATE, price: '3990' })
+d9 = await save(R.dune, d9.rev, { series: BEY })
+d9 = await save(R.dune, d9.rev, { pub: true })
+check([d9.live, d9.series, Number(d9.price)], [true, BEY, 3990], 'published in a series of one price, whatever its own')
+await as(U.mei, STAFF)
+await refuses(`SELECT public.mkt_product_put('2990', $1::jsonb)`, [JSON.stringify([{ key: R.hilton, series: ATE }, { key: R.dune, series: ATE }])], /DUNE is at RM 3,990: Atelier starts from RM 4,990/, 'dragged back onto Atelier: refused, and which one is said')
+check([(await read(R.dune)).series, (await read(R.hilton)).series], [BEY, SIG], 'none of them moved')
+await saveNo(R.dune, d9.rev, { series: ATE }, /Atelier starts from RM 4,990/, 'nor from its page')
+d9 = await save(R.dune, d9.rev, { price: '5000' })
+check((await put([{ key: R.dune, series: ATE }]))[0].series, ATE, 'at a price of Atelier it goes in')
+const ate = (await list()).series.find(x => x.no === 3)
+await serNo(ATE, ate.rev, { price: '5500' }, /DUNE is published at less/, 'the series starts no higher than its designs are told at', '2990')
+await q(`RESET ROLE`)
+await q(`UPDATE public.mkt_product_stories SET price = 100 WHERE model_key = $1`, [R.dune])
+d9 = await read(R.dune)
+check((await save(R.dune, d9.rev, { items: ABOUT('Every word is kept') })).items[0].t, 'Every word is kept', 'under it by whatever way, its words are still taken')
+
+// 10 · A product typed here is gone for good thirty days after it was deleted, its photos and its customers' homes with it.
+const OLD = id(3010), PO = await send(30, 'sofa.jpg', U.mei), HO = await send(31, 'their-home.jpg', U.mei)
+await save(OLD, 0, { name: 'Old one', kind: 'SOFA', photos: [{ id: F(30), path: PO }, { id: F(32), lib: file }], homes: [{ id: F(31), path: HO, area: 'Ipoh', ok: true }] }, C)
+await drop(OLD)
+const sweep = async () => { await as(null, [], 'service_role'); await q(`SELECT public.mkt_product_sweep()`) }
+const ago = async days => { await q(`RESET ROLE`); await q(`UPDATE public.mkt_product_stories SET deleted_at = now() - make_interval(days => $1) WHERE model_key = $2`, [days, OLD]) }
+await ago(29)
+await sweep()
+check([await has(PO), await has(HO), await peek1(`SELECT count(*)::int FROM public.mkt_product_stories WHERE model_key = $1`, [OLD])], [1, 1, 1], 'twenty-nine days: there')
+await ago(31)
+await sweep()
+check([await has(PO), await has(HO), await has(L8), await peek1(`SELECT count(*)::int FROM public.mkt_product_stories WHERE model_key = $1`, [OLD]), await peek1(`SELECT count(*)::int FROM public.mkt_lib_files WHERE id = $1`, [file])], [0, 0, 1, 0, 1], 'thirty: gone, homes and all; the Library’s photo stays in the Library')
+
 // ── The names an item is offered ────────────────────────────────────────────────────────────────────────────────────
 const name = (kind, n, on, brand = '2990', user = U.mei, actions = STAFF) => as(user, actions).then(() => one(`SELECT public.mkt_product_name($1, $2, $3, $4)`, [brand, kind, n, on]))
 check((await name('SOFA', ' Cup  holder ', true)).at(-1), { name: 'Comfort', items: ['Seat', 'Backrest', 'Armrest', 'Cup holder'] }, 'a name for every sofa, at the end')
@@ -392,10 +564,10 @@ await refuses(`SELECT public.mkt_product_name('2990', 'SOFA', 'x', true)`, [], /
 // ── What stays shut, and what was never touched ─────────────────────────────────────────────────────────────────────
 await as(U.josiah, MANAGER)
 for (const [f, args] of [['mkt_product_word', `'x'`], ['mkt_product_lib', `'[]'`], ['mkt_product_rows', `NULL, '2990', NULL, true`], ['mkt_product_pos', 'NULL'], ['mkt_product_sweep', ''], ['mkt_product_brand', `'2990'`], ['mkt_product_file', `'{}', '[]'`], ['mkt_product_shots', `'[]', '[]', '[]', false`],
-  ['mkt_product_items', `'[]', '{}'`], ['mkt_product_secs', `'[]', '{}'`], ['mkt_product_spec', `'[]'`]]) await refuses(`SELECT public.${f}(${args})`, [], /permission denied/, `${f} is nobody’s to call`)
+  ['mkt_product_items', `'[]', '{}'`], ['mkt_product_secs', `'[]', '{}'`], ['mkt_product_spec', `'[]'`], ['mkt_product_aside', `'[]'`], ['mkt_product_series_price', 'NULL'], ['mkt_product_series_row', 'NULL'], ['mkt_product_floor', 'NULL, 1']]) await refuses(`SELECT public.${f}(${args})`, [], /permission denied/, `${f} is nobody’s to call`)
 await q(`RESET ROLE`)
-await q(`DELETE FROM public.pos_product_stories WHERE story_id IN ('st-2', 'st-3')`)
-await q(`UPDATE public.pos_product_stories SET content = $1::jsonb, series = 2, story_updated_at = $2`, [POS_ROW[6], POS_ROW[8]])
+await q(`DELETE FROM public.pos_product_stories WHERE story_id <> 'st-1'`)
+await q(`UPDATE public.pos_product_stories SET content = $1::jsonb, series = 2, price = $2, story_updated_at = $3`, [POS_ROW[6], POS_ROW[5], POS_ROW[8]])
 check(await feed(), FEED, 'the POS’s table holds what its feed brought: nothing here ever wrote in it')
 check(await peek1(`SELECT count(*)::int FROM pg_proc p WHERE p.proname LIKE 'mkt\\_product\\_%' AND p.prosrc ~* '(insert into|update|delete from)\\s+(public\\.)?(pos_|erp_)'`), 0, 'no function of the page writes to the POS’s or the ERP’s tables')
 
