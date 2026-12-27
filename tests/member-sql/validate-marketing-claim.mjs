@@ -5,7 +5,7 @@
 // sent, approved, Finance's voucher, paid — on their own numbers. No live I/O.
 import { id, marketingDb, S, U } from './marketing-db.mjs'
 
-const m = await marketingDb()
+const m = await marketingDb({ finance: false })
 const { db, q, one, peek, peek1, asSystem, check, refuses } = m
 
 const [MKT, FIN_DEPT, HR_DEPT, DIR_DEPT, VENTURE] = [id(201), id(202), id(203), id(204), id(205)]

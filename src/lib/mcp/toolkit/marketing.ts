@@ -1263,29 +1263,33 @@ const MANAGER: readonly PortalTool[] = [
     name: 'marketing_billing',
     title: 'Billing',
     area: 'Marketing',
-    about: 'What Marketing bills its subsidiaries and clients for a month: each project\'s line and amount by client, confirmed by the manager or still to confirm, and the invoice Finance put it on. Marketing\'s invoices Finance typed by hand are beside it for whoever reads Finance\'s Invoices.',
-    also: 'marketing bill charge invoice what did we bill how much month subsidiary client fee confirmed',
+    about: 'What Marketing bills each company for a month: the products it bought — every month, or once, over some months — with their amounts, and how each stands: to submit, submitted to Finance, billed with its invoice number, or paid. A month to come says what is already sold for it. Marketing\'s invoices Finance typed by hand are beside it for whoever reads Finance\'s Invoices.',
+    also: 'marketing bill charge invoice what did we bill how much month subsidiary company client fee recurring one-time submitted paid',
     pages: ['/marketing/billing'],
     may: manages,
     input: { month: month(), subsidiary: SUBSIDIARY },
     async run(a, ctx) {
-      if (a.month > ctx.month) throw new ToolProblem(`${a.month} is still to come: Marketing bills a month once it is here.`)
-      const [{ readBilling }, { billingTotals, billMissing, clientLines, invoiceWords, lineWhen }] = await Promise.all([server(), import('@/lib/marketing/billing')])
-      const [page, sub] = await Promise.all([readBilling(`${a.month}-01`), askedSub(a.subsidiary)])
-      if (!page) throw new ToolProblem(`Marketing's billing of ${a.month} could not be read.`)
-      const shown = sub ? { ...page, lines: page.lines.filter(l => l.sub === sub.id) } : page
-      const t = billingTotals(shown)
+      const [{ readBillBook }, { monthName, onMonth, openBefore, totalOf }] = await Promise.all([server(), import('@/lib/marketing/bill-book')])
+      const [book, sub] = await Promise.all([readBillBook(), askedSub(a.subsidiary)])
+      if (a.month > book.to) throw new ToolProblem(`${a.month} is over a year away: Marketing sells a year ahead at most.`)
+      const list = onMonth(book.lines, a.month, sub?.id)
+      const STATES = { open: 'To submit', soon: 'Its month has not begun', sub: 'Submitted to Finance', sent: 'Billed', paid: 'Paid' }
+      const of = (is: keyof typeof STATES) => totalOf(list.filter(x => x.cell.is === is))
+      const shut = book.closed.includes(a.month)
       const finance = opensPage(ctx.user.tabs, '/statements') && can(ctx.user, 'billing')
       return {
-        month: a.month, ...said({ subsidiary: sub?.name }), to_confirm: r2(t.due), lines_to_confirm: t.dueLines, confirmed: r2(t.confirmed), lines_confirmed: t.confirmedLines,
-        clients: clientLines(shown).map(g => said({
-          client: g.sub.name, to_confirm: r2(g.due), confirmed: r2(g.confirmed), billing_details_missing: billMissing(g.sub) || null,
-          lines: g.lines.map(l => said({
-            track_id: l.track, project: l.title, product: l.product, billed: lineWhen(l), amount: l.bill ? l.bill.amount : l.amount, state: l.bill ? 'Confirmed' : l.amount === null ? 'No amount set' : 'To confirm',
-            words: l.bill?.words, confirmed_by: l.bill?.by, confirmed: minute(l.bill?.at), invoice: l.bill?.invoice ? invoiceWords(l.bill.invoice) : null,
+        month: a.month, ...said({ subsidiary: sub?.name }), total: totalOf(list), recurring: totalOf(list.filter(x => x.line.kind === 'recurring')), one_time: totalOf(list.filter(x => x.line.kind === 'one')),
+        ...said({ closed_by_finance: shut || undefined }),
+        to_submit: shut ? 0 : totalOf(list.filter(x => x.cell.is === 'open' || x.cell.is === 'soon')), submitted: of('sub'), billed: of('sent'), paid: of('paid'),
+        companies: book.cos.map(co => ({ co, mine: list.filter(x => x.line.co === co.id) })).filter(c => c.mine.length).map(({ co, mine }) => ({
+          company: co.name, total: totalOf(mine),
+          lines: mine.map(({ line, cell }) => said({
+            product: line.name, what_for: line.note, sold: line.kind === 'recurring' ? 'Every month' : line.over > 1 ? `Once, over ${line.over} months: part ${cell.part}` : 'Once',
+            since: monthName(line.first), until: line.last && monthName(line.last), amount: cell.amount, state: shut && cell.is === 'open' ? 'Never submitted, and Finance has closed the month' : cell.amount === null ? 'No price yet' : STATES[cell.is],
+            submitted: cell.bill?.on, submitted_by: cell.bill?.by, invoice: cell.bill?.no, billed_on: cell.bill?.billed, paid_on: cell.bill?.paid, project: line.project, tasks: line.tasks.map(t => t.code),
           })),
         })),
-        ...said({ other_months_to_confirm: page.open.map(o => ({ month: o.month.slice(0, 7), lines: o.due })) }),
+        ...said({ earlier_months_to_submit: openBefore(book.lines, book, a.month, sub?.id) }),
         ...(finance ? { invoices_typed_by_finance: await typedByFinance(ctx, a.month, sub) }
           : { note: 'Finance also types some of Marketing\'s invoices by hand; those are on Finance\'s Invoices, which this person\'s AI does not read.' }),
         ...onPortal(ctx, '/marketing/billing', { m: a.month }),
@@ -1294,31 +1298,32 @@ const MANAGER: readonly PortalTool[] = [
   }),
   listTool({
     name: 'marketing_products',
-    title: 'Product Builder',
+    title: 'Products',
     area: 'Marketing',
-    about: 'What Marketing sells and at what price: the packages (what each includes, price, cost, margin, version, how many projects run on it) and the Product List of single items (price, cost, margin, days).',
+    about: 'What Marketing sells and at what price (Builder › Product): each product with the workflows in it and how many of each, its price, once or every month, whether it is saved, how many projects run on it; and the older price list of single items (price, cost, margin, days).',
     also: 'product price price list package packages cost margin rate card services what do we sell',
     pages: ['/marketing/products'],
     may: manages,
     input: {
-      show: choice('Both, the packages, or the Product List\'s single items.', ['all', 'packages', 'items'], 'all'),
-      status: choice('Only the packages at this status.', ['any', 'active', 'draft', 'retired'], 'any'),
+      show: choice('Both, the products, or the price list\'s single items.', ['all', 'products', 'items'], 'all'),
+      status: choice('Only the products at this status (active: saved, on Billing\'s list).', ['any', 'active', 'draft', 'retired'], 'any'),
       search: text('Words in the name, code, description or what it includes.'),
     },
     async run(a, ctx) {
-      const [{ readProducts, readQuoteBook }, { accountLabel, margin }, { extrasOf, itemMargin }] = await Promise.all([server(), import('@/lib/marketing/products'), import('@/lib/marketing/catalog')])
-      const [book, quotes] = await Promise.all([a.show === 'items' ? null : readProducts(), a.show === 'packages' ? null : readQuoteBook()])
-      const packages = (book?.products ?? []).filter(p => (a.status === 'any' || p.status === a.status) && finds(a.search, p.name, p.code, p.description, ...p.groups.flatMap(g => g.items.map(i => i.name))))
+      const [{ readProducts, readQuoteBook }, { accountLabel, margin }, { extrasOf, itemMargin }, { flowCalled }] = await Promise.all([server(), import('@/lib/marketing/products'), import('@/lib/marketing/catalog'), import('@/lib/marketing/flows')])
+      const [book, quotes] = await Promise.all([a.show === 'items' ? null : readProducts(), a.show === 'products' ? null : readQuoteBook()])
+      const flows = new Map(book?.workflows.map(w => [w.id, flowCalled(w.action, w.tname)]))
+      // A workflow in a draft has no name of its own: it is called what the workflow is called.
+      const called = (i: { name: string; workflow: string | null }) => i.name || flows.get(i.workflow ?? '') || ''
+      const products = (book?.products ?? []).filter(p => (a.status === 'any' || p.status === a.status) && finds(a.search, p.name, p.code, p.description, ...p.groups.flatMap(g => g.items.map(called))))
       const items = (a.status === 'any' ? quotes?.items ?? [] : []).filter(i => i.name.trim() && finds(a.search, i.name, i.cat, i.desc))
       return {
-        counts: { packages: packages.length, items: items.length },
+        counts: { products: products.length, items: items.length },
         rows: [
-          ...packages.map(p => said({
-            package: p.name || 'Unnamed', code: p.code, status: p.status, sold: p.kind === 'recurring' ? 'Every month' : 'Once', price: p.price, cost: p.cost, margin_percent: margin(p.price, p.cost), description: cut(p.description, 500),
-            includes: p.groups.map(g => ({ category: g.name, items: g.items.map(i => said({
-              item: i.name, quantity: i.qty, unit_price: i.price, workflow: book?.workflows.filter(w => w.id === i.workflow).map(w => `${w.action} · ${w.tname}`)[0],
-            })) })),
-            version: p.version || 'Never published', changes_not_published: p.version > 0 && p.changed ? true : null, on_sale_from: p.effectiveFrom, on_sale_until: p.effectiveTo, retired: p.retiredOn, projects_running: p.live,
+          ...products.map(p => said({
+            product: p.name || 'New product', code: p.code, status: p.status, sold: p.kind === 'recurring' ? 'Every month' : 'Once', price: p.price, cost: p.cost, margin_percent: margin(p.price, p.cost), description: cut(p.description, 500),
+            includes: p.groups.flatMap(g => g.items.map(i => said({ item: called(i), quantity: i.qty, unit_price: i.price, workflow: i.name ? flows.get(i.workflow ?? '') : null }))),
+            version: p.version || 'Never saved', changes_not_saved: p.version > 0 && p.changed ? true : null, on_sale_from: p.effectiveFrom, on_sale_until: p.effectiveTo, retired: p.retiredOn, projects_running: p.live,
             meeting_minutes_template: book?.minutes.find(m => m.id === p.intake)?.name, revenue_account: p.account && book ? accountLabel(p.account, book.accounts) : null,
           })),
           ...items.map(i => said({
@@ -1326,7 +1331,7 @@ const MANAGER: readonly PortalTool[] = [
             more: extrasOf(i, quotes?.columns ?? [], () => true).map(x => `${x.name}: ${x.text}`),
           })),
         ],
-        ...onPortal(ctx, '/marketing/products', { tab: a.show === 'items' ? undefined : 'products' }),
+        ...onPortal(ctx, '/marketing/products', { tab: a.show === 'items' ? 'catalog' : undefined }),
       }
     },
   }),

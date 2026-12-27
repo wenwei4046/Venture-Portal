@@ -8,6 +8,8 @@ describe('New Task’s address', () => {
     const links = { sub: 'CAR', day: '2026-12-28', from: 'TSK-CAR-2612-009', campaign: 'c1', minutes: 'm1', sold: 'l1' }
     expect(newTaskHref(links)).toBe('/marketing/new?sub=CAR&day=2026-12-28&from=TSK-CAR-2612-009&campaign=c1&minutes=m1&sold=l1')
     expect(taskLinks(new URL(newTaskHref(links), 'https://x').searchParams)).toEqual(links)
+    // A product by itself, provided to a brand (Builder › Product).
+    expect(newTaskHref({ sub: 'HC', product: 'p1' })).toBe('/marketing/new?sub=HC&product=p1')
     expect(newTaskHref()).toBe('/marketing/new')
   })
   it('from a page’s own search: what it does not know, a day that is none and the older page’s minutes=1 are left out', () => {

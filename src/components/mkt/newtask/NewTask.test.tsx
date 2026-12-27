@@ -692,10 +692,31 @@ describe('what it is made for', () => {
     // It is Billing's to begin again: no draft of one's own.
     expect(actions.saveMktDraft).not.toHaveBeenCalled()
   })
+  it('…closed after that and opened again at once, it is read anew: what was made is not offered twice', async () => {
+    const PHOTO = sampleFlowId('Design photo')
+    const pack = (...jobs: string[]) => sampleNewTask({ pack: { name: 'Launch pack', every: '', jobs } })
+    const offered = () => at().getAllByRole('radio').map(r => r.dataset.called ?? '').slice(7)
+    sheet = pack(REELS, PHOTO)
+    draw(<SoldOpener />)
+    await press(screen.getByText('From a line'))
+    await screen.findByRole('radiogroup', { name: 'Company' })
+    actions.createMktTask.mockResolvedValueOnce({ ok: true, id: 'a', track: 'A', open: 'a' }).mockResolvedValueOnce({ ok: false, reason: 'Try once more' })
+    await press(create())
+    await press(at().getByRole('button', { name: 'Close' }))
+    sheet = pack(PHOTO)
+    await press(screen.getByText('From a line'))
+    await screen.findByRole('radiogroup', { name: 'Company' })
+    expect(offered()).toEqual(['Design photo'])
+    expect(db.rpc.mock.calls.filter(c => c[0] === 'mkt_new_task').map(c => c[1])).toEqual([{ p_links: { sold: 'l1' } }, { p_links: { sold: 'l1' } }])
+  })
 })
 function FromOpener() {
   const open = useNewTask()
   return <button type="button" onClick={() => open({ from: 'TSK-CAR-2612-009' })}>From a page</button>
+}
+function SoldOpener() {
+  const open = useNewTask()
+  return <button type="button" onClick={() => open({ sub: 'CAR', sold: 'l1' })}>From a line</button>
 }
 function CampOpener() {
   const open = useNewTask()

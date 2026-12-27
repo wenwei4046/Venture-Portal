@@ -167,8 +167,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_replace_people', 'mkt_replace_places',
   // The Tracking Dashboard (mig 20261227080000): everybody's figures and what is in hand — STABLE.
   'mkt_tracking',
-  // Billing (mig 20261025121000): the month's lines, an outside client's billing details — STABLE.
-  'mkt_billing', 'mkt_client_bill',
+  // Billing (migs 20261025121000, 20261227100000): what each company buys, by month; an outside client's billing details — STABLE.
+  'mkt_bill_book', 'mkt_client_bill',
   // What Finance's import would bring in (mig 20261026023000) — STABLE; the Invoice hub reads it.
   'mkt_bill_import_preview',
   // Share order (mig 20261021150100): a bill's share sheet, one's own requests, Comm Cal's Requests — all STABLE.

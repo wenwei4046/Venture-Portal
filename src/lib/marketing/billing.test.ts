@@ -1,90 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import {
-  amountLocked, billEditOf, billingFromRow, billingTotals, billMissing, billOf, billPartyLines, billPatch, billProblems, canStop,
-  clientBillFromRow, clientLines, confirmable, EMPTY_ADDR, invoiceWords, lineWhen, monthKey, monthLabel, monthParam, projectBillFromRow, projectBillWords,
-  shiftMonth,
+  amountLocked, billEditOf, billOf, billPartyLines, billPatch, billProblems, canStop, clientBillFromRow, EMPTY_ADDR, monthKey, monthLabel, projectBillFromRow, projectBillWords, shiftMonth,
 } from './billing'
 
-// 2026-10-24 — ②b-2b, billing drafts (the user's answers 43–48, 50, 51): the month's lines by client, what is still to
-// confirm, a line's words, the product page's card, an outside client's billing details as their forms edit them. The
-// database's side is tests/member-sql/validate-marketing-billing.mjs.
+// 2026-10-24 — ②b-2b, billing drafts (the user's answers 43–48, 50, 51): the product page's card, an outside client's billing
+// details as their forms edit them. The month and its lines: bill-book.test.ts. The database's side is
+// tests/member-sql/validate-marketing-billing.mjs.
 
 const ADDR = { line1: 'No 8, Jalan Kenari 5', line2: '', postcode: '47100', city: 'Puchong', state: 'Selangor', country: 'Malaysia' }
-const row = {
-  today: '2026-10-24', month: '2026-10-01', now: '2026-10-01',
-  lines: [
-    { project: 'p1', track: 'MKT-CAR-2610-001', title: 'Carres · Post pack · Oct 2026', sub: 's-car', status: 'done', product: 'Post pack', kind: 'one',
-      doneAt: '2026-10-11T18:30:00Z', from: null, until: null, amount: 520, bill: { id: 'b1', amount: 500, words: "Post pack - Oct'26", by: 'Sia', at: '2026-10-24T03:00:00Z' } },
-    { project: 'p2', track: 'MKT-CAR-2610-002', title: 'x', sub: 's-car', status: 'active', product: 'Social Media Management', kind: 'recurring',
-      doneAt: null, from: '2026-08-01', until: null, amount: '2800.00', bill: null },
-    { project: 'p3', track: 'MKT-BLUE-2610-001', title: 'y', sub: 's-blue', status: 'done', product: 'Event day', kind: 'one',
-      doneAt: '2026-10-20T02:00:00Z', from: null, until: null, amount: null, bill: null },
-  ],
-  subs: [
-    { id: 's-car', code: 'CAR', name: 'Carres', dot: 'x', emoji: '🛋️', client: false, company: 'Carres Sdn Bhd', bill: null },
-    { id: 's-blue', code: 'BLUE', name: 'Blue Van', dot: 'y', emoji: '🏢', client: true, company: null,
-      bill: { name: 'Blue Van Trading', address: ADDR, phone: '03-8888 1234', email: null } },
-    { id: 's-idle', code: 'IDLE', name: 'Idle', dot: 'z', emoji: '🏢', client: true, company: null, bill: null },
-  ],
-  open: [{ month: '2026-09-01', due: 2 }, { month: 'nope', due: 1 }],
-}
-
-describe('the month’s billing as the page reads it', () => {
-  const page = billingFromRow(row)!
-
-  it('reads mkt_billing: its lines, their clients, the months still open — nothing else', () => {
-    expect([page.month, page.now, page.lines.length, page.open]).toEqual(['2026-10-01', '2026-10-01', 3, [{ month: '2026-09-01', due: 2 }]])
-    expect(page.lines[1]).toMatchObject({ kind: 'recurring', amount: 2800, from: '2026-08-01', bill: null })
-    expect(page.lines[0].bill).toEqual({ id: 'b1', amount: 500, words: "Post pack - Oct'26", by: 'Sia', at: '2026-10-24T03:00:00Z', invoice: null })
-    expect(page.subs[0].bill).toBeNull()
-    expect(page.subs[2].bill).toEqual({ name: null, address: null, phone: null, email: null })
-    expect(billingFromRow(null)).toBeNull()
-    expect(billingFromRow({ month: 'October' })).toBeNull()
-  })
-
-  // ②b-2h (2026-10-26): a confirmed line Finance imported says the invoice it is on (none once voided — the database's).
-  it('a confirmed line on Finance’s invoice says which, in words', () => {
-    const on = billingFromRow({ ...row, lines: [{ ...row.lines[0], bill: { ...row.lines[0].bill, invoice: { no: 'HV-INV-202610-0040', status: 'draft' } } }] })!
-    expect(on.lines[0].bill!.invoice).toEqual({ no: 'HV-INV-202610-0040', status: 'draft' })
-    expect(invoiceWords(on.lines[0].bill!.invoice!)).toBe('On HV-INV-202610-0040 · Draft')
-    expect(invoiceWords({ no: 'HV-INV-202610-0040', status: 'paid_via_netting' })).toBe('On HV-INV-202610-0040 · Paid via netting')
-    const odd = billingFromRow({ ...row, lines: [{ ...row.lines[0], bill: { ...row.lines[0].bill, invoice: { status: 'draft' } } }] })!
-    expect(odd.lines[0].bill!.invoice).toBeNull()
-  })
-
-  it('by client, each with what is still to confirm and what is confirmed — a client with nothing billed left out', () => {
-    const groups = clientLines(page)
-    expect(groups.map(g => [g.sub.code, g.lines.length, g.due, g.dueLines, g.noAmount, g.confirmed, g.confirmedLines])).toEqual([
-      ['CAR', 2, 2800, 1, 0, 500, 1],
-      ['BLUE', 1, 0, 1, 1, 0, 0],
-    ])
-    expect(billingTotals(page)).toEqual({ due: 2800, dueLines: 2, confirmed: 500, confirmedLines: 1, clients: 2 })
-  })
-
-  it('Confirm all sends the lines not confirmed yet that have an amount', () => {
-    expect(confirmable(page.lines)).toEqual(['p2'])
-  })
-
-  it('a line in words: one-time and the day it was done (the office’s), monthly and its months', () => {
-    expect(page.lines.map(lineWhen)).toEqual(['One-time · done 12 Oct', 'Monthly · from Aug 2026', 'One-time · done 20 Oct'])
-    expect(lineWhen({ ...page.lines[1], until: '2026-12-01' })).toBe('Monthly · from Aug 2026 · last Dec 2026')
-  })
-
-  it('an outside client billed in its own details; one without its name or address is asked for them', () => {
-    expect(billPartyLines(page.subs[1].bill)).toEqual(['Blue Van Trading', 'No 8, Jalan Kenari 5', '47100 Puchong', 'Selangor, Malaysia', '03-8888 1234'])
-    expect(page.subs.map(billMissing)).toEqual([false, false, true])
-    expect(billMissing({ ...page.subs[1], bill: { ...page.subs[1].bill!, address: null } })).toBe(true)
-  })
+it('a month in words, in an address, back and on', () => {
+  expect([monthLabel('2026-09-01'), monthKey('2026-09-01'), shiftMonth('2026-01-01', -1), shiftMonth('2026-12-01', 1)]).toEqual(['Sep 2026', '2026-09', '2025-12-01', '2027-01-01'])
 })
-
-describe('months', () => {
-  it('?m=2026-10 is October; anything else is this month', () => {
-    expect(['2026-10', '2026-1', '2026-13', '2026-10-01', undefined, ['2026-10']].map(monthParam)).toEqual(['2026-10-01', null, null, null, null, null])
-  })
-  it('in words, back and on', () => {
-    expect([monthLabel('2026-09-01'), monthKey('2026-09-01'), shiftMonth('2026-01-01', -1), shiftMonth('2026-12-01', 1)])
-      .toEqual(['Sep 2026', '2026-09', '2025-12-01', '2027-01-01'])
-  })
+it('an outside client’s details as lines', () => {
+  expect(billPartyLines({ name: 'Blue Van Trading', address: ADDR, phone: '03-8888 1234', email: null })).toEqual(['Blue Van Trading', 'No 8, Jalan Kenari 5', '47100 Puchong', 'Selangor, Malaysia', '03-8888 1234'])
+  expect(billPartyLines(null)).toEqual([])
 })
 
 describe('a product project’s billing card', () => {
@@ -109,10 +38,10 @@ describe('a product project’s billing card', () => {
       projectBillWords('recurring', { ...none, from: '2026-08-01', confirmed: 2, last: '2026-09-01' }, 'paused'),
       projectBillWords('recurring', { ...none, from: '2026-08-01', until: '2026-10-01' }, 'paused'),
     ]).toEqual([
-      'Billed once it is done', 'Done · to confirm on Billing', 'Billed once done · confirmed for Oct 2026',
-      'Monthly · from the month its work starts', 'Monthly · from Aug 2026', 'Monthly · from Aug 2026 · confirmed to Sep 2026',
+      'Billed once it is done', 'Done · to submit on Billing', 'Billed once done · submitted for Oct 2026',
+      'Monthly · from the month its work starts', 'Monthly · from Aug 2026', 'Monthly · from Aug 2026 · submitted to Sep 2026',
       'Stopped · Aug 2026 – Oct 2026',
-      'Monthly · from Aug 2026 · paused, still billed · confirmed to Sep 2026', 'Stopped · Aug 2026 – Oct 2026',
+      'Monthly · from Aug 2026 · paused, still billed · submitted to Sep 2026', 'Stopped · Aug 2026 – Oct 2026',
     ])
   })
 
