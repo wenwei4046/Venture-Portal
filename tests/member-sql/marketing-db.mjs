@@ -50,7 +50,7 @@ const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marketing_ta
   '20261224190000_marketing_content_trail.sql', '20261227010000_marketing_accept_start.sql', '20261227020000_marketing_my_space.sql', '20261227030000_marketing_new_task.sql',
   '20261227050000_marketing_campaign_records.sql', '20261227055000_marketing_calendar_v2.sql', '20261227080000_marketing_tracking_figures.sql',
   '20261227090000_marketing_library_folders.sql', '20261227040000_marketing_comments.sql',
-  '20261227120000_marketing_performance.sql', '20261227130000_marketing_home.sql']
+  '20261227120000_marketing_performance.sql', '20261227130000_marketing_home.sql', '20261227110000_marketing_product_stories.sql']
 
 /** Of a migration that is mostly another module's, the statements about Marketing's functions alone. */
 const ONLY_MARKETING = {
@@ -58,7 +58,8 @@ const ONLY_MARKETING = {
     text.slice(text.indexOf('CREATE OR REPLACE FUNCTION pg_temp.swap_check'), text.indexOf('-- ── Who may call them')),
 }
 
-export async function marketingDb({ until = '99999999999999' } = {}) {
+/** `until`: every migration up to and with that one; `skip`: but these (a suite that runs its own itself, twice). */
+export async function marketingDb({ until = '99999999999999', skip = [] } = {}) {
   const db = new PGlite()
   const q = async (text, params = []) => (await db.query(text, params)).rows
   const one = async (text, params = []) => Object.values((await q(text, params))[0])[0]
@@ -175,7 +176,7 @@ export async function marketingDb({ until = '99999999999999' } = {}) {
     }
   }
   await run('20261023150000_file_storage_r2.sql')
-  for (const m of CHAIN) if (m.slice(0, 14) <= until) await run(m)
+  for (const m of CHAIN) if (m.slice(0, 14) <= until && !skip.includes(m)) await run(m)
 
   // Suites count what they checked, and say it at the end.
   let checks = 0

@@ -1,0 +1,176 @@
+'use client'
+
+import { useLayoutEffect, useRef, type CSSProperties, type PointerEvent } from 'react'
+import { askOf, homesOf, homeWords, leadOf, lookOf, priceFigure, sameWords, shortSeries, shotBy, specsOf, titleSize, told, type Brand, type ProductDoc, type Series } from '@/lib/marketing/stories'
+import { Icon } from '../frame/icons'
+import { BrandMark, Media, Price, Specs } from './seen'
+import s from './seen.module.css'
+import { calm, type Go, type ViewAt } from './view'
+
+// The sales view (note 15): the product as a salesperson shows it on the showroom's iPad. The whole picture first, nothing cut
+// off, the next one by swiping; *Details* opens its story beside the picture, item by item, its specifications, the homes it
+// stands in; *Read more* the rest of an item. It follows every letter typed at the left.
+
+const FAR = 40
+
+export default function SalesView({ d, series, brand, v, go, onStory }: { d: ProductDoc; series: Series | null; brand: Brand; v: ViewAt; go: Go; onStory: () => void }) {
+  const media = useRef<HTMLDivElement>(null)
+  const from = useRef(0)
+  const held = useRef<{ x: number; dx: number; k: number } | null>(null)
+  const look = lookOf(brand.id, series)
+  const plain = look === '0' || look === 'car'
+  const items = told(d)
+  const at = items.find(x => x.id === v.at) ?? null
+  const homes = homesOf(d)
+  const specs = specsOf(d)
+  const lead = leadOf(d, plain)
+  const own = series && brand.id !== 'carres' ? `${shortSeries(series.name)} ` : ''
+  const figure = brand.priced ? priceFigure(d, series) : null
+  const photo = !v.details && v.at !== 'spec' && v.at !== 'homes'
+  // The product itself is the first turn, unless the first item shows the same picture.
+  const cover = { id: '', name: d.name, h: '', t: '', f: '', m: d.face?.id ?? null, p1: null }
+  const turns = items[0] && (!items[0].m || items[0].m === d.face?.id) && !items[0].two ? items : [cover, ...items]
+  const turn = turns.find(x => x.id === v.at) ?? turns[0]
+  const first = turn === turns[0]
+  const loose = at ? null : shotBy(d, v.pic)
+  const shown = (at && shotBy(d, at.two && v.side === 1 ? at.p1 : at.m)) ?? loose ?? d.face
+  // What one swipes through: the story's own pictures, in its order, then every other photo.
+  const slides = [...turns.map(x => ({ at: x.id, pic: '' })), ...d.photos.filter(f => f.id !== d.face?.id && !turns.some(x => x.m === f.id || x.p1 === f.id)).map(f => ({ at: '', pic: f.id }))]
+  const where = loose ? Math.max(0, slides.findIndex(x => x.pic === loose.id)) : turns.indexOf(turn)
+  const canTurn = photo && slides.length > 1
+  const reading = v.reading && !!at?.f.trim()
+
+  const move = (by: number) => {
+    const next = slides[(where + by + slides.length) % slides.length]
+    from.current = by
+    go({ at: next.at, pic: next.pic, side: 2, reading: false, sec: '' })
+  }
+  // The next picture comes in from the side it was swiped from.
+  useLayoutEffect(() => {
+    const by = from.current
+    from.current = 0
+    if (by && !calm()) media.current?.animate?.([{ opacity: 0, transform: `translateX(${by * 12}%)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' })
+  })
+  const letGo = (turns: boolean) => {
+    const h = held.current
+    held.current = null
+    if (!h || !media.current) return
+    media.current.style.translate = ''
+    if (turns && Math.abs(h.dx) > FAR) move(h.dx < 0 ? 1 : -1)
+  }
+  const drag = canTurn ? {
+    onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
+      const el = e.currentTarget
+      held.current = { x: e.clientX, dx: 0, k: el.getBoundingClientRect().width / el.offsetWidth || 1 }
+      try { el.setPointerCapture(e.pointerId) } catch { /* it still turns */ }
+    },
+    onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
+      const h = held.current
+      if (!h) return
+      h.dx = (e.clientX - h.x) / h.k
+      e.currentTarget.style.translate = `${h.dx}px 0`
+    },
+    onPointerUp: () => letGo(true), onPointerCancel: () => letGo(false),
+  } : {}
+  const toPhoto = () => go({ details: false, reading: false, ...(v.at === 'spec' || v.at === 'homes' ? { at: '' } : {}) })
+  const size = { '--t': titleSize(plain ? lead : d.name, look === '3' ? 56 : 42, plain ? 428 : look === '3' ? 336 : 316) } as CSSProperties
+  const said = at ?? turn
+  const readMore = <button type="button" className={s.more} onClick={() => go({ reading: true, at: said.id })}>Read more</button>
+  const rows: { id: string; name: string; h?: string; t?: string; more?: boolean }[] = [
+    ...items.map(x => ({ id: x.id, name: x.name, h: x.h.trim() && !sameWords(x.h, lead) ? x.h : '', t: x.t, more: !!x.f.trim() })),
+    ...(specs.length ? [{ id: 'spec', name: 'Specifications' }] : []), ...(homes.length ? [{ id: 'homes', name: 'In real homes', t: 'See how it looks in customers’ homes.' }] : []),
+  ]
+
+  return (
+    <div className={s.ipad}>
+      <div className={s.screen}>
+        <div className={`${s.pv} ${s.sales}`} data-pv={look} data-plain={plain || undefined} data-photo={photo || undefined} data-read={(photo && reading) || undefined}>
+          <div className={s.media} ref={media} data-media="" {...drag}><Media shot={shown} alt={d.name} whole={plain || photo} /></div>
+          {!plain && !photo ? <div className={s.fade} /> : null}
+          {reading && !plain ? <div className={s.wash} /> : null}
+          {!photo && v.at === 'homes' && homes.length ? <div className={s.gallery}>{homes.map(h => <figure key={h.id}><Media shot={h} alt={homeWords(h)} /></figure>)}</div> : null}
+          <header className={s.top}>
+            <button type="button" aria-label="Back" onClick={() => (reading ? go({ reading: false }) : photo ? go({ details: true }) : toPhoto())}><Icon name="left" /></button>
+            <BrandMark brand={brand} />
+            {series ? <span className={`${s.ser} ${s.serif}`}>{shortSeries(series.name)}</span> : null}
+          </header>
+          {reading && at ? (
+            <div className={`${s.col} ${s.read}`}>
+              {at.h.trim() ? <small>{at.name}</small> : null}
+              <h2 className={s.serif}>{at.h.trim() || at.name}</h2>
+              <p>{at.f}</p>
+              <button type="button" onClick={onStory}>Full story</button>
+            </div>
+          ) : null}
+          {photo ? (
+            <>
+              {canTurn ? (
+                <>
+                  <button type="button" className={`${s.turn} ${s.prev}`} title="Previous picture" aria-label="Previous picture" onClick={() => move(-1)}><Icon name="left" /></button>
+                  <button type="button" className={`${s.turn} ${s.next}`} title="Next picture" aria-label="Next picture" onClick={() => move(1)}><Icon name="right" /></button>
+                  <span className={s.count}>{`${where + 1} / ${slides.length}`}</span>
+                </>
+              ) : null}
+              {reading ? null : (
+                <div className={s.spot}>
+                  <h1 className={s.serif}>{first ? lead : said.h.trim() || said.name}</h1>
+                  {!loose && said.t.trim() ? <p>{said.t}</p> : null}
+                  {!loose && said.f.trim() ? readMore : null}
+                </div>
+              )}
+              <div className={s.foot}>
+                <div className={s.names}>
+                  {turns.map(x => <button key={x.id} type="button" aria-pressed={x === turn && !loose} onClick={() => go({ at: x.id, pic: '', side: 2, reading: false, tab: 'story', adding: false })}>{x.name}</button>)}
+                </div>
+                <Price figure={figure} />
+                <button type="button" className={`${s.cta} ${s.ctaLine}`} onClick={() => go({ details: true })}>Details</button>
+                <span className={s.cta}>{askOf(d.kind)}</span>
+              </div>
+            </>
+          ) : null}
+          {!reading && !photo ? (
+            <div className={s.col}>
+              {plain ? (
+                <>
+                  {own || lead !== d.name ? <div className={s.line}><span>{own}{d.name}</span><Price figure={figure} /></div> : null}
+                  <h1 className={s.serif} style={size}>{lead}</h1>
+                </>
+              ) : <div className={s.line}><h1 className={s.serif} style={size}>{d.name}</h1><Price figure={figure} /></div>}
+              <div className={s.nav}>
+                {rows.map(x => {
+                  const on = v.at === x.id
+                  return (
+                    <div key={x.id} className={s.row}>
+                      <button type="button" aria-expanded={on} onClick={() => go({ at: on ? '' : x.id, side: 2, reading: false, tab: x.id === 'spec' || x.id === 'homes' ? x.id : 'story', adding: false })}><span>{x.name}</span><Icon name={on ? 'minus' : 'plus'} /></button>
+                      {on ? (
+                        <>
+                          {x.h ? <h2 className={s.serif}>{x.h}</h2> : null}
+                          {x.t ? <p>{x.t}</p> : null}
+                          {x.more ? readMore : null}
+                          {x.id === 'spec' ? <Specs specs={specs} /> : null}
+                        </>
+                      ) : null}
+                    </div>
+                  )
+                })}
+                {d.items.length ? null : <p className={s.empty}>Add an item and it shows here.</p>}
+              </div>
+              <div className={s.btns}>
+                <button type="button" onClick={toPhoto}>Photo view</button>
+                <button type="button" onClick={onStory}>Full story</button>
+                <span>{askOf(d.kind)}</span>
+              </div>
+            </div>
+          ) : null}
+          {at?.two ? (
+            <div className={s.pos}>
+              <div role="group" aria-label="Position">
+                {([1, 2] as const).map(n => <button key={n} type="button" aria-pressed={v.side === n} onClick={() => go({ side: n })}>{(n === 1 ? at.b1 : at.b2).trim() || `Position ${n}`}</button>)}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  )
+}
