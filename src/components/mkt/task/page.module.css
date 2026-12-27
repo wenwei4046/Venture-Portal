@@ -314,7 +314,7 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
   .run > span:last-child { grid-column: 1 / -1; }
 }
 /* Its ID and how it stands no longer fit one line: the ID goes under them. */
-@container mvtask (max-width: 290px) {
+@container mvtask (max-width: 320px) {
   .head { flex-wrap: wrap; }
   .head > small { order: 9; flex: 0 0 100%; }
   .head > small + * { margin-left: auto; }
