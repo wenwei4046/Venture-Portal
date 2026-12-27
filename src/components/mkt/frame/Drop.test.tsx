@@ -54,6 +54,27 @@ describe('the one list', () => {
     expect(document.activeElement).toBe(opener)
   })
 
+  // 27 Dec 2026 (Builder › Product › Sold): held for 0.6 s on a line's ⋯ the key stopped the line, and then cancelled it, its bill with it.
+  it('Enter held down is one press: it picks nothing in the list it opened, nor opens it again where it picked', () => {
+    const did: string[] = []
+    const opener = draw({ label: 'What', items: [{ name: 'Stop', do: () => did.push('Stop') }, { name: 'Cancel', do: () => did.push('Cancel') }] })
+    fireEvent.click(opener)
+    opener.focus()
+    /** As the browser does: a key goes down on what has the focus, and presses it unless somebody takes the key. */
+    const down = (repeat: boolean) => { const el = document.activeElement as HTMLElement; if (fireEvent.keyDown(el, { key: 'Enter', repeat })) fireEvent.click(el, { detail: 0 }) }
+    const held = () => { down(false); for (let i = 0; i < 5; i++) down(true); fireEvent.keyUp(document.activeElement!, { key: 'Enter' }) }
+    held()
+    expect([did, screen.getByRole('menu', { name: 'What' }).contains(document.activeElement)]).toEqual([[], true])
+    // Let go, and pressed again: that is another one.
+    held()
+    expect([did, screen.queryByRole('menu'), document.activeElement]).toEqual([['Stop'], null, opener])
+    // What is no list's goes on as ever: lines typed in a field.
+    const area = document.body.appendChild(document.createElement('textarea'))
+    fireEvent.keyDown(area, { key: 'Enter' })
+    expect(fireEvent.keyDown(area, { key: 'Enter', repeat: true })).toBe(true)
+    area.remove()
+  })
+
   it('stands at the toggle its opener is one part of, as wide as that', () => {
     const On = () => {
       const { choose } = useDrop()

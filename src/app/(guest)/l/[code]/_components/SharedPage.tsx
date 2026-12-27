@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Icon } from '@/components/mkt/frame/icons'
 import { MARKS, wordOf } from '@/components/mkt/frame/marks'
+import { MARKETING_NAME } from '@/lib/company'
 import { files as howMany, linkHost, shareEnds, sizeLabel } from '@/lib/marketing/library'
 import { sharedBrandHref, sharedFileHref, sharedGroups, type SharedFile, type SharedPage as Page } from '@/lib/marketing/share'
 import { inlineSafe } from '@/lib/storage/names'
@@ -82,7 +83,7 @@ export default function SharedPage({ code, page }: { code: string; page: Page | 
         ) : (
           <div className={s.empty}>Nothing here yet</div>
         )}
-        <footer className={s.foot}>HOUZS Marketing</footer>
+        <footer className={s.foot}>{MARKETING_NAME}</footer>
       </main>
     </div>
   )

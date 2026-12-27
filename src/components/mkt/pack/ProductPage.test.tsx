@@ -1,18 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { boardFromRow } from '@/lib/marketing/board'
+import { bookFromRow } from '@/lib/marketing/bill-book'
 import { flowPeople } from '@/lib/marketing/flows'
 import { linesPayload, packFlowsFromRow, packsFromRow } from '@/lib/marketing/packs'
 import { sampleBoard } from '@/test/mkt-sample'
-import { sampleGood, samplePackRow } from '@/test/mkt-sample-billing'
+import { sampleBookRow, sampleGood, samplePackRow } from '@/test/mkt-sample-billing'
 import { sampleFlowId, sampleWorkflows } from '@/test/mkt-sample-newtask'
 
 // 2026-12-27 — Builder › Product (Marketing View v2, note 17), drawn with the handoff's six products: a card each, one open with what is in it
 // at the left and how it looks at the right. How a draft is kept until Save it shares with the Workflow tab (flow/WorkflowPage.test.tsx
-// holds the slow answers, the lost ones and somebody else's changes); here is what a product is made of, and what is sent of it.
+// holds the slow answers, the lost ones and somebody else's changes); here is what a product is made of, and what is sent of it. What was sold
+// of them, the tab's other view: sold/Sold.test.tsx.
 
 const actions = vi.hoisted(() => ({ saveMktPack: vi.fn(), copyMktPack: vi.fn(), undoMktPack: vi.fn(), deleteMktPack: vi.fn() }))
 vi.mock('@/lib/marketing/pack-actions', () => actions)
+vi.mock('@/lib/marketing/bill-actions', () => ({ readMktBills: vi.fn(), addMktSold: vi.fn(), sellMktAgain: vi.fn(), saveMktSold: vi.fn(), cutMktSold: vi.fn(), restoreMktSold: vi.fn(), submitMktBills: vi.fn(), takeBackMktBills: vi.fn() }))
 const db = vi.hoisted(() => ({ rpc: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => db }))
 /** The address, as Next's own history keeps it. */
@@ -35,11 +38,12 @@ type Row = Record<string, unknown>
 const [REELS, POSTER, BANNER] = ['Reels video', 'Social media poster', 'Banner'].map(sampleFlowId)
 const SOCIAL = sampleGood('Social media package')
 const board = boardFromRow(sampleBoard())
+const book = bookFromRow(sampleBookRow())!
 const packs = (change: (p: Row) => Row = p => p) => packsFromRow({ products: samplePackRow().products.map(change) })
 /** `saved` false: none of the workflows was ever saved. */
 const flows = (saved = true) => { const v = sampleWorkflows() as { workflows: Row[] }; return packFlowsFromRow(saved ? v : { workflows: v.workflows.map(w => ({ ...w, version: 0 })) }) }
 const page = (sent = packs(), over: { edit?: boolean; flows?: ReturnType<typeof flows> } = {}) => (
-  <DropHost><ProductPage packs={sent} flows={over.flows ?? flows()} people={flowPeople(board)} cos={[{ code: 'CAR', name: 'Carres' }, { code: '2990', name: '2990 Home' }]} edit={over.edit ?? true} /></DropHost>
+  <DropHost><ProductPage packs={sent} flows={over.flows ?? flows()} people={flowPeople(board)} cos={[{ code: 'CAR', name: 'Carres' }, { code: '2990', name: '2990 Home' }]} book={book} edit={over.edit ?? true} /></DropHost>
 )
 const draw = (...args: Parameters<typeof page>) => render(page(...args))
 const press = async (el: Element) => { await act(async () => { fireEvent.pointerDown(el); fireEvent.click(el, { detail: 1 }) }) }
@@ -87,10 +91,10 @@ describe('the cards', () => {
     expect(card('Social media package')).toHaveTextContent('Draft · Reels video ×2, Social media poster ×4No price')
     expect(card('2 posts')).toHaveTextContent('Edited · Reels video ×2')
   })
-  it('its dots: provide, edit, duplicate, delete — asked once', async () => {
+  it('its dots: provide, what was sold of it, edit, duplicate, delete — asked once', async () => {
     draw()
     await press(button('2 posts, more'))
-    expect(screen.getAllByRole('menuitem').map(m => [m.textContent, (m as HTMLButtonElement).disabled])).toEqual([['Provide to a brand', false], ['Edit', false], ['Duplicate', false], ['Delete', false]])
+    expect(screen.getAllByRole('menuitem').map(m => [m.textContent, (m as HTMLButtonElement).disabled])).toEqual([['Provide to a brand', false], ['Sold', false], ['Edit', false], ['Duplicate', false], ['Delete', false]])
     await press(screen.getByRole('menuitem', { name: 'Delete' }))
     await press(screen.getByRole('menuitem', { name: 'Delete 2 posts' }))
     expect(actions.deleteMktPack).toHaveBeenCalledExactlyOnceWith(sampleGood('2 posts'), 1)
@@ -216,7 +220,7 @@ describe('one open', () => {
     draw()
     await open('2 posts')
     await act(async () => { fireEvent.contextMenu(right().getByRole('article'), { clientX: 5, clientY: 5 }) })
-    expect(screen.getAllByRole('menuitem').map(m => [m.textContent, (m as HTMLButtonElement).disabled])).toEqual([['Provide to a brand', false], ['Rename', false], ['Duplicate', false], ['Undo changes', true], ['Delete', false]])
+    expect(screen.getAllByRole('menuitem').map(m => [m.textContent, (m as HTMLButtonElement).disabled])).toEqual([['Provide to a brand', false], ['Sold', false], ['Rename', false], ['Duplicate', false], ['Undo changes', true], ['Delete', false]])
   })
   // 27 Dec 2026 (PR 15): the phone's Back led from the preview to the cards, past what is in the product.
   it('with the screen to itself the preview is a layer over what is in it; beside it, it is none', async () => {

@@ -152,10 +152,18 @@ export function DropHost({ at, children }: { at?: string; children: ReactNode })
   const now = useRef<Open | null>(null)
   now.current = open
   const shut = useRef(false)
+  /** The key that is down opened a list, or picked in one. */
+  const spent = useRef(false)
+  useLayoutEffect(() => { spent.current = true }, [open])
   useEffect(() => {
     // Heard before the list's own ear closes it. A key pressed since is no part of that press.
     const press = () => { shut.current = !!now.current }
-    const key = () => { shut.current = false }
+    const key = (e: globalThis.KeyboardEvent) => {
+      shut.current = false
+      if (!e.repeat) spent.current = false
+      // Held down it says itself again and again: that is still one press. It picks nothing in the list it opened, and opens none where it picked.
+      else if (spent.current && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation() }
+    }
     document.addEventListener('pointerdown', press, true)
     document.addEventListener('keydown', key, true)
     return () => {
