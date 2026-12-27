@@ -500,6 +500,24 @@ describe('its tasks', () => {
     expect([said(), !!line('Reels 1/2')]).toEqual(['Linking is not open to you.', true])
   })
 
+  // 2026-12-27 — the user's own test, point 14: "+ Task 会列别家公司的 task".
+  it('only its own company’s are there to link, each by its day; another’s, linked before, stays on top by whose it is', async () => {
+    const doc = read()
+    const other = board.projects.find(p => p.trackId === 'TSK-2990-2612-009')!
+    draw({ tasks: [...doc.tasks, { project: other, stages: [] }] })
+    const own = picks.filter(p => p.co?.code === 'CAR')
+    const items = () => within(screen.getByRole('menu', { name: 'Link a task' })).getAllByRole('menuitemcheckbox')
+    await press(screen.getByRole('button', { name: 'Task' }))
+    expect(items()).toHaveLength(own.length + 1)
+    const row = items().find(x => x.textContent?.startsWith(other.title))!
+    expect([row.getAttribute('aria-checked'), row.querySelector('small')?.textContent]).toEqual(['true', '2990 Home'])
+    expect(items().filter(x => x !== row).every(x => /^(Done|\d{1,2} [A-Z][a-z]{2})$/.test(x.querySelector('small')?.textContent ?? ''))).toBe(true)
+    await press(row)
+    expect(acts.linkMktCampaign).toHaveBeenCalledExactlyOnceWith(base.id, 'task', other.id, false)
+    await press(screen.getByRole('button', { name: 'Task' }))
+    expect(items()).toHaveLength(own.length)
+  })
+
   it('a new one is made for it: whose, by the working day before it starts', async () => {
     draw()
     await press(screen.getByRole('button', { name: 'More' }))

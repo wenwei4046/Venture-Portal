@@ -333,6 +333,25 @@ describe('what a stage asks for', () => {
     await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledWith('p1', 1, { vals: { 'Draft video': 'https://drive.google.com/cut' } }))
   })
 
+  // 2026-12-27 — the user's own test, point 14: what was typed is not lost when one goes on without pressing for it.
+  it('a link pasted and gone on from is there; half a link, or one left with Esc, is not', async () => {
+    draw(page(ALI, { work: FULL }), STAFF)
+    await press(button(/^Remove cut.mp4/))
+    const paste = async (value: string) => {
+      await press(within(stage('Edit')).getByRole('button', { name: 'Add video or link' }))
+      await press(screen.getByRole('menuitem', { name: 'Paste link' }))
+      fireEvent.change(screen.getByRole('textbox', { name: 'Paste link' }), { target: { value } })
+    }
+    await paste('drive.goo')
+    await act(async () => { fireEvent.pointerDown(document.body) })
+    await paste('https://drive.google.com/no')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(actions.saveMktWork).not.toHaveBeenCalled()
+    await paste('https://drive.google.com/cut')
+    await act(async () => { fireEvent.pointerDown(document.body) })
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledExactlyOnceWith('p1', 1, { vals: { 'Draft video': 'https://drive.google.com/cut' } }))
+  })
+
   it('a choice: ticked one after another, a missing one added on the spot; a shared list keeps it for everybody', async () => {
     const form = [{ label: 'Location', type: 'Multi-select', list: 'Locations' }, { label: 'Mood', type: 'Select', opts: ['Bright', 'Calm'] }]
     draw(page(ALI, { spec: { form } }), STAFF, { lists: { Locations: ['Showroom', 'LRT'] } })
@@ -748,9 +767,8 @@ describe('the campaign it is for', () => {
     draw(page(MEI), STAFF, { camps: for_('') })
     await press(button('Link campaign'))
     const list = screen.getByRole('menu', { name: 'Link a campaign' })
-    // Its own company's first, then the others' by their days; over, last.
-    expect(within(list).getAllByRole('menuitemcheckbox').map(x => x.querySelector('span')?.textContent)).toEqual([
-      'CNY sofa subscription', 'Year-end clearance', 'New year, new home', 'Host sign-up', 'Mid Valley fair', 'Penang fair', '12.12 Sale'])
+    // 2026-12-27 — the user's own test, point 14: its own company's alone.
+    expect(within(list).getAllByRole('menuitemcheckbox').map(x => x.querySelector('span')?.textContent)).toEqual(['CNY sofa subscription'])
     await press(within(list).getByRole('menuitemcheckbox', { name: /CNY sofa/ }))
     expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith('CMP-CAR-2612-001', 'task', 'p1', true)
     expect(linked()).toBeTruthy()
@@ -758,6 +776,27 @@ describe('the campaign it is for', () => {
     await press(button('Undo'))
     expect(campActions.linkMktCampaign).toHaveBeenLastCalledWith('CMP-CAR-2612-001', 'task', 'p1', false)
     expect([said(), !!linked()]).toEqual(['Linking is not open to you.', true])
+  })
+
+  it('one of another company, linked before, stays: whose it is beside its name, and it can be taken off', async () => {
+    draw(page(MEI), STAFF, { camps: for_('CMP-2990-2612-003') })
+    await press(button('More'))
+    await press(screen.getByRole('menuitem', { name: 'Link campaign' }))
+    const rows = within(screen.getByRole('menu', { name: 'Link a campaign' })).getAllByRole('menuitemcheckbox')
+    expect(rows.map(x => [x.querySelector('span')?.textContent, x.getAttribute('aria-checked'), x.querySelector('small')?.textContent])).toEqual([['New year, new home', 'true', '2990 Home'], ['CNY sofa subscription', 'false', expect.stringMatching(/Dec/)]])
+    await press(rows[0])
+    expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith('CMP-2990-2612-003', 'task', 'p1', false)
+  })
+
+  it('no campaign of its company: nothing to link for somebody who may make none — but one linked is there to take off', async () => {
+    const others = (id: string) => ({ camps: for_(id).filter(c => c.co.code !== 'CAR') })
+    const may = { ...STAFF, create: false }
+    const { unmount } = draw(page(MEI), may, others(''))
+    expect(screen.queryByRole('button', { name: 'Link campaign' })).toBeNull()
+    unmount()
+    draw(page(MEI), may, others('CMP-2990-2612-003'))
+    await press(button('More'))
+    expect(screen.getByRole('menuitem', { name: 'Link campaign' })).toBeInTheDocument()
   })
 
   it('a new one is made for this task; whoever may only look links nothing', async () => {
