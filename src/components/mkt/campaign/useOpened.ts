@@ -36,6 +36,30 @@ function ask(task: string): Promise<TaskRead | null> {
   return now
 }
 
+/** One task beside another page — the minutes it is linked to —, read as it is shown and again each time it is; null: it is not there
+ * any more. */
+export function useBeside(task: string | null): { read: TaskRead | undefined | null; keep: (page: MktTaskPage) => void; again: () => void } {
+  const [none, setNone] = useState<string | null>(null)
+  const [, drawn] = useState(0)
+  useEffect(() => {
+    if (!task) return
+    let on = true
+    void ask(task).then(got => {
+      if (!on) return
+      if (!got && !reads.has(task)) setNone(task)
+      drawn(n => n + 1)
+    })
+    return () => { on = false }
+  }, [task])
+  const again = useCallback(() => { if (task) void ask(task).then(() => drawn(n => n + 1)) }, [task])
+  return { read: task ? (none === task ? null : reads.get(task)) : undefined, keep, again }
+}
+/** The task as a change on it left it. */
+function keep(page: MktTaskPage) {
+  const was = reads.get(page.project.id)
+  if (was) reads.set(page.project.id, { ...was, page, at: new Date().toISOString() })
+}
+
 export function useOpened(campaign: string, onMissing: (task: string) => void) {
   const [open, setOpen] = useState<readonly string[]>([])
   const [, drawn] = useState(0)
@@ -65,10 +89,6 @@ export function useOpened(campaign: string, onMissing: (task: string) => void) {
         onMissing(task)
       })
     },
-    /** The task as a change on it left it. */
-    keep: (page: MktTaskPage) => {
-      const was = reads.get(page.project.id)
-      if (was) reads.set(page.project.id, { ...was, page, at: new Date().toISOString() })
-    },
+    keep,
   }
 }

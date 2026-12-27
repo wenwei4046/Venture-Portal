@@ -8,6 +8,7 @@ import {
 } from '@/lib/marketing/actions'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
 import type { CampRow } from '@/lib/marketing/campaigns'
+import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import {
   aheadOf, facesOf, holderOf, inMonth, laneName, laneOf, lanesOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, nudgeOf, passOn, rungLately, seenAt, spanWords, stateOf, stepOn, weekBoard,
   type SpaceAct, type SpaceLane, type SpaceMate, type SpaceMonth, type SpaceStep, type SpaceTask, type SpaceViewer,
@@ -27,6 +28,8 @@ import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
 import { UNSAVED, useSay } from '../frame/Say'
 import f from '../frame/frame.module.css'
+import { openNewMinutes } from '../minutes/open-new'
+import { minList, NO_MINUTES, useMinLinks } from '../minutes/useMinLinks'
 import { useTalk, useTalkOn } from '../talk'
 import Talk from '../talk/Talk'
 import Cheer from '../task/Cheer'
@@ -55,8 +58,9 @@ export interface SpaceProps {
   viewer: { id: string; edit: boolean; manage: boolean }
   /** May look at anybody's: a manager — also while seen as one. */
   picks: boolean
-  /** The campaigns a task may be linked to; may they link one, and make one. */
+  /** The campaigns and the minutes a task may be linked to; may they link one, and make one. */
   camps?: readonly CampRow[]
+  minutes?: readonly MinutesPick[]
   can?: { create: boolean; link: boolean }
   /** Themselves, where the team's list has them not. */
   self: SpaceMate | null
@@ -106,13 +110,14 @@ export default function Space(props: SpaceProps) {
   return <Talk><Mine {...props} /></Talk>
 }
 
-function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, can = NOTHING, self, month: asked, read, by: first, buddy }: SpaceProps) {
+function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, minutes = NO_MINUTES, can = NOTHING, self, month: asked, read, by: first, buddy }: SpaceProps) {
   const router = useRouter()
   const { by: opener, choose, menu: openMenu, isOpen, shut } = useDrop()
   const talk = useTalk()
   const talking = useTalkOn()
   const { say, said } = useSay()
   const links = useLinks(camps, say)
+  const mins = useMinLinks(minutes, say)
   const now = useClock(at)
   const today = officeDay(now.toISOString()).format('YYYY-MM-DD')
   const own = who === viewer.id
@@ -343,6 +348,9 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, ca
     camps: links.camps, co: r.co?.code ?? null, today, has: id => !!links.camps.find(c => c.id === id)?.tasks.includes(r.key), link: (c, on) => links.link(c, 'task', r.key, on),
     make: can.create ? () => openNewCampaign({ sub: r.co?.code, task: r.key, onMade: c => say(`Linked to ${c.name}`) }) : null,
   })
+  const minsFor = ({ row: r }: SpaceTask) => minList({
+    minutes: mins.minutes, task: r.key, link: (m, on) => mins.link(m, { id: r.key, name: r.name }, on), make: can.create ? () => openNewMinutes({ task: { id: r.key, name: r.name } }) : null,
+  })
   const menuOf = (t: SpaceTask): DropItem[] => {
     const lane = laneNow(t)
     const { row: r } = t
@@ -356,7 +364,7 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, ca
         do: next => next({ label: 'Pass to', now: r.staff ?? '', pick: v => pass(t, v), items: people(undefined, m => !!r.part && (!m.login || m.id === r.giver)) }),
       })
     }
-    if (can.link && !r.part) items.push({ name: 'Link campaign', icon: 'ads', do: next => next(campsFor(t)) })
+    if (can.link && !r.part) items.push({ name: 'Link minutes', icon: 'note', do: next => next(minsFor(t)) }, { name: 'Link campaign', icon: 'ads', do: next => next(campsFor(t)) })
     if (r.may.remove) {
       const name = r.part ? 'Take back' : 'Delete'
       const icon = r.part ? 'back' as const : 'trash' as const

@@ -327,6 +327,17 @@ describe('a campaign’s run period', () => {
   })
 })
 
+// 2026-12-27 — Marketing View v2, note 09: a template of Builder › Minutes may ask for photos and files, and a product may start with it.
+it('a photo or a file its minutes ask for: read, required until one is in, sent as the database keeps them', () => {
+  const van = { path: 'minutes/11111111-1111-4111-8111-111111111111/van.jpg', name: 'van.jpg', size: 9, mime: 'image/jpeg' }
+  const f = [{ key: 'k', name: 'Photos', type: 'File' as const, req: true, pic: true, lock: false }]
+  const { vals } = productProjectFromRow({ project: { id: 'p', track: 'T' }, minutes: [{ id: 'm', intake: true, vals: { Photos: [van, { name: 'nowhere' }] } }] })!.minutes[0]
+  expect(vals).toEqual({ Photos: { files: [van] } })
+  expect([minutesMissing(f, {}), minutesMissing(f, vals)]).toEqual([['Photos'], []])
+  const none: MinutesEdit = { vals: {}, notes: '', pic: '', whatsapp: '', pic2: '', whatsapp2: '' }
+  expect([fillPatch(none, { ...none, vals }, true), fillPatch({ ...none, vals }, none, true)]).toEqual([{ vals: { Photos: [van] } }, { vals: { Photos: null } }])
+})
+
 // 2026-10-25 — ④-4c (the user's answer 23): a product project opened from inside another, and one opened from it.
 describe('opened from another project', () => {
   it('reads where it was opened from, and words its trail', () => {

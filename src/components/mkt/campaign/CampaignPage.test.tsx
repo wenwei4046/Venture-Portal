@@ -3,9 +3,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { boardFromRow } from '@/lib/marketing/board'
 import type { CampPatch } from '@/lib/marketing/campaign-edit'
 import { campaignFromDoc, campKitFromRow, taskPicks, type CampDoc } from '@/lib/marketing/campaigns'
+import { minutesListFromRow, minutesPicks } from '@/lib/marketing/minutes-list'
 import type { TaskViewer } from '@/lib/marketing/task'
 import { mktMates } from '@/lib/marketing/work-list'
-import { SAMPLE_NOW, sampleBoard, sampleTask } from '@/test/mkt-sample'
+import { SAMPLE_NOW, sampleBoard, sampleMinutes, sampleTask } from '@/test/mkt-sample'
 import { sampleCampaign, sampleCampKit } from '@/test/mkt-sample-campaigns'
 import { sampleTalk } from '@/test/mkt-sample-talk'
 
@@ -32,6 +33,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => 
 vi.mock('../audit/read', () => ({ readProjectLog: vi.fn(async () => ({ log: null })) }))
 const library = vi.hoisted(() => ({ asked: null as null | { co: string | null; kinds?: readonly string[]; taken?: readonly string[]; onDone: (add: unknown[], off: string[], late: string[]) => void } }))
 vi.mock('../library/Pick', () => ({ default: (p: NonNullable<typeof library.asked>) => { library.asked = p; return <div role="dialog" aria-label="Library" /> } }))
+const newMin = vi.hoisted(() => ({ openNewMinutes: vi.fn() }))
+vi.mock('../minutes/open-new', () => newMin)
 
 import { resetToast, useCurrentToast } from '@/components/hrv/toast'
 import { DropHost } from '../frame/Drop'
@@ -44,6 +47,7 @@ import { closeNewCampaign, openNewCampaign } from './open-new'
 const board = boardFromRow(sampleBoard())
 const kit = campKitFromRow(sampleCampKit())
 const picks = taskPicks(board, SAMPLE_NOW)
+const notes = minutesPicks(minutesListFromRow(sampleMinutes()).rows)
 const ALL: TaskViewer = { edit: true, approve: true, manage: true, create: true }
 const NONE: TaskViewer = { edit: false, approve: false, manage: false, create: false }
 /** As the database has it; an id of its own each time, for what the browser remembers of one is no other's. */
@@ -52,7 +56,7 @@ let base: CampDoc
 const read = (v: Partial<CampDoc> = {}): CampDoc => ({ ...(campaignFromDoc(sampleCampaign('CMP-CAR-2612-001')) as CampDoc), id: `camp-${made}`, updatedAt: '2026-12-24T01:00:00Z', ...v })
 const Toast = () => <p data-testid="toast">{useCurrentToast()?.message}</p>
 const drawn = (doc: CampDoc, can = ALL) => (
-  <DropHost><CampaignPage key={doc.id} initial={doc} kit={{ ...kit, models: kit.models.filter(m => m.sub === doc.sub) }} picks={picks} mates={mktMates(board)} can={can} at={SAMPLE_NOW.toISOString()} /></DropHost>
+  <DropHost><CampaignPage key={doc.id} initial={doc} kit={{ ...kit, models: kit.models.filter(m => m.sub === doc.sub) }} picks={picks} notes={notes} mates={mktMates(board)} can={can} at={SAMPLE_NOW.toISOString()} /></DropHost>
 )
 const draw = (v: Partial<CampDoc> = {}, can = ALL) => { base = read(v); return render(drawn(base, can)) }
 const press = async (el: HTMLElement, more = {}) => { await act(async () => { fireEvent.click(el, { detail: 1, ...more }) }) }
@@ -73,7 +77,7 @@ const save = async (_id: string, _rev: number, patch: CampPatch & { files?: { ad
 beforeEach(() => {
   made += 1
   vi.useFakeTimers({ now: SAMPLE_NOW, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
-  for (const f of [...Object.values(acts), ...Object.values(taskActs), ...Object.values(talk), ...Object.values(db), ...Object.values(router)]) f.mockReset()
+  for (const f of [...Object.values(acts), ...Object.values(taskActs), ...Object.values(talk), ...Object.values(db), ...Object.values(router), ...Object.values(newMin)]) f.mockReset()
   talk.writeMktTalk.mockResolvedValue({ ok: true, talk: null })
   acts.saveMktCampaign.mockImplementation(save)
   for (const f of [acts.linkMktCampaign, acts.deleteMktCampaign]) f.mockResolvedValue({ ok: true })
@@ -503,6 +507,41 @@ describe('its tasks', () => {
   })
 })
 
+describe('its minutes', () => {
+  const capsules = () => screen.queryAllByRole('link').filter(a => a.dataset.min).map(a => a.textContent)
+
+  it('linked under More, at once and with Undo; each opens its own page', async () => {
+    draw()
+    expect(screen.queryByRole('group', { name: 'Linked' })).toBeNull()
+    await press(screen.getByRole('button', { name: 'More' }))
+    await press(screen.getByRole('menuitem', { name: 'Link minutes' }))
+    const [min] = notes.filter(m => !m.of)
+    await press(within(screen.getByRole('menu', { name: 'Link minutes' })).getByRole('menuitemcheckbox', { name: new RegExp(min.title) }))
+    expect(acts.linkMktCampaign).toHaveBeenCalledExactlyOnceWith(base.id, 'minutes', min.id, true)
+    expect([capsules(), said()]).toEqual([[min.title], expect.stringContaining('Linked to CNY sofa subscription')])
+    expect(screen.getByRole('link', { name: min.title })).toHaveAttribute('href', min.href)
+    // A second beside it, or new ones that open for it.
+    await press(screen.getByRole('button', { name: 'Link minutes' }))
+    await press(within(screen.getByRole('menu', { name: 'Link minutes' })).getByRole('menuitem', { name: 'New Minutes' }))
+    expect(newMin.openNewMinutes).toHaveBeenCalledExactlyOnceWith({ campaign: { id: base.id, name: 'CNY sofa subscription' } })
+    await press(screen.getByRole('button', { name: 'Undo' }))
+    expect(acts.linkMktCampaign).toHaveBeenLastCalledWith(base.id, 'minutes', min.id, false)
+    expect(capsules()).toEqual([])
+  })
+
+  it('taken off by a right click; refused, they are there again', async () => {
+    draw({ minutes: [{ id: 'm-1', code: 'MIN-2612-001', title: 'CNY shoot plan', status: 'draft', project: null, trackId: null }, { id: 'm-2', code: 'MIN-2612-002', title: 'Kick-off', status: 'completed', project: 'p-1', trackId: 'MKT-CAR-2612-003' }] })
+    expect(screen.getAllByRole('link').filter(a => a.dataset.min).map(a => a.getAttribute('href'))).toEqual(['/marketing/meeting-minutes/MIN-2612-001', '/marketing/projects/MKT-CAR-2612-003?minutes=1'])
+    acts.linkMktCampaign.mockResolvedValueOnce({ ok: false, reason: 'Linking is not open to you.' })
+    fireEvent.contextMenu(screen.getByRole('link', { name: 'CNY shoot plan' }))
+    await press(screen.getByRole('menuitem', { name: 'Take off the campaign' }))
+    expect([capsules(), said()]).toEqual([['CNY shoot plan', 'Kick-off'], 'Linking is not open to you.'])
+    fireEvent.contextMenu(screen.getByRole('link', { name: 'CNY shoot plan' }))
+    await press(screen.getByRole('menuitem', { name: 'Take off the campaign' }))
+    expect(capsules()).toEqual(['Kick-off'])
+  })
+})
+
 // 2026-12-27 — note 07: on any part of it by a right click; the mark stays there.
 describe('its comments', () => {
   const said = (threads: object[]) => ({ ...sampleTalk('CMP-CAR-2612-001'), threads })
@@ -634,6 +673,7 @@ describe('the rest of it', () => {
     expect(screen.getAllByRole('radio').every(r => (r as HTMLButtonElement).disabled)).toBe(true)
     for (const name of ['Add product', 'Add offer', 'Task', 'More', 'Remove Lotti']) expect(screen.queryByRole('button', { name })).toBeNull()
     expect(screen.queryByLabelText('Add photo')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Link minutes' })).toBeNull()
     fireEvent.contextMenu(screen.getByText('CMP-CAR-2612-001'))
     expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Comment'])
     expect(screen.getByRole('button', { name: 'What AI reads' })).toBeInTheDocument()

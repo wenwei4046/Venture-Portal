@@ -149,6 +149,16 @@ describe('a post’s mark on the formal log (④-2c)', () => {
     expect(auditRows(log).map(r => [r.action, r.reason, r.version])).toEqual([
       ['Campaign linked', 'CMP-CAR-2612-001 · CNY sofas', '—'], ['Campaign unlinked', 'CMP-CAR-2612-001 · CNY sofas', '—']])
   })
+  // 2026-12-27 — note 09: minutes stand on their own; a project's own minutes completed keep their column.
+  it('minutes linked, let go of, finished, approved by the PIC: their ID and name', () => {
+    const data = { minutes: 'm', code: 'MIN-2612-005', title: 'Marketing weekly' }
+    const log = projectLogFromRow({ track: 'TSK-CAR-2612-014', title: 'CNY reels', kind: 'quick', rows: [
+      ...['minutes linked', 'minutes unlinked', 'minutes done', 'minutes approved'].map((action, i) => ({ id: 80 + i, at: '2026-12-27T02:00:00Z', actor: 'Mei', action, data })),
+      { id: 90, at: '2026-12-27T03:00:00Z', actor: 'Mei', action: 'minutes completed', reason: 'Kickoff' },
+    ] })!
+    expect(auditRows(log).map(r => [r.action, r.tone, r.reason, r.version])).toEqual([
+      ...['Minutes linked', 'Minutes unlinked', 'Minutes finished'].map(a => [a, 'grey', 'MIN-2612-005 · Marketing weekly', '—']), ['Minutes approved', 'green', 'MIN-2612-005 · Marketing weekly', '—'], ['Minutes completed', 'grey', '—', 'Kickoff']])
+  })
 })
 
 describe('a record corrected, and the log exported (④-3b — the user’s answers 18, 19, 21)', () => {

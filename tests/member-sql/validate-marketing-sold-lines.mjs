@@ -7,7 +7,8 @@ import { id, MAKER, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-
 const MIG = '20261227100000_marketing_sold_lines.sql'
 /** What the review found once that one was live. */
 const AFTER = '20261227160000_marketing_sold_lines_after_the_month.sql'
-const m = await marketingDb({ until: '20261227090000' })
+// Minutes (20261227060000) ran between the two.
+const m = await marketingDb({ until: '20261227090000', skip: ['20261227060000_marketing_minutes_v3.sql'] })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 const FINANCE = ['billing.view', 'billing.create', 'billing.edit']
 

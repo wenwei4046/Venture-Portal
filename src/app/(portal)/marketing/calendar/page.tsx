@@ -4,6 +4,7 @@ import Calendar from '@/components/mkt/calendar/Calendar'
 import { calendarWork } from '@/lib/marketing/cal-days'
 import { homePlace, onDay, seen, type CalView } from '@/lib/marketing/cal-views'
 import { readWindow } from '@/lib/marketing/calendar'
+import { minutesPicks } from '@/lib/marketing/minutes-list'
 import { readBoard, readCalendar, readCampaigns, readMinutesList } from '@/lib/marketing/server'
 import { mktMates } from '@/lib/marketing/work-list'
 import { MKT_CAL_COOKIE } from '@/lib/marketing-view'
@@ -49,6 +50,7 @@ export default async function MarketingCalendarPage({ searchParams }: {
       rows={rows}
       work={work}
       camps={camps.rows}
+      minutes={minutesPicks(minutes.rows)}
       mates={mktMates(board)}
       companies={board.subs.map(s => ({ code: s.code, name: s.name, dot: s.dot }))}
       holidays={extra.holidays.map(h => h.day)}

@@ -148,6 +148,7 @@ describe('a subsidiary’s page', () => {
   it('words a product project’s own lines as its page does', () => {
     const p = { id: id(3), track: 'MKT-CAR-2610-008', title: 'Sofa launch', kind: 'product' }
     const feed = subFeedFromRow([
+      { id: 18, at: '2026-10-22T10:30:00Z', actor: 'Mei', action: 'minutes linked', data: { code: 'MIN-2612-005', title: 'Marketing weekly' }, project: p },
       { id: 16, at: '2026-10-22T10:00:00Z', actor: 'Mei', action: 'campaign linked', data: { code: 'CMP-CAR-2612-001', title: 'CNY sofas' }, project: p },
       { id: 15, at: '2026-10-22T09:00:00Z', actor: 'Mei', action: 'campaign period', data: { from: '2026-11-09', until: '2026-11-12' }, project: p },
       { id: 14, at: '2026-10-22T08:00:00Z', actor: 'Mei', action: 'campaign period', data: { from: null, until: null }, project: p },
@@ -165,6 +166,7 @@ describe('a subsidiary’s page', () => {
         project: { id: id(5), track: 'TSK-CAR-2610-009', title: 'Teaser', kind: 'quick' } },
     ])
     expect(feed.map(e => `${feedLine(e).emoji} ${feedLine(e).text}`)).toEqual([
+      '📝 Mei linked the minutes "Marketing weekly"',
       '📢 Mei linked the campaign "CNY sofas"',
       '📢 Mei set the campaign period · 9 – 12 Nov 2026',
       '📢 Mei took the campaign period off',

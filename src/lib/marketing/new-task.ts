@@ -150,12 +150,13 @@ export const typedIn = (f: TaskForm) => !!f.name.trim() || !!f.brief.trim() || !
 export function withLinks(f: TaskForm, links: TaskLinks, sheet: NewTaskSheet): TaskForm {
   const about = (kind: 'campaign' | 'minutes') => sheet.about.find(a => a.kind === kind)
   const camp = links.campaign ? about('campaign') : undefined
-  // Whose it is: as asked, else that of the campaign or of the task it comes from.
-  const sub = sheet.subs.find(s => (links.sub ? s.code === links.sub.toUpperCase() : s.id === (camp?.sub || sheet.from?.sub)))?.id
+  const min = links.minutes ? about('minutes') : undefined
+  // Whose it is: as asked, else that of the campaign, of the task it comes from or of what the minutes are linked to.
+  const sub = sheet.subs.find(s => (links.sub ? s.code === links.sub.toUpperCase() : s.id === (camp?.sub || sheet.from?.sub || min?.sub)))?.id
   const to: MadeFor = {
     // One that is not there any more is nothing to be made for.
     ...(links.campaign && camp ? { campaign: { id: links.campaign, name: camp.name, ...(links.day ? { day: links.day } : {}) } } : {}),
-    ...(links.minutes ? { minutes: { id: links.minutes, name: about('minutes')?.name ?? '' } } : {}), ...(links.sold ? { sold: { id: links.sold, name: '' } } : {}),
+    ...(links.minutes && min ? { minutes: { id: links.minutes, name: min.name } } : {}), ...(links.sold ? { sold: { id: links.sold, name: '' } } : {}),
   }
   return {
     ...f, ...(sub ? { sub } : {}), ...(links.day && links.day >= sheet.today && !links.campaign ? { due: links.day } : {}),

@@ -11,7 +11,7 @@ const m = vi.hoisted(() => ({ task: vi.fn(), board: vi.fn(), product: vi.fn(), r
 vi.mock('@/lib/auth', () => ({ requirePage: async () => undefined, requireAuth: async () => ({ id: 'u', role: 'staff', actions: {} }), mayActOn: async () => false }))
 vi.mock('@/lib/marketing/server', () => ({
   readTask: m.task, readBoard: m.board, readProductProject: m.product, readAdsPage: async () => null, readCampaigns: async () => null, readOptionLists: async () => ({}),
-  readTaskContents: async () => [], readTaskFiles: async () => [],
+  readTaskContents: async () => [], readTaskFiles: async () => [], readMinutesList: async () => ({ rows: [], subs: [] }),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: m.replace }), usePathname: () => '/marketing/projects/x', notFound: () => { throw new Error('not found') } }))
 vi.mock('@/components/mkt/task/TaskPage', () => ({ default: ({ initial, part }: { initial: { project: { trackId: string } }; part: string | null }) => <p>{`${initial.project.trackId} ${part ?? 'whole'}`}</p> }))
@@ -44,6 +44,13 @@ describe('a task’s address', () => {
     await open(`${TASK.toLowerCase()}-s1`)
     expect(screen.getByText(`${TASK} ${TASK}-S1`)).toBeInTheDocument()
     expect(m.replace).not.toHaveBeenCalled()
+  })
+
+  it('minutes by their ID have a page of their own: it leads there, what the address was about with it, and reads nothing first', async () => {
+    window.history.replaceState(null, '', `/marketing/projects/MIN-2612-005#talk-${T}`)
+    await open('min-2612-005')
+    expect(m.replace).toHaveBeenCalledExactlyOnceWith(`/marketing/meeting-minutes/min-2612-005#talk-${T}`)
+    expect(m.task).not.toHaveBeenCalled()
   })
 
   // The review: a notice about it opened the task without the conversation.
