@@ -7,7 +7,7 @@
 // the import — one draft a party, its lines, an outside client's billing details, nothing twice, a new line added to the
 // party's draft, a new draft once that one is issued or bills someone else; a draft deleted or an invoice voided putting
 // its lines back; a line on a live invoice not withdrawn; Marketing's Billing saying which invoice a line is on.
-//   --now   the same, to the letter, over the database as it is today: every Marketing migration since has run on top —
+//   --now   (validate-marketing-bill-import-now.mjs) the same, to the letter, over the database as it is today: every Marketing migration since has run on top —
 //           a bill may be of a line sold since 20261227100000, and Finance's side of it reads as it did.
 // No live I/O.
 import assert from 'node:assert/strict'
