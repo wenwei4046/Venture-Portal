@@ -211,6 +211,11 @@ check(keys((await outlets()).visits), ['contactId', 'outletId', 'purchaseOn', 's
 check((await one('SELECT public.report_erp_read($1)', [from])).orders.map(o => [o.id, Number(o.total), o.lines]), [['2990-SO-1', 3250, []]], '…and an order without what was in it')
 await withOff('overview')
 check(keys((await outlets()).visits), ['contactId', 'outletId', 'purchaseOn', 'sales', 'source', 'status', 'visitOn'], 'Overview off: nobody’s name who served')
+const soldBy = async () => (await one('SELECT public.mkt_perf_goods($1)', [from])).sold.map(s => [s.day, Number(s.rm), s.by])
+const nameless = await soldBy()
+await withOff()
+const named = await soldBy()
+check([nameless.length > 0, nameless, named.every(s => s[2] === 'ANA')], [true, named.map(([d, rm]) => [d, rm, null]), true], '…nor beside what sold, Products alone: every sale, without who served')
 
 // Off a title: for whoever has it, but for the one it was given to.
 await boxes(U.ali, [], ['ads'])

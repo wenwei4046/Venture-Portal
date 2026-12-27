@@ -10,7 +10,7 @@ import { MARKETING } from './marketing'
 
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/marketing/performance-server', () => ({
-  POSTS_TAGS: { now: 'now', past: 'past' },
+  POSTS_TAGS: { now: 'now', past: 'past' }, waitsUntil: () => 0,
   readPosts: async () => ({
     posts: [
       { id: '1_2', channel: 'facebook', page: 'Carres', day: '2026-12-20', text: 'Raya is coming', kind: 'photo', photo: null, url: 'https://www.facebook.com/1/posts/2', views: 900, reach: null, likes: 40, comments: 3, shares: 2, saves: null },

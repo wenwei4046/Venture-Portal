@@ -194,7 +194,7 @@ $fn$;
 REVOKE ALL ON FUNCTION public.mkt_perf_outlets(date) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mkt_perf_outlets(date) TO authenticated;
 COMMENT ON FUNCTION public.mkt_perf_outlets(date) IS 'Marketing''s Performance, Overview and Ads: the outlets with their ad accounts and, from a day on (400 days back at most), the rows they are counted from — ad spend a day, when each inquiry came, visited and bought, the showrooms'' visits with who served. No customer''s name or number. The figures worked out: the tool marketing_performance.';
-COMMENT ON FUNCTION public.mkt_perf_goods(date) IS 'Marketing''s Performance, Products: what the showrooms'' visit logs say was bought from a day on (400 days back at most) — the brand, the products, the RM, who served —, the showrooms and 2990''s product stories. No customer''s name or number.';
+COMMENT ON FUNCTION public.mkt_perf_goods(date) IS 'Marketing''s Performance, Products: what the showrooms'' visit logs say was bought from a day on (400 days back at most) — the brand, the products, the RM, who served (with Overview open too) —, the showrooms and 2990''s product stories. No customer''s name or number.';
 
 -- ── 5. What sells, 2990's orders, the report ────────────────────────────────
 
@@ -204,6 +204,10 @@ SELECT pg_temp.swap_check('public.mkt_perf_goods(date)',
   $q$IF NOT ('products' = ANY (public.mkt_perf_pages())) THEN
     RAISE EXCEPTION 'What sells is not open to your account.' USING ERRCODE = '42501';
   END IF;$q$);
+-- Whoever served is Overview's to show, here as in mkt_perf_outlets: with Products alone a sale comes without the name.
+SELECT pg_temp.swap_check('public.mkt_perf_goods(date)',
+  $q$'by', v.sales_person,$q$,
+  $q$'by', CASE WHEN (SELECT 'overview' = ANY (public.mkt_perf_pages())) THEN v.sales_person END,$q$);
 
 -- The report: in Marketing everybody's, as since 10 December — while the three pages of money are open to them.
 SELECT pg_temp.swap_check('public.report_scope()',

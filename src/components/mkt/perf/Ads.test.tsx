@@ -175,6 +175,22 @@ describe('the ads', () => {
     await press(within(screen.getByRole('dialog', { name: '[产品USP] Corner sofa' })).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
+  it('an outlet whose ads did not come is not one without ads', async () => {
+    const feed: AdsFeed = { ...SAMPLE_ADS, refused: ['Home PJ · figures: busy'], ads: SAMPLE_ADS.ads.filter(a => a.outlet !== 'pj'), unlisted: [{ outlet: 'pj', account: 'Home PJ' }], gaps: [{ of: 'a2', outlet: 'pj', from: '2026-12-01', to: TODAY, what: [] }] }
+    await draw('?outlet=pj', {}, feed)
+    expect(screen.getAllByText('Meta gave no ads').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/No ads|^0 ads/)).toBeNull()
+    cleanup()
+    await draw('?outlet=pj&view=list', {}, feed)
+    expect(screen.getByText('Meta gave no ads')).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing matches/)).toBeNull()
+  })
+  it('marks what is not whole outlet by outlet', async () => {
+    const outlets = OUTLETS.map(o => (o.id === 'pj' ? { ...o, unspent: [{ from: TODAY, to: TODAY }] } : o))
+    await draw('', { outlets: Promise.resolve({ ok: true, outlets, sellers: [], noOrders: null, readAt: null }) })
+    const row = (name: string) => within(screen.getAllByRole('row').find(r => r.textContent?.includes(name)) as HTMLElement).getAllByRole('cell').slice(1).map(c => c.title.split('\n').at(-1)?.startsWith('without ') ?? false)
+    expect([row('Petaling Jaya').slice(0, 4), row('Kelana Jaya').some(Boolean)]).toEqual([[true, true, true, true], false])
+  })
   it('says what Meta did not give, in its own words', async () => {
     await draw('', {}, { ...SAMPLE_ADS, ads: [], refused: ['Carres KJ · figures: Meta did not answer in time.'] })
     expect(screen.getByText('Meta gave no ads')).toBeInTheDocument()

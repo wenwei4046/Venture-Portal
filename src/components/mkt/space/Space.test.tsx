@@ -68,7 +68,7 @@ const press = async (el: HTMLElement, more = {}) => { await act(async () => { fi
 const button = (name: string, of: string) => within(card(of)).getByRole('button', { name })
 const list = () => screen.queryAllByRole('menuitem').map(o => o.textContent)
 /** Another card's button follows only a moment later: a double click is one press. */
-const wait = (ms = 340) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
+const wait = () => act(async () => { await new Promise(r => setTimeout(r, 340)) })
 /** The stage a card shows, as its step says it. */
 const meant = (stage: number, ver = 0, level = 0) => ({ stage, ver, level })
 /** The page read again: the same tasks, but for what is said of them. */
@@ -333,8 +333,8 @@ describe('dragged', () => {
       // The browser's own goes to the lane under a card that was in the hand, and to one that was not.
       await press(name === TAGS ? card(name).closest('[data-lane]') as HTMLElement : card(name))
       expect(router.push.mock.calls).toEqual([[`/marketing/projects/${page}`]])
-      // The press that let a card go opens nothing for 350 ms: the next card's is a later one.
-      await wait(400)
+      // A click right after a card was let go is nobody's, for 350 ms (useCarry's `quiet`).
+      await act(async () => { await new Promise(r => setTimeout(r, 400)) })
     }
     expect(Object.values(actions).every(f => !f.mock.calls.length)).toBe(true)
   })

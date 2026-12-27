@@ -207,6 +207,10 @@ export function feedOf(span: Days, { outlets, sst, readAt, now }: Pick<AdsFeed, 
   return feed
 }
 
+/** Whether some outlets have no ad here because Meta did not give them, not because there are none. */
+export const adsLost = (feed: AdsFeed, days: Days, outlets: readonly string[]): boolean => !feed.ads.some(a => outlets.includes(a.outlet))
+  && (feed.unlisted.some(u => outlets.includes(u.outlet)) || gapsIn(feed.gaps, days).some(g => outlets.includes(g.outlet)))
+
 // ── Some ads over some days ──
 
 export interface AdSum {

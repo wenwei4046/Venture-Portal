@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useRef, useState, type CSSProperties, type MouseEvent, type UIEvent } from 'react'
-import { AD_KINDS, adName, COUNTS_AS, type AdKind, type AdsFeed, type CountsAs, type FeedAd } from '@/lib/marketing/ads-feed'
+import { AD_KINDS, adName, adsLost, COUNTS_AS, type AdKind, type AdsFeed, type CountsAs, type FeedAd } from '@/lib/marketing/ads-feed'
 import {
   BRINGS, COLS, deltaOf, figsOf, LEVELS, LEVEL_WORDS, NO_PICKS, piecesOf, sortRows, tableRows, totalOf, USUAL_COLS, USUAL_SIFT, NO_SIFT,
   type Brings, type Col, type ColKey, type Cut, type FigKey, type Figs, type Level, type Picks, type Sift, type SortKey, type TableRow,
@@ -211,7 +211,7 @@ export default function AdsTable({ feed, outlet, days, before, today, q, why, wo
               })}
             </tbody>
           </table>
-          {rows.length ? null : <div className={s.nothing}>Nothing matches the filter<button type="button" onClick={onClear}>Show all</button></div>}
+          {rows.length ? null : adsLost(feed, days, outlet ? [outlet] : Object.keys(feed.outlets)) ? <div className={s.nothing}>Meta gave no ads</div> : <div className={s.nothing}>Nothing matches the filter<button type="button" onClick={onClear}>Show all</button></div>}
           {rows.length > FIRST && !more ? <div className={s.nothing}><button type="button" onClick={() => setMore(true)}>Show all {count(rows.length)}</button></div> : null}
         </div>
         <div className={s.gFoot} data-slide="" onScroll={slide}>

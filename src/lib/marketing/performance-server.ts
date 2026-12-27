@@ -21,6 +21,10 @@ import { NET_KEYS, type Net } from './social'
 
 const [NOW_S, OVER_S, AGAIN_S] = [900, 86400, 21600]
 const WAIT_MS = 15000
+/** What is kept answers in a moment, but not in none. */
+const LEAST_MS = 1000
+/** When a page that asks now stops waiting for Meta: one limit over the list of the Pages, their posts, and what is asked twice. */
+export const waitsUntil = (): number => Date.now() + WAIT_MS
 /** This month's posts, let go when somebody asks for them again (performance-actions.ts); and those of the months before. */
 export const POSTS_TAGS = { now: 'mkt-posts-now', past: 'mkt-posts-past' } as const
 
@@ -100,9 +104,9 @@ async function instagram(ig: { id: string; username: string }, page: string, fro
 type Ask = { net: Net; of: string; key: string[]; ask: () => Promise<Read> }
 /** `to`: the last day that was asked — an answer of yesterday's has none of today. */
 type Month = Read & { to: string }
-async function readOne(a: Ask, { from, to }: Days, over: boolean): Promise<MetaSaid<Month>> {
+async function readOne(a: Ask, { from, to }: Days, over: boolean, until: number): Promise<MetaSaid<Month>> {
   const ask = (key: string[], keep: number) => metaKept<Month>({
-    key, last: [...a.key, from], keep, tag: over ? POSTS_TAGS.past : POSTS_TAGS.now, wait: WAIT_MS,
+    key, last: [...a.key, from], keep, tag: over ? POSTS_TAGS.past : POSTS_TAGS.now, wait: Math.max(LEAST_MS, until - Date.now()),
     read: async () => ({ ...(await a.ask()), to }), lacks: got => got.missing.find(m => m.passing)?.why ?? null,
   })
   const key = [...a.key, from, to]
@@ -112,7 +116,7 @@ async function readOne(a: Ask, { from, to }: Days, over: boolean): Promise<MetaS
 }
 
 /** These Pages' and their Instagram accounts' posts of a month, or of what there is of it. Never throws. */
-export async function readPosts(list: readonly ManagedPage[] | null, { from, to }: Days, over: boolean): Promise<PostsRead> {
+export async function readPosts(list: readonly ManagedPage[] | null, { from, to }: Days, over: boolean, until = waitsUntil()): Promise<PostsRead> {
   const system = process.env.META_SYSTEM_USER_TOKEN?.trim()
   const none = (why: string): PostsRead => ({ posts: [], refused: [why], gaps: NET_KEYS.map(net => ({ net, of: '', from, to, what: [] })), asked: [], readAt: null })
   if (!system) return none('Meta is not connected on this server.')
@@ -121,7 +125,7 @@ export async function readPosts(list: readonly ManagedPage[] | null, { from, to 
     { net: 'facebook', of: p.name || p.id, key: ['mkt-posts-fb-v6', p.id], ask: () => facebook(p, from, to, system) },
     ...(p.ig ? [{ net: 'instagram' as const, of: `@${p.ig.username}`, key: ['mkt-posts-ig-v5', p.ig.id], ask: () => instagram(p.ig!, p.id, from, to, system) }] : []),
   ])
-  const said = await Promise.all(asks.map(a => readOne(a, { from, to }, over)))
+  const said = await Promise.all(asks.map(a => readOne(a, { from, to }, over, until)))
   const refused: Refusal[] = []
   const gaps: PostsRead['gaps'] = []
   const posts = said.flatMap(({ got, why }, i) => {

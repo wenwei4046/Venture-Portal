@@ -140,6 +140,14 @@ describe('a platform that did not answer', () => {
   const less = (of: string[]) => POSTS.map(p => ({ ...p, on: Object.fromEntries(Object.entries(p.on).filter(([k]) => k !== 'instagram' || !of.includes(p.brand.code))) }))
   const LOST: Social = { ...SOCIAL, refused: [BUSY], posts: less(['CAR', '2990']), gaps: [gone(CAR), gone(HOME)], asked: SOCIAL.asked.map(a => (a.net === 'instagram' ? { ...a, at: null } : a)) }
   const line = (name: string) => within(screen.getAllByRole('row').find(r => r.textContent?.startsWith(name)) as HTMLElement).getAllByRole('cell').map(c => c.textContent)
+  it('a brand of which nothing came has not posted nothing', async () => {
+    const all = (['facebook', 'instagram'] as const).map(net => ({ ...gone(CAR), net }))
+    await draw({ ...SOCIAL, refused: [BUSY], posts: POSTS.filter(p => p.brand.code !== 'CAR'), gaps: all })
+    await press(screen.getByTitle('Brand'))
+    await press(within(screen.getByRole('listbox')).getByRole('option', { name: /Carres/ }))
+    expect(screen.getByText('Meta gave no posts')).toBeInTheDocument()
+    expect(screen.queryByText('No posts')).toBeNull()
+  })
   it('is named beside every sum it is missing from, and no rise or fall is said', async () => {
     await draw(LOST)
     expect(tiles().map(t => [t.querySelector('b')?.textContent, t.querySelector('small')?.textContent])).toEqual([
@@ -230,7 +238,7 @@ describe('read again, while the database does not answer', () => {
     never()
     const arrive = await open()
     await press(button())
-    await later(19_900)
+    await later(39_900)
     expect(screen.queryByText('Could not be read again')).toBeNull()
     await later(200)
     expect(screen.getByRole('status')).toHaveTextContent('Could not be read again')
@@ -247,7 +255,7 @@ describe('read again, while the database does not answer', () => {
     expect(button()).toBeDisabled()
     await arrive({ read: Promise.resolve({ at: READ + 60_000, missing: false }), social: Promise.resolve(SOCIAL) })
     expect(button()).toBeEnabled()
-    await later(30_000)
+    await later(60_000)
     expect(screen.queryByText('Could not be read again')).toBeNull()
   })
   it('refused, it says so at once and the page stays', async () => {

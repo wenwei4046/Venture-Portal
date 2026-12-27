@@ -47,6 +47,22 @@ describe('readPosts', () => {
     tokens.mockClear()
   })
 
+  // The list of the Pages, then their posts: 8 and 15 seconds, and a closed month asked again 15 more.
+  it('waits for Meta once over the list of the Pages and their posts, not for each of them', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    vi.setSystemTime(new Date('2026-12-24T04:00:00Z'))
+    vi.doMock('./server', () => ({ readBoard: async () => { throw new Error('no') }, readContents: async () => { throw new Error('no') } }))
+    vi.doMock('@/lib/auth', () => ({ getUser: async () => null }))
+    vi.doMock('@/lib/leads/pages-server', () => ({ managedPages: () => new Promise(done => setTimeout(() => done(PAGES), 7_000)) }))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)))
+    const { readSocial } = await import('./social-server')
+    let after = 0
+    const from = Date.now()
+    void readSocial('2026-11-01', '2026-12-24', '2026-12-24').then(() => { after = Date.now() - from })
+    for (let i = 0; i < 60 && !after; i++) await vi.advanceTimersByTimeAsync(500)
+    expect([after > 7_000, after <= 15_500]).toEqual([true, true])
+  })
   it('keeps a Page’s posts, likes and views when its comments are refused, and says so once', async () => {
     const { readPosts } = await import('./performance-server')
     const { posts, refused } = await readPosts(PAGES, DEC, false)

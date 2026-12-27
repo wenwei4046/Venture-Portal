@@ -176,6 +176,42 @@ describe('what is not known', () => {
     expect(within(screen.getByRole('region', { name: 'Social Media' })).getByText('without Instagram')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Ads' })).getByText('without Petaling Jaya')).toBeInTheDocument()
   })
+  const lost = (of: Outlet['brand'][], outlets: string[]) => {
+    const DEC = { from: '2026-12-01', to: TODAY }
+    const base = slimFeed(SAMPLE_ADS)
+    return {
+      social: Promise.resolve({ ...SOCIAL, refused: ['busy'], crowds: [CAR, HOME].flatMap(b => (['facebook', 'instagram'] as const).map(net => ({ net, brand: b, n: 1 }))), posts: SOCIAL.posts.filter(p => !of.includes(p.brand)),
+        gaps: of.flatMap(b => (['facebook', 'instagram'] as const).map(net => ({ net, brand: b, of: b.name + net, ...DEC, what: [] }))) }),
+      ads: Promise.resolve({ ...base, refused: ['busy'], ads: base.ads.map(a => (a.id === '1' ? { ...a, outlet: 'pj' } : a)).filter(a => !outlets.includes(a.outlet)), unlisted: outlets.map(outlet => ({ outlet, account: outlet })), gaps: outlets.map(outlet => ({ of: outlet, outlet, ...DEC, what: [] })) }),
+    }
+  }
+  const lines = (name: string) => [...screen.getByRole('region', { name }).querySelectorAll('p')].map(x => x.textContent)
+  it('never says none of a brand whose posts and ads did not come: a dash, and whose they are', async () => {
+    await draw(lost([CAR], ['kj']))
+    await brand('Carres')
+    expect(lines('Social Media')).toEqual(['–views', '–engagement', '–posts', 'without Facebook and Instagram', 'Meta gave no posts'])
+    expect(lines('Ads')).toEqual(['–ads running', 'without Kelana Jaya', 'Meta gave no ads'])
+    // All brands together: what runs is what the others said, and it says so.
+    await brand('All brands')
+    expect(lines('Social Media').slice(2, 4)).toEqual(['1post', 'without Carres on Facebook and Carres on Instagram'])
+    expect(lines('Ads')[0]).toBe('1ad running, without Kelana Jaya')
+  })
+  it('nor of everybody, on a first day with nothing kept', async () => {
+    await draw(lost([CAR, HOME], Object.keys(SAMPLE_ADS.outlets)))
+    expect(lines('Social Media')).toEqual(['–views', '–engagement', '–posts', 'without Facebook and Instagram', 'Meta gave no posts'])
+    expect([lines('Ads')[0], lines('Ads')[1].startsWith('without '), lines('Ads').at(-1)]).toEqual(['–ads running', true, 'Meta gave no ads'])
+  })
+  it('marks what is not whole outlet by outlet, and in their sum', async () => {
+    const outlets = OUTLETS.map(o => (o.id === 'pj' ? { ...o, unspent: [{ from: TODAY, to: TODAY }], unsaid: [{ from: '2026-12-08', to: '2026-12-08' }] } : o))
+    await draw({ outlets: Promise.resolve({ ...READ, outlets }) })
+    const row = (name: string) => within(screen.getAllByRole('row').find(r => r.querySelector('td b')?.textContent === name) as HTMLElement).getAllByRole('cell').slice(1)
+    const marked = (name: string) => row(name).flatMap(c => { const t = c.title.split('\n').at(-1)!; return t.startsWith('without ') ? [`${c.dataset.name}: ${t}`] : [] })
+    const less = ['Ad spend: without 10 Dec', 'ROAS: without 10 Dec', 'Inquiries: without 8 Dec', 'CPL: without 8 – 10 Dec', 'Visit rate: without 8 Dec']
+    expect(marked('Petaling Jaya')).toEqual(less.filter(x => !x.startsWith('ROAS')))
+    expect(marked('All')).toEqual(less)
+    expect(marked('Kelana Jaya')).toEqual([])
+    expect([row('All')[2], row('Kelana Jaya')[2]].map(c => c.querySelector('span')?.className ?? '')).toEqual([expect.stringMatching(/pfLess/), ''])
+  })
   it('says that 2990’s orders were not read, there and on its products', async () => {
     const why = '2990’s orders could not be read. Try again in a moment.'
     await draw({ outlets: Promise.resolve({ ...READ, noOrders: why, goods: { own: null, carres: CARRES } }) })

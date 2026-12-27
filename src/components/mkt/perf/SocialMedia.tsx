@@ -115,6 +115,8 @@ function Posts({ social, open: asked, days, today, first, gone, view, onView, br
   const found = sortPosts(postsIn(got.posts, { days, brand, nets, q }), by, nets)
   const one = got.posts.find(p => p.id === open)
   const list = view === 'look' ? found.slice(0, 5) : found
+  /** No post, and some of them did not come: not that nothing was posted. */
+  const lost = !now.length && gapsIn(gapsOf(got, nets, brand), days).length > 0
   return (
     <>
       <div className={s.pfHere}>
@@ -140,7 +142,7 @@ function Posts({ social, open: asked, days, today, first, gone, view, onView, br
         ) : null}
       </div>
       {view === 'look' ? null : phoneSearch}
-      {!found.length ? <p className={f.none} title={why || undefined}>{got.posts.length || !why ? 'No posts' : 'Meta gave no posts'}</p>
+      {!found.length ? <p className={f.none} title={why || undefined}>{lost || (!got.posts.length && why) ? 'Meta gave no posts' : 'No posts'}</p>
         : view === 'list' ? <Table posts={list} nets={nets} by={by} onSort={setSort} onOpen={setOpen} />
         : <div className={`${s.soCards}${view === 'look' ? ` ${s.soRow}` : ''}`}>{list.map(p => <Card key={p.id} p={p} nets={nets} on={p.id === open} onOpen={setOpen} />)}</div>}
       {one ? <One p={one} onClose={() => setOpen('')} /> : null}

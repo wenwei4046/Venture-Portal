@@ -18,7 +18,7 @@ vi.mock('@/lib/leads/pages-server', () => ({ managedPages: list }))
 const months = vi.hoisted(() => [] as [string, string, boolean][])
 const URL = 'https://www.facebook.com/11/posts/5'
 vi.mock('./performance-server', () => ({
-  POSTS_TAGS: { now: 'now', past: 'past' },
+  POSTS_TAGS: { now: 'now', past: 'past' }, waitsUntil: () => 0,
   readPosts: async (pages: unknown, { from, to }: { from: string; to: string }, over: boolean) => {
     if (pages !== PAGES) throw new Error('the list that was read')
     months.push([from, to, over])

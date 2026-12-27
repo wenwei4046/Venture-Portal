@@ -2,7 +2,7 @@
 
 import { Suspense, use, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { cheapest, each, gotWord, type AdsFeed } from '@/lib/marketing/ads-feed'
+import { adsLost, cheapest, each, gotWord, type AdsFeed } from '@/lib/marketing/ads-feed'
 import { gapsIn, listed, without } from '@/lib/marketing/gaps'
 import { buyersOf, moduleWord, ordersIn, partsOf, productLines, type Goods } from '@/lib/marketing/goods'
 import {
@@ -209,19 +209,24 @@ function AdsCard({ ads: read, days, today, brand, to }: At & { ads: Promise<AdsF
   const feed = use(read)
   const mine = useMemo(() => feed.ads.filter(a => !brand || feed.outlets[a.outlet]?.brand.code === brand), [feed, brand])
   const why = feed.refused.join('\n')
-  if (!feed.ads.length) return <None title={why || undefined}>{why ? 'Meta gave no ads' : 'No ads'}</None>
+  const here = adOutlets(feed, brand)
+  const lost = adsLost(feed, days, here)
+  if (!feed.ads.length && !lost) return <None title={why || undefined}>{why ? 'Meta gave no ads' : 'No ads'}</None>
   const told = mine.filter(a => a.on !== null)
   const on = told.filter(a => a.on).length
   const early = days.from < feed.from
   const rows = days.to < feed.from ? [] : cheapest(feed, mine, early ? { from: feed.from, to: days.to } : days)
-  const here = adOutlets(feed, brand)
   const gone = gapsIn(feed.gaps, days).filter(g => here.includes(g.outlet))
+  /** Whose ads that run are not among those counted. */
+  const dark = listed(feed.unlisted.filter(u => here.includes(u.outlet)).map(u => feed.outlets[u.outlet]?.name ?? ''))
   return (
     <>
-      <div className={`${s.pfFigs} ${s.ovFigs}`}>{told.length || !mine.length ? <Fig v={count(on)} k={on === 1 ? 'ad running' : 'ads running'} /> : <Fig v="–" k="ads running" title={why || 'Meta did not say which ads run'} />}</div>
+      <div className={`${s.pfFigs} ${s.ovFigs}`}>
+        {told.length || !(mine.length || dark) ? <Fig v={count(on)} k={`${on === 1 ? 'ad running' : 'ads running'}${dark ? `, without ${dark}` : ''}`} title={dark ? why || undefined : undefined} /> : <Fig v="–" k="ads running" title={why || 'Meta did not say which ads run'} />}
+      </div>
       {gone.length ? <Less title={why}>{without(listed(gone.map(g => feed.outlets[g.outlet]?.name ?? '')), gone, days, today)}</Less> : null}
-      <p className={s.ovCap}>Cheapest inquiries{early && rows.length ? ` since ${sayDay(feed.from, today)}` : ''}</p>
-      {rows.length ? (
+      {lost ? null : <p className={s.ovCap}>Cheapest inquiries{early && rows.length ? ` since ${sayDay(feed.from, today)}` : ''}</p>}
+      {lost ? <None title={why || undefined}>Meta gave no ads</None> : rows.length ? (
         <div className={s.ovRows}>
           {rows.map(r => (
             <Link key={r.ad.id} href={to(r.ad.id)} prefetch={false} title={r.ad.name}>
@@ -321,14 +326,16 @@ function SocialCard({ social: read, days, today, brand, to }: At & { social: Pro
   const by = firstKnown(posts)
   const top = sortPosts(posts, by === 'posts' ? 'day' : by === 'eng' ? 'eng' : 'views', NET_KEYS).slice(0, 3)
   const gone = gapsIn(got.gaps, days, HEART[by]).filter(g => !brand || !g.brand || g.brand.code === brand)
+  /** No post, and some of them did not come: how many there are nobody knows. */
+  const lost = !posts.length && gone.length > 0
   return (
     <>
       <div className={`${s.pfFigs} ${s.ovFigs}`}>
         <Fig v={views === null ? '–' : count(views)} k="views" title={views === null ? why || 'Meta gives no views' : undefined} />
         {rate !== null || eng === null ? <Fig v={rate === null ? '–' : pct(rate)} k="engagement" title={rate === null ? why || 'Not known without the views' : `${count(eng ?? 0)} likes, comments, shares and saves, out of the views`} /> : <Fig v={count(eng)} k="engagement" title="Likes, comments, shares and saves" />}
-        <Fig v={count(posts.length)} k={posts.length === 1 ? 'post' : 'posts'} />
+        <Fig v={lost ? '–' : count(posts.length)} k={posts.length === 1 ? 'post' : 'posts'} title={lost ? why || undefined : undefined} />
       </div>
-      {gone.length && posts.length ? <Less title={why}>{without(whose(gone, got.crowds, brand), gone, days, today)}</Less> : null}
+      {gone.length ? <Less title={why}>{without(whose(gone, got.crowds, brand), gone, days, today)}</Less> : null}
       {top.length ? (
         <>
           <p className={s.ovCap}>{by === 'views' ? 'Most viewed' : by === 'eng' ? 'Most engagement' : 'Latest'}{early ? ` since ${sayDay(got.from, today)}` : ''}</p>
@@ -348,7 +355,7 @@ function SocialCard({ social: read, days, today, brand, to }: At & { social: Pro
             })}
           </div>
         </>
-      ) : <None title={why || undefined}>{got.posts.length || !why ? 'No posts' : 'Meta gave no posts'}</None>}
+      ) : <None title={why || undefined}>{lost || (!got.posts.length && why) ? 'Meta gave no posts' : 'No posts'}</None>}
     </>
   )
 }
@@ -359,7 +366,7 @@ const OUTLET_HEADS: readonly [string, FigureKey][] = [
   ['Sales', 'sales'], ['AOV', 'aov'], ['Ad spend', 'spend'], ['ROAS', 'roas'], ['Inquiries', 'inq'], ['CPL', 'cpl'], ['Visits', 'visits'], ['Visit rate', 'vr'], ['Orders', 'orders'], ['Conversion', 'cv'],
 ]
 
-function By({ outlets: read, days, brand }: At & { outlets: OverviewProps['outlets'] }) {
+function By({ outlets: read, days, today, brand }: At & { outlets: OverviewProps['outlets'] }) {
   const got = use(read)
   const [by, setBy] = useState<'outlets' | 'people'>('outlets')
   if (!got.ok) return null
@@ -373,20 +380,23 @@ function By({ outlets: read, days, brand }: At & { outlets: OverviewProps['outle
         </div>
         {by === 'people' ? <span className={s.ovNote}>From the visit log, walk-ins included</span> : null}
       </div>
-      {by === 'outlets' ? <OutletTable outlets={mine} days={days} /> : <People sellers={got.sellers} outlets={mine} days={days} />}
+      {by === 'outlets' ? <OutletTable outlets={mine} days={days} today={today} /> : <People sellers={got.sellers} outlets={mine} days={days} />}
     </div>
   )
 }
 
-function OutletTable({ outlets, days }: { outlets: readonly Outlet[]; days: Days }) {
+function OutletTable({ outlets, days, today }: { outlets: readonly Outlet[]; days: Days; today: string }) {
   const long = daysLong(days)
   const rows = outletRows(outlets, days)
   if (!rows.length) return <None>Nothing in these days</None>
-  const cells = (p: Path) => OUTLET_HEADS.map(([name, key]) => {
+  const cells = (p: Path, of: readonly Outlet[]) => OUTLET_HEADS.map(([name, key]) => {
     const m = FIGURES[key]
     const v = m.of(p, long)
     const blank = key === 'sales' && !v && p.orders ? `${count(p.orders)} orders without an amount` : ''
-    return <td key={key} data-name={name} title={(m.how && v !== null ? m.how(p, long) : blank || (v === null ? noneWord(key, p) : '')) || undefined}><span>{v === null ? '–' : m.say(v)}</span></td>
+    /** Some of it did not come: in amber, and whose or which days when pointed at. */
+    const less = v !== null && notWhole(key, p) ? lessOf(key, of, days, today) : ''
+    const tip = [m.how && v !== null ? m.how(p, long) : blank || (v === null ? noneWord(key, p) : ''), less].filter(Boolean).join('\n')
+    return <td key={key} data-name={name} title={tip || undefined}><span className={less ? s.pfLess : undefined}>{v === null ? '–' : m.say(v)}</span></td>
   })
   return (
     <table className={`${s.soTab} ${s.ovTab} ${s.ovOuts}`}>
@@ -395,10 +405,10 @@ function OutletTable({ outlets, days }: { outlets: readonly Outlet[]; days: Days
         {rows.map(({ outlet: o, path }) => (
           <tr key={o.id}>
             <td><span className={s.ovWho}><CoMark co={o.brand} /><span title={o.name}><b>{o.name}</b>{o.also.length ? <small title={`with ${o.also.join(', ')}`}>with {o.also.join(', ')}</small> : null}</span></span></td>
-            {cells(path)}
+            {cells(path, [o])}
           </tr>
         ))}
-        {rows.length > 1 ? <tr className={s.ovSum}><td><span className={s.ovWho}><span><b>All</b></span></span></td>{cells(pathOf(outlets, days))}</tr> : null}
+        {rows.length > 1 ? <tr className={s.ovSum}><td><span className={s.ovWho}><span><b>All</b></span></span></td>{cells(pathOf(outlets, days), outlets)}</tr> : null}
       </tbody>
     </table>
   )

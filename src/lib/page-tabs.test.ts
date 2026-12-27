@@ -36,13 +36,20 @@ describe('every portal page asks its tabs (HR revamp 8b)', () => {
     for (const route of [...ROUTES, ...OPEN_PAGES]) expect(FILES.has(route), `${route} has no page`).toBe(true)
   })
 
+  /** One page leads an address of before, and whoever it is closed to, on to a page that is open — and only then asks (2026-12-27). */
+  const LEADS_ON: PageRoute = '/marketing/performance'
   it('has every listed page ask requirePage with its own route, first', () => {
     for (const route of ROUTES) {
       const src = FILES.get(route)!.replace(/\r\n/g, '\n')
       const calls = [...src.matchAll(/requirePage\('([^']+)'\)/g)].map(m => m[1])
       expect(calls, route).toEqual([route])
       const body = src.slice(src.indexOf('export default async function'))
-      expect(body.slice(body.indexOf('{', body.indexOf(')')) + 1).trimStart().startsWith(`await requirePage('${route}')`), route).toBe(true)
+      const inside = body.slice(body.indexOf('{', body.indexOf(')')) + 1).trimStart()
+      const asks = inside.indexOf(`await requirePage('${route}')`)
+      if (route === LEADS_ON) expect(inside.slice(0, asks).trim().split('\n').map(l => l.trim())).toEqual([
+        'const [q, { tabs }] = await Promise.all([searchParams, requireAuth()])', 'const elsewhere = leadsTo(q, officeToday(), page => opensPage(tabs, page))', 'if (elsewhere) redirect(elsewhere)',
+      ])
+      else expect(asks, route).toBe(0)
     }
   })
 

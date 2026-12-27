@@ -101,4 +101,12 @@ describe('an address of before', () => {
     expect(await open('', { m: '2026-11' })).toBe('to /marketing/performance/social?days=2026-11-01~2026-11-30')
     expect(await open('analysis')).toBe('to /marketing/performance/products')
   })
+  it('and, the Overview closed, to a page that is open — before anybody is sent away', async () => {
+    viewer.tabs = ['mkt.perf_social.view']
+    expect(await open('', { m: '2026-11' })).toBe('to /marketing/performance/social?days=2026-11-01~2026-11-30')
+    expect(await open('')).toBe('to /marketing/performance/social')
+    viewer.tabs = []
+    expect(await open('', { m: '2026-11' })).toBe('to /dashboard')
+    expect(Object.values(read).map(f => f.mock.calls.length)).toEqual([0, 0, 0, 0])
+  })
 })

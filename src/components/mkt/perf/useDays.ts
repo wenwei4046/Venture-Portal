@@ -27,8 +27,9 @@ export interface PageDays {
   gone: string | null
 }
 
-/** Meta's longest wait is fifteen seconds (performance-server.ts); the database's has no end of its own. */
-const AGAIN_MS = 20_000
+/** Longer than the longest wait behind it, or it would say that nothing came and then change by itself: twenty seconds for the
+ * database (performance-kept.ts), then fifteen for a showroom's sheet (live-spend.ts) — Meta's twelve and fifteen are inside. */
+const AGAIN_MS = 40_000
 /**
  * *Read again*, outside any transition: React holds every link back while an action that is awaited inside one has not answered
  * (27 Dec 2026, the user: "Social Media 回 Overview 时各冻住一次" — the database stood still for a minute and a half). The page that comes

@@ -4,7 +4,7 @@ import { readAdsFeed } from '@/lib/marketing/ads-server'
 import { slimFeed } from '@/lib/marketing/ads-feed'
 import { readOutlets } from '@/lib/marketing/outlets-server'
 import { readAdsAgain } from '@/lib/marketing/performance-actions'
-import { markOf, oldAddress, pageDays, PERF_MONTHS } from '@/lib/marketing/performance-days'
+import { leadsTo, markOf, pageDays, PERF_MONTHS } from '@/lib/marketing/performance-days'
 import { readSocial } from '@/lib/marketing/social-server'
 import { addMonths } from '@/lib/marketing/board'
 import { officeToday } from '@/lib/office-time'
@@ -22,10 +22,10 @@ type Query = { days?: string; m?: string; show?: string }
  * unticked (People › Permissions); its three cards are the other pages' — one that is closed has none here, and is not read.
  */
 export default async function PerformanceOverviewPage({ searchParams }: { searchParams: Promise<Query> }) {
-  await requirePage('/marketing/performance')
   const [q, { tabs }] = await Promise.all([searchParams, requireAuth()])
-  const old = oldAddress(q, officeToday())
-  if (old) redirect(old)
+  const elsewhere = leadsTo(q, officeToday(), page => opensPage(tabs, page))
+  if (elsewhere) redirect(elsewhere)
+  await requirePage('/marketing/performance')
   const page = await pageDays(q.days, PERF_MONTHS.sales)
   const { from, to } = page.span
   // Its cards show the ads and the posts of the days alone, so Meta is asked for their months and no others — none before the
