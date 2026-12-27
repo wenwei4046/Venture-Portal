@@ -60,12 +60,13 @@ describe("+ Category", () => {
     expect((q.self.state.lines as Line[]).map(l => l.name)).toEqual(["SOFA"]);
   });
 
-  it("an item's ERP category opens its Change item on The Conts, and leaves Add item's source as it was", () => {
-    const P = QuoteLogic.prototype as unknown as Record<string, (...a: unknown[]) => { home: string }>;
+  it("an item's ERP category opens its Change item on The Conts, and Add item on every one of its SKUs", () => {
+    const P = QuoteLogic.prototype as unknown as Record<string, (...a: unknown[]) => { home: string; cur: string; kind?: string }>;
     const catalog = { kinds: { "ct:Ceiling fan": { label: "Ceiling fan", src: "conts" } }, items: [{ code: "F", name: "FAN", cost: 1, src: "conts", kind: "ct:Ceiling fan" }, { code: "B", name: "BED", cost: 1, url: "x", kind: "bed" }] };
     const lines = [{ id: "l", kind: "ct:Ceiling fan" }], pkg = { cats: [{ items: [{ kind: "ct:Ceiling fan" }] }] };
     expect(P.sheetSources.call({}, { catalog, lines, sheet: { mode: "swap", id: "l" } }, pkg).home).toBe("conts");
-    expect(P.sheetSources.call({}, { catalog, lines, sheet: { mode: "add", ci: 0 } }, pkg).home).toBe("b2b");
+    // One list, the ERP's (the user, 2026-12-27), with no category picked.
+    expect(P.sheetSources.call({}, { catalog, lines, sheet: { mode: "add", ci: 0 } }, pkg)).toMatchObject({ cur: "conts", kind: "" });
   });
 
   it("comes along on a duplicate", () => {

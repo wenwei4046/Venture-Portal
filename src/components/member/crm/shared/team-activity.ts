@@ -234,7 +234,7 @@ export function activityVM(x: ActivityIn) {
   const lateAll = all.some(s => LV(s.waitMax)[0]);
   const sortKey = st.sort?.k ?? null, dir = st.sort?.d ?? 1;
   const H: [string, SortKey | null, string?][] = [["", null, "flex-start"], ["Leads", "leads"], ["Avg reply", "avg"], ["Waiting", "waitMax"], ["Appt", "appt"], ["Show-up", "show"]];
-  const seg = (on: boolean) => ({ bg: on ? "#fff" : "transparent", fg: on ? C.ink : C.muted, sh: on ? "0 1px 2px rgba(42,22,12,.12)" : "none" });
+  const seg = (on: boolean) => ({ bg: on ? "var(--crm-card)" : "transparent", fg: on ? C.ink : C.muted, sh: on ? "0 1px 2px rgba(42,22,12,.12)" : "none" });
   const pick = (team: string, who: string | null) => () => set({ team, who, menu: false, pMenu: false });
   const T = teams.find(t => t.key === st.team);
   const whoTeam = st.who ? book.teamOf(st.who) : null;
@@ -261,7 +261,7 @@ export function activityVM(x: ActivityIn) {
     setTo: (e: { target: { value: string } }) => { const v = e.target.value; if (v) set({ to: v }); },
     tiles, cols: COLS,
     // v4 8e: the espresso strip — white figures, the Waiting figure #FFB38A when any wait is late; "Avg", "Came".
-    pTiles: tiles.map(t => ({ ...t, k: t.k === "Show-up" ? "Came" : t.k === "Avg reply" ? "Avg" : t.k, c: t.k === "Waiting" && anyLate ? STRIP_LATE : "#fff" })),
+    pTiles: tiles.map(t => ({ ...t, k: t.k === "Show-up" ? "Came" : t.k === "Avg reply" ? "Avg" : t.k, c: t.k === "Waiting" && anyLate ? STRIP_LATE : "var(--crm-on)" })),
     anyLate,
     ads, adVal: adSel, adOn: adSel !== "all", setAd: (e: { target: { value: string } }) => set({ ad: e.target.value }),
     perVal: st.per, setPer: (e: { target: { value: string } }) => set({ per: e.target.value as Period }),

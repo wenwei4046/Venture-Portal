@@ -1780,6 +1780,17 @@ A bill's sheet (Insight › bills) shares the member's own bill with colleagues 
 - **A share request** (an 88% sheet): the bill number, *customer · venue · day*, the status tag (warn *Waiting for ANTHONY* / *With HR*, good *Shared*, bad *Rejected by HR* / *Declined by ANTHONY*, none *Withdrawn*); facts *Bill total · Salesperson · Split · Note · HR's reason*; **SHARED WITH** — each colleague, *50% · RM 2,150.00* and their answer; **AUDIT HISTORY** (*Share request sent · Accepted · Approved by HR …*). The colleague still to answer: *Note (optional)* and **Decline** · **Accept** side by side; the salesperson while it is open: **Withdraw request** (red outline; *Tap again to withdraw*); **Done**.
 - **Where it waits** — Today's *Needs your action*: *Accept HC-SO-2610-004?* · *LUCAS shared it with you*. The bell: NEEDS YOU *LUCAS shared HC-SO-2610-004 with you* · *Your part 50% · MITEC* (*Accept or decline*, amber *Waiting for your answer*); every other step under UPDATES (*Open share request*), kind label *Share order*.
 
+### The Revenue app — IR's own look (v4.356, 2026-12-27)
+
+On IR only (`data-rv-look="ir"`; the owner chose Steel for light, Midnight for dark, both on Midnight's layout). Fair, DC and every other view keep the palettes above. The values stand in globals.css › IR'S OWN LOOK; the rule is `.claude/rules/revenue/revenue-app.md` › IR'S OWN LOOK.
+- **Colours** — light: a cool grey page, white cards, navy ink, blue accent; dark: a near-black page, slate cards, white ink, gold accent. Lettering on the accent is `--rv-on` (white by day, dark by night).
+- **Type** — Hanken Grotesk throughout; the big figures at weight 300, page titles 24 / 600.
+- **Glass** — a faint light behind the page, see-through cards with a light edge; the bottom bar, sheets and Profile's small header blur what is under them. Lists, pop-up windows and the CRM's columns are solid.
+- **Picking an item (IR Quote)** — a list to choose from never stands white on white: a tinted ground (`--irq-ground`), one card a product, a tinted head over each category, the chosen one tinted and outlined.
+- **Shapes** — cards 22px round with no border; the phone's bottom bar a floating pill, the place it stands on filled with ink; main buttons are pills in the accent.
+- **Appearance** — Profile › Settings: Automatic · Light · Dark, kept on the device.
+- **Paper stays paper** — the quotation, its A4 sample and the signature pad are white in both.
+
 ### The Revenue app — Not my order (v4.270, 2026-11-14)
 
 A bill's sheet (Insight › bills) has *Not my order* in its ⋯, under *Share order* (the user: "现在他们那边本来就有一个 function（比如三个点之类的），按他们的 sales order 可以 share 单，现在是多了一个 function"): the salesperson on a bill they only keyed or scanned for somebody asks HR to take it off them, and HR's Approve makes it count for nothing. `components/member/app/insight/notmine/` — `NotMineSheet`, `NotMineRequestSheet`; the share sheets' classes (`share.module.css`) and Profile's; the icon `notMine` (a person with a minus — the share icon's person, its plus taken away).
@@ -1990,6 +2001,7 @@ Marketing's own pages (Marketing's view, above), each at its own address and fol
 ---
 
 ## Part IV — Version index
+- **v4.374** · 2026-12-27 · **IR's own look** — the Revenue app on IR in Steel by day and Midnight by night, with *Appearance* in Profile › Settings; Fair and DC unchanged → The Revenue app — IR's own look
 - **v4.373** · 2026-12-27 · **IR Quote: + Category in Customize** (the user: "增加+號，業務可以自己加catagory, 比方說masterroom, 2nd room 之類的") — *+ Category* stands at the right of each group's heading (on a phone, above the open tab's first category): a name, or one of six ideas; the new category is the quotation's own, with a bin beside its name → Revenue app › IR Quote
 - **v4.372** · 2026-12-27 · **Quote settings without *Master list*** (the user: "masterlist 收起来") — the tab is gone on the computer and the phone; its items stay behind, for room types' prices and photos and for saved quotations → Revenue app › IR Quote
 - **v4.371** · 2026-12-27 · **No *Price list* group in IR's SKU Master** (the user: "pricelist可以删掉") — IR's own items stand under the ERP's categories; *Category* in the item's window offers the ERP's, and an item with a The Conts SKU takes that SKU's → Product List

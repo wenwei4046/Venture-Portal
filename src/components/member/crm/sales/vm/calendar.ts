@@ -155,7 +155,7 @@ export function calendarVM(ctx: SalesCtx) {
     const okO = !!selR && (selR !== "Other" || !!txt.trim());
     Object.assign(lost, {
       isLost: true, notLost: false, otherText: txt, otherBd: selR === "Other" ? "var(--crm-ink)" : "var(--crm-rule)",
-      lostReasons: opts.map(([label, , icon]) => { const on = selR === label; return { label, icon, pick: () => setO({ reason: on ? "" : label }), bg: on ? "var(--crm-tint-attention)" : "#fff", fg: "var(--crm-ink)", bd: on ? "var(--crm-oxblood)" : "var(--crm-rule)", ic: "var(--crm-oxblood)", ring: on ? "var(--crm-oxblood)" : "var(--crm-line)", dot: on ? "var(--crm-oxblood)" : "transparent" }; }),
+      lostReasons: opts.map(([label, , icon]) => { const on = selR === label; return { label, icon, pick: () => setO({ reason: on ? "" : label }), bg: on ? "var(--crm-tint-attention)" : "var(--crm-card)", fg: "var(--crm-ink)", bd: on ? "var(--crm-oxblood)" : "var(--crm-rule)", ic: "var(--crm-oxblood)", ring: on ? "var(--crm-oxblood)" : "var(--crm-line)", dot: on ? "var(--crm-oxblood)" : "transparent" }; }),
       otherSet: (e: ChangeEvent<HTMLInputElement>) => { const v = e.target.value; setO({ otherText: v, reason: v.trim() ? "Other" : selR === "Other" ? "" : selR }); },
       lostSaveBg: okO ? "var(--crm-oxblood)" : "var(--crm-line)",
       lostSave: okO ? async () => {
@@ -187,7 +187,7 @@ export function calendarVM(ctx: SalesCtx) {
       });
     },
     calViews: ([["month", "Month"], ["week", "Week"], ["day", "Day"]] as const).map(([k, label]) => ({
-      label, pick: () => patch({ calView: k }), bg: cv === k ? "#fff" : "transparent", fg: cv === k ? "var(--crm-ink)" : "var(--crm-muted)", weight: cv === k ? 650 : 500, shadow: cv === k ? "0 1px 3px rgba(42,22,12,.12)" : "none",
+      label, pick: () => patch({ calView: k }), bg: cv === k ? "var(--crm-card)" : "transparent", fg: cv === k ? "var(--crm-ink)" : "var(--crm-muted)", weight: cv === k ? 650 : 500, shadow: cv === k ? "0 1px 3px rgba(42,22,12,.12)" : "none",
     })),
     calIsMonth: cv === "month", calIsWeek: cv === "week", calIsDay: cv === "day",
     // Book appt, top right (the owner, 2026-11-19: "calendar 的右上角点击之后能直接 book appt"): pick one of one's customers,
@@ -198,13 +198,13 @@ export function calendarVM(ctx: SalesCtx) {
     calMonths: Array.from({ length: 12 }, (_, k) => {
       const d = new Date(now.getFullYear(), now.getMonth() - 3 + k, 1), on = d.getFullYear() === ym[0] && d.getMonth() === ym[1];
       return { label: gb(d, { month: "short" }) + (d.getFullYear() !== now.getFullYear() ? " " + String(d.getFullYear()).slice(2) : ""),
-        bg: on ? "var(--crm-rust)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", border: on ? "var(--crm-rust)" : BORDER, weight: on ? 650 : 500, pick: () => patch({ calYM: [d.getFullYear(), d.getMonth()], calSel: d.getTime() }) };
+        bg: on ? "var(--crm-rust)" : "var(--crm-card)", fg: on ? "var(--crm-on)" : "var(--crm-ink)", border: on ? "var(--crm-rust)" : BORDER, weight: on ? 650 : 500, pick: () => patch({ calYM: [d.getFullYear(), d.getMonth()], calSel: d.getTime() }) };
     }),
     calWk: ["M", "T", "W", "T", "F", "S", "S"],
     calCells: Array.from({ length: weeks * 7 }, (_, k) => {
       const d = new Date(ym[0], ym[1], 1 - lead0 + k), t = d.getTime(), inM = d.getMonth() === ym[1], isT = t === T, isS = t === sel, ev = evOn(t);
       return { n: d.getDate(), pick: guard(() => patch({ calSel: t, calYM: [d.getFullYear(), d.getMonth()] })), edge: k % 7 ? "1px solid var(--crm-rule-soft)" : "0",
-        bg: isS && !isT ? "var(--crm-sel)" : "transparent", dotBg: isT ? "var(--crm-rust)" : "transparent", fg: isT ? "#fff" : inM ? "var(--crm-ink)" : "var(--crm-faint-2)", weight: isT || isS ? 700 : 500,
+        bg: isS && !isT ? "var(--crm-sel)" : "transparent", dotBg: isT ? "var(--crm-rust)" : "transparent", fg: isT ? "var(--crm-on)" : inM ? "var(--crm-ink)" : "var(--crm-faint-2)", weight: isT || isS ? 700 : 500,
         isT, isS, inM, has: ev.length > 0, evC: t >= T ? "var(--crm-orange)" : "var(--crm-st-lost)",
         ev: ev.slice(0, 2).map(a => ({ t: timeLabel(a.at).replace(":00", "").replace(" ", "") + " " + firstName(a.c.name), bg: colOf(a), open: openInfo(a.c) as ((e: MouseEvent<HTMLElement>) => void) | undefined }))
           // "+N" keeps the cell's select-day.
@@ -224,7 +224,7 @@ export function calendarVM(ctx: SalesCtx) {
     weekCols: Array.from({ length: 7 }, (_, k) => {
       const d = wd(k), t = d.getTime(), isT = t === T, isS = t === sel;
       return { wk: d.toLocaleDateString("en-GB", { weekday: "short" }), n: d.getDate(), edge: k ? "1px solid var(--crm-rule-soft)" : "0", bg: isS && !isT ? "var(--crm-sel)" : "transparent",
-        dotBg: isT ? "var(--crm-rust)" : "transparent", fg: isT ? "#fff" : "var(--crm-ink)", weight: isT || isS ? 700 : 500, pick: guard(() => setSel(t)),
+        dotBg: isT ? "var(--crm-rust)" : "transparent", fg: isT ? "var(--crm-on)" : "var(--crm-ink)", weight: isT || isS ? 700 : 500, pick: guard(() => setSel(t)),
         ev: evOn(t).map(a => ({ time: timeLabel(a.at), name: firstName(a.c.name), bg: colOf(a), open: openInfo(a.c) })) };
     }),
     selLabel: (sel === T ? "Today · " : "") + new Date(sel).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }),
@@ -257,7 +257,7 @@ export function calendarVM(ctx: SalesCtx) {
         // Sent once, it may go again (the owner, 2026-10-14: "upcoming 的 reminder 發過之後還可以再發"): the button keeps
         // its green "sent" look and reads Send again; one at a time per visit (a double tap sent twice before).
         rLabel: done ? "Send again" : "Send reminder", rIcon: done ? "m5 12 5 5 9-10" : "M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z",
-        rBg: done ? "#fff" : "var(--crm-rust)", rFg: done ? "var(--crm-brown)" : "#fff", rBd: done ? "var(--crm-tint-follow)" : "var(--crm-rust)", rCur: "pointer",
+        rBg: done ? "var(--crm-card)" : "var(--crm-rust)", rFg: done ? "var(--crm-brown)" : "var(--crm-on)", rBd: done ? "var(--crm-tint-follow)" : "var(--crm-rust)", rCur: "pointer",
         remind: () => { void oneAtATime(`remind:${a.v.id}`, () => act.remind(a.v.id)).then(ok => { if (ok && done) act.toast(`Reminder sent again to ${a.c.name}`); }); } };
     }),
     // Customer info (Edit · Open chat) and its form, as on Contacts (rev 1010 §3).

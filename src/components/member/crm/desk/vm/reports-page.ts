@@ -77,9 +77,9 @@ export function reportsVM(ctx: DeskCtx) {
   const brand = data.view ? "all" : ui.insSrc ?? "all";
   const brands = data.view ? [] : INSIGHT_SOURCES.map(([k, label]) => ({ label: k === "all" ? "All brands" : label, on: brand === k, pick: () => patch({ insSrc: k, rpAd: "all", rpPick: null, rpLead: null }) }));
   const adNm = (c: { adId?: string | null; ad: string }) => (c.adId && data.adNames?.[c.adId]?.name) || c.ad || `Ad ${c.adId}`;
-  const allAds = overviewReport(data.customers, range, adNm, nameOf, statusOf, data.visits, "all", now).byAd;
+  const allAds = overviewReport(data.customers, range, adNm, nameOf, statusOf, data.visits, "all", now, ctx.closed).byAd;
   const rpAd = ui.rpAd && allAds.some(a => a.key === ui.rpAd) ? ui.rpAd : "all";
-  const ov = overviewReport(data.customers, range, adNm, nameOf, statusOf, data.visits, rpAd, now);
+  const ov = overviewReport(data.customers, range, adNm, nameOf, statusOf, data.visits, rpAd, now, ctx.closed);
   const by = ui.rpOvBy ?? "ad";
   const picks = readReportCols(data.uiPrefs?.reportCols);
   const cols = reportColumns(picks);

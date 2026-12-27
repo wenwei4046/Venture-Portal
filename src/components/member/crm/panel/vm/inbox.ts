@@ -89,11 +89,11 @@ export function inboxVM(ctx: PanelCtx) {
     inbSummary: `${list.length} chats · ${need.length} need attention`,
     inbHasChips: chipDefs.length > 1,
     inbChips: chipDefs.map(([id, label, dot]) => ({ label, dot, on: f === id, n: all.filter(r => !id || r.seat.id === id).length,
-      bg: f === id ? "var(--crm-rust)" : "#fff", fg: f === id ? "#fff" : "var(--crm-ink)", bd: f === id ? "var(--crm-rust)" : "var(--crm-rule)", pick: () => set(u => ({ ...u, inbTeam: id, inbWho: "" })) })),
+      bg: f === id ? "var(--crm-rust)" : "var(--crm-card)", fg: f === id ? "var(--crm-on)" : "var(--crm-ink)", bd: f === id ? "var(--crm-rust)" : "var(--crm-rule)", pick: () => set(u => ({ ...u, inbTeam: id, inbWho: "" })) })),
     inbHasWho: !!tSel,
     inbWhoChips: tSel ? [["", "Everyone"], ...tSel.people.map(p => [p.id, first(p.name)])].map(([id, label]) => {
       const on = who === id;
-      return { label, on, n: all.filter(r => r.seat.id === f && (!id || r.c.assignedTo === id)).length, bg: on ? "var(--crm-ink)" : "transparent", fg: on ? "#fff" : "var(--crm-muted)", bd: on ? "var(--crm-ink)" : "var(--crm-line)", pick: () => set(u => ({ ...u, inbWho: id })) };
+      return { label, on, n: all.filter(r => r.seat.id === f && (!id || r.c.assignedTo === id)).length, bg: on ? "var(--crm-ink)" : "transparent", fg: on ? "var(--crm-on)" : "var(--crm-muted)", bd: on ? "var(--crm-ink)" : "var(--crm-line)", pick: () => set(u => ({ ...u, inbWho: id })) };
     }) : [],
     // One dropdown for whose chats (the owner, 2026-11-09: "inbox 中的人员，做筛选" — the team chips ran off the screen and the
     // people showed only after a team was picked): All, then each team (the Director's first) and its people, with counts.

@@ -165,7 +165,7 @@ export function upNextFrame(r: UpNextRead, book: UpNextBook, ads: UpNextAd[], ui
   const shO = sh ? out.find(o => o.staff === sh.id) ?? { staff: sh.id, team: teamKeyOf(sh.id), p: 0, pinned: false, pinBy: null } : null;
   const ltabs = (([["in", "In turn", inTurn.length], ["off", "Not in turn", off.length], ["up", "Leave", upcoming.length]] as const)).map(([k, label, n]) => {
     const on = ui.ltab === k;
-    return { key: k, label, n, bg: on ? "#fff" : "transparent", sh: on ? "0 1px 2px rgba(42,22,12,.12)" : "none", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", go: () => a.set({ ltab: k }) };
+    return { key: k, label, n, bg: on ? "var(--crm-card)" : "transparent", sh: on ? "0 1px 2px rgba(42,22,12,.12)" : "none", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", go: () => a.set({ ltab: k }) };
   });
   return {
     canAct,
@@ -208,7 +208,7 @@ export function leaveFormVM(e: LeaveEdit, name: string, set: (p: Partial<LeaveEd
     setTD: (v: string) => set({ to: `${v}T${tt}` }),
     setTT: (v: string) => set({ to: `${td}T${v}` }),
     times: Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`),
-    reasons: (["Annual", "Sick", "Training", "Other"] as const).map(r => ({ label: r, bg: e.reason === r ? "var(--crm-ink)" : "#fff", fg: e.reason === r ? "#fff" : "var(--crm-ink)", bd: e.reason === r ? "var(--crm-ink)" : "var(--crm-line)", pick: () => set({ reason: r }) })),
+    reasons: (["Annual", "Sick", "Training", "Other"] as const).map(r => ({ label: r, bg: e.reason === r ? "var(--crm-ink)" : "var(--crm-card)", fg: e.reason === r ? "var(--crm-on)" : "var(--crm-ink)", bd: e.reason === r ? "var(--crm-ink)" : "var(--crm-line)", pick: () => set({ reason: r }) })),
   };
 }
 export type LeaveForm = ReturnType<typeof leaveFormVM>;

@@ -6,10 +6,10 @@
 /* ── board themes (BTHEME) and medals (MEDAL) ──────────────────────────── */
 /* `--b-grad` / `--b-glow`: the board's bank card (2026-10-14, the "Revenue app refresh" handoff §4–5), the hub's cards
    and a board's hero alike; the solid set stays the date sheet's. */
-.t_sales { --b-solid: var(--rv-brown); --b-ink: var(--rv-white); --b-sub: var(--rv-blush); --b-icon-bg: var(--rv-white-14); --b-grad: var(--rv-board-sales); --b-glow: var(--rv-brown-22); }
+.t_sales { --b-solid: var(--rv-brown); --b-ink: var(--rv-on-board); --b-sub: var(--rv-blush); --b-icon-bg: var(--rv-white-14); --b-grad: var(--rv-board-sales); --b-glow: var(--rv-brown-22); }
 .t_margin { --b-solid: var(--rv-gold); --b-ink: var(--rv-ink); --b-sub: var(--rv-gold-sub); --b-icon-bg: var(--rv-white-35); --b-grad: var(--rv-board-margin); --b-glow: var(--rv-gold-32); }
-.t_kpi { --b-solid: var(--rv-green); --b-ink: var(--rv-white); --b-sub: var(--rv-green-pale); --b-icon-bg: var(--rv-white-16); --b-grad: var(--rv-board-kpi); --b-glow: var(--rv-green-22); }
-.t_champ { --b-solid: var(--rv-accent); --b-ink: var(--rv-white); --b-sub: var(--rv-orange-bg); --b-icon-bg: var(--rv-white-16); --b-grad: var(--rv-board-champ); --b-glow: var(--rv-accent-24); }
+.t_kpi { --b-solid: var(--rv-green); --b-ink: var(--rv-on-board); --b-sub: var(--rv-green-pale); --b-icon-bg: var(--rv-white-16); --b-grad: var(--rv-board-kpi); --b-glow: var(--rv-green-22); }
+.t_champ { --b-solid: var(--rv-accent); --b-ink: var(--rv-on-board); --b-sub: var(--rv-orange-bg); --b-icon-bg: var(--rv-white-16); --b-grad: var(--rv-board-champ); --b-glow: var(--rv-accent-24); }
 
 /* The motion's one curve (the refresh handoff): cubic-bezier(.2,.8,.2,1), and nothing moves for reduced motion. */
 /* A figure that changes cross-fades, 160ms (CrossFade.tsx): both in one grid cell. */
@@ -57,7 +57,7 @@
   border: 0;
   border-radius: 22px;
   background: var(--rv-board-wave), var(--b-grad);
-  color: var(--rv-white);
+  color: var(--rv-on);
   padding: 16px;
   text-align: left;
   display: flex;
@@ -233,7 +233,7 @@
   border-radius: 22px;
   background: var(--rv-board-wave), var(--b-grad);
   box-shadow: 0 8px 20px var(--b-glow);
-  color: var(--rv-white);
+  color: var(--rv-on);
   padding: 10px 18px 16px;
   display: flex;
   flex-direction: column;
@@ -253,7 +253,7 @@
   margin-left: -6px;
   border: 0;
   background: transparent;
-  color: var(--rv-white);
+  color: var(--rv-on);
   font-size: calc(14.5px * var(--rv-type));
   font-weight: 600;
 }
@@ -266,7 +266,7 @@
   border-radius: 16px;
   border: 0;
   background: var(--rv-white-20);
-  color: var(--rv-white);
+  color: var(--rv-on);
   font-size: calc(13px * var(--rv-type));
   font-weight: 650;
   white-space: nowrap;
@@ -301,7 +301,7 @@
 }
 .heroMedalN { width: 20px; height: 20px; border-radius: 50%; background: var(--rv-white); font-size: max(10px, calc(10.5px * var(--rv-type))); font-weight: 700; display: grid; place-items: center; }
 .heroSeg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; border-radius: 13px; background: var(--rv-white-18); }
-.heroSegBtn { height: 34px; border: 0; border-radius: 10px; background: transparent; color: var(--rv-white); font-size: calc(13px * var(--rv-type)); font-weight: 500; }
+.heroSegBtn { height: 34px; border: 0; border-radius: 10px; background: transparent; color: var(--rv-on); font-size: calc(13px * var(--rv-type)); font-weight: 500; }
 .heroSegOn { background: var(--rv-white); color: var(--rv-ink); font-weight: 650; }
 
 /* ── a board: the page under the hero ──────────────────────────────────── */
@@ -411,7 +411,7 @@
 .posNum { font-variant-numeric: tabular-nums; }
 .posMedal { background: var(--m-light); color: var(--m-deep); }
 .av { width: 34px; height: 34px; border-radius: 50%; background: var(--rv-sand); color: var(--rv-brown); font-size: calc(11.5px * var(--rv-type)); font-weight: 650; display: grid; place-items: center; }
-.avMine { background: var(--rv-brown); color: var(--rv-white); }
+.avMine { background: var(--rv-brown); color: var(--rv-on); }
 .avMedal { background: var(--m-light); color: var(--m-deep); }
 .rowText { min-width: 0; }
 .rowName { display: block; font-size: calc(14.5px * var(--rv-type)); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -581,3 +581,33 @@
 /* Nothing on this board yet: said in words where the place would be (a card: 13px in the card's soft white). */
 .heroNone { font-family: var(--font-display-rv); font-size: calc(22px * var(--rv-type)); font-weight: 700; letter-spacing: -.02em; padding-bottom: 6px; }
 .cardNone { font-size: calc(13px * var(--rv-type)); color: var(--rv-white-88); padding-bottom: 4px; }
+
+/* ── IR'S OWN LOOK (2026-12-27, app/look.ts): light figures, quiet titles, round buttons, cards with no line ── */
+:global([data-rv-look="ir"]) .title { font-weight: 600; letter-spacing: -.02em; font-size: calc(24px * var(--rv-type)); }
+:global([data-rv-look="ir"]) .cardNum { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .cardLeaderName { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .subTitle { font-weight: 600; letter-spacing: -.02em; font-size: calc(24px * var(--rv-type)); }
+:global([data-rv-look="ir"]) .hallNum { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .myBestAmt { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .heroValue { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .heroNum { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .heroSuf { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .h2 { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .podStep { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .listTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .fairPlace { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .sheetTitle { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .fsMedalCount { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .csValue { font-weight: 300; letter-spacing: -.045em; }
+:global([data-rv-look="ir"]) .heroNone { font-weight: 500; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .card { background: var(--rv-white); color: var(--rv-ink); box-shadow: none; }
+:global([data-rv-look="ir"]) .cardLabel { font-weight: 600; }
+:global([data-rv-look="ir"]) .cardValue, :global([data-rv-look="ir"]) .cardOf { color: var(--rv-sub); }
+:global([data-rv-look="ir"]) .cardIcon { background: var(--rv-sand); color: var(--rv-accent); }
+:global([data-rv-look="ir"]) .cardSuf { color: var(--rv-accent); }
+:global([data-rv-look="ir"]) .recCard { border-color: transparent; border-radius: 22px; }
+:global([data-rv-look="ir"]) .seg { border-radius: 24px; }
+:global([data-rv-look="ir"]) .segBtn { border-radius: 21px; }
+
+/* …in glass (2026-12-27): see-through cards over the page's light; only what floats is blurred. */
+:global([data-rv-look="ir"]) .card, :global([data-rv-look="ir"]) .recCard { background: var(--rv-glass-card); box-shadow: var(--rv-glass-edge); }

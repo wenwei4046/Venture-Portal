@@ -17,8 +17,11 @@ import { inSource, type SourcePick } from "@/lib/member/crm-source";
 import { Ic } from "./icons4a";
 import { PHONE_TYPE, typePx } from "./type";
 import { FeeEdit } from "./fee-edit";
+import { IrOverview, type OvPeriod } from "./ir-insight";
+import { useIrSimple } from "./ir-simple";
 import { ReplyBar } from "./reply-bar";
-import { cntPct, mins, overviewFigures, overviewTiles, pctOf, rm, rm2, type OvRange, type OvTeamIn } from "./insight-overview";
+import { cntPct, mins, overviewFigures, overviewTiles, pctOf, rm, rm2, salesMonths, type OvRange, type OvTeamIn } from "./insight-overview";
+import type { ClosedDays } from "./won";
 
 const TIGHT = "var(--font-display-rv), 'Inter Tight', Inter, sans-serif";
 const BTN: CSSProperties = { border: 0, background: "transparent", font: "inherit", color: "inherit", cursor: "pointer", padding: 0, margin: 0, boxSizing: "border-box" };
@@ -32,7 +35,7 @@ const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
 const fs = (px: number) => typePx(Math.round((px / PHONE_TYPE) * 100) / 100);
 
 export interface PhoneOverviewProps {
-  data: CrmData; r: OvRange; prev: OvRange; now: Date;
+  data: CrmData; closed?: ClosedDays; r: OvRange; prev: OvRange; now: Date;
   teams: (OvTeamIn & { c?: string })[]; directors: { id: string; name: string }[]; directorTeam: string; directorColour: string;
   live: boolean; money: boolean;
   openAds?: () => void; openTeam?: () => void;
@@ -40,6 +43,9 @@ export interface PhoneOverviewProps {
   openList?: (title: string, ids: string[]) => void;
   /** The viewer's own marketing fee a brand a month and its save (absent while viewing as somebody). */
   fee?: { value: number; save?: (n: number) => void };
+  /** IR's simpler phone (ir-insight.tsx): the period row's own taps, and All figures open or not (kept in PanelUi, so Back closes it). */
+  period?: OvPeriod;
+  all?: boolean; setAll?: (on: boolean) => void;
 }
 
 function kept(): Record<string, Record<string, MetaFig | null>> { try { return JSON.parse(localStorage.getItem(KEPT) || "{}"); } catch { return {}; } }
@@ -48,6 +54,7 @@ function keep(v: Record<string, Record<string, MetaFig | null>>) {
 }
 
 export function PhoneOverview(p: PhoneOverviewProps) {
+  const simple = useIrSimple();
   const [src, setSrc] = useState<SourcePick>("all");
   const [openTeam, setOpenTeam] = useState<string | null>(null), [openAd, setOpenAd] = useState<string | null>(null), [allAds, setAllAds] = useState(false);
   const [meta, setMeta] = useState<Record<string, Record<string, MetaFig | null>>>(() => (p.live ? kept() : {}));
@@ -61,7 +68,7 @@ export function PhoneOverview(p: PhoneOverviewProps) {
   useEffect(() => { mounted.current = true; const t = setInterval(() => setTick(x => x + 1), 60_000); return () => { mounted.current = false; clearInterval(t); }; }, []);
   const today = isoDay(p.now);
   const askAll = (key: string, until: string) => { const t = askedAt.current.get(key); return t == null || (until >= today && Date.now() - t > REFRESH_MS); };
-  const f = overviewFigures({ data, r: p.r, prev: p.prev, now: p.now, teams: p.teams, directors: p.directors, directorTeam: p.directorTeam, src, meta, money: p.money && p.live, askAll, fee: p.fee?.value });
+  const f = overviewFigures({ data, closed: p.closed, r: p.r, prev: p.prev, now: p.now, teams: p.teams, directors: p.directors, directorTeam: p.directorTeam, src, meta, money: p.money && p.live, askAll, fee: p.fee?.value });
   const needKey = JSON.stringify(f.need);
   useEffect(() => {
     if (!p.live || !p.money || !f.need.length) return;
@@ -81,6 +88,8 @@ export function PhoneOverview(p: PhoneOverviewProps) {
   const money = p.money;
   const tiles = overviewTiles(f, money);
   const colourOf = (key: string) => (key === p.directorTeam ? p.directorColour : p.teams.find(t => t.id === key)?.c ?? "var(--crm-faint-2)");
+  if (simple) return <IrOverview f={f} tiles={tiles} months={p.all ? salesMonths(data.orders, p.r.b, p.now) : []} money={money} src={src} setSrc={setSrc} brands={BRANDS} period={p.period} fee={p.fee} all={!!p.all} setAll={on => p.setAll?.(on)}
+    openAds={p.openAds} openTeam={p.openTeam} openList={p.openList} colourOf={colourOf} />;
   const ads = allAds ? f.adRows : f.adRows.slice(0, 5);
   const ACOLS = money ? "minmax(0,1fr) 62px 40px 66px" : "minmax(0,1fr) 44px 44px 44px";
   const TCOLS = "minmax(0,1fr) 40px 58px 44px 36px";
@@ -103,10 +112,10 @@ export function PhoneOverview(p: PhoneOverviewProps) {
   return (<>
     <div role="group" aria-label="Brand" data-ov-brand="" style={{ flex: "none", display: "flex", padding: "3px", borderRadius: "18px", background: "var(--crm-field)" }}>
       {BRANDS.map(([k, label]) => <button key={k} type="button" onClick={() => setSrc(k)} aria-pressed={src === k} style={{ ...BTN, flex: 1, height: "30px", borderRadius: "15px", fontSize: fs(12), fontWeight: src === k ? 600 : 500,
-        background: src === k ? "#fff" : "transparent", boxShadow: src === k ? "0 1px 2px #2A160C1F" : "none", color: src === k ? "var(--crm-ink)" : "var(--crm-muted)" }}>{label}</button>)}
+        background: src === k ? "var(--crm-card)" : "transparent", boxShadow: src === k ? "0 1px 2px #2A160C1F" : "none", color: src === k ? "var(--crm-ink)" : "var(--crm-muted)" }}>{label}</button>)}
     </div>
     {money && p.fee && <FeeEdit value={p.fee.value} save={p.fee.save} size={12} style={{ alignSelf: "flex-end", flex: "none" }} />}
-    <div data-ov-sum="" style={{ flex: "none", display: "grid", gridTemplateColumns: "1fr 1fr", rowGap: "12px", padding: "14px 0", borderRadius: "16px", background: "var(--crm-rust)", color: "#fff" }}>
+    <div data-ov-sum="" style={{ flex: "none", display: "grid", gridTemplateColumns: "1fr 1fr", rowGap: "12px", padding: "14px 0", borderRadius: "16px", background: "var(--crm-rust)", color: "var(--crm-on)" }}>
       {tiles.map((m, i) => (
         <div key={m.label} style={{ display: "flex", flexDirection: "column", gap: "3px", minWidth: 0, padding: "0 16px", borderLeft: i % 2 ? "1px solid rgba(255,255,255,.22)" : "1px solid transparent" }}>
           <span style={{ fontSize: fs(12), fontWeight: 500, color: "var(--crm-hero-label)", whiteSpace: "nowrap" }}>{m.label}</span>

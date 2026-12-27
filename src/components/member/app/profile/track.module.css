@@ -123,7 +123,7 @@
   border: 0;
   border-radius: 14px;
   background: var(--rv-accent);
-  color: var(--rv-white);
+  color: var(--rv-on);
   font: inherit;
   font-size: calc(15px * var(--rv-type));
   font-weight: 600;
@@ -144,3 +144,8 @@
 .eventWhen { font-size: calc(12px * var(--rv-type)); color: var(--rv-sub); white-space: nowrap; }
 .eventWho { font-size: calc(12.5px * var(--rv-type)); color: var(--rv-sub); }
 .eventNote { font-size: calc(12.5px * var(--rv-type)); margin-top: 2px; }
+
+/* ── IR'S OWN LOOK (2026-12-27, app/look.ts): light figures, quiet titles, round buttons, cards with no line ── */
+:global([data-rv-look="ir"]) .histHead { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .title { font-weight: 600; letter-spacing: -.02em; }
+:global([data-rv-look="ir"]) .update { border-radius: 24px; }
