@@ -12,7 +12,8 @@ import { sampleCampaigns } from './mkt-sample-campaigns'
 // The handoff's made-up claims and payments (docs/design_handoff_marketing_view_v2/sample-data/claims.json), answered as the
 // database answers them — `my_payment_requests()`, `payment_requests_for_approval()`, `payment_request_context()` — beside the
 // board of mkt-sample.ts and the campaigns of mkt-sample-campaigns.ts, for whoever asks: a manager reads the department's, the
-// team its own; an account number is whole for whoever typed it alone.
+// team its own; an account number is whole for whoever sent it, and for the manager who is asked for the yes where it was typed:
+// a salary account, HR's, is its last four for him.
 
 type Row = Record<string, unknown>
 interface Claim {
@@ -62,17 +63,18 @@ export function claimRow(c: Claim, me: string): Row {
   const boss = BOSSES.includes(c.by)
   const own = c.by === me
   const team = FILE.team.find(x => x[0] === c.by)
-  const no = c.to ? c.to[2].replace(/\D/g, '') : ''
+  const no = c.to ? c.to[2].replace(/\D/g, '') : `51401234${team?.[3]}`
+  const whole = own || (BOSSES.includes(me) && !boss && c.kind === 'p')
   return {
     id: claimId(c.id), requestNo: c.id, kind: c.kind === 'c' ? 'claim' : 'direct_pay', mine: own, status: c.back ? 'rejected' : c.paid ? 'paid' : c.ok || boss ? 'with_finance' : 'pending_approval',
     requesterName: upper(c.by), requesterStaffId: sampleStaff(c.by), departmentId: 'dept-mkt', departmentName: 'Marketing', pool: 'dept_pool_marketing', billingMode: null,
     payToSalary: c.kind === 'c', payeeName: c.to ? c.to[0] : upper(c.by), payeeStaffId: c.to ? null : sampleStaff(c.by), payeeBank: c.to ? c.to[1] : team?.[2] ?? null,
-    payeeAccount: c.to ? (own ? no : `•••• ${no.slice(-4)}`) : `•••• ${team?.[3]}`, description: c.what, total: c.rm, byHeadcount: false, hcSource: null,
+    payeeAccount: whole ? no : `•••• ${no.slice(-4)}`, description: c.what, total: c.rm, byHeadcount: false, hcSource: null,
     submittedAt: at(c.sent), createdAt: at(c.sent), updatedAt: at(c.paid || c.ok || c.back?.[0] || c.sent), needsApproval: !boss,
     approvedAt: c.ok ? at(c.ok) : null, approvedByName: c.ok ? 'RACHEL' : null, reviewers: c.ok || c.paid || c.back || boss ? null : ['RACHEL'],
     rejectedStage: c.back ? 'approval' : null, rejectedAt: c.back ? at(c.back[0]) : null, rejectReason: c.back?.[2] ?? null, rejectedByName: c.back ? upper(c.back[1]) : null,
     pvId: c.paid ? `pv-${c.id}` : null, pvNo: c.paid ? `PV-${c.id.slice(4)}` : null, pvStatus: c.paid ? 'paid' : null, paidOn: c.paid || null, accountMoved: false, unattached: !c.link, attached: attached(c.link),
-    items: [{ id: `${c.id}-1`, description: c.what, amount: c.rm }], shares: [],
+    items: [{ id: `${c.id}-1`, description: c.what, amount: c.rm }], shares: [], edits: [],
     files: c.files.map((f, i) => ({ id: `${c.id}-f${i}`, kind: c.kind === 'c' ? 'receipt' : 'supplier_invoice', name: `${f.n}.pdf`, contentType: 'application/pdf', size: 48_000, path: `sample/${c.id}/${f.n}.pdf` })),
   }
 }
