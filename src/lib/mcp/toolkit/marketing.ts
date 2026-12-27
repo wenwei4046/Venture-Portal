@@ -729,7 +729,7 @@ const TEAM: readonly PortalTool[] = [
     name: 'marketing_tracking',
     title: 'Tracking Dashboard',
     area: 'Marketing',
-    about: 'The manager\'s dashboard over Marketing\'s people. Productivity is the planned days of the stages somebody finished against the working days in those days, leave and holidays taken off: 100% is as fast as the workflow plans it. With it: handed in on time, approved at the first try, how long answers take, which jobs are overdue, at risk or on track and why, and who is free, now or next. Late belongs to whoever had a stage when its due date passed, never to whoever it came to after that.',
+    about: 'The manager\'s dashboard over Marketing\'s people. Productivity is the planned days of the stages somebody finished against the working days in those days, leave and holidays taken off: 100% is as fast as the workflow plans it. With it: handed in on time, approved at the first try, how long answers take, which jobs are overdue, at risk or on track and why, and who is free, now or next. Late belongs to whoever had a stage when its due date passed, never to whoever it was given to after that.',
     also: 'manager overview productivity on time rate first-time ok performance of staff overdue at risk waiting for approval free next four weeks load kpi',
     pages: ['/marketing/tracking'],
     may: manages,
@@ -772,7 +772,7 @@ const TEAM: readonly PortalTool[] = [
         })),
         rows: jobs.map(j => said({
           track_id: j.code, task: j.name, subsidiary: j.co?.name, stage: j.stage, doing_it: j.doer && nameOf(j.doer.id, j.doer.name), waits_for: j.yes && nameOf(j.yes.id, j.yes.id ? j.yes.name : `${j.yes.name} (PIC)`),
-          state: STATE_WORDS[j.mood], why: j.why, late_when_it_came_to_them: (j.days > 0 && !j.theirs) || null, due: j.due, planned_days: j.plan || null,
+          state: STATE_WORDS[j.mood], why: j.why, late_when_it_came_to_them: (j.days > 0 && !!j.given) || null, handed_in_before_it_was_theirs: j.idle || null, due: j.due, planned_days: j.plan || null,
         })),
         ...onPortal(ctx, '/marketing/tracking', { days: a.from || run ? daysWord(t.days) : undefined, co: sub?.code, who: person?.id }),
       }

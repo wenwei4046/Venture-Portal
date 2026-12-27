@@ -47,7 +47,7 @@ export interface Tally {
   /** Held against their day — what they handed in, and what was taken from them once it was over —, and `good` of them in time. */
   timed: number
   good: number
-  /** Finished, and not held against its day: it came to them too late for that. */
+  /** Finished, and not held against its day: that was over before it was given to them. */
   loose: number
   asked: number
   once: number
@@ -64,8 +64,9 @@ export interface TrackDone {
   over: number
   ver: number
   day: string
-  /** Held against its day: not where that was over, or the stage handed in, before it was theirs. */
+  /** Held against its day: not where that was over before it was given to them, or the stage handed in (`idle`). */
   timed: boolean
+  idle?: true
   /** Not finished by them: given to somebody else that day. What stays with them: whether they had handed it in by its day, and
    * what they were asked to change. */
   passed?: true
@@ -81,16 +82,20 @@ export interface TrackRaw {
   who: string | null
   plan: number
   due: string | null
-  /** The day it came to whoever has it, where that was too late to be late by them: its day was over, or it was handed in already. */
+  /** The day it was given to whoever has it, where its own was over by then: it is not late by them… */
   given: string | null
+  /** …nor where it was handed in before it was theirs, and waits for its yes. */
+  idle: boolean
   lane: Lane
   /** Since when it is theirs. */
   came: string | null
   /** Whose yes it waits for: ids, or the PIC. */
   waits: string[]
   pic: string | null
-  /** Since when whoever has to say yes has it. */
+  /** Since when it waits for that: it was sent, or the approval before was given… */
   since: string | null
+  /** …but for whoever took it over after that, since when: by id. */
+  took: Record<string, string>
   /** The working days its person has for it after today. */
   left: number
   nudged: string | null
@@ -168,12 +173,13 @@ export function trackingFromRow(v: unknown, asked: readonly Days[]): Tracking {
     })),
     done: list(r.done).map(d => ({
       who: str(d.who), code: str(d.code), name: str(d.name), sub: str(d.sub), stage: str(d.stage), plan: num(d.plan), over: num(d.over), ver: num(d.ver), day: str(d.day),
-      timed: typeof d.timed === 'boolean' ? d.timed : d.passed !== true, ...(d.passed === true ? { passed: true } : {}),
+      timed: typeof d.timed === 'boolean' ? d.timed : d.passed !== true, ...(d.idle === true ? { idle: true } : {}), ...(d.passed === true ? { passed: true } : {}),
     })),
     jobs: list(r.jobs).filter(j => str(j.code)).map(j => ({
       project: str(j.project), part: strOrNull(j.part), code: str(j.code), name: str(j.name), sub: str(j.sub), stage: str(j.stage), who: strOrNull(j.who), plan: num(j.plan),
-      due: strOrNull(j.due), given: strOrNull(j.given), lane: LANES.find(l => l === j.lane) ?? 'way', came: strOrNull(j.came), waits: (Array.isArray(j.waits) ? j.waits : []).map(str).filter(Boolean),
-      pic: strOrNull(j.pic), since: strOrNull(j.since), left: num(j.left), nudged: strOrNull(j.nudged),
+      due: strOrNull(j.due), given: strOrNull(j.given), idle: j.idle === true, lane: LANES.find(l => l === j.lane) ?? 'way', came: strOrNull(j.came), waits: (Array.isArray(j.waits) ? j.waits : []).map(str).filter(Boolean),
+      pic: strOrNull(j.pic), since: strOrNull(j.since),
+      took: Object.fromEntries(Object.entries(isObj(j.took) ? j.took : {}).flatMap(([id, at]) => (str(at) ? [[id, str(at)]] : []))), left: num(j.left), nudged: strOrNull(j.nudged),
     })),
     answers: list(r.answers).filter(a => num(a.n) > 0).map(a => ({ who: strOrNull(a.who), name: answerer(str(a.name)), n: num(a.n), hours: num(a.hours) })),
     load: list(r.load).map(l => ({
@@ -222,8 +228,9 @@ export interface Somebody {
 export interface TrackJob extends TrackRaw {
   co: TrackCo | null
   doer: Somebody | null
-  /** Who it waits for: the first of those who may say yes. */
+  /** Who it waits for: the first of those who may say yes; and since when they have it. */
   yes: Somebody | null
+  yesSince: string | null
   /** Whom a nudge goes to, as mkt_nudge has it: whoever has it, or the first of the staff who may say yes — not the client. */
   bell: Somebody | null
   mood: Mood
@@ -263,8 +270,9 @@ export const dayWords = (at: string) => officeTime(at).format('D MMM')
 
 /** A yes somebody is waited for longer than a day's work. */
 const LONG_WAIT = 8
-const waitedHours = (j: Pick<TrackRaw, 'since'>, t: Pick<Track, 'data' | 'now'>) => (j.since ? workingHours(j.since, t.now, new Set(Object.keys(t.data.holidays))) : 0)
-export const waitsLong = (j: Pick<TrackRaw, 'since'>, t: Pick<Track, 'data' | 'now'>) => waitedHours(j, t) > LONG_WAIT
+export const waitsLong = (since: string | null, t: Pick<Track, 'data' | 'now'>) => !!since && workingHours(since, t.now, new Set(Object.keys(t.data.holidays))) > LONG_WAIT
+/** Since when somebody has had its yes to give. */
+const hasSince = (j: Pick<TrackRaw, 'since' | 'took'>, who: string): string | null => j.took[who] ?? j.since
 
 export function trackOf(data: Tracking, runs: TrackRuns, code: string | null, now: Date): Track {
   const people = new Map(data.people.map(p => [p.id, p]))
@@ -278,21 +286,23 @@ export function trackOf(data: Tracking, runs: TrackRuns, code: string | null, no
   const all = data.jobs.map((j): TrackJob => {
     const { late } = standOf({ lane: j.lane, due: j.due }, now)
     const slow = j.lane === 'new' && standOf({ lane: 'new', came: j.came }, now).tone === 'late'
+    const waits = j.lane === 'ok' ? j.waits : []
+    // Of several, whoever has had it the longest: any of them could have said it.
+    const longest = waits.map(w => hasSince(j, w)).reduce((a, b) => (a && b && Date.parse(b) < Date.parse(a) ? b : a ?? b), null)
     const why = late ? `Was due ${j.due ? shortDay(j.due) : ''}${j.given ? `, given ${shortDay(j.given)}` : ''}`
       : slow && j.came ? `Not accepted since ${dayWords(j.came)}`
       : j.due === data.today ? 'Due today'
-      : j.lane === 'ok' && j.since && waitsLong(j, { data, now }) ? `Waiting since ${dayWords(j.since)}`
+      : longest && waitsLong(longest, { data, now }) ? `Waiting since ${dayWords(longest)}`
       : (j.lane === 'new' || j.lane === 'todo') && j.due && j.left < j.plan ? `${many(j.left, 'day')} left for ${many(j.plan, 'day')} of work`
       : j.lane === 'back' && j.due && j.left < 2 ? `Changes to make, ${many(j.left, 'day')} left`
       : ''
-    const waits = j.lane === 'ok' ? j.waits : []
     // The first of them who is on the team; else whoever it is.
     const first = waits.find(w => people.has(w)) ?? waits[0]
     const staff = waits.find(w => w !== PIC_ID)
     const doer = j.who ? somebody(j.who, null) : null
     return {
-      ...j, waits, co: cos.get(j.sub) ?? null, doer, yes: first ? somebody(first, j.pic) : null, bell: j.lane !== 'ok' ? doer : staff ? somebody(staff, null) : null,
-      mood: late ? 'late' : why ? 'risk' : 'ok', why, days: late, theirs: late > 0 && !j.given, slow,
+      ...j, waits, co: cos.get(j.sub) ?? null, doer, yes: first ? somebody(first, j.pic) : null, yesSince: first ? hasSince(j, first) : null, bell: j.lane !== 'ok' ? doer : staff ? somebody(staff, null) : null,
+      mood: late ? 'late' : why ? 'risk' : 'ok', why, days: late, theirs: late > 0 && !j.given && !j.idle, slow,
     }
   })
   let working = 0
@@ -431,7 +441,7 @@ export function chartOf(t: Track, k: Figure, who: string): Chart {
 
 /** Whose it is and what happens with it: "Carres · Design", "Carres · With Rachel 5h". */
 export const jobWords = (j: TrackJob, t: Track) =>
-  `${j.co?.name ?? 'Marketing'} · ${j.yes ? `With ${j.yes.name} ${agoWords(j.since, t.now)}` : `${j.stage}${j.slow ? ' · Not accepted' : j.lane === 'new' ? ' · Assigned' : j.lane === 'back' ? ' · Changes' : ''}`}`
+  `${j.co?.name ?? 'Marketing'} · ${j.yes ? `With ${j.yes.name} ${agoWords(j.yesSince, t.now)}` : `${j.stage}${j.slow ? ' · Not accepted' : j.lane === 'new' ? ' · Assigned' : j.lane === 'back' ? ' · Changes' : ''}`}`
 export const dueWords = (j: TrackJob, t: Track) => (j.days ? `${many(j.days, 'day')} late` : j.due === t.data.today ? 'Today' : j.due ? shortDay(j.due) : '–')
 /** …beside whoever has it: late only by them; else the day it was due. */
 export const dueOf = (j: TrackJob, t: Track) => (j.days && !j.theirs && j.due ? shortDay(j.due) : dueWords(j, t))
@@ -441,9 +451,12 @@ const ORDER: Partial<Record<Lane, number>> = { way: 0, back: 0, todo: 1, new: 2,
 /** What somebody has to do first: the late, then what they are on, then what is to come; what waits for a yes last. */
 const byNeed = (a: TrackJob, b: TrackJob) => Number(!!a.yes) - Number(!!b.yes) || b.days - a.days || (ORDER[a.lane] ?? 0) - (ORDER[b.lane] ?? 0) || byDue(a, b)
 export const jobsOf = (t: Track, who: string) => t.open.filter(j => j.who === who).sort(byNeed)
-/** What waits for somebody's yes — anybody's for TEAM — the longest first. */
-export const waitsFor = (t: Track, who: string) =>
-  t.open.filter(j => (who === TEAM ? !!j.yes : j.waits.includes(who))).sort((a, b) => (a.since ?? '').localeCompare(b.since ?? '') || byDue(a, b))
+/** What waits for somebody's yes — anybody's for TEAM — the longest first: by how long they have had it themselves. */
+export function waitsFor(t: Track, who: string): TrackJob[] {
+  const one = t.data.people.find(p => p.id === who)
+  return t.open.flatMap((j): TrackJob[] => (who === TEAM ? (j.yes ? [j] : []) : j.waits.includes(who) ? [{ ...j, yes: one ?? j.yes, yesSince: hasSince(j, who) }] : []))
+    .sort((a, b) => (a.yesSince ?? '').localeCompare(b.yesSince ?? '') || byDue(a, b))
+}
 export const jobsIn = (t: Track, mood: Mood) => t.open.filter(j => j.mood === mood).sort(byDue)
 
 /** The day it is asked of: today, or the next one the office works. */

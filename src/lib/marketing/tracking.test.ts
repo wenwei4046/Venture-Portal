@@ -152,6 +152,8 @@ describe('how a job stands', () => {
     expect([tilesOf(track)[0].n, jobsIn(track, 'late').length]).toEqual([1, 1])
     // Handed in since, it waits for somebody's yes: the same.
     expect(one({ ...given, lane: 'ok', waits: [id('Mei')], since: '2026-12-24T10:00:00+08:00' })).toMatchObject({ why: 'Was due 22 Dec, given 23 Dec', theirs: false })
+    // Handed in before it was theirs, it waits past its day: no more theirs, and nothing was given late.
+    expect(one({ due: '2026-12-22', idle: true, lane: 'ok', waits: [id('Mei')], since: '2026-12-24T10:00:00+08:00' })).toMatchObject({ mood: 'late', why: 'Was due 22 Dec', theirs: false })
     // Not late, it is said as ever.
     expect(one({ ...given, due: '2026-12-29' })).toMatchObject({ mood: 'ok', why: '', theirs: false })
   })
@@ -167,6 +169,19 @@ describe('how a job stands', () => {
     expect([waitsFor(two, id('Mei')).length, waitsFor(two, id('Rachel')).length, waitsFor(two, id('Ali')).length, waitsFor(two, TEAM).length]).toEqual([1, 1, 0, 1])
     expect([isFree(two, id('Siti')), isFree(two, id('Mei')), isFree(two, id('Ali'))]).toEqual([true, false, true])
     expect(one({ lane: 'ok', waits: ['pic'], pic: 'KELVIN TAN', since: '2026-12-24T12:00:00+08:00' }).yes).toEqual({ id: null, name: 'Kelvin Tan', hue: null, login: false })
+  })
+
+  it('one of two took it over an hour ago: each has their own wait, and the task as long as the longest (2026-12-27)', () => {
+    const since = '2026-12-21T10:00:00+08:00', took = { [id('Mei')]: '2026-12-24T16:00:00+08:00' }
+    const two = withJob({ lane: 'ok', waits: [id('Mei'), id('Rachel')], since, took })
+    expect([jobWords(two.open[0], two), two.open[0].mood, two.open[0].why]).toEqual(['Carres · With Mei 1h', 'risk', 'Waiting since 21 Dec'])
+    const list = (who: string) => waitsFor(two, who).map(j => `${j.yes?.name} ${agoWords(j.yesSince, two.now)}`)
+    expect([list(id('Mei')), list(id('Rachel')), list(TEAM)]).toEqual([['Mei 1h'], ['Rachel 3d'], ['Mei 1h']])
+    // Alone with it, she has not waited: nor has the task, for her.
+    expect(one({ lane: 'ok', waits: [id('Mei')], since, took })).toMatchObject({ mood: 'ok', why: '' })
+    // The longest first, by how long each has had it herself.
+    const more = sampleTrack(null, r => ({ ...r, jobs: ['A', 'B'].map((code, i) => ({ ...r.jobs[0], part: null, code, lane: 'ok', waits: [id('Mei'), id('Rachel')], since: `2026-12-2${1 + i}T10:00:00+08:00`, took: i ? {} : took })) }))
+    expect([waitsFor(more, id('Mei')), waitsFor(more, id('Rachel'))].map(l => l.map(j => j.code).join(''))).toEqual(['BA', 'AB'])
   })
 
   it('what somebody has to do first: the late, then what they are on, then what is new, then what waits for a yes', () => {

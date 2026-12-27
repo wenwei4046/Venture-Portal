@@ -132,7 +132,7 @@ const jobItems = (t: Track, l: readonly TrackDone[], note: (d: TrackDone) => str
       face: by ? { letter: by.name.charAt(0), hue: by.hue } : undefined,
     }
   })
-const over = (d: TrackDone) => (!d.timed ? 'Came too late' : d.over ? `${d1(d.over)} d over` : 'On time')
+const over = (d: TrackDone) => (d.idle ? 'Handed in before' : !d.timed ? 'Came too late' : d.over ? `${d1(d.over)} d over` : 'On time')
 const NOTE: Record<FigureKey, (d: TrackDone) => string> = { p: d => `${d1(d.plan)} d`, t: over, f: d => (d.ver > 1 ? `${d.ver - 1}×` : 'At once') }
 
 // ── The figure, and what leads on from it ───────────────────────────────────
@@ -207,7 +207,7 @@ function Behind({ t, who, page, go }: { t: Track; who: string; page: 't' | 'f'; 
   const kinds = kindsOf(t, page, who)
   if (!kinds.length) {
     const now = figOf(t, who, t.days)
-    const none = page === 't' ? (now.timed ? 'Everything on plan' : now.loose && 'All of it came too late to count') : now.asked ? 'Nothing was sent back' : now.n && 'Nothing that needs approval'
+    const none = page === 't' ? (now.timed ? 'Everything on plan' : now.n && (now.loose < now.n ? 'Nothing that counts here' : 'All of it came too late to count')) : now.asked ? 'Nothing was sent back' : now.n && 'Nothing that needs approval'
     return <p className={s.nothing}>{none || 'Nothing finished in these days'}</p>
   }
   return (
@@ -237,7 +237,7 @@ function Waiting({ t, who, bells }: { t: Track; who: string; bells: Bells }) {
   const waits = waitsFor(t, who)
   const mean = answerTime(t, who)
   const times = team ? answerTimes(t) : []
-  const sent = (j: TrackJob) => `${j.stage} by ${j.doer?.name ?? '–'}${j.since ? `, with ${j.yes?.name ?? '–'} since ${dayWords(j.since)}` : ''}`
+  const sent = (j: TrackJob) => `${j.stage} by ${j.doer?.name ?? '–'}${j.yesSince ? `, with ${j.yes?.name ?? '–'} since ${dayWords(j.yesSince)}` : ''}`
   return (
     <>
       <Top name={team ? 'Waiting for a yes' : 'To approve'} v={String(waits.length)} line={mean === null ? '' : `Answered in ${hoursWords(mean)} on average`} />
@@ -247,7 +247,7 @@ function Waiting({ t, who, bells }: { t: Track; who: string; bells: Bells }) {
             <Line
               key={j.code} two name={j.name} face={team && j.yes ? j.yes : undefined} href={taskHref(j.code)} tip={sent(j)}
               sub={team ? `${j.yes?.name ?? '–'} · ${j.co?.name ?? 'Marketing'}` : `${j.co?.name ?? 'Marketing'} · ${j.stage} by ${j.doer?.name ?? '–'}`}
-              v={agoWords(j.since, t.now).replace(/(\d)([a-z])/, '$1 $2')} tone={waitsLong(j, t) ? 'amber' : undefined} bell={<Bell job={j} t={t} bells={bells} />}
+              v={agoWords(j.yesSince, t.now).replace(/(\d)([a-z])/, '$1 $2')} tone={waitsLong(j.yesSince, t) ? 'amber' : undefined} bell={<Bell job={j} t={t} bells={bells} />}
             />
           ))}
         </Group>

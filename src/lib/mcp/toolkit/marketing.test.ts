@@ -342,6 +342,11 @@ describe('tasks and dates', () => {
     // Passed on after its day: overdue, and not by him (2026-12-27).
     ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, jobs: r.jobs.map(j => ({ ...j, lane: 'todo', waits: [], since: null, given: '2026-12-24', came: '2026-12-24T02:00:00Z' })) } }
     expect((await ask('marketing_tracking', { state: 'overdue' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2612-009', doing_it: 'ALI BIN ABU', state: 'Overdue', why: 'Was due 22 Dec, given 24 Dec', late_when_it_came_to_them: true }])
+    // Handed in before it was his: it was not late when it came.
+    ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, jobs: r.jobs.map(j => ({ ...j, idle: true })) } }
+    const [idle] = (await ask('marketing_tracking', { state: 'overdue' })).rows as object[]
+    expect(idle).toMatchObject({ why: 'Was due 22 Dec', handed_in_before_it_was_theirs: true })
+    expect(idle).not.toHaveProperty('late_when_it_came_to_them')
     // Waited for: a client's PIC is said to be one, somebody who left the team is not.
     ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, others: { zul: 'ZUL' }, jobs: r.jobs.map((j, i) => ({ ...j, lane: 'ok', waits: [i ? 'pic' : 'zul'], pic: 'KELVIN TAN', since: '2026-12-24T02:00:00Z' })) } }
     const waiting = (await ask('marketing_tracking')).rows as { waits_for: string }[]
