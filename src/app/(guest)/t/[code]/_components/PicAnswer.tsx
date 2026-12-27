@@ -38,7 +38,7 @@ export default function PicAnswer({ what, eg, most, send }: {
     })
   if (step === 'choose') {
     return (
-      <div className={s.choose}>
+      <div className={`${s.choose} ${s.wide}`}>
         <button type="button" className={`${s.btn} ${s.ghost}`} onClick={() => go('changes')}>Request changes</button>
         <button type="button" className={`${s.btn} ${s.approve}`} onClick={() => go('approve')}>Approve</button>
       </div>

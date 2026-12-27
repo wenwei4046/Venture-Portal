@@ -55,6 +55,8 @@
 .table td { padding: 7px 10px; border-top: 1px solid rgb(var(--pk-line-3)); vertical-align: top; overflow-wrap: anywhere; }
 
 .choose { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+/* In a task's box, beside its words (components/mkt/task › picStatus): the room of two buttons, or a line of their own. */
+.wide { flex: 1 1 300px; }
 .step { padding: 16px; border-top: 1px solid rgb(var(--pk-line-2)); background: rgb(var(--pk-soft)); display: flex; flex-direction: column; gap: 10px; animation: mkIn .2s ease-out; }
 .stepTitle { font-size: 15px; font-weight: 600; }
 .stepText { font-size: 13px; color: rgb(var(--pk-text-2)); }
