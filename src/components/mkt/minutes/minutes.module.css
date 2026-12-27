@@ -57,7 +57,7 @@ button.crew:hover { background: rgb(var(--mv-black) / .045); }
 .asked > q { flex: 1; min-width: 0; quotes: none; overflow-wrap: anywhere; white-space: pre-line; }
 .asked > small { flex: none; font-size: var(--mv-s); line-height: 20px; color: rgb(var(--mv-grey)); }
 /* What came in once they were finished goes in, or is left out: it stands over whatever is being written, however far down. */
-.held { position: sticky; top: 8px; z-index: 3; flex-wrap: wrap; align-items: center; gap: 10px 8px; }
+.held { position: sticky; top: var(--under); z-index: 3; flex-wrap: wrap; align-items: center; gap: 10px 8px; }
 .held > svg { margin-top: 0; color: var(--mv-wait); }
 .held > q { flex: 1 1 220px; }
 .held > span { display: flex; gap: 6px; margin-left: auto; }
@@ -231,7 +231,8 @@ a.its, a.its:hover { color: var(--mv-run); }
 .read .its { top: 4px; }
 
 /* ── Side by side: one of its tasks stands beside, stays in view and scrolls by itself; with no room it stands under ── */
-.beside { --under: calc(var(--mv-c) + 2 * var(--mv-g) + 24px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.beside, .main { --under: calc(var(--mv-c) + 2 * var(--mv-g) + 24px); }
+.beside { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .main { position: relative; z-index: 1; min-width: 0; }
 .task { position: sticky; top: var(--under); min-width: 0; max-height: calc(100vh - var(--under) - 12px); overflow: hidden auto; scroll-margin-top: var(--under); border-radius: var(--mv-out); scrollbar-width: thin; scrollbar-color: transparent transparent; }
 .task:is(:hover, :focus-within) { scrollbar-color: rgb(var(--mv-black) / .2) transparent; }
