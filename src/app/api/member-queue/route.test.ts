@@ -8,6 +8,7 @@ const calls = vi.hoisted(() => [] as string[])
 const answers = vi.hoisted(() => ({
   terms: { data: 3 as number | null, error: null as { code: string } | null },
   purge: { data: null as null, error: null as { code: string } | null },
+  products: { data: null as null, error: null as { code: string } | null },
   runs: { data: 2 as number | null, error: null as { code: string } | null },
   adsDue: { data: 1 as number | null, error: null as { code: string } | null },
   overdue: { data: 2 as number | null, error: null as { code: string } | null },
@@ -20,6 +21,7 @@ vi.mock('@/lib/supabase/admin', () => ({
       if (name === 'member_run_due_replacements') return { data: { ran: 0, failed: 0 }, error: null }
       if (name === 'notify_term_ends') return answers.terms
       if (name === 'mkt_lib_purge') return answers.purge
+      if (name === 'mkt_product_sweep') return answers.products
       if (name === 'mkt_product_runs_due') return answers.runs
       if (name === 'mkt_ads_due') return answers.adsDue
       if (name === 'mkt_overdue_sweep') return answers.overdue
@@ -43,6 +45,7 @@ beforeEach(() => {
   calls.length = 0
   answers.terms = { data: 3, error: null }
   answers.purge = { data: null, error: null }
+  answers.products = { data: null, error: null }
   answers.runs = { data: 2, error: null }
   answers.adsDue = { data: 1, error: null }
   answers.overdue = { data: 2, error: null }
@@ -84,6 +87,16 @@ describe('the hourly sweep', () => {
     answers.purge = { data: null, error: { code: '42883' } }
     expect((await sweep()).status).toBe(200)
     expect(error).toHaveBeenCalledWith('Marketing Dustbin purge failed', '42883')
+  })
+
+  // Marketing View v2's Product (2026-12-27): customers' homes on a deleted product do not wait for somebody to write on another.
+  it("sweeps Marketing's deleted products every hour; a failure is logged by its code and stops nothing", async () => {
+    expect((await sweep()).status).toBe(200)
+    expect(calls).toContain('mkt_product_sweep')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    answers.products = { data: null, error: { code: '42883' } }
+    expect((await sweep()).status).toBe(200)
+    expect(error).toHaveBeenCalledWith('Marketing product sweep failed', '42883')
   })
 
   // ②b-2f — the user's answer 12: a recurring Marketing product runs every month on its run day, worked or not.

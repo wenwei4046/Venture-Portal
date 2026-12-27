@@ -30,16 +30,21 @@ export interface LibFace {
   /** Its picture's width by its height. */
   shape: number | null
 }
-/** What uses a file: a task — it was put on it, or answers one of its stages —, a campaign or minutes; `open`: it still needs it. */
+/** What uses a file: a task — it was put on it, or answers one of its stages —, a campaign, minutes, or a product, whose photo or
+ * whose customer's home it is ("Product 2990", its id the product's own); `open`: it still needs it. */
 export interface LibUse { id: string; track: string; title: string; open: boolean }
-const USERS = [
-  { starts: 'CMP-', page: 'campaigns', icon: 'ads', name: 'the campaign', used: 'a campaign' }, { starts: 'MIN-', page: 'meeting-minutes', icon: 'note', name: 'the minutes', used: 'minutes' },
-  { starts: '', page: 'projects', icon: 'task', name: 'the task', used: 'a task' },
-] as const
-/** Which of them it is, by its ID: its sign and what it is called. */
-export const userOf = (u: Pick<LibUse, 'track'>) => USERS.find(x => u.track.startsWith(x.starts)) ?? USERS[2]
+const USES = {
+  task: { icon: 'task', open: 'Open the task', used: 'Used in a task' },
+  campaign: { icon: 'ads', open: 'Open the campaign', used: 'Used in a campaign' },
+  minutes: { icon: 'note', open: 'Open the minutes', used: 'Used in minutes' },
+  product: { icon: 'sofa', open: 'Open the product', used: 'Used in a product' },
+} as const
+const what = (u: Pick<LibUse, 'track'>) => (u.track.startsWith('CMP-') ? 'campaign' : u.track.startsWith('MIN-') ? 'minutes' : u.track.startsWith('Product ') ? 'product' : 'task')
+/** Its sign and its words. */
+export const signOfUse = (u: Pick<LibUse, 'track'>) => USES[what(u)]
 /** Its page. */
-export const placeOfUse = (u: Pick<LibUse, 'track'>) => `/marketing/${userOf(u).page}/${encodeURIComponent(u.track)}`
+export const placeOfUse = (u: Pick<LibUse, 'id' | 'track'>) => (what(u) === 'product' ? `/marketing/product?brand=${encodeURIComponent(u.track.slice(8))}&model=${u.id}`
+  : `/marketing/${{ campaign: 'campaigns', minutes: 'meeting-minutes', task: 'projects', product: '' }[what(u)]}/${encodeURIComponent(u.track)}`)
 export type ReadKey = 'shows' | 'words' | 'script' | 'text' | 'inside'
 export type LibReads = Partial<Record<ReadKey, string>>
 export interface LibFile extends LibFace {
@@ -411,7 +416,7 @@ export const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
 /** Of files sent up: which did not arrive. */
 export const notArrived = (names: readonly string[]) => `${names.length === 1 ? names[0] : files(names.length)} did not arrive`
 /** The Library's window closed before they were in: they are not on what it was opened for. */
-export const leftBehind = (names: readonly string[], of: 'task' | 'campaign' | 'minutes') =>
+export const leftBehind = (names: readonly string[], of: 'task' | 'campaign' | 'minutes' | 'product') =>
   (names.length === 1 ? `${names[0]} is not on the ${of}, it has not arrived yet` : `${files(names.length)} are not on the ${of}, they have not arrived yet`)
 /** The day, the office's: "2 Oct" — with its year when that is not this one. */
 export function libDay(at: string, today = ''): string {

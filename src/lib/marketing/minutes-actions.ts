@@ -3,7 +3,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { revalidatePath } from 'next/cache'
 import { requireActionOn, requireAnyActionOn } from '@/lib/auth'
-import { pushSoon } from '@/lib/push/outbox'
 import { createClient } from '@/lib/supabase/server'
 import { isAnswer, isBusy } from './heard'
 import type { MinPatch } from './minutes-doc'
@@ -100,8 +99,8 @@ export async function taskFromMinutes(minutes: string, item: string, sub: string
   heard(error)
   const r = (data ?? {}) as { id?: string; track?: string; title?: string; sub?: string }
   if (error || !r.id) return { ok: false, reason: words(error, 'The task could not be created. Please try again.') }
-  // Whose it is hears of it on their phone at once, as from New Task.
-  pushSoon()
+  // Whose it is hears of it on their phone at once, as from New Task. Asked for here: the pages that only link minutes hold this file too.
+  ;(await import('@/lib/push/outbox')).pushSoon()
   freshen()
   return { ok: true, id: r.id, track: String(r.track ?? ''), title: String(r.title ?? ''), sub: String(r.sub ?? sub) }
 }

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { sampleProduct, sampleShop, type Row } from '@/test/mkt-sample-products'
 import type { User } from '@/types'
 import { hidePrivate } from '../hide'
 import { asAgent } from '../session'
@@ -195,6 +196,19 @@ const ANSWERS: Record<string, unknown> = {
     load: [{ who: 'ali', code: 'MKT-ACME-2612-001-D01', name: 'Image post 1/2', sub: 'acm', stage: 'Design', days: [['2026-12-28', 0.5], ['2026-12-29', 0.5]] }], away: [], holidays: [['2026-12-25', 'Christmas Day']],
   }),
 }
+
+// ── Its products: the handoff's own, one of them with everything on it ──
+const secret = { path: 'product/c0dec0dec0dec0dec0dec0dec0dec0de/a.jpg', mime: 'image/jpeg' }
+const [FULL, PLAIN] = [
+  sampleProduct('2990', '2392', {
+    off: ['fabrics'], rows: [{ id: 'cover', name: 'Cover', v: 'Comes off, washable at 30°' }, { id: 'care', name: 'Care', v: '' }], photos: [{ id: 'p1', ...secret }],
+    homes: [{ id: 'h1', ...secret, area: 'Kajang', lay: 'L-shape', say: 'We love it', ok: true }, { id: 'h2', ...secret, area: 'Klang', lay: '', say: 'Not for anybody', ok: false }],
+  }), sampleProduct('2990', 'Annsa')]
+const TYPED = sampleProduct('carres', 'Cody')
+const GOODS: Record<string, Row[]> = { 2990: [FULL, PLAIN, sampleProduct('2990', 'CODY')], CAR: [TYPED] }
+const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
+ANSWERS.mkt_product_list = ({ p_brand, p_whole }: { p_brand: string; p_whole?: boolean }) => ({ ...sampleShop(p_brand === 'CAR' ? 'carres' : '2990'), rows: GOODS[p_brand].map(r => (p_whole ? r : { ...r, face: null })) })
+ANSWERS.mkt_product = ({ p_brand, p_key }: { p_brand: string; p_key: string }) => GOODS[p_brand].find(r => r.key === p_key || flat(String(r.name)) === flat(p_key)) ?? null
 
 /** Marketing's own ledger: the small one PostgreSQL is checked over (tests/member-sql). */
 const POOL = JSON.parse(readFileSync('tests/member-sql/marketing-pool.fixture.json', 'utf8')) as { tables: { accounts: object[] }; ledger: object }
@@ -523,6 +537,48 @@ describe('what is kept', () => {
   })
 })
 
+describe('its products, as a customer may be told of them', () => {
+  it('lists them with how far each is and how much is known, by kind, series, words', async () => {
+    const all = await ask('marketing_product_stories')
+    expect(all).toMatchObject({ counts: { products: 4, no_info: 3, draft: 0, published: 1 }, open_in_portal: 'https://portal.test/marketing/product' })
+    expect((all.rows as Row[])[0]).toEqual({ product: '2392', brand: '2990 Home', kind: 'Sofa', on_sale: true, series: 'Beyond', price: 'RM 3,990', story: 'Published', facts_known: 14, of: 17 })
+    const rows = async (given: Row) => ((await ask('marketing_product_stories', given)).rows as Row[]).map(r => `${r.product} ${r.brand}`)
+    expect(await rows({ kind: 'sofas' })).toEqual(['2392 2990 Home', 'Annsa 2990 Home'])
+    expect(await rows({ brand: 'carres' })).toEqual(['Cody Carres'])
+    expect(await rows({ series: 'beyond' })).toEqual(['2392 2990 Home'])
+    expect(await rows({ series: 'none', brand: '2990' })).toEqual(['Annsa 2990 Home', 'CODY 2990 Home'])
+    expect(await rows({ story: 'published' })).toEqual(['2392 2990 Home'])
+    expect(await rows({ search: 'washable' })).toEqual(['2392 2990 Home'])
+    await expect(ask('marketing_product_stories', { kind: 'lamp' })).rejects.toThrow('It is one of: Sofa, Bedframe.')
+  })
+
+  it('answers whether the 2392’s cover is washable with its spec’s own words, and says what nobody wrote', async () => {
+    const card = await ask('marketing_product_story', { product: '2392' })
+    expect(card).toMatchObject({ product: '2392', for_customers: true, story_stands: 'Published', price: 'RM 3,990', spec: { Cover: 'Comes off, washable at 30°', Care: null }, options: { 'Seat size': '24″, 30″', Modules: '20' }, homes: [{ area: 'Kajang' }] })
+    expect(card.missing).toContain('Spec: Care')
+    expect(card.rules).toContain('Say only what is on this card.')
+    // Kept from customers, or without the owner's yes: not on it. Nor what it costs, nor where a photo is.
+    expect(JSON.stringify(card)).not.toMatch(/Fabric|Not for anybody|cost|margin|product\//i)
+    expect(card.open_in_portal).toBe('https://portal.test/marketing/product?brand=2990&model=2392')
+  })
+
+  it('finds one said with its kind; asks whose, when both brands have it; never guesses', async () => {
+    expect((await ask('marketing_product_story', { product: 'the Annsa sofa' })).product).toBe('Annsa')
+    await expect(ask('marketing_product_story', { product: 'Cody' })).rejects.toThrow('Whose Cody: 2990 Home or Carres? Give brand.')
+    expect(await ask('marketing_product_story', { product: 'Cody', brand: 'carres' })).toMatchObject({ brand: 'Carres', price: 'not shown, ask the showroom', story_stands: 'No info' })
+    await expect(ask('marketing_product_story', { product: 'sofa' })).rejects.toThrow('Which product is sofa: 2392 (2990 Home), Annsa (2990 Home)?')
+    await expect(ask('marketing_product_story', { product: 'Nobody' })).rejects.toThrow('There is no product Nobody.')
+  })
+
+  it('tells what a series stands for, and which products are in it', async () => {
+    const all = await ask('marketing_product_series')
+    expect((all.series as Row[]).map(s => [s.series, s.price, s.products])).toEqual([['Signature', 'RM 2,990', 0], ['Beyond', 'RM 3,990', 1], ['Atelier', 'From RM 4,990', 0]])
+    const one = await ask('marketing_product_series', { series: 'Beyond' })
+    expect(one).toMatchObject({ series: 'Beyond', brand: '2990 Home', nothing_written_for: ['tone', 'features'], products: [{ product: '2392', kind: 'Sofa', on_sale: true, story: 'Published' }] })
+    expect(String(one.description)).toContain('take one idea further')
+  })
+})
+
 describe('the manager’s money and templates', () => {
   it('says what a month bills, line by line, confirmed or not', async () => {
     expect(await ask('marketing_billing', { month: '2026-12' })).toMatchObject({ to_confirm: 1200.5, confirmed: 5000, other_months_to_confirm: [{ month: '2026-11', lines: 2 }], clients: [{ client: 'Acme', billing_details_missing: true, lines: [
@@ -572,7 +628,7 @@ describe('the manager’s money and templates', () => {
 
 it('never lets a link that opens something to its holder out: a PIC’s, a guest’s, a shared drive’s', async () => {
   const asked: Array<[string, Record<string, unknown>?]> = [
-    ...MARKETING.filter(t => !['marketing_project', 'marketing_campaign', 'marketing_comments'].includes(t.name)).map((t): [string] => [t.name]), ['marketing_campaign', { campaign: 'CMP-CAR-2612-001' }], ['marketing_comments', { page: 'TSK-CAR-2612-009' }], ['marketing_project', { project: 'TSK-CAR-2612-009', whole_log: true }], ['marketing_project', { project: 'MKT-ACME-2612-001' }],
+    ...MARKETING.filter(t => !['marketing_project', 'marketing_campaign', 'marketing_comments', 'marketing_product_story'].includes(t.name)).map((t): [string] => [t.name]), ['marketing_campaign', { campaign: 'CMP-CAR-2612-001' }], ['marketing_comments', { page: 'TSK-CAR-2612-009' }], ['marketing_product_story', { product: '2392' }], ['marketing_project', { project: 'TSK-CAR-2612-009', whole_log: true }], ['marketing_project', { project: 'MKT-ACME-2612-001' }],
     ...['folders', 'companies', 'not_read_yet', 'recently_deleted'].map((show): [string, Record<string, unknown>] => ['marketing_library', { show }]), ['marketing_subsidiary', { subsidiary: 'Acme' }], ['marketing_ads', { project: 'TSK-CAR-2612-009' }],
   ]
   for (const [name, given] of asked) expect(JSON.stringify(await ask(name, given)), name).not.toMatch(/[0-9a-f]{32}|OPENTOALL/)

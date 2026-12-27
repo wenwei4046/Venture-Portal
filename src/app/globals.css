@@ -8018,7 +8018,7 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mv-hm-rain: radial-gradient(60% 40% at 30% 12%, rgb(255 255 255 / .7), transparent), linear-gradient(#bfe2f0, #e8f3ec 72%, #a9d08c 72%, #97c479);
   --mv-h-space: oklch(.62 .15 50); --mv-h-work: oklch(.55 .17 250); --mv-h-cal: oklch(.58 .18 350); --mv-h-claim: oklch(.56 .13 155);
   --mv-h-perf: oklch(.55 .18 295); --mv-h-over: oklch(.57 .1 195); --mv-h-ads: oklch(.54 .12 235); --mv-h-goods: oklch(.56 .17 285); --mv-h-social: oklch(.58 .18 350);
-  --mv-h-library: oklch(.6 .12 80); --mv-h-tracking: oklch(.55 .17 270); --mv-h-builder: oklch(.57 .18 320);
+  --mv-h-library: oklch(.6 .12 80); --mv-h-product: oklch(.56 .12 128); --mv-h-tracking: oklch(.55 .17 270); --mv-h-builder: oklch(.57 .18 320);
   --mv-h-billing: oklch(.56 .13 145); --mv-h-pool: oklch(.56 .13 240);
   /* Claim (note 12): green comes back to me, blue goes to somebody else — each with the light end of its tile —; with Finance,
      paid, for nothing in particular; the desk an invoice lies on. */
@@ -8032,6 +8032,8 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mv-shelf: 244 243 244; --mv-film: 38 40 36; --mv-net-fb: #2a6fdb; --mv-net-ig: #c94fa3;
   /* A sofa from above, a mattress from the side (components/mkt/perf/Drawings.tsx). */
   --mv-cloth: #f4ecdf; --mv-cloth-back: #dec9a9; --mv-cloth-arm: #c4a680; --mv-cloth-ink: #6a5b49;
+  /* A product (note 15): what is chosen and what is known of it; an iPad and a phone it is shown on. */
+  --mv-pro: oklch(.5 .1 128); --mv-device: #1c1c1e;
   /* The Tracking Dashboard's three figures (note 16) — productivity, on time, first-time OK: the ring, its ground, what goes
      round a second time; and how a job stands beside late: at risk, on track. */
   --mv-tk-p: oklch(.52 .19 274); --mv-tk-p-pale: oklch(.93 .028 274); --mv-tk-p-lap: oklch(.38 .17 274);
@@ -8040,6 +8042,34 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mv-risk: oklch(.77 .155 72); --mv-ok: oklch(.65 .15 152);
   background: rgb(var(--mk-app));
 }
+/* What a product's story wears (note 15, components/mkt/product): 2990's series each their own colours, as on the POS's
+   tablets — Signature (and a product in none) '0', Beyond '2', Atelier '3' —, Carres its own; a series made here the next of
+   four, on its tile. Under the colours: how heavy its titles are, how round its corners. */
+.mkt-shell [data-pv='0'] {
+  --pv-dot: #F8F7F4; --pv-bg: #F8F7F4; --pv-fg: #161616; --pv-soft: #5A5856; --pv-line: #CBC8C1; --pv-slot: #DAD8D3; --pv-brand: #161616; --pv-ser: #161616; --pv-w: 400; --pv-r: 27; --pv-rd: 16;
+  --pv-sr: 27; --pv-out: #161616; --pv-cta: #161616; --pv-cta-on: #F8F7F4; --pv-seg: rgb(255 255 255 / .92); --pv-page: #F8F7F4; --pv-tint: #ECEAE5; --pv-homes: #ECEAE5;
+  --pv-veil: linear-gradient(180deg, rgb(218 216 211 / .9) 0%, rgb(218 216 211 / .6) 24%, rgb(218 216 211 / 0) 42%);
+}
+.mkt-shell [data-pv='2'] {
+  --pv-dot: #8FB0D6; --pv-bg: #C3D2E3; --pv-fg: #12233D; --pv-soft: #34496A; --pv-line: #93ABC8; --pv-slot: #B1C5DC; --pv-brand: #1F4488; --pv-ser: #1F4488; --pv-w: 400; --pv-r: 8; --pv-rd: 12;
+  --pv-sr: 12; --pv-out: #1F4488; --pv-cta: #1F4488; --pv-cta-on: #FFFFFF; --pv-seg: rgb(255 255 255 / .92); --pv-page: #E9F0F7; --pv-tint: #C3D2E3; --pv-homes: #DCE6F1;
+  --pv-veil: linear-gradient(180deg, rgb(195 210 227 / .8) 0%, rgb(195 210 227 / .45) 24%, rgb(195 210 227 / 0) 40%), linear-gradient(0deg, rgb(195 210 227 / .6) 0%, rgb(195 210 227 / 0) 16%);
+}
+.mkt-shell [data-pv='3'] {
+  --pv-dot: #5A1F29; --pv-bg: #1B0A0D; --pv-fg: #F6EADD; --pv-soft: #D6BDB4; --pv-line: #6E3D42; --pv-slot: #34151A; --pv-brand: #F6EADD; --pv-ser: #DDC18A; --pv-w: 300; --pv-r: 3; --pv-rd: 0;
+  --pv-sr: 5; --pv-out: #F6EADD; --pv-cta: #DDC18A; --pv-cta-on: #1B0A0D; --pv-seg: rgb(27 10 13 / .86); --pv-page: #1B0A0D; --pv-tint: #2C1216; --pv-homes: #1B0A0D;
+  --pv-veil: linear-gradient(180deg, rgb(27 10 13 / .5) 0%, rgb(27 10 13 / .3) 30%, rgb(27 10 13 / 0) 45%), linear-gradient(0deg, rgb(27 10 13 / .55) 0%, rgb(27 10 13 / 0) 20%);
+}
+.mkt-shell [data-pv='car'] {
+  --pv-dot: #F5F3F0; --pv-bg: #F5F3F0; --pv-fg: #221F20; --pv-soft: #6F6960; --pv-line: #DDD7CF; --pv-slot: #E6E1DA; --pv-brand: #BC4319; --pv-ser: #BC4319; --pv-w: 500; --pv-r: 27; --pv-rd: 16;
+  --pv-sr: 27; --pv-out: #221F20; --pv-cta: #BC4319; --pv-cta-on: #FFF8F2; --pv-seg: rgb(255 255 255 / .92); --pv-page: #F5F3F0; --pv-tint: #ECE8E2; --pv-homes: #ECE8E2;
+  --pv-veil: linear-gradient(180deg, rgb(245 243 240 / .94) 0%, rgb(245 243 240 / .72) 24%, rgb(245 243 240 / 0) 46%);
+}
+.mkt-shell [data-pv='none'] { --pv-bg: rgb(var(--mv-sheet) / .5); --pv-fg: rgb(var(--mv-ink)); --pv-ser: rgb(var(--mv-ink)); --pv-soft: rgb(80 80 86); }
+.mkt-shell [data-pv='s0'] { --pv-dot: #DDD7CF; --pv-bg: #DDD7CF; --pv-fg: #221F20; --pv-soft: #544E48; --pv-ser: #221F20; }
+.mkt-shell [data-pv='s1'] { --pv-dot: #B03D15; --pv-bg: #B03D15; --pv-fg: #FFF8F2; --pv-soft: #FFEADF; --pv-ser: #FFF8F2; }
+.mkt-shell [data-pv='s2'] { --pv-dot: #221F20; --pv-bg: #221F20; --pv-fg: #F5F3F0; --pv-soft: #C9C1B8; --pv-ser: #F5F3F0; }
+.mkt-shell [data-pv='s3'] { --pv-dot: #F4D9CA; --pv-bg: #F4D9CA; --pv-fg: #3A1B0E; --pv-soft: #7A4431; --pv-ser: #97350F; }
 /* Working Buddy (2026-12-23, InHub's): the little ones, their plate and their settings stand in the page's body, outside
    Marketing's shell, in InHub's light colours whatever the theme. Channels. */
 #bd, .bd-tab, .bd-skin {

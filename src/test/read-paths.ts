@@ -686,6 +686,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Marketing's comments (mig 20261227040000): whoever may open a page reads and writes there — Marketing · View; one's own
   // words are taken back by whoever wrote them alone.
   'mkt_talk', 'mkt_talk_counts', 'mkt_talk_say', 'mkt_talk_done', 'mkt_talk_cut', 'mkt_talk_read',
+  // Marketing's products (mig 20261227110000): a company's list and series, one product whole — Marketing · View; a story, a spec,
+  // photos and homes written, a product put in a series, one typed here taken off, a series and the names on offer — Edit.
+  'mkt_product_list', 'mkt_product', 'mkt_product_save', 'mkt_product_put', 'mkt_product_drop', 'mkt_product_series_save', 'mkt_product_series_drop', 'mkt_product_name',
   // Performance › Products (mig 20261227120000): what sells, for the managers — it asks Marketing · Manage itself.
   'mkt_perf_goods',
   // A task's posts (mig 20261025151000): marked posted, or the mark taken back, by its owner or Marketing · Manage.

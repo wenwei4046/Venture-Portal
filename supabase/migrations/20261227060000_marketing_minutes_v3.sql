@@ -38,8 +38,8 @@
 --   mkt_minutes_send       82cda4e9   mkt_campaign_link      425cad08   mkt_pic_stage_file     be92e957
 --   mkt_minutes_delete     7a9b6a38
 --   mkt_new_task           b79ee17e   (20261227030000)
---   mkt_campaign_whole     cae91de6   mkt_pic_may_read       630dbe1a   mkt_lib_uses           9fa35b08   (20261227090000)
---   mkt_lib_unfiled        abf5920c   (20261227130000)
+--   mkt_campaign_whole     cae91de6   mkt_pic_may_read       630dbe1a   (20261227090000)
+--   mkt_lib_unfiled        0d75d145   mkt_lib_uses           f4a7e774   (20261227110000)
 --   mkt_talk_doc           c397fede   mkt_talk_counts        f8d60f49   (20261227040000)
 --   mkt_calendar           73527e8e   (20261227055000)
 -- Made again whole, most of it being new: mkt_minutes_list (bbf5e288). Its rows keep every key they had.

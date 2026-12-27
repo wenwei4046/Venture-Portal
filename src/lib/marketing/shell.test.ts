@@ -52,10 +52,10 @@ describe("Marketing's shell", () => {
 
   it('lists the rows the viewer’s tabs open: staff see neither the ads’ and the products’ money nor the managers’ pages', () => {
     expect(keys(MANAGER)).toEqual([
-      'myspace', 'work', 'calendar', 'claims', 'performance', 'performance › over', 'performance › ads', 'performance › goods', 'performance › social', 'library',
+      'myspace', 'work', 'calendar', 'claims', 'performance', 'performance › over', 'performance › ads', 'performance › goods', 'performance › social', 'library', 'product',
       'tracking', 'builder', 'billing', 'pool',
     ])
-    expect(keys(STAFF)).toEqual(['myspace', 'work', 'calendar', 'claims', 'performance', 'performance › social', 'library'])
+    expect(keys(STAFF)).toEqual(['myspace', 'work', 'calendar', 'claims', 'performance', 'performance › social', 'library', 'product'])
     expect(keys(['mkt.overview.view'])).toEqual(['myspace'])
     // Marketing's own pool is a box of its own (2026-10-28): the managers' pages do not bring it.
     expect(keys(MANAGER.filter(t => t !== 'mkt.pool.view'))).not.toContain('pool')
@@ -92,6 +92,8 @@ describe("Marketing's shell", () => {
     expect(['/marketing/workflows', '/marketing/products', '/marketing/minutes'].map(p => lit(p))).toEqual(Array(3).fill('builder'))
     expect([lit('/marketing/calendar'), lit('/marketing/library', 'co=CAR'), lit('/marketing/tracking'), lit('/marketing/replace'), lit('/marketing/billing'), lit('/marketing/pool', 'view=pnl'), lit('/claims')])
       .toEqual(['calendar', 'library', 'tracking', 'tracking', 'billing', 'pool', 'claims'])
+    // Product (2026-12-27, note 15) is no part of the Builder's products: an address apart.
+    expect([lit('/marketing/product', 'brand=2990&model=2392'), lit('/marketing/products', 'p=x'), mktFramedPage('/marketing/product'), mktFramedPage('/marketing/products')]).toEqual(['product', 'builder', true, false])
     expect([lit('/marketing/ideas'), lit('/it-support'), lit('/admin/rooms')]).toEqual([null, null, null])
   })
 
@@ -107,6 +109,7 @@ describe("Marketing's shell", () => {
       .toEqual([[true, false, false], [false, true, true], [true, true, true], Array(3).fill('Work List'), Array(3).fill('work')])
     expect([says('/marketing/new', 'sub=CAR'), mktNewPage('/marketing/new'), mktFramedPage('/marketing/new')]).toEqual([{ title: 'Work List' }, true, true])
     expect(['', '/ads', '/products', '/social'].map(x => says(`/marketing/performance${x}`).title)).toEqual(['Performance Overview', 'Ads Performance', 'Products Performance', 'Social Media Performance'])
+    expect(says('/marketing/product', 'brand=carres')).toEqual({ title: 'Product' })
     expect(says('/marketing/products', 'p=x').tabs?.map(t => t.name)).toEqual(['Workflow', 'Product', 'Minutes'])
     expect(['/marketing/tasks', '/marketing/meeting-minutes', '/marketing/tracking', '/marketing/billing', '/marketing/pool', '/claims', '/admin/documents', '/it-support', '/admin/rooms'].map(p => says(p).title))
       .toEqual(['Work List', 'Work List', 'Tracking Dashboard', 'Billing', 'Pool', 'Claim', 'My documents', 'IT support', 'Meeting Rooms'])

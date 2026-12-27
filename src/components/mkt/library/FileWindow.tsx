@@ -3,7 +3,7 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react'
 import Link from 'next/link'
 import { useEscape } from '@/components/hrv/overlay'
-import { binLeft, dirTone, extOf, factsOf, placeOfUse, userOf, type LibFile } from '@/lib/marketing/library'
+import { binLeft, dirTone, extOf, factsOf, placeOfUse, signOfUse, type LibFile } from '@/lib/marketing/library'
 import { fileRoute } from '@/lib/storage/browser'
 import { useDrop, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -67,7 +67,7 @@ export default function FileWindow({ file, lists, onReads, onBig, onClose }: {
         </p>
         {file.uses.length ? (
           <div className={s.used} role="group" aria-label="Used in">
-            {file.uses.map(u => <Link key={u.id} href={placeOfUse(u)} prefetch={false} title={`Open ${userOf(u).name}`}><Icon name={userOf(u).icon} /><span>{u.title}</span></Link>)}
+            {file.uses.map(u => <Link key={u.id} href={placeOfUse(u)} prefetch={false} title={signOfUse(u).open}><Icon name={signOfUse(u).icon} /><span>{u.title}</span></Link>)}
           </div>
         ) : null}
       </div>

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { sampleId, sampleLibList, sampleLibTree } from '@/test/mkt-sample-library'
 import {
-  askKey, askOf, BIN_DAYS, binLeft, coAt, coFromRow, coHistory, CO_COLOURS, colourName, dirLines, dirTone, drawnWhole, extOf, factsOf, fileFromRow, files, findDirs, freshName, isText, kindName, kindOfUpload,
-  libAt, libDay, libHref, libIx, libraryPath, linkHost, linkOf, listedName, leftBehind, missingName, NO_PAGE, NO_TREE, notArrived, pageFromRow, paperLook, placeOfUse, readingOf, readSize, readSource, shareAddress, shareEnds, shareOf, sizeLabel, smallPaths,
-  taskFilesFromRow, treeFromRow, unmade, userOf, usualFor, zipNames, type LibFile, type LibTree,
+  askKey, askOf, BIN_DAYS, binLeft, CO_COLOURS, coAt, coFromRow, coHistory, colourName, dirLines, dirTone, drawnWhole, extOf, factsOf, fileFromRow, files, findDirs, freshName,
+  isText, kindName, kindOfUpload, leftBehind, libAt, libDay, libHref, libIx, libraryPath, linkHost, linkOf, listedName, missingName, NO_PAGE, NO_TREE, notArrived, pageFromRow,
+  paperLook, placeOfUse, readingOf, readSize, readSource, shareAddress, shareEnds, shareOf, signOfUse, sizeLabel, smallPaths, taskFilesFromRow, treeFromRow, unmade, usualFor,
+  zipNames, type LibFile, type LibTree,
 } from './library'
 
 // 2026-12-27 — the Library of Marketing View v2 (note 14; mig 20261227090000): first the company, then its folders, one in
@@ -37,16 +38,6 @@ describe('what the database answers', () => {
     const path = `library/${sampleId('f001')}/brief.pdf`
     expect(taskFilesFromRow([{ id: 'a', name: 'Brief', path, folder: 'Brand', by: 'Mei' }, { id: 'b', name: 'Drive', url: 'https://drive.google.com/x' }, { id: 'c', name: 'Elsewhere', path: 'brand/x/logo.png' }, 'junk']).map(f => `${f.name} ${f.path ?? f.url}`))
       .toEqual([`Brief ${path}`, 'Drive https://drive.google.com/x'])
-  })
-})
-
-describe('what uses a file', () => {
-  it('leads to its page: a task, a campaign, minutes', () => {
-    const uses = ['TSK-CAR-2612-014', 'MKT-CAR-2612-003-D03', 'CMP-CAR-2612-001', 'MIN-2612-005'].map(track => ({ track }))
-    expect(uses.map(u => [userOf(u).used, userOf(u).icon, placeOfUse(u)])).toEqual([
-      ['a task', 'task', '/marketing/projects/TSK-CAR-2612-014'], ['a task', 'task', '/marketing/projects/MKT-CAR-2612-003-D03'],
-      ['a campaign', 'ads', '/marketing/campaigns/CMP-CAR-2612-001'], ['minutes', 'note', '/marketing/meeting-minutes/MIN-2612-005'],
-    ])
   })
 })
 
@@ -218,5 +209,15 @@ describe('a company', () => {
   it('a guest’s link says its address and its end, the office’s time', () => {
     expect(shareAddress('https://erp.houzsventure.com/', 'abc')).toBe('https://erp.houzsventure.com/l/abc')
     expect([shareEnds('2026-10-25T02:22:00Z'), shareEnds(null)]).toEqual(['Expires Sun 25 Oct, 10:22', 'Never expires'])
+  })
+})
+
+describe('what uses a file', () => {
+  it('leads to its page: a task, a campaign, minutes, or a product by its own id', () => {
+    const uses = [{ id: 't1', track: 'TSK-CAR-2612-009' }, { id: 'd1', track: 'MKT-CAR-2612-003-D03' }, { id: 'c1', track: 'CMP-CAR-2612-001' }, { id: 'm1', track: 'MIN-2612-005' }, { id: 'k1', track: 'Product CAR' }]
+    expect(uses.map(placeOfUse)).toEqual([
+      '/marketing/projects/TSK-CAR-2612-009', '/marketing/projects/MKT-CAR-2612-003-D03', '/marketing/campaigns/CMP-CAR-2612-001', '/marketing/meeting-minutes/MIN-2612-005', '/marketing/product?brand=CAR&model=k1',
+    ])
+    expect(uses.map(u => [signOfUse(u).used, signOfUse(u).icon])).toEqual([['Used in a task', 'task'], ['Used in a task', 'task'], ['Used in a campaign', 'ads'], ['Used in minutes', 'note'], ['Used in a product', 'sofa']])
   })
 })

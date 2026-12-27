@@ -52,12 +52,12 @@ button.crew:hover { background: rgb(var(--mv-black) / .045); }
 .linkCamp > svg { color: var(--mv-camp); }
 .linkAdd { font-weight: 400; color: rgb(var(--mv-grey)); }
 .linkAdd:not(:first-child) { width: 32px; padding: 0; justify-content: center; }
-.asked { display: flex; align-items: flex-start; gap: 8px; margin: 14px -14px 0; padding: 12px 14px; border-radius: var(--mv-in); background: var(--mv-redo-pale); }
+.asked { display: flex; align-items: flex-start; gap: 8px; margin: 14px -14px 0; padding: 12px 14px; border-radius: var(--mv-in); background: var(--mv-wait-pale); }
 .asked > svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--mv-redo); }
 .asked > q { flex: 1; min-width: 0; quotes: none; overflow-wrap: anywhere; white-space: pre-line; }
 .asked > small { flex: none; font-size: var(--mv-s); line-height: 20px; color: rgb(var(--mv-grey)); }
 /* What came in once they were finished goes in, or is left out: it stands over whatever is being written, however far down. */
-.held { position: sticky; top: 8px; z-index: 3; flex-wrap: wrap; align-items: center; gap: 10px 8px; background: var(--mv-wait-pale); }
+.held { position: sticky; top: 8px; z-index: 3; flex-wrap: wrap; align-items: center; gap: 10px 8px; }
 .held > svg { margin-top: 0; color: var(--mv-wait); }
 .held > q { flex: 1 1 220px; }
 .held > span { display: flex; gap: 6px; margin-left: auto; }

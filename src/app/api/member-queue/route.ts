@@ -109,6 +109,10 @@ export async function GET(request: Request) {
     // bytes' rows with it (the R2 sweep below takes the bytes), even when nobody touches the Library.
     const marketingBin = await db.rpc('mkt_lib_purge')
     if (marketingBin.error) console.error('Marketing Dustbin purge failed', marketingBin.error.code ?? 'unknown')
+    // Marketing's Product page (mig 20261227110000): a photo taken off over an hour ago, and a product typed there thirty days after
+    // it was deleted — its photos and its customers' homes with it —, even when nobody writes on another.
+    const productBin = await db.rpc('mkt_product_sweep')
+    if (productBin.error) console.error('Marketing product sweep failed', productBin.error.code ?? 'unknown')
     // The buckets in R2 (2026-10-23): a row whose file never arrived, a file no row names, a file sent ahead that no
     // Server Action took (2026-10-23) — a day old. Counts only.
     const files = await sweepFileObjects(db).catch(() => null)
