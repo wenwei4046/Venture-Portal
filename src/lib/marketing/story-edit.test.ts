@@ -30,8 +30,14 @@ describe('what is sent', () => {
     // …and stands so at once: what waited waits no more.
     const d = doc({ live: true, series: 's2', shown: said('s1') })
     expect([productFields(d).said, standing(d, { ...productFields(d), said: said('s2') }).shown, standing(d, productFields(d)).shown]).toEqual([said('s1'), said('s2'), said('s1')])
-    // The one the POS has it in was not picked here: nothing to send again.
-    expect(productFields(doc({ live: true, shown: { by: 'pos', series: 's1', story: true } })).said).toBeNull()
+    // Where nobody picked a series here Publish answers with the POS's: that is what was pressed, and nothing is left to send. The review of
+    // 27 December (7): it never said "is published", and sent it again with every save.
+    const pos = doc({ live: true, series: null, shown: { by: 'pos', series: null, story: true } })
+    const pressed = { ...productFields(pos), said: said(null) }
+    expect([productPatch(productFields(pos), pressed), standing(pos, pressed).shown, productPatch(productFields(pos), { ...pressed, live: false })]).toEqual([{}, { by: 'pos', series: null, story: true }, { live: false }])
+    // A spec that was a draft at the switch waits: pressed, it is sent.
+    const held = doc({ live: true, series: 's1', shown: { by: 'pos', series: 's1', story: true, held: true } })
+    expect(productPatch(productFields(held), { ...productFields(held), said: said('s1') })).toEqual({ live: 's1' })
   })
   it('while something a tablet shows is not kept, the tablets have what stood there before', () => {
     expect([{ items: [] }, { rows: [] }, { homesOn: false }, { live: '' }, { telling: '' }].map(moves)).toEqual([true, true, true, true, true])

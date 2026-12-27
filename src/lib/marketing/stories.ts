@@ -56,7 +56,7 @@ export interface Options { sizes: string[]; modules: number | null; divan: strin
 export interface Fact { id: string; name: string; v: string }
 /** What the POS's tablets go by: the series it was last published in — picked here, or the one the POS has it in (`by`) —, and whether it
  * had a story then. */
-export interface Shown { by: 'here' | 'pos'; series: string | null; story: boolean }
+export interface Shown { by: 'here' | 'pos'; series: string | null; story: boolean; held?: true }
 /** Where what is published of it stands on the tablets, once the POS reads from here: there (`on`), on its way, not taken there (`other`),
  * taken back and not gone yet, turned off in the POS; null: nothing is there, and nothing goes. `at`: when the POS asked last; `quiet`: a
  * while ago. */
@@ -178,7 +178,7 @@ const shotOf = (p: Row): Shot => ({
   ...Object.fromEntries((['path', 'preview', 'url', 'name', 'lib', 'pos', 'by', 'at'] as const).flatMap(k => (str(p[k]) ? [[k, str(p[k])]] : []))), ...(num(p.size) ? { size: num(p.size)! } : {}),
 })
 const itemOf = (x: Row): StoryItem => ({ id: str(x.id), name: str(x.name), h: str(x.h), t: str(x.t), f: str(x.f), two: x.two === true, b1: str(x.b1), b2: str(x.b2), m: str(x.m) || null, p1: str(x.p1) || null })
-const shownFrom = (v: unknown): Shown | null => (isObj(v) && (v.by === 'here' || v.by === 'pos') ? { by: v.by, series: str(v.series) || null, story: v.story === true } : null)
+const shownFrom = (v: unknown): Shown | null => (isObj(v) && (v.by === 'here' || v.by === 'pos') ? { by: v.by, series: str(v.series) || null, story: v.story === true, ...(v.held === true ? { held: true as const } : {}) } : null)
 const STANDS: readonly Tablet['is'][] = ['on', 'way', 'other', 'leaving', 'off']
 const tabletFrom = (v: unknown): Tablet | null => (isObj(v) ? { is: STANDS.find(x => x === v.is) ?? null, at: str(v.at), quiet: v.quiet === true } : null)
 const LAYS: readonly Lay[] = ['text', 'wide', 'left', 'right']
@@ -283,9 +283,9 @@ const posNo = (id: string | null, all: readonly Series[]) => { const no = all.fi
 /** What the tablets go by once *Publish* is pressed as it stands. */
 export const shownNow = (d: Pick<ProductDoc, 'series' | 'items'>): Shown => ({ by: 'here', series: d.series, story: storyOf(d) })
 const moved = (p: Pick<ProductRow, 'live' | 'shown' | 'series'>, all: readonly Series[]) => p.live && !!p.shown && posNo(p.series, all) !== posNo(p.shown.series, all)
-/** Published, and since put in another series, or given its first story: the tablets go on showing what they show until it is published
- * again. */
-export const waits = (p: Pick<ProductRow, 'live' | 'shown' | 'series' | 'story'>, all: readonly Series[]) => moved(p, all) || (p.live && !!p.shown && p.story && !p.shown.story)
+/** Published, and since put in another series, or given its first story — or its spec was a draft when the POS's story became ours
+ * (`held`): the tablets go on showing what they show until it is published again. */
+export const waits = (p: Pick<ProductRow, 'live' | 'shown' | 'series' | 'story'>, all: readonly Series[]) => moved(p, all) || (p.live && !!p.shown && ((p.story && !p.shown.story) || !!p.shown.held))
 /** The series a customer is told it is in: while another one waits for *Publish*, the one the tablets have it in. */
 export const toldIn = (p: Pick<ProductRow, 'live' | 'shown' | 'series'>, all: readonly Series[]): Series | null => all.find(s => s.id === (moved(p, all) ? p.shown!.series : p.series)) ?? null
 /** What a tablet shows of it (`mkt_product_news`): the price that goes with its story — none in a series the POS does not know —, or its
@@ -305,6 +305,7 @@ export function tabletWords(d: ProductDoc, all: readonly Series[], when: (at: st
   if (!d.live) return ['The tablets will show', to]
   if (waits(d, all)) {
     const now = shows(d, { series: d.shown!.series, story: d.shown!.story && d.story }, all)
+    if (d.shown!.held && posNo(d.series, all) === posNo(d.shown!.series, all)) return ['Its spec', 'waits for Publish']
     // At the same price: it is the series that changes.
     const named = (id: string | null) => (posNo(id, all) ? shortSeries(all.find(s => s.id === id)!.name) : NO_SERIES)
     return ['The tablets will show', to === now ? `${named(d.series)}, now ${named(d.shown!.series)}` : `${to}, now ${now}`]

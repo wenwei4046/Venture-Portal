@@ -53,13 +53,13 @@ export const mergeMarks = (mine: readonly string[], was: readonly string[], thei
 
 const FIELDS = ['telling', 'name', 'kind', 'on', 'series', 'photos', 'homes', 'hero', 'items', 'secs', 'rows', 'off', 'homesOn', 'live'] as const
 /** What can be changed of it, as it stands on the screen. `said`: the series it was last published in and whether it had a story then, as
- * whoever pressed read them; null where that was not here. */
+ * whoever pressed read them — whosever pick that is: *Publish* answers with the POS's where nobody picked one here. */
 export type ProductFields = Pick<ProductDoc, (typeof FIELDS)[number]> & { said: Shown | null }
-const saidOf = (d: ProductDoc) => (d.shown?.by === 'here' ? d.shown : null)
+const saidOf = (d: ProductDoc): Shown | null => (d.shown ? { ...d.shown, by: 'here' } : null)
 export const productFields = (d: ProductDoc) => ({ ...Object.fromEntries(FIELDS.map(k => [k, d[k]])), said: saidOf(d) }) as ProductFields
 /** The product with what stands on the screen: what every view of it is drawn from. */
 export function standing(d: ProductDoc, { said, ...now }: ProductFields): ProductDoc {
-  const p = { ...d, ...now, shown: said ?? d.shown }
+  const p = { ...d, ...now, shown: said && !same(said, saidOf(d)) ? said : d.shown }
   return { ...p, told: toldOf(p), story: storyOf(p), face: faceOf(p) }
 }
 /** What of it a tablet shows: while one of these is not kept yet, the POS has what stood there before. */

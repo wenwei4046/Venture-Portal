@@ -258,7 +258,12 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   })
   const more = (): DropItem[] => [
     { name: 'Undo changes', icon: 'back', off: !Object.keys(back).length, do: () => { cut('Back to how it was', here => undone(here, edit.before, !!d.pos)); go({ at: '', sec: '', reading: false }) } },
-    { name: 'Back to draft', icon: 'eyeoff', off: !d.live, do: () => cut(`${d.name} is a draft again`, () => ({ live: false })) },
+    { name: 'Back to draft', icon: 'eyeoff', off: !d.live, do: () => {
+      // Undone, it is published where it was; not while something waits for a press of *Publish*: that would go with it.
+      const said = d.typed ? null : shownNow(d)
+      put(() => ({ live: false }))
+      edit.tell(`${d.name} is a draft again`, waiting ? undefined : () => put(() => ({ live: true, said })))
+    } },
     ...(d.telling && d.pos ? [{ name: 'Use the POS’s story', icon: 'repeat' as const, note: officeDay(d.pos.at).format('D MMM'), do: () => retell('', 'The POS’s story is back') }] : []),
     ...(d.kept.length ? [{ name: 'Earlier stories', icon: 'clock' as const, way: 'next' as const, do: (next: (l: DropList) => void) => next(earlier()) }] : []),
     ...(d.typed ? [{ name: 'Name and kind', icon: 'pencil' as const, gap: true, do: () => setNaming(true) }, { name: 'Delete product', icon: 'trash' as const, do: onDelete }] : []),

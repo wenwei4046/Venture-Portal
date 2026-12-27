@@ -153,6 +153,12 @@ describe('on the POS’s tablets', () => {
     // Its first story.
     expect(words({ rows: care, shown: shown(2, false) })).toEqual(['The tablets will show', 'RM 3,990, now its spec'])
   })
+  it('a spec that was a draft when the POS’s story became ours waits, and is said to', () => {
+    const held = (change: Row = {}) => ({ rows: care, shown: { by: 'pos', series: id(2), story: true, held: true }, tablet: { is: 'on', at: '', quiet: false }, ...change })
+    const d = doc('2392', held())
+    expect([d.shown?.held, waits(d, shop.series), waits(rowOf(d), shop.series), words(held()), waits(doc('2392', held({ live: false })), shop.series)]).toEqual([true, true, true, ['Its spec', 'waits for Publish'], false])
+    expect(words(held({ series: id(1) }))).toEqual(['The tablets will show', 'RM 2,990, now RM 3,990'])
+  })
   it('what waits is told by a row of the list as by the product itself', () => {
     const at = (change: Row) => { const d = doc('2392', change); return [waits(d, shop.series), waits(rowOf(d), shop.series)] }
     expect([at({}), at({ series: id(1) }), at({ series: id(1), live: false }), at({ series: id(1), shown: null }), at({ shown: shown(2, false) }), at({ items: [], rows: care, shown: shown(2, false) })])
