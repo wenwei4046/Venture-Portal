@@ -135,6 +135,8 @@ describe('how a job stands', () => {
     expect(why({ lane: 'new', came: '2026-12-24T11:00:00+08:00' })).toEqual(['risk', 'Not accepted since 24 Dec'])
     expect(why({ lane: 'ok', waits: [id('Rachel')], since: '2026-12-23T17:30:00+08:00' })).toEqual(['ok', ''])
     expect(why({ lane: 'ok', waits: [id('Rachel')], since: '2026-12-23T15:30:00+08:00' })).toEqual(['risk', 'Waiting since 23 Dec'])
+    // Nobody left to say it: it waits all the same.
+    expect(why({ lane: 'ok', waits: [], since: '2026-12-23T15:30:00+08:00' })).toEqual(['risk', 'Waiting since 23 Dec'])
     expect(why({ lane: 'todo', plan: 3, left: 2.5 })).toEqual(['risk', '2.5 days left for 3 days of work'])
     expect(why({ lane: 'todo', plan: 3, left: 3 })).toEqual(['ok', ''])
     // Begun already, its days are behind it too.

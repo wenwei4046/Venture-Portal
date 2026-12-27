@@ -287,8 +287,8 @@ export function trackOf(data: Tracking, runs: TrackRuns, code: string | null, no
     const { late } = standOf({ lane: j.lane, due: j.due }, now)
     const slow = j.lane === 'new' && standOf({ lane: 'new', came: j.came }, now).tone === 'late'
     const waits = j.lane === 'ok' ? j.waits : []
-    // Of several, whoever has had it the longest: any of them could have said it.
-    const longest = waits.map(w => hasSince(j, w)).reduce((a, b) => (a && b && Date.parse(b) < Date.parse(a) ? b : a ?? b), null)
+    // Of several, whoever has had it the longest: any of them could have said it. Nobody there to say it, since it was sent.
+    const longest = waits.map(w => hasSince(j, w)).reduce((a, b) => (a && b && Date.parse(b) < Date.parse(a) ? b : a ?? b), null) ?? (j.lane === 'ok' ? j.since : null)
     const why = late ? `Was due ${j.due ? shortDay(j.due) : ''}${j.given ? `, given ${shortDay(j.given)}` : ''}`
       : slow && j.came ? `Not accepted since ${dayWords(j.came)}`
       : j.due === data.today ? 'Due today'
