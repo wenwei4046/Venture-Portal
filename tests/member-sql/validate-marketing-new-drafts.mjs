@@ -207,6 +207,8 @@ const cRow = (await list()).find(d => d.id === C.id)
 check([cRow.mode, cRow.sub], [null, null], 'a kind it does not know reads as none, a subsidiary that is not words too')
 const D = await save(null, null, { v: 1, title: 'y'.repeat(300) })
 check((await list()).find(d => d.id === D.id).title.length, 140, 'the list cuts a long title to 140')
+// PGlite's clock counts milliseconds: two saves can fall on one. Each a second apart, as people make them.
+for (const [i, x] of [D, C, B, A].entries()) await peek(`UPDATE public.mkt_new_drafts SET updated_at = now() - make_interval(secs => $2) WHERE id = $1`, [x.id, i])
 check((await list()).map(d => d.id), [D.id, C.id, B.id, A.id], 'newest first')
 
 // ── The caller's own alone ───────────────────────────────────────────────────────────────────────────────
