@@ -10,6 +10,7 @@ import {
   type CanvasField, type CanvasSection, type WfCanvas,
 } from './canvas'
 import { ASSIGN_ID, levelText, NEXT_ID, PIC_ID, type ApprLevel } from './flow'
+import { insert, placeOf, putBack } from './put-back'
 import { askSign, NOBODY } from './task-doc'
 import { formFromRow, stagesPayload, type ColType, type DraftStage, type FieldAsk, type FieldType, type FormField } from './tasks'
 import { insertWfStage, moveWfStage, newSid, removeWfStage, WF_MAX_SLA, WF_MAX_STAGES, wfStageFromRow, wfStagesPayload, type WfStage } from './workflows'
@@ -148,14 +149,6 @@ export function cutStage(d: FlowDoc, i: number): FlowDoc {
   return { stages: removeWfStage(d.stages, i), canvas: { ...d.canvas, sections } }
 }
 
-/** Where one of a list goes among those that are left of it: after the last of those that stood before it. */
-function placeOf(left: readonly string[], was: readonly string[], id: string): number {
-  const before = was.slice(0, was.indexOf(id))
-  return left.reduce((at, x, i) => (before.includes(x) ? i + 1 : at), 0)
-}
-const insert = <T,>(list: readonly T[], at: number, x: T): T[] => [...list.slice(0, at), x, ...list.slice(at)]
-const putBack = (left: readonly CanvasField[], was: readonly CanvasField[], f: CanvasField) => insert(left, placeOf(left.map(x => x.id), was.map(x => x.id), f.id), f)
-
 /** A stage taken out, put back where it stood with all it asked for; whatever was changed since stays as it is. */
 export function backStage(now: FlowDoc, was: FlowDoc, sid: string): FlowDoc {
   const i = was.stages.findIndex(s => s.sid === sid)
@@ -174,7 +167,7 @@ export function backStage(now: FlowDoc, was: FlowDoc, sid: string): FlowDoc {
     const fields = sec.fields.filter(f => mine.has(f.id))
     if (!fields.length && sec.stage !== sid) return list
     if (!list.some(s => s.id === sec.id)) return insert(list, placeOf(list.map(s => s.id), order, sec.id), { ...sec, fields })
-    return list.map(s => (s.id === sec.id ? { ...s, stage: sec.stage === sid ? sid : s.stage, fields: fields.reduce<CanvasField[]>((l, f) => putBack(l, sec.fields, f), s.fields) } : s))
+    return list.map(s => (s.id === sec.id ? { ...s, stage: sec.stage === sid ? sid : s.stage, fields: fields.reduce<CanvasField[]>((l, f) => putBack(l, sec.fields, f.id, x => x.id), s.fields) } : s))
   }, now.canvas.sections)
   return {
     stages,
@@ -251,8 +244,7 @@ export const cutAsk = (d: FlowDoc, id: string) => mapAsk(d, id, () => [])
 export function backAsk(now: FlowDoc, was: FlowDoc, id: string): FlowDoc {
   const sec = was.canvas.sections.find(s => s.fields.some(f => f.id === id))
   if (!sec || !now.canvas.sections.some(s => s.id === sec.id) || now.canvas.sections.some(s => s.fields.some(f => f.id === id))) return now
-  const field = sec.fields.find(f => f.id === id)!
-  return { ...now, canvas: { ...now.canvas, sections: now.canvas.sections.map(s => (s.id === sec.id ? { ...s, fields: putBack(s.fields, sec.fields, field) } : s)) } }
+  return { ...now, canvas: { ...now.canvas, sections: now.canvas.sections.map(s => (s.id === sec.id ? { ...s, fields: putBack(s.fields, sec.fields, id, f => f.id) } : s)) } }
 }
 /** A line of text nobody wrote on: it asks for nothing, and is not missed. */
 export const bareAsk = (f: CanvasField) => f.type !== 'Note' && !f.label.trim() && askKind(f) === 'text'

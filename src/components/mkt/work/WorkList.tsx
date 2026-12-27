@@ -6,9 +6,11 @@ import { useRouter } from 'next/navigation'
 import { useEscape } from '@/components/hrv/overlay'
 import { writeCookie } from '@/lib/hr-view'
 import type { CampRow } from '@/lib/marketing/campaigns'
+import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import { findWork, sortWork, TAB_OF, type MktMate, type WorkRow, type WorkSort, type WorkTab } from '@/lib/marketing/work-list'
 import { MKT_WORK_COOKIE, viewKept } from '@/lib/marketing-view'
 import { NO_CAMPS } from '../campaign/useLinks'
+import { NO_MINUTES } from '../minutes/useMinLinks'
 import CoMark from '../frame/CoMark'
 import { useDrop, useMenu } from '../frame/Drop'
 import { Icon, type IconName } from '../frame/icons'
@@ -19,7 +21,7 @@ import f from '../frame/frame.module.css'
 import { TalkCount } from '../talk'
 import Talk from '../talk/Talk'
 import AuditLook from './AuditLook'
-import CampLook from './CampLook'
+import CampLook, { hasLook } from './CampLook'
 import { markFresh, useFresh } from './fresh'
 import { MADE, madeNow } from './made'
 import { usePeek } from './usePeek'
@@ -103,6 +105,8 @@ interface WorkListProps {
   view: View
   /** The campaigns a task or minutes may be linked to. */
   camps?: readonly CampRow[]
+  /** The minutes a task may be linked to. */
+  minutes?: readonly MinutesPick[]
   today?: string
   /** HR's: no day to have a campaign's task ready by. */
   holidays?: readonly string[]
@@ -114,7 +118,7 @@ export default function WorkList(props: WorkListProps) {
   return <Talk><List {...props} /></Talk>
 }
 
-function List({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', holidays = NO_DAYS, can = NOTHING }: WorkListProps) {
+function List({ rows: sent, mates, view: first, camps = NO_CAMPS, minutes = NO_MINUTES, today = '', holidays = NO_DAYS, can = NOTHING }: WorkListProps) {
   const router = useRouter()
   const { by, isOpen, shut } = useDrop()
   const { say, said } = useSay()
@@ -122,7 +126,7 @@ function List({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', ho
   const [tab, setTab] = useState<WorkTab>('all')
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<{ by: WorkSort; down: boolean }>({ by: 'due', down: false })
-  const { rows: all, listOf, talking } = useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say, busy: isOpen })
+  const { rows: all, listOf, talking } = useWorkMenu({ rows: sent, mates, camps, minutes, today, holidays, can, say, busy: isOpen })
   /** Just made in New Task: on top until one looks elsewhere in the list. */
   const [onTop, setOnTop] = useState<readonly string[]>([])
   const scroller = useRef<HTMLDivElement>(null)
@@ -269,7 +273,7 @@ function List({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', ho
       }
       over={
         <>
-          {near?.camp ? <CampLook box={peek.look} row={near} camp={near.camp} /> : near?.steps.length ? <AuditLook box={peek.look} row={near} /> : null}
+          {near && hasLook(near) ? <CampLook box={peek.look} row={near} /> : near?.steps.length ? <AuditLook box={peek.look} row={near} /> : null}
           {said}
         </>
       }

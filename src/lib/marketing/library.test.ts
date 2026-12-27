@@ -213,9 +213,11 @@ describe('a company', () => {
 })
 
 describe('what uses a file', () => {
-  it('leads to its page: a task, a campaign, or a product by its own id', () => {
-    const uses = [{ id: 't1', track: 'TSK-CAR-2612-009' }, { id: 'c1', track: 'CMP-CAR-2612-001' }, { id: 'k1', track: 'Product CAR' }]
-    expect(uses.map(placeOfUse)).toEqual(['/marketing/projects/TSK-CAR-2612-009', '/marketing/campaigns/CMP-CAR-2612-001', '/marketing/product?brand=CAR&model=k1'])
-    expect(uses.map(u => signOfUse(u).used)).toEqual(['Used in a task', 'Used in a campaign', 'Used in a product'])
+  it('leads to its page: a task, a campaign, minutes, or a product by its own id', () => {
+    const uses = [{ id: 't1', track: 'TSK-CAR-2612-009' }, { id: 'd1', track: 'MKT-CAR-2612-003-D03' }, { id: 'c1', track: 'CMP-CAR-2612-001' }, { id: 'm1', track: 'MIN-2612-005' }, { id: 'k1', track: 'Product CAR' }]
+    expect(uses.map(placeOfUse)).toEqual([
+      '/marketing/projects/TSK-CAR-2612-009', '/marketing/projects/MKT-CAR-2612-003-D03', '/marketing/campaigns/CMP-CAR-2612-001', '/marketing/meeting-minutes/MIN-2612-005', '/marketing/product?brand=CAR&model=k1',
+    ])
+    expect(uses.map(u => [signOfUse(u).used, signOfUse(u).icon])).toEqual([['Used in a task', 'task'], ['Used in a task', 'task'], ['Used in a campaign', 'ads'], ['Used in minutes', 'note'], ['Used in a product', 'sofa']])
   })
 })

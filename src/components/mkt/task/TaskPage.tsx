@@ -14,6 +14,7 @@ import { moveMktStage, undoMktMove } from '@/lib/marketing/calendar-actions'
 import { campHref, kindOf, type CampRow } from '@/lib/marketing/campaigns'
 import type { TaskContent } from '@/lib/marketing/contents'
 import type { TaskFile } from '@/lib/marketing/library'
+import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import type { OptionLists } from '@/lib/marketing/options'
 import { linkPlace, postLinkOk, taskPosts } from '@/lib/marketing/posts'
 import { ownTask } from '@/lib/marketing/projects'
@@ -30,6 +31,8 @@ import ProjectSheet from '../audit/ProjectSheet'
 import { campList } from '../campaign/lists'
 import { openNewCampaign } from '../campaign/open-new'
 import { NO_CAMPS, useLinks } from '../campaign/useLinks'
+import { openNewMinutes } from '../minutes/open-new'
+import { minList, NO_MINUTES, useMinLinks } from '../minutes/useMinLinks'
 import { useFrame } from '../frame/Bar'
 import CoMark from '../frame/CoMark'
 import DayPick from '../frame/DayPick'
@@ -62,17 +65,21 @@ import t from './page.module.css'
 type Answered = { ok: true; page?: MktTaskPage | null } | { ok: false; reason: string }
 /** After every day there is, as days are written. */
 const JUST_NOW = '9'
-/** Where the bar ends: a stage brought into view stands under it — and under the task's own line, where the page is open on another. */
+/** Where the bar ends: a stage brought into view stands under it — and under the task's own line, where the page is open on another;
+ * beside another page it scrolls by itself. */
 const UNDER = 84
 const UNDER_LINE = 124
+const UNDER_NOTHING = 12
 /** What an address leads to with `#now`: the stage in hand. A notice about where the task stands does. */
 const NOW = 'now'
 /** The runs of a series shown before the rest is asked for. */
 const RUNS = 8
 
-/** Open under its line on another page — a campaign's: that page scrolls, and is told what became of the task. */
+/** Open under its line on another page — a campaign's: that page scrolls, and is told what became of the task. `whole`: beside it,
+ * on a paper of its own with its name and its day — the minutes'. */
 export interface TaskInside {
-  scroller: RefObject<HTMLDivElement | null>
+  scroller: { readonly current: HTMLElement | null }
+  whole?: boolean
   onPage: (next: MktTaskPage) => void
   /** Reads it again. */
   again: () => void
@@ -96,6 +103,8 @@ interface TaskPageProps {
   minutes?: boolean
   /** Marketing's campaigns: the ones it is for, and those it may be linked to. */
   camps?: readonly CampRow[]
+  /** Every meeting's minutes: the ones it is linked to, and those it may be. */
+  mins?: readonly MinutesPick[]
   inside?: TaskInside
 }
 
@@ -104,7 +113,7 @@ export default function TaskPage(props: TaskPageProps) {
   return <Talk page={props.part ?? props.initial.project.trackId}><Page {...props} /></Talk>
 }
 
-function Page({ initial, part = null, can, at, mates, files, lists: firstLists, ads = null, contents = [], minutes: opens = false, camps = NO_CAMPS, inside }: TaskPageProps) {
+function Page({ initial, part = null, can, at, mates, files, lists: firstLists, ads = null, contents = [], minutes: opens = false, camps = NO_CAMPS, mins = NO_MINUTES, inside }: TaskPageProps) {
   const router = useRouter()
   const { came } = useFrame()
   const { choose } = useDrop()
@@ -187,11 +196,11 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   // ── Where one stands on the page ──
   const scroller = useRef<HTMLDivElement>(null)
   const secs = useRef(new Map<number, HTMLElement>())
-  const under = inside ? UNDER_LINE : UNDER
   const see = (i: number) => {
     const box = (inside?.scroller ?? scroller).current
     const el = secs.current.get(i)
     if (!box || !el) return
+    const under = !inside ? UNDER : !inside.whole ? UNDER_LINE : box.matches('[data-mv-scroll]') ? UNDER : UNDER_NOTHING
     const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' as const : 'smooth' as const
     // The first stage sits right under the task's name: that one starts at the top of the page.
     if (!i && !inside) return box.scrollTo?.({ top: 0, behavior })
@@ -295,6 +304,15 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
     make: can.create ? () => openNewCampaign({ sub: p.sub, task: p.id }) : null,
   })
 
+  // ── The minutes it is linked to: its own, which it started from, open over it ──
+  const { minutes: notes, link: linkMin } = useMinLinks(mins, say)
+  const own = [p.id, p.series].filter(Boolean)
+  const linked = doc.part ? [] : notes.filter(m => m.tasks.includes(p.id) && !own.includes(m.of))
+  const mayMin = !doc.part && !inside && (!!can.create || (can.edit && notes.length > 0))
+  const minutesList = (): DropList => minList({
+    minutes: notes, task: p.id, link: (m, on) => linkMin(m, { id: p.id, name: p.title }, on), make: can.create ? () => openNewMinutes({ task: { id: p.id, name: p.title } }) : null,
+  })
+
   // ── What can be done with the task: behind the dots, and with a right click ──
   const pics = picLinks(page, typeof window === 'undefined' ? '' : window.location.origin)
   const picList: DropList = {
@@ -337,6 +355,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   const planned = p.kind === 'deliverable' && (p.status === 'planning' || p.status === 'active')
   const items: DropItem[] = inside ? [] : doc.part ? (cur?.may.pass ? [{ ...sure('Take back', doc.name, () => void takeBack(), 'back'), gap: false }] : []) : [
     ...(can.create && opensFrom(p) ? [{ name: 'New Task from this', icon: 'plus' as const, href: newFromHref(p.trackId) }] : []),
+    ...(mayMin ? [{ name: 'Link minutes', icon: 'link' as const, do: (to: (l: DropList) => void) => to({ ...minutesList(), end: true }) }] : []),
     ...(mayLink ? [{ name: 'Link campaign', icon: 'ads' as const, do: (to: (l: DropList) => void) => to({ ...linkList(), end: true }) }] : []),
     ...(can.manage && planned ? [{ name: 'Assignment plan', icon: 'user' as const, href: `${taskHref(p.trackId)}?plan=1` }] : []),
     ...(owns && open ? [{ name: 'Notify when done', icon: 'bell' as const, note: p.notifyDone.length ? String(p.notifyDone.length) : undefined, do: (to: (l: DropList) => void) => to(told(p.notifyDone)) }] : []),
@@ -398,15 +417,27 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
     )
   }
 
-  const caps: { key: string; icon: IconName; name: string; title?: string; href?: string; press?: () => void; out?: boolean; paper?: string; camp?: boolean }[] = doc.part || inside ? [] : [
-    ...deals.map(c => ({ key: c.id, icon: 'ads' as const, name: c.name, title: [kindOf(c.kind).name, c.code].join(', '), href: campHref(c.code), camp: true })),
+  interface Cap { key: string; icon: IconName; name: string; title?: string; href?: string; press?: () => void; out?: boolean; paper?: string; camp?: boolean }
+  const none = !!doc.part || !!inside
+  const dealCaps: Cap[] = none ? [] : deals.map(c => ({ key: c.id, icon: 'ads', name: c.name, title: [kindOf(c.kind).name, c.code].join(', '), href: campHref(c.code), camp: true }))
+  const minCaps: Cap[] = none ? [] : [
     ...(page.minutes && !waits ? [{ key: 'min', icon: 'note' as const, name: page.minutes.title || page.minutes.template.name, title: 'Minutes', press: () => setWin('minutes') }] : []),
+    ...linked.map(m => ({ key: m.id, icon: 'note' as const, name: m.title, title: [m.code, m.day ? shortDay(m.day) : ''].filter(Boolean).join(', '), href: m.href })),
+  ]
+  const caps: Cap[] = none ? [] : [
     ...(p.parentProject ? [{ key: 'up', icon: 'pack' as const, name: p.parentProject.title, title: p.parentProject.trackId, href: taskHref(p.parentProject.trackId) }] : []),
     ...(page.series && rule && !series ? [{ key: 'series', icon: 'repeat' as const, name: rule.rule, title: page.series.trackId, href: taskHref(page.series.trackId) }] : []),
     ...(p.source ? [{ key: 'from', icon: 'link' as const, name: p.source.title, title: `Opened from ${p.source.trackId}`, href: taskHref(p.source.trackId) }] : []),
     ...papers.map(x => ({ key: x.id, icon: x.path ? 'file' as const : 'link' as const, name: x.name, title: x.folder, href: x.path ? fileRoute('marketing', x.path) : x.url ?? '', out: true, paper: x.id })),
     ...contents.map(x => ({ key: x.id, icon: 'cards' as const, name: x.title, title: [x.code, x.overall].join(', '), href: '/marketing/content' })),
   ]
+
+  const capOf = (c: Cap) => {
+    const inner = <><Icon name={c.icon} /><span>{c.name}</span></>
+    if (!c.href) return <button key={c.key} type="button" className={t.link} title={c.title} onClick={c.press}>{inner}</button>
+    return c.out ? <a key={c.key} className={t.link} title={c.title} href={c.href} target="_blank" rel="noreferrer" data-paper={c.paper} {...(c.icon === 'file' ? original(c.href, c.name) : {})}>{inner}</a>
+      : <Link key={c.key} className={`${t.link}${c.camp ? ` ${t.linkCamp}` : ''}`} title={c.title} href={c.href} prefetch={false}>{inner}</Link>
+  }
 
   /** Whom a nudge goes to: whoever has the stage, or has to say yes to it. Nobody before its day, nor the PIC. */
   const waitsOn = doc.sent && !doc.part ? cur?.log.find(l => l.look === 'now' && l.seat?.staff)?.seat?.staff : cur?.staff
@@ -447,7 +478,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
         </>
   )
   const paper = (
-      <article className={`${t.task}${inside ? ` ${t.inside}` : ''}`} ref={article} data-part={PART_TOP} {...hands}>
+      <article className={`${t.task}${inside ? ` ${inside.whole ? t.beside : t.inside}` : ''}`} ref={article} data-part={PART_TOP} {...hands}>
         <header className={t.head}>
           {page.sub ? <CoMark co={page.sub} className={t.logo} /> : null}
           {doc.over ? <Link href={doc.over.href} className={t.over} title={doc.over.name}><Icon name="left" /><span>{doc.over.name}</span></Link> : null}
@@ -459,7 +490,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
             <button type="button" className={`${f.round} ${t.more}`} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'Task', end: true, items })}><Icon name="more" /></button>
           ) : null}
         </header>
-        {inside ? null : (
+        {inside && !inside.whole ? null : (
           <div className={t.top} data-part={PART_TOP}>
             <h2>{doc.name}<Marks part={PART_TOP} className={t.inName} /></h2>
             {doc.due ? <span className={t.due} title="Due"><Icon name="date" />{shortDay(doc.due)}</span> : null}
@@ -467,17 +498,17 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
         )}
         {series && rule?.period ? <p className={t.brief}>{rule.rule} · {rule.period}</p> : null}
         {doc.brief ? <p className={t.brief} data-part="brief" data-name="Brief">{doc.brief}<Marks part="brief" className={t.inWords} /></p> : null}
-        {caps.length || (mayLink && !inside) ? (
+        {caps.length || dealCaps.length || minCaps.length || (mayLink && !inside) || mayMin ? (
           <div className={t.links} role="group" aria-label="Linked">
+            {dealCaps.map(capOf)}
             {mayLink && !inside && !deals.length ? (
               <button type="button" className={`${t.link} ${t.linkAdd}`} title="Link campaign" aria-label="Link campaign" aria-haspopup="menu" onClick={e => choose(e, linkList())}><Icon name="plus" />Campaign</button>
             ) : null}
-            {caps.map(c => {
-              const inner = <><Icon name={c.icon} /><span>{c.name}</span></>
-              if (!c.href) return <button key={c.key} type="button" className={t.link} title={c.title} onClick={c.press}>{inner}</button>
-              return c.out ? <a key={c.key} className={t.link} title={c.title} href={c.href} target="_blank" rel="noreferrer" data-paper={c.paper} {...(c.icon === 'file' && c.href ? original(c.href, c.name) : {})}>{inner}</a>
-                : <Link key={c.key} className={`${t.link}${c.camp ? ` ${t.linkCamp}` : ''}`} title={c.title} href={c.href} prefetch={false}>{inner}</Link>
-            })}
+            {minCaps.map(capOf)}
+            {mayMin ? (
+              <button type="button" className={`${t.link} ${t.linkAdd}${minCaps.length ? ` ${t.linkMore}` : ''}`} title="Link minutes" aria-label="Link minutes" aria-haspopup="menu" onClick={e => choose(e, minutesList())}><Icon name="plus" />{minCaps.length ? null : 'Minutes'}</button>
+            ) : null}
+            {caps.map(capOf)}
           </div>
         ) : null}
         {waits && page.minutes ? <div className={t.block}>{doc.asked ? <Record line={doc.asked} /> : null}<TaskMinutes page={page} doc={page.minutes} can={can} onPage={x => x && show(x)} say={say} /></div> : null}

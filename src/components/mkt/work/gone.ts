@@ -1,6 +1,6 @@
-/** A task, or a campaign, just deleted on its own page: the Work List says so, and gives it back for six seconds. */
+/** A task, a campaign or minutes just deleted on its own page: the Work List says so, and gives it back for six seconds. */
 export const GONE = 'mkt-gone'
-export type Gone = { name: string } & ({ batch: string } | { campaign: string })
+export type Gone = { name: string } & ({ batch: string } | { campaign: string } | { minutes: string })
 
 export function goneNow(): Gone | null {
   try {

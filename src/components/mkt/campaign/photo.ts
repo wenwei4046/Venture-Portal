@@ -1,12 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { campaignPath, fileWord, isDrawn, isFilm, type CampFile } from '@/lib/marketing/campaigns'
 import { LIB_MAX_BYTES, type LibFile } from '@/lib/marketing/library'
+import { minutesPath } from '@/lib/marketing/minutes-doc'
 import { fileRoute } from '@/lib/storage/browser'
 import { createClient } from '@/lib/supabase/client'
 
 // A campaign's photos, films and files on their way (note 10): a small picture of each is made in the browser and kept beside
 // it — the tiles, the lists and the window beside the pointer show that one, never the original —, then both go straight to the
-// bucket, under campaign/.
+// bucket, under campaign/ — a minutes' under minutes/.
 
 /** A photo, a film or a file as its tile shows it. */
 export interface Shot {
@@ -32,6 +33,8 @@ export interface Sent { path: string; preview?: string; name: string }
 
 const SMALL = 640
 const FILM_WAIT = 4000
+/** Whose it is: where its files stand in the bucket. */
+const PATH = { campaign: campaignPath, minutes: minutesPath }
 const bucket = () => (createClient() as unknown as SupabaseClient).storage.from('marketing')
 
 /** Of a file kept: the small picture beside it, else itself where the browser draws it. */
@@ -104,16 +107,16 @@ export async function freshOf(files: readonly File[], say: (words: string) => vo
 export const letGo = (l: readonly (Fresh | Kept)[]) => l.forEach(f => { if (!isKept(f) && f.url) URL.revokeObjectURL(f.url) })
 
 /** Sends one and its small picture. Refused: said, null. */
-export async function sendShot(f: Fresh, say: (words: string) => void): Promise<Sent | null> {
+export async function sendShot(f: Fresh, say: (words: string) => void, under: keyof typeof PATH = 'campaign'): Promise<Sent | null> {
   const db = bucket()
   const uuid = crypto.randomUUID()
-  const path = campaignPath(f.file.name, uuid)
+  const path = PATH[under](f.file.name, uuid)
   const put = await db.upload(path, f.file, { contentType: f.file.type || undefined }).catch(() => ({ error: { message: '' } }))
   if (put.error) {
     say(put.error.message || `${f.file.name} could not be uploaded.`)
     return null
   }
-  const preview = `campaign/${uuid}/small.jpg`
+  const preview = `${under}/${uuid}/small.jpg`
   const small = f.small && path !== preview ? await db.upload(preview, f.small, { contentType: 'image/jpeg' }).catch(() => ({ error: true })) : { error: true }
   return { path, ...(small.error ? {} : { preview }), name: f.file.name }
 }

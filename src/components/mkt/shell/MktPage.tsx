@@ -6,6 +6,7 @@ import { LOOK_SIZES, LOOK_ZOOM, type Look } from '@/lib/marketing/look'
 import { mktFramedPage } from '@/lib/marketing/nav'
 import { BuddiesHere } from '../buddy/here'
 import NewCampaign from '../campaign/NewCampaign'
+import NewMinutes from '../minutes/NewMinutes'
 import { lookFamily, nunito, plex } from '../fonts'
 import { DropHost } from '../frame/Drop'
 import { GroundProvider } from '../frame/Layer'
@@ -50,6 +51,7 @@ export default function MktPage({ look, who, children }: { look: Look; /** The l
             <DropHost at={pathname}>
               <MktBare look={look}>{children}</MktBare>
               <NewCampaign who={who} />
+              <NewMinutes />
             </DropHost>
           </GroundProvider>
         ) : <MktCard>{children}</MktCard>}
