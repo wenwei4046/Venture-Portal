@@ -161,8 +161,8 @@ BEGIN
 END
 $fn$;
 
--- Whoever was there and has a login hears that they can sign, once: when the minutes are done, or when they are put under People after —
--- p_before: who stood there until then; they were not added by anybody.
+-- Whoever was there and has a login that opens Marketing hears that they can sign, once: when the minutes are done, or when they are put
+-- under People after — p_before: who stood there until then; they were not added by anybody.
 CREATE OR REPLACE FUNCTION public.mkt_minutes_invite(p_minutes uuid, p_title text, p_before jsonb DEFAULT '[]'::jsonb)
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER
@@ -177,7 +177,12 @@ BEGIN
                   FROM jsonb_array_elements_text(v_m.people) WITH ORDINALITY x(id, n)
                   JOIN public.hr_staff_costs s ON s.id::text = x.id AND s.status = 'active'
                   JOIN public.users u ON u.id = s.user_id AND u.is_active AND u.id IS DISTINCT FROM auth.uid()
+                  LEFT JOIN public.titles k ON k.id = s.title_id
                  WHERE NOT coalesce(p_before ? x.id, false) AND NOT coalesce(v_m.signed -> 'told' ? x.id, false) AND NOT public.mkt_minutes_has_signed(v_m.signed, x.id)
+                   -- As its comments have it (mkt_talk_say): Marketing's people; somebody else by a cell of their own, or their title's.
+                   AND (s.id IN (SELECT r.staff_id FROM public.mkt_roster() r)
+                        OR coalesce((SELECT c.scope IS NOT NULL FROM public.user_permission_cells c WHERE c.user_id = u.id AND c.function_key = 'marketing' AND c.action = 'view' LIMIT 1),
+                                    EXISTS (SELECT 1 FROM public.permission_template_grants g WHERE g.template_id = k.template_id AND g.function_key = 'marketing' AND g.action = 'view')))
                  ORDER BY x.n);
   IF cardinality(v_to) = 0 THEN
     RETURN;

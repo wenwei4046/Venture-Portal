@@ -9,6 +9,9 @@ const MIG = '20261227220000_marketing_minutes_signed_by_all.sql'
 const m = await marketingDb({ skip: [MIG] })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
+// A person's own cells over their title's (People › Permissions), as production keeps them.
+await asSystem()
+await q('CREATE TABLE IF NOT EXISTS public.user_permission_cells (user_id uuid NOT NULL, function_key text NOT NULL, action text NOT NULL, scope text)')
 // Each function it swaps in and how many of its lines that takes: whatever else stands in it stays.
 const SWAPPED = { 'mkt_minutes_write(uuid, integer, jsonb)': 13, 'mkt_minutes_whole(text)': 19, 'mkt_minutes_list()': 1, 'mkt_pic_stage_file(text, text)': 1, 'mkt_pic_may_read(text)': 3 }
 const linesOf = async sig => (await peek1(`SELECT prosrc FROM pg_proc WHERE oid = $1::regprocedure`, [`public.${sig}`])).split(/\r?\n/).map(l => l.trim()).filter(Boolean)
@@ -227,6 +230,26 @@ check((await sign(N(10), r, U.siti)).signed.also.length, 3, '…and is not asked
 // Of minutes that were done before anybody was told: whoever was there all along was added by nobody.
 await write(N(5), (await read(N(5))).rev, { people: [S.ali, S.siti, S.josiah] })
 check((await told()).map(e => [e.who, e.title]).slice(3), [['Sia Josiah', 'Mei added you to the minutes']], 'only whoever was put there now hears it')
+// Only whoever may open Marketing now hears of it: not one who left it since; a director whose title opens it does, but for a cell of their own.
+const asDirector = async (mid, title, cell) => {
+  await asSystem()
+  await q('DELETE FROM public.user_permission_cells')
+  if (cell) await q(`INSERT INTO public.user_permission_cells (user_id, function_key, action, scope) VALUES ($1, 'marketing', 'view', NULL)`, [U.lee])
+  const at = (await write(mid, null, { ...start, title, people: [S.lee, S.mei, S.ali, S.siti] }, U.lee)).rev
+  await asSystem()
+  await q('UPDATE public.hr_staff_costs SET department_id = $1 WHERE id = $2', [id(202), S.ali])
+  await finish(mid, at)
+  await asSystem()
+  await q('UPDATE public.hr_staff_costs SET department_id = $1 WHERE id = $2', [id(201), S.ali])
+  return (await told()).filter(e => e.body.startsWith(`${title} ·`)).map(e => e.who)
+}
+await asSystem()
+await q(`INSERT INTO public.permission_template_grants (template_id, function_key, action) VALUES ($1, 'marketing', 'view')`, [id(399)])
+check(await asDirector(N(20), 'No title for it'), ['Siti'], 'one who left Marketing, and one it never opened for, hear nothing')
+await asSystem()
+await q('UPDATE public.titles SET template_id = $1 WHERE id = $2', [id(399), id(304)])
+check(await asDirector(N(21), 'With a director'), ['Lee', 'Siti'], 'whoever’s title opens it does')
+check(await asDirector(N(22), 'Held back', true), ['Siti'], 'unless it was taken from them')
 // Done with, and deleted: nobody reads it there; put back, it is all there.
 n = await count()
 await as(U.mei, MAKER)
