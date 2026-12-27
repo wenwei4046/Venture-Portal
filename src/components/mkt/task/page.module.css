@@ -191,7 +191,7 @@
 /* Why whoever looks has no button on it. */
 .says { min-width: 0; color: rgb(var(--mv-grey)); overflow-wrap: anywhere; }
 /* Why the button is grey, beside it. */
-.held { min-width: 0; max-width: 62ch; text-align: right; color: rgb(var(--mv-grey)); overflow-wrap: anywhere; }
+.held { min-width: 0; max-width: 62ch; text-align: right; text-wrap: balance; color: rgb(var(--mv-grey)); overflow-wrap: anywhere; }
 .now :is(.ans, .plain) { background: rgb(var(--mv-sheet)); }
 .now .plain:hover { background: rgb(var(--mv-white) / .6); }
 .now .go:disabled { opacity: .35; }
