@@ -192,6 +192,8 @@ END
 $fn$;
 REVOKE ALL ON FUNCTION public.mkt_perf_outlets(date) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mkt_perf_outlets(date) TO authenticated;
+COMMENT ON FUNCTION public.mkt_perf_outlets(date) IS 'Marketing''s Performance, Overview and Ads: the outlets with their ad accounts and, from a day on (400 days back at most), the rows they are counted from — ad spend a day, when each inquiry came, visited and bought, the showrooms'' visits with who served. No customer''s name or number. The figures worked out: the tool marketing_performance.';
+COMMENT ON FUNCTION public.mkt_perf_goods(date) IS 'Marketing''s Performance, Products: what the showrooms'' visit logs say was bought from a day on (400 days back at most) — the brand, the products, the RM, who served —, the showrooms and 2990''s product stories. No customer''s name or number.';
 
 -- ── 5. What sells, 2990's orders, the report ────────────────────────────────
 
