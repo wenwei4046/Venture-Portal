@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PaymentRequest, SavePayload } from '@/lib/payment-requests/model'
-import { claimDatabase } from '@/test/claim-database'
+import { claimDatabase, snapOf } from '@/test/claim-database'
 import { claimId, sampleClaimPage } from '@/test/mkt-sample-claims'
 
 // 2026-12-27 — the Claim page of Marketing View v2 (note 12), drawn with the handoff's sample: the month by how each stands,
@@ -213,7 +213,9 @@ describe('one of them, beside its invoice', () => {
     const other = { ...no('PRQ-2612-0019'), id: claimId('PRQ-2612-0098'), payToSalary: false, payeeBank: 'Public Bank', payeeAccount: '•••• 4567' }
     draw({ rows: [...all, other, { ...other, id: claimId('PRQ-2612-0097'), payeeBank: null, payeeAccount: null }] })
     const of = async (n: string) => { await press(line(n)); const words = into().trim(); await press(inWin('Close')); return words }
-    expect([await of('PRQ-2612-0019'), await of('PRQ-2612-0098'), await of('PRQ-2612-0097')]).toEqual(['Salary account · CIMB Bank 5140 1234 2210', 'Public Bank •••• 4567', 'Another account'])
+    // A salary account nobody typed: its last four, for whoever says yes. One's own is whole.
+    expect([await of('PRQ-2612-0019'), await of('PRQ-2612-0098'), await of('PRQ-2612-0097')]).toEqual(['Salary account · CIMB Bank •••• 2210', 'Public Bank •••• 4567', 'Another account'])
+    expect(await of('PRQ-2612-0017')).toBe('Salary account · Maybank 5140 1234 4821')
     // A payment is somebody else's: of an account that is not known nothing is said.
     await press(line('PRQ-2612-0018'))
     expect(within(win()!).queryByText(/Salary account/)).toBeNull()
@@ -1176,7 +1178,42 @@ describe('edited after it was sent', () => {
     expect(within(win()!).getByText('Whose deposit?')).toBeInTheDocument()
     await press(inWin('Submit payment'))
     await settle()
-    expect([win(), said(), db.rows.get(claimId(PRINT))!.total]).toEqual([null, 'Payment sent to Finance', 1525])
+    expect([win(), said(), db.rows.get(claimId(PRINT))!.total, db.rows.get(claimId(PRINT))!.edits!.length]).toEqual([null, 'Payment sent to Finance', 1525, 1])
+  })
+  // 2026-12-27, the review of #1378: approved at 1,425, sent back, sent again at 9,900 into another account — and nothing said so.
+  it('sent back, and changed as it is put right: whoever says yes again sees from what to what; as it was, there is nothing to see', async () => {
+    const came = { status: 'rejected' as const, rejectedStage: 'finance' as const, rejectReason: 'Whose deposit?', reviewers: null, approvedAt: YES.approvedAt, approvedByName: YES.approvedByName }
+    const fix = async (change: () => Promise<void>) => {
+      const db = database(with_(PRINT, came))
+      const { leave } = draw({ rows: db.all() }, { me: 'Aina' })
+      await press(line(PRINT))
+      await press(inWin('Fix and send again'))
+      await change()
+      await press(inWin('Submit payment'))
+      await settle()
+      leave()
+      clearDesk()
+      stack = [HOME]
+      move(0)
+      draw({ rows: with_(PRINT, { ...db.rows.get(claimId(PRINT))!, mine: false, status: 'pending_approval', reviewers: ['RACHEL'] }, [...all]) })
+      await press(line(PRINT))
+    }
+    await fix(async () => { await type(field('Amount in RM'), '9900'); await type(field('Account no.'), '9999 8888 7777') })
+    await press(inWin(/^Edited /))
+    expect([...win()!.querySelectorAll('dl > div')].map(x => x.textContent)).toEqual(['AmountRM 1,425.00→RM 9,900.00', 'AccountCIMB Bank 8001 2345 67→CIMB Bank 9999 8888 7777'])
+    expect(within(win()!).getByText('Rachel had approved it')).toBeInTheDocument()
+    cleanup()
+    clearDesk()
+    await fix(async () => undefined)
+    expect([within(win()!).queryByRole('button', { name: /^Edited / }), within(win()!).getByText('1,425.00').textContent]).toEqual([null, '1,425.00'])
+  })
+  it('attached to something else, and to what is not this one’s to know: said in words, never “– → –”', async () => {
+    const one = { ...no(PRINT), attached: null, unattached: false }
+    const snap = snapOf(one)
+    draw({ rows: [{ ...one, edits: [{ id: 'e1', at: '2026-12-24T15:04:00+08:00', byName: 'AINA', approvedAt: null, approvedByName: null, accountChanged: false, attachedChanged: true, was: snap, now: snap }] }] })
+    await press(line(PRINT))
+    await press(inWin(/^Edited /))
+    expect([...win()!.querySelectorAll('dl > div')].map(x => [x.querySelector('dt')!.textContent, x.querySelector('dd')!.textContent])).toEqual([['Attached to', 'Something else']])
   })
   it('a split that no longer adds up, the amount or the invoice taken away: its button says so, and nothing goes', async () => {
     const half = { id: 's1', party: 'department' as const, departmentId: 'dept-id', departmentName: 'Interior Design', amount: 700, percent: null, companyId: null, companyName: null, invoiceId: null } as unknown as PaymentRequest['shares'][number]

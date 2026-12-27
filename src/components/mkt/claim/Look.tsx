@@ -54,8 +54,8 @@ export default function Look({ r, rows, names, whole, asks, own, edit, busy, onY
   const who = senderOf(r, names)
   const pays = r.kind === 'direct_pay'
   const name = pays ? payeeOf(r) ?? 'Supplier' : !toSender(r) ? calledName(payeeOf(r) ?? '') : r.mine ? 'My account' : `${who}’s account`
-  // The whole number, for whoever sent it and whoever says yes (the user: "看到整个号码比较好"). Of a salary account it says that it is
-  // that one: a claim may be paid into another.
+  // The whole number, for whoever sent it and whoever says yes (the user: "看到整个号码比较好"), to hold it against the invoice. Of a
+  // salary account it says that it is that one — a claim may be paid into another —, and its last four: nobody typed it, HR has it.
   const salary = r.kind === 'claim' && r.payToSalary
   const no = shownNo(r.payeeAccount)
   const bank = [salary && 'Salary account', r.payeeBank].filter(Boolean).join(' · ') || (pays || no ? '' : 'Another account')

@@ -15,8 +15,8 @@ const words = (error: { code?: string; message?: string }, otherwise: string) =>
 /**
  * Claim as Marketing's view has it (Marketing View v2, 2026-12-27 — note 12): one's own payment requests, and with them their
  * department's for whoever says yes to them — read as the portal's Claim & approve reads them —, the tasks and campaigns one
- * can be attached to, and the names people are called by. An account number is whole for whoever sent the request and whoever
- * says yes to it, and for nobody else.
+ * can be attached to, and the names people are called by. An account number is whole for whoever sent the request and, where it
+ * was typed, for whoever says yes to it; for nobody else.
  */
 export default async function ClaimRead({ user }: { user: User }) {
   const now = officeMonth()

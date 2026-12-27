@@ -12,7 +12,8 @@ import { sampleCampaigns } from './mkt-sample-campaigns'
 // The handoff's made-up claims and payments (docs/design_handoff_marketing_view_v2/sample-data/claims.json), answered as the
 // database answers them — `my_payment_requests()`, `payment_requests_for_approval()`, `payment_request_context()` — beside the
 // board of mkt-sample.ts and the campaigns of mkt-sample-campaigns.ts, for whoever asks: a manager reads the department's, the
-// team its own; an account number is whole for whoever sent it, and for the manager who is asked for the yes.
+// team its own; an account number is whole for whoever sent it, and for the manager who is asked for the yes where it was typed:
+// a salary account, HR's, is its last four for him.
 
 type Row = Record<string, unknown>
 interface Claim {
@@ -63,7 +64,7 @@ export function claimRow(c: Claim, me: string): Row {
   const own = c.by === me
   const team = FILE.team.find(x => x[0] === c.by)
   const no = c.to ? c.to[2].replace(/\D/g, '') : `51401234${team?.[3]}`
-  const whole = own || (BOSSES.includes(me) && !boss)
+  const whole = own || (BOSSES.includes(me) && !boss && c.kind === 'p')
   return {
     id: claimId(c.id), requestNo: c.id, kind: c.kind === 'c' ? 'claim' : 'direct_pay', mine: own, status: c.back ? 'rejected' : c.paid ? 'paid' : c.ok || boss ? 'with_finance' : 'pending_approval',
     requesterName: upper(c.by), requesterStaffId: sampleStaff(c.by), departmentId: 'dept-mkt', departmentName: 'Marketing', pool: 'dept_pool_marketing', billingMode: null,

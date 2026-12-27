@@ -134,7 +134,10 @@ export function ListBlock({ title, count, empty, children }: { title: string; co
 
 export type AmountTone = 'ledger' | 'out' | 'void' | null
 
-/** One row: the name, a short description under it, the amount, the chevron — and a tick box while selecting. */
+/**
+ * One row: the name, a short description under it, the amount, the chevron — and a tick box while selecting. A tick is a
+ * step of something half done: no new version presses it again by itself, nor is one loaded over it (`lib/click-trail.ts`).
+ */
 export function Row({
   title,
   desc,
@@ -155,7 +158,10 @@ export function Row({
   tick?: { on: boolean; can: boolean } | null
 }) {
   return (
-    <button type="button" className={s.row} data-picked={tick?.on ? 'true' : undefined} onClick={onClick}>
+    <button
+      type="button" className={s.row} data-picked={tick?.on ? 'true' : undefined}
+      data-half-done={tick ? '' : undefined} aria-pressed={tick ? tick.on : undefined} onClick={onClick}
+    >
       {tick ? (
         <span className={s.tick} data-on={tick.on ? 'true' : undefined} data-can={tick.can ? undefined : 'false'} aria-hidden="true">
           {tick.on ? '✓' : ''}

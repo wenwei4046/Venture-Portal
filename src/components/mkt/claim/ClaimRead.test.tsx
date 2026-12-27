@@ -7,8 +7,8 @@ import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 import { claimId, sampleApproval, sampleClaimPage, sampleContext, sampleMine } from '@/test/mkt-sample-claims'
 
 // 2026-12-27 — what the server reads for Marketing's Claim page (note 12), and what of it goes to the browser: an account
-// number whole for whoever sent the request and whoever says yes to it (the user: "看到整个号码比较好") and for nobody else,
-// nobody's name off People's list that the page does not need, and of somebody else's view nothing at all.
+// number whole for whoever sent the request and whoever says yes to it (the user: "看到整个号码比较好"; a salary account the
+// database itself gives them as its last four) and for nobody else, nobody's name off People's list that the page does not need, and of somebody else's view nothing at all.
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), canDo: vi.fn(), readBoard: vi.fn(), readCampaigns: vi.fn(), month: vi.fn() }))
 vi.mock('server-only', () => ({}))

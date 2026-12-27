@@ -104,7 +104,8 @@ const lastFour = (no: string | null) => {
 }
 /**
  * Payment requests as Marketing's Claim page carries them (2026-12-27, the user: "看到整个号码比较好"): an account whole for
- * whoever sent the request, and for whoever `decides` their department's — of those that came to them for a yes. Of any other,
+ * whoever sent the request, and for whoever `decides` their department's — of those that came to them for a yes, and that was
+ * typed: a salary account comes here as its last four already, from a database that asks the Bank tick for it. Of any other,
  * its last four, whatever ticks they hold: Finance reads the number on its own pages. What a request was before it was edited
  * follows it.
  */

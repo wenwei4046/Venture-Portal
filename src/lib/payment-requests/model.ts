@@ -136,7 +136,7 @@ export interface PaymentRequest {
   /** A claim's payee on People; none for a name typed, or a supplier. */
   payeeStaffId: string | null
   payeeBank: string | null
-  /** Whole for the requester, for whoever is asked to approve it (2026-12-27), and for a reader with the Bank tick; else `•••• 4821`. */
+  /** Whole for the requester, for whoever is asked to approve it where somebody typed it (2026-12-27: a salary account nobody did), and for a reader with the Bank tick; else `•••• 4821`. */
   payeeAccount: string | null
   description: string
   total: number

@@ -24,6 +24,8 @@ function refuses(r: PaymentRequest, seen: string | undefined): { reason: string;
 
 export function claimDatabase(first: readonly PaymentRequest[] = [], me = 'Rachel') {
   const rows = new Map(first.map(r => [r.id, r]))
+  /** What each that was sent back was when it came back: kept the first time it is written on since. */
+  const came = new Map<string, Pick<PaymentRequest, 'approvedAt' | 'approvedByName'> & { was: RequestSnap }>()
   const like = sampleClaimPage(me).rows.find(r => r.mine) as PaymentRequest
   let [tick, no, lost] = [0, 20, false]
   const stamp = () => `2026-12-24T18:00:${String(++tick).padStart(2, '0')}.000001+00:00`
@@ -58,12 +60,21 @@ export function claimDatabase(first: readonly PaymentRequest[] = [], me = 'Rache
       payToSalary: claim && p.payTo?.salary !== false, payeeName: claim ? p.payTo?.name ?? like.requesterName : p.supplier!.name || null, payeeStaffId: claim && !p.payTo?.name ? p.payTo?.staffId ?? like.requesterStaffId ?? null : null,
       payeeBank: claim ? (p.payTo && p.payTo.salary === false ? p.payTo.bank : 'Maybank') : p.supplier!.bank || null, payeeAccount: claim ? (p.payTo && p.payTo.salary === false ? p.payTo.accountNo : '514012344821') : p.supplier!.accountNo || null,
       byHeadcount: p.byHeadcount === true, reviewers: null, unattached: a?.kind === 'none',
-      attached: a && a.kind !== 'none' ? { ...like.attached!, kind: a.kind, id: a.id, name: a.id === was?.attached?.id ? was.attached.name : 'Mid Valley fair' } : null,
+      attached: a && a.kind !== 'none' ? (a.id === was?.attached?.id ? was.attached : { ...like.attached!, kind: a.kind, id: a.id, name: 'Mid Valley fair' }) : null,
       shares: p.shares.map((s, i) => ({ id: `s${i}`, party: s.party, departmentId: s.departmentId ?? null, departmentName: s.departmentId ? 'Interior Design' : null, companyId: s.companyId ?? null, companyName: s.companyId ? 'Carres' : null,
         amount: Number(s.amount || 0), percent: s.percent ? Number(s.percent) : null, heads: null, venture: false, pool: null, billBack: null, invoiceId: null, invoiceNo: null, invoiceStatus: null }) as unknown as PaymentRequest['shares'][number]),
       edits: was?.edits ?? [],
     }
-    if (!edits) return answer({ ok: true, data: file(next) })
+    if (!edits) {
+      if (was?.status === 'rejected' && !came.has(key)) came.set(key, { was: snapOf(was), approvedAt: was.approvedAt, approvedByName: was.approvedByName })
+      const sent = came.get(key)
+      if (!submit || !sent) return answer({ ok: true, data: file(next) })
+      // It goes again: as anything else than what was sent back, that is an edit of it.
+      came.delete(key)
+      const now = snapOf(next)
+      const same = JSON.stringify(sent.was) === JSON.stringify(now)
+      return answer({ ok: true, data: file(same ? next : { ...next, edits: [...(was?.edits ?? []), { ...sent, id: crypto.randomUUID(), at: next.updatedAt, byName: was!.requesterName, accountChanged: sent.was.payeeAccount !== now.payeeAccount, now }] }) })
+    }
     const [before, since] = [snapOf(was), snapOf(next)]
     if (JSON.stringify(before) === JSON.stringify(since)) return answer({ ok: false, reason: 'Nothing was changed.', now: was })
     // It goes on waiting — for a yes again, where somebody is asked for one —, under its number, from the day it was sent.

@@ -31,11 +31,13 @@ export default function Edited({ edits, who }: { edits: readonly RequestEdit[]; 
                 {changesOf(e, calledName).map(c => (
                   <div key={c.what}>
                     <dt>{c.what}</dt>
-                    <dd data-figures={c.what === 'Amount' || c.what === 'Account' || undefined}>
-                      <del>{c.off?.length ? c.off.map((f, i) => <span key={f.path ?? f.name}>{i ? ', ' : ''}{f.path ? <a href={inBucket(f.path)} target="_blank" rel="noreferrer" title="Open what it was">{f.name}</a> : f.name}</span>) : c.was || '–'}</del>
-                      <i aria-hidden="true">→</i>
-                      <ins>{c.now || '–'}</ins>
-                    </dd>
+                    {c.said ? <dd>{c.said}</dd> : (
+                      <dd data-figures={c.what === 'Amount' || c.what === 'Account' || undefined}>
+                        <del>{c.off?.length ? c.off.map((f, i) => <span key={f.path ?? f.name}>{i ? ', ' : ''}{f.path ? <a href={inBucket(f.path)} target="_blank" rel="noreferrer" title="Open what it was">{f.name}</a> : f.name}</span>) : c.was || '–'}</del>
+                        <i aria-hidden="true">→</i>
+                        <ins>{c.now || '–'}</ins>
+                      </dd>
+                    )}
                   </div>
                 ))}
               </dl>

@@ -118,6 +118,17 @@ describe('the phone’s Payment request', () => {
     expect(screen.getByRole('dialog', { name: 'Create payments' })).toBeInTheDocument()
   })
 
+  // 2026-12-27: a new version loaded by the next click would press the rows again by itself, on whatever they say by then.
+  it('a ticked row says that it is, and that it is half done; one that only opens says neither', async () => {
+    await draw('f=all')
+    const row = () => screen.getByRole('button', { name: /SIA JOSIAH/ })
+    expect([row().hasAttribute('data-half-done'), row().getAttribute('aria-pressed')]).toEqual([false, null])
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    expect([row().hasAttribute('data-half-done'), row().getAttribute('aria-pressed')]).toEqual([true, 'false'])
+    fireEvent.click(row())
+    expect(row()).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('one edited after it was sent says so on its line', async () => {
     const snap = { kind: 'claim', departmentName: 'Marketing', total: 300, payToSalary: true, payeeName: 'SIA JOSIAH', payeeBank: 'Maybank', payeeAccount: '•••• 3307', items: [{ description: 'Notion', amount: 300 }], files: [], byHeadcount: false, shares: [], attached: null, unattached: false }
     const edited = { ...SIA, edits: [{ id: 'e1', at: '2026-10-29T04:00:00Z', byName: 'SIA JOSIAH', approvedAt: null, approvedByName: null, accountChanged: false, was: snap, now: { ...snap, total: 324.91 } }] } as PaymentRequest

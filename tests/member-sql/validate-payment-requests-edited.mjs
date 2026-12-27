@@ -482,6 +482,24 @@ const booth = await sent('Backdrop print, 50% deposit', '1425')
   const asIt = await save(U.ali, PIC, same.id, again(await mine(same.id, U.ali), line('Ribbon', '7')), true)
   check([asIt.edits, await peek1(`SELECT count(*)::int FROM public.payment_request_edits WHERE request_id = $1`, [same.id]), await lastTold(U.josiah)],
     [[], 0, { title: 'A payment to approve — ALI HASSAN', body: 'RM 7.00 · Ribbon' }], 'sent again as it was: no edit, and nothing of it is kept')
+  // …though what it is attached to was given another name meanwhile: it is the same one still.
+  const rename = async name => { await asSystem(); await q('UPDATE public.mkt_campaigns SET name = $2 WHERE id = $1', [id(811), name]) }
+  const fair = await sent('Balloons', '9', { attach: { kind: 'campaign', id: id(811) } })
+  await later(fair.id)
+  await as(U.josiah, HEAD)
+  await one(BACK, [[fair.id], 'How many?', seenOf(await team(fair.id))])
+  await later(fair.id)
+  await rename('CNY sofa, hall 3')
+  const renamed = await save(U.ali, PIC, fair.id, again(await mine(fair.id, U.ali), {}), true)
+  check([renamed.edits, renamed.attached.name], [[], 'CNY sofa, hall 3'], 'its campaign was renamed: sent again as it was, it was never edited')
+  await later(fair.id)
+  await rename('CNY sofa')
+  check((await editNo(await mine(fair.id, U.ali), U.ali, {}))[1], 'Nothing was changed.', '…nor is that an edit of one that waits')
+  const more = await edit(await mine(fair.id, U.ali), U.ali, line('Balloons', '10'))
+  check(more.edits.map(e => [e.now.total, e.attachedChanged]), [[10, false]], '…and of one whose amount was changed it is not said')
+  await later(fair.id)
+  await edit(await mine(fair.id, U.ali), U.ali, { attach: { kind: 'none' } })
+  check((await mine(fair.id, U.ali)).edits.at(-1).attachedChanged, true, 'attached to nothing any more: that is said')
 
   // Whoever may send back as Finance, and sends back one of their own: it is written down all the same.
   const both = [...HEAD, ...FINANCE]
