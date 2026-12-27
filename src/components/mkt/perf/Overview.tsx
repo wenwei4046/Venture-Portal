@@ -6,7 +6,7 @@ import { cheapest, each, gotWord, type AdsFeed } from '@/lib/marketing/ads-feed'
 import { gapsIn, listed, without } from '@/lib/marketing/gaps'
 import { buyersOf, moduleWord, ordersIn, partsOf, productLines, type Goods } from '@/lib/marketing/goods'
 import {
-  COSTS, count, FIGURES, lessOf, movedOf, notWhole, outletBrands, outletRows, pathOf, pct, rm, rmSen, sellerRows, TILES, type FigureKey, type Outlet, type Outlets, type Path, type Seller,
+  COSTS, count, FIGURES, lessOf, movedOf, notWhole, outletBrands, outletRows, pathOf, pct, rm, rmSen, sellerRows, TILES, unknownWord, type FigureKey, type Outlet, type Outlets, type Path, type Seller,
 } from '@/lib/marketing/outlets'
 import type { Read } from '@/lib/marketing/outlets-server'
 import { barsOf, dayCount, daysBefore, daysLong, daysWord, sayDay, sayDays, type Days } from '@/lib/marketing/range'
@@ -163,8 +163,7 @@ const NONE: Partial<Record<FigureKey, string>> = {
   aov: 'No order in these days', roas: 'No sales, or no ad spend, in these days', cpl: 'No inquiry from an ad in these days', vr: 'No visit, or no inquiry, in these days',
   cv: 'No order, or no visit, in these days', pv: 'No visit in these days', cpa: 'No order in these days', cost: 'No sales in these days',
 }
-const noneWord = (key: FigureKey, p: Path) => (notWhole(key, p) && key !== 'inq' ? 'Meta did not say what was spent in these days'
-  : p.unsaid && (key === 'inq' || key === 'cpl' || key === 'vr') ? 'Meta did not say how many asked in these days' : NONE[key] ?? 'Not known for these days')
+const noneWord = (key: FigureKey, p: Path) => unknownWord(key, p) ?? NONE[key] ?? 'Not known for these days'
 
 function Over({ outlets, see, days, today, first }: { outlets: readonly Outlet[]; see: FigureKey; days: Days; today: string; first: string }) {
   const m = FIGURES[see]

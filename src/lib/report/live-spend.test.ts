@@ -45,6 +45,14 @@ describe('liveSpend', () => {
     await read('2026-10-01', '2026-10-31')
     expect(asked).toHaveLength(3)
   })
+  it('asked from the middle of a month, asks for all of it and hands over the days that were wanted', async () => {
+    const got = await read('2026-12-10')
+    expect(asked.filter(u => u.includes('act_13')).map(u => /"since":"([\d-]+)","until":"([\d-]+)"/.exec(u)!.slice(1).join(' '))).toEqual(['2026-12-01 2026-12-17', '2026-12-18 2026-12-20'])
+    expect([...new Set([...got.rows, ...got.inq].map(r => r.day))].filter(d => d >= '2026-12-01')).toEqual(['2026-12-18'])
+    const { liveAds } = await import('./live-spend')
+    refuse = url => url.includes('level=ad')
+    expect((await liveAds(['13'], '2026-12-10', '2026-12-20')).missing).toEqual([{ a: '13', since: '2026-12-10', until: '2026-12-17' }, { a: '13', since: '2026-12-18', until: '2026-12-20' }])
+  })
   it('a month Meta refuses one account keeps the database’s spend — and says nobody counted its inquiries', async () => {
     refuse = url => url.includes('act_15') && url.includes('"since":"2026-11-01"')
     const got = await read('2026-11-01')

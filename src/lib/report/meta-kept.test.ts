@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { asked, forgetAll, letGo, settled } from '@/test/next-cache'
 
@@ -102,6 +104,13 @@ describe('one answer of Meta’s', () => {
   })
 })
 
+// Next lets go of what `unstable_cache` keeps by the paths of the page that reads it, tag or no tag: the root layout is every page's.
+it('no write lets go of every page’s answers at once', () => {
+  const src = join(process.cwd(), 'src')
+  const bad = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(f => /\.tsx?$/.test(f) && !/\.test\./.test(f) && /revalidatePath\(\s*['"`]\/(\(portal\))?['"`]\s*,\s*['"`]layout/.test(readFileSync(join(src, f), 'utf8')))
+  expect(bad).toEqual([])
+})
+
 describe('an account’s days, a month at a time', () => {
   type Day = { day: string; rm: number }
   const days = (since: string, until: string): Day[] => {
@@ -127,5 +136,28 @@ describe('an account’s days, a month at a time', () => {
       ['2026-12-01', '2026-12-24', '12-27 16:45', true, 24], ['2026-12-25', '2026-12-25', '12-27 16:45', true, 1],
       ['2026-12-26', '2026-12-27', '12-27 16:45', true, 2], ['2026-12-28', '2026-12-28', null, false, null],
     ])
+  })
+  // Somebody asks an AI for the report of a week, and Meta is busy the next morning: the month was gone, its last answer that week's.
+  it('stay whole when somebody asked for a part of them in between', async () => {
+    const { liveSpend } = await import('./live-spend')
+    let busy = false
+    vi.stubEnv('META_SYSTEM_USER_TOKEN', 'system')
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const [, since, until] = /"since":"([\d-]+)","until":"([\d-]+)"/.exec(decodeURIComponent(url))!
+      return { ok: true, json: async () => (busy ? { error: { code: 4, message: 'busy' } } : { data: days(since, until).map(d => ({ campaign_name: 'Sofa', spend: '10', date_start: d.day })) }) } as Response
+    }))
+    const of = (from: string, today: string) => liveSpend([], [{ id: 'IR', adAccounts: ['701'], sheetUrl: '', brands: [] }], from, today)
+    try {
+      expect((await of('2026-12-01', '2026-12-27')).rows).toHaveLength(27)
+      expect((await of('2026-12-13', '2026-12-27')).rows).toHaveLength(15)
+      expect((await of('2026-12-26', '2026-12-27')).rows).toHaveLength(2)
+      busy = true
+      at('09:00', '2026-12-28')
+      const got = await of('2026-12-01', '2026-12-28')
+      expect([got.rows.length, got.unspent]).toEqual([27, [{ b: 'IR', since: '2026-12-28', until: '2026-12-28' }]])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    }
   })
 })

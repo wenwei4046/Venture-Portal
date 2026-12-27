@@ -31,7 +31,7 @@ const paged = (g: Goods, shop: Shop | null): Goods => (!shop ? g : {
 /** What 2990 and Carres sold from a day on: 2990's own orders in the ERP, Carres from its showroom's visit log. Kept five minutes (performance-kept.ts). */
 export const readGoods = cache(async (from: string): Promise<Read<GoodsRead>> => {
   // Without the list of products the page stands as well: its products lead nowhere then.
-  const shop = (code: string) => kept(`products ${code}`, () => readShop(code), () => true).then(r => r.got, () => null)
+  const shop = (code: string) => kept<Shop | null>(`products ${code}`, () => readShop(code), s => !!s, null).then(r => r.got, () => null)
   const [erp, log, home, car] = await Promise.all([orderRows(from), soldRows(from), shop('2990'), shop('CAR')])
   const [orders, sold] = [erp.got, log.got]
   if (sold.error) return { ok: false, reason: sold.error.code === '42501' ? sold.error.message : 'What was sold could not be read. Try again in a moment.' }

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/types'
 
@@ -8,11 +10,12 @@ vi.mock('server-only', () => ({}))
 const now = vi.hoisted(() => ({ user: null as Partial<User> | null, agent: null as object | null }))
 vi.mock('@/lib/auth', () => ({ getUser: async () => now.user }))
 vi.mock('@/lib/mcp/session', () => ({ agentSession: () => now.agent }))
-const [asked, answers] = vi.hoisted(() => [[] as string[], [] as { data: unknown; error: { code: string } | null }[]])
+const [asked, answers, stands] = vi.hoisted(() => [[] as string[], [] as { data: unknown; error: { code: string } | null }[], { still: false }])
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     rpc: async (name: string, args?: { p_from: string }) => {
       asked.push([name, args?.p_from].filter(Boolean).join(' '))
+      if (stands.still) await new Promise(() => undefined)
       await new Promise(r => setTimeout(r, 5))
       return answers.shift() ?? { data: `answer ${asked.length}`, error: null }
     },
@@ -90,8 +93,29 @@ describe('what the database answered for Performance', () => {
     expect((await open(staff('mei'))).data).toBe(null)
     expect((await open(staff('mei'))).data).toBe('answer 2')
     const { kept } = await load()
-    await expect(kept('broken', async () => { throw new Error('no answer') }, () => true)).rejects.toThrow('no answer')
-    expect((await kept('broken', async () => 7, () => true)).got).toBe(7)
+    await expect(kept('broken', async () => { throw new Error('no answer') }, () => true, 0)).rejects.toThrow('no answer')
+    expect((await kept('broken', async () => 7, () => true, 0)).got).toBe(7)
+  })
+  // Twice on 27 Dec 2026 the database stood still: whoever came in the next five minutes waited for the first one's question.
+  it('has an end: a database that stands still is not waited for, and the next to come has it asked anew', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    at('02:00:00')
+    now.user = staff('mei')
+    const { outletRows } = await load()
+    stands.still = true
+    try {
+      const first = outletRows('2026-11-01')
+      await vi.advanceTimersByTimeAsync(15_000)
+      let said: unknown = 'still waiting'
+      void Promise.all([first, outletRows('2026-11-01')]).then(x => { said = x })
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(said).toMatchObject([{ got: { data: null, error: { code: '57014' } } }, { got: { error: { code: '57014' } } }])
+      expect(asked).toHaveLength(1)
+    } finally { stands.still = false }
+    const next = outletRows('2026-11-01')
+    await vi.advanceTimersByTimeAsync(5)
+    expect((await next).got).toMatchObject({ data: 'answer 2' })
+    expect(vi.getTimerCount()).toBe(0)
   })
   it('is let go of by Read again — but what was read half a minute ago is as new as it gets', async () => {
     await open(staff('mei'))
@@ -101,6 +125,16 @@ describe('what the database answered for Performance', () => {
     at('02:00:30')
     ;(await load()).letGoOfRows()
     expect(await open(staff('mei'))).toEqual({ data: 'answer 2', at: '02:00:30' })
+  })
+  it('is let go of, however new, by what redraws a page of it: a price list, the stories, a showroom’s sheet', async () => {
+    await open(staff('mei'))
+    ;(await load()).letGoOfRows(0)
+    expect((await open(staff('mei'))).data).toBe('answer 2')
+    const src = join(process.cwd(), 'src')
+    const redraw = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(f => /\.tsx?$/.test(f) && !/\.test\./.test(f)).map(f => ({ f: f.replace(/\\/g, '/'), s: readFileSync(join(src, f), 'utf8') }))
+      .filter(x => x.s.includes("revalidatePath('/marketing/performance"))
+    expect(redraw.map(x => x.f).sort()).toEqual(['app/api/erp/v1/retail-prices/route.ts', 'app/api/pos/v1/product-stories/route.ts', 'lib/report/actions.ts'])
+    for (const { f, s } of redraw) expect(s.split('letGoOfRows(0)').length, f).toBe(s.split("revalidatePath('/marketing/performance").length)
   })
   it('never grows past what a server has room for: the oldest goes', async () => {
     for (let i = 1; i <= 17; i++) await open(staff('mei'), `2026-01-${String(i).padStart(2, '0')}`)

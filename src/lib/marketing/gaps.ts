@@ -2,7 +2,8 @@
 // 不显示升跌 %"): whose, of which days, which figures. A sum says whose part it is without, and is held against another only when
 // the two are made of the same. Pure.
 
-import { daysLong, sayDays, type Days } from './range'
+import { addDays } from './board'
+import { sayDays, type Days } from './range'
 
 export interface Gap extends Days {
   /** Whose: an account, by its number or its name. */
@@ -15,12 +16,19 @@ export const gapsIn = <G extends Gap>(gaps: readonly G[], { from, to }: Days, wh
   gaps.filter(g => g.to >= from && g.from <= to && (!g.what.length || g.what.some(w => what.includes(w))))
     .map(g => ({ ...g, from: g.from < from ? from : g.from, to: g.to > to ? to : g.to }))
 
-/** Whether a figure of some days and of others is made of the same accounts: whoever is missing is missing from all of both. */
-export function alike(gaps: readonly Gap[], now: Days, was: Days, what: readonly string[] = []): boolean {
-  const gone = (days: Days) => gapsIn(gaps, days, what).reduce((m, g) => m.set(g.of, (m.get(g.of) ?? 0) + daysLong(g)), new Map<string, number>())
-  const [a, b] = [gone(now), gone(was)]
-  return [...new Set([...a.keys(), ...b.keys()])].every(of => (a.get(of) ?? 0) >= daysLong(now) && (b.get(of) ?? 0) >= daysLong(was))
+/** Whether some stretches, which may lie over each other, have every one of these days. */
+export function covers(list: readonly Days[], { from, to }: Days): boolean {
+  let next = from
+  for (const d of [...list].sort((a, b) => a.from.localeCompare(b.from))) if (d.from <= next && d.to >= next) next = addDays(d.to, 1)
+  return next > to
 }
+/** Whether a figure of some days and of others is made of the same accounts: whoever is missing is missing from all of both —
+ * of a sum of several figures, from each by itself. */
+export const alike = (gaps: readonly Gap[], now: Days, was: Days, what: readonly string[] = []): boolean =>
+  (what.length ? what.map(w => [w]) : [[]]).every(one => {
+    const [a, b] = [gapsIn(gaps, now, one), gapsIn(gaps, was, one)]
+    return [...new Set([...a, ...b].map(g => g.of))].every(of => covers(a.filter(g => g.of === of), now) && covers(b.filter(g => g.of === of), was))
+  })
 
 /** The days some gaps are of, from the first to the last of them: "25 – 27 Dec". */
 export const gapDays = (gaps: readonly Days[], today: string): string =>

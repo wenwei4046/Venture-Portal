@@ -31,6 +31,16 @@ describe('held against the days before', () => {
     // Of another figure: no matter here.
     expect(held(gap('ig', '2026-12-01', TODAY, 'comments'))).toBe(true)
   })
+  it('a sum of several figures each by itself: without the comments now and without the likes before is not the same', () => {
+    const eng = (...gaps: Gap[]) => alike(gaps, DEC, NOV, ['likes', 'comments'])
+    expect(eng(gap('fb', DEC.from, DEC.to, 'comments'), gap('fb', NOV.from, NOV.to, 'likes'))).toBe(false)
+    expect(eng(gap('fb', NOV.from, DEC.to, 'comments'))).toBe(true)
+  })
+  it('a day that is missing twice over is one day', () => {
+    const [half, rest] = [gap('fb', '2026-12-01', '2026-12-14', 'views'), gap('fb', '2026-12-15', TODAY, 'views')]
+    expect(held(half, gap('fb', '2026-12-01', '2026-12-14'), gap('fb', NOV.from, NOV.to))).toBe(false)
+    expect(held(rest, half, gap('fb', '2026-12-10', '2026-12-20'), gap('fb', NOV.from, NOV.to))).toBe(true)
+  })
 })
 
 describe('in words', () => {

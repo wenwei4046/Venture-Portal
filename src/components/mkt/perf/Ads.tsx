@@ -7,7 +7,7 @@ import { writeCookie } from '@/lib/hr-view'
 import { AD_KINDS, adName, adSum, each, gotWord, shortPlace, type AdsFeed, type FeedAd } from '@/lib/marketing/ads-feed'
 import { gapsIn } from '@/lib/marketing/gaps'
 import { adState, budgetADay, CARD_SORTS, cardRows, colsFrom, NO_PICKS, NO_SIFT, splitOf, USUAL_SIFT, weeksTo, type CardRow, type CardSort, type ColKey, type Level, type Picks, type Sift } from '@/lib/marketing/ads-table'
-import { count, FIGURES, lessOf, movedOf, notWhole, outletRows, pathOf, pct, rm, rmSen, type Change, type FigureKey, type Outlet, type Outlets, type Path } from '@/lib/marketing/outlets'
+import { count, FIGURES, lessOf, movedOf, notWhole, outletRows, pathOf, pct, rm, rmSen, unknownWord, type Change, type FigureKey, type Outlet, type Outlets, type Path } from '@/lib/marketing/outlets'
 import type { Read } from '@/lib/marketing/outlets-server'
 import { barsOf, daysBefore, daysLong, sayDay, sayDays, type Bars, type Days } from '@/lib/marketing/range'
 import CoMark from '../frame/CoMark'
@@ -235,8 +235,7 @@ const NONE: Partial<Record<FigureKey, string>> = {
   sales: 'The orders of these days are without their amounts', cost: 'No sales in these days', cpl: 'No inquiry from an ad in these days', vr: 'No visit, or no inquiry, in these days', cv: 'No order, or no visit, in these days',
   aov: 'No order with an amount in these days', pv: 'No visit in these days', cpa: 'No order in these days',
 }
-const noneWord = (key: FigureKey, path: Path) => (notWhole(key, path) && key !== 'inq' ? 'Meta did not say what was spent in these days'
-  : path.unsaid && (key === 'inq' || key === 'cpl' || key === 'vr') ? 'Meta did not say how many asked in these days' : NONE[key])
+const noneWord = (key: FigureKey, path: Path) => unknownWord(key, path) ?? NONE[key]
 const read = (key: FigureKey, path: Path) => FIGURES[key].of(path, 1)
 const say = (key: FigureKey, v: number | null) => (v === null ? '–' : FIGURES[key].say(v))
 const tip = (key: FigureKey, path: Path, v: number | null) => (v === null ? noneWord(key, path) : FIGURES[key].how?.(path, 1))
@@ -259,12 +258,15 @@ function Look({ outlets: from, ads, outlet, days, today, first, onOpen }: Part &
         <div className={s.flow} role="group" aria-label="From ad to sale">
           {STEPS.map(x => {
             const [v, r] = [read(x.key, now), read(x.rate, now)]
-            const less = v !== null && notWhole(x.key, now) ? lessOf(x.key, mine, days, today) : ''
+            const lacks = (key: FigureKey, of: number | null) => (of !== null && notWhole(key, now) ? lessOf(key, mine, days, today) : '')
+            const less = lacks(x.key, v)
+            /** The amount is all there, its rate is not. */
+            const part = less ? '' : lacks(x.rate, r)
             return (
-              <button key={x.key} type="button" className={`${s.part}${on === x.key ? ` ${s.partOn}` : ''}`} aria-pressed={on === x.key} title={tip(x.rate, now, r)} onClick={() => setOn(x.key)}>
+              <button key={x.key} type="button" className={`${s.part}${on === x.key ? ` ${s.partOn}` : ''}`} aria-pressed={on === x.key} title={[tip(x.rate, now, r), part].filter(Boolean).join('\n')} onClick={() => setOn(x.key)}>
                 <span className={s.label}>{x.name}</span>
                 <b>{say(x.key, v)}</b>
-                <span className={`${s.rate}${less ? ` ${s.less}` : ''}`}>{less || (r === null ? '–' : x.says(r))}</span>
+                <span className={`${s.rate}${less || part ? ` ${s.less}` : ''}`}>{less || (r === null ? '–' : [x.says(r), part].filter(Boolean).join(', '))}</span>
               </button>
             )
           })}
@@ -305,7 +307,7 @@ const RUNGS: readonly [FigureKey, string][] = [['cpl', 'Per inquiry'], ['pv', 'P
 function Duo({ mine, ads, outlet, days, today, first }: Part & { mine: readonly Outlet[]; ads: AdsProps['ads'] }) {
   const before = daysBefore(days, first)
   const [now, was] = [pathOf(mine, days), before && pathOf(mine, before)]
-  const rungs = RUNGS.map(([key, name]) => ({ key, name, v: read(key, now), old: was && read(key, was) }))
+  const rungs = RUNGS.map(([key, name]) => ({ key, name, v: read(key, now), old: was && !notWhole(key, now) && !notWhole(key, was) ? read(key, was) : null }))
   const held = rungs.some(x => x.v !== null && x.old)
   return (
     <div className={s.duo}>

@@ -33,7 +33,7 @@ export async function readPostRows(from: string, to: string, today: string): Pro
   const months: Days[] = []
   for (let m = addMonths(from, 0); m <= to; m = addMonths(m, 1)) months.push({ from: m, to: monthEnd(m) < today ? monthEnd(m) : today })
   const list = listPages()
-  const [{ got: own }, pages, ...meta] = await Promise.all([kept(`posts ${from} ${to}`, () => knownPosts(from, to), k => !k.missing), list, ...months.map(async m => readPosts(await list, m, m.to < today))])
+  const [{ got: own }, pages, ...meta] = await Promise.all([kept(`posts ${from} ${to}`, () => knownPosts(from, to), k => !k.missing, { known: [], missing: true }), list, ...months.map(async m => readPosts(await list, m, m.to < today))])
   // An Instagram account is its Page's brand, whatever it calls itself.
   const brands = new Map<string, string>((pages ?? []).flatMap(p => (p.ig && p.name ? [[`@${p.ig.username}`, p.name] as const] : [])))
   const brandIs = (of: string) => pageBrand(brands.get(of) ?? of)

@@ -3,7 +3,7 @@ import { buildView } from '@/lib/report/engine'
 import { fromPerf, toReportData, viewerFrom, withErp, type PerfRows } from '@/lib/report/load'
 import { DEFAULT_STATE } from '@/lib/report/model'
 import { BRANCHES, NOW, sampleOrders, sampleReport, TODAY } from '@/test/mkt-sample-performance'
-import { changeOf, FIGURES, lessOf, movedOf, notWhole, outletBrands, outletRows, pathOf, sellerRows, type FigureKey, type Outlet } from './outlets'
+import { changeOf, FIGURES, lessOf, movedOf, notWhole, outletBrands, outletRows, pathOf, sellerRows, unknownWord, type FigureKey, type Outlet } from './outlets'
 import { brandOf, noOrders, outletsOf, sellersOf } from './outlets-of'
 import { sayDays } from './range'
 
@@ -84,13 +84,34 @@ describe('the inquiries of a showroom', () => {
     expect(FIGURES.cpl.of(all, 50)).toBeCloseTo(108 / 5, 6)
     const november = pathOf(pj, { from: '2026-11-01', to: '2026-11-30' })
     expect([FIGURES.inq.of(november, 30), FIGURES.cpl.of(november, 30), FIGURES.vr.of(november, 30), FIGURES.spend.of(november, 30)]).toEqual([null, null, null, 108])
-    // Held against days that are not whole, the number of inquiries says nothing; what one cost still does.
+    // Held against days that are not whole, the inquiries say nothing, nor does what is worked out from them.
     const december = pathOf(pj, { from: '2026-12-01', to: TODAY })
-    expect([movedOf('inq', december, 20, all, 50), movedOf('spend', december, 20, all, 50)?.word]).toEqual([null, '50%'])
+    expect([...(['inq', 'cpl', 'vr'] as const).map(k => movedOf(k, december, 20, all, 50)), movedOf('spend', december, 20, all, 50)?.word]).toEqual([null, null, null, '50%'])
     expect(outletRows([{ ...pj[0], days: [] }], { from: '2026-11-01', to: '2026-11-30' })).toEqual([])
   })
 })
 // 27 Dec 2026, the user: Meta was busy — "缺 platform 就写明，不显示升跌 %".
+describe('a rate over inquiries, one outlet’s missing', () => {
+  const [NOV, DEC] = [{ from: '2026-11-01', to: '2026-11-20' }, { from: '2026-12-01', to: TODAY }]
+  const shop = (id: string, inq: number, visits: number, unsaid: Outlet['unsaid'] = [], unspent: Outlet['unspent'] = []): Outlet =>
+    ({ id, name: id, brand: { code: id, name: id }, also: [], unsaid, unspent, late: null, days: [NOV, DEC].map(d => [d.from, 1000, 1000, inq, inq, visits, 0, 0, 0]) })
+  const moves = (l: Outlet[]) => (['inq', 'cpl', 'vr'] as const).map(k => movedOf(k, pathOf(l, DEC), 20, pathOf(l, NOV), 20))
+  it('is of the others alone: it neither rises nor falls, and says whose part it is without', () => {
+    // The same money, inquiries and visits in both: it said CPL ↑ 450% and visit rate ↑ 40.9 pts.
+    const l = [shop('IR', 10, 5), shop('PJ', 100, 5, [DEC])]
+    expect(moves(l)).toEqual([null, null, null])
+    expect(moves([shop('IR', 10, 5), shop('PJ', 100, 5, [NOV])])).toEqual([null, null, null])
+    expect((['inq', 'cpl', 'vr', 'spend', 'visits'] as const).map(k => notWhole(k, pathOf(l, DEC)))).toEqual([true, true, true, false, false])
+    expect((['inq', 'cpl', 'vr'] as const).map(k => lessOf(k, l, DEC, TODAY))).toEqual(['without PJ', 'without PJ', 'without PJ'])
+    expect((['inq', 'cpl', 'vr', 'spend'] as const).map(k => unknownWord(k, pathOf(l, DEC)))).toEqual([...Array(3).fill('Meta did not say how many asked in these days'), null])
+  })
+  it('what one cost names the days without inquiries and those without ad spend, an outlet once', () => {
+    const day = { from: '2026-12-05', to: '2026-12-05' }
+    expect(lessOf('cpl', [shop('IR', 10, 5, [], [DEC]), shop('PJ', 100, 5, [DEC], [day])], DEC, TODAY)).toBe('without IR and PJ')
+    expect(lessOf('cpl', [shop('PJ', 100, 5, [{ from: '2026-12-08', to: '2026-12-08' }], [day])], DEC, TODAY)).toBe(`without ${sayDays({ from: '2026-12-05', to: '2026-12-08' }, TODAY)}`)
+    expect(lessOf('vr', [shop('PJ', 100, 5, [], [DEC])], DEC, TODAY)).toBe('without ')
+  })
+})
 describe('the ad spend of a team', () => {
   const raw = { ...RAW, crm: [], visits: [], lv: [], sheetInq: [], spend: ['2026-11-20', '2026-12-10'].map(day => ({ a: '13', day, amt: 100 })) }
   const dc = (over: object = {}) => outletsOf(toReportData(raw, NOW), RAW.branches, { ...ALL, gaps: [], ...over }).filter(o => o.id === 'DC')

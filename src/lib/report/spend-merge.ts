@@ -129,13 +129,17 @@ const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00
  * minutes) and the days before them back to `from`, ONE CALENDAR MONTH A READ (kept an hour). A whole year in one read
  * took a busy account ~6 s, past the wait, so those days fell back to the database's copy, which is per account and
  * still holds the PNG campaigns (2026-12-11, the owner: "不要计算PNG"); a month is one page, well inside it.
+ *
+ * A month from its first day and the last three days whole, whichever of their days are wanted (2026-12-27): the last answer
+ * Meta gave is kept by the month (meta-kept.ts), and one of half of it would take the whole one's place. Whoever asks leaves
+ * out the days before `from`.
  */
 export function spendRanges(from: string, today: string): { kind: 'recent' | 'old'; since: string; until: string }[] {
   const cut = addDays(today, -2)
-  if (from >= cut) return [{ kind: 'recent', since: from, until: today }]
+  if (from >= cut) return [{ kind: 'recent', since: cut, until: today }]
   const out: { kind: 'recent' | 'old'; since: string; until: string }[] = []
   const last = addDays(cut, -1)
-  for (let s = from; s <= last;) {
+  for (let s = from.slice(0, 8) + '01'; s <= last;) {
     const monthEnd = addDays(addDays(s.slice(0, 8) + '01', 32).slice(0, 8) + '01', -1)
     const u = monthEnd < last ? monthEnd : last
     out.push({ kind: 'old', since: s, until: u })

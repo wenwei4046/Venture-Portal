@@ -69,7 +69,7 @@ export interface Branches {
  * an AI's, the reads one after the other.
  */
 export async function readBranches(from: string, { to = officeToday(), oneByOne = false }: { to?: string; oneByOne?: boolean } = {}): Promise<({ ok: true } & Branches) | { ok: false; reason: string; denied: boolean }> {
-  const sheets = () => kept('sheets', () => sheetLinks(), l => Object.keys(l).length > 0)
+  const sheets = () => kept('sheets', () => sheetLinks(), l => Object.keys(l).length > 0, {})
   const [rows, orders, links] = oneByOne ? [await outletRows(from), await orderRows(from), await sheets()] : await Promise.all([outletRows(from), orderRows(from), sheets()])
   const { data, error } = rows.got
   if (error) {

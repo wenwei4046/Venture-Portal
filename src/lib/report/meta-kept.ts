@@ -10,8 +10,12 @@ import { daysFrom, type DaysRead } from './spend-merge'
  * 掉到 15,246，还显示红色 ↓47%"). *Read again* lets go of what is kept, and Meta was busy: half of the answer came, was shown as if
  * it were all, and kept so. Now
  *  - an answer some of which Meta was too busy to give is kept by nobody, and
- *  - the last whole one stands under a key of its own that nothing lets go of: refused, late or not whole, that is what the page
- *    has, with the hour it is of. Without one, what came, and what did not is said.
+ *  - the last whole one stands under a key of its own that *Read again* does not let go of: refused, late or not whole, that is
+ *    what the page has, with the hour it is of. Without one, what came, and what did not is said.
+ *
+ * Next also lets go by path, tag or no tag, of what a page of that path reads. So no write may revalidate the root layout
+ * (`meta-kept.test.ts`); and `/report`, which a price list, a story or a sheet's sync revalidates, may stand without a last
+ * answer until it has asked again: it has the database's copy then, as before there was one.
  */
 
 /** What Meta would not give, in its own words; `passing`: asked later it may (`pages`). */
@@ -101,7 +105,8 @@ export async function metaKept<T>({ key, last, keep, tag, wait, read, lacks }: M
 
 /**
  * An account's days, each stretch (`spendRanges`) an answer of its own. The stretches move on every day, so one that is refused is
- * made of the days the account's last answers have (`daysFrom`); what none of them has did not come. `whys`: of the last days, and
+ * made of the days the account's last answers have (`daysFrom`); what none of them has did not come. A last answer is known by its
+ * month: the stretches are whole ones, never cut to the days somebody wants. `whys`: of the last days, and
  * of those that did not come — older ones an earlier answer has whole are as good as new.
  */
 export async function metaDays<R extends { day: string }>(name: string, account: string, ranges: readonly { kind: 'recent' | 'old'; since: string; until: string }[], { keep, tags, wait, read }: {

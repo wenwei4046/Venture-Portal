@@ -104,6 +104,9 @@ describe('from ad to sale', () => {
     for (const name of ['1 – 31 May is no longer read', 'Inquiries of 5 Dec are missing', '2990’s orders are missing']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
     // Kelana Jaya's RM 270 over its 15, not all of the money over them.
     expect(chip()).toHaveTextContent('RM 18.00')
+    // The visits are all there; their rate is of the others alone, and says so where it stands.
+    expect(flow().getAllByRole('button').slice(1, 3).map(b => b.textContent)).toEqual(['Inquiries15without 5 Dec', 'Visits1140.0%, without 5 Dec'])
+    expect(flow().getAllByRole('button')[2].title).toBe('6 visits ÷ 15 inquiries\nwithout 5 Dec')
   })
   it('has Meta asked again, for the ads and the outlets’ spend', async () => {
     await draw()

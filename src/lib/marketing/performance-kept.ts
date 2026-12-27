@@ -12,12 +12,17 @@ import { createClient } from '@/lib/supabase/server'
  * They are asked for once, and whoever comes while they are on their way waits for them. *Read again* lets go of them
  * (performance-actions.ts); how old they are the page says.
  *
- * Handed to several, so nobody changes them. What the database refused or did not answer is not kept.
+ * Handed to several, so nobody changes them. What the database refused or did not answer is not kept, and a database that stands
+ * still is not waited for: after twenty seconds nobody waits any more, and the next to come has it asked anew.
+ *
+ * In THIS server's memory: Vercel runs several, and what one lets go of another still has. *Read again*, and the writes that let
+ * go of the rows, reach their own; a page another one draws may show rows up to five minutes old.
  */
 const KEEP_MS = 5 * 60_000
 /** Pressed twice, *Read again* asks once: what is younger than this stays. */
 const NEW_MS = 30_000
 const MOST = 16
+const END_MS = 20_000
 
 const held = new Map<string, { at: number; got: Promise<unknown> }>()
 
@@ -36,8 +41,15 @@ async function alike(): Promise<string | null> {
   return MONEY.filter(p => opensPage(user.tabs, p)).join(' ') || user.id
 }
 
-/** What `read` gives, or gave somebody the database answers alike in the last five minutes; and when that was. */
-export async function kept<T>(what: string, read: () => PromiseLike<T>, good: (got: T) => boolean): Promise<{ got: T; at: number }> {
+/** `read`'s answer, or `none` when it has not come in time. */
+function inTime<T>(read: PromiseLike<T>, none: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([read, new Promise<T>(done => { timer = setTimeout(() => done(none), END_MS) })]).finally(() => clearTimeout(timer))
+}
+
+/** What `read` gives, or gave somebody the database answers alike in the last five minutes; and when that was. `good`: worth
+ * keeping; `none`, which is not: what there is when the database does not answer in time. */
+export async function kept<T>(what: string, read: () => PromiseLike<T>, good: (got: T) => boolean, none: T): Promise<{ got: T; at: number }> {
   const who = await alike()
   const now = Date.now()
   if (who === null) return { got: await read(), at: now }
@@ -45,7 +57,7 @@ export async function kept<T>(what: string, read: () => PromiseLike<T>, good: (g
   const key = `${who} | ${what}`
   const had = held.get(key)
   if (had) return { got: (await had.got) as T, at: had.at }
-  const mine = { at: now, got: Promise.resolve(read()) }
+  const mine = { at: now, got: inTime(read(), none) }
   held.set(key, mine)
   if (held.size > MOST) held.delete(held.keys().next().value!)
   const forget = () => { if (held.get(key) === mine) held.delete(key) }
@@ -59,17 +71,18 @@ export async function kept<T>(what: string, read: () => PromiseLike<T>, good: (g
   }
 }
 
-/** *Read again*: the next to ask has the database asked. */
-export function letGoOfRows(): void {
+/** *Read again*: the next to ask has the database asked. A write they are made of lets go of them all, however new (`young` 0). */
+export function letGoOfRows(young = NEW_MS): void {
   const now = Date.now()
-  for (const [k, h] of held) if (now - h.at >= NEW_MS) held.delete(k)
+  for (const [k, h] of held) if (now - h.at >= young) held.delete(k)
 }
 
 const client = async () => (await createClient()) as unknown as SupabaseClient
-const answered = (r: { error: unknown }) => !r.error
+interface Answer { data: unknown; error: { code: string; message: string } | null }
+const rows = (what: string, ask: () => PromiseLike<Answer>) => kept<Answer>(what, ask, r => !r.error, { data: null, error: { code: '57014', message: 'The database did not answer in time.' } })
 /** The outlets with their ad accounts and, from a day on, the rows they are counted from (mig 20261227203000). */
-export const outletRows = (from: string | null) => kept(`outlets ${from ?? ''}`, async () => (await client()).rpc('mkt_perf_outlets', from ? { p_from: from } : undefined), answered)
+export const outletRows = (from: string | null) => rows(`outlets ${from ?? ''}`, async () => (await client()).rpc('mkt_perf_outlets', from ? { p_from: from } : undefined))
 /** 2990's orders from a day on. */
-export const orderRows = (from: string) => kept(`orders ${from}`, async () => (await client()).rpc('report_erp_read', { p_from: from }), answered)
+export const orderRows = (from: string) => rows(`orders ${from}`, async () => (await client()).rpc('report_erp_read', { p_from: from }))
 /** What the showrooms' visit logs say was bought from a day on. */
-export const soldRows = (from: string) => kept(`sold ${from}`, async () => (await client()).rpc('mkt_perf_goods', { p_from: from }), answered)
+export const soldRows = (from: string) => rows(`sold ${from}`, async () => (await client()).rpc('mkt_perf_goods', { p_from: from }))

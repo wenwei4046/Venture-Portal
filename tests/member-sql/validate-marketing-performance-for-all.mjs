@@ -242,6 +242,24 @@ await as(U.lee, ['leads.view'])
 check([await one('SELECT public.report_scope()'), (await one('SELECT public.report_erp_read($1)', [from])).orders.map(o => [o.id, o.by, o.lines.length]), (await one('SELECT public.report_products_read()')).skus.length],
   [{ all: false, marketing: false, branches: ['PJ'] }, [['2990-SO-1', null, 2]], 1], 'an outlet’s manager: that showroom’s orders with what was in them, as before')
 
+// …and in Marketing too, Products off and Ads open: every order for its sum, and what was in it for that showroom's alone.
+await asSystem()
+await q(`INSERT INTO public.report_erp_orders VALUES ('2990-SO-3', 2, now(), $1, 'CONFIRMED', 'SCARLETT', 'Carress Hill Park', 'Selangor', 800, 0, '[{"c":"BOAAT-L","a":800,"q":1,"g":"sofa"}]')`, [ago(3)])
+const linesOf = async () => (await one('SELECT public.report_erp_read($1)', [from])).orders.map(o => [o.id, Number(o.total), o.lines.length])
+await boxes(U.mei, ['products'])
+await as(U.mei, [...STAFF, 'leads.view'])
+check(await linesOf(), [['2990-SO-1', 3250, 2], ['2990-SO-3', 800, 0]], 'an outlet’s manager in Marketing without Products: what was in their showroom’s orders, not in the others’')
+await asSystem()
+await db.exec(`CREATE OR REPLACE FUNCTION public.crm_my_role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT 'hod'::text $$; CREATE OR REPLACE FUNCTION public.crm_my_brands() RETURNS text[] LANGUAGE sql STABLE AS $$ SELECT '{dc}'::text[] $$`)
+await as(U.mei, STAFF)
+check([(await one('SELECT public.report_scope()')).branches, await linesOf()], [['DC'], [['2990-SO-1', 3250, 0], ['2990-SO-3', 800, 0]]], 'a brand’s leader in Marketing without Products: a brand is no showroom, nothing of what was in any')
+await asSystem()
+await boxes(U.mei, [])
+await as(U.mei, STAFF)
+check(await linesOf(), [['2990-SO-1', 3250, 2], ['2990-SO-3', 800, 1]], '…with Products, all of them')
+await asSystem()
+await db.exec(`CREATE OR REPLACE FUNCTION public.crm_my_role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT NULL::text $$; CREATE OR REPLACE FUNCTION public.crm_my_brands() RETURNS text[] LANGUAGE sql STABLE AS $$ SELECT '{}'::text[] $$; DELETE FROM public.report_erp_orders WHERE doc_no = '2990-SO-3'`)
+
 // ── What the outlets' reader hands over ─────────────────────────────────────
 await as(U.mei, STAFF)
 const got = await outlets()

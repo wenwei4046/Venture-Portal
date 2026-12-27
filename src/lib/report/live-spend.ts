@@ -112,7 +112,7 @@ export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], fro
   const ranges = spendRanges(from, today).filter((r) => r.since <= to)
   const reads = token ? ids.map(async (a) => (await metaDays<MetaDay>('report-spend-v6', a, ranges, {
     keep: (until) => keepFor(until, today), tags: SPEND_TAGS, wait: WAIT_MS, read: (since, until) => accountDays(a, since, until, token),
-  })).days.map((d) => ({ a, ...d }))) : []
+  })).days.map((d) => ({ a, ...d, rows: d.rows?.filter((r) => r.day >= from) ?? null }))) : []
   const sheets = branches.filter((b) => b.sheetUrl && sheetLinkOf(b.sheetUrl)).map(async (b) => {
     const cached = SHEET_ONLY.has(b.id)
       ? unstable_cache(() => sheetBrandTrackers(b.sheetUrl, b.brands ?? []), ['report-sheet-trackers-v1', b.sheetUrl, ...(b.brands ?? [])], { revalidate: SHEET_KEEP_S })
@@ -150,5 +150,5 @@ export async function liveAds(accounts: string[], from: string, today: string): 
     const cached = unstable_cache(() => accountAdDays(a, r.since, r.until, token ?? ''), ['report-ads-v1', a, r.since, r.until], { revalidate: keepFor(r.until, today) })
     return { a, since: r.since, until: r.until, rows: token ? await inTime(cached(), WAIT_MS) : null }
   })))
-  return { rows: got.flatMap((g) => g.rows ?? []), missing: got.filter((g) => !g.rows).map(({ a, since, until }) => ({ a, since, until })) }
+  return { rows: got.flatMap((g) => g.rows ?? []).filter((r) => r.day >= from), missing: got.filter((g) => !g.rows).map(({ a, since, until }) => ({ a, since: since < from ? from : since, until })) }
 }

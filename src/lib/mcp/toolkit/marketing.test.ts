@@ -543,6 +543,9 @@ describe('what is kept', () => {
         all_outlets: { ad_spend: 1000, inquiries: 15, cost_per_inquiry: 18 },
       })
       expect((got.rows as object[])[1]).not.toHaveProperty('inquiries')
+      // The month before is whole: held against it, a rate of Kelana Jaya's alone would read as a rise or a fall.
+      expect(got.days_before).toMatchObject({ ad_spend: 200, visits: 4 })
+      for (const key of ['inquiries', 'cost_per_inquiry', 'visits_of_inquiries_pct']) expect(got.days_before).not.toHaveProperty(key)
     } finally { Object.assign(outlets, { noOrders: null, unsaid: [] }) }
   })
   // 27 Dec 2026, Meta busy: a rise or a fall against days that had it would be its silence.

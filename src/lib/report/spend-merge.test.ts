@@ -8,7 +8,7 @@ const mergeSpend = (db: { a: string; day: string; amt: number }[], reads: { a: s
 describe('the report reads ad spend from Meta (2026-12-10: DC spend as the CRM reads it)', () => {
   it('asks the last three days (kept 10 min) and the days before them a calendar month a read (2026-12-11: "不要计算PNG")', () => {
     const r = spendRanges('2025-11-05', '2026-12-10')
-    expect(r[0]).toEqual({ kind: 'old', since: '2025-11-05', until: '2025-11-30' })
+    expect(r[0]).toEqual({ kind: 'old', since: '2025-11-01', until: '2025-11-30' })
     expect(r[1]).toEqual({ kind: 'old', since: '2025-12-01', until: '2025-12-31' })
     expect(r).toContainEqual({ kind: 'old', since: '2026-02-01', until: '2026-02-28' })
     expect(r.at(-2)).toEqual({ kind: 'old', since: '2026-12-01', until: '2026-12-07' })
@@ -17,8 +17,12 @@ describe('the report reads ad spend from Meta (2026-12-10: DC spend as the CRM r
     // every day once, none left out
     for (let i = 1; i < r.length; i++) expect(Date.parse(r[i].since) - Date.parse(r[i - 1].until)).toBe(86_400_000)
     expect(spendRanges('2026-12-01', '2026-12-03')).toEqual([{ kind: 'recent', since: '2026-12-01', until: '2026-12-03' }])
-    expect(spendRanges('2026-11-30', '2026-12-04')).toEqual([{ kind: 'old', since: '2026-11-30', until: '2026-11-30' }, { kind: 'old', since: '2026-12-01', until: '2026-12-01' }, { kind: 'recent', since: '2026-12-02', until: '2026-12-04' }])
-    expect(spendRanges('2026-12-09', '2026-12-10')).toEqual([{ kind: 'recent', since: '2026-12-09', until: '2026-12-10' }])
+  })
+  // 27 Dec 2026: the last answer of a month is kept by the month; one of half of it took the whole one's place (meta-kept.ts).
+  it('asks a month from its first day and the last three days whole, whichever of their days are wanted', () => {
+    expect(spendRanges('2026-11-30', '2026-12-04')).toEqual([{ kind: 'old', since: '2026-11-01', until: '2026-11-30' }, { kind: 'old', since: '2026-12-01', until: '2026-12-01' }, { kind: 'recent', since: '2026-12-02', until: '2026-12-04' }])
+    expect(spendRanges('2026-12-09', '2026-12-10')).toEqual([{ kind: 'recent', since: '2026-12-08', until: '2026-12-10' }])
+    expect(spendRanges('2027-01-01', '2027-01-01')).toEqual([{ kind: 'recent', since: '2026-12-30', until: '2027-01-01' }])
   })
 
   it('puts Meta’s days in place of the database’s for each stretch it answered, and keeps the rest', () => {

@@ -210,15 +210,17 @@ SELECT pg_temp.swap_check('public.report_scope()',
   $q$v_mkt boolean := coalesce(public.has_any_action(ARRAY['marketing.view']), false);$q$,
   $q$v_mkt boolean := public.mkt_perf_pages() @> ARRAY['overview', 'ads', 'products'];$q$);
 
--- 2990's orders with any of the three pages; what was in them with Products (and for the report's own readers, as before).
+-- 2990's orders with any of the three pages; what was in them with Products, to the CRM's View at All and to the report's readers in
+-- Marketing — and to an outlet's manager for that showroom's own, as before, whatever else of Marketing they have.
 SELECT pg_temp.swap_check('public.report_erp_read(date)',
   $q$v_every boolean := v_all OR coalesce((v_scope ->> 'marketing')::boolean, false);$q$,
   $q$v_pages text[] := public.mkt_perf_pages();
   v_every boolean := v_all OR coalesce((v_scope ->> 'marketing')::boolean, false) OR v_pages && ARRAY['overview', 'ads', 'products'];
-  v_lines boolean := jsonb_array_length(coalesce(v_scope -> 'branches', '[]'::jsonb)) > 0 OR 'products' = ANY (v_pages);$q$);
+  v_lines boolean := v_all OR coalesce((v_scope ->> 'marketing')::boolean, false) OR 'products' = ANY (v_pages);$q$);
+SELECT pg_temp.swap_check('public.report_erp_read(date)', $q$IF NOT v_every THEN$q$, $q$IF NOT v_lines THEN$q$);
 SELECT pg_temp.swap_check('public.report_erp_read(date)',
   $q$FROM jsonb_array_elements(o.lines) WITH ORDINALITY AS x(l, i)$q$,
-  $q$FROM jsonb_array_elements(CASE WHEN v_lines THEN o.lines ELSE '[]'::jsonb END) WITH ORDINALITY AS x(l, i)$q$);
+  $q$FROM jsonb_array_elements(CASE WHEN v_lines OR upper(btrim(regexp_replace(o.venue, '\s+', ' ', 'g'))) = ANY (v_rooms) THEN o.lines ELSE '[]'::jsonb END) WITH ORDINALITY AS x(l, i)$q$);
 SELECT pg_temp.swap_check('public.report_products_read()',
   $q$OR coalesce((v_scope ->> 'marketing')::boolean, false)
           OR EXISTS$q$,

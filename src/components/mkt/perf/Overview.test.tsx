@@ -141,7 +141,7 @@ describe('what is not known', () => {
     // RM 270 over Kelana Jaya's 15; RM 700 of money nobody's inquiries stand against would have said RM 64.67.
     expect([tiles()[2], tiles()[4], tiles()[5]].map(t => t.querySelector('b')?.textContent)).toEqual(['RM 1,000', '15', 'RM 18.00'])
     // …and they are not held against the days before, which are whole: beside the sum stand the days it is without.
-    expect(tiles()[4].querySelector('span > span + span')).toHaveTextContent('without 1 – 6 Dec')
+    for (const i of [4, 5, 7]) expect(tiles()[i].querySelector('span > span + span')).toHaveTextContent('without 1 – 6 Dec')
     await brand('2990 Home')
     expect([tiles()[4], tiles()[5]].map(t => [t.querySelector('b')?.textContent, t.title.split('\n')[0]])).toEqual([['–', 'Meta did not say how many asked in these days'], ['–', 'Meta did not say how many asked in these days']])
     await brand('Carres')

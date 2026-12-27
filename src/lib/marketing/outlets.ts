@@ -2,7 +2,7 @@
 // who bought — of every outlet, a day at a time (outlets-of.ts makes the days on the server), so any days can be asked for in
 // the browser. Pure.
 
-import { gapDays, listed } from './gaps'
+import { covers, gapDays, listed } from './gaps'
 import { daysLong, type Days } from './range'
 
 /**
@@ -159,14 +159,18 @@ export function changeOf(f: Pick<Figure, 'up' | 'rate'>, now: number | null, was
   return +said ? { word: said + (f.rate ? ' pts' : '%'), down: by < 0, good: f.up === 0 ? null : by * f.up > 0 } : null
 }
 
-/** What is worked out from the ad spend. */
+/** What is worked out from the ad spend, and what from the inquiries. */
 const SPENT: ReadonlySet<FigureKey> = new Set(['spend', 'roas', 'cpl', 'pv', 'cpa', 'cost', 'day'])
-/** Whether some of a figure is not known: inquiries, or the ad spend it stands on. */
-export const notWhole = (key: FigureKey, p: Path): boolean => (key === 'inq' && p.unsaid > 0) || (SPENT.has(key) && p.unspent > 0)
+const ASKED: ReadonlySet<FigureKey> = new Set(['inq', 'cpl', 'vr'])
+/** Whether some of a figure is not known: the inquiries or the ad spend it stands on. A rate is then of the other days, or outlets, alone. */
+export const notWhole = (key: FigureKey, p: Path): boolean => (ASKED.has(key) && p.unsaid > 0) || (SPENT.has(key) && p.unspent > 0)
+/** Why such a figure is not known at all; null where it is for another reason. */
+export const unknownWord = (key: FigureKey, p: Path): string | null => (SPENT.has(key) && p.unspent ? 'Meta did not say what was spent in these days'
+  : ASKED.has(key) && p.unsaid ? 'Meta did not say how many asked in these days' : null)
 /** Beside a figure some of which is not known, in few words: the outlets whose days are all missing, else the days. */
 export function lessOf(key: FigureKey, outlets: readonly Outlet[], days: Days, today: string): string {
-  const gone = outlets.map(o => ({ o, l: (key === 'inq' ? unsaidIn : unspentIn)(o, days) })).filter(x => x.l.length)
-  const whole = gone.every(({ l }) => l.length === 1 && l[0].from === days.from && l[0].to === days.to)
+  const gone = outlets.map(o => ({ o, l: [...(ASKED.has(key) ? unsaidIn(o, days) : []), ...(SPENT.has(key) ? unspentIn(o, days) : [])] })).filter(x => x.l.length)
+  const whole = gone.every(({ l }) => covers(l, days))
   return `without ${whole ? listed(gone.map(x => x.o.name)) : gapDays(gone.flatMap(x => x.l), today)}`
 }
 /** What a figure of these days moved by since the days before; nothing is said unless both are known whole. */
