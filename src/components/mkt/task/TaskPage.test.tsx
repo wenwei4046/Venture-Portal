@@ -101,6 +101,8 @@ const draw = (initial: MktTaskPage, can: TaskViewer, more: Partial<Parameters<ty
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
 const press = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el, { detail: 1 }) }) }
 const stage = (name: string) => screen.getByRole('region', { name })
+/** Why a button is grey, written beside it: nothing is pointed at on a phone (Loo, 28 Dec 2026). */
+const grey = (name: string) => document.getElementById(button(name).getAttribute('aria-describedby') ?? '')?.textContent ?? ''
 /** What was last said: over the page, a band may say whom one works for. */
 const said = () => screen.getAllByRole('status').at(-1)?.textContent
 /** The stage a step is for: the one the page shows. */
@@ -144,7 +146,7 @@ describe('from one state to the next', () => {
   it('on the way: what it asks for is kept as it is typed, and it goes on once everything is in', async () => {
     draw(page(ALI), STAFF)
     const on = button('Send to Rachel')
-    expect([on.disabled, on.title]).toEqual([true, 'Fill in Draft video, Edit notes, Music licensed'])
+    expect([on.disabled, on.title, grey('Send to Rachel')]).toEqual([true, '', 'Fill in Draft video, Edit notes, Music licensed'])
     const notes = screen.getByRole('textbox', { name: 'Edit notes' })
     fireEvent.change(notes, { target: { value: '28 s' } })
     fireEvent.change(notes, { target: { value: '28 s cut ' } })
@@ -153,7 +155,7 @@ describe('from one state to the next', () => {
     // No is an answer, kept at once.
     await press(within(screen.getByRole('group', { name: 'Music licensed' })).getByRole('button', { name: 'No' }))
     await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Music licensed': false } }))
-    expect(button('Send to Rachel').title).toBe('Fill in Draft video')
+    expect(grey('Send to Rachel')).toBe('Fill in Draft video')
   })
 
   it('sent: what is still typed is saved first; refused, it is said and nothing is lost', async () => {
@@ -413,7 +415,8 @@ describe('what a stage asks for', () => {
     await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Shot list': { rows: [['Opening', 'Logo', ''], ['Ending', 'Price', 'false']] } } }))
     await press(button('Row'))
     expect(within(table).getAllByRole('row')).toHaveLength(4)
-    expect(button('Send to Rachel').title).toBe('Fill in Shot list')
+    // Which row, by the name its template gave it, and which cell.
+    expect(grey('Send to Rachel')).toBe('Fill in Shot list (Opening, OK)')
   })
 })
 
@@ -612,7 +615,7 @@ describe('two people in one form', () => {
     // Both went, one was refused, and the other went again by itself.
     expect(sent()).toEqual([{ vals: { Hook: 'Mine', Mood: 'Warm' } }, { vals: { Mood: 'Warm' } }])
     const beside = screen.getByRole('alert', { name: 'Hook: changed meanwhile' })
-    expect([said(), box('Hook').value, beside.textContent, button('Send to Rachel').title]).toEqual(['Hook: changed meanwhile.', 'Mine', 'Changed meanwhileHersUse thisKeep mine', 'Hook: changed meanwhile'])
+    expect([said(), box('Hook').value, beside.textContent, grey('Send to Rachel')]).toEqual(['Hook: changed meanwhile.', 'Mine', 'Changed meanwhileHersUse thisKeep mine', 'Hook: changed meanwhile'])
     // Typed on there, it waits; the page read again takes nothing away.
     type('Hook', 'Mine, better')
     await leave('Hook')
@@ -652,7 +655,7 @@ describe('two people in one form', () => {
     type('Note', 'Mine')
     actions.saveMktWork.mockResolvedValueOnce(refused({ '': 'Hers' }))
     await leave('Note')
-    expect([stood[0], screen.getByRole('alert', { name: 'Note: changed meanwhile' }).querySelector('p')?.textContent, button('Send to Rachel').title]).toEqual([{ vals: {}, notes: ['Old'] }, 'Hers', 'Note: changed meanwhile'])
+    expect([stood[0], screen.getByRole('alert', { name: 'Note: changed meanwhile' }).querySelector('p')?.textContent, grey('Send to Rachel')]).toEqual([{ vals: {}, notes: ['Old'] }, 'Hers', 'Note: changed meanwhile'])
     await press(button('Use this'))
     expect(box('Note').value).toBe('Hers')
     await press(button('Remove a.co/1'))
@@ -707,7 +710,7 @@ describe('two people in one form', () => {
     type('Hook', 'Mine, better')
     first.unmount()
     const again = open(19)
-    expect([box('Hook').value, screen.getByRole('alert', { name: 'Hook: changed meanwhile' }).textContent, button('Send to Rachel').title]).toEqual(['Mine, better', 'Changed meanwhileHersUse thisKeep mine', 'Hook: changed meanwhile'])
+    expect([box('Hook').value, screen.getByRole('alert', { name: 'Hook: changed meanwhile' }).textContent, grey('Send to Rachel')]).toEqual(['Mine, better', 'Changed meanwhileHersUse thisKeep mine', 'Hook: changed meanwhile'])
     await press(button('Keep mine'))
     await waitFor(() => expect(sent().at(-1)).toEqual({ vals: { Hook: 'Mine, better' } }))
     expect((stood.at(-1) as { vals: Row }).vals.Hook).toEqual(['Hers'])
@@ -882,7 +885,7 @@ describe('changes made at once', () => {
     const form = [{ id: 'f1', label: 'Shot list', type: 'Table', req: true, cols: [{ id: 'c1', name: 'Visual', type: 'Text', req: true }, { id: 'c2', name: 'Voice', type: 'Text' }] }]
     draw(page(ALI, { spec: { form } }), STAFF)
     const table = screen.getByRole('table', { name: 'Shot list' })
-    expect(button('Send to Rachel').title).toBe('Fill in Shot list')
+    expect(grey('Send to Rachel')).toBe('Fill in Shot list')
     fireEvent.change(within(table).getByRole('textbox', { name: 'Row 1, Visual' }), { target: { value: 'Logo' } })
     await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Shot list': { rows: [['Logo', '']] } } }), { timeout: 2000 })
     expect([button('Send to Rachel').disabled, within(table).getAllByRole('row').length]).toEqual([false, 4])
@@ -908,7 +911,7 @@ describe('an answer taken back', () => {
     await press(button('Model'))
     await press(screen.getByRole('option', { name: 'Clear' }))
     await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { Model: null } }))
-    expect(button('Send to Rachel').title).toBe('Fill in Mood, Goes up, Model')
+    expect(grey('Send to Rachel')).toBe('Fill in Mood, Goes up, Model')
   })
 })
 
@@ -1039,7 +1042,7 @@ describe('a part for somebody else', () => {
     const { unmount } = draw(page(ALI, { work: FULL }, { subtasks: [PART({ title: 'Edit notes', field: 'Edit notes', status: 'working', startedAt: '2026-12-24T02:00:00Z' })] }), STAFF)
     expect(screen.queryByRole('textbox', { name: 'Edit notes' })).toBeNull()
     expect(screen.getByRole('link', { name: /Mei/ }).getAttribute('href')).toBe('/marketing/projects/TSK-CAR-2612-014-S1')
-    expect([button('Send to Rachel').disabled, button('Send to Rachel').title]).toEqual([true, 'Edit notes: not back yet'])
+    expect([button('Send to Rachel').disabled, grey('Send to Rachel')]).toEqual([true, 'Edit notes: not back yet'])
     unmount()
     draw(page(ALI, { work: FULL }, { subtasks: [PART({ title: 'Edit notes', field: 'Edit notes', status: 'approved' })] }), STAFF)
     expect((screen.getByRole('textbox', { name: 'Edit notes' }) as HTMLTextAreaElement).value).toBe('28 s cut')
@@ -1365,6 +1368,50 @@ describe('the minutes it is linked to', () => {
     unmount()
     draw(page(MEI), { edit: false, approve: false, manage: false, create: false }, { mins: of('MIN-2612-005') })
     expect([caps().length, screen.queryByRole('button', { name: 'Link minutes' })]).toEqual([1, null])
+  })
+})
+
+// Loo, 28 Dec 2026 (A3, A4, B1): with "TEST not a link" as its Post link a task was Done; a sub-task's table went through with empty cells, and its stage
+// stood still, nobody knew at which; and why a button was grey was only to be seen by pointing at it.
+describe('what is still missing', () => {
+  const LINK = [{ label: 'Post link', type: 'Text', ask: 'link', req: true }]
+  const col = (name: string) => ({ name, type: 'Text', req: true, stage: 's-edit' })
+  const TABLE = { label: 'Shot list', type: 'Table', req: true, rows: [['', ''], ['', ''], ['', '']], cols: [col('Shot'), col('Time')] }
+
+  it('a link is a link: words, or http, keep the button grey, and why stands beside it', () => {
+    draw(page(ALI, { spec: { form: LINK } }), STAFF)
+    const put = (value: string) => fireEvent.change(screen.getByRole('textbox', { name: 'Post link' }), { target: { value } })
+    const now = () => [button('Send to Rachel').disabled, grey('Send to Rachel')]
+    expect(now()).toEqual([true, 'Fill in Post link'])
+    for (const words of ['TEST not a link', 'http://xhslink.com/a/b', 'www.instagram.com/p/abc']) {
+      put(words)
+      expect(now()).toEqual([true, 'Fill in Post link (a link, starting with https://)'])
+    }
+    put('https://www.instagram.com/p/abc/')
+    expect(now()).toEqual([false, ''])
+  })
+
+  it('a sub-task is held to what its stage asks for: which row, which cell, when it is handed in', () => {
+    const work = { vals: { 'Shot list': { rows: [['Wide shot', '5s'], ['Close-up', ''], ['', '']] } } }
+    const sub = PART({ title: 'Shot list', field: 'Shot list', status: 'working', startedAt: '2026-12-24T02:00:00Z', ask: TABLE, work })
+    draw(page(MEI, { spec: { sid: 's-edit', form: [TABLE] } }, { subtasks: [sub] }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    expect([button('Pass to Ali').disabled, grey('Pass to Ali')]).toEqual([true, 'Fill in Shot list (row 2, Time and 2 more)'])
+    const cell = (name: string, value: string) => fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } })
+    cell('Row 2, Time', '3s')
+    cell('Row 3, Shot', 'Logo')
+    expect(grey('Pass to Ali')).toBe('Fill in Shot list (row 3, Time)')
+    cell('Row 3, Time', '2s')
+    expect([button('Pass to Ali').disabled, grey('Pass to Ali')]).toEqual([false, ''])
+  })
+
+  it('what should change has to be said before it goes back', async () => {
+    draw(page(RACHEL, { status: 'review', ver: 1, work: FULL }), MANAGER)
+    await press(button('Ask for changes'))
+    expect([button('Send back').disabled, grey('Send back')]).toEqual([true, 'Say what should change'])
+    fireEvent.change(screen.getByRole('textbox', { name: 'What should change?' }), { target: { value: 'Louder' } })
+    expect([button('Send back').disabled, grey('Send back')]).toEqual([false, ''])
+    await press(button('Cancel'))
+    expect([button('Approve').disabled, grey('Approve')]).toEqual([false, ''])
   })
 })
 

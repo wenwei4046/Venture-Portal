@@ -364,7 +364,8 @@ export function partDoc(page: MktTaskPage, t: TaskSubtask, v: DocViewer, now: Da
     next: !open || at === 2 ? null : at ? 'yes' : t.status === 'todo' ? 'accept' : t.status === 'working' && !t.startedAt ? 'start' : 'work',
     who: waitedFor(page, names.has, waits),
   })
-  const base = { sid: null, late: false, day, plan: null, subs: [] }
+  // It is filled in as its stage is: the columns of a table that stage fills in are this one's too.
+  const base = { sid: s?.sid ?? null, late: false, day, plan: null, subs: [] }
   return {
     key: `${t.id}:${t.status}:${t.v}`, project: p.id, part: t.id, code: t.code, name: t.title, brief: '', due: t.dueOn ?? '', opens: '', stand,
     over: { name: p.title, href: taskHref(p.trackId) }, at, act, sent: at === 1, asked: null,

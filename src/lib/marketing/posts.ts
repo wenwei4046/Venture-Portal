@@ -5,6 +5,7 @@
 import type { MktPosted } from './board'
 import { postState, type CalTone } from './calendar'
 import type { MktTaskPage } from './task'
+import { isLink } from './tasks'
 
 export interface TaskPost {
   /** "<stage idx>:<field>" — the mark's key (mkt_projects.posted). */
@@ -51,5 +52,5 @@ export function linkPlace(url: string): string {
   }
 }
 
-/** A post's link as mkt_post_mark takes it: http(s), no spaces, at most 500 characters. */
-export const postLinkOk = (v: string) => /^https?:\/\/\S+$/i.test(v.trim()) && v.trim().length <= 500
+/** A post's link as mkt_post_mark takes it: a link as any that is handed in, at most 500 characters. */
+export const postLinkOk = (v: string) => isLink(v) && v.trim().length <= 500

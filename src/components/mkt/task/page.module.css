@@ -190,6 +190,8 @@
 .foot svg { width: 16px; height: 16px; }
 /* Why whoever looks has no button on it. */
 .says { min-width: 0; color: rgb(var(--mv-grey)); overflow-wrap: anywhere; }
+/* Why the button is grey, beside it. */
+.held { min-width: 0; max-width: 62ch; text-align: right; color: rgb(var(--mv-grey)); overflow-wrap: anywhere; }
 .now :is(.ans, .plain) { background: rgb(var(--mv-sheet)); }
 .now .plain:hover { background: rgb(var(--mv-white) / .6); }
 .now .go:disabled { opacity: .35; }
@@ -322,6 +324,7 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
   .sub > .by > small { grid-area: 2 / 2; justify-self: end; }
   .foot { flex-wrap: wrap; justify-content: flex-end; }
   .foot > i { flex: 1 0 0; }
+  .foot > .held { order: -1; flex: 1 0 100%; max-width: none; text-align: left; }
   .theirs { grid-template-columns: auto auto minmax(0, 1fr); }
   .theirs > p { grid-column: 1 / -1; }
   .over { flex: 1; }
