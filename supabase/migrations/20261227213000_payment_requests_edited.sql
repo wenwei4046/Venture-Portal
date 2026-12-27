@@ -319,7 +319,8 @@ $q$    IF v_was IS NOT NULL THEN
     IF cardinality(v_reviewers) > 0 THEN
       PERFORM public.payment_request_tell(v_reviewers,
         CASE WHEN v_kind = 'claim' THEN 'A claim ' ELSE 'A payment ' END
-          || CASE WHEN v_was IS NULL THEN 'to approve — ' WHEN r.status = 'with_finance' THEN 'to approve again, edited — ' ELSE 'was edited — ' END || m.staff_name,
+          || CASE WHEN v_was IS NULL THEN 'to approve — ' WHEN r.approved_at IS NOT NULL THEN 'to approve again, edited — '
+                  WHEN r.status = 'with_finance' THEN 'to approve, edited — ' ELSE 'was edited — ' END || m.staff_name,
         CASE WHEN v_was IS NOT NULL AND r.total <> v_total THEN 'RM ' || to_char(r.total, 'FM999,999,990.00') || ' → ' ELSE '' END
           || 'RM ' || to_char(v_total, 'FM999,999,990.00') || ' · ' || coalesce(nullif(v_desc, ''), 'no description'), v_id);
     END IF;$q$);

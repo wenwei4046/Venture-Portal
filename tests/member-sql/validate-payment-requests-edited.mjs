@@ -408,6 +408,7 @@ const booth = await sent('Backdrop print, 50% deposit', '1425')
   await later(r.id)
   const asked = await edit(await mine(r.id, U.mei), U.mei, line('Printer ink, black', '41'))
   check([asked.status, asked.needsApproval, asked.edits.at(-1).approvedAt], ['pending_approval', true, null], 'somebody to ask again: asked, though it never had a yes')
+  check(await lastTold(U.josiah), { title: 'A payment to approve, edited — MEI LING TAN', body: 'RM 40.00 → RM 41.00 · Printer ink, black' }, '…and not told that they said one')
 }
 
 // ── How many ────────────────────────────────────────────────────────────────────────────────────────────────────────
