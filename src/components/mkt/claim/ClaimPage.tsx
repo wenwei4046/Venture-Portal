@@ -113,7 +113,6 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   useLayoutEffect(() => { rowsNow.current = rows })
   const rowOf = (id: string) => rowsNow.current.find(r => r.id === id)
   const answer = (id: string, a: Answer) => setAnswers(was => new Map(was).set(id, a))
-  useEffect(() => settle(read), [read])
 
   // ── What is on the page: its month, or what is looked for ──
   const groups = useMemo(() => groupsOf(rows, { month, now, q, names }), [rows, month, now, q, names])
@@ -128,6 +127,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   // ── Said here, or in the shell once the page was left ──
   const here = useRef(true)
   const tell = useCallback((words: string, undo?: () => void, word?: string) => (here.current ? say(words, undo, word) : flash(words, FLASH_LONG)), [say])
+  useEffect(() => { for (const r of settle(read)) tell(`${whatOf(r)} can no longer be edited. What you changed was not sent`) }, [read, tell])
 
   // ── What is open ──
   const live = useRef<Win | null>(null)
@@ -295,7 +295,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
       // Its window, or the page, was left by now: it waits as a draft — or had gone, and its answer was lost.
       if (!here.current || live.current?.id !== id) return left(moved?.id ?? id, moved ? { moved } : { unsent: r.reason })
       // It goes on from what stands there now, and nothing goes in unless it is pressed again: a yes was given to what it was.
-      if (stands && mayEdit(stands)) return tell(`${r.reason.replace(/\.$/, '')}. Press again to send yours`)
+      if (r.again && stands && mayEdit(stands)) return tell(`${r.reason.replace(/\.$/, '')}. Press again to send yours`)
       if (!moved) return tell(r.reason)
       answer(moved.row.id, { row: moved.row })
       // What it was is sent, or cancelled: what is written here is a request of its own now, and not sent.
@@ -349,6 +349,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   const untick = () => { setTicks(new Map()); setWhy(null) }
   const cancel = (r: PaymentRequest) => act('cancel', cancelRequest(r.id), row => {
     answer(r.id, { row })
+    if (onDesk(r.id)?.edit) undo(r.id)
     if (live.current?.id === r.id) goTo(null)
     tell(`${whatOf(r)} cancelled`)
   })

@@ -91,7 +91,7 @@ describe('a paper', () => {
   it('from a request that was sent back: as it stood, its files, who and why', () => {
     const p = paperOf({ ...hall, status: 'rejected', rejectedStage: 'finance', rejectReason: 'Wrong invoice' }, src)
     expect(p).toMatchObject({ id: hall.id, no: 'PRQ-2612-0011', seen: hall.updatedAt, back: { by: 'Finance', why: 'Wrong invoice' }, attach: { kind: 'campaign', name: 'Mid Valley fair' } })
-    expect(p.draft).toMatchObject({ supplier: 'Grand Hall Events', accountNo: '2126 4500 1188', bears: 'own', items: [{ description: 'Booth space, second half', amount: '3800.00' }] })
+    expect(p.draft).toMatchObject({ supplier: 'Grand Hall Events', accountNo: '2126 4500 1188', bears: 'own', items: [{ description: 'Booth space, second half', amount: '3,800.00' }] })
     expect(p.files[0]).toMatchObject({ filed: true, path: 'sample/PRQ-2612-0011/Invoice GH-2611-07B.pdf', src: '/files/x/sample/PRQ-2612-0011/Invoice GH-2611-07B.pdf' })
     expect(missing(p, ctx)).toBeNull()
   })

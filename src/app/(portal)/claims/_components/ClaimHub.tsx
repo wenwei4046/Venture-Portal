@@ -103,8 +103,9 @@ export default function ClaimHub({
   const [cancelling, setCancelling] = useState<PaymentRequest | null>(null)
   const [busy, setBusy] = useState(false)
   const [stepError, setStepError] = useState<string | null>(null)
-  // Claim & approve's ticks, and the requests a Reject… is sending back.
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+  // Claim & approve's ticks, each at the version it was read (one edited since is no longer ticked: it wants reading again),
+  // and the requests a Reject… is sending back.
+  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map())
   const [sendingBack, setSendingBack] = useState<PaymentRequest[] | null>(null)
 
   // The server's rows, once a save or a refresh brings them.
@@ -183,7 +184,7 @@ export default function ClaimHub({
 
   const decided = (words: string) => {
     flash(words)
-    setSelected(new Set())
+    setSelected(new Map())
     setOpen(null)
     router.refresh()
   }
@@ -212,18 +213,19 @@ export default function ClaimHub({
   const decides = !!approval?.canApprove && !viewingAs
   // The boxes, where something may be approved: To approve and All {department} — never Mine (one's own goes to Finance).
   const ticks = decides && card !== 'mine'
-  const ticked = shown.filter((r) => selected.has(r.id) && waitsForMe(r))
+  const isTicked = (r: PaymentRequest) => selected.get(r.id) === r.updatedAt
+  const ticked = shown.filter((r) => isTicked(r) && waitsForMe(r))
   const toggle = (r: PaymentRequest) => {
     if (!waitsForMe(r)) return flash('Only a request waiting for your approval can be ticked.')
     setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(r.id)) next.delete(r.id)
-      else next.add(r.id)
+      const next = new Map(prev)
+      if (next.get(r.id) === r.updatedAt) next.delete(r.id)
+      else next.set(r.id, r.updatedAt)
       return next
     })
   }
   const toggleAll = (list: PaymentRequest[]) =>
-    setSelected((prev) => (list.length > 0 && list.every((r) => prev.has(r.id)) ? new Set() : new Set(list.map((r) => r.id))))
+    setSelected((prev) => (list.length > 0 && list.every((r) => prev.get(r.id) === r.updatedAt) ? new Map() : new Map(list.map((r) => [r.id, r.updatedAt]))))
 
   return (
     <div className={hs.root} data-fin-kit="">
@@ -249,7 +251,7 @@ export default function ClaimHub({
           active={active.key}
           onSelect={(k) => {
             setCard(k)
-            setSelected(new Set())
+            setSelected(new Map())
           }}
         />
         <FinTable
@@ -279,7 +281,7 @@ export default function ClaimHub({
               </TickTools>
             ) : null
           }
-          select={ticks ? { on: true, boxOnly: true, isSelected: (r) => selected.has(r.id), canSelect: waitsForMe, onToggle: toggle, onToggleAll: toggleAll } : null}
+          select={ticks ? { on: true, boxOnly: true, isSelected: isTicked, canSelect: waitsForMe, onToggle: toggle, onToggleAll: toggleAll } : null}
           emptyText={
             viewingAs
               ? 'Viewing as somebody — their requests are theirs to see.'

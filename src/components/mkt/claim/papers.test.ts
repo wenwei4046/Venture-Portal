@@ -14,7 +14,7 @@ vi.mock('@/lib/payment-requests/actions', () => actions)
 const upload = vi.hoisted(() => ({ uploadRequestFile: vi.fn(), removeRequestUpload: vi.fn() }))
 vi.mock('@/lib/payment-requests/upload', () => upload)
 
-import { change, clearDesk, closePaper, cutFile, dropPaper, freshPaper, isFresh, LOST, onDesk, openPaper, reopen, sendPaper, sitDown, takeFiles, turnPaper, usePapers } from './papers'
+import { change, clearDesk, closePaper, cutFile, dropPaper, freshPaper, isChanged, isFresh, LOST, onDesk, openPaper, reopen, sendPaper, settle, sitDown, takeFiles, turnPaper, usePapers } from './papers'
 
 const pdf = (name = 'Invoice.pdf') => new File(['x'], name, { type: 'application/pdf' })
 let db: ReturnType<typeof claimDatabase>
@@ -315,6 +315,209 @@ describe('one that is a request already', () => {
     expect([names(db.rows.get(row.id)!).at(-1), asks()]).toEqual(['Second.pdf', false])
   })
 })
+
+// 2026-12-27, the user: "送出的 claim 可以按 edit". It is there whatever happens here: an edit is sent, or it lies here.
+describe('an edit of one that was sent', () => {
+  const ID = '00000000-0000-4000-8000-000026120018'
+  const sent = (patch: Partial<PaymentRequest> = {}): PaymentRequest => ({ ...parseRequests(sampleMine('Aina')).find(r => r.id === ID)!, updatedAt: '2026-12-24T09:40:00.000001+00:00', ...patch })
+  const YES = { status: 'with_finance' as const, reviewers: null, approvedAt: '2026-12-24T09:50:00+00:00', approvedByName: 'RACHEL' }
+  const begin = (patch: Partial<PaymentRequest> = {}) => {
+    const row = sent(patch)
+    db = claimDatabase([row], 'Aina')
+    openPaper(row)
+    return row
+  }
+  const amount = (rm: string) => typed(ID, { items: [{ description: 'Backdrop print, 50% deposit', amount: rm }] })
+  const total = () => db.rows.get(ID)!.total
+
+  it('closed, nothing of it is kept as a draft: it lies here, the browser asks, and it is found as it was left', async () => {
+    const row = begin()
+    expect([onDesk(ID)!.edit, isChanged(ID), asks()]).toEqual([expect.any(String), false, false])
+    // Only looked at.
+    expect(await closePaper(ID)).toEqual({ id: ID, saved: { ok: true, row: null }, left: 'none' })
+    expect(onDesk(ID)).toBeUndefined()
+    openPaper(row)
+    amount('1525')
+    expect(await closePaper(ID)).toEqual({ id: ID, saved: { ok: true, row: null }, left: 'edit' })
+    expect([isChanged(ID), asks(), actions.saveRequest.mock.calls.length]).toEqual([true, true, 0])
+    openPaper(row)
+    expect(onDesk(ID)!.draft.items[0].amount).toBe('1525')
+    // Put back by hand to what it is: nothing is changed.
+    amount('1,425.00')
+    expect([isChanged(ID), asks()]).toEqual([false, false])
+  })
+  it('sent once, under an id of its own and on the version it was read', async () => {
+    const row = begin()
+    const { edit } = onDesk(ID)!
+    amount('1525')
+    expect(await sendPaper(ID)).toMatchObject({ ok: true, row: { id: ID, requestNo: 'PRQ-2612-0018', total: 1525 } })
+    expect([asked(0)[0], asked(0)[1].id, asked(0)[1].seen, asked(0)[1].edit, asked(0)[2]]).toEqual([ID, ID, row.updatedAt, edit, true])
+    expect(db.rows.get(ID)!.edits).toMatchObject([{ id: edit, was: { total: 1425 }, now: { total: 1525 } }])
+    expect([onDesk(ID), asks()]).toEqual([undefined, false])
+    // The next one is another edit.
+    openPaper(db.rows.get(ID)!)
+    expect(onDesk(ID)!.edit).not.toBe(edit)
+  })
+  it('a yes came first: it wins, what is typed stays, and goes on what stands there now once it is pressed again', async () => {
+    begin()
+    const { edit, seen } = onDesk(ID)!
+    amount('1525')
+    db.approve(ID, 'RACHEL')
+    expect(await sendPaper(ID)).toMatchObject({ ok: false, reason: 'RACHEL approved it meanwhile.', again: true, now: { status: 'with_finance', total: 1425 } })
+    expect([onDesk(ID)!.draft.items[0].amount, onDesk(ID)!.edit === edit, onDesk(ID)!.seen === seen, total()]).toEqual(['1525', false, false, 1425])
+    expect(await sendPaper(ID)).toMatchObject({ ok: true, row: { status: 'pending_approval', total: 1525, edits: [{ approvedByName: 'RACHEL' }] } })
+  })
+  it('a yes that came while its window was closed, and was seen on the page: opened again it goes on from there at once', async () => {
+    begin()
+    amount('1525')
+    await closePaper(ID)
+    openPaper(db.approve(ID, 'RACHEL'))
+    expect(onDesk(ID)).toMatchObject({ seen: db.rows.get(ID)!.updatedAt, draft: { items: [{ amount: '1525' }] } })
+    expect(await sendPaper(ID)).toMatchObject({ ok: true, row: { status: 'pending_approval', total: 1525 } })
+  })
+  it('edited on another computer: refused, never written over unseen; also where the page has shown that one since', async () => {
+    const row = begin()
+    typed(ID, { supplier: 'Bright Print Sdn Bhd' })
+    await db.save(ID, { ...other(row), items: [{ description: 'Backdrop print, 50% deposit', amount: '1300' }], edit: crypto.randomUUID() }, true)
+    expect(await sendPaper(ID)).toMatchObject({ ok: false, reason: 'It was changed somewhere else since you opened it.', now: { total: 1300 } })
+    expect([db.rows.get(ID)!.payeeName, onDesk(ID)!.draft.supplier]).toEqual(['Bright Print', 'Bright Print Sdn Bhd'])
+    // Closed before it was pressed: the page's newer row does not pass for the one that was read here.
+    clearDesk()
+    sitDown('rachel')
+    const now = db.rows.get(ID)!
+    openPaper(now)
+    typed(ID, { supplier: 'Bright Print Sdn Bhd' })
+    await closePaper(ID)
+    await db.save(ID, { ...other(now), items: [{ description: 'Backdrop print, 50% deposit', amount: '1200' }], edit: crypto.randomUUID() }, true)
+    openPaper(db.rows.get(ID)!)
+    expect(await sendPaper(ID)).toMatchObject({ ok: false, reason: 'It was changed somewhere else since you opened it.' })
+  })
+  it('a no came first: it is what is fixed now, with the reason, and goes again under its own number', async () => {
+    begin()
+    amount('1525')
+    db.become(ID, { status: 'rejected', rejectedStage: 'approval', rejectedByName: 'RACHEL', rejectReason: 'Whose deposit?' })
+    expect(await sendPaper(ID)).toMatchObject({ ok: false, reason: 'RACHEL sent it back meanwhile.' })
+    expect(onDesk(ID)).toMatchObject({ edit: undefined, back: { why: 'Whose deposit?' }, draft: { items: [{ amount: '1525' }] } })
+    expect(await sendPaper(ID)).toMatchObject({ ok: true, row: { id: ID, total: 1525 } })
+    expect(asked(1)[1].edit).toBeUndefined()
+    // Closed instead, it is kept there as any that was sent back.
+    begin()
+    amount('1525')
+    await closePaper(ID)
+    openPaper(db.become(ID, { status: 'rejected', rejectedByName: 'RACHEL', rejectReason: 'Whose deposit?' }))
+    expect(onDesk(ID)).toMatchObject({ edit: undefined, back: { why: 'Whose deposit?' }, draft: { items: [{ amount: '1525' }] } })
+    expect(await closePaper(ID)).toMatchObject({ left: 'changes', saved: { ok: true, row: { status: 'rejected', total: 1525 } } })
+  })
+  it('a voucher came first: past editing, and said so; nothing went in', async () => {
+    begin(YES)
+    amount('1525')
+    db.become(ID, { status: 'in_pv', pvId: 'pv-1' })
+    expect(await sendPaper(ID)).toMatchObject({ ok: false, reason: 'Finance has made its payment voucher — it can no longer be changed.', over: true, now: { status: 'in_pv', total: 1425 } })
+  })
+  it('its answer was lost: pressed again it is found; changed since, what is typed now is an edit of its own', async () => {
+    begin()
+    amount('1525')
+    db.lose()
+    expect(await sendPaper(ID)).toEqual({ ok: false, reason: LOST })
+    expect(await sendPaper(ID)).toMatchObject({ ok: true, sent: true, row: { total: 1525 } })
+    expect([db.rows.get(ID)!.edits!.length, onDesk(ID)]).toEqual([1, undefined])
+    begin()
+    amount('1525')
+    db.lose()
+    await sendPaper(ID)
+    amount('1625')
+    const again = await sendPaper(ID)
+    expect(again).toMatchObject({ ok: false, reason: 'Sent already, with RM 1,525.00', again: true, now: { total: 1525 } })
+    expect(again).not.toHaveProperty('moved')
+    expect(await sendPaper(ID)).toMatchObject({ ok: true, row: { id: ID, total: 1625 } })
+    expect(db.rows.get(ID)!.edits!.map(e => [e.was.total, e.now.total])).toEqual([[1425, 1525], [1525, 1625]])
+  })
+  it('…and its window was closed: once the page was read again, and it went in, nothing of it waits here', async () => {
+    begin()
+    amount('1525')
+    db.lose()
+    await sendPaper(ID)
+    expect((await closePaper(ID)).left).toBe('edit')
+    // The page as it was read before: it waits still.
+    expect([settle([sent()]), !!onDesk(ID), asks()]).toEqual([[], true, true])
+    expect([settle([db.rows.get(ID)!]), onDesk(ID), asks()]).toEqual([[], undefined, false])
+  })
+  it('its request takes no edit any more, as the page now shows: it goes, with what was put up for it — never from under its window', async () => {
+    begin(YES)
+    amount('1525')
+    takeFiles(ID, [pdf('Second.pdf')])
+    await vi.waitFor(() => expect(onDesk(ID)!.files[1].path).toBeTruthy())
+    const past = db.become(ID, { status: 'in_pv', pvId: 'pv-1' })
+    expect([settle([past]), !!onDesk(ID)]).toEqual([[], true])
+    await closePaper(ID)
+    // An older page than what was read here says nothing about it.
+    expect([settle([{ ...past, updatedAt: '2026-12-23T09:40:00+00:00' }]), !!onDesk(ID)]).toEqual([[], true])
+    expect([settle([past]), onDesk(ID), asks()]).toEqual([[past], undefined, false])
+    await settled()
+    expect(upload.removeRequestUpload.mock.calls).toEqual([['me/1/Second.pdf']])
+    // Sent back it is not past anything: it is what is fixed.
+    begin()
+    amount('1525')
+    await closePaper(ID)
+    expect([settle([db.become(ID, { status: 'rejected' })]), !!onDesk(ID)]).toEqual([[], true])
+  })
+  it('cancelled on another computer: what is typed goes on as a new one, not as an edit', async () => {
+    begin()
+    amount('1525')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('pdf')))
+    db.become(ID, { status: 'cancelled' })
+    const r = await sendPaper(ID)
+    expect(r).toMatchObject({ ok: false, reason: 'It was cancelled somewhere else', moved: { row: { status: 'cancelled' } } })
+    const next = (r as { moved: { id: string } }).moved.id
+    expect([onDesk(next)!.edit, onDesk(next)!.no, next === ID]).toEqual([undefined, null, false])
+    expect(await sendPaper(next)).toMatchObject({ ok: true, row: { id: next, total: 1525, edits: [] } })
+    expect(asked(1)[1].edit).toBeUndefined()
+  })
+  it('a draft that lies here not kept, and was sent from another computer: opened again it is an edit of that one, never a second request', async () => {
+    const row = draft()
+    openPaper(row)
+    words(row.id, 'Fuel alone', '86')
+    actions.saveRequest.mockRejectedValueOnce(new Error('network'))
+    await closePaper(row.id)
+    const there = db.become(row.id, { status: 'with_finance', requestNo: 'PRQ-2612-0030', submittedAt: '2026-12-24T18:00:00+00:00' })
+    openPaper(there)
+    expect(onDesk(row.id)).toMatchObject({ no: 'PRQ-2612-0030', seen: there.updatedAt, edit: expect.any(String), draft: { items: [{ description: 'Fuel alone' }] } })
+    expect(await sendPaper(row.id)).toMatchObject({ ok: true, row: { id: row.id, requestNo: 'PRQ-2612-0030', total: 86 } })
+    expect([db.all().length, db.rows.get(row.id)!.edits!.length]).toEqual([1, 1])
+  })
+  it('a file it had is taken off and stays in the bucket, for what it was is still to be seen; one just put on is taken out again', async () => {
+    const row = begin()
+    takeFiles(ID, [pdf('Second.pdf'), pdf('Right.pdf')])
+    await vi.waitFor(() => expect(onDesk(ID)!.files.every(f => f.path)).toBe(true))
+    cutFile(ID, onDesk(ID)!.files[1].key)
+    cutFile(ID, row.files[0].id)
+    await settled()
+    expect(upload.removeRequestUpload.mock.calls).toEqual([['me/1/Second.pdf']])
+    expect(await sendPaper(ID)).toMatchObject({ ok: true })
+    expect(db.rows.get(ID)!.edits![0]).toMatchObject({ was: { files: [{ name: row.files[0].name }] }, now: { files: [{ name: 'Right.pdf' }] } })
+    // Thrown away, an edit leaves the request and its files as they are.
+    openPaper(db.rows.get(ID)!)
+    takeFiles(ID, [pdf('Third.pdf')])
+    await vi.waitFor(() => expect(onDesk(ID)!.files[1].path).toBeTruthy())
+    upload.removeRequestUpload.mockClear()
+    expect(await dropPaper(ID)).toEqual({ ok: true, row: null })
+    expect([upload.removeRequestUpload.mock.calls, actions.discardDraft.mock.calls.length, names(db.rows.get(ID)!)]).toEqual([[['me/3/Third.pdf']], 0, ['Right.pdf']])
+  })
+  it('nothing goes without its invoice, and one emptied is refused as any other: it stands as it was sent', async () => {
+    begin()
+    cutFile(ID, onDesk(ID)!.files[0].key)
+    const r = await sendPaper(ID)
+    expect(r).toMatchObject({ ok: false, reason: 'Add the receipts or invoices.' })
+    // Nobody was faster: pressed again, it is the same.
+    expect(r).not.toHaveProperty('again')
+    expect([db.rows.get(ID)!.files.length, onDesk(ID)!.files.length, asks()]).toEqual([1, 0, true])
+  })
+})
+/** What another computer's window of it would send. */
+const other = (r: PaymentRequest): SavePayload => ({
+  kind: 'direct_pay', payTo: null, supplier: { name: r.payeeName!, bank: r.payeeBank!, accountNo: r.payeeAccount! }, items: r.items.map(i => ({ description: i.description, amount: String(i.amount) })), shares: [],
+  files: r.files.map(f => ({ path: f.path!, name: f.name, contentType: 'application/pdf', size: 1 })), removeFiles: [], filesAll: true, id: r.id, seen: r.updatedAt, attach: { kind: r.attached!.kind as 'task', id: r.attached!.id },
+}) as SavePayload
 
 describe('thrown away', () => {
   it('the draft goes; with its window closing after it, nothing is kept again', async () => {

@@ -297,9 +297,13 @@ describe('Claim & approve', () => {
     ...over,
   })
   const drawApprover = async (over: Partial<ApprovalRead> = {}) => {
-    render(<ClaimHub rows={[req({ requesterName: 'SIA JOSIAH' })]} canCreate viewingAs={false} readError={null} approval={read(over)} me="SIA JOSIAH" />)
+    const ui = (more: Partial<ApprovalRead>) => <ClaimHub rows={[req({ requesterName: 'SIA JOSIAH' })]} canCreate viewingAs={false} readError={null} approval={read(more)} me="SIA JOSIAH" />
+    const { rerender } = render(ui(over))
     await act(async () => undefined)
+    return { again: (more: Partial<ApprovalRead>) => rerender(ui(more)) }
   }
+  /** Each on the version that was read. */
+  const READ = '2026-10-29T02:00:00Z'
   const listed = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent).join(' '))
 
   beforeEach(() => window.history.replaceState(null, '', '/claims'))
@@ -334,7 +338,7 @@ describe('Claim & approve', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Approve the ticked' }))
     })
-    expect(mocks.approve).toHaveBeenCalledWith([CHIN.id, JOEY.id])
+    expect(mocks.approve).toHaveBeenCalledWith([CHIN.id, JOEY.id], { [CHIN.id]: READ, [JOEY.id]: READ })
     expect(mocks.flash).toHaveBeenCalledWith('2 requests approved — with Finance now')
     expect(mocks.refresh).toHaveBeenCalled()
   })
@@ -353,7 +357,7 @@ describe('Claim & approve', () => {
     await act(async () => {
       fireEvent.click(within(sheet).getByRole('button', { name: 'Send back' }))
     })
-    expect(mocks.sendBack).toHaveBeenCalledWith([CHIN.id, JOEY.id], 'Attach the receipts')
+    expect(mocks.sendBack).toHaveBeenCalledWith([CHIN.id, JOEY.id], 'Attach the receipts', { [CHIN.id]: READ, [JOEY.id]: READ })
     fireEvent.click(screen.getByRole('button', { name: /^Mine/ }))
     expect(screen.queryByRole('group', { name: 'Several at once' })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Tick / })).toBeNull()
@@ -374,7 +378,7 @@ describe('Claim & approve', () => {
     await act(async () => {
       fireEvent.click(within(sheet).getByRole('button', { name: 'Send back to CHIN YEE RU' }))
     })
-    expect(mocks.sendBack).toHaveBeenCalledWith([CHIN.id], 'The ticket is for September')
+    expect(mocks.sendBack).toHaveBeenCalledWith([CHIN.id], 'The ticket is for September', { [CHIN.id]: READ })
     expect(mocks.flash).toHaveBeenCalledWith('1 request sent back to fix')
   })
 
@@ -385,12 +389,70 @@ describe('Claim & approve', () => {
     await act(async () => {
       fireEvent.click(within(screen.getByRole('dialog', { name: /PRQ-2610-0004/ })).getByRole('button', { name: 'Approve — send to Finance' }))
     })
-    expect(mocks.approve).toHaveBeenCalledWith([JOEY.id])
+    expect(mocks.approve).toHaveBeenCalledWith([JOEY.id], { [JOEY.id]: READ })
     fireEvent.click(screen.getByRole('button', { name: /^Mine/ }))
     fireEvent.click(screen.getByText('Claude · Oct'))
     const own = screen.getByRole('dialog', { name: /PRQ-2610-0001/ })
     expect(within(own).queryByRole('button', { name: 'Approve — send to Finance' })).toBeNull()
     expect(within(own).getByRole('button', { name: 'Cancel request…' })).toBeInTheDocument()
+  })
+
+  // 2026-12-27: whoever sent one may edit it while it waits. A yes and a no are for what was read.
+  describe('edited since it was read', () => {
+    const SNAP = {
+      kind: 'claim', departmentName: 'Marketing', total: 100, payToSalary: true, payeeName: 'CHIN YEE RU', payeeBank: 'Maybank', payeeAccount: '•••• 6602', items: [{ description: 'KTM Butterworth – KL Sentral', amount: 100 }],
+      files: [{ name: 'Ticket.pdf', path: 'x/Ticket.pdf' }], byHeadcount: false, shares: [], attached: null, unattached: true,
+    }
+    const EDITED = parseRequest({
+      ...CHIN, updatedAt: '2026-10-29T06:00:00Z',
+      edits: [{ id: 'e1', at: '2026-10-29T06:00:00Z', byName: 'CHIN YEE RU', approvedAt: null, approvedByName: null, accountChanged: false, was: SNAP, now: { ...SNAP, total: 127.8, items: [{ description: 'KTM Butterworth – KL Sentral', amount: 127.8 }] } }],
+    }) as PaymentRequest
+
+    it('approving it is refused by name, the page is read again, and it is ticked no more — the other one still is', async () => {
+      mocks.approve.mockResolvedValue({ ok: false, reason: 'KTM Butterworth – KL Sentral (PRQ-2610-0003) was changed since you opened it. Please read it again.', stale: true })
+      const { again } = await drawApprover()
+      fireEvent.click(screen.getByRole('button', { name: 'Tick CHIN YEE RU' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Tick WONG JOEY' }))
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Approve the ticked' }))
+      })
+      expect(mocks.flash).toHaveBeenLastCalledWith('KTM Butterworth – KL Sentral (PRQ-2610-0003) was changed since you opened it. Please read it again.')
+      expect(mocks.refresh).toHaveBeenCalledTimes(1)
+      again({ requests: [EDITED, JOEY, SENT] })
+      expect(screen.getByRole('group', { name: 'Several at once' })).toHaveTextContent('1 selected · RM 24.40')
+      // Read, and ticked again: it goes on what stands there now.
+      mocks.approve.mockResolvedValue({ ok: true, data: { approved: 2 } })
+      fireEvent.click(screen.getByRole('button', { name: 'Tick CHIN YEE RU' }))
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Approve the ticked' }))
+      })
+      expect(mocks.approve).toHaveBeenLastCalledWith([CHIN.id, JOEY.id], { [CHIN.id]: EDITED.updatedAt, [JOEY.id]: READ })
+    })
+
+    it('sending it back: the sheet closes with the reason, and the page is read again', async () => {
+      mocks.sendBack.mockResolvedValue({ ok: false, reason: 'It was changed since you opened it. Please read it again.', stale: true })
+      await drawApprover()
+      fireEvent.click(screen.getByText('CHIN YEE RU'))
+      fireEvent.click(within(screen.getByRole('dialog', { name: /PRQ-2610-0003/ })).getByRole('button', { name: 'Reject…' }))
+      const sheet = screen.getByRole('dialog', { name: 'Send PRQ-2610-0003 back to CHIN YEE RU?' })
+      fireEvent.change(within(sheet).getByLabelText('What to fix'), { target: { value: 'The ticket is for September' } })
+      await act(async () => {
+        fireEvent.click(within(sheet).getByRole('button', { name: 'Send back to CHIN YEE RU' }))
+      })
+      expect(screen.queryByRole('dialog', { name: 'Send PRQ-2610-0003 back to CHIN YEE RU?' })).toBeNull()
+      expect(mocks.flash).toHaveBeenLastCalledWith('It was changed since you opened it. Please read it again.')
+      expect(mocks.refresh).toHaveBeenCalledTimes(1)
+    })
+
+    it('the list says so, and the drawer what it was and what it is: who, and when', async () => {
+      await drawApprover({ requests: [EDITED, JOEY] })
+      expect(listed()[0]).toContain('SIA JOSIAH approves it · edited')
+      expect(listed()[1]).not.toContain('edited')
+      fireEvent.click(screen.getByText('CHIN YEE RU'))
+      const drawer = screen.getByRole('dialog', { name: /PRQ-2610-0003/ })
+      expect(drawer).toHaveTextContent('Edited · 29 Oct 2026, 14:00 · CHIN YEE RU')
+      expect(drawer).toHaveTextContent('RM 100.00 → RM 127.80')
+    })
   })
 
   it('one who reads but may not approve: no boxes, no Approve', async () => {

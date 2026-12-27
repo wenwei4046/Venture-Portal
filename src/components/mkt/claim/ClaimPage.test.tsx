@@ -84,8 +84,8 @@ const line = (n: string) => document.querySelector<HTMLElement>(`[data-row="${cl
 const win = () => screen.queryByRole('dialog')
 const inWin = (name: string | RegExp) => button(name, win()!)
 const field = (name: string | RegExp) => within(win()!).getByLabelText(name) as HTMLInputElement
-/** At the foot of the page; a warning in the window is not it. */
-const said = () => [...document.querySelectorAll('[role="status"]')].find(x => !x.closest('[role="dialog"]'))?.querySelector('span')?.textContent ?? ''
+/** At the foot of the page; a warning in the window is not it, nor how many are ticked. */
+const said = () => [...document.querySelectorAll('[role="status"]')].find(x => !x.closest('[role="dialog"], [role="toolbar"]'))?.querySelector('span')?.textContent ?? ''
 const list = () => screen.getByRole('listbox')
 /** Into which account the money of the one that is open goes. */
 const into = () => win()!.querySelector('b[title] + small')?.textContent ?? ''
@@ -93,6 +93,11 @@ const listField = () => list().closest('[data-mv]')!.querySelector<HTMLInputElem
 const option = (name: string | RegExp) => within(list()).getByRole('option', { name })
 const menuItem = (name: string | RegExp) => screen.getByRole('menuitem', { name })
 const tile = (kind: 'claim' | 'direct_pay') => document.querySelector<HTMLElement>(`[data-kind="${kind}"]`)!
+/** The box before a line that waits for a yes, and the bar once some are ticked. */
+const box = (n: string) => within(line(n).parentElement!).queryByRole('checkbox')
+const tick = (n: string) => press(box(n)!)
+const bar = () => screen.queryByRole('toolbar', { name: 'Those that are ticked' })
+const inBar = (name: string | RegExp) => button(name, bar()!)
 const pdf = (name = 'Invoice.pdf') => new File(['x'], name, { type: 'application/pdf' })
 const attach = async (...files: File[]) => { await act(async () => { fireEvent.change(win()!.querySelector('input[type="file"]')!, { target: { files } }) }); await settle() }
 const asked = (i = 0) => actions.saveRequest.mock.calls[i] as [string | null, SavePayload, boolean]
@@ -117,12 +122,11 @@ describe('the month', () => {
     draw({}, { at: '?month=2031-01' })
     expect(cards()).toHaveLength(3)
   })
-  it('the team sees its own alone, and nobody’s account number whole but what they typed', () => {
+  it('the team sees its own alone; an account number stands in its window, not on the list', () => {
     draw({}, { me: 'Aina' })
     expect(cards()).toEqual(['To approve: 19 18'])
     cleanup()
     draw()
-    // Rachel typed the hall's; the printers' was typed by others.
     expect(document.body.innerHTML).not.toContain('8001')
   })
   it('a search looks in every month and says how each stands; Esc ends it; the chart’s line is a search, pressed again none', async () => {
@@ -163,8 +167,8 @@ describe('one of them, beside its invoice', () => {
     draw()
     await press(line('PRQ-2612-0018'))
     expect([win()?.getAttribute('aria-label'), window.location.search, stack.length]).toEqual(['Backdrop print, 50% deposit', `?open=${claimId('PRQ-2612-0018')}`, 2])
-    // Whose, how much, into which account: of somebody else's the last four alone.
-    expect(into()).toBe('CIMB Bank •••• 4567')
+    // Whose, how much, into which account: whole, for whoever says yes to it.
+    expect(into()).toBe('CIMB Bank 8001 2345 67')
     expect(within(win()!).getByText('1,425.00')).toBeInTheDocument()
     await press(inWin('Close'))
     expect([win(), on]).toEqual([null, 0])
@@ -209,7 +213,7 @@ describe('one of them, beside its invoice', () => {
     const other = { ...no('PRQ-2612-0019'), id: claimId('PRQ-2612-0098'), payToSalary: false, payeeBank: 'Public Bank', payeeAccount: '•••• 4567' }
     draw({ rows: [...all, other, { ...other, id: claimId('PRQ-2612-0097'), payeeBank: null, payeeAccount: null }] })
     const of = async (n: string) => { await press(line(n)); const words = into().trim(); await press(inWin('Close')); return words }
-    expect([await of('PRQ-2612-0019'), await of('PRQ-2612-0098'), await of('PRQ-2612-0097')]).toEqual(['Salary account · CIMB Bank •••• 2210', 'Public Bank •••• 4567', 'Another account'])
+    expect([await of('PRQ-2612-0019'), await of('PRQ-2612-0098'), await of('PRQ-2612-0097')]).toEqual(['Salary account · CIMB Bank 5140 1234 2210', 'Public Bank •••• 4567', 'Another account'])
     // A payment is somebody else's: of an account that is not known nothing is said.
     await press(line('PRQ-2612-0018'))
     expect(within(win()!).queryByText(/Salary account/)).toBeNull()
@@ -270,7 +274,7 @@ describe('a yes, and a no', () => {
     await press(inWin('Send back'))
     await type(field('What should Aina fix?'), '  The receipt is cut off  ')
     await key('Enter', field('What should Aina fix?'))
-    expect(actions.sendBackRequests.mock.calls).toEqual([[[claimId('PRQ-2612-0019')], 'The receipt is cut off']])
+    expect(actions.sendBackRequests.mock.calls).toEqual([[[claimId('PRQ-2612-0019')], 'The receipt is cut off', { [claimId('PRQ-2612-0019')]: no('PRQ-2612-0019').updatedAt }]])
     expect([win(), said(), cards()[1]]).toEqual([null, 'Sent back to Aina', 'Sent back: 19'])
     await press(line('PRQ-2612-0019'))
     expect(within(win()!).getByText('The receipt is cut off')).toBeInTheDocument()
@@ -303,6 +307,155 @@ describe('a yes, and a no', () => {
     await press(menuItem('Cancel it'))
     expect(actions.cancelRequest).toHaveBeenCalledWith(claimId('PRQ-2612-0019'))
     expect([win(), said(), cards()]).toEqual([null, 'Paint, tape and brushes cancelled', ['To approve: 18']])
+  })
+})
+
+// 2026-12-27, the user: "可以加回来" — several at once, as the old phone app could.
+describe('several at once', () => {
+  const versions = (...ns: string[]) => Object.fromEntries(ns.map(n => [claimId(n), no(n).updatedAt]))
+  const [PAINT, PRINT, PROPS] = ['PRQ-2612-0019', 'PRQ-2612-0018', 'PRQ-2612-0016']
+
+  it('ticked on the line, which says how much, to whom and what for; the bar how many and their sum; the line itself still opens', async () => {
+    draw()
+    expect(bar()).toBeNull()
+    expect(box(PRINT)!.getAttribute('aria-label')).toBe('RM 1,425.00 to Bright Print, Backdrop print, 50% deposit')
+    await tick(PRINT)
+    expect([win(), bar()!.textContent, box(PRINT)!.getAttribute('aria-checked')]).toEqual([null, '1 tickedRM 1,425.00Send backApprove', 'true'])
+    await tick(PAINT)
+    expect(bar()!.textContent).toMatch(/^2 tickedRM 1,611\.40/)
+    // Its window has a yes of its own: the bar waits behind it, and nothing of it is lost.
+    await press(line(PAINT))
+    expect([!!win(), bar()]).toEqual([true, null])
+    await press(inWin('Close'))
+    expect(bar()!.textContent).toMatch(/^2 ticked/)
+    await tick(PRINT)
+    await press(inBar('Clear'))
+    expect([bar(), box(PAINT)!.getAttribute('aria-checked')]).toEqual([null, 'false'])
+  })
+  it('Approve: all of them in one press, each on the version that was read; pressed twice they go once', async () => {
+    let answer: (v: unknown) => void = () => undefined
+    actions.approveRequests.mockReturnValueOnce(new Promise(r => { answer = r }))
+    const heard = vi.fn()
+    window.addEventListener('mkt:shell-reload', heard)
+    draw()
+    await tick(PRINT)
+    await tick(PAINT)
+    await press(inBar('Approve'))
+    expect([inBar('Approving'), inBar('Send back'), box(PAINT), box(PROPS)].map(x => x!.hasAttribute('disabled'))).toEqual([true, true, true, true])
+    await press(inBar('Approving'))
+    // Esc lets nothing go that is on its way.
+    await key('Escape')
+    expect(bar()).toBeTruthy()
+    await act(async () => { answer({ ok: true, data: { approved: 2 } }) })
+    expect(actions.approveRequests.mock.calls).toEqual([[[claimId(PAINT), claimId(PRINT)], versions(PAINT, PRINT)]])
+    expect([bar(), said(), cards().slice(0, 2), heard.mock.calls.length]).toEqual([null, '2 approved. With Finance now', ['To approve: 16', 'With Finance: 19 18 17 15 13'], 1])
+    window.removeEventListener('mkt:shell-reload', heard)
+  })
+  it('one of them was edited since: said by its name, none is approved, and only that one is ticked no more', async () => {
+    actions.approveRequests.mockResolvedValue({ ok: false, reason: 'Backdrop print, 50% deposit (PRQ-2612-0018) was changed since you opened it. Please read it again.', stale: true })
+    const { again } = draw()
+    await tick(PRINT)
+    await tick(PAINT)
+    await press(inBar('Approve'))
+    expect(said()).toBe('Backdrop print, 50% deposit (PRQ-2612-0018) was changed since you opened it. Please read it again. None was approved')
+    expect([cards()[0], nav.router.refresh.mock.calls.length, bar()!.textContent]).toEqual(['To approve: 19 18 16', 1, '2 tickedRM 1,611.40Send backApprove'])
+    again({ rows: all.map(r => (r.requestNo === PRINT ? { ...r, total: 1525, updatedAt: '2026-12-24T12:00:00+08:00' } : r)) })
+    expect([bar()!.textContent, box(PRINT)!.getAttribute('aria-checked'), box(PAINT)!.getAttribute('aria-checked')]).toEqual(['1 tickedRM 186.40Send backApprove', 'false', 'true'])
+    // Read, and ticked again: the yes is to what stands there now.
+    actions.approveRequests.mockResolvedValue({ ok: true, data: { approved: 2 } })
+    await tick(PRINT)
+    await press(inBar('Approve'))
+    expect(actions.approveRequests).toHaveBeenLastCalledWith([claimId(PAINT), claimId(PRINT)], { ...versions(PAINT), [claimId(PRINT)]: '2026-12-24T12:00:00+08:00' })
+    // No answer at all: nobody knows whether they are.
+    cleanup()
+    actions.approveRequests.mockRejectedValue(new Error('network'))
+    draw()
+    await tick(PRINT)
+    await press(inBar('Approve'))
+    expect(said()).toBe('No answer. Please try again.')
+  })
+  it('one that was approved by somebody else, or taken back, is ticked no more once the page is read again', async () => {
+    const { again } = draw()
+    await tick(PRINT)
+    await tick(PAINT)
+    again({ rows: all.map(r => (r.requestNo === PRINT ? { ...r, status: 'with_finance' as const, updatedAt: '2026-12-24T12:00:00+08:00' } : r)) })
+    expect(bar()!.textContent).toMatch(/^1 tickedRM 186\.40/)
+    again({ rows: all.filter(r => r.requestNo !== PAINT).map(r => (r.requestNo === PRINT ? { ...r, status: 'cancelled' as const } : r)) })
+    expect(bar()).toBeNull()
+  })
+  it('Send back: one reason for all of them; Esc leaves the reason, then the ticks', async () => {
+    draw()
+    await tick(PRINT)
+    await tick(PAINT)
+    await press(inBar('Send back'))
+    const why = () => within(bar()!).getByLabelText('What should they fix?') as HTMLInputElement
+    expect([document.activeElement === why(), inBar('Send 2 back').hasAttribute('disabled')]).toEqual([true, true])
+    await key('Escape', why())
+    expect(bar()!.textContent).toMatch(/^2 ticked/)
+    await press(inBar('Send back'))
+    await type(why(), '  The invoice is not for us  ')
+    await key('Enter', why())
+    expect(actions.sendBackRequests.mock.calls).toEqual([[[claimId(PAINT), claimId(PRINT)], 'The invoice is not for us', versions(PAINT, PRINT)]])
+    expect([bar(), said(), cards().slice(0, 3)]).toEqual([null, '2 sent back', ['To approve: 16', 'Sent back: 19 18', 'With Finance: 17 15 13']])
+    await tick(PROPS)
+    await key('Escape')
+    expect([bar(), box(PROPS)!.getAttribute('aria-checked')]).toEqual([null, 'false'])
+  })
+  it('one alone is sent back to its sender by name; refused, the reason typed is still there', async () => {
+    actions.sendBackRequests.mockResolvedValueOnce({ ok: false, reason: 'Someone was faster.' })
+    draw()
+    await tick(PRINT)
+    await press(inBar('Send back'))
+    await type(within(bar()!).getByLabelText('What should Aina fix?'), 'Whose deposit?')
+    await press(inBar('Send 1 back'))
+    expect([said(), (within(bar()!).getByLabelText('What should Aina fix?') as HTMLInputElement).value]).toEqual(['Someone was faster.', 'Whose deposit?'])
+    await press(inBar('Send 1 back'))
+    expect([said(), bar()]).toEqual(['Sent back to Aina', null])
+  })
+  it('all of them by the box on top: half ticked it says so, and ticks the rest', async () => {
+    draw()
+    const top = () => within(line(PRINT).closest('section')!.querySelector('header')!).getByRole('checkbox')
+    await tick(PRINT)
+    expect([top().getAttribute('aria-checked'), top().title]).toEqual(['mixed', 'Tick them all'])
+    await press(top())
+    expect([bar()!.textContent, top().getAttribute('aria-checked'), top().title]).toEqual(['3 tickedRM 1,880.30Send backApprove', 'true', 'Untick them all'])
+    await press(top())
+    expect(bar()).toBeNull()
+  })
+  it('only what waits for this one’s yes: not their own, nor what is with Finance; the team has none', async () => {
+    // A manager whose own one goes to the other manager first.
+    draw({ rows: all.map(r => (r.requestNo === 'PRQ-2612-0017' ? { ...r, status: 'pending_approval' as const, reviewers: ['MEI'] } : r)) })
+    expect(cards()[0]).toBe('To approve: 19 18 17 16')
+    expect([box('PRQ-2612-0017'), box('PRQ-2612-0015'), box('PRQ-2612-0009')]).toEqual([null, null, null])
+    await press(screen.getByRole('checkbox', { name: 'Tick them all' }))
+    expect(bar()!.textContent).toMatch(/^3 ticked/)
+    cleanup()
+    draw({}, { me: 'Aina' })
+    expect(screen.queryAllByRole('checkbox')).toEqual([])
+    cleanup()
+    // Reads their department's, and may say yes to none of it.
+    draw({ decides: false })
+    expect(screen.queryAllByRole('checkbox')).toEqual([])
+  })
+  it('looked for, they are the months’ again: nothing out of sight is approved with what is seen', async () => {
+    draw()
+    await tick(PRINT)
+    await type(find(), 'props')
+    expect([bar(), screen.queryAllByRole('checkbox')]).toEqual([null, []])
+    await type(find(), '')
+    expect(bar()!.textContent).toMatch(/^1 ticked/)
+  })
+  it('the page left before the answer came: said where one is now', async () => {
+    let answer: (v: unknown) => void = () => undefined
+    actions.approveRequests.mockReturnValueOnce(new Promise(r => { answer = r }))
+    const { leave } = draw()
+    await tick(PRINT)
+    await tick(PAINT)
+    await press(inBar('Approve'))
+    leave()
+    await act(async () => { answer({ ok: true, data: { approved: 2 } }) })
+    await settle()
+    expect([flash.mock.calls.map(c => c[0]), nav.router.refresh.mock.calls.length]).toEqual([['2 approved. With Finance now'], 0])
   })
 })
 
@@ -766,6 +919,228 @@ describe('the same draft on another computer, while it lies open here', () => {
     expect(tile('claim').querySelector('small')?.textContent).toMatch(/^Draft · RM/)
     await press(tile('claim'))
     expect(field('What for').value).toBe('Fuel alone')
+  })
+})
+
+// 2026-12-27, the user: "送出的 claim 可以按 edit，但是 of course 它会显示曾经被 edit 过了".
+describe('edited after it was sent', () => {
+  const [PRINT, TOLL] = ['PRQ-2612-0018', 'PRQ-2612-0017']
+  const mine = sampleClaimPage('Aina').rows
+  const with_ = (n: string, patch: Partial<PaymentRequest>, rows = mine) => rows.map(r => (r.requestNo === n ? { ...r, ...patch } : r))
+  const YES = { status: 'with_finance' as const, reviewers: null, approvedAt: '2026-12-24T10:00:00+08:00', approvedByName: 'RACHEL' }
+  const note = () => within(win()!).queryByText(/approved it. It needs a yes again$/)?.textContent ?? null
+  /** Aina's payment to the printers, in the window it is edited in. */
+  const edit = async (rows = mine, { me = 'Aina', n = PRINT } = {}) => {
+    const db = database(rows)
+    const page = draw({ rows }, { me })
+    await press(line(n))
+    await press(inWin('Edit'))
+    return { db, ...page }
+  }
+  const send = async () => { await press(inWin('Send again')); await settle() }
+
+  it('the same window, as it was sent; grey until something is changed; sent on what was read, once, and it says Edited', async () => {
+    const { db } = await edit()
+    const was = db.rows.get(claimId(PRINT))!
+    expect([win()?.getAttribute('aria-label'), field('Pay to').value, field('Account no.').value, field('Amount in RM').value, window.location.search, stack.length]).toEqual(['Edit', 'Bright Print', '8001 2345 67', '1,425.00', `?write=${was.id}`, 2])
+    expect(note()).toBeNull()
+    expect([inWin('Send again').title, within(win()!).queryByRole('button', { name: 'Discard the changes' })]).toEqual(['Nothing is changed yet', null])
+    await send()
+    expect([said(), actions.saveRequest.mock.calls.length]).toEqual(['Nothing is changed yet', 0])
+    await type(field('Amount in RM'), '1525')
+    expect(inWin('Send again').title).toBe('To Rachel, then Finance')
+    let go: () => void = () => undefined
+    actions.saveRequest.mockImplementationOnce((id, p, submit) => new Promise(r => { go = () => r(db.save(id, p, submit)) }))
+    await press(inWin('Send again'))
+    await press(inWin('Sending'))
+    await key('Escape')
+    await act(async () => { go() })
+    await settle()
+    expect(actions.saveRequest).toHaveBeenCalledTimes(1)
+    expect(asked()).toMatchObject([was.id, { id: was.id, seen: was.updatedAt, edit: expect.stringMatching(/^[0-9a-f-]{36}$/), items: [{ amount: '1525' }], filesAll: true }, true])
+    expect([win(), said(), cards(), on]).toEqual([null, 'Changes sent to Rachel', ['To approve: 19 18'], 0])
+    expect([line(PRINT).textContent, line('PRQ-2612-0019').textContent].map(x => x!.includes('Edited'))).toEqual([true, false])
+    expect(line(PRINT).title).toMatch(/Edited$/)
+  })
+  it('whoever says yes to it sees who, when, and what it was → what it is; the invoice it had still opens', async () => {
+    const { db, leave } = await edit()
+    await type(field('Amount in RM'), '1525')
+    await type(field('Account no.'), '8001 2345 99')
+    await press(inWin('Remove this one'))
+    await attach(pdf('Right.pdf'))
+    await send()
+    leave()
+    draw({ rows: with_(PRINT, { ...db.rows.get(claimId(PRINT))!, mine: false }, [...all]) })
+    await press(line(PRINT))
+    expect(within(win()!).queryByText('RM 1,425.00')).toBeNull()
+    await press(inWin(/^Edited /))
+    const what = Object.fromEntries([...win()!.querySelectorAll('dl > div')].map(x => [x.querySelector('dt')!.textContent, [x.querySelector('del')!.textContent, x.querySelector('ins')!.textContent]]))
+    expect(what).toEqual({ Amount: ['RM 1,425.00', 'RM 1,525.00'], Account: ['CIMB Bank 8001 2345 67', 'CIMB Bank 8001 2345 99'], Invoice: ['Invoice BP-1182.pdf', 'Right.pdf'] })
+    const old = within(win()!).getByRole('link', { name: 'Invoice BP-1182.pdf' })
+    expect([old.getAttribute('href'), old.getAttribute('target')]).toEqual([expect.stringContaining('Invoice%20BP-1182.pdf'), '_blank'])
+    // It waits for a yes on what it is now.
+    await press(inWin('Approve'))
+    expect(actions.approveRequests).toHaveBeenCalledWith([claimId(PRINT)], { [claimId(PRINT)]: db.rows.get(claimId(PRINT))!.updatedAt })
+  })
+  it('approved already: before it is sent it says that it needs a yes again, and then it waits for one', async () => {
+    const { db } = await edit(with_(PRINT, YES))
+    expect(note()).toBe('Rachel approved it. It needs a yes again')
+    await type(field('Amount in RM'), '1525')
+    await send()
+    expect([said(), cards()]).toEqual(['Changes sent to Rachel', ['To approve: 19 18']])
+    expect(db.rows.get(claimId(PRINT))).toMatchObject({ status: 'pending_approval', approvedByName: null, requestNo: PRINT, submittedAt: '2026-12-24T09:40:00+08:00' })
+    await press(line(PRINT))
+    await press(inWin(/^Edited /))
+    expect(within(win()!).getByText('Rachel had approved it')).toBeInTheDocument()
+  })
+  it('a manager’s own goes to Finance as before: nobody is asked for a yes, and nothing says so', async () => {
+    await edit([...all], { me: 'Rachel', n: TOLL })
+    expect(note()).toBeNull()
+    await type(field('Amount in RM'), '120')
+    expect(inWin('Send again').title).toBe('To Finance')
+    await send()
+    expect([said(), cards()[1]]).toEqual(['Changes sent to Finance', 'With Finance: 17 15 13'])
+  })
+  it('closed before it is sent: not sent, never a draft; it goes on where it was left, and Discard leaves the request as it was', async () => {
+    await edit()
+    await type(field('Amount in RM'), '1525')
+    await press(inWin('Close'))
+    await settle()
+    expect([win(), said(), actions.saveRequest.mock.calls.length, tile('direct_pay').querySelector('small')?.textContent]).toEqual([null, 'Not sent yet', 0, 'Paid to others'])
+    await press(line(PRINT))
+    expect(within(win()!).getByText('1,425.00')).toBeInTheDocument()
+    await press(inWin('Go on editing'))
+    expect(field('Amount in RM').value).toBe('1525')
+    await press(inWin('Discard the changes'))
+    await press(menuItem('Keep them'))
+    expect(field('Amount in RM').value).toBe('1525')
+    await press(inWin('Discard the changes'))
+    await press(menuItem('Discard them'))
+    await settle()
+    expect([win(), said(), actions.saveRequest.mock.calls.length, actions.discardDraft.mock.calls.length, actions.cancelRequest.mock.calls.length]).toEqual([null, 'Not sent yet', 0, 0, 0])
+    await press(line(PRINT))
+    await press(inWin('Edit'))
+    expect(field('Amount in RM').value).toBe('1,425.00')
+    // Looked at and closed: nothing to say.
+    await press(inWin('Close'))
+    await settle()
+    await press(line(PRINT))
+    expect(inWin('Edit')).toBeInTheDocument()
+  })
+  it('Discard where it was closed takes back what was typed, and nothing else', async () => {
+    const { db } = await edit()
+    await type(field('Amount in RM'), '1525')
+    await key('Escape')
+    await settle()
+    await press(button('Discard'))
+    await settle()
+    await press(line(PRINT))
+    expect([!!inWin('Edit'), db.rows.get(claimId(PRINT))!.status, actions.discardDraft.mock.calls.length]).toEqual([true, 'pending_approval', 0])
+  })
+  it('a yes was faster: said, everything typed stays, and nothing goes in unless it is pressed again', async () => {
+    const { db } = await edit()
+    await type(field('Amount in RM'), '1525')
+    db.approve(claimId(PRINT), 'RACHEL')
+    await send()
+    expect([said(), field('Amount in RM').value, note(), db.rows.get(claimId(PRINT))!.total]).toEqual(['RACHEL approved it meanwhile. Press again to send yours', '1525', 'Rachel approved it. It needs a yes again', 1425])
+    await send()
+    expect([win(), said(), cards(), db.rows.get(claimId(PRINT))!.edits!.length]).toEqual([null, 'Changes sent to Rachel', ['To approve: 19 18'], 1])
+  })
+  it('a voucher was faster: said, and there is nothing left to edit', async () => {
+    const { db } = await edit(with_(PRINT, YES))
+    await type(field('Amount in RM'), '1525')
+    db.become(claimId(PRINT), { status: 'in_pv', pvId: 'pv-1', pvNo: 'PV-2612-0099' })
+    await send()
+    expect([said(), win()?.getAttribute('aria-label'), window.location.search]).toEqual(['Finance has made its payment voucher — it can no longer be changed.', 'Backdrop print, 50% deposit', `?open=${claimId(PRINT)}`])
+    expect([within(win()!).queryByRole('button', { name: /edit/i }), db.rows.get(claimId(PRINT))!.total]).toEqual([null, 1425])
+  })
+  it('a no was faster: it is what is fixed now, with the reason on top and all that was typed', async () => {
+    const { db } = await edit()
+    await type(field('Amount in RM'), '1525')
+    db.become(claimId(PRINT), { status: 'rejected', rejectedStage: 'approval', rejectedByName: 'RACHEL', rejectReason: 'Whose deposit?', rejectedAt: '2026-12-24T12:00:00+08:00' })
+    await send()
+    expect([said(), win()?.getAttribute('aria-label'), field('Amount in RM').value]).toEqual(['RACHEL sent it back meanwhile.', 'Submit payment', '1525'])
+    expect(within(win()!).getByText('Whose deposit?')).toBeInTheDocument()
+    await press(inWin('Submit payment'))
+    await settle()
+    expect([win(), said(), db.rows.get(claimId(PRINT))!.total]).toEqual([null, 'Payment sent to Finance', 1525])
+  })
+  it('refused for itself, and by nobody faster: only that is said', async () => {
+    const { db } = await edit()
+    await type(field('Amount in RM'), '1525')
+    actions.saveRequest.mockResolvedValueOnce({ ok: false, reason: 'That is 50 edits in a day — send the rest tomorrow.', now: db.rows.get(claimId(PRINT)) })
+    await send()
+    expect([said(), field('Amount in RM').value]).toEqual(['That is 50 edits in a day — send the rest tomorrow.', '1525'])
+  })
+  it('its answer was lost: pressed again it is found, and it went in once', async () => {
+    const { db } = await edit()
+    await type(field('Amount in RM'), '1525')
+    db.lose()
+    await send()
+    expect([said(), !!win()]).toEqual(['No answer. Please try again.', true])
+    await send()
+    expect([win(), said(), db.rows.get(claimId(PRINT))!.edits!.length]).toEqual([null, 'Changes sent to Rachel', 1])
+  })
+  it('only one’s own, and only until there is a voucher: not a paid one, a colleague’s, nor one with a share that is billed back', async () => {
+    const billed = { ...no(TOLL), id: claimId('PRQ-2612-0098'), requestNo: 'PRQ-2612-0098', shares: [{ ...({} as PaymentRequest['shares'][number]), id: 's1', party: 'company' as const, companyId: 'c', companyName: 'Carres', amount: 20, invoiceId: 'i1', invoiceNo: 'HV-INV-1', invoiceStatus: 'draft' }] }
+    draw({ rows: [...all, billed, { ...billed, id: claimId('PRQ-2612-0097'), requestNo: 'PRQ-2612-0097', shares: [{ ...billed.shares[0], invoiceStatus: 'voided' }] }, { ...no(TOLL), id: claimId('PRQ-2612-0096'), requestNo: 'PRQ-2612-0096', status: 'in_pv', pvId: 'pv-1' }] })
+    const may = async (n: string) => { await press(line(n)); const it = !!within(win()!).queryByRole('button', { name: 'Edit' }); await press(inWin('Close')); return it }
+    expect([await may(TOLL), await may('PRQ-2612-0097')]).toEqual([true, true])
+    for (const n of [PRINT, 'PRQ-2612-0015', 'PRQ-2612-0013', 'PRQ-2612-0011', 'PRQ-2612-0098', 'PRQ-2612-0096']) expect([n, await may(n)]).toEqual([n, false])
+    cleanup()
+    // Reads it, and writes nothing here.
+    draw({ write: null })
+    expect(await may(TOLL)).toBe(false)
+  })
+  it('cancelled while an edit of it lies here: that goes too, and the browser asks about nothing', async () => {
+    const asks = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented }
+    await edit()
+    await type(field('Amount in RM'), '1525')
+    await press(inWin('Close'))
+    await settle()
+    expect(asks()).toBe(true)
+    await press(line(PRINT))
+    await press(inWin('Cancel it'))
+    await press(menuItem('Cancel it'))
+    await settle()
+    expect([said(), cards(), asks()]).toEqual(['Backdrop print, 50% deposit cancelled', ['To approve: 19'], false])
+  })
+  it('the page read again, and a voucher has it: what was typed here can go nowhere any more, and that is said', async () => {
+    const { again } = await edit()
+    await type(field('Amount in RM'), '1525')
+    // While its window is open, nothing is taken from under it.
+    again({ rows: with_(PRINT, { ...YES, status: 'in_pv', pvId: 'pv-1', updatedAt: '2026-12-24T12:00:00+08:00' }) })
+    expect(field('Amount in RM').value).toBe('1525')
+    await press(inWin('Close'))
+    await settle()
+    again({ rows: with_(PRINT, { ...YES, status: 'in_pv', pvId: 'pv-1', updatedAt: '2026-12-24T12:00:01+08:00' }) })
+    expect(said()).toBe('Backdrop print, 50% deposit can no longer be edited. What you changed was not sent')
+    await press(line(PRINT))
+    expect(within(win()!).queryByRole('button', { name: /edit/i })).toBeNull()
+  })
+  it('left by the menu: said that it was not sent; back on Claim it goes on where it was', async () => {
+    const { leave } = await edit()
+    await type(field('Amount in RM'), '1525')
+    leave()
+    await settle()
+    expect([flash.mock.calls.map(c => c[0]), actions.saveRequest.mock.calls.length]).toEqual([['Not sent yet. It waits on Claim'], 0])
+    draw({ rows: mine }, { me: 'Aina' })
+    await press(line(PRINT))
+    await press(inWin('Go on editing'))
+    expect(field('Amount in RM').value).toBe('1525')
+  })
+  it('a link to one that is edited opens it so; a claim turned into a payment is said on the version it was read', async () => {
+    const db = database(mine)
+    draw({ rows: mine }, { me: 'Aina', at: `?write=${claimId('PRQ-2612-0019')}` })
+    expect([win()?.getAttribute('aria-label'), field('What for').value]).toEqual(['Edit', 'Paint, tape and brushes'])
+    await press(inWin('Payment'))
+    expect(window.location.search).toBe(`?write=${claimId('PRQ-2612-0019')}`)
+    await type(field('Pay to'), 'Kapas Props')
+    await press(inWin('Choose'))
+    await press(option('Maybank'))
+    await type(field('Account no.'), '5566 7788 9900')
+    await send()
+    expect(db.rows.get(claimId('PRQ-2612-0019'))!.edits![0]).toMatchObject({ was: { kind: 'claim', payeeName: 'AINA' }, now: { kind: 'direct_pay', payeeName: 'Kapas Props', payeeAccount: '556677889900' } })
   })
 })
 

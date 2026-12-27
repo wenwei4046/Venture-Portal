@@ -62,7 +62,11 @@ export function paperOf(r: PaymentRequest, src: (path: string) => string, edit?:
   const a = r.attached
   return {
     id: r.id, no: r.requestNo, seen: r.updatedAt,
-    draft: { ...d, bears: d.bears ?? 'own', accountNo: r.kind === 'direct_pay' ? spacedNo(d.accountNo) : d.accountNo },
+    // Each figure as it stands once its field is left: "1,425.00".
+    draft: {
+      ...d, bears: d.bears ?? 'own', accountNo: r.kind === 'direct_pay' ? spacedNo(d.accountNo) : d.accountNo,
+      items: d.items.map(i => ({ ...i, amount: leftRm(i.amount) })), shares: d.by === 'percent' ? d.shares : d.shares.map(x => ({ ...x, amount: leftRm(x.amount) })),
+    },
     attach: a ? { kind: a.kind, id: a.id, name: a.name, co: a.co, sub: attachedWords(a) } : r.unattached ? { kind: 'none' } : null,
     files: filesOf(r, src),
     back: r.status === 'rejected' ? { by: backBy(r), why: r.rejectReason ?? '' } : null,

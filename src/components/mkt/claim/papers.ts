@@ -123,12 +123,20 @@ function goOnFrom(id: string, now: PaymentRequest) {
 export const onDesk = (id: string): Paper | undefined => desk.papers.get(id)
 /** Something is typed on it that its request has not got. */
 export const isChanged = (id: string): boolean => { const p = desk.papers.get(id); return !!p && paperWords(p) !== under.get(id)?.kept }
-/** Edits whose answers were lost, and the page read since shows that they went in: nothing of them waits here any more. */
-export function settle(rows: readonly PaymentRequest[]) {
+/** The page was read again, and edits lie here that were not sent. One whose answer was lost, and which went in: nothing of it
+ * waits any more. Those whose request takes no edit by now go too, for they are reached from nowhere: answered, to be said. */
+export function settle(rows: readonly PaymentRequest[]): PaymentRequest[] {
+  const past: PaymentRequest[] = []
   for (const p of [...desk.papers.values()]) {
-    const r = p.edit && !under.get(p.id)?.open ? rows.find(x => x.id === p.id && x.edits?.some(e => e.id === p.edit)) : undefined
-    if (r && !standsOtherwise(p, r).length) forget(p.id)
+    const r = p.edit && !under.get(p.id)?.open ? rows.find(x => x.id === p.id) : undefined
+    if (!r) continue
+    if (r.edits?.some(e => e.id === p.edit) && !standsOtherwise(p, r).length) forget(p.id)
+    else if (!mayEdit(r) && r.status !== 'rejected' && r.updatedAt >= p.seen!) {
+      past.push(r)
+      void dropPaper(p.id)
+    }
   }
+  return past
 }
 /** The new claim, or the new payment: its address need not say which. */
 export const isFresh = (id: string): boolean => Object.values(desk.fresh).includes(id)
@@ -246,8 +254,9 @@ export function cutFile(id: string, key: string) {
 export interface Moved { row: PaymentRequest; id: string; reason: string }
 export type Saved = { ok: true; row: PaymentRequest | null; /** It had gone before, as it stands here: that answer was lost. */ sent?: true } | {
   ok: false; reason: string; moved?: Moved
-  /** An edit: the request as it stands, which it goes on from — or, `over`, it is past editing. */
-  now?: PaymentRequest; over?: true
+  /** An edit: the request as it stands. `again`: something came first, and what is typed goes on from there once it is pressed
+   * again; `over`: it is past editing. */
+  now?: PaymentRequest; again?: true; over?: true
 }
 export const LOST = 'No answer. Please try again.'
 
@@ -291,8 +300,9 @@ async function save(id: string, submit: boolean): Promise<Saved> {
       const { reason, now } = r
       if (!now) return { ok: false, reason }
       if (!mayEdit(now) && now.status !== 'rejected') return { ok: false, reason, now, over: true }
-      if (now.updatedAt !== p.seen) goOnFrom(id, now)
-      return { ok: false, reason, now }
+      if (now.updatedAt === p.seen) return { ok: false, reason, now }
+      goOnFrom(id, now)
+      return { ok: false, reason, now, again: true }
     }
     // Changed somewhere else since it was read: pressed again, what stands here goes over it.
     if (r.stale) {
@@ -310,7 +320,7 @@ async function save(id: string, submit: boolean): Promise<Saved> {
     // An edit that went in before, and what is typed since: an edit of its own.
     if (!off && p.edit) {
       goOnFrom(id, row)
-      return { ok: false, reason: `Sent already, with ${someOf(other)}`, now: row }
+      return { ok: false, reason: `Sent already, with ${someOf(other)}`, now: row, again: true }
     }
     const reason = off ? 'It was cancelled somewhere else' : `Sent already, with ${someOf(other)}`
     return { ok: false, reason, moved: { row, id: afresh(id), reason } }
