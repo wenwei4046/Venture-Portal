@@ -202,7 +202,7 @@ function Row({ line, co, when, amount, href, on, unsaved, stand, tip, children }
     <li className={s.row} data-row={line.id} data-on={on || undefined}>
       <Sign items={line.items} />
       <div className={s.what}>
-        <Link href={href} prefetch={false} title={[`${line.name}, ${co.name}`, [line.note, when].filter(Boolean).join(' · '), [much, tip].filter(Boolean).join(' · ')].filter(Boolean).join('\n')}>{line.name}</Link>
+        <Link href={href} prefetch={false} draggable={false} title={[`${line.name}, ${co.name}`, [line.note, when].filter(Boolean).join(' · '), [much, tip].filter(Boolean).join(' · ')].filter(Boolean).join('\n')}>{line.name}</Link>
         {line.note || when ? <small>{line.note ? <span>{line.note}</span> : null}{when ? <time>{line.note ? ' · ' : ''}{when}</time> : null}</small> : null}
         {unsaved ? <small className={s.unsaved}>Not saved</small> : null}
       </div>

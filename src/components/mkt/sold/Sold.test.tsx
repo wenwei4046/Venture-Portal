@@ -152,8 +152,9 @@ describe('what was sold', () => {
     expect(group('One-time')).toEqual(['RM 15,600', ['2 postsBefore / after renoRM 2,400To submit', 'Fair packageMid Valley fairRM 2,600To submit', 'Outlet openingPuchong · 2 of 3RM 1,600Billed',
       'Product launchCNY sofa subscriptionRM 4,500To submit', 'Product launchBed framesHOOKKARM 4,500Billed']])
     expect(group('Stopped')).toEqual(['', ['Social media packageKitchens · Aug – Nov 2026RM 3,600a monthSell again']])
-    // Whose, the days and the invoice: in its tooltip; the whole line leads to its bill.
+    // Whose, the days and the invoice: in its tooltip; the whole line leads to its bill, under a hand that moves a little too.
     const link = within(row(PAID)!).getByRole('link', { name: 'Monthly ads' })
+    expect(link.getAttribute('draggable')).toBe('false')
     expect([link.title, link.getAttribute('href')]).toEqual(['Monthly ads, Carres\nDealers · since Oct 2026\nRM 2,400 · Paid 10 Dec · HV-INV-202612-0102', '/marketing/billing?co=CAR'])
     // The month in figures, as Billing has it.
     expect(card('Dec 2026')?.textContent).toMatch(/^DecemberRM33,000/)
