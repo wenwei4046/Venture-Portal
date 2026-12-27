@@ -8,7 +8,7 @@ import { periodWords, shortDay } from '@/lib/marketing/board'
 import { campLine, type CampLine, type TaskPick } from '@/lib/marketing/campaigns'
 import { leftBehind, type LibFile, type LibKind } from '@/lib/marketing/library'
 import { linkMktMinutes, removeMktMinutes, stopMktMinutesLink, taskFromMinutes } from '@/lib/marketing/minutes-actions'
-import { calledMinutes, files, isFiles, lines, MAX_FILES, missing, partForFile, picWords, written, type Line, type MinDoc, type MinFile, type MinLink, type MinPart, type MinPic } from '@/lib/marketing/minutes-doc'
+import { calledMinutes, files, isFiles, lines, MAX_FILES, missing, partForFile, picWords, signedAs, written, type Line, type MinDoc, type MinFile, type MinLink, type MinPart, type MinPic } from '@/lib/marketing/minutes-doc'
 import { setCell } from '@/lib/marketing/minutes-form'
 import { linkUrl, whatsappOk, whatsappUrl } from '@/lib/marketing/project'
 import { calledName, personHue } from '@/lib/marketing/shell'
@@ -53,6 +53,8 @@ const KINDS: Record<'photo' | 'file', readonly LibKind[]> = { photo: ['photo', '
 const fromLibrary = (x: LibFile): MinFile[] => (x.path ? [{ path: x.path, name: x.name, size: x.size, mime: x.mime, ...(x.preview ? { look: x.preview } : {}) }] : [])
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
+/** Why they take no word any more: by whoever was last. */
+const closedWords = ({ signed: { by, pic } }: MinDoc) => (pic ? `${calledName(pic.name) || 'The PIC'} approved these minutes` : `${calledName(by?.name ?? '') || 'Somebody'} finished these minutes`)
 /** A product project has a page of its own kind: it is never opened beside. */
 const isProduct = (track: string) => track.startsWith('MKT-') && !/-D\d+$/.test(track)
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -104,15 +106,17 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, at, 
   const article = useRef<HTMLElement>(null)
   const [writes, setWrites] = useState(mayWrite && (write || doc.status === 'draft'))
   const writing = (writes || edit.held) && !edit.gone
-  const stood = useRef(doc.status)
+  const under = signedAs(doc)
+  const closed = closedWords(doc)
+  const stood = useRef(under)
   useEffect(() => {
-    if (stood.current === doc.status) return
-    stood.current = doc.status
-    // Opened again by somebody else: they are written here too. Finished by somebody else: read — unless a word is being written here.
-    if (doc.status === 'draft') setWrites(mayWrite)
+    if (stood.current === under) return
+    stood.current = under
+    // Opened again by somebody else: they are written here too. Signed by somebody else: read — unless a word is being written here.
+    if (!under) setWrites(mayWrite)
     else if (!article.current?.contains(document.activeElement)) setWrites(false)
-    else say(`${calledName(doc.signed.by?.name ?? '') || 'Somebody'} finished these minutes`)
-  }, [doc.status, doc.signed.by, mayWrite, say])
+    else say(closed)
+  }, [under, closed, mayWrite, say])
 
   // ── Whom they name ──
   const people = useMemo(() => new Map(mates.map(m => [m.id, m])), [mates])
@@ -438,7 +442,7 @@ function Page({ initial, write = false, picks, mates, me = null, subs, can, at, 
             {edit.gone ? <p className={s.asked}><Icon name="trash" /><q>These minutes were deleted.</q></p> : null}
             {writing && edit.held ? (
               <div className={`${s.asked} ${s.held}`} role="group" aria-label="Not in them yet">
-                <Icon name="sign" /><q>{(by ? signs[0].name : '') || 'Somebody'} finished these minutes. What was added since is not in them.</q>
+                <Icon name="sign" /><q>{closed}. What was added since is not in them.</q>
                 <span><button type="button" className={f.btn} onClick={leaveOut}>Leave it out</button><button type="button" className={`${f.btn} ${f.dark}`} onClick={change}>Add it</button></span>
               </div>
             ) : null}

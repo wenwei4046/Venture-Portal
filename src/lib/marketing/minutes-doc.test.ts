@@ -123,21 +123,27 @@ describe('two people in the same minutes', () => {
     expect(mergeText('在展厅门口拍两张合照', '在展厅门口拍一张合照', '先在展厅门口拍一张合照再发')).toBe('先在展厅门口拍两张合照再发')
     // Both at both ends.
     expect(mergeText('mine one two three four ours', 'one two three four', 'theirs one two three four end')).toBe('theirs mine one two three four end ours')
+    // Only put in, or only taken out: one word that stands between is enough.
+    expect(mergeText('mine three four ours', 'three four', 'theirs three hers four')).toBe('theirs mine three hers four ours')
+    expect(mergeText('two three', 'one two three four', 'one two and three four')).toBe('two and three')
+    // What was sent, and kept all the same, comes back with somebody's word in front of it: once.
+    expect(mergeText('one two mine Sell sofas', 'one two Sell sofas', 'hers one two mine Sell sofas')).toBe('hers one two mine Sell sofas')
     // Two words the same are no place of their own: the figure and its day are one thing.
     expect(mergeText('RM 3,500 for ads by Friday', 'RM 3,000 for ads by Monday', 'RM 4,000 for ads by Tuesday')).toBe('RM 4,000 3,500 for ads by Tuesday Friday')
     expect(mergeText('RM 3,500 on Friday', 'RM 3,000 on Monday', 'RM 3,000 on Tuesday')).toBe('RM 3,000 on Tuesday 3,500 on Friday')
   })
-  it('of three places changed by one and two by the other, no word is lost and none stands there twice', () => {
-    const was = Array.from({ length: 40 }, (_, i) => `w${i}`)
+  it('whatever both put in, wherever: every word stands there once, and each one’s in their own order', () => {
     let seed = 7
-    const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n }
-    for (let round = 0; round < 300; round++) {
-      // Each puts words in at places of their own, four words apart at least: no two of them touch.
-      const places = Array.from({ length: 9 }, (_, i) => 4 * i + 2).sort(() => rnd(3) - 1)
-      const write = (who: string, at: readonly number[]) => was.flatMap((w, i) => (at.includes(i) ? [`${who}${i}`, w] : [w])).join(' ')
-      const [a, b] = [places.slice(0, 3), places.slice(3, 5)]
-      const want = was.flatMap((w, i) => [...(a.includes(i) ? [`a${i}`] : []), ...(b.includes(i) ? [`b${i}`] : []), w]).join(' ')
-      expect(mergeText(write('a', a), was.join(' '), write('b', b))).toBe(want)
+    const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return Math.floor((seed / 0x7fffffff) * n) }
+    for (let round = 0; round < 600; round++) {
+      const zh = round % 3 === 0
+      const word = (from: number, name: string, i: number) => (zh ? String.fromCharCode(from + i) : `${name}${i}`)
+      const was = Array.from({ length: rnd(12) }, (_, i) => word(0x4e00, 'w', i))
+      const write = (from: number, name: string) => { const out = [...was]; for (let i = 0; i <= rnd(5); i++) out.splice(rnd(out.length + 1), 0, word(from, name, i)); return out }
+      const [a, b] = [write(0x5e00, 'a'), write(0x6e00, 'b')]
+      const [mine, old, theirs] = [a, was, b].map(l => l.join(zh ? '' : ' '))
+      const got: string[] = mergeText(mine, old, theirs).match(zh ? /\S/g : /\S+/g) ?? []
+      expect([got.filter(x => a.includes(x)), got.filter(x => b.includes(x)), got.length], `${mine} | ${old} | ${theirs}`).toEqual([a, b, a.length + b.length - was.length])
     }
   })
   it('puts lines together: both new ones, one written on by each, one taken off by one', () => {
@@ -215,6 +221,22 @@ describe('a save nobody answered', () => {
     const next = rebase(d.parts, now, base, there)
     expect([next.vals[aim], next.vals[act]]).toEqual(['Sell 150 sofas', [L('a', 'Script', 'mei', '')]])
     expect(patchOf(d.parts, there, next)).toEqual({ on: '2026-12-15', vals: { Objective: 'Sell 150 sofas', 'Action items': { rows: [['Script', 'mei', '']], ids: ['a'] } } })
+  })
+  // Looked for word for word, a save with somebody's words on top of it had never arrived: it went once more, and stood there twice.
+  it('had arrived too where somebody has written on since: nothing of it stands there twice', () => {
+    const d = doc()
+    const [aim, act] = [part(d, 'Objective').k, part(d, 'Action items').k]
+    const was = on(d, { [aim]: 'Sell 120 sofas.', [act]: [L('a', 'Script', '', '')] })
+    const sent = on(d, { [aim]: 'Sell 120 sofas. By Sunday.', [act]: [L('a', 'Script', '', ''), L('b', 'Cast', '', '')] }, { people: ['mei', 'ali'] })
+    const there = on(d, { [aim]: 'Sell 120 sofas. By Sunday. In Penang.', [act]: [L('a', 'Script', 'siti', ''), L('b', 'Cast', '', ''), L('c', 'Van', '', '')] }, { people: ['mei', 'ali', 'siti'] })
+    const base = arrived(d.parts, was, sent, there)
+    expect([base.vals[aim], base.vals[act], base.people]).toEqual([sent.vals[aim], sent.vals[act], sent.people])
+    const now = on(d, { [aim]: 'Sell 120 sofas. By Sunday. Or Monday.', [act]: [L('a', 'Script', '', ''), L('b', 'Cast two', '', '')] }, { people: ['mei', 'ali'] })
+    const next = rebase(d.parts, now, base, there)
+    expect([next.vals[aim], next.vals[act], next.people]).toEqual(['Sell 120 sofas. By Sunday. In Penang. Or Monday.', [L('a', 'Script', 'siti', ''), L('b', 'Cast two', '', ''), L('c', 'Van', '', '')], ['mei', 'ali', 'siti']])
+    // It never came, and somebody else wrote there: it goes again.
+    const theirs = on(d, { [aim]: 'Sell 120 sofas. In Penang.', [act]: [L('a', 'Script', '', '')] })
+    expect([arrived(d.parts, was, sent, theirs).vals[aim], rebase(d.parts, sent, arrived(d.parts, was, sent, theirs), theirs).vals[aim]]).toEqual(['Sell 120 sofas.', 'Sell 120 sofas. In Penang. By Sunday.'])
   })
 })
 
