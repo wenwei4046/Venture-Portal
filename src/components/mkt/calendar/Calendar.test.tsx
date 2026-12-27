@@ -7,6 +7,7 @@ import { campaignsFromRow } from '@/lib/marketing/campaigns'
 import { minutesListFromRow } from '@/lib/marketing/minutes-list'
 import { talkFromRow } from '@/lib/marketing/talk'
 import { mktMates } from '@/lib/marketing/work-list'
+import { back } from '@/test/mkt-pulse'
 import { SAMPLE_NOW, sampleMinutes, sampleStaff } from '@/test/mkt-sample'
 import { sampleCalBoard, sampleCalendar } from '@/test/mkt-sample-calendar'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
@@ -613,7 +614,7 @@ describe('a piece of work', () => {
     moves.moveMktStage.mockReturnValue(new Promise(r => { answer = r }))
     draw()
     await carry(row(BACKDROP), small('2026-12-29'))
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await back()
     await letGo()
     expect([moves.moveMktStage.mock.calls.length, nav.router.refresh.mock.calls.length]).toEqual([1, 0])
     await act(async () => answer({ ok: true, event: 7, later: 0 }))
@@ -758,10 +759,8 @@ describe('comments', () => {
     // Nothing comes up beside it, nor is the page read again under what is being written.
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1200)
     fireEvent.pointerOver(row(BACKDROP), { pointerType: 'mouse' })
-    await act(async () => {
-      document.dispatchEvent(new Event('visibilitychange'))
-      await new Promise(r => setTimeout(r, 260))
-    })
+    await back()
+    await act(async () => { await new Promise(r => setTimeout(r, 260)) })
     expect([row(BACKDROP).dataset.on, nav.router.refresh.mock.calls.length]).toEqual([undefined, 0])
     talk.writeMktTalk.mockImplementation(async (w: { thread: string; say: string; body: string }) => {
       const was = sampleTalk(code)

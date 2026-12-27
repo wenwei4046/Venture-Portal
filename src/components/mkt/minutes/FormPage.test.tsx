@@ -69,7 +69,7 @@ describe('the cards', () => {
   it('one a template, by name; a search looks through its sections too', async () => {
     draw()
     expect(cards()).toEqual(['Fair briefing', 'Kickoff', 'Monthly review', 'Photo shoot', 'Weekly meeting'])
-    expect(screen.getByRole('article', { name: 'Kickoff' })).toHaveTextContent('Kickoff8 sections')
+    expect(screen.getByRole('article', { name: 'Kickoff' })).toHaveTextContent('Kickoff7 sections')
     const find = screen.getAllByRole('searchbox')[0]
     await write(find, 'floor plan')
     expect(cards()).toEqual(['Fair briefing'])
@@ -81,7 +81,7 @@ describe('the cards', () => {
     draw()
     button('Kickoff').focus()
     await open('Kickoff')
-    expect([url.q, names()]).toEqual(['t=form-kickoff', ['Objective', 'Deliverables', 'Discussion', 'Decisions', 'Budget', 'Action items', 'Next meeting', 'Signatures']])
+    expect([url.q, names()]).toEqual(['t=form-kickoff', ['Objective', 'Deliverables', 'Discussion', 'Decisions', 'Budget', 'Action items', 'Next meeting']])
     await press(back())
     expect([url.q, cards().length]).toEqual(['', 5])
     expect(document.activeElement).toBe(button('Kickoff'))
@@ -147,7 +147,7 @@ describe('a new one', () => {
     await wait()
     expect(actions.copyMktForm).toHaveBeenCalledExactlyOnceWith('form-kickoff', url.q.replace('t=', ''))
     expect((screen.getByRole('textbox', { name: 'Template name' }) as HTMLInputElement).value).toBe('Kickoff copy')
-    expect(names()).toHaveLength(8)
+    expect(names()).toHaveLength(7)
     // It is what stands here already: nothing is sent for it.
     await key(document.activeElement as Element, 'Enter')
     await wait(3000)
@@ -248,32 +248,27 @@ describe('kept as it is changed, saved when it is pressed', () => {
 })
 
 describe('its sections', () => {
-  it('+ offers the ten, adds one and asks for its name; one set of signatures is enough', async () => {
+  it('+ offers the nine, adds one and asks for its name', async () => {
     draw()
     await open('Kickoff')
     await press(left().getByRole('button', { name: 'Section' }))
-    expect(screen.getAllByRole('option').map(o => [o.textContent, (o as HTMLButtonElement).disabled])).toEqual([
-      ['Text', false], ['Discussion', false], ['Decisions', false], ['Action items', false], ['Table', false], ['Date', false], ['Location', false], ['Photo', false], ['File', false], ['Signatures', true],
-    ])
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['Text', 'Discussion', 'Decisions', 'Action items', 'Table', 'Date', 'Location', 'Photo', 'File'])
     await pick('Photo', 'option')
     expect([names().at(-1), document.activeElement === left().getAllByRole('textbox', { name: 'Section' }).at(-1)]).toEqual(['Photo', true])
     await wait()
     expect(fields().Photo).toMatchObject({ type: 'File', ask: 'photo', req: false, pic: true })
   })
 
-  it('whether it has to be filled in, and whether the PIC sees it — which nobody asks where no PIC approves', async () => {
+  // 27 Dec 2026 — the user: "我觉得这个 PIC 的 setting 先撇除掉"; everybody who was there may sign, so there is nothing to choose of that either.
+  it('whether it has to be filled in — and nothing of a PIC, nor of who signs; where the signatures stand goes along as it is', async () => {
     draw()
     await open('Kickoff')
     await press(left().getByRole('button', { name: 'Budget: has to be filled in' }))
-    await press(left().getByRole('button', { name: 'Budget: hidden from the PIC' }))
     await wait()
-    expect(fields().Budget).toMatchObject({ req: true, pic: true })
-    expect(right().queryByRole('img', { name: 'Hidden from the PIC' })).toBeNull()
-    await press(left().getByTitle('Who approves the minutes'))
-    await pick('No approval', 'option')
-    expect(left().queryByRole('button', { name: /hidden from the PIC/ })).toBeNull()
-    await wait()
-    expect(sent().at(-1)?.[2]).toMatchObject({ rules: { pic: false } })
+    expect([Object.keys(sent().at(-1)?.[2]), fields().Budget.req]).toEqual([['fields'], true])
+    expect((sent().at(-1)?.[2].fields as { type: string }[]).at(-1)?.type).toBe('Signature')
+    const said_ = [...document.querySelectorAll('[title], [aria-label]')].flatMap(el => [el.getAttribute('title'), el.getAttribute('aria-label')])
+    expect([document.body.textContent, ...said_].join(' ')).not.toMatch(/\bPIC\b|approv|signatur/i)
   })
 
   it('moved, copied; taken out, and put back where it was', async () => {

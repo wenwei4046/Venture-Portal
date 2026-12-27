@@ -1,7 +1,8 @@
 // Local PostgreSQL regression for 20261227040000 (2026-12-27 — Marketing View v2, Comments): a conversation on one part of a
 // task, a sub-task, a campaign or minutes — who may read and write, whom one line goes to and whom never, what is unread and
 // to whom, a reply, closed and open again, one's own words taken back and put back, the same words sent twice, a sub-task
-// taken back, a page deleted. Marketing's migrations run in production's order (marketing-db.mjs), this one twice. No live I/O.
+// taken back, a page deleted. Marketing's migrations run in production's order (marketing-db.mjs): the functions are as the last of
+// them left them (who may delete another's, and whose buddy comes with one: validate-marketing-tags.mjs). No live I/O.
 import { randomUUID } from 'node:crypto'
 import { id, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
 
@@ -13,7 +14,6 @@ await asSystem()
 await q('ALTER TABLE public.app_notifications ADD COLUMN push_taken_at timestamptz, ADD COLUMN pushed_at timestamptz')
 // A person's own cells over their title's (People › Permissions), as production keeps them.
 await q('CREATE TABLE IF NOT EXISTS public.user_permission_cells (user_id uuid NOT NULL, function_key text NOT NULL, action text NOT NULL, scope text)')
-await m.run('20261227040000_marketing_comments.sql')
 
 const CAR = await peek1(`SELECT id FROM public.mkt_subsidiaries WHERE code = 'CAR'`)
 const NOBODY = id(777)
@@ -29,6 +29,8 @@ const task = async (title, stages, who = U.josiah) => {
 const t = await task('CNY banner', [{ name: 'Design', who: S.mei, sla: 3, appr: [S.josiah], form: [{ label: 'Artwork', type: 'File' }, { label: 'Copy', type: 'Text' }] }, { name: 'Post', who: S.ali, sla: 1 }])
 const talk = (key, user = U.siti, actions = VIEW) => as(user, actions).then(() => one('SELECT public.mkt_talk($1)', [key]))
 const counts = (user, actions = VIEW) => as(user, actions).then(() => one('SELECT public.mkt_talk_counts()'))
+/** What the buddies bring: what stands unread in their bell. */
+const calls = (user, actions = VIEW) => as(user, actions).then(() => one('SELECT public.mkt_buddy_calls()')).then(l => l.filter(c => c.data.type === 'comment'))
 /** Said by somebody: a new conversation (its part, or null for a reply to `thread`). */
 const say = (user, key, thread, body, { names = [], at = null, say: own = randomUUID(), actions = VIEW } = {}) =>
   as(user, actions).then(() => one('SELECT public.mkt_talk_say($1, $2, $3, $4, $5::uuid[], $6::jsonb)', [key, thread, own, body, names, at && JSON.stringify(at)]))
@@ -69,19 +71,19 @@ check(p.threads.map(x => [x.id, x.part, x.name, x.x, x.y, x.quote, x.gone, x.don
 check(p.threads[0].says.map(x => [x.who, x.by, x.mine, x.body, x.names]), [['Siti', S.siti, true, 'Sofa moved left.\n\nOK?', []]], 'what was said, its words tidied, its lines kept')
 check(await told(), { mei: 1 }, 'Mei has the stage: one line to her, nobody else, never the writer')
 check((await lines(U.mei)).map(x => [x.title, x.body, x.kind, x.ref, x.read, x.pushed]), [['Siti commented on Artwork', 'Sofa moved left. OK?', 'mkt_project', t.track, false, false]], 'who, on what, and the words; a phone may be told')
-check((await lines(U.mei))[0].data, { type: 'comment', track: t.track, on: 'task', thread: c1, say: p.threads[0].says[0].id, name: 'CNY banner', by: p.threads[0].says[0].by }, 'and the very place it is about')
+check((await lines(U.mei))[0].data, { type: 'comment', track: t.track, on: 'task', thread: c1, say: p.threads[0].says[0].id, name: 'CNY banner', by: p.threads[0].says[0].by, who: 'Siti' }, 'and the very place it is about')
 
 p = await talk(t.track, U.mei)
 check([p.threads[0].fresh, p.threads[0].says[0].mine], [true, false], 'unread to whom it told')
 check((await talk(t.track, U.ali)).threads[0].fresh, false, 'nobody else has it unread')
-check(await counts(U.mei), { rows: [{ doc: t.id, n: 1, fresh: true, one: c1 }], unread: 1, news: { thread: c1, say: p.threads[0].says[0].id, kind: 'task', code: t.track, page: 'CNY banner', name: 'Artwork', who: 'Siti', words: 'Sofa moved left.\n\nOK?', at: p.threads[0].says[0].at } }, 'the lists’ small bubble, and what the buddies bring')
-check(await counts(U.ali), { rows: [{ doc: t.id, n: 1, fresh: false, one: c1 }], unread: 0, news: null }, 'to Ali it is open, not unread')
+check([await counts(U.mei), (await calls(U.mei)).map(c => [c.first, c.ref, c.data.thread])], [{ rows: [{ doc: t.id, n: 1, fresh: true, one: c1 }] }, [['Siti', t.track, c1]]], 'the lists’ small bubble, and what the buddies bring')
+check([await counts(U.ali), await calls(U.ali)], [{ rows: [{ doc: t.id, n: 1, fresh: false, one: c1 }] }, []], 'to Ali it is open, not unread')
 // Whoever wrote it is called by the name they go by now; the line in the bell keeps the one it was sent under.
 await asSystem()
 const [was] = await peek('SELECT first_name AS name FROM public.hr_staff_costs WHERE id = $1', [S.siti])
 await asSystem()
 await q('UPDATE public.hr_staff_costs SET first_name = $2 WHERE id = $1', [S.siti, 'Nor'])
-check([(await talk(t.track, U.mei)).threads[0].says[0].who, (await counts(U.mei)).news.who, (await lines(U.mei))[0].title], ['Nor', 'Nor', 'Siti commented on Artwork'], 'called by the name they go by now')
+check([(await talk(t.track, U.mei)).threads[0].says[0].who, (await calls(U.mei))[0].first, (await lines(U.mei))[0].title], ['Nor', 'Nor', 'Siti commented on Artwork'], 'called by the name they go by now')
 await asSystem()
 await q('UPDATE public.hr_staff_costs SET first_name = $2 WHERE id = $1', [S.siti, was.name])
 
@@ -114,18 +116,18 @@ const shown = async (user, threads) => (await talk(t.track, user)).threads.filte
 await read(U.mei, await shown(U.mei, [c1]))
 check((await talk(t.track, U.mei)).threads.map(x => [x.id, x.fresh]), [[corner, true], [c2, true], [c1, false]], 'read one by one')
 check((await lines(U.mei)).map(x => x.read), [true, false, false], 'with its line in the bell')
-check((await counts(U.mei)).news.thread, corner, 'the newest one unread')
+check((await calls(U.mei)).map(c => c.data.thread), [corner, c2], 'the newest one unread first')
 await read(U.mei, await shown(U.mei))
-check([(await counts(U.mei)).unread, (await lines(U.mei)).filter(x => !x.read).length], [0, 0], 'or all at once')
+check([(await calls(U.mei)).length, (await lines(U.mei)).filter(x => !x.read).length], [0, 0], 'or all at once')
 // What came in between is still to be read: only as far as what was shown.
 const saw = await shown(U.mei, [c1])
 await say(U.siti, null, c1, 'Wait, not yet.')
 await read(U.mei, saw)
-check([(await talk(t.track, U.mei)).threads.find(x => x.id === c1).fresh, (await lines(U.mei)).at(-1).read, (await counts(U.mei)).news.words], [true, false, 'Wait, not yet.'], 'nobody has read what they were not shown')
+check([(await talk(t.track, U.mei)).threads.find(x => x.id === c1).fresh, (await lines(U.mei)).at(-1).read, (await calls(U.mei))[0].body], [true, false, 'Wait, not yet.'], 'nobody has read what they were not shown')
 await read(U.mei, await shown(U.mei, [c1]))
-check([(await counts(U.mei)).unread, (await lines(U.mei)).at(-1).read], [0, true], 'until they were')
+check([(await calls(U.mei)).length, (await lines(U.mei)).at(-1).read], [0, true], 'until they were')
 await read(U.mei, saw)
-check((await counts(U.mei)).unread, 0, 'and never back')
+check((await counts(U.mei)).rows[0].fresh, false, 'and never back')
 await read(U.ali, [])
 check(await peek1('SELECT count(*)::int FROM public.mkt_thread_reads WHERE user_id = $1', [U.ali]), 0, 'which marks nothing that was never theirs')
 
@@ -231,7 +233,7 @@ const c3 = randomUUID()
 const w1 = randomUUID()
 await say(U.siti, t.track, c3, 'Oops', { at: { part: 's:1', name: 'Post' }, say: w1 })
 check(await told(), { josiah: 1, ali: 1 }, 'said')
-await no(U.ali, MANAGER, 'SELECT public.mkt_talk_cut($1, true)', [w1], /Only whoever wrote/, 'nobody takes back another’s, a manager neither')
+await no(U.ali, STAFF, 'SELECT public.mkt_talk_cut($1, true)', [w1], /Only whoever wrote/, 'a colleague takes back nobody else’s')
 p = await cut(U.siti, w1, true)
 check([of(p, c3), await told()], [undefined, {}], 'nothing left in it: it stands nowhere, and nobody’s bell has it')
 check((await counts(U.ali)).rows[0].n, (await talk(t.track, U.ali)).threads.filter(x => !x.doneAt).length, 'nor does a list count it')
@@ -296,11 +298,11 @@ check((await counts(U.siti)).rows.map(x => x.doc).sort(), [t.id, camp.id, min.id
 // ── A page that is deleted, and comes back ──────────────────────────────────────────────────────────────────────────
 await as(U.josiah, MANAGER)
 await q('SELECT public.mkt_campaign_delete($1)', [camp.id])
-check([await talk(camp.code), (await counts(U.josiah)).rows.some(x => x.doc === camp.id), (await counts(U.josiah)).news?.thread === c5], [null, false, false], 'deleted: its comments are counted nowhere, and the buddies are quiet about it')
+check([await talk(camp.code), (await counts(U.josiah)).rows.some(x => x.doc === camp.id), (await calls(U.josiah)).some(c => c.data.thread === c5)], [null, false, false], 'deleted: its comments are counted nowhere, and the buddies are quiet about it')
 await sayNo(null, c5, 'x', null, /page is not there/, 'nor written')
 await as(U.josiah, MANAGER)
 await q('SELECT public.mkt_campaign_restore($1)', [camp.id])
-check(of(await talk(camp.code), c5).says.length, 1, 'put back, they are there')
+check([of(await talk(camp.code), c5).says.length, (await calls(U.josiah)).some(c => c.data.thread === c5)], [1, true], 'put back, they are there')
 await as(U.josiah, MANAGER)
 await q('SELECT public.mkt_project_delete($1)', [t.id])
 check([await talk(t.track), await talk(min.code), (await counts(U.mei)).rows.map(x => x.doc)], [null, null, [camp.id]], 'a task deleted takes its minutes’ along')
@@ -308,7 +310,7 @@ check([await talk(t.track), await talk(min.code), (await counts(U.mei)).rows.map
 // ── Run again ───────────────────────────────────────────────────────────────────────────────────────────────────────
 await asSystem()
 const n = await peek1('SELECT count(*)::int FROM public.mkt_thread_says')
-await m.run('20261227040000_marketing_comments.sql')
-check(await peek1('SELECT count(*)::int FROM public.mkt_thread_says'), n, 'run again, everything is there')
+await m.run('20261227210500_marketing_buddies_bring_tags.sql')
+check(await peek1('SELECT count(*)::int FROM public.mkt_thread_says'), n, 'the last one run again, everything is there')
 
 m.done('marketing comments')

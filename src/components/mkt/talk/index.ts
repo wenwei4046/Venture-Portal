@@ -2,5 +2,5 @@
 // of it writes, so a part may be drawn anywhere; the page itself wraps itself in `Talk` from './Talk', which does.
 export { useTalk, useTalkOn } from './hands'
 export { Marks, Pins, TalkAll, TalkCount } from './Marks'
-export { openTalk, readNow, useTalkCounts, useTalkNews } from './store'
+export { openTalk, readNow } from './store'
 export { default as SeeTalk } from './SeeTalk'

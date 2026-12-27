@@ -4,7 +4,8 @@
 #bd { position: fixed; inset: auto 0 0 0; height: 0; z-index: 44; pointer-events: none; }
 #bd canvas { position: absolute; left: 0; bottom: 0; display: block; pointer-events: none; }
 #bd button, .bd-skin button { font: inherit; color: inherit; }
-/* On the view's pages they make way (corner.ts): over a card only their heads show, over a button and with a window open they are gone. */
+/* On the view's pages they make way (corner.ts): over a card that is blank there only their heads show; over words, a picture, a button and with a
+   window open they are gone. */
 #bd > :is(canvas, .bd-hit, .bd-dish) { translate: 0 var(--bd-down, 0px); transition: translate .5s cubic-bezier(.3, 1.25, .4, 1), clip-path .5s cubic-bezier(.3, 1.25, .4, 1); }
 #bd > .bd-say { translate: 0 var(--bd-down, 0px); }
 #bd[data-place='peek'] { --bd-down: 58px; }
@@ -13,6 +14,8 @@
 #bd[data-place='away'] > :is(.bd-hit, .bd-dish, .bd-say) { pointer-events: none; }
 .bd-hit { position: absolute; left: 0; bottom: 0; padding: 0; border: 0; background: none; border-radius: 46%; pointer-events: auto; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .bd-hit:active { cursor: grabbing; }
+/* A colleague's: a press on it is a press on its button. */
+.bd-hit.bd-guest, .bd-hit.bd-guest:active { cursor: pointer; }
 .bd-hit:focus-visible, .bd-dish:focus-visible, .bd-tab:focus-visible, .bd-ask button:focus-visible, .bd-skin :is(button, input):focus-visible { outline: 2.5px solid rgb(var(--bd-link)); outline-offset: 2px; }
 .bd-say {
   position: absolute; left: 0; bottom: 0; box-sizing: border-box; max-width: min(250px, calc(100vw - 28px)); padding: 7px 13px 8px; border-radius: 17px; background: var(--bd-thumb);
@@ -28,10 +31,26 @@
 /* The page can always be scrolled so far that nobody stands on the last cards. */
 body.has-bd [data-mkt-own]::after { content: ""; display: block; height: 128px; }
 
+/* What a colleague wrote, where they cannot say it (apart.ts): its picture and the words, on a place of the page that is empty. */
+.bd-apart {
+  position: fixed; z-index: 44; display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 344px; padding: 10px 14px 10px 10px; border-radius: 17px; background: var(--bd-thumb); box-shadow: var(--bd-float);
+  font-weight: 600; overflow-wrap: anywhere; cursor: pointer; visibility: hidden;
+}
+.bd-apart[data-at='menu'] { flex-direction: column; align-items: stretch; gap: 4px; width: 208px; padding: 10px 12px 12px; }
+.bd-apart.show { visibility: visible; animation: bd-apart .3s cubic-bezier(.3, 1.25, .4, 1); }
+.bd-apart img { flex: none; width: 72px; height: 72px; object-fit: contain; }
+.bd-apart > div { flex: 1; min-width: 0; }
+.bd-apart small { display: block; margin: 0 18px 1px 0; font-size: 11.5px; font-weight: 600; color: rgb(var(--bd-muted)); }
+.bd-apart button { display: block; min-height: 30px; margin-top: 7px; padding: 4px 16px; border: 0; border-radius: 999px; background: rgb(var(--bd-on)); color: rgb(var(--bd-white)); font-size: 13px; font-weight: 650; cursor: pointer; }
+.bd-apart .bd-shut { position: absolute; right: 5px; top: 5px; display: grid; place-items: center; width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; background: none; color: rgb(var(--bd-muted)); }
+.bd-shut::before { content: ""; width: 10px; height: 10px; background: linear-gradient(45deg, transparent 44%, currentColor 44% 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, currentColor 44% 56%, transparent 56%); }
+.bd-shut:hover { color: rgb(var(--bd-ink)); }
+@keyframes bd-apart { from { opacity: 0; transform: translateY(8px); } }
+
 /* Asking, counting, and a quiet page for closed eyes. */
 .bd-ask { display: flex; justify-content: center; gap: 6px; margin: 7px 0 2px; }
 #bd .bd-ask button { min-width: 58px; min-height: 30px; padding: 4px 13px; border: 0; border-radius: 999px; background: rgb(var(--bd-soft) / .16); font-size: 13px; font-weight: 650; cursor: pointer; pointer-events: auto; }
-#bd .bd-ask button:is(:first-child:not(:only-child), [data-care="mail"]) { background: rgb(var(--bd-on)); color: rgb(var(--bd-white)); }
+#bd .bd-ask button:is(:first-child:not(:only-child), [data-care="call"]) { background: rgb(var(--bd-on)); color: rgb(var(--bd-white)); }
 .bd-ask button:active { transform: scale(.95); }
 .bd-say.count { text-align: center; padding: 9px 18px 10px; }
 .bd-say.count b { display: block; min-width: 74px; font-size: 26px; line-height: 1.15; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
@@ -52,6 +71,8 @@ body.has-bd [data-mkt-own]::after { content: ""; display: block; height: 128px; 
   visibility: hidden; transform: translateX(110%); transition: transform .45s cubic-bezier(.32, 1.4, .4, 1), visibility 0s .45s, color .2s;
 }
 .bd-tab.show { visibility: visible; transform: none; transition: transform .5s cubic-bezier(.32, 1.4, .4, 1) .55s, visibility 0s .55s, color .2s; }
+/* Over something to read or press: no wider than the page's own margin. */
+.bd-tab.show.slim:not(:hover, :focus-visible) { transform: translateX(calc(100% - 12px)); transition: transform .3s cubic-bezier(.3, 1, .4, 1), visibility 0s; }
 .bd-tab:hover { color: rgb(var(--bd-ink)); }
 .bd-tab svg { width: 20px; height: 20px; fill: currentColor; }
 @media (max-width: 699px) { .bd-tab { bottom: calc(18px + var(--mv-foot, 72px)); width: 38px; height: 54px; } }
@@ -83,6 +104,6 @@ body:has([data-mkt-app]) #bd > :is(.bd-hit, .bd-dish) { clip-path: inset(-6px -6
 body:has([data-mkt-app]) .bd-toast { bottom: calc(12px + var(--mv-foot, 0px)); }
 @keyframes bd-up { from { opacity: 0; transform: translate(-50%, 14px); } }
 
-@media (pointer: coarse) { #bd .bd-ask button, .bd-menu button { min-height: 44px; } }
-@media (prefers-reduced-motion: reduce) { #bd > :is(canvas, .bd-hit, .bd-dish) { transition: none !important; } .bd-toast { animation: none; } .bd-menu.show, .bd-tab, .bd-tab.show { transition: none; } }
+@media (pointer: coarse) { #bd .bd-ask button, .bd-menu button, .bd-apart button { min-height: 44px; } .bd-apart .bd-shut { right: 0; top: 0; width: 44px; height: 44px; } .bd-apart small { margin-right: 30px; } }
+@media (prefers-reduced-motion: reduce) { #bd > :is(canvas, .bd-hit, .bd-dish) { transition: none !important; } :is(.bd-toast, .bd-apart.show) { animation: none; } .bd-menu.show, .bd-tab, .bd-tab.show, .bd-tab.show.slim:not(:hover, :focus-visible) { transition: none; } }
 @media print { #bd, .bd-tab, .bd-skin { display: none; } }

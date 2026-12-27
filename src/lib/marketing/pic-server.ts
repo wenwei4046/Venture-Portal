@@ -4,7 +4,6 @@ import { createServerClient } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { withFileStorage } from '@/lib/storage/server'
 import { isPicCode, picPageFromRow, type PicPage } from './pic'
-import { picMinutesFromRow, type PicMinutes } from './pic-minutes'
 import { picCalendarFromRow, type PicCalendar } from './pic-calendar'
 
 /**
@@ -36,13 +35,6 @@ export async function readPicPage(code: string): Promise<PicPage | null> {
   if (!isPicCode(code)) return null
   const { data, error } = await picClient().rpc('mkt_pic_page', { p_code: code })
   return error ? null : picPageFromRow(data)
-}
-
-/** What /t/<code> draws for minutes that stand on their own (mig 20261227060000) — null: no minutes have that code. */
-export async function readPicMinutes(code: string): Promise<PicMinutes | null> {
-  if (!isPicCode(code)) return null
-  const { data, error } = await picClient().rpc('mkt_pic_minutes', { p_code: code })
-  return error ? null : picMinutesFromRow(data)
 }
 
 /** What /cal/<code> draws (⑤-2) — null: the link is closed (a wrong code, its PIC no longer the subsidiary's on the

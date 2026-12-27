@@ -569,9 +569,10 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Builder › Minutes (migs 20261023235800, 20261227060000): the minutes templates read, saved — and with that published —,
   // copied and put back — all by Marketing · Manage.
   'mkt_minutes_templates', 'mkt_minutes_form_save', 'mkt_minutes_form_copy', 'mkt_minutes_discard',
-  // Minutes that stand on their own (mig 20261227060000): one whole, read by Marketing · View; made by Create, written, finished,
-  // linked by Create or Edit; an action item made a task by Create; deleted and put back by whoever made them or Marketing · Manage.
-  'mkt_minutes_whole', 'mkt_minutes_write', 'mkt_minutes_finish', 'mkt_minutes_unsend', 'mkt_minutes_link', 'mkt_minutes_task', 'mkt_minutes_remove', 'mkt_minutes_restore',
+  // Minutes that stand on their own (migs 20261227060000, 20261227220000): one whole, and what was changed on it since it was done, read by
+  // Marketing · View, which also signs for oneself; made by Create, written, finished, linked by Create or Edit; an action item made a task
+  // by Create; deleted and put back by whoever made them or Marketing · Manage.
+  'mkt_minutes_whole', 'mkt_minutes_changed', 'mkt_minutes_write', 'mkt_minutes_finish', 'mkt_minutes_sign_own', 'mkt_minutes_link', 'mkt_minutes_task', 'mkt_minutes_remove', 'mkt_minutes_restore',
   // Marketing's products (mig 20261023235900) — and their prices — read by Marketing · Manage; what is written of them is Builder ›
   // Product's, below.
   'mkt_products',
@@ -601,9 +602,6 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // …and a deliverable's stage the PIC decides on the same link (mig 20261025033000): the code is the deliverable's product
   // project's, the stage waits for the PIC, at the version they read.
   'mkt_pic_stage_answer',
-  // …and minutes that stand on their own (mig 20261227060000): anon's by name, their own code deciding; an answer only while they
-  // wait for the PIC, to what was sent.
-  'mkt_pic_minutes', 'mkt_pic_minutes_answer',
   // …and a file of that work (mig 20261025113000): anon's by name, the code deciding — the stage now's own Files or a File
   // field the PIC sees; the bucket asks the code again (mkt_pic_may_read) before R2 signs a link.
   'mkt_pic_file',
@@ -640,17 +638,14 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_replace_people', 'mkt_replace_places', 'mkt_replace_person',
   // The Tracking Dashboard (mig 20261227080000): everybody's figures for some days, what is in hand — Marketing · Manage.
   'mkt_tracking',
-  // My Space's own side (migs 20261024007500 and 20261024007600): the caller's own space read by View; saved — only the
-  // parts sent — by Edit.
-  'mkt_space', 'mkt_space_save',
-  // The pet's levels (mig 20261025037000): the trophies are counted from it, read by View (its feeding and workouts are
-  // no longer called since the buddies took its place).
+  // The pet's levels (mig 20261025037000): the trophies are counted from it, read by View (its feeding and workouts went with
+  // the old My Space, mig 20261227210500).
   'mkt_pet',
-  // The Working Buddies (mig 20261224170000): one's own choice and the work they see, read by View; the choice and a snack
-  // eaten saved on one's own row by Edit.
-  'mkt_buddy', 'mkt_buddy_save',
-  // The lobby and a visit (mig 20261025038000): the roster's pets, and a teammate's space — both read by View.
-  'mkt_lobby', 'mkt_space_of',
+  // The Working Buddies (migs 20261224170000 and 20261227210500): one's own choice, the work they see and whose buddy comes over
+  // with what, read by View; the choice and a snack eaten saved on one's own row by Edit.
+  'mkt_buddy', 'mkt_buddy_save', 'mkt_buddy_calls',
+  // The lobby (mig 20261025038000): the roster's buddies, read by View.
+  'mkt_lobby',
   // The buddies' Home (mig 20261227130000): everybody's homes read by View; one's own room saved piece by piece, a 3D model of
   // one's own kept and deleted, a sticker, a photo or a snack given said in the team chat, a colleague's home liked — by Edit.
   'mkt_homes', 'mkt_home_save', 'mkt_home_model_add', 'mkt_home_model_drop', 'mkt_home_say', 'mkt_home_like',

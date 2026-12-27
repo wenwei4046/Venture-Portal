@@ -79,6 +79,7 @@ export default async function PortalLayout({
       mktNavCollapsed={mkt && jar.get(MKT_NAV_COOKIE)?.value === 'collapsed'}
       mktLook={lookFromCookie(jar.get(MKT_LOOK_COOKIE)?.value)}
       phone={phone}
+      wrote={!!(await headers()).get('next-action')}
     >
       {children}
     </PortalFrame>

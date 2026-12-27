@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { picPageFromRow, type PicPage as Page } from '@/lib/marketing/pic'
@@ -263,6 +265,14 @@ describe('a task’s link for its stages alone', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Confirm approval' }))
     })
     expect(answerPicStage).toHaveBeenCalledWith(CODE, 't1', 1, 'approve', 'Kelvin Tan', '')
+  })
+  // On a phone the two stood 127px wide in the middle of their box, and on a computer *Request changes* broke in two (since 13 Nov).
+  it('its two buttons have the room of two beside those words, else a line of their own', () => {
+    render(<PicPage code={CODE} initial={task()} />)
+    const box = screen.getByRole('button', { name: 'Approve' }).parentElement as HTMLElement
+    expect([/choose\S* \S*wide/.test(box.className), box.parentElement?.dataset.testid]).toEqual([true, 'pic-status'])
+    const css = readFileSync(join(process.cwd(), 'src/app/(guest)/t/[code]/_components/pic.module.css'), 'utf8')
+    expect(/\.wide \{([^}]*)\}/.exec(css)?.[1].trim()).toBe('flex: 1 1 300px;')
   })
   it('not theirs yet: the stage’s words and when to expect it, no answer', () => {
     const t = task()

@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Drawer } from '@/components/hrv/overlay'
@@ -91,7 +91,9 @@ export function useMemoBell({ memos: memosOn = true, terms: termsOn = false }: M
   const [sig, setSig] = useState<string | null>(null)
   const [signed, setSigned] = useState<ReadonlyMap<string, string>>(() => new Map())
 
+  const readAt = useRef(0)
   const read = useCallback(async () => {
+    readAt.current = Date.now()
     // Each read on its own: a refusal of one leaves the others — and the bell stays as it was.
     const db = createClient() as unknown as SupabaseClient
     // A refusal keeps the list it had — or, never read, none, so the drawer does not wait on it.
@@ -116,8 +118,9 @@ export function useMemoBell({ memos: memosOn = true, terms: termsOn = false }: M
 
   useEffect(() => {
     void read()
+    // Looked at again within a minute, it is as it was.
     const back = () => {
-      if (document.visibilityState === 'visible') void read()
+      if (document.visibilityState === 'visible' && Date.now() - readAt.current >= 60_000) void read()
     }
     document.addEventListener('visibilitychange', back)
     return () => document.removeEventListener('visibilitychange', back)

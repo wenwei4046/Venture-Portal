@@ -17,6 +17,7 @@ import AppMe from '@/components/mkt-app/AppMe'
 import AppTabs from '@/components/mkt-app/AppTabs'
 import { useAppFrame } from '@/components/mkt-app/useAppFrame'
 import PortalPushAsk from '@/components/pwa/PortalPushAsk'
+import { drawnByWrite } from '@/lib/fresh'
 import { writeCookie } from '@/lib/hr-view'
 import { LOOK_ZOOM, lookToCookie, PHONE_SIZES, phoneLook, type Look } from '@/lib/marketing/look'
 import { mayNewTask } from '@/lib/marketing/may'
@@ -43,9 +44,9 @@ import Coming, { anotherPage } from './Coming'
 import { groundStyle, MKT_GROUND, MktBare, MktCard } from './MktPage'
 import MktSettings, { type SettingsTab } from './MktSettings'
 import MktViewName from './MktViewName'
+import { tell, useChannel } from './pulse'
 import { useCame } from './useCame'
-import { useMktShell } from './useMktShell'
-import { useNews } from './useNews'
+import { countAgain, useMktShell } from './useMktShell'
 import s from './shell.module.css'
 
 // Marketing's shell (Marketing View v2, 2026-12-26 — docs/design_handoff_marketing_view_v2, note 01): the white menu, and
@@ -80,6 +81,7 @@ export default function MktShell({
   initialCollapsed,
   initialLook,
   phone = false,
+  wrote = false,
   children,
 }: {
   user: User
@@ -89,14 +91,25 @@ export default function MktShell({
   initialLook: Look
   /** On a phone: the Marketing app. */
   phone?: boolean
+  /** The server drew it with a write's answer. */
+  wrote?: boolean
   children: ReactNode
 }) {
   const pathname = usePathname() ?? ''
   const search = useSearchParams()
   const query = search?.toString() ?? ''
   const here = `${pathname}${query ? `?${query}` : ''}`
-  const news = useNews(user, `${pathname}?${query}`)
-  const { data: shell, reload } = useMktShell(news)
+  const shell = useMktShell(pathname)
+  // What is new for the login is told on its own channel; viewing as somebody, it would be the login's, not theirs.
+  useChannel(user.viewingAs ? null : user.id)
+  // The layout hands over a new account object when the server drew it again: with a write's answer — it says so itself, whatever else
+  // was on its way —, or because it was asked to, by whoever wrote or by the page alone.
+  const drawn = useRef(user)
+  useEffect(() => {
+    if (drawn.current === user) return
+    drawn.current = user
+    if (wrote || drawnByWrite(user)) tell('wrote')
+  }, [user, wrote])
   // The page pressed for: its skeleton stands from the press on, the menu and the tabs with it.
   const to = useOnItsWay(here, anotherPage)
   const [folded, setFolded] = useState(initialCollapsed)
@@ -163,6 +176,7 @@ export default function MktShell({
     setLook(next)
   }
   const close = useCallback(() => setPanel('none'), [])
+  const toBell = useCallback(() => setPanel('bell'), [])
   const toBuddies = useCallback((at: Extract<SettingsTab, { on: 'buddy' }>['at']) => setSettings({ on: 'buddy', at }), [])
 
   // ── The Marketing app: its tabs, and the way back ──
@@ -308,7 +322,7 @@ export default function MktShell({
                 onClose={close}
               />
             ) : null}
-            {panel === 'bell' ? <MktNotices memos={memo.fresh} onMemo={memo.open} onRead={reload} onClose={close} /> : null}
+            {panel === 'bell' ? <MktNotices memos={memo.fresh} onMemo={memo.open} onRead={countAgain} onClose={close} /> : null}
             {settings ? <MktSettings tab={settings} onTab={setSettings} buddies={mayBuddies} look={look} sizes={phone ? PHONE_SIZES : undefined} onLook={pickLook} onClose={() => setSettings(null)} /> : null}
             {make.length ? <NewCampaign who={user.id} /> : null}
             {make.length ? <NewMinutes /> : null}
@@ -320,7 +334,7 @@ export default function MktShell({
             <RequestEmailDialog open={win === 'email'} onClose={() => setWin(null)} />
             <SignOutDialog open={win === 'signout'} onClose={() => setWin(null)} view="the Marketing view" />
             {/* On a phone they come out on My Space alone. */}
-            {mayBuddies && (own || framed) && !BUILDER.test(pathname) && (!phone || space) ? <BuddyHost viewer={user.id} beat={news} place={place} onSettings={toBuddies} page={{ indoors, space }} /> : null}
+            {mayBuddies && (own || framed) && !BUILDER.test(pathname) && (!phone || space) ? <BuddyHost viewer={user.id} at={pathname} place={place} onSettings={toBuddies} onBell={toBell} page={{ indoors, space }} /> : null}
             <Said />
             <Suspense fallback={null}>
               <RouteFreshener drawn={user} />

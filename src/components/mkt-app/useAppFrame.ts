@@ -6,6 +6,7 @@ import { useStatusBar, useStatusBarHold } from '@/components/pwa/status-bar'
 import type { ChatList } from '@/lib/marketing/chat'
 import type { AppTab } from '@/lib/mkt-app/tabs'
 import { readChatListNow } from '@/lib/marketing/chat-read'
+import { usePulse } from '../mkt/shell/pulse'
 import { useWay, type AppWay } from './useWay'
 
 // What the Marketing app adds to Marketing's shell on a phone: the way back, the phone's own bar in the colour of what stands
@@ -61,20 +62,13 @@ export function useAppFrame({ on, tab, root, me }: {
   }, [on, root])
   useStatusBarHold(white)
 
-  // Read as the app opens, as it comes back into view and as Space is left.
+  // Read as the app opens, as somebody writes and as Space is left.
   const [unread, setUnread] = useState(0)
   const inSpace = tab === 'space'
-  useEffect(() => {
-    if (!on || inSpace) return
-    let live = true
-    const read = () => void readChatListNow().then(l => { if (live && l) setUnread(unreadOf(l)) })
-    const back = () => { if (document.visibilityState === 'visible') read() }
-    read()
-    document.addEventListener('visibilitychange', back)
-    return () => {
-      live = false
-      document.removeEventListener('visibilitychange', back)
-    }
-  }, [on, inSpace])
+  const { now: count } = usePulse(() => readChatListNow().then(l => {
+    if (l) setUnread(unreadOf(l))
+    return !!l
+  }), { on: ['chat'], off: !on || inSpace })
+  useEffect(() => { if (on && !inSpace) count() }, [on, inSpace, count])
   return { way, unread }
 }

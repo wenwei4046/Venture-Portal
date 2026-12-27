@@ -4,27 +4,17 @@ import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 import Link from 'next/link'
 import { memoDay, memoWaiting, type MyMemo } from '@/lib/memos/model'
 import { calledName, foldNotices, initialOf, noticeAge, noticeWords, personHue, type MktNotice } from '@/lib/marketing/shell'
-import { talkHref } from '@/lib/marketing/talk'
-import { writeMktTalk } from '@/lib/marketing/talk-actions'
-import { readNotices } from '@/lib/push/actions'
-import { noticeUrl } from '@/lib/push/notices'
 import { Face } from '../frame/Drop'
 import { Icon } from '../frame/icons'
 import { Pop } from '../frame/Layer'
 import f from '../frame/frame.module.css'
-import { askCounts, onlyLooking, openTalk, readNow } from '../talk/store'
+import { noticeHref, openHere, readLines, type Line } from './notice-way'
 import { readMktNotices, readQuoteStates, type QuoteState } from './useMktShell'
 import s from './shell.module.css'
 
 // The bell's list (note 01): one's memos still new or waiting first — the bar has this one bell — then the comments nobody has
-// read (note 07), then the rest of Marketing's own notices, newest first: who and what, and what it is about under it. A press
-// reads one and leads to the very place it is about: the comment on its part, the stage in hand, the payment request.
-
-type Line = ReturnType<typeof foldNotices>[number]
-/** The stage in hand of a task's page. */
-const NOW = '#now'
-const hrefOf = (n: Line) =>
-  n.talk ? talkHref(n.talk.code, n.talk.thread) : n.ref ? noticeUrl({ refKind: n.refKind, refId: n.ref }, 'hr') + (n.refKind === 'mkt_project' ? NOW : '') : '/marketing'
+// read (note 07) and one's name in the team's chat, then the rest of Marketing's own notices, newest first: who and what, and what
+// it is about under it. A press reads one and leads to the very place it is about (notice-way.ts).
 
 const quoteWords = (q: QuoteState | undefined) =>
   !q ? '' : q.tasks != null ? ` · ${q.tasks} tasks assigned` : q.status === 'accepted' ? ' · to assign' : ''
@@ -52,26 +42,13 @@ export default function MktNotices({ memos, onMemo, onRead, onClose }: {
   }, [])
   const rows = useMemo(() => foldNotices(items ?? []), [items])
   const fresh = rows.filter(n => !n.read)
-  /** A comment read here is read on its page and on its row too: as far as the line shows, for more may have been said since. */
-  const read = (lines: readonly Line[]) => {
-    if (!lines.length || onlyLooking()) return
-    const talks = lines.flatMap(n => n.talk ?? [])
-    const mark = (ids: string[], sent: Promise<{ ok: boolean }>) => sent.then(r => {
-      if (!r.ok) return false
-      setItems(list => list?.map(n => (ids.includes(n.id) ? { ...n, read: true } : n)) ?? list)
-      onRead()
-      return true
-    }, () => false)
-    const rest = lines.filter(n => !n.talk).flatMap(n => n.ids)
-    if (rest.length) void mark(rest, readNotices(rest))
-    if (!talks.length) return
-    readNow(talks)
-    void mark(lines.filter(n => n.talk).flatMap(n => n.ids), writeMktTalk({ do: 'read', says: talks.map(t => t.say) })).then(ok => { if (ok) void askCounts(true) })
-  }
+  const read = (lines: readonly Line[]) => readLines(lines, ids => {
+    setItems(list => list?.map(n => (ids.includes(n.id) ? { ...n, read: true } : n)) ?? list)
+    onRead()
+  })
   const go = (e: MouseEvent, n: Line) => {
     if (!n.read) read([n])
-    // Its page is on the screen: the conversation opens there.
-    if (n.talk && !e.metaKey && !e.ctrlKey && !e.shiftKey && openTalk(n.talk.code, n.talk.thread)) e.preventDefault()
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && openHere(n)) e.preventDefault()
     onClose()
   }
 
@@ -97,7 +74,7 @@ export default function MktNotices({ memos, onMemo, onRead, onClose }: {
           return (
             <Link
               key={n.id}
-              href={hrefOf(n)}
+              href={noticeHref(n)}
               prefetch={false}
               data-opt=""
               title={n.talk?.page || undefined}

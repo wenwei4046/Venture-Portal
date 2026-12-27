@@ -97,7 +97,7 @@ export default function MktMenu(p: MktMenuProps) {
   }
 
   return (
-    <aside className={`${f.mv} ${s.menu}${p.open ? ` ${s.menuOpen}` : ''}`} data-mv="" aria-label="Menu">
+    <aside className={`${f.mv} ${s.menu}${p.open ? ` ${s.menuOpen}` : ''}`} data-mv="" data-mkt-menu="" aria-label="Menu">
       <div className={s.head}>
         <div className={s.view}>{p.view}</div>
         <button type="button" className={f.round} title={folded ? 'Show menu' : 'Fold menu'} aria-label={folded ? 'Show menu' : 'Fold menu'} aria-expanded={!folded} onClick={p.onFold}>

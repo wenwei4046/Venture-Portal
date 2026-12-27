@@ -32,8 +32,10 @@ vi.mock('next/navigation', async () => {
   return { useSearchParams: () => new URLSearchParams(useSyncExternalStore(f => { address.heard.add(f); return () => { address.heard.delete(f) } }, () => address.q, () => address.q)) }
 })
 
+import { LOBBY } from '@/lib/marketing/chat'
 import { DropHost } from '../frame/Drop'
 import Home, { type HomeProps } from './Home'
+import { openChat } from './open-chat'
 
 const id = (name: string) => sampleStaff(name) as string
 const homes = homesOf(sampleHomes())
@@ -336,6 +338,36 @@ describe('a snack', () => {
     await settle(8000)
     // One's own: nobody needs to hear of it.
     expect(actions.sayMktHome).not.toHaveBeenCalled()
+  })
+})
+
+// 2026-12-27 (V3 — TAGS): the bell's line of one's name in the team's chat, and the buddy that brings it, lead to that chat.
+describe('come for the chat', () => {
+  const box = () => screen.queryByRole('complementary', { name: 'Team chat' })
+  it('put away by oneself, it stands there for whoever comes for it by its address', () => {
+    draw()
+    fireEvent.click(btn('Hide the chat'))
+    expect(box()).toBeNull()
+    cleanup()
+    draw()
+    expect(box()).toBeNull()
+    cleanup()
+    draw({ chatWith: LOBBY })
+    expect(box()).toBeInTheDocument()
+    expect(chat.readMktChat).not.toHaveBeenCalled()
+  })
+  it('asked for where one is: decorating ends, it is there, on the team, and read; no Home on the screen has none', async () => {
+    now.readChatThread.mockResolvedValue(chatThreadFromRow(sampleTalk()))
+    draw()
+    fireEvent.click(btn('Hide the chat'))
+    fireEvent.click(btn('Decorate'))
+    expect(tray()).not.toBeNull()
+    act(() => { expect(openChat(LOBBY)).toBe(true) })
+    expect([box() !== null, tray()]).toEqual([true, null])
+    await settle(0)
+    expect([now.readChatThread.mock.calls.at(-1), chat.readMktChat.mock.calls.length]).toEqual([[LOBBY], 1])
+    cleanup()
+    expect(openChat(LOBBY)).toBe(false)
   })
 })
 

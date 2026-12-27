@@ -16,6 +16,7 @@ import { keyDatesFromRow, type MktKeyDate } from './key-dates'
 import { reviewLogFromRow, type ChatReviewLog } from './chat-review'
 import { pageFromRow, taskFilesFromRow, treeFromRow, type LibAsk, type LibPage, type LibTree, type TaskFile } from './library'
 import { mktNoticesFromRow, type MktNotice } from './shell'
+import { editsFromRow, type Edit } from './minutes-changes'
 import { minutesFromDoc, picksFromRow, type MinDoc, type MinPick } from './minutes-doc'
 import { formsFromRow, type Form } from './minutes-form'
 import { talkFromRow, type TalkDoc } from './talk'
@@ -31,7 +32,7 @@ import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceCountsFromRow, replacePlacesFromRow, type ReplaceCount, type ReplacePlaces } from './replace'
 import { buddyFromRow, type BuddyData } from './buddy/data'
 import { homesOf, type Homes } from './home/room'
-import { lobbyFromRow, spaceFromRow, trophiesFromRow, type LobbyMate, type Space, type TrophyStats } from './space'
+import { lobbyFromRow, trophiesFromRow, type LobbyMate, type TrophyStats } from './space'
 import { spaceWorkFromRow, type SpaceWork } from './space-tasks'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
 import { productFromRow, shopFromRow, type ProductDoc, type Shop } from './stories'
@@ -122,6 +123,13 @@ export async function readMinutesDoc(key: string): Promise<MinDoc | { intake: tr
   const { data, error } = await db.rpc('mkt_minutes_whole', { p_key: key })
   if (error) throw new Error(error.message)
   return minutesFromDoc(data)
+}
+/** …and what was changed on one that stands on its own since it was done, the latest first (mig 20261227220000). */
+export async function readMinutesEdits(doc: Pick<MinDoc, 'id' | 'parts'>): Promise<Edit[]> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_minutes_changed', { p_id: doc.id })
+  if (error) throw new Error(error.message)
+  return editsFromRow(data, doc.parts)
 }
 
 /** Replace Person (④-5, mig 20261025036000) — Marketing · Manage: everybody who stands somewhere, and in how many places. */
@@ -357,14 +365,6 @@ export async function readTaskFiles(project: string): Promise<TaskFile[]> {
   const { data, error } = await db.rpc('mkt_task_library', { p_project: project })
   if (error) throw new Error(error.message)
   return taskFilesFromRow(data)
-}
-
-/** The viewer's own space (⑦-1, mig 20261024007500) — the design's default before the first save. */
-export async function readSpace(): Promise<Space> {
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_space')
-  if (error) throw new Error(error.message)
-  return spaceFromRow(data)
 }
 
 /** This quarter's trophies, counted by `mkt_pet()` (⑦-5, mig 20261025037000); null off Marketing's roster. */

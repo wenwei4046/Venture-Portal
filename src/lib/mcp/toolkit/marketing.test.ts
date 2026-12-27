@@ -71,16 +71,16 @@ const kickoff = {
     { id: 'i', name: 'Action items', type: 'Table', cols: [{ name: 'What', type: 'Text' }, { name: 'Who', type: 'Person' }] }, { id: 'c', name: 'Campaign period', type: 'Campaign period' }, { id: 's', name: 'Signatures', type: 'Signature' },
   ] },
 }
-/** …and minutes that stand on their own (2026-12-27), sent to the PIC. */
+/** …and minutes that stand on their own (2026-12-27): done, signed by one who was there, changed since. */
 const weekly = {
-  id: 'min-2', code: 'MIN-2612-002', title: 'Weekly catch-up', on: '2026-12-22', writer: 'mei', people: ['mei', 'ali'], status: 'sent', rev: 4, today: '2026-12-25', names: { mei: 'Mei', ali: 'Ali' },
+  id: 'min-2', code: 'MIN-2612-002', title: 'Weekly catch-up', on: '2026-12-22', writer: 'mei', people: ['mei', 'ali', 'siti', 'kai'], status: 'completed', rev: 4, today: '2026-12-25', names: { mei: 'Mei', ali: 'Ali', siti: 'Siti', kai: 'Kai' }, me: 'mei', noLogin: ['kai'], edited: { by: 'Ali', staff: 'ali', at: '2026-12-23T02:10:00Z' },
   vals: { Discussion: { rows: [['Raya visual', 'Blue it is'], ['', '']], ids: ['a', 'b'] }, Decisions: { rows: [['Post on 28 Dec']], ids: ['c'] }, 'Action items': { rows: [['Book the van', 'ali', '2026-12-28']], ids: ['d'] }, Photos: [{ path: 'minutes/11111111-1111-4111-8111-111111111111/van.jpg', name: 'van.jpg', size: 9, mime: 'image/jpeg' }] },
   template: { id: 'mw', version: 2, name: 'Weekly', rules: { pic: true }, fields: [
     { id: 't', name: 'Weekly', type: 'Title' }, { id: 'a', name: 'Attendees', type: 'People', lock: true, req: true }, { id: 'd', name: 'Discussion', type: 'Table', ask: 'points', cols: [{ name: 'Topic', type: 'Text' }, { name: 'Notes', type: 'Text' }], req: true, pic: true },
     { id: 'e', name: 'Decisions', type: 'Table', ask: 'decide', cols: [{ name: 'Decision', type: 'Text' }] }, { id: 'i', name: 'Action items', type: 'Table', ask: 'action', cols: [{ name: 'What', type: 'Text' }, { name: 'Who', type: 'Person' }, { name: 'Due', type: 'Date' }] },
     { id: 'p', name: 'Photos', type: 'File', ask: 'photo' },
   ] },
-  signed: { by: { name: 'Mei', staff: 'mei', at: '2026-12-22T08:00:00Z' } }, pic: { name: 'Kelvin Tan', wa: '0123456789', linkCode: CODE, sentAt: '2026-12-22T08:00:00Z' },
+  signed: { by: { name: 'Mei', staff: 'mei', at: '2026-12-22T08:00:00Z' }, also: [{ name: 'Ali', staff: 'ali', at: '2026-12-23T03:00:00Z' }] },
   links: [{ id: TASK, trackId: 'TSK-CAR-2612-009', title: 'Raya visual', sub: 'car' }], campaigns: [{ id: 'cny', code: 'CMP-CAR-2612-001', name: 'CNY sofa subscription', sub: 'car' }],
 }
 const reminder = { at: '2026-12-23T01:00:00Z', actor: 'Overdue reminder', action: 'overdue' }
@@ -147,8 +147,13 @@ const ANSWERS: Record<string, unknown> = {
     holidays: [{ day: '2026-12-25', name: 'Christmas Day' }], keyDates: [{ id: 'k1', sub: 'acm', day: '2025-12-30', name: 'Acme’s birthday', yearly: true }],
   },
   mkt_minutes_list: { rows: [{ id: 'min-1', code: 'MIN-2612-001', title: 'Kickoff', status: 'completed', project: PRODUCT, trackId: launch.trackId, projectTitle: launch.title, projectStatus: 'active', sub: 'acm', day: '2026-12-02', attendees: ['mei', 'ali'], who: ['mei', 'ali'], text: 'Go with blue' },
-    { id: 'min-2', code: 'MIN-2612-002', title: 'Weekly catch-up', by: 'Mei', status: 'sent', intake: false, project: null, day: '2026-12-22', attendees: ['mei', 'ali'], who: ['mei'], text: 'Raya visual Book the van', links: [{ id: TASK, trackId: 'TSK-CAR-2612-009', title: 'Raya visual', sub: 'car' }], reply: null }], people: { mei: 'Mei', ali: 'Ali' }, subs: [{ id: 'acm', name: 'Acme' }, { id: 'car', name: 'Carres' }] },
+    { id: 'min-2', code: 'MIN-2612-002', title: 'Weekly catch-up', by: 'Mei', status: 'completed', intake: false, project: null, day: '2026-12-22', attendees: ['mei', 'ali'], who: ['mei'], text: 'Raya visual Book the van', links: [{ id: TASK, trackId: 'TSK-CAR-2612-009', title: 'Raya visual', sub: 'car' }] }], people: { mei: 'Mei', ali: 'Ali' }, subs: [{ id: 'acm', name: 'Acme' }, { id: 'car', name: 'Carres' }] },
   mkt_minutes_whole: ({ p_key }: { p_key: string }) => (p_key === 'min-2' ? weekly : null),
+  mkt_minutes_changed: ({ p_id }: { p_id: string }) => (p_id === 'min-2' ? {
+    rows: [{ id: 1, sitting: 's', part: 'v:Decisions', was: { rows: [['Post on 27 Dec']], ids: ['c'] }, now: { rows: [['Post on 28 Dec']], ids: ['c'] }, by: 'Ali', staff: 'ali', at: '2026-12-23T02:05:00Z' }, { id: 2, sitting: 's', part: 'people', was: ['mei', 'ali'], now: ['mei', 'ali', 'siti'], by: 'Ali', staff: 'ali', at: '2026-12-23T02:10:00Z' },
+      { id: 3, sitting: 't', part: 'on', was: '2025-12-22', now: '2026-12-22', by: 'Mei', staff: 'mei', at: '2026-12-22T09:00:00Z' }],
+    names: { mei: 'Mei', ali: 'Ali', siti: 'Siti' }, full: { mei: 'MEI LING TAN', ali: 'ALI HASSAN', siti: 'SITI AMINAH' },
+  } : null),
   mkt_minutes_picker: [{ id: 'mw', version: 2, name: 'Weekly', people: ['mei'], fields: weekly.template.fields, rules: weekly.template.rules }],
   mkt_ideas_list: { ideas: [{ id: 'i1', title: 'Sofa in the rain', note: 'For Carres', link: 'https://www.tiktok.com/@x/video/1', sub: 'car', by: 'Ali', day: '2026-12-11' }], subs: [{ id: 'car', name: 'Carres' }] },
   mkt_contents_list: { contents: [{ id: 'c1', kind: 'video', no: 7, title: 'Raya film', sub: 'car', campaign: 'Raya', owner: 'ali', ownerName: 'Ali', brief: 'Family comes home', script: 'SCENE 1', stage: 'Ready to Launch', status: 'Winning', day: '2026-12-18', made: '2026-12-01', tasks: [{ id: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', status: 'active', cur: 1, stages: 2, stage: 'Final art' }] }], subs: [{ id: 'car', name: 'Carres' }] },
@@ -183,7 +188,6 @@ const ANSWERS: Record<string, unknown> = {
   mkt_minutes_templates: { folders: [], templates: [{ id: 'mt', name: 'Kickoff', version: 1, changed: false, fields: kickoff.template.fields, rules: kickoff.template.rules, published: { name: 'Kickoff', fields: kickoff.template.fields, rules: kickoff.template.rules }, inUse: true }, { id: 'mw', name: 'Weekly', version: 2, rev: 5, changed: true, fields: [...weekly.template.fields, { id: 'z', name: 'Not saved yet', type: 'Long text' }], rules: weekly.template.rules, people: ['mei'] }] },
   mkt_option_lists: { Locations: ['Showroom', 'LRT'] },
   mkt_notices: [{ id: 'n1', title: 'Ali submitted Final art v2 for your approval', body: 'Raya visual', at: '2026-12-21T02:00:00Z', read: false }, { id: 'n2', title: 'Old', at: '2026-12-01T02:00:00Z', read: true }],
-  mkt_space: { status: 'On leave Monday' },
   mkt_homes: { me: { staff: 'mei', first: 'Mei', room: null, cups: { ontime: 4, first: 1 }, likes: 2 }, models: [], people: [] },
   mkt_pet: { trophies: [{ track: 'TSK-CAR-2611-001', title: 'Bunting', at: '2026-11-20' }], trophyCount: 1 },
   mkt_new_drafts: [{ id: 'dr', title: 'New standee', sub: 'car', updatedAt: '2026-12-24T09:00:00Z' }],
@@ -462,14 +466,20 @@ describe('one project', () => {
   })
 
   it('lists the minutes of every meeting; those that stand on their own in full, by their ID', async () => {
-    expect(await ask('marketing_minutes')).toMatchObject({ rows: [{ id: 'MIN-2612-002', status: 'Waiting for PIC', linked_to: ['TSK-CAR-2612-009 Raya visual'], written_by: 'Mei' }, { title: 'Kickoff', subsidiary: 'Acme' }] })
-    expect(await ask('marketing_minutes', { search: 'min-2612-002' })).toMatchObject({
+    expect(await ask('marketing_minutes')).toMatchObject({ rows: [{ id: 'MIN-2612-002', status: 'Completed', linked_to: ['TSK-CAR-2612-009 Raya visual'], written_by: 'Mei' }, { title: 'Kickoff', subsidiary: 'Acme' }] })
+    const read = await ask('marketing_minutes', { search: 'min-2612-002' })
+    expect(read).toMatchObject({
       open_in_portal: 'https://portal.test/marketing/meeting-minutes/MIN-2612-002',
       in_full: {
-        id: 'MIN-2612-002', title: 'Weekly catch-up', written_by: 'Mei', attended: ['Mei', 'Ali'], linked_to: ['TSK-CAR-2612-009 Raya visual'], campaigns: ['CMP-CAR-2612-001 CNY sofa subscription'], signed_by: ['Mei'], waiting_for: 'Kelvin Tan (PIC)',
+        id: 'MIN-2612-002', title: 'Weekly catch-up', written_by: 'Mei', attended: ['Mei', 'Ali', 'Siti', 'Kai'], linked_to: ['TSK-CAR-2612-009 Raya visual'], campaigns: ['CMP-CAR-2612-001 CNY sofa subscription'],
+        signed_by: ['Mei, 2026-12-22 16:00 (before the last change)', 'Ali, 2026-12-23 11:00'], was_there_and_did_not_sign: ['Siti'], was_there_and_has_no_login: ['Kai'],
+        // Each at the time it was changed itself; a day whose year alone was put right is said with it.
+        changed_after_done: [{ by: 'Ali', when: '2026-12-23 10:10', changes: [{ section: 'Decisions', when: '2026-12-23 10:05', before: 'Post on 27 Dec', after: 'Post on 28 Dec' }, { section: 'People', after: 'Siti' }] },
+          { by: 'Mei', when: '2026-12-22 17:00', changes: [{ section: 'Date', before: '22 Dec 2025', after: '22 Dec 2026' }] }],
         written: [{ field: 'Discussion', answer: [{ Topic: 'Raya visual', Notes: 'Blue it is' }] }, { field: 'Decisions', answer: ['Post on 28 Dec'] }, { field: 'Action items', answer: [{ What: 'Book the van', Who: 'Ali', Due: '2026-12-28' }] }, { field: 'Photos', answer: ['van.jpg'] }],
       },
     })
+    expect(JSON.stringify(read)).toContain('{"section":"People","after":"Siti"}')
   })
 })
 
@@ -612,7 +622,7 @@ describe('what is kept', () => {
       month: '2026-12', counts: { Assigned: 0, Pending: 0, 'On the way': 0, Approval: 1, Waiting: 1, Following: 0, Done: 0 },
       lanes: { Approval: [{ track_id: 'TSK-CAR-2612-009', stage: 'Final art', due: '2026-12-22', days_late: 3, from: 'Ali', next_step: 'Review' }], Waiting: [{ track_id: 'MKT-ACME-2612-001-D01-S1', subtask_of: 'Image post 1/2', with: 'Ali' }] },
       this_week: { from: '2026-12-21', to: '2026-12-27', to_do: [{ track_id: 'TSK-CAR-2612-009', state: 'Needs your approval', late: true }], done: [] },
-      unread_notices: [{ notice: 'Ali submitted Final art v2 for your approval' }], finished_this_quarter: 1, my_status: 'On leave Monday', my_drafts: [{ title: 'New standee', for: 'Carres' }],
+      unread_notices: [{ notice: 'Ali submitted Final art v2 for your approval' }], finished_this_quarter: 1, my_drafts: [{ title: 'New standee', for: 'Carres' }],
     })
     expect(Object.keys(space.lanes as object)).toEqual(['Approval', 'Waiting'])
     // The shelf of its Home: each trophy, how it is won, how far this quarter.
@@ -705,7 +715,7 @@ describe('the manager’s money and templates', () => {
     expect(await ask('marketing_builders')).toMatchObject({ option_lists: { Locations: ['Showroom', 'LRT'] }, rows: [
       // One name since 2026-12-27: its category's, where the template's own says nothing.
       { workflow: 'Image post', working_days: 4, draft_not_published: '2 stages', warnings: ['Longer than product promise (4 > 3 days)'], stages: [{ name: 'Design', group: 'Design', approval: 'Tan Mei Ling & PIC' }] },
-      { minutes_template: 'Kickoff', in_use: true, approved_by: 'PIC', sections: [{ section: 'Decisions', kind: 'Text', hidden_from_the_pic: true }, { section: 'Action items', kind: 'Table', columns: ['What', 'Who'] }, { section: 'Campaign period' }, { section: 'Signatures' }] },
+      { minutes_template: 'Kickoff', in_use: true, sections: [{ section: 'Decisions', kind: 'Text' }, { section: 'Action items', kind: 'Table', columns: ['What', 'Who'] }, { section: 'Campaign period' }] },
       { minutes_template: 'Weekly', version: 2, always_there: ['Tan Mei Ling'], draft_not_saved: true, sections: [{ section: 'Discussion', has_to_be_filled_in: true }, { section: 'Decisions' }, { section: 'Action items' }, { section: 'Photos', kind: 'Photo' }] }] })
   })
 

@@ -52,7 +52,8 @@ export const MOVES = [
   'look',
 ] as const
 export type MoveName = (typeof MOVES)[number]
-export type Happening = BuddyEvent | `care-${Care}` | 'rest'
+/** `call`: somebody's words to pass on, which are not its own. */
+export type Happening = BuddyEvent | `care-${Care}` | 'rest' | 'call'
 /** The face, the movements one after the other, and what flies through the air. */
 export type Act = [FaceName, MoveName[], ('confetti' | 'party' | 'hearts')?]
 
@@ -80,7 +81,7 @@ export const ACT: Partial<Record<Happening, Act>> = {
   bday: PARTY,
   bdlate: PARTY,
   noted: ['happy', ['nod', 'hop'], 'hearts'],
-  mail: ['happy', ['wave']],
+  call: ['happy', ['wave']],
   hi: ['happy', ['wave']],
   add: ['excited', ['hop', 'nod']],
   done: ['happy', ['cheer'], 'confetti'],

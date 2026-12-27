@@ -24,10 +24,10 @@ const nav = vi.hoisted(() => ({ redirect: vi.fn() }))
 vi.mock('next/navigation', () => ({ redirect: nav.redirect }))
 // The fold of HR's sidebar and the Revenue sub-department last picked are cookies (2026-10-10);
 // whether it is a phone is the browser's own words (2026-10-14: Finance's shell is the computer's).
-const jar = vi.hoisted(() => ({ values: {} as Record<string, string>, ua: '' }))
+const jar = vi.hoisted(() => ({ values: {} as Record<string, string>, ua: '', action: null as string | null }))
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: (k: string) => (k in jar.values ? { value: jar.values[k] } : undefined) }),
-  headers: async () => ({ get: (k: string) => (k === 'user-agent' ? jar.ua : null) }),
+  headers: async () => ({ get: (k: string) => (k === 'user-agent' ? jar.ua : k === 'next-action' ? jar.action : null) }),
 }))
 // Whether the login is a person's own (2026-10-12): the database's answer, read beside the nav.
 const login = vi.hoisted(() => ({ personal: false }))
@@ -41,6 +41,7 @@ type FrameProps = {
   hrNavCollapsed?: boolean
   mktLook?: { size: string }
   phone?: boolean
+  wrote?: boolean
 }
 const frameFor = async () => ((await PortalLayout({ children: null })) as ReactElement<FrameProps>).props
 const navDataFor = async () => ((await PortalLayout({ children: null })) as ReactElement<FrameProps>).props.navData
@@ -57,6 +58,18 @@ describe('the account the shell is drawn for', () => {
     expect((await frameFor()).user.personalLogin).toBeUndefined()
     login.personal = true
     expect((await frameFor()).user).toMatchObject({ id: 'carrie', personalLogin: true })
+  })
+})
+
+// 27 Dec 2026: Marketing's shell asks its counts again after a write, never because the page only read itself again (components/mkt/shell/pulse.ts).
+// Which of the two it was the browser cannot tell once both are on their way; the request can.
+describe('drawn again', () => {
+  it('with a Server Action’s answer it says that somebody wrote; asked for again it does not', async () => {
+    mocks.requireAuth.mockResolvedValue(withActions({ id: 'm', role: 'staff', permissions: ['marketing'] }))
+    expect((await frameFor()).wrote).toBe(false)
+    jar.action = '7f0a'
+    expect((await frameFor()).wrote).toBe(true)
+    jar.action = null
   })
 })
 

@@ -7,9 +7,9 @@ import { SAY_MAX, sayLength, talkFromRow, type TalkDoc, type TalkSpot } from './
 
 /**
  * What is done to a conversation (Marketing View v2, 2026-12-27 — note 07, mig 20261227040000): said, on a part of a page or
- * under what was said; closed and opened again; one's own words taken back and put back; read. Whoever may open the page may
- * write on it, so all of it asks Marketing · View, here and again in the database — one gate for all: a page that wires itself
- * in adds its address to it. The answer is the page's conversations as they stand. No page is drawn again: they are read in the
+ * under what was said; closed and opened again; deleted and put back — one's own, or anybody's by a manager (27 Dec 2026, mig
+ * 20261227210500: the database asks) —; read. Whoever may open the page may write on it, so all of it asks Marketing · View, here
+ * and again in the database — one gate for all: a page that wires itself in adds its address to it. The answer is the page's conversations as they stand. No page is drawn again: they are read in the
  * browser (components/mkt/talk), nothing the server draws has them.
  */
 export type TalkWrite =

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useEscape } from '@/components/hrv/overlay'
 import { fileRoute } from '@/lib/storage/browser'
 import { faceAt, reelOf, sheetOf } from '@/lib/marketing/buddy/figure'
@@ -12,15 +12,18 @@ import type { HomeOf } from '@/lib/marketing/home/room'
 import { stillPic } from '@/lib/marketing/home/view'
 import { ONE_OF } from '@/lib/marketing/home/words'
 import { calledName, personHue } from '@/lib/marketing/shell'
+import { namedIn, sayBits, type TalkPerson } from '@/lib/marketing/talk'
 import { Face, useDrop, type DropItem } from '../frame/Drop'
 import { Icon } from '../frame/icons'
+import { useTyping } from '../frame/useTyping'
 import f from '../frame/frame.module.css'
 import type { Talk } from './useTalk'
 import s from './home.module.css'
 
 // The team chat on the wall (Marketing View v2, note 03; ⑦-3): the team's thread, newest at the foot — each by the face of
 // their buddy, stickers that are its movements, photos of a home, what one gave or liked as a line in the middle. Its title
-// opens one's direct messages, and the review for whoever may. What is typed, one's own buddy says out loud.
+// opens one's direct messages, and the review for whoever may. What is typed, one's own buddy says out loud; a name after @ is
+// told, in their bell and by one's own buddy (Marketing View v3, 27 Dec 2026).
 
 const picOf = (id: Sticker, kind: BuddyKind, w: number): CSSProperties => {
   const [, , act, frame] = STICKERS.find(x => x[0] === id) ?? STICKERS[0]
@@ -29,7 +32,11 @@ const picOf = (id: Sticker, kind: BuddyKind, w: number): CSSProperties => {
   return { ...(stillPic(from + (what === 'face' ? Number(n) : Math.min(frame, many - 1)), w, 0.9) as CSSProperties), backgroundImage: `url(${sheetOf(kind)})` }
 }
 
+const NOBODY: readonly TalkPerson[] = []
+
 export interface ChatPeople {
+  /** One's own first name. */
+  first: string
   people: readonly HomeOf[]
   /** What somebody's buddy is called: by its owner's name for it. */
   nameOf: (kind: BuddyKind, staff: string) => string
@@ -57,6 +64,14 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
   const all = thread?.messages ?? []
   const lobby = to === LOBBY
 
+  // Whom one may name: the team, who has a login to hear it with. In a chat of two there is nobody to call.
+  const box = useRef<HTMLInputElement>(null)
+  const team = useMemo<TalkPerson[]>(() => {
+    const one = (staff: string, first: string): TalkPerson => ({ id: staff, name: calledName(first), full: calledName(first), hue: personHue(staff), login: true })
+    return [...(me ? [one(me, who.first)] : []), ...list.dms.map(d => one(d.staff, d.first))]
+  }, [me, who.first, list.dms])
+  const typing = useTyping({ words: typed, put: talk.type, field: box, people: lobby ? team : NOBODY, me })
+
   // The newest in view — unless one reads further up; what one sends oneself always.
   const last = all.at(-1)?.id ?? 0
   const low = useRef(true)
@@ -66,7 +81,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
     const at = was.current
     if (el && (at.to !== to || low.current || sending.length > at.n)) el.scrollTop = el.scrollHeight
     was.current = { to, n: sending.length }
-  }, [to, last, sending.length, sticks])
+  }, [to, last, sending.length, sticks, typing.many])
   useEffect(() => { setSticks(false) }, [to])
 
   const send = () => {
@@ -74,7 +89,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
     if (!text) return
     setSticks(false)
     if (lobby) onSay(text)
-    void talk.send()
+    void talk.send(lobby ? namedIn(text, team).filter(id => id !== me) : [])
   }
   const others: DropItem[] = me ? [
     { name: 'Team chat', v: LOBBY, note: list.lobby.unread && !lobby ? 'New' : undefined },
@@ -108,7 +123,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
             {/* eslint-disable-next-line @next/next/no-img-element -- behind the session, small */}
             <img src={fileRoute('marketing', x.path)} alt="" loading="lazy" draggable={false} />
           </button>
-        ) : m.body ? <p>{m.body}</p> : null}
+        ) : m.body ? <p>{m.names ? sayBits(m.body, m.names, team).map((b, k) => (b.at ? <b key={k} className={s.named}>{b.v}</b> : b.v)) : m.body}</p> : null}
         {m.project ? <Link className={s.task} href={`/marketing/projects/${encodeURIComponent(m.project.track || m.project.id)}`} prefetch={false}><small>{m.project.track}</small><span>{m.project.title}</span></Link> : null}
         <time dateTime={m.at}>{chatTime(m.at)}</time>
       </div>
@@ -134,20 +149,35 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
         {thread?.more ? <button type="button" className={s.earlier} onClick={() => { low.current = false; void talk.earlier() }}>Earlier</button> : null}
         {thread && !all.length && !sending.length ? <p className={s.silent}>No messages yet</p> : null}
         {all.map(line)}
-        {sending.map(x => <div key={`s${x.key}`} className={`${s.line} ${s.mine} ${s.sending}`}><p>{x.body}</p></div>)}
+        {sending.map(x => (
+          <div key={x.key} className={`${s.line} ${s.mine} ${x.held ? s.held : s.sending}`}>
+            <p>{x.body}</p>
+            {x.held ? (
+              <span>
+                <button type="button" onClick={() => void talk.again(x)}>Send again</button>
+                <button type="button" title="Discard" aria-label="Discard" onClick={() => talk.letGo(x.key)}><Icon name="x" /></button>
+              </span>
+            ) : null}
+          </div>
+        ))}
       </div>
       {canSpeak && sticks ? (
         <div className={s.sticks} role="group" aria-label="Stickers">
           {STICKERS.map(([id, name]) => <button key={id} type="button" title={name} aria-label={name} onClick={() => { setSticks(false); onStick(id) }}><i className={s.stick} style={picOf(id, who.own, 58)} /></button>)}
         </div>
       ) : null}
+      {canSpeak && typing.list ? <div className={s.names}>{typing.list}</div> : null}
       {canSpeak ? (
         <div className={s.write}>
           {lobby ? <button type="button" className={f.round} title="Stickers" aria-label="Stickers" aria-expanded={sticks} onClick={() => setSticks(v => !v)}><Icon name="paw" /></button> : null}
           <input
-            type="text" placeholder="Say something" aria-label={lobby ? 'Say something' : `Message ${title}`} maxLength={CHAT_MAX} autoComplete="off" value={typed} onFocus={talk.mark}
-            onChange={e => talk.type(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); send() } }}
+            ref={box} type="text" placeholder="Say something" aria-label={lobby ? 'Say something' : `Message ${title}`} maxLength={CHAT_MAX} autoComplete="off" value={typed} onFocus={talk.mark}
+            onKeyDown={e => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229 || typing.keys(e) || e.key !== 'Enter') return
+              e.preventDefault()
+              send()
+            }}
+            {...typing.on}
           />
           <button type="button" className={s.send} title="Send" aria-label="Send" disabled={!typed.trim()} onClick={send}><Icon name="send" /></button>
         </div>

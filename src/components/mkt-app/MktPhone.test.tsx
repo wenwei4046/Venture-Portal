@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/components/mkt/fonts', () => ({ nunito: { variable: '' }, plex: { variable: '' }, lookFamily: (f: string) => f }))
 const shell = vi.hoisted(() => ({ data: null as unknown }))
-vi.mock('@/components/mkt/shell/useMktShell', () => ({ useMktShell: () => ({ data: shell.data, reload: vi.fn() }), readMktNotices: async () => [], readQuoteStates: async () => ({}) }))
+vi.mock('@/components/mkt/shell/useMktShell', () => ({ useMktShell: () => shell.data, countAgain: vi.fn(), readMktNotices: async () => [], readQuoteStates: async () => ({}) }))
 vi.mock('@/lib/push/actions', () => ({ readNotices: vi.fn(async () => ({ ok: true })), reportPushTrouble: vi.fn() }))
 vi.mock('@/lib/marketing/talk-actions', () => ({ writeMktTalk: vi.fn(async () => ({ ok: true, talk: null })) }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: async () => ({ data: null, error: null }) }) }))
