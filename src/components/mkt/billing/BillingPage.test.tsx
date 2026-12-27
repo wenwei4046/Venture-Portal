@@ -733,6 +733,15 @@ describe('two at once, and nobody', () => {
     actions.saveMktSold.mockImplementation(real)
     await wait(5100)
     expect([line(19).textContent, db.lines.find(l => l.id === sampleLine(19))?.prices[0].amount]).toEqual(['Product launchCNY sofa subscriptionRM 5,000', 5000])
+    // Typed on: on its way again, nothing is said of it — until nobody answers once more, and that is said once more.
+    await press(line(19))
+    await type(within(line(19)).getByRole('textbox', { name: 'Price in RM' }), '6000')
+    expect([line(19).textContent, said()]).toEqual([expect.not.stringContaining('Not saved'), ''])
+    actions.saveMktSold.mockImplementation(offline)
+    await wait(800)
+    expect([line(19).textContent, said()]).toEqual([expect.stringContaining('Not saved'), 'It could not be saved. Please try again.'])
+    actions.saveMktSold.mockImplementation(real)
+    await wait(5100)
     const add = actions.addMktSold.getMockImplementation()!
     actions.addMktSold.mockImplementation(offline)
     await press(button('Add 2 posts'))
