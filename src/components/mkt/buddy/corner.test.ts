@@ -9,7 +9,8 @@ let boxes: { el: HTMLElement; x: number; y: number; w: number; h: number }[] = [
 let corner: Corner | null = null
 let busy = false
 const hush = vi.fn()
-const standing = (): Standing | null => ({ at: [320, 270, 165, 60], wide: 330, tall: 110, floor: 12, unit: 40, busy, asks: false })
+let floor = 12
+const standing = (): Standing | null => ({ at: [320, 270, 165, 60], wide: 330, tall: 110, floor, unit: 40, busy, asks: false })
 const place = () => document.getElementById('bd')?.dataset.place
 /** Something of the page, `right` and `bottom` from the window's edge. */
 function put(tag: string, right: number, bottom: number, w: number, h: number, style: Partial<CSSStyleDeclaration> = {}, into: HTMLElement = room()) {
@@ -30,6 +31,7 @@ beforeEach(() => {
   document.body.innerHTML = '<main><div data-mv-room style="background-color: rgb(239, 232, 222)"></div></main><div id="bd"><button class="bd-hit"></button></div>'
   boxes = []
   busy = false
+  floor = 12
   hush.mockClear()
   document.elementsFromPoint = (x: number, y: number) => [
     ...boxes.filter(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h).map(b => b.el).reverse(), room(), document.body, document.documentElement,
@@ -133,6 +135,47 @@ describe('where they stand', () => {
     expect(place()).toBe('away')
     corner?.stop()
     await start(true)
+    expect(place()).toBe('stand')
+  })
+})
+
+// 2026-12-27 (PR 15): in the Marketing app they stand on its tabs. Those are links: asked of what lies at their feet, the corner
+// found something to press there on every screen, and nobody ever came out.
+describe('on the Marketing app they stand on its tabs', () => {
+  const app = (away = false) => {
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+    const tabs = put('nav', 12, away ? -72 : 10, 366, 60, { backgroundColor: 'rgb(255, 255, 255)' }, document.body)
+    tabs.setAttribute('data-mkt-tabs', 'on')
+    for (let i = 0; i < 5; i++) put('a', 20 + i * 70, away ? -64 : 18, 66, 44, {}, tabs)
+    floor = 72
+    const bottom = innerHeight + (away ? 60 : 0)
+    ;(document.getElementById('bd') as HTMLElement).getBoundingClientRect = () => ({ bottom, top: bottom, left: 0, right: 390, width: 390, height: 0, x: 0, y: bottom, toJSON: () => null })
+  }
+  it('the tabs are not in their way', async () => {
+    app()
+    await start(true)
+    expect([place(), corner?.mayTalk('hi')]).toEqual(['stand', true])
+  })
+  it('a card above the tabs: their heads; a button there: gone; one on the page behind the tabs: as if it were not there', async () => {
+    app()
+    const card = put('div', 0, 74, 390, 200, CARD)
+    await start(true)
+    expect(place()).toBe('peek')
+    const button = put('button', 40, 90, 60, 36, {}, card)
+    await wait(720)
+    expect(place()).toBe('away')
+    boxes = boxes.filter(b => b.el !== button && b.el !== card)
+    put('button', 40, 20, 60, 36)
+    await wait(720)
+    expect(place()).toBe('stand')
+  })
+  it('the tabs stepped aside: what lies at the foot of the page counts again', async () => {
+    app(true)
+    const button = put('button', 40, 20, 60, 36)
+    await start(true)
+    expect(place()).toBe('away')
+    boxes = boxes.filter(b => b.el !== button)
+    await wait(720)
     expect(place()).toBe('stand')
   })
 })

@@ -5,11 +5,11 @@
 #bd canvas { position: absolute; left: 0; bottom: 0; display: block; pointer-events: none; }
 #bd button, .bd-skin button { font: inherit; color: inherit; }
 /* On the view's pages they make way (corner.ts): over a card only their heads show, over a button and with a window open they are gone. */
-#bd > :is(canvas, .bd-hit, .bd-dish) { translate: 0 var(--bd-down, 0px); transition: translate .5s cubic-bezier(.3, 1.25, .4, 1); }
+#bd > :is(canvas, .bd-hit, .bd-dish) { translate: 0 var(--bd-down, 0px); transition: translate .5s cubic-bezier(.3, 1.25, .4, 1), clip-path .5s cubic-bezier(.3, 1.25, .4, 1); }
 #bd > .bd-say { translate: 0 var(--bd-down, 0px); }
 #bd[data-place='peek'] { --bd-down: 58px; }
 #bd[data-place='away'] { --bd-down: 230px; }
-#bd[data-place='away'] > :is(canvas, .bd-hit, .bd-dish) { transition: translate .28s cubic-bezier(.5, 0, .8, .4); }
+#bd[data-place='away'] > :is(canvas, .bd-hit, .bd-dish) { transition: translate .28s cubic-bezier(.5, 0, .8, .4), clip-path .28s cubic-bezier(.5, 0, .8, .4); }
 #bd[data-place='away'] > :is(.bd-hit, .bd-dish, .bd-say) { pointer-events: none; }
 .bd-hit { position: absolute; left: 0; bottom: 0; padding: 0; border: 0; background: none; border-radius: 46%; pointer-events: auto; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .bd-hit:active { cursor: grabbing; }
@@ -55,9 +55,12 @@ body.has-bd [data-mkt-own]::after { content: ""; display: block; height: 128px; 
 .bd-tab:hover { color: rgb(var(--bd-ink)); }
 .bd-tab svg { width: 20px; height: 20px; fill: currentColor; }
 @media (max-width: 699px) { .bd-tab { bottom: calc(18px + var(--mv-foot, 72px)); width: 38px; height: 54px; } }
-/* On the Marketing app they stand on its tabs (engine.ts, 72px up), and come down to the foot of the page when those step aside. */
+/* On the Marketing app they stand on its tabs (engine.ts, 72px up; the tabs end at 70px), make way behind them — never in front, nor
+   before a finger on a tab — and come down to the foot of the page when those step aside. */
 body:has([data-mkt-app]) #bd { bottom: calc(var(--mv-tabs-gap, 10px) - 10px); transition: bottom .26s cubic-bezier(.2, .8, .2, 1); }
 body:has([data-mkt-tabs][data-away]) #bd { bottom: calc(var(--safe-bottom, 0px) - 60px); }
+body:has([data-mkt-app]) #bd > canvas { clip-path: inset(0 0 calc(70px + var(--bd-down, 0px)) 0); }
+body:has([data-mkt-app]) #bd > :is(.bd-hit, .bd-dish) { clip-path: inset(-6px -6px calc(var(--bd-down, 0px) - 2px) -6px); }
 @media (prefers-reduced-motion: reduce) { body:has([data-mkt-app]) #bd { transition: none; } }
 
 /* ── Their menu and what is said when one goes home ── */
