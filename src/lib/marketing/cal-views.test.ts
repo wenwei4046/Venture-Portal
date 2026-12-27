@@ -234,6 +234,15 @@ describe('By company', () => {
     expect(board4('nobody', '', { ...homePlace('co', TODAY), from: '2027-06-07' })).toHaveLength(board.subs.length)
     expect(board4(null, 'CAR').map(r => r.co.code)).toEqual(['CAR'])
   })
+  // The user's own test, 27 Dec 2026 (9): CMI has stopped, and still stood there.
+  it('one nothing new is for has a row while something of it is there, or it is the one looked for', () => {
+    const every = board.subs.map(s => s.code)
+    const codes = (from: string, co = '') => coRows({
+      place: { ...homePlace('co', TODAY), from }, weeks: 4, work, rows: at, camps: campsOf(work, co), who: null, co, companies: board.subs.map(s => (s.code === 'CAR' ? { ...s, closed: true as const } : s)), today: TODAY,
+    }).map(r => r.co.code)
+    // In June nothing is there yet.
+    expect([codes(homePlace('co', TODAY).from), codes('2027-06-07'), codes('2027-06-07', 'CAR')]).toEqual([every, every.filter(c => c !== 'CAR'), ['CAR']])
+  })
   // The review, 2026-12-27: it stood on today in the other two views, and nowhere here.
   it('a late report of a finished task stands in this week, once, by its own name', () => {
     const done = work.jobs.find(j => j.steps.every(s => s.at === 'done') && at.get(j.key)?.co?.code === 'CAR')!

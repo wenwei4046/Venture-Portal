@@ -10,6 +10,7 @@ import { allowedRoute, landing, requestPage, sends, shows } from "./app-access";
 import { setViewAs } from "@/components/layout/view-as-actions";
 import PushAsk from "@/components/pwa/PushAsk";
 import { useStatusBar } from "@/components/pwa/status-bar";
+import { useIrLook } from "./look";
 import { reportPushTrouble, savePushSubscription } from "@/lib/push/actions";
 import type { MemberOrderBook } from "@/lib/member/order-book";
 import { arenaRankings, marginBrandCodes, ownSchemeBrandCodes, ownSchemeKpiQty, type MemberArenaSnapshot } from "@/lib/member/arena";
@@ -124,6 +125,7 @@ import { foodOpenTo, transportPartsFor, type ClaimRates } from "@/lib/member/cla
 import type { HonourKind, MemoVM, RequestKindVM, WorkKey } from "./profile/profile-vm";
 import { protoVaGroups } from "./fixtures/proto-profile";
 import CrmApp, { type CrmOpen } from "../crm/CrmApp";
+import { IrSimple } from "../crm/shared/ir-simple";
 import { DeskLoading } from "../crm/desk/DeskLoading";
 import { crmBrandsOfView, crmViewSwitch } from "@/lib/member/crm-view";
 import type { CrmViewSwap } from "../crm/shared/view-swap";
@@ -425,6 +427,8 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   // IR's Quote is the renovation package (2026-11-05, the IR Quote handoff — .claude/rules/revenue/revenue-app.md › IR QUOTE):
   // a membership whose code is IR opens Quote on it, never the brand list.
   const irQuote = membership?.code === "IR";
+  // …and IR has a look of its own (2026-12-27, look.ts): colours only, Fair and DC as they were.
+  const irLook = useIrLook(irQuote);
   const [irqSettings, setIrqSettings] = useState(false);
   // Where Quotation settings were opened from (v4 notes/18-B): "crm" = CRM › Profile › Quotation settings, whose Back
   // (and the phone's) returns to the CRM on Profile; null = the Quote screen or the sidebar, as before.
@@ -1690,11 +1694,11 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   const atHome = route.screen === home && route.pf === null && route.ins === "main" && route.arena === "hub";
   const showHeader = route.screen === "today" || route.screen === "calc" || (home !== "today" && atHome);
   // Profile's glow runs up into the status bar until the page scrolls (or View as covers it, or the header sits above it).
-  const statusBg = route.screen === "account" && !route.pf && !compact && !vaOpen && !showHeader ? "var(--rv-peach)" : "var(--rv-white)";
+  const statusBg = !irQuote && route.screen === "account" && !route.pf && !compact && !vaOpen && !showHeader ? "var(--rv-peach)" : "var(--rv-page)";
   // …and the phone's own status bar with it (components/pwa/status-bar.ts, 2026-10-17); the CRM paints its own while open.
   useStatusBar(statusBg, live && !desk && !onCrm);
   const screenVars = {
-    "--status-bg": statusBg,
+    "--status-bg": irQuote ? "transparent" : statusBg, // IR: the light behind the page runs up under the clock
     "--status-h": live ? "env(safe-area-inset-top, 0px)" : android ? "38px" : "54px",
   } as CSSProperties;
 
@@ -1881,7 +1885,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
     } else if (pf === "crm" && crm) {
       // The CRM is the signed-in account's own (the Principal: the Control panel), whoever is being viewed.
       // On a computer the Control panel draws the app's frame itself (CRM Desktop rev 1): its greeting, bell and links are these.
-      page = <CrmApp live={!initialData.demo} salesperson={data.profile.name} desk={desk} open={crmOpen} onReady={() => setCrmReady(true)}
+      page = <IrSimple.Provider value={irQuote}><CrmApp live={!initialData.demo} salesperson={data.profile.name} desk={desk} open={crmOpen} onReady={() => setCrmReady(true)}
         view={crmBrandsOfView(membership?.code || membership?.name)} viewSub={membership?.id ?? null} onViewOf={crmViewOf} viewSwap={crmViewSwap}
         onExit={exitCrm} onQuoteSettings={!desk && productList ? openIrqFromCrm : undefined} deskApp={desk ? {
         greeting: fixture?.greeting ?? greeting(), subName: membership?.name ?? "", dateLine: `${longDayLabel(today)} · ${quarterLabel(today)}`,
@@ -1894,7 +1898,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
           : crossViews.length > 1 ? { current: "crm", label: "CRM", rows: crossViews.map(v => [v.key, v.label] as const),
             onPick: id => { const to = crossViews.find(v => v.key === id); if (to && device === "live") window.location.assign(to.href); } }
           : null,
-      } : undefined} />;
+      } : undefined} /></IrSimple.Provider>;
     } else if (pf === "memos") {
       page = <MemosPage memos={memoVMs} tab={memoTab} onTab={setMemoTab} onBack={back} onOpen={openMemo} />;
     } else if (pf === "it" || pf === "itdesk") {
@@ -1916,7 +1920,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
         changePassword: ownPassword ? () => setPwOpen(true) : undefined,
         changeEmail: ownEmail ? () => setEmailOpen(true) : undefined,
         itSupport: !viewed && !data.demo && !fixture ? () => goScreen("account", { pf: "it" }) : undefined,
-      }} views={live && !desk && principal && !viewed ? { current: "revenue_member", pick: pickModule } : null} />;
+      }} look={irQuote ? irLook : undefined} views={live && !desk && principal && !viewed ? { current: "revenue_member", pick: pickModule } : null} />;
     }
   } else {
     page = <Pending screen={route.screen} />;
@@ -2098,7 +2102,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
 
   const frame = device === "ios" ? s.frameIos : device === "android" ? s.frameAndroid : device === "desktop" ? s.frameDesk : "";
   return (
-    <div ref={appRef} className={`${base.root} ${s.app} ${live ? s.appLive : ""}`} data-revenue-app style={!live ? { width: device === "desktop" ? 1440 : device === "android" ? 410 : 414 } : undefined}>
+    <div ref={appRef} className={`${base.root} ${s.app} ${live ? s.appLive : ""}`} data-revenue-app data-rv-look={irQuote ? "ir" : "own"} style={!live ? { width: device === "desktop" ? 1440 : device === "android" ? 410 : 414 } : undefined}>
       {live ? screen : <div className={`${s.frame} ${frame}`}>{screen}</div>}
       {switching?.to === "crm" && (
         <ViewSwitchCurtain from="Revenue" to="CRM" ready={crmReady} screen={screenRef}

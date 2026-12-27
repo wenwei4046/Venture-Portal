@@ -56,7 +56,7 @@
 .itemTitle { margin: 3px 0 0; font-size: calc(15px * var(--rv-type)); font-weight: 650; line-height: 1.35; color: var(--rv-ink); text-wrap: pretty; }
 .itemSub { margin: 3px 0 0; font-size: calc(13px * var(--rv-type)); line-height: 1.45; color: var(--rv-sub); text-wrap: pretty; }
 
-.big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: 14px; background: var(--rv-brown); color: var(--rv-white); padding: 12px 4px; }
+.big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: 14px; background: var(--rv-brown); color: var(--rv-on); padding: 12px 4px; }
 .bigCell { text-align: center; }
 .bigV { font-family: var(--font-display-rv); font-size: calc(20px * var(--rv-type)); font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .bigL { font-size: calc(11.5px * var(--rv-type)); color: var(--rv-blush); margin-top: 2px; }
@@ -91,3 +91,7 @@
 .k_hire { background: var(--rv-sand); color: var(--rv-brown); }
 .kk_room { color: var(--rv-slate); }
 .kk_hire { color: var(--rv-brown); }
+
+/* ── IR'S OWN LOOK (2026-12-27, app/look.ts): light figures, quiet titles, round buttons, cards with no line ── */
+:global([data-rv-look="ir"]) .title { font-weight: 600; letter-spacing: -.02em; font-size: calc(24px * var(--rv-type)); }
+:global([data-rv-look="ir"]) .bigV { font-weight: 500; letter-spacing: -.02em; }

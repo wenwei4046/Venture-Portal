@@ -711,9 +711,25 @@ describe('its story', () => {
     type(field('New name for every sofa'), 'Storage')
     await key(field('New name for every sofa'), 'Enter')
     expect(acts.nameMktItem).toHaveBeenLastCalledWith('2990', 'SOFA', 'Storage', true)
+    // 2026-12-27 — the user's own test, point 14: Enter is said, a press on it does the same, and Done takes what still stands there.
+    type(field('New name for every sofa'), 'Washable')
+    await press(button('Enter'))
+    expect([acts.nameMktItem.mock.calls.at(-1)![2], field('New name for every sofa').value]).toEqual(['Washable', ''])
+    expect(screen.queryByRole('button', { name: 'Enter' })).toBeNull()
+    type(field('New name for every sofa'), 'Storage')
     await press(button('Done'))
+    expect(acts.nameMktItem.mock.calls.map(c => c[2])).toEqual(['About', 'Storage', 'Washable', 'Storage'])
     expect(button('Storage')).toBeEnabled()
     expect(acts.saveMktProduct).not.toHaveBeenCalled()
+  })
+  // 2026-12-27, the review of #1383: the pencil no longer emptied the field, and Done made it a name for every sofa.
+  it('a word begun for this product alone never becomes a name for every one of its kind', async () => {
+    await draw('?brand=2990&model=Annsa')
+    type(field('Your own'), 'Only here')
+    await press(button('Edit this list'))
+    expect(field('New name for every sofa').value).toBe('')
+    await press(button('Done'))
+    expect(acts.nameMktItem).not.toHaveBeenCalled()
   })
   it('moved, and taken off with a way back that keeps what was written meanwhile', async () => {
     await draw('?brand=2990&model=2392')

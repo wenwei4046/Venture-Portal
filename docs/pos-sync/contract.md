@@ -102,7 +102,8 @@ waits for *Publish* there. A home whose yes was taken back, in the POS or in Mar
 ## The way back
 
 First on the POS's database, the whole block in one go. It has its own stories, series and places again, as they stood before the first answer, and its editor is open. The
-prices typed since the switch stay (`vp_feed.putting` keeps the block's own writing from touching them), and stand in the stories again:
+prices typed since the switch stay (`vp_feed.putting` keeps the block's own writing from touching them), and stand in the stories again. A customer's home whose
+yes was taken back since is there without it: every home whose photo the portal's last word of its product does not show waits for a new tick.
 
 <!-- back, the POS -->
 ```sql
@@ -114,6 +115,11 @@ UPDATE public.product_stories s
    SET model_name = b.was ->> 'model_name', category = b.was ->> 'category', series = (b.was ->> 'series')::smallint, content = b.was -> 'content',
        archived_at = (b.was ->> 'archived_at')::timestamptz, archived_by = b.was ->> 'archived_by', archived_by_name = b.was ->> 'archived_by_name', updated_at = now()
   FROM vp_feed.before_marketing b WHERE b.what = 'product_stories' AND b.key = s.id::text;
+UPDATE public.product_stories s
+   SET content = jsonb_set(s.content, '{homes}', (SELECT jsonb_agg(CASE WHEN h.e -> 'ok' = 'true'::jsonb AND NOT EXISTS (
+         SELECT 1 FROM vp_feed.portal_products p, jsonb_path_query(p.product, '$.story.homes[*].photo.key') g WHERE p.model_id = s.model_id AND NOT p.gone AND g = h.e #> '{photo,key}')
+       THEN h.e || '{"ok": false}'::jsonb ELSE h.e END ORDER BY h.o) FROM jsonb_array_elements(s.content -> 'homes') WITH ORDINALITY AS h(e, o)))
+ WHERE s.content @? '$.homes[*] ? (@.ok == true)';
 UPDATE public.product_series s
    SET name = b.was ->> 'name', description = b.was ->> 'description', tone = b.was ->> 'tone', features = b.was ->> 'features', updated_at = now()
   FROM vp_feed.before_marketing b WHERE b.what = 'product_series' AND b.key = s.series::text;
@@ -125,7 +131,7 @@ DELETE FROM public.product_specs;
 SELECT set_config('vp_feed.putting', '', false);
 ```
 
-To stop reading and keep everything as it stands instead, leave out the four statements between `products_from_marketing` and the one with `product_own_prices`, and the `DELETE`.
+To stop reading and keep everything as it stands instead, leave out the five statements between `products_from_marketing` and the one with `product_own_prices`, and the `DELETE`.
 
 Then on the portal's, so that its page follows the POS's feed again. Nothing written there is lost:
 

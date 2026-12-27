@@ -28,13 +28,13 @@ export function DeskKeyLog({ v }: { v: KeyLogVM }) {
     <div style={{ display: "flex", flexDirection: "column", gap: "12px", paddingTop: "16px", minWidth: 0 }}>
       <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
         <div role="group" aria-label="Key" style={{ height: "32px", padding: "3px", boxSizing: "border-box", borderRadius: "8px", background: "var(--crm-field)", display: "flex", gap: "2px", font: "500 12px Inter, sans-serif" }}>
-          {v.states.map(o => <button key={o.label} type="button" onClick={o.pick} aria-pressed={o.on} style={{ ...BTN, padding: "0 10px", borderRadius: "6px", whiteSpace: "nowrap", background: o.on ? "#fff" : "transparent", boxShadow: o.on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: o.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{o.label} <span style={{ color: "var(--crm-faint)" }}>{o.n}</span></button>)}
+          {v.states.map(o => <button key={o.label} type="button" onClick={o.pick} aria-pressed={o.on} style={{ ...BTN, padding: "0 10px", borderRadius: "6px", whiteSpace: "nowrap", background: o.on ? "var(--crm-card)" : "transparent", boxShadow: o.on ? "0 1px 2px rgba(42,22,12,.12)" : "none", color: o.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>{o.label} <span style={{ color: "var(--crm-faint)" }}>{o.n}</span></button>)}
         </div>
-        <select value={v.room} onChange={v.setRoom} aria-label="Showroom" style={{ height: "32px", borderRadius: "7px", border: "1px solid var(--crm-line)", padding: "0 8px", font: "500 12.5px Inter, sans-serif", background: "#fff", color: "var(--crm-ink)" }}>
+        <select value={v.room} onChange={v.setRoom} aria-label="Showroom" style={{ height: "32px", borderRadius: "7px", border: "1px solid var(--crm-line)", padding: "0 8px", font: "500 12.5px Inter, sans-serif", background: "var(--crm-card)", color: "var(--crm-ink)" }}>
           {v.rooms.map(r => <option key={r.v} value={r.v}>{r.label}</option>)}
         </select>
         {v.out > 0 && <span style={{ font: "500 12.5px Inter, sans-serif", color: "var(--crm-oxblood)" }}>{v.out} key{v.out === 1 ? "" : "s"} still out</span>}
-        <button type="button" onClick={() => void v.excel()} disabled={!v.rows.length} style={{ ...BTN, marginLeft: "auto", height: "32px", padding: "0 12px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "6px", border: "1px solid var(--crm-line)", background: "#fff", font: "500 12px Inter, sans-serif", color: "var(--crm-ink)", opacity: v.rows.length ? 1 : 0.5 }} className="crm4a-outline"><Ic name="download" size={13} />Export</button>
+        <button type="button" onClick={() => void v.excel()} disabled={!v.rows.length} style={{ ...BTN, marginLeft: "auto", height: "32px", padding: "0 12px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "6px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "500 12px Inter, sans-serif", color: "var(--crm-ink)", opacity: v.rows.length ? 1 : 0.5 }} className="crm4a-outline"><Ic name="download" size={13} />Export</button>
       </div>
       {!v.total ? (
         <div style={{ padding: "48px 20px", textAlign: "center", font: "400 13px/1.6 Inter, sans-serif", color: "var(--crm-muted)", borderTop: "1px solid var(--crm-ink)" }}>

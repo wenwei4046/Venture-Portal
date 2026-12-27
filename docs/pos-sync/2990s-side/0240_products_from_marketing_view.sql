@@ -325,6 +325,7 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
 DECLARE
   p jsonb;
   g vp_feed.portal_products;
+  v_gone text;
 BEGIN
   PERFORM set_config('vp_feed.putting', 'on', true);
   IF EXISTS (SELECT 1 FROM public.products_from_marketing f WHERE f.since IS NULL) THEN
@@ -358,10 +359,14 @@ BEGIN
     END;
   END LOOP;
 
-  FOR g IN SELECT * FROM vp_feed.portal_products x WHERE NOT x.gone AND jsonb_typeof(p_answer -> 'gone') = 'array' AND p_answer -> 'gone' ? x.model_id LOOP
-    UPDATE public.product_stories SET archived_at = now(), archived_by = 'venture-portal', archived_by_name = 'Marketing View' WHERE model_id = g.model_id AND archived_at IS NULL;
-    DELETE FROM public.product_specs x WHERE x.model_id = g.model_id;
-    UPDATE vp_feed.portal_products SET gone = true, error = NULL, put_at = now() WHERE model_id = g.model_id;
+  -- Taken back. Also where nothing here says that the portal had given it: this database may have been put back from a backup since.
+  FOR v_gone IN SELECT DISTINCT e FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(p_answer -> 'gone') = 'array' THEN p_answer -> 'gone' ELSE '[]'::jsonb END) e
+            WHERE EXISTS (SELECT 1 FROM vp_feed.portal_products x WHERE x.model_id = e AND NOT x.gone)
+               OR EXISTS (SELECT 1 FROM public.product_stories s WHERE s.model_id = e AND s.archived_at IS NULL)
+               OR EXISTS (SELECT 1 FROM public.product_specs x WHERE x.model_id = e) LOOP
+    UPDATE public.product_stories SET archived_at = now(), archived_by = 'venture-portal', archived_by_name = 'Marketing View' WHERE model_id = v_gone AND archived_at IS NULL;
+    DELETE FROM public.product_specs x WHERE x.model_id = v_gone;
+    UPDATE vp_feed.portal_products SET gone = true, error = NULL, put_at = now() WHERE model_id = v_gone;
   END LOOP;
   PERFORM set_config('vp_feed.putting', '', true);
 END
@@ -420,8 +425,8 @@ BEGIN
 
   -- Refused or unreachable: again after two minutes. Everything stays as it stands meanwhile.
   IF st.failed_at > now() - interval '2 minutes' THEN RETURN 'later'; END IF;
-  -- One that could not be put in is tried again.
-  IF EXISTS (SELECT 1 FROM vp_feed.portal_products x WHERE x.error IS NOT NULL AND NOT x.gone) THEN
+  -- One that could not be put in is tried again — never before the switch: one left from an earlier time would be the switch itself.
+  IF NOT v_first AND EXISTS (SELECT 1 FROM vp_feed.portal_products x WHERE x.error IS NOT NULL AND NOT x.gone) THEN
     PERFORM vp_feed.apply_portal_products(jsonb_build_object('products', (SELECT jsonb_agg(x.product) FROM vp_feed.portal_products x WHERE x.error IS NOT NULL AND NOT x.gone)));
   END IF;
   -- Until it has changed hands, the portal is asked once it has been told all that stands here.
@@ -434,7 +439,7 @@ BEGIN
   END IF;
   SELECT d.decrypted_secret INTO v_key FROM vault.decrypted_secrets d WHERE d.name = 'vp_product_stories_key';
   IF v_key IS NULL THEN RETURN 'no key'; END IF;
-  SELECT string_agg(x.model_id, ',' ORDER BY x.model_id) INTO v_not FROM vp_feed.portal_products x WHERE NOT x.gone AND x.error IS NOT NULL;
+  SELECT string_agg(x.model_id, ',' ORDER BY x.model_id) INTO v_not FROM vp_feed.portal_products x WHERE NOT v_first AND NOT x.gone AND x.error IS NOT NULL;
   UPDATE vp_feed.portal_products_state SET requested_at = now(), asked_digest = v_digest, request_id = net.http_get(
       url := st.url || coalesce('?not=' || v_not, ''),
       headers := jsonb_build_object('x-sync-secret', v_key) || CASE WHEN st.version IS NOT NULL THEN jsonb_build_object('If-None-Match', '"' || st.version || '"') ELSE '{}'::jsonb END,

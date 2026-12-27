@@ -251,6 +251,16 @@ export async function renameMktCompany(sub: string, name: string): Promise<Done>
   return { ok: true }
 }
 
+/** Whether something new may be for a company, the group's own too (mkt_offered): every page that lists them follows. */
+export async function offerMktCompany(sub: string, on: boolean): Promise<Done> {
+  await requireActionOn('/marketing/library', 'marketing', 'manage')
+  if (!isId(sub) || typeof on !== 'boolean') return { ok: false, reason: 'That company is not there any more.' }
+  const { error } = await (await client()).rpc('mkt_sub_offer', { p_sub: sub, p_on: on })
+  if (error) return { ok: false, reason: words(error, 'It could not be saved. Please try again.') }
+  freshenAll()
+  return { ok: true }
+}
+
 /** A client nothing stands on taken off the list, or put back on it. */
 export async function dropMktCompany(sub: string, back = false): Promise<Done> {
   await requireActionOn('/marketing/library', 'marketing', 'manage')

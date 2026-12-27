@@ -74,14 +74,14 @@ export function AttachSheetHost() {
   const list = view === "quick" ? s.quick : view === "auto" ? s.auto : null;
   return createPortal(
     <div onClick={close} role="dialog" aria-modal="true" aria-label="Attach" style={{ position: "fixed", inset: 0, zIndex: 2147480000, background: "rgba(42,22,12,.32)", display: "flex", flexDirection: "column", justifyContent: "flex-end", fontFamily: "Inter, -apple-system, 'Segoe UI', sans-serif", animation: "fadeIn 200ms ease-out" }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 16px calc(var(--safe-bottom, 0px) + 18px)", maxHeight: "75vh", display: "flex", flexDirection: "column", gap: "10px", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)" }}>
+      <div onClick={e => e.stopPropagation()} style={{ background: "var(--crm-card)", borderRadius: "24px 24px 0 0", padding: "10px 16px calc(var(--safe-bottom, 0px) + 18px)", maxHeight: "75vh", display: "flex", flexDirection: "column", gap: "10px", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)" }}>
         <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }} />
         {!list ? (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "8px", padding: "6px 0 4px" }}>
             {ATTACH_TILES.filter(([k]) => (k === "camera" ? !!s.camera : k === "photos" ? !!s.photos : k === "document" ? !!s.document : true)).map(([k, label, icon, color]) => (
               <button key={k} type="button" onClick={() => { if (k === "quick" || k === "auto") { setView(k); return; } const go = k === "camera" ? s.camera : k === "photos" ? s.photos : s.document; if (k === "camera" && inAppCameraWorks()) { closeThen(go); return; } close(); go?.(); }}
                 style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "7px", border: 0, background: "transparent", cursor: "pointer", padding: "4px 0", color: "var(--crm-ink)", fontSize: typePx(12), fontWeight: 600 }}>
-                <span style={{ width: "54px", height: "54px", borderRadius: "27px", background: color, color: "#fff", display: "grid", placeItems: "center" }}>
+                <span style={{ width: "54px", height: "54px", borderRadius: "27px", background: color, color: "var(--crm-on)", display: "grid", placeItems: "center" }}>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={icon} /></svg>
                 </span>
                 {label}

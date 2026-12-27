@@ -90,7 +90,7 @@ export default function Bar({ title, short, back, way, head, tabs, beside, besid
   return (
     <header ref={bar} className={`${s.bar} ${s.glass}${look ? ` ${look}` : ''}`}>
       {to ? (
-        <Link href={to.href} className={s.round} title={back?.says ?? `Back to ${to.label}`} aria-label={back?.says ?? `Back to ${to.label}`} onClick={app ? e => app.leave(e, to) : back?.go}>
+        <Link href={to.href} prefetch={false} className={s.round} title={back?.says ?? `Back to ${to.label}`} aria-label={back?.says ?? `Back to ${to.label}`} onClick={app ? e => app.leave(e, to) : back?.go}>
           <Icon name="left" />
         </Link>
       ) : menu ? (
@@ -110,7 +110,7 @@ export default function Bar({ title, short, back, way, head, tabs, beside, besid
       {tabs ? (
         <nav className={`${s.seg} ${s.words}`} aria-label={title}>
           {tabs.map(t => (
-            <Link key={t.href} href={t.href} aria-current={t.on ? 'page' : undefined}>{t.name}</Link>
+            <Link key={t.href} href={t.href} prefetch={false} aria-current={t.on ? 'page' : undefined}>{t.name}</Link>
           ))}
         </nav>
       ) : null}

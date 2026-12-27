@@ -6,8 +6,10 @@
 
 import type { IconName } from '@/components/mkt/frame/icons'
 import { formatIntlDate } from '@/lib/utils'
-import { spoken } from './buddy/data'
+import { calledName } from './called'
 import type { MktCountKey } from './nav'
+
+export { calledName }
 
 export type MktTeam = 'manager' | 'content' | 'social' | 'design' | 'ads' | 'brand'
 
@@ -159,7 +161,7 @@ export function mktSearchFromRow(v: unknown): MktSearchResult {
     people: list(v.people)
       .filter(isObj)
       .filter(p => str(p.id))
-      .map(p => ({ id: str(p.id), first: str(p.first), full: str(p.full), title: strOrNull(p.title), team: team(p.team) })),
+      .map(p => ({ id: str(p.id), first: calledName(str(p.first)), full: calledName(str(p.full)), title: strOrNull(p.title), team: team(p.team) })),
   }
 }
 
@@ -177,9 +179,6 @@ export function noticeAge(at: string, now: Date): string {
   return formatIntlDate(new Date(t), { day: 'numeric', month: 'short', timeZone: 'Asia/Kuala_Lumpur' })
 }
 
-/** A name written in capitals, as People keeps it, the way it is said: "KHO WEI JIE" is Kho Wei Jie. */
-export const calledName = (name: string) => name.split(/\s+/).map(spoken).join(' ')
-
 export type NoticeTone = 'late' | 'wait' | 'redo' | 'done' | 'plain'
 
 /** A notice as the bell draws it: who did it and what — or, when nobody is named, its sign — and what it is about. */
@@ -193,10 +192,10 @@ export interface NoticeWords {
 
 const SIGN: Readonly<Record<string, [IconName, NoticeTone]>> = {
   overdue: ['late', 'late'], changes: ['back', 'redo'], pic_changes: ['back', 'redo'], review: ['stamp', 'wait'], approve: ['stamp', 'wait'],
-  done: ['check', 'done'], pic_approved: ['check', 'done'], accepted: ['bill', 'done'], ads_due: ['ads', 'plain'], plan: ['cal', 'plain'], nudge: ['bell', 'plain'], comment: ['talk', 'plain'], published: ['sofa', 'done'],
+  done: ['check', 'done'], pic_approved: ['check', 'done'], accepted: ['bill', 'done'], ads_due: ['ads', 'plain'], plan: ['cal', 'plain'], nudge: ['bell', 'plain'], comment: ['talk', 'plain'], helped: ['user', 'plain'], published: ['sofa', 'done'],
 }
 /** "Mei nudged you: …", "Kelvin Tan (PIC) approved Design", "Carres accepted QT-2612-001", "Mei published 2392": the database's own words. */
-const ACTED = /^([^:"“]+?) ((?:\(PIC\) )?(?:nudged you|submitted|approved|asked for changes|accepted|gave you a sub-?task|sent .+ for your review|delivered|returned your|took back|commented on|replied on|published)\b.*)$/
+const ACTED = /^([^:"“]+?) ((?:\(PIC\) )?(?:nudged you|submitted|approved|asked for changes|accepted|gave you a sub-?task|sent .+ for your review|delivered|returned your|took back|commented on|replied on|started|handed in|filled in|gave out|marked|published)\b.*)$/
 
 export function noticeWords(n: Pick<MktNotice, 'title' | 'body' | 'type' | 'refKind'>): NoticeWords {
   const title = n.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')

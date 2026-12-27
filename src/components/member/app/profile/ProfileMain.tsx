@@ -5,6 +5,8 @@ import { ICON, Svg } from "../icons";
 import { MODULES, type ModuleId } from "../shell/Chrome";
 import InstallRow from "./InstallRow";
 import PushRow from "./PushRow";
+import AppearanceRow from "./AppearanceRow";
+import type { Appearance } from "../look";
 import type { ProfileMainVM, WorkKey } from "./profile-vm";
 import s from "./profile.module.css";
 
@@ -59,8 +61,10 @@ const NO_ROWS: readonly WorkKey[] = [];
  * 2026-10-16).
  * `closedRows`: the workspace's pages their ticks close (2026-10-11) — not listed.
  */
-export default function ProfileMain({ vm, hidden, actions, closedRows = NO_ROWS, push = false, views = null, itReadOnly = false }: {
+export default function ProfileMain({ vm, hidden, actions, closedRows = NO_ROWS, push = false, views = null, itReadOnly = false, look }: {
   vm: ProfileMainVM; hidden: boolean; actions: ProfileMainActions; closedRows?: readonly WorkKey[];
+  /** Settings › Appearance (2026-12-27): IR's light and dark — its own look, so nowhere else (look.ts). */
+  look?: { appearance: Appearance; pick: (next: Appearance) => void };
   /** Show where employees find support while viewing them, without opening or submitting their private requests. */
   itReadOnly?: boolean;
   /**
@@ -167,6 +171,7 @@ export default function ProfileMain({ vm, hidden, actions, closedRows = NO_ROWS,
         <section className={s.settings} aria-label="Settings">
           <h2 className={s.h2}>Settings</h2>
           {push ? <PushRow /> : null}
+          {look ? <AppearanceRow value={look.appearance} onPick={look.pick} /> : null}
           {actions.toggleHide ? (
             <button className={s.hideBtn} onClick={actions.toggleHide}>
               {hidden ? "Show income amounts" : "Hide income amounts"}<Svg d={hidden ? ICON.eyeOff : ICON.eye} size={20} sw={1.7} />

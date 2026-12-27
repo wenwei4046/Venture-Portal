@@ -10,7 +10,7 @@ import { FORM_LANGS, sameFormTemplate, type FormTemplateVM } from "./vm/form-tem
 
 const LABEL: React.CSSProperties = { fontSize: "11.5px", fontWeight: 700, letterSpacing: ".08em", color: "var(--crm-muted)" };
 const FIELD: React.CSSProperties = { width: "100%", height: "40px", padding: "0 12px", boxSizing: "border-box", borderRadius: "12px", border: "1px solid var(--crm-line)",
-  background: "#fff", font: "inherit", fontSize: "14px", color: "var(--crm-ink)" };
+  background: "var(--crm-card)", font: "inherit", fontSize: "14px", color: "var(--crm-ink)" };
 
 export function DeskFormTemplate({ v }: { v: FormTemplateVM | null | undefined }) {
   const savedKey = v ? JSON.stringify(v.saved) : "";
@@ -27,7 +27,7 @@ export function DeskFormTemplate({ v }: { v: FormTemplateVM | null | undefined }
     void v.save(cur).then(ok => { setBusy(false); if (ok) setDraft(null); });
   };
   return (
-    <section aria-label="Send a template when a form comes in" style={{ marginBottom: "16px", padding: "18px 20px", background: "#fff", border: "1px solid var(--crm-rule)",
+    <section aria-label="Send a template when a form comes in" style={{ marginBottom: "16px", padding: "18px 20px", background: "var(--crm-card)", border: "1px solid var(--crm-rule)",
       borderRadius: "18px", boxShadow: "0 1px 2px rgba(42,22,12,.04)", display: "flex", flexDirection: "column", gap: "14px" }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: "14px" }}>
         <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "4px" }}>
@@ -38,7 +38,7 @@ export function DeskFormTemplate({ v }: { v: FormTemplateVM | null | undefined }
           {cur.on ? "On" : "Off"}
           <button type="button" role="switch" aria-checked={cur.on} aria-label="Send a template when a form comes in" disabled={lock} onClick={() => put({ on: !cur.on })}
             style={{ position: "relative", width: "44px", height: "26px", padding: 0, border: 0, borderRadius: "13px", background: cur.on ? "var(--crm-brown)" : "var(--crm-line)", cursor: lock ? "default" : "pointer" }}>
-            <span style={{ position: "absolute", top: "3px", left: cur.on ? "21px" : "3px", width: "20px", height: "20px", borderRadius: "50%", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.2)" }} />
+            <span style={{ position: "absolute", top: "3px", left: cur.on ? "21px" : "3px", width: "20px", height: "20px", borderRadius: "50%", background: "var(--crm-card)", boxShadow: "0 1px 3px rgba(0,0,0,.2)" }} />
           </button>
         </span>
       </div>
@@ -62,7 +62,7 @@ export function DeskFormTemplate({ v }: { v: FormTemplateVM | null | undefined }
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <button type="button" onClick={save} disabled={!dirty || busy}
             style={{ height: "36px", padding: "0 18px", borderRadius: "18px", border: 0, font: "inherit", fontSize: "13.5px", fontWeight: 650,
-              background: dirty ? "var(--crm-rust)" : "var(--crm-line)", color: "#fff", cursor: dirty && !busy ? "pointer" : "default" }}>{busy ? "Saving…" : "Save"}</button>
+              background: dirty ? "var(--crm-rust)" : "var(--crm-line)", color: "var(--crm-on)", cursor: dirty && !busy ? "pointer" : "default" }}>{busy ? "Saving…" : "Save"}</button>
         </div>
       )}
     </section>

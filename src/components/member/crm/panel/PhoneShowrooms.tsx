@@ -29,24 +29,24 @@ export function PhoneShowrooms({ v }: { v: ShowroomsPageVM }) {
   const [day, setDay] = useState<number | null>(null);
   const [grid, setGrid] = useState(false);
   const field = (k: typeof focus): CSSProperties => ({
-    boxSizing: "border-box", width: "100%", borderRadius: "12px", outline: "none", background: "#fff", margin: 0,
+    boxSizing: "border-box", width: "100%", borderRadius: "12px", outline: "none", background: "var(--crm-card)", margin: 0,
     border: `1px solid ${focus === k ? "var(--crm-rust)" : "var(--crm-line)"}`,
     // The frame's focused field is a 1.5px rust line; the half pixel is a shadow so nothing moves as it takes the focus.
     boxShadow: focus === k ? "inset 0 0 0 0.5px var(--crm-rust)" : "none",
   });
   return (
-    <div data-showrooms4="" style={{ position: "absolute", inset: 0, zIndex: 8, display: "flex", flexDirection: "column", background: "#fff", color: "var(--crm-ink)", fontFamily: "Inter, sans-serif", animation: "fadeIn 160ms ease-out" }}>
+    <div data-showrooms4="" style={{ position: "absolute", inset: 0, zIndex: 8, display: "flex", flexDirection: "column", background: "var(--crm-card)", color: "var(--crm-ink)", fontFamily: "Inter, sans-serif", animation: "fadeIn 160ms ease-out" }}>
       {/* Header: back, the title, + */}
       <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "4px", padding: "6px 16px 10px" }}>
         <button type="button" onClick={v.back} aria-label="Back to Profile" style={{ ...BTN, width: "44px", height: "44px", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic name="chevron-left" size={24} /></button>
         <h1 style={{ margin: "0 auto 0 0", fontFamily: TIGHT, fontSize: fs(24), fontWeight: 500, letterSpacing: "-0.02em", lineHeight: 1.2 }}>Showrooms</h1>
-        <button type="button" onClick={v.add} aria-label="Add showroom" title="Add showroom" style={{ ...BTN, width: "44px", height: "44px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--crm-rust)", color: "#fff" }}><Ic name="plus" size={18} /></button>
+        <button type="button" onClick={v.add} aria-label="Add showroom" title="Add showroom" style={{ ...BTN, width: "44px", height: "44px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--crm-rust)", color: "var(--crm-on)" }}><Ic name="plus" size={18} /></button>
       </div>
       {/* A tab a showroom */}
       <div data-drag-scroll="" style={{ flex: "none", display: "flex", gap: "6px", padding: "0 20px 12px", borderBottom: "1px solid var(--crm-rule)", overflowX: "auto", scrollbarWidth: "none" }}>
         {v.tabs.map((t, i) => (
           <button key={i} type="button" onClick={t.pick} aria-pressed={t.on} style={{ ...BTN, flex: "none", height: "36px", padding: "0 14px", borderRadius: "18px", display: "flex", alignItems: "center", gap: "6px", fontSize: fs(13), fontWeight: 500, whiteSpace: "nowrap",
-            ...(t.on ? { background: "var(--crm-ink)", color: "#fff" } : { border: "1px solid var(--crm-line)", color: "var(--crm-ink)" }) }}>
+            ...(t.on ? { background: "var(--crm-ink)", color: "var(--crm-on)" } : { border: "1px solid var(--crm-line)", color: "var(--crm-ink)" }) }}>
             {t.label}
             {t.hidden && <span style={{ height: "20px", padding: "0 6px", borderRadius: "10px", display: "inline-flex", alignItems: "center", fontFamily: TIGHT, fontSize: fs(10), fontWeight: 600, background: "var(--crm-line)", color: "var(--crm-ink)" }}>Hidden</span>}
             {t.tag && <span style={{ height: "20px", padding: "0 6px", borderRadius: "10px", display: "inline-flex", alignItems: "center", fontFamily: TIGHT, fontSize: fs(10), fontWeight: 600, background: "var(--crm-amber)", color: "var(--crm-ink)" }}>{t.tag}</span>}
@@ -70,7 +70,7 @@ export function PhoneShowrooms({ v }: { v: ShowroomsPageVM }) {
               <div style={{ fontSize: fs(12), color: "var(--crm-muted)" }}>{v.hide.sub}</div>
             </div>
             <button type="button" role="switch" aria-checked={v.hide.on} aria-label="Hide from sales" onClick={v.hide.toggle} style={{ ...BTN, flex: "none", width: "48px", height: "28px", borderRadius: "14px", position: "relative", background: v.hide.on ? "var(--crm-rust)" : "var(--crm-line)", transition: "background 150ms" }}>
-              <span style={{ position: "absolute", top: "3px", left: v.hide.on ? "23px" : "3px", width: "22px", height: "22px", borderRadius: "50%", background: "#fff", transition: "left 150ms" }} />
+              <span style={{ position: "absolute", top: "3px", left: v.hide.on ? "23px" : "3px", width: "22px", height: "22px", borderRadius: "50%", background: "var(--crm-card)", transition: "left 150ms" }} />
             </button>
           </div>
         )}
@@ -177,7 +177,7 @@ export function PhoneShowrooms({ v }: { v: ShowroomsPageVM }) {
         )}
       </div>
       {v.bar && (
-        <div data-room-bar="" style={{ position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 4, display: "flex", alignItems: "center", gap: "10px", padding: "12px 20px calc(12px + var(--safe-bottom, 0px))", background: "#fff", borderTop: "1px solid var(--crm-rule)", boxShadow: "0 -8px 24px rgba(42,22,12,.08)" }}>
+        <div data-room-bar="" style={{ position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 4, display: "flex", alignItems: "center", gap: "10px", padding: "12px 20px calc(12px + var(--safe-bottom, 0px))", background: "var(--crm-card)", borderTop: "1px solid var(--crm-rule)", boxShadow: "0 -8px 24px rgba(42,22,12,.08)" }}>
           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "1px" }}>
             <div style={{ fontSize: fs(14), fontWeight: 500 }}>{v.bar.title}</div>
             <div style={{ fontSize: fs(12), color: "var(--crm-muted)" }}>{v.bar.sub}</div>
@@ -185,17 +185,17 @@ export function PhoneShowrooms({ v }: { v: ShowroomsPageVM }) {
           {v.bar.kind === "dirty"
             ? (v.canDraft && <button type="button" onClick={v.saveDraft} style={{ ...BTN, flex: "none", height: "44px", padding: "0 14px", borderRadius: "22px", border: "1px solid var(--crm-line)", fontSize: fs(14), fontWeight: 500, whiteSpace: "nowrap" }}>Save draft</button>)
             : <button type="button" onClick={v.discardDraft} style={{ ...BTN, flex: "none", height: "44px", padding: "0 14px", borderRadius: "22px", border: "1px solid var(--crm-v4-danger-line)", color: "var(--crm-oxblood)", fontSize: fs(14), fontWeight: 500 }}>Discard</button>}
-          <button type="button" onClick={v.publish} style={{ ...BTN, flex: "none", height: "44px", padding: "0 18px", borderRadius: "22px", background: "var(--crm-rust)", color: "#fff", fontSize: fs(14), fontWeight: 500 }}>Publish</button>
+          <button type="button" onClick={v.publish} style={{ ...BTN, flex: "none", height: "44px", padding: "0 18px", borderRadius: "22px", background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: fs(14), fontWeight: 500 }}>Publish</button>
         </div>
       )}
       {v.leaveOpen && (<>
         <div onClick={v.leaveKeep} style={{ position: "absolute", inset: 0, zIndex: 6, background: "rgba(42,22,12,.4)", animation: "fadeIn 200ms ease-out" }} />
-        <div role="dialog" aria-modal="true" aria-label="Leave without publishing?" style={{ position: "absolute", left: "10px", right: "10px", bottom: "10px", zIndex: 7, display: "flex", flexDirection: "column", gap: "8px", padding: "22px 18px 26px", borderRadius: "30px 30px 42px 42px", background: "#fff", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)" }}>
+        <div role="dialog" aria-modal="true" aria-label="Leave without publishing?" style={{ position: "absolute", left: "10px", right: "10px", bottom: "10px", zIndex: 7, display: "flex", flexDirection: "column", gap: "8px", padding: "22px 18px 26px", borderRadius: "30px 30px 42px 42px", background: "var(--crm-card)", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: "4px", padding: "0 4px 10px" }}>
             <div style={{ fontFamily: TIGHT, fontSize: fs(20), fontWeight: 500, letterSpacing: "-0.01em" }}>Leave without publishing?</div>
             <div style={{ fontSize: fs(14), lineHeight: 1.45, color: "var(--crm-muted)", textWrap: "pretty" } as CSSProperties}>{v.leaveSub}</div>
           </div>
-          {v.canDraft && <button type="button" onClick={v.leaveSave} style={{ ...BTN, height: "50px", borderRadius: "25px", background: "var(--crm-rust)", color: "#fff", fontSize: fs(15), fontWeight: 500 }}>Save draft</button>}
+          {v.canDraft && <button type="button" onClick={v.leaveSave} style={{ ...BTN, height: "50px", borderRadius: "25px", background: "var(--crm-rust)", color: "var(--crm-on)", fontSize: fs(15), fontWeight: 500 }}>Save draft</button>}
           <button type="button" onClick={v.leaveDiscard} style={{ ...BTN, height: "50px", borderRadius: "25px", border: "1px solid var(--crm-v4-danger-line)", color: "var(--crm-oxblood)", fontSize: fs(15), fontWeight: 500 }}>Discard changes</button>
           <button type="button" onClick={v.leaveKeep} style={{ ...BTN, height: "50px", borderRadius: "25px", fontSize: fs(15), fontWeight: 500, color: "var(--crm-ink)" }}>Keep editing</button>
         </div>
@@ -204,4 +204,4 @@ export function PhoneShowrooms({ v }: { v: ShowroomsPageVM }) {
   );
 }
 
-const SELECT: CSSProperties = { flex: 1, minWidth: 0, height: "36px", padding: "0 10px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "#fff", color: "var(--crm-ink)", fontFamily: TIGHT, fontSize: fs(14), fontVariantNumeric: "tabular-nums" };
+const SELECT: CSSProperties = { flex: 1, minWidth: 0, height: "36px", padding: "0 10px", border: "1px solid var(--crm-line)", borderRadius: "10px", background: "var(--crm-card)", color: "var(--crm-ink)", fontFamily: TIGHT, fontSize: fs(14), fontVariantNumeric: "tabular-nums" };

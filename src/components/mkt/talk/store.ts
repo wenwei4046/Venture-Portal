@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { NO_TALKS, talkCountsFromRow, talkFromRow, type TalkCount, type TalkCounts, type TalkDoc, type TalkNews } from '@/lib/marketing/talk'
+import { FRESH_MS } from '@/lib/fresh'
 import { VIEW_AS_PERSON_MARK } from '@/lib/view-as'
 import { createClient } from '@/lib/supabase/client'
 
@@ -27,14 +28,15 @@ export const onlyLooking = () => typeof document !== 'undefined' && document.coo
 
 // ── How many are open on each page ──
 
-const STALE = 20_000
+/** As old as whatever else is read by itself may be (lib/fresh.ts). */
+const STALE = FRESH_MS
 let counts: TalkCounts = NO_TALKS
 let readAt = 0
 let going: Promise<void> | null = null
 const ears = new Set<() => void>()
 const tell = (next: TalkCounts) => { counts = next; ears.forEach(f => f()) }
 
-/** Read again; within twenty seconds of the last time only when something changed (`now`). */
+/** Read again; within a minute of the last time only when something changed (`now`). */
 export function askCounts(now = false): Promise<void> {
   if (going) return going
   if (!now && Date.now() - readAt < STALE) return Promise.resolve()

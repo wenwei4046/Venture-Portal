@@ -35,8 +35,8 @@ export default function SpaceTools({ at, onPick, className = '' }: { at: SpaceBy
       <i className={f.thumb} style={{ transform: `translateX(${PLACE[to ?? at]}px)` }} aria-hidden="true" />
       {VIEWS.map(({ v, name, icon }) => onPick
         ? <button key={v} type="button" title={name} aria-label={name} aria-pressed={at === v} onClick={() => { setTo(null); onPick(v) }}><Icon name={icon} /></button>
-        : <Link key={v} href="/marketing" title={name} aria-label={name} onNavigate={() => { keepBy(v); setTo(v) }}><Icon name={icon} /></Link>)}
-      <Link href={SPACE_HOME} title="Home" aria-label="Home" aria-current={at === 'home' ? 'page' : undefined} onNavigate={() => setTo('home')}><Icon name="paw" /></Link>
+        : <Link key={v} href="/marketing" prefetch={false} title={name} aria-label={name} onNavigate={() => { keepBy(v); setTo(v) }}><Icon name={icon} /></Link>)}
+      <Link href={SPACE_HOME} prefetch={false} title="Home" aria-label="Home" aria-current={at === 'home' ? 'page' : undefined} onNavigate={() => setTo('home')}><Icon name="paw" /></Link>
     </div>
   )
 }

@@ -5,7 +5,7 @@
 // day it starts. What the page draws (each stage's dates, the summary, who is on it), what stops Save, which changes
 // need a reason once it has opened, and what mkt_deliverable_plan takes. Pure.
 
-import { addDays, longDay, shortDay, weekdayOf, type MktHoliday, type MktPerson, type MktStageStatus } from './board'
+import { addDays, longDay, shortDay, stillWith, weekdayOf, type MktHoliday, type MktPerson, type MktStageStatus } from './board'
 import { MAX_APPROVALS, MAX_SLA, stageDates } from './tasks'
 import { ASSIGN_ID, NEXT_ID, PIC_ID, type ApprLevel } from './flow'
 import type { MktTaskPage } from './task'
@@ -114,7 +114,7 @@ export function planCrew(d: PlanDraft, team: readonly MktPerson[], pic: string |
     if (s.owner && !ids.includes(s.owner)) ids.push(s.owner)
     for (const l of s.appr) for (const id of l.ids) if (id !== PIC_ID && id !== ASSIGN_ID && id !== NEXT_ID && !ids.includes(id)) ids.push(id)
   }
-  const crew = ids.map(id => ({ id, name: team.find(p => p.id === id)?.first || 'someone', pic: false }))
+  const crew = ids.map(id => { const by = team.find(p => p.id === id); return { id, name: stillWith(by?.first || 'someone', by), pic: false } })
   return d.stages.some(s => s.appr.some(l => l.ids.includes(PIC_ID))) ? [...crew, { id: 'pic', name: `${pic || 'PIC'} (PIC)`, pic: true }] : crew
 }
 

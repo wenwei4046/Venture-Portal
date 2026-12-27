@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const db = vi.hoisted(() => ({ rpc: vi.fn(), log: [] as Record<string, unknown>[] }))
 vi.mock('@/lib/supabase/admin', () => ({ adminClient: () => ({ rpc: db.rpc, from: () => ({ insert: async (row: Record<string, unknown>) => { db.log.push(row); return { error: null } } }) }) }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+vi.mock('@/lib/marketing/performance-kept', () => ({ letGoOfRows: vi.fn() }))
 
 import { POST } from './route'
 

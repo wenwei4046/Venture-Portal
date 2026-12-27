@@ -123,6 +123,27 @@ describe('two at once', () => {
   })
 })
 
+// The second look at #1380. A yes is somebody's to a photo of their own home: taken back by whoever else, it comes back with a new tick alone.
+describe('a home’s yes', () => {
+  const home = (more = {}) => ({ id: 'h1', area: 'Klang', lay: '', say: '', ok: true, path: 'product/h1/a.jpg', ...more }) as ProductFields['homes'][number]
+  it('of a home somebody else took off while one wrote on it: the words stay, the yes does not', () => {
+    const was = { ...fields(), homes: [home()] }
+    const mine = { ...was, homes: [home({ area: 'Klang Valley' })] }
+    expect(rebaseProduct(mine, was, { ...was, homes: [] }).homes).toEqual([home({ area: 'Klang Valley', ok: false })])
+    expect(rebaseProduct(mine, was, { ...was, homes: [home({ ok: false })] }).homes).toEqual([home({ area: 'Klang Valley', ok: false })])
+    // Another's, or one put on here, as it was.
+    expect(rebaseProduct({ ...was, homes: [home(), home({ id: 'h2' })] }, was, { ...was, homes: [home({ say: 'So bright' })] }).homes).toEqual([home({ say: 'So bright' }), home({ id: 'h2' })])
+  })
+  it('Undo changes brings the home back, never the yes', () => {
+    const before = { ...fields(), homes: [home()] }
+    expect(undone({ ...before, homes: [home({ ok: false, say: 'x' })] }, before, true)).toEqual({ homes: [home({ ok: false })] })
+    expect(undone({ ...before, homes: [] }, before, true)).toEqual({ homes: [home({ ok: false })] })
+    expect(undone({ ...before, homes: [home({ say: 'x' })] }, before, true)).toEqual({ homes: [home()] })
+    // Only the yes was taken back: there is nothing to put back.
+    expect(undone({ ...before, homes: [home({ ok: false })] }, before, true)).toEqual({})
+  })
+})
+
 describe('Undo changes', () => {
   it('puts back the words and pictures, never where it stands', () => {
     const before = fields()

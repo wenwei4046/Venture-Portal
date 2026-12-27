@@ -62,6 +62,9 @@ describe('a task on its page', () => {
     // The next stage's person is this one's to choose.
     const cands = [sampleStaff('Ali'), sampleStaff('Mei')]
     expect(at('TSK-HC-2612-021', 'Rachel', r => { Object.assign(stage(r, 1), { owner: null, mode: 'prev', cands }) }).go).toEqual({ says: 'Pass to…', stamp: false, pick: cands })
+    // …from those still here; none of them is: a manager chooses, and handing in waits for nobody (2026-12-27).
+    const left = (ids: string[]) => at('TSK-HC-2612-021', 'Rachel', r => { Object.assign(stage(r, 1), { owner: null, mode: 'prev', cands }); r.team = (r.team as Raw[]).filter(p => !ids.includes(String(p.id))) }).go
+    expect([left([cands[0]]), left(cands)]).toEqual([{ says: 'Pass to…', stamp: false, pick: [cands[1]] }, { says: 'Pass to a manager', stamp: false, pick: null }])
   })
 
   it('names who still has to say yes, a level after another', () => {
@@ -72,6 +75,27 @@ describe('a task on its page', () => {
     })
     const log = taskDoc(page, as('Rachel'), SAMPLE_NOW).stages[0].log.filter(l => l.icon === 'stamp')
     expect(log.map(l => [l.who, l.look, l.pic ?? l.seat?.level])).toEqual([['Mei', 'now', 1], ['or Siti', 'now', 1], ['Kelvin (PIC)', undefined, true]])
+  })
+
+  it('somebody who has left: what is still theirs says so, what they did is theirs by name (2026-12-27)', () => {
+    const leaves = (code: string, who: string, edit: (r: Raw) => void = () => undefined) => read(code, 'Rachel', r => {
+      const team = r.team as Raw[]
+      Object.assign(r, { team: team.filter(p => p.id !== sampleStaff(who)), gone: team.filter(p => p.id === sampleStaff(who)).map(p => ({ ...p, left: '2026-12-18' })) })
+      edit(r)
+    })
+    const page = leaves('TSK-CAR-2612-014', 'Ali')
+    const d = taskDoc(page, as('Rachel'), SAMPLE_NOW)
+    expect(d.stages.map(s => s.who)).toEqual(['Mei', 'Ali', 'Ali (left)', 'Jason', 'Jason'])
+    // Passed on by a manager; and the button that hands a stage to them says whom it meets.
+    const next = taskDoc(leaves('TSK-CAR-2612-014', 'Jason', r => { Object.assign(stage(r, 2), { status: 'accepted', levels: [], appr: [] }) }), as('Ali', false), SAMPLE_NOW)
+    expect([next.go.says, next.stages[3].who]).toEqual(['Pass to Jason (left)', 'Jason (left)'])
+    // Whoever still has to say yes; and a sub-task.
+    const asks = taskDoc(leaves('TSK-CAR-2612-014', 'Rachel'), as('Mei', true), SAMPLE_NOW).stages[2].log.filter(l => l.icon === 'stamp')
+    expect(asks.map(l => [l.who, l.full, !!l.seat])).toEqual([['Rachel (left)', 'Rachel (left) approves', true]])
+    const small = leaves('TSK-HC-2612-021-S2', 'Hafiz')
+    const t = small.subtasks.find(x => x.code === 'TSK-HC-2612-021-S2')
+    if (!t) throw new Error('no sub-task')
+    expect(partDoc(small, t, as('Rachel'), SAMPLE_NOW).stages.map(s => [s.who, s.may.pass])).toEqual([[t.assignee === sampleStaff('Hafiz') ? 'Hafiz (left)' : expect.any(String), true], ['Rachel', false]])
   })
 
   it('keeps what was sent back with its reason, and where it goes back to', () => {
@@ -101,7 +125,8 @@ describe('a task on its page', () => {
     expect([done.at, done.act, done.stages.map(s => s.at)]).toEqual([3, '', ['done', 'done', 'done']])
     // A run before its day is nobody's yet; a pattern never is: its runs are the work.
     const early = taskDoc(read('RCR-CONTS-2612-002-R04', 'Hafiz', r => { (r.project as Raw).startsOn = '2026-12-28' }), as('Hafiz'), SAMPLE_NOW)
-    expect([early.act, early.stages.some(s => s.shows === 'fill')]).toEqual(['', false])
+    expect([early.act, early.stages.some(s => s.shows === 'fill'), early.opens, early.stand.says]).toEqual(['', false, '2026-12-28', 'Scheduled'])
+    expect(doc('RCR-CONTS-2612-002-R04').opens).toBe('')
     const pattern = taskDoc(read('RCR-CONTS-2612-002-R04', 'Hafiz', r => { Object.assign(r.project as Raw, { series: null, recur: { status: 'active' } }) }), as('Rachel'), SAMPLE_NOW)
     expect([pattern.at, pattern.act, pattern.stand.says, pattern.stages.some(s => s.may.pass || s.may.move)]).toEqual([-1, '', 'Repeats', false])
   })
@@ -112,6 +137,59 @@ describe('a task on its page', () => {
     expect([d.at, d.act, d.stand.says]).toEqual([-1, '', 'Changes'])
     expect(d.asked).toMatchObject({ who: 'Kelvin Tan (PIC)', when: '24 Dec, 10:00 am', why: 'Use the green banner', look: 'back' })
     expect(doc('TSK-HC-2612-021').asked).toBeNull()
+  })
+})
+
+// 2026-12-27 — "Task 没有按钮时写原因", and whose hands it is in: a manager may work for them.
+describe('no button: what it waits for', () => {
+  const [REELS, BACKDROP, TAGS] = ['TSK-CAR-2612-014', 'TSK-HC-2612-021', 'TSK-2990-2612-008']
+  const at = (code: string, who: string, edit: (row: Raw) => void = () => undefined, more: Partial<DocViewer> = {}) => taskDoc(read(code, who, edit), { ...as(who), ...more }, SAMPLE_NOW)
+  const on = (d: ReturnType<typeof taskDoc>) => d.stages.find(s => s.at === 'now')?.why
+  const noLogin = (name: string) => (row: Raw) => { row.team = (row.team as Raw[]).map(p => (p.id === sampleStaff(name) ? { ...p, user: null } : p)) }
+
+  it('says nothing to whoever has a step, and to everybody else what it waits for', () => {
+    expect([on(at(TAGS, 'Rachel')), on(at(BACKDROP, 'Rachel')), on(at(REELS, 'Rachel'))]).toEqual(['', '', ''])
+    expect([on(at(TAGS, 'Ali')), on(at(BACKDROP, 'Hafiz')), on(at(REELS, 'Mei'))]).toEqual(['Waiting for Rachel to accept', 'With Rachel', 'With Rachel to approve'])
+    expect(on(at(BACKDROP, 'Hafiz', r => { stage(r, 0).startedAt = null }))).toBe('Waiting for Rachel to start')
+    expect(on(at(TAGS, 'Ali', noLogin('Rachel')))).toBe('Rachel has no login')
+  })
+  it('a yes of one of them, of all of them, of the PIC', () => {
+    const asks = (levels: Raw[], more: Raw = {}) => on(at(REELS, 'Ali', r => { Object.assign(stage(r, 2), { levels, apprIdx: 0, ...more }); (r.project as Raw).pic = 'Kelvin Tan' }))
+    const [M, S] = [sampleStaff('Mei'), sampleStaff('Siti')]
+    expect([asks([{ ids: [M, S], rule: 'any' }]), asks([{ ids: [M, S], rule: 'all' }]), asks([{ ids: ['pic'], rule: 'any' }])]).toEqual(['With Mei or Siti to approve', 'With Mei and Siti to approve', 'With Kelvin (PIC) to approve'])
+  })
+  it('stands still: paused, before its day, not planned, its minutes with the PIC', () => {
+    expect([on(at(TAGS, 'Rachel', r => { (r.project as Raw).status = 'paused' })), on(at(TAGS, 'Rachel', r => { (r.project as Raw).startsOn = '2027-01-05' }))]).toEqual(['Paused', ''])
+    const first = (edit: (p: Raw) => void) => at(BACKDROP, 'Rachel', r => edit(r.project as Raw)).stages[0].why
+    expect(first(p => { Object.assign(p, { kind: 'deliverable', status: 'planning' }) })).toBe('Not planned yet')
+    expect([first(p => { p.picMinutes = { status: 'waiting_pic', pic: 'Kelvin Tan' } }), first(p => { p.picMinutes = { status: 'minutes', pic: 'Kelvin Tan' } })]).toEqual(['With Kelvin (PIC) to approve', 'Starts after the minutes'])
+  })
+  it('one’s own stage to come says after which; nobody else’s says anything', () => {
+    expect(at(REELS, 'Jason').stages.map(s => s.why)).toEqual(['', '', 'With Rachel to approve', 'Starts after Edit', 'Starts after Caption'])
+    expect(at(REELS, 'Mei').stages.map(s => s.why)).toEqual(['', '', 'With Rachel to approve', '', ''])
+  })
+  it('without Marketing · Edit it is one’s own to read; seen as its person, it says as whom', () => {
+    expect(on(at(BACKDROP, 'Rachel', undefined, { edit: false, approve: false, manage: false }))).toBe('View only')
+    const seen = { me: null, edit: false, approve: false, manage: false, as: { name: 'Rachel', staff: sampleStaff('Rachel') } }
+    expect([on(at(BACKDROP, 'Rachel', undefined, seen)), on(at(BACKDROP, 'Rachel', undefined, { ...seen, as: { name: 'Mei', staff: sampleStaff('Mei') } }))]).toEqual(['Viewing as Rachel', 'With Rachel'])
+  })
+  it('knows whose hands it is in: who does it, or whose yes it waits for — never the PIC, nobody once it stands still', () => {
+    const [R, M] = [sampleStaff('Rachel'), sampleStaff('Mei')]
+    expect([at(BACKDROP, 'Hafiz').has, at(REELS, 'Mei').has]).toEqual([[R], [R]])
+    expect(at(REELS, 'Ali', r => { Object.assign(stage(r, 2), { levels: [{ ids: [M, 'pic'], rule: 'any' }], apprIdx: 0 }) }).has).toEqual([M])
+    expect(at(BACKDROP, 'Hafiz', r => { (r.project as Raw).status = 'paused' }).has).toEqual([])
+  })
+  it('a manager who works for her has her steps, and nobody who only looks has', () => {
+    const forHer = (code: string) => taskDoc(read(code, 'Rachel'), { me: sampleStaff('Hafiz'), edit: true, approve: true, manage: true }, SAMPLE_NOW)
+    expect([forHer(BACKDROP).act, on(forHer(BACKDROP)), forHer(BACKDROP).has]).toEqual(['', 'With Rachel', [sampleStaff('Rachel')]])
+    const his = taskDoc(read(BACKDROP, 'Hafiz'), { me: sampleStaff('Rachel'), edit: true, approve: true, manage: true }, SAMPLE_NOW)
+    expect([his.act, his.stages[0].shows]).toEqual(['do', 'fill'])
+  })
+  it('a sub-task: with whoever has it, then with whoever gave it', () => {
+    const [mine, his] = [part('TSK-HC-2612-021-S1', 'Rachel'), part('TSK-HC-2612-021-S2', 'Rachel')]
+    expect([mine.act, mine.stages.map(s => s.why)]).toEqual(['ok', ['', '']])
+    expect([part('TSK-HC-2612-021-S1', 'Mei').stages[1].why, part('TSK-HC-2612-021-S1', 'Mei').has]).toEqual(['With Rachel to approve', [sampleStaff('Rachel')]])
+    expect([his.stages[0].why, his.stages[1].why, his.has.length]).toEqual([expect.stringMatching(/^(With|Waiting for) /), 'Starts after Delivery', 1])
   })
 })
 

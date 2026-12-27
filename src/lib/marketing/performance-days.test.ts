@@ -58,11 +58,20 @@ describe('the days a page opens with', () => {
 
 describe('an address of before', () => {
   it('leads to the page that has it now, with its month', async () => {
-    const { oldAddress } = await import('./performance-days')
-    expect(oldAddress({ show: 'ads', m: '2026-11' }, '2026-12-28')).toBe('/marketing/performance/ads?days=2026-11-01~2026-11-30')
-    expect(oldAddress({ show: 'ads' }, '2026-12-28')).toBe('/marketing/performance/ads')
-    expect(oldAddress({ m: '2026-12' }, '2026-12-28')).toBe('/marketing/performance/social?days=2026-12-01~2026-12-28')
-    expect(oldAddress({ m: 'x', show: 'posts' }, '2026-12-28')).toBe('/marketing/performance/social?days=2026-12-01~2026-12-28')
-    expect(oldAddress({}, '2026-12-28')).toBeNull()
+    const { leadsTo } = await import('./performance-days')
+    const to = (q: Parameters<typeof leadsTo>[0]) => leadsTo(q, '2026-12-28', () => true)
+    expect(to({ show: 'ads', m: '2026-11' })).toBe('/marketing/performance/ads?days=2026-11-01~2026-11-30')
+    expect(to({ show: 'ads' })).toBe('/marketing/performance/ads')
+    expect(to({ m: '2026-12' })).toBe('/marketing/performance/social?days=2026-12-01~2026-12-28')
+    expect(to({ m: 'x', show: 'posts' })).toBe('/marketing/performance/social?days=2026-12-01~2026-12-28')
+    expect([to({}), to({ days: '2026-12-01' })]).toEqual([null, null])
+  })
+  it('leads to the first page that is open where that one is closed, never round in a circle', async () => {
+    const { leadsTo } = await import('./performance-days')
+    const to = (q: Parameters<typeof leadsTo>[0], ...open: string[]) => leadsTo(q, '2026-12-28', r => open.includes(r.split('/')[3] ?? 'overview'))
+    expect([to({}, 'products', 'social'), to({ days: '2026-12-01~2026-12-05' }, 'social')]).toEqual(['/marketing/performance/products', '/marketing/performance/social?days=2026-12-01~2026-12-05'])
+    expect(to({ m: '2026-11' }, 'overview', 'ads')).toBe('/marketing/performance?days=2026-11-01~2026-11-30')
+    expect(to({ show: 'ads' }, 'overview')).toBe('/marketing/performance')
+    expect([to({ m: '2026-11' }), to({})]).toEqual([null, null])
   })
 })

@@ -4,15 +4,17 @@
 // Meeting minutes · Tracking link · PIC response), and only what changed, for the save. Pure.
 
 import {
-  campaignFromRow, daysBetween, longDay, periodOf, periodWords, personFromRow, shortDay, sourceFromRow, subFromRow, type MktCampaign, type MktPerson,
+  campaignFromRow, daysBetween, longDay, periodOf, periodWords, personFromRow, shortDay, sourceFromRow, stillWith, subFromRow, type MktCampaign, type MktPerson,
   type MktProjectStatus, type MktSource, type MktStageStatus, type MktSub,
 } from './board'
+import { calledName } from './called'
 import { minutesFieldFromRow, rulesFromRow, type MinutesField, type MinutesRules } from './minutes'
 import { filesFromRow, type MinFile } from './minutes-doc'
 import {
   campLinkText, delivFromRow, fromWords, minutesLineText, openedProjectText, ordinal, picOkFromRow, runMadeText, runsResumedText, trailTime, type PicOk, type TaskDeliv, type Tone,
 } from './task'
 import { adsEventText } from './ads'
+import { heldTo } from './stand'
 import { monthLabel, projectBillFromRow, shiftMonth, type ProjectBill } from './billing'
 
 /** A product project's way to its work. */
@@ -62,6 +64,8 @@ export interface ProductProjectPage {
   today: string
   me: string | null
   team: MktPerson[]
+  /** Whoever else is named on it: they left Marketing's team. */
+  gone?: MktPerson[]
   sub: MktSub | null
   project: {
     id: string
@@ -126,7 +130,7 @@ export interface ProductDeliverable {
   doneAt: string | null
   stages: number
   done: number
-  stage: { idx: number; name: string; status: MktStageStatus; owner: string | null; dueOn: string | null } | null
+  stage: { idx: number; name: string; status: MktStageStatus; owner: string | null; dueOn: string | null; dayOn: string | null } | null
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -265,6 +269,7 @@ export function productProjectFromRow(v: unknown): ProductProjectPage | null {
     today: str(v.today),
     me: strOrNull(v.me),
     team: rows(v.team).map(personFromRow),
+    gone: rows(v.gone).map(personFromRow),
     sub: isObj(v.sub) ? subFromRow(v.sub) : null,
     project: {
       id: str(p.id),
@@ -272,7 +277,7 @@ export function productProjectFromRow(v: unknown): ProductProjectPage | null {
       title: str(p.title),
       status: STATUSES.find(s => s === p.status) ?? 'minutes',
       owner: strOrNull(p.owner),
-      ownerName: strOrNull(p.ownerName),
+      ownerName: calledName(str(p.ownerName)) || null,
       pic: str(p.pic),
       whatsapp: str(p.whatsapp),
       pic2: str(p.pic2),
@@ -296,7 +301,7 @@ export function productProjectFromRow(v: unknown): ProductProjectPage | null {
       source: sourceFromRow(p.source),
     },
     minutes: rows(v.minutes).map(minutesFromRow),
-    trail: rows(v.trail).map(e => ({ at: str(e.at), actor: str(e.actor), action: str(e.action), reason: str(e.reason), data: isObj(e.data) ? e.data : null })),
+    trail: rows(v.trail).map(e => ({ at: str(e.at), actor: calledName(str(e.actor)), action: str(e.action), reason: str(e.reason), data: isObj(e.data) ? e.data : null })),
     deliverables: rows(v.deliverables).map(deliverableFromRow),
     bill: projectBillFromRow(v.bill),
   }
@@ -322,7 +327,7 @@ function deliverableFromRow(d: Record<string, unknown>): ProductDeliverable {
     stages: count(d.stages),
     done: count(d.done),
     stage: s
-      ? { idx: count(s.idx), name: str(s.name), status: S_STATUSES.find(x => x === s.status) ?? 'planned', owner: strOrNull(s.owner), dueOn: strOrNull(s.dueOn) }
+      ? { idx: count(s.idx), name: str(s.name), status: S_STATUSES.find(x => x === s.status) ?? 'planned', owner: strOrNull(s.owner), dueOn: strOrNull(s.dueOn), dayOn: strOrNull(s.dayOn) }
       : null,
   }
 }
@@ -348,8 +353,10 @@ export function deliverableState(d: ProductDeliverable, team: readonly MktPerson
   if (d.startsOn && today && d.startsOn > today) return { label: `Starts ${longDay(d.startsOn)}`, tone: 'draft' }
   const s = d.stage
   if (!s) return { label: 'In progress', tone: 'waiting' }
-  const who = s.owner ? team.find(p => p.id === s.owner)?.first || 'someone' : 'Picked by the stage before'
-  const late = !!s.dueOn && !!today && s.dueOn < today
+  const by = team.find(p => p.id === s.owner)
+  const who = s.owner ? stillWith(by?.first || 'someone', by) : 'Picked by the stage before'
+  const day = heldTo(s)
+  const late = !!day && !!today && day < today
   return { label: `Stage ${s.idx + 1} of ${d.stages} · ${s.name} · ${who}`, tone: late ? 'red' : 'waiting' }
 }
 

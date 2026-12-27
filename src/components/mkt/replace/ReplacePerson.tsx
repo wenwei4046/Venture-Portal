@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { replaceMktPerson } from '@/lib/marketing/actions'
 import { officeTime } from '@/lib/office-time'
@@ -10,6 +10,7 @@ import {
 } from '@/lib/marketing/replace'
 import type { PickPerson } from '@/lib/marketing/tasks'
 import { personBg } from '../builder/people'
+import { useBusy } from '../frame/useBusy'
 import s from './replace.module.css'
 
 // Replace Person (④-5, `Replace Person.dc.html`; the user's answers 24–28), the manager's: who is replaced (step 1),
@@ -54,7 +55,7 @@ export default function ReplacePerson({ who, places, takers, names }: {
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<ReplaceDone | null>(null)
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   const nameOf = (id: string) => names[id] ?? 'Somebody'
   const groupOfWho = (id: string) => who.find(w => w.id === id)?.title ?? ''
 

@@ -7,6 +7,7 @@ import { productSlug } from "../lib/catalog-import";
 import { srcOf, sourceOn, kindSrc, QUOTE_SOURCES, SRC_LABEL, isFileSrc } from "../lib/price-list";
 import { addsUp, convertPayload, customerDesc, unmatchedCount, withContsSkus } from "../lib/conts";
 import { lineUnit, per, unitWord } from "../lib/units";
+import { CAT_IDEAS, OWN_CAT_MAX, catNameError, catOf, withOwnCats } from "../lib/own-cats";
 import { irqEnv, onContsSkus } from "../env";
 import { makeQuotePdf } from "../lib/quote-pdf";
 import { irqStorage } from "../storage";
@@ -31,6 +32,8 @@ const money = n => (n < 0 ? "−" : "") + Math.abs(n).toLocaleString("en-MY", { 
 const rm = n => (n < 0 ? "−RM " : "RM ") + Math.abs(n).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const rm0 = n => "RM " + Math.round(n).toLocaleString("en-MY");
 const signed = n => (n > 0 ? "+RM " : n < 0 ? "−RM " : "RM ") + Math.abs(Math.round(n)).toLocaleString("en-MY");
+// What Add item opens on. A The Conts category on a room type's item is only for its Change item: Add item still lists every SKU.
+const narrows = k => !!k && !String(k).startsWith("ct:");
 const title = s => s.toLowerCase().replace(/(^|[\s/(+])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\bTv\b/g, "TV").replace(/\bAirbnb\b/g, "Airbnb").replace(/(\d)Seater/i, "$1 Seater");
 const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const imgFor = code => /^(\d{6}|K\d{5})$/.test(code || "") ? `https://mm.hinlim.com/cache/b2bfs/product/${code}/${code}-550x500.jpg` : "";
@@ -65,7 +68,7 @@ export function copyLines(old, p, catalog) {
   };
   const used = new Set(), added = [];
   (old || []).forEach(l => {
-    const o = l.orig, add = () => added.push({ ...l, id: "c" + l.id, ci: Math.min(l.ci, p.cats.length - 1), cost: now(l), orig: null });
+    const o = l.orig, add = () => added.push({ ...l, id: "c" + l.id, ci: typeof l.ci === "string" ? l.ci : Math.min(l.ci, p.cats.length - 1), cost: now(l), orig: null });
     if (!o) { add(); return; }
     const swapped = !same(l, o), priced = !!(l.adjust || o.adjust) && l.cost !== o.cost;
     if (!swapped && l.qty === o.qty && l.cost === o.cost) return;
@@ -95,7 +98,7 @@ export class QuoteLogic extends DcLogic {
     const st = this.state, was = !asNew && st.draftId ? this.drafts().find(x => x.id === st.draftId) : null, { total } = this.calc(), p = st.data && st.data.packages.find(x => x.id === st.pid);
     const id = (!asNew && !(was && was.done && !sent) && st.draftId) || "d" + Date.now().toString(36);
     const d = { id, at: Date.now(), name: st.cust.att || "Unnamed customer", room: p ? [p.groupLabel || p.name, this.lib.versionWord(st.data?.packages, p)].filter(Boolean).join(" · ") : "", total,
-      s: { step: st.step, pid: st.pid, cust: st.cust, crm: st.crm || {}, crmId: st.crmId || null, crmPick: st.crmPick || null, extra: st.extra, sigs: st.sigs, lines: st.lines, discount: st.discount, styleId: st.styleId || null, room: st.room || null, withMood: !!st.withMood, sumOnly: !!st.sumOnly, copied: st.copied || null } };
+      s: { step: st.step, pid: st.pid, cust: st.cust, crm: st.crm || {}, crmId: st.crmId || null, crmPick: st.crmPick || null, extra: st.extra, sigs: st.sigs, lines: st.lines, discount: st.discount, styleId: st.styleId || null, room: st.room || null, withMood: !!st.withMood, sumOnly: !!st.sumOnly, copied: st.copied || null, ownCats: (st.ownCats || []).length ? st.ownCats : undefined } };
     if (sent) d.done = d.at;
     const list = [d, ...this.drafts().filter(x => x.id !== id)];
     if (this.props.readOnly) { this.flash("Read-only while viewing as"); return false; }
@@ -113,7 +116,7 @@ export class QuoteLogic extends DcLogic {
     const other = !!was && ((was.s.crmId && st.crmId && was.s.crmId !== st.crmId) || String(was.name || "").trim().toLowerCase() !== String(st.cust.att || "Unnamed customer").trim().toLowerCase());
     return this.saveDraft({ sent: true, asNew: other });
   }
-  openDraft(d) { this.setState({ withMood: false, sumOnly: false, copied: null, selOpen: null, ...d.s, home: false, draftId: d.id, draftAt: d.at, draftsOpen: false, sheet: null }); this.flash(d.done ? "Quotation opened" : "Draft opened"); }
+  openDraft(d) { this.setState({ ownCats: [], catAdd: null, withMood: false, sumOnly: false, copied: null, selOpen: null, ...d.s, home: false, draftId: d.id, draftAt: d.at, draftsOpen: false, sheet: null }); this.flash(d.done ? "Quotation opened" : "Draft opened"); }
   /**
    * Duplicate (2026-12-22): a new quotation from an earlier one, for the same project and unit type. The room type, style,
    * items, discount and the quotation's sections come along; the customer's own details do not. The earlier one is untouched
@@ -126,7 +129,7 @@ export class QuoteLogic extends DcLogic {
     // Step 1's own answers are the customer's; the quotation's sections (Remarks …) are kept, shown on step 1 to amend.
     const asked = new Set(((this.cfg && this.cfg.doc.blocks) || []).filter(b => b.type === "facts").flatMap(b => (b.labels || []).filter(f => f.custom).map(f => f.key)));
     const extra = Object.fromEntries(Object.entries(s.extra || {}).filter(([k]) => !k.startsWith("ci_") && !asked.has(k)));
-    this.setState({ withMood: !!s.withMood, sumOnly: !!s.sumOnly, discount: s.discount || "", styleId: s.styleId || null, room: s.room || null, pid: s.pid,
+    this.setState({ ownCats: s.ownCats || [], catAdd: null, withMood: !!s.withMood, sumOnly: !!s.sumOnly, discount: s.discount || "", styleId: s.styleId || null, room: s.room || null, pid: s.pid,
       lines: copyLines(s.lines, p, this.state.catalog), extra, sigs: {}, crm, crmId: null, crmPick: null, crmQ: "", crmOpen: false, copied: { crm, from: d.name },
       cust: { att: "", bill: "", building: old.building || "", unit: "", date: todayIso(), by: this.state.cust.by, ptype: old.ptype || "" },
       step: 1, home: false, draftId: null, draftAt: null, draftsOpen: false, armDraft: null, sheet: null, selOpen: null });
@@ -219,6 +222,7 @@ export class QuoteLogic extends DcLogic {
       const old = data.packages.find(x => x.id === this.state.pid);
       const okey = o => [o.name, o.desc, o.code, o.cost, o.qty].join("|");
       this.state.lines.forEach(l => {
+        if (typeof l.ci === "string") { lines.push(l); return; } // in a category of the quotation's own
         const cname = old.cats[l.ci].name;
         if (BEDROOM.test(cname)) return;
         const ci = p.cats.findIndex(c => c.name === cname);
@@ -230,10 +234,33 @@ export class QuoteLogic extends DcLogic {
         if (t) Object.assign(t, { name: l.name, desc: l.desc, code: l.code, src: l.src, cost: l.cost, qty: l.qty });
       });
     }
-    this.setState({ pid, lines });
+    this.setState({ pid, lines, catAdd: null, ...(keep ? {} : { ownCats: [] }) });
   }
   flash(msg) { clearTimeout(this.tt); this.setState({ toast: msg }); this.tt = setTimeout(() => this.setState({ toast: "" }), 2200); }
   setLine(id, fn) { this.setState(s => ({ lines: s.lines.map(l => (l.id === id ? fn(l) : l)) })); }
+  /** Customize's + Category: a name typed or picked becomes a category of this quotation's own, under the tab it was pressed on. */
+  addCat(section, name, pkg) {
+    const typed = String(name || "").trim().replace(/\s+/g, " "), error = catNameError(typed, pkg.cats);
+    if (error) { this.setState(s => ({ catAdd: { ...(s.catAdd || { key: section, v: typed }), error } })); return; }
+    const id = "o" + Date.now().toString(36);
+    this.setState(s => ({ ownCats: [...(s.ownCats || []), { id, name: typed, section }], catAdd: null }));
+    this.flash(`${typed} added`);
+    setTimeout(() => { const el = this.rootRef && this.rootRef.current && this.rootRef.current.querySelector(`[data-cat="${id}"]`); if (el) el.scrollIntoView({ block: "center" }); }, 60);
+  }
+  catAddBox(key, pkg) {
+    const a = this.state.catAdd, open = !!a && a.key === key, close = () => this.setState({ catAdd: null }), go = v => this.addCat(key, v, pkg);
+    return { addCat: () => this.setState({ catAdd: open ? null : { key, v: "", error: "" } }), catBox: open ? { v: a.v, max: OWN_CAT_MAX, error: a.error || "", close, add: () => go(a.v),
+      on: e => { const v = e.target.value; this.setState({ catAdd: { key, v, error: "" } }); }, onKey: e => { if (e.nativeEvent && e.nativeEvent.isComposing) return; if (e.key === "Enter") { e.preventDefault(); go(a.v); } else if (e.key === "Escape") { e.stopPropagation(); close(); } },
+      ideas: CAT_IDEAS.filter(n => !catNameError(n, pkg.cats)).map(label => ({ label, pick: () => go(label) })) } : false };
+  }
+  /** Its bin: at once while it is empty; with items in it a second press says so first. */
+  ownCatRemove(c, ls) {
+    const armed = this.state.armCat === c.key, n = ls.filter(l => l.qty > 0).length;
+    return { removeText: armed ? `Remove ${n} item${n === 1 ? "" : "s"}?` : "", remove: () => {
+      if (n && !armed) { this.setState({ armCat: c.key }); return; }
+      this.setState(s => ({ armCat: null, ownCats: (s.ownCats || []).filter(o => o.id !== c.key), lines: s.lines.filter(l => l.ci !== c.key) }));
+    } };
+  }
   bump(id, d) { this.setLine(id, l => ({ ...l, qty: Math.max(0, l.qty + d) })); }
   undo(l) {
     if (!l.orig) this.setState(s => ({ lines: s.lines.filter(x => x.id !== l.id) }));
@@ -243,7 +270,7 @@ export class QuoteLogic extends DcLogic {
     let col = "";
     if (sheet && sheet.mode === "swap") { const l = this.state.lines.find(x => x.id === sheet.id), it = l && (this.state.catalog?.items || []).find(c => (c.code && c.code === l.code) || c.name === l.name); if (it && it.collection) col = it.collection; }
     col = "";
-    this.setState({ sheet, sheetSrc: null, sheetView: "cat", q: "", col, clr: "", vsel: {}, custom: { code: "", name: "", cost: "" } });
+    this.setState({ sheetKind: null, sheet, sheetSrc: null, sheetView: "cat", q: "", col, clr: "", vsel: {}, custom: { code: "", name: "", cost: "" } });
   }
   collectionPlan(col) {
     const st = this.state, kinds = st.catalog?.kinds || {}, live = it => !it.paused && !(kinds[it.kind] || {}).paused && sourceOn(st.catalog, it) && it.cost != null && !it.noPrice;
@@ -268,10 +295,16 @@ export class QuoteLogic extends DcLogic {
   sheetSources(st, pkg) {
     const cat = st.catalog, srcK = k => kindSrc(cat, k);
     if (!cat || !st.sheet) return { list: [], cur: "b2b", home: "b2b" };
+    // One list, The Conts ERP's (the user, 2026-12-27: "source 应该直接统一成一份了，因为现在直接串接erp"): the others are read only
+    // while the ERP offers nothing. Items already on a quotation stay as they are.
+    if (cat.items.some(it => srcOf(it) === "conts" && it.cost != null && !it.noPrice)) {
+      const l = st.sheet.mode === "swap" ? st.lines.find(x => x.id === st.sheet.id) : null;
+      return { list: ["conts"], cur: "conts", home: l && l.kind && srcK(l.kind) === "conts" ? "conts" : "erp", kind: st.sheetKind != null ? st.sheetKind : l && l.kind && cat.items.some(it => it.kind === l.kind && srcOf(it) === "conts") ? l.kind : "" };
+    }
     const list = QUOTE_SOURCES.filter(k => sourceOn(cat, { src: k, url: k === "b2b" ? 1 : "" }) && cat.items.some(it => srcOf(it) === k && it.cost != null && !it.noPrice && !it.paused));
     let home = "b2b";
     if (st.sheet.mode === "swap") { const l = st.lines.find(x => x.id === st.sheet.id); if (l && l.kind) home = srcK(l.kind); }
-    else { const c = pkg && pkg.cats[st.sheet.ci], ks = c ? c.items.map(i => i.kind).filter(Boolean) : []; if (ks.length && ks.every(k => srcK(k) === srcK(ks[0]))) home = srcK(ks[0]); }
+    else { const c = pkg && catOf(pkg.cats, st.sheet.ci), ks = c ? c.items.map(i => i.kind).filter(narrows) : []; if (ks.length && ks.every(k => srcK(k) === srcK(ks[0]))) home = srcK(ks[0]); }
     const cur = list.includes(st.sheetSrc) ? st.sheetSrc : list.includes(home) ? home : list[0] || "b2b";
     return { list, cur, home };
   }
@@ -292,7 +325,8 @@ export class QuoteLogic extends DcLogic {
   calc() {
     const { data, lines, discount, pid } = this.state;
     const m = 1; // total = sum of items at listed price
-    const pkg = data ? data.packages.find(p => p.id === pid) : null;
+    const room = data ? data.packages.find(p => p.id === pid) : null;
+    const pkg = room ? { ...room, cats: withOwnCats(room.cats, this.state.ownCats, c => this.lib ? this.lib.sectionOfCat(this.cfg, c) : "furn") } : null;
     let diff = 0;
     const changes = [];
     lines.forEach(l => {
@@ -328,8 +362,8 @@ export class QuoteLogic extends DcLogic {
     const pkg = this.state.data && this.state.data.packages.find(x => x.id === this.state.pid); return { name: sx.name || "", note: this.lib.versionWord(this.state.data?.packages, pkg), imgs }; } // one version says no Classic / Build in (2026-11-06)
   docRows(pkg, m) {
     let n = 0;
-    return pkg.cats.map((c, ci) => {
-      const rows = this.state.lines.filter(l => l.ci === ci && l.qty > 0).map(l => {
+    return pkg.cats.map((c, i) => {
+      const rows = this.state.lines.filter(l => l.ci === (c.key ?? i) && l.qty > 0).map(l => {
         const unit = Math.round(l.cost * m);
         const ci2 = (l.code && (this.state.catalog?.items || []).find(x => x.code === l.code && (x.src === "conts") === (l.src === "conts"))) || {}; const clr = this.colorFor(l); return { no: ++n, item: l.name, desc: customerDesc(l, ci2), code: [l.code, clr].filter(Boolean).join(" / "), photo: this.imgFor(l), qty: l.qty, unit, per: lineUnit(l, this.state.catalog?.items || []), sum: unit * l.qty, kind: ((this.state.catalog?.kinds || {})[l.kind] || {}).label || "", collection: ci2.collection || "", color: clr, remark: l.remark || "" };
       });
@@ -696,13 +730,13 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
     const group = pkg && data.groups ? data.groups.find(g => g.id === pkg.group) : null;
     const bedItems = p => [...new Set(p.cats.filter(c => BEDROOM.test(c.name)).flatMap(c => c.items.map(i => title(i.name).replace(/ - .*$/, ""))))].join(" · ");
     const kinds = st.catalog?.kinds || {};
-    const catViews = pkg ? pkg.cats.map((c, ci) => {
-      const ls = st.lines.filter(l => l.ci === ci);
+    const catViews = pkg ? pkg.cats.map(c => {
+      const ci = c.key, ls = st.lines.filter(l => l.ci === ci);
       return {
         _ci: ci, countOrSum: phone ? String(ls.filter(l => l.qty > 0).length) : `${ls.filter(l => l.qty > 0).length} item${ls.filter(l => l.qty > 0).length === 1 ? "" : "s"}`, label: c.label, count: `${ls.filter(l => l.qty > 0).length} item${ls.filter(l => l.qty > 0).length === 1 ? "" : "s"}`,
         // Every category can add (the owner, 2026-11-22: a first quotation kept low, furniture added after meeting the
         // customer — "我搜寻哪个品项就能直接可以搜到家私 … 不管它在哪个 catalogue 里").
-        canAdd: true,
+        canAdd: true, own: !!c.own, anchor: String(ci), ...(c.own ? this.ownCatRemove(c, ls) : {}),
         add: () => this.openSheet({ mode: "add", ci }),
         lines: ls.map(l => {
           const ch = changes.find(x => x.l.id === l.id);
@@ -721,10 +755,10 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
         })
       };
     }) : [];
-    const secOf = ci => pkg && this.lib ? this.lib.sectionOfCat(this.cfg, pkg.cats[ci]) : "furn";
+    const secOf = ci => pkg && this.lib ? this.lib.sectionOfCat(this.cfg, catOf(pkg.cats, ci)) : "furn";
     const grpSum = vs => rm0(vs.reduce((a, cv) => a + st.lines.filter(l => l.ci === cv._ci).reduce((b, l) => b + quoteDocLib.lineSum(l.cost, Math.max(l.qty, 0)), 0), 0));
     // One tab a section, in Quote settings' order (Furniture, Services, then what the Principal added — 2026-11-09).
-    const catGroups = (this.lib ? this.lib.sectionsOf(this.cfg) : []).map(s => ({ key: s.id, short: s.label, label: s.head, cats: catViews.filter(cv => secOf(cv._ci) === s.id) })).filter(g => g.cats.length).map(g => ({ ...g, sum: grpSum(g.cats) }));
+    const catGroups = (this.lib ? this.lib.sectionsOf(this.cfg) : []).map(s => ({ key: s.id, short: s.label, label: s.head, cats: catViews.filter(cv => secOf(cv._ci) === s.id) })).filter(g => g.cats.length).map(g => ({ ...g, sum: grpSum(g.cats), ...this.catAddBox(g.key, pkg) }));
     const czKey = catGroups.some(g => g.key === st.czTab) ? st.czTab : (catGroups[0] || {}).key;
     const czTabs = phone && catGroups.length > 1 ? catGroups.map(g => { const on = g.key === czKey; const many = catGroups.length > 2; return { label: g.short, sum: g.sum, dir: many ? "column" : "row", gap: many ? "0" : "6px", h: many ? "40px" : "32px", bg: on ? "#FFFFFF" : "transparent", ink: on ? "#111111" : "#6B6B66", sub: on ? "#D96E0B" : "#97978F", shadow: on ? "0 1px 3px rgba(20,20,18,.12)" : "none", pick: () => { this.setState({ czTab: g.key }); const el = this.rootRef.current && this.rootRef.current.querySelector("main"); if (el) el.scrollTop = 0; } }; }) : false;
     const catGroupsShown = phone && catGroups.length > 1 ? catGroups.filter(g => g.key === czKey).map(g => ({ ...g, label: "", sum: "" })) : catGroups;
@@ -736,7 +770,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
     if (st.sheet && pkg && st.catalog) {
       const q = st.q.trim().toLowerCase();
       const colView = st.sheetView === "col", col = colView ? st.col || "" : "", clr = st.clr || "", colorsOf = it => String(it.color || "").split(/\s*,\s*/).filter(Boolean);
-      const live = it => !it.paused && !(kinds[it.kind] || {}).paused && srcOf(it) === SS.cur && sourceOn(st.catalog, it);
+      const live = it => (!SS.kind || it.kind === SS.kind) && !it.paused && !(kinds[it.kind] || {}).paused && srcOf(it) === SS.cur && sourceOn(st.catalog, it);
       // Every word typed, against the name, code, collection AND the item's category (the owner, 2026-11-23: "搜寻 airbnb
       // service 只会出现 airbnb items, 不会出现 decoration & linens" — the category "Airbnb Service" was not searched, and the
       // words had to stand together).
@@ -752,15 +786,15 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
         const baseImg = this.imgFor(base) || imgFor(base.code);
         sheet = { eyebrow: "CHANGE ITEM", title: title(l.orig ? l.orig.name : l.name), sub: `${k.label || "Item"} · ${rm0(base.cost * m)}`, url: k.url || "", img: baseImg, zoom: e => { e.stopPropagation(); this.openZoom([{ img: baseImg, name: title(base.name), code: base.code || "", delta: rm0(base.cost * m), item: null }], 0); } };
         // Its own kind on its own source; the other source lists everything it has (a search narrows it).
-        options = st.catalog.items.filter(it => (SS.cur !== SS.home || it.kind === l.kind) && listed(it) && match(it)).map(it => {
+        options = st.catalog.items.filter(it => (SS.cur === "conts" || SS.cur !== SS.home || it.kind === l.kind) && listed(it) && match(it)).map(it => {
           if (it.noPrice) return { ...it, item: it, cur: false, delta: "No price yet", ink: "#A3371A" };
           const dd = (quoteDocLib.unitPrice(it.cost) - quoteDocLib.unitPrice(base.cost)) * (l.qty || 1);
           const cur = it.code === l.code && it.name === l.name;
           return { ...it, item: it, cur, delta: cur ? "Selected" : dd === 0 ? "Same price" : signed(dd), ink: cur ? "#2F6B47" : dd > 0 ? "#1F1F1C" : "#2F6B47" };
         });
       } else {
-        const c = pkg.cats[st.sheet.ci];
-        const ks = [...new Set(c.items.map(i => i.kind).filter(Boolean))];
+        const c = catOf(pkg.cats, st.sheet.ci) || { items: [] };
+        const ks = [...new Set(c.items.map(i => i.kind).filter(narrows))];
         sheet = SS.cur !== "b2b" ? { eyebrow: "ADD ITEM", title: c.label, sub: SS.cur === "excel" ? "From the Excel price list" : SS.cur === "airbnb" ? "From the Airbnb list" : SS.cur === "conts" ? "From The Conts SKU list" : "Added by hand in Quote settings", url: "" } : { eyebrow: "ADD ITEM", title: c.label, sub: "Priced at cost × " + m, url: (kinds[ks[0]] || {}).url || "https://www.b2bfurnituresupply.com" };
         const ownKs = ks.filter(k => st.catalog.items.some(i => i.kind === k && srcOf(i) === SS.cur));
         // A search reads the whole catalogue, whatever its category; with nothing typed, the category's own kinds as before.
@@ -780,14 +814,14 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
         const vars = vs.length > 1 ? vs.map(v => { const on = v === o; return { label: (v.group ? title(words(v.name).slice(same).join(" ")) : vl(v.name)) || v.code || "—", bg: on ? "#1F1F1C" : "#FFFFFF", ink: on ? "#FFFFFF" : "#1F1F1C", border: on ? "#1F1F1C" : "#DEDED8", pick: e => { e.stopPropagation(); this.setState(s => ({ vsel: { ...(s.vsel || {}), [g.k]: v.id } })); } }; }) : [];
         return { ...o, vars, hasVars: vars.length > 1, varCount: vars.length > 1 ? vars.length + " options" : "", gname: vs.length > 1 ? (o.group ? words(o.name).slice(0, same).join(" ") || o.name : g.k) : o.name }; });
       // A search over the whole catalogue draws its first 150 (a phone stays quick); typing more narrows it.
-      if (((st.sheet.mode !== "swap" && q) || SS.cur !== SS.home) && options.length > 150) options = options.slice(0, 150);
+      if (((st.sheet.mode !== "swap" && q) || SS.cur !== SS.home || SS.cur === "conts") && options.length > 150) options = options.slice(0, 150);
       const zl = options.map(o => { const im = o.img || o.item?.img || (o.src === "conts" ? "" : imgFor(o.code)); return im ? { img: im, name: title(o.name), code: [o.code, o.color].filter(Boolean).join(" · "), delta: o.delta, item: o.item } : null; }).filter(Boolean);
       options = options.map(o => { const im = o.img || o.item?.img || (o.src === "conts" ? "" : imgFor(o.code)); return {
         name: title(o.gname), code: [o.code || "—", o.color].filter(Boolean).join(" · "), img: im, initials: im ? "" : (o.name.match(/\b[A-Z]/g) || []).slice(0, 2).join(""),
         collection: srcOf(o) === "excel" ? [o.nameCn, o.unit].filter(Boolean).join(" · ") : srcOf(o) === "airbnb" ? [o.nameCn, o.spec].filter(Boolean).join(" · ") : srcOf(o) === "conts" ? o.spec : o.collection || "", vars: o.vars, hasVars: o.hasVars, varCount: o.varCount,
         sample: !!o.sample, delta: o.delta, ink: o.ink, pick: () => this.applyPriced(o.item),
         // A Use (Add) button under the price, the option on show applied (2026-11-11); the one in use reads "Selected" alone.
-        canUse: !o.cur, useLabel: o.noPrice ? "Type price" : st.sheet?.mode === "swap" ? "Use" : "Add", use: e => { e.stopPropagation(); this.applyPriced(o.item); },
+        cardBg: o.cur ? "#FFEBD9" : "#FFFFFF", cardEdge: o.cur ? "#D96E0B" : "#E7E7E2", canUse: !o.cur, useLabel: o.noPrice ? "Type price" : st.sheet?.mode === "swap" ? "Use" : "Add", use: e => { e.stopPropagation(); this.applyPriced(o.item); },
         zoomTitle: im ? "View larger" : "", zoomCursor: im ? "zoom-in" : "inherit",
         zoom: e => { if (!im) return; e.stopPropagation(); this.openZoom(zl, zl.findIndex(z => z.img === im)); }
       }; });
@@ -833,7 +867,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
           { label: "Telegram", bg: "#E6F3FA", ink: "#2A8BC7", d: "M21 4 3 11l6 2 2 6 3-4 5 4Z", run: () => { window.open("https://t.me/share/url?text=" + t(), "_blank"); done(); } },
           { label: "Copy", bg: "#F2F2EF", ink: "#1F1F1C", d: "M9 9h11v11H9zM5 15H4V4h11v1", run: () => { done(); this.copy(); } },
           { label: "More", bg: "#F2F2EF", ink: "#1F1F1C", d: "M5 12h.01M12 12h.01M19 12h.01", run: () => { done(); this.share(); } }
-        ]; })() } : false, selAll: e => e.target.select(), docBoxD: !phone || st.docFull ? "flex" : "none", docBox: phone ? (() => { return { pos: "fixed", z: 160, b: "0", r: "0", full: true }; })() : { pos: "relative", z: "auto", b: "1px solid #E7E7E2", r: "14px", full: false }, openDoc: () => this.setState({ docFull: true }, () => { setTimeout(() => { const f = this.rootRef.current && this.rootRef.current.querySelector("iframe[title=\"Quotation preview\"]"); if (f && this._fitDoc) this._fitDoc({ currentTarget: f }); }, 60); }), closeDoc: () => this.setState({ docFull: false }), phoneStep: phone && !st.home, cgPad: phone ? "2px 4px 0" : "10px 4px 0", cz: phone ? { pad: "0", h: "14.5px", meta: "none", add: "38px", r: "0", b: "0", bg: "transparent", sh: "none", plus: true, addRow: false, stepCols: "26px 34px 26px", stepH: "30px", cntW: "22px", cntH: "22px", cntP: "6px", cntBg: "#FFFFFF", rowPad: "12px 4px 12px 10px", hPad: "4px 4px 4px 10px", hPos: "sticky", hBg: "#EEEEEA", hR: "8px", hMargin: "10px 0 2px", swapBg: "transparent" } : { pad: "18px", h: "19px", meta: "block", add: "44px", r: "14px", b: "1px solid rgba(20,20,18,.05)", bg: "#FFFFFF", sh: "0 1px 2px rgba(20,20,18,.04),0 8px 24px rgba(20,20,18,.045)", plus: false, addRow: true, stepCols: "32px 38px 32px", stepH: "34px", cntW: "0", cntH: "auto", cntP: "0", cntBg: "transparent", rowPad: "12px 0", hPad: "0", hPos: "static", hBg: "transparent", hR: "0", hMargin: "0 0 2px", swapBg: "#F0F0ED" }, svCard: phone ? { r: "0", b: "0", bg: "transparent", m: "-20px", ar: "4/3", ir: "0", thumbs: "none", bedLbl: "none", segFlex: "1 1 100%" } : { r: "14px", b: "1px solid #E7E7E2", bg: "#FFFFFF", m: "0", ar: "16/10", ir: "0", thumbs: "flex", bedLbl: "inline", segFlex: "0 0 auto" }, mainPad: phone ? "8px 20px 28px" : "20px 28px 36px", appNavD: (phone && !st.home) || /embed=1/.test(location.search) ? "none" : "block", phoneHome: phone && !!st.home, phoneFooterD: phone && st.home ? "none" : "block", homeNew: () => { this.setState({ home: false }); if (this._newQuote) this._newQuote(); }, chgTxt: phone ? "none" : "inline", chgIco: phone ? "block" : "none", chgPad: phone ? "4px" : "14px", thumbD: phone ? "none" : "flex", priceIn: phone ? "block" : "none", nameBasis: phone ? "140px" : "160px", stGridD: phone ? "none" : "grid", stWrap: phone ? { tc: "none", flow: "column", col: "38%", ox: "auto", m: "-20px", p: "20px", desc: "none" } : { tc: "repeat(auto-fill,minmax(min(100%,190px),1fr))", flow: "row", col: "auto", ox: "visible", m: "0", p: "0", desc: "block" }, inH: phone ? "50px" : "42px", phoneDrafts: phone && !!st.draftsOpen, stopProp: e => e.stopPropagation(), secPad: phone ? "0" : "18px", secBorder: phone ? "0" : "1px solid rgba(20,20,18,.05)", secBg: phone ? "transparent" : "#FFFFFF", secShadow: phone ? "none" : "0 1px 2px rgba(20,20,18,.04),0 8px 24px rgba(20,20,18,.045)",
+        ]; })() } : false, selAll: e => e.target.select(), docBoxD: !phone || st.docFull ? "flex" : "none", docBox: phone ? (() => { return { pos: "fixed", z: 160, b: "0", r: "0", full: true }; })() : { pos: "relative", z: "auto", b: "1px solid #E7E7E2", r: "14px", full: false }, openDoc: () => this.setState({ docFull: true }, () => { setTimeout(() => { const f = this.rootRef.current && this.rootRef.current.querySelector("iframe[title=\"Quotation preview\"]"); if (f && this._fitDoc) this._fitDoc({ currentTarget: f }); }, 60); }), closeDoc: () => this.setState({ docFull: false }), phoneStep: phone && !st.home, cgPad: phone ? "2px 4px 0" : "10px 4px 0", cz: phone ? { mt: "12px", stepBg: "#F0F0ED", pad: "0", h: "14.5px", meta: "none", add: "38px", r: "16px", b: "1px solid #E7E7E2", bg: "var(--irq-card)", sh: "0 1px 2px rgba(20,20,18,.05)", plus: true, addRow: false, stepCols: "26px 34px 26px", stepH: "30px", cntW: "22px", cntH: "22px", cntP: "6px", cntBg: "#FFFFFF", rowPad: "12px 10px 12px 14px", hPad: "7px 10px 7px 14px", hPos: "sticky", hBg: "#FFEBD9", hR: "15px 15px 0 0", hMargin: "0", swapBg: "transparent" } : { mt: "0", stepBg: "#F0F0ED", pad: "18px", h: "19px", meta: "block", add: "44px", r: "14px", b: "1px solid rgba(20,20,18,.05)", bg: "var(--irq-card)", sh: "0 1px 2px rgba(20,20,18,.04),0 8px 24px rgba(20,20,18,.045)", plus: false, addRow: true, stepCols: "32px 38px 32px", stepH: "34px", cntW: "0", cntH: "auto", cntP: "0", cntBg: "transparent", rowPad: "12px 0", hPad: "0", hPos: "static", hBg: "transparent", hR: "0", hMargin: "0 0 2px", swapBg: "#F0F0ED" }, svCard: phone ? { r: "0", b: "0", bg: "transparent", m: "-20px", ar: "4/3", ir: "0", thumbs: "none", bedLbl: "none", segFlex: "1 1 100%" } : { r: "14px", b: "1px solid #E7E7E2", bg: "#FFFFFF", m: "0", ar: "16/10", ir: "0", thumbs: "flex", bedLbl: "inline", segFlex: "0 0 auto" }, mainPad: phone ? "8px 20px 28px" : "20px 28px 36px", appNavD: (phone && !st.home) || /embed=1/.test(location.search) ? "none" : "block", phoneHome: phone && !!st.home, phoneFooterD: phone && st.home ? "none" : "block", homeNew: () => { this.setState({ home: false }); if (this._newQuote) this._newQuote(); }, chgTxt: phone ? "none" : "inline", chgIco: phone ? "block" : "none", chgPad: phone ? "4px" : "14px", thumbD: phone ? "none" : "flex", priceIn: phone ? "block" : "none", nameBasis: phone ? "140px" : "160px", stGridD: phone ? "none" : "grid", stWrap: phone ? { tc: "none", flow: "column", col: "38%", ox: "auto", m: "-20px", p: "20px", desc: "none" } : { tc: "repeat(auto-fill,minmax(min(100%,190px),1fr))", flow: "row", col: "auto", ox: "visible", m: "0", p: "0", desc: "block" }, inH: phone ? "50px" : "42px", phoneDrafts: phone && !!st.draftsOpen, stopProp: e => e.stopPropagation(), secPad: phone ? "0" : "18px", secBorder: phone ? "0" : "1px solid rgba(20,20,18,.05)", secBg: phone ? "transparent" : "#FFFFFF", secShadow: phone ? "none" : "0 1px 2px rgba(20,20,18,.04),0 8px 24px rgba(20,20,18,.045)",
       sizeWrap: phone ? { tc: "none", d: "grid", flow: "column", col: "62%", ox: "auto", m: "-20px", p: "20px" } : { tc: "repeat(auto-fill,minmax(min(100%,220px),1fr))", d: "grid", flow: "row", col: "auto", ox: "visible", m: "0", p: "0" }, frameMax: vp === "phone" ? "430px" : "none",
       ...(() => { const ws = null /* the prototype's account switcher; Profile here */, me = this.props.user || { id: "", name: "" }, ini = n => String(n || "?").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
         return { userName: me.name, userInitials: ini(me.name), acctOpen: !!this.state.acctOpen,
@@ -841,7 +875,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
           acctList: ws ? ws.users().map(u => ({ name: u.name, initials: ini(u.name), on: u.id === me.id, bg: u.id === me.id ? "#F2F2EF" : "transparent", avBg: u.id === me.id ? "#F5871F" : "#EEEEEA", pick: () => { this.setState({ acctOpen: false }); ws.setUser(u.id); } })) : [],
           addAcct: e => { e.preventDefault(); const n = e.target.nm.value; if (ws && ws.addUser(n)) this.setState({ acctOpen: false }); } }; })(),
       dateLine: `${DAYS[d.getDay()].toUpperCase()} ${d.getDate()} ${MONTHS[d.getMonth()].toUpperCase()} ${d.getFullYear()}`,
-      deskNav: [["Today", ICON.home], ["Insight", ICON.chart], ["Quote", ICON.quoteDesk], ["Arena", ICON.trophy], ["Profile", ICON.user]].map(([label, dd]) => { const on = label === "Quote"; return { label, d: dd, bg: on ? "#F5871F" : "transparent", color: on ? "#111111" : "#A3A3A3", weight: on ? 650 : 550, go: undefined }; }),
+      deskNav: [["Today", ICON.home], ["Insight", ICON.chart], ["Quote", ICON.quoteDesk], ["Arena", ICON.trophy], ["Profile", ICON.user]].map(([label, dd]) => { const on = label === "Quote"; return { label, d: dd, bg: on ? "#F5871F" : "transparent", color: on ? "#FFFFFF" : "#A3A3A3", weight: on ? 650 : 550, go: undefined }; }),
       navLeft: [{ label: "Today", d: ICON.home }, { label: "Insight", d: ICON.chart }].map(n => ({ ...n, go: () => this.props.onNav && this.props.onNav(n.label) })),
       navRight: [{ label: "Arena", d: ICON.trophy }, { label: "Profile", d: ICON.user }].map(n => ({ ...n, go: () => this.props.onNav && this.props.onNav(n.label) })),
       deskAside: desk && !this.props.inApp, deskHeader: desk && !this.props.inApp, rootH: this.props.rootH || "100vh", canSettings: !!this.props.canSettings, settingsHref: "#",
@@ -928,11 +962,11 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
         // Drafts (still being made) and Done (sent out) are two lists (the user, 2026-12-22: "开一个新的叫做done … 这样就可以分开"); a copy says whose it was.
         const all = this.drafts(), open = all.filter(d => !d.done), sentOnes = all.filter(d => d.done), onDone = st.draftTab === "done", ds = onDone ? sentOnes : open;
         const from = d => d.s.copied && d.s.copied.from ? "Copied from " + d.s.copied.from : "";
-        const tab = (label, n, on) => ({ label: label + (n ? " " + n : ""), bg: on ? "#FFFFFF" : "transparent", ink: on ? "#111111" : "#6B6B66", sh: on ? "0 1px 3px rgba(20,20,18,.14)" : "none", pick: () => this.setState({ draftTab: label === "Done" ? "done" : "draft", armDraft: null, homeAll: false }) });
+        const tab = (label, n, on) => ({ label: label + (n ? " " + n : ""), on, line: on ? "#F5871F" : "transparent", bg: on ? "#FFFFFF" : "transparent", ink: on ? "#111111" : "#6B6B66", sh: on ? "0 1px 3px rgba(20,20,18,.14)" : "none", pick: () => this.setState({ draftTab: label === "Done" ? "done" : "draft", armDraft: null, homeAll: false }) });
         return { draftCount: open.length || false, noDrafts: !ds.length, noDraftsText: onDone ? "Nothing here yet. A quotation comes here once you download or send it." : "No drafts",
         draftTabs: [tab("Drafts", open.length, !onDone), tab("Done", sentOnes.length, onDone)],
         newQuote: this._newQuote = () => { this.setState({ draftId: null, draftAt: null, draftsOpen: false, step: 1, cust: { att: "", bill: "", building: "", unit: "", date: todayIso(), by: st.cust.by }, crm: {}, crmId: null, extra: {}, sigs: {}, discount: "", withMood: false, sumOnly: false, copied: null, selOpen: null }); const g = st.data && st.data.groups[0]; if (g) this.load(g.classic || g.build);  },
-        homeList: (st.homeAll ? ds : ds.slice(0, 4)).map(d => ({ name: d.name, total: rm0(d.total || 0), from: from(d), meta: [d.room, d.done ? "" : "Step " + (d.s.step || 1) + "/5", new Date(d.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })].filter(Boolean).join(" · "), open: () => this.openDraft(d), copy: () => this.duplicateDraft(d), delIcon: st.armDraft === d.id ? "Delete?" : "✕", remove: () => { if (st.armDraft !== d.id) { this.setState({ armDraft: d.id }); return; } irqStorage.setItem(this.draftKey(), JSON.stringify(this.drafts().filter(x => x.id !== d.id))); this.setState({ armDraft: null }); } })), homeMore: ds.length > 4 ? { label: st.homeAll ? "Show less" : "See all " + ds.length, toggle: () => this.setState(z => ({ homeAll: !z.homeAll })) } : false, homeDraftN: open.length + (open.length === 1 ? " draft" : " drafts"), homeHello: "Hi, " + ((this.props.user && this.props.user.name) || "there"), draftList: ds.map(d => ({ ini: String(d.name || "?").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase(), room: d.room || "", when: new Date(d.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), bars: [1, 2, 3, 4, 5].map(k => ({ bg: k <= (d.s.step || 1) ? "#F5871F" : "#E7E7E2" })), delIcon: st.armDraft === d.id ? "Delete?" : "✕", name: d.name, total: rm0(d.total || 0), from: from(d), sub: [d.room, d.done ? "" : "Step " + (d.s.step || 1), new Date(d.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · "), bg: d.id === st.draftId ? "#FFEBD9" : "transparent",
+        homeList: (st.homeAll ? ds : ds.slice(0, 4)).map(d => ({ name: d.name, total: rm0(d.total || 0), from: from(d), stepText: d.done ? "" : `Step ${d.s.step || 1} of 5 · ${["Customer", "Room type", "Style", "Customize", "Quotation"][(d.s.step || 1) - 1] || ""}`, bars: [1, 2, 3, 4, 5].map(n => ({ bg: n <= (d.s.step || 1) ? "#F5871F" : "#E7E7E2" })), meta: [d.room, new Date(d.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })].filter(Boolean).join(" · "), open: () => this.openDraft(d), copy: () => this.duplicateDraft(d), armed: st.armDraft === d.id, calm: st.armDraft !== d.id, delInk: st.armDraft === d.id ? "#8A2E1C" : "#6B6B66", remove: () => { if (st.armDraft !== d.id) { this.setState({ armDraft: d.id }); return; } irqStorage.setItem(this.draftKey(), JSON.stringify(this.drafts().filter(x => x.id !== d.id))); this.setState({ armDraft: null }); } })), homeMore: ds.length > 4 ? { label: st.homeAll ? "Show less" : "See all " + ds.length, toggle: () => this.setState(z => ({ homeAll: !z.homeAll })) } : false, homeHello: "Hi, " + ((this.props.user && this.props.user.name) || "there"), draftList: ds.map(d => ({ ini: String(d.name || "?").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase(), room: d.room || "", when: new Date(d.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), bars: [1, 2, 3, 4, 5].map(k => ({ bg: k <= (d.s.step || 1) ? "#F5871F" : "#E7E7E2" })), delIcon: st.armDraft === d.id ? "Delete?" : "✕", name: d.name, total: rm0(d.total || 0), from: from(d), sub: [d.room, d.done ? "" : "Step " + (d.s.step || 1), new Date(d.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · "), bg: d.id === st.draftId ? "#FFEBD9" : "transparent",
           open: () => this.openDraft(d), copy: () => this.duplicateDraft(d), delLabel: st.armDraft === d.id ? "Delete?" : "Delete",
           remove: () => { if (st.armDraft !== d.id) { this.setState({ armDraft: d.id }); return; } irqStorage.setItem(this.draftKey(), JSON.stringify(this.drafts().filter(x => x.id !== d.id))); this.setState(s => ({ armDraft: null, ...(s.draftId === d.id ? { draftId: null, draftAt: null } : {}) })); } })) }; })(),
       exportsDesk: [
@@ -955,9 +989,9 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       staleText: (() => { const t = st.catalog?.syncedAt; if (!st.catalog || SS.cur !== "b2b") return ""; /* b2b's age, not the Excel's */ const d = t ? Math.floor((Date.now() - t) / 86400000) : null; return d == null ? "⚠ Prices may be outdated" : d >= 7 ? `⚠ Checked ${d}d ago` : ""; })(),
       isPreview: !!this.preview, closePreview: () => { try { window.close(); } catch (e) {} this.props.onClosePreview && this.props.onClosePreview(); },
       q: st.q, onQuery: e => this.setState({ q: e.target.value }),
-      srcPick: SS.list.length > 1 ? { value: SS.cur, opts: SS.list.map(k => ({ v: k, l: SRC_LABEL[k] })), onChange: e => this.setState({ sheetSrc: e.target.value, sheetView: "cat", col: "", clr: "", vsel: {} }) } : false,
+      srcPick: SS.cur === "conts" && st.sheet ? { label: "Category", value: SS.kind || "", opts: [{ v: "", l: "All categories" }, ...[...new Set((st.catalog.items || []).filter(it => srcOf(it) === "conts").map(it => it.kind))].map(k => ({ v: k, l: (kinds[k] || {}).label || "Others" })).sort((a, b) => a.l.localeCompare(b.l))], onChange: e => this.setState({ sheetKind: e.target.value, vsel: {} }) } : SS.list.length > 1 ? { label: "Source", value: SS.cur, opts: SS.list.map(k => ({ v: k, l: SRC_LABEL[k] })), onChange: e => this.setState({ sheetSrc: e.target.value, sheetView: "cat", col: "", clr: "", vsel: {} }) } : false,
       ...(() => { if (!st.sheet || !st.catalog || !pkg || SS.cur !== "b2b" || !sourceOn(st.catalog, { src: "b2b" })) return { sheetTabs: [], colListOn: false, colList: [], colBack: false, hasCols: false, colSel: false, colChips: [], hasClrs: false, clrChips: [], colAll: false };
-        let ks; if (st.sheet.mode === "swap") { const l = st.lines.find(x => x.id === st.sheet.id); ks = l ? [l.kind] : []; } else { const c = pkg.cats[st.sheet.ci]; ks = c ? c.items.map(i => i.kind) : []; }
+        let ks; if (st.sheet.mode === "swap") { const l = st.lines.find(x => x.id === st.sheet.id); ks = l ? [l.kind] : []; } else { const c = catOf(pkg.cats, st.sheet.ci) || { items: [] }; ks = c ? c.items.map(i => i.kind) : []; }
         const cs = [...new Set(st.catalog.items.filter(it => ks.includes(it.kind) && it.collection && it.cost != null && !it.noPrice && !it.paused && !(kinds[it.kind] || {}).paused).map(it => it.collection))].sort();
         const chip = (v, label) => { const on = (st.col || "") === v; return { label, bg: on ? "#1F1F1C" : "#FFFFFF", ink: on ? "#FFFFFF" : "#1F1F1C", border: on ? "#1F1F1C" : "#DEDED8", pick: () => this.setState({ col: v }) }; };
         const pool = st.catalog.items.filter(it => ks.includes(it.kind) && it.cost != null && !it.noPrice && !it.paused && !(kinds[it.kind] || {}).paused && (!(st.sheetView === "col" && st.col) || it.collection === st.col));

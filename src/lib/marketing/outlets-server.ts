@@ -19,12 +19,12 @@ export type Read<T> = ({ ok: true } & T) | { ok: false; reason: string }
 export const readOutlets = cache(async (from: string, to: string = officeToday(), oneByOne = false): Promise<Read<Outlets & { goods: { own: Goods | null; carres: Goods | null } }>> => {
   const got = await readBranches(from, { to, oneByOne })
   if (!got.ok) return { ok: false, reason: got.reason }
-  const { raw, erp, gaps, readAt } = got
+  const { raw, erp, gaps, unspent, late, readAt } = got
   const D = withErp(toReportData(raw, Date.now()), erp)
   const rooms = raw.branches.filter(b => b.type === 'Showroom')
   const carres = rooms.find(b => brandOf(b).code === 'CAR')
   return {
-    ok: true, outlets: outletsOf(D, raw.branches, { from, to, gaps }), sellers: sellersOf(raw.visits, raw.branches, { from, to }), noOrders: noOrders(got.erpError), readAt,
+    ok: true, outlets: outletsOf(D, raw.branches, { from, to, gaps, unspent, late }), sellers: sellersOf(raw.visits, raw.branches, { from, to }), noOrders: noOrders(got.erpError), readAt,
     goods: {
       own: erp ? goods2990(erp, rooms.map(r => ({ venue: r.name, name: r.erpBranch || r.name })), []) : null,
       carres: carres ? goodsCarres(raw.visits.filter(v => v.status === 'close_sales' && carres.outletIds.includes(v.outletId))

@@ -49,10 +49,19 @@ export async function syncProductPhotos(db: SupabaseClient, key: string | null):
   }))
   const gone = drop.length ? await files(db, PUBLIC).remove(drop) : null
   if (gone?.error) console.error('[product photos] not taken away', gone.error.status)
+  let [there, away] = [made.length, gone?.data?.length ?? 0]
   // Said once they are there: from now on a story is told with them.
-  if (made.length || gone?.data?.length) {
+  if (there || away) {
     const told = await ask(made)
     if (told.error) console.error('[product photos] not noted', told.error.code ?? 'unknown')
+    // Not wanted any more by the time it was there — a home whose owner took the yes back meanwhile: it goes again at once.
+    const late = planOf(told.data).drop.filter(name => made.includes(name))
+    if (late.length) {
+      const off = await files(db, PUBLIC).remove(late)
+      if (off.error) console.error('[product photos] not taken away', off.error.status)
+      there -= late.length
+      away += off.data?.length ?? 0
+    }
   }
-  return { made: made.length, gone: gone?.data?.length ?? 0 }
+  return { made: there, gone: away }
 }

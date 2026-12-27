@@ -4,10 +4,11 @@ import Link from 'next/link'
 import { memo, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
 import {
-  badOf, cardOf, holderOf, laneName, lineOf, rungLately, type Faces, type Lanes as OfLane, type SpaceAct, type SpaceFace, type SpaceLane, type SpaceTask,
+  badOf, cardOf, hasIt, laneName, lineOf, rungLately, type Faces, type Lanes as OfLane, type SpaceAct, type SpaceFace, type SpaceLane, type SpaceTask,
 } from '@/lib/marketing/space-lanes'
 import CoMark from '../frame/CoMark'
 import { Icon, type IconName } from '../frame/icons'
+import { PlanDay } from '../frame/State'
 import f from '../frame/frame.module.css'
 import { TalkCount } from '../talk'
 import type { Held } from './useCarry'
@@ -53,21 +54,25 @@ interface SlotProps {
   on: boolean
   fresh: boolean
   held: boolean
-  /** The space is one's own to work in. */
+  /** The next step may be pressed here: the space is one's own, or a manager works in it for its person. */
   works: boolean
+  /** For whom, where that is somebody else. */
+  whom: string
+  /** Why it has no button (why.ts). */
+  why: string
   /** May this one be rung for. */
   rings: boolean
   hands: SlotHands
 }
 
-const Slot = memo(function Slot({ t, lane, me, faces, now, on, fresh, held, works, rings, hands }: SlotProps) {
+const Slot = memo(function Slot({ t, lane, me, faces, now, on, fresh, held, works, whom, why, rings, hands }: SlotProps) {
   const c = cardOf(t, lane, me, faces, now)
   const key = t.row.key
   const rung = rungLately(t, now)
   const act = works ? c.act : null
   // Only on what is late or not accepted.
   const bell = rings && lane === 'wait' && (c.late || c.since?.tone === 'late')
-  const has = faces(holderOf(t), t).name
+  const has = hasIt(t, faces).name
   return (
     <article className={s.slot} data-row={key} data-spot={key} data-on={on || undefined} data-fresh={fresh || undefined} data-held={held || undefined}>
       <div className={s.top}>
@@ -84,6 +89,7 @@ const Slot = memo(function Slot({ t, lane, me, faces, now, on, fresh, held, work
       <Link href={t.row.href} prefetch={false} draggable={false} className={s.name} title={t.row.name}>{t.row.name}</Link>
       <div className={s.line}>
         <span>{c.stage}</span>
+        <PlanDay of={c.plan} />
         <time title="Due" data-tone={c.late ? 'late' : undefined}>{c.late ? <Icon name="late" /> : null}{c.day}</time>
       </div>
       <span className={s.way} role="img" aria-label={c.waySays} title={c.waySays}>
@@ -91,9 +97,9 @@ const Slot = memo(function Slot({ t, lane, me, faces, now, on, fresh, held, work
       </span>
       {act ? (
         <button type="button" className={`${f.btn} ${act.kind === 'accept' ? f.dark : ''} ${s.act}`} title={act.more} onClick={e => hands.act(e, key, act.kind)}>
-          {act.kind === 'review' ? <Icon name="stamp" /> : null}<span>{act.says}</span>
+          {act.kind === 'review' ? <Icon name="stamp" /> : null}<span>{act.says}</span>{whom ? <em> for {whom}</em> : null}
         </button>
-      ) : null}
+      ) : why ? <small className={s.why}>{why}</small> : null}
     </article>
   )
 })
@@ -123,7 +129,9 @@ export interface LanesProps {
   on: string | null
   fresh: string
   held: Held | null
-  works: boolean
+  works: (t: SpaceTask, lane: SpaceLane) => boolean
+  whom: string
+  why: (t: SpaceTask, lane: SpaceLane) => string
   rings: (t: SpaceTask) => boolean
   hands: SlotHands
   opened: (lane: SpaceLane) => boolean
@@ -160,7 +168,7 @@ export function Lanes(p: LanesProps) {
           <div className={s.ended}>{list.map(t => <Line key={t.row.key} t={t} faces={faces} now={now} on={t.row.key === p.on} fresh={t.row.key === p.fresh} />)}</div>
         ) : list.map(t => (
           <Slot key={t.row.key} t={t} lane={lane} me={me} faces={faces} now={now} on={t.row.key === p.on} fresh={t.row.key === p.fresh} held={t.row.key === held?.key}
-            works={p.works} rings={p.rings(t)} hands={p.hands} />
+            works={p.works(t, lane)} whom={p.whom} why={p.why(t, lane)} rings={p.rings(t)} hands={p.hands} />
         ))}
       </section>
     )

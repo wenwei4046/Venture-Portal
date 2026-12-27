@@ -11,9 +11,21 @@ import type { MktMate } from '@/lib/marketing/work-list'
 
 const actions = vi.hoisted(() => Object.fromEntries([
   'acceptMktStage', 'startMktStage', 'saveMktWork', 'saveMktStageFiles', 'submitMktStage', 'decideMktStage', 'addMktSubtask', 'takeMktSubtask', 'saveMktSubtask', 'deliverMktSubtask',
-  'reviewMktSubtask', 'changeMktSubtask', 'removeMktSubtask', 'nudgeMkt', 'setMktSeries', 'markMktPost', 'unmarkMktPost', 'deleteMktProject', 'detachMktTaskFile', 'addMktOption',
+  'reviewMktSubtask', 'changeMktSubtask', 'removeMktSubtask', 'nudgeMkt', 'setMktSeries', 'markMktPost', 'unmarkMktPost', 'deleteMktProject', 'detachMktTaskFile', 'addMktOption', 'pressMktFor',
 ].map(n => [n, vi.fn()])))
-vi.mock('@/lib/marketing/actions', () => actions)
+/** What each save says to have stood there: beside what changed, which is all the other tests ask about. */
+const stood = vi.hoisted(() => [] as unknown[])
+vi.mock('@/lib/marketing/actions', () => {
+  const bare = (name: string) => (project: string, of: unknown, { was, ...work }: { was?: unknown }) => {
+    stood.push(was)
+    return actions[name](project, of, work)
+  }
+  const files = (project: string, of: unknown, list: unknown, was: unknown) => {
+    stood.push({ files: was })
+    return actions.saveMktStageFiles(project, of, list)
+  }
+  return { ...actions, saveMktWork: bare('saveMktWork'), saveMktSubtask: bare('saveMktSubtask'), saveMktStageFiles: files }
+})
 const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn(), reassignMktApprover: vi.fn(), setMktTaskNotify: vi.fn(), addMktStageOption: vi.fn() }))
 vi.mock('@/lib/marketing/task-actions', () => taskActions)
 const moves = vi.hoisted(() => ({ moveMktStage: vi.fn(), undoMktMove: vi.fn() }))
@@ -32,7 +44,7 @@ vi.mock('../library/looks', () => ({ looksOf: async () => ({ preview: null, look
 const library = vi.hoisted(() => ({ asked: null as { co: string | null; several?: boolean; taken?: readonly string[]; onDone: (add: unknown[], off: string[], late: string[]) => void } | null }))
 vi.mock('../library/Pick', () => ({ default: (p: NonNullable<typeof library.asked>) => { library.asked = p; return <div role="dialog" aria-label="Library" /> } }))
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => router }))
+vi.mock('next/navigation', async () => (await import('@/test/mkt-address')).navigation(router))
 vi.mock('../audit/read', () => ({ readProjectLog: vi.fn(async () => ({ log: null })) }))
 const campActions = vi.hoisted(() => ({ linkMktCampaign: vi.fn(), saveMktCampaign: vi.fn() }))
 vi.mock('@/lib/marketing/campaign-actions', () => campActions)
@@ -40,9 +52,12 @@ const camp = vi.hoisted(() => ({ openNewCampaign: vi.fn() }))
 vi.mock('../campaign/open-new', () => camp)
 const minActions = vi.hoisted(() => ({ linkMktMinutes: vi.fn() }))
 vi.mock('@/lib/marketing/minutes-actions', () => minActions)
+const billActions = vi.hoisted(() => ({ linkMktBill: vi.fn() }))
+vi.mock('@/lib/marketing/bill-actions', () => billActions)
 const newMin = vi.hoisted(() => ({ openNewMinutes: vi.fn() }))
 vi.mock('../minutes/open-new', () => newMin)
 
+import type { TaskBill } from '@/lib/marketing/bill-ties'
 import { campaignsFromRow, type CampRow } from '@/lib/marketing/campaigns'
 import { minutesListFromRow, minutesPicks, type MinutesPick } from '@/lib/marketing/minutes-list'
 import { fieldPart, filePart } from '@/lib/marketing/talk'
@@ -76,15 +91,16 @@ function page(me: string, edit: Row = {}, more: { project?: Row; subtasks?: Row[
 }
 const MANAGER: TaskViewer = { edit: true, approve: true, manage: true, create: true }
 const STAFF: TaskViewer = { edit: true, approve: true, manage: false, create: true }
-/** The server's clock: a minute on at every read and every save. */
-let minutes = 0
-const clock = () => new Date(Date.UTC(2026, 11, 24, 8, minutes++)).toISOString()
+/** The server's clock: ten seconds on at every read and every save — the whole file stays before six in the evening of that day. */
+let ticks = 0
+const clock = () => new Date(Date.UTC(2026, 11, 24, 8, 0, 10 * ticks++)).toISOString()
 const draw = (initial: MktTaskPage, can: TaskViewer, more: Partial<Parameters<typeof TaskPage>[0]> = {}) =>
   render(<DropHost><TaskPage initial={initial} can={can} at={clock()} mates={MATES} files={[]} lists={{}} ads={null} contents={[]} {...more} /></DropHost>)
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
 const press = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el, { detail: 1 }) }) }
 const stage = (name: string) => screen.getByRole('region', { name })
-const said = () => screen.getByRole('status').textContent
+/** What was last said: over the page, a band may say whom one works for. */
+const said = () => screen.getAllByRole('status').at(-1)?.textContent
 /** The stage a step is for: the one the page shows. */
 const meant = (ver = 0, stage = 1) => ({ stage, ver, level: 0 })
 const wait = (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
@@ -93,6 +109,7 @@ beforeEach(() => {
   for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(moves), ...Object.values(router), ...Object.values(campActions), camp.openNewCampaign, minActions.linkMktMinutes, newMin.openNewMinutes, bucket.upload, bucket.remove]) f.mockReset()
   campActions.linkMktCampaign.mockResolvedValue({ ok: true })
   minActions.linkMktMinutes.mockResolvedValue({ ok: true })
+  billActions.linkMktBill.mockReset().mockResolvedValue({ ok: true })
   talk.writeMktTalk.mockReset().mockResolvedValue({ ok: true, talk: null })
   db.rpc.mockReset().mockResolvedValue({ data: null, error: null })
   for (const f of [...Object.values(actions), ...Object.values(taskActions)]) f.mockImplementation(async () => ({ ok: true, page: null, missing: [], at: clock() }))
@@ -101,6 +118,8 @@ beforeEach(() => {
   bucket.upload.mockResolvedValue({ data: { path: 'x' }, error: null })
   bucket.remove.mockResolvedValue({ data: [], error: null })
   sessionStorage.clear()
+  stood.length = 0
+  window.history.replaceState(null, '', '/marketing/projects/TSK-CAR-2612-014')
 })
 afterEach(cleanup)
 
@@ -333,6 +352,25 @@ describe('what a stage asks for', () => {
     await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledWith('p1', 1, { vals: { 'Draft video': 'https://drive.google.com/cut' } }))
   })
 
+  // 2026-12-27 — the user's own test, point 14: what was typed is not lost when one goes on without pressing for it.
+  it('a link pasted and gone on from is there; half a link, or one left with Esc, is not', async () => {
+    draw(page(ALI, { work: FULL }), STAFF)
+    await press(button(/^Remove cut.mp4/))
+    const paste = async (value: string) => {
+      await press(within(stage('Edit')).getByRole('button', { name: 'Add video or link' }))
+      await press(screen.getByRole('menuitem', { name: 'Paste link' }))
+      fireEvent.change(screen.getByRole('textbox', { name: 'Paste link' }), { target: { value } })
+    }
+    await paste('drive.goo')
+    await act(async () => { fireEvent.pointerDown(document.body) })
+    await paste('https://drive.google.com/no')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(actions.saveMktWork).not.toHaveBeenCalled()
+    await paste('https://drive.google.com/cut')
+    await act(async () => { fireEvent.pointerDown(document.body) })
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledExactlyOnceWith('p1', 1, { vals: { 'Draft video': 'https://drive.google.com/cut' } }))
+  })
+
   it('a choice: ticked one after another, a missing one added on the spot; a shared list keeps it for everybody', async () => {
     const form = [{ label: 'Location', type: 'Multi-select', list: 'Locations' }, { label: 'Mood', type: 'Select', opts: ['Bright', 'Calm'] }]
     draw(page(ALI, { spec: { form } }), STAFF, { lists: { Locations: ['Showroom', 'LRT'] } })
@@ -369,6 +407,329 @@ describe('what a stage asks for', () => {
     await press(button('Row'))
     expect(within(table).getAllByRole('row')).toHaveLength(4)
     expect(button('Send to Rachel').title).toBe('Fill in Shot list')
+  })
+})
+
+// 2026-12-27 — Loo: "manager 和 assistant manager 可以帮同事按"; "帮按也要对没有 login 的人有效"; "画面上清楚写着现在是在帮谁按". The same steps, through
+// the one door the database has for it: tests/member-sql/validate-marketing-help.mjs.
+describe('a manager works for whoever has it', () => {
+  const HELPER = (over: Row = {}, more: Parameters<typeof page>[2] = {}, me = RACHEL) => {
+    const p = page(me, over, more)
+    return { ...p, approveFor: true }
+  }
+  const noLogin = (p: MktTaskPage) => ({ ...p, team: p.team.map(x => (x.id === ALI ? { ...x, user: null } : x)) })
+  /** The buttons at the foot of a stage: whoever has it and its day are buttons too, over them. */
+  const foot = (name = 'Edit') => [...stage(name).querySelectorAll('[class*="foot"] button')].map(b => b.textContent)
+  const door = () => actions.pressMktFor.mock.calls
+  const band = () => document.querySelector('[data-mv-help]')?.textContent ?? null
+  const address = () => window.location.pathname + window.location.search
+
+  it('she only looks, until she says so: whose it is, then the band, the address and every button say for whom', async () => {
+    draw(noLogin(HELPER({ status: 'todo', startedAt: null })), MANAGER, { mates: MATES.map(m => (m.id === ALI ? { ...m, login: false } : m)) })
+    // Nobody can ring somebody without a login.
+    expect([within(stage('Edit')).getByText('Ali has no login'), foot(), band()]).toEqual([expect.anything(), ['Work for Ali'], null])
+    await press(button('Work for Ali'))
+    expect([band(), address(), foot()]).toEqual(['AYou are working for AliStop', '/marketing/projects/TSK-CAR-2612-014?for=s-ali', ['Accept for Ali', 'Start for Ali']])
+    expect(within(stage('Edit')).queryByText('Ali has no login')).toBeNull()
+    actions.pressMktFor.mockResolvedValue({ ok: true, page: HELPER({ startedAt: null }), at: clock(), option: '' })
+    await press(button('Accept for Ali'))
+    expect(door()).toEqual([[ALI, { step: 'accept', project: 'p1', at: meant() }]])
+    expect(foot()).toEqual(['Start for Ali'])
+    actions.pressMktFor.mockResolvedValue({ ok: true, page: HELPER(), at: clock(), option: '' })
+    await press(button('Start for Ali'))
+    expect(door()[1]).toEqual([ALI, { step: 'start', project: 'p1', at: meant() }])
+    // The form is open as it is for him.
+    expect([screen.getByRole('textbox', { name: 'Edit notes' }), button('Send to Rachel for Ali').disabled]).toEqual([expect.anything(), true])
+    expect([actions.acceptMktStage, actions.startMktStage].map(f => f.mock.calls.length)).toEqual([0, 0])
+    await press(button('Stop'))
+    expect([band(), address(), screen.queryByRole('textbox'), foot()]).toEqual([null, '/marketing/projects/TSK-CAR-2612-014', null, ['Work for Ali']])
+  })
+
+  it('what is typed, picked, sent up and given out is his; an option of this task too', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    const form = [{ label: 'Edit notes', type: 'Text' }, { label: 'Mood', type: 'Select', opts: ['Bright', 'Calm'] }, { label: 'Clip', type: 'File' }]
+    // A version of its own: this window remembers what it sent of each.
+    draw(HELPER({ ver: 3, spec: { form }, work: { vals: { 'Edit notes': '28 s' } } }), MANAGER)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Edit notes' }), { target: { value: '28 s cut' } })
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Edit notes' }))
+    await waitFor(() => expect(door()).toEqual([[ALI, { step: 'save', project: 'p1', stage: 1, work: { vals: { 'Edit notes': '28 s cut' }, was: { vals: { 'Edit notes': ['28 s'] } } } }]]))
+    actions.pressMktFor.mockResolvedValueOnce({ ok: true, page: null, at: clock(), option: 'Warm' })
+    await press(button('Mood'))
+    await press(screen.getByRole('menuitem', { name: 'Add an option' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Add an option' }), { target: { value: 'Warm' } })
+    await press(button('Add'))
+    expect(door()[1]).toEqual([ALI, { step: 'option', project: 'p1', stage: 1, field: 'Mood', option: 'Warm' }])
+    await waitFor(() => expect(door()[2]).toEqual([ALI, { step: 'save', project: 'p1', stage: 1, work: { vals: { Mood: 'Warm' }, was: { vals: { Mood: [null] } } } }]))
+    await act(async () => { fireEvent.change(screen.getByLabelText('Upload Clip'), { target: { files: [new File(['x'], 'cut.mp4', { type: 'video/mp4' })] } }) })
+    await waitFor(() => expect(door()[3]).toEqual([ALI, { step: 'save', project: 'p1', stage: 1, work: { files: [expect.objectContaining({ name: 'cut.mp4', field: 'Clip' })], was: { files: [] } } }]))
+    await press(within(stage('Edit')).getByRole('button', { name: 'Sub-task' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Sub-task' }), { target: { value: 'Thumbnail' } })
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    await press(button('Create for Ali'))
+    expect(door()[4]).toEqual([ALI, { step: 'sub_add', project: 'p1', stage: 1, title: 'Thumbnail', staff: MEI, due: '2026-12-28', field: null }])
+    expect([actions.saveMktWork, actions.saveMktStageFiles, actions.addMktSubtask, taskActions.addMktStageOption].map(f => f.mock.calls.length)).toEqual([0, 0, 0, 0])
+  })
+
+  it('handed in for him, it is with its approver: her own yes is given as herself, anybody else’s for them', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    draw(HELPER({ work: FULL }), MANAGER)
+    const sent = { status: 'review', ver: 1, work: FULL }
+    actions.pressMktFor.mockResolvedValue({ ok: true, page: HELPER(sent), at: clock(), option: '' })
+    await press(button('Send to Rachel for Ali'))
+    expect(door()).toEqual([[ALI, { step: 'submit', project: 'p1', at: meant(), pick: null }]])
+    expect([within(stage('Edit')).getByText('With Rachel to approve'), foot()]).toEqual([expect.anything(), ['Work as myself']])
+    await press(button('Work as myself'))
+    expect([band(), address()]).toEqual([null, '/marketing/projects/TSK-CAR-2612-014'])
+    await press(button('Approve'))
+    expect(actions.decideMktStage).toHaveBeenCalledExactlyOnceWith('p1', true, undefined, meant(1))
+    cleanup()
+    // The shared login, on nobody's record: it presses for Rachel too.
+    window.history.replaceState(null, '', '/marketing/projects/TSK-CAR-2612-014')
+    draw({ ...HELPER(sent), me: null }, MANAGER)
+    await press(button('Work for Rachel'))
+    actions.pressMktFor.mockReset().mockResolvedValue({ ok: true, page: { ...HELPER(sent), me: null }, at: clock(), option: '' })
+    await press(button('Ask for changes'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'What should change?' }), { target: { value: 'Louder' } })
+    await press(button('Send back for Rachel'))
+    expect(door()).toEqual([[RACHEL, { step: 'changes', project: 'p1', at: meant(1), reason: 'Louder' }]])
+    await press(button('Cancel'))
+    await press(button('Approve for Rachel'))
+    expect(door()[1]).toEqual([RACHEL, { step: 'approve', project: 'p1', at: meant(1) }])
+  })
+
+  it('a yes is only offered where it may be given for them; several: she picks whose', async () => {
+    const two = { status: 'review', ver: 1, work: FULL, levels: [{ ids: [MEI, ALI], rule: 'any' }], owner: RACHEL }
+    const { unmount } = draw({ ...page(RACHEL, two), approveFor: false }, MANAGER)
+    expect([within(stage('Edit')).getByText('With Mei or Ali to approve'), foot()]).toEqual([expect.anything(), ['Nudge']])
+    unmount()
+    draw({ ...page(RACHEL, two), approveFor: true }, MANAGER)
+    await press(button('Work for …'))
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual([expect.stringContaining('Ali'), expect.stringContaining('Mei')])
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    expect([band(), foot()]).toEqual(['MYou are working for MeiStop', ['Ask for changes', 'Approve for Mei']])
+  })
+
+  it('a stage that is somebody else’s by now says whose, and offers that one; the address of nobody on the team is none', async () => {
+    window.history.replaceState(null, '', '?for=s-mei')
+    const { unmount } = draw(HELPER(), MANAGER)
+    // Mei's comes after his.
+    expect([band(), within(stage('Edit')).getByText('With Ali'), within(stage('Post')).getByText('Starts after Edit')].every(Boolean)).toBe(true)
+    await press(button('Work for Ali'))
+    expect([address(), band()]).toEqual(['/marketing/projects/TSK-CAR-2612-014?for=s-ali', 'AYou are working for AliStop'])
+    unmount()
+    window.history.replaceState(null, '', '?for=somebody')
+    draw(HELPER(), MANAGER)
+    expect(band()).toBeNull()
+  })
+
+  it('nobody but a manager: the address opens nothing, and nothing is offered; seen as somebody neither', () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    for (const [me, can] of [[MEI, STAFF], [null, { edit: false, approve: false, manage: false, as: { name: 'Ali', staff: ALI } }]] as [string | null, TaskViewer][]) {
+      const { unmount } = draw({ ...HELPER(), me }, can)
+      expect([band(), screen.queryByRole('textbox'), screen.queryByRole('button', { name: /^Work for/ })]).toEqual([null, null, null])
+      expect(within(stage('Edit')).getByText(can.as ? 'Viewing as Ali' : 'With Ali')).toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('a sub-task: from its task and back in the same hands, its steps his, its review whoever gave it', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    const sub = (over: Row = {}) => ({ id: 't1', code: 'TSK-CAR-2612-014-S1', project: 'p1', stage: 1, title: 'Thumbnail', assignee: MEI, status: 'todo', dueOn: '2026-12-28', ...over })
+    const { unmount } = draw(HELPER({}, { subtasks: [sub()] }), MANAGER)
+    expect(within(stage('Edit')).getByRole('link', { name: /Thumbnail/ })).toHaveAttribute('href', '/marketing/projects/TSK-CAR-2612-014-S1?for=s-ali')
+    unmount()
+    draw(HELPER({}, { subtasks: [sub()] }), MANAGER, { part: 'TSK-CAR-2612-014-S1' })
+    expect(within(stage('Delivery')).getByText('Waiting for Mei to accept')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'CNY reels' })).toHaveAttribute('href', '/marketing/projects/TSK-CAR-2612-014?for=s-ali')
+    await press(button('Work for Mei'))
+    expect(screen.getByRole('link', { name: 'CNY reels' })).toHaveAttribute('href', '/marketing/projects/TSK-CAR-2612-014?for=s-mei')
+    actions.pressMktFor.mockResolvedValue({ ok: true, page: HELPER({}, { subtasks: [sub({ status: 'working', startedAt: '2026-12-24T01:00:00Z' })] }), at: clock(), option: '' })
+    await press(button('Start for Mei'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Two sizes' } })
+    actions.pressMktFor.mockResolvedValueOnce({ ok: true, page: null, at: clock(), option: '' }).mockResolvedValue({ ok: true, page: HELPER({}, { subtasks: [sub({ status: 'ready', delivery: { v: 1 } })] }), at: clock(), option: '' })
+    await press(button('Pass to Ali for Mei'))
+    expect(door().map(([who, p]) => [who, p.step, p.subtask])).toEqual([[MEI, 'sub_start', 't1'], [MEI, 'sub_save', 't1'], [MEI, 'sub_send', 't1']])
+    expect(door()[1][1].work).toEqual({ vals: {}, notes: 'Two sizes', was: { vals: {}, notes: [''] } })
+    // Ali gave it: the review is his.
+    await press(button('Work for Ali'))
+    await press(button('Approve for Ali'))
+    // …of the one that was looked at: sent again since, it is refused (the review of #1386, 4).
+    expect(door()[3]).toEqual([ALI, { step: 'sub_approve', project: 'p1', subtask: 't1', v: 1 }])
+  })
+
+  it('refused — passed on a second ago: said, and the page is read again', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    draw(HELPER({ status: 'todo', startedAt: null }), MANAGER)
+    actions.pressMktFor.mockResolvedValue({ ok: false, reason: 'It is Mei’s now. Look at it again.' })
+    await press(button('Accept for Ali'))
+    expect([said(), router.refresh.mock.calls.length]).toEqual(['It is Mei’s now. Look at it again.', 1])
+  })
+
+  it('open on another page, it opens on its own', async () => {
+    draw(HELPER(), MANAGER, { inside: { scroller: { current: null }, onPage: () => undefined, again: () => undefined } })
+    await press(button('Work for Ali'))
+    expect([router.push.mock.calls, band()]).toEqual([[['/marketing/projects/TSK-CAR-2612-014?for=s-ali']], null])
+  })
+})
+
+// 2026-12-27 — its person and a manager who works for them, or one person in two windows. The database's side — what is refused, what is put
+// together — is tests/member-sql/validate-marketing-help.mjs. Each on a version of its own: this window remembers what it sent of each.
+describe('two people in one form', () => {
+  const FIELDS = [{ label: 'Hook', type: 'Text' }, { label: 'Mood', type: 'Text' }, { label: 'Shots', type: 'Table', cols: [{ name: 'Part', type: 'Text' }, { name: 'Visual', type: 'Text' }] }, { label: 'When', type: 'Date' }]
+  const open = (ver: number, work: Row = { vals: { Hook: 'Old sofa out' } }) => draw(page(ALI, { ver, spec: { form: FIELDS }, work }), STAFF)
+  const box = (name: string) => screen.getByRole('textbox', { name }) as HTMLTextAreaElement
+  const type = (name: string, value: string) => { fireEvent.change(box(name), { target: { value } }) }
+  const leave = (name: string) => act(async () => { fireEvent.blur(box(name)) })
+  const refused = (clash: Row) => ({ ok: false, reason: `${Object.keys(clash).join(', ')}: changed meanwhile.`, clash })
+  const sent = () => actions.saveMktWork.mock.calls.map(c => c[2])
+
+  it('says what stood there as it was typed over; its own saves are known to it, and one whose answer never came', async () => {
+    open(11)
+    type('Hook', 'New sofa in')
+    await leave('Hook')
+    type('Hook', 'New sofa in, old one out')
+    actions.saveMktWork.mockRejectedValueOnce(new Error('Failed to fetch'))
+    await leave('Hook')
+    expect(said()).toBe('It could not be saved. Please try again.')
+    type('Hook', 'In, out')
+    await leave('Hook')
+    expect(stood).toEqual([{ vals: { Hook: ['Old sofa out'] } }, { vals: { Hook: ['New sofa in', 'New sofa in'] } }, { vals: { Hook: ['New sofa in', 'New sofa in', 'New sofa in, old one out'] } }])
+  })
+
+  it('written in by somebody else meanwhile: theirs beside one’s own, the rest is kept, and nothing is handed in until one is chosen', async () => {
+    open(12)
+    type('Hook', 'Mine')
+    type('Mood', 'Warm')
+    actions.saveMktWork.mockResolvedValueOnce(refused({ Hook: 'Hers' }))
+    await leave('Mood')
+    // Both went, one was refused, and the other went again by itself.
+    expect(sent()).toEqual([{ vals: { Hook: 'Mine', Mood: 'Warm' } }, { vals: { Mood: 'Warm' } }])
+    const beside = screen.getByRole('alert', { name: 'Hook: changed meanwhile' })
+    expect([said(), box('Hook').value, beside.textContent, button('Send to Rachel').title]).toEqual(['Hook: changed meanwhile.', 'Mine', 'Changed meanwhileHersUse thisKeep mine', 'Hook: changed meanwhile'])
+    // Typed on there, it waits; the page read again takes nothing away.
+    type('Hook', 'Mine, better')
+    await leave('Hook')
+    expect([sent().length, screen.getByRole('alert')]).toEqual([2, beside])
+    // Mine, knowing hers.
+    await press(button('Keep mine'))
+    await waitFor(() => expect(sent().at(-1)).toEqual({ vals: { Hook: 'Mine, better' } }))
+    expect([(stood.at(-1) as { vals: Row }).vals.Hook, screen.queryByRole('alert'), box('Hook').value]).toEqual([['Hers'], null, 'Mine, better'])
+  })
+
+  it('or theirs: it stands in the field, and nothing is sent for it', async () => {
+    open(13)
+    type('Hook', 'Mine')
+    actions.saveMktWork.mockResolvedValueOnce(refused({ Hook: 'Hers' }))
+    await leave('Hook')
+    await press(button('Use this'))
+    expect([box('Hook').value, screen.queryByRole('alert'), sent().length]).toEqual(['Hers', null, 1])
+    type('Hook', 'Hers, shorter')
+    await leave('Hook')
+    expect(stood.at(-1)).toEqual({ vals: { Hook: ['Hers'] } })
+  })
+
+  it('a table, a day, one they emptied: in words', async () => {
+    open(14, { vals: { Shots: { rows: [['Opening', 'Logo']] }, When: '2026-12-28', Hook: 'Old sofa out' } })
+    fireEvent.change(within(screen.getByRole('table', { name: 'Shots' })).getByRole('textbox', { name: /Visual/ }), { target: { value: 'Sofa' } })
+    type('Hook', 'Mine')
+    actions.saveMktWork.mockResolvedValueOnce(refused({ Shots: { rows: [['Opening', 'Logo, larger'], ['Ending', 'Price']] }, Hook: null }))
+    await leave('Hook')
+    expect(screen.getAllByRole('alert').map(a => a.querySelector('p')?.textContent)).toEqual(['Emptied', 'Opening · Logo, larger\nEnding · Price'])
+    expect((stood[0] as { vals: Row }).vals).toEqual({ Hook: ['Old sofa out'], Shots: [{ rows: [['Opening', 'Logo']] }] })
+    await press(screen.getAllByRole('button', { name: 'Use this' })[1])
+    expect(within(screen.getByRole('table', { name: 'Shots' })).getAllByRole('row')).toHaveLength(3)
+  })
+
+  it('a stage that asks for nothing by name: its note the same way, and its links from the list they were made from', async () => {
+    draw(page(ALI, { ver: 15, spec: { form: [] }, work: { notes: 'Old', links: [{ url: 'https://a.co/1', label: '' }] } }), STAFF)
+    type('Note', 'Mine')
+    actions.saveMktWork.mockResolvedValueOnce(refused({ '': 'Hers' }))
+    await leave('Note')
+    expect([stood[0], screen.getByRole('alert', { name: 'Note: changed meanwhile' }).querySelector('p')?.textContent, button('Send to Rachel').title]).toEqual([{ vals: {}, notes: ['Old'] }, 'Hers', 'Note: changed meanwhile'])
+    await press(button('Use this'))
+    expect(box('Note').value).toBe('Hers')
+    await press(button('Remove a.co/1'))
+    await waitFor(() => expect([sent().at(-1), stood.at(-1)]).toEqual([{ links: [] }, { links: [{ url: 'https://a.co/1', label: '' }] }]))
+  })
+
+  it('a manager stops working for somebody only once what was typed is kept, or looked at', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    draw({ ...page(RACHEL, { ver: 16, spec: { form: FIELDS }, work: { vals: { Hook: 'Old sofa out' } } }), approveFor: true }, MANAGER)
+    const band = () => document.querySelector('[data-mv-help]')
+    type('Hook', 'Mine')
+    actions.pressMktFor.mockResolvedValueOnce(refused({ Hook: 'Hers' }))
+    await press(button('Stop'))
+    expect([!!band(), said()]).toEqual([true, 'Hook: changed meanwhile.'])
+    await press(button('Stop'))
+    expect([!!band(), said()]).toEqual([true, 'Hook: changed meanwhile'])
+    await press(button('Use this'))
+    type('Mood', 'Warm')
+    await press(button('Stop'))
+    expect([band(), actions.pressMktFor.mock.lastCall?.[0], actions.pressMktFor.mock.lastCall?.[1].work.vals, actions.saveMktWork.mock.calls.length]).toEqual([null, ALI, { Mood: 'Warm' }, 0])
+  })
+
+  // The review of #1386, 5: the old words stood on the page as kept, theirs in the database — and were handed in unseen.
+  it('typed and taken back, where somebody else wrote meanwhile: theirs stand in the field, as they are kept', async () => {
+    open(18, { vals: { Hook: 'Old sofa out' }, notes: '' })
+    type('Hook', 'Old sofa out!')
+    type('Hook', 'Old sofa out')
+    actions.saveMktWork.mockResolvedValueOnce({ ok: true, missing: [], at: clock(), theirs: { Hook: 'Hers' } })
+    await leave('Hook')
+    expect([box('Hook').value, screen.queryByRole('alert'), sent()]).toEqual(['Hers', null, [{ vals: { Hook: 'Old sofa out' } }]])
+    type('Hook', 'Hers, shorter')
+    await leave('Hook')
+    expect((stood.at(-1) as { vals: Record<string, string[]> }).vals.Hook[0]).toBe('Hers')
+  })
+  it('…and found so on the way to handing in, it is said, and nothing goes until it was seen', async () => {
+    draw(page(ALI, { ver: 21, spec: { form: [{ label: 'Hook', type: 'Text' }] }, work: { vals: { Hook: 'Old sofa out' } } }), STAFF)
+    type('Hook', 'Old sofa out!')
+    type('Hook', 'Old sofa out')
+    actions.saveMktWork.mockResolvedValueOnce({ ok: true, missing: [], at: clock(), theirs: { Hook: 'Hers' } })
+    await press(button('Send to Rachel'))
+    expect([said(), box('Hook').value, actions.submitMktStage.mock.calls.length]).toEqual(['Hook: changed meanwhile.', 'Hers', 0])
+    await press(button('Send to Rachel'))
+    expect(actions.submitMktStage).toHaveBeenCalledOnce()
+  })
+
+  // …6: ‹ or a row of the menu took what was typed along, without a word.
+  it('left with theirs and one’s own still side by side: both are there when the page is', async () => {
+    const first = open(19)
+    type('Hook', 'Mine')
+    actions.saveMktWork.mockResolvedValueOnce(refused({ Hook: 'Hers' }))
+    await leave('Hook')
+    type('Hook', 'Mine, better')
+    first.unmount()
+    const again = open(19)
+    expect([box('Hook').value, screen.getByRole('alert', { name: 'Hook: changed meanwhile' }).textContent, button('Send to Rachel').title]).toEqual(['Mine, better', 'Changed meanwhileHersUse thisKeep mine', 'Hook: changed meanwhile'])
+    await press(button('Keep mine'))
+    await waitFor(() => expect(sent().at(-1)).toEqual({ vals: { Hook: 'Mine, better' } }))
+    expect((stood.at(-1) as { vals: Row }).vals.Hook).toEqual(['Hers'])
+    again.unmount()
+    open(19)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  // …2: it went in the manager's own hands, was refused, and the file was thrown away.
+  it('a file on its way up when she stops working for him: it is his all the same', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    let arrive: () => void = () => undefined
+    bucket.upload.mockImplementation(() => new Promise(r => { arrive = () => r({ data: { path: 'x' }, error: null }) }))
+    draw({ ...page(RACHEL, { ver: 20, spec: { form: [{ label: 'Clip', type: 'File' }] } }), approveFor: true }, MANAGER)
+    await act(async () => { fireEvent.change(screen.getByLabelText('Upload Clip'), { target: { files: [new File(['x'], 'cut.mp4', { type: 'video/mp4' })] } }) })
+    await press(button('Stop'))
+    await act(async () => arrive())
+    await waitFor(() => expect(actions.pressMktFor).toHaveBeenCalledOnce())
+    expect(actions.pressMktFor.mock.lastCall).toEqual([ALI, { step: 'save', project: 'p1', stage: 1, work: { files: [expect.objectContaining({ name: 'cut.mp4', field: 'Clip' })], was: { files: [] } } }])
+    expect([actions.saveMktStageFiles.mock.calls.length, bucket.remove.mock.calls.length]).toEqual([0, 0])
+  })
+
+  it('left by the browser’s Back with a word still on its way: it goes in the hands it was typed in', async () => {
+    window.history.replaceState(null, '', '?for=s-ali')
+    draw({ ...page(RACHEL, { ver: 17, spec: { form: FIELDS } }), approveFor: true }, MANAGER)
+    type('Hook', 'Mine')
+    await act(async () => { window.history.replaceState(null, '', '/marketing/projects/TSK-CAR-2612-014') })
+    await waitFor(() => expect(actions.pressMktFor).toHaveBeenCalledOnce(), { timeout: 2000 })
+    expect([actions.pressMktFor.mock.lastCall?.[0], actions.saveMktWork.mock.calls.length]).toEqual([ALI, 0])
   })
 })
 
@@ -560,6 +921,30 @@ describe('who, and by when', () => {
     expect(within(stage('Edit')).queryByRole('button', { name: 'Rachel' })).toBeNull()
   })
 
+  // The user, 27 Dec 2026, of his live test: "选人名单：没有 login 的人写 No login，现在只写 Free".
+  it('somebody without a login is said to have none wherever one is chosen, and can be chosen all the same', async () => {
+    const mates = MATES.map(m => (m.id === ALI ? m : { ...m, login: false }))
+    const offered = (role = 'option') => screen.getAllByRole(role).map(o => o.textContent)
+    const ALL = ['AAli2 tasks', 'MMeiNo login', 'RRachel1 task · No login']
+    const { unmount } = draw(page(RACHEL), MANAGER, { mates })
+    await press(within(stage('Edit')).getByRole('button', { name: 'Rachel' }))
+    expect(offered()).toEqual(ALL)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await press(within(stage('Edit')).getByRole('button', { name: 'Ali' }))
+    expect(offered()).toEqual(ALL)
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    expect(taskActions.reassignMktStage).toHaveBeenCalledExactlyOnceWith('p1', 1, MEI)
+    unmount()
+    draw(page(ALI, { work: FULL }), STAFF, { mates })
+    await press(button('Sub-task'))
+    expect(offered()).toEqual(ALL)
+    cleanup()
+    draw(page(MEI), STAFF, { mates })
+    await press(button('More'))
+    await press(screen.getByRole('menuitem', { name: 'Notify when done' }))
+    expect(offered('menuitemcheckbox')).toEqual(['AAli', 'MMeiNo login', 'RRachelNo login'])
+  })
+
   it('a day is moved from the day the page showed, and Undo puts it back', async () => {
     moves.moveMktStage.mockResolvedValue({ ok: true, event: 77, later: 1 })
     moves.undoMktMove.mockResolvedValue({ ok: true })
@@ -576,6 +961,40 @@ describe('who, and by when', () => {
 })
 
 const PART = (more: Row = {}): Row => ({ id: 't1', code: 'TSK-CAR-2612-014-S1', project: 'p1', stage: 1, title: 'Subtitles', assignee: MEI, by: `u-${ALI}`, createdAt: '2026-12-24T01:00:00Z', dueOn: '2026-12-28', status: 'todo', returns: 0, field: null, v: 0, work: {}, ...more })
+
+// Loo, 27 Dec 2026: "前面的人迟到的话 … 这个 stage 的人就算 on time，但是他可以知道，按照整个 total task 的 timeline 来看，他自己的 stage 其实已经过时了".
+describe('late is one’s own', () => {
+  const day = (on: HTMLElement, words: string) => within(on).getByText(words)
+  it('a stage that came late: its person’s own day, the plan’s beside it, and at the top how far the task is behind — nothing red', () => {
+    draw(page(ALI, { dueOn: '2026-12-22', dayOn: '2026-12-28' }), STAFF)
+    const on = stage('Edit')
+    expect([day(on, 'Plan 22 Dec').title, 'over' in day(on, 'Plan 22 Dec').dataset]).toEqual(['2 days behind the plan', true])
+    expect(on.querySelector('time')?.textContent).toBe('28 Dec')
+    expect(screen.getByText('2 days behind').title).toBe('2 days behind the plan')
+    expect(screen.queryByText(/late$/)).toBeNull()
+    // The others are as they were planned.
+    expect(['Script', 'Post'].map(n => within(stage(n)).queryByText(/^Plan /))).toEqual([null, null])
+  })
+
+  it('the plan’s day still to come: said in grey, and the task is behind nothing', () => {
+    draw(page(ALI, { dueOn: '2026-12-24', dayOn: '2026-12-28' }), STAFF)
+    expect([day(stage('Edit'), 'Plan 24 Dec').title, 'over' in day(stage('Edit'), 'Plan 24 Dec').dataset]).toEqual(['Still in time for the plan', false])
+    expect(screen.queryByText(/behind$/)).toBeNull()
+  })
+
+  it('past one’s own day it is late, by that day', () => {
+    draw(page(ALI, { dueOn: '2026-12-21', dayOn: '2026-12-23' }), STAFF)
+    expect(screen.getAllByText('1 day late').length).toBe(2)
+    expect([day(stage('Edit'), '1 day late').className.includes('isLate'), day(stage('Edit'), 'Plan 21 Dec').title]).toEqual([true, '3 days behind the plan'])
+  })
+
+  it('a part of it: its own day too, and it is moved within the day its stage has', async () => {
+    const part = { id: 'u1', code: 'TSK-CAR-2612-014-S1', project: 'p1', stage: 1, title: 'Subtitles', assignee: MEI, status: 'working', startedAt: '2026-12-23T02:00:00Z', dueOn: '2026-12-22', dayOn: '2026-12-28', field: null, createdAt: '2026-12-20T02:00:00Z', createdBy: 'Ali' }
+    draw(page(ALI, { dueOn: '2026-12-22', dayOn: '2026-12-29' }, { subtasks: [part] }), STAFF)
+    const line = within(stage('Edit')).getByRole('link', { name: /Subtitles/ })
+    expect([day(line, 'Plan 22 Dec').title, line.querySelector('time')?.textContent, line.querySelector('time')?.className.includes('isLate')]).toEqual(['2 days behind the plan', '28 Dec', false])
+  })
+})
 
 describe('a part for somebody else', () => {
   it('+ Sub-task: what, who, by when — in one small window, the days in it too', async () => {
@@ -717,10 +1136,10 @@ describe('a recurring task’s own page', () => {
       series: { id: 'p1', trackId: 'RCR-CAR-2612-002', title: 'Daily post', status: 'active', recur: { rule: { freq: 'weekly', days: [4], every: 1, start: '2026-12-03', endMode: 'never' }, status: 'active' },
         runs: [...Array.from({ length: 9 }, (_, i) => run(i + 1)), run(24, 'active')] },
     }), MANAGER)
-    expect(screen.getByText('Every week on Thursday · from 3 Dec 2026 · no end date')).toBeTruthy()
+    expect(screen.getByText('Opens every week on Thursday · from 3 Dec 2026 · no end date')).toBeTruthy()
     expect(screen.queryByTitle('Due')).toBeNull()
     const runs = () => within(screen.getByRole('list', { name: 'Runs' })).getAllByRole('link')
-    expect(runs().map(a => a.textContent)).toEqual(['Run 24Thu 24 DecNot accepted', ...[9, 8, 7, 6, 5, 4, 3].map(n => expect.stringMatching(new RegExp(`^Run ${n}.*Done$`)))])
+    expect(runs().map(a => a.textContent)).toEqual(['Run 24Opened Thu 24 DecNot accepted', ...[9, 8, 7, 6, 5, 4, 3].map(n => expect.stringMatching(new RegExp(`^Run ${n}.*Done$`)))])
     expect(runs()[0].getAttribute('href')).toBe('/marketing/projects/RCR-CAR-2612-002-R24')
     await press(button('All 10'))
     expect([runs().length, screen.queryByRole('button', { name: 'All 10' })]).toEqual([10, null])
@@ -728,6 +1147,38 @@ describe('a recurring task’s own page', () => {
     await press(button('More'))
     await press(screen.getByRole('menuitem', { name: 'Pause' }))
     expect(actions.setMktSeries).toHaveBeenCalledExactlyOnceWith('p1', 'pause', 'p1')
+  })
+
+  // The user's own test, 27 Dec 2026 (7): "every Monday" over a list of Fridays. "Opens 和 due 都写".
+  const rule = { freq: 'weekly', days: [1], every: 1, start: '2026-12-24', endMode: 'never', first: '2027-01-04', lead: 1 }
+  const runs = [['2027-01-01', '2027-01-04'], ['2027-01-08', '2027-01-11']].map(([startsOn, dueOn], i) => ({
+    id: `r${i + 1}`, run: i + 1, trackId: `RCR-CAR-2612-003-R0${i + 1}`, status: 'active', startsOn, dueOn, cur: 0, now: { status: 'todo', enteredAt: '2026-12-31T16:00:00Z', dueOn },
+  }))
+  const series = { id: 's9', trackId: 'RCR-CAR-2612-003', title: 'Weekly numbers', status: 'active', recur: { rule, status: 'active' }, runs }
+
+  it('says the day a run opens and the day it is due: in its rule, and on every run', () => {
+    draw(page(RACHEL, {}, {
+      project: { kind: 'recurring', series: null, trackId: 'RCR-CAR-2612-003', title: 'Weekly numbers', brief: null, cur: 0 },
+      stages: [{ project: 'p1', idx: 0, name: 'Edit', owner: ALI, sla: 1, status: 'planned', dueOn: null, spec: { form: FORM }, work: {} }], series,
+    }), MANAGER)
+    expect(screen.getByText('Due every week on Monday · from 4 Jan 2027 · no end date')).toBeTruthy()
+    expect(within(screen.getByRole('list', { name: 'Runs' })).getAllByRole('link').map(a => [...a.children].map(x => x.textContent))).toEqual([
+      ['Run 1', 'Opens Fri 1 Jan', 'Due Mon 4 Jan', 'Scheduled'], ['Run 2', 'Opens Fri 8 Jan', 'Due Mon 11 Jan', 'Scheduled'],
+    ])
+  })
+
+  it('a run before its day says both under its name, and that it is scheduled; once it is open, its due day as any task', () => {
+    const one = (startsOn: string) => page(ALI, {}, {
+      project: { kind: 'recurring', series: 's9', run: 1, trackId: 'RCR-CAR-2612-003-R01', title: 'Weekly numbers', cur: 0, startsOn, dueOn: '2027-01-04' }, series,
+      stages: [{ project: 'p1', idx: 0, name: 'Edit', owner: ALI, sla: 1, status: 'todo', dueOn: '2027-01-04', spec: { form: FORM }, work: {} }],
+    })
+    const { unmount } = draw(one('2027-01-01'), STAFF)
+    expect(screen.getByText('Opens Fri 1 Jan · Due Mon 4 Jan')).toBeTruthy()
+    expect([screen.queryByTitle('Due'), screen.queryByRole('button', { name: 'Start' }), screen.getAllByText('Scheduled').length]).toEqual([null, null, 1])
+    expect(screen.getByRole('link', { name: 'Due every week on Monday' })).toHaveAttribute('href', '/marketing/projects/RCR-CAR-2612-003')
+    unmount()
+    draw(one('2026-12-24'), STAFF)
+    expect([screen.queryByText(/^Opens /), screen.getByTitle('Due').textContent]).toEqual([null, '4 Jan'])
   })
 })
 
@@ -748,9 +1199,8 @@ describe('the campaign it is for', () => {
     draw(page(MEI), STAFF, { camps: for_('') })
     await press(button('Link campaign'))
     const list = screen.getByRole('menu', { name: 'Link a campaign' })
-    // Its own company's first, then the others' by their days; over, last.
-    expect(within(list).getAllByRole('menuitemcheckbox').map(x => x.querySelector('span')?.textContent)).toEqual([
-      'CNY sofa subscription', 'Year-end clearance', 'New year, new home', 'Host sign-up', 'Mid Valley fair', 'Penang fair', '12.12 Sale'])
+    // 2026-12-27 — the user's own test, point 14: its own company's alone.
+    expect(within(list).getAllByRole('menuitemcheckbox').map(x => x.querySelector('span')?.textContent)).toEqual(['CNY sofa subscription'])
     await press(within(list).getByRole('menuitemcheckbox', { name: /CNY sofa/ }))
     expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith('CMP-CAR-2612-001', 'task', 'p1', true)
     expect(linked()).toBeTruthy()
@@ -758,6 +1208,27 @@ describe('the campaign it is for', () => {
     await press(button('Undo'))
     expect(campActions.linkMktCampaign).toHaveBeenLastCalledWith('CMP-CAR-2612-001', 'task', 'p1', false)
     expect([said(), !!linked()]).toEqual(['Linking is not open to you.', true])
+  })
+
+  it('one of another company, linked before, stays: whose it is beside its name, and it can be taken off', async () => {
+    draw(page(MEI), STAFF, { camps: for_('CMP-2990-2612-003') })
+    await press(button('More'))
+    await press(screen.getByRole('menuitem', { name: 'Link campaign' }))
+    const rows = within(screen.getByRole('menu', { name: 'Link a campaign' })).getAllByRole('menuitemcheckbox')
+    expect(rows.map(x => [x.querySelector('span')?.textContent, x.getAttribute('aria-checked'), x.querySelector('small')?.textContent])).toEqual([['New year, new home', 'true', '2990 Home'], ['CNY sofa subscription', 'false', expect.stringMatching(/Dec/)]])
+    await press(rows[0])
+    expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith('CMP-2990-2612-003', 'task', 'p1', false)
+  })
+
+  it('no campaign of its company: nothing to link for somebody who may make none — but one linked is there to take off', async () => {
+    const others = (id: string) => ({ camps: for_(id).filter(c => c.co.code !== 'CAR') })
+    const may = { ...STAFF, create: false }
+    const { unmount } = draw(page(MEI), may, others(''))
+    expect(screen.queryByRole('button', { name: 'Link campaign' })).toBeNull()
+    unmount()
+    draw(page(MEI), may, others('CMP-2990-2612-003'))
+    await press(button('More'))
+    expect(screen.getByRole('menuitem', { name: 'Link campaign' })).toBeInTheDocument()
   })
 
   it('a new one is made for this task; whoever may only look links nothing', async () => {
@@ -768,6 +1239,80 @@ describe('the campaign it is for', () => {
     unmount()
     draw(page(MEI), { edit: false, approve: false, manage: false, create: false }, { camps: for_('') })
     expect(screen.queryByRole('button', { name: 'Link campaign' })).toBeNull()
+  })
+})
+
+// 2026-12-27 — the user, on his live test: "Task page 要有 bill 的 link，已有的 task 也能连去 bill line".
+describe('the line of the billing it is for', () => {
+  const LINES: TaskBill['lines'] = [
+    { id: 'l-ads', name: 'Monthly ads', note: 'Dealers', kind: 'recurring', first: '2026-10', end: null }, { id: 'l-fair', name: 'Fair package', note: '', kind: 'one', first: '2027-01', end: '2027-01' }]
+  const bill = (on: string | null, lines = LINES): TaskBill => ({ now: '2026-12', on, lines })
+  const linked = (name: string) => screen.queryByRole('link', { name })
+  const pickLine = async (name: RegExp) => press(within(screen.getByRole('menu', { name: 'Link to a bill' })).getByRole('menuitemcheckbox', { name }))
+
+  it('stands as a capsule that opens it on Billing, in a month it is billed in', () => {
+    const { unmount } = draw(page(RACHEL), MANAGER, { bill: bill('l-ads') })
+    expect(linked('Monthly ads, Dealers')).toHaveAttribute('href', '/marketing/billing?co=CAR&line=l-ads')
+    expect(linked('Monthly ads, Dealers')).toHaveAttribute('title', 'Billing, since Oct 2026')
+    expect(screen.queryByRole('button', { name: 'Link to a bill' })).toBeNull()
+    unmount()
+    draw(page(RACHEL), MANAGER, { bill: bill('l-fair') })
+    expect(linked('Fair package')).toHaveAttribute('href', '/marketing/billing?co=CAR&m=2027-01&line=l-fair')
+  })
+
+  it('+ Bill links one: drawn at once; Undo takes it off, and Undo of that puts it back', async () => {
+    draw(page(RACHEL), MANAGER, { bill: bill(null) })
+    await press(button('Link to a bill'))
+    await pickLine(/Monthly ads, Dealers/)
+    expect(billActions.linkMktBill).toHaveBeenCalledExactlyOnceWith('p1', 'l-ads')
+    expect([!!linked('Monthly ads, Dealers'), said()]).toEqual([true, expect.stringContaining('Linked to Monthly ads, Dealers')])
+    await press(button('Undo'))
+    expect(billActions.linkMktBill).toHaveBeenLastCalledWith('p1', null)
+    expect([linked('Monthly ads, Dealers'), said()]).toEqual([null, expect.stringContaining('Taken off Monthly ads, Dealers')])
+    await press(button('Undo'))
+    expect(billActions.linkMktBill).toHaveBeenLastCalledWith('p1', 'l-ads')
+    expect(!!linked('Monthly ads, Dealers')).toBe(true)
+  })
+
+  it('behind the dots, for another line — refused, the one it had is back — or, pressed once more, for none', async () => {
+    draw(page(RACHEL), MANAGER, { bill: bill('l-ads') })
+    const open = async () => { await press(button('More')); await press(screen.getByRole('menuitem', { name: 'Link to a bill' })) }
+    billActions.linkMktBill.mockResolvedValueOnce({ ok: false, reason: 'That line is not on this company’s bill any more.' })
+    await open()
+    await pickLine(/Fair package/)
+    expect(billActions.linkMktBill).toHaveBeenLastCalledWith('p1', 'l-fair')
+    expect([said(), !!linked('Monthly ads, Dealers'), linked('Fair package')]).toEqual(['That line is not on this company’s bill any more.', true, null])
+    await open()
+    await pickLine(/Monthly ads/)
+    expect(billActions.linkMktBill).toHaveBeenLastCalledWith('p1', null)
+    expect(button('Link to a bill')).toBeInTheDocument()
+  })
+
+  it('read again, what the database says stands — but for what is on its way', async () => {
+    const at = clock()
+    const drawn = (b: TaskBill) => <DropHost><TaskPage initial={page_} can={MANAGER} at={at} mates={MATES} files={[]} lists={{}} ads={null} contents={[]} bill={b} /></DropHost>
+    const page_ = page(RACHEL)
+    const { rerender } = render(drawn(bill(null)))
+    rerender(drawn(bill('l-fair')))
+    expect(!!linked('Fair package')).toBe(true)
+    let done: (r: { ok: true }) => void = () => undefined
+    billActions.linkMktBill.mockReturnValueOnce(new Promise(r => { done = r }))
+    await press(button('More'))
+    await press(screen.getByRole('menuitem', { name: 'Link to a bill' }))
+    await pickLine(/Monthly ads/)
+    rerender(drawn(bill('l-fair')))
+    expect(!!linked('Monthly ads, Dealers')).toBe(true)
+    await act(async () => done({ ok: true }))
+    rerender(drawn(bill('l-ads')))
+    expect(!!linked('Monthly ads, Dealers')).toBe(true)
+  })
+
+  it('not a word of it for whoever does not manage, where nothing is sold to the company, or on another page', () => {
+    for (const more of [{ bill: null }, { bill: bill(null, []) }, { bill: bill('l-ads'), inside: { scroller: { current: null }, onPage: () => undefined, again: () => undefined } }]) {
+      draw(page(RACHEL), MANAGER, more)
+      expect([linked('Monthly ads, Dealers'), screen.queryByRole('button', { name: 'Link to a bill' })]).toEqual([null, null])
+      cleanup()
+    }
   })
 })
 

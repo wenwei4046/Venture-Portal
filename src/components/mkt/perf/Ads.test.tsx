@@ -13,7 +13,7 @@ const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.
 vi.mock('next/navigation', async () => (await import('@/test/mkt-address')).navigation(router))
 
 const TODAY = '2026-12-10'
-const outlet = (id: string, name: string, code: string, brand: string, days: Outlet['days']): Outlet => ({ id, name, brand: { code, name: brand }, also: [], days, unsaid: [] })
+const outlet = (id: string, name: string, code: string, brand: string, days: Outlet['days']): Outlet => ({ id, name, brand: { code, name: brand }, also: [], days, unsaid: [], unspent: [], late: null })
 const OUTLETS = [
   // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount]
   outlet('kj', 'Kelana Jaya', 'CAR', 'Carres', [['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0]]),
@@ -104,6 +104,9 @@ describe('from ad to sale', () => {
     for (const name of ['1 – 31 May is no longer read', 'Inquiries of 5 Dec are missing', '2990’s orders are missing']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
     // Kelana Jaya's RM 270 over its 15, not all of the money over them.
     expect(chip()).toHaveTextContent('RM 18.00')
+    // The visits are all there; their rate is of the others alone, and says so where it stands.
+    expect(flow().getAllByRole('button').slice(1, 3).map(b => b.textContent)).toEqual(['Inquiries15without 5 Dec', 'Visits1140.0%, without 5 Dec'])
+    expect(flow().getAllByRole('button')[2].title).toBe('6 visits ÷ 15 inquiries\nwithout 5 Dec')
   })
   it('has Meta asked again, for the ads and the outlets’ spend', async () => {
     await draw()
@@ -172,6 +175,31 @@ describe('the ads', () => {
     await press(within(screen.getByRole('dialog', { name: '[产品USP] Corner sofa' })).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
+  it('an outlet whose ads did not come is not one without ads', async () => {
+    const feed: AdsFeed = { ...SAMPLE_ADS, refused: ['Home PJ · figures: busy'], ads: SAMPLE_ADS.ads.filter(a => a.outlet !== 'pj'), unlisted: [{ outlet: 'pj', account: 'Home PJ' }], gaps: [{ of: 'a2', outlet: 'pj', from: '2026-12-01', to: TODAY, what: [] }] }
+    await draw('?outlet=pj', {}, feed)
+    expect(screen.getAllByText('Meta gave no ads').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/No ads|^0 ads/)).toBeNull()
+    cleanup()
+    await draw('?outlet=pj&view=list', {}, feed)
+    expect(screen.getByText('Meta gave no ads')).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing matches/)).toBeNull()
+  })
+  // The third look at #1375 (17): the days came and the list of what runs did not, and the count said nothing of it.
+  it('whose list of what runs did not come is not in the count, and is named beside it', async () => {
+    const feed: AdsFeed = { ...SAMPLE_ADS, refused: ['Home PJ · ads: busy'], ads: SAMPLE_ADS.ads.map(a => (a.outlet === 'pj' ? { ...a, on: null } : a)), unlisted: [{ outlet: 'pj', account: 'Home PJ' }] }
+    await draw('?outlet=all&view=cards', {}, feed)
+    expect(screen.getByText(/^\d+ running, without Petaling Jaya$/)).toBeInTheDocument()
+    cleanup()
+    await draw('?outlet=kj&view=cards', {}, feed)
+    expect(screen.queryByText(/without Petaling Jaya/)).toBeNull()
+  })
+  it('marks what is not whole outlet by outlet', async () => {
+    const outlets = OUTLETS.map(o => (o.id === 'pj' ? { ...o, unspent: [{ from: TODAY, to: TODAY }] } : o))
+    await draw('', { outlets: Promise.resolve({ ok: true, outlets, sellers: [], noOrders: null, readAt: null }) })
+    const row = (name: string) => within(screen.getAllByRole('row').find(r => r.textContent?.includes(name)) as HTMLElement).getAllByRole('cell').slice(1).map(c => c.title.split('\n').at(-1)?.startsWith('without ') ?? false)
+    expect([row('Petaling Jaya').slice(0, 4), row('Kelana Jaya').some(Boolean)]).toEqual([[true, true, true, true], false])
+  })
   it('says what Meta did not give, in its own words', async () => {
     await draw('', {}, { ...SAMPLE_ADS, ads: [], refused: ['Carres KJ · figures: Meta did not answer in time.'] })
     expect(screen.getByText('Meta gave no ads')).toBeInTheDocument()
@@ -194,6 +222,21 @@ describe('the table', () => {
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Ads for 1 ad set')
     await press(screen.getByRole('button', { name: '[产品USP] Corner sofa' }))
     expect(screen.getByRole('dialog', { name: '[产品USP] Corner sofa' })).toBeInTheDocument()
+  })
+  // 27 Dec 2026, the user: Meta busy — an account whose days did not come is named, and held against nothing.
+  it('names an account whose days did not come, and says no rise or fall of it', async () => {
+    const gaps = [{ of: 'a1', outlet: 'kj', from: '2026-12-08', to: TODAY, what: [] }]
+    await draw('?view=list', {}, { ...SAMPLE_ADS, refused: ['Carres KJ · figures: Meta says it is busy — try again in a few minutes.'], gaps })
+    await press(screen.getByRole('button', { name: 'Compare' }))
+    expect(screen.getByRole('button', { name: 'Ads of Kelana Jaya are missing, 8 – 10 Dec' })).toBeInTheDocument()
+    const [first] = table()
+    expect(first[2]).toContain('without 8 – 10 Dec')
+    expect(document.querySelectorAll('tbody [class*="good"], tbody [class*="bad"], tfoot [class*="good"], tfoot [class*="bad"]')).toHaveLength(0)
+    expect(document.querySelector('tfoot')).toHaveTextContent('without Kelana Jaya, 8 – 10 Dec')
+    cleanup()
+    await draw('?view=list')
+    await press(screen.getByRole('button', { name: 'Compare' }))
+    expect(document.querySelectorAll('tfoot [class*="good"], tfoot [class*="bad"]').length).toBeGreaterThan(0)
   })
   it('is narrowed by its filters, each a word in the search field that comes off with one press', async () => {
     await draw('?view=list')

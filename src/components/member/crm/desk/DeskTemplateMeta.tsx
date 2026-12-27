@@ -17,7 +17,7 @@ function Seg({ opts, label }: { opts: TplOpt[]; label: string }) {
     <div role="radiogroup" aria-label={label} style={{ display: "grid", gridTemplateColumns: `repeat(${opts.length}, 1fr)`, gap: "4px", padding: "4px", borderRadius: "14px", background: "var(--crm-field)" }}>
       {opts.map(o => (
         <button key={o.label} type="button" role="radio" aria-checked={o.on} onClick={o.pick}
-          style={{ height: "38px", border: 0, borderRadius: "10px", background: o.on ? "#fff" : "transparent", boxShadow: o.on ? "0 1px 3px rgba(42,22,12,.14)" : "none",
+          style={{ height: "38px", border: 0, borderRadius: "10px", background: o.on ? "var(--crm-card)" : "transparent", boxShadow: o.on ? "0 1px 3px rgba(42,22,12,.14)" : "none",
             font: "inherit", fontSize: "14px", fontWeight: o.on ? 700 : 600, color: o.on ? "var(--crm-ink)" : "var(--crm-muted)", cursor: "pointer" }}>{o.label}</button>
       ))}
     </div>
@@ -39,7 +39,7 @@ export function DeskTemplateKind({ v }: { v: TplKindVM }) {
 }
 
 const PILL: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: "6px", height: "34px", padding: "0 14px", boxSizing: "border-box", borderRadius: "17px",
-  border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13.5px", fontWeight: 650, color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", textDecoration: "none" };
+  border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", fontWeight: 650, color: "var(--crm-ink)", cursor: "pointer", whiteSpace: "nowrap", textDecoration: "none" };
 
 /** Opens Meta's WhatsApp Manager in a new tab; Copy link puts its address on the clipboard. Nothing when no account is set. */
 export function DeskTemplateReview({ url }: { url: string | null | undefined }) {
@@ -95,7 +95,7 @@ export function DeskTemplateParts({ p }: { p: TplPartsVM }) {
     <div onClick={stop} style={{ marginTop: "8px", maxWidth: "520px", display: "flex", flexDirection: "column", gap: "6px", cursor: "default" }}>
       {!!p.headerText && <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--crm-ink)" }}>Title · {p.headerText}</div>}
       {!!p.fileKind && (
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", padding: "8px 10px", borderRadius: "10px", background: "#fff",
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", padding: "8px 10px", borderRadius: "10px", background: "var(--crm-card)",
           border: `1px ${p.fileName ? "solid var(--crm-field)" : "dashed var(--crm-rust)"}` }}>
           <span style={{ flex: "1 1 160px", minWidth: 0, fontSize: "13px", color: p.fileName ? "var(--crm-ink)" : "var(--crm-rust)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {p.fileName ? `${FILE_WORD[p.fileKind] === "PDF" ? "📄" : FILE_WORD[p.fileKind] === "video" ? "🎥" : "🖼️"} ${p.fileName}` : `Starts with a ${FILE_WORD[p.fileKind]} — attach it to switch this on`}
@@ -112,7 +112,7 @@ export function DeskTemplateParts({ p }: { p: TplPartsVM }) {
       )}
       {!!p.footer && <div style={{ fontSize: "12.5px", color: "var(--crm-muted)" }}>{p.footer}</div>}
       {p.buttons.map((b, i) => (
-        <div key={i} style={{ padding: "8px 10px", borderRadius: "10px", background: "#fff", border: "1px solid var(--crm-field)", textAlign: "center", fontSize: "13.5px", fontWeight: 650, color: "var(--crm-rust)" }}>
+        <div key={i} style={{ padding: "8px 10px", borderRadius: "10px", background: "var(--crm-card)", border: "1px solid var(--crm-field)", textAlign: "center", fontSize: "13.5px", fontWeight: 650, color: "var(--crm-rust)" }}>
           {b.kind === "URL" ? "↗ " : b.kind === "PHONE_NUMBER" ? "☎ " : "↩ "}{b.text}
         </div>
       ))}
@@ -152,7 +152,7 @@ export function DeskTemplateFormat({ draft, setDraft }: { draft: string; setDraf
       <span style={{ ...LABEL, marginRight: "4px" }}>FORMAT</span>
       {FORMATS.map(([m, label, title, look]) => (
         <button key={m} type="button" title={`${title} — ${m}text${m}`} aria-label={title} onMouseDown={e => e.preventDefault()} onClick={() => wrap(m)}
-          style={{ minWidth: "34px", height: "30px", padding: "0 10px", borderRadius: "15px", border: "1px solid var(--crm-line)", background: "#fff", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", cursor: "pointer", ...look }}>{label}</button>
+          style={{ minWidth: "34px", height: "30px", padding: "0 10px", borderRadius: "15px", border: "1px solid var(--crm-line)", background: "var(--crm-card)", font: "inherit", fontSize: "13.5px", color: "var(--crm-ink)", cursor: "pointer", ...look }}>{label}</button>
       ))}
       <span style={{ fontSize: "12px", color: "var(--crm-muted)" }}>WhatsApp has no underline.</span>
     </div>

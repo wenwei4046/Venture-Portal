@@ -67,9 +67,16 @@ describe('the read-only server client', () => {
   it('lets through no function that writes', () => {
     // A sample of the portal's writers (VOLATILE functions that write): none may be on the list.
     for (const fn of ['approve_payroll_run', 'payroll_submit_batch', 'post_journal_entry_as_caller', 'permission_user_tabs_set',
-      'member_schedule_replacement', 'department_set_cost_model', 'mint_invoice_no', 'erp_link_put_secret', 'revenue_save_pay_lines']) {
+      'member_schedule_replacement', 'department_set_cost_model', 'mint_invoice_no', 'erp_link_put_secret', 'revenue_save_pay_lines', 'mkt_sub_offer']) {
       expect(READS_WHILE_VIEWING_AS.has(fn), fn).toBe(false)
     }
+  })
+
+  it('presses nothing for a colleague either: the one door a manager has is shut while viewing as somebody (27 Dec 2026)', async () => {
+    const { client, spies } = fakeClient()
+    expect(READS_WHILE_VIEWING_AS.has('mkt_press_for')).toBe(false)
+    expect(await readOnly(client).rpc('mkt_press_for')).toMatchObject({ data: null, error: { message: READ_ONLY_MESSAGE, code: 'VIEW_AS' } })
+    expect(spies.rpc).not.toHaveBeenCalled()
   })
 })
 

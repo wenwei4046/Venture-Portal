@@ -1,13 +1,15 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { kept, orderRows, outletRows } from '@/lib/marketing/performance-kept'
 import { createClient } from '@/lib/supabase/server'
 import { officeToday } from '@/lib/office-time'
-import { toReportData, viewerFrom, withErp, type RawReport } from './load'
+import { fromPerf, toReportData, viewerFrom, withErp, type PerfRows, type RawReport } from './load'
 import { liveAds, liveSpend } from './live-spend'
 import type { ReportData, ReportViewer } from './model'
 import { SHEET_ONLY, type InquiryGap } from './spend-merge'
 import type { ErpSales } from './erp-sales'
 import type { Retail2990 } from './retail'
+import { sheetLinks } from './sheet-cron'
 
 /** How far back the report reads: the custom calendar's floor (the database refuses more than 400 days). */
 export const READ_DAYS = 400
@@ -32,12 +34,13 @@ const refused = (error: { code: string }) => {
 
 /**
  * 2990's Home alone, for a question that needs no leads (lib/mcp/toolkit/revenue): its orders from a day on, the retail
- * prices and stories when they are wanted, and the report's branches — off one day's leads, none of Meta's. One read after
- * another, as `readReport` from a day on.
+ * prices and stories when they are wanted, and the report's branches — off one day's leads, none of Meta's; whoever has
+ * Marketing's Performance and not the report has their names from there. One read after another, as `readReport` from a day on.
  */
 export async function readShop(since: string, prices: boolean): Promise<{ ok: true; erp: ErpSales | null; branches: { name: string; color: string; type: string }[] } | { ok: false; reason: string }> {
   const supabase = (await createClient()) as unknown as SupabaseClient
-  const { data, error } = await supabase.rpc('report_read', { p_from: officeToday() })
+  const report = await supabase.rpc('report_read', { p_from: officeToday() })
+  const { data, error } = report.error?.code === '42501' ? await supabase.rpc('mkt_perf_outlets') : report
   if (error) return refused(error)
   const erp = await supabase.rpc('report_erp_read', { p_from: since })
   const shop = prices && !erp.error ? await supabase.rpc('report_products_read') : null
@@ -49,28 +52,36 @@ export interface Branches {
   /** 2990's orders; null, and then `erpError` says whether they are not this person's to see (42501) or were not read. */
   erp: ErpSales | null
   erpError: string | null
-  /** The days nobody counted a branch's inquiries of, and when Meta was asked for the newest days. */
+  /** The days nobody counted a branch's inquiries of, and those its ad spend is not known of. */
   gaps: InquiryGap[]
-  readAt: number | null
+  unspent: InquiryGap[]
+  /** The branches whose last days Meta did not say just now: from when they are. */
+  late: { b: string; at: number }[]
+  /** When these were read, the oldest of them: the database's rows, and what Meta said of the newest days. */
+  readAt: number
 }
 /**
- * The branches' rows of some days — who asked, who came, who bought, what was spent — and 2990's orders beside them, without
- * the ads, the prices and the stories the report's own screens want: what Marketing's Overview counts its outlets from
- * (lib/marketing/outlets-server.ts). The database hands a customer over by the day they first wrote, so whatever days are
- * asked it is read as far back as the report itself: a deal won today is often of somebody who wrote two months ago. What is
- * asked day by day — the orders, the spend, Meta — is read for the days alone. `oneByOne`: for a question of an AI's, the
- * heavy reads one after the other.
+ * The branches' rows of some days — when somebody asked, came and bought, what was spent — and 2990's orders beside them: what
+ * Marketing's Overview and Ads count their outlets from (lib/marketing/outlets-server.ts), by a reader of their own
+ * (`mkt_perf_outlets`). The report's hands a customer over by the day they first wrote, so a deal won today needed its whole 400
+ * days, every name and every reply's time with them; this one knows whose day it is asked about. Kept five minutes
+ * (performance-kept.ts). A showroom's sheet is the server's to open: no session is given its link. `oneByOne`: for a question of
+ * an AI's, the reads one after the other.
  */
 export async function readBranches(from: string, { to = officeToday(), oneByOne = false }: { to?: string; oneByOne?: boolean } = {}): Promise<({ ok: true } & Branches) | { ok: false; reason: string; denied: boolean }> {
-  const supabase = (await createClient()) as unknown as SupabaseClient
-  const rows = () => supabase.rpc('report_read', { p_from: farthest() })
-  const orders = () => supabase.rpc('report_erp_read', { p_from: from })
-  const [{ data, error }, erp] = oneByOne ? [await rows(), await orders()] : await Promise.all([rows(), orders()])
-  if (error) return refused(error)
-  const raw = data as RawReport
-  raw.spend = raw.spend.filter((s) => s.day >= from && s.day <= to)
-  const { gaps, readAt } = await withSpend(raw, from, to)
-  return { ok: true, raw, erp: erp.error ? null : (erp.data as ErpSales), erpError: erp.error ? erp.error.code || 'unread' : null, gaps, readAt }
+  const sheets = () => kept('sheets', () => sheetLinks(), l => Object.keys(l).length > 0, {})
+  const [rows, orders, links] = oneByOne ? [await outletRows(from), await orderRows(from), await sheets()] : await Promise.all([outletRows(from), orderRows(from), sheets()])
+  const { data, error } = rows.got
+  if (error) {
+    const denied = error.code === '42501'
+    return { ok: false, denied, reason: denied ? 'The outlets’ figures are not open to your account.' : 'The outlets could not be read. Try again in a moment.' }
+  }
+  const raw = fromPerf(data as PerfRows)
+  for (const b of raw.branches) b.sheetUrl = links.got[b.id] ?? ''
+  raw.spend = raw.spend.filter((s) => s.day <= to)
+  const { gaps, unspent, late, readAt } = await withSpend(raw, from, to)
+  const erp = orders.got
+  return { ok: true, raw, erp: erp.error ? null : (erp.data as ErpSales), erpError: erp.error ? erp.error.code || 'unread' : null, gaps, unspent, late, readAt: Math.min(rows.at, orders.at, readAt ?? rows.at) }
 }
 
 /**
@@ -81,7 +92,7 @@ export async function readBranches(from: string, { to = officeToday(), oneByOne 
  * the messages its ads started, from Meta (the sheet's PM, read at the source — 2026-12-11), else the sheet's PM for a day
  * Meta did not answer.
  */
-async function withSpend(raw: RawReport, from: string, to?: string): Promise<Pick<Branches, 'gaps' | 'readAt'>> {
+async function withSpend(raw: RawReport, from: string, to?: string): Promise<Pick<Branches, 'gaps' | 'unspent' | 'late'> & { readAt: number | null }> {
   const live = await liveSpend(raw.spend, raw.branches, from, officeToday(), to)
   raw.spend = live.rows
   // A showroom read from its sheet alone is so only while its sheet was read (else Meta's figures stood in combineSpend).

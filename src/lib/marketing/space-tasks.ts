@@ -3,13 +3,13 @@
 // `mkt_space_work()`, mig 20261227020000: what they had a hand in, what is still to be filled in on what they have, who passed
 // it to them, the last nudges. A sub-task is a small task of its own: Delivery, then Review by whoever gave it. Pure.
 
-import { indexBoard, isSeries, runsStages, waitsNow, type MktBoard, type MktProject, type MktStage, type MktSubtask } from './board'
+import { everybody, indexBoard, isSeries, runsStages, waitsNow, type MktBoard, type MktProject, type MktStage, type MktSubtask } from './board'
 import { ASSIGN_ID, levelIds } from './flow'
 import { calledName } from './shell'
 import { laneOf, standNow, type SpaceStage, type SpaceTask, type SpaceWho } from './space-lanes'
-import { stageLane, subtaskLane } from './stand'
+import { heldTo, stageLane, subtaskLane } from './stand'
 import { handOn } from './task-doc'
-import { calledBy, goesWith, mktMates, workRows, type WorkRow, type WorkViewer } from './work-list'
+import { calledBy, heldBy, goesWith, mktMates, workRows, type WorkRow, type WorkViewer } from './work-list'
 
 export interface SpaceHand {
   missing: string[]
@@ -23,10 +23,12 @@ export interface SpaceWork {
   parts: ReadonlySet<string>
   hands: ReadonlyMap<string, SpaceHand>
   nudges: ReadonlyMap<string, { at: string; by: string; to: string }>
+  /** A manager may say yes for whoever's yes a task waits for (mkt_approve_for). */
+  approveFor: boolean
 }
 
 /** Of a login that is on nobody's record. */
-export const NO_WORK: SpaceWork = { staff: null, parts: new Set(), hands: new Map(), nudges: new Map() }
+export const NO_WORK: SpaceWork = { staff: null, parts: new Set(), hands: new Map(), nudges: new Map(), approveFor: false }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -43,6 +45,7 @@ export function spaceWorkFromRow(v: unknown): SpaceWork | null {
       missing: strings(h.missing), open: Math.max(0, Number(h.open) || 0), from: isObj(h.from) ? { id: str(h.from.staff) || null, name: calledName(str(h.from.name)) } : null,
     }])),
     nudges: new Map(rows(v.nudges).filter(n => str(n.at)).map(n => [str(n.key), { at: str(n.at), by: calledName(str(n.by)) || 'Somebody', to: str(n.to) }])),
+    approveFor: v.approveFor === true,
   }
 }
 
@@ -55,8 +58,9 @@ export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer,
   const row = new Map(all.map(r => [r.key, { ...r, find: '' }]))
   const goes = (r: WorkRow) => (r.may.remove && !r.part ? all.filter(x => x.key !== r.key && goesWith(x, r)).length : 0)
   const name = (id: string | null | undefined) => calledBy(ix.person(id)) || '–'
+  const has = (id: string | null | undefined) => heldBy(ix.person(id)) || '–'
   const login = ix.person(me)?.user ?? null
-  const byLogin = new Map(board.team.flatMap(p => (p.user ? [[p.user, calledBy(p)]] : [])))
+  const byLogin = new Map(everybody(board).flatMap(p => (p.user ? [[p.user, calledBy(p)]] : [])))
   const split = new Map<string, MktSubtask[]>()
   for (const t of board.subtasks) split.set(t.project, [...(split.get(t.project) ?? []), t])
   // Read a moment before the board: what it does not know of yet is opened on its page.
@@ -69,11 +73,11 @@ export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer,
     if (!s) return null
     const pic = p.pic || ix.sub(p.sub)?.pic || null
     const hand = inHand(p.id)
-    const { says, pick } = handOn(s, stages[at + 1], name, pic)
+    const { says, pick } = handOn(s, stages[at + 1], has, pic, board.team)
     return {
       row: r, over: null, at, lane: done ? 'done' : stageLane(s), done: done ? p.doneAt || p.updatedAt || null : null,
-      stages: stages.map((x): SpaceStage => ({ name: x.name, who: x.owner, due: x.dueOn, doneAt: x.doneAt, yes: x.levels.map(l => levelIds(l).filter(id => id !== ASSIGN_ID)) })),
-      waits: done ? [] : waitsNow(s), level: s.apprIdx, ver: s.ver, came: s.enteredAt, sent: s.submittedAt, from: hand.from, pic, missing: hand.missing, open: hand.open,
+      stages: stages.map((x): SpaceStage => ({ name: x.name, who: x.owner, due: heldTo(x), plan: x.dueOn, starts: x.startsOn, days: x.sla, doneAt: x.doneAt, yes: x.levels.map(l => levelIds(l).filter(id => id !== ASSIGN_ID)) })),
+      waits: done ? [] : waitsNow(s), ...(s.levels[s.apprIdx]?.rule === 'all' ? { every: true as const } : {}), level: s.apprIdx, ver: s.ver, came: s.enteredAt, sent: s.submittedAt, from: hand.from, pic, missing: hand.missing, open: hand.open,
       opener: { id: p.owner, name: p.owner ? name(p.owner) : calledName(p.by ?? '') || '–' }, go: { says, pick }, nudge: work.nudges.get(p.id) ?? null, more: goes(r),
       had: (!!me && (p.owner === me || stages.some(x => x.owner === me && (done || x.status === 'done')))) || work.parts.has(p.id),
     }
@@ -85,14 +89,16 @@ export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer,
     const giver = s?.owner ?? null
     const sent = done || t.status === 'ready'
     const hand = inHand(t.id)
+    // It has no working days of its own: passed on or sent back too late, one.
+    const plan = { plan: t.dueOn, starts: null, days: 1 }
     return {
       row: r, over: p.title, at: sent ? 1 : 0, lane: subtaskLane(t), done: done ? t.okAt ?? t.sentAt ?? t.createdAt : null,
       stages: [
-        { name: 'Delivery', who: t.assignee, due: t.dueOn, doneAt: sent ? t.sentAt : null, yes: [] },
-        { name: 'Review', who: giver, due: t.dueOn, doneAt: done ? t.okAt ?? t.sentAt : null, yes: [], review: true },
+        { name: 'Delivery', who: t.assignee, due: sent ? t.dueOn : heldTo(t), ...plan, doneAt: sent ? t.sentAt : null, yes: [] },
+        { name: 'Review', who: giver, due: t.status === 'ready' ? heldTo(t) : t.dueOn, ...plan, doneAt: done ? t.okAt ?? t.sentAt : null, yes: [], review: true },
       ],
       waits: t.status === 'ready' && giver ? [giver] : [], level: 0, ver: t.v, came: t.givenAt ?? t.createdAt, sent: t.sentAt, from: hand.from, pic: null, missing: hand.missing, open: 0,
-      opener: { id: giver, name: giver ? name(giver) : byLogin.get(t.by ?? '') ?? '–' }, go: { says: `Pass to ${name(giver)}`, pick: null }, nudge: work.nudges.get(t.id) ?? null, more: 0,
+      opener: { id: giver, name: giver ? name(giver) : byLogin.get(t.by ?? '') ?? '–' }, go: { says: `Pass to ${has(giver)}`, pick: null }, nudge: work.nudges.get(t.id) ?? null, more: 0,
       had: (!!me && ((t.assignee === me && sent) || (giver === me && done) || (!!login && t.by === login))) || work.parts.has(t.id),
     }
   }

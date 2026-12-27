@@ -1,11 +1,12 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useMemo, useState } from 'react'
 import { correctMktLogRecord } from '@/lib/marketing/actions'
 import {
   AUDIT_EXPORTS, auditChips, auditCount, auditExportHref, auditFileName, auditGroups, auditRows, correctionOk, NO_AUDIT_FILTER, passesAudit,
   toggleAudit, type AuditFilter, type AuditRow, type ProjectLog,
 } from '@/lib/marketing/audit'
+import { useBusy } from '../frame/useBusy'
 import s from './audit.module.css'
 
 // The formal log (`Audit Trail.dc.html`, ④-3): Filter (by person, action, stage — each with its count) and its chips,
@@ -32,7 +33,7 @@ export default function AuditLog({ log, project, manage = false, onLog }: {
   const [fixing, setFixing] = useState<AuditRow | null>(null)
   const [words, setWords] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [pending, start] = useTransition()
+  const [pending, start] = useBusy()
   const rows = all.filter(r => passesAudit(r, f))
   const chips = auditChips(f)
 

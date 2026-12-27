@@ -109,6 +109,10 @@ export function productPatch(was: ProductFields, now: ProductFields): ProductPat
   return p
 }
 
+/** A home as it stood before, put back over what stands there since: the yes its owner gave is not somebody's to put back. Taken back meanwhile,
+ * or the home taken off, it comes with a new tick alone (mkt_product_stories.withdrawn has it so too). */
+const withoutLostYes = (back: readonly Home[], since: readonly Home[]): Home[] => back.map(h => (h.ok && !since.find(x => x.id === h.id)?.ok ? { ...h, ok: false } : h))
+
 /** What *Undo changes* puts back: its words and pictures as they were, never where it stands (its series, published or not, its
  * name). `pos`: the POS tells a story of it. Where it was the POS's until then, that one stands again; where the POS has none, what
  * was written here is taken out of it. */
@@ -116,7 +120,8 @@ export function undone(now: ProductFields, before: ProductFields, pos: boolean):
   const put = (keys: readonly (keyof ProductFields)[]) => Object.fromEntries(keys.filter(k => !same(now[k], before[k])).map(k => [k, before[k]]))
   const facts = ['rows', 'off'] as const
   if (pos && !before.telling && now.telling) return { ...put(facts), telling: '' }
-  return { ...put([...facts, 'items', 'secs', 'photos', 'hero', 'homes', 'homesOn']), ...(before.telling && before.telling !== now.telling ? { telling: before.telling } : {}) }
+  const homes = withoutLostYes(before.homes, now.homes)
+  return { ...put([...facts, 'items', 'secs', 'photos', 'hero', 'homesOn']), ...(same(homes, now.homes) ? {} : { homes }), ...(before.telling && before.telling !== now.telling ? { telling: before.telling } : {}) }
 }
 
 /** Photos taken off: named nowhere any more. */
@@ -143,7 +148,9 @@ export function rebaseProduct(mine: ProductFields, was: ProductFields, theirs: P
   return {
     telling: one('telling'), name: one('name'), kind: one('kind'), on: one('on'), series: one('series'), hero: one('hero'), homesOn: one('homesOn'), live: one('live'), said: one('said'),
     secs: mergeSecs(mine, was, theirs), off: mergeMarks(mine.off, was.off, theirs.off),
-    photos: mergeById(mine.photos, was.photos, theirs.photos), homes: mergeById(mine.homes, was.homes, theirs.homes),
+    photos: mergeById(mine.photos, was.photos, theirs.photos),
+    // Written on here while they took it off: what was written stays, the yes does not.
+    homes: mergeById(mine.homes, was.homes, theirs.homes).map(h => (h.ok && was.homes.some(x => x.id === h.id) && !theirs.homes.some(x => x.id === h.id) ? { ...h, ok: false } : h)),
     items: mergeById(mine.items, was.items, theirs.items), rows: mergeById(mine.rows, was.rows, theirs.rows),
   }
 }

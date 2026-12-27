@@ -46,7 +46,7 @@ export default async function MarketingMinutesPage({ params, searchParams }: {
   const mates = mktMates(board)
   return (
     <MinutesPage
-      key={doc.id} initial={doc} write={sp.edit === '1'} picks={taskPicks(board, now)} mates={mates} me={board.me && !mates.some(m => m.id === board.me) ? { id: board.me, name: user.name } : null} subs={board.subs.map(s => ({ id: s.id, code: s.code, name: s.name }))} can={can} at={now.toISOString()}
+      key={doc.id} initial={doc} write={sp.edit === '1'} picks={taskPicks(board, now)} mates={mates} me={board.me && !mates.some(m => m.id === board.me) ? { id: board.me, name: user.name } : null} subs={board.subs.map(s => ({ id: s.id, code: s.code, name: s.name, closed: s.closed }))} can={can} at={now.toISOString()}
     />
   )
 }

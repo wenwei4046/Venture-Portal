@@ -36,7 +36,7 @@ describe("Insight's period (notes/20)", () => {
     expect(within(seg).getAllByRole("button").map(b => b.textContent)).toEqual(["Today", "This week", "This month", "Custom"]);
     const on = within(seg).getByRole("button", { name: "This month" });
     expect(on).toHaveAttribute("aria-pressed", "true");
-    expect(on.style.background).toBe("#fff");
+    expect(on.style.background).toBe("var(--crm-card)");
     expect(screen.getByText("1–30 Nov")).toBeInTheDocument();
     expect(screen.queryByText(/^vs /)).toBeNull();
   });

@@ -410,7 +410,9 @@ try {
   check(liCtx.staffId, liStaff, 'the window knows who is sending')
   check(liCtx.people.find(p => p.id === joeyStaff), { id: joeyStaff, name: 'WONG JOEY', department: 'Marketing', hasSalary: true }, 'Pay to lists People, with whether HR holds an account')
   check(liCtx.people.find(p => p.id === chinStaff).hasSalary, false, '…and says so when HR does not')
-  check(JSON.stringify(liCtx.people).includes('5140'), false, 'the list never carries an account number')
+  // By its keys, and without the ids: a random one holds the account's first four digits now and then.
+  check([[...new Set(liCtx.people.flatMap(p => Object.keys(p)))].sort(), JSON.stringify(liCtx.people.map(({ id: _, ...p }) => p)).includes('5140')], [['department', 'hasSalary', 'id', 'name'], false],
+    'the list never carries an account number')
 
   const payToSave = async (payTo, submit = true) => {
     const file = await upload(LI, 'Receipt.pdf')

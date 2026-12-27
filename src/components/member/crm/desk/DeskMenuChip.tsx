@@ -26,7 +26,7 @@ export function MenuChip({ label, opts, aria, radius = 9, pad = "0 10px", gap = 
       </button>
       {open && (<>
         <div onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 20 }} />
-        <div role="listbox" aria-label={aria} style={{ position: "absolute", top: "42px", left: 0, zIndex: 21, width: `${menuW}px`, maxHeight: "420px", overflow: "auto", padding: "6px", boxSizing: "border-box", background: "#fff", borderRadius: "10px",
+        <div role="listbox" aria-label={aria} style={{ position: "absolute", top: "42px", left: 0, zIndex: 21, width: `${menuW}px`, maxHeight: "420px", overflow: "auto", padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "10px",
           boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "grid", gridAutoRows: "max-content", gap: "1px" }}>
           {opts.map(o => (
             <button key={o.label} type="button" role="option" aria-selected={o.on} title={o.title ?? o.label} onClick={() => { o.pick(); setOpen(false); }} style={{ ...BTN, minHeight: "34px", padding: "6px 8px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "10px",
@@ -54,7 +54,7 @@ export interface InboxFilterBits {
 }
 
 const pill = (on: boolean, h: number): CSSProperties => ({ ...BTN, height: `${h}px`, padding: h === 34 ? "0 11px" : "0 13px", borderRadius: `${h / 2}px`, display: "flex", alignItems: "center", gap: h === 34 ? "6px" : "7px",
-  font: "500 13px Inter, sans-serif", background: on ? "var(--crm-sel)" : "#fff", border: `1px solid ${on ? "var(--crm-rust)" : "var(--crm-line)"}`, color: "var(--crm-ink)", whiteSpace: "nowrap" });
+  font: "500 13px Inter, sans-serif", background: on ? "var(--crm-sel)" : "var(--crm-card)", border: `1px solid ${on ? "var(--crm-rust)" : "var(--crm-line)"}`, color: "var(--crm-ink)", whiteSpace: "nowrap" });
 
 /** A People picker row (a team or a person), drawn as MenuChip's options: 34 px, sand when picked, the count, the tick. */
 const pickRow = (on: boolean): CSSProperties => ({ ...BTN, minHeight: "34px", padding: "6px 8px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "10px",
@@ -94,7 +94,7 @@ export function InboxFilter({ f }: { f: InboxFilterBits }) {
       background: "var(--crm-field)", border: "1px solid transparent", color: "var(--crm-ink)" }}>
       {sec === "people" ? <span style={{ display: "flex", flex: "none" }}><Ic name="users" size={14} /></span> : <span style={{ width: "9px", height: "9px", flex: "none", borderRadius: "3px", background: "var(--crm-ink)" }} />}
       <span style={{ flex: 1, minWidth: 0, font: "600 13px Inter, sans-serif", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
-      {n > 0 && <span style={{ minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center", font: `600 10.5px ${TIGHT}`, background: "var(--crm-ink)", color: "#fff" }}>{n}</span>}
+      {n > 0 && <span style={{ minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9px", display: "flex", alignItems: "center", justifyContent: "center", font: `600 10.5px ${TIGHT}`, background: "var(--crm-ink)", color: "var(--crm-on)" }}>{n}</span>}
       <span style={{ display: "flex", flex: "none", color: "var(--crm-muted)" }}><Ic name="chevron-down" size={11} /></span>
     </button>
   );
@@ -106,7 +106,7 @@ export function InboxFilter({ f }: { f: InboxFilterBits }) {
         {d && (<>
           <div onClick={() => setDraft(null)} style={{ position: "fixed", inset: 0, zIndex: 59 }} />
           <div role="dialog" aria-label={d.sec === "people" ? "Filter by people" : "Filter by status"} style={{ position: "fixed", top: `${at?.top ?? 0}px`, left: `${at?.left ?? 0}px`, zIndex: 60, width: `${POP_W}px`, maxWidth: "calc(100vw - 24px)", maxHeight: `${at?.maxH ?? 620}px`, overflow: "hidden", boxSizing: "border-box",
-            background: "#fff", borderRadius: "16px", boxShadow: "0 16px 36px rgba(42,22,12,.16)", display: "flex", flexDirection: "column" }}>
+            background: "var(--crm-card)", borderRadius: "16px", boxShadow: "0 16px 36px rgba(42,22,12,.16)", display: "flex", flexDirection: "column" }}>
             {/* The title and the buttons stand still and only the list between them scrolls, as the phone's sheet (the owner,
                 2026-12-25: "show chat 本身还是 lock 在下面" — Show N chats was under thirty names). */}
             <div style={{ flex: "none", display: "flex", alignItems: "center", padding: "18px 20px 8px" }}>
@@ -152,7 +152,7 @@ export function InboxFilter({ f }: { f: InboxFilterBits }) {
             </div>}
             <div style={{ flex: "none", display: "flex", gap: "8px", padding: "14px 20px 20px", borderTop: "1px solid var(--crm-rule)" }}>
               <button type="button" onClick={() => setDraft(null)} style={{ ...BTN, flex: 1, height: "44px", borderRadius: "22px", textAlign: "center", font: "500 14px Inter, sans-serif", border: "1px solid var(--crm-line)", color: "var(--crm-ink)" }}>Cancel</button>
-              <button type="button" onClick={() => { f.apply(d.who, d.st); setDraft(null); }} style={{ ...BTN, flex: 1.6, height: "44px", borderRadius: "22px", textAlign: "center", font: "500 14px Inter, sans-serif", background: "var(--crm-rust)", color: "#fff" }}>
+              <button type="button" onClick={() => { f.apply(d.who, d.st); setDraft(null); }} style={{ ...BTN, flex: 1.6, height: "44px", borderRadius: "22px", textAlign: "center", font: "500 14px Inter, sans-serif", background: "var(--crm-rust)", color: "var(--crm-on)" }}>
                 {(() => { const n = f.count(d.who, d.st); return `Show ${n} chat${n === 1 ? "" : "s"}`; })()}</button>
             </div>
           </div>

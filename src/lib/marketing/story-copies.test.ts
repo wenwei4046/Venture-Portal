@@ -8,11 +8,13 @@ vi.mock('server-only', () => ({}))
 import { syncProductPhotos } from './story-copies'
 
 let plan: unknown
+/** What it says once the copies are there; none: as before. */
+let after: unknown
 const asked: { p_key: string | null; p_done: string[] }[] = []
 const did: string[] = []
 const lost = new Set<string>()
 const db = {
-  rpc: async (_: string, args: { p_key: string | null; p_done: string[] }) => { asked.push(args); return plan === 'down' ? { data: null, error: { code: '08006' } } : { data: plan, error: null } },
+  rpc: async (_: string, args: { p_key: string | null; p_done: string[] }) => { asked.push(args); return plan === 'down' ? { data: null, error: { code: '08006' } } : { data: args.p_done.length && after ? after : plan, error: null } },
   storage: { from: (bucket: string) => ({
     copyTo: async (to: string, from: string, name: string, o: { cacheControl: string }) => {
       did.push(`${bucket}/${from} → ${to}/${name} (${o.cacheControl})`)
@@ -24,6 +26,7 @@ const db = {
 
 beforeEach(() => {
   plan = { make: [], drop: [] }
+  after = undefined
   asked.length = did.length = 0
   lost.clear()
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -41,6 +44,13 @@ describe('the public copies of a story’s photos', () => {
     lost.add('a.jpg')
     expect(await syncProductPhotos(db, null)).toEqual({ made: 1, gone: 0 })
     expect(asked[1]).toEqual({ p_key: null, p_done: ['n2.jpg'] })
+  })
+  // The second look at #1380: a customer took back the yes to a photo of their home while it was on its way, and it stayed public for good.
+  it('one no longer wanted by the time it is there is taken away at once', async () => {
+    plan = { make: [{ name: 'n1.jpg', from: 'a.jpg' }, { name: 'home.jpg', from: 'b.jpg' }], drop: [] }
+    after = { make: [], drop: ['home.jpg', 'another.jpg'] }
+    expect(await syncProductPhotos(db, null)).toEqual({ made: 1, gone: 1 })
+    expect(did.at(-1)).toBe('product-stories − home.jpg')
   })
   it('nothing to do is one question; a database that does not answer is none of the save’s trouble', async () => {
     expect([await syncProductPhotos(db, 'm-1'), asked.length, did]).toEqual([{ made: 0, gone: 0 }, 1, []])

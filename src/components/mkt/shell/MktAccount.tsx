@@ -51,7 +51,7 @@ export default function MktAccount(p: MktAccountProps) {
     </button>
   )
   const page = (icon: IconName, name: string, href: string) => (
-    <Link href={href} role="menuitem" data-opt="" className={`${f.opt} ${s.opt}`} onClick={p.onClose}>
+    <Link href={href} prefetch={false} role="menuitem" data-opt="" className={`${f.opt} ${s.opt}`} onClick={p.onClose}>
       <Icon name={icon} />
       <span>{name}</span>
     </Link>

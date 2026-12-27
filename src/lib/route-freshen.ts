@@ -116,6 +116,15 @@ export function forgetReads(keep: string, at: number): void {
   readAt.set(keep, at)
 }
 
+/** How long the router keeps a page: `experimental.staleTimes` (next.config.ts). */
+const KEPT_MS = 300_000
+/** The router has the page still, as far as this browser knows: a press on its link needs nothing from the server. `back`: gone back to,
+ * a page is taken from its memory however old it is. */
+export function heldInMemory(path: string, now: number, back = false): boolean {
+  const at = readAt.get(path)
+  return at !== undefined && (back || now - at < KEPT_MS)
+}
+
 /** Whether a page shown from memory should be read again: never on record, or read longer ago than FRESH_ENOUGH_MS. */
 export function staleInMemory(path: string, now: number, freshFor = FRESH_ENOUGH_MS): boolean {
   const at = readAt.get(path)

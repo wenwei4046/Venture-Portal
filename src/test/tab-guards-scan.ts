@@ -50,6 +50,11 @@ export function seededRows(table: 'permission_page_tabs' | 'permission_tab_cells
         const gone = new Set([...m[1].matchAll(/'([^']*)'/g)].map(v => v[1]))
         found = { file: f, rows: found.rows.filter(row => !gone.has(row.slice(0, row.lastIndexOf(' ')))) }
       }
+      // One that moved leaves the tabs it stood on, those rows named whole (2026-12-27, Performance's own boxes).
+      for (const m of sql.matchAll(/DELETE FROM public\.permission_page_tabs\s+WHERE \(page, tab_id\) IN \(([\s\S]*?)\);/g)) {
+        const gone = new Set(rowsOf(m[1]))
+        found = { file: f, rows: found.rows.filter(row => !gone.has(row)) }
+      }
     }
     for (const m of sql.matchAll(new RegExp(`DELETE FROM public\\.${table}\\s+WHERE tab_id IN \\(([^)]*)\\);`, 'g'))) {
       const gone = new Set([...m[1].matchAll(/'([^']*)'/g)].map(v => v[1]))

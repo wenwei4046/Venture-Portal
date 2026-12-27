@@ -10,9 +10,8 @@ import { pageReads } from './page-reads-scan'
 const OVERVIEWS: Readonly<Record<string, readonly string[]>> = {
   '/dashboard': ['hr.overview', 'fin.overview', 'pri.overview', 'dept.overview'],
 }
-/** The queue opens for whoever decides one kind of request in it; what it reads is Approvals', not theirs. Performance leads
- * whoever is no manager on to the posts: what is spent and sold is read by its managers' tab alone. */
-const ONLY: Readonly<Record<string, readonly string[]>> = { '/approvals': ['fin.approvals', 'pri.approvals'], '/marketing/performance': ['mkt.tracking'] }
+/** The queue opens for whoever decides one kind of request in it; what it reads is Approvals', not theirs. */
+const ONLY: Readonly<Record<string, readonly string[]>> = { '/approvals': ['fin.approvals', 'pri.approvals'] }
 /** What a page only offers to pick from is another page's: an AI asks for it there, so that a page taken off is not read back
  * through this one. Claim, in Marketing's view, attaches a request to a task or a campaign (2026-12-27). */
 const PICKED_FROM: Readonly<Record<string, readonly string[]>> = { '/claims': ['mkt_board', 'mkt_campaign_list'] }

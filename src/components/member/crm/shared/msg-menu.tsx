@@ -139,7 +139,7 @@ export function MessageMenu() {
   if (st && typeof document !== "undefined") {
     return createPortal(
       <div onClick={closeMenu} role="dialog" aria-modal="true" aria-label="Starred messages" style={{ position: "fixed", inset: 0, zIndex: 2147481000, background: "rgba(40,30,25,.35)", display: "flex", alignItems: "center", justifyContent: "center", padding: "calc(env(safe-area-inset-top, 0px) + 16px) 14px calc(var(--safe-bottom, 0px) + 16px)", fontFamily: "Inter, -apple-system, 'Segoe UI', sans-serif" }}>
-        <div onClick={e => e.stopPropagation()} style={{ width: "340px", maxWidth: "92vw", maxHeight: "80vh", display: "flex", flexDirection: "column", borderRadius: "16px", background: "#fff", boxShadow: "0 6px 24px rgba(0,0,0,.18)", overflow: "hidden" }}>
+        <div onClick={e => e.stopPropagation()} style={{ width: "340px", maxWidth: "92vw", maxHeight: "80vh", display: "flex", flexDirection: "column", borderRadius: "16px", background: "var(--crm-card)", boxShadow: "0 6px 24px rgba(0,0,0,.18)", overflow: "hidden" }}>
           <div style={{ display: "flex", alignItems: "center", padding: "14px 16px 10px" }}>
             <strong style={{ flex: "1", fontSize: typePx(17), color: "var(--crm-ink)" }}>★ Starred messages</strong>
             <button type="button" onClick={closeMenu} style={{ border: 0, background: "transparent", color: "var(--crm-muted)", fontSize: typePx(15), fontWeight: 600, cursor: "pointer" }}>Done</button>
@@ -161,7 +161,7 @@ export function MessageMenu() {
   }
   if (!m || typeof document === "undefined") return null;
   const side = m.mine ? "flex-end" : "flex-start";
-  const card = { width: "320px", maxWidth: "92vw", borderRadius: "16px", background: "#fff", boxShadow: "0 6px 24px rgba(0,0,0,.18)", overflow: "hidden" } as const;
+  const card = { width: "320px", maxWidth: "92vw", borderRadius: "16px", background: "var(--crm-card)", boxShadow: "0 6px 24px rgba(0,0,0,.18)", overflow: "hidden" } as const;
   // Forward: every chat it may go to, searched by name; one tap sends it there.
   if (view === "forward" && m.forward) {
     const shown = m.forward.chats.filter(c => !q.trim() || c.name.toLowerCase().includes(q.trim().toLowerCase()));
@@ -215,14 +215,14 @@ export function MessageMenu() {
   return createPortal(
     <div onClick={closeMenu} role="dialog" aria-modal="true" aria-label="Message options"
       style={{ position: "fixed", inset: 0, zIndex: 2147481000, background: "rgba(40,30,25,.28)", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: side, gap: "10px", padding: "calc(env(safe-area-inset-top, 0px) + 16px) 14px calc(var(--safe-bottom, 0px) + 16px)", fontFamily: "Inter, -apple-system, 'Segoe UI', sans-serif", animation: "fadeIn 150ms ease-out" }}>
-      <div onClick={e => e.stopPropagation()} style={{ display: "flex", gap: "2px", padding: "6px 8px", borderRadius: "30px", background: "#fff", boxShadow: "0 6px 24px rgba(0,0,0,.18)" }}>
+      <div onClick={e => e.stopPropagation()} style={{ display: "flex", gap: "2px", padding: "6px 8px", borderRadius: "30px", background: "var(--crm-card)", boxShadow: "0 6px 24px rgba(0,0,0,.18)" }}>
         {REACTIONS.map(e => (
           <button key={e} type="button" onClick={() => { closeMenu(); m.react(m.reaction === e ? "" : e); }} aria-label={`React ${e}`}
             style={{ width: "44px", height: "44px", borderRadius: "22px", border: 0, background: m.reaction === e ? "var(--crm-rule-soft)" : "transparent", fontSize: typePx(28), cursor: "pointer", padding: 0 }}>{e}</button>
         ))}
       </div>
       {!!m.preview && (
-        <div onClick={e => e.stopPropagation()} style={{ maxWidth: "80%", padding: "10px 13px", borderRadius: m.mine ? "16px 16px 4px 16px" : "16px 16px 16px 4px", background: m.mine ? "var(--crm-tint-attention)" : "#fff", color: "var(--crm-ink)", fontSize: typePx(15), lineHeight: 1.4, boxShadow: "0 6px 24px rgba(0,0,0,.12)", whiteSpace: "pre-wrap", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 6, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.preview}</div>
+        <div onClick={e => e.stopPropagation()} style={{ maxWidth: "80%", padding: "10px 13px", borderRadius: m.mine ? "16px 16px 4px 16px" : "16px 16px 16px 4px", background: m.mine ? "var(--crm-tint-attention)" : "var(--crm-card)", color: "var(--crm-ink)", fontSize: typePx(15), lineHeight: 1.4, boxShadow: "0 6px 24px rgba(0,0,0,.12)", whiteSpace: "pre-wrap", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 6, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{m.preview}</div>
       )}
       <div onClick={e => e.stopPropagation()} style={{ width: "240px", maxWidth: "80%", borderRadius: "16px", background: "rgba(255,255,255,.97)", boxShadow: "0 6px 24px rgba(0,0,0,.18)", overflow: "hidden" }}>
         {m.actions.map((a, i) => (

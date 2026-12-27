@@ -511,7 +511,8 @@ BEGIN
   SELECT * INTO v_b FROM public.mkt_product_tablets t WHERE t.model_key = p_doc ->> 'key';
   RETURN p_doc || jsonb_build_object(
     'copy', public.mkt_product_copy_plan(p_doc ->> 'key', v_t) <> '{"want": [], "off": []}'::jsonb
-         OR EXISTS (SELECT 1 FROM public.mkt_product_copies c WHERE c.model_key = p_doc ->> 'key' AND c.off_at IS NOT NULL),
+         OR EXISTS (SELECT 1 FROM public.mkt_product_copies c JOIN public.file_objects o ON o.bucket_id = 'product-stories' AND o.name = c.name
+                     WHERE c.model_key = p_doc ->> 'key' AND c.off_at IS NOT NULL),
     'tablet', CASE WHEN v_st.reads_since <= now() THEN jsonb_build_object('at', v_st.read_at, 'quiet', v_st.read_at < now() - interval '5 minutes', 'is',
       CASE WHEN v_t -> 'says' IS DISTINCT FROM 'true'::jsonb THEN CASE WHEN v_b.told AND coalesce(v_b.has, '-') <> '' AND coalesce(v_b.has, '-') NOT LIKE 's%' THEN 'leaving' END
            WHEN NOT p_doc @> '{"on": true}'::jsonb THEN 'off'
@@ -717,12 +718,19 @@ BEGIN
     SELECT gen_random_uuid() || '.' || (w ->> 'ext'), v_key, w ->> 'photo', w ->> 'source', w -> 'home' = 'true'::jsonb FROM jsonb_array_elements(v_plan -> 'want') w
     ON CONFLICT (model_key, photo, source) WHERE off_at IS NULL DO NOTHING;
   END LOOP;
+  -- Forgotten once its file is gone. One that never arrived may still be on its way — the job that copies passes every policy —: it is
+  -- remembered for an hour, or it would stand in the public bucket with nobody left to take it away.
   DELETE FROM public.mkt_product_copies c
-   WHERE c.model_key = ANY (v_keys) AND c.off_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.file_objects o WHERE o.bucket_id = 'product-stories' AND o.name = c.name);
+   WHERE c.model_key = ANY (v_keys) AND (c.ready_at IS NOT NULL OR c.off_at < now() - interval '1 hour')
+     AND c.off_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.file_objects o WHERE o.bucket_id = 'product-stories' AND o.name = c.name);
   RETURN jsonb_build_object(
     'make', coalesce((SELECT jsonb_agg(jsonb_build_object('name', c.name, 'from', c.source) ORDER BY c.asked_at, c.name) FROM public.mkt_product_copies c
                        WHERE c.model_key = ANY (v_keys) AND c.ready_at IS NULL AND c.off_at IS NULL), '[]'::jsonb),
-    'drop', coalesce((SELECT jsonb_agg(c.name ORDER BY c.name) FROM public.mkt_product_copies c WHERE c.model_key = ANY (v_keys) AND c.off_at IS NOT NULL), '[]'::jsonb));
+    -- One not wanted any more while it is on its way is its copier's to take away, as it says that it is there (p_done) — and
+    -- anybody's ten minutes on, should that one have died.
+    'drop', coalesce((SELECT jsonb_agg(c.name ORDER BY c.name) FROM public.mkt_product_copies c
+                       JOIN public.file_objects o ON o.bucket_id = 'product-stories' AND o.name = c.name
+                       WHERE c.model_key = ANY (v_keys) AND c.off_at IS NOT NULL AND (c.ready_at IS NOT NULL OR c.name = ANY (p_done) OR c.off_at < now() - interval '10 minutes')), '[]'::jsonb));
 END
 $fn$;
 
@@ -787,7 +795,8 @@ BEGIN
            photos = EXCLUDED.photos, hero = EXCLUDED.hero, homes = EXCLUDED.homes, homes_on = true, kept = jsonb_path_query_array(v_kept, '$[0 to 9]'),
            -- The eleventh goes, its photos as if they had just been taken off.
            gone = s.gone || coalesce((SELECT jsonb_agg(e || jsonb_build_object('off', now())) FROM jsonb_array_elements(public.mkt_product_aside(jsonb_path_query_array(v_kept, '$[10 to last]'))) e), '[]'::jsonb),
-           held = s.published IS DISTINCT FROM true AND coalesce(s.spec -> 'rows', '[]'::jsonb) @? '$[*] ? (@.v like_regex "\\S")',
+           -- Held at an earlier switch and not published since, it still waits.
+           held = (s.held OR s.published IS DISTINCT FROM true) AND coalesce(s.spec -> 'rows', '[]'::jsonb) @? '$[*] ? (@.v like_regex "\\S")',
            published = true, published_at = CASE WHEN s.published THEN s.published_at ELSE EXCLUDED.published_at END,
            out_series = EXCLUDED.out_series, out_story = true, out_by = 'pos', typed_at = NULL, rev = s.rev + 1, updated_at = now(), updated_by = NULL, by_name = NULL;
     v_n := v_n + 1;

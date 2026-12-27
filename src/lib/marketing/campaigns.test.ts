@@ -84,9 +84,18 @@ describe('its products', () => {
   it('a company’s own list: everything, a whole kind, each', () => {
     const shelf = shelfOf(kit, sub('2990'))
     expect(shelf.slice(0, 3).map(g => [g.id, g.name, g.n])).toEqual([['all', 'All products', 76], ['all:SOFA', 'All sofas', 35], ['all:MATTRESS', 'All mattresses', 16]])
-    expect(shelf.find(g => g.name === 'Lotti')).toMatchObject({ id: 'model:7a91dcc6', cat: 'Sofa', pic: '/files/marketing/product-2990-lotti.webp' })
+    expect(shelf.find(g => g.name === 'Lotti')).toEqual({ sub: sub('2990'), id: 'model:7a91dcc6', name: 'Lotti', cat: 'Sofa', brand: '' })
     expect(shelf.find(g => g.id === 'all:FABRIC_ACCESSORY')?.name).toBe('All sofa accessories')
     expect(shelfOf(kit, sub('HC'))).toEqual([])
+  })
+  // 2026-12-27 — the user's own test, point 14: Carres's products come from its Product page, the ones off sale too.
+  it('one off sale stands last, says so and is in no count; a kind of nothing else is no line of its own', () => {
+    const k = campKitFromRow({ models: [
+      { sub: 'car', id: 'model:1', name: 'AM 9038', kind: 'SOFA', off: true }, { sub: 'car', id: 'model:2', name: 'AM 9015', kind: 'SOFA', face: 'product/2/small.jpg' }, { sub: 'car', id: 'model:3', name: 'DSL 8019', kind: 'BEDFRAME', off: true }] })
+    expect(k.models.map(m => [m.name, m.pic, m.face, m.off])).toEqual([['AM 9038', null, null, true], ['AM 9015', null, 'product/2/small.jpg', false], ['DSL 8019', null, null, true]])
+    expect(shelfOf(k, 'car').map(g => [g.id, g.name, g.n, !!g.off])).toEqual([
+      ['all', 'All products', 1, false], ['all:SOFA', 'All sofas', 1, false], ['model:2', 'AM 9015', undefined, false], ['model:1', 'AM 9038', undefined, true], ['model:3', 'DSL 8019', undefined, true]])
+    expect(shelfOf({ ...k, models: k.models.filter(m => m.off) }, 'car').map(g => g.name)).toEqual(['AM 9038', 'DSL 8019'])
   })
   it('two of the same', () => {
     expect([productKey({ id: 'all', name: 'All products' }), productKey({ name: ' Queen Mattresses' })]).toEqual(['all', 'name:queen mattresses'])
