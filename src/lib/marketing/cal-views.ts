@@ -286,15 +286,17 @@ export interface CoItem {
   says: string | null
   card: CalCard | null
 }
+/** `closed`: nothing new is for it. */
+export interface CalCo { code: string; name: string; closed?: true }
 export interface CoRow {
-  co: { code: string; name: string }
+  co: CalCo
   bars: CoBar[]
   lines: number
   cells: { week: number; row: number; items: CoItem[] }[]
 }
 
 /** A row a company, a column a week: a campaign takes the weeks it runs in, a task stands in the week it has to be finished — late,
- * in this one. One person's: the companies they have something for. */
+ * in this one. One person's: the companies they have something for. One nothing new is for has a row while something of it is there. */
 export function coRows({ place, weeks, work, rows, camps, who, co, companies, today }: {
   place: CalPlace
   weeks: number
@@ -303,7 +305,7 @@ export function coRows({ place, weeks, work, rows, camps, who, co, companies, to
   camps: readonly CalCamp[]
   who: string | null
   co: string
-  companies: readonly { code: string; name: string }[]
+  companies: readonly CalCo[]
   today: string
 }): CoRow[] {
   const { from, to } = daysIn({ ...place, view: 'co' }, weeks)
@@ -347,7 +349,7 @@ export function coRows({ place, weeks, work, rows, camps, who, co, companies, to
     }
   })
   const some = all.filter(r => r.bars.length || r.cells.length)
-  return who === null || !some.length ? all : some
+  return who === null || !some.length ? all.filter(r => !r.co.closed || !!co || some.includes(r)) : some
 }
 
 // ── Just made ───────────────────────────────────────────────────────────────

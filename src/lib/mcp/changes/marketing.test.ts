@@ -22,12 +22,12 @@ const sub = { id: CAR, code: 'CAR', name: 'Carres', client: false, pic: 'Jason' 
 const project = { id: TASK, trackId: TRACK, kind: 'quick', sub: CAR, title: 'Raya visual', status: 'active', owner: MEI, cur: 0, qType: 'ads', startsOn: '2026-12-24', dueOn: '2027-01-05', createdAt: '2026-12-24T01:00:00Z', updatedAt: '2026-12-24T01:00:00Z' }
 const art = (over: object = {}) => ({ project: TASK, idx: 0, name: 'Final art', dept: 'GRAPHIC DESIGNER', owner: ALI, appr: [{ ids: [MEI], rule: 'any' }], sla: 5, status: 'accepted', startedAt: '2026-12-24T02:00:00Z', startsOn: '2026-12-24', dueOn: '2027-01-05', ver: 0, ...over })
 
-let asked: Array<[string, Record<string, unknown>]> = [], me = ALI, stage = art(), before: object[] = []
+let asked: Array<[string, Record<string, unknown>]> = [], me = ALI, stage = art(), before: object[] = [], cos: object[] = [sub]
 const db = {
   rpc: async (fn: string, args: Record<string, unknown> = {}) => {
     asked.push([fn, args])
     const given: Record<string, unknown> = {
-      mkt_board: { today: '2026-12-26', me, team, subs: [sub], projects: [project], stages: [stage], subtasks: [], holidays: [], dates: [], ads: [] },
+      mkt_board: { today: '2026-12-26', me, team, subs: cos, projects: [project], stages: [stage], subtasks: [], holidays: [], dates: [], ads: [] },
       mkt_project: { today: '2026-12-26', me, viewer: { staff: me, manages: me === MEI }, team, sub, project: { ...project, cur: before.length }, stages: [...before, stage], subtasks: [], events: [], series: null, holidays: [] },
       mkt_search: { projects: [{ trackId: TRACK, title: 'Raya visual' }] }, mkt_task_make: { id: 'new', track: 'TSK-CAR-2612-010', open: 'new' }, mkt_nudge: { who: 'ALI BIN ABU', already: false }, mkt_key_date_save: [],
     }
@@ -46,7 +46,7 @@ const sentTo = (fn: string) => asked.filter(([f]) => f === fn).map(([, args]) =>
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-26T02:00:00Z'), toFake: ['Date'] })
-  asked = []; me = ALI; stage = art(); before = []
+  asked = []; me = ALI; stage = art(); before = []; cos = [sub]
 })
 afterEach(() => vi.useRealTimers())
 
@@ -67,6 +67,12 @@ describe('a quick task', () => {
     await expect(start({ steps: 'Design | Ali | 40' })).rejects.toThrow('Step 1 is written')
     await expect(start({ steps: 'Design | Zed | 2' })).rejects.toThrow('There is no person on Marketing\'s team Zed.')
     await expect(start({ subsidiary: 'Nobody' })).rejects.toThrow('There is no subsidiary or client Nobody.')
+  })
+
+  // The user's own test, 27 Dec 2026 (9): as New Task, which does not offer one that has stopped.
+  it('is for no company that is closed', async () => {
+    cos = [sub, { ...sub, id: 'cmi', code: 'CMI', name: 'CMI', closed: true }]
+    await expect(settle('create_marketing_task', { title: 'X', subsidiary: 'cmi', kind: 'ads', steps: 'Design | Ali | 3' })).rejects.toThrow('Marketing starts nothing new for CMI.')
   })
 })
 

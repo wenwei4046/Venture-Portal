@@ -74,6 +74,8 @@ export interface LibCo {
   dot: string
   /** Marketing's own client, not one of the group's companies. */
   client: boolean
+  /** Nothing new is for it: it has stopped, or is not offered (mkt_offered). What exists of it stands. */
+  closed?: true
   /** The logo it was given here, and its width by its height. */
   logo: string | null
   wide: number | null
@@ -158,7 +160,7 @@ export function coFromRow(v: unknown): LibCo | null {
   if (!isObj(v) || !str(v.id) || !str(v.code)) return null
   const c = isObj(v.cover) && str(v.cover.path) ? v.cover : null
   return {
-    id: str(v.id), code: str(v.code), name: str(v.name) || str(v.code), dot: str(v.dot) || GREY, client: v.client === true,
+    id: str(v.id), code: str(v.code), name: str(v.name) || str(v.code), dot: str(v.dot) || GREY, client: v.client === true, ...(v.closed === true ? { closed: true } : {}),
     logo: orNull(v.logo), wide: num(v.wide) || null, vision: str(v.vision), mission: str(v.mission),
     cover: c ? { file: orNull(c.file), path: str(c.path), at: num(c.at) } : null, book: fileFromRow(v.book), empty: v.empty === true,
   }

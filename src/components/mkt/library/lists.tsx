@@ -84,7 +84,8 @@ export function useLists(lib: Lib, on?: { take: Take; readsOf: (id: string) => v
   const whole = !!on
   return useMemo(() => {
     const { ix, can } = lib
-    const cos = ix.tree.subs.filter(c => !isNew(c.id))
+    // Where something new may go; one that is closed only where it is open already.
+    const cos = ix.tree.subs.filter(c => !isNew(c.id) && !c.closed)
     const line = (d: LibDir, deep: number, co: LibCo): DropItem => ({
       v: d.id, name: d.name, icon: 'dir', tone: dirTone(ix.hue(d))['--c'], deep, of: co, words: `${co.name} ${ix.way(d.id).map(x => x.name).join(' ')}`, off: isNew(d.id),
     })
@@ -99,7 +100,7 @@ export function useLists(lib: Lib, on?: { take: Take; readsOf: (id: string) => v
         return {
           ...AS, label: o.title, title: o.title, find: true, now: o.now,
           pick: v => o.pick(v === 'top' ? { folder: null, sub: co!.id } : at(v)),
-          all: cos.flatMap(c => linesOf(c, o.skip)),
+          all: [...cos, ...(co?.closed ? [co] : [])].flatMap(c => linesOf(c, o.skip)),
           items: co
             ? [
                 { name: co.name, co, way: 'back', do: next => next(lists.where({ ...o, co: null })) },

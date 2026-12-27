@@ -317,6 +317,30 @@ describe('one file', () => {
   })
 })
 
+// The user's own test, 27 Dec 2026 (9): a company that has stopped was still there to choose.
+describe('a company that is closed', () => {
+  const shut = (code: string) => (t: LibTree): LibTree => ({ ...t, subs: t.subs.map(c => (c.code === code ? { ...c, closed: true } : c)) })
+  const offered = () => ['option', 'menuitem'].flatMap(r => screen.queryAllByRole(r)).map(x => x.getAttribute('aria-label') ?? x.textContent)
+  it('has its page as before; a new folder, and what is saved from elsewhere, is not offered it', async () => {
+    draw('', all, {}, shut('CAR'))
+    expect(screen.getByRole('button', { name: /^Open Carres/ })).toBeInTheDocument()
+    await press(button('New'))
+    await pick('New folder')
+    expect([offered().includes('Carres'), offered().includes('2990 Home')]).toEqual([false, true])
+  })
+  it('what lies in it still moves from folder to folder there, and out of it', async () => {
+    draw(`?folder=${PHOTOS}`, all, {}, shut('2990'))
+    await press(button('Move', await open('Makoto')))
+    expect(offered()).toContain('Brand')
+    // Found by its name too.
+    await act(async () => { fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: 'brand' } }) })
+    expect(offered().some(x => /Brand/.test(x ?? ''))).toBe(true)
+    await act(async () => { fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: '' } }) })
+    await pick('2990 Home')
+    expect([offered().includes('2990 Home'), offered().includes('Carres')]).toEqual([false, true])
+  })
+})
+
 describe('folders and several at once', () => {
   it('a new folder stands where the page is and asks its name; not made, what was typed stands there again', async () => {
     draw('?co=2990')

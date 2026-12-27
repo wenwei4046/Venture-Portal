@@ -1,0 +1,108 @@
+// Local PostgreSQL regression for 20261227234500 (2026-12-27 — Marketing View v2, round 2, the user's point 9: "选公司：CMI 已停还在；The Cont 改
+// The Conts"; Ohana: "no need"): one place says which companies something new may be for, and every list one picks from asks it; what exists of the
+// others keeps its name, its page and its bills. Marketing's migrations run in production's order (marketing-db.mjs), Finance's invoices beside
+// them. No live I/O.
+import { id, MANAGER, marketingDb, STAFF, U } from './marketing-db.mjs'
+
+const MIG = '20261227234500_marketing_names_and_companies.sql'
+const m = await marketingDb({ until: '20261227234400' })
+const { q, one, peek1, as, asSystem, check, refuses } = m
+// What a campaign's products are picked from stands in: the ERP's models and the POS's stories.
+await asSystem()
+await q(`CREATE TABLE public.erp_product_models (erp_id uuid PRIMARY KEY, erp_company_id bigint NOT NULL DEFAULT 1, model_code text NOT NULL, name text, category text,
+           branding text, active boolean NOT NULL DEFAULT true, removed_at timestamptz)`)
+await q(`CREATE TABLE public.pos_product_stories (story_id text PRIMARY KEY, model_erp_id text NOT NULL, content jsonb NOT NULL DEFAULT '{}', media_base text)`)
+
+// ── It starts from production's bodies (md5(prosrc) without \r, read 2026-12-27) ────────────────────────────────────
+const PRODUCTION = {
+  'mkt_new_task(jsonb)': '2746ebcbc013d3f416d33f8fb14aa708', 'mkt_campaign_kit(uuid)': 'eb48e93fda0e78ba62bdfa5532ffedb9', 'mkt_bill_book()': '27f95b208f6aaecf5e2adfb00a29fd0f',
+  'mkt_board_rows(date,date)': 'c66f6ba5bdd4912c0608d27f07c2b2d9', 'mkt_lib_companies(uuid)': '863c0639486655c08142ab340bfecad2', 'mkt_quote_book()': 'c0a40e0ae0f095076d5f7454e2574428',
+  'mkt_contents_list()': 'dff1dbb55cade456242fc9a13529a802', 'mkt_ideas_list()': '48bb1634b74f856e2dfa08a10092619e',
+}
+// Production's copy of it carries none of its migration's comments; nothing else differs.
+const BARE = ['mkt_quote_book()']
+const body = fn => peek1(`SELECT md5(CASE WHEN $2 THEN regexp_replace(s, '^[ \t]*--[^\n]*\n', '', 'gn') ELSE s END)
+                            FROM (SELECT replace(prosrc, chr(13), '') AS s FROM pg_proc WHERE oid = $1::regprocedure) x`, [`public.${fn}`, BARE.includes(fn)])
+for (const [fn, md5] of Object.entries(PRODUCTION)) check(await body(fn), md5, `${fn}: production's own`)
+
+// ── The companies as production has them: CMI's own record still says it is active ─────────────────────────────────
+await asSystem()
+const CO = { HC: 702, OHN: 703, CMI: 704, CONTS: 705, OLD: 706 }
+for (const [code, name, at] of [['HC', 'HOUZS Century', 30], ['OHN', 'Ohana', 40], ['CMI', 'CMI', 50], ['CONTS', 'The Cont', 60], ['OLD', 'Old Furniture', 70]]) {
+  await q(`INSERT INTO public.companies (id, name, short_code) VALUES ($1, $2, $3)`, [id(CO[code] + 1000), name, code])
+  await q(`INSERT INTO public.mkt_subsidiaries (id, company_id, code, name, dot, sort_order) VALUES ($1, $2, $3, $4, 'oklch(.6 .1 20)', $5)`, [id(CO[code]), id(CO[code] + 1000), code, name, at])
+}
+// A client of Marketing's own, and one it dropped.
+await q(`INSERT INTO public.mkt_subsidiaries (id, code, name, dot, sort_order, active) VALUES ($1, 'GYM', 'Iron Gym', 'oklch(.6 .1 20)', 900, true), ($2, 'BAR', 'Old Bar', 'oklch(.6 .1 20)', 910, false)`, [id(710), id(711)])
+const co = Object.fromEntries((await q(`SELECT code, id FROM public.mkt_subsidiaries`)).map(x => [x.code, x.id]))
+
+// What exists of CMI: a campaign, a bill, a task.
+await as(U.josiah, MANAGER)
+const TODAY = await peek1(`SELECT (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date::text`)
+const camp = await one(`SELECT public.mkt_campaign_save(NULL, NULL, $1::jsonb)`, [JSON.stringify({ sub: co.CMI, name: 'Closing sale', kind: 'promotion', from: TODAY, until: TODAY })])
+const reels = await peek1(`SELECT id FROM public.mkt_workflows WHERE public.mkt_flow_called(action, tname) = 'Reels video'`)
+const pack = await one(`SELECT public.mkt_pack_save(NULL, NULL, $1::jsonb, true)`, [JSON.stringify({ name: 'Two reels', kind: 'one', price: 500, groups: [{ name: '', items: [{ name: '', qty: 2, workflow: reels }] }] })])
+const LINE = id(801)
+await one(`SELECT public.mkt_sold_add($1, $2, $3, $4)`, [LINE, co.CMI, pack.id, TODAY])
+
+/** Every list a company stands in, by its code: those one only picks from, and those that hold what exists as well — with a `·` on each it calls closed. */
+const lists = async () => {
+  await as(U.josiah, MANAGER)
+  const codes = subs => subs.map(s => `${Object.keys(co).find(k => co[k] === s.id)}${s.closed === true ? '·' : ''}`).join(' ')
+  const board = await one(`SELECT public.mkt_board($1, $1)`, [TODAY])
+  return {
+    task: codes((await one(`SELECT public.mkt_new_task('{}')`)).subs), campaign: codes((await one(`SELECT public.mkt_campaign_kit(NULL)`)).subs),
+    bill: codes((await one(`SELECT public.mkt_bill_book()`)).cos.filter(c => c.group)), board: codes(board.subs), library: codes((await one(`SELECT public.mkt_lib_tree()`)).subs),
+    quotes: codes((await one(`SELECT public.mkt_quote_book()`)).clients), contents: codes((await one(`SELECT public.mkt_contents_list()`)).subs), ideas: codes((await one(`SELECT public.mkt_ideas_list()`)).subs),
+  }
+}
+const same = (all, over = {}) => ({ task: all, campaign: all, board: all, library: all, quotes: all, contents: all, ideas: all, ...over })
+const EVERY = 'CAR HC OHN CMI CONTS OLD'
+check(await lists(), same(`${EVERY} GYM`, { bill: EVERY }), 'before: every company, stopped or not')
+
+await asSystem()
+// A new function's grants as production makes them: none to PUBLIC or anon; signed in and the service role may call it.
+await m.db.exec(`ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO authenticated, service_role;`)
+await m.run(MIG)
+
+// ── What is offered ─────────────────────────────────────────────────────────────────────────────────────────────────
+const PICK = 'CAR HC CONTS OLD', SEEN = 'CAR HC OHN· CMI· CONTS OLD GYM'
+const now = { task: `${PICK} GYM`, campaign: `${PICK} GYM`, bill: PICK, board: SEEN, library: SEEN, quotes: SEEN, contents: SEEN, ideas: SEEN }
+check(await lists(), now, 'CMI and Ohana are in no list one picks from; where what exists stands beside, they are there and say so')
+check((await one(`SELECT public.mkt_board($1, $1)`, [TODAY])).subs.find(s => s.code === 'CONTS').name, 'The Conts', 'The Conts, by its name')
+check([(await q(`SELECT public.mkt_ideas_list() AS x`))[0].x.subs.map(s => s.name).includes('The Conts'), (await peek1(`SELECT name FROM public.companies WHERE short_code = 'CONTS'`))],
+  [true, 'The Cont'], '…on every page of Marketing’s; Finance’s own list is Finance’s to change')
+
+// ── What exists of it ───────────────────────────────────────────────────────────────────────────────────────────────
+const book = await one(`SELECT public.mkt_bill_book()`)
+check(book.cos.map(c => [c.code, c.group]), [['CAR', true], ['HC', true], ['CMI', false], ['CONTS', true], ['OLD', true]], 'its bill keeps it in the book — Ohana, with none, is not there —, and no new one is made for it')
+check(book.lines.map(l => [l.id, l.co]), [[LINE, co.CMI]], 'the bill itself stands')
+const taskFor = async links => (await one(`SELECT public.mkt_new_task($1::jsonb)`, [JSON.stringify(links)])).subs.map(s => s.code).join(' ')
+check([await taskFor({ campaign: camp.id }), await taskFor({ sold: LINE.toUpperCase() }), await taskFor({ sub: 'CMI' }), await taskFor({ campaign: id(999), sold: 'x' })],
+  ['CAR HC CMI CONTS OLD GYM', 'CAR HC CMI CONTS OLD GYM', `${PICK} GYM`, `${PICK} GYM`], 'New Task opened for its campaign, or for its bill, offers it: that task can be nobody else’s')
+const made = await one(`SELECT public.mkt_task_create($1, 'quick', 'Take the signs down', 'other', '', $2::jsonb, NULL)`, [co.CMI,
+  JSON.stringify([{ name: 'Do it', who: await peek1(`SELECT id FROM public.hr_staff_costs WHERE user_id = $1`, [U.mei]), sla: 1, appr: [], form: [] }])])
+check((await one(`SELECT public.mkt_board($1, $1)`, [TODAY])).projects.filter(p => p.sub === co.CMI).map(p => p.id), [made.id], 'nothing is refused: a task made for it is there, under its name')
+check((await one(`SELECT public.mkt_campaign($1)`, [camp.id])).co, { code: 'CMI', name: 'CMI' }, 'its campaign too')
+
+// ── One place, one line ─────────────────────────────────────────────────────────────────────────────────────────────
+await asSystem()
+await q(`UPDATE public.mkt_subsidiaries SET offered = true WHERE code = 'OHN'`)
+check((await lists()).task, 'CAR HC OHN CONTS OLD GYM', 'Ohana, offered again')
+await asSystem()
+const swapped = await Promise.all(Object.keys(PRODUCTION).map(body))
+await m.run(MIG)
+check([await Promise.all(Object.keys(PRODUCTION).map(body)), swapped.some(x => Object.values(PRODUCTION).includes(x))], [swapped, false], 'run twice, it changes nothing more')
+check((await lists()).task, 'CAR HC OHN CONTS OLD GYM', '…and takes nothing back that was offered since')
+await asSystem()
+await q(`UPDATE public.companies SET is_active = false WHERE short_code = 'OLD'`)
+const stopped = await lists()
+check([stopped.task, stopped.campaign, stopped.bill, stopped.board], ['CAR HC OHN CONTS GYM', 'CAR HC OHN CONTS GYM', 'CAR HC OHN CONTS', 'CAR HC OHN CMI· CONTS OLD· GYM'], 'one stopped by its own record falls out by itself')
+
+// ── Whose it is to ask ──────────────────────────────────────────────────────────────────────────────────────────────
+const may = role => peek1(`SELECT has_function_privilege($1, 'public.mkt_offered()', 'EXECUTE')`, [role])
+check([await may('anon'), await may('authenticated'), await may('service_role')], [false, false, true], 'mkt_offered: the functions’ own')
+await as(U.mei, STAFF)
+await refuses(`SELECT public.mkt_offered()`, [], /permission denied/, '…nobody asks it straight')
+m.done('Marketing: the companies one picks from')

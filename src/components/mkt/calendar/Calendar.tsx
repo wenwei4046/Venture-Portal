@@ -7,7 +7,7 @@ import { writeCookie } from '@/lib/hr-view'
 import { daysBetween, longDay } from '@/lib/marketing/board'
 import { withMoved, type CalCamp, type CalWork } from '@/lib/marketing/cal-days'
 import {
-  agenda, campsOf, coRows, daysIn, daySpan, homePlace, landsOn, linesThatFit, namedOn, offToday, onDay, seen as seenAs, showing, spanWords, turned, type CalCard, type CalEntry, type CalPlace, type CalView,
+  agenda, campsOf, coRows, daysIn, daySpan, homePlace, landsOn, linesThatFit, namedOn, offToday, onDay, seen as seenAs, showing, spanWords, turned, type CalCard, type CalCo, type CalEntry, type CalPlace, type CalView,
 } from '@/lib/marketing/cal-views'
 import type { CampRow } from '@/lib/marketing/campaigns'
 import type { MinutesPick } from '@/lib/marketing/minutes-list'
@@ -53,7 +53,7 @@ export interface CalendarProps {
   /** Every minutes, for a task to be linked to. */
   minutes?: readonly MinutesPick[]
   mates: MktMate[]
-  companies: { code: string; name: string; dot: string }[]
+  companies: (CalCo & { dot: string })[]
   /** HR's: no day to have a campaign's task ready by. */
   holidays: string[]
   today: string

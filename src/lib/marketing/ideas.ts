@@ -13,7 +13,7 @@ export interface Idea {
   /** The viewer wrote it, or manages Marketing: theirs to change and to delete. */
   mine: boolean
 }
-export interface IdeaSub { id: string; name: string; emoji: string }
+export interface IdeaSub { id: string; name: string; emoji: string; closed?: true }
 export interface IdeaBank { ideas: Idea[]; subs: IdeaSub[] }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -28,7 +28,7 @@ export function ideasFromRow(v: unknown): IdeaBank {
       id: str(i.id), title: str(i.title), note: str(i.note), link: /^https?:\/\//i.test(str(i.link)) ? str(i.link) : null,
       sub: str(i.sub) || null, by: str(i.by), day: str(i.day).slice(0, 10), mine: i.mine === true,
     })),
-    subs: objs(o.subs).filter(x => str(x.id)).map(x => ({ id: str(x.id), name: str(x.name), emoji: str(x.emoji) || '🏢' })),
+    subs: objs(o.subs).filter(x => str(x.id)).map(x => ({ id: str(x.id), name: str(x.name), emoji: str(x.emoji) || '🏢', ...(x.closed === true ? { closed: true } : {}) })),
   }
 }
 

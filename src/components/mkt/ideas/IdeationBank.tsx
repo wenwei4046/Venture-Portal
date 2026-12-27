@@ -62,7 +62,7 @@ export default function IdeationBank({ data, canWrite = false, canOpen = false }
           For
           <Select plain className={t.sortPick} value={draft.sub} onChange={e => set({ sub: e.target.value })}>
             <option value="">None</option>
-            {data.subs.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+            {data.subs.filter(x => !x.closed || x.id === draft.sub).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
           </Select>
         </label>
         <span className={s.grow} />

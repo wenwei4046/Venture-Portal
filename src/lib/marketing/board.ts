@@ -41,6 +41,8 @@ export interface MktSub {
   dot: string
   emoji: string
   client: boolean
+  /** Nothing new is for it: it has stopped, or is not offered (mkt_offered). What exists of it stands. */
+  closed?: true
   pic: string | null
   /** The board's own (mig 20261025034000 — the user's answer 29: one or two PICs): the PIC's WhatsApp, the second PIC
    * and theirs; a project's page reads its own. */
@@ -296,6 +298,7 @@ export function subFromRow(s: Record<string, unknown>): MktSub {
     dot: str(s.dot) || 'oklch(0.62 0.02 60)',
     emoji: str(s.emoji) || '🏢',
     client: s.client === true,
+    ...(s.closed === true ? { closed: true } : {}),
     pic: strOrNull(s.pic),
     ...('pic2' in s || 'whatsapp' in s ? { whatsapp: strOrNull(s.whatsapp), pic2: strOrNull(s.pic2), whatsapp2: strOrNull(s.whatsapp2) } : {}),
   }

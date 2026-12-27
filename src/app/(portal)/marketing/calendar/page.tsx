@@ -52,7 +52,7 @@ export default async function MarketingCalendarPage({ searchParams }: {
       camps={camps.rows}
       minutes={minutesPicks(minutes.rows)}
       mates={mktMates(board)}
-      companies={board.subs.map(s => ({ code: s.code, name: s.name, dot: s.dot }))}
+      companies={board.subs.map(s => ({ code: s.code, name: s.name, dot: s.dot, closed: s.closed }))}
       holidays={extra.holidays.map(h => h.day)}
       today={today}
       me={me}
