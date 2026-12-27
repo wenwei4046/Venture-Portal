@@ -38,7 +38,8 @@ import Write from './Write'
 // money back to me, Finance pays somebody else —, what the month went to, and what was sent by how it stands: what waits for a
 // yes, with Finance, paid. A line opens beside its invoice. Who may do what the database decides, as on every other view's
 // /claims; here is only what is drawn. Since the user's answers of the same day: several that wait are ticked and approved, or
-// sent back, at once, each as it was read; and what was sent may be edited until Finance has a voucher for it.
+// sent back, at once, each as it was read; and what was sent may be edited until Finance has a voucher for it. Where no answer
+// came, nobody knows here whether it went: that is said, and the page is read again.
 
 export interface ClaimData {
   rows: readonly PaymentRequest[]
@@ -65,6 +66,8 @@ const TILES: readonly { kind: RequestKind; word: string; name: string; sub: stri
   { kind: 'direct_pay', word: 'payment', name: 'Submit payment', sub: 'Paid to others', one: 'New payment', icon: 'store' },
 ]
 type Win = { on: 'read' | 'write'; id: string }
+/** As many as the database takes in one go. */
+const AT_ONCE = 50
 /** "Payment sent to Rachel", "Claim sent to Finance", "Changes sent to Rachel" */
 function sentTo(r: PaymentRequest, edited = false): string {
   // Its answer was lost, and somebody was fast.
@@ -94,7 +97,9 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   const [doing, setDoing] = useState<'' | 'yes' | 'no' | 'cancel'>('')
   /** Ticked, each at the version it was read. */
   const [ticks, setTicks] = useState<ReadonlyMap<string, string>>(new Map())
-  const [why, setWhy] = useState<string | null>(null)
+  /** One is asked for a reason; what is typed of it waits until it is sent, or cleared. */
+  const [asks, setAsks] = useState(false)
+  const [why, setWhy] = useState('')
   const [sending, setSending] = useState<ReadonlySet<string>>(new Set())
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   const [answers, setAnswers] = useState<ReadonlyMap<string, Answer>>(new Map())
@@ -120,10 +125,9 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   const ticked = useMemo(() => (decides ? groups.find(g => g.stand === 'ask')?.rows.filter(r => waitsForMe(r) && ticks.get(r.id) === r.updatedAt) ?? [] : []), [decides, groups, ticks])
   const several = ticked.length > 0 && !win
   // None is ticked any more: neither is there a reason to give.
-  useEffect(() => { if (!ticked.length) setWhy(null) }, [ticked.length])
+  useEffect(() => { if (!ticked.length) setAsks(false) }, [ticked.length])
   // The reason was left: back to the button that asked for it.
   const toBack = useRef<HTMLButtonElement>(null)
-  const asks = why !== null
   useEffect(() => (asks ? () => { window.requestAnimationFrame(() => toBack.current?.focus({ preventScroll: true })) } : undefined), [asks])
   // What is said stands over that bar.
   const { say, said } = useSay(several ? 90 : undefined)
@@ -131,7 +135,21 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   // ── Said here, or in the shell once the page was left ──
   const here = useRef(true)
   const tell = useCallback((words: string, undo?: () => void, word?: string) => (here.current ? say(words, undo, word) : flash(words, FLASH_LONG)), [say])
-  useEffect(() => { for (const r of settle(read)) tell(`${whatOf(r)} can no longer be edited. What you changed was not sent`) }, [read, tell])
+  /** An edit that went without an answer, closed or thrown away since: once the page is read again, it says what came of it. */
+  const unsure = useRef(new Map<string, string>())
+  const ask = useCallback((id: string, edit: string) => { unsure.current.set(id, edit); router.refresh() }, [router])
+  /** What was typed over one that was sent goes; the request stays what it is. */
+  const undo = useCallback((id: string) => void dropPaper(id).then(r => { if (r.ok && r.lost && here.current) ask(id, r.lost) }), [ask])
+  useEffect(() => {
+    const { went, past } = settle(read)
+    for (const r of past) tell(`${whatOf(r)} can no longer be edited. What you changed was not sent`)
+    for (const r of went) { unsure.current.delete(r.id); tell(sentTo(r, true)) }
+    for (const [id, edit] of unsure.current) {
+      if (read.find(r => r.id === id)?.edits?.some(e => e.id === edit)) tell(onDesk(id) ? 'It was sent. What you typed since is not' : 'It was sent already')
+      else if (onDesk(id)) tell('Not sent yet', () => undo(id), 'Discard')
+    }
+    unsure.current.clear()
+  }, [read, tell, undo])
 
   // ── What is open ──
   const live = useRef<Win | null>(null)
@@ -153,13 +171,18 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
    * after what a Submit whose window was left meanwhile came to. */
   const left = (id: string, ended?: { moved?: Moved; unsent?: string }) => {
     if (sendingNow.current.has(id) || !onDesk(id)) return
-    void closePaper(id).then(({ id: at, saved, left: what, moved = ended?.moved }) => {
+    void closePaper(id).then(({ id: at, saved, left: what, lost, moved = ended?.moved }) => {
       if (moved) answer(moved.row.id, { row: moved.row })
       if (saved.ok && saved.row) answer(saved.row.id, { row: saved.row })
       // Taken up again meanwhile, it is another one now.
       if (moved && live.current?.id === id) goTo({ on: 'write', id: at }, true)
       const first = moved ? `${moved.reason}. ` : ''
       const see = moved && standOf(moved.row) ? () => goTo({ on: 'read', id: moved.row.id }) : undefined
+      if (lost) {
+        if (!here.current) return flash(`${LOST}. Look on Claim`, FLASH_LONG)
+        ask(at, lost)
+        return tell(LOST)
+      }
       if (what === 'edit' && !ended?.unsent) return here.current ? tell('Not sent yet', () => undo(at), 'Discard') : flash('Not sent yet. It waits on Claim', FLASH_LONG)
       // Emptied, and not to be thrown away: it is the draft it was.
       if (!saved.ok && !onDesk(at)) return tell(saved.reason)
@@ -174,8 +197,6 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
       else if (saved.row && standOf(saved.row)) tell('It was sent already')
     })
   }
-  /** What was typed over one that was sent goes; the request stays what it is. */
-  const undo = (id: string) => void dropPaper(id)
   const show = (next: Win | null) => {
     const was = live.current
     live.current = next
@@ -296,8 +317,11 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
         if (live.current?.id === id) goTo({ on: 'read', id }, true)
         return tell(r.reason)
       }
+      // It may be in: pressed again, it goes in once.
+      if (r.lost && here.current) router.refresh()
       // Its window, or the page, was left by now: it waits as a draft — or had gone, and its answer was lost.
       if (!here.current || live.current?.id !== id) return left(moved?.id ?? id, moved ? { moved } : { unsent: r.reason })
+      if (r.lost) return tell(`${LOST}. Press again to be sure`)
       // It goes on from what stands there now, and nothing goes in unless it is pressed again: a yes was given to what it was.
       if (r.again && stands && mayEdit(stands)) return tell(`${r.reason.replace(/\.$/, '')}. Press again to send yours`)
       if (!moved) return tell(r.reason)
@@ -324,7 +348,8 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     all.forEach(r => answer(r.id, { row: { ...r, ...patch }, from: r.updatedAt }))
     if (all.some(r => r.id === live.current?.id)) goTo(null)
     setFresh(all[0].id)
-    setWhy(null)
+    setAsks(false)
+    setWhy('')
     tell(words)
     // The menu counts what waits for this one's yes.
     window.dispatchEvent(new Event('mkt:shell-reload'))
@@ -332,11 +357,12 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   const act = async <T,>(what: 'yes' | 'no' | 'cancel', job: Promise<{ ok: true; data: T } | { ok: false; reason: string }>, then: (data: T) => void, otherwise = '') => {
     if (doing) return
     setDoing(what)
-    const r = await job.catch(() => ({ ok: false as const, reason: LOST }))
+    const r = await job.catch(() => null)
     setDoing('')
-    if (r.ok) return then(r.data)
-    // Somebody was faster, most likely: the page is read again.
-    tell(`${r.reason}${otherwise}`)
+    if (r?.ok) return then(r.data)
+    // Refused: somebody was faster, most likely. No answer: it may have gone. Either way the page is read again, and the menu's count.
+    tell(r ? `${r.reason}${otherwise}` : LOST)
+    if (!r) window.dispatchEvent(new Event('mkt:shell-reload'))
     if (here.current) router.refresh()
   }
   const at = () => new Date().toISOString()
@@ -345,12 +371,17 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     act('yes', approveRequests(all.map(r => r.id), versionsOf(all)), () => decided(all, { status: 'with_finance', approvedAt: at(), approvedByName: me }, all.length > 1 ? `${all.length} approved. With Finance now` : 'Approved. With Finance now'), all.length > 1 ? ' None was approved' : '')
   const no = (all: readonly PaymentRequest[], reason: string) =>
     act('no', sendBackRequests(all.map(r => r.id), reason, versionsOf(all)), () => decided(all, { status: 'rejected', rejectedStage: 'approval', rejectedAt: at(), rejectReason: reason, rejectedByName: me }, all.length > 1 ? `${all.length} sent back` : `Sent back to ${senderOf(all[0], names)}`), all.length > 1 ? ' None was sent back' : '')
-  const tick = (some: readonly PaymentRequest[], on: boolean) => setTicks(was => {
-    const next = new Map(was)
-    some.forEach(r => (on ? next.set(r.id, r.updatedAt) : next.delete(r.id)))
-    return next
-  })
-  const untick = () => { setTicks(new Map()); setWhy(null) }
+  const tick = (some: readonly PaymentRequest[], on: boolean) => {
+    // Those a search hides are ticked still.
+    const next = new Map(rows.filter(r => waitsForMe(r) && ticks.get(r.id) === r.updatedAt).map(r => [r.id, r.updatedAt]))
+    for (const r of some) {
+      if (!on) next.delete(r.id)
+      else if (next.size < AT_ONCE) next.set(r.id, r.updatedAt)
+    }
+    setTicks(next)
+    if (on && some.some(r => !next.has(r.id))) tell(`${AT_ONCE} at once is the most`)
+  }
+  const untick = () => { setTicks(new Map()); setAsks(false); setWhy('') }
   const cancel = (r: PaymentRequest) => act('cancel', cancelRequest(r.id), row => {
     answer(r.id, { row })
     if (onDesk(r.id)?.edit) undo(r.id)
@@ -379,7 +410,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   }
   useEscape(!!q && !win, () => setQ(''))
   useEscape(several && !doing, untick)
-  useEscape(several && !doing && why !== null, () => setWhy(null))
+  useEscape(several && !doing && asks, () => setAsks(false))
   const sum = useMemo(() => monthCosts(rows, month), [rows, month])
   // What was just sent, or decided, shows where it stands now.
   useEffect(() => {
@@ -523,11 +554,11 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
       ) : null}
       {several ? (
         <Many label="Those that are ticked" onClear={untick}>
-          {why === null ? (
+          {!asks ? (
             <>
               <p><b role="status">{ticked.length} ticked</b><small>{formatMoney(sumOf(ticked))}</small></p>
               <span>
-                <button type="button" ref={toBack} className={f.btn} disabled={!!doing} onClick={() => setWhy('')}>Send back</button>
+                <button type="button" ref={toBack} className={f.btn} disabled={!!doing} onClick={() => setAsks(true)}>Send back</button>
                 <button type="button" className={`${f.btn} ${f.dark}`} disabled={!!doing} onClick={() => void yes(ticked)}>{doing === 'yes' ? 'Approving' : 'Approve'}</button>
               </span>
             </>
@@ -611,11 +642,13 @@ interface Ticks { on: ReadonlySet<string>; still: boolean; set: (some: readonly 
 
 function GroupCard({ g, names, fresh, found, ticks, onOpen }: { g: Group; names: Names; fresh: string; found: boolean; ticks: Ticks | null; onOpen: (id: string) => void }) {
   const mine = ticks ? g.rows.filter(waitsForMe) : []
-  const all = mine.length > 0 && mine.every(r => ticks!.on.has(r.id))
+  const every = mine.length > 0 && mine.every(r => ticks!.on.has(r.id))
+  // As many as may be: the box on top lets them go again.
+  const all = every || (!!ticks && ticks.on.size >= AT_ONCE)
   return (
     <section className={s.card} aria-label={g.name}>
       <header className={s.head}>
-        {ticks && mine.length > 1 ? <Tick on={all ? true : ticks.on.size ? 'mixed' : false} says={all ? 'Untick them all' : 'Tick them all'} still={ticks.still} onTick={() => ticks.set(mine, !all)} /> : null}
+        {ticks && mine.length > 1 ? <Tick on={every ? true : ticks.on.size ? 'mixed' : false} says={all ? 'Untick them all' : 'Tick them all'} still={ticks.still} onTick={() => ticks.set(mine, !all)} /> : null}
         {g.stand ? <Disc stand={g.stand} /> : null}<h2>{g.name}</h2><small>{formatMoney(g.sum)}</small>
       </header>
       {g.rows.map(r => {

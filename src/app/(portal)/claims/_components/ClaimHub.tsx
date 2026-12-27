@@ -7,6 +7,7 @@ import { DialogConfirm, FinDialog } from '@/components/finv/Dialog'
 import { HeadButton, HubCards, HubHead, TickButton, TickTools, hubStyles as hs } from '@/components/finv/Hub'
 import { FinTable, type FinColumn } from '@/components/finv/FinTable'
 import { fd } from '@/components/finv/DrawerParts'
+import { NO_ANSWER } from '@/components/payment-requests/kept-words'
 import { approveRequests, cancelRequest, saveRequest } from '@/lib/payment-requests/actions'
 import {
   STAFF_ALL,
@@ -71,6 +72,10 @@ export const APPROVE_COLUMNS: FinColumn<PaymentRequest>[] = [
   { key: 'amount', label: 'Amount', kind: 'amount', fixed: true, width: 130, value: (r) => r.total, text: (r) => rmOf(r.total) },
 ]
 const APPROVE_SHOWN = ['sent', 'pay', 'where', 'note'] as const
+
+/** As many as the database takes in one go. */
+const AT_ONCE = 50
+const MOST = `${AT_ONCE} at once is the most.`
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 
@@ -194,16 +199,12 @@ export default function ClaimHub({
     setBusy(true)
     setStepError(null)
     try {
-      const res = await approveRequests(list.map((r) => r.id), versionsOf(list))
-      if (!res.ok) {
-        setStepError(res.reason)
-        if (!open) flash(res.reason)
-        if (res.stale) router.refresh()
-        return
-      }
-      decided(`${plural(res.data.approved, 'request')} approved — with Finance now`)
-    } catch {
-      setStepError('They could not be approved. Please try again.')
+      const res = await approveRequests(list.map((r) => r.id), versionsOf(list)).catch(() => ({ ok: false as const, reason: NO_ANSWER }))
+      if (res.ok) return decided(`${plural(res.data.approved, 'request')} approved — with Finance now`)
+      // Whatever stood in the way, the list is not what it was: read again, what still waits as it was read is still ticked.
+      setStepError(res.reason)
+      if (!open) flash(res.reason)
+      router.refresh()
     } finally {
       setBusy(false)
     }
@@ -217,6 +218,7 @@ export default function ClaimHub({
   const ticked = shown.filter((r) => isTicked(r) && waitsForMe(r))
   const toggle = (r: PaymentRequest) => {
     if (!waitsForMe(r)) return flash('Only a request waiting for your approval can be ticked.')
+    if (!isTicked(r) && ticked.length >= AT_ONCE) return flash(MOST)
     setSelected((prev) => {
       const next = new Map(prev)
       if (next.get(r.id) === r.updatedAt) next.delete(r.id)
@@ -224,8 +226,11 @@ export default function ClaimHub({
       return next
     })
   }
-  const toggleAll = (list: PaymentRequest[]) =>
-    setSelected((prev) => (list.length > 0 && list.every((r) => prev.get(r.id) === r.updatedAt) ? new Map() : new Map(list.map((r) => [r.id, r.updatedAt]))))
+  const toggleAll = (list: PaymentRequest[]) => {
+    if (ticked.length > 0 && (ticked.length === list.length || ticked.length >= AT_ONCE)) return setSelected(new Map())
+    if (list.length > AT_ONCE) flash(MOST)
+    setSelected(new Map(list.slice(0, AT_ONCE).map((r) => [r.id, r.updatedAt])))
+  }
 
   return (
     <div className={hs.root} data-fin-kit="">
@@ -333,9 +338,10 @@ export default function ClaimHub({
             setSendingBack(null)
             decided(`${plural(n, 'request')} sent back to fix`)
           }}
-          onStale={(reason) => {
+          onRefused={(reason) => {
             setSendingBack(null)
-            decided(reason)
+            flash(reason)
+            router.refresh()
           }}
         />
       ) : null}

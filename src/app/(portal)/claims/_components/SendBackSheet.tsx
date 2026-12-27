@@ -2,22 +2,25 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import { DialogConfirm, FinDialog, TextArea } from '@/components/finv/Dialog'
+import { NO_ANSWER, useKeptWords } from '@/components/payment-requests/kept-words'
 import { sendBackRequests } from '@/lib/payment-requests/actions'
 import { rmOf, versionsOf, type PaymentRequest } from '@/lib/payment-requests/model'
 
 // Claim & approve's Reject (2026-10-29, PR ③ — the mockup's "Tell KHO WEI JIE what to fix — he can submit it again"):
 // back to whoever sent each, with one reason for all of them, read on their Claim page.
 
-/** `onStale`: one was changed since it was read (2026-12-27) — it wants reading again before anything is said of it. */
-export function SendBackSheet({ requests, onClose, onDone, onStale }: { requests: PaymentRequest[] | null; onClose: () => void; onDone: (n: number) => void; onStale: (reason: string) => void }) {
+/** `onRefused` (2026-12-27): one was changed since it was read, or waits no more, or no answer came — the list wants reading again
+ * before anything is said of them. What was typed is there again when they are. */
+export function SendBackSheet({ requests, onClose, onDone, onRefused }: { requests: PaymentRequest[] | null; onClose: () => void; onDone: (n: number) => void; onRefused: (reason: string) => void }) {
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, start] = useTransition()
+  const kept = useKeptWords()
   useEffect(() => {
     if (!requests) return
-    setReason('')
+    setReason(kept.of(requests.map((r) => r.id)))
     setError(null)
-  }, [requests])
+  }, [requests, kept])
   const close = () => !busy && onClose()
   const one = requests?.length === 1 ? requests[0] : null
   const total = (requests ?? []).reduce((t, r) => t + r.total, 0)
@@ -25,13 +28,18 @@ export function SendBackSheet({ requests, onClose, onDone, onStale }: { requests
     if (!requests?.length) return
     if (!reason.trim()) return setError('Say what to fix — they read it to send the request again.')
     setError(null)
+    const refused = (why: string) => {
+      kept.keep(requests.map((r) => r.id), reason)
+      onRefused(why)
+    }
     start(async () => {
       try {
         const res = await sendBackRequests(requests.map((r) => r.id), reason, versionsOf(requests))
-        if (!res.ok) return res.stale ? onStale(res.reason) : setError(res.reason)
+        if (!res.ok) return refused(res.reason)
+        kept.sent()
         onDone(res.data.sentBack)
       } catch {
-        setError('That did not go through. Try again.')
+        refused(NO_ANSWER)
       }
     })
   }

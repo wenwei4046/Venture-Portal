@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { useEffect, useMemo, useState, useTransition } from 'react'
 import { DateField } from '@/components/finv/DateField'
 import { DialogButton, DialogConfirm, DialogForm, Field, FinDialog, Hint, Input, TextArea } from '@/components/finv/Dialog'
 import fm from '@/components/finv/form.module.css'
 import { Select } from '@/components/hrv/select'
+import { NO_ANSWER, useKeptWords } from '@/components/payment-requests/kept-words'
 import { CLAIM_PAYMENT_METHODS } from '@/lib/claim-requests'
 import { poolLabel, summariseRound, type RoundLine } from '@/lib/payroll-funding'
 import type { PayrollRequestLine } from '@/lib/fin-app/payroll-requests-model'
@@ -347,26 +348,6 @@ export function ReturnClaimSheet({ claim, onClose, onDone }: { claim: { id: stri
         />
       </DialogConfirm>
     </FinDialog>
-  )
-}
-
-/** No answer is no refusal: it may have gone. */
-const NO_ANSWER = 'No answer. It may have gone: look at the list before you press again.'
-
-/** What was typed for requests that were refused: there again when their window is opened again, until it is sent. */
-function useKeptWords() {
-  const held = useRef<{ ids: readonly string[]; words: string } | null>(null)
-  return useMemo(
-    () => ({
-      of: (ids: readonly string[]) => (held.current && ids.some((id) => held.current!.ids.includes(id)) ? held.current.words : ''),
-      keep: (ids: readonly string[], words: string) => {
-        held.current = { ids, words }
-      },
-      sent: () => {
-        held.current = null
-      },
-    }),
-    [],
   )
 }
 

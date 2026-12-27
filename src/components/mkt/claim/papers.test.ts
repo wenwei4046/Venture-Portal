@@ -14,7 +14,7 @@ vi.mock('@/lib/payment-requests/actions', () => actions)
 const upload = vi.hoisted(() => ({ uploadRequestFile: vi.fn(), removeRequestUpload: vi.fn() }))
 vi.mock('@/lib/payment-requests/upload', () => upload)
 
-import { change, clearDesk, closePaper, cutFile, dropPaper, freshPaper, isChanged, isFresh, LOST, onDesk, openPaper, reopen, sendPaper, settle, sitDown, takeFiles, turnPaper, usePapers } from './papers'
+import { AGAIN, change, clearDesk, closePaper, cutFile, dropPaper, freshPaper, isChanged, isFresh, LOST, onDesk, openPaper, reopen, sendPaper, settle, sitDown, takeFiles, turnPaper, usePapers } from './papers'
 
 const pdf = (name = 'Invoice.pdf') => new File(['x'], name, { type: 'application/pdf' })
 let db: ReturnType<typeof claimDatabase>
@@ -121,7 +121,7 @@ describe('sent', () => {
     actions.saveRequest.mockResolvedValueOnce({ ok: false, reason: 'At most thirty a day.' })
     expect(await sendPaper(id)).toEqual({ ok: false, reason: 'At most thirty a day.' })
     actions.saveRequest.mockRejectedValueOnce(new Error('network'))
-    expect(await sendPaper(id)).toEqual({ ok: false, reason: LOST })
+    expect(await sendPaper(id)).toEqual({ ok: false, reason: LOST, lost: true })
     expect(onDesk(id)?.draft.supplier).toBe('Bright Print')
     await sendPaper(id)
     expect([asked(0), asked(1), asked(2)].map(c => c[1].id)).toEqual([id, id, id])
@@ -150,7 +150,7 @@ describe('its answer was lost: it is there, and nobody here knows', () => {
   it('pressed again as it stands, it is sent — once', async () => {
     const id = payment()
     db.lose()
-    expect(await sendPaper(id)).toEqual({ ok: false, reason: LOST })
+    expect(await sendPaper(id)).toEqual({ ok: false, reason: LOST, lost: true })
     expect(await sendPaper(id)).toMatchObject({ ok: true, sent: true, row: { id, status: 'with_finance' } })
     expect([db.all().filter(r => r.status === 'with_finance').length, onDesk(id)]).toEqual([1, undefined])
   })
@@ -186,20 +186,20 @@ describe('its answer was lost: it is there, and nobody here knows', () => {
     const row = draft()
     openPaper(row)
     db.lose()
-    expect(await sendPaper(row.id)).toEqual({ ok: false, reason: LOST })
+    expect(await sendPaper(row.id)).toEqual({ ok: false, reason: LOST, lost: true })
     expect(asks()).toBe(true)
     expect(await closePaper(row.id)).toMatchObject({ left: 'sent', saved: { ok: true, row: { id: row.id, status: 'with_finance' } } })
     // That press never got there: it is the draft it was.
     db = claimDatabase([row])
     actions.saveRequest.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     openPaper(row)
-    expect(await sendPaper(row.id)).toEqual({ ok: false, reason: LOST })
+    expect(await sendPaper(row.id)).toEqual({ ok: false, reason: LOST, lost: true })
     expect(await closePaper(row.id)).toMatchObject({ left: 'draft', saved: { ok: true, row: { status: 'draft' } } })
   })
   it('a wrong invoice taken off after a draft’s answer was lost is not sent', async () => {
     const id = payment()
     db.lose()
-    expect((await closePaper(id)).saved).toEqual({ ok: false, reason: LOST })
+    expect((await closePaper(id)).saved).toEqual({ ok: false, reason: AGAIN })
     expect(names(db.rows.get(id)!)).toEqual(['Invoice.pdf'])
     freshPaper('direct_pay')
     cutFile(id, onDesk(id)!.files[0].key)
@@ -418,7 +418,7 @@ describe('an edit of one that was sent', () => {
     begin()
     amount('1525')
     db.lose()
-    expect(await sendPaper(ID)).toEqual({ ok: false, reason: LOST })
+    expect(await sendPaper(ID)).toEqual({ ok: false, reason: LOST, lost: true })
     expect(await sendPaper(ID)).toMatchObject({ ok: true, sent: true, row: { total: 1525 } })
     expect([db.rows.get(ID)!.edits!.length, onDesk(ID)]).toEqual([1, undefined])
     begin()
@@ -437,10 +437,32 @@ describe('an edit of one that was sent', () => {
     amount('1525')
     db.lose()
     await sendPaper(ID)
-    expect((await closePaper(ID)).left).toBe('edit')
+    // Nobody knows here whether it went: said by the edit's own id, for the page to tell once it is read again.
+    const { edit } = onDesk(ID)!
+    expect(await closePaper(ID)).toMatchObject({ left: 'edit', lost: edit })
     // The page as it was read before: it waits still.
-    expect([settle([sent()]), !!onDesk(ID), asks()]).toEqual([[], true, true])
-    expect([settle([db.rows.get(ID)!]), onDesk(ID), asks()]).toEqual([[], undefined, false])
+    expect([settle([sent()]), !!onDesk(ID), asks()]).toEqual([{ went: [], past: [] }, true, true])
+    const now = db.rows.get(ID)!
+    expect([settle([now]), onDesk(ID), asks()]).toEqual([{ went: [now], past: [] }, undefined, false])
+  })
+  it('…or was thrown away: that it may be in is said, by its id; one that was refused, or never sent, is simply gone', async () => {
+    begin()
+    amount('1525')
+    db.lose()
+    await sendPaper(ID)
+    const { edit } = onDesk(ID)!
+    expect([await dropPaper(ID), db.rows.get(ID)!.edits!.map(e => e.id)]).toEqual([{ ok: true, row: null, lost: edit }, [edit]])
+    begin()
+    amount('1626')
+    expect(await dropPaper(ID)).toEqual({ ok: true, row: null })
+    // Answered since, whatever it said: it is known again.
+    begin()
+    amount('1627')
+    actions.saveRequest.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await sendPaper(ID)
+    amount('')
+    await sendPaper(ID)
+    expect(await closePaper(ID)).not.toHaveProperty('lost')
   })
   it('its request takes no edit any more, as the page now shows: it goes, with what was put up for it — never from under its window', async () => {
     begin(YES)
@@ -448,18 +470,18 @@ describe('an edit of one that was sent', () => {
     takeFiles(ID, [pdf('Second.pdf')])
     await vi.waitFor(() => expect(onDesk(ID)!.files[1].path).toBeTruthy())
     const past = db.become(ID, { status: 'in_pv', pvId: 'pv-1' })
-    expect([settle([past]), !!onDesk(ID)]).toEqual([[], true])
+    expect([settle([past]), !!onDesk(ID)]).toEqual([{ went: [], past: [] }, true])
     await closePaper(ID)
     // An older page than what was read here says nothing about it.
-    expect([settle([{ ...past, updatedAt: '2026-12-23T09:40:00+00:00' }]), !!onDesk(ID)]).toEqual([[], true])
-    expect([settle([past]), onDesk(ID), asks()]).toEqual([[past], undefined, false])
+    expect([settle([{ ...past, updatedAt: '2026-12-23T09:40:00+00:00' }]), !!onDesk(ID)]).toEqual([{ went: [], past: [] }, true])
+    expect([settle([past]), onDesk(ID), asks()]).toEqual([{ went: [], past: [past] }, undefined, false])
     await settled()
     expect(upload.removeRequestUpload.mock.calls).toEqual([['me/1/Second.pdf']])
     // Sent back it is not past anything: it is what is fixed.
     begin()
     amount('1525')
     await closePaper(ID)
-    expect([settle([db.become(ID, { status: 'rejected' })]), !!onDesk(ID)]).toEqual([[], true])
+    expect([settle([db.become(ID, { status: 'rejected' })]), !!onDesk(ID)]).toEqual([{ went: [], past: [] }, true])
   })
   it('cancelled on another computer: what is typed goes on as a new one, not as an edit', async () => {
     begin()

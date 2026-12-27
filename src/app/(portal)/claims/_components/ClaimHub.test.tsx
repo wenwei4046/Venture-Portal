@@ -410,6 +410,43 @@ describe('Claim & approve', () => {
       edits: [{ id: 'e1', at: '2026-10-29T06:00:00Z', byName: 'CHIN YEE RU', approvedAt: null, approvedByName: null, accountChanged: false, was: SNAP, now: { ...SNAP, total: 127.8, items: [{ description: 'KTM Butterworth – KL Sentral', amount: 127.8 }] } }],
     }) as PaymentRequest
 
+    // 2026-12-27, the review of #1378: refused for another reason, the page stayed as it was and the ticks with it.
+    it('one of them was approved by the other one meanwhile: the page is read again, and what still waits is still ticked', async () => {
+      mocks.approve.mockResolvedValue({ ok: false, reason: 'KTM Butterworth – KL Sentral (PRQ-2610-0003) is no longer waiting for your approval.' })
+      const { again } = await drawApprover()
+      const ticked = () => screen.getByRole('group', { name: 'Several at once' }).textContent
+      fireEvent.click(screen.getByRole('button', { name: 'Tick CHIN YEE RU' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Tick WONG JOEY' }))
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Approve the ticked' })) })
+      expect([mocks.flash.mock.lastCall![0], mocks.refresh.mock.calls.length]).toEqual(['KTM Butterworth – KL Sentral (PRQ-2610-0003) is no longer waiting for your approval.', 1])
+      again({ requests: [{ ...CHIN, status: 'with_finance', updatedAt: '2026-10-29T06:00:00Z' }, JOEY] as PaymentRequest[] })
+      expect(ticked()).toContain('1 selected')
+      // No answer: they may have gone.
+      mocks.approve.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Approve the ticked' })) })
+      expect([mocks.flash.mock.lastCall![0], mocks.refresh.mock.calls.length]).toEqual(['No answer. It may have gone: look at the list before you press again.', 2])
+    })
+    it('sending them back is refused: the page is read again, what still waits stays ticked, and the words typed are there again', async () => {
+      const { again } = await drawApprover()
+      const sheet = (name: string) => screen.getByRole('dialog', { name })
+      const words = (s: HTMLElement) => within(s).getByLabelText('What to fix') as HTMLTextAreaElement
+      fireEvent.click(screen.getByRole('button', { name: 'Tick CHIN YEE RU' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Tick WONG JOEY' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Reject the ticked' }))
+      fireEvent.change(words(sheet('Send 2 requests back?')), { target: { value: 'Attach the receipts' } })
+      mocks.sendBack.mockResolvedValueOnce({ ok: false, reason: 'KTM Butterworth – KL Sentral (PRQ-2610-0003) is no longer waiting for your approval.' })
+      await act(async () => { fireEvent.click(within(sheet('Send 2 requests back?')).getByRole('button', { name: 'Send back' })) })
+      expect([mocks.flash.mock.lastCall![0], mocks.refresh.mock.calls.length]).toEqual(['KTM Butterworth – KL Sentral (PRQ-2610-0003) is no longer waiting for your approval.', 1])
+      again({ requests: [{ ...CHIN, status: 'with_finance', updatedAt: '2026-10-29T06:00:00Z' }, JOEY] as PaymentRequest[] })
+      expect(screen.getByRole('group', { name: 'Several at once' })).toHaveTextContent('1 selected')
+      fireEvent.click(screen.getByRole('button', { name: 'Reject the ticked' }))
+      const again1 = sheet(`Send ${JOEY.requestNo} back to WONG JOEY?`)
+      expect(words(again1).value).toBe('Attach the receipts')
+      mocks.sendBack.mockResolvedValueOnce({ ok: true, data: { sentBack: 1 } })
+      await act(async () => { fireEvent.click(within(again1).getByRole('button', { name: 'Send back to WONG JOEY' })) })
+      expect(mocks.sendBack).toHaveBeenLastCalledWith([JOEY.id], 'Attach the receipts', { [JOEY.id]: READ })
+    })
+
     it('approving it is refused by name, the page is read again, and it is ticked no more — the other one still is', async () => {
       mocks.approve.mockResolvedValue({ ok: false, reason: 'KTM Butterworth – KL Sentral (PRQ-2610-0003) was changed since you opened it. Please read it again.', stale: true })
       const { again } = await drawApprover()

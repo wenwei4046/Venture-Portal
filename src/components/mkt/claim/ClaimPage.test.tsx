@@ -27,7 +27,7 @@ vi.mock('next/navigation', async () => {
 
 import { DropHost } from '../frame/Drop'
 import ClaimPage, { type ClaimData } from './ClaimPage'
-import { clearDesk } from './papers'
+import { clearDesk, onDesk } from './papers'
 
 const HOME = '/claims'
 /** The browser's history, as Next hears it. */
@@ -257,10 +257,10 @@ describe('a yes, and a no', () => {
     await press(line('PRQ-2612-0018'))
     await press(inWin('Approve'))
     expect([said(), !!win(), nav.router.refresh.mock.calls.length]).toEqual(['Someone approved it already.', true, 1])
-    // No answer at all is said as well.
+    // No answer at all is said as well: it may have gone.
     actions.approveRequests.mockRejectedValue(new Error('network'))
     await press(inWin('Approve'))
-    expect(said()).toBe('No answer. Please try again.')
+    expect(said()).toBe('No answer. It may have gone through all the same')
   })
   it('Send back asks why; Esc leaves the box, not the window; with its reason it goes back to its sender', async () => {
     draw()
@@ -374,7 +374,7 @@ describe('several at once', () => {
     draw()
     await tick(PRINT)
     await press(inBar('Approve'))
-    expect(said()).toBe('No answer. Please try again.')
+    expect(said()).toBe('No answer. It may have gone through all the same')
   })
   it('one that was approved by somebody else, or taken back, is ticked no more once the page is read again', async () => {
     const { again } = draw()
@@ -414,6 +414,66 @@ describe('several at once', () => {
     expect([said(), (within(bar()!).getByLabelText('What should Aina fix?') as HTMLInputElement).value]).toEqual(['Someone was faster.', 'Whose deposit?'])
     await press(inBar('Send 1 back'))
     expect([said(), bar()]).toEqual(['Sent back to Aina', null])
+  })
+  // 2026-12-27, the review of #1378.
+  it('no answer: they may have gone. Nobody says that none did, and the page and the menu are read again', async () => {
+    const heard = vi.fn()
+    window.addEventListener('mkt:shell-reload', heard)
+    actions.approveRequests.mockRejectedValue(new Error('network'))
+    actions.sendBackRequests.mockRejectedValue(new Error('network'))
+    const { again } = draw()
+    await tick(PRINT)
+    await tick(PAINT)
+    await press(inBar('Approve'))
+    expect([said(), nav.router.refresh.mock.calls.length, heard.mock.calls.length]).toEqual(['No answer. It may have gone through all the same', 1, 1])
+    await press(inBar('Send back'))
+    await type(within(bar()!).getByLabelText('What should they fix?'), 'Which fair?')
+    await press(inBar('Send 2 back'))
+    expect([said(), nav.router.refresh.mock.calls.length]).toEqual(['No answer. It may have gone through all the same', 2])
+    // They had: the page shows it, and nothing is ticked.
+    again({ rows: all.map(r => ([PRINT, PAINT].includes(r.requestNo!) ? { ...r, status: 'rejected' as const, updatedAt: '2026-12-24T12:00:00+08:00' } : r)) })
+    expect([bar(), cards()[0]]).toEqual([null, 'To approve: 16'])
+    window.removeEventListener('mkt:shell-reload', heard)
+  })
+  it('refused for one was edited since: the reason that was typed waits until it is sent, or cleared', async () => {
+    actions.sendBackRequests.mockResolvedValueOnce({ ok: false, reason: 'It was changed since you opened it. Please read it again.', stale: true })
+    const { again } = draw()
+    const why = (n = 'Aina') => (within(bar()!).getByLabelText(`What should ${n} fix?`) as HTMLInputElement).value
+    await tick(PRINT)
+    await press(inBar('Send back'))
+    await type(within(bar()!).getByLabelText('What should Aina fix?'), 'The deposit is 30%, not 50%')
+    await press(inBar('Send 1 back'))
+    again({ rows: all.map(r => (r.requestNo === PRINT ? { ...r, total: 1525, updatedAt: '2026-12-24T12:00:00+08:00' } : r)) })
+    expect(bar()).toBeNull()
+    await tick(PRINT)
+    expect(bar()!.textContent).toMatch(/^1 ticked/)
+    await press(inBar('Send back'))
+    expect(why()).toBe('The deposit is 30%, not 50%')
+    // ✕ lets it all go.
+    await press(inBar('Clear'))
+    await tick(PRINT)
+    await press(inBar('Send back'))
+    expect(why()).toBe('')
+    await type(within(bar()!).getByLabelText('What should Aina fix?'), 'Whose?')
+    await press(inBar('Send 1 back'))
+    // Sent: the next one starts with none.
+    await tick(PAINT)
+    await press(inBar('Send back'))
+    expect((within(bar()!).getByRole('textbox') as HTMLInputElement).value).toBe('')
+  })
+  it('more than fifty: fifty are ticked, and it says so; the box on top lets them go again', async () => {
+    const many = Array.from({ length: 53 }, (_, i) => ({ ...no(PRINT), id: `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`, requestNo: `PRQ-2612-1${String(i).padStart(3, '0')}` }))
+    draw({ rows: many })
+    const boxes = () => [...document.querySelectorAll<HTMLElement>('[role="checkbox"]')]
+    await press(boxes()[0])
+    expect([bar()!.textContent!.slice(0, 9), said(), boxes()[0].title, boxes()[0].getAttribute('aria-checked')]).toEqual(['50 ticked', '50 at once is the most', 'Untick them all', 'mixed'])
+    await press(boxes().at(-1)!)
+    expect([bar()!.textContent!.slice(0, 9), boxes().at(-1)!.getAttribute('aria-checked')]).toEqual(['50 ticked', 'false'])
+    await press(boxes()[0])
+    expect(bar()).toBeNull()
+    await press(boxes()[0])
+    await press(inBar('Approve'))
+    expect(actions.approveRequests.mock.calls[0][0]).toHaveLength(50)
   })
   it('all of them by the box on top: half ticked it says so, and ticks the rest', async () => {
     draw()
@@ -795,7 +855,7 @@ describe('the answer to Submit was lost', () => {
     const db = database()
     draw()
     await lost(db)
-    expect([said(), !!win()]).toEqual(['No answer. Please try again.', true])
+    expect([said(), !!win()]).toEqual(['No answer. It may have gone through all the same. Press again to be sure', true])
     await press(inWin('Submit payment'))
     await settle()
     expect([win(), said(), db.all().length]).toEqual([null, 'Payment sent to Finance', 1])
@@ -1030,6 +1090,56 @@ describe('edited after it was sent', () => {
     await press(line(PRINT))
     expect(inWin('Edit')).toBeInTheDocument()
   })
+  // 2026-12-27, the review of #1378: an edit that went in, its answer lost, was "Not sent yet"; Discard said nothing, and the list showed what it had been.
+  describe('its answer lost', () => {
+    const gone = async (lose = true) => {
+      const e = await edit()
+      await type(field('Amount in RM'), '9999')
+      if (lose) e.db.lose()
+      else actions.saveRequest.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      await send()
+      expect([said(), !!win(), nav.router.refresh.mock.calls.length]).toEqual(['No answer. It may have gone through all the same. Press again to be sure', true, 1])
+      return e
+    }
+    const amount = () => line(PRINT).textContent!.match(/RM [\d,.]+/)?.[0]
+    it('closed: the page is read again, and says that it went', async () => {
+      const { db, again } = await gone()
+      await press(inWin('Close'))
+      await settle()
+      expect([said(), nav.router.refresh.mock.calls.length, amount()]).toEqual(['No answer. It may have gone through all the same', 2, 'RM 1,425.00'])
+      again({ rows: db.all() })
+      await settle()
+      expect([said(), amount(), onDesk(claimId(PRINT))]).toEqual(['Changes sent to Rachel', 'RM 9,999.00', undefined])
+    })
+    it('closed, and it had not: it is said to be here still, and may be thrown away', async () => {
+      const { db, again } = await gone(false)
+      await press(inWin('Close'))
+      await settle()
+      again({ rows: [...db.all()] })
+      await settle()
+      expect([said(), amount(), !!onDesk(claimId(PRINT))]).toEqual(['Not sent yet', 'RM 1,425.00', true])
+      await press(line(PRINT))
+      await press(inWin('Go on editing'))
+      expect(field('Amount in RM').value).toBe('9999')
+      await send()
+      expect([said(), db.rows.get(claimId(PRINT))!.edits!.length]).toEqual(['Changes sent to Rachel', 1])
+    })
+    it('thrown away: that it had gone is said, and the list shows it', async () => {
+      const { db, again } = await gone()
+      await press(inWin('Discard the changes'))
+      await press(menuItem('Discard them'))
+      await settle()
+      expect([win(), nav.router.refresh.mock.calls.length]).toEqual([null, 2])
+      again({ rows: db.all() })
+      await settle()
+      expect([said(), amount()]).toEqual(['It was sent already', 'RM 9,999.00'])
+    })
+    it('pressed again: it went in once, and is said to be sent', async () => {
+      const { db } = await gone()
+      await send()
+      expect([win(), said(), db.rows.get(claimId(PRINT))!.edits!.length, amount()]).toEqual([null, 'Changes sent to Rachel', 1, 'RM 9,999.00'])
+    })
+  })
   it('Discard where it was closed takes back what was typed, and nothing else', async () => {
     const { db } = await edit()
     await type(field('Amount in RM'), '1525')
@@ -1097,7 +1207,7 @@ describe('edited after it was sent', () => {
     await type(field('Amount in RM'), '1525')
     db.lose()
     await send()
-    expect([said(), !!win()]).toEqual(['No answer. Please try again.', true])
+    expect([said(), !!win()]).toEqual(['No answer. It may have gone through all the same. Press again to be sure', true])
     await send()
     expect([win(), said(), db.rows.get(claimId(PRINT))!.edits!.length]).toEqual([null, 'Changes sent to Rachel', 1])
   })
@@ -1230,7 +1340,8 @@ describe('the page left before the answer came', () => {
     const now = goOn(leave)
     await act(async () => { go() })
     await settle()
-    expect(now()).toEqual(['/marketing/calendar', 0, 0, 0, 0, ['Sent already, with RM 20.00. What you changed is a draft']])
+    // The first press had no answer: the page was read again, while it was open.
+    expect(now()).toEqual(['/marketing/calendar', 0, 0, 0, 1, ['Sent already, with RM 20.00. What you changed is a draft']])
     expect(db.all().map(r => [r.status, r.total])).toEqual([['with_finance', 20], ['draft', 25]])
   })
   it('Approve, Send back and Cancel the same, taken or refused', async () => {

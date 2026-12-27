@@ -99,6 +99,8 @@ const idList = (ids: unknown): string[] | null => {
   return list.length > 0 && list.length <= 50 && list.every(isId) ? (list as string[]) : null
 }
 
+const which = (ids: unknown) => (Array.isArray(ids) && ids.length > 50 ? 'Up to 50 at once. Tick fewer.' : 'Which requests? Reload the page and try again.')
+
 /** Each on the version it was read: one whose version is not a version has not been read, and the database refuses it. */
 const seenOf = (ids: readonly string[], read?: Record<string, string>) => (read ? { p_seen: Object.fromEntries(ids.map((id) => [id, isStamp(read[id]) ? read[id] : null])) } : {})
 
@@ -112,7 +114,7 @@ export async function approveRequests(ids: string[], read?: Record<string, strin
   const user = await requireActionOn('/claims', 'claims', 'approve', 'dept')
   if (user.viewingAs) return { ok: false, reason: READ_ONLY_MESSAGE }
   const list = idList(ids)
-  if (!list) return { ok: false, reason: 'Which requests? Reload the page and try again.' }
+  if (!list) return { ok: false, reason: which(ids) }
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('payment_request_approve', { p_ids: list, ...seenOf(list, read) })
@@ -128,7 +130,7 @@ export async function sendBackRequests(ids: string[], reason: string, read?: Rec
   const user = await requireActionOn('/claims', 'claims', 'approve', 'dept')
   if (user.viewingAs) return { ok: false, reason: READ_ONLY_MESSAGE }
   const list = idList(ids)
-  if (!list) return { ok: false, reason: 'Which requests? Reload the page and try again.' }
+  if (!list) return { ok: false, reason: which(ids) }
   const why = typeof reason === 'string' ? reason.trim().slice(0, 500) : ''
   if (!why) return { ok: false, reason: 'Say what to fix — they read it to send the request again.' }
 

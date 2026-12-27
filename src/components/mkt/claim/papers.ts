@@ -16,7 +16,8 @@ import { fileRoute } from '@/lib/storage/browser'
 //
 // One that was sent and is edited (2026-12-27) is there whatever happens here: nothing of an edit is kept as a draft, it is sent
 // or it lies here. It goes in on what it was read on; where something else came first — a yes, a no, another computer — it goes
-// on from what stands there now, and is sent only when it is pressed again.
+// on from what stands there now, and is sent only when it is pressed again. Where no answer came nobody knows here whether it is
+// in: it is said so, and the page, read again, tells.
 
 interface Desk {
   /** The login it is of. */
@@ -32,6 +33,8 @@ interface Under {
   /** The database has it, or may have: a save went whose answer never came. */
   there: boolean
   open: boolean
+  /** It was sent, and no answer came. */
+  lost: boolean
   /** Its files as they were put on it: tried again where one did not arrive, and sent up once more when it becomes another one. */
   raw: Map<string, File>
   going: Map<string, Promise<string | null>>
@@ -74,7 +77,7 @@ export function clearDesk() {
 const isUnkept = () => [...desk.papers.values()].some(p => (isUsed(p) || !!p.seen) && paperWords(p) !== under.get(p.id)?.kept)
 
 function lay(p: Paper) {
-  under.set(p.id, { kept: p.seen ? paperWords(p) : '', there: !!p.seen, open: true, raw: new Map(), going: new Map(), line: Promise.resolve() })
+  under.set(p.id, { kept: p.seen ? paperWords(p) : '', there: !!p.seen, open: true, lost: false, raw: new Map(), going: new Map(), line: Promise.resolve() })
   put({ papers: new Map(desk.papers).set(p.id, p) })
 }
 export function change(id: string, to: (p: Paper) => Paper) {
@@ -100,7 +103,7 @@ function afresh(id: string): string {
   const next = crypto.randomUUID()
   const kind = p.draft.kind!
   under.delete(id)
-  under.set(next, { kept: '', there: false, open: u.open, raw: u.raw, going: new Map(), line: Promise.resolve() })
+  under.set(next, { kept: '', there: false, open: u.open, lost: false, raw: u.raw, going: new Map(), line: Promise.resolve() })
   const papers = new Map([...desk.papers].map(([key, x]): [string, Paper] =>
     key === id ? [next, { ...p, id: next, no: null, seen: null, back: null, edit: undefined, files: p.files.map(f => ({ ...f, path: undefined, filed: undefined })) }] : [key, x]))
   put({ papers, fresh: !desk.fresh[kind] || desk.fresh[kind] === id ? { ...desk.fresh, [kind]: next } : desk.fresh })
@@ -123,20 +126,22 @@ function goOnFrom(id: string, now: PaymentRequest) {
 export const onDesk = (id: string): Paper | undefined => desk.papers.get(id)
 /** Something is typed on it that its request has not got. */
 export const isChanged = (id: string): boolean => { const p = desk.papers.get(id); return !!p && paperWords(p) !== under.get(id)?.kept }
-/** The page was read again, and edits lie here that were not sent. One whose answer was lost, and which went in: nothing of it
- * waits any more. Those whose request takes no edit by now go too, for they are reached from nowhere: answered, to be said. */
-export function settle(rows: readonly PaymentRequest[]): PaymentRequest[] {
-  const past: PaymentRequest[] = []
+/** The page was read again, and edits lie here that were not sent. One whose answer was lost, and which `went` in: nothing of it
+ * waits any more. Those whose request takes no edit by now (`past`) go too, for they are reached from nowhere. Both to be said. */
+export function settle(rows: readonly PaymentRequest[]): { went: PaymentRequest[]; past: PaymentRequest[] } {
+  const [went, past]: PaymentRequest[][] = [[], []]
   for (const p of [...desk.papers.values()]) {
     const r = p.edit && !under.get(p.id)?.open ? rows.find(x => x.id === p.id) : undefined
     if (!r) continue
-    if (r.edits?.some(e => e.id === p.edit) && !standsOtherwise(p, r).length) forget(p.id)
-    else if (!mayEdit(r) && r.status !== 'rejected' && r.updatedAt >= p.seen!) {
+    if (r.edits?.some(e => e.id === p.edit) && !standsOtherwise(p, r).length) {
+      went.push(r)
+      forget(p.id)
+    } else if (!mayEdit(r) && r.status !== 'rejected' && r.updatedAt >= p.seen!) {
       past.push(r)
       void dropPaper(p.id)
     }
   }
-  return past
+  return { went, past }
 }
 /** The new claim, or the new payment: its address need not say which. */
 export const isFresh = (id: string): boolean => Object.values(desk.fresh).includes(id)
@@ -252,13 +257,24 @@ export function cutFile(id: string, key: string) {
 
 /** What was sent already, or cancelled, under the id this paper had; the paper goes on as a new one, `id`. */
 export interface Moved { row: PaymentRequest; id: string; reason: string }
-export type Saved = { ok: true; row: PaymentRequest | null; /** It had gone before, as it stands here: that answer was lost. */ sent?: true } | {
+export type Saved = {
+  ok: true; row: PaymentRequest | null
+  /** It had gone before, as it stands here: that answer was lost. */
+  sent?: true
+  /** An edit that was thrown away here, and may be in: its id. */
+  lost?: string
+} | {
   ok: false; reason: string; moved?: Moved
+  /** It was sent, and no answer came: it may be in. */
+  lost?: true
   /** An edit: the request as it stands. `again`: something came first, and what is typed goes on from there once it is pressed
    * again; `over`: it is past editing. */
   now?: PaymentRequest; again?: true; over?: true
 }
-export const LOST = 'No answer. Please try again.'
+/** No answer is neither a yes nor a no. */
+export const LOST = 'No answer. It may have gone through all the same'
+/** …to something nothing hangs on: a draft kept, or thrown away. */
+export const AGAIN = 'No answer. Please try again.'
 
 /** One save of a paper at a time, each on what the one before left. */
 function inTurn<T>(id: string, job: () => Promise<T>): Promise<T> {
@@ -293,8 +309,10 @@ async function save(id: string, submit: boolean): Promise<Saved> {
   if (!r) {
     // It may have been done, and sent: whatever is said of it next is asked first, even where nothing was changed.
     u.kept = ''
-    return { ok: false, reason: LOST }
+    u.lost ||= submit
+    return { ok: false, reason: submit ? LOST : AGAIN, ...(submit ? { lost: true } : {}) }
   }
+  u.lost = false
   if (!r.ok) {
     if (p.edit) {
       const { reason, now } = r
@@ -340,6 +358,8 @@ export interface Closed {
   /** What it left behind: a draft; changes on one that was sent back; what was sent before; an edit, not sent and here alone; nothing. */
   left: 'draft' | 'changes' | 'sent' | 'edit' | 'none'
   moved?: Moved
+  /** That edit was sent without an answer: its id. */
+  lost?: string
 }
 /** Its window closes: what is on it waits as a draft — a request that was sent back keeps it, still sent back. An edit stays here. */
 export async function closePaper(id: string): Promise<Closed> {
@@ -349,7 +369,7 @@ export async function closePaper(id: string): Promise<Closed> {
   if (!p || !u) return none
   u.open = false
   if (p.edit) {
-    if (isChanged(id)) return { ...none, left: 'edit' }
+    if (isChanged(id)) return { ...none, left: 'edit', ...(u.lost ? { lost: p.edit } : {}) }
     forget(id)
     return none
   }
@@ -384,8 +404,8 @@ export async function dropPaper(id: string): Promise<Saved> {
   // What is on its way there ends first: only then is it known whether there is one.
   await u?.line
   p?.files.forEach(f => { if (f.path && !f.filed) void removeRequestUpload(f.path) })
-  if (p?.edit || (u && !u.there)) return { ok: true, row: null }
-  const r = await discardDraft(id).catch(() => ({ ok: false as const, reason: LOST }))
+  if (p?.edit || (u && !u.there)) return { ok: true, row: null, ...(p?.edit && u?.lost ? { lost: p.edit } : {}) }
+  const r = await discardDraft(id).catch(() => ({ ok: false as const, reason: AGAIN }))
   if (r.ok) return { ok: true, row: r.data }
   // It was never seen there: there may be none.
   return p && !p.seen ? { ok: true, row: null } : r
