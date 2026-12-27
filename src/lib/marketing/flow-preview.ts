@@ -6,7 +6,7 @@ import { shortDay } from './board'
 import { flowDates } from './flow'
 import { asksOf, formOf, tableAnswer, titled, whoOf, yesText, type FlowDoc } from './flow-doc'
 import { standOf } from './stand'
-import { NOBODY, type DocLine, type DocStage, type TaskDoc } from './task-doc'
+import { NOBODY, toApprove, type DocLine, type DocStage, type TaskDoc } from './task-doc'
 import { EMPTY_WORK, tableRows, type StageWork } from './tasks'
 
 export interface Look {
@@ -53,11 +53,11 @@ export function previewDoc(d: FlowDoc, look: Look, nameOf: (id: string) => strin
     const yes = s.appr.map((l, k): DocLine => {
       const who = yesText(l, nameOf)
       const given = is === 'done' || (is === 'now' && k < eye)
-      return { key: `yes${k}`, icon: 'stamp', who, when: given ? when : '', full: `${who} ${given ? 'approved' : 'approves'}`, ...(given ? { look: 'yes' as const } : is === 'now' && k === eye ? { look: 'now' as const } : {}) }
+      return { key: `yes${k}`, icon: 'stamp', says: given ? `${who} approved` : toApprove(who), when: given ? when : '', ...(given ? { look: 'yes' as const } : is === 'now' && k === eye ? { look: 'now' as const } : {}) }
     })
     const log: DocLine[] = is !== 'now' ? yes : [
-      ...(back ? [{ key: 'back', icon: 'back' as const, who: back.who, when, why: back.why, full: `${back.who} asked for changes`, look: 'back' as const }] : []),
-      ...(sent ? [{ key: 'sent', icon: 'mup' as const, who: back ? 'v2' : 'v1', when, full: `${doer(i)} submitted` }] : []),
+      ...(back ? [{ key: 'back', icon: 'back' as const, says: `${back.who} asked for changes`, when, why: back.why, look: 'back' as const }] : []),
+      ...(sent ? [{ key: 'sent', icon: 'mup' as const, says: `${doer(i) === NOBODY ? 'Whoever does it' : doer(i)} sent ${back ? 'v2' : 'v1'}`, when }] : []),
       ...yes,
     ]
     return {

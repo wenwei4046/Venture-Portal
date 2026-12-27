@@ -64,11 +64,12 @@ function art(kind: Celebration, gif: string | null): ReactNode[] {
   return kids
 }
 
-export default function TaskFlowCelebration({ kind, gif, category, finished, team, onClose }: {
+export default function TaskFlowCelebration({ kind, gif, name, finished, team, onClose }: {
   kind: Celebration
   /** The custom GIF's address (the bucket's file route). */
   gif: string | null
-  category: string
+  /** The task's own name: which one is done (Loo, 28 Dec 2026 — it said its workflow's). */
+  name: string
   finished: string | null
   team: string
   onClose: () => void
@@ -82,7 +83,7 @@ export default function TaskFlowCelebration({ kind, gif, category, finished, tea
       <div className={c.art}>{art(k, gif)}</div>
       <div className={c.words}>
         <span className={c.wTitle}>{TITLE[k]}</span>
-        <span className={c.wText}>{category} is done{finished ? ` · finished ${finished}` : ''}.{team ? ` ${team} each get +60 XP.` : ''}</span>
+        <span className={c.wText}>{name} is done{finished ? ` · finished ${finished}` : ''}.{team ? ` ${team} each get +60 XP.` : ''}</span>
       </div>
     </button>
     </Tip>

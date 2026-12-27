@@ -510,7 +510,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
             </button>
           ) : null}
           {doc.act === 'accept' ? <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} onClick={accept}>Accept{forWhom}</button> : null}
-          {doc.act === 'ok' ? <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} onClick={() => { setAsking(a => !a); setWhy('') }}>{asking ? 'Cancel' : 'Ask for changes'}</button> : null}
+          {doc.act === 'ok' ? <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} onClick={() => { setAsking(a => !a); setWhy('') }}>{asking ? 'Cancel' : `Ask for changes${forWhom}`}</button> : null}
           {acts && grey ? <span className={t.held} id={greyId}>{grey}</span> : null}
           {!acts ? null : (
             <button type="button" className={`${f.btn} ${f.dark} ${t.go}`} aria-describedby={grey ? greyId : undefined} disabled={busy || !!grey} onClick={go}>
