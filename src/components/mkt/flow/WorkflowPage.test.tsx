@@ -578,6 +578,24 @@ describe('what a stage asks for', () => {
     await key(document.body, 'Escape')
     expect([alone(), url.q]).toEqual([false, `w=${REELS}`])
   })
+  // Loo, 28 Dec 2026 (B3): "Table 的 column 名是 Column 1、2、3。Builder 里要提醒写 column 名。"
+  it('a column nobody named is said under the table until it has a name, saved or not', async () => {
+    draw()
+    await open('Reels video')
+    const col = (n: number) => right().getByRole('textbox', { name: `Column ${n}` })
+    const reminds = () => right().queryByRole('note')?.textContent ?? null
+    expect(reminds()).toBeNull()
+    await press(right().getByRole('button', { name: 'Column' }))
+    expect(reminds()).toBe('Give Column 4 a name, so people know what to write.')
+    await write(col(1), '')
+    await write(col(2), ' ')
+    expect(reminds()).toBe('Give Column 1, Column 2 and Column 4 a name, so people know what to write.')
+    // Saved without one, it is called by its number: no name either.
+    await write(col(4), 'Column 4')
+    expect(reminds()).toBe('Give Column 1, Column 2 and Column 4 a name, so people know what to write.')
+    for (const [n, name] of [[1, 'Visual'], [2, 'Voice'], [4, 'Shop']] as const) await write(col(n), name)
+    expect(reminds()).toBeNull()
+  })
   it('a table: its names where they stand, Enter to the next and one more after the last; the cells are only tried', async () => {
     draw()
     await open('Reels video')

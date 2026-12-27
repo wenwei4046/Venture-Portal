@@ -22,9 +22,9 @@ type Press = (e: SyntheticEvent<HTMLElement>) => void
 export function Record({ line, onPress }: { line: DocLine; onPress?: Press }) {
   const look = line.look === 'yes' ? t.lineYes : line.look === 'back' ? t.lineBack : line.look === 'now' ? t.lineNow : ''
   return (
-    <div className={`${t.line} ${look}`} title={line.full}>
+    <div className={`${t.line} ${look}`}>
       <Icon name={line.icon} />
-      {onPress ? <button type="button" aria-haspopup="menu" onClick={onPress}><span>{line.who}</span></button> : <span>{line.who}</span>}
+      {onPress ? <button type="button" aria-haspopup="menu" onClick={onPress}><span>{line.says}</span></button> : <span>{line.says}</span>}
       <time>{line.when}</time>
       {line.why ? <q>{line.why}</q> : null}
     </div>

@@ -106,6 +106,13 @@ const press = async (el: HTMLElement) => { await act(async () => { fireEvent.cli
 const stage = (name: string) => screen.getByRole('region', { name })
 /** Why a button is grey, written beside it: nothing is pointed at on a phone (Loo, 28 Dec 2026). */
 const grey = (name: string) => document.getElementById(button(name).getAttribute('aria-describedby') ?? '')?.textContent ?? ''
+/** The page's look, where what matters cannot be seen without a browser. */
+const css = postcss.parse(readFileSync('src/components/mkt/task/page.module.css', 'utf8'))
+const rule = (name: string) => {
+  const said: Record<string, string> = {}
+  css.walkRules(r => { if (r.selector === name && r.parent?.type === 'root') r.walkDecls(d => { said[d.prop] = d.value }) })
+  return said
+}
 /** What was last said: over the page, a band may say whom one works for. */
 const said = () => screen.getAllByRole('status').at(-1)?.textContent
 /** The stage a step is for: the one the page shows. */
@@ -501,7 +508,8 @@ describe('a manager works for whoever has it', () => {
     draw({ ...HELPER(sent), me: null }, MANAGER)
     await press(button('Work for Rachel'))
     actions.pressMktFor.mockReset().mockResolvedValue({ ok: true, page: { ...HELPER(sent), me: null }, at: clock(), option: '' })
-    await press(button('Ask for changes'))
+    // For whom, on both of the buttons (Loo, 28 Dec 2026: only Approve said it).
+    await press(button('Ask for changes for Rachel'))
     fireEvent.change(screen.getByRole('textbox', { name: 'What should change?' }), { target: { value: 'Louder' } })
     await press(button('Send back for Rachel'))
     expect(door()).toEqual([[RACHEL, { step: 'changes', project: 'p1', at: meant(1), reason: 'Louder' }]])
@@ -519,7 +527,7 @@ describe('a manager works for whoever has it', () => {
     await press(button('Work for …'))
     expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual([expect.stringContaining('Ali'), expect.stringContaining('Mei')])
     await press(screen.getByRole('option', { name: /Mei/ }))
-    expect([band(), foot()]).toEqual(['MYou are working for MeiStop', ['Ask for changes', 'Approve for Mei']])
+    expect([band(), foot()]).toEqual(['MYou are working for MeiStop', ['Ask for changes for Mei', 'Approve for Mei']])
   })
 
   it('a stage that is somebody else’s by now says whose, and offers that one; the address of nobody on the team is none', async () => {
@@ -925,13 +933,13 @@ describe('who, and by when', () => {
     expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['AAli2 tasks', 'MMeiFree', 'RRachel1 task'])
     await press(screen.getByRole('option', { name: /Mei/ }))
     expect([taskActions.reassignMktStage.mock.calls, said()]).toEqual([[['p1', 1, MEI]], 'Edit → Mei'])
-    await press(within(stage('Edit')).getByRole('button', { name: 'Rachel' }))
+    await press(within(stage('Edit')).getByRole('button', { name: 'Rachel to approve' }))
     await press(screen.getByRole('option', { name: /Mei/ }))
     expect([taskActions.reassignMktApprover.mock.calls, said()]).toEqual([[['p1', 1, 0, RACHEL, MEI]], 'Edit: Mei approves'])
     unmount()
     draw(page(ALI), STAFF)
     expect(within(stage('Edit')).queryByRole('button', { name: 'Ali' })).toBeNull()
-    expect(within(stage('Edit')).queryByRole('button', { name: 'Rachel' })).toBeNull()
+    expect([within(stage('Edit')).queryByRole('button', { name: /Rachel to approve/ }), !!within(stage('Edit')).getByText('Rachel to approve')]).toEqual([null, true])
   })
 
   // The user, 27 Dec 2026, of his live test: "选人名单：没有 login 的人写 No login，现在只写 Free".
@@ -940,7 +948,7 @@ describe('who, and by when', () => {
     const offered = (role = 'option') => screen.getAllByRole(role).map(o => o.textContent)
     const ALL = ['AAli2 tasks', 'MMeiNo login', 'RRachel1 task · No login']
     const { unmount } = draw(page(RACHEL), MANAGER, { mates })
-    await press(within(stage('Edit')).getByRole('button', { name: 'Rachel' }))
+    await press(within(stage('Edit')).getByRole('button', { name: 'Rachel to approve' }))
     expect(offered()).toEqual(ALL)
     fireEvent.keyDown(window, { key: 'Escape' })
     await press(within(stage('Edit')).getByRole('button', { name: 'Ali' }))
@@ -1126,7 +1134,7 @@ describe('the last stage finished', () => {
     const { unmount } = draw(last({}, wf), STAFF)
     expect(screen.queryByTestId('tf-celebration')).toBeNull()
     await press(button('Finish'))
-    expect(screen.getByTestId('tf-celebration')).toHaveTextContent('Reels is done. Ali each get +60 XP.')
+    expect(screen.getByTestId('tf-celebration')).toHaveTextContent('CNY reels is done. Ali each get +60 XP.')
     await press(button('Close the celebration'))
     expect(screen.queryByTestId('tf-celebration')).toBeNull()
     unmount()
@@ -1374,6 +1382,29 @@ describe('the minutes it is linked to', () => {
   })
 })
 
+// Loo, 28 Dec 2026 (B2, B4, B7): *Create for Yee Mun* lost its end at 1440px; the numbers of a table took as much room as a name, and its third column had to be pulled into
+// sight; and the box for what should change stuck to the film over it. Measured in a browser as well.
+describe('its measures', () => {
+  it('a long button of the small window goes under the day; it is never wider than the window', () => {
+    expect([rule('.giveFoot')['flex-wrap'], rule('.giveFoot > button:last-child')['max-width']]).toEqual(['wrap', '100%'])
+  })
+  it('a table whose rows are only numbered gives the room to its columns; one with names keeps it for them', () => {
+    const table = (rows: string[][]) => [{ label: 'Shot list', type: 'Table', req: true, rows, cols: [{ name: 'Part', type: 'Text' }, { name: 'Visual', type: 'Text' }] }]
+    const { unmount } = draw(page(ALI, { spec: { form: table([['', ''], ['', '']]) } }), STAFF)
+    const grid = () => screen.getByRole('table', { name: 'Shot list' })
+    expect([grid().classList.contains(look.gridNo), grid().style.getPropertyValue('--cols')]).toEqual([true, '2'])
+    unmount()
+    draw(page(ALI, { spec: { form: table([['Opening', ''], ['Ending', '']]) } }), STAFF)
+    expect([grid().classList.contains(look.gridNo), grid().style.getPropertyValue('--cols')]).toEqual([false, '1'])
+    expect([rule('.gridNo')['--first'], rule('.grid tr > :first-child').width]).toEqual(['30px', 'var(--first)'])
+    // Three of them side by side on a phone 390px wide, whose table has 290.
+    const phone: string[] = []
+    css.walkAtRules('container', a => { if (a.params === 'mvtask (max-width: 560px)') a.walkRules('.grid', r => r.walkDecls('--cell', d => { phone.push(d.value) })) })
+    expect(phone.map(c => 30 + 3 * parseInt(c, 10) <= 290)).toEqual([true])
+  })
+  it('the box for what should change stands clear of what is over it', () => expect(rule('.why')['margin-top']).toBe('12px'))
+})
+
 // Loo, 28 Dec 2026 (A3, A4, B1): with "TEST not a link" as its Post link a task was Done; a sub-task's table went through with empty cells, and its stage
 // stood still, nobody knew at which; and why a button was grey was only to be seen by pointing at it.
 describe('what is still missing', () => {
@@ -1488,12 +1519,6 @@ describe('what is approved is seen whole', () => {
   })
 
   it('its look cuts nothing: each is as high as it is, on a computer and a phone alike', () => {
-    const css = postcss.parse(readFileSync('src/components/mkt/task/page.module.css', 'utf8'))
-    const rule = (name: string) => {
-      const said: Record<string, string> = {}
-      css.walkRules(r => { if (r.selector === name) r.walkDecls(d => { said[d.prop] = d.value }) })
-      return said
-    }
     for (const media of ['.big .shot > img', '.big .film > video']) expect(rule(media)).toMatchObject({ height: 'auto', 'object-fit': 'contain' })
     expect([rule('.big .shot').height, rule('.big .film')['aspect-ratio'], rule('.big .film > video').position]).toEqual(['auto', 'auto', 'static'])
     // Nowhere, at any width, is it cropped again.
@@ -1620,7 +1645,7 @@ describe('behind the dots', () => {
     const waits = page(RACHEL, { status: 'review', ver: 1, work: FULL, levels: [{ ids: ['pic'], rule: 'any' }] },
       { project: { pic: 'Kelvin', whatsapp: '012-345 6789', picLink: { pic: 'Kelvin', whatsapp: '012-345 6789', pic2: '', whatsapp2: '', link: code, link2: null } } })
     draw(waits, MANAGER)
-    await press(within(stage('Edit')).getByRole('button', { name: 'Kelvin (PIC)' }))
+    await press(within(stage('Edit')).getByRole('button', { name: 'Kelvin (PIC) to approve' }))
     await press(screen.getByRole('menuitem', { name: 'Copy link' }))
     expect(copied).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/t/${code}$`)))
     expect(said()).toBe('Copied')

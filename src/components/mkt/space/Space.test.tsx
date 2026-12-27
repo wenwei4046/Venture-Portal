@@ -262,7 +262,7 @@ describe('a step', () => {
     actions.submitMktStage.mockResolvedValue({ ok: true, page: page({ celebration: 'confetti', gifPath: null }) })
     draw({ tasks: last })
     await press(button('Finish', BANNER))
-    expect(screen.getByTestId('tf-celebration')).toHaveTextContent('Banner is done. Siti, Rachel each get +60 XP.')
+    expect(screen.getByTestId('tf-celebration')).toHaveTextContent(`${BANNER} is done. Siti, Rachel each get +60 XP.`)
     await press(screen.getByRole('button', { name: 'Close the celebration' }))
     expect(screen.queryByTestId('tf-celebration')).toBeNull()
   })

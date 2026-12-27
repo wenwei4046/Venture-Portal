@@ -1,5 +1,6 @@
 'use client'
 
+import type { CSSProperties } from 'react'
 import { shortDay } from '@/lib/marketing/board'
 import { loginNote, type MktMate } from '@/lib/marketing/work-list'
 import type { TaskCol } from '@/lib/marketing/task'
@@ -81,7 +82,7 @@ export default function Grid({ f, value, extra, sid, edit }: {
   return (
     <>
       <div className={t.gridBox}>
-        <table className={t.grid} style={{ minWidth: 104 + shown.length * 120 }} aria-label={f.label}>
+        <table className={`${t.grid}${named ? '' : ` ${t.gridNo}`}`} style={{ '--cols': shown.length } as CSSProperties} aria-label={f.label}>
           <thead>
             <tr>
               <td />

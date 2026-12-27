@@ -129,6 +129,9 @@ button.addAsk { margin-top: -2px; }
 .thKind:hover { background: rgb(var(--mv-black) / .07); }
 .thKind > svg { width: 16px; height: 16px; }
 .th > .thKind + input { padding-left: 32px; }
+/* A column nobody has named yet, and what is said of it under the table. */
+.th > .noName { box-shadow: inset 0 0 0 1.5px var(--mv-wait); }
+.nameThem { margin: 4px 0 0; padding: 0 4px; font-size: var(--mv-s); line-height: 18px; color: var(--mv-wait); }
 .thCut { position: absolute; right: 2px; top: 4px; width: 24px; height: 24px; opacity: 0; color: rgb(var(--mv-grey)); }
 tbody .thCut { top: 8px; }
 .thCut > svg { width: 12px; height: 12px; }
