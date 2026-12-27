@@ -117,7 +117,12 @@ ALTER TABLE public.mkt_product_stories
   -- they have it.
   ADD COLUMN IF NOT EXISTS typed_at   timestamptz,
   -- The series the POS has it in, story or no story, as it told last: what is picked here is another (series_own), or the same.
-  ADD COLUMN IF NOT EXISTS pos_series uuid REFERENCES public.mkt_product_series(id);
+  ADD COLUMN IF NOT EXISTS pos_series uuid REFERENCES public.mkt_product_series(id),
+  -- The homes whose yes was taken back, here or in the POS, or that were taken off: by their id, their file or the Library's. No earlier
+  -- story of it brings that yes back, only a new one does.
+  ADD COLUMN IF NOT EXISTS withdrawn text[] NOT NULL DEFAULT '{}',
+  -- Its spec was a draft when the POS's story became ours, published as it stood: the spec waits for a press of Publish.
+  ADD COLUMN IF NOT EXISTS held boolean NOT NULL DEFAULT false;
 COMMENT ON COLUMN public.mkt_product_stories.out_series IS 'The series it was last published in: the POS''s tablets show it, and the price that goes with it, by a press of Publish alone (2026-12-27).';
 
 -- One published here before this: in the series it stands in.
@@ -137,7 +142,7 @@ UPDATE public.mkt_product_stories s SET price = NULL WHERE s.price IS NOT NULL A
 UPDATE public.mkt_product_series s SET price = NULL WHERE s.price IS NOT NULL AND s.subsidiary_id = (SELECT c.id FROM public.mkt_subsidiaries c WHERE c.code = '2990');
 
 SELECT public.audit_register('mkt_product_stories', 'Marketing product stories', 'Marketing', '{marketing}', 'all', p_keys => '{id}', p_labels => '{name}',
-  p_ignore => '{rev,updated_at,updated_by,by_name,series_own,telling,typed_at,out_by,out_story,pos_series}', p_omit => '{story,spec,photos,homes,gone,kept,pos_seen}', p_diff => true);
+  p_ignore => '{rev,updated_at,updated_by,by_name,series_own,telling,typed_at,out_by,out_story,pos_series,withdrawn,held}', p_omit => '{story,spec,photos,homes,gone,kept,pos_seen,withdrawn}', p_diff => true);
 
 CREATE TABLE IF NOT EXISTS public.mkt_product_tablets (
   -- The ERP's model id. Here once the POS was given it: taken back since, it is named as gone.
@@ -311,6 +316,16 @@ AS $fn$
     FROM (SELECT w.w, length(regexp_replace(w.w, '[^\U00010000-\U0010ffff]+', '', 'g')) AS two FROM (SELECT btrim(coalesce(p, ''), E' \t\r\n') AS w) w) x
 $fn$;
 
+-- Homes with no yes on any that is named (`p_no`, mkt_product_stories.withdrawn).
+CREATE OR REPLACE FUNCTION public.mkt_product_unsay(p_homes jsonb, p_no text[])
+RETURNS jsonb
+LANGUAGE sql IMMUTABLE
+SET search_path = public
+AS $fn$
+  SELECT coalesce(jsonb_agg(CASE WHEN h.v -> 'ok' = 'true'::jsonb AND p_no && ARRAY[h.v ->> 'id', h.v ->> 'lib', h.v ->> 'path'] THEN h.v || '{"ok": false}'::jsonb ELSE h.v END ORDER BY h.o), '[]'::jsonb)
+    FROM jsonb_array_elements(p_homes) WITH ORDINALITY h(v, o)
+$fn$;
+
 -- What a customer may read of one product (whole, as mkt_product_rows gives it), its story in the POS's own shape (its contentSchema:
 -- what does not fit that reads as empty there) —:
 -- { told: { modelId, modelName, category, series, spec, story }, sum, says, shows: [{ photo, source, ext, home }], bare } — `says`: a
@@ -344,7 +359,8 @@ BEGIN
   IF p_doc @> '{"typed": true}'::jsonb OR NOT EXISTS (SELECT 1 FROM public.erp_product_models e WHERE e.erp_id::text = v_key AND e.erp_company_id = 2 AND e.removed_at IS NULL) THEN
     RETURN NULL;
   END IF;
-  IF v_live THEN
+  -- A spec that was a draft at the switch waits for the next press, as a story begun since does.
+  IF v_live AND NOT p_doc @> '{"shown": {"held": true}}'::jsonb THEN
     v_rows := (SELECT jsonb_agg(jsonb_build_object('name', public.mkt_product_fit(e.v ->> 'name', 100), 'text', public.mkt_product_fit(e.v ->> 'v', 5000)) ORDER BY e.o)
                  FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_doc -> 'rows') = 'array' THEN p_doc -> 'rows' ELSE '[]'::jsonb END) WITH ORDINALITY e(v, o)
                 WHERE e.v ->> 'name' ~ '\S' AND e.v ->> 'v' ~ '\S');
@@ -519,8 +535,12 @@ $q$coalesce(pos.homes, '[]'::jsonb) AS agreed, pos.seen, pos.at AS told_at,
              -- it in; and whether it had a story then.
              CASE WHEN r.out_by = 'here' THEN jsonb_build_object('by', 'here', 'series', os.id, 'story', r.out_story)
                   WHEN pos.key IS NOT NULL OR r.out_by = 'pos' THEN jsonb_build_object('by', 'pos', 'series', CASE WHEN pos.key IS NOT NULL THEN ps.id WHEN r.series_own THEN os.id ELSE rs.id END,
-                    'story', r.out_by IS NULL OR r.out_story) END AS shown,
+                    'story', r.out_by IS NULL OR r.out_story) || CASE WHEN r.held THEN '{"held": true}'::jsonb ELSE '{}'::jsonb END END AS shown,
              coalesce(r.series_own, false) AS placed$q$);
+-- A yes taken back here is none, though the POS still tells that home.
+SELECT pg_temp.swap_check('public.mkt_product_rows(uuid, text, text[], boolean)',
+  $q$CASE WHEN r.written THEN r.homes ELSE coalesce(pos.homes, '[]'::jsonb) END AS stays$q$,
+  $q$CASE WHEN r.written THEN r.homes ELSE public.mkt_product_unsay(coalesce(pos.homes, '[]'::jsonb), r.withdrawn) END AS stays$q$);
 SELECT pg_temp.swap_check('public.mkt_product_rows(uuid, text, text[], boolean)',
 $q$LEFT JOIN public.mkt_product_series rs ON rs.id = r.series_id AND rs.deleted_at IS NULL$q$,
 $q$LEFT JOIN public.mkt_product_series rs ON rs.id = r.series_id AND rs.deleted_at IS NULL
@@ -562,7 +582,21 @@ $q$IF p_patch ? 'price' THEN
 -- are told.
 SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)', $q$v_said boolean;$q$, $q$v_said boolean;
   v_tale boolean;
-  v_news text;$q$);
+  v_news text;
+  v_ser  uuid;$q$);
+-- A home's yes that was taken back — or the home was taken off — stays taken back, whichever story of it stands here next, until somebody
+-- ticks it again.
+SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
+  $q$v_r.homes := coalesce(v_out -> 'homes', '[]'::jsonb);$q$, $q$v_r.homes := public.mkt_product_unsay(coalesce(v_out -> 'homes', '[]'::jsonb), v_r.withdrawn);$q$);
+SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
+  $q$v_r.homes := coalesce(v_pos.homes, '[]'::jsonb);$q$, $q$v_r.homes := public.mkt_product_unsay(coalesce(v_pos.homes, '[]'::jsonb), v_r.withdrawn);$q$);
+SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
+  $q$v_r.homes := v_out -> 'now';$q$,
+$q$-- All that had a yes, but for those that have one now.
+    v_r.withdrawn := ARRAY(
+      SELECT x FROM (SELECT unnest(v_r.withdrawn) UNION SELECT unnest(ARRAY[h ->> 'id', h ->> 'lib', h ->> 'path']) FROM jsonb_array_elements(v_r.homes) h WHERE h -> 'ok' = 'true'::jsonb) had(x)
+       WHERE x IS NOT NULL AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_out -> 'now') h WHERE h -> 'ok' = 'true'::jsonb AND x IN (h ->> 'id', h ->> 'lib', h ->> 'path')) ORDER BY x);
+    v_r.homes := v_out -> 'now';$q$);
 SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
   $q$FROM public.mkt_product_pos(ARRAY[v_key]) p WHERE v_sub.code = '2990';$q$, $q$FROM public.mkt_product_pos(ARRAY[v_key]) p WHERE v_sub.code = '2990' AND NOT public.mkt_pos_reads();$q$);
 SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
@@ -581,7 +615,9 @@ $q$        v_r.published_at := now();
       IF v_r.typed THEN
         v_news := CASE WHEN v_r.published IS DISTINCT FROM true THEN v_sub.name END;
       ELSE
-        IF p_patch ? 'out' AND p_patch ->> 'out' IS DISTINCT FROM coalesce(v_r.series_id::text, '') THEN
+        -- One deleted since is none: put back, the product is in it again, and that waits for a press.
+        v_ser := (SELECT s.id FROM public.mkt_product_series s WHERE s.id = v_r.series_id AND s.deleted_at IS NULL);
+        IF p_patch ? 'out' AND p_patch ->> 'out' IS DISTINCT FROM coalesce(v_ser::text, '') THEN
           RAISE EXCEPTION 'Its series changed meanwhile. Look at it again.' USING ERRCODE = '22023';
         END IF;
         v_tale := CASE WHEN v_r.written THEN v_r.story -> 'items' ELSE coalesce(v_pos.items, '[]'::jsonb) END @? '$[*] ? (@.name like_regex "\\S" && @.t like_regex "\\S")';
@@ -591,11 +627,12 @@ $q$        v_r.published_at := now();
           v_r.out_story := true;
           v_r.out_by := 'pos';
         END IF;
-        IF v_r.published IS DISTINCT FROM true OR v_r.out_by IS NULL OR v_r.out_series IS DISTINCT FROM v_r.series_id OR (v_tale AND NOT coalesce(v_r.out_story, false)) THEN
+        IF v_r.published IS DISTINCT FROM true OR v_r.out_by IS NULL OR v_r.out_series IS DISTINCT FROM v_ser OR (v_tale AND NOT coalesce(v_r.out_story, false)) OR v_r.held THEN
           -- A story taken off since is on no tablet any more.
-          v_news := public.mkt_product_news(v_key, v_r.out_by IS NOT NULL, v_r.out_series, v_tale AND coalesce(v_r.out_story, false), v_r.series_id, v_tale);
+          v_news := public.mkt_product_news(v_key, v_r.out_by IS NOT NULL, v_r.out_series, v_tale AND coalesce(v_r.out_story, false), v_ser, v_tale);
         END IF;
-        v_r.out_series := v_r.series_id;
+        v_r.held := false;
+        v_r.out_series := v_ser;
         v_r.out_story := v_tale;
         v_r.out_by := CASE WHEN v_r.series_own THEN 'here' ELSE 'pos' END;
       END IF;
@@ -609,15 +646,17 @@ $q$-- Words being typed wait until they rest. A yes taken back does not, nor doe
                   WHERE s.id = v_r.id AND e -> 'ok' = 'true'::jsonb AND NOT v_r.homes @> jsonb_build_array(jsonb_build_object('id', e -> 'id', 'ok', true))) THEN 'infinity'
     WHEN p_patch ?| ARRAY['pub', 'telling', 'photos', 'hero', 'homesOn'] THEN NULL
     WHEN p_patch ?| ARRAY['items', 'secs', 'homes', 'rows'] THEN now() ELSE v_r.typed_at END;
+  -- A spec emptied waits for nothing.
+  v_r.held := coalesce(v_r.held, false) AND v_said;
   IF length(v_r.story::text) > 600000 THEN$q$);
 SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
-  $q$published, published_at, published_by, created_by, updated_by, by_name)$q$, $q$published, published_at, published_by, out_series, out_story, out_by, typed_at, created_by, updated_by, by_name)$q$);
+  $q$published, published_at, published_by, created_by, updated_by, by_name)$q$, $q$published, published_at, published_by, out_series, out_story, out_by, typed_at, withdrawn, held, created_by, updated_by, by_name)$q$);
 SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
   $q$v_r.published_at, v_r.published_by, auth.uid(), auth.uid(), public.mkt_actor());$q$,
-  $q$v_r.published_at, v_r.published_by, v_r.out_series, coalesce(v_r.out_story, false), v_r.out_by, v_r.typed_at, auth.uid(), auth.uid(), public.mkt_actor());$q$);
+  $q$v_r.published_at, v_r.published_by, v_r.out_series, coalesce(v_r.out_story, false), v_r.out_by, v_r.typed_at, coalesce(v_r.withdrawn, '{}'), v_r.held, auth.uid(), auth.uid(), public.mkt_actor());$q$);
 SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
   $q$published_by = v_r.published_by, rev = s.rev + 1,$q$,
-  $q$published_by = v_r.published_by, out_series = v_r.out_series, out_story = v_r.out_story, out_by = v_r.out_by, typed_at = v_r.typed_at, rev = s.rev + 1,$q$);
+  $q$published_by = v_r.published_by, out_series = v_r.out_series, out_story = v_r.out_story, out_by = v_r.out_by, typed_at = v_r.typed_at, withdrawn = v_r.withdrawn, held = v_r.held, rev = s.rev + 1,$q$);
 SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
 $q$PERFORM public.mkt_product_sweep();
   RETURN public.mkt_product_rows(v_sub.id, v_sub.code, ARRAY[v_key], true) -> 0;$q$,
@@ -678,7 +717,9 @@ $fn$;
 
 -- In the moment the POS reads from here: its own stories, as its feed has them, become ours, word for word, published as they stand
 -- on its tablets. One written here and published stays: it is what the tablets are given. One written here that is a draft while the
--- POS tells another is set aside, never lost: no story goes from a tablet by this. Answers how many it took.
+-- POS tells another is set aside, never lost: no story goes from a tablet by this; and a spec that was a draft beside it waits for Publish
+-- (held). A home of the POS's that its feed has no more is noted as taken back first, in every story of the product kept here: from now on
+-- nobody looks there any more. Answers how many stories it took.
 CREATE OR REPLACE FUNCTION public.mkt_product_take_over()
 RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER
@@ -690,16 +731,34 @@ DECLARE
   v_ps   uuid;
   v_name text;
   v_kept jsonb;
+  v_lost text[];
   v_n    integer := 0;
   p      record;
 BEGIN
-  FOR p IN SELECT * FROM public.mkt_product_pos() t ORDER BY t.key LOOP
+  FOR p IN
+    WITH t AS MATERIALIZED (SELECT * FROM public.mkt_product_pos())
+    SELECT k.model, t.* FROM (SELECT t.key AS model FROM t
+                              UNION SELECT s.model_key FROM public.mkt_product_stories s WHERE s.subsidiary_id = v_sub AND (s.homes @? '$[*].pos' OR s.kept @? '$[*].homes[*].pos')) k
+      LEFT JOIN t ON t.key = k.model ORDER BY k.model
+  LOOP
+    -- Whoever writes on it just now is through first (mkt_product_save, which takes the two in this order).
+    PERFORM pg_advisory_xact_lock(hashtext('mkt_product:2990:' || p.model));
+    v_r := NULL;
+    SELECT * INTO v_r FROM public.mkt_product_stories s WHERE s.subsidiary_id = v_sub AND s.model_key = p.model FOR UPDATE;
+    v_lost := ARRAY(SELECT DISTINCT h ->> 'id' FROM jsonb_array_elements(coalesce(v_r.homes, '[]'::jsonb) || jsonb_path_query_array(coalesce(v_r.kept, '[]'::jsonb), '$[*].homes[*]')) h
+                     WHERE h ? 'pos' AND NOT coalesce(p.homes, '[]'::jsonb) @> jsonb_build_array(jsonb_build_object('id', h -> 'id')));
+    IF v_lost <> '{}' THEN
+      v_r.withdrawn := ARRAY(SELECT unnest(v_r.withdrawn || v_lost) AS x GROUP BY x ORDER BY x);
+      v_r.homes := public.mkt_product_unsay(v_r.homes, v_lost);
+      v_r.kept := coalesce((SELECT jsonb_agg(CASE WHEN jsonb_typeof(e.v -> 'homes') = 'array' THEN e.v || jsonb_build_object('homes', public.mkt_product_unsay(e.v -> 'homes', v_lost)) ELSE e.v END ORDER BY e.o)
+                              FROM jsonb_array_elements(v_r.kept) WITH ORDINALITY e(v, o)), '[]'::jsonb);
+      -- Another version: a page that stood open meanwhile does not send the yes back.
+      UPDATE public.mkt_product_stories s SET withdrawn = v_r.withdrawn, homes = v_r.homes, kept = v_r.kept, rev = s.rev + 1
+       WHERE s.id = v_r.id AND (s.withdrawn, s.homes, s.kept) IS DISTINCT FROM (v_r.withdrawn, v_r.homes, v_r.kept);
+    END IF;
+    CONTINUE WHEN p.key IS NULL;
     SELECT coalesce(nullif(btrim(e.name), ''), e.model_code) INTO v_name FROM public.erp_product_models e WHERE e.erp_id::text = p.key AND e.erp_company_id = 2;
     CONTINUE WHEN v_name IS NULL;
-    -- Whoever writes on it just now is through first (mkt_product_save).
-    PERFORM pg_advisory_xact_lock(hashtext('mkt_product:2990:' || p.key));
-    v_r := NULL;
-    SELECT * INTO v_r FROM public.mkt_product_stories s WHERE s.subsidiary_id = v_sub AND s.model_key = p.key FOR UPDATE;
     v_ps := (SELECT s.id FROM public.mkt_product_series s WHERE s.subsidiary_id = v_sub AND s.pos_no = p.series AND s.deleted_at IS NULL);
     IF v_r.written AND v_r.published AND (v_r.out_by IS NULL OR v_r.out_story) AND v_r.story -> 'items' @? '$[*] ? (@.name like_regex "\\S" && @.t like_regex "\\S")' THEN
       -- In the series the POS has it in until somebody presses Publish.
@@ -709,12 +768,13 @@ BEGIN
     v_kept := CASE WHEN v_r.written THEN jsonb_build_array(jsonb_build_object('id', v_r.telling, 'at', v_r.updated_at, 'by', v_r.by_name, 'story', v_r.story, 'photos', v_r.photos,
                 'hero', v_r.hero, 'homes', v_r.homes, 'homesOn', v_r.homes_on, 'seen', v_r.pos_seen)) ELSE '[]'::jsonb END || coalesce(v_r.kept, '[]'::jsonb);
     INSERT INTO public.mkt_product_stories AS s (subsidiary_id, model_key, name, series_id, written, pos_seen, story, photos, hero, homes, homes_on, published, published_at, out_series, out_story, out_by)
-    VALUES (v_sub, p.key, left(v_name, 200), v_ps, true, p.seen, jsonb_build_object('items', p.items, 'secs', NULL), p.photos, p.hero, p.homes, true, true, coalesce(p.at, now()), v_ps, true, 'pos')
+    VALUES (v_sub, p.key, left(v_name, 200), v_ps, true, p.seen, jsonb_build_object('items', p.items, 'secs', NULL), p.photos, p.hero, public.mkt_product_unsay(p.homes, v_r.withdrawn), true, true, coalesce(p.at, now()), v_ps, true, 'pos')
     ON CONFLICT (subsidiary_id, model_key) DO UPDATE
        SET name = EXCLUDED.name, series_id = CASE WHEN s.series_own THEN s.series_id ELSE EXCLUDED.series_id END, written = true, telling = gen_random_uuid(), pos_seen = EXCLUDED.pos_seen, story = EXCLUDED.story,
            photos = EXCLUDED.photos, hero = EXCLUDED.hero, homes = EXCLUDED.homes, homes_on = true, kept = jsonb_path_query_array(v_kept, '$[0 to 9]'),
            -- The eleventh goes, its photos as if they had just been taken off.
            gone = s.gone || coalesce((SELECT jsonb_agg(e || jsonb_build_object('off', now())) FROM jsonb_array_elements(public.mkt_product_aside(jsonb_path_query_array(v_kept, '$[10 to last]'))) e), '[]'::jsonb),
+           held = s.published IS DISTINCT FROM true AND coalesce(s.spec -> 'rows', '[]'::jsonb) @? '$[*] ? (@.v like_regex "\\S")',
            published = true, published_at = CASE WHEN s.published THEN s.published_at ELSE EXCLUDED.published_at END,
            out_series = EXCLUDED.out_series, out_story = true, out_by = 'pos', typed_at = NULL, rev = s.rev + 1, updated_at = now(), updated_by = NULL, by_name = NULL;
     v_n := v_n + 1;
@@ -941,6 +1001,7 @@ REVOKE ALL ON FUNCTION public.mkt_product_price_words(uuid, text) FROM PUBLIC, a
 REVOKE ALL ON FUNCTION public.mkt_product_news(text, boolean, uuid, boolean, uuid, boolean) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_tell(text, text, text, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_fit(text, integer) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.mkt_product_unsay(jsonb, text[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_tablet(jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_plain(jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_seen(jsonb) FROM PUBLIC, anon, authenticated;
@@ -950,7 +1011,7 @@ REVOKE ALL ON FUNCTION public.pos_products_mirror(jsonb, jsonb) FROM PUBLIC, ano
 REVOKE ALL ON FUNCTION public.pos_products_read(text, text[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.pos_feed_heard(jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_pos_reads(), public.mkt_product_pos_price(public.mkt_product_series), public.mkt_product_price_words(uuid, text),
-  public.mkt_product_news(text, boolean, uuid, boolean, uuid, boolean), public.mkt_product_tell(text, text, text, text), public.mkt_product_fit(text, integer), public.mkt_product_tablet(jsonb),
+  public.mkt_product_news(text, boolean, uuid, boolean, uuid, boolean), public.mkt_product_tell(text, text, text, text), public.mkt_product_fit(text, integer), public.mkt_product_unsay(jsonb, text[]), public.mkt_product_tablet(jsonb),
   public.mkt_product_plain(jsonb), public.mkt_product_copy_plan(text, jsonb), public.mkt_product_seen(jsonb), public.mkt_product_take_over(), public.pos_products_mirror(jsonb, jsonb),
   public.pos_products_read(text, text[]), public.pos_feed_heard(jsonb) TO service_role;
 
