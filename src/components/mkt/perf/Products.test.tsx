@@ -30,10 +30,11 @@ const CARRES: Goods = {
     order('2026-12-03', [{ p: 2, u: 1, rm: 0 }, { p: 0, u: 1, rm: 0 }], { rm: 4000, src: 'Xiaohongshu', by: 'Cara' }),
   ],
 }
-const BOTH = { ok: true as const, own: OWN as Goods | null, noOrders: null as string | null, carres: CARRES as Goods | null }
+const BOTH = { ok: true as const, own: OWN as Goods | null, noOrders: null as string | null, carres: CARRES as Goods | null, readAt: 0 }
+const again = vi.fn(async () => undefined)
 const draw = async (at = '', goods: Awaited<ProductsProps['goods']> = BOTH) => {
   window.history.replaceState(null, '', `/marketing/performance/products${at}`)
-  await act(async () => { render(<DropHost><Products goods={Promise.resolve(goods)} today={TODAY} read={Promise.resolve({ at: Date.parse('2026-12-10T11:10:00Z'), missing: false })} /></DropHost>) })
+  await act(async () => { render(<DropHost><Products goods={Promise.resolve(goods)} today={TODAY} read={Promise.resolve({ at: Date.parse('2026-12-10T11:10:00Z'), missing: false })} onAgain={again} /></DropHost>) })
 }
 const press = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el, { detail: 1 }) }) }
 const tiles = () => within(screen.getByRole('group', { name: 'What to look at' })).getAllByRole('button')
@@ -49,6 +50,16 @@ const back = async () => { await act(async () => { window.history.back(); await 
 
 beforeEach(() => { document.cookie = 'vp-mkt-days=; max-age=0; path=/' })
 afterEach(cleanup)
+
+describe('when it was read', () => {
+  it('stands in the bar; pressed, the rows are asked for again — the page stays', async () => {
+    await draw('?brand=2990')
+    const button = screen.getByRole('button', { name: 'Read at 7:10 pm. Read the numbers again' })
+    await press(button)
+    expect(again).toHaveBeenCalledOnce()
+    expect(tiles()).toHaveLength(4)
+  })
+})
 
 describe('which brand', () => {
   it('is asked first, each with its orders; Back leads to the question again', async () => {

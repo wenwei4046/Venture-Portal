@@ -32,7 +32,7 @@ export default async function PerformanceOverviewPage({ searchParams }: { search
   // first its own pages go back to.
   const [first, month] = [addMonths(page.today, -PERF_MONTHS.meta), addMonths(page.days.from, 0)]
   const near = month > first ? month : first
-  const ads = opensPage(tabs, '/marketing/performance/ads') ? readAdsFeed(near, page.today, to) : null
+  const ads = opensPage(tabs, '/marketing/performance/ads') ? readAdsFeed(near, page.today, to, from) : null
   const social = opensPage(tabs, '/marketing/performance/social') ? readSocial(near, to, page.today) : null
   const products = opensPage(tabs, '/marketing/performance/products')
   const outlets = readOutlets(from, to)

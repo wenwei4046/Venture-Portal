@@ -6,6 +6,7 @@ import { officeDay } from '@/lib/office-time'
 import { addMonths, indexBoard } from './board'
 import { contentPosts } from './contents'
 import { pageBrand, postRows, type KnownPost } from './performance'
+import { kept } from './performance-kept'
 import { readPosts } from './performance-server'
 import { monthEnd, type Days } from './range'
 import { readBoard, readContents } from './server'
@@ -14,13 +15,14 @@ import { joinPosts, type Crowd, type PostRead, type Social } from './social'
 /**
  * The brands' posts from Meta, each with the task or the content that made it, then the portal's own that Meta did not give —
  * for Performance and for an AI that asks (lib/mcp/toolkit/marketing.ts). A month at a time, whatever days are looked at, each
- * kept by itself (performance-server.ts); the list of the Pages is asked for once.
+ * kept by itself (performance-server.ts), the portal's own five minutes (performance-kept.ts); the list of the Pages is asked for
+ * once.
  */
 export async function readPostRows(from: string, to: string, today: string): Promise<Omit<Social, 'posts' | 'crowds' | 'from'> & { posts: PostRead[]; pages: ManagedPage[] }> {
   const months: Days[] = []
   for (let m = addMonths(from, 0); m <= to; m = addMonths(m, 1)) months.push({ from: m, to: monthEnd(m) < today ? monthEnd(m) : today })
   const list = managedPages()
-  const [own, pages, ...meta] = await Promise.all([knownPosts(from, to), list, ...months.map(async m => readPosts(await list, m, m.to < today))])
+  const [{ got: own }, pages, ...meta] = await Promise.all([kept(`posts ${from} ${to}`, () => knownPosts(from, to), k => !k.missing), list, ...months.map(async m => readPosts(await list, m, m.to < today))])
   // An Instagram account is its Page's brand, whatever it calls itself.
   const brands = new Map((pages ?? []).flatMap(p => (p.ig && p.name ? [[`@${p.ig.username}`, p.name] as const] : [])))
   return {

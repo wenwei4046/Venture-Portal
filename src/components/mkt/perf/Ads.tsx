@@ -26,7 +26,7 @@ import s from './ads.module.css'
 // Performance › Ads (Marketing View v2, 2026-12-27 — note 13): one outlet or all of them, from what was spent to what was sold,
 // a step at a time; the ads that run, as cards or as the table of campaigns, ad sets and ads; one of them in a window beside
 // it. The outlets' figures are Overview's, SST in; an ad's are what Meta charged. Read-only: a budget, a switch and a name
-// belong to Lead Gen OS. The managers' page.
+// belong to Lead Gen OS.
 
 export interface AdsProps extends PageDays {
   outlets: Promise<Read<Outlets>>

@@ -17,7 +17,7 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
   const [q, kept] = await Promise.all([searchParams, cookies()])
   const page = await pageDays(q.days, PERF_MONTHS.meta)
   const { from, to } = page.span
-  const [outlets, ads] = [readOutlets(from, to), readAdsFeed(from, page.today, to)]
+  const [outlets, ads] = [readOutlets(from, to), readAdsFeed(from, page.today, to, from)]
   return (
     <Ads
       {...page}

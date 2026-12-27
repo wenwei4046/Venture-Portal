@@ -36,7 +36,7 @@ export interface Outlets {
   sellers: Seller[]
   /** Why 2990's orders are not here: its sales are then its visit log's. */
   noOrders: string | null
-  /** When Meta was asked for the newest of the ad spend; null when it was not. */
+  /** When these were read: the database's rows and the newest of the ad spend, the oldest of them. */
   readAt: number | null
 }
 

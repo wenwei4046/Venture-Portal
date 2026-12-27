@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, use, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { Suspense, use, useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useEscape } from '@/components/hrv/overlay'
@@ -27,12 +27,13 @@ import s from './perf.module.css'
 // Performance › Products (Marketing View v2, 2026-12-27 — note 13): which brand, then its best seller, its best component, who
 // buys and what it brings in — pressed, each opens what is behind it. Everything of a year is here once it is read, so any days
 // and any place are counted at once. 2990 is counted as the Sales & Marketing Report counts it, Carres from its showroom's
-// visit log. Totals only: no customer is named, nor on their way here. The managers' page.
+// visit log. Totals only: no customer is named, nor on their way here.
 
 export interface ProductsProps {
   goods: Promise<Read<GoodsRead>>
   today: string
   read: Promise<ReadMark>
+  onAgain: () => Promise<void>
 }
 const HOME = '/marketing/performance/products'
 type Tab = 'products' | 'parts' | 'buyers' | 'sales'
@@ -47,7 +48,7 @@ const share = (n: number, of: number) => {
   return p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`
 }
 
-export default function Products({ goods, today, read }: ProductsProps) {
+export default function Products({ goods, today, read, onAgain }: ProductsProps) {
   const at = useSearchParams()
   const brand = BRANDS.find(b => b.key === at.get('brand'))
   /** Which brand stands in the address, and the days beside it: Back leads to the question again, and nothing is read twice. */
@@ -76,7 +77,7 @@ export default function Products({ goods, today, read }: ProductsProps) {
       <MvPage {...bar(brand, open)}><div className={s.pfHere}><span className={s.pfChip}><Icon name="all" /><b>All places</b></span></div><div className={f.sheet}><Wait tall={94} /></div><div className={s.pfTwo}><div className={f.sheet}><Wait tall={480} /></div><div className={f.sheet}><Wait tall={480} /></div></div></MvPage>
     )}
     >
-      <OneBrand key={brand.key} brand={brand} goods={goods} today={today} read={read} asked={at.get('days')} tab={at.get('tab')} open={open} />
+      <OneBrand key={brand.key} brand={brand} goods={goods} today={today} read={read} onAgain={onAgain} asked={at.get('days')} tab={at.get('tab')} open={open} />
     </Suspense>
   )
 }
@@ -102,16 +103,16 @@ function Total({ goods, own, today, asked }: { goods: ProductsProps['goods']; ow
   return <span>{orders(days ? ordersIn(g, days).length : g.orders.length)}<small>{days ? sayDays(days, today) : `since ${sayDay(g.first, today)}`}</small></span>
 }
 
-function OneBrand({ brand, goods, today, read, asked, tab: asks, open }: { brand: Brand; goods: ProductsProps['goods']; today: string; read: Promise<ReadMark>; asked: string | null; tab: string | null; open: (key: string) => void }) {
+function OneBrand({ brand, goods, today, read, onAgain, asked, tab: asks, open }: { brand: Brand; goods: ProductsProps['goods']; today: string; read: Promise<ReadMark>; onAgain: () => Promise<void>; asked: string | null; tab: string | null; open: (key: string) => void }) {
   const got = use(goods)
   const g = got.ok ? (brand.own ? got.own : got.carres) : null
   if (!g || !g.first) {
     return <MvPage {...bar(brand, open)}><div className={f.sheet}><p className={f.none}>{got.ok ? (brand.own && got.noOrders) || 'Nothing sold yet' : got.reason}</p></div></MvPage>
   }
-  return <Sold brand={brand} g={g} first={g.first} today={today} read={read} asked={asked} asks={TABS.find(t => t === asks) ?? 'products'} open={open} />
+  return <Sold brand={brand} g={g} first={g.first} today={today} read={read} onAgain={onAgain} asked={asked} asks={TABS.find(t => t === asks) ?? 'products'} open={open} />
 }
 
-function Sold({ brand, g, first, today, read, asked, asks, open }: { brand: Brand; g: Goods; first: string; today: string; read: Promise<ReadMark>; asked: string | null; asks: Tab; open: (key: string) => void }) {
+function Sold({ brand, g, first, today, read, onAgain, asked, asks, open }: { brand: Brand; g: Goods; first: string; today: string; read: Promise<ReadMark>; onAgain: () => Promise<void>; asked: string | null; asks: Tab; open: (key: string) => void }) {
   const { choose } = useDrop()
   const all: Days = { from: first, to: today }
   const [days, setDays] = useState<Days>(() => daysFromWord(asked, today, first) ?? all)
@@ -119,6 +120,7 @@ function Sold({ brand, g, first, today, read, asked, asks, open }: { brand: Bran
   const [tab, setTab] = useState<Tab>(asks)
   const [picked, setPicked] = useState<number | null>(null)
   const [deep, setDeep] = useState(false)
+  const [busy, start] = useTransition()
   useEffect(() => {
     // The days chosen on the page before, where the address says none.
     const kept = asked ? null : keptDays(today, first)
@@ -166,7 +168,7 @@ function Sold({ brand, g, first, today, read, asked, asks, open }: { brand: Bran
     </button>
   )
   return (
-    <MvPage {...bar(brand, open)} tools={<DaysTools days={days} today={today} first={first} read={read} busy={false} onPick={pick} onAgain={() => window.location.reload()} />}>
+    <MvPage {...bar(brand, open)} tools={<DaysTools days={days} today={today} first={first} read={read} busy={busy} onPick={pick} onAgain={() => start(onAgain)} />}>
       <div className={s.pfHere}>
         {g.own ? (
           <button type="button" className={s.pfChip} title="Where it was sold" aria-haspopup="listbox" onClick={e => choose(e, { label: 'Where it was sold', now: here.v, items: placed.map(p => ({ v: p.v, name: p.name, note: count(ordersIn(g, days, p.at).length) })), pick: v => setPlace(placed.find(p => p.v === v)?.at ?? 'all') })}>

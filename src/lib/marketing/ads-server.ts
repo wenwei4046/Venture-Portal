@@ -2,16 +2,15 @@ import 'server-only'
 import { cache } from 'react'
 import { after } from 'next/server'
 import { unstable_cache } from 'next/cache'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { pages } from '@/lib/leads/ad-spend-server'
 import { SST } from '@/lib/leads/overview'
 import type { PerfRows } from '@/lib/report/load'
 import { keepFor, spendRanges } from '@/lib/report/spend-merge'
-import { createClient } from '@/lib/supabase/server'
 import { GRAPH_VERSION } from '@/lib/whatsapp/send'
 import { adDayRows, adListRows, feedOf, NO_ADS, type AdsFeed, type MetaAdRow, type MetaDayRow } from './ads-feed'
 import { brandOf, placeOf } from './outlets-of'
 import { refusalLines, type Refusal } from './performance'
+import { outletRows } from './performance-kept'
 
 /**
  * The ads' feed (ads-feed.ts) as Meta gives it, with the system user's token (META_SYSTEM_USER_TOKEN, env only; ads_read, no
@@ -51,10 +50,10 @@ function inTime<T>(p: Promise<T>): Promise<T | null> {
   return Promise.race([p, new Promise<null>(res => { timer = setTimeout(() => res(null), WAIT_MS) })]).finally(() => clearTimeout(timer))
 }
 
-/** The ad accounts, and whose each is: the first branch that lists it. */
-const accountsOf = cache(async (): Promise<{ accounts: { id: string; name: string; outlet: string }[]; outlets: AdsFeed['outlets'] } | string> => {
-  const db = (await createClient()) as unknown as SupabaseClient
-  const { data, error } = await db.rpc('mkt_perf_outlets')
+/** The ad accounts, and whose each is: the first branch that lists it. `rows`: from which day on the page reads its outlets, which
+ * name them too — the database is then asked once for both. */
+const accountsOf = cache(async (rows: string | null): Promise<{ accounts: { id: string; name: string; outlet: string }[]; outlets: AdsFeed['outlets'] } | string> => {
+  const { data, error } = (await outletRows(rows)).got
   if (error) return error.code === '42501' ? 'The ad accounts are not open to your account.' : 'The ad accounts could not be read.'
   const raw = data as Partial<PerfRows> | null
   const at = new Map<string, string>()
@@ -66,13 +65,13 @@ const accountsOf = cache(async (): Promise<{ accounts: { id: string; name: strin
   }
 })
 
-/** Every ad's days from a day on, to today or to the month that is asked. Never throws: what Meta does not give is said. */
-export const readAdsFeed = cache(async (from: string, today: string, to: string = today): Promise<AdsFeed> => {
+/** Every ad's days from a day on, to today or to the month that is asked. Never throws: what Meta does not give is said. `rows`: accountsOf's. */
+export const readAdsFeed = cache(async (from: string, today: string, to: string = today, rows: string | null = null): Promise<AdsFeed> => {
   const none = (why: string): AdsFeed => ({ ...NO_ADS, from, to, sst: SST, refused: [why] })
   const ranges = spendRanges(from, today).filter(r => r.since <= to)
   const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
   if (!token) return none('Meta is not connected on this server.')
-  const mine = await accountsOf()
+  const mine = await accountsOf(rows)
   if (typeof mine === 'string') return none(mine)
   const { accounts, outlets } = mine
   const got = await Promise.all(accounts.map(async a => {

@@ -8,7 +8,7 @@ const ALL = ['mkt.perf_overview.view', 'mkt.perf_ads.view', 'mkt.perf_products.v
 const viewer = vi.hoisted(() => ({ tabs: [] as string[] }))
 const read = vi.hoisted(() => ({
   outlets: vi.fn(async (..._: unknown[]) => ({ ok: false, reason: '' })), ads: vi.fn(async (..._: unknown[]) => ({ ads: [], refused: [], readAt: null })),
-  social: vi.fn(async (..._: unknown[]) => ({ posts: [], crowds: [], refused: [], readAt: null })), goods: vi.fn(async (..._: unknown[]) => ({ ok: false, reason: '' })),
+  social: vi.fn(async (..._: unknown[]) => ({ posts: [], crowds: [], refused: [], readAt: null })), goods: vi.fn(async (..._: unknown[]) => ({ ok: true, readAt: 7 })),
 }))
 const asked = vi.hoisted(() => [] as string[])
 vi.mock('server-only', () => ({}))
@@ -25,7 +25,7 @@ vi.mock('@/lib/marketing/outlets-server', () => ({ readOutlets: read.outlets }))
 vi.mock('@/lib/marketing/ads-server', () => ({ readAdsFeed: read.ads }))
 vi.mock('@/lib/marketing/social-server', () => ({ readSocial: read.social }))
 vi.mock('@/lib/marketing/goods-server', () => ({ readGoods: read.goods }))
-vi.mock('@/lib/marketing/performance-actions', () => ({ readAdsAgain: async () => undefined, readPostsAgain: async () => undefined }))
+vi.mock('@/lib/marketing/performance-actions', () => ({ readAdsAgain: async () => undefined, readGoodsAgain: async () => undefined, readPostsAgain: async () => undefined }))
 for (const page of ['Overview', 'Ads', 'Products', 'SocialMedia']) vi.doMock(`@/components/mkt/perf/${page}`, () => ({ default: () => null }))
 
 /** The page as it is drawn: what it hands its client part. */
@@ -74,17 +74,24 @@ describe('what is read', () => {
     await open('social')
     await open('ads', { days: '2026-09-01~2026-09-30' })
     expect(read.social).toHaveBeenCalledExactlyOnceWith('2026-11-01', '2026-12-28', '2026-12-28')
-    expect(read.ads).toHaveBeenCalledExactlyOnceWith('2026-08-01', '2026-12-28', '2026-09-30')
+    // Its ad accounts from the outlets' own rows (the last: from which day on those are read), not asked for again.
+    expect(read.ads).toHaveBeenCalledExactlyOnceWith('2026-08-01', '2026-12-28', '2026-09-30', '2026-08-01')
     expect(read.outlets).toHaveBeenCalledExactlyOnceWith('2026-08-01', '2026-09-30')
   })
   it('of the ads and the posts the Overview’s cards show, the days’ alone; no further back than their own pages', async () => {
     today('2026-12-28')
     await open('')
     expect(read.outlets).toHaveBeenLastCalledWith('2026-11-01', '2026-12-28')
-    expect(read.ads).toHaveBeenLastCalledWith('2026-12-01', '2026-12-28', '2026-12-28')
+    expect(read.ads).toHaveBeenLastCalledWith('2026-12-01', '2026-12-28', '2026-12-28', '2026-11-01')
     expect(read.social).toHaveBeenLastCalledWith('2026-12-01', '2026-12-28', '2026-12-28')
     await open('', { days: '2026-05-10~2026-12-28' })
     expect(read.social).toHaveBeenLastCalledWith('2026-07-01', '2026-12-28', '2026-12-28')
+  })
+})
+
+describe('when it was read', () => {
+  it('Products says of its rows, which are kept some minutes', async () => {
+    expect(await (await drawn('products')).props.read).toEqual({ at: 7, missing: false })
   })
 })
 

@@ -3,6 +3,8 @@ import { officeToday } from '@/lib/office-time'
 import { readBranches, readReport, readShop } from './server'
 
 vi.mock('server-only', () => ({}))
+// Nobody the rows are kept for (performance-kept.test.ts): each time they are asked for.
+vi.mock('@/lib/auth', () => ({ getUser: async () => null }))
 const spendAsked = vi.hoisted(() => [] as unknown[][])
 const sheets = vi.hoisted(() => [] as unknown[])
 vi.mock('./sheet-cron', () => ({ sheetLinks: async () => ({ CKJ: 'https://docs.google.com/spreadsheets/d/x' }) }))

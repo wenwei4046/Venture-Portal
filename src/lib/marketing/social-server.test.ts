@@ -5,6 +5,8 @@ import { EMPTY_BOARD } from './board'
 // board that cannot be read takes its tasks away and never the page.
 
 vi.mock('server-only', () => ({}))
+// Nobody the rows are kept for (performance-kept.test.ts): each time they are asked for.
+vi.mock('@/lib/auth', () => ({ getUser: async () => null }))
 const board = vi.hoisted(() => vi.fn())
 const contents = vi.hoisted(() => vi.fn())
 vi.mock('./server', () => ({ readBoard: board, readContents: contents }))

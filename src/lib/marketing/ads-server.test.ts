@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // or late is said, and what the others gave still stands. Every name and figure here is made up.
 
 vi.mock('server-only', () => ({}))
+// Nobody the rows are kept for (performance-kept.test.ts): each time they are asked for.
+vi.mock('@/lib/auth', () => ({ getUser: async () => null }))
 const kept: { key: string[]; keep: number; tags: string[] }[] = []
 vi.mock('next/cache', () => ({ unstable_cache: (f: () => unknown, key: string[], { revalidate, tags }: { revalidate: number; tags: string[] }) => { kept.push({ key, keep: revalidate, tags }); return f } }))
 vi.mock('next/server', () => ({ after: () => undefined }))
@@ -39,12 +41,12 @@ describe('readAdsFeed', () => {
     asked.length = 0
     kept.length = 0
   })
-  const read = async (from: string, today: string, to?: string) => (await import('./ads-server')).readAdsFeed(from, today, to)
+  const read = async (from: string, today: string, to?: string, rows?: string) => (await import('./ads-server')).readAdsFeed(from, today, to, rows)
 
   it('asks each account of a branch once, a month at a time, and never one of no branch', async () => {
     const feed = await read('2026-11-01', '2026-12-20')
     // The outlets and their accounts alone, no day of theirs.
-    expect(rpc).toHaveBeenCalledExactlyOnceWith('mkt_perf_outlets')
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('mkt_perf_outlets', undefined)
     expect(Object.keys(feed.outlets)).toEqual(['KJ'])
     expect(feed.accounts).toEqual({ 701: 'Carres one', 702: '702' })
     const insights = asked.filter(u => u.includes('/insights'))
@@ -59,6 +61,10 @@ describe('readAdsFeed', () => {
     expect([feed.refused, feed.sst, feed.ads.filter(a => a.account === '701').flatMap(a => a.days.map(d => d[1]))]).toEqual([[], 0.08, [10, 10, 10]])
     // Read-only: nothing is ever sent to Meta.
     expect(vi.mocked(fetch).mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true)
+  })
+  it('has the accounts from the rows the page counts its outlets from: the database is asked once for both', async () => {
+    await read('2026-12-01', '2026-12-20', undefined, '2026-11-01')
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('mkt_perf_outlets', { p_from: '2026-11-01' })
   })
   it('says when Meta was asked: the earliest of what can still change', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })

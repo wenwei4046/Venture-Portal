@@ -1,6 +1,7 @@
 import { requirePage } from '@/lib/auth'
 import { addMonths } from '@/lib/marketing/board'
 import { readGoods } from '@/lib/marketing/goods-server'
+import { readGoodsAgain } from '@/lib/marketing/performance-actions'
 import { markOf, PERF_MONTHS } from '@/lib/marketing/performance-days'
 import { officeToday } from '@/lib/office-time'
 import { startRead } from '@/lib/start-read'
@@ -13,6 +14,7 @@ export const dynamic = 'force-dynamic'
 export default async function ProductsPage() {
   await requirePage('/marketing/performance/products')
   const today = officeToday()
-  // The orders and the visit logs are the database's own: read now, as the page is drawn.
-  return <Products today={today} read={Promise.resolve(markOf())} goods={startRead(readGoods(addMonths(today, -PERF_MONTHS.sales)))} />
+  // A brand opens on everything it sold, so all of a year is read: the database's own rows, none of Meta's.
+  const goods = readGoods(addMonths(today, -PERF_MONTHS.sales))
+  return <Products today={today} goods={startRead(goods)} read={startRead(goods.then(g => markOf(...(g.ok ? [g] : []))))} onAgain={readGoodsAgain} />
 }
