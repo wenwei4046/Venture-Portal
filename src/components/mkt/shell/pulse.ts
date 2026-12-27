@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 
@@ -13,8 +13,8 @@ import { createClient } from '@/lib/supabase/client'
 /** notice: a line of one's bell came, was read or was taken back. chat: somebody wrote in the team's chat, or to one (mig 20261227210500).
  * wrote: this page changed something. read: a line or a comment was read here. */
 export type Word = 'notice' | 'chat' | 'wrote' | 'read'
-/** `of`: whose chat it is about — `lobby`, or a colleague's People record. */
-export interface Said { word: Word; at: number; of?: string }
+/** `of`: whose chat it is about — `lobby`, or a colleague's People record. `n`: counted from the first. */
+export interface Said { word: Word; n: number; of?: string }
 
 /** A moment: words that come so close after one another are one round… */
 const SETTLE = 400
@@ -26,7 +26,9 @@ const TICK = 5000
 
 const ears = new Set<{ words: readonly Word[]; hear: (said: readonly Said[]) => void }>()
 let heard: Said[] = []
-/** When the first of them was said. */
+/** How many were said so far. */
+let count = 0
+/** When the first of those not passed on yet was said. */
 let since = 0
 let round: ReturnType<typeof setTimeout> | undefined
 let joined = false
@@ -47,7 +49,7 @@ function settle() {
 /** Something is new: whoever goes by it asks again, once, in a moment — out of sight, once it is looked at. */
 export function tell(word: Word, of?: string) {
   if (!heard.length) since = Date.now()
-  heard = [...heard.filter(x => x.word !== word || x.of !== of), { word, at: Date.now(), of }]
+  heard = [...heard.filter(x => x.word !== word || x.of !== of), { word, n: ++count, of }]
   settle()
 }
 export function onWord(words: readonly Word[], hear: (said: readonly Said[]) => void): () => void {
@@ -77,6 +79,9 @@ export function useChannel(login: string | null) {
       try {
         // A private channel is joined with the session's own token.
         await db.realtime.setAuth()
+        // Left a moment ago, with the shell that stood here before: one of the same name cannot be joined until it is gone.
+        const old = db.getChannels().find(c => c.topic === `realtime:bell:${login}`)
+        if (old && !gone) await db.removeChannel(old)
         if (gone) return
         channel = db.channel(`bell:${login}`, { config: { private: true } })
           .on('broadcast', { event: 'notice' }, () => tell('notice'))
@@ -108,53 +113,55 @@ export interface Pace {
   /** By the clock while the database is heard, and while it is not; none: never by itself. */
   live?: number
   deaf?: number
-  /** Looked at again, or another page: so old it is asked again. */
-  stale?: number
-  off?: boolean
 }
-/** Asks again by itself, as `pace` has it, and never out of sight. `now` asks at once; `due`: old enough to ask with another page; `touch`: asked just
- * now, some other way. What was said before it was asked last is not asked for again. */
-export function usePulse(ask: (said: readonly Said[]) => void, { on, live = 0, deaf = 0, stale = MINUTE, off = false }: Pace): { now: () => void; due: () => boolean; touch: () => void } {
-  const at = useRef(0)
+export interface Asker {
+  /** At once. */
+  now: () => void
+  /** Old enough to ask with another page. */
+  due: () => boolean
+  /** Asked just now, some other way. */
+  touch: () => void
+  /** From here on by itself, as the pace has it and never out of sight, until it is let go. */
+  goOn: (pace: Pace) => () => void
+}
+/** Whoever asks the database something again and again. What was said before it asked last it knows: that is not asked for twice. `stale`:
+ * so old it is asked again as it is looked at, or with another page. */
+export function asker(ask: (said: readonly Said[]) => void, stale = MINUTE): Asker {
+  let at = 0
+  let knows = 0
+  const touch = () => {
+    at = Date.now()
+    knows = count
+  }
+  const due = () => Date.now() - at >= stale
+  const go = (said: readonly Said[] = []) => {
+    touch()
+    ask(said)
+  }
+  return {
+    now: () => go(), due, touch,
+    goOn({ on = [], live = 0, deaf = 0 }) {
+      const off = on.length ? onWord(on, said => { if (said.some(x => x.n > knows)) go(said) }) : undefined
+      const back = () => { if (seen() && at && due()) go() }
+      document.addEventListener('visibilitychange', back)
+      const clock = live || deaf ? setInterval(() => {
+        const every = joined ? live : deaf
+        if (every && seen() && Date.now() - at >= every) go()
+      }, TICK) : undefined
+      return () => {
+        off?.()
+        document.removeEventListener('visibilitychange', back)
+        clearInterval(clock)
+      }
+    },
+  }
+}
+/** The same for as long as something is drawn; `off`: not now. */
+export function usePulse(ask: (said: readonly Said[]) => void, { on = [], live, deaf, off = false }: Pace & { off?: boolean }): Omit<Asker, 'goOn'> {
   const own = useRef(ask)
   own.current = ask
-  const go = useCallback((said: readonly Said[] = []) => {
-    at.current = Date.now()
-    own.current(said)
-  }, [])
-  const now = useCallback(() => go(), [go])
-  const touch = useCallback(() => { at.current = Date.now() }, [])
-  const due = useCallback(() => Date.now() - at.current >= stale, [stale])
-  const words = on?.join() ?? ''
-  useEffect(() => {
-    if (off || !words) return
-    return onWord(words.split(',') as Word[], said => { if (said.some(x => x.at > at.current)) go(said) })
-  }, [off, words, go])
-  useEffect(() => {
-    if (off) return
-    const back = () => { if (seen() && at.current && due()) go() }
-    document.addEventListener('visibilitychange', back)
-    return () => document.removeEventListener('visibilitychange', back)
-  }, [off, due, go])
-  useEffect(() => {
-    if (off || !(live || deaf)) return
-    const clock = window.setInterval(() => {
-      const every = joined ? live : deaf
-      if (every && seen() && Date.now() - at.current >= every) go()
-    }, TICK)
-    return () => window.clearInterval(clock)
-  }, [off, live, deaf, go])
-  return { now, due, touch }
-}
-
-// ── The page drawn again by the server ──
-
-let asked = 0
-/** The page is asked for again (useAgain): what comes back is no write of anybody's. */
-export const askedAgain = () => { asked = Date.now() }
-/** Whether what just came back from the server was only that. */
-export function wasAsked(): boolean {
-  const yes = Date.now() - asked < 20_000
-  asked = 0
-  return yes
+  const [me] = useState(() => asker(said => own.current(said)))
+  const words = on.join()
+  useEffect(() => (off ? undefined : me.goOn({ on: words ? words.split(',') as Word[] : [], live, deaf })), [me, words, live, deaf, off])
+  return me
 }

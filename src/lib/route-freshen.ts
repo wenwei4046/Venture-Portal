@@ -116,6 +116,19 @@ export function forgetReads(keep: string, at: number): void {
   readAt.set(keep, at)
 }
 
+// ── a page read again is no write ──
+let askedAt = -Infinity
+/** The page on screen is asked for again, by itself: what the server draws next is no write of anybody's. */
+export function askedAgain(at: number): void {
+  askedAt = at
+}
+/** Whether what the server has just drawn was only that — asked once: the next one is not (components/mkt/shell/MktShell.tsx). */
+export function wasAskedAgain(at: number): boolean {
+  const yes = at - askedAt < 20_000
+  askedAt = -Infinity
+  return yes
+}
+
 /** Whether a page shown from memory should be read again: never on record, or read longer ago than FRESH_ENOUGH_MS. */
 export function staleInMemory(path: string, now: number, freshFor = FRESH_ENOUGH_MS): boolean {
   const at = readAt.get(path)

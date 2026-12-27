@@ -26,7 +26,9 @@ vi.mock('@/lib/idle', () => ({ whenIdle: (then: () => void) => { idle.then = the
 import BuddyHostAs, { mine, type BuddyHostProps } from './BuddyHost'
 import BuddyPage from './BuddyPage'
 import { buddyFromRow } from '@/lib/marketing/buddy/data'
+import { said } from '@/test/mkt-pulse'
 import { hostChat } from '../home/open-chat'
+import { onWord } from '../shell/pulse'
 import { forgetTalks, hostTalk } from '../talk/store'
 import { resetBuddies } from './store'
 
@@ -50,14 +52,17 @@ beforeEach(() => {
   talk.writeMktTalk.mockResolvedValue({ ok: true, talk: null })
   push.readNotices.mockResolvedValue({ ok: true })
 })
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => { vi.restoreAllMocks() })
+/** Looked at this long after. */
+const later = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(Date.now() + ms)
 
 describe('on the page', () => {
   it('read, then started; asked twice at once, the first still gets its answer; gone with the page', async () => {
     const slow: Array<(v: unknown) => void> = []
     db.rpc.mockImplementation((name: string) => (name === 'mkt_buddy' ? new Promise(r => { slow.push(r) }) : Promise.resolve({ data: null, error: null })))
-    const { rerender, unmount } = render(<BuddyHost viewer="v1" at={`/marketing/1`} />)
-    rerender(<BuddyHost viewer="v1" at={`/marketing/2`} />)
+    const { unmount } = render(<BuddyHost viewer="v1" at="/marketing/1" />)
+    expect(slow).toHaveLength(1)
+    await said('wrote')
     expect(slow).toHaveLength(2)
     await act(async () => { slow[0]({ data: row({ first: 'OLD' }), error: null }) })
     expect(eng.api.start).not.toHaveBeenCalled()
@@ -74,7 +79,7 @@ describe('on the page', () => {
     app.dataset.mktApp = ''
     document.body.append(app)
     try {
-      const { unmount } = render(<BuddyHost viewer="v1" at={`/marketing/1`} />)
+      const { unmount } = render(<BuddyHost viewer="v1" at="/marketing/1" />)
       await waitFor(() => expect(idle.then).not.toBeNull())
       expect([eng.host, eng.api.start.mock.calls.length]).toEqual([null, 0])
       await act(async () => { idle.then?.() })
@@ -82,7 +87,7 @@ describe('on the page', () => {
       unmount()
       idle.then = null
       eng.api.start.mockClear()
-      const again = render(<BuddyHost viewer="v1" at={`/marketing/1`} />)
+      const again = render(<BuddyHost viewer="v1" at="/marketing/1" />)
       await waitFor(() => expect(idle.then).not.toBeNull())
       again.unmount()
       expect(idle.off).toHaveBeenCalled()
@@ -94,19 +99,29 @@ describe('on the page', () => {
   })
 
   it('what the person has just done is told; what comes in while nobody presses anything only fills the plate', async () => {
-    const { rerender } = render(<BuddyHost viewer="v1" at={`/marketing/1`} />)
+    render(<BuddyHost viewer="v1" at="/marketing/1" />)
     await started()
     const done = row({ tasks: [stage('a', { doneAt: '2026-12-23T02:00:00Z' })] })
     db.rpc.mockResolvedValue({ data: done, error: null })
-    rerender(<BuddyHost viewer="v1" at={`/marketing/2`} />)
-    await waitFor(() => expect(eng.api.serve).toHaveBeenCalled())
-    expect(eng.api.saw).not.toHaveBeenCalled()
+    await said('wrote')
+    expect([eng.api.serve.mock.calls.length, eng.api.saw.mock.calls.length]).toEqual([1, 0])
     fireEvent.pointerUp(document.body)
     db.rpc.mockResolvedValue({ data: row(), error: null })
-    rerender(<BuddyHost viewer="v1" at={`/marketing/3`} />)
-    await waitFor(() => expect(eng.api.saw).toHaveBeenCalledTimes(1))
+    await said('wrote')
+    expect(eng.api.saw).toHaveBeenCalledTimes(1)
     const [was, now] = eng.api.saw.mock.calls[0] as unknown as [{ done: boolean }[], { done: boolean }[]]
     expect([was[0].done, now[0].done]).toEqual([true, false])
+  })
+
+  it('with another page they read again once they are a minute old, never with each of them', async () => {
+    const { rerender } = render(<BuddyHost viewer="v1" at="/marketing/1" />)
+    await started()
+    const asked = () => db.rpc.mock.calls.filter(c => c[0] === 'mkt_buddy').length
+    rerender(<BuddyHost viewer="v1" at="/marketing/2" />)
+    expect(asked()).toBe(1)
+    later(61_000)
+    await act(async () => { rerender(<BuddyHost viewer="v1" at="/marketing/3" />) })
+    expect(asked()).toBe(2)
   })
 
   it('told of one’s own work only; a finished one whose week is over was not deleted', () => {
@@ -117,7 +132,7 @@ describe('on the page', () => {
 
   it('a snack eaten: off the plate at once, kept by its key', async () => {
     db.rpc.mockResolvedValue({ data: row({ tasks: [stage('a', { doneAt: new Date().toISOString() })] }), error: null })
-    render(<BuddyHost viewer="v1" at={`/marketing/1`} />)
+    render(<BuddyHost viewer="v1" at="/marketing/1" />)
     await started()
     act(() => host().eaten('a:0'))
     expect(host().look().fed).toEqual(['a:0'])
@@ -125,7 +140,7 @@ describe('on the page', () => {
   })
 
   it('its menu: chosen, closed; Escape closes it; a message with a button', async () => {
-    render(<BuddyHost viewer="v1" at={`/marketing/1`} />)
+    render(<BuddyHost viewer="v1" at="/marketing/1" />)
     await started()
     const pick = vi.fn(), back = vi.fn()
     act(() => host().menu([{ v: 'name', l: 'Rename' }, { v: 'home', l: 'Send home', hint: 'B', sep: true }], { x: 10, y: 10 }, pick))
@@ -147,14 +162,14 @@ describe('on the page', () => {
 describe('in their house', () => {
   const page = (indoors: boolean) => ({ indoors, space: true })
   it('opened there, nothing of the corner is fetched; out of it they come, and go in again', async () => {
-    const { rerender } = render(<BuddyHost viewer="v1" at={`/marketing/1`} page={page(true)} />)
+    const { rerender } = render(<BuddyHost viewer="v1" at="/marketing/1" page={page(true)} />)
     await waitFor(() => expect(db.rpc).toHaveBeenCalled())
     expect(eng.api.start).not.toHaveBeenCalled()
-    rerender(<BuddyHost viewer="v1" at={`/marketing/2`} page={page(false)} />)
+    rerender(<BuddyHost viewer="v1" at="/marketing/2" page={page(false)} />)
     await started()
     expect(host().look().buddy.on).toBe(true)
     eng.api.look.mockClear()
-    rerender(<BuddyHost viewer="v1" at={`/marketing/3`} page={page(true)} />)
+    rerender(<BuddyHost viewer="v1" at="/marketing/3" page={page(true)} />)
     expect([host().look().buddy.on, eng.api.look.mock.calls.length]).toEqual([false, 1])
     expect(actions.saveMktBuddy).not.toHaveBeenCalled()
   })
@@ -173,13 +188,15 @@ describe('who wrote, and was not read yet', () => {
   const asked = () => db.rpc.mock.calls.filter(c => c[0] === 'mkt_buddy_calls').length
   const calls = (told: string[] = []) => (host().calls?.(new Set(told)) ?? []).map(c => [c.kind, c.from, c.words])
   const stand = async () => {
-    const drawn = render(<BuddyHost viewer="v1" at={`/marketing/1`} page={page} />)
+    const drawn = render(<BuddyHost viewer="v1" at="/marketing/1" page={page} />)
     await started()
     return drawn
   }
+  /** The bell and the menu are told that something was read. */
   const count = vi.fn()
-  beforeEach(() => window.addEventListener('mkt:shell-reload', count))
-  afterEach(() => window.removeEventListener('mkt:shell-reload', count))
+  let off = () => {}
+  beforeEach(() => { off = onWord(['read'], count) })
+  afterEach(() => off())
 
   it('is theirs to say: who, on what, the first words — but for what this device was told', async () => {
     wrote(line('n1'))
@@ -196,9 +213,9 @@ describe('who wrote, and was not read yet', () => {
     const [call] = host().calls?.(new Set()) ?? []
     act(() => host().openCall?.(call))
     expect([talk.writeMktTalk.mock.calls, router.push.mock.calls]).toEqual([[[{ do: 'read', says: ['say-n1'] }]], [[`/marketing/projects/TSK-CAR-2612-014#talk-${THREAD}`]]])
-    // Gone at once, before anybody was asked again; then the bell counts.
+    // Gone at once, before anybody was asked again; then the bell counts, and is told of it once.
     expect(calls()).toEqual([])
-    await waitFor(() => expect(count).toHaveBeenCalled())
+    await waitFor(() => expect(count).toHaveBeenCalledTimes(1))
     const here = vi.fn(() => true)
     const off = hostTalk(here)
     act(() => host().openCall?.(call))
@@ -226,25 +243,28 @@ describe('who wrote, and was not read yet', () => {
     act(() => host().openCall?.(call))
     expect([onBell.mock.calls.length, router.push.mock.calls.length, talk.writeMktTalk.mock.calls.length, push.readNotices.mock.calls.length]).toEqual([1, 0, 0, 0])
   })
-  it('asked with a page, not with every one of them; asked for by the engine it is asked at once, and what came since the bell counts too', async () => {
+  it('asked as the bell has something new, the engine told of it once; with another page only once it is a minute old', async () => {
     wrote(line('n1'))
     const { rerender } = await stand()
     await waitFor(() => expect(calls()).toHaveLength(1))
-    rerender(<BuddyHost viewer="v1" at={`/marketing/2`} page={page} />)
-    expect([asked(), count.mock.calls.length]).toEqual([1, 0])
+    rerender(<BuddyHost viewer="v1" at="/marketing/2" page={page} />)
+    expect(asked()).toBe(1)
     eng.api.news.mockClear()
     wrote(line('n2', { data: { say: 'later', by: 'ali' }, first: 'ALI', title: 'ALI replied on Draft video' }), line('n1'))
-    await act(async () => { host().ask?.() })
-    expect([asked(), calls().map(c => c[1]), eng.api.news.mock.calls.length, count.mock.calls.length]).toEqual([2, ['Ali · Draft video', 'Mei · Draft video'], 1, 1])
+    await said('notice')
+    expect([asked(), calls().map(c => c[1]), eng.api.news.mock.calls.length]).toEqual([2, ['Ali · Draft video', 'Mei · Draft video'], 1])
     // The same again tells nobody.
-    await act(async () => { host().ask?.() })
-    expect([eng.api.news.mock.calls.length, count.mock.calls.length]).toEqual([1, 1])
+    await said('notice')
+    expect([asked(), eng.api.news.mock.calls.length]).toEqual([3, 1])
+    later(61_000)
+    await act(async () => { rerender(<BuddyHost viewer="v1" at="/marketing/3" page={page} />) })
+    expect(asked()).toBe(4)
   })
   it('their buddies switched off, nobody is asked for: the bell has it', async () => {
     db.rpc.mockImplementation(async (name: string) => ({ data: name === 'mkt_buddy_calls' ? [line('n1')] : row({ set: { on: false, who: ['tiger'], names: {} } }), error: null }))
     await stand()
     const before = asked()
-    await act(async () => { host().ask?.() })
+    await said('notice')
     expect(asked()).toBe(before)
   })
   it('read elsewhere — the bell, another computer —, the engine hears that it is gone', async () => {
@@ -253,19 +273,19 @@ describe('who wrote, and was not read yet', () => {
     await waitFor(() => expect(calls()).toHaveLength(1))
     eng.api.news.mockClear()
     wrote()
-    await act(async () => { window.dispatchEvent(new Event('mkt:shell-reload')) })
+    await said('notice')
     expect([calls(), eng.api.news.mock.calls.length]).toEqual([[], 1])
   })
   it('a slow answer never takes the place of a later one; one that fails leaves what was known', async () => {
     const slow: Array<(v: unknown) => void> = []
     db.rpc.mockImplementation((name: string) => (name === 'mkt_buddy_calls' ? new Promise(r => { slow.push(r) }) : Promise.resolve({ data: row(), error: null })))
     await stand()
-    act(() => host().ask?.())
+    await said('notice')
     expect(slow).toHaveLength(2)
     await act(async () => { slow[1]({ data: [line('n2')], error: null }) })
     await act(async () => { slow[0]({ data: [line('n1')], error: null }) })
     expect(host().calls?.(new Set()).map(c => c.ids)).toEqual([['n2']])
-    act(() => host().ask?.())
+    await said('notice')
     await act(async () => { slow[2]({ data: null, error: { message: 'no' } }) })
     expect(calls()).toHaveLength(1)
   })
@@ -273,7 +293,7 @@ describe('who wrote, and was not read yet', () => {
 
 describe('their page in Settings', () => {
   const open = async () => {
-    render(<><BuddyHost viewer="v1" at={`/marketing/1`} /><section aria-label="Working Buddy"><BuddyPage at="who" /></section></>)
+    render(<><BuddyHost viewer="v1" at="/marketing/1" /><section aria-label="Working Buddy"><BuddyPage at="who" /></section></>)
     await started()
     return within(screen.getByRole('region', { name: 'Working Buddy' }))
   }

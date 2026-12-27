@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { chatListFromRow, chatMessageFromRow, chatThreadFromRow, type ChatList, type ChatMessage } from '@/lib/marketing/chat'
 import { homesOf } from '@/lib/marketing/home/room'
+import { said as news } from '@/test/mkt-pulse'
 import { sampleStaff } from '@/test/mkt-sample'
 import { sampleChats, sampleHomes, sampleTalk } from '@/test/mkt-sample-home'
 
@@ -18,6 +19,7 @@ vi.mock('@/components/hrv/toast', () => ({ flash }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
 
 import { DropHost } from '../frame/Drop'
+import { onWord } from '../shell/pulse'
 import TeamChat from './TeamChat'
 import { useTalk } from './useTalk'
 
@@ -169,6 +171,34 @@ describe('direct messages, by its title', () => {
       expect(now.readChatListNow).toHaveBeenCalled()
     } finally { vi.useRealTimers() }
   })
+  // 2026-12-27 — production stood still, and half of what it was asked were open pages: they are told now, and by the clock hardly at all.
+  it('read again as somebody writes in it; what is written in another chat, the list says', async () => {
+    draw({ list: list() })
+    await later()
+    const asked = () => [now.readChatThread.mock.calls.map(c => c[0]), now.readChatListNow.mock.calls.length]
+    expect(asked()).toEqual([[], 0])
+    now.readChatThread.mockResolvedValue({ with: 'lobby', messages: [said(40, 'Mei', 'Lunch?')], more: true })
+    await news('chat', 'lobby')
+    expect([asked(), lines().at(-1)]).toEqual([[['lobby'], 0], 'Lunch?'])
+    await news('chat', id('Ali'))
+    expect(asked()).toEqual([['lobby'], 1])
+    // Whose is not known — heard again after the line was lost: both.
+    await news('chat')
+    expect(asked()).toEqual([['lobby', 'lobby'], 2])
+    // The bell’s lines are none of its business.
+    await news('notice')
+    expect(asked()).toEqual([['lobby', 'lobby'], 2])
+  })
+  it('what the thread brought and nobody read is new among the chats too, without asking for it', async () => {
+    draw({ list: { ...list(), lobby: { last: null, unread: false } } })
+    now.readChatThread.mockResolvedValue({ with: 'lobby', messages: [said(41, 'Mei', 'The poster is up')], more: true })
+    await news('chat', 'lobby')
+    now.readChatThread.mockResolvedValue({ with: id('Ali'), messages: [], more: false })
+    await go(/Ali/)
+    fireEvent.click(screen.getByRole('button', { name: /^Ali/ }))
+    expect(screen.getByRole('option', { name: /Team chat/ })).toHaveTextContent('New')
+    expect(now.readChatListNow).not.toHaveBeenCalled()
+  })
   it('opened from the address, on a colleague — read, not marked by itself', async () => {
     now.readChatThread.mockResolvedValue({ with: id('Mei'), messages: [said(30, 'Mei', 'Are you in?')], more: false })
     draw({ list: list(), openWith: id('Mei') })
@@ -271,7 +301,7 @@ describe('@ and a name, in the team’s chat', () => {
   })
   it('one’s name in what is read now: the bell counts again — not for a message without it, nor before it is kept', async () => {
     const heardBell = vi.fn()
-    window.addEventListener('mkt:shell-reload', heardBell)
+    const off = onWord(['read'], heardBell)
     try {
       draw({ more: [said(20, 'Mei', 'Lunch?')] })
       fireEvent.pointerDown(screen.getByRole('log'))
@@ -282,9 +312,8 @@ describe('@ and a name, in the team’s chat', () => {
       draw({ more: [{ ...said(20, 'Mei', '@Rachel lunch?'), names: [id('Rachel')] }] })
       fireEvent.pointerDown(screen.getByRole('log'))
       expect(heardBell).not.toHaveBeenCalled()
-      await later()
-      expect(heardBell).toHaveBeenCalledTimes(1)
-    } finally { window.removeEventListener('mkt:shell-reload', heardBell) }
+      await waitFor(() => expect(heardBell).toHaveBeenCalledTimes(1))
+    } finally { off() }
   })
   it('in a chat of two there is nobody to call', async () => {
     now.readChatThread.mockResolvedValue({ with: id('Mei'), messages: [said(30, 'Mei', 'Are you in?')], more: false })

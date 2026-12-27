@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { navigationTimes } from '@/lib/nav-progress'
 import { isAuditedRoute } from '@/lib/nav-warm'
-import { cameFromMemory, forgetReads, markRead, recentRscFetches, staleInMemory, watchRscFetches } from '@/lib/route-freshen'
+import { askedAgain, cameFromMemory, forgetReads, markRead, recentRscFetches, staleInMemory, watchRscFetches } from '@/lib/route-freshen'
 
 /**
  * How long after a page lands the check runs: long enough for the RSC fetch of
@@ -40,6 +40,7 @@ export default function RouteFreshener() {
       if (isAuditedRoute(pathname) || !staleInMemory(pathname, at)) return
       // The refresh throws the router's whole memory away (Next 15): only this page is on record after it.
       forgetReads(pathname, at)
+      askedAgain(at)
       router.refresh()
     }, FRESHEN_DELAY_MS)
     return () => window.clearTimeout(timer)

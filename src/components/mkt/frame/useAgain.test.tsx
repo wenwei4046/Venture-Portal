@@ -1,26 +1,33 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 
-// 2026-12-27 — an open page read again: asked for, and when the window comes back; never while something is under way.
+// 2026-12-27 — an open page read again: asked for, and when the window comes back a minute or more after it was read; never while something
+// is under way.
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 
+import { wasAskedAgain } from '@/lib/route-freshen'
+import { back } from '@/test/mkt-pulse'
 import { useAgain } from './useAgain'
 
-const back = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
 beforeEach(() => { router.refresh.mockReset() })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe('read again', () => {
-  it('asked for, or the window back: once each; hidden it is not back', async () => {
+  it('asked for, or the window back after a minute: once each; within it the page is as it was, and hidden it is not back', async () => {
     const { result, rerender } = renderHook(() => useAgain(() => false))
     expect(router.refresh).not.toHaveBeenCalled()
     await act(async () => { result.current() })
     rerender()
     expect(router.refresh).toHaveBeenCalledTimes(1)
+    await back(30_000)
+    await back(20_000)
+    expect(router.refresh).toHaveBeenCalledTimes(1)
     await back()
     expect(router.refresh).toHaveBeenCalledTimes(2)
+    // What the server draws then is no write of anybody’s: the shell asks nothing for it.
+    expect([wasAskedAgain(performance.now()), wasAskedAgain(performance.now())]).toEqual([true, false])
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     await back()
     expect(router.refresh).toHaveBeenCalledTimes(2)

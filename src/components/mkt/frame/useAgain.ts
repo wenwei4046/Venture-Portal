@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { askedAgain, MINUTE } from '../shell/pulse'
+import { askedAgain } from '@/lib/route-freshen'
+import { MINUTE } from '../shell/pulse'
 
 /** The open page read again: when it is asked for — a step was refused, so what the page shows is not so any more — and when
  * the window comes back a minute or more after the page was read last (the server draws the whole of it). It waits while something is under way (`busy`, asked
@@ -29,7 +30,7 @@ export function useAgain(busy: () => boolean, read?: () => void): () => void {
     at.current = Date.now()
     if (read) read()
     else {
-      askedAgain()
+      askedAgain(performance.now())
       router.refresh()
     }
   })

@@ -25,6 +25,7 @@ import { calledName, initialOf, personHue, titleWords } from '@/lib/marketing/sh
 import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE } from '@/lib/marketing-view'
 import { appTabAt, appTabOf, appTabs, MKT_MORE, moreRows, type AppTab, type AppTabRow } from '@/lib/mkt-app/tabs'
 import { canDo } from '@/lib/permission-actions'
+import { wasAskedAgain } from '@/lib/route-freshen'
 import BuddyHost from '../buddy/BuddyHost'
 import { useBuddies } from '../buddy/store'
 import NewCampaign from '../campaign/NewCampaign'
@@ -43,7 +44,7 @@ import MktNotices from './MktNotices'
 import { groundStyle, MKT_GROUND, MktBare, MktCard } from './MktPage'
 import MktSettings, { type SettingsTab } from './MktSettings'
 import MktViewName from './MktViewName'
-import { tell, useChannel, wasAsked } from './pulse'
+import { tell, useChannel } from './pulse'
 import { countAgain, useMktShell } from './useMktShell'
 import s from './shell.module.css'
 
@@ -112,7 +113,7 @@ export default function MktShell({
   useEffect(() => {
     if (drawn.current === user) return
     drawn.current = user
-    if (!wasAsked()) tell('wrote')
+    if (!wasAskedAgain(performance.now())) tell('wrote')
   }, [user])
   const [folded, setFolded] = useState(initialCollapsed)
   const [kept, setLook] = useState(initialLook)

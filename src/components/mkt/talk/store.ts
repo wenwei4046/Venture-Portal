@@ -5,7 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { talkCountsFromRow, talkFromRow, type TalkCount, type TalkCounts, type TalkDoc } from '@/lib/marketing/talk'
 import { VIEW_AS_PERSON_MARK } from '@/lib/view-as'
 import { createClient } from '@/lib/supabase/client'
-import { onWord } from '../shell/pulse'
+import { asker } from '../shell/pulse'
 
 // What comments are read from (Marketing View v2, 2026-12-27 — note 07): the browser, on the person's own session, as the bell's
 // list and the chat are — never a Server Action, nor a page's own read. One store for how many are open on each page: every
@@ -28,29 +28,21 @@ export const onlyLooking = () => typeof document !== 'undefined' && document.coo
 
 // ── How many are open on each page ──
 
-const STALE = 60_000
 let counts: TalkCounts = new Map()
-let readAt = 0
-let going: Promise<void> | null = null
 const ears = new Set<() => void>()
 const tell = (next: TalkCounts) => { counts = next; ears.forEach(f => f()) }
 
-/** Read again; within a minute of the last time only when something changed (`now`). */
-export function askCounts(now = false): Promise<void> {
-  if (going) return going
-  if (!now && Date.now() - readAt < STALE) return Promise.resolve()
-  going = (async () => {
-    try {
-      const { data, error } = await db().rpc('mkt_talk_counts')
-      if (error) return
-      readAt = Date.now()
-      tell(talkCountsFromRow(data))
-    } catch { /* what stands stays */ } finally {
-      going = null
-    }
-  })()
-  return going
+let turn = 0
+async function readCounts() {
+  const mine = ++turn
+  try {
+    const { data, error } = await db().rpc('mkt_talk_counts')
+    // Asked again meanwhile: the later answer is the one.
+    if (!error && mine === turn) tell(talkCountsFromRow(data))
+  } catch { /* what stands stays */ }
 }
+/** Asked with a page once it is a minute old, and as the bell has something new or something was read. */
+let counted = asker(() => void readCounts())
 /** A page's conversations as they were just read or changed: its row says so at once. */
 export function countsOf(doc: TalkDoc) {
   const open = doc.threads.filter(t => !t.doneAt)
@@ -63,25 +55,19 @@ export function countsOf(doc: TalkDoc) {
   tell(next)
 }
 
-const back = () => { if (document.visibilityState === 'visible') void askCounts() }
-let deaf: (() => void) | null = null
+let letGo = () => {}
 function listen(f: () => void) {
-  if (!ears.size) {
-    document.addEventListener('visibilitychange', back)
-    deaf = onWord(['notice', 'read'], () => void askCounts(true))
-  }
+  if (!ears.size) letGo = counted.goOn({ on: ['notice', 'read'] })
   ears.add(f)
   return () => {
     ears.delete(f)
-    if (ears.size) return
-    document.removeEventListener('visibilitychange', back)
-    deaf?.()
+    if (!ears.size) letGo()
   }
 }
 /** One page's: a row is drawn again only when it has some. */
 export function useTalkCount(id: string): TalkCount | undefined {
   const now = useSyncExternalStore(listen, () => counts.get(id), () => undefined)
-  useEffect(() => { void askCounts() }, [])
+  useEffect(() => { if (counted.due()) counted.now() }, [])
   return now
 }
 // ── Read, on the person's own move ──
@@ -113,6 +99,6 @@ export const openTalk = (code: string, thread: string | null) => [...hosts].some
 /** For tests: as a browser that just came. */
 export function forgetTalks() {
   counts = new Map()
-  readAt = 0
+  counted = asker(() => void readCounts())
   readNowAt.clear()
 }
