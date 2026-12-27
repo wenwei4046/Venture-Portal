@@ -208,8 +208,8 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     }, p.title)]
   })
   const written_ = minutes.map((m): WorkRow => {
-    // Done once they are written (note 05); a project's own wait for their PIC there.
-    const lane: Lane = m.intake ? (m.tone === 'done' ? 'done' : m.tone === 'red' ? 'back' : m.tone === 'waiting' ? 'ok' : 'way') : m.written ? 'done' : m.tone === 'red' ? 'back' : 'way'
+    // Done once they are done with (note 05); a project's own wait for their PIC there.
+    const lane: Lane = m.tone === 'done' ? 'done' : m.tone === 'red' ? 'back' : m.tone === 'waiting' ? 'ok' : 'way'
     return made({
       key: m.id, kind: 'min', code: m.code, name: m.title, href: m.href, co: null, who: calledName(m.by) || '–', stand: standOf({ lane, part: 0.5 }, now), linked: m.tasks.map(t => t.id), intake: m.intake,
       gist: [

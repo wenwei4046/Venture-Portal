@@ -346,6 +346,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   .bar[data-tight] [data-days] > svg:first-child { display: none; }
   .bar[data-tight='2'] > .title { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
   .bar .seg { margin-right: 4px; }
+  .bar .btn + .plus { margin-left: 6px; }
 }
 /* Three tabs beside the way back and the bell, on the narrowest phone; with the largest text they slide. */
 @container mv (max-width: 374px) {

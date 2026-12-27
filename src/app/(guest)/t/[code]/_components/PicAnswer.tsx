@@ -4,9 +4,9 @@ import { useState, useTransition } from 'react'
 import { nameOk } from '@/lib/marketing/pic'
 import s from './pic.module.css'
 
-// The PIC's answer on the simpler views (Workflow Builder 2a › PIC link view; minutes that stand on their own): Request
-// changes · Approve; Approve asks their full name, Request changes what should change — sent with what they read (the
-// database checks the code itself, as before).
+// The PIC's answer on the simpler task view (Workflow Builder 2a › PIC link view): Request changes · Approve; Approve asks
+// their full name, Request changes what should change — sent with what they read (the database checks the code itself, as
+// before).
 
 export default function PicAnswer({ what, eg, most, send }: {
   /** What they are approving. */
@@ -38,7 +38,7 @@ export default function PicAnswer({ what, eg, most, send }: {
     })
   if (step === 'choose') {
     return (
-      <div className={s.choose}>
+      <div className={`${s.choose} ${s.wide}`}>
         <button type="button" className={`${s.btn} ${s.ghost}`} onClick={() => go('changes')}>Request changes</button>
         <button type="button" className={`${s.btn} ${s.approve}`} onClick={() => go('approve')}>Approve</button>
       </div>

@@ -25,7 +25,7 @@ interface Sample {
 const read = (file: string) => JSON.parse(readFileSync(join(process.cwd(), 'docs/design_handoff_marketing_view_v2/sample-data', file), 'utf8'))
 const TASKS = read('tasks.json') as { tasks: Sample[]; briefs: Record<string, string> }
 const FLOWS = (read('workflows.json') as { rows: { id: string; stages: { name: string; todo: Todo[]; ok: string[] }[] }[] }).rows
-const MINUTES = (read('minutes.json') as { rows: { id: string; name: string; who: string; on: string; people: string[]; ok: string; done: boolean; tasks: string[]; signed?: { pic?: string }; parts: { t: string; v?: unknown }[] }[] }).rows
+const MINUTES = (read('minutes.json') as { rows: { id: string; name: string; who: string; on: string; people: string[]; done: boolean; tasks: string[]; parts: { t: string; v?: unknown }[] }[] }).rows
 
 export const SAMPLE_TODAY = '2026-12-24'
 export const SAMPLE_NOW = new Date('2026-12-24T17:05:00+08:00')
@@ -148,7 +148,7 @@ export const sampleMinutes = (): Row => ({
   rows: MINUTES.map(m => {
     const written = (t: string) => (m.parts.find(p => p.t === t)?.v ?? []) as string[]
     return {
-      id: m.id, code: m.id, title: m.name, intake: false, status: !m.done ? 'draft' : m.ok && !m.signed?.pic ? 'sent' : 'completed', writer: IDS[m.who], by: m.who, mine: true, day: m.on, made: m.on, madeAt: at(`${m.on} 09:00`), updatedAt: at(`${m.on} 09:00`),
+      id: m.id, code: m.id, title: m.name, intake: false, status: m.done ? 'completed' : 'draft', writer: IDS[m.who], by: m.who, mine: true, day: m.on, made: m.on, madeAt: at(`${m.on} 09:00`), updatedAt: at(`${m.on} 09:00`),
       project: null, trackId: null, attendees: m.people.map(n => IDS[n]), who: m.people.map(n => IDS[n]), text: '', decided: written('decide').slice(0, 3),
       acts: (written('action') as unknown as string[][]).slice(0, 4).map(([what, who, due]) => [what, IDS[who], due]),
       links: m.tasks.map(id => { const t = all.find(x => x.id === id); return { id, trackId: id, title: t?.name ?? id, sub: t ? `co-${COMPANIES[t.co]}` : '' } }),
