@@ -11,7 +11,7 @@ import b from './billing.module.css'
 const KINDS = [{ kind: 'recurring', name: 'Recurring', icon: 'repeat' }, { kind: 'one', name: 'One-time', icon: 'once' }] as const
 
 /** One company's bill of a month: what comes every month, what comes once, and at its foot the whole of it with the one button. */
-export default function Bill({ co, list, month, book, goods, open, fresh, does, setOpen, submit, empty }: {
+export default function Bill({ co, list, month, book, goods, open, fresh, unsaved, does, setOpen, submit, empty }: {
   co: BookCo
   list: readonly OnMonth[]
   month: string
@@ -19,6 +19,7 @@ export default function Bill({ co, list, month, book, goods, open, fresh, does, 
   goods: readonly BookGood[]
   open: string
   fresh: string
+  unsaved: ReadonlySet<string>
   does: LineDoes | null
   setOpen: (id: string) => void
   submit: (() => void) | null
@@ -66,7 +67,8 @@ export default function Bill({ co, list, month, book, goods, open, fresh, does, 
             </header>
             {mine.map(x => (
               <Line
-                key={x.line.id} on={x} month={month} open={open === x.line.id} fresh={fresh === x.line.id} good={goods.find(g => g.id === x.line.product) ?? null} co={co.code} does={does} span={book}
+                key={x.line.id} on={x} month={month} open={open === x.line.id} fresh={fresh === x.line.id} unsaved={unsaved.has(x.line.id)}
+                good={goods.find(g => g.id === x.line.product) ?? null} co={co.code} does={does} span={book}
                 setOpen={yes => setOpen(yes ? x.line.id : '')}
               />
             ))}

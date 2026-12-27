@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// 2026-12-27 — Billing's writes (note 17, mig 20261227100000): what is a refusal and what is no answer — a page that took one for the
+// 2026-12-27 — Billing's writes (note 17, migs 20261227100000 and 20261227160000): what is a refusal and what is no answer — a page that took one for the
 // other drew a bill as submitted that never was —, and what became of a line taken off, as the database says it.
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }))
@@ -11,7 +11,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
 import { cutMktSold, readMktBills, saveMktSold, submitMktBills } from './bill-actions'
 
-const L = '11111111-1111-4111-8111-111111111111'
+const L = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222'
 const book = { read: 5, today: '2026-12-24', now: '2026-12-01', from: '2026-12-01', to: '2027-12-01', cos: [], goods: [], closed: [], lines: [{ id: L, name: 'Monthly ads', kind: 'recurring', first: '2026-12-01', over: 1, rev: 2, months: [] }] }
 /** What the database answers to a write, and to the reading after it — the last one again and again. */
 const says = (write: unknown, ...reads: unknown[]) => {
@@ -29,7 +29,7 @@ describe('Billing’s writes', () => {
 
   it('no answer is thrown as none, never said as a refusal: the line to the database broke, or how it stands could not be read', async () => {
     says(broke('TypeError: fetch failed'), fine(book))
-    await expect(submitMktBills('2026-12', [{ id: L, amount: 5 }])).rejects.toThrow('No answer')
+    await expect(submitMktBills('2026-12', [{ id: L, amount: 5, bill: B }])).rejects.toThrow('No answer')
     says(broke('Mei changed Monthly ads since you opened it.', 'PT409'), broke('fetch failed'))
     await expect(saveMktSold(L, 1, { note: 'x' })).rejects.toThrow('No answer')
     // Written, but not to be read since: it is asked again, or the book is — never said to be refused.
@@ -41,7 +41,27 @@ describe('Billing’s writes', () => {
 
   it('the database’s own trouble is not said in its own words', async () => {
     says(broke('canceling statement due to statement timeout', '57014'), fine(book))
-    expect(await submitMktBills('2026-12', [{ id: L, amount: 5 }])).toEqual({ ok: false, reason: 'It could not be submitted. Please try again.' })
+    expect(await submitMktBills('2026-12', [{ id: L, amount: 5, bill: B }])).toEqual({ ok: false, reason: 'It could not be submitted. Please try again.' })
+  })
+
+  it('submitted at the amount that stood on the page, under the id the page gives its bill; the answer names those this call made', async () => {
+    says(fine({ confirmed: 1, bills: [{ id: B, line: L, amount: 5 }] }), fine(book))
+    expect(await submitMktBills('2026-12', [{ id: L, amount: 5, bill: B }])).toMatchObject({ ok: true, bills: [{ id: B, line: L }] })
+    expect(mocks.rpc).toHaveBeenCalledWith('mkt_bill_confirm', { p_month: '2026-12-01', p_projects: [L], p_seen: { [L]: { amount: 5, bill: B } } })
+    // Somebody had submitted it at that amount already: none is this call's.
+    says(fine({ confirmed: 0, bills: [] }), fine(book))
+    expect(await submitMktBills('2026-12', [{ id: L, amount: 5, bill: B }])).toMatchObject({ ok: true, bills: [] })
+    says(fine(), fine(book))
+    expect([await submitMktBills('2026-12', [{ id: L, amount: 5, bill: 'mine' }]), mocks.rpc.mock.calls.length]).toEqual([{ ok: false, reason: 'Pick what to submit.' }, 0])
+  })
+
+  it('a line’s change, only what changed: over how many months, and the month they begin in', async () => {
+    says(fine(), fine(book))
+    await saveMktSold(L, 1, { over: 1, first: '2026-12' })
+    expect(mocks.rpc).toHaveBeenCalledWith('mkt_sold_save', { p_id: L, p_rev: 1, p_patch: { over: 1, first: '2026-12-01' } })
+    await saveMktSold(L, 1, { over: 2 })
+    expect(mocks.rpc).toHaveBeenCalledWith('mkt_sold_save', { p_id: L, p_rev: 1, p_patch: { over: 2 } })
+    expect(await saveMktSold(L, 1, { over: 1, first: 'soon' })).toEqual({ ok: false, reason: 'Pick the month.' })
   })
 
   it('a line taken off: removed, or stopped, as the database says it', async () => {

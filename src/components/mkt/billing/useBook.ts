@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addMktSold, cutMktSold, readMktBills, restoreMktSold, saveMktSold, submitMktBills, takeBackMktBills, type BillAnswer } from '@/lib/marketing/bill-actions'
 import {
-  clashes, cutFrom, lineFrom, patched, submittedOn, takenBack, type Book, type BookGood, type BookLine, type LinePatch, type OnMonth,
+  clashes, cutFrom, lineFrom, patched, sending, takenBack, type Book, type BookGood, type BookLine, type LinePatch, type OnMonth,
 } from '@/lib/marketing/bill-book'
 
 // Billing's book as this window has it: what the database last answered, and over it what was done here and is not answered yet —
@@ -11,13 +11,16 @@ import {
 // are kept a moment after the typing stops, a pick at once, on the count the line had as that began. Somebody else was faster: theirs
 // is drawn, and what was changed here is sent again on top of it — unless both changed the same thing: then theirs stands, that
 // is said, and Undo puts this one's there.
-// Nobody answered. A line's change, and a product put on the bill, are the same however often they are asked: they stay, and are asked
-// again until somebody does. Submitted, taken back, taken off is drawn only where it is so: the book is read, until it can be, and says
-// what became of it. Whatever was done after that was never sent: it goes off the page, and that is said — what was typed stays.
+// Nobody answered. A line's change, and a product put on the bill, are the same however often they are asked: they stay — each line of them says
+// that it is not saved —, and are asked again until somebody does. Submitted, taken back, taken off is drawn only where it is so: the book is read,
+// until it can be, and says what became of it — that it was not done only a moment later: the server may be at it still. Whatever was done after
+// that was never sent: it goes off the page, and that is said — what was typed stays. The page left meanwhile: it stands there when it is opened next.
 
 const WAIT = 700
 /** So long until what nobody answered is asked again. */
 const AGAIN = 5000
+/** So long until the book is read once more, where it says that something was not done. */
+const LATE = 2500
 const TRIES = 3
 const UNSAVED = 'It could not be saved'
 const UNHEARD = 'No answer came back'
@@ -48,8 +51,17 @@ interface Op {
   /** Nobody answered this one: the book is read for it, in its place. */
   of?: Op
 }
-interface State { book: Book; ops: readonly Op[] }
+interface State {
+  book: Book
+  ops: readonly Op[]
+  /** Nobody answered the last that was asked: what is typed, or was put on, is not kept. */
+  lost: boolean
+}
 
+/** What nobody had answered as the page was left: it stands on it again, and is asked again, when it is opened next. */
+let left: readonly Op[] = []
+/** The number of the last thing done, on whichever page. */
+let count = 0
 /** The newest this window knows: the router shows a page opened again within five minutes as it was read then. */
 let newest: Book | null = null
 const known = (read: Book) => (newest && newest.read > read.read ? newest : read)
@@ -70,20 +82,23 @@ export interface BillBook {
   lines: BookLine[]
   /** Something is not kept yet. */
   waits: boolean
+  /** The lines something of which is not, and nobody answers. */
+  unsaved: ReadonlySet<string>
   /** `typed`: words, or a price: kept once the typing stops. */
   change: (id: string, patch: LinePatch, typed?: boolean) => void
   /** What was typed is kept now. */
   settle: () => void
   add: (good: BookGood, co: string, month: string) => string
   cut: (line: BookLine, month: string) => void
-  submit: (list: readonly OnMonth[], month: string, says: string) => void
+  /** `says`: those of them this press submitted, in words. */
+  submit: (list: readonly OnMonth[], month: string, says: (made: readonly OnMonth[]) => string) => void
   back: (line: BookLine, month: string) => void
   /** Read again; null: it could not be. */
   reread: () => Promise<Book | null>
 }
 
 export function useBook(sent: Book, say: (text: string, undo?: () => void) => void): BillBook {
-  const [state, setState] = useState<State>(() => ({ book: known(sent), ops: [] }))
+  const [state, setState] = useState<State>(() => ({ book: known(sent), ops: left, lost: left.length > 0 }))
   const live = useRef(state)
   const set = useCallback((next: State) => {
     if (!newest || next.book.read >= newest.read) newest = next.book
@@ -93,9 +108,6 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
   const timer = useRef(0)
   const again = useRef(0)
   const going = useRef(false)
-  const count = useRef(0)
-  /** That nobody answers was said already. */
-  const told = useRef(false)
   const here = useRef(true)
 
   // The page drawn again: what it brought, unless this window knows better.
@@ -108,12 +120,15 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
   const unheard = (op: Op) => {
     const behind = live.current.ops.filter(o => o.key !== op.key)
     const off = behind.filter(o => !o.typed)
-    set({ ...live.current, ops: [op, ...behind.filter(o => o.typed && !off.some(x => x.adds && x.on === o.on))] })
+    const told = live.current.lost
+    // Whether it was done nobody knows: until somebody does, the page stands as the book has it.
+    const still: Op = op.of ? { ...op, see: lines => lines } : op
+    set({ ...live.current, ops: [still, ...behind.filter(o => o.typed && !off.some(x => x.adds && x.on === o.on))], lost: true })
     const says = op.of ? UNHEARD : UNSAVED
     if (off.length) say(`${says}: ${[...new Set(off.map(o => o.not))].join(', ')}.`)
-    else if (!told.current) say(`${says}. Please try again.`)
-    told.current = true
+    else if (!told) say(`${says}. Please try again.`)
     if (here.current) again.current = window.setTimeout(() => void run.current(), AGAIN)
+    else left = live.current.ops.filter(o => o.typed || o.adds)
   }
 
   run.current = async () => {
@@ -125,12 +140,15 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
         const { key, on, of, typed: t, adds } = op
         const rest = () => live.current.ops.filter(o => o.key !== key)
         if (of) {
-          const now = (await readBook()) ?? (await readBook())
-          if (!now) { unheard(op); break }
-          const how = of.seen?.(now) ?? null
-          told.current = false
-          set({ book: now.read > live.current.book.read ? now : live.current.book, ops: rest() })
-          if (how) of.then?.(how)
+          const look = async () => { const now = (await readBook()) ?? (await readBook()); return now && { now, how: of.seen?.(now) ?? null } }
+          let r = await look()
+          if (r && !r.how) {
+            await new Promise<void>(next => { window.setTimeout(next, LATE) })
+            r = await look()
+          }
+          if (!r) { unheard(op); break }
+          set({ book: r.now.read > live.current.book.read ? r.now : live.current.book, ops: rest(), lost: false })
+          if (r.how) of.then?.(r.how)
           else say(`${UNHEARD}: ${of.not}.`)
           continue
         }
@@ -138,10 +156,10 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
         const r = (await go()) ?? (t || adds ? await go() : null)
         if (!r) {
           if (t || adds) { unheard(op); break }
-          set({ ...live.current, ops: [{ key, ready: true, see: lines => lines, send: async () => null, not: op.not, of: op }, ...rest()] })
+          set({ ...live.current, ops: [{ key, ready: true, see: op.see, send: async () => null, not: op.not, of: op }, ...rest()] })
           continue
         }
-        told.current = false
+        if (live.current.lost) set({ ...live.current, lost: false })
         if (r === 'none') set({ ...live.current, ops: rest() })
         else if (r.ok) {
           for (const o of rest()) {
@@ -149,7 +167,7 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
             const y = o.typed
             if (t?.was && y?.was && y.id === t.id) y.was = { ...patched(y.was, t.patch, live.current.book), rev: y.was.rev === t.was.rev ? t.was.rev + 1 : y.was.rev }
           }
-          set({ book: take(live.current.book, r), ops: rest() })
+          set({ ...live.current, book: take(live.current.book, r), ops: rest() })
           op.then?.(r)
         } else {
           const book = r.book && r.book.read > live.current.book.read ? r.book : live.current.book
@@ -163,7 +181,7 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
             continue
           }
           // One that was not put on the bill takes what was typed on it with it.
-          set({ book, ops: adds ? rest().filter(o => o.on !== on) : rest() })
+          set({ ...live.current, book, ops: adds ? rest().filter(o => o.on !== on) : rest() })
           say(r.reason, t && moved ? () => push(changeOp(t.id, t.patch, false, true)) : undefined)
         }
       }
@@ -174,9 +192,9 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
 
   const push = useCallback((op: Omit<Op, 'key'>) => {
     window.clearTimeout(timer.current)
-    count.current += 1
+    count += 1
     // What waited for the typing to stop goes before what is done after it.
-    set({ ...live.current, ops: [...live.current.ops.map(o => ({ ...o, ready: true })), { ...op, key: count.current }] })
+    set({ ...live.current, ops: [...live.current.ops.map(o => ({ ...o, ready: true })), { ...op, key: count }] })
     if (op.ready) void run.current()
   }, [set])
   const changeOp = useCallback((id: string, patch: LinePatch, quiet: boolean, ready: boolean, was = lineIn(live.current.book, id) ?? null): Omit<Op, 'key'> => {
@@ -236,20 +254,29 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
     }) : change(line.id, { last: how.was }))),
   }), [change, push, say])
 
-  const submit = useCallback((list: readonly OnMonth[], month: string, says: string) => {
-    const ids = list.map(x => x.line.id)
-    const seen = list.map(x => ({ id: x.line.id, amount: x.cell.amount ?? 0 }))
+  const submit = useCallback((list: readonly OnMonth[], month: string, says: (made: readonly OnMonth[]) => string) => {
+    // Each bill has its id from here: where the answer is lost, the page knows its own from somebody else's.
+    const asked = list.map(x => ({ id: x.line.id, amount: x.cell.amount ?? 0, bill: crypto.randomUUID() }))
+    const all = (book: Book) => asked.every(x => billAt(book, x.id, month))
     push({
       ready: true, not: 'nothing was submitted',
-      see: (lines, book) => lines.map(l => (ids.includes(l.id) ? submittedOn(l, month, book.today) : l)),
+      see: (lines, book) => lines.map(l => (asked.some(x => x.id === l.id) ? sending(l, month, book.today) : l)),
       // Pressed again before the first was answered: it is done already.
-      send: async book => (ids.every(id => billAt(book, id, month)) ? 'none' : submitMktBills(month, seen)),
-      seen: book => { const bills = ids.flatMap(line => { const id = billAt(book, line, month); return id ? [{ id, line }] : [] }); return bills.length === ids.length ? { ...DONE, bills } : null },
-      then: how => say(says, how.bills.length ? () => push({
-        ready: true, not: 'nothing was taken back', see: (lines, book) => lines.map(l => (how.bills.some(b => b.line === l.id) ? takenBack(l, month, book) : l)),
-        send: () => takeBackMktBills(how.bills.map(b => b.id), how.bills.map(b => b.line)),
-        seen: book => (how.bills.some(b => billAt(book, b.line, month) === b.id) ? null : DONE),
-      }) : undefined),
+      send: async book => (all(book) ? 'none' : submitMktBills(month, asked)),
+      seen: book => {
+        const bills = asked.flatMap(x => (billAt(book, x.id, month) === x.bill ? [{ id: x.bill, line: x.id }] : []))
+        return bills.length || all(book) ? { ...DONE, bills } : null
+      },
+      then: how => {
+        const made = list.filter(x => how.bills.some(b => b.line === x.line.id))
+        // Every one of them somebody else's: there is nothing here to take back.
+        if (!made.length) return say('Submitted already')
+        say(says(made), () => push({
+          ready: true, not: 'nothing was taken back', see: (lines, book) => lines.map(l => (how.bills.some(b => b.line === l.id) ? takenBack(l, month, book) : l)),
+          send: () => takeBackMktBills(how.bills.map(b => b.id), how.bills.map(b => b.line)),
+          seen: book => (how.bills.some(b => billAt(book, b.line, month) === b.id) ? null : DONE),
+        }))
+      },
     })
   }, [push, say])
 
@@ -260,7 +287,7 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
       see: (lines, book) => swap(lines, line.id, l => takenBack(l, month, book)),
       send: async book => { const id = billAt(book, line.id, month); return id ? takeBackMktBills([id], [line.id]) : 'none' },
       seen: book => (billAt(book, line.id, month) ? null : DONE),
-      then: () => say(`${line.name} taken back`, amount === null ? undefined : () => submit([{ line, cell: { month, part: null, amount, is: 'open', bill: null } }], month, `${line.name} submitted`)),
+      then: () => say(`${line.name} taken back`, amount === null ? undefined : () => submit([{ line, cell: { month, part: null, amount, is: 'open', bill: null } }], month, () => `${line.name} submitted`)),
     })
   }, [push, say, submit])
 
@@ -271,9 +298,11 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
     return now
   }, [say, set])
 
-  // Leaving with something not kept yet is asked about; leaving within the view keeps it on the way.
+  // Leaving the portal with something not kept yet is asked about; within the view it goes on its way, and waits here where nobody answers.
   useEffect(() => {
     here.current = true
+    left = []
+    if (live.current.ops.length) void run.current()
     const ask = (e: BeforeUnloadEvent) => { if (live.current.ops.length) e.preventDefault() }
     window.addEventListener('beforeunload', ask)
     return () => {
@@ -285,6 +314,7 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
   }, [settle])
 
   const lines = useMemo(() => state.ops.reduce((l, op) => op.see(l, state.book), state.book.lines), [state])
-  return useMemo(() => ({ book: state.book, lines, waits: state.ops.length > 0, change, settle, add, cut, submit, back, reread }),
-    [state, lines, change, settle, add, cut, submit, back, reread])
+  const unsaved = useMemo(() => new Set(state.lost ? state.ops.flatMap(o => ((o.typed || o.adds) && o.on) || []) : []), [state])
+  return useMemo(() => ({ book: state.book, lines, waits: state.ops.length > 0, unsaved, change, settle, add, cut, submit, back, reread }),
+    [state, lines, unsaved, change, settle, add, cut, submit, back, reread])
 }

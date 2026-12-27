@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import Link from 'next/link'
 import {
-  cutFrom, fig, invoiceOf, lastSent, leftOf, monthShort, priceAt, priceOpen, rm, saysOf, subOf, termOf, typedPrice, type BookGood, type BookLine, type LinePatch,
+  cutFrom, fig, invoiceOf, lastSent, leftOf, monthShort, openOn, priceAt, priceOpen, rm, saysOf, subOf, termOf, typedPrice, type BookGood, type BookLine, type LinePatch,
   type OnMonth, type Span,
 } from '@/lib/marketing/bill-book'
 import { useDrop } from '../frame/Drop'
@@ -23,13 +23,15 @@ const stop = (e: MouseEvent) => e.stopPropagation()
 const keys = () => !!window.matchMedia?.('(hover: hover)').matches
 
 /** One line of a bill. Pressed, it opens where it stands: its price, how often and until when; once submitted it says where it is. In a month gone by
- * it is read — but for its price, where it has none. */
-export default function Line({ on, month, open, fresh, good, co, does, span, setOpen }: {
+ * it is changed as in this one until it, or one after it, is submitted; then it is read — but for its price, where it has none. */
+export default function Line({ on, month, open, fresh, unsaved, good, co, does, span, setOpen }: {
   on: OnMonth
   month: string
   open: boolean
   /** Just put on the bill. */
   fresh: boolean
+  /** Something of it is not kept, and nobody answers. */
+  unsaved: boolean
   /** Its product as it is on the list now; none. */
   good: BookGood | null
   /** Its company's code. */
@@ -44,7 +46,7 @@ export default function Line({ on, month, open, fresh, good, co, does, span, set
   const button = useRef<HTMLButtonElement>(null)
   const price = useRef<HTMLInputElement>(null)
   const [typed, setTyped] = useState<string | null>(null)
-  const mine = !!does && !line.project && month >= span.now
+  const mine = !!does && openOn(line, month, span)
   const edit = open && mine && !cell.bill
   const asks = open && !!does && !cell.bill && priceOpen(line, month, span)
   const past = !!lastSent(line)
@@ -85,6 +87,7 @@ export default function Line({ on, month, open, fresh, good, co, does, span, set
           />
         ) : null}
         {subOf(line, cell, edit) ? <small>{subOf(line, cell, edit)}</small> : null}
+        {unsaved ? <small className={b.unsaved}>Not saved</small> : null}
       </div>
       {asks ? (
         <div className={b.ask}>
@@ -111,7 +114,7 @@ export default function Line({ on, month, open, fresh, good, co, does, span, set
               <button type="button" aria-pressed={line.kind === 'one'} onClick={() => { if (line.kind === 'recurring') does?.change(line.id, { kind: 'one' }) }}>One-time</button>
             </div>
           ) : null}
-          {cell.bill ? <span className={b.inv}><b>{invoiceOf(cell.bill).no}</b><small>{invoiceOf(cell.bill).says}</small></span> : null}
+          {cell.bill && cell.is !== 'going' ? <span className={b.inv}><b>{invoiceOf(cell.bill).no}</b><small>{invoiceOf(cell.bill).says}</small></span> : null}
           {line.project ? <Link className={b.ofProject} href={`/marketing/projects/${encodeURIComponent(line.project)}`}>{line.project}</Link> : null}
           {term ? (
             <button

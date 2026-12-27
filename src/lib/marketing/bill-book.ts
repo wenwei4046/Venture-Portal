@@ -1,11 +1,12 @@
-// Billing as its page has it (Marketing View v2, 2026-12-27 — note 17, mig 20261227100000): what each company buys of Marketing's
+// Billing as its page has it (Marketing View v2, 2026-12-27 — note 17, migs 20261227100000 and 20261227160000): what each company buys of Marketing's
 // products, a line each, with its months — how much falls in each and how it stands. Read whole from mkt_bill_book(); the
 // figures are the database's. What is changed here and not kept yet is worked out by the same rule until the database has
 // answered (bill-book.test.ts holds the two to the same numbers). Months are 'YYYY-MM'; money is added in sen. Pure.
 
 export type BillKind = 'one' | 'recurring'
-/** To submit · its month has not begun · with Finance · billed · paid. The invoice says it, never a word typed here. */
-export type BillStand = 'open' | 'soon' | 'sub' | 'sent' | 'paid'
+/** To submit · its month has not begun · with Finance · billed · paid. The invoice says it, never a word typed here. `going`: this page has handed
+ * it in, and the database has not said yet that it is. */
+export type BillStand = 'open' | 'soon' | 'going' | 'sub' | 'sent' | 'paid'
 
 export interface CellBill {
   /** '' while the database has not answered. */
@@ -159,8 +160,9 @@ function monthsOf(l: BookLine, span: Span): BookCell[] {
 
 // ── A line changed here ─────────────────────────────────────────────────────────────────────────────────────────────
 
-/** What is sent of a change (`mkt_sold_save`'s patch). `last`: null, until it is stopped — a one-time line, all of its months. */
-export interface LinePatch { note?: string; kind?: BillKind; over?: number; last?: string | null; price?: Pick<BookPrice, 'month' | 'amount'> }
+/** What is sent of a change (`mkt_sold_save`'s patch). `last`: null, until it is stopped — a one-time line, all of its months. `first`, with `over`: the
+ * month it begins in from then on. */
+export interface LinePatch { note?: string; kind?: BillKind; over?: number; first?: string; last?: string | null; price?: Pick<BookPrice, 'month' | 'amount'> }
 
 /** The last month submitted of it; none. */
 export const lastSent = (l: BookLine) => l.months.filter(c => c.bill).at(-1)?.month ?? null
@@ -168,14 +170,19 @@ export const lastSent = (l: BookLine) => l.months.filter(c => c.bill).at(-1)?.mo
 const stepAt = <P extends { month: string }>(l: { kind: BillKind; prices: readonly P[] }, month: string): P | undefined => (l.kind === 'one' ? undefined : l.prices.filter(p => p.month <= month).at(-1)) ?? l.prices[0]
 /** Its price as it is typed: a month's, or a one-time line's whole. None there: none, whatever it was before. */
 export const priceAt = (l: Rule, month: string) => stepAt(l, month)?.amount ?? null
-/** Whether its price may be typed on a month that is not submitted: this one's and those to come; on one gone by only where the line has none,
- * or to put right one given there today. A one-time line's, until part of it is submitted. */
+/** Whether a line may be changed on a month's page: this month's, and those to come; one gone by until it, or one after it, is submitted — not once
+ * Finance has closed it. */
+export const openOn = (l: BookLine, month: string, span: Span) => !l.project && (month >= span.now || ((lastSent(l) ?? '') < month && !span.closed.includes(month)))
+/** Whether its price may be typed on a month that is not submitted. Before one that is, a price stays: another there would be another for the months after
+ * that one too, unseen. Where the line has none it is given one, and that one put right that day — as long as those months have one of their own.
+ * A one-time line's, until part of it is submitted. */
 export function priceOpen(l: BookLine, month: string, span: Span): boolean {
-  if (l.project || (l.kind === 'one' && lastSent(l))) return false
-  if (month >= span.now) return true
-  if (span.closed.includes(month)) return false
+  const sent = lastSent(l)
+  if (l.project || (l.kind === 'one' && sent)) return false
+  if (openOn(l, month, span)) return true
+  if (!sent || span.closed.includes(month)) return false
   const step = stepAt(l, month)
-  return !step || step.amount === null || (step.given === span.today && (l.kind === 'one' || step.month === month))
+  return !step || step.amount === null || (step.month === month && step.given === span.today && l.prices.some(p => p.month > month && p.month <= sent))
 }
 
 type Ruled = Pick<BookLine, 'note' | 'kind' | 'first' | 'last' | 'over' | 'prices'>
@@ -184,8 +191,8 @@ function changed<T extends Ruled>(l: T, p: LinePatch, today: string): T {
   let next = { ...l }
   if (p.note !== undefined) next.note = p.note
   if (p.kind && p.kind !== l.kind) next = { ...next, kind: p.kind, over: 1, last: null, prices: l.prices.slice(0, 1) }
-  // All of its months: one that was stopped is not any more.
-  if (p.over) next = { ...next, over: p.over, last: null }
+  // All of its months: one that was stopped is not any more. Its price goes with the month it begins in.
+  if (p.over) next = { ...next, over: p.over, last: null, ...(p.first ? { first: p.first, prices: next.prices.map((x, i) => (i ? x : { ...x, month: p.first as string })) } : {}) }
   if (p.last !== undefined) next.last = p.last && next.kind === 'one' && p.last >= endOf(next) ? null : p.last
   if (p.price) {
     const month = next.kind === 'one' || p.price.month < next.first ? next.first : p.price.month
@@ -206,7 +213,7 @@ export function clashes(was: BookLine, now: BookLine, p: LinePatch): boolean {
   const next = changed(now, p, '')
   const tidy = (v: string | number | null) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : v)
   if (was.kind !== now.kind && p.kind !== now.kind) return true
-  if ((['note', 'kind', 'over', 'last'] as const).some(k => was[k] !== now[k] && tidy(next[k]) !== now[k])) return true
+  if ((['note', 'kind', 'over', 'first', 'last'] as const).some(k => was[k] !== now[k] && tidy(next[k]) !== now[k])) return true
   if (p.price) return priceAt(was, p.price.month) !== priceAt(now, p.price.month) && priceAt(now, p.price.month) !== p.price.amount
   const steps = (l: Ruled) => JSON.stringify(l.prices.map(x => [x.month, x.amount]))
   return steps(was) !== steps(now) && steps(next) !== steps(now)
@@ -220,7 +227,7 @@ export function lineFrom(good: BookGood, co: string, month: string, id: string, 
   }
   return { ...line, months: monthsOf(line, span) }
 }
-/** Off the bill from a month on, this one or one to come: null, it goes; else what is left of it. */
+/** Off the bill from a month on: null, it goes; else what is left of it. */
 export function cutFrom(l: BookLine, month: string, span: Span): BookLine | null {
   if (!lastSent(l) && month <= l.first) return null
   const to = plus(month, -1)
@@ -229,6 +236,8 @@ export function cutFrom(l: BookLine, month: string, span: Span): BookLine | null
 }
 const over = (l: BookLine, month: string, cell: (c: BookCell) => BookCell) => ({ ...l, months: l.months.map(c => (c.month === month ? cell(c) : c)) })
 export const submittedOn = (l: BookLine, month: string, today: string) => over(l, month, c => (c.bill ? c : { ...c, is: 'sub', bill: { id: '', on: today, by: '', no: null, billed: null, paid: null } }))
+/** Handed in, and nobody has said yet that it is: what may be changed of it is as if it were. */
+export const sending = (l: BookLine, month: string, today: string) => over(submittedOn(l, month, today), month, c => (c.bill?.id === '' ? { ...c, is: 'going' } : c))
 /** To submit again, at the price that counts in it by now; a product project's line keeps its amount: its own page has its price. */
 export function takenBack(l: BookLine, month: string, span: Span): BookLine {
   if (l.project) return over(l, month, c => ({ ...c, is: month > span.now ? 'soon' : 'open', bill: null }))
@@ -258,6 +267,7 @@ export function leftOf(l: BookLine): number {
 export const saysOf = (c: BookCell) => {
   const no = c.bill?.no ? ` · ${c.bill.no}` : ''
   if (c.is === 'open') return 'To submit'
+  if (c.is === 'going') return 'Submitting'
   if (c.is === 'soon') return `From 1 ${monthName(c.month)}`
   const b = c.bill
   if (!b) return ''
@@ -270,7 +280,8 @@ export const invoiceOf = (b: CellBill) => ({
 })
 export interface TermPick { v: string; name: string; patch: LinePatch }
 /** Until when, or over how many months: what may still be picked of a line, on a month — null, nothing. A one-time line that was stopped says until when,
- * and goes on whole: over as many months as are picked — once part of it is submitted, over those it had. */
+ * and goes on whole: over as many months as are picked — once part of it is submitted, over those it had. Months that would end before the one it
+ * is picked on begin there: what is picked on a page stays on it. */
 export function termOf(l: BookLine, month: string): { says: string; what: string; now: string; items: TermPick[] } | null {
   if (l.project) return null
   const until = (v: string): TermPick => ({ v, name: `Until ${monthName(v)}`, patch: { last: v } })
@@ -282,7 +293,7 @@ export function termOf(l: BookLine, month: string): { says: string; what: string
       items: [{ v: '', name: 'Until stopped', patch: { last: null } }, ...Array.from({ length: 12 }, (_, i) => until(plus(least, i)))],
     }
   }
-  const over = (n: number): TermPick => ({ v: String(n), name: n > 1 ? `Over ${n} months` : 'All at once', patch: { over: n } })
+  const over = (n: number): TermPick => ({ v: String(n), name: n > 1 ? `Over ${n} months` : 'All at once', patch: { over: n, ...(plus(l.first, n - 1) < month ? { first: month } : {}) } })
   if (sent) return l.last ? { says: until(l.last).name, what: 'Until when', now: l.last, items: [{ v: '', name: `All ${l.over} months`, patch: { last: null } }, until(l.last)] } : null
   const items = [1, 2, 3, 4, 6, 12].map(over)
   return l.last ? { says: until(l.last).name, what: 'Until when', now: l.last, items: [until(l.last), ...items] } : { says: over(l.over).name, what: 'In how many months', now: String(l.over), items }
@@ -324,7 +335,7 @@ export function openBefore(lines: readonly BookLine[], span: Pick<Span, 'closed'
 
 export interface CoSum { co: BookCo; list: OnMonth[]; total: number; what: string }
 export interface StandGroup { is: BillStand; total: number; cos: CoSum[] }
-const ORDER: readonly BillStand[] = ['open', 'soon', 'sub', 'sent', 'paid']
+const ORDER: readonly BillStand[] = ['open', 'soon', 'going', 'sub', 'sent', 'paid']
 const names = (list: readonly OnMonth[]) => {
   const by = new Map<string, number>()
   for (const x of list) by.set(x.line.name, (by.get(x.line.name) ?? 0) + 1)
@@ -348,10 +359,11 @@ export function footOf(list: readonly OnMonth[], month: string, span: Pick<Span,
   const soon = list.some(x => x.cell.is === 'soon')
   const priceless = open.some(x => x.cell.amount === null)
   const shut = span.closed.includes(month)
+  const has = (is: BillStand) => list.some(x => x.cell.is === is)
   return {
     total: totalOf(list), open: !!open.length || soon,
     wait: shut ? `Finance has closed ${monthName(month)}` : priceless ? 'A price is missing' : open.length ? null : 'Its month has not started',
-    says: open.length ? 'Submit bill' : `Submit from 1 ${monthShort(month)}`, is: list.some(x => x.cell.is === 'sub') ? 'sub' : list.some(x => x.cell.is === 'sent') ? 'sent' : 'paid',
+    says: open.length ? 'Submit bill' : `Submit from 1 ${monthShort(month)}`, is: (['going', 'sub', 'sent'] as const).find(has) ?? 'paid',
   }
 }
 

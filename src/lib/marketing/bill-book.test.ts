@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bookFromRow, clashes, cutFrom, duesOf, fig, footOf, inside, invoiceOf, leftOf, lineFrom, monthSum, onMonth, openBefore, patched, plus, priceAt, priceOpen, ready, saysOf, standGroups,
-  stillOpen, submittedOn, subOf, takenBack, termOf, totalOf, typedPrice, type Book, type BookItem, type BookLine, type BookTask,
+  bookFromRow, clashes, cutFrom, duesOf, fig, footOf, inside, invoiceOf, leftOf, lineFrom, monthSum, onMonth, openBefore, openOn, patched, plus, priceAt, priceOpen, ready, saysOf, sending,
+  standGroups, stillOpen, submittedOn, subOf, takenBack, termOf, totalOf, typedPrice, type Book, type BookItem, type BookLine, type BookTask,
 } from './bill-book'
 
 // 2026-12-27 — Marketing View v2, Billing (note 17): the page works out what is changed and not kept yet by the rule the database
@@ -71,18 +71,27 @@ describe('a line changed here, before the database answers', () => {
     expect(priceAt(line({ kind: 'one', prices: [step(NOW, null)] }), NOW)).toBeNull()
   })
 
-  it('a month gone by is read: a price is typed there only where the line has none — or put right, the day it was given', () => {
-    const open = (l: BookLine, ...months: string[]) => months.map(m => priceOpen(l, m, span))
-    expect(open(line(), '2026-10', '2026-11', NOW, '2027-01')).toEqual([false, false, true, true])
-    const bare = line({ prices: [step('2026-10', null), step('2027-01', 300)] })
-    expect(open(bare, '2026-10', '2026-11')).toEqual([true, true])
-    // Given in November: from that month on, until its own next step.
-    const given = patched(bare, { price: { month: '2026-11', amount: 100 } }, span)
-    expect([given.prices, amounts(given)['2026-10'], amounts(given)['2026-11'], amounts(given)[NOW], amounts(given)['2027-01']]).toEqual([[step('2026-10', null), step('2026-11', 100, TODAY), step('2027-01', 300)], null, 100, 100, 300])
-    expect([open(given, '2026-11'), priceOpen(given, '2026-11', { ...span, today: '2026-12-25' })]).toEqual([[true], false])
-    // A month Finance has closed is given none: nothing is submitted in it any more.
-    expect(priceOpen(bare, '2026-11', { ...span, closed: ['2026-11'] })).toBe(false)
-    expect(open({ ...line(), project: 'MKT-1' }, NOW)).toEqual([false])
+  const MONTHS = ['2026-10', '2026-11', NOW, '2027-01']
+  const open = (l: BookLine, s = span) => MONTHS.map(m => [openOn(l, m, s), priceOpen(l, m, s)].map(Number).join(''))
+  it('a month gone by is changed as this one is, until it or one after it is submitted — never once Finance has closed it', () => {
+    expect(open(line())).toEqual(['11', '11', '11', '11'])
+    // A month submitted has no price to type: its cell says so (Line.tsx).
+    expect(open(sent(line(), '2026-10'))).toEqual(['00', '11', '11', '11'])
+    expect(open(sent(line(), NOW))).toEqual(['00', '00', '11', '11'])
+    expect(open(takenBack(sent(line(), NOW), NOW, span))).toEqual(['11', '11', '11', '11'])
+    expect(open(line(), { ...span, closed: ['2026-10', '2026-11'] })).toEqual(['00', '00', '11', '11'])
+    expect(open({ ...line(), project: 'MKT-1' })).toEqual(['00', '00', '00', '00'])
+  })
+
+  it('before a month submitted a price is given only where the line has none, and that one put right that day — as long as the months after have one of their own', () => {
+    // None since October, 1,500 from December on: December submitted.
+    const bare = sent(line({ prices: [step('2026-10', null), step(NOW, 1500)] }), NOW)
+    expect(open(bare)).toEqual(['01', '01', '11', '11'])
+    const given = patched(bare, { price: { month: '2026-11', amount: 1400 } }, span)
+    expect([MONTHS.map(m => amounts(given)[m]), open(given), open(given, { ...span, today: '2026-12-25' })]).toEqual([[null, 1400, 1500, 1500], ['01', '01', '11', '11'], ['01', '00', '11', '11']])
+    // Given for November and every month after it, the same day; December submitted at it: another one there would be January's too.
+    const all = sent(patched(line({ prices: [step('2026-10', null)] }), { price: { month: '2026-11', amount: 1500 } }, span), NOW)
+    expect([MONTHS.map(m => amounts(all)[m]), open(all)]).toEqual([[null, 1500, 1500, 1500], ['01', '00', '11', '11']])
   })
 
   it('a one-time price part of which is submitted is typed nowhere', () => {
@@ -111,11 +120,35 @@ describe('a line changed here, before the database answers', () => {
     expect(patched(stopped, { last: '2027-02' }, span).last).toBeNull()
   })
 
+  it('over how many months, picked on one they would not reach: it begins there, its price with it', () => {
+    const l = line({ kind: 'one', over: 3, first: '2026-11', prices: [step('2026-11', 4500)] })
+    const pick = (month: string, name: string) => termOf(l, month)?.items.find(i => i.name === name)?.patch ?? {}
+    expect([pick('2026-11', 'All at once'), pick(NOW, 'All at once'), pick(NOW, 'Over 2 months'), pick('2027-01', 'Over 2 months'), pick('2027-01', 'Over 4 months')])
+      .toEqual([{ over: 1 }, { over: 1, first: NOW }, { over: 2 }, { over: 2, first: '2027-01' }, { over: 4 }])
+    const whole = patched(l, pick(NOW, 'All at once'), span)
+    expect([whole.first, whole.prices, amounts(whole)]).toEqual([NOW, [step(NOW, 4500, '2026-11-01')], { [NOW]: 4500 }])
+    expect(amounts(patched(l, pick('2027-01', 'Over 2 months'), span))).toEqual({ '2027-01': 2250, '2027-02': 2250 })
+    // Its answer lost, asked again: one's own. Somebody else's meanwhile: words go on top of it, another month does not.
+    const kept = { ...whole, rev: 2 }
+    expect([{ over: 1, first: NOW }, { note: 'Raya' }, { over: 1, first: '2027-01' }, { over: 2 }].map(p => clashes(l, kept, p))).toEqual([false, false, true, true])
+  })
+
   it('stopped in a month: the one before is its last; nothing submitted, in its first month: gone', () => {
     expect(cutFrom(line({ first: NOW }), NOW, span)).toBeNull()
     expect(cutFrom(line(), NOW, span)?.last).toBe('2026-11')
     expect(cutFrom(sent(line(), NOW), '2027-01', span)?.last).toBe(NOW)
     expect(cutFrom(line({ last: '2026-10' }), NOW, span)?.last).toBe('2026-10')
+  })
+
+  it('handed in and not answered yet: as good as submitted for what may be changed, but not said to be', () => {
+    const l = sending(line(), NOW, TODAY)
+    const cell = l.months.find(c => c.month === NOW)
+    expect([cell?.is, cell && saysOf(cell), open(l)]).toEqual(['going', 'Submitting', ['00', '00', '11', '11']])
+    // What is submitted stays so.
+    const old = line({ months: [{ month: NOW, part: 1, amount: 5, is: 'sub', bill: { id: 'b', on: TODAY, by: 'Mei', no: null, billed: null, paid: null } }] })
+    expect(sending(old, NOW, TODAY)).toEqual(old)
+    expect(footOf(onMonth([l, { ...old, id: 'l2' }], NOW), NOW, span)).toMatchObject({ open: false, is: 'going' })
+    expect(standGroups([l, { ...old, id: 'l2' }], [{ id: 'car', code: 'CAR', name: 'Carres', group: true }], NOW).map(g => g.is)).toEqual(['going', 'sub'])
   })
 
   it('submitted, and taken back', () => {

@@ -154,10 +154,14 @@ h1:has(+ .nav.nav) { min-width: 0; padding: 0 6px 0 12px; }
 .mark { display: grid; place-items: center; justify-self: center; width: 20px; height: 20px; }
 .mark > svg { width: 20px; height: 20px; }
 .mark > i { width: 9px; height: 9px; border-radius: 50%; background: var(--mv-open); }
+:is(.mark, .state)[data-is='going'] { color: rgb(var(--mv-grey)); }
+:is(.mark, .state, .disc)[data-is='going'] > svg { animation: turn .9s cubic-bezier(.4, 0, .2, 1) infinite; }
 :is(.mark, .state)[data-is='sub'] { color: var(--mv-sub); }
 :is(.mark, .state)[data-is='sent'] { color: var(--mv-run); }
 :is(.mark, .state)[data-is='paid'] { color: rgb(var(--mv-grey)); }
 .noPrice { font-size: 15px; font-weight: 550; color: var(--mv-wait); }
+/* Nobody has answered: what stands here is this page's alone. */
+.what > .unsaved { font-weight: 550; color: var(--mv-wait); }
 .note.note { display: block; width: 100%; max-width: 260px; height: 28px; margin: 3px 0 0 -8px; padding: 0 8px; border-radius: 9px; font-size: 13px; outline: 0; background: rgb(var(--mv-sheet)); }
 .note::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
 .note:focus { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
@@ -279,6 +283,6 @@ h1:has(+ .nav.nav) { min-width: 0; padding: 0 6px 0 12px; }
 }
 @media (max-width: 640px) { .giveFoot > button { height: 44px; } }
 @media (prefers-reduced-motion: reduce) {
-  .spin > svg, .fresh, .over > .side { animation: none; }
+  .spin > svg, :is(.mark, .state, .disc)[data-is='going'] > svg, .fresh, .over > .side { animation: none; }
   .col > span > i { transition: none; }
 }
