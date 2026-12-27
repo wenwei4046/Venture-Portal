@@ -42,16 +42,16 @@ Read from production 27 Dec about 18:40 KL: all eight "before" matched.
 
 | function | before | after |
 |---|---|---|
-| payment_request_save(uuid,jsonb,boolean) | 416e0e6f80987ca72920c6005d257a58 | 40534e7adbe5fa9eff30c6ba7edc1b47 |
-| payment_requests_json(uuid[]) | b6f9710b867fc9712dfc07f34e23de1d | 1425facc8b808fcea15f8d7096311671 |
+| payment_request_save(uuid,jsonb,boolean) | 416e0e6f80987ca72920c6005d257a58 | a961fa9016aef1a60bedb5a853f28553 |
+| payment_requests_json(uuid[]) | b6f9710b867fc9712dfc07f34e23de1d | 61d4461f9c4671940af10473422f10f9 |
 | payment_request_approve(uuid[],jsonb) | 4a40fdcce6c55717d2a1b759387f0cff | beef6c99ced7616670b549e26d519b45 |
 | payment_request_send_back → (uuid[],text,jsonb) | 416676c90d576dd65400f92f4b8243d3 | 29d39f8bb6d39642850a74f2d6144ade |
-| payment_requests_attach_pv → (uuid[],uuid,jsonb,jsonb,jsonb) | d2e74bcb542d9d15f9d91aa38d2c4d46 | 415aa70e016c75bc506957ee8900bf6e |
+| payment_requests_attach_pv → (uuid[],uuid,jsonb,jsonb,jsonb) | d2e74bcb542d9d15f9d91aa38d2c4d46 | be5075b33253b1e574a6b6ea2e6fd03a |
 | payment_request_reject → (uuid,text,jsonb) | 39ef072a1aa3465178b6f3ee372b2531 | fc113b6459ea3775ad9f9444352d65b2 |
 | payment_request_object_readable(text) | c9ec8ae3fd40767d4e84327d456abf76 | 6b9de7b51f48084e38a5f3bf4b1326fc |
 | payment_request_object_removable(text) | 9ca24ab193cc6f9d843d540fa131f729 | 32ce427d01989673d3e7936c67a84e1c |
 
-New, nobody's to call: payment_request_snap 77c9d1f101a741c08903a91fd91dada7, _snap_read dbce10d32846c9e8ccb36ad86650865e, _edit_may b947136797e714727749a0c5063e82f3, _before 19031f8397cfd852e37006e0fbac715f, _unread 525fabbfdfbd711368add0bf678f270c, _not_waiting d29b630d6fbf8cd939150be2442361d3, payment_requests_pv_otherwise 9acb39d7321bed6269983fafd13035cb. New table: payment_request_edits (function-only).
+New, nobody's to call: payment_request_snap 77c9d1f101a741c08903a91fd91dada7, _asks 6b22de08663ccbc8f28fbf7ee26ada93, _snap_read dbce10d32846c9e8ccb36ad86650865e, _edit_may b947136797e714727749a0c5063e82f3, _before 19031f8397cfd852e37006e0fbac715f, _unread 525fabbfdfbd711368add0bf678f270c, _not_waiting d29b630d6fbf8cd939150be2442361d3, payment_requests_pv_otherwise 9acb39d7321bed6269983fafd13035cb. New table: payment_request_edits (function-only).
 
 The "after" values come from PGlite with LF bodies. Apply the file with LF line ends, or the md5 will not match.
 
