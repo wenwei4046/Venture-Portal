@@ -10,7 +10,8 @@ let corner: Corner | null = null
 let busy = false
 const hush = vi.fn()
 let floor = 12
-const standing = (): Standing | null => ({ at: [320, 270, 165, 60], wide: 330, tall: 110, floor, unit: 40, busy, asks: false })
+/** The four of them, and where they would stand with one more. */
+const standing = (more = 0): Standing | null => ({ at: more ? [425, 320, 270, 165, 60] : [320, 270, 165, 60], wide: more ? 435 : 330, tall: 110, floor, unit: 40, busy, asks: false })
 const place = () => document.getElementById('bd')?.dataset.place
 /** Something of the page, `right` and `bottom` from the window's edge. */
 function put(tag: string, right: number, bottom: number, w: number, h: number, style: Partial<CSSStyleDeclaration> = {}, into: HTMLElement = room()) {
@@ -136,6 +137,44 @@ describe('where they stand', () => {
     corner?.stop()
     await start(true)
     expect(place()).toBe('stand')
+  })
+})
+
+// 2026-12-27 (V3 — TAGS): somebody wrote, and their own buddy walks in beside one's own to say so.
+describe('one more of them', () => {
+  it('on an empty page there is room', async () => {
+    await start()
+    expect([corner?.mayTalk('call'), corner?.mayTalk('call', 1)]).toEqual([true, true])
+  })
+  it('a button where it would stand: one of one’s own says it, and they need not go', async () => {
+    put('button', 400, 20, 34, 30)
+    await start()
+    expect([place(), corner?.mayTalk('call'), corner?.mayTalk('call', 1)]).toEqual(['stand', true, false])
+  })
+  it('over a card their heads show, and it comes to stand there as they do', async () => {
+    put('div', 0, 0, 600, 300, CARD)
+    await start()
+    expect([place(), corner?.mayTalk('call'), corner?.mayTalk('call', 1)]).toEqual(['peek', true, true])
+  })
+  it('what is there to press, above their heads: nobody says anything over it', async () => {
+    put('div', 0, 0, 600, 300, CARD)
+    put('button', 420, HEADS + 40, 60, 40)
+    await start()
+    expect([corner?.mayTalk('call'), corner?.mayTalk('call', 1)]).toEqual([true, false])
+    put('button', 100, HEADS + 40, 60, 40)
+    expect(corner?.mayTalk('call')).toBe(false)
+  })
+  it('a window, a list that is open, somebody typing: it waits', async () => {
+    await start()
+    const field = put('input', 900, 500, 100, 30)
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
+    expect([corner?.mayTalk('call'), corner?.mayTalk('call', 1)]).toEqual([false, false])
+    await wait(15_100)
+    expect(corner?.mayTalk('call', 1)).toBe(true)
+    const win = put('div', 0, 0, 1440, 900, { position: 'fixed', backgroundColor: 'rgba(33, 27, 20, 0.38)' }, document.body)
+    await wait(720)
+    expect([place(), corner?.mayTalk('call', 1)]).toEqual(['away', false])
+    win.remove()
   })
 })
 

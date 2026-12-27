@@ -209,6 +209,27 @@ describe('a conversation', () => {
     await flush()
     expect(write).toHaveBeenLastCalledWith({ do: 'cut', say: id(101), on: true })
   })
+  // 2026-12-27 — the user's 4: a manager may delete anybody's.
+  it('a manager deletes anybody’s, and Undo puts it back; whose it was says so nowhere else', async () => {
+    await draw()
+    page = row([t1({ says: [say(1, 'Siti', 'Wrong page'), say(2, 'Ali', 'Oops')] })], { manage: true })
+    await again()
+    fireEvent.click(screen.getByRole('button', { name: /Oops/ }))
+    const cuts = within(window_()).getAllByRole('button', { name: 'Delete this comment' })
+    expect(cuts).toHaveLength(2)
+    page = row([t1({ says: [say(2, 'Ali', 'Oops')] })], { manage: true })
+    fireEvent.click(cuts[0])
+    expect(within(window_()).queryByText('Wrong page')).toBeNull()
+    await flush()
+    expect(write).toHaveBeenLastCalledWith({ do: 'cut', say: id(101), on: true })
+    // The last words left: the bin stands in the head, and the conversation goes with them.
+    fireEvent.click(within(window_()).getByRole('button', { name: 'Delete' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await flush()
+    expect(write).toHaveBeenLastCalledWith({ do: 'cut', say: id(102), on: false })
+  })
   // 2026-12-27, the review: a reply that came in while one looked was marked read before anybody saw it.
   it('is read as far as it was shown: what is said while it stands open, when it is left', async () => {
     await draw()
@@ -249,6 +270,14 @@ describe('a conversation', () => {
     expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ do: 'say', thread: T1, body: 'Yes, and the price' }))
     expect(screen.queryByText('This comment was deleted')).toBeNull()
     expect(within(window_()).getAllByRole('listitem')).toHaveLength(1)
+  })
+  it('deleted by a manager while it stands open: it says by whom', async () => {
+    await draw()
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    page = row([], { cut: { [T1]: 'JOSIAH' } })
+    await again()
+    expect(within(window_()).getByRole('status')).toHaveTextContent('Deleted by Josiah')
+    expect(screen.queryByText('This comment was deleted')).toBeNull()
   })
   it('over 600 characters nothing is cut and nothing is sent: how many there are is said', async () => {
     await draw()
@@ -546,6 +575,12 @@ describe('led there', () => {
     window.history.replaceState(null, '', `/marketing/projects/TSK-CAR-2612-014#talk-${T3}`)
     await draw()
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('That comment is not there any more'))
+  })
+  it('to one a manager deleted: says by whom', async () => {
+    window.history.replaceState(null, '', `/marketing/projects/TSK-CAR-2612-014#talk-${T3}`)
+    page = row([t1()], { cut: { [T3]: 'Josiah' } })
+    render(<DropHost><Talk page="TSK-CAR-2612-014"><Page /></Talk></DropHost>)
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Deleted by Josiah'))
   })
 })
 

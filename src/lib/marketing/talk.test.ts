@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  asSaid, byPart, fieldPart, filePart, laidIn, linePart, minPart, namedIn, namesAt, partsAbove, pinAt, sayBits, sayLength, spotAt, stagePart, standsOn, talkAsked, talkCountsFromRow, talkFromRow, talkHref, talkName, talkPage,
+  asSaid, byPart, fieldPart, filePart, laidIn, linePart, minPart, namedIn, namesAt, partsAbove, pinAt, putAt, sayBits, sayLength, spotAt, stagePart, standsOn, talkAsked, talkCountsFromRow, talkFromRow, talkHref, talkName, talkPage,
+  TEAM_CHAT,
   type Size, type TalkPerson, type TalkThread,
 } from './talk'
 
@@ -132,6 +133,12 @@ describe('@ and a name', () => {
     expect(namesAt('@Siti ', 6, TEAM, null)).toBeNull()
     expect(namesAt('@zz', 3, TEAM, null)).toBeNull()
   })
+  // 2026-12-27 — one part for every box of words (frame/useTyping): what is taken comes in the place of what was typed.
+  it('a name taken comes where it was typed, a space behind it — also in the middle of a line, right after Chinese', () => {
+    expect(putAt('ask @m', 4, 6, '@Mei')).toEqual({ words: 'ask @Mei ', caret: 9 })
+    expect(putAt('ask @m about it', 4, 6, '@Mei')).toEqual({ words: 'ask @Mei about it', caret: 9 })
+    expect(putAt('请@m看', 1, 3, '@Mei')).toEqual({ words: '请@Mei 看', caret: 6 })
+  })
   it('says whom a comment names, picked or typed by hand', () => {
     expect(namedIn('@Siti yes, @wei lun too.', TEAM)).toEqual(['s', 'w'])
     expect(namedIn('请@Siti看，@Alice no', TEAM)).toEqual(['s'])
@@ -152,6 +159,8 @@ describe('where it leads', () => {
     expect(talkHref('TSK-CAR-2612-014-S1')).toBe('/marketing/projects/TSK-CAR-2612-014-S1#talk')
     expect(talkPage('CMP-CAR-2612-001')).toBe('/marketing/campaigns/CMP-CAR-2612-001')
     expect(talkPage('MIN-2612-005')).toBe('/marketing/meeting-minutes/MIN-2612-005')
+    // A name in the team's chat (mig 20261227210500): My Space, the chat open.
+    expect(talkPage(TEAM_CHAT)).toBe('/marketing?chat=team')
   })
   it('and reads it back from the address', () => {
     expect(talkAsked(`#talk-${T.toUpperCase()}`)).toEqual({ id: T })
@@ -174,6 +183,13 @@ describe('as the database answers', () => {
     expect(d?.people).toEqual([{ id: 'p1', name: 'Kho', full: 'Kho Wei Jie', hue: expect.any(Number), login: true }])
     expect(d?.threads.map(t => [t.id, t.part, t.x, t.y, t.quote, t.fresh, t.says[0].who, t.says[0].names])).toEqual([['t1', 'offer:o1', 0.62, 0.5, 'RM 500', true, 'Siti', ['p1']], ['t2', 'top', null, null, null, false, 'Somebody', []]])
     expect([talkFromRow(null), talkFromRow({}), talkFromRow({ doc: {} })]).toEqual([null, null, null])
+  })
+  // 2026-12-27 — a manager deletes any comment (the user's 4, mig 20261227210500).
+  it('who may delete all of them, and who deleted a whole conversation — only when it says so', () => {
+    const doc = { id: 'd', code: 'TSK-1' }
+    const d = talkFromRow({ doc, manage: true, cut: { t1: 'JOSIAH', t2: null, t3: '' } })
+    expect([d?.manage, d?.cut]).toEqual([true, { t1: 'Josiah' }])
+    expect([{ doc }, { doc, manage: 'yes', cut: 'x' }].map(r => talkFromRow(r)).map(x => [x?.manage, x?.cut])).toEqual([[false, {}], [false, {}]])
   })
   it('how many are open on each page', () => {
     const c = talkCountsFromRow({ rows: [{ doc: 'a', n: 2, fresh: true, one: null }, { doc: 'b', n: 1, fresh: false, one: 't' }, { doc: 'c', n: 0 }] })
