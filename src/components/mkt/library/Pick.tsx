@@ -125,9 +125,10 @@ function Wall({ tree, co: first, kinds, got, sent: ids, onPick, onDone }: {
       return
     }
     if (at.t !== 'dir' || at.id !== to.id || q) lib.go(to)
-    const going = lib.send(list, to.id, onPick)
-    ids.current.push(...going.ids)
-    wait(going.came)
+    wait(lib.send(list, to.id, onPick).then(going => {
+      ids.current.push(...going.ids)
+      return going.came
+    }))
   }
   const again = (id: string) => {
     if (!ids.current.includes(id)) ids.current.push(id)
@@ -201,10 +202,10 @@ function Wall({ tree, co: first, kinds, got, sent: ids, onPick, onDone }: {
           </div>
         </div>
         <div ref={scroller} className={s.pickWall} onClick={press}>
-          {cos.length ? <div className={s.firms}>{cos.map(c => <FirmCard key={c.id} co={c} n={ix.count(c.id)} />)}</div> : null}
+          {cos.length ? <div className={s.firms}>{cos.map(c => <FirmCard key={lib.keyOf(c.id)} co={c} n={ix.count(c.id)} waits={lib.waits === c.id} />)}</div> : null}
           {dirs.length ? (
             <div className={`${s.dirs}${own ? ` ${s.slim}` : ''}`}>
-              {dirs.map(d => <DirCard key={d.id} dir={d} color={ix.hue(d)} faces={ix.faces(d.id)} tone={ix.co(d.sub)?.dot ?? ''} n={ix.count(d.id)} of={mixed ? ix.co(d.sub) : undefined} />)}
+              {dirs.map(d => <DirCard key={lib.keyOf(d.id)} waits={lib.waits === d.id} dir={d} color={ix.hue(d)} faces={ix.faces(d.id)} tone={ix.co(d.sub)?.dot ?? ''} n={ix.count(d.id)} of={mixed ? ix.co(d.sub) : undefined} />)}
             </div>
           ) : null}
           {recent && cards.length ? <h3 className={s.head}>Recent</h3> : null}

@@ -106,6 +106,27 @@ describe('files picked from the Library', () => {
     expect([names(), onDone.mock.calls.length]).toEqual([['Makoto'], 1])
   })
 
+  // 27 Dec 2026: a folder just made was deaf until the page was loaded again.
+  it('a folder made as it asks where: what was dropped goes into it, and it opens, pressed before it was there', async () => {
+    let made: (r: unknown) => void = () => undefined
+    actions.newMktFolder.mockImplementation(() => new Promise(r => { made = r }))
+    sent.bring.mockImplementation(arrive)
+    files()
+    await draw()
+    await upload(png('Lobby.png'))
+    await press(screen.getByRole('option', { name: 'New folder' }))
+    const box = screen.getByRole('textbox', { name: 'Folder name' })
+    await act(async () => { fireEvent.change(box, { target: { value: 'Cut-outs' } }) })
+    await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }) })
+    await press(button(/^Open Cut-outs/))
+    expect(document.querySelector('[data-dir][aria-busy]')?.textContent).toContain('Cut-outs')
+    await act(async () => made({ ok: true, folder: { id: 'd-cut', name: 'Cut-outs', color: 'oklch(0.62 0.13 20)', sub: 'co-2990', parent: null } }))
+    await waitFor(() => expect(button('Lobby, Photo').getAttribute('aria-pressed')).toBe('true'))
+    expect([within(win()).getByRole('heading', { level: 2 }).textContent, actions.fileMktLib.mock.calls[0][0]]).toEqual(['Cut-outs', 'd-cut'])
+    await press(button('Done, 1'))
+    expect(names()).toEqual(['Lobby'])
+  })
+
   it('what is uploaded in it is filed in the folder it stands in, and picked; Done waits for what is still on its way', async () => {
     let go: () => void = () => undefined
     sent.bring.mockImplementation(async (list: File[]) => { await new Promise<void>(r => { go = r }); return arrive(list) })

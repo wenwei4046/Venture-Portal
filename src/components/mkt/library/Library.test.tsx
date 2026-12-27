@@ -59,6 +59,8 @@ const now = (how: (f: LibFile) => LibFile) => read.readList.mockImplementation(a
   const p = pageFromRow(sampleLibList(ask as never, { gone }))
   return { ...p, files: p.files.map(how) }
 })
+/** A folder of 2990 Home's, as the database answers it. */
+const MADE = { ok: true, folder: { id: 'd-cut', name: 'Cut-outs', color: 'oklch(0.62 0.13 20)', sub: 'co-2990', parent: null } }
 const button = (name: string | RegExp, at: HTMLElement = document.body) => within(at).getByRole('button', { name })
 const press = (el: HTMLElement) => act(async () => { fireEvent.click(el, { detail: 1 }) })
 const key = (k: string, el: Element = document.activeElement ?? document.body) => act(async () => { fireEvent.keyDown(el, { key: k }) })
@@ -82,6 +84,7 @@ beforeEach(() => {
   gone = []
   for (const f of [...Object.values(act_), attach, ...Object.values(sent), ...Object.values(zip)]) f.mockReset().mockResolvedValue({ ok: true })
   read.readList.mockReset().mockImplementation(async (ask: LibAsk) => pageFromRow(sampleLibList(ask as never, { gone })))
+  read.readTree.mockReset().mockImplementation(async () => treeFromRow(sampleLibTree({ gone })))
   read.readHistory.mockReset().mockResolvedValue([{ id: 1, at: '20 Dec, 10:10', who: 'Mei', lines: ['Colour: Blue → Red'] }])
   act_.moveMktLib.mockResolvedValue({ ok: true, was: [{ id: MAKOTO, folder: PHOTOS, sub: null }] })
 })
@@ -331,7 +334,7 @@ describe('folders and several at once', () => {
     const find = screen.getAllByRole('searchbox')[0]
     await act(async () => find.focus())
     expect([act_.newMktFolder.mock.calls.length, written('Folder name'), document.activeElement === find]).toEqual([2, 'Cut-outs', true])
-    act_.newMktFolder.mockResolvedValueOnce({ ok: true, folder: { id: 'new-one', name: 'Cut-outs', color: 'oklch(0.62 0.13 20)', sub: 'co-2990', parent: null } })
+    act_.newMktFolder.mockResolvedValueOnce(MADE)
     await type('Folder name', 'Cut-outs')
     expect(act_.newMktFolder).toHaveBeenLastCalledWith('co-2990', null, 'Cut-outs')
     expect(dirs().filter(d => d === 'Cut-outs')).toEqual(['Cut-outs'])
@@ -423,8 +426,208 @@ describe('folders and several at once', () => {
   })
 })
 
+const png = (n: string) => new File(['x'], n, { type: 'image/png' })
+
+// 27 Dec 2026, the user, testing it live: a new folder does not open until the page is loaded again. Between Enter and the
+// database's answer its card stood there deaf, and what was asked of it was lost without a word.
+describe('a folder just made', () => {
+  const [CAMP, BRAND] = ['n2990.camp', 'n2990.brand'].map(sampleId)
+  /** The database takes its time over the next one: what it answers, when it is let. */
+  const slow = (fn = act_.newMktFolder) => {
+    let done: { yes: (r: unknown) => void; no: (e: Error) => void } | undefined
+    fn.mockImplementationOnce(() => new Promise((yes, no) => { done = { yes, no } }))
+    return { says: (r: unknown = MADE) => act(async () => done!.yes(r)), breaks: () => act(async () => done!.no(new Error('Failed to fetch'))) }
+  }
+  const make = async (name = 'Cut-outs') => { await press(button('New folder')); await type('Folder name', name) }
+  const dir = (name: string) => [...document.querySelectorAll<HTMLElement>('[data-dir]')].find(d => within(d).queryByText(name))!
+  const at = () => [window.location.search, screen.getByRole('heading', { level: 1 }).textContent]
+  const held = (files: File[] = []) => ({ types: files.length ? ['Files'] : ['text/plain'], items: [], files, setData: vi.fn(), effectAllowed: '' })
+  const drag = async (from: HTMLElement | null, to: HTMLElement, dataTransfer = held()) => {
+    if (from) await act(async () => { fireEvent.dragStart(from, { dataTransfer }) })
+    await act(async () => { fireEvent.dragOver(to, { dataTransfer }) })
+    await act(async () => { fireEvent.drop(to, { dataTransfer }) })
+  }
+
+  it.each([['its cards', false], ['the list', true]])('pressed in %s before the database has it, it opens once it has', async (_, list) => {
+    const made = slow()
+    draw('?co=2990', all, { list })
+    if (list) { await press(button('New')); await pick('New folder'); await type('Folder name', 'Cut-outs') } else await make()
+    const el = dir('Cut-outs')
+    await press(within(el).getByRole('button', { name: list ? 'Cut-outs' : /^Open Cut-outs/ }))
+    expect([at()[0], el.getAttribute('aria-busy')]).toEqual(['?co=2990', 'true'])
+    await made.says()
+    expect(at()).toEqual(['?folder=d-cut', 'Cut-outs'])
+    expect(read.readList).toHaveBeenLastCalledWith(expect.objectContaining({ in: 'folder', folder: 'd-cut' }))
+  })
+
+  it('pressed elsewhere meanwhile, the page stays where that led', async () => {
+    const made = slow()
+    draw('?co=2990')
+    await make()
+    await press(button(/^Open Cut-outs/))
+    await press(button(/^Open Product photos/))
+    await made.says()
+    expect(at()).toEqual([`?folder=${PHOTOS}`, 'Product photos'])
+  })
+
+  it('two made one after the other: each is itself', async () => {
+    const [one, two] = [slow(), slow()]
+    draw('?co=2990')
+    await make('One')
+    await make('Two')
+    await press(button(/^Open Two/))
+    await one.says({ ok: true, folder: { ...MADE.folder, id: 'd-one', name: 'One' } })
+    expect([at()[0], dirs().filter(d => d === 'One' || d === 'Two')]).toEqual(['?co=2990', ['One', 'Two']])
+    await two.says({ ok: true, folder: { ...MADE.folder, id: 'd-two', name: 'Two' } })
+    expect(at()).toEqual(['?folder=d-two', 'Two'])
+  })
+
+  it('what is asked of it meanwhile is drawn at once, and done to it once it is there', async () => {
+    const made = slow()
+    act_.shareMktLib.mockResolvedValue({ ok: true, share: { kind: 'folder', id: 'd-cut', code: 'c'.repeat(32), download: true, expiry: '7d', expires: null } })
+    draw('?co=2990')
+    await make()
+    const el = dir('Cut-outs')
+    // Another folder into it, a new name, a guest's link.
+    await drag(dir('Campaign'), el)
+    expect([dirs().includes('Campaign'), said()]).toEqual([false, 'Campaign is in Cut-outs nowUndo'])
+    await press(button('More for Cut-outs'))
+    await pick('Rename')
+    await type('Folder name', 'Clay')
+    expect(dirs()).toContain('Clay')
+    await press(button('More for Clay'))
+    await pick('Share a link')
+    await pick('7 days')
+    expect([act_.moveMktLib, act_.editMktLib, act_.shareMktLib].map(f => f.mock.calls.length)).toEqual([0, 0, 0])
+    await made.says()
+    expect(act_.moveMktLib).toHaveBeenCalledExactlyOnceWith([{ id: CAMP, folder: 'd-cut', sub: 'co-2990' }])
+    expect(act_.editMktLib).toHaveBeenCalledExactlyOnceWith('d-cut', { name: 'Clay' }, { name: 'Cut-outs' })
+    expect(act_.shareMktLib).toHaveBeenCalledExactlyOnceWith('folder', 'd-cut', '7d', true)
+    // The same card, by the new name: nothing blinked, and Campaign stands in it.
+    expect([dir('Clay') === el, el.dataset.dir, dirs().filter(d => d === 'Cut-outs' || d === 'Clay')]).toEqual([true, 'd-cut', ['Clay']])
+    await press(button(/^Open Clay/))
+    expect([at(), dirs()]).toEqual([['?folder=d-cut', 'Clay'], ['Campaign']])
+  })
+
+  it('files dropped on it go into it, and the page with them', async () => {
+    const made = slow()
+    sent.bring.mockImplementation(async (list: File[]) => list.map(f => ({ ok: true, file: { name: f.name, path: 'library/k/a.png' } })))
+    act_.fileMktLib.mockResolvedValue({ ok: true, files: [] })
+    draw('?co=2990')
+    await make()
+    await drag(null, dir('Cut-outs'), held([png('Lobby.png')]))
+    expect(sent.bring).not.toHaveBeenCalled()
+    await made.says()
+    await waitFor(() => expect(act_.fileMktLib).toHaveBeenCalledExactlyOnceWith('d-cut', [expect.objectContaining({ name: 'Lobby' })]))
+    expect(at()).toEqual(['?folder=d-cut', 'Cut-outs'])
+  })
+
+  it('dragged, or its menu open, as the answer comes: the same folder still', async () => {
+    const made = slow()
+    draw('?co=2990')
+    await make()
+    const el = dir('Cut-outs')
+    await act(async () => { fireEvent.dragStart(el, { dataTransfer: held() }) })
+    await press(button('More for Cut-outs'))
+    await made.says()
+    // On itself it cannot be let go.
+    await act(async () => { fireEvent.dragOver(el, { dataTransfer: held() }) })
+    expect(el.dataset.into).toBeUndefined()
+    await drag(null, dir('Brand'))
+    expect(act_.moveMktLib).toHaveBeenCalledExactlyOnceWith([{ id: 'd-cut', folder: BRAND, sub: 'co-2990' }])
+    await press(button('Undo'))
+    expect(dirs()).toContain('Cut-outs')
+    await pick('Delete')
+    expect(act_.deleteMktLib).toHaveBeenCalledExactlyOnceWith(['d-cut'])
+  })
+
+  it('deleted and taken back before it was made: made, deleted, put back', async () => {
+    const made = slow()
+    draw('?co=2990')
+    await make()
+    await press(button('More for Cut-outs'))
+    await pick('Delete')
+    expect([dirs().includes('Cut-outs'), said()]).toEqual([false, 'Cut-outs is deletedUndo'])
+    await press(button('Undo'))
+    expect([dirs().includes('Cut-outs'), act_.deleteMktLib.mock.calls.length]).toEqual([true, 0])
+    await made.says()
+    expect(act_.deleteMktLib).toHaveBeenCalledExactlyOnceWith(['d-cut'])
+    await waitFor(() => expect(act_.restoreMktLib).toHaveBeenCalledExactlyOnceWith(['d-cut']))
+    expect(dirs()).toContain('Cut-outs')
+  })
+
+  it('not made: what waited for it is let go, and says so; its name stands in the box again', async () => {
+    const made = slow()
+    draw('?co=2990')
+    await make()
+    await drag(dir('Campaign'), dir('Cut-outs'))
+    await drag(null, dir('Cut-outs'), held([png('Lobby.png')]))
+    await made.says({ ok: false, reason: 'Folders go 8 deep at most.' })
+    await waitFor(() => expect(said()).toBe('Lobby.png did not arrive'))
+    expect([at()[0], written('Folder name'), dirs().includes('Campaign'), act_.moveMktLib.mock.calls.length, sent.bring.mock.calls.length]).toEqual(['?co=2990', 'Cut-outs', true, 0, 0])
+  })
+
+  it('only its answer lost: it is looked for, and never made twice', async () => {
+    vi.useFakeTimers()
+    try {
+      const there = (on: boolean) => read.readTree.mockImplementation(async () => { const t = treeFromRow(sampleLibTree()); return on ? { ...t, folders: [...t.folders, { ...MADE.folder, tasks: false, n: 0, last: '', faces: [] }] } : t })
+      const rest = () => act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+      draw('?co=2990')
+      act_.newMktFolder.mockRejectedValueOnce(new Error('Failed to fetch'))
+      there(true)
+      await make()
+      await press(button(/^Open Cut-outs/))
+      await rest()
+      expect([at(), said(), act_.newMktFolder.mock.calls.length]).toEqual([['?folder=d-cut', 'Cut-outs'], null, 1])
+      // Not there yet as it looked: the name in its box — and there by the time it is sent once more.
+      cleanup()
+      draw('?co=2990')
+      act_.newMktFolder.mockRejectedValueOnce(new Error('Failed to fetch'))
+      there(false)
+      await make()
+      await rest()
+      expect([said(), written('Folder name')]).toEqual(['It could not be saved. Please try again.', 'Cut-outs'])
+      there(true)
+      await type('Folder name', 'Cut-outs')
+      expect([act_.newMktFolder.mock.calls.length, dir('Cut-outs').dataset.dir]).toEqual([2, 'd-cut'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stays, however long the page takes to be drawn again', async () => {
+    vi.useFakeTimers()
+    try {
+      act_.newMktFolder.mockResolvedValueOnce(MADE)
+      draw('?co=2990')
+      await make()
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+      expect(dirs()).toContain('Cut-outs')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('the usual folders, and a new company, open the same way', async () => {
+    const usual = slow(act_.usualMktFolders)
+    const view = draw('?co=LUME')
+    await press(button('Usual folders'))
+    await press(button(/^Open Brand/))
+    read.readTree.mockImplementation(async () => { const t = treeFromRow(sampleLibTree()); return { ...t, folders: [...t.folders, ...t.usual.map(u => ({ ...MADE.folder, id: `d-${u.name}`, sub: 'co-LUME', name: u.name, tasks: false, n: 0, last: '', faces: [] }))] } })
+    await usual.says({ ok: true, ids: ['d-Brand'] })
+    await waitFor(() => expect(at()[0]).toBe('?folder=d-Brand'))
+    view.unmount()
+    const firm = slow(act_.newMktCompany)
+    draw()
+    await press(button('New company'))
+    await type('Company name', 'Lampu Studio')
+    await press(button(/^Open Lampu Studio/))
+    await firm.says({ ok: true, id: 'co-LAMPU', code: 'LAMPU', name: 'Lampu Studio' })
+    expect(at()).toEqual(['?co=LAMPU', 'Lampu Studio'])
+  })
+})
+
 describe('from the disk', () => {
-  const png = (n: string) => new File(['x'], n, { type: 'image/png' })
   it('into the folder that is open: filed, drawn at once; one that did not arrive waits to be sent again', async () => {
     const filed = pageFromRow(sampleLibList({ in: 'ids', ids: [MAKOTO] })).files[0]
     sent.bring.mockImplementation(async (list: File[]) => list.map(f => (f.name === 'lost.png' ? { ok: false, reason: 'It could not be sent.' } : { ok: true, file: { name: f.name, path: 'library/k/a.png' } })))
@@ -501,6 +704,7 @@ describe('a company’s page', () => {
 
   it('a new one is a client of Marketing’s own; only an empty client may go', async () => {
     draw()
+    act_.newMktCompany.mockResolvedValue({ ok: true, id: 'co-LAMPU', code: 'LAMPU', name: 'Lampu Studio' })
     await press(button('New company'))
     await type('Company name', 'Lampu Studio')
     expect(act_.newMktCompany).toHaveBeenCalledExactlyOnceWith('Lampu Studio')

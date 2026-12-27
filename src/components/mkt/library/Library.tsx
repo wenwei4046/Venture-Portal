@@ -43,7 +43,7 @@ const fits = (wide: number) => {
 }
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 /** One being added: it has no name yet. */
-const NEW_CO: LibCo = { id: 'newco', code: '', name: '', dot: 'rgb(96 100 110)', client: true, logo: null, wide: null, vision: '', mission: '', cover: null, book: null, empty: true }
+const NEW_CO: LibCo = { id: '', code: '', name: '', dot: 'rgb(96 100 110)', client: true, logo: null, wide: null, vision: '', mission: '', cover: null, book: null, empty: true }
 
 export default function Library({ sent, can, list: seen, first, open }: {
   sent: Sent
@@ -124,7 +124,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const save = (picked: readonly File[], to: LibAt) => {
     if (!picked.length) return
     if (to.t === 'dir') {
-      lib.send(picked, to.id)
+      void lib.send(picked, to.id)
       if (at.t !== 'dir' || at.id !== to.id || q) lib.go(to)
       return
     }
@@ -202,7 +202,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const thingOf = (el: Element) => {
     const thing = el.closest<HTMLElement>('[data-file], [data-dir], [data-co]')
     const id = thing?.dataset.file ?? thing?.dataset.dir ?? thing?.dataset.co
-    return thing && id && !isNew(id) ? { el: thing, id, file: thing.dataset.file !== undefined } : null
+    return thing && id ? { el: thing, id, file: thing.dataset.file !== undefined } : null
   }
   const menuOf = (x: { id: string; file: boolean }): DropList | null => {
     if (x.file) {
@@ -249,7 +249,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const under = (t: EventTarget) => {
     const el = t instanceof Element && !bin ? t.closest<HTMLElement>('[data-dir], [data-co]') : null
     const id = el?.dataset.dir ?? el?.dataset.co
-    return !el || !id || isNew(id) || dragged.current?.some(x => x === id || ix.way(id).some(d => d.id === x)) ? null : { el, id }
+    return !el || !id || dragged.current?.map(lib.idOf).some(x => x === id || ix.way(id).some(d => d.id === x)) ? null : { el, id }
   }
   const fromDisk = (e: DragEvent) => !dragged.current && [...e.dataTransfer.types].includes('Files')
   const hands = {
@@ -353,12 +353,12 @@ export default function Library({ sent, can, list: seen, first, open }: {
   // ── The things themselves ───────────────────────────────────────────────────────
   const nameIn = (label: 'Company name' | 'Folder name', value: string, placeholder?: string) => <NameIn value={value} typed={naming?.typed} label={label} placeholder={placeholder} most={label === 'Folder name' ? 60 : 80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
   const firm = (c: LibCo) => (
-    <FirmCard key={c.id} co={c} n={ix.count(c.id)} into={over === c.id} can={isNew(c.id) ? undefined : { edit: can.edit, more: true }} busy={lib.dressing?.co === c.id}
+    <FirmCard key={lib.keyOf(c.id)} co={c} n={ix.count(c.id)} into={over === c.id} can={isNew(c.id) ? undefined : { edit: can.edit, more: true }} busy={lib.dressing?.co === c.id} waits={lib.waits === c.id}
       naming={naming?.what === 'co' && naming.id === c.id && !naming.list ? nameIn('Company name', c.name) : undefined} />
   )
   const folder = (d: LibDir) => (
-    <DirCard key={d.id} dir={d} color={ix.hue(d)} faces={ix.faces(d.id)} tone={ix.co(d.sub)?.dot ?? ''} n={ix.count(d.id)} where={looking && !mixed ? ix.dir(d.parent)?.name : undefined} of={mixed ? ix.co(d.sub) : undefined}
-      into={over === d.id} can={!isNew(d.id)} drag={free} naming={naming?.what === 'dir' && naming.id === d.id ? nameIn('Folder name', d.name) : undefined} />
+    <DirCard key={lib.keyOf(d.id)} dir={d} color={ix.hue(d)} faces={ix.faces(d.id)} tone={ix.co(d.sub)?.dot ?? ''} n={ix.count(d.id)} where={looking && !mixed ? ix.dir(d.parent)?.name : undefined} of={mixed ? ix.co(d.sub) : undefined}
+      into={over === d.id} can waits={lib.waits === d.id} drag={free} naming={naming?.what === 'dir' && naming.id === d.id ? nameIn('Folder name', d.name) : undefined} />
   )
   const file = (x: LibFile) => {
     const d = ix.dir(x.folder)
@@ -429,7 +429,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
                   <div className={`${s.dirs}${mine ? ` ${s.slim}` : ''}${usual.length && tiles ? ` ${s.none}` : ''}`}>
                     {dirs.map(folder)}
                     {goneDirs.map(d => <DirCard key={d.id} dir={d} color={d.color} faces={d.faces} tone={ix.co(d.sub)?.dot ?? ''} n={null} of={mixed ? ix.co(d.sub) : undefined} can={can.edit || can.manage} />)}
-                    {fresh ? <DirCard dir={{ id: 'new', name: fresh.name }} color="oklch(0.62 0.13 250)" faces={[]} tone="" n={null} naming={nameIn('Folder name', fresh.name)} /> : null}
+                    {fresh ? <DirCard dir={{ id: '', name: fresh.name }} color="oklch(0.62 0.13 250)" faces={[]} tone="" n={null} naming={nameIn('Folder name', fresh.name)} /> : null}
                     {tiles ? <button type="button" className={s.plus} onClick={newDir}><Icon name="newdir" />New folder</button> : null}
                     {tiles && usual.length ? (
                       <button type="button" className={`${s.plus} ${s.usual}`} title={usual.map(u => u.name).join(', ')} onClick={() => own && lib.usual(own)}>
