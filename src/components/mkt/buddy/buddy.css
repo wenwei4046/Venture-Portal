@@ -31,7 +31,7 @@ body.has-bd [data-mkt-own]::after { content: ""; display: block; height: 128px; 
 /* Asking, counting, and a quiet page for closed eyes. */
 .bd-ask { display: flex; justify-content: center; gap: 6px; margin: 7px 0 2px; }
 #bd .bd-ask button { min-width: 58px; min-height: 30px; padding: 4px 13px; border: 0; border-radius: 999px; background: rgb(var(--bd-soft) / .16); font-size: 13px; font-weight: 650; cursor: pointer; pointer-events: auto; }
-#bd .bd-ask button:first-child:not(:only-child) { background: rgb(var(--bd-on)); color: rgb(var(--bd-white)); }
+#bd .bd-ask button:is(:first-child:not(:only-child), [data-care="mail"]) { background: rgb(var(--bd-on)); color: rgb(var(--bd-white)); }
 .bd-ask button:active { transform: scale(.95); }
 .bd-say.count { text-align: center; padding: 9px 18px 10px; }
 .bd-say.count b { display: block; min-width: 74px; font-size: 26px; line-height: 1.15; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }

@@ -27,7 +27,7 @@ const CARD = { backgroundColor: 'rgb(255, 255, 255)' }
 
 beforeEach(() => {
   vi.useFakeTimers()
-  document.body.innerHTML = '<div data-mv-room style="background-color: rgb(239, 232, 222)"></div><div id="bd"><button class="bd-hit"></button></div>'
+  document.body.innerHTML = '<main><div data-mv-room style="background-color: rgb(239, 232, 222)"></div></main><div id="bd"><button class="bd-hit"></button></div>'
   boxes = []
   busy = false
   hush.mockClear()
@@ -94,6 +94,21 @@ describe('where they stand', () => {
     boxes = []
     await wait(720)
     expect(place()).toBe('stand')
+  })
+  // 2026-12-27: they stood behind New Task, as if nothing were open: its window has a room of its own, for its lists.
+  it('a window with a room of its own, as New Task and New Campaign have, is a window all the same', async () => {
+    const dim = { position: 'fixed', backgroundColor: 'rgba(0, 0, 0, 0.2)' }
+    const over = put('div', 0, 0, 1440, 900, dim, document.body)
+    put('div', 0, 0, 1440, 900, { backgroundColor: 'transparent', backgroundImage: 'none' }, over).setAttribute('data-mv-room', '')
+    await start()
+    expect(place()).toBe('away')
+    over.remove()
+    boxes = []
+    await wait(720)
+    expect(place()).toBe('stand')
+    put('div', 0, 0, 1440, 900, dim, document.body).setAttribute('data-mv-room', '')
+    await wait(720)
+    expect(place()).toBe('away')
   })
   it('the clear sheet under an open list does not hide what stands there, and they keep quiet meanwhile', async () => {
     put('div', 0, 0, 1440, 900, { position: 'fixed', backgroundColor: 'transparent' }, document.body)

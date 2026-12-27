@@ -35,8 +35,8 @@ const PRESS = 'button, a, input, textarea, select, [role="button"], [role="switc
 const THINGS = `${PRESS}, img, video, canvas, svg, h1, h2, h3, p, li, td, th`
 /** A list, a small panel or a window is open. */
 const OPEN = '[data-mv][role="listbox"], [data-mv][role="menu"], [data-mv][role="dialog"], [aria-modal="true"]'
-/** The page itself: the ground they stand on. */
-const GROUND = '[data-mv-room], [data-mkt-own], main, body'
+/** The page itself: the ground they stand on. A window may have a room of its own (New Task), outside `main`: that is none. */
+const GROUND = 'main [data-mv-room], [data-mkt-own], main, body'
 const CLEAR = /^(transparent|rgba\(\d+, \d+, \d+, 0\))$/
 
 export function keepCorner(host: CornerHost): Corner {
