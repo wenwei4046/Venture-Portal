@@ -195,7 +195,7 @@ const SIGN: Readonly<Record<string, [IconName, NoticeTone]>> = {
   done: ['check', 'done'], pic_approved: ['check', 'done'], accepted: ['bill', 'done'], ads_due: ['ads', 'plain'], plan: ['cal', 'plain'], nudge: ['bell', 'plain'], comment: ['talk', 'plain'],
 }
 /** "Mei nudged you: …", "Kelvin Tan (PIC) approved Design", "Carres accepted QT-2612-001": the database's own words. */
-const ACTED = /^([^:"“]+?) ((?:\(PIC\) )?(?:nudged you|submitted|approved|asked for changes|accepted|gave you a subtask|delivered|returned your|took back|commented on|replied on)\b.*)$/
+const ACTED = /^([^:"“]+?) ((?:\(PIC\) )?(?:nudged you|submitted|approved|asked for changes|accepted|gave you a sub-?task|sent .+ for your review|delivered|returned your|took back|commented on|replied on)\b.*)$/
 
 export function noticeWords(n: Pick<MktNotice, 'title' | 'body' | 'type' | 'refKind'>): NoticeWords {
   const title = n.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')
