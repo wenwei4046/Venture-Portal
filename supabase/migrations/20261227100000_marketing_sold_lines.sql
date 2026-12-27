@@ -6,12 +6,14 @@
 --
 --   1. WHAT A COMPANY BUYS IS A LINE OF ITS OWN. mkt_sold: whose, which product at which version, its name as it was sold, what
 --      for, every month or once — over how many months —, its first month and, stopped, its last. mkt_sold_prices: the price that
---      counts from a month on, so a price changed in a month leaves every month before it as it was.
+--      counts from a month on, so a price changed in a month leaves every month before it as it was. A month gone by is read, not
+--      changed: a price is given there only where the line has none.
 --   2. WHAT FALLS IN A MONTH IS WORKED OUT HERE (mkt_sold_due), in numeric: a recurring line its price of that month; a one-time
 --      one its price, or its part of it — each month the same, the last takes the rounding.
 --   3. A BILL IS A LINE'S MONTH. mkt_bills.sold_id beside project_id: one of the two. What a product project owes
 --      (mkt_projects.bill_*, mkt_bill_due) is billed as before, beside the lines sold. Submitted = `confirmed`, taken back =
---      `withdrawn`: the same words, the same invoice_id, one live bill for a line and a month.
+--      `withdrawn`: the same words, the same invoice_id, one live bill for a line and a month. A month Finance has closed
+--      (period_locks) takes no more: their import would refuse it.
 --   4. FINANCE'S IMPORT DOES NOT CHANGE: mkt_bill_import(_preview) read a line sold as they read a project's — its words, its amount,
 --      its product's revenue account. The import holds the month's lines while it runs, so that one taken back at that very moment is
 --      either on no invoice or not taken back.
@@ -21,7 +23,8 @@
 --      one yet: none is invented) and no intake minutes. The Product Builder's own columns — list price, cost, groups, versions —
 --      stay for the quotations.
 --   6. START THE TASKS. mkt_new_task says a product's workflows as `pack` when New Task is opened with a line sold or a product; a task
---      made for a line knows it (mkt_projects.sold_id, mkt_sold_task).
+--      made for a line knows it (mkt_projects.sold_id, mkt_sold_task), and what its tasks cover is not offered again. A workflow a
+--      line still billed is sold with is not deleted (mkt_sold_flows), whatever became of its product.
 --   7. The six products of the handoff (sample-data/packages.json) go in as DRAFTS WITHOUT A PRICE, each only where no product has its
 --      name (note 20, question 5).
 --
@@ -33,12 +36,15 @@
 --   mkt_bill_import          2c3b06e9  4
 --   mkt_quote_book           657b1443  a package without a price is not quoted
 --   mkt_new_task             b79ee17e  `pack` (20261227030000's; Minutes swaps its `about`)
+--   mkt_workflows            5921ebe7  in use: by a line sold too
+--   mkt_workflow_delete      97813041  refused while a line sold uses it
+--   mkt_wf_category_delete   25afedb2  …and its category
 -- One is made again, from production's text (b88a91da), because its loop is new: mkt_bill_confirm(month, lines, seen) — the call with two
 -- arguments the running app makes still answers.
 -- New: mkt_bill_book (the page's one read), mkt_sold_add, mkt_sold_save, mkt_sold_cut, mkt_sold_restore, mkt_sold_task,
 -- mkt_bills_withdraw, mkt_pack_save, mkt_pack_copy, mkt_pack_undo — Marketing · Manage; helpers nobody calls but these: mkt_sold_due, mkt_sold_hold,
--- mkt_pack_groups, mkt_pack_free, mkt_task_pack.
--- Safe to run twice. PGlite: tests/member-sql/validate-marketing-sold-lines.mjs, and validate-marketing-bill-import.mjs --now.
+-- mkt_sold_flows, mkt_pack_groups, mkt_pack_free, mkt_task_pack.
+-- Safe to run twice. PGlite: tests/member-sql/validate-marketing-sold-lines.mjs, and validate-marketing-bill-import-now.mjs.
 
 BEGIN;
 
@@ -101,12 +107,14 @@ COMMENT ON COLUMN public.mkt_sold.note IS 'What for: Dealers, Johor fair …';
 COMMENT ON COLUMN public.mkt_sold.last_month IS 'The last month it is billed, once it was stopped; none: until somebody stops it — a one-time line ends by itself, after over_months.';
 
 CREATE TABLE IF NOT EXISTS public.mkt_sold_prices (
-  sold_id uuid NOT NULL REFERENCES public.mkt_sold(id) ON DELETE CASCADE,
-  month   date NOT NULL CHECK (extract(day FROM month) = 1),
-  amount  numeric(15,2) CHECK (amount > 0),
+  sold_id  uuid NOT NULL REFERENCES public.mkt_sold(id) ON DELETE CASCADE,
+  month    date NOT NULL CHECK (extract(day FROM month) = 1),
+  amount   numeric(15,2) CHECK (amount > 0),
+  given_on date NOT NULL DEFAULT (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date,
   PRIMARY KEY (sold_id, month)
 );
 COMMENT ON TABLE public.mkt_sold_prices IS 'The price of a line sold, from that month on (2026-12-27): a recurring one''s a month, a one-time one''s whole — it has one. None: nobody gave it a price yet.';
+COMMENT ON COLUMN public.mkt_sold_prices.given_on IS 'The office''s day it was given: one given on a month gone by, where the line had none, is put right on that day alone.';
 
 ALTER TABLE public.mkt_sold ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.mkt_sold_prices ENABLE ROW LEVEL SECURITY;
@@ -116,7 +124,7 @@ REVOKE ALL ON public.mkt_sold, public.mkt_sold_prices FROM PUBLIC, anon, authent
 SELECT public.audit_register('mkt_sold', 'Marketing lines sold', 'Billing', '{billing,treasury}', 'all', p_keys => '{id}', p_labels => '{name}',
   p_ignore => '{rev,updated_at,updated_by}', p_diff => true);
 SELECT public.audit_register('mkt_sold_prices', 'Marketing prices sold', 'Billing', '{billing,treasury}', 'all', p_keys => '{sold_id,month}',
-  p_labels => '{month}');
+  p_labels => '{month}', p_ignore => '{given_on}');
 
 -- A bill is of a project, as before, or of a line sold: one of the two, one live bill for a line and a month.
 ALTER TABLE public.mkt_bills ALTER COLUMN project_id DROP NOT NULL;
@@ -237,9 +245,10 @@ $fn$;
 -- What changed of a line, on the count it was read at — p_patch, any of:
 --   note                     what for
 --   price {month, amount}    a recurring line's from that month on, what is submitted before it untouched; a one-time line's whole price,
---                            until part of it is submitted. No amount: no price yet
+--                            until part of it is submitted. No amount: no price yet. On a month gone by only where the line has none there —
+--                            or that one put right, the day it was given
 --   kind                     every month or once: until something of it is submitted
---   over                     a one-time line's months
+--   over                     a one-time line's months, all of them: one that was stopped is not any more
 --   last                     the last month it is billed; null: until somebody stops it — or, a one-time line stopped, that taken back
 CREATE OR REPLACE FUNCTION public.mkt_sold_save(p_id uuid, p_rev integer, p_patch jsonb)
 RETURNS jsonb
@@ -249,8 +258,11 @@ AS $fn$
 DECLARE
   v_d      public.mkt_sold := public.mkt_sold_hold(p_id, p_rev);
   v_patch  jsonb := coalesce(p_patch, '{}'::jsonb);
+  v_today  date := (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
+  v_now    date := v_today - (extract(day FROM v_today)::integer - 1);
   v_billed date := (SELECT max(b.month) FROM public.mkt_bills b WHERE b.sold_id = p_id AND b.status = 'confirmed');
   v_first  text := '^[0-9]{4}-(0[1-9]|1[0-2])-01$';
+  v_at     date;
   v_month  date;
   v_amount numeric;
 BEGIN
@@ -278,7 +290,7 @@ BEGIN
     DELETE FROM public.mkt_sold_prices WHERE sold_id = v_d.id AND month > v_d.first_month;
   END IF;
 
-  IF v_patch ? 'over' AND v_patch -> 'over' <> to_jsonb(v_d.over_months) THEN
+  IF v_patch ? 'over' AND (v_patch -> 'over' <> to_jsonb(v_d.over_months) OR (v_d.kind = 'one' AND v_d.last_month IS NOT NULL)) THEN
     IF v_d.kind <> 'one' OR coalesce(v_patch ->> 'over', '') !~ '^([1-9]|1[0-2])$' THEN
       RAISE EXCEPTION 'Over 1 to 12 months.' USING ERRCODE = '22023';
     END IF;
@@ -286,20 +298,23 @@ BEGIN
       RAISE EXCEPTION '% is submitted already: it stays as it was sold.', to_char(v_billed, 'Mon YYYY') USING ERRCODE = '22023';
     END IF;
     v_d.over_months := (v_patch ->> 'over')::integer;
+    -- The whole of its price, over these months: stopped before, it would bill a part of it alone.
+    v_d.last_month := NULL;
   END IF;
 
   IF v_patch ? 'last' THEN
     IF coalesce(v_patch ->> 'last', '') = '' THEN
       v_d.last_month := NULL;
     ELSE
-      IF v_d.kind <> 'recurring' OR v_patch ->> 'last' !~ v_first THEN
+      IF v_patch ->> 'last' !~ v_first THEN
         RAISE EXCEPTION 'Pick its last month.' USING ERRCODE = '22023';
       END IF;
       v_month := (v_patch ->> 'last')::date;
       IF v_month < v_d.first_month OR v_month < v_billed THEN
         RAISE EXCEPTION '% is on its bills already.', to_char(greatest(v_d.first_month, v_billed), 'Mon YYYY') USING ERRCODE = '22023';
       END IF;
-      v_d.last_month := v_month;
+      -- A one-time line ends by itself: its own last month, or a later one, is no stop.
+      v_d.last_month := CASE WHEN v_d.kind = 'recurring' OR v_month < (v_d.first_month + make_interval(months => v_d.over_months - 1))::date THEN v_month END;
     END IF;
   END IF;
 
@@ -314,24 +329,31 @@ BEGIN
     IF v_amount <= 0 OR v_amount >= 10000000000000 OR v_amount <> round(v_amount, 2) THEN
       RAISE EXCEPTION 'A price in ringgit and sen, above zero.' USING ERRCODE = '22023';
     END IF;
+    v_at := greatest((v_patch -> 'price' ->> 'month')::date, v_d.first_month);
     IF v_d.kind = 'one' THEN
       IF v_billed IS NOT NULL THEN
         RAISE EXCEPTION '% is submitted already: its price stays.', to_char(v_billed, 'Mon YYYY') USING ERRCODE = '22023';
       END IF;
       v_month := v_d.first_month;
     ELSE
-      v_month := greatest((v_patch -> 'price' ->> 'month')::date, v_d.first_month);
+      v_month := v_at;
       IF EXISTS (SELECT 1 FROM public.mkt_bills b WHERE b.sold_id = v_d.id AND b.month = v_month AND b.status = 'confirmed') THEN
         RAISE EXCEPTION '% is submitted already: take it back first.', to_char(v_month, 'Mon YYYY') USING ERRCODE = '22023';
       END IF;
+    END IF;
+    -- A month gone by is read, not changed: another price there would be another price for every month after it not submitted yet.
+    IF v_at < v_now AND EXISTS (SELECT 1 FROM (SELECT pr.month, pr.amount, pr.given_on FROM public.mkt_sold_prices pr
+                                                WHERE pr.sold_id = v_d.id AND pr.month <= v_month ORDER BY pr.month DESC LIMIT 1) x
+                                 WHERE x.amount IS NOT NULL AND NOT (x.month = v_month AND x.given_on = v_today)) THEN
+      RAISE EXCEPTION '% has gone by: its price stays.', to_char(v_at, 'Mon YYYY') USING ERRCODE = '22023';
     END IF;
     IF v_month > v_d.first_month AND v_amount IS NOT DISTINCT FROM (
          SELECT pr.amount FROM public.mkt_sold_prices pr WHERE pr.sold_id = v_d.id AND pr.month < v_month ORDER BY pr.month DESC LIMIT 1) THEN
       -- What it was before: no change of its price in that month.
       DELETE FROM public.mkt_sold_prices WHERE sold_id = v_d.id AND month = v_month;
     ELSE
-      INSERT INTO public.mkt_sold_prices (sold_id, month, amount) VALUES (v_d.id, v_month, v_amount)
-      ON CONFLICT (sold_id, month) DO UPDATE SET amount = excluded.amount;
+      INSERT INTO public.mkt_sold_prices (sold_id, month, amount, given_on) VALUES (v_d.id, v_month, v_amount, v_today)
+      ON CONFLICT (sold_id, month) DO UPDATE SET amount = excluded.amount, given_on = excluded.given_on;
     END IF;
   END IF;
 
@@ -347,9 +369,9 @@ BEGIN
 END
 $fn$;
 
--- Off the bill from a month on: a line nothing is submitted of, cut in its first month, goes; any other ends with the month before —
--- or with the last one submitted, if that is later — and every month until then stays on its bills. `was`: what its last month was,
--- for the way back (mkt_sold_save, last).
+-- Off the bill from a month on — this one, or one to come: a line nothing is submitted of, cut in its first month, goes; any other ends
+-- with the month before, and every month until then stays on its bills. Submitted meanwhile, that month is taken back first: nothing is
+-- cut. `did`: which of the two it was; `was`: what its last month was, for the way back (mkt_sold_save, last).
 CREATE OR REPLACE FUNCTION public.mkt_sold_cut(p_id uuid, p_rev integer, p_month date)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -357,6 +379,7 @@ SET search_path = public
 AS $fn$
 DECLARE
   v_d      public.mkt_sold := public.mkt_sold_hold(p_id, p_rev);
+  v_today  date := (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
   v_billed date := (SELECT max(b.month) FROM public.mkt_bills b WHERE b.sold_id = p_id AND b.status = 'confirmed');
   v_month  date := p_month - (extract(day FROM p_month)::integer - 1);
   v_last   date;
@@ -364,12 +387,19 @@ BEGIN
   IF v_month IS NULL THEN
     RAISE EXCEPTION 'Pick the month.' USING ERRCODE = '22023';
   END IF;
+  IF v_month < v_today - (extract(day FROM v_today)::integer - 1) THEN
+    RAISE EXCEPTION '% has gone by: it stays as it is.', to_char(v_month, 'Mon YYYY') USING ERRCODE = '22023';
+  END IF;
+  -- To submit a line changes nothing of the line itself: its count says nothing of it.
+  IF v_billed >= v_month THEN
+    RAISE EXCEPTION '% is submitted already: take it back first.', to_char(v_billed, 'Mon YYYY') USING ERRCODE = 'PT409';
+  END IF;
   IF v_billed IS NULL AND v_month <= v_d.first_month THEN
     UPDATE public.mkt_sold SET deleted_at = now(), deleted_by = auth.uid(), rev = rev + 1, updated_by = auth.uid(), updated_at = now() WHERE id = v_d.id
     RETURNING * INTO v_d;
     RETURN jsonb_build_object('id', v_d.id, 'rev', v_d.rev, 'did', 'removed');
   END IF;
-  v_last := greatest(v_billed, (v_month - interval '1 month')::date);
+  v_last := (v_month - interval '1 month')::date;
   UPDATE public.mkt_sold SET last_month = least(last_month, v_last), rev = rev + 1, updated_by = auth.uid(), updated_at = now() WHERE id = v_d.id;
   RETURN jsonb_build_object('id', v_d.id, 'rev', v_d.rev + 1, 'did', 'stopped', 'last', least(v_d.last_month, v_last), 'was', v_d.last_month);
 END
@@ -416,7 +446,8 @@ $fn$;
 
 -- Submitted: these lines — lines sold and product projects alike, by their id — for the month, each kept with its amount and its words as
 -- they were (Finance's: "Monthly ads, Dealers - Dec'26"). p_seen { id: amount }: what stood on the page that sends them; another amount by
--- now, and nothing is submitted. One submitted already is left as it is. Production's text (2026-12-27), its loop by line.
+-- now, and nothing is submitted. One submitted already is left as it is. In a month Finance has closed nothing is: their import refuses it, and
+-- the line would read Submitted for ever. Production's text (2026-12-27), its loop by line.
 DROP FUNCTION IF EXISTS public.mkt_bill_confirm(date, uuid[]);
 CREATE OR REPLACE FUNCTION public.mkt_bill_confirm(p_month date, p_projects uuid[], p_seen jsonb DEFAULT NULL)
 RETURNS jsonb
@@ -447,6 +478,9 @@ BEGIN
   v_month := p_month - (extract(day FROM p_month)::integer - 1);
   IF v_month > v_now THEN
     RAISE EXCEPTION 'A month still to come is not billed yet.' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.period_locks l WHERE l.period_month = v_month AND l.is_locked) THEN
+    RAISE EXCEPTION 'Finance has closed %: nothing more is submitted in it.', to_char(v_month, 'Mon YYYY') USING ERRCODE = '22023';
   END IF;
   IF coalesce(cardinality(p_projects), 0) NOT BETWEEN 1 AND 200 THEN
     RAISE EXCEPTION 'Pick what to confirm — at most 200 at once.' USING ERRCODE = '22023';
@@ -611,7 +645,8 @@ $q$JOIN public.mkt_bills b ON b.id = u.id
 -- sale today; every line — sold, or a product project's — with each of its months from the first there is anything of (three years back at
 -- most) to a year ahead: how much, and how it stands — `open` to submit · `soon` its month has not begun · `sub` submitted, Finance has not
 -- billed it (a draft of theirs says its number already) · `sent` billed, the invoice issued · `paid`. A voided invoice counts as none.
--- `read`: the moment it was read, in milliseconds — of two answers the page takes the later.
+-- `closed`: the months Finance has closed. A line's task says which workflow it is of, and whether it still covers it: one cancelled does
+-- not, nor, on a recurring line, one that is done. `read`: the moment it was read, in milliseconds — of two answers the page takes the later.
 CREATE OR REPLACE FUNCTION public.mkt_bill_book()
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -677,9 +712,10 @@ BEGIN
       SELECT d.subsidiary_id AS co, d.created_at, d.id, jsonb_build_object(
                'id', d.id, 'project', NULL, 'co', d.subsidiary_id, 'product', d.product_id, 'name', d.name, 'note', d.note, 'kind', d.kind,
                'first', d.first_month, 'last', d.last_month, 'over', d.over_months, 'rev', d.rev, 'items', coalesce(ver.items, '[]'::jsonb),
-               'prices', (SELECT jsonb_agg(jsonb_build_object('month', pr.month, 'amount', pr.amount) ORDER BY pr.month)
+               'prices', (SELECT jsonb_agg(jsonb_build_object('month', pr.month, 'amount', pr.amount, 'given', pr.given_on) ORDER BY pr.month)
                             FROM public.mkt_sold_prices pr WHERE pr.sold_id = d.id),
-               'tasks', coalesce((SELECT jsonb_agg(jsonb_build_object('id', t.id, 'code', t.track_id, 'name', t.title, 'done', t.status = 'done')
+               'tasks', coalesce((SELECT jsonb_agg(jsonb_build_object('id', t.id, 'code', t.track_id, 'name', t.title, 'done', t.status = 'done', 'flow', t.workflow_id,
+                                                                      'covers', t.status <> 'cancelled' AND NOT (d.kind = 'recurring' AND t.status = 'done'))
                                                    ORDER BY t.created_at, t.id)
                                     FROM public.mkt_projects t WHERE t.sold_id = d.id AND t.deleted_at IS NULL), '[]'::jsonb),
                'months', c.months) AS line
@@ -699,6 +735,7 @@ BEGIN
     )
     SELECT jsonb_build_object(
       'read', extract(epoch FROM now()) * 1000, 'today', v_today, 'now', v_now, 'from', v_from, 'to', v_to,
+      'closed', coalesce((SELECT jsonb_agg(DISTINCT k.period_month) FROM public.period_locks k WHERE k.is_locked AND k.period_month BETWEEN v_from AND v_now), '[]'::jsonb),
       'cos', coalesce((SELECT jsonb_agg(jsonb_build_object('id', x.id, 'code', x.code, 'name', x.name, 'group', x.company_id IS NOT NULL)
                                         ORDER BY x.sort_order, lower(x.name))
                          FROM public.mkt_subsidiaries x
@@ -908,8 +945,9 @@ $q$WHERE p.status = 'active' AND p.deleted_at IS NULL AND v.price > 0
 
 -- ── 6. New Task, opened with a line sold or a product ───────────────────────────────────────────────────────────────
 
--- Its workflows, one task each — a workflow that is in it twice, twice —, every month where it is sold so: for whoever manages; nothing for
--- anybody else, and nothing where none of its workflows is saved.
+-- Its workflows, one task each — a workflow that is in it twice, twice —, every month where it is sold so, but those a task of the line covers
+-- already (as mkt_bill_book says): for whoever manages; nothing for anybody else, and nothing where none of its workflows is saved, or none
+-- is left.
 CREATE OR REPLACE FUNCTION public.mkt_task_pack(p_links jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -918,6 +956,7 @@ AS $fn$
 DECLARE
   v_sold text := lower(btrim(coalesce(p_links ->> 'sold', '')));
   v_prod text := lower(btrim(coalesce(p_links ->> 'product', '')));
+  v_line uuid;
   v_name text;
   v_kind text;
   v_id   uuid;
@@ -928,19 +967,24 @@ BEGIN
     RETURN NULL;
   END IF;
   IF v_sold <> '' THEN
-    SELECT d.name || CASE WHEN d.note <> '' THEN ', ' || d.note ELSE '' END, d.kind, d.product_id, d.product_version INTO v_name, v_kind, v_id, v_ver
+    SELECT d.id, d.name || CASE WHEN d.note <> '' THEN ', ' || d.note ELSE '' END, d.kind, d.product_id, d.product_version INTO v_line, v_name, v_kind, v_id, v_ver
       FROM public.mkt_sold d WHERE d.id::text = v_sold AND d.deleted_at IS NULL;
   ELSE
     SELECT p.id, public.mkt_product_in_effect(p.id) INTO v_id, v_ver FROM public.mkt_products p WHERE p.id::text = v_prod;
     SELECT v.name, v.kind INTO v_name, v_kind FROM public.mkt_product_versions v WHERE v.product_id = v_id AND v.version = v_ver;
   END IF;
-  SELECT jsonb_agg(w.id ORDER BY g.o, i.o, k.n) INTO v_jobs
-    FROM public.mkt_product_versions pv
-    CROSS JOIN LATERAL jsonb_array_elements(pv.groups) WITH ORDINALITY AS g(v, o)
-    CROSS JOIN LATERAL jsonb_array_elements(coalesce(g.v -> 'items', '[]'::jsonb)) WITH ORDINALITY AS i(it, o)
-    JOIN public.mkt_workflows w ON w.id::text = i.it ->> 'workflow' AND w.version > 0
-    CROSS JOIN LATERAL generate_series(1, (i.it ->> 'qty')::integer) AS k(n)
-   WHERE pv.product_id = v_id AND pv.version = v_ver;
+  SELECT jsonb_agg(j.flow ORDER BY j.g, j.i, j.k) INTO v_jobs
+    FROM (SELECT w.id AS flow, g.o AS g, i.o AS i, k.n AS k, row_number() OVER (PARTITION BY w.id ORDER BY g.o, i.o, k.n) AS nth
+            FROM public.mkt_product_versions pv
+            CROSS JOIN LATERAL jsonb_array_elements(pv.groups) WITH ORDINALITY AS g(v, o)
+            CROSS JOIN LATERAL jsonb_array_elements(coalesce(g.v -> 'items', '[]'::jsonb)) WITH ORDINALITY AS i(it, o)
+            JOIN public.mkt_workflows w ON w.id::text = i.it ->> 'workflow' AND w.version > 0
+            CROSS JOIN LATERAL generate_series(1, (i.it ->> 'qty')::integer) AS k(n)
+           WHERE pv.product_id = v_id AND pv.version = v_ver) j
+    LEFT JOIN (SELECT t.workflow_id AS flow, count(*) AS n FROM public.mkt_projects t
+                WHERE t.sold_id = v_line AND t.deleted_at IS NULL AND t.status <> 'cancelled' AND NOT (v_kind = 'recurring' AND t.status = 'done')
+                GROUP BY t.workflow_id) c ON c.flow = j.flow
+   WHERE j.nth > coalesce(c.n, 0);
   RETURN CASE WHEN v_jobs IS NOT NULL
               THEN jsonb_build_object('name', v_name, 'every', CASE WHEN v_kind = 'recurring' THEN 'month' ELSE '' END, 'jobs', v_jobs) END;
 END
@@ -950,6 +994,56 @@ SELECT pg_temp.swap_check('public.mkt_new_task(jsonb)',
 $q$'drafts', public.mkt_new_drafts(),$q$,
 $q$'drafts', public.mkt_new_drafts(),
     'pack', public.mkt_task_pack(p_links),$q$);
+
+-- The workflows the lines still billed are sold with, each with one line that says so. A product deleted takes no line with it: the line goes on by
+-- the version it was sold as, and starts its tasks from that version's workflows.
+CREATE OR REPLACE FUNCTION public.mkt_sold_flows()
+RETURNS TABLE (flow uuid, says text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_today date := (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
+BEGIN
+  RETURN QUERY
+  SELECT DISTINCT ON (w.id) w.id, d.name || ' is sold to ' || s.name
+    FROM public.mkt_sold d
+    JOIN public.mkt_subsidiaries s ON s.id = d.subsidiary_id
+    JOIN public.mkt_product_versions pv ON pv.product_id = d.product_id AND pv.version = d.product_version
+    CROSS JOIN LATERAL jsonb_array_elements(pv.groups) AS g(v)
+    CROSS JOIN LATERAL jsonb_array_elements(coalesce(g.v -> 'items', '[]'::jsonb)) AS i(it)
+    JOIN public.mkt_workflows w ON w.id::text = i.it ->> 'workflow'
+   WHERE d.deleted_at IS NULL
+     AND coalesce(d.last_month, CASE WHEN d.kind = 'one' THEN (d.first_month + make_interval(months => d.over_months - 1))::date END, v_today)
+         >= v_today - (extract(day FROM v_today)::integer - 1)
+   ORDER BY w.id, d.created_at, d.id;
+END
+$fn$;
+
+SELECT pg_temp.swap_check('public.mkt_workflows()',
+$q$'inUse', EXISTS (SELECT 1 FROM public.mkt_projects pj WHERE pj.workflow_id = w.id)$q$,
+$q$'inUse', w.id IN (SELECT x.flow FROM public.mkt_sold_flows() x)
+                        OR EXISTS (SELECT 1 FROM public.mkt_projects pj WHERE pj.workflow_id = w.id)$q$);
+SELECT pg_temp.swap_check('public.mkt_workflow_delete(uuid,integer)',
+$q$RAISE EXCEPTION 'The product "%" published this template — it stays.', v_product USING ERRCODE = '22023';
+  END IF;$q$,
+$q$RAISE EXCEPTION 'The product "%" published this template — it stays.', v_product USING ERRCODE = '22023';
+  END IF;
+  -- Its product may be gone: a company's line sold with it still starts its tasks from it (2026-12-27).
+  SELECT x.says INTO v_product FROM public.mkt_sold_flows() x WHERE x.flow = p_id;
+  IF v_product IS NOT NULL THEN
+    RAISE EXCEPTION '% with this workflow — it stays.', v_product USING ERRCODE = '22023';
+  END IF;$q$);
+SELECT pg_temp.swap_check('public.mkt_wf_category_delete(uuid)',
+$q$RAISE EXCEPTION 'The product "%" published a template of this category — it stays.', v_product USING ERRCODE = '22023';
+  END IF;$q$,
+$q$RAISE EXCEPTION 'The product "%" published a template of this category — it stays.', v_product USING ERRCODE = '22023';
+  END IF;
+  -- As mkt_workflow_delete asks (2026-12-27).
+  SELECT x.says INTO v_product FROM public.mkt_sold_flows() x JOIN public.mkt_workflows w ON w.id = x.flow WHERE w.category_id = p_id ORDER BY w.created_at LIMIT 1;
+  IF v_product IS NOT NULL THEN
+    RAISE EXCEPTION '% with a workflow of this category — it stays.', v_product USING ERRCODE = '22023';
+  END IF;$q$);
 
 -- ── 7. The six products of the handoff, as drafts without a price ───────────────────────────────────────────────────
 
@@ -988,11 +1082,13 @@ $do$;
 -- ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 REVOKE ALL ON FUNCTION public.mkt_sold_due(date, date, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_sold_hold(uuid, integer) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.mkt_sold_flows() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_pack_groups(jsonb, boolean) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_pack_free(text, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_task_pack(jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_sold_due(date, date, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_sold_hold(uuid, integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.mkt_sold_flows() TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_pack_groups(jsonb, boolean) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_pack_free(text, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_task_pack(jsonb) TO service_role;

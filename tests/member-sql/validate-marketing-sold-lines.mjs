@@ -17,6 +17,8 @@ const PRODUCTION = {
   'mkt_quote_book()': '657b1443f360737d5e8fb8e23504f330', 'mkt_products()': '83dc6f5db8dac6d5f6a937b367874e4d',
   'mkt_product_save(uuid,integer,jsonb)': 'e32a505879e4e9e13d411eced8ba8c57', 'mkt_product_groups(jsonb,boolean)': 'b18040b5710e3efa1d92e26903f0dae6',
   'mkt_product_in_effect(uuid)': 'b1aeec2ee9c6adf45db8a246eb9f7111', 'mkt_new_task(jsonb)': 'b79ee17ee55f29a377666e62548fa087',
+  'mkt_workflows()': '5921ebe728f4b52596dcdaaf4264af1c', 'mkt_workflow_delete(uuid,integer)': '97813041222215fbce18d2054a85f0cd',
+  'mkt_wf_category_delete(uuid)': '25afedb2f490e42540e95947c70a4d5c',
 }
 // Production's copies of these three carry none of their migration's comments; nothing else differs.
 const BARE = ['mkt_quote_book()', 'mkt_products()', 'mkt_product_save(uuid,integer,jsonb)']
@@ -74,7 +76,7 @@ const may = (role, fn) => peek1(`SELECT has_function_privilege($1, $2, 'EXECUTE'
 const OPEN = ['mkt_bill_book()', 'mkt_bill_confirm(date,uuid[],jsonb)', 'mkt_bills_withdraw(uuid[])', 'mkt_sold_add(uuid,uuid,uuid,date)',
   'mkt_sold_save(uuid,integer,jsonb)', 'mkt_sold_cut(uuid,integer,date)', 'mkt_sold_restore(uuid)', 'mkt_sold_task(uuid,uuid)',
   'mkt_pack_save(uuid,integer,jsonb,boolean,uuid)', 'mkt_pack_copy(uuid,uuid)', 'mkt_pack_undo(uuid,integer)']
-const HELPERS = ['mkt_sold_due(date,date,uuid)', 'mkt_sold_hold(uuid,integer)', 'mkt_pack_groups(jsonb,boolean)', 'mkt_pack_free(text,uuid)', 'mkt_task_pack(jsonb)']
+const HELPERS = ['mkt_sold_due(date,date,uuid)', 'mkt_sold_hold(uuid,integer)', 'mkt_sold_flows()', 'mkt_pack_groups(jsonb,boolean)', 'mkt_pack_free(text,uuid)', 'mkt_task_pack(jsonb)']
 for (const fn of OPEN) check([await may('anon', fn), await may('authenticated', fn)], [false, true], `${fn}: signed in only`)
 for (const fn of HELPERS) check([await may('anon', fn), await may('authenticated', fn), await may('service_role', fn)], [false, false, true], `${fn}: the functions' own`)
 check(await peek1(`SELECT bool_and(p.prosecdef AND p.proconfig @> ARRAY['search_path=public']) FROM pg_proc p WHERE p.oid = ANY ($1::regprocedure[])`,
@@ -203,7 +205,7 @@ const save = async (lid, patch) => one(`SELECT public.mkt_sold_save($1, $2, $3::
 const A = await add(CAR, ADS)
 let a = await line(A)
 check([a.co, a.product, a.name, a.note, a.kind, a.first, a.last, a.over, a.rev, a.project], [CAR, ADS, 'Monthly ads', '', 'recurring', MONTH, null, 1, 1, null], 'on the bill, as the product is sold')
-check(a.prices, [{ month: MONTH, amount: 1900 }], '…at its list price')
+check(a.prices, [{ month: MONTH, amount: 1900, given: TODAY }], '…at its list price')
 check([a.months.length, a.months[0], a.months.at(-1)], [13, { month: MONTH, part: 1, amount: 1900, is: 'open', bill: null }, { month: at(12), part: 1, amount: 1900, is: 'soon', bill: null }],
   'due this month; every month to come after it, a year ahead')
 check(a.items.map(i => [i.name, i.n]), [['Media buying', 1], ['Social media poster', 2]], 'what is in it')
@@ -216,7 +218,7 @@ await refuses(`SELECT public.mkt_sold_add($1, $2, $3, $4)`, [id(801), NIL, ADS, 
 await refuses(`SELECT public.mkt_sold_add($1, $2, $3, $4)`, [id(801), CAR, second.id, MONTH], /not on the list/, 'nor a product still a draft')
 await refuses(`SELECT public.mkt_sold_add($1, $2, $3, NULL)`, [id(801), CAR, ADS], /Pick the month/, 'nor no month')
 const NOPRICE = await add(CAR, (await packSave(null, null, { name: 'Unpriced', groups: lines([poster, 1]) }, true)).id)
-check((await line(NOPRICE)).prices, [{ month: MONTH, amount: null }], 'a product without a price: none on the line either')
+check((await line(NOPRICE)).prices, [{ month: MONTH, amount: null, given: TODAY }], 'a product without a price: none on the line either')
 check((await line(NOPRICE)).months, [{ month: MONTH, part: 1, amount: null, is: 'open', bill: null }], '…its month says so')
 
 // The product changed since: the line stays as it was sold.
@@ -238,7 +240,7 @@ check(Object.values(await cells(A)).slice(0, 5).map(c => c[1]), [1900, 1900, 250
 await save(A, { price: { month: at(1), amount: 2000.05 } })
 check(Object.values(await cells(A)).slice(0, 5).map(c => c[1]), [1900, 2000.05, 2500, 2500, 2500], '…a step between two others is a step')
 await save(A, { price: { month: at(1), amount: 1900 } })
-check((await line(A)).prices, [{ month: MONTH, amount: 1900 }, { month: at(2), amount: 2500 }], 'put back to what it was: no step there')
+check((await line(A)).prices, [{ month: MONTH, amount: 1900, given: TODAY }, { month: at(2), amount: 2500, given: TODAY }], 'put back to what it was: no step there')
 for (const [price, what] of [[{ month: MONTH, amount: 0 }, 'nothing'], [{ month: MONTH, amount: 10.005 }, 'a tenth of a sen'], [{ month: MONTH, amount: -5 }, 'less than nothing'],
   [{ month: MONTH, amount: 1e13 }, 'more than the invoice holds'], [{ month: MONTH, amount: '12' }, 'words'], [{ month: '2026-13-01', amount: 5 }, 'no month']]) {
   await refuses(`SELECT public.mkt_sold_save($1, $2, $3::jsonb)`, [A, (await line(A)).rev, JSON.stringify({ price })], /ringgit and sen|Pick the month/, `a price of ${what} refused`)
@@ -259,12 +261,12 @@ for (const [price, over] of twin) {
 await refuses(`SELECT public.mkt_sold_save($1, $2, '{"over": 12, "price": {"month": "${MONTH}", "amount": 11.99}}')`, [F, (await line(F)).rev], /RM 1 a month/, 'less than RM 1 a month is not spread')
 for (const over of [0, 13, 2.5, 'x']) await refuses(`SELECT public.mkt_sold_save($1, $2, $3::jsonb)`, [F, (await line(F)).rev, JSON.stringify({ over })], /1 to 12/, `over ${over} refused`)
 await save(F, { price: { month: at(1), amount: 1000 }, over: 1 })
-check((await line(F)).prices, [{ month: MONTH, amount: 1000 }], 'a one-time line has one price, whatever month it is typed in')
+check((await line(F)).prices, [{ month: MONTH, amount: 1000, given: TODAY }], 'a one-time line has one price, whatever month it is typed in')
 await save(F, { kind: 'recurring' })
 check([(await line(F)).over, Object.keys(await cells(F)).length], [1, 13], 'recurring instead: every month')
 await save(F, { price: { month: at(3), amount: 1200 }, last: at(5) })
 await save(F, { kind: 'one', over: 2 })
-check([(await line(F)).prices, (await line(F)).last, Object.values(await cells(F)).map(c => c[1])], [[{ month: MONTH, amount: 1000 }], null, [500, 500]], 'one-time again: one price, no end of its own')
+check([(await line(F)).prices, (await line(F)).last, Object.values(await cells(F)).map(c => c[1])], [[{ month: MONTH, amount: 1000, given: TODAY }], null, [500, 500]], 'one-time again: one price, no end of its own')
 await refuses(`SELECT public.mkt_sold_save($1, $2, '{"kind": "weekly"}')`, [F, (await line(F)).rev], /Recurring or one-time/, 'nothing else')
 
 // ── Until when ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -272,7 +274,8 @@ await save(A, { last: at(3) })
 check(Object.keys(await cells(A)), [MONTH, at(1), at(2), at(3)], 'until a month: that one still billed')
 await refuses(`SELECT public.mkt_sold_save($1, $2, $3::jsonb)`, [A, (await line(A)).rev, JSON.stringify({ last: LAST })], /on its bills already/, 'never before its first')
 await refuses(`SELECT public.mkt_sold_save($1, $2, '{"last": "soon"}')`, [A, (await line(A)).rev], /last month/, 'nor no month')
-await refuses(`SELECT public.mkt_sold_save($1, $2, $3::jsonb)`, [F, (await line(F)).rev, JSON.stringify({ last: at(1) })], /last month/, 'a one-time line ends by itself')
+await save(F, { last: at(1) })
+check((await line(F)).last, null, 'a one-time line ends by itself: its own last month is no stop')
 await save(A, { last: null })
 check(Object.keys(await cells(A)).length, 13, 'until it is stopped')
 
@@ -326,7 +329,6 @@ await submit([F])
 const cut = async (lid, month) => one(`SELECT public.mkt_sold_cut($1, $2, $3)`, [lid, (await line(lid)).rev, month])
 check(Object.fromEntries(Object.entries(await cut(A, at(2))).filter(([k]) => k !== 'rev' && k !== 'id')), { did: 'stopped', last: at(1), was: null }, 'stopped in a month: the month before is its last')
 check(Object.keys(await cells(A)), [MONTH, at(1)], '…every month until then stays')
-check((await cut(A, MONTH)).last, MONTH, 'stopped in the month submitted: that one stays')
 await save(A, { last: null })
 check(Object.keys(await cells(A)).length, 13, 'and going again')
 check((await cut(F, NEXT)).did, 'stopped', 'a one-time line stopped before its last part')
@@ -451,8 +453,158 @@ check(await task({ sold: A }), null, 'nobody but the manager reads what was sold
 await as(U.josiah, MANAGER)
 const made = await one(`SELECT public.mkt_task_create($1, 'quick', 'Ads for March', 'social', 'A brief', $2::jsonb, NULL)`, [CAR, JSON.stringify([{ name: 'Copy', who: S.mei, sla: 1 }])])
 await one(`SELECT public.mkt_sold_task($1, $2)`, [A, made.id])
-check((await line(A)).tasks, [{ id: made.id, code: made.track, name: 'Ads for March', done: false }], 'the line knows the task started for it')
+check((await line(A)).tasks, [{ id: made.id, code: made.track, name: 'Ads for March', done: false, flow: null, covers: true }], 'the line knows the task started for it')
 await refuses(`SELECT public.mkt_sold_task($1, $2)`, [H, made.id], /this company/, 'never another company’s')
+
+// ── What tasks of the line cover is not offered again (the review's 13) ─────────────────────────────────────────────
+const stage = { sid: 'visitstage', name: 'Visit', dept: '', who: { mode: 'assign', cands: [S.mei] }, sla: 1, appr: [], split: false, back: null, picText: '' }
+const flow = name => one(`SELECT public.mkt_flow_save(NULL, NULL, $1::jsonb, true)`, [JSON.stringify({ name, stages: [stage] })])
+const [photos, posters] = [await flow('Shop photos'), await flow('Shop posters')]
+const SET = (await packSave(null, null, { name: 'Shop set', kind: 'one', price: 900, groups: lines([photos.id, 2], [posters.id, 1]) }, true)).id
+const X = await add(CAR, SET)
+const jobs = async lid => (await task({ sold: lid }))?.jobs ?? null
+/** As the page reckons it (bill-book.ts › leftOf): how many of its workflows no task covers. */
+const left = async lid => {
+  const l = await line(lid), has = {}
+  for (const t of l.tasks) if (t.covers && t.flow) has[t.flow] = (has[t.flow] ?? 0) + 1
+  return l.items.filter(i => i.saved).reduce((n, i) => n + i.n - Math.min(i.n, has[i.flow] ?? 0), 0)
+}
+const start = async (lid, wf) => {
+  const t = await one(`SELECT public.mkt_task_make($1, 'quick', 'Of the line', 'social', '', $2::jsonb, p_workflow => $3, p_version => 1)`,
+    [CAR, JSON.stringify([{ name: 'Visit', who: S.mei, sla: 1, sid: stage.sid }]), wf])
+  await one(`SELECT public.mkt_sold_task($1, $2)`, [lid, t.id])
+  return t.id
+}
+const stands = async (tid, status) => { await asSystem(); await q(`UPDATE public.mkt_projects SET status = $2 WHERE id = $1`, [tid, status]); await as(U.josiah, MANAGER) }
+check([await jobs(X), await left(X)], [[photos.id, photos.id, posters.id], 3], 'nothing started: every one of its workflows, as often as it is in it')
+const first = await start(X, photos.id)
+check([await jobs(X), await left(X)], [[photos.id, posters.id], 2], 'one of them made, the next one refused: begun again, it offers the rest')
+await start(X, posters.id)
+check([await jobs(X), await left(X)], [[photos.id], 1], '…each as often as it is still missing')
+await start(X, photos.id)
+check([await jobs(X), await left(X)], [null, 0], 'all of them made: nothing left to start')
+await stands(first, 'done')
+check([await jobs(X), await left(X)], [null, 0], 'a one-time line: work that is done stays done')
+await stands(first, 'cancelled')
+check([await jobs(X), await left(X)], [[photos.id], 1], '…one cancelled is to do again')
+const Y = await add(CAR, (await packSave(null, null, { name: 'Shop photos monthly', kind: 'recurring', price: 300, groups: lines([photos.id, 1]) }, true)).id)
+const monthly = await start(Y, photos.id)
+check([await jobs(Y), await left(Y)], [null, 0], 'a recurring line: its task runs')
+await stands(monthly, 'done')
+check([await jobs(Y), await left(Y)], [[photos.id], 1], '…done, the months after want another')
+check(await jobs(A), [ads, poster, poster], 'a task that is of no workflow of it covers none')
+
+// ── A workflow a line still billed is sold with stays (the review's 15) ─────────────────────────────────────────────
+const visit = await flow('Shop visit')
+const VISITS = await packSave(null, null, { name: 'Shop visits', kind: 'recurring', price: 400, groups: lines([visit.id, 2]) }, true)
+const K = await add(HC, VISITS.id)
+await one(`SELECT public.mkt_product_delete($1, $2)`, [VISITS.id, VISITS.rev])
+const inUse = async () => (await one(`SELECT public.mkt_workflows()`)).workflows.find(w => w.id === visit.id).inUse
+const drop = [`SELECT public.mkt_workflow_delete($1, $2)`, [visit.id, visit.rev]]
+const ofIt = await peek1(`SELECT category_id FROM public.mkt_workflows WHERE id = $1`, [visit.id])
+check([await jobs(K), await inUse()], [[visit.id, visit.id], true], 'its product deleted: the line still starts its tasks, and the workflow is in use')
+await refuses(...drop, /Shop visits is sold to Houzs Century with this workflow — it stays/, '…never deleted from under it')
+await refuses(`SELECT public.mkt_wf_category_delete($1)`, [ofIt], /Shop visits is sold to Houzs Century with a workflow of this category — it stays/, '…nor with its category')
+await asSystem()
+await q(`UPDATE public.mkt_sold SET first_month = $2, last_month = $2 WHERE id = $1`, [K, LAST])
+await as(U.josiah, MANAGER)
+check(await inUse(), false, 'billed for the last time: it holds nothing any more')
+await one(...drop)
+check(await peek1(`SELECT count(*)::int FROM public.mkt_workflows WHERE id = $1`, [visit.id]), 0, '…and may be deleted')
+
+// ── A month gone by is read, not changed (the review's 2 and 5) ─────────────────────────────────────────────────────
+/** One sold some months ago: no clock here goes back. */
+const since = async (lid, month) => {
+  await asSystem()
+  await q(`UPDATE public.mkt_sold SET first_month = $2 WHERE id = $1`, [lid, month])
+  await q(`UPDATE public.mkt_sold_prices SET month = $2, given_on = $2 WHERE sold_id = $1`, [lid, month])
+  await as(U.josiah, MANAGER)
+}
+const amounts = async (lid, ...months) => { const c = await cells(lid); return months.map(x => c[x]?.[1]) }
+const patch = async (lid, p) => [`SELECT public.mkt_sold_save($1, $2, $3::jsonb)`, [lid, (await line(lid)).rev, JSON.stringify(p)]]
+const P = await add(HC, ADS)
+await since(P, at(-2))
+await submit([P], at(-2))
+await submit([P])
+await refuses(`SELECT public.mkt_sold_cut($1, $2, $3)`, [P, (await line(P)).rev, LAST], new RegExp(`${mon(LAST).slice(0, 3)} ${LAST.slice(0, 4)} has gone by`), 'between two months submitted, one that never was: no line is stopped from there')
+check([(await line(P)).last, Object.keys(await cells(P)).length, (await cell(P, LAST)).is], [null, 15, 'open'], '…this month, and every one to come, stay')
+await refuses(...(await patch(P, { price: { month: LAST, amount: 5 } })), /has gone by: its price stays/, 'nor is its price changed there')
+await save(P, { price: { month: NEXT, amount: 2500 } })
+check([(await submit([P], LAST)).bills[0].amount, await amounts(P, at(-2), LAST, MONTH, NEXT)], [2100, [2100, 2100, 2100, 2500]], '…what was never submitted in it still goes, at its price of then')
+const NONE = (await line(NOPRICE)).product
+const Q = await add(HC, NONE)
+await save(Q, { kind: 'recurring' })
+await since(Q, at(-2))
+await save(Q, { price: { month: NEXT, amount: 300 } })
+await save(Q, { price: { month: LAST, amount: 10 } })
+check(await amounts(Q, at(-2), LAST, MONTH, NEXT), [null, 10, 10, 300], 'one without a price there is given it there: from that month on, until its own next step')
+await save(Q, { price: { month: LAST, amount: 100 } })
+check(await amounts(Q, at(-2), LAST, MONTH, NEXT), [null, 100, 100, 300], '…and put right that day')
+await asSystem()
+await q(`UPDATE public.mkt_sold_prices SET given_on = given_on - 1 WHERE sold_id = $1`, [Q])
+await as(U.josiah, MANAGER)
+await refuses(...(await patch(Q, { price: { month: LAST, amount: 120 } })), /has gone by: its price stays/, '…not the day after')
+await save(Q, { price: { month: MONTH, amount: 120 } })
+check(await amounts(Q, LAST, MONTH, NEXT), [100, 120, 300], 'this month’s is this month’s')
+const O = await add(HC, NONE)
+await since(O, LAST)
+await save(O, { price: { month: LAST, amount: 600 } })
+await save(O, { over: 3 })
+check(await amounts(O, LAST, MONTH, NEXT), [200, 200, 200], 'a one-time line without a price: the same')
+await asSystem()
+await q(`UPDATE public.mkt_sold_prices SET given_on = given_on - 1 WHERE sold_id = $1`, [O])
+await as(U.josiah, MANAGER)
+await refuses(...(await patch(O, { price: { month: LAST, amount: 900 } })), /has gone by: its price stays/, '…read only there from then on')
+await save(O, { price: { month: MONTH, amount: 900 } })
+check(await amounts(O, LAST, MONTH, NEXT), [300, 300, 300], '…its whole price is changed from this month’s page, until part of it is submitted')
+
+// ── Submitted by somebody while the line stood open here (the review's 4) ───────────────────────────────────────────
+const codeOf = (sql, params) => q(sql, params).then(() => null, e => e.code)
+const R = await add(HC, FAIR)
+const read = (await line(R)).rev
+await submit([R])
+check((await line(R)).rev, read, 'to submit a line moves no count of it')
+const away = [`SELECT public.mkt_sold_cut($1, $2, $3)`, [R, read, MONTH]]
+await refuses(...away, /is submitted already: take it back first/, 'so to remove it asks what is submitted: nothing is cut')
+check([await codeOf(...away), (await line(R)).last, (await cell(R)).is], ['PT409', null, 'sub'], '…a conflict: the page learns how it stands')
+await one(`SELECT public.mkt_bills_withdraw($1)`, [[await bill(R)]])
+check((await cut(R, MONTH)).did, 'removed', 'taken back first, it goes')
+
+// ── A one-time line stopped, and going on (the review's 3 and 10) ───────────────────────────────────────────────────
+const Z = await add(HC, FAIR)
+await save(Z, { price: { month: MONTH, amount: 4500 } })
+await save(Z, { over: 3 })
+const at_ = ({ did, last, was }) => [did, last, was]
+check([at_(await cut(Z, NEXT)), await amounts(Z, MONTH, NEXT, at(2))], [['stopped', MONTH, null], [1500, undefined, undefined]], 'RM 4,500 over three, stopped after the first')
+await save(Z, { over: 2 })
+check([(await line(Z)).last, await amounts(Z, MONTH, NEXT)], [null, [2250, 2250]], 'over two instead: the whole of it, no sen left out')
+await save(Z, { over: 3 })
+check([at_(await cut(Z, at(2))), at_(await cut(Z, NEXT))], [['stopped', NEXT, null], ['stopped', MONTH, NEXT]], 'stopped twice, each time earlier')
+await save(Z, { last: NEXT })
+check([(await line(Z)).last, await amounts(Z, MONTH, NEXT, at(2))], [NEXT, [1500, 1500, undefined]], 'the second stop undone: until where the first one put it')
+await save(Z, { over: 3 })
+check([(await line(Z)).last, await amounts(Z, MONTH, NEXT, at(2))], [null, [1500, 1500, 1500]], 'the same number of months picked again: all of them')
+await submit([Z])
+await cut(Z, NEXT)
+await refuses(...(await patch(Z, { over: 3 })), /submitted already/, 'part of it submitted: its months stay as they are')
+await save(Z, { last: null })
+check(await amounts(Z, MONTH, NEXT, at(2)), [1500, 1500, 1500], '…but a stop is still taken back')
+await refuses(...(await patch(Z, { last: LAST })), /on its bills already/, 'never before its first month')
+
+// ── A month Finance has closed takes no more (the review's 14) ──────────────────────────────────────────────────────
+await asSystem()
+await q(`INSERT INTO public.period_locks (period_month) VALUES ($1), ($2)`, [LAST, at(-60)])
+await as(U.josiah, MANAGER)
+check((await book()).closed, [LAST], 'the page knows the months Finance has closed')
+await refuses(`SELECT public.mkt_bill_confirm($1, $2)`, [LAST, [Q]], new RegExp(`Finance has closed ${mon(LAST).slice(0, 3)} ${LAST.slice(0, 4)}: nothing more is submitted in it`), 'nothing more is submitted in one')
+check((await cell(Q, LAST)).is, 'open', '…so no line reads Submitted that can never be billed')
+await as(U.lee, FINANCE)
+await refuses(`SELECT public.mkt_bill_import($1)`, [LAST], /closed/, '…their import would have refused it')
+await asSystem()
+await q(`UPDATE public.period_locks SET is_locked = false`)
+await as(U.josiah, MANAGER)
+check([(await submit([Q], LAST)).confirmed, (await book()).closed], [1, []], 'opened again: submitted')
+
 await as(U.mei, VIEW)
 await refuses(`SELECT public.mkt_bill_book()`, [], /manager/, 'to look at Marketing is not to read its billing')
 await as(U.mei, STAFF)
