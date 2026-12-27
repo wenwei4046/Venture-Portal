@@ -21,7 +21,7 @@ function Shelf({ gone }: { gone?: boolean }) {
 const card = () => screen.getByRole('article')
 const under = vi.fn<(x: number, y: number) => Element | null>()
 beforeEach(() => { heard.length = 0; under.mockReset().mockReturnValue(null); document.elementFromPoint = under })
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 describe('a card that can be dragged', () => {
   it('let go where it was taken is pressed: the click comes after the page let go of it, on what was pressed', () => {
@@ -62,6 +62,14 @@ describe('a card that can be dragged', () => {
       fireEvent(card(), Object.assign(end, at))
     }
     expect(heard).toEqual(['let go', 'let go', 'let go'])
+  })
+
+  it('on a phone a finger that was held is no press: it has its list', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(q => ({ matches: q === '(hover: none)' }) as MediaQueryList)
+    render(<Shelf />)
+    fireEvent.dragStart(card())
+    fireEvent.dragEnd(card())
+    expect(heard).toEqual(['let go'])
   })
 
   it('gone from the page while it was held, it opens nothing at the next one’s end', () => {

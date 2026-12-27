@@ -13,10 +13,11 @@ export function clickOn(el: Element, { clientX, clientY, ctrlKey, metaKey, shift
   el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX, clientY, ctrlKey, metaKey, shiftKey }))
 }
 
-/** For the browser's own drag (`draggable`), asked as it begins: where it never leaves what is taken, the click comes after all. */
+/** For the browser's own drag (`draggable`), asked as it begins: where it never leaves what is taken, the click comes after all.
+ * A mouse's: a phone's finger that is held asks for the list (`useMenu`). */
 export function pressIfStill(e: Taken<HTMLElement>) {
   const taken = e.target instanceof Element ? e.target.closest('[draggable="true"]') : null
-  if (!taken) return
+  if (!taken || window.matchMedia?.('(hover: none)').matches) return
   const at: Point = { clientX: e.clientX, clientY: e.clientY, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey }
   const under = document.elementFromPoint?.(at.clientX, at.clientY)
   const pressed = under && taken.contains(under) ? under : taken
