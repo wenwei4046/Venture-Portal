@@ -51,6 +51,8 @@ export interface Held {
   set?: string
   /** The day of everybody it was taken from with that day over. */
   late?: Readonly<Record<string, string>>
+  /** …and of everybody it was taken from that very day, over or not. */
+  left?: { on: string; day: Readonly<Record<string, string | null>> }
 }
 export interface HeldStep {
   /** `new`: there with its task — the first stage, a sub-task given. */
@@ -87,18 +89,22 @@ export function heldNext(held: Held, { was, is, from = '', to, due, starts, days
     if (is === 'yes' && !asked) return on
     return { ...on, day: is === 'yes' ? ownDay(on.own ?? null, null, today, 1) : on.own }
   }
-  let { late } = held
+  let { late, left } = held
+  let back = false
   if (was === 'do') {
     if (from === to) return held
+    // Taken from whoever had it: the wrong person picked and put right that day takes and gives none; past their day it is theirs again later too.
+    left = { on: today, day: { ...(left?.on === today ? left.day : {}), [from]: held.own ?? null } }
     if (held.own && at > dueAt(held.own)) late = { ...late, [from]: held.own }
+    back = to in left.day || !!late?.[to]
   }
   const own = was === 'new' ? due
-    : was === 'do' && late?.[to] ? late[to]
+    : back ? left?.day[to] ?? late?.[to] ?? null
     // Sent back to whoever did it: a day still to come stays; on that day or after it, its working days again from now.
     : (was === 'yes' || was === 'done') && held.who === to ? (held.own && held.own > today ? held.own : ownDay(held.own ?? null, null, today, days))
     // It comes to them: opened, passed on, or passed on while it waited for its yes and sent back now.
     : due && held.set === today && at <= dueAt(due) ? due : ownDay(due, starts, today, days)
-  return { ...held, ...(late ? { late } : {}), own, day: own, who: to }
+  return { ...held, ...(late ? { late } : {}), ...(left ? { left } : {}), own, day: own, who: to }
 }
 
 /** The day whoever has a stage, or a sub-task, now is held to; the plan's before anybody has it. */

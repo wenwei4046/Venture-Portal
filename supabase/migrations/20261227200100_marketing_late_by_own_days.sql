@@ -10,6 +10,9 @@
 --                                                              is not one of them
 --   somebody sets a day while they have it, or the very day    that day
 --     it comes to them
+--   it comes back to whoever had it that very day — the wrong   their day, as if it had never left them
+--     person picked, and put right — or to whoever let their
+--     day pass with it
 --   it is sent back to be changed                              a day still to come stays; on that day or after it, the stage's
 --                                                              own working days again
 --   somebody has to say yes to it                              the later of the stage's day and one working day after it was sent
@@ -89,15 +92,16 @@ $fn$;
 
 -- One step of a stage, or of a sub-task, from hand to hand. How it stood (`p_was`) and stands (`p_is`): `plan` nobody's yet, `do`
 -- somebody has it to do, `yes` it waits for one, `done` — and `new`, what is there with its task: the first stage, a sub-task given.
--- Whose it was and is; the plan's day, the day it is planned to begin, its working days; whether somebody sets the day by hand;
+-- Whose it was (NULL: nobody's) and is; the plan's day, the day it is planned to begin, its working days; whether somebody sets the day by hand;
 -- whether somebody is asked for a yes who was not; when.
 --   own, who       the day whoever does it is held to, and who that is
 --   day            the day whoever has it now is held to: `own`, or a yes's
 --   set, was       the office day somebody last set its day by hand, and the day it was until then: what comes to somebody that day, it
 --                  was set for them — unless it is over by then —, and never for whoever it is taken from
 --   late           the day of everybody it was taken from with that day over: what comes back to them goes on where they left it
+--   left           …and of everybody it was taken from today, over or not: the wrong person picked and put right takes and gives no day
 --   sent, sent_at  the day they were held to when they first handed it in, and when that was
---   gone           for Tracking: everybody it was taken from — who, when, and the day they were held to
+--   gone           for Tracking: everybody it was taken from — who, when, and the day they were held to, where they had it to do
 CREATE OR REPLACE FUNCTION public.mkt_held_next(p_held jsonb, p_was text, p_is text, p_from text, p_to text, p_due date, p_starts date,
                                                 p_days integer, p_hand boolean, p_asked boolean, p_at timestamptz)
 RETURNS jsonb
@@ -115,33 +119,39 @@ DECLARE
   v_n     integer;
   v_line  jsonb;
 BEGIN
-  IF p_from <> p_to AND v_who = p_from THEN
+  IF p_from <> p_to AND v_who IS DISTINCT FROM p_from THEN
+    -- They had it only while it waited, for its turn or for a yes to what somebody else handed in: nothing stays with them, and it only
+    -- came back to whoever did it.
+    v_held := v_held || jsonb_build_object('gone', coalesce(v_held -> 'gone', '[]'::jsonb) || jsonb_build_object('who', p_from, 'at', p_at));
+    v_back := coalesce(v_who = p_to, false);
+  ELSIF p_from <> p_to THEN
     -- Taken from whoever did it: what it leaves them with.
     v_held := v_held || jsonb_build_object('gone', coalesce(v_held -> 'gone', '[]'::jsonb) || (jsonb_build_object('who', p_from, 'at', p_at,
                 'day', coalesce(v_held ->> 'sent', CASE WHEN v_set AND NOT v_over THEN v_held ->> 'was' END, v_held ->> 'own'))
-                || CASE WHEN v_held ? 'sent' THEN jsonb_build_object('sent_at', v_held -> 'sent_at') ELSE '{}'::jsonb END));
+                || CASE WHEN v_held ? 'sent' THEN jsonb_build_object('sent_at', v_held -> 'sent_at') ELSE '{}'::jsonb END
+                || CASE WHEN v_held ? 'was' THEN jsonb_build_object('was', v_held -> 'was') ELSE '{}'::jsonb END));
     IF p_was = 'do' THEN
-      v_held := v_held - ARRAY['sent', 'sent_at', 'was'];
+      v_held := (v_held - ARRAY['sent', 'sent_at', 'was']) || jsonb_build_object('left', jsonb_build_object('on', v_today,
+                  'day', CASE WHEN v_held #>> '{left,on}' = v_today::text THEN v_held #> '{left,day}' ELSE '{}'::jsonb END || jsonb_build_object(p_from, v_day)));
       IF v_over THEN
         v_held := v_held || jsonb_build_object('late', coalesce(v_held -> 'late', '{}'::jsonb) || jsonb_build_object(p_from, v_day));
       END IF;
-      v_back := coalesce(NOT p_hand AND v_held -> 'late' ? p_to, false);
+      v_back := coalesce(NOT p_hand AND (v_held #> '{left,day}' ? p_to OR v_held -> 'late' ? p_to), false);
     END IF;
-  ELSIF p_from <> p_to THEN
-    -- While it waited, for its yes or for its turn, it only came back.
-    v_back := coalesce(v_who = p_to, false);
   END IF;
   IF v_back THEN
-    SELECT max(g.n) - 1 INTO v_n FROM jsonb_array_elements(v_held -> 'gone') WITH ORDINALITY AS g(v, n) WHERE g.v ->> 'who' = p_to;
-    v_line := v_held -> 'gone' -> v_n;
-    v_held := coalesce(v_held #- ARRAY['gone', v_n::text], v_held);
+    -- One turn of theirs, as if it had never left them.
+    SELECT max(g.n) INTO v_n FROM jsonb_array_elements(v_held -> 'gone') WITH ORDINALITY AS g(v, n) WHERE g.v ->> 'who' = p_to AND g.v ? 'day';
+    v_line := v_held -> 'gone' -> (v_n - 1);
+    v_held := v_held || jsonb_build_object('gone', coalesce((SELECT jsonb_agg(g.v ORDER BY g.n) FROM jsonb_array_elements(v_held -> 'gone') WITH ORDINALITY AS g(v, n)
+                                                              WHERE g.v ->> 'who' <> p_to OR g.n < v_n), '[]'::jsonb));
   END IF;
 
   IF p_is = 'plan' THEN
-    RETURN (v_held - ARRAY['own', 'day', 'was', 'late']) || CASE WHEN p_hand THEN jsonb_build_object('set', v_today) ELSE '{}'::jsonb END;
+    RETURN (v_held - ARRAY['own', 'day', 'was', 'late', 'left']) || CASE WHEN p_hand THEN jsonb_build_object('set', v_today) ELSE '{}'::jsonb END;
   END IF;
   IF p_hand THEN
-    RETURN (v_held - ARRAY['late', 'was']) || jsonb_build_object('set', v_today, 'own', p_due, 'day', p_due, 'who', CASE WHEN p_is = 'do' THEN p_to ELSE coalesce(v_who, p_to) END)
+    RETURN (v_held - ARRAY['late', 'left', 'was']) || jsonb_build_object('set', v_today, 'own', p_due, 'day', p_due, 'who', CASE WHEN p_is = 'do' THEN p_to ELSE coalesce(v_who, p_to) END)
            || CASE WHEN v_who = p_to THEN jsonb_build_object('was', coalesce(CASE WHEN v_set THEN v_held -> 'was' END, v_held -> 'own')) ELSE '{}'::jsonb END;
   END IF;
   IF p_is IN ('yes', 'done') THEN
@@ -163,14 +173,15 @@ BEGIN
   END IF;
   v_day := CASE
     WHEN p_was = 'new' THEN p_due
-    WHEN p_was = 'do' AND v_back THEN (v_held -> 'late' ->> p_to)::date
+    WHEN p_was = 'do' AND v_back THEN coalesce(v_held #>> ARRAY['left', 'day', p_to], v_held -> 'late' ->> p_to)::date
     -- Sent back to whoever did it.
     WHEN p_was IN ('yes', 'done') AND v_who = p_to THEN CASE WHEN v_day > v_today THEN v_day ELSE public.mkt_own_day(v_day, NULL, v_today, p_days) END
     -- It comes to them: opened, passed on, or passed on while it waited for its yes and sent back now.
     WHEN v_set AND p_at <= (p_due + time '18:00') AT TIME ZONE 'Asia/Kuala_Lumpur' THEN p_due
     ELSE public.mkt_own_day(p_due, p_starts, v_today, p_days) END;
   RETURN CASE WHEN v_who = p_to THEN v_held ELSE v_held - ARRAY['sent', 'sent_at', 'was'] END || jsonb_build_object('own', v_day, 'day', v_day, 'who', p_to)
-         || CASE WHEN p_was = 'do' AND v_line ? 'sent_at' THEN jsonb_build_object('sent', v_line -> 'day', 'sent_at', v_line -> 'sent_at') ELSE '{}'::jsonb END;
+         || CASE WHEN p_was = 'do' AND v_line ? 'sent_at' THEN jsonb_build_object('sent', v_line -> 'day', 'sent_at', v_line -> 'sent_at') ELSE '{}'::jsonb END
+         || CASE WHEN p_was = 'do' AND v_line ? 'was' THEN jsonb_build_object('was', v_line -> 'was') ELSE '{}'::jsonb END;
 END
 $fn$;
 
@@ -222,7 +233,7 @@ DECLARE
   v_kind jsonb := '{"planned": "plan", "todo": "do", "accepted": "do", "changes": "do", "review": "yes", "done": "done"}';
   v_was  text := 'new';
   v_is   text := v_kind ->> NEW.status;
-  v_from text := '-';
+  v_from text;
   v_to   text := coalesce(NEW.owner_staff::text, '-');
   v_hand boolean := NEW.held ? 'hand';
   v_ask  boolean := NEW.status = 'review';
@@ -235,7 +246,7 @@ BEGIN
     -- The first stage; and what is dated as it is made — counted back from a deadline, a plan not begun yet —: the plan's, nobody's hand.
     v_was := CASE WHEN (OLD.status = 'planned' AND NEW.idx = 0) OR (NOT v_hand AND NEW.due_on IS DISTINCT FROM OLD.due_on AND OLD.entered_at >= now()) THEN 'new'
                   ELSE v_kind ->> OLD.status END;
-    v_from := coalesce(OLD.owner_staff::text, '-');
+    v_from := OLD.owner_staff::text;
     v_hand := v_hand OR (NEW.due_on IS DISTINCT FROM OLD.due_on AND v_was IN ('do', 'yes'));
     -- Handed in, on to the next level, or somebody else asked in an approver's place.
     v_ask := v_ask AND (OLD.status <> 'review' OR NEW.appr_idx <> OLD.appr_idx
@@ -249,7 +260,7 @@ BEGIN
       NEW.late_told_at := NULL;
     END IF;
     -- What its sub-tasks delivered is the new person's to look at from now on.
-    IF v_is = 'do' AND v_from <> v_to THEN
+    IF v_is = 'do' AND v_from IS DISTINCT FROM v_to THEN
       UPDATE public.mkt_subtasks t
          SET held = t.held || jsonb_build_object('day', public.mkt_own_day((t.held ->> 'day')::date, NULL, (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date, 1))
        WHERE t.project_id = NEW.project_id AND t.stage_idx = NEW.idx AND t.status = 'ready';
@@ -267,7 +278,7 @@ AS $fn$
 DECLARE
   v_kind jsonb := '{"todo": "do", "working": "do", "revising": "do", "ready": "yes", "approved": "done"}';
   v_was  text := 'new';
-  v_from text := '-';
+  v_from text;
   v_hand boolean := NEW.held ? 'hand';
 BEGIN
   IF TG_OP = 'UPDATE' THEN
