@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 
 /**
  * The report (2026-12-10). Who sees which branches is the database's answer (`report_scope`: the CRM's View at
- * All, Marketing's View, a CRM HOD / leader's own brand, a Lead View outlet's showroom) — never decided here.
+ * All, Marketing's managers, a CRM HOD / leader's own brand, a Lead View outlet's showroom) — never decided here.
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await getUser()
