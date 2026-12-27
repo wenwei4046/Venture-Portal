@@ -165,7 +165,7 @@ export interface LinePatch { note?: string; kind?: BillKind; over?: number; last
 /** The last month submitted of it; none. */
 export const lastSent = (l: BookLine) => l.months.filter(c => c.bill).at(-1)?.month ?? null
 /** The step its price in a month comes from: a one-time line has one, for the whole of it. */
-const stepAt = (l: Rule, month: string) => (l.kind === 'one' ? undefined : l.prices.filter(p => p.month <= month).at(-1)) ?? l.prices[0]
+const stepAt = <P extends { month: string }>(l: { kind: BillKind; prices: readonly P[] }, month: string): P | undefined => (l.kind === 'one' ? undefined : l.prices.filter(p => p.month <= month).at(-1)) ?? l.prices[0]
 /** Its price as it is typed: a month's, or a one-time line's whole. None there: none, whatever it was before. */
 export const priceAt = (l: Rule, month: string) => stepAt(l, month)?.amount ?? null
 /** Whether its price may be typed on a month that is not submitted: this one's and those to come; on one gone by only where the line has none,

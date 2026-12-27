@@ -365,7 +365,7 @@ describe('one company’s bill', () => {
   })
 
   /** Carres' November: 11.11 never submitted, at this price. */
-  const never = (amount: number | null) => (r: BookRow) => ({ ...r, lines: r.lines.map(l => (l.id !== sampleLine(16) ? l : { ...l, prices: [{ month: '2026-11-01', amount, given: '2026-11-01' }], months: l.months.map(c => ({ ...c, amount, is: 'open', bill: null })) })) })
+  const never = (amount: number | null) => (r: BookRow): BookRow => ({ ...r, lines: r.lines.map(l => (l.id !== sampleLine(16) ? l : { ...l, prices: [{ month: '2026-11-01', amount, given: '2026-11-01' }], months: l.months.map(c => ({ ...c, amount, is: 'open', bill: null })) })) })
   it('a line in a month gone by is read: no price, no words, nothing stopped from there', async () => {
     draw({ at: `${CARRES}&m=2026-11`, book: never(2400) })
     await press(line(16))
@@ -393,7 +393,7 @@ describe('one company’s bill', () => {
   })
 
   it('a month Finance has closed: its button says why, and nothing of it is still to submit', async () => {
-    const shut = (r: BookRow) => ({ ...never(2400)(r), closed: ['2026-11-01'] })
+    const shut = (r: BookRow): BookRow => ({ ...never(2400)(r), closed: ['2026-11-01'] })
     draw({ at: `${CARRES}&m=2026-11`, book: shut })
     expect([button('Submit bill'), button('Submit bill').title].map(x => (typeof x === 'string' ? x : (x as HTMLButtonElement).disabled))).toEqual([true, 'Finance has closed Nov 2026'])
     expect(button('Carres')).toBeInTheDocument()
