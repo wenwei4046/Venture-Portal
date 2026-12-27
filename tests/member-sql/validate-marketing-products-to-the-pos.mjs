@@ -89,7 +89,7 @@ for (const [f, was] of Object.entries(STAYS)) check(await sum(f), was, `${f}: as
 check([await peek1(`SELECT count(*)::int FROM public.mkt_product_series WHERE price IS NOT NULL`), await peek1(`SELECT price FROM public.mkt_product_stories WHERE model_key = $1`, [K.akka])], [0, null], 'no price of 2990’s is one typed here')
 check((await peek1(`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'app_notifications_ref_kind_check'`)).match(/'([a-z_]+)'/g).sort(), ["'memo'", "'mkt_product'", "'mkt_project'", "'mkt_quote'"], 'a notice may point at a product, and at all it could')
 check((await peek(`SELECT t, mode FROM public.audit_registered WHERE t IN ('mkt_product_tablets', 'mkt_product_copies', 'mkt_product_stories') ORDER BY t`)).map(x => `${x.t} ${x.mode}`), ['mkt_product_copies none', 'mkt_product_stories all', 'mkt_product_tablets none'], 'its tables have their line')
-check((await peek1(`SELECT ignore FROM public.audit_registered WHERE t = 'mkt_product_stories'`)).filter(x => ['typed_at', 'out_by', 'out_series', 'out_story'].includes(x)), ['typed_at', 'out_by', 'out_story'], 'the series published is in the history; that somebody types is not')
+check((await peek1(`SELECT ignore FROM public.audit_registered WHERE t = 'mkt_product_stories'`)).filter(x => ['typed_at', 'out_by', 'out_series', 'out_story', 'pos_series'].includes(x)), ['typed_at', 'out_by', 'out_story', 'pos_series'], 'the series published is in the history; that somebody types is not')
 for (const t of ['mkt_product_tablets', 'mkt_product_copies', 'pos_feed_state']) {
   await as(U.josiah, MANAGER)
   await refuses(`SELECT * FROM public.${t}`, [], /permission denied/, `${t}: nobody reads the table itself`)
@@ -220,7 +220,7 @@ check(Number((await now(forte.key, { price: '4500' }, { brand: 'CAR' })).price),
 await now(K.aria, { pub: false })
 await later()
 const look = await ask()
-check([look.products.map(p => p.modelName), look.gone, look.series, Object.keys(look).sort()], [['2392', 'ARIA', 'Victoria'], [], [], ['gone', 'products', 'series', 'version']], 'the POS’s own story, back as it told it, and two somebody picked a series for here; no series’ words nobody wrote')
+check([look.products.map(p => p.modelName), look.gone, look.series, Object.keys(look).sort()], [['2392', 'ARIA'], [], [], ['gone', 'products', 'series', 'version']], 'the POS’s own story, back as it told it, and the one somebody picked a series for here; no series’ words nobody wrote')
 const own = of(look, K.sofa)
 check(own.story, {
   hero: null, sections: null, homesOn: true,
@@ -232,7 +232,7 @@ check([own.series, own.spec, own.modelName, own.category, Object.keys(own).sort(
 check(await peek1(`SELECT public.mkt_product_plain($1::jsonb) = s.content FROM public.pos_product_stories s WHERE s.model_erp_id = $2`, [JSON.stringify(own.story), K.sofa]), true, 'there and back it is the same story')
 check([(await ask()).version, (await ask()).version, (await feed()).reads_since], [look.version, look.version, null], 'asked again it is the same; and looking turns nothing')
 // One nobody published goes with the series it was put in here, and with nothing else; one nobody touched is not named.
-check([of(look, K.aria).series, of(look, K.aria).spec, of(look, K.aria).story, of(look, K.aria).stamp[0], of(look, K.off).series, of(look, K.akka)], [2, [], null, 's', 0, undefined], 'a draft: its series, and not a word of it; none, where that was picked')
+check([of(look, K.aria).series, of(look, K.aria).spec, of(look, K.aria).story, of(look, K.aria).stamp[0], of(look, K.off), of(look, K.akka)], [2, [], null, 's', undefined, undefined], 'a draft: its series, and not a word of it; one that is where the POS has it again is not named')
 
 // Words as a customer reads them.
 const LONG = `${'🛋'.repeat(120)}end`
@@ -375,12 +375,12 @@ check([mk.live, (await read(K.makoto)).items[0].t, (await read(K.pillow)).items[
 await later()
 
 const first = await ask()
-check(first.products.map(p => [p.modelName, p.story?.items[0].t, p.series]), [['2392', 'It reclines', null], ['ARIA', 'A bed of oak', 1], ['AKKA-FIRM', 'Ours, published', null], ['Victoria', undefined, 0], ['Pillow', 'The POS tells of a pillow', null], ['Oak', 'Oak', 2]],
+check(first.products.map(p => [p.modelName, p.story?.items[0].t, p.series]), [['2392', 'It reclines', null], ['ARIA', 'A bed of oak', 1], ['AKKA-FIRM', 'Ours, published', null], ['Pillow', 'The POS tells of a pillow', null], ['Oak', 'Oak', 2]],
   'what a customer may read: ours, the POS’s own; of the one with a draft of ours, nothing: the POS’s story of it stays')
-check([(await ask('no version of ours')).products.length, (await feed()).reads_since], [6, null], 'a version it was never given turns nothing')
+check([(await ask('no version of ours')).products.length, (await feed()).reads_since], [5, null], 'a version it was never given turns nothing')
 await now(K.table, { homesOn: false })
 const second = await ask()
-check([second.version === first.version, (await ask(first.version)).products?.length, (await feed()).reads_since], [false, 6, null], 'nor one that is not the last: it has something older')
+check([second.version === first.version, (await ask(first.version)).products?.length, (await feed()).reads_since], [false, 5, null], 'nor one that is not the last: it has something older')
 check([(await ask(second.version)).same, (await feed()).reads_since, (await read(K.table)).tablet], [true, null, null], 'nor a look by hand that names the last: the POS of today does not tell its prices apart, and does not read')
 // Its new version does: what else it says stands here where nobody here said otherwise.
 const PRICES = { series: { 1: 2990, 2: 3990, 3: 4990 }, products: { [K.makoto]: 6990 } }
@@ -392,6 +392,17 @@ check((await list()).series.map(s => [s.no, s.name, s.tone, Number(s.price)]), [
   'the words of a series are the POS’s until somebody writes on it here')
 check([(await read(K.makoto)).asks, (await read(K.sofa)).asks, (await read(K.makoto)).series, (await read(K.akka)).series, (await read(K.akka)).shown], [6990, null, SIG, SIG, { by: 'pos', series: SIG, story: true }], 'a design’s own price is known; a series picked here stands, and where none was the POS’s does, published or not')
 check((await push([P1, P2, P3, P4], POS_SAYS)).prices, 'same', 'and the same prices are no news')
+// Which products stand in a series, story or no story: they follow the POS until somebody picks another here — or none, or puts it back.
+const place = async (key, to) => { await as(U.mei, STAFF); return (await one(`SELECT public.mkt_product_put('2990', $1::jsonb)`, [JSON.stringify([{ key, series: to }])]))[0] }
+await push([P1, P2, P3, P4], { ...POS_SAYS, seriesOf: { ...POS_SAYS.seriesOf, [K.off]: 2 } })
+check([(await read(K.off)).series, (await read(K.off)).placed, of(await ask(), K.off)], [BEY, false, undefined], 'one without a story stands where the POS has it, and is not named to it')
+check([(await place(K.off, null)).series, (await read(K.off)).placed, of(await ask(), K.off).series], [null, true, 0], 'taken out of it here, that is a pick')
+await push([P1, P2, P3, P4], { ...POS_SAYS, seriesOf: { ...POS_SAYS.seriesOf, [K.off]: 2 } })
+check([(await read(K.off)).series, (await place(K.off, BEY)).placed, of(await ask(), K.off)], [null, false, undefined], 'which no push undoes; put back, it is none any more')
+await push([P1, P2, P3, P4], { ...POS_SAYS, seriesOf: { ...POS_SAYS.seriesOf, [K.off]: 1 } })
+check((await read(K.off)).series, SIG, 'and moves with the POS again')
+await push([P1, P2, P3, P4], POS_SAYS)
+check((await read(K.off)).series, null, 'out of every one, too')
 await later()
 
 const DRAFT = (await read(K.makoto)).telling
@@ -399,7 +410,7 @@ const before = await peek('SELECT * FROM public.mkt_product_stories ORDER BY mod
 const third = await ask()
 check([third.version, third.series.map(s => s.series)], [second.version, [1]], 'the answer is the same: what the POS says itself is not told back')
 const turned = await ask(third.version)
-check([(await feed()).reads_since !== null, turned.gone, turned.products.length], [true, [], 7], 'the last one is in place there: from now on it reads from here')
+check([(await feed()).reads_since !== null, turned.gone, turned.products.length], [true, [], 6], 'the last one is in place there: from now on it reads from here')
 const bare = ({ updatedAt, rev, ...s }) => s
 check(turned.products.filter(p => p.modelId !== K.makoto).map(bare), third.products.map(bare), 'every product of the answer before word for word as it was')
 check(await peek1('SELECT public.mkt_product_plain($1::jsonb) = $2::jsonb', [JSON.stringify(storyOf(turned, K.makoto)), JSON.stringify(P2.content)]), true, 'and the POS’s own of the one that had a draft here: nothing on a tablet changes by it')
@@ -561,7 +572,7 @@ await round()
 // ── 7 · Little is written of it, and it can be turned back ──────────────────────────────────────────────────────────
 const logs = () => peek("SELECT status, message FROM public.erp_sync_events WHERE doc_no = 'products-to-pos' ORDER BY id")
 const many = await logs()
-check([many[0], many.at(-1)], [{ status: 'applied', message: '3 products given to the POS' }, { status: 'applied', message: '1 product given to the POS' }], 'a line when something is given')
+check([many[0], many.at(-1)], [{ status: 'applied', message: '2 products given to the POS' }, { status: 'applied', message: '1 product given to the POS' }], 'a line when something is given')
 check(many.some(x => x.message === '1 taken back'), true, 'or taken back')
 await round(); await round(); await round()
 check((await logs()).length, many.length, 'none for asking')

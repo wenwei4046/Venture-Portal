@@ -115,7 +115,9 @@ ALTER TABLE public.mkt_product_stories
   ADD COLUMN IF NOT EXISTS out_by     text CHECK (out_by IN ('here', 'pos')),
   -- Its words are being typed: the tablets keep what they have until they rest. infinity: a yes was taken back, nothing waits until
   -- they have it.
-  ADD COLUMN IF NOT EXISTS typed_at   timestamptz;
+  ADD COLUMN IF NOT EXISTS typed_at   timestamptz,
+  -- The series the POS has it in, story or no story, as it told last: what is picked here is another (series_own), or the same.
+  ADD COLUMN IF NOT EXISTS pos_series uuid REFERENCES public.mkt_product_series(id);
 COMMENT ON COLUMN public.mkt_product_stories.out_series IS 'The series it was last published in: the POS''s tablets show it, and the price that goes with it, by a press of Publish alone (2026-12-27).';
 
 -- One published here before this: in the series it stands in.
@@ -135,7 +137,7 @@ UPDATE public.mkt_product_stories s SET price = NULL WHERE s.price IS NOT NULL A
 UPDATE public.mkt_product_series s SET price = NULL WHERE s.price IS NOT NULL AND s.subsidiary_id = (SELECT c.id FROM public.mkt_subsidiaries c WHERE c.code = '2990');
 
 SELECT public.audit_register('mkt_product_stories', 'Marketing product stories', 'Marketing', '{marketing}', 'all', p_keys => '{id}', p_labels => '{name}',
-  p_ignore => '{rev,updated_at,updated_by,by_name,series_own,telling,typed_at,out_by,out_story}', p_omit => '{story,spec,photos,homes,gone,kept,pos_seen}', p_diff => true);
+  p_ignore => '{rev,updated_at,updated_by,by_name,series_own,telling,typed_at,out_by,out_story,pos_series}', p_omit => '{story,spec,photos,homes,gone,kept,pos_seen}', p_diff => true);
 
 CREATE TABLE IF NOT EXISTS public.mkt_product_tablets (
   -- The ERP's model id. Here once the POS was given it: taken back since, it is named as gone.
@@ -534,12 +536,12 @@ $q$'live', x.live)
 SELECT pg_temp.swap_check('public.mkt_product(text, text)',
   $q$RETURN public.mkt_product_rows(v_sub.id, v_sub.code, ARRAY[v_key], true) -> 0;$q$, $q$RETURN public.mkt_product_seen(public.mkt_product_rows(v_sub.id, v_sub.code, ARRAY[v_key], true) -> 0);$q$);
 
--- Put in a series, it was picked here, but where the POS tells a story of it in that very one: then it goes on following the POS, until that
--- reads from here.
+-- Put in a series, that is a pick of its own where the POS has it in another; put where the POS has it, it goes on following the POS, until
+-- that reads from here: then whichever it is was picked here.
 SELECT pg_temp.swap_check('public.mkt_product_put(text, jsonb)',
   $q$WHERE v_sub.code = '2990' ORDER BY s.model_erp_id,$q$, $q$WHERE v_sub.code = '2990' AND NOT public.mkt_pos_reads() ORDER BY s.model_erp_id,$q$);
 SELECT pg_temp.swap_check('public.mkt_product_put(text, jsonb)',
-  $q$v_own := v_ser::text IS DISTINCT FROM v_pos ->> v_key;$q$, $q$v_own := public.mkt_pos_reads() OR NOT coalesce(v_pos ? v_key, false) OR v_ser::text IS DISTINCT FROM v_pos ->> v_key;$q$);
+  $q$v_own := v_ser::text IS DISTINCT FROM v_pos ->> v_key;$q$, $q$v_own := public.mkt_pos_reads() OR v_ser::text IS DISTINCT FROM coalesce(v_pos ->> v_key, (SELECT s.pos_series::text FROM public.mkt_product_stories s WHERE s.subsidiary_id = v_sub.id AND s.model_key = v_key));$q$);
 
 -- A price of 2990's is the POS's to say.
 SELECT pg_temp.swap_check('public.mkt_product_series_save(text, uuid, integer, jsonb)',
@@ -563,7 +565,7 @@ SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
 SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
   $q$FROM public.mkt_product_pos(ARRAY[v_key]) p WHERE v_sub.code = '2990';$q$, $q$FROM public.mkt_product_pos(ARRAY[v_key]) p WHERE v_sub.code = '2990' AND NOT public.mkt_pos_reads();$q$);
 SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
-  $q$v_r.series_own := v_r.series_id IS DISTINCT FROM v_ps.id;$q$, $q$v_r.series_own := public.mkt_pos_reads() OR v_pos.key IS NULL OR v_r.series_id IS DISTINCT FROM v_ps.id;$q$);
+  $q$v_r.series_own := v_r.series_id IS DISTINCT FROM v_ps.id;$q$, $q$v_r.series_own := public.mkt_pos_reads() OR v_r.series_id IS DISTINCT FROM coalesce(v_ps.id, v_r.pos_series);$q$);
 SELECT pg_temp.swap_check('public.mkt_product_save(text, text, integer, jsonb)',
   $q$public.mkt_product_shots(p_patch -> 'homes', v_r.homes, v_r.gone, true, coalesce(v_pos.homes, '[]'::jsonb));$q$,
   $q$public.mkt_product_shots(p_patch -> 'homes', v_r.homes, v_r.gone, true, CASE WHEN public.mkt_pos_reads() THEN p_patch -> 'homes' ELSE coalesce(v_pos.homes, '[]'::jsonb) END);$q$);
@@ -838,9 +840,10 @@ BEGIN
     END IF;
     v_products := v_products || jsonb_build_array((v_t -> 'told') || jsonb_build_object('stamp', v_t -> 'sum', 'rev', d -> 'rev', 'updatedAt', coalesce(d ->> 'at', d #>> '{pos,at}')));
   END LOOP;
-  -- Taken back since it was given. Until the POS reads from here, what it takes off its tablets is its own.
+  -- Taken back since it was given: only what had a word. Until the POS reads from here, what it takes off its tablets is its own.
   IF public.mkt_pos_reads() THEN
-    v_gone := coalesce((SELECT jsonb_agg(t.model_key ORDER BY t.model_key) FROM public.mkt_product_tablets t WHERE t.model_key <> ALL (v_told)), '[]'::jsonb);
+    v_gone := coalesce((SELECT jsonb_agg(t.model_key ORDER BY t.model_key) FROM public.mkt_product_tablets t
+                         WHERE t.model_key <> ALL (v_told) AND (coalesce(t.sent, 's') NOT LIKE 's%' OR coalesce(t.has, 's') NOT LIKE 's%')), '[]'::jsonb);
   END IF;
   v_version := md5(coalesce((SELECT string_agg((p ->> 'modelId') || ':' || (p ->> 'stamp'), ',' ORDER BY p ->> 'modelId') FROM jsonb_array_elements(v_products) p), '') || '|' || v_gone::text || '|' || v_series::text);
 
@@ -903,14 +906,15 @@ BEGIN
     END IF;
     IF jsonb_typeof(p_batch -> 'seriesOf') = 'object' THEN
       -- A note, no change of anybody's: nothing written on it here waits for it.
-      INSERT INTO public.mkt_product_stories AS s (subsidiary_id, model_key, name, series_id)
-      SELECT v_sub, e.erp_id::text, left(coalesce(nullif(btrim(e.name), ''), e.model_code), 200), r.id
+      INSERT INTO public.mkt_product_stories AS s (subsidiary_id, model_key, name, series_id, pos_series)
+      SELECT v_sub, e.erp_id::text, left(coalesce(nullif(btrim(e.name), ''), e.model_code), 200), r.id, r.id
         FROM jsonb_each_text(p_batch -> 'seriesOf') x(key, no)
         JOIN public.erp_product_models e ON e.erp_id::text = x.key AND e.erp_company_id = 2 AND e.category IS DISTINCT FROM 'SERVICE'
         JOIN public.mkt_product_series r ON r.subsidiary_id = v_sub AND r.pos_no::text = x.no AND r.deleted_at IS NULL
-      ON CONFLICT (subsidiary_id, model_key) DO UPDATE SET series_id = EXCLUDED.series_id WHERE NOT s.series_own AND s.series_id IS DISTINCT FROM EXCLUDED.series_id;
-      UPDATE public.mkt_product_stories s SET series_id = NULL
-       WHERE s.subsidiary_id = v_sub AND NOT s.typed AND NOT s.series_own AND s.series_id IS NOT NULL AND NOT p_batch -> 'seriesOf' ? s.model_key;
+      ON CONFLICT (subsidiary_id, model_key) DO UPDATE SET pos_series = EXCLUDED.pos_series, series_id = CASE WHEN s.series_own THEN s.series_id ELSE EXCLUDED.series_id END
+       WHERE s.pos_series IS DISTINCT FROM EXCLUDED.pos_series OR (NOT s.series_own AND s.series_id IS DISTINCT FROM EXCLUDED.series_id);
+      UPDATE public.mkt_product_stories s SET pos_series = NULL, series_id = CASE WHEN s.series_own THEN s.series_id END
+       WHERE s.subsidiary_id = v_sub AND NOT s.typed AND NOT p_batch -> 'seriesOf' ? s.model_key AND (s.pos_series IS NOT NULL OR (NOT s.series_own AND s.series_id IS NOT NULL));
     END IF;
   ELSE
     UPDATE public.pos_feed_state SET snapshot_at = v_at, applied_at = now() WHERE feed = 'product-stories';
