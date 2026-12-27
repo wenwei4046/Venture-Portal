@@ -319,6 +319,78 @@ describe('what lies behind a figure', () => {
   })
 })
 
+// 2026-12-27 — Loo, of his live test: "Jonas 的 left_on 是 30 Nov，还可以分 task，Tracking 也算他 … 旧 task 的名字保留" and "没人完成过 stage 时，
+// Tracking 写 "–"，不要 0%". Who has left and who has finished something is the database's: tests/member-sql/validate-marketing-left.mjs.
+describe('who has left', () => {
+  const ALI = id('Ali')
+  const gone = (more: (r: TrackRow) => Partial<TrackRow> = () => ({}), co: 'CAR' | null = null) => sampleTrack(co, r => ({
+    ...r, others: {}, left: { [ALI]: '2026-12-18' }, people: r.people.map(p => (p.id === ALI ? { ...p, login: false, left: '2026-12-18' } : p)), ...more(r),
+  }))
+
+  it('what they still have says so, before anything else, and nobody nudges them', () => {
+    const t = gone()
+    expect(jobsOf(t, ALI).map(j => [j.name, j.doer?.name, j.mood, j.why, nudgeTo(j, t)])).toEqual([
+      ['Before / after reno video', 'Ali (left)', 'late', 'Was due 22 Dec, Ali left 18 Dec', null],
+      ['Pick 5 photos from the last fair', 'Ali (left)', 'risk', 'Ali left 18 Dec', null],
+      ['Bed frame product photos', 'Ali (left)', 'risk', 'Ali left 18 Dec', null],
+      // Handed in: it waits for somebody who is here.
+      ['CNY sofa subscription reels', 'Ali (left)', 'risk', 'Due today', null],
+    ])
+    const calm = (more: object = {}) => sampleTrack(null, r => ({ ...r, left: { [ALI]: '2026-12-18' }, people: r.people.map(p => (p.id === ALI ? { ...p, login: false, left: '2026-12-18' } : p)), jobs: [{ ...r.jobs[0], part: null, who: ALI, plan: 2, due: '2027-01-29', planned: null, lane: 'way', left: 9, waits: [], ...more }] })).open[0]
+    expect([calm().mood, calm().why]).toEqual(['risk', 'Ali left 18 Dec'])
+    // A yes: only where nobody who is here could say it.
+    const asks = (waits: string[]) => { const j = calm({ who: id('Mei'), lane: 'ok', waits, since: '2026-12-24T12:00:00+08:00' }); return [j.yes?.name, j.why] }
+    expect([asks([ALI]), asks([ALI, id('Rachel')]), asks(['pic', ALI])]).toEqual([['Ali (left)', 'Ali left 18 Dec'], ['Rachel', ''], ['Kelvin', '']])
+    // …and of several, whoever is here is nudged.
+    const two = sampleTrack(null, r => ({ ...r, left: { [ALI]: '' }, people: r.people.map(p => (p.id === ALI ? { ...p, login: false, left: '' } : p)), jobs: [{ ...r.jobs[0], part: null, who: id('Siti'), lane: 'ok', waits: [ALI, id('Mei')] }] }))
+    expect(nudgeTo(two.open[0], two)?.name).toBe('Mei')
+  })
+
+  it('their row stands while they have figures or something still to do; no day to come, and never free', () => {
+    const t = gone()
+    const r = peopleRows(t, 'p', 'mark', true).find(x => x.person.id === ALI)
+    expect([r?.name, r?.hero.v, r?.tip.split('\n')[0]]).toEqual(['Ali (left)', '71%', `Ali, ${t.data.people.find(p => p.id === ALI)?.role}`])
+    const idle = gone(r => ({ jobs: r.jobs.filter(j => j.who !== ALI) }))
+    const row = peopleRows(idle, 'p', 'mark', true).find(x => x.person.id === ALI)
+    expect([row?.job, row?.due, isFree(idle, ALI)]).toEqual(['Left 18 Dec', '', false])
+    // Long gone: no figures any more, but something is still with them.
+    const long = sampleTrack(null, r => ({ ...r, people: r.people.filter(p => p.id !== ALI), spans: r.spans.map(({ [ALI]: _, ...rest }) => rest), others: { [ALI]: 'ALI' }, left: { [ALI]: '' }, began: Object.fromEntries(r.people.map(p => [p.id, '2026-10-01'])) }))
+    const last = peopleRows(long, 'p', 'mark', true).at(-1)
+    expect([last?.name, last?.hero.v, last?.hero.line, last?.job]).toEqual(['Ali (left)', '–', 'Has left', 'Before / after reno video'])
+  })
+})
+
+describe('nothing finished yet', () => {
+  const SITI = id('Siti')
+  const all = Object.fromEntries(sampleTrack().data.people.map(p => [p.id, '2026-10-01']))
+  const began = (day: string | null) => sampleTrack(null, r => ({ ...r, began: { ...Object.fromEntries(Object.entries(all).filter(([k]) => k !== SITI)), ...(day ? { [SITI]: day } : {}) } }))
+
+  it('"–", not a nought, and it counts in nobody’s average', () => {
+    const none = began(null)
+    expect([heroOf(none, 'p', SITI), heroOf(none, 't', SITI).v, heroOf(none, 'f', SITI).v]).toEqual([{ name: 'Productivity', v: '–', was: null, line: 'Nothing finished yet', tip: 'Nothing finished yet' }, '–', '–'])
+    const row = peopleRows(none, 'p', 'mark', true).at(-1)
+    expect([row?.person.name, row?.ring]).toEqual(['Siti', null])
+    // The team without her: her days are not in it.
+    const [with_, without] = [figOf(t, TEAM, t.days), figOf(none, TEAM, none.days)]
+    const hers = figOf(t, SITI, t.days)
+    expect([without.days, without.plan]).toEqual([with_.days - hers.days, with_.plan - hers.plan])
+    expect(chartOf(none, 'p', SITI).cols.map(c => [c.v, c.at])).toEqual(Array(8).fill(['–', 0]))
+  })
+
+  it('from the first stage somebody finishes, all their days count; of days before it, still nothing', () => {
+    const late = began('2026-12-10')
+    expect(figOf(late, SITI, late.days)).toEqual(figOf(t, SITI, t.days))
+    expect(heroOf(late, 'p', SITI).was).toBeNull()
+    expect(chartOf(late, 'p', SITI).cols.map(c => c.v).slice(0, 5)).toEqual(Array(5).fill('–'))
+  })
+
+  it('nobody at all: a page of "–"; a database that does not say yet draws as it did', () => {
+    const none = sampleTrack(null, r => ({ ...r, began: {} }))
+    expect([heroOf(none, 'p', TEAM), heroOf(none, 't', TEAM).v, peopleRows(none, 'p', 'mark', true).every(r => r.hero.v === '–')]).toEqual([expect.objectContaining({ v: '–', line: 'Nothing finished yet', was: null }), '–', true])
+    expect([t.data.began, heroOf(t, 'p', TEAM).v]).toEqual([null, '83%'])
+  })
+})
+
 describe('words and days', () => {
   it('says a number, some hours and how long ago the short way', () => {
     expect([many(1, 'day'), many(1.5, 'day'), many(0, 'job')]).toEqual(['1 day', '1.5 days', '0 jobs'])

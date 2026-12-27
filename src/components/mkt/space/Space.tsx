@@ -56,7 +56,7 @@ export interface SpaceProps {
   tasks: SpaceTask[]
   mates: MktMate[]
   /** Whoever has left, for their names. */
-  gone?: readonly MktMate[]
+  former?: readonly MktMate[]
   viewer: { id: string; edit: boolean; manage: boolean }
   /** May look at anybody's: a manager — also while seen as one. */
   picks: boolean
@@ -75,6 +75,7 @@ export interface SpaceProps {
 }
 
 const NOTHING = { create: false, link: false }
+const NOBODY: readonly MktMate[] = []
 
 /** A step drawn before its answer. */
 interface Step {
@@ -112,7 +113,7 @@ export default function Space(props: SpaceProps) {
   return <Talk><Mine {...props} /></Talk>
 }
 
-function Mine({ at, who, tasks: sent, mates, gone = NOBODY_GONE, viewer, picks, camps = NO_CAMPS, minutes = NO_MINUTES, can = NOTHING, self, month: asked, read, by: first, buddy }: SpaceProps) {
+function Mine({ at, who, tasks: sent, mates, former = NOBODY, viewer, picks, camps = NO_CAMPS, minutes = NO_MINUTES, can = NOTHING, self, month: asked, read, by: first, buddy }: SpaceProps) {
   const router = useRouter()
   const { by: opener, choose, menu: openMenu, isOpen, shut } = useDrop()
   const talk = useTalk()
@@ -125,7 +126,7 @@ function Mine({ at, who, tasks: sent, mates, gone = NOBODY_GONE, viewer, picks, 
   const own = who === viewer.id
   const works = own && viewer.edit
   const team = useMemo<SpaceMate[]>(() => (self ? [self, ...mates] : mates), [self, mates])
-  const faces = useMemo(() => facesOf([...gone, ...team]), [gone, team])
+  const faces = useMemo(() => facesOf([...former, ...team]), [former, team])
   const looks = useMemo<SpaceViewer>(() => ({ ...viewer, own }), [viewer, own])
 
   const [by, setBy] = useState<SpaceBy>(() => seenBy(first))
@@ -322,7 +323,7 @@ function Mine({ at, who, tasks: sent, mates, gone = NOBODY_GONE, viewer, picks, 
   }
 
   // ── What can be done with one: its button, a drag, a right click ──
-  const login = (id: string) => (mates.find(m => m.id === id) ?? gone.find(m => m.id === id))?.login !== false
+  const login = (id: string) => (mates.find(m => m.id === id) ?? former.find(m => m.id === id))?.login !== false
   const rings = (t: SpaceTask) => mayNudge(t, looks, login)
   const act = (e: MouseEvent<HTMLElement>, key: string, what: SpaceAct) => {
     e.stopPropagation()

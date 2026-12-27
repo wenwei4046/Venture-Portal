@@ -174,6 +174,34 @@ describe('what lies behind a figure', () => {
   })
 })
 
+describe('who has left, and who has finished nothing yet (2026-12-27)', () => {
+  const ALI = id('Ali')
+  const gone = (r: TrackRow): TrackRow => ({ ...r, left: { [ALI]: '2026-12-18' }, people: r.people.map(p => (p.id === ALI ? { ...p, login: false, left: '2026-12-18' } : p)) })
+  const names = () => rows().map(r => within(r).getAllByRole('button')[0].textContent)
+
+  it('stands in the list and says so, with what they still have; not in the weeks to come', async () => {
+    const { unmount } = draw({ at: `?who=${ALI}`, change: gone })
+    expect(names()).toEqual(['Siti', 'Jason', 'Mei', 'Aina', 'Wei Lun', 'Rachel', 'Ali (left)', 'Hafiz'])
+    expect(within(side()).getByText('Left 18 Dec')).toBeInTheDocument()
+    expect([within(side()).queryByRole('button', { name: 'Next free' }), within(side()).queryByRole('button', { name: /^Nudge/ })]).toEqual([null, null])
+    expect(within(side()).getByRole('link', { name: 'Bed frame product photos' }).closest('[title]')?.getAttribute('title')).toBe('Ali left 18 Dec')
+    await press(screen.getByRole('button', { name: /At risk/ }))
+    expect(screen.getAllByText('Ali left 18 Dec').every(x => x.className.includes('amber'))).toBe(true)
+    unmount()
+    draw({ at: '?see=next', change: gone })
+    expect(names()).not.toContain('Ali (left)')
+  })
+
+  it('"–" and no red, in the list and beside it', () => {
+    const none = (r: TrackRow): TrackRow => ({ ...r, began: Object.fromEntries(r.people.filter(p => p.id !== id('Hafiz')).map(p => [p.id, '2026-10-01'])) })
+    draw({ at: `?who=${id('Hafiz')}`, change: none })
+    const row = rows().at(-1) as HTMLElement
+    expect([names().at(-1), within(row).getByText('–') !== null, row.querySelector('[data-empty]') !== null]).toEqual(['Hafiz', true, true])
+    expect(within(side()).getByText('Nothing finished yet')).toBeInTheDocument()
+    expect(within(side()).queryByText('0%')).toBeNull()
+  })
+})
+
 describe('late is one’s own (2026-12-27)', () => {
   const BANNER = 'TSK-2990-2612-009'
   const change = (more: object) => (r: TrackRow): TrackRow => ({ ...r, jobs: r.jobs.map(j => (j.code === BANNER ? { ...j, ...more } : j)) })
@@ -344,7 +372,7 @@ describe('the next four weeks, the days, the company', () => {
     draw({ change: r => ({ ...r, people: [], jobs: [], done: [], load: [], answers: [], away: [], spans: r.spans.map(() => ({})) }) })
     expect(screen.getByText('Nothing here')).toBeInTheDocument()
     // A figure nobody can know is a dash.
-    expect(within(side()).getByText('0 of 0 days').previousSibling?.textContent).toBe('–')
+    expect(within(side()).getByText('Nothing finished yet').previousSibling?.textContent).toBe('–')
   })
 })
 

@@ -54,7 +54,7 @@ export interface CalendarProps {
   minutes?: readonly MinutesPick[]
   mates: MktMate[]
   /** Whoever has left, for the faces beside what was theirs. */
-  gone?: readonly MktMate[]
+  former?: readonly MktMate[]
   companies: { code: string; name: string; dot: string }[]
   /** HR's: no day to have a campaign's task ready by. */
   holidays: string[]
@@ -99,7 +99,7 @@ export default function Calendar(props: CalendarProps) {
   return <Talk><Days {...props} /></Talk>
 }
 
-function Days({ rows: sent, work, camps, minutes, mates, gone, companies, holidays, today, me, read, opens, can }: CalendarProps) {
+function Days({ rows: sent, work, camps, minutes, mates, former, companies, holidays, today, me, read, opens, can }: CalendarProps) {
   const router = useRouter()
   const query = useSearchParams()?.toString() ?? ''
   const [waiting, start] = useTransition()
@@ -145,7 +145,7 @@ function Days({ rows: sent, work, camps, minutes, mates, gone, companies, holida
   const { rows, camps: linked, listOf, talking, again } = useWorkMenu({ rows: sent, mates, camps, minutes, today, holidays, can, say, busy: () => isOpen() || held.current(), onTask })
   const { moved, move, moving } = useMoves(work, say, again)
   const at = useMemo(() => new Map(rows.map(r => [r.key, r])), [rows])
-  const people = useMemo(() => new Map([...(gone ?? []), ...mates].map(m => [m.id, m])), [gone, mates])
+  const people = useMemo(() => new Map([...(former ?? []), ...mates].map(m => [m.id, m])), [former, mates])
   const data = useMemo(() => withMoved(work, moved), [work, moved])
   const plan = useMemo(() => agenda(data, at, { who, co }, today, companies.map(c => c.code)), [data, at, who, co, today, companies])
   const deals = useMemo(() => campsOf(data, co).filter(c => at.has(c.key)), [data, co, at])

@@ -62,7 +62,7 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
       who={who}
       tasks={spaceTasks(board, work, { me: id, own: edit || create, manage }, now)}
       mates={mktMates(board)}
-      gone={goneMates(board)}
+      former={goneMates(board)}
       camps={(await camps).rows}
       minutes={minutesPicks((await minutes).rows)}
       can={{ create, link: edit || create }}

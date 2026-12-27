@@ -390,6 +390,26 @@ describe('tasks and dates', () => {
     expect(one).toMatchObject({ days_behind_the_plan: 3, stages: [{ stage: 1 }, { stage: 2, due: '2026-12-29', planned_for: '2026-12-22', days_behind_the_plan: 3 }] })
     expect([one, (one.stages as object[])[1]].map(x => 'days_late' in x)).toEqual([false, false])
   })
+
+  it('somebody who has left: what is still theirs says so, and nobody is told to give them more (2026-12-27)', async () => {
+    const [usual, page, track] = [ANSWERS.mkt_board as { team: { id: string }[] }, ANSWERS.mkt_project as (a: object) => { team: { id: string }[] }, ANSWERS.mkt_tracking as (a: object) => { people: { id: string }[] }]
+    const goes = <T extends { id: string }>(all: T[]) => ({ team: all.filter(x => x.id !== 'ali'), gone: all.filter(x => x.id === 'ali').map(x => ({ ...x, left: '2026-12-18' })) })
+    ANSWERS.mkt_board = { ...usual, ...goes(usual.team) }
+    ANSWERS.mkt_project = (a: object) => { const p = page(a); return { ...p, ...goes(p.team) } }
+    ANSWERS.mkt_tracking = (a: object) => { const r = track(a); return { ...r, people: r.people.map(x => (x.id === 'ali' ? { ...x, login: false, left: '2026-12-18' } : x)), left: { ali: '2026-12-18' }, began: { ali: '2026-10-01' } } }
+    const [team, dash, one, task] = [await ask('marketing_team'), await ask('marketing_tracking'), await ask('marketing_tracking', { person: 'Mei' }), await ask('marketing_project', { project: 'raya visual' })]
+    ANSWERS.mkt_board = usual
+    ANSWERS.mkt_project = page
+    ANSWERS.mkt_tracking = track
+    expect(team.people).toMatchObject([{ person: 'ALI BIN ABU', has_left: '2026-12-18', in_hand: 1 }, { person: 'TAN MEI LING', in_hand: 0 }])
+    expect(dash.by_person).toMatchObject([{ person: 'ALI BIN ABU', has_left: '2026-12-18', productivity_percent: 75, jobs_in_hand: 2 }, { person: 'TAN MEI LING' }])
+    expect((dash.by_person as object[])[0]).not.toHaveProperty('next_free')
+    expect(dash.rows).toMatchObject([{ doing_it: 'ALI BIN ABU (left 2026-12-18)', waits_for: 'TAN MEI LING' }, { doing_it: 'ALI BIN ABU (left 2026-12-18)', state: 'At risk', why: 'Ali left 18 Dec' }])
+    // Whoever has finished nothing yet has no percentages, and is in nobody's average: the team's is Ali's.
+    expect(dash).toMatchObject({ team: { productivity_percent: 75, working_days: 12 }, by_person: [{}, { person: 'TAN MEI LING', nothing_finished_yet: true, jobs_in_hand: 0 }] })
+    expect((one.by_person as object[])[0]).not.toHaveProperty('productivity_percent')
+    expect(task.stages).toMatchObject([{ doing_it: 'ALI BIN ABU', state: 'Done' }, { doing_it: 'ALI BIN ABU (left 2026-12-18)' }])
+  })
 })
 
 describe('one project', () => {

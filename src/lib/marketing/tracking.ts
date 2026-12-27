@@ -313,7 +313,8 @@ export function trackOf(data: Tracking, runs: TrackRuns, code: string | null, no
     // The first of them who is on the team; else whoever it is.
     const first = waits.find(here) ?? waits[0]
     const yes = first ? somebody(first, j.pic) : null
-    const staff = waits.find(here) ?? waits.find(w => w !== PIC_ID)
+    const staffed = waits.filter(w => w !== PIC_ID)
+    const staff = staffed.find(w => people.get(w)?.left === undefined) ?? staffed[0]
     const doer = j.who ? somebody(j.who, null) : null
     // Whoever has it works here no more: it wants somebody else, late or not.
     const by = people.get((j.lane === 'ok' ? first : j.who) ?? '')
@@ -411,8 +412,9 @@ export function heroOf(t: Track, k: Figure, who: string): Hero {
   const raw = k === 'p' && t.few
   const waits = k === 'p' ? waitingDays(t, who) : 0
   const more = waits ? `\n${many(waits, 'more day')} handed in, waiting for a yes` : ''
-  if (f.none) {
-    const one = t.data.people.find(p => p.id === who)
+  const one = t.data.people.find(p => p.id === who)
+  // Nothing to say of them: they have finished nothing yet, or had left before these days.
+  if (f.none || (one?.left !== undefined && !f.days)) {
     const line = one?.left === undefined ? NONE_YET : leftWords(one)
     return { name: mark.name, v: '–', was: null, line, tip: `${line}${more}` }
   }

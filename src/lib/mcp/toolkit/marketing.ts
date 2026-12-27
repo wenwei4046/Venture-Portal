@@ -70,7 +70,7 @@ export const subOf = (board: Pick<MktBoard, 'subs'>, asked: string): MktSub => n
 const askedSub = async (asked: string | undefined) => (asked ? subOf(await (await server()).readBoard(), asked) : null)
 
 /** Everybody it names: the team, and whoever has left it. */
-const all = (page: { team: readonly MktPerson[]; gone?: readonly MktPerson[] }): readonly MktPerson[] => [...page.team, ...(page.gone ?? [])]
+const everyone = (page: { team: readonly MktPerson[]; gone?: readonly MktPerson[] }): readonly MktPerson[] => [...page.team, ...(page.gone ?? [])]
 const nameIn = (team: readonly MktPerson[]) => (id: string) => {
   const p = team.find(x => x.id === id)
   return p ? p.full || p.first : 'somebody who left'
@@ -194,7 +194,7 @@ async function taskAnswer(page: MktTaskPage) {
     import('@/lib/marketing/library'), import('@/lib/marketing/clients'), import('@/lib/marketing/task-minutes'), import('@/lib/marketing/task-doc'), import('@/lib/marketing/stand'),
   ])
   const { project: p } = page
-  const team = all(page)
+  const team = everyone(page)
   const now = new Date()
   const [nameOf, holds] = [nameIn(team), holderIn(team)]
   // Where a link leads, never the address: some open a file to whoever holds them.
@@ -284,12 +284,12 @@ async function productAnswer(page: ProductProjectPage) {
     monthly_work: p.runs ? runsLine(p.runs, p.status === 'paused') : null,
     deliverables_done: made.all ? `${made.done} of ${made.all}` : null,
     deliverables: page.deliverables.slice(0, 80).map(d => said({
-      track_id: d.trackId, title: d.title, status: deliverableState(d, all(page), page.today).label, starts: d.startsOn, due: (d.stage && heldTo(d.stage)) ?? d.dueOn, finished: dayOf(d.doneAt),
+      track_id: d.trackId, title: d.title, status: deliverableState(d, everyone(page), page.today).label, starts: d.startsOn, due: (d.stage && heldTo(d.stage)) ?? d.dueOn, finished: dayOf(d.doneAt),
     })),
     deliverables_not_listed: Math.max(0, page.deliverables.length - 80) || null,
     // The database hands the amount to a manager alone.
     billing: page.bill && p.product ? said({ amount: page.bill.amount, when: projectBillWords(p.product.kind, page.bill, p.status) }) : null,
-    minutes: await Promise.all(page.minutes.map(m => minutesOf(m, all(page), MINUTES_STATE[m.status]))),
+    minutes: await Promise.all(page.minutes.map(m => minutesOf(m, everyone(page), MINUTES_STATE[m.status]))),
     ...trailOf(page.trail.map(e => ({ at: e.at, action: e.action, text: plain(productEventText(e, p.product)) }))),
   })
 }
@@ -466,7 +466,7 @@ const WORK: readonly PortalTool[] = [
         && finds(a.search, e.title, e.line2, e.trackId, e.who, e.sub?.name)).sort((x, y) => x.day.localeCompare(y.day))
       const running = a.kind === 'all' ? camps.rows.filter(c => (!sub || c.co.code === sub.code) && finds(a.search, c.name, c.code, c.co.name)) : []
       const named = namedDays(beside, board.subs, from, to).filter(d => !d.co || !sub || d.co.code === sub.code)
-      const nameOf = nameIn(all(board))
+      const nameOf = nameIn(everyone(board))
       return {
         from, to, ...said({ person: person?.full, subsidiary: sub?.name }),
         counts: { dates: dates.length, done: dates.filter(e => e.tone === 'done').length, overdue: dates.filter(e => e.tone === 'red').length },
@@ -499,7 +499,7 @@ const WORK: readonly PortalTool[] = [
       const board = await readBoard(readWindow(first))
       const events = calendarEvents(board)
       const dash = a.month === ctx.month ? dashOf(events, taskPaths(board, new Set(events.map(projectOf))), board.today) : null
-      const load = workloadOf(first, workOf(events, stageDays(board)), nameIn(all(board)))
+      const load = workloadOf(first, workOf(events, stageDays(board)), nameIn(everyone(board)))
       const byWeek = (cells: readonly { days: number }[]) => Object.fromEntries(cells.flatMap((c, i) => (c.days ? [[weekRange(load.weeks[i]), c.days]] : [])))
       return {
         ...(dash ? {
@@ -840,7 +840,7 @@ const TEAM: readonly PortalTool[] = [
       }
       const one = named(a.person, who, p => [p.full, p.first], 'person in Marketing')
       const places = (await readReplacePlaces(one.id))?.places ?? []
-      const names = new Map([...counts, ...all(board)].map(p => [p.id, p.full || p.first]))
+      const names = new Map([...counts, ...everyone(board)].map(p => [p.id, p.full || p.first]))
       const nameOf = (id: string) => names.get(id) ?? 'somebody who left'
       return {
         ...said({ person: one.full, title: one.title }), places: places.length,
@@ -1014,7 +1014,7 @@ const KEPT: readonly PortalTool[] = [
       if (one?.intake) {
         const { task, product } = await openProject(ctx, one.of)
         const doc = task ? task.minutes : product.minutes.find(m => m.id === one.id)
-        whole = doc ? await minutesOf(doc, all(task ?? product ?? { team: [] }), one.status) : null
+        whole = doc ? await minutesOf(doc, everyone(task ?? product ?? { team: [] }), one.status) : null
       } else if (one) {
         const doc = await readMinutesDoc(one.id)
         whole = doc && !('intake' in doc) ? await ownMinutesOf(doc, one.status) : null

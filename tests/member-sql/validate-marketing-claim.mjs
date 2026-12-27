@@ -171,6 +171,11 @@ check([run.step, run.due, run.campaign.name], ['Numbers', '2026-12-24', 'Mid Val
 check((await forOf(T.part)).campaign.name, 'Mid Valley fair', 'a part of a project: the project’s campaign')
 const done = await forOf(T.done)
 check([done.status, done.step, done.due, done.campaign], ['done', null, '2026-12-11', null], 'one that is done has no step; a campaign that was deleted is nobody’s')
+// Late is one’s own (20261227200100, its one statement about a claim): due on the day whoever has the stage is held to.
+await asSystem()
+await q((await (await import('./marketing-db.mjs')).sql('20261227200100_marketing_late_by_own_days.sql')).match(/SELECT pg_temp\.swap_check\('public\.payment_requests_json[^;]+;/)[0])
+await db.exec(`SET session_replication_role = replica; UPDATE public.mkt_stages SET day_on = '2026-12-30' WHERE project_id = '${T.reels}' AND idx = 1; RESET session_replication_role`)
+check([(await forOf(T.reels)).due, (await forOf(T.run)).due], ['2026-12-30', '2026-12-24'], 'its task came late to whoever has it: by their own day')
 await asSystem()
 await q(`INSERT INTO public.mkt_campaign_links (campaign_id, project_id) VALUES ($1, $2)`, [C.cny, T.part])
 check((await forOf(T.part)).campaign.name, 'CNY sofa subscription', 'its own campaign before its project’s')
