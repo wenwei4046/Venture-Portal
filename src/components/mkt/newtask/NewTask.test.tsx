@@ -682,15 +682,30 @@ describe('what it is made for', () => {
     expect(at().getAllByRole('radio').map(r => r.dataset.called ?? '').slice(7)).toEqual(['Reels video', 'Design photo'])
     actions.createMktTask.mockResolvedValueOnce({ ok: true, id: 'a', track: 'A', open: 'a' }).mockResolvedValueOnce({ ok: false, reason: 'Try once more' })
     await press(create())
-    expect(made().map(m => m.title)).toEqual(['Launch pack · Reels video', 'Launch pack · Design photo'])
+    expect(made().map(m => m.title)).toEqual(['Reels video', 'Design photo'])
     await press(create())
-    expect(made().map(m => m.title)).toEqual(['Launch pack · Reels video', 'Launch pack · Design photo', 'Launch pack · Design photo'])
+    expect(made().map(m => m.title)).toEqual(['Reels video', 'Design photo', 'Design photo'])
     expect(sessionStorage.getItem('mkt-made')).toBe('["a","t1"]')
     // Each is made from an id of its own, the same at the second press.
     const [a, b, c] = made().map(m => m.draft)
     expect([a === b, b === c]).toEqual([false, true])
     // It is Billing's to begin again: no draft of one's own.
     expect(actions.saveMktDraft).not.toHaveBeenCalled()
+  })
+  it('…the product stands beside its tasks, and the name on top is the one’s that is open', async () => {
+    const PHOTO = sampleFlowId('Design photo')
+    sheet = sampleNewTask({ pack: { name: 'Launch pack, Dealers', note: 'Dealers', every: '', jobs: [REELS, PHOTO, PHOTO], parts: [{ flow: REELS, n: 1, of: 1 }, { flow: PHOTO, n: 1, of: 2 }, { flow: PHOTO, n: 2, of: 2 }] } })
+    await open()
+    const name = () => at().getByRole('textbox', { name: 'Task name' }) as HTMLInputElement
+    expect(within(at().getByRole('group', { name: 'Linked' })).getByTitle('Product')).toHaveTextContent('Launch pack, Dealers')
+    expect(name().value).toBe('Reels video, Dealers')
+    await press(at().getByRole('radio', { name: /^Design photo 2/ }))
+    expect(name().value).toBe('Design photo 2, Dealers')
+    await write('Task name', 'Hero shot')
+    await press(at().getByRole('radio', { name: /^Design photo 1/ }))
+    expect(name().value).toBe('Design photo 1, Dealers')
+    await press(create())
+    expect(made().map(m => m.title)).toEqual(['Reels video, Dealers', 'Design photo 1, Dealers', 'Hero shot'])
   })
   it('…closed after that and opened again at once, it is read anew: what was made is not offered twice', async () => {
     const PHOTO = sampleFlowId('Design photo')

@@ -165,7 +165,7 @@ const ANSWERS: Record<string, unknown> = {
   },
   mkt_ads_page: { today: '2026-12-25', link: true, project: { track: 'TSK-CAR-2612-009', title: 'Raya visual', sub: 'Carres' }, setup: { every: '2w', startsOn: '2026-11-23', figures: ['spend', 'cpl'], targets: { cpl: 20 }, ads: ['12345678'] },
     reports: [{ no: 1, from: '2026-11-23', until: '2026-12-06', values: { spend: 1000, cpl: 25 }, targets: { cpl: 20 }, note: 'Slow week', by: 'Mei', at: '2026-12-07T02:00:00Z' }] },
-  mkt_bill_book: { read: 1, today: '2026-12-25', now: '2026-12-01', from: '2026-07-01', to: '2027-12-01', cos: [{ id: 'car', code: 'CAR', name: 'Carres', group: true }, { id: 'acm', code: 'ACME', name: 'Acme', group: false }], goods: [], lines: [
+  mkt_bill_book: { read: 1, today: '2026-12-25', now: '2026-12-01', from: '2026-07-01', to: '2027-12-01', cos: [{ id: 'car', code: 'CAR', name: 'Carres', group: true }, { id: 'acm', code: 'ACME', name: 'Acme', group: false }], goods: [], own: [{ id: 't', co: 'car', month: '2026-12-01', no: 'HV-INV-202612-0044', total: '14166.05', is: 'sent' }], lines: [
     { id: 'l1', project: launch.trackId, co: 'acm', product: 'p', name: 'Launch pack', note: '', kind: 'one', first: '2026-12-01', last: '2026-12-01', over: 1, rev: 1, items: [], prices: [], tasks: [],
       months: [{ month: '2026-12-01', part: null, amount: 5000, is: 'sent', bill: { id: 'b', on: '2026-12-21', by: 'Mei', no: 'HV-INV-202612-0050', billed: '2026-12-22', paid: null } }] },
     { id: 'l2', project: null, co: 'acm', product: 'p2', name: 'Social', note: 'Raya', kind: 'recurring', first: '2026-11-01', last: null, over: 1, rev: 1, items: [], prices: [{ month: '2026-11-01', amount: 1200.5 }], tasks: [{ id: TASK, code: 'TSK-CAR-2612-009', name: 'Raya visual', done: false }],
@@ -173,7 +173,6 @@ const ANSWERS: Record<string, unknown> = {
     { id: 'l3', project: null, co: 'car', product: 'p2', name: 'Social', note: 'Dealers', kind: 'recurring', first: '2026-09-01', last: '2026-10-01', over: 1, rev: 2, items: [], prices: [{ month: '2026-09-01', amount: 900 }], tasks: [],
       months: ['09', '10'].map(m => ({ month: `2026-${m}-01`, part: 1, amount: 900, is: 'paid', bill: { id: `b${m}`, on: `2026-${m}-20`, by: 'Mei', no: `HV-INV-2026${m}-0009`, billed: `2026-${m}-28`, paid: `2026-${m}-30` } })) },
   ] },
-  mkt_bill_import_preview: { month: '2026-12-01', lines: [], typed: [{ id: 't', no: 'HV-INV-202612-0044', status: 'issued', total: '14166.05', party: 'Carres', code: 'CARRES', words: 'Marketing Service' }] },
   mkt_products: { products: [{ id: 'p', code: 'PRD-26001', name: 'Launch pack', kind: 'one', price: '5000', cost: '2000', status: 'active', version: 2, changed: false, live: 1, intake: 'mt', account: '5019', groups: [{ name: '', items: [{ name: '', qty: 2, workflow: 'w1' }] }] }], workflows: [{ id: 'w1', action: 'Image post', tname: 'Standard' }], minutes: [{ id: 'mt', name: 'Kickoff' }], accounts: [{ code: '5019', name: 'Design Income' }] },
   mkt_quote_book: { today: '2026-12-25', items: [{ id: 'q1', cat: 'Video', name: 'Reel', price: 800, cost: 200, days: 5, extra: { col: 'Instagram' } }, { id: 'q2', cat: 'Video', name: '' }], columns: [{ id: 'col', name: 'Platform', kind: 'text' }], clients: [{ id: 'car', code: 'CAR', name: 'Carres' }], people: [{ id: 'ali', name: 'Ali', full: 'ALI BIN ABU' }],
     quotes: [{ id: 'qt', no: 'QT-2612-001', sub: 'car', date: '2026-12-10', valid: 30, discount: 10, status: 'sent', lines: [{ key: 'k', kind: 'item', item: 'q1', name: 'Reel', cat: 'Video', list: 800, cost: 200, qty: 2 }], history: [{ seq: 1, kind: 'sent', rev: 3, at: '2026-12-10', total: 1440, snap: {} }] }] },
@@ -272,14 +271,11 @@ describe('whose Marketing tools they are', () => {
     expect(staff).not.toHaveProperty('billing_details')
   })
 
-  it('shows Finance’s typed invoices to whoever reads Finance’s Invoices, and says so to the rest', async () => {
-    const finance = { ...MANAGER, permissions: [...MANAGER.permissions, 'billing'], tabs: [...TABS, 'fin.invoice.view'] } as User
-    const { PAGE_TABS } = await import('@/lib/page-tabs')
-    finance.tabs = [...TABS, `${PAGE_TABS['/statements'][0]}.view`]
-    expect(await ask('marketing_billing', {}, finance)).toMatchObject({ invoices_typed_by_finance: { total: 14166.05, invoices: [{ invoice: 'HV-INV-202612-0044', party: 'Carres', amount: 14166.05 }] } })
-    const without = await ask('marketing_billing')
-    expect(without).not.toHaveProperty('invoices_typed_by_finance')
-    expect(without.note).toContain('Finance')
+  // The user, 27 Dec: "同公司同月已有 invoice 就显示" — as his page has it, for every manager; "leave it first": in no total.
+  it('says what Finance invoiced by hand beside the bill, and counts it nowhere', async () => {
+    expect(await ask('marketing_billing')).toMatchObject({ total: 6200.5, billed: 5000, invoices_by_finance: { total: 14166.05, invoices: [{ invoice: 'HV-INV-202612-0044', company: 'Carres', amount: 14166.05, state: 'Billed' }] } })
+    expect(await ask('marketing_billing', { subsidiary: 'Carres' })).toMatchObject({ total: 0, invoices_by_finance: { total: 14166.05 } })
+    for (const other of [{ subsidiary: 'Acme' }, { month: '2026-11' }]) expect(await ask('marketing_billing', other)).not.toHaveProperty('invoices_by_finance')
   })
 })
 

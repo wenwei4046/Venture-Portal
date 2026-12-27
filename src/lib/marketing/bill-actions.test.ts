@@ -9,7 +9,7 @@ vi.mock('@/lib/auth', () => ({ requireActionOn: vi.fn() }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ rpc: mocks.rpc }) }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
-import { cutMktSold, readMktBills, saveMktSold, sellMktAgain, submitMktBills } from './bill-actions'
+import { cutMktSold, linkMktBill, readMktBills, saveMktSold, sellMktAgain, submitMktBills, tieMktTask } from './bill-actions'
 
 const L = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222'
 const book = { read: 5, today: '2026-12-24', now: '2026-12-01', from: '2026-12-01', to: '2027-12-01', cos: [], goods: [], closed: [], lines: [{ id: L, name: 'Monthly ads', kind: 'recurring', first: '2026-12-01', over: 1, rev: 2, months: [] }] }
@@ -97,6 +97,38 @@ describe('Billing’s writes', () => {
     expect(await sellMktAgain(N, L, 4, '2027-01')).toMatchObject({ ok: false, reason: 'Monthly ads was sold again already, from Jan 2027.', book: { read: 5 } })
     says(fine(), fine(book))
     expect([await sellMktAgain(N, 'old', 4, '2027-01'), await sellMktAgain(N, L, 4, 'soon'), mocks.rpc.mock.calls.length]).toMatchObject([{ ok: false }, { ok: false }, 0])
+  })
+
+  it('…or set going again where it was sold again since: refused, and which one that is', async () => {
+    const N = '33333333-3333-4333-8333-333333333333'
+    const clash = (details?: string) => ({ data: null, error: { message: 'Monthly ads was sold again already, from Dec 2026.', code: 'PT409', details } })
+    says(clash(N), fine(book))
+    expect(await saveMktSold(L, 1, { last: null })).toMatchObject({ ok: false, reason: 'Monthly ads was sold again already, from Dec 2026.', newer: N, book: { read: 5 } })
+    says(clash('somebody was faster'), fine(book))
+    expect(await saveMktSold(L, 1, { last: null })).not.toHaveProperty('newer')
+  })
+
+  it('a task that exists, for this line or for none; the answer has the lines whose tasks changed', async () => {
+    says(fine(null), fine(book))
+    expect(await tieMktTask(L, B, [L])).toMatchObject({ ok: true, lines: [{ id: L }] })
+    expect(mocks.rpc).toHaveBeenCalledWith('mkt_sold_task', { p_sold: L, p_project: B })
+    await tieMktTask(null, B, [L])
+    expect(mocks.rpc).toHaveBeenCalledWith('mkt_sold_task', { p_sold: null, p_project: B })
+    says(broke('That line is not on this company\'s bill any more.', 'P0002'), fine(book))
+    expect(await tieMktTask(L, B, [L])).toMatchObject({ ok: false, reason: 'That line is not on this company\'s bill any more.', book: { read: 5 } })
+    says(fine(null), fine(book))
+    expect([await tieMktTask('l', B, []), await tieMktTask(L, 't', []), mocks.rpc.mock.calls.length]).toMatchObject([{ ok: false }, { ok: false }, 0])
+  })
+
+  it('…from the task’s page: done, or why not — never in the database’s own words, never no answer said as a refusal', async () => {
+    says(fine(null))
+    expect([await linkMktBill(B, L), mocks.rpc.mock.calls]).toEqual([{ ok: true }, [['mkt_sold_task', { p_sold: L, p_project: B }]]])
+    says(broke('That task is not there any more.', 'P0002'))
+    expect(await linkMktBill(B, null)).toEqual({ ok: false, reason: 'That task is not there any more.' })
+    says(broke('canceling statement due to statement timeout', '57014'))
+    expect(await linkMktBill(B, L)).toEqual({ ok: false, reason: 'It could not be saved. Please try again.' })
+    says(broke('TypeError: fetch failed'))
+    await expect(linkMktBill(B, L)).rejects.toThrow('No answer')
   })
 
   it('the book read again; it cannot be: said', async () => {

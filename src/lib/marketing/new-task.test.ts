@@ -154,16 +154,30 @@ describe('the task it makes', () => {
 describe('a product sold: a task for each of its workflows', () => {
   const P = sheet({ pack: { name: 'Launch pack', every: 'month', jobs: [REELS, sampleFlowId('Design photo'), sampleFlowId('Design photo')] } })
   const f = withLinks(form({ sub: CAR }), { sold: 'l1' }, P)
-  it('its tiles are its tasks, two of one workflow numbered', () => {
+  it('its tiles are its tasks, two of one workflow numbered, each called in few words', () => {
     expect([f.name, f.every, f.flow]).toEqual(['Launch pack', 'month', 'job0'])
-    expect(P.pack?.jobs.map(j => j.name)).toEqual(['Reels video', 'Design photo 1/2', 'Design photo 2/2'])
+    expect(P.pack?.jobs.map(j => j.name)).toEqual(['Reels video', 'Design photo 1', 'Design photo 2'])
     expect(readAll(f, P).map(t => [t.key, t.pick?.name, t.due])).toEqual([['job0', 'Reels video', '2027-01-05'], ['job1', 'Design photo', '2026-12-29'], ['job2', 'Design photo', '2026-12-29']])
+  })
+  // The user, 27 Dec: "开出来的 task 名太长".
+  it('…and by what the line is for; what was started already is counted, so the second is still the second', () => {
+    const PHOTO = sampleFlowId('Design photo')
+    const pack = (more: Record<string, unknown>) => sheet({ pack: { name: 'Launch pack, Dealers', note: 'Dealers', every: '', ...more } }).pack!.jobs.map(j => [j.tile, j.name])
+    expect(pack({ jobs: [PHOTO], parts: [{ flow: PHOTO, n: 2, of: 2 }] })).toEqual([['Design photo 2', 'Design photo 2, Dealers']])
+    expect(pack({ note: ' ', jobs: [REELS], parts: [{ flow: REELS, n: 1, of: 1 }] })).toEqual([['Reels video', 'Reels video']])
+    // A database that does not say which of how many: they are counted here.
+    expect(pack({ jobs: [PHOTO, PHOTO] })).toEqual([['Design photo 1', 'Design photo 1, Dealers'], ['Design photo 2', 'Design photo 2, Dealers']])
+  })
+  it('one of them named otherwise is called so, and only that one; emptied, Create waits for its name', () => {
+    const named = (job1: string) => readAll({ ...f, names: { job1 } }, P)
+    expect(named('Hero shot').map(t => t.name)).toEqual(['Reels video', 'Hero shot', 'Design photo 2'])
+    expect(waitsFor(f, named(' '))).toBe('Task name')
   })
   it('each with its own day and its own people', () => {
     const own = withDoc({ ...f, dues: { job2: '2027-02-01' } }, readTask(f, P, 'job1'), setWho(readTask(f, P, 'job1').doc, 0, ALI))
     const [, a, b] = readAll(own, P)
     expect([whoOf(a.doc.stages[0]), whoOf(b.doc.stages[0]), b.due]).toEqual([ALI, SITI, '2027-02-01'])
-    expect(taskInput(own, P, a, null)).toMatchObject({ title: 'Launch pack · Design photo 1/2', kind: 'recurring', links: { sold: 'l1' } })
+    expect(taskInput(own, P, a, null)).toMatchObject({ title: 'Design photo 1', kind: 'recurring', links: { sold: 'l1' } })
   })
 })
 

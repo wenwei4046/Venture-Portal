@@ -149,6 +149,10 @@ describe('a post’s mark on the formal log (④-2c)', () => {
     expect(auditRows(log).map(r => [r.action, r.reason, r.version])).toEqual([
       ['Campaign linked', 'CMP-CAR-2612-001 · CNY sofas', '—'], ['Campaign unlinked', 'CMP-CAR-2612-001 · CNY sofas', '—']])
   })
+  it('the line of the billing it is for, linked and taken off: its name, never a figure', () => {
+    const rows = ['bill linked', 'bill unlinked'].map((action, i) => ({ id: 76 + i, at: '2026-12-27T02:00:00Z', actor: 'Mei', action, data: { sold: 'l', title: 'Monthly ads, Dealers' } }))
+    expect(auditRows(projectLogFromRow({ track: 'TSK-CAR-2612-014', title: 'CNY reels', kind: 'quick', rows })!).map(r => [r.action, r.reason])).toEqual([['Bill linked', 'Monthly ads, Dealers'], ['Bill unlinked', 'Monthly ads, Dealers']])
+  })
   // 2026-12-27 — note 09: minutes stand on their own; a project's own minutes completed keep their column.
   it('minutes linked, let go of, finished, approved by the PIC: their ID and name', () => {
     const data = { minutes: 'm', code: 'MIN-2612-005', title: 'Marketing weekly' }

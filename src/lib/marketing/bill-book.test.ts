@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { sampleBook, sampleCo, sampleLine } from '@/test/mkt-sample-billing'
 import {
   againAs, againFor, againFrom, againOn, bookFromRow, cancelOn, cancelSays, clashes, cutFrom, duesOf, fig, footOf, inside, invoiceOf, leftOf, lineFrom, monthNear, monthsSay, monthSum, onMonth, openBefore,
-  openOn, patched, plus, priceAt, priceOpen, ready, runsOf, saysOf, sending, sinceOf, soldOn, standGroups, stillOpen, stopOn, submittedOn, subOf, takenBack, termOf, totalOf, typedPrice, type Book,
+  openOn, ownOn, ownTotal, patched, plus, priceAt, priceOpen, ready, runsOf, saysOf, sending, sinceOf, soldOn, soldSince, standGroups, stillOpen, stopOn, submittedOn, subOf, takenBack, termOf, totalOf, typedPrice, type Book,
   type BookItem, type BookLine, type BookTask,
 } from './bill-book'
 
@@ -361,6 +361,23 @@ describe('stopped, cancelled, sold again', () => {
     expect([againOn(once, span, [once, line({ id: 'on' })]), againOn(once, span, [once, line({ id: 'new', kind: 'one', first: '2027-01' })])]).toEqual(['2027-01', null])
   })
 
+  // mkt_sold_same: the numbers of tests/member-sql/validate-marketing-bill-ties.mjs.
+  it('…by when it was put on the bill: since this one was stopped it is this one sold again; before, it stood beside it', () => {
+    const l = line({ last: '2026-11', stopped: 500 })
+    const other = (over: Partial<BookLine> = {}) => line({ id: 'new', first: NOW, made: 600, ...over })
+    const since = (...others: BookLine[]) => soldSince(l, [l, ...others])?.id
+    expect([since(other()), since(other({ made: 500 })), since(other({ made: 499 })), since(other({ first: '2026-11' }))]).toEqual(['new', 'new', undefined, undefined])
+    // The first of several; one that goes on was never sold again.
+    expect([since(other({ id: 'b', first: '2027-02' }), other({ id: 'a', first: '2027-01' })), soldSince(line(), [other()])]).toEqual(['a', undefined])
+    // Beside it, it holds nothing back.
+    expect([againOn(l, span, [l, other()]), againOn(l, span, [l, other({ made: 499 })])]).toEqual([null, NOW])
+  })
+  it('since when it is stopped: now, until the database says; stopped elsewhere it keeps its day, set going it has none', () => {
+    const cut = patched(line(), { last: NOW }, span)
+    expect([line().stopped, cut.stopped, cut.made]).toEqual([null, Infinity, 0])
+    expect([patched(line({ last: NOW, stopped: 500 }), { last: '2026-11' }, span).stopped, patched(line({ last: NOW, stopped: 500 }), { last: null }, span).stopped]).toEqual([500, null])
+  })
+
   it('…whole, as it was sold: its words, how often, over how many months, the price it had last — whatever the list says; the product is today’s', () => {
     const good = { id: 'g', name: 'Ads by the month', kind: 'one' as const, price: 2600, items: [] }
     const agreed = line({ last: '2026-11', note: 'Dealers', prices: [step('2026-10', 1900), step('2026-11', 2400), step('2027-01', 3000)] })
@@ -409,6 +426,17 @@ describe('what was sold, over every company', () => {
     expect([monthsSay('2026-07', '2026-11'), monthsSay('2026-11', '2027-01'), monthsSay('2026-11', '2026-11')]).toEqual(['Jul – Nov 2026', 'Nov 2026 – Jan 2027', 'Nov 2026'])
     expect(sampleCo('CAR')).toBe(book.cos.find(c => c.code === 'CAR')?.id)
   })
+})
+
+// The user, 27 Dec: "同公司同月已有 invoice 就显示" — and "leave it first": they are in no sum.
+it('Finance’s own invoices: read by company and month, added in sen, counted nowhere', () => {
+  const o = (id: string, co: string, month: string, total: unknown, is = 'sent') => ({ id, co, month, no: `HV-${id}`, total, is })
+  const raw = { today: TODAY, now: '2026-12-01', from: '2026-10-01', to: '2027-12-01', cos: ['car', 'hc'].map(id => ({ id, code: id, name: id })), goods: [], lines: [] }
+  const book = bookFromRow({ ...raw, own: [o('1', 'car', '2026-12-01', '0.1'), o('2', 'car', '2026-12-01', 0.2, 'paid'), o('3', 'hc', '2026-12-01', 5, 'draft'), o('4', 'car', '2026-11-01', 7), o('5', 'car', 'soon', 7), o('6', 'gone', '2026-12-01', 7)] }) as Book
+  expect(book.own[0]).toEqual({ id: '1', co: 'car', month: NOW, no: 'HV-1', is: 'sent', total: 0.1 })
+  expect([ownOn(book.own, NOW).map(x => x.id), ownOn(book.own, NOW, 'car').map(x => x.is), ownTotal(ownOn(book.own, NOW, 'car')), ownOn(book.own, '2027-01')]).toEqual([['1', '2', '3'], ['sent', 'paid'], 0.3, []])
+  // The database of before this one says none.
+  expect([bookFromRow(raw)?.own, totalOf(onMonth(book.lines, NOW))]).toEqual([[], 0])
 })
 
 it('reads mkt_bill_book: months without their day, a figure sent as words, nothing it does not know', () => {

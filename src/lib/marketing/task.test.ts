@@ -143,6 +143,8 @@ describe('a post’s mark', () => {
     // 2026-12-27 — the campaign it is made for (v2, note 10); its name as it was then, else its ID.
     expect(eventText(ev('campaign linked', { code: 'CMP-CAR-2612-001', title: 'CNY sofas' }), pg)).toBe('Ali linked the campaign "CNY sofas"')
     expect(eventText(ev('campaign unlinked', { code: 'CMP-CAR-2612-001' }), pg)).toBe('Ali took the campaign "CMP-CAR-2612-001" off')
+    // …and the line of the billing it is for.
+    expect(['bill linked', 'bill unlinked'].map(a => eventText(ev(a, { title: 'Monthly ads, Dealers' }), pg))).toEqual(['Ali linked it to the bill "Monthly ads, Dealers"', 'Ali took it off the bill "Monthly ads, Dealers"'])
     // …and the minutes linked to it (note 09).
     expect(['minutes linked', 'minutes unlinked', 'minutes done'].map(a => eventText(ev(a, { code: 'MIN-2612-005', title: 'Marketing weekly' }), pg))).toEqual([
       'Ali linked the minutes "Marketing weekly"', 'Ali took the minutes "Marketing weekly" off', 'Ali finished the minutes "Marketing weekly"'])
