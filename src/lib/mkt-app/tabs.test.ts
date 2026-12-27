@@ -61,5 +61,7 @@ describe('what lies under a page the app was opened on', () => {
     expect(says('/marketing/tracking?days=a~b&who=mei&show=time')).toEqual(['/marketing', '/marketing/tracking?days=a~b ='.replace('~', '%7E')])
     expect(says('/marketing/product?brand=2990&model=2392')).toEqual(['/marketing', '/marketing/product ='])
     expect(says('/marketing/library?folder=x')).toEqual(['/marketing', '/marketing/library ='])
+    // Builder › Product › Sold, on one product: the products lie under it.
+    expect(says('/marketing/products?tab=sold&m=2026-11&co=CAR&of=p1')).toEqual(['/marketing', '/marketing/products ='])
   })
 })
