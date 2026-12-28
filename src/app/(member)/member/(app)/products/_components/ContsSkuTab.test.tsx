@@ -28,11 +28,14 @@ function mount(canEdit = true) {
   return api
 }
 
-it('switches one SKU; typed prices wait, are confirmed together, then saved', async () => {
+it('has no switch a SKU: that is Modular\'s; one held back still says why', () => {
+  render(<ContsSkuTab overview={overview} first={{ total: 1, rows: [sku('A1', { is_on: true, own_price: null, price: null })] }} canEdit connected api={{} as Api} />)
+  expect(screen.queryByRole('switch')).toBeNull()
+  expect(screen.queryByText('ON QUOTE')).toBeNull()
+  expect(screen.getByText('On · No price')).toBeTruthy()
+})
+it('keeps typed prices waiting, confirms them together, then saves', async () => {
   const api = mount()
-  fireEvent.click(screen.getByRole('switch', { name: 'A1 on the quote' }))
-  await waitFor(() => expect(api.setContsSkus).toHaveBeenCalledWith(['A1'], null, { on: true }))
-  await screen.findByText('A1 is on.')
   const price = screen.getByLabelText('Selling price of A1')
   fireEvent.change(price, { target: { value: '1,250.5' } }); fireEvent.blur(price)
   fireEvent.click(screen.getByRole('button', { name: 'Selling price of A2: remove' }))
@@ -75,7 +78,7 @@ it('follows a price somebody else saved while the page is open, and keeps what i
 it("follows the ERP's selling price where none is typed, and can go back to it", async () => {
   const api = mount()
   api.contsSkuPage.mockResolvedValue({ ok: true, data: { total: 2, rows: [sku('A1', { erp_price: 120, own_price: null, price: 120 }), sku('A2', { erp_price: 90, own_price: 88, price: 88 })] } })
-  fireEvent.click(screen.getByRole('switch', { name: 'A1 on the quote' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Furniture' }))
   expect(await screen.findByText('From the ERP')).toBeTruthy()
   expect((screen.getByLabelText('Selling price of A1') as HTMLInputElement).value).toBe('120.00')
   await waitFor(() => expect((screen.getByRole('button', { name: 'Selling price of A2: use erp price' }) as HTMLButtonElement).disabled).toBe(false))
@@ -114,7 +117,7 @@ it('switches a whole model, and syncs page by page', async () => {
   expect(await screen.findByText(/1,000 SKUs updated, 2 gone from the ERP/)).toBeTruthy()
   expect(api.syncContsPage.mock.calls.map(x => x[1])).toEqual([null, 'A500'])
 })
-it("has the ERP's categories in its order, their sub-categories under them, each with a switch", async () => {
+it("has the ERP's categories in its order, their sub-categories under them, with no switch", async () => {
   const api = mount()
   fireEvent.click(screen.getByRole('button', { name: 'Furniture' }))
   await waitFor(() => expect(api.contsSkuPage).toHaveBeenCalledWith(expect.objectContaining({ group: 'Furniture' }), 0))
@@ -124,9 +127,9 @@ it("has the ERP's categories in its order, their sub-categories under them, each
   fireEvent.click(screen.getByRole('button', { name: 'All furniture' }))
   fireEvent.click(screen.getByRole('button', { name: 'All' }))
   fireEvent.click(screen.getByRole('button', { name: 'Categories' }))
-  expect(within(screen.getByRole('table')).getAllByRole('switch').map(x => x.getAttribute('aria-label'))).toEqual(['Furniture on the quote', 'Sofa on the quote', 'Lighting on the quote', 'Lamp on the quote'])
-  fireEvent.click(screen.getByRole('switch', { name: 'Furniture on the quote' }))
-  await waitFor(() => expect(api.switchConts).toHaveBeenCalledWith('group', 'Furniture', false))
+  const table = within(screen.getByRole('table'))
+  expect(table.getAllByRole('button').map(x => x.textContent)).toEqual(['Furniture', 'Sofa', 'Lighting', 'Lamp'])
+  expect(table.queryByRole('switch')).toBeNull()
 })
 it('names the items on the quote that still need a price, and marks those without an ERP SKU', () => {
   render(<ContsSkuTab overview={{ ...overview, unpriced: ['PARTITION DOOR'] }} first={{ total: 1, rows: [sku('RN-PARTITION-DOOR', { own: true, is_on: true, own_price: null, price: null })] }} canEdit connected api={{} as Api} />)
@@ -218,7 +221,7 @@ it('shows each main supplier', () => {
 it('only reads without Edit', () => {
   mount(false)
   expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull()
-  expect((screen.getByRole('switch', { name: 'A1 on the quote' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByLabelText('Pick A1') as HTMLInputElement).disabled).toBe(true)
 })
 // The user, 2026-12-28: "那个长的文字可以像erp 的那样延长，不要像现在那样变成一个很多的文字".
 it('keeps a long description on one line, whole on hover', () => {

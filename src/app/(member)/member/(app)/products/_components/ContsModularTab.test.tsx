@@ -63,15 +63,12 @@ it('switches an item on by its active SKUs, one of several off by its model, one
   expect(api.setContsSkus).toHaveBeenLastCalledWith(['T1'], null, { on: false })
 })
 
-it('switches a whole category or sub-category, and says a refusal', async () => {
+it('gives a switch to the items alone, none to a category, and says a refusal', async () => {
   const api = mount()
-  press('The whole of Furniture on the quote')
-  await screen.findByText('Furniture is off.')
-  expect(api.switchConts).toHaveBeenCalledWith('group', 'Furniture', false)
+  expect(screen.getAllByRole('switch').map(x => x.getAttribute('aria-label'))).toEqual(['M1 on the quote', 'M2 on the quote', 'T1 on the quote'])
   api.switchConts.mockResolvedValueOnce({ ok: false, error: 'Not allowed.' })
-  press('All of Table on the quote')
+  press('M1 on the quote')
   await screen.findByText('Not allowed.')
-  expect(api.switchConts).toHaveBeenLastCalledWith('category', 'Table', true)
 })
 
 it('opens a card on its SKUs and ticks one', async () => {
