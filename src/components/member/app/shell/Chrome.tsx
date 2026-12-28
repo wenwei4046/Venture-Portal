@@ -7,6 +7,7 @@ import { REVENUE_APP_VIEWS, type ViewTarget } from "@/lib/view-switch";
 import { ICON, Svg } from "../icons";
 import type { Screen } from "../route";
 import s from "../shell.module.css";
+import { usePageScroll, type PageScrollStore } from "./page-scroll";
 import { pressFeedback } from "./ViewSwitchCurtain";
 
 export interface Me {
@@ -25,8 +26,9 @@ export const badgeCount = (n: number) => (n > 99 ? "99+" : String(n));
  * account in the CRM (2026-10-14, the refresh handoff §2; the user: the header stays Today's), the CRM chat button
  * between the rule and the bell, its badge the customers' messages not read yet. Without it the capsule is as before.
  */
-export function MobileHeader({ ruled, back, subName, count, me, crm, onLogo, onBack, onSubDept, onBell, onProfile }: {
-  ruled: boolean;
+export function MobileHeader({ scroll, back, subName, count, me, crm, onLogo, onBack, onSubDept, onBell, onProfile }: {
+  /** A line under it once the page is off its top. */
+  scroll: PageScrollStore;
   back: boolean;
   subName: string;
   count: number;
@@ -41,6 +43,7 @@ export function MobileHeader({ ruled, back, subName, count, me, crm, onLogo, onB
   onProfile: () => void;
 }) {
   const ripple = useRef<HTMLSpanElement>(null);
+  const ruled = usePageScroll(scroll, p => p.scrolled);
   return (
     <header className={`${s.header} ${ruled ? s.headerRuled : ""}`}>
       {back ? (

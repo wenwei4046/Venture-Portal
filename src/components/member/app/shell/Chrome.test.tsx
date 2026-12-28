@@ -1,13 +1,14 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DeskHeader, MobileHeader, badgeCount } from "./Chrome";
+import { pageScrollStore } from "./page-scroll";
 
 // Today's CRM chat button (2026-10-14 — the "Revenue app refresh" handoff §2; the user: the header stays Today's, its
 // number the customers' messages not read yet).
 const me = { name: "Jia Hui Tan", first: "Jia Hui", ini: "JT", title: "Senior Executive", rank: "Rank B" };
 const noop = () => {};
 const header = (crm?: { unread: number; onOpen: () => void } | null) => render(
-  <MobileHeader ruled={false} back={false} subName="Fair" count={3} me={me} crm={crm}
+  <MobileHeader scroll={pageScrollStore()} back={false} subName="Fair" count={3} me={me} crm={crm}
     onLogo={noop} onBack={noop} onSubDept={noop} onBell={noop} onProfile={noop} />,
 );
 
@@ -46,7 +47,7 @@ describe("the phone header's CRM chat button", () => {
 // One sub-department (2026-11-24): no onSubDept → the name alone, no switch to press.
 describe("the headers with one sub-department", () => {
   it("the phone header names it and has no switch", () => {
-    render(<MobileHeader ruled={false} back={false} subName="IR" count={0} me={me} crm={null}
+    render(<MobileHeader scroll={pageScrollStore()} back={false} subName="IR" count={0} me={me} crm={null}
       onLogo={noop} onBack={noop} onBell={noop} onProfile={noop} />);
     expect(screen.queryByRole("button", { name: "Switch sub-department" })).not.toBeInTheDocument();
     expect(document.querySelector("[data-sub-only]")).toHaveTextContent("IR");

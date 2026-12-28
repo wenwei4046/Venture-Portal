@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { renderHook, act } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useIrLook } from "./look";
+import { LOOK_BOOT } from "./look-boot";
 
 const css = readFileSync("src/app/globals.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].trim(), body: m[2] }));
@@ -31,6 +32,18 @@ describe("IR's own look (2026-12-27)", () => {
     const setting = rules.filter(r => /--rv-(?:glass-\w+|ambient):/.test(r.body));
     expect(setting.length).toBeGreaterThan(1);
     for (const r of setting) expect(r.sel).toContain('data-rv-look="ir"');
+  });
+
+  it("draws no blur on Android, light or dark, and leaves the others their glass", () => {
+    const boot = (ua: string) => { html.removeAttribute("data-rv-flat"); new Function("navigator", LOOK_BOOT)({ userAgent: ua }); return html.hasAttribute("data-rv-flat"); };
+    expect(boot("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")).toBe(false);
+    expect(boot("Mozilla/5.0 (Linux; Android 15; Pixel 9)")).toBe(true);
+    html.removeAttribute("data-rv-flat");
+    const flat = rules.filter(r => r.sel.includes("data-rv-flat"));
+    expect(flat[0].body).toContain("--rv-glass-blur: none");
+    // After the glass it replaces: the same names, the later rule wins.
+    expect(rules.indexOf(flat[0])).toBeGreaterThan(rules.findLastIndex(r => /--rv-glass-blur: blur/.test(r.body)));
+    expect(flat.some(r => r.sel.includes('data-rv-mode="dark"'))).toBe(true);
   });
 
   it("scopes every selector that names the look", () => {

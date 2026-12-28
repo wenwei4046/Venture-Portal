@@ -29,6 +29,8 @@ const isOn = (x: ContsCard) => x.model_on && x.skus.some(s => s.is_on)
  * its switch, saved as it is pressed. The switches are SKU Master's own, so the two pages always say the same. A page of cards
  * at a time from the database: there are about 18,000.
  *
+ * Only an item has a switch (the user, 2026-12-28: "其中一个modular有开，这个catogory 就会开"): a category is on the quote when something in it is.
+ *
  * A card with several SKUs is switched off by its model, so its ticks are kept for when it is on again; switched on with none
  * ticked, it ticks every SKU still active in the ERP.
  */
@@ -129,11 +131,8 @@ export default function ContsModularTab({ overview: startOverview, first, initia
   function tick(x: ContsCard, codes: string[], on: boolean, said: string) {
     if (codes.length) void save([set(codes, on)], said)
   }
-  const switchAll = (scope: 'group' | 'category', key: string, on: boolean) => void save([() => api.switchConts(scope, key, on)], `${key} is ${on ? 'on' : 'off'}.`)
 
   const locked = !canEdit || busy
-  const groupOf = (key: string) => overview.groups.find(g => g.key === key)
-  const categoryOf = (key: string) => overview.categories.find(x => x.key === key)
   const subs = overview.categories.filter(x => x.groups?.includes(filter.group ?? ''))
   const ons = board.sections.reduce((n, s) => n + s.on, 0)
 
@@ -178,26 +177,22 @@ export default function ContsModularTab({ overview: startOverview, first, initia
       <div className={c.board} role="region" aria-label="Items">
         {drawn.map(g => {
           const sections = board.sections.filter(s => s.group === g.group)
-          const erp = groupOf(g.group), name = g.group || 'Uncategorised'
+          const name = g.group || 'Uncategorised'
           return (
             <section key={g.group} className={c.boardSection} aria-label={name}>
               <h3 className={c.boardHead}>
                 <span className={c.boardChip}>{name}</span>
                 <span className={c.boardCount}>{plural(sections.reduce((n, s) => n + s.cards, 0), 'item')} · {sections.reduce((n, s) => n + s.on, 0).toLocaleString()} on</span>
-                <span className={c.spacer} />
-                {erp ? <Switch on={erp.on} label={`The whole of ${name} on the quote`} disabled={locked} onChange={on => switchAll('group', g.group, on)} /> : null}
               </h3>
-              {erp && !erp.on ? <p className={c.winSmall}>This category is off: nothing in it is on the quote. Each item keeps its own switch.</p> : null}
               {g.subs.map(s => {
-                const all = sections.find(x => x.category === s.category), sub = categoryOf(s.category)
+                const all = sections.find(x => x.category === s.category)
                 return (
                   <div key={s.category} className={c.brandGroup} role="group" aria-label={`${name} · ${s.category}`}>
                     <h4 className={c.brandHead}>
                       <span className={c.brandDash} aria-hidden="true" />
                       <span className={c.brandLabel}>{s.category.toUpperCase()}</span>
-                      <span className={c.brandCount}>{plural(all?.cards ?? s.cards.length, 'item')} · {(all?.on ?? 0).toLocaleString()} on{sub && !sub.on ? ' · sub-category off' : ''}</span>
+                      <span className={c.brandCount}>{plural(all?.cards ?? s.cards.length, 'item')} · {(all?.on ?? 0).toLocaleString()} on</span>
                       <span className={c.brandRule} aria-hidden="true" />
-                      {sub ? <Switch on={sub.on} label={`All of ${s.category} on the quote`} disabled={locked} onChange={on => switchAll('category', s.category, on)} /> : null}
                     </h4>
                     <div className={c.cards}>
                       {s.cards.map(x => <Card key={idOf(x)} card={x} open={!!open && idOf(open) === idOf(x)} locked={locked} onOpen={() => { setNotice(null); setOpen(x) }} onSwitch={on => switchCard(x, on)} />)}

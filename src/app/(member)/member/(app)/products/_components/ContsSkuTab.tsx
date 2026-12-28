@@ -23,9 +23,8 @@ const STATES: ReadonlyArray<readonly [ContsState, string]> = [
 
 /**
  * IR SKU Master (2026-12-23 — the user: "在 IR CRM 的 product list 里像 Fair view 一样会有 SKU Master：资料的细分 … 及品项的分类, modular
- * 让我开关"). The Conts ERP's SKUs, a page at a time from the database (there are about 18,000): each is switched on for the
- * IR quote, filed under a category of IR's own and given its selling price here (the user, 2026-12-24: "售价我在crm 后续手动增加"); a SKU with none typed follows the ERP's selling price once the ERP has one ("未来统一的话，crm 是要跟erp 的价格的"). The list updates by itself every hour; Update now is for a change that cannot wait. Whole categories (the ERP's
- * own, and the sub-categories under them) and whole models have a switch of their own over their SKUs'. A press saves by itself, but a price does not (the user, 2026-12-23:
+ * 让我开关"). The Conts ERP's SKUs, a page at a time from the database (there are about 18,000): each is filed under a category of IR's own and given its selling price here (the user, 2026-12-24: "售价我在crm 后续手动增加"); a SKU with none typed follows the ERP's selling price once the ERP has one ("未来统一的话，crm 是要跟erp 的价格的"). The list updates by itself every hour; Update now is for a change that cannot wait. What the
+ * quote offers is switched on Modular (the user, 2026-12-28: "这个也不需要，modular开了就会打开"); here, only for the SKUs picked together, or a whole model. A press saves by itself, but a price does not (the user, 2026-12-23:
  * "价格要confirm and save才行"): typed prices wait in a bar until they are looked over and confirmed together.
  */
 export default function ContsSkuTab({ overview: startOverview, first, initialQuery = '', canEdit, connected, api = server, upload = uploadSkuPhoto }: {
@@ -147,7 +146,6 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
     setConfirming(false)
     if (ok) setTyped(new Map())
   }
-  const one = (s: ContsSku, patch: ContsPatch, said: string) => save(() => api.setContsSkus([s.code], null, patch), said)
 
   /** IR's own photo of a SKU: on the quotation, never sent to the ERP. */
   const photo = (s: ContsSku, file: File | null) => save(async () => {
@@ -306,7 +304,6 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                     {['PHOTO', 'PRODUCT CODE', 'DESCRIPTION'].map(h => <th key={h} className={c.th}>{h}</th>)}
                     <th className={c.th} data-num="">SELLING PRICE (RM)</th>
                     {['GROUP', 'SUB-CATEGORY', 'MAIN SUPPLIER', 'MODEL', 'UNIT'].map(h => <th key={h} className={c.th}>{h}</th>)}
-                    <th className={c.th} data-last="">ON QUOTE</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -318,6 +315,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                         <Photo sku={s} canEdit={canEdit} disabled={locked} onPick={file => void photo(s, file)} />
                       </td>
                       <td className={`${c.td} ${c.bold}`}>{s.code}{!s.own ? null : !s.erp_sku ? <CellChip tone="removing">NO ERP SKU</CellChip> : s.erp_sku_ok ? <CellChip>SO: {s.erp_sku}</CellChip> : <CellChip tone="removing">{s.erp_sku} NOT ACTIVE</CellChip>}{s.gone ? <CellChip tone="removing">GONE FROM ERP</CellChip> : !s.active ? <CellChip>INACTIVE</CellChip> : null}
+                        {heldBack(s) ? <div className={c.sub}>On · {heldBack(s)}</div> : null}
                         {!s.own && canEdit ? <div className={c.ownRow}><button type="button" className={c.cellLink} aria-label={`Edit ${s.code}`} disabled={locked} onClick={() => { setItemError(''); setWording(s) }}>Edit</button></div> : null}
                         {s.own && canEdit ? <div className={c.ownRow}><button type="button" className={c.cellLink} aria-label={`Edit ${s.code}`} disabled={locked} onClick={() => { setItemError(''); setItem(s) }}>Edit</button><button type="button" className={c.cellLink} aria-label={`Delete ${s.code}`} disabled={locked} onClick={() => setDeleting(s)}>Delete</button></div> : null}</td>
                       <td className={`${c.td} ${c.skuLine}`}><div title={s.name}>{s.name}</div>{s.description && s.description !== s.name ? <div className={c.sub} title={s.description}>{s.description}</div> : null}{!s.own && s.own_name ? <div className={c.sub}>ERP name: {s.erp_name}</div> : null}</td>
@@ -327,10 +325,6 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                       <td className={c.td}>{s.main_supplier || '—'}</td>
                       <td className={c.td}>{s.model ? <span title={s.model_name || undefined}>{s.model}</span> : '—'}</td>
                       <td className={c.td}>{s.uom || '—'}</td>
-                      <td className={c.td} data-last="">
-                        <Switch on={s.is_on} label={`${s.code} on the quote`} disabled={locked} onChange={on => void one(s, { on }, `${s.code} is ${on ? 'on' : 'off'}.`)} />
-                        {heldBack(s) ? <div className={c.sub}>{heldBack(s)}</div> : null}
-                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -453,15 +447,15 @@ function SwitchTable({ scope, rows, locked, onSwitch, onOpen }: {
             <thead><tr>
               <th className={c.th} data-first="">{word.toUpperCase()}</th>
               {scope === 'model' ? <th className={c.th}>CATEGORY</th> : null}
-              <th className={c.th} data-num="">SKUS ON QUOTE</th><th className={c.th} data-last="">ON / OFF</th>
+              <th className={c.th} data-num="" data-last={scope === 'category' ? '' : undefined}>SKUS ON QUOTE</th>{scope === 'model' ? <th className={c.th} data-last="">ON / OFF</th> : null}
             </tr></thead>
             <tbody>
               {found.slice(0, limit).map((r, i) => (
-                <tr key={`${r.scope}:${r.group ?? ''}:${r.key}`} className={c.row} data-stripe={(scope === 'category' ? r.scope === 'group' : i % 2 === 1) || undefined} data-dim={!r.on || undefined}>
+                <tr key={`${r.scope}:${r.group ?? ''}:${r.key}`} className={c.row} data-stripe={(scope === 'category' ? r.scope === 'group' : i % 2 === 1) || undefined} data-dim={(scope === 'model' && !r.on) || undefined}>
                   <td className={r.scope === 'category' ? `${c.td} ${c.under}` : `${c.td} ${c.bold}`} data-first=""><button type="button" className={c.cellLink} onClick={() => onOpen(r)}>{r.key}</button>{r.name && r.name !== r.key ? <div className={c.sub}>{r.name}</div> : null}</td>
                   {scope === 'model' ? <td className={c.td}>{(r.categories ?? []).join(', ')}</td> : null}
-                  <td className={c.td} data-num="">{`${r.offered.toLocaleString()} of ${r.skus.toLocaleString()} on quote`}</td>
-                  <td className={c.td} data-last=""><Switch on={r.on} label={`${r.key} on the quote`} disabled={locked} onChange={on => onSwitch(r, on)} /></td>
+                  <td className={c.td} data-num="" data-last={scope === 'category' ? '' : undefined}>{`${r.offered.toLocaleString()} of ${r.skus.toLocaleString()} on quote`}</td>
+                  {scope === 'model' ? <td className={c.td} data-last=""><Switch on={r.on} label={`${r.key} on the quote`} disabled={locked} onChange={on => onSwitch(r, on)} /></td> : null}
                 </tr>
               ))}
             </tbody>
@@ -469,7 +463,7 @@ function SwitchTable({ scope, rows, locked, onSwitch, onOpen }: {
         </PageScrolledTable>
         {found.length === 0 ? <p className={c.empty}>{rows.length ? `No ${word} matches.` : 'Nothing synced yet.'}</p> : null}
         <TableFoot shown={`${Math.min(limit, found.length).toLocaleString()} of ${found.length.toLocaleString()} shown`} more={limit < found.length ? 'Show 100 more' : undefined} onMore={() => setLimit(n => n + 100)}
-          note={`Off hides every SKU in the ${word}. Each SKU keeps its own switch for when it is on again.`} />
+          note={scope === 'model' ? 'Off hides every SKU in the model. Each SKU keeps its own switch for when it is on again.' : 'A category is on the quote when something in it is. Items are switched on Modular.'} />
       </div>
     </>
   )
