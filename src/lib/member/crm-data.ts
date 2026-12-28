@@ -11,7 +11,7 @@ import { goneAtMeta } from "@/lib/whatsapp/media";
 import type { CrmContactRow, CrmMessageRow, CrmPeopleRow } from "./crm-live";
 import type { TemplateParts } from "@/lib/whatsapp/template-import";
 import type { SourceBrand } from "./crm-source";
-import { olderSales, ordersFrom, type CrmOrder } from "./crm-orders";
+import { ordersFrom, type CrmOrder } from "./crm-orders";
 
 export type CrmChannel = "whatsapp" | "messenger";
 
@@ -88,7 +88,7 @@ export const officeStamp = (iso: string | null | undefined): string | null => (i
 /** The customers less the ones from an ad hidden from Ads Performance (crm_hide_ad) — Insight leaves them out too (the owner, 2026-10-24: "這裡的數據也是要減掉hide 的廣告"). */
 export function withoutHiddenAds(d: CrmData): CrmData {
   const hid = d.adNames ? new Set(Object.entries(d.adNames).filter(([, n]) => n.hidden).map(([id]) => id)) : null;
-  return hid?.size ? { ...d, older: olderSales(d), customers: d.customers.filter(c => !(c.adId && hid.has(c.adId))) } : d;
+  return hid?.size ? { ...d, customers: d.customers.filter(c => !(c.adId && hid.has(c.adId))) } : d;
 }
 /** What a typed appointment keeps, as crm_appt_values() works it out: kind, the name it goes by, link, place, remarks. */
 export function apptValues(t: ApptType, answers: Record<string, string>): { kind: "online" | "other"; name: string; link?: string; place?: string; remarks?: string } {
@@ -388,8 +388,6 @@ export interface CrmData {
   customers: CrmCustomer[];
   /** The Conts ERP's sales orders of the people one sees here (crm-orders.ts); absent on a copy kept before 2026-12-26. */
   orders?: CrmOrder[];
-  /** IR's older deals, worked out before customers were left out of `customers` (withoutHiddenAds); absent: `olderSales` works them out. */
-  older?: CrmOrder[];
   visits: CrmVisit[];
   rooms: CrmRoom[];
   prefs: Record<string, CrmPrefs>;
