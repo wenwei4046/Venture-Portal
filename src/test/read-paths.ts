@@ -282,7 +282,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'conts_orders_overview', 'conts_feeds', 'conts_salesperson_decide', 'conts_feed_save', 'conts_claim_save', 'conts_claim_cancel',
   // …and which chat brought each (mig 20261226060000): Insight's orders by one's own seat, team or View as; the CRM's by one's line there;
   // the link by CRM · Edit on both sides, the order's and the customer's.
-  'member_conts_orders', 'crm_sales_orders', 'conts_order_chat_set',
+  'member_conts_orders', 'crm_sales_orders', 'conts_order_chat_set', 'crm_save_form_in',
   // …the sync's too (mig 20261226070000): an order made from a quotation links itself, asked as the quotation's owner.
   'conts_orders_quotes',
   // …and the rows crm_sales_orders is made of (mig 20261226060000), asked straight by Lead Gen OS's reader alone: EXECUTE for the
