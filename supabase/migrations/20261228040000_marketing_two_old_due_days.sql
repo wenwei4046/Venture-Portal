@@ -9,8 +9,12 @@
 -- already. Its page, history and notices are not touched. Safe to run twice.
 -- PGlite: tests/member-sql/validate-marketing-two-old-due-days.mjs.
 
+BEGIN;
+
 UPDATE public.mkt_projects p SET due_on = x.new_day
   FROM (VALUES ('TSK-CAR-2612-004', date '2027-01-01', date '2027-01-04'),
                ('TSK-CAR-2612-005', date '2026-12-29', date '2026-12-30')) x(track, old_day, new_day)
  WHERE p.track_id = x.track AND p.due_on = x.old_day
    AND x.new_day = (SELECT max(s.due_on) FROM public.mkt_stages s WHERE s.project_id = p.id);
+
+COMMIT;
