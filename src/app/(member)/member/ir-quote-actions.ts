@@ -11,6 +11,7 @@ import type { User } from "@/types";
 import { contsConfigured, ContsError, contsFetch } from "@/lib/conts/erp";
 import type { QuoteSku } from "@/lib/conts/sku";
 import type { ConvertQuote } from "@/components/member/app/irq/lib/conts";
+import { ERP_FIELDS, withErpField, type FormSection } from "@/components/member/app/irq/lib/erp-fields";
 
 /**
  * IR Quote (2026-11-05 — `.design/ir-quote/design_handoff_ir_quote`): the quote flow's and Quotation settings' reads
@@ -64,10 +65,15 @@ export interface IrqBoot {
 
 const BUILT_IN_SECTION: Record<string, string> = { name: "Contact", phone: "Contact", type: "Property", size: "Property", loc: "Property", req: "Property", budget: "Property" };
 
+type CustomerForm = { id: string; name: string; sections: FormSection[]; kind?: string; sub_department_id: string | null };
+async function customerForm(db: SupabaseClient): Promise<CustomerForm | undefined> {
+  const { data } = await db.from("crm_forms").select("id, name, sections, sort_order, kind, created_at, sub_department_id").order("sort_order").order("created_at").limit(20);
+  return ((data ?? []) as unknown as CustomerForm[]).find(f => f.kind !== "booking");
+}
+
 /** The active Customer info form's fields, in its order — what "From CRM" lists. */
 async function crmFields(db: SupabaseClient): Promise<IrqCrmField[]> {
-  const { data } = await db.from("crm_forms").select("id, sections, sort_order, kind, created_at").order("sort_order").order("created_at").limit(20);
-  const form = (data ?? []).find(f => (f as { kind?: string }).kind !== "booking") as { sections?: { title?: string; fields?: { id: string; label: string; sys?: number }[] }[] } | undefined;
+  const form = await customerForm(db);
   const out: IrqCrmField[] = [];
   for (const sec of form?.sections ?? []) {
     for (const f of sec.fields ?? []) {
@@ -134,6 +140,25 @@ export async function saveIrQuoteConfig(kind: "draft" | "publish", config: unkno
     return { ok: true, data: (data as string | null) ?? null };
   } catch (e) {
     return failed(e, "The settings could not be saved.");
+  }
+}
+
+/**
+ * Quote settings › From CRM › + (2026-12-28): a field The Conts' sales order takes, put on the CRM's Customer info form —
+ * the one the quote reads. The database asks CRM · Manage. Answers the form's fields as they are now.
+ */
+export async function addIrQuoteCrmField(id: string): Promise<Outcome<IrqCrmField[]>> {
+  try {
+    const field = ERP_FIELDS.find(f => f.id === id);
+    if (!field) return { ok: false, error: "That field is not known." };
+    const { db } = await session("settings");
+    const form = await customerForm(db);
+    if (!form?.sub_department_id || !Array.isArray(form.sections) || !form.sections.length) return { ok: false, error: "Save the CRM's Customer form once first, then add the field." };
+    const { error } = await db.rpc("crm_save_form_in", { p_sub: form.sub_department_id, p_id: form.id, p_name: form.name, p_sections: withErpField(form.sections, field), p_kind: "customer" });
+    if (error) return { ok: false, error: words(error, "The field could not be added.") };
+    return { ok: true, data: await crmFields(db) };
+  } catch (e) {
+    return failed(e, "The field could not be added.");
   }
 }
 

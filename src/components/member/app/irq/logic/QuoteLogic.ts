@@ -6,6 +6,7 @@ import * as quoteDocLib from "../lib/quote-doc";
 import { productSlug } from "../lib/catalog-import";
 import { srcOf, sourceOn, kindSrc, QUOTE_SOURCES, SRC_LABEL, isFileSrc } from "../lib/price-list";
 import { addsUp, convertPayload, customerDesc, unmatchedCount, withContsSkus } from "../lib/conts";
+import { filledFrom, QUOTE_HAS } from "../lib/erp-fields";
 import { lineUnit, per, unitWord } from "../lib/units";
 import { CAT_IDEAS, OWN_CAT_MAX, catNameError, catOf, withOwnCats } from "../lib/own-cats";
 import { irqEnv, onContsSkus } from "../env";
@@ -395,7 +396,7 @@ export class QuoteLogic extends DcLogic {
       const c = this.state.cust;
       const facts = { att: c.att, by: c.by, bill: c.bill, building: c.building, address: [c.unit, c.building, cfg.buildings?.find(b => b.name === c.building)?.address].filter(Boolean).join(", "), unit: this.unitFact(pkg), layout: this.lib.packageName(this.state.data?.packages, pkg), date: longDate(c.date) };
       (cfg.doc.blocks.find(b => b.type === "facts")?.labels || []).filter(f => f.custom).forEach(f => { facts[f.key] = this.state.extra[f.key] || ""; });
-      const ci = cfg.custInfo || {}, custRows = [...(this.lib.CRM_FIELDS || []).filter(f => f.id !== "name" && (ci.crm || {})[f.id] && ci.crm[f.id].show && ci.crm[f.id].print).map(f => ({ label: f.label, value: (this.state.crm || {})[f.id] })), ...(ci.own || []).filter(f => !["unit", "bill", "building", "date", "by"].includes(f.id) && f.print).map(f => ({ label: f.label, value: this.state.extra["ci_" + f.id] }))];
+      const ci = cfg.custInfo || {}, custRows = [...(this.lib.CRM_FIELDS || []).filter(f => f.id !== "name" && !QUOTE_HAS.includes(f.id) && (ci.crm || {})[f.id] && ci.crm[f.id].show && ci.crm[f.id].print).map(f => ({ label: f.label, value: (this.state.crm || {})[f.id] })), ...(ci.own || []).filter(f => !["unit", "bill", "building", "date", "by"].includes(f.id) && f.print).map(f => ({ label: f.label, value: this.state.extra["ci_" + f.id] }))];
       return this.lib.renderDoc(cfg, { facts, adjust, custRows, extra: this.lib.principalPictures(cfg.doc.blocks, this.state.extra), sigs: this.state.sigs, building: cfg.buildings?.find(b => b.name === c.building), cats, discount: disc, total, moodboard: this.moodboard(), sumOnly: !!this.state.sumOnly }, { excel: forExcel, title: this.fileBase() });
     }
     return this.docHtmlLegacy(forExcel);
@@ -445,7 +446,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
     const setCrm = id => e => { const val = e.target.value; if (id === "name") this.setState(s => ({ cust: { ...s.cust, att: val } })); else this.setState(s => ({ crm: { ...(s.crm || {}), [id]: val } })); };
     const fields = [
       // v10: the CRM's Property type (`type`; the prototype's `ptype`) is a Landed / Condo dropdown that also sets step 2's chips; Budget is "RM …".
-      ...CF.filter(f => f.core || (ci.crm[f.id] || {}).show).map(f => { const sel = f.id === "type" || f.id === "ptype", money = f.id === "budget", raw = crmVal(f.id), sqft = f.id === "size", area = sqft && sizeIsArea(raw); // Unit size in sqft (2026-11-11); a room count keeps the field, without "sqft"
+      ...CF.filter(f => !QUOTE_HAS.includes(f.id) && (f.core || (ci.crm[f.id] || {}).show)).map(f => { const sel = f.id === "type" || f.id === "ptype", money = f.id === "budget", raw = crmVal(f.id), sqft = f.id === "size", area = sqft && sizeIsArea(raw); // Unit size in sqft (2026-11-11); a room count keeps the field, without "sqft"
         const value = money ? budgetShown(raw) : sel ? propertyType(raw) : sqft ? sizeShown(raw) : raw;
         const onChange = money ? e => { const val = budgetStored(e.target.value); this.setState(s => ({ crm: { ...(s.crm || {}), [f.id]: val } })); } : f.id === "size" ? e => { const val = sizeStored(e.target.value); this.setState(s => ({ crm: { ...(s.crm || {}), [f.id]: val } })); } : setCrm(f.id);
         return { label: f.label, value, ph: f.id === "name" ? "Customer name" : money || area ? "0" : "", type: "text", onChange, crm: true, req: !!f.core || !!(ci.crm[f.id] || {}).required,
@@ -486,7 +487,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
     // v10: the CRM's budget keeps one "RM" (it prints as typed), its property type the dropdown's own word (step 2's chips too).
     if (crm.budget) crm.budget = budgetWithRm(crm.budget);
     if (crm.type) crm.type = propertyType(crm.type) || crm.type;
-    this.setState(s => ({ crmId: c.id, crmPick: c, crmOpen: false, crmQ: "", crm, cust: { ...s.cust, att: c.name, ptype: propertyType(c.ptype) || s.cust.ptype } }));
+    this.setState(s => ({ crmId: c.id, crmPick: c, crmOpen: false, crmQ: "", crm, cust: { ...s.cust, ...Object.fromEntries(QUOTE_HAS.map(id => [id, filledFrom(s.cust[id] || "", c[id], (s.crmPick || {})[id])])), att: c.name, ptype: propertyType(c.ptype) || s.cust.ptype } }));
     if (copied) { this.flash("Customer added · items kept"); return; } // the unit size would load its room type over the copied items
     const m = String(c.usize || "").match(/(\d+)\s*R\s*(\d+)/i), data = this.state.data;
     if (m && data) { const k = m[1] + "-" + m[2]; const p = data.packages.find(p => { const sp = p.spec || {}; return parseInt(sp.beds) + "-" + parseInt(sp.baths) === k && p.style !== "build"; }) || data.packages.find(p => { const sp = p.spec || {}; return parseInt(sp.beds) + "-" + parseInt(sp.baths) === k; });
@@ -495,7 +496,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
   }
   checkReq() {
     const own = ((this.cfg && this.cfg.custInfo && this.cfg.custInfo.own) || []).filter(f => (f.id !== "bill" || this.lib.billOn(this.cfg)) && f.required && !(["unit", "bill", "building", "date", "by"].includes(f.id) ? this.state.cust[f.id] : this.state.extra["ci_" + f.id]));
-    const crmMiss = ((this.lib && this.lib.CRM_FIELDS) || []).filter(f => f.id !== "name" && ((this.cfg?.custInfo?.crm || {})[f.id] || {}).show && ((this.cfg?.custInfo?.crm || {})[f.id] || {}).required && !(this.state.crm || {})[f.id]); own.unshift(...crmMiss);
+    const crmMiss = ((this.lib && this.lib.CRM_FIELDS) || []).filter(f => f.id !== "name" && !QUOTE_HAS.includes(f.id) && ((this.cfg?.custInfo?.crm || {})[f.id] || {}).show && ((this.cfg?.custInfo?.crm || {})[f.id] || {}).required && !(this.state.crm || {})[f.id]); own.unshift(...crmMiss);
     if (!this.state.cust.att || own.length) { this.flash(`Fill in ${[...(!this.state.cust.att ? ["Name"] : []), ...own.map(f => f.label)].join(", ")} first`); this.setState({ step: 1 }); return false; }
     const miss = (this.cfg?.doc.blocks || []).filter(b => b.type === "field" && !b.hidden && b.required && b.kind !== "image" /* the Principal's picture: nothing for sales to fill in */ &&this.lib.isEmpty(b, this.state.extra[b.id] ?? b.value));
     if (!miss.length) return true;
