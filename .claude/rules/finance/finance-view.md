@@ -381,6 +381,12 @@ Read this before changing anything it covers, and again in every full scan of su
 - Test: `src/lib/bank-recon-pdf-read.test.tsx` renders a statement for real and reads it the upload's way, parsed and tied out; it also checks the plain words and a view into a larger buffer.
 - **No real Venture HLB statement was on hand that day** (they are never kept — read, then dropped): the first real upload is the check.
 
+**ALLIANCE'S PDFS ARE READ TOO (2026-12-28 — the user, on Venture's Alliance reconciliation, sending its statements for March to December: "可以，帮我加"):** `lib/bank-recon-pdf-alliance.ts` reads both PDFs Alliance gives: the month's *Statement of Account* and the online *Transaction History* (any range of days, newest first — turned oldest first; its opening is worked out from its oldest row). Told apart by their own column heads, asked before Hong Leong's (whose test is the bank's name anywhere, which a payee may carry).
+- **Checked row by row:** both print the balance after every transaction. The statement's in or out is what the balance did, the history's is its column; an amount that does not lead from one balance to the next refuses the whole file, naming the row. Hong Leong's is still checked as a whole.
+- A description is the type, the remark and the name, joined with ` · `, once each; the bank's own references are left out. The history cuts words at its column's edge (*NOVEMBE / R*) — joined again, a name now and then without its space.
+- **The bank picked must be the statement's:** an Alliance PDF on Hong Leong, or the other way, is refused in words.
+- Tests: `src/lib/bank-recon-pdf-alliance.test.ts` (made-up statements on the real geometry), `reconciliation/actions.alliance-pdf.test.ts`. The user's twelve real PDFs all read to the sen, the same as a second reader; none is kept in the repository.
+
 
 **RECONCILIATION SAYS WHO A BOOK LINE IS WITH (2026-12-17 — the user, on five 30,000.00 lines of one day: "这里看了不是很明显" … "帮我把 loan 那一页改成显示公司名字"):** a book line goes through `lib/recon-party.ts`: who it is with stands in its own **Name** column, its words in Description (the user, the same day: "名字在一排，description 在一排"). A loan repayment's loan id (entries before 2026-11-05 say it) reads as the loan's tag, *[LO#1]*. The review page (unmatched, matched, contra), the report and its Excel and PDF carry the column; a phone row, which has none, says *The Cont · PV HV-PV-…*.
 - The names are read for Treasury · View (`canAccessTreasury`); a reader of Reconciliation alone reads the words as posted.

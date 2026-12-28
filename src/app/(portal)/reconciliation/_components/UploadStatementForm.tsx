@@ -97,7 +97,7 @@ export default function UploadStatementForm({
           onDrop={onDrop}
         >
           <span className="adm-drop-name">{file ? file.name : 'Choose file'}</span>
-          <span className="adm-drop-hint">.xlsx or .csv · PDF needs your bank’s layout first</span>
+          <span className="adm-drop-hint">.xlsx or .csv · PDF from Hong Leong or Alliance</span>
         </label>
       </div>
       {error ? <p className="sheet-danger">{error}</p> : null}
