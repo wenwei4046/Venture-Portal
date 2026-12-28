@@ -1482,6 +1482,10 @@ html[data-rv-look="ir"] [style*="background:var(--crm-tint-attention)"][style*="
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   [data-rv-look="ir"], html[data-rv-mode="dark"][data-rv-look="ir"], html[data-rv-mode="dark"] [data-rv-look="ir"] { --rv-glass-bar: var(--rv-white); --rv-glass-sheet: var(--rv-white); }
 }
+/* Android (the user, 2026-12-28: "android 再滑动时有点卡顿"): a blur over a page that moves is worked out again on every
+   frame, which many of its phones cannot keep up with. What floats keeps its tint and edge, nearly solid, with no blur. */
+html[data-rv-flat][data-rv-look="ir"], html[data-rv-flat] [data-rv-look="ir"] { --rv-glass-bar: rgba(246,249,253,.95); --rv-glass-sheet: rgba(250,252,255,.98); --rv-glass-blur: none; }
+html[data-rv-flat][data-rv-mode="dark"][data-rv-look="ir"], html[data-rv-flat][data-rv-mode="dark"] [data-rv-look="ir"] { --rv-glass-bar: rgba(27,35,47,.95); --rv-glass-sheet: rgba(24,32,43,.98); }
 html[data-rv-mode="dark"][data-rv-look="ir"] [data-crm-band], html[data-rv-mode="dark"] [data-rv-look="ir"] [data-crm-band] {
   --crm-ink: #1E2630;
   --crm-on-dark-meta: #BAC5D2;
