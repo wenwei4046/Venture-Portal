@@ -26,7 +26,7 @@
 // Every parse is validated: opening + Σ(signed amounts) must equal closing to
 // the sen, else we refuse (fail-safe — never save a half-read statement).
 
-const r2 = (n: number) => Math.round(n * 100) / 100
+export const r2 = (n: number) => Math.round(n * 100) / 100
 
 export interface PdfTextItem {
   x: number
@@ -39,7 +39,7 @@ export interface PdfPageItems {
 }
 
 export interface PdfParsedStatement {
-  bank: 'hlb'
+  bank: 'hlb' | 'alliance'
   lines: Array<{ date: string; description: string; amount: number }>
   opening: number | null
   closing: number | null
@@ -69,7 +69,7 @@ function parseNum(s: string): number | null {
 }
 
 /** Group items into visual rows by y (tolerance) then sort left-to-right. */
-function toRows(items: PdfTextItem[], tolerance = 0.3): PdfTextItem[][] {
+export function toRows(items: PdfTextItem[], tolerance = 0.3): PdfTextItem[][] {
   const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x)
   const rows: PdfTextItem[][] = []
   for (const item of sorted) {

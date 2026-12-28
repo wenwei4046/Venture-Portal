@@ -19,6 +19,7 @@ import {
   type BookLine, type StatementLine,
 } from '@/lib/bank-recon'
 import { looksLikeHlb, parseHlbPdf } from '@/lib/bank-recon-pdf'
+import { looksLikeAlliance, parseAlliancePdf } from '@/lib/bank-recon-pdf-alliance'
 import { readPdfPages } from '@/lib/bank-recon-pdf-read'
 import { fetchAllRows } from '@/lib/paginate'
 import { addedQuery, addedWords, newStatementLines } from '@/lib/bank-recon-again'
@@ -157,6 +158,8 @@ async function reconSessionFrom(supabase: SupabaseClient, formData: FormData, us
   let parsed: { lines: Array<{ date: string; description: string; amount: number }>; skipped: number }
   let statementOpening: number | null = null
   let statementClosing: number | null = null
+  /** Whose statement the PDF is. */
+  let pdfBank: 'hlb' | 'alliance' | null = null
 
   if (name.endsWith('.pdf')) {
     // Coordinate-based per-bank templates (HLB tuned on the user's real
@@ -164,15 +167,18 @@ async function reconSessionFrom(supabase: SupabaseClient, formData: FormData, us
     // pdf2json 4.1.1 (lib/bank-recon-pdf-read.ts): plain words, 3.1.5's coordinates, any buffer offset.
     const pages = await readPdfPages(await file.bytes())
     if ('error' in pages) return { error: pages.error }
-    if (!looksLikeHlb(pages)) {
+    // Alliance first: its own heads say so, while "Hong Leong" may be a name on anyone's statement.
+    const alliance = looksLikeAlliance(pages)
+    if (!alliance && !looksLikeHlb(pages)) {
       return {
         error:
-          'Only Hong Leong PDF statements have a template so far — send this bank\'s statement to Claude and its layout will be added. Excel/CSV works for any bank.',
+          'Only Hong Leong and Alliance PDF statements have a template so far — send this bank\'s statement to Claude and its layout will be added. Excel/CSV works for any bank.',
       }
     }
-    const pdfParsed = parseHlbPdf(pages)
+    const pdfParsed = alliance ? parseAlliancePdf(pages) : parseHlbPdf(pages)
     if ('error' in pdfParsed) return { error: pdfParsed.error }
     parsed = { lines: pdfParsed.lines, skipped: pdfParsed.skipped }
+    pdfBank = pdfParsed.bank
     statementOpening = pdfParsed.opening
     statementClosing = pdfParsed.closing
   } else if (name.endsWith('.csv') || name.endsWith('.txt')) {
@@ -199,6 +205,10 @@ async function reconSessionFrom(supabase: SupabaseClient, formData: FormData, us
     .maybeSingle()
   if (bankErr || !bank) return { error: 'Bank not found' }
   if (!bank.gl_account_code) return { error: `${bank.bank_name} has no GL account code` }
+  // One bank's statement never goes into the other's month (2026-12-28, Alliance's PDFs read too).
+  const wrong = pdfBank === 'alliance' && /hong leong|hlb/i.test(bank.bank_name) ? 'an Alliance'
+    : pdfBank === 'hlb' && /alliance/i.test(bank.bank_name) ? 'a Hong Leong' : null
+  if (wrong) return { error: `This is ${wrong} statement — ${bank.bank_name} is picked. Pick its own bank account.` }
 
   const { data: session, error: sessErr } = await supabase
     .from('bank_recon_sessions')

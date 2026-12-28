@@ -27,7 +27,7 @@ describe('the upload form', () => {
     expect(screen.getByLabelText('Statement month')).toHaveValue('2026-09')
     const drop = document.querySelector('.adm-drop') as HTMLElement
     expect(drop).toHaveTextContent('Choose file')
-    expect(drop).toHaveTextContent('.xlsx or .csv · PDF needs your bank’s layout first')
+    expect(drop).toHaveTextContent('.xlsx or .csv · PDF from Hong Leong or Alliance')
     expect(screen.getByRole('button', { name: 'Upload & auto-match' })).toBeInTheDocument()
   })
 
