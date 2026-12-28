@@ -15,7 +15,8 @@ import { renderQuote } from "./tpl/QuoteTpl";
 import { renderSettings } from "./tpl/SettingsTpl";
 import { renderSettingsMobile } from "./tpl/SettingsMobileTpl";
 import { CRM_CUSTOMERS } from "./lib/quote-doc";
-import { convertIrQuote, searchIrQuoteCustomers, type IrqCrmCustomer } from "@/app/(member)/member/ir-quote-actions";
+import { ERP_FIELDS } from "./lib/erp-fields";
+import { addIrQuoteCrmField, convertIrQuote, searchIrQuoteCustomers, type IrqCrmCustomer } from "@/app/(member)/member/ir-quote-actions";
 import { crmReplyWindow, sendCrmMedia } from "@/app/(member)/member/crm-actions";
 import { mediaPath } from "@/lib/member/crm-media";
 import { createClient } from "@/lib/supabase/client";
@@ -155,7 +156,10 @@ export function IrQuoteSettingsScreen(p: {
   const props = useMemo(() => {
     if (boot.status !== "ready") return null;
     return { user: boot.boot.user, crmFields: boot.boot.crmFields, readOnly: p.readOnly || !boot.boot.edit, inApp: p.inApp, rootH: p.rootH,
-      onNav: p.onNav, onBack: p.onBack, onPreview: p.onPreview };
+      onNav: p.onNav, onBack: p.onBack, onPreview: p.onPreview,
+      addCrmField: p.offline
+        ? async (id: string) => { const f = ERP_FIELDS.find(x => x.id === id)!; boot.boot.crmFields = [...boot.boot.crmFields, { id: f.id, label: f.label, section: f.section }]; return { ok: true, data: boot.boot.crmFields }; }
+        : addIrQuoteCrmField };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boot.status]);
   return (

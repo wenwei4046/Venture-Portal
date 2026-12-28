@@ -9,6 +9,7 @@ import seedCatalog from "../data/catalog.json";
 import * as catalogImport from "../lib/catalog-import";
 import { sortCatalog, nextCatalogSort } from "../lib/catalog-import";
 import { mergeExcel, mergeFile, srcOf, SOURCES, SRC_LABEL, readPriceListFile, readAirbnbFile, kindsInPackages, uploadMessage, isFileSrc } from "../lib/price-list";
+import { ERP_FIELDS, QUOTE_HAS } from "../lib/erp-fields";
 const ICON = {
   home: "M3 10 12 3l9 7M5 9v12h5v-7h4v7h5V9",
   chart: "M4 20V10m5 10V4m5 16v-7m5 7V8M3 20h18",
@@ -132,6 +133,17 @@ export class SettingsLogic extends DcLogic {
     };
   }
   componentWillUnmount() { window.removeEventListener("message", this._onMsg); }
+  async addErpField(f) {
+    if (this.state.erpBusy) return;
+    this.setState({ erpBusy: true });
+    let r;
+    try { r = await this.props.addCrmField(f.id); } catch (e) { r = { ok: false, error: "The field could not be added. Try again." }; }
+    if (!r.ok) { this.setState({ erpBusy: false, notice: r.error }); return; }
+    const lib = { ...this.state.lib, CRM_FIELDS: r.data };
+    // One the quote has no field of its own for is shown in the quote from now on (with Publish, as every tick here).
+    if (!QUOTE_HAS.includes(f.id)) this.upd(c => { c.custInfo = c.custInfo || lib.defaultCustInfo(); c.custInfo.crm[f.id] = { show: true, print: false, ...(c.custInfo.crm[f.id] || {}) }; });
+    this.setState({ lib, erpBusy: false, erpOpen: false, notice: QUOTE_HAS.includes(f.id) ? `${f.label} is now asked in the CRM` : `${f.label} is now asked in the CRM. Press Publish to show it in the quote.` });
+  }
   componentDidMount() {
     window.addEventListener("keydown", e => { if (e.key === "Escape" && this.state.ctx) this.setState({ ctx: null }); });
     this._onMsg = e => {
@@ -773,15 +785,21 @@ export class SettingsLogic extends DcLogic {
       tabStyles: st.tab === "styles", tabKinds: st.tab === "kinds", tabCust: st.tab === "cust",
       ...(() => { const ci = cfg.custInfo || lib.defaultCustInfo(), sw = (on, lock) => ({ bg: on ? "#111111" : "#D2D2CB", fill: on ? "#111111" : "#FFFFFF", tick: on ? 1 : 0, x: on ? "18px" : "2px", op: lock ? .45 : 1 });
         const setCI = fn => this.upd(c => { c.custInfo = c.custInfo || lib.defaultCustInfo(); fn(c.custInfo); });
-        const own = ci.own || [];
+        const own = ci.own || [], linked = id => QUOTE_HAS.includes(id) && lib.CRM_FIELDS.some(f => f.id === id), shown = own.map((_, i) => i).filter(i => !linked(own[i].id));
+        const erpLeft = this.props.addCrmField && !this.props.readOnly ? ERP_FIELDS.filter(f => !lib.CRM_FIELDS.some(x => x.id === f.id)) : [];
         return {
-          ciCrm: lib.CRM_FIELDS.map(f => { const v = ci.crm[f.id] || {}, show = f.core || !!v.show, print = !!v.print && show;
+          // "+" (2026-12-28): a field The Conts' sales order takes, asked in the CRM from now on (lib/erp-fields.ts).
+          ciErp: erpLeft.length > 0, ciErpOpen: !!st.erpOpen && erpLeft.length > 0, ciErpToggle: () => this.setState({ erpOpen: !st.erpOpen }), ciErpX: st.erpOpen ? "rotate(45deg)" : "none",
+          ciErpFields: erpLeft.map(f => ({ label: f.label, op: st.erpBusy ? .45 : 1, pick: () => this.addErpField(f) })),
+          ciCrm: lib.CRM_FIELDS.map(f => { if (linked(f.id)) { const i = own.findIndex(o => o.id === f.id), o = own[i] || {}, pr = i >= 0 && lib.printsOwn(o); // the quote's own field, filled by the CRM: always asked
+              return { label: f.label, section: f.section, core: false, rq: sw(!!o.required, i < 0), lockReq: i < 0, toggleReq: () => setCI(x => { x.own[i].required = !x.own[i].required; }), sh: sw(true, true), pr: sw(pr, i < 0), lockShow: true, lockPrint: i < 0, toggleShow: () => {}, togglePrint: () => setCI(x => { x.own[i].print = !pr; }) }; }
+            const v = ci.crm[f.id] || {}, show = f.core || !!v.show, print = !!v.print && show;
             const req = f.core || !!v.required; return { label: f.label, section: f.section, core: !!f.core, rq: sw(req && show, f.core || !show), lockReq: !!f.core || !show, toggleReq: () => setCI(x => { const o = x.crm[f.id] = x.crm[f.id] || {}; o.required = !o.required; }), sh: sw(show, f.core), pr: sw(print, !show), lockShow: !!f.core, lockPrint: !show,
               toggleShow: () => setCI(x => { const o = x.crm[f.id] = x.crm[f.id] || {}; o.show = !o.show; if (!o.show) o.print = false; }),
               togglePrint: () => setCI(x => { const o = x.crm[f.id] = x.crm[f.id] || {}; o.print = !o.print; }) }; }),
-          ciOwn: own.map((f, i) => { const mv = d => () => setCI(x => { const [z] = x.own.splice(i, 1); x.own.splice(i + d, 0, z); }), ak = "ci-" + f.id;
+          ciOwn: shown.map((i, n) => { const f = own[i], mv = d => () => setCI(x => { const j = shown[n + d], z = x.own[i]; x.own[i] = x.own[j]; x.own[j] = z; }), ak = "ci-" + f.id;
             return { app: f.core ? "none" : "auto", label: f.label, type: f.type || "short", core: !!f.core, never: false, typeOp: f.core ? .55 : 1, rq: sw(!!f.required), pr: sw(lib.printsOwn(f), false),
-              first: i === 0, last: i === own.length - 1, upOp: i === 0 ? .35 : 1, downOp: i === own.length - 1 ? .35 : 1, up: mv(-1), down: mv(1),
+              first: n === 0, last: n === shown.length - 1, upOp: n === 0 ? .35 : 1, downOp: n === shown.length - 1 ? .35 : 1, up: mv(-1), down: mv(1),
               onLabel: e => { const v = e.target.value; setCI(x => { x.own[i].label = v; }); }, onType: e => { const v = e.target.value; setCI(x => { x.own[i].type = v; }); },
               toggleReq: () => setCI(x => { x.own[i].required = !x.own[i].required; }), togglePrint: () => this.upd(c => { c.custInfo = c.custInfo || lib.defaultCustInfo(); const o = c.custInfo.own[i]; o.print = !lib.printsOwn(o); if (o.id === "bill" && o.print) (c.doc.blocks.find(b => b.type === "facts")?.labels || []).forEach(l => { if (l.key === "bill") l.hidden = false; }); }),
               delOp: f.core ? .25 : 1, delBg: st.arm === ak ? "#F6E1DA" : "transparent", remove: () => this.arm(ak, () => setCI(x => { x.own.splice(i, 1); })) }; }),
