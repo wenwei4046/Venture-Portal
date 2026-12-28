@@ -2004,6 +2004,7 @@ Marketing's own pages (Marketing's view, above), each at its own address and fol
 ---
 
 ## Part IV — Version index
+- **v4.387** · 2026-12-28 · **IR's older deals count in Insight as in Closed deals** (the user: "数据要统一", "只算IR的"): the Total sales hover says how many stand at their CRM amount; Dream Crafter's count nowhere until an order is linked. In Closed deals the SO number is an underlined link that opens the order in The Conts ERP.
 - **v4.386** · 2026-12-28 · **Closed deals: an older deal with no ERP order counts at the amount typed when it was won** (the user: "旧单显示以前填的金额并算进总数"), marked *CRM amount, not linked to ERP*; and on the phone in Midnight the page stands on IR's own ground, the total's small words readable.
 - **v4.385** · 2026-12-28 · **One name for a person in Marketing** (Loo's live test: "我的名字有三种写法：Loo、Wen Wei、Loo Wen Wei。请统一") — *Preferred Name* in a person's Identity, after Last Name; Marketing writes it on everything they do, and its menu in place of their full name. Nobody without one is called differently.
 - **v4.384** · 2026-12-28 · **A field the ERP takes is added from Quote settings, and filled in once** (the user, on Quote settings › Customer info: "这里是不是应该有个加号，那我这边加选，就可以连到erp，业务不用打2次"): *From CRM* has a + — Building, Unit no., Email, the ones The Conts' sales order takes and the CRM does not ask. Picking one puts it on the CRM's Customer form; its answer fills the quote and goes with Convert to Sales Order. Building and Unit no. are still one field in the quote.

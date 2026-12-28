@@ -9,13 +9,13 @@
  *    (each opening to its people) and, per ad, which teams its leads went to;
  *  - the sales (2026-12-26, "那边的 Sales figure 改成从 The Conts ERP 那边拉过来"): The Conts ERP's sales orders signed in the
  *    period, one rule everywhere — a brand's are its company's, a team's and a person's their part of the orders they sold,
- *    an ad's the orders linked to a customer it brought. Until then: the amount typed when a visit was marked Won.
+ *    an ad's the orders linked to a customer it brought. IR's older deals, won with no order, count at the amount typed then (`salesOf`).
  * Meta's spend comes from the same cache Ads Performance fills (`apMeta`, keyed "from|to"); `need` names the ranges and
  * ads still to ask for, as Ads Performance's `apNeed` does. Until they arrive the money reads "—".
  */
 import type { MetaFig } from "@/lib/member/crm-ad-names-meta";
 import type { CrmCustomer, CrmData } from "@/lib/member/crm-data";
-import { soldIn, type CrmOrder } from "@/lib/member/crm-orders";
+import { salesOf, soldIn, type CrmOrder } from "@/lib/member/crm-orders";
 import { BRAND_LABEL, adPageInSource, brandOf, sourceOf, type SourceBrand, type SourcePick } from "@/lib/member/crm-source";
 import { adDay, feeFixedOf, feeMonths, isoOf, monthFee, noAdRepeats } from "../desk/vm/figures";
 import { inRange, numbersOf } from "../panel/vm/common";
@@ -55,7 +55,7 @@ export interface OverviewIn {
 }
 
 export interface OvMoney { spend: number | null; fee: number | null; cost: number | null; cpl: number | null }
-export interface OvAdRow extends OvMoney { id: string; name: string; brand: string; leads: number; appt: number; won: number; sales: number; wonPaid: number; came: number; paid: boolean;
+export interface OvAdRow extends OvMoney { id: string; name: string; brand: string; leads: number; appt: number; won: number; sales: number; wonPaid: number; typed?: number; came: number; paid: boolean;
   /** The customers its Leads and Appt count (2026-11-27, "overview 也要"): the period's leads newest first, those who booked. */
   leadIds: string[]; apptIds: string[];
   /** Of its leads sent a template (a lead form's: the chat opens only once they answer it), who replied after it and who
@@ -68,7 +68,7 @@ export interface OvAdRow extends OvMoney { id: string; name: string; brand: stri
   /** Meta's figures for the period (a paid ad, read); null until read or with no money. */ fig: MetaFig | null }
 export interface OvBrandRow extends OvMoney { key: SourceBrand | "none"; label: string; leads: number; appt: number; won: number; sales: number; wonPaid: number; came: number; fig: MetaFig | null }
 /** RM of The Conts ERP's sales orders signed in the period, and how many they are (a shared one a half) — what AOV divides by. */
-export interface OvSales { sales: number; wonPaid: number }
+export interface OvSales { sales: number; wonPaid: number; /** Of `wonPaid`, IR's older deals at the amount typed in the CRM. */ typed?: number }
 export interface OvWork extends OvSales { leads: number; avgReply: number | null; booked: number; apptRate: number | null; came: number; due: number; showRate: number | null; won: number }
 export interface OvPersonRow extends OvWork { id: string; name: string }
 export interface OvTeamRow extends OvWork { key: string; name: string; people: OvPersonRow[] }
@@ -141,10 +141,10 @@ export function overviewFigures(p: OverviewIn): OverviewFigures {
     ...p.teams.map(t => ({ key: t.id, name: t.name, people: t.people })),
   ];
   const placed = new Set(groups.flatMap(g => g.people.map(x => x.id)));
-  const orders = data.orders ?? [], byId = new Map(data.customers.map(c => [c.id, c]));
+  const orders = salesOf(data), byId = new Map(data.customers.map(c => [c.id, c]));
   const sold = (os: readonly CrmOrder[], rr: OvRange, who: ReadonlySet<string> | null = null): OvSales => {
     const s = soldIn(os, at => inRange(at, rr), who);
-    return { sales: s.sales, wonPaid: s.orders };
+    return { sales: s.sales, wonPaid: s.orders, typed: s.typed };
   };
   const broughtBy = new Map<string, CrmOrder[]>();
   for (const o of orders) {
@@ -210,7 +210,7 @@ export function overviewFigures(p: OverviewIn): OverviewFigures {
     const lc = cs.filter(c => inRange(c.createdAt, r)).sort((x, y) => y.createdAt.localeCompare(x.createdAt)), leadIds = lc.map(c => c.id);
     const apptIds = lc.filter(c => data.visits.some(v => v.customerId === c.id && v.state !== "cancelled")).map(c => c.id);
     const g = replyGroups(lc, data.visits);
-    return { id, name, leadIds, apptIds, repliedIds: g.replied, noReplyIds: g.noReply, tplApptIds: g.appt, tplWonIds: g.won, brand: b ? BRAND_LABEL[b] : "", leads: w.leads, appt: w.booked, won: w.won, sales: w.sales, wonPaid: w.wonPaid, came: w.came, paid, start: data.adNames?.[id]?.startAt ?? null, end: data.adNames?.[id]?.endAt ?? null, fig: paid ? figOf([id], r.a, r.b) : null, ...money(paid ? spendOf([id], r.a, r.b) : 0, w.leads, rate) };
+    return { id, name, leadIds, apptIds, repliedIds: g.replied, noReplyIds: g.noReply, tplApptIds: g.appt, tplWonIds: g.won, brand: b ? BRAND_LABEL[b] : "", leads: w.leads, appt: w.booked, won: w.won, sales: w.sales, wonPaid: w.wonPaid, typed: w.typed, came: w.came, paid, start: data.adNames?.[id]?.startAt ?? null, end: data.adNames?.[id]?.endAt ?? null, fig: paid ? figOf([id], r.a, r.b) : null, ...money(paid ? spendOf([id], r.a, r.b) : 0, w.leads, rate) };
   }).filter(a => a.leads > 0 || a.sales > 0 || (!!closed && a.won > 0) || (a.paid && (a.spend ?? 0) > 0) || (a.paid && a.spend == null && p.money))
     .sort((x, y) => y.leads - x.leads || (y.spend ?? 0) - (x.spend ?? 0) || x.name.localeCompare(y.name));
 
@@ -276,7 +276,7 @@ export function overviewFigures(p: OverviewIn): OverviewFigures {
     .map(([a, b]) => ({ key: metaKey(a, b), since: isoOf(a), until: isoOf(b), ids: p.askAll?.(metaKey(a, b), isoOf(b)) ? paidIds : paidIds.filter(id => !(id in (meta?.[metaKey(a, b)] ?? {}))) }))
     .filter(n => n.ids.length);
 
-  return { byClose: !!closed, ads, adsPrev, linked: sold([...broughtBy.values()].flat(), r).wonPaid, work: workAll(data.customers, r, sold(orders, r)), workPrev: workAll(data.customers, prev, sold(orders, prev)), brands, adRows, teams, adTeams, need };
+  return { byClose: !!closed, ads, adsPrev, linked: sold([...broughtBy.values()].flat().filter(o => !o.typed), r).wonPaid, work: workAll(data.customers, r, sold(orders, r)), workPrev: workAll(data.customers, prev, sold(orders, prev)), brands, adRows, teams, adTeams, need };
 }
 
 /* ── Words, the same on both screens ───────────────────────────────────── */
@@ -311,6 +311,7 @@ export function overviewTiles(f: OverviewFigures, withMoney: boolean, vs = "vs l
   const was = (v: string) => `${vs}: ${v}`;
   const a = f.ads, ap = f.adsPrev, w = f.work, wp = f.workPrev;
   const orders = (n: number) => `${n.toLocaleString("en-MY")} sales ${n === 1 ? "order" : "orders"}`, none = "No sales order in the period yet";
+  const older = w.typed ?? 0, sale = older ? "deals" : "sales orders";
   const div = (x: number, y: number, out: string) => (y ? [`${x.toLocaleString("en-MY")} ÷ ${y.toLocaleString("en-MY")} = ${out}`] : []);
   return [
     ...(withMoney ? [
@@ -335,11 +336,13 @@ export function overviewTiles(f: OverviewFigures, withMoney: boolean, vs = "vs l
       sub: f.byClose ? ["Won = deals closed in the period", "Counted on the day they closed, whenever the customer came in"] : ["Won = the period's leads marked won"], title: was(wp.won.toLocaleString("en-MY")) }),
     // The owner, 2026-11-17: "新增：conversion rate, total sales, ROAS, AOV".
     t("Total sales", rm(w.sales), change(w.sales, wp.sales, "count"), {
-      sub: ["Total sales = The Conts ERP's sales orders signed in the period", ...(w.wonPaid ? [`${orders(w.wonPaid)} · ${rm2(w.sales)}`, `${f.linked.toLocaleString("en-MY")} linked to a chat`] : [none])], title: was(rm(wp.sales)) }),
+      sub: [older ? "Total sales = The Conts ERP's sales orders, and older deals at their CRM amount" : "Total sales = The Conts ERP's sales orders signed in the period",
+        ...(w.wonPaid ? [`${older ? `${w.wonPaid.toLocaleString("en-MY")} ${w.wonPaid === 1 ? "deal" : "deals"}` : orders(w.wonPaid)} · ${rm2(w.sales)}`,
+          ...(older ? [`${older} at the CRM amount, not linked to ERP`] : []), `${f.linked.toLocaleString("en-MY")} linked to a chat`] : [none])], title: was(rm(wp.sales)) }),
     t("Conversion", w.won.toLocaleString("en-MY"), change(convOf(w), convOf(wp), "rate"), {
       sub: [f.byClose ? "Conversion = deals closed in the period ÷ customers who showed up" : "Conversion = won ÷ customers who showed up", w.came ? div(w.won, w.came, pctOf(convOf(w)))[0] : "Nobody showed up in the period"], title: was(pctOf(convOf(wp))) }, ofLine(convOf(w), w.came)),
     t("AOV", rm(aovOf(w)), change(aovOf(w), aovOf(wp), "count"), {
-      sub: ["AOV = total sales ÷ sales orders", w.wonPaid ? `${rm2(w.sales)} ÷ ${w.wonPaid.toLocaleString("en-MY")} = ${rm2(aovOf(w))}` : none], title: was(rm(aovOf(wp))) }),
+      sub: [`AOV = total sales ÷ ${sale}`, w.wonPaid ? `${rm2(w.sales)} ÷ ${w.wonPaid.toLocaleString("en-MY")} = ${rm2(aovOf(w))}` : none], title: was(rm(aovOf(wp))) }),
     ...(withMoney ? [
       t("ROAS", roasText(w.sales, a.cost), change(roasOf(w.sales, a.cost), roasOf(wp.sales, ap.cost), "count"), {
         sub: ["ROAS = total sales ÷ total cost (ads spend + marketing fee's share)",

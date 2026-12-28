@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { CrmData } from "@/lib/member/crm-data";
-import { ordersFrom } from "@/lib/member/crm-orders";
+import { withoutHiddenAds, type CrmData } from "@/lib/member/crm-data";
+import { allClosedDeals, closedDeals } from "../sales/vm/deals-figures";
+import { overviewReport } from "../desk/vm/reports";
+import { olderAmounts, ordersFrom, salesOf } from "@/lib/member/crm-orders";
 import { BRAND_WHATSAPP } from "@/lib/member/crm-source";
-import { avgReplyOf, change, metaKey, NOBODY, OUTSIDE, overviewFigures, overviewTiles, type OverviewIn } from "./insight-overview";
+import { avgReplyOf, change, metaKey, NOBODY, OUTSIDE, overviewFigures, overviewTiles, salesMonths, type OverviewIn } from "./insight-overview";
 
 // Insight › Overview (the owner, 2026-11-17: "我想在 insight 加 Overview，主要是整合 ads performance + team performance").
 const d = (day: number, h = 10, min = 0, m = 11) => new Date(2026, m - 1, day, h, min);
@@ -155,6 +157,42 @@ describe("Insight › Overview's sales are The Conts ERP's orders", () => {
     const f = overviewFigures(base());
     expect([f.work.sales, f.linked]).toEqual([0, 0]);
     expect(overviewTiles(f, true).find(t => t.label === "Total sales")!.tip.sub[1]).toBe("No sales order in the period yet");
+  });
+});
+
+// The user, 2026-12-28, of Closed deals and Insight: "数据要统一", "只算IR的", "DC 的不要算进来".
+describe("IR's older deals, won before the amount came from the ERP", () => {
+  const won = (id: number, customerId: string, amount: number, owner = "p1") => ({ id, kind: "won", customerId, actor: owner, owner, data: { amount }, at: iso(9, 15) });
+  const old = () => {
+    const d = data();
+    d.customers = d.customers.map(c => ({ ...c, status: ["c1", "c2", "d1", "n1"].includes(c.id) ? "won" : c.status, wonAmount: c.id === "c2" ? 5_000 : null })) as never;
+    d.events = [won(1, "c1", 22_300), won(2, "c2", 4_800, "p2"), won(3, "d1", 49_000, "dir"), won(4, "n1", 7_000, "gone")] as never;
+    d.orders = ordersFrom([
+      { doc: "SO-1", brand: "conts", date: "2026-11-10", total: 5_000, seller: "p2", holders: [{ id: "p2", part: 1 }], contact: "c2" },
+      { doc: "SO-2", brand: "dc", date: "2026-11-11", total: 6_000, seller: "dir", holders: [{ id: "dir", part: 1 }], contact: null },
+    ]);
+    return d;
+  };
+  it("count at the amount typed until an order is linked; Dream Crafter's never", () => {
+    const f = overviewFigures(base({ data: old() }));
+    expect([f.work.sales, f.work.wonPaid, f.work.typed, f.linked]).toEqual([40_300, 4, 2, 1]);
+    expect(f.brands.map(b => [b.label, b.sales])).toEqual([["The Conts", 34_300], ["Dream Crafter", 6_000]]);
+    expect(f.adRows.find(a => a.id === AD_C)).toMatchObject({ sales: 27_300 });
+    expect(f.teams.map(t => [t.name, t.sales])).toEqual([["Revenue Director", 6_000], ["Team Ann", 27_300], [NOBODY, 0], [OUTSIDE, 7_000]]);
+    expect(salesMonths(salesOf(old()), NOV.b, NOW).at(-1)?.sales).toBe(40_300);
+    const tip = overviewTiles(f, false).find(t => t.label === "Total sales")!.tip.sub;
+    expect(tip.slice(1)).toEqual(["4 deals · RM 40,300.00", "2 at the CRM amount, not linked to ERP", "1 linked to a chat"]);
+  });
+  it("add up to Closed deals' total, for everybody and for one person, a hidden ad's too", () => {
+    const d = old(), sum = (ds: { amount: number | null }[]) => ds.reduce((n, x) => n + (x.amount ?? 0), 0);
+    expect(overviewFigures(base({ data: d })).work.sales).toBe(sum(allClosedDeals(d)));
+    expect(overviewFigures(base({ data: d })).teams[1].people.find(p => p.id === "p1")!.sales).toBe(sum(closedDeals(d, "p1")));
+    const hid = { ...d, adNames: { [AD_C]: { name: "x", source: "meta", hidden: true } } } as CrmData;
+    expect(overviewFigures(base({ data: withoutHiddenAds(hid) })).work.sales).toBe(sum(allClosedDeals(hid)));
+  });
+  it("Reports' Won amount reads the same", () => {
+    const d = old(), rep = overviewReport(d.customers, [NOV.a, NOV.b], c => c.ad, id => id, () => "", [], "all", NOW, undefined, olderAmounts(d));
+    expect(rep.byAd.map(a => [a.key, a.wonAmt])).toEqual([[AD_C, 27_300], [AD_D, 0], ["none:whatsapp", 7_000]]);
   });
 });
 

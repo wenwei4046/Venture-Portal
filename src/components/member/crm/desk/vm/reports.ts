@@ -246,7 +246,7 @@ export interface OverviewAd extends OverviewFigs { key: string; name: string; ch
  * appointment is a visit not cancelled; a show-up a visit attended.
  */
 export function overviewReport(cs: CrmCustomer[], range: [number, number], adName: (c: CrmCustomer) => string, nameOf: (id: string) => string, statusOf: (c: CrmCustomer) => string,
-  visits: CrmVisit[] = [], ad: string = "all", now: Date = new Date(), closed?: ClosedDays): { byAd: OverviewAd[]; byRep: OverviewPerson[] } {
+  visits: CrmVisit[] = [], ad: string = "all", now: Date = new Date(), closed?: ClosedDays, older?: ReadonlyMap<string, number>): { byAd: OverviewAd[]; byRep: OverviewPerson[] } {
   const live = new Map<string, CrmVisit[]>();
   for (const v of visits) if (v.state !== "cancelled") live.set(v.customerId, [...(live.get(v.customerId) ?? []), v]);
   // v4 D6a: a lead from no ad is its channel's ("WhatsApp · no ad", "Messenger · no ad"), each its own row.
@@ -262,7 +262,7 @@ export function overviewReport(cs: CrmCustomer[], range: [number, number], adNam
     return { n: list.length, avgMin: mean(list.flatMap(replyWaits)),
       appt: list.filter(c => live.has(c.id)).length, show: list.filter(c => (live.get(c.id) ?? []).some(v => v.state === "attended")).length,
       won: won.length, lost: list.filter(c => c.status === "lost").length,
-      wonAmt: won.reduce((s, c) => s + (Number.isFinite(Number(c.wonAmount)) ? Number(c.wonAmount) : 0), 0),
+      wonAmt: won.reduce((s, c) => s + (Number(c.wonAmount ?? older?.get(c.id)) || 0), 0),
       st, wa: list.filter(c => c.channel === "whatsapp").length, ms: list.filter(c => c.channel === "messenger").length,
       need: list.filter(c => needsReply(replyState(c, visits, now).kind)).length };
   };

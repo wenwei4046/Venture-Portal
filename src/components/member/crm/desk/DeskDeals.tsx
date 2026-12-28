@@ -6,6 +6,7 @@
  * 2026-11-23: "排版整齐"), each month a band with its total: Customer (the sales order's number under the name) · First contact
  * · Date · Took · Unit size · Ad · Sold by · Where · Files · Amount. A row opens the chat it is linked to.
  */
+import { SoLink } from "../shared/so-link";
 import type { CSSProperties } from "react";
 import { Ic } from "../shared/icons4a";
 import { useIrSimple } from "../shared/ir-simple";
@@ -87,7 +88,7 @@ export function DeskDeals({ v }: { v: DeskDealsVM }) {
                           <span style={{ flex: "none", width: "30px", height: "30px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-sel)", color: "var(--crm-rust)", font: "600 11.5px Inter, sans-serif" }}>{r.ini}</span>
                           <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "1px" }}>
                             <span title={r.name} style={{ ...TWO, fontWeight: 600 }}>{r.name}</span>
-                            {r.doc && <span data-deal-doc="" title={r.doc} style={{ font: "500 11.5px Inter, sans-serif", color: "var(--crm-muted)", overflow: "hidden", textOverflow: "ellipsis" }}>{r.doc}</span>}
+                            {r.doc && <SoLink doc={r.doc} style={{ alignSelf: "flex-start", maxWidth: "100%", font: "500 11.5px Inter, sans-serif", overflow: "hidden", textOverflow: "ellipsis" }} />}
                             {r.typed && <span data-deal-typed="" title={r.typed} style={{ ...TWO, textWrap: "balance", font: "500 11.5px/1.35 Inter, sans-serif", color: "var(--crm-muted)" }}>{r.typed}</span>}
                           </span>
                         </span>

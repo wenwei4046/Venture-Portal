@@ -49,6 +49,12 @@ describe("Closed deals on the desktop", () => {
     expect(rows[1].querySelector("[data-deal-took]")!.textContent).toBe("Same day");
     // One table: every month's rows under the same heads.
     expect(document.querySelectorAll("[data-deals-table]").length).toBe(1);
+    // The SO number opens that order in the ERP, and nothing else (the user, 2026-12-28: "点了So number 之后，可以去erp看").
+    const so = rows[0].querySelector<HTMLAnchorElement>("a[data-deal-doc]")!;
+    expect([so.target, so.href]).toEqual(["_blank", "https://erp.theconts.com/engine?path=%2Fscm%2Fsales-orders%2FTC-SO-2611-009"]);
+    fireEvent.click(so);
+    fireEvent.keyDown(so, { key: "Enter" });
+    expect(open).not.toHaveBeenCalled();
     fireEvent.click(rows[0]);
     expect(open).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Sold by: Everyone/ }));
