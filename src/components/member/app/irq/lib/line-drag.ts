@@ -2,7 +2,7 @@
 // One set of listeners on the screen's root: a row is `[data-line]`, a category `[data-cat]`, a phone's tab `[data-cztab]`.
 // A category's title (`[data-cathead]`) held is the whole category, dropped before or after another: a bar shows where.
 // An item, too, lands where the bar shows, in its own category or another ("category 里面的item 可以移动").
-// Held and let go without moving, the row opens its Move | Copy choices instead.
+// Held and let go without moving, nothing happens: dragging is the only way (the user, 2026-12-28: "拖着就行，不用这个", of the Move | Copy choices).
 const HOLD_MS = 380, SLOP = 8, EDGE = 72, TAB_MS = 350;
 
 export interface LineDragHost {
@@ -10,8 +10,6 @@ export interface LineDragHost {
   drop: (line: string, cat: string, by?: { line: string; after: boolean }) => void;
   /** A whole category dropped before or after another. */
   dropCat: (cat: string, to: string, after: boolean) => void;
-  /** Held and let go where it was. */
-  hold: (line: string) => void;
   /** Held over a tab that is not open. */
   tab: (key: string) => void;
 }
@@ -134,7 +132,8 @@ export function lineDrag(root: HTMLElement, host: LineDragHost): () => void {
     if (!was) return;
     eatClick = Date.now() + 400; // the click a browser sends after a hold would open the photo
     if (line === null) { if (went && to) host.dropCat(from, to.to, to.after); return; }
-    if (!went) host.hold(line); else if (cat !== undefined && to) host.drop(line, cat, { line: to.to, after: to.after }); else if (cat !== undefined && cat !== from) host.drop(line, cat);
+    if (!went) return;
+    if (cat !== undefined && to) host.drop(line, cat, { line: to.to, after: to.after }); else if (cat !== undefined && cat !== from) host.drop(line, cat);
   };
   const cancel = (e: Event) => { if (held && (e as PointerEvent).pointerId === held.id) end(); };
   const click = (e: Event) => { if (Date.now() < eatClick) { eatClick = 0; e.stopPropagation(); e.preventDefault(); } };

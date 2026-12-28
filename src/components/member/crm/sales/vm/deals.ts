@@ -1,16 +1,16 @@
 /**
  * Profile › Closed deals (the owner, 2026-11-20: "在 crm profile 里面设计一个是可以让业务看到自己过往的成交记录"): The Conts
  * ERP's sales orders of this person (2026-12-26; deals-figures.ts) — the day, the number, the total, and of one linked to a
- * chat the customer, the visit it was won at and its quotation. Dream Crafter's Won customers with no sales order yet are a
- * group of their own under the months, in no total; IR's are not listed (2026-12-28).
+ * chat the customer, the visit it was won at and its quotation. IR's Won customers with no sales order yet
+ * stand in their month with no amount (2026-12-28); Dream Crafter's are a group of their own under the months.
  */
 import type { DealRow, DealsVM } from "../../shared/closed-deals";
 import { openViewer } from "../../shared/viewer";
 import { formatIntlDate } from "@/lib/utils";
 import { money } from "./common";
-import { allClosedDeals, closedDeals, dealsOf, ordersIn, partsOf, tookOf, type ClosedDeal } from "./deals-figures";
+import { allClosedDeals, closedDeals, dealsN, dealsOf, ordersIn, partsOf, tookOf, type ClosedDeal } from "./deals-figures";
 
-export { allClosedDeals, closedDeals, ordersIn, tookOf };
+export { allClosedDeals, closedDeals, dealsN, ordersIn, tookOf };
 export type { ClosedDeal };
 
 export type DealPeriod = "today" | "week" | "month" | "3m" | "year" | "all" | "custom";
@@ -31,10 +31,10 @@ export function dealsIn<D extends { at: string }>(deals: D[], period: DealPeriod
   return deals.filter(d => new Date(d.at).getTime() >= from.getTime());
 }
 
-/** Month by month, newest first: "November 2026", its sales orders and their total. */
+/** Month by month, newest first: "November 2026", its deals and their sales orders' total. */
 export function dealsByMonth(deals: ClosedDeal[]): { key: string; label: string; deals: ClosedDeal[]; total: number }[] {
   const groups = new Map<string, ClosedDeal[]>();
-  for (const d of deals) if (d.doc) {
+  for (const d of deals) if (d.doc || d.noSo) {
     const t = new Date(d.at), key = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`;
     groups.set(key, [...(groups.get(key) ?? []), d]);
   }
@@ -56,7 +56,7 @@ export function dealsView(o: {
   periods?: [DealPeriod, string][]; range?: { a: number; b: number } | null;
 }): DealsVM {
   const shown = dealsIn(o.who ? dealsOf(o.deals, new Set([o.who])) : o.deals, o.per, o.now, o.range);
-  const sum = shown.reduce((t, d) => t + (d.amount ?? 0), 0), n = ordersIn(shown), waiting = shown.filter(d => !d.doc);
+  const sum = shown.reduce((t, d) => t + (d.amount ?? 0), 0), n = ordersIn(shown), waiting = shown.filter(d => !d.doc && !d.noSo);
   const fileOpen = (path: string, name: string) => () => {
     void o.fileUrl(path).then(url => { if (url) openViewer([{ kind: IMAGE.test(path) ? "image" : "file", url, name, ...(PDF.test(path) ? { mime: "application/pdf" } : {}) }], 0); });
   };
@@ -66,7 +66,7 @@ export function dealsView(o: {
   const row = (d: ClosedDeal): DealRow => {
     const by = o.nameOf ? d.sellers.map(nameOf).join(" + ") : "", day = dayOf(d.at), part = partsOf(d), files = d.visit?.wonFiles;
     return {
-      day, by, first: d.firstAt ? dayOf(d.firstAt) : "", took: d.customerId ? tookOf(d.firstAt, d.at) : "", unit: d.unit ?? "", ad: d.ad ?? "", doc: d.doc ?? "",
+      day, by, first: d.firstAt ? dayOf(d.firstAt) : "", took: d.customerId ? tookOf(d.firstAt, d.at) : "", unit: d.unit ?? "", ad: d.ad ?? "", doc: d.doc ?? "", noSo: d.noSo ? "No SO yet" : "",
       key: d.key, name: d.name, ini: initials(d.name), amount: d.amount != null ? money(d.amount) : "—",
       note: [d.customerId ? "" : "No chat linked", d.doc && part < 0.995 ? `${Math.round(part * 100)}% share` : ""].filter(Boolean).join(" · "),
       when: [d.doc ? day : "Won " + day, by].filter(Boolean).join(" · "),
@@ -81,10 +81,10 @@ export function dealsView(o: {
     periods: (o.periods ?? DEAL_PERIODS).map(([k, label]) => ({ label, on: o.per === k, pick: () => o.setPer(k) })),
     people: sellers.length && o.setWho && o.nameOf ? [{ label: "Everyone", on: !o.who, pick: () => o.setWho!(null) },
       ...sellers.map(([id, label]) => ({ label, on: o.who === id, pick: () => o.setWho!(id) })).sort((a, b) => a.label.localeCompare(b.label))] : undefined,
-    total: money(sum), count: String(n), avg: n ? money(Math.round(sum / n)) : "—",
+    total: money(sum), count: String(dealsN(shown)), avg: n ? money(Math.round(sum / n)) : "—",
     empty: o.deals.length ? "No deals closed in this period." : "No closed deals yet. The Conts ERP’s sales orders show here.",
     months: [
-      ...dealsByMonth(shown).map(m => ({ key: m.key, label: m.label, total: money(m.total), n: m.deals.length, noun: m.deals.length === 1 ? "deal" : "deals", rows: m.deals.map(row) })),
+      ...dealsByMonth(shown).map(m => ({ key: m.key, label: m.label, total: ordersIn(m.deals) ? money(m.total) : "—", n: m.deals.length, noun: m.deals.length === 1 ? "deal" : "deals", rows: m.deals.map(row) })),
       ...(waiting.length ? [{ key: "none", label: "Won, no sales order yet", total: "", n: waiting.length, noun: waiting.length === 1 ? "customer" : "customers", rows: waiting.map(row) }] : []),
     ],
   };

@@ -4,7 +4,7 @@ import { lineDrag } from "./line-drag";
 // Hold and drag an item to another category (the user, 2026-12-28: "能不能长按就能移来移去").
 const box = (el: Element, top: number, h: number) => { el.getBoundingClientRect = () => ({ left: 0, right: 300, top, bottom: top + h, width: 300, height: h, x: 0, y: top, toJSON: () => ({}) }) as DOMRect; };
 let root: HTMLElement, off: () => void;
-const host = { drop: vi.fn(), dropCat: vi.fn(), hold: vi.fn(), tab: vi.fn() };
+const host = { drop: vi.fn(), dropCat: vi.fn(), tab: vi.fn() };
 const $ = (q: string) => root.querySelector<HTMLElement>(q)!;
 const fire = (el: EventTarget, type: string, y: number, pointerType = "touch") => el.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, cancelable: true, pointerId: 1, pointerType, clientX: 50, clientY: y }));
 
@@ -28,14 +28,12 @@ describe("an item held in Customize", () => {
     expect([$("[data-irq-ghost]"), $('[data-cat="own1"]').style.outline, $("[data-line]").style.opacity]).toEqual([null, "", ""]);
   });
 
-  it("let go where it was opens Move | Copy; a finger that scrolls, a button, or its own category does nothing", () => {
+  it("let go where it was, a finger that scrolls, a button, or its own category does nothing", () => {
     fire($("#n"), "pointerdown", 140); vi.advanceTimersByTime(400); fire(window, "pointerup", 140);
-    expect(host.hold).toHaveBeenCalledWith("a");
-    host.hold.mockReset();
     fire($("#n"), "pointerdown", 140); fire(window, "pointermove", 180); vi.advanceTimersByTime(400); fire(window, "pointerup", 340);
     fire($("#b"), "pointerdown", 140); vi.advanceTimersByTime(400); fire(window, "pointerup", 140);
     fire($("#n"), "pointerdown", 140); vi.advanceTimersByTime(400); fire(window, "pointermove", 190); fire(window, "pointerup", 190);
-    expect(host.drop).not.toHaveBeenCalled(); expect(host.hold).not.toHaveBeenCalled();
+    expect(host.drop).not.toHaveBeenCalled();
   });
 
   it("goes before or after another item of its category, a bar showing where, and nowhere when it would stay", () => {
@@ -62,7 +60,7 @@ describe("an item held in Customize", () => {
     fire(window, "pointermove", 390); fire(window, "pointerup", 390);
     expect(host.dropCat).toHaveBeenCalledWith("0", "own1", true);
     expect([$("[data-irq-bar]"), $("[data-irq-ghost]"), $('[data-cat="0"]').style.opacity]).toEqual([null, null, ""]);
-    expect(host.drop).not.toHaveBeenCalled(); expect(host.hold).not.toHaveBeenCalled();
+    expect(host.drop).not.toHaveBeenCalled();
   });
 
   it("keeps the browser from dragging selected words in its place", () => {

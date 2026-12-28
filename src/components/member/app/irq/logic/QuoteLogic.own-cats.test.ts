@@ -15,7 +15,7 @@ function quote() {
     cfg: { doc: { blocks: [] } }, lib, flash: vi.fn(), colorFor: () => "", imgFor: () => "",
   };
   self.setState = (s: unknown) => { self.state = { ...self.state, ...(typeof s === "function" ? s(self.state) : s as object) }; };
-  for (const k of ["addCat", "catAddBox", "ownCatRemove", "calc", "docRows", "load", "moveBox", "moveTo", "copyTo", "places", "secOfCat", "dropCat", "dropLine"]) self[k] = (...a: unknown[]) => P[k].apply(self, a);
+  for (const k of ["addCat", "catAddBox", "ownCatRemove", "calc", "docRows", "load", "places", "secOfCat", "dropCat", "dropLine"]) self[k] = (...a: unknown[]) => P[k].apply(self, a);
   const call = (k: string, ...a: unknown[]) => (self[k] as (...x: unknown[]) => unknown)(...a);
   const pkg = () => (call("calc") as { pkg: { cats: { name: string; key: number | string }[] } }).pkg;
   const add = (section: string, name: string) => { call("addCat", section, name, pkg()); return (self.state.ownCats as { id: string }[]).at(-1)?.id; };
@@ -28,33 +28,18 @@ function quote() {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("Move to another category", () => {
-  type Box = { moveOn: boolean; moveTabs: { label: string; pick: () => void }[]; moveGo: () => void; moveTo: { label: string; pick: () => void }[] };
   const line = (q: ReturnType<typeof quote>, name: string) => (q.self.state.lines as (Line & { home?: unknown })[]).find(l => l.name === name)!;
-  const box = (q: ReturnType<typeof quote>, name: string) => q.call("moveBox", line(q, name), q.pkg()) as Box;
-  const move = (q: ReturnType<typeof quote>, name: string, to: string) => { box(q, name).moveGo(); box(q, name).moveTo.find(t => t.label === to)!.pick(); };
+  const move = (q: ReturnType<typeof quote>, name: string, to: string) => {
+    const at = q.pkg().cats.find(c => c.name === to.toUpperCase())!;
+    q.call("dropLine", line(q, name).id, String(at.key ?? q.pkg().cats.indexOf(at)));
+  };
   const printed = (q: ReturnType<typeof quote>) => (q.call("docRows", q.pkg(), 1) as { name: string; rows: { item: string }[] }[]).map(c => [c.name, c.rows.map(r => r.item)]);
 
-  it("offers every other category, moves the item, and prints it there at the same total with no change listed", () => {
+  it("dropped on another category, prints there at the same total with no change listed", () => {
     const q = quote(); q.add("furn", "Master bedroom");
-    box(q, "SOFA").moveGo();
-    expect(box(q, "SOFA").moveTo.map(t => t.label)).toEqual(["Master bedroom", "Services"]);
-    box(q, "SOFA").moveTo[0].pick();
-    expect(box(q, "SOFA").moveOn).toBe(false);
+    move(q, "SOFA", "Master bedroom");
     expect(printed(q)).toEqual([["MASTER BEDROOM", ["SOFA"]]]);
     expect(q.call("calc")).toMatchObject({ total: 1000, changes: [] });
-  });
-
-  it("copies the item to another category, or its own, as one added at its price; the one copied stays", () => {
-    const q = quote(); q.add("furn", "Kitchen");
-    const copy = (to: string) => { box(q, "SOFA").moveGo(); box(q, "SOFA").moveTabs[1].pick(); box(q, "SOFA").moveTo.find(t => t.label === to)!.pick(); };
-    copy("Kitchen");
-    expect(printed(q)).toEqual([["LIVING AREA", ["SOFA"]], ["KITCHEN", ["SOFA"]]]);
-    expect(q.call("calc")).toMatchObject({ total: 2000, changes: [{ tag: "Added", d: 1000 }] });
-    copy("Living Area (here)");
-    const ls = q.self.state.lines as Line[];
-    expect([ls.length, new Set(ls.map(l => l.id)).size]).toEqual([3, 3]);
-    box(q, "SOFA").moveGo();
-    expect(box(q, "SOFA").moveTo.map(t => t.label)).not.toContain("Living Area (here)"); // opens on Move again
   });
 
   it("back where it came from, it is as it was", () => {

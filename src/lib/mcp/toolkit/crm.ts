@@ -622,7 +622,7 @@ export const CRM: readonly PortalTool[] = [
     name: 'crm_closed_deals',
     title: 'Closed deals',
     area: 'CRM',
-    about: 'The sales orders of The Conts ERP as the CRM lists them, newest first: the number, the day, the total and who sold it, and of one linked to a chat the customer, the ad that brought them, how long it took from the first message, the unit and the quotation — with the total by salesperson; then Dream Crafter customers marked Won with no sales order linked yet, in no total (those of IR are not listed until they have one).',
+    about: 'The sales orders of The Conts ERP as the CRM lists them, newest first: the number, the day, the total and who sold it, and of one linked to a chat the customer, the ad that brought them, how long it took from the first message, the unit and the quotation — with the total by salesperson; and the customers marked Won with no sales order linked yet, which have no amount and are in no total.',
     also: 'won customers sales orders amount closed deal revenue renovation aov average order',
     tabs: TABS,
     may: inCrm,
@@ -640,7 +640,7 @@ export const CRM: readonly PortalTool[] = [
         const all = allClosedDeals(crm.data)
         const sellerIn = (s: (typeof all)[number]['sellers'][number]) => crm.data.people.find(p => p.id === s.id)?.name ?? (s.name || nameIn(crm, s.id) || 'Nobody')
         return (only ? dealsOf(all, only) : all).filter(d => within(d.at, days)).map(d => ({
-          at: d.at, doc: d.doc, amount: d.amount, sellers: d.sellers.map(s => ({ name: sellerIn(s), amount: ((d.amount ?? 0) * s.part) / partsOf(d) })),
+          at: d.at, doc: d.doc, noSo: d.noSo, amount: d.amount, sellers: d.sellers.map(s => ({ name: sellerIn(s), amount: ((d.amount ?? 0) * s.part) / partsOf(d) })),
           row: said({
             sales_order: d.doc ?? 'None linked yet', [d.doc ? 'signed_on' : 'won_at']: d.doc ? dayOf(d.at) : minute(d.at), id: d.customerId, customer: d.name, chat: d.customerId ? null : 'No chat linked',
             amount: d.amount === null ? null : r2(d.amount), salesperson: d.sellers.map(sellerIn).join(' + '), team: teamIn(crm, d.sellers[0]?.id), crm: crm.key,
@@ -653,7 +653,7 @@ export const CRM: readonly PortalTool[] = [
       }).sort((x, y) => y.at.localeCompare(x.at))
       const orders = ordersIn(deals), total = sum(deals, d => d.amount ?? 0)
       return {
-        whose: read.covers, days, sales_orders: orders, total_amount: total, average_amount: orders ? r2(total / orders) : null, dc_won_with_no_sales_order_linked: deals.length - orders,
+        whose: read.covers, days, sales_orders: orders, total_amount: total, average_amount: orders ? r2(total / orders) : null, ir_won_with_no_sales_order_linked: deals.filter(d => d.noSo).length, dc_won_with_no_sales_order_linked: deals.filter(d => !d.doc && !d.noSo).length,
         by_salesperson: [...groupsOf(deals.filter(d => d.doc).flatMap(d => d.sellers), s => s.name)].map(([salesperson, ss]) => ({ salesperson, sales_orders: ss.length, amount: sum(ss, s => s.amount) })).sort((x, y) => y.amount - x.amount),
         ...crmLink(ctx), rows: deals.map(d => d.row),
       }

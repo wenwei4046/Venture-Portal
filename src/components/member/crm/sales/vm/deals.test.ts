@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allClosedDeals, closedDeals, dealsByMonth, dealsIn, dealsView, ordersIn, tookOf } from "./deals";
+import { allClosedDeals, closedDeals, dealsByMonth, dealsIn, dealsN, dealsView, ordersIn, tookOf } from "./deals";
 import type { CrmData } from "@/lib/member/crm-data";
 import { ordersFrom } from "@/lib/member/crm-orders";
 import { BRAND_WHATSAPP } from "@/lib/member/crm-source";
@@ -35,9 +35,17 @@ describe("the closed deals", () => {
     expect(d.filter(x => x.doc).map(x => [x.doc, x.name, x.amount, x.customerId])).toEqual([["SO-3", "A", 12000, "a"], ["SO-2", "C", 5000, "c"], ["SO-1", "ERP SO-1", 8000.5, null]]);
     expect(ordersIn(d)).toBe(3);
   });
-  it("IR's Won with no sales order is not listed, whatever was typed, until one is linked (the user, 2026-12-28: \"没有SO的sales 先拿掉，因为我要确保他们都开SO\")", () => {
+  it("IR's Won with no sales order stands in its month, no amount until one is linked, whatever was typed (the user, 2026-12-28: \"他们有mark won 可以出现在这里，只是amount 是link with erp so\")", () => {
     const ir = { ...data, customers: [...data.customers, C("f", "won", "me", null, BRAND_WHATSAPP.conts)], events: [...data.events, { id: 3, kind: "won", customerId: "f", actor: "me", owner: "me", data: { amount: 22300 }, at: "2026-11-18T02:00:00Z" }] } as unknown as CrmData;
-    expect(allClosedDeals(ir)).toEqual(allClosedDeals(data));
+    const f = allClosedDeals(ir).filter(d => d.name === "F");
+    expect(f.map(d => [d.doc, d.noSo, d.amount, d.at])).toEqual([[null, true, null, "2026-11-18T02:00:00Z"]]);
+    expect([ordersIn(allClosedDeals(ir)), dealsN(allClosedDeals(ir))]).toEqual([3, 4]);
+    const v = dealsView({ ...base, deals: closedDeals(ir, "me") });
+    // One more deal, the same total and the same average of the orders.
+    expect([v.total, v.count, v.avg]).toEqual(["RM 16,000.25", "3", "RM 8,000"]);
+    expect(v.months.map(m => [m.label, m.n, m.total])).toEqual([["November 2026", 2, "RM 12,000"], ["October 2026", 1, "RM 4,000.25"], ["Won, no sales order yet", 2, ""]]);
+    expect(v.months[0].rows[1]).toMatchObject({ name: "F", noSo: "No SO yet", amount: "—", when: "Won 18 Nov" });
+    expect(dealsView({ ...base, deals: f }).months.map(m => m.total)).toEqual(["—"]);
     const linked = { ...ir, orders: [...ir.orders!, ...ordersFrom([order("SO-15", "2026-11-17", 22000, "f", [["me", 1]])])] } as CrmData;
     expect(closedDeals(linked, "me").filter(d => d.name === "F").map(d => [d.doc, d.amount])).toEqual([["SO-15", 22000]]);
   });

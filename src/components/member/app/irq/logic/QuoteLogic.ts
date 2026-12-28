@@ -8,7 +8,7 @@ import { srcOf, sourceOn, kindSrc, QUOTE_SOURCES, SRC_LABEL, isFileSrc } from ".
 import { addsUp, convertPayload, customerDesc, unmatchedCount, withContsSkus } from "../lib/conts";
 import { filledFrom, QUOTE_HAS } from "../lib/erp-fields";
 import { lineUnit, per, unitWord } from "../lib/units";
-import { CAT_IDEAS, OWN_CAT_MAX, catNameError, arrangeCats, catOf, moveCat, copyLine, inOrder, linesWithoutCat, moveLine, placeLine, withOwnCats } from "../lib/own-cats";
+import { CAT_IDEAS, OWN_CAT_MAX, catNameError, arrangeCats, catOf, moveCat, inOrder, linesWithoutCat, moveLine, placeLine, withOwnCats } from "../lib/own-cats";
 import { irqEnv, onContsSkus } from "../env";
 import { lineDrag } from "../lib/line-drag";
 import { makeQuotePdf } from "../lib/quote-pdf";
@@ -120,7 +120,7 @@ export class QuoteLogic extends DcLogic {
     const other = !!was && ((was.s.crmId && st.crmId && was.s.crmId !== st.crmId) || String(was.name || "").trim().toLowerCase() !== String(st.cust.att || "Unnamed customer").trim().toLowerCase());
     return this.saveDraft({ sent: true, asNew: other });
   }
-  openDraft(d) { this.setState({ ownCats: [], catOrder: [], catAdd: null, moving: null, withMood: false, sumOnly: false, copied: null, selOpen: null, ...d.s, home: false, draftId: d.id, draftAt: d.at, draftsOpen: false, sheet: null }); this.flash(d.done ? "Quotation opened" : "Draft opened"); }
+  openDraft(d) { this.setState({ ownCats: [], catOrder: [], catAdd: null, withMood: false, sumOnly: false, copied: null, selOpen: null, ...d.s, home: false, draftId: d.id, draftAt: d.at, draftsOpen: false, sheet: null }); this.flash(d.done ? "Quotation opened" : "Draft opened"); }
   /**
    * Duplicate (2026-12-22): a new quotation from an earlier one, for the same project and unit type. The room type, style,
    * items, discount and the quotation's sections come along; the customer's own details do not. The earlier one is untouched
@@ -247,7 +247,7 @@ export class QuoteLogic extends DcLogic {
     // The other version's categories take the same order, by name.
     const names = keep ? (data.packages.find(x => x.id === this.state.pid) || { cats: [] }).cats : [];
     const catOrder = !keep ? [] : (this.state.catOrder || []).map(o => (typeof o.key === "string" ? o : { ...o, key: p.cats.findIndex(c => c.name === (names[o.key] || {}).name) })).filter(o => o.key !== -1);
-    this.setState({ pid, lines, catOrder, catAdd: null, moving: null, ...(keep ? {} : { ownCats: [] }) });
+    this.setState({ pid, lines, catOrder, catAdd: null, ...(keep ? {} : { ownCats: [] }) });
   }
   flash(msg) { clearTimeout(this.tt); this.setState({ toast: msg }); this.tt = setTimeout(() => this.setState({ toast: "" }), 2200); }
   setLine(id, fn) { this.setState(s => ({ lines: s.lines.map(l => (l.id === id ? fn(l) : l)) })); }
@@ -287,30 +287,14 @@ export class QuoteLogic extends DcLogic {
   }
   /** Every category of the quotation, as an item's place. */
   places(pkg) { return pkg.cats.map((c, i) => ({ key: c.key ?? i, label: c.label || title(c.name) })); }
-  moveTo(id, c) {
-    this.setState(s => ({ moving: null, lines: s.lines.map(x => (x.id === id ? moveLine(x, c.key) : x)) }));
-    this.flash(`Moved to ${c.label}`);
-  }
   /** Dropped beside another item: that place, in its own category or another. */
   dropLine(id, cat, by) {
     const { pkg } = this.calc(), c = pkg && this.places(pkg).find(x => String(x.key) === cat), l = this.state.lines.find(x => x.id === id);
     if (!c || !l) return;
     const lines = placeLine(this.state.lines, id, c.key, by);
     if (!lines) return;
-    this.setState({ moving: null, lines });
+    this.setState({ lines });
     this.flash(l.ci === c.key ? `${title(l.name)} moved` : `Moved to ${c.label}`);
-  }
-  copyTo(id, c) {
-    this.setState(s => { const at = s.lines.findIndex(x => x.id === id); return at < 0 ? { moving: null } : { moving: null, lines: [...s.lines.slice(0, at + 1), copyLine(s.lines[at], c.key, `n${Date.now()}-${s.lines.length}`), ...s.lines.slice(at + 1)] }; });
-    this.flash(`Copied to ${c.label}`);
-  }
-  /** Move | Copy: the categories it can go to, under the item; one press does it. Copy offers its own category too. */
-  moveBox(l, pkg) {
-    const open = this.state.moving === l.id, copy = !!this.state.moveCopy, all = open ? this.places(pkg) : [];
-    const tab = (label, v) => ({ label, on: copy === v, bg: copy === v ? "#111111" : "transparent", ink: copy === v ? "#FFFFFF" : "#6B6B66", pick: () => this.setState({ moveCopy: v }) });
-    return { lineId: l.id, moveOn: open, moveGo: () => this.setState({ moving: open ? null : l.id, moveCopy: false }),
-      moveTabs: open ? [tab("Move", false), tab("Copy", true)] : [],
-      moveTo: all.filter(c => copy || c.key !== l.ci).map(c => ({ label: c.key === l.ci ? `${c.label} (here)` : c.label, pick: () => (copy ? this.copyTo(l.id, c) : this.moveTo(l.id, c)) })) };
   }
   /** Held and dragged (lib/line-drag.ts), wherever Customize is on screen. */
   bindDrag() {
@@ -320,7 +304,6 @@ export class QuoteLogic extends DcLogic {
     this.offDrag = el ? lineDrag(el, {
       drop: (id, cat, by) => this.dropLine(id, cat, by),
       dropCat: (key, to, after) => this.dropCat(key, to, after),
-      hold: id => this.setState({ moving: id, moveCopy: false }),
       tab: key => this.setState({ czTab: key }),
     }) : null;
   }
@@ -811,7 +794,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
             strike: l.qty === 0 ? "line-through" : "none", nameColor: l.qty === 0 ? "#6B6B66" : "#1F1F1C",
             tag: ch ? ch.tag.toUpperCase() : "", delta: ch ? signed(ch.d) : "", tagInk: tone ? tone[0] : "", tagBg: tone ? tone[1] : "",
             ...((im) => ({ lImg: im, lCursor: im ? "zoom-in" : "default", lView: () => { if (!im) return; const zl = st.lines.filter(x => x.qty > 0).map(x => { const i2 = this.imgFor(x); const c2 = changes.find(y => y.l.id === x.id); return i2 ? { img: i2, name: title(x.name), code: x.code || "", delta: c2 ? signed(c2.d) : "In package", item: null } : null; }).filter(Boolean); this.openZoom(zl, zl.findIndex(z => z.img === im)); } }))(this.imgFor(l)),
-            ...this.moveBox(l, pkg), canSwap: !!l.kind, swap: () => this.openSheet({ mode: "swap", id: l.id }),
+            lineId: l.id, canSwap: !!l.kind, swap: () => this.openSheet({ mode: "swap", id: l.id }),
             remarkOn: !!((this.cfg?.doc.blocks.find(b => b.type === "table")?.columns) || []).find(c => c.key === "remark" && c.show), remarkV: l.remark || "", onRemark: e => { const v = e.target.value; this.setLine(l.id, x => ({ ...x, remark: v })); },
             minus: () => this.bump(l.id, -1), plus: () => this.bump(l.id, 1), onQty: e => { const n = Math.max(0, Math.min(9999, parseInt(e.target.value.replace(/\D/g, "")) || 0)); this.setLine(l.id, x => ({ ...x, qty: n })); }, undo: e => { if (e) e.stopPropagation(); this.undo(l); }
           };

@@ -80,12 +80,6 @@ export function inOrder<L extends { id: string }>(lines: readonly L[], ids: read
   return lines.map(l => (set.has(l.id) ? known.get(queue[n++])! : l));
 }
 
-/** Copy to a category (the user, 2026-12-28: "同时能复制"): an item of its own there, added to the package at its price; the one copied stays. */
-export function copyLine<L extends PlacedLine>(l: L & { qty?: number }, ci: CatKey, id: string): L {
-  const { home: _was, ...rest } = l; void _was;
-  return { ...rest, id, ci, qty: Math.max(1, l.qty ?? 1), orig: null } as unknown as L;
-}
-
 /** A category of the quotation's own taken away: what was moved into it goes back where it came from, what was added there goes with it. */
 export const linesWithoutCat = <L extends PlacedLine>(lines: readonly L[], key: CatKey): L[] =>
   lines.filter(l => l.ci !== key || l.home !== undefined).map(l => {
