@@ -16,6 +16,11 @@ describe("Profile › Closed deals page", () => {
     expect(screen.getByText("November 2026")).toBeTruthy();
     expect([...document.querySelectorAll("[data-deal-note]")].map(x => x.textContent)).toEqual(["TC-SO-2611-009", "TC-SO-2611-001 · No chat linked"]);
     expect(screen.getByText("Mr Lee").closest("button")!.disabled).toBe(true);
+    // The SO number opens that order in the ERP, and nothing else (the user, 2026-12-28: "点了So number 之后，可以去erp看").
+    const so = document.querySelector<HTMLAnchorElement>("a[data-deal-doc]")!;
+    expect([so.target, so.href]).toEqual(["_blank", "https://erp.theconts.com/engine?path=%2Fscm%2Fsales-orders%2FTC-SO-2611-009"]);
+    fireEvent.click(so);
+    expect(openChat).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Siti Hajar"));
     expect(openChat).toHaveBeenCalled();
     fireEvent.click(screen.getByText("Quotation"));

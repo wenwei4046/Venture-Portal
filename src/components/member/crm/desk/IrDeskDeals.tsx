@@ -4,6 +4,7 @@
  * the total large with its months as bars, then a month a card. A deal's ten facts stand in five columns, two to a cell;
  * each file still opens by itself and a row its chat. Picked inside DeskDeals.tsx.
  */
+import { SoLink } from "../shared/so-link";
 import type { CSSProperties, ReactNode } from "react";
 import { Ic } from "../shared/icons4a";
 import type { DeskDealsVM } from "./vm/deals";
@@ -51,7 +52,7 @@ export function IrDealRows({ v }: { v: DeskDealsVM }) {
             style={{ ...COLS, minHeight: "64px", padding: "8px 0", boxSizing: "border-box", borderBottom: "1px solid var(--crm-rule-soft)", font: "400 14px Inter, sans-serif", color: "var(--crm-ink)", cursor: r.open ? "pointer" : "default" }}>
             <span style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
               <span aria-hidden style={{ flex: "none", width: "34px", height: "34px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-sel)", color: "var(--crm-rust)", font: "600 12px Inter, sans-serif" }}>{r.ini}</span>
-              <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" }}><span title={r.name} style={{ ...CUT, fontSize: "15px", fontWeight: 500 }}>{r.name}</span>{r.doc && <span data-deal-doc="" title={r.doc} style={{ ...CUT, font: "400 12.5px Inter, sans-serif", color: WORDS }}>{r.doc}</span>}{r.typed && <span data-deal-typed="" style={{ textWrap: "balance", font: "400 12.5px/1.35 Inter, sans-serif", color: WORDS }}>{r.typed}</span>}</span>
+              <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" }}><span title={r.name} style={{ ...CUT, fontSize: "15px", fontWeight: 500 }}>{r.name}</span>{r.doc && <SoLink doc={r.doc} style={{ ...CUT, alignSelf: "flex-start", maxWidth: "100%", font: "400 12.5px Inter, sans-serif" }} />}{r.typed && <span data-deal-typed="" style={{ textWrap: "balance", font: "400 12.5px/1.35 Inter, sans-serif", color: WORDS }}>{r.typed}</span>}</span>
             </span>
             {two(r.by || r.where || dash, r.by && r.where, [r.by, r.where].filter(Boolean).join(" · "))}
             {two(r.unit || about(r) || dash, r.unit && about(r), [r.unit, r.ad || r.note].filter(Boolean).join(" · "))}

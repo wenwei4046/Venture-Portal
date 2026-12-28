@@ -6,6 +6,7 @@
  * Quotation (opened in the CRM's viewer) and a tap into the chat; then the Won customers with no sales order yet. The data
  * is sales/vm/deals.ts.
  */
+import { SoLink } from "./so-link";
 import { Ic } from "./icons4a";
 import { typePx } from "./type";
 import type { CrmWonFile } from "@/lib/member/crm-data";
@@ -103,7 +104,7 @@ export function Phone4aDeals({ v }: { v: DealsVM }) {
                 </button>
                 {(r.files.length > 0 || r.doc || r.typed || r.note) && (
                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 8px", paddingLeft: "50px" }}>
-                    {(r.doc || r.typed || r.note) && <span data-deal-note="" style={{ fontSize: fs(12), color: "var(--crm-faint)", fontVariantNumeric: "tabular-nums" }}>{[r.doc, r.typed, r.note].filter(Boolean).join(" · ")}</span>}
+                    {(r.doc || r.typed || r.note) && <span data-deal-note="" style={{ fontSize: fs(12), color: "var(--crm-faint)", fontVariantNumeric: "tabular-nums" }}>{r.doc && <SoLink doc={r.doc} style={{ display: "inline-block", padding: "6px 0" }} />}{r.doc && (r.typed || r.note) ? " · " : ""}{[r.typed, r.note].filter(Boolean).join(" · ")}</span>}
                     {r.files.map(f => (
                       <button key={f.label} type="button" onClick={f.open} title={f.file.name}
                         style={{ ...BTN, display: "flex", alignItems: "center", gap: "5px", height: "28px", padding: "0 10px", borderRadius: "999px", background: "var(--crm-tint-cold)", fontSize: fs(12), fontWeight: 500, color: "var(--crm-ink)" }}>

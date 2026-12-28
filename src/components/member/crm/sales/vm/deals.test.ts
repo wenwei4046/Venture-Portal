@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { allClosedDeals, closedDeals, dealsByMonth, dealsIn, dealsView, countedIn, tookOf } from "./deals";
 import type { CrmData } from "@/lib/member/crm-data";
 import { ordersFrom } from "@/lib/member/crm-orders";
+import { BRAND_WHATSAPP } from "@/lib/member/crm-source";
 
 // The owner, 2026-11-20: "在 crm profile 里面设计一个是可以让业务看到自己过往的成交记录"; since 2026-12-26 each is a sales order of The
 // Conts ERP: "那边的 figure 就会显示从 The Conts ERP 那边拉过来的 total figure".
@@ -111,6 +112,10 @@ describe("an older deal, won before the amount came from the ERP (the user, 2026
     expect(closedDeals(old, "me").map(d => [d.name, d.doc, d.amount, d.typed])).toEqual([["I", null, null, undefined], ["F", null, 22300, true], ["G", "SO-8", 85594, undefined], ["H", null, null, undefined]]);
     const linked = { ...old, orders: [...old.orders!, ...ordersFrom([order("SO-15", "2026-12-21", 22000, "f", [["me", 1]])])] } as CrmData;
     expect(closedDeals(linked, "me").filter(d => d.name === "F").map(d => [d.doc, d.amount, d.typed])).toEqual([["SO-15", 22000, undefined]]);
+  });
+  it("is IR's alone: Dream Crafter's waits for its order, in no total (the user, 2026-12-28: \"DC 的不要算进来\")", () => {
+    const dc = { ...old, customers: old.customers.map(c => ({ ...c, accountId: BRAND_WHATSAPP.dc })) } as CrmData;
+    expect(closedDeals(dc, "me").filter(d => d.name === "F").map(d => [d.amount, d.typed])).toEqual([[null, undefined]]);
   });
   it("is in the month's total and the page's, and says where the amount is from", () => {
     const v = dealsView({ ...base, now: new Date("2026-12-28T04:00:00Z"), deals: closedDeals(old, "me") });
