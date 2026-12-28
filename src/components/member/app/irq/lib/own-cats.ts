@@ -63,6 +63,23 @@ export function moveLine<L extends PlacedLine>(l: L, ci: CatKey): L {
   return (home === ci ? { ...rest, ci } : { ...rest, ci, home }) as L;
 }
 
+/** Dropped before or after another item, in its own category or another (the user, 2026-12-28: "category 里面的item 可以移动"). Lines stand on screen and in print in the list's own order. Null = it stays. */
+export function placeLine<L extends PlacedLine>(lines: readonly L[], id: string, ci: CatKey, by?: { line: string; after: boolean }): L[] | null {
+  const l = lines.find(x => x.id === id);
+  if (!l) return null;
+  const moved = l.ci === ci ? l : moveLine(l, ci), rest = lines.filter(x => x.id !== id), at = by ? rest.findIndex(x => x.id === by.line && x.ci === ci) : -1;
+  const next = at < 0 ? lines.map(x => (x.id === id ? moved : x)) : [...rest.slice(0, at + (by!.after ? 1 : 0)), moved, ...rest.slice(at + (by!.after ? 1 : 0))];
+  const seen = (ls: readonly L[]) => ls.filter(x => x.ci === ci).map(x => x.id).join("\n");
+  return moved === l && seen(next) === seen(lines) ? null : next;
+}
+
+/** Lines made again (a copy, the other version) in the order their earlier selves stood; one with no earlier self keeps its place. */
+export function inOrder<L extends { id: string }>(lines: readonly L[], ids: readonly string[]): L[] {
+  const known = new Map(lines.map(l => [l.id, l])), queue = [...new Set(ids)].filter(id => known.has(id)), set = new Set(queue);
+  let n = 0;
+  return lines.map(l => (set.has(l.id) ? known.get(queue[n++])! : l));
+}
+
 /** Copy to a category (the user, 2026-12-28: "同时能复制"): an item of its own there, added to the package at its price; the one copied stays. */
 export function copyLine<L extends PlacedLine>(l: L & { qty?: number }, ci: CatKey, id: string): L {
   const { home: _was, ...rest } = l; void _was;

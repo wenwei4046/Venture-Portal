@@ -8,7 +8,7 @@ import { srcOf, sourceOn, kindSrc, QUOTE_SOURCES, SRC_LABEL, isFileSrc } from ".
 import { addsUp, convertPayload, customerDesc, unmatchedCount, withContsSkus } from "../lib/conts";
 import { filledFrom, QUOTE_HAS } from "../lib/erp-fields";
 import { lineUnit, per, unitWord } from "../lib/units";
-import { CAT_IDEAS, OWN_CAT_MAX, catNameError, arrangeCats, catOf, moveCat, copyLine, linesWithoutCat, moveLine, withOwnCats } from "../lib/own-cats";
+import { CAT_IDEAS, OWN_CAT_MAX, catNameError, arrangeCats, catOf, moveCat, copyLine, inOrder, linesWithoutCat, moveLine, placeLine, withOwnCats } from "../lib/own-cats";
 import { irqEnv, onContsSkus } from "../env";
 import { lineDrag } from "../lib/line-drag";
 import { makeQuotePdf } from "../lib/quote-pdf";
@@ -68,21 +68,21 @@ export function copyLines(old, p, catalog) {
     const named = hits.filter(c => c.name === l.name), costs = new Set((named.length ? named : hits).map(c => +c.cost));
     return costs.size === 1 ? [...costs][0] : l.cost; // two products may share a code: no guessing between their prices
   };
-  const used = new Set(), added = [];
+  const used = new Set(), added = [], order = []; // order: each earlier line's own here, for the order items were dragged to
   (old || []).forEach(l => {
-    const o = l.orig, at = l.home ?? l.ci, moved = l.home !== undefined, add = () => added.push({ ...l, home: undefined, id: "c" + l.id, ci: typeof l.ci === "string" ? l.ci : Math.min(l.ci, p.cats.length - 1), cost: now(l), orig: null });
+    const o = l.orig, at = l.home ?? l.ci, moved = l.home !== undefined, add = () => order.push("c" + l.id) && added.push({ ...l, home: undefined, id: "c" + l.id, ci: typeof l.ci === "string" ? l.ci : Math.min(l.ci, p.cats.length - 1), cost: now(l), orig: null });
     if (!o) { add(); return; }
     const swapped = !same(l, o), priced = !!(l.adjust || o.adjust) && l.cost !== o.cost;
     const changed = swapped || l.qty !== o.qty || l.cost !== o.cost;
-    if (!changed && !moved) return;
+    if (!changed && !moved) { if (fresh.some(x => x.id === l.id && same(x.orig, o))) order.push(l.id); return; }
     const free = x => !used.has(x.id) && same(x.orig, o);
     const t = fresh.find(x => x.id === l.id && free(x)) || fresh.find(x => x.ci === at && free(x)) || fresh.find(free);
     if (!t) { if (changed && l.qty > 0) add(); return; } // the room type no longer has the line: what was chosen for it stays
-    used.add(t.id);
+    used.add(t.id); order.push(t.id);
     Object.assign(t, { qty: l.qty }, swapped ? { name: l.name, desc: l.desc, code: l.code, src: l.src, img: l.img, color: l.color, cost: now(l) } : {}, priced ? { cost: l.cost } : {});
     if (moved && (typeof l.ci === "string" || l.ci < p.cats.length)) Object.assign(t, moveLine(t, l.ci));
   });
-  return [...fresh, ...added];
+  return inOrder([...fresh, ...added], order);
 }
 
 /** Two kept quotations say the same: whatever order the server gives their keys back in, and whichever step was open. */
@@ -219,27 +219,30 @@ export class QuoteLogic extends DcLogic {
 
   load(pid, data = this.state.data, keep = false) {
     const p = data.packages.find(x => x.id === pid);
-    const lines = [];
+    let lines = [];
     p.cats.forEach((c, ci) => c.items.forEach((it, ii) => lines.push({ id: `${pid}-${ci}-${ii}`, ci, ...it, orig: { ...it } })));
     if (keep && this.state.lines.length) {
       // Switching Classic ↔ Build in: carry every edit outside the bedrooms onto the new package.
       const old = data.packages.find(x => x.id === this.state.pid);
       const okey = o => [o.name, o.desc, o.code, o.cost, o.qty].join("|");
+      const order = [], paired = new Set(); // the order items were dragged to goes with them
       this.state.lines.forEach(l => {
         const there = k => (typeof k === "string" ? k : p.cats.findIndex(c => c.name === (old.cats[k] || {}).name)); // the same category in the other version
-        if (!l.orig && typeof l.ci === "string") { lines.push({ ...l, home: undefined }); return; } // in a category of the quotation's own
+        if (!l.orig && typeof l.ci === "string") { lines.push({ ...l, home: undefined }); order.push(l.id); return; } // in a category of the quotation's own
         const from = l.home ?? l.ci, cname = (old.cats[l.orig ? from : l.ci] || {}).name; // a package's line is looked for where it came from
         if (cname === undefined || BEDROOM.test(cname)) return;
         const ci = p.cats.findIndex(c => c.name === cname);
         if (ci < 0) return;
-        if (!l.orig) { lines.push({ ...l, home: undefined, ci }); return; }
+        if (!l.orig) { lines.push({ ...l, home: undefined, ci }); order.push(l.id); return; }
         const changed = l.cost !== l.orig.cost || l.qty !== l.orig.qty || l.code !== l.orig.code || l.name !== l.orig.name;
         const to = l.home !== undefined ? there(l.ci) : ci;
+        const t = lines.find(x => !paired.has(x.id) && (x.home ?? x.ci) === ci && x.orig && okey(x.orig) === okey(l.orig));
+        if (t) { paired.add(t.id); order.push(t.id); }
         if (!changed && to === ci) return;
-        const t = lines.find(x => x.ci === ci && x.orig && okey(x.orig) === okey(l.orig));
         if (t && changed) Object.assign(t, { name: l.name, desc: l.desc, code: l.code, src: l.src, cost: l.cost, qty: l.qty });
         if (t && to !== ci && to !== -1) Object.assign(t, moveLine(t, to));
       });
+      lines = inOrder(lines, order);
     }
     // The other version's categories take the same order, by name.
     const names = keep ? (data.packages.find(x => x.id === this.state.pid) || { cats: [] }).cats : [];
@@ -288,6 +291,15 @@ export class QuoteLogic extends DcLogic {
     this.setState(s => ({ moving: null, lines: s.lines.map(x => (x.id === id ? moveLine(x, c.key) : x)) }));
     this.flash(`Moved to ${c.label}`);
   }
+  /** Dropped beside another item: that place, in its own category or another. */
+  dropLine(id, cat, by) {
+    const { pkg } = this.calc(), c = pkg && this.places(pkg).find(x => String(x.key) === cat), l = this.state.lines.find(x => x.id === id);
+    if (!c || !l) return;
+    const lines = placeLine(this.state.lines, id, c.key, by);
+    if (!lines) return;
+    this.setState({ moving: null, lines });
+    this.flash(l.ci === c.key ? `${title(l.name)} moved` : `Moved to ${c.label}`);
+  }
   copyTo(id, c) {
     this.setState(s => { const at = s.lines.findIndex(x => x.id === id); return at < 0 ? { moving: null } : { moving: null, lines: [...s.lines.slice(0, at + 1), copyLine(s.lines[at], c.key, `n${Date.now()}-${s.lines.length}`), ...s.lines.slice(at + 1)] }; });
     this.flash(`Copied to ${c.label}`);
@@ -306,7 +318,7 @@ export class QuoteLogic extends DcLogic {
     if (el === this._dragEl) return;
     this.offDrag && this.offDrag(); this._dragEl = el;
     this.offDrag = el ? lineDrag(el, {
-      drop: (id, cat) => { const { pkg } = this.calc(), c = pkg && this.places(pkg).find(x => String(x.key) === cat); if (c) this.moveTo(id, c); },
+      drop: (id, cat, by) => this.dropLine(id, cat, by),
       dropCat: (key, to, after) => this.dropCat(key, to, after),
       hold: id => this.setState({ moving: id, moveCopy: false }),
       tab: key => this.setState({ czTab: key }),

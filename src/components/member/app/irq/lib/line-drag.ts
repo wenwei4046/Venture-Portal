@@ -1,12 +1,13 @@
 // Hold an item in Customize and drag it to another category (the user, 2026-12-28: "能不能长按就能移来移去，同时能复制").
 // One set of listeners on the screen's root: a row is `[data-line]`, a category `[data-cat]`, a phone's tab `[data-cztab]`.
 // A category's title (`[data-cathead]`) held is the whole category, dropped before or after another: a bar shows where.
+// An item, too, lands where the bar shows, in its own category or another ("category 里面的item 可以移动").
 // Held and let go without moving, the row opens its Move | Copy choices instead.
 const HOLD_MS = 380, SLOP = 8, EDGE = 72, TAB_MS = 350;
 
 export interface LineDragHost {
-  /** Dropped on a category other than its own. */
-  drop: (line: string, cat: string) => void;
+  /** Dropped on a category: before or after one of its items, or with none named, just in it. */
+  drop: (line: string, cat: string, by?: { line: string; after: boolean }) => void;
   /** A whole category dropped before or after another. */
   dropCat: (cat: string, to: string, after: boolean) => void;
   /** Held and let go where it was. */
@@ -20,7 +21,7 @@ const inside = (r: DOMRect, x: number, y: number) => x >= r.left && x <= r.right
 
 export function lineDrag(root: HTMLElement, host: LineDragHost): () => void {
   let held: { id: number; line: string | null; row: HTMLElement; from: string; target: EventTarget | null; touch: boolean; x0: number; y0: number; x: number; y: number; dy: number; timer: number } | null = null;
-  let spot: { to: string; after: boolean } | null = null, bar: HTMLElement | null = null;
+  let spot: { to: string; after: boolean } | null = null, into: string | undefined, bar: HTMLElement | null = null;
   let on = false, moved = false, ghost: HTMLElement | null = null, over: HTMLElement | null = null, tab = "", tabT = 0, raf = 0, eatClick = 0;
 
   const scroller = () => root.querySelector<HTMLElement>("main");
@@ -44,6 +45,26 @@ export function lineDrag(root: HTMLElement, host: LineDragHost): () => void {
     const at = spot?.after ? best.r.bottom + 4 : best.r.top - 8;
     Object.assign(bar.style, { display: spot ? "block" : "none", left: `${best.r.left}px`, width: `${best.r.width}px`, top: `${box ? Math.min(box.bottom - 4, Math.max(box.top, at)) : at}px` });
   };
+  /** An item held over a category: the bar between the two items it would stand between; none where it already stands. */
+  const markLine = (y: number, cat: HTMLElement | undefined, box: DOMRect | undefined) => {
+    spot = null;
+    const all = cat ? [...cat.querySelectorAll<HTMLElement>("[data-line]")] : [], at = all.findIndex(e => e.dataset.line === held?.line);
+    let best: { i: number; r: DOMRect; off: number } | null = null;
+    all.forEach((e, i) => {
+      if (i === at) return;
+      const r = e.getBoundingClientRect(), off = Math.max(r.top - y, y - r.bottom, 0);
+      if (!best || off < best.off) best = { i, r, off };
+    });
+    const b = best as { i: number; r: DOMRect; off: number } | null, own = at >= 0 ? all[at].getBoundingClientRect() : null;
+    if (b && !(own && y >= own.top && y <= own.bottom)) {
+      const after = y > b.r.top + b.r.height / 2, stays = at >= 0 && b.i + (after ? 1 : -1) === at;
+      if (!stays) spot = { to: all[b.i].dataset.line || "", after };
+    }
+    if (!bar) return;
+    if (!b || !spot) { bar.style.display = "none"; return; }
+    const top = (spot as { after: boolean }).after ? b.r.bottom - 2 : b.r.top - 2;
+    Object.assign(bar.style, { display: "block", left: `${b.r.left}px`, width: `${b.r.width}px`, top: `${box ? Math.min(box.bottom - 4, Math.max(box.top, top)) : top}px` });
+  };
   const look = () => {
     if (!held) return;
     const { x, y } = held;
@@ -55,6 +76,8 @@ export function lineDrag(root: HTMLElement, host: LineDragHost): () => void {
     const seen = !t && (!box || inside(box, x, y));
     const cat = seen ? [...root.querySelectorAll<HTMLElement>("[data-cat]")].find(e => inside(e.getBoundingClientRect(), x, y)) : undefined;
     light(cat && cat.dataset.cat !== held.from ? cat : null);
+    into = cat?.dataset.cat;
+    markLine(y, cat, box);
   };
   const roll = () => { // the page follows an item held near its top or foot
     const m = scroller(), r = m?.getBoundingClientRect();
@@ -73,11 +96,9 @@ export function lineDrag(root: HTMLElement, host: LineDragHost): () => void {
     ghost = held.row.cloneNode(true) as HTMLElement;
     ghost.removeAttribute("data-line"); ghost.removeAttribute("data-cathead"); ghost.setAttribute("aria-hidden", "true"); ghost.setAttribute("data-irq-ghost", "");
     Object.assign(ghost.style, { position: "fixed", left: `${r.left}px`, top: "0", width: `${r.width}px`, boxSizing: "border-box", zIndex: "400", margin: "0", pointerEvents: "none", borderRadius: "14px", padding: "10px 12px", background: "var(--irq-c-ffffff, #FFFFFF)", boxShadow: "0 14px 34px rgba(0,0,0,.28)" });
-    if (held.line === null) {
-      bar = root.appendChild(document.createElement("div"));
-      bar.setAttribute("data-irq-bar", "");
-      Object.assign(bar.style, { position: "fixed", display: "none", height: "4px", borderRadius: "2px", background: "var(--irq-cta, #111111)", zIndex: "399", pointerEvents: "none" });
-    }
+    bar = root.appendChild(document.createElement("div"));
+    bar.setAttribute("data-irq-bar", "");
+    Object.assign(bar.style, { position: "fixed", display: "none", height: "4px", borderRadius: "2px", background: "var(--irq-cta, #111111)", zIndex: "401", pointerEvents: "none" }); // over what is held, or it hides the place
     root.appendChild(ghost); dim(held).style.opacity = ".35"; place();
     try { navigator.vibrate?.(12); } catch { /* not every phone */ }
     raf = requestAnimationFrame(roll);
@@ -85,7 +106,7 @@ export function lineDrag(root: HTMLElement, host: LineDragHost): () => void {
   const end = () => {
     if (held) { clearTimeout(held.timer); dim(held).style.opacity = ""; held.target?.removeEventListener("touchmove", still as EventListener); }
     clearTimeout(tabT); cancelAnimationFrame(raf); light(null); ghost?.remove(); bar?.remove();
-    held = null; on = false; ghost = null; bar = null; spot = null; tab = "";
+    held = null; on = false; ghost = null; bar = null; spot = null; into = undefined; tab = "";
   };
   // An iPhone scrolls the page under the finger unless a listener that was there before the touch says no.
   const still = (e: Event) => { if (on && e.cancelable) e.preventDefault(); };
@@ -108,12 +129,12 @@ export function lineDrag(root: HTMLElement, host: LineDragHost): () => void {
   };
   const up = (e: PointerEvent) => {
     if (!held || e.pointerId !== held.id) return;
-    const { line, from } = held, to = spot, cat = over?.dataset.cat, was = on, went = moved;
+    const { line, from } = held, to = spot, cat = into, was = on, went = moved;
     end();
     if (!was) return;
     eatClick = Date.now() + 400; // the click a browser sends after a hold would open the photo
     if (line === null) { if (went && to) host.dropCat(from, to.to, to.after); return; }
-    if (!went) host.hold(line); else if (cat !== undefined) host.drop(line, cat);
+    if (!went) host.hold(line); else if (cat !== undefined && to) host.drop(line, cat, { line: to.to, after: to.after }); else if (cat !== undefined && cat !== from) host.drop(line, cat);
   };
   const cancel = (e: Event) => { if (held && (e as PointerEvent).pointerId === held.id) end(); };
   const click = (e: Event) => { if (Date.now() < eatClick) { eatClick = 0; e.stopPropagation(); e.preventDefault(); } };

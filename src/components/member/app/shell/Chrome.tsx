@@ -229,7 +229,9 @@ export function DeskAside({ active, count, notifOpen, me, products, quoteSetting
   onProfile: () => void;
 }) {
   const tab = active === "calc" ? "quote" : active;
-  const productsOn = active === "products";
+  // Quote settings lie over whichever screen they were opened from: they are lit, that screen's row is not.
+  const settingsOn = !!quoteSettings?.on;
+  const productsOn = active === "products" && !settingsOn;
   return (
     <aside className={s.aside}>
       <button className={s.asideLogo} onClick={() => onGo(home)}>
@@ -237,7 +239,7 @@ export function DeskAside({ active, count, notifOpen, me, products, quoteSetting
         <span className={s.asideDept}>Revenue</span>
       </button>
       {DESK_NAV.filter(n => !hidden.includes(n.id)).map((n, i, shown) => {
-        const on = tab === n.id;
+        const on = tab === n.id && !settingsOn;
         // The CRM sits right under Arena (the owner, 2026-10-16: "把 crm 的入口拉出來，加到 Revenue app, arena 的下面"),
         // or before Profile when their ticks close Arena.
         const crmHere = !!crm && (n.id === "arena" || (n.id === "account" && !shown.some(x => x.id === "arena")));
@@ -274,7 +276,7 @@ export function DeskAside({ active, count, notifOpen, me, products, quoteSetting
       {it && (
         <>
           {products?.group === it.group ? null : <span className={s.asideGroup}>{it.group}</span>}
-          <button className={`${s.asideNav} ${s.asideNotif} ${it.on ? s.asideNavOn : ""}`} onClick={it.onOpen} aria-current={it.on ? "page" : undefined}>
+          <button className={`${s.asideNav} ${s.asideNotif} ${it.on && !settingsOn ? s.asideNavOn : ""}`} onClick={it.onOpen} aria-current={it.on && !settingsOn ? "page" : undefined}>
             <Svg d={ICON.help} size={20} sw={1.8} /><span className={s.asideNotifLabel}>IT requests</span>
             {it.count > 0 && <span className={s.asideCount}>{badgeCount(it.count)}</span>}
           </button>

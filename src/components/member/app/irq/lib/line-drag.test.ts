@@ -38,6 +38,22 @@ describe("an item held in Customize", () => {
     expect(host.drop).not.toHaveBeenCalled(); expect(host.hold).not.toHaveBeenCalled();
   });
 
+  it("goes before or after another item of its category, a bar showing where, and nowhere when it would stay", () => {
+    const cat = $('[data-cat="0"]');
+    cat.insertAdjacentHTML("beforeend", '<div data-line="b">Table</div><div data-line="c">Lamp</div>');
+    box(cat, 100, 200); box($('[data-line="b"]'), 180, 40); box($('[data-line="c"]'), 220, 40);
+    const drag = (y: number) => { fire($("#n"), "pointerdown", 140); vi.advanceTimersByTime(400); fire(window, "pointermove", y); };
+    drag(185);
+    expect($("[data-irq-bar]").style.display).toBe("none"); // before the next one is where it stands
+    fire(window, "pointerup", 185);
+    expect(host.drop).not.toHaveBeenCalled();
+    drag(255);
+    expect([$("[data-irq-bar]").style.display, $("[data-irq-bar]").style.top, cat.style.outline]).toEqual(["block", "258px", ""]);
+    fire(window, "pointerup", 255);
+    expect(host.drop).toHaveBeenCalledExactlyOnceWith("a", "0", { line: "c", after: true });
+    expect($("[data-irq-bar]")).toBeNull();
+  });
+
   it("held by its title, the whole category goes before or after another, a bar showing where", () => {
     fire($("#h"), "pointerdown", 105); vi.advanceTimersByTime(400);
     expect($('[data-cat="0"]').style.opacity).toBe(".35");
