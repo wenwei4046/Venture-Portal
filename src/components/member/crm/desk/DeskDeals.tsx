@@ -88,6 +88,7 @@ export function DeskDeals({ v }: { v: DeskDealsVM }) {
                           <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "1px" }}>
                             <span title={r.name} style={{ ...TWO, fontWeight: 600 }}>{r.name}</span>
                             {r.doc && <span data-deal-doc="" title={r.doc} style={{ font: "500 11.5px Inter, sans-serif", color: "var(--crm-muted)", overflow: "hidden", textOverflow: "ellipsis" }}>{r.doc}</span>}
+                            {r.typed && <span data-deal-typed="" title={r.typed} style={{ ...TWO, textWrap: "balance", font: "500 11.5px/1.35 Inter, sans-serif", color: "var(--crm-muted)" }}>{r.typed}</span>}
                           </span>
                         </span>
                       </td>

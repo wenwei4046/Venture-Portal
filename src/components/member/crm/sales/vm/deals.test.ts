@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allClosedDeals, closedDeals, dealsByMonth, dealsIn, dealsView, ordersIn, tookOf } from "./deals";
+import { allClosedDeals, closedDeals, dealsByMonth, dealsIn, dealsView, countedIn, tookOf } from "./deals";
 import type { CrmData } from "@/lib/member/crm-data";
 import { ordersFrom } from "@/lib/member/crm-orders";
 
@@ -32,7 +32,7 @@ describe("the closed deals", () => {
   it("are the ERP's orders, newest first, by the CRM's name once linked; a cancelled one is none", () => {
     const d = allClosedDeals(data);
     expect(d.filter(x => x.doc).map(x => [x.doc, x.name, x.amount, x.customerId])).toEqual([["SO-3", "A", 12000, "a"], ["SO-2", "C", 5000, "c"], ["SO-1", "ERP SO-1", 8000.5, null]]);
-    expect(ordersIn(d)).toBe(3);
+    expect(countedIn(d)).toBe(3);
   });
   it("and, with no amount, the Won customers no order is linked to — nobody twice", () => {
     expect(allClosedDeals(data).filter(x => !x.doc).map(x => [x.name, x.amount, x.at])).toEqual([["E", null, "2026-10-10T02:00:00Z"], ["B", null, "2026-09-03T02:00:00Z"]]);
@@ -96,5 +96,26 @@ describe("Closed deals' periods and how long a deal took (the owner, 2026-11-23)
     expect(tookOf("2026-11-01T02:00:00Z", "2026-11-18T06:00:00Z")).toBe("17 days");
     expect(tookOf("2026-11-18T01:00:00Z", "2026-11-18T09:00:00Z")).toBe("Same day");
     expect(tookOf(undefined, "2026-11-18T09:00:00Z")).toBe("");
+  });
+});
+
+describe("an older deal, won before the amount came from the ERP (the user, 2026-12-28: \"旧单显示以前填的金额并算进总数\")", () => {
+  // f was won with RM 22,300 typed; g too, and its order has since been linked; h's order was cancelled in the ERP; i was marked today, when nothing is typed.
+  const won = (id: number, customerId: string, at: string, amount: number | null) => ({ id, kind: "won", customerId, actor: "me", owner: "me", data: { amount }, at });
+  const old = {
+    customers: [C("f", "won", "me", null), C("g", "won", "me", 85594), C("h", "won", "me", null), C("i", "won", "me", null)], visits: [],
+    events: [won(1, "f", "2026-12-20T02:00:00Z", 20000), won(2, "f", "2026-12-22T02:00:00Z", 22300), won(3, "g", "2026-12-18T02:00:00Z", 85894), won(4, "h", "2026-12-10T02:00:00Z", 9000), won(5, "i", "2026-12-28T02:00:00Z", null)],
+    orders: ordersFrom([order("SO-8", "2026-12-18", 85594, "g", [["me", 1]]), order("SO-9", "2026-12-10", 9000, "h", [["me", 1]], { stopped: "Cancelled in the ERP" })]),
+  } as unknown as CrmData;
+  it("stands at the amount last typed, until its order is linked: then at the ERP's, once", () => {
+    expect(closedDeals(old, "me").map(d => [d.name, d.doc, d.amount, d.typed])).toEqual([["I", null, null, undefined], ["F", null, 22300, true], ["G", "SO-8", 85594, undefined], ["H", null, null, undefined]]);
+    const linked = { ...old, orders: [...old.orders!, ...ordersFrom([order("SO-15", "2026-12-21", 22000, "f", [["me", 1]])])] } as CrmData;
+    expect(closedDeals(linked, "me").filter(d => d.name === "F").map(d => [d.doc, d.amount, d.typed])).toEqual([["SO-15", 22000, undefined]]);
+  });
+  it("is in the month's total and the page's, and says where the amount is from", () => {
+    const v = dealsView({ ...base, now: new Date("2026-12-28T04:00:00Z"), deals: closedDeals(old, "me") });
+    expect([v.total, v.count, v.avg]).toEqual(["RM 107,894", "2", "RM 53,947"]);
+    expect(v.months.map(m => [m.label, m.n, m.total])).toEqual([["December 2026", 2, "RM 107,894"], ["Won, no sales order yet", 2, ""]]);
+    expect(v.months[0].rows.map(r => [r.name, r.amount, r.when, r.doc, r.typed])).toEqual([["F", "RM 22,300", "Won 22 Dec", "", "CRM amount, not linked to ERP"], ["G", "RM 85,594", "18 Dec", "SO-8", ""]]);
   });
 });
