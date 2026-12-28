@@ -20,6 +20,29 @@ export function withOwnCats<C extends QuoteCat>(cats: readonly C[], own: readonl
   return out;
 }
 
+/** Where a dragged category stands: every category of the quotation in order, each with its tab. Empty until one is moved. */
+export type CatOrder = { key: CatKey; section: string }[];
+
+/** The categories in the order dragged to; one added since stands after the last of its tab. */
+export function arrangeCats<C extends QuoteCat & { key: CatKey }>(cats: readonly C[], order: CatOrder | null | undefined, sectionOf: (c: C) => string): C[] {
+  if (!order?.length) return [...cats];
+  const out = order.flatMap(o => cats.filter(c => c.key === o.key).map(c => (sectionOf(c) === o.section ? c : { ...c, section: o.section })));
+  for (const c of cats) {
+    if (order.some(o => o.key === c.key)) continue;
+    const at = out.map(sectionOf).lastIndexOf(sectionOf(c));
+    out.splice(at < 0 ? out.length : at + 1, 0, c);
+  }
+  return out;
+}
+
+/** A category dragged to just before or after another, into that one's tab (the user, 2026-12-28: "categories 可以整个移动，包含里面的items"). Null = it stays. */
+export function moveCat(now: CatOrder, key: CatKey, to: CatKey, after: boolean): CatOrder | null {
+  const cat = now.find(c => c.key === key), rest = now.filter(c => c.key !== key), at = rest.findIndex(c => c.key === to);
+  if (!cat || at < 0) return null;
+  const next = [...rest.slice(0, at + (after ? 1 : 0)), { key, section: rest[at].section }, ...rest.slice(at + (after ? 1 : 0))];
+  return next.every((c, i) => c.key === now[i].key && c.section === now[i].section) ? null : next;
+}
+
 /** The category a line's `ci` names. */
 export const catOf = <C extends QuoteCat>(cats: readonly C[] | null | undefined, ci: CatKey): C | undefined => (cats || []).find((c, i) => (c.key ?? i) === ci);
 
@@ -30,3 +53,27 @@ export function catNameError(name: string, cats: readonly QuoteCat[]): string {
   if (n.length > OWN_CAT_MAX) return `At most ${OWN_CAT_MAX} characters`;
   return cats.some(c => c.name.trim().toUpperCase() === n) ? `${name.trim()} is already there` : "";
 }
+
+/** A line stands in the category `ci` names; one moved there keeps where it came from (`home`). */
+export interface PlacedLine { id: string; ci: CatKey; home?: CatKey; orig?: unknown }
+
+/** Move to another category (the user, 2026-12-28: "quotation 的items 可以移来移去不同的catagory"): only its place changes. Back home, it is as it was. */
+export function moveLine<L extends PlacedLine>(l: L, ci: CatKey): L {
+  const { home = l.ci, ...rest } = l;
+  return (home === ci ? { ...rest, ci } : { ...rest, ci, home }) as L;
+}
+
+/** Copy to a category (the user, 2026-12-28: "同时能复制"): an item of its own there, added to the package at its price; the one copied stays. */
+export function copyLine<L extends PlacedLine>(l: L & { qty?: number }, ci: CatKey, id: string): L {
+  const { home: _was, ...rest } = l; void _was;
+  return { ...rest, id, ci, qty: Math.max(1, l.qty ?? 1), orig: null } as unknown as L;
+}
+
+/** A category of the quotation's own taken away: what was moved into it goes back where it came from, what was added there goes with it. */
+export const linesWithoutCat = <L extends PlacedLine>(lines: readonly L[], key: CatKey): L[] =>
+  lines.filter(l => l.ci !== key || l.home !== undefined).map(l => {
+    if (l.ci === key) return moveLine(l, l.home as CatKey);
+    if (l.home !== key) return l;
+    const { home: _gone, ...rest } = l; void _gone;
+    return rest as L;
+  });

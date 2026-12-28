@@ -8,7 +8,8 @@
  * writes (PROPOSALS.md B1–B6) — each a database function that asks who may, as every CRM write does.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { crmWrite, fetchAdDaily, fetchCrmHistory, saveCrmShowroomExtras } from "@/app/(member)/member/crm-actions";
+import { readAdDaily } from "../shared/crm-read";
+import { crmWrite, fetchCrmHistory, saveCrmShowroomExtras } from "@/app/(member)/member/crm-actions";
 import { cachedFigs, keepFigs } from "./meta-cache";
 import { askAgainSoon } from "../shared/ad-figures-read";
 import { metaAdIds, prefetchNeeds } from "./vm/prefetch";
@@ -494,7 +495,7 @@ export default function DeskScreens(p: DeskScreensProps) {
     const ids = dayNeed.ids.filter(id => !askedDays.current.has(`${dayNeed.key}|${id}`));
     if (!ids.length) return;
     ids.forEach(id => askedDays.current.add(`${dayNeed.key}|${id}`));
-    void fetchAdDaily(ids, dayNeed.since, dayNeed.until).then(r => {
+    void readAdDaily(ids, dayNeed.since, dayNeed.until).then(r => {
       const days = r.ok ? r.days : Object.fromEntries(ids.map(id => [id, null]));
       setUi(u => ({ ...u, apDaily: { ...u.apDaily, [dayNeed.key]: { ...(u.apDaily[dayNeed.key] ?? {}), ...days } } }));
     });

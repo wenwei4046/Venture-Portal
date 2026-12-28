@@ -8,8 +8,9 @@ import { srcOf, sourceOn, kindSrc, QUOTE_SOURCES, SRC_LABEL, isFileSrc } from ".
 import { addsUp, convertPayload, customerDesc, unmatchedCount, withContsSkus } from "../lib/conts";
 import { filledFrom, QUOTE_HAS } from "../lib/erp-fields";
 import { lineUnit, per, unitWord } from "../lib/units";
-import { CAT_IDEAS, OWN_CAT_MAX, catNameError, catOf, withOwnCats } from "../lib/own-cats";
+import { CAT_IDEAS, OWN_CAT_MAX, catNameError, arrangeCats, catOf, moveCat, copyLine, linesWithoutCat, moveLine, withOwnCats } from "../lib/own-cats";
 import { irqEnv, onContsSkus } from "../env";
+import { lineDrag } from "../lib/line-drag";
 import { makeQuotePdf } from "../lib/quote-pdf";
 import { irqStorage } from "../storage";
 import seedPackages from "../data/packages.json";
@@ -69,15 +70,17 @@ export function copyLines(old, p, catalog) {
   };
   const used = new Set(), added = [];
   (old || []).forEach(l => {
-    const o = l.orig, add = () => added.push({ ...l, id: "c" + l.id, ci: typeof l.ci === "string" ? l.ci : Math.min(l.ci, p.cats.length - 1), cost: now(l), orig: null });
+    const o = l.orig, at = l.home ?? l.ci, moved = l.home !== undefined, add = () => added.push({ ...l, home: undefined, id: "c" + l.id, ci: typeof l.ci === "string" ? l.ci : Math.min(l.ci, p.cats.length - 1), cost: now(l), orig: null });
     if (!o) { add(); return; }
     const swapped = !same(l, o), priced = !!(l.adjust || o.adjust) && l.cost !== o.cost;
-    if (!swapped && l.qty === o.qty && l.cost === o.cost) return;
+    const changed = swapped || l.qty !== o.qty || l.cost !== o.cost;
+    if (!changed && !moved) return;
     const free = x => !used.has(x.id) && same(x.orig, o);
-    const t = fresh.find(x => x.id === l.id && free(x)) || fresh.find(x => x.ci === l.ci && free(x)) || fresh.find(free);
-    if (!t) { if (l.qty > 0) add(); return; } // the room type no longer has the line: what was chosen for it stays
+    const t = fresh.find(x => x.id === l.id && free(x)) || fresh.find(x => x.ci === at && free(x)) || fresh.find(free);
+    if (!t) { if (changed && l.qty > 0) add(); return; } // the room type no longer has the line: what was chosen for it stays
     used.add(t.id);
     Object.assign(t, { qty: l.qty }, swapped ? { name: l.name, desc: l.desc, code: l.code, src: l.src, img: l.img, color: l.color, cost: now(l) } : {}, priced ? { cost: l.cost } : {});
+    if (moved && (typeof l.ci === "string" || l.ci < p.cats.length)) Object.assign(t, moveLine(t, l.ci));
   });
   return [...fresh, ...added];
 }
@@ -99,7 +102,7 @@ export class QuoteLogic extends DcLogic {
     const st = this.state, was = !asNew && st.draftId ? this.drafts().find(x => x.id === st.draftId) : null, { total } = this.calc(), p = st.data && st.data.packages.find(x => x.id === st.pid);
     const id = (!asNew && !(was && was.done && !sent) && st.draftId) || "d" + Date.now().toString(36);
     const d = { id, at: Date.now(), name: st.cust.att || "Unnamed customer", room: p ? [p.groupLabel || p.name, this.lib.versionWord(st.data?.packages, p)].filter(Boolean).join(" · ") : "", total,
-      s: { step: st.step, pid: st.pid, cust: st.cust, crm: st.crm || {}, crmId: st.crmId || null, crmPick: st.crmPick || null, extra: st.extra, sigs: st.sigs, lines: st.lines, discount: st.discount, styleId: st.styleId || null, room: st.room || null, withMood: !!st.withMood, sumOnly: !!st.sumOnly, copied: st.copied || null, ownCats: (st.ownCats || []).length ? st.ownCats : undefined } };
+      s: { step: st.step, pid: st.pid, cust: st.cust, crm: st.crm || {}, crmId: st.crmId || null, crmPick: st.crmPick || null, extra: st.extra, sigs: st.sigs, lines: st.lines, discount: st.discount, styleId: st.styleId || null, room: st.room || null, withMood: !!st.withMood, sumOnly: !!st.sumOnly, copied: st.copied || null, ownCats: (st.ownCats || []).length ? st.ownCats : undefined, catOrder: (st.catOrder || []).length ? st.catOrder : undefined } };
     if (sent) d.done = d.at;
     const list = [d, ...this.drafts().filter(x => x.id !== id)];
     if (this.props.readOnly) { this.flash("Read-only while viewing as"); return false; }
@@ -117,7 +120,7 @@ export class QuoteLogic extends DcLogic {
     const other = !!was && ((was.s.crmId && st.crmId && was.s.crmId !== st.crmId) || String(was.name || "").trim().toLowerCase() !== String(st.cust.att || "Unnamed customer").trim().toLowerCase());
     return this.saveDraft({ sent: true, asNew: other });
   }
-  openDraft(d) { this.setState({ ownCats: [], catAdd: null, withMood: false, sumOnly: false, copied: null, selOpen: null, ...d.s, home: false, draftId: d.id, draftAt: d.at, draftsOpen: false, sheet: null }); this.flash(d.done ? "Quotation opened" : "Draft opened"); }
+  openDraft(d) { this.setState({ ownCats: [], catOrder: [], catAdd: null, moving: null, withMood: false, sumOnly: false, copied: null, selOpen: null, ...d.s, home: false, draftId: d.id, draftAt: d.at, draftsOpen: false, sheet: null }); this.flash(d.done ? "Quotation opened" : "Draft opened"); }
   /**
    * Duplicate (2026-12-22): a new quotation from an earlier one, for the same project and unit type. The room type, style,
    * items, discount and the quotation's sections come along; the customer's own details do not. The earlier one is untouched
@@ -130,7 +133,7 @@ export class QuoteLogic extends DcLogic {
     // Step 1's own answers are the customer's; the quotation's sections (Remarks …) are kept, shown on step 1 to amend.
     const asked = new Set(((this.cfg && this.cfg.doc.blocks) || []).filter(b => b.type === "facts").flatMap(b => (b.labels || []).filter(f => f.custom).map(f => f.key)));
     const extra = Object.fromEntries(Object.entries(s.extra || {}).filter(([k]) => !k.startsWith("ci_") && !asked.has(k)));
-    this.setState({ ownCats: s.ownCats || [], catAdd: null, withMood: !!s.withMood, sumOnly: !!s.sumOnly, discount: s.discount || "", styleId: s.styleId || null, room: s.room || null, pid: s.pid,
+    this.setState({ ownCats: s.ownCats || [], catOrder: s.catOrder || [], catAdd: null, withMood: !!s.withMood, sumOnly: !!s.sumOnly, discount: s.discount || "", styleId: s.styleId || null, room: s.room || null, pid: s.pid,
       lines: copyLines(s.lines, p, this.state.catalog), extra, sigs: {}, crm, crmId: null, crmPick: null, crmQ: "", crmOpen: false, copied: { crm, from: d.name },
       cust: { att: "", bill: "", building: old.building || "", unit: "", date: todayIso(), by: this.state.cust.by, ptype: old.ptype || "" },
       step: 1, home: false, draftId: null, draftAt: null, draftsOpen: false, armDraft: null, sheet: null, selOpen: null });
@@ -187,11 +190,11 @@ export class QuoteLogic extends DcLogic {
     this.setState({ width: window.innerWidth });
     this.onWinResize = () => { if (!this.ro) this.setState({ width: window.innerWidth }); };
     window.addEventListener("resize", this.onWinResize);
-    this.attachRo();
+    this.bindDrag(); this.attachRo();
   }
   attachRo() { const el = this.rootRef.current; if (this.ro || !el || !window.ResizeObserver) return; this.ro = new ResizeObserver(e => { const w = e[0].contentRect.width; if (Math.abs(w - this.state.width) > 1) this.setState({ width: w }); }); this.ro.observe(el); }
   componentDidUpdate() {
-    if (!this.ro) this.attachRo();
+    this.bindDrag(); if (!this.ro) this.attachRo();
   }
   touch() { return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches; }
   /** This quotation as a PDF (lib/quote-pdf.ts): made once for what is on screen now, again only when it changes. */
@@ -212,7 +215,7 @@ export class QuoteLogic extends DcLogic {
   pdfReady() { const key = this.docHtml(false); return this._pdf && this._pdf.key === key && this._pdf.blob ? this._pdf.blob : null; }
   pdfFile(blob) { return new File([blob], this.fileBase() + ".pdf", { type: "application/pdf" }); }
   saveFile(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-  componentWillUnmount() { window.removeEventListener("resize", this.onWinResize); clearInterval(this._slideT); window.removeEventListener("keydown", this.onZoomKey); this.ro && this.ro.disconnect(); clearTimeout(this.tt); this.offStore && this.offStore(); this.offConts && this.offConts(); clearTimeout(this._crmT); clearTimeout(this._pdfT); clearTimeout(this._csT); }
+  componentWillUnmount() { this.offDrag && this.offDrag(); this._dragEl = null; window.removeEventListener("resize", this.onWinResize); clearInterval(this._slideT); window.removeEventListener("keydown", this.onZoomKey); this.ro && this.ro.disconnect(); clearTimeout(this.tt); this.offStore && this.offStore(); this.offConts && this.offConts(); clearTimeout(this._crmT); clearTimeout(this._pdfT); clearTimeout(this._csT); }
 
   load(pid, data = this.state.data, keep = false) {
     const p = data.packages.find(x => x.id === pid);
@@ -223,19 +226,25 @@ export class QuoteLogic extends DcLogic {
       const old = data.packages.find(x => x.id === this.state.pid);
       const okey = o => [o.name, o.desc, o.code, o.cost, o.qty].join("|");
       this.state.lines.forEach(l => {
-        if (typeof l.ci === "string") { lines.push(l); return; } // in a category of the quotation's own
-        const cname = old.cats[l.ci].name;
-        if (BEDROOM.test(cname)) return;
+        const there = k => (typeof k === "string" ? k : p.cats.findIndex(c => c.name === (old.cats[k] || {}).name)); // the same category in the other version
+        if (!l.orig && typeof l.ci === "string") { lines.push({ ...l, home: undefined }); return; } // in a category of the quotation's own
+        const from = l.home ?? l.ci, cname = (old.cats[l.orig ? from : l.ci] || {}).name; // a package's line is looked for where it came from
+        if (cname === undefined || BEDROOM.test(cname)) return;
         const ci = p.cats.findIndex(c => c.name === cname);
         if (ci < 0) return;
-        if (!l.orig) { lines.push({ ...l, ci }); return; }
+        if (!l.orig) { lines.push({ ...l, home: undefined, ci }); return; }
         const changed = l.cost !== l.orig.cost || l.qty !== l.orig.qty || l.code !== l.orig.code || l.name !== l.orig.name;
-        if (!changed) return;
+        const to = l.home !== undefined ? there(l.ci) : ci;
+        if (!changed && to === ci) return;
         const t = lines.find(x => x.ci === ci && x.orig && okey(x.orig) === okey(l.orig));
-        if (t) Object.assign(t, { name: l.name, desc: l.desc, code: l.code, src: l.src, cost: l.cost, qty: l.qty });
+        if (t && changed) Object.assign(t, { name: l.name, desc: l.desc, code: l.code, src: l.src, cost: l.cost, qty: l.qty });
+        if (t && to !== ci && to !== -1) Object.assign(t, moveLine(t, to));
       });
     }
-    this.setState({ pid, lines, catAdd: null, ...(keep ? {} : { ownCats: [] }) });
+    // The other version's categories take the same order, by name.
+    const names = keep ? (data.packages.find(x => x.id === this.state.pid) || { cats: [] }).cats : [];
+    const catOrder = !keep ? [] : (this.state.catOrder || []).map(o => (typeof o.key === "string" ? o : { ...o, key: p.cats.findIndex(c => c.name === (names[o.key] || {}).name) })).filter(o => o.key !== -1);
+    this.setState({ pid, lines, catOrder, catAdd: null, moving: null, ...(keep ? {} : { ownCats: [] }) });
   }
   flash(msg) { clearTimeout(this.tt); this.setState({ toast: msg }); this.tt = setTimeout(() => this.setState({ toast: "" }), 2200); }
   setLine(id, fn) { this.setState(s => ({ lines: s.lines.map(l => (l.id === id ? fn(l) : l)) })); }
@@ -256,11 +265,52 @@ export class QuoteLogic extends DcLogic {
   }
   /** Its bin: at once while it is empty; with items in it a second press says so first. */
   ownCatRemove(c, ls) {
-    const armed = this.state.armCat === c.key, n = ls.filter(l => l.qty > 0).length;
+    const armed = this.state.armCat === c.key, n = ls.filter(l => l.qty > 0 && l.home === undefined).length; // what was moved in goes back, not away
     return { removeText: armed ? `Remove ${n} item${n === 1 ? "" : "s"}?` : "", remove: () => {
       if (n && !armed) { this.setState({ armCat: c.key }); return; }
-      this.setState(s => ({ armCat: null, ownCats: (s.ownCats || []).filter(o => o.id !== c.key), lines: s.lines.filter(l => l.ci !== c.key) }));
+      this.setState(s => ({ armCat: null, ownCats: (s.ownCats || []).filter(o => o.id !== c.key), lines: linesWithoutCat(s.lines, c.key) }));
     } };
+  }
+  secOfCat(c) { return c.own ? c.section : this.lib ? this.lib.sectionOfCat(this.cfg, c) : "furn"; }
+  /** A whole category, its items with it, dropped beside another. A tab keeps one: an empty tab is not drawn, so nothing could come back to it. */
+  dropCat(key, to, after) {
+    const { pkg } = this.calc(); if (!pkg) return;
+    const now = pkg.cats.map(c => ({ key: c.key, section: this.secOfCat(c) })), at = k => now.find(c => String(c.key) === k), cat = at(key), by = at(to);
+    if (!cat || !by) return;
+    const name = this.places(pkg).find(c => c.key === cat.key).label;
+    if (cat.section !== by.section && now.filter(c => c.section === cat.section).length === 1) { this.flash(`${name} is the only category on its tab`); return; }
+    const catOrder = moveCat(now, cat.key, by.key, after);
+    if (catOrder) { this.setState({ catOrder }); this.flash(`${name} moved`); }
+  }
+  /** Every category of the quotation, as an item's place. */
+  places(pkg) { return pkg.cats.map((c, i) => ({ key: c.key ?? i, label: c.label || title(c.name) })); }
+  moveTo(id, c) {
+    this.setState(s => ({ moving: null, lines: s.lines.map(x => (x.id === id ? moveLine(x, c.key) : x)) }));
+    this.flash(`Moved to ${c.label}`);
+  }
+  copyTo(id, c) {
+    this.setState(s => { const at = s.lines.findIndex(x => x.id === id); return at < 0 ? { moving: null } : { moving: null, lines: [...s.lines.slice(0, at + 1), copyLine(s.lines[at], c.key, `n${Date.now()}-${s.lines.length}`), ...s.lines.slice(at + 1)] }; });
+    this.flash(`Copied to ${c.label}`);
+  }
+  /** Move | Copy: the categories it can go to, under the item; one press does it. Copy offers its own category too. */
+  moveBox(l, pkg) {
+    const open = this.state.moving === l.id, copy = !!this.state.moveCopy, all = open ? this.places(pkg) : [];
+    const tab = (label, v) => ({ label, on: copy === v, bg: copy === v ? "#111111" : "transparent", ink: copy === v ? "#FFFFFF" : "#6B6B66", pick: () => this.setState({ moveCopy: v }) });
+    return { lineId: l.id, moveOn: open, moveGo: () => this.setState({ moving: open ? null : l.id, moveCopy: false }),
+      moveTabs: open ? [tab("Move", false), tab("Copy", true)] : [],
+      moveTo: all.filter(c => copy || c.key !== l.ci).map(c => ({ label: c.key === l.ci ? `${c.label} (here)` : c.label, pick: () => (copy ? this.copyTo(l.id, c) : this.moveTo(l.id, c)) })) };
+  }
+  /** Held and dragged (lib/line-drag.ts), wherever Customize is on screen. */
+  bindDrag() {
+    const el = this.rootRef.current;
+    if (el === this._dragEl) return;
+    this.offDrag && this.offDrag(); this._dragEl = el;
+    this.offDrag = el ? lineDrag(el, {
+      drop: (id, cat) => { const { pkg } = this.calc(), c = pkg && this.places(pkg).find(x => String(x.key) === cat); if (c) this.moveTo(id, c); },
+      dropCat: (key, to, after) => this.dropCat(key, to, after),
+      hold: id => this.setState({ moving: id, moveCopy: false }),
+      tab: key => this.setState({ czTab: key }),
+    }) : null;
   }
   bump(id, d) { this.setLine(id, l => ({ ...l, qty: Math.max(0, l.qty + d) })); }
   undo(l) {
@@ -327,7 +377,7 @@ export class QuoteLogic extends DcLogic {
     const { data, lines, discount, pid } = this.state;
     const m = 1; // total = sum of items at listed price
     const room = data ? data.packages.find(p => p.id === pid) : null;
-    const pkg = room ? { ...room, cats: withOwnCats(room.cats, this.state.ownCats, c => this.lib ? this.lib.sectionOfCat(this.cfg, c) : "furn") } : null;
+    const pkg = room ? { ...room, cats: arrangeCats(withOwnCats(room.cats, this.state.ownCats, c => this.secOfCat(c)), this.state.catOrder, c => this.secOfCat(c)) } : null;
     let diff = 0;
     const changes = [];
     lines.forEach(l => {
@@ -749,7 +799,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
             strike: l.qty === 0 ? "line-through" : "none", nameColor: l.qty === 0 ? "#6B6B66" : "#1F1F1C",
             tag: ch ? ch.tag.toUpperCase() : "", delta: ch ? signed(ch.d) : "", tagInk: tone ? tone[0] : "", tagBg: tone ? tone[1] : "",
             ...((im) => ({ lImg: im, lCursor: im ? "zoom-in" : "default", lView: () => { if (!im) return; const zl = st.lines.filter(x => x.qty > 0).map(x => { const i2 = this.imgFor(x); const c2 = changes.find(y => y.l.id === x.id); return i2 ? { img: i2, name: title(x.name), code: x.code || "", delta: c2 ? signed(c2.d) : "In package", item: null } : null; }).filter(Boolean); this.openZoom(zl, zl.findIndex(z => z.img === im)); } }))(this.imgFor(l)),
-            canSwap: !!l.kind, swap: () => this.openSheet({ mode: "swap", id: l.id }),
+            ...this.moveBox(l, pkg), canSwap: !!l.kind, swap: () => this.openSheet({ mode: "swap", id: l.id }),
             remarkOn: !!((this.cfg?.doc.blocks.find(b => b.type === "table")?.columns) || []).find(c => c.key === "remark" && c.show), remarkV: l.remark || "", onRemark: e => { const v = e.target.value; this.setLine(l.id, x => ({ ...x, remark: v })); },
             minus: () => this.bump(l.id, -1), plus: () => this.bump(l.id, 1), onQty: e => { const n = Math.max(0, Math.min(9999, parseInt(e.target.value.replace(/\D/g, "")) || 0)); this.setLine(l.id, x => ({ ...x, qty: n })); }, undo: e => { if (e) e.stopPropagation(); this.undo(l); }
           };
@@ -761,7 +811,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
     // One tab a section, in Quote settings' order (Furniture, Services, then what the Principal added — 2026-11-09).
     const catGroups = (this.lib ? this.lib.sectionsOf(this.cfg) : []).map(s => ({ key: s.id, short: s.label, label: s.head, cats: catViews.filter(cv => secOf(cv._ci) === s.id) })).filter(g => g.cats.length).map(g => ({ ...g, sum: grpSum(g.cats), ...this.catAddBox(g.key, pkg) }));
     const czKey = catGroups.some(g => g.key === st.czTab) ? st.czTab : (catGroups[0] || {}).key;
-    const czTabs = phone && catGroups.length > 1 ? catGroups.map(g => { const on = g.key === czKey; const many = catGroups.length > 2; return { label: g.short, sum: g.sum, dir: many ? "column" : "row", gap: many ? "0" : "6px", h: many ? "40px" : "32px", bg: on ? "#FFFFFF" : "transparent", ink: on ? "#111111" : "#6B6B66", sub: on ? "#D96E0B" : "#97978F", shadow: on ? "0 1px 3px rgba(20,20,18,.12)" : "none", pick: () => { this.setState({ czTab: g.key }); const el = this.rootRef.current && this.rootRef.current.querySelector("main"); if (el) el.scrollTop = 0; } }; }) : false;
+    const czTabs = phone && catGroups.length > 1 ? catGroups.map(g => { const on = g.key === czKey; const many = catGroups.length > 2; return { key: g.key, label: g.short, sum: g.sum, dir: many ? "column" : "row", gap: many ? "0" : "6px", h: many ? "40px" : "32px", bg: on ? "#FFFFFF" : "transparent", ink: on ? "#111111" : "#6B6B66", sub: on ? "#D96E0B" : "#97978F", shadow: on ? "0 1px 3px rgba(20,20,18,.12)" : "none", pick: () => { this.setState({ czTab: g.key }); const el = this.rootRef.current && this.rootRef.current.querySelector("main"); if (el) el.scrollTop = 0; } }; }) : false;
     const catGroupsShown = phone && catGroups.length > 1 ? catGroups.filter(g => g.key === czKey).map(g => ({ ...g, label: "", sum: "" })) : catGroups;
 
     // sheet

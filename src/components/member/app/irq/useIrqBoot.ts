@@ -12,6 +12,8 @@ export const IRQ_DRAFT = "irq.preview.v1";
 const draftsKey = (uid: string) => `irq.drafts.${uid}`;
 
 type Draft = { id: string };
+/** A picture still inside the settings: only then is every value looked at. */
+const PICTURE = '"data:image/';
 
 /**
  * The prototype keeps a salesperson's drafts as one list; the server keeps each draft. What changed between the list
@@ -40,10 +42,13 @@ function wire(boot: IrqBoot, readOnly: boolean, onError: (m: string) => void) {
     async (key, value) => {
       if (readOnly) throw new Error("Read-only while viewing as — nothing is saved.");
       if (key === IRQ_LIVE || key === IRQ_DRAFT) {
-        const config = value === null ? null : await uploadPictures(JSON.parse(value), "config");
+        const read = value === null ? null : JSON.parse(value);
+        const config = value?.includes(PICTURE) ? await uploadPictures(read, "config") : read;
         const r = await saveIrQuoteConfig(key === IRQ_LIVE ? "publish" : "draft", config);
-        if (!r.ok) throw new Error(r.error);
-        return;
+        if (r.ok) return;
+        // Publish keeps the draft too; refused, the edits are still kept as the draft.
+        if (key === IRQ_LIVE && config) await saveIrQuoteConfig("draft", config);
+        throw new Error(r.error);
       }
       if (key === dKey) {
         // The prototype keeps a list; the server keeps each draft — send what changed, take away what went.

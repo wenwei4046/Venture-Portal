@@ -3,13 +3,17 @@
 import { DcLogic } from "../dc";
 import React from "react";
 import * as quoteDocLib from "../lib/quote-doc";
+import { cfgDiffer, editCfg, savedReader } from "../lib/cfg-edit";
 import { irqStorage } from "../storage";
 import seedPackages from "../data/packages.json";
 import seedCatalog from "../data/catalog.json";
 import { mergeExcel, mergeFile, srcOf, SOURCES, SRC_LABEL, readPriceListFile, readAirbnbFile, kindsInPackages, uploadMessage, isFileSrc } from "../lib/price-list";
 export class SettingsMobileLogic extends DcLogic {
   state = { cfg: null, saved: "", tab: "rooms", q: "", kind: "all", src: "all", limit: 40, sheet: null, toast: "", arm: null };
-  componentDidUpdate(pp, ps) { if (!this.props.readOnly && this.lib && this.state.cfg && ps.cfg && ps.cfg !== this.state.cfg) this.lib.savePreview(this.state.cfg); }
+  _differ = cfgDiffer();
+  _saved = savedReader();
+  componentDidUpdate(pp, ps) { if (!this.props.readOnly && this.lib && this.state.cfg && ps.cfg && ps.cfg !== this.state.cfg) { clearTimeout(this._pvT); this._pvT = setTimeout(() => { this._pvT = null; this.lib.savePreview(this.state.cfg); }, 350); } }
+  componentWillUnmount() { if (this._pvT) { clearTimeout(this._pvT); this._pvT = null; this.lib.savePreview(this.state.cfg); } }
   componentDidMount() {
     Promise.all([Promise.resolve({ ...quoteDocLib, CRM_FIELDS: this.props.crmFields || quoteDocLib.CRM_FIELDS }), Promise.resolve(seedPackages), Promise.resolve(seedCatalog)])
       .then(([lib, pj, cj]) => { this.lib = lib; const cfg = lib.load(pj, cj, lib.PREVIEW); this.setState({ cfg, saved: JSON.stringify(irqStorage.getItem(lib.PREVIEW) ? lib.load(pj, cj, lib.STORE) : cfg) }); });
@@ -39,14 +43,14 @@ export class SettingsMobileLogic extends DcLogic {
     this.upd(c => { mergeFile("airbnb", c.catalog, got.list, file.name, at, p => this.lib.newId(p), kindsInPackages(c)); });
     this.setState({ kind: "all", limit: 40, catMsg: uploadMessage(res, got.name, "airbnb"), catErr: false });
   }
-  upd(fn) { this.setState(s => { const c = JSON.parse(JSON.stringify(s.cfg)); fn(c); this.lib.syncPrices(c); return { cfg: c }; }); }
+  upd(fn) { this.setState(s => { return { cfg: editCfg(s.cfg, fn, this.lib.syncPrices) }; }); }
   flash(t) { this.setState({ toast: t }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toast: "" }), 1800); }
   renderVals() {
     const st = this.state, cfg = st.cfg, rm = n => "RM " + Math.round(n).toLocaleString("en-MY");
     const tabDefs = [["rooms", "Room types", "M3 10 12 3l9 7v11H3z"], ["styles", "Styles", "M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5"]];
     const base = { back: e => { e && e.preventDefault && e.preventDefault(); this.props.onBack && this.props.onBack(); }, stop: e => e.stopPropagation(), tabs: tabDefs.map(([k, label, d]) => { const on = st.tab === k; return { label, d, bg: on ? "#F5871F" : "transparent", ink: on ? "#111111" : "#6B6B66", w: on ? 700 : 550, pick: () => this.setState({ tab: k, sheet: null }) }; }), toast: st.toast };
     if (!cfg) return { ...base, loading: true, tabQuote: false, hdrD: "flex", tabCat: false, tabRooms: false, tabStyles: false, sheet: false, dirtyText: "", dirtyInk: "#6B6B66", pubBg: "#D2D2CB", publish: () => {} };
-    const dirty = JSON.stringify(cfg) !== st.saved, kinds = cfg.catalog.kinds || {};
+    const was = this._saved(st.saved), dirty = [...new Set([...Object.keys(cfg), ...Object.keys(was)])].some(f => this._differ(f, cfg[f], was[f])), kinds = cfg.catalog.kinds || {};
     const all = cfg.catalog.items, q = st.q.trim().toLowerCase();
     // By source too, as on a computer (the user, 2026-11-25: "分开整理 excel & b2b 的资讯").
     const srcF = st.src || "all", srcItems = all.filter(it => srcF === "all" || srcOf(it) === srcF);
@@ -98,7 +102,7 @@ export class SettingsMobileLogic extends DcLogic {
         list: pool.map(it => ({ name: it.name, img: this.u(it.img), price: rm(it.cost), add: () => { this.upd(z => { const pp = z.packages.find(x => x.id === st.pick.pid); pp.cats[st.pick.ci].items.push({ name: it.name, desc: "", code: it.code || "", cost: +it.cost, qty: 1, kind: it.kind }); }); this.setState({ pick: null }); this.flash("Added " + it.name); } })) } }; } }
     return { ...base, loading: false, sheet,
       dirtyText: dirty ? "● Unpublished changes" : "All changes published", dirtyInk: dirty ? "#D96E0B" : "#6B6B66", pubBg: dirty ? "#111111" : "#D2D2CB",
-      publish: () => { if (!dirty) return; if (this.props.readOnly) { this.flash("Read-only while viewing as"); return; } this.lib.save(cfg); this.setState({ saved: JSON.stringify(cfg) }); this.flash("Published"); },
+      publish: () => { if (!dirty) return; if (this.props.readOnly) { this.flash("Read-only while viewing as"); return; } clearTimeout(this._pvT); this._pvT = null; this.setState({ saved: this.lib.publish(cfg) }); this.flash("Published"); },
       tabCat: st.tab === "cat", tabRooms: st.tab === "rooms", tabStyles: st.tab === "styles", tabQuote: st.tab === "quote", hdrD: st.tab === "quote" ? "none" : "flex",
       q: st.q, onQ: e => this.setState({ q: e.target.value, limit: 40 }),
       srcChips: [["all", "All sources"], ...SOURCES.map(k => [k, SRC_LABEL[k]])].map(([k, label]) => { const on = srcF === k, n = k === "all" ? all.length : all.filter(i => srcOf(i) === k).length; return { label: label + " · " + n, bg: on ? "#F5871F" : "#FFFFFF", ink: on ? "#FFFFFF" : "#1F1F1C", border: on ? "#F5871F" : "#DEDED8", pick: () => this.setState({ src: k, kind: "all", limit: 40 }) }; }),

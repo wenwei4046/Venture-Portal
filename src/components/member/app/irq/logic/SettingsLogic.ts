@@ -3,6 +3,7 @@
 import { DcLogic } from "../dc";
 import React from "react";
 import * as quoteDocLib from "../lib/quote-doc";
+import { cfgDiffer, editCfg, savedReader } from "../lib/cfg-edit";
 import { irqStorage } from "../storage";
 import seedPackages from "../data/packages.json";
 import seedCatalog from "../data/catalog.json";
@@ -132,7 +133,7 @@ export class SettingsLogic extends DcLogic {
       bulkRemove: () => { if (!confirm("Delete " + n + " item" + (n === 1 ? "" : "s") + "?")) return; this.upd(c => { c.catalog.items = c.catalog.items.filter(x => !sel[x.id]); }); this.setState({ sel: {}, catMsg: "Deleted " + n + " item" + (n === 1 ? "" : "s") + ". Press Publish to save.", catErr: false }); }
     };
   }
-  componentWillUnmount() { window.removeEventListener("message", this._onMsg); }
+  componentWillUnmount() { window.removeEventListener("message", this._onMsg); if (this._pvT) { clearTimeout(this._pvT); this._pvT = null; this.state.lib.savePreview(this.state.cfg); } }
   async addErpField(f) {
     if (this.state.erpBusy) return;
     this.setState({ erpBusy: true });
@@ -173,7 +174,9 @@ export class SettingsLogic extends DcLogic {
         if (multi.length) setTimeout(() => this.setState({ notice: "Old layouts combined: one package per room type. Publish to keep, or Cancel to undo." }), 0);
       });
   }
-  componentDidUpdate(pp, ps) { if (!this.props.readOnly && this.state.cfg && ps.cfg && ps.cfg !== this.state.cfg) { clearTimeout(this._pvT); this._pvT = setTimeout(() => this.state.lib.savePreview(this.state.cfg), 350); } }
+  _differ = cfgDiffer();
+  _saved = savedReader();
+  componentDidUpdate(pp, ps) { if (!this.props.readOnly && this.state.cfg && ps.cfg && ps.cfg !== this.state.cfg) { clearTimeout(this._pvT); this._pvT = null; if (this.state.cfg !== this._sent) this._pvT = setTimeout(() => { this._pvT = null; this.state.lib.savePreview(this.state.cfg); }, 350); } }
   u(src) { const x = String(src || ""); if (!x.startsWith("data:")) return x; this._blobs = this._blobs || new Map(); if (this._blobs.has(x)) return this._blobs.get(x);
     try { const [h, b64] = x.split(","), mime = (h.match(/data:([^;]+)/) || [])[1] || "image/jpeg", bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); const url = URL.createObjectURL(new Blob([arr], { type: mime })); this._blobs.set(x, url); return url; } catch (e) { return ""; } }
   loadXlsx() { if (window.XLSX) return Promise.resolve(window.XLSX); return new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"; sc.onload = () => res(window.XLSX); sc.onerror = rej; document.head.appendChild(sc); }); }
@@ -242,7 +245,7 @@ export class SettingsLogic extends DcLogic {
     });
     this.setState({ xl: { pid, cats: cats.filter(c => c.items.length), err: cats.length ? "" : "No items found.", mode: "replace", name: file.name } });
   }
-  upd(fn) { this.setState(s => { const c = JSON.parse(JSON.stringify(s.cfg)); fn(c); const L = s.lib || this.state.lib; if (L && L.syncPrices) L.syncPrices(c); return { cfg: c, notice: "", arm: "" }; }); }
+  upd(fn) { this.setState(s => { const L = s.lib || this.state.lib, c = editCfg(s.cfg, fn, L && L.syncPrices); return { cfg: c, notice: "", arm: "" }; }); }
   arm(key, fn) { if (this.state.arm === key) { this.setState({ arm: "" }); fn(); } else this.setState({ arm: key }); }
   block(id) { return this.state.cfg.doc.blocks.find(b => b.id === id); }
   dnd(key, i, move) {
@@ -353,8 +356,8 @@ export class SettingsLogic extends DcLogic {
       onPreview: () => { if (!cfg || !lib) return; lib.savePreview(cfg); this._pv = true; if (this.props.onPreview && this.props.onPreview() === false) this.setState({ notice: "Your browser blocked the preview tab. Allow pop-ups for this site, then press Preview again." }); }
     };
     if (!cfg) return { ...base, tabs: [], tabDoc: false, savedText: "", statusText: "", dirtyDot: "#D5D2C8", dirtyCount: "", dirtyRest: "", dirtyOpacity: .5, saveBg: "#EEEEEA", saveInk: "#97978F" };
-    const saved = JSON.parse(st.savedJson);
-    const dirtyTabs = TABS.filter(([k]) => SECTION[k].some(f => JSON.stringify(cfg[f]) !== JSON.stringify(saved[f]))).map(t => t[0]);
+    const saved = this._saved(st.savedJson);
+    const dirtyTabs = TABS.filter(([k]) => SECTION[k].some(f => this._differ(f, cfg[f], saved[f]))).map(t => t[0]);
     const dirty = dirtyTabs.length > 0;
     const savedTextShort = cfg.saved ? `Published ${new Date(cfg.saved.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "";
     const m = +cfg.markup || 1.3;
@@ -833,8 +836,8 @@ export class SettingsLogic extends DcLogic {
         if (!dirty) return;
         const c = { ...cfg, saved: { at: new Date().toISOString(), by: (this.props.user && this.props.user.name) || "" } };
         c.packages = c.packages.map(p => ({ ...p, cost: cost(p) }));
-        lib.save(c); lib.savePreview(c);
-        this.setState({ cfg: c, savedJson: JSON.stringify(c), notice: "Published. IR Quote now uses these settings." });
+        this._sent = c; clearTimeout(this._pvT); this._pvT = null;
+        this.setState({ cfg: c, savedJson: lib.publish(c), notice: "Published. IR Quote now uses these settings." });
       },
       notice: st.notice,
       // document

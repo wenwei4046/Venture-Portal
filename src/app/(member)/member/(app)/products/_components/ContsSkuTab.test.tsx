@@ -220,3 +220,12 @@ it('only reads without Edit', () => {
   expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull()
   expect((screen.getByRole('switch', { name: 'A1 on the quote' }) as HTMLButtonElement).disabled).toBe(true)
 })
+// The user, 2026-12-28: "那个长的文字可以像erp 的那样延长，不要像现在那样变成一个很多的文字".
+it('keeps a long description on one line, whole on hover', () => {
+  const long = 'Size: DIA460 H480 Colour: BEIGE Assembly: SETUP (BUILT UP) Pack: 1PC/CTN'
+  render(<ContsSkuTab overview={overview} first={{ total: 1, rows: [sku('A1', { description: long })] }} canEdit connected api={{} as Api} />)
+  const words = screen.getByText(long)
+  expect(words.title).toBe(long)
+  expect(words.closest('td')!.className).toMatch(/skuLine/)
+  expect(words.closest('td')!.hasAttribute('data-wrap')).toBe(false)
+})

@@ -320,11 +320,11 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                       <td className={`${c.td} ${c.bold}`}>{s.code}{!s.own ? null : !s.erp_sku ? <CellChip tone="removing">NO ERP SKU</CellChip> : s.erp_sku_ok ? <CellChip>SO: {s.erp_sku}</CellChip> : <CellChip tone="removing">{s.erp_sku} NOT ACTIVE</CellChip>}{s.gone ? <CellChip tone="removing">GONE FROM ERP</CellChip> : !s.active ? <CellChip>INACTIVE</CellChip> : null}
                         {!s.own && canEdit ? <div className={c.ownRow}><button type="button" className={c.cellLink} aria-label={`Edit ${s.code}`} disabled={locked} onClick={() => { setItemError(''); setWording(s) }}>Edit</button></div> : null}
                         {s.own && canEdit ? <div className={c.ownRow}><button type="button" className={c.cellLink} aria-label={`Edit ${s.code}`} disabled={locked} onClick={() => { setItemError(''); setItem(s) }}>Edit</button><button type="button" className={c.cellLink} aria-label={`Delete ${s.code}`} disabled={locked} onClick={() => setDeleting(s)}>Delete</button></div> : null}</td>
-                      <td className={`${c.td} ${c.wrap} ${c.skuName}`} data-wrap="">{s.name}{s.description && s.description !== s.name ? <div className={c.sub}>{s.description}</div> : null}{!s.own && s.own_name ? <div className={c.sub}>ERP name: {s.erp_name}</div> : null}</td>
+                      <td className={`${c.td} ${c.skuLine}`}><div title={s.name}>{s.name}</div>{s.description && s.description !== s.name ? <div className={c.sub} title={s.description}>{s.description}</div> : null}{!s.own && s.own_name ? <div className={c.sub}>ERP name: {s.erp_name}</div> : null}</td>
                       <td className={c.td} data-num=""><Price sku={s} text={typed.get(s.code)?.text} disabled={locked} onType={text => typePrice(s, text)} /></td>
                       <td className={c.td}>{s.erp_group || '—'}</td>
                       <td className={c.td}>{s.sub_category || '—'}</td>
-                      <td className={`${c.td} ${c.wrap}`} data-wrap="">{s.main_supplier || '—'}</td>
+                      <td className={c.td}>{s.main_supplier || '—'}</td>
                       <td className={c.td}>{s.model ? <span title={s.model_name || undefined}>{s.model}</span> : '—'}</td>
                       <td className={c.td}>{s.uom || '—'}</td>
                       <td className={c.td} data-last="">

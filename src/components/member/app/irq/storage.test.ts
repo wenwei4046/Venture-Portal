@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { configureIrqStorage, irqStorage, preloadIrqStorage } from "./storage";
 import { draftDiff } from "./useIrqBoot";
+import { publish } from "./lib/quote-doc";
 
 // IR Quote (2026-11-05): the prototype's localStorage, kept on the server.
 
@@ -41,6 +42,30 @@ describe("irqStorage", () => {
     irqStorage.setItem("irq.config.v1", "{}");
     await vi.advanceTimersByTimeAsync(0);
     expect(onError).toHaveBeenCalledWith("irq.config.v1", expect.any(Error));
+  });
+
+  it("sends one write at a time, and a value changed meanwhile once, as it is last", async () => {
+    vi.useFakeTimers();
+    const sent: string[] = [], done: (() => void)[] = [];
+    configureIrqStorage((k, v) => { sent.push(`${k}=${v}`); return new Promise<void>(r => { done.push(r); }); }, () => {});
+    irqStorage.setItem("p", "1"); await vi.advanceTimersByTimeAsync(0);
+    irqStorage.setItem("p", "2"); await vi.advanceTimersByTimeAsync(0);
+    irqStorage.setItem("p", "3"); await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual(["p=1"]);
+    done[0](); await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual(["p=1", "p=3"]);
+    done[1](); await vi.advanceTimersByTimeAsync(0);
+  });
+
+  it("Publish sends the settings once: the draft is kept, and its waiting copy is not sent", async () => {
+    vi.useFakeTimers();
+    const sent: string[] = [];
+    configureIrqStorage(async k => { sent.push(k); }, () => {});
+    irqStorage.setItem("irq.preview.v1", "typing", 600);
+    const json = publish({ v: 2 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent).toEqual(["irq.config.v1"]);
+    expect(irqStorage.getItem("irq.preview.v1")).toBe(json);
   });
 });
 
