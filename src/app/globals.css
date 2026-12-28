@@ -1489,6 +1489,10 @@ html[data-rv-mode="dark"][data-rv-look="ir"] [data-crm-band], html[data-rv-mode=
   --crm-on-light: #F2F5F8;
   --crm-cream: #F2F5F8;
 }
+/* Closed deals on the phone: the total's small words are the peach, a tint here and unreadable on the raised ground; and on
+   the Team side the page paints the cream over IR's own ground, grey here. */
+html[data-rv-mode="dark"][data-rv-look="ir"] [data-closed-deals] [data-crm-band], html[data-rv-mode="dark"] [data-rv-look="ir"] [data-closed-deals] [data-crm-band] { --crm-peach-soft: #BAC5D2; }
+html[data-rv-mode="dark"][data-rv-look="ir"] [data-closed-deals], html[data-rv-mode="dark"] [data-rv-look="ir"] [data-closed-deals] { background: transparent !important; }
 
 /* Shared by both themes: one easing curve, the durations by job, and the
    figures' features (tabular, flagged 1, single-storey a). */

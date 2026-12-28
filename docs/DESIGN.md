@@ -1827,7 +1827,8 @@ A sale on any CRM screen is one of The Conts ERP's orders (`crm.md` › THE CRM'
 - **Overview** — Total sales, AOV and ROAS from the orders signed in the period; the hover: *2 sales orders · RM 55,000*, *1 linked to a chat*. A row *Not in the CRM* under the teams while somebody no team has sold.
 - **Closed deals, on the phone** — a card a month: the customer, the day and who sold it, the total in Won's own brown; on a line of its own the order's number, *No chat linked* or *50% share*, and the *Quotation* chip. A tap opens the chat it is linked to.
 - **On the computer** — one table, 1060px at the least, sideways when the window is narrower, a name, an ad or a place too long running onto a second line: Customer (the order's number under the name) · First contact · Date · Took · Unit size · Ad (*No chat linked* in it) · Sold by · Where · Files · Amount.
-- **Won, no sales order yet** — last on both, a group in no total.
+- **An older deal with no order linked** (2026-12-28) — in its month and the totals, at the amount typed when it was won; *CRM amount, not linked to ERP* where the order's number stands, on two even lines when the column is narrow.
+- **Won, no sales order yet** — last on both, a group in no total: the ones with no amount.
 
 ### Submit waiting list (v3.27, 2026-10-10)
 
@@ -2003,6 +2004,7 @@ Marketing's own pages (Marketing's view, above), each at its own address and fol
 ---
 
 ## Part IV — Version index
+- **v4.386** · 2026-12-28 · **Closed deals: an older deal with no ERP order counts at the amount typed when it was won** (the user: "旧单显示以前填的金额并算进总数"), marked *CRM amount, not linked to ERP*; and on the phone in Midnight the page stands on IR's own ground, the total's small words readable.
 - **v4.385** · 2026-12-28 · **One name for a person in Marketing** (Loo's live test: "我的名字有三种写法：Loo、Wen Wei、Loo Wen Wei。请统一") — *Preferred Name* in a person's Identity, after Last Name; Marketing writes it on everything they do, and its menu in place of their full name. Nobody without one is called differently.
 - **v4.384** · 2026-12-28 · **A field the ERP takes is added from Quote settings, and filled in once** (the user, on Quote settings › Customer info: "这里是不是应该有个加号，那我这边加选，就可以连到erp，业务不用打2次"): *From CRM* has a + — Building, Unit no., Email, the ones The Conts' sales order takes and the CRM does not ask. Picking one puts it on the CRM's Customer form; its answer fills the quote and goes with Convert to Sales Order. Building and Unit no. are still one field in the quote.
 - **v4.383** · 2026-12-28 · **Marketing: a company's name with a logo that does not say it** (Loo's live test: "公司 logo 没有字") — `CoNamed`: the mark 26px high and the name 12/600 beside it, or the mark 20px high and the name 11/600 under it (10px on a phone), in New Task and New Campaign, on Billing's and Sold's tabs, in the Work List and at the head of a task; Carres, 2990 and a company known by its word stand alone as before.

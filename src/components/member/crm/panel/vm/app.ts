@@ -30,7 +30,7 @@ import { customerForm } from "../../sales/vm/customer";
 import { DAY, day0 } from "../../sales/vm/common";
 import { openCustomerPick } from "../../shared/customer-pick";
 import type { KeyboardEvent } from "react";
-import { allClosedDeals, dealsView, ordersIn } from "../../sales/vm/deals";
+import { allClosedDeals, dealsView, countedIn } from "../../sales/vm/deals";
 import { createClient } from "@/lib/supabase/client";
 import { DIRECTOR, first, ini, periodRange, type PanelCtx } from "./common";
 import type { PhoneOverviewProps } from "../../shared/phone-overview";
@@ -70,7 +70,7 @@ function profile6(ctx: PanelCtx, house: boolean) {
       ...(ctx.openQuoteSettings ? [{ label: "Quotation settings", icon: "file-text" as const, open: ctx.openQuoteSettings, n: "", badge: false }] : []),
     ] : [] }, { title: "Sales", rows: [
       // Closed deals: every sales order the Team side reads, each with who sold it (the owner, 2026-11-20: "principal 也能看到").
-      { label: "Closed deals", icon: "trending-up" as const, open: () => patch({ pDeals: true }), n: n(ordersIn(allClosedDeals(data))), badge: false },
+      { label: "Closed deals", icon: "trending-up" as const, open: () => patch({ pDeals: true }), n: n(countedIn(allClosedDeals(data))), badge: false },
     ] }],
   };
 }
