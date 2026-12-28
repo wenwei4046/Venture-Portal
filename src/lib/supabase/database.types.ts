@@ -4427,6 +4427,7 @@ export type Database = {
           non_statutory_allowance: number
           nric: string | null
           pcb_category: Database["public"]["Enums"]["pcb_category"]
+          preferred_name: string | null
           reports_to: string | null
           resignation_date: string | null
           socso_category: Database["public"]["Enums"]["socso_category"]
@@ -4491,6 +4492,7 @@ export type Database = {
           non_statutory_allowance?: number
           nric?: string | null
           pcb_category?: Database["public"]["Enums"]["pcb_category"]
+          preferred_name?: string | null
           reports_to?: string | null
           resignation_date?: string | null
           socso_category?: Database["public"]["Enums"]["socso_category"]
@@ -4555,6 +4557,7 @@ export type Database = {
           non_statutory_allowance?: number
           nric?: string | null
           pcb_category?: Database["public"]["Enums"]["pcb_category"]
+          preferred_name?: string | null
           reports_to?: string | null
           resignation_date?: string | null
           socso_category?: Database["public"]["Enums"]["socso_category"]

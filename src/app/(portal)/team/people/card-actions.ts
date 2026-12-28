@@ -229,6 +229,7 @@ export async function getPersonCard(id: string): Promise<PersonCardData> {
       employee_name: row.employee_name,
       first_name: row.first_name ?? null,
       last_name: row.last_name ?? null,
+      preferred_name: row.preferred_name ?? null,
       designation: row.designation ?? null,
       department_id: row.department_id,
       department_name: deptName ?? '—',

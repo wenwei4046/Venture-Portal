@@ -174,6 +174,7 @@ export default async function StaffDetailPage({ params, searchParams }: PageProp
     name: staff.employee_name,
     firstName: parts.first,
     lastName: parts.last,
+    preferredName: row.preferred_name,
     department: deptName,
     code: staff.employee_code,
     title: titleName,

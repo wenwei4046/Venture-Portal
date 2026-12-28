@@ -85,6 +85,9 @@ export interface PersonRecordView {
   /** What the apps call them (2026-10-17) — the full name above stays the one on their IC. */
   firstName: string | null
   lastName: string | null
+  /** What they want to be called, where that is not their first name (2026-12-28): Marketing writes it on everything they do.
+   * Undefined for a reader not shown it (the directory). */
+  preferredName?: string | null
   department: string
   code: string | null
   title: string | null
@@ -569,6 +572,14 @@ export default function PersonRecord({
           value={view.lastName}
           edit={e => <TextField name="last_name" defaultValue={keptParts(e.staff).last} maxLength={120} autoComplete="off" />}
         />
+        {view.preferredName === undefined ? null : (
+          <Fact
+            label="Preferred Name"
+            field="preferred_name"
+            value={view.preferredName}
+            edit={e => <TextField name="preferred_name" defaultValue={e.staff.preferred_name} maxLength={40} autoComplete="off" />}
+          />
+        )}
         <Fact
           label="NRIC"
           field="nric"

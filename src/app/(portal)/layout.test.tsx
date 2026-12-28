@@ -31,13 +31,15 @@ vi.mock('next/headers', () => ({
   headers: async () => ({ get: (k: string) => (k === 'user-agent' ? jar.ua : k === 'next-action' ? jar.action : null) }),
 }))
 // Whether the login is a person's own (2026-10-12): the database's answer, read beside the nav.
-const login = vi.hoisted(() => ({ personal: false }))
+const login = vi.hoisted(() => ({ personal: false, own: vi.fn() }))
 vi.mock('@/lib/account/personal-login', () => ({ loginIsPersonal: async () => login.personal }))
+// What they want to be called (2026-12-28): asked for Marketing's shell alone.
+vi.mock('@/lib/marketing/own-name', () => ({ readOwnName: login.own }))
 
 import PortalLayout, { generateViewport } from './layout'
 
 type FrameProps = {
-  user: { id: string; personalLogin?: boolean }
+  user: { id: string; personalLogin?: boolean; called?: string }
   navData: { revenueSubDepts: unknown[]; revenueSub?: string | null; deptPoolDepts?: Array<{ label: string }> }
   hrNavCollapsed?: boolean
   mktLook?: { size: string }
@@ -51,6 +53,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.listSubDepartments.mockResolvedValue([{ slug: 'fair', name: 'Fair' }])
   login.personal = false
+  login.own.mockResolvedValue({ called: 'YEE MUN', preferred: null })
 })
 
 describe('the account the shell is drawn for', () => {
@@ -59,6 +62,18 @@ describe('the account the shell is drawn for', () => {
     expect((await frameFor()).user.personalLogin).toBeUndefined()
     login.personal = true
     expect((await frameFor()).user).toMatchObject({ id: 'carrie', personalLogin: true })
+  })
+
+  // Loo, 28 Dec 2026 (B10): "我的名字有三种写法 … 请统一". The menu was the one that wrote the whole of it.
+  it('Marketing’s menu is handed what they want to be called, when People says so; nobody else’s asks', async () => {
+    mocks.requireAuth.mockResolvedValue(withActions({ id: 'm', role: 'marketing', permissions: ['marketing'] }))
+    expect((await frameFor()).user.called).toBeUndefined()
+    login.own.mockResolvedValue({ called: 'Loo', preferred: 'Loo' })
+    expect((await frameFor()).user).toMatchObject({ id: 'm', called: 'Loo' })
+    login.own.mockClear()
+    mocks.requireAuth.mockResolvedValue(withActions({ id: 'carrie', role: 'finance', permissions: ['treasury'] }))
+    expect((await frameFor()).user.called).toBeUndefined()
+    expect(login.own).not.toHaveBeenCalled()
   })
 })
 

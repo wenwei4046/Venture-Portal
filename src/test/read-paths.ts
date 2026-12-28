@@ -646,6 +646,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_buddy', 'mkt_buddy_save', 'mkt_buddy_calls',
   // The lobby (mig 20261025038000): the roster's buddies, read by View.
   'mkt_lobby',
+  // One's own name as Marketing writes it (mig 20261228041000): the caller's own and nobody else's.
+  'mkt_me_called',
   // The buddies' Home (mig 20261227130000): everybody's homes read by View; one's own room saved piece by piece, a 3D model of
   // one's own kept and deleted, a sticker, a photo or a snack given said in the team chat, a colleague's home liked — by Edit.
   'mkt_homes', 'mkt_home_save', 'mkt_home_model_add', 'mkt_home_model_drop', 'mkt_home_say', 'mkt_home_like',

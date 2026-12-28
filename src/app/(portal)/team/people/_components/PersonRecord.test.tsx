@@ -392,6 +392,22 @@ describe('First Name and Last Name', () => {
     expect(screen.getByLabelText('First Name')).toHaveAttribute('data-dirty', 'true')
     expect(await save()).toEqual({ first_name: 'Joey' })
   })
+  // Loo, 28 Dec 2026 (B10): what somebody wants to be called is neither of the two. Marketing writes it on everything they do.
+  it('what they want to be called stands beside them, is given, and taken away again', async () => {
+    openEditor(view({ name: 'LOO WEN WEI', firstName: 'WEN WEI', lastName: 'LOO', preferredName: null }), editor({ employee_name: 'LOO WEN WEI', first_name: 'WEN WEI', last_name: 'LOO', preferred_name: null }))
+    expect(screen.getByLabelText('Preferred Name')).toHaveValue('')
+    expect(screen.getByLabelText('Preferred Name')).toHaveAttribute('maxlength', '40')
+    fireEvent.change(screen.getByLabelText('Preferred Name'), { target: { value: 'Loo' } })
+    expect(await save()).toEqual({ preferred_name: 'Loo' })
+  })
+  it('…read with the others; not there at all for a reader of the directory, who is not shown it', () => {
+    const { unmount } = render(<PersonRecord view={view({ name: 'LOO WEN WEI', firstName: 'WEN WEI', lastName: 'LOO', preferredName: 'Loo' })} editor={null} inviteHref={null} />)
+    expect(screen.getByText('Preferred Name')).toBeInTheDocument()
+    expect(screen.getByText('Loo')).toBeInTheDocument()
+    unmount()
+    render(<PersonRecord view={view({ name: 'LOO WEN WEI', firstName: 'WEN WEI', lastName: 'LOO' })} editor={null} inviteHref={null} />)
+    expect(screen.queryByText('Preferred Name')).toBeNull()
+  })
   it('a record read before they were filled starts from the full name’s parts — their own name first', () => {
     openEditor(view({ name: 'LOO WEN WEI' }), editor({ employee_name: 'LOO WEN WEI', first_name: null, last_name: null }))
     expect(screen.getByLabelText('First Name')).toHaveValue('WEN WEI')

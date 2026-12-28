@@ -475,6 +475,19 @@ describe('NRIC and bank accounts are written only where ticked (2026-10-09, PR4)
     expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ nric: null }))
   })
 
+  // Loo, 28 Dec 2026 (B10): what somebody wants to be called, beside their first and last name.
+  it('keeps what they want to be called, takes it away when blanked, and leaves it to a form without it', async () => {
+    const form = staffForm()
+    form.set('preferred_name', ' Loo ')
+    await updateStaff('staff', form)
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ preferred_name: 'Loo' }))
+    form.set('preferred_name', '  ')
+    await updateStaff('staff', form)
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ preferred_name: null }))
+    await updateStaff('staff', staffForm())
+    expect(update.mock.calls.at(-1)?.[0]).not.toHaveProperty('preferred_name')
+  })
+
   it('refuses •••• — a hidden number is never saved back as itself', async () => {
     const form = staffForm()
     form.set('bank_account_no', '••••')

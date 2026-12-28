@@ -8,10 +8,11 @@ import { sampleSpaceBoard, sampleSpaceWork } from '@/test/mkt-sample-space'
 // 2026-12-27 — My Space (Marketing View v2, note 02): whose space the page reads and for whom. Managers anybody's, staff their
 // own whatever the address says; seen as somebody, theirs and nothing to press. What it draws is Space.test.tsx's.
 
-const m = vi.hoisted(() => ({ user: vi.fn(), board: vi.fn(), work: vi.fn(), lobby: vi.fn(), camps: vi.fn(), minutes: vi.fn(), home: vi.fn(), cookie: vi.fn() }))
+const m = vi.hoisted(() => ({ user: vi.fn(), board: vi.fn(), work: vi.fn(), lobby: vi.fn(), camps: vi.fn(), minutes: vi.fn(), home: vi.fn(), cookie: vi.fn(), own: vi.fn() }))
 vi.mock('@/lib/auth', () => ({ requirePage: async () => undefined, requirePermission: m.user }))
 vi.mock('@/lib/marketing/server', () => ({ readBoard: m.board, readSpaceWork: m.work, readLobby: m.lobby, readCampaigns: m.camps, readMinutesList: m.minutes }))
 vi.mock('./_home', () => ({ homePage: m.home }))
+vi.mock('@/lib/marketing/own-name', () => ({ readOwnName: m.own }))
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: m.cookie }) }))
 vi.mock('next/navigation', () => ({ redirect: (to: string) => { throw new Error(`to ${to}`) } }))
 vi.mock('@/components/mkt/space/Space', () => ({ default: () => null }))
@@ -39,6 +40,7 @@ beforeEach(() => {
   m.camps.mockResolvedValue({ today: '2026-12-24', rows: [] })
   m.minutes.mockResolvedValue(minutesListFromRow(sampleMinutes()))
   m.user.mockResolvedValue(user('Ali', false))
+  m.own.mockResolvedValue({ called: 'WEN WEI', preferred: null })
 })
 
 describe('whose', () => {
@@ -66,15 +68,20 @@ describe('whose', () => {
   })
 
   it('a manager on nobody’s team opens on whoever has the most pressing work, and may go back to what is theirs', async () => {
-    m.user.mockResolvedValue(user('Rachel', true, { name: 'LIM WEI' }))
+    m.user.mockResolvedValue(user('Rachel', true, { name: 'LOO WEN WEI' }))
     const board = boardOf('Rachel', { me: 'boss' })
     m.board.mockResolvedValue(board)
     // The database answers with the first name of the team.
     m.work.mockImplementation(async (staff: string | null) => workOf(Object.entries(PEOPLE).find(([, uuid]) => uuid === staff)?.[0] ?? 'Aina'))
     const most = pressedMost(board, new Date()) as string
     expect(Object.values(PEOPLE)).toContain(most)
-    expect(await open()).toMatchObject({ who: most, viewer: { id: 'boss' }, self: { id: 'boss', name: 'Lim' } })
+    expect(await open()).toMatchObject({ who: most, viewer: { id: 'boss' }, self: { id: 'boss', name: 'Wen Wei' } })
     expect(m.work.mock.calls).toEqual(most === id('Aina') ? [[null, '2026-08-01']] : [[null, '2026-08-01'], [most, '2026-08-01']])
+    // Called as on everything they do (Loo, 28 Dec 2026), not by the first word of the login's name; that name when it could not be asked.
+    m.own.mockResolvedValue({ called: 'Loo', preferred: 'Loo' })
+    expect((await open()).self).toMatchObject({ id: 'boss', name: 'Loo' })
+    m.own.mockResolvedValue({ called: null, preferred: null })
+    expect((await open()).self).toMatchObject({ name: 'Loo Wen Wei' })
     // Somebody asked for by name is whose it is.
     expect(await open({ who: id('Ali') })).toMatchObject({ who: id('Ali') })
   })
