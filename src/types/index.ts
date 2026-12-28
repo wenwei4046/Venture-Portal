@@ -73,6 +73,9 @@ export interface User {
   // portal layout for its menus (lib/account/personal-login.ts), not by
   // getUser; absent reads as shared.
   personalLogin?: boolean
+  // What they want to be called (People › Preferred Name, 2026-12-28), when they said so: Marketing's menu writes
+  // it in place of their full name. Set by the portal layout for that shell alone (lib/marketing/own-name.ts).
+  called?: string
 }
 
 export interface Company {

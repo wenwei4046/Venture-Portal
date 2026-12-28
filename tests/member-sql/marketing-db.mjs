@@ -67,7 +67,7 @@ export const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marke
   '20261227234500_marketing_names_and_companies.sql', '20261227234000_marketing_bills_and_their_tasks.sql',
   '20261228001000_marketing_press_for_a_colleague.sql', '20261227220000_marketing_minutes_signed_by_all.sql',
   '20261227210500_marketing_buddies_bring_tags.sql', '20261227223000_marketing_products_to_the_pos.sql',
-  '20261228014500_marketing_chat_things.sql', '20261228030000_marketing_one_due_day.sql', '20261228031000_marketing_what_is_missing.sql', '20261228032000_marketing_done_said_once.sql', '20261228040000_marketing_two_old_due_days.sql']
+  '20261228014500_marketing_chat_things.sql', '20261228030000_marketing_one_due_day.sql', '20261228031000_marketing_what_is_missing.sql', '20261228032000_marketing_done_said_once.sql', '20261228040000_marketing_two_old_due_days.sql', '20261228041000_marketing_one_name.sql']
 
 /** Finance's side as production keeps it (2026-12-27), as far as Marketing's billing touches it: its chart, its invoices with their lines, a month
  * closed, a receipt; mint_invoice_no and address_compose are production's own bodies, a company's receivable account is its lookup. */
@@ -170,7 +170,9 @@ export const marketingOf = (name, text) => (ONLY_MARKETING[name] ? ONLY_MARKETIN
 const ON_FINANCE = ['20261026023000_marketing_bill_import.sql', '20261113100000_marketing_quotes.sql', '20261113160000_marketing_product_wf_optional.sql',
   '20261113220000_marketing_product_begin_unlinked.sql', '20261114010000_marketing_quote_delete.sql', '20261116200000_marketing_product_builder_v2.sql',
   '20261227100000_marketing_sold_lines.sql', '20261227160000_marketing_sold_lines_after_the_month.sql', '20261227224500_marketing_sold_tab.sql',
-  '20261227234500_marketing_names_and_companies.sql', '20261227234000_marketing_bills_and_their_tasks.sql']
+  '20261227234500_marketing_names_and_companies.sql', '20261227234000_marketing_bills_and_their_tasks.sql',
+  // Whose name it is, asked in the bills' and the products' functions too.
+  '20261228041000_marketing_one_name.sql']
 
 /** A clock that can be set, "2026-12-21 17:59" by the office: Marketing's functions read it where they read now(), and so does what its tables
  * fill in by themselves. `at.stop()`: the functions as they were, to run a migration on. */

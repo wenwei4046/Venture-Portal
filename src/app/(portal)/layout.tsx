@@ -11,11 +11,12 @@ import { HR_NAV_COOKIE, REVENUE_SUB_COOKIE, isHrView } from '@/lib/hr-view'
 import { isFinanceShell } from '@/lib/finance-view'
 import { listSubDepartments } from './revenue/_lib/sub-departments'
 import { redirect } from 'next/navigation'
-import { isPhone, opensFinApp, opensHrAppOnPhone, opensMktApp } from '@/lib/one-app'
+import { isPhone, opensFinApp, opensHrAppOnPhone, opensMktApp, wearsMktShell } from '@/lib/one-app'
 import { loginIsPersonal } from '@/lib/account/personal-login'
 import { startRead } from '@/lib/start-read'
 import { MKT_APP_COOKIE, MKT_LOOK_COOKIE, MKT_NAV_COOKIE, isMarketingView } from '@/lib/marketing-view'
 import { lookFromCookie } from '@/lib/marketing/look'
+import { readOwnName } from '@/lib/marketing/own-name'
 
 /** The ground of Marketing's look as a phone's own bar takes it: `--mv-ground` (globals.css; layout.test.tsx holds the two together). */
 const MKT_GROUND = '#efe8de'
@@ -49,6 +50,8 @@ export default async function PortalLayout({
   const jar = await cookies()
   // Admin › Change password is a personal login's own (2026-10-12): asked beside the nav's rows.
   const personal = startRead(loginIsPersonal())
+  // Marketing's menu calls them what they want to be called (2026-12-28), from the first byte.
+  const own = wearsMktShell(user, phone) ? startRead(readOwnName()) : null
 
   // Almost all of the nav is a constant, but the Revenue group lists the
   // Revenue Department's sub-departments — Fair today, more when they are
@@ -70,12 +73,13 @@ export default async function PortalLayout({
     navData = { ...navData, deptPoolDepts: statementDepts(primedRegistryRows()) }
   }
   const personalLogin = await personal
+  const called = (await own)?.preferred
   // Marketing's shell (2026-10-23) keeps its own fold and Appearance — the Appearance on its pages in any view.
   const mkt = isMarketingView(user)
 
   return (
     <PortalFrame
-      user={personalLogin ? { ...user, personalLogin } : user}
+      user={personalLogin || called ? { ...user, ...(personalLogin ? { personalLogin } : {}), ...(called ? { called } : {}) } : user}
       navData={navData}
       // HR's sidebar and Finance's (2026-10-14; the Principal's own view's since 2026-10-17) fold alike, on the one cookie.
       hrNavCollapsed={(isHrView(user.role) || isFinanceShell(user)) && jar.get(HR_NAV_COOKIE)?.value === 'collapsed'}

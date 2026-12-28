@@ -7,6 +7,7 @@ import { readWindow } from '@/lib/marketing/calendar'
 import { LOBBY } from '@/lib/marketing/chat'
 import { minutesPicks } from '@/lib/marketing/minutes-list'
 import { HELP } from '@/lib/marketing/help'
+import { readOwnName } from '@/lib/marketing/own-name'
 import { readBoard, readCampaigns, readLobby, readMinutesList, readSpaceWork } from '@/lib/marketing/server'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import { NO_WORK, pressedMost, spaceTasks } from '@/lib/marketing/space-tasks'
@@ -58,6 +59,9 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
   const mates = mktMates(board)
   const who = work.staff ?? ''
   const pets = (await lobby).find(x => x.staff === who)?.buddies
+  // Not on the team (a director): called as on everything they do.
+  const off = !!id && !board.team.some(p => p.id === id)
+  const own = off ? (await readOwnName()).called : null
   return (
     <Space
       key={who}
@@ -73,7 +77,7 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
       picks={picks}
       approveFor={work.approveFor}
       as={user.viewingAs && who === id ? mates.find(m => m.id === id)?.name ?? calledName(user.viewingAs.name) : null}
-      self={id && !board.team.some(p => p.id === id) ? { id, name: calledName((user.name ?? '').split(/\s+/)[0]) || 'Me', hue: personHue(id), login: true } : null}
+      self={off ? { id, name: calledName(own ?? user.name ?? '') || 'Me', hue: personHue(id), login: true } : null}
       month={month}
       read={read}
       by={jar.get(MKT_SPACE_COOKIE)?.value === 'week' ? 'week' : 'lane'}

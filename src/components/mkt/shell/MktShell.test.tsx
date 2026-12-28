@@ -395,6 +395,17 @@ describe('the bar', () => {
 })
 
 describe('the account, over the name', () => {
+  // Loo, 28 Dec 2026 (B10): "我的名字有三种写法 … 请统一". A director is on nobody's team: the menu had the login's name, his work his first name.
+  it('what one wants to be called, when People says so; else the full name', () => {
+    shell.data = { ...DATA, me: null }
+    const { unmount } = draw(josiah({ name: 'LOO WEN WEI', called: 'Loo' }))
+    expect(account().getByText('Loo')).toBeInTheDocument()
+    expect(screen.queryByText(/Wen Wei/i)).toBeNull()
+    unmount()
+    draw(josiah({ name: 'LOO WEN WEI' }))
+    expect(account().getByText('Loo Wen Wei')).toBeInTheDocument()
+  })
+
   it('a login of one’s own: today’s punch, the memos, the password, the email, the documents', () => {
     draw()
     expect(screen.getByRole('img', { name: 'Not clocked in, late' })).toBeInTheDocument()

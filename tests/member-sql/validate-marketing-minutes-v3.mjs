@@ -9,7 +9,7 @@ const MIG = '20261227060000_marketing_minutes_v3.sql'
 // Built on this one: it runs after it.
 const AFTER = '20261227200200_marketing_who_has_left.sql'
 // …and the one that takes the PIC off the minutes again: what this one brought is held here as it was then.
-const m = await marketingDb({ skip: [MIG, AFTER, '20261227220000_marketing_minutes_signed_by_all.sql', '20261228030000_marketing_one_due_day.sql'] })
+const m = await marketingDb({ skip: [MIG, AFTER, '20261227220000_marketing_minutes_signed_by_all.sql', '20261228030000_marketing_one_due_day.sql', '20261228041000_marketing_one_name.sql'] })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
 // Each function it changes and how many of its lines that takes: whatever else stands in it before — others change other statements

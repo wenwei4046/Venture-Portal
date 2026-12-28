@@ -267,6 +267,8 @@ async function writeStaff(editor: Awaited<ReturnType<typeof requireActionOn>>, i
   // A full name changed alone carries them along in the database while they were its parts (hr_staff_costs_split_name).
   if (sent('first_name')) patch.first_name = trimOrNull(formData.get('first_name'))
   if (sent('last_name')) patch.last_name = trimOrNull(formData.get('last_name'))
+  // What they want to be called (2026-12-28): Marketing writes it on everything they do; blank, their first name.
+  if (sent('preferred_name')) patch.preferred_name = trimOrNull(formData.get('preferred_name'))
 
   // The title dropdown. Department is fixed here, so the row says which
   // department a title has to fit. An unchanged title is left alone: a title

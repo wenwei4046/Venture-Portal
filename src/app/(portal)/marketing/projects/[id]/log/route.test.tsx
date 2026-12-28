@@ -8,6 +8,7 @@ vi.mock('server-only', () => ({}))
 const mocks = vi.hoisted(() => ({ requireActionOn: vi.fn(), createClient: vi.fn(), exportPdfResponse: vi.fn(), rpc: vi.fn() }))
 vi.mock('@/lib/auth', () => ({ requireActionOn: mocks.requireActionOn }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
+vi.mock('@/lib/marketing/own-name', () => ({ readOwnName: async () => ({ called: 'MEI', preferred: null }) }))
 vi.mock('@/lib/export/response', () => ({ exportPdfResponse: mocks.exportPdfResponse }))
 import { AuditDocPdf, AuditTablePdf } from '@/lib/marketing/audit-pdf'
 import { GET } from './route'
@@ -53,7 +54,8 @@ describe('a project’s formal log exported', () => {
     const doc = mocks.exportPdfResponse.mock.calls[0][0]
     expect([doc.filename, doc.element.type]).toEqual(['TSK-CAR-2610-001_audit', AuditDocPdf])
     expect([doc.element.props.rows.map((r: { no: number }) => r.no), doc.element.props.total, doc.element.props.filter, doc.element.props.by])
-      .toEqual([[2], 3, ['Person: Mei'], 'Mei Ling'])
+      // Whoever exports it is called as in its lines (Loo, 28 Dec 2026: one name on every page).
+      .toEqual([[2], 3, ['Person: Mei'], 'Mei'])
     expect(doc.element.props.at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
     await get('format=table')
     const table = mocks.exportPdfResponse.mock.calls[1][0]

@@ -156,7 +156,8 @@ export default function MktShell({
   const place = useMemo(() => ({ user, pathname, query }), [user, pathname, query])
 
   const me = shell?.me
-  const name = calledName(me?.full || user.name || 'Marketing')
+  // What they want to be called, else their full name (Loo, 28 Dec 2026: one name on every page of Marketing).
+  const name = calledName(user.called || me?.full || user.name || 'Marketing')
   const first = calledName(me?.first || name)
   const role = me ? me.role || titleWords(me.title ?? '') || 'Marketing' : 'Marketing view'
 

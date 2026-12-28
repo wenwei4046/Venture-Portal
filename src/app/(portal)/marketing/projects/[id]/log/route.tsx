@@ -5,6 +5,8 @@ import {
   auditChips, auditCsv, auditExportOf, auditFileName, auditFilterOf, auditRows, passesAudit, projectLogFromRow,
 } from '@/lib/marketing/audit'
 import { AuditDocPdf, AuditTablePdf } from '@/lib/marketing/audit-pdf'
+import { calledName } from '@/lib/marketing/called'
+import { readOwnName } from '@/lib/marketing/own-name'
 import { officeTime } from '@/lib/office-time'
 import { createClient } from '@/lib/supabase/server'
 
@@ -46,7 +48,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   }
   const props = {
     log, rows, total: all.length, filter: auditChips(filter).map(c => `${c.group}: ${c.value}`),
-    by: user.name, at: officeTime().format('YYYY-MM-DD HH:mm'), whole,
+    by: calledName((await readOwnName()).called ?? user.name), at: officeTime().format('YYYY-MM-DD HH:mm'), whole,
   }
   return exportPdfResponse({
     filename: name.replace(/\.pdf$/, ''),

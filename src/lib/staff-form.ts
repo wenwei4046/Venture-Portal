@@ -269,6 +269,8 @@ export interface StaffRow {
   /** What the apps call them (2026-10-17): filled from the full name's first word and the rest, HR's to change. */
   first_name?: string | null
   last_name?: string | null
+  /** What they want to be called, where that is not their first name (2026-12-28): Marketing writes it. */
+  preferred_name?: string | null
   designation: string | null
   department_id: string
   department_name: string
