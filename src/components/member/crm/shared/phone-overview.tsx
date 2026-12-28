@@ -13,7 +13,6 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { readAdFigures } from "./ad-figures-read";
 import type { MetaFig } from "@/lib/member/crm-ad-names-meta";
 import { withoutHiddenAds, type CrmData } from "@/lib/member/crm-data";
-import { salesOf } from "@/lib/member/crm-orders";
 import { inSource, type SourcePick } from "@/lib/member/crm-source";
 import { Ic } from "./icons4a";
 import { PHONE_TYPE, typePx } from "./type";
@@ -59,7 +58,7 @@ export function PhoneOverview(p: PhoneOverviewProps) {
   const [src, setSrc] = useState<SourcePick>("all");
   const [openTeam, setOpenTeam] = useState<string | null>(null), [openAd, setOpenAd] = useState<string | null>(null), [allAds, setAllAds] = useState(false);
   const [meta, setMeta] = useState<Record<string, Record<string, MetaFig | null>>>(() => (p.live ? kept() : {}));
-  const data = useMemo(() => { const d = withoutHiddenAds(p.data); return src === "all" ? d : { ...d, customers: d.customers.filter(c => inSource(c, src)), orders: d.orders?.filter(o => o.brand === src.split(":")[0]), ...(d.older ? { older: d.older.filter(o => o.brand === src.split(":")[0]) } : {}) }; }, [p.data, src]);
+  const data = useMemo(() => { const d = withoutHiddenAds(p.data); return src === "all" ? d : { ...d, customers: d.customers.filter(c => inSource(c, src)), orders: d.orders?.filter(o => o.brand === src.split(":")[0]) }; }, [p.data, src]);
   // Up to date (2026-11-25, the owner: "所有的数据都要 up to date"): what the phone kept shows at once, but every range is read
   // again for every ad once each time the Overview opens, and a range still running again every 10 minutes while it is open.
   // Until then a range's kept figure was never asked again — "This month" kept the spend it first read all month (its fee,
@@ -89,7 +88,7 @@ export function PhoneOverview(p: PhoneOverviewProps) {
   const money = p.money;
   const tiles = overviewTiles(f, money);
   const colourOf = (key: string) => (key === p.directorTeam ? p.directorColour : p.teams.find(t => t.id === key)?.c ?? "var(--crm-faint-2)");
-  if (simple) return <IrOverview f={f} tiles={tiles} months={p.all ? salesMonths(salesOf(data), p.r.b, p.now) : []} money={money} src={src} setSrc={setSrc} brands={BRANDS} period={p.period} fee={p.fee} all={!!p.all} setAll={on => p.setAll?.(on)}
+  if (simple) return <IrOverview f={f} tiles={tiles} months={p.all ? salesMonths(data.orders, p.r.b, p.now) : []} money={money} src={src} setSrc={setSrc} brands={BRANDS} period={p.period} fee={p.fee} all={!!p.all} setAll={on => p.setAll?.(on)}
     openAds={p.openAds} openTeam={p.openTeam} openList={p.openList} colourOf={colourOf} />;
   const ads = allAds ? f.adRows : f.adRows.slice(0, 5);
   const ACOLS = money ? "minmax(0,1fr) 62px 40px 66px" : "minmax(0,1fr) 44px 44px 44px";

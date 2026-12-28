@@ -21,7 +21,7 @@ import { rangeLine } from "./frame4a";
 import { openVM } from "./open";
 import { adsReportParam } from "@/lib/member/crm-ads-report";
 import { adBrandOf, inSource, type SourcePick } from "@/lib/member/crm-source";
-import { salesOf, soldIn } from "@/lib/member/crm-orders";
+import { soldIn } from "@/lib/member/crm-orders";
 import type { CrmData } from "@/lib/member/crm-data";
 import { upNextAdsOf, upNextBookOf, upNextOpen } from "../../shared/up-next-data";
 import { officeStamp } from "../../shared/leave-cal-data";
@@ -73,7 +73,7 @@ export function inBrand(d: CrmData, src: SourcePick | null | undefined): CrmData
   // whose brand is not known stays with The Conts (IR), as Assignment's IR | DC split).
   const brand = src.split(":")[0], keepAd = (id: string) => (adBrandOf(id, d) ?? "conts") === brand;
   const adNames = d.adNames ? Object.fromEntries(Object.entries(d.adNames).filter(([id]) => keepAd(id))) : d.adNames;
-  return { ...d, customers, visits: d.visits.filter(v => ids.has(v.customerId)), events: d.events.filter(e => ids.has(e.customerId)), orders: d.orders?.filter(o => o.brand === brand), ...(d.older ? { older: d.older.filter(o => o.brand === brand) } : {}),
+  return { ...d, customers, visits: d.visits.filter(v => ids.has(v.customerId)), events: d.events.filter(e => ids.has(e.customerId)), orders: d.orders?.filter(o => o.brand === brand),
     adRules: d.adRules ? d.adRules.filter(r => keepAd(r.adId)) : d.adRules, adNames };
 }
 export const INSIGHT_SOURCES: [SourcePick, string][] = [["all", "All"], ["conts", "The Conts"], ["dc", "Dream Crafter"]];
@@ -133,7 +133,7 @@ export function avgReply(customers: CrmCustomer[], r: { a: number; b: number }):
 /** Won in the range: customers marked won then (the journey's won event); and the range's sales, as Overview's Total sales. */
 export function wonIn(ctx: Pick<DeskCtx, "data">, r: { a: number; b: number }) {
   const ids = [...new Set(ctx.data.events.filter(e => e.kind === "won" && inRange(e.at, r)).map(e => e.customerId))];
-  return { n: ids.length, amount: Math.round(soldIn(salesOf(ctx.data), at => inRange(at, r)).sales), ids };
+  return { n: ids.length, amount: Math.round(soldIn(ctx.data.orders, at => inRange(at, r)).sales), ids };
 }
 
 /**

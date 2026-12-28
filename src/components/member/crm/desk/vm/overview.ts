@@ -6,7 +6,6 @@
  * overlay on them, an ad opens to the teams its leads went to, and each part's "›" opens its own Insight tab.
  */
 import { readsAds, withoutHiddenAds } from "@/lib/member/crm-data";
-import { salesOf } from "@/lib/member/crm-orders";
 import type { SourcePick } from "@/lib/member/crm-source";
 import { pickedSource } from "@/lib/member/crm-view";
 import { cntPct, colValue, colsFor, keptCols, mins, overviewFigures, overviewTiles, pctOf, rm, rm2, salesMonths, type OvColKey } from "../../shared/insight-overview";
@@ -57,7 +56,7 @@ export function deskOverviewVM(ctx: DeskCtx) {
     vs: compareWords(ui, prev),
     ready: f.ads.ready,
     // The period's work as numbers and the sales month by month, for IR's simpler drawing (IrDeskOverview.tsx).
-    work: f.work, months: salesMonths(salesOf(data), r.b, ctx.now),
+    work: f.work, months: salesMonths(data.orders, r.b, ctx.now),
     tiles: overviewTiles(f, money, `vs ${rangeLine(prev)}`),
     adCol, teamCol,
     brands: f.brands.map(b => ({ label: b.label, spend: rm(b.spend), leads: String(b.leads), cpl: rm2(b.cpl), appt: String(b.appt), won: String(b.won), extra: cells(adCol.keys, b) })),
