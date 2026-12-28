@@ -781,6 +781,8 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
     setIrqFrom(null);
     setIrqSettings(true);
   }, [onProducts, closeProfileSheets, router, baseRoute]);
+  // The Product List's page, however it was reached, closes them: both rows of the sidebar were lit (2026-12-28).
+  useEffect(() => { if (onProducts) setIrqSettings(false); }, [onProducts]);
   // From the CRM (a phone): the settings open OVER the CRM, which stays drawn under them — its Profile, its scroll, its
   // Back steps — so their Back puts it back as it was (v4 notes/18-B; it dropped the person outside the CRM).
   const openIrqFromCrm = useCallback(() => { openIrqSettings(); setIrqFrom("crm"); }, [openIrqSettings]);
@@ -1964,7 +1966,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
       <DeskAside active={route.screen} count={nfCount} notifOpen={nfOpen} me={me} hidden={hiddenScreens} home={home} onGo={goScreen} onQuote={() => (irQuote ? goScreen("quote") : openSheet("brand"))}
         onNotif={toggleNotif} onProfile={() => goScreen("account")}
         products={productList ? { group: productList.group, onOpen: openProducts } : null}
-        quoteSettings={productList ? { on: irqSettings, onOpen: openIrqSettings } : null}
+        quoteSettings={productList ? { on: irqOn && irqSettings, onOpen: openIrqSettings } : null}
         it={itDesk && itDeskOn ? { group: itDesk.group, count: it.newCount, on: route.screen === "account" && route.pf === "itdesk", onOpen: () => goScreen("account", { pf: "itdesk" }) } : null}
         modules={principal ? { current: "revenue_member", onPick: pickModule } : null}
         crm={crm ? { unread: crmUnread ?? 0, onOpen: openCrm } : null} />

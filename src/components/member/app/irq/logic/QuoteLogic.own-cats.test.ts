@@ -15,7 +15,7 @@ function quote() {
     cfg: { doc: { blocks: [] } }, lib, flash: vi.fn(), colorFor: () => "", imgFor: () => "",
   };
   self.setState = (s: unknown) => { self.state = { ...self.state, ...(typeof s === "function" ? s(self.state) : s as object) }; };
-  for (const k of ["addCat", "catAddBox", "ownCatRemove", "calc", "docRows", "load", "moveBox", "moveTo", "copyTo", "places", "secOfCat", "dropCat"]) self[k] = (...a: unknown[]) => P[k].apply(self, a);
+  for (const k of ["addCat", "catAddBox", "ownCatRemove", "calc", "docRows", "load", "moveBox", "moveTo", "copyTo", "places", "secOfCat", "dropCat", "dropLine"]) self[k] = (...a: unknown[]) => P[k].apply(self, a);
   const call = (k: string, ...a: unknown[]) => (self[k] as (...x: unknown[]) => unknown)(...a);
   const pkg = () => (call("calc") as { pkg: { cats: { name: string; key: number | string }[] } }).pkg;
   const add = (section: string, name: string) => { call("addCat", section, name, pkg()); return (self.state.ownCats as { id: string }[]).at(-1)?.id; };
@@ -79,6 +79,50 @@ describe("Move to another category", () => {
     expect((q.self.state.lines as Line[]).map(l => [l.name, l.ci])).toEqual([["SOFA", id]]);
     const copy = copyLines(old, (q.self.state.data as { packages: unknown[] }).packages[0], { items: [] }) as (Line & { home?: unknown })[];
     expect(copy.map(l => [l.name, l.ci, l.home, l.qty])).toEqual([["SOFA", id, 0, 1]]);
+  });
+});
+
+// Its place among the others (the user, 2026-12-28: "category 里面的item 可以移动").
+describe("Drag an item within a category", () => {
+  const items = (q: ReturnType<typeof quote>) => (q.call("docRows", q.pkg(), 1) as { name: string; rows: { item: string }[] }[]).map(c => [c.name, c.rows.map(r => r.item)]);
+  const id = (q: ReturnType<typeof quote>, name: string) => (q.self.state.lines as Line[]).find(l => l.name === name)!.id;
+  const three = () => {
+    const q = quote();
+    for (const p of (q.self.state.data as { packages: { cats: { items: unknown[] }[] }[] }).packages) p.cats[0].items = [item("SOFA", 1000), item("TABLE", 300), item("LAMP", 90)];
+    q.call("load", "a");
+    return q;
+  };
+  const drag = (q: ReturnType<typeof quote>, name: string, cat: unknown, by: string, after: boolean) => q.call("dropLine", id(q, name), String(cat), { line: id(q, by), after });
+
+  it("stands where it was dropped, on screen and as printed, with no change of price listed", () => {
+    const q = three(), was = (q.call("calc") as { total: number }).total;
+    drag(q, "LAMP", 0, "SOFA", false);
+    expect(items(q)).toEqual([["LIVING AREA", ["LAMP", "SOFA", "TABLE"]]]);
+    drag(q, "LAMP", 0, "SOFA", true);
+    expect(items(q)).toEqual([["LIVING AREA", ["SOFA", "LAMP", "TABLE"]]]);
+    expect(q.call("calc")).toMatchObject({ total: was, changes: [] });
+  });
+
+  it("dropped where it stands, nothing is said or changed", () => {
+    const q = three(), was = q.self.state.lines;
+    drag(q, "TABLE", 0, "SOFA", true);
+    expect(q.self.state.lines).toBe(was);
+    expect(q.self.flash).not.toHaveBeenCalled();
+  });
+
+  it("goes to another category at the place dropped", () => {
+    const q = three(), kitchen = q.add("furn", "Kitchen"); q.put(kitchen, "SINK", 390); q.put(kitchen, "TAP", 50);
+    drag(q, "LAMP", kitchen, "TAP", false);
+    expect(items(q)).toEqual([["LIVING AREA", ["SOFA", "TABLE"]], ["KITCHEN", ["SINK", "LAMP", "TAP"]]]);
+  });
+
+  it("keeps the order from Classic to Build in, and on a duplicate", () => {
+    const q = three(); q.put(0, "FAN", 455);
+    drag(q, "LAMP", 0, "SOFA", false); drag(q, "FAN", 0, "SOFA", false);
+    const copy = copyLines(q.self.state.lines, (q.self.state.data as { packages: unknown[] }).packages[0], { items: [] }) as Line[];
+    expect(copy.map(l => l.name)).toEqual(["LAMP", "FAN", "SOFA", "TABLE"]);
+    q.call("load", "b", q.self.state.data, true);
+    expect((q.self.state.lines as Line[]).map(l => l.name)).toEqual(["LAMP", "FAN", "SOFA", "TABLE"]);
   });
 });
 

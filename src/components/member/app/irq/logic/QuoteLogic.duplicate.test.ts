@@ -32,7 +32,7 @@ describe("a duplicate's items", () => {
 
   it("keeps what was chosen for a line the room type has moved or lost", () => {
     const old = [line(0, sofa, { name: "SOFA B", code: "S2", cost: 1200 }), line(1, table, { qty: 3 })];
-    expect(brief(copy(old, pack(table), { items: [] }))).toEqual([["TABLE", 300, 3, "own"], ["SOFA B", 1200, 1, "added"]]);
+    expect(brief(copy(old, pack(table), { items: [] }))).toEqual([["SOFA B", 1200, 1, "added"], ["TABLE", 300, 3, "own"]]); // each where it stood in the earlier quotation
   });
 });
 
