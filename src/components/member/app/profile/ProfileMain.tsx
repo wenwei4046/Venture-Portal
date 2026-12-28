@@ -1,6 +1,7 @@
 "use client";
 
 import { phoneWhere } from "@/lib/view-switch";
+import { usePageScroll, type PageScrollStore } from "../shell/page-scroll";
 import { ICON, Svg } from "../icons";
 import { MODULES, type ModuleId } from "../shell/Chrome";
 import InstallRow from "./InstallRow";
@@ -196,7 +197,8 @@ export default function ProfileMain({ vm, hidden, actions, closedRows = NO_ROWS,
 }
 
 /** The bar that slides down over the page once Profile has scrolled past its card (lines 130–137). */
-export function ProfileMini({ on, name, ini, title, rank }: { on: boolean; name: string; ini: string; title: string; rank: string }) {
+export function ProfileMini({ scroll, name, ini, title, rank }: { scroll: PageScrollStore; name: string; ini: string; title: string; rank: string }) {
+  const on = usePageScroll(scroll, p => p.compact);
   return (
     <div className={`${s.mini} ${on ? s.miniOn : ""}`} aria-hidden={!on}>
       <div className={s.miniBar}>

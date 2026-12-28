@@ -20,6 +20,7 @@ import s from "./shell.module.css";
 import { firstName, greeting, initials, klToday, longDayLabel, monthName, quarterLabel } from "./format";
 import { greetingName } from "@/lib/person-name";
 import { PRODUCTS_PATH, appHref, productsHref, useRoute, visitPath, type Board, type InsightView, type Route, type Screen } from "./route";
+import { usePageScroll, usePageScrollStore } from "./shell/page-scroll";
 import { useVisits } from "./shell/useVisits";
 import { departmentSource } from "./department-source";
 import { productListSub } from "@/lib/member/product-view";
@@ -328,7 +329,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   // Open from the first drawing when a tapped notice asked for it (`?bell=1`, below).
   const [nfOpen, setNfOpen] = useState(() => new URLSearchParams(startSearch).get("bell") === "1");
   const [nfTab, setNfTab] = useState<NotifTab>("all");
-  const [scrolled, setScrolled] = useState(false);
+  const pageScroll = usePageScrollStore();
   const [hidden, setHidden] = useStoredBool("member-hide-amounts", false);
   const [android, setAndroid] = useState(device === "android");
   const appRef = useRef<HTMLDivElement>(null);
@@ -344,7 +345,6 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   useVisits(visitPath(route), live && !initialData.demo && !fixture);
 
   // ── Profile: its pages' choices and the sheet each opens ──
-  const [compact, setCompact] = useState(false);
   const [vaOpen, setVaOpen] = useState(false);
   const [vaQuery, setVaQuery] = useState("");
   const [coTab, setCoTab] = useState<"mine" | "override">("mine");
@@ -727,8 +727,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
     setTiersOpen(false);
     setFairsOpen(false);
     setChampOpen(false);
-    setScrolled(false);
-    setCompact(false);
+    pageScroll.to(0);
     setVaOpen(false);
     closeProfileSheets();
     setIrqSettings(false);
@@ -1696,7 +1695,9 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   const atHome = route.screen === home && route.pf === null && route.ins === "main" && route.arena === "hub";
   const showHeader = route.screen === "today" || route.screen === "calc" || (home !== "today" && atHome);
   // Profile's glow runs up into the status bar until the page scrolls (or View as covers it, or the header sits above it).
-  const statusBg = !irQuote && route.screen === "account" && !route.pf && !compact && !vaOpen && !showHeader ? "var(--rv-peach)" : "var(--rv-page)";
+  const onCard = !irQuote && route.screen === "account" && !route.pf; // the clock stands on Profile's card, IR's on no colour
+  const pastCard = usePageScroll(pageScroll, p => onCard && p.compact);
+  const statusBg = onCard && !pastCard && !vaOpen && !showHeader ? "var(--rv-peach)" : "var(--rv-page)";
   // …and the phone's own status bar with it (components/pwa/status-bar.ts, 2026-10-17); the CRM paints its own while open.
   useStatusBar(statusBg, live && !desk && !onCrm);
   const screenVars = {
@@ -1977,13 +1978,13 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
       {/* The first open asks once whether this phone gets notifications (2026-10-11, the user) — not the Principal's, as Profile's row. */}
       {live && !principal && !data.demo && !fixture ? <PushAsk app="revenue" save={savePushSubscription} trouble={reportPushTrouble} /> : null}
       {showHeader && (
-        <MobileHeader ruled={scrolled} back={route.screen === "calc"} subName={membership?.name ?? ""} count={nfCount} me={me}
+        <MobileHeader scroll={pageScroll} back={route.screen === "calc"} subName={membership?.name ?? ""} count={nfCount} me={me}
           crm={crm && route.screen !== "calc" ? { unread: crmUnread ?? 0, onOpen: openCrm } : null}
           onLogo={() => goScreen(home)} onBack={() => goScreen("quote")} onSubDept={openSubDept} onBell={openNotif}
           onProfile={() => goScreen("account")} />
       )}
       <PullRefresh target={mainRef} enabled={pullable} refreshing={refreshing || bootOverKept} failed={refreshFailed} onRefresh={pullRefresh} />
-      <main ref={mainRef} className={`${s.main} ${onProducts || irqOn ? s.mainProducts : ""} ${deskCrm ? s.mainCrm : ""} ${onCrm ? s.mainHeld : ""}`} onScroll={e => { const t = e.currentTarget.scrollTop; const v = t > 4, c = t > 110 && route.screen === "account"; if (v !== scrolled) setScrolled(v); if (c !== compact) setCompact(c); }}>
+      <main ref={mainRef} className={`${s.main} ${onProducts || irqOn ? s.mainProducts : ""} ${deskCrm ? s.mainCrm : ""} ${onCrm ? s.mainHeld : ""}`} onScroll={e => pageScroll.to(e.currentTarget.scrollTop)}>
         {page}
       </main>
       {route.screen === "quote" && quote.catalog && quoteSends && !irQuote && (
@@ -2038,7 +2039,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
         </>
       )}
       {route.screen === "account" && !route.pf && !desk && (
-        <ProfileMini on={compact} name={profileVM.name} ini={profileVM.ini} title={profileVM.title} rank={profileVM.rank} />
+        <ProfileMini scroll={pageScroll} name={profileVM.name} ini={profileVM.ini} title={profileVM.title} rank={profileVM.rank} />
       )}
       {route.screen === "account" && (
         <>
