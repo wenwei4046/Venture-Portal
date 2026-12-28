@@ -89,6 +89,7 @@ export function DeskDeals({ v }: { v: DeskDealsVM }) {
                           <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "1px" }}>
                             <span title={r.name} style={{ ...TWO, fontWeight: 600 }}>{r.name}</span>
                             {r.doc && <SoLink doc={r.doc} style={{ alignSelf: "flex-start", maxWidth: "100%", font: "500 11.5px Inter, sans-serif", overflow: "hidden", textOverflow: "ellipsis" }} />}
+                            {r.noSo && <span data-deal-noso="" style={{ font: "500 11.5px Inter, sans-serif", color: "var(--crm-muted)" }}>{r.noSo}</span>}
                           </span>
                         </span>
                       </td>

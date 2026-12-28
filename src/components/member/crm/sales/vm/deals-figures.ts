@@ -6,14 +6,16 @@ import { brandOf } from "@/lib/member/crm-source";
 /**
  * A closed deal is a sales order of The Conts ERP (2026-12-26 — "那边的 figure 就会显示从 The Conts ERP 那边拉过来的 total figure"):
  * its day, its total and who sold it, with the CRM customer it is linked to once it is. A customer marked Won with no sales
- * order linked is no closed deal: IR's is not listed until one is (the user, 2026-12-28: "没有SO的sales 先拿掉，因为我要确保他们都开SO"),
- * Dream Crafter's stands apart, without an amount.
+ * order linked has no amount until one is: IR's stands in the month they were won (the user, 2026-12-28: "他们有mark won
+ * 可以出现在这里，只是amount 是link with erp so"), Dream Crafter's apart, under the months.
  */
 export interface ClosedDeal {
   /** The ERP's number, else the customer's id. */
   key: string;
   /** The ERP's number; null: marked Won, no sales order linked yet. */
   doc: string | null;
+  /** IR's, marked Won with no order yet: a deal of its month, its amount to come from the ERP. */
+  noSo?: true;
   /** The CRM customer; null: no chat linked. */
   customerId: string | null;
   name: string;
@@ -34,7 +36,7 @@ type Read = Pick<CrmData, "customers" | "visits" | "events" | "orders">;
 const cents = (n: number) => Math.round(n * 100) / 100;
 export const partsOf = (d: Pick<ClosedDeal, "sellers">) => d.sellers.reduce((s, x) => s + x.part, 0);
 
-/** Every sales order the CRM reads, and every Dream Crafter customer Won with none, newest first (the Team side's Closed deals, 2026-11-20). */
+/** Every sales order the CRM reads, and every customer Won with none, newest first (the Team side's Closed deals, 2026-11-20). */
 export function allClosedDeals(data: Read): ClosedDeal[] {
   const customers = new Map(data.customers.map(c => [c.id, c])), orders = (data.orders ?? []).filter(o => !o.stopped);
   const wonAt = (id: string) => data.visits.filter(v => v.customerId === id && v.outcome === "won").sort((a, b) => b.start.localeCompare(a.start))[0] ?? null;
@@ -44,11 +46,11 @@ export function allClosedDeals(data: Read): ClosedDeal[] {
     return { customerId: null, name: o.customer || o.doc, visit: null, ...(c ? from(c) : {}), key: o.doc, doc: o.doc, amount: cents(o.total * partsOf({ sellers: o.holders })), at: signedAt(o), sellers: o.holders };
   });
   const linked = new Set(orders.map(o => o.contact));
-  const waiting = data.customers.filter(c => c.status === "won" && brandOf(c.accountId) === "dc" && c.wonAmount == null && !linked.has(c.id)).flatMap((c): ClosedDeal[] => {
+  const waiting = data.customers.filter(c => c.status === "won" && c.wonAmount == null && !linked.has(c.id)).flatMap((c): ClosedDeal[] => {
     // Whoever held the customer when they were won (the journey names them as `owner`), else whoever holds them now.
     const ev = data.events.filter(e => e.customerId === c.id && (e.kind === "won" || (e.kind === "status" && e.data?.to === "won"))).sort((a, b) => b.at.localeCompare(a.at))[0];
     const about = from(c), at = ev?.at ?? about.visit?.start, seller = ev?.owner ?? c.assignedTo;
-    return at ? [{ ...about, key: c.id, doc: null, amount: null, at, sellers: seller ? [{ id: seller, name: "", part: 1 }] : [] }] : [];
+    return at ? [{ ...about, key: c.id, doc: null, ...(brandOf(c.accountId) === "dc" ? {} : { noSo: true as const }), amount: null, at, sellers: seller ? [{ id: seller, name: "", part: 1 }] : [] }] : [];
   });
   return [...sold, ...waiting].sort((a, b) => b.at.localeCompare(a.at) || b.key.localeCompare(a.key));
 }
@@ -64,6 +66,9 @@ export const closedDeals = (data: Read, ownerId: string): ClosedDeal[] => dealsO
 
 /** How many sales orders a list holds. */
 export const ordersIn = (deals: Pick<ClosedDeal, "doc">[]) => deals.filter(d => d.doc).length;
+
+/** How many closed deals a list holds: its sales orders, and IR's Won still waiting for one. */
+export const dealsN = (deals: Pick<ClosedDeal, "doc" | "noSo">[]) => deals.filter(d => d.doc || d.noSo).length;
 
 /** How long a deal took, first contact to won: "Same day", "1 day", "18 days". */
 export function tookOf(firstAt: string | undefined, at: string): string {
