@@ -156,6 +156,9 @@ const PATCHES = {
     ["<div style=\"flex:1;min-height:0;overflow-y:auto;padding:14px 20px 24px;display:block\">", "<div data-irq-items=\"\" style=\"flex:1;min-height:0;overflow-y:auto;padding:14px 16px 24px;display:block;background:var(--irq-ground)\">"],
     ["<button onClick=\"{{ cl.pick }}\" style=\"display:flex;align-items:center;gap:12px;padding:10px 0;border:0;border-bottom:1px solid rgba(20,20,18,.06);background:transparent;", "<button onClick=\"{{ cl.pick }}\" style=\"display:flex;align-items:center;gap:12px;margin-bottom:8px;padding:10px 12px;border:1px solid #E7E7E2;border-radius:13px;background:#FFFFFF;"],
     ["<button onClick=\"{{ o.pick }}\" style=\"display:flex;align-items:center;gap:12px;padding:10px 0;border:0;border-bottom:1px solid rgba(20,20,18,.06);background:transparent;", "<button onClick=\"{{ o.pick }}\" style=\"display:flex;align-items:center;gap:12px;margin-bottom:8px;padding:10px 12px;border:1px solid {{ o.cardEdge }};border-radius:13px;background:{{ o.cardBg }};"],
+    // The Summary's price card keeps its height (the user, 2026-12-28: "加很多品项之后，总价和discount 的column 不见了"): in a full
+    // column a card that hides its overflow is squeezed to a line, Total and Discount with it.
+    ['<sc-if value="{{ showPrice }}" hint-placeholder-val="{{ false }}">\n            <div style="border:1px solid rgba(20,20,18,.05);', '<sc-if value="{{ showPrice }}" hint-placeholder-val="{{ false }}">\n            <div style="flex-shrink:0;border:1px solid rgba(20,20,18,.05);'],
   ],
   "Quote Settings v4.dc.html": [
     // The Conts SKU under a row's code (written into the generated file by hand until 2026-12-27; a regeneration lost it).
@@ -206,6 +209,8 @@ const PATCHES = {
     ['<span style="padding:0 8px">CODE</span><span style="padding:0 8px">NAME</span><span style="padding:0 8px">CATEGORY</span><span style="padding:0 8px;text-align:right">PRICE (RM)</span><span style="padding:0 8px"></span><span style="padding:0 8px">SHOW</span>', '<span onClick="{{ catSortH.code.go }}" title="Sort by code" style="padding:0 8px;cursor:pointer;user-select:none">CODE{{ catSortH.code.mark }}</span><span onClick="{{ catSortH.name.go }}" title="Sort by name" style="padding:0 8px;cursor:pointer;user-select:none">NAME{{ catSortH.name.mark }}</span><span onClick="{{ catSortH.kind.go }}" title="Sort by category" style="padding:0 8px;cursor:pointer;user-select:none">CATEGORY{{ catSortH.kind.mark }}</span><span onClick="{{ catSortH.cost.go }}" title="Sort by price" style="padding:0 8px;text-align:right;cursor:pointer;user-select:none">PRICE (RM){{ catSortH.cost.mark }}</span><span style="padding:0 8px"></span><span onClick="{{ catSortH.show.go }}" title="Sort by show" style="padding:0 8px;cursor:pointer;user-select:none">SHOW{{ catSortH.show.mark }}</span>'],
   ],
   "Quote Settings Mobile.dc.html": [
+    // A room type's category keeps its height however many there are (as the quote's Summary, 2026-12-28).
+    ['<div style="border-radius:12px;border:1px solid #E7E7E2;overflow:hidden">', '<div style="flex-shrink:0;border-radius:12px;border:1px solid #E7E7E2;overflow:hidden">'],
     // The Catalogue is the Master list (2026-11-25).
     ["placeholder=\"Search Catalogue\"", "placeholder=\"Search Master list\""],
     // By source on a phone too (2026-11-25): All sources · b2b · Excel price list, over the category chips.
