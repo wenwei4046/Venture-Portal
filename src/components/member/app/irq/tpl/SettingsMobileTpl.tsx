@@ -454,7 +454,7 @@ export function renderSettingsMobile(v: DcVals, C: DcComponents) {
                   {"\n            "}
                 </div>
                 {"\n            "}
-                <div style={{"borderRadius":"12px","border":"1px solid var(--irq-c-e7e7e2)","overflow":"hidden"}}>
+                <div style={{"flexShrink":"0","borderRadius":"12px","border":"1px solid var(--irq-c-e7e7e2)","overflow":"hidden"}}>
                   {"\n              "}
                   {dcList(v["sheet"]?.["room"]?.["cats"]).map((L_ct_8, L_ct_8_i) => (
                     <Fragment key={L_ct_8_i}>

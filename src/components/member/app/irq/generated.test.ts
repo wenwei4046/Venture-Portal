@@ -38,6 +38,14 @@ describe("the generated IR Quote templates", () => {
     for (const c of used) expect(ALL.includes(`.${c}:`), c).toBe(true);
   });
 
+  // 2026-12-28: "加很多品项之后，总价和discount 的column 不见了" — a card that hides its overflow is squeezed to a line in a full column.
+  it("keep the Summary's price card, and a phone's room-type categories, their full height in a full column", () => {
+    const of = (n: string) => tpls.find(([f]) => f === n)![1];
+    const card = of("QuoteTpl.tsx").split('{(v["showPrice"]) ? (<>').map(s => s.slice(0, 400)).find(s => s.includes('"overflow":"hidden"'));
+    expect(card).toContain('"flexShrink":"0"');
+    expect(of("SettingsMobileTpl.tsx")).toContain('"flexShrink":"0","borderRadius":"12px"');
+  });
+
   it("have keyframes for every animation the prototype names", () => {
     for (const name of ["rvSheetUp", "rvPanelIn", "rvFade"]) expect(ALL.includes(`@keyframes ${name}`), name).toBe(true);
   });

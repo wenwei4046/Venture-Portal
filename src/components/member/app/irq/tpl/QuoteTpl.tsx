@@ -2038,7 +2038,7 @@ export function renderQuote(v: DcVals, C: DcComponents) {
                 {"\n            \n            "}
                 {(v["showPrice"]) ? (<>
                   {"\n            "}
-                  <div style={{"border":"1px solid rgba(var(--irq-edge),.05)","borderRadius":"14px","overflow":"hidden","boxShadow":"0 1px 2px rgba(20,20,18,.04),0 8px 24px rgba(20,20,18,.045)"}}>
+                  <div style={{"flexShrink":"0","border":"1px solid rgba(var(--irq-edge),.05)","borderRadius":"14px","overflow":"hidden","boxShadow":"0 1px 2px rgba(20,20,18,.04),0 8px 24px rgba(20,20,18,.045)"}}>
                     {"\n              "}
                     <div style={{"padding":"16px 16px 14px"}}>
                       {"\n                "}
