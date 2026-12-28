@@ -5,7 +5,8 @@
  * showrooms, and which notifications are read. Saved first, as everywhere.
  */
 import { DEFAULT_CRM_SETTINGS, type ApptType } from "@/lib/member/crm-data";
-import { crmWrite, fetchMetaAds, importCrmTemplates, refreshCrmTemplates, submitCrmTemplate } from "@/app/(member)/member/crm-actions";
+import { readMetaAds } from "../shared/crm-read";
+import { crmWrite, importCrmTemplates, refreshCrmTemplates, submitCrmTemplate } from "@/app/(member)/member/crm-actions";
 import { createClient } from "@/lib/supabase/client";
 import type { MetaAdRow } from "@/lib/member/crm-ad-names-meta";
 import { adToSync } from "@/lib/member/crm-ad-running";
@@ -171,7 +172,7 @@ export function makePanelActions(base: SalesActions, { live, data, setData, sub 
     },
     async metaAds(sync) {
       if (!live) return null;
-      const r = await fetchMetaAds();
+      const r = await readMetaAds();
       if (!r.ok) return null;
       if (sync) {
         const now = new Date(), have = data().adNames ?? {};

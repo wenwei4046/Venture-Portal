@@ -1328,7 +1328,9 @@
 .typed { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .td[data-num] .typed { align-items: flex-end; }
 .typed .textInput { width: 150px; }
-.skuName { min-width: 220px; }
+/* IR SKU Master: name and description one line each, as the ERP lists them (2026-12-28). The column takes the width left over; what does not fit ends in …, whole on hover and in Edit. */
+.td.skuLine { width: 100%; min-width: 420px; max-width: 0; }
+.skuLine > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* IR's Modular (2026-12-26): Fair's cards, each with its switch in the corner — beside the card's button, never inside it. */
 .cardBox { position: relative; display: flex; }

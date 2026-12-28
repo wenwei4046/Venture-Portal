@@ -11,7 +11,8 @@ import type { CrmCustomer, CrmData, CrmVisit } from "@/lib/member/crm-data";
 import type { MetaFig } from "@/lib/member/crm-ad-names-meta";
 import { adPageInSource, BRAND_LABEL, brandOf, SOURCE_PICKS, sourceLabel, sourceOf, type SourcePick } from "@/lib/member/crm-source";
 import { sourcePickInView } from "@/lib/member/crm-view";
-import { fetchAdInsights, fetchAdThumbs } from "@/app/(member)/member/crm-actions";
+import { fetchAdInsights } from "@/app/(member)/member/crm-actions";
+import { readAdThumbs } from "../shared/crm-read";
 import { afterDragStart, ALL, METRICS, metaFigures, moveHeld, pastMiddle } from "./vm/adsperf";
 import { chartFmt, chartFmtOf, isoOf } from "./vm/adschart";
 import {
@@ -107,7 +108,7 @@ export function DeskWorkspace({ w }: { w: WorkspaceIn }) {
   useEffect(() => {
     if (!w.live || !on("shots") || !ids.length) return;
     let live = true;
-    void fetchAdThumbs(ids).then(x => { if (live && x.ok) setThumbs(t => ({ ...t, ...x.thumbs })); });
+    void readAdThumbs(ids).then(x => { if (live && x.ok) setThumbs(t => ({ ...t, ...x.thumbs })); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [w.live, idKey, rep.sections.join(",")]);

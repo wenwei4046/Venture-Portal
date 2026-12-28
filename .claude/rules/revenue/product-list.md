@@ -182,3 +182,5 @@ The member Quote page sells from the Product List, not a list of its own: `membe
 - **On is not yet offered:** an item switched on with no price, or under a category that is off, says so on its card (`heldBack`). Prices are typed on SKU Master.
 - **Read a page at a time** — `conts_sku_board(p, offset, limit ≤ 300)`, 60 cards, *Show 60 more* — since there are about 18,000 items, 15,500 of them paint and raw material. The counts are the whole list's. A search that finds one size shows the whole model. An open board follows an ERP change as SKU Master does (`watchConts`).
 - **Tests:** `validate-conts-sku.mjs` › Modular, `ContsModularTab.test.tsx`.
+- **SKU Master's long words stay on one line (the user, 2026-12-28: "那个长的文字可以像erp 的那样延长，不要像现在那样变成一个很多的文字"):** name and description one line each, the column taking the width left over; what does not fit ends in …, whole on hover and in Edit (`.skuLine`). The supplier is one line too.
+- **`member_catalogue` reads each brand once a category (mig `20261228170000`):** it asked per item; the answer is the same, ~3 s → ~0.25 s. Test: `validate-catalogue-brand-once.mjs`.

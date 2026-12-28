@@ -36,13 +36,29 @@ export function preloadIrqStorage(values: Record<string, string | null | undefin
   }
 }
 
-function send(key: string, value: string | null, delay: number) {
+// One write at a time, in the order asked; a key asked again while it waits goes once, with its latest value (2026-12-28:
+// the settings are ~1.7 MB, and each pause in the typing queued another whole copy behind the last — Publish behind them all).
+const queue: string[] = [];
+let sending = false;
+function sendNow(key: string) {
+  if (!queue.includes(key)) queue.push(key);
+  if (!sending) void drain();
+}
+async function drain() {
+  sending = true;
+  for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
+    try { await persist(key, mem.get(key) ?? null); } catch (e) { onError(key, e); }
+  }
+  sending = false;
+}
+
+function send(key: string, delay: number) {
   clearTimeout(pending.get(key));
   pending.set(
     key,
     setTimeout(() => {
       pending.delete(key);
-      persist(key, value).catch(e => onError(key, e));
+      sendNow(key);
     }, delay),
   );
 }
@@ -55,12 +71,21 @@ export const irqStorage = {
   setItem(key: string, value: string, delay = 0) {
     mem.set(key, value);
     chan?.postMessage({ key, value });
-    send(key, value, delay);
+    send(key, delay);
+  },
+  /** Kept here and told to the other tabs, but not sent: the server has it already, by another write. */
+  keepItem(key: string, value: string) {
+    clearTimeout(pending.get(key));
+    pending.delete(key);
+    const at = queue.indexOf(key);
+    if (at >= 0) queue.splice(at, 1);
+    mem.set(key, value);
+    chan?.postMessage({ key, value });
   },
   removeItem(key: string) {
     mem.delete(key);
     chan?.postMessage({ key, value: null });
-    send(key, null, 0);
+    send(key, 0);
   },
   /** The prototype's `window.addEventListener("storage", …)`: changes made in another tab. */
   on(fn: Listener) {
@@ -74,7 +99,7 @@ export const irqStorage = {
     for (const [key, t] of pending) {
       clearTimeout(t);
       pending.delete(key);
-      persist(key, mem.get(key) ?? null).catch(e => onError(key, e));
+      sendNow(key);
     }
   },
 };

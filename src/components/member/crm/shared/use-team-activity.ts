@@ -5,7 +5,7 @@
  * and the clock beside the title, which moves every minute (the design's setInterval).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchCrmAssignedSince } from "@/app/(member)/member/crm-actions";
+import { readAssignedSince } from "./crm-read";
 import type { CrmData } from "@/lib/member/crm-data";
 import { officeStamp } from "./leave-cal-data";
 import type { PeopleBook } from "./people-book";
@@ -39,7 +39,7 @@ export function useTeamActivity(o: { data: CrmData; book: PeopleBook; live: bool
   useEffect(() => {
     if (!o.live) { setRows({ start, rows: [] }); return; }
     const n = ++seq.current;
-    void fetchCrmAssignedSince(periodStartIso(start)).then(r => { if (n === seq.current && r.ok) setRows({ start, rows: r.rows }); });
+    void readAssignedSince(periodStartIso(start)).then(r => { if (n === seq.current && r.ok) setRows({ start, rows: r.rows }); });
   }, [start, o.live, stamp]);
   return activityVM({ data: o.data, book: o.book, rows: rows && rows.start <= start ? rows.rows : null, now, ui, set, nameOf: o.nameOf, roleOf: o.roleOf, openChat: o.openChat });
 }

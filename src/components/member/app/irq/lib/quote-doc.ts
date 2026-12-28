@@ -284,6 +284,8 @@ export function save(config) {
   irqStorage.setItem(STORE, JSON.stringify(config));
 }
 export function savePreview(config) { try { irqStorage.setItem(PREVIEW, JSON.stringify(config), 600); } catch (e) {} }
+/** Publish: the server keeps it as the draft too, so it is sent once (2026-12-28). */
+export function publish(config) { const json = JSON.stringify(config); irqStorage.setItem(STORE, json); irqStorage.keepItem(PREVIEW, json); return json; }
 export function reset() { irqStorage.removeItem(STORE); }
 
 // "2 Bedrooms · 2 Bathrooms · Twin-Key · 841 sq.ft."

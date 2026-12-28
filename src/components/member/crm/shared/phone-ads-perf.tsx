@@ -12,7 +12,7 @@ import { sourcePickInView } from "@/lib/member/crm-view";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { CrmCustomer, CrmVisit } from "@/lib/member/crm-data";
 import type { MetaFig } from "@/lib/member/crm-ad-names-meta";
-import { fetchAdDaily } from "@/app/(member)/member/crm-actions";
+import { readAdDaily } from "./crm-read";
 import { readAdFigures } from "./ad-figures-read";
 import { ALL, FEE_DEFAULT, METRICS, adBrandOf, feeMonths, metaFigures, monthFee, noAdRepeats } from "../desk/vm/adsperf";
 import { FeeEdit } from "./fee-edit";
@@ -143,7 +143,7 @@ export function Phone4aAdsPerf({ p, head }: { p: { closed?: ClosedDays; customer
       if (got.a) { setFigA(got.a); keptSet(kA, got.a); }
       if (got.b) { setFigB(got.b); keptSet(kB, got.b); }
     });
-    void fetchAdDaily(ids, si, ui).then(x => { if (on && x.ok) { setDaily(x.days); keptSet(kD, x.days); } });
+    void readAdDaily(ids, si, ui).then(x => { if (on && x.ok) { setDaily(x.days); keptSet(kD, x.days); } });
     return () => { on = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantMeta, idKey, si, ui, sb, ub, cmp, tick]);
