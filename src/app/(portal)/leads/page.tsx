@@ -1,7 +1,7 @@
 import { requirePage, requirePermission } from '@/lib/auth'
 import { canDo } from '@/lib/permission-actions'
 import { HvPage, PageHead } from '@/components/hrv/kit'
-import { loadInbox, loadInfo, loadLabels, loadLeadConfig, loadOutlets, loadPersonas, loadQuickReplies, loadTeam, loadThread, loadUnreadMarks } from '@/lib/leads/server'
+import { loadInbox, loadInboxTotals, loadInfo, loadLabels, loadLeadConfig, loadOutlets, loadPersonas, loadQuickReplies, loadTeam, loadThread, loadUnreadMarks } from '@/lib/leads/server'
 import { readsWithoutSeeing, withMetaUnread } from '@/lib/leads/inbox'
 import { metaUnread } from '@/lib/leads/meta-sync'
 import InboxView from './_components/InboxView'
@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const user = await requirePermission('leads')
   const { c, q } = await searchParams
   const canManage = canDo(user, 'leads', 'manage')
-  const [config, inbox, personas, info, quick, labels, marks, outlets, team] = await Promise.all([loadLeadConfig(), loadInbox(), loadPersonas(), loadInfo(), loadQuickReplies(), loadLabels(), loadUnreadMarks(), loadOutlets(),
+  const [config, inbox, personas, info, quick, labels, marks, outlets, totals, team] = await Promise.all([loadLeadConfig(), loadInbox(), loadPersonas(), loadInfo(), loadQuickReplies(), loadLabels(), loadUnreadMarks(), loadOutlets(), loadInboxTotals(),
     canManage ? loadTeam() : Promise.resolve(null)])
   if (!config.ok || !inbox.ok) {
     return (
@@ -33,6 +33,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
     <InboxView
       config={config.data}
       contacts={contacts}
+      // Past the newest 500: the numbers, and every chat that waits (null: counted from the list, as before).
+      totals={totals.ok ? { ...totals.data, waiting: withMetaUnread(totals.data.waiting, counts) } : null}
       initialThread={thread?.ok ? thread.data : null}
       initialQuery={q?.slice(0, 80) ?? ''}
       canReply={canDo(user, 'leads', 'create')}

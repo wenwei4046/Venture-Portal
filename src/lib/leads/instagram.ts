@@ -7,20 +7,28 @@
 
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { parseMessengerDelivery, type MsgInbound } from '@/lib/messenger/webhook'
+import type { MsgInbound } from '@/lib/messenger/webhook'
 import { pageToken } from '@/lib/messenger/send'
 import { GRAPH_VERSION } from '@/lib/whatsapp/send'
 import { adAccountName } from './ad-account'
 import { sendLeadOutbox } from './messenger-outbox'
 import { answerLeads } from './ai-answer'
+import { leadPageEvents, type PageReply } from './page-events'
+import { fillHistory } from './meta-sync'
+import { keepMedia } from './media-keep'
 
 const graph = (path: string) => `https://graph.facebook.com/${GRAPH_VERSION}/${path}`
 
-/** Instagram's messages from a webhook delivery; none unless it is object "instagram". `pageId` holds the IG account. */
-export function parseInstagramDelivery(body: unknown): MsgInbound[] {
+/**
+ * Instagram's messages from a webhook delivery, and what the account itself sent from elsewhere (its echoes — the
+ * Instagram app, Business Suite, Instagram's automatic answer; 2026-12-29); none unless it is object "instagram".
+ * `pageId` holds the IG account.
+ */
+export function parseInstagramDelivery(body: unknown, ourAppId?: string): { messages: MsgInbound[]; replies: PageReply[] } {
   const b = body as { object?: string } | null
-  if (b?.object !== 'instagram') return []
-  return parseMessengerDelivery({ ...b, object: 'page' }).messages
+  if (b?.object !== 'instagram') return { messages: [], replies: [] }
+  const { messages, replies } = leadPageEvents({ ...b, object: 'page' }, new Set(), ourAppId)
+  return { messages, replies }
 }
 
 let pagesOf: { at: number; map: Map<string, string> } | null = null
@@ -58,6 +66,12 @@ export async function instagramName(igsid: string, token: string, fetchImpl: typ
 }
 
 /**
+ * An echo is kept this long after it came: Instagram does not always say which app sent it, and by then a reply of Lead
+ * View's own has Meta's id, so it is not kept twice.
+ */
+export const ECHO_WAIT_MS = 10_000
+
+/**
  * Takes a delivery's Instagram messages into Lead View: names and ad accounts asked of Meta (best effort), then the one
  * ingest function, then — once Meta has its answer — the templates' messages. Answers what the ingest said, or its error.
  */
@@ -66,7 +80,15 @@ export async function takeInstagram(
   messages: MsgInbound[],
   systemToken: string | undefined,
   later: (job: () => Promise<unknown>) => void,
+  replies: PageReply[] = [],
 ): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
+  if (replies.length) later(async () => {
+    await new Promise(r => setTimeout(r, ECHO_WAIT_MS))
+    // Lost here, it is found by /api/lead-sync.
+    const kept = await client.rpc('lead_ingest_page_replies', { p_messages: replies })
+    if (kept.error) console.warn('lead_ingest_page_replies (Instagram) failed:', kept.error.message)
+    else await keepMedia(client)
+  })
   if (!messages.length) return { ok: true, data: { messages: 0 } }
   const rows = await Promise.all(messages.map(async m => {
     let name: string | null = null
@@ -83,6 +105,8 @@ export async function takeInstagram(
   const contacts = ((data as { contacts?: string[] } | null)?.contacts ?? []).filter(Boolean)
   // …then the AI Agent answers the conversations in its hands (lib/leads/ai-answer.ts).
   if (contacts.length) later(() => sendLeadOutbox(client, contacts, systemToken).then(() => answerLeads(client, contacts, systemToken)))
+  // …and a conversation never filled in gets its earlier messages, then its photos are copied, as Messenger's.
+  if (contacts.length) later(() => fillHistory(client, contacts, systemToken).then(() => keepMedia(client)))
   return { ok: true, data }
 }
 

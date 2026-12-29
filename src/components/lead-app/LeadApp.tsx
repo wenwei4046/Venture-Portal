@@ -13,7 +13,10 @@ import { insertAt } from '@/lib/leads/emoji'
 import { handoffText } from '@/lib/leads/handoff'
 import { phoneStage } from '@/lib/leads/inbox'
 import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
-import { branchLabel, passesBranch, type LeadOutlet } from '@/lib/leads/outlets'
+import type { InboxTotals } from '@/lib/leads/inbox-totals'
+import { useOlderChats } from '@/lib/leads/use-older-chats'
+import OlderChats from '@/components/leads/OlderChats'
+import { BRAND_BRANCH, branchLabel, passesBranch, type LeadOutlet } from '@/lib/leads/outlets'
 import { stageOf, type LeadStage } from '@/lib/leads/stage'
 import type { LeadCardFields, LeadConfig, LeadContact, LeadLabel, LeadThread } from '@/lib/leads/types'
 import { createClient } from '@/lib/supabase/client'
@@ -55,7 +58,7 @@ import TabBar, { type TabItem } from './TabBar'
 import { LIVE_ACTIONS, type LeadAppActions } from './live-actions'
 import { Scrim, Toast, lv } from './parts'
 import {
-  branchPills, byLastUpdate, chatSub, inboxBadge, inboxChips, initials, leadRowOf, matchesLead, matchesQuery, passes, rowOf, salesGroup, stageChips,
+  branchPills, byLastUpdate, chatSub, inboxBadge, inboxChips, initials, leadRowOf, matchesLead, matchesQuery, passes, rowOf, salesGroup, stageChips, statusCounts,
   stripOf, wallOf, type InboxFilter, type PendingMessage, type SeenState, type Tab,
 } from './vm'
 import s from './lead-app.module.css'
@@ -85,6 +88,8 @@ const ME_ICON: Record<Screen, IconName> = {
 export interface LeadAppProps {
   config: LeadConfig
   contacts: LeadContact[]
+  /** Every chat counted, and those that wait whatever their age; null counts the list alone. */
+  totals?: InboxTotals | null
   /** The chat `?c=` named, read with the page. */
   initialThread: LeadThread | null
   initialTab: Tab
@@ -177,12 +182,22 @@ export default function LeadApp(p: LeadAppProps) {
     const t = threads[c.id]?.contact
     return t ? { ...c, outletId: t.outletId, outletBy: t.outletBy, labels: t.labels, blockedAt: t.blockedAt } : c
   }, [threads])
-  // Chats older than the list's 500 a search found (2026-12-15); the list's own row wins.
-  const [older, setOlder] = useState<LeadContact[]>([])
-  const contacts = useMemo(() => {
-    const have = new Set(p.contacts.map(c => c.id))
-    return [...p.contacts, ...older.filter(c => !have.has(c.id))].map(live)
-  }, [p.contacts, older, live])
+  // The Inbox's and Leads' own filters, here because the chats older than the list's 500 are asked for by them
+  // (lib/leads/use-older-chats.ts): as the list is scrolled to its end, or by what is typed.
+  const [filter, setFilter] = useState<InboxFilter>('waiting')
+  // The Branch sheet (2026-12-10): a brand, one outlet, or the chats with none (lib/leads/outlets.ts › passesBranch).
+  const [brand, setBrand] = useState<string>('all')
+  const [q, setQ] = useState('')
+  const [stage, setStage] = useState<LeadStage | 'all'>('all')
+  const [lq, setLq] = useState('')
+  const past = useOlderChats({
+    listed: p.contacts, waiting: p.totals?.waiting ?? null, query: tab === 'leads' ? lq : q, read: act.readMoreChats,
+    filter: tab === 'leads' ? { blocked: false, ...(stage === 'all' ? {} : { stage }) } : {
+      blocked: false, ...(brand === 'all' ? {} : brand.startsWith(BRAND_BRANCH) ? { brand: brand.slice(BRAND_BRANCH.length) } : { outlet: brand }),
+      ...(filter === 'handed' ? { handed: true } : {}), ...(filter.startsWith('label:') ? { label: filter.slice(6) } : {}),
+    },
+  })
+  const contacts = useMemo(() => [...p.contacts, ...past.rows].map(live), [p.contacts, past.rows, live])
 
   // ── The chat ──
   const [chatId, setChatId] = useState<string | null>(p.initialThread?.contact.id ?? null)
@@ -451,42 +466,29 @@ export default function LeadApp(p: LeadAppProps) {
   ] : []
 
   // ── The Inbox ──
-  const [filter, setFilter] = useState<InboxFilter>('waiting')
-  // The Branch sheet (2026-12-10): a brand, one outlet, or the chats with none (lib/leads/outlets.ts › passesBranch).
-  const [brand, setBrand] = useState<string>('all')
   const [searchOpen, setSearchOpen] = useState(false)
-  const [q, setQ] = useState('')
   // Worked out again only when what they read changes — never on a key typed in the reply box.
   const listed = useMemo(() => contacts.filter(c => !c.blockedAt), [contacts])
   const pool = useMemo(() => listed.filter(c => passesBranch(brand, c.outletId, c.brandId) && matchesQuery(c, q)), [listed, brand, q])
-  const chips = useMemo(() => inboxChips(pool, p.labels, filter, seen), [pool, p.labels, filter, seen])
+  const everyChat = p.totals?.groups ?? null
+  const counts = useMemo(() => (everyChat && !q.trim() ? statusCounts(everyChat.filter(g => !g.blocked && passesBranch(brand, g.outletId, g.brandId)), pool, seen) : null), [everyChat, q, brand, pool, seen])
+  const chips = useMemo(() => inboxChips(pool, p.labels, filter, seen, counts), [pool, p.labels, filter, seen, counts])
   const rows = useMemo(() => pool.filter(c => passes(c, filter, seen) || c.id === chatId).map(c => rowOf(c, brandName(c.brandId), seen, now)),
     [pool, filter, seen, chatId, brandName, now])
   const badge = useMemo(() => inboxBadge(contacts, seen), [contacts, seen])
-  const pills = useMemo(() => branchPills(contacts, p.config.brands, p.outlets), [contacts, p.config.brands, p.outlets])
+  const pills = useMemo(() => branchPills(everyChat ?? contacts, p.config.brands, p.outlets), [everyChat, contacts, p.config.brands, p.outlets])
   const brandLabel = branchLabel(p.outlets, p.config.brands, brand)
 
   // ── Leads ──
-  const [stage, setStage] = useState<LeadStage | 'all'>('all')
-  const [lq, setLq] = useState('')
-  // Either search also asks for what the list does not hold.
-  const words = (tab === 'leads' ? lq : q).trim()
-  useEffect(() => {
-    if (words.length < 2) return
-    let live = true
-    const t = setTimeout(() => {
-      void act.readMoreChats(words, null).then(r => {
-        if (!live || !r.ok || !r.data.length) return
-        const got = new Set(r.data.map(c => c.id))
-        setOlder(o => [...r.data, ...o.filter(c => !got.has(c.id))])
-      })
-    }, 300)
-    return () => { live = false; clearTimeout(t) }
-  }, [words, act])
   const leadPool = useMemo(() => byLastUpdate(listed), [listed])
-  const leadChips = useMemo(() => stageChips(leadPool, stage), [leadPool, stage])
+  const leadChips = useMemo(() => stageChips(leadPool, stage, everyChat), [leadPool, stage, everyChat])
   const leadRows = useMemo(() => leadPool.filter(c => matchesLead(c, lq) && (stage === 'all' || stageOf(c) === stage))
     .map(c => leadRowOf(c, brandName(c.brandId), p.outlets)), [leadPool, lq, stage, brandName, p.outlets])
+
+  const olderEnd = past.left && !(tab === 'inbox' && filter === 'waiting' && p.totals) ? (
+    <OlderChats onMore={past.more} busy={past.busy} failed={past.failed}
+      style={{ flex: 'none', width: '100%', padding: '16px 20px', textAlign: 'center', fontSize: 13, color: lv('fg-4') }} />
+  ) : null
 
   // ── Profile ──
   const [switching, startSwitch] = useTransition()
@@ -634,10 +636,10 @@ export default function LeadApp(p: LeadAppProps) {
             ) : (
               <InboxScreen rows={rows} chips={chips} brandLabel={brandLabel} searchOpen={searchOpen} q={q} onQuery={setQ}
                 onToggleSearch={() => { setSearchOpen(o => !o); setQ('') }} onBrands={() => setSheet('brands')} onChip={setFilter} onOpen={openChat}
-                onBell={() => flash('No new notifications')} onHome={goHome} />
+                onBell={() => flash('No new notifications')} onHome={goHome} older={olderEnd} />
             )
           ) : tab === 'leads' ? (
-            <LeadsScreen count={leadPool.length} q={lq} onQuery={setLq} chips={leadChips} onChip={setStage} rows={leadRows} onOpen={openChat} />
+            <LeadsScreen count={leadChips.find(c => c.id === 'all')?.n ?? leadPool.length} q={lq} onQuery={setLq} chips={leadChips} onChip={setStage} rows={leadRows} onOpen={openChat} older={olderEnd} />
           ) : tab === 'insight' ? (
             <InsightScreen period={period} onPeriod={setPeriod} data={insight[period]?.data ?? null} problem={insight[period]?.problem ?? null} />
           ) : tab === 'campaigns' ? (

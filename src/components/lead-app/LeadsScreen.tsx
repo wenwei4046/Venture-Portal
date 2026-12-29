@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import type { LeadStage } from '@/lib/leads/stage'
 import { Ic } from './icons'
 import { Avatar, Chip, ONE_LINE, TITLE, lv } from './parts'
@@ -10,7 +11,7 @@ import { STAGE_DOT, type LeadRowVM } from './vm'
  * (the whole pipeline, as the README asks of production), and the rows — a stage's square dot, the phone or "No phone
  * yet", then brand · outlet · ad. A row opens its chat.
  */
-export default function LeadsScreen({ count, q, onQuery, chips, onChip, rows, onOpen }: {
+export default function LeadsScreen({ count, q, onQuery, chips, onChip, rows, onOpen, older }: {
   count: number
   q: string
   onQuery: (q: string) => void
@@ -18,6 +19,8 @@ export default function LeadsScreen({ count, q, onQuery, chips, onChip, rows, on
   onChip: (id: LeadStage | 'all') => void
   rows: LeadRowVM[]
   onOpen: (id: string) => void
+  /** The end of the list, while older chats are left. */
+  older?: ReactNode
 }) {
   return (
     <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: '10px 28px 24px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -52,7 +55,8 @@ export default function LeadsScreen({ count, q, onQuery, chips, onChip, rows, on
             </span>
           </button>
         ))}
-        {rows.length === 0 ? <div style={{ padding: '32px 0', textAlign: 'center', fontSize: 13, color: lv('fg-4') }}>No lead matches.</div> : null}
+        {older}
+        {rows.length === 0 && !older ? <div style={{ padding: '32px 0', textAlign: 'center', fontSize: 13, color: lv('fg-4') }}>No lead matches.</div> : null}
       </div>
     </div>
   )

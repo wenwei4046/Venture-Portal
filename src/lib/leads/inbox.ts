@@ -217,9 +217,12 @@ export function receiptOf(m: Pick<LeadMessage, 'direction' | 'delivery' | 'at'>,
 }
 
 /** How many conversations each brand has in what the list shows now (its status tab and search), and all of them. */
-export function brandCounts(rows: Array<Pick<LeadContact, 'brandId'>>): Record<string, number> {
-  const n: Record<string, number> = { all: rows.length }
-  for (const r of rows) n[r.brandId] = (n[r.brandId] ?? 0) + 1
+export function brandCounts(rows: Array<Pick<LeadContact, 'brandId'> & { n?: number }>): Record<string, number> {
+  const n: Record<string, number> = { all: 0 }
+  for (const r of rows) {
+    n.all += r.n ?? 1
+    n[r.brandId] = (n[r.brandId] ?? 0) + (r.n ?? 1)
+  }
   return n
 }
 

@@ -231,7 +231,7 @@ export const LEADS: readonly PortalTool[] = [
       while (last && Date.parse(last.lastAt) >= since) {
         const older = got(await readMoreChats('', last.lastAt))
         chats.push(...older)
-        last = older.length === 200 ? older.at(-1) : undefined
+        last = older.length >= 200 ? older.at(-1) : undefined
       }
       const marked = new Set(orNone(marks, []))
       const stateOf = (c: LeadContact) => {

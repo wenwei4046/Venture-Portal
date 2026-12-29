@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { CHANNEL_LABEL } from '@/lib/leads/channel'
 import { Ic } from './icons'
 import { Chip, ONE_LINE, RoundButton, TITLE, lv } from './parts'
@@ -10,7 +11,7 @@ import type { InboxFilter, RowVM, Chip as ChipVM } from './vm'
  * (All brands ▾, a divider, the statuses, the labels in use) or the search field, and the rows — each the same height,
  * the wait while the chat waits, the phone when one is on file.
  */
-export default function InboxScreen({ rows, chips, brandLabel, searchOpen, q, onQuery, onToggleSearch, onBrands, onChip, onOpen, onBell, onHome }: {
+export default function InboxScreen({ rows, chips, brandLabel, searchOpen, q, onQuery, onToggleSearch, onBrands, onChip, onOpen, onBell, onHome, older }: {
   rows: RowVM[]
   chips: ChipVM[]
   brandLabel: string
@@ -24,6 +25,8 @@ export default function InboxScreen({ rows, chips, brandLabel, searchOpen, q, on
   onBell: () => void
   /** Back to where the app was opened from; none for an account whose phone opens here. */
   onHome: (() => void) | null
+  /** The end of the list, while older chats are left. */
+  older?: ReactNode
 }) {
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16, padding: '10px 20px 0', overflow: 'hidden' }}>
@@ -101,7 +104,8 @@ export default function InboxScreen({ rows, chips, brandLabel, searchOpen, q, on
             </span>
           </button>
         ))}
-        {rows.length === 0 ? <div style={{ padding: '40px 20px', textAlign: 'center', fontSize: 13, color: lv('fg-4'), borderTop: `1px solid ${lv('line-2')}` }}>No chats here</div> : null}
+        {older}
+        {rows.length === 0 && !older ? <div style={{ padding: '40px 20px', textAlign: 'center', fontSize: 13, color: lv('fg-4'), borderTop: `1px solid ${lv('line-2')}` }}>No chats here</div> : null}
       </div>
     </div>
   )

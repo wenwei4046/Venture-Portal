@@ -145,6 +145,7 @@
   text-align: left;
   line-height: 1.45;
 }
+.row { content-visibility: auto; contain-intrinsic-size: auto 84px; }
 .row:hover { background: rgb(var(--lv-surface-sel)); }
 .row[aria-current='true'] { background: rgb(var(--lv-sel)); }
 .avatar {
