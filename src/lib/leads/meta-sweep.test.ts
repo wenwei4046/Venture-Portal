@@ -106,3 +106,24 @@ describe('Lead View › every Messenger chat is here (2026-12-15)', () => {
     expect(admin.from).not.toHaveBeenCalled()
   })
 })
+
+describe('sweepPages', () => {
+  it('asks every Page at once, and one that fails leaves the others', async () => {
+    const { sweepPages } = await import('./meta-sweep')
+    let going = 0, most = 0
+    const slow = vi.spyOn(globalThis, 'fetch').mockImplementation(async u => {
+      most = Math.max(most, ++going)
+      await new Promise(r => setTimeout(r, 5))
+      going--
+      return String(u).includes('/222/') ? new Response('{}', { status: 500 }) : Response.json({ data: [] })
+    })
+    const client = {
+      from: () => ({ select: () => ({ not: () => ({ is: async () => ({ data: [{ fb_page_id: '111', ig_account_id: '999' }, { fb_page_id: '222', ig_account_id: null }], error: null }) }) }) }),
+      rpc: async () => ({ data: [], error: null }),
+    } as unknown as SupabaseClient
+    const r = await sweepPages(client, 'token')
+    slow.mockRestore()
+    expect(r.map(x => [x.pageId, x.channel])).toEqual([['111', 'messenger'], ['111', 'instagram']])
+    expect(most).toBe(3)
+  })
+})
