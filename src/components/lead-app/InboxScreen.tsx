@@ -11,15 +11,17 @@ import type { InboxFilter, RowVM, Chip as ChipVM } from './vm'
  * (All brands ▾, a divider, the statuses, the labels in use) or the search field, and the rows — each the same height,
  * the wait while the chat waits, the phone when one is on file.
  */
-export default function InboxScreen({ rows, chips, brandLabel, searchOpen, q, onQuery, onToggleSearch, onBrands, onChip, onOpen, onBell, onHome, older }: {
+export default function InboxScreen({ rows, chips, brandLabel, channelLabel, searchOpen, q, onQuery, onToggleSearch, onBrands, onChannels, onChip, onOpen, onBell, onHome, older }: {
   rows: RowVM[]
   chips: ChipVM[]
   brandLabel: string
+  channelLabel: string
   searchOpen: boolean
   q: string
   onQuery: (q: string) => void
   onToggleSearch: () => void
   onBrands: () => void
+  onChannels: () => void
   onChip: (id: InboxFilter) => void
   onOpen: (id: string) => void
   onBell: () => void
@@ -52,6 +54,10 @@ export default function InboxScreen({ rows, chips, brandLabel, searchOpen, q, on
             style={{ flex: 'none', height: 34, padding: '0 11px', borderRadius: 17, display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 500, border: `1px solid ${lv('line')}`, whiteSpace: 'nowrap', color: lv('fg') }}>
             {brandLabel}<Ic name="chevronDown" size={12} />
           </button>
+          <button type="button" onClick={onChannels} aria-haspopup="dialog"
+            style={{ flex: 'none', height: 34, padding: '0 11px', borderRadius: 17, display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 500, border: `1px solid ${lv('line')}`, whiteSpace: 'nowrap', color: lv('fg') }}>
+            {channelLabel}<Ic name="chevronDown" size={12} />
+          </button>
           <span aria-hidden="true" style={{ flex: 'none', width: 1, margin: '6px 2px', background: lv('line') }} />
           {chips.map(ch => <Chip key={ch.id} label={ch.label} n={ch.n} on={ch.on} hot={ch.hot} onClick={() => onChip(ch.id)} />)}
         </div>
@@ -64,8 +70,8 @@ export default function InboxScreen({ rows, chips, brandLabel, searchOpen, q, on
             <span style={{ flex: 'none', position: 'relative', width: 50, height: 50 }}>
               <span style={{ width: 50, height: 50, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: 500, background: lv('avatar-bg'), color: lv('pos') }}>{l.ini}</span>
               <span title={CHANNEL_LABEL[l.channel]}
-                style={{ position: 'absolute', right: -2, bottom: -2, width: 18, height: 18, borderRadius: '50%', border: `2px solid ${lv('surface')}`, background: lv(l.channel === 'comment' ? 'messenger' : l.channel), color: lv('surface'), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Ic name={l.channel === 'instagram' ? 'instagram' : 'messenger'} size={9} stroke={2.4} />
+                style={{ position: 'absolute', right: -2, bottom: -2, width: 18, height: 18, borderRadius: '50%', border: `2px solid ${lv('surface')}`, background: lv(l.channel === 'comment' ? 'messenger' : l.channel === 'ig_comment' ? 'instagram' : l.channel), color: lv('surface'), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Ic name={l.channel === 'instagram' ? 'instagram' : l.channel === 'comment' || l.channel === 'ig_comment' ? 'quote' : 'messenger'} size={9} stroke={2.4} />
               </span>
             </span>
             <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>

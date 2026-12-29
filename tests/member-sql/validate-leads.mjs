@@ -3041,6 +3041,22 @@ await db.exec(`
   await as(CS_USER, ALL)
   for (const [fn, who] of [['lead_sync_comments(text, jsonb)', false], ['lead_comment_to_chat(bigint, text, text)', true]])
     check((await q(`select has_function_privilege('authenticated', 'public.${fn}', 'execute') a, has_function_privilege('anon', 'public.${fn}', 'execute') n`))[0], { a: who, n: false }, `${fn} grants`)
+
+  // Instagram's, the post, and each channel told apart (mig 20261230020000).
+  await run('20261230020000_lead_instagram_comments')
+  await run('20261230020000_lead_instagram_comments')
+  check(await say([{ id: '17910001', ig: true, name: '', url: 'https://www.instagram.com/p/x/', post: 'Raya promo', messages: [{ mid: '17910001', in: true, at: at(-15), body: 'price?' }] }]), 1, 'an Instagram comment')
+  const g1 = await idOf('17910001'), rg = await row(g1)
+  check([rg.channel, rg.commentIg, rg.commentPost, rg.commentUrl, rg.flowState, rg.unread], ['comment', true, 'Raya promo', 'https://www.instagram.com/p/x/', 'none', 1], 'is a waiting comment of Instagram’s')
+  check((await q("select count(*)::int n from public.lead_events where contact_id = $1 and what = 'Commented on Instagram'", [g1]))[0].n, 1, 'the timeline says so')
+  check(await say([{ ...one('910000_2', -10 * 1440), post: 'Old post' }]), 0, 'nothing new')
+  check([(await row(c2)).commentPost, (await row(c2)).commentIg], ['Old post', false], 'but its post is known now')
+  const G = (await q('select public.lead_inbox_totals() t'))[0].t.groups, ofBrand = G.filter(g => g.brandId === rg.brandId)
+  check([ofBrand.filter(g => g.channel === 'ig_comment').reduce((n, g) => n + g.n, 0), ofBrand.some(g => g.channel === 'comment'), ofBrand.some(g => g.channel === 'messenger')], [1, true, true], 'counted by channel')
+  const only = async ch => (await q('select public.lead_inbox_more($1, $2, $3::jsonb) l', ['', at(5), JSON.stringify({ channel: ch, brand: rg.brandId })]))[0].l
+  check((await only('ig_comment')).map(c => c.id), [g1], 'and listed by channel')
+  check((await only('comment')).every(c => c.channel === 'comment' && !c.commentIg), true, 'Facebook’s apart')
+  check((await q('select public.lead_reply_target($1) t', [await reply(g1)]))[0].t.commentIg, true, 'a reply knows it')
 }
 
 console.log(`validate-leads: ${checks} checks passed`)

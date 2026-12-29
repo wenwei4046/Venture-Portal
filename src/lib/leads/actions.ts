@@ -172,7 +172,7 @@ export async function reactToMessage(messageId: number, emoji: string | null): P
 
 /** Send a reply just recorded; null when it went (or is a test's, kept here only), else why not. */
 async function deliverReply(messageId: number, replyToMid: string | null = null): Promise<string | null> {
-  const target = await quiet<{ isTest: boolean; channel: string; pageId: string | null; psid: string; commentId?: string | null; body: string; lastInAt: string | null } | null>(
+  const target = await quiet<{ isTest: boolean; channel: string; pageId: string | null; psid: string; commentId?: string | null; commentIg?: boolean; body: string; lastInAt: string | null } | null>(
     'lead_reply_target', { p_message: messageId }, '')
   // Before mig 20261026110000 (no lead_reply_target), or a test conversation: recorded, as it always was.
   if (!target.ok || !target.data || target.data.isTest) return null
@@ -181,7 +181,7 @@ async function deliverReply(messageId: number, replyToMid: string | null = null)
   // Instagram conversation); the PSID is the Instagram-scoped id there.
   const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
   const result: { mid: string; psid?: string | null } | { error: string } = t.channel === 'comment'
-    ? await deliverToComment({ pageId: t.pageId, commentId: t.commentId ?? null, body: t.body, lastInAt: t.lastInAt }, token)
+    ? await deliverToComment({ pageId: t.pageId, commentId: t.commentId ?? null, ig: t.commentIg, body: t.body, lastInAt: t.lastInAt }, token)
     : t.channel === 'whatsapp'
     ? await deliverWhatsApp({ number: t.pageId, waId: t.psid, body: t.body, lastInAt: t.lastInAt, replyToMid }, token)
     : await deliver({ pageId: t.pageId, psid: t.psid, body: t.body, lastInAt: t.lastInAt, replyToMid }, token)

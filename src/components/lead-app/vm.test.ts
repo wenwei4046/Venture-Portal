@@ -64,12 +64,12 @@ describe('the Inbox', () => {
   })
   it('draws a waiting row with its wait, its ad and the phone on file', () => {
     const r = rowOf(contact({ phone: '0123384721', phoneState: 'detected', labels: [{ id: 'l1', name: 'Hot lead', tone: 'red' }] }), '2990s', none, NOW)
-    expect(r).toMatchObject({ ini: 'NH', nameW: 600, wait: { text: '17 m', long: false }, ad: '2990s · Raya sofa promo', phone: '012-338 4721', unread: '2', whenHot: true, tag: { name: 'Hot lead', tone: 'red' } })
+    expect(r).toMatchObject({ ini: 'NH', nameW: 600, wait: { text: '17 m', long: false }, ad: 'Messenger · 2990s · Raya sofa promo', phone: '012-338 4721', unread: '2', whenHot: true, tag: { name: 'Hot lead', tone: 'red' } })
     expect(rowOf(contact({ lastAt: '2026-11-26T23:58:00Z' }), '2990s', none, NOW).wait).toEqual({ text: '1 h 07 m', long: true })
   })
   it('shows the time, not a wait, once answered — "You:" before our own last words', () => {
     const r = rowOf(contact({ unread: 0, lastDir: 'out', lastText: '[Photo]', sourceAd: '', adName: '' }), 'Carress', none, NOW)
-    expect(r).toMatchObject({ wait: null, when: '08:48', whenHot: false, nameW: 500, ad: 'Carress · Organic', preview: 'You: Photo', unread: null, phone: null })
+    expect(r).toMatchObject({ wait: null, when: '08:48', whenHot: false, nameW: 500, ad: 'Messenger · Carress · Organic', preview: 'You: Photo', unread: null, phone: null })
   })
   it('counts the chips over the brand picked, the labels in Customer Service’s order, Waiting first', () => {
     const pool = [

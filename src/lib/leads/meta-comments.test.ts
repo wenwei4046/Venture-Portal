@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { commentThreads, sweepAllComments } from './meta-comments'
-import { deliverToComment, COMMENT_SHUT } from './messenger'
+import { commentThreads, igCommentThreads, sweepAllComments } from './meta-comments'
+import { deliverToComment, COMMENT_IG, COMMENT_SHUT } from './messenger'
 
 const P = '5550001'
 const at = (m: number) => `2026-12-29T10:0${m}:00+0000`
@@ -28,7 +28,39 @@ describe('commentThreads', () => {
   })
 })
 
+describe('igCommentThreads', () => {
+  it('makes a chat of a comment and its replies: ours is the one with a user', () => {
+    expect(igCommentThreads([{ id: '180', caption: ' Raya promo ', permalink: 'https://www.instagram.com/p/x/', comments: { data: [
+      { id: '1791', timestamp: at(1), text: 'What time open', replies: { data: [{ id: '1793', timestamp: at(3), text: '@a 11am', user: { id: '9' } }, { id: '1792', timestamp: at(2), text: 'same q' }] } },
+      { id: '1794', timestamp: at(4), text: 'New in!', user: { id: '9' } },
+    ] } }])).toEqual([{ id: '1791', ig: true, name: '', adId: null, url: 'https://www.instagram.com/p/x/', post: 'Raya promo', messages: [
+      { mid: '1791', in: true, at: at(1), body: 'What time open', mediaUrl: null }, { mid: '1792', in: true, at: at(2), body: 'same q', mediaUrl: null },
+      { mid: '1793', in: false, at: at(3), body: '@a 11am', mediaUrl: null }] }])
+  })
+})
+
 describe('sweepAllComments', () => {
+  it('asks an Instagram account every time, and its ads’ posts once an hour', async () => {
+    const kept: Array<{ id: string; adId: string | null }> = [], asked: string[] = []
+    const rpc = vi.fn(async (fn: string, a?: { p_threads: typeof kept }) => {
+      if (fn === 'lead_ad_posts') return { data: [{ adId: '77', postUrl: 'https://www.facebook.com/5550007_9' }], error: null }
+      kept.push(...a!.p_threads)
+      return { data: a!.p_threads.length, error: null }
+    })
+    const from = () => ({ select: () => ({ not: () => ({ is: async () => ({ data: [{ fb_page_id: '5550007', ig_account_id: '178' }], error: null }) }) }) })
+    const c = (id: string) => ({ comments: { data: [{ id, timestamp: at(1), text: 'price' }] } })
+    const f = (async (u: string) => {
+      asked.push(String(u))
+      if (String(u).includes('access_token')) return Response.json({ access_token: 't' })
+      if (String(u).includes('creative')) return Response.json({ creative: { effective_instagram_media_id: '990' } })
+      return Response.json(String(u).includes('/178/media') ? { data: [c('1001')] } : String(u).includes('/990?') ? c('1002') : { data: [] })
+    }) as unknown as typeof fetch
+    const run = (min: string) => sweepAllComments({ rpc, from } as unknown as SupabaseClient, 'system-token-ig', f, new Date(`2026-12-30T10:${min}:00Z`))
+    expect(await run('32')).toEqual([{ pageId: '5550007', added: 0 }, { pageId: '5550007', ig: true, added: 1 }])
+    expect(asked.some(u => u.includes('creative'))).toBe(false)
+    expect((await run('02'))[1].added).toBe(2)
+    expect(kept.find(k => k.id === '1002')?.adId).toBe('77')
+  })
   it('asks every Page, and one that Meta refuses leaves the others alone', async () => {
     const rpc = vi.fn(async (fn: string) => ({ data: fn === 'lead_ad_posts' ? [{ adId: '77', postUrl: 'https://www.facebook.com/5550002_9' }, { adId: '78', postUrl: 'https://www.facebook.com/5550001_9' }] : 1, error: null }))
     const from = () => ({ select: () => ({ not: () => ({ is: async () => ({ data: [{ fb_page_id: '5550001' }, { fb_page_id: '5550002' }], error: null }) }) }) })
@@ -52,6 +84,11 @@ describe('deliverToComment', () => {
     }) as unknown as typeof fetch
     expect(await deliverToComment({ pageId: '5550003', commentId: '1_11', body: 'Hi', lastInAt: '2026-12-29T10:00:00Z' }, 'system-token-b', now, f)).toEqual({ mid: 'm.1', psid: '880011' })
     expect(sent).toEqual([{ recipient: { comment_id: '1_11' }, message: { text: 'Hi' } }])
+  })
+  it('does not try an Instagram comment, which Meta has not allowed', async () => {
+    const never = vi.fn() as unknown as typeof fetch
+    expect(await deliverToComment({ pageId: '5550003', commentId: '1791', body: 'Hi', lastInAt: '2026-12-29T10:00:00Z', ig: true }, 's', now, never)).toEqual({ error: COMMENT_IG })
+    expect(never).not.toHaveBeenCalled()
   })
   it('does not ask after 7 days, and says so of a comment answered before', async () => {
     const never = vi.fn() as unknown as typeof fetch

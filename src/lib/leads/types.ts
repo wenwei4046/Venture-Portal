@@ -69,8 +69,11 @@ export interface LeadContact {
   /** Promotions consent (mig 20261016340000): Meta's rule for a campaign past the 24-hour window. */
   optIn?: 'none' | 'in' | 'out'
   optInAt?: string | null
-  /** Where Facebook shows the comment this chat began with (mig 20261230010000). */
+  /** Where Facebook shows the comment this chat began with (mig 20261230010000); on Instagram, its post. */
   commentUrl?: string | null
+  /** The comment is on Instagram, and the first words of its post (mig 20261230020000). */
+  commentIg?: boolean
+  commentPost?: string | null
   /** The ad it came from (mig 20261018110000): Meta's id, and what Ads Manager (or a person) calls it. sourceAd is Meta's headline. */
   adId?: string | null
   adName?: string

@@ -74,14 +74,17 @@ export async function deliver(o: Outgoing, systemToken: string | undefined, now:
 }
 
 export const COMMENT_SHUT = 'A comment can be answered for 7 days — this one is older.'
+/** Meta's private reply on Instagram needs `instagram_manage_comments`, which the app does not have (2026-12-30). */
+export const COMMENT_IG = 'Instagram comments cannot be answered from here yet — open the post on Instagram and answer it there.'
 export const COMMENT_FILES = 'The first answer to a comment is words only. Send the file once the customer writes back in Messenger.'
 
 /**
  * Customer Service's answer to a Facebook comment (2026-12-29, mig 20261230010000): Meta's private reply — one a comment,
  * within 7 days — which lands in the person's Messenger. Answers its id and whose Messenger it reached.
  */
-export async function deliverToComment(o: { pageId: string | null; commentId: string | null; body: string; lastInAt: string | null }, systemToken: string | undefined,
+export async function deliverToComment(o: { pageId: string | null; commentId: string | null; body: string; lastInAt: string | null; ig?: boolean }, systemToken: string | undefined,
   now: Date = new Date(), fetchImpl: typeof fetch = fetch): Promise<{ mid: string; psid: string | null } | { error: string }> {
+  if (o.ig) return { error: COMMENT_IG }
   if (!o.pageId || !o.commentId) return { error: NO_PAGE }
   if (!o.lastInAt || now.getTime() - Date.parse(o.lastInAt) >= 7 * 864e5) return { error: COMMENT_SHUT }
   if (!systemToken) return { error: NOT_CONNECTED }
