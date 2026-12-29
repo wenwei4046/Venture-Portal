@@ -49,6 +49,29 @@ export function venturePoolModel(read: VenturePoolRead, ym: string): PageModel {
         value: signedRm(r2(read.netChange)),
         groups: [{ key: 'month', title: monthWords(ym), count: plural(monthLines.length, 'entry', 'entries'), lines: monthLines.map(line), empty: 'No movements this month.' }],
       },
+      ...(read.coSaving > 0
+        ? [
+            {
+              key: 'funds',
+              tone: 'company' as const,
+              icon: 'bank' as const,
+              label: 'By fund',
+              sub: 'Own is spent first, the 5% last',
+              value: signedRm(r2(read.balance)),
+              groups: [
+                {
+                  key: 'funds',
+                  title: 'Running balance by fund',
+                  count: '2 funds',
+                  lines: [
+                    { key: 'own', label: 'Own pool and fund', sub: 'Spent first', value: signedRm(read.funds.own), tone: read.funds.own < 0 ? ('out' as const) : ('ledger' as const) },
+                    { key: 'saving', label: 'Director co-saving 5%', sub: `Received ${f2(read.coSaving)} · used ${f2(read.funds.savingUsed)}`, value: signedRm(read.funds.saving), tone: 'ledger' as const },
+                  ],
+                },
+              ],
+            },
+          ]
+        : []),
       {
         key: 'trend',
         tone: 'company',

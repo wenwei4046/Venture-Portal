@@ -1357,7 +1357,7 @@ const POOLS: readonly PortalTool[] = [
         .sort((x, y) => y.date.localeCompare(x.date))
         .map(l => ({ date: l.date, kind: l.type, direction: l.dir, amount: r2(Math.abs(l.amount)), what: l.description }))
       return {
-        balance: r2(p.balance), note: 'What its lines at the bank come to. department_pools adds what departments paid it without a bank movement.', month: of, came_in: r2(p.monthIn), went_out: r2(p.monthOut), net: r2(p.netChange),
+        balance: r2(p.balance), own_funds: p.funds.own, director_co_saving: { received: p.coSaving, left: p.funds.saving, used: p.funds.savingUsed }, note: 'Its lines at the bank, and what departments and it paid each other without a bank movement. Its own funds are spent first, the directors’ 5% co-saving last.', month: of, came_in: r2(p.monthIn), went_out: r2(p.monthOut), net: r2(p.netChange),
         twelve_months: Object.fromEntries(p.trend.map((t, i) => [shiftMonth(of, i - p.trend.length + 1), { in: t.in, out: t.out }])),
         listed: { count: rows.length, in: sum(rows.filter(r => r.direction === 'in'), r => r.amount), out: sum(rows.filter(r => r.direction === 'out'), r => r.amount) },
         ...onPortal(ctx, '/venture-pool', {}, { formats: ['xlsx'] }), rows,

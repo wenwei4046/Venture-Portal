@@ -4,12 +4,16 @@ import { fetchAllRows } from '@/lib/paginate'
 import { ventureRefLabel } from '@/lib/venture-pool'
 import type { TrendMonth } from '../_components/InOutCharts'
 import type { PoolLine } from '../_components/PoolLedgerTable'
+import { readVentureOffsets, splitVentureFunds, type VentureFunds } from './venture-offsets'
 
 // What the Venture Pool reads (2026-10-15, lifted out of its page word for
 // word so the Finance phone app reads the very same): every corporate /
 // treasury journal line on an HV bank account (reversal pairs left out) — the
 // running balance, the month's in and out, twelve months of them, and the
-// ledger, each line signed and labelled.
+// ledger, each line signed and labelled. Since 2026-12-29 what departments and
+// Venture (Office) paid each other without a bank movement too
+// (`venture-offsets.ts`), so the balance is Dept Pool's Venture (Office) row
+// and the dashboard's card — with the directors' 5% told apart in it.
 
 type Client = Awaited<ReturnType<typeof createClient>>
 
@@ -20,6 +24,10 @@ export interface VenturePoolRead {
   netChange: number
   trend: TrendMonth[]
   lines: PoolLine[]
+  /** The balance in two: Venture's own, spent first, and the directors' 5%. */
+  funds: VentureFunds
+  /** The directors' 5% received to date. */
+  coSaving: number
 }
 
 /** `period`: the first day of the month on show. */
@@ -67,15 +75,18 @@ export async function readVenturePool(supabase: Client, period: string): Promise
     return rows as unknown as RawLine[]
   }
 
-  const [allTimeLines, monthLines, trendLines] = await Promise.all([
+  const [allTimeLines, monthLines, trendLines, offsets] = await Promise.all([
     fetchCorpBankLines({}),
     fetchCorpBankLines({ since: monthStart, until: nextMonth }),
     fetchCorpBankLines({ since: trendStart }),
+    readVentureOffsets(supabase),
   ])
 
   // All-time balance.
   let balance = 0
   for (const l of allTimeLines) balance += Number(l.debit ?? 0) - Number(l.credit ?? 0)
+
+  for (const l of offsets.lines) balance += l.amount
 
   // This-month In/Out.
   let monthIn = 0
@@ -83,6 +94,11 @@ export async function readVenturePool(supabase: Client, period: string): Promise
   for (const l of monthLines) {
     monthIn += Number(l.debit ?? 0)
     monthOut += Number(l.credit ?? 0)
+  }
+  for (const l of offsets.lines) {
+    if (l.date < monthStart || l.date >= nextMonth) continue
+    if (l.amount >= 0) monthIn += l.amount
+    else monthOut -= l.amount
   }
   const netChange = monthIn - monthOut
 
@@ -99,6 +115,12 @@ export async function readVenturePool(supabase: Client, period: string): Promise
     row.in += Number(l.debit ?? 0)
     row.out += Number(l.credit ?? 0)
   }
+  for (const l of offsets.lines) {
+    const row = trendMap.get(`${l.date.slice(0, 7)}-01`)
+    if (!row) continue
+    if (l.amount >= 0) row.in += l.amount
+    else row.out -= l.amount
+  }
   const trend: TrendMonth[] = Array.from(trendMap.entries()).map(([m, v]) => ({
     label: dayjs(m).format('MMM'),
     in: Math.round(v.in * 100) / 100,
@@ -107,7 +129,7 @@ export async function readVenturePool(supabase: Client, period: string): Promise
 
   // The pool ledger, each line signed and labelled — every line (2026-10-10,
   // the handoff; the table opens latest first and the toolbar searches it).
-  const lines: PoolLine[] = allTimeLines.map((l) => {
+  const bankLines: PoolLine[] = allTimeLines.map((l) => {
     const dr = Number(l.debit ?? 0)
     const cr = Number(l.credit ?? 0)
     return {
@@ -120,6 +142,7 @@ export async function readVenturePool(supabase: Client, period: string): Promise
     }
   })
 
+  const lines = [...bankLines, ...offsets.lines]
 
-  return { balance, monthIn, monthOut, netChange, trend, lines }
+  return { balance, monthIn, monthOut, netChange, trend, lines, funds: splitVentureFunds(balance, offsets.coSaving), coSaving: offsets.coSaving }
 }
