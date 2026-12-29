@@ -127,7 +127,8 @@ BEGIN
       SELECT jsonb_agg(public.lead_contact_json(w.x) || w.u ORDER BY (w.x).last_at DESC)
         FROM (SELECT x, public.lead_unread_json(x) AS u
                 FROM public.lead_contacts x
-               WHERE (x.page_unread > 0 OR (x.last_dir = 'in' AND x.last_at > greatest(coalesce(x.page_unread_at, '-infinity'::timestamptz), coalesce(x.page_read_at, '-infinity'::timestamptz))))
+               WHERE (x.page_unread > 0 OR (x.channel = 'instagram' AND x.last_at > now() - interval '8 days') -- its automatic answer may be last
+                      OR (x.last_dir = 'in' AND x.last_at > greatest(coalesce(x.page_unread_at, '-infinity'::timestamptz), coalesce(x.page_read_at, '-infinity'::timestamptz))))
                  AND (v_brands IS NULL OR x.brand_id = ANY (v_brands))
                  AND (v_outlets IS NULL OR public.lead_outlet_ok(v_outlets, x.outlet_by, x.outlet_id, x.ad_id))) w
        WHERE (w.u->>'unread')::integer > 0), '[]'::jsonb));
