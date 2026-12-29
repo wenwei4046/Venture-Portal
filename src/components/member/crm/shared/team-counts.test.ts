@@ -5,6 +5,7 @@ import { initialDeskUi, type DeskCtx } from "../desk/vm/ctx";
 import { insightVM } from "../desk/vm/insight";
 import { teamsOf, type PanelCtx } from "../panel/vm/common";
 import { initialPanelUi } from "../panel/ui";
+import { calendarListVM } from "../panel/vm/calendar-list";
 import { overviewVM } from "../panel/vm/overview";
 import { closedDays } from "./won";
 
@@ -33,6 +34,19 @@ describe("the phone's Team page on IR", () => {
   it("opens Won as its customers", () => {
     (phone(true).hero4[4] as { open?: () => void }).open!();
     expect(patch).toHaveBeenLastCalledWith(expect.objectContaining({ cLs: "ad", cLsAd: { title: "Won", ids: expect.arrayContaining(sold) } }));
+  });
+  it("opens Appts and Show-up as the customers counted, each with their visit's time", () => {
+    for (const [i, title] of [[1, "Appts"], [2, "Show-up"]] as const) {
+      const card = phone(true).hero4[i] as { value: string; open?: () => void };
+      card.open!();
+      const { cLs, cLsAd } = patch.mock.lastCall![0];
+      expect([cLs, cLsAd.title, String(cLsAd.ids.length)]).toEqual(["ad", title, card.value]);
+      expect(+card.value).toBeGreaterThan(0);
+      const ctx = { ...base, patch, ui: { ...initialPanelUi(), cLs, cLsAd } } as unknown as PanelCtx;
+      const l = calendarListVM(ctx, { cLeadIds: cLsAd.ids, cUpV: [], cCameV: [], cRangeBtn: "" });
+      expect([l.open, l.title, l.rows.length]).toEqual([true, title, +card.value]);
+      for (const id of cLsAd.ids) expect(data.visits.some(v => v.customerId === id && v.start === cLsAd.at[id] && (title === "Appts" ? v.state !== "cancelled" : v.state === "attended"))).toBe(true);
+    }
   });
   it("leaves Fair and DC their rates and no Won", () => {
     const v = phone(false);
