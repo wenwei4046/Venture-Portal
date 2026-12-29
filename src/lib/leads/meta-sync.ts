@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { pageToken } from '@/lib/messenger/send'
 import { GRAPH_VERSION } from '@/lib/whatsapp/send'
 import { commentNote } from './inbox'
+import { cutText } from './cut'
 
 /**
  * Lead View the same as Messenger (mig 20261028100000): a new conversation's earlier messages, Messenger's own unread
@@ -40,7 +41,7 @@ export function cardText(g: GraphCard | undefined): string | null {
   if (!g) return null
   const parts = [g.title?.trim(), g.subtitle?.trim(), ...(g.cta ?? []).map(c => c.title?.trim()).filter(Boolean).map(t => '▸ ' + t)]
   const text = parts.filter(Boolean).join('\n')
-  return text ? text.slice(0, 2000) : null
+  return text ? cutText(text, 2000) : null
 }
 
 /** What a message carried when it had no words: a card, a shared post ("[Shared] <its name>"), else a file's label. */
@@ -81,7 +82,7 @@ export function historyOf(messages: GraphMessage[], self: string): HistoryMessag
         // Meta writes "this chat was made from a comment" as the customer's own message.
         in: m.from?.id !== self && !commentNote(m.message ?? ''),
         at: m.created_time as string,
-        body: ((m.message ?? '').trim() || wordlessBody(m)).slice(0, 2000),
+        body: cutText((m.message ?? '').trim() || wordlessBody(m), 2000),
         mediaUrl: a && !a.generic_template ? metaCdn(a.image_data?.url ?? a.video_data?.url ?? a.file_url) : null,
       }
     })
