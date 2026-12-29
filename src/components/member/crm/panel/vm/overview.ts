@@ -5,7 +5,7 @@
  * and Team performance — the Director first, then each team; a team opens to
  * its people, a person opens their own CRM.
  */
-import { withoutHiddenAds, type CrmCustomer } from "@/lib/member/crm-data";
+import { showUpOnce, withoutHiddenAds, type CrmCustomer, type CrmVisit } from "@/lib/member/crm-data";
 import { urgencyOf } from "../../sales/vm/common";
 import { jobTitle } from "../../shared/people";
 import { replied24 } from "../../shared/replied";
@@ -63,7 +63,7 @@ export function overviewVM(ctx: PanelCtx) {
   const pts = (a: number | null, b: number | null) => { if (a == null || b == null) return { delta: "", good: true }; const d = Math.round((a - b) * 10) / 10;
     return { delta: `${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)}`, good: d >= 0 }; };
   const grow = all.leads - P.leads, growP = P.leads ? Math.round((grow / P.leads) * 100) : null;
-  const hero4 = ctx.closed ? heroCounts(ctx, data.customers, ctx.closed, { all, P, cur, prevR }) : [
+  const hero4 = ctx.closed ? heroCounts(ctx, data.customers, data.visits, ctx.closed, { all, P, cur, prevR }) : [
     { label: "Appt rate", value: pct(all.booked, all.leads), ...pts(r100(all.booked, all.leads), r100(P.booked, P.leads)) },
     { label: "Leads", open: () => patch({ cLs: "leads", cLsWho: null }), value: String(all.leads), delta: growP == null ? "" : `${growP > 0 ? "+" : growP < 0 ? "−" : "±"}${Math.abs(growP)}%`, good: grow >= 0 },
     { label: "Show-up", value: pct(all.came, all.due), ...pts(r100(all.came, all.due), r100(P.came, P.due)) },
@@ -97,16 +97,26 @@ export function overviewVM(ctx: PanelCtx) {
 /**
  * IR's five figures: the people behind each and how many more or fewer than the period before, worked out as the
  * computer's Team performance does (desk/vm/insight.ts) — so Reply 24 h is the period's leads first answered within a day,
- * and Won the deals closed in the period, which open as a list.
+ * and Won the deals closed in the period. Leads, Appts, Show-up and Won open their customers (the owner, 2026-12-29:
+ * "appt, show up 也需要导到可以看到的地方"): the same people numbersOf counts, Appts and Show-up with their visit's day and time.
  */
-function heroCounts(ctx: PanelCtx, cs: CrmCustomer[], closed: ClosedDays, { all, P, cur, prevR }: { all: Numbers; P: Numbers; cur: Range; prevR: Range }) {
+function heroCounts(ctx: PanelCtx, cs: CrmCustomer[], visits: CrmVisit[], closed: ClosedDays, { all, P, cur, prevR }: { all: Numbers; P: Numbers; cur: Range; prevR: Range }) {
   const more = (a: number, b: number) => ({ value: String(a), delta: a === b ? "" : `${a > b ? "+" : "−"}${Math.abs(a - b)}`, good: a >= b });
   const quick = (r: Range) => cs.filter(c => inRange(c.createdAt, r) && replied24(c)).length;
   const won = closedOf(cs, closed, cur.a, cur.b);
+  const kept = visits.filter(v => v.state !== "cancelled"), known = new Set(cs.map(c => c.id));
+  // Each customer once, at their latest visit among these.
+  const listOf = (title: string, ids: Set<string>, vs: CrmVisit[]) => () => {
+    const at: Record<string, string> = {};
+    for (const v of vs) if (ids.has(v.customerId) && (!at[v.customerId] || new Date(v.start) > new Date(at[v.customerId]))) at[v.customerId] = v.start;
+    ctx.patch({ cLs: "ad" as const, cLsAd: { title, ids: Object.keys(at), at }, calInfo: null });
+  };
+  const leadIds = new Set(cs.filter(c => inRange(c.createdAt, cur)).map(c => c.id));
+  const inPeriod = kept.filter(v => known.has(v.customerId) && inRange(v.start, cur));
   return [
     { label: "Leads", ...more(all.leads, P.leads), open: () => ctx.patch({ cLs: "leads" as const, cLsWho: null }) },
-    { label: "Appts", ...more(all.booked, P.booked) },
-    { label: "Show-up", ...more(all.came, P.came) },
+    { label: "Appts", ...more(all.booked, P.booked), open: listOf("Appts", leadIds, kept) },
+    { label: "Show-up", ...more(all.came, P.came), open: listOf("Show-up", showUpOnce(inPeriod, ctx.now).came, inPeriod.filter(v => v.state === "attended")) },
     { label: "Reply 24 h", ...more(quick(cur), quick(prevR)) },
     { label: "Won", ...more(won.length, closedOf(cs, closed, prevR.a, prevR.b).length), open: () => ctx.patch({ cLs: "ad" as const, cLsAd: { title: "Won", ids: won.map(c => c.id) }, calInfo: null }) },
   ];

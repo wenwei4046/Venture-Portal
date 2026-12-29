@@ -16,18 +16,19 @@ const dOnly = (d: Date) => `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFu
 export function calendarListVM(ctx: PanelCtx, cal: Pick<ReturnType<typeof calendarVM>, "cLeadIds" | "cUpV" | "cCameV" | "cRangeBtn"> | undefined) {
   const { ui, patch, data, nameOf } = ctx;
   const k = ui.cLs || "", isV = k === "up" || k === "came";
+  const visitAt = k === "ad" ? ui.cLsAd?.at : undefined; // Insight › Team's Appts and Show-up: the visit's day and time
   const byId = (id: string) => data.customers.find(c => c.id === id);
   const items: { c: CrmCustomer; at: string }[] = !cal ? [] : isV
     ? (k === "up" ? cal.cUpV : cal.cCameV).flatMap(v => { const c = byId(v.cid); return c ? [{ c, at: v.start }] : []; })
       .sort((x, y) => k === "up" ? x.at.localeCompare(y.at) : y.at.localeCompare(x.at))
-    : cal.cLeadIds.flatMap(id => { const c = byId(id); return c ? [{ c, at: lastReal(c)?.at ?? c.createdAt }] : []; })
+    : cal.cLeadIds.flatMap(id => { const c = byId(id); return c ? [{ c, at: visitAt?.[id] ?? lastReal(c)?.at ?? c.createdAt }] : []; })
       .sort((x, y) => y.at.localeCompare(x.at));
-  const unit = (n: number) => isV ? n + (n === 1 ? " visit" : " visits") : n + (n === 1 ? " lead" : " leads");
+  const unit = (n: number) => isV ? n + (n === 1 ? " visit" : " visits") : visitAt ? n + (n === 1 ? " customer" : " customers") : n + (n === 1 ? " lead" : " leads");
   return {
     open: !!k && !!cal, close: () => patch({ cLs: false }), stop,
     title: k === "ad" ? ui.cLsAd?.title ?? "" : (k === "up" ? "Upcoming" : k === "came" ? "Showed up" : "Leads") + " · " + (cal?.cRangeBtn ?? ""),
     count: unit(items.length), empty: !items.length, hasRows: !!items.length,
-    emptyText: k === "up" ? "No upcoming visits in this period." : k === "came" ? "Nobody showed up in this period yet." : "No leads in this period.",
+    emptyText: k === "up" ? "No upcoming visits in this period." : k === "came" ? "Nobody showed up in this period yet." : visitAt ? "No customers in this period." : "No leads in this period.",
     rows: items.map(({ c, at }, n) => ({
       name: c.name, ini: ini(c.name), phone: phoneLabel(c.phone) || "—", owner: c.assignedTo ? nameOf(c.assignedTo) : "Not sent yet",
       date: dOnly(new Date(at)), time: timeLabel(new Date(at)), rule: n ? "1px solid var(--crm-rule)" : "0", open: () => patch({ calInfo: c.id }),
