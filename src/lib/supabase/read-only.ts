@@ -49,6 +49,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'crm_sub_of',
   // Lead View's outlets per person (mig 20261119200000): STABLE — a person's window.
   'person_lead_outlets',
+  // The Venture Pool's inter-billing (mig 20261229120000): STABLE, reading only.
+  'venture_pool_offsets',
   'ar_account_code_for', 'ar_account_for_invoice', 'audit_changes', 'audit_overview', 'bank_gl_codes', 'bridge_mirror_slices',
   'bridge_ref_flags', 'build_hr_cost_submission_payload', 'calculate_dept_np', 'claim_payment_queue', 'comm_home_sub_department',
   'comm_staff_can_recruit', 'commission_order_period_locked', 'crm_can_reply', 'crm_my_can', 'crm_people', 'crm_up_next',

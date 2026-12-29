@@ -303,6 +303,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'crm_slot_counts',
   // Marketing's own P&L and Cash Flow for its people's AIs (mig 20261226050000): asks Marketing pool · View.
   'marketing_pool_ledger',
+  // What departments paid the Venture Pool with no bank movement (mig 20261229120000): asks Venture Pool · View.
+  'venture_pool_offsets',
   // Cold lead templates (mig 20261011140000): both ask crm_manages().
   'crm_template_statuses', 'crm_template_submitted', 'crm_import_templates', 'crm_template_header',
   // …onto a sub-department's list (mig 20261124210000): crm_set_sub asks crm_manages() and the sub-department's CRM reach.

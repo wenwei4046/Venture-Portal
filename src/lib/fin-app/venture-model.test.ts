@@ -10,6 +10,8 @@ const trend = (pairs: Array<[number, number]>) => pairs.map(([i, o], k) => ({ la
 
 const READ: VenturePoolRead = {
   balance: 93830.78,
+  funds: { own: 93830.78, saving: 0, savingUsed: 0 },
+  coSaving: 0,
   monthIn: 112739.42,
   monthOut: 55125.14,
   netChange: 57614.28,
@@ -71,5 +73,12 @@ describe('Venture Pool on the phone', () => {
     expect(down.chip).toEqual({ text: '−50.00 this month', tone: 'danger' })
     expect(down.cards[0].groups![0].empty).toBe('No movements this month.')
     expect(down.cards[2].groups![0]).toMatchObject({ title: 'Pool ledger', count: '0', empty: 'No movements yet.' })
+  })
+
+  it('tells the directors’ 5% from its own money once some came in', () => {
+    const model = venturePoolModel({ ...READ, funds: { own: 88830.78, saving: 5000, savingUsed: 0 }, coSaving: 5000 }, '2026-10')
+    expect(model.cards.map((c) => c.key)).toEqual(['month', 'funds', 'trend', 'ledger'])
+    expect(model.cards[1].groups[0].lines.map((l) => l.value)).toEqual(['RM 88,830.78', 'RM 5,000.00'])
+    expect(venturePoolModel(READ, '2026-10').cards.map((c) => c.key)).toEqual(['month', 'trend', 'ledger'])
   })
 })

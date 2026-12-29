@@ -14,7 +14,8 @@ import { PoolSearchProvider } from './_components/PoolSearch'
 // legacy venture_pool table. Matches /dept-pool's Venture row + dashboard
 // hv_fund_balance (mig 273). Treasury inclusion captures fund_source /
 // loan / repayment activity (HV central treasury operations); corporate
-// captures generic HV expenses + historical OFFICE-tagged manual_jv.
+// captures generic HV expenses + historical OFFICE-tagged manual_jv. Plus the
+// inter-billing between departments and Venture (Office), 2026-12-29.
 
 export default async function VenturePoolPage() {
   await requirePage('/venture-pool')
@@ -23,7 +24,7 @@ export default async function VenturePoolPage() {
 
   const period = getPeriodMonth()
   // The pool's lines, balance, month and trend — as the Finance phone app reads them (`_lib/venture-read`).
-  const { balance, monthIn, monthOut, netChange, trend, lines } = await readVenturePool(supabase, period)
+  const { balance, monthIn, monthOut, netChange, trend, lines, funds, coSaving } = await readVenturePool(supabase, period)
 
   // On the sheet (2026-10-09, the user's Claude Design handoff): Export in
   // the head, four cards, the search toolbar (2026-10-10), In vs Out (the
@@ -46,8 +47,8 @@ export default async function VenturePoolPage() {
       </div>
 
       <StatCards label="Venture Pool">
-        <StatCard label="In this month" value={formatMoney(monthIn)} icon="inbox" tone="ledger" note="Cash in: debits on HL/Alliance" />
-        <StatCard label="Out this month" value={formatMoney(-monthOut)} icon="send" tone="danger" note="Cash out: credits on HL/Alliance" />
+        <StatCard label="In this month" value={formatMoney(monthIn)} icon="inbox" tone="ledger" note="Bank in, and what departments paid" />
+        <StatCard label="Out this month" value={formatMoney(-monthOut)} icon="send" tone="danger" note="Bank out, and what departments were paid" />
         <StatCard label="Net change" value={formatMoney(netChange)} icon="swap" tone={netChange >= 0 ? 'ledger' : 'danger'} note="This month" />
         <StatCard
           label="Running balance"
@@ -57,6 +58,20 @@ export default async function VenturePoolPage() {
           note="All-time, see ledger below"
         />
       </StatCards>
+
+      {/* The balance in two (2026-12-29): Venture's own is spent first, the directors' 5% last. */}
+      {coSaving > 0 ? (
+        <StatCards label="Running balance by fund" size="small" note="Venture's own pool and fund is spent first, the directors' 5% last.">
+          <StatCard label="Own pool and fund" value={formatMoney(funds.own)} icon="bank" tone={funds.own < 0 ? 'danger' : 'default'} note="Spent first" />
+          <StatCard
+            label="Director co-saving 5%"
+            value={formatMoney(funds.saving)}
+            icon="inbox"
+            tone={funds.savingUsed > 0 ? 'alert' : 'ledger'}
+            note={`Received ${formatMoney(coSaving)} · used ${formatMoney(funds.savingUsed)}`}
+          />
+        </StatCards>
+      ) : null}
 
       <PoolSearchProvider>
         <section className="mb-10">

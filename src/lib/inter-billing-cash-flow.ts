@@ -57,6 +57,10 @@ export const PAYROLL_XFER_CODE = 'PY-XFER'
  *  rounds are split by account instead (below, 2026-10-22). */
 export const PAYROLL_EXPENSE_CODE = '4070'
 
+/** What the directors' 5% comes in as (2026-12-29 — the user: "分开一行"): the account its P&L names, Director
+ *  Co-Saving, not the one Inter-billing line every other receipt shares. */
+export const CO_SAVING_CODE = '5070'
+
 /** The department whose rounds to HR show by account (2026-10-22 — the user:
  *  "我从revenue 的pool 交给hr 不能让他也跟着科目分开?" → "可以，只改 Revenue"):
  *  its months before HR paid them (Aug, Sep) were Finance's own vouchers, by
@@ -151,7 +155,8 @@ export interface TransferSide {
    *  2026-07-30: "marketing 的 internal transfer 就是 payroll 和 rental,不能
    *  直接显示成相对应的 account 的费用?"). Taken from the settle voucher's
    *  mirror rows, which carry the nature since the 2026-07-24 by-nature
-   *  change. Absent → falls back to the IB-XFER / PY-XFER pseudo account. */
+   *  change. Absent → falls back to the IB-XFER / PY-XFER pseudo account.
+   *  On the RECEIVING side only the directors' 5% has one (CO_SAVING_CODE). */
   natureCode?: string
   /** The source dept_pools row's own description (e.g. "PV HV-OR-…: Notion
    *  Claim … [dept_pool_marketing]") — appended to the drill-down label so
@@ -215,7 +220,8 @@ export function buildInterBillingCashFlowLines(sides: TransferSide[], bankCode: 
       // Paying side lands on the REAL expense account when we know the nature,
       // so a dept's cash flow reads "Office Rental / Salary" instead of a
       // generic internal-transfer line. Receiving side keeps the pseudo
-      // account — "recharge received" has no natural expense code.
+      // account — "recharge received" has no natural expense code — but for
+      // the directors' 5%, which is income of its own.
       const outCode = s.natureCode ?? xferCode
       lines.push(
         mkLine(id, bankCode, 0, amt, date, seg,
@@ -227,7 +233,7 @@ export function buildInterBillingCashFlowLines(sides: TransferSide[], bankCode: 
       lines.push(
         mkLine(id, bankCode, amt, 0, date, seg,
           payroll ? 'Payroll custody received' : 'Inter-billing transfer in'),
-        mkLine(id, xferCode, 0, amt, date, seg,
+        mkLine(id, s.natureCode ?? xferCode, 0, amt, date, seg,
           (payroll ? `Payroll custody received — ${s.deptName}` : `Inter-billing received — ${s.deptName}`) + suffix),
       )
     }
@@ -259,6 +265,8 @@ export interface BridgeRows {
   payrollRefs: readonly string[]
   /** The settle vouchers' mirror rows: the paying side's own accounts. */
   slices: ReadonlyArray<{ voucher_no: string | null; account_code: string | null; amount: number | null }>
+  /** The receipts that are the directors' 5% (HV-OR numbers). Not given: they stay on the Inter-billing line. */
+  coSaving?: readonly string[]
   /** Revenue's payroll accruals. */
   accruals: ReadonlyArray<{ transaction_date: string | null; journal_lines: Array<{ account_code: string | null; debit: number | string | null }> | null }>
 }
@@ -287,7 +295,7 @@ export async function fetchInterBillingCashFlow(
 ): Promise<{ lines: GlLine[]; account: CoaAccount; payrollAccount: CoaAccount }> {
   try {
     const POOL_COLUMNS = 'amount, created_at, description, departments!inner(name)'
-    const [payRead, recRead, custodyRead, fundRead, voidedRows, flagsRes, mirrorRes, accrualRead] = await Promise.all([
+    const [payRead, recRead, custodyRead, fundRead, voidedRows, flagsRes, mirrorRes, accrualRead, offsetsRes] = await Promise.all([
       fetchAllRowsAsWritten((page) => {
         const q = supabase.from('dept_pools').select(POOL_COLUMNS).eq('transaction_type', 'inter_billing_out')
         return page ? q.order('created_at').order('id').range(page.from, page.to) : q
@@ -363,6 +371,10 @@ export async function fetchInterBillingCashFlow(
           .order('id')
           .range(from, to),
       ).catch(() => []),
+      // Which receipts are the directors' 5% (mig 20261229120000). A reader
+      // without the Venture Pool is refused, and sees them on the
+      // Inter-billing line: the totals are the same either way.
+      supabase.rpc('venture_pool_offsets' as never),
     ])
     const banks = await bankCodes
     // A read that failed has thrown already (fetchAllRows*), into the catch
@@ -372,6 +384,7 @@ export async function fetchInterBillingCashFlow(
       payroll_refs?: string[]
     }
     const mirror = (mirrorRes as { data?: unknown })?.data
+    const offsets = (offsetsRes as { data?: unknown })?.data
 
     return {
       lines: bridgeLinesOf({
@@ -387,6 +400,12 @@ export async function fetchInterBillingCashFlow(
         ],
         payrollRefs: Array.isArray(flags.payroll_refs) ? flags.payroll_refs : [],
         slices: Array.isArray(mirror) ? (mirror as BridgeRows['slices']) : [],
+        coSaving: Array.isArray(offsets)
+          ? (offsets as { co_saving?: boolean; description?: string | null }[])
+              .filter((o) => o.co_saving)
+              .map((o) => o.description?.match(PVREF)?.[0] ?? '')
+              .filter(Boolean)
+          : [],
         accruals: accrualRead as unknown as BridgeRows['accruals'],
       }, banks),
       account: interBillTransferAccount,
@@ -402,6 +421,7 @@ export function bridgeLinesOf(rows: BridgeRows, banks: ReadonlySet<string>): GlL
   const bankCode = banks.has('3000') ? '3000' : (banks.values().next().value ?? '3000')
   const { paid: payRows, received: recRows, custody: custodyRows, funded: fundRows } = rows
   const voided = new Set(rows.voided)
+  const coSaving = new Set(rows.coSaving ?? [])
 
   const pvref = (d: string | null): string | null => d?.match(PVREF)?.[0] ?? null
   const payerPvrefs = new Set(
@@ -449,6 +469,7 @@ export function bridgeLinesOf(rows: BridgeRows, banks: ReadonlySet<string>): GlL
         amount: Number(r.amount ?? 0),
         date: String(r.created_at ?? '').slice(0, 10),
         direction: 'in',
+        ...(coSaving.has(ref) ? { natureCode: CO_SAVING_CODE } : {}),
         sourceDesc: r.description,
       })
     }
