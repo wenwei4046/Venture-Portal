@@ -8,6 +8,8 @@
  */
 import { askVisitResult, markWon, visitToMark } from "../../shared/visit-result";
 import { WON_ICON, wonVisitOf } from "../../shared/won-later";
+import { SO_ICON, takesSo } from "../../shared/link-so";
+import { askLinkSo, soSub } from "../../shared/link-so-sheet";
 import { autoWord } from "../../shared/auto-word";
 import { DEFAULT_APPT_TYPES } from "@/lib/member/crm-data";
 import type { ChangeEvent } from "react";
@@ -340,6 +342,8 @@ function lxVM(ctx: PanelCtx, c: CrmCustomer | undefined, on: boolean) {
       { label: "Appointment", icon: "M5 5h14v16H5V5Zm3-3v6m8-6v6M5 11h14", bg: "var(--crm-tint-new)", fg: "var(--crm-ink-soft)", go: appointment },
       // The customer bought after the visit (2026-12-23), as Mine's chat.
       ...(c && wonVisit ? [{ label: "Mark as Won", icon: WON_ICON, bg: "var(--crm-tint-follow)", fg: "var(--crm-brown)", go: () => { patch({ pMenu: false }); markWon(wonVisit, c, data, act); } }] : []),
+      // The customer's sales order in The Conts ERP (2026-12-29), as Mine's chat.
+      ...(c && takesSo(c) ? [{ label: "Link to SO", icon: SO_ICON, sub: soSub(data, c.id), bg: "var(--crm-tint-follow)", fg: "var(--crm-brown)", go: () => { patch({ pMenu: false }); askLinkSo({ customerId: c.id, act, readOnly: !!ctx.viewingAs }); } }] : []),
       // Label (v4 notes/15, frame 11a): the chat’s labels, or "Add a label"; the Label sheet over the chat.
       ...(c ? [{ label: "Label", icon: LABEL_ICON, sub: labelSub(data, c.id), bg: "var(--crm-tint-appt)", fg: "var(--crm-text-appt)", go: () => patch({ pMenu: false, pLabel: { view: "labels", form: null } }) }] : []),
       // A WhatsApp chat past its 24 hours: the template is here, since the bar stays a bar (2026-10-30).

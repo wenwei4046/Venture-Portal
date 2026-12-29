@@ -42,6 +42,8 @@ import { LABEL_ICON, labelSheetVM, labelSub, type ChatLabelSheet } from "../../s
 import { untoldText, untoldVisits } from "../../shared/visit-untold";
 import { askVisitResult, markWon, visitToMark } from "../../shared/visit-result";
 import { WON_ICON, wonVisitOf } from "../../shared/won-later";
+import { SO_ICON, takesSo } from "../../shared/link-so";
+import { askLinkSo, soSub } from "../../shared/link-so-sheet";
 import { ALL_GROUPS, groupChoices, inGroup, keptGroup } from "../../shared/template-groups";
 
 const RUST = "var(--crm-rust)", INK = "var(--crm-ink)", SUB = "rgb(128 107 96)", BD = "var(--crm-rule)";
@@ -305,6 +307,8 @@ export function chatVM(ctx: SalesCtx) {
       ["Appointment", "M5 5h14v16H5V5Zm3-3v6m8-6v6M5 11h14", appointment, "", "var(--crm-tint-new)", "var(--crm-ink-soft)"],
       // The customer bought after the visit (2026-12-23): the Calendar no longer lists a visit marked Follow up.
       ...(wonVisit ? [["Mark as Won", WON_ICON, () => { patch({ hm: null }); markWon(wonVisit, c, data, act); }, "", "var(--crm-tint-follow)", "var(--crm-brown)"]] : []),
+      // The customer's sales order in The Conts ERP (2026-12-29: "一个link to so").
+      ...(takesSo(c) ? [["Link to SO", SO_ICON, () => { patch({ hm: null }); askLinkSo({ customerId: c.id, act, readOnly: ctx.viewingOther }); }, soSub(data, c.id), "var(--crm-tint-follow)", "var(--crm-brown)"]] : []),
       // Label (notes/15, frame 11a): the chat’s labels, or "Add a label"; the Label sheet over the chat.
       ["Label", LABEL_ICON, () => setHm({ menu: false, label: "labels", lform: null }), labelSub(data, c.id), "var(--crm-tint-appt)", "var(--crm-text-appt)"],
       // A WhatsApp chat past its 24 hours: the template is here, since the bar stays a bar (2026-10-30 — a reply typed is kept, not sent).

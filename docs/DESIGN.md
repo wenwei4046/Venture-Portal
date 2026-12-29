@@ -2003,6 +2003,7 @@ Marketing's own pages (Marketing's view, above), each at its own address and fol
 ---
 
 ## Part IV — Version index
+- **v4.390** · 2026-12-29 · **Link to SO in a chat's ⋮, and a pop-up asking for it** (the user: "要做pop up notification, and 一个link to so"): the centred 340 px dialog Mark as Won uses; the pop-up lists one's Won customers with no order, *Link to SO* on each and *Later* under them.
 - **v4.389** · 2026-12-28 · **Closed deals lists every IR customer marked Won** (the user: "他们有mark won 可以出现在这里，只是amount 是link with erp so"): with no sales order linked, *No SO yet* under the name and *—* for the amount, in no total. Supersedes v4.388 for the list.
 - **v4.388** · 2026-12-28 · **IR's sales are its sales orders alone** (the user: "没有SO的sales 先拿掉，因为我要确保他们都开SO"): a customer Won with none is in no list and no total of Closed deals, Overview and Reports until one is linked. Supersedes the typed amounts of v4.386 and v4.387.
 - **v4.387** · 2026-12-28 · **IR's older deals count in Insight as in Closed deals** (the user: "数据要统一", "只算IR的"): the Total sales hover says how many stand at their CRM amount; Dream Crafter's count nowhere until an order is linked. In Closed deals the SO number is an underlined link that opens the order in The Conts ERP.

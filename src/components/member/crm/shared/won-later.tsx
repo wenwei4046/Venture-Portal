@@ -59,7 +59,7 @@ export function WonLaterHost() {
 type SheetProps<A> = { a: A; busy: boolean; setBusy: (b: boolean) => void; close: () => void };
 const btn: CSSProperties = { font: "inherit", height: "48px", borderRadius: "24px", fontSize: typePx(15), fontWeight: 650, flex: "none" };
 
-function Frame({ title, name, close, children }: { title: string; name: string; close: () => void; children: ReactNode }) {
+export function Frame({ title, name, close, children }: { title: string; name: string; close: () => void; children: ReactNode }) {
   return (
     <div onClick={close} role="dialog" aria-modal="true" aria-label={title}
       style={{ position: "fixed", inset: 0, zIndex: 2147480000, boxSizing: "border-box", padding: "24px", background: "rgba(42,22,12,.40)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Inter, -apple-system, 'Segoe UI', sans-serif", animation: "fadeIn 180ms ease-out" }}>

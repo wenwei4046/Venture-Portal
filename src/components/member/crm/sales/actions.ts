@@ -18,6 +18,7 @@ import { BRAND_WHATSAPP, type SourceBrand } from "@/lib/member/crm-source";
 import { withMapLinks } from "@/lib/member/crm-maps";
 import { mediaKindOf, mediaLimit, mediaPath } from "@/lib/member/crm-media";
 import { rememberLocalMedia } from "../shared/pending";
+import { withLink } from "../shared/link-so";
 import { keepSent } from "../shared/media-cache";
 import { isPrepared, prepareImage } from "../shared/image-prep";
 import { fitVideo, fitVoice, VIDEO_PICK_MAX } from "../shared/video-fit";
@@ -68,6 +69,8 @@ export interface SalesActions {
   /** A customer's status set straight (crm_set_status — Follow up, Lost with its reason, back to New): the Add customer
    * sheet's Status (the owner, 2026-12-09: "won 那边改成status (New, Follow Up, won ,lost)"). Won goes through addCustomer. */
   setStatus(customerId: string, status: "new" | "follow_up" | "lost", lost?: { reason: CrmLostReason; note?: string } | null): Promise<boolean>;
+  /** Link to SO (2026-12-29): the order names this customer, or (null) nobody — conts_order_chat_set, as Insight's Link to chat. */
+  linkSo(doc: string, customerId: string | null): Promise<boolean>;
   saveQuickReplies(items: { shortcut: string; message: string }[]): Promise<void>;
   /** Profile › Quick replies: typed in place, saved a moment after the last keystroke (a half-typed row is kept on screen, not saved). */
   editQuickReplies(items: CrmQuickReply[]): void;
@@ -230,6 +233,13 @@ export function makeSalesActions({ live, me, data, setData, toast, viewBrands }:
 
   return {
     toast,
+    async linkSo(doc, customerId) {
+      const r = await write("conts_order_chat_set", { p_doc: doc, p_contact: customerId });
+      if (!r.ok) return false;
+      const amount = (r.data as { amount?: unknown } | null)?.amount;
+      setData(d => withLink(d, doc, customerId, amount == null ? null : Number(amount)));
+      return true;
+    },
     async assignMember(customerId, staffId) {
       if (!(await write("crm_assign_member", { p_contact: customerId, p_member: staffId })).ok) return false;
       patchCustomer(customerId, c => ({ ...c, assignedTo: staffId }));

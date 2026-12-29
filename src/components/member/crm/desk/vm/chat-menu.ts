@@ -7,6 +7,8 @@
 import type { DeskCtx } from "./ctx";
 import { askVisitResult, markWon, visitToMark } from "../../shared/visit-result";
 import { WON_ICON, wonVisitOf } from "../../shared/won-later";
+import { SO_ICON, takesSo } from "../../shared/link-so";
+import { askLinkSo, soSub } from "../../shared/link-so-sheet";
 import { LABEL_ICON, labelSub } from "../../shared/label-sheet";
 
 export interface DeskMenuItem {
@@ -47,6 +49,8 @@ export function deskChatMenu(ctx: DeskCtx, c: DeskCtx["data"]["customers"][numbe
     }),
     // The customer bought after the visit (2026-12-23), as the phone's.
     ...(wonVisit ? [it("Mark as Won", WON_ICON, "var(--crm-tint-follow)", "var(--crm-brown)", () => { patch({ menu: false }); markWon(wonVisit, c, data, act); })] : []),
+    // The customer's sales order in The Conts ERP (2026-12-29), as the phone's.
+    ...(takesSo(c) ? [it("Link to SO", SO_ICON, "var(--crm-tint-follow)", "var(--crm-brown)", () => { patch({ menu: false }); askLinkSo({ customerId: c.id, act, readOnly: !!ctx.viewingAs }); }, soSub(data, c.id))] : []),
     it("Label", LABEL_ICON, "var(--crm-tint-appt)", "var(--crm-text-appt)", () => patch({ menu: false, labPop: { view: "labels", form: null } }), labelSub(data, c.id)),
     // Kept on the desktop past the phone's list (the owner, 2026-11-10, asked whether they should stay reachable: "要"):
     // Mark as unread · Mute · Pin, as before v4 — the Inbox list shows each.
