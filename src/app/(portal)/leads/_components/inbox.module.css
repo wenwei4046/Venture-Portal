@@ -191,7 +191,7 @@
 .rowStatus[data-tone='muted'] { color: rgb(var(--lv-fg-3)); }
 .rowLabels { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgb(var(--lv-fg-4)); min-width: 0; }
 .fill { flex: 1; }
-.rowBrand { color: rgb(var(--lv-fg-4)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rowBrand { flex: 0 0 auto; max-width: 68%; color: rgb(var(--lv-fg-4)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rowCh { font-weight: 500; color: rgb(var(--lv-fg-2)); }
 /* Which channel, on the avatar's corner: a comment is the quote in its app's colour (2026-12-30). */
 .avatarWrap { position: relative; flex: none; display: flex; align-self: flex-start; }
