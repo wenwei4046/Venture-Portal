@@ -5,7 +5,11 @@ vi.mock('server-only', () => ({}))
 const outbox = vi.hoisted(() => vi.fn(async () => 1))
 vi.mock('./messenger-outbox', () => ({ sendLeadOutbox: outbox }))
 
-const { forgetInstagramPages, instagramName, instagramPages, parseInstagramDelivery, takeInstagram } = await import('./instagram')
+const fill = vi.hoisted(() => vi.fn(async () => 0))
+vi.mock('./meta-sync', async o => ({ ...(await o<typeof import('./meta-sync')>()), fillHistory: fill }))
+vi.mock('./media-keep', () => ({ keepMedia: vi.fn(async () => 0) }))
+
+const { ECHO_WAIT_MS, forgetInstagramPages, instagramName, instagramPages, parseInstagramDelivery, takeInstagram } = await import('./instagram')
 const { forgetAdAccounts } = await import('./ad-account')
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -15,14 +19,15 @@ const delivery = (events: unknown[], object = 'instagram') => ({ object, entry: 
 beforeEach(() => { forgetInstagramPages(); forgetAdAccounts(); outbox.mockClear() })
 
 describe('Lead View › Instagram Direct in', () => {
-  it('reads Instagram’s messages as Messenger’s, the account as the entry; nothing from a Page delivery; no echoes', () => {
-    const msgs = parseInstagramDelivery(delivery([
+  it('reads Instagram’s messages as Messenger’s, the account as the entry; its own as replies; nothing from a Page delivery', () => {
+    const { messages: msgs, replies } = parseInstagramDelivery(delivery([
       { sender: { id: '8800001' }, recipient: { id: IG }, timestamp: 1761620000000, message: { mid: 'ig.m1', text: 'hi' } },
       { sender: { id: IG }, recipient: { id: '8800001' }, timestamp: 1761620001000, message: { mid: 'ig.m2', text: 'ours', is_echo: true } },
       { sender: { id: '8800002' }, recipient: { id: IG }, timestamp: 1761620002000, message: { mid: 'ig.m3', attachments: [{ type: 'image', payload: { url: 'https://lookaside.fbsbx.com/x' } }] } },
     ]))
     expect(msgs.map(m => [m.externalId, m.pageId, m.psid, m.kind])).toEqual([['ig.m1', IG, '8800001', 'text'], ['ig.m3', IG, '8800002', 'image']])
-    expect(parseInstagramDelivery(delivery([{ sender: { id: '1' }, message: { mid: 'x', text: 'y' } }], 'page'))).toEqual([])
+    expect(replies.map(r => [r.externalId, r.pageId, r.psid, r.body])).toEqual([['ig.m2', IG, '8800001', 'ours']])
+    expect(parseInstagramDelivery(delivery([{ sender: { id: '1' }, message: { mid: 'x', text: 'y' } }], 'page'))).toEqual({ messages: [], replies: [] })
   })
 
   it('finds each account’s Page once in ten minutes', async () => {
@@ -41,19 +46,36 @@ describe('Lead View › Instagram Direct in', () => {
   it('hands the messages to lead_ingest_instagram and sends the templates afterwards', async () => {
     const rpc = vi.fn(async () => ({ data: { messages: 1, contacts: ['c1'] }, error: null }))
     const jobs: Array<() => Promise<unknown>> = []
-    const msgs = parseInstagramDelivery(delivery([{ sender: { id: '8800001' }, recipient: { id: IG }, timestamp: 1, message: { mid: 'ig.m1', text: 'hi' } }]))
+    const { messages: msgs } = parseInstagramDelivery(delivery([{ sender: { id: '8800001' }, recipient: { id: IG }, timestamp: 1, message: { mid: 'ig.m1', text: 'hi' } }]))
     const r = await takeInstagram({ rpc } as unknown as SupabaseClient, msgs, undefined, job => { jobs.push(job) })
     expect(r).toEqual({ ok: true, data: { messages: 1, contacts: ['c1'] } })
     expect(rpc).toHaveBeenCalledWith('lead_ingest_instagram', { p_messages: [expect.objectContaining({ externalId: 'ig.m1', pageId: IG, psid: '8800001', name: null })] })
     await jobs[0]()
     expect(outbox).toHaveBeenCalledWith(expect.anything(), ['c1'], undefined)
+    await jobs[1]()
+    expect(fill).toHaveBeenCalledWith(expect.anything(), ['c1'], undefined)
+  })
+
+  it('keeps a reply sent from the Instagram app, once Lead View’s own would have its id', async () => {
+    vi.useFakeTimers()
+    const rpc = vi.fn(async () => ({ data: { messages: 1 }, error: null }))
+    const jobs: Array<() => Promise<unknown>> = []
+    const { messages, replies } = parseInstagramDelivery(delivery([{ sender: { id: IG }, recipient: { id: '8800001' }, timestamp: 1, message: { mid: 'ig.e1', text: 'Hi there', is_echo: true } }]))
+    await takeInstagram({ rpc } as unknown as SupabaseClient, messages, 'SYS', job => { jobs.push(job) }, replies)
+    const run = jobs[0]()
+    await vi.advanceTimersByTimeAsync(ECHO_WAIT_MS - 1)
+    expect(rpc).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await run
+    vi.useRealTimers()
+    expect(rpc).toHaveBeenCalledWith('lead_ingest_page_replies', { p_messages: [expect.objectContaining({ externalId: 'ig.e1', pageId: IG, psid: '8800001' })] })
   })
 
   it('says the ingest’s error, and asks nothing for no messages', async () => {
     const rpc = vi.fn(async () => ({ data: null, error: { message: 'boom' } }))
     expect(await takeInstagram({ rpc } as unknown as SupabaseClient, [], 'SYS', () => {})).toEqual({ ok: true, data: { messages: 0 } })
     expect(rpc).not.toHaveBeenCalled()
-    const msgs = parseInstagramDelivery(delivery([{ sender: { id: '8800001' }, recipient: { id: IG }, timestamp: 1, message: { mid: 'ig.m1', text: 'hi' } }]))
+    const { messages: msgs } = parseInstagramDelivery(delivery([{ sender: { id: '8800001' }, recipient: { id: IG }, timestamp: 1, message: { mid: 'ig.m1', text: 'hi' } }]))
     expect(await takeInstagram({ rpc } as unknown as SupabaseClient, msgs, undefined, () => {})).toEqual({ ok: false, error: 'boom' })
   })
 })

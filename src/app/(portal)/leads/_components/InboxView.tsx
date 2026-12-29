@@ -27,6 +27,9 @@ import { VoiceNote } from '@/components/member/crm/shared/voice-note'
 import { cancelVoice, recTime, startVoice, stopVoice } from '@/components/member/crm/shared/voice'
 import { fitForWhatsApp } from '@/lib/leads/whatsapp-fit'
 import { VOICE_OURS, VOICE_THEIRS } from './voice-palette'
+import { countOf, rowsToCount, type InboxGroup, type InboxTotals, type OlderFilter } from '@/lib/leads/inbox-totals'
+import { useOlderChats } from '@/lib/leads/use-older-chats'
+import OlderChats from '@/components/leads/OlderChats'
 import { outletCounts, passesOutlet, type LeadOutlet, type OutletFilter } from '@/lib/leads/outlets'
 import { REPLIERS, adGroupMenu, adGroupOf, replierOf, type Replier } from '@/lib/leads/inbox-filters'
 import { previewReplies, previewScope, previewSees, stopped, type TeamMember } from '@/lib/leads/team'
@@ -62,14 +65,13 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'handed', label: 'Handed' },
 ]
 const LIST_REFRESH_MS = 15_000
-/** lead_inbox hands this many chats; a shorter list is all of them. */
-const LIST_MAX = 500
 /** A message lands as a row or two (the message, a template's answer): read once, a moment after the last. */
 const LIVE_SETTLE_MS = 300
 
 export default function InboxView({
   config,
   contacts: listed,
+  totals = null,
   initialThread,
   initialQuery = '',
   canReply,
@@ -88,6 +90,8 @@ export default function InboxView({
 }: {
   config: LeadConfig
   contacts: LeadContact[]
+  /** Every chat counted, and those that wait whatever their age (mig 20261229170000); null counts the list alone. */
+  totals?: InboxTotals | null
   initialThread: LeadThread | null
   /** The header's search, handed in on the address (`?q=`). */
   initialQuery?: string
@@ -132,22 +136,15 @@ export default function InboxView({
   // The list holds the newest 500 chats; an ad or campaign picked brings in all of its own (2026-12-10 — the user: Inbox
   // "All 33" for an ad Insight counts 239 for, "要，改"). Kept while it stays picked; the 500 win where both have a chat.
   const [adExtra, setAdExtra] = useState<{ key: string; rows: LeadContact[] }>({ key: '', rows: [] })
-  // Older than the 500 (2026-12-15): what a search found, and what "Load older chats" brought; the list's own row wins.
-  const [older, setOlder] = useState<LeadContact[]>([])
-  const [noOlder, setNoOlder] = useState(false)
-  const [loadingOlder, startOlder] = useTransition()
-  const olderFrom = useRef<string | null>(null)
-  const keepOlder = useCallback((rows: LeadContact[]) => setOlder(o => {
-    const got = new Set(rows.map(c => c.id))
-    return [...rows, ...o.filter(c => !got.has(c.id))]
-  }), [])
-  useEffect(() => {
-    const words = query.trim()
-    if (words.length < 2) return
-    let live = true
-    const t = setTimeout(() => { void readMoreChats(words, null).then(r => { if (live && r.ok && r.data.length) keepOlder(r.data) }) }, 300)
-    return () => { live = false; clearTimeout(t) }
-  }, [query, keepOlder])
+  const [replier, setReplier] = useState<Replier | 'all'>('all')
+  // Older than the 500: brought as the list is scrolled to its end, or by what is typed (lib/leads/use-older-chats.ts).
+  const wanted: OlderFilter = {
+    blocked: blockedOnly,
+    ...(brand !== 'all' ? { brand } : {}), ...(outlet !== 'all' ? { outlet } : {}), ...(filter === 'handed' ? { handed: true } : {}),
+    ...(adGroup === 'organic' ? { ad: 'none' } : adGroup.startsWith('a:') ? { ad: adGroup.slice(2) } : {}), ...(replier !== 'all' ? { replier } : {}), ...(label ? { label } : {}),
+  }
+  const past = useOlderChats({ listed, waiting: totals?.waiting ?? null, query, filter: wanted, read: readMoreChats })
+  const older = past.rows
   const contacts = useMemo(() => {
     const extra = [...(adExtra.key === adGroup ? adExtra.rows : []), ...older]
     if (!extra.length) return listed
@@ -164,7 +161,6 @@ export default function InboxView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adGroup])
   const [adOpen, setAdOpen] = useState(false)
-  const [replier, setReplier] = useState<Replier | 'all'>('all')
   const [replierOpen, setReplierOpen] = useState(false)
   const [selected, setSelected] = useState<string | null>(initialThread?.contact.id ?? contacts[0]?.id ?? null)
   const [threads, setThreads] = useState<Record<string, LeadThread>>(initialThread ? { [initialThread.contact.id]: initialThread } : {})
@@ -191,15 +187,6 @@ export default function InboxView({
   const labelsOf = (c: LeadContact) => threads[c.id]?.contact.labels ?? c.labels ?? []
   const inScope = (c: LeadContact) => !va || previewSees(va, threads[c.id]?.contact.outletId ?? c.outletId)
   const outletOf = (c: LeadContact) => threads[c.id]?.contact.outletId ?? c.outletId
-  const loadOlder = () => startOlder(async () => {
-    // From the oldest chat reached without a gap: the list's last, or the last one loaded under it.
-    const from = olderFrom.current && olderFrom.current < (listed.at(-1)?.lastAt ?? '') ? olderFrom.current : listed.at(-1)?.lastAt
-    if (!from) return
-    const r = await readMoreChats('', from)
-    if (!r.ok) { setError(r.reason); return }
-    if (r.data.length) { keepOlder(r.data); olderFrom.current = r.data.at(-1)!.lastAt }
-    if (r.data.length < 200) setNoOlder(true)
-  })
   // Every filter but `skip` — each menu counts the chats its own pick would show (2026-12-07).
   const passes = (c: LeadContact, skip?: 'branch' | 'ad' | 'replier') => {
     if (!inScope(c)) return false
@@ -217,18 +204,31 @@ export default function InboxView({
   const stateOf = (c: LeadContact) => inboxState({ ...c, unread: unreadOf(c) })
   const inTab = (c: LeadContact) => filter === 'all' || stateOf(c) === filter
   const searched = contacts.filter(c => passes(c))
-  const branchRows = contacts.filter(c => passes(c, 'branch') && inTab(c))
+  // Every chat, not only those read so far — unless what is asked can only be told from a chat itself.
+  const groups = totals && !q && !label && !unreadOnly ? totals.groups : null
+  const groupPasses = (g: InboxGroup, skip?: 'branch' | 'ad' | 'replier') => (!va || previewSees(va, g.outletId)) && g.blocked === blockedOnly
+    && (skip === 'branch' || (passesOutlet(outlet, g.outletId) && (brand === 'all' || g.brandId === brand)))
+    && (skip === 'ad' || adGroup === 'all' || adGroupOf(g).key === adGroup)
+    && (skip === 'replier' || replier === 'all' || g.replier === replier)
+  const rowsOf = (tab: Filter, skip?: 'branch' | 'ad' | 'replier') => (groups
+    ? rowsToCount(groups.filter(g => groupPasses(g, skip)), contacts.filter(c => passes(c, skip) && stateOf(c) === 'waiting')
+      .map(c => ({ ...c, outletId: outletOf(c), replier: replierOf(threads[c.id]?.contact ?? c) })), tab)
+    : contacts.filter(c => passes(c, skip) && inTab(c)).map(c => ({ ...c, outletId: outletOf(c), replier: replierOf(threads[c.id]?.contact ?? c), n: 1 })))
+  const branchRows = rowsOf(filter, 'branch')
   const perBrand = brandCounts(branchRows)
-  const perOutlet = outletCounts(branchRows, outletOf)
-  const adMenu = adGroupMenu(contacts.filter(c => passes(c, 'ad') && inTab(c)))
-  const replierRows = contacts.filter(c => passes(c, 'replier') && inTab(c))
-  const perReplier = (v: Replier) => replierRows.filter(c => replierOf(threads[c.id]?.contact ?? c) === v).length
-  const counts = useMemo(() => {
+  const perOutlet = outletCounts(branchRows, c => c.outletId)
+  const adMenu = adGroupMenu(rowsOf(filter, 'ad'))
+  const replierRows = rowsOf(filter, 'replier')
+  const perReplier = (v: Replier) => countOf(replierRows.filter(c => c.replier === v))
+  const ofList = useMemo(() => {
     const n: Record<Filter, number> = { waiting: 0, answered: 0, handed: 0, all: searched.length }
     for (const c of searched) n[stateOf(c)]++
     return n
     // eslint-disable-next-line react-hooks/exhaustive-deps -- stateOf reads readAt, listed
   }, [searched, readAt, marks])
+  const counts: Record<Filter, number> = groups
+    ? { waiting: ofList.waiting, answered: countOf(rowsOf('answered')), handed: countOf(rowsOf('handed')), all: countOf(rowsOf('all')) }
+    : ofList
   const shown = searched.filter(c => filter === 'all' || stateOf(c) === filter || c.id === selected)
   // Previewing: nothing they may see → the chat and customer columns are one empty state.
   const vaEmpty = !!va && !contacts.some(inScope)
@@ -345,7 +345,7 @@ export default function InboxView({
           <LeadIcon name="workflow" size={15} className={s.muteIcon} /><span>{replierLabel}</span><LeadIcon name="chevron-down" size={15} className={s.muteIcon} />
         </button>
         <Popover open={replierOpen} onClose={() => setReplierOpen(false)} style={{ top: 36, left: 0, width: 240 }} label="Who replies">
-          <MenuItem selected={replier === 'all'} count={replierRows.length} onSelect={() => { setReplier('all'); setReplierOpen(false) }}>Anyone replying</MenuItem>
+          <MenuItem selected={replier === 'all'} count={countOf(replierRows)} onSelect={() => { setReplier('all'); setReplierOpen(false) }}>Anyone replying</MenuItem>
           {REPLIERS.map(r => (
             <MenuItem key={r.v} selected={replier === r.v} count={perReplier(r.v)} onSelect={() => { setReplier(r.v); setReplierOpen(false) }}>{r.label}</MenuItem>
           ))}
@@ -469,8 +469,8 @@ export default function InboxView({
               </button>
             )
           })}
-          {listed.length >= LIST_MAX && !noOlder && !q ? (
-            <button type="button" className={s.older} disabled={loadingOlder} onClick={loadOlder}>{loadingOlder ? 'Loading…' : 'Load older chats'}</button>
+          {past.left && !(totals && (filter === 'waiting' || unreadOnly)) && !(groups && ofList[filter] >= counts[filter]) ? (
+            <OlderChats className={s.older} onMore={past.more} busy={past.busy} failed={past.failed} />
           ) : null}
         </div>
       </section>

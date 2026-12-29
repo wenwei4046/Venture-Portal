@@ -30,13 +30,13 @@ export function replierOf(c: Pick<LeadContact, 'aiOn' | 'flowState'>): Replier {
 }
 
 /** The ad groups in a list, most chats first (Organic last), each with its count. */
-export function adGroupMenu(rows: Array<Pick<LeadContact, 'adId' | 'adCampaign' | 'adName' | 'sourceAd'>>): Array<AdGroup & { n: number }> {
+export function adGroupMenu(rows: Array<Pick<LeadContact, 'adId' | 'adCampaign' | 'adName' | 'sourceAd'> & { n?: number }>): Array<AdGroup & { n: number }> {
   const m = new Map<string, AdGroup & { n: number }>()
   for (const r of rows) {
     const g = adGroupOf(r)
     const cur = m.get(g.key)
-    if (cur) cur.n++
-    else m.set(g.key, { ...g, n: 1 })
+    if (cur) cur.n += r.n ?? 1
+    else m.set(g.key, { ...g, n: r.n ?? 1 })
   }
-  return [...m.values()].sort((a, b) => (a.key === 'organic' ? 1 : 0) - (b.key === 'organic' ? 1 : 0) || b.n - a.n || a.label.localeCompare(b.label))
+  return [...m.values()].filter(g => g.n > 0).sort((a, b) => (a.key === 'organic' ? 1 : 0) - (b.key === 'organic' ? 1 : 0) || b.n - a.n || a.label.localeCompare(b.label))
 }

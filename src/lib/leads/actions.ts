@@ -22,6 +22,7 @@ import { textFresh } from './file-text'
 import { readAndKeep } from './file-text-server'
 import { deliver, deliverFile, sendReaction } from './messenger'
 import { markSeen } from './meta-sync'
+import type { OlderFilter } from './inbox-totals'
 import { accountNumbers, accountTemplates, deliverWhatsApp, deliverWhatsAppFile, deliverWhatsAppTemplate, reactWhatsApp, readWhatsApp, subscribeAccount, type WaLine } from './whatsapp-server'
 import type { LeadWaTemplate } from './whatsapp'
 import { fillTemplate } from '@/lib/whatsapp/send'
@@ -85,15 +86,15 @@ export async function readAdChats(adIds: string[]): Promise<LeadOutcome<LeadCont
 
 /**
  * Chats beyond the newest 500 (2026-12-15, mig 20261215120000 — CS could not find older ones by name): by what is
- * typed (a name, phone, last words), or the next 200 older than `before`. A read — Lead View · View on the Inbox.
+ * typed (a name, phone, last words), or the next 200 older than `before`, of what the list is filtered by. A read — Lead View · View on the Inbox.
  */
-export async function readMoreChats(query: string, before: string | null): Promise<LeadOutcome<LeadContact[]>> {
+export async function readMoreChats(query: string, before: string | null, filter?: OlderFilter): Promise<LeadOutcome<LeadContact[]>> {
   await requireActionOn('/leads', 'leads', 'view')
   const q = String(query ?? '').trim().slice(0, 80)
   if (before !== null && Number.isNaN(Date.parse(before))) return { ok: true, data: [] }
   if (q.length < 2 && before === null) return { ok: true, data: [] }
   const supabase = (await createClient()) as unknown as SupabaseClient
-  const { data, error } = await supabase.rpc('lead_inbox_more', { p_query: q, p_before: before })
+  const { data, error } = await supabase.rpc('lead_inbox_more', { p_query: q, p_before: before, ...(filter && Object.keys(filter).length ? { p_filter: filter } : {}) })
   if (error) return { ok: false, reason: refusal(error, 'The older conversations could not be read.') }
   return { ok: true, data: (data ?? []) as LeadContact[] }
 }

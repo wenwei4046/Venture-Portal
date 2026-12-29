@@ -12,7 +12,7 @@ export const maxDuration = 60
 const headers = { 'Cache-Control': 'no-store' }
 
 /**
- * Every 5 minutes (vercel.json, 2026-12-15): each Page's Messenger conversations against Lead View's — a missing one
+ * Every 5 minutes (vercel.json, 2026-12-15): each Page's Messenger and Instagram conversations against Lead View's — a missing one
  * brought in, one read on Facebook marked read (lib/leads/meta-sweep.ts). Same caller as /api/push-flush: Vercel Cron
  * with CRON_SECRET, nobody else.
  */

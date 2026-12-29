@@ -7,7 +7,7 @@ import { actionsOnPage, opensPage } from '@/lib/page-tabs'
 import { opensLeadAppOnPhone } from '@/lib/one-app'
 import { DEFAULT_HOURS, DEFAULT_INFO } from '@/lib/leads/info'
 import {
-  loadCampaigns, loadHours, loadInbox, loadInfo, loadLabels, loadLeadConfig, loadLeave, loadOutlets, loadQuickReplies, loadThread, loadUnreadMarks,
+  loadCampaigns, loadHours, loadInbox, loadInboxTotals, loadInfo, loadLabels, loadLeadConfig, loadLeave, loadOutlets, loadQuickReplies, loadThread, loadUnreadMarks,
 } from '@/lib/leads/server'
 import { readsWithoutSeeing, withMetaUnread } from '@/lib/leads/inbox'
 import { metaUnread } from '@/lib/leads/meta-sync'
@@ -38,10 +38,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   // Me on Profile (2026-11-28): a login of one's own only — never while viewing as somebody (askPersonalLogin says no then).
   // Part ③'s reads are the desktop pages' own and small, beside the Inbox's (Insight's figures are read when its tab opens).
   const none = Promise.resolve(null)
-  const [config, inbox, labels, marks, outlets, personal, quick, info, hours, leave, campaigns] = await Promise.all([
+  const [config, inbox, labels, marks, outlets, personal, quick, info, hours, leave, campaigns, totals] = await Promise.all([
     loadLeadConfig(), loadInbox(), loadLabels(), loadUnreadMarks(), loadOutlets(), user.viewingAs ? Promise.resolve(false) : loginIsPersonal(),
     open.inbox ? loadQuickReplies() : none, open.info ? loadInfo() : none, open.hours ? loadHours() : none, open.hours ? loadLeave() : none,
-    open.campaigns ? loadCampaigns() : none,
+    open.campaigns ? loadCampaigns() : none, loadInboxTotals(),
   ])
   const contacts = inbox.ok ? inbox.data : []
   // Messenger's own unread counts, as the desktop Inbox reads them; Meta not answering keeps Lead View's.
@@ -53,6 +53,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
     <LeadApp
       config={config.ok ? config.data : { today: '', brands: [], waiting: 0, unhanded: 0 }}
       contacts={withMetaUnread(contacts, counts)}
+      totals={totals.ok ? { ...totals.data, waiting: withMetaUnread(totals.data.waiting, counts) } : null}
       initialThread={thread?.ok ? thread.data : null}
       initialTab={tab}
       marked={marks.ok ? marks.data : []}

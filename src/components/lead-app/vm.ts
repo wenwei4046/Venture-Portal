@@ -7,6 +7,7 @@ import { adLabel } from '@/lib/leads/ads'
 import { handedTo, inboxState } from '@/lib/leads/handoff'
 import { inMessengerOrder, isMediaPlaceholder, mediaFileName, mediaKind, noteOf, phoneStage, receiptOf, unreadLabel, visitShown, type Receipt } from '@/lib/leads/inbox'
 import { branchCounts, branchMenu, outletName, type BranchMenuRow, type LeadOutlet } from '@/lib/leads/outlets'
+import { countOf, rowsToCount, type InboxGroup } from '@/lib/leads/inbox-totals'
 import { formatPhone } from '@/lib/leads/phone'
 import { STAGE_LABEL, lastUpdate, stageOf, type LeadStage } from '@/lib/leads/stage'
 import { dayLabel, officeDayOf, timeOf } from '@/lib/leads/time'
@@ -115,14 +116,23 @@ export interface Chip {
   hot: boolean
 }
 
+/** The chip row's counts of every chat, not only those read so far (lib/leads/inbox-totals.ts); null while one is searched for. */
+export type StatusCounts = Partial<Record<InboxFilter, number>> | null
+
+export function statusCounts(groups: InboxGroup[], pool: LeadContact[], seen: SeenState): NonNullable<StatusCounts> {
+  const waiting = pool.filter(c => stateOf(c, seen) === 'waiting')
+  const n = (tab: StatusFilter) => countOf(rowsToCount(groups, waiting, tab))
+  return { all: n('all'), waiting: waiting.length, answered: n('answered'), handed: n('handed') }
+}
+
 /** The chip row: the four statuses, then the labels customers carry, in Customer Service's order. */
-export function inboxChips(pool: LeadContact[], labels: LeadLabel[], picked: InboxFilter, seen: SeenState): Chip[] {
+export function inboxChips(pool: LeadContact[], labels: LeadLabel[], picked: InboxFilter, seen: SeenState, counts: StatusCounts = null): Chip[] {
   const used = new Set(pool.flatMap(c => (c.labels ?? []).map(l => l.id)))
   const ids: Array<{ id: InboxFilter; label: string }> = [
     ...STATUS_CHIPS,
     ...labels.filter(l => used.has(l.id)).map(l => ({ id: `label:${l.id}` as InboxFilter, label: l.name })),
   ]
-  return ids.map(({ id, label }) => ({ id, label, n: pool.filter(c => passes(c, id, seen)).length, on: picked === id, hot: id === 'waiting' }))
+  return ids.map(({ id, label }) => ({ id, label, n: counts?.[id] ?? pool.filter(c => passes(c, id, seen)).length, on: picked === id, hot: id === 'waiting' }))
 }
 
 /** Does a chat match what was typed: its name, phone, last words or ad (the desktop's search). */
@@ -187,8 +197,8 @@ export function inboxBadge(contacts: LeadContact[], seen: SeenState): string | n
  * The Branch sheet (2026-12-10 — the user: "所有的brands 都改成branch"): All branches, each brand (its whole brand,
  * `b:<id>`) with its outlets, No branch — the desktop's Branch menu (lib/leads/outlets.ts › branchMenu), with its chats.
  */
-export function branchPills(contacts: LeadContact[], brands: LeadBrand[], outlets: LeadOutlet[]): Array<{ id: string; label: string; n: number; kind: BranchMenuRow['kind'] }> {
-  const live = contacts.filter(c => !c.blockedAt)
+export function branchPills(contacts: Array<Pick<LeadContact, 'outletId' | 'brandId'> & { blockedAt?: string | null; blocked?: boolean; n?: number }>, brands: LeadBrand[], outlets: LeadOutlet[]): Array<{ id: string; label: string; n: number; kind: BranchMenuRow['kind'] }> {
+  const live = contacts.filter(c => !c.blockedAt && !c.blocked)
   const counts = branchCounts(live, c => c.outletId, c => c.brandId)
   return branchMenu(outlets, brands, counts).map(r => ({ id: r.value, label: r.label, n: r.count ?? 0, kind: r.kind }))
 }
@@ -366,11 +376,11 @@ export function leadRowOf(c: LeadContact, brand: string, outlets: LeadOutlet[]):
 }
 
 /** The stage chips with their counts; Not handed yet's count in rust while not picked. */
-export function stageChips(contacts: LeadContact[], picked: LeadStage | 'all'): Array<{ id: LeadStage | 'all'; label: string; n: number; on: boolean; hot: boolean }> {
+export function stageChips(contacts: LeadContact[], picked: LeadStage | 'all', groups: InboxGroup[] | null = null): Array<{ id: LeadStage | 'all'; label: string; n: number; on: boolean; hot: boolean }> {
   return STAGE_CHIPS.map(id => ({
     id,
     label: id === 'all' ? 'All' : STAGE_LABEL[id],
-    n: id === 'all' ? contacts.length : contacts.filter(c => stageOf(c) === id).length,
+    n: groups ? countOf(groups.filter(g => !g.blocked && (id === 'all' || g.stage === id))) : id === 'all' ? contacts.length : contacts.filter(c => stageOf(c) === id).length,
     on: picked === id,
     hot: id === 'new',
   }))

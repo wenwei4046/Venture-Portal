@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => '/leads' }))
@@ -42,4 +42,13 @@ it('a new version is taken as another chat opens, though a reply was typed in th
   await pass(5_000)
   expect(reload).toHaveBeenCalledTimes(1)
   expect(window.location.search).toBe(`?c=${next.id}`)
+})
+
+it('counts every chat, not only the newest 500, and shows one that waits whatever its age (2026-12-29)', () => {
+  const { config, contacts, labels, outlets } = leadSample('2026-11-27')
+  const old = { ...contacts[0], id: 'old', name: 'Waiting since May', lastAt: '2026-05-01T00:00:00Z', unread: 2, handedAt: null, blockedAt: null }
+  const group = { brandId: contacts[0].brandId, outletId: null, adId: null, sourceAd: '', adName: '', adCampaign: '', replier: 'cs' as const, blocked: false, handed: false, stage: 'nophone' as const, n: 9000 }
+  render(<InboxView config={config} contacts={contacts} totals={{ groups: [group], waiting: [old] }} initialThread={null} canReply canEdit csName="Kai Yee" aiBrands={[]} aiConnected={false} info={null} labels={labels} outlets={outlets} />)
+  expect(screen.getByRole('button', { name: /^All\s*9,?000/ })).toBeTruthy()
+  expect(screen.getAllByText('Waiting since May').length).toBeGreaterThan(0)
 })

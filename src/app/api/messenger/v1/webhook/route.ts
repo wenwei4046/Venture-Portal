@@ -92,7 +92,8 @@ export async function POST(request: Request) {
 
   // Instagram Direct (object "instagram") is Lead View's alone — the CRM takes no Instagram (lib/leads/instagram.ts).
   if ((body as { object?: string } | null)?.object === 'instagram') {
-    const taken = await takeInstagram(client(), parseInstagramDelivery(body), process.env.META_SYSTEM_USER_TOKEN?.trim(), job => after(() => job().then(() => undefined)))
+    const { messages: said, replies } = parseInstagramDelivery(body, process.env.META_APP_ID?.trim())
+    const taken = await takeInstagram(client(), said, process.env.META_SYSTEM_USER_TOKEN?.trim(), job => after(() => job().then(() => undefined)), replies)
     if (!taken.ok) {
       console.error('lead_ingest_instagram failed:', taken.error)
       return NextResponse.json({ ok: false, error: 'ingest failed' }, { status: 500 })
