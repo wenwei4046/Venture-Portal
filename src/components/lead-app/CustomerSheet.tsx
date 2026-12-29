@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type CSSProperties } from 'react'
+import { chatName } from '@/lib/leads/channel'
 import { isVisitDate, phoneStage } from '@/lib/leads/inbox'
 import { outletsFor, type LeadOutlet } from '@/lib/leads/outlets'
 import { formatPhone } from '@/lib/leads/phone'
@@ -96,7 +97,7 @@ export default function CustomerSheet({ open, contact, brandName, outlets, canEd
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: edit ? 1 : undefined }}>
               {edit
                 ? <input value={edit.d.name} onChange={set('name')} maxLength={80} aria-label="Name" placeholder="Name" style={{ ...input, textAlign: 'left', fontSize: 16.3, fontWeight: 700, height: 24 }} />
-                : <strong style={{ ...ONE_LINE, fontSize: 16.3, fontWeight: 700 }}>{c.name || 'Customer'}</strong>}
+                : <strong style={{ ...ONE_LINE, fontSize: 16.3, fontWeight: 700 }}>{chatName(c)}</strong>}
               <span style={{ fontSize: 11.2, color: lv('fg-3') }}>{firstContact(c.createdAt, now)}</span>
             </div>
             {canEdit && !edit ? (

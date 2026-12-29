@@ -1,6 +1,7 @@
 // Lead View (2026-10-16): the shapes the lead_* functions answer (mig 20261016300200) as the screens read them.
 
-export type LeadChannel = 'messenger' | 'instagram' | 'whatsapp'
+/** `comment`: a comment on a post or an ad (mig 20261230010000) — a chat, never a Page's channel to set up. */
+export type LeadChannel = 'messenger' | 'instagram' | 'whatsapp' | 'comment'
 export type BrandTone = 'ink' | 'clay' | 'blue' | 'olive' | 'plum'
 export type PhoneState = 'none' | 'detected' | 'confirmed'
 export type Appt = 'unknown' | 'booked' | 'not_booked'
@@ -68,6 +69,8 @@ export interface LeadContact {
   /** Promotions consent (mig 20261016340000): Meta's rule for a campaign past the 24-hour window. */
   optIn?: 'none' | 'in' | 'out'
   optInAt?: string | null
+  /** Where Facebook shows the comment this chat began with (mig 20261230010000). */
+  commentUrl?: string | null
   /** The ad it came from (mig 20261018110000): Meta's id, and what Ads Manager (or a person) calls it. sourceAd is Meta's headline. */
   adId?: string | null
   adName?: string

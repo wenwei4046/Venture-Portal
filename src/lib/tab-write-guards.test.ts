@@ -34,6 +34,7 @@ const NOT_GUARDED: Readonly<Record<string, string>> = {
   report_sheet_save: 'asks the page in its own body (PERFORM tab_write_guard(ARRAY[\'/leads/list\'], …) on the signed-in path) — not through pg_temp.tab_guard, because its other caller, the 15-minute sheet sync, has no session to ask',
   lead_link_text: 'a read: a web link’s address and last reading, for Check now (its write, lead_link_checked, asks the page) and the draft about to be written',
   lead_file_texts: 'a read: the words kept for files, for Read now (its write, lead_file_text, asks the page in its own body — the webhook’s service role has none to ask) and the draft about to be written',
+  lead_comment_to_chat: 'asks the page in its own body (as lead_reply_sent does) — what follows a reply that went: its chat becomes the Messenger chat it reached',
   lead_reply_target:'a read: the reply just saved, for Meta to send — its write (lead_reply) and its answer (lead_reply_sent) ask the page',
   hr_letter_file:
     'the new contract Renew files (renewContract, 2026-10-24): it rides with the renewal, the write People · Edit ' +

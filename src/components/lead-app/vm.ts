@@ -2,7 +2,7 @@
 // renderVals): what each screen shows, worked out from Lead View's own data and rules (lib/leads). Pure, tested in
 // vm.test.ts; the screens only draw.
 
-import { CHANNEL_LABEL } from '@/lib/leads/channel'
+import { CHANNEL_LABEL, chatName } from '@/lib/leads/channel'
 import { adLabel } from '@/lib/leads/ads'
 import { handedTo, inboxState } from '@/lib/leads/handoff'
 import { inMessengerOrder, isMediaPlaceholder, mediaFileName, mediaKind, noteOf, phoneStage, receiptOf, unreadLabel, visitShown, type Receipt } from '@/lib/leads/inbox'
@@ -173,7 +173,7 @@ export function rowOf(c: LeadContact, brand: string, seen: SeenState, now: Date)
   return {
     id: c.id,
     ini: initials(c.name || '?'),
-    name: c.name || 'Customer',
+    name: chatName(c),
     nameW: unread ? 600 : 500,
     channel: c.channel,
     tag: tag ? { name: tag.name, tone: tag.tone } : null,

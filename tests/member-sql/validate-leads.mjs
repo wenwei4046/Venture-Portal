@@ -2990,4 +2990,57 @@ await db.exec(`
     check((await q(`select has_function_privilege('authenticated', 'public.${fn}', 'execute') a, has_function_privilege('anon', 'public.${fn}', 'execute') n`))[0], { a: who, n: false }, `${fn} grants`)
 }
 
+// ── Facebook comments in the Inbox (mig 20261230010000) ──
+{
+  const run = async f => db.exec((await readFile(new URL(`../../supabase/migrations/${f}.sql`, import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
+  await run('20261230010000_lead_comments')
+  await run('20261230010000_lead_comments') // twice changes nothing
+  await as(CS_USER, ALL)
+  const P = '5550001116161'
+  await q(`insert into public.lead_brands (name, tone, handoff_mode, sort_order, fb_page_id) values ('Comment Sync', 'ink', 'pick', 98, $1) returning id`, [P])
+  const at = min => new Date(Date.now() + min * 60_000).toISOString()
+  const say = async threads => (await q('select public.lead_sync_comments($1, $2::jsonb) n', [P, JSON.stringify(threads)]))[0].n
+  const row = async id => (await q('select public.lead_inbox() l'))[0].l.find(c => c.id === id)
+  const idOf = async mid => (await q('select contact_id id from public.lead_messages where external_id = $1', [mid]))[0]?.id
+  const one = (id, min, more = []) => ({ id, name: '', url: 'https://www.facebook.com/x?comment_id=' + id, messages: [{ mid: id, in: true, at: at(min), body: 'How much ' + id }, ...more] })
+
+  check(await say([one('910000_1', -30), one('910000_2', -10 * 1440)]), 2, 'each comment kept')
+  check(await say([one('910000_1', -30)]), 0, 'once')
+  const c1 = await idOf('910000_1'), c2 = await idOf('910000_2'), r1 = await row(c1)
+  check([r1.channel, r1.unread, r1.commentUrl, r1.flowState, !!r1.aiOn], ['comment', 1, 'https://www.facebook.com/x?comment_id=910000_1', 'none', false], 'a waiting chat nothing answers by itself')
+  check((await row(c2)).unread, 0, 'one too old to answer comes in read')
+  check((await q('select last_at = updated_at ok from public.lead_contacts where id = $1', [c2]))[0].ok, true, 'updated the day it was written')
+  await q('select public.lead_sync_chat($1, $2, $3, $4::jsonb)', [P, '660011', 'Late', JSON.stringify([{ mid: 'late.1', in: true, at: at(-60 * 1440), body: 'hi' }])])
+  check((await q("select last_at = updated_at ok from public.lead_contacts where external_id = '660011'"))[0].ok, true, 'and a chat found late too')
+  check(await say([one('910000_1', -30, [{ mid: '910000_3', in: false, at: at(-20), body: 'PM sent' }])]), 1, 'our answer under it')
+  check((await row(c1)).unread, 0, 'and it waits no more')
+
+  // Not a lead in the figures until it has a phone.
+  const day = d => new Date(Date.now() + 8 * 36e5 + d * 864e5).toISOString().slice(0, 10)
+  const inList = async id => (await q('select public.lead_leads($1::date, $2::date) l', [day(-30), day(1)]))[0].l.some(c => c.id === id)
+  check(await inList(c1), false, 'a bare comment is not counted')
+  await say([{ ...one('910000_4', -5), messages: [{ mid: '910000_4', in: true, at: at(-5), body: 'call 0123456789' }] }])
+  check(await inList(await idOf('910000_4')), true, 'one with a phone is')
+  await refuses('select public.lead_give_to_ai($1, true)', [c1], /does not answer comments/, 'not the AI’s')
+  await refuses('select public.lead_react((select id from public.lead_messages where external_id = $1), $2)', ['910000_1', '👍'], /cannot be reacted/, 'no reaction')
+
+  // Answered: it goes on as the person's Messenger chat, and later comments still find it.
+  const reply = async id => (await q('select public.lead_reply($1, $2) id', [id, 'Hi, we messaged you']))[0].id
+  const m1 = await reply(c1)
+  check((await q('select public.lead_reply_target($1) t', [m1]))[0].t.commentId, '910000_1', 'the comment it answers')
+  check((await q('select public.lead_comment_to_chat($1, $2, $3) ok', [m1, '880011', 'Aida']))[0].ok, true, 'becomes Messenger')
+  const now1 = await row(c1)
+  check([now1.channel, now1.psid, now1.name], ['messenger', '880011', 'Aida'], 'with its name')
+  check(await say([one('910000_1', -30, [{ mid: '910000_5', in: true, at: at(-1), body: 'ok' }])]), 1, 'a later comment under it')
+  check(await idOf('910000_5'), c1, 'the same chat')
+  const m2 = await reply(c2)
+  check((await q('select public.lead_comment_to_chat($1, $2) ok', [m2, '880011']))[0].ok, false, 'never two chats of one person')
+  check((await row(c2)).channel, 'comment', 'it stays a comment')
+  await as(CS_USER, [])
+  await refuses('select public.lead_comment_to_chat($1, $2)', [m2, '880012'], /Lead View · Create/, 'needs Create')
+  await as(CS_USER, ALL)
+  for (const [fn, who] of [['lead_sync_comments(text, jsonb)', false], ['lead_comment_to_chat(bigint, text, text)', true]])
+    check((await q(`select has_function_privilege('authenticated', 'public.${fn}', 'execute') a, has_function_privilege('anon', 'public.${fn}', 'execute') n`))[0], { a: who, n: false }, `${fn} grants`)
+}
+
 console.log(`validate-leads: ${checks} checks passed`)

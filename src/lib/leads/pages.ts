@@ -9,7 +9,7 @@ import { HALF_HOURS } from './info'
  * §7.14; mig 20261102110000). Pure: the screens and their tests share it.
  */
 
-export type PageChannel = LeadChannel
+export type PageChannel = Exclude<LeadChannel, 'comment'>
 
 /** A connected page (lead_pages): a Facebook Page (Messenger), an Instagram account or a WhatsApp number. */
 export interface LeadPage {

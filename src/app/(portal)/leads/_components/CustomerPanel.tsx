@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { chatName } from '@/lib/leads/channel'
 import { saveLeadCard, setContactOutlet } from '@/lib/leads/actions'
 import { outletName, outletsFor, type LeadOutlet } from '@/lib/leads/outlets'
 import { isVisitDate, phoneLabel, phoneStage, visitShown } from '@/lib/leads/inbox'
@@ -108,7 +109,7 @@ export default function CustomerPanel({ contact, brand, canEdit, canManage = fal
           <div className={s.custTop}>
             {editing
               ? <input className={s.custNameInput} value={d.name} onChange={set('name')} maxLength={80} aria-label="Name" />
-              : <span className={s.custName}>{contact.name || '—'}</span>}
+              : <span className={s.custName}>{chatName(contact, '—')}</span>}
             <button type="button" className={s.openLead} title="Open in Leads" aria-label="Open in Leads" onClick={() => router.push(`/leads/list?lead=${contact.id}`)}>
               <LeadIcon name="arrow-up-right" size={15} />
             </button>
