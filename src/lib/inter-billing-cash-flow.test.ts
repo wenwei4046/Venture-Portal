@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { buildCashFlow, type GlLine, type CoaAccount } from './gl-reports'
 import {
+  bridgeLinesOf,
   buildInterBillingCashFlowLines,
+  CO_SAVING_CODE,
+  fetchInterBillingCashFlow,
   ensureInterBillCategory,
   interBillTransferAccount,
   payrollCustodyAccount,
@@ -208,6 +211,51 @@ describe('paying side by nature (user 2026-07-30)', () => {
       '3000',
     )
     expect(plain.some((l) => l.account_code === INTERBILL_TRANSFER_CODE)).toBe(true)
+  })
+})
+
+// 2026-12-29 — the user, of Venture's Cash Flow: "分开一行".
+describe('the directors’ 5% on a line of its own', () => {
+  const row = (no: string, dept: string, amount: number) => ({ amount, created_at: '2026-07-31T04:00:00Z', description: `PV ${no}: settle`, departments: { name: dept } })
+  const paid = [row('HV-OR-202612-1005', 'Marketing', 30), row('HV-OR-202607-0001', 'Marketing', 12)]
+  const received = [row('HV-OR-202612-1005', 'Venture Office', 30), row('HV-OR-202607-0001', 'Venture Office', 12)]
+  const rows = { paid, received, custody: [], funded: [], voided: [], payrollRefs: [], slices: [], accruals: [] }
+  const coa: CoaAccount[] = [...accounts, { code: CO_SAVING_CODE, name: 'Director Co-Saving', type: 'revenue', parent_code: null, cash_flow_category: 'operating' }]
+  const venture = (lines: GlLine[]) => buildCashFlow([...base, ...lines], coa, { current: CUR, previous: NONE, segment: 'corporate' }, bankCodes)
+  const inflow = (lines: GlLine[]) => Object.fromEntries(venture(lines).inflowLeaves.map((l) => [l.code, l.current]))
+
+  it('comes in as Director Co-Saving, the other receipts still as Inter-billing, the cash the same', () => {
+    const apart = bridgeLinesOf({ ...rows, coSaving: ['HV-OR-202612-1005'] }, bankCodes)
+    const together = bridgeLinesOf(rows, bankCodes)
+    expect(inflow(apart)).toEqual({ [CO_SAVING_CODE]: 30, [INTERBILL_TRANSFER_CODE]: 12 })
+    expect(inflow(together)).toEqual({ [INTERBILL_TRANSFER_CODE]: 42 })
+    expect(venture(apart).closingCash.current).toBe(venture(together).closingCash.current)
+  })
+
+  it('a voided one is nowhere', () => {
+    expect(inflow(bridgeLinesOf({ ...rows, voided: ['HV-OR-202612-1005'], coSaving: ['HV-OR-202612-1005'] }, bankCodes))).toEqual({ [INTERBILL_TRANSFER_CODE]: 12 })
+  })
+
+  const reader = (offsets: { data: unknown; error?: unknown }) => {
+    const table = (name: string) => {
+      const asked: string[] = []
+      const q: Record<string, unknown> = {}
+      for (const m of ['select', 'eq', 'like', 'or', 'order', 'range']) q[m] = (...a: unknown[]) => (asked.push(a.join(' ')), q)
+      q.then = (ok: (v: unknown) => unknown) => {
+        const said = asked.join('|')
+        const data = name !== 'dept_pools' ? [] : said.includes('inter_billing_out') ? paid : said.includes('PV HV-OR-%') ? received : []
+        return Promise.resolve({ data, error: null, count: data.length }).then(ok)
+      }
+      return q
+    }
+    return { from: table, rpc: async (fn: string) => (fn === 'venture_pool_offsets' ? offsets : { data: null, error: null }) } as unknown as Parameters<typeof fetchInterBillingCashFlow>[0]
+  }
+
+  it('is told by venture_pool_offsets, and stays on the Inter-billing line for a reader it refuses', async () => {
+    const told = await fetchInterBillingCashFlow(reader({ data: [{ co_saving: true, description: received[0].description }, { co_saving: false, description: received[1].description }] }), bankCodes)
+    expect(inflow(told.lines)).toEqual({ [CO_SAVING_CODE]: 30, [INTERBILL_TRANSFER_CODE]: 12 })
+    const refused = await fetchInterBillingCashFlow(reader({ data: null, error: { message: 'needs Venture Pool · View' } }), bankCodes)
+    expect(inflow(refused.lines)).toEqual({ [INTERBILL_TRANSFER_CODE]: 42 })
   })
 })
 
