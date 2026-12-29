@@ -38,7 +38,7 @@ import { answeringNow, ruleReply, ruleSource, type RuleOf } from '@/lib/leads/ru
 import { infoEntries, infoShortcuts, type LeadInfo } from '@/lib/leads/info'
 import { FILES_MAX, type StepFile } from '@/lib/leads/template'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
-import { chatName } from '@/lib/leads/channel'
+import { CHANNEL_TAG, channelMenu, channelOf, chatName, type ChannelKey } from '@/lib/leads/channel'
 import { CHANNEL_LABEL, initials } from './bits'
 import Popover from './ui/Popover'
 import { MenuItem } from './ui/ContextMenu'
@@ -66,6 +66,11 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'handed', label: 'Handed' },
 ]
 const LIST_REFRESH_MS = 15_000
+/** The filter a menu's own counts leave out. */
+type Skip = 'branch' | 'ad' | 'replier' | 'channel'
+
+const CH_ICON: Record<ChannelKey, LeadIconName> = { messenger: 'message-circle', instagram: 'instagram', whatsapp: 'message-circle', comment: 'message-square-quote', ig_comment: 'message-square-quote' }
+
 /** A message lands as a row or two (the message, a template's answer): read once, a moment after the last. */
 const LIVE_SETTLE_MS = 300
 
@@ -138,11 +143,15 @@ export default function InboxView({
   // "All 33" for an ad Insight counts 239 for, "要，改"). Kept while it stays picked; the 500 win where both have a chat.
   const [adExtra, setAdExtra] = useState<{ key: string; rows: LeadContact[] }>({ key: '', rows: [] })
   const [replier, setReplier] = useState<Replier | 'all'>('all')
+  // Messenger, Instagram, each one's comments (2026-12-30 — the user: "要让我分辨ig,fb,留言").
+  const [channel, setChannel] = useState<ChannelKey | 'all'>('all')
+  const [channelOpen, setChannelOpen] = useState(false)
   // Older than the 500: brought as the list is scrolled to its end, or by what is typed (lib/leads/use-older-chats.ts).
   const wanted: OlderFilter = {
     blocked: blockedOnly,
     ...(brand !== 'all' ? { brand } : {}), ...(outlet !== 'all' ? { outlet } : {}), ...(filter === 'handed' ? { handed: true } : {}),
     ...(adGroup === 'organic' ? { ad: 'none' } : adGroup.startsWith('a:') ? { ad: adGroup.slice(2) } : {}), ...(replier !== 'all' ? { replier } : {}), ...(label ? { label } : {}),
+    ...(channel !== 'all' ? { channel } : {}),
   }
   const past = useOlderChats({ listed, waiting: totals?.waiting ?? null, query, filter: wanted, read: readMoreChats })
   const older = past.rows
@@ -189,8 +198,9 @@ export default function InboxView({
   const inScope = (c: LeadContact) => !va || previewSees(va, threads[c.id]?.contact.outletId ?? c.outletId)
   const outletOf = (c: LeadContact) => threads[c.id]?.contact.outletId ?? c.outletId
   // Every filter but `skip` — each menu counts the chats its own pick would show (2026-12-07).
-  const passes = (c: LeadContact, skip?: 'branch' | 'ad' | 'replier') => {
+  const passes = (c: LeadContact, skip?: Skip) => {
     if (!inScope(c)) return false
+    if (skip !== 'channel' && channel !== 'all' && channelOf(c) !== channel) return false
     if (!!(threads[c.id]?.contact.blockedAt ?? c.blockedAt) !== blockedOnly) return false
     if (label && !labelsOf(c).some(l => l.id === label)) return false
     if (skip !== 'branch' && (!passesOutlet(outlet, outletOf(c)) || (brand !== 'all' && c.brandId !== brand))) return false
@@ -207,11 +217,12 @@ export default function InboxView({
   const searched = contacts.filter(c => passes(c))
   // Every chat, not only those read so far — unless what is asked can only be told from a chat itself.
   const groups = totals && !q && !label && !unreadOnly ? totals.groups : null
-  const groupPasses = (g: InboxGroup, skip?: 'branch' | 'ad' | 'replier') => (!va || previewSees(va, g.outletId)) && g.blocked === blockedOnly
+  const groupPasses = (g: InboxGroup, skip?: Skip) => (!va || previewSees(va, g.outletId)) && g.blocked === blockedOnly
     && (skip === 'branch' || (passesOutlet(outlet, g.outletId) && (brand === 'all' || g.brandId === brand)))
     && (skip === 'ad' || adGroup === 'all' || adGroupOf(g).key === adGroup)
     && (skip === 'replier' || replier === 'all' || g.replier === replier)
-  const rowsOf = (tab: Filter, skip?: 'branch' | 'ad' | 'replier') => (groups
+    && (skip === 'channel' || channel === 'all' || g.channel === channel)
+  const rowsOf = (tab: Filter, skip?: Skip) => (groups
     ? rowsToCount(groups.filter(g => groupPasses(g, skip)), contacts.filter(c => passes(c, skip) && stateOf(c) === 'waiting')
       .map(c => ({ ...c, outletId: outletOf(c), replier: replierOf(threads[c.id]?.contact ?? c) })), tab)
     : contacts.filter(c => passes(c, skip) && inTab(c)).map(c => ({ ...c, outletId: outletOf(c), replier: replierOf(threads[c.id]?.contact ?? c), n: 1 })))
@@ -220,6 +231,7 @@ export default function InboxView({
   const perOutlet = outletCounts(branchRows, c => c.outletId)
   const adMenu = adGroupMenu(rowsOf(filter, 'ad'))
   const replierRows = rowsOf(filter, 'replier')
+  const channels = channelMenu(rowsOf(filter, 'channel').map(c => ({ key: 'commentIg' in c ? channelOf(c as LeadContact) : c.channel ?? 'messenger', n: c.n })))
   const perReplier = (v: Replier) => countOf(replierRows.filter(c => c.replier === v))
   const ofList = useMemo(() => {
     const n: Record<Filter, number> = { waiting: 0, answered: 0, handed: 0, all: searched.length }
@@ -352,8 +364,19 @@ export default function InboxView({
           ))}
         </Popover>
       </div>
-      {adGroup !== 'all' || replier !== 'all' ? (
-        <button type="button" className={s.topClear} onClick={() => { setAdGroup('all'); setReplier('all') }}>Clear</button>
+      <div className={s.topWrap}>
+        <button type="button" className={s.topBtn} data-on={channel !== 'all' || undefined} onClick={() => setChannelOpen(o => !o)} aria-haspopup="menu" aria-expanded={channelOpen}>
+          <LeadIcon name="message-circle" size={15} className={s.muteIcon} /><span>{channel === 'all' ? 'All channels' : CHANNEL_LABEL[channel]}</span><LeadIcon name="chevron-down" size={15} className={s.muteIcon} />
+        </button>
+        <Popover open={channelOpen} onClose={() => setChannelOpen(false)} style={{ top: 36, left: 0, width: 240 }} label="Channel">
+          <MenuItem selected={channel === 'all'} count={channels.reduce((n, c) => n + c.n, 0)} onSelect={() => { setChannel('all'); setChannelOpen(false) }}>All channels</MenuItem>
+          {channels.map(c => (
+            <MenuItem key={c.key} selected={channel === c.key} count={c.n} onSelect={() => { setChannel(c.key); setChannelOpen(false) }}>{CHANNEL_LABEL[c.key]}</MenuItem>
+          ))}
+        </Popover>
+      </div>
+      {adGroup !== 'all' || replier !== 'all' || channel !== 'all' ? (
+        <button type="button" className={s.topClear} onClick={() => { setAdGroup('all'); setReplier('all'); setChannel('all') }}>Clear</button>
       ) : null}
     </div>
     <div className={s.grid}>
@@ -450,7 +473,10 @@ export default function InboxView({
             const tags = [...labelsOf(c).map(l => l.name), ...(c.isTest ? ['Test'] : [])]
             return (
               <button key={c.id} type="button" className={s.row} aria-current={c.id === selected} onClick={() => pick(c.id)}>
-                <span className={s.avatar} aria-hidden="true">{initials(c.name)}</span>
+                <span className={s.avatarWrap}>
+                  <span className={s.avatar} aria-hidden="true">{initials(c.name)}</span>
+                  <span className={s.chMark} data-ch={channelOf(c)} title={CHANNEL_LABEL[channelOf(c)]}><LeadIcon name={CH_ICON[channelOf(c)]} size={10} /></span>
+                </span>
                 <span className={s.rowBody}>
                   <span className={s.rowTop}>
                     <span className={s.rowName} data-waiting={st === 'waiting' || undefined}>{chatName(c, '—')}</span>
@@ -464,7 +490,7 @@ export default function InboxView({
                     <span className={s.rowStatus} data-tone={status.tone}>{status.text}</span>
                     {tags.length ? <span className={s.rowLabels}>· {tags.join(' · ')}</span> : null}
                     <span className={s.fill} />
-                    <span className={s.rowBrand}>{brands.get(c.brandId)?.name ?? '—'}</span>
+                    <span className={s.rowBrand}><span className={s.rowCh}>{CHANNEL_TAG[channelOf(c)]}</span> · {brands.get(c.brandId)?.name ?? '—'}</span>
                   </span>
                 </span>
               </button>
@@ -637,6 +663,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
   const state = inboxState({ ...contact, unread: 0 })
   const isWa = contact.channel === 'whatsapp'
   const isComment = contact.channel === 'comment'
+  const igComment = channelOf(contact) === 'ig_comment'
   // WhatsApp past 24 hours: only an approved template goes (a test chat is only recorded, so it is never shut).
   const [clock, setClock] = useState(() => Date.now())
   useEffect(() => { if (!isWa) return; const t = window.setInterval(() => setClock(Date.now()), 30_000); return () => window.clearInterval(t) }, [isWa])
@@ -745,7 +772,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
         <span className={s.chatAvatar} aria-hidden="true">{initials(contact.name)}</span>
         <div className={s.who}>
           <span className={s.whoName}>{chatName(contact, '—')}</span>
-          <span className={s.whoSub}>{chatSub(brand?.name ?? '', CHANNEL_LABEL[contact.channel], ad, dayLabel(contact.createdAt))}</span>
+          <span className={s.whoSub}>{chatSub(brand?.name ?? '', CHANNEL_LABEL[channelOf(contact)], ad, dayLabel(contact.createdAt))}</span>
         </div>
         {isWa ? null : <RuleChip contact={thread?.contact ?? contact} />}
         <Assignee contact={thread?.contact ?? contact} canManage={canManage} onChanged={onSent} />
@@ -785,7 +812,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
                 {contact.adLink || manager || contact.commentUrl ? <div className={s.moreSep} /> : null}
                 {contact.commentUrl ? (
                   <a role="menuitem" className={s.moreItem} href={contact.commentUrl} target="_blank" rel="noopener noreferrer" onClick={() => setMenuOpen(false)}>
-                    <LeadIcon name="external-link" size={16} className={s.moreIcon} />View the comment
+                    <LeadIcon name="external-link" size={16} className={s.moreIcon} />{igComment ? 'View the post on Instagram' : 'View the comment'}
                   </a>
                 ) : null}
                 {contact.adLink ? (
@@ -811,7 +838,14 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           ) : null}
         </div>
       </div>
-      <ReplyWindow lastInAt={lastInAt} whatsapp={isWa} comment={isComment} />
+      {isComment ? (
+        <div className={s.onPost}>
+          <LeadIcon name={igComment ? 'instagram' : 'facebook'} size={14} className={s.muteIcon} />
+          <span className={s.ellipsis} title={contact.commentPost ?? undefined}>{contact.commentPost ? `On the post: ${contact.commentPost}` : 'On a post'}</span>
+          {contact.commentUrl ? <a href={contact.commentUrl} target="_blank" rel="noopener noreferrer">{igComment ? 'Open on Instagram' : 'Open on Facebook'}</a> : null}
+        </div>
+      ) : null}
+      {igComment ? null : <ReplyWindow lastInAt={lastInAt} whatsapp={isWa} comment={isComment} />}
 
       <div className={s.messages} ref={scroller} data-runs="">
         <div style={{ flex: 1 }} />
@@ -894,6 +928,10 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
       {viewOnly ? (
         <div className={s.composeArea}>
           <div className={s.vaLocked}><LeadIcon name="lock" size={16} /><span className={s.ellipsis}>View only. {viewOnly} can&apos;t reply to customers.</span></div>
+        </div>
+      ) : igComment ? (
+        <div className={s.composeArea}>
+          <div className={s.vaLocked}><LeadIcon name="instagram" size={16} /><span className={s.ellipsis}>Answer this comment on Instagram — Meta does not let it be answered from here yet.</span></div>
         </div>
       ) : canReply ? (
         <div className={s.composeArea}>

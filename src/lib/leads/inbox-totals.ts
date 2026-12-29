@@ -1,3 +1,4 @@
+import type { ChannelKey } from './channel'
 import type { Replier } from './inbox-filters'
 import type { LeadStage } from './stage'
 import type { LeadContact } from './types'
@@ -18,6 +19,8 @@ export interface InboxGroup {
   blocked: boolean
   handed: boolean
   stage: LeadStage
+  /** None before mig 20261230020000. */
+  channel?: ChannelKey
   /** How many chats. */
   n: number
 }
@@ -38,6 +41,7 @@ export interface OlderFilter {
   replier?: Replier
   stage?: LeadStage
   label?: string
+  channel?: ChannelKey
 }
 
 type Tab = 'waiting' | 'answered' | 'handed' | 'all'

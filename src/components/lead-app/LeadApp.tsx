@@ -28,7 +28,7 @@ import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import { useBackStep } from '@/components/member/app/useBackStep'
 import { useUpdatePlace } from '@/components/pwa/useUpdateOnPlace'
 import { cancelVoice, startVoice, stopVoice } from '@/components/member/crm/shared/voice'
-import { chatName } from '@/lib/leads/channel'
+import { CHANNEL_LABEL, channelMenu, channelOf, chatName, type ChannelKey } from '@/lib/leads/channel'
 import { fitForWhatsApp } from '@/lib/leads/whatsapp-fit'
 import type { Screen } from '@/components/me/HubScreen'
 import { MeOverlay } from '@/components/me/MeOverlay'
@@ -72,7 +72,7 @@ const HOLD_MS = 600
 const TOAST_MS = 2400
 const TOAST_LONG_MS = 5000
 
-type SheetKind = 'info' | 'brands' | 'emoji' | 'switch' | 'signout'
+type SheetKind = 'info' | 'brands' | 'channels' | 'emoji' | 'switch' | 'signout'
 
 /** Insight's figures for a period are read again after this long (part ③). */
 const INSIGHT_FRESH_MS = 5 * 60_000
@@ -188,6 +188,7 @@ export default function LeadApp(p: LeadAppProps) {
   const [filter, setFilter] = useState<InboxFilter>('waiting')
   // The Branch sheet (2026-12-10): a brand, one outlet, or the chats with none (lib/leads/outlets.ts › passesBranch).
   const [brand, setBrand] = useState<string>('all')
+  const [channel, setChannel] = useState<ChannelKey | 'all'>('all')
   const [q, setQ] = useState('')
   const [stage, setStage] = useState<LeadStage | 'all'>('all')
   const [lq, setLq] = useState('')
@@ -196,6 +197,7 @@ export default function LeadApp(p: LeadAppProps) {
     filter: tab === 'leads' ? { blocked: false, ...(stage === 'all' ? {} : { stage }) } : {
       blocked: false, ...(brand === 'all' ? {} : brand.startsWith(BRAND_BRANCH) ? { brand: brand.slice(BRAND_BRANCH.length) } : { outlet: brand }),
       ...(filter === 'handed' ? { handed: true } : {}), ...(filter.startsWith('label:') ? { label: filter.slice(6) } : {}),
+      ...(channel === 'all' ? {} : { channel }),
     },
   })
   const contacts = useMemo(() => [...p.contacts, ...past.rows].map(live), [p.contacts, past.rows, live])
@@ -464,15 +466,22 @@ export default function LeadApp(p: LeadAppProps) {
     { label: 'Customer info', icon: 'userRound', bg: lv('avatar-bg'), fg: lv('pos'), go: () => { setMenu(false); setSheet('info') } },
     { label: chatContact.handedAt ? 'Handed over' : 'Hand over', sub: salesGroup(chatBrand), icon: 'send', bg: lv('accent-tint'), fg: lv('accent'), go: () => { setMenu(false); handOver(chatContact) } },
     { label: 'Mark unread', icon: 'clock', bg: lv('surface-sel'), fg: lv('fg-2'), go: () => markLater(chatContact) },
+    ...(chatContact.commentUrl ? [{ label: channelOf(chatContact) === 'ig_comment' ? 'Open on Instagram' : 'Open on Facebook', sub: chatContact.commentPost ?? undefined, icon: 'externalLink' as const, bg: lv('surface-sel'), fg: lv('fg-2'),
+      go: () => { setMenu(false); window.open(chatContact.commentUrl!, '_blank', 'noopener,noreferrer') } }] : []),
   ] : []
 
   // ── The Inbox ──
   const [searchOpen, setSearchOpen] = useState(false)
   // Worked out again only when what they read changes — never on a key typed in the reply box.
   const listed = useMemo(() => contacts.filter(c => !c.blockedAt), [contacts])
-  const pool = useMemo(() => listed.filter(c => passesBranch(brand, c.outletId, c.brandId) && matchesQuery(c, q)), [listed, brand, q])
+  const inBranch = useMemo(() => listed.filter(c => passesBranch(brand, c.outletId, c.brandId) && matchesQuery(c, q)), [listed, brand, q])
+  const pool = useMemo(() => (channel === 'all' ? inBranch : inBranch.filter(c => channelOf(c) === channel)), [inBranch, channel])
   const everyChat = p.totals?.groups ?? null
-  const counts = useMemo(() => (everyChat && !q.trim() ? statusCounts(everyChat.filter(g => !g.blocked && passesBranch(brand, g.outletId, g.brandId)), pool, seen) : null), [everyChat, q, brand, pool, seen])
+  const counts = useMemo(() => (everyChat && !q.trim() ? statusCounts(everyChat.filter(g => !g.blocked && passesBranch(brand, g.outletId, g.brandId) && (channel === 'all' || g.channel === channel)), pool, seen) : null), [everyChat, q, brand, channel, pool, seen])
+  const channelPills = useMemo(() => {
+    const rows = everyChat && !q.trim() ? everyChat.filter(g => !g.blocked && passesBranch(brand, g.outletId, g.brandId)).map(g => ({ key: g.channel ?? 'messenger' as const, n: g.n })) : inBranch.map(c => ({ key: channelOf(c), n: 1 }))
+    return [{ id: 'all', label: 'All channels', n: rows.reduce((sum, r) => sum + r.n, 0) }, ...channelMenu(rows).map(r => ({ id: r.key as string, label: CHANNEL_LABEL[r.key], n: r.n }))]
+  }, [everyChat, q, brand, inBranch])
   const chips = useMemo(() => inboxChips(pool, p.labels, filter, seen, counts), [pool, p.labels, filter, seen, counts])
   const rows = useMemo(() => pool.filter(c => passes(c, filter, seen) || c.id === chatId).map(c => rowOf(c, brandName(c.brandId), seen, now)),
     [pool, filter, seen, chatId, brandName, now])
@@ -635,8 +644,8 @@ export default function LeadApp(p: LeadAppProps) {
             p.problem ? (
               <div role="alert" style={{ margin: 20, padding: '14px 16px', borderRadius: 14, background: lv('accent-tint'), color: lv('accent'), fontSize: 14 }}>{p.problem}</div>
             ) : (
-              <InboxScreen rows={rows} chips={chips} brandLabel={brandLabel} searchOpen={searchOpen} q={q} onQuery={setQ}
-                onToggleSearch={() => { setSearchOpen(o => !o); setQ('') }} onBrands={() => setSheet('brands')} onChip={setFilter} onOpen={openChat}
+              <InboxScreen rows={rows} chips={chips} brandLabel={brandLabel} channelLabel={channel === 'all' ? 'All channels' : CHANNEL_LABEL[channel]} searchOpen={searchOpen} q={q} onQuery={setQ}
+                onToggleSearch={() => { setSearchOpen(o => !o); setQ('') }} onBrands={() => setSheet('brands')} onChannels={() => setSheet('channels')} onChip={setFilter} onOpen={openChat}
                 onBell={() => flash('No new notifications')} onHome={goHome} older={olderEnd} />
             )
           ) : tab === 'leads' ? (
@@ -663,7 +672,7 @@ export default function LeadApp(p: LeadAppProps) {
           onToggleMenu={() => setMenu(m => !m)} onCloseMenu={() => { if (menu) setMenu(false) }} onBack={closeChat} onInfo={() => setSheet('info')}
           onConfirm={() => confirmPhone(chatContact)} onNotPhone={() => notPhone(chatContact)} onHand={() => handOver(chatContact)}
           draft={draft} onDraft={setDraft} onSend={send} onMicDown={micDown} onMicUp={() => micEnd(true)} onMicCancel={() => micEnd(false)} rec={rec}
-          onPickFile={pickFile} onPickCamera={pickFile} onEmoji={() => setSheet('emoji')} canReply={p.canReply} busy={busy} listRef={listRef} boxRef={boxRef}
+          onPickFile={pickFile} onPickCamera={pickFile} onEmoji={() => setSheet('emoji')} canReply={p.canReply && channelOf(chatContact) !== 'ig_comment'} busy={busy} listRef={listRef} boxRef={boxRef}
           quick={qm?.matches.slice(0, 8) ?? []} onQuick={pickQuick} />
       ) : null}
 
@@ -683,6 +692,7 @@ export default function LeadApp(p: LeadAppProps) {
         onSave={fields => (chatContact ? saveInfo(chatContact, fields) : Promise.resolve('No customer open.'))}
         onOutlet={choice => chatContact && pickOutlet(chatContact, choice)} />
       <BrandSheet open={sheet === 'brands'} pills={pills} picked={brand} onPick={id => { setBrand(id); setSheet(null) }} />
+      <BrandSheet open={sheet === 'channels'} title="Channels" pills={channelPills} picked={channel} onPick={id => { setChannel(id as ChannelKey | 'all'); setSheet(null) }} />
       <EmojiSheet open={sheet === 'emoji'} onPick={pickEmoji} />
       {p.canSwitch ? <SwitchViewSheet open={sheet === 'switch'} busy={switching} onPick={switchTo} /> : null}
       <SignOutSheet open={sheet === 'signout'} busy={signingOut} onCancel={closeSheet} onSignOut={() => void signOut()} />

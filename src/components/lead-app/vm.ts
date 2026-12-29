@@ -2,7 +2,7 @@
 // renderVals): what each screen shows, worked out from Lead View's own data and rules (lib/leads). Pure, tested in
 // vm.test.ts; the screens only draw.
 
-import { CHANNEL_LABEL, chatName } from '@/lib/leads/channel'
+import { CHANNEL_LABEL, CHANNEL_TAG, channelOf, chatName, type ChannelKey } from '@/lib/leads/channel'
 import { adLabel } from '@/lib/leads/ads'
 import { handedTo, inboxState } from '@/lib/leads/handoff'
 import { inMessengerOrder, isMediaPlaceholder, mediaFileName, mediaKind, noteOf, phoneStage, receiptOf, unreadLabel, visitShown, type Receipt } from '@/lib/leads/inbox'
@@ -149,14 +149,14 @@ export interface RowVM {
   ini: string
   name: string
   nameW: 500 | 600
-  channel: LeadContact['channel']
+  channel: ChannelKey
   tag: { name: string; tone: LabelTone } | null
   /** While the chat waits: how long, and whether past an hour (rust, the warning sign). */
   wait: { text: string; long: boolean } | null
   when: string
   /** The time in rust while unread. */
   whenHot: boolean
-  /** "2990s · Raya sofa promo" (Organic without an ad). */
+  /** "Messenger · 2990s · Raya sofa promo" (Organic without an ad). */
   ad: string
   /** The phone when one is on file, formatted. */
   phone: string | null
@@ -175,12 +175,12 @@ export function rowOf(c: LeadContact, brand: string, seen: SeenState, now: Date)
     ini: initials(c.name || '?'),
     name: chatName(c),
     nameW: unread ? 600 : 500,
-    channel: c.channel,
+    channel: channelOf(c),
     tag: tag ? { name: tag.name, tone: tag.tone } : null,
     wait: waiting && minutes >= 1 ? { text: waitText(minutes), long: minutes >= 60 } : null,
     when: rowWhen(c.lastAt, now),
     whenHot: unread > 0,
-    ad: `${brand} · ${adLabel(c) || 'Organic'}`,
+    ad: `${CHANNEL_TAG[channelOf(c)]} · ${brand} · ${adLabel(c) || 'Organic'}`,
     phone: phoneStage(c) !== 'none' && c.phone ? formatPhone(c.phone) : null,
     preview: (c.lastDir === 'out' ? 'You: ' : '') + previewText(c.lastText),
     unread: unread > 0 ? unreadLabel(unread) : null,
@@ -228,7 +228,7 @@ export function stripOf(c: LeadContact, brand: string, canEdit: boolean): StripV
 
 /** The chat head's second line: "2990s · Raya sofa promo · Messenger". */
 export function chatSub(c: LeadContact, brand: string): string {
-  return [brand, adLabel(c) || 'Organic', CHANNEL_LABEL[c.channel]].join(' · ')
+  return [brand, adLabel(c) || 'Organic', CHANNEL_LABEL[channelOf(c)]].join(' · ')
 }
 
 /** Who sent an automatic reply, before its time: "Sent by Welcome ·". Customer Service's own replies say nothing. */
