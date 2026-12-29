@@ -25,6 +25,9 @@ const onlyOurs = new Map<string, string>()
 /** Chats still unread here that Messenger did not list, asked for one by one: this many a run. */
 const ASK_UNREAD = 10
 
+/** Chats read at once: one by one, Instagram's took 40 of the run's 60 seconds (2026-12-30). */
+const READ_AT_ONCE = 5
+
 /**
  * Messenger's own unread counts, kept on the chats (2026-12-29, mig 20261229170000 — the user: "未读的讯息 … 两者不同步"):
  * every one just listed, then those Lead View may show unread that were not. A chat Meta no longer has is read. A
@@ -79,22 +82,23 @@ export async function sweepPage(client: SupabaseClient, pageId: string, systemTo
   if (check.error) throw new Error(`lead_sync_check: ${check.error.message}`)
   const by = new Map(settled.map(c => [c.psid, c]))
   const result: SweepResult = { pageId, channel, listed: listed.length, read: 0, added: 0, failed: 0 }
-  for (const psid of ((check.data ?? []) as string[]).slice(0, most)) {
-    if (Date.now() > until) break
+  const readChat = async (psid: string) => {
     const c = by.get(psid)
-    if (!c) continue
+    if (!c) return
     const raw = await messagesOf(c.id, token, fetchImpl)
-    if (!raw) { result.failed++; continue }
+    if (!raw) { result.failed++; return }
     result.read++
     // The Page greeting somebody who never wrote is not a lead; a comment on a post is.
     if (!raw.some(m => m.from?.id !== self || commentNote(m.message ?? ''))) {
       onlyOurs.set(c.id, c.at)
-      continue
+      return
     }
     const kept = await client.rpc('lead_sync_chat', { p_page: pageId, p_psid: psid, p_name: c.name, p_messages: historyOf(raw, self), p_channel: channel })
     if (kept.error) { result.failed++; console.error('lead_sync_chat failed:', kept.error.message) }
     else result.added += Number(kept.data ?? 0)
   }
+  const wanted = ((check.data ?? []) as string[]).slice(0, most)
+  for (let i = 0; i < wanted.length && Date.now() <= until; i += READ_AT_ONCE) await Promise.all(wanted.slice(i, i + READ_AT_ONCE).map(readChat))
   return result
 }
 
@@ -102,7 +106,7 @@ export async function sweepPage(client: SupabaseClient, pageId: string, systemTo
  * Every brand's Page, its Messenger and its Instagram (Meta hands 50 chats a page there), all at once (2026-12-30): one
  * after the other took 45 of the run's 60 seconds, and left none for the photos.
  */
-export async function sweepPages(client: SupabaseClient, systemToken: string, budgetMs = 45_000): Promise<SweepResult[]> {
+export async function sweepPages(client: SupabaseClient, systemToken: string, budgetMs = 30_000): Promise<SweepResult[]> {
   const until = Date.now() + budgetMs
   const { data, error } = await client.from('lead_brands').select('fb_page_id, ig_account_id').not('fb_page_id', 'is', null).is('deleted_at', null)
   if (error) throw new Error(`lead_brands: ${error.message}`)
