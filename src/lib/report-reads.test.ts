@@ -569,6 +569,7 @@ describe('fetchInterBillingCashFlow — reads before the bank codes are known', 
       'payment_vouchers',
       'rpc:bridge_mirror_slices',
       'rpc:bridge_ref_flags',
+      'rpc:venture_pool_offsets',
     ])
     release()
     const withPending = await pending
