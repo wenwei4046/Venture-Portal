@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { keepMedia } from '@/lib/leads/media-keep'
+import { sweepAllComments } from '@/lib/leads/meta-comments'
 import { sweepPages } from '@/lib/leads/meta-sweep'
 import { adminClient } from '@/lib/supabase/admin'
 
@@ -30,7 +31,12 @@ export async function GET(request: Request) {
   try {
     const started = Date.now()
     const client = adminClient() as unknown as SupabaseClient
-    const pages = await sweepPages(client, token)
+    // The chats, and beside them the comments on the posts and ads (2026-12-30); the comments' failure only warns.
+    const [pages, comments] = await Promise.all([
+      sweepPages(client, token),
+      sweepAllComments(client, token).catch(e => { console.error('Lead comments failed', e instanceof Error ? e.message : e); return [] }),
+    ])
+    if (comments.some(c => c.added !== 0)) console.info('Lead comments', JSON.stringify(comments), Date.now() - started, 'ms')
     // Photos still only at Meta's address, 30 at a time, while there is time left (mig 20261216100000).
     let kept = 0
     for (let n = -1; n !== 0 && Date.now() - started < 25_000; kept += n) n = await keepMedia(client)

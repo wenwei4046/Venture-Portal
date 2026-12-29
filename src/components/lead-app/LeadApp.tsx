@@ -28,6 +28,7 @@ import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import { useBackStep } from '@/components/member/app/useBackStep'
 import { useUpdatePlace } from '@/components/pwa/useUpdateOnPlace'
 import { cancelVoice, startVoice, stopVoice } from '@/components/member/crm/shared/voice'
+import { chatName } from '@/lib/leads/channel'
 import { fitForWhatsApp } from '@/lib/leads/whatsapp-fit'
 import type { Screen } from '@/components/me/HubScreen'
 import { MeOverlay } from '@/components/me/MeOverlay'
@@ -657,7 +658,7 @@ export default function LeadApp(p: LeadAppProps) {
       </div>
 
       {chatContact ? (
-        <ChatScreen open={chatId !== null} name={chatContact.name || 'Customer'} ini={initials(chatContact.name || '?')} sub={chatSub(chatContact, chatBrand)}
+        <ChatScreen open={chatId !== null} name={chatName(chatContact)} ini={initials(chatContact.name || '?')} sub={chatSub(chatContact, chatBrand)}
           strip={stripOf(chatContact, chatBrand, p.canEdit)} wall={wall} links={links} menu={menuItems} menuOpen={menu}
           onToggleMenu={() => setMenu(m => !m)} onCloseMenu={() => { if (menu) setMenu(false) }} onBack={closeChat} onInfo={() => setSheet('info')}
           onConfirm={() => confirmPhone(chatContact)} onNotPhone={() => notPhone(chatContact)} onHand={() => handOver(chatContact)}

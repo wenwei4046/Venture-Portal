@@ -73,6 +73,34 @@ export async function deliver(o: Outgoing, systemToken: string | undefined, now:
   return r.ok ? { mid: r.mid } : { error: r.error }
 }
 
+export const COMMENT_SHUT = 'A comment can be answered for 7 days — this one is older.'
+export const COMMENT_FILES = 'The first answer to a comment is words only. Send the file once the customer writes back in Messenger.'
+
+/**
+ * Customer Service's answer to a Facebook comment (2026-12-29, mig 20261230010000): Meta's private reply — one a comment,
+ * within 7 days — which lands in the person's Messenger. Answers its id and whose Messenger it reached.
+ */
+export async function deliverToComment(o: { pageId: string | null; commentId: string | null; body: string; lastInAt: string | null }, systemToken: string | undefined,
+  now: Date = new Date(), fetchImpl: typeof fetch = fetch): Promise<{ mid: string; psid: string | null } | { error: string }> {
+  if (!o.pageId || !o.commentId) return { error: NO_PAGE }
+  if (!o.lastInAt || now.getTime() - Date.parse(o.lastInAt) >= 7 * 864e5) return { error: COMMENT_SHUT }
+  if (!systemToken) return { error: NOT_CONNECTED }
+  const token = await pageToken(o.pageId, systemToken, fetchImpl)
+  if (!token) return { error: NO_PAGE_TOKEN }
+  try {
+    const r = await fetchImpl(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(o.pageId)}/messages`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipient: { comment_id: o.commentId }, message: { text: o.body } }),
+    })
+    const j = (await r.json().catch(() => null)) as { recipient_id?: string; message_id?: string; error?: { code?: number } } | null
+    if (r.ok && j?.message_id) return { mid: j.message_id, psid: j.recipient_id ?? null }
+    if (j?.error?.code === 10900) return { error: 'This comment has had its one private reply — go on in its Messenger chat.' }
+    return { error: messengerError(r.status, j) }
+  } catch {
+    return { error: 'Could not reach Messenger. Try again.' }
+  }
+}
+
 /**
  * The Page's emoji on a customer's message (mig 20261027220000): Meta's sender action `react` (one emoji; reacting
  * again replaces it) or `unreact` (emoji null). Null when Meta took it, else why not — never throws.
