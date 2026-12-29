@@ -153,12 +153,12 @@ BEGIN
 END
 $do$;
 
--- The chats brought in on 2026-12-29 / 30 (17,009, none worked by anybody) stood under Leads › This month: back to the
+-- The chats brought in on 2026-12-15 (3,417) and 2026-12-29 / 30 (17,009), none worked by anybody, stood under Leads › This month: back to the
 -- day of their last message.
 UPDATE public.lead_contacts c SET updated_at = c.last_at
- WHERE NOT c.is_test AND c.updated_at > '2026-12-29 14:00+00' AND c.last_at < c.updated_at - interval '1 hour'
+ WHERE NOT c.is_test AND c.updated_at > '2026-12-14 16:00+00' AND c.last_at < c.updated_at - interval '1 hour'
    AND c.phone_state <> 'confirmed' AND c.handed_at IS NULL AND c.assigned_to IS NULL
-   AND NOT EXISTS (SELECT 1 FROM public.lead_events e WHERE e.contact_id = c.id AND e.actor_user IS NOT NULL AND e.at > '2026-12-29 14:00+00')
+   AND NOT EXISTS (SELECT 1 FROM public.lead_events e WHERE e.contact_id = c.id AND e.actor_user IS NOT NULL)
    AND EXISTS (SELECT 1 FROM public.lead_events e WHERE e.contact_id = c.id AND e.what LIKE 'Came in on % — found by the check with %');
 
 NOTIFY pgrst, 'reload schema';
