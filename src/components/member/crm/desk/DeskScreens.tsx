@@ -37,6 +37,7 @@ import { ActionSheetHost } from "../shared/action-sheet";
 import { CustomerPickHost } from "../shared/customer-pick";
 import { InviteAskHost } from "../shared/won-files";
 import { WonLaterHost } from "../shared/won-later";
+import { LinkSoHost } from "../shared/link-so-sheet";
 import { KeyPhotoHost } from "../shared/key-photo";
 import { inBrand } from "./vm/insight";
 import { sourceOf, type SourceBrand, type SourcePick } from "@/lib/member/crm-source";
@@ -308,7 +309,7 @@ export default function DeskScreens(p: DeskScreensProps) {
   }, [data.customers]);
   const ctx = {
     data: shown.data, closed: p.closed, me: shown.me, now: p.now, live, ui, set: setUi, patch, act, deskAct, teams: shown.teams, directors: shown.directors, nameOf,
-    slotCounts, brandCounts, W: size.W, H: size.H, app: p.app, toMine: p.toMine, viewAs: p.viewAs, exit: p.exit, meta,
+    slotCounts, brandCounts, W: size.W, H: size.H, app: p.app, toMine: p.toMine, viewAs: p.viewAs, viewingAs: !!p.viewing, exit: p.exit, meta,
   };
   const v = deskVM(ctx);
   // Inbox opens on its first chat, so the page is never an empty "Pick a chat" (the owner, 2026-10-24: "能不能默認打開第一個信息，
@@ -566,6 +567,8 @@ export default function DeskScreens(p: DeskScreensProps) {
       <InviteAskHost />
       {/* A visit marked from the chat's ⋮ (2026-12-24): Won / Lost, and the photo of the key — missing here, Mark as Won opened nothing. */}
       <WonLaterHost />
+      {/* Link to SO, and the pop-up asking for one's Won customers' orders (2026-12-29). */}
+      <LinkSoHost data={p.data} act={act} staffId={p.me.id} readOnly={!!p.viewing} form={ui.kind === "form" || ui.kind === "book" || ui.menu} />
       <KeyPhotoHost warn={act.toast} />
     </div>
   );

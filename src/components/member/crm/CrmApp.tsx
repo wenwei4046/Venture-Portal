@@ -47,6 +47,7 @@ import { ActionSheetHost } from "./shared/action-sheet";
 import { CustomerPickHost } from "./shared/customer-pick";
 import { InviteAskHost } from "./shared/won-files";
 import { WonLaterHost } from "./shared/won-later";
+import { LinkSoHost } from "./shared/link-so-sheet";
 import { NotifSummaryHost } from "./shared/notif-summary";
 import { answerOnScreen, closeNotices } from "@/components/pwa/notice-screen";
 import { paintStatusBar, topColorOf } from "@/components/pwa/status-bar";
@@ -330,7 +331,7 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
     else setPanelUi(u => ({ ...u, lead: id }));
   }, [stood, data, act]);
 
-  const shell = (body: React.ReactNode, extra = "") => (
+  const shell = (body: React.ReactNode, extra = "", so?: Omit<React.ComponentProps<typeof LinkSoHost>, "data">) => (
     // data-revenue-app: the portal's display serif stays off the CRM's headings (globals.css).
     <div ref={appRef} className={extra ? `${H.app} ${extra}` : H.app} data-revenue-app="">
       <style>{KEYFRAMES}</style>
@@ -342,6 +343,7 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
       <CustomerPickHost />
       <InviteAskHost />
       <WonLaterHost />
+      {so && <LinkSoHost data={shownAll} {...so} />}
       <NotifSummaryHost />
     </div>
   );
@@ -474,7 +476,7 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
       {problem && <p className={H.problem}>{problem}</p>}
       {banner && <SalesShellBanners v={banner} />}
       <PanelScreens ctx={pctx} />
-    </>, H.panel);
+    </>, H.panel, { act: panelAct, staffId: panelFor.id, readOnly: panelFor.id !== me.id, chat: !!panelUi.lead, form: !!(panelUi.pForm || panelUi.pBook) });
   }
 
   const owner = (viewing && below.includes(viewing) ? personOf(viewing, shownData.people) : undefined) ?? me;
@@ -510,5 +512,5 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
   return shell(<>
     {problem && <p className={H.problem}>{problem}</p>}
     <SalesScreens ctx={ctx} onExit={onExit} />
-  </>);
+  </>, "", { act, staffId: owner.id, readOnly: owner.id !== me.id, chat: !!ui.chat, form: !!(ui.cAdd || ui.cform || ui.book) });
 }

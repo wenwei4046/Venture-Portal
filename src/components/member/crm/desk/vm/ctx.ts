@@ -414,6 +414,8 @@ export interface DeskCtx {
   toMine?: () => void;
   /** View as a team member (2026-10-29): read-only, as the phone's View as. */
   viewAs?: DeskViewAs;
+  /** Somebody else's desktop is on screen (View as): nothing is linked from it. */
+  viewingAs?: boolean;
   /** Leave the CRM (the sidebar's other pages). */
   exit(): void;
   /** Channels: what Meta answered (read when Channels opens). */
