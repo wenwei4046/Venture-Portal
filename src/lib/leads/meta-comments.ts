@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { facebookUrl, pageToken } from '@/lib/messenger/send'
 import { getJson, graph, metaCdn, type HistoryMessage } from './meta-sync'
+import { cutText } from './cut'
 
 /**
  * Facebook comments in the Inbox (2026-12-29, mig 20261230010000 — the user: "fb comment 的也需要加进来"): each Page's
@@ -33,11 +34,11 @@ export function commentThreads(posts: CommentPost[], pageId: string): CommentThr
     for (const c of p.comments?.data ?? []) {
       if (!c.id || !c.created_time) continue
       const id = c.parent?.id ?? c.id, mine = c.from?.id === pageId
-      const t = out.get(id) ?? { id, name: '', adId: p.adId ?? null, url: null, ...(p.message?.trim() ? { post: p.message.trim().slice(0, 300) } : {}), messages: [] }
+      const t = out.get(id) ?? { id, name: '', adId: p.adId ?? null, url: null, ...(p.message?.trim() ? { post: cutText(p.message.trim(), 300) } : {}), messages: [] }
       if (id === c.id) { t.url = facebookUrl(c.permalink_url); if (!mine) t.name = c.from?.name ?? '' }
       const picture = metaCdn(c.attachment?.media?.image?.src)
       if (!t.messages.some(m => m.mid === c.id)) {
-        t.messages.push({ mid: c.id, in: !mine, at: c.created_time, body: (c.message ?? '').trim().slice(0, 2000) || (picture ? '[Photo]' : '[Comment]'), mediaUrl: picture })
+        t.messages.push({ mid: c.id, in: !mine, at: c.created_time, body: cutText((c.message ?? '').trim(), 2000) || (picture ? '[Photo]' : '[Comment]'), mediaUrl: picture })
       }
       out.set(id, t)
     }
@@ -53,10 +54,10 @@ export function igCommentThreads(posts: IgPost[]): CommentThread[] {
     for (const c of p.comments?.data ?? []) {
       if (!c.id || !c.timestamp || out.has(c.id)) continue
       const messages = [c, ...(c.replies?.data ?? [])].flatMap(m => (m.id && m.timestamp
-        ? [{ mid: m.id, in: !m.user, at: m.timestamp, body: (m.text ?? '').trim().slice(0, 2000) || '[Comment]', mediaUrl: null }] : []))
+        ? [{ mid: m.id, in: !m.user, at: m.timestamp, body: cutText((m.text ?? '').trim(), 2000) || '[Comment]', mediaUrl: null }] : []))
       if (!messages.some(m => m.in)) continue
       out.set(c.id, { id: c.id, ig: true, name: c.user ? '' : c.username ?? '', adId: p.adId ?? null, url: /^https:\/\/www\.instagram\.com\//.test(p.permalink ?? '') ? p.permalink! : null,
-        ...(p.caption?.trim() ? { post: p.caption.trim().slice(0, 300) } : {}), messages: messages.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) })
+        ...(p.caption?.trim() ? { post: cutText(p.caption.trim(), 300) } : {}), messages: messages.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) })
     }
   }
   return [...out.values()]
