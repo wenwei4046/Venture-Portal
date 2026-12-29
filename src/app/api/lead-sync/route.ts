@@ -37,9 +37,9 @@ export async function GET(request: Request) {
       sweepAllComments(client, token).catch(e => { console.error('Lead comments failed', e instanceof Error ? e.message : e); return [] }),
     ])
     if (comments.some(c => c.added !== 0)) console.info('Lead comments', JSON.stringify(comments), Date.now() - started, 'ms')
-    // Photos still only at Meta's address, 30 at a time, while there is time left (mig 20261216100000).
+    // Photos still only at Meta's address, 30 a round, while there is time left (mig 20261216100000).
     let kept = 0
-    for (let n = -1; n !== 0 && Date.now() - started < 25_000; kept += n) n = await keepMedia(client)
+    for (let n = -1; n !== 0 && Date.now() - started < 35_000; kept += n) n = await keepMedia(client)
     if (kept) console.info('Lead media kept', kept)
     if (pages.some(p => p.read || p.failed)) console.info('Lead sync', JSON.stringify(pages))
     return NextResponse.json({ ok: true, pages, kept }, { headers })

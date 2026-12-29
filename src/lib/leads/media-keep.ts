@@ -12,6 +12,7 @@ import { whatsAppMediaInfo } from '@/lib/whatsapp/media'
  */
 
 export const KEEP_LIMIT = 25 * 1024 * 1024
+const AT_ONCE = 6
 
 /** Meta's own CDN only — nothing else is fetched. */
 export function metaCdnUrl(url: string | null | undefined): string | null {
@@ -34,6 +35,8 @@ function alreadyThere(e: { message?: string; statusCode?: string | number; statu
   return Number(e.status ?? e.statusCode) === 409 || /already exists/i.test(e.message ?? '')
 }
 
+interface Row { id: number; contactId: string; url: string | null; mediaId?: string | null; body: string }
+
 export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch = fetch): Promise<number> {
   const listed = await client.rpc('lead_media_to_keep')
   if (listed.error) {
@@ -41,16 +44,16 @@ export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch 
     return 0
   }
   const kept: Array<{ id: number; path: string; mime: string }> = []
-  for (const row of (listed.data ?? []) as Array<{ id: number; contactId: string; url: string | null; mediaId?: string | null; body: string }>) {
+  const one = async (row: Row) => {
     const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
     const info = row.mediaId && token ? await whatsAppMediaInfo(row.mediaId, token, fetchImpl) : null
     const url = info ? (info.ok ? info.url.toString() : null) : metaCdnUrl(row.url)
-    if (!url) continue
+    if (!url) return
     try {
       const res = await fetchImpl(url, { signal: AbortSignal.timeout(15000), ...(info ? { headers: { Authorization: `Bearer ${token}` } } : {}) })
-      if (!res.ok) continue
+      if (!res.ok) return
       const blob = await res.blob()
-      if (!blob.size || blob.size > KEEP_LIMIT) continue
+      if (!blob.size || blob.size > KEEP_LIMIT) return
       const mime = ((info?.ok && info.mime) || res.headers.get('content-type') || blob.type || '').split(';')[0].trim() || 'application/octet-stream'
       const path = keptPath(row.contactId, row.id, mime, row.body)
       // Never upsert (2026-12-15): lead-media is on R2 since 2026-10-23, which refuses to replace a file, so every copy
@@ -58,17 +61,20 @@ export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch 
       const up = await client.storage.from('lead-media').upload(path, blob, { contentType: mime, upsert: false })
       if (up.error && alreadyThere(up.error)) {
         kept.push({ id: row.id, path, mime })
-        continue
+        return
       }
       if (up.error) {
         console.error('lead media copy failed:', up.error.message)
-        continue
+        return
       }
       kept.push({ id: row.id, path, mime })
     } catch {
       // Meta did not answer: asked again after the next delivery.
     }
   }
+  // Six at a time (2026-12-30): one by one, the 15,000 of the imported chats would have expired at Meta first.
+  const rows = (listed.data ?? []) as Row[]
+  for (let i = 0; i < rows.length; i += AT_ONCE) await Promise.all(rows.slice(i, i + AT_ONCE).map(one))
   if (!kept.length) return 0
   const done = await client.rpc('lead_media_kept', { p_rows: kept })
   if (done.error) {

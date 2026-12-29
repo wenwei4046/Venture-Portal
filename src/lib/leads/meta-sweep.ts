@@ -98,24 +98,26 @@ export async function sweepPage(client: SupabaseClient, pageId: string, systemTo
   return result
 }
 
-/** Every brand's Page, one after the other: its Messenger, then its Instagram (Meta hands 50 chats a page there). */
+/**
+ * Every brand's Page, its Messenger and its Instagram (Meta hands 50 chats a page there), all at once (2026-12-30): one
+ * after the other took 45 of the run's 60 seconds, and left none for the photos.
+ */
 export async function sweepPages(client: SupabaseClient, systemToken: string, budgetMs = 45_000): Promise<SweepResult[]> {
   const until = Date.now() + budgetMs
   const { data, error } = await client.from('lead_brands').select('fb_page_id, ig_account_id').not('fb_page_id', 'is', null).is('deleted_at', null)
   if (error) throw new Error(`lead_brands: ${error.message}`)
-  const out: SweepResult[] = []
   const brands = (data ?? []) as Array<{ fb_page_id: string; ig_account_id: string | null }>
   const asks = [...new Set(brands.map(b => b.fb_page_id))].map(pageId => ({ pageId, igId: null as string | null }))
     .concat(brands.filter(b => b.ig_account_id).map(b => ({ pageId: b.fb_page_id, igId: b.ig_account_id })))
-  for (const { pageId, igId } of asks) {
-    if (Date.now() > until) break
+  const swept = await Promise.all(asks.map(async ({ pageId, igId }) => {
     try {
       const r = await sweepPage(client, pageId, systemToken, { igId, until })
-      if (r) out.push(r)
-      else console.warn('Lead sync: Meta did not answer for Page', pageId, igId ? 'Instagram' : 'Messenger')
+      if (!r) console.warn('Lead sync: Meta did not answer for Page', pageId, igId ? 'Instagram' : 'Messenger')
+      return r
     } catch (e) {
       console.error('Lead sync failed for Page', pageId, e instanceof Error ? e.message : e)
+      return null
     }
-  }
-  return out
+  }))
+  return swept.filter(r => r !== null)
 }
