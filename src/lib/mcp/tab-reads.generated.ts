@@ -616,6 +616,7 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'bank_accounts',
     'journal_entries',
     'journal_lines',
+    'venture_pool_offsets',
   ],
   'fin.chart_of_account': [
     'bank_accounts',
@@ -705,6 +706,7 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'bank_accounts',
     'journal_entries',
     'journal_lines',
+    'venture_pool_offsets',
   ],
   'pri.opex': [
     'get_dept_opex_rows',

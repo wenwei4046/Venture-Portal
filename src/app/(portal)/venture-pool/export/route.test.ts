@@ -22,6 +22,10 @@ const LINES: Row[] = [
   line('j1', '2026-08-12', 300000, 0, 'Fund source received', 'fund_source'),
   line('j2', '2026-09-30', 0, 8745, 'HC fund source — Sep interest', 'fund_source_repayment'),
 ]
+// What a department paid it with no bank movement (2026-12-29).
+const OFFSETS: Row[] = [
+  { id: 'd1', transaction_type: 'np_in', amount: 500, created_at: '2026-09-15T04:00:00Z', description: 'PV HV-OR-202609-0001: Settle invoice HV-INV-202609-0001', co_saving: false },
+]
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -29,6 +33,7 @@ beforeEach(() => {
   mocks.buildXlsxBuffer.mockImplementation((args: unknown) => args)
   mocks.exportXlsxResponse.mockReturnValue(new Response('xlsx'))
   mocks.createClient.mockResolvedValue({
+    rpc: async () => ({ data: OFFSETS, error: null }),
     from: (table: string) => {
       let rows: Row[] = table === 'journal_lines' ? [...LINES] : [{ gl_account_code: '1010', status: 'active' }]
       const q: Record<string, unknown> = {}
@@ -52,8 +57,9 @@ describe('the Venture Pool export', () => {
     expect(sheet.headerRow).toEqual(['Date', 'Type', 'Direction', 'Description', 'In', 'Out', 'Balance'])
     expect(sheet.rows).toEqual([
       ['2026-08-12', 'Fund source', 'in', 'Fund source received', 300000, null, 300000],
-      ['2026-09-30', 'Fund source repayment', 'out', 'HC fund source — Sep interest', null, 8745, 291255],
-      ['2026-10-03', 'Payment voucher', 'out', 'Top-up to Dept Pool — IT', null, 20000, 271255],
+      ['2026-09-15', 'Inter-billing', 'in', 'HV-OR-202609-0001: Settle invoice HV-INV-202609-0001', 500, null, 300500],
+      ['2026-09-30', 'Fund source repayment', 'out', 'HC fund source — Sep interest', null, 8745, 291755],
+      ['2026-10-03', 'Payment voucher', 'out', 'Top-up to Dept Pool — IT', null, 20000, 271755],
     ])
     expect(mocks.exportXlsxResponse.mock.calls[0][0].filename).toMatch(/^venture-pool-ledger-\d{4}-\d{2}-\d{2}$/)
   })

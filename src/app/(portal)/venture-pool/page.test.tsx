@@ -17,6 +17,7 @@ vi.mock('@/lib/supabase/client', () => ({
 }))
 
 import VenturePoolPage from './page'
+import { splitVentureFunds } from './_lib/venture-offsets'
 
 type Row = Record<string, unknown>
 const line = (id: string, date: string, debit: number, credit: number, description: string, reference_type: string | null) => ({
@@ -33,8 +34,9 @@ const LINES: Row[] = [
 
 const pick = (row: Row, path: string): unknown => path.split('.').reduce<unknown>((v, k) => (v as Row | undefined)?.[k], row)
 
-function database(lines: Row[] = LINES) {
+function database(lines: Row[] = LINES, offsets: Row[] = []) {
   mocks.createClient.mockResolvedValue({
+    rpc: async () => ({ data: offsets, error: null }),
     from: (table: string) => {
       let rows: Row[] = table === 'journal_lines' ? [...lines] : table === 'bank_accounts' ? [{ gl_account_code: '1010', status: 'active' }] : []
       const q: Record<string, unknown> = {}
@@ -171,5 +173,51 @@ describe('the Venture Pool ledger, whole and searched from the toolbar', () => {
     expect(search).toHaveValue('')
     expect(within(ledger).getByText('Top-up to Dept Pool — IT')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull()
+  })
+})
+
+// 2026-12-29 — the directors' 5% goes to Venture (Office) as its income, by
+// inter-billing with no bank movement (the user: "这个要转个venture pool 当做他的
+// income"), and its own pool and fund is spent before it.
+describe('the Venture Pool with what departments paid it', () => {
+  const row = (id: string, created_at: string, transaction_type: string, amount: number, description: string, co_saving = false): Row => ({ id, created_at, transaction_type, amount, description, co_saving })
+  const OFFSETS = [
+    row('d1', '2026-10-05T04:00:00Z', 'np_in', 5000, 'PV HV-OR-202610-0001: Venture (Office) cash offset — inter-billing Settle invoice HV-INV-202610-0001', true),
+    row('d2', '2026-10-06T04:00:00Z', 'inter_billing_out', 1000, 'PV HV-OR-202610-0002: Inter-billing — Venture Office'),
+    row('d3', '2026-10-06T04:00:00Z', 'np_in', 700, 'PV HV-OR-202610-0003: voided one'),
+    row('d4', '2026-10-07T04:00:00Z', 'void_out', 700, 'VOID HV-OR-202610-0003'),
+  ]
+
+  it('counts it in the balance, the month and the ledger, a voided pair left out', async () => {
+    database(LINES, OFFSETS)
+    render(await VenturePoolPage())
+    expect(card('Running balance')).toHaveTextContent('RM 287,544.83')
+    expect(card('In this month')).toHaveTextContent('RM 17,289.83')
+    expect(card('Out this month')).toHaveTextContent('RM (21,000.00)')
+    const ledger = section('Pool ledger')
+    expect(within(ledger).getByText('7 ENTRIES')).toBeInTheDocument()
+    expect(within(ledger).getByText('Director co-saving')).toBeInTheDocument()
+    expect(within(ledger).getByText('Inter-billing')).toBeInTheDocument()
+  })
+
+  it('tells the 5% from its own money', async () => {
+    database(LINES, OFFSETS)
+    render(await VenturePoolPage())
+    expect(card('Own pool and fund')).toHaveTextContent('RM 282,544.83')
+    expect(card('Director co-saving 5%')).toHaveTextContent('RM 5,000.00')
+    expect(card('Director co-saving 5%')).toHaveTextContent('used RM 0.00')
+  })
+
+  it('shows one balance while no 5% came in', async () => {
+    render(await VenturePoolPage())
+    expect(screen.queryByRole('group', { name: 'Own pool and fund' })).toBeNull()
+  })
+})
+
+describe('own money first, the 5% last', () => {
+  it('splits the balance', () => {
+    expect(splitVentureFunds(200, 50)).toEqual({ own: 150, saving: 50, savingUsed: 0 })
+    expect(splitVentureFunds(30, 50)).toEqual({ own: 0, saving: 30, savingUsed: 20 })
+    expect(splitVentureFunds(-10, 50)).toEqual({ own: -10, saving: 0, savingUsed: 50 })
   })
 })
