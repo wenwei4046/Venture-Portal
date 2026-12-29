@@ -47,6 +47,26 @@ describe('the report control row', () => {
     expect(within(row).getByText('Find account')).toBeInTheDocument()
     expect(within(row).queryByText(/highlights only/)).toBeNull()
   })
+
+  // 2026-12-29 — the financial year starts in July: January is a month like any other, July the one left out.
+  it('takes any month of the financial year as From, its first one out of the address', () => {
+    nav.params = 'from=2026-09&period=2027-03'
+    render(
+      <ReportSearchProvider level={3}>
+        <ReportToolbar from="2026-09" to="2027-03" fromOptions={['2026-07', '2026-08', '2026-09', '2027-01']} toOptions={['2027-03', '2026-08']} segment="" segments={[]} />
+      </ReportSearchProvider>,
+    )
+    const from = screen.getByRole('combobox', { name: 'From' })
+    fireEvent.change(from, { target: { value: '2027-01' } })
+    expect(nav.push).toHaveBeenLastCalledWith('/reports/income-statement?from=2027-01&period=2027-03')
+    fireEvent.change(from, { target: { value: '2026-08' } })
+    expect(nav.push).toHaveBeenLastCalledWith('/reports/income-statement?from=2026-08&period=2027-03')
+    fireEvent.change(from, { target: { value: '2026-07' } })
+    expect(nav.push).toHaveBeenLastCalledWith('/reports/income-statement?period=2027-03')
+    // A To before From goes back to the year's start.
+    fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: '2026-08' } })
+    expect(nav.push).toHaveBeenLastCalledWith('/reports/income-statement?period=2026-08')
+  })
 })
 
 describe('a single month', () => {

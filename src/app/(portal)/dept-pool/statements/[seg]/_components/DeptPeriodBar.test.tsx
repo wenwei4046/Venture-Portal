@@ -36,8 +36,17 @@ describe('a department’s period row', () => {
     expect(nav.push).toHaveBeenLastCalledWith(`${At}&period=2026-10&from=2025-11`)
   })
 
-  it('keeps a year to date a year to date when To moves, January out of the address', () => {
-    bar('2026-01', '2026-10')
+  // 2026-12-29 — the user: "上面的那个月份不能使用": Jan 2026 fell back to July, and so did 12 months in December.
+  it('takes January, no longer the year’s start', () => {
+    bar('2026-07', '2026-12')
+    fireEvent.change(screen.getByRole('combobox', { name: 'From' }), { target: { value: '2026-01' } })
+    expect(nav.push).toHaveBeenLastCalledWith(`${At}&period=2026-12&from=2026-01`)
+    fireEvent.click(screen.getByRole('button', { name: '12 months' }))
+    expect(nav.push).toHaveBeenLastCalledWith(`${At}&period=2026-12&from=2026-01`)
+  })
+
+  it('keeps a year to date a year to date when To moves, its first month out of the address', () => {
+    bar('2026-07', '2026-10')
     fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: '2026-09' } })
     expect(nav.push).toHaveBeenLastCalledWith(`${At}&period=2026-09`)
   })

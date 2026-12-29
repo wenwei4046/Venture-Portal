@@ -1,6 +1,7 @@
 'use client'
 
 import dayjs from 'dayjs'
+import { fyStartOf } from '@/lib/fiscal-year'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useReportSearch } from './ReportSearchProvider'
 import type { ReportSegmentOption } from './report-segments'
@@ -52,11 +53,12 @@ export default function ReportToolbar({
     if (mode !== 'range') return goMonth({ segment: next.segment })
     const qs = new URLSearchParams(sp.toString())
     const t = next.to ?? to
-    const jan = `${t.slice(0, 4)}-01`
+    // The financial year's first month is the period as it opens: it stays out of the address (lib/report-range).
+    const fy = fyStartOf(t)
     let f = next.from ?? from
-    if (f.slice(0, 4) !== t.slice(0, 4) || f > t) f = jan
+    if (f < fy || f > t) f = fy
     qs.set('period', t)
-    if (f === jan) qs.delete('from')
+    if (f === fy) qs.delete('from')
     else qs.set('from', f)
     if (next.segment !== undefined) {
       if (next.segment) qs.set('segment', next.segment)
