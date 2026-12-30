@@ -86,8 +86,9 @@ export function useLists(lib: Lib, on?: { take: Take; readsOf: (id: string) => v
     const { ix, can } = lib
     // Where something new may go; one that is closed only where it is open already.
     const cos = ix.tree.subs.filter(c => !isNew(c.id) && !c.closed)
+    // Very deep, they stand no further in: the name has to be read.
     const line = (d: LibDir, deep: number, co: LibCo): DropItem => ({
-      v: d.id, name: d.name, icon: 'dir', tone: dirTone(ix.hue(d))['--c'], deep, of: co, words: `${co.name} ${ix.way(d.id).map(x => x.name).join(' ')}`,
+      v: d.id, name: d.name, icon: 'dir', tone: dirTone(ix.hue(d))['--c'], deep: Math.min(deep, 7), of: co, words: `${co.name} ${ix.way(d.id).map(x => x.name).join(' ')}`,
     })
     const linesOf = (co: LibCo, skip?: readonly string[]) => dirLines(ix, co.id, skip).map(x => line(x.d, x.deep, co))
     const companies = (back?: () => DropList): DropList => ({ label: 'Companies', title: 'Companies', end: true, back, body: api => <Companies lib={lib} take={take} api={api} colours={co => lists.colours(co, () => companies(back))} /> })
@@ -171,6 +172,7 @@ export function useLists(lib: Lib, on?: { take: Take; readsOf: (id: string) => v
       ofCo: co => ({
         ...AS, label: co.name,
         items: [
+          ...(can.edit && !co.closed ? [{ name: 'New folder', icon: 'newdir', do: () => lib.newFolder(co.id, null) } as const] : []),
           { name: 'What AI reads', icon: 'ai', do: () => readsOf(co.id) },
           ...(can.manage && co.client ? [{ name: 'Rename', icon: 'pencil', do: () => lib.name({ what: 'co', id: co.id, name: co.name }) } as const] : []),
           ...(can.edit ? [
@@ -188,6 +190,7 @@ export function useLists(lib: Lib, on?: { take: Take; readsOf: (id: string) => v
       ofDir: d => ({
         ...AS, label: d.name,
         items: [
+          ...(can.edit ? [{ name: 'New folder inside', icon: 'newdir', do: () => lib.newFolder(d.sub, d.id) } as const] : []),
           { name: 'What AI reads', icon: 'ai', off: isNew(d.id), do: () => readsOf(d.id) },
           ...(can.edit ? [
             { name: 'Rename', icon: 'pencil', do: () => lib.name({ what: 'dir', id: d.id, name: d.name }) } as const,

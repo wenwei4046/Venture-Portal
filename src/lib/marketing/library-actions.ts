@@ -8,7 +8,7 @@ import { prepareUpload, type UploadPlan } from '@/lib/storage/server'
 import { createClient } from '@/lib/supabase/server'
 import { subFromRow } from './board'
 import {
-  coFromRow, fileFromRow, filesFromRows, isShareCode, LIB_BATCH, READ_KEYS, SHARE_FOR, type LibCo, type LibFile, type LibShare, type ReadKey, type ShareExpiry,
+  coFromRow, fileFromRow, filesFromRows, isShareCode, LIB_BATCH, LIB_DIRS, READ_KEYS, SHARE_FOR, type LibCo, type LibFile, type LibShare, type ReadKey, type ShareExpiry,
 } from './library'
 
 /**
@@ -102,9 +102,23 @@ export async function newMktFolder(sub: string, parent: string | null, name: str
   if (!isId(sub) || (parent != null && !isId(parent))) return { ok: false, reason: 'That folder is not there any more.' }
   const { data, error } = await (await client()).rpc('mkt_lib_folder_new', { p_sub: sub, p_parent: parent, p_name: String(name ?? '').slice(0, 200) })
   if (error || !data) return { ok: false, reason: words(error, 'The folder could not be made. Please try again.') }
-  const d = data as Partial<NewDir>
   freshen()
-  return { ok: true, folder: { id: String(d.id), name: String(d.name), color: String(d.color), sub: String(d.sub), parent: d.parent ?? null } }
+  return { ok: true, folder: dirOf(data as Partial<NewDir>) }
+}
+const dirOf = (d: Partial<NewDir>): NewDir => ({ id: String(d.id), name: String(d.name), color: String(d.color), sub: String(d.sub), parent: d.parent ?? null })
+
+/** A folder from somebody's disk with the folders in it, all in one go. `ways`: the names down to each, one after the one it
+ * stands in; it answers in that order. One that is there by that name is that one, so it may be asked twice. */
+export async function newMktFolders(sub: string, parent: string | null, ways: string[][]): Promise<Done<{ folders: NewDir[] }>> {
+  await requireActionOn('/marketing/library', 'marketing', 'edit')
+  if (!isId(sub) || (parent != null && !isId(parent))) return { ok: false, reason: 'That folder is not there any more.' }
+  const clean = (Array.isArray(ways) ? ways : []).filter(w => Array.isArray(w) && w.length > 0).map(w => w.map(n => String(n ?? '').slice(0, 200)))
+  if (!clean.length || clean.length > LIB_DIRS) return { ok: false, reason: `Up to ${LIB_DIRS} folders at a time.` }
+  const { data, error } = await (await client()).rpc('mkt_lib_folders_make', { p_sub: sub, p_parent: parent, p_ways: clean })
+  const made = (data as { folders?: unknown } | null)?.folders
+  if (error || !Array.isArray(made) || made.length !== clean.length) return { ok: false, reason: words(error, 'The folders could not be made. Please try again.') }
+  freshen()
+  return { ok: true, folders: made.map(d => dirOf(d as Partial<NewDir>)) }
 }
 
 /** *Usual folders*: those a company has not yet; `back` takes the ones just made off again while they are empty. */
