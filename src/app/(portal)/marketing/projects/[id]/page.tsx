@@ -59,8 +59,9 @@ export default async function MarketingProjectPage({ params, searchParams }: {
       shared ? readOptionLists() : {},
       adsOn ? readAdsPage(p.id) : null,
       readTaskContents(p.id),
-      part ? null : readCampaigns(),
-      part ? null : readMinutesList(),
+      // A sub-task's page shows its whole task under it, with what that is linked to.
+      readCampaigns(),
+      readMinutesList(),
       can.manage && !part ? readTaskBill(p.id) : null,
     ])
     return (

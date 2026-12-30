@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { requireActionOn, requireAnyActionOn } from '@/lib/auth'
 import { pushSoon } from '@/lib/push/outbox'
 import { createClient } from '@/lib/supabase/server'
+import { marksFromRow, type WorkMark } from './marks'
 import { optionWords } from './options'
 import { taskFromRow, type MktTaskPage } from './task'
 
@@ -44,6 +45,18 @@ export async function setMktTaskNotify(project: string, people: string[]): Promi
   if (error) return { ok: false, reason: words(error, 'It could not be saved. Please try again.') }
   freshen()
   return { ok: true, page: await fresh(db, project) }
+}
+
+/** What the words of a field name with an @ (2026-12-31, mig 20261231050000): people, who hear of it, and files of the Library. `field`: '' for the note.
+ * The database looks at the words as they are kept — so once they are. No page is drawn again: nothing the server draws has them. */
+export async function markMktWork(project: string, part: string | null, stage: number, field: string, marks: WorkMark[]): Promise<{ ok: true; marks: WorkMark[] } | { ok: false; reason: string }> {
+  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
+  if (!isId(project) || (part !== null && !isId(part)) || !Number.isInteger(stage)) return { ok: false, reason: 'That task is not there.' }
+  const list = marksFromRow(marks).filter(m => isId(m.id)).slice(0, 30)
+  const { data, error } = await (await client()).rpc('mkt_work_mark', { p_project: project, p_sub: part, p_stage: stage, p_field: String(field ?? ''), p_marks: list })
+  if (error) return { ok: false, reason: words(error, 'Nobody could be told. Please try again.') }
+  pushSoon()
+  return { ok: true, marks: marksFromRow(data) }
 }
 
 /** ⇄ Reassign: a stage not done changes hands — the new person and the old told, a line on the trail. */
