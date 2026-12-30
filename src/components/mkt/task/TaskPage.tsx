@@ -17,13 +17,14 @@ import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import type { OptionLists } from '@/lib/marketing/options'
 import { linkPlace, postLinkOk, taskPosts } from '@/lib/marketing/posts'
 import { ownTask } from '@/lib/marketing/projects'
-import { reassignMktApprover, reassignMktStage, setMktInCharge, setMktTaskNotify } from '@/lib/marketing/task-actions'
+import { markMktWork, reassignMktApprover, reassignMktStage, setMktInCharge, setMktTaskNotify } from '@/lib/marketing/task-actions'
 import { extraColsOf, newFromHref, opensFrom, picWaits, seriesView, type MktTaskPage, type TaskViewer } from '@/lib/marketing/task'
-import { partDoc, taskDoc, type DocLine, type DocStage } from '@/lib/marketing/task-doc'
+import { partDoc, partsToGive, taskDoc, type DocLine, type DocStage } from '@/lib/marketing/task-doc'
 import { behindDays, behindWords, heldTo } from '@/lib/marketing/stand'
 import { PART_TOP } from '@/lib/marketing/talk'
 import { picLinks } from '@/lib/marketing/task-links'
-import { NOTE, fieldKey, missingWork, type FormField } from '@/lib/marketing/tasks'
+import { VIEW_ONLY } from '@/lib/marketing/why'
+import { NOTE, fieldKey, missingWork, type FormField, type StageWork } from '@/lib/marketing/tasks'
 import { goneMates, heldBy, mateNote, taskHref, type MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import AdsReport from '../ads/AdsReport'
@@ -37,13 +38,14 @@ import { minList, NO_MINUTES, useMinLinks } from '../minutes/useMinLinks'
 import { useFrame } from '../frame/Bar'
 import { CoNamed } from '../frame/CoMark'
 import DayPick from '../frame/DayPick'
-import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
+import { useDrop, useMenu, type DropItem, type DropList, type Pressed } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon, type IconName } from '../frame/icons'
 import { MvWindow } from '../frame/Layer'
 import MvPage from '../frame/Page'
 import { original } from '../frame/saved'
 import { useSay } from '../frame/Say'
+import { typedLines } from '../frame/typed'
 import { State } from '../frame/State'
 import { useAgain } from '../frame/useAgain'
 import HelpBand from '../help/HelpBand'
@@ -56,9 +58,11 @@ import Cheer from './Cheer'
 import Fields from './Fields'
 import { giveList, lineList } from './GiveSub'
 import { handsOf } from './hands'
+import { MarkingHost, type Marking } from './marks'
 import Stage, { Mark, Record } from './Stage'
 import TaskMinutes from './TaskMinutes'
 import { teamList } from './team'
+import { useMarks } from './useMarks'
 import { UNSAVED, useWork } from './useWork'
 import t from './page.module.css'
 
@@ -78,6 +82,11 @@ const UNDER_LINE = 124
 const UNDER_NOTHING = 12
 /** What an address leads to with `#now`: the stage in hand. A notice about where the task stands does. */
 const NOW = 'now'
+/** All of a task under one of its sub-tasks: to be read. What is done with it is done on its own page. */
+const LOOKS: TaskViewer = { edit: false, approve: false, manage: false }
+const begun = (w: StageWork) => !!w.notes.trim() || w.files.length > 0 || w.links.length > 0 || Object.keys(w.vals).length > 0
+/** Where one writes an answer: a right click there has the page's list. */
+const ANSWERS = '[data-part^="f:"]'
 /** The runs of a series shown before the rest is asked for. */
 const RUNS = 8
 
@@ -89,6 +98,8 @@ export interface TaskInside {
   onPage: (next: MktTaskPage) => void
   /** Reads it again. */
   again: () => void
+  /** Under one of its sub-tasks, by its ID: all of the task, with what it is linked to, and that one marked in it. */
+  here?: string
 }
 
 interface TaskPageProps {
@@ -164,17 +175,31 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
     const who = helping?.id
     const viewer = who ? { me: who, edit: can.edit, approve: page.approveFor, manage: can.manage } : { me: page.me, edit: can.edit, approve: can.approve, manage: can.manage, as: can.as }
     const d = sub ? partDoc(page, sub, viewer, now) : taskDoc(page, viewer, now)
+    // Under a part of it, the stage in hand shows what stands in it by now: that is what the part is for. A part shows what came along with it, before it is accepted too.
+    const shown = (s: DocStage) => (s.at === 'now' && s.shows === 'asks' && s.idx === (sub ? 0 : s.idx) && begun(s.work) ? 'gave' as const : s.shows)
+    if (inside?.here) return { ...d, stages: d.stages.map(s => ({ ...s, why: s.why === VIEW_ONLY ? '' : s.why, shows: shown(s) })) }
+    if (sub) d.stages = d.stages.map(s => ({ ...s, shows: shown(s) }))
     // From a task to a part of it and back one goes on working for them.
     return !who ? d : {
       ...d, over: d.over && { ...d.over, href: withHelp(d.over.href, who) }, stages: d.stages.map(s => ({ ...s, subs: s.subs.map(u => ({ ...u, href: withHelp(u.href, who) })) })),
     }
-  }, [page, sub, helping?.id, can.edit, can.approve, can.manage, can.as, now])
+  }, [page, sub, helping?.id, inside?.here, can.edit, can.approve, can.manage, can.as, now])
   const work = useWork({ doc, hands, at: readAt, onPage: show, say })
   const cur = doc.stages[doc.at]
   const next = doc.stages[doc.at + 1]
   const series = isSeries(p)
   const waits = picWaits(p.picMinutes)
   const today = page.today
+
+  // ── Whom and what its words name ──
+  const [marks, setMarks] = useMarks(page)
+  const at_ = sub ? sub.stage : cur?.idx
+  const marking = useMemo<Marking>(() => ({
+    marks,
+    ...(can.edit && at_ !== undefined ? {
+      tell: (field, list) => void markMktWork(p.id, doc.part, at_, field, list).then(r => (r.ok ? setMarks(r.marks) : say(r.reason)), () => say('Nobody could be told. Please try again.')),
+    } : {}),
+  }), [marks, setMarks, can.edit, at_, p.id, doc.part, say])
 
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -290,12 +315,13 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   const people = (fits: (m: MktMate) => boolean = () => true): DropItem[] =>
     mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: mateNote(m), off: !!doc.part && m.id === giver }))
   const nameOf = (id: string) => mates.find(m => m.id === id)?.name ?? 'Somebody'
-  const pickWho = (g: DocStage) => (e: SyntheticEvent<HTMLElement>) => choose(e, {
+  const whoList = (g: DocStage): DropList => ({
     label: 'Assignee', now: g.staff ?? '', items: people(), pick: v => {
       if (v === g.staff) return
       void run(() => (doc.part ? changeMktSubtask(doc.project, doc.part, { staff: v }) : reassignMktStage(doc.project, g.idx, v)), `${doc.part ? doc.name : g.name} → ${nameOf(v)}`)
     },
   })
+  const pickWho = (g: DocStage) => (e: SyntheticEvent<HTMLElement>) => choose(e, whoList(g))
   const move = async (g: DocStage, day: string) => {
     if (!g.day || day === g.day) return
     if (doc.part) {
@@ -324,13 +350,17 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   }
 
   // ── A part for somebody else ──
+  /** A manager gives a part of a colleague's stage away for them, as they would: from the list of a right click, without working for them first. */
+  const lends = !doc.splits && helps && !doc.part && !!cur?.staff && cur.staff !== page.me && !doc.sent && doc.has.length > 0
+    && page.stages.some(s => s.idx === cur.idx && (s.status === 'accepted' || s.status === 'changes') && (p.kind !== 'deliverable' || s.split))
+  const gives = doc.splits ? hands : handsOf(cur?.staff ?? null)
   const subList = (field: FormField | null, end = false): DropList => {
     const due = cur?.day && cur.day > today ? cur.day : today
     return giveList({
       draft: { name: '', who: null, due }, field: field?.label ?? null, icon: field ? 'user' : 'plus', mates, owner: cur?.staff ?? null, today, until: cur?.day ? due : null, end, says: `Create${forWhom}`,
       create: ({ who, name: typed, due: by }) => {
         const name = field?.label ?? typed.trim()
-        if (who && cur) void runKept(() => hands.give(doc, cur.idx, { title: name, staff: who, due: by, field: field?.label ?? null }), `${name} → ${nameOf(who)}`)
+        if (who && cur) void runKept(() => gives.give(doc, cur.idx, { title: name, staff: who, due: by, field: field?.label ?? null }), `${name} → ${nameOf(who)}`)
       },
     })
   }
@@ -412,20 +442,36 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   const article = useRef<HTMLElement>(null)
   const talk = useTalk()
   /** What can be done there, after *Comment*. */
-  const ownList = (el: HTMLElement): { el: HTMLElement; list: DropList } | null => {
+  const ownList = (el: HTMLElement, { field: typed }: Pressed): { el: HTMLElement; list: DropList } | null => {
     const paper = el.closest<HTMLElement>('[data-paper]')
     const file = paper && papers.find(x => x.id === paper.dataset.paper)
     const box = el.closest<HTMLElement>('[data-field]')
-    const field = box && cur?.form.find(x => x.label === box.dataset.field)
-    if (box && field) return { el: box, list: { label: field.label, items: [{ name: 'Create sub-task', icon: 'user', do: to => to(subList(field)) }] } }
+    const field = box && (doc.splits || lends) && cur ? partsToGive(cur.form).find(x => x.label === box.dataset.field && !cur.subs.some(u => u.field === x.label && u.stand.lane !== 'done')) : undefined
+    const row = el.closest<HTMLElement>('[data-sub]')
+    const given = row && page.subtasks.find(x => x.id === row.dataset.sub)
+    if (row && given && given.stage === cur?.idx && doc.has.length && !doc.sent && (can.manage || (can.edit && cur.staff === page.me)) && given.status !== 'ready' && given.status !== 'approved') {
+      const to = people(m => m.id !== cur.staff)
+      return { el: row, list: { label: given.title, items: [{ name: 'Assign sub-task', icon: 'user', do: next => next({
+        label: 'Assignee', now: given.assignee ?? '', items: to, pick: v => { if (v !== given.assignee) void run(() => changeMktSubtask(p.id, given.id, { staff: v }), `${given.title} → ${nameOf(v)}`) },
+      }) }] } }
+    }
+    const sec = el.closest<HTMLElement>('[data-stage]')
+    const g = sec && doc.stages.find(s => s.idx === Number(sec.dataset.stage))
+    /** All of the stage, or of the sub-task: to one person. */
+    const whole: DropItem[] = g?.may.pass ? [{ name: doc.part ? 'Assign sub-task' : 'Assign stage', icon: 'user', do: to => to(whoList(g)) }] : []
+    if (typed || (box && field)) {
+      const part: DropItem[] = box && field ? [{ name: `Assign ${field.label}`, icon: 'user', do: to => to(subList(field)) }] : []
+      return { el: box ?? sec ?? el, list: { label: field?.label ?? 'Field', items: [...(typed ? typedLines(typed, say) : []), ...[...part, ...whole].map((o, i) => (typed && !i ? { ...o, gap: true } : o))] } }
+    }
     if (paper && file && can.edit) {
       return { el: paper, list: { label: file.name, items: [{ name: 'Take off the task', icon: 'x', do: () => void detachMktTaskFile(p.id, file.id).then(r => (r.ok ? setPapers(r.files) : say(r.reason)), () => say(UNSAVED)) }] } }
     }
     // Words that are written, and what opens beside the page: nothing of the task's own.
     if (el.closest('input, textarea, a[target]')) return null
-    return article.current && items.length ? { el: article.current, list: { label: 'Task', items } } : null
+    const all = [...whole, ...items.map((o, i) => (whole.length && !i ? { ...o, gap: true } : o))]
+    return article.current && all.length ? { el: article.current, list: { label: 'Task', items: all } } : null
   }
-  const menu = useMenu((el, at) => talk.menu(el, at, ownList(el)), { words: true })
+  const menu = useMenu((el, at) => talk.menu(el, at, ownList(el, at)), { words: true, fields: ANSWERS })
 
   /** An approver may be changed by a manager; the PIC's line opens their link. */
   const lineOf = (g: DocStage) => (l: DocLine) => {
@@ -461,7 +507,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   }
 
   interface Cap { key: string; icon: IconName; name: string; title?: string; href?: string; press?: () => void; out?: boolean; paper?: string; camp?: boolean }
-  const none = !!doc.part || !!inside
+  const none = !!doc.part || (!!inside && !inside.here)
   const dealCaps: Cap[] = none ? [] : deals.map(c => ({ key: c.id, icon: 'ads', name: c.name, title: [kindOf(c.kind).name, c.code].join(', '), href: campHref(c.code), camp: true }))
   const minCaps: Cap[] = none ? [] : [
     ...(page.minutes && !waits ? [{ key: 'min', icon: 'note' as const, name: page.minutes.title || page.minutes.template.name, title: 'Minutes', press: () => setWin('minutes') }] : []),
@@ -621,7 +667,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
                   },
                 }} />
               }
-              after={x => after(g, x)} extraOf={x => extraColsOf(p, x)} onWho={pickWho(g)} onDue={pickDue(g)} onLine={lineOf(g)} foot={footOf(g)}
+              after={x => after(g, x)} extraOf={x => extraColsOf(p, x)} onWho={pickWho(g)} onDue={pickDue(g)} onLine={lineOf(g)} foot={footOf(g)} assigns here={inside?.here}
             />
           ))}
           {series ? null : (
@@ -635,9 +681,20 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
         </div>
       </article>
   )
-  if (inside) return <>{paper}{over}</>
+  if (inside) return <MarkingHost value={marking}>{paper}{over}</MarkingHost>
   return (
-    <MvPage title={came.label} back={came} scroller={scroller} over={over} band={helping ? <HelpBand name={helping.name} hue={helping.hue} off={busy} onStop={() => void stop()} /> : null}>{paper}</MvPage>
+    <MarkingHost value={marking}>
+    <MvPage title={came.label} back={came} scroller={scroller} over={over} band={helping ? <HelpBand name={helping.name} hue={helping.hue} off={busy} onStop={() => void stop()} /> : null}>
+      {paper}
+      {/* Whoever does a part of it sees the whole of it (31 Dec 2026: "need to able to view the full task detail … he or she may not understand the whole flow working"). */}
+      {doc.part ? (
+        <TaskPage
+          initial={page} at={readAt} can={LOOKS} mates={mates} files={papers} lists={lists} contents={contents} camps={camps} mins={mins}
+          inside={{ scroller, whole: true, here: doc.code, onPage: next => { setPage(next); setReadAt(JUST_NOW) }, again: reread }}
+        />
+      ) : null}
+    </MvPage>
+    </MarkingHost>
   )
 }
 

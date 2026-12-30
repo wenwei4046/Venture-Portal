@@ -122,6 +122,12 @@ export const toApprove = (who: string) => (who === NOBODY ? 'Nobody to approve y
 /** What a stage asks for by name: its fields but the words between them. */
 export const askedOf = (form: readonly FormField[]) => form.filter(f => f.type !== 'Note')
 
+/** What a stage that asks for nothing by name takes: each may be given to somebody else, as a field may (mig 20261231050000). */
+export const STAGE_NOTE: FormField = { label: 'Note', type: 'Text' }
+export const STAGE_FILE: FormField = { label: 'File', type: 'File' }
+/** What of a stage may be given to somebody else by itself. */
+export const partsToGive = (form: readonly FormField[]): readonly FormField[] => (askedOf(form).length ? askedOf(form) : [STAGE_NOTE, STAGE_FILE])
+
 export type AskSign = 'text' | 'hash' | 'list' | 'date' | 'user' | 'file' | 'photo' | 'video' | 'link' | 'place' | 'tick' | 'table'
 const SIGNS: Readonly<Record<FormField['type'], AskSign>> = {
   Text: 'text', Number: 'hash', Select: 'list', 'Multi-select': 'list', Date: 'date', Person: 'user', File: 'file', Checkbox: 'tick', Table: 'table', Note: 'text',

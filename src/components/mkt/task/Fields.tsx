@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState, type ComponentType, type DragEvent, type SyntheticEvent } from 'react'
+import { useRef, useState, type ComponentType, type DragEvent, type SyntheticEvent } from 'react'
 import Link from 'next/link'
 import { addMktOption } from '@/lib/marketing/actions'
 import { shortDay } from '@/lib/marketing/board'
@@ -9,7 +9,7 @@ import { answerWords, choiceOptions, LIST_MAX, optionThere, optionWords, picksOf
 import { linkPlace } from '@/lib/marketing/posts'
 import { fieldPart, filePart } from '@/lib/marketing/talk'
 import type { TaskCol } from '@/lib/marketing/task'
-import { askSign, type AskSign, type DocStage, type DocSub } from '@/lib/marketing/task-doc'
+import { askSign, STAGE_FILE, STAGE_NOTE, type AskSign, type DocStage, type DocSub } from '@/lib/marketing/task-doc'
 import { isLink, NOTE, tableRows, type FieldAsk, type FormField, type WorkLink } from '@/lib/marketing/tasks'
 import { loginNote, type MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
@@ -25,6 +25,7 @@ import CanvasBlock from './CanvasBlock'
 import { lineList } from './GiveSub'
 import { OWN_FILES, OWN_NOTE } from './Given'
 import Grid from './Grid'
+import Words from './Words'
 import type { Answer as Said, Work } from './useWork'
 import t from './page.module.css'
 
@@ -51,18 +52,6 @@ export interface FieldHelp {
 }
 
 const MAX_OWN = 30
-
-/** Grows with what is typed in it, where the browser does not do so by itself. */
-function Lines({ label, value, onChange, onBlur }: { label: string; value: string; onChange: (v: string) => void; onBlur: () => void }) {
-  const el = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => {
-    const box = el.current
-    if (!box || window.CSS?.supports?.('field-sizing', 'content')) return
-    box.style.height = 'auto'
-    box.style.height = `${box.scrollHeight}px`
-  }, [value])
-  return <textarea ref={el} className={t.ans} aria-label={label} value={value} maxLength={2000} onChange={e => onChange(e.target.value)} onBlur={onBlur} />
-}
 
 /** `part`: a photo or a film — what was said on a spot of it is seen on it, large, in the window of its comment. */
 function Paper({ sign, href, name, note, drop, part, of }: { sign: 'file' | 'photo' | 'video' | 'link'; href: string; name: string; note?: string; drop: () => void; part?: string; of?: string }) {
@@ -210,13 +199,13 @@ export function Answer({ field, part = '', work, help, sid }: { field: FormField
   if (hint) {
     return <input className={t.ans} type="text" inputMode={field.ask === 'link' ? 'url' : undefined} placeholder={hint} aria-label={field.label} value={text} maxLength={2000} onChange={e => work.answer(field.label, e.target.value)} onBlur={() => void work.flush()} />
   }
-  return <Lines label={field.label} value={text} onChange={x => work.answer(field.label, x)} onBlur={() => void work.flush()} />
+  return <Words label={field.label} value={text} onChange={x => work.answer(field.label, x)} flush={work.flush} mates={help.mates} co={help.co} Library={help.Library} say={help.say} />
 }
 
 /** Its line where somebody else has it: how it stands, who, by when. */
 function Handed({ sub }: { sub: DocSub }) {
   return (
-    <Link href={sub.href} prefetch={false} className={t.handed} title="Open sub-task">
+    <Link href={sub.href} prefetch={false} className={t.handed} title="Open sub-task" data-sub={sub.id}>
       <span className={t.subName}><Sign look={sub.stand} part={sub.stand.part} /><span>{sub.who}</span></span>
       <time className={sub.stand.late ? t.isLate : undefined}>{sub.when}</time>
     </Link>
@@ -246,10 +235,21 @@ export default function Fields({ stage, work, help }: { stage: DocStage; work: W
   const { by } = useDrop()
   const asked = stage.form.some(x => x.type !== 'Note')
   const [note, papers] = [fieldPart(stage.idx, OWN_NOTE, 'Note'), fieldPart(stage.idx, OWN_FILES, 'File')]
+  /** Its note, or its files, given to somebody else as a field may be (2026-12-31). */
+  const own = (field: FormField, part: string) => {
+    const sub = stage.subs.filter(u => u.field === field.label).at(-1)
+    const pass = help.handOver && !(sub && sub.stand.lane !== 'done') ? help.handOver : undefined
+    const on = !!by && (by.dataset.pass === field.label || by.dataset.field === field.label)
+    return {
+      sub, mine: !sub || sub.stand.lane === 'done', pass: pass && ((e: SyntheticEvent<HTMLElement>) => pass(e, field)),
+      box: { className: `${t.field}${on ? ` ${t.fieldOn}` : ''}`, 'data-field': pass ? field.label : undefined, 'data-part': part, 'data-name': field.label },
+    }
+  }
+  const [words, files] = [own(STAGE_NOTE, note), own(STAGE_FILE, papers)]
   const top = (sign: ReturnType<typeof askSign>, name: string, part: string, pass?: (e: SyntheticEvent<HTMLElement>) => void) => (
     <div className={t.fieldTop}>
       <Icon name={sign} /><span title={name}>{name}</span><Marks part={part} className={t.onTop} />
-      {pass ? <button type="button" className={`${f.round} ${t.pass}`} data-pass={name} title="Create sub-task" aria-label={`Create sub-task, ${name}`} aria-haspopup="dialog" onClick={pass}><Icon name="user" /></button> : null}
+      {pass ? <button type="button" className={`${f.round} ${t.pass}`} data-pass={name} title="Assign" aria-label={`Assign ${name}`} aria-haspopup="dialog" onClick={pass}><Icon name="user" /></button> : null}
     </div>
   )
   return (
@@ -271,14 +271,16 @@ export default function Fields({ stage, work, help }: { stage: DocStage; work: W
       })}
       {asked ? null : (
         <>
-          <div className={t.field} data-part={note} data-name="Note">
-            {top('text', 'Note', note)}
-            <Lines label="Note" value={work.now.notes} onChange={work.note} onBlur={() => void work.flush()} />
+          <div {...words.box}>
+            {top('text', 'Note', note, words.pass)}
+            {words.sub ? <Handed sub={words.sub} /> : null}
+            {words.mine ? <Words label="Note" field={NOTE} value={work.now.notes} onChange={work.note} flush={work.flush} mates={help.mates} co={help.co} Library={help.Library} say={help.say} /> : null}
             <Theirs name="Note" field={null} work={work} at={NOTE} />
           </div>
-          <div className={t.field} data-part={papers} data-name="File">
-            {top('file', 'File', papers)}
-            <FileBox field={null} part={papers} work={work} help={help} />
+          <div {...files.box}>
+            {top('file', 'File', papers, files.pass)}
+            {files.sub ? <Handed sub={files.sub} /> : null}
+            {files.mine ? <FileBox field={null} part={papers} work={work} help={help} /> : null}
           </div>
         </>
       )}

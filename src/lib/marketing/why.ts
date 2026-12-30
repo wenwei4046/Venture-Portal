@@ -22,6 +22,7 @@ export interface WhyFacts {
 }
 
 export const PAUSED = 'Paused'
+export const VIEW_ONLY = 'View only'
 export const UNPLANNED = 'Not planned yet'
 export const startsAfter = (stage: string) => `Starts after ${stage}`
 
@@ -29,7 +30,7 @@ export function whyNot({ as, still, next, mine, who, every }: WhyFacts): string 
   if (still) return still
   if (!next) return ''
   if (as) return `Viewing as ${as}`
-  if (mine) return 'View only'
+  if (mine) return VIEW_ONLY
   if (!who.length) return 'Nobody has it'
   if (who.every(w => !w.login)) return who.length === 1 ? `${who[0].name} has no login` : `${who.map(w => w.name).join(' and ')} have no login`
   const names = who.map(w => w.name).join(every ? ' and ' : ' or ')
