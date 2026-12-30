@@ -73,6 +73,41 @@ export async function deliver(o: Outgoing, systemToken: string | undefined, now:
   return r.ok ? { mid: r.mid } : { error: r.error }
 }
 
+export const COMMENT_SHUT = 'A comment can be answered for 7 days — this one is older.'
+export const COMMENT_FILES = 'The first answer to a comment is words only. Send the file once the customer writes back.'
+
+/**
+ * Customer Service's answer to a comment (2026-12-29, mig 20261230010000): Meta's private reply — one a comment, within
+ * 7 days — which lands in the person's Messenger; an Instagram comment's goes through the Page's Instagram account and
+ * lands in their Instagram (2026-12-30). Answers its id and whose chat it reached.
+ */
+export async function deliverToComment(o: { pageId: string | null; commentId: string | null; body: string; lastInAt: string | null; ig?: boolean }, systemToken: string | undefined,
+  now: Date = new Date(), fetchImpl: typeof fetch = fetch): Promise<{ mid: string; psid: string | null } | { error: string }> {
+  if (!o.pageId || !o.commentId) return { error: NO_PAGE }
+  if (!o.lastInAt || now.getTime() - Date.parse(o.lastInAt) >= 7 * 864e5) return { error: COMMENT_SHUT }
+  if (!systemToken) return { error: NOT_CONNECTED }
+  const token = await pageToken(o.pageId, systemToken, fetchImpl)
+  if (!token) return { error: NO_PAGE_TOKEN }
+  try {
+    let from: string | undefined = o.pageId
+    if (o.ig) {
+      const p = await fetchImpl(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(o.pageId)}?fields=instagram_business_account`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+      from = ((await p.json().catch(() => null)) as { instagram_business_account?: { id?: string } } | null)?.instagram_business_account?.id
+      if (!from) return { error: 'Meta did not say which Instagram account this Page has. Try again.' }
+    }
+    const r = await fetchImpl(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(from)}/messages`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipient: { comment_id: o.commentId }, message: { text: o.body } }),
+    })
+    const j = (await r.json().catch(() => null)) as { recipient_id?: string; message_id?: string; error?: { code?: number } } | null
+    if (r.ok && j?.message_id) return { mid: j.message_id, psid: j.recipient_id ?? null }
+    if (j?.error?.code === 10900) return { error: 'This comment has had its one private reply — go on in the customer’s chat.' }
+    return { error: messengerError(r.status, j) }
+  } catch {
+    return { error: 'Could not reach Messenger. Try again.' }
+  }
+}
+
 /**
  * The Page's emoji on a customer's message (mig 20261027220000): Meta's sender action `react` (one emoji; reacting
  * again replaces it) or `unreact` (emoji null). Null when Meta took it, else why not — never throws.

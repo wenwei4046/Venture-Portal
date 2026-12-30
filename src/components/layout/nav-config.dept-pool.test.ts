@@ -33,13 +33,14 @@ describe('Dept Pool in the sidebar', () => {
       ['Finance', '/dept-pool/statements/finance'],
       ['HR', '/dept-pool/statements/hr'],
       ['Director Office', '/dept-pool/statements/director-office'],
+      ['Director', '/dept-pool/statements/director'],
       ['IT', '/dept-pool/statements/it'],
       ['Revenue Department', '/dept-pool/statements/revenue-department'],
     ])
   })
 
-  it('still lists the five before the registry has been read', () => {
-    expect(deptPool(FINANCE, emptyNavData).map((c) => c.label)).toEqual(['Overview', 'Venture', 'Marketing', 'Finance', 'HR', 'Director Office'])
+  it('still lists the six before the registry has been read', () => {
+    expect(deptPool(FINANCE, emptyNavData).map((c) => c.label)).toEqual(['Overview', 'Venture', 'Marketing', 'Finance', 'HR', 'Director Office', 'Director'])
   })
 
   it('keeps the overview alone for whoever does not read the reports', () => {

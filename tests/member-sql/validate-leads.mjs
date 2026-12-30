@@ -2887,4 +2887,197 @@ await db.exec(`
     check((await q("select has_function_privilege('authenticated', 'public.' || $1, 'execute') a, has_function_privilege('anon', 'public.' || $1, 'execute') n", [fn]))[0], { a: who, n: false }, fn + ' grants')
 }
 
+// ── Instagram and Lead View in step (mig 20261229160000) ──
+{
+  const run = async f => db.exec((await readFile(new URL(`../../supabase/migrations/${f}.sql`, import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
+  await run('20261229160000_lead_instagram_sync')
+  await run('20261229160000_lead_instagram_sync') // twice changes nothing
+  await as(CS_USER, ALL)
+  const P = '5550001119999', IG = '17841400000009999'
+  await q(`insert into public.lead_brands (name, tone, handoff_mode, sort_order, fb_page_id, ig_account_id) values ('IG Sync', 'ink', 'pick', 96, $1, $2)`, [P, IG])
+  const at = min => new Date(Date.now() + min * 60_000).toISOString()
+  const want = async (rows, ...ch) => (await q(`select public.lead_sync_check($1, $2::jsonb${ch.length ? ', $3' : ''}) w`, [P, JSON.stringify(rows), ...ch]))[0].w
+  const keep = async (psid, msgs, ...ch) => (await q(`select public.lead_sync_chat($1, $2, 'ig.user', $3::jsonb${ch.length ? ', $4' : ''}) n`, [P, psid, JSON.stringify(msgs), ...ch]))[0].n
+  const row = async psid => (await q('select public.lead_inbox() l'))[0].l.find(c => c.psid === psid)
+  const DAY = 1440
+
+  check(await want([{ psid: '66001', at: at(-20 * DAY), unread: null }], 'instagram'), ['66001'], 'an Instagram chat Lead View never saw is asked for')
+  check(await keep('66001', [{ mid: 'is.1', in: true, at: at(-20 * DAY), body: 'Harga? 012-338 4721' }], 'instagram'), 1, 'and kept')
+  let r = await row('66001')
+  check([r.channel, r.name, r.unread, r.phone !== null], ['instagram', 'ig.user', 0, true], 'an old one comes in read, its phone found')
+  check(await want([{ psid: '66001', at: at(-20 * DAY), unread: null }], 'instagram'), [], 'not asked for again')
+  check(await want([{ psid: '66001', at: at(-20 * DAY), unread: null }]), ['66001'], 'Messenger’s is another list, and the channel when none is said')
+  const whats = async psid => (await q(`select what from public.lead_events e join public.lead_contacts c on c.id = e.contact_id where c.external_id = $1 order by e.id`, [psid])).map(x => x.what)
+  check(await whats('66001'), ['Came in on Instagram — found by the check with Instagram', 'Earlier messages from Instagram added (1)'], 'the timeline says Instagram')
+
+  // Within the week and unanswered: waiting. Instagram's automatic answer seconds later leaves it waiting; a person's does not.
+  await keep('66002', [{ mid: 'is.2', in: true, at: at(-60), body: 'Hi, price?' }], 'instagram')
+  check((await row('66002')).unread, 1, 'a recent one waits')
+  const echo = (mid, min) => q('select public.lead_ingest_page_replies($1::jsonb) r', [JSON.stringify([{ externalId: mid, pageId: IG, psid: '66002', kind: 'text', body: 'Thanks for your message', sentAt: at(min) }])])
+  check((await echo('is.auto', -60 + 5 / 60))[0].r.messages, 1, 'what the account sends elsewhere is kept')
+  check((await row('66002')).unread, 1, 'its automatic answer is nobody’s reply')
+  await echo('is.person', -30)
+  check((await row('66002')).unread, 0, 'a person’s is')
+  check((await q(`select count(*)::int n from public.lead_messages m join public.lead_contacts c on c.id = m.contact_id where c.external_id in ('66001', '66002') and m.sender in ('flow', 'ai')`))[0].n, 0, 'nothing answered by itself')
+
+  // A live Instagram customer's earlier messages are asked for, with who wrote our side.
+  const live = (await q(`select public.lead_ingest_instagram($1::jsonb) r`, [JSON.stringify([{ externalId: 'is.live', pageId: IG, psid: '66003', name: 'live', kind: 'text', body: 'hello', sentAt: at(-1), ad: null }])]))[0].r.contacts
+  const w = (await q('select public.lead_history_wanted($1::uuid[]) w', [live]))[0].w
+  check(w.map(x => [x.pageId, x.psid, x.channel, x.self]), [[P, '66003', 'instagram', IG]], 'the Instagram account is our side')
+  await refuses(`select public.lead_sync_check($1, '[]'::jsonb, 'whatsapp')`, [P], /right shape/, 'no other channel')
+  for (const fn of ['lead_sync_check(text, jsonb, text)', 'lead_sync_chat(text, text, text, jsonb, text)', 'lead_history_wanted(uuid[])', 'lead_unread_json(lead_contacts)', 'lead_ingest_page_replies(jsonb)'])
+    check((await q(`select has_function_privilege('authenticated', 'public.${fn}', 'execute') a, has_function_privilege('anon', 'public.${fn}', 'execute') n`))[0], { a: false, n: false }, `${fn} is the service role’s alone`)
+}
+
+// ── Unread as Messenger counts it, on the chat; the Inbox past its newest 500 (mig 20261229170000) ──
+{
+  const run = async f => db.exec((await readFile(new URL(`../../supabase/migrations/${f}.sql`, import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
+  await run('20261229170000_lead_unread_totals')
+  await run('20261229170000_lead_unread_totals') // twice changes nothing
+  await as(CS_USER, ALL)
+  const P = '5550001118888'
+  const b = (await q(`insert into public.lead_brands (name, tone, handoff_mode, sort_order, fb_page_id) values ('Unread Sync', 'ink', 'pick', 97, $1) returning id`, [P]))[0].id
+  const at = min => new Date(Date.now() + min * 60_000).toISOString()
+  const chat = async (psid, msgs) => q('select public.lead_sync_chat($1, $2, $3, $4::jsonb) n', [P, psid, 'U' + psid, JSON.stringify(msgs.map(([mid, inn, min]) => ({ mid, in: inn, at: at(min), body: mid })))])
+  const tell = async rows => (await q('select public.lead_sync_unread($1, $2::jsonb) w', [P, JSON.stringify(rows)]))[0].w
+  const row = async psid => (await q('select public.lead_inbox() l'))[0].l.find(c => c.psid === psid)
+  const unread = async psid => (await row(psid)).unread
+
+  // An automatic answer went last: Messenger still counts the customer's message.
+  await chat('77001', [['u.1', true, -60], ['u.2', false, -60 + 5 / 60]])
+  check(await unread('77001'), 0, 'before Messenger has said, as it was')
+  await tell([{ psid: '77001', at: at(-60 + 5 / 60), unread: 1 }])
+  check(await unread('77001'), 1, 'Messenger’s own count stands over an automatic answer')
+  await chat('77001', [['u.3', true, -20]])
+  check(await unread('77001'), 2, 'a message since its count is added')
+  await tell([{ psid: '77001', at: at(-20), unread: 0 }])
+  check(await unread('77001'), 0, 'read on Facebook is read here')
+  await tell([{ psid: '77001', at: at(-20), unread: 2 }])
+  check(await unread('77001'), 2, 'marked unread on Facebook is unread here')
+  await chat('77001', [['u.4', false, -10]])
+  check(await unread('77001'), 0, 'a person’s reply since its count')
+
+  // Read here is read, whatever Messenger says.
+  await chat('77002', [['u.5', true, -30]])
+  await tell([{ psid: '77002', at: at(-30), unread: 1 }])
+  await q('select public.lead_mark_seen((select id from public.lead_contacts where external_id = $1))', ['77002'])
+  check(await unread('77002'), 0, 'opened here')
+
+  // Not in Messenger's list: asked for, one by one; gone there, read here.
+  await chat('77003', [['u.6', true, -90 * 1440]])
+  check((await tell([])).includes('77003'), true, 'an unread chat that was not listed is asked for')
+  await tell([{ psid: '77003', at: at(0), unread: 0 }])
+  check([await unread('77003'), (await tell([])).includes('77003')], [0, false], 'and settled')
+
+  // Every chat counted; every waiting one there, whatever its age.
+  await tell([{ psid: '77003', at: at(0), unread: 1 }])
+  const totals = async () => (await q('select public.lead_inbox_totals() t'))[0].t
+  const all = await totals(), mine = all.groups.filter(g => g.brandId === b)
+  check([mine.reduce((n, g) => n + g.n, 0), mine.every(g => g.stage === 'nophone' && !g.handed && !g.blocked)], [3, true], 'counted by what the Inbox filters on')
+  check([all.waiting.filter(c => c.brandId === b).map(c => c.psid), all.waiting.find(c => c.psid === '77003').unread], [['77003'], 1], 'the waiting ones whole')
+  const list = (await q('select public.lead_inbox() l'))[0].l
+  check(all.waiting.map(c => c.id).sort(), list.filter(c => c.unread > 0).map(c => c.id).sort(), 'the same ones the list shows waiting')
+  const more = async f => (await q('select public.lead_inbox_more($1, $2, $3::jsonb) l', ['', at(1), JSON.stringify(f)]))[0].l.filter(c => c.brandId === b).map(c => c.psid)
+  check([await more({ brand: b }), await more({ brand: b, stage: 'handed' }), (await more({ brand: b, outlet: 'none', ad: 'none', handed: false, blocked: false, replier: 'cs', stage: 'nophone' })).length], [['77001', '77002', '77003'], [], 3], 'older ones, of what is picked')
+  const stages = (await q('select public.lead_stage_of(c) s, public.lead_contact_json(c) j from public.lead_contacts c'))
+  const { stageOf } = await import('../../src/lib/leads/stage.ts').catch(() => ({}))
+  if (stageOf) check(stages.every(x => stageOf(x.j) === x.s), true, 'the stage is the app’s')
+
+  await as(CS_USER, [])
+  await refuses('select public.lead_inbox_totals()', [], /Lead View · View/, 'the numbers need View')
+  await as(CS_USER, ALL)
+  for (const [fn, who] of [['lead_sync_unread(text, jsonb)', false], ['lead_stage_of(lead_contacts)', false], ['lead_unread_json(lead_contacts)', false], ['lead_inbox_totals()', true], ['lead_inbox_more(text, timestamptz, jsonb)', true]])
+    check((await q(`select has_function_privilege('authenticated', 'public.${fn}', 'execute') a, has_function_privilege('anon', 'public.${fn}', 'execute') n`))[0], { a: who, n: false }, `${fn} grants`)
+}
+
+// ── Facebook comments in the Inbox (mig 20261230010000) ──
+{
+  const run = async f => db.exec((await readFile(new URL(`../../supabase/migrations/${f}.sql`, import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
+  await run('20261230010000_lead_comments')
+  await run('20261230010000_lead_comments') // twice changes nothing
+  await as(CS_USER, ALL)
+  const P = '5550001116161'
+  await q(`insert into public.lead_brands (name, tone, handoff_mode, sort_order, fb_page_id) values ('Comment Sync', 'ink', 'pick', 98, $1) returning id`, [P])
+  const at = min => new Date(Date.now() + min * 60_000).toISOString()
+  const say = async threads => (await q('select public.lead_sync_comments($1, $2::jsonb) n', [P, JSON.stringify(threads)]))[0].n
+  const row = async id => (await q('select public.lead_inbox() l'))[0].l.find(c => c.id === id)
+  const idOf = async mid => (await q('select contact_id id from public.lead_messages where external_id = $1', [mid]))[0]?.id
+  const one = (id, min, more = []) => ({ id, name: '', url: 'https://www.facebook.com/x?comment_id=' + id, messages: [{ mid: id, in: true, at: at(min), body: 'How much ' + id }, ...more] })
+
+  check(await say([one('910000_1', -30), one('910000_2', -10 * 1440)]), 2, 'each comment kept')
+  check(await say([one('910000_1', -30)]), 0, 'once')
+  const c1 = await idOf('910000_1'), c2 = await idOf('910000_2'), r1 = await row(c1)
+  check([r1.channel, r1.unread, r1.commentUrl, r1.flowState, !!r1.aiOn], ['comment', 1, 'https://www.facebook.com/x?comment_id=910000_1', 'none', false], 'a waiting chat nothing answers by itself')
+  check((await row(c2)).unread, 0, 'one too old to answer comes in read')
+  check((await q('select last_at = updated_at ok from public.lead_contacts where id = $1', [c2]))[0].ok, true, 'updated the day it was written')
+  await q('select public.lead_sync_chat($1, $2, $3, $4::jsonb)', [P, '660011', 'Late', JSON.stringify([{ mid: 'late.1', in: true, at: at(-60 * 1440), body: 'hi' }])])
+  check((await q("select last_at = updated_at ok from public.lead_contacts where external_id = '660011'"))[0].ok, true, 'and a chat found late too')
+  check(await say([one('910000_1', -30, [{ mid: '910000_3', in: false, at: at(-20), body: 'PM sent' }])]), 1, 'our answer under it')
+  check((await row(c1)).unread, 0, 'and it waits no more')
+
+  // Not a lead in the figures until it has a phone.
+  const day = d => new Date(Date.now() + 8 * 36e5 + d * 864e5).toISOString().slice(0, 10)
+  const inList = async id => (await q('select public.lead_leads($1::date, $2::date) l', [day(-30), day(1)]))[0].l.some(c => c.id === id)
+  check(await inList(c1), false, 'a bare comment is not counted')
+  await say([{ ...one('910000_4', -5), messages: [{ mid: '910000_4', in: true, at: at(-5), body: 'call 0123456789' }] }])
+  check(await inList(await idOf('910000_4')), true, 'one with a phone is')
+  await refuses('select public.lead_give_to_ai($1, true)', [c1], /does not answer comments/, 'not the AI’s')
+  await refuses('select public.lead_react((select id from public.lead_messages where external_id = $1), $2)', ['910000_1', '👍'], /cannot be reacted/, 'no reaction')
+
+  // Answered: it goes on as the person's Messenger chat, and later comments still find it.
+  const reply = async id => (await q('select public.lead_reply($1, $2) id', [id, 'Hi, we messaged you']))[0].id
+  const m1 = await reply(c1)
+  check((await q('select public.lead_reply_target($1) t', [m1]))[0].t.commentId, '910000_1', 'the comment it answers')
+  check((await q('select public.lead_comment_to_chat($1, $2, $3) ok', [m1, '880011', 'Aida']))[0].ok, true, 'becomes Messenger')
+  const now1 = await row(c1)
+  check([now1.channel, now1.psid, now1.name], ['messenger', '880011', 'Aida'], 'with its name')
+  check(await say([one('910000_1', -30, [{ mid: '910000_5', in: true, at: at(-1), body: 'ok' }])]), 1, 'a later comment under it')
+  check(await idOf('910000_5'), c1, 'the same chat')
+  const m2 = await reply(c2)
+  check((await q('select public.lead_comment_to_chat($1, $2) ok', [m2, '880011']))[0].ok, false, 'never two chats of one person')
+  check((await row(c2)).channel, 'comment', 'it stays a comment')
+  await as(CS_USER, [])
+  await refuses('select public.lead_comment_to_chat($1, $2)', [m2, '880012'], /Lead View · Create/, 'needs Create')
+  await as(CS_USER, ALL)
+  for (const [fn, who] of [['lead_sync_comments(text, jsonb)', false], ['lead_comment_to_chat(bigint, text, text)', true]])
+    check((await q(`select has_function_privilege('authenticated', 'public.${fn}', 'execute') a, has_function_privilege('anon', 'public.${fn}', 'execute') n`))[0], { a: who, n: false }, `${fn} grants`)
+
+  // Instagram's, the post, and each channel told apart (mig 20261230020000).
+  await run('20261230020000_lead_instagram_comments')
+  await run('20261230020000_lead_instagram_comments')
+  check(await say([{ id: '17910001', ig: true, name: '', url: 'https://www.instagram.com/p/x/', post: 'Raya promo', messages: [{ mid: '17910001', in: true, at: at(-15), body: 'price?' }] }]), 1, 'an Instagram comment')
+  const g1 = await idOf('17910001'), rg = await row(g1)
+  check([rg.channel, rg.commentIg, rg.commentPost, rg.commentUrl, rg.flowState, rg.unread], ['comment', true, 'Raya promo', 'https://www.instagram.com/p/x/', 'none', 1], 'is a waiting comment of Instagram’s')
+  check((await q("select count(*)::int n from public.lead_events where contact_id = $1 and what = 'Commented on Instagram'", [g1]))[0].n, 1, 'the timeline says so')
+  check(await say([{ ...one('910000_2', -10 * 1440), post: 'Old post' }]), 0, 'nothing new')
+  check([(await row(c2)).commentPost, (await row(c2)).commentIg], ['Old post', false], 'but its post is known now')
+  const G = (await q('select public.lead_inbox_totals() t'))[0].t.groups, ofBrand = G.filter(g => g.brandId === rg.brandId)
+  check([ofBrand.filter(g => g.channel === 'ig_comment').reduce((n, g) => n + g.n, 0), ofBrand.some(g => g.channel === 'comment'), ofBrand.some(g => g.channel === 'messenger')], [1, true, true], 'counted by channel')
+  const only = async ch => (await q('select public.lead_inbox_more($1, $2, $3::jsonb) l', ['', at(5), JSON.stringify({ channel: ch, brand: rg.brandId })]))[0].l
+  check((await only('ig_comment')).map(c => c.id), [g1], 'and listed by channel')
+  check((await only('comment')).every(c => c.channel === 'comment' && !c.commentIg), true, 'Facebook’s apart')
+  const mg = await reply(g1)
+  check((await q('select public.lead_reply_target($1) t', [mg]))[0].t.commentIg, true, 'a reply knows it')
+
+  // Its writer named, and answered it goes on as their Instagram chat (mig 20261230030000).
+  await run('20261230030000_lead_instagram_comment_reply')
+  await run('20261230030000_lead_instagram_comment_reply')
+  const igOne = (id, name) => ({ id, ig: true, name, messages: [{ mid: id, in: true, at: at(-15), body: 'price?' }] })
+  check(await say([igOne('17910001', 'aida.home')]), 0, 'nothing new')
+  check((await row(g1)).name, 'aida.home', 'but its writer is known now')
+  await say([igOne('17910001', 'someone.else')])
+  check((await row(g1)).name, 'aida.home', 'and a name kept stays')
+  check((await q('select public.lead_comment_to_chat($1, $2) ok', [mg, '770022']))[0].ok, true, 'becomes Instagram')
+  const g2 = await row(g1)
+  check([g2.channel, g2.psid, g2.name], ['instagram', '770022', 'aida.home'], 'the same person')
+  await say([igOne('17910002', 'aida.home')])
+  const g3 = await idOf('17910002')
+  check((await q('select public.lead_comment_to_chat($1, $2) ok', [await reply(g3), '770022']))[0].ok, false, 'never two Instagram chats of one person')
+  check((await q("select count(*)::int n from public.lead_events where contact_id = $1 and what like 'Answered on Instagram%'", [g3]))[0].n, 1, 'the timeline says so')
+  await say([one('910000_6', -5)])
+  const c6 = await idOf('910000_6')
+  check((await q('select public.lead_comment_to_chat($1, $2) ok', [await reply(c6), '770022']))[0].ok, true, 'a Facebook comment still goes on')
+  check((await row(c6)).channel, 'messenger', 'in Messenger')
+}
+
 console.log(`validate-leads: ${checks} checks passed`)

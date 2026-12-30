@@ -8,6 +8,7 @@
 
 import { adOf, metaMediaUrl, parseMessengerDelivery, type MsgInbound, type MsgKind, type Referral } from '@/lib/messenger/webhook'
 import { OPTION_PAYLOAD } from './messenger'
+import { cutText } from './cut'
 
 export interface PageReply {
   externalId: string
@@ -46,7 +47,7 @@ export function templateText(a: { type?: string; title?: string; payload?: Templ
   const parts = [a.title?.trim() || a.payload.text?.trim() || '', ...buttons(a.payload.buttons)]
   for (const el of a.payload.elements ?? []) parts.push(...[el.title?.trim(), el.subtitle?.trim()].filter((x): x is string => !!x), ...buttons(el.buttons))
   const text = parts.filter(Boolean).join('\n')
-  return text ? text.slice(0, 2000) : null
+  return text ? cutText(text, 2000) : null
 }
 
 const KINDS: Record<string, MsgKind> = { image: 'image', video: 'video', audio: 'audio', file: 'document', location: 'location' }

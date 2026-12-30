@@ -1,5 +1,5 @@
 import { adLabel } from '@/lib/leads/ads'
-import { CHANNEL_LABEL } from '@/lib/leads/channel'
+import { CHANNEL_LABEL, channelOf } from '@/lib/leads/channel'
 import { handedTo } from '@/lib/leads/handoff'
 import { BRAND_BRANCH, branchBrand, passesBranch, type LeadOutlet, type OutletFilter } from '@/lib/leads/outlets'
 import type { OverviewFigures } from '@/lib/leads/overview'
@@ -95,7 +95,7 @@ const pageDays = (d: Days) => ({ r: 'custom', from: d.from, to: d.to })
 /** What names a customer in every list: `id` is what lead_conversation takes. */
 const headOf = (places: Places, c: LeadContact) => ({
   id: c.id, customer: c.name || 'No name', phone: c.phone ? formatPhone(c.phone) : null,
-  brand: places.brand(c.brandId), outlet: places.outlet(c.outletId), channel: CHANNEL_LABEL[c.channel], ad: adLabel(c) ? cut(adLabel(c), 80) : null,
+  brand: places.brand(c.brandId), outlet: places.outlet(c.outletId), channel: CHANNEL_LABEL[channelOf(c)], ad: adLabel(c) ? cut(adLabel(c), 80) : null,
 })
 const whereOf = (places: Places, c: LeadContact) => places.outlet(c.outletId) ?? `${places.brand(c.brandId) ?? 'No brand'} · no outlet`
 
@@ -231,7 +231,7 @@ export const LEADS: readonly PortalTool[] = [
       while (last && Date.parse(last.lastAt) >= since) {
         const older = got(await readMoreChats('', last.lastAt))
         chats.push(...older)
-        last = older.length === 200 ? older.at(-1) : undefined
+        last = older.length >= 200 ? older.at(-1) : undefined
       }
       const marked = new Set(orNone(marks, []))
       const stateOf = (c: LeadContact) => {

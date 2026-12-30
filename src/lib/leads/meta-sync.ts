@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { pageToken } from '@/lib/messenger/send'
 import { GRAPH_VERSION } from '@/lib/whatsapp/send'
 import { commentNote } from './inbox'
+import { cutText } from './cut'
 
 /**
  * Lead View the same as Messenger (mig 20261028100000): a new conversation's earlier messages, Messenger's own unread
@@ -40,7 +41,7 @@ export function cardText(g: GraphCard | undefined): string | null {
   if (!g) return null
   const parts = [g.title?.trim(), g.subtitle?.trim(), ...(g.cta ?? []).map(c => c.title?.trim()).filter(Boolean).map(t => '▸ ' + t)]
   const text = parts.filter(Boolean).join('\n')
-  return text ? text.slice(0, 2000) : null
+  return text ? cutText(text, 2000) : null
 }
 
 /** What a message carried when it had no words: a card, a shared post ("[Shared] <its name>"), else a file's label. */
@@ -61,16 +62,17 @@ export function metaCdn(url: string | null | undefined): string | null {
   return url && /^https:\/\/[A-Za-z0-9.-]+\.(fbcdn\.net|fbsbx\.com|facebook\.com)\//.test(url) ? url.slice(0, 2000) : null
 }
 
-function placeholder(a: { mime_type?: string; name?: string }): string {
-  const mime = a.mime_type ?? ''
+function placeholder(a: { mime_type?: string; name?: string; image_data?: unknown; video_data?: unknown }): string {
+  // Instagram says no type, only which address it has (2026-12-29).
+  const mime = a.mime_type ?? (a.image_data ? 'image/' : a.video_data ? 'video/' : '')
   if (mime.startsWith('image/')) return '[Photo]'
   if (mime.startsWith('video/')) return '[Video]'
   if (mime.startsWith('audio/')) return '[Voice message]'
   return '[File]' + (a.name ? ' ' + a.name : '')
 }
 
-/** A conversation's messages from the Graph, as lead_ingest_history takes them, oldest first. */
-export function historyOf(messages: GraphMessage[], pageId: string): HistoryMessage[] {
+/** A conversation's messages from the Graph, as lead_ingest_history takes them, oldest first. `self` wrote our side: the Page, or the Instagram account. */
+export function historyOf(messages: GraphMessage[], self: string): HistoryMessage[] {
   return messages
     .filter(m => m.id && m.created_time)
     .map(m => {
@@ -78,9 +80,9 @@ export function historyOf(messages: GraphMessage[], pageId: string): HistoryMess
       return {
         mid: m.id,
         // Meta writes "this chat was made from a comment" as the customer's own message.
-        in: m.from?.id !== pageId && !commentNote(m.message ?? ''),
+        in: m.from?.id !== self && !commentNote(m.message ?? ''),
         at: m.created_time as string,
-        body: ((m.message ?? '').trim() || wordlessBody(m)).slice(0, 2000),
+        body: cutText((m.message ?? '').trim() || wordlessBody(m), 2000),
         mediaUrl: a && !a.generic_template ? metaCdn(a.image_data?.url ?? a.video_data?.url ?? a.file_url) : null,
       }
     })
@@ -88,8 +90,8 @@ export function historyOf(messages: GraphMessage[], pageId: string): HistoryMess
 }
 
 /** One customer's conversation's messages from Meta (at most 5 pages of 100). Null when Meta did not answer. */
-async function conversationMessages(pageId: string, psid: string, token: string, fetchImpl: typeof fetch): Promise<GraphMessage[] | null> {
-  const conv = await getJson(graph(`${encodeURIComponent(pageId)}/conversations?platform=messenger&user_id=${encodeURIComponent(psid)}&fields=id`), token, fetchImpl)
+async function conversationMessages(pageId: string, psid: string, platform: 'messenger' | 'instagram', token: string, fetchImpl: typeof fetch): Promise<GraphMessage[] | null> {
+  const conv = await getJson(graph(`${encodeURIComponent(pageId)}/conversations?platform=${platform}&user_id=${encodeURIComponent(psid)}&fields=id`), token, fetchImpl)
   const id = (conv?.data as Array<{ id?: string }> | undefined)?.[0]?.id
   return id ? messagesOf(id, token, fetchImpl) : null
 }
@@ -120,12 +122,12 @@ export async function fillHistory(client: SupabaseClient, contacts: string[], sy
     return 0
   }
   let added = 0
-  for (const c of (wanted.data ?? []) as Array<{ id: string; pageId: string; psid: string }>) {
+  for (const c of (wanted.data ?? []) as Array<{ id: string; pageId: string; psid: string; channel?: string; self?: string | null }>) {
     const token = await pageToken(c.pageId, systemToken, fetchImpl)
     if (!token) continue
-    const messages = await conversationMessages(c.pageId, c.psid, token, fetchImpl)
+    const messages = await conversationMessages(c.pageId, c.psid, c.channel === 'instagram' ? 'instagram' : 'messenger', token, fetchImpl)
     if (!messages) continue
-    const r = await client.rpc('lead_ingest_history', { p_contact: c.id, p_messages: historyOf(messages, c.pageId) })
+    const r = await client.rpc('lead_ingest_history', { p_contact: c.id, p_messages: historyOf(messages, c.self ?? c.pageId) })
     if (r.error) console.error('lead_ingest_history failed:', r.error.message)
     else added += Number(r.data ?? 0)
   }

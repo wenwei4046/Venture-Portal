@@ -145,6 +145,7 @@
   text-align: left;
   line-height: 1.45;
 }
+.row { content-visibility: auto; contain-intrinsic-size: auto 84px; }
 .row:hover { background: rgb(var(--lv-surface-sel)); }
 .row[aria-current='true'] { background: rgb(var(--lv-sel)); }
 .avatar {
@@ -190,7 +191,16 @@
 .rowStatus[data-tone='muted'] { color: rgb(var(--lv-fg-3)); }
 .rowLabels { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgb(var(--lv-fg-4)); min-width: 0; }
 .fill { flex: 1; }
-.rowBrand { color: rgb(var(--lv-fg-4)); white-space: nowrap; }
+.rowBrand { flex: 0 0 auto; max-width: 68%; color: rgb(var(--lv-fg-4)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rowCh { font-weight: 500; color: rgb(var(--lv-fg-2)); }
+/* Which channel, on the avatar's corner: a comment is the quote in its app's colour (2026-12-30). */
+.avatarWrap { position: relative; flex: none; display: flex; align-self: flex-start; }
+.chMark { position: absolute; right: -4px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgb(var(--lv-surface)); display: flex; align-items: center; justify-content: center; color: rgb(var(--lv-surface)); background: rgb(var(--lv-messenger)); }
+.chMark[data-ch='instagram'], .chMark[data-ch='ig_comment'] { background: rgb(var(--lv-instagram)); }
+.chMark[data-ch='whatsapp'] { background: rgb(var(--lv-whatsapp)); }
+.onPost { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 20px; border-bottom: 1px solid rgb(var(--lv-line)); font-size: 12px; color: rgb(var(--lv-fg-2)); min-width: 0; }
+.onPost > .ellipsis { flex: 0 1 auto; min-width: 0; }
+.onPost a { flex: none; color: rgb(var(--lv-accent)); font-weight: 500; }
 .older { cursor: pointer; flex: none; margin: 6px 4px 4px; padding: 10px; border: 1px solid rgb(var(--lv-line)); border-radius: 10px; background: transparent; font-family: inherit; font-size: 13px; color: rgb(var(--lv-fg-2)); }
 .older:hover { background: rgb(var(--lv-surface-hover)); }
 .older:disabled { cursor: default; color: rgb(var(--lv-fg-4)); }

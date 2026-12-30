@@ -13,7 +13,10 @@ import { insertAt } from '@/lib/leads/emoji'
 import { handoffText } from '@/lib/leads/handoff'
 import { phoneStage } from '@/lib/leads/inbox'
 import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
-import { branchLabel, passesBranch, type LeadOutlet } from '@/lib/leads/outlets'
+import type { InboxTotals } from '@/lib/leads/inbox-totals'
+import { useOlderChats } from '@/lib/leads/use-older-chats'
+import OlderChats from '@/components/leads/OlderChats'
+import { BRAND_BRANCH, branchLabel, passesBranch, type LeadOutlet } from '@/lib/leads/outlets'
 import { stageOf, type LeadStage } from '@/lib/leads/stage'
 import type { LeadCardFields, LeadConfig, LeadContact, LeadLabel, LeadThread } from '@/lib/leads/types'
 import { createClient } from '@/lib/supabase/client'
@@ -25,6 +28,7 @@ import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import { useBackStep } from '@/components/member/app/useBackStep'
 import { useUpdatePlace } from '@/components/pwa/useUpdateOnPlace'
 import { cancelVoice, startVoice, stopVoice } from '@/components/member/crm/shared/voice'
+import { CHANNEL_LABEL, channelMenu, channelOf, chatName, type ChannelKey } from '@/lib/leads/channel'
 import { fitForWhatsApp } from '@/lib/leads/whatsapp-fit'
 import type { Screen } from '@/components/me/HubScreen'
 import { MeOverlay } from '@/components/me/MeOverlay'
@@ -55,7 +59,7 @@ import TabBar, { type TabItem } from './TabBar'
 import { LIVE_ACTIONS, type LeadAppActions } from './live-actions'
 import { Scrim, Toast, lv } from './parts'
 import {
-  branchPills, byLastUpdate, chatSub, inboxBadge, inboxChips, initials, leadRowOf, matchesLead, matchesQuery, passes, rowOf, salesGroup, stageChips,
+  branchPills, byLastUpdate, chatSub, inboxBadge, inboxChips, initials, leadRowOf, matchesLead, matchesQuery, passes, rowOf, salesGroup, stageChips, statusCounts,
   stripOf, wallOf, type InboxFilter, type PendingMessage, type SeenState, type Tab,
 } from './vm'
 import s from './lead-app.module.css'
@@ -68,7 +72,7 @@ const HOLD_MS = 600
 const TOAST_MS = 2400
 const TOAST_LONG_MS = 5000
 
-type SheetKind = 'info' | 'brands' | 'emoji' | 'switch' | 'signout'
+type SheetKind = 'info' | 'brands' | 'channels' | 'emoji' | 'switch' | 'signout'
 
 /** Insight's figures for a period are read again after this long (part ③). */
 const INSIGHT_FRESH_MS = 5 * 60_000
@@ -85,6 +89,8 @@ const ME_ICON: Record<Screen, IconName> = {
 export interface LeadAppProps {
   config: LeadConfig
   contacts: LeadContact[]
+  /** Every chat counted, and those that wait whatever their age; null counts the list alone. */
+  totals?: InboxTotals | null
   /** The chat `?c=` named, read with the page. */
   initialThread: LeadThread | null
   initialTab: Tab
@@ -177,12 +183,24 @@ export default function LeadApp(p: LeadAppProps) {
     const t = threads[c.id]?.contact
     return t ? { ...c, outletId: t.outletId, outletBy: t.outletBy, labels: t.labels, blockedAt: t.blockedAt } : c
   }, [threads])
-  // Chats older than the list's 500 a search found (2026-12-15); the list's own row wins.
-  const [older, setOlder] = useState<LeadContact[]>([])
-  const contacts = useMemo(() => {
-    const have = new Set(p.contacts.map(c => c.id))
-    return [...p.contacts, ...older.filter(c => !have.has(c.id))].map(live)
-  }, [p.contacts, older, live])
+  // The Inbox's and Leads' own filters, here because the chats older than the list's 500 are asked for by them
+  // (lib/leads/use-older-chats.ts): as the list is scrolled to its end, or by what is typed.
+  const [filter, setFilter] = useState<InboxFilter>('waiting')
+  // The Branch sheet (2026-12-10): a brand, one outlet, or the chats with none (lib/leads/outlets.ts › passesBranch).
+  const [brand, setBrand] = useState<string>('all')
+  const [channel, setChannel] = useState<ChannelKey | 'all'>('all')
+  const [q, setQ] = useState('')
+  const [stage, setStage] = useState<LeadStage | 'all'>('all')
+  const [lq, setLq] = useState('')
+  const past = useOlderChats({
+    listed: p.contacts, waiting: p.totals?.waiting ?? null, query: tab === 'leads' ? lq : q, read: act.readMoreChats,
+    filter: tab === 'leads' ? { blocked: false, ...(stage === 'all' ? {} : { stage }) } : {
+      blocked: false, ...(brand === 'all' ? {} : brand.startsWith(BRAND_BRANCH) ? { brand: brand.slice(BRAND_BRANCH.length) } : { outlet: brand }),
+      ...(filter === 'handed' ? { handed: true } : {}), ...(filter.startsWith('label:') ? { label: filter.slice(6) } : {}),
+      ...(channel === 'all' ? {} : { channel }),
+    },
+  })
+  const contacts = useMemo(() => [...p.contacts, ...past.rows].map(live), [p.contacts, past.rows, live])
 
   // ── The chat ──
   const [chatId, setChatId] = useState<string | null>(p.initialThread?.contact.id ?? null)
@@ -448,45 +466,39 @@ export default function LeadApp(p: LeadAppProps) {
     { label: 'Customer info', icon: 'userRound', bg: lv('avatar-bg'), fg: lv('pos'), go: () => { setMenu(false); setSheet('info') } },
     { label: chatContact.handedAt ? 'Handed over' : 'Hand over', sub: salesGroup(chatBrand), icon: 'send', bg: lv('accent-tint'), fg: lv('accent'), go: () => { setMenu(false); handOver(chatContact) } },
     { label: 'Mark unread', icon: 'clock', bg: lv('surface-sel'), fg: lv('fg-2'), go: () => markLater(chatContact) },
+    ...(chatContact.commentUrl ? [{ label: channelOf(chatContact) === 'ig_comment' ? 'Open on Instagram' : 'Open on Facebook', sub: chatContact.commentPost ?? undefined, icon: 'externalLink' as const, bg: lv('surface-sel'), fg: lv('fg-2'),
+      go: () => { setMenu(false); window.open(chatContact.commentUrl!, '_blank', 'noopener,noreferrer') } }] : []),
   ] : []
 
   // ── The Inbox ──
-  const [filter, setFilter] = useState<InboxFilter>('waiting')
-  // The Branch sheet (2026-12-10): a brand, one outlet, or the chats with none (lib/leads/outlets.ts › passesBranch).
-  const [brand, setBrand] = useState<string>('all')
   const [searchOpen, setSearchOpen] = useState(false)
-  const [q, setQ] = useState('')
   // Worked out again only when what they read changes — never on a key typed in the reply box.
   const listed = useMemo(() => contacts.filter(c => !c.blockedAt), [contacts])
-  const pool = useMemo(() => listed.filter(c => passesBranch(brand, c.outletId, c.brandId) && matchesQuery(c, q)), [listed, brand, q])
-  const chips = useMemo(() => inboxChips(pool, p.labels, filter, seen), [pool, p.labels, filter, seen])
+  const inBranch = useMemo(() => listed.filter(c => passesBranch(brand, c.outletId, c.brandId) && matchesQuery(c, q)), [listed, brand, q])
+  const pool = useMemo(() => (channel === 'all' ? inBranch : inBranch.filter(c => channelOf(c) === channel)), [inBranch, channel])
+  const everyChat = p.totals?.groups ?? null
+  const counts = useMemo(() => (everyChat && !q.trim() ? statusCounts(everyChat.filter(g => !g.blocked && passesBranch(brand, g.outletId, g.brandId) && (channel === 'all' || g.channel === channel)), pool, seen) : null), [everyChat, q, brand, channel, pool, seen])
+  const channelPills = useMemo(() => {
+    const rows = everyChat && !q.trim() ? everyChat.filter(g => !g.blocked && passesBranch(brand, g.outletId, g.brandId)).map(g => ({ key: g.channel ?? 'messenger' as const, n: g.n })) : inBranch.map(c => ({ key: channelOf(c), n: 1 }))
+    return [{ id: 'all', label: 'All channels', n: rows.reduce((sum, r) => sum + r.n, 0) }, ...channelMenu(rows).map(r => ({ id: r.key as string, label: CHANNEL_LABEL[r.key], n: r.n }))]
+  }, [everyChat, q, brand, inBranch])
+  const chips = useMemo(() => inboxChips(pool, p.labels, filter, seen, counts), [pool, p.labels, filter, seen, counts])
   const rows = useMemo(() => pool.filter(c => passes(c, filter, seen) || c.id === chatId).map(c => rowOf(c, brandName(c.brandId), seen, now)),
     [pool, filter, seen, chatId, brandName, now])
   const badge = useMemo(() => inboxBadge(contacts, seen), [contacts, seen])
-  const pills = useMemo(() => branchPills(contacts, p.config.brands, p.outlets), [contacts, p.config.brands, p.outlets])
+  const pills = useMemo(() => branchPills(everyChat ?? contacts, p.config.brands, p.outlets), [everyChat, contacts, p.config.brands, p.outlets])
   const brandLabel = branchLabel(p.outlets, p.config.brands, brand)
 
   // ── Leads ──
-  const [stage, setStage] = useState<LeadStage | 'all'>('all')
-  const [lq, setLq] = useState('')
-  // Either search also asks for what the list does not hold.
-  const words = (tab === 'leads' ? lq : q).trim()
-  useEffect(() => {
-    if (words.length < 2) return
-    let live = true
-    const t = setTimeout(() => {
-      void act.readMoreChats(words, null).then(r => {
-        if (!live || !r.ok || !r.data.length) return
-        const got = new Set(r.data.map(c => c.id))
-        setOlder(o => [...r.data, ...o.filter(c => !got.has(c.id))])
-      })
-    }, 300)
-    return () => { live = false; clearTimeout(t) }
-  }, [words, act])
   const leadPool = useMemo(() => byLastUpdate(listed), [listed])
-  const leadChips = useMemo(() => stageChips(leadPool, stage), [leadPool, stage])
+  const leadChips = useMemo(() => stageChips(leadPool, stage, everyChat), [leadPool, stage, everyChat])
   const leadRows = useMemo(() => leadPool.filter(c => matchesLead(c, lq) && (stage === 'all' || stageOf(c) === stage))
     .map(c => leadRowOf(c, brandName(c.brandId), p.outlets)), [leadPool, lq, stage, brandName, p.outlets])
+
+  const olderEnd = past.left && !(tab === 'inbox' && filter === 'waiting' && p.totals) ? (
+    <OlderChats onMore={past.more} busy={past.busy} failed={past.failed}
+      style={{ flex: 'none', width: '100%', padding: '16px 20px', textAlign: 'center', fontSize: 13, color: lv('fg-4') }} />
+  ) : null
 
   // ── Profile ──
   const [switching, startSwitch] = useTransition()
@@ -632,12 +644,12 @@ export default function LeadApp(p: LeadAppProps) {
             p.problem ? (
               <div role="alert" style={{ margin: 20, padding: '14px 16px', borderRadius: 14, background: lv('accent-tint'), color: lv('accent'), fontSize: 14 }}>{p.problem}</div>
             ) : (
-              <InboxScreen rows={rows} chips={chips} brandLabel={brandLabel} searchOpen={searchOpen} q={q} onQuery={setQ}
-                onToggleSearch={() => { setSearchOpen(o => !o); setQ('') }} onBrands={() => setSheet('brands')} onChip={setFilter} onOpen={openChat}
-                onBell={() => flash('No new notifications')} onHome={goHome} />
+              <InboxScreen rows={rows} chips={chips} brandLabel={brandLabel} channelLabel={channel === 'all' ? 'All channels' : CHANNEL_LABEL[channel]} searchOpen={searchOpen} q={q} onQuery={setQ}
+                onToggleSearch={() => { setSearchOpen(o => !o); setQ('') }} onBrands={() => setSheet('brands')} onChannels={() => setSheet('channels')} onChip={setFilter} onOpen={openChat}
+                onBell={() => flash('No new notifications')} onHome={goHome} older={olderEnd} />
             )
           ) : tab === 'leads' ? (
-            <LeadsScreen count={leadPool.length} q={lq} onQuery={setLq} chips={leadChips} onChip={setStage} rows={leadRows} onOpen={openChat} />
+            <LeadsScreen count={leadChips.find(c => c.id === 'all')?.n ?? leadPool.length} q={lq} onQuery={setLq} chips={leadChips} onChip={setStage} rows={leadRows} onOpen={openChat} older={olderEnd} />
           ) : tab === 'insight' ? (
             <InsightScreen period={period} onPeriod={setPeriod} data={insight[period]?.data ?? null} problem={insight[period]?.problem ?? null} />
           ) : tab === 'campaigns' ? (
@@ -655,7 +667,7 @@ export default function LeadApp(p: LeadAppProps) {
       </div>
 
       {chatContact ? (
-        <ChatScreen open={chatId !== null} name={chatContact.name || 'Customer'} ini={initials(chatContact.name || '?')} sub={chatSub(chatContact, chatBrand)}
+        <ChatScreen open={chatId !== null} name={chatName(chatContact)} ini={initials(chatContact.name || '?')} sub={chatSub(chatContact, chatBrand)}
           strip={stripOf(chatContact, chatBrand, p.canEdit)} wall={wall} links={links} menu={menuItems} menuOpen={menu}
           onToggleMenu={() => setMenu(m => !m)} onCloseMenu={() => { if (menu) setMenu(false) }} onBack={closeChat} onInfo={() => setSheet('info')}
           onConfirm={() => confirmPhone(chatContact)} onNotPhone={() => notPhone(chatContact)} onHand={() => handOver(chatContact)}
@@ -680,6 +692,7 @@ export default function LeadApp(p: LeadAppProps) {
         onSave={fields => (chatContact ? saveInfo(chatContact, fields) : Promise.resolve('No customer open.'))}
         onOutlet={choice => chatContact && pickOutlet(chatContact, choice)} />
       <BrandSheet open={sheet === 'brands'} pills={pills} picked={brand} onPick={id => { setBrand(id); setSheet(null) }} />
+      <BrandSheet open={sheet === 'channels'} title="Channels" pills={channelPills} picked={channel} onPick={id => { setChannel(id as ChannelKey | 'all'); setSheet(null) }} />
       <EmojiSheet open={sheet === 'emoji'} onPick={pickEmoji} />
       {p.canSwitch ? <SwitchViewSheet open={sheet === 'switch'} busy={switching} onPick={switchTo} /> : null}
       <SignOutSheet open={sheet === 'signout'} busy={signingOut} onCancel={closeSheet} onSignOut={() => void signOut()} />

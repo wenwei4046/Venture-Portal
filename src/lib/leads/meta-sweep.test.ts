@@ -19,7 +19,7 @@ const conv = (id: string, psid: string, at: string, unread = 0) => ({ id, update
 
 describe('Lead View › every Messenger chat is here (2026-12-15)', () => {
   const wanted = ['7001', '7002', '7003']
-  const rpc = vi.fn(async (fn: string, args: Record<string, unknown>) => ({ data: fn === 'lead_sync_check' ? wanted : (args.p_messages as unknown[]).length, error: null }))
+  const rpc = vi.fn(async (fn: string, args: Record<string, unknown>) => ({ data: fn === 'lead_sync_check' ? wanted : fn === 'lead_sync_unread' ? [] : (args.p_messages as unknown[]).length, error: null }))
   const chats: Record<string, unknown[]> = {
     t1: [{ id: 'm2', from: { id: '7001' }, created_time: '2026-12-14T14:53:43+0000', message: 'Pm price' }, { id: 'm1', from: { id: '7001' }, created_time: '2026-12-14T14:53:42+0000', message: NOTE }],
     t2: [{ id: 'm3', from: { id: PAGE }, created_time: '2026-12-14T06:48:53+0000', message: 'Hi! How can we help?' }],
@@ -33,12 +33,50 @@ describe('Lead View › every Messenger chat is here (2026-12-15)', () => {
 
   it('brings in a chat made from a comment, leaves the newest to the webhook, and a greeting nobody answered out', async () => {
     const r = await sweepPage({ rpc } as unknown as SupabaseClient, PAGE, 'SYS', { now: NOW, fetchImpl })
-    expect(r).toEqual({ pageId: PAGE, listed: 4, read: 3, added: 4, failed: 0 })
-    expect((rpc.mock.calls[0][1].p_chats as Array<{ psid: string }>).map(c => c.psid)).toEqual(['7001', '7002', '7003'])
-    const kept = rpc.mock.calls.slice(1).map(c => c[1])
+    expect(r).toEqual({ pageId: PAGE, channel: 'messenger', listed: 4, read: 3, added: 4, failed: 0 })
+    const calls = rpc.mock.calls.filter(c => c[0] !== 'lead_sync_unread')
+    expect((calls[0][1].p_chats as Array<{ psid: string }>).map(c => c.psid)).toEqual(['7001', '7002', '7003'])
+    const kept = calls.slice(1).map(c => c[1])
     expect(kept.map(k => k.p_psid)).toEqual(['7001', '7003'])
     // Meta's note is nobody's message; the comment is the customer's.
     expect((kept[0].p_messages as Array<{ mid: string; in: boolean }>).map(m => [m.mid, m.in])).toEqual([['m1', false], ['m2', true]])
+  })
+
+  it('does the same for Instagram: its account writes our side, no unread count, a chat of only ours read once', async () => {
+    const IG = '17841472774160694'
+    const ig = (id: string, psid: string) => ({ id, updated_time: '2026-12-14T06:48:54+0000', participants: { data: [{ id: IG, username: 'carres' }, { id: psid, username: 'u' + psid }] } })
+    const msgs: Record<string, unknown[]> = {
+      i1: [{ id: 'g2', from: { id: IG }, created_time: '2026-12-14T06:48:54+0000', message: 'Hi' }, { id: 'g1', from: { id: '7001' }, created_time: '2026-12-14T06:48:50+0000', attachments: { data: [{ image_data: { url: 'https://lookaside.fbsbx.com/a' } }] } }],
+      i2: [{ id: 'g3', from: { id: IG }, created_time: '2026-12-14T06:48:54+0000', message: 'Welcome' }],
+    }
+    const asked: string[] = []
+    const f = (async (url: string) => {
+      asked.push(url)
+      return json({ data: url.includes('/conversations') ? [ig('i1', '7001'), ig('i2', '7002')] : msgs[/\/(i\d)\/messages/.exec(url)![1]] })
+    }) as unknown as typeof fetch
+    const r = await sweepPage({ rpc } as unknown as SupabaseClient, PAGE, 'SYS', { now: NOW, igId: IG, fetchImpl: f })
+    expect(r).toEqual({ pageId: PAGE, channel: 'instagram', listed: 2, read: 2, added: 2, failed: 0 })
+    expect(asked[0]).toContain(`${PAGE}/conversations?platform=instagram`)
+    expect(rpc.mock.calls[0][1]).toEqual({ p_page: PAGE, p_channel: 'instagram', p_chats: [{ psid: '7001', at: '2026-12-14T06:48:54+0000', unread: null }, { psid: '7002', at: '2026-12-14T06:48:54+0000', unread: null }] })
+    expect(rpc.mock.calls[1][1]).toMatchObject({ p_psid: '7001', p_name: 'u7001', p_channel: 'instagram', p_messages: [{ mid: 'g1', in: true, body: '[Photo]', mediaUrl: 'https://lookaside.fbsbx.com/a' }, { mid: 'g2', in: false }] })
+    asked.length = 0
+    await sweepPage({ rpc } as unknown as SupabaseClient, PAGE, 'SYS', { now: NOW, igId: IG, fetchImpl: f })
+    expect(asked.some(u => u.includes('/i2/messages'))).toBe(false)
+  })
+
+  it('keeps Messenger’s unread counts, and asks for the unread chats it did not list (2026-12-29)', async () => {
+    const asked: string[] = []
+    const f = (async (url: string) => {
+      asked.push(url)
+      if (url.includes('user_id=8001')) return json({ data: [{ unread_count: 3 }] })
+      if (url.includes('user_id=8002')) return json({ data: [] }) // Meta no longer has it
+      if (url.includes('user_id=8003')) return { ok: false, json: async () => ({ error: {} }) } as Response
+      return json({ data: [conv('t0', '7000', '2026-12-15T03:59:00+0000', 1)] })
+    }) as unknown as typeof fetch
+    const told = vi.fn(async (fn: string, args: Record<string, unknown>) => ({ data: fn === 'lead_sync_unread' && (args.p_chats as Array<{ psid: string }>)[0]?.psid === '7000' ? ['8001', '8002', '8003'] : [], error: null }))
+    await sweepPage({ rpc: told } as unknown as SupabaseClient, PAGE, 'SYS', { now: NOW, fetchImpl: f })
+    const kept = told.mock.calls.filter(c => c[0] === 'lead_sync_unread').map(c => (c[1].p_chats as Array<{ psid: string; unread: number }>).map(x => [x.psid, x.unread]))
+    expect(kept).toEqual([[['7000', 1]], [['8001', 3], ['8002', 0]]])
   })
 
   it('reads at most what it is told', async () => {
@@ -66,5 +104,26 @@ describe('Lead View › every Messenger chat is here (2026-12-15)', () => {
     expect((await GET(new Request('https://erp.example/api/lead-sync'))).status).toBe(503)
     delete process.env.META_SYSTEM_USER_TOKEN
     expect(admin.from).not.toHaveBeenCalled()
+  })
+})
+
+describe('sweepPages', () => {
+  it('asks every Page at once, and one that fails leaves the others', async () => {
+    const { sweepPages } = await import('./meta-sweep')
+    let going = 0, most = 0
+    const slow = vi.spyOn(globalThis, 'fetch').mockImplementation(async u => {
+      most = Math.max(most, ++going)
+      await new Promise(r => setTimeout(r, 5))
+      going--
+      return String(u).includes('/222/') ? new Response('{}', { status: 500 }) : Response.json({ data: [] })
+    })
+    const client = {
+      from: () => ({ select: () => ({ not: () => ({ is: async () => ({ data: [{ fb_page_id: '111', ig_account_id: '999' }, { fb_page_id: '222', ig_account_id: null }], error: null }) }) }) }),
+      rpc: async () => ({ data: [], error: null }),
+    } as unknown as SupabaseClient
+    const r = await sweepPages(client, 'token')
+    slow.mockRestore()
+    expect(r.map(x => [x.pageId, x.channel])).toEqual([['111', 'messenger'], ['111', 'instagram']])
+    expect(most).toBe(3)
   })
 })

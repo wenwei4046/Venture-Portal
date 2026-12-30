@@ -1,5 +1,6 @@
 import { adLabel, adsManagerLink } from '@/lib/leads/ads'
 import type { LeadContact } from '@/lib/leads/types'
+import { channelOf } from '@/lib/leads/channel'
 import { Bi, CHANNEL_LABEL } from './bits'
 import s from './lead.module.css'
 
@@ -14,7 +15,7 @@ export default function AdInfo({ contact }: { contact: LeadContact }) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span className={s.label}><Bi en="Source" zh="来源" /></span>
-        <span style={{ fontSize: 13 }}>{CHANNEL_LABEL[contact.channel]} · Organic</span>
+        <span style={{ fontSize: 13 }}>{CHANNEL_LABEL[channelOf(contact)]} · Organic</span>
       </div>
     )
   }
@@ -28,7 +29,7 @@ export default function AdInfo({ contact }: { contact: LeadContact }) {
         <span className={s.hint}><Bi en="Name not known yet — name it on Settings › Ads, or fetch it from Meta." zh="还不知道广告名称：可在 Settings › Ads 取名或从 Meta 抓取。" /></span>
       ) : null}
       <span className={s.hint}>
-        {CHANNEL_LABEL[contact.channel]}{where ? ` · ${where}` : ''}
+        {CHANNEL_LABEL[channelOf(contact)]}{where ? ` · ${where}` : ''}
         {contact.adName && contact.sourceAd && contact.sourceAd !== contact.adName ? ` · "${contact.sourceAd}"` : ''}
       </span>
       {contact.adLink || manager ? (

@@ -13,6 +13,7 @@ import type { AgentMore, Correction, DataFile } from './agent'
 import type { DataFolder } from './data-center'
 import type { QuickReply } from './quick'
 import type { LeadPage, StaffLeave } from './pages'
+import type { InboxTotals } from './inbox-totals'
 import type { LeadOutlet } from './outlets'
 import type { LeadVisit } from './visits'
 import type { OverviewData } from './overview'
@@ -70,6 +71,11 @@ export function loadDismissed(): Promise<Read<number[]>> {
 /** The Inbox's list, latest first. */
 export function loadInbox(): Promise<Read<LeadContact[]>> {
   return rpc<LeadContact[]>('lead_inbox', undefined, 'The inbox')
+}
+
+/** How many chats there are, by what the Inbox filters on, and every one that waits whatever its age (mig 20261229170000). */
+export function loadInboxTotals(): Promise<Read<InboxTotals>> {
+  return rpc<InboxTotals>('lead_inbox_totals', undefined, 'The inbox')
 }
 
 /** The chats the signed-in person marked unread to answer later (mig 20261028110000). */

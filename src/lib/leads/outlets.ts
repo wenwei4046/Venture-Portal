@@ -29,6 +29,9 @@ export function passesOutlet(filter: OutletFilter, outletId: string | null | und
   return outletId === filter
 }
 
+/** How many chats an item stands for (`n` — lib/leads/inbox-totals.ts); a chat itself, one. */
+const weight = (t: unknown) => (t as { n?: number }).n ?? 1
+
 export type OutletMenuRow =
   | { kind: 'item'; value: OutletFilter; label: string; count: number | null }
   | { kind: 'head'; label: string }
@@ -64,7 +67,7 @@ export function outletCounts<T>(items: T[], outletOf: (t: T) => string | null | 
   const m = new Map<string, number>()
   for (const t of items) {
     const k = outletOf(t) || 'none'
-    m.set(k, (m.get(k) ?? 0) + 1)
+    m.set(k, (m.get(k) ?? 0) + weight(t))
   }
   return m
 }
@@ -108,8 +111,8 @@ export function branchMenu(outlets: LeadOutlet[], brands: Pick<LeadBrand, 'id' |
 /** How many of `items` each row of the Branch menu would show: 'all', each brand ('b:' + id), each outlet, 'none'. */
 export function branchCounts<T>(items: T[], outletOf: (t: T) => string | null | undefined, brandsOf: (t: T) => string | string[] | null | undefined): Map<string, number> {
   const m = new Map<string, number>()
-  const add = (k: string) => m.set(k, (m.get(k) ?? 0) + 1)
   for (const t of items) {
+    const add = (k: string) => m.set(k, (m.get(k) ?? 0) + weight(t))
     add('all')
     add(outletOf(t) || 'none')
     const b = brandsOf(t)

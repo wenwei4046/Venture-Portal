@@ -122,7 +122,7 @@ describe('the sidebar’s data', () => {
   it('hands Dept Pool every department, the added ones included, to whoever reads them all', async () => {
     mocks.requireAuth.mockResolvedValue(withActions({ id: 'f', role: 'finance', permissions: ['dept_pool', 'reports', 'dept_reports'] }))
     const data = await navDataFor()
-    expect(data.deptPoolDepts?.map((d) => d.label)).toEqual(['Venture', 'Marketing', 'Finance', 'HR', 'Director Office', 'IT', 'Revenue Department'])
+    expect(data.deptPoolDepts?.map((d) => d.label)).toEqual(['Venture', 'Marketing', 'Finance', 'HR', 'Director Office', 'Director', 'IT', 'Revenue Department'])
   })
 
   it('keeps the Revenue sub-departments beside them', async () => {
@@ -130,7 +130,7 @@ describe('the sidebar’s data', () => {
     const data = await navDataFor()
     expect(data.revenueSubDepts).toEqual([{ slug: 'fair', name: 'Fair' }])
     expect(data.revenueSub).toBe('fair')
-    expect(data.deptPoolDepts).toHaveLength(7)
+    expect(data.deptPoolDepts).toHaveLength(8)
   })
 
   it('hands whoever does not read the reports none', async () => {

@@ -27,6 +27,9 @@ import { VoiceNote } from '@/components/member/crm/shared/voice-note'
 import { cancelVoice, recTime, startVoice, stopVoice } from '@/components/member/crm/shared/voice'
 import { fitForWhatsApp } from '@/lib/leads/whatsapp-fit'
 import { VOICE_OURS, VOICE_THEIRS } from './voice-palette'
+import { countOf, rowsToCount, type InboxGroup, type InboxTotals, type OlderFilter } from '@/lib/leads/inbox-totals'
+import { useOlderChats } from '@/lib/leads/use-older-chats'
+import OlderChats from '@/components/leads/OlderChats'
 import { outletCounts, passesOutlet, type LeadOutlet, type OutletFilter } from '@/lib/leads/outlets'
 import { REPLIERS, adGroupMenu, adGroupOf, replierOf, type Replier } from '@/lib/leads/inbox-filters'
 import { previewReplies, previewScope, previewSees, stopped, type TeamMember } from '@/lib/leads/team'
@@ -35,6 +38,7 @@ import { answeringNow, ruleReply, ruleSource, type RuleOf } from '@/lib/leads/ru
 import { infoEntries, infoShortcuts, type LeadInfo } from '@/lib/leads/info'
 import { FILES_MAX, type StepFile } from '@/lib/leads/template'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
+import { CHANNEL_TAG, channelMenu, channelOf, chatName, type ChannelKey } from '@/lib/leads/channel'
 import { CHANNEL_LABEL, initials } from './bits'
 import Popover from './ui/Popover'
 import { MenuItem } from './ui/ContextMenu'
@@ -62,14 +66,18 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'handed', label: 'Handed' },
 ]
 const LIST_REFRESH_MS = 15_000
-/** lead_inbox hands this many chats; a shorter list is all of them. */
-const LIST_MAX = 500
+/** The filter a menu's own counts leave out. */
+type Skip = 'branch' | 'ad' | 'replier' | 'channel'
+
+const CH_ICON: Record<ChannelKey, LeadIconName> = { messenger: 'message-circle', instagram: 'instagram', whatsapp: 'message-circle', comment: 'message-square-quote', ig_comment: 'message-square-quote' }
+
 /** A message lands as a row or two (the message, a template's answer): read once, a moment after the last. */
 const LIVE_SETTLE_MS = 300
 
 export default function InboxView({
   config,
   contacts: listed,
+  totals = null,
   initialThread,
   initialQuery = '',
   canReply,
@@ -88,6 +96,8 @@ export default function InboxView({
 }: {
   config: LeadConfig
   contacts: LeadContact[]
+  /** Every chat counted, and those that wait whatever their age (mig 20261229170000); null counts the list alone. */
+  totals?: InboxTotals | null
   initialThread: LeadThread | null
   /** The header's search, handed in on the address (`?q=`). */
   initialQuery?: string
@@ -132,22 +142,19 @@ export default function InboxView({
   // The list holds the newest 500 chats; an ad or campaign picked brings in all of its own (2026-12-10 — the user: Inbox
   // "All 33" for an ad Insight counts 239 for, "要，改"). Kept while it stays picked; the 500 win where both have a chat.
   const [adExtra, setAdExtra] = useState<{ key: string; rows: LeadContact[] }>({ key: '', rows: [] })
-  // Older than the 500 (2026-12-15): what a search found, and what "Load older chats" brought; the list's own row wins.
-  const [older, setOlder] = useState<LeadContact[]>([])
-  const [noOlder, setNoOlder] = useState(false)
-  const [loadingOlder, startOlder] = useTransition()
-  const olderFrom = useRef<string | null>(null)
-  const keepOlder = useCallback((rows: LeadContact[]) => setOlder(o => {
-    const got = new Set(rows.map(c => c.id))
-    return [...rows, ...o.filter(c => !got.has(c.id))]
-  }), [])
-  useEffect(() => {
-    const words = query.trim()
-    if (words.length < 2) return
-    let live = true
-    const t = setTimeout(() => { void readMoreChats(words, null).then(r => { if (live && r.ok && r.data.length) keepOlder(r.data) }) }, 300)
-    return () => { live = false; clearTimeout(t) }
-  }, [query, keepOlder])
+  const [replier, setReplier] = useState<Replier | 'all'>('all')
+  // Messenger, Instagram, each one's comments (2026-12-30 — the user: "要让我分辨ig,fb,留言").
+  const [channel, setChannel] = useState<ChannelKey | 'all'>('all')
+  const [channelOpen, setChannelOpen] = useState(false)
+  // Older than the 500: brought as the list is scrolled to its end, or by what is typed (lib/leads/use-older-chats.ts).
+  const wanted: OlderFilter = {
+    blocked: blockedOnly,
+    ...(brand !== 'all' ? { brand } : {}), ...(outlet !== 'all' ? { outlet } : {}), ...(filter === 'handed' ? { handed: true } : {}),
+    ...(adGroup === 'organic' ? { ad: 'none' } : adGroup.startsWith('a:') ? { ad: adGroup.slice(2) } : {}), ...(replier !== 'all' ? { replier } : {}), ...(label ? { label } : {}),
+    ...(channel !== 'all' ? { channel } : {}),
+  }
+  const past = useOlderChats({ listed, waiting: totals?.waiting ?? null, query, filter: wanted, read: readMoreChats })
+  const older = past.rows
   const contacts = useMemo(() => {
     const extra = [...(adExtra.key === adGroup ? adExtra.rows : []), ...older]
     if (!extra.length) return listed
@@ -164,7 +171,6 @@ export default function InboxView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adGroup])
   const [adOpen, setAdOpen] = useState(false)
-  const [replier, setReplier] = useState<Replier | 'all'>('all')
   const [replierOpen, setReplierOpen] = useState(false)
   const [selected, setSelected] = useState<string | null>(initialThread?.contact.id ?? contacts[0]?.id ?? null)
   const [threads, setThreads] = useState<Record<string, LeadThread>>(initialThread ? { [initialThread.contact.id]: initialThread } : {})
@@ -191,18 +197,10 @@ export default function InboxView({
   const labelsOf = (c: LeadContact) => threads[c.id]?.contact.labels ?? c.labels ?? []
   const inScope = (c: LeadContact) => !va || previewSees(va, threads[c.id]?.contact.outletId ?? c.outletId)
   const outletOf = (c: LeadContact) => threads[c.id]?.contact.outletId ?? c.outletId
-  const loadOlder = () => startOlder(async () => {
-    // From the oldest chat reached without a gap: the list's last, or the last one loaded under it.
-    const from = olderFrom.current && olderFrom.current < (listed.at(-1)?.lastAt ?? '') ? olderFrom.current : listed.at(-1)?.lastAt
-    if (!from) return
-    const r = await readMoreChats('', from)
-    if (!r.ok) { setError(r.reason); return }
-    if (r.data.length) { keepOlder(r.data); olderFrom.current = r.data.at(-1)!.lastAt }
-    if (r.data.length < 200) setNoOlder(true)
-  })
   // Every filter but `skip` — each menu counts the chats its own pick would show (2026-12-07).
-  const passes = (c: LeadContact, skip?: 'branch' | 'ad' | 'replier') => {
+  const passes = (c: LeadContact, skip?: Skip) => {
     if (!inScope(c)) return false
+    if (skip !== 'channel' && channel !== 'all' && channelOf(c) !== channel) return false
     if (!!(threads[c.id]?.contact.blockedAt ?? c.blockedAt) !== blockedOnly) return false
     if (label && !labelsOf(c).some(l => l.id === label)) return false
     if (skip !== 'branch' && (!passesOutlet(outlet, outletOf(c)) || (brand !== 'all' && c.brandId !== brand))) return false
@@ -217,18 +215,33 @@ export default function InboxView({
   const stateOf = (c: LeadContact) => inboxState({ ...c, unread: unreadOf(c) })
   const inTab = (c: LeadContact) => filter === 'all' || stateOf(c) === filter
   const searched = contacts.filter(c => passes(c))
-  const branchRows = contacts.filter(c => passes(c, 'branch') && inTab(c))
+  // Every chat, not only those read so far — unless what is asked can only be told from a chat itself.
+  const groups = totals && !q && !label && !unreadOnly ? totals.groups : null
+  const groupPasses = (g: InboxGroup, skip?: Skip) => (!va || previewSees(va, g.outletId)) && g.blocked === blockedOnly
+    && (skip === 'branch' || (passesOutlet(outlet, g.outletId) && (brand === 'all' || g.brandId === brand)))
+    && (skip === 'ad' || adGroup === 'all' || adGroupOf(g).key === adGroup)
+    && (skip === 'replier' || replier === 'all' || g.replier === replier)
+    && (skip === 'channel' || channel === 'all' || g.channel === channel)
+  const rowsOf = (tab: Filter, skip?: Skip) => (groups
+    ? rowsToCount(groups.filter(g => groupPasses(g, skip)), contacts.filter(c => passes(c, skip) && stateOf(c) === 'waiting')
+      .map(c => ({ ...c, outletId: outletOf(c), replier: replierOf(threads[c.id]?.contact ?? c) })), tab)
+    : contacts.filter(c => passes(c, skip) && inTab(c)).map(c => ({ ...c, outletId: outletOf(c), replier: replierOf(threads[c.id]?.contact ?? c), n: 1 })))
+  const branchRows = rowsOf(filter, 'branch')
   const perBrand = brandCounts(branchRows)
-  const perOutlet = outletCounts(branchRows, outletOf)
-  const adMenu = adGroupMenu(contacts.filter(c => passes(c, 'ad') && inTab(c)))
-  const replierRows = contacts.filter(c => passes(c, 'replier') && inTab(c))
-  const perReplier = (v: Replier) => replierRows.filter(c => replierOf(threads[c.id]?.contact ?? c) === v).length
-  const counts = useMemo(() => {
+  const perOutlet = outletCounts(branchRows, c => c.outletId)
+  const adMenu = adGroupMenu(rowsOf(filter, 'ad'))
+  const replierRows = rowsOf(filter, 'replier')
+  const channels = channelMenu(rowsOf(filter, 'channel').map(c => ({ key: 'commentIg' in c ? channelOf(c as LeadContact) : c.channel ?? 'messenger', n: c.n })))
+  const perReplier = (v: Replier) => countOf(replierRows.filter(c => c.replier === v))
+  const ofList = useMemo(() => {
     const n: Record<Filter, number> = { waiting: 0, answered: 0, handed: 0, all: searched.length }
     for (const c of searched) n[stateOf(c)]++
     return n
     // eslint-disable-next-line react-hooks/exhaustive-deps -- stateOf reads readAt, listed
   }, [searched, readAt, marks])
+  const counts: Record<Filter, number> = groups
+    ? { waiting: ofList.waiting, answered: countOf(rowsOf('answered')), handed: countOf(rowsOf('handed')), all: countOf(rowsOf('all')) }
+    : ofList
   const shown = searched.filter(c => filter === 'all' || stateOf(c) === filter || c.id === selected)
   // Previewing: nothing they may see → the chat and customer columns are one empty state.
   const vaEmpty = !!va && !contacts.some(inScope)
@@ -345,14 +358,25 @@ export default function InboxView({
           <LeadIcon name="workflow" size={15} className={s.muteIcon} /><span>{replierLabel}</span><LeadIcon name="chevron-down" size={15} className={s.muteIcon} />
         </button>
         <Popover open={replierOpen} onClose={() => setReplierOpen(false)} style={{ top: 36, left: 0, width: 240 }} label="Who replies">
-          <MenuItem selected={replier === 'all'} count={replierRows.length} onSelect={() => { setReplier('all'); setReplierOpen(false) }}>Anyone replying</MenuItem>
+          <MenuItem selected={replier === 'all'} count={countOf(replierRows)} onSelect={() => { setReplier('all'); setReplierOpen(false) }}>Anyone replying</MenuItem>
           {REPLIERS.map(r => (
             <MenuItem key={r.v} selected={replier === r.v} count={perReplier(r.v)} onSelect={() => { setReplier(r.v); setReplierOpen(false) }}>{r.label}</MenuItem>
           ))}
         </Popover>
       </div>
-      {adGroup !== 'all' || replier !== 'all' ? (
-        <button type="button" className={s.topClear} onClick={() => { setAdGroup('all'); setReplier('all') }}>Clear</button>
+      <div className={s.topWrap}>
+        <button type="button" className={s.topBtn} data-on={channel !== 'all' || undefined} onClick={() => setChannelOpen(o => !o)} aria-haspopup="menu" aria-expanded={channelOpen}>
+          <LeadIcon name="message-circle" size={15} className={s.muteIcon} /><span>{channel === 'all' ? 'All channels' : CHANNEL_LABEL[channel]}</span><LeadIcon name="chevron-down" size={15} className={s.muteIcon} />
+        </button>
+        <Popover open={channelOpen} onClose={() => setChannelOpen(false)} style={{ top: 36, left: 0, width: 240 }} label="Channel">
+          <MenuItem selected={channel === 'all'} count={channels.reduce((n, c) => n + c.n, 0)} onSelect={() => { setChannel('all'); setChannelOpen(false) }}>All channels</MenuItem>
+          {channels.map(c => (
+            <MenuItem key={c.key} selected={channel === c.key} count={c.n} onSelect={() => { setChannel(c.key); setChannelOpen(false) }}>{CHANNEL_LABEL[c.key]}</MenuItem>
+          ))}
+        </Popover>
+      </div>
+      {adGroup !== 'all' || replier !== 'all' || channel !== 'all' ? (
+        <button type="button" className={s.topClear} onClick={() => { setAdGroup('all'); setReplier('all'); setChannel('all') }}>Clear</button>
       ) : null}
     </div>
     <div className={s.grid}>
@@ -449,10 +473,13 @@ export default function InboxView({
             const tags = [...labelsOf(c).map(l => l.name), ...(c.isTest ? ['Test'] : [])]
             return (
               <button key={c.id} type="button" className={s.row} aria-current={c.id === selected} onClick={() => pick(c.id)}>
-                <span className={s.avatar} aria-hidden="true">{initials(c.name)}</span>
+                <span className={s.avatarWrap}>
+                  <span className={s.avatar} aria-hidden="true">{initials(c.name)}</span>
+                  <span className={s.chMark} data-ch={channelOf(c)} title={CHANNEL_LABEL[channelOf(c)]}><LeadIcon name={CH_ICON[channelOf(c)]} size={10} /></span>
+                </span>
                 <span className={s.rowBody}>
                   <span className={s.rowTop}>
-                    <span className={s.rowName} data-waiting={st === 'waiting' || undefined}>{c.name || '—'}</span>
+                    <span className={s.rowName} data-waiting={st === 'waiting' || undefined}>{chatName(c, '—')}</span>
                     <span className={s.rowTime} data-unread={unread ? '' : undefined}>{whenShort(c.lastAt, config.today)}</span>
                   </span>
                   <span className={s.rowMid}>
@@ -463,14 +490,14 @@ export default function InboxView({
                     <span className={s.rowStatus} data-tone={status.tone}>{status.text}</span>
                     {tags.length ? <span className={s.rowLabels}>· {tags.join(' · ')}</span> : null}
                     <span className={s.fill} />
-                    <span className={s.rowBrand}>{brands.get(c.brandId)?.name ?? '—'}</span>
+                    <span className={s.rowBrand}><span className={s.rowCh}>{CHANNEL_TAG[channelOf(c)]}</span> · {brands.get(c.brandId)?.name ?? '—'}</span>
                   </span>
                 </span>
               </button>
             )
           })}
-          {listed.length >= LIST_MAX && !noOlder && !q ? (
-            <button type="button" className={s.older} disabled={loadingOlder} onClick={loadOlder}>{loadingOlder ? 'Loading…' : 'Load older chats'}</button>
+          {past.left && !(totals && (filter === 'waiting' || unreadOnly)) && !(groups && ofList[filter] >= counts[filter]) ? (
+            <OlderChats className={s.older} onMore={past.more} busy={past.busy} failed={past.failed} />
           ) : null}
         </div>
       </section>
@@ -635,6 +662,8 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
   const botOn = now.kind !== 'cs'
   const state = inboxState({ ...contact, unread: 0 })
   const isWa = contact.channel === 'whatsapp'
+  const isComment = contact.channel === 'comment'
+  const igComment = channelOf(contact) === 'ig_comment'
   // WhatsApp past 24 hours: only an approved template goes (a test chat is only recorded, so it is never shut).
   const [clock, setClock] = useState(() => Date.now())
   useEffect(() => { if (!isWa) return; const t = window.setInterval(() => setClock(Date.now()), 30_000); return () => window.clearInterval(t) }, [isWa])
@@ -742,8 +771,8 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
       <div className={s.chatHead}>
         <span className={s.chatAvatar} aria-hidden="true">{initials(contact.name)}</span>
         <div className={s.who}>
-          <span className={s.whoName}>{contact.name || '—'}</span>
-          <span className={s.whoSub}>{chatSub(brand?.name ?? '', CHANNEL_LABEL[contact.channel], ad, dayLabel(contact.createdAt))}</span>
+          <span className={s.whoName}>{chatName(contact, '—')}</span>
+          <span className={s.whoSub}>{chatSub(brand?.name ?? '', CHANNEL_LABEL[channelOf(contact)], ad, dayLabel(contact.createdAt))}</span>
         </div>
         {isWa ? null : <RuleChip contact={thread?.contact ?? contact} />}
         <Assignee contact={thread?.contact ?? contact} canManage={canManage} onChanged={onSent} />
@@ -780,7 +809,12 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
                     <LeadIcon name="ban" size={16} className={s.moreIcon} />{blockedAt ? 'Unblock' : 'Block'}
                   </button>
                 ) : null}
-                {contact.adLink || manager ? <div className={s.moreSep} /> : null}
+                {contact.adLink || manager || contact.commentUrl ? <div className={s.moreSep} /> : null}
+                {contact.commentUrl ? (
+                  <a role="menuitem" className={s.moreItem} href={contact.commentUrl} target="_blank" rel="noopener noreferrer" onClick={() => setMenuOpen(false)}>
+                    <LeadIcon name="external-link" size={16} className={s.moreIcon} />{igComment ? 'View the post on Instagram' : 'View the comment'}
+                  </a>
+                ) : null}
                 {contact.adLink ? (
                   <a role="menuitem" className={s.moreItem} href={contact.adLink} target="_blank" rel="noopener noreferrer" onClick={() => setMenuOpen(false)}>
                     <LeadIcon name="external-link" size={16} className={s.moreIcon} />View the ad
@@ -804,7 +838,14 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           ) : null}
         </div>
       </div>
-      <ReplyWindow lastInAt={lastInAt} whatsapp={isWa} />
+      {isComment ? (
+        <div className={s.onPost}>
+          <LeadIcon name={igComment ? 'instagram' : 'facebook'} size={14} className={s.muteIcon} />
+          <span className={s.ellipsis} title={contact.commentPost ?? undefined}>{contact.commentPost ? `On the post: ${contact.commentPost}` : 'On a post'}</span>
+          {contact.commentUrl ? <a href={contact.commentUrl} target="_blank" rel="noopener noreferrer">{igComment ? 'Open on Instagram' : 'Open on Facebook'}</a> : null}
+        </div>
+      ) : null}
+      <ReplyWindow lastInAt={lastInAt} whatsapp={isWa} comment={isComment} ig={igComment} />
 
       <div className={s.messages} ref={scroller} data-runs="">
         <div style={{ flex: 1 }} />
@@ -839,7 +880,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
                   {media && isMediaPlaceholder(m.body) ? null : <div className={s.bubble}><RichText text={m.body} /></div>}
                   {canReply && m.mid && !contact.isTest ? (
                     <span className={s.msgActions}>
-                      {!out ? (
+                      {!out && !isComment ? (
                         <span className={s.reactWrap}>
                           <button type="button" className={s.msgAction} title="React" aria-label="React" onClick={() => setReacting(r => (r === m.id ? null : m.id))} disabled={sending}><LeadIcon name="smile" size={15} /></button>
                           {reacting === m.id ? (
@@ -948,8 +989,8 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
               ))}
             </Popover>
             <div className={s.composerTools}>
-              <button type="button" className={s.tool} title="File" aria-label="File" disabled={sending} onClick={() => filePick.current?.click()}><LeadIcon name="paperclip" size={18} /></button>
-              <button type="button" className={s.tool} title="Photo or video" aria-label="Photo or video" disabled={sending} onClick={() => photoPick.current?.click()}><LeadIcon name="image" size={18} /></button>
+              <button type="button" className={s.tool} title="File" aria-label="File" disabled={sending || isComment} onClick={() => filePick.current?.click()}><LeadIcon name="paperclip" size={18} /></button>
+              <button type="button" className={s.tool} title="Photo or video" aria-label="Photo or video" disabled={sending || isComment} onClick={() => photoPick.current?.click()}><LeadIcon name="image" size={18} /></button>
               <button type="button" className={s.tool} title="Emoji" aria-label="Emoji" disabled={sending} aria-expanded={emojiOpen} onClick={() => setEmojiOpen(o => !o)}><LeadIcon name="smile" size={18} /></button>
               {isWa ? <button type="button" className={s.tool} title="Voice note" aria-label="Voice note" disabled={sending} onClick={() => void record()}><LeadIcon name="mic" size={18} /></button> : null}
               <input ref={photoPick} type="file" accept="image/*,video/*" hidden onChange={e => { pickFile(e.target.files?.[0]); e.target.value = '' }} />
@@ -957,7 +998,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
             </div>
             <EmojiMenu open={emojiOpen} onClose={() => setEmojiOpen(false)} onPick={putEmoji} />
             <textarea ref={replyBox} className={s.reply} rows={1} value={text} onChange={e => setText(e.target.value)} maxLength={2000}
-              aria-label="Reply" placeholder={botOn ? `${now.label} is waiting on ${first} — a reply from you stops it` : `Type your reply to ${first}, or / for shortcuts`}
+              aria-label="Reply" placeholder={isComment ? 'Your reply goes to their Messenger — one for each comment, within 7 days' : botOn ? `${now.label} is waiting on ${first} — a reply from you stops it` : `Type your reply to ${first}, or / for shortcuts`}
               onKeyDown={e => {
                 // Tab takes the first shortcut offered; Enter sends, Shift+Enter starts a new line.
                 if (e.key === 'Tab' && qm?.matches.length) { e.preventDefault(); putQuick(qm.matches[0]); return }
@@ -1057,7 +1098,7 @@ function Assignee({ contact, canManage, onChanged }: { contact: LeadContact; can
       <button type="button" className={s.assignee} onClick={toggle} aria-haspopup="menu" aria-expanded={open} disabled={busy} title="Give this chat to a CS">{body}</button>
       <Popover open={open} onClose={() => setOpen(false)} style={{ top: 38, right: 0 }} label="Give this chat to">
         {agents === null && !error ? <div className={s.moreHead}>Loading…</div> : null}
-        {contact.channel === 'whatsapp' ? null : <MenuItem selected={!!contact.aiOn} disabled={busy || !!contact.aiOn} onSelect={toAi}>✦ AI Agent</MenuItem>}
+        {contact.channel === 'whatsapp' || contact.channel === 'comment' ? null : <MenuItem selected={!!contact.aiOn} disabled={busy || !!contact.aiOn} onSelect={toAi}>✦ AI Agent</MenuItem>}
         {(agents ?? []).map(a => (
           <MenuItem key={a.id} selected={!contact.aiOn && contact.assignedTo === a.id} disabled={busy} onSelect={() => give(a.id)}>{a.name}</MenuItem>
         ))}
@@ -1233,7 +1274,7 @@ function giIcon(n: string | undefined): LeadIconName {
  * line, the current one glowing; "颜色还是以我们的主色调为主"). A node a day from the customer's last message, the 24-hour one
  * dashed (templates and the AI stop there); the glow is now, its pill the time left.
  */
-function ReplyWindow({ lastInAt, whatsapp = false }: { lastInAt: string | null; whatsapp?: boolean }) {
+function ReplyWindow({ lastInAt, whatsapp = false, comment = false, ig = false }: { lastInAt: string | null; whatsapp?: boolean; comment?: boolean; ig?: boolean }) {
   const days = whatsapp ? 1 : REPLY_DAYS
   // Messenger: a node a day. WhatsApp: its one day, a node every six hours.
   const nodes = whatsapp ? 4 : REPLY_DAYS
@@ -1247,7 +1288,7 @@ function ReplyWindow({ lastInAt, whatsapp = false }: { lastInAt: string | null; 
   const fmt = (ms: number, o: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleString('en-GB', { ...o, timeZone: 'Asia/Kuala_Lumpur' })
   const until = fmt(w.endsAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
   return (
-    <div className={s.window} data-tone={w.tone} title={whatsapp ? "WhatsApp lets you reply for 24 hours after the customer's last message; after that, only an approved template." : `Messenger lets you reply for ${REPLY_DAYS} days after the customer's last message; templates and the AI only for the first 24 hours.`}>
+    <div className={s.window} data-tone={w.tone} title={whatsapp ? "WhatsApp lets you reply for 24 hours after the customer's last message; after that, only an approved template." : comment ? `${ig ? 'Instagram' : 'Facebook'} lets you answer a comment once, in ${ig ? 'a private message' : 'Messenger'}, within 7 days.` : `Messenger lets you reply for ${REPLY_DAYS} days after the customer's last message; templates and the AI only for the first 24 hours.`}>
       <div className={s.wTrack} aria-label={`Reply window: ${w.left}`}>
         <span className={s.wLine} />
         <span className={s.wFill} style={{ width: `${w.pct}%` }} />
@@ -1256,9 +1297,9 @@ function ReplyWindow({ lastInAt, whatsapp = false }: { lastInAt: string | null; 
           const past = at <= w.pct ? '' : undefined
           return (
             <span key={i}>
-              <span className={s.wNode} style={{ left: `${at}%` }} data-past={past} data-auto={!whatsapp && i === 1 ? '' : undefined} />
+              <span className={s.wNode} style={{ left: `${at}%` }} data-past={past} data-auto={!whatsapp && !comment && i === 1 ? '' : undefined} />
               <span className={s.wDate} style={{ left: `${at}%` }} data-past={past}>
-                {i === 0 ? 'Last msg' : whatsapp ? `${i * 6}h` : i === 1 ? '24h · auto off' : fmt(start + i * 864e5, { day: 'numeric', month: 'short' })}
+                {i === 0 ? (comment ? 'Comment' : 'Last msg') : whatsapp ? `${i * 6}h` : i === 1 && !comment ? '24h · auto off' : fmt(start + i * 864e5, { day: 'numeric', month: 'short' })}
               </span>
             </span>
           )
@@ -1271,8 +1312,8 @@ function ReplyWindow({ lastInAt, whatsapp = false }: { lastInAt: string | null; 
         ) : null}
       </div>
       <div className={s.wSide}>
-        {w.tone === 'shut' ? <span className={s.wUntil}>{whatsapp ? 'Closed — send a template' : 'Closed — the customer must write first'}</span> : <span className={s.wUntil}>Reply by {until}</span>}
-        {w.tone !== 'shut' && !whatsapp ? <span className={s.wAuto}>{w.autoOpen ? 'Auto replies on' : 'Person only'}</span> : null}
+        {w.tone === 'shut' ? <span className={s.wUntil}>{whatsapp ? 'Closed — send a template' : comment ? 'Closed — 7 days have passed' : 'Closed — the customer must write first'}</span> : <span className={s.wUntil}>Reply by {until}</span>}
+        {w.tone !== 'shut' && !whatsapp && !comment ? <span className={s.wAuto}>{w.autoOpen ? 'Auto replies on' : 'Person only'}</span> : null}
       </div>
     </div>
   )

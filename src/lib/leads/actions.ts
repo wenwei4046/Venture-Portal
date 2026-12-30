@@ -20,8 +20,10 @@ import { NOTE_MAX, type FolderColor } from './data-center'
 import { readLink } from './link-read'
 import { textFresh } from './file-text'
 import { readAndKeep } from './file-text-server'
-import { deliver, deliverFile, sendReaction } from './messenger'
+import { COMMENT_FILES, deliver, deliverFile, deliverToComment, sendReaction } from './messenger'
+import { pageToken, profileName } from '@/lib/messenger/send'
 import { markSeen } from './meta-sync'
+import type { OlderFilter } from './inbox-totals'
 import { accountNumbers, accountTemplates, deliverWhatsApp, deliverWhatsAppFile, deliverWhatsAppTemplate, reactWhatsApp, readWhatsApp, subscribeAccount, type WaLine } from './whatsapp-server'
 import type { LeadWaTemplate } from './whatsapp'
 import { fillTemplate } from '@/lib/whatsapp/send'
@@ -85,15 +87,15 @@ export async function readAdChats(adIds: string[]): Promise<LeadOutcome<LeadCont
 
 /**
  * Chats beyond the newest 500 (2026-12-15, mig 20261215120000 — CS could not find older ones by name): by what is
- * typed (a name, phone, last words), or the next 200 older than `before`. A read — Lead View · View on the Inbox.
+ * typed (a name, phone, last words), or the next 200 older than `before`, of what the list is filtered by. A read — Lead View · View on the Inbox.
  */
-export async function readMoreChats(query: string, before: string | null): Promise<LeadOutcome<LeadContact[]>> {
+export async function readMoreChats(query: string, before: string | null, filter?: OlderFilter): Promise<LeadOutcome<LeadContact[]>> {
   await requireActionOn('/leads', 'leads', 'view')
   const q = String(query ?? '').trim().slice(0, 80)
   if (before !== null && Number.isNaN(Date.parse(before))) return { ok: true, data: [] }
   if (q.length < 2 && before === null) return { ok: true, data: [] }
   const supabase = (await createClient()) as unknown as SupabaseClient
-  const { data, error } = await supabase.rpc('lead_inbox_more', { p_query: q, p_before: before })
+  const { data, error } = await supabase.rpc('lead_inbox_more', { p_query: q, p_before: before, ...(filter && Object.keys(filter).length ? { p_filter: filter } : {}) })
   if (error) return { ok: false, reason: refusal(error, 'The older conversations could not be read.') }
   return { ok: true, data: (data ?? []) as LeadContact[] }
 }
@@ -170,7 +172,7 @@ export async function reactToMessage(messageId: number, emoji: string | null): P
 
 /** Send a reply just recorded; null when it went (or is a test's, kept here only), else why not. */
 async function deliverReply(messageId: number, replyToMid: string | null = null): Promise<string | null> {
-  const target = await quiet<{ isTest: boolean; channel: string; pageId: string | null; psid: string; body: string; lastInAt: string | null } | null>(
+  const target = await quiet<{ isTest: boolean; channel: string; pageId: string | null; psid: string; commentId?: string | null; commentIg?: boolean; body: string; lastInAt: string | null } | null>(
     'lead_reply_target', { p_message: messageId }, '')
   // Before mig 20261026110000 (no lead_reply_target), or a test conversation: recorded, as it always was.
   if (!target.ok || !target.data || target.data.isTest) return null
@@ -178,10 +180,18 @@ async function deliverReply(messageId: number, replyToMid: string | null = null)
   // Messenger and Instagram Direct both go through the brand's Facebook Page (mig 20261027110010 keeps it on an
   // Instagram conversation); the PSID is the Instagram-scoped id there.
   const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
-  const result = t.channel === 'whatsapp'
+  const result: { mid: string; psid?: string | null } | { error: string } = t.channel === 'comment'
+    ? await deliverToComment({ pageId: t.pageId, commentId: t.commentId ?? null, ig: t.commentIg, body: t.body, lastInAt: t.lastInAt }, token)
+    : t.channel === 'whatsapp'
     ? await deliverWhatsApp({ number: t.pageId, waId: t.psid, body: t.body, lastInAt: t.lastInAt, replyToMid }, token)
     : await deliver({ pageId: t.pageId, psid: t.psid, body: t.body, lastInAt: t.lastInAt, replyToMid }, token)
   await quiet<null>('lead_reply_sent', { p_message: messageId, p_mid: 'mid' in result ? result.mid : null, p_error: 'error' in result ? result.error : null }, '')
+  // A comment answered goes on as the person's Messenger or Instagram chat (migs 20261230010000, 20261230030000).
+  if ('mid' in result && result.psid && t.pageId && token) {
+    const page = t.commentIg ? null : await pageToken(t.pageId, token) // an Instagram comment names its writer
+    const name = page ? await profileName(t.pageId, result.psid, page) : null
+    await quiet<boolean>('lead_comment_to_chat', { p_message: messageId, p_psid: result.psid, p_name: name }, '')
+  }
   revalidatePath('/leads', 'layout')
   return 'error' in result ? result.error : null
 }
@@ -211,6 +221,8 @@ async function deliverMedia(messageId: number, path: string, mime: string): Prom
   const filename = path.replace(/^.*\//, '').replace(/^[0-9a-f-]{36}-/, '')
   const result = error || !file
     ? { error: 'The file could not be read back to send it.' }
+    : t.channel === 'comment'
+      ? { error: COMMENT_FILES }
     : t.channel === 'whatsapp'
       ? await deliverWhatsAppFile({ number: t.pageId, waId: t.psid, lastInAt: t.lastInAt, caption: isMediaPlaceholder(t.body) ? '' : t.body }, file, filename, mime, token)
       : await deliverFile({ pageId: t.pageId, psid: t.psid, lastInAt: t.lastInAt }, file, filename, mime, token)

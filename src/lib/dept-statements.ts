@@ -5,7 +5,8 @@ import { reportRange, type ReportRange } from './report-range'
 // user: 我要把每个 department 的 cash flow, P&L 放过来 — Venture, Marketing,
 // Finance, HR, Director Office, IT, Revenue Department). The figures are the
 // reports' own, read for one segment — the same as picking it in Reports.
-// The Director is not listed (the user's list leaves it out).
+// The Director is listed since 2026-12-30 (the user, looking for it: "加 Director"; their first list left it out):
+// the segment's totals, as Reports shows them — a director's own working stays on the Director Pool.
 
 export interface StatementDept {
   /** The page's address: /dept-pool/statements/<slug>. */
@@ -23,9 +24,10 @@ const CORE: readonly StatementDept[] = [
   { slug: 'finance', label: 'Finance', segment: 'finance', poolPath: '/dept-pool/finance' },
   { slug: 'hr', label: 'HR', segment: 'hr', poolPath: '/dept-pool/hr' },
   { slug: 'director-office', label: 'Director Office', segment: 'director_office', poolPath: '/dept-pool/director-office' },
+  { slug: 'director', label: 'Director', segment: 'director' },
 ]
 
-/** The five, then every department added since (IT, Revenue Department …) in the registry's order. */
+/** The six, then every department added since (IT, Revenue Department …) in the registry's order. */
 export function statementDepts(registry: readonly DeptRegistryRow[]): StatementDept[] {
   const extras = extraFullDepts([...registry]).map((d) => ({
     slug: (d.segmentKey as string).replace(/_/g, '-'),

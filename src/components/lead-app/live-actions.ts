@@ -1,6 +1,7 @@
 import {
   handLeadToGroup, leadMediaLinks, markUnread, quickReplyUsed, readMoreChats, readPhoneInsight, readThread, replyToLead, saveLeadCard, sendLeadMedia, setContactOutlet, type LeadOutcome,
 } from '@/lib/leads/actions'
+import type { OlderFilter } from '@/lib/leads/inbox-totals'
 import type { PhoneInsight, PhonePeriod } from '@/lib/leads/insight'
 import type { LeadCardFields, LeadContact, LeadThread } from '@/lib/leads/types'
 import { createClient } from '@/lib/supabase/client'
@@ -13,7 +14,7 @@ import { createClient } from '@/lib/supabase/client'
 export interface LeadAppActions {
   readThread: (contactId: string) => Promise<LeadOutcome<LeadThread | null>>
   /** Chats beyond the newest 500 (2026-12-15): what a search names. */
-  readMoreChats: (query: string, before: string | null) => Promise<LeadOutcome<LeadContact[]>>
+  readMoreChats: (query: string, before: string | null, filter?: OlderFilter) => Promise<LeadOutcome<LeadContact[]>>
   replyToLead: (contactId: string, body: string) => Promise<LeadOutcome<{ id: number; notSent: string | null }>>
   sendLeadMedia: (contactId: string, path: string, mime: string, caption: string) => Promise<LeadOutcome<{ id: number; notSent: string | null }>>
   leadMediaLinks: (paths: string[]) => Promise<LeadOutcome<Record<string, string>>>
