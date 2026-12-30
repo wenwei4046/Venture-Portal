@@ -11,7 +11,7 @@
 //   the level. Levels run in order (≤ 3).
 // - Request changes goes back to the stage's `back` (or stays), clearing the approvals from there to here.
 // - Due dates: working days, Monday to Friday (the user, 2026-11-13: "只算周一到周五" — no holidays), ending 18:00
-//   in the office. Late = whole days past due, rounded up.
+//   in the office — or, for a task that says so, every day there is (2026-12-31: `every`). Late = whole days past due, rounded up.
 
 import { addDays, weekdayOf } from './board'
 
@@ -100,13 +100,13 @@ export function backWorkDays(day: string, n: number): string {
   return d
 }
 
-/** Each stage's day, counted back from the day the last one is due: one before another is due as many working days earlier as
- * that one takes (mkt_date_back). */
-export function datesBack(due: string, slas: readonly number[]): string[] {
+/** Each stage's day, counted back from the day the last one is due: one before another is due as many days earlier as that one takes
+ * (mkt_date_back) — working days, or `every` day there is. */
+export function datesBack(due: string, slas: readonly number[], every = false): string[] {
   let day = due
   return [...slas].reverse().map(sla => {
     const at = day
-    day = backWorkDays(day, sla)
+    day = daysBack(day, sla, every)
     return at
   }).reverse()
 }
@@ -120,6 +120,10 @@ export function addWorkDays(day: string, n: number): string {
   }
   return d
 }
+
+/** `n` days after `day`, or before it: working days, or `every` day there is (mkt_shift_days). */
+export const daysOn = (day: string, n: number, every = false) => (every ? addDays(day, Math.max(0, Math.trunc(n))) : addWorkDays(day, n))
+export const daysBack = (day: string, n: number, every = false) => (every ? addDays(day, -Math.max(0, Math.trunc(n))) : backWorkDays(day, n))
 
 /** Each stage's first and last day: the first starts on `base`, each is due its SLA in working days after the one
  * before (the first, after `base`); a later stage starts the working day after the one before is due. As

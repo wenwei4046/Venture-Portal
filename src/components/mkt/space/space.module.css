@@ -89,7 +89,7 @@ h1:has(~ .who) { min-width: 0; }
 .ping > svg { width: 15px; height: 15px; }
 .ping:disabled { color: rgb(var(--mv-grey)); background: none; cursor: default; }
 
-/* Past this person, or finished: one quiet list. */
+/* Finished: one quiet list. */
 .ended { padding: var(--mv-g); border-radius: var(--mv-out); background: rgb(var(--mv-sheet)); }
 .row {
   display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 0 9px; width: 100%; padding: 8px 10px; border-radius: var(--mv-in);
@@ -99,12 +99,9 @@ h1:has(~ .who) { min-width: 0; }
 .row[data-fresh], .week[data-fresh] { background: color-mix(in srgb, var(--mv-run) 14%, transparent); }
 .row > i { width: 16px; height: 16px; }
 .lane[data-lane='done'] .row > i { color: var(--mv-done); }
-.lane[data-lane='follow'] .row > i { color: var(--mv-run); }
 .row > span { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
 .row > small { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
 .row > time { display: inline-flex; align-items: center; gap: 4px; font-size: var(--mv-s); line-height: 16px; white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
-.row > time > svg { width: 12px; height: 12px; }
-.row > time[data-tone='late'] { font-weight: 600; color: rgb(var(--mv-late)); }
 /* Nothing to accept: the person's buddy sits there. A lane a held card may go to: its place. */
 .empty { display: grid; place-items: end center; height: 112px; border-radius: var(--mv-out); background: rgb(var(--mv-black) / .03); }
 .empty > img { width: 72px; height: 72px; margin-bottom: 10px; object-fit: contain; animation: spaceBuddy .3s cubic-bezier(.2, .8, .2, 1); }
@@ -210,9 +207,10 @@ h1:has(~ .who) { min-width: 0; }
   .lanes { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .col, .part { display: contents; }
   .lane[data-lane='ok'] { order: 1; }
-  .lane[data-lane='wait'] { order: 2; }
-  .lane[data-lane='follow'] { order: 3; }
-  .lane[data-lane='done'] { order: 4; }
+  .lane[data-lane='soon'] { order: 2; }
+  .lane[data-lane='wait'] { order: 3; }
+  .lane[data-lane='charge'] { order: 4; }
+  .lane[data-lane='done'] { order: 5; }
   .empty { height: 96px; }
   .act { height: 36px; }
   .head { position: relative; top: auto; height: 36px; border-radius: var(--mv-in); }

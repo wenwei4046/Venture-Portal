@@ -1,22 +1,26 @@
 // My Space (Marketing View v2, 2026-12-27 — note 02; the prototype's `lanes()`, `next()`, `sent()`, `monthOf()`, `turns()`,
-// `weekBoard()`, `movesOf()`): every task one person has a part in, by whose turn it is — seven lanes, each task in one of
-// them — or by the week it was accepted for. A month at a time, so that what is done does not pile up. What each task is comes
+// `weekBoard()`, `movesOf()`): every task one person has a part in, by whose turn it is — each task in one lane, and what they
+// are in charge of in one of its own besides (Loo, 31 Dec 2026) — or by the week it was accepted for. A month at a time, so that what is done does not pile up. What each task is comes
 // from the server (space-tasks.ts); the page reckons its lanes, its words and its next step here, and again every minute. Pure.
 
 import { addDays, addMonths, mondayOf, MONTH_NAMES, shortDay, WEEKDAYS, weekdayOf, type StageAt } from './board'
 import { PIC_ID } from './flow'
-import { behindWords, heldNext, planWords, standOf, type Lane, type Stand } from './stand'
+import { heldNext, planWords, standOf, type Lane, type Stand } from './stand'
 import { whyNot } from './why'
 import { stampWords, type WorkRow } from './work-list'
 import { officeDay } from '../office-time'
 
-/** new: given to me, not accepted · todo: accepted, not begun · way: begun, or sent back · ok: waits for my yes · wait: with
- * somebody else and mine again later · follow: my part is over, the task is not · done: finished, with a part of mine. */
-export type SpaceLane = 'new' | 'todo' | 'way' | 'ok' | 'wait' | 'follow' | 'done'
+/** new: given to me, not accepted · todo: accepted, not begun · way: begun, or sent back · ok: waits for my yes · soon: mine as soon as
+ * whoever has it hands it on · wait: with somebody else, and mine again later than that · charge: I am in charge of it, whoever has it ·
+ * done: finished, with a part of mine. My part over and nothing of mine to come: in none (Loo, 31 Dec 2026). */
+export type SpaceLane = 'new' | 'todo' | 'way' | 'ok' | 'soon' | 'wait' | 'charge' | 'done'
 export const SPACE_LANES: readonly { key: SpaceLane; name: string }[] = [
-  { key: 'new', name: 'Assigned' }, { key: 'todo', name: 'Pending' }, { key: 'way', name: 'On the way' }, { key: 'ok', name: 'Approval' },
-  { key: 'wait', name: 'Waiting' }, { key: 'follow', name: 'Following' }, { key: 'done', name: 'Done' },
+  { key: 'new', name: 'Assigned' }, { key: 'todo', name: 'Pending' }, { key: 'way', name: 'Ongoing' }, { key: 'ok', name: 'Approval' },
+  { key: 'soon', name: 'Coming soon' }, { key: 'wait', name: 'Waiting' }, { key: 'charge', name: 'In charge' }, { key: 'done', name: 'Done' },
 ]
+/** The lanes of what somebody else has: who that is stands on the card. */
+const THEIRS: readonly SpaceLane[] = ['soon', 'wait', 'charge']
+export const isTheirs = (lane: SpaceLane) => THEIRS.includes(lane)
 export const laneName = (k: SpaceLane) => SPACE_LANES.find(l => l.key === k)?.name ?? ''
 
 /** Somebody by their staff id — or by their name alone, off the team's list. */
@@ -69,6 +73,10 @@ export interface SpaceTask {
   opener: SpaceWho
   /** The PIC's name, for a yes of theirs. */
   pic: string | null
+  /** Who is in charge of it, whether a stage is theirs or not; a sub-task's: its task's. */
+  charge: string[]
+  /** Its stages' days are every day there is, not working days alone. */
+  everyDay?: true
   /** This person did something for it. */
   had: boolean
   /** What still has to be filled in on the stage in hand, and how many sub-tasks are still out. */
@@ -118,13 +126,15 @@ export const hasIt = (t: SpaceTask, faces: Faces): SpaceFace => {
 
 // ── Whose turn ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Where it is this person's turn again: a stage, or a yes for one. */
-export function nextOf(t: SpaceTask, me: string): { i: number; yes: boolean } | null {
+/** Where it is this person's turn again: a stage, or a yes for one. `soon`: as soon as whoever has it now hands it on, or says yes. */
+export function nextOf(t: SpaceTask, me: string): { i: number; yes: boolean; soon: boolean } | null {
   if (t.done || !me) return null
   for (let i = t.at; i < t.stages.length; i += 1) {
     const s = t.stages[i]
-    if (i > t.at && s.who === me) return { i, yes: false }
-    if (s.yes.some((level, k) => level.includes(me) && !(i === t.at && t.waits.length && k <= t.level))) return { i, yes: true }
+    if (i > t.at && s.who === me) return { i, yes: false, soon: i === t.at + 1 }
+    const open = (k: number) => !(i === t.at && t.waits.length && k <= t.level)
+    const k = s.yes.findIndex((level, k) => level.includes(me) && open(k))
+    if (k >= 0) return { i, yes: true, soon: i === t.at && k === s.yes.findIndex((level, k) => level.length > 0 && open(k)) }
   }
   return null
 }
@@ -135,18 +145,26 @@ export function sentBy(t: SpaceTask, me: string): boolean {
   return (t.stages[t.at].review ? t.stages[t.at - 1]?.who : t.stages[t.at].who) === me
 }
 
-/** Which lane a task is in for one person; null: no part of it is theirs. */
+/** Are they in charge of it: of the task, not of what it was split into. */
+export const inChargeOf = (t: SpaceTask, me: string) => !!me && !t.row.part && t.charge.includes(me)
+
+/** Which lane a task is in for one person, by whose turn it is; null: no part of it is theirs now, nor to come. What they are in
+ * charge of stands under In charge besides (`lanesOf`). */
 export function laneOf(t: SpaceTask, me: string): SpaceLane | null {
-  if (t.done) return t.had ? 'done' : null
+  if (t.done) return t.had || inChargeOf(t, me) ? 'done' : null
   if (me && t.waits.includes(me)) return 'ok'
   if (me && !t.waits.length && t.stages[t.at]?.who === me) return t.lane === 'new' || t.lane === 'todo' ? t.lane : 'way'
-  if (sentBy(t, me) || nextOf(t, me)) return 'wait'
-  return t.had ? 'follow' : null
+  // What they handed in themselves comes back to them, or goes on: they wait for a yes.
+  if (sentBy(t, me)) return 'wait'
+  const next = nextOf(t, me)
+  return next && (next.soon ? 'soon' : 'wait')
 }
+/** Does a task stand anywhere in this person's space. */
+export const isIn = (t: SpaceTask, me: string) => laneOf(t, me) !== null || inChargeOf(t, me)
 
-/** Somebody waits for a task when they opened it, when what they handed in waits for a yes, or when a stage or a yes of theirs
+/** Somebody waits for a task when they opened it, when they are in charge of it, when what they handed in waits for a yes, or when a stage or a yes of theirs
  * is still to come — as `mkt_waits_on` has it; for a sub-task, whoever gave it, and its person once it is sent. */
-export const waitsFor = (t: SpaceTask, who: string) => !!who && !t.done && ((!t.row.part && t.opener.id === who) || sentBy(t, who) || !!nextOf(t, who))
+export const waitsFor = (t: SpaceTask, who: string) => !!who && !t.done && ((!t.row.part && t.opener.id === who) || t.charge.includes(who) || sentBy(t, who) || !!nextOf(t, who))
 
 /** Who has it now: whoever does it, or the first who has to say yes — the PIC when nobody here does. */
 export const holderOf = (t: SpaceTask): string | null => (t.waits.length ? t.waits.find(x => x !== PIC_ID) ?? PIC_ID : t.stages[t.at]?.who ?? null)
@@ -161,15 +179,17 @@ const ms = (at: string | null | undefined) => (at ? Date.parse(at) || 0 : 0)
 
 export type Lanes = Record<SpaceLane, SpaceTask[]>
 
-/** Everybody's lanes hold a task once: what was just handed on first, then what is late, then what is not accepted, then what
+/** Everybody's lanes hold a task once — and again under In charge, whoever has it, when they are —: what was just handed on first, then what is late, then what is not accepted, then what
  * was sent back, then the soonest day — Assigned: the latest to come; Done: the last finished. */
 export function lanesOf(tasks: readonly SpaceTask[], me: string, now: Date, last = ''): Lanes {
-  const of: Lanes = { new: [], todo: [], way: [], ok: [], wait: [], follow: [], done: [] }
+  const of: Lanes = { new: [], todo: [], way: [], ok: [], soon: [], wait: [], charge: [], done: [] }
   const stand = new Map<SpaceTask, Stand>()
   for (const t of tasks) {
     const lane = laneOf(t, me)
-    if (!lane) continue
-    of[lane].push(t)
+    const runs = !t.done && inChargeOf(t, me)
+    if (!lane && !runs) continue
+    if (lane) of[lane].push(t)
+    if (runs) of.charge.push(t)
     stand.set(t, standNow(t, now))
   }
   const st = (t: SpaceTask) => stand.get(t) as Stand
@@ -177,7 +197,7 @@ export function lanesOf(tasks: readonly SpaceTask[], me: string, now: Date, last
   const bad = (a: SpaceTask, b: SpaceTask) => st(b).late - st(a).late || Number(slow(st(b))) - Number(slow(st(a)))
   const by: Partial<Record<SpaceLane, (a: SpaceTask, b: SpaceTask) => number>> = {
     new: (a, b) => Number(slow(st(b))) - Number(slow(st(a))) || ms(b.came) - ms(a.came),
-    follow: (a, b) => bad(a, b) || text(allDue(a), allDue(b)),
+    charge: (a, b) => bad(a, b) || text(allDue(a), allDue(b)),
     done: (a, b) => ms(b.done) - ms(a.done),
   }
   const soon = (a: SpaceTask, b: SpaceTask) => bad(a, b) || Number(b.lane === 'back') - Number(a.lane === 'back') || text(a.stages[a.at]?.due, b.stages[b.at]?.due)
@@ -234,10 +254,10 @@ export const spanWords = (a: string, b: string) => (a.slice(0, 7) === b.slice(0,
 /** "Mon, 28 Dec". */
 const namedDay = (d: string) => `${WEEKDAYS[weekdayOf(d)]}, ${shortDay(d)}`
 
-/** The day a task stands on: its stage's; the plan's last one when this person's part is over; done, the day it was finished. */
+/** The day a task stands on: its stage's; the plan's last one for whoever is in charge of all of it; done, the day it was finished. */
 export function dayOf(t: SpaceTask, lane: SpaceLane): string {
   if (lane === 'done') return t.done ? officeDay(t.done).format('YYYY-MM-DD') : ''
-  return (lane === 'follow' ? allDue(t) : t.stages[t.at]?.due) ?? ''
+  return (lane === 'charge' ? allDue(t) : t.stages[t.at]?.due) ?? ''
 }
 
 /** A month holds what is due in it. This one also holds what is late from before and all that is going on now: only what is
@@ -341,7 +361,7 @@ export function weekBoard(tasks: readonly SpaceTask[], me: string, m: SpaceMonth
       day: late ? stand.says : !s.due ? '–' : was ? shortDay(s.due) : s.due === today ? 'Today' : namedDay(s.due),
       says: was ? (s.doneAt ? `Done ${shortDay(officeDay(s.doneAt).format('YYYY-MM-DD'))}` : 'Done') : s.due ? `Due ${shortDay(s.due)}${i === t.at && stand.plan ? `, plan ${shortDay(stand.plan)}` : ''}` : '',
       sign: kind === 'sent' ? `Sent to ${hasIt(t, faces).name}` : kind === 'later' ? `Comes back after ${t.stages[i - 1]?.name ?? ''}`
-        : { todo: 'Pending', way: 'On the way', back: 'Changes', ok: 'Needs your approval', done: 'Done' }[kind],
+        : { todo: 'Pending', way: 'Ongoing', back: 'Changes', ok: 'Needs your approval', done: 'Done' }[kind],
     }
   }
   return {
@@ -424,7 +444,7 @@ export const rungLately = (t: SpaceTask, now: Date) => { const n = rung(t); retu
 
 export function cardOf(t: SpaceTask, lane: SpaceLane, me: string, faces: Faces, now: Date): SpaceCard {
   const stand = standNow(t, now)
-  const wait = lane === 'wait'
+  const wait = isTheirs(lane)
   const back = t.lane === 'back'
   const asked = t.waits.length > 0
   const has = holderOf(t)
@@ -441,7 +461,8 @@ export function cardOf(t: SpaceTask, lane: SpaceLane, me: string, faces: Faces, 
       }
   const giver: SpaceWho | string | null | undefined = asked ? doer : t.from ?? (t.at ? t.stages[t.at - 1]?.who : t.opener)
   const mine = !giver || (typeof giver === 'string' ? giver : giver.id) === me
-  const next = wait ? nextOf(t, me) : null
+  // Whoever is in charge looks at all of it, not at their own turn.
+  const next = wait && lane !== 'charge' ? nextOf(t, me) : null
   // A sub-task's begins with its person's yes: accepted, delivered, looked at.
   const unsaid = !!t.row.part && t.lane === 'new'
   const way = t.stages.flatMap((s, i): WayPiece[] => {
@@ -461,17 +482,8 @@ export function cardOf(t: SpaceTask, lane: SpaceLane, me: string, faces: Faces, 
   }
 }
 
-/** Past this person's part: how far it is and when all of it is due — and, pointed at, how far behind that it is. Finished: when it was. */
-export function lineOf(t: SpaceTask, faces: Faces, now: Date): { sub: string; when: string; bad: boolean; says: string } {
-  if (t.done) return { sub: t.row.co?.name ?? 'Marketing', when: shortDay(dayOf(t, 'done')), bad: false, says: 'Finished' }
-  const stand = standNow(t, now)
-  const end = allDue(t)
-  const bad = stand.sign === 'late'
-  return {
-    sub: `${hasIt(t, faces).name} · ${t.stages[t.at]?.name ?? ''}`, bad, when: bad ? stand.says : end ? shortDay(end) : '–',
-    says: [end ? `All done by ${shortDay(end)}` : '', stand.behind ? behindWords(stand.behind) : ''].filter(Boolean).join(', '),
-  }
-}
+/** Finished: whose it is, and when that was. */
+export const lineOf = (t: SpaceTask): { sub: string; when: string } => ({ sub: t.row.co?.name ?? 'Marketing', when: shortDay(dayOf(t, 'done')) })
 
 /** Late, or not accepted: what a shut lane says of itself. */
 export const badOf = (list: readonly SpaceTask[], now: Date) => list.filter(t => standNow(t, now).sign === 'late').length
@@ -514,18 +526,19 @@ export function movesOf(t: SpaceTask, lane: SpaceLane, me: string): Partial<Reco
   return !to || to === 'way' ? undefined : { [to]: 'send' }
 }
 
+type Counts = Pick<SpaceTask, 'everyDay'>
 /** The day a stage is somebody's by once it comes to them: from whoever had it (`from`), or from the stage before. */
-const dueFor = (s: SpaceStage, to: string | null, at: string, from?: string | null): string | null =>
-  heldNext(from === undefined ? {} : { own: s.due, who: from ?? '' }, { was: from === undefined ? 'plan' : 'do', is: 'do', from: from ?? '', to: to ?? '', due: s.plan, starts: s.starts, days: s.days }, new Date(at)).own ?? null
+const dueFor = ({ everyDay: every }: Counts, s: SpaceStage, to: string | null, at: string, from?: string | null): string | null =>
+  heldNext(from === undefined ? {} : { own: s.due, who: from ?? '' }, { was: from === undefined ? 'plan' : 'do', is: 'do', from: from ?? '', to: to ?? '', due: s.plan, starts: s.starts, days: s.days, every }, new Date(at)).own ?? null
 /** …and by when a yes to it is asked for. */
-const yesBy = (s: SpaceStage, at: string): string | null =>
-  heldNext({ own: s.due, who: s.who ?? '' }, { was: 'do', is: 'yes', to: s.who ?? '', due: s.plan, days: s.days, asked: true }, new Date(at)).day ?? null
+const yesBy = ({ everyDay: every }: Counts, s: SpaceStage, at: string): string | null =>
+  heldNext({ own: s.due, who: s.who ?? '' }, { was: 'do', is: 'yes', to: s.who ?? '', due: s.plan, days: s.days, every, asked: true }, new Date(at)).day ?? null
 
 /** Passed on: new to whoever has it now — accepted already when they took it for themselves —, with days of their own. A part of it
  * stays with whoever passed it on, and with `me` when they had taken it. */
 export const passOn = (t: SpaceTask, staff: string, by: SpaceWho, at: string, me: string): SpaceTask => ({
   ...t, had: t.had || by.id === me || t.lane !== 'new', from: by, came: at, lane: staff === by.id ? 'todo' : 'new', nudge: null,
-  stages: t.stages.map((s, i) => (i === t.at ? { ...s, who: staff, due: dueFor(s, staff, at, s.who) } : s)),
+  stages: t.stages.map((s, i) => (i === t.at ? { ...s, who: staff, due: dueFor(t, s, staff, at, s.who) } : s)),
 })
 
 /** Where a task stands once a step is taken: what the page draws while the answer is on its way — the database decides. */
@@ -535,14 +548,14 @@ export function stepOn(t: SpaceTask, what: SpaceStep, me: string, at: string, pi
   const had = { ...t, had: true, nudge: null, from: null, missing: [], open: 0 }
   const s = t.stages[t.at]
   const level = s.yes.findIndex(l => l.length > 0)
-  const asked = t.stages.map((x, i) => (i === t.at ? { ...x, due: yesBy(x, at) } : x))
+  const asked = t.stages.map((x, i) => (i === t.at ? { ...x, due: yesBy(t, x, at) } : x))
   if (level >= 0) return { ...had, stages: asked, lane: 'ok', waits: s.yes[level], level, ver: t.ver + 1, sent: at }
   const stages = t.stages.map((x, i): SpaceStage => {
     if (i === t.at) return { ...x, doneAt: at }
     if (i !== t.at + 1) return x
     const who = pick ?? x.who
     // A sub-task's yes is by the day it was given with.
-    return { ...x, who, due: x.review ? yesBy(s, at) : dueFor(x, who, at) }
+    return { ...x, who, due: x.review ? yesBy(t, s, at) : dueFor(t, x, who, at) }
   })
   const next = stages[t.at + 1]
   if (!next) return { ...had, stages, done: at, lane: 'done' }

@@ -687,7 +687,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_minutes_list',
   // Finished tasks and the Ideation Bank (mig 20261220180000): read by Marketing · View; an idea written, changed and
   // deleted by whoever wrote it or Marketing · Manage; who is told once a task is done, by its owner or Marketing · Manage.
-  'mkt_done_tasks', 'mkt_ideas_list', 'mkt_idea_save', 'mkt_idea_delete', 'mkt_task_notify',
+  'mkt_done_tasks', 'mkt_ideas_list', 'mkt_idea_save', 'mkt_idea_delete', 'mkt_task_notify', 'mkt_task_in_charge',
   'mkt_contents_list', 'mkt_content_save', 'mkt_content_delete', 'mkt_task_contents',
   // Marketing's campaigns (mig 20261227050000): the list, one whole, and what one is made with — Marketing · View; made by
   // Marketing · Create, changed by Edit, linked by either; deleted and put back by whoever made it or Marketing · Manage.

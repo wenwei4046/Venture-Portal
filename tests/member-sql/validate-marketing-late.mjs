@@ -49,13 +49,13 @@ const m = await marketingDb()
 const { q, one, peek, peek1, as, asSystem } = m
 const refuses = async (text, params, pattern, what) => check(await q(text, params).then(() => 'went through', e => (pattern.test(e.message) ? 'refused' : e.message)), 'refused', what)
 {
-  const next = (held, s, when) => peek1(`SELECT public.mkt_held_next($1::jsonb, $2, $3, $4, $5, $6::date, $7::date, $8, $9, $10, ($11::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur'))`,
+  const next = (held, s, when) => peek1(`SELECT public.mkt_held_next($1::jsonb, $2, $3, $4, $5, $6::date, $7::date, $8, $9, $10, ($11::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur')${s.every ? ', true' : ''})`,
     [JSON.stringify(held), s.was, s.is, s.from, s.to, s.due, s.starts, s.days, !!s.hand, !!s.asked, when])
   for (const [c, plan, part] of [...cases.stages.map(c => [c, c.plan ?? cases.stage, false]), ...cases.parts.map(c => [c, cases.part, true])]) {
     let [held, is, who, due] = [{}, 'plan', '', plan.due]
     const days = []
     for (const [when, what, to] of c.steps) {
-      const base = { was: is, from: who, to: who, due, starts: plan.starts, days: plan.days }
+      const base = { was: is, from: who, to: who, due, starts: plan.starts, days: plan.days, every: c.every }
       if (what === 'set' && !(held.day > due && to < held.day)) due = to
       const s = { comes: { is: 'do', to, was: part || c.first ? 'new' : 'plan' }, to: { is, to }, back: { is: 'do', to }, sent: { is: 'yes', asked: true }, asked: { is: 'yes', asked: true }, done: { is: 'done' },
         set: { is, due: to, hand: true } }[what]
@@ -73,8 +73,8 @@ const at = await clockOf(m)
 const CAR = await peek1(`SELECT id FROM public.mkt_subsidiaries WHERE code = 'CAR'`)
 const ALL = [...MANAGER, 'marketing.approve']
 const go = async (user, sqlText, params = []) => { await as(user, ALL); return one(sqlText, params) }
-const make = async (title, stages) => (await go(U.josiah, `SELECT public.mkt_task_create($1, 'quick', $2, 'social', 'A brief', $3::jsonb, NULL)`,
-  [CAR, title, JSON.stringify(stages.map(s => ({ appr: [], form: [{ label: 'Copy', type: 'Text' }], ...s })))])).id
+const make = async (title, stages, every = false) => (await go(U.josiah, `SELECT public.mkt_task_create($1, 'quick', $2, 'social', 'A brief', $3::jsonb, NULL, p_every => $4)`,
+  [CAR, title, JSON.stringify(stages.map(s => ({ appr: [], form: [{ label: 'Copy', type: 'Text' }], ...s }))), every])).id
 const stage = async (p, idx) => (await peek(`SELECT owner_staff AS who, status, due_on::text AS due, starts_on::text AS starts, day_on::text AS day, late_told_at IS NOT NULL AS told, held FROM public.mkt_stages WHERE project_id = $1 AND idx = $2`, [p, idx]))[0]
 /** Accepted, filled in and handed on by whoever has it. */
 const hand = async (p, idx) => {
@@ -84,8 +84,8 @@ const hand = async (p, idx) => {
   await go(LOGIN[who], `SELECT public.mkt_stage_submit($1)`, [p])
 }
 const says = (p, ok, who = U.josiah) => go(who, `SELECT public.mkt_stage_decide($1, $2, 'Bigger')`, [p, ok])
-/** Two working days before, eight in the morning: the stage before, of one day, is due the evening before this one begins. */
-const base = starts => { let [d, n] = [new Date(`${starts}T00:00:00Z`), 2]; while (n) { d = new Date(+d - 864e5); if (d.getUTCDay() % 6) n-- } return `${d.toISOString().slice(0, 10)} 08:00` }
+/** Two working days before (or two days, where every day counts), eight in the morning: the stage before, of one day, is due the evening before this one begins. */
+const base = (starts, every) => { let [d, n] = [new Date(`${starts}T00:00:00Z`), 2]; while (n) { d = new Date(+d - 864e5); if (every || d.getUTCDay() % 6) n-- } return `${d.toISOString().slice(0, 10)} 08:00` }
 /** How late Overdue says it is, at a moment. */
 const lateAt = async (p, when) => {
   await asSystem()
@@ -101,8 +101,8 @@ for (const c of cases.stages) {
   let p, idx = 1
   const days = []
   if (!c.first) {
-    await at(base(plan.starts))
-    p = await make(c.name, [{ name: 'Brief', who: S.josiah, sla: 1 }, { name: 'Edit', who: S.mei, sla: plan.days, appr: c.levels === 2 ? [S.josiah, S.siti] : [S.josiah] }, { name: 'Post', who: S.siti, sla: 2, appr: [S.josiah], back: 1 }])
+    await at(base(plan.starts, c.every))
+    p = await make(c.name, [{ name: 'Brief', who: S.josiah, sla: 1 }, { name: 'Edit', who: S.mei, sla: plan.days, appr: c.levels === 2 ? [S.josiah, S.siti] : [S.josiah] }, { name: 'Post', who: S.siti, sla: 2, appr: [S.josiah], back: 1 }], c.every)
     const s = await stage(p, 1)
     check([s.starts, s.due, s.day], [plan.starts, plan.due, null], `${c.name}: planned so`)
   }
@@ -134,7 +134,7 @@ for (const c of cases.stages) {
 const parts = {}
 for (const c of cases.parts) {
   await at('2026-12-21 08:00')
-  const p = await make(c.name, [{ name: 'Edit', who: S.mei, sla: 8 }])
+  const p = await make(c.name, [{ name: 'Edit', who: S.mei, sla: 8 }], c.every)
   let t
   const days = []
   for (const [when, what, to] of c.steps) {

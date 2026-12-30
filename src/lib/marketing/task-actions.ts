@@ -46,6 +46,19 @@ export async function setMktTaskNotify(project: string, people: string[]): Promi
   return { ok: true, page: await fresh(db, project) }
 }
 
+/** Who is in charge of the task (2026-12-31, mig 20261231040000), with a stage of it or without — by whoever opened it, or a manager; of a run:
+ * of the whole recurring task. */
+export async function setMktInCharge(project: string, people: string[]): Promise<TaskDone> {
+  await requireAnyActionOn(['/marketing', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
+  if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
+  if (!Array.isArray(people) || people.length > 20 || !people.every(isId)) return { ok: false, reason: 'Pick people on Marketing’s team.' }
+  const db = await client()
+  const { error } = await db.rpc('mkt_task_in_charge', { p_project: project, p_people: people })
+  if (error) return { ok: false, reason: words(error, 'It could not be saved. Please try again.') }
+  freshen()
+  return { ok: true, page: await fresh(db, project) }
+}
+
 /** ⇄ Reassign: a stage not done changes hands — the new person and the old told, a line on the trail. */
 export async function reassignMktStage(project: string, stage: number, staff: string, reason?: string | null): Promise<TaskDone> {
   await requireActionOn(['/marketing', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], 'marketing', 'manage')

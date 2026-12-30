@@ -253,10 +253,10 @@ export function handOn(cur: Handed, next: Handed | undefined, names: Names, pic:
   }
 }
 
-/** Somebody waits for a task when it is theirs, when what they handed in waits for a yes, or when a stage or a yes of theirs is
+/** Somebody waits for a task when it is theirs, when they are in charge of it, when what they handed in waits for a yes, or when a stage or a yes of theirs is
  * still to come — as `mkt_waits_on` has it. */
-export const waitsOn = (p: Pick<MktProject, 'owner' | 'cur'>, stages: readonly Pick<MktStage, 'idx' | 'owner' | 'status' | 'levels' | 'apprIdx'>[], me: string): boolean =>
-  p.owner === me || stages.some(s => s.idx >= p.cur && ((s.owner === me && (s.idx > p.cur || s.status === 'review'))
+export const waitsOn = (p: Pick<MktProject, 'owner' | 'cur' | 'inCharge'>, stages: readonly Pick<MktStage, 'idx' | 'owner' | 'status' | 'levels' | 'apprIdx'>[], me: string): boolean =>
+  p.owner === me || !!p.inCharge?.includes(me) || stages.some(s => s.idx >= p.cur && ((s.owner === me && (s.idx > p.cur || s.status === 'review'))
     || s.levels.some((l, k) => levelIds(l).includes(me) && (s.idx > p.cur || s.status !== 'review' || k > s.apprIdx))))
 
 /** Who a stage or a yes waits for, as whyNot() asks. */

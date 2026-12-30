@@ -475,7 +475,7 @@ function parentFromRow(v: unknown): TaskProject['parentProject'] {
 }
 
 /** How a replaced person stood in the place (④-5) — doing a stage says nothing more. */
-const REPLACED_AS: Record<string, string> = { cand: ' as a 🔓 candidate', appr: ' as approver', subtask: ' on a subtask', project: ' as the owner', series: ' in the plan' }
+const REPLACED_AS: Record<string, string> = { cand: ' as a 🔓 candidate', appr: ' as approver', subtask: ' on a subtask', project: ' as the owner', charge: ' as in charge', series: ' in the plan' }
 
 /** "SOC-0003 "Raya reel"" — a content on its task's trail. */
 const contentName = (e: TaskEvent) => `${typeof e.data?.code === 'string' ? e.data.code : 'a content'}${typeof e.data?.title === 'string' ? ` "${e.data.title}"` : ''}`
@@ -593,6 +593,8 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     // Its meeting minutes (②a-3): each attendee's signature, complete with the last one (or at once).
     case 'signed': return `${e.actor} signed the ${e.reason || 'meeting'} minutes`
     case 'minutes completed': return `The ${e.reason || 'meeting'} minutes are complete`
+    // Who is in charge of it (2026-12-31).
+    case 'in charge': return e.fromTo ? `${e.actor} put ${e.fromTo} in charge` : `${e.actor} left nobody in charge`
     case 'opened': return `Stage ${n} · ${stage} opened for ${e.fromTo ?? '—'}`
     case 'accepted': return `${e.actor} accepted Stage ${n} · ${stage}`
     // Accept, then Start (2026-12-26).

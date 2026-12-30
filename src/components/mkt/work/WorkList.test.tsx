@@ -15,7 +15,7 @@ import { sampleTalk, sampleTalkCounts } from '@/test/mkt-sample-talk'
 
 const actions = vi.hoisted(() => ({ changeMktSubtask: vi.fn(), deleteMktProject: vi.fn(), removeMktSubtask: vi.fn(), restoreMktProject: vi.fn() }))
 vi.mock('@/lib/marketing/actions', () => actions)
-const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn() }))
+const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn(), setMktInCharge: vi.fn() }))
 vi.mock('@/lib/marketing/task-actions', () => taskActions)
 const campActions = vi.hoisted(() => ({ linkMktCampaign: vi.fn(), deleteMktCampaign: vi.fn(), restoreMktCampaign: vi.fn(), saveMktCampaign: vi.fn(), createMktCampaign: vi.fn() }))
 vi.mock('@/lib/marketing/campaign-actions', () => campActions)
@@ -178,19 +178,67 @@ describe('late is one’s own', () => {
   const came = (dueOn: string, dayOn: string) => workRows({ ...board, stages: board.stages.map(s => (s.project === of.id && s.idx === of.cur ? { ...s, dueOn, dayOn } : s)) }, [], { me: sampleStaff('Rachel'), manage: true, own: true }, SAMPLE_NOW)
   const cells = (dueOn: string, dayOn: string) => {
     const { unmount } = render(<DropHost><WorkList rows={came(dueOn, dayOn)} mates={mktMates(board)} view="list" /></DropHost>)
-    const [, , , , state, due] = row(BACKDROP).children
+    const [, , , , , state, due] = row(BACKDROP).children
     const plan = due.querySelector('small')
     const seen = [state.textContent, due.firstElementChild?.textContent, plan?.textContent, plan?.title, plan ? 'over' in plan.dataset : null]
     unmount()
     return seen
   }
-  it('came late: On the way, by its own day, the plan’s beside it — amber once it is over', () => {
-    expect(cells('2026-12-22', '2026-12-29')).toEqual(['On the way', '29 Dec', 'Plan 22 Dec', '2 days behind the plan', true])
-    expect(cells('2026-12-24', '2026-12-29')).toEqual(['On the way', '29 Dec', 'Plan 24 Dec', 'Still in time for the plan', false])
+  it('came late: Ongoing, by its own day, the plan’s beside it — amber once it is over', () => {
+    expect(cells('2026-12-22', '2026-12-29')).toEqual(['Ongoing', '29 Dec', 'Plan 22 Dec', '2 days behind the plan', true])
+    expect(cells('2026-12-24', '2026-12-29')).toEqual(['Ongoing', '29 Dec', 'Plan 24 Dec', 'Still in time for the plan', false])
   })
   it('past its own day: late, by that day; as it was planned: one day, as ever', () => {
     expect(cells('2026-12-21', '2026-12-23')).toEqual(['1 day late', '23 Dec', 'Plan 21 Dec', '3 days behind the plan', true])
-    expect(cells('2026-12-29', '2026-12-29')).toEqual(['On the way', '29 Dec', undefined, undefined, null])
+    expect(cells('2026-12-29', '2026-12-29')).toEqual(['Ongoing', '29 Dec', undefined, undefined, null])
+  })
+})
+
+// 2026-12-31 — Loo: "PIC 不需要负责其中一个 subtask … 它更多的形式是 like person in charge"; "设置后，在 Worklist 里面可以看到".
+describe('in charge', () => {
+  const [AINA, HAFIZ] = [sampleStaff('Aina'), sampleStaff('Hafiz')] as string[]
+  const led = (...who: string[]) => workRows({ ...board, projects: board.projects.map(p => (p.trackId === 'TSK-HC-2612-021' ? { ...p, inCharge: who } : p)) }, [], { me: sampleStaff('Rachel'), manage: true, own: true }, SAMPLE_NOW)
+  const show = (view: 'list' | 'card', ...who: string[]) => render(<DropHost><WorkList rows={led(...who)} mates={mktMates(board)} view={view} /></DropHost>)
+  const charge = (r: HTMLElement) => r.children[4].textContent
+  const TASK = led().find(r => r.name === BACKDROP)!.task
+
+  it('stands in a column of its own, on the sub-tasks too; sorted by it, what nobody is in charge of stays last', async () => {
+    show('list', AINA, HAFIZ)
+    expect([charge(row(BACKDROP)), charge(row(WALL)), screen.getByRole('columnheader', { name: 'In charge' }).textContent]).toEqual(['Aina, Hafiz', 'Aina, Hafiz', 'In charge'])
+    for (const way of ['ascending', 'descending']) {
+      await press(screen.getByRole('button', { name: 'In charge' }))
+      expect([screen.getByRole('columnheader', { name: 'In charge' }).getAttribute('aria-sort'), charge(rows()[0]), charge(rows().at(-1)!)]).toEqual([way, 'Aina, Hafiz', ''])
+    }
+    fireEvent.change(screen.getAllByRole('searchbox')[0], { target: { value: 'aina, hafiz' } })
+    expect(rows().every(r => charge(r) === 'Aina, Hafiz')).toBe(true)
+  })
+
+  it('on a card, only where somebody is', () => {
+    seenAs('card')
+    show('card', AINA)
+    expect([within(row(BACKDROP)).getByTitle('In charge').textContent, rows().filter(r => within(r).queryByTitle('In charge')).length]).toEqual(['In charge: Aina', led(AINA).filter(r => r.charge).length])
+  })
+
+  it('ticked from a right click, more than one, the list staying open; whoever has left stands there until taken off', async () => {
+    show('list', AINA, 'gone-1')
+    fireEvent.contextMenu(row(BACKDROP))
+    await press(screen.getByRole('menuitem', { name: 'In charge' }))
+    const tick = (name: RegExp) => screen.getByRole('menuitemcheckbox', { name })
+    expect(screen.getAllByRole('menuitemcheckbox').filter(o => o.getAttribute('aria-checked') === 'true').map(o => o.textContent)).toEqual([expect.stringMatching(/Somebody|–/), 'AAina'])
+    await press(tick(/Hafiz/))
+    expect(taskActions.setMktInCharge).toHaveBeenLastCalledWith(TASK, [AINA, 'gone-1', HAFIZ])
+    await press(tick(/Aina/))
+    expect(taskActions.setMktInCharge).toHaveBeenLastCalledWith(TASK, ['gone-1', HAFIZ])
+    expect(tick(/Hafiz/)).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('refused, it is said and the page read again', async () => {
+    taskActions.setMktInCharge.mockResolvedValue({ ok: false, reason: 'This task is closed.' })
+    show('list')
+    fireEvent.contextMenu(row(BACKDROP))
+    await press(screen.getByRole('menuitem', { name: 'In charge' }))
+    await press(screen.getByRole('menuitemcheckbox', { name: /Hafiz/ }))
+    expect(screen.getByRole('status')).toHaveTextContent('This task is closed.')
   })
 })
 
@@ -352,7 +400,7 @@ describe('campaigns', () => {
     await press(screen.getAllByRole('button', { name: 'Campaign' })[0])
     expect(names()).toEqual([SALE, 'CNY sofa subscription', 'New year, new home', 'Host sign-up', 'Mid Valley fair', 'Penang fair', '12.12 Sale'])
     expect([screen.getByRole('columnheader', { name: 'Campaign' }), screen.getByRole('columnheader', { name: 'Period' }).getAttribute('aria-sort')]).toEqual([expect.any(HTMLElement), 'ascending'])
-    expect([...row(SALE).children].slice(3).map(x => x.textContent)).toEqual(['Rachel', 'Day 6 of 23', '19 Dec – 10 Jan'])
+    expect([...row(SALE).children].slice(3).map(x => x.textContent)).toEqual(['Rachel', '', 'Day 6 of 23', '19 Dec – 10 Jan'])
     expect(row(SALE).querySelector('a')).toHaveAttribute('href', '/marketing/campaigns/CMP-2990-2612-002')
     // Found by what the customer gets.
     fireEvent.change(screen.getAllByRole('searchbox')[0], { target: { value: 'klang valley' } })

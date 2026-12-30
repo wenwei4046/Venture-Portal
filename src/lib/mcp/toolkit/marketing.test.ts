@@ -354,9 +354,25 @@ describe('tasks and dates', () => {
     expect(await ask('marketing_month')).toMatchObject({ needs_attention: [{ track_id: 'TSK-CAR-2612-009', late: true }], workload: { people_with_work: 1, by_person: [{ person: 'Ali Bin Abu', days: 6 }] } })
   })
 
+  // 2026-12-31 — Loo: "PIC … 它更多的形式是 like person in charge"; "写 working day 跟 normal day".
+  it('says who is in charge of a task, with a stage of it or without, and that its days are every day', async () => {
+    const [board, one] = [ANSWERS.mkt_board as { projects: { id: string }[] }, ANSWERS.mkt_project as (a: { p_key: string }) => { project: object } | null]
+    const more = { inCharge: ['ali', 'mei'], everyDay: true }
+    ANSWERS.mkt_board = { ...board, projects: board.projects.map(p => (p.id === TASK ? { ...p, ...more } : p)) }
+    ANSWERS.mkt_project = (a: { p_key: string }) => { const page = one(a); return page && { ...page, project: { ...page.project, ...more } } }
+    try {
+      expect((await ask('marketing_tasks', { search: 'raya visual' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2612-009', in_charge: 'Ali Bin Abu, Tan Mei Ling' }])
+      expect(await ask('marketing_project', { project: 'TSK-CAR-2612-009' })).toMatchObject({ in_charge: 'Ali Bin Abu, Tan Mei Ling', days_counted: 'Every day, weekends too', stages: [{ days: 2 }, { days: 2 }] })
+      const space = await ask('my_marketing_space')
+      expect(space).toMatchObject({ counts: { Approval: 1, 'In charge': 1 }, lanes: { 'In charge': [{ track_id: 'TSK-CAR-2612-009', with: 'Mei', all_due: '2026-12-22' }] } })
+    } finally { Object.assign(ANSWERS, { mkt_board: board, mkt_project: one }) }
+    const page = await ask('marketing_project', { project: 'TSK-CAR-2612-009' })
+    expect(['in_charge', 'days_counted'].filter(k => k in page)).toEqual([])
+  })
+
   it('says how full each person is, and what is late, for the team and the manager', async () => {
     // What waits for somebody's yes is in nobody's hands: Ali has the design, Mei nothing — anybody in Marketing may ask.
-    expect((await ask('marketing_team', {}, STAFF)).people).toMatchObject([{ person: 'Ali Bin Abu', in_hand: 1, tasks: [{ track_id: 'MKT-ACME-2612-001-D01', state: 'On the way', due: '2026-12-31' }] }, { person: 'Tan Mei Ling', in_hand: 0 }])
+    expect((await ask('marketing_team', {}, STAFF)).people).toMatchObject([{ person: 'Ali Bin Abu', in_hand: 1, tasks: [{ track_id: 'MKT-ACME-2612-001-D01', state: 'Ongoing', due: '2026-12-31' }] }, { person: 'Tan Mei Ling', in_hand: 0 }])
     const all = await ask('marketing_tracking', { state: 'overdue' })
     expect(all).toMatchObject({
       figures_over: { from: '2026-12-08', to: '2026-12-25' }, compared_with: null, counts: { overdue: 1, at_risk: 0, on_track: 1, waiting_for_approval: 1 },
@@ -634,7 +650,7 @@ describe('what is kept', () => {
     const space = await ask('my_marketing_space')
     // The page's own lanes, one task in one of them.
     expect(space).toMatchObject({
-      month: '2026-12', counts: { Assigned: 0, Pending: 0, 'On the way': 0, Approval: 1, Waiting: 1, Following: 0, Done: 0 },
+      month: '2026-12', counts: { Assigned: 0, Pending: 0, Ongoing: 0, Approval: 1, 'Coming soon': 0, Waiting: 1, 'In charge': 0, Done: 0 },
       lanes: { Approval: [{ track_id: 'TSK-CAR-2612-009', stage: 'Final art', due: '2026-12-22', days_late: 3, from: 'Ali', next_step: 'Review' }], Waiting: [{ track_id: 'MKT-ACME-2612-001-D01-S1', subtask_of: 'Image post 1/2', with: 'Ali' }] },
       this_week: { from: '2026-12-21', to: '2026-12-27', to_do: [{ track_id: 'TSK-CAR-2612-009', state: 'Needs your approval', late: true }], done: [] },
       unread_notices: [{ notice: 'Ali submitted Final art v2 for your approval' }], finished_this_quarter: 1, my_drafts: [{ title: 'New standee', for: 'Carres' }],

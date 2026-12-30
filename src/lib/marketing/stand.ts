@@ -1,11 +1,11 @@
 // Where a piece of work stands, said one way on every page of the new look (Marketing View v2, 2026-12-26 — notes 05 and
 // 06; the prototype's `read()`): a task, a sub-task and one stage of a task. Accept, then Start: Assigned → Pending →
-// On the way → Approval (or Changes) → Done. Days late come before anything else, then a stage nobody accepted within
+// Ongoing → Approval (or Changes) → Done. Days late come before anything else, then a stage nobody accepted within
 // four working hours — the two reds; every state has its own sign and colour.
 // Late is one's own (Loo, 27 Dec 2026): whoever has it is held to a day of their own, the plan's stays beside it. Pure.
 
 import { ACCEPT_HOURS, isSeries, shortDay, workingHours, type MktProject, type MktStage, type MktSubtask } from './board'
-import { addWorkDays, dueAt, lateDays } from './flow'
+import { daysOn, dueAt, lateDays } from './flow'
 import { officeDay } from '../office-time'
 
 /** new: not accepted · todo: accepted, not begun · way: begun · back: sent back · ok: waits for a yes · off: neither open nor done. */
@@ -60,10 +60,11 @@ export interface HeldStep {
   is: Hands
   from?: string
   to: string
-  /** The plan: its day, the day it begins, its working days. */
+  /** The plan: its day, the day it begins, its days — working days, or `every` day there is, as its task counts them. */
   due: string | null
   starts?: string | null
   days: number
+  every?: boolean
   /** Somebody sets its day by hand. */
   hand?: boolean
   /** Somebody is asked for a yes who was not. */
@@ -71,23 +72,23 @@ export interface HeldStep {
 }
 
 /** The day whoever something comes to is held to (`mkt_own_day`): the plan's when it comes in time, before the day it is planned to begin; else
- * the later of the plan's and so many working days from the day it comes, which is none of them. */
-export function ownDay(due: string | null, starts: string | null | undefined, came: string, days: number): string | null {
+ * the later of the plan's and so many of its task's days from the day it comes, which is none of them. */
+export function ownDay(due: string | null, starts: string | null | undefined, came: string, days: number, every = false): string | null {
   if (!due || (starts && came < starts)) return due
-  const own = addWorkDays(came, Math.max(1, days))
+  const own = daysOn(came, Math.max(1, days), every)
   return own > due ? own : due
 }
 
 /** One step from hand to hand — `mkt_held_next`, step for step; both are held to tests/member-sql/own-days.json. The database decides; the pages
  * draw a step before its answer is here. */
-export function heldNext(held: Held, { was, is, from = '', to, due, starts, days, hand, asked }: HeldStep, at: Date): Held {
+export function heldNext(held: Held, { was, is, from = '', to, due, starts, days, every, hand, asked }: HeldStep, at: Date): Held {
   const today = officeDay(at.toISOString()).format('YYYY-MM-DD')
   if (is === 'plan') return hand ? { set: today } : held.set ? { set: held.set } : {}
   if (hand) return { set: today, own: due, day: due, who: is === 'do' ? to : held.who ?? to }
   if (is !== 'do') {
     const on = held.who === undefined ? { ...held, own: due, who: to } : held
     if (is === 'yes' && !asked) return on
-    return { ...on, day: is === 'yes' ? ownDay(on.own ?? null, null, today, 1) : on.own }
+    return { ...on, day: is === 'yes' ? ownDay(on.own ?? null, null, today, 1, every) : on.own }
   }
   let { late, left } = held
   let back = false
@@ -102,10 +103,10 @@ export function heldNext(held: Held, { was, is, from = '', to, due, starts, days
   const byHand = held.own ?? due
   const own = was === 'new' ? due
     : back ? left?.day[to] ?? late?.[to] ?? null
-    // Sent back to whoever did it: a day still to come stays; on that day or after it, its working days again from now.
-    : (was === 'yes' || was === 'done') && held.who === to ? (held.own && held.own > today ? held.own : ownDay(held.own ?? null, null, today, days))
+    // Sent back to whoever did it: a day still to come stays; on that day or after it, its days again from now.
+    : (was === 'yes' || was === 'done') && held.who === to ? (held.own && held.own > today ? held.own : ownDay(held.own ?? null, null, today, days, every))
     // It comes to them: opened, passed on, or passed on while it waited for its yes and sent back now.
-    : byHand && held.set === today && at <= dueAt(byHand) ? byHand : ownDay(due, starts, today, days)
+    : byHand && held.set === today && at <= dueAt(byHand) ? byHand : ownDay(due, starts, today, days, every)
   return { ...held, ...(late ? { late } : {}), ...(left ? { left } : {}), own, day: own, who: to }
 }
 
@@ -123,7 +124,7 @@ export const behindWords = (n: number) => (n ? `${behindDays(n)} the plan` : 'St
 const LANES: Record<Lane, StandLook> = {
   new: { says: 'Assigned', sign: 'inbox', tone: 'ink' },
   todo: { says: 'Pending', sign: 'empty', tone: 'grey' },
-  way: { says: 'On the way', sign: 'ring', tone: 'run' },
+  way: { says: 'Ongoing', sign: 'ring', tone: 'run' },
   back: { says: 'Changes', sign: 'back', tone: 'redo' },
   ok: { says: 'Approval', sign: 'stamp', tone: 'wait' },
   done: { says: 'Done', sign: 'tick', tone: 'done' },

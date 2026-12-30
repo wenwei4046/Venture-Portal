@@ -17,14 +17,14 @@ import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import type { OptionLists } from '@/lib/marketing/options'
 import { linkPlace, postLinkOk, taskPosts } from '@/lib/marketing/posts'
 import { ownTask } from '@/lib/marketing/projects'
-import { reassignMktApprover, reassignMktStage, setMktTaskNotify } from '@/lib/marketing/task-actions'
+import { reassignMktApprover, reassignMktStage, setMktInCharge, setMktTaskNotify } from '@/lib/marketing/task-actions'
 import { extraColsOf, newFromHref, opensFrom, picWaits, seriesView, type MktTaskPage, type TaskViewer } from '@/lib/marketing/task'
 import { partDoc, taskDoc, type DocLine, type DocStage } from '@/lib/marketing/task-doc'
 import { behindDays, behindWords, heldTo } from '@/lib/marketing/stand'
 import { PART_TOP } from '@/lib/marketing/talk'
 import { picLinks } from '@/lib/marketing/task-links'
 import { NOTE, fieldKey, missingWork, type FormField } from '@/lib/marketing/tasks'
-import { loginNote, mateNote, taskHref, type MktMate } from '@/lib/marketing/work-list'
+import { goneMates, heldBy, mateNote, taskHref, type MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import AdsReport from '../ads/AdsReport'
 import ProjectSheet from '../audit/ProjectSheet'
@@ -58,6 +58,7 @@ import { giveList, lineList } from './GiveSub'
 import { handsOf } from './hands'
 import Stage, { Mark, Record } from './Stage'
 import TaskMinutes from './TaskMinutes'
+import { teamList } from './team'
 import { UNSAVED, useWork } from './useWork'
 import t from './page.module.css'
 
@@ -366,17 +367,13 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   }
   const owns = can.manage || ((can.create || can.edit) && ownTask(p, page.me))
   const open = p.status !== 'done' && p.status !== 'cancelled'
-  const told = (now: readonly string[]): DropList => ({
-    label: 'Notify when done', end: true, has: v => now.includes(v),
-    items: mates.map(m => ({
-      v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loginNote(m), off: !now.includes(m.id) && now.length >= 20,
-      do: again => {
-        const to = now.includes(m.id) ? now.filter(x => x !== m.id) : [...now, m.id]
-        again(told(to))
-        void run(() => setMktTaskNotify(p.id, to))
-      },
-    })),
-  })
+  const gone = goneMates(page)
+  const told = (now: readonly string[]): DropList => teamList({ label: 'Notify when done', now, mates, gone, end: true, keep: to => void run(() => setMktTaskNotify(p.id, to)) })
+  // Who is in charge of all of it, with a stage of it or without (Loo, 31 Dec 2026); a run's are its series'.
+  const leads = doc.part || inside ? [] : p.inCharge ?? []
+  const leadNames = leads.map(id => mates.find(m => m.id === id)?.name ?? (heldBy(page.gone?.find(x => x.id === id)) || 'Somebody')).join(', ')
+  const mayLead = !doc.part && !inside && owns && open && p.kind !== 'product'
+  const leadList = (now: readonly string[]): DropList => teamList({ label: 'In charge', now, mates, gone, keep: to => void run(() => setMktInCharge(p.id, to), p.series ? 'In charge of every run' : undefined) })
   const sure = (does: string, name: string, act: () => void, icon: IconName): DropItem => ({
     name: does, icon, gap: true,
     do: to => to({ label: does, end: true, items: [{ name: 'Keep', icon: 'x' }, { name: `${does} ${name}`, icon, do: act }] }),
@@ -562,8 +559,13 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
         {doc.opens ? <p className={t.brief}>Opens {longDay(doc.opens)}{doc.due ? ` · Due ${longDay(doc.due)}` : ''}</p> : null}
         {series && rule?.period ? <p className={t.brief}>{rule.rule} · {rule.period}</p> : null}
         {doc.brief ? <p className={t.brief} data-part="brief" data-name="Brief">{doc.brief}<Marks part="brief" className={t.inWords} /></p> : null}
-        {caps.length || dealCaps.length || minCaps.length || (mayLink && !inside) || mayMin || billed.any ? (
+        {caps.length || dealCaps.length || minCaps.length || leads.length || mayLead || (mayLink && !inside) || mayMin || billed.any ? (
           <div className={t.links} role="group" aria-label="Linked">
+            {mayLead ? (
+              <button type="button" className={`${t.link}${leads.length ? '' : ` ${t.linkAdd}`}`} aria-haspopup="menu" onClick={e => choose(e, leadList(leads))}>
+                <Icon name={leads.length ? 'key' : 'plus'} /><small>In charge</small>{leads.length ? <span>{leadNames}</span> : null}
+              </button>
+            ) : leads.length ? <span className={t.link}><Icon name="key" /><small>In charge</small><span>{leadNames}</span></span> : null}
             {dealCaps.map(capOf)}
             {mayLink && !inside && !deals.length ? (
               <button type="button" className={`${t.link} ${t.linkAdd}`} title="Link campaign" aria-label="Link campaign" aria-haspopup="menu" onClick={e => choose(e, linkList())}><Icon name="plus" />Campaign</button>

@@ -6,7 +6,8 @@
 import { randomUUID } from 'node:crypto'
 import { id, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
 
-const m = await marketingDb()
+// Its last one is run again at the end: before the one that gives mkt_task_create an argument more.
+const m = await marketingDb({ before: '20261231040000_marketing_in_charge_and_day_kind.sql' })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
 await asSystem()

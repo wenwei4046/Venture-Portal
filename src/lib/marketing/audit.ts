@@ -59,6 +59,7 @@ export interface AuditRow {
 }
 
 const ACTION: Record<string, string> = {
+  'in charge': 'In charge changed',
   opened: 'Stage opened', accepted: 'Accepted', picked: 'Next approver picked', submitted: 'Submitted', approved: 'Approved',
   changes: 'Changes requested', completed: 'Completed', closed: 'Task closed', nudged: 'Nudged',
   paused: 'Series paused', resumed: 'Series resumed', ended: 'Series ended',
