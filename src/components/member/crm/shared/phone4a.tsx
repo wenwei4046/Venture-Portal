@@ -899,7 +899,7 @@ export function Phone4aRoom({ r }: { r: { q4: Room4 } }) {
         </div>
         <textarea value={q.remarks} onChange={q.setRemarks} rows={3} placeholder="Notes for the team — parking, where to meet the customer…" aria-label="Remarks"
           style={{ padding: "12px 14px", border: "1px solid var(--crm-line)", borderRadius: "12px", background: "var(--crm-card)", outline: "none", resize: "none", font: "inherit", lineHeight: 1.45, color: "var(--crm-ink)" }} />
-        <span style={{ fontSize: fs(12), color: "var(--crm-faint)" }}>Customers never see this.</span>
+        <span data-ir-small="" style={{ fontSize: fs(12), color: "var(--crm-faint)" }}>Customers never see this.</span>
       </div>
       {q.dirty && (
         <div style={{ position: "sticky", bottom: "0", display: "flex", gap: "8px", margin: "0 -20px", padding: "12px 20px", background: "var(--crm-card)", borderTop: "1px solid var(--crm-rule)" }}>

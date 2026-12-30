@@ -56,7 +56,7 @@ export function IrDealRows({ v }: { v: DeskDealsVM }) {
             </span>
             {two(r.by || r.where || dash, r.by && r.where, [r.by, r.where].filter(Boolean).join(" · "))}
             {two(r.unit || about(r) || dash, r.unit && about(r), [r.unit, r.ad || r.note].filter(Boolean).join(" · "))}
-            {two(<><span data-deal-first="">{r.first || dash}</span> → {r.day}</>, <span data-deal-took="">{r.took || "—"}</span>)}
+            {two(<><span data-deal-first="">{r.first || dash}</span> → {r.day}</>, r.took && r.took !== "Same day" ? <span data-deal-took="">{r.took}</span> : null)}
             <span style={{ display: "flex", flexWrap: "wrap", gap: "4px 6px" }}>
               {r.files.length ? r.files.map(f => <button key={f.label} type="button" title={f.file.name} onClick={e => { e.stopPropagation(); f.open(); }} onKeyDown={e => e.stopPropagation()}
                 style={{ ...BTN, display: "flex", alignItems: "center", gap: "5px", height: "28px", padding: "0 10px", borderRadius: "14px", background: "var(--crm-field)", font: "500 12.5px Inter, sans-serif", color: "var(--crm-ink)", whiteSpace: "nowrap" }}><Ic name="file-text" size={12} />{f.label}</button>) : dash}

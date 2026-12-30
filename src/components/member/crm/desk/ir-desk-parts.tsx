@@ -38,7 +38,7 @@ export function IrBig({ label, value, unit, under }: { label: ReactNode; value: 
   return (<>
     <span style={{ font: "400 14px Inter, sans-serif", color: WORDS }}>{label}</span>
     <span style={{ ...NUM, display: "flex", alignItems: "baseline", gap: "8px", font: `400 ${v.length > 11 ? 42 : 54}px/1.1 ${TIGHT}`, letterSpacing: "-0.04em", color: "var(--crm-ink)" }}>
-      {rm && <span style={{ font: `500 22px ${TIGHT}`, letterSpacing: 0, color: "var(--crm-rust)" }}>RM</span>}<span>{v}{unit && <span style={{ fontSize: ".45em", letterSpacing: 0, marginLeft: "3px" }}>{unit}</span>}</span>
+      {rm && <span style={{ font: `500 22px ${TIGHT}`, letterSpacing: 0, color: "var(--crm-rust)" }}>RM</span>}<span data-ir-figure="">{v}{unit && <span style={{ fontSize: ".45em", letterSpacing: 0, marginLeft: "3px" }}>{unit}</span>}</span>
     </span>
     {under && <span style={{ font: "500 14px Inter, sans-serif", color: WORDS }}>{under}</span>}
   </>);

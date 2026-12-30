@@ -101,7 +101,7 @@ export function PhoneUpNext({ head, live, book, ads, canAct, line }: { head: Rea
         <span {...tap(d.toggleAd)} aria-expanded={d.adOpen} style={{ flex: "0 1 auto", minWidth: 0, height: "36px", padding: "0 12px", boxSizing: "border-box", borderRadius: "18px", background: "var(--crm-field)", display: "flex", alignItems: "center", gap: "6px", font: `500 ${fs(13)} Inter, sans-serif`, whiteSpace: "nowrap", cursor: "pointer" }}>
           <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{d.adName}</span><Chev />
         </span>
-        <span style={{ marginLeft: "auto", flex: "none", font: `400 ${fs(12)} Inter, sans-serif`, color: "var(--crm-muted)", whiteSpace: "nowrap" }}>{d.inCount} in turn</span>
+        <span data-ir-small="" style={{ marginLeft: "auto", flex: "none", font: `400 ${fs(12)} Inter, sans-serif`, color: "var(--crm-muted)", whiteSpace: "nowrap" }}>{d.inCount} in turn</span>
         {d.adOpen && (
           <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 7, padding: "6px", boxSizing: "border-box", background: "var(--crm-card)", borderRadius: "12px", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column", maxHeight: "50vh", overflowY: "auto" }}>
             {d.ads.map(a => <div key={a.id} {...tap(a.pick)} style={{ display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", flex: "none", padding: "0 10px", borderRadius: "8px", fontSize: fs(13), background: a.rowBg, cursor: "pointer" }}><span style={{ flex: 1, minWidth: 0, fontWeight: a.w, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.name}</span><span style={{ flex: "none", fontSize: fs(11.5), color: "var(--crm-faint)" }}>{a.sub}</span></div>)}

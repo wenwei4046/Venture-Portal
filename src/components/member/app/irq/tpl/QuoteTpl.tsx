@@ -859,7 +859,7 @@ export function renderQuote(v: DcVals, C: DcComponents) {
                           <path d={"M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3"} />
                         </svg>
                         {"\n                    "}
-                        <input value={dcValue(v["crmQ"])} onChange={v["onCrmQ"]} onFocus={v["crmFocus"]} placeholder={"Search CRM · name / phone"} style={{"flex":"1","minWidth":"0","border":"0","outline":"0","background":"transparent","fontSize":"15px","color":"var(--irq-c-1f1f1c)"}} />
+                        <input type={"search"} autoComplete={"off"} autoCorrect={"off"} autoCapitalize={"none"} spellCheck={"false"} enterKeyHint={"search"} value={dcValue(v["crmQ"])} onChange={v["onCrmQ"]} onFocus={v["crmFocus"]} placeholder={"Search CRM · name / phone"} style={{"flex":"1","minWidth":"0","border":"0","outline":"0","background":"transparent","fontSize":"15px","color":"var(--irq-c-1f1f1c)"}} />
                         {"\n                  "}
                       </label>
                       {"\n                  "}
@@ -1978,6 +1978,13 @@ export function renderQuote(v: DcVals, C: DcComponents) {
                       <span style={{"fontFamily":"var(--font-space-grotesk),var(--font-manrope),sans-serif","fontSize":"17px","fontWeight":"700"}}>
                         {"Quotation"}
                       </span>
+                      {(v["docFoot"]?.["so"]) ? (<>
+                        <button onClick={v["openShare"]} aria-label={"Share"} title={"Share"} style={{"marginLeft":"auto","width":"40px","height":"40px","borderRadius":"50%","border":"0","background":"transparent","display":"grid","placeItems":"center","padding":"0","color":"var(--irq-c-1f1f1c)"}}>
+                          <svg width={"20"} height={"20"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"}>
+                            <path d={"M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"} />
+                          </svg>
+                        </button>
+                      </>) : null}
                     </div>
                   </>) : null}
                   {"\n              "}
@@ -1997,17 +2004,17 @@ export function renderQuote(v: DcVals, C: DcComponents) {
                         </svg>
                       </button>
                       {"\n                  "}
-                      <button onClick={v["openShare"]} aria-label={"Share"} title={"Share"} style={{"height":"46px","display":"grid","placeItems":"center","padding":"0","borderRadius":"12px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","color":"var(--irq-c-1f1f1c)"}}>
+                      <button onClick={v["docFoot"]?.["icon"]?.["run"]} aria-label={v["docFoot"]?.["icon"]?.["label"]} title={v["docFoot"]?.["icon"]?.["label"]} style={{"height":"46px","display":"grid","placeItems":"center","padding":"0","borderRadius":"12px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","color":"var(--irq-c-1f1f1c)"}}>
                         <svg width={"19"} height={"19"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"}>
-                          <path d={"M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"} />
+                          <path d={v["docFoot"]?.["icon"]?.["d"]} />
                         </svg>
                       </button>
                       {"\n                  \n                  "}
-                      <button onClick={v["doPdfC"]} style={{"height":"46px","display":"flex","alignItems":"center","justifyContent":"center","gap":"6px","borderRadius":"999px","border":"0","background":"var(--irq-cta)","color":"var(--irq-on)","fontSize":"13.5px","fontWeight":"700"}}>
+                      <button onClick={v["docFoot"]?.["main"]?.["run"]} style={{"height":"46px","display":"flex","alignItems":"center","justifyContent":"center","gap":"6px","borderRadius":"999px","border":"0","background":"var(--irq-cta)","color":"var(--irq-on)","fontSize":"13.5px","fontWeight":"700"}}>
                         <svg width={"16"} height={"16"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"}>
-                          <path d={"M12 4v12m-5-5 5 5 5-5M5 20h14"} />
+                          <path d={v["docFoot"]?.["main"]?.["d"]} />
                         </svg>
-                        {"Download PDF"}
+                        {dcText(v["docFoot"]?.["main"]?.["label"])}
                       </button>
                       {"\n                "}
                     </div>
@@ -2468,7 +2475,7 @@ export function renderQuote(v: DcVals, C: DcComponents) {
                     <path d={"M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3"} />
                   </svg>
                   {"\n              "}
-                  <input value={dcValue(v["q"])} onChange={v["onQuery"]} placeholder={"Search by name or code"} style={{"flex":"1","minWidth":"0","border":"0","outline":"none","background":"transparent","fontSize":"15px","color":"var(--irq-c-1f1f1c)"}} />
+                  <input type={"search"} autoComplete={"off"} autoCorrect={"off"} autoCapitalize={"none"} spellCheck={"false"} enterKeyHint={"search"} value={dcValue(v["q"])} onChange={v["onQuery"]} placeholder={"Search item or code"} style={{"flex":"1","minWidth":"0","border":"0","outline":"none","background":"transparent","fontSize":"15px","color":"var(--irq-c-1f1f1c)"}} />
                   {"\n            "}
                 </div>
                 {"\n            "}
@@ -2923,7 +2930,7 @@ export function renderQuote(v: DcVals, C: DcComponents) {
               {"\n          "}
               {(v["crmSend"]?.["pick"]) ? (<>
                 {"\n            "}
-                <input value={dcValue(v["crmSend"]?.["q"])} onChange={v["crmSend"]?.["onQ"]} placeholder={"Type a name or phone, or pick below"} type={"text"} style={{"width":"100%","height":"44px","padding":"0 12px","borderRadius":"12px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","color":"var(--irq-c-1f1f1c)","fontSize":"14px","boxSizing":"border-box"}} />
+                <input value={dcValue(v["crmSend"]?.["q"])} onChange={v["crmSend"]?.["onQ"]} placeholder={"Type a name or phone, or pick below"} type={"search"} autoComplete={"off"} autoCorrect={"off"} autoCapitalize={"none"} spellCheck={"false"} enterKeyHint={"search"} style={{"width":"100%","height":"44px","padding":"0 12px","borderRadius":"12px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","color":"var(--irq-c-1f1f1c)","fontSize":"14px","boxSizing":"border-box"}} />
                 {"\n            "}
                 <div style={{"display":"flex","flexDirection":"column","gap":"1px","maxHeight":"min(44vh,340px)","overflowY":"auto","overscrollBehavior":"contain","margin":"0 -6px","padding":"0 6px"}}>
                   {"\n              "}

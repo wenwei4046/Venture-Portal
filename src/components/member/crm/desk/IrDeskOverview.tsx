@@ -57,12 +57,12 @@ export function IrDeskOverview({ o, src }: { o: OV; src?: { label: string; on: b
           <div data-ov-tile="Total sales" {...hover("Total sales")} style={{ position: "relative", alignSelf: "flex-start", margin: o.months.length > 1 ? 0 : "auto 0", display: "flex", flexDirection: "column", gap: "4px" }}>
             <span style={{ font: "400 14px Inter, sans-serif", color: WORDS }}>Total sales</span>
             <span style={{ ...NUM, display: "flex", alignItems: "baseline", gap: "8px", font: `400 ${sales.value.length > 13 ? 44 : 54}px/1.1 ${TIGHT}`, letterSpacing: "-0.04em", color: "var(--crm-ink)" }}>
-              <span style={{ font: `500 22px ${TIGHT}`, letterSpacing: 0, color: "var(--crm-rust)" }}>RM</span>{sales.value.replace(/^RM\s*/, "")}
+              <span style={{ font: `500 22px ${TIGHT}`, letterSpacing: 0, color: "var(--crm-rust)" }}>RM</span><span data-ir-figure="">{sales.value.replace(/^RM\s*/, "")}</span>
             </span>
-            <span style={{ font: "500 14px Inter, sans-serif", color: WORDS }}>{change("Total sales") ? <>{change("Total sales")} {o.vs}</> : sales.d === "New" ? `None ${o.vs.replace(/^vs /, "in ")}` : ""}</span>
+            <span style={{ font: "500 14px Inter, sans-serif", color: WORDS }}>{change("Total sales") ? <>{change("Total sales")} {o.vs}</> : ""}</span>
             {tip("Total sales")}
           </div>
-          {o.months.length > 1 && <SalesLine months={o.months} tap="Click" />}
+          {o.months.length > 1 && <SalesLine months={o.months} />}
         </IrCard>
         <IrCard>
           <div data-ov-steps="" style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-around", gap: "4px" }}>
@@ -89,7 +89,7 @@ export function IrDeskOverview({ o, src }: { o: OV; src?: { label: string; on: b
               <span style={{ ...cut, font: "400 13px Inter, sans-serif", color: WORDS }}>{NAMES[t.label] ?? t.label}</span>
               {/* Conversion is said as its rate: its count is Won's, above. */}
               <span style={{ ...NUM, font: `600 21px ${TIGHT}`, letterSpacing: "-0.02em", color: "var(--crm-ink)" }}>{t.label === "Conversion" && /^\d/.test(t.sub) ? t.sub.split(" of ")[0] : t.value}</span>
-              <span style={{ ...cut, minHeight: "16px", font: "400 12.5px Inter, sans-serif", color: WORDS }}>{change(t.label) ?? t.sub}</span>
+              <span style={{ ...cut, minHeight: "16px", font: "400 12.5px Inter, sans-serif", color: WORDS }}>{change(t.label)}</span>
               {tip(t.label, i >= rest.length - 2)}
             </div>
           ))}

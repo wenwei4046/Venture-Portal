@@ -56,7 +56,7 @@ export function IrDeskAds({ v, C, S }: { v: AdsBits; C: NonNullable<AdsBits["apC
       <div style={{ flex: "none", display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.25fr)", gap: "20px" }}>
         {main && <IrCard>
           <div {...over(main)} style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "4px", cursor: main.open ? "pointer" : undefined }}>
-            <IrBig label={main.label} value={main.total} under={C.range} />{acts(main)}{tip(main)}
+            <IrBig label={main.label} value={main.total} />{acts(main)}{tip(main)}
           </div>
           {line && <IrDays name={main.label} days={C.days} values={line.values} say={x => chartFmt(x, line.fmt)} />}
         </IrCard>}

@@ -141,7 +141,7 @@ export function PhoneShowrooms({ v }: { v: ShowroomsPageVM }) {
           <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 14px", borderRadius: "14px", border: "1px solid var(--crm-nav-line)" }}>
             <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "1px" }}>
               <div style={{ fontSize: fs(14), fontWeight: 500 }}>Visits per slot</div>
-              <div style={{ fontSize: fs(12), color: "var(--crm-muted)" }}>Each slot is one hour</div>
+              <div data-ir-small="" style={{ fontSize: fs(12), color: "var(--crm-muted)" }}>Each slot is one hour</div>
             </div>
             <div style={{ display: "flex", alignItems: "center", height: "44px", borderRadius: "22px", boxSizing: "border-box", border: "1px solid var(--crm-line)" }}>
               <button type="button" onClick={v.capMinus} disabled={!v.capMinus} aria-label="Fewer" style={{ ...BTN, width: "44px", height: "42px", textAlign: "center", fontSize: fs(20), color: v.capMinus ? "var(--crm-muted)" : "var(--crm-line)" }}>−</button>

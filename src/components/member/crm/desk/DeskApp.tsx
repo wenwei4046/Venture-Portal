@@ -1932,7 +1932,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                         <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "11px 18px", borderTop: "1px solid var(--crm-field)" }}>
                           <span style={{ flex: "1", display: "flex", flexDirection: "column", gap: "1px" }}>
                             <span style={{ fontSize: "13.5px", fontWeight: "600" }}>{p.t}</span>
-                            <span style={{ fontSize: "11.5px", color: "var(--crm-faint)", fontFamily: "ui-monospace, monospace" }}>{p.code}</span>
+                            <span style={{ fontSize: "11.5px", color: "var(--crm-faint)", fontFamily: "ui-monospace, monospace" }} data-ir-small="">{p.code}</span>
                           </span>
                           <span style={{ height: "24px", display: "inline-flex", alignItems: "center", padding: "0 10px", borderRadius: "12px", background: p.bg, color: p.fg, fontSize: "12px", fontWeight: "650" }}>{p.stt}</span>
                         </div>
