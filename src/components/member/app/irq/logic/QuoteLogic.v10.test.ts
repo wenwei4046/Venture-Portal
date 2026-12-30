@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { budgetShown, budgetStored, budgetWithRm, propertyType } from "./QuoteLogic";
+import { budgetShown, budgetStored, budgetWithRm, typesOf } from "./QuoteLogic";
 
 // IR Quote v10 (2026-11-09): step 1's Budget reads without its "RM" and keeps one; Property type is Landed or Condo.
 describe("step 1's Budget", () => {
@@ -27,12 +27,9 @@ describe("step 1's Budget", () => {
 });
 
 describe("step 1's Property type", () => {
-  it("matches the CRM's word whatever its case, and nothing else", () => {
-    expect(propertyType("condo")).toBe("Condo");
-    expect(propertyType(" LANDED ")).toBe("Landed");
-    expect(propertyType("Condo")).toBe("Condo");
-    expect(propertyType("Apartment")).toBe("");
-    expect(propertyType(null)).toBe("");
+  it("offers Quote settings' choices, and The Conts' own while there are none", () => {
+    expect(typesOf(null)).toEqual(["Condo", "Landed", "Serviced apartment", "Commercial", "Other"]);
+    expect(typesOf({ custInfo: { crm: { type: { opts: ["Condo", "Shoplot"] } } } })).toEqual(["Condo", "Shoplot"]);
   });
 });
 

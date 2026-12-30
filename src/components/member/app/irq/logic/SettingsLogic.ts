@@ -11,6 +11,8 @@ import * as catalogImport from "../lib/catalog-import";
 import { sortCatalog, nextCatalogSort } from "../lib/catalog-import";
 import { mergeExcel, mergeFile, srcOf, SOURCES, SRC_LABEL, readPriceListFile, readAirbnbFile, kindsInPackages, uploadMessage, isFileSrc } from "../lib/price-list";
 import { ERP_FIELDS, QUOTE_HAS } from "../lib/erp-fields";
+import { choicesOf, custRows, moved, newOwn, PROPERTY_TYPES } from "../lib/cust-fields";
+import { CustFields } from "../CustFields";
 const ICON = {
   home: "M3 10 12 3l9 7M5 9v12h5v-7h4v7h5V9",
   chart: "M4 20V10m5 10V4m5 16v-7m5 7V8M3 20h18",
@@ -786,33 +788,34 @@ export class SettingsLogic extends DcLogic {
           okBg: n ? "#111111" : "#D2D2CB", close: () => this.setState({ xl: null }), stop: e => e.stopPropagation(),
           apply: () => { if (!n) return; this.upd(c => { const p = c.packages.find(y => y.id === x.pid); if (!p) return; keepSkus(p.cats, x.cats); if (x.mode === "replace") p.cats = JSON.parse(JSON.stringify(x.cats)); else x.cats.forEach(nc => { const ex = p.cats.find(y => y.name === nc.name); if (ex) ex.items.push(...nc.items); else p.cats.push(JSON.parse(JSON.stringify(nc))); }); }); this.setState({ xl: null, notice: "Imported " + n + " items. Press Publish to save." }); } }; })() : false,
       tabStyles: st.tab === "styles", tabKinds: st.tab === "kinds", tabCust: st.tab === "cust",
-      ...(() => { const ci = cfg.custInfo || lib.defaultCustInfo(), sw = (on, lock) => ({ bg: on ? "#111111" : "#D2D2CB", fill: on ? "#111111" : "#FFFFFF", tick: on ? 1 : 0, x: on ? "18px" : "2px", op: lock ? .45 : 1 });
+      ...(() => { const ci = cfg.custInfo || lib.defaultCustInfo();
         const setCI = fn => this.upd(c => { c.custInfo = c.custInfo || lib.defaultCustInfo(); fn(c.custInfo); });
-        const own = ci.own || [], linked = id => QUOTE_HAS.includes(id) && lib.CRM_FIELDS.some(f => f.id === id), shown = own.map((_, i) => i).filter(i => !linked(own[i].id));
-        const erpLeft = this.props.addCrmField && !this.props.readOnly ? ERP_FIELDS.filter(f => !lib.CRM_FIELDS.some(x => x.id === f.id)) : [];
+        const own = ci.own || [], rows = custRows(ci, lib.CRM_FIELDS), SO = ["name", "phone", "email", "type", "size", "building", "unit", "bill"]; // what convertPayload sends as the customer
+        const ownOf = (x, id) => x.own.find(o => o.id === id), tick = (x, id) => x.crm[id] = x.crm[id] || {};
+        // One list (the user, 2026-12-30: "让我灵活可以调整，比方调整顺序，下拉式的内容"): dragged into order, a drop-down opens on its choices.
+        const fieldRows = rows.map((r, i) => { const crm = r.from === "crm", f = crm ? r.crm : r.own, id = r.id, t = crm ? ci.crm[id] || {} : r.own, core = !!f.core, ak = "ci-" + id, opts = choicesOf(ci, r) && (crm ? ci.crm.type?.opts || PROPERTY_TYPES : r.own.opts || []);
+          const setOpts = fn => setCI(x => { const o = crm ? tick(x, "type") : ownOf(x, id); o.opts = fn([...(o.opts || opts)]); });
+          return { id, label: f.label, crm: crm || r.linked, so: SO.includes(id) || !!(r.own && r.own.so), type: crm ? "" : r.own.type || "short", typeLocked: crm || core, opts, open: st.ciOpen === id,
+            toggleOpen: () => this.setState({ ciOpen: st.ciOpen === id ? null : id }), drag: this.dnd("ci", i, (from, to) => setCI(x => { x.order = moved(rows.map(y => y.id), from, to); })),
+            move: d => setCI(x => { x.order = moved(rows.map(y => y.id), i, i + d); }),
+            onLabel: crm || r.linked ? null : v => setCI(x => { ownOf(x, id).label = v; }),
+            onType: v => { setCI(x => { const o = ownOf(x, id); o.type = v; if (v === "choice" && !o.opts) o.opts = []; }); this.setState({ ciOpen: v === "choice" ? id : null }); },
+            required: crm && core ? true : !!t.required, requiredLocked: crm && core, toggleReq: () => setCI(x => { const o = crm ? tick(x, id) : ownOf(x, id); o.required = !o.required; }),
+            print: crm ? !!t.print : lib.printsOwn(r.own), togglePrint: () => this.upd(c => { c.custInfo = c.custInfo || lib.defaultCustInfo(); const o = crm ? tick(c.custInfo, id) : ownOf(c.custInfo, id); o.print = crm ? !o.print : !lib.printsOwn(o); if (id === "bill" && o.print) (c.doc.blocks.find(b => b.type === "facts")?.labels || []).forEach(l => { if (l.key === "bill") l.hidden = false; }); }),
+            armed: st.arm === ak, remove: core ? null : () => this.arm(ak, () => setCI(x => { if (crm) { const o = tick(x, id); o.show = false; o.print = false; } else x.own = x.own.filter(o => o.id !== id); })),
+            optDrag: k => this.dnd("ci-" + id, k, (from, to) => setOpts(l => moved(l, from, to))), setOpt: (k, v) => setOpts(l => l.map((o, j) => j === k ? v : o)), addOpt: v => setOpts(l => l.some(o => o.trim().toLowerCase() === v.toLowerCase()) ? l : [...l, v]), delOpt: k => setOpts(l => l.filter((_, j) => j !== k)) }; });
+        // "+": a CRM field the quote does not show, and (2026-12-28) one The Conts' sales order takes that the CRM does not ask yet.
+        const more = [...lib.CRM_FIELDS.filter(f => !f.core && !QUOTE_HAS.includes(f.id) && !(ci.crm[f.id] || {}).show).map(f => ({ label: f.label, pick: () => { setCI(x => { tick(x, f.id).show = true; }); this.setState({ erpOpen: false }); } })),
+          ...(this.props.addCrmField && !this.props.readOnly ? ERP_FIELDS.filter(f => !lib.CRM_FIELDS.some(x => x.id === f.id)) : []).map(f => ({ label: f.label, busy: !!st.erpBusy, pick: () => this.addErpField(f) }))];
         return {
-          // "+" (2026-12-28): a field The Conts' sales order takes, asked in the CRM from now on (lib/erp-fields.ts).
-          ciErp: erpLeft.length > 0, ciErpOpen: !!st.erpOpen && erpLeft.length > 0, ciErpToggle: () => this.setState({ erpOpen: !st.erpOpen }), ciErpX: st.erpOpen ? "rotate(45deg)" : "none",
-          ciErpFields: erpLeft.map(f => ({ label: f.label, op: st.erpBusy ? .45 : 1, pick: () => this.addErpField(f) })),
-          ciCrm: lib.CRM_FIELDS.map(f => { if (linked(f.id)) { const i = own.findIndex(o => o.id === f.id), o = own[i] || {}, pr = i >= 0 && lib.printsOwn(o); // the quote's own field, filled by the CRM: always asked
-              return { label: f.label, section: f.section, core: false, rq: sw(!!o.required, i < 0), lockReq: i < 0, toggleReq: () => setCI(x => { x.own[i].required = !x.own[i].required; }), sh: sw(true, true), pr: sw(pr, i < 0), lockShow: true, lockPrint: i < 0, toggleShow: () => {}, togglePrint: () => setCI(x => { x.own[i].print = !pr; }) }; }
-            const v = ci.crm[f.id] || {}, show = f.core || !!v.show, print = !!v.print && show;
-            const req = f.core || !!v.required; return { label: f.label, section: f.section, core: !!f.core, rq: sw(req && show, f.core || !show), lockReq: !!f.core || !show, toggleReq: () => setCI(x => { const o = x.crm[f.id] = x.crm[f.id] || {}; o.required = !o.required; }), sh: sw(show, f.core), pr: sw(print, !show), lockShow: !!f.core, lockPrint: !show,
-              toggleShow: () => setCI(x => { const o = x.crm[f.id] = x.crm[f.id] || {}; o.show = !o.show; if (!o.show) o.print = false; }),
-              togglePrint: () => setCI(x => { const o = x.crm[f.id] = x.crm[f.id] || {}; o.print = !o.print; }) }; }),
-          ciOwn: shown.map((i, n) => { const f = own[i], mv = d => () => setCI(x => { const j = shown[n + d], z = x.own[i]; x.own[i] = x.own[j]; x.own[j] = z; }), ak = "ci-" + f.id;
-            return { app: f.core ? "none" : "auto", label: f.label, type: f.type || "short", core: !!f.core, never: false, typeOp: f.core ? .55 : 1, rq: sw(!!f.required), pr: sw(lib.printsOwn(f), false),
-              first: n === 0, last: n === shown.length - 1, upOp: n === 0 ? .35 : 1, downOp: n === shown.length - 1 ? .35 : 1, up: mv(-1), down: mv(1),
-              onLabel: e => { const v = e.target.value; setCI(x => { x.own[i].label = v; }); }, onType: e => { const v = e.target.value; setCI(x => { x.own[i].type = v; }); },
-              toggleReq: () => setCI(x => { x.own[i].required = !x.own[i].required; }), togglePrint: () => this.upd(c => { c.custInfo = c.custInfo || lib.defaultCustInfo(); const o = c.custInfo.own[i]; o.print = !lib.printsOwn(o); if (o.id === "bill" && o.print) (c.doc.blocks.find(b => b.type === "facts")?.labels || []).forEach(l => { if (l.key === "bill") l.hidden = false; }); }),
-              delOp: f.core ? .25 : 1, delBg: st.arm === ak ? "#F6E1DA" : "transparent", remove: () => this.arm(ak, () => setCI(x => { x.own.splice(i, 1); })) }; }),
+          ciFields: React.createElement(CustFields, { rows: fieldRows, more, moreOpen: !!st.erpOpen, toggleMore: () => this.setState({ erpOpen: !st.erpOpen }), add: n => setCI(x => { x.own.push(newOwn(x, lib.newId("cf-"), n)); }) }),
           ciPvTabs: [["phone", "Phone", "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 18h2"], ["desk", "Desktop", "M3 4h18v12H3zM8 20h8M12 16v4"]].map(([k, label, d]) => { const on = (st.ciPv || "phone") === k; return { label, d, bg: on ? "#FFFFFF" : "transparent", ink: on ? "#111111" : "#6B6B66", shadow: on ? "0 1px 2px rgba(20,20,18,.14)" : "none", pick: () => this.setState({ ciPv: k }) }; }),
           ciPv: { phone: (st.ciPv || "phone") === "phone", desk: st.ciPv === "desk" },
-          ciPrevForm: [...lib.CRM_FIELDS.filter(f => f.core || (ci.crm[f.id] || {}).show).map(f => ({ label: f.label, req: !!f.core || !!(ci.crm[f.id] || {}).required })), ...own.filter(f => f.id !== "bill" || lib.printsOwn(f)).map(f => ({ label: f.label, req: !!f.required }))], // Billing address is asked only while ticked (2026-11-09)
+          ciPrevForm: rows.filter(r => r.id !== "bill" || lib.printsOwn(r.own)).map(r => r.from === "crm" ? { label: r.crm.label, req: !!r.crm.core || !!(ci.crm[r.id] || {}).required } : { label: r.own.label, req: !!r.own.required }), // Billing address is asked only while ticked (2026-11-09)
           ciPrevPrint: (() => { const SAMPLE = { name: "Tan Wei Ming", phone: "012-338 4471", ptype: "Condo", usize: "3R 2R", uloc: "Block B", type: "Condo", size: "3R 2R", loc: "Block B", req: "Full furnish", budget: "RM 40k–50k", unit: "B-23-05", bill: "—", building: "Skyline Embassy", date: "5 Nov 2026", by: "William Lim" };
             const core = own.filter(f => f.core && lib.printsOwn(f)).map(f => ({ label: f.label.toUpperCase() + " :", value: SAMPLE[f.id] || "—" }));
-            return [{ label: "ATTENTION :", value: SAMPLE.name }, ...core, ...lib.CRM_FIELDS.filter(f => f.id !== "name" && (ci.crm[f.id] || {}).show && (ci.crm[f.id] || {}).print).map(f => ({ label: f.label.toUpperCase() + " :", value: SAMPLE[f.id] })), ...own.filter(f => !f.core && f.print).map(f => ({ label: f.label.toUpperCase() + " :", value: "…" }))]; })(),
-          ciAdd: e => { e.preventDefault(); const n = (e.target.nf.value || "").trim(); if (!n) return; e.target.nf.value = ""; setCI(x => { x.own.push({ id: lib.newId("cf-"), label: n, type: "short", ph: "", required: false, print: true }); }); }
+            return [{ label: "ATTENTION :", value: SAMPLE.name }, ...core, ...rows.flatMap(r => r.from === "crm" ? (r.id !== "name" && (ci.crm[r.id] || {}).print ? [{ label: r.crm.label.toUpperCase() + " :", value: SAMPLE[r.id] || "…" }] : []) : !r.own.core && r.own.print ? [{ label: r.own.label.toUpperCase() + " :", value: r.own.so === "layout" ? "3 bed 2 bath" : "…" }] : [])]; })()
+
         }; })(),
       styleCount: `${(cfg.styles || []).length} style${(cfg.styles || []).length === 1 ? "" : "s"}`,
       addStyle: () => this.upd(c => { c.styles = [...(c.styles || []), { id: lib.newId("st-"), name: "New style", desc: "" }]; }),

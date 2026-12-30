@@ -27,7 +27,7 @@ export function withContsSkus<T extends Catalog>(catalog: T, skus: readonly Quot
 export interface ConvertLine { code: string; name: string; description: string; qty: number; uom: string; unitPriceSen: number; source: string; /** One of IR's own items that names no SKU there: The Conts is told its code so it matches once there is one. */ noSku?: true }
 export interface ConvertQuote {
   quoteRef: string; quoteDate: string;
-  customer: { name: string; phone: string; email: string; building: string; unitNo: string; address: string; propertyType: string; builtUpSqft: string };
+  customer: { name: string; phone: string; email: string; building: string; unitNo: string; address: string; propertyType: string; builtUpSqft: string; /** As answered in step 1: The Conts finds its project and its layout by them. */ project: string; layout: string };
   rooms: { name: string; lines: ConvertLine[] }[]; discountSen: number; totalSen: number; note: string;
 }
 type Line = { ci: CatKey; name?: string; desc?: string; code?: string; cost?: number; qty: number; src?: string; /** The room type's own item this line started as; `sku` = its product in The Conts (Quote settings). */ orig?: { name?: string; code?: string; sku?: string } | null };
@@ -50,7 +50,7 @@ export function skuPhoto(l: Line & { sku?: string }, items: readonly { src?: str
   return (sku && items.find(i => i.src === "conts" && i.code === sku)?.img) || "";
 }
 
-export function convertPayload(q: { ref: string; lines: Line[]; cats: { name: string; key?: CatKey }[]; money: Money; items: CatItem[]; cust: Record<string, string>; crm: Record<string, string>; address?: string; layout?: string }): ConvertQuote {
+export function convertPayload(q: { ref: string; lines: Line[]; cats: { name: string; key?: CatKey }[]; money: Money; items: CatItem[]; cust: Record<string, string>; crm: Record<string, string>; address?: string; layout?: string; /** Step 1's own Project and Layout. */ so?: { project: string; layout: string } }): ConvertQuote {
   const byRoom = new Map<string, ConvertLine[]>();
   const put = (room: string, line: ConvertLine) => { const r = room.trim() || "Others"; byRoom.set(r, [...(byRoom.get(r) || []), line]); };
   for (const l of q.lines) {
@@ -70,7 +70,8 @@ export function convertPayload(q: { ref: string; lines: Line[]; cats: { name: st
   return {
     quoteRef: q.ref, quoteDate: q.cust.date || "",
     customer: { name: q.cust.att || "", phone: q.crm.phone || "", email: q.crm.email || "", building: q.cust.building || "", unitNo: q.cust.unit || "",
-      address: q.cust.bill || q.address || "", propertyType: q.crm.type || q.cust.ptype || "", builtUpSqft: /^\s*([\d,]+(?:\.\d+)?)\s*(?:sq\s*ft|sqft)?\s*$/i.exec(q.crm.size || "")?.[1].replace(/,/g, "") ?? "" },
+      address: q.cust.bill || q.address || "", propertyType: q.crm.type || q.cust.ptype || "", builtUpSqft: /^\s*([\d,]+(?:\.\d+)?)\s*(?:sq\s*ft|sqft)?\s*$/i.exec(q.crm.size || "")?.[1].replace(/,/g, "") ?? "",
+      project: q.so?.project || "", layout: q.so?.layout || "" },
     rooms: [...byRoom].map(([name, lines]) => ({ name, lines })), discountSen: less, totalSen: sen(q.money.total), note: q.layout ? `Layout: ${q.layout}` : "",
   };
 }

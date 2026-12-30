@@ -71,3 +71,22 @@ describe("Convert to Sales Order", () => {
     expect(b.box().note).toContain("do not add up");
   });
 });
+
+// The user, 2026-12-30: "要确保convert to so 时可以连接到erp" — step 1's Project, Layout and Property type stand on the sales order.
+describe("the unit on the sales order", () => {
+  const custInfo = { v: 2, crm: { type: { show: true, opts: ["Condo"] } }, own: [{ id: "cf-p", label: "Development", so: "project" }, { id: "cf-l", label: "Layout", type: "choice", so: "layout" }] };
+  const sent = async (state: object) => {
+    const q = quote({ ok: true, url: "https://erp.example/x" });
+    Object.assign(q.self, { cfg: { buildings: [], custInfo } });
+    q.self.state = { ...q.self.state, ...state };
+    (q.self.calc as unknown) = () => ({ pkg: { cats: [{ name: "LIVING" }], spec: { beds: "3", baths: "2" } }, total: 250, disc: 0, adjust: [], xrows: [], xTitle: "OTHERS" });
+    q.start(); q.box().act(); await flush();
+    return (q.convertToSo.mock.calls as unknown as [{ customer: object }][])[0][0].customer;
+  };
+  it("is what step 1 answered, whatever the fields are called now", async () => {
+    expect(await sent({ crm: { type: "Serviced apartment" }, extra: { "ci_cf-p": "Astrum", "ci_cf-l": "2 bed 2 bath" } })).toMatchObject({ propertyType: "Serviced apartment", project: "Astrum", layout: "2 bed 2 bath" });
+  });
+  it("takes the room type's rooms while no layout is picked", async () => {
+    expect(await sent({ extra: {} })).toMatchObject({ project: "", layout: "3 bed 2 bath" });
+  });
+});
