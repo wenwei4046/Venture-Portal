@@ -26,6 +26,8 @@ const FILES = {
     code = times(code, '<aside style={{ position: "absolute", left: "0", top: "0", bottom: "0", width: "72px"', '<aside data-desk-mini="" style={{ position: "absolute", left: "0", top: "0", bottom: "0", width: "72px"', 1, "closed side menu");
     code = times(code, '<div style={{ position: "absolute", left: `${v.sbW}px`, top: "56px"', '<div data-desk-page="" style={{ position: "absolute", left: `${v.sbW}px`, top: "56px"', 1, "page column");
     code = times(code, '<div style={{ flex: "1", minWidth: `${v.listMin}px`', '<div data-desk-list="" style={{ flex: "1", minWidth: `${v.listMin}px`', 1, "sheet page");
+    // Meta's own names for its permissions: small words IR leaves out (2026-12-30).
+    code = times(code, 'fontFamily: "ui-monospace, monospace" }}>{p.code}', 'fontFamily: "ui-monospace, monospace" }} data-ir-small="">{p.code}', 1, "permission codes");
     const n = code.split("<aside className={DX.slideIn} style").length - 1;
     if (n < 8) throw new Error(`ir-marks: ${n} side panels`);
     code = code.split("<aside className={DX.slideIn} style").join('<aside data-desk-side="" className={DX.slideIn} style');

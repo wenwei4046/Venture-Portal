@@ -41,7 +41,14 @@ const sen = (rm: number) => Math.round(rm * 100);
  * supplier's, so it goes as words and the item is matched there — unless the room type's item names its SKU in Quote settings. A "less" row is discount; an added charge is a line.
  */
 /** The Conts' SKU a room type's item stands for, while the line is still that item: one swapped for another has its own code. */
-const packageSku = (l: Line) => (l.src !== "conts" && l.orig?.sku && l.orig.name === l.name && (l.orig.code || "") === (l.code || "") ? l.orig.sku.trim() : "");
+export const packageSku = (l: Line) => (l.src !== "conts" && l.orig?.sku && l.orig.name === l.name && (l.orig.code || "") === (l.code || "") ? l.orig.sku.trim() : "");
+
+/** The photo of The Conts SKU a room type's item is sold as (the user, 2026-12-31: "改成ERP 的图"): IR's own, else the ERP's. Empty when the
+ *  line was swapped, names no SKU, or that SKU has none: the item then keeps the photo it had. */
+export function skuPhoto(l: Line & { sku?: string }, items: readonly { src?: string; code?: string; img?: string }[]): string {
+  const sku = l.orig ? packageSku(l) : l.src === "conts" ? "" : (l.sku || "").trim(); // the room type's own row (no `orig`) carries it itself
+  return (sku && items.find(i => i.src === "conts" && i.code === sku)?.img) || "";
+}
 
 export function convertPayload(q: { ref: string; lines: Line[]; cats: { name: string; key?: CatKey }[]; money: Money; items: CatItem[]; cust: Record<string, string>; crm: Record<string, string>; address?: string; layout?: string }): ConvertQuote {
   const byRoom = new Map<string, ConvertLine[]>();

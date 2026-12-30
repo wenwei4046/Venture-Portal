@@ -18,14 +18,16 @@ export function IrDeskTeams({ v }: { v: InsightBits }) {
   // Won is what closed in the period, whenever its customer came in, so it is no share of the leads: no % here (2026-12-27).
   const status = v.status4.map(s => ({ ...s, ...s.closed }));
   const top = Math.max(1, ...status.map(s => s.n)), most = Math.max(1, ...v.teams4.filter(t => !t.person).map(t => +t.leads.replace(/\D/g, "") || 0));
-  const change = (m: typeof main) => m.vs === false ? null : <><span style={{ color: m.deltaColor }}>{m.d}</span> {m.vsWords ?? "vs last"}</>;
+  // What it is against is said once, under the main figure; the rest say it on hover.
+  const vs = (m: typeof main) => m.vsWords ?? "vs last";
+  const change = (m: typeof main, words = false) => m.vs === false ? null : <span title={vs(m)}><span style={{ color: m.deltaColor }}>{m.d}</span>{words && ` ${vs(m)}`}</span>;
   return (
     <div data-ir-desk-teams="" style={{ flex: "none", display: "flex", flexDirection: "column", gap: "20px" }}>
       {v.src4 && <div style={{ display: "flex" }}><IrSegs label="Brand" items={v.src4} /></div>}
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.4fr)", gap: "20px" }}>
         <IrCard>
           <button type="button" onClick={main.open} style={{ ...BTN, padding: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "4px" }}>
-            <IrBig label={main.label} value={main.value} unit={main.unit} under={change(main)} />
+            <IrBig label={main.label} value={main.value} unit={main.unit} under={change(main, true)} />
           </button>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", rowGap: "18px", margin: "auto -18px 0", paddingTop: "18px" }}>
               {rest.map((m, i) => (

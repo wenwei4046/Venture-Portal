@@ -132,10 +132,10 @@ export function IrOverview(p: IrOverviewProps) {
     <div data-ov-sum="" style={{ flex: "none", display: "flex", flexDirection: "column", gap: "4px" }}>
       <div style={{ ...NUM, display: "flex", alignItems: "baseline", gap: "8px" }}>
         <span style={{ fontSize: fs(22), fontWeight: 500, color: "var(--crm-rust)" }}>RM</span>
-        <span style={{ fontSize: fs(sales.value.length > 12 ? 44 : 58), fontWeight: 300, letterSpacing: "-0.045em", lineHeight: 1.05 }}>{sales.value.replace(/^RM\s*/, "")}</span>
+        <span data-ir-figure="" style={{ fontSize: fs(sales.value.length > 12 ? 44 : 58), fontWeight: 300, letterSpacing: "-0.045em", lineHeight: 1.05 }}>{sales.value.replace(/^RM\s*/, "")}</span>
       </div>
       <button type="button" onClick={p.period?.cmp} disabled={!p.period} aria-label={`Total sales ${sales.value}, compared ${p.period?.vs ?? ""}. Change the comparison`} style={{ ...BTN, alignSelf: "flex-start", minHeight: "28px", fontSize: fs(15), color: WORDS }}>
-        Total sales{sales.d === "New" ? `, none ${against(p.period?.vs ?? "before").replace(/^with /, "in ")}` : salesWords && <>, <span style={{ fontWeight: 600, color: sales.good ? GOOD : "var(--crm-warn)" }}>{salesWords}</span>{p.period && ` ${p.period.vs}`}</>}
+        Total sales{sales.d !== "New" && salesWords && <>, <span style={{ fontWeight: 600, color: sales.good ? GOOD : "var(--crm-warn)" }}>{salesWords}</span>{p.period && ` ${p.period.vs}`}</>}
       </button>
     </div>
 
@@ -190,12 +190,12 @@ export function IrOverview(p: IrOverviewProps) {
 }
 
 /** The sales month by month under the period's own figure; a month tapped says its amount. */
-export function SalesLine({ months, tap = "Tap" }: { months: SalesMonth[]; tap?: string }) {
+export function SalesLine({ months }: { months: SalesMonth[] }) {
   const [on, setOn] = useState<string | null>(null);
   const n = months.length, top = Math.max(1, ...months.map(m => m.sales)), H = 76;
   const at = months.map((m, i) => [((i + .5) / n) * 100, H - 6 - (m.sales / top) * (H - 14)]);
   const path = at.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(1)}`).join("");
-  const pick = months.find(m => m.key === on), last = months[n - 1], dot = pick ? months.indexOf(pick) : n - 1;
+  const pick = months.find(m => m.key === on), dot = pick ? months.indexOf(pick) : n - 1;
   return (
     <div data-ov-months="" style={{ marginTop: "10px" }}>
       <div style={{ position: "relative", height: `${H}px` }}>
@@ -209,7 +209,7 @@ export function SalesLine({ months, tap = "Tap" }: { months: SalesMonth[]; tap?:
         {months.map(m => <button key={m.key} type="button" aria-pressed={on === m.key} aria-label={`${m.label} ${m.year}${m.running ? " so far" : ""}, ${rm(m.sales)}`} onClick={() => setOn(on === m.key ? null : m.key)}
           style={{ ...BTN, position: "relative", paddingTop: `${H + 4}px`, minHeight: `${H + 24}px`, textAlign: "center", fontSize: fs(12), fontWeight: on === m.key ? 600 : 400, color: on === m.key ? "var(--crm-ink)" : WORDS }}>{m.label}</button>)}
       </div>
-      <p aria-live="polite" style={{ ...NUM, margin: "2px 0 0", fontSize: fs(12), color: WORDS }}>{pick ? `${pick.label} ${pick.year}${pick.running ? " so far" : ""}: ${rm(pick.sales)}` : `By month${last.running ? `, ${last.label} so far` : ""}. ${tap} a month for its sales.`}</p>
+      <p aria-live="polite" style={{ ...NUM, margin: "2px 0 0", fontSize: fs(12), color: WORDS }}>{pick ? `${pick.label} ${pick.year}${pick.running ? " so far" : ""}: ${rm(pick.sales)}` : ""}</p>
     </div>
   );
 }
@@ -256,7 +256,7 @@ function IrAllFigures({ f, tiles, months, money, fee, period, setAll, range }: I
       {part("Sales", <>
         <div data-ov-tile="Total sales" style={{ ...GLASS, ...NUM, gridColumn: "1 / -1", minWidth: 0, padding: "15px 16px 12px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>{label("Total sales")}{words(sales)}</div>
-          <div style={{ ...CUT, fontSize: fs(38), fontWeight: 300, letterSpacing: "-0.035em", lineHeight: 1.2 }}>{sales.value}</div>
+          <div data-ir-figure="" style={{ ...CUT, fontSize: fs(38), fontWeight: 300, letterSpacing: "-0.035em", lineHeight: 1.2 }}>{sales.value}</div>
           {months.length > 1 && <SalesLine months={months} />}
         </div>
         {tile("AOV", !money)}{money && tile("ROAS")}

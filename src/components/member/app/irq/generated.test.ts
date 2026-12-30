@@ -32,6 +32,14 @@ describe("the generated IR Quote templates", () => {
     expect(ALL).toMatch(/\[data-irq-paper\], canvas \{ --irq-on: #FFFFFF;[^}]*--irq-c-ffffff: #FFFFFF;/);
   });
 
+  // 2026-12-30: "输入时可以只要键盘吗？" — "name" in a search box's words brought up an iPhone's AutoFill Contact.
+  it("ask for the plain keyboard in every search box of the quote", () => {
+    const quote = tpls.find(([f]) => f === "QuoteTpl.tsx")![1], boxes = quote.match(/<input [^\n]*type=\{"search"\}[^\n]*/g) ?? [];
+    expect(boxes).toHaveLength(3);
+    for (const b of boxes) { expect(b).toContain('autoComplete={"off"}'); expect(b).toContain('autoCorrect={"off"}'); }
+    expect(quote).not.toContain("Search by name or code");
+  });
+
   it("have a rule for every hover / focus class", () => {
     const used = new Set(tpls.flatMap(([, s]) => s.match(/\birq-p(?!aper|age\b)[0-9a-z]+/g) ?? []));
     expect(used.size).toBeGreaterThan(0);

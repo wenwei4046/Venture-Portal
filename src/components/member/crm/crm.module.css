@@ -180,3 +180,8 @@ html[data-rv-look="ir"] .app main:has(> div > [data-assign-tabs]) > section[styl
 /* Work type stands where the tab before it did, over the bottom bar like the other tabs. */
 html[data-rv-look="ir"] .app:has([data-ir-worktype]) main:not([data-ir-worktype]) { display: none !important; }
 html[data-rv-look="ir"] .app:has([data-ir-visits]) { --crm-rule: var(--crm-line); --crm-rule-soft: var(--crm-line); }
+/* Midnight: a line between rows is barely there; colour and glass part things. */
+html[data-rv-look="ir"][data-rv-mode="dark"] .app:not(:has([data-ir-visits])) { --crm-rule: rgba(255,255,255,.06); --crm-rule-soft: rgba(255,255,255,.04); }
+/* Midnight: the phone Overview's parts stand on glass cards, as the computer's do. */
+html[data-rv-look="ir"][data-rv-mode="dark"] .app :is([data-ov-sum], [data-ov-steps], [data-ov-ads], [data-ov-team]) { padding: 14px 16px !important; box-sizing: border-box; border-radius: 22px; background: var(--rv-glass-card); box-shadow: var(--rv-glass-edge); }
+html[data-rv-look="ir"][data-rv-mode="dark"] .app [data-chat-list] { --crm-card: color-mix(in srgb, var(--rv-white) 80%, var(--crm-rust)); }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addsUp, convertPayload, customerDesc, unmatchedCount, withContsSkus } from "./conts";
+import { addsUp, convertPayload, customerDesc, skuPhoto, unmatchedCount, withContsSkus } from "./conts";
 import { kindSrc, srcOf, type Catalog } from "./price-list";
 import { contsPhotoUrl, viaThisOrigin } from "./b2b-photo";
 
@@ -94,4 +94,21 @@ it("hands over only the connected ERP's product photos", () => {
   for (const bad of [ok.replace("api.erp", "evil"), "https://api.erp.example/api/users", ok + "?x=1", "https://api.erp.example/api/scm/mfg-products/p1/photo/%2e%2e%2fsecret"])
     expect(contsPhotoUrl(bad, "https://api.erp.example"), bad).toBeNull();
   expect(contsPhotoUrl(ok, null)).toBeNull();
+});
+
+// 2026-12-31: "改成ERP 的图" — a room type's item prints the photo of the SKU it is sold as.
+describe("skuPhoto", () => {
+  const items = [{ src: "b2b", code: "FAN-1", img: "b2b.jpg" }, { src: "conts", code: "FAN-1", img: "erp.jpg" }, { src: "conts", code: "RN-PAINTING", img: "" }];
+  const orig = { name: "FAN", code: "WHITE", sku: "FAN-1" }, line = { ci: 0, name: "FAN", code: "WHITE", qty: 1, orig };
+  it("is the SKU's, on the line and on the room type's own row", () => {
+    expect(skuPhoto(line, items)).toBe("erp.jpg");
+    expect(skuPhoto({ ci: 0, name: "FAN", code: "WHITE", qty: 1, sku: " FAN-1 " }, items)).toBe("erp.jpg");
+  });
+  it("leaves the item's own photo alone when swapped, with no SKU, or when the SKU has none", () => {
+    expect(skuPhoto({ ...line, name: "LAMP", code: "L1", sku: "FAN-1" }, items)).toBe("");
+    expect(skuPhoto({ ...line, src: "conts" }, items)).toBe("");
+    expect(skuPhoto({ ...line, orig: { name: "FAN", code: "WHITE" } }, items)).toBe("");
+    expect(skuPhoto({ ...line, orig: { ...orig, sku: "RN-PAINTING" } }, items)).toBe("");
+    expect(skuPhoto({ ...line, orig: { ...orig, sku: "GONE" } }, items)).toBe("");
+  });
 });

@@ -46,6 +46,23 @@ describe("IR's own look (2026-12-27)", () => {
     expect(flat.some(r => r.sel.includes('data-rv-mode="dark"'))).toBe(true);
   });
 
+  it("leaves the small words out on IR alone, light and dark", () => {
+    const hide = rules.filter(r => r.sel.includes("data-ir-small"));
+    expect(hide.map(r => r.sel)).toEqual(['html[data-rv-look="ir"] [data-ir-small]']);
+    expect(hide[0].body).toContain("display: none");
+  });
+
+  it("has no purple on dark: the page, the light behind it, the main colour and the categories", () => {
+    const dark = rules.filter(r => r.sel.includes('data-rv-mode="dark"')).map(r => r.body).join(";");
+    const hue = (c: number[]) => { const [r, g, b] = c, hi = Math.max(r, g, b), d = hi - Math.min(r, g, b); return d / (hi || 1) < 0.12 ? -1 : ((hi === r ? (g - b) / d : hi === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 + 360) % 360; };
+    const purple = [...dark.matchAll(/(--(?:rv|crm)-[\w-]+):\s*([^;]+)/g)].filter(([, , v]) =>
+      [...v.matchAll(/#([0-9a-f]{6})\b/gi)].map(m => [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)))
+        .concat([...v.matchAll(/rgba\((\d+),\s*(\d+),\s*(\d+)/g)].map(m => [+m[1], +m[2], +m[3]]))
+        .some(c => { const h = hue(c); return h > 228 && h < 325; })).map(m => m[1]);
+    expect(dark.length).toBeGreaterThan(1000);
+    expect(purple).toEqual([]);
+  });
+
   it("scopes every selector that names the look", () => {
     const dir = "src/components/member/app";
     const files = (readdirSync(dir, { recursive: true }) as string[]).filter(f => f.endsWith(".module.css"));

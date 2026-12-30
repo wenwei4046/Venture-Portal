@@ -107,8 +107,8 @@ export function IrAdSplit({ ae, inner, sheet, enterNext }: AdSplitProps) {
             {ae.splits.filter(r => r.range > 0).map(r => <span key={r.team} style={{ flex: `${r.range} 1 0px`, background: r.c, transition: "flex-grow 200ms" }} />)}
           </div>
           {ae.splits.map(r => {
-            const g = inner.find(x => x.name === r.team), dir = /director/i.test(r.team), on = !!g && open === g.id;
-            const line = g?.held ? `Over the limit · holding ${g.held} lead${g.held === 1 ? "" : "s"}` : g ? (dir ? `${g.people.map(p => p.name).join(", ")} · always first` : `${g.count} ${g.count === 1 ? "person" : "people"} · ${g.modeLbl}`) : "No share";
+            const g = inner.find(x => x.name === r.team), on = !!g && open === g.id;
+            const line = g?.held ? `Over the limit · holding ${g.held} lead${g.held === 1 ? "" : "s"}` : g ? "" : "No share";
             return (
               <section key={r.team} style={{ ...GLASS, padding: "8px 16px 6px" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -116,7 +116,7 @@ export function IrAdSplit({ ae, inner, sheet, enterNext }: AdSplitProps) {
                     <Dot c={r.c} />
                     <span style={{ flex: "0 1 auto", minWidth: 0, display: "flex", flexDirection: "column", gap: "1px" }}>
                       <span style={{ ...CUT, fontSize: fs(16), fontWeight: 600 }}>{r.team}</span>
-                      <span style={{ ...CUT, fontSize: fs(13), color: g?.held ? "var(--crm-warn)" : WORDS }}>{line}</span>
+                      {line && <span style={{ ...CUT, fontSize: fs(13), color: g?.held ? "var(--crm-warn)" : WORDS }}>{line}</span>}
                     </span>
                     {g && <span style={CHEV(on)}><Ic name="chevron-down" size={15} /></span>}
                   </button>

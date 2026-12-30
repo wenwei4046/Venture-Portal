@@ -35,12 +35,11 @@ type ProfRow = { label: string; icon: Icon4a; open: () => void; n: string; badge
 export interface ProfileProps { ini: string; name: string; sub: string; house: boolean; exit: () => void; viewAs?: () => void; groups: { title: string; rows: ProfRow[] }[]; flush?: boolean }
 /** Profile: the person in one line, View as, and the groups as plain lists. */
 export function IrProfile({ p }: { p: ProfileProps }) {
-  const row = (icon: Icon4a, label: string, open: () => void, line: boolean, end?: ReactNode, sub?: string) => (
+  const row = (icon: Icon4a, label: string, open: () => void, line: boolean, end?: ReactNode) => (
     <button key={label} type="button" onClick={open} style={{ ...BTN, width: "100%", minHeight: "54px", padding: "6px 14px 6px 16px", display: "flex", alignItems: "center", gap: "14px", borderTop: line ? RULE : 0 }}>
       <span style={{ flex: "none", display: "flex", color: WORDS }}><Ic name={icon} size={20} /></span>
       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "1px" }}>
         <span style={{ fontSize: fs(16) }}>{label}</span>
-        {sub && <span style={{ fontSize: fs(13), color: WORDS }}>{sub}</span>}
       </span>
       {end}
       <span style={{ flex: "none", display: "flex", color: WORDS }}><Ic name="chevron-right" size={16} /></span>
@@ -57,7 +56,7 @@ export function IrProfile({ p }: { p: ProfileProps }) {
           <span style={{ fontSize: fs(14), color: WORDS }}>{p.sub}</span>
         </span>
       </div>
-      {p.viewAs && <div style={{ ...GLASS, overflow: "hidden" }}>{row("users", "View as a team member", p.viewAs, false, undefined, "Open anyone's CRM · reply and book for them")}</div>}
+      {p.viewAs && <div style={{ ...GLASS, overflow: "hidden" }}>{row("users", "View as a team member", p.viewAs, false)}</div>}
       {p.groups.filter(g => g.rows.length).map(g => (
         <section key={g.title} style={{ flex: "none", display: "flex", flexDirection: "column", gap: "8px" }}>
           <h2 style={{ ...H2, fontSize: fs(15), color: WORDS }}>{g.title}</h2>
