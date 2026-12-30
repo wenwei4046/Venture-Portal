@@ -12,7 +12,7 @@ vi.setConfig({ testTimeout: 20_000 });
 vi.mock("@/app/(member)/member/crm-actions", () => ({ fetchAdInsights: vi.fn(), fetchAdDaily: vi.fn() }));
 class NoResize { observe() {} unobserve() {} disconnect() {} }
 beforeEach(() => { vi.stubGlobal("ResizeObserver", NoResize); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, "", "/"); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.history.replaceState({}, "", "/"); });
 async function tap(el: Element | null | undefined) { expect(el).toBeTruthy(); fireEvent.click(el!); await act(async () => {}); }
 async function open(as = "boss", chat?: string) {
   window.history.replaceState({}, "", `/member/preview${as ? `?crmAs=${as}` : ""}`);
@@ -192,6 +192,8 @@ describe("Assignment, Calendar, Profile and Mine's Insight", () => {
     expect(document.querySelector("[data-ir-profile]")).toBeNull();
   });
   it("Mine's Calendar keeps Month, Week, Day, Today, both arrows, Book appt and every visit's buttons", async () => {
+    // Mid-month: the preview's visits stand days from today, and the last days of a month put the next ones in another.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-15T10:00:00+08:00") });
     await open("");
     await tap(tab("Calendar"));
     for (const n of ["Month", "Week", "Day", "Today", "Previous month", "Next month", "Book appt"]) expect(btn(n)).toBeTruthy();
