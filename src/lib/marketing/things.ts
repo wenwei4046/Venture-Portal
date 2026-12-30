@@ -91,7 +91,8 @@ export const thingsOf = (body: string, things: readonly Thing[]) => things.filte
 
 const LABEL_MAX = 60
 /** What it is called in the field: its name on one line, without what would begin another. */
-export const labelFor = (t: Thing) => t.name.replace(/[#＃@＠[\]\s]+/g, ' ').trim().slice(0, LABEL_MAX).trim() || nameOf(t.k)
+export const nameOnLine = (name: string) => name.replace(/[#＃@＠[\]\s]+/g, ' ').trim().slice(0, LABEL_MAX).trim()
+export const labelFor = (t: Thing) => nameOnLine(t.name) || nameOf(t.k)
 /** # and what is typed after it, at `end`: from where, and what. Not in the middle of a word or an address (a/#b, &#38;); a number of one or two
  * digits is a number (#1). `picked`: the names that were taken from the list — what follows one of them is the message again. */
 export function thingAt(text: string, end: number, picked: readonly string[]): { from: number; q: string } | null {

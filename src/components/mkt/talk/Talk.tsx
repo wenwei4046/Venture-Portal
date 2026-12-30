@@ -309,6 +309,7 @@ export default function Talk({ page = null, first = null, start = null, children
   // ── A right click ──
   const hands = useMemo<TalkHands>(() => {
     const words = (el: HTMLElement, at: Pressed) => {
+      if (at.field) return at.words.trim().replace(/\s+/g, ' ').slice(0, QUOTE_MAX) || null
       const sel = at.words ? getSelection() : null
       return sel && [sel.anchorNode, sel.focusNode].some(n => n && el.contains(n)) ? at.words.replace(/\s+/g, ' ').slice(0, QUOTE_MAX) : null
     }
@@ -346,7 +347,7 @@ export default function Talk({ page = null, first = null, start = null, children
         const mine = items(el, at)
         if (!mine.length) return own
         const on = el.closest<HTMLElement>('[data-shot], [data-part]') ?? el
-        if (at.words || !own) return { el: own?.el ?? on, list: { label: mine[0].name, items: mine } }
+        if ((at.words && !at.field) || !own) return { el: own?.el ?? on, list: { label: mine[0].name, items: mine } }
         return { el: own.el, list: { ...own.list, items: [...mine, ...(own.list.items ?? []).map((o, i) => (i ? o : { ...o, gap: true }))] } }
       },
       row: (el, at, of) => (onlyLooking() ? [] : [comment({ ...WHOLE, page: of.code, title: of.name, to: '', anchor: anchorOn(el, at), large: false })]),
