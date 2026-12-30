@@ -83,7 +83,8 @@ describe("a quotation as The Conts takes it", () => {
     expect(q.rooms[0].lines.map(l => [l.code, l.name, l.unitPriceSen])).toEqual([["RN-PAINTING", "PAINTING- LIVING TV", 50_000], ["", "Wallpaper", 50_000], ["", "PAINTING- LIVING TV", 50_000]]);
   });
   it("carries the customer", () => {
-    expect(make().customer).toEqual({ name: "Lim", phone: "0123", email: "", building: "Vista", unitNo: "A-1", address: "", propertyType: "Condominium", builtUpSqft: "1200" });
+    expect(make().customer).toEqual({ name: "Lim", phone: "0123", email: "", building: "Vista", unitNo: "A-1", address: "", propertyType: "Condominium", builtUpSqft: "1200", project: "", layout: "" });
+    expect(make({ so: { project: "Astrum", layout: "2 bed 2 bath" } }).customer).toMatchObject({ project: "Astrum", layout: "2 bed 2 bath" });
   });
 });
 

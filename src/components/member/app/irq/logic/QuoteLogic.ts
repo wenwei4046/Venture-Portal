@@ -7,6 +7,7 @@ import { productSlug } from "../lib/catalog-import";
 import { srcOf, sourceOn, kindSrc, QUOTE_SOURCES, SRC_LABEL, isFileSrc } from "../lib/price-list";
 import { addsUp, convertPayload, customerDesc, unmatchedCount, withContsSkus } from "../lib/conts";
 import { filledFrom, QUOTE_HAS } from "../lib/erp-fields";
+import { asChoice, choicesOf, CORE_OWN, custRows, layoutOf, PROPERTY_TYPES, soAnswer } from "../lib/cust-fields";
 import { lineUnit, per, unitWord } from "../lib/units";
 import { CAT_IDEAS, OWN_CAT_MAX, catNameError, arrangeCats, catOf, moveCat, inOrder, linesWithoutCat, moveLine, placeLine, withOwnCats } from "../lib/own-cats";
 import { irqEnv, onContsSkus } from "../env";
@@ -40,9 +41,9 @@ const title = s => s.toLowerCase().replace(/(^|[\s/(+])([a-z])/g, (m, a, b) => a
 const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const imgFor = code => /^(\d{6}|K\d{5})$/.test(code || "") ? `https://mm.hinlim.com/cache/b2bfs/product/${code}/${code}-550x500.jpg` : "";
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-// v10 Customer step: Property type is one of these two; Budget is shown without its "RM" and kept with it.
-export const PROPERTY_TYPES = ["Landed", "Condo"];
-export const propertyType = v => PROPERTY_TYPES.find(o => o.toLowerCase() === String(v || "").trim().toLowerCase()) || "";
+// v10 Customer step: Property type is one of Quote settings' choices (2026-12-31); Budget is shown without its "RM" and kept with it.
+export const typesOf = cfg => ((((cfg || {}).custInfo || {}).crm || {}).type || {}).opts || PROPERTY_TYPES;
+
 export const budgetShown = v => String(v || "").replace(/^\s*RM\s*/i, "");
 export const budgetStored = typed => { const val = String(typed || "").replace(/[^0-9.,\-\sk+–]/gi, "").replace(/^\s+/, ""); /* "RM" typed or pasted leaves no second space */ return val ? "RM " + val : ""; };
 // Unit size is in sqft by default (the user, 2026-11-11: "默认 sqft（像 budget 一样呈现，但靠右）"): a figure is kept as
@@ -132,7 +133,9 @@ export class QuoteLogic extends DcLogic {
     const old = s.cust || {}, crm = {}; ["type", "ptype", "size", "loc"].forEach(k => { if ((s.crm || {})[k]) crm[k] = s.crm[k]; });
     // Step 1's own answers are the customer's; the quotation's sections (Remarks …) are kept, shown on step 1 to amend.
     const asked = new Set(((this.cfg && this.cfg.doc.blocks) || []).filter(b => b.type === "facts").flatMap(b => (b.labels || []).filter(f => f.custom).map(f => f.key)));
-    const extra = Object.fromEntries(Object.entries(s.extra || {}).filter(([k]) => !k.startsWith("ci_") && !asked.has(k)));
+    // The sales order's Project and Layout are the unit's, not the customer's: the copy keeps them (2026-12-31).
+    const unit = new Set((((this.cfg || {}).custInfo || {}).own || []).filter(f => f.so).map(f => "ci_" + f.id));
+    const extra = Object.fromEntries(Object.entries(s.extra || {}).filter(([k]) => unit.has(k) || (!k.startsWith("ci_") && !asked.has(k))));
     this.setState({ ownCats: s.ownCats || [], catOrder: s.catOrder || [], catAdd: null, withMood: !!s.withMood, sumOnly: !!s.sumOnly, discount: s.discount || "", styleId: s.styleId || null, room: s.room || null, pid: s.pid,
       lines: copyLines(s.lines, p, this.state.catalog), extra, sigs: {}, crm, crmId: null, crmPick: null, crmQ: "", crmOpen: false, copied: { crm, from: d.name },
       cust: { att: "", bill: "", building: old.building || "", unit: "", date: todayIso(), by: this.state.cust.by, ptype: old.ptype || "" },
@@ -441,8 +444,10 @@ export class QuoteLogic extends DcLogic {
       const c = this.state.cust;
       const facts = { att: c.att, by: c.by, bill: c.bill, building: c.building, address: [c.unit, c.building, cfg.buildings?.find(b => b.name === c.building)?.address].filter(Boolean).join(", "), unit: this.unitFact(pkg), layout: this.lib.packageName(this.state.data?.packages, pkg), date: longDate(c.date) };
       (cfg.doc.blocks.find(b => b.type === "facts")?.labels || []).filter(f => f.custom).forEach(f => { facts[f.key] = this.state.extra[f.key] || ""; });
-      const ci = cfg.custInfo || {}, custRows = [...(this.lib.CRM_FIELDS || []).filter(f => f.id !== "name" && !QUOTE_HAS.includes(f.id) && (ci.crm || {})[f.id] && ci.crm[f.id].show && ci.crm[f.id].print).map(f => ({ label: f.label, value: (this.state.crm || {})[f.id] })), ...(ci.own || []).filter(f => !["unit", "bill", "building", "date", "by"].includes(f.id) && f.print).map(f => ({ label: f.label, value: this.state.extra["ci_" + f.id] }))];
-      return this.lib.renderDoc(cfg, { facts, adjust, custRows, extra: this.lib.principalPictures(cfg.doc.blocks, this.state.extra), sigs: this.state.sigs, building: cfg.buildings?.find(b => b.name === c.building), cats, discount: disc, total, moodboard: this.moodboard(), sumOnly: !!this.state.sumOnly }, { excel: forExcel, title: this.fileBase() });
+      const ci = cfg.custInfo || {}, printed = custRows(ci, this.lib.CRM_FIELDS || []).flatMap(r => r.from === "crm"
+        ? (r.id !== "name" && ((ci.crm || {})[r.id] || {}).print ? [{ label: r.crm.label, value: (this.state.crm || {})[r.id] }] : [])
+        : !CORE_OWN.includes(r.id) && r.own.print ? [{ label: r.own.label, value: this.state.extra["ci_" + r.id] }] : []);
+      return this.lib.renderDoc(cfg, { facts, adjust, custRows: printed, extra: this.lib.principalPictures(cfg.doc.blocks, this.state.extra), sigs: this.state.sigs, building: cfg.buildings?.find(b => b.name === c.building), cats, discount: disc, total, moodboard: this.moodboard(), sumOnly: !!this.state.sumOnly }, { excel: forExcel, title: this.fileBase() });
     }
     return this.docHtmlLegacy(forExcel);
   }
@@ -489,23 +494,27 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
     const ini = n => String(n || "?").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
     const crmVal = id => id === "name" ? st.cust.att : (st.crm || {})[id] || "";
     const setCrm = id => e => { const val = e.target.value; if (id === "name") this.setState(s => ({ cust: { ...s.cust, att: val } })); else this.setState(s => ({ crm: { ...(s.crm || {}), [id]: val } })); };
+    // A drop-down: Property type and the quote's own fields with choices (Quote settings › Customer info, 2026-12-31).
+    const select = (id, value, opts, given) => { const put = v => this.setState(s => ({ ...given(s, v), selOpen: null })); const open = st.selOpen === id, all = value && !opts.includes(value) ? [value, ...opts] : opts; // an answer the list no longer has stays pickable
+      return { value, isSelect: true, isPlain: false, selInk: value ? "#1F1F1C" : "#97978F", selLabel: value || "Select", open, selBorder: open ? "#111111" : "rgba(20,20,18,.12)", selRing: open ? "0 0 0 3px rgba(17,17,17,.12)" : "none",
+        toggle: () => this.setState(s => ({ selOpen: s.selOpen === id ? null : id })), close: e => { if (e && e.preventDefault) e.preventDefault(); this.setState({ selOpen: null }); }, // the layer stands inside the field's label: its press would open the menu again
+        // A phone picks through its own picker (2026-11-21): the native select over the button (dc-to-tsx.mjs).
+        nativeD: this.touch() ? "block" : "none", onNative: e => put(e.target.value),
+        opts: all.map(o => ({ label: o, on: o === value, bg: o === value ? "#FFF5EC" : "transparent", fw: o === value ? 650 : 500, pick: () => put(o) })) }; };
+    const crmField = r => { const f = r.crm, money = f.id === "budget", raw = crmVal(f.id), sqft = f.id === "size", area = sqft && sizeIsArea(raw); // Unit size in sqft (2026-11-11); a room count keeps the field, without "sqft"
+      const stored = money ? budgetStored : sqft ? sizeStored : null, opts = choicesOf(ci, r);
+      const base = { label: f.label, value: money ? budgetShown(raw) : sqft ? sizeShown(raw) : raw, ph: f.id === "name" ? "Customer name" : money || area ? "0" : "", type: "text", crm: true, req: !!f.core || !!(ci.crm[f.id] || {}).required, opts: [],
+        onChange: stored ? e => { const val = stored(e.target.value); this.setState(s => ({ crm: { ...(s.crm || {}), [f.id]: val } })); } : setCrm(f.id),
+        isSelect: false, isMoney: money, isSqft: sqft, sqftD: area ? "block" : "none", sqftMode: area ? "decimal" : "text", sqftPad: area ? "52px" : "12px", isPlain: !money && !sqft };
+      // v10: the CRM's Property type also sets step 2's chips; Budget is "RM …".
+      return opts ? { ...base, ...select(f.id, asChoice(opts, raw), opts, (s, o) => ({ crm: { ...(s.crm || {}), [f.id]: o }, cust: { ...s.cust, ptype: o } })) } : base; };
+    const ownField = r => { const f = r.own, core = CORE_OWN.includes(f.id), key = "ci_" + f.id, given = (s, val) => ({ extra: { ...s.extra, [key]: val } }), opts = choicesOf(ci, r);
+      const base = { label: f.label, value: core ? st.cust[f.id] : st.extra[key] || "", ph: f.ph || "", type: f.type === "date" ? "date" : f.type === "number" ? "number" : "text", crm: false, req: !!f.required, isPlain: true, onChange: core ? setCust(f.id) : e => { const val = e.target.value; this.setState(s => given(s, val)); } };
+      return opts ? { ...base, ...select(key, asChoice(opts, base.value), opts, given) } : base; };
     const fields = [
-      // v10: the CRM's Property type (`type`; the prototype's `ptype`) is a Landed / Condo dropdown that also sets step 2's chips; Budget is "RM …".
-      ...CF.filter(f => !QUOTE_HAS.includes(f.id) && (f.core || (ci.crm[f.id] || {}).show)).map(f => { const sel = f.id === "type" || f.id === "ptype", money = f.id === "budget", raw = crmVal(f.id), sqft = f.id === "size", area = sqft && sizeIsArea(raw); // Unit size in sqft (2026-11-11); a room count keeps the field, without "sqft"
-        const value = money ? budgetShown(raw) : sel ? propertyType(raw) : sqft ? sizeShown(raw) : raw;
-        const onChange = money ? e => { const val = budgetStored(e.target.value); this.setState(s => ({ crm: { ...(s.crm || {}), [f.id]: val } })); } : f.id === "size" ? e => { const val = sizeStored(e.target.value); this.setState(s => ({ crm: { ...(s.crm || {}), [f.id]: val } })); } : setCrm(f.id);
-        return { label: f.label, value, ph: f.id === "name" ? "Customer name" : money || area ? "0" : "", type: "text", onChange, crm: true, req: !!f.core || !!(ci.crm[f.id] || {}).required,
-          isSelect: sel, isMoney: money, isSqft: sqft, sqftD: area ? "block" : "none", sqftMode: area ? "decimal" : "text", sqftPad: area ? "52px" : "12px", isPlain: !sel && !money && !sqft, selInk: value ? "#1F1F1C" : "#97978F", selLabel: value || "Select",
-          open: sel && st.selOpen === f.id, selBorder: sel && st.selOpen === f.id ? "#111111" : "rgba(20,20,18,.12)", selRing: sel && st.selOpen === f.id ? "0 0 0 3px rgba(17,17,17,.12)" : "none",
-          toggle: () => this.setState(s => ({ selOpen: s.selOpen === f.id ? null : f.id })), close: () => this.setState({ selOpen: null }),
-          // A phone picks through its own picker (2026-11-21): the native select over the button (dc-to-tsx.mjs).
-          nativeD: sel && this.touch() ? "block" : "none",
-          onNative: e => { const o = PROPERTY_TYPES.includes(e.target.value) ? e.target.value : ""; this.setState(s => ({ selOpen: null, crm: { ...(s.crm || {}), [f.id]: o }, cust: { ...s.cust, ptype: o } })); },
-          opts: sel ? PROPERTY_TYPES.map(o => ({ label: o, on: o === value, bg: o === value ? "#FFF5EC" : "transparent", fw: o === value ? 650 : 500, pick: () => this.setState(s => ({ selOpen: null, crm: { ...(s.crm || {}), [f.id]: o }, cust: { ...s.cust, ptype: o } })) })) : [] }; }),
-      // v10: Billing address is asked only while the Principal ticks it to print (2026-11-09; `billOn`).
-      ...(ci.own || []).filter(f => f.id !== "bill" || (lib && lib.billOn(this.cfg))).map(f => { const core = ["unit", "bill", "building", "date", "by"].includes(f.id), key = "ci_" + f.id;
-        return { label: f.label, value: core ? st.cust[f.id] : st.extra[key] || "", ph: f.ph || "", type: f.type === "date" ? "date" : f.type === "number" ? "number" : "text", crm: false, req: !!f.required, isPlain: true,
-          onChange: core ? setCust(f.id) : e => { const val = e.target.value; this.setState(s => ({ extra: { ...s.extra, [key]: val } })); } }; }),
+      ...custRows(ci, CF).flatMap(r => r.from === "crm" ? [crmField(r)]
+        // v10: Billing address is asked only while the Principal ticks it to print (2026-11-09; `billOn`).
+        : r.id !== "bill" || (lib && lib.billOn(this.cfg)) ? [ownField(r)] : []),
       ...((this.cfg?.doc.blocks.find(b => b.type === "facts" && !b.hidden)?.labels) || []).filter(f => f.custom && !f.hidden).map(f => ({ label: f.label, value: st.extra[f.key] || "", ph: "", type: "text", crm: false, req: false, isPlain: true, onChange: e => { const val = e.target.value; this.setState(s => ({ extra: { ...s.extra, [f.key]: val } })); } }))
     ];
     const q = (st.crmQ || "").trim().toLowerCase(), digits = q.replace(/\D/g, "");
@@ -531,8 +540,9 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
     const crm = {}; (this.lib.CRM_FIELDS || []).forEach(f => { if (f.id !== "name") crm[f.id] = c[f.id] || kept[f.id] || ""; });
     // v10: the CRM's budget keeps one "RM" (it prints as typed), its property type the dropdown's own word (step 2's chips too).
     if (crm.budget) crm.budget = budgetWithRm(crm.budget);
-    if (crm.type) crm.type = propertyType(crm.type) || crm.type;
-    this.setState(s => ({ crmId: c.id, crmPick: c, crmOpen: false, crmQ: "", crm, cust: { ...s.cust, ...Object.fromEntries(QUOTE_HAS.map(id => [id, filledFrom(s.cust[id] || "", c[id], (s.crmPick || {})[id])])), att: c.name, ptype: propertyType(c.ptype) || s.cust.ptype } }));
+    const types = typesOf(this.cfg);
+    if (crm.type) crm.type = asChoice(types, crm.type);
+    this.setState(s => ({ crmId: c.id, crmPick: c, crmOpen: false, crmQ: "", crm, cust: { ...s.cust, ...Object.fromEntries(QUOTE_HAS.map(id => [id, filledFrom(s.cust[id] || "", c[id], (s.crmPick || {})[id])])), att: c.name, ptype: asChoice(types, c.ptype) || s.cust.ptype } }));
     if (copied) { this.flash("Customer added · items kept"); return; } // the unit size would load its room type over the copied items
     const m = String(c.usize || "").match(/(\d+)\s*R\s*(\d+)/i), data = this.state.data;
     if (m && data) { const k = m[1] + "-" + m[2]; const p = data.packages.find(p => { const sp = p.spec || {}; return parseInt(sp.beds) + "-" + parseInt(sp.baths) === k && p.style !== "build"; }) || data.packages.find(p => { const sp = p.spec || {}; return parseInt(sp.beds) + "-" + parseInt(sp.baths) === k; });
@@ -540,8 +550,10 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
     this.flash(c.name + " added from CRM");
   }
   checkReq() {
-    const own = ((this.cfg && this.cfg.custInfo && this.cfg.custInfo.own) || []).filter(f => (f.id !== "bill" || this.lib.billOn(this.cfg)) && f.required && !(["unit", "bill", "building", "date", "by"].includes(f.id) ? this.state.cust[f.id] : this.state.extra["ci_" + f.id]));
-    const crmMiss = ((this.lib && this.lib.CRM_FIELDS) || []).filter(f => f.id !== "name" && !QUOTE_HAS.includes(f.id) && ((this.cfg?.custInfo?.crm || {})[f.id] || {}).show && ((this.cfg?.custInfo?.crm || {})[f.id] || {}).required && !(this.state.crm || {})[f.id]); own.unshift(...crmMiss);
+    const ci = (this.cfg && this.cfg.custInfo) || { crm: {}, own: [] }, st = this.state;
+    const own = custRows(ci, (this.lib && this.lib.CRM_FIELDS) || []).flatMap(r => {
+      if (r.from === "crm") { return r.id !== "name" && ((ci.crm || {})[r.id] || {}).required && !(st.crm || {})[r.id] ? [r.crm] : []; }
+      return (r.id !== "bill" || this.lib.billOn(this.cfg)) && r.own.required && !(CORE_OWN.includes(r.id) ? st.cust[r.id] : st.extra["ci_" + r.id]) ? [r.own] : []; });
     if (!this.state.cust.att || own.length) { this.flash(`Fill in ${[...(!this.state.cust.att ? ["Name"] : []), ...own.map(f => f.label)].join(", ")} first`); this.setState({ step: 1 }); return false; }
     const miss = (this.cfg?.doc.blocks || []).filter(b => b.type === "field" && !b.hidden && b.required && b.kind !== "image" /* the Principal's picture: nothing for sales to fill in */ &&this.lib.isEmpty(b, this.state.extra[b.id] ?? b.value));
     if (!miss.length) return true;
@@ -722,7 +734,8 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
   soPayload(ref) {
     const st = this.state, m = this.calc(), b = (this.cfg && this.cfg.buildings || []).find(x => x.name === st.cust.building);
     return convertPayload({ ref, lines: st.lines, cats: m.pkg ? m.pkg.cats : [], money: m, items: (st.catalog && st.catalog.items) || [], cust: st.cust,
-      crm: { ...(st.crmPick || {}), ...(st.crm || {}) }, address: [st.cust.unit, st.cust.building, b && b.address].filter(Boolean).join(", "), layout: m.pkg ? this.lib.packageName(st.data && st.data.packages, m.pkg) : "" });
+      crm: { ...(st.crmPick || {}), ...(st.crm || {}) }, address: [st.cust.unit, st.cust.building, b && b.address].filter(Boolean).join(", "),
+      so: { project: soAnswer(this.cfg && this.cfg.custInfo, st.extra, "project"), layout: soAnswer(this.cfg && this.cfg.custInfo, st.extra, "layout") || layoutOf(m.pkg && m.pkg.spec) }, layout: m.pkg ? this.lib.packageName(st.data && st.data.packages, m.pkg) : "" });
   }
   async soGo(again) {
     const so = this.state.so;
@@ -963,7 +976,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
         const numK = k => k.split("-").map(n => parseInt(n) || 0); const unitSizes = [...new Set([...SIZES, ...keys.filter(k => k !== "other")])].sort((a, b) => { const [a1, a2] = numK(a), [b1, b2] = numK(b); return a1 - b1 || a2 - b2; }).map(k => { const gs = data.groups.filter(g => rk(g) === k), [b, t] = k.split("-"), min = Math.min(...gs.map(g => gp(g).price || Infinity));
           return { _k: k, _gs: gs, _from: gs.length ? rm0(min) : "", label: `${b}R ${t}R`, tip: gs.length ? `${b} bedroom ${t} bathroom · from ${rm0(min)}` : "No package for this size yet", ...chip(k === curKey, gs.length > 0),
             pick: () => { if (this._swiped && Date.now() - this._swiped < 400) return; if (!gs.length) { this.flash(`No package for ${b}R ${t}R yet. Add one in Quote Settings.`); return; } this.setState({ room: k }); if (!group || rk(group) !== k) { const g = gs[0]; this.load(g.classic || g.build); } } }; });
-        const propTypes = ["Condo", "Landed"].map(l => ({ label: l, tip: "", ...chip((st.cust.ptype || "") === l), pick: () => this.setState(s => ({ cust: { ...s.cust, ptype: s.cust.ptype === l ? "" : l } })) }));
+        const propTypes = typesOf(this.cfg).map(l => ({ label: l, tip: "", ...chip((st.cust.ptype || "") === l), pick: () => this.setState(s => ({ cust: { ...s.cust, ptype: s.cust.ptype === l ? "" : l } })) }));
         const NOSHOW = /SERVICE|PAINT|CLEAN|ELECTRIC|PLUMB|INSTALL|TRANSPORT|DELIVER/i;
         const slides = []; this._slides = slides;
         const sizeCards = unitSizes.filter(u => u._gs.length).map(u => { const p = gp(u._gs[0]), sp = p.spec || {}, on = u._k === curKey;

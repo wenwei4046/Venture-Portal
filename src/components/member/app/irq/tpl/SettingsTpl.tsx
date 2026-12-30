@@ -3075,232 +3075,7 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                 <div style={{"flex":"1 1 380px","minWidth":"0","display":"flex","flexDirection":"column","gap":"18px","maxWidth":"760px"}}>
                   {"\n            "}
                   <p style={{"margin":"0","fontSize":"13px","color":"var(--irq-c-6b6b66)","textWrap":"pretty"}} />
-                  {"\n            "}
-                  <section style={{"borderRadius":"16px","border":"1px solid var(--irq-c-e7e7e2)","background":"var(--irq-card)","overflow":"hidden"}}>
-                    {"\n              "}
-                    <div style={{"display":"flex","alignItems":"flex-start","justifyContent":"space-between","gap":"12px","flexWrap":"wrap","padding":"16px 18px 12px"}}>
-                      {"\n                "}
-                      <div style={{"minWidth":"0"}}>
-                        {"\n                  "}
-                        <h3 style={{"margin":"0","fontSize":"15px","fontWeight":"650"}}>
-                          {"From CRM"}
-                        </h3>
-                        {"\n                  "}
-                        <p style={{"margin":"3px 0 0","fontSize":"12.5px","color":"var(--irq-c-6b6b66)"}}>
-                          {"Edit in CRM › Customer form"}
-                        </p>
-                        {"\n                "}
-                      </div>
-                      {"\n                "}
-                      <div style={{"display":"flex","alignItems":"center","gap":"8px"}}>
-                        <span style={{"display":"flex","alignItems":"center","gap":"6px","height":"28px","padding":"0 10px","borderRadius":"14px","background":"var(--irq-c-eeeeea)","color":"var(--irq-c-111111)","fontSize":"12px","fontWeight":"650","whiteSpace":"nowrap"}}>
-                          <svg width={"14"} height={"14"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"}>
-                            <path d={"M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"} />
-                          </svg>
-                          {"Linked"}
-                        </span>
-                        {(v["ciErp"]) ? (<>
-                          <button onClick={v["ciErpToggle"]} aria-label={"Add a field"} title={"Add a field"} aria-expanded={v["ciErpOpen"]} style={{"width":"36px","height":"36px","borderRadius":"11px","border":"0","background":"var(--irq-c-111111)","color":"var(--irq-on)","display":"grid","placeItems":"center","cursor":"pointer"}}>
-                            <svg width={"18"} height={"18"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"} style={dcCss(`transform:${dcS(v["ciErpX"])};transition:transform .18s`)}>
-                              <path d={"M12 5v14M5 12h14"} />
-                            </svg>
-                          </button>
-                        </>) : null}
-                      </div>
-                      {"\n              "}
-                    </div>
-                    {"\n              "}
-                    {(v["ciErpOpen"]) ? (<>
-                      <div style={{"padding":"0 18px 14px"}}>
-                        <p style={{"margin":"0 0 8px","fontSize":"12.5px","color":"var(--irq-c-6b6b66)"}}>
-                          {"Filled in once in the CRM, then the quote and the sales order take it."}
-                        </p>
-                        <div style={{"display":"flex","gap":"8px","flexWrap":"wrap"}}>
-                          {dcList(v["ciErpFields"]).map((L_ef_1v, L_ef_1v_i) => (
-                            <Fragment key={L_ef_1v_i}>
-                              <button onClick={L_ef_1v?.["pick"]} style={dcCss(`height:36px;padding:0 14px;border-radius:11px;border:1px solid var(--irq-c-deded8);background:var(--irq-c-ffffff);color:var(--irq-c-1f1f1c);font-size:13px;font-weight:650;opacity:${dcS(L_ef_1v?.["op"])};cursor:pointer`)}>
-                                {"+ "}{dcText(L_ef_1v?.["label"])}
-                              </button>
-                            </Fragment>
-                          ))}
-                        </div>
-                      </div>
-                    </>) : null}
-                    {"\n              "}
-                    <div style={{"display":"grid","gridTemplateColumns":"minmax(0,1fr) 90px 52px 52px 52px","alignItems":"center","padding":"8px 18px","background":"var(--irq-c-f2f2ef)","fontSize":"11px","fontWeight":"700","letterSpacing":".08em","color":"var(--irq-c-6b6b66)"}}>
-                      {"\n                "}
-                      <span>
-                        {"FIELD"}
-                      </span>
-                      <span>
-                        {"CRM SECTION"}
-                      </span>
-                      <span title={"Required"} style={{"display":"grid","placeItems":"center"}}>
-                        <svg width={"16"} height={"16"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"}>
-                          <path d={"M12 4v16M5 8l14 8M19 8 5 16"} />
-                        </svg>
-                      </span>
-                      <span title={"Show in quote"} style={{"display":"grid","placeItems":"center"}}>
-                        <svg width={"16"} height={"16"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"}>
-                          <path d={"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"} />
-                        </svg>
-                      </span>
-                      <span title={"Print on quotation"} style={{"display":"grid","placeItems":"center"}}>
-                        <svg width={"16"} height={"16"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"}>
-                          <path d={"M6 9V3h12v6M6 18H4v-6h16v6h-2M6 14h12v7H6z"} />
-                        </svg>
-                      </span>
-                      {"\n              "}
-                    </div>
-                    {"\n              "}
-                    {dcList(v["ciCrm"]).map((L_cf_1w, L_cf_1w_i) => (
-                      <Fragment key={L_cf_1w_i}>
-                        {"\n                "}
-                        <div style={{"display":"grid","gridTemplateColumns":"minmax(0,1fr) 90px 52px 52px 52px","alignItems":"center","minHeight":"48px","padding":"0 18px","borderTop":"1px solid var(--irq-c-eeeeea)"}}>
-                          {"\n                  "}
-                          <span style={{"display":"flex","alignItems":"center","gap":"8px","fontSize":"14px","fontWeight":"600"}}>
-                            {dcText(L_cf_1w?.["label"])}
-                            {(L_cf_1w?.["core"]) ? (<>
-                              <span style={{"height":"20px","padding":"0 7px","borderRadius":"10px","background":"var(--irq-c-eeeeea)","color":"var(--irq-c-6b6b66)","fontSize":"10.5px","fontWeight":"700","lineHeight":"20px"}}>
-                                {"Core"}
-                              </span>
-                            </>) : null}
-                          </span>
-                          {"\n                  "}
-                          <span style={{"fontSize":"12.5px","color":"var(--irq-c-6b6b66)"}}>
-                            {dcText(L_cf_1w?.["section"])}
-                          </span>
-                          {"\n                  "}
-                          <button onClick={L_cf_1w?.["toggleReq"]} disabled={L_cf_1w?.["lockReq"]} aria-label={"Toggle"} style={dcCss(`justify-self:center;width:22px;height:22px;border-radius:6px;border:1.5px solid ${dcS(L_cf_1w?.["rq"]?.["bg"])};padding:0;background:${dcS(L_cf_1w?.["rq"]?.["fill"])};opacity:${dcS(L_cf_1w?.["rq"]?.["op"])};display:grid;place-items:center;cursor:pointer;box-sizing:border-box`)}>
-                            <svg width={"12"} height={"12"} viewBox={"0 0 24 24"} fill={"none"} strokeWidth={"3.4"} strokeLinecap={"round"} strokeLinejoin={"round"} style={{ ...dcCss(`opacity:${dcS(L_cf_1w?.["rq"]?.["tick"])}`), ...{"stroke":"var(--irq-c-ffffff)"} }}>
-                              <path d={"m5 12 5 5 9-10"} />
-                            </svg>
-                          </button>
-                          {"\n                  "}
-                          <button onClick={L_cf_1w?.["toggleShow"]} disabled={L_cf_1w?.["lockShow"]} aria-label={"Toggle"} style={dcCss(`justify-self:center;width:22px;height:22px;border-radius:6px;border:1.5px solid ${dcS(L_cf_1w?.["sh"]?.["bg"])};padding:0;background:${dcS(L_cf_1w?.["sh"]?.["fill"])};opacity:${dcS(L_cf_1w?.["sh"]?.["op"])};display:grid;place-items:center;cursor:pointer;box-sizing:border-box`)}>
-                            <svg width={"12"} height={"12"} viewBox={"0 0 24 24"} fill={"none"} strokeWidth={"3.4"} strokeLinecap={"round"} strokeLinejoin={"round"} style={{ ...dcCss(`opacity:${dcS(L_cf_1w?.["sh"]?.["tick"])}`), ...{"stroke":"var(--irq-c-ffffff)"} }}>
-                              <path d={"m5 12 5 5 9-10"} />
-                            </svg>
-                          </button>
-                          {"\n                  "}
-                          <button onClick={L_cf_1w?.["togglePrint"]} disabled={L_cf_1w?.["lockPrint"]} aria-label={"Toggle"} style={dcCss(`justify-self:center;width:22px;height:22px;border-radius:6px;border:1.5px solid ${dcS(L_cf_1w?.["pr"]?.["bg"])};padding:0;background:${dcS(L_cf_1w?.["pr"]?.["fill"])};opacity:${dcS(L_cf_1w?.["pr"]?.["op"])};display:grid;place-items:center;cursor:pointer;box-sizing:border-box`)}>
-                            <svg width={"12"} height={"12"} viewBox={"0 0 24 24"} fill={"none"} strokeWidth={"3.4"} strokeLinecap={"round"} strokeLinejoin={"round"} style={{ ...dcCss(`opacity:${dcS(L_cf_1w?.["pr"]?.["tick"])}`), ...{"stroke":"var(--irq-c-ffffff)"} }}>
-                              <path d={"m5 12 5 5 9-10"} />
-                            </svg>
-                          </button>
-                          {"\n                "}
-                        </div>
-                        {"\n              "}
-                      </Fragment>
-                    ))}
-                    {"\n            "}
-                  </section>
-                  {"\n            "}
-                  <section style={{"borderRadius":"16px","border":"1px solid var(--irq-c-e7e7e2)","background":"var(--irq-card)","overflow":"hidden"}}>
-                    {"\n              "}
-                    <div style={{"padding":"16px 18px 12px"}}>
-                      {"\n                "}
-                      <h3 style={{"margin":"0","fontSize":"15px","fontWeight":"650"}}>
-                        {"Quote only"}
-                      </h3>
-                      {"\n                "}
-                      <p style={{"margin":"3px 0 0","fontSize":"12.5px","color":"var(--irq-c-6b6b66)"}}>
-                        {"Saved with the quote only"}
-                      </p>
-                      {"\n              "}
-                    </div>
-                    {"\n              "}
-                    <div style={{"display":"grid","gridTemplateColumns":"56px minmax(0,1fr) 130px 52px 52px 36px","alignItems":"center","padding":"8px 18px","background":"var(--irq-c-f2f2ef)","fontSize":"11px","fontWeight":"700","letterSpacing":".08em","color":"var(--irq-c-6b6b66)"}}>
-                      {"\n                "}
-                      <span />
-                      <span>
-                        {"FIELD"}
-                      </span>
-                      <span>
-                        {"ANSWER TYPE"}
-                      </span>
-                      <span title={"Required"} style={{"display":"grid","placeItems":"center"}}>
-                        <svg width={"16"} height={"16"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"}>
-                          <path d={"M12 4v16M5 8l14 8M19 8 5 16"} />
-                        </svg>
-                      </span>
-                      <span title={"Print on quotation"} style={{"display":"grid","placeItems":"center"}}>
-                        <svg width={"16"} height={"16"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"}>
-                          <path d={"M6 9V3h12v6M6 18H4v-6h16v6h-2M6 14h12v7H6z"} />
-                        </svg>
-                      </span>
-                      <span />
-                      {"\n              "}
-                    </div>
-                    {"\n              "}
-                    {dcList(v["ciOwn"]).map((L_of_1x, L_of_1x_i) => (
-                      <Fragment key={L_of_1x_i}>
-                        {"\n                "}
-                        <div style={{"display":"grid","gridTemplateColumns":"56px minmax(0,1fr) 130px 52px 52px 36px","alignItems":"center","minHeight":"48px","padding":"0 18px","borderTop":"1px solid var(--irq-c-eeeeea)"}}>
-                          {"\n                  "}
-                          <span style={{"display":"flex","gap":"2px"}}>
-                            <button onClick={L_of_1x?.["up"]} disabled={L_of_1x?.["first"]} aria-label={"Move up"} style={dcCss(`width:24px;height:28px;border:0;border-radius:6px;background:transparent;color:var(--irq-c-6b6b66);opacity:${dcS(L_of_1x?.["upOp"])}`)}>
-                              {"↑"}
-                            </button>
-                            <button onClick={L_of_1x?.["down"]} disabled={L_of_1x?.["last"]} aria-label={"Move down"} style={dcCss(`width:24px;height:28px;border:0;border-radius:6px;background:transparent;color:var(--irq-c-6b6b66);opacity:${dcS(L_of_1x?.["downOp"])}`)}>
-                              {"↓"}
-                            </button>
-                          </span>
-                          {"\n                  "}
-                          <span style={{"display":"flex","alignItems":"center","gap":"8px","minWidth":"0","paddingRight":"10px"}}>
-                            <input value={dcValue(L_of_1x?.["label"])} onChange={L_of_1x?.["onLabel"]} style={{"flex":"1","minWidth":"0","height":"34px","padding":"0 8px","marginLeft":"-8px","borderRadius":"8px","border":"1px solid transparent","background":"transparent","fontSize":"14px","fontWeight":"500","color":"var(--irq-c-1f1f1c)","outline":"none"}} className={"irq-pj irq-p7"} />
-                          </span>
-                          {"\n                  "}
-                          <select value={dcValue(L_of_1x?.["type"])} onChange={L_of_1x?.["onType"]} disabled={L_of_1x?.["core"]} style={dcCss(`appearance:${dcS(L_of_1x?.["app"])};-webkit-appearance:${dcS(L_of_1x?.["app"])};height:34px;padding:0 4px;margin-left:-4px;border-radius:8px;border:1px solid transparent;background:transparent;font-size:12.5px;color:var(--irq-c-6b6b66);outline:none;opacity:${dcS(L_of_1x?.["typeOp"])}`)}>
-                            {"\n                    "}
-                            <option value={"short"}>
-                              {"Short text"}
-                            </option>
-                            <option value={"long"}>
-                              {"Long text"}
-                            </option>
-                            <option value={"number"}>
-                              {"Number"}
-                            </option>
-                            <option value={"date"}>
-                              {"Date"}
-                            </option>
-                            {"\n                  "}
-                          </select>
-                          {"\n                  "}
-                          <button onClick={L_of_1x?.["toggleReq"]} disabled={L_of_1x?.["never"]} aria-label={"Toggle"} style={dcCss(`justify-self:center;width:22px;height:22px;border-radius:6px;border:1.5px solid ${dcS(L_of_1x?.["rq"]?.["bg"])};padding:0;background:${dcS(L_of_1x?.["rq"]?.["fill"])};opacity:${dcS(L_of_1x?.["rq"]?.["op"])};display:grid;place-items:center;cursor:pointer;box-sizing:border-box`)}>
-                            <svg width={"12"} height={"12"} viewBox={"0 0 24 24"} fill={"none"} strokeWidth={"3.4"} strokeLinecap={"round"} strokeLinejoin={"round"} style={{ ...dcCss(`opacity:${dcS(L_of_1x?.["rq"]?.["tick"])}`), ...{"stroke":"var(--irq-c-ffffff)"} }}>
-                              <path d={"m5 12 5 5 9-10"} />
-                            </svg>
-                          </button>
-                          {"\n                  "}
-                          <button onClick={L_of_1x?.["togglePrint"]} disabled={L_of_1x?.["never"]} aria-label={"Toggle"} style={dcCss(`justify-self:center;width:22px;height:22px;border-radius:6px;border:1.5px solid ${dcS(L_of_1x?.["pr"]?.["bg"])};padding:0;background:${dcS(L_of_1x?.["pr"]?.["fill"])};opacity:${dcS(L_of_1x?.["pr"]?.["op"])};display:grid;place-items:center;cursor:pointer;box-sizing:border-box`)}>
-                            <svg width={"12"} height={"12"} viewBox={"0 0 24 24"} fill={"none"} strokeWidth={"3.4"} strokeLinecap={"round"} strokeLinejoin={"round"} style={{ ...dcCss(`opacity:${dcS(L_of_1x?.["pr"]?.["tick"])}`), ...{"stroke":"var(--irq-c-ffffff)"} }}>
-                              <path d={"m5 12 5 5 9-10"} />
-                            </svg>
-                          </button>
-                          {"\n                  "}
-                          <button onClick={L_of_1x?.["remove"]} disabled={L_of_1x?.["core"]} aria-label={"Remove field"} style={dcCss(`width:30px;height:30px;border:0;border-radius:8px;background:${dcS(L_of_1x?.["delBg"])};color:var(--irq-c-8a2e1c);font-size:16px;opacity:${dcS(L_of_1x?.["delOp"])}`)}>
-                            {"×"}
-                          </button>
-                          {"\n                "}
-                        </div>
-                        {"\n              "}
-                      </Fragment>
-                    ))}
-                    {"\n              "}
-                    <form onSubmit={v["ciAdd"]} style={{"display":"flex","gap":"8px","padding":"12px 18px","borderTop":"1px solid var(--irq-c-eeeeea)"}}>
-                      {"\n                "}
-                      <input name={"nf"} placeholder={"New field, e.g. Key collection date"} style={{"flex":"1","minWidth":"0","height":"38px","padding":"0 12px","borderRadius":"10px","border":"1px dashed var(--irq-c-d2d2cb)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}} className={"irq-pk"} />
-                      {"\n                "}
-                      <button type={"submit"} style={{"height":"38px","padding":"0 16px","borderRadius":"10px","border":"0","background":"var(--irq-c-111111)","color":"var(--irq-on)","fontSize":"13.5px","fontWeight":"650","whiteSpace":"nowrap"}}>
-                        {"+ Add field"}
-                      </button>
-                      {"\n              "}
-                    </form>
-                    {"\n            "}
-                  </section>
-                  {"\n          "}
+                  {"\n            "}{dcText(v["ciFields"])}{"\n          "}
                 </div>
                 {"\n          "}
                 <aside style={{"flex":"0 1 auto","maxWidth":"720px","position":"sticky","top":"0","display":"flex","flexWrap":"wrap","alignItems":"flex-start","gap":"14px 18px"}}>
@@ -3315,12 +3090,12 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                     {"\n              "}
                     <span style={{"display":"flex","gap":"2px","padding":"2px","borderRadius":"8px","background":"var(--irq-c-eeeeea)"}}>
                       {"\n                "}
-                      {dcList(v["ciPvTabs"]).map((L_pt_1y, L_pt_1y_i) => (
-                        <Fragment key={L_pt_1y_i}>
+                      {dcList(v["ciPvTabs"]).map((L_pt_1v, L_pt_1v_i) => (
+                        <Fragment key={L_pt_1v_i}>
                           {"\n                  "}
-                          <button onClick={L_pt_1y?.["pick"]} title={L_pt_1y?.["label"]} aria-label={L_pt_1y?.["label"]} style={dcCss(`display:grid;place-items:center;width:32px;height:26px;border-radius:6px;border:0;padding:0;background:${dcS(L_pt_1y?.["bg"])};color:${dcS(L_pt_1y?.["ink"])};box-shadow:${dcS(L_pt_1y?.["shadow"])}`)}>
+                          <button onClick={L_pt_1v?.["pick"]} title={L_pt_1v?.["label"]} aria-label={L_pt_1v?.["label"]} style={dcCss(`display:grid;place-items:center;width:32px;height:26px;border-radius:6px;border:0;padding:0;background:${dcS(L_pt_1v?.["bg"])};color:${dcS(L_pt_1v?.["ink"])};box-shadow:${dcS(L_pt_1v?.["shadow"])}`)}>
                             <svg width={"15"} height={"15"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"1.9"} strokeLinecap={"round"} strokeLinejoin={"round"}>
-                              <path d={L_pt_1y?.["d"]} />
+                              <path d={L_pt_1v?.["d"]} />
                             </svg>
                           </button>
                           {"\n                "}
@@ -3392,14 +3167,14 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                 {"Search CRM"}
                               </div>
                               {"\n                      "}
-                              {dcList(v["ciPrevForm"]).map((L_pf_1z, L_pf_1z_i) => (
-                                <Fragment key={L_pf_1z_i}>
+                              {dcList(v["ciPrevForm"]).map((L_pf_1w, L_pf_1w_i) => (
+                                <Fragment key={L_pf_1w_i}>
                                   {"\n                        "}
                                   <div style={{"display":"flex","flexDirection":"column","gap":"6px"}}>
                                     {"\n                          "}
                                     <span style={{"fontSize":"13px","fontWeight":"700","color":"var(--irq-c-34342f)"}}>
-                                      {dcText(L_pf_1z?.["label"])}
-                                      {(L_pf_1z?.["req"]) ? (<>
+                                      {dcText(L_pf_1w?.["label"])}
+                                      {(L_pf_1w?.["req"]) ? (<>
                                         <span style={{"color":"var(--irq-c-b3261e)"}}>
                                           {" *"}
                                         </span>
@@ -3448,14 +3223,14 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                       {"\n              "}
                       <div style={{"display":"grid","gridTemplateColumns":"1fr 1fr","gap":"12px 10px"}}>
                         {"\n                "}
-                        {dcList(v["ciPrevForm"]).map((L_pf_20, L_pf_20_i) => (
-                          <Fragment key={L_pf_20_i}>
+                        {dcList(v["ciPrevForm"]).map((L_pf_1x, L_pf_1x_i) => (
+                          <Fragment key={L_pf_1x_i}>
                             {"\n                  "}
                             <div style={{"display":"flex","flexDirection":"column","gap":"5px","minWidth":"0"}}>
                               {"\n                    "}
                               <span style={{"fontSize":"11.5px","fontWeight":"700","color":"var(--irq-c-34342f)","whiteSpace":"nowrap","overflow":"hidden","textOverflow":"ellipsis"}}>
-                                {dcText(L_pf_20?.["label"])}
-                                {(L_pf_20?.["req"]) ? (<>
+                                {dcText(L_pf_1x?.["label"])}
+                                {(L_pf_1x?.["req"]) ? (<>
                                   <span style={{"color":"var(--irq-c-b3261e)"}}>
                                     {" *"}
                                   </span>
@@ -3503,14 +3278,14 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                       {"\n                "}
                       <div style={{"display":"grid","gridTemplateColumns":"auto 1fr","gap":"5px 14px","fontSize":"10.5px"}}>
                         {"\n                  "}
-                        {dcList(v["ciPrevPrint"]).map((L_pp_21, L_pp_21_i) => (
-                          <Fragment key={L_pp_21_i}>
+                        {dcList(v["ciPrevPrint"]).map((L_pp_1y, L_pp_1y_i) => (
+                          <Fragment key={L_pp_1y_i}>
                             {"\n                    "}
                             <span style={{"fontWeight":"700","whiteSpace":"nowrap"}}>
-                              {dcText(L_pp_21?.["label"])}
+                              {dcText(L_pp_1y?.["label"])}
                             </span>
                             <span style={{"color":"var(--irq-c-34342f)","whiteSpace":"nowrap","overflow":"hidden","textOverflow":"ellipsis","borderBottom":"1px dotted var(--irq-c-deded8)"}}>
-                              {dcText(L_pp_21?.["value"])}
+                              {dcText(L_pp_1y?.["value"])}
                             </span>
                             {"\n                  "}
                           </Fragment>
@@ -3560,37 +3335,37 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                       <span />
                     </div>
                     {"\n            "}
-                    {dcList(v["kindRows"]).map((L_k_22, L_k_22_i) => (
-                      <Fragment key={L_k_22_i}>
+                    {dcList(v["kindRows"]).map((L_k_1z, L_k_1z_i) => (
+                      <Fragment key={L_k_1z_i}>
                         {"\n              "}
                         <div style={{"minWidth":"760px","display":"grid","gridTemplateColumns":"120px 150px 180px minmax(0,1fr) 100px 36px","alignItems":"center","borderBottom":"1px solid var(--irq-c-eeeeea)"}}>
                           {"\n                "}
                           <span style={{"padding":"0 14px","fontFamily":"var(--font-mono),Menlo,monospace","fontSize":"12.5px","color":"var(--irq-c-6b6b66)"}}>
-                            {dcText(L_k_22?.["key"])}
+                            {dcText(L_k_1z?.["key"])}
                           </span>
                           {"\n                "}
                           <span style={{"padding":"6px 4px"}}>
-                            <input value={dcValue(L_k_22?.["room"])} onChange={L_k_22?.["onRoom"]} placeholder={"e.g. LIVING ROOM"} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"12.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
+                            <input value={dcValue(L_k_1z?.["room"])} onChange={L_k_1z?.["onRoom"]} placeholder={"e.g. LIVING ROOM"} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"12.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
                           </span>
                           {"\n                "}
                           <span style={{"padding":"6px 4px"}}>
-                            <input value={dcValue(L_k_22?.["label"])} onChange={L_k_22?.["onLabel"]} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
+                            <input value={dcValue(L_k_1z?.["label"])} onChange={L_k_1z?.["onLabel"]} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
                           </span>
                           {"\n                "}
                           <span style={{"padding":"6px 4px"}}>
-                            <input value={dcValue(L_k_22?.["url"])} onChange={L_k_22?.["onUrl"]} placeholder={"https://www.b2bfurnituresupply.com/…"} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
+                            <input value={dcValue(L_k_1z?.["url"])} onChange={L_k_1z?.["onUrl"]} placeholder={"https://www.b2bfurnituresupply.com/…"} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
                           </span>
                           {"\n                "}
                           <span style={{"padding":"6px 8px"}}>
-                            <button onClick={L_k_22?.["togglePause"]} style={dcCss(`display:flex;align-items:center;gap:6px;height:26px;padding:0;border:0;background:transparent;font-size:12px;font-weight:600;color:${dcS(L_k_22?.["pauseInk"])}`)}>
-                              <span style={dcCss(`position:relative;width:30px;height:18px;border-radius:9px;background:${dcS(L_k_22?.["trackBg"])}`)}>
-                                <span style={dcCss(`position:absolute;top:2px;left:${dcS(L_k_22?.["knobX"])};width:14px;height:14px;border-radius:50%;background:var(--irq-c-ffffff);box-shadow:0 1px 2px rgba(0,0,0,.2)`)} />
+                            <button onClick={L_k_1z?.["togglePause"]} style={dcCss(`display:flex;align-items:center;gap:6px;height:26px;padding:0;border:0;background:transparent;font-size:12px;font-weight:600;color:${dcS(L_k_1z?.["pauseInk"])}`)}>
+                              <span style={dcCss(`position:relative;width:30px;height:18px;border-radius:9px;background:${dcS(L_k_1z?.["trackBg"])}`)}>
+                                <span style={dcCss(`position:absolute;top:2px;left:${dcS(L_k_1z?.["knobX"])};width:14px;height:14px;border-radius:50%;background:var(--irq-c-ffffff);box-shadow:0 1px 2px rgba(0,0,0,.2)`)} />
                               </span>
-                              {dcText(L_k_22?.["pauseLabel"])}
+                              {dcText(L_k_1z?.["pauseLabel"])}
                             </button>
                           </span>
                           {"\n                "}
-                          <button aria-label={"Remove category"} onClick={L_k_22?.["remove"]} style={{"width":"30px","height":"30px","border":"0","borderRadius":"8px","background":"transparent","color":"var(--irq-c-6b6b66)","padding":"0","fontSize":"16px"}}>
+                          <button aria-label={"Remove category"} onClick={L_k_1z?.["remove"]} style={{"width":"30px","height":"30px","border":"0","borderRadius":"8px","background":"transparent","color":"var(--irq-c-6b6b66)","padding":"0","fontSize":"16px"}}>
                             {"×"}
                           </button>
                           {"\n              "}
@@ -3638,17 +3413,17 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                       <span />
                     </div>
                     {"\n            "}
-                    {dcList(v["sectionRows"]).map((L_sr_23, L_sr_23_i) => (
-                      <Fragment key={L_sr_23_i}>
+                    {dcList(v["sectionRows"]).map((L_sr_20, L_sr_20_i) => (
+                      <Fragment key={L_sr_20_i}>
                         {"\n              "}
                         <div style={{"minWidth":"620px","display":"grid","gridTemplateColumns":"minmax(0,1fr) 220px 140px 64px 36px","alignItems":"center","borderBottom":"1px solid var(--irq-c-eeeeea)"}}>
                           {"\n                "}
                           <span style={{"padding":"6px 4px 6px 10px"}}>
-                            <input value={dcValue(L_sr_23?.["label"])} onChange={L_sr_23?.["onLabel"]} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
+                            <input value={dcValue(L_sr_20?.["label"])} onChange={L_sr_20?.["onLabel"]} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
                           </span>
                           {"\n                "}
                           <span style={{"padding":"6px 4px"}}>
-                            <select value={dcValue(L_sr_23?.["kind"])} onChange={L_sr_23?.["onKind"]} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}}>
+                            <select value={dcValue(L_sr_20?.["kind"])} onChange={L_sr_20?.["onKind"]} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}}>
                               <option value={"goods"}>
                                 {"Products (change item)"}
                               </option>
@@ -3659,19 +3434,19 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                           </span>
                           {"\n                "}
                           <span style={{"padding":"0 8px","fontSize":"12.5px","color":"var(--irq-c-6b6b66)"}}>
-                            {dcText(L_sr_23?.["used"])}
+                            {dcText(L_sr_20?.["used"])}
                           </span>
                           {"\n                "}
                           <span style={{"display":"flex","gap":"2px"}}>
-                            <button aria-label={"Move up"} onClick={L_sr_23?.["up"]} style={dcCss(`width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--irq-c-6b6b66);padding:0;opacity:${dcS(L_sr_23?.["upOp"])}`)}>
+                            <button aria-label={"Move up"} onClick={L_sr_20?.["up"]} style={dcCss(`width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--irq-c-6b6b66);padding:0;opacity:${dcS(L_sr_20?.["upOp"])}`)}>
                               {"↑"}
                             </button>
-                            <button aria-label={"Move down"} onClick={L_sr_23?.["down"]} style={dcCss(`width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--irq-c-6b6b66);padding:0;opacity:${dcS(L_sr_23?.["downOp"])}`)}>
+                            <button aria-label={"Move down"} onClick={L_sr_20?.["down"]} style={dcCss(`width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--irq-c-6b6b66);padding:0;opacity:${dcS(L_sr_20?.["downOp"])}`)}>
                               {"↓"}
                             </button>
                           </span>
                           {"\n                "}
-                          <button aria-label={"Delete section"} title={L_sr_23?.["delTip"]} onClick={L_sr_23?.["remove"]} style={dcCss(`width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:${dcS(L_sr_23?.["delInk"])};padding:0;font-size:16px;opacity:${dcS(L_sr_23?.["delOp"])}`)}>
+                          <button aria-label={"Delete section"} title={L_sr_20?.["delTip"]} onClick={L_sr_20?.["remove"]} style={dcCss(`width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:${dcS(L_sr_20?.["delInk"])};padding:0;font-size:16px;opacity:${dcS(L_sr_20?.["delOp"])}`)}>
                             {"×"}
                           </button>
                           {"\n              "}
@@ -3723,14 +3498,14 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                 {"\n            "}
                 <div style={{"display":"grid","gridTemplateColumns":"repeat(auto-fill,minmax(min(100%,260px),1fr))","gap":"12px"}}>
                   {"\n              "}
-                  {dcList(v["styleRows"]).map((L_sr_24, L_sr_24_i) => (
-                    <Fragment key={L_sr_24_i}>
+                  {dcList(v["styleRows"]).map((L_sr_21, L_sr_21_i) => (
+                    <Fragment key={L_sr_21_i}>
                       {"\n                "}
                       <div style={{"display":"flex","flexDirection":"column","borderRadius":"16px","border":"1px solid var(--irq-c-e7e7e2)","background":"var(--irq-card)","overflow":"hidden"}}>
                         {"\n                  "}
-                        <label style={dcCss(`position:relative;display:block;aspect-ratio:16/10;background:var(--irq-c-eeeeea) url('${dcS(L_sr_24?.["cover"])}') center/cover no-repeat;cursor:pointer`)}>
+                        <label style={dcCss(`position:relative;display:block;aspect-ratio:16/10;background:var(--irq-c-eeeeea) url('${dcS(L_sr_21?.["cover"])}') center/cover no-repeat;cursor:pointer`)}>
                           {"\n                    "}
-                          {(L_sr_24?.["noCover"]) ? (<>
+                          {(L_sr_21?.["noCover"]) ? (<>
                             <span style={{"position":"absolute","inset":"0","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center","gap":"4px","color":"var(--irq-c-6b6b66)","fontSize":"13px"}}>
                               <svg width={"22"} height={"22"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"1.8"} strokeLinecap={"round"} strokeLinejoin={"round"}>
                                 <path d={"M12 16V4m-5 5 5-5 5 5M4 20h16"} />
@@ -3739,32 +3514,32 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                             </span>
                           </>) : null}
                           {"\n                    "}
-                          {(L_sr_24?.["hasCover"]) ? (<>
+                          {(L_sr_21?.["hasCover"]) ? (<>
                             <span style={{"position":"absolute","right":"8px","bottom":"8px","height":"26px","padding":"0 10px","borderRadius":"13px","background":"rgba(var(--irq-glass),.92)","color":"var(--irq-c-111111)","fontSize":"12px","fontWeight":"650","lineHeight":"26px"}}>
                               {"+ Photos"}
                             </span>
                           </>) : null}
                           {"\n                    "}
-                          <input type={"file"} accept={"image/*"} multiple={"multiple"} onChange={L_sr_24?.["onFiles"]} style={{"display":"none"}} />
+                          <input type={"file"} accept={"image/*"} multiple={"multiple"} onChange={L_sr_21?.["onFiles"]} style={{"display":"none"}} />
                           {"\n                  "}
                         </label>
                         {"\n                  "}
                         <div style={{"display":"flex","gap":"6px","overflowX":"auto","scrollbarWidth":"none","padding":"10px 14px 0"}}>
                           {"\n                    "}
-                          {dcList(L_sr_24?.["photos"]).map((L_ph_25, L_ph_25_i) => (
-                            <Fragment key={L_ph_25_i}>
+                          {dcList(L_sr_21?.["photos"]).map((L_ph_22, L_ph_22_i) => (
+                            <Fragment key={L_ph_22_i}>
                               {"\n                      "}
-                              <div style={dcCss(`position:relative;flex:0 0 56px;width:56px;height:56px;border-radius:8px;background:var(--irq-c-eeeeea) url('${dcS(L_ph_25?.["src"])}') center/cover no-repeat;box-shadow:${dcS(L_ph_25?.["ring"])}`)}>
+                              <div style={dcCss(`position:relative;flex:0 0 56px;width:56px;height:56px;border-radius:8px;background:var(--irq-c-eeeeea) url('${dcS(L_ph_22?.["src"])}') center/cover no-repeat;box-shadow:${dcS(L_ph_22?.["ring"])}`)}>
                                 {"\n                        "}
-                                {(L_ph_25?.["notCover"]) ? (<>
-                                  <button onClick={L_ph_25?.["pin"]} title={"Set as cover"} style={{"position":"absolute","left":"3px","bottom":"3px","width":"20px","height":"20px","borderRadius":"50%","border":"0","padding":"0","background":"rgba(var(--irq-glass),.94)","display":"grid","placeItems":"center"}}>
+                                {(L_ph_22?.["notCover"]) ? (<>
+                                  <button onClick={L_ph_22?.["pin"]} title={"Set as cover"} style={{"position":"absolute","left":"3px","bottom":"3px","width":"20px","height":"20px","borderRadius":"50%","border":"0","padding":"0","background":"rgba(var(--irq-glass),.94)","display":"grid","placeItems":"center"}}>
                                     <svg width={"10"} height={"10"} viewBox={"0 0 24 24"} fill={"none"} strokeWidth={"2.6"} strokeLinecap={"round"} strokeLinejoin={"round"} style={{"stroke":"var(--irq-c-111111)"}}>
                                       <path d={"M12 17v5M5 3h14l-2 7 3 4H4l3-4z"} />
                                     </svg>
                                   </button>
                                 </>) : null}
                                 {"\n                        "}
-                                <button onClick={L_ph_25?.["remove"]} title={"Remove"} style={{"position":"absolute","right":"3px","top":"3px","width":"18px","height":"18px","borderRadius":"50%","border":"0","padding":"0","background":"rgba(20,20,18,.72)","color":"white","fontSize":"11px","lineHeight":"18px"}}>
+                                <button onClick={L_ph_22?.["remove"]} title={"Remove"} style={{"position":"absolute","right":"3px","top":"3px","width":"18px","height":"18px","borderRadius":"50%","border":"0","padding":"0","background":"rgba(20,20,18,.72)","color":"white","fontSize":"11px","lineHeight":"18px"}}>
                                   {"×"}
                                 </button>
                                 {"\n                      "}
@@ -3777,37 +3552,37 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                             <svg width={"16"} height={"16"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2.2"} strokeLinecap={"round"}>
                               <path d={"M12 5v14M5 12h14"} />
                             </svg>
-                            <input type={"file"} accept={"image/*"} multiple={"multiple"} onChange={L_sr_24?.["onFiles"]} style={{"display":"none"}} />
+                            <input type={"file"} accept={"image/*"} multiple={"multiple"} onChange={L_sr_21?.["onFiles"]} style={{"display":"none"}} />
                           </label>
                           {"\n                  "}
                         </div>
                         {"\n                  "}
                         <div style={{"display":"flex","flexDirection":"column","gap":"6px","padding":"12px 14px 12px"}}>
                           {"\n                    "}
-                          <input value={dcValue(L_sr_24?.["name"])} onChange={L_sr_24?.["onName"]} placeholder={"Style name"} style={{"height":"36px","padding":"0 8px","margin":"0 -8px","border":"1px solid transparent","borderRadius":"8px","background":"transparent","fontSize":"16px","fontWeight":"650","color":"var(--irq-c-1f1f1c)","outline":"none"}} className={"irq-ph"} />
+                          <input value={dcValue(L_sr_21?.["name"])} onChange={L_sr_21?.["onName"]} placeholder={"Style name"} style={{"height":"36px","padding":"0 8px","margin":"0 -8px","border":"1px solid transparent","borderRadius":"8px","background":"transparent","fontSize":"16px","fontWeight":"650","color":"var(--irq-c-1f1f1c)","outline":"none"}} className={"irq-ph"} />
                           {"\n                    "}
-                          <input value={dcValue(L_sr_24?.["desc"])} onChange={L_sr_24?.["onDesc"]} placeholder={"Short description for the client"} style={{"height":"34px","padding":"0 8px","margin":"0 -8px","border":"1px solid transparent","borderRadius":"8px","background":"transparent","fontSize":"13px","color":"var(--irq-c-6b6b66)","outline":"none"}} className={"irq-ph"} />
+                          <input value={dcValue(L_sr_21?.["desc"])} onChange={L_sr_21?.["onDesc"]} placeholder={"Short description for the client"} style={{"height":"34px","padding":"0 8px","margin":"0 -8px","border":"1px solid transparent","borderRadius":"8px","background":"transparent","fontSize":"13px","color":"var(--irq-c-6b6b66)","outline":"none"}} className={"irq-ph"} />
                           {"\n                    "}
                           <div style={{"display":"flex","alignItems":"center","gap":"6px","paddingTop":"4px"}}>
                             {"\n                      "}
-                            <button onClick={L_sr_24?.["up"]} disabled={L_sr_24?.["first"]} aria-label={"Move left"} style={dcCss(`width:32px;height:32px;border:1px solid var(--irq-c-deded8);border-radius:8px;background:var(--irq-c-ffffff);color:var(--irq-c-1f1f1c);opacity:${dcS(L_sr_24?.["upOp"])}`)}>
+                            <button onClick={L_sr_21?.["up"]} disabled={L_sr_21?.["first"]} aria-label={"Move left"} style={dcCss(`width:32px;height:32px;border:1px solid var(--irq-c-deded8);border-radius:8px;background:var(--irq-c-ffffff);color:var(--irq-c-1f1f1c);opacity:${dcS(L_sr_21?.["upOp"])}`)}>
                               {"←"}
                             </button>
                             {"\n                      "}
-                            <button onClick={L_sr_24?.["down"]} disabled={L_sr_24?.["last"]} aria-label={"Move right"} style={dcCss(`width:32px;height:32px;border:1px solid var(--irq-c-deded8);border-radius:8px;background:var(--irq-c-ffffff);color:var(--irq-c-1f1f1c);opacity:${dcS(L_sr_24?.["downOp"])}`)}>
+                            <button onClick={L_sr_21?.["down"]} disabled={L_sr_21?.["last"]} aria-label={"Move right"} style={dcCss(`width:32px;height:32px;border:1px solid var(--irq-c-deded8);border-radius:8px;background:var(--irq-c-ffffff);color:var(--irq-c-1f1f1c);opacity:${dcS(L_sr_21?.["downOp"])}`)}>
                               {"→"}
                             </button>
                             {"\n                      "}
                             <span style={{"flex":"1"}} />
                             {"\n                      "}
-                            {(L_sr_24?.["hasCover"]) ? (<>
-                              <button onClick={L_sr_24?.["clearCover"]} style={{"height":"32px","padding":"0 8px","border":"0","background":"transparent","color":"var(--irq-c-6b6b66)","fontSize":"12.5px","fontWeight":"650"}}>
+                            {(L_sr_21?.["hasCover"]) ? (<>
+                              <button onClick={L_sr_21?.["clearCover"]} style={{"height":"32px","padding":"0 8px","border":"0","background":"transparent","color":"var(--irq-c-6b6b66)","fontSize":"12.5px","fontWeight":"650"}}>
                                 {"Remove cover"}
                               </button>
                             </>) : null}
                             {"\n                      "}
-                            <button onClick={L_sr_24?.["remove"]} style={dcCss(`height:32px;padding:0 10px;border:0;border-radius:8px;background:${dcS(L_sr_24?.["delBg"])};color:var(--irq-c-8a2e1c);font-size:12.5px;font-weight:650`)}>
-                              {dcText(L_sr_24?.["delLabel"])}
+                            <button onClick={L_sr_21?.["remove"]} style={dcCss(`height:32px;padding:0 10px;border:0;border-radius:8px;background:${dcS(L_sr_21?.["delBg"])};color:var(--irq-c-8a2e1c);font-size:12.5px;font-weight:650`)}>
+                              {dcText(L_sr_21?.["delLabel"])}
                             </button>
                             {"\n                    "}
                           </div>
@@ -3864,89 +3639,89 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                       <span />
                     </div>
                     {"\n            "}
-                    {dcList(v["bldRows"]).map((L_b_26, L_b_26_i) => (
-                      <Fragment key={L_b_26_i}>
+                    {dcList(v["bldRows"]).map((L_b_23, L_b_23_i) => (
+                      <Fragment key={L_b_23_i}>
                         {"\n              "}
                         <div style={{"display":"grid","gridTemplateColumns":"minmax(160px,1fr) minmax(130px,.8fr) minmax(200px,1.4fr) minmax(240px,1.4fr) 100px 36px","alignItems":"center","borderBottom":"1px solid var(--irq-c-eeeeea)"}}>
                           {"\n                "}
                           <span style={{"padding":"6px 4px 6px 10px"}}>
-                            <input value={dcValue(L_b_26?.["name"])} onChange={L_b_26?.["onName"]} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","fontWeight":"600","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
+                            <input value={dcValue(L_b_23?.["name"])} onChange={L_b_23?.["onName"]} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","fontWeight":"600","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
                           </span>
                           {"\n                "}
                           <span style={{"padding":"6px 4px"}}>
-                            <input value={dcValue(L_b_26?.["developer"])} onChange={L_b_26?.["onDeveloper"]} placeholder={"Developer"} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
+                            <input value={dcValue(L_b_23?.["developer"])} onChange={L_b_23?.["onDeveloper"]} placeholder={"Developer"} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
                           </span>
                           {"\n                "}
                           <span style={{"padding":"6px 4px"}}>
-                            <input value={dcValue(L_b_26?.["address"])} onChange={L_b_26?.["onAddress"]} placeholder={"Address"} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
+                            <input value={dcValue(L_b_23?.["address"])} onChange={L_b_23?.["onAddress"]} placeholder={"Address"} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
                           </span>
                           {"\n                "}
                           <span style={{"padding":"6px 4px","display":"flex","alignItems":"center","gap":"6px","minWidth":"0"}}>
                             {"\n                  "}
                             <label style={{"flex":"1","minWidth":"0","display":"flex","alignItems":"center","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","boxSizing":"border-box"}}>
                               {"\n                                          "}
-                              <input value={dcValue(L_b_26?.["url"])} onChange={L_b_26?.["onUrl"]} onPaste={L_b_26?.["onPasteUrl"]} placeholder={"Paste link to read"} style={{"flex":"1","minWidth":"0","border":"0","outline":"0","background":"transparent","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)"}} />
+                              <input value={dcValue(L_b_23?.["url"])} onChange={L_b_23?.["onUrl"]} onPaste={L_b_23?.["onPasteUrl"]} placeholder={"Paste link to read"} style={{"flex":"1","minWidth":"0","border":"0","outline":"0","background":"transparent","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)"}} />
                               {"\n                  "}
                             </label>
                             {"\n                  "}
-                            <button onClick={L_b_26?.["read"]} disabled={L_b_26?.["readBusy"]} style={{"flex":"0 0 auto","height":"34px","padding":"0 12px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","color":"var(--irq-c-1f1f1c)","fontSize":"13px","fontWeight":"650"}}>
-                              {dcText(L_b_26?.["readLabel"])}
+                            <button onClick={L_b_23?.["read"]} disabled={L_b_23?.["readBusy"]} style={{"flex":"0 0 auto","height":"34px","padding":"0 12px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","color":"var(--irq-c-1f1f1c)","fontSize":"13px","fontWeight":"650"}}>
+                              {dcText(L_b_23?.["readLabel"])}
                             </button>
                             {"\n                "}
                           </span>
                           {"\n                "}
                           <span style={{"padding":"0 14px","textAlign":"right","fontSize":"13.5px","fontVariantNumeric":"tabular-nums"}}>
-                            {dcText(L_b_26?.["count"])}
+                            {dcText(L_b_23?.["count"])}
                           </span>
                           {"\n                "}
-                          <button aria-label={"Remove building"} onClick={L_b_26?.["remove"]} title={L_b_26?.["removeTitle"]} style={dcCss(`width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:${dcS(L_b_26?.["removeInk"])};padding:0;font-size:16px`)}>
+                          <button aria-label={"Remove building"} onClick={L_b_23?.["remove"]} title={L_b_23?.["removeTitle"]} style={dcCss(`width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:${dcS(L_b_23?.["removeInk"])};padding:0;font-size:16px`)}>
                             {"×"}
                           </button>
                           {"\n                "}
-                          {(L_b_26?.["hasExtra"]) ? (<>
+                          {(L_b_23?.["hasExtra"]) ? (<>
                             {"\n                  "}
                             <div style={{"gridColumn":"1 / -1","display":"grid","gridTemplateColumns":"repeat(auto-fill,minmax(220px,1fr))","gap":"10px","padding":"2px 14px 14px 10px"}}>
                               {"\n                    "}
-                              {dcList(L_b_26?.["extra"]).map((L_bx_27, L_bx_27_i) => (
-                                <Fragment key={L_bx_27_i}>
-                                  <div style={dcCss(`display:flex;flex-direction:column;gap:5px;min-width:0;grid-column:${dcS(L_bx_27?.["span"])}`)}>
+                              {dcList(L_b_23?.["extra"]).map((L_bx_24, L_bx_24_i) => (
+                                <Fragment key={L_bx_24_i}>
+                                  <div style={dcCss(`display:flex;flex-direction:column;gap:5px;min-width:0;grid-column:${dcS(L_bx_24?.["span"])}`)}>
                                     {"\n  "}
                                     <span style={{"fontSize":"12.5px","fontWeight":"600","color":"var(--irq-c-6b6b66)"}}>
-                                      {dcText(L_bx_27?.["label"])}
-                                      {(L_bx_27?.["required"]) ? (<>
+                                      {dcText(L_bx_24?.["label"])}
+                                      {(L_bx_24?.["required"]) ? (<>
                                         <span style={{"color":"var(--irq-c-111111)"}}>
                                           {" *"}
                                         </span>
                                       </>) : null}
                                     </span>
                                     {"\n  "}
-                                    {(L_bx_27?.["isInput"]) ? (<>
+                                    {(L_bx_24?.["isInput"]) ? (<>
                                       {"\n    "}
-                                      <input type={L_bx_27?.["inputType"]} value={dcValue(L_bx_27?.["value"])} onChange={L_bx_27?.["onChange"]} placeholder={L_bx_27?.["ph"]} style={{"height":"34px","padding":"0 10px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none","boxSizing":"border-box","width":"100%"}} />
+                                      <input type={L_bx_24?.["inputType"]} value={dcValue(L_bx_24?.["value"])} onChange={L_bx_24?.["onChange"]} placeholder={L_bx_24?.["ph"]} style={{"height":"34px","padding":"0 10px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none","boxSizing":"border-box","width":"100%"}} />
                                       {"\n  "}
                                     </>) : null}
                                     {"\n  "}
-                                    {(L_bx_27?.["isLong"]) ? (<>
+                                    {(L_bx_24?.["isLong"]) ? (<>
                                       {"\n    "}
-                                      <textarea value={dcValue(L_bx_27?.["value"])} onChange={L_bx_27?.["onChange"]} rows={"3"} style={{"width":"100%","boxSizing":"border-box","padding":"10px 10px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","lineHeight":"1.5","color":"var(--irq-c-1f1f1c)","resize":"vertical","outline":"none","fontFamily":"inherit"}} />
+                                      <textarea value={dcValue(L_bx_24?.["value"])} onChange={L_bx_24?.["onChange"]} rows={"3"} style={{"width":"100%","boxSizing":"border-box","padding":"10px 10px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","lineHeight":"1.5","color":"var(--irq-c-1f1f1c)","resize":"vertical","outline":"none","fontFamily":"inherit"}} />
                                       {"\n  "}
                                     </>) : null}
                                     {"\n  "}
-                                    {(L_bx_27?.["isImage"]) ? (<>
+                                    {(L_bx_24?.["isImage"]) ? (<>
                                       {"\n    "}
                                       <div style={{"display":"flex","alignItems":"center","gap":"10px","flexWrap":"wrap"}}>
                                         {"\n      "}
-                                        <div role={"img"} aria-label={L_bx_27?.["label"]} style={dcCss(`flex:0 0 72px;width:72px;height:72px;border-radius:10px;border:1px dashed var(--irq-c-d2d2cb);background:var(--irq-c-ffffff) url('${dcS(L_bx_27?.["img"])}') center/contain no-repeat;display:grid;place-items:center;font-size:11px;color:var(--irq-c-97978f)`)}>
-                                          {dcText(L_bx_27?.["imgEmpty"])}
+                                        <div role={"img"} aria-label={L_bx_24?.["label"]} style={dcCss(`flex:0 0 72px;width:72px;height:72px;border-radius:10px;border:1px dashed var(--irq-c-d2d2cb);background:var(--irq-c-ffffff) url('${dcS(L_bx_24?.["img"])}') center/contain no-repeat;display:grid;place-items:center;font-size:11px;color:var(--irq-c-97978f)`)}>
+                                          {dcText(L_bx_24?.["imgEmpty"])}
                                         </div>
                                         {"\n      "}
                                         <label style={{"display":"flex","alignItems":"center","height":"36px","padding":"0 14px","borderRadius":"10px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13px","fontWeight":"650","color":"var(--irq-c-1f1f1c)","cursor":"pointer"}}>
                                           {"Upload image"}
-                                          <input type={"file"} accept={"image/*"} onChange={L_bx_27?.["onUpload"]} style={{"display":"none"}} />
+                                          <input type={"file"} accept={"image/*"} onChange={L_bx_24?.["onUpload"]} style={{"display":"none"}} />
                                         </label>
                                         {"\n      "}
-                                        {(L_bx_27?.["hasImg"]) ? (<>
-                                          <button onClick={L_bx_27?.["clear"]} style={{"height":"36px","padding":"0 10px","border":"0","background":"transparent","color":"var(--irq-c-8a2e1c)","fontSize":"13px","fontWeight":"650"}}>
+                                        {(L_bx_24?.["hasImg"]) ? (<>
+                                          <button onClick={L_bx_24?.["clear"]} style={{"height":"36px","padding":"0 10px","border":"0","background":"transparent","color":"var(--irq-c-8a2e1c)","fontSize":"13px","fontWeight":"650"}}>
                                             {"Remove"}
                                           </button>
                                         </>) : null}
@@ -3955,18 +3730,18 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                       {"\n  "}
                                     </>) : null}
                                     {"\n  "}
-                                    {(L_bx_27?.["isTable"]) ? (<>
+                                    {(L_bx_24?.["isTable"]) ? (<>
                                       {"\n    "}
                                       <div style={{"overflowX":"auto","border":"1px solid var(--irq-c-deded8)","borderRadius":"8px","background":"var(--irq-c-ffffff)"}}>
                                         {"\n      "}
-                                        <div style={dcCss(`min-width:${dcS(L_bx_27?.["minW"])}`)}>
+                                        <div style={dcCss(`min-width:${dcS(L_bx_24?.["minW"])}`)}>
                                           {"\n        "}
-                                          <div style={dcCss(`display:grid;grid-template-columns:${dcS(L_bx_27?.["grid"])};background:var(--irq-c-f0f0ed);border-bottom:1px solid var(--irq-c-e7e7e2);font-size:11.5px;font-weight:700;letter-spacing:.05em;color:var(--irq-c-6b6b66)`)}>
+                                          <div style={dcCss(`display:grid;grid-template-columns:${dcS(L_bx_24?.["grid"])};background:var(--irq-c-f0f0ed);border-bottom:1px solid var(--irq-c-e7e7e2);font-size:11.5px;font-weight:700;letter-spacing:.05em;color:var(--irq-c-6b6b66)`)}>
                                             {"\n          "}
-                                            {dcList(L_bx_27?.["cols"]).map((L_bvh_28, L_bvh_28_i) => (
-                                              <Fragment key={L_bvh_28_i}>
-                                                <span style={dcCss(`padding:8px 10px;text-align:${dcS(L_bvh_28?.["align"])}`)}>
-                                                  {dcText(L_bvh_28?.["label"])}
+                                            {dcList(L_bx_24?.["cols"]).map((L_bvh_25, L_bvh_25_i) => (
+                                              <Fragment key={L_bvh_25_i}>
+                                                <span style={dcCss(`padding:8px 10px;text-align:${dcS(L_bvh_25?.["align"])}`)}>
+                                                  {dcText(L_bvh_25?.["label"])}
                                                 </span>
                                               </Fragment>
                                             ))}
@@ -3974,24 +3749,24 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                             {"\n        "}
                                           </div>
                                           {"\n        "}
-                                          {dcList(L_bx_27?.["rows"]).map((L_bvr_29, L_bvr_29_i) => (
-                                            <Fragment key={L_bvr_29_i}>
+                                          {dcList(L_bx_24?.["rows"]).map((L_bvr_26, L_bvr_26_i) => (
+                                            <Fragment key={L_bvr_26_i}>
                                               {"\n          "}
-                                              <div style={dcCss(`display:grid;grid-template-columns:${dcS(L_bx_27?.["grid"])};align-items:center;border-bottom:1px solid var(--irq-c-eeeeea)`)}>
+                                              <div style={dcCss(`display:grid;grid-template-columns:${dcS(L_bx_24?.["grid"])};align-items:center;border-bottom:1px solid var(--irq-c-eeeeea)`)}>
                                                 {"\n            "}
-                                                {dcList(L_bvr_29?.["cells"]).map((L_bvc_2a, L_bvc_2a_i) => (
-                                                  <Fragment key={L_bvc_2a_i}>
+                                                {dcList(L_bvr_26?.["cells"]).map((L_bvc_27, L_bvc_27_i) => (
+                                                  <Fragment key={L_bvc_27_i}>
                                                     {"\n              "}
                                                     <span style={{"padding":"3px 4px","minWidth":"0"}}>
                                                       {"\n                "}
-                                                      {(L_bvc_2a?.["isInput"]) ? (<>
-                                                        <input type={L_bvc_2a?.["type"]} value={dcValue(L_bvc_2a?.["value"])} onChange={L_bvc_2a?.["onChange"]} placeholder={L_bvc_2a?.["ph"]} style={dcCss(`width:100%;box-sizing:border-box;height:34px;padding:0 8px;border:0;border-radius:6px;outline:none;background:transparent;font-size:13.5px;color:var(--irq-c-1f1f1c);text-align:${dcS(L_bvc_2a?.["align"])}`)} className={"irq-p5"} />
+                                                      {(L_bvc_27?.["isInput"]) ? (<>
+                                                        <input type={L_bvc_27?.["type"]} value={dcValue(L_bvc_27?.["value"])} onChange={L_bvc_27?.["onChange"]} placeholder={L_bvc_27?.["ph"]} style={dcCss(`width:100%;box-sizing:border-box;height:34px;padding:0 8px;border:0;border-radius:6px;outline:none;background:transparent;font-size:13.5px;color:var(--irq-c-1f1f1c);text-align:${dcS(L_bvc_27?.["align"])}`)} className={"irq-p5"} />
                                                       </>) : null}
                                                       {"\n                "}
-                                                      {(L_bvc_2a?.["isImg"]) ? (<>
-                                                        <label title={"Upload image"} style={dcCss(`display:grid;place-items:center;width:44px;height:44px;border-radius:8px;border:1px dashed var(--irq-c-d2d2cb);background:var(--irq-c-ffffff) url('${dcS(L_bvc_2a?.["img"])}') center/cover no-repeat;color:var(--irq-c-111111);font-size:16px;cursor:pointer`)}>
-                                                          {dcText(L_bvc_2a?.["imgEmpty"])}
-                                                          <input type={"file"} accept={"image/*"} onChange={L_bvc_2a?.["onUpload"]} style={{"display":"none"}} />
+                                                      {(L_bvc_27?.["isImg"]) ? (<>
+                                                        <label title={"Upload image"} style={dcCss(`display:grid;place-items:center;width:44px;height:44px;border-radius:8px;border:1px dashed var(--irq-c-d2d2cb);background:var(--irq-c-ffffff) url('${dcS(L_bvc_27?.["img"])}') center/cover no-repeat;color:var(--irq-c-111111);font-size:16px;cursor:pointer`)}>
+                                                          {dcText(L_bvc_27?.["imgEmpty"])}
+                                                          <input type={"file"} accept={"image/*"} onChange={L_bvc_27?.["onUpload"]} style={{"display":"none"}} />
                                                         </label>
                                                       </>) : null}
                                                       {"\n              "}
@@ -4000,7 +3775,7 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                                   </Fragment>
                                                 ))}
                                                 {"\n            "}
-                                                <button aria-label={"Remove row"} onClick={L_bvr_29?.["remove"]} style={{"width":"30px","height":"30px","border":"0","borderRadius":"8px","background":"transparent","color":"var(--irq-c-6b6b66)","padding":"0","fontSize":"15px"}}>
+                                                <button aria-label={"Remove row"} onClick={L_bvr_26?.["remove"]} style={{"width":"30px","height":"30px","border":"0","borderRadius":"8px","background":"transparent","color":"var(--irq-c-6b6b66)","padding":"0","fontSize":"15px"}}>
                                                   {"×"}
                                                 </button>
                                                 {"\n          "}
@@ -4013,7 +3788,7 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                         {"\n    "}
                                       </div>
                                       {"\n    "}
-                                      <button onClick={L_bx_27?.["addRow"]} style={{"alignSelf":"flex-start","height":"30px","padding":"0","border":"0","background":"transparent","color":"var(--irq-c-111111)","fontSize":"13px","fontWeight":"650"}}>
+                                      <button onClick={L_bx_24?.["addRow"]} style={{"alignSelf":"flex-start","height":"30px","padding":"0","border":"0","background":"transparent","color":"var(--irq-c-111111)","fontSize":"13px","fontWeight":"650"}}>
                                         {"+ Add row"}
                                       </button>
                                       {"\n  "}
@@ -4026,14 +3801,14 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                             {"\n                "}
                           </>) : null}
                           {"\n                "}
-                          {(L_b_26?.["hasStatus"]) ? (<>
+                          {(L_b_23?.["hasStatus"]) ? (<>
                             <div style={{"gridColumn":"1 / -1","display":"flex","flexDirection":"column","gap":"8px","padding":"0 14px 12px 10px"}}>
                               {"\n                  "}
-                              <span style={dcCss(`font-size:12.5px;color:${dcS(L_b_26?.["statusInk"])}`)}>
-                                {dcText(L_b_26?.["status"])}
+                              <span style={dcCss(`font-size:12.5px;color:${dcS(L_b_23?.["statusInk"])}`)}>
+                                {dcText(L_b_23?.["status"])}
                               </span>
                               {"\n                  "}
-                              {(L_b_26?.["found"]) ? (<>
+                              {(L_b_23?.["found"]) ? (<>
                                 {"\n                    "}
                                 <div style={{"display":"flex","flexDirection":"column","gap":"10px","padding":"12px 14px","borderRadius":"12px","background":"var(--irq-c-f2f2ef)","border":"1px solid var(--irq-c-e7e7e2)"}}>
                                   {"\n                      "}
@@ -4044,7 +3819,7 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                         {"Name "}
                                       </span>
                                       <strong>
-                                        {dcText(L_b_26?.["found"]?.["name"])}
+                                        {dcText(L_b_23?.["found"]?.["name"])}
                                       </strong>
                                     </span>
                                     {"\n                        "}
@@ -4053,7 +3828,7 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                         {"Developer "}
                                       </span>
                                       <strong>
-                                        {dcText(L_b_26?.["found"]?.["developer"])}
+                                        {dcText(L_b_23?.["found"]?.["developer"])}
                                       </strong>
                                     </span>
                                     {"\n                        "}
@@ -4062,7 +3837,7 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                         {"Address "}
                                       </span>
                                       <strong>
-                                        {dcText(L_b_26?.["found"]?.["address"])}
+                                        {dcText(L_b_23?.["found"]?.["address"])}
                                       </strong>
                                     </span>
                                     {"\n                      "}
@@ -4070,14 +3845,14 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                   {"\n                      "}
                                   <div style={{"display":"flex","flexWrap":"wrap","gap":"6px"}}>
                                     {"\n                        "}
-                                    {dcList(L_b_26?.["found"]?.["units"]).map((L_u_2b, L_u_2b_i) => (
-                                      <Fragment key={L_u_2b_i}>
+                                    {dcList(L_b_23?.["found"]?.["units"]).map((L_u_28, L_u_28_i) => (
+                                      <Fragment key={L_u_28_i}>
                                         {"\n                          "}
                                         <span style={{"padding":"4px 10px","borderRadius":"999px","background":"var(--irq-c-ffffff)","border":"1px solid var(--irq-c-e7e7e2)","fontSize":"12.5px"}}>
                                           <strong>
-                                            {dcText(L_u_2b?.["type"])}
+                                            {dcText(L_u_28?.["type"])}
                                           </strong>
-                                          {" · "}{dcText(L_u_2b?.["text"])}
+                                          {" · "}{dcText(L_u_28?.["text"])}
                                         </span>
                                         {"\n                        "}
                                       </Fragment>
@@ -4087,11 +3862,11 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                   {"\n                      "}
                                   <div style={{"display":"flex","alignItems":"center","gap":"10px","flexWrap":"wrap"}}>
                                     {"\n                        "}
-                                    <button onClick={L_b_26?.["apply"]} style={{"height":"34px","padding":"0 14px","borderRadius":"8px","border":"0","background":"var(--irq-c-111111)","color":"var(--irq-on)","fontSize":"13px","fontWeight":"650"}}>
+                                    <button onClick={L_b_23?.["apply"]} style={{"height":"34px","padding":"0 14px","borderRadius":"8px","border":"0","background":"var(--irq-c-111111)","color":"var(--irq-on)","fontSize":"13px","fontWeight":"650"}}>
                                       {"Apply"}
                                     </button>
                                     {"\n                        "}
-                                    <button onClick={L_b_26?.["dismiss"]} style={{"height":"34px","padding":"0 12px","borderRadius":"8px","border":"0","background":"transparent","color":"var(--irq-c-6b6b66)","fontSize":"13px","fontWeight":"600"}}>
+                                    <button onClick={L_b_23?.["dismiss"]} style={{"height":"34px","padding":"0 12px","borderRadius":"8px","border":"0","background":"transparent","color":"var(--irq-c-6b6b66)","fontSize":"13px","fontWeight":"600"}}>
                                       {"Dismiss"}
                                     </button>
                                     {"\n                        "}
@@ -4126,36 +3901,36 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                   </span>
                 </div>
                 {"\n            "}
-                {dcList(v["bfRows"]).map((L_bf_2c, L_bf_2c_i) => (
-                  <Fragment key={L_bf_2c_i}>
+                {dcList(v["bfRows"]).map((L_bf_29, L_bf_29_i) => (
+                  <Fragment key={L_bf_29_i}>
                     {"\n              "}
                     <div style={{"borderBottom":"1px solid var(--irq-c-eeeeea)"}}>
                       {"\n                "}
-                      <div onClick={L_bf_2c?.["select"]} style={dcCss(`display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px 0 14px;background:${dcS(L_bf_2c?.["rowBg"])};cursor:pointer`)}>
+                      <div onClick={L_bf_29?.["select"]} style={dcCss(`display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px 0 14px;background:${dcS(L_bf_29?.["rowBg"])};cursor:pointer`)}>
                         {"\n                  "}
-                        <span style={dcCss(`flex:1;min-width:0;font-size:13.5px;font-weight:600;color:${dcS(L_bf_2c?.["ink"])};white-space:nowrap;overflow:hidden;text-overflow:ellipsis`)}>
-                          {dcText(L_bf_2c?.["label"])}
+                        <span style={dcCss(`flex:1;min-width:0;font-size:13.5px;font-weight:600;color:${dcS(L_bf_29?.["ink"])};white-space:nowrap;overflow:hidden;text-overflow:ellipsis`)}>
+                          {dcText(L_bf_29?.["label"])}
                         </span>
                         {"\n                  "}
                         <span style={{"height":"20px","padding":"0 7px","borderRadius":"5px","background":"var(--irq-c-eeeeea)","color":"var(--irq-c-6b6b66)","fontSize":"11.5px","fontWeight":"600","lineHeight":"20px","whiteSpace":"nowrap"}}>
-                          {dcText(L_bf_2c?.["badge"])}
+                          {dcText(L_bf_29?.["badge"])}
                         </span>
                         {"\n                  "}
-                        <button title={"Show on quotation"} onClick={L_bf_2c?.["toggleShow"]} style={{"display":"flex","alignItems":"center","gap":"5px","height":"30px","padding":"0 8px","border":"0","borderRadius":"8px","background":"transparent","color":"var(--irq-c-6b6b66)","fontSize":"12.5px","whiteSpace":"nowrap"}}>
+                        <button title={"Show on quotation"} onClick={L_bf_29?.["toggleShow"]} style={{"display":"flex","alignItems":"center","gap":"5px","height":"30px","padding":"0 8px","border":"0","borderRadius":"8px","background":"transparent","color":"var(--irq-c-6b6b66)","fontSize":"12.5px","whiteSpace":"nowrap"}}>
                           {"\n                    "}
                           <svg width={"15"} height={"15"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"1.8"} strokeLinecap={"round"} strokeLinejoin={"round"}>
-                            <path d={L_bf_2c?.["eye"]} />
+                            <path d={L_bf_29?.["eye"]} />
                           </svg>
-                          {dcText(L_bf_2c?.["showText"])}{"\n                  "}
+                          {dcText(L_bf_29?.["showText"])}{"\n                  "}
                         </button>
                         {"\n                  "}
-                        <button aria-label={"Remove field"} onClick={L_bf_2c?.["remove"]} style={{"width":"28px","height":"30px","border":"0","borderRadius":"8px","background":"transparent","color":"var(--irq-c-6b6b66)","padding":"0","fontSize":"15px"}}>
+                        <button aria-label={"Remove field"} onClick={L_bf_29?.["remove"]} style={{"width":"28px","height":"30px","border":"0","borderRadius":"8px","background":"transparent","color":"var(--irq-c-6b6b66)","padding":"0","fontSize":"15px"}}>
                           {"×"}
                         </button>
                         {"\n                "}
                       </div>
                       {"\n                "}
-                      {(L_bf_2c?.["open"]) ? (<>
+                      {(L_bf_29?.["open"]) ? (<>
                         {"\n                  "}
                         <div style={{"padding":"4px 14px 16px"}}>
                           <div style={{"display":"flex","flexDirection":"column","gap":"12px"}}>
@@ -4164,7 +3939,7 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                               <span style={{"fontSize":"12.5px","fontWeight":"650","color":"var(--irq-c-1f1f1c)"}}>
                                 {"Name"}
                               </span>
-                              <input value={dcValue(L_bf_2c?.["fs"]?.["label"])} onChange={L_bf_2c?.["fs"]?.["onLabel"]} style={{"height":"38px","padding":"0 12px","borderRadius":"10px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none","boxSizing":"border-box","width":"100%"}} />
+                              <input value={dcValue(L_bf_29?.["fs"]?.["label"])} onChange={L_bf_29?.["fs"]?.["onLabel"]} style={{"height":"38px","padding":"0 12px","borderRadius":"10px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none","boxSizing":"border-box","width":"100%"}} />
                             </label>
                             {"\n  "}
                             <div style={{"display":"flex","flexDirection":"column","gap":"6px"}}>
@@ -4173,13 +3948,13 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                               </span>
                               {"\n    "}
                               <div style={{"display":"flex","flexWrap":"wrap","gap":"6px"}}>
-                                {dcList(L_bf_2c?.["fs"]?.["kinds"]).map((L_bsk_2d, L_bsk_2d_i) => (
-                                  <Fragment key={L_bsk_2d_i}>
-                                    <button onClick={L_bsk_2d?.["pick"]} style={dcCss(`display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;border:1px solid ${dcS(L_bsk_2d?.["border"])};background:${dcS(L_bsk_2d?.["bg"])};color:${dcS(L_bsk_2d?.["ink"])};font-size:12.5px;font-weight:650;white-space:nowrap`)}>
+                                {dcList(L_bf_29?.["fs"]?.["kinds"]).map((L_bsk_2a, L_bsk_2a_i) => (
+                                  <Fragment key={L_bsk_2a_i}>
+                                    <button onClick={L_bsk_2a?.["pick"]} style={dcCss(`display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;border:1px solid ${dcS(L_bsk_2a?.["border"])};background:${dcS(L_bsk_2a?.["bg"])};color:${dcS(L_bsk_2a?.["ink"])};font-size:12.5px;font-weight:650;white-space:nowrap`)}>
                                       <span style={{"fontSize":"11px","opacity":".75"}}>
-                                        {dcText(L_bsk_2d?.["icon"])}
+                                        {dcText(L_bsk_2a?.["icon"])}
                                       </span>
-                                      {dcText(L_bsk_2d?.["label"])}
+                                      {dcText(L_bsk_2a?.["label"])}
                                     </button>
                                   </Fragment>
                                 ))}
@@ -4187,7 +3962,7 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                               {"\n  "}
                             </div>
                             {"\n  "}
-                            {(L_bf_2c?.["fs"]?.["isTable"]) ? (<>
+                            {(L_bf_29?.["fs"]?.["isTable"]) ? (<>
                               {"\n    "}
                               <div style={{"display":"flex","flexDirection":"column","gap":"8px"}}>
                                 {"\n      "}
@@ -4196,26 +3971,26 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                     {"Table columns"}
                                   </span>
                                   <span style={{"fontSize":"12px","color":"var(--irq-c-6b6b66)"}}>
-                                    {dcText(L_bf_2c?.["fs"]?.["colCount"])}
+                                    {dcText(L_bf_29?.["fs"]?.["colCount"])}
                                   </span>
                                 </div>
                                 {"\n      "}
                                 <div style={{"display":"flex","flexWrap":"wrap","gap":"8px"}}>
                                   {"\n        "}
-                                  {dcList(L_bf_2c?.["fs"]?.["cols"]).map((L_bsc_2e, L_bsc_2e_i) => (
-                                    <Fragment key={L_bsc_2e_i}>
+                                  {dcList(L_bf_29?.["fs"]?.["cols"]).map((L_bsc_2b, L_bsc_2b_i) => (
+                                    <Fragment key={L_bsc_2b_i}>
                                       {"\n          "}
-                                      <button onClick={L_bsc_2e?.["select"]} style={dcCss(`display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:92px;padding:7px 12px;border-radius:10px;border:1px solid var(--irq-c-deded8);background:var(--irq-c-ffffff);box-shadow:${dcS(L_bsc_2e?.["line"])};text-align:left`)}>
+                                      <button onClick={L_bsc_2b?.["select"]} style={dcCss(`display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:92px;padding:7px 12px;border-radius:10px;border:1px solid var(--irq-c-deded8);background:var(--irq-c-ffffff);box-shadow:${dcS(L_bsc_2b?.["line"])};text-align:left`)}>
                                         {"\n            "}
                                         <span style={{"fontSize":"13.5px","fontWeight":"650","color":"var(--irq-c-1f1f1c)","whiteSpace":"nowrap"}}>
                                           <span style={{"fontSize":"10.5px","color":"var(--irq-c-6b6b66)","marginRight":"5px"}}>
-                                            {dcText(L_bsc_2e?.["icon"])}
+                                            {dcText(L_bsc_2b?.["icon"])}
                                           </span>
-                                          {dcText(L_bsc_2e?.["label"])}
+                                          {dcText(L_bsc_2b?.["label"])}
                                         </span>
                                         {"\n            "}
                                         <span style={{"fontSize":"11.5px","color":"var(--irq-c-6b6b66)"}}>
-                                          {dcText(L_bsc_2e?.["kindLabel"])}
+                                          {dcText(L_bsc_2b?.["kindLabel"])}
                                         </span>
                                         {"\n          "}
                                       </button>
@@ -4223,13 +3998,13 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                     </Fragment>
                                   ))}
                                   {"\n        "}
-                                  <button aria-label={"Add column"} onClick={L_bf_2c?.["fs"]?.["addCol"]} style={{"width":"44px","minHeight":"46px","borderRadius":"10px","border":"1px dashed var(--irq-c-d2d2cb)","background":"transparent","color":"var(--irq-c-111111)","fontSize":"17px","padding":"0"}}>
+                                  <button aria-label={"Add column"} onClick={L_bf_29?.["fs"]?.["addCol"]} style={{"width":"44px","minHeight":"46px","borderRadius":"10px","border":"1px dashed var(--irq-c-d2d2cb)","background":"transparent","color":"var(--irq-c-111111)","fontSize":"17px","padding":"0"}}>
                                     {"+"}
                                   </button>
                                   {"\n      "}
                                 </div>
                                 {"\n      "}
-                                {(L_bf_2c?.["fs"]?.["col"]) ? (<>
+                                {(L_bf_29?.["fs"]?.["col"]) ? (<>
                                   {"\n        "}
                                   <div style={{"display":"flex","flexDirection":"column","gap":"10px","padding":"14px","borderRadius":"12px","border":"1px solid var(--irq-c-e7e7e2)","background":"var(--irq-c-ffffff)"}}>
                                     {"\n          "}
@@ -4237,7 +4012,7 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                       <span style={{"fontSize":"11.5px","fontWeight":"700","letterSpacing":".08em","color":"var(--irq-c-6b6b66)"}}>
                                         {"COLUMN SETTINGS"}
                                       </span>
-                                      <button aria-label={"Close"} onClick={L_bf_2c?.["fs"]?.["col"]?.["close"]} style={{"width":"26px","height":"26px","border":"0","background":"transparent","color":"var(--irq-c-6b6b66)","padding":"0","fontSize":"15px"}}>
+                                      <button aria-label={"Close"} onClick={L_bf_29?.["fs"]?.["col"]?.["close"]} style={{"width":"26px","height":"26px","border":"0","background":"transparent","color":"var(--irq-c-6b6b66)","padding":"0","fontSize":"15px"}}>
                                         {"×"}
                                       </button>
                                     </div>
@@ -4246,7 +4021,7 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                       <span style={{"fontSize":"12.5px","fontWeight":"650","color":"var(--irq-c-1f1f1c)"}}>
                                         {"Name"}
                                       </span>
-                                      <input value={dcValue(L_bf_2c?.["fs"]?.["col"]?.["label"])} onChange={L_bf_2c?.["fs"]?.["col"]?.["onLabel"]} style={{"height":"38px","padding":"0 12px","borderRadius":"10px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none","boxSizing":"border-box","width":"100%"}} />
+                                      <input value={dcValue(L_bf_29?.["fs"]?.["col"]?.["label"])} onChange={L_bf_29?.["fs"]?.["col"]?.["onLabel"]} style={{"height":"38px","padding":"0 12px","borderRadius":"10px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none","boxSizing":"border-box","width":"100%"}} />
                                     </label>
                                     {"\n          "}
                                     <span style={{"fontSize":"12.5px","fontWeight":"650","color":"var(--irq-c-1f1f1c)"}}>
@@ -4254,19 +4029,19 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                     </span>
                                     {"\n          "}
                                     <div style={{"display":"flex","flexWrap":"wrap","gap":"6px"}}>
-                                      {dcList(L_bf_2c?.["fs"]?.["col"]?.["kinds"]).map((L_bsck_2f, L_bsck_2f_i) => (
-                                        <Fragment key={L_bsck_2f_i}>
-                                          <button onClick={L_bsck_2f?.["pick"]} style={dcCss(`display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;border:1px solid ${dcS(L_bsck_2f?.["border"])};background:${dcS(L_bsck_2f?.["bg"])};color:${dcS(L_bsck_2f?.["ink"])};font-size:12.5px;font-weight:650;white-space:nowrap`)}>
+                                      {dcList(L_bf_29?.["fs"]?.["col"]?.["kinds"]).map((L_bsck_2c, L_bsck_2c_i) => (
+                                        <Fragment key={L_bsck_2c_i}>
+                                          <button onClick={L_bsck_2c?.["pick"]} style={dcCss(`display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;border:1px solid ${dcS(L_bsck_2c?.["border"])};background:${dcS(L_bsck_2c?.["bg"])};color:${dcS(L_bsck_2c?.["ink"])};font-size:12.5px;font-weight:650;white-space:nowrap`)}>
                                             <span style={{"fontSize":"11px","opacity":".75"}}>
-                                              {dcText(L_bsck_2f?.["icon"])}
+                                              {dcText(L_bsck_2c?.["icon"])}
                                             </span>
-                                            {dcText(L_bsck_2f?.["label"])}
+                                            {dcText(L_bsck_2c?.["label"])}
                                           </button>
                                         </Fragment>
                                       ))}
                                     </div>
                                     {"\n          "}
-                                    <button onClick={L_bf_2c?.["fs"]?.["col"]?.["remove"]} style={{"alignSelf":"flex-start","height":"28px","padding":"0","border":"0","background":"transparent","color":"var(--irq-c-8a2e1c)","fontSize":"13px","fontWeight":"650"}}>
+                                    <button onClick={L_bf_29?.["fs"]?.["col"]?.["remove"]} style={{"alignSelf":"flex-start","height":"28px","padding":"0","border":"0","background":"transparent","color":"var(--irq-c-8a2e1c)","fontSize":"13px","fontWeight":"650"}}>
                                       {"Remove column"}
                                     </button>
                                     {"\n        "}
@@ -4299,23 +4074,23 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                     {"\n    "}
                     <input value={dcValue(v["bldComp"]?.["name"])} onChange={v["bldComp"]?.["onName"]} onKeyDown={v["bldComp"]?.["onKey"]} placeholder={v["bldComp"]?.["ph"]} style={{"height":"38px","padding":"0 12px","borderRadius":"10px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","color":"var(--irq-c-1f1f1c)","outline":"none","boxSizing":"border-box","width":"100%"}} />
                     {"\n    "}
-                    {dcList(v["bldComp"]?.["groups"]).map((L_bqg_2g, L_bqg_2g_i) => (
-                      <Fragment key={L_bqg_2g_i}>
+                    {dcList(v["bldComp"]?.["groups"]).map((L_bqg_2d, L_bqg_2d_i) => (
+                      <Fragment key={L_bqg_2d_i}>
                         {"\n      "}
                         <div style={{"display":"flex","flexDirection":"column","gap":"6px"}}>
                           {"\n        "}
-                          {(L_bqg_2g?.["title"]) ? (<>
+                          {(L_bqg_2d?.["title"]) ? (<>
                             <span style={{"fontSize":"11px","fontWeight":"700","letterSpacing":".08em","color":"var(--irq-c-6b6b66)"}}>
-                              {dcText(L_bqg_2g?.["title"])}
+                              {dcText(L_bqg_2d?.["title"])}
                             </span>
                           </>) : null}
                           {"\n        "}
                           <div style={{"display":"flex","flexWrap":"wrap","gap":"5px"}}>
                             {"\n          "}
-                            {dcList(L_bqg_2g?.["kinds"]).map((L_bqk_2h, L_bqk_2h_i) => (
-                              <Fragment key={L_bqk_2h_i}>
-                                <button onClick={L_bqk_2h?.["pick"]} style={dcCss(`height:28px;padding:0 10px;border-radius:14px;border:1px solid ${dcS(L_bqk_2h?.["border"])};background:${dcS(L_bqk_2h?.["bg"])};color:${dcS(L_bqk_2h?.["ink"])};font-size:12.5px;font-weight:600;white-space:nowrap`)}>
-                                  {dcText(L_bqk_2h?.["label"])}
+                            {dcList(L_bqg_2d?.["kinds"]).map((L_bqk_2e, L_bqk_2e_i) => (
+                              <Fragment key={L_bqk_2e_i}>
+                                <button onClick={L_bqk_2e?.["pick"]} style={dcCss(`height:28px;padding:0 10px;border-radius:14px;border:1px solid ${dcS(L_bqk_2e?.["border"])};background:${dcS(L_bqk_2e?.["bg"])};color:${dcS(L_bqk_2e?.["ink"])};font-size:12.5px;font-weight:600;white-space:nowrap`)}>
+                                  {dcText(L_bqk_2e?.["label"])}
                                 </button>
                               </Fragment>
                             ))}
@@ -4444,33 +4219,33 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                       {"\n            "}
                     </div>
                     {"\n            "}
-                    {dcList(v["priceRows"]).map((L_p_2i, L_p_2i_i) => (
-                      <Fragment key={L_p_2i_i}>
+                    {dcList(v["priceRows"]).map((L_p_2f, L_p_2f_i) => (
+                      <Fragment key={L_p_2f_i}>
                         {"\n              "}
-                        <div style={dcCss(`display:grid;grid-template-columns:minmax(200px,1.4fr) 120px 130px 150px 110px 150px;align-items:center;border-bottom:1px solid var(--irq-c-eeeeea);background:${dcS(L_p_2i?.["bg"])}`)}>
+                        <div style={dcCss(`display:grid;grid-template-columns:minmax(200px,1.4fr) 120px 130px 150px 110px 150px;align-items:center;border-bottom:1px solid var(--irq-c-eeeeea);background:${dcS(L_p_2f?.["bg"])}`)}>
                           {"\n                "}
                           <span style={{"padding":"6px 14px","fontSize":"13.5px","fontWeight":"650"}}>
-                            {dcText(L_p_2i?.["name"])}
+                            {dcText(L_p_2f?.["name"])}
                           </span>
                           {"\n                "}
                           <span style={{"padding":"6px 8px","fontSize":"13px","color":"var(--irq-c-6b6b66)"}}>
-                            {dcText(L_p_2i?.["style"])}
+                            {dcText(L_p_2f?.["style"])}
                           </span>
                           {"\n                "}
                           <span style={{"padding":"6px 8px","textAlign":"right","fontSize":"13.5px","fontVariantNumeric":"tabular-nums"}}>
-                            {dcText(L_p_2i?.["cost"])}
+                            {dcText(L_p_2f?.["cost"])}
                           </span>
                           {"\n                "}
                           <span style={{"padding":"6px 4px"}}>
-                            <input inputMode={"decimal"} value={dcValue(L_p_2i?.["price"])} onChange={L_p_2i?.["onPrice"]} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","fontWeight":"650","textAlign":"right","color":"var(--irq-c-1f1f1c)","outline":"none","fontVariantNumeric":"tabular-nums"}} />
+                            <input inputMode={"decimal"} value={dcValue(L_p_2f?.["price"])} onChange={L_p_2f?.["onPrice"]} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontSize":"13.5px","fontWeight":"650","textAlign":"right","color":"var(--irq-c-1f1f1c)","outline":"none","fontVariantNumeric":"tabular-nums"}} />
                           </span>
                           {"\n                "}
-                          <span style={dcCss(`padding:6px 8px;text-align:right;font-size:13.5px;font-weight:650;color:${dcS(L_p_2i?.["effInk"])}`)}>
-                            {dcText(L_p_2i?.["effective"])}
+                          <span style={dcCss(`padding:6px 8px;text-align:right;font-size:13.5px;font-weight:650;color:${dcS(L_p_2f?.["effInk"])}`)}>
+                            {dcText(L_p_2f?.["effective"])}
                           </span>
                           {"\n                "}
                           <span style={{"padding":"6px 14px","textAlign":"right","fontSize":"13.5px","color":"var(--irq-c-6b6b66)","fontVariantNumeric":"tabular-nums"}}>
-                            {dcText(L_p_2i?.["suggested"])}
+                            {dcText(L_p_2f?.["suggested"])}
                           </span>
                           {"\n              "}
                         </div>

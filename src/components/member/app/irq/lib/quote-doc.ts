@@ -2,6 +2,7 @@
 // @ts-nocheck — ported from the prototype; kept as it is so the documents and prices come out the same.
 import { irqStorage } from "../storage";
 import { per } from "./units";
+import { readyCustInfo } from "./cust-fields";
 // Shared by IR Quote and Quote Settings: the saved configuration and the quotation document.
 export const STORE = "irq.config.v1";
 export const PREVIEW = "irq.preview.v1";
@@ -264,7 +265,7 @@ export function nameRooms(cfg) {
   (cfg.packages || []).forEach(p => { if (!sizeName(p.spec)) return; const lab = roomName(p.spec); p.groupLabel = lab; p.layout = lab; p.name = lab + " " + (p.style === "build" ? "BUILD IN" : "CLASSIC"); });
   return cfg;
 }
-export function load(packagesJson, catalogJson, key = STORE) { const c = nameRooms(withSum(fixKinds(load0(packagesJson, catalogJson, key)))); if (!c.custInfo) c.custInfo = defaultCustInfo(); if (!Array.isArray(c.styles)) c.styles = DEFAULT_STYLES.map(x => ({ ...x })); return c; }
+export function load(packagesJson, catalogJson, key = STORE) { const c = nameRooms(withSum(fixKinds(load0(packagesJson, catalogJson, key)))); c.custInfo = readyCustInfo(c.custInfo || defaultCustInfo()); if (!Array.isArray(c.styles)) c.styles = DEFAULT_STYLES.map(x => ({ ...x })); return c; }
 function load0(packagesJson, catalogJson, key) {
   const base = defaults(packagesJson, catalogJson);
   try {
