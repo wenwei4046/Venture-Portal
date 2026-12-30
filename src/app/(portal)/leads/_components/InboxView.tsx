@@ -6,6 +6,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { assignLead, blockLead, draftLeadReply, forwardMessage, giveToAi, readAdChats, readRuleOf, leadAgents, leadMediaLinks, markUnread, readMoreChats, quickReplyUsed, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
 import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
 import { createClient } from '@/lib/supabase/client'
+import Segmented from './ui/Segmented'
 import { useUpdateOnPlace } from '@/components/pwa/useUpdateOnPlace'
 import { isTypingField } from '@/lib/app-update'
 import { updateHere } from '@/lib/update-moment'
@@ -13,7 +14,7 @@ import { insertQuick, quickMatches, type QuickReply } from '@/lib/leads/quick'
 import { outcomeOf } from '@/lib/leads/ai'
 import { adLabel, adsManagerLink } from '@/lib/leads/ads'
 import { inboxState, type InboxState } from '@/lib/leads/handoff'
-import { replyingNow, unreadLabel, mediaKind, isMediaPlaceholder, brandCounts, receiptOf, noteOf, runsOf, inMessengerOrder, mediaFileName, rowStatus, chatSub, bylineOf, replyWindowOf, REPLY_DAYS, type Receipt } from '@/lib/leads/inbox'
+import { replyingNow, unreadLabel, mediaKind, isMediaPlaceholder, brandCounts, receiptOf, noteOf, runsOf, inMessengerOrder, mediaFileName, rowStatus, chatSub, bylineOf, isPublicReply, replyWindowOf, REPLY_DAYS, type Receipt } from '@/lib/leads/inbox'
 import { EMOJI_GROUPS, insertAt, withRecent } from '@/lib/leads/emoji'
 import { dayLabel, timeOf, whenFull, whenShort } from '@/lib/leads/time'
 import { formatPhone } from '@/lib/leads/phone'
@@ -664,6 +665,9 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
   const isWa = contact.channel === 'whatsapp'
   const isComment = contact.channel === 'comment'
   const igComment = channelOf(contact) === 'ig_comment'
+  // A comment is answered in private unless Customer Service picks Public (2026-12-30).
+  const [openly, setOpenly] = useState(false)
+  const publicly = isComment && openly
   // WhatsApp past 24 hours: only an approved template goes (a test chat is only recorded, so it is never shut).
   const [clock, setClock] = useState(() => Date.now())
   useEffect(() => { if (!isWa) return; const t = window.setInterval(() => setClock(Date.now()), 30_000); return () => window.clearInterval(t) }, [isWa])
@@ -679,7 +683,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
     setError(null)
     startSending(async () => {
       if (body) {
-        const r = replyingTo ? await replyToMessage(contact.id, body, replyingTo.id) : await replyToLead(contact.id, body)
+        const r = replyingTo ? await replyToMessage(contact.id, body, replyingTo.id, publicly) : await replyToLead(contact.id, body, publicly)
         if (!r.ok) { setError(r.reason); return }
         if (used) void setDraftOutcome(used.id, outcomeOf(used.reply, body), body)
         setUsed(null)
@@ -873,7 +877,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
             <div key={m.id} className={s.msgBlock} style={{ marginTop: gap }}>
               {dayRule}
               <div className={s.msg} data-out={out || undefined}>
-                {out && run.first ? <span className={s.byline}>{bylineOf(m)}</span> : null}
+                {out && (run.first || isPublicReply(m)) ? <span className={s.byline}>{bylineOf(m)}{isPublicReply(m) ? ' · Public reply' : ''}</span> : null}
                 {m.replyToMid ? <Quote m={byMid.get(m.replyToMid) ?? null} /> : null}
                 {media ? <MessageMedia m={m} link={m.mediaPath ? links[m.mediaPath] : m.mediaUrl ?? undefined} /> : null}
                 <div className={s.bubbleRow}>
@@ -970,6 +974,13 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
               ))}
             </div>
           ) : null}
+          {isComment ? (
+            <div className={s.answerAs}>
+              <Segmented value={openly ? 'public' : 'private'} label="How to answer the comment" options={[{ value: 'private', label: 'Private message' }, { value: 'public', label: 'Public reply' }]}
+                onChange={v => setOpenly(v === 'public')} />
+              <span className={s.composeNote}>{openly ? 'Shown under the post — everybody can read it' : `Only the customer reads it, in ${igComment ? 'Instagram' : 'Messenger'}`}</span>
+            </div>
+          ) : null}
           {waShut ? (
             <button type="button" className={s.waTpl} onClick={() => setTplOpen(true)}><LeadIcon name="send" size={16} />Send a template</button>
           ) : rec !== null ? (
@@ -998,7 +1009,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
             </div>
             <EmojiMenu open={emojiOpen} onClose={() => setEmojiOpen(false)} onPick={putEmoji} />
             <textarea ref={replyBox} className={s.reply} rows={1} value={text} onChange={e => setText(e.target.value)} maxLength={2000}
-              aria-label="Reply" placeholder={isComment ? 'Your reply goes to their Messenger — one for each comment, within 7 days' : botOn ? `${now.label} is waiting on ${first} — a reply from you stops it` : `Type your reply to ${first}, or / for shortcuts`}
+              aria-label="Reply" placeholder={publicly ? 'Write a public reply under the comment' : isComment ? `Your reply goes to their ${igComment ? 'Instagram' : 'Messenger'} — one for each comment, within 7 days` : botOn ? `${now.label} is waiting on ${first} — a reply from you stops it` : `Type your reply to ${first}, or / for shortcuts`}
               onKeyDown={e => {
                 // Tab takes the first shortcut offered; Enter sends, Shift+Enter starts a new line.
                 if (e.key === 'Tab' && qm?.matches.length) { e.preventDefault(); putQuick(qm.matches[0]); return }

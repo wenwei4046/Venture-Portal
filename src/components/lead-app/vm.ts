@@ -5,7 +5,7 @@
 import { CHANNEL_LABEL, CHANNEL_TAG, channelOf, chatName, type ChannelKey } from '@/lib/leads/channel'
 import { adLabel } from '@/lib/leads/ads'
 import { handedTo, inboxState } from '@/lib/leads/handoff'
-import { inMessengerOrder, isMediaPlaceholder, mediaFileName, mediaKind, noteOf, phoneStage, receiptOf, unreadLabel, visitShown, type Receipt } from '@/lib/leads/inbox'
+import { inMessengerOrder, isMediaPlaceholder, isPublicReply, mediaFileName, mediaKind, noteOf, phoneStage, receiptOf, unreadLabel, visitShown, type Receipt } from '@/lib/leads/inbox'
 import { branchCounts, branchMenu, outletName, type BranchMenuRow, type LeadOutlet } from '@/lib/leads/outlets'
 import { countOf, rowsToCount, type InboxGroup } from '@/lib/leads/inbox-totals'
 import { formatPhone } from '@/lib/leads/phone'
@@ -298,7 +298,7 @@ export function wallOf(messages: LeadMessage[], contact: LeadContact | null, now
       mine: m.direction === 'out',
       text: hasFile && isMediaPlaceholder(m.body) ? '' : m.body,
       at: timeOf(m.at),
-      by: sentBy(m),
+      by: `${isPublicReply(m) ? 'Public reply · ' : ''}${sentBy(m)}`.trim(),
       media: kind ? { kind, path: m.mediaPath ?? null, url: m.mediaUrl ?? null, name: mediaFileName(m) } : null,
       buttons: m.buttons?.filter(Boolean) ?? [],
       quote: m.replyToMid ? { who: quoted ? (quoted.direction === 'in' ? 'Customer' : 'You') : 'A message', text: quoted ? previewText(quoted.body) : '' } : null,

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => '/leads' }))
@@ -15,6 +15,7 @@ vi.mock('@/lib/leads/actions', () => Object.fromEntries([
 
 import { leadSample } from '@/components/lead-app/sample'
 import { openAcrossRelease, pass } from '@/test/new-version'
+import { replyToLead } from '@/lib/leads/actions'
 import InboxView from './InboxView'
 
 afterEach(() => {
@@ -51,4 +52,22 @@ it('counts every chat, not only the newest 500, and shows one that waits whateve
   render(<InboxView config={config} contacts={contacts} totals={{ groups: [group], waiting: [old] }} initialThread={null} canReply canEdit csName="Kai Yee" aiBrands={[]} aiConnected={false} info={null} labels={labels} outlets={outlets} />)
   expect(screen.getByRole('button', { name: /^All\s*9,?000/ })).toBeTruthy()
   expect(screen.getAllByText('Waiting since May').length).toBeGreaterThan(0)
+})
+
+it('a comment is answered in private, or under the post once Public reply is picked (2026-12-30)', async () => {
+  const { config, contacts, labels, outlets, threads } = leadSample('2026-11-27')
+  const c = { ...contacts[0], channel: 'comment' as const }
+  render(<InboxView config={config} contacts={[c, ...contacts.slice(1)]} initialThread={{ ...threads[c.id], contact: c }} canReply canEdit csName="CS" aiBrands={[]} aiConnected={false} info={null}
+    labels={labels} outlets={outlets} />)
+  fireEvent.click(screen.getByRole('button', { name: /^All\s*\d/ }))
+  const say = async (text: string) => {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Reply' }), { target: { value: text } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })) })
+  }
+  await say('Hi')
+  expect(replyToLead).toHaveBeenLastCalledWith(c.id, 'Hi', false)
+  fireEvent.click(screen.getByRole('button', { name: 'Public reply' }))
+  expect(screen.getByText(/everybody can read it/)).toBeInTheDocument()
+  await say('Thank you')
+  expect(replyToLead).toHaveBeenLastCalledWith(c.id, 'Thank you', true)
 })

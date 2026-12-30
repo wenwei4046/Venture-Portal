@@ -34,7 +34,7 @@ const STRIP: Record<StripVM['tone'], { bg: string; fg: string; dot: string }> = 
  */
 export default function ChatScreen({ open, name, ini, sub, strip, wall, links, menu, menuOpen, onToggleMenu, onCloseMenu, onBack, onInfo,
   onConfirm, onNotPhone, onHand, draft, onDraft, onSend, onMicDown, onMicUp, onMicCancel, rec, onPickFile, onPickCamera, onEmoji, canReply, busy, listRef, boxRef,
-  quick = [], onQuick = () => undefined }: {
+  quick = [], onQuick = () => undefined, comment = null }: {
   open: boolean
   name: string
   ini: string
@@ -71,6 +71,8 @@ export default function ChatScreen({ open, name, ini, sub, strip, wall, links, m
   /** The quick replies a "/word" at the end of the reply box matches (part ③); a pick swaps the word for its text. */
   quick?: Array<{ id: string; shortcut: string; body: string }>
   onQuick?: (id: string) => void
+  /** A comment's chat: answered in private, or in public under the post. */
+  comment?: { publicly: boolean; onPick: (publicly: boolean) => void } | null
 }) {
   const tone = STRIP[strip.tone]
   const filePick = useRef<HTMLInputElement>(null)
@@ -173,6 +175,17 @@ export default function ChatScreen({ open, name, ini, sub, strip, wall, links, m
             ))}
           </div>
         ) : null}
+        {canReply && comment ? (
+          <div role="group" aria-label="How to answer the comment" style={{ display: 'flex', gap: 6, padding: '8px 12px 0' }}>
+            {([[false, 'Private message'], [true, 'Public reply']] as const).map(([v, label]) => {
+              const on = comment.publicly === v
+              return (
+                <button key={label} type="button" aria-pressed={on} onMouseDown={e => e.preventDefault()} onClick={() => comment.onPick(v)}
+                  style={{ flex: 1, height: 44, borderRadius: 22, fontSize: 13, fontWeight: 600, background: on ? lv('sel') : lv('surface'), border: `1px solid ${on ? lv('sel-edge') : lv('line')}`, color: on ? lv('fg') : lv('fg-3') }}>{label}</button>
+              )
+            })}
+          </div>
+        ) : null}
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, padding: '8px 12px calc(10px + var(--safe-bottom))' }}>
           {canReply ? (
             <>
@@ -186,7 +199,7 @@ export default function ChatScreen({ open, name, ini, sub, strip, wall, links, m
                 ) : (
                   <>
                     <button type="button" onClick={onEmoji} aria-label="Emoji" style={{ flex: 'none', width: 38, height: 52, display: 'grid', placeItems: 'center', color: lv('fg-3') }}><Ic name="smiley" size={25} stroke={1.65} /></button>
-                    <textarea ref={boxRef} value={draft} onChange={e => onDraft(e.target.value)} onKeyDown={keyDown} placeholder={`Reply to ${name.trim().split(/\s+/)[0] || 'the customer'}…`} rows={1}
+                    <textarea ref={boxRef} value={draft} onChange={e => onDraft(e.target.value)} onKeyDown={keyDown} placeholder={comment?.publicly ? 'Everybody can read this…' : `Reply to ${name.trim().split(/\s+/)[0] || 'the customer'}…`} rows={1}
                       className={s.box} aria-label="Reply"
                       style={{ flex: 1, minWidth: 0, height: boxH, maxHeight: 154, margin: 0, padding: '15px 2px', border: 0, outline: 'none', resize: 'none', background: 'transparent', font: 'inherit', fontSize: 16, lineHeight: '22px', color: lv('fg') }} />
                     <button type="button" onClick={() => filePick.current?.click()} aria-label="Attach a file" style={{ flex: 'none', width: 40, height: 52, display: 'grid', placeItems: 'center', color: lv('fg-3') }}><Ic name="attach" size={25} stroke={1.8} style={{ transform: 'rotate(-45deg)' }} /></button>

@@ -467,6 +467,7 @@ button.assignee { cursor: pointer; }
   padding: 0;
 }
 .send:disabled { cursor: default; background: rgb(var(--lv-disabled)); }
+.answerAs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .composeNote { font-size: 12px; color: rgb(var(--lv-fg-3)); padding: 0 6px; }
 .error { font-size: 13px; color: rgb(var(--lv-accent)); padding: 8px 12px; border-radius: 10px; background: rgb(var(--lv-accent-tint)); }
 .replyBar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: rgb(var(--lv-surface-sel)); font-size: 12px; }

@@ -15,7 +15,7 @@ export interface LeadAppActions {
   readThread: (contactId: string) => Promise<LeadOutcome<LeadThread | null>>
   /** Chats beyond the newest 500 (2026-12-15): what a search names. */
   readMoreChats: (query: string, before: string | null, filter?: OlderFilter) => Promise<LeadOutcome<LeadContact[]>>
-  replyToLead: (contactId: string, body: string) => Promise<LeadOutcome<{ id: number; notSent: string | null }>>
+  replyToLead: (contactId: string, body: string, publicly?: boolean) => Promise<LeadOutcome<{ id: number; notSent: string | null }>>
   sendLeadMedia: (contactId: string, path: string, mime: string, caption: string) => Promise<LeadOutcome<{ id: number; notSent: string | null }>>
   leadMediaLinks: (paths: string[]) => Promise<LeadOutcome<Record<string, string>>>
   markUnread: (contactId: string) => Promise<LeadOutcome<null>>
