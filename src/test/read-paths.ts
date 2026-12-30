@@ -674,7 +674,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_product_run_day', 'mkt_product_runs_due', 'mkt_product_pause',
   // An Ads report's period due (mig 20261026002000): told by the hourly sweep — the service role's alone.
   'mkt_ads_due',
-  // The Workflow Builder 2a's running task (mig 20261113210000): ⇄ a stage reassigned by Marketing · Manage; an option added
+  // The Workflow Builder 2a's running task (mig 20261113210000): ⇄ a stage reassigned by whoever has it or Marketing · Manage; an option added
   // by its doer; a late stage told by the hourly sweep — the service role's alone.
   // ⇄ an approver changed (mig 20261220140000) by Marketing · Manage.
   'mkt_stage_reassign', 'mkt_approver_reassign', 'mkt_stage_option_add', 'mkt_overdue_sweep',
