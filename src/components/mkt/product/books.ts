@@ -1,13 +1,13 @@
-import { shortSeries, type BrandId, type ProductDoc, type Series } from '@/lib/marketing/stories'
-import { saveMktProduct, saveMktSeries } from '@/lib/marketing/story-actions'
+import { shortSeries, type BrandId, type ProductDoc, type Series, type Warranties } from '@/lib/marketing/stories'
+import { saveMktProduct, saveMktSeries, saveMktWarranty } from '@/lib/marketing/story-actions'
 import {
-  productClashes, productFields, productPatch, rebaseProduct, rebaseSeries, seriesClashes, seriesFields, seriesPatch, withoutPhotos,
-  type ProductFields, type ProductPatch, type SeriesFields, type SeriesPatch,
+  productClashes, productFields, productPatch, rebaseProduct, rebaseSeries, rebaseWarranty, seriesClashes, seriesFields, seriesPatch, warrantyClashes, warrantyPatch, withoutPhotos,
+  type ProductFields, type ProductPatch, type SeriesFields, type SeriesPatch, type WarrantyFields,
 } from '@/lib/marketing/story-edit'
-import { keepDoc, keepSeries } from './store'
+import { keepDoc, keepSeries, keepWarranty } from './store'
 import type { Book } from './useKept'
 
-// A product and a series as useKept.ts keeps them: how each is read, compared and sent.
+// A product, a series and a brand's warranties as useKept.ts keeps them: how each is read, compared and sent.
 
 /** What is typed or sent up waits on the screen to be put right; a pick that is not taken goes back to what it was. */
 const TYPED: readonly string[] = ['name', 'items', 'secs', 'rows', 'photos', 'homes']
@@ -41,5 +41,17 @@ const series = (b: BrandId): Book<Series, SeriesFields, SeriesPatch> => ({
   save: async (s, patch) => { const r = await saveMktSeries(b, s.id, s.rev, patch); return r.ok ? { ok: true, doc: r.series } : r },
   keep: s => { if (s.rev > 0) keepSeries(s) },
 })
+const warranty = (b: BrandId): Book<Warranties, WarrantyFields, WarrantyFields> => ({
+  id: () => `warranty:${b}`,
+  rev: w => w.rev,
+  name: () => 'Default warranty',
+  fields: w => w.of,
+  patch: (w, now) => warrantyPatch(w.of, now),
+  rebase: rebaseWarranty,
+  clashes: warrantyClashes,
+  save: async (w, patch) => { const r = await saveMktWarranty(b, w.rev, patch); return r.ok ? { ok: true, doc: r.warranty } : r },
+  keep: w => keepWarranty(b, w),
+})
 export const PRODUCT_BOOK: Record<BrandId, Book<ProductDoc, ProductFields, ProductPatch>> = { 2990: products('2990'), carres: products('carres') }
 export const SERIES_BOOK: Record<BrandId, Book<Series, SeriesFields, SeriesPatch>> = { 2990: series('2990'), carres: series('carres') }
+export const WARRANTY_BOOK: Record<BrandId, Book<Warranties, WarrantyFields, WarrantyFields>> = { 2990: warranty('2990'), carres: warranty('carres') }

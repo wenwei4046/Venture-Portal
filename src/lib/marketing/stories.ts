@@ -101,6 +101,8 @@ export interface ProductDoc extends ProductRow {
   hero: string | null
   homes: Home[]
   homesOn: boolean
+  /** What its kind is covered for: said where its own Warranty says nothing (`rowsSeen`). */
+  warranty: string
   /** Which story written here stands, by its id; '' while it is the POS's, as it comes in. */
   telling: string
   /** Stories written here that another one took the place of, the newest first. */
@@ -116,9 +118,12 @@ export interface ProductDoc extends ProductRow {
 /** `price`: what the POS asks for each of its products, or, `from`, the least it does; one made here has none. */
 export interface Series { id: string; no: number | null; name: string; text: string; tone: string; feat: string; price: number | null; from: boolean; shade: number; rev: number; by: string; at: string }
 export interface NameGroup { name: string; items: string[] }
+/** What each kind of a brand's products is covered for (31 Dec 2026, mig 20261231070000): written once, and said by every product of the
+ * kind that says nothing else. `rev`: the count all of them are saved on. */
+export interface Warranties { rev: number; of: Record<string, string>; by: string; at: string }
 /** A brand's page: which of Marketing's companies it is (its files in the Library), its series, its products, the names an item
- * of a story is offered, by kind. */
-export interface Shop { co: string; feed: boolean; series: Series[]; names: Record<string, NameGroup[]>; rows: ProductRow[] }
+ * of a story is offered and the warranty, by kind. */
+export interface Shop { co: string; feed: boolean; series: Series[]; names: Record<string, NameGroup[]>; warranty: Warranties; rows: ProductRow[] }
 
 // ── What each kind is asked in its spec, until somebody writes it otherwise ──
 
@@ -204,7 +209,7 @@ export function productFromRow(v: unknown): ProductDoc | null {
     items: rowsOf(v.items).map(itemOf), secs: Array.isArray(v.secs) ? rowsOf(v.secs).map(secOf) : null,
     rows: Array.isArray(v.rows) ? rowsOf(v.rows).map(r => ({ id: str(r.id), name: str(r.name), v: str(r.v) })) : asksOf(line.kind),
     off: strings(v.off), photos: rowsOf(v.photos).map(shotOf), hero: str(v.hero) || null,
-    homes: rowsOf(v.homes).map((h): Home => ({ ...shotOf(h), area: str(h.area), lay: str(h.lay), say: str(h.say), ok: h.ok === true, ...(h.lost === true ? { lost: true } : {}) })), homesOn: v.homesOn !== false,
+    homes: rowsOf(v.homes).map((h): Home => ({ ...shotOf(h), area: str(h.area), lay: str(h.lay), say: str(h.say), ok: h.ok === true, ...(h.lost === true ? { lost: true } : {}) })), homesOn: v.homesOn !== false, warranty: str(v.warranty),
     telling: str(v.telling), kept: rowsOf(v.kept).map((k): Aside => ({ id: str(k.id), at: str(k.at), by: calledName(str(k.by)) })),
     by: calledName(str(v.by)), at: str(v.at), pos: pos && str(pos.seen) ? { seen: str(pos.seen), at: str(pos.at), same: pos.same === true } : null, tablet: tabletFrom(v.tablet),
   }
@@ -215,12 +220,16 @@ export const seriesFromRow = (s: Row): Series => ({
   id: str(s.id), no: num(s.no), name: str(s.name), text: str(s.text), tone: str(s.tone), feat: str(s.feat), price: num(s.price), from: s.from === true, shade: num(s.shade) ?? 0, rev: num(s.rev) ?? 1, by: calledName(str(s.by)), at: str(s.at),
 })
 export const groupsFromRow = (v: unknown): NameGroup[] => rowsOf(v).map(g => ({ name: str(g.name), items: strings(g.items) }))
-export const EMPTY_SHOP: Shop = { co: '', feed: false, series: [], names: {}, rows: [] }
+export const warrantiesFromRow = (v: unknown): Warranties => {
+  const w = isObj(v) ? v : {}
+  return { rev: num(w.rev) ?? 0, of: Object.fromEntries(Object.entries(isObj(w.of) ? w.of : {}).filter((x): x is [string, string] => typeof x[1] === 'string')), by: calledName(str(w.by)), at: str(w.at) }
+}
+export const EMPTY_SHOP: Shop = { co: '', feed: false, series: [], names: {}, warranty: warrantiesFromRow(null), rows: [] }
 export function shopFromRow(v: unknown): Shop {
   if (!isObj(v)) return EMPTY_SHOP
   return {
     co: isObj(v.co) ? str(v.co.id) : '', feed: v.feed === true, series: rowsOf(v.series).map(seriesFromRow), rows: rowsOf(v.rows).map(rowFromRow),
-    names: Object.fromEntries(Object.entries(isObj(v.names) ? v.names : {}).map(([k, g]) => [k, groupsFromRow(g)])),
+    names: Object.fromEntries(Object.entries(isObj(v.names) ? v.names : {}).map(([k, g]) => [k, groupsFromRow(g)])), warranty: warrantiesFromRow(v.warranty),
   }
 }
 
@@ -340,8 +349,16 @@ export const productHref = (b: BrandId | null, more: { model?: string; series?: 
 
 const has = (s: string) => !!s.trim()
 export const told = (d: Pick<ProductDoc, 'items'>) => d.items.filter(filled)
+export const sameWords = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+/** A spec's rows as they are read: the first called Warranty, where nobody wrote it, says what its kind is covered for (`given`) —
+ * `mkt_product_rows_seen`, held to the same cases (tests/member-sql/marketing-warranty.json). It makes no product one that is told of:
+ * how far it is goes by what was written of it (`toldOf`). */
+export function rowsSeen(d: Pick<ProductDoc, 'rows' | 'warranty'>): (SpecRow & { given?: true })[] {
+  const at = has(d.warranty) ? d.rows.findIndex(r => sameWords(r.name, 'Warranty')) : -1
+  return at < 0 || has(d.rows[at].v) ? d.rows : d.rows.map((r, i) => (i === at ? { ...r, v: d.warranty, given: true as const } : r))
+}
 /** The facts they see: SKU Master's that are not hidden, then what Marketing filled in. */
-export const specsOf = (d: ProductDoc): Fact[] => [...factsOf(d).filter(f => !d.off.includes(f.id)), ...d.rows.filter(r => r.name.trim() && r.v.trim())]
+export const specsOf = (d: ProductDoc): Fact[] => [...factsOf(d).filter(f => !d.off.includes(f.id)), ...rowsSeen(d).filter(r => has(r.name) && has(r.v))]
 /** The homes they see: only with a yes. */
 export const homesOf = (d: Pick<ProductDoc, 'homes' | 'homesOn'>) => (d.homesOn ? d.homes.filter(h => h.ok) : [])
 export const homeWords = (h: Pick<Home, 'area' | 'lay'>) => [h.area.trim(), h.lay.trim()].filter(Boolean).join(', ') || 'A customer’s home'
@@ -368,7 +385,6 @@ export function laid(d: Pick<ProductDoc, 'items' | 'secs' | 'hero' | 'photos'>, 
 }
 /** What heads it: the first item's heading, where its look is the plain one, else its name. */
 export const leadOf = (d: Pick<ProductDoc, 'items' | 'name'>, plain: boolean) => (plain && told(d)[0]?.h.trim()) || d.name
-export const sameWords = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 /** A title as large as its longest word lets it be (Merriweather's letters are about .62 of its size). */
 export const titleSize = (words: string, most: number, room: number) => Math.max(30, Math.min(most, Math.floor(room / (Math.max(1, ...words.split(/\s+/).map(w => w.length)) * 0.62))))
 
@@ -403,7 +419,7 @@ export function knownOf(d: ProductDoc, series: Series | null, b: Brand): Knowled
       : [{ name: 'Series', gap: true, goal: { to: 'series' } }] },
     { name: 'Price', list: [b.priced ? either(!!price, price || 'Price', '', { to: 'series' }) : { name: 'Not shown', off: true }] },
     { name: 'Options', list: factsOf(d).filter(f => !d.off.includes(f.id)).map(f => ({ name: f.name, v: f.v, goal: { to: 'spec' } as const })) },
-    { name: 'Spec', list: d.rows.filter(r => has(r.name)).map(r => either(has(r.v), r.name.trim(), r.v.trim(), { to: 'row', id: r.id })) },
+    { name: 'Spec', list: rowsSeen(d).filter(r => has(r.name)).map(r => either(has(r.v), r.name.trim(), r.v.trim(), { to: 'row', id: r.id })) },
     { name: 'Story', list: d.items.length ? d.items.map(x => either(filled(x), x.name.trim() || 'No name yet', '', { to: 'item', id: x.id })) : ['About', 'Featured'].map(name => ({ name, gap: true as const, goal: { to: 'start', name } })) },
     { name: 'Photos', list: d.photos.length ? d.photos.map((f, i) => ({ name: `${isFilm(f) ? 'Video' : 'Photo'} ${i + 1}`, shot: f, goal: { to: 'photos' } as const })) : [{ name: 'Photo', gap: true, goal: { to: 'photos' } }] },
     { name: 'Homes', list: good.length ? good.map((h, i) => ({ name: `Home ${i + 1}`, shot: h, goal: { to: 'homes' } as const })) : [{ name: 'Customer’s home', gap: true, goal: { to: 'homes' } }] },
@@ -426,7 +442,7 @@ export function aiCard(d: ProductDoc, series: Series | null, b: Brand) {
     series: series ? { name: shortSeries(series.name), description: line(series.text), tone: line(series.tone), features: line(series.feat) } : null,
     price: b.priced ? priceWords(d, series) || null : 'not shown, ask the showroom',
     options: Object.fromEntries(factsOf(d).filter(f => !d.off.includes(f.id)).map(f => [f.name, f.v])),
-    spec: Object.fromEntries(d.rows.filter(r => has(r.name)).map(r => [r.name.trim(), line(r.v)])),
+    spec: Object.fromEntries(rowsSeen(d).filter(r => has(r.name)).map(r => [r.name.trim(), line(r.v)])),
     story: told(d).map(x => ({ item: x.name.trim(), heading: line(x.h), text: x.t.trim(), read_more: line(x.f), ...(x.two ? { positions: [x.b1.trim() || 'Position 1', x.b2.trim() || 'Position 2'] } : {}), photo: no(x.m) })),
     photos: d.photos.map((f, i) => ({ photo: i + 1, main: f.id === d.face?.id, video: isFilm(f), shows: told(d).filter(x => x.m === f.id || (x.two && x.p1 === f.id)).map(x => x.name.trim()) })),
     homes: homesOf(d).map(h => ({ area: line(h.area), layout: line(h.lay), said: line(h.say) })),

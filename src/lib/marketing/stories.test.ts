@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { sampleProduct, sampleShop, SERIES_IDS, type Row } from '@/test/mkt-sample-products'
 import {
   aiCard, arrange, askOf, BRANDS, brandOf, factsOf, faceOf, filled, homesOf, isOf, kindName, kindsOf, knownOf, laid, leadOf, lookOf, meantBy, otherPrice, priceFigure, priceWords, productFromRow, productHref,
-  rowOf, seriesPrice, shopFromRow, shortSeries, shownNow, specsOf, tabletWords, tileOf, titleSize, toldIn, toldOf, twoOf, waits, wordFor, type ProductDoc, type Series, type Shown,
+  rowOf, rowsSeen, seriesPrice, shopFromRow, shortSeries, shownNow, specsOf, tabletWords, tileOf, titleSize, toldIn, toldOf, twoOf, waits, wordFor, type ProductDoc, type Series, type Shown,
 } from './stories'
 
 // Marketing's products (note 15): the handoff's own, as the database answers them.
@@ -181,6 +183,36 @@ describe('on the POS’s tablets', () => {
   it('a customer is told the series the tablets have it in, until the other one is published', () => {
     const told = (change: Row) => toldIn(doc('2392', change), shop.series)?.no ?? null
     expect([told({ series: id(1) }), told({ series: id(1), live: false }), told({ series: id(1), shown: shown(1) }), told({ series: null }), told({ series: id(1), shown: shown(null) })]).toEqual([2, 1, 1, 2, null])
+  })
+})
+
+// 31 Dec 2026 — the user: "cause all warranty are same depends on catogory … so a place to save it is more easier, no need save one by one".
+describe('what its kind is covered for', () => {
+  const CASES = JSON.parse(readFileSync(join(process.cwd(), 'tests/member-sql/marketing-warranty.json'), 'utf8')) as { it: string; rows: Row[] | null; warranty: string; says: [string, string][] }[]
+  // The same list the database is held to (mkt_product_rows_seen, validate-marketing-default-warranty.mjs).
+  it.each(CASES.map(c => [c.it, c] as const))('%s', (_, c) => {
+    const d = doc('Annsa', { rows: c.rows, warranty: c.warranty })
+    expect(rowsSeen(d).filter(r => r.name.trim() && r.v.trim()).map(r => [r.name.trim(), r.v])).toEqual(c.says)
+    expect(specsOf({ ...d, options: doc('B1201F', {}, 'carres').options }).map(f => [f.name.trim(), f.v])).toEqual(c.says)
+  })
+  const TEN = 'Frame 10 years\nFoam 5 years'
+  it('is there to be read, by customers and by an AI, and is nothing written of the product', () => {
+    const d = doc('Annsa', { warranty: TEN })
+    expect(rowsSeen(d).filter(r => r.given).map(r => [r.id, r.v])).toEqual([['warranty', TEN]])
+    expect([d.rows.find(r => r.id === 'warranty')!.v, toldOf(d), isOf(rowOf(d)), tabletWords(d, shop.series, String)]).toEqual(['', false, 'none', null])
+    const [known, before] = [knownOf(d, null, HOME), knownOf(doc('Annsa'), null, HOME)]
+    expect([known.on - before.on, before.missing.filter(x => !known.missing.includes(x))]).toEqual([1, ['Spec: Warranty']])
+    expect(known.parts.find(p => p.name === 'Spec')!.list.at(-1)).toEqual({ name: 'Warranty', v: TEN, goal: { to: 'row', id: 'warranty' } })
+    expect(aiCard(d, null, HOME).spec).toMatchObject({ Warranty: TEN, Care: null })
+  })
+  it('its own words are its own: nothing of its kind’s beside them', () => {
+    const d = doc('Annsa', { warranty: TEN, rows: [{ id: 'warranty', name: 'Warranty', v: '2 years, ex-display' }] })
+    expect([rowsSeen(d).some(r => r.given), aiCard(d, null, HOME).spec]).toEqual([false, { Warranty: '2 years, ex-display' }])
+  })
+  it('a brand’s, as the database answers: by kind, with who wrote it last; none is none', () => {
+    expect(shop.warranty).toEqual({ rev: 0, of: {}, by: '', at: '' })
+    expect(shopFromRow({ ...sampleShop('2990'), warranty: { rev: 3, of: { SOFA: TEN, DINING: 5 }, by: 'RACHEL', at: '2026-12-31T09:00:00+08:00' } }).warranty).toEqual({ rev: 3, of: { SOFA: TEN }, by: 'Rachel', at: '2026-12-31T09:00:00+08:00' })
+    expect([shopFromRow({ rows: [] }).warranty.rev, doc('Annsa', { warranty: null }).warranty]).toEqual([0, ''])
   })
 })
 

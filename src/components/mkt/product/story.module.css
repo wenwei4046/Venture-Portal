@@ -134,6 +134,11 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .spec tr:is(:hover, :focus-within) .cut { opacity: 1; }
 .spec tr[data-hid] > :is(th, td) > span { color: rgb(var(--mv-black) / .34); text-decoration: line-through; }
 .spec .in { background: rgb(var(--mv-black) / .04); transition: background-color .15s; }
+/* A warranty that is its kind's: there to be read, and written over. */
+.spec tr[data-given] > td { position: relative; }
+.spec tr[data-given] .in { padding-right: 74px; }
+.spec td > .given { position: absolute; right: 6px; top: 6px; width: auto; height: 24px; padding: 0 10px; border-radius: 12px; font-size: var(--mv-s); color: rgb(var(--mv-grey)); background: rgb(var(--mv-sheet)); }
+.spec td > .given:hover { color: rgb(var(--mv-ink)); }
 .spec .in:focus { background: color-mix(in srgb, var(--mv-pro) 13%, transparent); outline: 0; }
 
 /* ── Homes ── */
@@ -235,6 +240,8 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
   .spec td:last-child:not(:nth-child(2)), .spec td > button { width: 44px; }
   .spec td > button, .spec th > input { height: 44px; }
   .spec :is(th, td) > span { min-height: 44px; padding-block: 12px; }
+  .spec td > .given { top: 10px; }
+  .spec td > .given::before { content: ''; position: absolute; inset: -10px -6px; }
   .agree { min-height: 44px; }
   .switch::before { content: ''; position: absolute; inset: -9px -6px; }
   .home { grid-template-columns: 84px minmax(0, 1fr); }

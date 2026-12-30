@@ -6,7 +6,7 @@ import { useEscape } from '@/components/hrv/overlay'
 import { copyText } from '@/lib/leads/clipboard'
 import { leftBehind, type LibFile } from '@/lib/marketing/library'
 import {
-  arrange, faceOf, factsOf, IS, isFilm, isOf, kindName, MAX_PHOTOS, onWords, priceWords, productHref, sameWords, shownNow, tabletWords, toldIn, twoOf, waits, wordFor,
+  arrange, faceOf, factsOf, IS, isFilm, isOf, kindName, MAX_PHOTOS, onWords, priceWords, productHref, rowsSeen, sameWords, shownNow, tabletWords, toldIn, twoOf, waits, wordFor,
   type Brand, type Goal, type Laid, type NameGroup, type ProductDoc, type ProductRow, type Section, type Series, type Shot, type StoryItem,
 } from '@/lib/marketing/stories'
 import { moves, productFields, productPatch, rebaseProduct, standing, undone, withoutPhotos, type ProductFields } from '@/lib/marketing/story-edit'
@@ -50,7 +50,7 @@ const SOON = `${TOLD} The tablets show it once the POS reads from here.`
 const AGAIN = 20_000
 const TIMES = 30
 
-export default function OneProduct({ brand, co, doc: read, rows, series: all, names, can, say, onAgain, onOpen, onRow, onName, onAbout, onList, onDelete }: {
+export default function OneProduct({ brand, co, doc: read, rows, series: all, names, can, say, onAgain, onOpen, onRow, onName, onWarranty, onAbout, onList, onDelete }: {
   brand: Brand
   /** Which of Marketing's companies it is: whose files the Library opens on. */
   co: string
@@ -69,6 +69,8 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   /** How it stands now, for the list. */
   onRow: (d: ProductDoc) => void
   onName: (kind: string, name: string, on: boolean) => void
+  /** What its kind is covered for, where that is written. */
+  onWarranty: (kind: string) => void
   /** The series it is in, opened at what is still to be said of it. */
   onAbout: (id: string, field: 'text' | 'tone' | 'feat') => void
   onList: () => void
@@ -270,7 +272,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   ]
   const saved = d.telling || !d.pos ? (doc.by ? `Last saved by ${doc.by}` : '') : `As the POS sent it, ${officeDay(d.pos.at).format('D MMM')}`
 
-  const spec = d.rows.filter(r => r.v.trim()).length + factsOf(d).length
+  const spec = rowsSeen(d).filter(r => r.v.trim()).length + factsOf(d).length
   const tabs: readonly { v: Tab; name: string; n: number }[] = [{ v: 'story', name: 'Story', n: d.items.length }, { v: 'spec', name: 'Spec', n: spec }, { v: 'photos', name: 'Photos', n: d.photos.length }, { v: 'homes', name: 'Homes', n: d.homes.length }]
   const toTab = (tab: Tab) => go({ tab, at: tab === 'story' ? d.items[0]?.id ?? '' : tab === 'photos' ? '' : tab, reading: false, sec: '', pic: '' })
   const onOff = <><Icon name={d.on ? 'eye' : 'eyeoff'} />{onWords(d)}</>
@@ -311,7 +313,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
             {tabs.map(t => <button key={t.v} type="button" aria-pressed={v.tab === t.v} onClick={() => toTab(t.v)}>{t.name}{t.n ? <small>{t.n}</small> : null}</button>)}
           </div>
           {v.tab === 'story' ? <StoryTab d={d} can={can} v={v} go={go} put={put} cut={cut} names={names[d.kind] ?? []} onName={(name, on) => onName(d.kind, name, on)} onAdd={addItem} onFiles={toItem} onLibrary={x => setPicking({ item: x.id, side: x.two && v.side === 1 ? 'p1' : 'm' })} busy={!!busy} />
-            : v.tab === 'spec' ? <SpecTab d={d} can={can} put={put} cut={cut} />
+            : v.tab === 'spec' ? <SpecTab d={d} can={can} put={put} cut={cut} onWarranty={() => onWarranty(d.kind)} />
               : v.tab === 'photos' ? <PhotosTab d={d} can={can} put={put} cut={cut} onFiles={toPhotos} onLibrary={() => setPicking('photos')} busy={!!busy} />
                 : <HomesTab d={d} can={can} put={put} cut={cut} onFiles={toHomes} onLibrary={() => setPicking('homes')} busy={!!busy} />}
         </div>
