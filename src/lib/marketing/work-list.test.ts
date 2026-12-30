@@ -20,7 +20,7 @@ const row = (code: string, b?: MktBoard, v?: WorkViewer) => {
 }
 
 describe('where a piece of work stands', () => {
-  it('goes from Assigned to Pending to On the way, and only a begun one is on the way', () => {
+  it('goes from Assigned to Pending to Ongoing, and only a begun one is on the way', () => {
     expect(stageLane({ status: 'todo', startedAt: null })).toBe('new')
     expect(stageLane({ status: 'accepted', startedAt: null })).toBe('todo')
     expect(stageLane({ status: 'accepted', startedAt: '2026-12-24T09:00:00+08:00' })).toBe('way')
@@ -53,20 +53,20 @@ describe('the Work List', () => {
       ['TSK-DC-2612-004', 'Ali', '2 days late', '22 Dec'],
       ['TSK-2990-2612-009', 'Rachel', '1 day late', '23 Dec'],
       ['RCR-CONTS-2612-002-R04', 'Hafiz', '1 day late', '23 Dec'],
-      ['TSK-HC-2612-019', 'Hafiz', 'On the way', '24 Dec'],
+      ['TSK-HC-2612-019', 'Hafiz', 'Ongoing', '24 Dec'],
       ['TSK-CAR-2612-014', 'Ali', 'Approval', '24 Dec'],
       ['TSK-HC-2612-018', 'Wei Lun', 'Approval', '24 Dec'],
       ['TSK-HC-2612-021-S1', 'Aina', 'Approval', '24 Dec'],
       ['TSK-2990-2612-008', 'Rachel', 'Assigned', '28 Dec'],
-      ['TSK-HC-2612-021', 'Rachel', 'On the way', '28 Dec'],
-      ['TSK-HC-2612-021-S2', 'Ali', 'On the way', '28 Dec'],
+      ['TSK-HC-2612-021', 'Rachel', 'Ongoing', '28 Dec'],
+      ['TSK-HC-2612-021-S2', 'Ali', 'Ongoing', '28 Dec'],
       ['MKT-CAR-2612-003-D02', 'Jason', 'Approval', '28 Dec'],
       ['MKT-CAR-2612-003-D03', 'Siti', 'Not accepted', '28 Dec'],
       ['MKT-CAR-2612-003-D05', 'Mei', 'Pending', '28 Dec'],
-      ['TSK-CAR-2612-012', 'Aina', 'On the way', '29 Dec'],
+      ['TSK-CAR-2612-012', 'Aina', 'Ongoing', '29 Dec'],
       ['TSK-HC-2612-020', 'Rachel', 'Assigned', '29 Dec'],
-      ['TSK-HK-2612-006', 'Ali', 'On the way', '29 Dec'],
-      ['TSK-LUME-2612-001', 'Siti', 'On the way', '29 Dec'],
+      ['TSK-HK-2612-006', 'Ali', 'Ongoing', '29 Dec'],
+      ['TSK-LUME-2612-001', 'Siti', 'Ongoing', '29 Dec'],
     ])
   })
 
@@ -102,7 +102,7 @@ describe('the Work List', () => {
   it('done once they are done with; a project’s own wait for their PIC', () => {
     const of = (more: object) => workRows(board, minutesListFromRow({ people: {}, subs: [], rows: [{ id: 'm', code: 'MIN-1', title: 'A', by: 'Mei', made: '2026-12-10', ...more }] }).rows, RACHEL, SAMPLE_NOW).find(r => r.kind === 'min')!
     const says = (more: object) => of(more).stand.says
-    expect([says({ intake: false, status: 'draft' }), says({ intake: false, status: 'completed' })]).toEqual(['On the way', 'Done'])
+    expect([says({ intake: false, status: 'draft' }), says({ intake: false, status: 'completed' })]).toEqual(['Ongoing', 'Done'])
     expect([says({ status: 'sent', projectStatus: 'waiting_pic', project: 'p' }), says({ status: 'draft', projectStatus: 'changes', project: 'p' }), says({ status: 'completed', project: 'p' })]).toEqual(['Approval', 'Changes', 'Done'])
     // Deleted by whoever made them, or a manager; a project's own go with it.
     expect([of({ intake: false, mine: true }).may.remove, of({ intake: false, mine: false }).may.remove, of({ mine: true, project: 'p' }).may.remove]).toEqual([true, false, false])
@@ -142,14 +142,32 @@ describe('the Work List', () => {
   it('lets a manager pass on and delete, anybody only what is theirs, and nobody what waits for a yes', () => {
     const jason: WorkViewer = { me: sampleStaff('Jason'), manage: false, own: true }
     const mei: WorkViewer = { me: sampleStaff('Mei'), manage: false, own: true }
-    expect(row('TSK-HC-2612-019').may).toEqual({ pass: true, remove: true })
-    expect(row('TSK-CAR-2612-014').may).toEqual({ pass: false, remove: true })
-    expect(row('TSK-HC-2612-019', board, jason).may).toEqual({ pass: false, remove: false })
+    // Who is in charge of it is said by whoever may delete it, while it is not done.
+    expect(row('TSK-HC-2612-019').may).toEqual({ pass: true, remove: true, lead: true })
+    expect(row('TSK-CAR-2612-014').may).toEqual({ pass: false, remove: true, lead: true })
+    expect(row('TSK-HC-2612-019', board, jason).may).toEqual({ pass: false, remove: false, lead: false })
     // Mei made it; Rachel gave the sub-task out.
-    expect(row('TSK-HC-2612-020', board, mei).may).toEqual({ pass: false, remove: true })
+    expect(row('TSK-HC-2612-020', board, mei).may).toEqual({ pass: false, remove: true, lead: true })
+    expect(rowsOf().filter(r => r.stand.lane === 'done' || r.kind !== 'task').some(r => r.may.lead)).toBe(false)
     expect(row('TSK-HC-2612-021-S2', board, { ...jason, me: sampleStaff('Rachel') }).may).toEqual({ pass: true, remove: true })
     expect(row('TSK-HC-2612-021-S1').may).toEqual({ pass: false, remove: true })
     expect(rowsOf(board, { me: null, manage: false, own: false }).every(r => !r.may.pass && !r.may.remove)).toBe(true)
+  })
+
+  // Loo, 31 Dec 2026: "pic can be more than one … 设置后，在 Worklist 里面可以看到".
+  it('says who is in charge: found by it, sorted by it — those with nobody last, either way', () => {
+    const [mei, jason] = [sampleStaff('Mei') as string, sampleStaff('Jason') as string]
+    const code = 'TSK-HC-2612-021'
+    const b: MktBoard = { ...board, projects: board.projects.map(p => (p.trackId === code ? { ...p, inCharge: [mei, jason] } : p.trackId === 'TSK-HC-2612-019' ? { ...p, inCharge: [jason] } : p)) }
+    expect([row(code, b).charge, row(code, b).leads, row('TSK-HC-2612-020', b).charge]).toEqual(['Mei, Jason', [mei, jason], ''])
+    // What it was split into says its task's.
+    expect(row(`${code}-S1`, b).charge).toBe('Mei, Jason')
+    const all = rowsOf(b)
+    expect(findWork(all, 'task', 'mei, jason').map(r => r.code).sort()).toEqual([code, `${code}-S1`, `${code}-S2`])
+    const by = (down: boolean) => sortWork(all, 'charge', down).map(r => r.charge)
+    expect([by(false).slice(0, 5), by(true).slice(0, 5)]).toEqual([['Jason', 'Mei, Jason', 'Mei, Jason', 'Mei, Jason', ''], ['Mei, Jason', 'Mei, Jason', 'Mei, Jason', 'Jason', '']])
+    const left = { ...b, team: b.team.filter(p => p.id !== jason), gone: b.team.filter(p => p.id === jason).map(p => ({ ...p, left: '2026-12-18' })) }
+    expect(row(code, left).charge).toBe('Mei, Jason (left)')
   })
 
   it('somebody who has left keeps their name on what they did, and what is still theirs says that they left (2026-12-27)', () => {

@@ -26,27 +26,29 @@ const names = (of: Lanes) => Object.fromEntries(Object.entries(of).map(([k, l]) 
 const whole = lanesOf(all, R, SAMPLE_NOW)
 const december = monthAt(SAMPLE_TODAY, 0)
 
-describe('seven lanes, a task in one of them', () => {
+describe('its lanes, a task in one of them by whose turn it is', () => {
   it('holds what the picture holds, in its order', () => {
     expect(names(inMonth(whole, december))).toEqual({
       new: ['New year price tags', 'Penang fair booth'],
       todo: ['Sofa care card'],
       way: ['Outlet year-end clearance banner', 'Mid Valley fair booth backdrop'],
       ok: ['CNY sofa subscription reels', 'Mattress fair lead ads', 'Measure the 6 m booth wall'],
-      wait: ['Before / after reno video', 'Weekly occupancy post', 'Image post 3/4', 'CNY window display', 'Pick 5 photos from the last fair', 'Reels 1/2', 'Bed frame product photos', 'Menu board redesign',
-        'Host sign-up landing visuals'],
-      follow: ['Image post 2/4', 'January price book'],
+      // Hers as soon as whoever has it hands it on; the bed frame is two hands away.
+      soon: ['Before / after reno video', 'Weekly occupancy post', 'Image post 3/4', 'CNY window display', 'Pick 5 photos from the last fair', 'Reels 1/2', 'Menu board redesign', 'Host sign-up landing visuals'],
+      wait: ['Bed frame product photos'],
+      charge: [],
       done: ['Sofa swatch book', 'Subscription price card refresh', 'Image post 1/4', 'Google review QR standee', 'Christmas window sticker', '12.12 sale banner'],
     })
   })
 
-  it('counts each once, and they add up to what the person has a part in', () => {
+  it('counts each once, and they add up to what the person has a part in still', () => {
     const keys = Object.values(whole).flat().map(t => t.row.key)
-    expect([new Set(keys).size, keys.length]).toEqual([keys.length, all.length])
+    const in_ = (list: readonly SpaceTask[], who: string) => list.filter(t => laneOf(t, who) !== null).length
+    expect([new Set(keys).size, keys.length]).toEqual([keys.length, in_(all, R)])
     for (const who of ['Aina', 'Ali', 'Hafiz', 'Jason', 'Mei', 'Siti', 'Wei Lun']) {
       const list = tasksOf(who)
       const of = lanesOf(list, id(who), SAMPLE_NOW)
-      expect(Object.values(of).flat().length, who).toBe(list.length)
+      expect(Object.values(of).flat().length, who).toBe(in_(list, id(who)))
       // Assigned as the menu counts it (mkt_shell): a stage or a sub-task given and not accepted.
       const given = board.stages.filter(s => s.owner === id(who) && s.status === 'todo').length + board.subtasks.filter(t => t.assignee === id(who) && t.status === 'todo').length
       expect(of.new.length, who).toBe(given)
@@ -63,22 +65,29 @@ describe('seven lanes, a task in one of them', () => {
 
   it('knows where it is somebody’s turn again', () => {
     const window = named('CNY window display')
-    expect([laneOf(window, R), nextOf(window, R)]).toEqual(['wait', { i: 2, yes: false }])
+    expect([laneOf(window, R), nextOf(window, R)]).toEqual(['soon', { i: 2, yes: false, soon: true }])
     const reels = named('Reels 1/2')
-    expect([laneOf(reels, R), nextOf(reels, R)?.yes]).toEqual(['wait', true])
-    const post = named('Image post 2/4')
-    expect([laneOf(post, R), nextOf(post, R)]).toEqual(['follow', null])
+    expect([laneOf(reels, R), nextOf(reels, R)]).toEqual(['soon', { i: 0, yes: true, soon: true }])
+    const frame = named('Bed frame product photos')
+    expect([laneOf(frame, R), nextOf(frame, R)]).toEqual(['wait', { i: 1, yes: true, soon: false }])
+    // Two have to say yes before it goes on: the second is not next yet, once the first has said it they are.
+    const two = { ...reels, stages: reels.stages.map((s, i) => (i ? s : { ...s, yes: [[id('Mei')], [R]] })) }
+    expect([nextOf(two, R)?.soon, nextOf({ ...two, lane: 'ok', waits: [id('Mei')], level: 0 }, R)?.soon, laneOf({ ...two, lane: 'ok', waits: [R], level: 1 }, R)]).toEqual([false, true, 'ok'])
+    // Her yes to its first stage was all of hers (Loo, 31 Dec 2026: "如果后面没有 involve 到他的 stage，就不会在 My Space 这边看到了").
+    for (const n of ['Image post 2/4', 'January price book']) expect([laneOf(named(n), R), nextOf(named(n), R), Object.values(whole).flat().includes(named(n))], n).toEqual([null, null, false])
+    // By week it stays what she did.
+    expect(turnsOf(all, R).filter(v => v.t.row.name === 'January price book').map(v => v.kind)).toEqual(['done', 'done'])
     // What Jason handed in waits for the PIC: his to wait for.
     const jason = tasksOf('Jason')
     expect([laneOf(named('Image post 2/4', jason), id('Jason')), waitsFor(named('Image post 2/4', jason), id('Jason'))]).toEqual(['wait', true])
-    expect(laneOf(named('Image post 2/4'), id('Mei'))).toBe('follow')
+    expect(laneOf(named('Image post 2/4', jason), R)).toBeNull()
   })
 
   it('puts what was just handed on first, then what is late, then what was not accepted', () => {
-    expect(lanesOf(all, R, SAMPLE_NOW, named('CNY window display').row.key).wait[0].row.name).toBe('CNY window display')
-    const wait = whole.wait
-    expect(badOf(wait, SAMPLE_NOW)).toBe(3)
-    expect(wait.slice(0, 3).map(t => cardOf(t, 'wait', R, faces, SAMPLE_NOW).day)).toEqual(['2 days late', '1 day late', '28 Dec'])
+    expect(lanesOf(all, R, SAMPLE_NOW, named('CNY window display').row.key).soon[0].row.name).toBe('CNY window display')
+    const soon = whole.soon
+    expect(badOf(soon, SAMPLE_NOW)).toBe(3)
+    expect(soon.slice(0, 3).map(t => cardOf(t, 'soon', R, faces, SAMPLE_NOW).day)).toEqual(['2 days late', '1 day late', '28 Dec'])
   })
 
   it('leaves out a series, a task before its day and one nobody works on', () => {
@@ -90,10 +99,10 @@ describe('seven lanes, a task in one of them', () => {
     expect(tasksOf('Rachel', over).map(t => t.row.name)).not.toContain('Pick 5 photos from the last fair')
   })
 
-  it('is empty for a login that is nobody’s, but for what it opened', () => {
+  it('is empty for a login that is nobody’s, but for what it opened and is finished', () => {
     const nobody = { ...workOf('Rachel'), staff: null, parts: new Set(['TSK-HC-2612-019', 'TSK-HK-2612-002']) }
     const list = spaceTasks({ ...board, stages: board.stages.map(s => (s.project === 'TSK-HC-2612-020' ? { ...s, owner: null } : s)) }, nobody, { me: null, manage: true, own: true }, SAMPLE_NOW)
-    expect(names(lanesOf(list, '', SAMPLE_NOW))).toMatchObject({ new: [], follow: ['CNY window display'], done: ['Sofa swatch book'] })
+    expect(names(lanesOf(list, '', SAMPLE_NOW))).toMatchObject({ new: [], soon: [], wait: [], done: ['Sofa swatch book'] })
   })
 })
 
@@ -128,11 +137,11 @@ describe('by week', () => {
       ['Week 1', '7–13 Dec', false, 0, 3, 0], ['Week 2', '14–20 Dec', false, 0, 2, 0], ['Week 3', '21–27 Dec', true, 4, 2, 1], ['Week 4', '28 Dec – 3 Jan', false, 3, 0, 0],
     ])
     expect(weeks[2].todo.map(r => [r.turn.t.row.name, r.stage, r.day, r.sign])).toEqual([
-      ['Outlet year-end clearance banner', 'Final check', '1 day late', 'On the way'], ['CNY sofa subscription reels', 'Edit', 'Today', 'Needs your approval'],
+      ['Outlet year-end clearance banner', 'Final check', '1 day late', 'Ongoing'], ['CNY sofa subscription reels', 'Edit', 'Today', 'Needs your approval'],
       ['Mattress fair lead ads', 'Ads setup', 'Today', 'Needs your approval'], ['Measure the 6 m booth wall', 'Review', 'Today', 'Needs your approval'],
     ])
     expect(weeks[3].todo.map(r => [r.turn.t.row.name, r.day, r.sign])).toEqual([
-      ['CNY window display', 'Mon, 28 Dec', 'Comes back after Design'], ['Mid Valley fair booth backdrop', 'Mon, 28 Dec', 'On the way'], ['Sofa care card', 'Wed, 30 Dec', 'Pending'],
+      ['CNY window display', 'Mon, 28 Dec', 'Comes back after Design'], ['Mid Valley fair booth backdrop', 'Mon, 28 Dec', 'Ongoing'], ['Sofa care card', 'Wed, 30 Dec', 'Pending'],
     ])
     expect(ahead).toBe(3)
   })
@@ -166,7 +175,7 @@ describe('a card', () => {
     expect(actOf(named('Outlet year-end clearance banner', early), 'way')?.kind).toBe('open')
   })
 
-  it('shows, in Waiting, who has it and where it is theirs again', () => {
+  it('shows, on what somebody else has, who that is and where it is theirs again', () => {
     expect([drawn(card('CNY window display')), card('CNY window display').waySays]).toEqual(['yes Hafiz now Rachel next next next', 'Stage 2 of 5, Hafiz has it, then Rachel'])
     expect(card('CNY window display').from).toBeNull()
     expect(card('Before / after reno video')).toMatchObject({ day: '2 days late', since: { text: 'Changes', tone: 'back', icon: 'back' } })
@@ -206,10 +215,8 @@ describe('a card', () => {
     expect([host.from?.name, host.act?.says]).toEqual(['Rachel', 'Continue'])
   })
 
-  it('says how far what is followed is, and when what is done was', () => {
-    expect(lineOf(named('January price book'), faces, SAMPLE_NOW)).toEqual({ sub: 'Aina · Print', when: '31 Dec', bad: false, says: 'All done by 31 Dec' })
-    expect(lineOf(named('Image post 2/4'), faces, SAMPLE_NOW)).toMatchObject({ sub: 'Kelvin · Caption & schedule', when: '28 Dec' })
-    expect(lineOf(named('Google review QR standee'), faces, SAMPLE_NOW)).toEqual({ sub: '2990 Home', when: '15 Dec', bad: false, says: 'Finished' })
+  it('says whose what is done was, and when', () => {
+    expect(lineOf(named('Google review QR standee'))).toEqual({ sub: '2990 Home', when: '15 Dec' })
   })
 
   it('says how long ago in one word', () => {
@@ -227,19 +234,19 @@ describe('a step', () => {
   it('goes where the card may be dragged', () => {
     expect(movesOf(named('New year price tags'), 'new', R)).toEqual({ todo: 'accept', way: 'start' })
     expect(movesOf(named('Sofa care card'), 'todo', R)).toEqual({ way: 'start' })
-    // Aina prints it next; nothing of Rachel's is left.
-    expect(movesOf(named('Outlet year-end clearance banner'), 'way', R)).toEqual({ follow: 'send' })
+    // Aina prints it next, and nothing of Rachel's is left: it goes with its button, no lane here takes it.
+    expect(movesOf(named('Outlet year-end clearance banner'), 'way', R)).toBeUndefined()
     // Its page first: something to fill in, a yes to give, the next person to pick. Somebody else's is nobody's to move.
     expect(movesOf(named('Mid Valley fair booth backdrop'), 'way', R)).toBeNull()
     expect(movesOf(named('CNY sofa subscription reels'), 'ok', R)).toBeNull()
     expect(movesOf({ ...named('Outlet year-end clearance banner'), go: { says: 'Pass to…', pick: [id('Aina')] } }, 'way', R)).toBeNull()
-    expect([movesOf(named('CNY window display'), 'wait', R), movesOf(named('January price book'), 'follow', R)]).toEqual([undefined, undefined])
+    expect([movesOf(named('CNY window display'), 'soon', R), movesOf(named('Bed frame product photos'), 'wait', R)]).toEqual([undefined, undefined])
   })
 
   it('stands in its next lane at once', () => {
     expect([step('New year price tags', 'accept')[1], step('New year price tags', 'start')[1]]).toEqual(['todo', 'way'])
     const [sent, lane] = step('Outlet year-end clearance banner', 'send')
-    expect([lane, sent.at, sent.lane, sent.stages[3].who]).toEqual(['follow', 3, 'new', id('Aina')])
+    expect([lane, sent.at, sent.lane, sent.stages[3].who]).toEqual([null, 3, 'new', id('Aina')])
     // With a yes to come it waits for it; a sub-task for whoever gave it; the last stage finishes it.
     const t = { ...named('Outlet year-end clearance banner'), stages: named('Outlet year-end clearance banner').stages.map((s, i) => (i === 2 ? { ...s, yes: [[id('Mei')]] } : s)) }
     expect([movesOf(t, 'way', R), stepOn(t, 'send', R, SAMPLE_NOW.toISOString()).waits]).toEqual([{ wait: 'send' }, [id('Mei')]])
@@ -275,12 +282,12 @@ describe('whose opens for a manager who is not on the team', () => {
 })
 
 describe('passed on', () => {
-  it('is new to whoever has it now; a part of it stays with whoever passed it on', () => {
+  it('is new to whoever has it now, and no more in the space of whoever passed it on', () => {
     const at = SAMPLE_NOW.toISOString()
     const banner = named('Outlet year-end clearance banner')
     const on = passOn(banner, id('Mei'), { id: R, name: 'Rachel' }, at, R)
-    expect([laneOf(on, id('Mei')), laneOf(on, R), cardOf(on, 'new', id('Mei'), faces, SAMPLE_NOW).from?.name]).toEqual(['new', 'follow', 'Rachel'])
-    // Taken for oneself it is accepted already; not accepted before, whoever had it had no part in it.
+    expect([laneOf(on, id('Mei')), laneOf(on, R), cardOf(on, 'new', id('Mei'), faces, SAMPLE_NOW).from?.name]).toEqual(['new', null, 'Rachel'])
+    // Taken for oneself it is accepted already.
     expect(passOn(banner, R, { id: R, name: 'Rachel' }, at, R).lane).toBe('todo')
     const post = named('Image post 3/4', tasksOf('Siti'))
     expect([laneOf(post, id('Siti')), laneOf(passOn(post, id('Hafiz'), { id: R, name: 'Rachel' }, at, id('Siti')), id('Siti'))]).toEqual(['new', null])
@@ -299,10 +306,13 @@ it('counts the months to one by its name', () => {
 
 // The task's page asks it of the task's own rows (task-doc.ts), the database of its tables (mkt_waits_on).
 it('says who waits for a task as its page does', () => {
-  const ix = indexBoard(board)
+  // …and what Wei Lun is in charge of.
+  const charged: MktBoard = { ...board, projects: board.projects.map(p => (p.trackId === 'TSK-HC-2612-019' ? { ...p, inCharge: [id('Wei Lun')] } : p)) }
+  const ix = indexBoard(charged)
   for (const who of ['Rachel', 'Ali', 'Mei', 'Siti', 'Hafiz', 'Aina', 'Jason', 'Wei Lun']) {
-    const their = tasksOf(who)
-    const by = (waits: (p: MktBoard['projects'][number]) => boolean) => board.projects.filter(p => p.status === 'active' && waits(p)).map(p => p.trackId)
+    // Also what stands in none of their lanes: opened for others.
+    const their = spaceTasks(charged, workOf(who), { me: id(who), manage: false, own: true }, SAMPLE_NOW, true)
+    const by = (waits: (p: MktBoard['projects'][number]) => boolean) => charged.projects.filter(p => p.status === 'active' && waits(p)).map(p => p.trackId)
     expect(by(p => their.some(t => t.row.key === p.id && waitsFor(t, id(who)))), who).toEqual(by(p => waitsOn(p, ix.stagesOf(p.id), id(who))))
   }
 })
@@ -314,7 +324,7 @@ describe('no button on a card', () => {
   it('says who has it and what they do next, or whose yes it waits for', () => {
     expect(['CNY window display', 'New year price tags', 'Sofa care card', 'CNY sofa subscription reels', 'Mid Valley fair booth backdrop'].map(n => why(named(n))))
       .toEqual(['With Hafiz', 'Waiting for Rachel to accept', 'Waiting for Rachel to start', 'With Rachel to approve', 'With Rachel'])
-    expect(why(named('Image post 2/4'))).toMatch(/^With \S+( \(PIC\))? to approve$/)
+    expect(why(named('Image post 2/4', tasksOf('Jason')))).toMatch(/^With \S+( \(PIC\))? to approve$/)
     expect([why(named('New year price tags'), () => false), why(named('New year price tags'), has, 'Rachel'), why(named('Sofa swatch book'))]).toEqual(['Rachel has no login', 'Viewing as Rachel', ''])
   })
   it('all of them have to say yes, or one of them; handed on, the next stage’s own word is not known yet', () => {
@@ -328,6 +338,61 @@ describe('no button on a card', () => {
   })
 })
 
+// Loo, 31 Dec 2026: "PIC 不需要负责其中一个 subtask … 它更多的形式是 like person in charge"; "在 My Space 这一边，应该多一个 column 叫 In Charge".
+describe('in charge', () => {
+  const lead = (name: string, who: string[], over: Partial<MktBoard['projects'][number]> = {}): MktBoard => ({ ...board, projects: board.projects.map(p => (p.title === name ? { ...p, ...over, inCharge: who } : p)) })
+  const names_ = (l: readonly SpaceTask[]) => l.map(t => t.row.name)
+
+  it('stands under In charge, whoever has it, with no stage of it theirs', () => {
+    const b = lead('CNY window display', [id('Wei Lun'), id('Aina')])
+    const wei = tasksOf('Wei Lun', b)
+    const lanes = lanesOf(wei, id('Wei Lun'), SAMPLE_NOW)
+    expect([names_(lanes.charge), names_(lanes.soon), laneOf(named('CNY window display', wei), id('Wei Lun'))]).toEqual([['CNY window display'], names_(lanesOf(tasksOf('Wei Lun'), id('Wei Lun'), SAMPLE_NOW).soon), null])
+    // More than one: each of them has it there — Aina, whose stage comes later, in Waiting as well.
+    const aina = lanesOf(tasksOf('Aina', b), id('Aina'), SAMPLE_NOW)
+    expect([names_(aina.charge), names_(aina.wait).includes('CNY window display')]).toEqual([['CNY window display'], true])
+    // Who it is with, not one's own turn: that is the other card's.
+    const card = cardOf(named('CNY window display', wei), 'charge', id('Wei Lun'), faces, SAMPLE_NOW)
+    expect([card.waySays, card.act, whyOf(named('CNY window display', wei), faces, () => true)]).toEqual(['Stage 2 of 5, Hafiz has it', null, 'With Hafiz'])
+  })
+
+  it('what is theirs to do as well stands in both: its button in its own lane', () => {
+    const own = tasksOf('Rachel', lead('Outlet year-end clearance banner', [R]))
+    const lanes = lanesOf(own, R, SAMPLE_NOW)
+    expect([names_(lanes.way).includes('Outlet year-end clearance banner'), names_(lanes.charge)]).toEqual([true, ['Outlet year-end clearance banner']])
+    // Handed on it is out of Ongoing, and still theirs to watch.
+    const on = stepOn(named('Outlet year-end clearance banner', own), 'send', R, SAMPLE_NOW.toISOString())
+    const after = lanesOf(own.map(t => (t.row.key === on.row.key ? on : t)), R, SAMPLE_NOW)
+    expect([names_(after.way).includes(on.row.name), names_(after.charge)]).toEqual([false, [on.row.name]])
+  })
+
+  it('by the day all of it is due; finished, under Done; a sub-task is never there by itself', () => {
+    const wei = tasksOf('Wei Lun', lead('CNY window display', [id('Wei Lun')]))
+    const t = named('CNY window display', wei)
+    expect(dayOf(t, 'charge')).toBe(t.stages.at(-1)?.plan)
+    expect([names_(inMonth(lanesOf(wei, id('Wei Lun'), SAMPLE_NOW), december).charge), dayOf(t, 'charge') > december.to]).toEqual([['CNY window display'], names_(inMonth(lanesOf(wei, id('Wei Lun'), SAMPLE_NOW), monthAt(SAMPLE_TODAY, 1)).charge).length > 0])
+    const done = tasksOf('Wei Lun', lead('Sofa swatch book', [id('Wei Lun')]))
+    expect([names_(lanesOf(done, id('Wei Lun'), SAMPLE_NOW).charge), names_(lanesOf(done, id('Wei Lun'), SAMPLE_NOW).done).includes('Sofa swatch book')]).toEqual([[], true])
+    const booth = tasksOf('Wei Lun', lead('Mid Valley fair booth backdrop', [id('Wei Lun')]))
+    expect(booth.filter(x => x.row.part).map(x => x.row.name)).toEqual(tasksOf('Wei Lun').filter(x => x.row.part).map(x => x.row.name))
+  })
+
+  it('they may nudge whoever has it, and whoever has a sub-task of it', () => {
+    const login = () => true
+    const wei: SpaceViewer = { id: id('Wei Lun'), own: true, edit: true, manage: false }
+    const every = (b: MktBoard) => spaceTasks(b, workOf('Rachel'), { me: R, manage: true, own: true }, SAMPLE_NOW, true)
+    const [before, after] = [every(board), every(lead('Mid Valley fair booth backdrop', [id('Wei Lun')]))]
+    for (const n of ['Mid Valley fair booth backdrop', 'Pick 5 photos from the last fair']) expect([mayNudge(named(n, before), wei, login), mayNudge(named(n, after), wei, login)], n).toEqual([false, true])
+  })
+})
+
+it('a stage handed on is its next one’s by as many days as its task counts', () => {
+  const t = named('Outlet year-end clearance banner')
+  // On Thursday 24 December, two days late: Aina's one day is the Friday, whichever way; three of them end on the Tuesday, or on the Sunday.
+  const three = (everyDay?: true) => stepOn({ ...t, ...(everyDay ? { everyDay } : {}), stages: t.stages.map((s, i) => (i === 3 ? { ...s, starts: '2026-12-22', plan: '2026-12-23', days: 3 } : s)) }, 'send', R, SAMPLE_NOW.toISOString()).stages[3].due
+  expect([three(), three(true)]).toEqual(['2026-12-29', '2026-12-27'])
+})
+
 describe('nudge', () => {
   const login = (who: string) => mates.find(m => m.id === who)?.login ?? false
   const viewer = (who: string, over: Partial<SpaceViewer> = {}): SpaceViewer => ({ id: id(who), own: true, edit: true, manage: false, ...over })
@@ -339,7 +404,7 @@ describe('nudge', () => {
     // Sent for a yes: whoever did it waits. The PIC, and somebody without a login, cannot be rung.
     const reels = named('CNY sofa subscription reels')
     expect([mayNudge(reels, viewer('Ali'), login), mayNudge(reels, viewer('Rachel', { manage: true }), login)]).toEqual([true, false])
-    expect([mayNudge(named('Image post 2/4'), viewer('Rachel', { manage: true }), login), mayNudge(window, viewer('Rachel'), () => false)]).toEqual([false, false])
+    expect([mayNudge(named('Image post 2/4', tasksOf('Jason')), viewer('Rachel', { manage: true }), login), mayNudge(window, viewer('Rachel'), () => false)]).toEqual([false, false])
     const photos = named('Pick 5 photos from the last fair')
     expect(['Rachel', 'Ali', 'Aina'].map(w => mayNudge(photos, viewer(w), login))).toEqual([true, false, false])
     expect(mayNudge(named('Google review QR standee'), viewer('Rachel', { manage: true }), login)).toBe(false)

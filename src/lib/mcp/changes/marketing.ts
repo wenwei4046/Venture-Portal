@@ -69,12 +69,14 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
       kind: needChoice('The kind of work; content is video.', TASK_TYPES.map(t => t.key)),
       brief: words('What needs to be done.', 4000),
       steps: needWords('Its steps in order, a line each: what | who | working days | who approves it. The approver may be left out.', 2000),
+      in_charge: text('Who is in charge of all of it, by name, a comma between two. Left out: nobody.'),
     },
     async settle(a) {
       const board = await boardNow(), sub = subOf(board, a.subsidiary)
       // As New Task, which does not offer it.
       if (sub.closed) throw new ToolProblem(`Marketing starts nothing new for ${sub.name}.`)
-      return { title: a.title, sub: sub.id, kind: a.kind, brief: a.brief ?? '', steps: stepsOf(a.steps, name => personOf(board, name).id) }
+      return { title: a.title, sub: sub.id, kind: a.kind, brief: a.brief ?? '', steps: stepsOf(a.steps, name => personOf(board, name).id),
+        charge: [...new Set((a.in_charge ?? '').split(',').map(n => n.trim()).filter(Boolean).map(name => personOf(board, name).id))] }
     },
     async card(s): Promise<Card> {
       const board = await boardNow(), sub = board.subs.find(x => x.id === s.sub)
@@ -88,14 +90,15 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
         title: `Start “${s.title}”`,
         lines: [
           { label: 'For', after: sub.name }, { label: 'Kind', after: TASK_TYPES.find(t => t.key === s.kind)?.label ?? s.kind }, ...(s.brief ? [{ label: 'To do', after: s.brief }] : []),
+          ...(s.charge.length ? [{ label: 'In charge', after: s.charge.map(nameOf).join(', ') }] : []),
           ...s.steps.map((step, i) => ({ label: `${i + 1}. ${step.name}`, after: [nameOf(step.who), many(step.days, 'working day'), step.approver ? `${nameOf(step.approver)} approves` : null].filter(Boolean).join(' · ') })),
         ],
-        also: ['Whoever has a step is told.'],
+        also: [s.charge.length ? 'Whoever has a step, or is in charge, is told.' : 'Whoever has a step is told.'],
       }
     },
     async run(s) {
       const stages = stagesPayload(s.steps.map(step => ({ ...newStage(), name: step.name, who: step.who, sla: step.days, appr: step.approver ? [step.approver] : [] })))
-      const made = done(await (await actions()).createMktTask({ sub: s.sub, kind: 'quick', title: s.title, type: s.kind as TaskType, brief: s.brief, stages, recur: null }))
+      const made = done(await (await actions()).createMktTask({ sub: s.sub, kind: 'quick', title: s.title, type: s.kind as TaskType, brief: s.brief, stages, recur: null, inCharge: s.charge }))
       return { said: `Started: ${made.track}.`, path: onPage(made.track) }
     },
   }),

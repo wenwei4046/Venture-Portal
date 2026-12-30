@@ -28,7 +28,7 @@ vi.mock('@/lib/marketing/actions', () => {
   }
   return { ...actions, saveMktWork: bare('saveMktWork'), saveMktSubtask: bare('saveMktSubtask'), saveMktStageFiles: files }
 })
-const taskActions = vi.hoisted(() => ({ markMktWork: vi.fn(), reassignMktStage: vi.fn(), reassignMktApprover: vi.fn(), setMktTaskNotify: vi.fn(), addMktStageOption: vi.fn() }))
+const taskActions = vi.hoisted(() => ({ markMktWork: vi.fn(), reassignMktStage: vi.fn(), reassignMktApprover: vi.fn(), setMktTaskNotify: vi.fn(), setMktInCharge: vi.fn(), addMktStageOption: vi.fn() }))
 vi.mock('@/lib/marketing/task-actions', () => taskActions)
 const moves = vi.hoisted(() => ({ moveMktStage: vi.fn(), undoMktMove: vi.fn() }))
 vi.mock('@/lib/marketing/calendar-actions', () => moves)
@@ -1767,6 +1767,50 @@ describe('its comments', () => {
     unmount()
     draw(page(ALI), STAFF, { inside: { scroller: { current: null }, onPage: vi.fn(), again: vi.fn() } })
     expect(document.getElementById('now')).toBeNull()
+  })
+})
+
+// 2026-12-31 — Loo: "for every task. i need to have a setting for me to set task pic, then the pic can be more than one".
+describe('in charge', () => {
+  const its = () => screen.getByRole('group', { name: 'Linked' })
+  const ticks = () => screen.getAllByRole('menuitemcheckbox').map(o => `${o.textContent?.slice(1)}${o.getAttribute('aria-checked') === 'true' ? ' ✓' : ''}`)
+
+  it('whoever opened it says who is, with a stage of it or without; more than one, the list staying open', async () => {
+    draw(page(MEI), STAFF)
+    await press(within(its()).getByRole('button', { name: 'In charge' }))
+    expect(ticks()).toEqual(['Ali', 'Mei', 'Rachel'])
+    taskActions.setMktInCharge.mockImplementation(async (_: string, to: string[]) => ({ ok: true, page: page(MEI, {}, { project: { inCharge: to } }) }))
+    await press(screen.getByRole('menuitemcheckbox', { name: /Rachel/ }))
+    expect(taskActions.setMktInCharge).toHaveBeenLastCalledWith('p1', [RACHEL])
+    await press(screen.getByRole('menuitemcheckbox', { name: /Ali/ }))
+    expect([taskActions.setMktInCharge.mock.lastCall, ticks()]).toEqual([['p1', [RACHEL, ALI]], ['Ali ✓', 'Mei', 'Rachel ✓']])
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(within(its()).getByRole('button', { name: 'In charge Rachel, Ali' })).toBeInTheDocument()
+  })
+
+  it('anybody else reads it; with nobody in charge they see nothing of it; a manager may on any, not once it is done', () => {
+    const led = { project: { inCharge: [ALI] } }
+    const { unmount } = draw(page(ALI, {}, led), STAFF)
+    expect([its().textContent?.includes('In chargeAli'), within(its()).queryByRole('button', { name: /In charge/ })]).toEqual([true, null])
+    unmount()
+    const none = draw(page(ALI), STAFF)
+    expect(screen.queryByText('In charge')).toBeNull()
+    none.unmount()
+    const boss = draw(page(RACHEL, {}, led), MANAGER)
+    expect(within(its()).getByRole('button', { name: 'In charge Ali' })).toBeInTheDocument()
+    boss.unmount()
+    draw(page(RACHEL, {}, { project: { inCharge: [ALI], status: 'done' } }), MANAGER)
+    expect([its().textContent?.includes('In chargeAli'), within(its()).queryByRole('button', { name: /In charge/ })]).toEqual([true, null])
+  })
+
+  it('of one run it is of every run, and that is said; whoever has left stands there by name', async () => {
+    const jonas = { id: 's-jonas', user: 'u-jonas', full: 'Jonas', first: 'Jonas', title: null, capacity: 0, left: '2026-11-30' }
+    const it_ = { ...page(RACHEL, {}, { project: { series: 'ser1', inCharge: ['s-jonas'] } }), gone: [jonas] }
+    draw(it_, MANAGER)
+    await press(within(its()).getByRole('button', { name: 'In charge Jonas (left)' }))
+    expect(ticks()).toEqual(['Jonas ✓', 'Ali', 'Mei', 'Rachel'])
+    await press(screen.getByRole('menuitemcheckbox', { name: /Ali/ }))
+    expect([taskActions.setMktInCharge.mock.lastCall, said()]).toEqual([['p1', ['s-jonas', ALI]], 'In charge of every run'])
   })
 })
 

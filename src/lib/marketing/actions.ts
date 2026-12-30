@@ -118,6 +118,9 @@ export interface NewTaskInput {
   due?: string | null
   /** What it is made for: a campaign, minutes, a line of the billing. */
   links?: TaskFor
+  /** Its stages' days are every day there is, not working days alone; and who is in charge of it, by staff id (mig 20261231040000). */
+  everyDay?: boolean
+  inCharge?: string[]
 }
 
 /** New Project kept as it is typed (mig 20261025211000 — the user: "一有输入就会自动进 draft"): a new draft (id null), or
@@ -166,6 +169,8 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
   const due = input.due ?? null
   if (due !== null && !(typeof due === 'string' && DAY.test(due))) return { ok: false, reason: 'Pick the day it is due.' }
   const from = typeof input.draft === 'string' && isId(input.draft) ? input.draft : null
+  const inCharge = (Array.isArray(input.inCharge) ? input.inCharge : []).filter(isId)
+  const more = { ...(input.everyDay === true ? { everyDay: true } : {}), ...(inCharge.length ? { inCharge } : {}) }
   const db = await client()
   const { data, error } = await db.rpc('mkt_task_make', {
     p_subsidiary: input.sub,
@@ -181,6 +186,7 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
     ...(tpl ? { p_workflow: tpl.id, p_version: tpl.version } : {}),
     ...(due && input.kind === 'quick' ? { p_due: due } : {}),
     ...(from ? { p_draft: from } : {}),
+    ...(Object.keys(more).length ? { p_more: more } : {}),
   })
   if (from) heard(error)
   if (error) return { ok: false, reason: words(error, 'The task could not be created. Please try again.') }

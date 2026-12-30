@@ -44,7 +44,7 @@ export interface CalHands {
 export const timeOf = (c: Pick<CalCamp, 'from' | 'until'>, today: string) => (today < c.from ? 'soon' : today > c.until ? 'over' : 'live')
 
 const LOOK: Partial<Record<CalSign, { says: string; tone: StandTone }>> = {
-  late: { says: 'Late', tone: 'late' }, inbox: { says: 'Assigned', tone: 'ink' }, ring: { says: 'On the way', tone: 'run' }, back: { says: 'Changes', tone: 'redo' },
+  late: { says: 'Late', tone: 'late' }, inbox: { says: 'Assigned', tone: 'ink' }, ring: { says: 'Ongoing', tone: 'run' }, back: { says: 'Changes', tone: 'redo' },
   stamp: { says: 'Approval', tone: 'wait' }, tick: { says: 'Done', tone: 'done' }, date: { says: 'Date', tone: 'grey' }, live: { says: 'Running', tone: 'camp' },
 }
 const OTHER: Partial<Record<CalSign, { says: string; icon: IconName }>> = {

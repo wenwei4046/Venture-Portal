@@ -15,7 +15,7 @@ import { heldTo, standOf, subtaskStand, taskStand, type Lane, type Stand, type S
 import { officeTime } from '../office-time'
 
 export type WorkTab = 'all' | 'task' | 'min' | 'camp'
-export type WorkSort = 'co' | 'code' | 'name' | 'who' | 'rank' | 'due'
+export type WorkSort = 'co' | 'code' | 'name' | 'who' | 'charge' | 'rank' | 'due'
 
 /** One line of a row's audit trail. */
 export interface WorkStep {
@@ -49,6 +49,9 @@ export interface WorkRow {
   /** Whose it is; none: Marketing's own (minutes). */
   co: { code: string; name: string } | null
   who: string
+  /** Who is in charge of its task, by name and by their ids; '' for nobody (2026-12-31). */
+  charge: string
+  leads: string[]
   stand: Stand
   /** The day it is sorted by ('' for none) and how it reads: the one whoever has it is held to — the plan's is `stand`'s. */
   due: string
@@ -76,7 +79,8 @@ export interface WorkRow {
   staff: string | null
   /** Whoever gave a sub-task: it is never passed to them. */
   giver: string | null
-  may: { pass: boolean; remove: boolean }
+  /** `lead`: say who is in charge of it. */
+  may: { pass: boolean; remove: boolean; lead?: boolean }
 }
 
 /** Somebody on Marketing's team, as every list to choose from offers them. */
@@ -167,10 +171,12 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     return n ? (n === 1 ? 'Minutes linked' : `${n} minutes linked`) : null
   }
   const campsOf = (id: string) => camps.filter(c => c.tasks.includes(id) || c.minutes.includes(id)).map(c => c.name).join(', ') || null
-  type Own = 'camp' | 'gist' | 'linked' | 'intake'
+  type Own = 'camp' | 'gist' | 'linked' | 'intake' | 'charge' | 'leads'
   const made = (r: Omit<WorkRow, 'find' | 'campaigns' | Own> & Partial<Pick<WorkRow, Own>>, more = ''): WorkRow => ({
-    ...r, camp: r.camp ?? null, gist: r.gist ?? [], linked: r.linked ?? [], intake: r.intake ?? false, campaigns: r.camp ? null : campsOf(r.key), find: [r.name, r.code, r.co?.name ?? 'Marketing', r.co?.code, r.who, r.stand.says, r.stand.own.says, more].join(' ').toLowerCase(),
+    ...r, camp: r.camp ?? null, gist: r.gist ?? [], linked: r.linked ?? [], intake: r.intake ?? false, charge: r.charge ?? '', leads: r.leads ?? [], campaigns: r.camp ? null : campsOf(r.key), find: [r.name, r.code, r.co?.name ?? 'Marketing', r.co?.code, r.who, r.charge ?? '', r.stand.says, r.stand.own.says, more].join(' ').toLowerCase(),
   })
+
+  const leadOf = (p: MktProject) => ({ leads: p.inCharge ?? [], charge: (p.inCharge ?? []).map(has).join(', ') })
 
   // A series is its runs; with none open its own row leads to it. What was cancelled is nobody's work.
   const running = new Set(board.projects.flatMap(p => (p.series && p.status !== 'done' && p.status !== 'cancelled' ? [p.series] : [])))
@@ -184,12 +190,13 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     const done = stand.lane === 'done'
     const doer = done ? stages.at(-1)?.owner ?? p.owner : s && p.status === 'active' ? s.owner : p.owner
     const next = isSeries(p) && p.recur ? nextDue(p.recur, board.today, new Set(board.projects.flatMap(x => (x.series === p.id && x.run ? [x.run] : [])))) : null
+    const theirs = viewer.manage || (viewer.own && ownTask(p, viewer.me))
     const due = done ? (p.doneAt ? dayAt(p.doneAt) : p.dueOn) : next ?? (s && p.status === 'active' && !isSeries(p) ? heldTo(s) : p.dueOn)
     return made({
-      key: p.id, kind: 'task', code: p.trackId, name: p.title, href: taskHref(p.trackId), co: co(p.sub), who: done ? first(doer) : open(doer, s && p.status === 'active' ? waitsNow(s) : []), stand,
+      ...leadOf(p), key: p.id, kind: 'task', code: p.trackId, name: p.title, href: taskHref(p.trackId), co: co(p.sub), who: done ? first(doer) : open(doer, s && p.status === 'active' ? waitsNow(s) : []), stand,
       due: due ?? '', day: due ? shortDay(due) : '–', minutes: minutesOf(p), steps: taskSteps(p, stages, stand, first, has),
       task: p.id, under: p.parent ?? p.series, idx: p.cur, part: null, staff: s?.owner ?? null, giver: null,
-      may: { pass: !!s && (viewer.manage || (viewer.own && !!viewer.me && s.owner === viewer.me)) && p.status === 'active' && !isSeries(p) && inHand(stand), remove: viewer.manage || (viewer.own && ownTask(p, viewer.me)) },
+      may: { pass: !!s && (viewer.manage || (viewer.own && !!viewer.me && s.owner === viewer.me)) && p.status === 'active' && !isSeries(p) && inHand(stand), remove: theirs, lead: theirs && !done && p.kind !== 'product' },
     })
   })
   const parts = board.subtasks.flatMap((t): WorkRow[] => {
@@ -201,7 +208,7 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     const due = over ? dayAt(over) : heldTo(t)
     const theirs = viewer.manage || (viewer.own && !!viewer.me && giver === viewer.me)
     return [made({
-      key: t.id, kind: 'part', code: t.code, name: t.title, href: taskHref(t.code), co: co(p.sub), who: stand.lane === 'done' ? first(t.assignee) : open(t.assignee, t.status === 'ready' && giver ? [giver] : []), stand,
+      ...leadOf(p), key: t.id, kind: 'part', code: t.code, name: t.title, href: taskHref(t.code), co: co(p.sub), who: stand.lane === 'done' ? first(t.assignee) : open(t.assignee, t.status === 'ready' && giver ? [giver] : []), stand,
       due: due ?? '', day: due ? shortDay(due) : '–', minutes: null, steps: partSteps(t, stand, first, has, byLogin.get(t.by ?? '') ?? '', giver),
       task: p.id, under: p.parent ?? p.series, idx: t.stage, part: t.id, staff: t.assignee, giver,
       may: { pass: theirs && inHand(stand), remove: theirs && stand.lane !== 'done' },
@@ -294,16 +301,17 @@ export function findWork(rows: readonly WorkRow[], tab: WorkTab, q: string): Wor
   return rows.filter(r => (tab === 'all' || TAB_OF[r.kind] === tab) && (!words || r.find.includes(words)))
 }
 
-/** By the head pressed. By the day, what is done goes last, the latest of it first; campaigns by themselves go by the day they start. */
+/** By the head pressed; what nobody is in charge of goes last, either way. By the day, what is done goes last, the latest of it first; campaigns by themselves go by the day they start. */
 export function sortWork(rows: readonly WorkRow[], by: WorkSort, down: boolean, tab: WorkTab = 'all'): WorkRow[] {
   const dir = down ? -1 : 1
   const day = (r: WorkRow) => (tab === 'camp' && r.camp ? r.camp.from : r.due) || '9999'
   const done = (r: WorkRow) => Number(r.stand.lane === 'done')
   const due = (a: WorkRow, b: WorkRow) => day(a).localeCompare(day(b))
   const key: Record<Exclude<WorkSort, 'due' | 'rank'>, (r: WorkRow) => string> = {
-    co: r => r.co?.name ?? 'Marketing', code: r => r.code, name: r => r.name, who: r => r.who,
+    co: r => r.co?.name ?? 'Marketing', code: r => r.code, name: r => r.name, who: r => r.who, charge: r => r.charge,
   }
   return [...rows].sort((a, b) => {
+    if (by === 'charge' && !a.charge !== !b.charge) return a.charge ? -1 : 1
     if (by === 'due') return done(a) - done(b) || (done(a) ? b.due.localeCompare(a.due) : dir * due(a, b))
     return dir * (by === 'rank' ? a.stand.rank - b.stand.rank : key[by](a).localeCompare(key[by](b))) || done(a) - done(b) || due(a, b)
   })

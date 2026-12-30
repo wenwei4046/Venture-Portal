@@ -32,6 +32,8 @@ export interface TaskRow {
   behind: number
   /** Whoever does it — never its approver (the status names who it waits for); null: nobody yet. */
   assignee: { name: string; bg: string } | null
+  /** Who is in charge of its task (2026-12-31). */
+  charge: string[]
 }
 
 export type TaskTableData = Record<TaskView, TaskRow[]>
@@ -55,7 +57,7 @@ function rowMaker(board: MktBoard, now: Date) {
 
   const base = (p: MktProject) => {
     const sub = ix.sub(p.sub)
-    return { trackId: p.trackId, project: sub?.name ?? '—', emoji: sub?.emoji ?? '🏢' }
+    return { trackId: p.trackId, project: sub?.name ?? '—', emoji: sub?.emoji ?? '🏢', charge: (p.inCharge ?? []).map(id => ix.person(id)?.full || first(id)) }
   }
   const stageRow = (p: MktProject, s: MktStage): TaskRow => {
     const waits = s.status === 'review' ? waitsNow(s) : []
@@ -142,7 +144,7 @@ export function doneFromRow(v: unknown): DoneRow[] {
       key: str(r.id), trackId: str(r.trackId), project: str(r.sub) || '—', emoji: str(r.emoji) || '🏢', title: str(r.title),
       detail: parts.join(', ') || str(r.trackId), status: r.closed === true ? 'Done' : 'My part done', tone: r.closed === true ? 'done' : 'progress',
       due: str(r.day).slice(0, 10) || null, late: 0, plan: null, behind: 0, mine: r.mine === true,
-      assignee: who ? { name: who, bg: toneBg(groupTone(str(r.whoTitle) || null)) } : null,
+      assignee: who ? { name: who, bg: toneBg(groupTone(str(r.whoTitle) || null)) } : null, charge: [],
     }
   })
 }
@@ -152,7 +154,7 @@ export function findTasks<T extends TaskRow>(rows: readonly T[], q: string, proj
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   return rows.filter(r => {
     if (project && r.project !== project) return false
-    const text = [r.title, r.detail, r.trackId, r.project, r.assignee?.name ?? ''].join(' ').toLowerCase()
+    const text = [r.title, r.detail, r.trackId, r.project, r.assignee?.name ?? '', ...r.charge].join(' ').toLowerCase()
     return words.every(w => text.includes(w))
   })
 }

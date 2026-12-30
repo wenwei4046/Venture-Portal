@@ -103,7 +103,7 @@ describe('a task’s page', () => {
     expect([view.rule, view.period, view.status]).toEqual(['Opens every week on Monday', 'from 26 Oct 2026 · 3 runs', 'Active'])
     expect(view.runs.map(r => [r.code, r.label, r.opens, r.stand.says])).toEqual([
       ['RCR-CAR-2610-002-R06', 'Run 6', 'Opened Fri 23 Oct', '2 days late'], ['RCR-CAR-2610-002-R05', 'Run 5', 'Opened Fri 23 Oct', 'Not accepted'],
-      ['RCR-CAR-2610-002-R04', 'Run 4', 'Opened Thu 22 Oct', 'On the way'], ['RCR-CAR-2610-002-R07', 'Run 7', 'Opens Mon 2 Nov', 'Scheduled'],
+      ['RCR-CAR-2610-002-R04', 'Run 4', 'Opened Thu 22 Oct', 'Ongoing'], ['RCR-CAR-2610-002-R07', 'Run 7', 'Opens Mon 2 Nov', 'Scheduled'],
       ['RCR-CAR-2610-002-R08', 'Run 8', '', 'Paused'], ['RCR-CAR-2610-002-R03', 'Run 3', 'Opened Mon 19 Oct', 'Done'],
       ['RCR-CAR-2610-002-R01', 'Run 1', 'Opened Mon 5 Oct', 'Done'], ['RCR-CAR-2610-002-R02', 'Run 2', '', 'Skipped'],
     ])

@@ -1,7 +1,7 @@
 // A recurring task's rule (mig 20261023234000 keeps it on the series as recur.rule): every day; every 1, 2 or 4 weeks on the
 // weekdays picked; every month on a day of it — from a start, until a day, for so many runs, or with no end. Since New Task
 // is one window (2026-12-27, mig 20261227030000) one repeats on the day it is first due: the rule then keeps `first` and
-// `lead`, the working days its stages take, and each run opens that much before it is due. The days it opens a run on are
+// `lead`, the working days its stages take — every day there is, where it says `anyDay` (2026-12-31) —, and each run opens that much before it is due. The days it opens a run on are
 // the database's to reckon (mkt_recur_days). Pure.
 
 import { addDays, addMonths, daysBetween, MONTH_SHORT, mondayOf, WEEKDAYS, weekdayOf, type MktRecur } from './board'
