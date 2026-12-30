@@ -27,7 +27,7 @@ const HEADS: readonly { v: Sort; name: string }[] = [{ v: 'name', name: 'Product
 const STANDS: readonly Is[] = ['none', 'draft', 'live']
 const byName = (a: ProductRow, b: ProductRow) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' })
 
-export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onPoint, onSeries, onPut, onNewSeries, onAddTo, onNew, menu }: {
+export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onPoint, onSeries, onPut, onNewSeries, onAddTo, onNew, onWarranty, menu }: {
   brand: Brand
   /** With the series just begun in this window among its own. */
   shop: ShopData
@@ -47,6 +47,8 @@ export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onP
   onAddTo: () => void
   /** A product typed here; none where the list comes by itself. */
   onNew: (() => void) | null
+  /** What each kind is covered for. */
+  onWarranty: () => void
   /** What can be done to a product, on a right click. */
   menu: (r: ProductRow) => DropItem[]
 }) {
@@ -72,6 +74,7 @@ export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onP
     })
   }, [inKind, series, kinds, look.is, look.sort, look.down])
   const many = series.length > 0
+  const covers = can || Object.values(shop.warranty.of).some(v => v.trim())
   const own = series.some(x => x.no === null)
   const bandOn = !!look.series
   const empty = bandOn && !inSeries.length && !word
@@ -141,12 +144,15 @@ export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onP
             return n || look.kind === k || look.series === null ? <button key={k} type="button" aria-pressed={look.kind === k} onClick={() => onLook({ kind: k })}>{k ? kindName(k) : 'All'}<small>{n}</small></button> : null
           })}
         </div>
-        <div className={s.facts} role="group" aria-label="Status">
-          {STANDS.map(is => (
-            <button key={is} type="button" className={s.fact} aria-pressed={look.is === is} onClick={() => onLook({ is: look.is === is ? '' : is })}>
-              <Mark is={is} words={IS[is].name} n={inKind.filter(r => isOf(r) === is).length} />
-            </button>
-          ))}
+        <div className={s.aside}>
+          {covers ? <button type="button" className={`${f.btn} ${s.toCover}`} title="Default warranty" aria-haspopup="dialog" onClick={onWarranty}><Icon name="shield" />Warranty</button> : null}
+          <div className={s.facts} role="group" aria-label="Status">
+            {STANDS.map(is => (
+              <button key={is} type="button" className={s.fact} aria-pressed={look.is === is} onClick={() => onLook({ is: look.is === is ? '' : is })}>
+                <Mark is={is} words={IS[is].name} n={inKind.filter(r => isOf(r) === is).length} />
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       {groups.map((g, i) => (

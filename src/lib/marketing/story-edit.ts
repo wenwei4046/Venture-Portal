@@ -3,7 +3,7 @@
 // meanwhile: a field left alone is theirs, one changed here is ours, and a story goes item by item, field by field. Words are
 // kept as they are typed, spaces and all. Pure.
 
-import { arrange, faceOf, shortSeries, storyOf, toldOf, type Home, type ProductDoc, type Section, type Series, type Shot, type Shown, type SpecRow, type StoryItem } from './stories'
+import { arrange, faceOf, kindName, shortSeries, storyOf, toldOf, type Home, type ProductDoc, type Section, type Series, type Shot, type Shown, type SpecRow, type StoryItem } from './stories'
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
@@ -202,3 +202,18 @@ export const rebaseSeries = (mine: SeriesFields, was: SeriesFields, theirs: Seri
 export const seriesClashes = (mine: SeriesFields, was: SeriesFields, theirs: SeriesFields): Clash<SeriesFields>[] =>
   SAYS.filter(([k]) => mine[k] !== was[k] && theirs[k] !== was[k] && mine[k] !== theirs[k])
     .map(([k, field]) => ({ field, words: cut(k === 'name' ? shortSeries(theirs[k]) : theirs[k]), take: () => ({ [k]: theirs[k] }) }))
+
+// ── What each kind is covered for ───────────────────────────────────────────
+
+/** By kind; one that is not there says nothing. */
+export type WarrantyFields = Record<string, string>
+const kindsIn = (...all: WarrantyFields[]) => [...new Set(all.flatMap(x => Object.keys(x)))]
+const at = (x: WarrantyFields, kind: string) => x[kind] ?? ''
+/** Only the kinds that changed. */
+export const warrantyPatch = (was: WarrantyFields, now: WarrantyFields): WarrantyFields =>
+  Object.fromEntries(kindsIn(was, now).filter(k => at(now, k) !== at(was, k)).map(k => [k, at(now, k)]))
+export const rebaseWarranty = (mine: WarrantyFields, was: WarrantyFields, theirs: WarrantyFields): WarrantyFields =>
+  Object.fromEntries(kindsIn(mine, was, theirs).map(k => [k, at(mine, k) === at(was, k) ? at(theirs, k) : at(mine, k)]))
+export const warrantyClashes = (mine: WarrantyFields, was: WarrantyFields, theirs: WarrantyFields): Clash<WarrantyFields>[] =>
+  kindsIn(mine, theirs).filter(k => at(mine, k) !== at(was, k) && at(theirs, k) !== at(was, k) && at(mine, k) !== at(theirs, k))
+    .map(k => ({ field: `${kindName(k).toLowerCase()} warranty`, words: cut(at(theirs, k)), take: () => ({ [k]: at(theirs, k) }) }))

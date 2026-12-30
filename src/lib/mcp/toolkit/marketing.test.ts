@@ -683,6 +683,24 @@ describe('its products, as a customer may be told of them', () => {
     await expect(ask('marketing_product_stories', { kind: 'lamp' })).rejects.toThrow('It is one of: Sofa, Bedframe.')
   })
 
+  // 31 Dec 2026 — the user, of the warranty written once for a kind: "make sure ai still can read".
+  it('says what each kind is covered for, and every product of it that says nothing else', async () => {
+    const [list, one] = [ANSWERS.mkt_product_list, ANSWERS.mkt_product]
+    const TEN = 'Frame 10 years\nFoam 5 years'
+    const of = (r: Row): Row => ({ ...r, warranty: r.kind === 'SOFA' && r.typed !== true ? TEN : '' })
+    expect(await ask('marketing_product_stories')).not.toHaveProperty('default_warranty')
+    ANSWERS.mkt_product_list = (q: never) => { const l = (list as (q: never) => Row)(q); const ours = (q as { p_brand: string }).p_brand === '2990'; return { ...l, rows: (l.rows as Row[]).map(of), warranty: { rev: 1, of: ours ? { SOFA: TEN, DINING: ' ' } : {}, by: 'Rachel', at: null } } }
+    ANSWERS.mkt_product = (q: never) => { const d = (one as (q: never) => Row | null)(q); return d && of(d) }
+    try {
+      expect((await ask('marketing_product_stories')).default_warranty).toEqual([{ brand: '2990 Home', kind: 'Sofa', warranty: TEN }])
+      expect(await ask('marketing_product_stories', { kind: 'bedframe' })).not.toHaveProperty('default_warranty')
+      // The 2392's spec was begun without such a row: nothing is put back into it.
+      expect(((await ask('marketing_product_stories', { search: 'foam 5 years' })).rows as Row[]).map(r => r.product)).toEqual(['Annsa'])
+      const card = await ask('marketing_product_story', { product: 'Annsa' })
+      expect([(card.spec as Row).Warranty, (card.missing as string[]).includes('Spec: Warranty'), card.story_stands]).toEqual([TEN, false, 'No info'])
+    } finally { Object.assign(ANSWERS, { mkt_product_list: list, mkt_product: one }) }
+  })
+
   it('answers whether the 2392’s cover is washable with its spec’s own words, and says what nobody wrote', async () => {
     const card = await ask('marketing_product_story', { product: '2392' })
     expect(card).toMatchObject({ product: '2392', for_customers: true, story_stands: 'Published', price: 'RM 3,990', spec: { Cover: 'Comes off, washable at 30°', Care: null }, options: { 'Seat size': '24″, 30″', Modules: '20' }, homes: [{ area: 'Kajang' }] })

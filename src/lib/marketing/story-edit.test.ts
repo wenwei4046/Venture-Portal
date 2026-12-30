@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { sampleProduct, type Row } from '@/test/mkt-sample-products'
 import { arrange, productFromRow, type ProductDoc, type Series } from './stories'
 import {
-  mergeById, mergeMarks, moves, NEW_SERIES, newSeries, productClashes, productFields, productPatch, rebaseProduct, rebaseSeries, seriesClashes, seriesFields, seriesPatch, standing, undone, untouched, type ProductFields,
+  mergeById, mergeMarks, moves, NEW_SERIES, newSeries, productClashes, productFields, productPatch, rebaseProduct, rebaseSeries, rebaseWarranty, seriesClashes, seriesFields, seriesPatch, standing, undone, untouched,
+  warrantyClashes, warrantyPatch, type ProductFields,
 } from './story-edit'
 
 // What is sent of a product, and what two people who write at once are left with (note 15).
@@ -187,5 +188,19 @@ describe('a series', () => {
     const [mine, theirs] = [{ ...was, tone: 'Calm', name: 'Further' }, { ...was, feat: 'Soft', name: 'Beyond us' }]
     expect(rebaseSeries(mine, was, theirs)).toEqual({ name: 'Further', text: 'One idea further', tone: 'Calm', feat: 'Soft' })
     expect(seriesClashes(mine, was, theirs).map(x => [x.field, x.words, x.take(mine)])).toEqual([['name', 'Beyond us', { name: 'Beyond us' }]])
+  })
+})
+
+describe('what each kind is covered for', () => {
+  const was = { SOFA: '10 years', MATTRESS: '5 years' }
+  it('sends the kinds that changed, one that was emptied too', () => {
+    expect([warrantyPatch(was, was), warrantyPatch(was, { ...was, DINING: '' }), warrantyPatch(was, { ...was, SOFA: '', DINING: '1 year' })]).toEqual([{}, {}, { SOFA: '', DINING: '1 year' }])
+  })
+  it('two at once, kind by kind; the same one written by both is said, with the way to theirs', () => {
+    const [mine, theirs] = [{ ...was, SOFA: '12 years', DINING: '1 year' }, { MATTRESS: '7 years', SOFA: '15 years', BEDFRAME: '3 years' }]
+    expect(rebaseWarranty(mine, was, theirs)).toEqual({ SOFA: '12 years', MATTRESS: '7 years', BEDFRAME: '3 years', DINING: '1 year' })
+    expect(warrantyClashes(mine, was, theirs).map(x => [x.field, x.words, x.take(mine)])).toEqual([['sofa warranty', '15 years', { SOFA: '15 years' }]])
+    // Taken out by them, left alone here: gone. The same words by both are no clash.
+    expect([rebaseWarranty(was, was, { SOFA: '10 years' }), warrantyClashes({ SOFA: 'x' }, was, { SOFA: 'x' })]).toEqual([{ SOFA: '10 years', MATTRESS: '' }, []])
   })
 })

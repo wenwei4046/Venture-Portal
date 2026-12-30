@@ -923,8 +923,8 @@ const PRODUCTS: readonly PortalTool[] = [
     name: 'marketing_product_stories',
     title: 'Product stories',
     area: 'Marketing',
-    about: 'Every furniture product of 2990 Home and Carres and how much Marketing has told of it: its kind, its series, what it costs a customer, whether its story is not begun, a draft or published, and how many of the facts there are to know are known. By brand, kind, series, where its story stands, words. marketing_product_story reads one.',
-    also: 'find product furniture sofa mattress bedframe dining accessory catalogue series signature beyond atelier spec specification story description photos no info draft published missing facts 2990 carres',
+    about: 'Every furniture product of 2990 Home and Carres and how much Marketing has told of it: its kind, its series, what it costs a customer, whether its story is not begun, a draft or published, and how many of the facts there are to know are known — and the warranty of each kind. By brand, kind, series, where its story stands, words. marketing_product_story reads one.',
+    also: 'find product furniture sofa mattress bedframe dining accessory catalogue series signature beyond atelier spec specification story description photos no info draft published missing facts default warranty years covered 2990 carres',
     pages: ['/marketing/product'],
     may: reads,
     input: {
@@ -945,8 +945,11 @@ const PRODUCTS: readonly PortalTool[] = [
       const fits = all.filter(({ d, s }) => (!kind || d.kind === kind) && (!none || !s) && (!series || s?.id === series.id)
         && finds(a.search, d.name, d.code, ...told(d).flatMap(x => [x.name, x.h, x.t, x.f]), ...specsOf(d).map(f => `${f.name} ${f.v}`)))
       const at = (is: 'none' | 'draft' | 'live') => fits.filter(x => isOf(x.d) === is).length
+      const covers = read.flatMap(({ shop }, i) => Object.entries(shop.warranty.of).filter(([k, v]) => v.trim() && (!kind || k === kind)).map(([k, v]) => ({ brand: brands[i].name, kind: kindName(k), warranty: v.trim() })))
       return {
         counts: { products: fits.length, no_info: at('none'), draft: at('draft'), published: at('live') }, note: PUBLISHED_IS,
+        // Said by every product of the kind whose own spec says nothing else.
+        ...(covers.length ? { default_warranty: covers } : {}),
         rows: fits.filter(({ d }) => a.story === 'any' || IS[isOf(d)].name.toLowerCase() === a.story).map(({ d, b, s }) => {
           const known = knownOf(d, s, b)
           return said({ product: d.name, brand: b.name, code: d.code, kind: kindName(d.kind), on_sale: d.on, series: s && shortSeries(s.name), price: b.priced ? priceWords(d, s) : null, story: IS[isOf(d)].name, facts_known: known.on, of: known.all })

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { LibFile } from '@/lib/marketing/library'
 import type { SeriesPatch, ProductPatch } from '@/lib/marketing/story-edit'
-import { productFromRow, rowOf, shopFromRow, storyOf, type BrandId, type ProductDoc, type Series, type Shop as ShopData, type Shot } from '@/lib/marketing/stories'
+import { productFromRow, rowOf, shopFromRow, storyOf, type BrandId, type ProductDoc, type Series, type Shop as ShopData, type Shot, type Warranties } from '@/lib/marketing/stories'
 import { productKey, sampleProduct, sampleShop, SERIES_IDS, type Row } from '@/test/mkt-sample-products'
 
 // 2026-12-27 — Marketing's Product page (Marketing View v2, note 15), drawn with the handoff's own products: whose, all of them,
@@ -10,7 +10,7 @@ import { productKey, sampleProduct, sampleShop, SERIES_IDS, type Row } from '@/t
 // words and the rules are lib/marketing/stories.test.ts and story-edit.test.ts; what the database does with it is
 // tests/member-sql/validate-marketing-product-stories.mjs.
 
-const acts = vi.hoisted(() => ({ saveMktProduct: vi.fn(), putMktProducts: vi.fn(), dropMktProduct: vi.fn(), saveMktSeries: vi.fn(), dropMktSeries: vi.fn(), nameMktItem: vi.fn() }))
+const acts = vi.hoisted(() => ({ saveMktProduct: vi.fn(), putMktProducts: vi.fn(), dropMktProduct: vi.fn(), saveMktSeries: vi.fn(), dropMktSeries: vi.fn(), nameMktItem: vi.fn(), saveMktWarranty: vi.fn() }))
 vi.mock('@/lib/marketing/story-actions', () => acts)
 const db = vi.hoisted(() => ({ rpc: vi.fn(), upload: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc, storage: { from: () => ({ upload: db.upload }) } }) }))
@@ -41,6 +41,12 @@ const move = (to: number) => { on = to; put(null, '', stack[on]); nav.ears.forEa
 // ── The database ──
 let docs: Record<BrandId, Map<string, ProductDoc>>
 let series: Series[]
+/** What each kind is covered for; its count goes on from test to test, as this window remembers the last it kept. */
+const covers: Record<BrandId, Warranties> = { 2990: { rev: 0, of: {}, by: '', at: '' }, carres: { rev: 0, of: {}, by: '', at: '' } }
+const cover = (of: Record<string, string>, b: BrandId = '2990') => {
+  covers[b] = { ...covers[b], rev: covers[b].rev + 1, of }
+  for (const [k, d] of docs[b]) docs[b].set(k, { ...d, warranty: of[d.kind] ?? '' })
+}
 const clone = <T,>(v: T): T => structuredClone(v)
 const docOf = (name: string, b: BrandId = '2990') => [...docs[b].values()].find(d => d.name === name) as ProductDoc
 const change = (name: string, to: Partial<ProductDoc>, b: BrandId = '2990') => { const d = docOf(name, b); docs[b].set(d.key, { ...d, ...to }) }
@@ -92,9 +98,18 @@ const saveSeries = async (_: BrandId, id: string, rev: number, patch: SeriesPatc
   else series = series.map(s => (s.id === id ? { ...s, ...patch, rev: s.rev + 1, by: 'Rachel' } : s))
   return { ok: true, series: clone(series.find(s => s.id === id)) }
 }
+const saveWarranty = async (b: BrandId, rev: number, patch: Record<string, string>) => {
+  if (rev !== covers[b].rev) return { ok: false, reason: 'Somebody changed the warranty meanwhile. Look at it again.', fresh: clone(covers[b]) }
+  cover(Object.fromEntries(Object.entries({ ...covers[b].of, ...patch }).filter(x => x[1])), b)
+  covers[b].by = 'Rachel'
+  return { ok: true, warranty: clone(covers[b]) }
+}
 const shops = (): Record<BrandId, ShopData> => {
   const [ours, carres] = [shopFromRow(sampleShop('2990')), shopFromRow(sampleShop('carres'))]
-  return { 2990: { ...ours, series: clone(series), rows: [...docs['2990'].values()].map(rowOf) }, carres: { ...carres, rows: [...docs.carres.values()].map(rowOf) } }
+  return {
+    2990: { ...ours, series: clone(series), warranty: clone(covers['2990']), rows: [...docs['2990'].values()].map(rowOf) },
+    carres: { ...carres, warranty: clone(covers.carres), rows: [...docs.carres.values()].map(rowOf) },
+  }
 }
 
 beforeEach(() => {
@@ -103,12 +118,14 @@ beforeEach(() => {
   const all = (b: BrandId, names: string[]) => new Map(names.map(n => { const d = productFromRow(sampleProduct(b, n))!; return [d.key, d] as const }))
   docs = { 2990: all('2990', ['2392', 'Annsa', 'BADDAK', 'AKKA-FIRM', 'Makoto']), carres: all('carres', ['B1201F', 'Cody', 'Victoria']) }
   series = shopFromRow(sampleShop('2990')).series
+  cover({}); cover({}, 'carres')
   aside.clear()
   placed.clear()
   for (const b of ['2990', 'carres'] as const) for (const key of docs[b].keys()) forget(b, key)
   series.forEach(s => forgetSeries(s.id))
   acts.saveMktProduct.mockImplementation(save)
   acts.saveMktSeries.mockImplementation(saveSeries)
+  acts.saveMktWarranty.mockImplementation(saveWarranty)
   acts.putMktProducts.mockImplementation(async (b: BrandId, moves: { key: string; series: string | null }[]) => ({ ok: true, rows: moves.map(m => { const d = { ...docs[b].get(m.key)!, series: m.series }; docs[b].set(m.key, { ...d, rev: d.rev + 1 }); return rowOf(docs[b].get(m.key)!) }) }))
   acts.dropMktSeries.mockResolvedValue({ ok: true })
   acts.dropMktProduct.mockResolvedValue({ ok: true })
@@ -864,6 +881,118 @@ describe('its spec and its homes', () => {
     await tab('Homes')
     const yes = screen.getByRole('checkbox', { name: 'Taken back in the POS' })
     expect([yes, yes.getAttribute('aria-checked'), within(seen()).queryByText('In real homes')]).toEqual([expect.objectContaining({ disabled: true }), 'false', null])
+  })
+})
+
+// 31 Dec 2026 — the user: "need a place for default set warranty info. cause all warranty are same depends on catogory … no need save one by one".
+describe('what a kind is covered for, written once', () => {
+  const box = () => screen.getByRole('dialog', { name: 'Default warranty' })
+  const at = (kind: string) => within(box()).getByRole('textbox', { name: kind }) as HTMLTextAreaElement
+  const open = () => press(button('Warranty'))
+  const specs = () => within(seen()).queryAllByRole('row').map(r => r.textContent)
+  it('stands beside how far the products are, a field a kind; kept as it is typed, only the kinds that changed', async () => {
+    await draw('?brand=2990')
+    expect(button('Warranty').nextElementSibling).toBe(group('Status'))
+    await open()
+    expect([...box().querySelectorAll('label')].map(l => l.firstElementChild!.textContent)).toEqual(['Sofa4', 'Mattress1', 'Bedframe0', 'Dining0', 'Accessory0', 'Sofa accessory0'])
+    expect(within(box()).getByRole('button', { name: 'Saved' })).toBeDisabled()
+    type(at('Sofa'), 'Frame 10 years')
+    type(at('Mattress'), 'Springs 10 years')
+    expect(within(box()).getByRole('button', { name: 'Save' })).toBeEnabled()
+    await pass(900)
+    expect(acts.saveMktWarranty.mock.calls.map(c => [c[0], c[2]])).toEqual([['2990', { SOFA: 'Frame 10 years', MATTRESS: 'Springs 10 years' }]])
+    expect(within(box()).getByRole('button', { name: 'Saved' }).title).toBe('Last saved by Rachel')
+    // Nothing was written on a product by it, and none is told of now.
+    expect([acts.saveMktProduct.mock.calls.length, [...group('Status').querySelectorAll('button')].map(b => b.textContent)]).toEqual([0, ['4No info', '0Draft', '1Published']])
+  })
+  const card = (name: string) => screen.getAllByRole('article').find(a => a.textContent?.startsWith(name)) as HTMLElement
+  it('every product of the kind says it, there and then; its own words take its place, and emptied it is back', async () => {
+    await draw('?brand=2990')
+    await open()
+    type(at('Sofa'), 'Frame 10 years')
+    // Closed at once: kept all the same.
+    await press(button('Close', box()))
+    expect(acts.saveMktWarranty.mock.calls.map(c => c[2])).toEqual([{ SOFA: 'Frame 10 years' }])
+    await press(card('Annsa'))
+    await tab('Spec')
+    expect([field('Warranty').value, field('Warranty').placeholder, specs().at(-1)]).toEqual(['', 'Frame 10 years', 'WarrantyFrame 10 years'])
+    // From here to where it is written, at this kind; what is written there stands here at once, and nothing is read for it.
+    const reads = db.rpc.mock.calls.length
+    await press(button('Default'))
+    expect(document.activeElement).toBe(at('Sofa'))
+    type(at('Sofa'), 'Frame 12 years')
+    await pass(900)
+    await press(button('Close', box()))
+    expect([field('Warranty').placeholder, specs().at(-1), db.rpc.mock.calls.length - reads]).toEqual(['Frame 12 years', 'WarrantyFrame 12 years', 0])
+    // Its own.
+    type(field('Warranty'), '2 years, ex-display')
+    expect([specs().at(-1), within(written()).queryByRole('button', { name: 'Default' })]).toEqual(['Warranty2 years, ex-display', null])
+    await pass(900)
+    expect(docOf('Annsa').rows.filter(r => r.v)).toEqual([{ id: 'warranty', name: 'Warranty', v: '2 years, ex-display' }])
+    type(field('Warranty'), '')
+    expect(specs().at(-1)).toBe('WarrantyFrame 12 years')
+    await pass(900)
+    // Never the kind's words among the product's own.
+    expect([docOf('Annsa').rows.some(r => r.v), docOf('Annsa').live]).toEqual([false, false])
+    // Its row taken off: this one says nothing of it.
+    await press(button('Remove Warranty'))
+    expect(specs().some(r => r!.startsWith('Warranty'))).toBe(false)
+  })
+  it('an AI knows it; pressed, it leads to its row', async () => {
+    cover({ SOFA: 'Frame 10 years' })
+    await draw('?brand=2990&model=2392')
+    await see('AI')
+    expect(within(seen()).getByRole('heading').textContent).toBe('AI knows 14 of 24')
+    await press(button('Warranty: Frame 10 years', seen()))
+    expect(document.activeElement).toBe(field('Warranty'))
+  })
+  it('of a mattress says nothing of a sofa, nor 2990’s of Carres’s', async () => {
+    cover({ SOFA: 'Frame 10 years' })
+    await draw('?brand=2990&model=AKKA-FIRM')
+    await tab('Spec')
+    expect([field('Warranty').placeholder, within(written()).queryByRole('button', { name: 'Default' })]).toEqual(['', null])
+    cleanup()
+    await draw('?brand=carres')
+    await open()
+    expect([...box().querySelectorAll('textarea')].map(t => t.value)).toEqual(['', '', '', '', ''])
+  })
+  it('somebody else wrote meanwhile: theirs of another kind is there, ours of the same stands, said, with the way to theirs', async () => {
+    cover({ SOFA: '10 years', MATTRESS: '5 years' })
+    await draw('?brand=2990')
+    await open()
+    cover({ SOFA: '15 years', MATTRESS: '7 years' })
+    type(at('Sofa'), '12 years')
+    await pass(900)
+    expect([at('Sofa').value, at('Mattress').value, covers['2990'].of, said()]).toEqual(['12 years', '7 years', { SOFA: '12 years', MATTRESS: '7 years' }, 'Somebody else wrote “15 years” as the sofa warrantyUndo'])
+    await undo()
+    await pass(0)
+    expect([at('Sofa').value, covers['2990'].of.SOFA]).toEqual(['15 years', '15 years'])
+  })
+  it('a page the router kept from before it does not take it back', async () => {
+    const old = shops()
+    const r = render(<DropHost><ProductPage shops={old} first={null} can /></DropHost>)
+    stack = [`${HOME}?brand=2990`]
+    await act(async () => { move(0) })
+    await open()
+    type(at('Sofa'), 'Frame 10 years')
+    await pass(900)
+    await press(button('Close', box()))
+    r.rerender(<DropHost><ProductPage shops={{ ...old }} first={null} can /></DropHost>)
+    await open()
+    expect(at('Sofa').value).toBe('Frame 10 years')
+  })
+  it('whoever may only read reads it, where there is one', async () => {
+    await draw('?brand=2990', { can: false })
+    expect(screen.queryByRole('button', { name: 'Warranty' })).toBeNull()
+    cleanup()
+    cover({ SOFA: 'Frame 10 years' })
+    await draw('?brand=2990', { can: false })
+    await open()
+    expect([at('Sofa').readOnly, at('Sofa').value, at('Mattress').placeholder, within(box()).queryByRole('button', { name: 'Saved' })]).toEqual([true, 'Frame 10 years', '–', null])
+    await press(button('Close', box()))
+    await press(card('Annsa'))
+    await tab('Spec')
+    expect([field('Warranty').readOnly, field('Warranty').value]).toEqual([true, 'Frame 10 years'])
   })
 })
 
