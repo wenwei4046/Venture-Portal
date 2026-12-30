@@ -74,30 +74,34 @@ export async function deliver(o: Outgoing, systemToken: string | undefined, now:
 }
 
 export const COMMENT_SHUT = 'A comment can be answered for 7 days — this one is older.'
-/** Meta's private reply on Instagram needs `instagram_manage_comments`, which the app does not have (2026-12-30). */
-export const COMMENT_IG = 'Instagram comments cannot be answered from here yet — open the post on Instagram and answer it there.'
-export const COMMENT_FILES = 'The first answer to a comment is words only. Send the file once the customer writes back in Messenger.'
+export const COMMENT_FILES = 'The first answer to a comment is words only. Send the file once the customer writes back.'
 
 /**
- * Customer Service's answer to a Facebook comment (2026-12-29, mig 20261230010000): Meta's private reply — one a comment,
- * within 7 days — which lands in the person's Messenger. Answers its id and whose Messenger it reached.
+ * Customer Service's answer to a comment (2026-12-29, mig 20261230010000): Meta's private reply — one a comment, within
+ * 7 days — which lands in the person's Messenger; an Instagram comment's goes through the Page's Instagram account and
+ * lands in their Instagram (2026-12-30). Answers its id and whose chat it reached.
  */
 export async function deliverToComment(o: { pageId: string | null; commentId: string | null; body: string; lastInAt: string | null; ig?: boolean }, systemToken: string | undefined,
   now: Date = new Date(), fetchImpl: typeof fetch = fetch): Promise<{ mid: string; psid: string | null } | { error: string }> {
-  if (o.ig) return { error: COMMENT_IG }
   if (!o.pageId || !o.commentId) return { error: NO_PAGE }
   if (!o.lastInAt || now.getTime() - Date.parse(o.lastInAt) >= 7 * 864e5) return { error: COMMENT_SHUT }
   if (!systemToken) return { error: NOT_CONNECTED }
   const token = await pageToken(o.pageId, systemToken, fetchImpl)
   if (!token) return { error: NO_PAGE_TOKEN }
   try {
-    const r = await fetchImpl(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(o.pageId)}/messages`, {
+    let from: string | undefined = o.pageId
+    if (o.ig) {
+      const p = await fetchImpl(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(o.pageId)}?fields=instagram_business_account`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+      from = ((await p.json().catch(() => null)) as { instagram_business_account?: { id?: string } } | null)?.instagram_business_account?.id
+      if (!from) return { error: 'Meta did not say which Instagram account this Page has. Try again.' }
+    }
+    const r = await fetchImpl(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(from)}/messages`, {
       method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ recipient: { comment_id: o.commentId }, message: { text: o.body } }),
     })
     const j = (await r.json().catch(() => null)) as { recipient_id?: string; message_id?: string; error?: { code?: number } } | null
     if (r.ok && j?.message_id) return { mid: j.message_id, psid: j.recipient_id ?? null }
-    if (j?.error?.code === 10900) return { error: 'This comment has had its one private reply — go on in its Messenger chat.' }
+    if (j?.error?.code === 10900) return { error: 'This comment has had its one private reply — go on in the customer’s chat.' }
     return { error: messengerError(r.status, j) }
   } catch {
     return { error: 'Could not reach Messenger. Try again.' }

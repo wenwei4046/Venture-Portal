@@ -186,9 +186,9 @@ async function deliverReply(messageId: number, replyToMid: string | null = null)
     ? await deliverWhatsApp({ number: t.pageId, waId: t.psid, body: t.body, lastInAt: t.lastInAt, replyToMid }, token)
     : await deliver({ pageId: t.pageId, psid: t.psid, body: t.body, lastInAt: t.lastInAt, replyToMid }, token)
   await quiet<null>('lead_reply_sent', { p_message: messageId, p_mid: 'mid' in result ? result.mid : null, p_error: 'error' in result ? result.error : null }, '')
-  // A comment answered goes on as the person's Messenger chat (mig 20261230010000).
+  // A comment answered goes on as the person's Messenger or Instagram chat (migs 20261230010000, 20261230030000).
   if ('mid' in result && result.psid && t.pageId && token) {
-    const page = await pageToken(t.pageId, token)
+    const page = t.commentIg ? null : await pageToken(t.pageId, token) // an Instagram comment names its writer
     const name = page ? await profileName(t.pageId, result.psid, page) : null
     await quiet<boolean>('lead_comment_to_chat', { p_message: messageId, p_psid: result.psid, p_name: name }, '')
   }

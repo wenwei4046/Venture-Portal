@@ -845,7 +845,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           {contact.commentUrl ? <a href={contact.commentUrl} target="_blank" rel="noopener noreferrer">{igComment ? 'Open on Instagram' : 'Open on Facebook'}</a> : null}
         </div>
       ) : null}
-      {igComment ? null : <ReplyWindow lastInAt={lastInAt} whatsapp={isWa} comment={isComment} />}
+      <ReplyWindow lastInAt={lastInAt} whatsapp={isWa} comment={isComment} ig={igComment} />
 
       <div className={s.messages} ref={scroller} data-runs="">
         <div style={{ flex: 1 }} />
@@ -928,10 +928,6 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
       {viewOnly ? (
         <div className={s.composeArea}>
           <div className={s.vaLocked}><LeadIcon name="lock" size={16} /><span className={s.ellipsis}>View only. {viewOnly} can&apos;t reply to customers.</span></div>
-        </div>
-      ) : igComment ? (
-        <div className={s.composeArea}>
-          <div className={s.vaLocked}><LeadIcon name="instagram" size={16} /><span className={s.ellipsis}>Answer this comment on Instagram — Meta does not let it be answered from here yet.</span></div>
         </div>
       ) : canReply ? (
         <div className={s.composeArea}>
@@ -1278,7 +1274,7 @@ function giIcon(n: string | undefined): LeadIconName {
  * line, the current one glowing; "颜色还是以我们的主色调为主"). A node a day from the customer's last message, the 24-hour one
  * dashed (templates and the AI stop there); the glow is now, its pill the time left.
  */
-function ReplyWindow({ lastInAt, whatsapp = false, comment = false }: { lastInAt: string | null; whatsapp?: boolean; comment?: boolean }) {
+function ReplyWindow({ lastInAt, whatsapp = false, comment = false, ig = false }: { lastInAt: string | null; whatsapp?: boolean; comment?: boolean; ig?: boolean }) {
   const days = whatsapp ? 1 : REPLY_DAYS
   // Messenger: a node a day. WhatsApp: its one day, a node every six hours.
   const nodes = whatsapp ? 4 : REPLY_DAYS
@@ -1292,7 +1288,7 @@ function ReplyWindow({ lastInAt, whatsapp = false, comment = false }: { lastInAt
   const fmt = (ms: number, o: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleString('en-GB', { ...o, timeZone: 'Asia/Kuala_Lumpur' })
   const until = fmt(w.endsAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
   return (
-    <div className={s.window} data-tone={w.tone} title={whatsapp ? "WhatsApp lets you reply for 24 hours after the customer's last message; after that, only an approved template." : comment ? 'Facebook lets you answer a comment once, in Messenger, within 7 days.' : `Messenger lets you reply for ${REPLY_DAYS} days after the customer's last message; templates and the AI only for the first 24 hours.`}>
+    <div className={s.window} data-tone={w.tone} title={whatsapp ? "WhatsApp lets you reply for 24 hours after the customer's last message; after that, only an approved template." : comment ? `${ig ? 'Instagram' : 'Facebook'} lets you answer a comment once, in ${ig ? 'a private message' : 'Messenger'}, within 7 days.` : `Messenger lets you reply for ${REPLY_DAYS} days after the customer's last message; templates and the AI only for the first 24 hours.`}>
       <div className={s.wTrack} aria-label={`Reply window: ${w.left}`}>
         <span className={s.wLine} />
         <span className={s.wFill} style={{ width: `${w.pct}%` }} />

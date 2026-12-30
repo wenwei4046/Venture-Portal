@@ -672,7 +672,7 @@ export default function LeadApp(p: LeadAppProps) {
           onToggleMenu={() => setMenu(m => !m)} onCloseMenu={() => { if (menu) setMenu(false) }} onBack={closeChat} onInfo={() => setSheet('info')}
           onConfirm={() => confirmPhone(chatContact)} onNotPhone={() => notPhone(chatContact)} onHand={() => handOver(chatContact)}
           draft={draft} onDraft={setDraft} onSend={send} onMicDown={micDown} onMicUp={() => micEnd(true)} onMicCancel={() => micEnd(false)} rec={rec}
-          onPickFile={pickFile} onPickCamera={pickFile} onEmoji={() => setSheet('emoji')} canReply={p.canReply && channelOf(chatContact) !== 'ig_comment'} busy={busy} listRef={listRef} boxRef={boxRef}
+          onPickFile={pickFile} onPickCamera={pickFile} onEmoji={() => setSheet('emoji')} canReply={p.canReply} busy={busy} listRef={listRef} boxRef={boxRef}
           quick={qm?.matches.slice(0, 8) ?? []} onQuick={pickQuick} />
       ) : null}
 
