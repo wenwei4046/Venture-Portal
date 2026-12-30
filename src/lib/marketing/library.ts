@@ -17,6 +17,8 @@ export const BIN_DAYS = 60
 export const LIB_PAGE = 200
 /** Files filed by one save (mkt_lib_files_new). */
 export const LIB_BATCH = 50
+/** Folders made by one (mkt_lib_folders_make): a folder from the disk, with those in it. */
+export const LIB_DIRS = 500
 
 // ── What the database answers ─────────────────────────────────────────────────────
 

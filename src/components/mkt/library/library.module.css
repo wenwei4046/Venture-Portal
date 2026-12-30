@@ -7,8 +7,10 @@
 .bar h1:not(:first-child) { padding-left: 12px; }
 .bar h1 > span:not(.logo) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .crumb { display: inline-flex; align-items: center; flex: none; min-width: 0; }
+/* A long name gives way: the one it stands in, and the page's own, are to be read beside it. */
+.crumb > button > span:not(.logo) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .crumb > button {
-  display: flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 16px; font-size: var(--mv-l); letter-spacing: -.014em; white-space: nowrap;
+  display: flex; align-items: center; max-width: 220px; height: 32px; padding: 0 12px; border-radius: 16px; font-size: var(--mv-l); letter-spacing: -.014em; white-space: nowrap;
   color: rgb(var(--mv-grey)); transition: background-color .15s, color .15s;
 }
 .crumb > button:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .05); }
@@ -72,7 +74,7 @@ button.new { padding: 0 16px 0 12px; }
 .firmBig { position: absolute; inset: 0; border-radius: var(--mv-out); }
 .firmLine > :not(.firmBig) { position: relative; pointer-events: none; }
 .firmLine > input.nameIn { pointer-events: auto; margin: 0 -4px 0 0; font-size: var(--mv-l); font-weight: 650; }
-:is(.firms, .dirs) + :is(.dirs, .files) { margin-top: 12px; }
+:is(.firms, .dirs) + :is(.dirs, .files, .empty) { margin-top: 12px; }
 .spot { width: 14px; height: 14px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgb(var(--mv-black) / .06); transition: transform .15s; }
 button:hover > .spot { transform: scale(1.2); }
 .firm > button.hue { position: absolute; right: 9px; bottom: 14px; width: 32px; height: 32px; border-radius: 16px; }

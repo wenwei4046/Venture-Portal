@@ -9,7 +9,7 @@ import { sampleId, sampleLibList, sampleLibTree } from '@/test/mkt-sample-librar
 // tests/member-sql/validate-marketing-library-folders.mjs; what is reckoned from the rows: lib/marketing/library.test.ts.
 
 const act_ = vi.hoisted(() => Object.fromEntries([
-  'prepareMktFiles', 'fileMktLib', 'readMktFile', 'newMktFolder', 'usualMktFolders', 'editMktLib', 'moveMktLib', 'deleteMktLib', 'restoreMktLib', 'wipeMktLib', 'shareMktLib', 'stopMktLibShare',
+  'prepareMktFiles', 'fileMktLib', 'readMktFile', 'newMktFolder', 'newMktFolders', 'usualMktFolders', 'editMktLib', 'moveMktLib', 'deleteMktLib', 'restoreMktLib', 'wipeMktLib', 'shareMktLib', 'stopMktLibShare',
   'saveMktCompany', 'newMktCompany', 'renameMktCompany', 'offerMktCompany', 'dropMktCompany',
 ].map(n => [n, vi.fn()])))
 vi.mock('@/lib/marketing/library-actions', () => act_)
@@ -451,6 +451,245 @@ describe('folders and several at once', () => {
 })
 
 const png = (n: string) => new File(['x'], n, { type: 'image/png' })
+
+// 31 Dec 2026, the user, who had not found that a folder may stand in another: "this need to do like file in file, like google
+// drive", "set in library can right click to have option to open new folder".
+describe('something new, by a right click', () => {
+  const EMPTY = { ...MADE.folder, tasks: false, n: 0, last: '', faces: [] }
+  const withEmpty = (t: LibTree): LibTree => ({ ...t, folders: [...t.folders, EMPTY] })
+  const right = (el: Element) => act(async () => { fireEvent.contextMenu(el, { button: 2, clientX: 40, clientY: 40 }) })
+  const beside = () => document.querySelector('[data-mv-scroll]')!
+  const lines = () => screen.queryAllByRole('menuitem').map(x => x.textContent)
+  const dir = (name: string) => [...document.querySelectorAll<HTMLElement>('[data-dir]')].find(d => within(d).queryByText(name))!
+  const at = () => [window.location.search, screen.getByRole('heading', { level: 1 }).textContent]
+  beforeEach(() => { act_.newMktFolder.mockImplementation(async (sub: string, parent: string | null, name: string) => ({ ok: true, folder: { ...MADE.folder, id: `d-${name}`, name, sub, parent } })) })
+
+  it.each([['its cards', false], ['the list', true]])('beside what is there, in %s: a new folder in this one, its name to be written', async (_, list) => {
+    draw(`?folder=${PHOTOS}`, all, { list })
+    await right(beside())
+    expect(lines()).toEqual(['New folder', 'Upload files', 'Add a link'])
+    await pick('New folder')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Folder name')
+    await type('Folder name', 'Cut-outs')
+    expect(act_.newMktFolder).toHaveBeenCalledExactlyOnceWith('co-2990', PHOTOS, 'Cut-outs')
+    expect(dir('Cut-outs').dataset.dir).toBe('d-Cut-outs')
+  })
+
+  it('on a company’s page, at its top; over all of them it asks whose', async () => {
+    draw('?co=2990')
+    await right(beside())
+    await pick('New folder')
+    await type('Folder name', 'Cut-outs')
+    expect(act_.newMktFolder).toHaveBeenLastCalledWith('co-2990', null, 'Cut-outs')
+    cleanup()
+    draw()
+    await right(beside())
+    await pick('New folder')
+    await pick('Carres')
+    expect(window.location.search).toBe('?co=CAR')
+    await type('Folder name', 'Raya')
+    expect(act_.newMktFolder).toHaveBeenLastCalledWith('co-CAR', null, 'Raya')
+  })
+
+  it('on a folder: one inside it, and the page goes there; on a company, at its top', async () => {
+    draw('?co=2990')
+    await right(dir('Brand'))
+    expect(lines()[0]).toBe('New folder inside')
+    await pick('New folder inside')
+    expect([at()[1], written('Folder name')]).toEqual(['Brand', 'New folder'])
+    await type('Folder name', 'Logos')
+    expect(act_.newMktFolder).toHaveBeenCalledExactlyOnceWith('co-2990', sampleId('n2990.brand'), 'Logos')
+    cleanup()
+    draw()
+    await right(document.querySelector('[data-co="co-CAR"]')!)
+    await pick('New folder')
+    expect([window.location.search, written('Folder name')]).toEqual(['?co=CAR', 'New folder'])
+  })
+
+  it('inside one that is still being made: it opens once it is there, the name to be written', async () => {
+    let says: (r: unknown) => void = () => undefined
+    act_.newMktFolder.mockImplementationOnce(() => new Promise(r => { says = r }))
+    draw('?co=2990')
+    await press(button('New folder'))
+    await type('Folder name', 'Cut-outs')
+    await right(dir('Cut-outs'))
+    await pick('New folder inside')
+    expect([at()[0], written('Folder name')]).toEqual(['?co=2990', null])
+    await act(async () => says(MADE))
+    expect([at(), written('Folder name')]).toEqual([['?folder=d-cut', 'Cut-outs'], 'New folder'])
+    await type('Folder name', 'Clay')
+    expect(act_.newMktFolder).toHaveBeenLastCalledWith('co-2990', 'd-cut', 'Clay')
+  })
+
+  it('a folder with nothing in it has a place for both: a new folder, and files', async () => {
+    draw('?folder=d-cut', all, {}, withEmpty)
+    await waitFor(() => expect(button(/^Upload/)).toBeInTheDocument())
+    await press(button('New folder'))
+    await type('Folder name', 'Clay')
+    expect(act_.newMktFolder).toHaveBeenCalledExactlyOnceWith('co-2990', 'd-cut', 'Clay')
+    // One with files of its own as well, and one with folders alone.
+    cleanup()
+    draw(`?folder=${PHOTOS}`)
+    expect([button('New folder'), button('Upload')]).toHaveLength(2)
+    cleanup()
+    draw('?folder=d-cut', all, {}, t => ({ ...t, folders: [...t.folders, EMPTY, { ...EMPTY, id: 'd-clay', name: 'Clay', parent: 'd-cut' }] }))
+    expect([dirs(), [button('New folder'), button('Upload')].length]).toEqual([['Clay'], 2])
+  })
+
+  it('the bar, a box one writes in, what was deleted, and whoever may only look keep the browser’s own', async () => {
+    draw(`?folder=${PHOTOS}`)
+    await right(screen.getByRole('heading', { level: 1 }))
+    await right(screen.getAllByRole('searchbox')[0])
+    expect(lines()).toEqual([])
+    cleanup()
+    draw('?bin=1')
+    await right(beside())
+    expect(lines()).toEqual([])
+    cleanup()
+    draw(`?folder=${PHOTOS}`, { edit: false, manage: false })
+    await right(beside())
+    expect([lines(), screen.queryByRole('button', { name: 'New folder' })]).toEqual([[], null])
+  })
+
+  it('far down, the folders between are behind one sign, and one is one press away', async () => {
+    const way = ['One', 'Two', 'Three', 'Four'].map((name, i) => ({ ...EMPTY, id: `d-${i + 1}`, name, parent: i ? `d-${i}` : null }))
+    draw('?folder=d-4', all, {}, t => ({ ...t, folders: [...t.folders, ...way] }))
+    const bar = document.querySelector('header')!
+    expect(within(bar).queryAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent).slice(0, 4)).toEqual(['Library', '2990 Home', 'Folders between', 'Three'])
+    await press(within(bar).getByRole('button', { name: 'Folders between' }))
+    expect(lines()).toEqual(['One', 'Two'])
+    await pick('One')
+    expect(at()).toEqual(['?folder=d-1', 'One'])
+  })
+})
+
+// The same day: a folder let go on the page was refused — "Open that folder and drop its files".
+describe('a folder from the disk', () => {
+  type Made = File | { [name: string]: readonly Made[] }
+  const entry = (x: Made): unknown => (x instanceof File ? { name: x.name, isFile: true, isDirectory: false, file: (yes: (f: File) => void) => yes(x) } : (() => {
+    const [[name, inside]] = Object.entries(x)
+    const left = inside.map(entry)
+    return { name, isFile: false, isDirectory: true, createReader: () => ({ readEntries: (yes: (l: unknown[]) => void) => yes(left.splice(0)) }) }
+  })())
+  const held = (...list: Made[]) => ({ types: ['Files'], files: [], items: list.map(x => { const e = entry(x); return { kind: 'file', webkitGetAsEntry: () => e } }) })
+  const drop = (to: Element, ...list: Made[]) => act(async () => { fireEvent.drop(to, { dataTransfer: held(...list) }); await new Promise(r => setTimeout(r, 5)) })
+  const beside = () => document.querySelector('[data-mv-scroll]')!
+  const dir = (name: string) => [...document.querySelectorAll<HTMLElement>('[data-dir]')].find(d => within(d).queryByText(name))!
+  /** The database makes them, or finds the ones there are. */
+  const makes = (known: Record<string, string> = {}) => act_.newMktFolders.mockImplementation(async (sub: string, parent: string | null, ways: string[][]) => ({
+    ok: true, folders: ways.map(w => { const k = w.join('/'); const up = w.slice(0, -1).join('/'); return { id: known[k] ?? `d-${k}`, name: w.at(-1), color: 'oklch(0.62 0.13 85)', sub, parent: up ? known[up] ?? `d-${up}` : parent } }),
+  }))
+  const goes = () => {
+    sent.bring.mockImplementation(async (list: File[]) => list.map(f => ({ ok: true, file: { name: f.name, path: 'library/k/a.png' } })))
+    act_.fileMktLib.mockImplementation(async (folder: string, list: { name: string }[]) => ({ ok: true, files: list.map(f => ({ ...pageFromRow(sampleLibList({ in: 'ids', ids: [MAKOTO] })).files[0], id: `up ${f.name}`, folder, name: f.name })) }))
+  }
+  const SOFA: Made = { 'Sofa 2026': [png('Brief.png'), { Makoto: [png('1.png'), png('2.png')] }, { Empty: [] }] }
+  const filed = () => act_.fileMktLib.mock.calls.map(([to, l]) => [to, l.map((f: { name: string }) => f.name)])
+
+  it('goes in as it stands there, folders in folders, each file in its own', async () => {
+    makes()
+    goes()
+    draw(`?folder=${PHOTOS}`)
+    await drop(beside(), SOFA)
+    expect(act_.newMktFolders).toHaveBeenCalledExactlyOnceWith('co-2990', PHOTOS, [['Sofa 2026'], ['Sofa 2026', 'Empty'], ['Sofa 2026', 'Makoto']])
+    await waitFor(() => expect(said()).toBe('3 files saved in Sofa 2026'))
+    expect(filed()).toEqual([['d-Sofa 2026', ['Brief']], ['d-Sofa 2026/Makoto', ['1', '2']]])
+    expect(dir('Sofa 2026').textContent).toContain('3')
+    await press(button(/^Open Sofa 2026/))
+    expect([window.location.search, dirs()]).toEqual(['?folder=d-Sofa+2026', ['Empty', 'Makoto']])
+  })
+
+  it('it stands there at once, and turns while something is on its way into it', async () => {
+    let says: () => void = () => undefined
+    goes()
+    makes()
+    const answer = act_.newMktFolders.getMockImplementation()!
+    act_.newMktFolders.mockImplementationOnce((...a: unknown[]) => new Promise(r => { says = () => r((answer as (...x: unknown[]) => unknown)(...a)) }))
+    draw(`?folder=${PHOTOS}`)
+    await drop(beside(), SOFA)
+    expect([said(), dir('Sofa 2026').getAttribute('aria-busy'), sent.bring.mock.calls.length]).toEqual(['Sending 3 files', 'true', 0])
+    await act(async () => says())
+    await waitFor(() => expect(dir('Sofa 2026').getAttribute('aria-busy')).toBeNull())
+  })
+
+  it('on a company it stands at its top; over all of them it asks where, and may stand at the top there', async () => {
+    makes()
+    draw('?co=2990')
+    await drop(beside(), { Raya: [] })
+    expect(act_.newMktFolders).toHaveBeenLastCalledWith('co-2990', null, [['Raya']])
+    await waitFor(() => expect(said()).toBe('Raya is added'))
+    cleanup()
+    draw()
+    await drop(beside(), { Raya: [] })
+    expect(screen.getByText('Save Raya to')).toBeInTheDocument()
+    await pick('Carres')
+    await pick('Top level')
+    expect(act_.newMktFolders).toHaveBeenLastCalledWith('co-CAR', null, [['Raya']])
+    expect(window.location.search).toBe('?co=CAR')
+  })
+
+  it('one that is there by that name is the one: what is new goes into it', async () => {
+    const BRAND = sampleId('n2990.brand')
+    makes({ brand: BRAND })
+    goes()
+    draw('?co=2990')
+    await drop(beside(), { brand: [png('Logo.png')] })
+    // Nothing to make: the file goes into it.
+    await waitFor(() => expect(filed()).toEqual([[BRAND, ['Logo']]]))
+    expect([act_.newMktFolders.mock.calls.length, dirs().filter(d => /^brand$/i.test(d ?? ''))]).toEqual([0, ['Brand']])
+  })
+
+  it('files beside it in the hand go with it into a folder', async () => {
+    makes()
+    goes()
+    draw('?co=2990')
+    await drop(dir('Campaign'), { Raya: [png('1.png')] }, png('Loose.png'))
+    await waitFor(() => expect(said()).toBe('2 files saved'))
+    expect(filed()).toEqual([[sampleId('n2990.camp'), ['Loose']], ['d-Raya', ['1']]])
+    expect(window.location.search).toBe(`?folder=${sampleId('n2990.camp')}`)
+  })
+
+  it('not made: it is gone again, nothing of it was sent, and one press tries once more', async () => {
+    goes()
+    act_.newMktFolders.mockResolvedValueOnce({ ok: false, reason: 'Folders go 20 deep at most.' })
+    draw(`?folder=${PHOTOS}`)
+    await drop(beside(), SOFA)
+    await waitFor(() => expect(said()).toBe('Folders go 20 deep at most.Try again'))
+    expect([dirs().includes('Sofa 2026'), sent.bring.mock.calls.length, screen.queryByRole('button', { name: /^Send .+ again$/ })]).toEqual([false, 0, null])
+    makes()
+    await press(button('Try again'))
+    await waitFor(() => expect(said()).toBe('3 files saved in Sofa 2026'))
+  })
+
+  it('a file of it that did not arrive is said, and shown where it waits', async () => {
+    makes()
+    sent.bring.mockImplementation(async (list: File[]) => list.map(() => ({ ok: false, reason: 'The line broke' })))
+    draw(`?folder=${PHOTOS}`)
+    await drop(beside(), { Raya: [png('1.png')] })
+    await waitFor(() => expect(said()).toBe('1 did not arriveShow'))
+    await press(button('Show'))
+    expect([window.location.search, button('Send 1 again')]).toEqual(['?folder=d-Raya', expect.anything()])
+  })
+
+  it('picked in the browser’s own window: only where there is one to pick a folder in', async () => {
+    makes()
+    goes()
+    Object.defineProperty(HTMLInputElement.prototype, 'webkitdirectory', { configurable: true, value: false, writable: true })
+    try {
+      draw(`?folder=${PHOTOS}`)
+      await press(button('New'))
+      expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['New folder', 'Upload files', 'Upload folder', 'Add a link'])
+      const input = screen.getByLabelText('Upload folder', { selector: 'input' })
+      expect(input.hasAttribute('webkitdirectory')).toBe(true)
+      const file = Object.defineProperty(png('1.png'), 'webkitRelativePath', { value: 'Raya/Shoot/1.png' })
+      await act(async () => { fireEvent.change(input, { target: { files: [file] } }) })
+      expect(act_.newMktFolders).toHaveBeenCalledExactlyOnceWith('co-2990', PHOTOS, [['Raya'], ['Raya', 'Shoot']])
+      await waitFor(() => expect(filed()).toEqual([['d-Raya/Shoot', ['1']]]))
+    } finally {
+      delete (HTMLInputElement.prototype as { webkitdirectory?: unknown }).webkitdirectory
+    }
+  })
+})
 
 // 27 Dec 2026, the user, testing it live: a new folder does not open until the page is loaded again. Between Enter and the
 // database's answer its card stood there deaf, and what was asked of it was lost without a word.

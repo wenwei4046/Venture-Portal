@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react'
 import { useEscape } from '@/components/hrv/overlay'
 import { writeCookie } from '@/lib/hr-view'
-import { binLeft, findDirs, libHref, linkHost, unmade, usualFor, type LibAt, type LibCo, type LibDir, type LibFile, type LibPage } from '@/lib/marketing/library'
+import { binLeft, dirTone, findDirs, libHref, LIB_DIRS, linkHost, unmade, usualFor, type LibAt, type LibCo, type LibDir, type LibFile, type LibPage } from '@/lib/marketing/library'
 import { MKT_LIB_COOKIE } from '@/lib/marketing-view'
 import { useDrop, useMenu, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -13,6 +13,7 @@ import MvPage from '../frame/Page'
 import { pressIfStill } from '../frame/press'
 import Beside, { useRoom } from './Beside'
 import { beside, CoLogo, DirCard, FileCard, FirmCard, GoingCard, NameIn } from './Covers'
+import { droppedDisk, entriesOf, pickedDisk, picksFolders, type Disk } from './disk'
 import FileWindow, { Big } from './FileWindow'
 import Head, { type Part } from './Head'
 import { pasteLink, saveTo, useLists, type Lists, type Take } from './lists'
@@ -25,7 +26,8 @@ import s from './library.module.css'
 
 // Marketing's own files (Marketing View v2, 2026-12-27 — note 14): first the company, then its folders — anybody makes them,
 // one in another — then the files. Covers or a list; a search looks through everything, the words on a picture too; what is
-// dropped from the disk, or dragged, goes where it lands. A file opens beside itself; several are ticked and go together.
+// dropped from the disk, or dragged, goes where it lands, a folder with all that is in it. A right click on a thing does
+// something to it, one beside them puts something new there. A file opens beside itself; several are ticked and go together.
 
 interface Panel {
   /** A file, or — what an AI reads of it — a folder or a company. */
@@ -107,6 +109,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
 
   // ── From the disk ───────────────────────────────────────────────────────────────
   const up = useRef<HTMLInputElement>(null)
+  const upDir = useRef<HTMLInputElement>(null)
   const one = useRef<HTMLInputElement>(null)
   const wants = useRef<{ co: LibCo; what: Parameters<Take>[1] } | null>(null)
   const make = useRef<HTMLButtonElement>(null)
@@ -134,6 +137,27 @@ export default function Library({ sent, can, list: seen, first, open }: {
     by.current = e?.currentTarget ?? null
     up.current?.click()
   }
+  /** Folders from the disk, as they stand there: into a folder, or at the top of a company; anywhere else it asks which. */
+  const saveDisk = (disk: Disk, to: LibAt) => {
+    if (!disk.dirs.length) return save(disk.files, to)
+    if (disk.dirs.length > LIB_DIRS) return lib.tell(`That is ${disk.dirs.length} folders. Up to ${LIB_DIRS} go at a time.`)
+    const into = to.t === 'dir' ? ix.dir(to.id) : undefined
+    const spot: Spot | null = into ? { folder: into.id, sub: into.sub } : to.t === 'co' && !disk.files.length ? { folder: null, sub: to.id } : null
+    if (spot) {
+      lib.sendDisk(disk, spot)
+      if (!('id' in at) || at.id !== (to as { id: string }).id || q) lib.go(to)
+      return
+    }
+    const asked = by.current?.isConnected ? by.current : make.current
+    const tops = disk.dirs.filter(d => d.way.length === 1)
+    if (asked) drop.open(asked, lists.where({
+      title: tops.length === 1 && !disk.files.length ? `Save ${tops[0].way[0]} to` : saveTo(disk.dirs.reduce((n, d) => n + d.files.length, disk.files.length)), co: to.t === 'co' ? to.id : null, top: !disk.files.length,
+      pick: x => saving.current(disk, x.folder ? { t: 'dir', id: x.folder } : { t: 'co', id: x.sub }),
+    }))
+  }
+  /** Read from the disk, or picked in a list, they come later: into the page as it is by then. */
+  const saving = useRef(saveDisk)
+  saving.current = saveDisk
   // A link just added opens where it stands, its name to be written.
   const [came, setCame] = useState<LibFile | null>(null)
   const addLink = (url: string, to: Spot) => {
@@ -175,7 +199,10 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const goneDirs = bin ? (page?.folders ?? []).filter(d => !lib.hidden.has(d.id)) : []
   const all = page?.files ?? []
   const cards = recent ? (list ? [] : all.slice(0, fits(wide))) : all
-  const going = useGoing().filter(g => !looking && (g.near ? g.near === (dir ?? own)?.id : !!dir && g.folder === dir.id))
+  const onWay = useGoing()
+  const going = onWay.filter(g => !looking && (g.near ? g.near === (dir ?? own)?.id : !!dir && g.folder === dir.id))
+  /** Folders something is on its way into, themselves or one in them. */
+  const filling = useMemo(() => new Set([...new Set(onWay.filter(g => !g.failed).map(g => g.folder))].flatMap(id => ix.way(id).map(d => d.id))), [onWay, ix])
   /** One that did not arrive, once more; whose folder was not made, it asks where. */
   const again = (id: string, by: HTMLElement) => {
     const g = going.find(x => x.id === id)
@@ -225,9 +252,13 @@ export default function Library({ sent, can, list: seen, first, open }: {
     return d ? lists.ofDir(d) : c && !isNew(c.id) ? lists.ofCo(c) : null
   }
   const menu = useMenu(el => {
-    const x = el.closest('input, textarea') ? null : thingOf(el)
+    // What stands in the bar, and what is being written, keep the browser's own.
+    if (el.closest('header, input, textarea, [role="status"]')) return null
+    const x = thingOf(el)
     const its = x && menuOf(x)
-    return x && its ? { el: x.el, list: its } : null
+    if (x) return its ? { el: x.el, list: its } : null
+    // Beside them all: what + makes.
+    return can.edit && !bin && wall.current ? { el: wall.current, list: making() } : null
   })
   const press = (e: MouseEvent<HTMLElement>) => {
     const button = (e.target as Element).closest<HTMLElement>('[data-do]')
@@ -294,8 +325,10 @@ export default function Library({ sent, can, list: seen, first, open }: {
       const c = to ? ix.co(to.id) : undefined
       if (disk) {
         by.current = to?.el ?? null
-        if ([...e.dataTransfer.items].some(x => x.webkitGetAsEntry?.()?.isDirectory)) return lib.tell('Open that folder and drop its files')
-        return save([...e.dataTransfer.files], to ? (c ? { t: 'co', id: c.id } : { t: 'dir', id: to.id }) : at.t === 'bin' ? { t: 'home' } : at)
+        const where: LibAt = to ? (c ? { t: 'co', id: c.id } : { t: 'dir', id: to.id }) : at.t === 'bin' ? { t: 'home' } : at
+        const folders = entriesOf(e.dataTransfer)
+        if (!folders) return save([...e.dataTransfer.files], where)
+        return void droppedDisk(folders).then(disk => saving.current(disk, where), () => lib.tell('That folder could not be read'))
       }
       if (!ids || !to) return
       if (c && !ids.every(id => ix.dir(id))) return drop.open(to.el, lists.moveTo(ids, c.id, untick))
@@ -324,7 +357,10 @@ export default function Library({ sent, can, list: seen, first, open }: {
       {q ? <button type="button" className={s.clear} title="Clear" aria-label="Clear the search" onClick={e => { e.preventDefault(); type('') }}><Icon name="x" /></button> : null}
     </label>
   )
-  const way: (LibCo | LibDir | null)[] = at.t === 'home' ? [] : looking || at.t === 'co' ? [null] : [null, ...(co ? [co] : []), ...(dir ? ix.way(dir.id).slice(0, -1) : [])]
+  const way: (LibCo | LibDir | null)[] = at.t === 'home' ? [] : looking || at.t === 'co' ? [null] : [null, ...(co ? [co] : [])]
+  const down = !looking && dir ? ix.way(dir.id).slice(0, -1) : []
+  /** Far down, the folders between the company and the one it stands in are behind one sign. */
+  const between = down.length > 2 ? down.slice(0, -1) : []
   const crumb = (x: LibCo | LibDir | null) => {
     const c = x && 'code' in x ? x : null
     const logo = c && beside(c).logo
@@ -343,11 +379,12 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const head = (looking || at.t === 'co') && co && has ? (
     <>{has.logo ? <CoLogo co={co} said={!has.word} /> : null}{has.word ? <span>{co.name}</span> : null}</>
   ) : <><span>{title}</span>{co ? <CoLogo co={co} className={`${s.small} ${s.ofPhone}`} said /> : null}</>
-  const making: DropList = {
+  const making = (): DropList => ({
     label: 'New', end: true,
     items: [
       { name: 'New folder', icon: 'newdir', do: next => (dir ? lib.newFolder(dir.sub, dir.id) : at.t === 'co' && co ? lib.newFolder(co.id, null) : next(lists.newIn())) },
       { name: 'Upload files', icon: 'upload', do: () => upload() },
+      ...(picksFolders() ? [{ name: 'Upload folder', icon: 'dir', do: () => { by.current = null; upDir.current?.click() } } as const] : []),
       {
         name: 'Add a link', icon: 'link',
         do: next => next(pasteLink(lib.tell, (url, api) => {
@@ -357,7 +394,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
         })),
       },
     ],
-  }
+  })
 
   // ── The things themselves ───────────────────────────────────────────────────────
   const nameIn = (label: 'Company name' | 'Folder name', value: string, placeholder?: string) => <NameIn value={value} typed={naming?.typed} label={label} placeholder={placeholder} most={label === 'Folder name' ? 60 : 80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
@@ -367,7 +404,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
   )
   const folder = (d: LibDir) => (
     <DirCard key={lib.keyOf(d.id)} dir={d} color={ix.hue(d)} faces={ix.faces(d.id)} tone={ix.co(d.sub)?.dot ?? ''} n={ix.count(d.id)} where={looking && !mixed ? ix.dir(d.parent)?.name : undefined} of={mixed ? ix.co(d.sub) : undefined}
-      into={over === d.id} can waits={lib.waits === d.id} drag={free} naming={naming?.what === 'dir' && naming.id === d.id ? nameIn('Folder name', d.name) : undefined} />
+      into={over === d.id} can waits={lib.waits === d.id || filling.has(d.id)} drag={free} naming={naming?.what === 'dir' && naming.id === d.id ? nameIn('Folder name', d.name) : undefined} />
   )
   const file = (x: LibFile) => {
     const d = ix.dir(x.folder)
@@ -393,9 +430,20 @@ export default function Library({ sent, can, list: seen, first, open }: {
 
   return (
     <LibProvider value={lib}>
-      <div className="contents" {...hands}>
+      <div className="contents" {...hands} {...menu}>
         <MvPage
-          title={title} page={room} scroller={scroller} look={s.bar} way={way.map(crumb)} head={head}
+          title={title} page={room} scroller={scroller} look={s.bar} head={head}
+          way={<>
+            {way.map(crumb)}
+            {between.length ? (
+              <span className={s.crumb}>
+                <button type="button" title={between.map(d => d.name).join(' › ')} aria-label="Folders between" aria-haspopup="menu"
+                  onClick={e => drop.choose(e, { label: 'Folders between', items: between.map((d, i) => ({ name: d.name, icon: 'dir', tone: dirTone(ix.hue(d))['--c'], deep: i, do: () => lib.go({ t: 'dir', id: d.id }) })) })}><Icon name="more" /></button>
+                <Icon name="right" />
+              </span>
+            ) : null}
+            {down.slice(between.length).map(crumb)}
+          </>}
           back={above ? { href: libHref(ix, above), label: (above.t === 'dir' ? ix.dir(above.id)?.name : above.t === 'co' ? ix.co(above.id)?.name : null) ?? 'Library', go: e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); lib.go(above) } } : undefined}
           tools={
             <>
@@ -408,7 +456,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
             </>
           }
           plus={can.edit ? (
-            <button ref={make} type="button" className={`${f.btn} ${f.make} ${s.new}`} aria-label="New" aria-haspopup="menu" onClick={e => { by.current = null; drop.choose(e, making) }}><Icon name="plus" /><span>New</span></button>
+            <button ref={make} type="button" className={`${f.btn} ${f.make} ${s.new}`} aria-label="New" aria-haspopup="menu" onClick={e => { by.current = null; drop.choose(e, making()) }}><Icon name="plus" /><span>New</span></button>
           ) : null}
           over={
             <>
@@ -418,7 +466,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
           }
         >
           <div className={s.findRow}>{find}</div>
-          <div ref={wall} className={marking ? s.marking : undefined} {...menu} onClick={press}>
+          <div ref={wall} className={marking ? s.marking : undefined} onClick={press}>
             {own ? <Head key={own.id} co={own} lists={lists} take={take} writing={writing?.co === own.id ? writing.part : null} write={part => write(part && { co: own.id, part })} /> : null}
             {list && (cos.length || dirs.length || cards.length || fresh) ? (
               <>
@@ -434,12 +482,13 @@ export default function Library({ sent, can, list: seen, first, open }: {
                     {can.manage && !looking ? <button type="button" className={s.plus} onClick={() => lib.name({ what: 'newco', id: 'newco', name: '' })}><Icon name="plus" />New company</button> : null}
                   </div>
                 ) : null}
-                {dirs.length || goneDirs.length || fresh || (own && tiles) ? (
-                  <div className={`${s.dirs}${mine ? ` ${s.slim}` : ''}${usual.length && tiles ? ` ${s.none}` : ''}`}>
+                {dirs.length || goneDirs.length || fresh || tiles ? (
+                  <div className={`${s.dirs}${mine || (dir && bare) ? ` ${s.slim}` : ''}${usual.length && tiles ? ` ${s.none}` : ''}`}>
                     {dirs.map(folder)}
                     {goneDirs.map(d => <DirCard key={d.id} dir={d} color={d.color} faces={d.faces} tone={ix.co(d.sub)?.dot ?? ''} n={null} of={mixed ? ix.co(d.sub) : undefined} can={can.edit || can.manage} />)}
                     {fresh ? <DirCard dir={{ id: '', name: fresh.name }} color="oklch(0.62 0.13 250)" faces={[]} tone="" n={null} naming={nameIn('Folder name', fresh.name)} /> : null}
                     {tiles ? <button type="button" className={s.plus} onClick={newDir}><Icon name="newdir" />New folder</button> : null}
+                    {tiles && dir && dirs.length && !mine ? <button type="button" className={s.plus} onClick={upload}><Icon name="upload" />Upload</button> : null}
                     {tiles && usual.length ? (
                       <button type="button" className={`${s.plus} ${s.usual}`} title={usual.map(u => u.name).join(', ')} onClick={() => own && lib.usual(own)}>
                         <span>{usual.map(u => <Icon key={u.name} name="dir" tone={u.color} />)}</span>Usual folders
@@ -463,12 +512,13 @@ export default function Library({ sent, can, list: seen, first, open }: {
             {files.failed && !page ? <div className={f.none}><p>It could not be read</p><button type="button" className={f.btn} onClick={files.again}>Try again</button></div>
               : !bare || fresh ? null
               : looking ? <div className={f.none}>{co ? `Nothing found in ${co.name}` : 'Nothing found'}</div>
-              : dir && can.edit ? <button type="button" className={s.empty} onClick={upload}><Icon name="upload" /><b>Upload</b><span>or drop files here</span></button>
+              : dir && can.edit ? <button type="button" className={s.empty} onClick={upload}><Icon name="upload" /><b>Upload</b><span>or drop files or folders here</span></button>
               : at.t === 'bin' || dir || (own && !can.edit) ? <div className={f.none}>Nothing here</div> : null}
             {others ? <button type="button" className={s.also} onClick={() => lib.go({ t: 'home' }, true)}><Icon name="find" />In other companies<small>{others}</small></button> : null}
             {binN ? <button type="button" className={s.also} onClick={() => lib.go({ t: 'bin', co: co?.id ?? null })}><Icon name="trash" />Recently deleted<small>{binN}</small></button> : null}
           </div>
           <input ref={up} type="file" multiple hidden aria-label="Upload files" onChange={e => { const l = [...e.target.files ?? []]; e.target.value = ''; save(l, at.t === 'bin' ? { t: 'home' } : at) }} />
+          <input ref={upDir} type="file" multiple hidden aria-label="Upload folder" {...{ webkitdirectory: '' }} onChange={e => { const l = [...e.target.files ?? []]; e.target.value = ''; if (l.length) saveDisk(pickedDisk(l), at.t === 'bin' ? { t: 'home' } : at) }} />
           <input ref={one} type="file" hidden aria-label="Choose one file" onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; if (x && wants.current) void lib.dress(wants.current.co, wants.current.what, x) }} />
         </MvPage>
       </div>
