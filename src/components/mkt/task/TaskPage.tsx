@@ -174,8 +174,10 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
     const who = helping?.id
     const viewer = who ? { me: who, edit: can.edit, approve: page.approveFor, manage: can.manage } : { me: page.me, edit: can.edit, approve: can.approve, manage: can.manage, as: can.as }
     const d = sub ? partDoc(page, sub, viewer, now) : taskDoc(page, viewer, now)
-    // Under a part of it, the stage in hand shows what stands in it by now: that is what the part is for.
-    if (inside?.here) return { ...d, stages: d.stages.map(s => ({ ...s, why: s.why === VIEW_ONLY ? '' : s.why, shows: s.at === 'now' && s.shows === 'asks' && begun(s.work) ? 'gave' as const : s.shows })) }
+    // Under a part of it, the stage in hand shows what stands in it by now: that is what the part is for. A part shows what came along with it, before it is accepted too.
+    const shown = (s: DocStage) => (s.at === 'now' && s.shows === 'asks' && s.idx === (sub ? 0 : s.idx) && begun(s.work) ? 'gave' as const : s.shows)
+    if (inside?.here) return { ...d, stages: d.stages.map(s => ({ ...s, why: s.why === VIEW_ONLY ? '' : s.why, shows: shown(s) })) }
+    if (sub) d.stages = d.stages.map(s => ({ ...s, shows: shown(s) }))
     // From a task to a part of it and back one goes on working for them.
     return !who ? d : {
       ...d, over: d.over && { ...d.over, href: withHelp(d.over.href, who) }, stages: d.stages.map(s => ({ ...s, subs: s.subs.map(u => ({ ...u, href: withHelp(u.href, who) })) })),

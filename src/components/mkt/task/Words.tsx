@@ -84,10 +84,14 @@ export default function Words({ label, field = label, value, onChange, flush, ma
       },
     })),
   ]
-  // The Library itself, as long as what is typed may still be one of these.
-  if (at && Library && (lines.length || !q)) lines.push({ key: 'library', do: () => setPicking({ from: at.from, end: caret.at }), line: <><Icon name="lib" /><span>Library</span></> })
+  // The Library itself, after the people — in view without scrolling —, as long as what is typed may still be one of these.
+  if (at && Library && (lines.length || !q)) lines.splice(people.length, 0, { key: 'library', do: () => setPicking({ from: at.from, end: caret.at }), line: <><Icon name="lib" /><span>Library</span></> })
   const { list, keys, aria } = useOffered(value, caret, at && lines.length ? { label: 'People and files', from: at.from, lines } : null)
   const [here, setHere] = useState(false)
+  // Under the field there may be no room for it — on a phone nearly never: it comes into view as it opens.
+  const offer = useRef<HTMLDivElement>(null)
+  const open = here && !!list
+  useEffect(() => { if (open) offer.current?.scrollIntoView?.({ block: 'nearest' }) }, [open])
   const shown = marksIn(value, known).filter(m => m.k === 'file')
 
   return (
@@ -97,7 +101,7 @@ export default function Words({ label, field = label, value, onChange, flush, ma
         onChange={e => { caret.heard(e.target.selectionStart ?? 0); onChange(e.target.value) }} onSelect={e => caret.selected(e.currentTarget.selectionStart ?? 0)}
         onKeyDown={e => { if (!e.nativeEvent.isComposing && e.keyCode !== 229) keys(e) }} onFocus={() => setHere(true)} onBlur={() => { setHere(false); leave() }}
       />
-      {here && list ? <div className={t.offer}>{list}</div> : null}
+      {open ? <div className={t.offer} ref={offer}>{list}</div> : null}
       {shown.length ? (
         <div className={t.namedFiles}>
           {shown.map(m => <a key={m.id} className={t.link} href={fileHref(m)} target="_blank" rel="noreferrer"><Icon name="file" /><span>{m.as}</span></a>)}

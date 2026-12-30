@@ -1034,6 +1034,11 @@ describe('a sub-task, and the whole of its task', () => {
     expect(screen.getByRole('link', { name: 'Logo.png' })).toBeInTheDocument()
     expect(within(stage('Edit')).getByRole('link', { name: /Subtitles/ }).getAttribute('aria-current')).toBe('page')
   })
+  it('what came along with it is seen before it is accepted', () => {
+    draw(page(MEI, {}, { subtasks: [PART({ title: 'Edit notes', field: 'Edit notes', ask: FORM[1], assignee: MEI, work: { vals: { 'Edit notes': 'Start with the logo' } } })] }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    expect(stage('Delivery')).toHaveTextContent('Start with the logo')
+    expect(button('Accept')).toBeInTheDocument()
+  })
   it('to be read: nothing of the task is pressed there, whoever looks', () => {
     open(RACHEL, MANAGER)
     for (const name of ['Script', 'Edit', 'Post']) expect(within(stage(name)).queryAllByRole('button').filter(b => /Assign|Nudge|Work for|Approve|Start|Send/.test(b.textContent + (b.getAttribute('aria-label') ?? '')))).toEqual([])
@@ -1102,7 +1107,7 @@ describe('@ in what one writes', () => {
   it('offers the team, the Library’s files and the Library; whoever is named is told once one has left the field, and once', async () => {
     draw(page(ALI), STAFF)
     let box = await type('Ask @')
-    expect(within(screen.getByRole('listbox', { name: 'People and files' })).getAllByRole('option').map(x => x.textContent)).toEqual(['AAli', 'MMei', 'RRachel', 'Raya poster.jpgCarres', 'Library'])
+    expect(within(screen.getByRole('listbox', { name: 'People and files' })).getAllByRole('option').map(x => x.textContent)).toEqual(['AAli', 'MMei', 'RRachel', 'Library', 'Raya poster.jpgCarres'])
     box = await type('Ask @me')
     await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }) })
     expect(box.value).toBe('Ask @Mei ')

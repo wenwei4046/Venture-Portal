@@ -232,7 +232,7 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
 /* Words one writes: after an @ what is offered stands under them, over what follows; the files they name, under them. */
 .words { position: relative; }
 .task:focus-within { position: relative; z-index: 1; }
-.offer { position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; width: min(340px, 100%); border-radius: 18px; background: rgb(var(--mv-sheet)); box-shadow: var(--mv-shadow-list); }
+.offer { scroll-margin: 100px 0 16px; position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; width: min(340px, 100%); border-radius: 18px; background: rgb(var(--mv-sheet)); box-shadow: var(--mv-shadow-list); }
 .offer > div { margin: 0; background: none; }
 .namedFiles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .named { font-weight: 600; color: var(--mv-run); }
