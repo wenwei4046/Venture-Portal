@@ -19,7 +19,7 @@ export interface GraphComment {
 export interface CommentPost { id?: string; adId?: string | null; message?: string; comments?: { data?: GraphComment[] } }
 export interface CommentThread { id: string; name: string; adId: string | null; url: string | null; post?: string; ig?: true; messages: HistoryMessage[] }
 
-/** Instagram's comment: `user` is there only on one our own account wrote; the names need `instagram_manage_comments`. */
+/** Instagram's comment: `user` is there only on one our own account wrote; the names need `instagram_manage_comments` (granted 2026-12-30). */
 interface IgComment { id?: string; timestamp?: string; text?: string; username?: string; user?: { id?: string }; replies?: { data?: IgComment[] } }
 export interface IgPost { id?: string; adId?: string | null; caption?: string; permalink?: string; comments?: { data?: IgComment[] } }
 

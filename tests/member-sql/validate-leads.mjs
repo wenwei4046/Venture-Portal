@@ -3056,7 +3056,28 @@ await db.exec(`
   const only = async ch => (await q('select public.lead_inbox_more($1, $2, $3::jsonb) l', ['', at(5), JSON.stringify({ channel: ch, brand: rg.brandId })]))[0].l
   check((await only('ig_comment')).map(c => c.id), [g1], 'and listed by channel')
   check((await only('comment')).every(c => c.channel === 'comment' && !c.commentIg), true, 'Facebook’s apart')
-  check((await q('select public.lead_reply_target($1) t', [await reply(g1)]))[0].t.commentIg, true, 'a reply knows it')
+  const mg = await reply(g1)
+  check((await q('select public.lead_reply_target($1) t', [mg]))[0].t.commentIg, true, 'a reply knows it')
+
+  // Its writer named, and answered it goes on as their Instagram chat (mig 20261230030000).
+  await run('20261230030000_lead_instagram_comment_reply')
+  await run('20261230030000_lead_instagram_comment_reply')
+  const igOne = (id, name) => ({ id, ig: true, name, messages: [{ mid: id, in: true, at: at(-15), body: 'price?' }] })
+  check(await say([igOne('17910001', 'aida.home')]), 0, 'nothing new')
+  check((await row(g1)).name, 'aida.home', 'but its writer is known now')
+  await say([igOne('17910001', 'someone.else')])
+  check((await row(g1)).name, 'aida.home', 'and a name kept stays')
+  check((await q('select public.lead_comment_to_chat($1, $2) ok', [mg, '770022']))[0].ok, true, 'becomes Instagram')
+  const g2 = await row(g1)
+  check([g2.channel, g2.psid, g2.name], ['instagram', '770022', 'aida.home'], 'the same person')
+  await say([igOne('17910002', 'aida.home')])
+  const g3 = await idOf('17910002')
+  check((await q('select public.lead_comment_to_chat($1, $2) ok', [await reply(g3), '770022']))[0].ok, false, 'never two Instagram chats of one person')
+  check((await q("select count(*)::int n from public.lead_events where contact_id = $1 and what like 'Answered on Instagram%'", [g3]))[0].n, 1, 'the timeline says so')
+  await say([one('910000_6', -5)])
+  const c6 = await idOf('910000_6')
+  check((await q('select public.lead_comment_to_chat($1, $2) ok', [await reply(c6), '770022']))[0].ok, true, 'a Facebook comment still goes on')
+  check((await row(c6)).channel, 'messenger', 'in Messenger')
 }
 
 console.log(`validate-leads: ${checks} checks passed`)

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { commentThreads, igCommentThreads, sweepAllComments } from './meta-comments'
-import { deliverToComment, COMMENT_IG, COMMENT_SHUT } from './messenger'
+import { deliverToComment, COMMENT_SHUT } from './messenger'
 
 const P = '5550001'
 const at = (m: number) => `2026-12-29T10:0${m}:00+0000`
@@ -85,15 +85,22 @@ describe('deliverToComment', () => {
     expect(await deliverToComment({ pageId: '5550003', commentId: '1_11', body: 'Hi', lastInAt: '2026-12-29T10:00:00Z' }, 'system-token-b', now, f)).toEqual({ mid: 'm.1', psid: '880011' })
     expect(sent).toEqual([{ recipient: { comment_id: '1_11' }, message: { text: 'Hi' } }])
   })
-  it('does not try an Instagram comment, which Meta has not allowed', async () => {
-    const never = vi.fn() as unknown as typeof fetch
-    expect(await deliverToComment({ pageId: '5550003', commentId: '1791', body: 'Hi', lastInAt: '2026-12-29T10:00:00Z', ig: true }, 's', now, never)).toEqual({ error: COMMENT_IG })
-    expect(never).not.toHaveBeenCalled()
+  it('answers an Instagram comment through the Page’s Instagram account', async () => {
+    const sent: string[] = []
+    const f = (ig: object) => (async (u: string, init?: RequestInit) => {
+      if (init?.method === 'POST') { sent.push(new URL(u).pathname, String(init.body)); return Response.json({ recipient_id: '770022', message_id: 'ig.1' }) }
+      return Response.json(String(u).includes('instagram_business_account') ? ig : { access_token: 't' })
+    }) as unknown as typeof fetch
+    const o = { pageId: '5550005', commentId: '1791', body: 'Hi', lastInAt: '2026-12-29T10:00:00Z', ig: true }
+    expect(await deliverToComment(o, 'system-token-d', now, f({ instagram_business_account: { id: '1784' } }))).toEqual({ mid: 'ig.1', psid: '770022' })
+    expect(sent).toEqual([expect.stringMatching(/\/1784\/messages$/), JSON.stringify({ recipient: { comment_id: '1791' }, message: { text: 'Hi' } })])
+    expect(await deliverToComment(o, 'system-token-d', now, f({}))).toEqual({ error: expect.stringContaining('which Instagram account') })
+    expect(sent).toHaveLength(2)
   })
   it('does not ask after 7 days, and says so of a comment answered before', async () => {
     const never = vi.fn() as unknown as typeof fetch
     expect(await deliverToComment({ pageId: '5550003', commentId: '1_11', body: 'Hi', lastInAt: '2026-12-20T10:00:00Z' }, 's', now, never)).toEqual({ error: COMMENT_SHUT })
     const f = (async (_u: string, init?: RequestInit) => (init?.method === 'POST' ? Response.json({ error: { code: 10900 } }, { status: 400 }) : Response.json({ access_token: 't' }))) as unknown as typeof fetch
-    expect(await deliverToComment({ pageId: '5550004', commentId: '1_11', body: 'Hi', lastInAt: '2026-12-29T10:00:00Z' }, 'system-token-c', now, f)).toEqual({ error: 'This comment has had its one private reply — go on in its Messenger chat.' })
+    expect(await deliverToComment({ pageId: '5550004', commentId: '1_11', body: 'Hi', lastInAt: '2026-12-29T10:00:00Z' }, 'system-token-c', now, f)).toEqual({ error: 'This comment has had its one private reply — go on in the customer’s chat.' })
   })
 })
