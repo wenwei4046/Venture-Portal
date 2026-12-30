@@ -47,6 +47,19 @@ export async function setMktTaskNotify(project: string, people: string[]): Promi
   return { ok: true, page: await fresh(db, project) }
 }
 
+/** Who is in charge of the task (2026-12-31, mig 20261231040000), with a stage of it or without — by whoever opened it, or a manager; of a run:
+ * of the whole recurring task. */
+export async function setMktInCharge(project: string, people: string[]): Promise<TaskDone> {
+  await requireAnyActionOn(['/marketing', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
+  if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
+  if (!Array.isArray(people) || people.length > 20 || !people.every(isId)) return { ok: false, reason: 'Pick people on Marketing’s team.' }
+  const db = await client()
+  const { error } = await db.rpc('mkt_task_in_charge', { p_project: project, p_people: people })
+  if (error) return { ok: false, reason: words(error, 'It could not be saved. Please try again.') }
+  freshen()
+  return { ok: true, page: await fresh(db, project) }
+}
+
 /** What the words of a field name with an @ (2026-12-31, mig 20261231050000): people, who hear of it, and files of the Library. `field`: '' for the note.
  * The database looks at the words as they are kept — so once they are. No page is drawn again: nothing the server draws has them. */
 export async function markMktWork(project: string, part: string | null, stage: number, field: string, marks: WorkMark[]): Promise<{ ok: true; marks: WorkMark[] } | { ok: false; reason: string }> {

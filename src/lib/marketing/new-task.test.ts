@@ -3,7 +3,7 @@ import { sampleStaff } from '@/test/mkt-sample'
 import { sampleFlowId, sampleNewTask } from '@/test/mkt-sample-newtask'
 import { addAsk, addStage, asksOf, setDays, setName, setWho, setYes, whoOf } from './flow-doc'
 import {
-  asksPic, blankForm, draftOf, dueWords, formOfDraft, heldCo, notFor, picOf, readAll, readTask, sameForm, sheetFromRow, taskInput, typedIn, waitsFor, waOk, withDoc, withLinks, type NewTaskSheet, type TaskForm,
+  asksPic, blankForm, countedAgain, daysMoved, draftOf, dueWords, formOfDraft, heldCo, notFor, picOf, readAll, readTask, sameForm, sheetFromRow, taskInput, typedIn, waitsFor, waOk, withDoc, withLinks, type NewTaskSheet, type TaskForm,
 } from './new-task'
 
 // 2026-12-27 — New Task as one window (Marketing View v2, note 08): what it reads, the days it makes, what Create waits for, the
@@ -110,6 +110,41 @@ describe('the day it is due', () => {
     expect([at('week', '2027-01-04'), at('week', '2027-01-08'), at('week', '2026-12-25'), at('', '2027-01-04')]).toEqual(['2026-12-30', '2027-01-05', '2026-12-24', ''])
   })
   it('says it with its weekday', () => { expect(dueWords('2026-12-25')).toBe('Fri, 25 Dec') })
+})
+
+// 2026-12-31 — Loo: "如果选择 working day … 也就是星期一到星期五。如果选择 normal day，就是正常的 day"; "比如 1 号是我 create task 的日子，那边是两天、一天、一天、一天，它就自动计算 due date".
+describe('working days, or every day there is', () => {
+  const four = [2, 1, 1, 1].reduce((d, n, k) => setDays(setName(k ? addStage(d, k) : d, k, `Stage ${k + 1}`), k, n), blankForm().own)
+  const first = sheet({ today: '2026-12-01' })
+
+  it('made on the 1st with two days, one, one and one: the 8th by working days, the 6th by every day — each stage by its own', () => {
+    const at = (allDays: boolean) => { const t = readTask(form({ own: four, allDays }), first); return [t.due, ...t.days] }
+    expect(at(false)).toEqual(['2026-12-08', '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-08'])
+    expect(at(true)).toEqual(['2026-12-06', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'])
+  })
+  it('a day somebody picked: the stages are counted back from it by the same days', () => {
+    const at = (allDays: boolean) => readTask(form({ own: four, allDays, due: '2026-12-15' }), first).days
+    expect([at(false), at(true)]).toEqual([['2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15'], ['2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15']])
+  })
+  it('one that repeats: the day it opens is so many days before; one of the older kind is due so many after it opens', () => {
+    const at = (allDays: boolean) => readTask(form({ own: four, allDays, every: 'week', due: '2027-01-08' }), first)
+    expect([at(false).opens, at(true).opens, at(true).due]).toEqual(['2027-01-01', '2027-01-03', '2027-01-08'])
+    const old = { freq: 'weekly' as const, days: [4], every: 1, start: '2026-12-03', endMode: 'never' as const }
+    const was = (allDays: boolean) => { const t = readTask(form({ own: four, allDays, every: 'week', rule: old }), first); return [t.opens, t.due] }
+    expect([was(false), was(true)]).toEqual([['2026-12-03', '2026-12-10'], ['2026-12-03', '2026-12-08']])
+  })
+  it('a stage takes other days: the day it is due is counted again, a picked one too; one that repeats, or another of a pack, keeps its own', () => {
+    expect([daysMoved(four, setDays(four, 0, 3)), daysMoved(four, setName(four, 0, 'Copy')), daysMoved(four, addStage(four, 4)), daysMoved(four, setWho(four, 0, MEI))]).toEqual([true, false, false, false])
+    expect(countedAgain(form({ due: '2026-12-15', dues: { a: '2026-12-15', b: '2026-12-16' } }))).toMatchObject({ due: '', dues: {} })
+    expect(countedAgain(form({ due: '2026-12-15', dues: { a: '2026-12-15', b: '2026-12-16' } }), 'a')).toMatchObject({ due: '', dues: { b: '2026-12-16' } })
+    expect(countedAgain(form({ due: '2026-12-15', every: 'week' })).due).toBe('2026-12-15')
+  })
+  it('the task says so, with whoever is in charge; without either, as ever', () => {
+    const f = form({ name: 'Banner', sub: CAR, own: written(), allDays: true, charge: [RACHEL, ALI] })
+    expect(taskInput(f, S, readTask(f, S), null)).toMatchObject({ everyDay: true, inCharge: [RACHEL, ALI], due: '2026-12-27' })
+    const g = { ...f, allDays: false, charge: [] }
+    expect(Object.keys(taskInput(g, S, readTask(g, S), null)).filter(k => k === 'everyDay' || k === 'inCharge')).toEqual([])
+  })
 })
 
 describe('a saved workflow', () => {
@@ -221,6 +256,11 @@ describe('kept as a draft', () => {
   it('opened and looked at it is the same; a word, a day, a person make it another', () => {
     const f = form({ name: 'X', sub: CAR, own: written() })
     expect([sameForm(f, back(f)), sameForm(f, { ...f }), sameForm(f, null), sameForm(f, { ...f, name: 'Y' }), sameForm(f, { ...f, due: '2027-01-08' }), sameForm(f, { ...f, own: setWho(f.own, 0, ALI) })]).toEqual([true, true, false, false, false, false])
+  })
+  it('…with the kind of days it counts and who is in charge; whoever has left since is none of them', () => {
+    const f = form({ name: 'Banner', sub: CAR, own: written(), allDays: true, charge: [RACHEL, ALI] })
+    expect([back(f), sameForm(f, back(f)), sameForm(f, { ...f, charge: [RACHEL] }), sameForm(f, { ...f, allDays: false })]).toEqual([f, true, false, false])
+    expect(back(f, sheet({ team: (sampleNewTask().team as { id: string }[]).filter(p => p.id !== ALI) })).charge).toEqual([RACHEL])
   })
   it('put back as it was', () => {
     const f = form({ name: 'New year banner', brief: 'Two sizes', sub: CAR, every: 'two', due: '2027-01-08', own: addAsk(written(), 0, 'Hook').doc, pic: { name: 'Lim', whatsapp: '019' }, from: { id: 'p1', track: 'T', title: 'x' }, to: { campaign: { id: 'c1', name: 'Raya sale', day: '2027-01-15' }, minutes: { id: 'm1', name: '' } } })

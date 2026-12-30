@@ -47,6 +47,7 @@
 .link:hover { background: rgb(var(--mv-black) / .08); }
 .link > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .link > svg { width: 15px; height: 15px; color: rgb(var(--mv-grey)); }
+.link > small { font-size: inherit; font-weight: 400; color: rgb(var(--mv-grey)); }
 .linkCamp > svg { color: var(--mv-camp); }
 .linkAdd { font-weight: 400; color: rgb(var(--mv-grey)); background: none; }
 .link.linkMore { justify-content: center; width: 32px; padding: 0; }

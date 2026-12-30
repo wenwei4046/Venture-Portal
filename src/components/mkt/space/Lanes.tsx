@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { memo, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
 import {
-  badOf, cardOf, hasIt, laneName, lineOf, rungLately, type Faces, type Lanes as OfLane, type SpaceAct, type SpaceFace, type SpaceLane, type SpaceTask,
+  badOf, cardOf, hasIt, isTheirs, laneName, lineOf, rungLately, type Faces, type Lanes as OfLane, type SpaceAct, type SpaceFace, type SpaceLane, type SpaceTask,
 } from '@/lib/marketing/space-lanes'
 import CoMark from '../frame/CoMark'
 import { Icon, type IconName } from '../frame/icons'
@@ -12,18 +12,18 @@ import { PlanDay } from '../frame/State'
 import f from '../frame/frame.module.css'
 import { TalkCount } from '../talk'
 import type { Held } from './useCarry'
+import { CHARGE } from './useGlide'
 import s from './space.module.css'
 
-// By status (note 02): seven lanes in four columns — Assigned over Pending, On the way over Approval, Waiting, Following over
-// Done — each drawn while something is in it, and while a card held may go to it. Assigned, this month, is never gone: empty,
-// the person's own buddy sits there. A card has one button, the next step itself; past this person and finished tasks are one
-// quiet list.
+// By status (note 02; Loo, 31 Dec 2026): eight lanes in four columns — Assigned over Pending, Ongoing over Approval, Coming soon over
+// Waiting, In charge over Done — each drawn while something is in it, and while a card held may go to it. Assigned, this month, is never
+// gone: empty, the person's own buddy sits there. A card has one button, the next step itself — on one that somebody else has, a bell for
+// them; what is finished is one quiet list.
 
-const COLUMNS: readonly (readonly (readonly SpaceLane[])[])[] = [[['new', 'todo']], [['way', 'ok']], [['wait'], ['follow', 'done']]]
+const COLUMNS: readonly (readonly (readonly SpaceLane[])[])[] = [[['new', 'todo']], [['way', 'ok']], [['soon', 'wait'], ['charge', 'done']]]
 /** What a phone folds: what waits for somebody else, and what is over. */
-const FOLDS: readonly SpaceLane[] = ['wait', 'done']
-const LISTS: readonly SpaceLane[] = ['follow', 'done']
-const SIGNS: Partial<Record<SpaceLane, IconName>> = { new: 'inbox', ok: 'stamp', wait: 'glass', follow: 'eye' }
+const FOLDS: readonly SpaceLane[] = ['wait', 'charge', 'done']
+const SIGNS: Partial<Record<SpaceLane, IconName>> = { new: 'inbox', ok: 'stamp', soon: 'walk', wait: 'glass', charge: 'key' }
 
 /** A lane's sign, as its tasks wear it. */
 export function LaneSign({ lane }: { lane: SpaceLane }) {
@@ -70,11 +70,12 @@ const Slot = memo(function Slot({ t, lane, me, faces, now, on, fresh, held, work
   const key = t.row.key
   const rung = rungLately(t, now)
   const act = works ? c.act : null
-  // Only on what is late or not accepted.
-  const bell = rings && lane === 'wait' && (c.late || c.since?.tone === 'late')
+  // Whoever is next follows up as they like; else only on what is late or not accepted.
+  const bell = rings && (lane === 'soon' || (isTheirs(lane) && (c.late || c.since?.tone === 'late')))
   const has = hasIt(t, faces).name
   return (
-    <article className={s.slot} data-row={key} data-spot={key} data-on={on || undefined} data-fresh={fresh || undefined} data-held={held || undefined}>
+    // In charge of what is also theirs to do, it stands twice: each place of its own.
+    <article className={s.slot} data-row={key} data-spot={lane === 'charge' ? `${CHARGE}${key}` : key} data-on={on || undefined} data-fresh={fresh || undefined} data-held={held || undefined}>
       <div className={s.top}>
         <CoMark co={t.row.co ?? { code: '', name: 'Marketing' }} className={s.mark} />
         <TalkCount id={key} code={t.row.code} className={s.talks} />
@@ -104,14 +105,14 @@ const Slot = memo(function Slot({ t, lane, me, faces, now, on, fresh, held, work
   )
 })
 
-const Line = memo(function Line({ t, faces, now, on, fresh }: { t: SpaceTask; faces: Faces; now: Date; on: boolean; fresh: boolean }) {
-  const l = lineOf(t, faces, now)
+const Line = memo(function Line({ t, on, fresh }: { t: SpaceTask; on: boolean; fresh: boolean }) {
+  const l = lineOf(t)
   return (
     <Link href={t.row.href} prefetch={false} className={s.row} data-row={t.row.key} data-spot={t.row.key} data-on={on || undefined} data-fresh={fresh || undefined}>
-      {t.done ? <LaneSign lane="done" /> : <i className={f.ring} style={{ '--p': `${t.row.stand.part}%` } as CSSProperties} aria-hidden="true" />}
+      <LaneSign lane="done" />
       <span>{t.row.name}<TalkCount id={t.row.key} code={t.row.code} className={s.talks} /></span>
       <small>{l.sub}</small>
-      <time title={l.says || undefined} data-tone={l.bad ? 'late' : undefined}>{t.done ? null : <Icon name={l.bad ? 'late' : 'flag'} />}{l.when}</time>
+      <time title="Finished">{l.when}</time>
     </Link>
   )
 })
@@ -164,10 +165,10 @@ export function Lanes(p: LanesProps) {
         </h2>
         {!list.length ? (
           <div className={s.empty}>{lane === 'new' && p.buddy ? <img src={`/buddies/${p.buddy.kind}.webp`} alt="" width={72} height={72} title={p.buddy.name || undefined} /> : null}</div>
-        ) : LISTS.includes(lane) ? (
-          <div className={s.ended}>{list.map(t => <Line key={t.row.key} t={t} faces={faces} now={now} on={t.row.key === p.on} fresh={t.row.key === p.fresh} />)}</div>
+        ) : lane === 'done' ? (
+          <div className={s.ended}>{list.map(t => <Line key={t.row.key} t={t} on={t.row.key === p.on} fresh={t.row.key === p.fresh} />)}</div>
         ) : list.map(t => (
-          <Slot key={t.row.key} t={t} lane={lane} me={me} faces={faces} now={now} on={t.row.key === p.on} fresh={t.row.key === p.fresh} held={t.row.key === held?.key}
+          <Slot key={t.row.key} t={t} lane={lane} me={me} faces={faces} now={now} on={t.row.key === p.on} fresh={t.row.key === p.fresh} held={t.row.key === held?.key && lane === held.from}
             works={p.works(t, lane)} whom={p.whom} why={p.why(t, lane)} rings={p.rings(t)} hands={p.hands} />
         ))}
       </section>

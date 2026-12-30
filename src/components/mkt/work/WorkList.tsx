@@ -37,7 +37,7 @@ type View = 'list' | 'card'
 
 const TABS: readonly { v: WorkTab; name: string; icon?: IconName }[] = [{ v: 'all', name: 'All' }, { v: 'task', name: 'Task', icon: 'task' }, { v: 'min', name: 'Minutes', icon: 'note' }, { v: 'camp', name: 'Campaign', icon: 'ads' }]
 const HEADS: readonly { v: WorkSort; name: string }[] = [
-  { v: 'co', name: 'Company' }, { v: 'code', name: 'ID' }, { v: 'name', name: 'Name' }, { v: 'who', name: 'Assignee' }, { v: 'rank', name: 'Status' }, { v: 'due', name: 'Date' },
+  { v: 'co', name: 'Company' }, { v: 'code', name: 'ID' }, { v: 'name', name: 'Name' }, { v: 'who', name: 'Assignee' }, { v: 'charge', name: 'In charge' }, { v: 'rank', name: 'Status' }, { v: 'due', name: 'Date' },
 ]
 const NAME: Record<WorkTab, string> = { all: 'Name', task: 'Task', min: 'Minutes', camp: 'Campaign' }
 const DATE: Record<WorkTab, string> = { all: 'Date', task: 'Due', min: 'Date', camp: 'Period' }
@@ -58,6 +58,9 @@ const leftAt = (): Left | null => {
   }
 }
 
+/** Who is in charge of it, where there is no column to say it in. */
+const Charge = ({ of }: { of: string }) => (of ? <small className={s.chargeBy} title="In charge"><Icon name="key" /><span><span className="sr-only">In charge: </span>{of}</span></small> : null)
+
 const Row = memo(function Row({ r, on, fresh }: { r: WorkRow; on: boolean; fresh: boolean }) {
   return (
     <tr data-row={r.key} data-kind={r.kind} data-on={on || undefined} data-fresh={fresh || undefined}>
@@ -72,8 +75,10 @@ const Row = memo(function Row({ r, on, fresh }: { r: WorkRow; on: boolean; fresh
           <TalkCount id={r.key} code={r.code} className={s.talks} />
         </span>
         <small className={s.code}>{r.code}<TalkCount id={r.key} code={r.code} className={s.talksBy} /></small>
+        <Charge of={r.charge} />
       </td>
       <td>{r.who}</td>
+      <td className={s.charge} title={r.charge || undefined}><span>{r.charge}</span></td>
       <td><State stand={r.stand} /></td>
       <td className={s.due}><span>{r.day}</span><PlanDay of={r.stand} /></td>
     </tr>
@@ -89,6 +94,7 @@ const Card = memo(function Card({ r, on, fresh }: { r: WorkRow; on: boolean; fre
       ) : null}
       <span className={s.cardName}>{r.camp ? <Mark icon="ads" says="Campaign" /> : null}{r.name}</span>
       <small className={s.code}>{r.code}<TalkCount id={r.key} code={r.code} className={s.talksBy} /></small>
+      <Charge of={r.charge} />
       <span className={s.cardFoot}><span>{r.who}</span><State stand={r.stand} /></span>
     </Link>
   )

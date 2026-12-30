@@ -61,6 +61,18 @@ describe('a quick task', () => {
     })
   })
 
+  // 2026-12-31 — who is in charge of all of it, with a step of it or without.
+  it('says who is in charge, more than one; nobody, and nothing of it is sent', async () => {
+    const start = (over: object) => card('create_marketing_task', { title: 'CNY poster', subsidiary: 'carres', kind: 'ads', steps: 'Design | Ali | 3', ...over })
+    const { s, words } = await start({ in_charge: 'Siti, ali, siti' })
+    expect(words).toBe('Start “CNY poster”\nFor: Carres\nKind: Ads\nIn charge: Siti, Ali Bin Abu\n1. Design: Ali Bin Abu · 3 working days\nWhoever has a step, or is in charge, is told.')
+    await run('create_marketing_task', s)
+    expect(sentTo('mkt_task_make')[0]).toMatchObject({ p_more: { inCharge: [SITI, ALI] } })
+    await run('create_marketing_task', (await start({})).s)
+    expect(sentTo('mkt_task_make')[0]).not.toHaveProperty('p_more')
+    await expect(start({ in_charge: 'Zed' })).rejects.toThrow('There is no person on Marketing\'s team Zed.')
+  })
+
   it('is asked back when a step, a person or the subsidiary is not clear', async () => {
     const start = (over: object) => settle('create_marketing_task', { title: 'X', subsidiary: 'CAR', kind: 'ads', steps: 'Design | Ali | 3', ...over })
     await expect(start({ steps: 'Design by Ali' })).rejects.toThrow('Step 1 is written: what | who | working days, 1 to 30 | who approves it.')

@@ -19,6 +19,8 @@ interface Before {
   until: number
 }
 
+/** The place of a card under In charge: its task may have one in another lane besides, and that is the one that goes on. */
+export const CHARGE = 'charge:'
 const spots = (root: HTMLElement | null) => [...(root?.querySelectorAll<HTMLElement>('[data-spot]') ?? [])]
 
 /** `landed`: told once the card has moved — is it in sight where it now stands? `spot`: a place of its own on the page; `row`:
@@ -36,7 +38,8 @@ export function useGlide(root: RefObject<HTMLElement | null>, scroller: RefObjec
     if (!b) return
     if (performance.now() > b.until) { before.current = null; return }
     const now = spots(root.current)
-    const own = now.find(el => el.dataset.row === b.key && el.offsetWidth > 0) ?? now.find(el => el.dataset.row === b.key) ?? null
+    const its = now.filter(el => el.dataset.row === b.key && !el.dataset.spot?.startsWith(CHARGE))
+    const own = its.find(el => el.offsetWidth > 0) ?? its[0] ?? null
     const from = own && b.was.get(own.dataset.spot ?? '')
     const box = own?.getBoundingClientRect()
     // Not drawn again yet: its lane has not changed, nor its place in it.

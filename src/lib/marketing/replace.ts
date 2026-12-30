@@ -9,7 +9,7 @@ import { calledName } from './called'
 import type { PickPerson } from './tasks'
 
 export type ReplaceGroup = 'tpl' | 'series' | 'up' | 'hand' | 'appr' | 'own'
-export type ReplaceRole = 'template' | 'series' | 'owner' | 'cand' | 'appr' | 'subtask' | 'project'
+export type ReplaceRole = 'template' | 'series' | 'owner' | 'cand' | 'appr' | 'subtask' | 'project' | 'charge'
 export type ReplaceTone = 'done' | 'waiting' | 'draft'
 
 /** A stage of a template or a series' plan that names them, and how. */
@@ -117,7 +117,7 @@ const strOrNull = (v: unknown) => (typeof v === 'string' && v ? v : null)
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 const GROUPS = new Set<ReplaceGroup>(['tpl', 'series', 'up', 'hand', 'appr', 'own'])
-const ROLES = new Set<ReplaceRole>(['template', 'series', 'owner', 'cand', 'appr', 'subtask', 'project'])
+const ROLES = new Set<ReplaceRole>(['template', 'series', 'owner', 'cand', 'appr', 'subtask', 'project', 'charge'])
 
 function placeFromRow(v: unknown): ReplacePlace | null {
   if (!isObj(v) || !str(v.key) || !GROUPS.has(v.grp as ReplaceGroup) || !ROLES.has(v.role as ReplaceRole)) return null
@@ -195,6 +195,8 @@ export function placeWords(p: ReplacePlace, nameOf: (id: string) => string): { t
     case 'project':
       return { title: p.title, detail: `${p.track} · ${p.series ? 'a series — its runs to come too' : 'Owner'}`, meta: p.due ? `due ${day(p.due)}` : null,
         red: false }
+    case 'charge':
+      return { title: p.title, detail: `${p.track} · In charge${p.series ? ' of every run' : ''}`, meta: p.due ? `due ${day(p.due)}` : null, red: false }
     default: {
       const title = `${p.title} — Stage ${p.n} ${p.stage}`
       if (p.role === 'cand') return { title, detail: `One of ${p.cands.length} 🔓 candidates (${p.cands.map(nameOf).join(' / ')})`, meta: p.starts ? `starts ${day(p.starts)}` : null, red: false }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  actorsNow, backTarget, bannerOf, dueAt, finishFromRow, flowDates, lateDays, levelFromRow, levelPassed,
+  actorsNow, backTarget, bannerOf, datesBack, daysBack, daysOn, dueAt, finishFromRow, flowDates, lateDays, levelFromRow, levelPassed,
   levelIds, levelText, levelWaits, overdueFires, overdueFromRow, overdueSummary, step, tileOf, turnOf, type FlowAt, type FlowStage,
 } from './flow'
 
@@ -61,6 +61,12 @@ describe('days', () => {
       { idx: 0, startsOn: '2026-11-13', dueOn: '2026-11-16' },
       { idx: 1, startsOn: '2026-11-17', dueOn: '2026-11-19' },
     ])
+  })
+  // 2026-12-31 — a task may count every day there is (mkt_shift_days, mkt_date_back); the same cases there: validate-marketing-day-kind.mjs.
+  it('or every day there is, where the task says so', () => {
+    expect([daysOn('2026-12-24', 3), daysOn('2026-12-24', 3, true), daysBack('2026-12-29', 3), daysBack('2026-12-29', 3, true)]).toEqual(['2026-12-29', '2026-12-27', '2026-12-24', '2026-12-26'])
+    expect([daysOn('2026-12-26', 0, true), daysBack('2026-12-26', 0, true)]).toEqual(['2026-12-26', '2026-12-26'])
+    expect([datesBack('2026-12-29', [2, 1, 2]), datesBack('2026-12-29', [2, 1, 2], true)]).toEqual([['2026-12-24', '2026-12-25', '2026-12-29'], ['2026-12-26', '2026-12-27', '2026-12-29']])
   })
   it('is due at 18:00 in the office and late by whole days rounded up', () => {
     expect(dueAt('2026-11-11').toISOString()).toBe('2026-11-11T10:00:00.000Z')

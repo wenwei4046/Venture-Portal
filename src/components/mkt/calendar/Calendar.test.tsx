@@ -21,7 +21,7 @@ const moves = vi.hoisted(() => ({ moveMktStage: vi.fn(), undoMktMove: vi.fn() })
 vi.mock('@/lib/marketing/calendar-actions', () => moves)
 const actions = vi.hoisted(() => ({ changeMktSubtask: vi.fn(), deleteMktProject: vi.fn(), removeMktSubtask: vi.fn(), restoreMktProject: vi.fn() }))
 vi.mock('@/lib/marketing/actions', () => actions)
-const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn() }))
+const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn(), setMktInCharge: vi.fn() }))
 vi.mock('@/lib/marketing/task-actions', () => taskActions)
 const campActions = vi.hoisted(() => ({ linkMktCampaign: vi.fn(), deleteMktCampaign: vi.fn(), restoreMktCampaign: vi.fn() }))
 vi.mock('@/lib/marketing/campaign-actions', () => campActions)
@@ -742,7 +742,7 @@ describe('comments', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     await press(tool('By company'))
     right(row(BACKDROP))
-    expect(says()).toEqual(['Comment', 'Pass to', 'Link minutes', 'Link campaign', 'Delete'])
+    expect(says()).toEqual(['Comment', 'Pass to', 'In charge', 'Link minutes', 'Link campaign', 'Delete'])
   })
 
   it('it is about the task, not its stage of that day: all its lines stand out, it goes under the task’s ID; the press that closes it opens nothing', async () => {

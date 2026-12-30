@@ -6,7 +6,7 @@
 import { everybody, indexBoard, isSeries, runsStages, waitsNow, type MktBoard, type MktProject, type MktStage, type MktSubtask } from './board'
 import { ASSIGN_ID, levelIds } from './flow'
 import { calledName } from './shell'
-import { laneOf, standNow, type SpaceStage, type SpaceTask, type SpaceWho } from './space-lanes'
+import { isIn, laneOf, standNow, type SpaceStage, type SpaceTask, type SpaceWho } from './space-lanes'
 import { heldTo, stageLane, subtaskLane } from './stand'
 import { handOn } from './task-doc'
 import { calledBy, heldBy, goesWith, mktMates, workRows, type WorkRow, type WorkViewer } from './work-list'
@@ -49,7 +49,7 @@ export function spaceWorkFromRow(v: unknown): SpaceWork | null {
   }
 }
 
-/** Everything one person has a part in, each as it stands. `viewer`: who looks — their own space, or a manager's look at it.
+/** Everything one person has a part in — their part over, it is in no lane, and by week it is what they did —, or is in charge of, each as it stands. `viewer`: who looks — their own space, or a manager's look at it.
  * `every`: whoever has a part in it. */
 export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer, now: Date, every = false): SpaceTask[] {
   const me = work.staff ?? ''
@@ -78,6 +78,7 @@ export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer,
       row: r, over: null, at, lane: done ? 'done' : stageLane(s), done: done ? p.doneAt || p.updatedAt || null : null,
       stages: stages.map((x): SpaceStage => ({ name: x.name, who: x.owner, due: heldTo(x), plan: x.dueOn, starts: x.startsOn, days: x.sla, doneAt: x.doneAt, yes: x.levels.map(l => levelIds(l).filter(id => id !== ASSIGN_ID)) })),
       waits: done ? [] : waitsNow(s), ...(s.levels[s.apprIdx]?.rule === 'all' ? { every: true as const } : {}), level: s.apprIdx, ver: s.ver, came: s.enteredAt, sent: s.submittedAt, from: hand.from, pic, missing: hand.missing, open: hand.open,
+      charge: p.inCharge ?? [], ...(p.everyDay ? { everyDay: true as const } : {}),
       opener: { id: p.owner, name: p.owner ? name(p.owner) : calledName(p.by ?? '') || '–' }, go: { says, pick }, nudge: work.nudges.get(p.id) ?? null, more: goes(r),
       had: (!!me && (p.owner === me || stages.some(x => x.owner === me && (done || x.status === 'done')))) || work.parts.has(p.id),
     }
@@ -89,7 +90,7 @@ export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer,
     const giver = s?.owner ?? null
     const sent = done || t.status === 'ready'
     const hand = inHand(t.id)
-    // It has no working days of its own: passed on or sent back too late, one.
+    // It has no days of its own: passed on or sent back too late, one.
     const plan = { plan: t.dueOn, starts: null, days: 1 }
     return {
       row: r, over: p.title, at: sent ? 1 : 0, lane: subtaskLane(t), done: done ? t.okAt ?? t.sentAt ?? t.createdAt : null,
@@ -98,6 +99,7 @@ export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer,
         { name: 'Review', who: giver, due: t.status === 'ready' ? heldTo(t) : t.dueOn, ...plan, doneAt: done ? t.okAt ?? t.sentAt : null, yes: [], review: true },
       ],
       waits: t.status === 'ready' && giver ? [giver] : [], level: 0, ver: t.v, came: t.givenAt ?? t.createdAt, sent: t.sentAt, from: hand.from, pic: null, missing: hand.missing, open: 0,
+      charge: p.inCharge ?? [], ...(p.everyDay ? { everyDay: true as const } : {}),
       opener: { id: giver, name: giver ? name(giver) : byLogin.get(t.by ?? '') ?? '–' }, go: { says: `Pass to ${has(giver)}`, pick: null }, nudge: work.nudges.get(t.id) ?? null, more: 0,
       had: (!!me && ((t.assignee === me && sent) || (giver === me && done) || (!!login && t.by === login))) || work.parts.has(t.id),
     }
@@ -114,7 +116,7 @@ export function spaceTasks(board: MktBoard, work: SpaceWork, viewer: WorkViewer,
       const its = row.get(t.id)
       return its ? part(p, its, t, stages.find(x => x.idx === t.stage), open) : null
     })
-    return [own, ...parts].filter((t): t is SpaceTask => !!t && (every || laneOf(t, me) !== null))
+    return [own, ...parts].filter((t): t is SpaceTask => !!t && (every || t.had || isIn(t, me)))
   })
 }
 

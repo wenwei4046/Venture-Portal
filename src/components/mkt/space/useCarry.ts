@@ -67,6 +67,8 @@ export function useCarry({ board, scroller, moves, onLift, onDrop, onHeld }: {
     if (!el || !lane || target.closest('button')) return
     const key = el.dataset.row ?? ''
     const from = lane.dataset.lane as SpaceLane
+    // What one is in charge of is looked at there; it is taken on in its own lane.
+    if (from === 'charge') return
     const may = on.current.moves(key)
     if (may === undefined) return
     const { pointerId, pointerType, clientX: x0, clientY: y0 } = e

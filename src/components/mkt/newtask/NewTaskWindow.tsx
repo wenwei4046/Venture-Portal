@@ -6,7 +6,7 @@ import { createMktTask } from '@/lib/marketing/actions'
 import { shortDay } from '@/lib/marketing/board'
 import { flowSize, isBlank, usedDoc, type PutDoc } from '@/lib/marketing/flow-doc'
 import { NEW_FLOW } from '@/lib/marketing/flows'
-import { asksPic, daysOf, dueWords, heldCo, notFor, picOf, readAll, readTask, taskInput, typedIn, waitsFor, withDoc, type OneTask, type TaskForm } from '@/lib/marketing/new-task'
+import { asksPic, countedAgain, daysMoved, daysOf, dueWords, heldCo, notFor, picOf, readAll, readTask, taskInput, typedIn, waitsFor, withDoc, type OneTask, type TaskForm } from '@/lib/marketing/new-task'
 import type { TaskLinks } from '@/lib/marketing/new-task-links'
 import { EVERY, everyNote, everyOf, ruleName, type Every } from '@/lib/marketing/recur'
 import { officeDay, officeToday } from '@/lib/office-time'
@@ -19,6 +19,7 @@ import { useDrop, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Layer } from '../frame/Layer'
+import { teamList } from '../task/team'
 import { forget, type Say } from './keep'
 import type { MadeTask, OpenHow } from './open'
 import Rows from './Rows'
@@ -151,11 +152,25 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   const people = useMemo(() => sheet?.people ?? [], [sheet])
   const nameOf = useMemo(() => { const by = new Map(people.map(p => [p.id, p.name])); return (id: string) => by.get(id) ?? '' }, [people])
 
+  /** The day somebody had picked gave way to the one counted again: said, with a way back to it. */
+  const dueSaid = (was: TaskForm, to: TaskForm) => {
+    if (!task?.picked || was.every || !sheet) return
+    say(`Due ${dueWords(readTask(to, sheet, pack ? task.key : to.flow).due)}`, () => put(now => ({ ...now, due: was.due, dues: was.dues })))
+  }
+  /** Its stages' days: Monday to Friday, or every day there is. */
+  const countBy = (allDays: boolean) => {
+    if (allDays === form.allDays) return
+    const to = { ...countedAgain(form), allDays }
+    put(() => to)
+    dueSaid(form, to)
+  }
   const onDoc: PutDoc = (next, back) => {
     if (!task || !sheet) return
     const was = form
-    const to = withDoc(was, task, next)
+    const moved = daysMoved(task.doc, next)
+    const to = moved ? countedAgain(withDoc(was, task, next), task.key) : withDoc(was, task, next)
     put(() => to)
+    if (moved) dueSaid(was, to)
     // A saved workflow's stages changed: they are this task's own now, in the place of any written here before.
     const over = !!task.pick && !to.flow && !isBlank(was.own)
     if (!over && !back) return
@@ -267,6 +282,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   ]
   const setDue = (d: string) => put(now => (pack && task ? { ...now, dues: { ...now.dues, [task.key]: d } } : { ...now, due: d }))
   const words = form.brief.trim()
+  const leads = form.charge.map(nameOf).filter(Boolean).join(', ')
   // Made for a campaign or a product sold, it is that company's; taken off the campaign, it is anybody's again.
   const held = heldCo(form)
   const cos = (sheet?.subs ?? []).filter(c => !held || c.id === held)
@@ -306,24 +322,26 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
           {more.length ? <button type="button" className={f.round} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'More', end: true, items: more })}><Icon name="more" /></button> : null}
           <button type="button" className={f.round} title="Close" aria-label="Close" onClick={close}><Icon name="x" /></button>
         </div>
-        {pack || form.from || words || madeFor.length ? (
-          <div className={s.links} role="group" aria-label="Linked">
-            {pack ? <span className={s.link} title="Product"><Icon name="pack" /><span>{pack.name}</span></span> : null}
-            {madeFor.map(a => (
-              <span key={a.v} className={`${s.link}${a.v === 'campaign' ? ` ${s.linkCamp}` : ''}`} title={a.title}>
-                <Icon name={a.icon} /><span>{a.name}</span>
-                <button type="button" title="Take off" aria-label={`Not for ${a.name}`} onClick={() => put(now => notFor(now, a.v))}><Icon name="x" /></button>
-              </span>
-            ))}
-            {form.from ? (
-              <span className={s.link} title={`Opened from ${form.from.track}`}>
-                <Icon name="link" /><span>{form.from.title}</span>
-                <button type="button" title="Take off" aria-label={`Not from ${form.from.title}`} onClick={() => put(now => ({ ...now, from: null }))}><Icon name="x" /></button>
-              </span>
-            ) : null}
-            {words ? <button type="button" className={s.link} title="Brief" aria-label={`Brief: ${words}`} aria-haspopup="dialog" onClick={e => choose(e, briefList(form.brief, v => put(now => ({ ...now, brief: v }))))}><Icon name="text" /><span>{words.split('\n')[0]}</span></button> : null}
-          </div>
-        ) : null}
+        <div className={s.links} role="group" aria-label="Linked">
+          <button type="button" className={`${s.link}${leads ? '' : ` ${s.linkAdd}`}`} aria-haspopup="menu" disabled={!sheet}
+            onClick={e => choose(e, teamList({ label: 'In charge', now: form.charge, mates: people, keep: to => put(now => ({ ...now, charge: to })) }))}>
+            <Icon name={leads ? 'key' : 'plus'} /><small>In charge</small>{leads ? <span>{leads}</span> : null}
+          </button>
+          {pack ? <span className={s.link} title="Product"><Icon name="pack" /><span>{pack.name}</span></span> : null}
+          {madeFor.map(a => (
+            <span key={a.v} className={`${s.link}${a.v === 'campaign' ? ` ${s.linkCamp}` : ''}`} title={a.title}>
+              <Icon name={a.icon} /><span>{a.name}</span>
+              <button type="button" title="Take off" aria-label={`Not for ${a.name}`} onClick={() => put(now => notFor(now, a.v))}><Icon name="x" /></button>
+            </span>
+          ))}
+          {form.from ? (
+            <span className={s.link} title={`Opened from ${form.from.track}`}>
+              <Icon name="link" /><span>{form.from.title}</span>
+              <button type="button" title="Take off" aria-label={`Not from ${form.from.title}`} onClick={() => put(now => ({ ...now, from: null }))}><Icon name="x" /></button>
+            </span>
+          ) : null}
+          {words ? <button type="button" className={s.link} title="Brief" aria-label={`Brief: ${words}`} aria-haspopup="dialog" onClick={e => choose(e, briefList(form.brief, v => put(now => ({ ...now, brief: v }))))}><Icon name="text" /><span>{words.split('\n')[0]}</span></button> : null}
+        </div>
         {failed ? <div className={s.wrong}><span>It could not be read</span><button type="button" className={f.btn} onClick={again}>Try again</button></div> : !sheet || !task ? <div className={s.wait} /> : (
           <>
             <div
@@ -386,6 +404,10 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
                 <span>{dueWords(task.due)}</span><Icon name="pick" />
               </button>
             ) : null}
+            <div className={`${f.seg} ${f.words} ${s.kind}`} role="group" aria-label="Days counted">
+              <button type="button" aria-pressed={!form.allDays} onClick={() => countBy(false)}>Working day</button>
+              <button type="button" aria-pressed={form.allDays} onClick={() => countBy(true)}>Normal day</button>
+            </div>
             {task?.opens && sheet ? <span>{task.opens === sheet.today ? 'Opens today' : `Opens ${dueWords(task.opens)}`}</span> : null}
           </div>
           <button ref={createBtn} type="submit" className={`${f.btn} ${f.dark} ${s.create}`} title={waits || undefined} disabled={!!waits || sending}>Create</button>

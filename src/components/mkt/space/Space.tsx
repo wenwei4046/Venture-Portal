@@ -11,11 +11,11 @@ import type { CampRow } from '@/lib/marketing/campaigns'
 import { withHelp } from '@/lib/marketing/help'
 import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import {
-  aheadOf, facesOf, hasIt, inMonth, laneName, laneOf, lanesOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, nudgeOf, passOn, rungLately, seenAt, spanWords, stateOf, stepOn, weekBoard, whyOf,
+  aheadOf, facesOf, hasIt, inChargeOf, inMonth, isTheirs, laneName, laneOf, lanesOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, nudgeOf, passOn, rungLately, seenAt, spanWords, stateOf, stepOn, weekBoard, whyOf,
   type SpaceAct, type SpaceLane, type SpaceMate, type SpaceMonth, type SpaceStep, type SpaceTask, type SpaceViewer,
 } from '@/lib/marketing/space-lanes'
 import type { MktTaskPage } from '@/lib/marketing/task'
-import { reassignMktStage } from '@/lib/marketing/task-actions'
+import { reassignMktStage, setMktInCharge } from '@/lib/marketing/task-actions'
 import { goesWith, mateNote, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { calledName } from '@/lib/marketing/shell'
 import { officeDay } from '@/lib/office-time'
@@ -36,6 +36,7 @@ import { minList, NO_MINUTES, useMinLinks } from '../minutes/useMinLinks'
 import { useTalk, useTalkOn } from '../talk'
 import Talk from '../talk/Talk'
 import Cheer from '../task/Cheer'
+import { leadList } from '../task/team'
 import AuditLook from '../work/AuditLook'
 import { usePeek } from '../work/usePeek'
 import { draws, LaneSign, Lanes, Letter, type SlotHands } from './Lanes'
@@ -46,8 +47,8 @@ import { calm, useGlide } from './useGlide'
 import Weeks from './Weeks'
 import s from './space.module.css'
 
-// My Space (Marketing View v2, 2026-12-27 — note 02): only what one person has a part in, by whose turn it is — seven lanes —
-// or week by week, a month at a time. A card's button is its next step itself, and so is dragging it to its next lane; what
+// My Space (Marketing View v2, 2026-12-27 — note 02): only what one person has a part in, by whose turn it is — and what they are in
+// charge of (Loo, 31 Dec 2026) — or week by week, a month at a time. A card's button is its next step itself, and so is dragging it to its next lane; what
 // still has to be filled in opens its page. A step is drawn at once and the card glides on; refused, it goes back and says
 // why. A manager may look at anybody's: there he may nudge, pass on and delete, as on a task's page — and, once he says so, work for
 // them (2026-12-27): the same buttons, each with whom it is for, under a band that says it too. The address keeps it (`?for=`).
@@ -288,7 +289,11 @@ function Mine({ at, who, tasks: sent, mates, former = NOBODY, viewer, picks, app
       if (part) return what === 'send' ? deliverMktSubtask(task, part) : takeMktSubtask(task, part, what === 'start')
       return what === 'accept' ? acceptMktStage(task, at_) : startMktStage(task, at_)
     }
-    void run(t, stepOn(t, what, who, now.toISOString(), pick), press)
+    const next = stepOn(t, what, who, now.toISOString(), pick)
+    void run(t, next, press).then(ok => {
+      // Nothing of theirs is left on it: it is gone from here, and who has it now is said.
+      if (ok && laneOf(next, who) === null && !inChargeOf(next, who)) say(`${t.row.name} → ${hasIt(next, faces).name}`)
+    })
   }
   const people = (fits: (m: MktMate) => boolean = () => true, off: (m: MktMate) => boolean = () => false): DropItem[] =>
     mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: mateNote(m), off: off(m) }))
@@ -313,6 +318,13 @@ function Mine({ at, who, tasks: sent, mates, former = NOBODY, viewer, picks, app
     const { task, part, idx } = t.row
     void run(t, passOn(t, staff, { id: viewer.id, name: faces(viewer.id).name }, now.toISOString(), who), () => (part ? changeMktSubtask(task, part, { staff }) : reassignMktStage(task, idx, staff)))
       .then(ok => { if (ok) say(`${t.row.name} → ${faces(staff).name}`) })
+  }
+  /** Who is in charge of it, kept as each is ticked: the page that comes with the answer has it under In charge, or no more. */
+  const lead = async ({ row: r }: SpaceTask, to: string[]) => {
+    const x = await setMktInCharge(r.task, to).catch(() => ({ ok: false as const, reason: UNSAVED }))
+    if (x.ok) return
+    say(x.reason)
+    reread()
   }
   /** Gone at once; back when it could not be. */
   const leave = (r: WorkRow) => {
@@ -392,6 +404,7 @@ function Mine({ at, who, tasks: sent, mates, former = NOBODY, viewer, picks, app
         do: next => next({ label: 'Pass to', now: r.staff ?? '', pick: v => pass(t, v), items: people(undefined, m => !!r.part && m.id === r.giver) }),
       })
     }
+    if (r.may.lead) items.push({ name: 'In charge', icon: 'key', do: next => next(leadList(r, mates, to => void lead(t, to))) })
     if (can.link && !r.part) items.push({ name: 'Link minutes', icon: 'note', do: next => next(minsFor(t)) }, { name: 'Link campaign', icon: 'ads', do: next => next(campsFor(t)) })
     if (r.may.remove) {
       const name = r.part ? 'Take back' : 'Delete'
@@ -534,7 +547,7 @@ function Mine({ at, who, tasks: sent, mates, former = NOBODY, viewer, picks, app
     of: shown, me: who, faces, now, here: !k, buddy: k ? null : pet, on: lit, fresh, held: carry.held, whom, rings, hands,
     // Somebody's own yes is pressed for them only where that is open.
     works: (t: SpaceTask, lane: SpaceLane) => works && (lane !== 'ok' || !helping || approveFor || !!t.row.part),
-    why: (t: SpaceTask, lane: SpaceLane) => whyOf(t, faces, login, lane === 'wait' ? null : as),
+    why: (t: SpaceTask, lane: SpaceLane) => whyOf(t, faces, login, isTheirs(lane) ? null : as),
     opened: (lane: SpaceLane) => wide[foldKey(lane)] ?? k !== 0, onFold: (lane: SpaceLane) => setWide(w => ({ ...w, [foldKey(lane)]: !(w[foldKey(lane)] ?? k !== 0) })),
   }
   const nothing = by === 'lane' && !(Object.keys(shown) as SpaceLane[]).some(l => draws(lanesProps, l))

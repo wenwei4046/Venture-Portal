@@ -5,7 +5,7 @@
 
 import type { IconName } from '@/components/mkt/frame/icons'
 import { shortDay, WEEKDAYS, weekdayOf } from './board'
-import { addWorkDays, ASSIGN_ID, backWorkDays, datesBack, PIC_ID } from './flow'
+import { ASSIGN_ID, datesBack, daysBack, daysOn, PIC_ID } from './flow'
 import { blankDoc, docFromRow, docPayload, flowDays, flowIcon, isBlank, sameWork, taskStages, tidyDoc, usedDoc, whoOf, type FlowDoc } from './flow-doc'
 import { byName, flowCalled, peopleFromRow, type FlowPerson } from './flows'
 import { EVERY, everyOf, everyRule, nextOf, ruleFromRow, rulePayload, type Every, type RecurRule } from './recur'
@@ -132,6 +132,10 @@ export interface TaskForm {
   flow: string
   /** The day picked; '' while nobody has: the earliest it can be done by. */
   due: string
+  /** Its stages' days are every day there is — *Normal day* —, not Monday to Friday (Loo, 31 Dec 2026). */
+  allDays: boolean
+  /** Who is in charge of it, by staff id: with a stage of it or without. */
+  charge: string[]
   own: FlowDoc
   /** A saved workflow's stages with this task's own people, days and approvals, by its id. */
   tuned: Readonly<Record<string, FlowDoc>>
@@ -145,7 +149,7 @@ export interface TaskForm {
 }
 
 export const blankForm = (): TaskForm => ({
-  name: '', brief: '', sub: '', every: '', rule: null, flow: '', due: '', own: blankDoc(), tuned: {}, dues: {}, names: {}, pic: null, from: null, to: {},
+  name: '', brief: '', sub: '', every: '', rule: null, flow: '', due: '', allDays: false, charge: [], own: blankDoc(), tuned: {}, dues: {}, names: {}, pic: null, from: null, to: {},
 })
 
 /** The company its task has to be: that of what was sold, or of its campaign; '' while it is anybody's to pick. */
@@ -232,7 +236,7 @@ export function readTask(f: TaskForm, sheet: NewTaskSheet, key = f.flow): OneTas
   const kept = f.tuned[key]
   const doc = pick ? (kept && sameWork(kept, pick.doc) ? kept : pick.doc) : f.own
   const work = pick ? doc : usedDoc(doc)
-  const soon = addWorkDays(sheet.today, flowDays(work))
+  const soon = daysOn(sheet.today, flowDays(work), f.allDays)
   const day = f.to.campaign?.day ?? ''
   const own = (job ? f.dues[key] : f.due) || ''
   const at = own || (day > soon ? day : soon)
@@ -242,15 +246,15 @@ export function readTask(f: TaskForm, sheet: NewTaskSheet, key = f.flow): OneTas
   if (rule?.first) {
     due = nextOf({ ...rule, start: rule.first }, rule.first) || at
     rule = { ...rule, first: due }
-    // As mkt_recur_days: as many working days before as its stages take, never before it is made.
-    const back = backWorkDays(due, flowDays(work))
+    // As mkt_recur_days: as many days before as its stages take, never before it is made.
+    const back = daysBack(due, flowDays(work), f.allDays)
     opens = back > sheet.today ? back : sheet.today
   } else if (rule) {
     // The older kind: its days are those a run opens on, and each is due once its stages have had theirs.
     opens = nextOf(rule, sheet.today)
-    due = opens ? addWorkDays(opens, flowDays(work)) : at
+    due = opens ? daysOn(opens, flowDays(work), f.allDays) : at
   }
-  return { key, name: job ? f.names[key] ?? job.name : f.name, pick, doc, work, due, picked: !!own, days: datesBack(due, work.stages.map(s => s.sla)), rule, opens }
+  return { key, name: job ? f.names[key] ?? job.name : f.name, pick, doc, work, due, picked: !!own, days: datesBack(due, work.stages.map(s => s.sla), f.allDays), rule, opens }
 }
 /** The day of each of its stages, by the stage's key. */
 export const daysOf = (t: OneTask): ReadonlyMap<string, string> => new Map(t.work.stages.map((g, k) => [g.sid, t.days[k]]))
@@ -262,6 +266,14 @@ export function withDoc(f: TaskForm, t: OneTask, next: FlowDoc): TaskForm {
   if (t.pick && sameWork(t.pick.doc, next)) return { ...f, tuned: { ...f.tuned, [t.key]: next } }
   return { ...f, own: next, flow: '' }
 }
+
+/** A stage takes more days now, or fewer. */
+export const daysMoved = (was: FlowDoc, now: FlowDoc) => now.stages.some(s => was.stages.some(x => x.sid === s.sid && x.sla !== s.sla))
+/** The day it is due, counted again from today: a stage takes other days, or its days are of the other kind — also over a day somebody had
+ * picked (Loo, 31 Dec 2026: "上面的 day 改动的话，due 就 … 自动计算"). One that repeats keeps its day, which is the one it repeats on. `key`: that
+ * one of a pack's; none, all of them. */
+export const countedAgain = (f: TaskForm, key?: string): TaskForm =>
+  (f.every ? f : { ...f, due: '', dues: key === undefined ? {} : Object.fromEntries(Object.entries(f.dues).filter(([k]) => k !== key)) })
 
 /** What Create still waits for; '' when nothing. */
 export function waitsFor(f: TaskForm, tasks: readonly OneTask[]): string {
@@ -298,6 +310,7 @@ export function taskInput(f: TaskForm, sheet: NewTaskSheet, t: OneTask, draft: s
     sub: f.sub, kind: f.every ? 'recurring' : 'quick', title: t.name.trim().slice(0, 140), type: (t.pick && TYPES[t.pick.icon]) || 'other', brief: f.brief,
     stages: taskStages(work, !!t.pick), recur: t.rule && rulePayload(t.rule), due: f.every || (!t.picked && t.due < now) ? null : t.due,
     from: f.from?.id ?? null, template: t.pick ? { id: t.pick.id, version: t.pick.version } : null, pic: asksPic([t]) ? picOf(f, sheet) : null, links: idsOf(f.to), draft,
+    ...(f.allDays ? { everyDay: true } : {}), ...(f.charge.length ? { inCharge: f.charge } : {}),
   }
 }
 
@@ -309,7 +322,7 @@ export const dueWords = (day: string) => `${WEEKDAYS[weekdayOf(day)]}, ${shortDa
 /** The form as a draft keeps it. `title`, `sub` and `mode` are read by the list of them (mkt_new_drafts). */
 export const draftOf = (f: TaskForm): Record<string, unknown> => ({
   v: 2, title: f.name, sub: f.sub, mode: f.every ? 'recurring' : 'task', brief: f.brief, every: f.every, rule: f.rule && rulePayload(f.rule), flow: f.flow, due: f.due, own: docPayload(f.own),
-  tuned: f.tuned[f.flow] ? docPayload(f.tuned[f.flow]) : null, pic: f.pic, from: f.from, to: f.to,
+  tuned: f.tuned[f.flow] ? docPayload(f.tuned[f.flow]) : null, pic: f.pic, from: f.from, to: f.to, allDays: f.allDays, charge: f.charge,
 })
 
 /** As a draft holds them, one is what the other is: opened and closed again, nothing was changed. */
@@ -346,6 +359,7 @@ export function formOfDraft(data: unknown, sheet: NewTaskSheet): TaskForm {
   return {
     ...base, sub: heldCo({ to }) || base.sub, every: EVERY.find(e => e.v === data.every)?.v ?? '', rule: ruleFromRow(data.rule), flow, due: DAY.test(str(data.due)) && str(data.due) >= sheet.today ? str(data.due) : '',
     own: docOf(data.own) ?? f.own, tuned: tuned ? { [flow]: tuned } : {}, pic, from, to,
+    allDays: data.allDays === true, charge: (Array.isArray(data.charge) ? data.charge : []).filter((id): id is string => sheet.people.some(p => p.id === id)),
   }
 }
 
