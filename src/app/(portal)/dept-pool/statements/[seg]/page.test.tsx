@@ -218,7 +218,7 @@ describe('a department’s own Cash Flow under Dept Pool', () => {
 
 describe('who and what the page is for', () => {
   it('is no page for a department it does not list', async () => {
-    await expect(page('director')).rejects.toThrow('NEXT_NOT_FOUND')
+    await expect(page('no-such-department')).rejects.toThrow('NEXT_NOT_FOUND')
     expect(mocks.buildPnlAccounts).not.toHaveBeenCalled()
   })
 

@@ -59,6 +59,7 @@ const DEPT_ICON: Readonly<Record<string, HrIconName>> = {
   finance: 'payroll',
   hr: 'staff',
   'director-office': 'director',
+  director: 'director',
 }
 
 const link = (
@@ -80,7 +81,7 @@ export interface FinNavOptions {
   principal?: boolean
 }
 
-/** Finance's sections, with Dept Pool's departments from the registry (the five when none is handed in). */
+/** Finance's sections, with Dept Pool's departments from the registry (the six when none is handed in). */
 export function finNavSections(data: NavData, opts: FinNavOptions = {}): HrNavSection[] {
   const depts = data.deptPoolDepts ?? statementDepts([])
   return [
