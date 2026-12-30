@@ -29,14 +29,15 @@ const REGISTRY = [
 ]
 
 describe('the departments Dept Pool lists', () => {
-  it('is Venture, Marketing, Finance, HR and Director Office, then each department added since', () => {
+  it('is Venture, Marketing, Finance, HR, Director Office and Director, then each department added since', () => {
     expect(statementDepts(REGISTRY).map((d) => d.label)).toEqual([
-      'Venture', 'Marketing', 'Finance', 'HR', 'Director Office', 'IT', 'Revenue Department',
+      'Venture', 'Marketing', 'Finance', 'HR', 'Director Office', 'Director', 'IT', 'Revenue Department',
     ])
   })
 
-  it('leaves the Director out, as the user listed them', () => {
-    expect(statementDepts(REGISTRY).some((d) => d.segment === 'director')).toBe(false)
+  // 2026-12-30 — the user: "加 Director".
+  it('lists the Director once, apart from the Director Office', () => {
+    expect(statementDepts(REGISTRY).filter((d) => d.segment === 'director')).toEqual([{ slug: 'director', label: 'Director', segment: 'director' }])
   })
 
   it('reads Venture as the corporate segment, the way the reports do', () => {
@@ -50,8 +51,8 @@ describe('the departments Dept Pool lists', () => {
     })
   })
 
-  it('still lists the five before the registry is read', () => {
-    expect(statementDepts([]).map((d) => d.slug)).toEqual(['venture', 'marketing', 'finance', 'hr', 'director-office'])
+  it('still lists the six before the registry is read', () => {
+    expect(statementDepts([]).map((d) => d.slug)).toEqual(['venture', 'marketing', 'finance', 'hr', 'director-office', 'director'])
   })
 
   it('knows the pool page a core department already had', () => {
