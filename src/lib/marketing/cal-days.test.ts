@@ -53,14 +53,14 @@ describe('a task’s stages', () => {
     expect(work(rows, NO_CALENDAR, { manage: false, edit: false }).work.jobs.map(j => !!j.steps[0].move)).toEqual([false, false])
   })
   // The review, 2026-12-27: Pass to on any of its lines changed whoever had it in hand.
-  it('the stage in hand and the later ones may each be passed on, by a manager; none that is done or waits for a yes', () => {
+  it('the stage in hand and the later ones may each be passed on, by a manager or by whoever has it; none that is done or waits for a yes', () => {
     const rows = {
       projects: [task('a', { cur: 1 }), task('b'), task('c', { status: 'paused' })],
-      stages: [stage('a', 0, { status: 'done', doneAt: '2026-12-21T01:00:00Z' }), stage('a', 1, { status: 'accepted' }), stage('a', 2), stage('b', 0, { status: 'review', levels: [{ ids: ['ann'], rule: 'any' }] }), stage('b', 1), stage('c', 0)],
+      stages: [stage('a', 0, { status: 'done', doneAt: '2026-12-21T01:00:00Z' }), stage('a', 1, { status: 'accepted' }), stage('a', 2), stage('b', 0, { status: 'review', levels: [{ ids: ['ann'], rule: 'any' }] }), stage('b', 1, { owner: 'ben' }), stage('c', 0)],
       subtasks: [{ id: 's1', code: 'A-S1', project: 'a', stage: 1, title: 's1', assignee: 'ben', dueOn: '2026-12-29', status: 'working', startedAt: '2026-12-22T01:00:00Z' }],
     }
     expect(work(rows).work.jobs.map(j => [j.key, j.steps.map(s => s.pass)])).toEqual([['a', [false, true, true]], ['b', [false, true]], ['c', [false]], ['s1', [true, false]]])
-    expect(work(rows, NO_CALENDAR, { manage: false, edit: true }).work.jobs.filter(j => j.key !== 's1').flatMap(j => j.steps.map(s => s.pass))).toEqual([false, false, false, false, false, false])
+    expect(work(rows, NO_CALENDAR, { manage: false, edit: true }).work.jobs.filter(j => j.key !== 's1').flatMap(j => j.steps.map(s => s.pass))).toEqual([false, true, true, false, false, false])
   })
   it('a sub-task is delivered by whoever has it and reviewed by whoever gave it', () => {
     const sub = (id: string, status: string, more: Row = {}) => ({ id, code: `A-${id}`, project: 'a', stage: 0, title: id, assignee: 'ben', dueOn: '2026-12-29', status, startedAt: '2026-12-22T01:00:00Z', ...more })

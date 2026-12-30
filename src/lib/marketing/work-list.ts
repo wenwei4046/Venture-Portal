@@ -196,7 +196,7 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
       ...leadOf(p), key: p.id, kind: 'task', code: p.trackId, name: p.title, href: taskHref(p.trackId), co: co(p.sub), who: done ? first(doer) : open(doer, s && p.status === 'active' ? waitsNow(s) : []), stand,
       due: due ?? '', day: due ? shortDay(due) : '–', minutes: minutesOf(p), steps: taskSteps(p, stages, stand, first, has),
       task: p.id, under: p.parent ?? p.series, idx: p.cur, part: null, staff: s?.owner ?? null, giver: null,
-      may: { pass: viewer.manage && !!s && p.status === 'active' && !isSeries(p) && inHand(stand), remove: theirs, lead: theirs && !done && p.kind !== 'product' },
+      may: { pass: !!s && (viewer.manage || (viewer.own && !!viewer.me && s.owner === viewer.me)) && p.status === 'active' && !isSeries(p) && inHand(stand), remove: theirs, lead: theirs && !done && p.kind !== 'product' },
     })
   })
   const parts = board.subtasks.flatMap((t): WorkRow[] => {
