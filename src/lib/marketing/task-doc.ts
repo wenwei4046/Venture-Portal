@@ -332,7 +332,8 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
       when: is === 'done' ? (s.doneAt ? stampWords(s.doneAt) : s.dueOn ? shortDay(s.dueOn) : '–') : late ? daysLate(late) : day ? shortDay(day) : `${s.sla} day${s.sla === 1 ? '' : 's'}`,
       late: late > 0, day, plan: on ? stand : null,
       may: {
-        pass: free && v.manage && p.status === 'active' && !isSeries(p),
+        // Whoever has it passes it on, as a manager does anybody's (mkt_stage_reassign, mig 20261231060000).
+        pass: free && (v.manage || (v.edit && !!v.me && s.owner === v.me)) && p.status === 'active' && !isSeries(p),
         move: free && owns && !!s.dueOn && !isSeries(p) && (p.status === 'active' || p.status === 'paused'),
       },
       shows: is === 'done' ? 'gave' : !on ? 'asks' : act === 'do' ? 'fill' : sent || (!act && once) ? 'gave' : 'asks',

@@ -928,7 +928,7 @@ describe('an answer taken back', () => {
 })
 
 describe('who, and by when', () => {
-  it('a manager passes a stage on and changes who says yes; its own person does neither', async () => {
+  it('a manager passes a stage on and changes who says yes; its own person passes on what is theirs, and changes no approver', async () => {
     const { unmount } = draw(page(RACHEL), MANAGER)
     await press(within(stage('Edit')).getByRole('button', { name: 'Ali' }))
     expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['AAli2 tasks', 'MMeiFree', 'RRachel1 task'])
@@ -939,7 +939,7 @@ describe('who, and by when', () => {
     expect([taskActions.reassignMktApprover.mock.calls, said()]).toEqual([[['p1', 1, 0, RACHEL, MEI]], 'Edit: Mei approves'])
     unmount()
     draw(page(ALI), STAFF)
-    expect(within(stage('Edit')).queryByRole('button', { name: 'Ali' })).toBeNull()
+    expect([!!within(stage('Edit')).queryByRole('button', { name: 'Ali' }), within(stage('Post')).queryByRole('button', { name: 'Mei' })]).toEqual([true, null])
     expect([within(stage('Edit')).queryByRole('button', { name: /Rachel to approve/ }), !!within(stage('Edit')).getByText('Rachel to approve')]).toEqual([null, true])
   })
 
@@ -1057,9 +1057,19 @@ describe('given to somebody', () => {
     await press(screen.getByRole('option', { name: /Rachel/ }))
     expect(taskActions.reassignMktStage).toHaveBeenLastCalledWith('p1', 2, RACHEL)
   })
+  // The user, the same day: "yes, let everyone assign the whole stage too".
+  it('all of one’s own stage by its person, a manager or not; a colleague’s is not theirs to give', async () => {
+    draw(page(ALI), STAFF)
+    for (const name of ['Script', 'Post']) expect(within(stage(name)).queryByRole('button', { name: `Assign ${name}` })).toBeNull()
+    await press(within(stage('Edit')).getByRole('button', { name: 'Assign Edit' }))
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    expect(taskActions.reassignMktStage).toHaveBeenLastCalledWith('p1', 1, MEI)
+    cleanup()
+    draw(page(ALI, { status: 'review', ver: 1, work: FULL }), STAFF)
+    expect(within(stage('Edit')).queryByRole('button', { name: 'Assign Edit' })).toBeNull()
+  })
   it('the note alone, or the files, of a stage that asks for nothing by name', async () => {
     draw(page(ALI, BARE), STAFF)
-    expect(within(stage('Edit')).queryByRole('button', { name: 'Assign Edit' })).toBeNull()
     await press(button('Assign File'))
     expect(screen.getByRole('dialog', { name: 'Create sub-task' })).toHaveTextContent('File')
     fireEvent.contextMenu(screen.getByText('Note'))
@@ -1707,7 +1717,7 @@ describe('its comments', () => {
     await settle()
     const asked = document.querySelector(`[data-part="${CSS.escape(fieldPart(1, 1, 'Edit notes'))}"]`) as HTMLElement
     fireEvent.contextMenu(asked)
-    expect(lines()).toEqual(['Comment', 'Assign Edit notes'])
+    expect(lines()).toEqual(['Comment', 'Assign Edit notes', 'Assign stage'])
     await press(screen.getByRole('menuitem', { name: 'Comment' }))
     const box = screen.getByRole('dialog', { name: 'Comment' })
     expect(within(box).getByText('Edit notes')).toBeInTheDocument()
@@ -1734,7 +1744,7 @@ describe('its comments', () => {
     }
     expect([await ask('touch'), screen.queryByRole('menu')]).toEqual([false, null])
     expect(await ask('mouse')).toBe(true)
-    expect(lines()).toEqual(['Comment', 'Copy', 'Cut', 'Paste', 'Assign Edit notes'])
+    expect(lines()).toEqual(['Comment', 'Copy', 'Cut', 'Paste', 'Assign Edit notes', 'Assign stage'])
     await press(screen.getByRole('menuitem', { name: 'Comment' }))
     const box = screen.getByRole('dialog', { name: 'Comment' })
     expect(within(box).getByText('cut')).toBeInTheDocument()

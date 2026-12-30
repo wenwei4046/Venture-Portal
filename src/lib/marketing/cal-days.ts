@@ -169,7 +169,7 @@ export function calendarWork({ board, read, minutes, camps, viewer, may, now, fr
         idx: s.idx, name: s.name, who: s.owner, due: heldTo(s), plan: s.dueOn, done: past ? (s.doneAt ? dayAt(s.doneAt) : s.dueOn) : null, at: past ? 'done' : mine ? 'now' : 'next',
         yes: mine ? waitsNow(s) : [], asks: past ? [] : onLevels(mine && s.status === 'review' ? s.levels.slice(s.apprIdx + 1) : s.levels),
         sign: mine ? row.stand.own.sign : 'empty', move: moves[`s:${p.id}:${s.idx}`] ?? null,
-        pass: s.idx === p.cur ? row.may.pass : viewer.manage && runs && !past,
+        pass: s.idx === p.cur ? row.may.pass : (viewer.manage || (viewer.own && !!viewer.me && s.owner === viewer.me)) && runs && !past,
       }
     })
     jobs.push({
