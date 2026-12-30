@@ -1784,12 +1784,13 @@ A bill's sheet (Insight › bills) shares the member's own bill with colleagues 
 ### The Revenue app — IR's own look (v4.356, 2026-12-27)
 
 On IR only (`data-rv-look="ir"`; the owner chose Steel for light, Midnight for dark, both on Midnight's layout). Fair, DC and every other view keep the palettes above. The values stand in globals.css › IR'S OWN LOOK; the rule is `.claude/rules/revenue/revenue-app.md` › IR'S OWN LOOK.
-- **Colours** — light: a cool grey page, white cards, navy ink, blue accent; dark: a near-black page, slate cards, white ink, gold accent. Lettering on the accent is `--rv-on` (white by day, dark by night).
+- **Colours** — light: a cool grey page, white cards, navy ink, blue accent; dark (black steel, 2026-12-30): a near-black page under a grey steel light, glass cards about half see-through, white ink, a pale steel accent, no purple; lines between rows barely there; the one large figure of a page is frosted metal (`data-ir-figure`). Lettering on the accent is `--rv-on` (white by day, dark by night).
 - **Type** — Hanken Grotesk throughout; the big figures at weight 300, page titles 24 / 600.
 - **Glass** — a faint light behind the page, see-through cards with a light edge; the bottom bar, sheets and Profile's small header blur what is under them. Lists, pop-up windows and the CRM's columns are solid.
 - **Picking an item (IR Quote)** — a list to choose from never stands white on white: a tinted ground (`--irq-ground`), one card a product, a tinted head over each category, the chosen one tinted and outlined.
 - **Shapes** — cards 22px round with no border; the phone's bottom bar a floating pill, the place it stands on filled with ink; main buttons are pills in the accent.
 - **Appearance** — Profile › Settings: Automatic · Light · Dark, kept on the device.
+- **Few small words** — light and dark: a line that only explains, repeats or counts what is in sight takes `data-ir-small` and is left out on IR (Fair and DC keep it); data, warnings and refusals stay.
 - **Paper stays paper** — the quotation, its A4 sample and the signature pad are white in both.
 
 ### The Revenue app — Not my order (v4.270, 2026-11-14)
@@ -2003,6 +2004,7 @@ Marketing's own pages (Marketing's view, above), each at its own address and fol
 ---
 
 ## Part IV — Version index
+- **v4.395** · 2026-12-30 · **IR in black steel, with fewer small words** (the owner, with an iPhone lock screen: "要有玻璃，高级，科技感") — Midnight recoloured, its glass about half see-through, explaining lines left out on IR by day and night; Fair and DC unchanged → The Revenue app — IR's own look
 - **v4.393** · 2026-12-29 · **The directors' 5% has its own line in the Cash Flow** (the user: "分开一行"): *Director Co-Saving* in Venture's Money in, as its P&L names it, out of *Inter-billing (internal transfer)*; the totals and the closing cash are the same. → Finance's view
 - **v4.392** · 2026-12-29 · **A period may start in January again** (the user, on Venture - Profit & Loss: "上面的那个月份不能使用"): From's year to date is the financial year's first month, not January, on a department's page and on Reports — a picked Jan 2026, and *12 months* in December, fell back to July. → Finance's view
 - **v4.391** · 2026-12-29 · **The Venture Pool counts what departments paid it, and tells the directors' 5% apart** (the user: "这个要转个venture pool 当做他的income", "他会优先扣自己的pool 和 fund，之后才会动到打进来的 5%"): inter-billing with no bank movement joins the balance, the month, the bars, the ledger and the Export (*Inter-billing*, *Director co-saving*), so *Running balance* is the dashboard's and Dept Pool's; under the cards a small row, *Own pool and fund* and *Director co-saving 5%* (received, used) — own is spent first. The phone app: *By fund*. → Finance's view

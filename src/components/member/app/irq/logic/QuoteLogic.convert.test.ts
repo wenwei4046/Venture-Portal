@@ -23,6 +23,26 @@ function quote(answer: object, over: { readOnly?: boolean; total?: number } = {}
 }
 afterEach(() => vi.restoreAllMocks());
 
+type Foot = { so: boolean; main: { label: string; run: () => void }; icon: { label: string; run: () => void } };
+describe("the phone's quotation page", () => {
+  const foot = (convertToSo?: object) => {
+    const self: Record<string, unknown> = { props: { convertToSo }, convertSo: vi.fn(), exportPdf: vi.fn(), openShare: vi.fn() };
+    return { self, f: (P.docFoot as () => Foot).call(self) };
+  };
+  it("converts with its main button and downloads with the icon, Share at the top", () => {
+    const { self, f } = foot(vi.fn());
+    expect([f.so, f.main.label, f.icon.label]).toEqual([true, "Convert to Sales Order", "Download PDF"]);
+    f.main.run(); expect(self.convertSo).toHaveBeenCalledOnce(); expect(self.exportPdf).not.toHaveBeenCalled();
+    f.icon.run(); expect(self.exportPdf).toHaveBeenCalledOnce();
+  });
+  it("keeps Download PDF and Share where The Conts is not connected", () => {
+    const { self, f } = foot();
+    expect([f.so, f.main.label, f.icon.label]).toEqual([false, "Download PDF", "Share"]);
+    f.main.run(); expect(self.exportPdf).toHaveBeenCalledOnce();
+    f.icon.run(); expect(self.openShare).toHaveBeenCalledOnce();
+  });
+});
+
 describe("Convert to Sales Order", () => {
   it("says what will need matching, keeps the quotation in Done and opens The Conts", async () => {
     const q = quote({ ok: true, url: "https://erp.example/engine?path=x" });

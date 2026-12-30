@@ -147,7 +147,7 @@ export function Desk4aSide({ v }: { v: SideBits }) {
         </div>
       )}
       {f.crmNav.map((g, gi) => (<div key={gi} style={{ display: "contents" }}>
-        {g.head && <div style={{ padding: "20px 10px 6px", font: "500 10px Inter, sans-serif", letterSpacing: "0.14em", color: "var(--crm-faint)" }}>{g.head}</div>}
+        {g.head && <div data-nav-head="" style={{ padding: "20px 10px 6px", font: "500 10px Inter, sans-serif", letterSpacing: "0.14em", color: "var(--crm-faint)" }}>{g.head}</div>}
         {g.items.map(n => (
           <button key={n.label} type="button" onClick={n.pick} aria-current={n.on ? "page" : undefined} style={{ ...BTN, flex: "none", display: "flex", alignItems: "center", gap: "11px", height: "36px",
             padding: "0 10px", borderRadius: "7px", position: "relative", font: `${n.on ? 500 : 400} 14px Inter, sans-serif`, background: n.on ? "var(--crm-nav-active)" : "transparent",
@@ -201,8 +201,8 @@ export function Desk4aTop({ f4, left }: { f4: Frame4a; left: number }) {
           </span>
         </button>
       )}
-      <div style={{ width: "1px", height: "18px", background: "var(--crm-rule)", marginLeft: f4.subName ? 0 : "auto" }} />
-      <div style={{ font: "400 13px Inter, sans-serif", fontVariantNumeric: "tabular-nums", color: "var(--crm-muted)", whiteSpace: "nowrap" }}>{f4.date}</div>
+      <div data-ir-small="" style={{ width: "1px", height: "18px", background: "var(--crm-rule)", marginLeft: f4.subName ? 0 : "auto" }} />
+      <div data-ir-small="" style={{ font: "400 13px Inter, sans-serif", fontVariantNumeric: "tabular-nums", color: "var(--crm-muted)", whiteSpace: "nowrap" }}>{f4.date}</div>
     </header>
   );
 }
@@ -255,7 +255,7 @@ export function Desk4aHead({ f4, extra }: { f4: Frame4a; extra?: ReactNode }) {
             borderBottom: `2px solid ${t.on ? "var(--crm-rust)" : "transparent"}`, color: t.on ? "var(--crm-ink)" : "var(--crm-faint)" }}>{t.label}</button>)}
         </div>
       )}
-      {!h.seg && h.sub && <div style={{ font: "400 13px Inter, sans-serif", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{h.sub}</div>}
+      {!h.seg && h.sub && <div data-ir-small="" style={{ font: "400 13px Inter, sans-serif", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{h.sub}</div>}
       {h.vs && (
         <button type="button" onClick={h.vs.toggle} aria-pressed={h.vs.on} title={h.vs.on ? "Stop comparing" : "Compare with the period before"} style={{ ...BTN, flex: "none", height: "28px", padding: "0 10px", borderRadius: "14px", display: "inline-flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap",
           font: "500 12.5px Inter, sans-serif", border: `1px solid ${h.vs.on ? "var(--crm-line)" : "var(--crm-rule)"}`, background: h.vs.on ? "var(--crm-field)" : "var(--crm-card)", color: h.vs.on ? "var(--crm-ink)" : "var(--crm-muted)" }}>
@@ -801,7 +801,7 @@ function ContactSelected4a({ s }: { s: RailSide }) {
             <span style={{ width: "30px", height: "30px", flex: "none", borderRadius: "50%", display: "grid", placeItems: "center", font: `500 11px ${TIGHT}`, background: avatarTint(t.name)[0], color: avatarTint(t.name)[1] }}>{t.ini}</span>
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
               <span style={{ font: "500 13px Inter, sans-serif", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.name}</span>
-              <span style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.sub}</span>
+              <span data-ir-small="" style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.sub}</span>
             </span>
           </button>
         )) : <div style={{ font: "400 13px Inter, sans-serif", color: "var(--crm-muted)" }}>Pick a customer in the table.</div>}
@@ -1655,7 +1655,7 @@ export function DeskSplit4a({ v }: { v: SplitBits }) {
                 <span style={{ width: "9px", height: "9px", borderRadius: "2px", flex: "none", background: r.color }} />
                 <button type="button" onClick={r.toggle} aria-expanded={r.open} title={r.open ? "Hide its people" : "Show its people"} style={{ ...BTN, display: "flex", flexDirection: "column", gap: "1px", minWidth: 0 }}>
                   <span style={{ font: "500 14px Inter, sans-serif", color: "var(--crm-ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</span>
-                  <span style={{ font: "400 11px Inter, sans-serif", color: r.subColor, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.sub}</span>
+                  <span data-ir-small={r.subColor === "var(--crm-muted)" ? "" : undefined} style={{ font: "400 11px Inter, sans-serif", color: r.subColor, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.sub}</span>
                 </button>
                 <SplitBox value={r.pctStr} unit="%" onChange={r.onType} label={`${r.name} share`} />
               </div>
@@ -1891,7 +1891,7 @@ export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
         <div style={{ display: "flex", alignItems: "center" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
             <span style={{ font: "500 14px Inter, sans-serif", color: "var(--crm-ink)" }}>Visits per slot</span>
-            <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>Each slot is one hour</span>
+            <span data-ir-small="" style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>Each slot is one hour</span>
           </div>
           <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", height: "36px", border: "1px solid var(--crm-line)", borderRadius: "7px" }}>
             <button type="button" onClick={S.down} aria-label="Fewer" style={{ ...BTN, width: "34px", height: "34px", display: "grid", placeItems: "center", color: "var(--crm-ink-soft)" }}>−</button>
@@ -1901,10 +1901,10 @@ export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
         </div>
         {S.hide?.can && (<>
           <div style={{ height: "1px", background: "var(--crm-rule)", margin: "18px 0 16px" }} />
-          <div data-room-hide="" style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+          <div data-room-hide="" title={S.hide.sub} style={{ display: "flex", alignItems: "center", gap: "12px" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
               <span style={{ font: "500 14px Inter, sans-serif", color: "var(--crm-ink)" }}>Hide from sales</span>
-              <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{S.hide.sub}</span>
+              <span data-ir-small="" style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{S.hide.sub}</span>
             </div>
             <button type="button" role="switch" aria-checked={S.hide.on} aria-label="Hide from sales" onClick={S.hide.toggle} style={{ ...BTN, marginLeft: "auto", width: "40px", height: "22px", borderRadius: "11px", position: "relative", flex: "none", background: S.hide.on ? "var(--crm-rust)" : "var(--crm-line)", transition: "background 150ms" }}>
               <span style={{ position: "absolute", top: "3px", left: S.hide.on ? "21px" : "3px", width: "16px", height: "16px", borderRadius: "50%", background: "var(--crm-card)", transition: "left 150ms" }} />
@@ -1916,7 +1916,7 @@ export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
           <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
               <span style={{ font: "500 14px Inter, sans-serif", color: "var(--crm-ink)" }}>Key handover</span>
-              <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>Sales photo the key collected and returned in the app</span>
+              <span data-ir-small="" style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>Sales photo the key collected and returned in the app</span>
             </div>
             <button type="button" role="switch" aria-checked={S.keys.on} aria-label="Key handover" onClick={S.keys.toggle} style={{ ...BTN, marginLeft: "auto", width: "40px", height: "22px", borderRadius: "11px", position: "relative", flex: "none", background: S.keys.on ? "var(--crm-rust)" : "var(--crm-line)", transition: "background 150ms" }}>
               <span style={{ position: "absolute", top: "3px", left: S.keys.on ? "21px" : "3px", width: "16px", height: "16px", borderRadius: "50%", background: "var(--crm-card)", transition: "left 150ms" }} />
@@ -1983,7 +1983,7 @@ export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
             <span style={{ height: "20px", padding: "0 8px", borderRadius: "10px", display: "inline-flex", alignItems: "center", gap: "4px", background: "var(--crm-tint-lost)", color: "var(--crm-muted)", font: "500 11px Inter, sans-serif" }}><Ic name="lock" size={10} />Staff only</span>
           </div>
           <RemarksBox value={S.remarks} set={S.setRemarks} />
-          <div style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-faint)" }}>Customers never see this. It shows to sales when they book a visit here.</div>
+          <div data-ir-small="" style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-faint)" }}>Customers never see this. It shows to sales when they book a visit here.</div>
         </div>
       </div>
       <div style={{ flex: 1, minWidth: 0, padding: "20px 36px 32px 28px", display: "flex", flexDirection: "column" }}>
@@ -2066,7 +2066,7 @@ export function DeskChannels4a({ v }: { v: ChannelsBits }) {
       <div style={{ display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: "16px", paddingBottom: "12px", borderBottom: "1px solid var(--crm-ink)" }}>
           <span style={{ font: `500 18px ${TIGHT}`, color: "var(--crm-ink)" }}>Phone numbers</span>
-          <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{C4.n} {C4.n === 1 ? "number" : "numbers"} · each links its own WhatsApp and Facebook</span>
+          <span data-ir-small="" style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{C4.n} {C4.n === 1 ? "number" : "numbers"} · each links its own WhatsApp and Facebook</span>
         </div>
         {C4.cards.map(c => (
           <Card key={c.number} head={
@@ -2132,6 +2132,7 @@ export function DeskSettings4a({ v }: { v: SettingsBits & { upNextAccess?: UpNex
   const [draft, setDraft] = useState<SetVals | null>(null);
   const [busy, setBusy] = useState(false);
   const [typing, setTyping] = useState<{ k: SetKey; t: string } | null>(null);
+  const ir = useIrSimple(); // IR leaves the explanations to the pointer
   const d = draft ?? S.cur;
   const dirty = !!draft && (Object.keys(S.cur) as SetKey[]).some(k => draft[k] !== S.cur[k]);
   const rising = d.replySoonH >= 1 && d.replyUrgentH > d.replySoonH && d.replyOverdueH > d.replyUrgentH && d.replyOverdueH <= 24;
@@ -2145,15 +2146,15 @@ export function DeskSettings4a({ v }: { v: SettingsBits & { upNextAccess?: UpNex
           <div key={g.title} style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "2px", paddingBottom: "10px", borderBottom: "1px solid var(--crm-ink)" }}>
               <span style={{ font: `500 18px ${TIGHT}`, color: "var(--crm-ink)" }}>{g.title}</span>
-              <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{g.sub}</span>
+              <span data-ir-small="" style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{g.sub}</span>
             </div>
             {g.rows.map(r => {
               const k = r.key, edit = !!k && S.can, hours = !!k && HOUR_KEYS.includes(k);
               return (
-                <div key={r.t} style={{ display: "flex", alignItems: "center", gap: "16px", minHeight: "58px", padding: "8px 0", boxSizing: "border-box", borderBottom: "1px solid var(--crm-rule-soft)" }}>
+                <div key={r.t} title={ir ? r.s : undefined} style={{ display: "flex", alignItems: "center", gap: "16px", minHeight: "58px", padding: "8px 0", boxSizing: "border-box", borderBottom: "1px solid var(--crm-rule-soft)" }}>
                   <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "1px" }}>
                     <span style={{ font: "500 14px Inter, sans-serif", color: "var(--crm-ink)" }}>{r.t}</span>
-                    <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{r.s}</span>
+                    <span data-ir-small="" style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{r.s}</span>
                   </span>
                   {!edit ? (
                     <span title={k ? "Only CRM · Manage changes this" : "Fixed in the CRM"} style={{ display: "flex", alignItems: "center", gap: "5px", font: "400 12px Inter, sans-serif", color: "var(--crm-muted)", whiteSpace: "nowrap" }}>
@@ -2210,13 +2211,13 @@ function DeskUpNextAccess({ v }: { v: UpNextAccess }) {
     <div style={{ display: "flex", flexDirection: "column", minWidth: 0, maxWidth: "calc(50% - 24px)" }}>
       <div style={{ display: "flex", flexDirection: "column", gap: "2px", paddingBottom: "10px", borderBottom: "1px solid var(--crm-ink)" }}>
         <span style={{ font: `500 18px ${TIGHT}`, color: "var(--crm-ink)" }}>Up next</span>
-        <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>Leaders switched on may Skip, Pause, Give to… and fill in leave for the people under them</span>
+        <span data-ir-small="" style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>Leaders switched on may Skip, Pause, Give to… and fill in leave for the people under them</span>
       </div>
       {v.rows.map(r => (
         <div key={r.id} style={{ display: "flex", alignItems: "center", gap: "16px", minHeight: "58px", padding: "8px 0", boxSizing: "border-box", borderBottom: "1px solid var(--crm-rule-soft)" }}>
           <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "1px" }}>
             <span style={{ font: "500 14px Inter, sans-serif", color: "var(--crm-ink)" }}>{r.name}</span>
-            <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{r.sub}</span>
+            <span data-ir-small="" style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{r.sub}</span>
           </span>
           {!v.can ? (
             <span title="Only CRM · Manage changes this" style={{ display: "flex", alignItems: "center", gap: "5px", font: "400 12px Inter, sans-serif", color: "var(--crm-faint)" }}><Ic name="lock" size={13} />{r.on ? "On" : "Off"}</span>
@@ -2318,7 +2319,7 @@ export function DeskForm4a({ v, preview, share }: { v: FormBits; preview: ReactN
             <span style={{ display: "flex", alignItems: "center", gap: "8px", font: "600 14px Inter, sans-serif", color: k.on ? "var(--crm-rust)" : "var(--crm-ink)" }}>
               <Ic name={k.key === "booking" ? "link" : "user-round"} size={14} />{k.label}
             </span>
-            <span style={{ font: "400 12px/1.35 Inter, sans-serif", color: "var(--crm-muted)" }}>{k.desc}</span>
+            <span data-ir-small="" style={{ font: "400 12px/1.35 Inter, sans-serif", color: "var(--crm-muted)" }}>{k.desc}</span>
           </button>
         ))}
         <span style={{ font: "500 10px Inter, sans-serif", letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--crm-faint)", padding: "14px 0 8px" }}>{v.cfBooking ? "Booking forms" : "Customer info forms"}</span>
@@ -2383,7 +2384,7 @@ export function DeskForm4a({ v, preview, share }: { v: FormBits; preview: ReactN
               {s.custom
                 ? <input type="text" value={s.title} onChange={s.setTitle} placeholder="Section name" style={{ flex: 1, minWidth: 0, border: 0, padding: 0, background: "transparent", font: `500 18px ${TIGHT}`, color: "var(--crm-ink)", outline: "none" }} />
                 : <span style={{ flex: 1, font: `500 18px ${TIGHT}`, color: "var(--crm-ink)" }}>{s.title}</span>}
-              <span style={{ marginLeft: "auto", font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{s.count} {s.count === 1 ? "field" : "fields"}</span>
+              <span data-ir-small="" style={{ marginLeft: "auto", font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{s.count} {s.count === 1 ? "field" : "fields"}</span>
               <span style={{ width: "56px", textAlign: "right", font: "500 10px Inter, sans-serif", letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--crm-faint)" }}>Required</span>
               {s.removable && <button type="button" onClick={s.remove} title="Delete section" style={{ ...BTN, display: "flex", color: "var(--crm-faint)" }}><Ic name="x" size={14} /></button>}
             </div>
@@ -2392,7 +2393,7 @@ export function DeskForm4a({ v, preview, share }: { v: FormBits; preview: ReactN
                 <span style={{ width: "14px" }} />
                 <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
                   <span style={{ font: "500 14px Inter, sans-serif", color: "var(--crm-ink)" }}>{a.label}</span>
-                  <span style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Filled by the CRM</span>
+                  <span data-ir-small="" style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Filled by the CRM</span>
                 </span>
                 <span style={CHIP}>Automatic</span>
                 <Switch on={false} locked />                <span style={{ width: "14px" }} />
@@ -2405,7 +2406,7 @@ export function DeskForm4a({ v, preview, share }: { v: FormBits; preview: ReactN
                     <span draggable onDragStart={f.grip} title="Drag to move" style={{ display: "flex", color: "var(--crm-faint-2)", cursor: "grab" }}><Ic name="grip-vertical" size={14} /></span>
                     <span onClick={() => setOpen(isOpen ? null : key)} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", cursor: "pointer" }}>
                       <span style={{ font: "500 14px Inter, sans-serif", color: "var(--crm-ink)" }}>{f.label || "Untitled field"}</span>
-                      <span style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{f.hasOpts && f.opts ? f.opts : f.core ? "Always asked" : f.type}</span>
+                      <span data-ir-small="" style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{f.hasOpts && f.opts ? f.opts : f.core ? "Always asked" : f.type}</span>
                     </span>
                     <span style={CHIP}>{f.type}</span>
                     <Switch on={f.reqOn} act={f.toggleReq} locked={f.core} />

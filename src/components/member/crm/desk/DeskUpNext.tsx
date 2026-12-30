@@ -143,7 +143,7 @@ export function DeskUpNext({ live, book, ads, canAct, line, today = {}, lastAt =
               </div>
             )}
           </div>
-          <span style={{ marginLeft: "auto", font: `400 13px ${INTER}`, color: "var(--crm-muted)", whiteSpace: "nowrap" }}>{d.inCount} in turn</span>
+          <span data-ir-small="" style={{ marginLeft: "auto", font: `400 13px ${INTER}`, color: "var(--crm-muted)", whiteSpace: "nowrap" }}>{d.inCount} in turn</span>
         </div>
         <div data-crm-band="" style={{ position: "relative", zIndex: d.cardZ, display: "flex", flexDirection: "column", gap: "16px", padding: "20px", borderRadius: "18px", background: "var(--crm-ink)", color: "var(--crm-on)" }}>
           {ir ? (<>

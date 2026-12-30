@@ -5,7 +5,7 @@ import React from "react";
 import * as quoteDocLib from "../lib/quote-doc";
 import { productSlug } from "../lib/catalog-import";
 import { srcOf, sourceOn, kindSrc, QUOTE_SOURCES, SRC_LABEL, isFileSrc } from "../lib/price-list";
-import { addsUp, convertPayload, customerDesc, unmatchedCount, withContsSkus } from "../lib/conts";
+import { addsUp, convertPayload, customerDesc, skuPhoto, unmatchedCount, withContsSkus } from "../lib/conts";
 import { filledFrom, QUOTE_HAS } from "../lib/erp-fields";
 import { lineUnit, per, unitWord } from "../lib/units";
 import { CAT_IDEAS, OWN_CAT_MAX, catNameError, arrangeCats, catOf, moveCat, inOrder, linesWithoutCat, moveLine, placeLine, withOwnCats } from "../lib/own-cats";
@@ -334,7 +334,7 @@ export class QuoteLogic extends DcLogic {
   u(src) { const s = String(src || ""); if (!s.startsWith("data:")) return s; this._blobs = this._blobs || new Map(); if (this._blobs.has(s)) return this._blobs.get(s);
     try { const [h, b64] = s.split(","), mime = (h.match(/data:([^;]+)/) || [])[1] || "image/jpeg", bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); const url = URL.createObjectURL(new Blob([arr], { type: mime })); this._blobs.set(s, url); return url; } catch (e) { return ""; } }
   itemFor(l) { const its = (this.state.catalog && this.state.catalog.items) || [], mine = l.src === "conts"; return l.code ? its.find(c => c.code === l.code && (c.src === "conts") === mine) : undefined; }
-  imgFor(l) { if (l.img) return l.img; const it = this.itemFor(l); return (it && it.img) || ""; }
+  imgFor(l) { const erp = skuPhoto(l, (this.state.catalog && this.state.catalog.items) || []); if (erp) return erp; if (l.img) return l.img; const it = this.itemFor(l); return (it && it.img) || ""; }
   colorFor(l) { if (l.color != null) return l.color; const it = this.itemFor(l); return (it && it.color) || ""; }
   // Change item / Add item read one source at a time — b2b or the Excel price list (the user, 2026-11-24: "先选来源，再选品项"):
   // the sources switched on that have priced items; the sheet opens on the line's (its category's) own source.
@@ -709,6 +709,16 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       ok: sending ? "Sending…" : "Send PDF", op: sending ? 0.6 : 1, act: () => this.crmSendGo() };
   }
 
+  // The phone's quotation page (the user, 2026-12-30: "download pdf 换成convert sales order, share 的icon 换成download pdf"): the main
+  // button is Convert to Sales Order, the icon beside it Download PDF, Share at the page's top right. Where The Conts is not
+  // connected there is nothing to convert to: Download PDF and Share stay as they were.
+  docFoot() {
+    const pdf = { label: "Download PDF", d: ICON.download, run: () => this.exportPdf() };
+    if (this.props.convertToSo) return { so: true, main: { label: "Convert to Sales Order", d: ICON.arrowRight, run: () => this.convertSo() }, icon: pdf };
+    return { so: false, main: pdf, icon: { label: "Share", d: "M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13", run: () => this.openShare() } };
+  }
+  // A phone: CRM chat, or the PDF through its own share sheet (2026-11-17).
+  openShare() { if (!this.checkReq()) return; if (this.touch() && navigator.canShare && !this.props.sendToCrm && !this.props.convertToSo) { this.share(); return; } this.setState({ shareOpen: true }); }
   // ── Convert to Sales Order (the user, 2026-12-23: "sales team 做好quotation 之后，他们可以convert to Sales Order (SO), 然后自动跳转到the
   // conts … 客户资料及品项已经自动填入 … 确认无误后再 create sales order") ── The quotation goes to The Conts and its New Sales
   // Order opens in a tab, filled; the salesperson signs in there with their own account, and nothing is raised until they
@@ -899,8 +909,9 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
         toggle: () => this.setState(s => ({ sumOnly: !s.sumOnly })) },
       saveDraftC: () => { const r = this.saveDraft(); if (!r) return; this.setState({ confirm: r === "done" ? { title: "Already in Done", sub: "This quotation is kept under Quote · Done." } : { title: "Draft saved", sub: "Find it anytime under Quote · Drafts." } }); },
       doPdfC: () => this.exportPdf(), // every device downloads the PDF itself (exportPdf), no print screen
+      docFoot: this.docFoot(),
       confirmBox: st.confirm ? { ...st.confirm, ok: st.confirm.ok || "OK", close: () => this.setState({ confirm: null }), act: () => { const run = st.confirm.run; this.setState({ confirm: null }); if (run) run(); } } : false,
-      openShare: () => { if (!this.checkReq()) return; if (this.touch() && navigator.canShare && !this.props.sendToCrm && !this.props.convertToSo) { this.share(); return; } this.setState({ shareOpen: true }); }, // a phone: CRM chat, or the PDF through its own share sheet (2026-11-17)
+      openShare: () => this.openShare(),
       crmSend: this.crmSendBox() || this.soBox(),
       shareSheet: st.shareOpen ? { close: () => this.setState({ shareOpen: false }), apps: (() => { const t = () => encodeURIComponent(this.shareText()), done = () => this.setState({ shareOpen: false });
         const crm = this.props.sendToCrm ? [{ label: "CRM chat", bg: "#FFEBD9", ink: "#D96E0B", d: "M4 5h16v11H8l-4 4zM8 9h8M8 12h5", run: () => { done(); this.sendCrm(); } }] : [];
