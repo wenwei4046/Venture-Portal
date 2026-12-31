@@ -331,7 +331,7 @@ export async function readBill(
   const kpiRows = withKpiPrices((kpiData ?? []) as KpiItemRow[], (priceData ?? []) as KpiPriceRow[])
   const kpiItems = toKpiItems(kpiRows, ownSchemeBrandsOf(ownBrandRows.map(b => ({ ...b, own_scheme: true }))))
   const kpiIndex = ownScheme
-    ? indexBrandKpiItems(kpiItems).get(kpiCodeKey(order.brand_code)) ?? EMPTY_KPI_INDEX
+    ? indexBrandKpiItems(kpiItems, order.period_month).get(kpiCodeKey(order.brand_code)) ?? EMPTY_KPI_INDEX
     : scheme?.enable_kpi ? indexKpiItems(kpiItems) : EMPTY_KPI_INDEX
   // A fabric series item finds a line's fabric on the ERP's fabric list, as the run does (2026-10-29) — a brand's own on
   // its own company's list, and a brand's own model item a line's SKU's base model on its own SKU master (2026-11-14).
