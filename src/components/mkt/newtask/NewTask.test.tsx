@@ -281,9 +281,12 @@ describe('its stages', () => {
     await press(screen.getByRole('button', { name: 'Month before' }))
     await press(screen.getByRole('option', { name: '25 Dec' }))
     expect(at().getByRole('button', { name: 'Due Fri, 25 Dec' })).toBeInTheDocument()
-    // Print takes a day: Copy would have been due on the 24th, today — and it goes on being the day that was picked.
+    // Print takes three days: when it is done by is counted again, over the day that was picked too (Loo, 31 Dec 2026) — said, with a way back.
     await press(at().getByRole('button', { name: '1d for Print' }))
     await press(screen.getByRole('option', { name: '3 days' }))
+    expect([at().getByRole('button', { name: 'Due Tue, 5 Jan' }), screen.getByRole('status').textContent]).toEqual([expect.anything(), 'Due Tue, 5 JanUndo'])
+    await press(screen.getByRole('button', { name: 'Undo' }))
+    expect(at().getByRole('button', { name: 'Due Fri, 25 Dec' })).toBeInTheDocument()
     expect(at().getByRole('button', { name: '22 Dec, before today: 5d for Copy' })).toHaveTextContent('22 Dec')
   })
   it('who says yes: the managers first, then the team, the PIC', async () => {
@@ -305,6 +308,98 @@ describe('its stages', () => {
     expect(at().getByRole('button', { name: 'Jason, assignee of Stage 1' })).toBeInTheDocument()
     await press(at().getByRole('button', { name: 'Add approval, Stage 1' }))
     expect(screen.getAllByRole('option').map(o => o.textContent).filter(x => /login/.test(x ?? ''))).toEqual(['JJasonNo login', 'MMeiNo login'])
+  })
+})
+
+// 2026-12-31 — Loo: "在 due 那边加多一个 toggle，写 working day 跟 normal day … 上面的 day 改动的话，due 就根据选择的是 working day 还是 normal day，自动计算这个 task 几时会完成".
+describe('working days, or every day there is', () => {
+  const is = (name: string) => at().getByRole('button', { name })
+  const on = () => within(at().getByRole('group', { name: 'Days counted' })).getAllByRole('button').filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent)
+  const takes = async (now: string, to: string) => { await press(is(now)); await press(screen.getByRole('option', { name: to })) }
+
+  it('the day it is due follows the stages’ days, over the weekend or not; made, the task says which', async () => {
+    await open(<PlainOpener />)
+    await write('Stage 1', 'Copy')
+    await takes('1d for Copy', '5 days')
+    expect([on(), is('Due Thu, 31 Dec')]).toEqual([['Working day'], expect.anything()])
+    await press(is('Normal day'))
+    expect([on(), is('Due Tue, 29 Dec')]).toEqual([['Normal day'], expect.anything()])
+    await takes('5d for Copy', '2 days')
+    expect(is('Due Sat, 26 Dec')).toBeInTheDocument()
+    // Nobody had picked a day: nothing is taken from anybody, and nothing is said.
+    expect(screen.queryByRole('status')).toBeNull()
+    await write('Task name', 'Banner')
+    await press(at().getByRole('radio', { name: 'Carres' }))
+    await press(at().getByRole('radio', { name: /^Reels video/ }))
+    // Its eight days from Thursday the 24th.
+    expect(is('Due Fri, 1 Jan')).toBeInTheDocument()
+    await press(create())
+    expect(made()[0]).toMatchObject({ title: 'Banner', everyDay: true, due: '2027-01-01' })
+  })
+  it('turned, a day somebody had picked gives way — said, and taken back while it is said; as ever, a task says nothing of it', async () => {
+    await open()
+    await write('Task name', 'Banner')
+    await press(at().getByRole('radio', { name: /^Reels video/ }))
+    expect(is('Due Thu, 31 Dec')).toBeInTheDocument()
+    await press(is('Normal day'))
+    expect([is('Due Fri, 1 Jan'), screen.getByRole('status').textContent]).toEqual([expect.anything(), 'Due Fri, 1 JanUndo'])
+    await press(screen.getByRole('button', { name: 'Undo' }))
+    // The day alone is taken back: which days are counted is what was pressed.
+    expect([on(), is('Due Thu, 31 Dec')]).toEqual([['Normal day'], expect.anything()])
+    await press(is('Working day'))
+    expect(is('Due Tue, 5 Jan')).toBeInTheDocument()
+    await press(create())
+    expect(made()[0]).not.toHaveProperty('everyDay')
+    expect(made()[0]).toMatchObject({ due: '2027-01-05' })
+  })
+  it('one that repeats keeps the day it is first due: only the day it opens moves', async () => {
+    await open()
+    await press(at().getByRole('radio', { name: /^Reels video/ }))
+    await press(is('Recurring'))
+    await press(at().getByRole('button', { name: /^First due/ }))
+    await press(screen.getByRole('button', { name: 'Month after' }))
+    await press(screen.getByRole('option', { name: '29 Jan' }))
+    expect([is('First due Fri, 29 Jan'), at().getByText('Opens Tue, 19 Jan')]).toEqual([expect.anything(), expect.anything()])
+    await press(is('Normal day'))
+    expect([is('First due Fri, 29 Jan'), at().getByText('Opens Thu, 21 Jan')]).toEqual([expect.anything(), expect.anything()])
+  })
+})
+
+// 2026-12-31 — Loo: "for every task. i need to have a setting for me to set task pic, then the pic can be more than one".
+describe('in charge', () => {
+  const its = () => within(at().getByRole('group', { name: 'Linked' })).getByRole('button', { name: /^In charge/ })
+
+  it('more than one, with a stage of it or without: said under its name, sent with it', async () => {
+    await open()
+    await press(its())
+    await press(screen.getByRole('menuitemcheckbox', { name: /Rachel/ }))
+    await press(screen.getByRole('menuitemcheckbox', { name: /Aina/ }))
+    await press(screen.getByRole('menuitemcheckbox', { name: /Hafiz/ }))
+    await press(screen.getByRole('menuitemcheckbox', { name: /Aina/ }))
+    expect(its().textContent).toBe('In chargeRachel, Hafiz')
+    await write('Task name', 'Banner')
+    await press(at().getByRole('radio', { name: /^Reels video/ }))
+    await press(create())
+    expect(made()[0]).toMatchObject({ inCharge: [RACHEL, HAFIZ] })
+  })
+  it('kept with what is typed; nobody, and nothing of it is sent', async () => {
+    await open()
+    await press(its())
+    vi.useFakeTimers()
+    await press(screen.getByRole('menuitemcheckbox', { name: /Rachel/ }))
+    await wait(2000)
+    // By itself it is nothing to keep, as a company or a day.
+    expect(actions.saveMktDraft).not.toHaveBeenCalled()
+    await write('Task name', 'Banner')
+    await wait(800)
+    expect(actions.saveMktDraft).toHaveBeenCalledExactlyOnceWith(null, null, expect.objectContaining({ title: 'Banner', charge: [RACHEL], allDays: false }))
+    vi.useRealTimers()
+    // The list stands open still.
+    await press(screen.getByRole('menuitemcheckbox', { name: /Rachel/ }))
+    expect(its().textContent).toBe('In charge')
+    await press(at().getByRole('radio', { name: /^Reels video/ }))
+    await press(create())
+    expect(made()[0]).not.toHaveProperty('inCharge')
   })
 })
 
@@ -678,7 +773,7 @@ describe('what it is made for', () => {
     expect(db.rpc).toHaveBeenCalledWith('mkt_new_task', { p_links: { from: 'TSK-CAR-2612-009' } })
     expect(at().getByRole('group', { name: 'Linked' })).toHaveTextContent('Raya visual')
     await press(at().getByRole('button', { name: 'Not from Raya visual' }))
-    expect(at().queryByRole('group', { name: 'Linked' })).toBeNull()
+    expect(at().getByRole('group', { name: 'Linked' }).textContent).toBe('In charge')
   })
   it('a campaign: its name stands under the task’s, its company is picked, its day waits; linked once made, or taken off', async () => {
     sheet = sampleNewTask({ about: [{ kind: 'campaign', name: 'Raya sale', sub: sampleNewTaskSub('CAR') }] })
@@ -705,7 +800,7 @@ describe('what it is made for', () => {
     await press(screen.getByText('From a campaign'))
     await screen.findByRole('radiogroup', { name: 'Company' })
     await press(at().getByRole('button', { name: 'Not for Raya sale' }))
-    expect(at().queryByRole('group', { name: 'Linked' })).toBeNull()
+    expect(at().getByRole('group', { name: 'Linked' }).textContent).toBe('In charge')
     expect([cos().length, at().getByRole('radio', { name: 'Carres' }).getAttribute('aria-checked')]).toEqual([7, 'true'])
     await press(at().getByRole('radio', { name: 'Houzs Century' }))
     expect(at().getByRole('radio', { name: 'Houzs Century' })).toBeChecked()
@@ -782,7 +877,7 @@ describe('what it is made for, not as it was', () => {
     answers(sampleNewTask())
     await reopen()
     await waitFor(() => expect(cos()).toEqual(['Carres']))
-    expect([at().getByRole('radio', { name: 'Carres' }).getAttribute('aria-checked'), at().getByRole('group', { name: 'Linked' }).textContent]).toEqual(['true', 'Raya sale'])
+    expect([at().getByRole('radio', { name: 'Carres' }).getAttribute('aria-checked'), at().getByRole('group', { name: 'Linked' }).textContent]).toEqual(['true', 'In chargeRaya sale'])
     await press(create())
     expect(made()[0]).toMatchObject({ sub: CAR(), links: { campaign: 'c1' } })
   })
@@ -790,7 +885,7 @@ describe('what it is made for, not as it was', () => {
     answers(without())
     await reopen()
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Raya sale is not there any more'))
-    expect([at().queryByRole('group', { name: 'Linked' }), cos().length, create().title]).toEqual([null, 6, 'Company'])
+    expect([at().getByRole('group', { name: 'Linked' }).textContent, cos().length, create().title]).toEqual(['In charge', 6, 'Company'])
   })
   it('…and where nobody answered it is asked again, not guessed', async () => {
     answers(null)

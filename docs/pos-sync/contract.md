@@ -32,7 +32,8 @@ together (`tests/member-sql/validate-marketing-products-to-the-pos.mjs`). `2990s
   - `modelId`: the Houzs ERP's product model id. `category`: its kind.
   - `series`: 0–3 where somebody picked it in Marketing View (0: none), else `null`: keep the one the POS has. Of a published product it is the one it was published in.
     A product with nothing published is there with the series somebody picked for it, `spec: []` and `story: null`; one nobody touched is not there at all.
-  - `spec`: `[{ name, text }]`, in its order; `[]` for none.
+  - `spec`: `[{ name, text }]`, in its order; `[]` for none. A *Warranty* nobody wrote of the product itself is the one written once for its kind (31 December 2026): changed there, every
+    product that goes by it has another `stamp`.
   - `story`: `{ hero, items, sections, homesOn, homes }` in the POS's own shape (its `contentSchema`), or `null`: no story page.
   - `stamp` changes when anything of the product changes: put in only those.
 - `gone`: every product a word of which was given once and that is told no more, in every answer from then on: taking one off that is not there is nothing to do.

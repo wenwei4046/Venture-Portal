@@ -14,6 +14,7 @@ import { original } from '../frame/saved'
 import { Marks, Pins, SeeTalk } from '../talk'
 import CanvasBlock from './CanvasBlock'
 import Grid from './Grid'
+import { MarkedWords } from './marks'
 import t from './page.module.css'
 
 // What was handed in for a stage (note 06): each thing asked for with its answer, to be read without a click — pictures and
@@ -88,7 +89,7 @@ function Line({ f, part, work, big, extra, sid, after }: { f: FormField; part: s
       <span>{f.label}</span>
       {f.type === 'Table' ? <Grid f={f} value={v} extra={extra} sid={sid} />
         : files.length ? <Files files={files} links={link ? [{ url: link, label: '' }] : []} big={big} part={part} of={f.label} />
-        : <span className={t.said}>{link ? <Away href={link} words={linkPlace(link)} /> : words || '–'}{after}</span>}
+        : <span className={t.said}>{link ? <Away href={link} words={linkPlace(link)} /> : words ? <MarkedWords words={words} /> : '–'}{after}</span>}
       <Marks part={part} className={t.atEnd} />
     </div>
   )
@@ -112,7 +113,7 @@ export default function Given({ stage, form, work, big, extraOf, sid, after }: {
       {form.map((f, i) => f.type === 'Note' ? (
         <div key={i} className={t.text}><CanvasBlock block={f.block?.kind ?? 'text'} label={f.block?.text || f.label} body={f.block?.body} /></div>
       ) : <Line key={f.label} f={f} part={fieldPart(stage, i, f.label)} work={work} big={big} extra={extraOf(f)} sid={sid} after={after?.(f)} />)}
-      {work.notes.trim() ? <div className={t.gave} data-part={note} data-name="Note"><Icon name="text" /><span>Note</span><span className={t.said}>{work.notes}</span><Marks part={note} className={t.atEnd} /></div> : null}
+      {work.notes.trim() ? <div className={t.gave} data-part={note} data-name="Note"><Icon name="text" /><span>Note</span><span className={t.said}><MarkedWords words={work.notes} /></span><Marks part={note} className={t.atEnd} /></div> : null}
       {own.length || work.links.length ? (
         <div className={t.gave} data-part={papers} data-name="File">
           <Icon name={askSign({ type: 'File', label: '' }, work.links.length ? [] : own)} /><span>File</span><Files files={own} links={work.links} big={big} part={papers} of="File" /><Marks part={papers} className={t.atEnd} />

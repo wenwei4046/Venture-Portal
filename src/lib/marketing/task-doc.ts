@@ -122,6 +122,12 @@ export const toApprove = (who: string) => (who === NOBODY ? 'Nobody to approve y
 /** What a stage asks for by name: its fields but the words between them. */
 export const askedOf = (form: readonly FormField[]) => form.filter(f => f.type !== 'Note')
 
+/** What a stage that asks for nothing by name takes: each may be given to somebody else, as a field may (mig 20261231050000). */
+export const STAGE_NOTE: FormField = { label: 'Note', type: 'Text' }
+export const STAGE_FILE: FormField = { label: 'File', type: 'File' }
+/** What of a stage may be given to somebody else by itself. */
+export const partsToGive = (form: readonly FormField[]): readonly FormField[] => (askedOf(form).length ? askedOf(form) : [STAGE_NOTE, STAGE_FILE])
+
 export type AskSign = 'text' | 'hash' | 'list' | 'date' | 'user' | 'file' | 'photo' | 'video' | 'link' | 'place' | 'tick' | 'table'
 const SIGNS: Readonly<Record<FormField['type'], AskSign>> = {
   Text: 'text', Number: 'hash', Select: 'list', 'Multi-select': 'list', Date: 'date', Person: 'user', File: 'file', Checkbox: 'tick', Table: 'table', Note: 'text',
@@ -253,10 +259,10 @@ export function handOn(cur: Handed, next: Handed | undefined, names: Names, pic:
   }
 }
 
-/** Somebody waits for a task when it is theirs, when what they handed in waits for a yes, or when a stage or a yes of theirs is
+/** Somebody waits for a task when it is theirs, when they are in charge of it, when what they handed in waits for a yes, or when a stage or a yes of theirs is
  * still to come — as `mkt_waits_on` has it. */
-export const waitsOn = (p: Pick<MktProject, 'owner' | 'cur'>, stages: readonly Pick<MktStage, 'idx' | 'owner' | 'status' | 'levels' | 'apprIdx'>[], me: string): boolean =>
-  p.owner === me || stages.some(s => s.idx >= p.cur && ((s.owner === me && (s.idx > p.cur || s.status === 'review'))
+export const waitsOn = (p: Pick<MktProject, 'owner' | 'cur' | 'inCharge'>, stages: readonly Pick<MktStage, 'idx' | 'owner' | 'status' | 'levels' | 'apprIdx'>[], me: string): boolean =>
+  p.owner === me || !!p.inCharge?.includes(me) || stages.some(s => s.idx >= p.cur && ((s.owner === me && (s.idx > p.cur || s.status === 'review'))
     || s.levels.some((l, k) => levelIds(l).includes(me) && (s.idx > p.cur || s.status !== 'review' || k > s.apprIdx))))
 
 /** Who a stage or a yes waits for, as whyNot() asks. */
@@ -326,7 +332,8 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
       when: is === 'done' ? (s.doneAt ? stampWords(s.doneAt) : s.dueOn ? shortDay(s.dueOn) : '–') : late ? daysLate(late) : day ? shortDay(day) : `${s.sla} day${s.sla === 1 ? '' : 's'}`,
       late: late > 0, day, plan: on ? stand : null,
       may: {
-        pass: free && v.manage && p.status === 'active' && !isSeries(p),
+        // Whoever has it passes it on, as a manager does anybody's (mkt_stage_reassign, mig 20261231060000).
+        pass: free && (v.manage || (v.edit && !!v.me && s.owner === v.me)) && p.status === 'active' && !isSeries(p),
         move: free && owns && !!s.dueOn && !isSeries(p) && (p.status === 'active' || p.status === 'paused'),
       },
       shows: is === 'done' ? 'gave' : !on ? 'asks' : act === 'do' ? 'fill' : sent || (!act && once) ? 'gave' : 'asks',

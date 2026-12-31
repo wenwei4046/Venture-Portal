@@ -1,0 +1,17 @@
+[
+  { "it": "nobody began its spec: what its kind is covered for stands in it", "rows": null, "warranty": "10 years on the frame", "says": [["Warranty", "10 years on the frame"]] },
+  { "it": "…and its kind has none", "rows": null, "warranty": "", "says": [] },
+  { "it": "…or nothing but a blank", "rows": null, "warranty": " \n\t", "says": [] },
+  { "it": "its own words stand", "rows": [{ "id": "warranty", "name": "Warranty", "v": "5 years" }], "warranty": "10 years", "says": [["Warranty", "5 years"]] },
+  { "it": "…where its kind has none, too", "rows": [{ "id": "warranty", "name": "Warranty", "v": "5 years" }], "warranty": "", "says": [["Warranty", "5 years"]] },
+  { "it": "nobody wrote it: its kind's, in its own place among the rows", "rows": [{ "id": "size", "name": "Size", "v": "220 cm" }, { "id": "warranty", "name": "Warranty", "v": "" }, { "id": "r1", "name": "Made", "v": "To order" }], "warranty": "10 years", "says": [["Size", "220 cm"], ["Warranty", "10 years"], ["Made", "To order"]] },
+  { "it": "a blank is nothing written", "rows": [{ "id": "warranty", "name": "Warranty", "v": " \n " }], "warranty": "10 years", "says": [["Warranty", "10 years"]] },
+  { "it": "…nor is it with none to say", "rows": [{ "id": "warranty", "name": "Warranty", "v": " \n " }], "warranty": " ", "says": [] },
+  { "it": "its row was taken off: nothing is put back", "rows": [{ "id": "size", "name": "Size", "v": "220 cm" }], "warranty": "10 years", "says": [["Size", "220 cm"]] },
+  { "it": "every row was", "rows": [], "warranty": "10 years", "says": [] },
+  { "it": "however its name is written", "rows": [{ "id": "a", "name": " WARRANTY ", "v": "" }], "warranty": "10 years", "says": [["WARRANTY", "10 years"]] },
+  { "it": "a longer name is a row of its own", "rows": [{ "id": "a", "name": "Warranty card", "v": "" }, { "id": "b", "name": "", "v": "" }], "warranty": "10 years", "says": [] },
+  { "it": "two of that name: the first is it, once", "rows": [{ "id": "a", "name": "Warranty", "v": "" }, { "id": "b", "name": "Warranty", "v": "" }], "warranty": "10 years", "says": [["Warranty", "10 years"]] },
+  { "it": "…the first of them written: that is what it says", "rows": [{ "id": "a", "name": "Warranty", "v": "5 years" }, { "id": "b", "name": "Warranty", "v": "" }], "warranty": "10 years", "says": [["Warranty", "5 years"]] },
+  { "it": "several lines, as they were typed", "rows": null, "warranty": "Frame: 10 years\nFoam: 5 years\n", "says": [["Warranty", "Frame: 10 years\nFoam: 5 years\n"]] }
+]

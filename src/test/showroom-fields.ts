@@ -2,7 +2,7 @@ import type { LogFieldDef, LogKind, LogOption, LogSection } from '@/lib/showroom
 
 /** The parts it starts with. */
 export const SECTIONS: LogSection[] = [['visit', 'Visit'], ['customer', 'Customer'], ['looking', 'Looking for'], ['result', 'Result'], ['sold', 'When they buy']].map(([v, label]) => ({ v, label }))
-/** The form a showroom starts with (mig 20261230150000 › showroom_log_fields_seed), its brand's names given. */
+/** The form a showroom starts with (mig 20261231090000 › showroom_log_fields_seed), its brand's names given. */
 export const showroomFields = (brands: string[]): LogFieldDef[] => {
   const f = (key: string, label: string, kind: LogKind, section: string, must = true, options: LogOption[] = []): LogFieldDef => ({ key, label, kind, section, must, options })
   const o = (l: Record<string, string>): LogOption[] => Object.entries(l).map(([v, label]) => ({ v, label }))

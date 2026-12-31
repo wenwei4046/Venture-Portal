@@ -5,14 +5,16 @@ import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { requireActionOn } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { brandOf, groupsFromRow, productFromRow, rowFromRow, seriesFromRow, shopFromRow, type NameGroup, type ProductDoc, type ProductRow, type Series } from './stories'
-import type { ProductPatch, SeriesPatch } from './story-edit'
+import {
+  brandOf, groupsFromRow, productFromRow, rowFromRow, seriesFromRow, shopFromRow, warrantiesFromRow, type NameGroup, type ProductDoc, type ProductRow, type Series, type Warranties,
+} from './stories'
+import type { ProductPatch, SeriesPatch, WarrantyFields } from './story-edit'
 import { rowsOf } from './board'
 
 /**
  * The writes of Marketing's products (Marketing View v2, 2026-12-27 — note 15, mig 20261227110000), all Marketing · Edit's: a
  * product's story, spec, photos and homes, only the parts that changed, on the version they were read; products put in a
- * series; a series; a product typed here; the names an item is offered. No price: 2990's are its POS's alone. Nothing is sent to the
+ * series; a series; a product typed here; the names an item is offered, the warranty of a kind. No price: 2990's are its POS's alone. Nothing is sent to the
  * POS: it asks (api/pos/v1/products), and a tablet reads the photos of what is published from the public copies made here
  * (story-copies.ts). A refusal answers in words
  * (production masks a thrown message) — `bad`: a part of what was sent is not taken, sent again it would not be either; `lost`: the
@@ -25,6 +27,7 @@ import { rowsOf } from './board'
 const PAGE = '/marketing/product'
 export type StoryDone = { ok: true; doc: ProductDoc } | { ok: false; reason: string; fresh?: ProductDoc; bad?: boolean; lost?: string }
 export type SeriesDone = { ok: true; series: Series } | { ok: false; reason: string; fresh?: Series; bad?: boolean }
+export type WarrantyDone = { ok: true; warranty: Warranties } | { ok: false; reason: string; fresh?: Warranties; bad?: boolean }
 export type StoryAnswer = { ok: true } | { ok: false; reason: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -128,4 +131,20 @@ export async function nameMktItem(brand: string, kind: string, name: string, on:
   if (error) return { ok: false, reason: words(error, UNSAVED) }
   revalidatePath(PAGE)
   return { ok: true, names: groupsFromRow(data) }
+}
+
+/** What each kind of a brand's products is covered for, said by every one of them that says nothing else: only the kinds that changed,
+ * on the count they were read at. No product is written on, and none is published by it. */
+export async function saveMktWarranty(brand: string, rev: number, patch: WarrantyFields): Promise<WarrantyDone> {
+  await requireActionOn('/marketing/product', 'marketing', 'edit')
+  const b = brandOf(brand)
+  if (!b || !Number.isInteger(rev)) return { ok: false, reason: UNSAVED }
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_product_warranty', { p_brand: b.code, p_rev: rev, p_set: Object.fromEntries(Object.entries(patch ?? {}).filter(x => typeof x[1] === 'string')) })
+  if (error?.code === 'PT409') {
+    const now = await db.rpc('mkt_product_list', { p_brand: b.code })
+    return { ok: false, reason: words(error, UNSAVED), ...(now.error ? {} : { fresh: shopFromRow(now.data).warranty }) }
+  }
+  if (error || !data) return refusal(error, UNSAVED)
+  return { ok: true, warranty: warrantiesFromRow(data) }
 }

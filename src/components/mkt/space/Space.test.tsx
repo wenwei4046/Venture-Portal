@@ -23,7 +23,7 @@ const actions = vi.hoisted(() => ({
   nudgeMkt: vi.fn(), deleteMktProject: vi.fn(), restoreMktProject: vi.fn(), pressMktFor: vi.fn(),
 }))
 vi.mock('@/lib/marketing/actions', () => actions)
-const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn() }))
+const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn(), setMktInCharge: vi.fn() }))
 vi.mock('@/lib/marketing/task-actions', () => taskActions)
 const campActions = vi.hoisted(() => ({ linkMktCampaign: vi.fn() }))
 vi.mock('@/lib/marketing/campaign-actions', () => campActions)
@@ -95,13 +95,13 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('by status', () => {
-  it('draws the seven lanes, each with its tasks counted, and one button a card', () => {
+  it('draws the lanes, each with its tasks counted, and one button a card', () => {
     draw()
-    expect(lanes()).toEqual(['Assigned 2', 'Pending 1', 'On the way 2', 'Approval 3', 'Waiting 9', 'Following 2', 'Done 6'])
+    expect(lanes()).toEqual(['Assigned 2', 'Pending 1', 'Ongoing 2', 'Approval 3', 'Coming soon 8', 'Waiting 1', 'Done 6'])
     expect(within(card(TAGS)).getAllByRole('button').map(b => b.textContent)).toEqual(['Accept'])
     expect([button('Pass to Aina', BANNER), button('Continue', BACKDROP), button('Review', 'CNY sofa subscription reels')].every(Boolean)).toBe(true)
-    // With somebody else and not late: nothing to press.
-    expect(within(card('CNY window display')).queryAllByRole('button')).toEqual([])
+    // With somebody else, and hers later than next: nothing to press while it is not late.
+    expect([laneOf('Bed frame product photos'), within(card('Bed frame product photos')).queryAllByRole('button')]).toEqual(['Waiting', []])
     expect(within(card(TAGS)).getByRole('img', { name: 'Stage 3 of 4' })).toBeTruthy()
   })
 
@@ -160,7 +160,7 @@ describe('a step', () => {
     expect(shell).toHaveBeenCalledTimes(1)
     // The page read again has it so: what was drawn ahead of the answer goes.
     page.again({ at: new Date(SAMPLE_NOW.getTime() + 1000).toISOString(), tasks: RACHEL.map(t => (t.row.name === TAGS ? { ...t, lane: 'way', had: true } : t)) })
-    expect(laneOf(TAGS)).toBe('On the way')
+    expect(laneOf(TAGS)).toBe('Ongoing')
     window.removeEventListener('mkt:shell-reload', shell)
   })
 
@@ -183,7 +183,7 @@ describe('a step', () => {
     page.again({ at: '2026-12-24T17:05:04+08:00', tasks: readWith({ [TAGS]: { lane: 'todo', had: true } }) })
     expect(laneOf(FAIR)).toBe('Pending')
     page.again({ at: '2026-12-24T17:05:05+08:00', tasks: readWith({ [TAGS]: { lane: 'todo', had: true }, [FAIR]: { lane: 'way', had: true } }) })
-    expect([laneOf(TAGS), laneOf(FAIR)]).toEqual(['Pending', 'On the way'])
+    expect([laneOf(TAGS), laneOf(FAIR)]).toEqual(['Pending', 'Ongoing'])
   })
 
   it('one card taken two steps: a reading with the first alone does not take it back', async () => {
@@ -194,11 +194,11 @@ describe('a step', () => {
     await press(button('Accept', TAGS))
     await wait()
     await press(button('Start', TAGS))
-    expect([laneOf(TAGS), actions.startMktStage.mock.lastCall]).toEqual(['On the way', ['TSK-2990-2612-008', meant(2)]])
+    expect([laneOf(TAGS), actions.startMktStage.mock.lastCall]).toEqual(['Ongoing', ['TSK-2990-2612-008', meant(2)]])
     await accepted.say({ ok: true })
     await started.say({ ok: true })
     page.again({ at: '2026-12-24T17:05:03+08:00', tasks: readWith({ [TAGS]: { lane: 'todo', had: true } }) })
-    expect(laneOf(TAGS)).toBe('On the way')
+    expect(laneOf(TAGS)).toBe('Ongoing')
   })
 
   it('refused, the card goes back and says why', async () => {
@@ -206,7 +206,7 @@ describe('a step', () => {
     actions.startMktStage.mockReturnValue(answered)
     draw()
     await press(button('Start', 'Sofa care card'))
-    expect(laneOf('Sofa care card')).toBe('On the way')
+    expect(laneOf('Sofa care card')).toBe('Ongoing')
     await say({ ok: false, reason: 'Somebody passed it on.' })
     expect([laneOf('Sofa care card'), screen.getByRole('status').textContent]).toEqual(['Pending', 'Somebody passed it on.'])
     // What it shows is not so any more: the page is read again.
@@ -233,7 +233,8 @@ describe('a step', () => {
     const pick = RACHEL.map((t): SpaceTask => (t.row.name === BANNER ? { ...t, go: { says: 'Pass to…', pick: [id('Aina'), id('Hafiz')] } } : t))
     const { unmount } = draw()
     await press(button('Pass to Aina', BANNER))
-    expect([actions.submitMktStage.mock.lastCall, laneOf(BANNER)]).toEqual([['TSK-2990-2612-009', null, meant(2)], 'Following'])
+    // Loo, 31 Dec 2026: no stage of hers comes after it, so it is no more in her space; who has it now is said.
+    expect([actions.submitMktStage.mock.lastCall, laneOf(BANNER), screen.getByRole('status').textContent]).toEqual([['TSK-2990-2612-009', null, meant(2)], null, `${BANNER} → Aina`])
     unmount()
     await wait()
     const second = draw({ tasks: pick })
@@ -297,7 +298,7 @@ describe('dragged', () => {
   }
   const drops = () => [...document.querySelectorAll<HTMLElement>('[data-drop]')].map(l => `${l.dataset.lane} ${l.dataset.drop}`)
 
-  it('to a lane it may go to: the step of its button; from Assigned straight On the way', async () => {
+  it('to a lane it may go to: the step of its button; from Assigned straight to Ongoing', async () => {
     draw()
     await take('Penang fair booth')
     expect(drops()).toEqual(['todo may', 'way may'])
@@ -305,7 +306,7 @@ describe('dragged', () => {
     expect(drops()).toEqual(['todo may', 'way on'])
     await act(async () => { fireEvent.pointerUp(window, { pointerId: 1, isPrimary: true, pointerType: 'mouse' }) })
     expect(actions.startMktStage).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-020', meant(1))
-    expect(laneOf('Penang fair booth')).toBe('On the way')
+    expect(laneOf('Penang fair booth')).toBe('Ongoing')
     // The press that let it go opens nothing.
     await press(card('Penang fair booth'))
     expect(router.push).not.toHaveBeenCalled()
@@ -325,6 +326,20 @@ describe('dragged', () => {
     await act(async () => { fireEvent.pointerUp(window, { pointerId: 1, isPrimary: true, pointerType: 'mouse' }) })
     await press(card('Sofa care card'))
     expect([laneOf('Sofa care card'), actions.startMktStage.mock.calls.length, router.push.mock.calls.length]).toEqual(['Pending', 0, 0])
+  })
+
+  it('under In charge it is looked at, not moved', async () => {
+    draw({ tasks: RACHEL.map((t): SpaceTask => (t.row.name === 'Penang fair booth' ? { ...t, charge: [R] } : t)) })
+    lay()
+    const it_ = document.querySelector<HTMLElement>('[data-lane="charge"] [data-row]') as HTMLElement
+    await act(async () => { fireEvent.pointerDown(it_, { pointerId: 1, isPrimary: true, pointerType: 'mouse', button: 0, ...spot('charge') }) })
+    await move({ clientX: spot('charge').clientX + 30, clientY: 300 })
+    expect(document.querySelector('[data-held], [data-drop]')).toBeNull()
+    await act(async () => { fireEvent.pointerUp(window, { pointerId: 1, isPrimary: true, pointerType: 'mouse' }) })
+    // Lifted in its own lane, the one under In charge stays as it is.
+    await take('Penang fair booth')
+    expect([...document.querySelectorAll('[data-held]')].map(x => x.closest<HTMLElement>('[data-lane]')?.dataset.lane)).toEqual(['new'])
+    await act(async () => { fireEvent.keyDown(window, { key: 'Escape' }) })
   })
 
   it('with something still to be filled in, or somebody else’s: it stays', async () => {
@@ -370,7 +385,7 @@ describe('dragged', () => {
       act(() => { vi.advanceTimersByTime(320) })
       expect(document.querySelector('[data-held]')).toBe(card(TAGS))
       act(() => { fireEvent.pointerUp(card(TAGS), finger) })
-      expect(list()).toEqual(['Comment', 'Accept', 'Start', 'Pass to', 'Link minutes', 'Link campaign', 'Delete'])
+      expect(list()).toEqual(['Comment', 'Accept', 'Start', 'Pass to', 'In charge', 'Link minutes', 'Link campaign', 'Delete'])
     } finally {
       vi.useRealTimers()
     }
@@ -381,9 +396,9 @@ describe('the right click', () => {
   it('offers what may be done with it now', () => {
     draw()
     fireEvent.contextMenu(card(TAGS))
-    expect(list()).toEqual(['Comment', 'Accept', 'Start', 'Pass to', 'Link minutes', 'Link campaign', 'Delete'])
+    expect(list()).toEqual(['Comment', 'Accept', 'Start', 'Pass to', 'In charge', 'Link minutes', 'Link campaign', 'Delete'])
     fireEvent.contextMenu(card('Before / after reno video'))
-    expect(list()).toEqual(['Comment', 'Nudge', 'Pass to', 'Link minutes', 'Link campaign', 'Delete'])
+    expect(list()).toEqual(['Comment', 'Nudge', 'Pass to', 'In charge', 'Link minutes', 'Link campaign', 'Delete'])
     // A sub-task is its task's.
     fireEvent.contextMenu(card('Pick 5 photos from the last fair'))
     expect(list()).toEqual(['Comment', 'Nudge', 'Pass to', 'Take back'])
@@ -445,8 +460,8 @@ describe('the right click', () => {
     await press(screen.getByRole('menuitem', { name: 'Pass to' }))
     await press(screen.getByRole('option', { name: /Hafiz/ }))
     expect(taskActions.reassignMktStage).toHaveBeenCalledExactlyOnceWith('TSK-2990-2612-009', 2, id('Hafiz'))
-    // Nothing of hers is left on it but that she opened it.
-    expect([laneOf(BANNER), screen.getByRole('status').textContent]).toEqual(['Following', `${BANNER} → Hafiz`])
+    // Nothing of hers is left on it but that she opened it: it is hers to look up on the Work List, not here.
+    expect([laneOf(BANNER), screen.getByRole('status').textContent]).toEqual([null, `${BANNER} → Hafiz`])
   })
 
   it('deletes it, asked once more, with all that goes with it; Undo gives it back', async () => {
@@ -469,7 +484,7 @@ describe('the right click', () => {
     await press(screen.getByRole('menuitem', { name: 'Take back' }))
     await press(screen.getByRole('menuitem', { name: /^Take back Pick 5/ }))
     expect(actions.removeMktSubtask).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-021', 'TSK-HC-2612-021-S2')
-    expect([screen.getByRole('status').textContent, laneOf('Pick 5 photos from the last fair')]).toEqual(['It was approved meanwhile.', 'Waiting'])
+    expect([screen.getByRole('status').textContent, laneOf('Pick 5 photos from the last fair')]).toEqual(['It was approved meanwhile.', 'Coming soon'])
   })
 })
 
@@ -518,11 +533,13 @@ describe('comments', () => {
 })
 
 describe('nudge', () => {
-  it('is on what is late or not accepted, once an hour; the card keeps its place', async () => {
+  it('is on whatever comes to her next; further off only on what is late or not accepted — once an hour, the card keeps its place', async () => {
     draw()
-    const order = () => [...document.querySelectorAll('[data-lane="wait"] [data-row]')].map(r => (r as HTMLElement).dataset.row)
+    const order = () => [...document.querySelectorAll('[data-lane="soon"] [data-row]')].map(r => (r as HTMLElement).dataset.row)
     const before = order()
-    expect(within(card('CNY window display')).queryByRole('button')).toBeNull()
+    // Loo, 31 Dec 2026: "主要目的是让他知道可以去 follow up 跟谁，谁还没有做完，然后要 pass 到他手上".
+    expect([laneOf('CNY window display'), button('Nudge Hafiz', 'CNY window display')]).toEqual(['Coming soon', expect.anything()])
+    expect(within(card('Bed frame product photos')).queryByRole('button')).toBeNull()
     await press(button('Nudge Siti', 'Image post 3/4'))
     expect(actions.nudgeMkt).toHaveBeenCalledExactlyOnceWith('MKT-CAR-2612-003-D03')
     expect(screen.getByRole('status')).toHaveTextContent('Nudged Siti')
@@ -543,10 +560,55 @@ describe('nudge', () => {
 
   it('is for whoever waits, not only a manager', () => {
     draw({ who: id('Jason'), viewer: { id: id('Jason'), edit: true, manage: false }, picks: false, tasks: tasksOf('Jason', { manage: false }) })
-    expect(laneOf('Weekly occupancy post')).toBe('Waiting')
+    expect(laneOf('Weekly occupancy post')).toBe('Coming soon')
     expect(button('Nudge Hafiz', 'Weekly occupancy post')).toBeEnabled()
     fireEvent.contextMenu(card('Weekly occupancy post'))
     expect(list()).toEqual(['Comment', 'Nudge', 'Link minutes', 'Link campaign'])
+  })
+})
+
+// 2026-12-31 — Loo: "PIC 不需要负责其中一个 subtask … 它更多的形式是 like person in charge"; "在 My Space 这一边，应该多一个 column 叫 In Charge".
+describe('in charge', () => {
+  const led = (...names: string[]) => RACHEL.map((t): SpaceTask => (names.includes(t.row.name) ? { ...t, charge: [R] } : t))
+  const cards = (name: string) => [...document.querySelectorAll<HTMLElement>('[data-row]')].filter(r => within(r).queryByText(name))
+  const places = (name: string) => cards(name).map(r => r.closest<HTMLElement>('[data-lane]')?.getAttribute('aria-label'))
+
+  it('stands there whoever has it, and in its own lane too where it is hers to do; there it is only looked at', async () => {
+    draw({ tasks: led(TAGS, 'CNY window display') })
+    expect([places(TAGS), places('CNY window display'), lanes().includes('In charge 2')]).toEqual([['Assigned', 'In charge'], ['Coming soon', 'In charge'], true])
+    const [does, leads] = cards(TAGS)
+    expect([within(does).queryByRole('button', { name: 'Accept' }), within(leads).queryByRole('button', { name: 'Accept' })]).toEqual([expect.anything(), null])
+    // Taken on in its own lane, it is the same task in both.
+    await press(within(does).getByRole('button', { name: 'Accept' }))
+    expect([places(TAGS), actions.acceptMktStage.mock.calls.length]).toEqual([['Pending', 'In charge'], 1])
+    // The list of a right click is the task's, wherever it stands.
+    fireEvent.contextMenu(cards(TAGS)[1])
+    expect(list()).toEqual(['Comment', 'Start', 'Pass to', 'In charge', 'Link minutes', 'Link campaign', 'Delete'])
+  })
+
+  it('ticked from a right click, one after the other; refused, it is said and the page read again', async () => {
+    draw()
+    fireEvent.contextMenu(card(TAGS))
+    await press(screen.getByRole('menuitem', { name: 'In charge' }))
+    await press(screen.getByRole('menuitemcheckbox', { name: /Hafiz/ }))
+    await press(screen.getByRole('menuitemcheckbox', { name: /Rachel/ }))
+    const task = RACHEL.find(t => t.row.name === TAGS)!.row.task
+    expect(taskActions.setMktInCharge.mock.calls).toEqual([[task, [id('Hafiz')]], [task, [id('Hafiz'), R]]])
+    expect(router.refresh).not.toHaveBeenCalled()
+    taskActions.setMktInCharge.mockResolvedValue({ ok: false, reason: 'This task is closed.' })
+    await press(screen.getByRole('menuitemcheckbox', { name: /Hafiz/ }))
+    expect(screen.getByRole('status')).toHaveTextContent('This task is closed.')
+    // Read again once the list is shut: nothing moves under it.
+    await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }) })
+    expect(router.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('handed on, it stays there: nothing is gone, so nothing is said; finished, it is under Done alone', async () => {
+    const { again } = draw({ tasks: led(BANNER) })
+    await press(button('Pass to Aina', BANNER))
+    expect([places(BANNER), screen.queryByRole('status')?.textContent ?? '']).toEqual([['In charge'], ''])
+    again({ at: '2026-12-24T17:09:00+08:00', tasks: led(BANNER).map(t => (t.row.name === BANNER ? { ...t, at: t.stages.length - 1, lane: 'done', done: '2026-12-24T17:08:00+08:00' } : t)) })
+    expect(places(BANNER)).toEqual(['Done'])
   })
 })
 
@@ -596,10 +658,10 @@ describe('whose space', () => {
 
   it('somebody else’s is read only, but for what a manager may do on the task page', () => {
     draw({ who: id('Ali'), tasks: tasksOf('Ali', { manage: true, me: 'Rachel' }) })
-    expect(lanes()).toContain('On the way 3')
+    expect(lanes()).toContain('Ongoing 3')
     expect(document.querySelectorAll('[data-lane="way"] button')).toHaveLength(0)
     fireEvent.contextMenu(card('Bed frame product photos'))
-    expect(list()).toEqual(['Comment', 'Nudge', 'Pass to', 'Link minutes', 'Link campaign', 'Delete'])
+    expect(list()).toEqual(['Comment', 'Nudge', 'Pass to', 'In charge', 'Link minutes', 'Link campaign', 'Delete'])
   })
 
   it('staff have their own, and nobody to pick; seen as somebody, nothing is written', () => {
@@ -638,7 +700,7 @@ describe('a manager works for a colleague', () => {
   const theirs = (over: Partial<SpaceProps> = {}, who = 'Aina') => ({ who: id(who), tasks: tasksOf(who, { manage: true, me: 'Rachel' }), approveFor: true, ...over })
   const band = () => document.querySelector('[data-mv-help]')?.textContent ?? null
   const address = () => window.location.pathname + window.location.search
-  const acts = (lane: string) => [...document.querySelectorAll<HTMLElement>(`[data-lane="${lane}"] article`)].map(c => [...c.querySelectorAll('button')].map(b => b.textContent).at(-1) ?? c.querySelector('[class*="why"]')?.textContent)
+  const acts = (lane: string) => [...document.querySelectorAll<HTMLElement>(`[data-lane="${lane}"] article`)].map(c => [...c.querySelectorAll('button')].map(b => b.textContent).filter(Boolean).at(-1) ?? c.querySelector('[class*="why"]')?.textContent)
   beforeEach(() => window.history.replaceState(null, '', `/marketing?who=${A}`))
   afterEach(() => window.history.replaceState(null, '', '/marketing'))
 
@@ -676,7 +738,7 @@ describe('a manager works for a colleague', () => {
     expect(list()).toEqual(expect.arrayContaining(['Accept for Mei', 'Start for Mei']))
     await press(screen.getByRole('menuitem', { name: 'Start for Mei' }))
     expect(actions.pressMktFor).toHaveBeenLastCalledWith(id('Mei'), { step: 'sub_start', project: mine.row.task, subtask: 'sub-1' })
-    expect(laneOf('Cut the card')).toBe('On the way')
+    expect(laneOf('Cut the card')).toBe('Ongoing')
     expect([actions.acceptMktStage, actions.startMktStage, actions.submitMktStage, actions.takeMktSubtask].map(f => f.mock.calls.length)).toEqual([0, 0, 0, 0])
   })
 
@@ -694,7 +756,7 @@ describe('a manager works for a colleague', () => {
     const { unmount } = draw({ viewer: { id: '', edit: true, manage: true }, approveFor: false })
     // A sub-task's review is no approver's.
     expect(acts('ok')).toEqual(['With Rachel to approve', 'With Rachel to approve', 'Review for Rachel'])
-    expect(acts('wait')).toContain('With Hafiz')
+    expect([acts('soon').includes('With Hafiz'), acts('wait')]).toEqual([true, ['With Ali']])
     unmount()
     draw({ viewer: { id: '', edit: true, manage: true }, approveFor: true })
     expect(acts('ok')).toEqual(['Review for Rachel', 'Review for Rachel', 'Review for Rachel'])
@@ -779,6 +841,8 @@ describe('by month and by week', () => {
   it('folds what waits and what is over; the month and the folds stand on coming back from a task', async () => {
     const { unmount } = draw()
     const fold = () => screen.getByRole('button', { name: 'Waiting' })
+    // What comes to one next stands open: it is there to be followed up.
+    expect(screen.queryByRole('button', { name: 'Coming soon' })).toBeNull()
     expect(fold().getAttribute('aria-expanded')).toBe('false')
     await press(fold())
     expect(fold().getAttribute('aria-expanded')).toBe('true')

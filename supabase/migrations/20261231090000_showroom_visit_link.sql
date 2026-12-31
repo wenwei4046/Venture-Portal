@@ -232,7 +232,7 @@ SELECT pg_temp.swap_check('public.report_sheet_save(text,text,jsonb,text)'::regp
   v_link date;$q$);
 SELECT pg_temp.swap_check('public.report_sheet_save(text,text,jsonb,text)'::regprocedure,
   $q$  -- Each phone's Lead View customer, once (not a search per row).$q$,
-  $q$  -- Its salespeople log by the showroom link from this day on (20261230150000): from both, a visit would count twice.
+  $q$  -- Its salespeople log by the showroom link from this day on (20261231090000): from both, a visit would count twice.
   SELECT x.link_from INTO v_link FROM showroom_log_shops x WHERE x.id = v_b.id AND x.log = 'link';
 
   -- Each phone's Lead View customer, once (not a search per row).$q$);

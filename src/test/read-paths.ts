@@ -500,7 +500,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'guest_link_remove_subsidiary', 'guest_link_legend', 'guest_link_page', 'guest_link_day', 'guest_link_book', 'guest_link_cancel', 'guest_link_hire',
   // The partner booking link's page (mig 20261029190000), anon's by name, each asking the link's code.
   'crm_partner_page', 'crm_partner_day', 'crm_partner_book', 'crm_partner_get', 'crm_partner_cancel', 'crm_partner_list',
-  // The showrooms' visit log (mig 20261230150000): the public page's six are anon's by name, each asking the link's code and, but
+  // The showrooms' visit log (mig 20261231090000): the public page's six are anon's by name, each asking the link's code and, but
   // for the first two, a salesperson's sign-in by PIN; its set-up asks Marketing · Manage.
   'showroom_log_page', 'showroom_log_sign_in', 'showroom_log_home', 'showroom_log_team', 'showroom_log_ads', 'showroom_log_save',
   'showroom_log_admin', 'showroom_log_link_new', 'showroom_log_shop_set', 'showroom_log_staff_save', 'showroom_log_product_save',
@@ -633,7 +633,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_project_log', 'mkt_log_correct',
   // Marketing's Library (mig 20261227090000): read by View; folders made, files filed, read by an AI, named, moved, deleted
   // and put back, a company's page changed by Edit; a client added or taken off, a file gone for good by Manage.
-  'mkt_lib_tree', 'mkt_lib_list', 'mkt_lib_folder_new', 'mkt_lib_usual', 'mkt_lib_unmake', 'mkt_lib_files_new', 'mkt_lib_ai_read', 'mkt_lib_edit', 'mkt_lib_put_in',
+  'mkt_lib_tree', 'mkt_lib_list', 'mkt_lib_folder_new', 'mkt_lib_folders_make', 'mkt_lib_usual', 'mkt_lib_unmake', 'mkt_lib_files_new', 'mkt_lib_ai_read', 'mkt_lib_edit', 'mkt_lib_put_in',
   'mkt_lib_gone', 'mkt_lib_back', 'mkt_sub_brand', 'mkt_sub_offer', 'mkt_sub_drop', 'mkt_lib_delete',
   // A template or a product never published, deleted by Marketing · Manage (mig 20261025004100 — the user's answer 8).
   'mkt_workflow_delete', 'mkt_minutes_delete', 'mkt_product_delete',
@@ -680,7 +680,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_product_run_day', 'mkt_product_runs_due', 'mkt_product_pause',
   // An Ads report's period due (mig 20261026002000): told by the hourly sweep — the service role's alone.
   'mkt_ads_due',
-  // The Workflow Builder 2a's running task (mig 20261113210000): ⇄ a stage reassigned by Marketing · Manage; an option added
+  // The Workflow Builder 2a's running task (mig 20261113210000): ⇄ a stage reassigned by whoever has it or Marketing · Manage; an option added
   // by its doer; a late stage told by the hourly sweep — the service role's alone.
   // ⇄ an approver changed (mig 20261220140000) by Marketing · Manage.
   'mkt_stage_reassign', 'mkt_approver_reassign', 'mkt_stage_option_add', 'mkt_overdue_sweep',
@@ -693,7 +693,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_minutes_list',
   // Finished tasks and the Ideation Bank (mig 20261220180000): read by Marketing · View; an idea written, changed and
   // deleted by whoever wrote it or Marketing · Manage; who is told once a task is done, by its owner or Marketing · Manage.
-  'mkt_done_tasks', 'mkt_ideas_list', 'mkt_idea_save', 'mkt_idea_delete', 'mkt_task_notify',
+  'mkt_done_tasks', 'mkt_ideas_list', 'mkt_idea_save', 'mkt_idea_delete', 'mkt_task_notify', 'mkt_task_in_charge',
   'mkt_contents_list', 'mkt_content_save', 'mkt_content_delete', 'mkt_task_contents',
   // Marketing's campaigns (mig 20261227050000): the list, one whole, and what one is made with — Marketing · View; made by
   // Marketing · Create, changed by Edit, linked by either; deleted and put back by whoever made it or Marketing · Manage.
@@ -704,9 +704,12 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Marketing's comments (mig 20261227040000): whoever may open a page reads and writes there — Marketing · View; one's own
   // words are taken back by whoever wrote them alone.
   'mkt_talk', 'mkt_talk_counts', 'mkt_talk_say', 'mkt_talk_done', 'mkt_talk_cut', 'mkt_talk_read',
+  // @ in a task's words (mig 20261231050000): whom and which file each means, read by Marketing · View; kept, and the person told, by whoever
+  // writes there (Marketing · Edit) or Marketing · Manage.
+  'mkt_work_mark', 'mkt_work_marks_of',
   // Marketing's products (mig 20261227110000): a company's list and series, one product whole — Marketing · View; a story, a spec,
   // photos and homes written, a product put in a series, one typed here taken off, a series and the names on offer — Edit.
-  'mkt_product_list', 'mkt_product', 'mkt_product_save', 'mkt_product_put', 'mkt_product_drop', 'mkt_product_series_save', 'mkt_product_series_drop', 'mkt_product_name',
+  'mkt_product_list', 'mkt_product', 'mkt_product_save', 'mkt_product_put', 'mkt_product_drop', 'mkt_product_series_save', 'mkt_product_series_drop', 'mkt_product_name', 'mkt_product_warranty',
   // …the public copies of the photos its published stories show (mig 20261227223000): after a save of one's own — Marketing · Edit —,
   // and every hour (the service role).
   'mkt_product_copies',

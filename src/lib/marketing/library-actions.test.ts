@@ -11,7 +11,7 @@ vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }))
 vi.mock('next/server', () => ({ after: vi.fn() }))
 vi.mock('./library-ai', () => ({ readFiles: vi.fn() }))
 
-import { editMktLib, moveMktLib, offerMktCompany, prepareMktFiles, saveMktCompany } from './library-actions'
+import { editMktLib, moveMktLib, newMktFolders, offerMktCompany, prepareMktFiles, saveMktCompany } from './library-actions'
 
 const [A, B, CO] = ['1', '2', '3'].map(n => `${n.repeat(8)}-${n.repeat(4)}-4${n.repeat(3)}-8${n.repeat(3)}-${n.repeat(12)}`)
 
@@ -33,6 +33,20 @@ describe('the Library’s writes', () => {
     expect(mocks.rpc).toHaveBeenLastCalledWith('mkt_lib_put_in', { p_moves: was })
     await moveMktLib([{ id: A, folder: null, sub: CO, tasks: 'yes' as never }])
     expect(mocks.rpc).toHaveBeenLastCalledWith('mkt_lib_put_in', { p_moves: [{ id: A, folder: null, sub: CO }] })
+  })
+
+  it('a folder from the disk: all its folders in one question, answered in their order', async () => {
+    const folders = [{ id: A, name: 'Sofa', color: 'oklch(0.62 0.13 85)', sub: CO, parent: null }, { id: B, name: 'Clay', color: 'oklch(0.62 0.13 85)', sub: CO, parent: A }]
+    mocks.rpc.mockResolvedValue({ data: { folders }, error: null })
+    expect(await newMktFolders(CO, null, [['Sofa'], ['Sofa', 'Clay']])).toEqual({ ok: true, folders })
+    expect(mocks.on).toHaveBeenCalledExactlyOnceWith('/marketing/library', 'marketing', 'edit')
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('mkt_lib_folders_make', { p_sub: CO, p_parent: null, p_ways: [['Sofa'], ['Sofa', 'Clay']] })
+    expect(mocks.revalidate).toHaveBeenCalledExactlyOnceWith('/marketing/library')
+    // An answer that is not one for each is none; too many are never asked for.
+    expect((await newMktFolders(CO, A, [['Sofa']])).ok).toBe(false)
+    expect(await newMktFolders(CO, null, Array.from({ length: 501 }, (_, i) => [`F${i}`]))).toEqual({ ok: false, reason: 'Up to 500 folders at a time.' })
+    expect((await newMktFolders('x', null, [['Sofa']])).ok).toBe(false)
+    expect(mocks.rpc).toHaveBeenCalledTimes(2)
   })
 
   it('somebody was faster: said in words, and the page is read again; any other refusal leaves it as it is', async () => {

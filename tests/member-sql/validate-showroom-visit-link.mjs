@@ -1,4 +1,4 @@
-// Local PostgreSQL regression for 20261230150000 (2026-12-30 — the owner: a link a showroom for its salespeople, who have no
+// Local PostgreSQL regression for 20261231090000 (2026-12-30 — the owner: a link a showroom for its salespeople, who have no
 // account, to log whoever came in, bought or not). Under test: the link and a name open what they should and nothing else; a
 // salesperson reads and changes only their own customers; a visit is kept once; the sheet of a showroom on the link writes no visit;
 // a manager sets it up; what visitors asked for comes without anybody's name or number. No live I/O.
@@ -65,7 +65,7 @@ for (const [i, [n, k]] of [...GOODS, ['Makoto', 'SOFA'], ['Old one', 'SOFA'], ['
   await q('INSERT INTO erp_retail_prices VALUES (2, $1, $2)', [id(7000 + i), n !== 'Makoto'])
 }
 for (const [i, [n, k, on = true]] of [...CARRES, ['AM 9038', 'SOFA', false]].entries()) await q('INSERT INTO mkt_product_stories VALUES ($1, $2, true, $3, $4, $5)', [id(72), id(8000 + i), n, k, on])
-const NAME = '20261230150000_showroom_visit_link.sql'
+const NAME = '20261231090000_showroom_visit_link.sql'
 await db.exec(await file(NAME))
 await db.exec(await file(NAME)) // whole, twice
 

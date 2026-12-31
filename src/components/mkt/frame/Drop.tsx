@@ -109,6 +109,8 @@ export interface Pressed {
   y: number
   /** The words that were selected there before the press; '' for none. */
   words: string
+  /** The field one writes in it was on, where the page has a list for those (`useMenu`'s `fields`): `words` are what is selected in it. */
+  field?: HTMLInputElement | HTMLTextAreaElement
 }
 
 /** A field one may write in, whether or not one was in it: the browser's own list has its paste and its spelling. */
@@ -508,9 +510,10 @@ export function Face({ letter, hue }: { letter: string; hue: number }) {
 /**
  * A right click, or a finger held for half a second, opens a list where it is. `list` answers with what can be done to what
  * was pressed — null leaves the browser its own menu. Words that are selected keep the browser's own list, unless this page's
- * says what to do with them (`words`); a field one may write in always does.
+ * says what to do with them (`words`); a field one may write in always does — but, with a mouse, one of `fields` (31 Dec 2026: "can be right
+ * click as well, then option for comment"): the page's list is told which it is, and has its cut, copy and paste. A finger keeps the phone's own.
  */
-export function useMenu(list: (el: HTMLElement, at: Pressed) => { el: HTMLElement; list: DropList } | null, { words: ours = false }: { words?: boolean } = {}) {
+export function useMenu(list: (el: HTMLElement, at: Pressed) => { el: HTMLElement; list: DropList } | null, { words: ours = false, fields }: { words?: boolean; /** A selector. */ fields?: string } = {}) {
   const { menu } = useDrop()
   const held = useRef<{ timer: number; x: number; y: number } | null>(null)
   const opened = useRef(false)
@@ -522,8 +525,10 @@ export function useMenu(list: (el: HTMLElement, at: Pressed) => { el: HTMLElemen
   const open = (e: { clientX: number; clientY: number; preventDefault: () => void }, target: EventTarget) => {
     const before = was.current ?? { words: selected(), touch: false }
     was.current = null
-    if (writable(target)) return false
-    const found = target instanceof Element ? list(target as HTMLElement, { x: e.clientX, y: e.clientY, words: before.words && selected() }) : null
+    const field = fields && !before.touch && (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) && target.closest(fields) ? target : undefined
+    if (writable(target) && !field) return false
+    const words = field ? field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0) : before.words && selected()
+    const found = target instanceof Element ? list(target as HTMLElement, { x: e.clientX, y: e.clientY, words, ...(field ? { field } : {}) }) : null
     if (found) menu(e, found.el, found.list)
     // The word a phone selects under a finger that is held is nobody's quote.
     if (found && before.touch && !before.words) getSelection()?.removeAllRanges()

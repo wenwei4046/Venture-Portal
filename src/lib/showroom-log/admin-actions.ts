@@ -9,7 +9,7 @@ import type { Counted, FieldDraft } from './admin'
 import { LOG_ID, visitFromRow, type LogVisit } from './model'
 
 /**
- * Marketing › Showroom Link's writes (2026-12-30, mig 20261230150000): a showroom by its link or by its
+ * Marketing › Showroom Link's writes (2026-12-30, mig 20261231090000): a showroom by its link or by its
  * Google Sheet, its link anew, a new branch of a brand; a salesperson; a product; a field of its form. Marketing · Manage, asked here and again in the database, with the page.
  */
 export type SetupDone<T = object> = ({ ok: true } & T) | { ok: false; reason: string }

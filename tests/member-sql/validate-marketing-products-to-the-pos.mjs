@@ -11,7 +11,7 @@ import { id, MANAGER, marketingDb, S, sql, STAFF, U, VIEW } from './marketing-db
 
 const MIG = '20261227223000_marketing_products_to_the_pos.sql'
 const STORIES = '20261227110000_marketing_product_stories.sql'
-const m = await marketingDb({ skip: [STORIES, MIG] })
+const m = await marketingDb({ skip: [STORIES, MIG, '20261231070000_marketing_default_warranty.sql'] })
 const { db, q, one, peek, peek1, as, asSystem, check, refuses } = m
 const md5 = v => createHash('md5').update(v).digest('hex')
 

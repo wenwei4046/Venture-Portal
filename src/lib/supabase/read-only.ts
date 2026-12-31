@@ -121,11 +121,13 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_calendar',
   // Marketing's comments (mig 20261227040000): a page's conversations, how many are open on each page — STABLE.
   'mkt_talk', 'mkt_talk_counts',
+  // Whom and which file an @ in a task's words means (mig 20261231050000): STABLE.
+  'mkt_work_marks_of',
   // Marketing's products (mig 20261227110000): a company's list with its series, one product whole — STABLE.
   'mkt_product_list', 'mkt_product',
   // Marketing's Performance › Products (mig 20261227120000): what the showrooms' visit logs say was bought, never by whom — STABLE.
   'mkt_perf_goods',
-  // The showroom log's set-up (mig 20261230150000) — STABLE.
+  // The showroom log's set-up (mig 20261231090000) — STABLE.
   'showroom_log_admin', 'showroom_log_customers',
   // …and its Overview and Ads (mig 20261227203000): the outlets' rows of some days, without a customer's name or number — STABLE.
   'mkt_perf_outlets',

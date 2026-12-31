@@ -9,14 +9,15 @@ import {
 } from '@/lib/marketing/library'
 import {
   deleteMktLib, dropMktCompany, editMktLib, fileMktLib, moveMktLib, newMktCompany, newMktFolder, offerMktCompany, readMktFile, renameMktCompany, restoreMktLib, saveMktCompany, shareMktLib,
-  stopMktLibShare, usualMktFolders, wipeMktLib, type CoPatch, type Done, type LibMove,
+  newMktFolders, stopMktLibShare, usualMktFolders, wipeMktLib, type CoPatch, type Done, type LibMove, type NewDir,
 } from '@/lib/marketing/library-actions'
 import { useSay } from '../frame/Say'
+import { sameName, wayKey, type Disk } from './disk'
 import { dressOf } from './looks'
 import { readList, readTree } from './read'
 import { bringDress } from './send'
-import { onFiled, sendTo, stillOut } from './sending'
-import { askOnce } from './twice'
+import { letGo, onFiled, sendTo, stillOut } from './sending'
+import { askOnce, askTwice } from './twice'
 import { keepWords, leaveWords, wordsKey } from './unsaved'
 import { useFiles, type Files } from './useFiles'
 import { moved, useTree, withCo, withDir, without, type How } from './useTree'
@@ -138,6 +139,8 @@ export interface Lib {
   usual: (co: LibCo) => void
   /** `filed` hears those of them that have arrived, as they do; `came`: every one has, or has not. */
   send: (files: readonly File[], folder: string, filed?: (came: LibFile[]) => void) => { ids: string[]; came: Promise<LibFile[]> }
+  /** Folders from the disk, as they stand there. */
+  sendDisk: (disk: Disk, to: Spot) => void
   /** `lost`: its folder was still being made, and was not. */
   addLink: (typed: string, folder: string, lost?: () => void) => Promise<LibFile | null>
   move: (ids: readonly string[], to: Spot) => void
@@ -280,7 +283,12 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
   useEffect(() => {
     if (!waits) return
     const its = made.current.get(waits)
-    if (typeof its === 'string') return go({ t: ix.dir(its) ? 'dir' : 'co', id: its })
+    if (typeof its === 'string') {
+      // A folder asked for in it meanwhile: its name is to be written there.
+      const n = next.current
+      if (n?.here === `dir ${waits}` && n.naming.what === 'new') next.current = { here: `dir ${its}`, naming: { ...n.naming, parent: its } }
+      return go({ t: ix.dir(its) ? 'dir' : 'co', id: its })
+    }
     const off = () => setWaits(null)
     if (!ix.dir(waits) && !ix.co(waits)) return off()
     window.addEventListener('click', off, true)
@@ -414,7 +422,10 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
     else lost?.(called, id)
     return r?.folder.id ?? null
   }, [lay, save, born])
-  const newFolder = useCallback((sub: string, parent: string | null) => {
+  const newFolder = useCallback((sub: string, as: string | null) => {
+    // Asked from a list that was opened while it was being made.
+    const its = as && made.current.get(as)
+    const parent = typeof its === 'string' ? its : as
     const to: LibAt = parent ? { t: 'dir', id: parent } : { t: 'co', id: sub }
     const now = live.current
     const naming: Naming = { what: 'new', id: 'new', name: freshName(now.ix, parent ?? sub), sub, parent }
@@ -495,6 +506,59 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
     })
     return going
   }, [into, tell])
+  /** Drawn at once and made in one go, each one's files after it; one that is there by that name already is the one. Not made,
+   * nothing of them is sent: they may be tried once more, whole. */
+  const once = useRef<(disk: Disk, to: Spot) => void>(() => undefined)
+  const sendDisk = useCallback((disk: Disk, to: Spot) => {
+    const ids = new Map<string, string>()
+    const more: { i: number; dir: LibDir }[] = []
+    disk.dirs.forEach(({ way }, i) => {
+      const parent = way.length > 1 ? ids.get(wayKey(way.slice(0, -1)))! : to.folder
+      const name = way.at(-1)!
+      const there = live.current.ix.inside(parent ?? to.sub).find(d => sameName(d.name, name))
+      const id = there?.id ?? passing()
+      ids.set(wayKey(way), id)
+      if (!there) more.push({ i, dir: { id, sub: to.sub, parent, name, color: 'oklch(0.62 0.13 250)', tasks: false, n: 0, last: '', faces: [] } })
+    })
+    const drawn = (as?: readonly NewDir[]): How => (t, idOf) => {
+      const has = new Set(t.folders.map(d => d.id))
+      const own = more.filter(x => !has.has(idOf(x.dir.id))).map(({ i, dir }): LibDir => ({ ...dir, id: idOf(dir.id), parent: dir.parent && idOf(dir.parent), ...(as ? { name: as[i].name, color: as[i].color } : {}) }))
+      return { ...t, folders: [...t.folders, ...own] }
+    }
+    const loose = to.folder ? disk.files : []
+    const n = disk.dirs.reduce((sum, d) => sum + d.files.length, loose.length)
+    if (n) tell(`Sending ${howMany(n)}`)
+    const l = more.length ? lay(drawn()) : null
+    const making = l && askTwice(() => own([to.sub, ...(to.folder ? [to.folder] : [])], ([sub, folder]) => newMktFolders(sub, folder ?? null, disk.dirs.map(d => d.way)))).catch(() => ({ ok: false as const, reason: TRY }))
+    const itsId = (i: number) => making!.then(r => (r.ok ? r.folders[i].id : null))
+    for (const { i, dir } of more) born(dir.id, itsId(i))
+    const near = to.folder ?? to.sub
+    const up = (id: string, list: readonly File[], i?: number) => {
+      const its = making && i !== undefined ? itsId(i) : made.current.get(id) ?? id
+      return typeof its === 'string' ? sendTo(its, list, tell) : sendTo(id, list, tell, undefined, { its, near })
+    }
+    const inIt = loose.length ? [up(to.folder!, loose)] : []
+    const inThem = disk.dirs.flatMap((d, i) => (d.files.length ? [up(ids.get(wayKey(d.way))!, d.files, i)] : []))
+    const tops = disk.dirs.filter(d => d.way.length === 1)
+    const called = tops.length === 1 ? tops[0].way[0] : `${tops.length} folders`
+    void (async () => {
+      const r = await making
+      if (r && !r.ok) {
+        l!.back()
+        inThem.forEach(x => x.ids.forEach(letGo))
+        if (r.reason) tell(r.reason, () => once.current({ files: [], dirs: disk.dirs }, to), 'Try again')
+        return
+      }
+      if (r) l!.done(drawn(r.folders))
+      const sent = [...inIt, ...inThem]
+      const came = (await Promise.all(sent.map(x => x.came))).flat()
+      const lost = stillOut(sent.flatMap(x => x.ids))
+      if (lost.length) tell(notArrived(lost.map(g => g.name)), () => go({ t: 'dir', id: lost[0].folder }), 'Show')
+      else if (came.length) tell(`${howMany(came.length)} saved${loose.length ? '' : ` in ${called}`}`)
+      else if (!n) tell(`${called} ${tops.length === 1 ? 'is' : 'are'} added`)
+    })()
+  }, [lay, own, born, tell, go])
+  once.current = sendDisk
   const addLink = useCallback(async (typed: string, to: string, lost?: () => void) => {
     const url = linkOf(typed)
     if (!url) {
@@ -746,10 +810,10 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
   const sortBy = useCallback((b: LibSort) => setSort(s => ({ by: b, down: s.by === b ? !s.down : b === 'day' })), [])
   const lib = useMemo<Lib>(() => ({
     ix, can, today, at, co, dir, go, waits, idOf, keyOf, files, fileOf, whole, readWhole, q, search, found, recent, sort: sort.by, down: sort.down, sortBy, naming, name, keepName, newFolder, makeFolder,
-    usual, send, addLink, move, cut, putBack, wipe, hidden, share, stop, attach, saveOut: ids => void saveOut(ids), zipping, colour, cover, book, say, dress, dressing, offer: (co, on) => void offer(co, on), dropCo, correct, readAgain,
+    usual, send, sendDisk, addLink, move, cut, putBack, wipe, hidden, share, stop, attach, saveOut: ids => void saveOut(ids), zipping, colour, cover, book, say, dress, dressing, offer: (co, on) => void offer(co, on), dropCo, correct, readAgain,
     tell, fresh,
   }), [
-    ix, can, today, at, co, dir, go, waits, idOf, keyOf, files, fileOf, whole, readWhole, q, search, found, recent, sort, sortBy, naming, name, keepName, newFolder, makeFolder, usual, send, addLink, move, cut, putBack,
+    ix, can, today, at, co, dir, go, waits, idOf, keyOf, files, fileOf, whole, readWhole, q, search, found, recent, sort, sortBy, naming, name, keepName, newFolder, makeFolder, usual, send, sendDisk, addLink, move, cut, putBack,
     wipe, hidden, share, stop, attach, saveOut, zipping, colour, cover, book, say, dress, dressing, offer, dropCo, correct, readAgain, tell, fresh,
   ])
   return { lib, said, here }

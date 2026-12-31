@@ -89,6 +89,10 @@ export interface MktProject {
   doneAt: string | null
   /** A campaign's run period (the user's answer 13 — its intake minutes' *Campaign period*). */
   campaign: MktCampaign | null
+  /** Who is in charge of it (2026-12-31), with a stage of it or without; a run's, its series'. None: left out. */
+  inCharge?: string[]
+  /** Its stages' days are every day there is, not working days alone. */
+  everyDay?: true
 }
 
 /** The days a campaign runs, both 'YYYY-MM-DD'. */
@@ -344,6 +348,8 @@ export function projectFromRow(p: Record<string, unknown>): MktProject {
     updatedAt: str(p.updatedAt),
     doneAt: strOrNull(p.doneAt),
     campaign: campaignFromRow(p.campaign),
+    ...(Array.isArray(p.inCharge) && p.inCharge.length ? { inCharge: p.inCharge.filter((x): x is string => typeof x === 'string') } : {}),
+    ...(p.everyDay === true ? { everyDay: true as const } : {}),
   }
 }
 

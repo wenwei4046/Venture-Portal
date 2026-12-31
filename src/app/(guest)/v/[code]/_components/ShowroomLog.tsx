@@ -7,6 +7,7 @@ import { logAds, logSave, logSignIn, logTeam } from '@/lib/showroom-log/actions'
 import { SOLD, asked, blankForm, brandLines, formOf, formProblem, isOther, longDay, optionsOf, rates, withVisit, wordOf, type LogAd, type LogFieldDef, type LogForm, type LogOption, type LogProduct, type LogHome, type LogPage, type LogSales, type LogShop, type LogTeam, type LogVisit, salesIn, teamIn, type Span } from '@/lib/showroom-log/model'
 import { listed, nameIn, namesIn, shownProduct, typedName } from '@/lib/showroom-log/products'
 import Days, { dayWord, MONTH, plus, spanWord } from './Days'
+import { leave } from './leave'
 import s from './log.module.css'
 
 // /v/<code> — whoever walked into a showroom, logged by who served them (2026-12-30). On a phone one thing at a time: the customers,
@@ -137,7 +138,7 @@ function Log({ code, shop, home, said, onSaid, onHome }: { code: string; shop: L
             {home || team ? who : null}
           </header>
           {home && !team ? (
-            <div className={s.tabs} role="group" aria-label="Page">
+            <div className={s.tabs} data-at={tab} role="group" aria-label="Page">
               {([['customers', 'Customers', 'team'], ['sales', 'Performance', 'perf']] as const).map(([k, l, i]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}><Icon name={i} />{l}</button>)}
             </div>
           ) : null}
@@ -194,7 +195,7 @@ function Log({ code, shop, home, said, onSaid, onHome }: { code: string; shop: L
           </div>
         ) : null}
       </section>
-      {done ? <p className={s.done} role="status">{done}</p> : null}
+      {done ? <p key={done} className={s.done} role="status">{done}</p> : null}
     </main>
   )
 }
@@ -409,10 +410,10 @@ function Drop({ name, at, why, must, names, onShut, over, under, short, children
   const [open, setOpen] = useState<{ said: string; up: boolean; room: number } | null>(null)
   const box = useRef<HTMLDivElement>(null), shutting = useRef(onShut)
   useEffect(() => { shutting.current = onShut })
-  const shut = () => { setOpen(null); shutting.current?.() }
+  const shut = () => { leave(box.current); setOpen(null); shutting.current?.() }
   useEffect(() => {
     if (!open) return
-    const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) { setOpen(null); shutting.current?.() } }
+    const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) { leave(box.current); setOpen(null); shutting.current?.() } }
     document.addEventListener('pointerdown', out)
     return () => document.removeEventListener('pointerdown', out)
   }, [open])
@@ -428,12 +429,12 @@ function Drop({ name, at, why, must, names, onShut, over, under, short, children
       <span data-must={must ? '' : undefined}>{name}</span>
       {over}
       {children ? (
-        <div className={s.pick}>
+        <div className={s.pick} data-pick="">
           <button type="button" className={`${s.input} ${s.drop}`} data-is={said ? undefined : ''} aria-expanded={!!open} aria-label={`Choose: ${name}`} title={names.join(', ') || undefined} onClick={e => (open ? shut() : drop(e.currentTarget))}>{said || 'Choose'}</button>
           {open ? (
             <>
-              <div className={s.shade} onClick={shut} />
-              <div className={s.panel} data-short={short ? '' : undefined} data-up={open.up ? '' : undefined} style={{ '--room': `${open.room}px` } as CSSProperties}>
+              <div className={s.shade} data-goes="shade" onClick={shut} />
+              <div className={s.panel} data-goes="panel" data-short={short ? '' : undefined} data-up={open.up ? '' : undefined} style={{ '--room': `${open.room}px` } as CSSProperties}>
                 {children(shut)}
                 <div className={s.end}><button type="button" className={s.main} onClick={shut}>Done</button></div>
               </div>

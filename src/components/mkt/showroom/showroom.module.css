@@ -33,7 +33,7 @@
 /* The order of things: in sight where the pointer is, always on a screen that is touched. */
 .order { flex: none; display: inline-flex; }
 @media (hover: hover) {
-  :is(.part, .rows) .order { opacity: 0; transition: opacity .12s; }
+  :is(.part, .rows) .order { opacity: 0; transition: opacity var(--ds-dur-press) var(--ds-ease); }
   :is(.part, .rows li):is(:hover, :focus-within, [aria-current]) > .order.order { opacity: 1; }
 }
 .name small { font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
@@ -41,8 +41,8 @@
 .goods { max-height: 520px; overflow-y: auto; }
 .add { display: flex; gap: 8px; margin-top: 12px; }
 .switch { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; flex: none; color: rgb(var(--mv-grey)); }
-.switch > i { position: relative; width: 44px; height: 26px; border-radius: 13px; background: rgb(var(--mv-black) / .18); transition: background-color .15s; }
-.switch > i::after { content: ''; position: absolute; inset: 3px auto 3px 3px; width: 20px; border-radius: 50%; background: rgb(var(--mv-white)); transition: translate .15s; }
+.switch > i { position: relative; width: 44px; height: 26px; border-radius: 13px; background: rgb(var(--mv-black) / .18); transition: background-color .15s var(--ds-ease); }
+.switch > i::after { content: ''; position: absolute; inset: 3px auto 3px 3px; width: 20px; border-radius: 50%; background: rgb(var(--mv-white)); transition: translate .15s var(--ds-ease); }
 .switch[aria-checked='true'] > i { background: var(--mv-done); }
 .switch[aria-checked='true'] > i::after { translate: 18px 0; }
 .switch:disabled { opacity: .5; }
@@ -82,7 +82,10 @@ header > .find { flex: 0 1 240px; margin: 0; }
 .form .rows li[aria-current] { background: rgb(var(--mv-black) / .06); }
 .form .rows svg, .choices svg { width: 16px; height: 16px; }
 .name b[data-must]::after { content: ' *'; color: rgb(178 32 32); }
-.edit { position: sticky; top: 12px; }
+.edit { position: sticky; top: 12px; animation: srFade var(--ds-dur-dialog) var(--ds-ease) backwards; }
+.rows .opened { animation: srFade var(--ds-dur-dialog) var(--ds-ease) backwards; }
+@keyframes srFade { from { opacity: 0; } }
+.part, .form .rows li { transition: background-color var(--ds-dur-press) var(--ds-ease); }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .flips { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 12px; }
 .flips .switch { color: inherit; }

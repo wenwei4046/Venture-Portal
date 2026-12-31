@@ -8,7 +8,7 @@ import { behindWords, heldNext, heldTo, planWords, standOf, subtaskStand, type H
 // the database (tests/member-sql/validate-marketing-late.mjs), step by step.
 
 type Step = [when: string, what: string, to: string, day: string | null]
-interface Case { name: string; first?: boolean; plan?: Plan; steps: Step[]; late?: [when: string, days: number][] }
+interface Case { name: string; first?: boolean; every?: boolean; plan?: Plan; steps: Step[]; late?: [when: string, days: number][] }
 interface Plan { starts: string | null; due: string; days: number }
 const at = (when: string) => new Date(`${when.replace(' ', 'T')}:00+08:00`)
 
@@ -17,7 +17,7 @@ function live(c: Case, plan: Plan, part: boolean): (string | null)[] {
   let held: Held = {}
   let [is, who, due]: [Hands, string, string] = ['plan', '', plan.due]
   return c.steps.map(([when, what, to]) => {
-    const step = (s: Partial<HeldStep> & Pick<HeldStep, 'is'>) => { held = heldNext(held, { was: is, from: who, to: who, due, starts: plan.starts, days: plan.days, ...s }, at(when)) }
+    const step = (s: Partial<HeldStep> & Pick<HeldStep, 'is'>) => { held = heldNext(held, { was: is, from: who, to: who, due, starts: plan.starts, days: plan.days, every: c.every, ...s }, at(when)) }
     if (what === 'comes') step({ is: 'do', to, ...(part || c.first ? { was: 'new' as const } : {}) })
     else if (what === 'to' || what === 'back') step({ is: what === 'back' ? 'do' : is, to })
     else if (what === 'sent' || what === 'asked') step({ is: 'yes', asked: true })
@@ -51,7 +51,7 @@ describe('the plan beside one’s own day', () => {
   const now = at('2026-12-27 10:00')
   it('stands there only where it came to them late, and says how far behind it is', () => {
     const own = standOf({ lane: 'way', due: '2026-12-29', plan: '2026-12-24' }, now)
-    expect(own).toMatchObject({ late: 0, says: 'On the way', plan: '2026-12-24', behind: 3 })
+    expect(own).toMatchObject({ late: 0, says: 'Ongoing', plan: '2026-12-24', behind: 3 })
     expect([planWords(own), behindWords(own.behind)]).toEqual(['Plan 24 Dec', '3 days behind the plan'])
     // The plan can still be made; or it is their own day.
     expect(standOf({ lane: 'way', due: '2026-12-30', plan: '2026-12-28' }, now)).toMatchObject({ plan: '2026-12-28', behind: 0 })

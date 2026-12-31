@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Span } from '@/lib/showroom-log/model'
 import { Icon } from '@/components/mkt/frame/icons'
+import { leave } from './leave'
 import s from './log.module.css'
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -26,7 +27,7 @@ export default function Days({ today, since, came, now, none, onPick }: { /** Wh
   /** One day tapped: the next makes it a stretch. */
   const [first, setFirst] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
-  const shut = () => { setOpen(false); setFirst(null) }
+  const shut = () => { leave(box.current); setOpen(false); setFirst(null) }
   useEffect(() => {
     if (!open) return
     const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) shut() }
@@ -41,11 +42,12 @@ export default function Days({ today, since, came, now, none, onPick }: { /** Wh
   const quick: [string, Span | null][] = [['Today', { from: today, to: today }], ['This week', { from: plus(today, -weekday(today)), to: today }], ...(none === 'This month' ? [] : [['This month', { from: `${today.slice(0, 7)}-01`, to: today }] as [string, Span]]), [none, null]]
   const [y, m] = month.split('-').map(Number)
   return (
-    <div ref={box} className={s.pick} onKeyDown={e => { if (e.key === 'Escape' && open) { shut(); box.current?.querySelector('button')?.focus() } }}>
+    <div ref={box} onKeyDown={e => { if (e.key === 'Escape' && open) { shut(); box.current?.querySelector('button')?.focus() } }}>
+      <div className={s.pick} data-pick="">
       <button type="button" className={`${s.input} ${s.sign}`} data-bare={!now && none === 'All dates' ? '' : undefined} title={now ? undefined : none} aria-expanded={open} aria-label={`Dates: ${now ? spanWord(now, today) : none}`} onClick={() => { if (open) { shut(); return } setMonth((now?.to ?? today).slice(0, 7)); setOpen(true) }}><Icon name="cal" /><span>{now ? spanWord(now, today) : none}</span></button>
       {open ? <>
-        <div className={s.shade} onClick={shut} />
-        <div className={`${s.panel} ${s.calendar}`} role="group" aria-label="Calendar">
+        <div className={s.shade} data-goes="shade" onClick={shut} />
+        <div className={`${s.panel} ${s.calendar}`} data-goes="panel" role="group" aria-label="Calendar">
           <div className={s.quick}>{quick.map(([l, v]) => <button key={l} type="button" aria-pressed={v?.from === now?.from && v?.to === now?.to} onClick={() => { onPick(v); shut() }}>{l}</button>)}</div>
           <div className={s.month}>
             <button type="button" aria-label="Month before" disabled={month <= since.slice(0, 7)} onClick={() => setMonth(nextMonth(month, -1))}><Icon name="left" /></button>
@@ -62,6 +64,7 @@ export default function Days({ today, since, came, now, none, onPick }: { /** Wh
           <div className={s.end}><button type="button" className={s.main} onClick={shut}>Done</button></div>
         </div>
       </> : null}
+      </div>
     </div>
   )
 }

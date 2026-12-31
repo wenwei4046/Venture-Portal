@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { brandOf, productFromRow, rowOf, type BrandId, type ProductDoc, type Series, type Shop } from '@/lib/marketing/stories'
+import { brandOf, productFromRow, rowOf, type BrandId, type ProductDoc, type Series, type Shop, type Warranties } from '@/lib/marketing/stories'
 import { createClient } from '@/lib/supabase/client'
 
 // What this window knows of each product and series (note 15): a product is read in the browser on the person's own session, as
@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase/client'
 
 const docs = new Map<string, ProductDoc>()
 const series = new Map<string, Series>()
+const warranties = new Map<BrandId, Warranties>()
 const going = new Map<string, Promise<ProductDoc | null>>()
 const at = (b: BrandId, key: string) => `${b}:${key}`
 
@@ -24,6 +25,13 @@ export function keepSeries(s: Series) {
   const was = series.get(s.id)
   if (!was || was.rev <= s.rev) series.set(s.id, s)
 }
+/** What a brand's kinds are covered for, as it was saved here last: every product known here says so from then on. */
+export function keepWarranty(b: BrandId, w: Warranties) {
+  if ((warranties.get(b)?.rev ?? 0) > w.rev) return
+  warranties.set(b, w)
+  for (const [id, d] of docs) if (id === at(b, d.key)) docs.set(id, covered(d, w))
+}
+export const covered = (d: ProductDoc, w: Warranties): ProductDoc => (d.warranty === (w.of[d.kind] ?? '') ? d : { ...d, warranty: w.of[d.kind] ?? '' })
 
 /** One read of each at a time; null: it is not there, or could not be read. */
 export function readDoc(b: BrandId, key: string): Promise<ProductDoc | null> {
@@ -43,6 +51,7 @@ export const warmDoc = (b: BrandId, key: string) => { if (!docs.has(at(b, key)))
 /** A brand's page as it was read, with what is known here since. */
 export const known = (b: BrandId, shop: Shop): Shop => ({
   ...shop,
+  warranty: (warranties.get(b)?.rev ?? 0) > shop.warranty.rev ? warranties.get(b)! : shop.warranty,
   rows: shop.rows.map(r => { const d = docs.get(at(b, r.key)); return d && d.rev > r.rev ? rowOf(d) : r }),
   series: shop.series.map(x => { const s = series.get(x.id); return s && s.rev > x.rev ? s : x }),
 })

@@ -6,7 +6,7 @@ import { deleteMktCampaign, restoreMktCampaign } from '@/lib/marketing/campaign-
 import { campTaskHref, type CampRow } from '@/lib/marketing/campaigns'
 import { removeMktMinutes, restoreMktMinutes } from '@/lib/marketing/minutes-actions'
 import type { MinutesPick } from '@/lib/marketing/minutes-list'
-import { reassignMktStage } from '@/lib/marketing/task-actions'
+import { reassignMktStage, setMktInCharge } from '@/lib/marketing/task-actions'
 import { goesWith, mateNote, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { campList, taskList } from '../campaign/lists'
 import { openNewCampaign } from '../campaign/open-new'
@@ -17,10 +17,11 @@ import { openNewMinutes } from '../minutes/open-new'
 import { minList, NO_MINUTES, useMinLinks } from '../minutes/useMinLinks'
 import { useNewTask, type MadeTask } from '../newtask/open'
 import { useTalk, useTalkOn } from '../talk'
+import { leadList } from '../task/team'
 import { goneNow } from './gone'
 
 // What a right click on a piece of work does (notes 05, 07 and 10), on every page that lists it — the Work List, the Calendar: a
-// comment on the whole of it; a task passed on, linked to minutes or a campaign, deleted or taken back; for minutes and for a
+// comment on the whole of it; a task passed on, given who is in charge of it, linked to minutes or a campaign, deleted or taken back; for minutes and for a
 // campaign, a task made of it or one there is linked to it. What was deleted is gone at once and given back for as long as that is
 // said. The page is read again when something was refused, and when the window comes back — never under what is being written. The
 // page wraps itself in Talk.
@@ -157,6 +158,7 @@ export function useWorkMenu({ rows: sent, mates, camps, minutes = NO_MINUTES, to
         }),
       })
     }
+    if (r.may.lead) items.push({ name: 'In charge', icon: 'key', do: next => next(leadList(r, mates, to => void answer(setMktInCharge(r.task, to)))) })
     if (can.link && r.kind === 'task') {
       items.push({
         name: 'Link minutes', icon: 'note',

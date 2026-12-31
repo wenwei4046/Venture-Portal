@@ -7,7 +7,7 @@ import { homeFromRow, isLogCode, LOG_ID, visitFromRow, type LogAd, type LogField
 import { LOG_COOKIE, LOG_COOKIE_OPTIONS, logToken } from './session'
 
 /**
- * The showroom link's calls (2026-12-30, mig 20261230150000). No portal sign-in: the link's code and a name picked open it (no PIN, on the owner's word), and
+ * The showroom link's calls (2026-12-30, mig 20261231090000). No portal sign-in: the link's code and a name picked open it (no PIN, on the owner's word), and
  * the database checks both — the code and the sign-in's token — in every function. These only tidy what is sent, with the publishable
  * key and no session (`guestClient`, as the guest link's), and keep the token in a cookie the page cannot read.
  */

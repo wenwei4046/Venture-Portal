@@ -1,4 +1,4 @@
-// A showroom's link /v/<code> (2026-12-30, mig 20261230150000): what its page is handed, the form, and what stops it saving — the
+// A showroom's link /v/<code> (2026-12-30, mig 20261231090000): what its page is handed, the form, and what stops it saving — the
 // database asks the same again. Pure, tested in model.test.ts.
 import { amountOf, type VisitSource, type VisitStatus } from '@/lib/leads/visits'
 import { listedIn, typedName } from './products'

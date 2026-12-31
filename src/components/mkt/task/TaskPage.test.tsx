@@ -28,7 +28,7 @@ vi.mock('@/lib/marketing/actions', () => {
   }
   return { ...actions, saveMktWork: bare('saveMktWork'), saveMktSubtask: bare('saveMktSubtask'), saveMktStageFiles: files }
 })
-const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn(), reassignMktApprover: vi.fn(), setMktTaskNotify: vi.fn(), addMktStageOption: vi.fn() }))
+const taskActions = vi.hoisted(() => ({ markMktWork: vi.fn(), reassignMktStage: vi.fn(), reassignMktApprover: vi.fn(), setMktTaskNotify: vi.fn(), setMktInCharge: vi.fn(), addMktStageOption: vi.fn() }))
 vi.mock('@/lib/marketing/task-actions', () => taskActions)
 const moves = vi.hoisted(() => ({ moveMktStage: vi.fn(), undoMktMove: vi.fn() }))
 vi.mock('@/lib/marketing/calendar-actions', () => moves)
@@ -928,7 +928,7 @@ describe('an answer taken back', () => {
 })
 
 describe('who, and by when', () => {
-  it('a manager passes a stage on and changes who says yes; its own person does neither', async () => {
+  it('a manager passes a stage on and changes who says yes; its own person passes on what is theirs, and changes no approver', async () => {
     const { unmount } = draw(page(RACHEL), MANAGER)
     await press(within(stage('Edit')).getByRole('button', { name: 'Ali' }))
     expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['AAli2 tasks', 'MMeiFree', 'RRachel1 task'])
@@ -939,7 +939,7 @@ describe('who, and by when', () => {
     expect([taskActions.reassignMktApprover.mock.calls, said()]).toEqual([[['p1', 1, 0, RACHEL, MEI]], 'Edit: Mei approves'])
     unmount()
     draw(page(ALI), STAFF)
-    expect(within(stage('Edit')).queryByRole('button', { name: 'Ali' })).toBeNull()
+    expect([!!within(stage('Edit')).queryByRole('button', { name: 'Ali' }), within(stage('Post')).queryByRole('button', { name: 'Mei' })]).toEqual([true, null])
     expect([within(stage('Edit')).queryByRole('button', { name: /Rachel to approve/ }), !!within(stage('Edit')).getByText('Rachel to approve')]).toEqual([null, true])
   })
 
@@ -1018,6 +1018,149 @@ describe('late is one’s own', () => {
   })
 })
 
+// 2026-12-31 — the user: "when add sub task for other member … need to able to view the full task detail … he or she may not understand the whole flow working";
+// "select the single task or the whole sub task to assign other people to do".
+describe('a sub-task, and the whole of its task', () => {
+  const part = PART({ title: 'Subtitles', assignee: MEI, status: 'working', startedAt: '2026-12-24T02:00:00Z' })
+  const open = (me: string, can: TaskViewer) => draw(page(me, { work: FULL }, { subtasks: [part] }), can, { part: 'TSK-CAR-2612-014-S1', files: [{ id: 'l1', name: 'Logo.png', path: 'library/x/Logo.png', url: null, folder: 'Brand', size: 1, mime: 'image/png', by: '', at: null } as unknown as TaskFile] })
+
+  it('its person sees every stage of the task under it: what was handed in, what stands in the one in hand, what comes, and which part is theirs', () => {
+    open(MEI, STAFF)
+    expect([...document.querySelectorAll('h2')].map(x => x.textContent)).toEqual(['Subtitles', 'CNY reels'])
+    expect(screen.getAllByRole('region').map(x => x.getAttribute('aria-label'))).toEqual(['Delivery', 'Review', 'Script', 'Edit', 'Post'])
+    expect(screen.getByText('A family swaps its sofa.')).toBeInTheDocument()
+    expect(stage('Script')).toHaveTextContent('Old sofa out')
+    expect(stage('Edit')).toHaveTextContent('28 s cut')
+    expect(screen.getByRole('link', { name: 'Logo.png' })).toBeInTheDocument()
+    expect(within(stage('Edit')).getByRole('link', { name: /Subtitles/ }).getAttribute('aria-current')).toBe('page')
+  })
+  it('what came along with it is seen before it is accepted', () => {
+    draw(page(MEI, {}, { subtasks: [PART({ title: 'Edit notes', field: 'Edit notes', ask: FORM[1], assignee: MEI, work: { vals: { 'Edit notes': 'Start with the logo' } } })] }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    expect(stage('Delivery')).toHaveTextContent('Start with the logo')
+    expect(button('Accept')).toBeInTheDocument()
+  })
+  it('to be read: nothing of the task is pressed there, whoever looks', () => {
+    open(RACHEL, MANAGER)
+    for (const name of ['Script', 'Edit', 'Post']) expect(within(stage(name)).queryAllByRole('button').filter(b => /Assign|Nudge|Work for|Approve|Start|Send/.test(b.textContent + (b.getAttribute('aria-label') ?? '')))).toEqual([])
+  })
+})
+
+describe('given to somebody', () => {
+  const BARE = { spec: { form: [] }, work: { notes: 'Blue one' } }
+  it('all of a stage: by the sign beside its name, or a right click on it — a manager’s', async () => {
+    draw(page(RACHEL), MANAGER)
+    await press(within(stage('Post')).getByRole('button', { name: 'Assign Post' }))
+    await press(screen.getByRole('option', { name: /Ali/ }))
+    expect(taskActions.reassignMktStage).toHaveBeenLastCalledWith('p1', 2, ALI)
+    fireEvent.contextMenu(within(stage('Post')).getByRole('heading'))
+    await press(screen.getByRole('menuitem', { name: 'Assign stage' }))
+    await press(screen.getByRole('option', { name: /Rachel/ }))
+    expect(taskActions.reassignMktStage).toHaveBeenLastCalledWith('p1', 2, RACHEL)
+  })
+  // The user, the same day: "yes, let everyone assign the whole stage too".
+  it('all of one’s own stage by its person, a manager or not; a colleague’s is not theirs to give', async () => {
+    draw(page(ALI), STAFF)
+    for (const name of ['Script', 'Post']) expect(within(stage(name)).queryByRole('button', { name: `Assign ${name}` })).toBeNull()
+    await press(within(stage('Edit')).getByRole('button', { name: 'Assign Edit' }))
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    expect(taskActions.reassignMktStage).toHaveBeenLastCalledWith('p1', 1, MEI)
+    cleanup()
+    draw(page(ALI, { status: 'review', ver: 1, work: FULL }), STAFF)
+    expect(within(stage('Edit')).queryByRole('button', { name: 'Assign Edit' })).toBeNull()
+  })
+  it('the note alone, or the files, of a stage that asks for nothing by name', async () => {
+    draw(page(ALI, BARE), STAFF)
+    await press(button('Assign File'))
+    expect(screen.getByRole('dialog', { name: 'Create sub-task' })).toHaveTextContent('File')
+    fireEvent.contextMenu(screen.getByText('Note'))
+    await press(screen.getByRole('menuitem', { name: 'Assign Note' }))
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    await press(button('Create'))
+    expect(actions.addMktSubtask).toHaveBeenCalledExactlyOnceWith('p1', 'Note', MEI, '2026-12-28', 'Note')
+  })
+  it('its line stands in the place of the note until it is back, and nowhere else', () => {
+    draw(page(ALI, BARE, { subtasks: [PART({ title: 'Note', field: 'Note', assignee: MEI, status: 'todo' })] }), STAFF)
+    expect(screen.queryByRole('textbox', { name: 'Note' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Assign Note' })).toBeNull()
+    expect(screen.getAllByRole('link', { name: /Mei/ })).toHaveLength(1)
+  })
+  it('one thing of a colleague’s stage, by a manager, for them', async () => {
+    draw(page(RACHEL), MANAGER)
+    fireEvent.contextMenu(within(stage('Edit')).getByText('Edit notes'))
+    await press(screen.getByRole('menuitem', { name: 'Assign Edit notes' }))
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    await press(button('Create'))
+    expect(actions.pressMktFor).toHaveBeenCalledExactlyOnceWith(ALI, { step: 'sub_add', project: 'p1', stage: 1, title: 'Edit notes', staff: MEI, due: '2026-12-28', field: 'Edit notes' })
+  })
+  it('a sub-task to somebody else, by a right click on its line', async () => {
+    draw(page(ALI, {}, { subtasks: [PART({ title: 'Subtitles', assignee: MEI, status: 'working' })] }), STAFF)
+    fireEvent.contextMenu(screen.getByRole('link', { name: /Subtitles/ }))
+    await press(screen.getByRole('menuitem', { name: 'Assign sub-task' }))
+    await press(screen.getByRole('option', { name: /Rachel/ }))
+    expect(actions.changeMktSubtask).toHaveBeenCalledExactlyOnceWith('p1', 't1', { staff: RACHEL })
+  })
+})
+
+// 2026-12-31 — the user, of the Note: "i need here to have a function put @ can tag people or can select file from library".
+describe('@ in what one writes', () => {
+  const FILE = { k: 'file', id: 'f1', name: 'Raya poster.jpg', co: 'Carres' }
+  const type = async (v: string) => {
+    const box = screen.getByRole('textbox', { name: 'Edit notes' }) as HTMLTextAreaElement
+    await act(async () => { box.focus(); fireEvent.change(box, { target: { value: v, selectionStart: v.length } }) })
+    await wait(200)
+    return box
+  }
+  beforeEach(() => {
+    db.rpc.mockImplementation(async (fn: string) => ({ data: fn === 'mkt_find' ? [FILE] : null, error: null }))
+    taskActions.markMktWork.mockImplementation(async (_p, _s, _i, _f, marks) => ({ ok: true, marks }))
+  })
+  it('offers the team, the Library’s files and the Library; whoever is named is told once one has left the field, and once', async () => {
+    draw(page(ALI), STAFF)
+    let box = await type('Ask @')
+    expect(within(screen.getByRole('listbox', { name: 'People and files' })).getAllByRole('option').map(x => x.textContent)).toEqual(['AAli', 'MMei', 'RRachel', 'Library', 'Raya poster.jpgCarres'])
+    box = await type('Ask @me')
+    await act(async () => { fireEvent.keyDown(box, { key: 'Enter' }) })
+    expect(box.value).toBe('Ask @Mei ')
+    box = await type('Ask @Mei for @ra')
+    await press(screen.getByRole('option', { name: /Raya poster/ }))
+    expect(box.value).toBe('Ask @Mei for @Raya poster.jpg ')
+    expect(taskActions.markMktWork).not.toHaveBeenCalled()
+    await act(async () => { box.blur() })
+    await wait(0)
+    const [mei, file] = [{ k: 'person', id: MEI, as: 'Mei' }, { k: 'file', id: 'f1', as: 'Raya poster.jpg' }]
+    expect(taskActions.markMktWork).toHaveBeenCalledExactlyOnceWith('p1', null, 1, 'Edit notes', [mei, file])
+    // The words were kept before anybody heard of them.
+    expect(actions.saveMktWork.mock.invocationCallOrder[0]).toBeLessThan(taskActions.markMktWork.mock.invocationCallOrder[0])
+    expect(screen.getByRole('link', { name: 'Raya poster.jpg' }).getAttribute('href')).toBe('/marketing/library?file=f1')
+    await act(async () => { box.focus(); box.blur() })
+    await wait(0)
+    expect(taskActions.markMktWork).toHaveBeenCalledTimes(1)
+  })
+  it('the Library opens on the task’s company; what is picked stands where the @ was, and nothing picked takes the @ away', async () => {
+    draw(page(ALI), STAFF)
+    let box = await type('Use @')
+    await press(screen.getByRole('option', { name: 'Library' }))
+    expect(library.asked?.co).toBe('sub')
+    await act(async () => { library.asked?.onDone([{ id: 'f1', name: 'a.jpg' }, { id: 'f2', name: 'a.jpg' }], [], []) })
+    expect(box.value).toBe('Use @a.jpg @a.jpg 2 ')
+    box = await type('Use @')
+    await press(screen.getByRole('option', { name: 'Library' }))
+    await act(async () => { library.asked?.onDone([], [], []) })
+    expect(box.value).toBe('Use ')
+  })
+  it('an address is none; words that are read lead to the file', async () => {
+    db.rpc.mockImplementation(async (fn: string) => ({ data: fn === 'mkt_work_marks_of' ? [{ k: 'file', id: 'f1', as: 'Raya poster.jpg' }, { k: 'person', id: MEI, as: 'Mei' }] : null, error: null }))
+    draw(page(ALI), STAFF)
+    await type('mail me@')
+    expect(screen.queryByRole('listbox', { name: 'People and files' })).toBeNull()
+    cleanup()
+    draw(page(RACHEL, { status: 'review', ver: 1, work: { ...FULL, vals: { ...FULL.vals, 'Edit notes': '@Mei, as in @Raya poster.jpg' } } }), MANAGER)
+    await wait(0)
+    expect(stage('Edit')).toHaveTextContent('@Mei, as in @Raya poster.jpg')
+    expect(screen.getByRole('link', { name: '@Raya poster.jpg' }).getAttribute('href')).toBe('/marketing/library?file=f1')
+  })
+})
+
 describe('a part for somebody else', () => {
   it('+ Sub-task: what, who, by when — in one small window, the days in it too', async () => {
     draw(page(ALI, { work: FULL }), STAFF)
@@ -1041,12 +1184,12 @@ describe('a part for somebody else', () => {
     draw(page(ALI), STAFF)
     fireEvent.change(screen.getByRole('textbox', { name: 'Edit notes' }), { target: { value: 'Start with the logo' } })
     fireEvent.contextMenu(screen.getByText('Edit notes'))
-    await press(screen.getByRole('menuitem', { name: 'Create sub-task' }))
+    await press(screen.getByRole('menuitem', { name: 'Assign Edit notes' }))
     await press(screen.getByRole('option', { name: /Mei/ }))
     await press(button('Create'))
     expect(actions.saveMktWork).toHaveBeenCalledWith('p1', 1, { vals: { 'Edit notes': 'Start with the logo' } })
     expect(actions.addMktSubtask).toHaveBeenCalledExactlyOnceWith('p1', 'Edit notes', MEI, '2026-12-28', 'Edit notes')
-    await press(button('Create sub-task, Draft video'))
+    await press(button('Assign Draft video'))
     expect(screen.getByRole('dialog', { name: 'Create sub-task' })).toHaveTextContent('Draft video')
   })
 
@@ -1574,7 +1717,7 @@ describe('its comments', () => {
     await settle()
     const asked = document.querySelector(`[data-part="${CSS.escape(fieldPart(1, 1, 'Edit notes'))}"]`) as HTMLElement
     fireEvent.contextMenu(asked)
-    expect(lines()).toEqual(['Comment', 'Create sub-task'])
+    expect(lines()).toEqual(['Comment', 'Assign Edit notes', 'Assign stage'])
     await press(screen.getByRole('menuitem', { name: 'Comment' }))
     const box = screen.getByRole('dialog', { name: 'Comment' })
     expect(within(box).getByText('Edit notes')).toBeInTheDocument()
@@ -1585,22 +1728,37 @@ describe('its comments', () => {
     }))
   })
 
-  it('a field one is writing in keeps the browser’s own list', async () => {
-    draw(page(ALI), STAFF)
-    const notes = screen.getByRole('textbox', { name: 'Edit notes' })
-    notes.focus()
-    fireEvent.pointerDown(notes, { button: 2 })
-    const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })
-    await act(async () => { notes.dispatchEvent(e) })
-    expect([e.defaultPrevented, screen.queryByRole('menu')]).toEqual([false, null])
+  // 2026-12-31 — the user, of the box one writes in: "can be right click as well, then option for comment can be select, so that can comment in the particular place".
+  it('a field one is writing in: a comment on the words selected in it, cut and paste, and it may be given away; a finger keeps the phone’s own list', async () => {
+    reads([])
+    draw(page(ALI, { work: FULL }), STAFF)
+    await settle()
+    const notes = screen.getByRole('textbox', { name: 'Edit notes' }) as HTMLTextAreaElement
+    const ask = async (pointerType: string) => {
+      notes.focus()
+      notes.setSelectionRange(5, 8)
+      fireEvent.pointerDown(notes, { button: 2, pointerType })
+      const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })
+      await act(async () => { notes.dispatchEvent(e) })
+      return e.defaultPrevented
+    }
+    expect([await ask('touch'), screen.queryByRole('menu')]).toEqual([false, null])
+    expect(await ask('mouse')).toBe(true)
+    expect(lines()).toEqual(['Comment', 'Copy', 'Cut', 'Paste', 'Assign Edit notes', 'Assign stage'])
+    await press(screen.getByRole('menuitem', { name: 'Comment' }))
+    const box = screen.getByRole('dialog', { name: 'Comment' })
+    expect(within(box).getByText('cut')).toBeInTheDocument()
+    fireEvent.change(within(box).getByRole('textbox'), { target: { value: 'Which one?' } })
+    await act(async () => { fireEvent.keyDown(within(box).getByRole('textbox'), { key: 'Enter' }) })
+    expect(talk.writeMktTalk).toHaveBeenCalledWith(expect.objectContaining({ do: 'say', at: { part: fieldPart(1, 1, 'Edit notes'), name: 'Edit notes', x: null, y: null, quote: 'cut' } }))
   })
 
-  it('a sub-task has its own', async () => {
+  it('a sub-task has its own; those of its task are on the task, under it', async () => {
     reads([])
     draw(page(ALI, {}, { subtasks: [{ id: 'u1', code: 'TSK-CAR-2612-014-S1', project: 'p1', stage: 1, title: 'Subtitles', assignee: MEI, by: 'u-s-ali', createdAt: '2026-12-23T01:00:00Z', dueOn: '2026-12-28', status: 'working', returns: 0, acceptedAt: null, startedAt: null, work: {}, v: 0 }] }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
     await settle()
     expect(db.rpc).toHaveBeenCalledWith('mkt_talk', { p_key: 'TSK-CAR-2612-014-S1' })
-    expect(db.rpc).not.toHaveBeenCalledWith('mkt_talk', { p_key: 'TSK-CAR-2612-014' })
+    expect(db.rpc).toHaveBeenCalledWith('mkt_talk', { p_key: 'TSK-CAR-2612-014' })
   })
 
   it('the stage in hand is where a notice about the task leads; not on a campaign’s page, which has many', () => {
@@ -1609,6 +1767,50 @@ describe('its comments', () => {
     unmount()
     draw(page(ALI), STAFF, { inside: { scroller: { current: null }, onPage: vi.fn(), again: vi.fn() } })
     expect(document.getElementById('now')).toBeNull()
+  })
+})
+
+// 2026-12-31 — Loo: "for every task. i need to have a setting for me to set task pic, then the pic can be more than one".
+describe('in charge', () => {
+  const its = () => screen.getByRole('group', { name: 'Linked' })
+  const ticks = () => screen.getAllByRole('menuitemcheckbox').map(o => `${o.textContent?.slice(1)}${o.getAttribute('aria-checked') === 'true' ? ' ✓' : ''}`)
+
+  it('whoever opened it says who is, with a stage of it or without; more than one, the list staying open', async () => {
+    draw(page(MEI), STAFF)
+    await press(within(its()).getByRole('button', { name: 'In charge' }))
+    expect(ticks()).toEqual(['Ali', 'Mei', 'Rachel'])
+    taskActions.setMktInCharge.mockImplementation(async (_: string, to: string[]) => ({ ok: true, page: page(MEI, {}, { project: { inCharge: to } }) }))
+    await press(screen.getByRole('menuitemcheckbox', { name: /Rachel/ }))
+    expect(taskActions.setMktInCharge).toHaveBeenLastCalledWith('p1', [RACHEL])
+    await press(screen.getByRole('menuitemcheckbox', { name: /Ali/ }))
+    expect([taskActions.setMktInCharge.mock.lastCall, ticks()]).toEqual([['p1', [RACHEL, ALI]], ['Ali ✓', 'Mei', 'Rachel ✓']])
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(within(its()).getByRole('button', { name: 'In charge Rachel, Ali' })).toBeInTheDocument()
+  })
+
+  it('anybody else reads it; with nobody in charge they see nothing of it; a manager may on any, not once it is done', () => {
+    const led = { project: { inCharge: [ALI] } }
+    const { unmount } = draw(page(ALI, {}, led), STAFF)
+    expect([its().textContent?.includes('In chargeAli'), within(its()).queryByRole('button', { name: /In charge/ })]).toEqual([true, null])
+    unmount()
+    const none = draw(page(ALI), STAFF)
+    expect(screen.queryByText('In charge')).toBeNull()
+    none.unmount()
+    const boss = draw(page(RACHEL, {}, led), MANAGER)
+    expect(within(its()).getByRole('button', { name: 'In charge Ali' })).toBeInTheDocument()
+    boss.unmount()
+    draw(page(RACHEL, {}, { project: { inCharge: [ALI], status: 'done' } }), MANAGER)
+    expect([its().textContent?.includes('In chargeAli'), within(its()).queryByRole('button', { name: /In charge/ })]).toEqual([true, null])
+  })
+
+  it('of one run it is of every run, and that is said; whoever has left stands there by name', async () => {
+    const jonas = { id: 's-jonas', user: 'u-jonas', full: 'Jonas', first: 'Jonas', title: null, capacity: 0, left: '2026-11-30' }
+    const it_ = { ...page(RACHEL, {}, { project: { series: 'ser1', inCharge: ['s-jonas'] } }), gone: [jonas] }
+    draw(it_, MANAGER)
+    await press(within(its()).getByRole('button', { name: 'In charge Jonas (left)' }))
+    expect(ticks()).toEqual(['Jonas ✓', 'Ali', 'Mei', 'Rachel'])
+    await press(screen.getByRole('menuitemcheckbox', { name: /Ali/ }))
+    expect([taskActions.setMktInCharge.mock.lastCall, said()]).toEqual([['p1', ['s-jonas', ALI]], 'In charge of every run'])
   })
 })
 

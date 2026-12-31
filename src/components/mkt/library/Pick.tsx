@@ -7,6 +7,7 @@ import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { MvWindow } from '../frame/Layer'
 import { beside, CoLogo, DirCard, FileCard, FirmCard, GoingCard } from './Covers'
+import { entriesOf } from './disk'
 import { saveTo, useLists } from './lists'
 import { readTree } from './read'
 import { letGo, sendAgain, stillOut, useGoing } from './sending'
@@ -175,6 +176,8 @@ function Wall({ tree, co: first, kinds, got, sent: ids, onPick, onDone }: {
       if (!disk(e)) return
       e.preventDefault()
       setOver(false)
+      // Files are picked here, one by one: a whole folder goes up on the Library's own page.
+      if (entriesOf(e.dataTransfer)) return lib.tell('Drop its files, not the folder')
       save([...e.dataTransfer.files], at)
     },
   }

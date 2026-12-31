@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   brandOf, kindName, meantBy, priceWords, productHref, rowOf, shortSeries, waits, wordFor,
-  type Brand, type BrandId, type ProductDoc, type ProductRow, type Series, type Shop as ShopData,
+  type Brand, type BrandId, type ProductDoc, type ProductRow, type Series, type Shop as ShopData, type Warranties,
 } from '@/lib/marketing/stories'
 import { NEW_SERIES, newSeries, type ProductPatch } from '@/lib/marketing/story-edit'
 import { dropMktProduct, dropMktSeries, nameMktItem, putMktProducts, saveMktProduct, saveMktSeries, type StoryDone } from '@/lib/marketing/story-actions'
@@ -24,11 +24,12 @@ import PutWindow from './PutWindow'
 import SeriesBand from './SeriesBand'
 import Shop, { SHOP_LOOK, type ShopLook } from './Shop'
 import s from './shop.module.css'
-import { forget, forgetSeries, keepDoc, keepSeries, known, knownDoc, readDoc, warmDoc } from './store'
+import { covered, forget, forgetSeries, keepDoc, keepSeries, known, knownDoc, readDoc, warmDoc } from './store'
 import p from './story.module.css'
 import { UNSAVED } from './useKept'
 import { useProductAt, type ProductAt } from './useProductAt'
 import { calm } from './view'
+import WarrantyWindow from './WarrantyWindow'
 
 // Product (Marketing View v2, 2026-12-27 — note 15): whose products, then all of them — 2990's as they stand in its POS, on or
 // off, Carres's as they are typed here —, their series on top, and one of them opened: what is written of it, and what
@@ -239,6 +240,8 @@ export default function ProductPage({ shops, first, can }: {
 
   // ── Drawn ──
   const [adding, setAdding] = useState(false)
+  /** What each kind is covered for: open, at one of them or at none. */
+  const [covering, setCovering] = useState<string | null>(null)
   const up = (says: string, to: ProductAt) => ({
     href: productHref(to.brand), label: says, says,
     go: (e: MouseEvent<HTMLElement>) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); back(to) },
@@ -263,7 +266,7 @@ export default function ProductPage({ shops, first, can }: {
       <div className={`${STORY_FACES}${model ? ` ${s.whole}` : ''}`} ref={sheet}>
         {!brand ? <Brands counts={{ 2990: data['2990'].rows.length, carres: data.carres.rows.length }} onOpen={openBrand} /> : model ? (
           <Opened
-            key={`${brand.id}:${model.key}`} brand={brand} co={shop.co} row={model} first={first} rows={shop.rows} series={shop.series} names={shop.names} can={can} say={say}
+            key={`${brand.id}:${model.key}`} brand={brand} co={shop.co} row={model} first={first} rows={shop.rows} series={shop.series} names={shop.names} warranty={shop.warranty} can={can} say={say} onWarranty={setCovering}
             onOpen={r => turn({ brand: brand.id, model: wordFor(shop.rows, r) })} onRow={onRow} onName={(kind, word, on) => void setName(kind, word, on)}
             onAbout={(to, field) => { openSeries(to, field); toList() }} onList={toList} onDelete={() => void remove(model)}
             onLost={() => { say('It could not be opened. Please try again.'); toList() }}
@@ -271,7 +274,7 @@ export default function ProductPage({ shops, first, can }: {
         ) : (
           <Shop
             brand={brand} shop={list} look={look} onLook={onLook} can={can} onOpen={open} onPoint={r => warmDoc(brand.id, r.key)} onSeries={to => openSeries(to)}
-            onPut={(keys, to) => void put(keys, to)} onNewSeries={beginSeries} onAddTo={() => setAdding(true)} onNew={can && !shop.feed ? () => setNaming('new') : null} menu={menu}
+            onPut={(keys, to) => void put(keys, to)} onNewSeries={beginSeries} onAddTo={() => setAdding(true)} onNew={can && !shop.feed ? () => setNaming('new') : null} onWarranty={() => setCovering('')} menu={menu}
             band={series ? (
               <SeriesBand
                 key={series.id} brand={brand} series={series} can={can} begin={begin} say={say} onSaved={x => onSeries(brand.id, x)} onAdd={() => setAdding(true)}
@@ -284,6 +287,9 @@ export default function ProductPage({ shops, first, can }: {
       {adding && brand && series && !model ? (
         <PutWindow brand={brand} rows={shop.rows} series={series} all={list.series} onAdd={keys => { setAdding(false); void put(keys, series.id) }} onClose={() => setAdding(false)} />
       ) : null}
+      {covering !== null && brand ? (
+        <WarrantyWindow brand={brand} warranty={shop.warranty} rows={shop.rows} at={covering} can={can} say={say} onSaved={w => change(brand.id, () => ({ warranty: w }))} onClose={() => setCovering(null)} />
+      ) : null}
       {naming && brand ? <NameWindow brand={brand} was={naming === 'new' ? null : { name: naming.name, kind: naming.kind }} busy={busy} onDone={(words, kind) => void name(words, kind)} onClose={() => setNaming(null)} /> : null}
     </MvPage>
   )
@@ -291,7 +297,7 @@ export default function ProductPage({ shops, first, can }: {
 
 /** A product, as soon as it is read: what this window knows of it at once, and read again meanwhile — somebody may have
  * written on it. */
-function Opened({ brand, row, first, onLost, ...rest }: { brand: Brand; row: ProductRow; first: ProductDoc | null; onLost: () => void } & Omit<Parameters<typeof OneProduct>[0], 'brand' | 'doc' | 'onAgain'>) {
+function Opened({ brand, row, first, warranty, onLost, ...rest }: { brand: Brand; row: ProductRow; first: ProductDoc | null; warranty: Warranties; onLost: () => void } & Omit<Parameters<typeof OneProduct>[0], 'brand' | 'doc' | 'onAgain'>) {
   const sent = first?.key === row.key ? first : null
   const [doc, setDoc] = useState<ProductDoc | null>(() => { const mine = knownDoc(brand.id, row.key); return mine && sent && mine.rev < sent.rev ? sent : mine ?? sent })
   const lost = useRef({ had: !!doc, tell: onLost })
@@ -307,6 +313,13 @@ function Opened({ brand, row, first, onLost, ...rest }: { brand: Brand; row: Pro
   }, [brand.id, row.key])
   const there = useRef(true)
   useEffect(() => { there.current = true; return () => { there.current = false } }, [])
+  // Its kind's warranty was written in this window, or read again with the list: it says so there and then.
+  const said = useRef(warranty)
+  useEffect(() => {
+    if (said.current === warranty) return
+    said.current = warranty
+    setDoc(was => was && covered(knownDoc(brand.id, row.key) ?? was, warranty))
+  }, [brand.id, row.key, warranty])
   const again = useCallback(() => { void readDoc(brand.id, row.key).then(d => { if (d && there.current) setDoc(d) }) }, [brand.id, row.key])
   if (doc) return <OneProduct brand={brand} doc={doc} onAgain={again} {...rest} />
   const series = rest.series.find(x => x.id === row.series) ?? null

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { sampleProduct, sampleSeries, SERIES_IDS } from '@/test/mkt-sample-products'
+import { sampleProduct, sampleSeries, sampleShop, SERIES_IDS } from '@/test/mkt-sample-products'
 
 // What is written of Marketing's products (Marketing View v2, 2026-12-27 — note 15): one gate, only what the database can read is
 // sent, and a refusal said as what it is — the product gone, somebody faster, or one part of it that is not taken.
@@ -12,7 +12,7 @@ vi.mock('next/server', () => ({ after: (f: () => Promise<unknown>) => { mocks.la
 vi.mock('@/lib/push/outbox', () => ({ pushSoon: mocks.push }))
 vi.mock('./story-copies', () => ({ syncProductPhotos: mocks.copies }))
 
-import { saveMktProduct, saveMktSeries } from './story-actions'
+import { saveMktProduct, saveMktSeries, saveMktWarranty } from './story-actions'
 
 const DOC = sampleProduct('2990', '2392')
 const KEY = DOC.key as string
@@ -81,5 +81,30 @@ describe('saveMktSeries', () => {
     expect(await saveMktSeries('2990', SERIES_IDS.signature, 2, { tone: 'x' })).toEqual({ ok: false, reason: 'That series is not there any more.' })
     refuse('22023', 'A name of up to 80 letters.')
     expect(await saveMktSeries('2990', SERIES_IDS.signature, 2, { name: 'x' })).toMatchObject({ bad: true })
+  })
+})
+
+describe('saveMktWarranty', () => {
+  const NOW = { rev: 4, of: { SOFA: '10 years' }, by: 'MEI', at: '2026-12-31T09:00:00+08:00' }
+  it('asks Edit on the page of its products and sends the kinds that changed, on the count they were read at', async () => {
+    mocks.rpc.mockResolvedValue({ data: NOW, error: null })
+    expect(await saveMktWarranty('carres', 3, { SOFA: '10 years', MATTRESS: '', DINING: 5 } as never)).toEqual({ ok: true, warranty: { ...NOW, by: 'Mei' } })
+    expect(mocks.on).toHaveBeenCalledExactlyOnceWith('/marketing/product', 'marketing', 'edit')
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('mkt_product_warranty', { p_brand: 'CAR', p_rev: 3, p_set: { SOFA: '10 years', MATTRESS: '' } })
+  })
+  it('somebody was faster: how they stand now comes with it — or only that, where that cannot be read either', async () => {
+    const faster = { data: null, error: { code: 'PT409', message: 'Somebody changed the warranty meanwhile. Look at it again.' } }
+    mocks.rpc.mockImplementation(async (name: string) => (name === 'mkt_product_list' ? { data: { ...sampleShop('2990'), warranty: NOW }, error: null } : faster))
+    expect(await saveMktWarranty('2990', 3, { SOFA: 'x' })).toEqual({ ok: false, reason: faster.error.message, fresh: { ...NOW, by: 'Mei' } })
+    mocks.rpc.mockResolvedValue(faster)
+    expect(await saveMktWarranty('2990', 3, { SOFA: 'x' })).toEqual({ ok: false, reason: faster.error.message })
+  })
+  it('one that is not taken is one of them; anything else is all; of no brand, nothing is asked', async () => {
+    refuse('22023', 'A warranty of at most 5,000 characters.')
+    expect(await saveMktWarranty('2990', 3, { SOFA: 'x' })).toEqual({ ok: false, reason: 'A warranty of at most 5,000 characters.', bad: true })
+    refuse('08006', '')
+    expect(await saveMktWarranty('2990', 3, { SOFA: 'x' })).toEqual({ ok: false, reason: 'It could not be saved. Please try again.' })
+    mocks.rpc.mockClear()
+    expect([(await saveMktWarranty('HC', 3, { SOFA: 'x' })).ok, (await saveMktWarranty('2990', 1.5, { SOFA: 'x' })).ok, mocks.rpc.mock.calls.length]).toEqual([false, false, 0])
   })
 })

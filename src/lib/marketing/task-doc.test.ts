@@ -110,13 +110,15 @@ describe('a task on its page', () => {
     expect(back.back).toBe('Script')
   })
 
-  it('lets a manager pass a stage on, its owner or a manager move its day — never while it waits for a yes', () => {
+  it('lets whoever has a stage, or a manager, pass it on, its task’s owner or a manager move its day — never while it waits for a yes', () => {
     const may = (d: ReturnType<typeof doc>) => d.stages.map(s => [s.may.pass, s.may.move])
     expect(may(doc('TSK-CAR-2612-014'))).toEqual([[false, false], [false, false], [false, false], [true, true], [true, true]])
     // Made by somebody else, and not a manager: only to read.
     expect(may(doc('TSK-CAR-2612-014', 'Mei'))).toEqual([[false, false], [false, false], [false, false], [false, false], [false, false]])
     const owner = taskDoc(read('TSK-HC-2612-021', 'Hafiz', r => { (r.project as Raw).owner = sampleStaff('Hafiz') }), as('Hafiz'), SAMPLE_NOW)
-    expect(may(owner)).toEqual([[false, true], [false, true], [false, true]])
+    expect(owner.stages.map(s => s.may.pass)).toEqual(owner.stages.map(s => s.staff === sampleStaff('Hafiz')))
+    expect(owner.stages.map(s => s.may.move)).toEqual([true, true, true])
+    expect(owner.stages.some(s => s.may.pass) && owner.stages.some(s => !s.may.pass)).toBe(true)
   })
 
   it('is on no stage before its stages run, nor when it is done', () => {
