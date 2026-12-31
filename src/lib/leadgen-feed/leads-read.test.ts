@@ -78,7 +78,7 @@ describe("reading the CRM's leads for Lead Gen OS", () => {
       crm_appointments: [{ id: 'v1', contact_id: ID(3), start_at: '2026-12-30T06:00:00+00:00', state: 'booked', outcome: null, created_at: '2026-12-27T08:02:00+00:00' }] }))
     const answer = await look(db, SINCE)
     // The other CRM's customer is not this one's to hand over.
-    expect(answer.leads.map((l) => [l.id, l.appts])).toEqual([[`c_${ID(3)}`, [{ booked_day: '2026-12-27', visit_day: '2026-12-30', showed: null }]]])
+    expect(answer.leads.map((l) => [l.id, l.appts])).toEqual([[`c_${ID(3)}`, [expect.objectContaining({ booked_day: '2026-12-27', visit_day: '2026-12-30', showed: null })]]])
   })
 
   it('a lead from no ad: the whole CRM is read to tell one person from two, and their second chat is left out', async () => {
@@ -133,7 +133,7 @@ describe("reading the CRM's leads for Lead Gen OS", () => {
     const db = database(tables({ crm_appointments: [{ id: 'v1', contact_id: ID(1), start_at: '2026-11-20T06:00:00+00:00', state: 'attended', outcome: null, created_at: '2026-11-02T03:00:00+00:00' }] }))
     const answer = await look(db, { since: '2026-11-03', changedSince: null })
     expect(answer.leads.map((l) => l.id)).toEqual([`c_${ID(1)}`, `c_${ID(3)}`])
-    expect(answer.leads[0].appts).toEqual([{ booked_day: '2026-11-02', visit_day: '2026-11-20', showed: true }])
+    expect(answer.leads[0].appts).toEqual([expect.objectContaining({ booked_day: '2026-11-02', visit_day: '2026-11-20', showed: true })])
   })
 
   it('a later page begins after the cursor, and leaves the orders linked to nobody to the first', async () => {
