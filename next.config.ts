@@ -108,6 +108,15 @@ const nextConfig: NextConfig = {
           { key: 'Cache-Control', value: 'no-store' },
         ],
       },
+      // …and by its name, as it is given out (2026-12-31).
+      {
+        source: '/marketing/showroom/:slug',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
       // The PIC's calendar (2026-10-24, Marketing ⑤-2): the same — its address carries the subsidiary's calendar code.
       {
         source: '/cal/:path*',
@@ -118,6 +127,12 @@ const nextConfig: NextConfig = {
         ],
       },
     ]
+  },
+
+  // A showroom's own link by its name (2026-12-31, the owner's own address for it): the public page at /v, not one of the portal's.
+  // Marketing › Showroom Link itself, /marketing/showroom, asks a sign-in as before.
+  async rewrites() {
+    return [{ source: '/marketing/showroom/:slug', destination: '/v/:slug' }]
   },
 
   // Resolve old bookmarks before rendering any page.

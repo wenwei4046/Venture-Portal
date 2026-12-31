@@ -10,7 +10,7 @@ import { LOG_ID, visitFromRow, type LogVisit } from './model'
 
 /**
  * Marketing › Showroom Link's writes (2026-12-30, mig 20261231090000): a showroom by its link or by its
- * Google Sheet, its link anew, a new branch of a brand; a salesperson; a product; a field of its form. Marketing · Manage, asked here and again in the database, with the page.
+ * Google Sheet, its link by another name, a new branch of a brand; a salesperson; a product; a field of its form. Marketing · Manage, asked here and again in the database, with the page.
  */
 export type SetupDone<T = object> = ({ ok: true } & T) | { ok: false; reason: string }
 const client = async () => (await createClient()) as unknown as SupabaseClient
@@ -51,9 +51,10 @@ export async function dropLogShop(branch: string): Promise<SetupDone> {
   revalidatePath('/marketing/showroom')
   return { ok: true }
 }
-export async function newLogLink(branch: string): Promise<SetupDone> {
+/** Its link by another name: the old one stops working. */
+export async function nameLogLink(branch: string, slug: string): Promise<SetupDone> {
   await requireActionOn('/marketing/showroom', 'marketing', 'manage')
-  const { error } = await (await client()).rpc('showroom_log_link_new', { p_branch: String(branch) })
+  const { error } = await (await client()).rpc('showroom_log_link_name', { p_branch: String(branch), p_slug: String(slug).slice(0, 80) })
   if (error) return { ok: false, reason: words(error) }
   revalidatePath('/marketing/showroom')
   return { ok: true }

@@ -6,7 +6,7 @@ export interface SetupProduct { id: string; name: string; /** Marketing › Prod
 export interface SetupField extends LogFieldDef { id: string; /** The reports' own: renamed, not turned into something else. */ built: boolean; active: boolean; /** Deleted, and may be brought back with its answers. */ gone: boolean; /** Of their own: somebody answered it. */ answered: boolean }
 export interface SetupShop {
   id: string; name: string; /** Lead View's brand it stands under. */ brand: string | null; /** Performance's showroom that counts its visits; null: none. */ branch: string | null; /** It has a Google Sheet to go back to. */ sheet: boolean; /** Made here, and nobody came yet. */ mayDrop: boolean
-  log: 'sheet' | 'link'; /** The first day that is the link's, its sheet's before it. */ from?: string | null; /** Its own link's. */ code: string; staff: SetupStaff[]; products: SetupProduct[]; fields: SetupField[]; /** The parts of its form, in order. */ sections: LogSection[]
+  log: 'sheet' | 'link'; /** The first day that is the link's, its sheet's before it. */ from?: string | null; /** Its name in its link's address. */ slug: string; staff: SetupStaff[]; products: SetupProduct[]; fields: SetupField[]; /** The parts of its form, in order. */ sections: LogSection[]
 }
 export interface SetupBrand { id: string; name: string; /** Its outlets nobody logs for yet. */ outlets: string[]; /** Performance's brand of that name, by its code; none: ''. */ perf: string }
 /** The showrooms Performance has, under its brands. */
@@ -18,7 +18,9 @@ export const countedOf = (shop: Pick<SetupShop, 'id' | 'branch'>, perf: Perf): C
 /** Made here: Performance has a line for it only while it is chosen. The first two are there anyway. */
 export const ownLine = (id: string | null) => id === null || id.startsWith('S-')
 export interface Setup { brands: SetupBrand[]; shops: SetupShop[]; perf: Perf }
-export const logUrl = (origin: string, code: string) => `${origin.replace(/\/$/, '')}/v/${code}`
+export const logUrl = (origin: string, slug: string) => `${origin.replace(/\/$/, '')}/marketing/showroom/${slug}`
+/** What is typed for it, as an address takes it. */
+export const slugOf = (typed: string) => typed.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40)
 
 /** The reports count by these: always asked, always answered. */
 export const CORE: ReadonlySet<string> = new Set(['staff', 'visitOn', 'source', 'status', 'purchaseOn', 'sales'])

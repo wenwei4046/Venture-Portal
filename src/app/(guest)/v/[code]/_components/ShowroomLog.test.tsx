@@ -34,12 +34,15 @@ describe('/v/<code>', () => {
     await waitFor(() => expect(screen.getByRole('combobox', { name: WHO })).toHaveValue('j'))
     expect(screen.getByRole('button', { name: 'Customers' })).toBeInTheDocument()
   })
-  it('says so when the link is closed', () => {
+  it('says so when the link is closed, or open to practise', () => {
     render(<ShowroomLog code="x" page={{ shop: null }} home={null} />)
     expect(screen.getByText('This link is closed')).toBeInTheDocument()
     cleanup()
-    render(<ShowroomLog code="x" page={{ shop: null, from: '2027-01-01' }} home={null} />)
-    expect(screen.getByText('Opens on 1 Jan 2027')).toBeInTheDocument()
+    render(<ShowroomLog code="x" page={{ ...page, practice: '2999-01-01' }} home={null} />)
+    expect(screen.getByText('Practice · counted from 1 Jan 2999')).toBeInTheDocument()
+    cleanup()
+    render(<ShowroomLog code="x" page={{ ...page, practice: '2020-01-01' }} home={null} />)
+    expect(screen.queryByText(/Practice/)).toBeNull()
   })
   it('asks who served, then the customer; its own showroom alone', async () => {
     calls.logSignIn.mockResolvedValueOnce({ ok: false, reason: 'That name is not on the list any more.' }).mockResolvedValueOnce({ ok: true, home })

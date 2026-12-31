@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { countedOf, logUrl, OWN, ownLine, type Counted, type Perf, type Setup, type SetupBrand, type SetupStaff } from '@/lib/showroom-log/admin'
+import { countedOf, logUrl, slugOf, OWN, ownLine, type Counted, type Perf, type Setup, type SetupBrand, type SetupStaff } from '@/lib/showroom-log/admin'
 import { officeToday } from '@/lib/office-time'
 import { isOther, longDay } from '@/lib/showroom-log/model'
 import * as real from '@/lib/showroom-log/admin-actions'
@@ -117,11 +117,13 @@ const still = () => () => {}
 
 function Link({ shop, perf, acts, busy, run, say, keep, onGone }: Part & { perf: Perf; onGone: () => void }) {
   const [name, setName] = useState<string | null>(null)
+  const [slug, setSlug] = useState<string | null>(null)
   const was = countedOf(shop, perf)
   const [to, setTo] = useState<Counted | null>(null)
   const now = to ?? was, moved = now.brand !== was.brand || now.to !== was.to
-  const type = (n: string | null) => { setName(n); keep.set(n !== null || moved) }
-  const pick = (c: Counted | null) => { setTo(c); keep.set(name !== null || (!!c && (c.brand !== was.brand || c.to !== was.to))) }
+  const type = (n: string | null) => { setName(n); keep.set(n !== null || slug !== null || moved) }
+  const call = (n: string | null) => { setSlug(n); keep.set(n !== null || name !== null || moved) }
+  const pick = (c: Counted | null) => { setTo(c); keep.set(name !== null || slug !== null || (!!c && (c.brand !== was.brand || c.to !== was.to))) }
   const place = now.to === OWN ? `a line of its own under ${perf.brands.find(b => b.code === now.brand)?.name}` : `${perf.brands.find(b => b.code === now.brand)?.name} · ${perf.branches.find(b => b.id === now.to)?.name}`
   const connect = () => { if (window.confirm(now.brand ? `Count every visit of ${shop.name} in Performance as ${place}? Those already logged go with it.` : `Take every visit of ${shop.name} out of Performance? They stay here.`)) run(() => acts.connectLogShop(shop.id, now), () => { pick(null); say('Performance is changed') }) }
   const on = shop.log === 'link'
@@ -133,7 +135,7 @@ function Link({ shop, perf, acts, busy, run, say, keep, onGone }: Part & { perf:
     if (!ask || window.confirm(ask)) run(() => acts.setLogShop(shop.id, on ? 'sheet' : 'link'))
   }
   const copy = async () => {
-    try { await navigator.clipboard.writeText(logUrl(window.location.origin, shop.code)); say('Link copied') } catch { say('It could not be copied') }
+    try { await navigator.clipboard.writeText(logUrl(window.location.origin, shop.slug)); say('Link copied') } catch { say('It could not be copied') }
   }
   return (
     <section className={`${f.sheet} ${s.box}`} aria-label="Link">
@@ -148,14 +150,25 @@ function Link({ shop, perf, acts, busy, run, say, keep, onGone }: Part & { perf:
         <Switch on={on} busy={busy} label={`Link for ${shop.name}`} onFlip={flip} />
       </header>
       <div className={s.link}>
-        {on ? (
+        {on && slug !== null ? (
+          <form className={s.rename} aria-label="Change the link" onSubmit={e => {
+            e.preventDefault()
+            if (slug === shop.slug) call(null)
+            else if (slug.length > 1 && !busy && window.confirm(`Change the link of ${shop.name} to ${logUrl(origin, slug)}? Its old one stops working.`)) run(() => acts.nameLogLink(shop.id, slug), () => { call(null); say('The link is changed') })
+          }}>
+            <span className={s.address}>{logUrl(origin, '')}</span>
+            <input className={s.input} aria-label="Link name" value={slug} maxLength={40} autoFocus autoCapitalize="none" spellCheck={false} onChange={e => call(slugOf(e.target.value))} />
+            <Do type="submit" dark icon="check" label="Save" disabled={busy || slug.length < 2} />
+            <Do icon="x" label="Cancel" onClick={() => call(null)} />
+          </form>
+        ) : on ? (
           <>
             <Icon name="link" />
-            <code>{logUrl(origin, shop.code)}</code>
+            <code>{logUrl(origin, shop.slug)}</code>
             <Do icon="copy" label="Copy the link" onClick={() => void copy()} />
-            <a className={f.round} href={`/v/${shop.code}`} target="_blank" rel="noopener" aria-label="Open the link" title="Open the link"><Icon name="open" /></a>
-            {later ? <span className={s.later} title="Its Google Sheet until then"><Icon name="cal" />{longDay(shop.from!)}</span> : null}
-            <Do icon="again" label="New link" disabled={busy} onClick={() => { if (window.confirm(`Make a new link for ${shop.name}? Its old one stops working.`)) run(() => acts.newLogLink(shop.id), () => say('New link made')) }} />
+            <a className={f.round} href={logUrl('', shop.slug)} target="_blank" rel="noopener" aria-label="Open the link" title="Open the link"><Icon name="open" /></a>
+            {later ? <span className={s.later} title="Its Google Sheet counts until then"><Icon name="flag" />Practice · counted from {longDay(shop.from!)}</span> : null}
+            <Do icon="pencil" label="Change the link" disabled={busy} onClick={() => call(shop.slug)} />
           </>
         ) : null}
         {shop.mayDrop ? <Do icon="trash" label={`Delete ${shop.name}`} disabled={busy} onClick={() => { if (window.confirm(`Delete ${shop.name}? Its link and its form go with it.`)) run(() => acts.dropLogShop(shop.id), onGone) }} /> : null}

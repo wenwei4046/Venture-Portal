@@ -1,10 +1,16 @@
-// A showroom's link /v/<code> (2026-12-30, mig 20261231090000): what its page is handed, the form, and what stops it saving — the
+// A showroom's link /marketing/showroom/<its name>, or /v/<code> as it was first (2026-12-30, mig 20261231090000, 20261231110000): what its page is handed, the form, and what stops it saving — the
 // database asks the same again. Pure, tested in model.test.ts.
 import { amountOf, type VisitSource, type VisitStatus } from '@/lib/leads/visits'
 import { listedIn, typedName } from './products'
 
 export const LOG_CODE = /^v-[A-HJ-NP-Z2-9]{10}$/
-export const isLogCode = (c: unknown): c is string => typeof c === 'string' && LOG_CODE.test(c)
+/** Its name in the address, in small letters or not: "kelanajaya". */
+export const LOG_SLUG = /^(?=.{2,40}$)[a-z0-9]+(-[a-z0-9]+)*$/i
+export const isLogCode = (c: unknown): c is string => typeof c === 'string' && (LOG_CODE.test(c) || LOG_SLUG.test(c))
+/** The link says a number by its last four alone; sent back so, it stays the number it is. */
+export const isMasked = (phone: string) => /^•+ \S{4}$/.test(phone)
+/** A number typed whole finds it all the same. */
+export const phoneFound = (phone: string, digits: string) => digits.length > 2 && !!phone && (isMasked(phone) && digits.length > 7 ? digits.endsWith(phone.slice(-4)) : phone.includes(digits))
 export const LOG_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Instagram apart from Facebook here alone: the reports count both as Meta's. A showroom's own source is its own words. */
@@ -37,7 +43,7 @@ export const RESULTS: readonly (readonly [VisitStatus, string])[] = [['follow_up
 
 export interface LogShop { id: string; name: string; /** Whose it is, as Lead View names the brand. */ house: string; staff: { id: string; name: string }[] }
 /** The link's one showroom; null: the link is closed. */
-export interface LogPage { shop: LogShop | null; /** Not open yet: the first day it is. */ from?: string }
+export interface LogPage { shop: LogShop | null; /** Open to practise: the day it is counted from. */ practice?: string }
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 /** "1 Jan 2027" */
 export const longDay = (day: string) => `${Number(day.slice(8, 10))} ${MON[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}`
@@ -123,6 +129,7 @@ export function formProblem(f: LogForm, home: Pick<LogHome, 'today' | 'brands' |
         break
       case 'name': if (!f.name.trim() && (x.must || digits)) return missing; break
       case 'phone':
+        if (isMasked(f.phone)) break
         if (digits ? digits.length < 8 || digits.length > 15 : x.must) return digits ? no('That phone number is not complete.') : missing
         break
       case 'brand': if (x.must && home.brands.length > 1 && !f.brand) return missing; break
@@ -158,7 +165,7 @@ const num = (v: unknown) => (v === null || v === undefined || Number.isNaN(Numbe
 const pair = (x: unknown): Pair => ({ mine: num(obj(x).mine) ?? 0, shop: num(obj(x).shop) ?? 0 })
 export function pageFromRow(row: unknown): LogPage {
   const r = obj(row), s = obj(r.shop)
-  return { shop: r.on === true ? { id: str(s.id), name: str(s.name), house: str(s.house), staff: list(s.staff).map(obj).map(p => ({ id: str(p.id), name: str(p.name) })) } : null, ...(r.from ? { from: str(r.from) } : {}) }
+  return { shop: r.on === true ? { id: str(s.id), name: str(s.name), house: str(s.house), staff: list(s.staff).map(obj).map(p => ({ id: str(p.id), name: str(p.name) })) } : null, ...(r.practice ? { practice: str(r.practice) } : {}) }
 }
 export function visitFromRow(row: unknown): LogVisit {
   const r = obj(row)
