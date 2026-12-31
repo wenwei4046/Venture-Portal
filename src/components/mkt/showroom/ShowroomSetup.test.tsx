@@ -3,13 +3,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { Setup, SetupShop } from '@/lib/showroom-log/admin'
 import { SECTIONS, showroomFields } from '@/test/showroom-fields'
 
-const calls = vi.hoisted(() => Object.fromEntries(['newLogLink', 'setLogShop', 'saveLogStaff', 'saveLogProduct', 'showLogGood', 'addLogShop', 'nameLogShop', 'dropLogShop', 'saveLogField', 'orderLogFields', 'dropLogField', 'readLogCustomers', 'connectLogShop', 'dropLogStaff', 'dropLogProduct', 'saveLogSections'].map(n => [n, vi.fn()])))
+const calls = vi.hoisted(() => Object.fromEntries(['nameLogLink', 'setLogShop', 'saveLogStaff', 'saveLogProduct', 'showLogGood', 'addLogShop', 'nameLogShop', 'dropLogShop', 'saveLogField', 'orderLogFields', 'dropLogField', 'readLogCustomers', 'connectLogShop', 'dropLogStaff', 'dropLogProduct', 'saveLogSections'].map(n => [n, vi.fn()])))
 vi.mock('@/lib/showroom-log/admin-actions', () => calls)
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/marketing/showroom', useSearchParams: () => new URLSearchParams() }))
 import ShowroomSetup from './ShowroomSetup'
 
 const shop = (id: string, name: string, brand: string, more: Partial<SetupShop> = {}): SetupShop => ({
-  id, name, brand, branch: id, sections: SECTIONS, sheet: true, mayDrop: false, log: 'link', code: `v-ABCDEFGH2${id.length}`, staff: [], products: [], ...more,
+  id, name, brand, branch: id, sections: SECTIONS, sheet: true, mayDrop: false, log: 'link', slug: `at-${id.toLowerCase()}`, staff: [], products: [], ...more,
   fields: showroomFields(["2990's"]).map(x => ({ ...x, id: `${id}-${x.key}`, built: true, active: true, gone: false, answered: false })) })
 const setup: Setup = { perf: { brands: [{ code: '2990', name: '2990 Home' }, { code: 'CAR', name: 'Carres' }, { code: 'DC', name: 'Dreamcrafter' }], branches: [{ id: 'CKJ', name: 'Kelana Jaya', brand: 'CAR' }, { id: 'PJ', name: 'Petaling Jaya', brand: '2990' }] },
   brands: [{ id: 'm', name: '2990s mini', outlets: [], perf: '2990' }, { id: '29', name: '2990s', outlets: ['2990s Puchong'], perf: '2990' }, { id: 'ca', name: 'Carres', outlets: [], perf: 'CAR' }], shops: [
@@ -25,16 +25,18 @@ describe('Marketing › Showroom Link', () => {
     vi.mocked(window.confirm).mockReturnValueOnce(false)
     fireEvent.click(screen.getByRole('switch', { name: 'Link for Carress KJ' }))
     expect(calls.setLogShop).not.toHaveBeenCalled()
-    expect(screen.queryByText(/v-ABCDEFGH2/)).toBeNull()
+    expect(screen.queryByText(/at-ckj/)).toBeNull()
   })
-  it('shows a brand its branches, each its own link, and makes that one anew', async () => {
+  it('shows a brand its branches, each its own link, and calls it by another name', async () => {
     render(<ShowroomSetup setup={setup} />)
     expect(within(screen.getByRole('group', { name: 'Brand' })).getAllByRole('button').map(x => x.textContent)).toEqual(['2990s', 'Carres', '2990s mini'])
     press('2990s')
     expect(screen.queryByRole('button', { name: 'Carress KJ' })).toBeNull()
-    expect(screen.getByText(/\/v\/v-ABCDEFGH22$/)).toBeInTheDocument()
-    press('New link')
-    await waitFor(() => expect(calls.newLogLink).toHaveBeenCalledWith('PJ'))
+    expect(screen.getByText(/\/marketing\/showroom\/at-pj$/)).toBeInTheDocument()
+    press('Change the link')
+    type('Link name', '2990 PJ!')
+    fireEvent.submit(screen.getByRole('form', { name: 'Change the link' }))
+    await waitFor(() => expect(calls.nameLogLink).toHaveBeenCalledWith('PJ', '2990pj'))
   })
   it('makes a branch from its name and its salespeople', async () => {
     render(<ShowroomSetup setup={setup} />)

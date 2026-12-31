@@ -25,6 +25,8 @@
 .tabs::after { content: ''; position: absolute; left: 0; bottom: 0; width: calc((100% - var(--gap, 0px)) / 2); height: 3px; border-radius: 3px 3px 0 0; background: rgb(255 255 255); pointer-events: none; transition: translate var(--ds-dur-slide) var(--ds-ease); }
 .tabs[data-at='sales']::after { translate: calc(100% + var(--gap, 0px)) 0; }
 /* The showroom's band: whose page it is, always in sight. */
+.practice { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border-radius: 12px; background: rgb(252 240 218); color: rgb(150 88 8); font-size: 14px; line-height: 20px; font-weight: 600; }
+.practice svg { flex: none; width: 16px; height: 16px; }
 .top { position: sticky; top: 0; z-index: 2; margin: 0 -16px; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 0; background: rgb(var(--lead)); color: rgb(255 255 255); }
 .log:is([data-new], [data-all]) .top { padding-bottom: 14px; }
 .root .top .tabs { margin-top: 6px; }

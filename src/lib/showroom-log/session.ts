@@ -3,12 +3,12 @@ import { cookies } from 'next/headers'
 import { guestClient } from '@/lib/guest/client'
 import { homeFromRow, isLogCode, pageFromRow, type LogHome, type LogPage } from './model'
 
-/** The token of the name picked, out of the page's own reach: the browser sends it to the link's pages alone, for 90 days. */
+/** The token of the name picked, out of the page's own reach: for 90 days. On every path: a link has two addresses, /marketing/showroom/<name> and /v/<code>. */
 export const LOG_COOKIE = 'showroom-log'
-export const LOG_COOKIE_OPTIONS = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/v', maxAge: 90 * 86400 } as const
+export const LOG_COOKIE_OPTIONS = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 90 * 86400 } as const
 export const logToken = async (): Promise<string> => (await cookies()).get(LOG_COOKIE)?.value ?? ''
 
-/** What /v/<code> draws: the link's showroom, who serves there and, once a name was picked, that salesperson's page. */
+/** What the link draws: the link's showroom, who serves there and, once a name was picked, that salesperson's page. */
 export async function readLogPage(code: string): Promise<{ page: LogPage; home: LogHome | null }> {
   const shut = { page: { shop: null }, home: null }
   if (!isLogCode(code)) return shut

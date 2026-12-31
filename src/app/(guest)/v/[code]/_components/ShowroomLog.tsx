@@ -3,14 +3,15 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { phoneText } from '@/lib/leads/visits'
 import { Icon, type IconName } from '@/components/mkt/frame/icons'
+import { officeToday } from '@/lib/office-time'
 import { logAds, logSave, logSignIn, logTeam } from '@/lib/showroom-log/actions'
-import { SOLD, asked, blankForm, brandLines, formOf, formProblem, isOther, longDay, optionsOf, rates, withVisit, wordOf, type LogAd, type LogFieldDef, type LogForm, type LogOption, type LogProduct, type LogHome, type LogPage, type LogSales, type LogShop, type LogTeam, type LogVisit, salesIn, teamIn, type Span } from '@/lib/showroom-log/model'
+import { SOLD, asked, blankForm, brandLines, formOf, formProblem, isMasked, isOther, longDay, phoneFound, optionsOf, rates, withVisit, wordOf, type LogAd, type LogFieldDef, type LogForm, type LogOption, type LogProduct, type LogHome, type LogPage, type LogSales, type LogShop, type LogTeam, type LogVisit, salesIn, teamIn, type Span } from '@/lib/showroom-log/model'
 import { listed, nameIn, namesIn, shownProduct, typedName } from '@/lib/showroom-log/products'
 import Days, { dayWord, MONTH, plus, spanWord } from './Days'
 import { leave } from './leave'
 import s from './log.module.css'
 
-// /v/<code> — whoever walked into a showroom, logged by who served them (2026-12-30). On a phone one thing at a time: the customers,
+// /marketing/showroom/<name> — whoever walked into a showroom, logged by who served them (2026-12-30). On a phone one thing at a time: the customers,
 // then the form over them. On a computer both stand side by side. The same visit is opened again when the customer comes back to buy.
 
 const rm = (n: number) => `RM ${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
@@ -19,8 +20,8 @@ const NOT_SAVED = 'No connection. Nothing is lost: press Save again.'
 export default function ShowroomLog({ code, page, home: first }: { code: string; page: LogPage; home: LogHome | null }) {
   const [home, setHome] = useState(first)
   const [said, setSaid] = useState('')
-  if (!page.shop) return <main className={s.root}><div className={s.door}>{page.from ? <h1>Opens on {longDay(page.from)}</h1> : <><h1>This link is closed</h1><p className={s.quiet}>Ask Marketing for the current one.</p></>}</div></main>
-  return <Log code={code} shop={page.shop} home={home} said={said} onSaid={setSaid} onHome={setHome} />
+  if (!page.shop) return <main className={s.root}><div className={s.door}><h1>This link is closed</h1><p className={s.quiet}>Ask Marketing for the current one.</p></div></main>
+  return <Log code={code} shop={page.shop} practice={page.practice} home={home} said={said} onSaid={setSaid} onHome={setHome} />
 }
 
 // ── The customers and the form ──
@@ -34,7 +35,7 @@ const HOUSES = [
 const ALL = 'all'
 const STATES = ['follow_up', 'close_sales', 'not_buying'] as const
 
-function Log({ code, shop, home, said, onSaid, onHome }: { code: string; shop: LogShop; /** Whose customers and sales these are; null: no name picked yet. */ home: LogHome | null; said: string; onSaid: (why: string) => void; onHome: (h: LogHome | null) => void; }) {
+function Log({ code, shop, practice, home, said, onSaid, onHome }: { code: string; shop: LogShop; /** Nothing is counted before this day. */ practice?: string; /** Whose customers and sales these are; null: no name picked yet. */ home: LogHome | null; said: string; onSaid: (why: string) => void; onHome: (h: LogHome | null) => void; }) {
   const [open, setOpen] = useState<Open | null>(null)
   // A new visit begins with who served: their name first, the form after it.
   const [asking, setAsking] = useState(false)
@@ -114,7 +115,7 @@ function Log({ code, shop, home, said, onSaid, onHome }: { code: string; shop: L
   const close = () => { if (!leave()) return; shut(); requestAnimationFrame(() => window.scrollTo(0, spot.current)) }
   const q = find.trim().toLowerCase()
   const digits = q.replace(/\D/g, '')
-  const rows = (home?.visits ?? []).filter(v => (!span || (v.visitOn >= span.from && v.visitOn <= span.to)) && (see === 'all' || v.status === see) && (!q || v.name.toLowerCase().includes(q) || (digits.length > 2 && v.phone.includes(digits))))
+  const rows = (home?.visits ?? []).filter(v => (!span || (v.visitOn >= span.from && v.visitOn <= span.to)) && (see === 'all' || v.status === see) && (!q || v.name.toLowerCase().includes(q) || phoneFound(v.phone, digits)))
   const came = new Map<string, number>()
   for (const v of home?.visits ?? []) came.set(v.visitOn, (came.get(v.visitOn) ?? 0) + 1)
   const dates = (none: string) => home ? <Days none={none} today={home.today} since={plus(home.today, -90)} came={came} now={span} onPick={setSpan} /> : null
@@ -144,6 +145,7 @@ function Log({ code, shop, home, said, onSaid, onHome }: { code: string; shop: L
           ) : null}
           <div className={s.new}><button type="button" className={s.main} onClick={ask}><Icon name="plus" />Log a visit</button></div>
         </div>
+        {practice && officeToday() < practice ? <p className={s.practice}><Icon name="flag" />Practice · counted from {longDay(practice)}</p> : null}
         {said && !asking ? <p className={s.why} role="alert">{said}</p> : null}
         {team ? <Team team={team} span={span} onSpan={setSpan} onOpen={id => void swap(id)} /> : home ? (
           <>
@@ -340,7 +342,7 @@ function Form({ code, home, open, as, said, onMoved, onBack, onSaved, onOut }: {
       case 'staff': return <Choice {...p} why={p.why ?? (said || undefined)} rows={home.staff.map(y => [y.id, y.name])} now={f.staff} onPick={v => void served(v)} must />
       case 'visitOn': return <Field {...p} must><input className={s.input} aria-required type="date" min={open.was && open.was.visitOn < home.from ? open.was.visitOn : home.from || undefined} max={home.today} value={f.visitOn} onChange={e => set({ visitOn: e.target.value })} /></Field>
       case 'name': return text('name', 120)
-      case 'phone': return <Field {...p}><input className={s.input} aria-required={x.must || undefined} type="tel" inputMode="tel" autoComplete="off" value={f.phone} maxLength={24} onChange={e => set({ phone: e.target.value })} /></Field>
+      case 'phone': return <Field {...p}><input className={s.input} aria-required={x.must || undefined} type="tel" inputMode="tel" autoComplete="off" value={f.phone} maxLength={24} onFocus={e => { if (isMasked(f.phone)) e.target.select() }} onChange={e => set({ phone: e.target.value })} /></Field>
       case 'repeat': return <Choice {...p} rows={choices(f.repeat)} now={f.repeat} onPick={v => set({ repeat: v as LogForm['repeat'] })} />
       case 'source': return <Choice {...p} rows={withNow(choices(''), f.source, wordOf(home.fields, 'source', f.source))} now={f.source} onPick={v => set({ source: v })} />
       case 'brand': return <Choice {...p} wide rows={withNow(choices(''), f.brand, wordOf(home.fields, 'brand', f.brand))} now={f.brand} onPick={v => set({ brand: v })} />

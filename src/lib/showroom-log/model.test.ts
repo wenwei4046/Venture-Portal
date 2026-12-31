@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SECTIONS, showroomFields } from '@/test/showroom-fields'
-import { asked, blankForm, formOf, formPayload, formProblem, homeFromRow, isLogCode, withVisit, wordOf, type LogFieldDef, type LogForm } from './model'
+import { asked, blankForm, formOf, formPayload, formProblem, homeFromRow, isLogCode, phoneFound, withVisit, wordOf, type LogFieldDef, type LogForm } from './model'
 import { listed, namesIn, renamed, shownProduct, typedAs } from './products'
 
 const home = { today: '2026-12-30', brands: ["2990's"], me: 'Elvis', meId: 'e', staff: [{ id: 'e', name: 'Elvis' }, { id: 'o', name: 'Other' }], fields: showroomFields(["2990's"]), sections: SECTIONS }
@@ -9,7 +9,13 @@ const at = (p: Partial<LogForm>, h: typeof home = home) => formProblem({ ...ok, 
 
 describe('the showrooms’ visit log', () => {
   it('knows its own link', () => {
-    expect([isLogCode('v-ABCDEFGH23'), isLogCode('v-ABCDEFGH2'), isLogCode('v-ABCDEFGH10'), isLogCode(null)]).toEqual([true, false, false, false])
+    expect([isLogCode('v-ABCDEFGH23'), isLogCode('v-ABCDEFGH2'), isLogCode('v-ABCDEFGH10'), isLogCode(null)]).toEqual([true, true, true, false])
+    // Its name too, as the address has it.
+    expect(['kelanajaya', '2990pj', 'pj-2', 'KelanaJaya', 'a', 'a b', '-pj', 'x'.repeat(41), "pj'"].map(isLogCode)).toEqual([true, true, true, true, false, false, false, false, false])
+  })
+  it('takes a number back as it was shown: by its last four', () => {
+    expect([at({ phone: '•••• 6789' }), at({ phone: '•••• 678' }), at({ phone: '•••• 67890' })]).toEqual([null, 'phone', 'phone'])
+    expect([phoneFound('•••• 6789', '0123456789'), phoneFound('•••• 6789', '678'), phoneFound('•••• 6789', '0123456780'), phoneFound('', '678')]).toEqual([true, true, false, false])
   })
   it('says the first thing that is missing', () => {
     expect(at({})).toBeNull()
