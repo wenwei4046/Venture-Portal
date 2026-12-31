@@ -1,0 +1,133 @@
+/* Marketing › Showroom Link (2026-12-30). */
+.box { padding: 18px 22px; }
+.places { display: grid; gap: 10px; margin-bottom: 12px; }
+.branches { display: flex; flex-wrap: wrap; gap: 8px; }
+.branches > [aria-pressed='true'] { background: rgb(var(--mv-ink)); color: rgb(var(--mv-white)); }
+.views { margin: 16px 0 12px; }
+.shops { width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.box > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }
+.box h2 { font-size: 15px; line-height: 22px; font-weight: 650; letter-spacing: -.01em; }
+.box h3 { margin: 14px 0 2px; font-size: var(--mv-s); font-weight: 600; color: rgb(var(--mv-grey)); }
+.link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.link code { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; user-select: all; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.two > .box { margin: 0; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.rows li[data-off] .name { opacity: .5; }
+.name { flex: 1; min-width: 0; min-height: 44px; text-align: left; }
+.name b, .name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name b { font-weight: 600; }
+.said { display: grid; align-items: center; }
+.box header > .away { margin-right: auto; }
+.away svg { width: 16px; height: 16px; }
+/* What stands before the words says what they are. */
+.name:has(> svg) { display: flex; align-items: center; gap: 12px; }
+.name > svg { flex: none; color: rgb(var(--mv-grey)); }
+.box h3[data-off] { opacity: .5; }
+.mark { position: relative; display: block; min-width: 0; margin-top: 12px; }
+.mark > svg { position: absolute; left: 13px; top: calc(var(--mv-c) / 2 - 8px); width: 16px; height: 16px; color: rgb(var(--mv-grey)); pointer-events: none; }
+.mark > .input { padding-left: 38px; }
+.mark textarea.input { height: auto; padding-block: 10px; line-height: 22px; }
+.head { font-size: 15px; font-weight: 650; }
+/* The order of things: in sight where the pointer is, always on a screen that is touched. */
+.order { flex: none; display: inline-flex; }
+@media (hover: hover) {
+  :is(.part, .rows) .order { opacity: 0; transition: opacity .12s; }
+  :is(.part, .rows li):is(:hover, :focus-within, [aria-current]) > .order.order { opacity: 1; }
+}
+.name small { font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
+.input { flex: 1; width: 100%; min-width: 0; height: var(--mv-c); padding: 0 14px; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .045); }
+.goods { max-height: 520px; overflow-y: auto; }
+.add { display: flex; gap: 8px; margin-top: 12px; }
+.switch { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; flex: none; color: rgb(var(--mv-grey)); }
+.switch > i { position: relative; width: 44px; height: 26px; border-radius: 13px; background: rgb(var(--mv-black) / .18); transition: background-color .15s; }
+.switch > i::after { content: ''; position: absolute; inset: 3px auto 3px 3px; width: 20px; border-radius: 50%; background: rgb(var(--mv-white)); transition: translate .15s; }
+.switch[aria-checked='true'] > i { background: var(--mv-done); }
+.switch[aria-checked='true'] > i::after { translate: 18px 0; }
+.switch:disabled { opacity: .5; }
+.half { max-width: 720px; }
+.half > .add { margin-top: 0; }
+.pen { flex: none; display: grid; place-items: center; width: 44px; pointer-events: none; color: rgb(var(--mv-grey)); }
+.pen svg, .shop svg { width: 16px; height: 16px; }
+.rows .opened { display: block; margin: 4px -12px; padding: 12px; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .04); }
+.opened form { display: grid; gap: 10px; }
+.opened .input { background: rgb(var(--mv-white)); }
+.does { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.does > :last-child { margin-left: auto; }
+.does svg, .link svg { width: 16px; height: 16px; }
+.shop { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font: inherit; letter-spacing: inherit; text-align: left; }
+.shop svg { color: rgb(var(--mv-grey)); }
+.rename { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; max-width: 560px; }
+.rename > .input { flex: 1 1 200px; }
+.counts { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.views button svg { width: 16px; height: 16px; }
+.counted { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+/* The two of it, and Save beside them. */
+.counts > .counted { flex: 0 1 auto; }
+.counted > span { display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; font-weight: 600; }
+.counted svg { width: 16px; height: 16px; color: rgb(var(--mv-grey)); }
+.counted > select { flex: none; width: 200px; }
+/* A section of the form: its own line above its fields. */
+.part { display: flex; align-items: center; gap: 6px; min-height: 48px; margin: 10px -12px 0; padding: 0 4px 0 12px; border-top: 1px solid rgb(var(--mv-black) / .08); }
+.part[aria-current] { border-radius: var(--mv-in); background: rgb(var(--mv-black) / .06); }
+.part .name b { font-size: 15px; font-weight: 650; }
+.part svg, .back svg { width: 16px; height: 16px; }
+.back { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+header > .find { flex: 0 1 240px; margin: 0; }
+.add > select { flex: 0 1 140px; }
+/* The form on the left, the field that is open beside it. */
+.form { scroll-margin-top: 64px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 12px; align-items: start; }
+.form .rows li { margin: 0 -12px; padding: 0 4px 0 12px; border-radius: var(--mv-in); }
+.form .rows li[aria-current] { background: rgb(var(--mv-black) / .06); }
+.form .rows svg, .choices svg { width: 16px; height: 16px; }
+.name b[data-must]::after { content: ' *'; color: rgb(178 32 32); }
+.edit { position: sticky; top: 12px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.flips { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 12px; }
+.flips .switch { color: inherit; }
+.choices { margin: 16px 0 0; padding: 0; border: 0; min-width: 0; }
+.choices ul { list-style: none; display: grid; gap: 6px; margin: 0 0 10px; padding: 0; }
+.choices li { display: flex; align-items: center; gap: 2px; }
+.choices li > .input { margin-right: 4px; }
+.choices li[data-off] > .input { opacity: .5; }
+.choices li > select { flex: 0 1 190px; }
+.edit footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
+.made { max-width: 560px; }
+.made > button { margin-top: 16px; }
+.wide { margin: 10px -22px 0; overflow: auto; max-height: 70vh; }
+.wide table { border-collapse: collapse; min-width: 100%; white-space: nowrap; }
+.wide :is(th, td) { max-width: 260px; padding: 11px 12px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.wide :is(th, td):first-child { padding-left: 22px; }
+.wide th { position: sticky; top: 0; z-index: 1; font-size: var(--mv-s); font-weight: 600; color: rgb(var(--mv-grey)); background: rgb(var(--mv-sheet)); }
+.wide td { border-top: 1px solid rgb(var(--mv-black) / .06); font-variant-numeric: tabular-nums; }
+.wide [data-num] { text-align: right; }
+.wide i { font-style: normal; font-weight: 600; }
+.wide i[data-is='close_sales'] { color: rgb(24 112 62); }
+.wide i[data-is='not_buying'] { color: rgb(178 32 32); }
+.wide i[data-is='follow_up'] { color: rgb(150 88 0); }
+@media (max-width: 899px) {
+  /* One thing at a time: the field that is open stands in the list's place. */
+  .form { grid-template-columns: minmax(0, 1fr); }
+  .form[data-open] > section { display: none; }
+  /* The views by their signs, the one that is open by its name too. */
+  .views button:not([aria-pressed='true']) > span { display: none; }
+  .counted > span { flex: 1 1 100%; }
+  .counts > .counted { flex: 1 1 100%; }
+  .counted > select { flex: 1 1 120px; }
+  .edit { position: static; }
+  .wide { margin: 10px -16px 0; }
+  .add { flex-wrap: wrap; }
+  .add > input { flex: 1 1 100%; }
+  .add > select { flex: 1; }
+  .choices li:has(select) { flex-wrap: wrap; }
+  .choices li > select { flex: 1 1 100%; order: 1; }
+  .two { grid-template-columns: minmax(0, 1fr); }
+  .box { padding: 16px; }
+  .rows li { gap: 4px; }
+  /* The button stays on the name's own line. */
+  .rows li > button:not(.name) { padding: 0 8px; white-space: nowrap; }
+}
+
+.later { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.later svg { width: 15px; height: 15px; }

@@ -43,6 +43,20 @@ describe('readAdsFeed', () => {
   })
   const read = async (from: string, today: string, to?: string, rows?: string) => (await import('./ads-server')).readAdsFeed(from, today, to, rows)
 
+  // 2026-12-30: the showroom link's (lib/showroom-log).
+  it('gives a showroom’s salespeople what runs and how many asked — never what it costs; half an answer is none', async () => {
+    const shop = async () => (await import('./ads-server')).readShopAds('KJ', ['701', 'not a number'], '2026-12-30')
+    const days = graph
+    graph = url => (url.includes('/insights') ? days(url) : answer({ data: url.includes('CAMPAIGN_PAUSED') ? [{ id: '2', name: 'Old', effective_status: 'PAUSED' }] : [{ id: '1', name: 'Sofa', effective_status: 'ACTIVE' }] }))
+    const got = await shop()
+    expect(got).toEqual([{ id: '1', name: 'Sofa', photo: null, asked: expect.any(Number) }])
+    expect(asked.every(u => u.includes('act_701/'))).toBe(true)
+    expect(rpc).not.toHaveBeenCalled()
+    vi.resetModules()
+    graph = url => (url.includes('/insights') ? answer({ error: { message: 'busy', code: 4 } }) : answer({ data: [] }))
+    expect(await shop()).toBeNull()
+  })
+
   it('asks each account of a branch once, a month at a time, and never one of no branch', async () => {
     const feed = await read('2026-11-01', '2026-12-20')
     // The outlets and their accounts alone, no day of theirs.

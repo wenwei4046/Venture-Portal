@@ -294,6 +294,17 @@ describe('outlet by outlet, person by person', () => {
     await draw()
     expect(rows().map(r => [r[0], r[1], r[3], r[9]])).toEqual([['Kelana Jayawith The Sofa Barn', 'RM 9,000', 'RM 300', '3'], ['Petaling Jaya', '–', 'RM 700', '2'], ['All', 'RM 9,000', 'RM 1,000', '5']])
   })
+  it('opens a showroom of several brands into each, and closes it again', async () => {
+    const kj = OUTLETS[0]
+    const parts = [outlet('kj|barn', 'The Sofa Barn', { code: 'barn', name: 'The Sofa Barn' }, [['2026-12-02', 100, 70, 5, 5, 2, 1, 2500, 0]]), outlet('kj|CAR', 'Carres', CAR, [['2026-12-02', 200, 200, 10, 10, 4, 2, 6500, 0]])]
+    await draw({ outlets: Promise.resolve({ ...READ, outlets: [{ ...kj, parts }, OUTLETS[1]] }) })
+    const open = screen.getByRole('button', { name: 'Kelana Jaya, by brand' })
+    expect(rows()).toHaveLength(3)
+    await press(open)
+    expect(rows().map(r => [r[0], r[1], r[9]])).toEqual([['Kelana Jayawith The Sofa Barn', 'RM 9,000', '3'], ['Carres', 'RM 6,500', '2'], ['The Sofa Barn', 'RM 2,500', '1'], ['Petaling Jaya', '–', '2'], ['All', 'RM 9,000', '5']])
+    await press(open)
+    expect(rows()).toHaveLength(3)
+  })
   it('the salespeople of the visit log, whoever it does not name last', async () => {
     await draw()
     await press(screen.getByRole('button', { name: 'Salespeople' }))

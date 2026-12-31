@@ -46,7 +46,7 @@ function hideField(name: string, value: unknown): unknown {
 /**
  * The code that opens a public link, under a name other answers use for something harmless — by the report that hands it to
  * the page drawing the link (2026-12-26): the Library's shares and the links kept in it — on a task, too, and where the page
- * before this one read them —, a Marketing project's PIC links, the CRM's partners.
+ * before this one read them —, a Marketing project's PIC links, the CRM's partners, the showrooms' visit log.
  */
 export const LINK_CODES: Readonly<Record<string, ReadonlySet<string>>> = {
   mkt_lib_tree: new Set(['code']),
@@ -56,6 +56,7 @@ export const LINK_CODES: Readonly<Record<string, ReadonlySet<string>>> = {
   mkt_project: new Set(['link', 'link2']),
   mkt_product_project: new Set(['link', 'link2']),
   crm_partner_links_read: new Set(['code']),
+  showroom_log_admin: new Set(['code']),
 }
 
 /** A text with what is private taken out of it. */

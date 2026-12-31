@@ -240,6 +240,8 @@ export const PAGE_TABS = {
   '/marketing/products': ['mkt.tracking'],
   '/marketing/minutes': ['mkt.tracking'],
   '/marketing/replace': ['mkt.tracking'],
+  // The showrooms' own link for the visit log (2026-12-30).
+  '/marketing/showroom': ['mkt.tracking'],
   '/marketing/billing': ['mkt.tracking'],
   // Marketing's own P&L and Cash Flow (2026-10-28): a box of its own, beside the manager tools.
   '/marketing/pool': ['mkt.pool'],

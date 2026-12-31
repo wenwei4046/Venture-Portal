@@ -29,6 +29,8 @@ export interface Outlet {
   unspent: Days[]
   /** Its last days' ad figures are of this hour: Meta did not say them just now. Null: they are as new as the others. */
   late: number | null
+  /** The same, each brand sold there apart; what no brand is named of too, so that they add up to it. */
+  parts?: Outlet[]
 }
 /** One salesperson at one showroom, from its visit log: [day, visits, orders, sales]. */
 export interface Seller {

@@ -11,7 +11,7 @@ import { opensPath } from '@/lib/page-tabs'
 
 export type MktNavKey =
   | 'myspace' | 'work' | 'calendar' | 'claims' | 'performance' | 'over' | 'ads' | 'goods' | 'social' | 'library' | 'product'
-  | 'tracking' | 'builder' | 'billing' | 'pool'
+  | 'tracking' | 'builder' | 'showroom' | 'billing' | 'pool'
 
 /** A row's own colour (`--mv-h-*`, globals.css). */
 export type MktHue = 'space' | 'work' | 'cal' | 'claim' | 'perf' | 'over' | 'ads' | 'goods' | 'social' | 'library' | 'product' | 'tracking' | 'builder' | 'billing' | 'pool'
@@ -52,6 +52,7 @@ export const MKT_NAV: readonly MktNavRow[] = [
   { key: 'product', icon: 'sofa', label: 'Product', hue: 'product', href: '/marketing/product' },
   { key: 'tracking', icon: 'track', label: 'Tracking Dashboard', hue: 'tracking', href: '/marketing/tracking', gap: true },
   { key: 'builder', icon: 'blocks', label: 'Builder', hue: 'builder', href: '/marketing/workflows' },
+  { key: 'showroom', icon: 'store', label: 'Showroom Link', hue: 'over', href: '/marketing/showroom' },
   { key: 'billing', icon: 'bill', label: 'Billing', hue: 'billing', href: '/marketing/billing' },
   { key: 'pool', icon: 'pool', label: 'Pool', hue: 'pool', href: '/marketing/pool' },
 ]
@@ -97,7 +98,7 @@ export function mktOwnPage(pathname: string): boolean {
 /** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. My Space is
  * asked by its whole address: every other page's begins with it. Claim is every view's page and has that face in Marketing's
  * alone, whose shell is the only one to ask about it here. */
-const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/meeting-minutes', '/marketing/calendar', '/marketing/library', '/marketing/tracking', '/marketing/performance', '/marketing/product', '/marketing/new', '/marketing/workflows', '/marketing/products', '/marketing/minutes', '/marketing/billing', '/claims']
+const FRAMED = ['/marketing/showroom', '/marketing/projects', '/marketing/campaigns', '/marketing/meeting-minutes', '/marketing/calendar', '/marketing/library', '/marketing/tracking', '/marketing/performance', '/marketing/product', '/marketing/new', '/marketing/workflows', '/marketing/products', '/marketing/minutes', '/marketing/billing', '/claims']
 export const mktFramedPage = (pathname: string) => ['/marketing', '/marketing/more'].includes(bare(pathname)) || FRAMED.some(p => under(bare(pathname), p))
 /** The windows something new is made in, by their address: over the Work List. */
 export const mktNewPage = (pathname: string) => ['/marketing/new', '/marketing/campaigns/new'].includes(bare(pathname))
@@ -111,7 +112,7 @@ const LIGHTS: readonly [string, MktNavKey][] = [
   ['/marketing/projects', 'work'], ['/marketing/campaigns', 'work'], ['/marketing/calendar', 'calendar'], ['/claims', 'claims'],
   ['/marketing/performance/ads', 'ads'], ['/marketing/performance/products', 'goods'], ['/marketing/performance/social', 'social'],
   ['/marketing/performance', 'over'], ['/marketing/library', 'library'], ['/marketing/product', 'product'],
-  ['/marketing/tracking', 'tracking'], ['/marketing/team', 'tracking'], ['/marketing/replace', 'tracking'],
+  ['/marketing/tracking', 'tracking'], ['/marketing/team', 'tracking'], ['/marketing/replace', 'tracking'], ['/marketing/showroom', 'showroom'],
   ['/marketing/workflows', 'builder'], ['/marketing/products', 'builder'], ['/marketing/minutes', 'builder'],
   ['/marketing/billing', 'billing'], ['/marketing/pool', 'pool'],
 ]
@@ -158,6 +159,7 @@ const TITLES: readonly [string, MktTitle][] = [
   ['/marketing/tracking', { title: 'Tracking Dashboard', short: 'Tracking' }],
   ['/marketing/team', { title: 'Tracking Dashboard', short: 'Tracking' }],
   ['/marketing/replace', { title: 'Replace Person' }],
+  ['/marketing/showroom', { title: 'Showroom Link' }],
   ['/marketing/workflows', { title: 'Builder', tabs: BUILDER_TABS }],
   ['/marketing/products', { title: 'Builder', tabs: BUILDER_TABS }],
   ['/marketing/minutes', { title: 'Builder', tabs: BUILDER_TABS }],

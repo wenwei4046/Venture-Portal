@@ -53,12 +53,15 @@ const accountsOf = cache(async (rows: string | null): Promise<{ accounts: { id: 
 /** Every ad's days from a day on, to today or to the month that is asked. Never throws: what Meta does not give is said. `rows`: accountsOf's. */
 export const readAdsFeed = cache(async (from: string, today: string, to: string = today, rows: string | null = null): Promise<AdsFeed> => {
   const none = (why: string): AdsFeed => ({ ...NO_ADS, from, to, sst: SST, refused: [why] })
-  const ranges = spendRanges(from, today).filter(r => r.since <= to)
   const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
   if (!token) return none('Meta is not connected on this server.')
   const mine = await accountsOf(rows)
   if (typeof mine === 'string') return none(mine)
-  const { accounts, outlets } = mine
+  return feedFor(mine, { from, to }, today, token)
+})
+
+async function feedFor({ accounts, outlets }: { accounts: { id: string; name: string; outlet: string }[]; outlets: AdsFeed['outlets'] }, { from, to }: { from: string; to: string }, today: string, token: string): Promise<AdsFeed> {
+  const ranges = spendRanges(from, today).filter(r => r.since <= to)
   const newest = ranges.at(-1)
   const got = await Promise.all(accounts.map(async a => {
     const [list, { days, whys }] = await Promise.all([
@@ -76,4 +79,17 @@ export const readAdsFeed = cache(async (from: string, today: string, to: string 
   }))
   const at = got.flatMap(a => a.at.flatMap(x => x ?? []))
   return feedOf({ from, to }, { outlets, sst: SST, readAt: at.length ? Math.min(...at) : null, now: Date.now() }, got, refusalLines(got.flatMap(a => a.refused)))
-})
+}
+
+/** What runs for one showroom, and how many asked by each this month, for its salespeople's own link (lib/showroom-log): its accounts
+ * are named by the database to who is signed in there. The same answers as the page's, asked of Meta no oftener — and no money goes
+ * with them. Null: Meta did not say, whole. */
+export async function readShopAds(shop: string, accounts: readonly string[], today: string): Promise<{ id: string; name: string; photo: string | null; asked: number }[] | null> {
+  const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
+  if (!token) return null
+  const mine = accounts.filter(a => /^\d{1,24}$/.test(a)).map(id => ({ id, name: id, outlet: shop }))
+  const feed = await feedFor({ accounts: mine, outlets: {} }, { from: `${today.slice(0, 8)}01`, to: today }, today, token)
+  if (feed.unlisted.length || feed.gaps.length) return null
+  return feed.ads.filter(a => a.on && a.as !== 'out').map(a => ({ id: a.id, name: a.name, photo: a.photo, asked: a.days.reduce((t, d) => t + d[2], 0) }))
+    .sort((a, b) => b.asked - a.asked || a.name.localeCompare(b.name))
+}
