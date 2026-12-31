@@ -23,6 +23,8 @@ const newsreader = Newsreader({
   axes: ['opsz'],
   variable: '--font-newsreader',
   display: 'swap',
+  // Not ahead of the page (2026-12-31): 130 KB went first on every page, the public links and the apps that never draw it among them.
+  preload: false,
 })
 
 // Its true italic, for the sign-in page's two italic lines only — never
@@ -38,8 +40,9 @@ const newsreaderItalic = Newsreader({
 })
 
 const inter = Inter({
-  // latin-ext too (2026-10-28): a customer's name in Lead View may carry letters beyond Latin-1 (ĩ, ł, ş …).
-  subsets: ['latin', 'latin-ext'],
+  // `subsets` says only what is fetched AHEAD: a name with letters beyond Latin-1 (ĩ, ł, ş …; Lead View, 2026-10-28) still has
+  // them in Inter, its latin-ext file asked for when such a letter is on the page (2026-12-31: 85 KB off every other page).
+  subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-sans',
   display: 'swap',

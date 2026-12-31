@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { SECTIONS, showroomFields } from '@/test/showroom-fields'
 import { formPayload, type LogHome, type LogPage } from '@/lib/showroom-log/model'
 
-const calls = vi.hoisted(() => ({ logSignIn: vi.fn(), logSave: vi.fn(), logAds: vi.fn(), logTeam: vi.fn() }))
+const calls = vi.hoisted(() => ({ logSignIn: vi.fn(), logSave: vi.fn(), logTeam: vi.fn() }))
 vi.mock('@/lib/showroom-log/actions', () => calls)
 import ShowroomLog from './ShowroomLog'
 
@@ -17,7 +17,9 @@ const log = () => fireEvent.click(screen.getAllByRole('button', { name: 'Log a v
 const dates = () => fireEvent.click(screen.getAllByRole('button', { name: /^Dates:/ })[0])
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 
-beforeEach(() => { vi.clearAllMocks(); calls.logAds.mockResolvedValue(null); window.scrollTo = vi.fn() as never; Element.prototype.scrollIntoView = vi.fn() })
+const adsAre = (ads: unknown) => vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ads })))
+
+beforeEach(() => { vi.clearAllMocks(); adsAre(null); window.scrollTo = vi.fn() as never; Element.prototype.scrollIntoView = vi.fn() })
 
 describe('/v/<code>', () => {
   it('has everybody’s figures under All, each apart, and one pressed opens their own', async () => {
@@ -176,12 +178,24 @@ describe('/v/<code>', () => {
     expect(screen.queryByRole('button', { name: /^Ana/ })).toBeNull()
   })
   it('shows their own sales, their showroom’s, and what runs for it', async () => {
-    calls.logAds.mockResolvedValue([{ id: '1', name: 'Sofa RM 2990', photo: null, asked: 30 }, { id: '2', name: 'Mattress', photo: null, asked: 7 }])
+    adsAre([{ id: '1', name: 'Sofa RM 2990', photo: null, asked: 30 }, { id: '2', name: 'Mattress', photo: null, asked: 7 }])
     render(<ShowroomLog code="x" page={page} home={home} />)
     expect(figures('Elvis')).toEqual(['Today|RM 990', 'December|RM 2,990', 'Visits|8', 'Orders|2', 'AOV|RM 1,495', 'Conversion rate|25.0%'])
     expect(figures('Whole showroom')).toEqual(['December|RM 12,500', 'Visits|0', 'Orders|5', 'AOV|RM 2,500', 'Conversion rate|–'])
     expect((await screen.findByText('2 ads running')).parentElement).toHaveTextContent('37 inquiries')
+    expect(fetch).toHaveBeenCalledWith('/v/x/ads')
     expect(screen.getByText('Sofa RM 2990').closest('li')).toHaveTextContent('30')
+  })
+  it('lets a name be picked while Meta has not answered yet, and says so when it does not', async () => {
+    let answer: (r: Response) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(r => { answer = r })))
+    calls.logSignIn.mockResolvedValue({ ok: true, home: { ...home, me: 'James', meId: 'j' } })
+    render(<ShowroomLog code="x" page={page} home={home} />)
+    pick(WHO, 'j')
+    await waitFor(() => expect(screen.getByRole('combobox', { name: WHO })).toHaveValue('j'))
+    answer(new Response('', { status: 502 }))
+    press('Performance')
+    expect(await screen.findByText('Ads could not be read just now')).toBeInTheDocument()
   })
   it('counts the sales of the days picked, theirs and the showroom’s', () => {
     const day = (on: string, brand: string, mine: number, shop: number) => ({ on, brand, mine, shop, mineOrders: mine ? 1 : 0, shopOrders: 2 })
