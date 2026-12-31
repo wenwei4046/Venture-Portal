@@ -123,11 +123,11 @@ describe("Rules › KPI items — a brand's own items", () => {
         'Item', 'Kind', 'Counted', 'Off the sales · RM', 'Bonus a unit · RM', "By the month's units",
       ])
       expect(cells()).toEqual([
-        ['BOAAT', 'Model', 'Once per bill for a sofa, else per unit', 'As charged', '40.00', '—'],
-        ['CNR', 'Compartment', 'Once per bill', 'As charged', '30.00', '—'],
+        ['BOAAT', 'Model', 'Once per sofa set, else per unit', 'As charged', '40.00', '—'],
+        ['CNR', 'Compartment', 'Once per sofa set', 'As charged', '30.00', '—'],
         ['Square pillow (L)SQUARE PILLOW-L', 'SKU', 'Per unit', 'As charged', '10.00', '—'],
-        ['Upgrade fabricSofa Full Fabric', 'Sofa special', 'Once per bill', 'As charged', '50.00', '—'],
-        ['Upgrade latex seatLatex Seat', 'Sofa special', 'Once per bill', 'As charged', '50.00', '5+ · 70.00  ·  10+ · 100.00'],
+        ['Upgrade fabricSofa Full Fabric', 'Sofa special', 'Once per sofa set', 'As charged', '50.00', '—'],
+        ['Upgrade latex seatLatex Seat', 'Sofa special', 'Once per sofa set', 'As charged', '50.00', '5+ · 70.00  ·  10+ · 100.00'],
       ])
       expect(screen.getByText('5 ITEMS · ALWAYS PAID')).toBeInTheDocument()
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
@@ -289,7 +289,7 @@ describe("Rules › KPI items — a brand's own items", () => {
     click('Sofa specials')
     type('2990s bonus for the next item added', '30')
     click('Add Nylon Fabric to 2990s')
-    expect(cells()[0].slice(0, 4)).toEqual(['Nylon FabricNew', 'Sofa special', 'Once per bill', 'As charged'])
+    expect(cells()[0].slice(0, 4)).toEqual(['Nylon FabricNew', 'Sofa special', 'Once per sofa set', 'As charged'])
     expect(box('Nylon Fabric bonus a unit')).toHaveValue('30')
     // On the list now; the bonus stays for the next one.
     expect(offered()[3]).toEqual(['Nylon Fabric', 'On the list'])
@@ -379,9 +379,9 @@ describe("Rules › KPI items — a brand's own items", () => {
     expect(offered()).toEqual([['HB Straight', 'Add']])
     // The newest first; each named as the database will list it.
     expect(cells().slice(0, 3).map(c => c.slice(0, 3))).toEqual([
-      ['EZNew', 'Sofa fabric series', 'Once per bill'],
-      ['2ANew', 'Compartment', 'Once per bill'],
-      ['ARIANew', 'Model', 'Once per bill for a sofa, else per unit'],
+      ['EZNew', 'Sofa fabric series', 'Once per sofa set'],
+      ['2ANew', 'Compartment', 'Once per sofa set'],
+      ['ARIANew', 'Model', 'Once per sofa set, else per unit'],
     ])
     expect(box('EZ · Sofa fabric name')).toHaveAttribute('placeholder', 'EZ · Sofa fabric')
     expect(box('ARIA name')).toHaveAttribute('placeholder', 'Name')

@@ -852,7 +852,7 @@ export interface OwnSchemes {
 }
 
 export function ownSchemesOf(
-  input: Pick<EngineInput, 'ownSchemeBrands'> & { kpiItems?: readonly KpiItem[] },
+  input: Pick<EngineInput, 'ownSchemeBrands' | 'periodMonth'> & { kpiItems?: readonly KpiItem[] },
   kpiIndex: KpiIndex,
 ): OwnSchemes {
   const brands = new Map((input.ownSchemeBrands ?? []).flatMap(code => {
@@ -862,7 +862,7 @@ export function ownSchemesOf(
   const brandOf = (order: Pick<SalesOrder, 'brandCode'>) =>
     brands.size > 0 && order.brandCode ? brands.get(normaliseCode(order.brandCode)) ?? null : null
   // Each such brand's own KPI items (2026-11-12), by the brand's code.
-  const brandItems = brands.size > 0 ? indexBrandKpiItems(input.kpiItems ?? []) : new Map<string, KpiIndex>()
+  const brandItems = brands.size > 0 ? indexBrandKpiItems(input.kpiItems ?? [], input.periodMonth) : new Map<string, KpiIndex>()
   return {
     brandOf,
     kpiIndexFor: order => {

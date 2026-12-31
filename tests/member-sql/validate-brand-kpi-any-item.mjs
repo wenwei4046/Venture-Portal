@@ -634,6 +634,33 @@ try {
   check(await atDecember([f3]), ['F3 brand HOMELY · Sofa fabric ×1 @290'], 'a bill of the 16th: RM 290')
   check(await atDecember([f4]), ['F4 brand HOMELY · Sofa fabric ×1 @390'], 'a corner sofa of the 16th: RM 390')
 
+  // ── 20261231120000: from December a brand's sofa item pays once a sofa SET (the user: "一套沙发算一次") ──
+  const all3 = (await q('SELECT id FROM sales_orders')).map(r => r.id)
+  const novemberBefore = await hitsOf(all3)
+  const decemberBefore = await atDecember(all3)
+  check(await md5Of(SIG.hits), 'c15cdbeb0130d55b651d8791ddf0af17', 'the hits stand as production holds them on 2026-12-31')
+  const setMigration = await read(migrationFile('20261231120000_brand_kpi_once_a_sofa_set.sql'))
+  await db.exec(setMigration)
+  const setMd5 = await md5Of(SIG.hits)
+  await db.exec(setMigration)
+  check(await md5Of(SIG.hits), setMd5, 'run twice the body stands')
+  check(await hitsOf(all3), novemberBefore, 'a month before December moves nothing: still once a bill')
+  check(await atDecember([o1]), ['O1 brand HOMELY · Sofa fabric ×2 @250'], 'two sofas of two models (2612-040): two units, the same money off')
+  check(await atDecember([f1]), ['F1 brand HOMELY · Sofa fabric ×2 @250'], 'the same two-seater on two lines (2612-146): two units')
+  check(await atDecember([b9]), ['B9 brand HOMELY · Sofa fabric ×1 @250'], 'one sofa: one')
+  check(await atDecember([f2]), ['F2 brand HOMELY · Sofa fabric ×1 @500'], 'one corner sofa: one, at its corner price')
+  check(await atDecember([o3]), [], 'one sold and one taken back: none')
+  // 2612-176: a curve ×2 on two lines and one 6FT whose fabric is known — one set until the other 6FT has its colour.
+  const g1 = await bill('G1', '2990S', ETHAN, [sofa('8212-CURVE', 13970, { fabric: 'BROWNIE-02' }), sofa('8212-6FT', 190, { fabric: 'BROWNIE-02' }),
+    sofa('8212-CURVE', 190, { fabric: 'BROWNIE-02' }), sofa('8212-6FT', 0)])
+  const g2 = await bill('G2', '2990S', ETHAN, [sofa('8212-CURVE', 13970, { fabric: 'BROWNIE-02' }), sofa('8212-6FT', 190, { fabric: 'BROWNIE-02' }),
+    sofa('8212-CURVE', 190, { fabric: 'BROWNIE-02' }), sofa('8212-6FT', 0, { fabric: 'BROWNIE-02' })])
+  check(await atDecember([g1]), ['G1 brand HOMELY · Sofa fabric ×1 @250'], 'a piece with no fabric yet: one set')
+  check(await atDecember([g2]), ['G2 brand HOMELY · Sofa fabric ×2 @250'], 'its colour chosen: two')
+  // Nothing but the count of a sofa item may move, and what it takes off in all stays.
+  const total = h => { const [, name, n, at] = h.match(/^(.*) ×(-?[\d.]+) @(-?[\d.]+)$/); return `${name} ${Number(n) * Number(at)}` }
+  check((await atDecember(all3)).map(total).sort(), decemberBefore.map(total).sort(), 'what comes off every bill is unchanged')
+
   // The writer: a price set, kept by a change of bonus, emptied; refused on anything but a brand's fabric series.
   const homely = await one(`SELECT id FROM comm_kpi_items WHERE scheme_id = $1 AND option_pool = 'sofa_fabric_series' AND option_value = 'EZ'`, [TAB])
   const priceOf = value => one(`SELECT coalesce(cost_amount::float::text, '-') || ' / ' || coalesce(corner_cost_amount::float::text, '-')

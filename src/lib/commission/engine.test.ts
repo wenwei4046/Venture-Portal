@@ -2683,6 +2683,12 @@ describe('a brand with its own scheme — 2990s (2026-11-11)', () => {
         expect([two.productRevenue, two.kpiCommission]).toEqual([9_000, 30])
       })
 
+      it('a run of December pays a bill’s two sofas a bonus each, one of November one (2026-12-31)', () => {
+        const o = bill('1', [['SOFA', 'KABBIN-2A', 1, 3_000], ['SOFA', '5159-1S', 1, 1_500]], () => ({ fabricSeries: 'EZ' }))
+        const kpiIn = (periodMonth: string) => find(run({ ...EVERY, periodMonth, hierarchy: TEAM, orders: [o] }).statements, 'rs').kpiCommission
+        expect([kpiIn('2026-12-01'), kpiIn('2026-11-01')]).toEqual([100, 50])
+      })
+
       it('a fabric series pays its bonus and takes nothing off', () => {
         const rs = rsOf(bill('1', [['SOFA', 'LOTTI-2A', 1, 3_000]], () => ({ fabricSeries: 'EZ' })))
         expect([rs.productRevenue, rs.productCommission, rs.kpiCommission, rs.totalCommission]).toEqual([3_000, 120, 50, 170])
