@@ -1283,7 +1283,8 @@ const KEPT: readonly PortalTool[] = [
           all_outlets: figures(outlets, range), ...(before ? { days_before: { ...before, ...figures(outlets, before) } } : {}),
           // The visit logs name whoever served: walk-ins too, so these are not the outlets' own numbers again.
           salespeople: sellerRows(got.sellers, outlets, range).map(x => ({ name: x.name || 'Not named', outlet: x.outlet, visits: x.visits, orders: x.orders, sales: r2(x.sales) })),
-          rows: outletRows(outlets, range).map(({ outlet: o }) => ({ outlet: o.name, brand: o.brand.name, ...said({ also_sells: o.also }), ...figures([o], range), ...(before ? { days_before: figures([o], before) } : {}) })),
+          rows: outletRows(outlets, range).map(({ outlet: o }) => ({ outlet: o.name, brand: o.brand.name, ...said({ also_sells: o.also }), ...figures([o], range), ...(before ? { days_before: figures([o], before) } : {}),
+            ...((o.parts?.length ?? 0) > 1 ? { by_brand: outletRows(o.parts!, range).map(({ outlet: p }) => ({ brand: p.name, ...figures([p], range) })) } : {}) })),
           ...onPortal(ctx, '/marketing/performance', { days }),
         }
       }

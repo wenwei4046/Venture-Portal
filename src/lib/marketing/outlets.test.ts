@@ -52,6 +52,26 @@ describe('Overview’s outlets agree with the report’s showroom page, on the s
     expect(outletsOf(withErp(toReportData(raw, NOW), sampleOrders()), raw.branches, { ...ALL, gaps: [] })).toEqual(outlets)
     expect(sellersOf(raw.visits, raw.branches, ALL)).toEqual(sellersOf(RAW.visits, RAW.branches, ALL))
   })
+  // The owner, 2026-12-30: "carres 的需要算业绩", "2990 不需要".
+  it('what a salesperson logs as sold counts for Carres; 2990’s is its ERP orders’ alone, none where it has none, and its visits stay', () => {
+    const days = { from: '2026-12-14', to: TODAY }
+    const unread = outletsOf(withErp(toReportData(RAW, NOW), { ...sampleOrders(), orders: [] }), RAW.branches, { ...ALL, gaps: [] })
+    const [kj, pj] = ['CKJ', 'PJ'].map(id => pathOf(unread.filter(o => o.id === id), days))
+    expect([pj.sales, pj.orders, pj.visits]).toEqual([0, 0, pathOf(at('PJ'), days).visits])
+    expect(pj.visits).toBeGreaterThan(0)
+    expect(kj.sales).toBeGreaterThan(0)
+    expect(kj.sales).toBe(pathOf(at('CKJ'), days).sales)
+  })
+  // The owner, 2026-12-30, of Kelana Jaya's four brands: "他们现在整合，但也需要分开看".
+  it('a showroom’s brands apart add up to it, one brand however it is written', () => {
+    const kj = at('CKJ')[0], pj = at('PJ')[0]
+    expect(kj.parts!.length).toBeGreaterThan(1)
+    expect(new Set(kj.parts!.map(p => p.name)).size).toBe(kj.parts!.length)
+    const [all, sum] = [pathOf([kj], ALL), kj.parts!.map(p => pathOf([p], ALL))]
+    for (const k of ['spend', 'lead', 'inq', 'asked', 'visits', 'orders', 'sales', 'blank'] as const) expect(sum.reduce((n, p) => n + p[k], 0), k).toBeCloseTo(all[k], 1)
+    expect(kj.parts!.map(p => p.name)).toContain('Carres')
+    expect(pj.parts).toBeUndefined()
+  })
   it('sums what they are, never a rate of rates', () => {
     const days = { from: '2026-12-01', to: '2026-12-20' }
     const [a, b, both] = [pathOf(at('CKJ'), days), pathOf(at('PJ'), days), pathOf([...at('CKJ'), ...at('PJ')], days)]

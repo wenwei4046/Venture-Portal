@@ -54,7 +54,7 @@ describe("Marketing's shell", () => {
 
   it('lists the rows the viewer’s tabs open: Performance is everybody’s, the managers’ pages are not', () => {
     const everybody = ['myspace', 'work', 'calendar', 'claims', 'performance', 'performance › over', 'performance › ads', 'performance › goods', 'performance › social', 'library', 'product']
-    expect(keys(MANAGER)).toEqual([...everybody, 'tracking', 'builder', 'billing', 'pool'])
+    expect(keys(MANAGER)).toEqual([...everybody, 'tracking', 'builder', 'showroom', 'billing', 'pool'])
     expect(keys(STAFF)).toEqual(everybody)
     expect(keys(['mkt.overview.view'])).toEqual(['myspace'])
     // Marketing's own pool is a box of its own (2026-10-28): the managers' pages do not bring it.
@@ -119,7 +119,7 @@ describe("Marketing's shell", () => {
       .toEqual(['calendar', 'library', 'tracking', 'tracking', 'billing', 'pool', 'claims'])
     // Product (2026-12-27, note 15) is no part of the Builder's products: an address apart.
     expect([lit('/marketing/product', 'brand=2990&model=2392'), lit('/marketing/products', 'p=x'), mktFramedPage('/marketing/product'), mktFramedPage('/marketing/products'), mktFramedPage('/marketing/producty')]).toEqual(['product', 'builder', true, true, false])
-    expect([lit('/marketing/ideas'), lit('/it-support'), lit('/admin/rooms')]).toEqual([null, null, null])
+    expect([lit('/marketing/showroom'), lit('/marketing/ideas'), lit('/it-support'), lit('/admin/rooms')]).toEqual(['showroom', null, null, null])
   })
 
   it('names every page in its bar, the way back for one opened from another', () => {

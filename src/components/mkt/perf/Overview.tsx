@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, use, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, Suspense, use, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { adsLost, cheapest, each, gotWord, notCounted, type AdsFeed } from '@/lib/marketing/ads-feed'
 import { gapsIn, listed, without } from '@/lib/marketing/gaps'
@@ -385,6 +385,7 @@ function By({ outlets: read, days, today, brand }: At & { outlets: OverviewProps
 }
 
 function OutletTable({ outlets, days, today }: { outlets: readonly Outlet[]; days: Days; today: string }) {
+  const [open, setOpen] = useState<readonly string[]>([])
   const long = daysLong(days)
   const rows = outletRows(outlets, days)
   if (!rows.length) return <None>Nothing in these days</None>
@@ -401,12 +402,23 @@ function OutletTable({ outlets, days, today }: { outlets: readonly Outlet[]; day
     <table className={`${s.soTab} ${s.ovTab} ${s.ovOuts}`}>
       <thead><tr><th scope="col">Outlet</th>{OUTLET_HEADS.map(([name]) => <th key={name} scope="col">{name}</th>)}</tr></thead>
       <tbody>
-        {rows.map(({ outlet: o, path }) => (
-          <tr key={o.id}>
-            <td><span className={s.ovWho}><CoMark co={o.brand} /><span title={o.name}><b>{o.name}</b>{o.also.length ? <small title={`with ${o.also.join(', ')}`}>with {o.also.join(', ')}</small> : null}</span></span></td>
-            {cells(path, [o])}
-          </tr>
-        ))}
+        {rows.map(({ outlet: o, path }) => {
+          const parts = outletRows(o.parts ?? [], days), on = open.includes(o.id)
+          const who = <><CoMark co={o.brand} /><span title={o.name}><b>{o.name}</b>{o.also.length ? <small title={`with ${o.also.join(', ')}`}>with {o.also.join(', ')}</small> : null}</span></>
+          return (
+            <Fragment key={o.id}>
+              <tr>
+                <td>{parts.length > 1 ? (
+                  <button type="button" className={`${s.ovWho} ${s.ovOpen}`} aria-expanded={on} aria-label={`${o.name}, by brand`} onClick={() => setOpen(l => (on ? l.filter(x => x !== o.id) : [...l, o.id]))}>{who}<Icon name="down" /></button>
+                ) : <span className={s.ovWho}>{who}</span>}</td>
+                {cells(path, [o])}
+              </tr>
+              {on && parts.length > 1 ? parts.map(p => (
+                <tr key={p.outlet.id} className={s.ovPart}><td title={p.outlet.name}><b>{p.outlet.name}</b></td>{cells(p.path, [o])}</tr>
+              )) : null}
+            </Fragment>
+          )
+        })}
         {rows.length > 1 ? <tr className={s.ovSum}><td><span className={s.ovWho}><span><b>All</b></span></span></td>{cells(pathOf(outlets, days), outlets)}</tr> : null}
       </tbody>
     </table>

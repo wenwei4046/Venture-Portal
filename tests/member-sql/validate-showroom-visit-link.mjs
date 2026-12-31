@@ -1,0 +1,374 @@
+// Local PostgreSQL regression for 20261231090000 (2026-12-30 — the owner: a link a showroom for its salespeople, who have no
+// account, to log whoever came in, bought or not). Under test: the link and a name open what they should and nothing else; a
+// salesperson reads and changes only their own customers; a visit is kept once; the sheet of a showroom on the link writes no visit;
+// a manager sets it up; what visitors asked for comes without anybody's name or number. No live I/O.
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { PGlite } from '@electric-sql/pglite'
+
+const db = new PGlite()
+const q = async (sql, params = []) => (await db.query(sql, params)).rows
+let checks = 0
+const check = (a, b, what) => { assert.deepEqual(a, b, what); checks++ }
+const refuses = async (p, re, what) => { await assert.rejects(p, re, what); checks++ }
+const file = async n => (await readFile(new URL(`../../supabase/migrations/${n}`, import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
+const id = v => `00000000-0000-4000-8000-${String(v).padStart(12, '0')}`
+
+// What it stands on. pgcrypto is not in PGlite: stand-ins that keep its shape (a "hash" is the salt and the SHA-256).
+await db.exec(`
+  CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+  GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+  CREATE SCHEMA extensions; GRANT USAGE ON SCHEMA extensions TO service_role;
+  CREATE FUNCTION extensions.digest(t text, a text) RETURNS bytea LANGUAGE sql IMMUTABLE AS $$ SELECT sha256(convert_to(t, 'UTF8')) $$;
+  CREATE FUNCTION extensions.gen_random_bytes(n int) RETURNS bytea LANGUAGE sql VOLATILE AS $$ SELECT substr(uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()), 1, n) $$;
+  CREATE FUNCTION extensions.gen_salt(a text, n int) RETURNS text LANGUAGE sql VOLATILE AS $$ SELECT '$' || left(md5(random()::text), 8) || '$' $$;
+  CREATE FUNCTION extensions.crypt(p text, s text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT left(s, 10) || encode(sha256(convert_to(left(s, 10) || p, 'UTF8')), 'hex') $$;
+  CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO anon, authenticated;
+  CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.uid', true), '')::uuid $$;
+  CREATE FUNCTION public.has_any_action(p text[]) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT string_to_array(current_setting('test.can', true), ',') && p $$;
+  CREATE FUNCTION public.mkt_perf_pages() RETURNS text[] LANGUAGE sql STABLE AS $$ SELECT string_to_array(coalesce(current_setting('test.pages', true), ''), ',') $$;
+  CREATE FUNCTION public.mkt_need(p text[], w text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN IF auth.uid() IS NULL OR NOT coalesce(has_any_action(p), false) THEN RAISE EXCEPTION '%', w USING ERRCODE = '42501'; END IF; END $$;
+  CREATE FUNCTION public.tab_write_guard(p text[], w text[]) RETURNS void LANGUAGE sql AS $$ SELECT $$;
+  CREATE FUNCTION public.push_outbox_ok(p text) RETURNS boolean LANGUAGE sql AS $$ SELECT p = 'cron' $$;
+  CREATE FUNCTION public.lead_need(p text[], w text) RETURNS void LANGUAGE sql AS $$ SELECT $$;
+  CREATE FUNCTION public.lead_actor_name() RETURNS text LANGUAGE sql AS $$ SELECT 'CS'::text $$;
+  CREATE FUNCTION public.lead_outlet_mine(p uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
+  CREATE FUNCTION public.audit_register(p_table text, p_label text, p_area text, p_read text[], p_mode text DEFAULT 'all', p_keys text[] DEFAULT '{}', p_labels text[] DEFAULT '{}', p_ignore text[] DEFAULT '{}',
+    p_omit text[] DEFAULT '{}', p_reason text DEFAULT '') RETURNS text LANGUAGE sql AS $$ SELECT p_mode $$;
+  CREATE TABLE public.permission_page_tabs (page text, tab_id text, PRIMARY KEY (page, tab_id));
+  CREATE TABLE public.mkt_subsidiaries (id uuid PRIMARY KEY, code text);
+  CREATE TABLE public.mkt_product_stories (subsidiary_id uuid, model_key text, typed boolean, name text, kind text, on_sale boolean, deleted_at timestamptz);
+  CREATE TABLE public.erp_product_models (erp_id uuid PRIMARY KEY, erp_company_id bigint, model_code text, name text, category text, active boolean, removed_at timestamptz);
+  CREATE TABLE public.erp_retail_prices (company_id integer, model_erp_id text, on_sale boolean);
+  CREATE TABLE public.lead_brands (id uuid PRIMARY KEY, name text, sort_order int NOT NULL DEFAULT 0, deleted_at timestamptz);
+  CREATE TABLE public.lead_outlets (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, deleted_at timestamptz, brand_id uuid, sort_order int NOT NULL DEFAULT 0, updated_by_name text NOT NULL DEFAULT '');
+  CREATE TABLE public.lead_contacts (id uuid PRIMARY KEY, phone text, is_test boolean NOT NULL DEFAULT false, last_at timestamptz, outlet_id uuid);
+  CREATE TABLE public.report_branches (id text PRIMARY KEY, name text NOT NULL, type text NOT NULL, portal text, outlet_ids uuid[] NOT NULL DEFAULT '{}', brands text[] NOT NULL DEFAULT '{}', erp_branch text NOT NULL DEFAULT '', ad_accounts text[] NOT NULL DEFAULT '{}', kind text NOT NULL DEFAULT '', color text, sheet_url text NOT NULL DEFAULT '', is_new boolean NOT NULL DEFAULT false, added_on date, updated_at timestamptz,
+    sort_order int NOT NULL DEFAULT 0, sheet_synced_at timestamptz, sheet_tried_at timestamptz, sheet_sync_error text NOT NULL DEFAULT '', sheet_rows int);
+`)
+const visits = await file('20261117200000_lead_visits_overview.sql')
+await db.exec(/CREATE TABLE IF NOT EXISTS public\.lead_visits \([\s\S]*?\n\);/.exec(visits)[0])
+await db.exec(/CREATE OR REPLACE FUNCTION public\.lead_phone_digits[\s\S]*?\n\$\$;/.exec(visits)[0])
+await db.exec(await file('20261211140000_report_sheet_walkins.sql'))
+await q(`INSERT INTO lead_brands VALUES ($1, '2990s', 1), ($2, 'Carres', 2)`, [id(21), id(22)])
+await q(`INSERT INTO lead_outlets (id, name, brand_id) VALUES ($1, 'Carress Kelana Jaya', $5), ($2, '2990s Kelana Jaya', $4), ($3, '2990s Petaling Jaya', $4), ($6, 'Carress Penang', $5)`, [id(1), id(2), id(3), id(21), id(22), id(4)])
+await q(`INSERT INTO report_branches (id, name, type, portal, outlet_ids, brands, erp_branch, sort_order) VALUES
+  ('CKJ', 'Carress Kelana Jaya', 'Showroom', 'Google Sheet', ARRAY[$1, $2]::uuid[], '{Carress,"2990''s Mini",The Couch Factory,Akemi Sleep Studio}', 'Kelana Jaya', 1),
+  ('PJ', '2990s PJ', 'Showroom', 'Google Sheet', ARRAY[$3]::uuid[], '{2990''s}', 'Petaling Jaya', 2), ('DC', 'DC', 'Revenue Team', 'DC CRM', '{}', '{}', '', 3)`, [id(1), id(2), id(3)])
+await q(`INSERT INTO lead_contacts VALUES ($1, '0123456789', false, now())`, [id(50)])
+// Marketing › Product as it stands: 2990's by the ERP, on while a SKU of it is; Carres's typed.
+await q("INSERT INTO mkt_subsidiaries VALUES ($1, '2990'), ($2, 'CAR')", [id(71), id(72)])
+const GOODS = [["5163","SOFA"],["Annsa","SOFA"],["BANGGAU","SOFA"],["Blatt","SOFA"],["Boaat","SOFA"],["BOONTAL","SOFA"],["Booqit","SOFA"],["KABBIN","SOFA"],["Krron","SOFA"],["Lotti","SOFA"],["Lyyar","SOFA"],["Ommbuc","SOFA"],["Pantti","SOFA"],["Pllao","SOFA"],["Qubbu","SOFA"],["Siyyp","SOFA"],["Telluc","SOFA"],["Trrbu","SOFA"],["Uborr","SOFA"],["Xammar","SOFA"],["ACECOOL","MATTRESS"],["AKKA-FIRM","MATTRESS"],["AKKA-SOFT","MATTRESS"],["ARRUS-FIRM","MATTRESS"],["ARRUS-SOFT","MATTRESS"],["CARRES FORTE","MATTRESS"],["GRIDCOOL","MATTRESS"],["KETTA-FIRM","MATTRESS"],["KETTA-SOFT","MATTRESS"],["ARIA","BEDFRAME"],["BARON","BEDFRAME"],["CODY","BEDFRAME"],["FENRIR","BEDFRAME"],["JAGER","BEDFRAME"],["TRION","BEDFRAME"],["VALOR","BEDFRAME"],["MEMORY CONTOUR PILLOW","ACCESSORY"]]
+const CARRES = [["B1201F","MATTRESS"],["B1201S","MATTRESS"],["Forte","MATTRESS"],["H1401F","MATTRESS"],["H1401S","MATTRESS"],["L1201F","MATTRESS"],["L1201S","MATTRESS"],["M1401F","MATTRESS"],["M1401S","MATTRESS"],["N1001F","MATTRESS"],["N1001S","MATTRESS"],["S1601F","MATTRESS"],["S1601S","MATTRESS"],["Sonic","MATTRESS"],["AM 9015","SOFA"],["AM 9023","SOFA"],["AM 9055","SOFA"],["Discovery","SOFA"],["DSL 8022","SOFA"],["TH 5090","SOFA"],["TH 5117A","SOFA"]]
+for (const [i, [n, k]] of [...GOODS, ['Makoto', 'SOFA'], ['Old one', 'SOFA'], ['Delivery', 'SERVICE']].entries()) {
+  await q('INSERT INTO erp_product_models VALUES ($1, 2, $2, $2, $3, $4)', [id(7000 + i), n, k, n !== 'Old one'])
+  await q('INSERT INTO erp_retail_prices VALUES (2, $1, $2)', [id(7000 + i), n !== 'Makoto'])
+}
+for (const [i, [n, k, on = true]] of [...CARRES, ['AM 9038', 'SOFA', false]].entries()) await q('INSERT INTO mkt_product_stories VALUES ($1, $2, true, $3, $4, $5)', [id(72), id(8000 + i), n, k, on])
+const NAME = '20261231090000_showroom_visit_link.sql'
+await db.exec(await file(NAME))
+await db.exec(await file(NAME)) // whole, twice
+
+const as = async (role, can, sql, params = [], pages = '') => {
+  await db.exec(`SET test.uid = '${role === 'authenticated' ? id(9) : ''}'; SET test.can = '${can}'; SET test.pages = '${pages}'; SET ROLE ${role}`)
+  try { return await q(sql, params) } finally { await db.exec('RESET ROLE') }
+}
+const boss = (sql, params) => as('authenticated', 'marketing.manage', sql, params).then(r => Object.values(r[0] ?? {})[0])
+const guest = (sql, params) => as('anon', '', sql, params).then(r => Object.values(r[0] ?? {})[0])
+const today = (await q(`SELECT (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date::text d`))[0].d
+const ago = n => new Date(Date.parse(`${today}T00:00:00Z`) - n * 86400000).toISOString().slice(0, 10)
+
+// ── The link, and who may set it up ──
+const codes = async () => Object.fromEntries((await boss('SELECT showroom_log_admin()')).shops.map(x => [x.id, x.code]))
+const { CKJ: KJ, PJ } = await codes()
+// The owner: "carres 业绩从1/1 号起帮我抓link 的". It goes over by itself; until then its link says when, and its sheet is read.
+const start = today > '2027-01-01' ? today : '2027-01-01'
+check((await q('SELECT id, log, link_from::text f FROM showroom_log_shops ORDER BY id')).map(x => [x.id, x.log, x.f]).slice(0, 2), [['CKJ', 'link', start], ['PJ', 'sheet', null]], 'Carres from 1 January')
+await q("UPDATE showroom_log_shops SET link_from = $1::date + 1 WHERE id = 'CKJ'", [today])
+check([(await guest('SELECT showroom_log_page($1)', [KJ])).on, !!(await guest('SELECT showroom_log_page($1)', [KJ])).from], [false, true], 'not open yet: from which day')
+await q("UPDATE showroom_log_shops SET log = 'sheet', link_from = $1::date - 60", [today])
+const link = { code: PJ }
+check([KJ, PJ].map(c => /^v-[A-HJ-NP-Z2-9]{10}$/.test(c)).concat(KJ !== PJ), [true, true, true], 'a code of ten a showroom')
+check(await guest('SELECT showroom_log_page($1)', [link.code]), { on: false }, 'on its sheet: closed')
+await refuses(as('authenticated', 'marketing.view', "SELECT showroom_log_link_new('PJ')"), /managers/, 'not everybody in Marketing')
+await refuses(as('anon', '', 'SELECT showroom_log_admin()'), /permission denied/, 'nor the publishable key')
+for (const t of ['showroom_log_link', 'showroom_log_staff', 'showroom_log_sessions', 'showroom_log_products', 'showroom_log_fields']) await refuses(as('authenticated', 'marketing.manage', `SELECT * FROM ${t}`), /permission denied/, `${t} is nobody's to read`)
+for (const f of [`showroom_log_me('a', 'b')`, `showroom_log_open('a')`]) await refuses(as('anon', '', `SELECT ${f}`), /permission denied/, `${f} is not the page's`)
+await boss(`SELECT showroom_log_shop_set('PJ', 'link')`)
+const admin = await boss('SELECT showroom_log_admin()')
+check(admin.shops.map(x => [x.id, x.log, x.staff.length, x.products.length]), [['CKJ', 'sheet', 7, CARRES.length], ['PJ', 'link', 13, GOODS.length]], 'each its own brand’s of Marketing › Product, what is on alone')
+const inPJ = n => admin.shops[1].products.find(x => x.label === n), inKJ = n => admin.shops[0].products.find(x => x.label === n)
+check([inPJ('KABBIN').name, inPJ('ARRUS-FIRM').name, inPJ('GRIDCOOL').name, inPJ('TRION').name, inPJ('5163').name, inPJ('MEMORY CONTOUR PILLOW').category, inKJ('H1401F').name, inKJ('AM 9015').name], ["[2990's] Sofa - Kabbin", "[2990's] Mattress - Arrus F", '[Happi Sleep] Mattress - Gridcool'.replace('cool', 'Cool'), "[2990's] Bedframe - Trion", "[2990's] Sofa - 5163", 'Accessory', '[Mattress] H1401F', '[Sofa] AM 9015'], 'kept in the words the sheets wrote')
+const person = n => admin.shops[1].staff.find(x => x.name === n).id
+const shown = await guest('SELECT showroom_log_page($1)', [link.code])
+check([shown.shop.id, shown.shop.staff.length, shown.shop.staff.some(y => y.name === 'Elvis'), await guest('SELECT showroom_log_page($1)', [KJ])], ['PJ', 13, true, { on: false }], 'its own people; the other showroom’s link is still closed')
+check((await guest(`SELECT showroom_log_page('v-AAAAAAAAAA')`)), { on: false }, 'a wrong code')
+
+// ── The name, and no password ──
+const signIn = (who, code = link.code) => guest('SELECT showroom_log_sign_in($1, $2)', [code, who])
+const offName = n => boss('SELECT showroom_log_staff_save($1, $2, $3, $4)', [person('Elvis'), 'PJ', 'Elvis', n])
+const gone = (await signIn(person('Elvis'))).token
+await offName(false)
+check([(await signIn(person('Elvis'))).ok, (await signIn(admin.shops[0].staff[0].id)).ok, (await guest("SELECT showroom_log_sign_in('v-AAAAAAAAAA', $1)", [person('James')])).ok], [false, false, false], 'not a name taken off, nor of a showroom on its sheet, nor by a wrong code')
+await offName(true)
+await refuses(guest('SELECT showroom_log_home($1, $2)', [link.code, gone]), /choose your name again/, 'taken off: out at once, and not back in by the old token')
+const [A, B] = [(await signIn(person('Elvis'))).token, (await signIn(person('James'))).token]
+check((await q('SELECT count(*)::int n FROM showroom_log_sessions WHERE token_hash = $1', [A]))[0].n, 0, 'the token itself is not kept')
+await refuses(guest('SELECT showroom_log_home($1, $2)', [link.code, 'nope']), /choose your name again/, 'no token, no customers')
+
+// ── A visit ──
+const base = { repeat: 'new', visitOn: today, name: 'Puan Rahsia', phone: '+60 12-345 6789', source: 'facebook', products: ["[2990's] Sofa - Trrbu", "[2990's] Sofa - Xammar"], items: [], status: 'follow_up' }
+const save = (token, n, over = {}) => guest('SELECT showroom_log_save($1, $2, $3, $4)', [link.code, token, id(n), JSON.stringify({ ...base, ...over })])
+const v = await save(A, 101)
+check([v.phone, v.brand, v.products, v.status], ['0123456789', '2990\'s', "[2990's] Sofa - Trrbu, [2990's] Sofa - Xammar", 'follow_up'], 'kept in the sheet’s own words')
+await save(A, 101)
+check(await q('SELECT outlet_id, sales_person, contact_id, count(*) OVER ()::int n FROM lead_visits'), [{ outlet_id: id(3), sales_person: 'Elvis', contact_id: id(50), n: 1 }], 'sent twice: once; with its chat in Lead View')
+await refuses(save(B, 102), /already logged that day, by Elvis/, 'the same number the same day')
+await refuses(save(B, 101, { name: 'x' }), /not on your list/, 'a colleague’s customer')
+check([(await save(A, 103, { phone: '', name: '' })).name], ['N/A'], 'nobody’s name taken')
+for (const [over, re] of [[{ products: [] }, /products/], [{ visitOn: ago(-1) }, /last 14 days/], [{ visitOn: ago(15) }, /last 14 days/], [{ source: 'x' }, /source/], [{ repeat: '' }, /New or repeat/], [{ staff: id(7) }, /salesperson/],
+  [{ status: 'close_sales', purchaseOn: today, items: ['A'], sales: '0', orderNo: '1' }, /amount/], [{ status: 'close_sales', purchaseOn: today, items: ['A'], sales: '10' }, /order number/]]) await refuses(save(A, 104, { phone: '0111111111', ...over }), re, String(re))
+const won = await save(A, 101, { status: 'close_sales', purchaseOn: today, items: ["[2990's] Sofa - Kabbin"], sales: '2990.00', orderNo: 'SO-1' })
+check([won.sales, won.items, (await q('SELECT count(*)::int n FROM lead_visits'))[0].n], [2990, "[2990's] Sofa - Kabbin", 2], 'they came back and bought: the same visit')
+await save(B, 105, { phone: '0133333333', status: 'not_buying' })
+
+// Instagram is Meta's in every report; a colleague's customer goes on the colleague's list, once however often it is sent.
+const ig = await save(A, 106, { phone: '0177777777', source: 'instagram', repeat: 'repeat', staff: person('James') })
+check([ig.source, ig.repeat, ig.for, (await save(A, 106, { phone: '0177777777', source: 'instagram', repeat: 'repeat', staff: person('James') })).for], ['instagram', true, 'James', 'James'], 'for James, sent twice')
+check(await q('SELECT source, sales_person, created_by_name FROM lead_visits WHERE id = $1', [id(106)]), [{ source: 'facebook', sales_person: 'James', created_by_name: 'Elvis (showroom link)' }], 'who logged it is kept')
+const nobody = { phone: '0177777770', staff: person('Other') }
+await refuses(save(A, 108, nobody), /salesperson's name/, 'Other without a name')
+const aina = await save(A, 108, { ...nobody, staffOther: ' Aina ', status: 'close_sales', purchaseOn: today, items: ['A'], addOns: ' Fabric EZ-003, 1 seater ', sales: '1', orderNo: 'SO-9' })
+check([aina.by, aina.for, aina.addOns], ['Aina', 'Other', 'Fabric EZ-003, 1 seater'], 'somebody not on the list, by name; what was added on')
+await refuses(boss('SELECT showroom_log_staff_save($1, $2, $3, true)', [person('Other'), 'PJ', 'Aina']), /keeps its name/, 'Other renamed')
+await q('DELETE FROM lead_visits WHERE id = $1', [id(108)])
+await refuses(save(A, 107, { phone: '0177777778', staff: admin.shops[0].staff[0].id }), /salesperson/, 'nobody of another showroom')
+await q('DELETE FROM lead_visits WHERE id = $1', [id(106)])
+
+// Their own of the sheet too, by name; nobody else's.
+await q(`INSERT INTO lead_visits (outlet_id, visit_on, name, sales_person, products) VALUES ($1, $2, 'Of the sheet', ' elvis ', 'Other'), ($1, $3, 'Too old', 'Elvis', 'Other'), ($4, $2, 'Elsewhere', 'Elvis', 'Other')`, [id(3), ago(20), ago(91), id(1)])
+const home = await guest('SELECT showroom_log_home($1, $2)', [link.code, A])
+check([home.meId === person('Elvis'), home.staff.length], [true, 13], 'the showroom’s people to pick from')
+check([home.me, home.shop, home.fields.find(x => x.key === 'brand').options.map(o => o.v), home.visits.map(x => x.name).sort()], ['Elvis', '2990s PJ', ["2990's"], ['N/A', 'Of the sheet', 'Puan Rahsia']], 'Elvis’s own')
+
+// ── The month's sales: their own and the showroom's, nobody else's ──
+await q(`INSERT INTO lead_visits (outlet_id, visit_on, name, sales_person, products, status, purchase_on, sales) VALUES ($1, $2, 'Of James', 'James', 'Other', 'close_sales', $2, 1000), ($3, $2, 'Of KJ', 'Elvis', 'Other', 'close_sales', $2, 5000), ($1, $4, 'Of another month', 'Elvis', 'Other', 'close_sales', $4, 700)`, [id(3), today, id(1), ago(40)])
+const sold = await guest('SELECT showroom_log_home($1, $2)', [link.code, A])
+const { orders, visits: came, days, came: cameOn, ...rm } = sold.sales
+const month = today.slice(0, 8) + '01', sum = (l, k, from) => l.filter(d => d.on >= from).reduce((n, d) => n + d[k], 0)
+check([sum(days, 'mine', month), sum(days, 'shop', month), sum(days, 'mineOrders', month), sum(days, 'shopOrders', month), sum(cameOn, 'mine', month), sum(cameOn, 'shop', month)], [rm.mine, rm.shop, orders.mine, orders.shop, came.mine, came.shop], 'day by day, the month’s days make the month')
+check(days.filter(d => d.on === ago(40)), [{ on: ago(40), brand: '', mine: 700, shop: 700, mineOrders: 1, shopOrders: 1 }], '…and an earlier month’s are there, KJ’s are not')
+check([orders, came], (await q(`SELECT jsonb_build_object('mine', count(*) FILTER (WHERE status = 'close_sales' AND purchase_on >= m AND sales_person = 'Elvis'), 'shop', count(*) FILTER (WHERE status = 'close_sales' AND purchase_on >= m)) o,
+  jsonb_build_object('mine', count(*) FILTER (WHERE visit_on >= m AND lower(btrim(sales_person)) = 'elvis'), 'shop', count(*) FILTER (WHERE visit_on >= m)) v FROM lead_visits, date_trunc('month', $2::date) m WHERE outlet_id = $1`, [id(3), today])).flatMap(r => [r.o, r.v]), 'the month’s orders and visits')
+check([orders.mine, orders.shop], [1, 2], 'one of Elvis’s, one of James’s')
+check([rm, JSON.stringify(sold).includes('Of James')], [{ today: 2990, mine: 2990, shop: 3990, brands: [{ brand: '', today: 0, mine: 0, shop: 1000 }, { brand: "2990's", today: 2990, mine: 2990, shop: 2990 }] }, false], 'one figure for the showroom, nobody by name')
+// ── All: each salesperson's, by name ──
+const team = await guest('SELECT showroom_log_team($1)', [link.code]), of = (n, k) => sum(team.days.filter(d => d.name === n), k, month), whole = k => sum(team.days, k, month)
+check([of('Elvis', 'sales'), of('Elvis', 'orders'), of('Elvis', 'visits'), of('James', 'sales'), of('James', 'orders')], [rm.mine, orders.mine, came.mine, 1000, 1], 'each one’s as on their own page')
+check([whole('sales'), whole('orders'), whole('visits'), team.people.length], [rm.shop, orders.shop, came.shop, 13], 'and together the showroom’s')
+check([team.days.find(d => d.on === ago(40)).sales, JSON.stringify(team).includes('Of James')], [700, false], 'the earlier days too; no customer')
+await refuses(guest('SELECT showroom_log_team($1)', ['v-NOTALINK22']), /closed/, 'by its own link alone')
+await q("UPDATE report_branches SET ad_accounts = '{77}' WHERE id = 'PJ'")
+check(await guest('SELECT showroom_log_ads($1, $2)', [link.code, A]), { today, shop: 'PJ', accounts: ['77'] }, 'their own showroom’s ads')
+await refuses(guest('SELECT showroom_log_ads($1, $2)', [link.code, 'x']), /choose your name again/, 'a name picked only')
+await refuses(as('anon', '', 'SELECT showroom_log_sales(NULL, NULL, NULL)'), /permission denied/, 'not the page’s to ask')
+await q("DELETE FROM lead_visits WHERE name LIKE 'Of %' AND name <> 'Of the sheet'")
+
+// ── The sheet of a showroom on the link writes no visit ──
+const row = [{ line: 2, p: { outletId: id(3), visitOn: today, name: 'Sheet', phone: '0199999999', source: 'facebook', status: 'follow_up' } }]
+const sync = b => as('service_role', '', `SELECT report_sheet_save('cron', $1, $2, NULL) r`, [b, JSON.stringify(row)]).then(r => r[0].r)
+await db.exec('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO service_role')
+check((await sync('PJ')).added, 0, 'PJ is on the link')
+await boss(`SELECT showroom_log_shop_set('PJ', 'sheet')`)
+check((await sync('PJ')).added, 1, '…and back on its sheet')
+await refuses(guest('SELECT showroom_log_home($1, $2)', [link.code, A]), /closed/, 'its link is closed')
+await boss(`SELECT showroom_log_shop_set('PJ', 'link')`)
+
+// ── The days before the link's first are the sheet's, a late row too; from it on the link's alone ──
+await q("UPDATE showroom_log_shops SET link_from = $1 WHERE id = 'PJ'", [ago(5)])
+const line = o => ({ outletId: id(3), visitOn: ago(8), name: 'Dec', phone: '0177777771', source: 'facebook', status: 'follow_up', ...o })
+const bought = (on, no) => ({ status: 'close_sales', purchaseOn: on, sales: '1000', orderNo: no })
+const send = rows => as('service_role', '', `SELECT report_sheet_save('cron', 'PJ', $1, NULL) r`, [JSON.stringify(rows.map((p, i) => ({ line: i + 2, p })))]).then(r => [r[0].r.added, r[0].r.updated, r[0].r.unchanged, r[0].r.failed.length])
+check(await send([line(), line({ name: 'N/A', phone: '' }), line({ name: 'N/A', phone: '' }), line({ phone: '0177777772', visitOn: ago(5) }), line({ phone: '0177777773', ...bought(ago(4), 'A1') })]), [3, 0, 2, 0], 'not a visit of the link’s days, nor a sale of them')
+check(await send([line({ remarks: 'late' }), line({ phone: '0177777774', ...bought(ago(6), 'A2') })]), [1, 1, 0, 0], 'a late row of the days before')
+const jt = (await signIn(person('James'))).token, dec = (await q("SELECT id FROM lead_visits WHERE phone = '0177777771'"))[0].id
+const dress = o => guest('SELECT showroom_log_save($1, $2, $3, $4)', [link.code, jt, o.id, JSON.stringify({ ...base, name: 'Dec', phone: '0177777771', visitOn: ago(8), ...o })])
+await dress({ id: dec, status: 'close_sales', purchaseOn: ago(1), sales: '2500', orderNo: 'B1', items: [inPJ('KABBIN').name] })
+check(await send([line({ remarks: 'late' }), line({ phone: '0177777774', ...bought(ago(6), 'A2') })]), [0, 0, 2, 0], 'what a salesperson changed since is not written over, nor twice')
+check((await q("SELECT status, sales::int, order_no FROM lead_visits WHERE phone = '0177777771'")), [{ status: 'close_sales', sales: 2500, order_no: 'B1' }], 'one row, the sale kept')
+await refuses(dress({ id: id(9119), phone: '0177777775' }), /Google Sheet/, 'a new visit of the sheet’s days')
+await q("DELETE FROM lead_visits WHERE phone LIKE '017777777%' OR (visit_on = $1 AND name = 'N/A')", [ago(8)])
+await q("UPDATE showroom_log_shops SET link_from = $1 WHERE id = 'PJ'", [ago(60)])
+
+// ── Which outlet a brand is of ──
+await boss(`SELECT showroom_log_shop_set('CKJ', 'link')`)
+const mayson = admin.shops[0].staff.find(x => x.name === 'Mayson').id
+// A link opens its own showroom and nothing of another's.
+check([(await signIn(mayson)).ok, (await signIn(person('James'), KJ)).ok, (await guest('SELECT showroom_log_page($1)', [KJ])).shop.name], [false, false, 'Carress Kelana Jaya'], 'nobody of the other showroom')
+const C = (await signIn(mayson, KJ)).token
+for (const [code, token] of [[KJ, A], [link.code, C]]) for (const f of ['home', 'ads']) await refuses(guest(`SELECT showroom_log_${f}($1, $2)`, [code, token]), /choose your name again/, 'a name of the one by the link of the other')
+await refuses(save(C, 119, { phone: '0144444119' }), /choose your name again/, 'nor logs there')
+const saveKJ = (n, over) => guest('SELECT showroom_log_save($1, $2, $3, $4)', [KJ, C, id(n), JSON.stringify({ ...base, ...over })])
+await refuses(saveKJ(120, { phone: '0144444444' }), /Which brand/, 'several brands: which one')
+for (const [n, brand] of [[121, 'Carress'], [122, 'Akemi Sleep Studio'], [123, 'The Couch Factory']]) await saveKJ(n, { phone: `01444444${n}`, brand })
+check((await q('SELECT outlet_id FROM lead_visits WHERE id = ANY ($1) ORDER BY id', [[id(121), id(122), id(123)]])).map(r => r.outlet_id), [id(1), id(1), id(1)], 'its own outlet, else the showroom’s first')
+await refuses(saveKJ(124, { phone: '0144444124', brand: "2990's Mini" }), /Which brand/, 'not one the link offers')
+check(admin.shops[0].staff.filter(x => x.active).map(x => x.name), ['Dexon', 'Hugo', 'Mayson', 'Other'], 'the three the owner named, and Other')
+
+// ── A rename takes their visits along; taken off, they are out ──
+await boss('SELECT showroom_log_staff_save($1, $2, $3, true)', [person('Elvis'), 'PJ', 'Elvis Tan'])
+check((await q(`SELECT count(*)::int n FROM lead_visits WHERE sales_person = 'Elvis Tan'`))[0].n, 4, 'the link’s and the sheet’s')
+await boss('SELECT showroom_log_staff_save($1, $2, $3, false)', [person('Elvis'), 'PJ', 'Elvis Tan'])
+await refuses(guest('SELECT showroom_log_home($1, $2)', [link.code, A]), /choose your name again/, 'off the list')
+await refuses(boss(`SELECT showroom_log_product_save(NULL, 'PJ', '[2990''s] sofa - trrbu', true, 'Sofa')`), /already/, 'a product once')
+// Hidden in one showroom; off in Marketing; renamed there.
+const J = (await signIn(person('James'))).token
+const offered = async () => (await guest('SELECT showroom_log_home($1, $2)', [link.code, J])).products
+const trrbu = inPJ('Trrbu').id
+await boss('SELECT showroom_log_good_set($1, $2, false)', ['PJ', trrbu])
+check([(await offered()).some(x => x.label === 'Trrbu'), (await boss('SELECT showroom_log_admin()')).shops[1].products.find(x => x.id === trrbu).active], [false, false], 'hidden here, still listed for the managers')
+await boss('SELECT showroom_log_good_set($1, $2, true)', ['PJ', trrbu])
+await q("UPDATE erp_product_models SET name = 'Trrbu II' WHERE erp_id = $1", [trrbu]); await q('UPDATE erp_retail_prices SET on_sale = false WHERE model_erp_id = $1', [inPJ('Blatt').id])
+check([(await offered()).some(x => x.label === 'Trrbu II'), (await offered()).some(x => x.label === 'Blatt')], [true, false], 'as Marketing has it, at once')
+await q("UPDATE erp_product_models SET name = 'Trrbu' WHERE erp_id = $1", [trrbu]); await q('UPDATE erp_retail_prices SET on_sale = true WHERE model_erp_id = $1', [inPJ('Blatt').id])
+await refuses(boss('SELECT showroom_log_good_set($1, $2, false)', ['CKJ', trrbu]), /not on in Marketing/, '2990’s is not Carres’s')
+await refuses(as('anon', '', 'SELECT showroom_log_good_set($1, $2, false)', ['PJ', trrbu]), /permission denied/, 'the managers’')
+await refuses(as('authenticated', 'marketing.manage', "SELECT * FROM showroom_log_goods('PJ')"), /permission denied/, 'nobody’s to call')
+const next = { code: await boss("SELECT showroom_log_link_new('PJ')") }
+check([next.code === link.code, await guest('SELECT showroom_log_page($1)', [link.code])], [false, { on: false }], 'a new link closes the old')
+check([(await codes()).CKJ === KJ, (await guest('SELECT showroom_log_home($1, $2)', [KJ, C])).me], [true, 'Mayson'], '…and leaves the other showroom’s as it was')
+
+
+// ── The form is a showroom's own ──
+const now = async () => (await boss('SELECT showroom_log_admin()')).shops
+const shopOf = async i => (await now()).find(x => x.id === i)
+const kj = await shopOf('CKJ'), own = Object.fromEntries(kj.fields.map(x => [x.key, x]))
+check([kj.fields.length, kj.products.filter(p => !own.products.options.some(o => o.v === p.category)).map(p => p.name)], [15, []], 'the owner’s fifteen; every product under one of its categories')
+const put = (f, more = {}, branch = 'CKJ') => boss('SELECT showroom_log_field_save($1, $2, $3)', [f?.id ?? null, branch, JSON.stringify({ ...(f ?? {}), ...more })])
+await refuses(as('authenticated', 'marketing.view', "SELECT showroom_log_field_save(NULL, 'CKJ', '{}')"), /managers/, 'not everybody in Marketing')
+for (const [f, more, re] of [[own.status, { options: own.status.options.slice(1) }, /renamed or hidden, not added/], [own.name, { label: 'phone' }, /already/], [own.products, { options: own.products.options.slice(1) }, /Sofa still has products/],
+  [own.source, { options: [...own.source.options, { label: 'TikTok' }] }, /which source/], [null, { label: 'Budget', section: 'looking', kind: 'one', options: [] }, /1 to 100/], [null, { label: 'Budget', section: 'looking', kind: 'x' }, /Which type/]]) await refuses(put(f, more), re, String(re))
+// What the reports read cannot be taken off, whatever is asked.
+await put(own.sales, { active: false, must: false, label: 'Paid' })
+await put(own.phone, { must: true })
+await put(own.remarks, { active: false })
+await put(own.status, { options: own.status.options.map(o => (o.v === 'not_buying' ? { ...o, label: 'Lost' } : o)) })
+await put(own.source, { options: [...own.source.options.filter(o => o.v !== 'google'), { label: 'TikTok', as: 'organic' }] })
+const budget = await put(null, { label: 'Budget', section: 'looking', kind: 'one', must: true, options: [{ label: 'Below RM 3,000' }, { label: 'Above' }] })
+const rooms = await put(null, { label: 'Rooms', section: 'customer', kind: 'many', options: [{ label: 'Living' }, { label: 'Master' }] })
+const lived = await put(null, { label: 'Moving in', section: 'sold', kind: 'date' })
+const seen = await guest('SELECT showroom_log_home($1, $2)', [KJ, C]), on = Object.fromEntries(seen.fields.map(x => [x.key, x]))
+check([on.sales.label, on.sales.must, on.phone.must, 'remarks' in on, on.status.options.at(-1), on.source.options.at(-1)], ['Paid', true, true, false, { v: 'not_buying', label: 'Lost' }, { v: 'TikTok', label: 'TikTok', as: 'organic' }], 'the form as it was set')
+check((await shopOf('PJ')).fields.map(x => [x.label, x.must, x.active]).join(), 'Salesperson,true,true,Date,true,true,Name,false,true,Phone,false,true,New or repeat,true,true,Source,true,true,Brand,true,true,Products,true,true,Status,true,true,Purchase Date,true,true,Order No.,true,true,Item Purchase,true,true,Item Add On,false,true,Purchase Amount (RM),true,true,Remarks,false,true', '…and PJ’s as it was')
+const kjv = { brand: 'Carress', extra: { [budget]: 'Above', [rooms]: ['Master', 'Living'], [lived]: today } }
+await refuses(saveKJ(130, { ...kjv, phone: '' }), /phone number, please/, 'the phone must be given here now')
+await refuses(saveKJ(130, { ...kjv, phone: '0155555130', extra: { [budget]: '' } }), /Budget, please/, 'theirs must be answered too')
+await refuses(saveKJ(130, { ...kjv, phone: '0155555130', extra: { [budget]: 'Cheap' } }), /Budget: choose/, 'and by the list')
+const kept = await saveKJ(130, { ...kjv, phone: '0155555130', source: 'TikTok', remarks: 'said' })
+check([kept.source, kept.remarks, kept.extra, (await q('SELECT source FROM lead_visits WHERE id = $1', [id(130)]))[0].source], ['TikTok', '', { [budget]: 'Above', [rooms]: ['Living', 'Master'] }, 'organic'], 'their own source counted as Organic; nothing of a sale not made')
+// Taken off, renamed: what was said stays, and is read by its new name.
+const f2 = (await shopOf('CKJ')).fields, b2 = f2.find(x => x.id === budget)
+check([b2.answered, f2.find(x => x.id === lived).answered], [true, false], 'which has answers')
+await put(b2, { options: [{ v: 'Below RM 3,000', label: 'Small' }] })
+check((await saveKJ(130, { ...kjv, phone: '0155555130', source: 'TikTok' })).extra[budget], 'Above', 'a choice taken off stays with its visit')
+await put(b2, { active: false })
+check((await saveKJ(130, { ...base, phone: '0155555130', brand: 'Carress', source: 'TikTok' })).extra[budget], 'Above', '…and a field taken off')
+const field = async i => (await shopOf('CKJ')).fields.find(x => x.id === i)
+// Deleted: off the form and the list, its answers kept, and back whole when it is wanted.
+for (const i of [budget, own.name.id]) await boss('SELECT showroom_log_field_drop($1, $2)', ['CKJ', i])
+check([(await field(budget)).gone, (await field(own.name.id)).gone, (await guest('SELECT showroom_log_home($1, $2)', [KJ, C])).fields.some(x => x.key === 'name')], [true, true, false], 'deleted, and could be brought back')
+check((await saveKJ(130, { ...base, name: 'Nobody', phone: '0155555130', brand: 'Carress', source: 'TikTok' })).extra[budget], 'Above', 'its answers stay')
+await put(own.name)
+check([(await field(own.name.id)).gone, (await field(own.name.id)).active], [false, true], 'brought back')
+for (const k of ['status', 'sales', 'products']) await refuses(boss('SELECT showroom_log_field_drop($1, $2)', ['CKJ', own[k].id]), /count by|hide it/, `${k} stays`)
+// A choice hidden: not offered, and still read where it was said.
+await put(own.brand, { options: own.brand.options.map((o, i) => (i ? { ...o, off: true } : o)) })
+check((await saveKJ(131, { ...base, phone: '0155555131', brand: '' })).brand, 'Carress', 'one brand showing: it is that one')
+await refuses(put(own.brand, { options: own.brand.options.map(o => ({ ...o, off: true })) }), /one choice showing/, 'not all of them')
+await put(own.brand)
+// The parts of the form.
+const parts = async l => boss('SELECT showroom_log_sections_save($1, $2)', ['CKJ', JSON.stringify(l)])
+const S = (await shopOf('CKJ')).sections
+check(S.map(x => x.label), ['Visit', 'Customer', 'Looking for', 'Result', 'When they buy'], 'as they start')
+await refuses(as('authenticated', 'marketing.view', "SELECT showroom_log_sections_save('CKJ', '[]')"), /managers/, 'not everybody in Marketing')
+for (const [l, re] of [[S.slice(0, 4), /when they buy/], [S.slice(4), /one section/], [[...S, { label: ' visit ' }], /already/], [[...S, { label: ' ' }], /name for the section/]]) await refuses(parts(l), re, String(re))
+await parts([S[1], { label: 'House' }, { ...S[0], label: 'Today' }, S[2], S[3], S[4]])
+const T = (await shopOf('CKJ')).sections
+check([T.map(x => x.label), T[2].v], [['Customer', 'House', 'Today', 'Looking for', 'Result', 'When they buy'], 'visit'], 'added, renamed, in order')
+await put(own.remarks, { section: T[1].v }); await put({ ...(await field(rooms)) }, { section: T[1].v })
+await refuses(put(own.sales, { section: T[1].v }), /Where on the form/, 'the amount is a sale’s')
+await refuses(put(own.phone, { section: 'sold' }), /Where on the form/, 'the phone is not')
+await parts(T.filter(x => x.label !== 'House'))
+check([(await field(own.remarks.id)).section, (await field(rooms)).section, (await guest('SELECT showroom_log_home($1, $2)', [KJ, C])).sections.length, (await shopOf('PJ')).sections.length], ['customer', 'customer', 5, 5], 'a part deleted: its fields go to the one before')
+// A salesperson and a product deleted.
+const who = async n => (await shopOf('CKJ')).staff.find(x => x.name === n)
+const hugo = (await who('Hugo')).id
+await boss("SELECT showroom_log_staff_drop('CKJ', $1)", [hugo]); await boss("SELECT showroom_log_staff_drop('CKJ', $1)", [mayson])
+check([await who('Hugo'), await who('Mayson'), (await q('SELECT id FROM showroom_log_staff WHERE id = ANY ($1)', [[hugo, mayson]])).length, (await q('SELECT sales_person FROM lead_visits WHERE id = $1', [id(130)]))[0].sales_person], [undefined, undefined, 1, 'Mayson'], 'gone from the list; their visits keep them')
+await refuses(guest('SELECT showroom_log_home($1, $2)', [KJ, C]), /choose your name again/, 'and they are out')
+check(await boss("SELECT showroom_log_staff_save(NULL, 'CKJ', 'mayson', true)"), mayson, 'added again: the same person')
+for (const b of ['CKJ', 'PJ']) await boss("SELECT showroom_log_product_save(NULL, $1, '[Akemi] Mattress - OASIS', true, 'Mattress')", [b])
+const ownOf = async b => (await shopOf(b)).products.filter(p => !p.label)
+const lost = (await ownOf('PJ'))[0]
+check([lost.name, (await ownOf('CKJ')).length], ['[Akemi] Mattress - OASIS', 1], 'Akemi’s are typed')
+await boss("SELECT showroom_log_product_drop('PJ', $1)", [lost.id])
+check((await ownOf('PJ')).length, 0, 'typed for that showroom alone')
+const mine = (await ownOf('CKJ'))[0]
+await boss("SELECT showroom_log_product_drop('PJ', $1)", [mine.id])
+check((await ownOf('CKJ')).length, 1, 'another showroom’s is not touched')
+await boss("SELECT showroom_log_product_drop('CKJ', $1)", [mine.id])
+check((await shopOf('CKJ')).products.some(p => p.id === mine.id), false, 'a product deleted')
+await boss('SELECT showroom_log_field_drop($1, $2)', ['CKJ', lived])
+const order = (await shopOf('CKJ')).fields.map(x => x.id).reverse()
+await boss('SELECT showroom_log_fields_order($1, $2)', ['CKJ', order])
+check((await shopOf('CKJ')).fields.map(x => x.id), order, 'in the order they were put')
+// Categories of its own.
+await put(own.products, { options: [...own.products.options, { label: 'Rugs' }] })
+await boss("SELECT showroom_log_product_save(NULL, 'CKJ', 'Round rug', true, 'Rugs')")
+await refuses(boss("SELECT showroom_log_product_save(NULL, 'PJ', 'Round rug', true, 'Rugs')"), /Which category/, 'KJ’s category is not PJ’s')
+check((await boss("SELECT showroom_log_customers('CKJ')")).some(x => x.id === id(130) && x.extra[budget] === 'Above'), true, 'the managers’ table')
+
+// ── A new branch of a brand ──
+const brands = (await boss('SELECT showroom_log_admin()')).brands
+check(brands, [{ id: id(21), name: '2990s', outlets: [] }, { id: id(22), name: 'Carres', outlets: ['Carress Penang'] }], 'an outlet nobody logs for is offered')
+const addShop = (brand, name, staff = [], to = 'own', perf = 'CAR') => boss('SELECT showroom_log_shop_add($1, $2, $3, $4, $5)', [brand, name, staff, to, perf])
+await refuses(as('authenticated', 'marketing.view', 'SELECT showroom_log_shop_add($1, $2, $3, $4, $5)', [id(22), 'X', [], 'own', 'CAR']), /managers/, 'not everybody in Marketing')
+await refuses(addShop(id(21), '2990s pj'), /already/, 'a name once')
+await refuses(addShop(id(21), '2990s Petaling Jaya'), /another showroom/, 'an outlet once')
+const reportOf = async i => (await q('SELECT name, erp_branch, outlet_ids FROM report_branches WHERE id = $1', [i]))[0]
+const pen = await shopOf(await addShop(id(22), 'Carress Penang', [' Mei ', 'mei', 'Ben']))
+check([pen.brand, pen.log, /^v-/.test(pen.code), pen.staff.map(x => x.name), pen.mayDrop, pen.fields.map(x => x.label), pen.products.filter(x => x.label).length], [id(22), 'link', true, ['Ben', 'Mei', 'Other'], true, (await shopOf('CKJ')).fields.filter(x => !x.gone).map(x => x.label), CARRES.length], 'its own link and people, the form its brand’s first showroom has')
+check((await q('SELECT outlet_ids, brands FROM report_branches WHERE id = $1', [pen.id]))[0], { outlet_ids: [id(4)], brands: ['Carress', "2990's Mini", 'The Couch Factory', 'Akemi Sleep Studio'] }, 'the outlet Lead View has')
+const open = await guest('SELECT showroom_log_page($1)', [pen.code]), mei = (await guest('SELECT showroom_log_sign_in($1, $2)', [pen.code, pen.staff[1].id])).token
+check([open.shop.name, open.shop.house], ['Carress Penang', 'Carres'], 'its link opens')
+await boss('SELECT showroom_log_shop_name($1, $2)', [pen.id, 'Carres Penang'])
+const puc = await addShop(id(21), '2990s Puchong')
+check((await q("SELECT brand_id, updated_by_name FROM lead_outlets WHERE name = '2990s Puchong'")), [{ brand_id: id(21), updated_by_name: 'Showroom Link' }], 'an outlet made with it')
+await boss('SELECT showroom_log_shop_drop($1)', [puc])
+check([await shopOf(puc), (await q("SELECT deleted_at IS NOT NULL gone FROM lead_outlets WHERE name = '2990s Puchong'"))[0].gone], [undefined, true], 'made by mistake: gone, and its outlet')
+await guest('SELECT showroom_log_save($1, $2, $3, $4)', [pen.code, mei, id(140), JSON.stringify({ ...base, brand: 'Carress', phone: '0166666140', source: 'facebook' })])
+await refuses(boss('SELECT showroom_log_shop_drop($1)', [pen.id]), /has visits/, 'one with visits')
+await refuses(boss("SELECT showroom_log_shop_drop('PJ')"), /has visits/, 'nor the first two')
+check((await reportOf(pen.id)).name, 'Carres Penang', 'its own line in Performance goes by the new name')
+check([(await shopOf(pen.id)).name, (await q('SELECT outlet_id FROM lead_visits WHERE id = $1', [id(140)]))[0].outlet_id], ['Carres Penang', id(4)], 'renamed; its visits are its own')
+// Which showroom of Performance counts them: chosen, changed, or none.
+const connect = (s, to, brand = '') => boss('SELECT showroom_log_shop_connect($1, $2, $3)', [s, to, brand])
+await refuses(as('authenticated', 'marketing.view', "SELECT showroom_log_shop_connect('PJ', '', '')"), /managers/, 'not everybody in Marketing')
+await refuses(connect('CKJ', 'DC'), /no such branch/, 'a sales team is not a showroom')
+await connect(pen.id, 'CKJ')
+check([(await reportOf('CKJ')).outlet_ids, await reportOf(pen.id), (await shopOf(pen.id)).branch, (await shopOf('CKJ')).fields.length > 0], [[id(1), id(2), id(4)], undefined, 'CKJ', true], 'counted in Kelana Jaya, its own line gone')
+check((await boss('SELECT showroom_log_customers($1)', ['CKJ'])).some(v => v.id === id(140)), false, 'the two showrooms’ customers stay apart')
+await connect(pen.id, '')
+check([(await reportOf('CKJ')).outlet_ids, (await shopOf(pen.id)).branch], [[id(1), id(2)], null], 'counted nowhere')
+await connect(pen.id, 'own', '2990')
+check(await reportOf(pen.id), { name: '2990s Carres Penang', erp_branch: 'Carres Penang', outlet_ids: [id(4)] }, 'a line of its own under another brand')
+await q("UPDATE report_branches SET sheet_url = 'https://docs.google.com/spreadsheets/d/x' WHERE id = 'CKJ'")
+await connect('CKJ', 'PJ')
+await refuses(boss("SELECT showroom_log_shop_set('CKJ', 'sheet')"), /back to its own branch/, 'its sheet writes to its own')
+await connect('CKJ', 'own')
+check([(await reportOf('CKJ')).name, (await reportOf('CKJ')).outlet_ids, (await reportOf('PJ')).outlet_ids], ['Carress Kelana Jaya', [id(1), id(2)], [id(3)]], 'and back')
+await boss("SELECT showroom_log_shop_set('CKJ', 'sheet')")
+await refuses(connect('CKJ', 'PJ'), /Switch its link on first/, 'not while its visits come from the sheet')
+await boss("SELECT showroom_log_shop_set('CKJ', 'link')")
+
+console.log(`showroom visit link: ${checks} checks passed`)

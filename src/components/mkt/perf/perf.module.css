@@ -550,6 +550,12 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .ovPeople td:is(:first-child, :nth-child(2)) { overflow: hidden; text-overflow: ellipsis; }
 .ovPeople td:first-child > b { font-weight: 550; }
 .ovPeople td:nth-child(2) { color: rgb(var(--mv-grey)); }
+.ovOpen { width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ovOpen > svg { flex: none; width: 14px; height: 14px; color: rgb(var(--mv-grey)); transition: transform .15s; }
+.ovOpen[aria-expanded='true'] > svg { transform: rotate(180deg); }
+.ovTab tbody tr.ovPart td { height: 42px; color: rgb(var(--mv-grey)); }
+.ovTab tbody tr.ovPart td:first-child { padding-left: 80px; overflow: hidden; text-overflow: ellipsis; }
+.ovPart b { font-weight: 500; }
 .ovTab tbody tr.ovSum td { font-weight: 600; background: none; }
 .ovSum .ovWho b { font-weight: 650; }
 
@@ -597,6 +603,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 }
 @container mv (max-width: 760px) {
   .ovWho > [data-co], .ovOuts :is(th, td):nth-child(5) { display: none; }
+  .ovTab tbody tr.ovPart td:first-child { padding-left: 24px; }
   .ovPeople :is(th, td):nth-child(3) { width: 104px; }
   .ovPeople :is(th, td):nth-child(4) { display: none; }
   .ovSold { display: block; }
@@ -630,6 +637,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
   .ovOuts :is(th, td):nth-child(2) { width: 90px; }
   .ovOuts :is(th, td):nth-child(9) { width: 68px; }
   .ovOuts :is(th, td):nth-child(11) { width: 84px; }
+  .ovTab tbody tr.ovPart td:first-child { padding-left: 18px; white-space: normal; }
   .ovWho :is(b, small) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; }
   .ovOuts tbody td { height: auto; min-height: 54px; padding-block: 7px; }
   .ovPeople :is(th, td):is(:nth-child(2), :nth-child(5)) { display: none; }

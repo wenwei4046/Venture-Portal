@@ -15,6 +15,7 @@ import type { Days } from './range'
 const BRANDS: Record<string, OutletBrand> = {
   '2990': { code: '2990', name: '2990 Home' }, CAR: { code: 'CAR', name: 'Carres' }, DC: { code: 'DC', name: 'Dreamcrafter' }, CONTS: { code: 'CONTS', name: 'The Conts' },
 }
+export const PERF_BRANDS: readonly OutletBrand[] = Object.values(BRANDS)
 const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 /** The brand a branch of the report sells for; a branch that names none of the group's is its own. */
 export function brandOf(b: Pick<RawBranch, 'id' | 'name' | 'crmBrand'>): OutletBrand {
@@ -22,6 +23,8 @@ export function brandOf(b: Pick<RawBranch, 'id' | 'name' | 'crmBrand'>): OutletB
   return key.startsWith('2990') ? BRANDS['2990'] : key.startsWith('carres') ? BRANDS.CAR : key === 'dc' || key.startsWith('dreamcraft') ? BRANDS.DC
     : key === 'conts' || key.startsWith('theconts') ? BRANDS.CONTS : { code: b.id, name: b.name }
 }
+/** A brand of a showroom, however it is written: "Carress" is Carres, "2990's" and "2990's Mini" are 2990's; '': none is named. */
+const partOf = (said: string) => { const b = brandOf({ id: '', name: said, crmBrand: null }); return b.code || bare(said) }
 /** A showroom is known by its place; a team has none and goes by its brand. */
 export const placeOf = (b: Pick<RawBranch, 'id' | 'name' | 'type' | 'erpBranch' | 'crmBrand'>): string => (b.type === 'Showroom' && b.erpBranch ? b.erpBranch : brandOf(b).name)
 
@@ -53,35 +56,49 @@ export function outletsOf(D: ReportData, raw: readonly RawBranch[], { from, to, 
     const own = raw.find(x => x.id === b.id)
     if (!own) return []
     const at = new Map<string, Tally>()
-    const add = (ago: number, what: Partial<Tally>) => {
+    const parts = new Map<string, { name: string; at: Map<string, Tally> }>(own.brands.map(x => [partOf(x), { name: x, at: new Map() }]))
+    const apart = b.type === 'Showroom' && parts.size > 1
+    const add = (ago: number, what: Partial<Tally>, said?: string | null) => {
       const day = dayOf(ago)
       if (day < from || day > to) return
-      const t = at.get(day) ?? { spend: 0, lead: 0, counted: 0, chats: 0, paid: 0, visits: 0, orders: 0, sales: 0, blank: 0 }
-      for (const [k, n] of Object.entries(what) as [keyof Tally, number][]) t[k] += n
-      at.set(day, t)
+      const key = partOf(said ?? '')
+      if (apart && !parts.has(key)) parts.set(key, { name: said || 'No brand', at: new Map() })
+      for (const to of apart ? [at, parts.get(key)!.at] : [at]) {
+        const t = to.get(day) ?? { spend: 0, lead: 0, counted: 0, chats: 0, paid: 0, visits: 0, orders: 0, sales: 0, blank: 0 }
+        for (const [k, n] of Object.entries(what) as [keyof Tally, number][]) t[k] += n
+        to.set(day, t)
+      }
     }
     const room = b.type === 'Showroom'
-    for (const x of D.spend) if (x.b === b.id) add(x.d, { spend: x.a * (1 + SST), lead: x.br ? 0 : x.a * (1 + SST) })
-    for (const x of D.sheetInq ?? []) if (room && x.b === b.id) add(x.d, { counted: x.n })
+    for (const x of D.spend) if (x.b === b.id) add(x.d, { spend: x.a * (1 + SST), lead: x.br ? 0 : x.a * (1 + SST) }, x.brand)
+    for (const x of D.sheetInq ?? []) if (room && x.b === b.id) add(x.d, { counted: x.n }, x.brand)
     // From ERP_FROM a showroom 2990's Home sells at has its orders from the ERP, as billed; one of RM 0 is a gift sent alone.
     const billed = !room ? [] : (D.erp?.orders ?? []).filter(o => o.day >= ERP_FROM && o.total > 0 && venueKey(o.venue) === venueKey(b.name))
+    // 2990's are its ERP orders alone from then on, none where it has none: what a salesperson logs there counts as a visit (the
+    // owner, 2026-12-30: "carres 的需要算业绩", "2990 不需要"). The ERP not read, the log stands in, and the page says so (noOrders).
+    const erpOnly = billed.length > 0 || (room && !!D.erp && brandOf(own).code === '2990')
     for (const l of D.leads) {
       if (l.b !== b.id) continue
-      if (isInq(l)) add(l.d, { chats: 1, paid: Number(PLATFORM_BY_ID[l.p].paid) })
-      if (l.show) add(came(D, l), { visits: 1 })
-      if (l.won && !(billed.length && l.pd <= erpFirst)) add(l.pd, { orders: 1, sales: l.amt, blank: Number(!l.amt) })
+      if (isInq(l)) add(l.d, { chats: 1, paid: Number(PLATFORM_BY_ID[l.p].paid) }, l.brand)
+      if (l.show) add(came(D, l), { visits: 1 }, l.brand)
+      if (l.won && !(erpOnly && l.pd <= erpFirst)) add(l.pd, { orders: 1, sales: l.amt, blank: Number(!l.amt) }, l.brand)
     }
     for (const o of billed) add(daysBetween(D.today, o.day), { orders: 1, sales: o.total })
     const months = new Set([...at].flatMap(([day, t]) => (t.counted > 0 ? [day.slice(0, 7)] : [])))
     const brand = brandOf(own)
+    const daysOf = (l: Map<string, Tally>) => [...l].sort((x, y) => x[0].localeCompare(y[0])).map(([day, t]): OutletDay => {
+      const [inq, asked] = b.sheetOnly || months.has(day.slice(0, 7)) ? [t.counted, t.counted] : [t.chats, t.paid]
+      return [day, sen(t.spend), sen(t.lead), inq, asked, t.visits, t.orders, sen(t.sales), t.blank]
+    })
+    const known = { unsaid: room ? of(gaps, b.id) : [], unspent: of(unspent, b.id), late: late.find(x => x.b === b.id)?.at ?? null }
     return [{
       id: b.id, name: placeOf(own), brand,
       also: room ? own.brands.filter(x => brandOf({ id: '', name: x, crmBrand: null }).code !== brand.code) : [],
-      days: [...at].sort((x, y) => x[0].localeCompare(y[0])).map(([day, t]): OutletDay => {
-        const [inq, asked] = b.sheetOnly || months.has(day.slice(0, 7)) ? [t.counted, t.counted] : [t.chats, t.paid]
-        return [day, sen(t.spend), sen(t.lead), inq, asked, t.visits, t.orders, sen(t.sales), t.blank]
-      }),
-      unsaid: room ? of(gaps, b.id) : [], unspent: of(unspent, b.id), late: late.find(x => x.b === b.id)?.at ?? null,
+      days: daysOf(at), ...known,
+      ...(apart ? { parts: [...parts].filter(([, p]) => p.at.size).map(([key, p]): Outlet => {
+        const whose = brandOf({ id: '', name: p.name, crmBrand: null })
+        return { id: `${b.id}|${key}`, name: whose.code === 'CAR' ? whose.name : p.name, brand: { ...whose, code: whose.code || key }, also: [], days: daysOf(p.at), ...known }
+      }) } : {}),
     }]
   })
 }
