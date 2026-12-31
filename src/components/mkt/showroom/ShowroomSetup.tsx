@@ -156,7 +156,7 @@ function Link({ shop, perf, acts, busy, run, say, keep, onGone }: Part & { perf:
             if (slug === shop.slug) call(null)
             else if (slug.length > 1 && !busy && window.confirm(`Change the link of ${shop.name} to ${logUrl(origin, slug)}? Its old one stops working.`)) run(() => acts.nameLogLink(shop.id, slug), () => { call(null); say('The link is changed') })
           }}>
-            <span className={s.address}>{logUrl(origin, '')}</span>
+            <span className={s.address}>{logUrl(origin, '').replace(/^https?:\/\//, '')}</span>
             <input className={s.input} aria-label="Link name" value={slug} maxLength={40} autoFocus autoCapitalize="none" spellCheck={false} onChange={e => call(slugOf(e.target.value))} />
             <Do type="submit" dark icon="check" label="Save" disabled={busy || slug.length < 2} />
             <Do icon="x" label="Cancel" onClick={() => call(null)} />
@@ -164,11 +164,11 @@ function Link({ shop, perf, acts, busy, run, say, keep, onGone }: Part & { perf:
         ) : on ? (
           <>
             <Icon name="link" />
-            <code>{logUrl(origin, shop.slug)}</code>
+            <code>{logUrl(origin, shop.slug).replace(/^https?:\/\//, '')}</code>
+            <Do icon="pencil" label="Change the link" disabled={busy} onClick={() => call(shop.slug)} />
             <Do icon="copy" label="Copy the link" onClick={() => void copy()} />
             <a className={f.round} href={logUrl('', shop.slug)} target="_blank" rel="noopener" aria-label="Open the link" title="Open the link"><Icon name="open" /></a>
             {later ? <span className={s.later} title="Its Google Sheet counts until then"><Icon name="flag" />Practice · counted from {longDay(shop.from!)}</span> : null}
-            <Do icon="pencil" label="Change the link" disabled={busy} onClick={() => call(shop.slug)} />
           </>
         ) : null}
         {shop.mayDrop ? <Do icon="trash" label={`Delete ${shop.name}`} disabled={busy} onClick={() => { if (window.confirm(`Delete ${shop.name}? Its link and its form go with it.`)) run(() => acts.dropLogShop(shop.id), onGone) }} /> : null}
