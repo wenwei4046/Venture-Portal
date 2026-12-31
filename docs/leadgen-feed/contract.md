@@ -61,7 +61,7 @@ the CRM's own sales figures are read from.
 | Key | the orders route's own: `x-sync-secret`, of which the portal keeps the SHA-256 (`lib/leadgen-feed/key.ts`) |
 | How often | 30 calls a minute for each CRM, counted by each instance of the server; past it 429 with `Retry-After` (`lib/leadgen-feed/limit.ts`) |
 | Answer | `{ ok, service: "venture-portal", feed: "leadgen-leads", version: 1, crm, as_of, since, changed_since, first_day, next_cursor, left_out: { same_person, hidden_ad }, leads: […], unlinked_orders: [{ day, count, total }] \| null }` |
-| A lead | `id` (`c_` + the CRM's own id: the same person, the same id) · `day` it came in · `channel` whatsapp, messenger, form (a Facebook Instant Form) or other · `ad_id` Meta's, or null · `ad_name` as the CRM keeps it, or null · `by` who has it now · `team` · `replied_day` · `status` new, follow_up, appointment, won, lost · `appts: [{ booked_day, visit_day, showed }]` · `won_day` · `lost_reason` · `orders: [{ id, day, total }]` · `open` |
+| A lead | `id` (`c_` + the CRM's own id: the same person, the same id) · `day` it came in · `channel` whatsapp, messenger, form (a Facebook Instant Form) or other · `ad_id` Meta's, or null · `ad_name` as the CRM keeps it, or null · `by` who has it now · `team` · `replied_day` · `status` new, follow_up, appointment, won, lost · `appts: [{ booked_day, visit_day, showed, booked_at, visit_at }]` · `won_day` · `lost_reason` · `orders: [{ id, day, total }]` · `form_lead: { id, at } \| null` · `open` |
 
 **Counted as the CRM counts** — by the CRM's own functions, so a rule changed there is changed here (`leads.ts` names each):
 a person who wrote on two channels is one lead, so the "no ad" chat of somebody who is an ad's lead already is not handed
@@ -70,6 +70,11 @@ the office's. A reply is the customer writing after our first template, else aft
 is no answer. A cancelled appointment is not listed; `showed` is true (Showed up), false (No show) or null (not marked).
 `won_day` is the day the journey says they were won, else the day of the visit they were won at. A sale is an order of The
 Conts ERP that the ERP did not stop, at its total, on the day it was signed; `orders` are the ones linked to the lead's chat.
+
+**`form_lead`** (2026-12-30): of a lead that filled in a Facebook Instant Form, Meta's own number for it (`lead_form.leadId`) and the
+moment it was filled in — `null` for every chat. It names nobody: it is the number Meta gave us, and what Meta asks for when it is
+told how far a lead got (Conversions API for CRM). `booked_at` and `visit_at` are the moments behind an appointment's two days, for
+the same reader. The form's answers are still never read. The portal itself sends nothing to Meta.
 
 **`as_of`** is half a minute before the read began: what was written while it ran is handed over again at the next look,
 never lost. A lead may come twice; one that changed does not go missing.

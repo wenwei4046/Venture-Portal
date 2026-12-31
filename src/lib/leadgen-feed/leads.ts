@@ -44,7 +44,7 @@ export const PEOPLE_MAX = 200
 export const AS_OF_OVERLAP_MS = 30_000
 
 /** What a lead is made of. No name, no phone, no address, nothing somebody typed. */
-export const LEAD_COLUMNS = 'id, channel, account_id, ad_source_id, status, lost_reason, assigned_to, team_id, created_at, assigned_at, last_customer_at, form:lead_form->>kind'
+export const LEAD_COLUMNS = 'id, channel, account_id, ad_source_id, status, lost_reason, assigned_to, team_id, created_at, assigned_at, last_customer_at, form:lead_form->>kind, form_lead_id:lead_form->>leadId, form_at:lead_form->>at'
 /** Read to tell one person from two (noAdRepeats), and for nothing else. */
 export const SAME_PERSON_COLUMNS = 'id, ad_source_id, name, phone, created_at'
 export const VISIT_COLUMNS = 'id, contact_id, start_at, state, outcome, created_at'
@@ -65,6 +65,8 @@ export interface LeadRow {
   assigned_to: string | null; team_id: string | null; created_at: string; assigned_at: string | null; last_customer_at: string | null
   /** lead_form's kind alone: "instant" is a Facebook form. Its answers are never read. */
   form: string | null
+  /** Meta's own number for the form filled in, and the moment it was. */
+  form_lead_id?: string | null; form_at?: string | null
 }
 export interface SamePersonRow { id: string; ad_source_id: string | null; name: string | null; phone: string | null; created_at: string }
 export interface VisitRow { id: string; contact_id: string; start_at: string; state: string; outcome: string | null; created_at: string }
@@ -76,12 +78,15 @@ export interface LinkRow { doc_no: string; contact_id: string }
 export interface SalesRow { doc_no: string; brand: string | null; so_date: string; total: number | string | null; stopped: string | null }
 export interface PersonRow { id: string; name: string | null; phone: string | null }
 
-export interface FeedAppt { booked_day: string; visit_day: string; showed: boolean | null }
+/** `booked_at` / `visit_at`: the moments behind the two days, for a reader that must say when to the second (Meta). */
+export interface FeedAppt { booked_day: string; visit_day: string; showed: boolean | null; booked_at: string; visit_at: string }
+/** Of a lead that filled in a Facebook Instant Form: Meta's number for that form, and when. It names nobody. */
+export interface FeedFormLead { id: string; at: string }
 export interface FeedOrder { id: string; day: string; total: number }
 export interface FeedLead {
   id: string; day: string; channel: 'whatsapp' | 'messenger' | 'form' | 'other'; ad_id: string | null; ad_name: string | null
   by: string | null; team: string | null; replied_day: string | null; status: string; appts: FeedAppt[]
-  won_day: string | null; lost_reason: string | null; orders: FeedOrder[]; open: string
+  won_day: string | null; lost_reason: string | null; orders: FeedOrder[]; form_lead: FeedFormLead | null; open: string
 }
 export interface UnlinkedDay { day: string; count: number; total: number }
 
@@ -245,6 +250,11 @@ function groups<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]
   return by
 }
 
+const momentOf = (at: string | null | undefined): string | null => { const t = Date.parse(at ?? ''); return Number.isNaN(t) ? null : new Date(t).toISOString() }
+/** Meta's number for an Instant Form's lead: digits, or it is not one. A Messenger lead ad's id is not this. */
+const formLead = (r: LeadRow): FeedFormLead | null =>
+  r.form === 'instant' && r.form_lead_id && isMetaId(r.form_lead_id) ? { id: r.form_lead_id, at: momentOf(r.form_at) ?? momentOf(r.created_at)! } : null
+
 /** When the customer first wrote back after our first message (replyAnchor: the first template, else our first own message). */
 function firstReply(c: CrmCustomer): number | null {
   const anchor = replyAnchor(c)
@@ -293,11 +303,12 @@ export function feedLeads(page: readonly Candidate[], f: LeadFacts): FeedLead[] 
       team: team ? teamName({ name: team } as CrmPerson) : null,
       replied_day: replied == null ? null : dayOf(replied),
       status: c.status,
-      appts: held.map((v) => ({ booked_day: dayOf(v.created_at), visit_day: dayOf(v.start_at), showed: v.state === 'attended' ? true : v.state === 'no_show' ? false : null })),
+      appts: held.map((v) => ({ booked_day: dayOf(v.created_at), visit_day: dayOf(v.start_at), showed: v.state === 'attended' ? true : v.state === 'no_show' ? false : null, booked_at: momentOf(v.created_at)!, visit_at: momentOf(v.start_at)! })),
       won_day: wonAt ? dayOf(wonAt) : null,
       // The reason's own name; what somebody typed under "Other" is never read.
       lost_reason: c.lost ? lostReasonLabel(c.lost) : null,
       orders: (orders.get(c.id) ?? []).map((o) => ({ id: o.doc, day: o.date, total: amount(o.total) })).sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id)),
+      form_lead: formLead(row),
       open: `${f.origin}/member?page=account&view=crm&chat=${c.id}`,
     }]
   })

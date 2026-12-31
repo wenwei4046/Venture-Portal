@@ -144,7 +144,7 @@ describe("the CRM's leads for Lead Gen OS", () => {
       const [l] = feedLeads([cand(lead(1, { created_at: '2026-12-02T17:30:00+00:00' }))], facts())
       expect(l).toEqual({
         id: `c_${ID(1)}`, day: '2026-12-03', channel: 'whatsapp', ad_id: AD, ad_name: 'Showroom video', by: 'Alpha Tester', team: 'Team Bravo',
-        replied_day: null, status: 'follow_up', appts: [], won_day: null, lost_reason: null, orders: [], open: `https://portal.test/member?page=account&view=crm&chat=${ID(1)}`,
+        replied_day: null, status: 'follow_up', appts: [], won_day: null, lost_reason: null, orders: [], form_lead: null, open: `https://portal.test/member?page=account&view=crm&chat=${ID(1)}`,
       })
     })
     it('a Facebook form is its own channel; an ad the CRM named itself has no Meta id; nobody yet is nobody', () => {
@@ -194,10 +194,22 @@ describe("the CRM's leads for Lead Gen OS", () => {
         visit(5, 2),
       ]
       expect(feedLeads([cand(lead(1))], facts({ visits }))[0].appts).toEqual([
-        { booked_day: '2026-12-05', visit_day: '2026-12-09', showed: true },
-        { booked_day: '2026-12-10', visit_day: '2026-12-12', showed: false },
-        { booked_day: '2026-12-11', visit_day: '2026-12-20', showed: null },
+        { booked_day: '2026-12-05', visit_day: '2026-12-09', showed: true, booked_at: expect.any(String), visit_at: expect.any(String) },
+        { booked_day: '2026-12-10', visit_day: '2026-12-12', showed: false, booked_at: '2026-12-10T03:00:00.000Z', visit_at: '2026-12-12T06:00:00.000Z' },
+        { booked_day: '2026-12-11', visit_day: '2026-12-20', showed: null, booked_at: '2026-12-10T16:30:00.000Z', visit_at: '2026-12-20T06:00:00.000Z' },
       ])
+    })
+    it("a Facebook form's lead carries Meta's own number for it and the moment it was filled in; nothing else does", () => {
+      const meta = { form_lead_id: '1234567890123456', form_at: '2026-12-03T01:59:30+0000' }
+      const of = (over: Partial<LeadRow>) => feedLeads([cand(lead(1, over))], facts())[0].form_lead
+      expect(of({ form: 'instant', ...meta })).toEqual({ id: '1234567890123456', at: '2026-12-03T01:59:30.000Z' })
+      // Without its moment there is nothing to say when: the lead's own arrival stands.
+      expect(of({ form: 'instant', ...meta, form_at: null })).toEqual({ id: '1234567890123456', at: '2026-12-03T02:00:00.000Z' })
+      expect(of({ form: 'instant', ...meta, form_at: 'soon' })).toEqual({ id: '1234567890123456', at: '2026-12-03T02:00:00.000Z' })
+      // A Messenger lead ad's id is another thing; a word is no number; a chat has none.
+      expect(of({ form: 'messenger', ...meta })).toBeNull()
+      expect(of({ form: 'instant', form_lead_id: 'call me', form_at: null })).toBeNull()
+      expect(of({ form: null })).toBeNull()
     })
     it("won on the day the journey says so, else the day of the visit they were won at; never while they are not Won", () => {
       const won = [{ id: 1, kind: 'status', contact_id: ID(1), data: { to: 'appointment' }, at: '2026-12-08T02:00:00+00:00' }, { id: 2, kind: 'won', contact_id: ID(1), data: {}, at: '2026-12-15T17:00:00+00:00' }]
@@ -251,14 +263,14 @@ describe("the CRM's leads for Lead Gen OS", () => {
       const visits: VisitRow[] = [Object.assign(visit(1, 1), { remarks: 'bring Zed the keys', place: 'Jalan Rahsia 5' })]
       const out = JSON.stringify(feedLeads([cand(carried)], facts({ messages, visits })))
       expect(out).not.toMatch(/Zed|Example|000 0099|0100000077|0100000088|Rahsia|88,000|000000-00|keys|husband/i)
-      expect(Object.keys(JSON.parse(out)[0]).sort()).toEqual(['ad_id', 'ad_name', 'appts', 'by', 'channel', 'day', 'id', 'lost_reason', 'open', 'orders', 'replied_day', 'status', 'team', 'won_day'])
+      expect(Object.keys(JSON.parse(out)[0]).sort()).toEqual(['ad_id', 'ad_name', 'appts', 'by', 'channel', 'day', 'form_lead', 'id', 'lost_reason', 'open', 'orders', 'replied_day', 'status', 'team', 'won_day'])
     })
     it('and none of it is asked of the database for a lead: not a name, a number, a message or what was typed', () => {
       const private_ = /\b(name|phone|body|customer|project|lost_note|requirement|budget|unit_location|remarks|place|answers|extra|media\w*|card|error)\b/
       for (const columns of [LEAD_COLUMNS, MESSAGE_COLUMNS, VISIT_COLUMNS, WON_COLUMNS.replace('data', ''), ORDER_COLUMNS]) expect(columns).not.toMatch(private_)
-      // An ad's name is the ad's; of a customer's form only its kind is read.
+      // An ad's name is the ad's; of a customer's form only its kind, Meta's number for it and its moment are read.
       expect(AD_COLUMNS).toBe('ad_source_id, name, hidden_at')
-      expect(LEAD_COLUMNS).toContain('form:lead_form->>kind')
+      expect(LEAD_COLUMNS).toContain('form:lead_form->>kind, form_lead_id:lead_form->>leadId, form_at:lead_form->>at')
       expect(LEAD_COLUMNS).not.toMatch(/(^|, )lead_form(,|$)/)
     })
   })
