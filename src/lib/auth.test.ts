@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/types'
 import { redirect } from 'next/navigation'
-import { getMemberUser, getUser, requireActionOn, requirePage, requirePayrollPayouts } from './auth'
+import { getAccountUser, getMemberUser, getUser, requireActionOn, requirePage, requirePayrollPayouts } from './auth'
+import { recogniseOnce } from './caller-once'
 
 const mocks = vi.hoisted(() => ({
   subject: 'signed-in-id' as string | null,
@@ -284,5 +285,68 @@ describe('a page’s writes follow its own tabs’ boxes', () => {
   it('but a box of their own held back narrows them, over a template not saved on tabs too', async () => {
     mocks.rpc.mockImplementation(answers({ ticks: null, boxes: [{ tab: 'fin.receipt', action: 'create', granted: false }], cells: true }))
     expect((await requirePage('/receipts')).actions?.['treasury.create']).toBeUndefined()
+  })
+})
+
+// One batch, one look at who is asking (2027-01-01, lib/caller-once.ts). The batch itself: batch-actions.test.ts.
+describe('the caller inside recogniseOnce', () => {
+  const rounds = () => mocks.rpc.mock.calls.filter(([fn]) => fn === 'current_permissions').length
+
+  it('is asked for once a surface, and the surfaces never answer for one another', async () => {
+    mocks.cookie = 'revenue_member'
+    await recogniseOnce(async () => {
+      const [member, account, again] = await Promise.all([getMemberUser(), getAccountUser(), getMemberUser()])
+      // The Revenue View masks the member app's answer alone.
+      expect(member?.role).toBe('revenue_member')
+      expect(again).toEqual(member)
+      expect(account?.role).toBe('principal')
+      expect(account?.permissions).toContain('view_switch')
+      expect((await getMemberUser())?.role).toBe('revenue_member')
+    })
+    expect(rounds()).toBe(2)
+  })
+
+  it('is not kept once the call is over, and never outside one', async () => {
+    await recogniseOnce(getUser)
+    mocks.row!.is_active = false
+    expect(await recogniseOnce(getUser)).toBeNull()
+    expect(rounds()).toBe(2)
+    await getUser()
+    await getUser()
+    expect(rounds()).toBe(4)
+  })
+
+  it('a read the database did not answer is refused, as ever, and the next to ask asks again', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'canceling statement due to statement timeout' } })
+    await recogniseOnce(async () => {
+      const waiting = await Promise.all([getUser(), getUser()])
+      expect(waiting.map(user => user?.permissions)).toEqual([[], []])
+      expect(rounds()).toBe(1)
+      expect((await getUser())?.permissions).toContain('view_switch')
+      expect(rounds()).toBe(2)
+    })
+  })
+
+  it('nor is one that threw', async () => {
+    mocks.rpc.mockRejectedValueOnce(new Error('the connection was lost'))
+    await recogniseOnce(async () => {
+      await expect(getUser()).rejects.toThrow('the connection was lost')
+      expect((await getUser())?.permissions).toContain('view_switch')
+    })
+  })
+
+  it('is each read’s own copy: one narrowed to its page leaves the next as it was', async () => {
+    mocks.rpc.mockImplementation(async (fn: string) => ({
+      data: fn === 'current_permissions' ? ['dashboard', 'treasury']
+        : fn === 'current_actions' ? { 'treasury.view': 'all', 'treasury.create': 'all' }
+        : fn === 'current_tabs' ? { ticks: ['fin.overview.view', 'fin.payments.view', 'fin.payments.create', 'fin.receipt.view'], boxes: [], cells: false }
+        : null,
+      error: null,
+    }))
+    await recogniseOnce(async () => {
+      expect((await requirePage('/receipts')).actions?.['treasury.create']).toBeUndefined()
+      expect((await requirePage('/payments')).actions?.['treasury.create']).toBe('all')
+    })
+    expect(rounds()).toBe(1)
   })
 })

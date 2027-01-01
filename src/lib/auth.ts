@@ -2,6 +2,7 @@ import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { agentSession } from '@/lib/mcp/session'
+import { forgetCaller, rememberedCaller } from '@/lib/caller-once'
 import { redirect } from 'next/navigation'
 import type { User, UserRole } from '@/types'
 import { VIEW_AS_COOKIE, VIEW_AS_PERSON_COOKIE, honouredViewAs, viewAsPersonId, type ViewSurface } from '@/lib/view-as'
@@ -14,11 +15,13 @@ import { sensitiveFromKeys } from '@/lib/sensitive'
 import { actionsOnPage, actionsOnPages, closedBoxes, opensPage, storedTabsFrom, userTabs, type PageRoute } from '@/lib/page-tabs'
 import { reachFromJson } from '@/lib/sub-department-reach'
 
-// Per-request dedup. Middleware, layout, and Server Actions all converge
-// on getUser(); wrapping with React.cache() collapses the Supabase calls
-// (JWT verification + users row + permissions) into one set per HTTP request.
-// Keyed by surface, so a request reads the caller once for the surface it is
-// answered on (the two never meet in one request).
+// Per-request dedup. React.cache() collapses the Supabase calls (JWT
+// verification + users row + permissions) into one set for a page being drawn:
+// its layout, the page, whatever they draw. Inside a Server Action it joins
+// nothing — every getUser() asks anew — so an action that runs several reads
+// runs them in `recogniseOnce` (lib/caller-once.ts, 2027-01-01).
+// Keyed by surface: the same person is masked differently on each, and one
+// request may ask on two (the CRM's badge asks for the member and the account).
 const loadUser = cache(async (surface: ViewSurface): Promise<User | null> => {
   const supabase = await createClient()
   // Who is calling, from the JWT's own claims. `getClaims()` verifies the
@@ -28,7 +31,8 @@ const loadUser = cache(async (surface: ViewSurface): Promise<User | null> => {
   // and its render (2026-09-11). Everything about the PERSON is still read
   // fresh below, so a deactivated account or a changed title takes effect on
   // the next request exactly as before.
-  const { data: verified } = await supabase.auth.getClaims()
+  const { data: verified, error: unverified } = await supabase.auth.getClaims()
+  if (unverified) forgetCaller(surface)
   const authUserId = verified?.claims.sub
   if (!authUserId) return null
 
@@ -49,7 +53,7 @@ const loadUser = cache(async (surface: ViewSurface): Promise<User | null> => {
   // the function refuses an account that may not switch views.
   const person = surface === 'portal' ? viewAsPersonId(jar.get(VIEW_AS_PERSON_COOKIE)?.value) : null
 
-  const [{ data }, { data: perms }, { data: acts }, { data: fields }, { data: stored }, { data: reached }, masked, viewed] = await Promise.all([
+  const answers = await Promise.all([
     supabase.from('users').select('*').eq('id', authUserId).single(),
     // Resolved in the database because that is where the answer lives: an
     // explicit per-person row, then the holder's title, then their role's
@@ -81,6 +85,9 @@ const loadUser = cache(async (surface: ViewSurface): Promise<User | null> => {
           .rpc('view_as_person', { p_user: person })
       : null,
   ])
+  const [{ data }, { data: perms }, { data: acts }, { data: fields }, { data: stored }, { data: reached }, masked, viewed] = answers
+  // supabase-js answers a failed read, it does not throw: what was not read counts as not held, and is not kept.
+  if (answers.some(a => a && 'error' in a && a.error)) forgetCaller(surface)
 
   const row = data as (Omit<User, 'permissions'> | null)
   if (!row || !row.is_active) return null
@@ -162,7 +169,7 @@ const loadUser = cache(async (surface: ViewSurface): Promise<User | null> => {
 /** Inside an AI's question (2026-12-25, lib/mcp/session.ts) the caller is the person whose AI it is, with the tabs it reads. */
 const callerOn = (surface: ViewSurface): Promise<User | null> => {
   const agent = agentSession()
-  return agent ? Promise.resolve(agent.user) : loadUser(surface)
+  return agent ? Promise.resolve(agent.user) : rememberedCaller(surface, () => loadUser(surface))
 }
 
 /** The caller, anywhere but the member app: the portal, `/`, print pages. */
