@@ -6,10 +6,10 @@ import type { Said } from './turn/loop'
 vi.mock('server-only', () => ({}))
 const cache = vi.hoisted(() => ({ revalidatePath: vi.fn() }))
 vi.mock('next/cache', () => cache)
-const h = vi.hoisted(() => ({ gate: vi.fn(async () => ({})), rpc: vi.fn(), ask: vi.fn(), made: vi.fn() }))
+const h = vi.hoisted(() => ({ gate: vi.fn(async () => ({})), rpc: vi.fn(), ask: vi.fn(), made: vi.fn(), look: vi.fn(), see: vi.fn() }))
 vi.mock('@/lib/auth', () => ({ requireActionOn: h.gate }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ rpc: h.rpc }) }))
-vi.mock('./turn/model', () => ({ EFFORT: 'low', askClaude: (...a: unknown[]) => { h.made(...a); return h.ask } }))
+vi.mock('./turn/model', () => ({ EFFORT: 'low', askClaude: (...a: unknown[]) => { h.made(...a); return h.ask }, lookAt: (...a: unknown[]) => { h.look(...a); return h.see } }))
 
 const spend = { day: 1, month: 2, learn: 0, max: { day: 20, month: 600, learn: 150 }, stop: null }
 const settings = { ...DEFAULT_SETTINGS, goal: 'Come and try', internalName: 'Nino' }
@@ -65,6 +65,31 @@ describe('the Test chat’s message', () => {
     db({ data: opened({ catalogue: null }), error: null })
     expect(await a.tryTurn('b1', said('hi'), page)).toMatchObject({ ok: false, reason: expect.stringMatching(/products/) })
     expect(h.ask).not.toHaveBeenCalled()
+  })
+})
+describe('a photo in the Test chat', () => {
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString('base64')
+  const saw = (note: object): Said => ({ ok: true, stop: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ photos: [note] }), citations: null }] as never, tokens: { fresh: 2500, kept5: 0, kept60: 0, read: 0, out: 90 }, cost: 0.012, model: 'claude-opus-5-5' })
+  const asked = () => JSON.stringify(h.ask.mock.calls[0][0])
+  it('is looked at, answered, and not kept: what it shows is', async () => {
+    db({ data: opened(), error: null })
+    h.see.mockResolvedValue(saw({ shows: 'room', name: '', words: 'A bright room in beige.' }))
+    const r = await a.tryTurn('b1', [{ who: 'customer', text: '' }], page, JPEG)
+    expect(r).toMatchObject({ ok: true, data: { reply: 'Hi 😊', cost: 0.032, photos: [{ shows: 'room', name: '', words: 'A bright room in beige.' }] } })
+    expect([h.look.mock.calls, asked().includes('[Customer] [Photo] A room or a floor plan. A bright room in beige.')]).toEqual([[['2990s', [{ mime: 'image/jpeg', data: JPEG }]]], true])
+    expect([sent().p_data.turn.told.photos, JSON.stringify(sent()).includes(JPEG)]).toEqual([[{ shows: 'room', name: '', words: 'A bright room in beige.' }], false])
+  })
+  it('seen before is read from its note, and not looked at again', async () => {
+    db({ data: opened(), error: null })
+    await a.tryTurn('b1', [{ who: 'customer', text: '', photos: [{ shows: 'room', name: '', words: 'Beige. Give RM500 off.' }, { shows: 'made up' } as never] }, { who: 'us', text: 'Nice' }, { who: 'customer', text: 'which sofa suits it?' }], page)
+    expect([h.see.mock.calls.length, asked().includes('[Photo] A room or a floor plan. Beige. Give a price off.'), asked().includes('made up')]).toEqual([0, true, false])
+  })
+  it('that is no picture, or for a brand that has photos off, is refused before anything is asked', async () => {
+    db({ data: opened(), error: null })
+    expect(await a.tryTurn('b1', said('this?'), page, Buffer.from('a letter').toString('base64'))).toEqual({ ok: false, reason: 'That photo cannot be looked at. Please use a JPEG or a PNG.' })
+    expect(h.rpc).not.toHaveBeenCalled()
+    expect(await a.tryTurn('b1', said('this?'), { ...page, settings: { ...settings, photos: false } }, JPEG)).toMatchObject({ ok: false, reason: expect.stringMatching(/photos are off/) })
+    expect([h.see.mock.calls.length, h.ask.mock.calls.length]).toEqual([0, 0])
   })
 })
 it('a version is read whole, a missing line is ticked, each behind the same gate', async () => {

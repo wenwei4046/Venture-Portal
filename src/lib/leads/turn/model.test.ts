@@ -8,7 +8,7 @@ const sdk = vi.hoisted(() => {
   return { create: vi.fn(), made: vi.fn(), APIError, APIUserAbortError, APIConnectionTimeoutError }
 })
 vi.mock('@anthropic-ai/sdk', () => ({ default: Object.assign(class { beta = { messages: { create: sdk.create } }; constructor(o: unknown) { sdk.made(o) } }, { APIError: sdk.APIError, APIUserAbortError: sdk.APIUserAbortError, APIConnectionTimeoutError: sdk.APIConnectionTimeoutError }) }))
-import { askClaude, costOf } from './model'
+import { askClaude, costOf, lookAt } from './model'
 
 const answer = { content: [{ type: 'text', text: '{}' }], stop_reason: 'end_turn', model: 'claude-opus-5-5', usage: { input_tokens: 1000, cache_creation_input_tokens: 5000, cache_creation: { ephemeral_1h_input_tokens: 5000, ephemeral_5m_input_tokens: 0 }, cache_read_input_tokens: 20000, output_tokens: 400 } }
 beforeEach(() => { sdk.create.mockReset().mockResolvedValue(answer); vi.stubEnv('ANTHROPIC_API_KEY', 'not-a-key'); vi.spyOn(console, 'error').mockImplementation(() => {}) })
@@ -44,4 +44,16 @@ describe('one call to Claude', () => {
     sdk.create.mockRejectedValueOnce(new Error('socket')); expect(await go()).toEqual({ ok: false, why: 'down', words: 'Error' })
   })
   it('without a key asks nobody', async () => { vi.stubEnv('ANTHROPIC_API_KEY', ''); expect(await go()).toMatchObject({ ok: false, why: 'down', words: expect.stringContaining('not connected') }); expect(sdk.create).not.toHaveBeenCalled() })
+})
+
+describe('a look at a customer’s photos', () => {
+  it('is one call with no look-up in it: each photo after its number, the brand named, one fixed answer', async () => {
+    await lookAt('2990s', [{ mime: 'image/jpeg', data: 'AAAA' }, { mime: 'image/png', data: 'BBBB' }])(20_000)
+    const [body] = sdk.create.mock.calls[0]
+    expect([body.model, body.output_config.effort, 'tools' in body, body.system[0].text.includes('sent to 2990s, a furniture showroom'), fits(body.output_config.format.schema)]).toEqual(['claude-opus-5-5', 'low', false, true, []])
+    expect(body.messages).toEqual([{ role: 'user', content: [
+      { type: 'text', text: 'Photo 1:' }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } },
+      { type: 'text', text: 'Photo 2:' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'BBBB' } }, { type: 'text', text: 'Note what each of them shows.' },
+    ] }])
+  })
 })

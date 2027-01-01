@@ -11,6 +11,20 @@
 .why { cursor: pointer; padding: 0; border: none; background: transparent; font: inherit; color: rgb(var(--lv-accent)); text-decoration: underline; text-underline-offset: 2px; }
 .used { margin: 8px 0 0; text-align: center; font-size: 11px; font-variant-numeric: tabular-nums; color: rgb(var(--lv-fg-4)); }
 
+/* A photo put in as the customer's: picked, sent, and what was seen of it. */
+.add { cursor: pointer; flex: none; position: relative; display: grid; place-items: center; width: 30px; height: 30px; margin-left: -8px; border-radius: 50%; color: rgb(var(--lv-fg-3)); }
+.add:hover { background: rgb(var(--lv-page)); color: rgb(var(--lv-fg)); }
+.add:focus-within { outline: 2px solid rgb(var(--lv-accent)); outline-offset: 1px; }
+.add:has(input:disabled) { cursor: default; background: transparent; color: rgb(var(--lv-disabled)); }
+.add input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: inherit; }
+.picked { position: relative; width: 72px; margin: 0 0 8px 8px; }
+.picked img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 10px; border: 1px solid rgb(var(--lv-line)); }
+.picked button { cursor: pointer; position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; background: rgb(var(--lv-fg)); color: rgb(var(--lv-surface)); }
+.cannot { margin: 0 0 8px; font-size: 12px; line-height: 1.45; color: rgb(var(--lv-accent)); }
+.photo { display: block; max-width: 70%; max-height: 260px; border-radius: 12px; border: 1px solid rgb(var(--lv-line)); }
+.saw { max-width: 86%; display: flex; align-items: baseline; gap: 5px; font-size: 12px; line-height: 1.45; color: rgb(var(--lv-fg-3)); }
+.saw svg { flex: none; align-self: flex-start; margin-top: 3px; }
+
 .body { display: flex; flex-direction: column; max-height: min(66vh, 640px); margin: 0 -22px; padding: 0 22px; overflow-y: auto; }
 .body p { margin: 0; }
 .to { padding-bottom: 14px; font-size: 14px; line-height: 1.5; color: rgb(var(--lv-warn)); }

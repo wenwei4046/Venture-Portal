@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { TOOLS, type Answer } from '@/lib/leads/lookups/list'
 import type { Tried } from '@/lib/leads/turn-actions'
 import { usd } from '@/lib/leads/turn/lists'
+import { seenLine } from '@/lib/leads/turn/see'
 import { CHECKS, whyHanded } from '@/lib/leads/turn/why'
 import { Sheet } from './ToolsTab'
 import Modal from './ui/Modal'
@@ -27,6 +28,8 @@ export default function WhyReply({ turn, onClose }: { turn: Tried | null; onClos
     <Modal open onClose={onClose} title="Why this reply" width={760} foot={<button type="button" className={a.light} onClick={onClose}>Close</button>}>
       <div className={t.body}>
         {turn.handed ? <p className={t.to}>A person takes over: {whyHanded(turn.handed)}.{turn.note ? ` ${turn.note}` : ''}{turn.words ? ` (${turn.words})` : ''}</p> : turn.note ? <p className={t.to}>For the colleague: {turn.note}</p> : null}
+
+        {turn.photos.length ? <Part title="The customer’s photo">{turn.photos.map((p, i) => <p key={i}>{seenLine(p)}</p>)}</Part> : null}
 
         <Part title="Looked up">
           {turn.looks.length ? turn.looks.map((l, i) => (

@@ -1,5 +1,6 @@
 'use client'
 
+import { tooLarge } from '@/lib/leads/lookups/files'
 import { isFilm, MAX_PHOTOS, type ProductDoc, type Shot } from '@/lib/marketing/stories'
 import { withoutPhotos } from '@/lib/marketing/story-edit'
 import { useDrop, useMenu, type DropItem } from '../frame/Drop'
@@ -32,18 +33,21 @@ export default function PhotosTab({ d, can, put, cut, onFiles, onLibrary, busy }
     <div className={`${s.shots} ${s.gallery}`} {...hands}>
       {shown.map(p => {
         const pic = tileSrc(p)
-        const name = p.id === main ? 'Main photo' : `${isFilm(p) ? 'Video' : 'Photo'} ${d.photos.indexOf(p) + 1}`
+        // Lead View sends a customer what a chat can take (2027-01-02): one that is too large says so here, where it can be changed for a smaller one.
+        const heavy = tooLarge(p)
+        const name = `${p.id === main ? 'Main photo' : `${isFilm(p) ? 'Video' : 'Photo'} ${d.photos.indexOf(p) + 1}`}${heavy ? `, ${heavy.replace('O', 'o')}: too large for a chat` : ''}`
+        const title = heavy ? `${p.name ? `${p.name}. ` : ''}${heavy}: too large to be sent to a customer in a chat` : p.name
         const inner = (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element -- the product's own photo */}
             {pic ? <img src={p.id === main ? srcOf(p) ?? pic : pic} alt="" loading="lazy" draggable={false} /> : <Icon name="play" />}
             {pic && isFilm(p) ? <i className={s.film} aria-hidden="true"><Icon name="play" /></i> : null}
-            {p.id === main ? <span className={s.tag}><Icon name="main" />Main</span> : null}
+            {p.id === main ? <span className={s.tag}><Icon name="main" />Main</span> : heavy ? <span className={s.tag}>{heavy}</span> : null}
           </>
         )
         return can
-          ? <button key={p.id} type="button" className={s.shot} data-photo={p.id} title={p.name} aria-label={name} aria-haspopup="menu" onClick={e => choose(e, { label: name, items: items(p) })}>{inner}</button>
-          : <a key={p.id} className={s.shot} title={p.name} aria-label={name} href={srcOf(p) ?? undefined} target="_blank" rel="noreferrer">{inner}</a>
+          ? <button key={p.id} type="button" className={s.shot} data-photo={p.id} title={title} aria-label={name} aria-haspopup="menu" onClick={e => choose(e, { label: name, items: items(p) })}>{inner}</button>
+          : <a key={p.id} className={s.shot} title={title} aria-label={name} href={srcOf(p) ?? undefined} target="_blank" rel="noreferrer">{inner}</a>
       })}
       {can && d.photos.length < MAX_PHOTOS ? <AddPhotos label="photos or videos" films tablets={!d.typed} busy={busy} onFiles={onFiles} onLibrary={onLibrary} /> : null}
     </div>

@@ -96,6 +96,15 @@ describe('2 · one product', () => {
     expect([/That fabric/, /That sofa/, /That seat size/].map(t => part(a, t)?.lines?.[0])).toEqual(['MERANTI does not come in linen. These are the fabrics it comes in.', 'MERANTI is not sold as 9-seater at a price in the system. These are the sofas it is sold as.', 'MERANTI does not come with a 28″ seat. It comes in 24″, 30″.'])
     expect(rows(a, /whole sofa/)!.length).toBeGreaterThan(10)
   })
+  it('a leather it does not come in: said, with every fabric it does and what that costs', () => {
+    const a = one('meranti', { layout: '3-seater', size: '24', fabric: 'full thick leather' })
+    expect([part(a, /That fabric/)?.lines, part(a, /Fabrics/)!.lines!.length > 1, part(a, /^Price$/), rows(a, /whole sofa/)![0].slice(0, 4), a.missing.filter(m => m.what === 'price' && !/ in Price/.test(m.about))]).toEqual([['MERANTI does not come in full thick leather. These are the fabrics it comes in.'], true, undefined, ['3-seater', '1A + 2A', '24″', '2,500'], []])
+  })
+  it('a colour no fabric is called by: those near it, by the names they have', () => {
+    const a = one('meranti', { layout: '3-seater', size: '24', fabric: 'yellow' })
+    expect([part(a, /That colour/)?.lines, part(a, /Fabrics/)?.lines?.map(l => /(\w+) in /.exec(l)?.[1])]).toEqual([['No colour of MERANTI is called yellow. Near it, by their names: Gold.'], ['SONGKET']])
+    expect([ask('search_products', { covered: 'off white' }).is, ask('search_products', { covered: 'purple' }).is]).toEqual(['found', 'none'])
+  })
   it('single pieces, its left and its right once, and that a sofa is not always their sum', () => {
     const a = one('meranti', { layout: 'pieces', size: '24', fabric: 'fabric' })
     expect(rows(a, /Single pieces/)!.slice(0, 3)).toEqual([['1A', '24″', '1,000'], ['2A', '24″', '1,700'], ['L', '24″', '1,500']])

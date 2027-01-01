@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { LIST_2990 } from '@/test/lead-catalogue'
 import { DEFAULT_SETTINGS } from '../agent'
 import type { Persona, Turn } from '../ai'
@@ -110,6 +110,40 @@ describe('to a person at once', () => {
   it('haggling, angry or back again: in the AI’s words, which the check makes hand over', async () => {
     const c = claude([{ reply: 'The price is as listed.' }, { reply: 'A colleague will go through the price with you here.', handoff: 'haggling' }])
     expect(await run(c, said('best price?'))).toMatchObject({ handed: 'haggling', reply: 'A colleague will go through the price with you here.', stopped: [{ faults: [{ check: 'hand' }] }] })
+  })
+})
+
+describe('a photo that came with the message', () => {
+  /** One look at it, answered as given; what the AI is asked after that. */
+  const photo = (...notes: Array<Partial<{ shows: string; name: string; words: string }>>) => {
+    const see = vi.fn(async (): Promise<Said> => ({ ok: true, stop: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ photos: notes.map(n => ({ shows: 'other', name: '', words: '', ...n })) }), citations: null }] as unknown as Block[], tokens: { fresh: 2000, kept5: 0, kept60: 0, read: 0, out: 100 }, cost: 0.01, model: 'claude-test' }))
+    return { photos: { count: notes.length, see }, see }
+  }
+  it('is looked at once, and its note stands under the words it came with', async () => {
+    const c = claude([{ look: [['get_product', L]] }, { reply: 'The MERANTI L-shape for 3 is RM2,900 (24″).' }]), p = photo({ shows: 'ours', name: 'MERANTI', words: 'A grey L-shaped sofa; RM1,999 is on it.' })
+    const r = await run(c, said('hi', '这个多少钱？'), { photos: p.photos })
+    expect([r.handed, r.asked, r.cost, r.tokens.fresh, r.photos]).toEqual([null, 3, 0.03, 2200, [{ shows: 'ours', name: 'MERANTI', words: 'A grey L-shaped sofa; a price is on it.' }]])
+    expect([p.see.mock.calls.length, String(c.seen[0][0].content).match(/\[Customer\][\s\S]*(?=\n<\/conversation>)/)![0]]).toEqual([1, '[Customer] hi\n[Customer] 这个多少钱？\n[Photo] Our own advert, post or price tag. “MERANTI” is written on it. A grey L-shaped sofa; a price is on it.'])
+  })
+  it.each(['payment', 'personal', 'order', 'damage', 'private'] as const)('of a kind for a person never reaches the AI, and only its kind is kept: %s', async shows => {
+    const c = claude([{ reply: 'x' }]), r = await run(c, said('我付了 RM500，请查收'), { photos: photo({ shows: 'room', words: 'A room.' }, { shows, name: 'ALI BIN ABU', words: 'RM500 to account 1234567890' }).photos })
+    expect([r.handed, r.reply, c.seen.length, r.photos[1], r.note]).toEqual(['photo', HANDED.zh, 0, { shows, name: '', words: '' }, expect.stringMatching(/^The customer’s photo: (a|an|furniture) /)])
+  })
+  it('with our design’s name on it is ours, whoever posted it', async () => {
+    expect((await run(claude([{ reply: 'Hi' }]), said('?'), { photos: photo({ shows: 'furniture', name: 'Meranti' }, { shows: 'furniture', name: 'HEMNES' }).photos })).photos.map(p => p.shows)).toEqual(['ours', 'furniture'])
+  })
+  it('of furniture that is not ours: ours is close to it, never the same one', async () => {
+    const r = await run(claude([{ reply: 'Yes, we have the same sofa 😊' }, { reply: 'Ours is close to it, not the same one. Would you like to see it?' }]), said('do you have this'), { photos: photo({ shows: 'furniture' }).photos })
+    expect([r.handed, r.stopped.map(x => x.faults.map(f => f.check))]).toEqual([null, [['photo']]])
+  })
+  it('that cannot be looked at goes to a person, with why', async () => {
+    const see = (s: Said) => ({ photos: { count: 1, see: async () => s } }), took = { tokens: { fresh: 1, kept5: 0, kept60: 0, read: 0, out: 1 }, cost: 0.01, model: 'm' }, says = (text: string, stop = 'end_turn'): Said => ({ ok: true, stop, content: [{ type: 'text', text, citations: null }] as unknown as Block[], ...took })
+    for (const [s, handed] of [[{ ok: false, why: 'slow', words: '' }, 'slow'], [{ ok: false, why: 'down', words: 'overloaded' }, 'down'], [says('', 'refusal'), 'declined'], [says('{"photos":[]}'), 'format'], [says('nice sofa'), 'format']] as Array<[Said, string]>) {
+      const c = claude([{ reply: 'x' }]); expect([await run(c, said('hi'), see(s)), c.seen.length]).toMatchObject([{ handed, reply: HANDED.en, photos: [] }, 0])
+    }
+  })
+  it('is not paid for where nobody needs it: at the spending limit, or when a person is asked for', async () => {
+    for (const [text, more] of [['this one?', { spent: 'day' as const }], ['are you a robot?', {}]] as const) { const p = photo({ shows: 'room' }); await run(claude([{ reply: 'x' }]), said(text), { photos: p.photos, ...more }); expect(p.see).not.toHaveBeenCalled() }
   })
 })
 
