@@ -8,7 +8,8 @@
  *   so only this server's key may send to subscriptions made with its public key.
  *
  * WebCrypto only (`crypto.subtle`): the same code runs in Node and in workerd,
- * and no package reaches the server bundle. Pure but for the clock and the
+ * and no package reaches the server bundle. The watch outside Venture (watch/)
+ * sends with this very file, from Cloudflare. Pure but for the clock and the
  * random salt / ephemeral key, which a test may hand in.
  */
 
@@ -81,11 +82,11 @@ export async function encrypt(plaintext: Uint8Array, sub: Pick<Subscription, 'p2
   } else {
     const pair = (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])) as CryptoKeyPair
     asPrivate = pair.privateKey
-    asPublic = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))
+    asPublic = new Uint8Array((await crypto.subtle.exportKey('raw', pair.publicKey)) as ArrayBuffer)
   }
   const salt = fixed ? fromB64url(fixed.salt) : crypto.getRandomValues(new Uint8Array(16))
 
-  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, asPrivate, 256))
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey } as Parameters<SubtleCrypto['deriveBits']>[0], asPrivate, 256))
   const ikm = await hkdf(shared, authSecret, concat(enc.encode('WebPush: info\0'), uaPublic, asPublic), 32)
   const cek = await hkdf(ikm, salt, enc.encode('Content-Encoding: aes128gcm\0'), 16)
   const nonce = await hkdf(ikm, salt, enc.encode('Content-Encoding: nonce\0'), 12)

@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "venture-watch",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+
+  // Every minute (UTC, but a minute is a minute).
+  "triggers": { "crons": ["* * * * *"] },
+
+  // One address and no other: a workers.dev or a preview link would be a second door, one Access does not stand at.
+  "routes": [{ "pattern": "watch.houzsventure.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // `npx wrangler d1 create venture-watch` prints the id to put here (README.md › Going live).
+  "d1_databases": [{ "binding": "DB", "database_name": "venture-watch", "migrations_dir": "migrations" }],
+
+  // Addresses, all public already. Nothing here is a key.
+  "vars": {
+    "WATCH_URL": "https://watch.houzsventure.com",
+    "PORTAL_URL": "https://erp.houzsventure.com",
+    // Where the portal's app may be installed from: the only pages that may speak to /phone/*.
+    "PORTAL_ORIGINS": "https://erp.houzsventure.com,https://venture-portal-chi.vercel.app",
+    "SUPABASE_URL": "https://gixpptmfuryskbwkmiwz.supabase.co"
+  },
+
+  // Names only. `npx wrangler secret put <NAME>` sets each; README.md says what each one is.
+  "secrets": {
+    "required": ["SUPABASE_ANON_KEY", "WATCH_VAPID_PUBLIC_KEY", "WATCH_VAPID_PRIVATE_KEY", "ACCESS_TEAM_DOMAIN", "ACCESS_AUD", "OWNER_EMAIL"]
+  },
+
+  "observability": { "enabled": true }
+}
