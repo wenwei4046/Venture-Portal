@@ -1060,6 +1060,9 @@ describe('a send whose page’s Create was unticked', () => {
   it('prices no quote once the Quote’s Create is closed', async () => {
     mocks.getUser.mockResolvedValue(member(['rev.quote.create']))
     expect(await calculateMemberQuote(quote)).toEqual({ ok: false, error: 'Pricing a quote is not open to your account.' })
+    // Nor for a caller the database did not answer for the first time it was asked (2027-01-01): nothing read is not nothing closed.
+    mocks.getUser.mockResolvedValueOnce(null)
+    expect(await calculateMemberQuote(quote)).toEqual({ ok: false, error: 'Sign in with an active work account.' })
     expect(mocks.rpc).not.toHaveBeenCalled()
     expect(mocks.adminClient).not.toHaveBeenCalled()
   })

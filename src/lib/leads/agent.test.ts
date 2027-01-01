@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { agentCards, answersPrompt, DEFAULT_SETTINGS, fileStatus, readable, settingsOf, settingsPrompt, sourcesSummary, topicOf, type DataFile } from './agent'
+import { describe, expect, it, vi } from 'vitest'
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+vi.mock('server-only', () => ({}))
+import { agentCards, answersPrompt, BOX_MAX, DEFAULT_SETTINGS, fileStatus, readable, settingsOf, settingsPrompt, sourcesSummary, tooLong, topicOf, type DataFile } from './agent'
+import { agentMore } from './agent-read'
 
 const file = (over: Partial<DataFile> = {}): DataFile => ({
   id: 'f1', brandId: 'b1', category: 'Catalogues', kind: 'file', name: 'Catalogue.pdf', path: 'files/x/Catalogue.pdf', url: null, mime: 'application/pdf',
@@ -21,6 +25,33 @@ describe('the agent’s settings', () => {
     expect(p).toContain('Ask for it after 3 of your replies, or straight away when the customer mentions Price')
     expect(p).toContain('- after 5 of your replies in one conversation')
     expect(settingsPrompt(settingsOf({ phone: { on: false } }))).toContain('Do not ask for it.')
+  })
+  // 2990s' tone of 19 Nov 2026 was 961 letters; each save kept 600 of them and nobody was told.
+  it('are read back whole, however long: a tone of 961 letters, and every other box', () => {
+    const tone = 'Warm, like the best salesperson in the showroom. '.repeat(20).slice(0, 961)
+    expect(settingsOf(JSON.parse(JSON.stringify(settingsOf({ toneNote: tone })))).toneNote).toBe(tone)
+    const x = 'x'.repeat(9_000), s = settingsOf({ goal: x, toneNote: x, instr: x, sellNote: x, avoidNote: x, howGoal: x, handNote: x, phone: { ask: x, wordsAsk: x }, learn: { custom: [{ id: 'c', name: 'Stock', text: x }] } })
+    for (const text of [s.goal, s.toneNote, s.instr, s.sellNote, s.avoidNote, s.howGoal, s.handNote, s.phone.ask, s.phone.wordsAsk, s.learn.custom[0].text]) expect(text).toHaveLength(9_000)
+  })
+  it('say which box holds too much, and nothing while all of them fit', () => {
+    const page = (settings: unknown, more = {}) => tooLong({ settings: settingsOf(settings), answers: [], playbook: [], ...more })
+    const x = (n: number) => 'x'.repeat(n)
+    expect(page({ goal: x(BOX_MAX.goal), toneNote: x(BOX_MAX.note), sellNote: x(BOX_MAX.note), howGoal: x(BOX_MAX.howGoal), phone: { ask: x(BOX_MAX.ask) } })).toBeNull()
+    expect(page({ toneNote: x(2140) })).toBe('Tone is 140 letters too long (2,140 of 2,000). Shorten it, then save.')
+    for (const s of [{ goal: x(1001) }, { howGoal: x(4001) }, { instr: x(2001) }, { sellNote: x(2001) }, { avoidNote: x(2001) }, { handNote: x(2001) }, { phone: { ask: x(601) } }, { phone: { wordsAsk: x(601) } }, { learn: { custom: [{ id: 'c', name: 'Stock', text: x(2001) }] } }])
+      expect(page(s)).toMatch(/is 1 letter too long/)
+    expect(page({}, { answers: [{ id: 'a', question: 'Do you deliver to Penang?', answer: x(2001) }] })).toContain('The fixed answer to “Do you deliver to Penang?” is')
+    expect(page({}, { playbook: [{ id: 'p', active: true, name: 'Too expensive', words: '', approaches: [], reply: x(2001) }] })).toContain('The reply in “Too expensive” is')
+    expect(page({}, { memory: [{ id: 'm', kind: 'fixed', outletId: null, body: x(1001), status: 'on', dir: null }] })).toContain('The line “')
+    expect(page({}, { fileQs: [{ kind: 'file', ref: 'f', question: 'price?', instruction: x(1001), custom: true }] })).toContain('The note on “price?” is')
+  })
+  it('keep the name the team gave it out of everything the AI is handed', async () => {
+    const more = { settings: { internalName: 'Nino', toneNote: 'Warm' }, answers: [{ id: 'a1', question: 'Penang?', answer: 'No.' }], playbook: [], knowledge: [], memory: [], fileQs: [], suggestions: [] }
+    const client = { rpc: async (fn: string) => (fn === 'lead_ai_more' ? { data: more, error: null } : { data: null, error: { message: 'not here' } }) } as unknown as SupabaseClient
+    const got = (await agentMore(client, 'b1', today))!
+    expect(got.settings.internalName).toBe('Nino')
+    expect(got.ask.system).toContain('Warm')
+    expect(JSON.stringify([got.ask, got.cards([])])).not.toMatch(/nino/i)
   })
   it('word the fixed answers and only the active playbook situations', () => {
     const p = answersPrompt([{ id: 'a1', question: 'Penang?', answer: 'Klang Valley only.' }],
