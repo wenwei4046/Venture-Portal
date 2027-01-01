@@ -1,5 +1,6 @@
 "use server";
 
+import { recogniseOnce } from "@/lib/caller-once";
 import type { ArenaWindow } from "@/lib/member/arena";
 import type { MemberReadContext } from "@/lib/member/types";
 import {
@@ -84,16 +85,19 @@ export type MemberReadSlot = { value: unknown } | { thrown: string };
  * slowest one's. Each read is the very action the app called before, with its
  * own checks under the caller's own session, so nothing is reachable here that
  * was not reachable one by one. Writes never come this way.
+ *
+ * Between them the reads recognise their caller once (2027-01-01, lib/caller-once.ts): each used to ask the database the
+ * same six questions about the same person again. That answer goes with the batch; the next one asks anew.
  */
 export async function readMemberBatch(reads: MemberRead[]): Promise<MemberReadSlot[]> {
   if (!Array.isArray(reads) || reads.length === 0 || reads.length > 16) throw new Error("Ask for between 1 and 16 reads.");
-  return Promise.all(reads.map(async (read): Promise<MemberReadSlot> => {
+  return recogniseOnce(() => Promise.all(reads.map(async (read): Promise<MemberReadSlot> => {
     try {
       return { value: await readOne(read) };
     } catch (error) {
       return { thrown: error instanceof Error ? error.message.slice(0, 250) : "The read failed." };
     }
-  }));
+  })));
 }
 
 function readOne(read: MemberRead): Promise<unknown> {

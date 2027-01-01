@@ -347,23 +347,23 @@ export const LEADS: readonly PortalTool[] = [
     name: 'lead_showroom_visits',
     title: 'Showroom visits',
     area: 'Lead View',
-    about: 'The showrooms\' own log of who came: outlet, customer, salesperson, brand, where they heard of us, what they asked about, and the sale once it closed. A visit is here when it was made or bought in the days asked for; visits count by the day they came, orders and sales by the day they bought. Totals by outlet, salesperson and source.',
-    also: 'walk in customers showroom sales orders closed close sales person performance source facebook xhs google referral organic follow up not buying',
+    about: 'The showrooms\' own log of who came: outlet, customer, salesperson, brand, where they heard of us, what they asked about, why they bought or have not (pressed and written, of the status it has and of an earlier one), and the sale once it closed. A visit is here when it was made or bought in the days asked for; visits count by the day they came, orders and sales by the day they bought. Totals by outlet, salesperson and source. Whoever comes or orders is often not who chatted: conversation_id is a phone that matches, never the measure of what a chat, or the AI Agent, brought.',
+    also: 'walk in customers showroom sales orders closed close sales person performance source facebook xhs google referral organic follow up not buying reason why objection',
     pages: ['/leads/list'],
     may: opens,
     input: {
       branch: BRANCH,
       status: choice('How the visit stands.', ['any', 'follow_up', 'close_sales', 'not_buying'], 'any'),
-      search: text('Words in the customer, phone, salesperson, brand, source, product or order number.'),
+      search: text('Words in the customer, phone, salesperson, brand, source, product, order number or why.'),
       ...daysAsked('this_month'),
     },
     async run(a, ctx) {
-      const [{ loadVisits }, { phoneText, sourceLabel, statusLabel }] = await Promise.all([import('@/lib/leads/server'), import('@/lib/leads/visits')])
+      const [{ loadVisits }, { phoneText, sourceLabel, statusLabel, whyLine }] = await Promise.all([import('@/lib/leads/server'), import('@/lib/leads/visits')])
       const days = askedDays(a, ctx.today, YEAR)
       const [{ places }, read] = await Promise.all([readPlaces(), loadVisits(days.from, days.to)])
       const branch = branchOf(places, a.branch), brandAt = new Map(places.outlets.map(o => [o.id, o.brandId]))
       const visits = got(read).filter(v => (a.status === 'any' || v.status === a.status) && passesBranch(branch, v.outletId, brandAt.get(v.outletId))
-        && (finds(a.search, v.name, v.phone, v.salesPerson, v.brand, sourceLabel(v.source), v.products, v.items, v.orderNo) || (!!a.search && v.phone.includes(a.search.replace(/[\s-]/g, '') || ' '))))
+        && (finds(a.search, v.name, v.phone, v.salesPerson, v.brand, sourceLabel(v.source), v.products, v.items, v.orderNo, ...v.whys.map(whyLine)) || (!!a.search && v.phone.includes(a.search.replace(/[\s-]/g, '') || ' '))))
       const inDays = (day: string | null) => !!day && day >= days.from && day <= days.to
       const totals = (vs: typeof visits) => {
         const bought = vs.filter(v => v.status === 'close_sales' && inDays(v.purchaseOn))
@@ -377,7 +377,9 @@ export const LEADS: readonly PortalTool[] = [
           id: v.id, came: v.visitOn, outlet: places.outlet(v.outletId), customer: v.name, phone: phoneText(v.phone), salesperson: v.salesPerson, brand: v.brand, source: sourceLabel(v.source),
           asked_about: cut(v.products, 120), price_offered: v.priceOffered === null ? null : r2(Number(v.priceOffered)), status: statusLabel(v.status),
           bought: v.purchaseOn, order: v.orderNo, items: cut(v.items, 160), sales: v.sales === null ? null : r2(Number(v.sales)), repeat_customer: v.repeat || null,
-          remarks: cut([v.remarks, v.purchaseReason, v.purchaseRemarks].filter(Boolean).join(' · '), 160), conversation_id: v.contactId,
+          why: v.whys.find(w => w.status === v.status)?.picks, why_in_their_words: v.purchaseReason,
+          why_before: v.whys.filter(w => w.status !== v.status).map(w => said({ status: statusLabel(w.status), on: w.on, why: w.picks, in_their_words: w.said })),
+          remarks: [v.remarks, v.purchaseRemarks].filter(Boolean).join(' · '), conversation_id: v.contactId,
         })),
         ...onPortal(ctx, '/leads/list', { v: 'visits', m: days.to.slice(0, 7) }),
       }

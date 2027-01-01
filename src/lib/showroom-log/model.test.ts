@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { SECTIONS, showroomFields } from '@/test/showroom-fields'
-import { asked, blankForm, formOf, formPayload, formProblem, homeFromRow, isLogCode, phoneFound, withVisit, wordOf, type LogFieldDef, type LogForm } from './model'
+import { SECTIONS, showroomFields, showroomWhys } from '@/test/showroom-fields'
+import { asked, blankForm, formOf, formPayload, formProblem, homeFromRow, inWords, isLogCode, phoneFound, withVisit, wordOf, type LogFieldDef, type LogForm } from './model'
 import { listed, namesIn, renamed, shownProduct, typedAs } from './products'
 
-const home = { today: '2026-12-30', brands: ["2990's"], me: 'Elvis', meId: 'e', staff: [{ id: 'e', name: 'Elvis' }, { id: 'o', name: 'Other' }], fields: showroomFields(["2990's"]), sections: SECTIONS }
+const home = { today: '2026-12-30', brands: ["2990's"], me: 'Elvis', meId: 'e', staff: [{ id: 'e', name: 'Elvis' }, { id: 'o', name: 'Other' }], fields: showroomFields(["2990's"]), whys: [] as LogFieldDef[], sections: SECTIONS }
 const ok: LogForm = { ...blankForm(home), phone: '012-345 6789', name: 'Ana', repeat: 'new', source: 'facebook', products: ["[2990's] Sofa - Trrbu"], status: 'follow_up' }
 const at = (p: Partial<LogForm>, h: typeof home = home) => formProblem({ ...ok, ...p }, h)?.at ?? null
 
@@ -53,7 +53,31 @@ describe('the showrooms’ visit log', () => {
     const won = { status: 'close_sales' as const, items: ['A'], sales: '1', orderNo: '1' }
     expect([formProblem({ ...ok, ...won }, h), at({ ...won, extra: { x1: 'lots' } }, h), at({ ...won, extra: { x1: '3,000' } }, h)]).toEqual([{ at: 'x1', why: 'Budget, please.' }, 'x1', null])
     expect(formPayload({ ...ok, extra: { x1: '3,000' } }, h.fields).extra).toEqual({ x1: '3000' })
-    expect(asked(h.fields, h.sections, true).map(x => x.key).slice(-7)).toEqual(['purchaseOn', 'orderNo', 'items', 'addOns', 'sales', 'x1', 'remarks'])
+    expect(asked(h.fields, h.sections, 'close_sales').map(x => x.key).slice(-7)).toEqual(['purchaseOn', 'orderNo', 'items', 'addOns', 'sales', 'x1', 'remarks'])
+  })
+  // 1 Jan 2027, the owner: "快选必填，打字和语音不必填"; "Status 后来改了，旧的原因要留着，新的另外写".
+  it('asks why of the status alone, right under it, and never for more than one pick', () => {
+    const h = { ...home, whys: showroomWhys() }, won = { status: 'close_sales' as const, items: ['A'], sales: '1', orderNo: '1' }
+    const order = (status: LogForm['status']) => asked(h.fields, h.sections, status, h.whys).map(x => x.key).slice(8)
+    expect([order(''), order('follow_up'), order('not_buying')]).toEqual([['status', 'remarks'], ['status', 'why_follow_up', 'remarks'], ['status', 'why_not_buying', 'remarks']])
+    expect(order('close_sales').slice(0, 3)).toEqual(['status', 'why_close_sales', 'purchaseOn'])
+    expect([formProblem(ok, h), formProblem({ ...ok, whys: { follow_up: { picks: [], said: '打了字' } } }, h), at({ whys: { follow_up: { picks: ['价钱'], said: '' } } }, h)]).toEqual([{ at: 'why_follow_up', why: 'Pick at least one.' }, { at: 'why_follow_up', why: 'Pick at least one.' }, null])
+    // What was picked of another status answers nothing of this one.
+    expect(at({ ...won, whys: { follow_up: { picks: ['价钱'], said: '' } } }, h)).toBe('why_close_sales')
+    expect([at({}, { ...h, whys: h.whys.map(x => ({ ...x, must: false })) }), at({}, { ...h, whys: [] })]).toEqual([null, null])
+  })
+  it('sends why of the status it is saved with, and nothing where it was not asked', () => {
+    const whys = { follow_up: { picks: ['价钱'], said: '太贵' }, close_sales: { picks: ['优惠'], said: '' } }
+    expect([formPayload({ ...ok, whys }).why, formPayload({ ...ok, status: 'close_sales', whys }).why, 'why' in formPayload(ok), 'whys' in formPayload({ ...ok, whys })]).toEqual([whys.follow_up, whys.close_sales, false, false])
+  })
+  it('opens with what was said of each status, its picks as they are kept', () => {
+    const h = homeFromRow({ today: '2026-12-30', whys: showroomWhys(), visits: [{ id: 'a', status: 'close_sales', extra: { why_close_sales: ['优惠'], why_follow_up: ['价钱'] }, whys: [{ status: 'close_sales', picks: ['优惠'], said: '' }, { status: 'follow_up', on: '2026-12-28', picks: ['价钱', '等 11.11'], said: '要问太太' }] }] })
+    expect([h.whys.length, formOf(h.visits[0], h).whys]).toEqual([3, { close_sales: { picks: ['优惠'], said: '' }, follow_up: { picks: ['价钱', '等 11.11'], said: '要问太太' } }])
+    // Read by the names of today; one deleted since, as it was.
+    const renamed = h.whys.map(x => ({ ...x, options: x.options.map(o => (o.v === '价钱' ? { ...o, label: '太贵' } : o)) }))
+    expect(inWords(h.visits[0].whys, renamed).map(w => w.picks)).toEqual([['优惠'], ['太贵', '等 11.11']])
+    // From a database that says nothing of it.
+    expect([homeFromRow({ visits: [{ id: 'a' }] }).whys, homeFromRow({ visits: [{ id: 'a' }] }).visits[0].whys]).toEqual([[], []])
   })
   it('keeps a product where the reports read it, under a new name or category', () => {
     expect([listed('Sofa', 'Boaat', "2990's"), listed('Rugs', 'Round'), listed('Bed frame', 'Oak'), renamed("[2990's] Sofa - Trrbu", 'Trrbu 2'), renamed('Bedframe', 'Oak')]).toEqual(["[2990's] Sofa - Boaat", 'Round', '[Bedframe] Bedframe - Oak', "[2990's] Sofa - Trrbu 2", 'Oak'])

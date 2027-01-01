@@ -222,17 +222,17 @@ interface Step {
   /** The rate's own name and unit, and how it reads under the step. */
   called: string
   unit: string
-  says: (v: number) => string
+  says: (v: number, path: Path) => string
 }
 const STEPS: readonly Step[] = [
   { key: 'spend', name: 'Spent', rate: 'cost', called: 'Ad cost', unit: 'of sales', says: v => `${pct(v)} of sales` },
   { key: 'inq', name: 'Inquiries', rate: 'cpl', called: 'Cost per inquiry', unit: 'RM', says: v => `${rmSen(v)} each` },
-  { key: 'visits', name: 'Visits', rate: 'vr', called: 'Visit rate', unit: '', says: pct },
+  { key: 'visits', name: 'Visits', rate: 'vr', called: 'Visit rate', unit: '', says: (v, path) => `${count(path.ads)} from ads, ${pct(v)}` },
   { key: 'orders', name: 'Orders', rate: 'cv', called: 'Closing rate', unit: '', says: pct },
   { key: 'sales', name: 'Sales', rate: 'aov', called: 'Each order', unit: 'RM', says: v => `${rm(v)} each` },
 ]
 const NONE: Partial<Record<FigureKey, string>> = {
-  sales: 'The orders of these days are without their amounts', cost: 'No sales in these days', cpl: 'No inquiry from an ad in these days', vr: 'No visit, or no inquiry, in these days', cv: 'No order, or no visit, in these days',
+  sales: 'The orders of these days are without their amounts', cost: 'No sales in these days', cpl: 'No inquiry from an ad in these days', vr: 'No visit from an ad, or no inquiry from one, in these days', cv: 'No order, or no visit, in these days',
   aov: 'No order with an amount in these days', pv: 'No visit in these days', cpa: 'No order in these days',
 }
 const noneWord = (key: FigureKey, path: Path) => unknownWord(key, path) ?? NONE[key]
@@ -266,7 +266,7 @@ function Look({ outlets: from, ads, outlet, days, today, first, onOpen }: Part &
               <button key={x.key} type="button" className={`${s.part}${on === x.key ? ` ${s.partOn}` : ''}`} aria-pressed={on === x.key} title={[tip(x.rate, now, r), part].filter(Boolean).join('\n')} onClick={() => setOn(x.key)}>
                 <span className={s.label}>{x.name}</span>
                 <b>{say(x.key, v)}</b>
-                <span className={`${s.rate}${less || part ? ` ${s.less}` : ''}`}>{less || (r === null ? '–' : [x.says(r), part].filter(Boolean).join(', '))}</span>
+                <span className={`${s.rate}${less || part ? ` ${s.less}` : ''}`}>{less || (r === null ? '–' : [x.says(r, now), part].filter(Boolean).join(', '))}</span>
               </button>
             )
           })}

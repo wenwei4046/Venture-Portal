@@ -1,7 +1,8 @@
 import 'server-only'
 import { cookies } from 'next/headers'
 import { guestClient } from '@/lib/guest/client'
-import { homeFromRow, isLogCode, pageFromRow, type LogHome, type LogPage } from './model'
+import { readShopAds } from '@/lib/marketing/ads-server'
+import { homeFromRow, isLogCode, pageFromRow, type LogAd, type LogHome, type LogPage } from './model'
 
 /** The token of the name picked, out of the page's own reach: for 90 days. On every path: a link has two addresses, /marketing/showroom/<name> and /v/<code>. */
 export const LOG_COOKIE = 'showroom-log'
@@ -19,4 +20,13 @@ export async function readLogPage(code: string): Promise<{ page: LogPage; home: 
   // A sign-in that is over is the sign-in page again; anything else is trouble, and is not taken for one.
   if (home?.error && !['28000', '42501'].includes(home.error.code)) throw new Error('The visits could not be read')
   return { page: pageFromRow(page.data), home: home && !home.error ? homeFromRow(home.data) : null }
+}
+
+/** What runs for their showroom just now, the most asked by first; null: Meta or the database did not say. */
+export async function readLogAds(code: string): Promise<LogAd[] | null> {
+  if (!isLogCode(code)) return null
+  const { data, error } = await guestClient().rpc('showroom_log_ads', { p_code: code, p_token: await logToken() })
+  if (error) return null
+  const { today, shop, accounts } = data as { today: string; shop: string; accounts: string[] }
+  return readShopAds(shop, accounts, today)
 }

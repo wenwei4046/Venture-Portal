@@ -15,6 +15,15 @@ export const VISIT_STATUSES: ReadonlyArray<[VisitStatus, string]> = [['follow_up
 export const sourceLabel = (s: string) => VISIT_SOURCES.find(([k]) => k === s)?.[1] ?? s
 export const statusLabel = (s: string) => VISIT_STATUSES.find(([k]) => k === s)?.[1] ?? s
 
+/** Why, of one status (2027-01-01, mig 20270101120000): what was pressed on the showroom's link, and what was written. `on`: the day, of a status
+ *  the visit stands at no more. Lead View is handed the picks by their names of today; the link and its set-up as they are kept (`inWords`). */
+export interface VisitWhy { status: VisitStatus; on?: string; picks: string[]; said: string }
+export const WHY_LABEL: Readonly<Record<VisitStatus, string>> = { follow_up: 'Why not yet', close_sales: 'Why they bought', not_buying: 'Why they did not buy' }
+/** What was written of a status when the visit last stood at it: words written for one are not said of another. */
+export const whySaid = (whys: readonly VisitWhy[], status: VisitStatus): string => whys.find(w => w.status === status)?.said ?? ''
+/** On one line: "价钱、还在比较 · 太太要一起来看". */
+export const whyLine = (w: VisitWhy | undefined): string => (w ? [w.picks.join('、'), w.said].filter(Boolean).join(' · ') : '')
+
 export interface LeadVisit {
   id: string
   outletId: string
@@ -33,8 +42,10 @@ export interface LeadVisit {
   items: string
   sales: number | null
   repeat: boolean
+  /** Why, written of the status it has; `whys` has it too, with what was pressed and what was said before. */
   purchaseReason: string
   purchaseRemarks: string
+  whys: VisitWhy[]
   contactId: string | null
   createdBy: string
   updatedBy: string
@@ -127,9 +138,10 @@ export function suggestions(visits: LeadVisit[], key: 'salesPerson' | 'brand', o
 /** The sheet as CSV, its own column names. */
 export function visitsCsv(visits: LeadVisit[], outletName: (id: string) => string): string {
   const head = ['Date', 'Outlet', 'Name', 'Phone No.', 'Sales Person', 'Brand', 'Source', 'Product Inquiry', 'Remarks', 'Price Offered', 'Status',
-    'Purchase Date', 'Order No.', 'Item Purchase', 'Sales', 'Repeat Purchase', 'Purchase Reason', 'Purchase Remarks']
+    'Purchase Date', 'Order No.', 'Item Purchase', 'Sales', 'Repeat Purchase', 'Why', 'Purchase Remarks', 'Why Before']
   const cell = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
   const rows = visits.map(v => [v.visitOn, outletName(v.outletId), v.name, v.phone, v.salesPerson, v.brand, sourceLabel(v.source), v.products, v.remarks,
-    v.priceOffered ?? '', statusLabel(v.status), v.purchaseOn ?? '', v.orderNo, v.items, v.sales ?? '', v.repeat ? 'Yes' : '', v.purchaseReason, v.purchaseRemarks])
+    v.priceOffered ?? '', statusLabel(v.status), v.purchaseOn ?? '', v.orderNo, v.items, v.sales ?? '', v.repeat ? 'Yes' : '', whyLine(v.whys.find(w => w.status === v.status)), v.purchaseRemarks,
+    v.whys.filter(w => w.status !== v.status).map(w => `${statusLabel(w.status)}: ${whyLine(w)}`).join(' / ')])
   return [head, ...rows].map(r => r.map(cell).join(',')).join('\n')
 }

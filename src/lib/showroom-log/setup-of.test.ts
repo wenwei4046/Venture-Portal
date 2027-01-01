@@ -12,5 +12,5 @@ it('offers Performance’s showrooms under its own brands, and knows where a bra
 })
 it('asks by the showroom’s own parts, a sale’s right under the status wherever that stands', () => {
   const fields = showroomFields(["2990's"]), [visit, customer, looking, result, sold] = SECTIONS
-  expect(asked(fields, [result, visit, sold, looking, customer], true).map(x => x.key)).toEqual(['status', 'purchaseOn', 'orderNo', 'items', 'addOns', 'sales', 'remarks', 'staff', 'visitOn', 'brand', 'products', 'name', 'phone', 'repeat', 'source'])
+  expect(asked(fields, [result, visit, sold, looking, customer], 'close_sales').map(x => x.key)).toEqual(['status', 'purchaseOn', 'orderNo', 'items', 'addOns', 'sales', 'remarks', 'staff', 'visitOn', 'brand', 'products', 'name', 'phone', 'repeat', 'source'])
 })

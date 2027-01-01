@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { SECTIONS, showroomFields } from '@/test/showroom-fields'
+import { SECTIONS, showroomFields, showroomWhys } from '@/test/showroom-fields'
 import { formPayload, type LogHome, type LogPage } from '@/lib/showroom-log/model'
 
-const calls = vi.hoisted(() => ({ logSignIn: vi.fn(), logSave: vi.fn(), logAds: vi.fn(), logTeam: vi.fn() }))
+const calls = vi.hoisted(() => ({ logSignIn: vi.fn(), logSave: vi.fn(), logTeam: vi.fn() }))
 vi.mock('@/lib/showroom-log/actions', () => calls)
 import ShowroomLog from './ShowroomLog'
 
 const page: LogPage = { shop: { id: 'PJ', name: '2990s PJ', house: '2990s', staff: [{ id: 'e', name: 'Elvis' }, { id: 'j', name: 'James' }] } }
-const home: LogHome = { today: '2026-12-30', from: '2026-12-16', me: 'Elvis', meId: 'e', staff: [{ id: 'e', name: 'Elvis' }, { id: 'j', name: 'James' }, { id: 'o', name: 'Other' }], shop: '2990s PJ', sections: SECTIONS, sales: { today: 990, mine: 2990, shop: 12500, orders: { mine: 2, shop: 5 }, visits: { mine: 8, shop: 0 }, brands: [], days: [], came: [] }, fields: showroomFields(["2990's"]), brands: ["2990's"], products: [{ name: "[2990's] Sofa - Trrbu", category: 'Sofa' }, { name: "[2990's] Mattress - Akka S", category: 'Mattress' }], visits: [
-  { id: 'a', visitOn: '2026-12-29', name: 'Ana', phone: '0123456789', brand: "2990's", source: 'facebook', repeat: false, products: "[2990's] Sofa - Trrbu", remarks: '', priceOffered: null, status: 'follow_up', purchaseOn: null, orderNo: '', items: '', addOns: '', by: 'Elvis', sales: null, extra: {} }] }
+const home: LogHome = { today: '2026-12-30', from: '2026-12-16', me: 'Elvis', meId: 'e', staff: [{ id: 'e', name: 'Elvis' }, { id: 'j', name: 'James' }, { id: 'o', name: 'Other' }], shop: '2990s PJ', sections: SECTIONS, sales: { today: 990, mine: 2990, shop: 12500, orders: { mine: 2, shop: 5 }, visits: { mine: 8, shop: 0 }, brands: [], days: [], came: [] }, fields: showroomFields(["2990's"]), whys: [], brands: ["2990's"], products: [{ name: "[2990's] Sofa - Trrbu", category: 'Sofa' }, { name: "[2990's] Mattress - Akka S", category: 'Mattress' }], visits: [
+  { id: 'a', visitOn: '2026-12-29', name: 'Ana', phone: '0123456789', brand: "2990's", source: 'facebook', repeat: false, products: "[2990's] Sofa - Trrbu", remarks: '', priceOffered: null, status: 'follow_up', purchaseOn: null, orderNo: '', items: '', addOns: '', by: 'Elvis', sales: null, extra: {}, whys: [] }] }
 const figures = (name: string) => { fireEvent.click(screen.getByRole('button', { name: 'Performance' })); return [...within(screen.getByRole('region', { name })).getAllByRole('term')].map(d => `${d.textContent}|${d.nextSibling!.textContent}`) }
 const pick = (name: string, v: string) => fireEvent.change(screen.getByRole('combobox', { name }), { target: { value: v } })
 const WHO = 'Whose sales and customers'
@@ -17,7 +17,9 @@ const log = () => fireEvent.click(screen.getAllByRole('button', { name: 'Log a v
 const dates = () => fireEvent.click(screen.getAllByRole('button', { name: /^Dates:/ })[0])
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 
-beforeEach(() => { vi.clearAllMocks(); calls.logAds.mockResolvedValue(null); window.scrollTo = vi.fn() as never; Element.prototype.scrollIntoView = vi.fn() })
+const adsAre = (ads: unknown) => vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ads })))
+
+beforeEach(() => { vi.clearAllMocks(); adsAre(null); window.scrollTo = vi.fn() as never; Element.prototype.scrollIntoView = vi.fn() })
 
 describe('/v/<code>', () => {
   it('has everybody’s figures under All, each apart, and one pressed opens their own', async () => {
@@ -176,12 +178,24 @@ describe('/v/<code>', () => {
     expect(screen.queryByRole('button', { name: /^Ana/ })).toBeNull()
   })
   it('shows their own sales, their showroom’s, and what runs for it', async () => {
-    calls.logAds.mockResolvedValue([{ id: '1', name: 'Sofa RM 2990', photo: null, asked: 30 }, { id: '2', name: 'Mattress', photo: null, asked: 7 }])
+    adsAre([{ id: '1', name: 'Sofa RM 2990', photo: null, asked: 30 }, { id: '2', name: 'Mattress', photo: null, asked: 7 }])
     render(<ShowroomLog code="x" page={page} home={home} />)
     expect(figures('Elvis')).toEqual(['Today|RM 990', 'December|RM 2,990', 'Visits|8', 'Orders|2', 'AOV|RM 1,495', 'Conversion rate|25.0%'])
     expect(figures('Whole showroom')).toEqual(['December|RM 12,500', 'Visits|0', 'Orders|5', 'AOV|RM 2,500', 'Conversion rate|–'])
     expect((await screen.findByText('2 ads running')).parentElement).toHaveTextContent('37 inquiries')
+    expect(fetch).toHaveBeenCalledWith('/v/x/ads')
     expect(screen.getByText('Sofa RM 2990').closest('li')).toHaveTextContent('30')
+  })
+  it('lets a name be picked while Meta has not answered yet, and says so when it does not', async () => {
+    let answer: (r: Response) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(r => { answer = r })))
+    calls.logSignIn.mockResolvedValue({ ok: true, home: { ...home, me: 'James', meId: 'j' } })
+    render(<ShowroomLog code="x" page={page} home={home} />)
+    pick(WHO, 'j')
+    await waitFor(() => expect(screen.getByRole('combobox', { name: WHO })).toHaveValue('j'))
+    answer(new Response('', { status: 502 }))
+    press('Performance')
+    expect(await screen.findByText('Ads could not be read just now')).toBeInTheDocument()
   })
   it('counts the sales of the days picked, theirs and the showroom’s', () => {
     const day = (on: string, brand: string, mine: number, shop: number) => ({ on, brand, mine, shop, mineOrders: mine ? 1 : 0, shopOrders: 2 })
@@ -219,6 +233,61 @@ describe('/v/<code>', () => {
     pick('Home', 'Condo')
     press('Save')
     await waitFor(() => expect(calls.logSave.mock.calls[0][2]).toMatchObject({ extra: { r: ['Living'], h: 'Condo' } }))
+  })
+  // 1 Jan 2027, the owner: "为什么买 / 为什么还没买 / 为什么不买"; "快选必填，打字和语音不必填"; "不可以挡住 Save".
+  it('asks why of the status that is chosen: one press at least, words only if they like', async () => {
+    calls.logSave.mockResolvedValue({ ok: false, reason: 'No' })
+    render(<ShowroomLog code="x" page={page} home={{ ...home, whys: showroomWhys() }} />)
+    press(/^Ana/)
+    const group = (name: string) => within(screen.getByRole('group', { name }))
+    expect(screen.queryByRole('group', { name: '为什么买' })).toBeNull()
+    press('Save')
+    expect(screen.getByRole('alert')).toHaveTextContent('Pick at least one.')
+    expect(calls.logSave).not.toHaveBeenCalled()
+    fireEvent.click(group('为什么还没买').getByRole('button', { name: '还在比较' }))
+    fireEvent.click(group('为什么还没买').getByRole('button', { name: '价钱' }))
+    fireEvent.click(group('为什么还没买').getByRole('button', { name: '还在比较' }))
+    expect([group('为什么还没买').getByRole('button', { name: '价钱' }), group('为什么还没买').getByRole('button', { name: '还在比较' })].map(x => x.getAttribute('aria-pressed'))).toEqual(['true', 'false'])
+    expect(screen.queryByRole('alert')).toBeNull()
+    press('Save')
+    await waitFor(() => expect(calls.logSave).toHaveBeenCalledTimes(1))
+    expect(formPayload(calls.logSave.mock.calls[0][2]).why).toEqual({ picks: ['价钱'], said: '' })
+  })
+  it('keeps what was pressed of one status while another is looked at, and sends that of the one that is saved', async () => {
+    calls.logSave.mockResolvedValue({ ok: false, reason: 'No' })
+    render(<ShowroomLog code="x" page={page} home={{ ...home, whys: showroomWhys() }} />)
+    press(/^Ana/)
+    press('价钱')
+    fireEvent.change(screen.getByLabelText('为什么还没买, in words'), { target: { value: '要问太太' } })
+    pick('Status', 'not_buying')
+    expect([screen.getByRole('button', { name: '价钱' }).getAttribute('aria-pressed'), (screen.getByLabelText('为什么不买, in words') as HTMLTextAreaElement).value]).toEqual(['false', ''])
+    press('只是看看')
+    pick('Status', 'follow_up')
+    expect([screen.getByRole('button', { name: '价钱' }).getAttribute('aria-pressed'), (screen.getByLabelText('为什么还没买, in words') as HTMLTextAreaElement).value]).toEqual(['true', '要问太太'])
+    press('Save')
+    await waitFor(() => expect(calls.logSave).toHaveBeenCalled())
+    expect(formPayload(calls.logSave.mock.calls[0][2])).toMatchObject({ status: 'follow_up', why: { picks: ['价钱'], said: '要问太太' } })
+  })
+  it('shows what kept them from buying when they come back to buy', () => {
+    const visits = [{ ...home.visits[0], extra: { why_follow_up: ['价钱'] }, whys: [{ status: 'follow_up' as const, picks: ['价钱'], said: '太太要一起来看' }] }]
+    const whys = showroomWhys().map(x => (x.key === 'why_follow_up' ? { ...x, options: x.options.map(o => (o.v === '价钱' ? { ...o, label: '太贵了' } : o)) } : x))
+    render(<ShowroomLog code="x" page={page} home={{ ...home, whys, visits }} />)
+    press(/^Ana/)
+    // Of the status it stands at it is what is being filled in, not what was.
+    expect([screen.getByRole('button', { name: '太贵了' }).getAttribute('aria-pressed'), screen.getAllByText('太贵了')]).toEqual(['true', [expect.any(HTMLButtonElement)]])
+    pick('Status', 'close_sales')
+    expect(screen.getByText('太贵了').parentElement).toHaveTextContent('Follow Up太贵了太太要一起来看')
+    expect(screen.getByLabelText('为什么买, in words')).toHaveAttribute('placeholder', '写一句就好')
+  })
+  it('asks nothing where the showroom turned the question off, and hands back what was there', async () => {
+    calls.logSave.mockResolvedValue({ ok: false, reason: 'No' })
+    const visits = [{ ...home.visits[0], extra: { why_follow_up: ['价钱'] }, whys: [{ status: 'follow_up' as const, picks: ['价钱'], said: '贵' }] }]
+    render(<ShowroomLog code="x" page={page} home={{ ...home, whys: showroomWhys().filter(x => x.key !== 'why_follow_up'), visits }} />)
+    press(/^Ana/)
+    expect(screen.queryByRole('group', { name: '为什么还没买' })).toBeNull()
+    press('Save')
+    await waitFor(() => expect(calls.logSave).toHaveBeenCalled())
+    expect(formPayload(calls.logSave.mock.calls[0][2]).why).toEqual({ picks: ['价钱'], said: '贵' })
   })
   it('says so when the ads could not be read', async () => {
     render(<ShowroomLog code="x" page={page} home={home} />)

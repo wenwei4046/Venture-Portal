@@ -1,11 +1,11 @@
 'use client'
 
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { phoneText } from '@/lib/leads/visits'
+import { phoneText, type VisitWhy } from '@/lib/leads/visits'
 import { Icon, type IconName } from '@/components/mkt/frame/icons'
 import { officeToday } from '@/lib/office-time'
-import { logAds, logSave, logSignIn, logTeam } from '@/lib/showroom-log/actions'
-import { SOLD, asked, blankForm, brandLines, formOf, formProblem, isMasked, isOther, longDay, phoneFound, optionsOf, rates, withVisit, wordOf, type LogAd, type LogFieldDef, type LogForm, type LogOption, type LogProduct, type LogHome, type LogPage, type LogSales, type LogShop, type LogTeam, type LogVisit, salesIn, teamIn, type Span } from '@/lib/showroom-log/model'
+import { logSave, logSignIn, logTeam } from '@/lib/showroom-log/actions'
+import { SOLD, asked, blankForm, brandLines, formOf, formProblem, inWords, isMasked, isOther, isWhy, longDay, phoneFound, optionsOf, rates, withVisit, wordOf, type LogAd, type LogFieldDef, type LogForm, type LogOption, type LogProduct, type LogHome, type LogPage, type LogSales, type LogShop, type LogTeam, type LogVisit, type LogWhy, salesIn, teamIn, type Span } from '@/lib/showroom-log/model'
 import { listed, nameIn, namesIn, shownProduct, typedName } from '@/lib/showroom-log/products'
 import Days, { dayWord, MONTH, plus, spanWord } from './Days'
 import { leave } from './leave'
@@ -268,12 +268,13 @@ function Figures({ home, span }: { home: LogHome; /** The days picked; null: tod
   return <>{card(home.me, 'mine', home.sales.today)}{card('Whole showroom', 'shop')}</>
 }
 
-/** What runs for their showroom, and how many asked by it this month. Read behind the page: Meta may take its time. */
+/** What runs for their showroom, and how many asked by it this month. Read behind the page, by a GET: Meta may take its time, and an action would keep a save waiting. */
 function Ads({ code }: { code: string }) {
   const [ads, setAds] = useState<LogAd[] | null | undefined>(undefined)
   useEffect(() => {
     let here = true
-    logAds(code).then(a => { if (here) setAds(a) }, () => { if (here) setAds(null) })
+    fetch(`/v/${encodeURIComponent(code)}/ads`).then(async r => (r.ok ? ((await r.json()) as { ads: LogAd[] | null }).ads : null))
+      .then(a => { if (here) setAds(a) }, () => { if (here) setAds(null) })
     return () => { here = false }
   }, [code])
   if (ads === null) return <p className={s.adsNone}>Ads could not be read just now</p>
@@ -330,7 +331,7 @@ function Form({ code, home, open, as, said, onMoved, onBack, onSaved, onOut }: {
   // A new visit is its salesperson's from the start; one already logged is handed to a colleague when it is saved.
   const served = async (id: string) => { if (open.was || await as(id)) set({ staff: id, staffOther: '' }) }
   // A showroom of one brand is not asked which.
-  const rows = asked(home.fields, home.sections, f.status === 'close_sales').filter(x => x.key !== 'brand' || home.brands.length > 1 || (f.brand && !home.brands.includes(f.brand)))
+  const rows = asked(home.fields, home.sections, f.status, home.whys).filter(x => x.key !== 'brand' || home.brands.length > 1 || (f.brand && !home.brands.includes(f.brand)))
   const servedAt = rows.find(x => x.key === 'staff')?.section
   /** One field, as its showroom has it: the reports' own by name, any other by what it is. */
   const one = (x: LogFieldDef) => {
@@ -358,6 +359,10 @@ function Form({ code, home, open, as, said, onMoved, onBack, onSaved, onOut }: {
       case 'addOns': return text('addOns', 200, { wide: true })
       case 'sales': return text('sales', 14, { wide: true, amount: true })
       case 'remarks': return <Field {...p} wide><textarea className={s.input} rows={1} maxLength={500} value={f.remarks} onChange={e => set({ remarks: e.target.value })} /></Field>
+    }
+    if (isWhy(x.key) && f.status) {
+      const { status } = f
+      return <Why {...p} options={x.options} now={f.whys[status] ?? { picks: [], said: '' }} hint={status === 'close_sales' ? '写一句就好' : '想补充就写'} onSay={w => set({ whys: { ...f.whys, [status]: w } })} before={inWords((open.was?.whys ?? []).filter(w => w.status !== status), home.whys)} fields={home.fields} today={home.today} />
     }
     const v = f.extra[x.key], now = typeof v === 'string' ? v : '', give = (n: string | string[]) => set({ extra: { ...f.extra, [x.key]: n } })
     if (x.kind === 'one') return <Choice {...p} rows={choices(now)} now={now} onPick={give} clear={!x.must} />
@@ -457,6 +462,28 @@ function Many({ options, now, onPick, ...p }: { name: string; at: string; why?: 
     <Drop {...p} short names={rows.filter(o => now.includes(o.v)).map(o => o.label)}>
       {() => <div className={s.goods}>{rows.map(o => <label key={o.v}><input type="checkbox" checked={now.includes(o.v)} onChange={() => onPick(now.includes(o.v) ? now.filter(v => v !== o.v) : [...now, o.v])} /><span>{o.label}</span></label>)}</div>}
     </Drop>
+  )
+}
+
+/** Why: its choices to press, several at once, then a line of their own words; under it what was said while the visit stood at another status. */
+function Why({ name, at, why, must, options, now, hint, onSay, before, fields, today }: { name: string; at: string; why?: string; must?: boolean; options: readonly LogOption[]; now: LogWhy; hint: string; onSay: (w: LogWhy) => void; before: readonly VisitWhy[]; fields: readonly LogFieldDef[]; today: string }) {
+  const { picks } = now, known = options.filter(o => !o.off || picks.includes(o.v))
+  // One taken off the list since stays with the visit that has it.
+  const rows = [...known, ...picks.filter(v => !known.some(o => o.v === v)).map(v => ({ v, label: v }))]
+  return (
+    <div className={`${s.field} ${s.whys}`} data-wide="" role="group" aria-label={name} data-at={at} data-bad={why ? '' : undefined}>
+      <span data-must={must ? '' : undefined}>{name}</span>
+      <div className={s.chips}>{rows.map(o => <button key={o.v} type="button" aria-pressed={picks.includes(o.v)} onClick={() => onSay({ ...now, picks: picks.includes(o.v) ? picks.filter(v => v !== o.v) : [...picks, o.v] })}>{o.label}</button>)}</div>
+      {why ? <em role="alert">{why}</em> : null}
+      <textarea className={s.input} rows={1} maxLength={500} aria-label={`${name}, in words`} placeholder={hint} value={now.said} onChange={e => onSay({ ...now, said: e.target.value })} />
+      {before.map(w => (
+        <p key={w.status} className={s.before}>
+          <i data-is={w.status}>{wordOf(fields, 'status', w.status)}{w.on ? ` · ${dayWord(w.on, today)}` : ''}</i>
+          {w.picks.length ? <span>{w.picks.join('、')}</span> : null}
+          {w.said ? <q>{w.said}</q> : null}
+        </p>
+      ))}
+    </div>
   )
 }
 

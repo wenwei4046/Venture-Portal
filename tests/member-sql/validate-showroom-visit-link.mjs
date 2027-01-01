@@ -33,6 +33,7 @@ await db.exec(`
   CREATE FUNCTION public.lead_need(p text[], w text) RETURNS void LANGUAGE sql AS $$ SELECT $$;
   CREATE FUNCTION public.lead_actor_name() RETURNS text LANGUAGE sql AS $$ SELECT 'CS'::text $$;
   CREATE FUNCTION public.lead_outlet_mine(p uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
+  CREATE FUNCTION public.lead_my_outlets() RETURNS uuid[] LANGUAGE sql AS $$ SELECT NULL::uuid[] $$;
   CREATE FUNCTION public.audit_register(p_table text, p_label text, p_area text, p_read text[], p_mode text DEFAULT 'all', p_keys text[] DEFAULT '{}', p_labels text[] DEFAULT '{}', p_ignore text[] DEFAULT '{}',
     p_omit text[] DEFAULT '{}', p_reason text DEFAULT '') RETURNS text LANGUAGE sql AS $$ SELECT p_mode $$;
   CREATE TABLE public.permission_page_tabs (page text, tab_id text, PRIMARY KEY (page, tab_id));
@@ -48,7 +49,7 @@ await db.exec(`
 `)
 const visits = await file('20261117200000_lead_visits_overview.sql')
 await db.exec(/CREATE TABLE IF NOT EXISTS public\.lead_visits \([\s\S]*?\n\);/.exec(visits)[0])
-await db.exec(/CREATE OR REPLACE FUNCTION public\.lead_phone_digits[\s\S]*?\n\$\$;/.exec(visits)[0])
+for (const f of ['lead_phone_digits', 'lead_visit_json', 'lead_visits', 'lead_save_visit']) await db.exec(new RegExp(`CREATE OR REPLACE FUNCTION public\\.${f}\\([\\s\\S]*?\\n\\$\\$;`).exec(visits)[0])
 await db.exec(await file('20261211140000_report_sheet_walkins.sql'))
 await q(`INSERT INTO lead_brands VALUES ($1, '2990s', 1), ($2, 'Carres', 2)`, [id(21), id(22)])
 await q(`INSERT INTO lead_outlets (id, name, brand_id) VALUES ($1, 'Carress Kelana Jaya', $5), ($2, '2990s Kelana Jaya', $4), ($3, '2990s Petaling Jaya', $4), ($6, 'Carress Penang', $5)`, [id(1), id(2), id(3), id(21), id(22), id(4)])
@@ -71,6 +72,13 @@ await db.exec(await file(NAME)) // whole, twice
 const NAME2 = '20261231110000_showroom_visit_link_name.sql'
 await db.exec(await file(NAME2))
 await db.exec(await file(NAME2))
+const KEY = '20270101100000_showroom_sheet_key.sql'
+await db.exec(await file(KEY))
+await db.exec(await file(KEY))
+// From here on every visit below that says nothing of why is a page opened before it was asked: it saves as it did.
+const WHY = '20270101120000_showroom_why.sql'
+await db.exec(await file(WHY))
+await db.exec(await file(WHY))
 
 const as = async (role, can, sql, params = [], pages = '') => {
   await db.exec(`SET test.uid = '${role === 'authenticated' ? id(9) : ''}'; SET test.can = '${can}'; SET test.pages = '${pages}'; SET ROLE ${role}`)
@@ -223,6 +231,17 @@ await dress({ id: dec, status: 'close_sales', purchaseOn: ago(1), sales: '2500',
 check(await send([line({ remarks: 'late' }), line({ phone: '0177777774', ...bought(ago(6), 'A2') })]), [0, 0, 2, 0], 'what a salesperson changed since is not written over, nor twice')
 check((await q("SELECT status, sales::int, order_no FROM lead_visits WHERE phone = '0177777771'")), [{ status: 'close_sales', sales: 2500, order_no: 'B1' }], 'one row, the sale kept')
 await refuses(dress({ id: id(9119), phone: '0177777775' }), /Google Sheet/, 'a new visit of the sheet’s days')
+// Whoever they correct there is still the sheet's own customer, by another number, name or day: never one more (20270101100000).
+const old = [{ phone: '0177777776', name: 'Fix' }, { phone: '', name: 'N/A', products: 'A' }, { phone: '', name: 'N/A', products: 'B' }].map(o => line({ visitOn: ago(10), salesPerson: 'James', ...o }))
+check(await send(old), [3, 0, 0, 0], 'three of the sheet')
+const [fix, walkIn] = await Promise.all(["phone = '0177777776'", "name = 'N/A' AND products = 'A'"].map(w => q(`SELECT id FROM lead_visits WHERE ${w}`).then(r => r[0].id)))
+await dress({ id: fix, phone: '0177777779', name: 'Fixed', visitOn: ago(4) })
+await dress({ id: walkIn, phone: '0177777778', name: 'Now known', visitOn: ago(10) })
+check([await send(old), await send(old)], [[0, 0, 3, 0], [0, 0, 3, 0]], 'the sheet still says what it had: nobody twice')
+await dress({ id: fix, phone: '0177777770', name: 'Fixed again', visitOn: ago(4) })
+check([await send(old), await send([line({ visitOn: ago(4), phone: '0177777770', name: 'Fixed again' }), ...old.slice(1)])], [[0, 0, 3, 0], [0, 0, 3, 0]], 'corrected twice, then in the sheet too')
+check((await q('SELECT name FROM lead_visits WHERE deleted_at IS NULL AND visit_on IN ($1, $2) ORDER BY name', [ago(10), ago(4)])).map(x => x.name), ['Fixed again', 'N/A', 'Now known'], 'three customers, three visits')
+await q('DELETE FROM lead_visits WHERE visit_on IN ($1, $2)', [ago(10), ago(4)])
 await q("DELETE FROM lead_visits WHERE phone LIKE '017777777%' OR (visit_on = $1 AND name = 'N/A')", [ago(8)])
 await q("UPDATE showroom_log_shops SET link_from = $1 WHERE id = 'PJ'", [ago(60)])
 
@@ -240,6 +259,70 @@ for (const [n, brand] of [[121, 'Carress'], [122, 'Akemi Sleep Studio'], [123, '
 check((await q('SELECT outlet_id FROM lead_visits WHERE id = ANY ($1) ORDER BY id', [[id(121), id(122), id(123)]])).map(r => r.outlet_id), [id(1), id(1), id(1)], 'its own outlet, else the showroom’s first')
 await refuses(saveKJ(124, { phone: '0144444124', brand: "2990's Mini" }), /Which brand/, 'not one the link offers')
 check(admin.shops[0].staff.filter(x => x.active).map(x => x.name), ['Dexon', 'Hugo', 'Mayson', 'Other'], 'the three the owner named, and Other')
+
+// ── Why, asked of each status (20270101120000 — the owner: "为什么买 / 为什么还没买 / 为什么不买"; "旧的原因要留着，新的另外写") ──
+{
+  const J1 = (await signIn(person('James'))).token
+  const put = (n, o, why) => guest('SELECT showroom_log_save($1, $2, $3, $4)', [link.code, J1, id(n), JSON.stringify({ ...base, phone: `01888${n}`, ...o, ...(why ? { why: { picks: why[0], said: why[1] ?? '' } } : {}) })])
+  const sold = { status: 'close_sales', purchaseOn: today, items: ['A'], sales: '10', orderNo: 'W1' }, lost = { status: 'not_buying' }
+  const said = r => r.whys.map(w => [w.status, w.picks.join('、'), w.said, w.on ?? 'now'])
+  const now = async () => guest('SELECT showroom_log_home($1, $2)', [link.code, J1])
+  const h = await now()
+  check([h.fields.some(x => x.key.startsWith('why_')), h.whys.map(x => [x.key, x.label, x.must, x.options.length]).sort()], [false, [['why_close_sales', '为什么买', true, 8], ['why_follow_up', '为什么还没买', true, 9], ['why_not_buying', '为什么不买', true, 9]]], 'asked apart from the fields, so that an older page is handed none of it')
+  // Each status its own.
+  check(said(await put(701, {}, [['还在比较', '要量尺寸或选颜色', '还在比较'], ' 回去量 sofa 位 '])), [['follow_up', '还在比较、要量尺寸或选颜色', '回去量 sofa 位', 'now']], 'pressed and written, each once, as they were pressed')
+  check([said(await put(702, sold, [['款式喜欢']])), said(await put(703, lost, [['只是看看'], '逛街']))], [[['close_sales', '款式喜欢', '', 'now']], [['not_buying', '只是看看', '逛街', 'now']]], 'bought, and lost')
+  check((await q('SELECT purchase_reason r, extra FROM lead_visits WHERE id = $1', [id(701)]))[0], { r: '回去量 sofa 位', extra: { why_follow_up: ['还在比较', '要量尺寸或选颜色'] } }, 'the words where Lead View and the AI read them already')
+  await refuses(put(704, {}, [[], '打了字']), /为什么还没买: pick at least one/, 'one at least, whatever is written')
+  await refuses(put(704, lost, [['款式喜欢']]), /为什么不买: choose from the list/, 'nor one of another status')
+  await refuses(put(704, {}, [['价钱'], 'x'.repeat(501)]), /too long/, '500 letters')
+  await refuses(put(704, {}, [[{ a: 1 }]]), /choose from the list/, 'nothing but words')
+  // They came back and bought: what kept them is not lost, and is not taken for why they bought.
+  check(said(await put(701, sold, [['优惠'], '回去量 sofa 位'])), [['close_sales', '优惠', '回去量 sofa 位', 'now'], ['follow_up', '还在比较、要量尺寸或选颜色', '回去量 sofa 位', today]], 'the new beside the old, the same words in both')
+  check(said(await put(701, {}, [['还在比较'], '改了主意'])), [['follow_up', '还在比较', '改了主意', 'now'], ['close_sales', '优惠', '回去量 sofa 位', today]], 'back to Follow Up: that one anew, why they bought kept')
+  check(said(await put(701, lost, [['价钱']])), [['not_buying', '价钱', '', 'now'], ['close_sales', '优惠', '回去量 sofa 位', today], ['follow_up', '还在比较', '改了主意', today]], 'and all three')
+  check((await q('SELECT status, said FROM lead_visit_reasons WHERE visit_id = $1 ORDER BY status', [id(701)])), [{ status: 'close_sales', said: '回去量 sofa 位' }, { status: 'follow_up', said: '改了主意' }], 'a line a status it stood at')
+  // A page opened before it was asked: it says nothing of why, is not refused for it, and takes nothing away.
+  check(said(await put(701, lost)), [['not_buying', '价钱', '', 'now'], ['close_sales', '优惠', '回去量 sofa 位', today], ['follow_up', '还在比较', '改了主意', today]], 'saved again by an older page: nothing moves')
+  check(said(await put(703, sold)), [['not_buying', '只是看看', '逛街', today]], 'its status changed there: the old reason stays the old status’s, none is made up for the new')
+  check(said(await put(703, lost)), [['not_buying', '只是看看', '逛街', 'now']], '…and is there again when it goes back')
+  check([said(await put(704, {})), said(await put(704, sold))], [[], []], 'nothing said, nothing kept')
+  check((await q('SELECT count(*)::int n FROM lead_visit_reasons WHERE visit_id = $1', [id(704)]))[0].n, 0, 'not a line of it')
+  // Lead View, somebody's AI and the sheet change a status too.
+  await db.exec('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO service_role')
+  const desk = async (n, o) => { const v = (await q('SELECT lead_visit_json(v) j FROM lead_visits v WHERE id = $1', [id(n)]))[0].j; return as('authenticated', 'leads.edit', 'SELECT lead_save_visit($1, $2) r', [id(n), JSON.stringify({ ...v, sales: v.sales ?? '', priceOffered: '', ...o })]).then(r => r[0].r) }
+  check(said(await desk(702, { status: 'not_buying', purchaseReason: '退单' })), [['not_buying', '', '退单', 'now'], ['close_sales', '款式喜欢', '', today]], 'by Lead View: kept all the same')
+  check(said((await as('authenticated', 'leads.view', 'SELECT lead_visits($1, $2) r', [today, today]))[0].r.find(v => v.id === id(701)))[0], ['not_buying', '价钱', '', 'now'], 'Lead View and an AI read the same')
+  await q("INSERT INTO lead_visits (id, outlet_id, visit_on, name, phone, source, status, purchase_reason) VALUES ($1, $2, $3, 'Of it', '0188899999', 'facebook', 'follow_up', '等新屋')", [id(705), id(3), ago(70)])
+  await q("UPDATE showroom_log_shops SET link_from = $1 WHERE id = 'PJ'", [ago(5)])
+  const row5 = o => ({ outletId: id(3), visitOn: ago(70), name: 'Of it', phone: '0188899999', source: 'facebook', ...o })
+  await as('service_role', '', `SELECT report_sheet_save('cron', 'PJ', $1, NULL) r`, [JSON.stringify([{ line: 2, p: row5({ status: 'not_buying', purchaseReason: '买了别家' }) }])])
+  check(said((await q('SELECT lead_visit_json(v) j FROM lead_visits v WHERE id = $1', [id(705)]))[0].j), [['not_buying', '', '买了别家', 'now'], ['follow_up', '', '等新屋', today]], 'the sheet’s too')
+  await q("UPDATE showroom_log_shops SET link_from = $1 WHERE id = 'PJ'", [ago(60)])
+  // Each showroom's own, and Marketing's to change.
+  const fieldOf = async (b, k) => (await boss('SELECT showroom_log_admin()')).shops.find(x => x.id === b).fields.find(x => x.key === k)
+  const set = async (b, k, more) => { const f = await fieldOf(b, k); return boss('SELECT showroom_log_field_save($1, $2, $3)', [f.id, b, JSON.stringify({ ...f, ...more })]) }
+  const pj = await fieldOf('PJ', 'why_not_buying')
+  check([pj.built, pj.kind, pj.section, (await boss('SELECT showroom_log_admin()')).shops[1].fields.map(x => x.key).slice(8, 13)], [true, 'many', 'result', ['status', 'why_follow_up', 'why_close_sales', 'why_not_buying', 'purchaseOn']], 'under the status on the form')
+  await set('PJ', 'why_not_buying', { label: '为什么没有买', options: [...pj.options.filter(o => o.v !== '只是看看').map(o => (o.v === '价钱' ? { ...o, label: '太贵' } : o)), { label: '没有圆桌' }] })
+  check([(await now()).whys.find(x => x.key === 'why_not_buying').options.map(o => o.label).filter(l => /贵|圆桌|看看/.test(l)), (await fieldOf('CKJ', 'why_not_buying')).options.length, (await fieldOf('CKJ', 'why_not_buying')).label], [['太贵', '没有圆桌'], 9, '为什么不买'], 'PJ’s own; Kelana Jaya’s stands as it was')
+  await put(701, lost)
+  const read = async n => said((await q('SELECT lead_visit_json(v) j FROM lead_visits v WHERE id = $1', [id(n)]))[0].j)[0][1]
+  check([said(await put(703, lost, [['只是看看', '没有圆桌']]))[0][1], await read(701), await read(703)], ['只是看看、没有圆桌', '太贵', '只是看看、没有圆桌'], 'said before, read by its new name; one deleted since stays where it was said')
+  await refuses(put(704, lost, [['只是看看']]), /为什么没有买: choose/, '…and is chosen nowhere else')
+  // Hidden: asked no more, at once; a page still open on it is taken at its word, and may leave it blank.
+  await set('PJ', 'why_not_buying', { active: false })
+  check([(await now()).whys.map(x => x.key).sort(), said(await put(704, lost, [[], '还是写了']))], [['why_close_sales', 'why_follow_up'], [['not_buying', '', '还是写了', 'now']]], 'the way to turn it off')
+  await set('PJ', 'why_not_buying', { active: true, must: false })
+  check(said(await put(704, lost, [[], '']))[0], undefined, 'not required: it may be emptied')
+  await refuses(as('authenticated', 'marketing.view', 'SELECT showroom_log_field_save($1, $2, $3)', [pj.id, 'PJ', '{}']), /managers/, 'not everybody in Marketing')
+  for (const role of ['anon', 'authenticated']) await refuses(as(role, 'marketing.manage', 'SELECT * FROM lead_visit_reasons'), /permission denied/, `${role} reads none of it straight`)
+  for (const f of ["showroom_log_whys_seed('PJ')", 'showroom_log_visit_json(NULL)']) await refuses(as('anon', '', `SELECT ${f}`), /permission denied/, `${f} is not the page's`)
+  check((await boss("SELECT showroom_log_customers('PJ')")).find(x => x.id === id(701)).whys.length, 3, 'the managers’ table')
+  await q('DELETE FROM lead_visits WHERE id = ANY ($1)', [[701, 702, 703, 704, 705].map(id)])
+  check((await q('SELECT count(*)::int n FROM lead_visit_reasons'))[0].n, 0, 'a visit gone takes them along')
+  await set('PJ', 'why_not_buying', { label: pj.label, options: pj.options, must: true })
+}
 
 // ── A rename takes their visits along; taken off, they are out ──
 await boss('SELECT showroom_log_staff_save($1, $2, $3, true)', [person('Elvis'), 'PJ', 'Elvis Tan'])
@@ -274,7 +357,7 @@ check([(await codes()).CKJ === KJ, (await guest('SELECT showroom_log_home($1, $2
 const now = async () => (await boss('SELECT showroom_log_admin()')).shops
 const shopOf = async i => (await now()).find(x => x.id === i)
 const kj = await shopOf('CKJ'), own = Object.fromEntries(kj.fields.map(x => [x.key, x]))
-check([kj.fields.length, kj.products.filter(p => !own.products.options.some(o => o.v === p.category)).map(p => p.name)], [15, []], 'the owner’s fifteen; every product under one of its categories')
+check([kj.fields.filter(x => !x.key.startsWith('why_')).length, kj.products.filter(p => !own.products.options.some(o => o.v === p.category)).map(p => p.name)], [15, []], 'the owner’s fifteen; every product under one of its categories')
 const put = (f, more = {}, branch = 'CKJ') => boss('SELECT showroom_log_field_save($1, $2, $3)', [f?.id ?? null, branch, JSON.stringify({ ...(f ?? {}), ...more })])
 await refuses(as('authenticated', 'marketing.view', "SELECT showroom_log_field_save(NULL, 'CKJ', '{}')"), /managers/, 'not everybody in Marketing')
 for (const [f, more, re] of [[own.status, { options: own.status.options.slice(1) }, /renamed or hidden, not added/], [own.name, { label: 'phone' }, /already/], [own.products, { options: own.products.options.slice(1) }, /Sofa still has products/],
@@ -290,7 +373,7 @@ const rooms = await put(null, { label: 'Rooms', section: 'customer', kind: 'many
 const lived = await put(null, { label: 'Moving in', section: 'sold', kind: 'date' })
 const seen = await guest('SELECT showroom_log_home($1, $2)', [KJ, C]), on = Object.fromEntries(seen.fields.map(x => [x.key, x]))
 check([on.sales.label, on.sales.must, on.phone.must, 'remarks' in on, on.status.options.at(-1), on.source.options.at(-1)], ['Paid', true, true, false, { v: 'not_buying', label: 'Lost' }, { v: 'TikTok', label: 'TikTok', as: 'organic' }], 'the form as it was set')
-check((await shopOf('PJ')).fields.map(x => [x.label, x.must, x.active]).join(), 'Salesperson,true,true,Date,true,true,Name,false,true,Phone,false,true,New or repeat,true,true,Source,true,true,Brand,true,true,Products,true,true,Status,true,true,Purchase Date,true,true,Order No.,true,true,Item Purchase,true,true,Item Add On,false,true,Purchase Amount (RM),true,true,Remarks,false,true', '…and PJ’s as it was')
+check((await shopOf('PJ')).fields.map(x => [x.label, x.must, x.active]).join(), 'Salesperson,true,true,Date,true,true,Name,false,true,Phone,false,true,New or repeat,true,true,Source,true,true,Brand,true,true,Products,true,true,Status,true,true,为什么还没买,true,true,为什么买,true,true,为什么不买,true,true,Purchase Date,true,true,Order No.,true,true,Item Purchase,true,true,Item Add On,false,true,Purchase Amount (RM),true,true,Remarks,false,true', '…and PJ’s as it was')
 const kjv = { brand: 'Carress', extra: { [budget]: 'Above', [rooms]: ['Master', 'Living'], [lived]: today } }
 await refuses(saveKJ(130, { ...kjv, phone: '' }), /phone number, please/, 'the phone must be given here now')
 await refuses(saveKJ(130, { ...kjv, phone: '0155555130', extra: { [budget]: '' } }), /Budget, please/, 'theirs must be answered too')
@@ -374,6 +457,7 @@ const open = await guest('SELECT showroom_log_page($1)', [pen.code]), mei = (awa
 check([open.shop.name, open.shop.house], ['Carress Penang', 'Carres'], 'its link opens')
 await boss('SELECT showroom_log_shop_name($1, $2)', [pen.id, 'Carres Penang'])
 const puc = await addShop(id(21), '2990s Puchong')
+check((await shopOf(puc)).fields.filter(x => x.key.startsWith('why_')).map(x => [x.key, x.label, x.must]), (await shopOf('PJ')).fields.filter(x => x.key.startsWith('why_')).map(x => [x.key, x.label, x.must]), 'it asks why as its brand’s first does')
 check((await q("SELECT brand_id, updated_by_name FROM lead_outlets WHERE name = '2990s Puchong'")), [{ brand_id: id(21), updated_by_name: 'Showroom Link' }], 'an outlet made with it')
 await boss('SELECT showroom_log_shop_drop($1)', [puc])
 check([await shopOf(puc), (await q("SELECT deleted_at IS NOT NULL gone FROM lead_outlets WHERE name = '2990s Puchong'"))[0].gone], [undefined, true], 'made by mistake: gone, and its outlet')
