@@ -1,9 +1,9 @@
 // Local PostgreSQL regression for 20270101230000 (1 Jan 2027 — Loo, lightening the database): who is calling, in one
-// question. me_snapshot() must answer exactly what the six questions it replaces answer, for everybody: every kind of
+// question. current_caller() must answer exactly what the six questions it replaces answer, for everybody: every kind of
 // account, with no title, a title from before templates, a template with ticks or without, each thing that can be changed
 // for one person, switched on and switched off. Production's own readers run here, each md5-checked (1 Jan 2027); the
 // tables stand in with production's shape; the migration runs VERBATIM, twice. Then: whose it is to call, that it reads
-// `users` as the caller and never past a row policy, and that one reader failing fails it whole. No live I/O.
+// `users` as the caller and never past a row policy, and that one reader raising closes its own part alone. No live I/O.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -62,7 +62,7 @@ await db.exec(`
 
 // ── Production's readers, from where the repo holds them as production runs them ───────────────────────────────
 const sources = {
-  'me-snapshot-production.sql': { current_actions: 'ca538b176fffda69cb4d69808217a74e', current_permissions: '602976c2322f25aa30dba457c331a031', current_sensitive_fields: 'cafd2f2dd5d3679c02ac150c455cf4db', current_tabs: '069412a94901f945589a95bad0f3713b' },
+  'current-caller-production.sql': { current_actions: 'ca538b176fffda69cb4d69808217a74e', current_permissions: '602976c2322f25aa30dba457c331a031', current_sensitive_fields: 'cafd2f2dd5d3679c02ac150c455cf4db', current_tabs: '069412a94901f945589a95bad0f3713b' },
   'personal-edits-production.sql': { has_perm: '2a720f7f844a1234bbda3da1be45de27', has_scope: '58a0754281440abc45af67a7cd44c445' },
   '20261110220100_lead_team.sql': { lead_team_has: 'aca6dc37f32fe92610266f58d1fb31a9', lead_team_cells: 'b217732ae69569bbc9bee28f15477e8f', lead_team_boxes: '4427c5762918fb0f3b769ac62f343553' },
   '20261016180000_sub_department_reach.sql': { sub_departments_handled: 'b0db2954290e84e3cb7b2e0455a3eb1a', sub_department_reach_in: '64f216a89a08931f06c79c676d47b6d9', my_sub_department_reach: '3359e58b00787df3f192da5784cfbffb' },
@@ -160,14 +160,14 @@ for (const role of ['principal', 'finance', 'hr', 'revenue_member', 'staff']) {
 }
 
 // ── The migration, verbatim, twice ─────────────────────────────────────────────────────────────────────────────
-const sql = await text(new URL('20270101230000_me_snapshot.sql', migrations))
+const sql = await text(new URL('20270101230000_current_caller.sql', migrations))
 await db.exec(sql)
 const readersNow = () => q(`SELECT proname, md5(prosrc) AS md5 FROM pg_proc WHERE pronamespace = 'public'::regnamespace ORDER BY 1, 2`)
 const once = await readersNow()
 await db.exec(sql)
 check(await readersNow(), once, 'a second run changes nothing')
 for (const [name, md5] of Object.entries(Object.assign({}, ...Object.values(sources)))) check(once.find(f => f.proname === name).md5, md5, `${name} is left as production runs it`)
-check(await q(`SELECT prosecdef, provolatile, pronargs::int, l.lanname, proconfig FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang WHERE proname = 'me_snapshot'`),
+check(await q(`SELECT prosecdef, provolatile, pronargs::int, l.lanname, proconfig FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang WHERE proname = 'current_caller'`),
   [{ prosecdef: false, provolatile: 's', pronargs: 0, lanname: 'plpgsql', proconfig: ['search_path=public, pg_temp'] }], 'INVOKER, STABLE, no argument, plpgsql')
 
 // ── One question, the six answers ──────────────────────────────────────────────────────────────────────────────
@@ -179,7 +179,7 @@ const sorted = me => ({ ...me, permissions: [...(me.permissions ?? [])].sort() }
 const inSix = async u => sorted((await as(u, `SELECT (SELECT to_jsonb(x) FROM (SELECT * FROM public.users WHERE id = auth.uid()) x) AS "user",
   to_jsonb(public.current_permissions()) AS permissions, public.current_actions() AS actions, to_jsonb(public.current_sensitive_fields()) AS sensitive,
   public.current_tabs() AS tabs, public.my_sub_department_reach() AS reach`))[0])
-const inOne = async u => sorted((await as(u, 'SELECT public.me_snapshot() AS me'))[0].me)
+const inOne = async u => sorted((await as(u, 'SELECT public.current_caller() AS me'))[0].me)
 const kinds = new Set()
 for (const { u, active, what } of accounts) {
   const six = await inSix(u), me = await inOne(u)
@@ -197,8 +197,8 @@ check((await inOne(null)).user, null, 'no sign-in is nobody')
 
 // ── Whose it is, and whose row it reads ────────────────────────────────────────────────────────────────────────
 const boss = accounts.find(a => a.active && a.what.startsWith('finance, ticks kept, nothing')).u
-await refused(as(boss, 'SELECT public.me_snapshot()', 'anon'), /permission denied for function me_snapshot/, 'not the publishable key’s')
-await refused(as(boss, 'SELECT public.me_snapshot()', 'service_role'), /permission denied for function me_snapshot/, 'not the service role’s')
+await refused(as(boss, 'SELECT public.current_caller()', 'anon'), /permission denied for function current_caller/, 'not the publishable key’s')
+await refused(as(boss, 'SELECT public.current_caller()', 'service_role'), /permission denied for function current_caller/, 'not the service role’s')
 check((await as(boss, 'SELECT count(*)::int AS n FROM public.users'))[0].n, accounts.length, 'Treasury reads every account’s row')
 check((await inOne(boss)).user.id, boss, '…and is still handed their own')
 // As the caller: with the table closed to them it refuses, where a DEFINER function would have read on.
@@ -210,14 +210,33 @@ check((await inOne(member)).user, null, 'and under the row policies: none lets t
 await db.exec(`CREATE POLICY users_self_select ON public.users FOR SELECT USING (id = auth.uid())`)
 check((await inOne(member)).user.id, member, 'their own policy gives it back')
 
-// ── Whole or not at all ────────────────────────────────────────────────────────────────────────────────────────
-for (const name of ['current_permissions', 'current_actions', 'current_sensitive_fields', 'current_tabs', 'my_sub_department_reach']) {
+// ── One reader raising closes its own part, as when each was asked apart ───────────────────────────────────────
+const TICKS_NOTHING = { ticks: ['nothing.view'], boxes: [], cells: false }
+/** Asked one by one; one that raises is nothing held — and for the tabs a template that ticks nothing, not "no template". */
+const apart = async u => {
+  const ask = async (statement, closed) => { try { return (await as(u, `SELECT ${statement} AS x`))[0].x } catch { return closed } }
+  const user = await ask('(SELECT to_jsonb(x) FROM (SELECT * FROM public.users WHERE id = auth.uid()) x)', 'raised')
+  return user === 'raised' ? 'nobody' : sorted({ user, permissions: await ask('to_jsonb(public.current_permissions())', []), actions: await ask('public.current_actions()', {}),
+    sensitive: await ask('to_jsonb(public.current_sensitive_fields())', []), tabs: await ask('public.current_tabs()', TICKS_NOTHING), reach: await ask('public.my_sub_department_reach()', null) })
+}
+const inOneOrNobody = async u => { try { return await inOne(u) } catch { return 'nobody' } }
+const raising = async (name, code) => {
   const returns = await one(`SELECT pg_get_function_result(oid) FROM pg_proc WHERE proname = $1`, [name])
-  await db.exec(`CREATE OR REPLACE FUNCTION public.${name}() RETURNS ${returns} LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $x$ BEGIN RAISE EXCEPTION 'not answered'; END $x$`)
-  await refused(inOne(member), /not answered/, `${name} not answered: no answer at all`)
+  await db.exec(`CREATE OR REPLACE FUNCTION public.${name}() RETURNS ${returns} LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $x$ BEGIN RAISE EXCEPTION 'not answered' USING ERRCODE = '${code}'; END $x$`)
+}
+const some = ['finance, ticks kept, nothing', 'hr, no title, nothing', 'revenue_member, the Revenue app, boxes', 'staff, cells alone, no ticks kept, a director'].map(start => accounts.find(a => a.active && a.what.startsWith(start)).u)
+for (const name of ['current_permissions', 'current_actions', 'current_sensitive_fields', 'current_tabs', 'my_sub_department_reach']) {
+  const before = await Promise.all([inOne(some[0])])
+  await raising(name, 'P0001')
+  for (const u of some) check(await inOneOrNobody(u), await apart(u), `${name} raising: as when each was asked apart`)
+  if (name === 'current_tabs') check(await inOne(some[0]), { ...before[0], tabs: TICKS_NOTHING }, 'the tabs unread close every box, and nothing else moves')
+  if (name === 'my_sub_department_reach') check(await inOne(some[0]), { ...before[0], reach: null }, 'the reach unread is none, and nothing else moves')
+  // A statement timeout is the question's, not a reader's: a database that cannot answer is not asked for the rest.
+  await raising(name, '57014')
+  await refused(inOne(some[0]), /not answered/, `${name} out of time: no answer at all`)
   await db.exec(readers[name])
 }
-check(await inOne(member), await inSix(member), 'and whole again')
+for (const u of some) check(await inOne(u), await inSix(u), 'and whole again')
 
-console.log(`me_snapshot: ${checks} checks over ${accounts.length} accounts, ${kinds.size} different answers`)
+console.log(`current_caller: ${checks} checks over ${accounts.length} accounts, ${kinds.size} different answers`)
 await db.close()

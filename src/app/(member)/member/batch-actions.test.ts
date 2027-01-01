@@ -6,7 +6,7 @@ import type { User } from "@/types";
 import { readMemberBatch, type MemberRead, type MemberReadSlot } from "./batch-actions";
 
 /**
- * A batch recognises its caller once (2027-01-01, lib/caller-once.ts), in one question (lib/me-snapshot.ts). The actions, the loaders and lib/auth.ts here are
+ * A batch recognises its caller once (2027-01-01, lib/caller-once.ts), in one question (lib/current-caller.ts). The actions, the loaders and lib/auth.ts here are
  * the real ones; only the database is a stand-in, which writes down every question and who asked it. Who is signed in
  * goes by the request, as cookies do. React's cache() joins nothing in these tests, exactly as in a Server Action.
  */
@@ -16,8 +16,8 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: async () => agentSession
 vi.mock("@/lib/supabase/admin", () => ({ adminClient: () => { throw new Error("No read here needs the service role."); } }));
 
 /** Every question there is about the caller: the one, and the six it stands for. */
-const WHO = ["me_snapshot", "users", "current_permissions", "current_actions", "current_sensitive_fields", "current_tabs", "my_sub_department_reach"];
-const ONCE = { me_snapshot: 1 };
+const WHO = ["current_caller", "users", "current_permissions", "current_actions", "current_sensitive_fields", "current_tabs", "my_sub_department_reach"];
+const ONCE = { current_caller: 1 };
 const MEMBER = ["member_portal", "member_insight", "member_request", "member_crm"];
 const DEPT = "11111111-1111-4111-8111-111111111111";
 
@@ -52,7 +52,7 @@ function sessionOf(who: string): SupabaseClient {
   return {
     auth: { getClaims: async () => ({ data: { claims: { sub: who } }, error: null }) },
     rpc: (name: string) => answer(name,
-      name === "me_snapshot" ? {
+      name === "current_caller" ? {
         user: personOf(who), permissions: people[who].permissions, actions: { "crm.view": "own" }, sensitive: [], reach: null,
         tabs: people[who].ticks ? { ticks: people[who].ticks, boxes: [], cells: false } : null,
       }
@@ -93,7 +93,7 @@ describe("a batch recognises its caller once", () => {
     // Each of the sixteen does ask who the caller is: sent one by one, that is sixteen times.
     asked = [];
     for (const read of SIXTEEN) await batch("SELLER", [read]);
-    expect(aboutTheCaller()).toEqual({ me_snapshot: 16 });
+    expect(aboutTheCaller()).toEqual({ current_caller: 16 });
   });
 
   it("two people asking at the same moment each get their own", async () => {
@@ -127,14 +127,14 @@ describe("a batch recognises its caller once", () => {
   it("one lost answer refuses nobody, and opens no page that was closed", async () => {
     const reads: MemberRead[] = [{ kind: "documents" }, { kind: "rooms", from: "2026-12-01", to: "2026-12-31" }, { kind: "notices" }];
     people.SELLER.ticks = ["rev.today.view"]; // Documentation and Book a room unticked
-    lost = ["me_snapshot"];
+    lost = ["current_caller"];
     const slots = await batch("SELLER", reads);
     expect(answerTo(slots, "notices", reads)).toEqual({ ok: true, data: { unread: 3, items: [] } });
     expect(answerTo(slots, "documents", reads).error).toBe("Documentation is not open to your account.");
     expect(answerTo(slots, "rooms", reads).error).toBe("Book a room is not open to your account.");
-    expect(aboutTheCaller()).toEqual({ me_snapshot: 2 });
+    expect(aboutTheCaller()).toEqual({ current_caller: 2 });
     // Lost twice, everybody is refused: nothing opens for want of knowing what is closed.
-    lost = ["me_snapshot", "me_snapshot"];
+    lost = ["current_caller", "current_caller"];
     const none = await batch("SELLER", reads);
     expect(reads.filter(r => answerTo(none, r.kind, reads).ok)).toEqual([]);
   });
@@ -143,7 +143,7 @@ describe("a batch recognises its caller once", () => {
     const reads: MemberRead[] = [{ kind: "crmUnread" }, { kind: "notices" }, { kind: "documents" }, { kind: "crmUnread" }];
     const slots = await batch("SELLER", reads);
     expect(answerTo(slots, "crmUnread", reads)).toEqual({ ok: true, data: 7 });
-    expect(aboutTheCaller()).toEqual({ me_snapshot: 2 });
+    expect(aboutTheCaller()).toEqual({ current_caller: 2 });
   });
 
   it("an AI's question is its person's: nobody is asked about, whoever the browser belongs to", async () => {

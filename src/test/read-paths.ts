@@ -230,7 +230,7 @@ export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
   lookup_epf: ['epf_third_schedule'],
   lookup_socso: ['socso_act4_schedule'],
   // Who is calling, in one question (mig 20270101230000): the caller's own row; the five readers it calls are DEFINER.
-  me_snapshot: ['users'],
+  current_caller: ['users'],
   match_erp_salesperson: ['comm_agent_aliases', 'comm_order_releases', 'comm_runs', 'comm_sub_departments', 'departments', 'sales_import_batches', 'sales_order_lines', 'sales_orders'],
   // Transfer from the waiting list (mig 20261010150000): the roster row as the caller; the request through two DEFINER functions.
   member_transfer_waiting: ['hr_staff_costs', 'titles'],

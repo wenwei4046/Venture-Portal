@@ -1,7 +1,7 @@
 import 'server-only'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { User } from '@/types'
-import { readMe } from '@/lib/me-snapshot'
+import { readCaller } from '@/lib/current-caller'
 import { arrayLiteral } from './catalogue'
 import { changeDesk, type ChangeDesk } from './filed'
 import type { Level } from './level'
@@ -124,7 +124,7 @@ export async function agentCaller(request: Pick<Request, 'headers' | 'url'>): Pr
 /** The person behind a session, read fresh on every call, as lib/auth.ts does: a closed account, a block, a page taken off counts at once. */
 export async function callerOf(session: SupabaseClient, { uid, clientId, origin, writes }: { uid: string; clientId: string; origin: string; writes: () => SupabaseClient }): Promise<AgentCaller | 'refused' | null> {
   const db = getsOnly(session)
-  const [me, { data: decided }] = await Promise.all([readMe(db, uid), db.rpc('ai_connector_mine')])
+  const [me, { data: decided }] = await Promise.all([readCaller(db, uid), db.rpc('ai_connector_mine')])
   const mine = mineFrom(decided)
   if (!me?.row?.is_active || !mine.allowed) return 'refused'
   if (!mine.connected) return null

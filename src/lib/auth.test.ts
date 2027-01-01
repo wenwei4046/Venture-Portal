@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   rounds: 0,
   lost: [] as string[],
   asked: [] as string[],
-  /** The database has no me_snapshot() yet (mig 20270101230000). */
+  /** The database has no current_caller() yet (mig 20270101230000). */
   older: false,
 }))
 /** The database does not answer `question` this once: supabase-js says so in `error`, it does not throw. */
@@ -31,9 +31,9 @@ vi.mock('next/headers', () => ({
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }))
 const FIVE = ['current_permissions', 'current_actions', 'current_sensitive_fields', 'current_tabs', 'my_sub_department_reach']
 const SIX = ['users', ...FIVE]
-/** me_snapshot() as the database answers it: the account's row and what the five readers say, together. */
+/** current_caller() as the database answers it: the account's row and what the five readers say, together. */
 const snapshot = async () => {
-  if (mocks.older) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.me_snapshot without parameters in the schema cache' } }
+  if (mocks.older) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.current_caller without parameters in the schema cache' } }
   const [permissions, actions, sensitive, tabs, reach] = (await Promise.all(FIVE.map(fn => mocks.rpc(fn)))).map(a => a?.data ?? null)
   return { data: { user: mocks.row, permissions, actions, sensitive, tabs, reach }, error: null }
 }
@@ -43,7 +43,7 @@ vi.mock('@/lib/supabase/server', () => ({
     const ask = (question: string, answer: () => unknown) => { mocks.asked.push(question); return lose(question) ?? answer() }
     return {
       auth: { getClaims: async () => lose('the sign-in') ?? ({ data: mocks.subject ? { claims: { sub: mocks.subject } } : null }) },
-      rpc: (fn: string, ...args: unknown[]) => ask(fn, () => fn === 'me_snapshot' ? snapshot() : mocks.rpc(fn, ...args)),
+      rpc: (fn: string, ...args: unknown[]) => ask(fn, () => fn === 'current_caller' ? snapshot() : mocks.rpc(fn, ...args)),
       from: (table: string) => table === 'users'
         ? { select: () => ({ eq: () => ({ maybeSingle: async () => ask('users', () => ({ data: mocks.row })) }) }) }
         : { select: () => ({ eq: mocks.maskLookup }) },
@@ -354,8 +354,8 @@ describe('the caller inside recogniseOnce', () => {
     expect(await later).toBeNull()
   })
 
-  it.each([['the sign-in', false], ['me_snapshot', false], ...SIX.map(question => [question, true] as const)] as const)(
-    'with %s not answered (a database from before me_snapshot: %s) is asked for once more, between the reads: nobody gets what was made of it', async (question, older) => {
+  it.each([['the sign-in', false], ['current_caller', false], ...SIX.map(question => [question, true] as const)] as const)(
+    'with %s not answered (a database from before current_caller(): %s) is asked for once more, between the reads: nobody gets what was made of it', async (question, older) => {
       const whole = await getUser()
       mocks.older = older
       mocks.rounds = 0
@@ -368,7 +368,7 @@ describe('the caller inside recogniseOnce', () => {
     })
 
   it('not answered twice is refused, as ever, and the next to ask asks again', async () => {
-    mocks.lost = ['me_snapshot', 'me_snapshot']
+    mocks.lost = ['current_caller', 'current_caller']
     await recogniseOnce(async () => {
       expect(await Promise.all([getUser(), getUser()])).toEqual([null, null])
       expect(mocks.rounds).toBe(2)
@@ -431,11 +431,11 @@ describe('the caller inside recogniseOnce', () => {
   })
 })
 
-// Who is calling is one question (2027-01-01, lib/me-snapshot.ts; mig 20270101230000), and a person is read whole or not at all.
+// Who is calling is one question (2027-01-01, lib/current-caller.ts; mig 20270101230000), and what was not read stands closed.
 describe('the caller, in one question', () => {
-  it('asks me_snapshot() and none of the six it stands for', async () => {
+  it('asks current_caller() and none of the six it stands for', async () => {
     await getUser()
-    expect(mocks.asked).toEqual(['me_snapshot'])
+    expect(mocks.asked).toEqual(['current_caller'])
   })
 
   // Every login production has, under each view it may be drawn in, with its tabs worked out and with them stored.
@@ -460,8 +460,8 @@ describe('the caller, in one question', () => {
 
   // The user, 1 Jan 2027: what somebody's ticks close stays closed when the database does not say which they are. Until
   // then an unread current_tabs() counted as "nothing closed".
-  it.each([['me_snapshot', false], ...SIX.map(question => [question, true] as const)] as const)(
-    '%s not answered is nobody, so nothing opens (a database from before me_snapshot: %s)', async (question, older) => {
+  it.each([['current_caller', false], ...SIX.map(question => [question, true] as const)] as const)(
+    '%s not answered opens nothing that was closed (a database from before current_caller(): %s)', async (question, older) => {
       mocks.rpc.mockImplementation(async (fn: string) => ({
         data: fn === 'current_permissions' ? ['dashboard', 'treasury']
           : fn === 'current_actions' ? { 'treasury.view': 'all', 'treasury.create': 'all' }
@@ -471,7 +471,17 @@ describe('the caller, in one question', () => {
       }))
       mocks.older = older
       expect((await getUser())?.closed).toContain('fin.receipt.create')
+      expect((await getUser())?.tabs).toContain('fin.payments.view')
       mocks.lost = [question]
-      expect(await getUser()).toBeNull()
+      const user = await getUser()
+      if (question === 'current_caller' || question === 'users') return expect(user).toBeNull()
+      expect(user?.closed).toContain('fin.receipt.create')
+      if (question === 'current_tabs') {
+        expect(user?.closed).toContain('fin.payments.view')
+        expect(user?.tabs).not.toContain('fin.payments.view')
+        mocks.lost = [question]
+        await requirePage('/payments')
+        expect(redirect).toHaveBeenCalledWith('/dashboard')
+      }
     })
 })

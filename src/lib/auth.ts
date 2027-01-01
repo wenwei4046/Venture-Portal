@@ -4,7 +4,7 @@ import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { agentSession } from '@/lib/mcp/session'
 import { forgetCaller, rememberedCaller } from '@/lib/caller-once'
-import { readMe } from '@/lib/me-snapshot'
+import { readCaller } from '@/lib/current-caller'
 import { redirect } from 'next/navigation'
 import type { User, UserRole } from '@/types'
 import { VIEW_AS_COOKIE, VIEW_AS_PERSON_COOKIE, honouredViewAs, viewAsPersonId, type ViewSurface } from '@/lib/view-as'
@@ -56,8 +56,8 @@ const loadUser = cache(async (surface: ViewSurface): Promise<User | null> => {
   const person = surface === 'portal' ? viewAsPersonId(jar.get(VIEW_AS_PERSON_COOKIE)?.value) : null
 
   const [me, masked, viewed] = await Promise.all([
-    // Their row, keys, actions, sensitive fields, tabs and sub-department reach, in one question (lib/me-snapshot.ts).
-    readMe(supabase as unknown as SupabaseClient, authUserId),
+    // Their row, keys, actions, sensitive fields, tabs and sub-department reach, in one question (lib/current-caller.ts).
+    readCaller(supabase as unknown as SupabaseClient, authUserId),
     // Only the member app's Revenue View still borrows a role's keys; HR's and
     // Finance's views are lenses over the account's own (below).
     viewAs === 'revenue_member'
@@ -71,7 +71,7 @@ const loadUser = cache(async (surface: ViewSurface): Promise<User | null> => {
       : null,
   ])
   // supabase-js answers a failed read, it does not throw it: a batch asks again rather than share it (lib/caller-once.ts).
-  if (!me || masked?.error || viewed?.error) forgetCaller(surface)
+  if (!me?.whole || masked?.error || viewed?.error) forgetCaller(surface)
   if (!me?.row?.is_active) return null
 
   const user: User = {

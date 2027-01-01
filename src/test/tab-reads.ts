@@ -16,7 +16,7 @@ const ONLY: Readonly<Record<string, readonly string[]>> = { '/approvals': ['fin.
  * through this one. Claim, in Marketing's view, attaches a request to a task or a campaign (2026-12-27). */
 const PICKED_FROM: Readonly<Record<string, readonly string[]>> = { '/claims': ['mkt_board', 'mkt_campaign_list'] }
 /** About the reader or about permissions themselves: no page's data. */
-const NOT_DATA = /^(current_|me_snapshot|my_sub_department_reach|view_as_|person_|log_data_access|user_permission|user_sub_department|title_permissions|users$)/
+const NOT_DATA = /^(current_|my_sub_department_reach|view_as_|person_|log_data_access|user_permission|user_sub_department|title_permissions|users$)/
 
 /** Each tab, and the tables and reports its pages read, as the source stands now. */
 export function scanTabReads(): Record<string, string[]> {

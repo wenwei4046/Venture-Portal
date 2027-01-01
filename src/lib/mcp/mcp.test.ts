@@ -40,6 +40,7 @@ const CATALOGUE: Catalogue = {
     { name: 'dashboard_summary', about: null, returns_rows: false, args: [] },
     { name: 'gl_net_by_account', about: null, returns_rows: true, args: [{ name: 'p_before', type: 'date', required: true }, { name: 'p_codes', type: 'text[]', required: false }] },
     { name: 'audit_changes', about: null, returns_rows: true, args: [] },
+    { name: 'current_caller', about: null, returns_rows: false, args: [] },
     { name: 'view_as_person', about: null, returns_rows: false, args: [{ name: 'p_user', type: 'uuid', required: true }] },
     { name: 'staff_private_fields', about: null, returns_rows: true, args: [] },
     { name: 'venue_key', about: 'The matching key for a venue name', returns_rows: false, args: [{ name: 'p_name', type: 'text', required: true }] },
@@ -50,7 +51,7 @@ const CATALOGUE: Catalogue = {
 type Sent = { method: string; url: URL; headers: Headers; body: string | null }
 let sent: Sent[] = []
 let answers: Record<string, { body: unknown; status?: number; range?: string }> = {}
-/** me_snapshot() (mig 20270101230000): the account's row and what its readers say, together. */
+/** current_caller() (mig 20270101230000): the account's row and what its readers say, together. */
 const snapshot = () => {
   const said = (fn: string) => answers[`rpc/${fn}`]?.body ?? null
   return {
@@ -62,7 +63,7 @@ const network = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : String(input))
   sent.push({ method: init?.method ?? 'GET', url, headers: new Headers(init?.headers), body: (init?.body as string) ?? null })
   const asked = url.pathname.replace('/rest/v1/', '')
-  const a = answers[asked] ?? { body: asked === 'rpc/me_snapshot' ? snapshot() : null }
+  const a = answers[asked] ?? { body: asked === 'rpc/current_caller' ? snapshot() : null }
   return new Response(JSON.stringify(a.body), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json', ...(a.range ? { 'Content-Range': a.range } : {}) } })
 })
 
@@ -111,7 +112,14 @@ describe('who gets in', () => {
 
   it('asks who it is in one question, beside what the Principal decided — and only reads', async () => {
     expect((await post({ jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(200)
-    expect(sent.map(s => `${s.method} ${s.url.pathname.replace('/rest/v1/', '')}`).sort()).toEqual(['GET rpc/ai_connector_mine', 'GET rpc/me_snapshot'])
+    expect(sent.map(s => `${s.method} ${s.url.pathname.replace('/rest/v1/', '')}`).sort()).toEqual(['GET rpc/ai_connector_mine', 'GET rpc/current_caller'])
+  })
+
+  it('lets the same person in on a database from before current_caller()', async () => {
+    answers['rpc/current_caller'] = { status: 404, body: { code: 'PGRST202', message: 'Could not find the function public.current_caller without parameters in the schema cache' } }
+    expect((await post({ jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(200)
+    answers.users = { body: [{ id: 'u1', name: 'WEI', role: 'principal', is_active: false }] }
+    expect((await post({ jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(403)
   })
 
   it('refuses a blocked account, one the answer did not come for, and a closed one, on its next call', async () => {
@@ -121,9 +129,9 @@ describe('who gets in', () => {
     answers['rpc/ai_connector_mine'] = { status: 500, body: { message: 'down' } }
     expect(await ping()).toBe(403)
     answers['rpc/ai_connector_mine'] = { body: { allowed: true, connected: true } }
-    answers['rpc/me_snapshot'] = { status: 500, body: { code: '57014', message: 'canceling statement due to statement timeout' } }
+    answers['rpc/current_caller'] = { status: 500, body: { code: '57014', message: 'canceling statement due to statement timeout' } }
     expect(await ping()).toBe(403)
-    delete answers['rpc/me_snapshot']
+    delete answers['rpc/current_caller']
     // Disconnected: sign in again.
     answers['rpc/ai_connector_mine'] = { body: { allowed: true, connected: false } }
     expect(await ping()).toBe(401)
