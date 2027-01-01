@@ -52,3 +52,16 @@ it('counts every chat, not only the newest 500, and shows one that waits whateve
   expect(screen.getByRole('button', { name: /^All\s*9,?000/ })).toBeTruthy()
   expect(screen.getAllByText('Waiting since May').length).toBeGreaterThan(0)
 })
+
+// 2027-01-01: more than half of the voice notes Messenger sends are kept as an mp4 with no picture, and were an empty video box here.
+it('draws a voice note kept as an mp4 as a voice note, and a video as a video', () => {
+  const { config, contacts, labels, outlets, threads } = leadSample('2026-11-27')
+  const open = contacts[0]
+  const file = (id: number, body: string) => ({ ...threads[open.id].messages[0], id, direction: 'in' as const, sender: 'customer' as const, body, mediaPath: null, mediaMime: 'video/mp4', mediaUrl: `https://video.xx.fbcdn.net/${id}.mp4` })
+  const { container } = render(
+    <InboxView config={config} contacts={contacts} initialThread={{ ...threads[open.id], messages: [file(901, '[Voice message]'), file(902, '[Video]')] }} canReply canEdit csName="Kai Yee" aiBrands={[]}
+      aiConnected={false} info={null} labels={labels} outlets={outlets} />)
+  expect([...container.querySelectorAll('audio')].map(a => a.getAttribute('src'))).toEqual(['https://video.xx.fbcdn.net/901.mp4'])
+  expect([...container.querySelectorAll('video')].map(v => v.getAttribute('src'))).toEqual(['https://video.xx.fbcdn.net/902.mp4'])
+  expect(screen.getAllByRole('button', { name: 'Play' })).toHaveLength(1)
+})

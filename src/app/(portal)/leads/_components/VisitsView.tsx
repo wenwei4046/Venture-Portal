@@ -8,8 +8,8 @@ import { deleteVisit, saveVisit } from '@/lib/leads/actions'
 import type { LeadOutlet } from '@/lib/leads/outlets'
 import { rm } from '@/lib/leads/overview'
 import {
-  VISIT_SOURCES, VISIT_STATUSES, blankVisit, draftOf, phoneText, sourceLabel, statusLabel, suggestions, visitProblem, visitsCsv,
-  type LeadVisit, type VisitDraft,
+  VISIT_SOURCES, VISIT_STATUSES, WHY_LABEL, blankVisit, draftOf, phoneText, sourceLabel, statusLabel, suggestions, visitProblem, visitsCsv, whyLine, whySaid,
+  type LeadVisit, type VisitDraft, type VisitStatus, type VisitWhy,
 } from '@/lib/leads/visits'
 import Segmented from './ui/Segmented'
 import Modal from './ui/Modal'
@@ -34,7 +34,7 @@ export default function VisitsView({ visits, outlets, brands, month, today, canE
   const [pending, start] = useTransition()
   const [outlet, setOutlet] = useState('all')
   const [q, setQ] = useState('')
-  const [open, setOpen] = useState<{ id: string | null; d: VisitDraft } | null>(null)
+  const [open, setOpen] = useState<{ id: string | null; d: VisitDraft; /** Why, as the visit has it. */ whys: VisitWhy[]; /** …and as it was typed of a status not chosen just now. */ typed: Partial<Record<VisitStatus, string>> } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
   const outletName = (id: string) => outlets.find(o => o.id === id)?.name ?? '—'
@@ -42,7 +42,7 @@ export default function VisitsView({ visits, outlets, brands, month, today, canE
   const ql = q.trim().toLowerCase()
   const shown = useMemo(() => visits
     .filter(v => outlet === 'all' || v.outletId === outlet)
-    .filter(v => !ql || `${v.name} ${v.phone} ${v.salesPerson} ${v.brand} ${v.products} ${v.orderNo}`.toLowerCase().includes(ql)), [visits, outlet, ql])
+    .filter(v => !ql || `${v.name} ${v.phone} ${v.salesPerson} ${v.brand} ${v.products} ${v.orderNo} ${v.whys.map(whyLine).join(' ')}`.toLowerCase().includes(ql)), [visits, outlet, ql])
   const inMonth = (d: string | null) => !!d && d.startsWith(month)
   const came = shown.filter(v => inMonth(v.visitOn)).length
   const bought = shown.filter(v => v.status === 'close_sales' && inMonth(v.purchaseOn))
@@ -54,6 +54,12 @@ export default function VisitsView({ visits, outlets, brands, month, today, canE
   const firstOutlet = outlet !== 'all' ? outlet : outlets[0]?.id ?? ''
 
   const set = <K extends keyof VisitDraft>(k: K, val: VisitDraft[K]) => setOpen(o => (o ? { ...o, d: { ...o.d, [k]: val } } : o))
+  // Why is written of one status: of another, what was said of that one.
+  const stand = (status: VisitStatus) => setOpen(o => {
+    if (!o) return o
+    const typed = { ...o.typed, [o.d.status]: o.d.purchaseReason }
+    return { ...o, typed, d: { ...o.d, status, purchaseReason: typed[status] ?? whySaid(o.whys, status) } }
+  })
   const save = () => {
     if (!open) return
     const problem = visitProblem(open.d)
@@ -83,6 +89,8 @@ export default function VisitsView({ visits, outlets, brands, month, today, canE
   }
 
   const d = open?.d
+  // What the showroom pressed of this status, then what was said of the others.
+  const whys = (open?.whys ?? []).filter(w => w.status !== d?.status || w.picks.length)
   const sp = d ? suggestions(visits, 'salesPerson', d.outletId) : []
   const br = d ? suggestions(visits, 'brand', d.outletId) : []
 
@@ -110,7 +118,7 @@ export default function VisitsView({ visits, outlets, brands, month, today, canE
           <span className={s.gap} />
           <button type="button" className={u.ghost} onClick={download} disabled={!shown.length}><LeadIcon name="download" size={14} />Export</button>
           {canEdit ? (
-            <button type="button" className={u.primary} disabled={!firstOutlet} onClick={() => { setErr(null); setConfirmDel(false); setOpen({ id: null, d: blankVisit(firstOutlet, today) }) }}>
+            <button type="button" className={u.primary} disabled={!firstOutlet} onClick={() => { setErr(null); setConfirmDel(false); setOpen({ id: null, d: blankVisit(firstOutlet, today), whys: [], typed: {} }) }}>
               <LeadIcon name="plus" size={14} />Add visit
             </button>
           ) : null}
@@ -120,12 +128,12 @@ export default function VisitsView({ visits, outlets, brands, month, today, canE
             <thead>
               <tr>
                 <th>Date</th><th>Name</th><th>Phone</th><th>Outlet</th><th>Sales person</th><th>Brand</th><th>Source</th><th>Product inquiry</th>
-                <th className={s.num}>Price offered</th><th>Status</th><th>Purchase date</th><th>Order no.</th><th className={s.num}>Sales</th>
+                <th className={s.num}>Price offered</th><th>Status</th><th>Why</th><th>Purchase date</th><th>Order no.</th><th className={s.num}>Sales</th>
               </tr>
             </thead>
             <tbody>
               {shown.map(v => (
-                <tr key={v.id} onClick={() => { setErr(null); setConfirmDel(false); setOpen({ id: v.id, d: draftOf(v) }) }}>
+                <tr key={v.id} onClick={() => { setErr(null); setConfirmDel(false); setOpen({ id: v.id, d: draftOf(v), whys: v.whys, typed: {} }) }}>
                   <td style={{ whiteSpace: 'nowrap' }}>{dmy(v.visitOn)}</td>
                   <td>{v.name || <span className={s.muted}>—</span>}{v.repeat ? <span className={s.tag} style={{ marginLeft: 6 }}>Repeat</span> : null}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
@@ -139,6 +147,7 @@ export default function VisitsView({ visits, outlets, brands, month, today, canE
                   <td className={s.clip} title={v.products}>{v.products}</td>
                   <td className={s.num}>{v.priceOffered == null ? '' : rm(Number(v.priceOffered))}</td>
                   <td><span className={s.tag} data-k={v.status}>{statusLabel(v.status)}</span></td>
+                  <td className={s.clip} title={v.whys.map(w => `${statusLabel(w.status)}: ${whyLine(w)}`).join('\n')}>{whyLine(v.whys.find(w => w.status === v.status))}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{v.purchaseOn ? dmy(v.purchaseOn) : ''}</td>
                   <td>{v.orderNo}</td>
                   <td className={s.num}>{v.sales == null ? '' : rm(Number(v.sales))}</td>
@@ -191,11 +200,13 @@ export default function VisitsView({ visits, outlets, brands, month, today, canE
               <label className={s.field} data-wide>Product inquiry<input value={d.products} maxLength={500} onChange={e => set('products', e.target.value)} /></label>
               <label className={s.field} data-wide>Remarks<textarea value={d.remarks} maxLength={500} onChange={e => set('remarks', e.target.value)} /></label>
               <label className={s.field}>Status
-                <select value={d.status} onChange={e => set('status', e.target.value as VisitDraft['status'])}>
+                <select value={d.status} onChange={e => stand(e.target.value as VisitStatus)}>
                   {VISIT_STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                 </select>
               </label>
               <span />
+              <label className={s.field} data-wide>{WHY_LABEL[d.status]}<input value={d.purchaseReason} maxLength={500} onChange={e => set('purchaseReason', e.target.value)} /></label>
+              {whys.map(w => <p key={w.status} className={s.note}>{w.status === d.status ? `Picked: ${w.picks.join('、')}` : `${statusLabel(w.status)}${w.on ? ` · ${dmy(w.on)}` : ''}: ${whyLine(w)}`}</p>)}
               {d.status === 'close_sales' ? (
                 <>
                   <span className={s.sect}>Purchase</span>
@@ -204,7 +215,6 @@ export default function VisitsView({ visits, outlets, brands, month, today, canE
                   <label className={s.field} data-wide>Item purchase<input value={d.items} maxLength={500} onChange={e => set('items', e.target.value)} /></label>
                   <label className={s.field}>Sales (RM)<input value={d.sales} inputMode="decimal" onChange={e => set('sales', e.target.value)} /></label>
                   <label className={s.check}><input type="checkbox" checked={d.repeat} onChange={e => set('repeat', e.target.checked)} />Repeat purchase</label>
-                  <label className={s.field} data-wide>Purchase reason<input value={d.purchaseReason} maxLength={500} onChange={e => set('purchaseReason', e.target.value)} /></label>
                   <label className={s.field} data-wide>Remarks<input value={d.purchaseRemarks} maxLength={500} onChange={e => set('purchaseRemarks', e.target.value)} /></label>
                 </>
               ) : null}

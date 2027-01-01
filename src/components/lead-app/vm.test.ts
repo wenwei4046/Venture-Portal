@@ -132,6 +132,10 @@ describe('a chat', () => {
     expect(wall[4]).toMatchObject({ mine: true, text: '', media: { kind: 'image', path: 'chat/x/a.jpg' }, quote: { who: 'Customer', text: 'Hi' }, receipt: 'read', by: '' })
     expect(wall[5]).toMatchObject({ pending: true, text: 'On my way', at: '09:00' })
   })
+  it('draws a voice note Messenger kept as an mp4 as a voice note (2027-01-01)', () => {
+    const wall = wallOf([{ id: 1, direction: 'in', sender: 'customer', byName: '', body: '[Voice message]', phoneFound: null, delivery: 'sent', at: '2026-11-27T00:30:00Z', mediaPath: 'chat/x/meta-1-file.mp4', mediaMime: 'video/mp4' }], contact({}), NOW, [])
+    expect(wall.at(-1)).toMatchObject({ type: 'bubble', text: '', media: { kind: 'audio', path: 'chat/x/meta-1-file.mp4' } })
+  })
 })
 
 describe('customer info', () => {

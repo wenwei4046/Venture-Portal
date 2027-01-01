@@ -1109,11 +1109,69 @@ names each selling column it sends, the receiver keeps only the names below, and
 
 | | |
 |---|---|
-| Receiver | `POST https://<portal-host>/api/erp/v1/retail-prices` — the `/sales-orders` sibling, same key |
+| Receiver | `POST https://<portal-host>/api/erp/v1/retail-prices` — the `/sales-orders` sibling, same key. At most 4 MB (413); a real list is about 0.4 MB |
 | Cadence | the ERP's `*/5` cron, when the list's digest moved; always the whole list |
-| Writes | `ingest_erp_retail_prices` (mig `20261224120000`): `erp_retail_prices`, `erp_retail_combos`, `erp_retail_deliveries`; RM, a zero is no price, what the list leaves out is deleted. An empty list or another company is refused; an older one answers `stale` |
-| ERP side | `scm.vp_build_retail` (`20261224T0100_scm_vp_retail_prices.sql`), `venture-portal-retail.ts` |
+| Writes | `ingest_erp_retail_prices` (mig `20261224120000`, whole again in `20270101193000`): `erp_retail_prices`, `erp_retail_combos`, `erp_retail_deliveries`; RM, a zero is no price, what the list leaves out is deleted. An empty list or another company is refused; an older one answers `stale` |
+| ERP side | `scm.vp_build_retail` (`20261224T0100_scm_vp_retail_prices.sql`, then `…_scm_vp_retail_levels.sql` for §15.1), `venture-portal-retail.ts` |
 | Read | `report_products_read()` — whoever may read the 2990 orders (`report_scope`) — → 2990 Sales › **Products**: price, units sold, orders, sales, story |
+
+### 15.1 Every price level, fabrics, promotions, fees (2027-01-01)
+
+> The owner, for Lead View's AI Agent: a price it says comes from the POS alone; what it cannot find it does not guess.
+
+Seven parts more. **Every one is optional, and nothing sent before changes**: 2990 Sales reads what it read.
+
+```jsonc
+{ "products": [ { …, "levelPrices": [ { "height": "24", "level": "PRICE_3", "priceSen": 139000 },            // a sofa module: per seat height and level
+                                      { "level": "PRICE_2", "priceSen": 139000, "pwpPriceSen": 99000 },     // a bed frame: per level
+                                      { "priceSen": 299000 } ] } ],                                        // a mattress, an accessory: no level
+  "combos":   [ { …, "levelPricesSen": { "PRICE_2": { "24": 328000 } }, "levelPwpPricesSen": { "PRICE_2": { "24": 298000 } },
+                  "pickOrder": 1, "includes": [ { "modelId": "…", "model": "SQUARE PILLOW", "qty": 2 } ] } ],
+  "fabrics":  [ { "series": "SERIES A", "code": "SA-01", "name": "Sand", "active": true, "sofaLevel": "PRICE_2", "bedframeLevel": "PRICE_2",
+                  "sofaAddOn": "A", "bedframeAddOn": "none" } ],
+  "promotions": [ { "id": "…", "name": "PWP 1", "type": "pwp", "active": true, "qty": 1,
+                    "buy": [ { "category": "MATTRESS", "modelId": "…", "model": "DEWCOOL", "sizes": ["Q"] } ],
+                    "get": [ { "category": "BEDFRAME", "modelId": "…", "model": "CODY" } ] } ],
+  "delivery": { "baseSen": 10000, "crossCategorySen": 5000, "rules": [ { "label": "…", "on": [ { "modelId": "…", "model": "MODEL B" } ], "feeSen": 20000 } ] },
+  "orderAddOns": [ { "id": "…", "name": "Old mattress taken away", "about": "…", "priceSen": 10000, "per": "piece" } ] }
+```
+
+- **Levels**, cheapest first, and what the POS calls them: `PRICE_1` Price 1 · `PRICE_2` Price 2, ordinary fabric · `PRICE_3` Price 3, half leather ·
+  `PRICE_HTL` **Price 4**, half thick leather · `PRICE_4` **Price 5**, full leather · `PRICE_FTL` Price 6, full thick leather. **No row = not sold at
+  that level**; another level never stands in for it.
+- **Heights are text**: also `Flat`, `DEFAULT`, and `36_32` for two seat sizes in one sofa (one a slot, in the order of `modules`).
+- **Two sets that fit**: `pickOrder` is the POS's whole order (most cushions, newest start day, newest row), 1 first, within one `baseModel`. Of the
+  sets that fit and have a price at that level and size the smallest is taken; every other module is at its own `levelPrices`. The POS writes some
+  layouts another way before it prices them (1A + 2NA + L as 2A + 1NA + L): the reader does the same, the feed says nothing of it.
+- **`includes`**: the cushions the set's price covers **and needs** — a sofa without them does not get the set. `modelId` is always there, `model` not when
+  that product was deleted.
+- **`fabrics`** holds the switched-off ones too (`active: false`): never offer one.
+- **Add-ons**: `none`, `A` or `B`; the amounts stay in `fabric`, where `PRICE_2` means A and `PRICE_3` means B (there the code is the add-on, not the
+  level). With a CNR the `sofa with` amount replaces the normal one; it is not added to it. So does a product's own
+  (`on: "model"`); of the special amounts that apply the highest counts. A special amount of **0** ("free for this product") comes as a row with
+  `priceSen: 0` from the ERP's next release on; nobody has set one yet, and **the receiver does not keep it yet**: it will, apart from what 2990 Sales
+  shows, together with the AI's reader.
+- **Promotions**: any one entry of `buy` counts, and any one of `get`. An entry without a model is its whole category; one may name a set instead
+  (`comboId`, `baseModel`, `modules`). `pwp` = at its PWP price, none without one; `promo` = at its PWP price, **free** when it has none; `free_gift`
+  and `free_item` = free (a gift's `get` is `{ code, name }`; a `free_item` has an empty `buy`: the salesperson gives it). `qty` is for each one
+  bought; of a `free_item`, the most pieces of one item. What is got under a `promo` earns no other.
+- **Delivery**: a rule's fee replaces the normal one, the highest wins; a fee a rule leaves out is the normal one. `crossCategorySen` is the second
+  order's, for a sofa and a mattress or bed frame cannot share one.
+- **Order add-ons**: `per` is `piece`, `order` or `floor_item` (stairs: floors above `freeFloors` × items × price).
+
+**A part a list leaves out is emptied**, never kept from the list before: the ERP takes one back by not sending it, and the old prices go on working.
+
+**The answer counts what was kept** — `levelPrices`, `comboLevelPrices`, `fabrics`, `promotions`, `deliveryRules`, `orderAddOns` — always all six, 0 where
+none was sent. `levelPrices` is rows over all products; `comboLevelPrices` every price in `levelPricesSen`, without the PWP ones. The ERP holds them against
+what it sent: a 0 for something sent is no delivery (an older receiver) and goes again; fewer than sent is said on its feed page and not sent again.
+`GET /api/erp/v1/health` says `retailPrices: 2` where all this is taken in.
+
+Left out, and so not counted: a level that is none of the six, or without a price; a fabric without a code; a promotion of another type; a delivery rule
+about nothing that can be read or that changes neither fee, and every rule without `baseSen`; an add-on without a name or a price.
+
+Nobody reads these parts yet: Lead View's AI Agent will, through a function of its own (`.claude/rules/leads/lead-view.md`).
+
+### 15.2 What is read from it
 
 **Units sold** are counted from `report_erp_orders`: a sofa is one whatever its modules (as many as its scarcest module), anything else
 the quantity on its lines, a free gift nothing (`src/lib/report/retail.ts`).

@@ -26,8 +26,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   }
   // Messenger's own unread counts, as Business Suite shows them (mig 20261028100000); Meta not answering keeps Lead View's.
   const pages = inbox.data.filter(x => x.channel === 'messenger' && !x.isTest && x.pageId).map(x => x.pageId as string)
-  const pick = c && inbox.data.some(x => x.id === c) ? c : inbox.data[0]?.id
-  const [counts, thread] = await Promise.all([metaUnread(pages, process.env.META_SYSTEM_USER_TOKEN?.trim()), pick ? loadThread(pick) : null])
+  // The chat a link names is asked for by its id, however old: the list holds the newest 500 alone. One that cannot be read leaves the first.
+  const first = inbox.data[0]?.id
+  const pick = c || first
+  const [counts, asked] = await Promise.all([metaUnread(pages, process.env.META_SYSTEM_USER_TOKEN?.trim()), pick ? loadThread(pick) : null])
+  const thread = first && pick !== first && !(asked?.ok && asked.data) ? await loadThread(first) : asked
   const contacts = withMetaUnread(inbox.data, counts)
   return (
     <InboxView

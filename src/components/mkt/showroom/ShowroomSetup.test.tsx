@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Setup, SetupShop } from '@/lib/showroom-log/admin'
-import { SECTIONS, showroomFields } from '@/test/showroom-fields'
+import { SECTIONS, showroomFields, showroomWhys } from '@/test/showroom-fields'
 
 const calls = vi.hoisted(() => Object.fromEntries(['nameLogLink', 'setLogShop', 'saveLogStaff', 'saveLogProduct', 'showLogGood', 'addLogShop', 'nameLogShop', 'dropLogShop', 'saveLogField', 'orderLogFields', 'dropLogField', 'readLogCustomers', 'connectLogShop', 'dropLogStaff', 'dropLogProduct', 'saveLogSections'].map(n => [n, vi.fn()])))
 vi.mock('@/lib/showroom-log/admin-actions', () => calls)
@@ -10,7 +10,7 @@ import ShowroomSetup from './ShowroomSetup'
 
 const shop = (id: string, name: string, brand: string, more: Partial<SetupShop> = {}): SetupShop => ({
   id, name, brand, branch: id, sections: SECTIONS, sheet: true, mayDrop: false, log: 'link', slug: `at-${id.toLowerCase()}`, staff: [], products: [], ...more,
-  fields: showroomFields(["2990's"]).map(x => ({ ...x, id: `${id}-${x.key}`, built: true, active: true, gone: false, answered: false })) })
+  fields: showroomFields(["2990's"]).flatMap(x => (x.key === 'status' ? [x, ...showroomWhys()] : [x])).map(x => ({ ...x, id: `${id}-${x.key}`, built: true, active: true, gone: false, answered: false })) })
 const setup: Setup = { perf: { brands: [{ code: '2990', name: '2990 Home' }, { code: 'CAR', name: 'Carres' }, { code: 'DC', name: 'Dreamcrafter' }], branches: [{ id: 'CKJ', name: 'Kelana Jaya', brand: 'CAR' }, { id: 'PJ', name: 'Petaling Jaya', brand: '2990' }] },
   brands: [{ id: 'm', name: '2990s mini', outlets: [], perf: '2990' }, { id: '29', name: '2990s', outlets: ['2990s Puchong'], perf: '2990' }, { id: 'ca', name: 'Carres', outlets: [], perf: 'CAR' }], shops: [
   shop('CKJ', 'Carress KJ', 'ca', { log: 'sheet' }),
@@ -174,12 +174,40 @@ describe('Marketing › Showroom Link', () => {
     press('Save')
     await waitFor(() => expect(calls.connectLogShop).toHaveBeenCalledWith('PJ', { brand: 'CAR', to: 'CKJ' }))
   })
+  // 1 Jan 2027, the owner: "先用这些，Marketing 以后可以自己改"; "每间店的快选可以不同".
+  it('has why under the status, to be worded and chosen from as the branch likes, or not asked', async () => {
+    render(<ShowroomSetup setup={setup} />)
+    const names = within(screen.getByRole('group', { name: 'Result' })).getAllByRole('listitem').map(x => x.textContent)
+    expect(names).toEqual(['Status', '为什么还没买', '为什么买', '为什么不买', 'Remarks'])
+    expect(screen.queryByRole('button', { name: 'Move 为什么买 up' })).toBeNull()
+    press('Move Status down')
+    await waitFor(() => expect(calls.orderLogFields.mock.calls[0][1].slice(-2)).toEqual(['CKJ-remarks', 'CKJ-status']))
+    press('为什么不买')
+    expect(screen.queryByLabelText('Section')).toBeNull()
+    type('Name', '为什么没买成')
+    type('choice 1', '太贵')
+    press('Delete 只是看看')
+    press('Add a choice')
+    type('choice 9', '没有圆桌')
+    press('Save')
+    await waitFor(() => expect(calls.saveLogField).toHaveBeenCalledWith('CKJ', expect.objectContaining({ id: 'CKJ-why_not_buying', label: '为什么没买成', section: 'result', must: true, active: true })))
+    const { options } = calls.saveLogField.mock.calls[0][1]
+    expect([options[0], options.at(-1), options.length, options.some((o: { v?: string }) => o.v === '只是看看')]).toEqual([{ v: '价钱', label: '太贵' }, { label: '没有圆桌' }, 9, false])
+    press('为什么买')
+    press('Hide')
+    press('Save')
+    await waitFor(() => expect(calls.saveLogField.mock.calls[1][1]).toMatchObject({ id: 'CKJ-why_close_sales', active: false }))
+  })
   it('lists who came by the branch’s own fields', async () => {
-    calls.readLogCustomers.mockResolvedValue([{ id: 'a', visitOn: '2026-12-29', name: 'Ana', phone: '0123456789', brand: "2990's", source: 'xhs', repeat: false, products: "[2990's] Sofa - Trrbu", remarks: '', priceOffered: null, status: 'close_sales', purchaseOn: '2026-12-29', orderNo: 'SO-1', items: '', addOns: '', by: 'Elvis', sales: 2990, extra: { z: ['Living'] } }])
+    calls.readLogCustomers.mockResolvedValue([{ id: 'a', visitOn: '2026-12-29', name: 'Ana', phone: '0123456789', brand: "2990's", source: 'xhs', repeat: false, products: "[2990's] Sofa - Trrbu", remarks: '', priceOffered: null, status: 'close_sales', purchaseOn: '2026-12-29', orderNo: 'SO-1', items: '', addOns: '', by: 'Elvis', sales: 2990, extra: { z: ['Living'] },
+      whys: [{ status: 'close_sales', picks: ['款式喜欢', '优惠'], said: '' }, { status: 'follow_up', on: '2026-12-20', picks: ['还在比较'], said: '太太要一起来看' }] }])
     const own = { ...setup, shops: [{ ...setup.shops[0], fields: [...setup.shops[0].fields, { id: 'z', key: 'z', label: 'Rooms', kind: 'many' as const, section: 'looking' as const, must: false, options: [{ v: 'Living', label: 'Living room' }], built: false, active: true, gone: false, answered: true }] }] }
     render(<ShowroomSetup setup={own} />)
     press('Customers')
     const row = (await screen.findByRole('cell', { name: 'Ana' })).closest('tr')!
-    expect([...row.children].map(x => x.textContent)).toEqual(['29 Dec 2026', 'Elvis', 'Ana', expect.stringMatching(/012/), 'New customer', 'XHS 小红书', "2990's", 'Trrbu', 'Living room', 'Close Sales', '29 Dec 2026', 'SO-1', '', '', '2,990', ''])
+    expect([...row.children].map(x => x.textContent)).toEqual(['29 Dec 2026', 'Elvis', 'Ana', expect.stringMatching(/012/), 'New customer', 'XHS 小红书', "2990's", 'Trrbu', 'Living room', 'Close Sales', '款式喜欢、优惠Follow Up · 20 Dec还在比较太太要一起来看', '29 Dec 2026', 'SO-1', '', '', '2,990', ''])
+    expect(screen.getByRole('columnheader', { name: '为什么' })).toBeInTheDocument()
+    type('Find a customer', '太太')
+    expect(screen.getByText('1 customer')).toBeInTheDocument()
   })
 })
