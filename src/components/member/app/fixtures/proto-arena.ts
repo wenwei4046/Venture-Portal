@@ -231,13 +231,13 @@ function options(kind: PeriodKind): PeriodOption[] {
   if (kind === "monthly") {
     return MONTHS.map((m, i) => {
       const from = `2026-${String(i + 1).padStart(2, "0")}`, live = i === MONTHS.length - 1;
-      return { period: { kind, from, through: from, label: `${m} 2026`, short: m }, sub: live ? "Live" : "2026", live };
+      return { period: { kind, from, through: from, label: `${m} 2026`, short: m }, sub: live ? "Live" : "", live };
     });
   }
   if (kind === "quarterly") {
     return [1, 2, 3].map(q => {
       const from = `2026-${String((q - 1) * 3 + 1).padStart(2, "0")}`, live = q === 3;
-      return { period: { kind, from, through: from, label: `Q${q} 2026`, short: `Q${q}` }, sub: live ? "Live" : "2026", live };
+      return { period: { kind, from, through: from, label: `Q${q} 2026`, short: `Q${q}` }, sub: live ? "Live" : "", live };
     });
   }
   return ["2025", "2026"].map(y => ({ period: { kind, from: `${y}-01`, through: `${y}-12`, label: y, short: y }, sub: y === "2026" ? "Live" : "", live: y === "2026" }));

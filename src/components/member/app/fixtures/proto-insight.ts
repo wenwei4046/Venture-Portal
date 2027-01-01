@@ -224,7 +224,7 @@ export function protoInsight(): InsightFixture {
     dateOptions: months.map((m, i) => {
       const from = `2026-${String(i + 1).padStart(2, "0")}`;
       const live = i === months.length - 1;
-      return { period: { kind: "monthly" as const, from, through: from, label: `${m} 2026`, short: m }, sub: live ? "Live" : "2026", live };
+      return { period: { kind: "monthly" as const, from, through: from, label: `${m} 2026`, short: m }, sub: live ? "Live" : "", live };
     }),
     main: main(),
     bills: bills(),
