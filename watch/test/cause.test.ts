@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { causesOf, causeWords } from '../src/cause'
+import { causesOf, causeWords, causeWordsEn } from '../src/cause'
 import type { Place } from '../src/places'
 import { beside, type Problem, type Saw } from '../src/problem'
 import { clock, day, evidence, promptOf, span, stamp } from '../src/words'
@@ -44,7 +44,14 @@ describe('the cause', () => {
       [problem({ web: [miss('body', 200)] }), '可能是刚上线的 build 坏了，或 domain 指去了别处'],
       [problem({ web: [late] }), '可能是 Vercel 停了或很慢，或刚上线的 build 坏了'],
     ]
-    for (const [p, said] of cases) expect(words(p)).toEqual([said])
+    for (const [p, said] of cases) {
+      expect(words(p)).toEqual([said])
+      // In English for the portal's page: the same certainty, and every step beside its own.
+      for (const c of causesOf(p, env)) {
+        expect(causeWordsEn(c)).toMatch(c.sure ? /^[A-Z]/ : /^Possibly (?=[a-z]|Vercel)/)
+        for (const en of [c.en, ...c.press.map((s) => s.en)]) expect(en).toMatch(/^[\x20-\x7e’›]{10,}[^.]$/)
+      }
+    }
   })
 
   it('all three silent: perhaps it is the watch itself', () => {
@@ -126,6 +133,7 @@ describe('what no code repairs', () => {
     const [cause] = causesOf(problem({ auth: [late], db: [late] }), env)
     expect(cause!.press[0]).toEqual({
       text: '再等 2 分钟；没有自己好，就按 Supabase → Project Settings → General → Restart project',
+      en: 'Wait 2 more minutes. If it does not come back by itself: Supabase › Project Settings › General › Restart project',
       href: 'https://supabase.com/dashboard/project/gixpptmfuryskbwkmiwz/settings/general',
     })
     expect(steps(problem({ web: [miss('status', 500)] }, { buildAt: T0 - MIN }))).toContain('Instant Rollback → Continue → Confirm Rollback')

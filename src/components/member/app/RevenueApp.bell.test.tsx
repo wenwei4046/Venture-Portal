@@ -17,7 +17,7 @@ vi.mock("@/lib/supabase/client", () => ({
       on: (kind: string, filter: { event: string }, cb: () => void) => { if (kind === "broadcast") realtime.handlers[filter.event] = cb; return channel; },
       subscribe: () => channel,
     };
-    return { realtime: { setAuth: async () => {} }, channel: () => channel, removeChannel: async () => "ok" };
+    return { realtime: { setAuth: async () => {} }, getChannels: () => [], channel: () => channel, removeChannel: async () => "ok" };
   },
 }));
 const push = vi.hoisted(() => ({ readNotices: vi.fn(async () => ({ ok: true as const })) }));

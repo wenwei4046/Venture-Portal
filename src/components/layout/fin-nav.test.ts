@@ -205,6 +205,20 @@ describe("the Principal's own view", () => {
     expect(visibleAccountMenu(finAccountMenu({ principal: true }), lens).flatMap((g) => g.items.map((i) => i.label))).not.toContain('Settings')
   })
 
+  // 2027-01-02: beside AI Connector, for whoever holds System Health's own tick, and never while viewing as somebody.
+  it('lists System Health in Setting for whoever holds it, never during view-as', () => {
+    const sections = finNavSections(data, { principal: true })
+    const setting = (viewer: NavViewer) => visibleHrNav(sections, viewer).find((s) => s.label === 'Setting')?.items.map((i) => i.label)
+    const allowed = { ...own, permissions: [...own.permissions, 'system_health' as const], tabs: [...tabs, 'pri.system_health.view'] }
+    expect(setting(allowed)).toEqual(['AI Connector', 'System Health'])
+    expect(setting(own)).toEqual(['AI Connector'])
+    // The tick without the page's tab, as the page itself asks both.
+    expect(setting({ ...allowed, tabs })).toEqual(['AI Connector'])
+    expect(setting({ ...allowed, viewingAs: { id: 'other', name: 'Other' } })).toBeUndefined()
+    expect(activeHrNavKey(sections, '/system-health')).toBe('system-health')
+    expect(finNavSections(data).flatMap((s) => s.items).map((i) => i.key)).not.toContain('system-health')
+  })
+
   it('gives the Principal one IT requests desk only when its account may view it, never during view-as', () => {
     const sections = finNavSections(data, { principal: true })
     const keys = (viewer: NavViewer) => visibleHrNav(sections, viewer).flatMap(section => section.items.map(item => item.key))

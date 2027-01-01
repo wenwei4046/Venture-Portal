@@ -2,16 +2,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { knock, sign, throughAccess } from './access'
 import { everythingKept, late, makePhone, makeWorld, MIN, says, WELL, type World } from './world'
 
-// /feed: what Claude reads once an hour, by a service token of Access that opens this and nothing else.
+// /feed: what Claude reads once an hour, by a service token of Access that opens this and nothing else. The portal's page reads it by
+// another, and has an answer of its own: system-health.test.ts.
 
 const READER = 'the-hourly-reading.access'
+const PORTAL = 'the-portals-page.access'
 const FEED = 'the-feed'
 let w: World
 
 beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   w = await makeWorld()
-  Object.assign(w.env, { FEED_AUD: FEED, FEED_CLIENT_ID: READER })
+  Object.assign(w.env, { FEED_AUD: FEED, FEED_CLIENT_ID: READER, FEED_PORTAL_CLIENT_ID: PORTAL })
   vi.stubGlobal('fetch', throughAccess(w))
 })
 
@@ -32,12 +34,13 @@ async function read(now = w.now): Promise<Read> {
 }
 
 describe('the door of /feed', () => {
-  it('opens to the one token alone — not to another, another application’s, an old one, a forged one, nor to the owner’s sign-in', async () => {
-    expect((await knock(w, '/feed', await key())).status).toBe(200)
+  it('opens to its two tokens alone — not to another, another application’s, an old one, a forged one, nor to the owner’s sign-in', async () => {
+    for (const common_name of [READER, PORTAL]) expect((await knock(w, '/feed', await key({ common_name }))).status).toBe(200)
     const shut = [
       null,
       await key({ common_name: 'another-token.access' }),
       await key({ common_name: undefined }),
+      await key({ common_name: '' }),
       await key({}, 'the-status-page'),
       await key({}, FEED, { iss: 'https://evil.example' }),
       await key({}, FEED, { exp: '-1m' }),
@@ -49,7 +52,7 @@ describe('the door of /feed', () => {
     for (const jwt of shut) expect((await knock(w, '/feed', jwt)).status).toBe(403)
   })
 
-  it('the token opens nothing else: not the page, not its buttons, whichever application it is signed for', async () => {
+  it.each([READER, PORTAL])('%s opens nothing else: not the page, not its buttons, whichever application it is signed for', async (common_name) => {
     w.answers.db = late
     await w.minutes(3)
     const before = await everythingKept(w.env.DB)
@@ -57,7 +60,7 @@ describe('the door of /feed', () => {
       for (const path of ['/', '/status', '/status/seen', '/status/phone', '/feed/', '/feed/x', '/Feed']) {
         for (const method of ['GET', 'POST']) {
           const init = method === 'POST' ? { method, headers: { origin: w.env.WATCH_URL }, body: new URLSearchParams({ id: '1', do: 'remove' }) } : {}
-          expect((await knock(w, path, await key({}, aud), init)).status, `${method} ${path}`).toBe(403)
+          expect((await knock(w, path, await key({ common_name }, aud), init)).status, `${method} ${path}`).toBe(403)
         }
       }
     }
@@ -70,18 +73,26 @@ describe('the door of /feed', () => {
     await w.minutes(3)
     const before = await everythingKept(w.env.DB)
     const pushed = w.calls.length
-    await read()
-    for (const method of ['POST', 'PUT', 'DELETE', 'HEAD']) expect((await knock(w, '/feed', await key(), { method })).status).toBe(405)
+    for (const common_name of [READER, PORTAL]) {
+      expect((await knock(w, '/feed', await key({ common_name }))).status).toBe(200)
+      for (const method of ['POST', 'PUT', 'DELETE', 'HEAD']) expect((await knock(w, '/feed', await key({ common_name }), { method })).status).toBe(405)
+    }
     expect(await everythingKept(w.env.DB)).toBe(before)
     expect(w.calls).toHaveLength(pushed)
   })
 
   it('not set up, it is shut — and the page is not', async () => {
-    for (const name of ['FEED_AUD', 'FEED_CLIENT_ID', 'ACCESS_TEAM_DOMAIN']) {
-      expect((await knock(w, '/feed', await key(), {}, { ...w.env, [name]: undefined })).status).toBe(503)
+    const without = { ...w.env, FEED_CLIENT_ID: undefined, FEED_PORTAL_CLIENT_ID: undefined }
+    for (const env of [without, { ...w.env, FEED_AUD: undefined }, { ...w.env, ACCESS_TEAM_DOMAIN: undefined }]) {
+      expect((await knock(w, '/feed', await key(), {}, env)).status).toBe(503)
     }
-    const without = { ...w.env, FEED_AUD: undefined, FEED_CLIENT_ID: undefined }
     expect((await knock(w, '/status', await sign({ email: 'owner@example.com' }, 'the-status-page'), {}, without)).status).toBe(200)
+  })
+
+  it('one of the two taken back is shut, and the other reads on', async () => {
+    const opens = async (common_name: string, env: Partial<typeof w.env>) => (await knock(w, '/feed', await key({ common_name }), {}, { ...w.env, ...env })).status
+    expect([await opens(READER, { FEED_PORTAL_CLIENT_ID: undefined }), await opens(PORTAL, { FEED_PORTAL_CLIENT_ID: undefined })]).toEqual([200, 403])
+    expect([await opens(READER, { FEED_CLIENT_ID: undefined }), await opens(PORTAL, { FEED_CLIENT_ID: undefined })]).toEqual([403, 200])
   })
 })
 
@@ -108,6 +119,18 @@ describe('what it says', () => {
     expect(problem!.causes).toMatchObject([{ sure: false, cause: expect.stringContaining('整台 Supabase 机器停了'), look: expect.stringContaining('edge_logs'), press: [expect.stringContaining('Restart project'), expect.any(String)] }])
     await w.press()
     expect((await read()).problems[0]!.answered).toBe(true)
+  })
+
+  // It says to open a worktree and a PR: whoever reads this every hour on its own might.
+  it('has no prompt in it, and is the same with the portal’s token there or not', async () => {
+    w.answers.db = late
+    await w.minutes(3)
+    const said = await read()
+    expect(Object.keys(said)).toEqual(['now', 'watch', 'places', 'more', 'problems'])
+    expect(Object.keys(said.problems[0]!)).toEqual(['id', 'places', 'over', 'from', 'to', 'answered', 'evidence', 'causes'])
+    expect(JSON.stringify(said)).not.toMatch(/请做|worktree|PR/)
+    w.env.FEED_PORTAL_CLIENT_ID = undefined
+    expect(await read()).toEqual(said)
   })
 
   it('two at once: each says that the other place is down too, and its cause is its own', async () => {

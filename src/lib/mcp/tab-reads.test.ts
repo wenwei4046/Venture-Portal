@@ -19,6 +19,8 @@ if (process.env.AI_PAGES === 'write') {
 /** Tabs an AI has nothing to read by: they are not listed on AI Connector. */
 const NOTHING_TO_READ = new Set([
   'pri.switch_views',
+  // Read from the watch outside Venture, not from the database.
+  'pri.system_health',
   // Worked out by the server from its engine, or a screen of the app's own.
   'rev.income', 'rev.honours', 'rev.brand_weeks', 'rev.scheme', 'rev.comm_ratio',
 ])

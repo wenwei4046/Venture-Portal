@@ -176,6 +176,8 @@ const NAV = {
       <circle cx="12" cy="12" r="3" />
     </>
   ),
+  // System Health (2027-01-02): a heartbeat, Lucide's activity at the set's stroke.
+  pulse: <path d="M3 12h4l3-8 4 16 3-8h4" />,
 } satisfies Record<string, ReactNode>
 
 const CARD = {
