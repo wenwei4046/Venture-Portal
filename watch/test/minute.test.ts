@@ -486,6 +486,25 @@ describe('the phone', () => {
     expect(new Set(w.rang.slice(2).map((r) => r.message.tag))).toEqual(new Set(w.rang.slice(0, 2).map((r) => r.message.tag)))
   })
 
+  it('however many of them wait, they do not hide one that is true', async () => {
+    w.answers.web = lost
+    await w.minutes(3)
+    w.push.reply = () => new Response(null, { status: 503 })
+    w.answers.web = WELL.web
+    await w.minutes(4)
+    for (let i = 0; i < 14; i++) {
+      w.answers.db = late
+      await w.minutes(2)
+      w.answers.db = WELL.db
+      await w.minutes(3)
+    }
+    w.answers.db = late
+    await w.minutes(3)
+    w.push.reply = () => new Response(null, { status: 201 })
+    await w.minutes(3)
+    expect(w.titles()).toEqual(['Venture 网页停了', 'Venture 资料库停了', 'Venture 网页恢复了'])
+  }, 20_000)
+
   it('a phone is not told of what was over before it came', async () => {
     await w.env.DB.prepare('DELETE FROM phones').run()
     w.answers.db = late

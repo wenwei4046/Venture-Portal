@@ -39,7 +39,7 @@ To stop it: `npx wrangler delete`. The portal notices nothing.
 
 ## What it costs
 
-Nothing, on the free plan, by what was measured on 2027-01-01: a push costs about 0.4 ms of CPU and the page 0.5 ms (the limit is 10 ms a run), 1,440 runs a day (100,000 requests), and D1, were every minute the worst one, about 114,000 rows read a day (of 5,000,000; `/status` left open all day adds 470,000) and 36,000 written (of 100,000; `test/free-plan.test.ts`). The limits are the ACCOUNT's, shared with the Houzs ERP's Workers; if they are used up, Workers Paid is US$5 a month for the account.
+Nothing, on the free plan, by what was measured on 2027-01-01: a push costs about 0.5 ms of CPU — a run sends each phone three at the most — and the page as much (the limit is 10 ms a run), 1,440 runs a day (100,000 requests), and D1, were every minute the worst one, about 117,000 rows read a day (of 5,000,000; `/status` left open all day adds 470,000) and 36,000 written (of 100,000; `test/free-plan.test.ts`). The limits are the ACCOUNT's, shared with the Houzs ERP's Workers; if they are used up, Workers Paid is US$5 a month for the account.
 
 ## For Claude, every hour — proposed, not built
 

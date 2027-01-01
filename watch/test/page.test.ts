@@ -267,6 +267,24 @@ describe('the phones', () => {
     expect(await taken()).toEqual([{ id, endpoint: moved.endpoint }])
   })
 
+  // The old dead address was put back over the new one, and ten hours of outage rang nobody.
+  it('是我的 pressed again on a page left open leaves a phone the address it has moved to', async () => {
+    at(w.now)
+    const phone = await makePhone()
+    w.phones.push(phone)
+    const { join } = await ask(phone)
+    await press('/status/phone', { join, do: 'accept' })
+    const moved = { ...(await makePhone()), key: phone.key }
+    w.phones.push(moved)
+    at(w.now + 5 * MIN)
+    await ask(moved)
+    expect(await taken()).toMatchObject([{ endpoint: moved.endpoint }])
+    at(w.now + 9 * MIN)
+    await press('/status/phone', { join, do: 'accept' })
+    expect(await taken()).toMatchObject([{ endpoint: moved.endpoint }])
+    expect(w.rang.at(-1)!.message.title).toBe('Venture 看守 · 测试')
+  })
+
   it('移除 on a page left open takes off that phone, never one that came since', async () => {
     await w.accepted(await makePhone())
     const { id } = (await taken())[0]!

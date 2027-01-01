@@ -29,15 +29,17 @@ async function act(request: Request, env: Env, path: string, at: number): Promis
     // What the phone in the owner's hand carried here. Carried too long, the page says so.
     const asking = await unseal(String(form.get('join')), env, at)
     if (!asking) return to('/status?join=')
-    const [, made] = await db.batch<{ id: number }>([
+    const [, , phone] = await db.batch<{ id: number }>([
       // The same phone under a key it has since lost: it would ring twice.
       db.prepare('DELETE FROM phones WHERE endpoint = ? AND key_hash <> ?').bind(asking.endpoint, asking.key),
-      // Under the same key it is the phone it was, with what it has been told.
+      // Under the same key it is the phone it was, with what it has been told — and with the address it has now, if it has spoken
+      // since it was given this link: pressed again on a page left open, an old one would put the dead address back.
       db.prepare(`INSERT INTO phones (name, key_hash, endpoint, p256dh, auth, joined_at, heard_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
-                  ON CONFLICT (key_hash) DO UPDATE SET name = ?1, endpoint = ?3, p256dh = ?4, auth = ?5, heard_at = ?6, proved_at = NULL, gone_at = NULL RETURNING id`)
-        .bind(asking.name, asking.key, asking.endpoint, asking.p256dh, asking.auth, at),
+                  ON CONFLICT (key_hash) DO UPDATE SET name = ?1, endpoint = ?3, p256dh = ?4, auth = ?5, heard_at = ?6, proved_at = NULL, gone_at = NULL WHERE heard_at <= ?7`)
+        .bind(asking.name, asking.key, asking.endpoint, asking.p256dh, asking.auth, at, asking.at),
+      db.prepare('SELECT id FROM phones WHERE key_hash = ?').bind(asking.key),
     ])
-    await test(made!.results[0]!.id)
+    await test(phone!.results[0]!.id)
     return to('/status')
   }
   if (!Number.isSafeInteger(id) || id <= 0) return new Response(null, { status: 400 })

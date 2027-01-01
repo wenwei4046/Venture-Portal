@@ -10,10 +10,12 @@ const PUSH_TIMEOUT = 10_000
 const CHECK_TIMEOUT = 5_000
 /** What one phone is sent in one run: the free plan gives a run 10 ms of CPU, and a push takes about half of one. */
 const EACH = 3
-/** How many of what a phone is owed a run looks at, the newest; of these some may have to wait (words.ts › upWords). */
+/** How many of what a phone is owed a run looks at, the newest. */
 const LOOK = 12
 /** What a phone is owed: whatever it has not had — but not what was over before it came. */
 const OWED = `NOT (n.kind = 'up' AND p.joined_at > n.made_at) AND NOT EXISTS (SELECT 1 FROM sends s WHERE s.notice_id = n.id AND s.phone_id = p.id AND s.ok = 1)`
+/** 恢复了 waits while all that it is about is down again (words.ts › upWords), and takes nobody's place meanwhile. */
+const TRUE_NOW = `(n.kind <> 'up' OR EXISTS (SELECT 1 FROM incident_places i CROSS JOIN places s ON s.place = i.place WHERE i.incident_id = n.incident_id AND s.down = 0))`
 
 /** The portal's own message (src/lib/push/webpush.ts), and what 收到 needs. public/watch-sw.js reads it on the phone. */
 export interface WatchMessage extends PushMessage {
@@ -103,7 +105,7 @@ export async function deliver(env: Env, at: number, fetcher: typeof fetch = fetc
   const db = env.DB
   const owed = (await (test === undefined
     ? db.prepare(`SELECT * FROM (SELECT n.*, p.id AS to_phone, row_number() OVER (PARTITION BY p.id ORDER BY n.kind = 'up', n.id DESC) AS nth
-                     FROM notices n CROSS JOIN phones p WHERE n.done_at IS NULL AND p.gone_at IS NULL AND ${OWED}) WHERE nth <= ? ORDER BY nth`).bind(LOOK)
+                     FROM notices n CROSS JOIN phones p WHERE n.done_at IS NULL AND p.gone_at IS NULL AND ${OWED} AND ${TRUE_NOW}) WHERE nth <= ? ORDER BY nth`).bind(LOOK)
     : db.prepare('SELECT *, phone_id AS to_phone FROM notices WHERE id = ?').bind(test)).all<NoticeRow & { to_phone: number }>()).results
   if (!owed.length) return
   if (!canPush(env)) {

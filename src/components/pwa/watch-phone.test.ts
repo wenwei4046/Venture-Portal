@@ -181,6 +181,18 @@ describe('the app opens', () => {
     expect(watch).toHaveBeenCalledTimes(3)
   })
 
+  it('a browser that never answers keeps nobody waiting for good', async () => {
+    const p = phone({ permission: 'granted', alerts: KEY })
+    mark()
+    watch.mockResolvedValue(Response.json({ state: 'on' }))
+    p.alerts()!.pushManager.getSubscription.mockImplementationOnce(() => new Promise<never>(() => undefined))
+    const began = Date.now()
+    void watchPhone()
+    vi.spyOn(Date, 'now').mockReturnValue(began + 31_000)
+    expect(await watchPhone()).toMatchObject({ state: 'on' })
+    vi.mocked(Date.now).mockRestore()
+  })
+
   it('made anew and still dropped, it says so and does not go on for ever', async () => {
     phone({ permission: 'granted', alerts: KEY })
     mark()

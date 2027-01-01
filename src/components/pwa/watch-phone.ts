@@ -125,12 +125,18 @@ async function forget(): Promise<void> {
   }
 }
 
-let looking: Promise<WatchPhone> | null = null
+let looking: { since: number; phone: Promise<WatchPhone> } | null = null
 
-/** How this phone stands. A phone that was signed up says hello on the way — once, whoever asks meanwhile: two would each renew it. */
+/**
+ * How this phone stands. A phone that was signed up says hello on the way — once, whoever asks meanwhile: two would each renew its
+ * address. Not for ever, though: should the browser never answer, the next to ask half a minute later begins again.
+ */
 export function watchPhone(): Promise<WatchPhone> {
-  looking ??= look().finally(() => { looking = null })
-  return looking
+  if (!looking || Date.now() - looking.since > 30_000) {
+    const phone = look().finally(() => { if (looking?.phone === phone) looking = null })
+    looking = { since: Date.now(), phone }
+  }
+  return looking.phone
 }
 
 async function look(): Promise<WatchPhone> {
