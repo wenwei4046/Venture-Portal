@@ -41,7 +41,7 @@ const inList = (p: Product) => `${called(p)}, ${kindOf(p)}`
 /** Nothing written yet, or somebody trying the page out: XXX, test, empty. */
 const UNSAID = /^(x{2,}|test(ing)?(\s*\d+|\s+(claude|only|data|text|product|page|photo)\b.*)?|demo|dummy|lorem ipsum.*|empty|blank|null|tb[acd]|to be (advised|confirmed|updated)|coming soon|n\/?a|asd\w*|abc|qwe\w*|123+|[-–—.…?*\s]+)$/i
 const MONEY = /(\bRM|\bMYR)\s*\d|\d\s*(ringgit|令吉|马币)|\bpric(e|es|ed|ing)\b|\bharga\b|价钱|价格|價錢|價格/i
-/** What Marketing wrote, less any sentence about money ("the price stays the same: RM2,990"): that is the POS's alone to say. '' where nothing was written. */
+/** What Marketing wrote, less any sentence about money ("the price stays the same"): that is the POS's alone to say. '' where nothing was written. */
 export function written(s: string): string {
   const t = s.replace(/\s+/g, ' ').trim()
   if (!t || UNSAID.test(t)) return ''
