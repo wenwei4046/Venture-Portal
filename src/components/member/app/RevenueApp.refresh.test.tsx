@@ -172,9 +172,7 @@ describe("RevenueApp refreshes only when pulled (2026-10-06)", () => {
   it("a pull keeps the page up while it reads, then swaps the new data in", async () => {
     const source = await open(principalData, VIEW_AS);
     const { api } = source;
-    // Today's income is the live month's, asked for by ids (#195).
-    expect(api.income).toHaveBeenCalledWith("fair", "2026-10", { staffId: "anthony", subDepartmentId: "fair" });
-    const reads = { arena: calls(api.arena), book: calls(api.orderBook), income: calls(api.income) };
+    const reads = { arena: calls(api.arena), book: calls(api.orderBook) };
     source.hold();
     source.world.weeks = LISTED;
 
@@ -186,7 +184,8 @@ describe("RevenueApp refreshes only when pulled (2026-10-06)", () => {
     expect(screen.queryByText("MID VALLEY")).not.toBeInTheDocument();
     expect(calls(api.arena)).toBe(reads.arena + 1);
     expect(calls(api.orderBook)).toBe(reads.book + 1);
-    expect(calls(api.income)).toBe(reads.income + 1);
+    // Today's income is not on this page: the month's commission is not worked out behind it.
+    expect(api.income).not.toHaveBeenCalled();
     expect(api.refresh).toHaveBeenCalledTimes(1);
 
     await source.release();

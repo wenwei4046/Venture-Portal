@@ -18,7 +18,7 @@ export interface MonthArena {
  * phone kept from an earlier open shows while it is read (2026-10-08); a pull
  * keeps the boards up until the new ones land.
  */
-export function useMonthArena({ source, membershipId, context, readable, month, mark, gen = 0, track = untracked }: {
+export function useMonthArena({ source, membershipId, context, readable, month, mark, history = true, gen = 0, track = untracked }: {
   source: RevenueSource;
   membershipId: string;
   context: MemberReadContext | undefined;
@@ -26,6 +26,8 @@ export function useMonthArena({ source, membershipId, context, readable, month, 
   month: string | null;
   /** A Principal views as somebody: mark them as "you". */
   mark: (snapshot: MemberArenaSnapshot) => MemberArenaSnapshot;
+  /** The fairs of every month with it (the default): not for a page that shows places alone. */
+  history?: boolean;
   gen?: number;
   track?: TrackRead;
 }): MonthArena {
@@ -41,17 +43,17 @@ export function useMonthArena({ source, membershipId, context, readable, month, 
     let stale = false;
     // Another person or month: the boards were theirs — the phone's copy of this one stands in until the answer lands.
     if (shown.current !== key) {
-      const kept = source.peek?.<MemberArenaSnapshot>(ask.arena(membershipId, month, "monthly", context));
+      const kept = source.peek?.<MemberArenaSnapshot>(ask.arena(membershipId, month, "monthly", context, { history }));
       setSnapshot(kept ? latestMark.current(kept) : null);
     }
     shown.current = key;
-    void track(gen, source.arena(membershipId, month, "monthly", context)).then(r => {
+    void track(gen, source.arena(membershipId, month, "monthly", context, ...(history ? [] : [{ history }]))).then(r => {
       if (stale) return;
       if (r.ok) setSnapshot(latestMark.current(r.data));
       setAnswered(key);
     });
     return () => { stale = true; };
-  }, [source, membershipId, context, readable, month, key, gen, track]);
+  }, [source, membershipId, context, readable, month, history, key, gen, track]);
 
   const shownNow = month ? snapshot : null;
   return { snapshot: shownNow, loading: !!month && !shownNow && answered !== key };
