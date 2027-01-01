@@ -38,11 +38,11 @@ describe("Arena identity boundary",()=>{
   // since 2026-10-12 with the person's brand weeks, which come from the ERP.
   it("reads the Fair results booth by booth, for the member and for a Principal",async()=>{
     await fetchMemberArena(membershipId,"2026-09","monthly");
-    expect(mocks.rpc).toHaveBeenCalledWith("member_arena_booth_history",{p_sub_department:membershipId});
+    expect(mocks.rpc).toHaveBeenCalledWith("member_arena_booths",{p_sub_department:membershipId});
     mocks.rpc.mockClear();
     mocks.getUser.mockResolvedValue({role:"revenue_member",actualRole:"principal",is_active:true,permissions:[]});
     await fetchMemberArena(membershipId,"2026-09","monthly",context);
-    expect(mocks.rpc).toHaveBeenCalledWith("member_principal_arena_booth_history",{p_staff:context.staffId,p_sub_department:membershipId});
+    expect(mocks.rpc).toHaveBeenCalledWith("member_arena_booths",{p_staff:context.staffId,p_sub_department:membershipId});
   });
   // The user, 2026-10-12: "they only view their current and previous assign, but not future" —
   // a later weekend the ERP already lists them at never reaches the phone, for the member or the
@@ -50,7 +50,7 @@ describe("Arena identity boundary",()=>{
   it("hands over this week's brand week and the ones before it, never a later weekend",async()=>{
     const week=(friday:string)=>({staffId:context.staffId,week:friday,source:"erp",brand:"AKEMI",fairId:null,venue:"MID VALLEY",organizer:"BIGHOME",start:friday,end:friday,booths:1});
     const weeks=["2026-10-09","2026-10-16","2026-10-23","2026-10-30"].map(week);
-    mocks.rpc.mockImplementation(async(name:string)=>/booth_history$/.test(name)
+    mocks.rpc.mockImplementation(async(name:string)=>name==="member_arena_booths"
       ?{data:{events:[],weeks},error:null}:{data:{people:[]},error:null});
     const member=await fetchMemberArena(membershipId,"2026-10","monthly");
     expect(member.ok&&member.data.history?.weeks?.map(w=>w.week)).toEqual(["2026-10-09","2026-10-16"]);
@@ -64,11 +64,11 @@ describe("Arena identity boundary",()=>{
   // booth, for a Principal account alone.
   it("reads the whole sub-department's boards for a Principal, and for nobody else",async()=>{
     mocks.getUser.mockResolvedValue({role:"revenue_member",actualRole:"principal",is_active:true,permissions:[]});
-    mocks.rpc.mockImplementation(async(name:string)=>/booth_history$/.test(name)?{data:{events:[],weeks:[]},error:null}:{data:{people:[]},error:null});
+    mocks.rpc.mockImplementation(async(name:string)=>name==="member_arena_booths"?{data:{events:[],weeks:[]},error:null}:{data:{people:[]},error:null});
     const read=await arenaActions.fetchDepartmentArena(membershipId,"2026-10","monthly");
     expect(read.ok).toBe(true);
     expect(mocks.rpc).toHaveBeenCalledWith("member_principal_department_arena",{p_sub_department:membershipId,p_period:"2026-10",p_window:"monthly"});
-    expect(mocks.rpc).toHaveBeenCalledWith("member_principal_department_booth_history",{p_sub_department:membershipId});
+    expect(mocks.rpc).toHaveBeenCalledWith("member_arena_booths",{p_sub_department:membershipId,p_whole:true});
     mocks.rpc.mockClear();
     await arenaActions.fetchDepartmentArena(membershipId,"2026-10","annual",{history:false});
     expect(mocks.rpc.mock.calls.map(c=>c[0])).toEqual(["member_principal_department_arena"]);

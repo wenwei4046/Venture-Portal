@@ -439,8 +439,10 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'member_waiting_queue',
   // The Principal's own Revenue app, viewing nobody (mig 20261026014700): the whole sub-department's boards, booths,
   // Insight and bills — each asks member_principal_department (an active Principal account) first.
-  'member_principal_department_arena', 'member_principal_department_booth_history', 'member_principal_department_insight',
-  'member_principal_department_order_book',
+  'member_principal_department_arena', 'member_principal_department_insight', 'member_principal_department_order_book',
+  // The Arena's booths (mig 20270103040000): one's own asks member_arena_scheme and member_staff_id; a person's or the whole
+  // sub-department's, member_principal_context and member_principal_department_scheme — before the kept copy is looked at.
+  'member_arena_booths',
   // Insight › My team › a person (mig 20261103231500): somebody the member's My team lists — each asks
   // member_insight_scheme (member_insight, a seat or a directorship there) and then member_team_has.
   'member_team_order_book', 'member_team_kpi_summary',
