@@ -36,16 +36,19 @@ A Cloudflare Worker with a D1 of its own, in `watch/`. Read this before changing
 
 **THE PORTAL RUNS THE SAME WITHOUT IT (2027-01-01 — "监控坏了，portal 要照常跑"):** no Server Action, no table, no cookie and no page of the portal's waits on the watch; only the owner's phone speaks to it, and every failure stays there. With `NEXT_PUBLIC_WATCH_URL` / `NEXT_PUBLIC_WATCH_PUSH_KEY` unset nothing of it is drawn. `src/lib/watch/apart.test.ts` names the four files that know of it, and holds `watch/` out of the portal's TypeScript, tests and build.
 
-**THE PAGE, `/status` (2027-01-01):** Cloudflare Access stands before the whole address but `/phone`, and the Worker checks Access's token again by itself — with Access off, or at the wrong path, every page is still shut (`access.ts`; not set up is a 503).
+**THE PAGE, `/status` (2027-01-01):** Cloudflare Access stands before the whole address but `/phone/*`, and the Worker checks Access's token again by itself — with Access off, or at the wrong path, every page is still shut (`access.ts`; not set up is a 503).
 - Each problem: where, since when, the evidence, the cause, where to press, and *Copy prompt*. **可能是 stands before every cause the answers did not say themselves** (`cause.ts` › `sure`). The causes know what has happened here: both of Supabase's places silent is 12 December's machine; the database alone, 8 December's held connections.
 - It fetches nothing from anywhere, and says 看守自己停了 — never 都正常, and 不知道 of each place — when it has not looked for three minutes.
 - **`Referrer-Policy: same-origin`, never `no-referrer`**: under that a browser sends the page's own forms as `Origin: null`, and every button answers 403. Only a real browser showed it.
 - Chinese, in few words: the owner is its one reader.
 
-**FOR CLAUDE, EVERY HOUR — PROPOSED, NOT BUILT (2027-01-01; the user asked for the plan first):** `watch/README.md` › For Claude.
+**FOR CLAUDE, EVERY HOUR: `GET /feed` (2027-01-01 — the user: "事故记录要留一个安全的只读方法，给 Claude 每小时看一次"; chosen from three plans):** what the page shows, as JSON, behind an Access application and a service token of its own (`feed.ts`, `access.ts` › `isReader`; `watch/README.md` › For Claude).
+- **That key reads, and opens nothing else**: a service token has no email, so `/status` and its buttons stay shut to it, and the owner's sign-in does not open `/feed`. Nothing under `/feed` may ever write, 收到 included.
+- It tells how many phones can be rung and nothing else of them, and no key. Without its two secrets it is shut (503), and the watch rings all the same.
+- It says when the watch has stopped looking — what nobody else would notice.
 
 **Known, left:**
-- Nobody watches the watch. `/status` says when it last looked; the hourly reading above would say it aloud.
+- Only the hourly reading watches the watch: for up to an hour nobody knows that it has stopped.
 - All three places silent at once may be the watch's own network, and the notice says so first.
 - `watch.houzsventure.com` is on Venture's own domain: were that to go, the phone still rings (the push never touches it), but `/status` and 收到 cannot be reached.
 - Turning the alerts on gives the app its one permission, so at the next open the phone signs up for the portal's own notifications too (`push-client.ts` › `healPush`), as any phone that has said yes does.

@@ -4,15 +4,13 @@ import { html, Html } from './html'
 import { codeOf, unseal } from './phone'
 import { NAME, PLACES, names, type Place } from './places'
 import { beside, isSeen, partsDown, placesOf, stillDown, type Problem } from './problem'
-import { unasked } from './state'
-import { readProblems, readStandings, type NoticeKind, type PhoneRow, type SendRow } from './store'
+import { isQuiet, unasked } from './state'
+import { readLastLook, readProblems, readStandings, type NoticeKind, type PhoneRow, type SendRow } from './store'
 import { clock, day, evidence, promptOf, span, stamp } from './words'
 
 // The one page (/status). It stands by itself: nothing on it is fetched from Venture or from anybody else, because it is read
 // when Venture is down. Its colours are the portal's sheet, DESIGN.md › Colour.
 
-/** No check for this long, and it is the watch that has stopped. */
-const QUIET = 3 * 60_000
 const PAST = 30
 
 const STYLE = `
@@ -120,9 +118,9 @@ function phoneRow(phone: PhoneRow, test: Tested | undefined, now: number): Html 
 /** `join`: what the phone that opened the page carries (phone.ts › Asking). */
 export async function statusPage(env: Env, now: number, join: string | null = null): Promise<Response> {
   const db = env.DB
-  const [standings, last, open, past, { results: phones }, asking] = await Promise.all([
+  const [standings, checked, open, past, { results: phones }, asking] = await Promise.all([
     readStandings(db),
-    db.prepare('SELECT max(minute) AS minute FROM runs WHERE answers IS NOT NULL').first<number>('minute'),
+    readLastLook(db),
     readProblems(db, 'open'),
     readProblems(db, 'closed', PAST),
     db.prepare('SELECT * FROM phones ORDER BY id').all<PhoneRow>(),
@@ -137,8 +135,7 @@ export async function statusPage(env: Env, now: number, join: string | null = nu
   const sends = told!.results as unknown as SendRow[]
   const tested = tests!.results as unknown as Tested[]
   const joined = phones.some((p) => p.key_hash === asking?.key)
-  const checked = last === null ? null : last * 60_000
-  const quiet = checked === null || now - checked > QUIET
+  const quiet = isQuiet(checked, now)
   const stopped = PLACES.filter((p) => standings.get(p)?.down)
   // A watch that has gone quiet knows nothing of how Venture is now, and does not say it is well.
   const title = checked === null ? '看守还没开始' : quiet ? '看守自己停了' : stopped.length ? `${names(stopped)}停了` : '都正常'

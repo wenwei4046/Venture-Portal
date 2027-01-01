@@ -13,6 +13,10 @@ export const SAME_PROBLEM = 10 * 60_000
 /** Nothing asked for longer than this: the watch itself stood still. */
 const STILL = 5 * 60_000
 
+/** No look for this long, and it is the watch that has stopped: how Venture is now it does not know. */
+const QUIET = 3 * 60_000
+export const isQuiet = (looked: number | null, now: number) => looked === null || now - looked > QUIET
+
 /** How a place stands after its last answer. */
 export interface Standing {
   place: Place

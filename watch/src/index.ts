@@ -1,5 +1,6 @@
-import { isOwner } from './access'
+import { isOwner, isReader } from './access'
 import type { Env } from './env'
+import { feed } from './feed'
 import { minute } from './minute'
 import { statusPage } from './page'
 import { phone, unseal } from './phone'
@@ -55,6 +56,11 @@ export default {
     const { pathname, searchParams } = new URL(request.url)
     const at = Date.now()
     if (pathname.startsWith('/phone/')) return phone(request, env, at)
+    if (pathname === '/feed') {
+      const reader = await isReader(request, env)
+      if (reader !== true) return new Response(null, { status: reader === 'unset' ? 503 : 403 })
+      return request.method === 'GET' ? feed(env, at) : new Response(null, { status: 405 })
+    }
 
     // Everything else is the owner's, whatever it is: a path nobody thought of is closed too.
     const owner = await isOwner(request, env)

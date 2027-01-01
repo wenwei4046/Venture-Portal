@@ -28,6 +28,12 @@ export async function readStandings(db: D1Database): Promise<Map<Place, Standing
   }]))
 }
 
+/** When the watch last had its answers. */
+export async function readLastLook(db: D1Database): Promise<number | null> {
+  const minute = await db.prepare('SELECT max(minute) AS minute FROM runs WHERE answers IS NOT NULL').first<number>('minute')
+  return minute === null ? null : minute * 60_000
+}
+
 export const writeStanding = (db: D1Database, s: Standing) =>
   db.prepare(`INSERT OR REPLACE INTO places (place, down, asked_at, fails, oks, first_fail, first_ok, last_ok, last_ok_ms, answer, build, build_at)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)

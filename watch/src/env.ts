@@ -14,4 +14,7 @@ export interface Env {
   ACCESS_TEAM_DOMAIN?: string
   ACCESS_AUD?: string
   OWNER_EMAIL?: string
+  /** /feed's: its own application of Access, and the one service token that may read it — the token's id, never its secret. */
+  FEED_AUD?: string
+  FEED_CLIENT_ID?: string
 }

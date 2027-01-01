@@ -24,7 +24,8 @@
     "SUPABASE_URL": "https://gixpptmfuryskbwkmiwz.supabase.co"
   },
 
-  // Names only. `npx wrangler secret put <NAME>` sets each; README.md says what each one is.
+  // Names only. `npx wrangler secret put <NAME>` sets each; README.md says what each one is. FEED_AUD and FEED_CLIENT_ID are not
+  // required: without them /feed is shut and the watch rings all the same.
   "secrets": {
     "required": ["SUPABASE_ANON_KEY", "WATCH_VAPID_PUBLIC_KEY", "WATCH_VAPID_PRIVATE_KEY", "ACCESS_TEAM_DOMAIN", "ACCESS_AUD", "OWNER_EMAIL"]
   },

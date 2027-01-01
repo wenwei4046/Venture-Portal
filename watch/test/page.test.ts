@@ -1,39 +1,23 @@
-import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Env } from '../src/env'
 import worker from '../src/index'
+import { knock, sign, throughAccess } from './access'
 import { late, makePhone, makeWorld, MIN, says, WELL, type Phone, type World } from './world'
 
 // /status, as Cloudflare Access lets it through: the Worker checks Access's token again by itself.
 
-const TEAM = 'https://team.example'
-type Pair = Awaited<ReturnType<typeof generateKeyPair>>
-let access: Pair
-let stranger: Pair
 let w: World
 
 beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
-  access ??= await generateKeyPair('RS256')
-  stranger ??= await generateKeyPair('RS256')
   w = await makeWorld()
-  vi.stubGlobal('fetch', async (input: RequestInfo, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : String(input)
-    if (url === `${TEAM}/cdn-cgi/access/certs`) return Response.json({ keys: [{ ...(await exportJWK(access.publicKey)), kid: 'k', alg: 'RS256', use: 'sig' }] })
-    return w.fetcher(input, init)
-  })
+  vi.stubGlobal('fetch', throughAccess(w))
 })
 
-const token = (claims: Record<string, unknown> = {}, over: { aud?: string; iss?: string; exp?: string; key?: Pair } = {}) =>
-  new SignJWT({ type: 'app', email: 'Owner@example.com', ...claims }).setProtectedHeader({ alg: 'RS256', kid: 'k' })
-    .setAudience(over.aud ?? 'the-status-page').setIssuer(over.iss ?? TEAM).setIssuedAt().setExpirationTime(over.exp ?? '1h').sign((over.key ?? access).privateKey)
+const token = (claims: Record<string, unknown> = {}, aud = 'the-status-page', over?: Parameters<typeof sign>[2]) => sign({ email: 'Owner@example.com', ...claims }, aud, over)
 
-async function visit(path = '/status', init: RequestInit & { jwt?: string | null } = {}, env: Env = w.env) {
-  const jwt = init.jwt === undefined ? await token() : init.jwt
-  const headers = new Headers(init.headers)
-  if (jwt) headers.set('cf-access-jwt-assertion', jwt)
-  return worker.fetch(new Request(w.env.WATCH_URL + path, { ...init, headers, redirect: 'manual' }) as Parameters<typeof worker.fetch>[0], env)
-}
+const visit = async (path = '/status', { jwt, ...init }: RequestInit & { jwt?: string | null } = {}, env: Env = w.env) =>
+  knock(w, path, jwt === undefined ? await token() : jwt, init, env)
 const press = (path: string, fields: Record<string, string | number>, origin = w.env.WATCH_URL) =>
   visit(path, { method: 'POST', body: new URLSearchParams(Object.entries(fields).map(([k, v]) => [k, String(v)])), headers: origin ? { origin } : {} })
 const html = async () => (await visit()).text()
@@ -53,10 +37,10 @@ describe('the door', () => {
     const tokens = [
       null,
       await token({ email: 'somebody@example.com' }),
-      await token({}, { aud: 'another-app' }),
-      await token({}, { iss: 'https://evil.example' }),
-      await token({}, { exp: '-1m' }),
-      await token({}, { key: stranger }),
+      await token({}, 'another-app'),
+      await token({}, undefined, { iss: 'https://evil.example' }),
+      await token({}, undefined, { exp: '-1m' }),
+      await token({}, undefined, { forged: true }),
       await token({ email: undefined, common_name: 'a-service-token' }),
       'nonsense',
     ]
