@@ -46,7 +46,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const contacts = inbox.ok ? inbox.data : []
   // Messenger's own unread counts, as the desktop Inbox reads them; Meta not answering keeps Lead View's.
   const pages = contacts.filter(x => x.channel === 'messenger' && !x.isTest && x.pageId).map(x => x.pageId as string)
-  const pick = open.inbox && c && contacts.some(x => x.id === c) ? c : null
+  // However old the chat is: the list holds the newest 500 alone. One that cannot be read leaves the list.
+  const pick = open.inbox && c ? c : null
   const [counts, thread] = await Promise.all([metaUnread(pages, process.env.META_SYSTEM_USER_TOKEN?.trim()), pick ? loadThread(pick) : null])
   const tab: Tab = t === 'leads' || t === 'profile' || t === 'insight' || t === 'campaigns' ? t : 'inbox'
   return (
