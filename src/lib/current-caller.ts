@@ -20,14 +20,14 @@ export interface Caller {
   tabs: unknown
   /** `my_sub_department_reach()`: the Revenue sub-departments they reach, area by area; the CRM asks the same. */
   reach: unknown
-  /** False when a part was not answered: that part stands closed, and a batch asks again (lib/caller-once.ts). */
+  /** False when a part was not answered, here or inside the database: that part stands closed, and a batch asks again (lib/caller-once.ts). */
   whole: boolean
 }
 
 /** PostgREST's "there is no such function": the database is older than this code. */
 const NOT_THERE = 'PGRST202'
 const PARTS = ['user', 'permissions', 'actions', 'sensitive', 'tabs', 'reach'] as const
-const complete = (data: unknown): data is Record<(typeof PARTS)[number], unknown> =>
+const complete = (data: unknown): data is Record<(typeof PARTS)[number], unknown> & { whole?: boolean } =>
   !!data && typeof data === 'object' && PARTS.every(part => part in data)
 
 /**
@@ -42,15 +42,16 @@ export async function readCaller(db: SupabaseClient, uid: string): Promise<Calle
   // A GET, as the users row was: supabase-js asks a GET again when the connection drops, and never a POST.
   const { data, error } = await db.rpc('current_caller', {}, { get: true })
   if (error && error.code !== NOT_THERE) {
-    console.error(`[caller] the database did not say who is calling: ${error.code} ${error.message}`)
+    // Cut short: a gateway in the way answers with a whole page.
+    console.error(`[caller] the database did not say who is calling: ${error.code} ${error.message.slice(0, 200)}`)
     return null
   }
   if (!complete(data)) {
     console.warn('[caller] no current_caller() with every part on this database (mig 20270101230000): asked in six')
     return readInSix(db, uid)
   }
-  const { user, permissions, actions, sensitive, tabs, reach } = data
-  return { row: user as Caller['row'], permissions, actions, sensitive, tabs, reach, whole: true }
+  const { user, permissions, actions, sensitive, tabs, reach, whole } = data
+  return { row: user as Caller['row'], permissions, actions, sensitive, tabs, reach, whole: whole !== false }
 }
 
 /** The six questions, for a database without the function or from before a part was added to it. One not answered closes its own part. */
@@ -64,10 +65,12 @@ async function readInSix(db: SupabaseClient, uid: string): Promise<Caller | null
     db.rpc('my_sub_department_reach'),
   ])
   const [row, permissions, actions, sensitive, tabs, reach] = answers
+  const lost = PARTS.filter((_, i) => answers[i].error)
+  if (lost.length) console.error(`[caller] not answered: ${lost.join(', ')}`)
   if (row.error) return null
   return {
     row: row.data, permissions: permissions.data, actions: actions.data, sensitive: sensitive.data, reach: reach.data,
     tabs: tabs.error ? TICKS_NOTHING : tabs.data,
-    whole: !answers.some(a => a.error),
+    whole: lost.length === 0,
   }
 }

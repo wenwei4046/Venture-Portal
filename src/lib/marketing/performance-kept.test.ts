@@ -80,6 +80,12 @@ describe('what the database answered for Performance', () => {
     const posts = { tabs: ['mkt.perf_social.view'] }
     expect([(await open(staff('ben', posts))).data, (await open(staff('cat', posts))).data, (await open(staff('ben', posts))).data]).toEqual(['answer 6', 'answer 7', 'answer 6'])
   })
+  it('stays with somebody of whom the database did not say what they may do: they may hold the CRM for all anybody knows', async () => {
+    const first = (await open(staff('eve', { actions: {} }))).data
+    expect((await open(staff('ali'))).data).not.toBe(first)
+    expect((await open(staff('eve', { actions: {} }))).data).toBe(first)
+  })
+
   it('is asked for each time by an AI, and by whoever views as somebody: the answer is not made for the pages they have', async () => {
     await open(staff('mei'))
     now.agent = {}

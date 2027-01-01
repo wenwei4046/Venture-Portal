@@ -176,7 +176,7 @@ const as = async (u, statement, role = 'authenticated') => {
   try { return await q(statement) } finally { await db.exec('RESET ROLE') }
 }
 const sorted = me => ({ ...me, permissions: [...(me.permissions ?? [])].sort() })
-const inSix = async u => sorted((await as(u, `SELECT (SELECT to_jsonb(x) FROM (SELECT * FROM public.users WHERE id = auth.uid()) x) AS "user",
+const inSix = async u => sorted((await as(u, `SELECT true AS whole, (SELECT to_jsonb(x) FROM (SELECT * FROM public.users WHERE id = auth.uid()) x) AS "user",
   to_jsonb(public.current_permissions()) AS permissions, public.current_actions() AS actions, to_jsonb(public.current_sensitive_fields()) AS sensitive,
   public.current_tabs() AS tabs, public.my_sub_department_reach() AS reach`))[0])
 const inOne = async u => sorted((await as(u, 'SELECT public.current_caller() AS me'))[0].me)
@@ -214,10 +214,12 @@ check((await inOne(member)).user.id, member, 'their own policy gives it back')
 const TICKS_NOTHING = { ticks: ['nothing.view'], boxes: [], cells: false }
 /** Asked one by one; one that raises is nothing held — and for the tabs a template that ticks nothing, not "no template". */
 const apart = async u => {
-  const ask = async (statement, closed) => { try { return (await as(u, `SELECT ${statement} AS x`))[0].x } catch { return closed } }
+  let whole = true
+  const ask = async (statement, closed) => { try { return (await as(u, `SELECT ${statement} AS x`))[0].x } catch { whole = false; return closed } }
   const user = await ask('(SELECT to_jsonb(x) FROM (SELECT * FROM public.users WHERE id = auth.uid()) x)', 'raised')
-  return user === 'raised' ? 'nobody' : sorted({ user, permissions: await ask('to_jsonb(public.current_permissions())', []), actions: await ask('public.current_actions()', {}),
-    sensitive: await ask('to_jsonb(public.current_sensitive_fields())', []), tabs: await ask('public.current_tabs()', TICKS_NOTHING), reach: await ask('public.my_sub_department_reach()', null) })
+  const parts = { user, permissions: await ask('to_jsonb(public.current_permissions())', []), actions: await ask('public.current_actions()', {}),
+    sensitive: await ask('to_jsonb(public.current_sensitive_fields())', []), tabs: await ask('public.current_tabs()', TICKS_NOTHING), reach: await ask('public.my_sub_department_reach()', null) }
+  return user === 'raised' ? 'nobody' : sorted({ ...parts, whole })
 }
 const inOneOrNobody = async u => { try { return await inOne(u) } catch { return 'nobody' } }
 const raising = async (name, code) => {
@@ -229,8 +231,8 @@ for (const name of ['current_permissions', 'current_actions', 'current_sensitive
   const before = await Promise.all([inOne(some[0])])
   await raising(name, 'P0001')
   for (const u of some) check(await inOneOrNobody(u), await apart(u), `${name} raising: as when each was asked apart`)
-  if (name === 'current_tabs') check(await inOne(some[0]), { ...before[0], tabs: TICKS_NOTHING }, 'the tabs unread close every box, and nothing else moves')
-  if (name === 'my_sub_department_reach') check(await inOne(some[0]), { ...before[0], reach: null }, 'the reach unread is none, and nothing else moves')
+  if (name === 'current_tabs') check(await inOne(some[0]), { ...before[0], tabs: TICKS_NOTHING, whole: false }, 'the tabs unread close every box, and nothing else moves')
+  if (name === 'my_sub_department_reach') check(await inOne(some[0]), { ...before[0], reach: null, whole: false }, 'the reach unread is none, and nothing else moves')
   // A statement timeout is the question's, not a reader's: a database that cannot answer is not asked for the rest.
   await raising(name, '57014')
   await refused(inOne(some[0]), /not answered/, `${name} out of time: no answer at all`)

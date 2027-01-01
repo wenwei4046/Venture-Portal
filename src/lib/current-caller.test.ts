@@ -96,6 +96,16 @@ describe('readCaller', () => {
     }
   })
 
+  it('an answer one of whose readers raised says so: that part is closed, and a batch may ask again', async () => {
+    expect(await database({ ...ONE, reach: null, whole: false }).caller()).toEqual({ ...CALLER, reach: null, whole: false })
+    expect((await database({ ...ONE, whole: true }).caller())?.whole).toBe(true)
+  })
+
+  it('a gateway’s whole page is not written in the log whole', async () => {
+    await database(ONE, { current_caller: { code: '', message: '<html>'.padEnd(6_000, 'x') } }).caller()
+    expect(String(said.error.mock.calls[0][0]).length).toBeLessThan(300)
+  })
+
   it('a sign-in with no portal account is an answer: nobody’s row, either way', async () => {
     expect(await database({ ...ONE, user: null }).caller()).toEqual({ ...CALLER, row: null })
     expect((await database(null, { current_caller: MISSING }, { ...SIX, users: null }).caller())?.row).toBeNull()
@@ -112,6 +122,7 @@ describe('asked in six, one not answered closes its own part and no other', () =
   it.each([['current_permissions', 'permissions'], ['current_actions', 'actions'], ['current_sensitive_fields', 'sensitive'], ['my_sub_department_reach', 'reach']])(
     '%s: nothing of it is held', async (question, part) => {
       expect(await without(question)).toEqual({ ...CALLER, [part]: null, whole: false })
+      expect(said.error).toHaveBeenCalledWith(`[caller] not answered: ${part}`)
     })
 
   it('current_tabs: no page opens and every box is closed, where nothing was', async () => {

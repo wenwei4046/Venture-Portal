@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   asked: [] as string[],
   /** The database has no current_caller() yet (mig 20270101230000). */
   older: false,
+  /** One of its readers raises, this once. */
+  raised: false,
 }))
 /** The database does not answer `question` this once: supabase-js says so in `error`, it does not throw. */
 const lose = (question: string) => mocks.lost.includes(question)
@@ -35,7 +37,9 @@ const SIX = ['users', ...FIVE]
 const snapshot = async () => {
   if (mocks.older) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.current_caller without parameters in the schema cache' } }
   const [permissions, actions, sensitive, tabs, reach] = (await Promise.all(FIVE.map(fn => mocks.rpc(fn)))).map(a => a?.data ?? null)
-  return { data: { user: mocks.row, permissions, actions, sensitive, tabs, reach }, error: null }
+  const raised = mocks.raised
+  mocks.raised = false
+  return { data: { user: mocks.row, permissions, actions, sensitive, tabs, reach: raised ? null : reach, whole: !raised }, error: null }
 }
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => {
@@ -61,6 +65,7 @@ beforeEach(() => {
   mocks.lost = []
   mocks.asked = []
   mocks.older = false
+  mocks.raised = false
   mocks.row = {
     id: 'signed-in-id', name: 'Principal', email: 'principal@example.com',
     role: 'principal', is_active: true, created_at: '', updated_at: '',
@@ -366,6 +371,16 @@ describe('the caller inside recogniseOnce', () => {
       })
       expect(mocks.rounds).toBe(2)
     })
+
+  it('one of whose readers raised, this once, is asked for once more', async () => {
+    mocks.rpc.mockImplementation(async (fn: string) => ({ data: fn === 'current_permissions' ? ['dashboard'] : fn === 'my_sub_department_reach' ? { crm: ['ir'] } : null }))
+    mocks.raised = true
+    await recogniseOnce(async () => {
+      const both = await Promise.all([getUser(), getUser()])
+      expect(both.map(user => user?.reach?.crm)).toEqual([['ir'], ['ir']])
+    })
+    expect(mocks.rounds).toBe(2)
+  })
 
   it('not answered twice is refused, as ever, and the next to ask asks again', async () => {
     mocks.lost = ['current_caller', 'current_caller']
