@@ -20,11 +20,13 @@ export interface ProductsAsked {
   /** It can show a product told by its homes alone (2027-01-01). */
   homes: boolean
 }
-export function askedOf(url: string, headers: Headers): ProductsAsked {
-  const tag = (headers.get('if-none-match') ?? '').trim().replace(/^W\//, '').replace(/^"(.*)"$/, '$1')
+/** All of it stands in the address. Vercel answers a question whose tag (`If-None-Match`) is the answer's with 304 at its own door, and hands
+ * it on without the tag: the version said in it alone was never heard here (2 January 2027). */
+export function askedOf(url: string): ProductsAsked {
   const q = new URL(url).searchParams
+  const have = q.get('have') ?? ''
   const not = (q.get('not') ?? '').split(',').map(x => x.trim()).filter(x => MODEL.test(x))
-  return { have: VERSION.test(tag) ? tag : null, not: [...new Set(not)].slice(0, NAMED), homes: q.get('homes') === '1' }
+  return { have: VERSION.test(have) ? have : null, not: [...new Set(not)].slice(0, NAMED), homes: q.get('homes') === '1' }
 }
 
 export type ProductsAnswer =

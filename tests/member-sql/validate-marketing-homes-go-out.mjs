@@ -171,7 +171,7 @@ await pos.exec(`
   CREATE TABLE product_series_models (model_id text PRIMARY KEY, model_name text NOT NULL, series smallint NOT NULL REFERENCES product_series (series), updated_by text, updated_by_name text, updated_at timestamptz NOT NULL DEFAULT now());
   INSERT INTO product_series (series, name) VALUES (0, 'Non-series'), (1, 'Signature'), (2, 'Beyond'), (3, 'Atelier');
 `)
-for (const f of ['01_product_stories_push.sql', '0241_products_from_marketing_view.sql']) await pos.exec((await readFile(new URL('../../docs/pos-sync/2990s-side/' + f, import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
+for (const f of ['01_product_stories_push.sql', '0241_products_from_marketing_view.sql', '0242_the_pos_says_what_it_has.sql']) await pos.exec((await readFile(new URL('../../docs/pos-sync/2990s-side/' + f, import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
 /** Put in there, and said so here. What could not be put in is said. */
 const puts = async x => {
   await pq(`SELECT vp_feed.apply_portal_products($1::jsonb)`, [J({ ...x, mediaBase: 'https://cdn.example/product-stories' })])

@@ -45,10 +45,14 @@ describe('GET /api/pos/v1/products', () => {
     expect(asked()).toEqual([])
   })
   it('the products, under their version, kept by nobody on the way', async () => {
-    const r = await ask({ 'x-sync-secret': KEY, 'if-none-match': `"${'c'.repeat(32)}"` }, '?not=m-9')
+    const r = await ask(undefined, `?have=${'c'.repeat(32)}&not=m-9`)
     expect([r.status, r.headers.get('etag'), r.headers.get('cache-control')]).toEqual([200, `"${V}"`, 'no-store'])
     expect(await r.json()).toEqual({ ...ANSWER, mediaBase: 'https://cdn.houzsventure.com/product-stories' })
     expect(asked()).toEqual([{ p_have: 'c'.repeat(32), p_not: ['m-9'], p_homes: false }])
+  })
+  it('which answer the POS has is said in the address: a tag does not get past Vercel’s door', async () => {
+    await ask({ 'x-sync-secret': KEY, 'if-none-match': `"${V}"` })
+    expect(asked()).toEqual([{ p_have: null, p_not: [], p_homes: false }])
   })
   it('a POS that can show a product by its homes alone says so', async () => {
     await ask(undefined, '?not=m-9&homes=1')
@@ -56,7 +60,7 @@ describe('GET /api/pos/v1/products', () => {
   })
   it('nothing newer: 304 and not a word; held off here: 503, the POS keeps what it has', async () => {
     read = { data: { version: V, same: true }, error: null }
-    const same = await ask({ 'x-sync-secret': KEY, 'if-none-match': `"${V}"` })
+    const same = await ask(undefined, `?have=${V}`)
     expect([same.status, same.headers.get('etag'), await same.text()]).toEqual([304, `"${V}"`, ''])
     read = { data: { off: true }, error: null }
     expect((await ask()).status).toBe(503)
@@ -71,7 +75,7 @@ describe('GET /api/pos/v1/products', () => {
     const r = await ask()
     expect([Object.keys(await r.json()).sort(), photos.mock.calls.length]).toEqual([['gone', 'mediaBase', 'products', 'series', 'version'], 0])
     read = { data: { version: V, same: true, copy: true }, error: null }
-    expect((await ask({ 'x-sync-secret': KEY, 'if-none-match': `"${V}"` })).status).toBe(304)
+    expect((await ask(undefined, `?have=${V}`)).status).toBe(304)
     for (const job of later) await job()
     expect(photos.mock.calls).toEqual([[db, null], [db, null]])
     read = { data: ANSWER, error: null }

@@ -18,7 +18,7 @@ import { syncProductPhotos } from '@/lib/marketing/story-copies'
  * line in `erp_sync_events` when something is given or taken back; and, once the answer has gone, the public copies of the photos it is
  * told with (`copy`, lib/marketing/story-copies.ts): none is made before the POS asked for the first time.
  *
- * `If-None-Match: "<version>"` says "that answer is in place there": the first one turns the switch, and the page's *On the
+ * `?have=<version>` says "that answer is in place there": the first one turns the switch, and the page's *On the
  * tablets* goes by it; `?not=<modelId,…>`: the products it could not put in; `?homes=1`: it can show a product by its homes alone, and is given
  * those too. 304 nothing newer · 401 wrong key · 500 a database fault ·
  * 503 no key set, or held off here: the POS keeps what it has.
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
   }
   if (!keyMatchesHash(providedSecret(request.headers), hash)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers })
 
-  const { have, not, homes } = askedOf(request.url, request.headers)
+  const { have, not, homes } = askedOf(request.url)
   const { data, error } = await sb.rpc('pos_products_asked', { p_have: have, p_not: not, p_homes: homes })
   const answer = error ? null : answerOf(data)
   if (!answer) {
