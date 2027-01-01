@@ -662,6 +662,25 @@ describe('the rest of it', () => {
     vi.unstubAllGlobals()
   })
 
+  it('may be told to customers only once somebody switches it on: kept by itself, and the button carries a dot', async () => {
+    draw()
+    const button = () => screen.getByRole('button', { name: 'What AI reads' }), on = () => screen.getByRole('switch', { name: 'The AI may tell customers' })
+    await press(button())
+    expect([on().getAttribute('aria-checked'), button().dataset.told]).toEqual(['false', undefined])
+    await press(on())
+    await pass(0)
+    expect([sent(), on().getAttribute('aria-checked'), button().dataset.told]).toEqual([[{ told: true }], 'true', 'true'])
+    await press(on())
+    await pass(0)
+    expect([sent()[1], button().dataset.told]).toEqual([{ told: false }, undefined])
+  })
+  it('somebody who may not edit sees how it stands and cannot move it', async () => {
+    draw({ told: true }, NONE)
+    await press(screen.getByRole('button', { name: 'What AI reads' }))
+    const on = screen.getByRole('switch', { name: 'The AI may tell customers' }) as HTMLButtonElement
+    expect([on.getAttribute('aria-checked'), on.disabled]).toEqual(['true', true])
+  })
+
   it('Delete asks once, goes to the Work List and leaves it to say so; refused, it stays', async () => {
     draw()
     const go = async () => {

@@ -8,11 +8,17 @@ import { clashes, nothing, offersKept, partsOf, patchOf, rebase, withoutRefused,
 const offer = (id: string, text: string, more: Partial<CampOffer> = {}): CampOffer => ({ id, kind: 'discount', text, value: null, stock: null, min: null, ...more })
 const WAS: CampFields = {
   name: 'CNY sofas', theme: 'A new sofa', kind: 'festive', products: [{ id: 'model:a', name: 'Lotti' }, { name: 'Shelf' }], offers: [offer('o1', 'RM 500 off'), offer('o2', 'Free delivery')],
-  from: '2026-12-29', until: '2027-02-05',
+  from: '2026-12-29', until: '2027-02-05', told: false,
 }
 const on = (v: Partial<CampFields>): CampFields => ({ ...WAS, ...v })
 
 describe('what is sent', () => {
+  it('the switch for the AI by itself; two people at once: whoever moved it wins, and nobody else’s change is lost', () => {
+    expect(patchOf(WAS, on({ told: true }))).toEqual({ told: true })
+    expect(patchOf(on({ told: true }), on({ told: false }))).toEqual({ told: false })
+    expect(rebase(on({ name: 'CNY' }), WAS, on({ told: true }))).toMatchObject({ name: 'CNY', told: true })
+    expect(rebase(on({ told: true }), WAS, on({ theme: 'Warm' }))).toMatchObject({ theme: 'Warm', told: true })
+  })
   it('nothing while nothing changed — a space typed is no change', () => {
     expect(nothing(patchOf(WAS, WAS))).toBe(true)
     expect(nothing(patchOf(WAS, on({ name: ' CNY  sofas ', theme: 'A new sofa ' })))).toBe(true)

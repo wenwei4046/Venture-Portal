@@ -2,7 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import type { Persona } from './ai'
-import type { LeadAd } from './ads'
+import type { AdAbout, LeadAd } from './ads'
 import type { Campaign, ConsentRow } from './campaign'
 import type { InsightMore } from './insight'
 import type { LeadFlow } from './flow'
@@ -181,6 +181,11 @@ export function loadInsightMore(from: string | null, to: string | null): Promise
 /** Every ad conversations came from, with its name, campaign, ad set and link where known. */
 export function loadAds(): Promise<Read<LeadAd[]>> {
   return rpc<LeadAd[]>('lead_ads', undefined, 'The ads')
+}
+
+/** What each confirmed ad is about (mig 20270102234000). */
+export function loadAdProducts(): Promise<Read<Array<AdAbout & { adId: string }>>> {
+  return rpc('lead_ad_products', undefined, 'What the ads are about')
 }
 
 /** Each ad's own post and picture as Meta sent them with its chats (mig 20261102250000). */

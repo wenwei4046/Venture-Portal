@@ -7,12 +7,13 @@ import { flash } from '@/components/hrv/toast'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
 import { connectPage, connectWhatsApp, listWhatsAppNumbers, disconnectPage, fetchAdNames, listManagedPages, nameAd, saveLeadBrand, saveOutlets, sendTestEnquiry, setAdOutlet, setPage, saveTeamMember, removeTeamMember } from '@/lib/leads/actions'
 import { outletName, outletsFor, type LeadOutlet } from '@/lib/leads/outlets'
-import { adsManagerLink, type LeadAd } from '@/lib/leads/ads'
+import { AD_KINDS, adsManagerLink, type LeadAd } from '@/lib/leads/ads'
 import { STATE_LABEL, adSlots, connectable, replyLabel, followersLabel, pageName, pageState, type LeadPage, type ManagedPage, type PageChannel, type RuledChannel } from '@/lib/leads/pages'
 import type { ReplyRules } from '@/lib/leads/template'
 import type { LeadBrand } from '@/lib/leads/types'
 import type { WaLine } from '@/lib/leads/whatsapp-server'
 import { ROLES, defaultsFor, initialsOf, pickRows, shortDay, stopped, subLine, type DirectoryPerson, type StaffDirectory, type TeamMember, type TeamRole } from '@/lib/leads/team'
+import AdProduct from './AdProduct'
 import Modal from './ui/Modal'
 import s from './settings.module.css'
 
@@ -532,7 +533,7 @@ function AdsSection({ ads, brands, canManage, outlets, rules, templates }: {
 }) {
   const router = useRouter()
   const [q, setQ] = useState('')
-  const [f, setF] = useState<'all' | 'none'>('all')
+  const [f, setF] = useState<'all' | 'none' | 'what'>('all')
   const [sel, setSel] = useState<string | null>(null)
   const [busy, start] = useTransition()
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -540,8 +541,8 @@ function AdsSection({ ads, brands, canManage, outlets, rules, templates }: {
   const all = ads ?? []
   const labelOf = (a: LeadAd) => a.name || a.headline || `Ad ${a.adId}`
   const brandOf = (a: LeadAd) => brands.find(b => b.id === a.brandIds[0])?.name ?? ''
-  const noO = all.filter(a => !a.outletId).length
-  const vis = all.filter(a => (!ql || `${labelOf(a)} ${brandOf(a)} ${outletName(outlets, a.outletId)} ${a.adId}`.toLowerCase().includes(ql)) && (f === 'all' || !a.outletId))
+  const noO = all.filter(a => !a.outletId).length, noP = all.filter(a => !a.about).length
+  const vis = all.filter(a => (!ql || `${labelOf(a)} ${brandOf(a)} ${outletName(outlets, a.outletId)} ${a.adId} ${a.about?.products.map(p => p.name).join(' ') ?? ''}`.toLowerCase().includes(ql)) && (f === 'all' || (f === 'none' ? !a.outletId : !a.about)))
   const ad = vis.find(a => a.adId === sel) ?? vis[0] ?? null
   const fetchAll = () => start(async () => {
     setMsg(null)
@@ -555,9 +556,9 @@ function AdsSection({ ads, brands, canManage, outlets, rules, templates }: {
         <div className={s.midHead}>
           <div className={s.search}><LeadIcon name="search" size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search ads or outlets" aria-label="Search ads or outlets" /></div>
           <div className={s.seg} role="group" aria-label="Show">
-            {([['all', 'All', all.length], ['none', 'No outlet', noO]] as const).map(([k, l, n]) => (
+            {([['all', 'All', all.length], ['none', 'No outlet', noO], ['what', 'No product', noP]] as const).map(([k, l, n]) => (
               <button key={k} type="button" className={s.segBtn} aria-pressed={f === k} onClick={() => setF(k)}>
-                {l}<span className={s.segN} data-bad={k === 'none' && n ? '' : undefined}>{n}</span>
+                {l}<span className={s.segN} data-bad={k !== 'all' && n ? '' : undefined}>{n}</span>
               </button>
             ))}
           </div>
@@ -572,7 +573,7 @@ function AdsSection({ ads, brands, canManage, outlets, rules, templates }: {
                 {rows.map(a => (
                   <div key={a.adId} className={s.row} role="option" aria-selected={ad?.adId === a.adId} tabIndex={0} onClick={() => setSel(a.adId)} onKeyDown={e => { if (e.key === 'Enter') setSel(a.adId) }}>
                     <Tile ch={a.channels[0] ?? 'messenger'} />
-                    <div className={s.rowText}><span className={s.rowName}>{labelOf(a)}</span><span className={s.rowSub}>{a.channels.map(c => CH_SUB[c]).join(' · ')}</span></div>
+                    <div className={s.rowText}><span className={s.rowName}>{labelOf(a)}</span><span className={s.rowSub}>{[...a.channels.map(c => CH_SUB[c]), ...(a.about ? [a.about.products.map(p => p.name).join(', ') || AD_KINDS.find(([k]) => k === a.about?.kind)?.[1]] : [])].join(' · ')}</span></div>
                     <span className={s.rowOutlet} data-none={a.outletId ? undefined : ''}><LeadIcon name="map-pin" size={13} />{outletName(outlets, a.outletId) || 'No outlet'}</span>
                   </div>
                 ))}
@@ -657,6 +658,7 @@ function AdDetail({ ad, brand, canManage, outlets, rules, templates, fetch }: {
           <button type="button" className={s.chip} aria-pressed={!outlet} disabled={!canManage || busy} onClick={() => pickOutlet(null)}>No outlet</button>
         </div>
       </div>
+      <AdProduct key={`${ad.adId} ${ad.about?.at ?? ''}`} ad={ad} canManage={canManage} />
       <div className={s.sect}>
         <div className={s.sectHead}>
           <span className={s.sectKicker}>REPLIES</span>

@@ -10,6 +10,7 @@ import { tryTurn, type Tried } from '@/lib/leads/turn-actions'
 import { usd, type Spend } from '@/lib/leads/turn/lists'
 import { seenLine, type Seen, type SeenTurn } from '@/lib/leads/turn/see'
 import { shrink } from '@/lib/leads/turn/shrink'
+import type { Ad } from '@/lib/leads/lookups/catalogue'
 import { whyHanded } from '@/lib/leads/turn/why'
 import { Shot } from './ToolsTab'
 import WhyReply, { seconds } from './WhyReply'
@@ -20,7 +21,8 @@ import t from './test-chat.module.css'
  * Lead View › AI Agent › Test (2026-10-16; its own file since 2027-01-02): a pretend customer asks, the page's rules answer as they stand, saved or
  * not, and nothing reaches anybody. With Tools › Replies on, the AI looks things up and every reply is checked (lib/leads/turn): under each is what
  * it cost and “Why this reply”. Off, it answers as it did before, from General info. A photo may be put in as the customer's: it is made small here,
- * looked at once, and kept nowhere; what the AI saw stands under it.
+ * looked at once, and kept nowhere; what the AI saw stands under it. The customer may be said to come from one of the ads somebody confirmed on
+ * Settings › Ads.
  */
 export interface TestDraft { settings: AgentSettings; answers: FixedAnswer[]; playbook: PlaySituation[]; memory: MemoryLine[] }
 type Line = { who: 'customer' | 'us'; text: string; meta?: string; turn?: Tried; photo?: string; seen?: Seen[] }
@@ -30,12 +32,14 @@ export const SAMPLES: Record<string, string[]> = {
   default: ['L 型沙发多少钱?', 'Can I pay by instalments?', 'Too expensive lah', 'Where is your showroom?'],
 }
 
-export default function TestChat({ brandId, brandName, persona, draft, spend, connected, canManage, onTurn, onClose }: {
+export default function TestChat({ brandId, brandName, persona, draft, spend, ads = [], connected, canManage, onTurn, onClose }: {
   brandId: string
   brandName: string
   persona: Persona | undefined
   draft: TestDraft
   spend: Spend | null
+  /** The ads of this brand that say what they are about. */
+  ads?: Ad[]
   connected: boolean
   canManage: boolean
   /** A reply was made and kept: what the brand has spent since. */
@@ -45,6 +49,7 @@ export default function TestChat({ brandId, brandName, persona, draft, spend, co
   const [chat, setChat] = useState<Line[]>([])
   const [typed, setTyped] = useState('')
   const [photo, setPhoto] = useState<string | null>(null)
+  const [from, setFrom] = useState('')
   const [cannot, setCannot] = useState(false)
   const [why, setWhy] = useState<Tried | null>(null)
   const [thinking, start] = useTransition()
@@ -55,7 +60,7 @@ export default function TestChat({ brandId, brandName, persona, draft, spend, co
   /** One message, as the page's switch has it: with the look-ups, or as before. */
   const answer = async (turns: SeenTurn[], p: Persona, pic?: string): Promise<Line> => {
     if (looksUp) {
-      const r = await tryTurn(brandId, turns, { settings: draft.settings, answers: draft.answers, playbook: draft.playbook, memory: draft.memory }, pic?.split(',')[1])
+      const r = await tryTurn(brandId, turns, { settings: draft.settings, answers: draft.answers, playbook: draft.playbook, memory: draft.memory }, pic?.split(',')[1], from || null)
       if (r.ok) onTurn(r.data.spend)
       return r.ok ? { who: 'us', text: r.data.reply, turn: r.data } : { who: 'us', text: r.reason, meta: 'Not an answer' }
     }
@@ -76,6 +81,7 @@ export default function TestChat({ brandId, brandName, persona, draft, spend, co
       setChat(c => [...c.map((l, i) => (i === next.length - 1 && line.turn?.photos.length ? { ...l, seen: line.turn.photos } : l)), line])
     })
   }
+  const clear = () => { setChat([]); setPhoto(null); setCannot(false) }
   const pick = async (file: File | undefined) => {
     if (!file) return
     const small = await shrink(file)
@@ -93,9 +99,17 @@ export default function TestChat({ brandId, brandName, persona, draft, spend, co
     <section className={a.test} aria-label="Test">
       <div className={a.testHead}>
         <span>Test{draft.settings.internalName.trim() ? ` · ${draft.settings.internalName.trim()}` : ''}</span>
-        <button type="button" className={a.clear} onClick={() => { setChat([]); setPhoto(null); setCannot(false) }}>Clear</button>
+        <button type="button" className={a.clear} onClick={clear}>Clear</button>
         <button type="button" className={a.fold} title="Collapse" aria-label="Collapse" onClick={onClose}><LeadIcon name="chevrons-right" size={16} /></button>
       </div>
+      {looksUp && ads.length ? (
+        <label className={t.from}>Came from
+          <select value={from} disabled={!can || thinking} onChange={e => { setFrom(e.target.value); clear() }}>
+            <option value="">No ad</option>
+            {ads.map(x => <option key={x.id} value={x.id}>{x.name || x.products.map(p => p.name).join(', ') || x.kind}</option>)}
+          </select>
+        </label>
+      ) : null}
       <div className={a.chat}>
         <div className={a.chatGap} />
         {chat.length === 0 ? (

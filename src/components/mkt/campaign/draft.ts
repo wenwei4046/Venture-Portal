@@ -12,7 +12,7 @@ export interface Draft {
   fields: CampFields
   files: (Fresh | Kept)[]
 }
-const FIELDS: CampFields = { name: '', theme: '', kind: 'promotion', products: [], offers: [], from: '', until: '' }
+const FIELDS: CampFields = { name: '', theme: '', kind: 'promotion', products: [], offers: [], from: '', until: '', told: false }
 export const blank = (): Draft => ({ id: crypto.randomUUID(), sub: null, fields: FIELDS, files: [] })
 
 const place = (who: string) => `mkt-new-campaign:${who}`

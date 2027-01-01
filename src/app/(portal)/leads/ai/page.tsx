@@ -49,6 +49,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ b
     <AgentView personas={personas.data} more={byBrand}
       connected={Boolean(process.env.ANTHROPIC_API_KEY)} ready={ready} canManage={canDo(user, 'leads', 'manage')} initialBrand={sp.b} initialTab={sp.tab}
       toolReads={Object.fromEntries(personas.data.map((p, i) => { const o = open[i]; return [p.brandId, o.ok && o.data.cat ? sourcesOf(o.data.cat) : null] }))}
+      ads={Object.fromEntries(personas.data.map((p, i) => { const o = open[i]; return [p.brandId, o.ok ? o.data.cat?.ads ?? [] : []] }))}
       books={Object.fromEntries(personas.data.map((p, i) => { const o = open[i]; return [p.brandId, o.ok && o.data.lists ? { spend: o.data.spend, lists: o.data.lists } : null] }))} />
   )
 }

@@ -228,3 +228,11 @@ it('products are known by name, by code and by the start of a name, the longest 
   expect([names('meranti or 7101'), names('TENUN FIRM'), names('a tenun mattress'), names('Kapur lounge chair'), names('a dining chair and a pillow'), names('merantis')]).toEqual([['MERANTI', 'MERANTI'], ['TENUN-FIRM'], ['TENUN-FIRM+TENUN-SOFT'], ['KAPUR LOUNGE CHAIR'], [], []])
 })
 it('every check has its name and a line for the page', () => { for (const [name, line] of Object.values(CHECKS)) expect([name.length < 35, line.length > 20]).toEqual([true, true]) })
+
+describe('the ad they came from', () => {
+  const ad = (r: string | Partial<Reply>, adKind: string | undefined = 'sofa') => wrong(r, [], 'Hi, how much?', { adKind })
+  it.each([['Hi! Are you looking for a sofa or a mattress? 😊'], ['您是想看沙发还是床垫呢？'], ['Nak cari sofa atau tilam?'], ['请问要找沙发、床垫，还是床架？']])('had said it: %s', text => expect(ad(text)).toEqual(['ad']))
+  it('nor by buttons', () => expect([ad({ reply: 'Which one?', buttons: ['Sofa', 'Mattress'] }), ad({ reply: 'Which one?', buttons: ['3-seater sofa', 'L-shape sofa'] })]).toEqual([['ad'], []]))
+  it.each([['Is the sofa for a condo or a landed house?'], ['Would you like a 2-seater or an L-shape sofa?'], ['We have sofas and mattresses in both showrooms. When would you like to come?'], ['The sofa comes first. Would you also like to see our mattresses?']])('no false alarm: %s', text => expect(ad(text)).toEqual([]))
+  it('is asked where nobody said what the ad is about, or it is about another kind', () => expect([wrong('Sofa or mattress?', [], 'Hi'), ad('Is the sofa or the dining set for the living room?', 'mattress')]).toEqual([[], []]))
+})

@@ -4,7 +4,7 @@
 
 import { fold, homesOf, isFilm, rowsSeen, shortSeries, told, type Home, type ProductDoc, type Shot } from '@/lib/marketing/stories'
 import { infoBody, isLive, type InfoCard } from '../info'
-import { LEVELS, meant, nameless, type About, type Catalogue, type Product, type Promotion } from './catalogue'
+import { LEVELS, meant, nameless, type About, type Campaign, type Catalogue, type Product, type Promotion } from './catalogue'
 import { fileOf } from './files'
 import { KINDS, SIZE_OF, toolOf, type Answer, type Missing, type Part, type Source, type Table, type ToolId } from './list'
 import { findModule } from './pos-pricing.mjs'
@@ -423,8 +423,33 @@ function promotions(cat: Catalogue, a: Asked): Answer {
 
 // ── 5 · Campaigns ────────────────────────────────────────────────────────────
 
-/** None is told until Marketing opens one to customers: that switch is not made yet (PR 6 of the plan). */
-const campaigns = (): Answer => answer('none', [{ title: 'Campaigns', lines: ['No campaign is open to be told to customers.'] }], ['Do not name a campaign or an event. For what is on, use get_promotions.'])
+/** What a customer gets, or pays: the POS's to say, so no word of it is taken from a campaign. */
+const GIVES = /\d(\.\d+)?\s?(%|折)|半[价價]|\b(half[- ]?price|free|f\.?o\.?c|percuma|gratis|vouchers?|baucar|rebates?|rebat|discounts?|diskaun|\d+\s?off|buy\s?\d|beli\s?\d|cash\s?back)\b|[送赠贈]|免[运運]?[费費]|包[运運]|[优優]惠券|折扣|减价|減價/i
+const plainly = (s: string) => { const t = written(s); return t && !GIVES.test(t) && !/\bRM|\d{4,}/i.test(t.replace(/\b20\d\d\b|\b2990\W?s\b/gi, '')) ? t : '' }
+const A_CAMPAIGN: Record<string, string> = { promotion: 'A promotion', launch: 'A launch', fair: 'A fair', festive: 'A festive campaign', branding: 'A campaign' }
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const dated = (d: string) => `${Number(d.slice(8, 10))} ${MONTH[Number(d.slice(5, 7)) - 1] ?? ''} ${d.slice(0, 4)}`
+/** Those with Marketing's switch on, on the days they run: what, on which products, until when. What one gives stands in the promotions or nowhere. */
+function campaigns(cat: Catalogue): Answer {
+  if (!cat.campaigns.length) return answer('none', [{ title: 'Campaigns', lines: ['No campaign is open to be told to customers.'] }], ['Do not name a campaign or an event. For what is on, use get_promotions.'])
+  const on = (c: Campaign) => c.products.flatMap(x => {
+    if (x.id === 'all') return ['everything in the showroom']
+    const kind = /^all:(.+)$/.exec(x.id)?.[1], p = x.id.startsWith('model:') ? cat.products.find(m => m.key === x.id.slice(6)) : null
+    return kind ? [`every ${KIND_NAME[kind] ?? kind.toLowerCase()}`] : x.id.startsWith('model:') ? (p?.on ? [called(p)] : []) : plainly(x.name) ? [plainly(x.name)] : []
+  })
+  return answer('found', cat.campaigns.map(c => {
+    const what = on(c)
+    return { title: plainly(c.name) || A_CAMPAIGN[c.kind] || 'A campaign', lines: [...(plainly(c.theme) ? [`What it is about: ${plainly(c.theme)}`] : []), ...(what.length ? [`On: ${list(what)}`] : []), `From ${dated(c.from)} to ${dated(c.until)}`] }
+  }), ['Say what is on and until when. What a customer gets with it, or saves, stands in get_promotions and nowhere else: where it is not there, a colleague in the showroom will tell them.'])
+}
+
+/** What the ad a customer came from is about, in words; '' for one nobody confirmed. */
+export function adWords(cat: Catalogue, id: string | null | undefined): string {
+  const ad = id ? cat.ads.find(a => a.id === id) : undefined
+  if (!ad) return ''
+  const named = ad.products.flatMap(x => { const p = cat.products.find(m => m.key === x.key); return p ? [p.on ? called(p) : `${called(p)} (no longer sold)`] : x.name ? [x.name] : [] })
+  return named.length ? `${ad.kind}: ${list(named)}` : `${ad.kind}, no one product`
+}
 
 // ── 6 · Showrooms, instalments, delivery ─────────────────────────────────────
 
@@ -474,7 +499,7 @@ export function readsOf(cat: Catalogue, id: ToolId): Source[] {
       { from: pos ? '2990 POS, delivery fee' : 'Delivery fee', has: cat.delivery ? `${rm(cat.delivery.base)} an order` : 'None in the system', at: cat.delivery ? cat.at.prices : null },
     ]
   }
-  if (id === 'get_campaigns') return [{ from: 'Marketing, campaigns', has: 'None open to customers', at: null }]
+  if (id === 'get_campaigns') return [{ from: 'Marketing, campaigns', has: cat.campaigns.length ? `${n(cat.campaigns.length, 'campaign')} open to customers today` : 'None open to customers', at: null }]
   if (!cat.list) return [{ from: 'Products', has: 'None in the system', at: null }]
   if (id === 'get_promotions') return [{ from: pos ? '2990 POS, promotions' : 'Promotions', has: pos ? `${n(cat.promotions.length, 'promotion')} on` : 'None in the system', at: pos ? cat.at.prices : null }]
   const told = { from: 'Marketing, products', has: `${n(on.filter(p => p.doc?.live).length, 'story', 'stories')} published of ${on.length}`, at: cat.at.stories }

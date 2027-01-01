@@ -59,6 +59,7 @@ export const CHECKS = {
   stopped: ['Products no longer sold', 'One switched off in Modular is only said to be no longer sold.'],
   discount: ['Discounts and gifts', 'None beyond the promotions looked up this turn.'],
   photo: ['A customer’s photo', 'Ours is close to what is on it, never the very same one.'],
+  ad: ['The ad they came from', 'Where somebody said what it is about, the customer is not asked again whether they want a sofa or a mattress.'],
   hand: ['Hand-over', 'A customer who asks for a person, asks if it is an AI, is angry, haggles or came before goes to a person.'],
   shape: ['Length', 'At most three buttons of 20 letters, and three photos or one video.'],
 } as const satisfies Record<string, readonly [string, string]>
