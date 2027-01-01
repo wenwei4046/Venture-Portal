@@ -869,7 +869,7 @@ export async function loadMemberHonours(
         Promise.all(ask.map(month => rpc<MemberArenaSnapshot>(client, principal ? "member_principal_arena_snapshot" : "member_arena_snapshot", {
           p_sub_department: subDepartmentId, p_period: month, p_window: "monthly", ...(principal ? { p_staff: context!.staffId } : {}),
         }))),
-        client.rpc(principal ? "member_principal_arena_booth_history" : "member_arena_booth_history", {
+        client.rpc("member_arena_booths", {
           p_sub_department: subDepartmentId, ...(principal ? { p_staff: context!.staffId } : {}),
         }).then(h => (!h.error && h.data && Array.isArray((h.data as ArenaHistorySnapshot).events) ? (h.data as ArenaHistorySnapshot) : null)),
       ]);
