@@ -61,6 +61,7 @@ export default function ProfileScreen({
   canSwitch = false,
   view = 'finance',
   push = false,
+  watch = false,
   me = false,
   itSupport = false,
 }: {
@@ -75,6 +76,8 @@ export default function ProfileScreen({
   view?: 'finance' | 'principal'
   /** This phone's notifications (2026-10-17) — never while viewing as a person. */
   push?: boolean
+  /** Venture's outage alerts on this phone (2027-01-01, WatchRow) — whoever may switch views, once the watch is set. */
+  watch?: boolean
   /** Me's card on top (2026-10-17): a login of one's own, not while viewing as a person. */
   me?: boolean
   /** Every signed-in account's own requests, including shared logins; hidden while viewing as a person. */
@@ -218,7 +221,7 @@ export default function ProfileScreen({
         ) : null}
 
         {/* This phone's notifications (2026-10-17): the last section, drawn only where the phone can show them. */}
-        {push ? <PushRow roman={ROMAN[(hasAccount ? 1 : 0) + (admin.length > 0 ? 1 : 0) + (canSwitch ? 1 : 0)]} /> : null}
+        {push ? <PushRow watch={watch} roman={ROMAN[(hasAccount ? 1 : 0) + (admin.length > 0 ? 1 : 0) + (canSwitch ? 1 : 0)]} /> : null}
 
         <div className={s.signOutWrap}>
           <button type="button" className={s.signOut} onClick={() => setWin('signout')}>

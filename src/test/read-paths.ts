@@ -213,6 +213,9 @@ export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
   erp_sync_unmatched_agents: ['comm_sub_departments', 'departments', 'sales_import_batches', 'sales_orders'],
   get_director_advance_opening_balance: ['director_advance_offsets', 'director_payouts'],
   gl_net_by_account: ['journal_entries', 'journal_lines'],
+  // Does the database answer (mig 20270101171500): says the time, reads nothing. No page asks it — the watch outside Venture
+  // does, every minute, with the publishable key (watch/src/places.ts).
+  health_ping: [],
   // The ERP's own path is the service role; Comm Cal's "reopen a month" replays
   // the held deliveries through it under the session (replayHeldErpEvents).
   // (Its body says "claims" only in a comment.)
