@@ -25,7 +25,6 @@ export const INSTRUCTIONS: ReadonlyArray<[string, string]> = [
   ['One question at a time', 'Ask only one question per message.'],
   ['End with a question', 'End each reply with a short question to keep the chat going.'],
   ['No emoji', 'Do not use emoji.'],
-  ['Say it’s an assistant', 'If asked, say you are the brand’s automated assistant and a person can take over any time.'],
 ]
 export const SALES_HABITS: ReadonlyArray<[string, string]> = [
   ['Suggest a visit', 'When the customer is interested, suggest visiting the nearest showroom.'],
@@ -46,6 +45,8 @@ export const APPROACHES = ['Agree first, then explain value', 'Mention instalmen
 export const PHONE_WORDS = ['Price', 'Showroom', 'Instalment', 'Delivery', 'Promo', 'Appointment'] as const
 
 export interface AgentSettings {
+  /** What the team calls this AI ("Nino"): on the AI Agent page alone. Never in what the AI is given, so never in a reply. */
+  internalName: string
   goal: string
   tone: string
   toneNote: string
@@ -64,6 +65,12 @@ export interface AgentSettings {
   maxReplies: number
   /** Knowledge › General info: the cards this brand's agent does not read (v2, 2026-11-02). */
   infoOff: string[]
+  /** Tools: the look-ups this brand's agent may not use (2027-01-02). */
+  toolsOff: string[]
+  /** Tools › Replies: the Test chat answers with the look-ups, every reply checked (lib/leads/turn). Off: as it did before. */
+  lookUp: boolean
+  /** Tools › Spending, US$: what answering customers may cost in a day and a month, and learning in a month. The database stops it there. */
+  spend: { day: number; month: number; learn: number }
   /** Memory › Settings, as drawn (learning itself is not built). */
   autoLearn: boolean
   learnOthers: boolean
@@ -79,48 +86,76 @@ export interface AgentSettings {
 }
 
 export const DEFAULT_SETTINGS: AgentSettings = {
-  goal: GOALS[0][1], tone: 'Friendly', toneNote: '', rules: ['Customer’s language', 'One question at a time'], instr: '',
+  internalName: '', goal: GOALS[0][1], tone: 'Friendly', toneNote: '', rules: ['Customer’s language', 'One question at a time'], instr: '',
   habits: [], sellNote: '', avoid: ['No stock promises'], avoidNote: '', blocked: [], length: 'Short',
   phone: { on: true, afterOn: true, after: 2, ask: 'May I have your mobile number? Our salesperson will WhatsApp you the details.', wordsOn: false, words: [], wordsAsk: '' },
-  unsure: true, upset: true, maxOn: false, maxReplies: 6, infoOff: [], autoLearn: true, learnOthers: false,
+  unsure: true, upset: true, maxOn: false, maxReplies: 6, infoOff: [], toolsOff: [], lookUp: true, spend: { day: 20, month: 600, learn: 150 }, autoLearn: true, learnOthers: false,
   howGoal: '', handNote: '', dirMore: [], dirLess: [], learn: DEFAULT_LEARN,
 }
 
-const str = (v: unknown, max: number, fallback: string) => (typeof v === 'string' ? v.slice(0, max) : fallback)
+/**
+ * How many letters each box of the AI Agent page takes. The page counts them, and neither Save nor the server takes more:
+ * nothing is ever cut (2027-01-01 — a tone of 961 letters had lost everything past its 600th without a word).
+ */
+export const BOX_MAX = { goal: 1000, howGoal: 4000, note: 2000, ask: 600, reply: 2000, line: 1000, source: 2000 } as const
+
+const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback)
 const list = (v: unknown, max: number) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && !!x.trim()).map(x => x.slice(0, 80)))].slice(0, max) : [])
 const num = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : fallback)
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback)
 
-/** The saved settings read safely, the defaults where something is missing; the soul's goal when settings have none. */
+/** The saved settings read safely and whole, the defaults where something is missing; the soul's goal when settings have none. */
 export function settingsOf(raw: unknown, soulGoal = ''): AgentSettings {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const p = r.phone && typeof r.phone === 'object' ? (r.phone as Record<string, unknown>) : {}
+  const m = r.spend && typeof r.spend === 'object' ? (r.spend as Record<string, unknown>) : {}
   const d = DEFAULT_SETTINGS
   return {
-    goal: str(r.goal, 1000, soulGoal || d.goal),
+    internalName: str(r.internalName),
+    goal: str(r.goal, soulGoal || d.goal),
     tone: TONES.some(t => t[0] === r.tone) ? (r.tone as string) : d.tone,
-    toneNote: str(r.toneNote, 600, ''),
+    toneNote: str(r.toneNote),
     rules: Array.isArray(r.rules) ? list(r.rules, 20) : d.rules,
-    instr: str(r.instr, 2000, ''),
+    instr: str(r.instr),
     habits: list(r.habits, 20),
-    sellNote: str(r.sellNote, 600, ''),
+    sellNote: str(r.sellNote),
     avoid: Array.isArray(r.avoid) ? list(r.avoid, 20) : d.avoid,
-    avoidNote: str(r.avoidNote, 1000, ''),
+    avoidNote: str(r.avoidNote),
     blocked: list(r.blocked, 30),
     length: LENGTHS.some(t => t[0] === r.length) ? (r.length as string) : d.length,
     phone: {
       on: bool(p.on, d.phone.on), afterOn: bool(p.afterOn, d.phone.afterOn), after: num(p.after, 1, 999, d.phone.after),
-      ask: str(p.ask, 600, d.phone.ask), wordsOn: bool(p.wordsOn, false), words: list(p.words, 20), wordsAsk: str(p.wordsAsk, 600, ''),
+      ask: str(p.ask, d.phone.ask), wordsOn: bool(p.wordsOn, false), words: list(p.words, 20), wordsAsk: str(p.wordsAsk),
     },
     unsure: bool(r.unsure, d.unsure), upset: bool(r.upset, d.upset), maxOn: bool(r.maxOn, false), maxReplies: num(r.maxReplies, 1, 999, d.maxReplies),
-    infoOff: list(r.infoOff, 300), autoLearn: bool(r.autoLearn, d.autoLearn), learnOthers: bool(r.learnOthers, d.learnOthers),
-    howGoal: str(r.howGoal, 4000, ''), handNote: str(r.handNote, 2000, ''), dirMore: list(r.dirMore, 30), dirLess: list(r.dirLess, 30),
+    infoOff: list(r.infoOff, 300), toolsOff: list(r.toolsOff, 30), lookUp: bool(r.lookUp, d.lookUp),
+    spend: { day: num(m.day, 0, 9999, d.spend.day), month: num(m.month, 0, 9999, d.spend.month), learn: num(m.learn, 0, 9999, d.spend.learn) }, autoLearn: bool(r.autoLearn, d.autoLearn), learnOthers: bool(r.learnOthers, d.learnOthers),
+    howGoal: str(r.howGoal), handNote: str(r.handNote), dirMore: list(r.dirMore, 30), dirLess: list(r.dirLess, 30),
     learn: learnOf(r.learn),
   }
 }
 
 export interface FixedAnswer { id: string; question: string; answer: string; source?: string; draftId?: number | string | null; editedAt?: string | null }
 export interface PlaySituation { id: string; active: boolean; name: string; words: string; approaches: string[]; reply: string }
+
+/** The first box that holds more than it takes, said to whoever typed it — null when everything fits. Asked by Save and by the server. */
+export function tooLong(d: { settings: AgentSettings; answers: FixedAnswer[]; playbook: PlaySituation[]; memory?: MemoryLine[]; fileQs?: FileQuestion[] }): string | null {
+  const s = d.settings, start = (t: string) => `“${t.slice(0, 40)}${t.length > 40 ? '…' : ''}”`
+  const boxes: Array<[string, string, number]> = [
+    ['Goal', s.goal, BOX_MAX.goal], ['How to reach the goal', s.howGoal, BOX_MAX.howGoal], ['Tone', s.toneNote, BOX_MAX.note], ['How it talks', s.instr, BOX_MAX.note],
+    ['How it sells', s.sellNote, BOX_MAX.note], ['What it avoids', s.avoidNote, BOX_MAX.note], ['Also hand over when', s.handNote, BOX_MAX.note],
+    ['How it asks for the phone number', s.phone.ask, BOX_MAX.ask], ['How it asks for the phone number', s.phone.wordsAsk, BOX_MAX.ask],
+    ...s.learn.custom.map((c): [string, string, number] => [`How it learns › ${start(c.name)}`, c.text, BOX_MAX.source]),
+    ...d.answers.map((a): [string, string, number] => [`The fixed answer to ${start(a.question)}`, a.answer, BOX_MAX.reply]),
+    ...d.playbook.map((p): [string, string, number] => [`The reply in ${start(p.name)}`, p.reply, BOX_MAX.reply]),
+    ...(d.memory ?? []).map((m): [string, string, number] => [`The line ${start(m.body)}`, m.body, BOX_MAX.line]),
+    ...(d.fileQs ?? []).map((q): [string, string, number] => [`The note on ${start(q.question)}`, q.instruction, BOX_MAX.line]),
+  ]
+  const b = boxes.find(([, text, max]) => text.length > max)
+  if (!b) return null
+  const over = b[1].length - b[2], n = (x: number) => x.toLocaleString('en')
+  return `${b[0]} is ${n(over)} letter${over === 1 ? '' : 's'} too long (${n(b[1].length)} of ${n(b[2])}). Shorten it, then save.`
+}
 
 export interface DataFile {
   id: string
@@ -220,8 +255,8 @@ export function sourcesSummary(sources: AgentSource[], brandName: string, today:
 
 const pick = (table: ReadonlyArray<[string, string]>, chosen: string[]) => chosen.map(c => table.find(t => t[0] === c)?.[1]).filter(Boolean) as string[]
 
-/** What the settings add to the agent's instructions — the second block of its system prompt. */
-export function settingsPrompt(s: AgentSettings): string {
+/** What the settings add to the agent's instructions — the second block of its system prompt. `hand`: how the AI says that a person takes over. */
+export function settingsPrompt(s: AgentSettings, hand = 'set handoff to true'): string {
   const lines: string[] = []
   const tone = TONES.find(t => t[0] === s.tone)?.[1]
   lines.push(`# How you reply\nTone: ${s.tone}${tone ? ` — ${tone}` : ''}${s.toneNote.trim() ? ` ${s.toneNote.trim()}` : ''}`)
@@ -232,7 +267,7 @@ export function settingsPrompt(s: AgentSettings): string {
   if (sell.length) lines.push(`# Sales approach\n${sell.map(r => `- ${r}`).join('\n')}`)
   const avoid = [...pick(AVOIDS, s.avoid), ...(s.avoidNote.trim() ? [s.avoidNote.trim()] : [])]
   if (avoid.length) lines.push(`# What you avoid\n${avoid.map(r => `- ${r}`).join('\n')}`)
-  if (s.blocked.length) lines.push(`# Do not answer — set handoff to true and say a colleague will help\n${s.blocked.map(b => `- ${b}`).join('\n')}`)
+  if (s.blocked.length) lines.push(`# Do not answer — ${hand} and say a colleague will help\n${s.blocked.map(b => `- ${b}`).join('\n')}`)
   if (s.phone.on) {
     const when = [s.phone.afterOn ? `after ${s.phone.after} of your replies` : '', s.phone.wordsOn && s.phone.words.length ? `straight away when the customer mentions ${s.phone.words.join(', ')}` : ''].filter(Boolean)
     lines.push(`# The mobile number\nAsk for it ${when.join(', or ') || 'when the customer shows interest'}${s.phone.ask.trim() ? `, for example: "${s.phone.ask.trim()}"` : ''}. Never ask again once we have it.`)
@@ -240,7 +275,7 @@ export function settingsPrompt(s: AgentSettings): string {
     lines.push('# The mobile number\nDo not ask for it.')
   }
   const limits = [s.unsure ? 'when you are unsure of the answer' : '', s.upset ? 'when the customer is upset or complains' : '', s.maxOn ? `after ${s.maxReplies} of your replies in one conversation` : '', s.handNote.trim()].filter(Boolean)
-  if (limits.length) lines.push(`# When to hand to a person (set handoff to true)\n${limits.map(l => `- ${l}`).join('\n')}`)
+  if (limits.length) lines.push(`# When to hand to a person (${hand})\n${limits.map(l => `- ${l}`).join('\n')}`)
   return lines.join('\n\n')
 }
 

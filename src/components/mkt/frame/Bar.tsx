@@ -19,6 +19,8 @@ export interface Frame {
   /** The list a task was opened from: where its ‹ leads, and what its bar is called. `says`: opened from another task or
    * campaign, ‹ leads back to that one. */
   came: { href: string; label: string; says?: string }
+  /** Photos from deliveries nobody pressed on yet: the menu's number beside Product, for the button that leads to them. */
+  photos?: number
   /** The Marketing app's frame on a phone (components/mkt-app); none on a computer. */
   app?: AppFrame
 }

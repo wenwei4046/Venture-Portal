@@ -46,7 +46,7 @@ export function appTabAt(href: string | null): AppTab | null {
 /** What a page keeps in its address of what is open on it: a step of its own, as the page goes there itself. `tab=sold`: that one alone — Product's price
  * list and quotations stand at `tab` too, and are pages of their own. */
 const OPEN_ON: Readonly<Record<string, readonly string[]>> = {
-  '/claims': ['open', 'write'], '/marketing/tracking': ['who', 'show', 'only', 'side'], '/marketing/library': ['folder', 'co', 'bin'], '/marketing/product': ['brand', 'model'],
+  '/claims': ['open', 'write'], '/marketing/tracking': ['who', 'show', 'only', 'side'], '/marketing/library': ['folder', 'co', 'bin'], '/marketing/product': ['brand', 'model', 'deliveries'],
   '/marketing/performance/products': ['brand', 'tab'], '/marketing/performance/ads': ['outlet'], '/marketing/workflows': ['w'], '/marketing/products': ['p', 'tab=sold', 'm', 'co', 'of'], '/marketing/minutes': ['t'], '/marketing/billing': ['co', 'line'],
 }
 /** What lies under a page the app was opened on, by a notice or a link: Tasks, as under every tab, and the page itself without what is open on it. */

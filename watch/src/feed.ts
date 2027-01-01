@@ -1,0 +1,53 @@
+import { causesOf } from './cause'
+import type { Env } from './env'
+import { NAME, PLACES } from './places'
+import { beside, isSeen, placesOf } from './problem'
+import { isQuiet, unasked } from './state'
+import { readLastLook, readProblems, readStandings } from './store'
+import { evidence } from './words'
+
+// GET /feed: what /status shows, for Claude to read once an hour (README.md › For Claude). It only reads; who may: access.ts › isReader.
+
+const BACK = 7 * 24 * 3_600_000
+const MOST = 50
+
+/** The office's time, and says so: the evidence's own words are in it. */
+const time = (at: number | null) => (at === null ? null : new Date(at + 8 * 3_600_000).toISOString().replace(/\.\d+Z$/, '+08:00'))
+
+export async function feed(env: Env, now: number): Promise<Response> {
+  const db = env.DB
+  const [standings, looked, open, closed, phones] = await Promise.all([
+    readStandings(db),
+    readLastLook(db),
+    readProblems(db, 'open'),
+    readProblems(db, 'closed', MOST),
+    db.prepare('SELECT count(*) AS n FROM phones WHERE gone_at IS NULL').first<number>('n'),
+  ])
+  const all = [...open, ...closed]
+  const quiet = isQuiet(looked, now)
+  const problems = all.filter((p) => p.closedAt === null || p.closedAt > now - BACK)
+  return Response.json({
+    now: time(now),
+    // Quiet: it has stopped looking, and how Venture is now it does not know.
+    watch: { quiet, looked: time(looked), phones },
+    places: PLACES.map((place) => {
+      const s = standings.get(place) ?? unasked(place)
+      return { place, name: NAME[place], now: quiet || !s.answer ? 'unknown' : s.down ? 'down' : 'up', lastUp: time(s.lastOk) }
+    }),
+    // More than these are not read: then the oldest of the week are missing, and it says so.
+    more: closed.length === MOST && problems.length === all.length,
+    problems: problems.map((p) => {
+      const also = beside(p, all)
+      return {
+        id: p.id,
+        places: placesOf(p),
+        over: p.closedAt !== null,
+        from: time(p.startedAt),
+        to: time(p.endedAt),
+        answered: isSeen(p),
+        evidence: evidence(p, now, also).map((e) => `${e.what}：${e.words}`),
+        causes: causesOf(p, env, also).map((c) => ({ sure: c.sure, cause: c.text, look: c.look, press: c.press.map((s) => s.text) })),
+      }
+    }),
+  }, { headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
+}

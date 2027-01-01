@@ -1,7 +1,7 @@
 // Marketing's products (Marketing View v2, 2026-12-27 — note 15; mig 20261227110000): what is said of each of them — its story,
 // its spec, its photos, the homes it stands in, the series it belongs to —, how far that is, how a customer sees it, and the one
 // card an AI reads. A product of 2990 is a model of its POS; one of Carres is typed here. Only what customers may see is on the
-// card: no cost, no margin, no fact hidden from them, no home without its owner's yes. Pure.
+// card: no cost, no margin, no fact hidden from them, no home nobody pressed *Use* on. Pure.
 
 import { rowsOf } from './board'
 import { calledName } from './called'
@@ -46,9 +46,21 @@ export type Lay = 'text' | 'wide' | 'left' | 'right'
 /** A section of the long page: an item's by its id, or one written for the page alone (`own`). */
 export interface Section { id: string; lay: Lay; tint: boolean; hide: boolean; own?: 'text' | 'pic'; h?: string; t?: string; m?: string | null }
 export interface SpecRow { id: string; name: string; v: string }
-/** A customer's home, shown to nobody without their yes (`ok`). `lost`: it came from the POS, which has it no more — the yes is
- * the POS's to give back. */
-export interface Home extends Shot { area: string; lay: string; say: string; ok: boolean; lost?: true }
+/** What its parts make of a sofa (`shapeOf`, deliveries.ts). */
+export const SHAPES = ['L-shape', '2-seater', '3-seater', 'Corner'] as const
+export type HomeShape = (typeof SHAPES)[number]
+/** What is known of a home it stands in: from its delivery, put right by Marketing. Every one may be missing. `parts`: the sofa's own, left to
+ * right, as the ERP has them. */
+export interface HomeFacts {
+  layout?: string; shape?: HomeShape; seatSize?: string; fabricCode?: string; colour?: string; leg?: string; homeType?: string; town?: string
+  /** 2026-12. */
+  deliveredMonth?: string
+  parts?: string[]
+}
+/** A home it stands in, shown to nobody until somebody pressed *Use* (`ok`, 2027-01-01; before, its owner was asked). `lost`: it came from the
+ * POS, which has it no more — that is the POS's to give back. `from`: the driver's photo it is made of. With `facts`, `area` and `lay` are
+ * what they say of the town and the layout. */
+export interface Home extends Shot { area: string; lay: string; say: string; ok: boolean; lost?: true; from?: string; facts?: HomeFacts }
 /** A story written here and set aside: who wrote on it last, and when. */
 export interface Aside { id: string; at: string; by: string }
 /** What SKU Master knows, as it says it. */
@@ -198,6 +210,25 @@ const lineOf = (r: Row): Omit<ProductRow, 'face'> => ({
 })
 export const rowFromRow = (r: Row): ProductRow => ({ ...lineOf(r), face: isObj(r.face) ? { ...shotOf(r.face), mime: str(r.face.mime) || 'image/jpeg' } : null })
 
+const SAID = ['layout', 'seatSize', 'fabricCode', 'colour', 'leg', 'homeType', 'town'] as const
+/** What is known of a home, always in the same order, without what says nothing; undefined: nothing is. */
+export function homeFacts(v: unknown): HomeFacts | undefined {
+  if (!isObj(v)) return undefined
+  const facts: HomeFacts = {}
+  for (const k of SAID) if (str(v[k]).trim()) facts[k] = str(v[k])
+  const shape = SHAPES.find(x => x === v.shape)
+  if (shape) facts.shape = shape
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(str(v.deliveredMonth))) facts.deliveredMonth = str(v.deliveredMonth)
+  if (strings(v.parts).length) facts.parts = strings(v.parts)
+  return Object.keys(facts).length ? facts : undefined
+}
+export function homeFromRow(h: Row): Home {
+  const facts = homeFacts(h.facts)
+  return {
+    ...shotOf(h), area: str(h.area), lay: str(h.lay), say: str(h.say), ok: h.ok === true, ...(h.lost === true ? { lost: true as const } : {}), ...(str(h.from) ? { from: str(h.from) } : {}), ...(facts ? { facts } : {}),
+  }
+}
+
 export function productFromRow(v: unknown): ProductDoc | null {
   if (!isObj(v) || !str(v.key)) return null
   const o = isObj(v.options) ? v.options : {}
@@ -209,7 +240,7 @@ export function productFromRow(v: unknown): ProductDoc | null {
     items: rowsOf(v.items).map(itemOf), secs: Array.isArray(v.secs) ? rowsOf(v.secs).map(secOf) : null,
     rows: Array.isArray(v.rows) ? rowsOf(v.rows).map(r => ({ id: str(r.id), name: str(r.name), v: str(r.v) })) : asksOf(line.kind),
     off: strings(v.off), photos: rowsOf(v.photos).map(shotOf), hero: str(v.hero) || null,
-    homes: rowsOf(v.homes).map((h): Home => ({ ...shotOf(h), area: str(h.area), lay: str(h.lay), say: str(h.say), ok: h.ok === true, ...(h.lost === true ? { lost: true } : {}) })), homesOn: v.homesOn !== false, warranty: str(v.warranty),
+    homes: rowsOf(v.homes).map(homeFromRow), homesOn: v.homesOn !== false, warranty: str(v.warranty),
     telling: str(v.telling), kept: rowsOf(v.kept).map((k): Aside => ({ id: str(k.id), at: str(k.at), by: calledName(str(k.by)) })),
     by: calledName(str(v.by)), at: str(v.at), pos: pos && str(pos.seen) ? { seen: str(pos.seen), at: str(pos.at), same: pos.same === true } : null, tablet: tabletFrom(v.tablet),
   }
@@ -340,8 +371,9 @@ export function meantBy(rows: readonly ProductRow[], word: string): ProductRow |
 }
 /** How a product is named in an address: by its name while no other goes by it, else by its id. */
 export const wordFor = (rows: readonly ProductRow[], p: Pick<ProductRow, 'key' | 'name'>) => (meantBy(rows, p.name)?.key === p.key && rows.filter(r => fold(r.name) === fold(p.name)).length === 1 ? p.name : p.key)
-export const productHref = (b: BrandId | null, more: { model?: string; series?: string } = {}) => {
-  const q = new URLSearchParams(Object.entries({ brand: b ?? undefined, ...more }).filter((x): x is [string, string] => !!x[1])).toString()
+/** `deliveries`: the photos drivers took of them (Product › From deliveries). */
+export const productHref = (b: BrandId | null, more: { model?: string; series?: string; deliveries?: boolean } = {}) => {
+  const q = new URLSearchParams(Object.entries({ brand: b ?? undefined, ...more, deliveries: more.deliveries ? '1' : undefined }).filter((x): x is [string, string] => !!x[1])).toString()
   return `/marketing/product${q ? `?${q}` : ''}`
 }
 
@@ -359,7 +391,7 @@ export function rowsSeen(d: Pick<ProductDoc, 'rows' | 'warranty'>): (SpecRow & {
 }
 /** The facts they see: SKU Master's that are not hidden, then what Marketing filled in. */
 export const specsOf = (d: ProductDoc): Fact[] => [...factsOf(d).filter(f => !d.off.includes(f.id)), ...rowsSeen(d).filter(r => has(r.name) && has(r.v))]
-/** The homes they see: only with a yes. */
+/** The homes they see: only those in use. */
 export const homesOf = (d: Pick<ProductDoc, 'homes' | 'homesOn'>) => (d.homesOn ? d.homes.filter(h => h.ok) : [])
 export const homeWords = (h: Pick<Home, 'area' | 'lay'>) => [h.area.trim(), h.lay.trim()].filter(Boolean).join(', ') || 'A customer’s home'
 

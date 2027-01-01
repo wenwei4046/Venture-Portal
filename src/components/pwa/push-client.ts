@@ -30,7 +30,7 @@ const errText = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` 
  * What may be asked right now, read without waiting on anything — so the phone's question can be the very first
  * thing a tap does (`turnPushOn`).
  */
-function askable(): PushState | 'ask' {
+export function askable(): PushState | 'ask' {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return 'unsupported'
   if (!('PushManager' in window) || !('Notification' in window)) return isIos() && !standalone() ? 'install' : 'unsupported'
   return Notification.permission === 'denied' ? 'denied' : 'ask'

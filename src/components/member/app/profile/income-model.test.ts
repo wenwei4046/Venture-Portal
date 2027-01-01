@@ -67,6 +67,10 @@ describe("incomeVM", () => {
     it("says Own scheme of a month whose bills are a brand's on its own scheme, and No sales yet of one with none", () => {
       expect(sub(month({ switches: on, brands: [], bills: [bill({ brand: "2990S", marginPct: null, ownScheme: true })] }))).toBe("Own scheme");
       expect(sub(month({ switches: on, brands: [], bills: [] }))).toBe("No sales yet");
+      // Zanotti has no tier (2027-01-01): it neither holds the others nor is named in what they reached.
+      const zanotti = { code: "ZANOTTI", marginPct: null, noTiers: true as const };
+      expect(sub(month({ switches: on, incentive: 1000, bandKey: "incentive_tier_1", brands: [zanotti, { code: "AKEMI", marginPct: 0.38 }] }))).toBe("Akemi at Tier 1");
+      expect(sub(month({ switches: on, bills: [bill()], brands: [zanotti] }))).toBe("No incentive for Zanotti");
       expect(sub(month({ switches: on, brands: [{ code: "AKEMI", marginPct: 0.3 }], bills: [bill(), bill({ orderId: "o3", brand: "2990S", ownScheme: true })] }))).toBe("No incentive tier reached yet");
     });
   });

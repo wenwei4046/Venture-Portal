@@ -66,7 +66,7 @@ const rachel = (over: Partial<User> = {}) =>
 const boss = () => rachel({ tabs: [...TABS, 'mkt.tracking.view', 'mkt.claims_approve.view'], actions: { 'marketing.view': 'all', 'marketing.create': 'all', 'marketing.edit': 'all', 'marketing.manage': 'all' } } as Partial<User>)
 const DATA: MktShellData = {
   today: '2026-12-27', me: { id: 's1', full: 'RACHEL TAN', first: 'RACHEL', title: 'MARKETING EXECUTIVE', team: 'content', role: null, color: null }, subs: [],
-  counts: { myspace: 3, calendar: 1, projects: 0, tracking: 0, claims: 2 }, notices: 0,
+  counts: { myspace: 3, calendar: 1, projects: 0, tracking: 0, claims: 2, product: 0 }, notices: 0,
 }
 const LATE: AppToday = { word: 'Clock in', line: 'Not in yet · started 09:00', punch: 'in', late: true, photo: null }
 const draw = async (href = '/marketing', { user = rachel(), look = DEFAULT_LOOK, page = <MvPage title="Page"><p>its page</p></MvPage> }: { user?: User; look?: Look; page?: React.ReactNode } = {}) => {

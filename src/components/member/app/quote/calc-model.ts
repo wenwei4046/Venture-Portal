@@ -129,6 +129,16 @@ function sofaQuoteBuild(build: SofaBuild): QuoteBuild | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
+/**
+ * What the cart's options are charged on top of the price, RM: the server's option charges, and what its
+ * add-ons come to beyond the KPI items the cart lists on lines of their own (`kpiLines`, RM) — a bed frame's
+ * HB Straight is a KPI item, so the server counts its charge there.
+ */
+export function optionsOnTop(result: Pick<QuoteResult, "optionCharge" | "addOnAmount">, kpiLines: number): number {
+  const sen = (amount: number | undefined) => Math.round((amount ?? 0) * 100);
+  return (sen(result.optionCharge) + Math.max(0, sen(result.addOnAmount) - sen(kpiLines))) / 100;
+}
+
 const NONE = { marginText: "—", tone: "none" as Tone, penalty: null, next: null, reached: null };
 
 /** The labels the chip shows when no row of the ladder does. */

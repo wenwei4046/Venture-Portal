@@ -17,7 +17,7 @@ export type MktNavKey =
 export type MktHue = 'space' | 'work' | 'cal' | 'claim' | 'perf' | 'over' | 'ads' | 'goods' | 'social' | 'library' | 'product' | 'tracking' | 'builder' | 'billing' | 'pool'
 
 /** Which of `mkt_shell`'s counts a row carries. */
-export type MktCountKey = 'myspace' | 'calendar' | 'projects' | 'tracking' | 'claims'
+export type MktCountKey = 'myspace' | 'calendar' | 'projects' | 'tracking' | 'claims' | 'product'
 
 export interface MktNavRow {
   key: MktNavKey
@@ -49,7 +49,7 @@ export const MKT_NAV: readonly MktNavRow[] = [
     ],
   },
   { key: 'library', icon: 'lib', label: 'Library', hue: 'library', href: '/marketing/library' },
-  { key: 'product', icon: 'sofa', label: 'Product', hue: 'product', href: '/marketing/product' },
+  { key: 'product', icon: 'sofa', label: 'Product', hue: 'product', href: '/marketing/product', count: { key: 'product', word: 'new photos' } },
   { key: 'tracking', icon: 'track', label: 'Tracking Dashboard', hue: 'tracking', href: '/marketing/tracking', gap: true },
   { key: 'builder', icon: 'blocks', label: 'Builder', hue: 'builder', href: '/marketing/workflows' },
   { key: 'showroom', icon: 'store', label: 'Showroom Link', hue: 'over', href: '/marketing/showroom' },

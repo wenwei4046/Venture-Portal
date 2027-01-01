@@ -1,0 +1,38 @@
+/* Lead View › AI Agent › Test (2027-01-02): what stands under a reply, and “Why this reply”. The chat itself is the page's own (agent.module.css). */
+
+.files { width: 86%; display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
+.files[data-one] { width: 200px; }
+.buttons { max-width: 86%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.button { cursor: pointer; min-height: 30px; padding: 5px 12px; border-radius: 999px; border: 1px solid rgb(var(--lv-accent)); background: rgb(var(--lv-surface)); font-family: inherit; font-size: 13px; line-height: 1.3; color: rgb(var(--lv-accent)); }
+.button:hover:not(:disabled) { background: rgb(var(--lv-accent-tint)); }
+.button:disabled { cursor: default; border-color: rgb(var(--lv-line-3)); color: rgb(var(--lv-fg-4)); }
+.handed { max-width: 86%; display: flex; align-items: baseline; gap: 5px; font-size: 12px; line-height: 1.45; color: rgb(var(--lv-warn)); }
+.handed svg { flex: none; align-self: center; }
+.why { cursor: pointer; padding: 0; border: none; background: transparent; font: inherit; color: rgb(var(--lv-accent)); text-decoration: underline; text-underline-offset: 2px; }
+.used { margin: 8px 0 0; text-align: center; font-size: 11px; font-variant-numeric: tabular-nums; color: rgb(var(--lv-fg-4)); }
+
+.body { display: flex; flex-direction: column; max-height: min(66vh, 640px); margin: 0 -22px; padding: 0 22px; overflow-y: auto; }
+.body p { margin: 0; }
+.to { padding-bottom: 14px; font-size: 14px; line-height: 1.5; color: rgb(var(--lv-warn)); }
+.part { display: flex; flex-direction: column; gap: 8px; padding: 14px 0; border-top: 1px solid rgb(var(--lv-line-2)); font-size: 13px; line-height: 1.5; color: rgb(var(--lv-fg-2)); overflow-wrap: anywhere; }
+.part h3 { margin: 0; font-family: inherit; font-size: 13px; font-weight: 600; color: rgb(var(--lv-fg)); }
+.part > ul, .stopped > ul { margin: 0; padding-left: 16px; }
+.look { display: flex; flex-direction: column; }
+.look summary { cursor: pointer; display: flex; align-items: baseline; gap: 10px; padding: 6px 0; }
+.look summary::before { content: '›'; flex: none; width: 8px; color: rgb(var(--lv-fg-4)); }
+.look[open] summary::before { transform: rotate(90deg); }
+.look summary b { flex: none; font-weight: 500; color: rgb(var(--lv-fg)); }
+.look summary span { flex: 1; min-width: 0; color: rgb(var(--lv-fg-3)); }
+.look summary em { flex: none; font-style: normal; color: rgb(var(--lv-pos)); }
+.look summary em[data-is='none'], .look summary em[data-is='unknown'] { color: rgb(var(--lv-warn)); }
+.look summary em[data-is='off'] { color: rgb(var(--lv-accent)); }
+.price { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 12px; }
+.price b { font-weight: 600; font-variant-numeric: tabular-nums; color: rgb(var(--lv-fg)); }
+.stopped { display: flex; flex-direction: column; gap: 6px; }
+.stopped blockquote { margin: 0; padding: 8px 12px; border-radius: 8px; background: rgb(var(--lv-page)); color: rgb(var(--lv-fg-3)); white-space: pre-wrap; }
+.stopped li b { font-weight: 600; color: rgb(var(--lv-fg)); }
+
+@media (max-width: 760px) {
+  .look summary { flex-wrap: wrap; }
+  .price { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}

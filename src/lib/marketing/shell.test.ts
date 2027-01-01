@@ -21,7 +21,7 @@ describe("Marketing's shell", () => {
     })
     expect(s.me).toMatchObject({ first: 'Sia', team: 'manager', role: null })
     expect(s.subs.map(x => x.code)).toEqual(['CAR', '2990', 'HK'])
-    expect(s.counts).toEqual({ myspace: 3, calendar: 1, projects: 0, tracking: 0, claims: 0 })
+    expect(s.counts).toEqual({ myspace: 3, calendar: 1, projects: 0, tracking: 0, claims: 0, product: 0 })
     expect(mktShellFromRow(null).subs).toEqual([])
   })
 

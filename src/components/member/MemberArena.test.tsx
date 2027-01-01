@@ -201,7 +201,9 @@ describe("Live Member Arena",()=>{
     expect(screen.getByText("50.0%")).toBeInTheDocument();
   });
   it("holds the incentive on an uncosted brand instead of paying the rest",async()=>{
-    actions.fetch.mockResolvedValue({ok:true,data:{...structuredClone(snapshot),people:[{...structuredClone(snapshot.people[0]),
+    // Zanotti on a ladder: one with no tier is passed over (2027-01-01).
+    actions.fetch.mockResolvedValue({ok:true,data:{...structuredClone(snapshot),
+      tiers:[...structuredClone(snapshot.tiers),{brand:"ZANOTTI",bandKey:"incentive_tier_1",label:"Incentive Tier 1",marginPct:.33,amount:1000}],people:[{...structuredClone(snapshot.people[0]),
       brands:{...structuredClone(snapshot.people[0].brands),ZANOTTI:{sales:900,held:0,orders:1,kpiQty:0,marginRevenue:0,marginCost:0,blindOrders:1}}}]}});
     render(<MemberArena membershipId={membershipId}/>);
     fireEvent.click(await screen.findByRole("button",{name:/Margin Incentive/}));

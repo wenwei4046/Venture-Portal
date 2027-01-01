@@ -119,7 +119,15 @@ export interface ReportLead {
   inq?: false
   /** Showrooms: the office day it visited, as days before today (the sheet's Visit date, or when the chat's customer came). */
   vd?: number
+  /** Showrooms: the Source whoever served them wrote, of a visit whose phone is a chat's: `p` is then the chat's platform. */
+  src?: PlatformId
 }
+/**
+ * What the visit rate counts as ads: Facebook and Instagram, and none of the others, whose inquiries nobody counts (2027-01-01, the
+ * owner: "visit rate = 广告来的 visit ÷ 广告的 inquiries"). A visit goes by its own Source, never by the chat it is matched to.
+ */
+export const adPlatform = (p: PlatformId) => p === 'fb' || p === 'ig'
+export const cameBy = (l: Pick<ReportLead, 'p' | 'src'>): PlatformId => l.src ?? l.p
 
 /** Whether a lead counts as an inquiry (see ReportLead.inq). */
 /** Showrooms whose page has the Phone captured card (2026-12-15, the owner, "抓成功拿到电话号码的数量": Carress Kelana Jaya, then "2990 也要"). */
