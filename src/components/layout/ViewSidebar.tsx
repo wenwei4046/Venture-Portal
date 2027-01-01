@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { cancelWarmIntent, railEntered, recordVisit, usualPages, warmOnIntent, warmWhenIdle } from '@/lib/nav-warm'
+import { cancelWarmIntent, prefetchOf, railEntered, recordVisit, usualPages, warmOnIntent, warmWhenIdle } from '@/lib/nav-warm'
 import { HR_NAV_COOKIE, writeCookie } from '@/lib/hr-view'
 import { HrIcon } from '@/components/hrv/icons'
 import type { User } from '@/types'
@@ -172,6 +172,7 @@ export default function ViewSidebar({
                   <div className={s.itemWrap} data-child={item.group ? 'true' : undefined}>
                     <Link
                       href={item.href}
+                      prefetch={prefetchOf(item.href)}
                       className={`${s.item} ${s[section.tone]}${item.group ? ` ${s.child}` : ''}`}
                       data-nav-key={item.key}
                       data-on={on ? 'true' : 'false'}

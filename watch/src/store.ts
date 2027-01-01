@@ -34,6 +34,14 @@ export async function readLastLook(db: D1Database): Promise<number | null> {
   return minute === null ? null : minute * 60_000
 }
 
+/** When each new version of the portal first answered, latest first — as far back as the minutes are kept. The one it began with is not new. */
+export async function readReleases(db: D1Database): Promise<number[]> {
+  const { results } = await db.prepare(`SELECT minute FROM (
+      SELECT minute, build, lag(build) OVER (ORDER BY minute) AS was FROM (SELECT minute, answers ->> '$.web.build' AS build FROM runs WHERE answers IS NOT NULL) WHERE build IS NOT NULL
+    ) WHERE build <> was ORDER BY minute DESC`).all<{ minute: number }>()
+  return results.map((r) => r.minute * 60_000)
+}
+
 export const writeStanding = (db: D1Database, s: Standing) =>
   db.prepare(`INSERT OR REPLACE INTO places (place, down, asked_at, fails, oks, first_fail, first_ok, last_ok, last_ok_ms, answer, build, build_at)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)

@@ -49,6 +49,19 @@ export function isAuditedRoute(pathname: string): boolean {
   return AUDITED_ROUTES.some((route) => route.test(pathname))
 }
 
+/**
+ * Pages drawn when somebody opens them and never ahead of it (2027-01-02): System Health asks the watch outside Venture each
+ * time. Not warmed, and their links hand `prefetchOf` to `<Link>` — it fetches ahead by itself whatever link is on the screen.
+ * Unlike an audited page, one shown from memory is read again behind itself (RouteFreshener).
+ */
+const PRESSED_ROUTES: readonly RegExp[] = [/^\/system-health$/]
+
+/** `<Link prefetch={prefetchOf(href)}>`: false for a page that waits for the press, else Next's own way. */
+export function prefetchOf(href: string): false | undefined {
+  const path = href.split('?')[0]
+  return PRESSED_ROUTES.some((route) => route.test(path)) ? false : undefined
+}
+
 interface NetworkInformation {
   saveData?: boolean
   effectiveType?: string
@@ -74,7 +87,7 @@ export function canWarm(href: string, currentHref: string): boolean {
   }
   if (target.origin !== current.origin) return false
   if (target.pathname === current.pathname && target.search === current.search) return false
-  if (isAuditedRoute(target.pathname)) return false
+  if (isAuditedRoute(target.pathname) || prefetchOf(target.pathname) === false) return false
   return connectionAllows()
 }
 
@@ -194,7 +207,7 @@ export function usualPages(hrefs: readonly string[], currentPath: string, storag
   const candidates: { href: string; n: number }[] = []
   for (const href of hrefs) {
     const path = href.split('?')[0]
-    if (seen.has(href) || path === currentPath || isAuditedRoute(path)) continue
+    if (seen.has(href) || path === currentPath || isAuditedRoute(path) || prefetchOf(path) === false) continue
     seen.add(href)
     const n = counts[path] ?? 0
     if (n >= IDLE_WARM_MIN_VISITS) candidates.push({ href, n })

@@ -38,6 +38,7 @@ import {
   canAccessOpex,
   canAccessReports,
   canAccessSettings,
+  canAccessSystemHealth,
   canAccessTreasury,
   canAccessVenturePool,
   canApprove,
@@ -174,7 +175,11 @@ export function finNavSections(data: NavData, opts: FinNavOptions = {}): HrNavSe
       // Whose AI reads the portal (2026-12-24 — the user: "Principal 有多一个 Setting View 是 AI Connector，可以加在左边的 Sidebar").
       label: 'Setting',
       tone: 'gold',
-      items: [link('ai-connector', 'AI Connector', 'link', '/ai-connector', viewer => !viewer.viewingAs && canAccessSettings(viewer))],
+      items: [
+        link('ai-connector', 'AI Connector', 'link', '/ai-connector', viewer => !viewer.viewingAs && canAccessSettings(viewer)),
+        // Is Venture up, as the watch outside it sees it (2027-01-02).
+        link('system-health', 'System Health', 'pulse', '/system-health', viewer => !viewer.viewingAs && canAccessSystemHealth(viewer)),
+      ],
     } satisfies HrNavSection] : []),
   ]
 }

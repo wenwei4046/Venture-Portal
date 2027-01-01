@@ -11,7 +11,9 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ prefetch: vi.fn(), push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }))
-vi.mock('@/lib/nav-warm', () => ({
+vi.mock('next/link', () => ({ default: ({ prefetch, ...rest }: Record<string, unknown>) => <a data-prefetch={String(prefetch)} {...rest} /> }))
+vi.mock('@/lib/nav-warm', async (orig) => ({
+  ...(await orig<object>()),
   cancelWarmIntent: vi.fn(),
   railEntered: vi.fn(),
   recordVisit: vi.fn(),
@@ -41,6 +43,13 @@ const sections: Array<HrNavSection & { roman: string | null }> = [
   },
 ]
 const user = { id: 'u', role: 'finance', name: 'Finance', email: 'f@x' } as unknown as User
+
+// 2027-01-02: System Health asks the watch outside Venture as it is drawn, so only a press draws it.
+it('fetches a page that waits for the press not ahead, and the others as Next does', () => {
+  const rows = [{ ...sections[0], items: [item('overview', 'Overview', '/dashboard'), item('system-health', 'System Health', '/system-health')] }]
+  render(<ViewSidebar user={user} sections={rows} initialCollapsed={false} footerSub="Principal" />)
+  expect(['Overview', 'System Health'].map((name) => screen.getByRole('link', { name }).dataset.prefetch)).toEqual(['undefined', 'false'])
+})
 
 describe('a row’s count on the view sidebar', () => {
   it('stands after the row’s name and is read with it', () => {

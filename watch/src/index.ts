@@ -1,4 +1,4 @@
-import { isOwner, isReader } from './access'
+import { isOwner, readerOf } from './access'
 import type { Env } from './env'
 import { feed } from './feed'
 import { minute } from './minute'
@@ -6,6 +6,7 @@ import { statusPage } from './page'
 import { phone, unseal } from './phone'
 import { deliver } from './push'
 import { markSeen } from './store'
+import { systemHealth } from './system-health'
 
 /**
  * The watch that stands outside Venture (.claude/rules/portal-wide/watch.md). Once a minute it asks the portal, Supabase Auth and
@@ -57,9 +58,10 @@ export default {
     const at = Date.now()
     if (pathname.startsWith('/phone/')) return phone(request, env, at)
     if (pathname === '/feed') {
-      const reader = await isReader(request, env)
-      if (reader !== true) return new Response(null, { status: reader === 'unset' ? 503 : 403 })
-      return request.method === 'GET' ? feed(env, at) : new Response(null, { status: 405 })
+      const reader = await readerOf(request, env)
+      if (reader === null || reader === 'unset') return new Response(null, { status: reader === null ? 403 : 503 })
+      if (request.method !== 'GET') return new Response(null, { status: 405 })
+      return reader === 'claude' ? feed(env, at) : systemHealth(env, at)
     }
 
     // Everything else is the owner's, whatever it is: a path nobody thought of is closed too.

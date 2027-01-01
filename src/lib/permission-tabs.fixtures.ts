@@ -52,6 +52,8 @@ export const FUNCTIONS: Record<string, { actions: Action[]; scopes: Scope[] }> =
   marketing: { actions: ['view', 'create', 'edit', 'approve', 'manage'], scopes: ['all'] },
   // Marketing's own pool (mig 20261028120000).
   marketing_pool: { actions: ['view', 'export'], scopes: ['all'] },
+  // System Health (mig 20270103020000).
+  system_health: { actions: ['view'], scopes: ['all'] },
 }
 
 // `permission_cell_keys` (as permission-matrix.test.ts holds it; the Product List's gate went 2026-10-14, mig 20261014100000).
@@ -79,6 +81,7 @@ export const CELL_KEYS: CellKey[] = [
   K('comm_ratio', 'view', 'comm_ratio', 'all'),
   K('marketing', 'view', 'marketing', 'all'),
   K('marketing_pool', 'view', 'marketing_pool', 'all'),
+  K('system_health', 'view', 'system_health', 'all'),
 ]
 
 // The templates exactly as production holds them on 2026-10-11 (permission_template_grants) —
@@ -88,8 +91,9 @@ const ROOMS = ' rooms.create:all rooms.view:all'
 // HR › Attendance (20261015030000): Ultimate, Full and HR hold it whole.
 const ATTENDANCE = ' attendance.approve:all attendance.create:all attendance.edit:all attendance.view:all'
 const ROUND2 = ' documentation.create:all documentation.edit:all documentation.view:all guest_link.edit:all guest_link.view:all hiring.approve:all hiring.create:all hiring.edit:all hiring.view:all rooms.create:all rooms.edit:all rooms.view:all'
+// System Health is in no template (2027-01-02 — the owner: "先只开给我"): a person's own tick, until the owner gives it to a title.
 const everything = (withSwitch: boolean) => Object.entries(FUNCTIONS)
-  .filter(([key]) => key !== 'revenue_app' && (withSwitch || key !== 'view_switch'))
+  .filter(([key]) => key !== 'revenue_app' && key !== 'system_health' && (withSwitch || key !== 'view_switch'))
   .flatMap(([key, f]) => f.actions.map(a => `${key}.${a}:${f.scopes[f.scopes.length - 1]}`)).join(' ')
 export const PROD: Record<string, { cells: string; sensitive: SensitiveField[]; baseRole: string }> = {
   director: { baseRole: 'staff', sensitive: ['salary'], cells: 'approvals.approve:all approvals.view:all claims.create:own claims.view:own dashboard.view:all dept_reports.view:all director_pool.view:all director_salary.approve:all director_salary.view:all reports.export:all reports.view:all team.view:all treasury.approve:all treasury.create:all treasury.export:all treasury.view:all venture_pool.view:all' + ROOMS },

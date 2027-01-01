@@ -1,0 +1,60 @@
+import { causesOf, causeWordsEn, newBuildBefore } from './cause'
+import type { Env } from './env'
+import { PLACES } from './places'
+import { beside, type Part } from './problem'
+import { isQuiet, unasked } from './state'
+import { readLastLook, readProblems, readReleases, readStandings } from './store'
+import { promptOf } from './words'
+
+/**
+ * GET /feed for the portal's System Health page, which its server asks with a token of its own each time somebody opens it
+ * (README.md › For the portal). It only reads. Times are milliseconds and a wrong answer stands as it was kept: the page says
+ * both in its own words, in English as all of the portal. The causes and the steps are said here, the prompt as /status copies it.
+ *
+ * The page reads it in src/lib/system-health/reading.ts; test/system-health.sample.json is one answer, held by both halves' tests.
+ */
+const MOST = 50
+
+const span = (p: Part) => ({ place: p.place, from: p.startedAt, to: p.endedAt })
+
+export async function systemHealth(env: Env, now: number): Promise<Response> {
+  const db = env.DB
+  const [standings, looked, open, closed, phones, releases] = await Promise.all([
+    readStandings(db),
+    readLastLook(db),
+    readProblems(db, 'open'),
+    readProblems(db, 'closed', MOST),
+    db.prepare('SELECT count(*) AS n FROM phones WHERE gone_at IS NULL').first<number>('n'),
+    readReleases(db),
+  ])
+  const all = [...open, ...closed]
+  const quiet = isQuiet(looked, now)
+  return Response.json({
+    now,
+    // Quiet: it has stopped looking, and how Venture is now it does not know.
+    watch: { quiet, looked, phones },
+    places: PLACES.map((place) => {
+      const s = standings.get(place) ?? unasked(place)
+      return { place, now: quiet || !s.answer ? 'unknown' : s.down ? 'down' : s.fails ? 'missed' : 'up', lastUp: s.lastOk, ms: s.lastOkMs }
+    }),
+    releases,
+    // As many as are read: there may be older ones.
+    more: closed.length === MOST,
+    problems: all.map((p) => {
+      const also = beside(p, all)
+      const causes = causesOf(p, env, also)
+      return {
+        id: p.id,
+        over: p.closedAt !== null,
+        from: p.startedAt,
+        to: p.endedAt,
+        parts: p.parts.map((x) => ({ ...span(x), saw: x.saw, lastUp: x.lastOk, ms: x.lastOkMs })),
+        beside: also.map(span),
+        // A new version had gone live shortly before.
+        release: newBuildBefore(p) ? p.buildAt : null,
+        causes: causes.map((c) => ({ words: causeWordsEn(c), press: c.press.map((s) => ({ words: s.en, href: s.href ?? null })) })),
+        prompt: promptOf(p, causes, now, also),
+      }
+    }),
+  }, { headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
+}

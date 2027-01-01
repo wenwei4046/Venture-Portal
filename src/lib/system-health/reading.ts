@@ -1,0 +1,130 @@
+/**
+ * What the watch outside Venture tells the System Health page (watch/src/system-health.ts), and the other ways a reading ends.
+ * Times are milliseconds. watch/test/system-health.sample.json is one answer, and both halves' tests hold to it.
+ */
+export type Place = 'web' | 'auth' | 'db'
+export const PLACES: readonly Place[] = ['web', 'auth', 'db']
+
+/** One kind of wrong answer, and the minute it first came. */
+export interface Saw {
+  at: number
+  why: 'timeout' | 'unreachable' | 'status' | 'body' | 'key'
+  status?: number
+  code?: string
+}
+export interface Span {
+  place: Place
+  from: number
+  /** Null while it goes on. */
+  to: number | null
+}
+export interface Part extends Span {
+  saw: Saw[]
+  lastUp: number | null
+  /** How long its last good answer took. */
+  ms: number | null
+}
+export interface Step {
+  words: string
+  href: string | null
+}
+/** One outage. */
+export interface Problem {
+  id: number
+  over: boolean
+  from: number
+  to: number | null
+  parts: Part[]
+  /** What else was down meanwhile, in a problem of its own. */
+  beside: Span[]
+  /** When a new version went live, if shortly before. */
+  release: number | null
+  causes: { words: string; press: Step[] }[]
+  /** In Chinese, as the watch's own page copies it. */
+  prompt: string
+}
+export interface Said {
+  watch: { quiet: boolean; looked: number | null; phones: number }
+  places: { place: Place; now: 'up' | 'missed' | 'down' | 'unknown'; lastUp: number | null; ms: number | null }[]
+  /** Each new version of the portal, latest first: two weeks of them. */
+  releases: number[]
+  /** There may be older problems than these. */
+  more: boolean
+  problems: Problem[]
+}
+
+/** `at`: when it was asked. Without an answer: no key here yet, the key not taken, or nothing that is one. */
+export type Reading = { at: number } & ({ state: 'said'; said: Said } | { state: 'unset' } | { state: 'refused' } | { state: 'silent' })
+
+/** How long a reading is good for. Older, nothing is said to be well by it. The watch counts itself as stopped after as long. */
+export const GOOD_FOR = 3 * 60_000
+
+// Each takes one value as the watch sends it, or stops the whole: half an answer is none. What it does not name is left behind.
+const no = (): never => {
+  throw new TypeError('not the watch’s answer')
+}
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : no())
+const text = (v: unknown): string => (typeof v === 'string' ? v : no())
+const yes = (v: unknown): boolean => (typeof v === 'boolean' ? v : no())
+const or = <T>(of: (v: unknown) => T) => (v: unknown): T | null => (v === null ? null : of(v))
+const list = <T>(of: (v: unknown) => T) => (v: unknown): T[] => (Array.isArray(v) ? v.map(of) : no())
+const among = <T extends string>(names: readonly T[]) => (v: unknown): T => names.find(n => n === v) ?? no()
+const its = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' ? (v as Record<string, unknown>) : no())
+
+const place = among(PLACES)
+const now = among(['up', 'missed', 'down', 'unknown'] as const)
+const why = among(['timeout', 'unreachable', 'status', 'body', 'key'] as const)
+/** A link is the web's, or it is only words. */
+const link = (v: unknown): string | null => {
+  const href = or(text)(v)
+  return href?.startsWith('https://') ? href : null
+}
+
+const span = (v: unknown): Span => {
+  const s = its(v)
+  return { place: place(s.place), from: num(s.from), to: or(num)(s.to) }
+}
+const saw = (v: unknown): Saw => {
+  const s = its(v)
+  return { at: num(s.at), why: why(s.why), ...(s.status === undefined ? {} : { status: num(s.status) }), ...(s.code === undefined ? {} : { code: text(s.code) }) }
+}
+const part = (v: unknown): Part => {
+  const p = its(v)
+  return { ...span(v), saw: list(saw)(p.saw), lastUp: or(num)(p.lastUp), ms: or(num)(p.ms) }
+}
+const step = (v: unknown): Step => {
+  const s = its(v)
+  return { words: text(s.words), href: link(s.href) }
+}
+const cause = (v: unknown) => {
+  const c = its(v)
+  return { words: text(c.words), press: list(step)(c.press) }
+}
+const problem = (v: unknown): Problem => {
+  const p = its(v)
+  return {
+    id: num(p.id), over: yes(p.over), from: num(p.from), to: or(num)(p.to), parts: list(part)(p.parts), beside: list(span)(p.beside),
+    release: or(num)(p.release), causes: list(cause)(p.causes), prompt: text(p.prompt),
+  }
+}
+
+/** The watch's answer, or null where it is not one — or is a copy somebody kept on the way, from longer ago than a reading is good for. */
+export function readSaid(body: string, at: number): Said | null {
+  try {
+    const said = its(JSON.parse(body))
+    const watch = its(said.watch)
+    if (Math.abs(at - num(said.now)) > GOOD_FOR) return null
+    return {
+      watch: { quiet: yes(watch.quiet), looked: or(num)(watch.looked), phones: num(watch.phones) },
+      places: list(v => {
+        const p = its(v)
+        return { place: place(p.place), now: now(p.now), lastUp: or(num)(p.lastUp), ms: or(num)(p.ms) }
+      })(said.places),
+      releases: list(num)(said.releases),
+      more: yes(said.more),
+      problems: list(problem)(said.problems),
+    }
+  } catch {
+    return null
+  }
+}

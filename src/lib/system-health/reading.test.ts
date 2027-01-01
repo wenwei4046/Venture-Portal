@@ -1,0 +1,59 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { GOOD_FOR, readSaid } from './reading'
+
+// The very answer the watch's own test holds the watch to (watch/test/system-health.test.ts): neither half changes alone.
+const SAMPLE = readFileSync(resolve(process.cwd(), 'watch/test/system-health.sample.json'), 'utf8')
+type Json = Record<string, unknown>
+const sample = () => JSON.parse(SAMPLE) as Json & { now: number; problems: Json[]; places: Json[] }
+const at = sample().now
+
+describe('what the watch says, read', () => {
+  it('is the sample, every field of it', () => {
+    const { now, ...rest } = sample()
+    expect(now).toBeGreaterThan(0)
+    expect(readSaid(SAMPLE, at)).toEqual(rest)
+  })
+
+  it('leaves behind what the page does not know: a newer watch is still read', () => {
+    const said = sample()
+    Object.assign(said, { jobs: [{ key: 'secret' }] })
+    Object.assign(said.problems[0], { phone: 'https://push.example/x' })
+    expect(readSaid(JSON.stringify(said), at)).toEqual(readSaid(SAMPLE, at))
+  })
+
+  it('is nothing at all where a part is missing or is not what it should be', () => {
+    const wrong: ((s: ReturnType<typeof sample>) => void)[] = [
+      s => { delete (s as Json).places },
+      s => { s.now = Number.NaN },
+      s => { (s as Json).watch = null },
+      s => { (s as Json).more = 'no' },
+      s => { s.places[0].now = 'splendid' },
+      s => { s.places[0].place = 'moon' },
+      s => { s.problems[0].causes = {} },
+      s => { s.problems[0].from = '10:43' },
+      s => { delete s.problems[0].prompt },
+    ]
+    for (const change of wrong) {
+      const said = sample()
+      change(said)
+      expect(readSaid(JSON.stringify(said), at), change.toString()).toBeNull()
+    }
+    for (const body of ['', 'null', '[]', '"up"', '<!doctype html><title>Sign in</title>', '{"ok":true}']) expect(readSaid(body, at), body).toBeNull()
+  })
+
+  it('a copy kept on the way is no answer: an old green is never shown', () => {
+    expect(readSaid(SAMPLE, at + GOOD_FOR)).not.toBeNull()
+    expect(readSaid(SAMPLE, at + GOOD_FOR + 1)).toBeNull()
+    expect(readSaid(SAMPLE, at - GOOD_FOR - 1)).toBeNull()
+  })
+
+  it('makes a link of the web’s addresses alone', () => {
+    const said = sample()
+    const press = (href: unknown) => { said.problems[0].causes = [{ words: 'Why', press: [{ words: 'Here', href }] }]; return readSaid(JSON.stringify(said), at)?.problems[0].causes[0].press[0] }
+    expect(press('https://vercel.com/dashboard')).toEqual({ words: 'Here', href: 'https://vercel.com/dashboard' })
+    for (const href of ['javascript:alert(1)', 'http://vercel.com', '//evil.example', null]) expect(press(href)).toEqual({ words: 'Here', href: null })
+    expect(press(7)).toBeUndefined()
+  })
+})

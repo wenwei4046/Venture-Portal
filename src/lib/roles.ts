@@ -104,6 +104,10 @@ export function canAccessSettings(u: PermissionHolder): boolean {
   return can(u, 'settings')
 }
 
+export function canAccessSystemHealth(u: PermissionHolder): boolean {
+  return can(u, 'system_health')
+}
+
 export function canAccessCategories(u: PermissionHolder): boolean {
   // Categories drive GL routing for every voucher, and Finance creates
   // vouchers all day, so they add and edit these themselves.
