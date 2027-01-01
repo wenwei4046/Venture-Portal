@@ -14,7 +14,8 @@ import { adAccountName } from './ad-account'
 import { sendLeadOutbox } from './messenger-outbox'
 import { answerLeads } from './ai-answer'
 import { leadPageEvents, type PageReply } from './page-events'
-import { fillHistory } from './meta-sync'
+import type { MoreFile } from './more-files'
+import { fillHistory, keepMore } from './meta-sync'
 import { keepMedia } from './media-keep'
 
 const graph = (path: string) => `https://graph.facebook.com/${GRAPH_VERSION}/${path}`
@@ -24,11 +25,11 @@ const graph = (path: string) => `https://graph.facebook.com/${GRAPH_VERSION}/${p
  * Instagram app, Business Suite, Instagram's automatic answer; 2026-12-29); none unless it is object "instagram".
  * `pageId` holds the IG account.
  */
-export function parseInstagramDelivery(body: unknown, ourAppId?: string): { messages: MsgInbound[]; replies: PageReply[] } {
+export function parseInstagramDelivery(body: unknown, ourAppId?: string): { messages: MsgInbound[]; replies: PageReply[]; more: MoreFile[] } {
   const b = body as { object?: string } | null
-  if (b?.object !== 'instagram') return { messages: [], replies: [] }
-  const { messages, replies } = leadPageEvents({ ...b, object: 'page' }, new Set(), ourAppId)
-  return { messages, replies }
+  if (b?.object !== 'instagram') return { messages: [], replies: [], more: [] }
+  const { messages, replies, more } = leadPageEvents({ ...b, object: 'page' }, new Set(), ourAppId)
+  return { messages, replies, more }
 }
 
 let pagesOf: { at: number; map: Map<string, string> } | null = null
@@ -81,6 +82,7 @@ export async function takeInstagram(
   systemToken: string | undefined,
   later: (job: () => Promise<unknown>) => void,
   replies: PageReply[] = [],
+  more: MoreFile[] = [],
 ): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
   if (replies.length) later(async () => {
     await new Promise(r => setTimeout(r, ECHO_WAIT_MS))
@@ -106,7 +108,7 @@ export async function takeInstagram(
   // …then the AI Agent answers the conversations in its hands (lib/leads/ai-answer.ts).
   if (contacts.length) later(() => sendLeadOutbox(client, contacts, systemToken).then(() => answerLeads(client, contacts, systemToken)))
   // …and a conversation never filled in gets its earlier messages, then its photos are copied, as Messenger's.
-  if (contacts.length) later(() => fillHistory(client, contacts, systemToken).then(() => keepMedia(client)))
+  if (contacts.length) later(() => fillHistory(client, contacts, systemToken).then(() => keepMore(client, more)).then(() => keepMedia(client)))
   return { ok: true, data }
 }
 

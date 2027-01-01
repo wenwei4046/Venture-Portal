@@ -50,8 +50,31 @@ describe('Lead View › a Page delivery: standby customers and the Page’s own 
 
   it('leaves the CRM’s Pages and anything that is not a Page delivery alone', () => {
     expect(leadPageEvents({ object: 'page', entry: [{ id: CRM, time: 1, messaging: [customer('7700009', 'm.9')], standby: [echo('7700009', 'e.9', 'x')] }] }, crm, OURS))
-      .toEqual({ messages: [], replies: [], receipts: { delivered: [], reads: [] }, returns: [] })
-    expect(leadPageEvents({ object: 'instagram', entry: [] }, crm, OURS)).toEqual({ messages: [], replies: [], receipts: { delivered: [], reads: [] }, returns: [] })
+      .toEqual({ messages: [], replies: [], receipts: { delivered: [], reads: [] }, returns: [], more: [] })
+    expect(leadPageEvents({ object: 'instagram', entry: [] }, crm, OURS)).toEqual({ messages: [], replies: [], receipts: { delivered: [], reads: [] }, returns: [], more: [] })
+  })
+})
+
+describe('a message with several files (2027-01-02)', () => {
+  const pic = (n: number, type = 'image', more = {}) => ({ type, payload: { url: `https://scontent.xx.fbcdn.net/v/t1/${n}.${type === 'file' ? 'pdf' : 'jpg'}?oe=6A`, ...more } })
+  const sent = (mid: string, attachments: unknown[], more = {}) => ({ sender: { id: '7700001' }, recipient: { id: P2990 }, timestamp: 1761530000000, message: { mid, attachments, ...more } })
+  const read = (...messaging: unknown[]) => leadPageEvents({ object: 'page', entry: [{ id: P2990, time: 1, messaging }] }, crm, OURS)
+  it('from a customer: the first comes as the message, each other one to be put beside it', () => {
+    const r = read(sent('m.1', [pic(1), pic(2), pic(3, 'video'), pic(4, 'file')], { text: 'these?' }))
+    expect(r.messages.map(m => [m.externalId, m.body, m.mediaUrl])).toEqual([['m.1', 'these?', pic(1).payload.url]])
+    expect(r.more).toEqual([
+      { mid: 'm.1#2', in: true, body: '[Photo]', mediaUrl: pic(2).payload.url }, { mid: 'm.1#3', in: true, body: '[Video]', mediaUrl: pic(3, 'video').payload.url }, { mid: 'm.1#4', in: true, body: '[File] 4.pdf', mediaUrl: pic(4, 'file').payload.url },
+    ])
+  })
+  it('from the Page: all of them come as its replies, one a file; this app’s own none', () => {
+    const ours = (mid: string, more = {}) => ({ sender: { id: P2990 }, recipient: { id: '7700002' }, timestamp: 1, message: { mid, is_echo: true, attachments: [pic(1), pic(2)], ...more } })
+    const r = read(ours('e.1'), ours('e.2', { app_id: OURS }))
+    expect([r.replies.map(x => [x.externalId, x.psid, x.kind, x.body, x.mediaUrl, x.sentAt]), r.more]).toEqual([[
+      ['e.1', '7700002', 'image', null, pic(1).payload.url, '1970-01-01T00:00:00.001Z'], ['e.1#2', '7700002', 'image', '[Photo]', pic(2).payload.url, '1970-01-01T00:00:00.001Z'],
+    ], []])
+  })
+  it('a sticker is one thing told twice; an address that is not Meta’s is no file', () => {
+    expect(read(sent('m.2', [pic(1, 'image', { sticker_id: 1 }), pic(1, 'sticker', { sticker_id: 1 })]), sent('m.3', [pic(1), { type: 'image', payload: { url: 'https://evil.example.com/2.jpg' } }, { type: 'image' }]), sent('m.4', [pic(1)])).more).toEqual([])
   })
 })
 

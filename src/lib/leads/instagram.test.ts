@@ -6,7 +6,8 @@ const outbox = vi.hoisted(() => vi.fn(async () => 1))
 vi.mock('./messenger-outbox', () => ({ sendLeadOutbox: outbox }))
 
 const fill = vi.hoisted(() => vi.fn(async () => 0))
-vi.mock('./meta-sync', async o => ({ ...(await o<typeof import('./meta-sync')>()), fillHistory: fill }))
+const beside = vi.hoisted(() => vi.fn(async () => 0))
+vi.mock('./meta-sync', async o => ({ ...(await o<typeof import('./meta-sync')>()), fillHistory: fill, keepMore: beside }))
 vi.mock('./media-keep', () => ({ keepMedia: vi.fn(async () => 0) }))
 
 const { ECHO_WAIT_MS, forgetInstagramPages, instagramName, instagramPages, parseInstagramDelivery, takeInstagram } = await import('./instagram')
@@ -27,7 +28,7 @@ describe('Lead View › Instagram Direct in', () => {
     ]))
     expect(msgs.map(m => [m.externalId, m.pageId, m.psid, m.kind])).toEqual([['ig.m1', IG, '8800001', 'text'], ['ig.m3', IG, '8800002', 'image']])
     expect(replies.map(r => [r.externalId, r.pageId, r.psid, r.body])).toEqual([['ig.m2', IG, '8800001', 'ours']])
-    expect(parseInstagramDelivery(delivery([{ sender: { id: '1' }, message: { mid: 'x', text: 'y' } }], 'page'))).toEqual({ messages: [], replies: [] })
+    expect(parseInstagramDelivery(delivery([{ sender: { id: '1' }, message: { mid: 'x', text: 'y' } }], 'page'))).toEqual({ messages: [], replies: [], more: [] })
   })
 
   it('finds each account’s Page once in ten minutes', async () => {
@@ -54,6 +55,15 @@ describe('Lead View › Instagram Direct in', () => {
     expect(outbox).toHaveBeenCalledWith(expect.anything(), ['c1'], undefined)
     await jobs[1]()
     expect(fill).toHaveBeenCalledWith(expect.anything(), ['c1'], undefined)
+  })
+
+  it('the other photos of a message go beside it after the history was looked through (2027-01-02)', async () => {
+    const jobs: Array<() => Promise<unknown>> = [], photo = (n: number) => ({ type: 'image', payload: { url: `https://lookaside.fbsbx.com/${n}` } })
+    const { messages: msgs, more } = parseInstagramDelivery(delivery([{ sender: { id: '8800002' }, recipient: { id: IG }, timestamp: 1, message: { mid: 'ig.m3', attachments: [photo(1), photo(2)] } }]))
+    await takeInstagram({ rpc: vi.fn(async () => ({ data: { contacts: ['c1'] }, error: null })) } as unknown as SupabaseClient, msgs, undefined, job => { jobs.push(job) }, [], more)
+    await jobs[1]()
+    expect(beside).toHaveBeenLastCalledWith(expect.anything(), [{ mid: 'ig.m3#2', in: true, body: '[Photo]', mediaUrl: 'https://lookaside.fbsbx.com/2' }])
+    expect(fill.mock.invocationCallOrder.at(-1)!).toBeLessThan(beside.mock.invocationCallOrder.at(-1)!)
   })
 
   it('keeps a reply sent from the Instagram app, once Lead View’s own would have its id', async () => {
