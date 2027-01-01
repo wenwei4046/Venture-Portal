@@ -6,7 +6,7 @@ import { SST } from '@/lib/leads/overview'
 import { daysBetween, dayMs, isoDay, officeDayOf } from '@/lib/report/engine'
 import { ERP_FROM, venueKey } from '@/lib/report/erp-sales'
 import type { RawBranch, RawVisit } from '@/lib/report/load'
-import { isInq, PLATFORM_BY_ID, type ReportBranch, type ReportData, type ReportLead } from '@/lib/report/model'
+import { adPlatform, cameBy, isInq, PLATFORM_BY_ID, type ReportBranch, type ReportData, type ReportLead } from '@/lib/report/model'
 import type { InquiryGap } from '@/lib/report/spend-merge'
 import { calledName } from './called'
 import type { Outlet, OutletBrand, OutletDay, Seller } from './outlets'
@@ -36,8 +36,9 @@ export const noOrders = (code: string | null | undefined): string | null =>
   (!code ? null : code === '42501' ? '2990’s orders are not open to your account.' : '2990’s orders could not be read. Try again in a moment.')
 
 /** One day while it is counted: `counted` is the sheet's inquiries, or Meta's count of the chats the ads began; `chats` those
- * written to the portal's own inboxes, `paid` of them from a platform ads run on. */
-interface Tally { spend: number; lead: number; counted: number; chats: number; paid: number; visits: number; orders: number; sales: number; blank: number }
+ * written to the portal's own inboxes, `paid` of them from a platform ads run on, `meta` from Facebook or Instagram. Of the visits,
+ * those an ad brought (report/model.ts › adPlatform) and the organic ones. */
+interface Tally { spend: number; lead: number; counted: number; chats: number; paid: number; meta: number; visits: number; ads: number; organic: number; orders: number; sales: number; blank: number }
 
 /**
  * Every outlet's days, of those the page asked for: `D` reaches further back, because a customer is handed over by the day they
@@ -64,7 +65,7 @@ export function outletsOf(D: ReportData, raw: readonly RawBranch[], { from, to, 
       const key = partOf(said ?? '')
       if (apart && !parts.has(key)) parts.set(key, { name: said || 'No brand', at: new Map() })
       for (const to of apart ? [at, parts.get(key)!.at] : [at]) {
-        const t = to.get(day) ?? { spend: 0, lead: 0, counted: 0, chats: 0, paid: 0, visits: 0, orders: 0, sales: 0, blank: 0 }
+        const t = to.get(day) ?? { spend: 0, lead: 0, counted: 0, chats: 0, paid: 0, meta: 0, visits: 0, ads: 0, organic: 0, orders: 0, sales: 0, blank: 0 }
         for (const [k, n] of Object.entries(what) as [keyof Tally, number][]) t[k] += n
         to.set(day, t)
       }
@@ -79,16 +80,16 @@ export function outletsOf(D: ReportData, raw: readonly RawBranch[], { from, to, 
     const erpOnly = billed.length > 0 || (room && !!D.erp && brandOf(own).code === '2990')
     for (const l of D.leads) {
       if (l.b !== b.id) continue
-      if (isInq(l)) add(l.d, { chats: 1, paid: Number(PLATFORM_BY_ID[l.p].paid) }, l.brand)
-      if (l.show) add(came(D, l), { visits: 1 }, l.brand)
+      if (isInq(l)) add(l.d, { chats: 1, paid: Number(PLATFORM_BY_ID[l.p].paid), meta: Number(adPlatform(l.p)) }, l.brand)
+      if (l.show) add(came(D, l), { visits: 1, ads: Number(adPlatform(cameBy(l))), organic: Number(cameBy(l) === 'walk') }, l.brand)
       if (l.won && !(erpOnly && l.pd <= erpFirst)) add(l.pd, { orders: 1, sales: l.amt, blank: Number(!l.amt) }, l.brand)
     }
     for (const o of billed) add(daysBetween(D.today, o.day), { orders: 1, sales: o.total })
     const months = new Set([...at].flatMap(([day, t]) => (t.counted > 0 ? [day.slice(0, 7)] : [])))
     const brand = brandOf(own)
     const daysOf = (l: Map<string, Tally>) => [...l].sort((x, y) => x[0].localeCompare(y[0])).map(([day, t]): OutletDay => {
-      const [inq, asked] = b.sheetOnly || months.has(day.slice(0, 7)) ? [t.counted, t.counted] : [t.chats, t.paid]
-      return [day, sen(t.spend), sen(t.lead), inq, asked, t.visits, t.orders, sen(t.sales), t.blank]
+      const [inq, asked, meta] = b.sheetOnly || months.has(day.slice(0, 7)) ? [t.counted, t.counted, t.counted] : [t.chats, t.paid, t.meta]
+      return [day, sen(t.spend), sen(t.lead), inq, asked, t.visits, t.orders, sen(t.sales), t.blank, meta, t.ads, t.organic]
     })
     const known = { unsaid: room ? of(gaps, b.id) : [], unspent: of(unspent, b.id), late: late.find(x => x.b === b.id)?.at ?? null }
     return [{

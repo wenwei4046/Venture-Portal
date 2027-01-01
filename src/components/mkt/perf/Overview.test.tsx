@@ -19,9 +19,9 @@ const CAR = { code: 'CAR', name: 'Carres' }
 const HOME = { code: '2990', name: '2990 Home' }
 const outlet = (id: string, name: string, brand: Outlet['brand'], days: Outlet['days'], also: string[] = []): Outlet => ({ id, name, brand, also, days, unsaid: [], unspent: [], late: null })
 const OUTLETS = [
-  // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount]
-  outlet('kj', 'Kelana Jaya', CAR, [['2026-10-15', 50, 50, 5, 5, 1, 1, 700, 0], ['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0]], ['The Sofa Barn']),
-  outlet('pj', 'Petaling Jaya', HOME, [['2026-12-05', 700, 700, 20, 20, 4, 2, 0, 2]]),
+  // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount, inquiries from Facebook and Instagram, visits from them, organic visits]
+  outlet('kj', 'Kelana Jaya', CAR, [['2026-10-15', 50, 50, 5, 5, 1, 1, 700, 0, 5, 1, 0], ['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0, 20, 3, 1], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0, 15, 5, 1]], ['The Sofa Barn']),
+  outlet('pj', 'Petaling Jaya', HOME, [['2026-12-05', 700, 700, 20, 20, 4, 2, 0, 2, 20, 2, 1]]),
 ]
 const SELLERS: Seller[] = [
   { outlet: 'kj', name: '', days: [['2026-12-02', 2, 1, 2000]] },
@@ -71,9 +71,13 @@ describe('the path from money to sales', () => {
   it('is said for every outlet together, each figure with how it was worked out', async () => {
     await draw()
     expect(tiles().map(t => [...t.querySelectorAll('span > span:first-child, b')].map(x => x.textContent).join(' '))).toEqual([
-      'Sales RM 9,000', 'AOV RM 1,800', 'Ad spend RM 1,000', 'ROAS 9.0×', 'Inquiries 35', 'CPL RM 27.71', 'Visits 10', 'Visit rate 28.6%', 'Orders 5', 'Conversion 50.0%',
+      'Sales RM 9,000', 'AOV RM 1,800', 'Ad spend RM 1,000', 'ROAS 9.0×', 'Inquiries 35', 'CPL RM 27.71', 'Visits 10', 'Visit rate 20.0%', 'Orders 5', 'Conversion 50.0%',
     ])
     expect(tiles()[5].title).toBe('What one of the 35 inquiries cost, SST included\n1 – 10 Nov: RM 10.00')
+    // The owner, 2027-01-01: everybody who came stays the sum; beside it where they came from, and the rate is the ads' alone.
+    expect(tiles()[6].querySelector('small')).toHaveTextContent('Ads 7 Organic 2 Other 1')
+    expect(tiles()[7].title).toBe('7 visits from ads ÷ 35 inquiries from ads\n1 – 10 Nov: 15.0%')
+    expect(tiles().filter(t => t.querySelector('small'))).toHaveLength(1)
     const costs = within(screen.getByRole('group', { name: 'What it costs' })).getAllByRole('button')
     expect(costs.map(c => c.querySelector('b')?.textContent)).toEqual(['RM 100', 'RM 200', '11.1%', 'RM 100'])
   })
@@ -296,7 +300,7 @@ describe('outlet by outlet, person by person', () => {
   })
   it('opens a showroom of several brands into each, and closes it again', async () => {
     const kj = OUTLETS[0]
-    const parts = [outlet('kj|barn', 'The Sofa Barn', { code: 'barn', name: 'The Sofa Barn' }, [['2026-12-02', 100, 70, 5, 5, 2, 1, 2500, 0]]), outlet('kj|CAR', 'Carres', CAR, [['2026-12-02', 200, 200, 10, 10, 4, 2, 6500, 0]])]
+    const parts = [outlet('kj|barn', 'The Sofa Barn', { code: 'barn', name: 'The Sofa Barn' }, [['2026-12-02', 100, 70, 5, 5, 2, 1, 2500, 0, 5, 1, 1]]), outlet('kj|CAR', 'Carres', CAR, [['2026-12-02', 200, 200, 10, 10, 4, 2, 6500, 0, 10, 4, 0]])]
     await draw({ outlets: Promise.resolve({ ...READ, outlets: [{ ...kj, parts }, OUTLETS[1]] }) })
     const open = screen.getByRole('button', { name: 'Kelana Jaya, by brand' })
     expect(rows()).toHaveLength(3)

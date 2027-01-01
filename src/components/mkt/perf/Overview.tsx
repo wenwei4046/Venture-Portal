@@ -6,7 +6,7 @@ import { adsLost, cheapest, each, gotWord, notCounted, type AdsFeed } from '@/li
 import { gapsIn, listed, without } from '@/lib/marketing/gaps'
 import { buyersOf, moduleWord, ordersIn, partsOf, productLines, type Goods } from '@/lib/marketing/goods'
 import {
-  COSTS, count, FIGURES, lessOf, movedOf, notWhole, outletBrands, outletRows, pathOf, pct, rm, rmSen, sellerRows, TILES, unknownWord, type FigureKey, type Outlet, type Outlets, type Path, type Seller,
+  COSTS, count, FIGURES, lessOf, movedOf, notWhole, outletBrands, outletRows, pathOf, pct, rm, rmSen, sellerRows, TILES, unknownWord, visitsFrom, type FigureKey, type Outlet, type Outlets, type Path, type Seller,
 } from '@/lib/marketing/outlets'
 import type { Read } from '@/lib/marketing/outlets-server'
 import { barsOf, dayCount, daysBefore, daysLong, daysWord, sayDay, sayDays, type Days } from '@/lib/marketing/range'
@@ -134,6 +134,7 @@ function Money({ outlets: read, ads, social, gone, days, today, first, brand, on
               <button key={key} type="button" className={`${s.ovTile}${see === key ? ` ${s.pfTopOn}` : ''}`} title={t.tip || undefined} aria-pressed={see === key} onClick={() => setSee(key)}>
                 <span className={s.ovTag}><span>{t.m.name}</span>{t.less ? <span className={s.pfLess}>{t.less}</span> : <Moved by={t.moved} />}</span>
                 <b>{t.value}</b>
+                {key === 'visits' && now.visits ? <small className={s.ovFrom}>{visitsFrom(now).map(x => <span key={x}>{x} </span>)}</small> : null}
               </button>
             )
           })}
@@ -160,7 +161,7 @@ function Money({ outlets: read, ads, social, gone, days, today, first, brand, on
 }
 /** Why a rate is not known. */
 const NONE: Partial<Record<FigureKey, string>> = {
-  aov: 'No order in these days', roas: 'No sales, or no ad spend, in these days', cpl: 'No inquiry from an ad in these days', vr: 'No visit, or no inquiry, in these days',
+  aov: 'No order in these days', roas: 'No sales, or no ad spend, in these days', cpl: 'No inquiry from an ad in these days', vr: 'No visit from an ad, or no inquiry from one, in these days',
   cv: 'No order, or no visit, in these days', pv: 'No visit in these days', cpa: 'No order in these days', cost: 'No sales in these days',
 }
 const noneWord = (key: FigureKey, p: Path) => unknownWord(key, p) ?? NONE[key] ?? 'Not known for these days'

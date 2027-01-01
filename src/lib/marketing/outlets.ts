@@ -7,9 +7,10 @@ import { daysLong, type Days } from './range'
 
 /**
  * One outlet's day. Money is in RM, SST in: all of the ad spend, and the part of it that is for inquiries (branding left
- * out). `asked`: the inquiries from a platform ads run on. `blank`: orders of no amount.
+ * out). `asked`: the inquiries from a platform ads run on. `blank`: orders of no amount. `meta`: the inquiries from Facebook and
+ * Instagram; `ads`, `organic`: of the visits, those whose Source says Facebook or Instagram, and Organic.
  */
-export type OutletDay = [day: string, spend: number, lead: number, inq: number, asked: number, visits: number, orders: number, sales: number, blank: number]
+export type OutletDay = [day: string, spend: number, lead: number, inq: number, asked: number, visits: number, orders: number, sales: number, blank: number, meta: number, ads: number, organic: number]
 
 /** Whose it is, in the marks the frame knows (frame/CoMark.tsx). */
 export interface OutletBrand {
@@ -56,8 +57,12 @@ export interface Path {
   lead: number
   asked: number
   visits: number
-  /** The visits held against the inquiries. */
+  /** Of the visits: an ad's, organic ones; the rest said something else. */
+  ads: number
+  organic: number
+  /** The visit rate's two (2027-01-01, the owner): the visits from ads, held against the inquiries from them. */
   came: number
+  meta: number
   orders: number
   sales: number
   /** Orders of no amount. */
@@ -67,7 +72,7 @@ export interface Path {
   /** …and those nobody has the ad spend of: their inquiries are in no cost of one. */
   unspent: number
 }
-const NOTHING: Path = { spend: 0, inq: 0, lead: 0, asked: 0, visits: 0, came: 0, orders: 0, sales: 0, blank: 0, unsaid: 0, unspent: 0 }
+const NOTHING: Path = { spend: 0, inq: 0, lead: 0, asked: 0, visits: 0, ads: 0, organic: 0, came: 0, meta: 0, orders: 0, sales: 0, blank: 0, unsaid: 0, unspent: 0 }
 
 /** The days of these an outlet's inquiries, or its ad spend, are not known of. */
 export const unknownIn = (gone: readonly Days[], { from, to }: Days): Days[] =>
@@ -82,16 +87,19 @@ export function pathOf(outlets: readonly Outlet[], days: Days): Path {
     const dark = unspentIn(o, days)
     t.unsaid += gone.reduce((n, d) => n + daysLong(d), 0)
     t.unspent += dark.reduce((n, d) => n + daysLong(d), 0)
-    for (const [day, spend, lead, inq, asked, visits, orders, sales, blank] of o.days) {
+    for (const [day, spend, lead, inq, asked, visits, orders, sales, blank, meta, ads, organic] of o.days) {
       if (day < days.from || day > days.to) continue
       t.spend += spend
       t.visits += visits
+      t.ads += ads
+      t.organic += organic
       t.orders += orders
       t.sales += sales
       t.blank += blank
       if (gone.some(d => day >= d.from && day <= d.to)) continue
       t.inq += inq
-      t.came += visits
+      t.meta += meta
+      t.came += ads
       if (dark.some(d => day >= d.from && day <= d.to)) continue
       t.lead += lead
       t.asked += asked
@@ -124,6 +132,10 @@ export const count = n
 const per = (a: number, b: number) => (a && b ? a / b : null)
 const whole = (v: number) => `${Math.round(v * 100)}%`
 
+/** Where who came says they come from: Ads 169, Organic 39, Other 2 — what there is none of is left out, but for the ads. */
+export const visitsFrom = (p: Path): string[] =>
+  [`Ads ${n(p.ads)}`, ...(p.organic ? [`Organic ${n(p.organic)}`] : []), ...(p.visits > p.ads + p.organic ? [`Other ${n(p.visits - p.ads - p.organic)}`] : [])]
+
 /** An amount, and under it its rate: from sales back to the first inquiry. */
 export const TILES = ['sales', 'aov', 'spend', 'roas', 'inq', 'cpl', 'visits', 'vr', 'orders', 'cv'] as const satisfies readonly FigureKey[]
 export const COSTS = ['pv', 'cpa', 'cost', 'day'] as const satisfies readonly FigureKey[]
@@ -136,8 +148,8 @@ export const FIGURES: Record<FigureKey, Figure> = {
   roas: { name: 'ROAS', of: p => per(p.sales, p.spend), up: 1, say: v => `${v.toFixed(1)}×`, small: v => v.toFixed(1), how: p => `${rm(p.sales)} sales ÷ ${rm(p.spend)} ad spend` },
   inq: { name: 'Inquiries', of: p => (p.inq || !p.unsaid ? p.inq : null), up: 1, say: n, small: n },
   cpl: { name: 'CPL', of: p => per(p.lead, p.asked), up: -1, say: rmSen, small: v => String(Math.round(v)), how: p => `What one of the ${n(p.asked)} inquiries ${p.asked === p.inq ? '' : 'from ads '}cost, SST included` },
-  visits: { name: 'Visits', of: p => p.visits, up: 1, say: n, small: n },
-  vr: { name: 'Visit rate', of: p => per(p.came, p.inq), up: 1, rate: true, say: pct, small: v => `${(v * 100).toFixed(v < 0.0995 ? 1 : 0)}%`, how: p => `${n(p.came)} visits ÷ ${n(p.inq)} inquiries` },
+  visits: { name: 'Visits', of: p => p.visits, up: 1, say: n, small: n, how: p => visitsFrom(p).join(' · ') },
+  vr: { name: 'Visit rate', of: p => per(p.came, p.meta), up: 1, rate: true, say: pct, small: v => `${(v * 100).toFixed(v < 0.0995 ? 1 : 0)}%`, how: p => `${n(p.came)} visits from ads ÷ ${n(p.meta)} inquiries from ads` },
   orders: { name: 'Orders', of: p => p.orders, up: 1, say: n, small: n },
   cv: { name: 'Conversion', of: p => per(p.orders, p.visits), up: 1, rate: true, say: pct, small: whole, how: p => `${n(p.orders)} orders ÷ ${n(p.visits)} visits` },
   pv: { name: 'Per visit', of: p => per(p.spend, p.visits), up: -1, say: rm, small: kilo, how: p => `${rm(p.spend)} ad spend ÷ ${n(p.visits)} visits` },
