@@ -1035,8 +1035,9 @@ monthly margin clears, and the amounts stack across that intersection.
 | 45% → T1, T2 | 41% → T1, T2 | T1, T2 | **2,500** |
 | 45% → T1, T2 | 30% → nothing | — | **0** |
 
-Anything that makes one brand unjudgeable — no cost data, no ladder configured
-(Ergotex today), or sales carrying no brand at all — **blocks the whole
+Anything that makes one brand unjudgeable — no cost data, or
+sales carrying no brand at all — (a brand with no incentive tier has not started
+and is passed over, 2027-01-01: Zanotti) — **blocks the whole
 incentive and says why**, rather than quietly paying on the brands that happen
 to be judgeable. `comm_statement_brand_margins` stores the per-brand breakdown
 so the salesperson can see which brand capped them.

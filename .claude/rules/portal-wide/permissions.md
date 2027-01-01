@@ -405,6 +405,12 @@ signed-in only (`guest_link.view` / `guest_link.edit`, `rooms.*`). A new
 function for the guest page is granted the same way, by name, and checks the
 code itself — `tests/member-sql/validate-guest-link.mjs` lists what anon may
 call. The rules of the page: `../hr/rooms.md`.
+**`health_ping()` (2027-01-01, mig `20270101171500`)** is anon's and
+`authenticated`'s by name too, and nobody else's: INVOKER, `SELECT now()`, no
+argument, no table — it asks nothing because it gives nothing away but the time.
+The watch outside Venture calls it every minute with the publishable key
+(`watch.md`); in `INVOKER_READS` with no table,
+`tests/member-sql/validate-health-ping.mjs`.
 
 **…AND THE SHOWROOMS' LINK PUTS A RECORDING (2027-01-01, mig
 `20270101210000`).** Three more by name, for the showrooms' visit link (its

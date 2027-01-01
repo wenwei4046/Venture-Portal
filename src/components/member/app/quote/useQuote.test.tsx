@@ -138,6 +138,36 @@ describe("step 2's margin", () => {
   });
 });
 
+// 2027-01-02, HC11877 as the salesperson keyed it: RM 3,750 read *Option charges + RM 250 · Customer pays RM 4,000*
+// while the frame's own line said + RM 450 — HB Straight, a KPI item, was on neither.
+describe("step 2's Customer pays", () => {
+  it("is the calculator's own total, a bed frame's HB Straight in it", async () => {
+    const specials = ["HB Straight", "HB Fully Cover", "Divan Full Cover"];
+    const product = (id: string, kind: string, brand: string | null, cost: number, modelId?: string): MemberProduct =>
+      ({ ...MATTRESS, id, code: id, name: id, brand, kind, cost, modelId } as MemberProduct);
+    const products = [product("solitude", "MATTRESS", "AKEMI", 839), product("trion", "BEDFRAME", null, 725, "trion"),
+      product("pillow", "ACCESSORY", null, 38), product("bamboo", "ACCESSORY", null, 40.63)];
+    const options = [["HB Straight", 200], ["HB Fully Cover", 125], ["Divan Full Cover", 125]]
+      .map(([value, price]) => ({ pool: "bedframe_specials", value: value as string, price: price as number }));
+    const calc = vi.fn(async (input: QuoteInput): Promise<Outcome<QuoteResult>> => {
+      const r = calculateQuote(input, products, BANDS, { costDivisor: 0.7,
+        kpiItems: [{ source: "option", optionPool: "bedframe_specials", optionValue: "HB Straight", kpiAmount: 50 }] },
+        { options, combos: [], models: [{ id: "trion", kind: "BEDFRAME", options: { specials }, charges: { specials: options.map(o => ({ value: o.value, charge: o.price })) } }] });
+      return r.valid ? { ok: true, data: r } : { ok: false, error: r.error! };
+    });
+    const line = (productId: string, kind: CartLine["kind"], qty = 1): CartLine => ({ id: productId, kind, key: productId, name: productId, size: "Queen", qty, productId });
+    const cart = [line("solitude", "mattress"), { ...line("trion", "frame"), bedframe: { specials }, charge: 450 }, line("pillow", "acc", 4), line("bamboo", "acc")];
+    const acc = (id: string) => ({ key: id, name: id, any: id, sizes: {} });
+    const catalog: QCatalog = { ...CATALOG, models: [{ ...CATALOG.models[0], sizes: { Q: "solitude" } }], accs: [acc("pillow"), acc("bamboo")],
+      frames: [{ key: "trion", name: "trion", sizes: { Q: "trion" }, choices: { divans: [], legs: [], gaps: [], totals: [], specials: [], upgrades: [] } }] };
+    const { result } = renderHook(() => useQuote(args(calc, { catalogs: { AKEMI: catalog }, initial: { ...args(calc).initial!, cart, price: "3750" } })));
+    await wait(SOON_MS);
+    await wait(SETTLE_MS);
+    expect(result.current.vm).toMatchObject({ marginText: "33.1%", kpi: null, options: { total: "RM 450" }, pay: "RM 4,200" });
+    expect(result.current.confirmed?.customerPays).toBe(4200);
+  });
+});
+
 // A mattress brand's All models (2026-11-03): the quick sheet, its accessories on its second tab — step 1 has no
 // Accessories only for it (2026-11-04); a sofa keeps its own.
 describe("step 1's entries", () => {

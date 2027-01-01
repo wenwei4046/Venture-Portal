@@ -938,6 +938,8 @@ export interface StatementDto {
     cost: number
     margin_pct: number | null
     top_band_key: string | null
+    /** The brand had no incentive tier that month (2027-01-01): outside the margin incentive. Left out when false. */
+    no_tiers?: true
   }>
 }
 
@@ -1054,7 +1056,8 @@ function toStatementDto(s: Statement, upsaleIds: ReadonlySet<string>): Statement
         revenue: b.revenue,
         cost: b.cost,
         margin_pct: b.marginPct,
-        top_band_key: s.marginBandKey,
+        top_band_key: b.noTiers ? null : s.marginBandKey,
+        ...(b.noTiers ? { no_tiers: true as const } : {}),
       })),
   }
 }

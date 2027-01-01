@@ -114,12 +114,13 @@ export const listSubDepartments = cache(async (): Promise<SubDepartment[]> => {
 export async function requireSubDepartment(slug: string, area: RevenuePageArea): Promise<SubDepartment> {
   const [subs, user] = await Promise.all([listSubDepartments(), getUser()])
   const found = subs.find(s => s.slug === slug)
-  if (!found || !reachesSub(user?.reach, area, found.id)) notFound()
+  // Nobody reaches nothing: a caller the database did not answer for is not one whose reach narrows nothing.
+  if (!found || !user || !reachesSub(user.reach, area, found.id)) notFound()
   return found
 }
 
 /** The sub-departments the viewer reaches in an area, alphabetical — the switcher, the sidebar, an overview. */
 export async function listReachedSubDepartments(area: RevenuePageArea): Promise<SubDepartment[]> {
   const [subs, user] = await Promise.all([listSubDepartments(), getUser()])
-  return subsInReach(subs, user?.reach, area)
+  return user ? subsInReach(subs, user.reach, area) : []
 }
