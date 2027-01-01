@@ -1272,11 +1272,12 @@ const KEPT: readonly PortalTool[] = [
           const share = (k: keyof typeof FIGURES) => { const v = of(k); return v === null ? null : r2(v * 100) }
           return said({
             sales: amount(of('sales')), orders: p.orders, orders_without_an_amount: p.blank || null, average_order: amount(of('aov')), ad_spend: amount(of('spend')), roas: amount(of('roas')), inquiries: of('inq'), cost_per_inquiry: amount(of('cpl')),
-            visits: p.visits, visits_of_inquiries_pct: share('vr'), orders_of_visits_pct: share('cv'), cost_per_visit: amount(of('pv')), cost_per_order: amount(of('cpa')), ad_spend_of_sales_pct: share('cost'),
+            visits: p.visits, visits_from_ads: p.ads, visits_organic: p.organic, inquiries_from_ads: of('inq') === null ? null : p.meta, visit_rate_pct: share('vr'), orders_of_visits_pct: share('cv'), cost_per_visit: amount(of('pv')), cost_per_order: amount(of('cpa')), ad_spend_of_sales_pct: share('cost'),
           })
         }
         return {
           month: range.month, from: range.from, to: range.to, money: 'RM; the ad spend with SST',
+          visit_rate: 'visits_from_ads (whose Source says Facebook or Instagram) ÷ inquiries_from_ads; orders_of_visits_pct is of every visit',
           ...said({
             inquiries_nobody_counted: gone(unsaidIn), ad_spend_not_known: gone(unspentIn), ad_figures_as_meta_last_gave_them: outlets.flatMap(o => (o.late ? [`${o.name}: ${minute(o.late)}`] : [])),
             orders_not_read: got.noOrders && `${got.noOrders} Its sales here are the visit log's.` }),

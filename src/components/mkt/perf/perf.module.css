@@ -455,7 +455,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 /* an amount with its rate under it, from sales back to the first inquiry */
 .ovTops { position: relative; display: grid; grid-auto-flow: column; grid-template: auto auto / repeat(5, minmax(0, 1fr)); row-gap: 4px; }
 .ovTops::before { content: ''; position: absolute; inset: 0; grid-area: 2 / 1 / 3 / -1; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .028); }
-.ovTile { position: relative; min-width: 0; padding: 10px 14px 11px; border-radius: var(--mv-in); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; transition: background-color .15s; }
+.ovTile { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 10px 14px 11px; border-radius: var(--mv-in); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; transition: background-color .15s; }
 .ovTile:hover, .ovCost:hover { background: rgb(var(--mv-black) / .04); }
 .ovTile.pfTopOn, .ovCost.pfTopOn { background: color-mix(in srgb, var(--mv-fig) 14%, transparent); }
 .ovTag { display: flex; justify-content: space-between; gap: 6px; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
@@ -464,6 +464,8 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .ovTag > .pfLess { overflow: hidden; text-overflow: ellipsis; color: var(--mv-wait); }
 .ovSame svg { width: 12px; height: 12px; margin-right: 2px; vertical-align: -1px; }
 .ovTile > b { display: block; margin-top: 1px; font-size: 22px; line-height: 30px; font-weight: 650; letter-spacing: -.022em; }
+/* Where who came says they come from, under how many. */
+.ovFrom { display: flex; flex-wrap: wrap; column-gap: 10px; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
 
 .ovWeeks { --plot: 116px; display: grid; grid-template-columns: repeat(var(--n, 8), minmax(0, 1fr)); height: calc(var(--plot) + 24px); margin: 2px 0 24px; border-bottom: 1px solid rgb(var(--mv-black) / .12); }
 .ovWk { position: relative; display: flex; align-items: flex-end; justify-content: center; }
@@ -612,7 +614,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 @container mv (max-width: 640px) {
   .ovTops { grid-auto-flow: row; grid-template: none / repeat(2, minmax(0, 1fr)); row-gap: 2px; }
   .ovTops::before { grid-area: 1 / 2 / -1 / 3; inset: 0; }
-  .ovTile { display: flex; flex-direction: column; min-height: 78px; padding: 9px 12px; }
+  .ovTile { min-height: 78px; padding: 9px 12px; }
   .ovTag { display: flex; min-height: 0; }
   .ovWeeks { --plot: 104px; }
   .ovWk > i { width: 66%; }

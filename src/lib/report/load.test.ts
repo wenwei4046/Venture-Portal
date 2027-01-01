@@ -218,7 +218,7 @@ describe('a showroom’s inquiries (2026-12-10, the owner: every Lead View chat 
     expect(k('show').value).toBe('5')
     expect(k('n').help).toContain('3 = 1 Lead View chats + 2 visitors on the sheet not from Facebook')
     expect(k('n').help).toContain('2 Facebook visitors whose phone matches no chat count as visits')
-    expect(k('vr').help).toContain('5 visits ÷ 3 inquiries')
+    expect(k('vr').help).toContain('visits from ads ÷ 1 inquiries from ads')
     expect(agg(D.leads.filter((l) => l.b === 'CKJ'), [], 30).n).toBe(3)
   })
 })
@@ -234,7 +234,7 @@ describe('until Lead View gets Instagram, a showroom’s inquiries are its sheet
     expect(D.sheetInq).toEqual([{ d: 2, b: 'CKJ', n: 20 }, { d: 1, b: 'CKJ', n: 23 }])
     expect(k('n').value).toBe('43')
     expect(k('n').help).toContain('from Meta')
-    expect(k('vr').help).toContain('2 visits ÷ 43 inquiries')
+    expect(k('vr').help).toContain('visits from ads ÷ 43 inquiries from ads')
     expect(k('cplS').help).toContain('÷ 43 inquiries')
     expect(v.trend.reduce((t, b) => t + b.n, 0)).toBe(43) // the bars add up to the card
   })

@@ -38,11 +38,11 @@ const outlets = vi.hoisted(() => ({ noOrders: null as string | null, unsaid: [] 
 vi.mock('@/lib/marketing/outlets-server', () => ({
   readOutlets: async (from: string, to: string, oneByOne: boolean) => {
     if (from !== '2026-11-01' || to !== '2026-12-25' || !oneByOne) throw new Error('the month before too, for what it is held against; one heavy read after the other')
-    // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount]
+    // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount, inquiries from Facebook and Instagram, visits from them, organic visits]
     const outlet = (id: string, name: string, brand: string, days: unknown[][], unsaid: unknown[] = []) => ({ id, name, brand: { code: id, name: brand }, also: [], days, unsaid, unspent: unsaid.length ? outlets.unspent : [], late: unsaid.length ? outlets.late : null })
     return {
       ok: true, goods: { own: null, carres: null }, noOrders: outlets.noOrders, readAt: null,
-      outlets: [outlet('kj', 'Kelana Jaya', 'Carres', [['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0]]), outlet('pj', 'Petaling Jaya', '2990 Home', [['2026-12-05', 700, 700, 20, 20, 0, 2, 0, 2]], outlets.unsaid)],
+      outlets: [outlet('kj', 'Kelana Jaya', 'Carres', [['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0, 20, 3, 1], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0, 15, 5, 1]]), outlet('pj', 'Petaling Jaya', '2990 Home', [['2026-12-05', 700, 700, 20, 20, 0, 2, 0, 2, 20, 0, 0]], outlets.unsaid)],
       sellers: [{ outlet: 'kj', name: 'Ana Lim', days: [['2026-12-02', 4, 2, 7000]] }],
     }
   },
@@ -609,7 +609,7 @@ describe('what is kept', () => {
     const got = await ask('marketing_performance', { show: 'outlets' })
     expect(got).toMatchObject({
       from: '2026-12-01', to: '2026-12-25',
-      all_outlets: { sales: 9000, orders: 5, orders_without_an_amount: 2, average_order: 1800, ad_spend: 1000, roas: 9, inquiries: 35, cost_per_inquiry: 27.71, visits: 6, ad_spend_of_sales_pct: 11.11 },
+      all_outlets: { sales: 9000, orders: 5, orders_without_an_amount: 2, average_order: 1800, ad_spend: 1000, roas: 9, inquiries: 35, cost_per_inquiry: 27.71, visits: 6, visits_from_ads: 5, visits_organic: 1, inquiries_from_ads: 35, visit_rate_pct: 14.29, orders_of_visits_pct: 83.33, ad_spend_of_sales_pct: 11.11 },
       days_before: { from: '2026-11-01', to: '2026-11-25', sales: 4000, ad_spend: 200 }, salespeople: [{ name: 'Ana Lim', outlet: 'Kelana Jaya', visits: 4, orders: 2, sales: 7000 }],
       rows: [{ outlet: 'Kelana Jaya', brand: 'Carres', sales: 9000, days_before: { sales: 4000 } }, { outlet: 'Petaling Jaya', orders: 2, orders_without_an_amount: 2 }],
     })
@@ -630,7 +630,7 @@ describe('what is kept', () => {
       expect((got.rows as object[])[1]).not.toHaveProperty('inquiries')
       // The month before is whole: held against it, a rate of Kelana Jaya's alone would read as a rise or a fall.
       expect(got.days_before).toMatchObject({ ad_spend: 200, visits: 4 })
-      for (const key of ['inquiries', 'cost_per_inquiry', 'visits_of_inquiries_pct']) expect(got.days_before).not.toHaveProperty(key)
+      for (const key of ['inquiries', 'cost_per_inquiry', 'inquiries_from_ads', 'visit_rate_pct']) expect(got.days_before).not.toHaveProperty(key)
     } finally { Object.assign(outlets, { noOrders: null, unsaid: [] }) }
   })
   // 27 Dec 2026, Meta busy: a rise or a fall against days that had it would be its silence.

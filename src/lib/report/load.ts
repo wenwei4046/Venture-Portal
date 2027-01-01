@@ -217,7 +217,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
       const sold = v?.status === 'close_sales'
       leads.push({
         ...base, id: `${c.id}@${showroom}`, b: showroom,
-        ...(v ? { vd: daysBetween(today, v.visitOn) } : came != null ? { vd: dayOf(came) } : {}),
+        ...(v ? { vd: daysBetween(today, v.visitOn), src: platformOfSource(v.source) } : came != null ? { vd: dayOf(came) } : {}),
         show: base.show || !!v,
         won: base.won || sold,
         amt: sold ? Number(v?.sales ?? 0) : base.amt,

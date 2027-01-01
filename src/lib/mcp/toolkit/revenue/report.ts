@@ -104,7 +104,7 @@ export const REPORT: readonly PortalTool[] = [
       const cards = (view: ReturnType<typeof buildView>) => Object.fromEntries(view.kpiCsv.map(([label, now, before]) => [label, { now: r2(Number(now)), before: r2(Number(before)) }]))
       const head = {
         ...days,
-        how_to_read: `Rates and ROAS are plain ratios (0.32 is 32%, ROAS 4.5 is RM 4.50 sold per RM 1 spent), Avg reply is minutes, money is RM; before = ${before.from} to ${before.to}.`,
+        how_to_read: `Rates and ROAS are plain ratios (0.32 is 32%, ROAS 4.5 is RM 4.50 sold per RM 1 spent), Avg reply is minutes, money is RM; a showroom’s Visit rate is its visits from ads (Source: Facebook or Instagram) ÷ its inquiries from ads, its Conversion rate orders ÷ every visit; before = ${before.from} to ${before.to}.`,
         ...said({ notes: data.notes }),
       }
       if (!a.branch) {
