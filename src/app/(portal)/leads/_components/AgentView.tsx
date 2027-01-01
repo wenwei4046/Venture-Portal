@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition, type ComponentProps, type FormEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { addAgentLink, openDataFile, saveAgent, saveAgentPersona, setDataFileUntil, tryAgent } from '@/lib/leads/actions'
 import type { Persona } from '@/lib/leads/ai'
 import {
-  APPROACHES, AVOIDS, BLOCK_PRESETS, GOALS, INSTRUCTIONS, LENGTHS, PHONE_WORDS, SALES_HABITS, TONES, settingsOf,
+  APPROACHES, AVOIDS, BLOCK_PRESETS, BOX_MAX, GOALS, INSTRUCTIONS, LENGTHS, PHONE_WORDS, SALES_HABITS, TONES, settingsOf, tooLong,
   type AgentMore, type AgentSettings, type DataFile, type FixedAnswer, type KnowledgePick, type PlaySituation,
 } from '@/lib/leads/agent'
 import { FAQ_CATS, PLAY_CATS, brandRowState, endsWarn, faqCat, knowledgeLog, pbCat, type LogRow } from '@/lib/leads/agent-page'
@@ -124,6 +124,8 @@ export default function AgentView({ personas, more, files, folders, foldersReady
     setTimeout(() => setCopied(''), 2500)
   }
   const save = () => start(async () => {
+    const long = tooLong(d)
+    if (long) { setError(long); return }
     const r = await saveAgent(brandId, {
       settings: d.settings, answers: d.answers, playbook: d.playbook, ...(foldersReady ? { knowledge: d.knowledge } : {}),
       // v3 § 5: only once the memory's migration is in (the brand's agent reads it back).
@@ -173,7 +175,7 @@ export default function AgentView({ personas, more, files, folders, foldersReady
               <>
                 <div className={a.catch} onClick={() => setBrandOpen(false)} aria-hidden="true" />
                 <div className={a.brandMenu} role="listbox" aria-label="Brand">
-                  {personas.map(p => <button key={p.brandId} type="button" role="option" className={a.brandItem} aria-selected={p.brandId === brandId} onClick={() => { setBrandId(p.brandId); setBrandOpen(false) }}>{p.brandName}</button>)}
+                  {personas.map(p => <button key={p.brandId} type="button" role="option" className={a.brandItem} aria-selected={p.brandId === brandId} onClick={() => { setBrandId(p.brandId); setBrandOpen(false); setError('') }}>{p.brandName}</button>)}
                 </div>
               </>
             ) : null}
@@ -268,10 +270,23 @@ function Seg({ options, value, disabled, onChange }: { options: ReadonlyArray<re
     </div>
   )
 }
+/**
+ * A box of words that says how many letters it holds — in red, and Save refuses, once that is more than it takes (BOX_MAX).
+ * Nothing is cut, a long paste neither. `quiet`: a line among many says it only then.
+ */
+function Area({ value, max, onText, quiet, className = a.area, ...rest }: Omit<ComponentProps<'textarea'>, 'value' | 'onChange' | 'maxLength'> & { value: string; max: number; onText: (v: string) => void; quiet?: boolean }) {
+  const over = value.length - max
+  return (
+    <div className={a.words}>
+      <textarea {...rest} className={className} value={value} aria-invalid={over > 0 || undefined} onChange={e => onText(e.target.value)} />
+      {over > 0 || (value && !quiet) ? <span className={a.wordN} data-over={over > 0 || undefined}>{value.length.toLocaleString('en')} / {max.toLocaleString('en')}{over > 0 ? ` · ${over.toLocaleString('en')} too many` : ''}</span> : null}
+    </div>
+  )
+}
 function Note({ value, placeholder, disabled, onChange }: { value: string; placeholder: string; disabled: boolean; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(!!value)
   if (!open && !value) return disabled ? null : <button type="button" className={a.more} onClick={() => setOpen(true)}>+ Add in your own words</button>
-  return <textarea className={a.area} rows={2} value={value} maxLength={1000} placeholder={placeholder} disabled={disabled} autoFocus={!value} onChange={e => onChange(e.target.value)} />
+  return <Area rows={2} value={value} max={BOX_MAX.note} placeholder={placeholder} aria-label={placeholder} disabled={disabled} autoFocus={!value} onText={onChange} />
 }
 /**
  * A number box typed freely (2026-11-02 — the user: "这不能设定任意数字"): the words are the box's own while it is typed in,
@@ -303,8 +318,12 @@ function HowTab({ d, dis, setS, setPhone, onTry }: { d: Draft; dis: boolean; set
         {sec === 'voice' ? (
           <>
             <Head icon="message-circle" title="How it talks" />
+            <Field label="Name">
+              <input className={`${a.input} ${a.team}`} value={s.internalName} maxLength={40} placeholder="What your team calls it" aria-label="What your team calls it" disabled={dis} onChange={e => setS({ internalName: e.target.value })} />
+              <span className={a.fieldHelp}>For your team only. The AI is never told this name, so no customer ever sees it.</span>
+            </Field>
             <Field label="Goal">
-              <textarea className={a.area} rows={2} value={s.goal} maxLength={1000} disabled={dis} aria-label="Goal" onChange={e => setS({ goal: e.target.value })} />
+              <Area rows={2} value={s.goal} max={BOX_MAX.goal} disabled={dis} aria-label="Goal" onText={goal => setS({ goal })} />
               <div className={a.goals}>{GOALS.map(([l, text]) => <button key={l} type="button" className={a.goal} aria-pressed={s.goal === text} disabled={dis} onClick={() => setS({ goal: text })}>{l}</button>)}</div>
             </Field>
             {/* v3 § 5: How to reach the goal — free text the AI reads before every reply; Try it opens the Test chat. */}
@@ -313,9 +332,9 @@ function HowTab({ d, dis, setS, setPhone, onTry }: { d: Draft; dis: boolean; set
                 <div className={a.fieldTitles}><span className={a.label}>How to reach the goal</span><span className={a.fieldHelp}>Write it like you’d brief a new staff member. The AI reads this before every reply.</span></div>
                 <button type="button" className={a.tryBtn} onClick={onTry}><LeadIcon name="message-square" size={14} />Try it</button>
               </div>
-              <textarea className={a.area} data-tall="" rows={7} value={s.howGoal} maxLength={4000} disabled={dis} aria-label="How to reach the goal"
+              <Area data-tall="" rows={7} value={s.howGoal} max={BOX_MAX.howGoal} disabled={dis} aria-label="How to reach the goal"
                 placeholder="e.g. Answer their question first. Ask one question to understand what they need. Only ask for the phone after their second message, and give a reason, like sending photos or the price list on WhatsApp."
-                onChange={e => setS({ howGoal: e.target.value })} />
+                onText={howGoal => setS({ howGoal })} />
             </div>
             <Field label="Tone">
               <Seg options={TONES} value={s.tone} disabled={dis} onChange={tone => setS({ tone })} />
@@ -323,7 +342,7 @@ function HowTab({ d, dis, setS, setPhone, onTry }: { d: Draft; dis: boolean; set
             </Field>
             <Field label="How it talks">
               <Chips table={INSTRUCTIONS} chosen={s.rules} disabled={dis} onChange={rules => setS({ rules })} />
-              <textarea className={a.area} rows={2} value={s.instr} maxLength={2000} disabled={dis} placeholder="Anything else the agent should know or do" aria-label="Anything else the agent should know or do" onChange={e => setS({ instr: e.target.value })} />
+              <Area rows={2} value={s.instr} max={BOX_MAX.note} disabled={dis} placeholder="Anything else the agent should know or do" aria-label="Anything else the agent should know or do" onText={instr => setS({ instr })} />
             </Field>
             <Field label="How it sells">
               <Chips table={SALES_HABITS} chosen={s.habits} disabled={dis} onChange={habits => setS({ habits })} />
@@ -360,7 +379,7 @@ function HowTab({ d, dis, setS, setPhone, onTry }: { d: Draft; dis: boolean; set
                     <NumBox value={ph.after} disabled={dis} label="Agent replies" onChange={after => setPhone({ after })} />
                     <span>agent replies</span>
                   </div>
-                  {ph.afterOn ? <textarea className={a.area} rows={2} value={ph.ask} maxLength={600} disabled={dis} aria-label="How it asks" onChange={e => setPhone({ ask: e.target.value })} /> : null}
+                  {ph.afterOn ? <Area rows={2} value={ph.ask} max={BOX_MAX.ask} disabled={dis} aria-label="How it asks" onText={ask => setPhone({ ask })} /> : null}
                   <div className={a.togLine}><Tog on={ph.wordsOn} disabled={dis} label="When the customer mentions" onChange={wordsOn => setPhone({ wordsOn })} /><span>When the customer mentions</span></div>
                   {ph.wordsOn ? (
                     <>
@@ -370,7 +389,7 @@ function HowTab({ d, dis, setS, setPhone, onTry }: { d: Draft; dis: boolean; set
                         {!dis ? <input className={`${a.input} ${a.other}`} value={trig} placeholder="Other word…" aria-label="Other word" maxLength={80} onChange={e => setTrig(e.target.value)}
                           onKeyDown={e => { if (e.key === 'Enter' && trig.trim()) { setPhone({ words: [...new Set([...ph.words, trig.trim()])] }); setTrig('') } }} /> : null}
                       </div>
-                      <textarea className={a.area} rows={2} value={ph.wordsAsk} maxLength={600} disabled={dis} aria-label="How it asks then" onChange={e => setPhone({ wordsAsk: e.target.value })} />
+                      <Area rows={2} value={ph.wordsAsk} max={BOX_MAX.ask} disabled={dis} aria-label="How it asks then" onText={wordsAsk => setPhone({ wordsAsk })} />
                     </>
                   ) : null}
                 </div>
@@ -387,9 +406,9 @@ function HowTab({ d, dis, setS, setPhone, onTry }: { d: Draft; dis: boolean; set
               </div>
               <div className={a.handNote}>
                 <span className={a.handNoteL}>Also hand over when…</span>
-                <textarea className={a.area} rows={3} value={s.handNote} maxLength={2000} disabled={dis} aria-label="Also hand over when"
+                <Area rows={3} value={s.handNote} max={BOX_MAX.note} disabled={dis} aria-label="Also hand over when"
                   placeholder="e.g. They ask about an order they already paid for. They want to speak to a manager. They ask for a price we haven’t published."
-                  onChange={e => setS({ handNote: e.target.value })} />
+                  onText={handNote => setS({ handNote })} />
               </div>
             </Field>
           </>
@@ -655,9 +674,9 @@ function AskedAbout({ pick, d, set, dis, asked }: { pick: KnowledgePick; d: Draf
               {r.custom && !dis ? <button type="button" className={a.askX} title="Remove question" aria-label="Remove question" onClick={() => put(r.question, null)}><LeadIcon name="x" size={12} /></button> : null}</div>
             {editing === r.question ? (
               <div className={a.askEdit}><LeadIcon name="corner-down-right" size={13} className={a.askArrow} />
-                <textarea className={a.askArea} rows={2} value={r.instruction} maxLength={1000} autoFocus disabled={dis} aria-label={`How to answer: ${r.question}`}
+                <Area className={a.askArea} rows={2} value={r.instruction} max={BOX_MAX.line} autoFocus disabled={dis} aria-label={`How to answer: ${r.question}`}
                   placeholder="e.g. Say it’s in stock at Kelana Jaya, then ask if they want to come try it"
-                  onChange={e => put(r.question, { instruction: e.target.value }, r.custom)} onBlur={() => setEditing(null)} /></div>
+                  onText={instruction => put(r.question, { instruction }, r.custom)} onBlur={() => setEditing(null)} /></div>
             ) : r.instruction ? (
               <button type="button" className={a.askShow} disabled={dis} onClick={() => setEditing(r.question)}><LeadIcon name="corner-down-right" size={13} className={a.askArrow} /><span>{r.instruction}</span></button>
             ) : !dis ? (
@@ -685,7 +704,7 @@ function Lines({ rows, dis, onText, onDel, rate }: { rows: MemoryLine[]; dis: bo
         return (
           <div key={m.id} className={a.lineRow}>
             <span className={a.lineN}>{i + 1}</span>
-            <textarea className={a.lineText} rows={1} value={m.body} maxLength={1000} disabled={dis} placeholder="Write one thing the AI should do" aria-label={`Line ${i + 1}`} onChange={e => onText(m.id, e.target.value)} />
+            <Area quiet className={a.lineText} rows={1} value={m.body} max={BOX_MAX.line} disabled={dis} placeholder="Write one thing the AI should do" aria-label={`Line ${i + 1}`} onText={t => onText(m.id, t)} />
             <span className={a.lineRes} data-tone={r?.tone}>{r?.text ?? ''}</span>
             {!dis ? <button type="button" className={a.lineX} title="Remove line" aria-label="Remove line" onClick={() => onDel(m.id)}><LeadIcon name="x" size={14} /></button> : <span />}
           </div>
@@ -935,7 +954,7 @@ function AnswersTab({ d, set, dis }: { d: Draft; set: (fn: (x: Draft) => Draft) 
                 <span className={a.kicker}>CUSTOMER ASKS</span>
                 <input className={a.fInput} data-strong="" value={cur.question} maxLength={500} placeholder="Customer asks…" aria-label="Customer asks" disabled={dis} onChange={e => upd(cur.id, { question: e.target.value })} />
                 <span className={a.kicker} data-pt="">EXACT REPLY</span>
-                <textarea className={a.fInput} rows={4} value={cur.answer} maxLength={2000} placeholder="Exact reply" aria-label="Exact reply" disabled={dis} onChange={e => upd(cur.id, { answer: e.target.value })} />
+                <Area className={a.fInput} rows={4} value={cur.answer} max={BOX_MAX.reply} placeholder="Exact reply" aria-label="Exact reply" disabled={dis} onText={answer => upd(cur.id, { answer })} />
               </div>
               <div className={a.stats}>
                 <div className={a.stat}><span>—</span><span>times used · 7 days</span></div>
@@ -1011,7 +1030,7 @@ function PlayTab({ d, set, dis, onTry }: { d: Draft; set: (fn: (x: Draft) => Dra
                   ) : null}
                 </div>
                 <span className={a.kicker} data-pt="">EXAMPLE REPLY</span>
-                <textarea className={a.fInput} rows={4} value={cur.reply} maxLength={2000} placeholder="Example reply" aria-label="Example reply" disabled={dis} onChange={e => upd(cur.id, { reply: e.target.value })} />
+                <Area className={a.fInput} rows={4} value={cur.reply} max={BOX_MAX.reply} placeholder="Example reply" aria-label="Example reply" disabled={dis} onText={reply => upd(cur.id, { reply })} />
               </div>
               <div className={a.stats}>
                 <div className={a.stat}><span>—</span><span>times used · 7 days</span></div>
@@ -1092,7 +1111,7 @@ function MemTab({ d, set, setS, dis, outlets, memoryReady, suggestions }: {
     { t: 'Learn from its own chats', d: 'Looks at chats the AI handled and suggests lessons.', c: <button type="button" role="switch" aria-checked={s.autoLearn} aria-label="Learn from its own chats" className={a.lTog} disabled={off} onClick={() => setS({ autoLearn: !s.autoLearn })} /> },
     { t: 'Learn from CS and templates', d: 'Also looks at chats handled by your team and by templates.', c: <button type="button" role="switch" aria-checked={s.learnOthers} aria-label="Learn from CS and templates" className={a.lTog} disabled={off} onClick={() => setS({ learnOthers: !s.learnOthers })} /> },
     { t: 'Learn from', d: 'Which chats count when it looks for lessons.', c: seg(L.from, [['goal', 'Reached the goal'], ['all', 'All chats']], v => setL({ from: v as LearnSettings['from'] })) },
-    { t: 'New lessons', d: 'What happens when it finds something new.', c: sel(L.newL, [['ask', 'Ask me first'], ['auto', 'Use right away'], ['off', 'Don’t collect']], v => setL({ newL: v as LearnSettings['newL'] }), 'New lessons') },
+    { t: 'New lessons', d: 'What happens when it finds something new.', c: sel(L.newL, [['ask', 'Ask me first'], ['off', 'Don’t collect']], v => setL({ newL: v as LearnSettings['newL'] }), 'New lessons') },
     { t: 'Minimum chats', d: 'How many chats a lesson needs before it’s suggested.', c: <span className={a.lNum}><NumBox value={L.min} disabled={off} label="Minimum chats" onChange={min => setL({ min })} />chats</span> },
     { t: 'Forget unused lessons', d: 'Turns off collected lessons that haven’t been used for a while. Fixed memory is never forgotten.', c: sel(L.forget, [['never', 'Never'], ['30', 'After 30 days'], ['90', 'After 90 days']], v => setL({ forget: v as LearnSettings['forget'] }), 'Forget unused lessons') },
     { t: 'Share lessons across outlets', d: 'A lesson learned in one outlet can be used in the others.', c: <button type="button" role="switch" aria-checked={L.share} aria-label="Share lessons across outlets" className={a.lTog} disabled={off} onClick={() => setL({ share: !L.share })} /> },
@@ -1116,7 +1135,7 @@ function MemTab({ d, set, setS, dis, outlets, memoryReady, suggestions }: {
               <div key={m.id} className={a.fixRow}>
                 <span className={a.fixPin}><LeadIcon name="pin" size={14} /></span>
                 <div className={a.fixBody}>
-                  <textarea className={a.fixText} rows={1} value={m.body} maxLength={1000} disabled={off} placeholder="Something the AI must always remember" aria-label="Fixed memory" onChange={e => patch(m.id, { body: e.target.value })} />
+                  <Area quiet className={a.fixText} rows={1} value={m.body} max={BOX_MAX.line} disabled={off} placeholder="Something the AI must always remember" aria-label="Fixed memory" onText={body => patch(m.id, { body })} />
                   <span className={a.fixMeta}>{m.id.startsWith('new-') ? 'Just now' : memoryMeta(m)}</span>
                 </div>
                 {!off ? <button type="button" className={a.lineX} data-top="" title="Remove" aria-label="Remove" onClick={() => setMem(ms => ms.filter(x => x.id !== m.id))}><LeadIcon name="x" size={14} /></button> : null}
@@ -1150,7 +1169,7 @@ function MemTab({ d, set, setS, dis, outlets, memoryReady, suggestions }: {
                 const ed = editing?.id === m.id
                 return (
                   <div key={m.id} className={a.colRow}>
-                    {ed ? <textarea className={a.area} rows={3} value={editing!.text} maxLength={1000} autoFocus aria-label="Lesson" onChange={e => setEditing({ id: m.id, text: e.target.value })} />
+                    {ed ? <Area rows={3} value={editing!.text} max={BOX_MAX.line} autoFocus aria-label="Lesson" onText={text => setEditing({ id: m.id, text })} />
                       : <span className={a.colText}>{m.body}</span>}
                     <div className={a.colMetaRow}><span className={a.colMeta}>{memoryMeta(m)}</span>{m.dir ? <span className={a.colDir} data-dir={m.dir}>{m.dir === 'up' ? 'Learning more like this' : 'Learning less like this'}</span> : null}</div>
                     {ed ? (
@@ -1254,7 +1273,7 @@ function MemTab({ d, set, setS, dis, outlets, memoryReady, suggestions }: {
                         {ed && cu ? (
                           <div className={a.readEdit}>
                             <input className={a.readIn} value={cu.name} maxLength={80} placeholder="Name, e.g. Today’s stock" aria-label="Name" onChange={x => setL({ custom: L.custom.map(c => (c.id === e.id ? { ...c, name: x.target.value } : c)) })} />
-                            <textarea className={a.readArea} rows={3} value={cu.text} maxLength={2000} placeholder="What should the AI read or keep in mind here?" aria-label="What should the AI read or keep in mind here?" onChange={x => setL({ custom: L.custom.map(c => (c.id === e.id ? { ...c, text: x.target.value } : c)) })} />
+                            <Area className={a.readArea} rows={3} value={cu.text} max={BOX_MAX.source} placeholder="What should the AI read or keep in mind here?" aria-label="What should the AI read or keep in mind here?" onText={text => setL({ custom: L.custom.map(c => (c.id === e.id ? { ...c, text } : c)) })} />
                             <button type="button" className={a.colGo} data-end="" onClick={() => setReadEd(null)}>Done</button>
                           </div>
                         ) : null}
@@ -1320,7 +1339,7 @@ function TestChat({ brandId, brandName, persona, draft, connected, canManage, on
   return (
     <section className={a.test} aria-label="Test">
       <div className={a.testHead}>
-        <span>Test</span>
+        <span>Test{draft.settings.internalName.trim() ? ` · ${draft.settings.internalName.trim()}` : ''}</span>
         <button type="button" className={a.clear} onClick={() => setChat([])}>Clear</button>
         <button type="button" className={a.fold} title="Collapse" aria-label="Collapse" onClick={onClose}><LeadIcon name="chevrons-right" size={16} /></button>
       </div>
