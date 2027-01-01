@@ -38,6 +38,8 @@ together (`tests/member-sql/validate-marketing-products-to-the-pos.mjs`). `2990s
     product that goes by it has another `stamp`.
   - `story`: `{ hero, items, sections, homesOn, homes }` in the POS's own shape (its `contentSchema`), or `null`: no story page.
   - `homes`, in the order customers see them, each put in use by somebody at Marketing (*Use*): `{ id, no, photo: { key, kind, small }, area, lay, say, ok: true, facts }`.
+    - **The ones Marketing likes best stand first** (*Pin*, the owner, 2 January 2027: shown and sent before the others, never one at random) and say so: `pinned: true`, missing on every other.
+      Keep the order as it comes; among homes that fit a layout equally well the pinned one goes first.
     - `facts`: `{ layout, shape, seatSize, fabricCode, colour, leg, homeType, town, deliveredMonth, parts }`. Each may be missing, and so may all of it. `shape` is `L-shape`, `2-seater`,
       `3-seater` or `Corner`; `seatSize` is words (*28*, *Flat*, *24/28*); `deliveredMonth` is `2026-12`; `parts` are the compartments from left to right, each with its hand
       (`["2A(LHF)", "L(RHF)"]`), as Houzs sends them. With facts, `area` is the town and `lay` the layout, for whoever knows no facts.

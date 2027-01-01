@@ -1,4 +1,5 @@
 import { cover, roundIt, type Step } from '@/lib/marketing/photo-edit'
+import { savePicture } from '../frame/saved'
 
 // A photo on a sheet of the browser's: opened the way it was held, and changed by one step of *Edit* at a time (2027-01-01).
 
@@ -30,6 +31,18 @@ export async function pictureOf(from: Blob): Promise<HTMLCanvasElement | null> {
 }
 
 export const jpgOf = (c: HTMLCanvasElement, quality: number) => new Promise<Blob | null>(done => c.toBlob(done, 'image/jpeg', quality))
+
+/** A file of the bucket, or of this computer, as a picture; null: it cannot be read, or opened. */
+export const opened = (src: string) => fetch(src, { cache: 'no-store' }).then(r => (r.ok ? r.blob() : null)).then(b => b && pictureOf(b)).catch(() => null)
+/** What it is called where it is saved: "KABBIN photo 2.jpg". */
+export const fileName = (name: string) => `${name.replace(/[\\/:*?"<>|,]+/g, '').replace(/\s+/g, ' ').trim() || 'Photo'}.jpg`
+/** Saved as a JPG, which every other program opens; false: it could not be. */
+export async function download(pic: HTMLCanvasElement | null, name: string): Promise<boolean> {
+  const jpg = pic && await jpgOf(pic, 0.95)
+  if (!jpg) return false
+  await savePicture(jpg, fileName(name))
+  return true
+}
 
 /** The picture with one more step: another sheet, the one before stays as it is. */
 export function withStep(from: HTMLCanvasElement, step: Step): HTMLCanvasElement {

@@ -3,17 +3,22 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useEscape } from '@/components/hrv/overlay'
 import { placeBetween, type Place, type Step } from '@/lib/marketing/photo-edit'
+import { useFiles } from '../campaign/useFiles'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Focus, keepIn, Layer } from '../frame/Layer'
 import s from './edit-photo.module.css'
-import { pictureOf, withStep } from './picture'
+import { download, opened, pictureOf, withStep } from './picture'
 
 // A driver's photo, changed by hand before it is put in use (2027-01-01 — Loo: "给 marketing 他们自己手动按 use 之前，他们可以按 edit 那个照片"): what is drawn over is covered with the colours round it —
-// an address, a map —, or the photo is cut down to it; turned; each step taken back. The driver's own stays as it is, and can be gone back to.
+// an address, a map —, or the photo is cut down to it; turned; each step taken back. Whoever wants to do more to it downloads it and puts the file back here (2 January: "i need have
+// button to downlaod, so that they can edit more detail. then upload back again"). The driver's own stays as it is, and can be gone back to.
 
+/** One thing done to it: a step, or another file put in its place. */
+type Did = Step | { do: 'put'; pic: HTMLCanvasElement }
+const next = (from: HTMLCanvasElement, did: Did) => (did.do === 'put' ? did.pic : withStep(from, did))
 /** What was done to it and not kept yet. `own`: on the driver's own photo, not on what it was changed to before. */
-export interface Draft { own: boolean; steps: readonly Step[] }
+export interface Draft { own: boolean; steps: readonly Did[] }
 type Tool = 'cover' | 'crop'
 const TOOLS: readonly { v: Tool; name: string; icon: 'erase' | 'crop'; how: string }[] = [
   { v: 'cover', name: 'Cover', icon: 'erase', how: 'Draw over what to cover' },
@@ -52,6 +57,7 @@ export default function EditPhoto({ now, own, name, left, onDone, onClose }: {
   const [why, setWhy] = useState('')
   const box = useRef<HTMLDivElement>(null)
   const view = useRef<HTMLCanvasElement>(null)
+  const file = useRef<HTMLInputElement>(null)
   const held = useRef<{ id: number; from: readonly [number, number] } | null>(null)
   /** The photo nothing was done to yet, each of the two once. */
   const plain = useRef(new Map<string, HTMLCanvasElement>())
@@ -61,12 +67,11 @@ export default function EditPhoto({ now, own, name, left, onDone, onClose }: {
   useEffect(() => {
     let here = true
     const was = plain.current.get(from)
-    const open = was ? Promise.resolve(was) : fetch(from, { cache: 'no-store' }).then(r => (r.ok ? r.blob() : null)).then(b => b && pictureOf(b)).catch(() => null)
-    void open.then(p => {
+    void (was ? Promise.resolve(was) : opened(from)).then(p => {
       if (!here) return
       if (!p) { setWhy('The photo could not be opened'); return }
       plain.current.set(from, p)
-      setPic(first.current.reduce(withStep, p))
+      setPic(first.current.reduce(next, p))
       first.current = []
     })
     return () => { here = false }
@@ -81,18 +86,30 @@ export default function EditPhoto({ now, own, name, left, onDone, onClose }: {
     if (draws) shade(g, [pic.width, pic.height], draws, tool)
   }, [pic, draws, tool])
 
-  const add = (step: Step) => {
+  const add = (did: Did) => {
     if (!pic || busy) return
     setWhy('')
-    setPic(withStep(pic, step))
-    setDraft(d => ({ ...d, steps: [...d.steps, step] }))
+    setPic(next(pic, did))
+    setDraft(d => ({ ...d, steps: [...d.steps, did] }))
   }
+  /** Changed in another program, and put back. */
+  const put = async (f2: File | undefined) => {
+    if (!f2 || busy) return
+    // Nothing else is done to it meanwhile: *Done* would keep it without this file.
+    setBusy(true)
+    const p = await pictureOf(f2)
+    setBusy(false)
+    if (p) add({ do: 'put', pic: p })
+    else setWhy('That file cannot be opened here. A JPG, PNG or WebP can')
+  }
+  // Let go on it, or pasted: as with Upload.
+  useFiles(files => void put(files[0]))
   const undo = () => {
     const p = plain.current.get(from)
     if (!p || busy || !steps.length) return
     const less = steps.slice(0, -1)
     setWhy('')
-    setPic(less.reduce(withStep, p))
+    setPic(less.reduce(next, p))
     setDraft(d => ({ ...d, steps: less }))
   }
   const changed = steps.length > 0 || (onOwn && !!own)
@@ -144,10 +161,17 @@ export default function EditPhoto({ now, own, name, left, onDone, onClose }: {
         </header>
         <div className={s.stage} {...hands}>{pic ? <canvas ref={view} role="img" aria-label={name} /> : why ? null : <i className={s.wait} />}</div>
         <footer>
-          {TOOLS.map(t => <button key={t.v} type="button" aria-pressed={tool === t.v} title={t.how} disabled={busy} onClick={() => setTool(t.v)}><Icon name={t.icon} />{t.name}</button>)}
-          <button type="button" title="Turn a quarter" disabled={!pic || busy} onClick={() => add({ do: 'turn' })}><Icon name="turn" />Turn</button>
-          <button type="button" disabled={!steps.length || busy} onClick={undo}><Icon name="back" />Undo</button>
-          {own && !onOwn ? <button type="button" title="As the driver took it" disabled={busy} onClick={() => { setPic(null); setDraft({ own: true, steps: [] }) }}><Icon name="camera" />Original</button> : null}
+          <div>
+            {TOOLS.map(t => <button key={t.v} type="button" aria-pressed={tool === t.v} title={t.how} disabled={busy} onClick={() => setTool(t.v)}><Icon name={t.icon} />{t.name}</button>)}
+            <button type="button" title="Turn a quarter" disabled={!pic || busy} onClick={() => add({ do: 'turn' })}><Icon name="turn" />Turn</button>
+            <button type="button" disabled={!steps.length || busy} onClick={undo}><Icon name="back" />Undo</button>
+            {own && !onOwn ? <button type="button" title="As the driver took it" disabled={busy} onClick={() => { setPic(null); setDraft({ own: true, steps: [] }) }}><Icon name="camera" />Original</button> : null}
+          </div>
+          <div>
+            <button type="button" title="Save it on this device, to do more to it in another program" disabled={!pic || busy} onClick={() => void download(pic, name).then(ok => { if (!ok) setWhy('The photo could not be saved') })}><Icon name="dl" />Download</button>
+            <button type="button" title="Put a file back in its place" disabled={!pic || busy} onClick={() => file.current?.click()}><Icon name="upload" />Upload</button>
+            <input ref={file} type="file" accept="image/*" hidden aria-label="The changed photo" onChange={e => { void put(e.target.files?.[0]); e.target.value = '' }} />
+          </div>
         </footer>
       </div>
       <Focus box={box} />

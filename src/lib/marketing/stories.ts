@@ -61,7 +61,7 @@ export interface HomeFacts {
 /** A home it stands in, shown to nobody until somebody pressed *Use* (`ok`, 2027-01-01; before, its owner was asked). `lost`: it came from the
  * POS, which has it no more — that is the POS's to give back. `from`: the driver's photo it is made of. With `facts`, `area` and `lay` are
  * what they say of the town and the layout. */
-export interface Home extends Shot { area: string; lay: string; say: string; ok: boolean; lost?: true; from?: string; facts?: HomeFacts }
+export interface Home extends Shot { area: string; lay: string; say: string; ok: boolean; lost?: true; from?: string; facts?: HomeFacts; /** One of the best: it stands first wherever homes are shown, and an AI sends it first. */ pin?: true }
 /** A story written here and set aside: who wrote on it last, and when. */
 export interface Aside { id: string; at: string; by: string }
 /** What SKU Master knows, as it says it. */
@@ -226,7 +226,7 @@ export function homeFacts(v: unknown): HomeFacts | undefined {
 export function homeFromRow(h: Row): Home {
   const facts = homeFacts(h.facts)
   return {
-    ...shotOf(h), area: str(h.area), lay: str(h.lay), say: str(h.say), ok: h.ok === true, ...(h.lost === true ? { lost: true as const } : {}), ...(str(h.from) ? { from: str(h.from) } : {}), ...(facts ? { facts } : {}),
+    ...shotOf(h), area: str(h.area), lay: str(h.lay), say: str(h.say), ok: h.ok === true, ...(h.lost === true ? { lost: true as const } : {}), ...(str(h.from) ? { from: str(h.from) } : {}), ...(facts ? { facts } : {}), ...(h.pin === true ? { pin: true as const } : {}),
   }
 }
 
@@ -400,8 +400,10 @@ export function rowsSeen(d: Pick<ProductDoc, 'rows' | 'warranty'>): (SpecRow & {
 }
 /** The facts they see: SKU Master's that are not hidden, then what Marketing filled in. */
 export const specsOf = (d: ProductDoc): Fact[] => [...factsOf(d).filter(f => !d.off.includes(f.id)), ...rowsSeen(d).filter(r => has(r.name) && has(r.v))]
-/** The homes they see: only those in use. */
-export const homesOf = (d: Pick<ProductDoc, 'homes' | 'homesOn'>) => (d.homesOn ? d.homes.filter(h => h.ok) : [])
+/** The homes they see: only those in use, the pinned ones first. */
+export const homesOf = (d: Pick<ProductDoc, 'homes' | 'homesOn'>) => (d.homesOn ? pinnedFirst(d.homes.filter(h => h.ok)) : [])
+/** Pinned first, the rest in the order they have — as the database keeps them (`mkt_homes_pinned_first`). */
+export const pinnedFirst = <H extends Pick<Home, 'pin'>>(homes: readonly H[]): H[] => [...homes.filter(h => h.pin), ...homes.filter(h => !h.pin)]
 /** What is known of a home, one of before among them: what its area and layout say. */
 export const knownOfHome = (h: Pick<Home, 'area' | 'lay' | 'facts'>): HomeFacts => h.facts ?? homeFacts({ town: h.area, layout: h.lay }) ?? {}
 export const sofaWords = (s: Pick<HomeFacts, 'layout' | 'colour'>) => [s.layout, s.colour].map(x => x?.trim()).filter(Boolean).join(' · ')
@@ -487,7 +489,7 @@ export const onWords = (p: Pick<ProductRow, 'on' | 'typed'>) => `${p.on ? 'On' :
 function homeCard(h: Home) {
   const f = knownOfHome(h)
   const all = { layout: f.layout, shape: f.shape, seat_size: f.seatSize, colour: f.colour, fabric_code: f.fabricCode, legs: f.leg, home: f.homeType, town: f.town, delivered: f.deliveredMonth, said: h.say }
-  return { photo: h.id, ...(Object.fromEntries(Object.entries(all).flatMap(([k, v]) => (v?.trim() ? [[k, v.trim()]] : []))) as Partial<Record<keyof typeof all, string>>) }
+  return { photo: h.id, ...(h.pin ? { preferred: true } : {}), ...(Object.fromEntries(Object.entries(all).flatMap(([k, v]) => (v?.trim() ? [[k, v.trim()]] : []))) as Partial<Record<keyof typeof all, string>>) }
 }
 /** The card itself, as an agent reads it and as it is copied: the same for every product of every brand. */
 export function aiCard(d: ProductDoc, series: Series | null, b: Brand) {
@@ -506,6 +508,7 @@ export function aiCard(d: ProductDoc, series: Series | null, b: Brand) {
     rules: [
       'Say only what is on this card.', 'If it is under missing, say we will check. Never guess a size, a material, a warranty or a price.', 'Only when for_customers is true may a customer be told the story.',
       'The homes are real ones this product was delivered to. Each was put in use by Marketing and may be shown to a customer, also when for_customers is false. No other photo of a home may.',
+      'Homes marked preferred are the ones Marketing likes best. Send those before any other, unless the customer asked for something they do not show.',
       'Say the layout and the colour of a home as they are written here. When the customer asked for another, say that this one is different, and how.',
       'To a customer say condo or landed at most: never the town, the month, a name, an address or an order number.',
     ],

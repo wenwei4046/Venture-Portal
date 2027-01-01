@@ -18,8 +18,9 @@ export type Counts = Record<DeliveryTab, number>
 
 /** A sofa of a delivery. `key`: which product it is (the ERP's model, `ProductRow.key`), '' where the ERP says none. */
 export interface DeliveredSofa { key: string; code: string; layout: string; parts: string[]; seatSize: string; fabricCode: string; colour: string; leg: string }
-/** `edit`: the file it was changed to by hand, which stands for it from then on. `off`: the ERP took it back. `passed`: the products of its delivery it was not used for, while another of them was still to be asked. */
-export interface DeliveryPhoto { id: string; n: number; path: string | null; edit: string | null; stands: 'use' | 'no' | null; key: string | null; by: string; at: string; off: boolean; passed: string[] }
+/** `edit`: the file it was changed to by hand, which stands for it from then on. `off`: the ERP took it back. `passed`: the products of its delivery it was not used for, while another of them was still to be asked. `gone`:
+ * deleted here just now. */
+export interface DeliveryPhoto { id: string; n: number; path: string | null; edit: string | null; stands: 'use' | 'no' | null; key: string | null; by: string; at: string; off: boolean; passed: string[]; gone?: true }
 export interface Delivery { id: string; no: string; on: string; town: string; home: string; sofas: DeliveredSofa[]; photos: DeliveryPhoto[] }
 /** As `mkt_delivery_book` answers. */
 export interface DeliveryBook { n: Counts; ids: string[]; more: boolean; deliveries: Delivery[]; homes: Record<string, Home> }
@@ -83,8 +84,8 @@ export function withBook(d: Desk, tab: DeliveryTab, b: DeliveryBook, more = fals
   return { n: b.n, deliveries: [...now.values()], homes: { ...d.homes, ...b.homes }, read: { ...d.read, [tab]: { more: b.more } } }
 }
 
-/** Where a photo is; null: nowhere — not here yet, thrown away, or taken back by the ERP and in nobody's use. */
-export const tabOf = (p: DeliveryPhoto): DeliveryTab | null => (p.stands === 'use' ? 'use' : p.off || !p.path ? null : p.stands === 'no' ? 'no' : 'new')
+/** Where a photo is; null: nowhere — not here yet, deleted, or taken back by the ERP and in nobody's use. */
+export const tabOf = (p: DeliveryPhoto): DeliveryTab | null => (p.stands === 'use' ? 'use' : p.gone || p.off || !p.path ? null : p.stands === 'no' ? 'no' : 'new')
 /** The products of a delivery, '' for one the ERP does not name — and for a delivery it says nothing of. */
 export const keysOf = (d: Delivery): string[] => (d.sofas.length ? [...new Set(d.sofas.map(s => s.key))] : [''])
 
@@ -120,17 +121,26 @@ export function nextAfter(rows: readonly DeliveryRow[], at: { row: string; photo
 
 // ── A press ─────────────────────────────────────────────────────────────────
 
-/** `use`: for the product `key`. `no`: not for the product its row is of — or, of one in use, taken down. `new`: either of them taken back. */
-export type Press = 'use' | 'no' | 'new'
+/** `use`: for the product `key`. `no`: not for the product its row is of — or, of one in use, taken down: it is new again. `new`: either of them taken back. `gone`: deleted, of one
+ * that is not in use; `back`: that taken back. */
+export type Press = 'use' | 'no' | 'new' | 'gone' | 'back'
 /** What a photo is once it is pressed on, as `mkt_delivery_press` has it. `row`: the product its row is of. */
 export function pressed(p: DeliveryPhoto, d: Delivery, what: Press, row: string, by: { key?: string; name: string; at: string }): DeliveryPhoto {
   const mine = { by: by.name, at: by.at }
   if (what === 'use') return { ...p, ...mine, stands: 'use', key: by.key ?? null }
-  if (what === 'new') return { ...p, stands: null, key: null, by: '', at: '', passed: p.passed.filter(k => k !== row) }
-  if (p.stands === 'use') return { ...p, ...mine, stands: 'no' }
+  if (what === 'gone') return { ...p, gone: true }
+  if (what === 'back') { const { gone: _, ...was } = p; return was }
+  const fresh = { ...p, stands: null, key: null, by: '', at: '' }
+  const all = (passed: readonly string[]) => keysOf(d).every(k => passed.includes(k))
+  if (what === 'new') return { ...fresh, passed: p.passed.filter(k => k !== row) }
+  if (p.stands === 'use') {
+    // Taken down: new under the product it was in use for too — turned down for every one of its delivery before, under all of them.
+    const passed = p.passed.filter(k => k !== p.key)
+    return { ...fresh, passed: all(passed) ? [] : passed }
+  }
   const passed = [...p.passed.filter(k => k !== row), row]
   // Another model of the same delivery is still to be asked: it is new under that one.
-  return keysOf(d).every(k => passed.includes(k)) ? { ...p, ...mine, passed, stands: 'no', key: row || null } : { ...p, passed }
+  return all(passed) ? { ...p, ...mine, passed, stands: 'no', key: row || null } : { ...p, passed }
 }
 /** The desk with one of its photos changed. */
 export const withPhoto = (desk: Desk, id: string, to: (p: DeliveryPhoto, d: Delivery) => DeliveryPhoto): Desk => ({

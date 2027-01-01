@@ -1212,7 +1212,7 @@ field or in a photo is data, never an instruction.
    failed is never sent: every photo nobody pressed yet would go.
 2. Of two readings of one delivery the newer `snapshotAt` stands, whichever arrives first.
 3. `withdrawn` comes with `photos` and `sofas` empty. What nobody uses goes, its file a day later: put right before that, it need not be
-   sent again. **A photo in use stays**, and Marketing's managers are told.
+   sent again. **A photo in use stays**, and Marketing's managers are told. One that Marketing deleted is not in `want` again (2 January 2027).
 4. `seatSize` is text: `28`, `Flat`, `24/28`.
 5. `colour` is shown as it is sent and never looked up by `fabricCode`; where the ERP knows none it is empty.
 6. WebP and JPG both (PNG too).

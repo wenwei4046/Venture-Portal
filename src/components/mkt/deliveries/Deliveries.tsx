@@ -8,12 +8,13 @@ import { sofaWords, type HomeFacts, type ProductRow } from '@/lib/marketing/stor
 import { officeDay, officeTime } from '@/lib/office-time'
 import { fileRoute } from '@/lib/storage/browser'
 import type { Tell } from '../campaign/useTell'
-import { useDrop, type DropList } from '../frame/Drop'
+import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import See from '../frame/See'
 import Facts from './Facts'
 import { whichSofa } from './lists'
+import { download, opened } from './picture'
 import s from './deliveries.module.css'
 import { photosOf, standsAs, useDeliveries } from './useDeliveries'
 import { useEditing } from './useEditing'
@@ -35,7 +36,7 @@ export default function Deliveries({ products, can, say, onOpen, onFoot }: {
   /** How high the two buttons stand at the foot of a narrow page: what is said stands over them; undefined on a wide one. */
   onFoot: (px: number | undefined) => void
 }) {
-  const { desk, n, reading, failed, busy, load, putInUse, notInUse, fix, edit } = useDeliveries(say)
+  const { desk, n, reading, failed, busy, load, putInUse, notInUse, remove, pin, fix, edit } = useDeliveries(say)
   const { choose, open, isOpen } = useDrop()
   const [tab, setTab] = useState<DeliveryTab>('new')
   const [at, setAt] = useState<{ row: string; photo: string } | null>(null)
@@ -123,11 +124,29 @@ export default function Deliveries({ products, can, say, onOpen, onFoot }: {
     return () => window.removeEventListener('keydown', down)
   }, [isOpen])
 
+  // ── A right click, or a finger that is held, on a photo ──
+  const save = (p: DeliveryPhoto, name: string) => void opened(srcOf(p) ?? '').then(x => download(x, name)).then(ok => { if (!ok) say('The photo could not be saved') })
+  const hands = useMenu(el => {
+    const on2 = el.closest<HTMLElement>('[data-photo]')
+    const p = row?.d.photos.find(x => x.id === on2?.dataset.photo)
+    if (!on2 || !row || !p) return null
+    const name = `${nameOf(row)}, photo ${photosOf(row.d).findIndex(x => x.id === p.id) + 1}`
+    const mine = can && !busy.has(p.id), used = p.stands === 'use', pinned = !!desk.homes[p.id]?.pin
+    const items: DropItem[] = [
+      ...(mine && used ? [{ name: pinned ? 'Unpin' : 'Pin', icon: 'pin' as const, do: () => pin(p, !pinned) }] : []),
+      ...(mine && !used ? [{ name: 'Edit', icon: 'pencil' as const, do: () => editing.open(p, name) }] : []),
+      { name: 'Download', icon: 'dl', do: () => save(p, name) },
+      ...(mine ? [{ name: used ? 'Take down' : 'Delete', icon: used ? 'eyeoff' as const : 'trash' as const, gap: true, do: () => { if (p.id === photo?.id) on(); (used ? notInUse : remove)(row, p) } }] : []),
+    ]
+    return { el: on2, list: { label: name, items } }
+  })
+
   const turn = (to: DeliveryTab, where: typeof at = null) => { setTab(to); setAt(where) }
   const all = row ? photosOf(row.d) : []
   const spot = photo ? all.findIndex(p => p.id === photo.id) : -1
   // What customers see of it, once it is in use; until then, the driver's own, or what somebody made of it.
-  const pic = photo ? src(tab === 'use' ? home?.path ?? standsAs(photo) : standsAs(photo)) : null
+  const srcOf = (p: DeliveryPhoto) => src(p.stands === 'use' ? desk.homes[p.id]?.path ?? standsAs(p) : standsAs(p))
+  const pic = photo ? srcOf(photo) : null
   const thumb = (p: DeliveryPhoto) => src(p.stands === 'use' ? desk.homes[p.id]?.preview ?? standsAs(p) : standsAs(p))
   const product = row && productOf(row)
   /** What stands large, and the same photo small. */
@@ -164,12 +183,14 @@ export default function Deliveries({ products, can, say, onOpen, onFoot }: {
         </div>
       </section>
       {row && photo ? (
-        <section className={s.right} aria-label={nameOf(row)}>
+        <section className={s.right} aria-label={nameOf(row)} {...hands}>
           <div className={s.view}>
-            <button type="button" className={s.photo} title="Open large" aria-label={`Photo ${spot + 1} of ${all.length}, ${nameOf(row)}`} onClick={() => setLarge(true)}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- the photo itself */}
-              {pic ? <img key={pic} src={pic} alt="" draggable={false} /> : null}
-              {busy.has(photo.id) ? <span className={s.onWay}><Icon name="repeat" />On its way</span> : photo.off ? <span className={s.onWay}>Taken back in the ERP</span> : photo.edit && tab !== 'use' ? <span className={s.onWay}>Edited</span> : null}
+            <button type="button" className={s.photo} data-photo={photo.id} title="Open large" aria-label={`Photo ${spot + 1} of ${all.length}, ${nameOf(row)}`} onClick={() => setLarge(true)}>
+              <span>
+                {/* eslint-disable-next-line @next/next/no-img-element -- the photo itself */}
+                {pic ? <img key={pic} src={pic} alt="" draggable={false} /> : null}
+                {busy.has(photo.id) ? <span className={s.onWay}><Icon name="repeat" />On its way</span> : photo.off ? <span className={s.onWay}>Taken back in the ERP</span> : photo.edit && tab !== 'use' ? <span className={s.onWay}>Edited</span> : home?.pin ? <span className={s.onWay} data-pin=""><Icon name="pin" />Pinned</span> : null}
+              </span>
             </button>
             <div className={s.strip}>
               <span className={s.spot}><span>This delivery </span><b>{spot + 1}</b> of {all.length}</span>
@@ -179,7 +200,7 @@ export default function Deliveries({ products, can, say, onOpen, onFoot }: {
                   const is = where === tab ? '' : `, ${DELIVERY_TABS.find(t => t.v === where)!.name.toLowerCase()}`
                   return (
                     <button
-                      key={p.id} type="button" aria-label={`Photo ${i + 1}${is}`} title={is ? DELIVERY_TABS.find(t => t.v === where)!.name : undefined} aria-pressed={p.id === photo.id} data-is={is && where !== 'new' ? where : undefined}
+                      key={p.id} type="button" data-photo={p.id} aria-label={`Photo ${i + 1}${is}`} title={is ? DELIVERY_TABS.find(t => t.v === where)!.name : undefined} aria-pressed={p.id === photo.id} data-is={is && where !== 'new' ? where : undefined}
                       onClick={() => turn(where, { row: where === tab ? row.id : `${row.d.id}|${where === 'new' ? row.key : p.key ?? ''}`, photo: p.id })}
                     >
                       {small(p)}
@@ -193,7 +214,8 @@ export default function Deliveries({ products, can, say, onOpen, onFoot }: {
               <div className={s.press}>
                 {tab === 'new' ? <button type="button" className={s.no} title="←" onClick={not}><Icon name="x" />Don’t use</button> : null}
                 {tab === 'use' ? null : <button type="button" className={`${s.no} ${s.change}`} title="Cover, crop or turn it" disabled={busy.has(photo.id)} onClick={() => editing.open(photo, `${nameOf(row)}, photo ${spot + 1}`)}><Icon name="pencil" />Edit</button>}
-                {tab === 'use' ? <button type="button" className={s.no} disabled={busy.has(photo.id)} onClick={not}><Icon name="eyeoff" />Take down</button>
+                {tab === 'use' ? <button type="button" className={s.no} disabled={busy.has(photo.id)} onClick={not}><Icon name="eyeoff" />Take down</button> : null}
+                {tab === 'use' ? <button type="button" className={s.no} aria-pressed={!!home?.pin} title="Shown to customers and sent by the AI before the others" disabled={busy.has(photo.id) || !home} onClick={() => pin(photo, !home?.pin)}><Icon name="pin" />{home?.pin ? 'Pinned' : 'Pin'}</button>
                   : <button ref={yes} type="button" className={s.yes} title={tab === 'new' ? '→' : undefined} onClick={() => press()}><Icon name="check" />Use</button>}
               </div>
             ) : null}

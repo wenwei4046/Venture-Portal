@@ -332,7 +332,9 @@ function shotsOf(p: Product): Array<{ f: Shot; shows: string }> {
     const of = items.filter(x => x.m === f.id || (x.two && x.p1 === f.id)).filter(x => written(x.h) || !/^about$/i.test(x.name.trim())).map(x => [x.name.trim(), written(x.h)].filter(Boolean).join(': '))
     return { f, main: f.id === d.face?.id, shows: of.length ? of.join('; ') : f.id === d.face?.id ? `The ${p.name} itself` : `The ${p.name}, another picture` }
   }).sort((a, b) => Number(b.main) - Number(a.main))
-  return [...mine, ...homesOf(d).map(h => ({ f: h, shows: homeShows(h) }))]
+  const homes = homesOf(d).map(h => ({ f: h, shows: homeShows(h) }))
+  // What Marketing pinned goes before everything else (Loo, 2027-01-02: "ai if want to send to customer … will send this prefer photo first").
+  return [...homes.filter(h => h.f.pin), ...mine, ...homes.filter(h => !h.f.pin)]
 }
 function media(cat: Catalogue, a: Asked): Answer {
   const p = one(cat, a.text('product'))

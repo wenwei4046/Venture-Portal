@@ -18,7 +18,8 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc, st
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
 vi.mock('../campaign/photo', () => ({ smallPicture: async () => new Blob(['s'], { type: 'image/jpeg' }) }))
 // The version of a photo customers see, and what a press on a driver's photo does: each has tests of its own (deliveries/make.test.ts, Deliveries.test.tsx).
-const made = vi.hoisted(() => ({ makeHome: vi.fn(), takeBack: vi.fn(async () => undefined), press: vi.fn() }))
+const made = vi.hoisted(() => ({ makeHome: vi.fn(), takeBack: vi.fn(async () => undefined), press: vi.fn(), open: vi.fn(async () => 'a picture'), save: vi.fn(async () => true) }))
+vi.mock('../deliveries/picture', () => ({ opened: made.open, download: made.save }))
 vi.mock('../deliveries/make', () => ({ makeHome: made.makeHome, takeBack: made.takeBack, keepEdit: vi.fn() }))
 vi.mock('@/lib/marketing/delivery-actions', () => ({ pressMktDelivery: made.press, editMktDelivery: vi.fn() }))
 vi.mock('./fonts', () => ({ STORY_FACES: 'faces' }))
@@ -65,6 +66,8 @@ const aside = new Map<string, Partial<ProductDoc>>()
  * over; one that gives way to another is set aside; all of it taken out again where the POS has none, nothing is written. Published, it
  * is so in the series it was read in, or not at all; what is new is on its way to the tablets, once the POS reads from here. */
 const placed = new Set<string>()
+/** Whose photo a home is: kept for the hour it can be put back in. */
+const froms = new Map<string, string>()
 const save = async (b: BrandId, key: string, rev: number, patch: ProductPatch) => {
   const was = docs[b].get(key)
   if (!was) {
@@ -74,7 +77,8 @@ const save = async (b: BrandId, key: string, rev: number, patch: ProductPatch) =
   }
   if (rev !== was.rev) return { ok: false, reason: 'Somebody changed this product meanwhile. Look at it again.', fresh: clone(was) }
   const { photos, homes, telling, live, ...rest } = patch
-  const kept = (l: readonly { id: string }[], had: readonly Shot[]) => l.map(f => ({ mime: 'image/jpeg', by: 'Rachel', ...had.find(x => x.id === f.id), ...f }))
+  for (const h of was.homes) if (h.from) froms.set(h.id, h.from)
+  const kept = (l: readonly { id: string }[], had: readonly Shot[]) => l.map(f => ({ mime: 'image/jpeg', by: 'Rachel', ...(froms.has(f.id) ? { from: froms.get(f.id) } : {}), ...had.find(x => x.id === f.id), ...f }))
   let to: Partial<ProductDoc> = {}
   if (telling !== undefined && telling !== was.telling) {
     if (!telling && !was.pos) return refusal('The POS has no story of it.')
@@ -918,14 +922,22 @@ describe('its spec and its homes', () => {
       expect(within(seen()).getByText('Condo').closest('figure')!.textContent, view).toBe('3S · SandCondoWe love it')
     }
   })
-  it('the first is what customers see first: moved up, moved down, shown first', async () => {
+  it('the first is what customers see first: moved up, moved down, pinned', async () => {
     change('2392', { telling: 't1', homes: ['Sand', 'Oat', 'Stone'].map((colour, i) => ({ ...HOME, id: `h${i}`, ok: true, facts: { ...HOME.facts, colour } })) })
     await draw('?brand=2990&model=2392')
     await tab('Homes')
     const does = async (home: string, what: string) => { await press(button(`More, 3S · ${home}`)); await press(screen.getByRole('menuitem', { name: what })); return homes().map(x => x[0]!.slice(5, 8)) }
-    expect([await does('Stone', 'Move up'), await does('Sand', 'Move down'), await does('Sand', 'Show first'), await does('Oat', 'Show first')]).toEqual([['San', 'Sto', 'Oat'], ['Sto', 'San', 'Oat'], ['San', 'Sto', 'Oat'], ['Oat', 'San', 'Sto']])
+    expect([await does('Stone', 'Move up'), await does('Sand', 'Move down')]).toEqual([['San', 'Sto', 'Oat'], ['Sto', 'San', 'Oat']])
+    // Loo, 2 January: "add one pin action, for those we think that is more beauty … will send this prefer photo first".
+    expect([await does('Oat', 'Pin'), said(), homes()[0][1]]).toEqual([['Oat', 'Sto', 'San'], 'Pinned: shown and sent firstUndo', 'In use, pinned'])
+    expect(await does('Sand', 'Pin')).toEqual(['Oat', 'San', 'Sto'])
+    // A pinned one never goes under one that is not.
+    await press(button('More, 3S · Sand'))
+    expect(['Move up', 'Move down', 'Unpin'].map(name => screen.getByRole('menuitem', { name }).hasAttribute('disabled'))).toEqual([false, true, false])
+    await press(screen.getByRole('menuitem', { name: 'Move up' }))
     await pass(0)
-    expect(docOf('2392').homes.map(h => h.facts?.colour)).toEqual(['Oat', 'Sand', 'Stone'])
+    expect([docOf('2392').homes.map(h => [h.facts?.colour, !!h.pin]), homes().map(x => x[1])]).toEqual([[['Sand', true], ['Oat', true], ['Stone', false]], ['In use, pinned', 'In use, pinned', 'In use']])
+    expect(await does('Sand', 'Unpin')).toEqual(['Oat', 'San', 'Sto'])
   })
   it('what is known of it is put right where it stands; taken down, a driver’s photo leaves it, Marketing’s own stays out of sight', async () => {
     change('2392', { telling: 't1', homes: [{ ...HOME, ok: true, from: 'photo-0001' }, { ...HOME, id: 'h2', ok: true, facts: { colour: 'Oat' } }] })
@@ -936,7 +948,7 @@ describe('its spec and its homes', () => {
     await pass(900)
     expect([docOf('2392').homes[0].facts?.colour, acts.saveMktProduct.mock.lastCall?.[3].homes?.[0]]).toEqual(['Linen', expect.not.objectContaining({ from: expect.anything() })])
     await press(button('Take down'))
-    expect([homes().length, said()]).toEqual([1, 'Taken downUndo'])
+    expect([homes().length, said()]).toEqual([1, 'Taken down: it is new againUndo'])
     await press(button('Undo'))
     expect(homes().map(x => x[1])).toEqual(['In use', 'In use'])
     await press(button('More, Oat'))
@@ -961,13 +973,47 @@ describe('its spec and its homes', () => {
     // What stands on it changed: it is read again.
     expect(db.rpc.mock.calls.filter(c => c[0] === 'mkt_product').length).toBeGreaterThan(1)
   })
+  const book = (id: string, more: boolean) => ({
+    n: { new: 2, use: 0, no: 0 }, photos: [id], more, homes: {},
+    deliveries: [{ id: `d-${id}`, no: '2990-DO-TEST-9', on: '2026-12-31', town: 'Klang', home: 'Condo', sofas: [{ modelId: docOf('Annsa').key, layout: '3S', parts: ['3S'] }], photos: [{ id, n: 1, path: `delivery/${id}/photo.webp`, stands: null, key: null, by: null, at: null, off: false, passed: [] }] }],
+  })
+  // Loo, 2 January: "when press take down, i want it back to the original place, so that can reselect again".
+  it('…taken down here, it stands among the new ones again; put back, it does not', async () => {
+    change('Annsa', { kind: 'SOFA', telling: 't1', homes: [{ ...HOME, ok: true, from: 'photo-0001' }] })
+    const reads = db.rpc.getMockImplementation()!
+    db.rpc.mockImplementation(async (name: string, a: object) => (name !== 'mkt_delivery_book' ? reads(name, a) : { data: docOf('Annsa').homes.length ? { n: { new: 0, use: 1, no: 0 }, photos: [], more: false, deliveries: [], homes: {} } : book('photo-0001', false), error: null }))
+    await draw('?brand=2990&model=Annsa')
+    await tab('Homes')
+    const box = () => screen.queryByRole('region', { name: 'New from deliveries' })
+    expect(box()).toBeNull()
+    await press(button('More, 3S · Sand'))
+    await press(screen.getByRole('menuitem', { name: 'Take down' }))
+    await pass(900)
+    expect([homes().length, within(box()!).getAllByRole('figure').length]).toEqual([0, 1])
+    await press(button('Undo'))
+    await pass(900)
+    expect([homes().length, box()]).toEqual([1, null])
+  })
+  it('…a right click on one of them: saved on this computer, or deleted; a home saved from its list', async () => {
+    change('Annsa', { kind: 'SOFA', telling: 't1', homes: [{ ...HOME, ok: true }] })
+    const reads = db.rpc.getMockImplementation()!
+    db.rpc.mockImplementation(async (name: string, a: object) => (name === 'mkt_delivery_book' ? { data: book('photo-0001', false), error: null } : reads(name, a)))
+    made.press.mockResolvedValue({ ok: true, n: { new: 0, use: 1, no: 0 }, stands: null, home: null, was: null })
+    await draw('?brand=2990&model=Annsa')
+    await tab('Homes')
+    const list = async () => { await act(async () => { fireEvent.contextMenu(within(screen.getByRole('region', { name: 'New from deliveries' })).getByRole('figure'), { button: 2, clientX: 5, clientY: 5 }) }); return screen.getAllByRole('menuitem').map(x => x.textContent) }
+    expect(await list()).toEqual(['Edit', 'Download', 'Delete'])
+    await press(screen.getByRole('menuitem', { name: 'Download' }))
+    expect([made.open.mock.lastCall, made.save.mock.lastCall]).toEqual([[expect.stringContaining('delivery/photo-0001/photo.webp')], ['a picture', 'Annsa, photo 1']])
+    await press(button('More, 3S · Sand'))
+    await press(screen.getByRole('menuitem', { name: 'Download' }))
+    expect(made.save.mock.lastCall).toEqual(['a picture', 'Annsa, 3S · Sand'])
+    await list()
+    await press(screen.getByRole('menuitem', { name: 'Delete' }))
+    expect([made.press.mock.lastCall?.slice(0, 2), said(), screen.queryByRole('region', { name: 'New from deliveries' })]).toEqual([['photo-0001', 'gone'], 'DeletedUndo', null])
+  })
   it('…and once the last of those that are here is pressed on, the next ones come by themselves', async () => {
     change('Annsa', { kind: 'SOFA' })
-    const { key } = docOf('Annsa')
-    const book = (id: string, more: boolean) => ({
-      n: { new: 2, use: 0, no: 0 }, photos: [id], more, homes: {},
-      deliveries: [{ id: `d-${id}`, no: '2990-DO-TEST-9', on: '2026-12-31', town: 'Klang', home: 'Condo', sofas: [{ modelId: key, layout: '3S', parts: ['3S'] }], photos: [{ id, n: 1, path: `delivery/${id}/photo.webp`, stands: null, key: null, by: null, at: null, off: false, passed: [] }] }],
-    })
     const reads = db.rpc.getMockImplementation()!
     const books = [book('photo-0001', true), book('photo-0002', false)]
     db.rpc.mockImplementation(async (name: string, a: object) => (name === 'mkt_delivery_book' ? { data: books.shift(), error: null } : reads(name, a)))

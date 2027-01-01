@@ -81,13 +81,26 @@ describe('a press', () => {
     const use = pressed(p, d, 'use', 'k', by), no = pressed(p, d, 'no', 'k', by)
     expect([use, no].map(x => [tabOf(x), x.key, x.by, x.passed])).toEqual([['use', 'k', 'Mei', []], ['no', 'k', 'Mei', ['k']]])
     expect([pressed(use, d, 'new', 'k', by), pressed(no, d, 'new', 'k', by)]).toEqual([p, p])
-    expect(pressed(use, d, 'no', 'k', by)).toMatchObject({ stands: 'no', key: 'k', passed: [] })
+    // Taken down, it is as nobody pressed on it (Loo, 2 January: "i want it back to the original place").
+    expect(pressed(use, d, 'no', 'k', by)).toEqual(p)
+  })
+  it('deleted, it stands nowhere, whichever it was; taken back, it is what it was', () => {
+    const [p, d] = one()
+    const no = pressed(p, d, 'no', 'k', by)
+    expect([p, no].map(x => tabOf(pressed(x, d, 'gone', 'k', by)))).toEqual([null, null])
+    expect([p, no].map(x => pressed(pressed(x, d, 'gone', 'k', by), d, 'back', 'k', by))).toEqual([p, no])
   })
   it('a delivery of two models: not used once it is said of both', () => {
     const [p, d] = one([SOFA, { ...SOFA, modelId: 'x' }])
     expect(keysOf(d)).toEqual(['k', 'x'])
     const first = pressed(p, d, 'no', 'x', by), both = pressed(first, d, 'no', 'k', by)
     expect([tabOf(first), first.passed, tabOf(both), tabOf(pressed(both, d, 'new', 'k', by))]).toEqual(['new', ['x'], 'no', 'new'])
+  })
+  // Counted as new, and under no product: what a photo that was turned down before, then used, came to when it was taken down.
+  it('taken down, it is new where it can be found: never turned down for the one it was in use for, nor for every one of its delivery', () => {
+    const at = (sofas: object[], passed: string[], key: string) => { const [p, d] = one(sofas, { stands: 'use', key, passed }); return pressed(p, d, 'no', key, by).passed }
+    const two = [SOFA, { ...SOFA, modelId: 'x' }]
+    expect([at([SOFA], ['k'], 'k'), at(two, ['x'], 'k'), at(two, ['x', 'k'], 'k'), at([SOFA], ['k'], 'other'), at([], [''], 'k')]).toEqual([[], ['x'], ['x'], [], []])
   })
   it('the desk changes that one photo, and the numbers go along', () => {
     const d = desk(row('a', '2026-12-02', [photo('a1', 1), photo('a2', 2)]))
@@ -114,7 +127,7 @@ describe('what is known of a home, on its product', () => {
   it('goes with the home it is of — and whose photo it is, never', () => {
     const was = fields(made)
     expect(productPatch(was, was)).toEqual({})
-    expect(productPatch(was, wrote(was, 'town', 'Kajang')).homes).toEqual([{ id: 'h1', path: 'product/h1/home.jpg', area: 'Kajang', lay: '3S', say: '', ok: true, facts: { layout: '3S', colour: 'Sand', town: 'Kajang', shape: '3-seater', parts: ['3S'] } }])
+    expect(productPatch(was, wrote(was, 'town', 'Kajang')).homes).toEqual([{ id: 'h1', path: 'product/h1/home.jpg', area: 'Kajang', lay: '3S', say: '', ok: true, pin: false, facts: { layout: '3S', colour: 'Sand', town: 'Kajang', shape: '3-seater', parts: ['3S'] } }])
   })
   it('written on by two: name by name; the same one by both is said', () => {
     const was = fields(made), mine = wrote(was, 'colour', 'Oat'), theirs = wrote(was, 'town', 'Kajang')
