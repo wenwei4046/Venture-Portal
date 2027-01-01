@@ -57,6 +57,10 @@
 .press > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 56px; border-radius: var(--mv-in); font-size: var(--mv-l); font-weight: 600; transition: background-color .15s, opacity .15s; }
 .press > button:disabled { opacity: .3; cursor: default; }
 .press > .no { background: rgb(var(--mv-black) / .06); }
+/* Between the two: smaller than either, before one of them is pressed. */
+.press:has(> .change) { grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.press:has(> .change:first-child) { grid-template-columns: auto minmax(0, 1fr); }
+.press > .change { padding: 0 22px; }
 .press > .no:hover:not(:disabled) { background: rgb(var(--mv-black) / .1); }
 .press > .yes { color: rgb(var(--mv-white)); background: var(--mv-pro); }
 .press > .yes:hover { background: color-mix(in srgb, var(--mv-pro) 86%, rgb(var(--mv-black))); }
@@ -114,5 +118,7 @@
   .facts dd > :is(input, span) { height: 44px; }
   .facts dd > span { line-height: 44px; }
   .press { order: 1; position: sticky; bottom: calc(10px + var(--mv-foot, 0px)); z-index: 1; padding: 6px; border-radius: 24px; background: rgb(var(--mv-sheet) / .86); box-shadow: 0 6px 24px -8px rgb(var(--mv-black) / .35); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .press > .change { padding: 0 18px; }
+  .press > .change > svg { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .onWay > svg, .empty > .wait { animation: none; } }

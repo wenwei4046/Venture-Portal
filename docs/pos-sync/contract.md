@@ -50,8 +50,8 @@ together (`tests/member-sql/validate-marketing-products-to-the-pos.mjs`). `2990s
 - **What is in neither list stays as it is**: words being typed, a story whose photos are still being copied.
 - **No price, ever**: not a series', not a design's own; nor a combo, a size, a compartment, a leg, a fabric. The portal's suite looks at every key of an answer. What a home's
   `facts` say of those is of the one sofa that stands there: it offers nothing.
-- Nobody's name, no draft, no home nobody put in use; of a delivery neither its order's number nor the photo as the driver took it: a home's is the version made for customers, with
-  a printed address, a map and GPS covered.
+- Nobody's name, no draft, no home nobody put in use; of a delivery neither its order's number nor the photo as the driver took it: a home's is the version made for customers,
+  without what a phone hides in a photo. What can be seen on it somebody at Marketing looked at, and may have covered by hand, before its *Use*.
 - Photos: `product-stories/<uuid>.<ext>`, as the POS names its own. What came from the POS stays in its bucket; the portal's are at `mediaBase` + `/<uuid>.<ext>`, and the
   POS's `GET /product-stories/media/:file` passes them through, with the `max-age=60` they say: one taken down can be fetched by its address for a minute at the most.
 - **The first question has the photos copied.** Until the POS asked for the first time no photo of the portal's is public. So the first answer comes without the products that show

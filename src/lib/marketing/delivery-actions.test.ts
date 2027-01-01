@@ -8,7 +8,7 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ rpc: mock
 vi.mock('next/server', () => ({ after: (f: () => Promise<unknown>) => { mocks.later.push(f) } }))
 vi.mock('./story-copies', () => ({ syncProductPhotos: mocks.copies }))
 
-import { pressMktDelivery } from './delivery-actions'
+import { editMktDelivery, pressMktDelivery } from './delivery-actions'
 
 const HOME = { id: 'h1', path: 'product/h1/home.jpg', preview: 'product/h1/small.jpg', mime: 'image/jpeg', from: 'photo-0001', area: 'Klang', lay: '3S', say: '', ok: true, facts: { town: 'Klang', layout: '3S' } }
 const answer = (more = {}) => mocks.rpc.mockResolvedValue({ data: { n: { new: 4, use: 2, no: 1 }, stands: 'use', key: 'k', home: HOME, was: null, copy: false, ...more }, error: null })
@@ -42,5 +42,25 @@ describe('pressMktDelivery', () => {
     expect(await pressMktDelivery('photo-0001', 'use', 'k', {}, 'new')).toEqual({ ok: false, reason: 'At most 80 homes.' })
     no('', '')
     expect(await pressMktDelivery('photo-0001', 'no', 'k', null, 'new')).toEqual({ ok: false, reason: 'It could not be saved. Please try again.' })
+  })
+  it('says which change by hand its version was made of, or that there was none', async () => {
+    for (const edit of ['product/e1/edit.jpg', null]) await pressMktDelivery('photo-0001', 'use', 'k', { id: 'h1', path: 'product/h1/home.jpg', edit }, 'new')
+    expect(mocks.rpc.mock.calls.map(c => c[1].p_home.edit)).toEqual(['product/e1/edit.jpg', null])
+  })
+})
+
+describe('editMktDelivery', () => {
+  it('asks Edit on Product’s page; what it was changed to, and what stood there where it was', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: null })
+    expect(await editMktDelivery('photo-0001', 'product/e1/edit.jpg', null)).toEqual({ ok: true })
+    expect(await editMktDelivery('photo-0001', null, 'product/e1/edit.jpg')).toEqual({ ok: true })
+    expect(mocks.on).toHaveBeenCalledWith('/marketing/product', 'marketing', 'edit')
+    expect(mocks.rpc.mock.calls).toEqual([['mkt_delivery_edit', { p_photo: 'photo-0001', p_path: 'product/e1/edit.jpg', p_was: null }], ['mkt_delivery_edit', { p_photo: 'photo-0001', p_path: null, p_was: 'product/e1/edit.jpg' }]])
+  })
+  it('refused: in the database’s words; somebody was at it meanwhile is told apart', async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: 'PT409', message: 'Somebody worked on that photo meanwhile. Look at it again.' } })
+    expect(await editMktDelivery('photo-0001', null, 'x')).toEqual({ ok: false, reason: 'Somebody worked on that photo meanwhile. Look at it again.', stale: true })
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: '', message: '' } })
+    expect(await editMktDelivery('photo-0001', null, 'x')).toEqual({ ok: false, reason: 'It could not be saved. Please try again.' })
   })
 })

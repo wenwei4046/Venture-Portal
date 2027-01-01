@@ -22,12 +22,14 @@ await q(`INSERT INTO public.user_permission_cells VALUES ('${U.siti}', 'marketin
 
 // ── The migration ───────────────────────────────────────────────────────────────────────────────────────────────────
 const sum = f => peek1(`SELECT md5(replace(prosrc, chr(13), '')) FROM pg_proc WHERE oid = 'public.${f}'::regprocedure`)
-const WAS = { 'mkt_product_sweep()': '4dcee7b2ea94de41e7bd9282341850cb' }
-for (const [f, was] of Object.entries(WAS)) check(await sum(f), was, `${f}: as production runs it before this`)
+check(await sum('mkt_lib_unfiled(text)'), '0c0a140b6bc5f5de585ac485057f8037', 'as production runs it before this')
 await m.run(MIG)
-const once = [await sum('mkt_product_sweep()'), await sum('mkt_lib_unfiled(text)')]
+// …and after it, as production has them since 2 January 2027, 00:36.
+const LIVE = { 'mkt_lib_unfiled(text)': 'f72a881467eec02a35c33ff8df682d9d', 'mkt_delivery_tell(text, integer)': 'eb5933f648e4853edc36cf903087b087', 'ingest_erp_delivery_photos(jsonb)': 'e2e26db2c8a515ca3431d5ab8828f545',
+  'ingest_erp_delivery_photo(text, text)': 'ab9fd56344b03458fa98e5c771a993ea' }
+for (const [f, is] of Object.entries(LIVE)) check(await sum(f), is, `${f}: as production runs it after this`)
 await m.run(MIG)
-check([await sum('mkt_product_sweep()'), await sum('mkt_lib_unfiled(text)')], once, 'the same however often it runs')
+check(await Promise.all(Object.keys(LIVE).map(sum)), Object.values(LIVE), 'the same however often it runs')
 
 // ── What the ERP says ───────────────────────────────────────────────────────────────────────────────────────────────
 const P = n => `photo-${String(n).padStart(4, '0')}`
@@ -39,16 +41,15 @@ const erp = () => as(null, [], 'service_role')
 const send = async (at, ...deliveries) => { await erp(); return one(`SELECT public.ingest_erp_delivery_photos($1::jsonb)`, [JSON.stringify({ companyId: 2, snapshotAt: at, deliveries })]) }
 const ask = async (n, path = null) => { await erp(); return one(`SELECT public.ingest_erp_delivery_photo($1, $2)`, [P(n), path]) }
 const path = (n, ext = 'webp') => `delivery/${P(n)}/photo.${ext}`
-/** Its file, put into the bucket as its receiver does, `days` ago. */
-const put = async (name, days = 0) => {
+/** Its file, put into the bucket as its receiver does. */
+const put = async name => {
   await asSystem()
-  await q(`INSERT INTO public.file_objects (id, bucket_id, name, metadata, created_at) VALUES (gen_random_uuid(), 'marketing', $1, '{"size": 90001, "mimetype": "image/webp"}', now() - make_interval(days => $2))`, [name, days])
+  await q(`INSERT INTO public.file_objects (id, bucket_id, name, metadata) VALUES (gen_random_uuid(), 'marketing', $1, '{"size": 90001, "mimetype": "image/webp"}')`, [name])
 }
 const arrive = async n => { await put(path(n)); return ask(n, path(n)) }
-const files = async () => (await peek(`SELECT name FROM public.file_objects WHERE bucket_id = 'marketing' ORDER BY name`)).map(r => r.name)
-const press = async (n, stands, by = U.mei, days = 0) => {
+const press = async (n, stands) => {
   await asSystem()
-  await q(`UPDATE public.mkt_delivery_photos SET stands = $2, model_key = CASE WHEN $2 = 'use' THEN $3 END, pressed_by = $4, by_name = 'Mei', pressed_at = now() - make_interval(days => $5) WHERE photo_id = $1`, [P(n), stands, K.kabbin, by, days])
+  await q(`UPDATE public.mkt_delivery_photos SET stands = $2, model_key = CASE WHEN $2 = 'use' THEN $3 END, pressed_by = $4, by_name = 'Mei', pressed_at = now() WHERE photo_id = $1`, [P(n), stands, K.kabbin, U.mei])
 }
 const state = async () => (await peek(`SELECT right(photo_id, 1)::int AS n, off_at IS NOT NULL AS off, path IS NOT NULL AS here, stands FROM public.mkt_delivery_photos WHERE delivery_id = 'do-1' ORDER BY n`))
   .map(r => `${r.n}${r.here ? ' here' : ''}${r.off ? ' off' : ''}${r.stands ? ` ${r.stands}` : ''}`)
@@ -101,37 +102,8 @@ check([await ask(1), await ask(4)], ['off', 'off'], 'none of it is taken in any 
 check([await send('2026-12-14T08:00:00Z', { ...BACK, deliveryId: 'do-never', doNo: 'NEVER' }), await send('2026-12-13T07:00:00Z', { ...TOLD, deliveryId: 'do-never', doNo: 'NEVER', photos: photos(41) })], [{ want: [], stale: 0 }, { want: [], stale: 1 }],
   'taken back before anybody heard of it: what was read before that is not taken in when it comes at last')
 
-// ── What goes, and when ─────────────────────────────────────────────────────────────────────────────────────────────
-await put('library/one/plan.webp', 40)
-await put(`delivery/${P(77)}/photo.webp`, 2)
-await put(`delivery/${P(78)}/photo.webp`, 0)
-check(await files(), [path(1), path(2), path(3), path(77), path(78), 'library/one/plan.webp'], 'before')
-await as(U.mei, STAFF)
-await peek(`SELECT public.mkt_product_sweep()`)
-check((await files()).length, 6, 'a save of somebody’s waits for none of it')
-await asSystem()
-await q(`SELECT public.mkt_product_sweep()`)
-check(await files(), [path(1), path(2), path(3), path(78), 'library/one/plan.webp'], 'every hour: a file no photo names goes, a day after it came. What the ERP took off just now is there still')
+// ── Put right ───────────────────────────────────────────────────────────────────────────────────────────────────────
 check([(await send('2026-12-14T08:00:00Z', { ...TOLD, photos: photos(1, 2, 3) })).want, await state()], [[], ['1 here use', '2 here', '3 here no', '4 off']], 'taken back by mistake and put right the same day: not one is asked for again')
-await send('2026-12-14T09:00:00Z', BACK)
-await asSystem()
-await q(`UPDATE public.mkt_delivery_photos SET off_at = now() - interval '25 hours' WHERE off_at IS NOT NULL`)
-await q(`SELECT public.mkt_product_sweep()`)
-check([await files(), await state()], [[path(1), path(78), 'library/one/plan.webp'], ['1 here off use', '2 off', '3 off no', '4 off']], '…a day later it goes, but for the one in use')
-check((await send('2026-12-15T08:00:00Z', { ...TOLD, photos: photos(1, 2, 3) })).want, [P(2)], 'delivered after all: the one nobody pressed is asked for afresh, the one they did not use is not')
-check((await state())[0], '1 here use', '…and the one in use stands on its delivery again')
-await arrive(2)
-await press(2, 'no', U.mei, 89)
-await asSystem()
-await q(`SELECT public.mkt_product_sweep()`)
-check((await files()).includes(path(2)), true, 'not used: kept for ninety days')
-await press(2, 'no', U.mei, 91)
-await press(1, 'use', U.mei, 400)
-await asSystem()
-await q(`SELECT public.mkt_product_sweep()`)
-check([await files(), (await peek(`SELECT stands, by_name, path, pressed_at < now() - interval '90 days' AS long FROM public.mkt_delivery_photos WHERE photo_id = $1`, [P(2)]))[0]],
-  [[path(1), path(78), 'library/one/plan.webp'], { stands: 'no', by_name: 'Mei', path: null, long: true }], 'then its file goes and the line stays: who pressed, and when. One in use is never thrown away')
-check([await ask(2), (await send('2026-12-16T08:00:00Z', { ...TOLD, photos: photos(1, 2, 3) })).want], ['here', []], '…and it is not asked for again')
 
 // ── What is no delivery ─────────────────────────────────────────────────────────────────────────────────────────────
 await erp()
@@ -145,7 +117,7 @@ await refuses(`SELECT public.ingest_erp_delivery_photos($1::jsonb)`, batch({ del
 for (const [who, actions, role] of [[U.josiah, MANAGER, 'authenticated'], [null, [], 'anon']]) {
   await as(who, actions, role)
   for (const t of ['mkt_deliveries', 'mkt_delivery_photos']) await refuses(`SELECT 1 FROM public.${t}`, [], /permission denied/, `${role}: ${t} is the functions’ alone`)
-  for (const f of [`ingest_erp_delivery_photos('{}'::jsonb)`, `ingest_erp_delivery_photo('photo-0001')`, `mkt_delivery_sweep()`, `mkt_delivery_tell('x', 1)`]) await refuses(`SELECT public.${f}`, [], /permission denied/, `${role} calls ${f}: refused`)
+  for (const f of [`ingest_erp_delivery_photos('{}'::jsonb)`, `ingest_erp_delivery_photo('photo-0001')`, `mkt_delivery_tell('x', 1)`]) await refuses(`SELECT public.${f}`, [], /permission denied/, `${role} calls ${f}: refused`)
 }
 const seen = async (who, actions) => { await as(who, actions); return q(`SELECT name FROM public.file_objects WHERE name = $1`, [path(1)]) }
 check([(await seen(U.mei, VIEW)).length, (await seen(U.lee, [])).length], [1, 0], 'a raw photo is Marketing’s to look at, and nobody else’s')

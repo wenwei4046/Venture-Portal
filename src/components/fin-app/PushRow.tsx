@@ -7,6 +7,7 @@ import { reportPushTrouble } from '@/lib/push/actions'
 import PopUpGuide from '@/components/pwa/PopUpGuide'
 import { PUSH_WORDS, popUpNeedsTurningOn, pushState, turnPushOff, turnPushOn, type PushState } from '@/components/pwa/push-client'
 import { PORTAL_PUSH_APP, removePushFromBrowser, savePushFromBrowser } from '@/components/pwa/portal-push'
+import WatchRow from './WatchRow'
 import s from './fin-app.module.css'
 
 /**
@@ -19,7 +20,7 @@ import s from './fin-app.module.css'
  * The whole section — its head with `roman` and its card — or nothing at all where the phone cannot show
  * notifications (so Profile never draws an empty card); the last section, so its numeral moves no other.
  */
-export default function PushRow({ roman }: { roman: string }) {
+export default function PushRow({ roman, watch = false }: { roman: string; /** The outage alerts' switch too (WatchRow): the owner's alone. */ watch?: boolean }) {
   const [state, setState] = useState<PushState | null>(null)
   const [reason, setReason] = useState('')
   const [guide, setGuide] = useState(false)
@@ -71,6 +72,7 @@ export default function PushRow({ roman }: { roman: string }) {
             </span>
           </button>
         ) : null}
+        {watch ? <WatchRow /> : null}
       </div>
       {guide ? createPortal(<PopUpGuide onClose={() => setGuide(false)} />, document.body) : null}
     </>

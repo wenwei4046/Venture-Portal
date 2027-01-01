@@ -69,6 +69,29 @@ afterEach(() => vi.useRealTimers())
 
 const drawnByTheServer = () => inTimeZoneAsync('UTC', () => DashboardPage())
 
+// Every refused gate lands on the Overview, so it may send nobody to a page that refuses them (2027-01-01): a Customer
+// Service title, or Marketing's view, whose tab is closed — or not told by the database — went round for ever.
+describe('whom the Overview sends on', () => {
+  const sentTo = async (user: object) => {
+    mocks.requireAuth.mockResolvedValue(withActions(user as never))
+    return DashboardPage().then(() => 'drawn here', (e: { digest?: string }) => e.digest?.split(';')[2] ?? String(e))
+  }
+  const service = { id: 's', role: 'staff', permissions: ['leads'] }
+  const marketing = { id: 'm', role: 'marketing', actualRole: 'principal', permissions: [] }
+
+  it('Customer Service to its Inbox and Marketing’s view to My Space, while those open', async () => {
+    expect(await sentTo({ ...service, tabs: ['lead.inbox.view'] })).toBe('/leads')
+    expect(await sentTo({ ...marketing, tabs: ['mkt.overview.view'] })).toBe('/marketing')
+  })
+
+  it('nobody to a page that is closed to them', async () => {
+    for (const tabs of [['nothing.view'], ['lead.leads.view', 'mkt.worklist.view']]) {
+      expect(await sentTo({ ...service, tabs })).toBe('drawn here')
+      expect(await sentTo({ ...marketing, tabs })).toBe('drawn here')
+    }
+  })
+})
+
 describe('the Overview, on the office clock', () => {
   it("is 'as of' the office's today, and dates a request by the office's day", async () => {
     mocks.requireAuth.mockResolvedValue(withActions({ id: 'f', role: 'staff', permissions: ['treasury'] }))

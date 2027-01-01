@@ -19,8 +19,8 @@ vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `
 vi.mock('../campaign/photo', () => ({ smallPicture: async () => new Blob(['s'], { type: 'image/jpeg' }) }))
 // The version of a photo customers see, and what a press on a driver's photo does: each has tests of its own (deliveries/make.test.ts, Deliveries.test.tsx).
 const made = vi.hoisted(() => ({ makeHome: vi.fn(), takeBack: vi.fn(async () => undefined), press: vi.fn() }))
-vi.mock('../deliveries/make', () => ({ makeHome: made.makeHome, takeBack: made.takeBack }))
-vi.mock('@/lib/marketing/delivery-actions', () => ({ pressMktDelivery: made.press }))
+vi.mock('../deliveries/make', () => ({ makeHome: made.makeHome, takeBack: made.takeBack, keepEdit: vi.fn() }))
+vi.mock('@/lib/marketing/delivery-actions', () => ({ pressMktDelivery: made.press, editMktDelivery: vi.fn() }))
 vi.mock('./fonts', () => ({ STORY_FACES: 'faces' }))
 // The Library's window has a test of its own (library/Pick.test.tsx): here, what it gives back.
 const library = vi.hoisted(() => ({ asked: null as null | { co: string | null; kinds?: readonly string[]; several?: boolean; taken?: readonly string[]; onDone: (add: LibFile[], off: string[], late: string[]) => void } }))
@@ -845,10 +845,10 @@ describe('its photos', () => {
     await add('Upload photos from customers’ homes', [file('ipoh.jpg', 'image/jpeg')])
     expect(made.makeHome.mock.calls.map(c => c[1])).toEqual(['kajang.jpg', 'ipoh.jpg'])
     expect(docOf('Annsa').homes.map(h => [h.lib, h.path, h.ok, h.area])).toEqual([1, 2].map(n => [undefined, `product/m${n}/home.jpg`, false, '']))
-    // One that cannot be covered is not there at all.
-    made.makeHome.mockResolvedValueOnce({ ok: false, why: 'an address or a map on it could not be covered' })
+    // One that cannot be opened is not there at all.
+    made.makeHome.mockResolvedValueOnce({ ok: false, why: 'this browser cannot open it' })
     await add('Upload photos from customers’ homes', [file('klang.jpg', 'image/jpeg')])
-    expect([said(), docOf('Annsa').homes.length]).toEqual(['klang.jpg is not added: an address or a map on it could not be covered', 2])
+    expect([said(), docOf('Annsa').homes.length]).toEqual(['klang.jpg is not added: this browser cannot open it', 2])
   })
   it('a file no tablet shows is said, and nothing goes; Carres has no tablets: only what no browser draws', async () => {
     await draw('?brand=2990&model=2392')
@@ -954,6 +954,8 @@ describe('its spec and its homes', () => {
     await tab('Homes')
     const box = () => within(screen.getByRole('region', { name: 'New from deliveries' }))
     expect([db.rpc.mock.calls.filter(c => c[0] === 'mkt_delivery_book').map(c => c[1]), box().getAllByRole('figure').length, box().getByRole('button', { name: 'All 5' })]).toEqual([[{ p_tab: 'new', p_key: key, p_from: 0 }], 4, expect.anything()])
+    // Each can be changed by hand before it is used.
+    expect(box().getAllByRole('button', { name: /^Edit photo \d$/ }).length).toBe(4)
     await press(box().getAllByRole('button', { name: 'Use' })[0])
     expect([made.press.mock.lastCall?.slice(0, 3), said()]).toEqual([['photo-0001', 'use', key], '1 photo in useUndo'])
     // What stands on it changed: it is read again.

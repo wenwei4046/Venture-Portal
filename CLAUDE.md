@@ -9,6 +9,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon / publishable key. Safe to ship to browsers 
 SUPABASE_SERVICE_ROLE_KEY=<secret key, sb_secret_… . BYPASSES RLS. Never commit it and never paste it into a script — read it from env. Real value in .env.local, in Vercel, and as a Cloudflare Worker secret of the same name>
 ERP_SYNC_SECRET=<≥32 chars; shared with the Houzs ERP database (scm.venture_portal_sync_config vp.secret). Set on Vercel Production — until it is, /api/erp/* answers 503>
 R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_BUCKET / R2_PUBLIC_BUCKET=<Cloudflare R2, where the files live (2026-10-23). The key reaches every file: .env.local and Vercel only, never a script or a browser>
+NEXT_PUBLIC_WATCH_URL / NEXT_PUBLIC_WATCH_PUSH_KEY=<the watch outside Venture and the public half of its push key; unset, the app offers no Outage alerts>
 ```
 Repository
 ```
@@ -25,7 +26,7 @@ This file keeps only what holds across the whole portal. What the portal decided
 | Principal | Approvals, Settings, People › Permissions | `.claude/rules/portal-wide/permissions.md` |
 | Lead View | Customer Service's inbox for the brands' Messenger / Instagram enquiries (`/leads`: Inbox, Leads, Insight, Automations, AI Agent, Data Center, Settings), its phone face `/lead-app`, the `lead_*` tables and functions | `.claude/rules/leads/` — `lead-view.md` |
 | Marketing | Marketing's own desktop view `/marketing` (its shell, My Space, the Work List and a task's page, Calendar, Tracking, the builders, the PIC links, the Library — being drawn again page by page from `docs/design_handoff_marketing_view_v2/`; until then the handoff in `.design/marketing/`), and the Marketing app: the same pages in a phone's frame (`components/mkt-app`) | `.claude/rules/marketing/` — `marketing-view.md`, `marketing-app.md` |
-| Every tab | permissions and the database's guard rails, navigation speed, the installed app (PWA), files (R2), the AI connector (MCP) | `.claude/rules/portal-wide/` — `permissions.md`, `speed.md`, `pwa.md`, `storage.md`, `ai-connector.md`; summarised under Permissions and Coding Conventions below |
+| Every tab | permissions and the database's guard rails, navigation speed, the installed app (PWA), files (R2), the AI connector (MCP), the watch outside Venture that rings the owner when it stops | `.claude/rules/portal-wide/` — `permissions.md`, `speed.md`, `pwa.md`, `storage.md`, `ai-connector.md`, `watch.md`; summarised under Permissions and Coding Conventions below |
 
 Keeping it that way: a new decision is written into its tab's file (`**TITLE (date):**`, as before), never here — this file stays under 40,000 characters (`src/lib/claude-md.test.ts`) and well below it (cut to ~30,000 on 2026-10-15): a rule says itself here in its fewest words; its reasons and history go to the rules file. The first decision for a tab with no folder starts one, with its row above. A rules file opens with `paths:` frontmatter — route groups and `[param]` folders written as `*`, because `(` and `[` are glob syntax — and the test refuses a file without it, which would load at every launch.
 Architecture
@@ -43,7 +44,7 @@ src/
 │   └── api/               ← machine endpoints only (Machine ingest, under Coding Conventions):
 │                             erp/v1 sales-orders · products · sales-attending · staff · commission · retail-prices ·
 │                             delivery-photos (POST; each photo a PUT), health (GET); pos/v1 product-stories (POST) · products (GET) — the 2990 POS; leadgen/v1 orders · leads · leads/people (Lead Gen OS reads 2990's orders and the CRM's leads);
-│                             whatsapp/v1 · messenger/v1 (Meta's webhooks) · mcp/v1 (the AI connector)
+│                             whatsapp/v1 · messenger/v1 (Meta's webhooks) · mcp/v1 (the AI connector) · health/live (GET: is the portal up, for the watch)
 ├── components/layout/     ← Sidebar, TopBar
 ├── lib/
 │   ├── supabase/          ← client.ts · server.ts (anon key + RLS) · admin.ts (service role,
@@ -64,6 +65,7 @@ scripts/   seed-*.mjs (test users, principal, QA data …) · check-*.mjs (DB in
 tools/     patch-yoga-wasm.mjs (postinstall: workerd takes only a statically imported .wasm — CI runs
            plain `npm ci`) · assert-open-next-wasm · smoke-worker-pdf · yoga-setter-sweep (TESTING.md)
 docs/      DESIGN.md · db-schema.md · access-matrix.md · module-spec-*.md · erp-sync/ · pos-sync/ · leadgen-feed/
+watch/     the watch outside Venture: a Cloudflare Worker with its own package, D1 and tests — no part of the portal's build (portal-wide/watch.md)
 .gstack/qa-reports/   phase audit reports
 ```
 Spec Documents (MUST READ BEFORE CODING) — in `/docs/`, the source of truth. ALWAYS reference them before implementing a feature.
@@ -137,7 +139,7 @@ Money — `decimal(15,2)` in DB. Display with `formatMoney()` from `lib/utils.ts
 Naming — DB: snake_case, TypeScript: camelCase, Components: PascalCase
 Files — one component per file, co-locate related files (`_components/` subfolders per route)
 Testing
-Vitest + happy-dom + @testing-library/react: `npm test` (watch), `npm run test:ci` (once). CI (`.github/workflows/test.yml`) runs four jobs side by side on every push: `unit` (Vitest in two halves, `--shard=N/2`), `sql` (the PGlite checks in `tests/*-sql`), `build` (`next build`) and `worker` (`npm run verify:worker` — the Cloudflare worker renders a real PDF inside workerd). A docs-only change (`**/*.md`, `docs/`, `.design/`) runs none of them.
+Vitest + happy-dom + @testing-library/react: `npm test` (watch), `npm run test:ci` (once). CI (`.github/workflows/test.yml`) runs five jobs side by side on every push: `unit` (Vitest in two halves, `--shard=N/2`), `sql` (the PGlite checks in `tests/*-sql`), `build` (`next build`), `watch` (watch/'s own) and `worker` (`npm run verify:worker` — the Cloudflare worker renders a real PDF inside workerd). A docs-only change (`**/*.md`, `docs/`, `.design/`) runs none of them.
 Every bug fix ships with a regression test. Extract a Server Action's pure logic into a `src/lib/*.ts` helper and test that (mocking next/cache, next/navigation and the SSR cookies costs more than it's worth); a fix planned but not built gets a `describe.todo('...')` stub where its test will live. API routes: sample data matching real scenarios. Statutory lookups: known values from the PDF tables. Director salary: the spec's two datasets. RLS: each role reaches only what `docs/access-matrix.md` allows. E2E runs through Playwright MCP, not in CI. The layers and how to add a test: `TESTING.md`.
 Do NOT
 Do not hardcode any rates (interest, custom premium, penalty, saving %) — all from Settings/DB

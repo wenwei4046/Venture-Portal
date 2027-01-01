@@ -15,7 +15,8 @@ import See from '../frame/See'
 import Facts from './Facts'
 import { whichSofa } from './lists'
 import s from './deliveries.module.css'
-import { photosOf, useDeliveries } from './useDeliveries'
+import { photosOf, standsAs, useDeliveries } from './useDeliveries'
+import { useEditing } from './useEditing'
 
 // From deliveries (2027-01-01 — Loo: "Product 多一个 From deliveries 画面，所有产品的新照片一次看完 … 两个大按钮：Don’t use 和 Use。键盘 ← 和 → 也可以。按了自动跳下一张，有 Undo"): every photo the drivers
 // took of 2990's sofas, a product and its delivery at a time. At the left whose they are; then the photo, large, with the others of its delivery under it; beside it what is
@@ -34,7 +35,7 @@ export default function Deliveries({ products, can, say, onOpen, onFoot }: {
   /** How high the two buttons stand at the foot of a narrow page: what is said stands over them; undefined on a wide one. */
   onFoot: (px: number | undefined) => void
 }) {
-  const { desk, n, reading, failed, busy, load, putInUse, notInUse, fix } = useDeliveries(say)
+  const { desk, n, reading, failed, busy, load, putInUse, notInUse, fix, edit } = useDeliveries(say)
   const { choose, open, isOpen } = useDrop()
   const [tab, setTab] = useState<DeliveryTab>('new')
   const [at, setAt] = useState<{ row: string; photo: string } | null>(null)
@@ -45,6 +46,7 @@ export default function Deliveries({ products, can, say, onOpen, onFoot }: {
   /** Of two different sofas of one model: which of them this photo shows. */
   const [which, setWhich] = useState<{ photo: string; i: number } | null>(null)
   const [large, setLarge] = useState(false)
+  const editing = useEditing(edit, say)
   const yes = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -104,12 +106,13 @@ export default function Deliveries({ products, can, say, onOpen, onFoot }: {
   const not = () => { if (can && row && photo && !busy.has(photo.id)) { notInUse(row, photo); on() } }
 
   // ← and →, where nothing is written in and nothing stands open. Held down, it is one press.
-  const keys = useRef({ press, not, tab, large })
-  keys.current = { press, not, tab, large }
+  const over = large || !!editing.window
+  const keys = useRef({ press, not, tab, over })
+  keys.current = { press, not, tab, over }
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      const { press: yes2, not: no2, tab: where, large: over } = keys.current
-      if (where !== 'new' || over || e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isOpen()) return
+      const { press: yes2, not: no2, tab: where, over: open2 } = keys.current
+      if (where !== 'new' || open2 || e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isOpen()) return
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
       if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
       e.preventDefault()
@@ -123,9 +126,9 @@ export default function Deliveries({ products, can, say, onOpen, onFoot }: {
   const turn = (to: DeliveryTab, where: typeof at = null) => { setTab(to); setAt(where) }
   const all = row ? photosOf(row.d) : []
   const spot = photo ? all.findIndex(p => p.id === photo.id) : -1
-  // What customers see of it, once it is in use; until then, the driver's own.
-  const pic = photo ? src(tab === 'use' ? home?.path ?? photo.path : photo.path) : null
-  const thumb = (p: DeliveryPhoto) => src(p.stands === 'use' ? desk.homes[p.id]?.preview ?? p.path : p.path)
+  // What customers see of it, once it is in use; until then, the driver's own, or what somebody made of it.
+  const pic = photo ? src(tab === 'use' ? home?.path ?? standsAs(photo) : standsAs(photo)) : null
+  const thumb = (p: DeliveryPhoto) => src(p.stands === 'use' ? desk.homes[p.id]?.preview ?? standsAs(p) : standsAs(p))
   const product = row && productOf(row)
   /** What stands large, and the same photo small. */
   const small = (p: DeliveryPhoto, look = '') => {
@@ -166,7 +169,7 @@ export default function Deliveries({ products, can, say, onOpen, onFoot }: {
             <button type="button" className={s.photo} title="Open large" aria-label={`Photo ${spot + 1} of ${all.length}, ${nameOf(row)}`} onClick={() => setLarge(true)}>
               {/* eslint-disable-next-line @next/next/no-img-element -- the photo itself */}
               {pic ? <img key={pic} src={pic} alt="" draggable={false} /> : null}
-              {busy.has(photo.id) ? <span className={s.onWay}><Icon name="repeat" />On its way</span> : photo.off ? <span className={s.onWay}>Taken back in the ERP</span> : null}
+              {busy.has(photo.id) ? <span className={s.onWay}><Icon name="repeat" />On its way</span> : photo.off ? <span className={s.onWay}>Taken back in the ERP</span> : photo.edit && tab !== 'use' ? <span className={s.onWay}>Edited</span> : null}
             </button>
             <div className={s.strip}>
               <span className={s.spot}><span>This delivery </span><b>{spot + 1}</b> of {all.length}</span>
@@ -189,6 +192,7 @@ export default function Deliveries({ products, can, say, onOpen, onFoot }: {
             {can ? (
               <div className={s.press}>
                 {tab === 'new' ? <button type="button" className={s.no} title="←" onClick={not}><Icon name="x" />Don’t use</button> : null}
+                {tab === 'use' ? null : <button type="button" className={`${s.no} ${s.change}`} title="Cover, crop or turn it" disabled={busy.has(photo.id)} onClick={() => editing.open(photo, `${nameOf(row)}, photo ${spot + 1}`)}><Icon name="pencil" />Edit</button>}
                 {tab === 'use' ? <button type="button" className={s.no} disabled={busy.has(photo.id)} onClick={not}><Icon name="eyeoff" />Take down</button>
                   : <button ref={yes} type="button" className={s.yes} title={tab === 'new' ? '→' : undefined} onClick={() => press()}><Icon name="check" />Use</button>}
               </div>
@@ -217,6 +221,7 @@ export default function Deliveries({ products, can, say, onOpen, onFoot }: {
         </section>
       )}
       {large && pic && photo && row ? <See list={[{ key: photo.id, name: `${nameOf(row)}, photo ${spot + 1} of ${all.length}`, src: pic }]} at={0} onAt={() => undefined} onClose={() => setLarge(false)} /> : null}
+      {editing.window}
     </div>
   )
 }

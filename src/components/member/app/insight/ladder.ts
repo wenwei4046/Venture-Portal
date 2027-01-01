@@ -96,6 +96,8 @@ export function brandLadder(bands: readonly MemberBand[]): Ladder {
   upper.forEach((band, i) => {
     const above = i === 0 ? null : upper[i - 1].threshold;
     const lowestRef = band.kind === "reference" && i === upper.length - 1;
+    // No penalty under it (Zanotti, 2027-01-01): the lowest reference takes every margin below too, and nothing is cut.
+    const open = lowestRef && topPenalty === null;
     const lo = lowestRef && topPenalty !== null ? penaltyFloor(topPenalty) : band.threshold;
     const isTop = band.kind === "incentive" && i === 0;
     rows.push({
@@ -103,12 +105,12 @@ export function brandLadder(bands: readonly MemberBand[]): Ladder {
       short: shortTier(band.key),
       kind: band.kind,
       threshold: band.threshold,
-      range: above === null ? `${pctText(lo)}% +` : `${pctText(lo)} – ${pctText(above)}%`,
+      range: open ? (above === null ? "Any margin" : `Below ${pctText(above)}%`) : above === null ? `${pctText(lo)}% +` : `${pctText(lo)} – ${pctText(above)}%`,
       effect: band.kind === "incentive"
         ? (isTop ? "Highest margin incentive" : "Margin incentive")
-        : lowestRef ? "Normal commission · watch closely" : "Normal commission",
+        : lowestRef && !open ? "Normal commission · watch closely" : "Normal commission",
       dot: band.kind === "incentive" ? (isTop ? "var(--rv-tier-top)" : "var(--rv-tier-inc)") : lowestRef ? "var(--rv-gold)" : "var(--rv-tier-ref)",
-      tone: band.kind === "incentive" ? "good" : lowestRef ? "warn" : "neutral",
+      tone: band.kind === "incentive" ? "good" : lowestRef && !open ? "warn" : "neutral",
       multiplier: band.multiplier ?? 1,
       amount: band.amount,
     });
@@ -142,7 +144,7 @@ export function brandLadder(bands: readonly MemberBand[]): Ladder {
   if (lowestPenalty !== undefined && topPenalty !== null) push(lowestPenalty, topPenalty, "var(--rv-zone-pen1)");
   const refsAsc = [...references].reverse();
   refsAsc.forEach((band, i) => {
-    const from = i === 0 && topPenalty !== null ? topPenalty : band.threshold;
+    const from = i === 0 ? topPenalty ?? SCALE_MIN : band.threshold;
     const to = refsAsc[i + 1]?.threshold ?? ascending[0]?.threshold ?? SCALE_MAX;
     push(from, to, i === 0 ? "var(--rv-zone-low)" : "var(--rv-zone-ref)");
   });

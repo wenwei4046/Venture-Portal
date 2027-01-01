@@ -4,6 +4,7 @@ import { loginIsPersonal } from '@/lib/account/personal-login'
 import { primedRegistryRows } from '@/lib/dept-registry'
 import { readRooms } from '@/lib/rooms/read'
 import { appHref } from '@/lib/fin-app/routes'
+import { WATCH_IS_SET } from '@/lib/watch/config'
 import { finAccountMenu, visibleAccountMenu } from '@/components/layout/fin-nav'
 import ProfileScreen from '@/components/fin-app/ProfileScreen'
 
@@ -41,6 +42,8 @@ export default async function FinAppProfile() {
       canSwitch={!!user.canSwitchView && !user.viewingAs}
       // This phone's notifications (2026-10-17 — the Principal's own view lands here now, not on the portal's phone face).
       push={!user.viewingAs}
+      // The outage alerts (2027-01-01): offered to the Principal and Ultimate full access; whose phone really rings is accepted on the watch's own page.
+      watch={WATCH_IS_SET && !!user.canSwitchView && !user.viewingAs}
       // Me (2026-10-17): one's own punch, leave and payslips — a login a People record can name, never while viewing as a person.
       me={personal && !user.viewingAs}
       itSupport={!user.viewingAs}

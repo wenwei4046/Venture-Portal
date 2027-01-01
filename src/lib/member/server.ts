@@ -980,8 +980,9 @@ export async function calculateMemberQuote(
     )
       throw new Error("Enter a valid amount with up to two decimal places.");
     const user = await getMemberUser();
-    if (appClosed(user?.closed).sends.includes("quote")) throw new Error(SEND_REFUSED.quote);
-    const principalView = !!user && isPrincipalAccount(user);
+    if (!user?.is_active) throw new Error("Sign in with an active work account.");
+    if (appClosed(user.closed).sends.includes("quote")) throw new Error(SEND_REFUSED.quote);
+    const principalView = isPrincipalAccount(user);
     const build = quoteBuild(input.build);
     const client = await session("member_quote", principalView);
     const context = await rpc<{ bands: MemberBand[]; kpiItems?: unknown }>(
@@ -1591,7 +1592,9 @@ export async function cancelMemberRequest(id: string): Promise<MemberOutcome<Mem
 
 /** Refuses a send whose page's Create box was unticked for the caller (lib/member/app-pages.ts). */
 async function mustSend(page: "requests" | "track"): Promise<void> {
-  if (appClosed((await getMemberUser())?.closed).sends.includes(page)) throw new Error(SEND_REFUSED[page]);
+  const user = await getMemberUser();
+  if (!user?.is_active) throw new Error("Sign in with an active work account.");
+  if (appClosed(user.closed).sends.includes(page)) throw new Error(SEND_REFUSED[page]);
 }
 
 /**

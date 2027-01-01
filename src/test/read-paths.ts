@@ -213,6 +213,9 @@ export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
   erp_sync_unmatched_agents: ['comm_sub_departments', 'departments', 'sales_import_batches', 'sales_orders'],
   get_director_advance_opening_balance: ['director_advance_offsets', 'director_payouts'],
   gl_net_by_account: ['journal_entries', 'journal_lines'],
+  // Does the database answer (mig 20270101171500): says the time, reads nothing. No page asks it — the watch outside Venture
+  // does, every minute, with the publishable key (watch/src/places.ts).
+  health_ping: [],
   // The ERP's own path is the service role; Comm Cal's "reopen a month" replays
   // the held deliveries through it under the session (replayHeldErpEvents).
   // (Its body says "claims" only in a comment.)
@@ -229,6 +232,8 @@ export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
   lookup_eis: ['eis_act800_schedule'],
   lookup_epf: ['epf_third_schedule'],
   lookup_socso: ['socso_act4_schedule'],
+  // Who is calling, in one question (mig 20270101230000): the caller's own row; the five readers it calls are DEFINER.
+  current_caller: ['users'],
   match_erp_salesperson: ['comm_agent_aliases', 'comm_order_releases', 'comm_runs', 'comm_sub_departments', 'departments', 'sales_import_batches', 'sales_order_lines', 'sales_orders'],
   // Transfer from the waiting list (mig 20261010150000): the roster row as the caller; the request through two DEFINER functions.
   member_transfer_waiting: ['hr_staff_costs', 'titles'],
@@ -479,7 +484,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'att_file', 'att_remind',
   // Lead View (mig 20261016300200): each asks has_any_action(leads.*).
   'lead_config', 'lead_inbox', 'lead_inbox_ads', 'lead_inbox_more', 'lead_inbox_totals', 'lead_sync_unread', 'lead_sync_check', 'lead_sync_chat', 'lead_thread', 'lead_list', 'lead_reply', 'lead_simulate', 'lead_save_card',
-  'lead_handoff', 'lead_set_outcome', 'lead_leads', 'lead_set_stage', 'lead_info', 'lead_save_info', 'lead_business_hours', 'lead_save_hours', 'lead_save_template', 'lead_reply_rules', 'lead_save_reply_rules', 'lead_follow_up_settings', 'lead_save_follow_up', 'lead_follow_up_due', 'lead_follow_up_start', 'lead_follow_up_done', 'lead_library', 'lead_save_library_item', 'lead_remove_library_item', 'lead_data_files', 'lead_ai_more', 'lead_ai_earlier', 'lead_ai_memory_used', 'lead_ai_corrections', 'lead_save_ai', 'lead_ai_draft_kept', 'lead_save_data_file', 'lead_remove_data_file', 'lead_data_folders', 'lead_save_data_folder', 'lead_remove_data_folder', 'lead_data_file_until', 'lead_link_checked', 'lead_link_text', 'lead_file_text', 'lead_file_texts', 'lead_set_data_outlets', 'lead_quick_replies', 'lead_save_quick_replies', 'lead_quick_reply_used', 'lead_pages', 'lead_connect_page', 'lead_set_page', 'lead_disconnect_page', 'lead_leave', 'lead_save_leave', 'lead_ai_dismissed', 'lead_ai_dismiss', 'lead_mark_lost', 'lead_reopen', 'lead_save_brand', 'lead_save_sales', 'lead_remove_sales',
+  'lead_handoff', 'lead_set_outcome', 'lead_leads', 'lead_set_stage', 'lead_info', 'lead_save_info', 'lead_business_hours', 'lead_save_hours', 'lead_save_template', 'lead_reply_rules', 'lead_save_reply_rules', 'lead_follow_up_settings', 'lead_save_follow_up', 'lead_follow_up_due', 'lead_follow_up_start', 'lead_follow_up_done', 'lead_library', 'lead_save_library_item', 'lead_remove_library_item', 'lead_data_files', 'lead_ai_more', 'lead_ai_catalogue', 'lead_ai_open', 'lead_ai_keep', 'lead_ai_earlier', 'lead_ai_memory_used', 'lead_ai_corrections', 'lead_save_ai', 'lead_ai_draft_kept', 'lead_save_data_file', 'lead_remove_data_file', 'lead_data_folders', 'lead_save_data_folder', 'lead_remove_data_folder', 'lead_data_file_until', 'lead_link_checked', 'lead_link_text', 'lead_file_text', 'lead_file_texts', 'lead_set_data_outlets', 'lead_quick_replies', 'lead_save_quick_replies', 'lead_quick_reply_used', 'lead_pages', 'lead_connect_page', 'lead_set_page', 'lead_disconnect_page', 'lead_leave', 'lead_save_leave', 'lead_ai_dismissed', 'lead_ai_dismiss', 'lead_mark_lost', 'lead_reopen', 'lead_save_brand', 'lead_save_sales', 'lead_remove_sales',
   'lead_flows', 'lead_save_flow', 'lead_remove_flow', 'lead_auto_categories', 'lead_save_auto_category', 'lead_remove_auto_category',
   'lead_knowledge', 'lead_save_knowledge', 'lead_remove_knowledge', 'lead_personas', 'lead_save_persona', 'lead_ai_context',
   'lead_ai_try_context', 'lead_ai_log_draft', 'lead_ai_draft_outcome', 'lead_campaigns', 'lead_campaign_audience', 'lead_consent', 'lead_insight_more',
@@ -711,7 +716,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // photos and homes written, a product put in a series, one typed here taken off, a series and the names on offer — Edit.
   'mkt_product_list', 'mkt_product', 'mkt_product_save', 'mkt_product_put', 'mkt_product_drop', 'mkt_product_series_save', 'mkt_product_series_drop', 'mkt_product_name', 'mkt_product_warranty',
   // …the photos drivers took of them (mig 20270101210000): read by Marketing · View; put in use, not used, taken down — Edit.
-  'mkt_delivery_book', 'mkt_delivery_press',
+  'mkt_delivery_book', 'mkt_delivery_press', 'mkt_delivery_edit', 'mkt_delivery_leftovers',
   // …the public copies of the photos its published stories show (mig 20261227223000): after a save of one's own — Marketing · Edit —,
   // and every hour (the service role).
   'mkt_product_copies',

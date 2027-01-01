@@ -1,44 +1,31 @@
-// What a camera app printed on a photo — an address, a map, where it was taken —, covered on the version customers see (2027-01-01; Loo: "照片上印着的地址、地图和 GPS，做给顾客看的版本时
-// 自动盖掉"). Each place is painted over with the colours that stand around it. Nothing of what stood there is used for it: no letter can be read out of what is left, however
-// it is looked at. Pure.
+// A driver's photo put right by hand before it is put in use (2027-01-01 — Loo: "给 marketing 他们自己手动按 use 之前，他们可以按 edit 那个照片，这样就不需要 AI 那边确认"): a place on it covered — an
+// address, a map —, cut down to a part of it, turned. Each step is kept in the pixels of the photo as it stood then, so that the last one can be taken back. Pure.
 
 /** In pixels from the photo's top left corner; `right` and `bottom` are the first that are not in it. */
 export interface Place { left: number; top: number; right: number; bottom: number }
+export type Step = { do: 'cover' | 'crop'; at: Place } | { do: 'turn' }
+
+/** The photo's size after these, one after the other; a turn is a quarter, clockwise. */
+export const sizeAfter = (size: readonly [number, number], steps: readonly Step[]) =>
+  steps.reduce<readonly [number, number]>(([w, h], s) => (s.do === 'turn' ? [h, w] : s.do === 'crop' ? [s.at.right - s.at.left, s.at.bottom - s.at.top] : [w, h]), size)
+
+/** What was drawn from one point to another, as far as it lies on the photo. Null: a press that did not move, which means nothing. */
+export function placeBetween([ax, ay]: readonly [number, number], [bx, by]: readonly [number, number], [w, h]: readonly [number, number]): Place | null {
+  const on = (v: number, most: number) => Math.round(Math.max(0, Math.min(most, v)))
+  const p: Place = { left: on(Math.min(ax, bx), w), top: on(Math.min(ay, by), h), right: on(Math.max(ax, bx), w), bottom: on(Math.max(ay, by), h) }
+  const least = Math.max(4, Math.round(Math.max(w, h) * 0.008))
+  return p.right - p.left < least || p.bottom - p.top < least ? null : p
+}
+
+// ── Covered ─────────────────────────────────────────────────────────────────
+
 export interface Pixels { data: Uint8ClampedArray; width: number; height: number }
-
-/** The longest side of what customers see. */
-const MOST = 2000
-/** An AI is shown a picture as it is up to so many squares of 28 px (Claude 4.7 and later); a larger one is made smaller first, and the places it names are those of the smaller
- * one. What customers see is never larger: a place is where the AI says it is. */
-const SQUARES = 4784
-export function shownSize(w: number, h: number): readonly [number, number] {
-  let k = Math.min(1, MOST / Math.max(w, h))
-  const size = () => [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))] as const
-  while (Math.ceil(size()[0] / 28) * Math.ceil(size()[1] / 28) > SQUARES) k *= 0.995
-  return size()
-}
-
-const meet = (a: Place, b: Place) => a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom
-/** The places to paint: each a little larger than it was named, for a letter may stand out of it; those that meet are one. */
-export function placesToCover(found: readonly Place[], w: number, h: number): Place[] {
-  const more = Math.max(6, Math.round(Math.max(w, h) * 0.01))
-  const out: Place[] = []
-  for (const f of found) {
-    let p: Place = { left: Math.max(0, Math.floor(f.left) - more), top: Math.max(0, Math.floor(f.top) - more), right: Math.min(w, Math.ceil(f.right) + more), bottom: Math.min(h, Math.ceil(f.bottom) + more) }
-    if (p.right <= p.left || p.bottom <= p.top) continue
-    for (let i = out.findIndex(x => meet(x, p)); i >= 0; i = out.findIndex(x => meet(x, p))) {
-      const [x] = out.splice(i, 1)
-      p = { left: Math.min(x.left, p.left), top: Math.min(x.top, p.top), right: Math.max(x.right, p.right), bottom: Math.max(x.bottom, p.bottom) }
-    }
-    out.push(p)
-  }
-  return out
-}
-/** How much of the photo they are, 0 to 1. */
-export const shareOf = (places: readonly Place[], w: number, h: number) => places.reduce((n, p) => n + (p.right - p.left) * (p.bottom - p.top), 0) / (w * h)
-
 /** So many pixels outside a side say its colour. */
 const DEEP = 6
+/** What has to be read of the photo for it: the place, and what stands just outside it. */
+export const roundIt = (p: Place, [w, h]: readonly [number, number]): Place =>
+  ({ left: Math.max(0, p.left - DEEP), top: Math.max(0, p.top - DEEP), right: Math.min(w, p.right + DEEP), bottom: Math.min(h, p.bottom + DEEP) })
+
 /** The colours along one side of a place, just outside it: the sum of those before each, so that the mean of any run of them is one step. */
 function sideOf({ data, width }: Pixels, length: number, at: (i: number, out: number) => readonly [x: number, y: number], rows: number) {
   const sums = new Float64Array((length + 1) * 3)
@@ -56,7 +43,8 @@ function sideOf({ data, width }: Pixels, length: number, at: (i: number, out: nu
 }
 
 /** Paints one place over: every pixel the mix of the colours outside its four sides, the nearer the more — and the further in, the wider the run of them, so that they run
- * into each other. A side that is the photo's own edge has none. */
+ * into each other. Nothing of what stood there is used for it: no letter can be read out of what is left, however it is looked at. A side that is the photo's own edge has no
+ * colours. */
 export function cover(p: Pixels, place: Place): void {
   const { left, top, right, bottom } = place
   const [w, h] = [right - left, bottom - top]
