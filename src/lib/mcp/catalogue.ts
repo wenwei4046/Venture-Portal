@@ -25,7 +25,7 @@ export interface Catalogue {
  * drafts, the facts kept from customers, the homes nobody put in use: `marketing_product_story` reads what may be told —, the
  * deliveries its photos come from, with their orders' numbers, and the permission helpers, which answer about the caller and say nothing.
  */
-const KEPT_BACK = /^(view_as_|guest_link|mkt_chat_|mkt_product$|mkt_product_list$|mkt_delivery_|push_|current_|has_|may_|approver_may|ai_connector_|_)|private_fields|signature/
+const KEPT_BACK = /^(view_as_|guest_link|mkt_chat_|mkt_product$|mkt_product_list$|mkt_delivery_|crm_rest$|push_|current_|has_|may_|approver_may|ai_connector_|_)|private_fields|signature/
 
 /**
  * The catalogue as the agent sees it: what is kept back is not there at all. `reports`: the functions the pages ask, the

@@ -3,7 +3,7 @@
  * the database would give. A small database is played here — rows stamped by the transaction that wrote them, as
  * PostgreSQL's xmin, and a reader who sees some of the customers — and changed at random, both ways of reading side by side.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { crmDataFromRows, eventFromRow, type CrmContactRowX, type CrmData, type CrmDataRows, type CrmEventRow, type CrmMessageRowX } from "./crm-data";
@@ -289,6 +289,9 @@ describe("crm_pulse watches every table the CRM is read from", () => {
   const actions = readFileSync(resolve(process.cwd(), "src/app/(member)/member/crm-actions.ts"), "utf8").replace(/\r\n/g, "\n");
   const migration = (name: string) => readFileSync(resolve(process.cwd(), "supabase/migrations", name), "utf8").replace(/\r\n/g, "\n");
   const sql = migration("20261225050500_crm_only_what_changed.sql"), orders = migration("20261226060000_a_sales_order_names_its_chat.sql");
+  /** All but the chats is one function (2027-01-02): its tables and the functions it calls are in its body, the last one there is. */
+  const rest = readdirSync(resolve(process.cwd(), "supabase/migrations")).sort().map(migration).filter(m => m.includes("FUNCTION public.crm_rest()")).at(-1)!;
+  const body = rest.slice(rest.indexOf("$function$"), rest.lastIndexOf("$function$"));
   const reading = actions.slice(actions.indexOf("/* ── Reading the CRM"), actions.indexOf("export async function syncCrm"));
   /** What the functions it calls read (production's bodies, 2026-12-25). */
   const BEHIND: Record<string, string[]> = {
@@ -299,8 +302,10 @@ describe("crm_pulse watches every table the CRM is read from", () => {
     crm_contacts_since: ["crm_contacts"], crm_messages_since: ["crm_messages"], crm_events_since: ["crm_events"],
   };
   it("the tables it names, and those behind the functions it calls", () => {
-    const tables = [...reading.matchAll(/\.from\("([a-z_]+)"\)/g)].map(m => m[1]), calls = [...reading.matchAll(/\.rpc\("([a-z_]+)"/g)].map(m => m[1]);
-    expect(tables.length).toBeGreaterThan(20);
+    const tables = [...reading.matchAll(/\.from\("([a-z_]+)"\)/g), ...body.matchAll(/FROM public\.([a-z_]+)/g)].map(m => m[1]);
+    const calls = [...reading.matchAll(/\.rpc\("([a-z_]+)"/g), ...body.matchAll(/public\.([a-z_]+)\(\)/g)].map(m => m[1]).filter(c => c !== "crm_rest");
+    expect(reading).toContain('db.rpc("crm_rest")');
+    expect([new Set(tables).size, new Set(calls).size]).toEqual([24, 10]);
     expect(calls.filter(c => !(c in BEHIND))).toEqual([]);
     const pulse = sql.slice(sql.indexOf("FUNCTION public.crm_pulse()"), sql.indexOf("-- ── What was written since a look"))
       // …and what 20261226060000 swapped into it.
