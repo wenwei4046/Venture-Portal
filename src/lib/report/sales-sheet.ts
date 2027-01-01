@@ -116,7 +116,8 @@ const money = (v: unknown) => (typeof v === 'number' ? String(Math.round(v * 100
  */
 export function parseSheet(bytes: ArrayBuffer | Uint8Array, outlets: { id: string; name: string }[]): ParsedSheet {
   // raw: a CSV's cells stay the text the sheet shows — never guessed into US-order dates (10/12 is 10 Dec here).
-  const wb = read(bytes, { type: 'array', cellDates: false, raw: true })
+  // codepage: Google's CSV is UTF-8 and does not say so; untold, every Chinese word of it was kept garbled (2027-01-01).
+  const wb = read(bytes, { type: 'array', cellDates: false, raw: true, codepage: 65001 })
   for (const sheetName of wb.SheetNames) {
     const grid = utils.sheet_to_json<unknown[]>(wb.Sheets[sheetName], { header: 1, raw: true, defval: '' })
     const h = grid.slice(0, 10).findIndex((r) => {
