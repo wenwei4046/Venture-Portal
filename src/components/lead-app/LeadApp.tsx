@@ -305,6 +305,9 @@ export default function LeadApp(p: LeadAppProps) {
     void act.quickReplyUsed(r.id)
     boxRef.current?.focus()
   }
+  // The comment being answered in public; any other is answered in private (2026-12-30).
+  const [openId, setOpenId] = useState<string | null>(null)
+  const publicly = chatContact?.channel === 'comment' && openId === chatContact.id
   const send = () => {
     const id = chatId
     if (!id) return
@@ -314,7 +317,7 @@ export default function LeadApp(p: LeadAppProps) {
     setPending(m => ({ ...m, [id]: [...(m[id] ?? []), mine] }))
     setDrafts(d => ({ ...d, [id]: '' }))
     startBusy(async () => {
-      const r = await act.replyToLead(id, text)
+      const r = await (publicly ? act.replyToLead(id, text, true) : act.replyToLead(id, text))
       if (!r.ok) {
         flash(r.reason, true)
         setDrafts(d => ({ ...d, [id]: d[id] ? d[id] : text }))
@@ -673,6 +676,7 @@ export default function LeadApp(p: LeadAppProps) {
           onConfirm={() => confirmPhone(chatContact)} onNotPhone={() => notPhone(chatContact)} onHand={() => handOver(chatContact)}
           draft={draft} onDraft={setDraft} onSend={send} onMicDown={micDown} onMicUp={() => micEnd(true)} onMicCancel={() => micEnd(false)} rec={rec}
           onPickFile={pickFile} onPickCamera={pickFile} onEmoji={() => setSheet('emoji')} canReply={p.canReply} busy={busy} listRef={listRef} boxRef={boxRef}
+          comment={chatContact.channel === 'comment' ? { publicly, onPick: v => setOpenId(v ? chatContact.id : null) } : null}
           quick={qm?.matches.slice(0, 8) ?? []} onQuick={pickQuick} />
       ) : null}
 

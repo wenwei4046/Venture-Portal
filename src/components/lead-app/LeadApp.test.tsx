@@ -136,6 +136,22 @@ describe('a chat', () => {
     await flush()
     expect(toast()).toBe('Hold to record a voice note')
   })
+  it('answers a comment in private, or in public once picked', async () => {
+    const { actions } = setup({ contacts: leadSample('2026-11-27').contacts.map(c => (c.id === 'nh' ? { ...c, channel: 'comment' as const } : c)) })
+    actions.readThread.mockResolvedValue({ ok: true, data: null as never })
+    await openChat('Nurul Huda')
+    const say = async (text: string) => {
+      const box = screen.getByRole('textbox', { name: 'Reply' })
+      fireEvent.change(box, { target: { value: text } })
+      fireEvent.keyDown(box, { key: 'Enter' })
+      await flush()
+    }
+    await say('Hi')
+    expect(actions.replyToLead).toHaveBeenLastCalledWith('nh', 'Hi')
+    fireEvent.click(screen.getByRole('button', { name: 'Public reply' }))
+    await say('Thank you')
+    expect(actions.replyToLead).toHaveBeenLastCalledWith('nh', 'Thank you', true)
+  })
   it('confirms a phone found in the chat', async () => {
     const { actions } = setup()
     await openChat('Nurul Huda')

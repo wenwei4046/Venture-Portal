@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { commentThreads, igCommentThreads, sweepAllComments } from './meta-comments'
-import { deliverToComment, COMMENT_SHUT } from './messenger'
+import { deliverToComment, replyUnderComment, COMMENT_SHUT } from './messenger'
+import { isPublicReply } from './inbox'
 
 const P = '5550001'
 const at = (m: number) => `2026-12-29T10:0${m}:00+0000`
@@ -71,6 +72,24 @@ describe('sweepAllComments', () => {
     }) as unknown as typeof fetch
     expect(await sweepAllComments({ rpc, from } as unknown as SupabaseClient, 'system-token-a', f)).toEqual([{ pageId: '5550001', added: null }, { pageId: '5550002', added: 1 }])
     expect(rpc).toHaveBeenLastCalledWith('lead_sync_comments', { p_page: '5550002', p_threads: [expect.objectContaining({ id: '9_1', adId: '77' })] })
+  })
+})
+
+describe('replyUnderComment', () => {
+  it('posts under the comment, each app by its own address, and gives Meta’s reason when refused', async () => {
+    const sent: string[] = []
+    const f = (answer: object, status = 200) => (async (u: string, init?: RequestInit) => {
+      if (init?.method === 'POST') { sent.push(new URL(u).pathname.replace(/^\/v[^/]+/, ''), String(init.body)); return Response.json(answer, { status }) }
+      return Response.json({ access_token: 't' })
+    }) as unknown as typeof fetch
+    expect(await replyUnderComment({ pageId: '5550006', commentId: '1_11', body: 'Hi' }, 'system-token-e', f({ id: '1_12' }))).toEqual({ mid: '1_12' })
+    expect(await replyUnderComment({ pageId: '5550006', commentId: '1791', body: 'Hi', ig: true }, 'system-token-e', f({ id: '1792' }))).toEqual({ mid: '1792' })
+    expect(sent).toEqual(['/1_11/comments', '{"message":"Hi"}', '/1791/replies', '{"message":"Hi"}'])
+    expect(await replyUnderComment({ pageId: '5550006', commentId: '1_11', body: 'Hi' }, 'system-token-e', f({ error: { message: 'Gone' } }, 400))).toEqual({ error: 'Facebook did not post the reply: Gone' })
+  })
+  it('a public answer is known by its id, a private one is not', () => {
+    const out = (mid: string | null) => isPublicReply({ direction: 'out', mid })
+    expect([out('1_12'), out('1792'), out('m_1'), out('aWdfZAG1'), out(null), isPublicReply({ direction: 'in', mid: '1_12' })]).toEqual([true, true, false, false, false, false])
   })
 })
 

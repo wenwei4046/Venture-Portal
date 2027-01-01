@@ -265,6 +265,11 @@ export function visitShown(value: string): string {
 }
 
 /** Who an outgoing message is from, as the bubble's byline reads: "CS · Mei Ling", "Template · Size question", "✦ AI Agent". */
+/** An answer under the post, for all to read: its id is a comment's (digits), where a private message's never is. */
+export function isPublicReply(m: Pick<LeadMessage, 'direction' | 'mid'>): boolean {
+  return m.direction === 'out' && /^\d+(_\d+)?$/.test(m.mid ?? '')
+}
+
 export function bylineOf(m: Pick<LeadMessage, 'sender' | 'byName'>): string {
   if (m.sender === 'cs') return `CS · ${m.byName}`
   if (m.sender === 'ai') return '✦ AI Agent'

@@ -74,6 +74,7 @@ export async function deliver(o: Outgoing, systemToken: string | undefined, now:
 }
 
 export const COMMENT_SHUT = 'A comment can be answered for 7 days — this one is older.'
+export const PUBLIC_GONE = 'This chat is private now, so nothing was posted. Answer in public on the post itself.'
 export const COMMENT_FILES = 'The first answer to a comment is words only. Send the file once the customer writes back.'
 
 /**
@@ -105,6 +106,28 @@ export async function deliverToComment(o: { pageId: string | null; commentId: st
     return { error: messengerError(r.status, j) }
   } catch {
     return { error: 'Could not reach Messenger. Try again.' }
+  }
+}
+
+/**
+ * A public answer under a comment (2026-12-30 — the user: "要在帖子下面公开回复 … 要做"): anybody who sees the post reads
+ * it, and it has no 7-day limit. `commentId` = the comment itself, never a reply under it (Instagram takes only that).
+ */
+export async function replyUnderComment(o: { pageId: string | null; commentId: string; body: string; ig?: boolean }, systemToken: string | undefined, fetchImpl: typeof fetch = fetch): Promise<Delivered> {
+  if (!o.pageId) return { error: NO_PAGE }
+  if (!systemToken) return { error: NOT_CONNECTED }
+  const token = await pageToken(o.pageId, systemToken, fetchImpl)
+  if (!token) return { error: NO_PAGE_TOKEN }
+  const app = o.ig ? 'Instagram' : 'Facebook'
+  try {
+    const r = await fetchImpl(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(o.commentId)}/${o.ig ? 'replies' : 'comments'}`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: o.body }),
+    })
+    const j = (await r.json().catch(() => null)) as { id?: string; error?: { message?: string } } | null
+    if (r.ok && j?.id) return { mid: j.id }
+    return { error: `${app} did not post the reply${j?.error?.message ? `: ${j.error.message}` : '.'}` }
+  } catch {
+    return { error: `Could not reach ${app}. Check the post before you try again.` }
   }
 }
 

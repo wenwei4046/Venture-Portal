@@ -20,7 +20,7 @@ import { NOTE_MAX, type FolderColor } from './data-center'
 import { readLink } from './link-read'
 import { textFresh } from './file-text'
 import { readAndKeep } from './file-text-server'
-import { COMMENT_FILES, deliver, deliverFile, deliverToComment, sendReaction } from './messenger'
+import { COMMENT_FILES, deliver, deliverFile, deliverToComment, PUBLIC_GONE, replyUnderComment, sendReaction } from './messenger'
 import { pageToken, profileName } from '@/lib/messenger/send'
 import { markSeen } from './meta-sync'
 import type { OlderFilter } from './inbox-totals'
@@ -128,22 +128,22 @@ export async function readThread(contactId: string): Promise<LeadOutcome<LeadThr
  * brand's Page (lib/leads/messenger.ts, mig 20261026110000) and Meta's answer kept (lead_reply_sent). A test
  * conversation is only recorded. The reply is saved whatever Meta says; `notSent` says why it did not go.
  */
-export async function replyToLead(contactId: string, body: string): Promise<LeadOutcome<{ id: number; notSent: string | null }>> {
+export async function replyToLead(contactId: string, body: string, publicly = false): Promise<LeadOutcome<{ id: number; notSent: string | null }>> {
   await requireActionOn('/leads', 'leads', 'create')
   const saved = await call<number>('lead_reply', { p_contact: contactId, p_body: body }, 'The reply was not saved.')
   if (!saved.ok) return saved
-  return { ok: true, data: { id: saved.data, notSent: await deliverReply(saved.data) } }
+  return { ok: true, data: { id: saved.data, notSent: await deliverReply(saved.data, null, publicly) } }
 }
 
 /**
  * Answer one message of the conversation (mig 20261027220000 — the user: "能回复特定的内容"): recorded as a reply that
  * quotes it, then sent with Meta's `reply_to`, so the customer sees the quote above it as in Messenger.
  */
-export async function replyToMessage(contactId: string, body: string, messageId: number): Promise<LeadOutcome<{ id: number; notSent: string | null }>> {
+export async function replyToMessage(contactId: string, body: string, messageId: number, publicly = false): Promise<LeadOutcome<{ id: number; notSent: string | null }>> {
   await requireActionOn('/leads', 'leads', 'create')
   const saved = await call<{ id: number; replyToMid: string }>('lead_reply_to', { p_contact: contactId, p_body: body, p_message: messageId }, 'The reply was not saved.')
   if (!saved.ok) return saved
-  return { ok: true, data: { id: saved.data.id, notSent: await deliverReply(saved.data.id, saved.data.replyToMid) } }
+  return { ok: true, data: { id: saved.data.id, notSent: await deliverReply(saved.data.id, saved.data.replyToMid, publicly) } }
 }
 
 /**
@@ -170,8 +170,8 @@ export async function reactToMessage(messageId: number, emoji: string | null): P
   return { ok: true, data: null }
 }
 
-/** Send a reply just recorded; null when it went (or is a test's, kept here only), else why not. */
-async function deliverReply(messageId: number, replyToMid: string | null = null): Promise<string | null> {
+/** Send a reply just recorded; null when it went (or is a test's, kept here only), else why not. `publicly`: under the comment, for all to read. */
+async function deliverReply(messageId: number, replyToMid: string | null = null, publicly = false): Promise<string | null> {
   const target = await quiet<{ isTest: boolean; channel: string; pageId: string | null; psid: string; commentId?: string | null; commentIg?: boolean; body: string; lastInAt: string | null } | null>(
     'lead_reply_target', { p_message: messageId }, '')
   // Before mig 20261026110000 (no lead_reply_target), or a test conversation: recorded, as it always was.
@@ -180,7 +180,10 @@ async function deliverReply(messageId: number, replyToMid: string | null = null)
   // Messenger and Instagram Direct both go through the brand's Facebook Page (mig 20261027110010 keeps it on an
   // Instagram conversation); the PSID is the Instagram-scoped id there.
   const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
-  const result: { mid: string; psid?: string | null } | { error: string } = t.channel === 'comment'
+  const result: { mid: string; psid?: string | null } | { error: string } = publicly
+    // A comment's chat keeps the comment's own id; one that has gone on as a private chat gets nothing it was not meant for.
+    ? t.channel === 'comment' ? await replyUnderComment({ pageId: t.pageId, commentId: t.psid, ig: t.commentIg, body: t.body }, token) : { error: PUBLIC_GONE }
+    : t.channel === 'comment'
     ? await deliverToComment({ pageId: t.pageId, commentId: t.commentId ?? null, ig: t.commentIg, body: t.body, lastInAt: t.lastInAt }, token)
     : t.channel === 'whatsapp'
     ? await deliverWhatsApp({ number: t.pageId, waId: t.psid, body: t.body, lastInAt: t.lastInAt, replyToMid }, token)
