@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bookFromRow, factsOfSofa, homeWith, keysOf, moved, nextAfter, NO_DESK, pressed, rowsOn, shapeOf, tabOf, withBook, withFact, withPhoto,
+  bookFromRow, factsOfSofa, homeWith, keysOf, moved, nextAfter, NO_DESK, pressed, rowsOn, shapeOf, tabOf, unlike, withBook, withFact, withPhoto,
   type Delivery, type DeliveryPhoto, type Desk,
 } from './deliveries'
 import { productFields, productPatch, productClashes, rebaseProduct, type ProductFields } from './story-edit'
@@ -44,6 +44,8 @@ describe('which photos stand where', () => {
     expect(ids(d, 'new')).toEqual([['b|k', 'b1 b2'], ['b|x', 'b1 b2'], ['c|', 'c1'], ['a|k', 'a1 a2']])
     expect(ids(d, 'new', 'x')).toEqual([['b|x', 'b1 b2']])
     expect(rowsOn(d, 'new').map(r => r.sofas.length)).toEqual([2, 1, 0, 1])
+    // The same sofa bought twice comes as two (one delivery in a hundred): one to Marketing, which is not asked which of them a photo shows.
+    expect(rowsOn(d, 'new').map(r => unlike(r).length)).toEqual([1, 1, 0, 1])
   })
   it('in use and not used: what was pressed last first, under the product it was pressed for', () => {
     const use = (id: string, key: string, at: string, more = {}) => photo(id, 1, { stands: 'use', key, by: 'Mei', at, ...more })
