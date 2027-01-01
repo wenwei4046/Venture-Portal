@@ -14,3 +14,9 @@ export const showroomFields = (brands: string[]): LogFieldDef[] => {
     f('addOns', 'Item Add On', 'text', 'sold', false), f('sales', 'Purchase Amount (RM)', 'number', 'sold'), f('remarks', 'Remarks', 'long', 'result', false),
   ]
 }
+
+const words = (l: string): LogOption[] => l.split('、').map(v => ({ v, label: v }))
+const NOT = '价钱、还在比较、新家还没好、要量尺寸或选颜色、要问家人、送货时间、没有喜欢的款、只是看看、其他'
+/** Why, asked of each status (mig 20270101120000 › showroom_log_whys_seed), as the link is handed them: apart from the fields. */
+export const showroomWhys = (): LogFieldDef[] => ([['why_follow_up', '为什么还没买', NOT], ['why_close_sales', '为什么买', '款式喜欢、试了舒服、价钱、优惠、送货时间、sales 讲解清楚、朋友介绍、其他'], ['why_not_buying', '为什么不买', NOT]] as const)
+  .map(([key, label, choices]) => ({ key, label, kind: 'many', section: 'result', must: true, options: words(choices) }))
