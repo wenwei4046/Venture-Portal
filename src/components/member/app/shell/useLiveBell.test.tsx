@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Notice, Notices } from "@/lib/push/notices";
 import type { RevenueSource, TrackRead } from "../source";
@@ -20,6 +20,7 @@ vi.mock("@/lib/supabase/client", () => ({
       subscribe: () => { realtime.joined.push({ name, private: isPrivate }); return channel; },
     };
     return {
+      getChannels: () => [],
       realtime: { setAuth: async () => { realtime.authed++; } },
       channel: (n: string, opts: { config: { private: boolean } }) => { name = n; isPrivate = opts.config.private; return channel; },
       removeChannel: async () => { realtime.removed++; realtime.handlers = {}; return "ok"; },
@@ -55,7 +56,7 @@ const visibility = (state: "hidden" | "visible") => act(() => {
 });
 
 beforeEach(() => { realtime.handlers = {}; realtime.joined = []; realtime.authed = 0; realtime.removed = 0; vi.useFakeTimers(); });
-afterEach(() => { vi.useRealTimers(); vi.clearAllMocks(); Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); });
+afterEach(() => { cleanup(); vi.runOnlyPendingTimers(); vi.useRealTimers(); vi.clearAllMocks(); Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); });
 
 describe("useLiveBell", () => {
   const base = { enabled: true, account: "u1", gen: 0, track: tracked };
@@ -157,6 +158,7 @@ describe("useLiveBell", () => {
     const live = renderHook(() => useLiveBell({ ...base, initial, source, onSnapshot: vi.fn() }));
     await flush();
     live.unmount();
+    await act(async () => { vi.advanceTimersByTime(0); });
     expect(realtime.removed).toBe(1);
     realtime.joined = [];
     const off = renderHook(() => useLiveBell({ ...base, enabled: false, initial, source, onSnapshot: vi.fn() }));
