@@ -36,3 +36,10 @@ export async function pressMktDelivery(photo: string, what: Press | 'facts', key
   const was = isRow(data.was) ? { home: homeFromRow(data.was), place: Number(data.was.place) || 0 } : null
   return { ok: true, n: data.n as Counts, stands: data.stands === 'use' || data.stands === 'no' ? data.stands : null, home: isRow(data.home) ? homeFromRow(data.home) : null, was }
 }
+
+/** The file a photo that is not in use was changed to by hand, just put into the bucket — null: the driver's own again. `was`: what stood for it where it was changed. */
+export async function editMktDelivery(photo: string, path: string | null, was: string | null): Promise<{ ok: true } | { ok: false; reason: string; stale?: true }> {
+  await requireActionOn('/marketing/product', 'marketing', 'edit')
+  const { error } = await (await client()).rpc('mkt_delivery_edit', { p_photo: String(photo), p_path: path === null ? null : String(path), p_was: was === null ? null : String(was) })
+  return error ? { ok: false, reason: error.message?.trim() || UNSAVED, ...(error.code === 'PT409' ? { stale: true as const } : {}) } : { ok: true }
+}

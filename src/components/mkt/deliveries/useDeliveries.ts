@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { pressMktDelivery, type HomePress, type PressDone } from '@/lib/marketing/delivery-actions'
+import { editMktDelivery, pressMktDelivery, type HomePress, type PressDone } from '@/lib/marketing/delivery-actions'
 import {
   bookFromRow, homeWith, moved, NO_DESK, pressed, rowsOn, tabOf, withBook, withPhoto, type Counts, type Delivery, type DeliveryPhoto, type DeliveryRow, type DeliveryTab, type Desk, type Press,
 } from '@/lib/marketing/deliveries'
@@ -11,7 +11,7 @@ import { fileRoute } from '@/lib/storage/browser'
 import { createClient } from '@/lib/supabase/client'
 import { useTell, type Tell } from '../campaign/useTell'
 import { forget } from '../product/store'
-import { makeHome, takeBack, type Made } from './make'
+import { keepEdit, makeHome, takeBack, type Made } from './make'
 
 // The photos drivers took, as Marketing presses through them (Product › From deliveries, and a product's own Homes): read a tab at a time, sixty photos at once, in the browser
 // on the person's own session; a press is on the screen at once and done behind it. *Use* takes longest — the version customers see is made first (make.ts) — and nobody waits
@@ -51,7 +51,7 @@ async function make(photo: DeliveryPhoto): Promise<Made> {
   if (making >= AT_ONCE) await new Promise<void>(go => waiting.push(go))
   making++
   try {
-    const r = await fetch(fileRoute('marketing', photo.path ?? ''), { cache: 'no-store' })
+    const r = await fetch(fileRoute('marketing', standsAs(photo) ?? ''), { cache: 'no-store' })
     return r.ok ? await makeHome(await r.blob()) : { ok: false, why: UNREAD }
   } catch {
     return { ok: false, why: UNREAD }
@@ -77,6 +77,8 @@ export interface Deliveries {
   notInUse: (row: DeliveryRow, photo: DeliveryPhoto) => void
   /** What is known of these homes in use, put right. */
   fix: (photos: readonly string[], facts: HomeFacts) => void
+  /** One that is not in use, as somebody changed it by hand — null: the driver's own again. Answers why it could not be kept. */
+  edit: (photo: DeliveryPhoto, pic: HTMLCanvasElement | null) => Promise<string | null>
 }
 
 /** `only`: one product's. `onProduct`: what stands on a product changed. */
@@ -214,9 +216,26 @@ export function useDeliveries(say: Tell, { only, onProduct }: { only?: string; o
     return () => window.removeEventListener('beforeunload', warn)
   }, [typed])
 
+  /** `to` stands for the photo from now on; `was` did until then. */
+  const setEdit = useCallback(async (photo: string, to: string | null, was: string | null): Promise<string | null> => {
+    const r = await inLine([photo], () => editMktDelivery(photo, to, was)).catch(() => ({ ok: false as const, reason: 'It could not be saved. Please try again.' }))
+    if (r.ok) { setDesk(d => withPhoto(d, photo, p => ({ ...p, edit: to }))); return null }
+    if ('stale' in r) (['new', 'no'] as const).forEach(t => { if (live.current.shown.read[t]) void load(t) })
+    return r.reason
+  }, [load])
+  const edit = useCallback(async (photo: DeliveryPhoto, pic: HTMLCanvasElement | null) => {
+    const kept = pic ? await keepEdit(pic) : { ok: true as const, path: null }
+    if (!kept.ok) return `The photo is not changed: ${kept.why}`
+    const no = await setEdit(photo.id, kept.path, photo.edit)
+    if (!no) tell(kept.path ? 'The photo is changed' : 'As the driver took it', () => void setEdit(photo.id, photo.edit, kept.path).then(why => { if (why) tell(why) }))
+    return no
+  }, [setEdit, tell])
+
   const n = useMemo(() => now.reduce((c, g) => moved(c, g.from, g.to), desk.n), [desk.n, now])
   const busy = useMemo(() => new Set(now.flatMap(g => (g.to === 'use' ? [g.photo] : []))), [now])
-  return { desk: shown, n, reading, failed, busy, load: useCallback((t: DeliveryTab, more?: boolean) => void load(t, more), [load]), putInUse, notInUse, fix }
+  return { desk: shown, n, reading, failed, busy, load: useCallback((t: DeliveryTab, more?: boolean) => void load(t, more), [load]), putInUse, notInUse, fix, edit }
 }
+/** The file that stands for a photo: as somebody changed it by hand, else as the driver took it. */
+export const standsAs = (p: DeliveryPhoto) => p.edit ?? p.path
 /** Every photo of a delivery that stands somewhere, in the order they were taken. */
 export const photosOf = (d: Delivery) => d.photos.filter(p => tabOf(p))
