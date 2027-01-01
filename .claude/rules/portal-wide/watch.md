@@ -45,7 +45,7 @@ A Cloudflare Worker with a D1 of its own, in `watch/`, live since 2027-01-02 at 
 **FOR CLAUDE, EVERY HOUR: `GET /feed` (2027-01-01 — the user: "事故记录要留一个安全的只读方法，给 Claude 每小时看一次"; chosen from three plans):** what the page shows, as JSON, behind an Access application and a service token of its own (`feed.ts`, `access.ts` › `isReader`; `watch/README.md` › For Claude).
 - **That key reads, and opens nothing else**: a service token has no email, so `/status` and its buttons stay shut to it, and the owner's sign-in does not open `/feed`. Nothing under `/feed` may ever write, 收到 included.
 - It tells how many phones can be rung and nothing else of them, and no key. Without its two secrets it is shut (503), and the watch rings all the same.
-- It says when the watch has stopped looking — what nobody else would notice.
+- It says when the watch has stopped looking, and when there is no phone to ring — what nobody else would notice. The reader is a cloud scheduled task (`watch/README.md` › Who reads it): with nothing new it says one line, and else tells the owner through the Claude app.
 
 **Known, left:**
 - Only the hourly reading watches the watch: for up to an hour nobody knows that it has stopped.
