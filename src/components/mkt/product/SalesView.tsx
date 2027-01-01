@@ -88,7 +88,10 @@ export default function SalesView({ d, series, brand, v, go, onStory }: { d: Pro
           <div className={s.media} ref={media} data-media="" {...drag}><Media shot={shown} alt={d.name} whole={plain || photo} /></div>
           {!plain && !photo ? <div className={s.fade} /> : null}
           {reading && !plain ? <div className={s.wash} /> : null}
-          {!photo && v.at === 'homes' && homes.length ? <div className={s.gallery}>{homes.map(h => <figure key={h.id}><Media shot={h} alt={homeWords(h)} /></figure>)}</div> : null}
+          {!photo && v.at === 'homes' && homes.length ? <div className={s.gallery}>{homes.map(h => {
+            const [sofa, place] = homeWords(h)
+            return <figure key={h.id}><Media shot={h} alt={sofa} /><figcaption><b>{sofa}</b>{place ? <span>{place}</span> : null}</figcaption></figure>
+          })}</div> : null}
           <header className={s.top}>
             <button type="button" aria-label="Back" onClick={() => (reading ? go({ reading: false }) : photo ? go({ details: true }) : toPhoto())}><Icon name="left" /></button>
             <BrandMark brand={brand} />

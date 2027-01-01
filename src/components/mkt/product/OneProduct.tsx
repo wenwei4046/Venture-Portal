@@ -268,7 +268,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
   /** One's own day needs no date. */
   const when = (at: string) => officeTime(at).format(officeDay(at).format('YYYY-MM-DD') === officeToday() ? 'HH:mm' : 'D MMM, HH:mm')
   // What is typed and not kept yet is on no tablet.
-  const moving = useMemo(() => moves(productPatch(productFields(doc), now)), [doc, now])
+  const moving = useMemo(() => moves(productPatch(productFields(doc), now), doc.live), [doc, now])
   const words = tabletWords(moving && stands === 'on' ? { ...d, tablet: { is: 'way', at: '', quiet: false } } : d, all, when)
   const published = d.typed ? TOLD : d.tablet ? READ : SOON
   const earlier = (): DropList => ({

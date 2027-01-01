@@ -1,7 +1,7 @@
 /**
  * The 2990 POS reads its products — `GET /api/pos/v1/products` (2026-12-27, docs/pos-sync/contract.md): what a question says, and what
  * the answer is. Which products, and what of each a customer may read — its spec, its story, its kind and series, never a price —, is the
- * database's (`pos_products_read`, mig 20261227223000). Pure.
+ * database's (`pos_products_asked`, migs 20261227223000 and 20270101220000). Pure.
  */
 
 /** Where the photos of a story written here are: the POS's media route passes them through. */
@@ -17,11 +17,14 @@ export interface ProductsAsked {
   have: string | null
   /** The products it could not put in. */
   not: string[]
+  /** It can show a product told by its homes alone (2027-01-01). */
+  homes: boolean
 }
 export function askedOf(url: string, headers: Headers): ProductsAsked {
   const tag = (headers.get('if-none-match') ?? '').trim().replace(/^W\//, '').replace(/^"(.*)"$/, '$1')
-  const not = (new URL(url).searchParams.get('not') ?? '').split(',').map(x => x.trim()).filter(x => MODEL.test(x))
-  return { have: VERSION.test(tag) ? tag : null, not: [...new Set(not)].slice(0, NAMED) }
+  const q = new URL(url).searchParams
+  const not = (q.get('not') ?? '').split(',').map(x => x.trim()).filter(x => MODEL.test(x))
+  return { have: VERSION.test(tag) ? tag : null, not: [...new Set(not)].slice(0, NAMED), homes: q.get('homes') === '1' }
 }
 
 export type ProductsAnswer =

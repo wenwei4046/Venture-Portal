@@ -64,10 +64,6 @@ export function withFact(f: HomeFacts, k: FactField, v: string): HomeFacts {
 }
 /** A home with these: its area and its layout are what they say, as the database has it. */
 export const homeWith = <H extends Pick<Home, 'area' | 'lay' | 'facts'>>(h: H, facts: HomeFacts): H => ({ ...h, facts, area: facts.town ?? '', lay: facts.layout ?? '' })
-/** What is known of a home, one of before among them: what its area and layout say. */
-export const knownOfHome = (h: Pick<Home, 'area' | 'lay' | 'facts'>): HomeFacts => h.facts ?? homeFacts({ town: h.area, layout: h.lay }) ?? {}
-export const sofaWords = (s: Pick<HomeFacts, 'layout' | 'colour'>) => [s.layout, s.colour].map(x => x?.trim()).filter(Boolean).join(' · ')
-export const placeWords = (f: Pick<HomeFacts, 'homeType' | 'town'>) => [f.homeType, f.town].map(x => x?.trim()).filter(Boolean).join(', ')
 
 // ── What is on the page ─────────────────────────────────────────────────────
 

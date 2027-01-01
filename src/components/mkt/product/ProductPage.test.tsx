@@ -908,6 +908,16 @@ describe('its spec and its homes', () => {
     await pass(0)
     expect([docOf('2392').homes[0].ok, docOf('2392').homesOn]).toEqual([true, false])
   })
+  it('the iPad says where a home is; a link anybody may open says condo or landed alone', async () => {
+    change('2392', { telling: 't1', homes: [{ ...HOME, ok: true }] })
+    await draw('?brand=2990&model=2392')
+    await tab('Homes')
+    expect(within(seen()).getByText('Condo, Kajang').closest('figure')!.textContent).toBe('3S · SandCondo, Kajang')
+    for (const view of ['Full story', 'Phone']) {
+      await see(view)
+      expect(within(seen()).getByText('Condo').closest('figure')!.textContent, view).toBe('3S · SandCondoWe love it')
+    }
+  })
   it('the first is what customers see first: moved up, moved down, shown first', async () => {
     change('2392', { telling: 't1', homes: ['Sand', 'Oat', 'Stone'].map((colour, i) => ({ ...HOME, id: `h${i}`, ok: true, facts: { ...HOME.facts, colour } })) })
     await draw('?brand=2990&model=2392')

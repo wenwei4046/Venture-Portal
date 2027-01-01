@@ -914,10 +914,11 @@ const TABLETS = {
   on: 'They show it.', way: 'It is on its way to them.', other: 'The POS could not take it.', leaving: 'It is taken back; they show it until the POS asks next.', off: 'It is turned off in the POS.', none: 'They show nothing of it.',
   not_yet: 'They show what was written in the POS; it does not read from here yet.',
 }
-const onTablets = (d: ProductDoc) => (d.typed ? {} : { tablets: TABLETS[d.tablet ? d.tablet.is ?? 'none' : 'not_yet'] })
+/** Of one that is not published they have at most the homes it stands in. */
+const onTablets = (d: ProductDoc) => (d.typed ? {} : { tablets: !d.live && d.tablet?.is === 'on' ? 'They show the homes it stands in, nothing else of it.' : TABLETS[d.tablet ? d.tablet.is ?? 'none' : 'not_yet'] })
 
 /** What a customer may be told of a product, as the Product page's AI card has it: no cost, no margin, no fact kept from
- * customers, no home without its owner's yes. */
+ * customers, no home nobody put in use. */
 const PRODUCTS: readonly PortalTool[] = [
   listTool({
     name: 'marketing_product_stories',
@@ -962,7 +963,7 @@ const PRODUCTS: readonly PortalTool[] = [
     name: 'marketing_product_story',
     title: 'Product story',
     area: 'Marketing',
-    about: 'One furniture product as a customer may be told of it: its kind and series, its price, the sizes, modules, heights and fabrics there are, its spec (material, foam, legs, care, warranty …), its story in Marketing\'s words, its photos, the homes whose owners agreed — and what nobody has written yet. No cost and no margin.',
+    about: 'One furniture product as a customer may be told of it: its kind and series, its price, the sizes, modules, heights and fabrics there are, its spec (material, foam, legs, care, warranty …), its story in Marketing\'s words, its photos, the real homes it was delivered to, each with its layout and colour — and what nobody has written yet. No cost and no margin.',
     also: 'read product 2392 sofa mattress bedframe material leather foam frame legs cover washable care warranty size seat height dimensions fabric colours recliner what is it made of customer question',
     pages: ['/marketing/product'],
     may: reads,
