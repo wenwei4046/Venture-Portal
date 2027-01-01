@@ -42,11 +42,11 @@ export function partsOf(r: Rules, model: string, effort: string): Record<Part, o
   return {
     rules: {
       persona: { agentName, personality, dos, donts, examples }, settings: Object.fromEntries(Object.entries(r.settings).filter(([k]) => !(APART as readonly string[]).includes(k))) as unknown as Spoken,
-      answers: r.answers.map(({ id, question, answer }) => ({ id, question, answer })), playbook: r.playbook, memory: r.memory.filter(m => m.kind === 'fixed' || m.kind === 'outlet').map(lineOf),
+      answers: r.answers.map(({ id, question, answer }) => ({ id, question, answer })), playbook: r.playbook, memory: r.memory.filter(m => m.kind === 'fixed').map(lineOf),
     } satisfies RulesBody,
     lessons: { lines: r.memory.filter(m => m.kind === 'goal' || (m.kind === 'collected' && m.status === 'on')).map(lineOf), more: r.settings.dirMore, less: r.settings.dirLess },
     // What the house tells it, the look-ups as they are described and the shape of an answer are code's: a change of those is a version too.
-    tools: { on: TOOLS.filter(t => !r.settings.toolsOff.includes(t.id)).map(t => t.id), infoOff: r.settings.infoOff, photos: r.settings.photos, told: JSON.stringify([rulesPrompt({ ...r, persona: p })[0], TOOLS, REPLY_SCHEMA, Object.keys(CHECKS), seePrompt(''), SEEN_SCHEMA]) } satisfies ToolsBody,
+    tools: { on: TOOLS.filter(t => !r.settings.toolsOff.includes(t.id)).map(t => t.id), photos: r.settings.photos, told: JSON.stringify([rulesPrompt({ ...r, persona: p })[0], TOOLS, REPLY_SCHEMA, Object.keys(CHECKS), seePrompt(''), SEEN_SCHEMA]) } satisfies ToolsBody,
     model: { model, effort },
   }
 }

@@ -16,7 +16,7 @@ import s from './audit.module.css'
  * search, User and Action (several at once) and a day range, behind the filter button beside the count.
  */
 
-const DRAWN = ['General info', 'Data Center', 'Reply template', 'AI Agent', 'Working hours', 'Campaigns']
+const DRAWN = ['General info', 'Reply template', 'AI Agent', 'Working hours', 'Campaigns']
 
 export default function AuditView({ rows }: { rows: AuditRow[] }) {
   const [mod, setMod] = useState('All')
@@ -85,7 +85,7 @@ export default function AuditView({ rows }: { rows: AuditRow[] }) {
             <div key={r.id} className={s.row}>
               <span className={s.time}>{r.when}</span>
               <span className={s.user}><span className={s.ini}>{initials(r.by)}</span><span>{r.by}</span></span>
-              <Link className={s.modLink} href={r.href}>{r.module}</Link>
+              {r.href ? <Link className={s.modLink} href={r.href}>{r.module}</Link> : <span>{r.module}</span>}
               <span className={s.item}>{r.item}</span>
               <span className={s.act} data-a={r.action}>{r.action}</span>
               <span className={s.change}>{r.change}</span>

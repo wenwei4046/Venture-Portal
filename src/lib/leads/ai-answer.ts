@@ -25,7 +25,7 @@ export function lastingFailure(reason: string): string | null {
 /**
  * The AI Agent answering by itself (mig 20261102170000): after a webhook delivery, the conversations in its hands whose
  * customer wrote last (or that were just handed to it) are claimed (`lead_ai_claim`), each read as a draft is — the
- * brand's agent, its Knowledge, General info, fixed answers and the last 30 messages — and its reply kept
+ * brand's agent, General info, its fixed answers and the last 30 messages — and its reply kept
  * (`lead_ai_answered`, which hands the customer to CS when the model asks or at How it replies' "after N replies"), then sent by the outbox.
  * A lasting failure (no API key, the brand's agent not set up) hands the customer to CS; a passing one lets the claim go
  * for the next message. Handed the webhook's client (the service role). Never throws.
@@ -68,9 +68,9 @@ async function answerOne(client: SupabaseClient, id: string): Promise<Stop | nul
     return lasting ? { keep: false, why: lasting } : { keep: true }
   }
   const { persona, knowledge, contact, messages, today } = ctx.data as Context
-  const more = await agentMore(client, contact.brandId, today, undefined, { contactId: id, outletId: contact.outletId ?? null })
+  const more = await agentMore(client, contact.brandId, today, undefined, id)
   const cards = more ? more.cards(knowledge) : knowledge
-  const answer = await askModel(systemPrompt(persona, cards, today, true), conversationPrompt(contact, turnsOf(messages), more?.factsOff), more?.ask)
+  const answer = await askModel(systemPrompt(persona, cards, today, true), conversationPrompt(contact, turnsOf(messages), more?.factsOff), more?.system)
   if (!answer.ok) {
     const lasting = lastingFailure(answer.reason)
     return lasting ? { keep: false, why: lasting } : { keep: true }

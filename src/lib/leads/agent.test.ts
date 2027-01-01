@@ -2,13 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 vi.mock('server-only', () => ({}))
-import { agentCards, answersPrompt, BOX_MAX, DEFAULT_SETTINGS, fileStatus, readable, settingsOf, settingsPrompt, sourcesSummary, tooLong, topicOf, type DataFile } from './agent'
+import { agentCards, answersPrompt, BOX_MAX, DEFAULT_SETTINGS, settingsOf, settingsPrompt, tooLong, topicOf } from './agent'
 import { agentMore } from './agent-read'
 
-const file = (over: Partial<DataFile> = {}): DataFile => ({
-  id: 'f1', brandId: 'b1', category: 'Catalogues', kind: 'file', name: 'Catalogue.pdf', path: 'files/x/Catalogue.pdf', url: null, mime: 'application/pdf',
-  sizeBytes: 1000, ver: 1, validFrom: null, validUntil: null, status: 'active', updatedByName: 'Mei Ling', updatedAt: '2026-10-20T00:00:00Z', usedBy: [], ...over,
-})
 const today = '2026-10-23'
 
 describe('the agent’s settings', () => {
@@ -33,6 +29,13 @@ describe('the agent’s settings', () => {
     const x = 'x'.repeat(9_000), s = settingsOf({ goal: x, toneNote: x, instr: x, sellNote: x, avoidNote: x, howGoal: x, handNote: x, phone: { ask: x, wordsAsk: x }, learn: { custom: [{ id: 'c', name: 'Stock', text: x }] } })
     for (const text of [s.goal, s.toneNote, s.instr, s.sellNote, s.avoidNote, s.howGoal, s.handNote, s.phone.ask, s.phone.wordsAsk, s.learn.custom[0].text]) expect(text).toHaveLength(9_000)
   })
+  it('drop a chip the page has no more', () => {
+    expect(settingsOf({ avoid: ['No other brands', 'Price from the files only'] }).avoid).toEqual(['No other brands'])
+    expect(settingsPrompt(settingsOf({ avoid: ['Price from the files only'] }))).not.toMatch(/files/)
+  })
+  it('ask for the phone when the customer shows interest, where no moment is set', () => {
+    expect(settingsPrompt(settingsOf({ phone: { on: true, afterOn: false, after: 10, ask: 'Your number?' } }))).toContain('Ask for it when the customer shows interest, for example: "Your number?"')
+  })
   it('say which box holds too much, and nothing while all of them fit', () => {
     const page = (settings: unknown, more = {}) => tooLong({ settings: settingsOf(settings), answers: [], playbook: [], ...more })
     const x = (n: number) => 'x'.repeat(n)
@@ -42,16 +45,17 @@ describe('the agent’s settings', () => {
       expect(page(s)).toMatch(/is 1 letter too long/)
     expect(page({}, { answers: [{ id: 'a', question: 'Do you deliver to Penang?', answer: x(2001) }] })).toContain('The fixed answer to “Do you deliver to Penang?” is')
     expect(page({}, { playbook: [{ id: 'p', active: true, name: 'Too expensive', words: '', approaches: [], reply: x(2001) }] })).toContain('The reply in “Too expensive” is')
-    expect(page({}, { memory: [{ id: 'm', kind: 'fixed', outletId: null, body: x(1001), status: 'on', dir: null }] })).toContain('The line “')
-    expect(page({}, { fileQs: [{ kind: 'file', ref: 'f', question: 'price?', instruction: x(1001), custom: true }] })).toContain('The note on “price?” is')
+    expect(page({}, { memory: [{ id: 'm', kind: 'fixed', body: x(1001), status: 'on', dir: null }] })).toContain('The line “')
   })
   it('keep the name the team gave it out of everything the AI is handed', async () => {
-    const more = { settings: { internalName: 'Nino', toneNote: 'Warm' }, answers: [{ id: 'a1', question: 'Penang?', answer: 'No.' }], playbook: [], knowledge: [], memory: [], fileQs: [], suggestions: [] }
-    const client = { rpc: async (fn: string) => (fn === 'lead_ai_more' ? { data: more, error: null } : { data: null, error: { message: 'not here' } }) } as unknown as SupabaseClient
+    const more = { settings: { internalName: 'Nino', toneNote: 'Warm' }, answers: [{ id: 'a1', question: 'Penang?', answer: 'No.' }], playbook: [], memory: [], suggestions: [] }, asked: string[] = []
+    const client = { rpc: async (fn: string) => (asked.push(fn), fn === 'lead_ai_more' ? { data: more, error: null } : { data: null, error: { message: 'not here' } }) } as unknown as SupabaseClient
     const got = (await agentMore(client, 'b1', today))!
     expect(got.settings.internalName).toBe('Nino')
-    expect(got.ask.system).toContain('Warm')
-    expect(JSON.stringify([got.ask, got.cards([])])).not.toMatch(/nino/i)
+    expect(got.system).toContain('Warm')
+    expect(JSON.stringify([got.system, got.cards([])])).not.toMatch(/nino/i)
+    // And it reads no file: the Data Center went (2027-01-02).
+    expect(asked).toEqual(['lead_ai_more', 'lead_info'])
   })
   it('word the fixed answers and only the active playbook situations', () => {
     const p = answersPrompt([{ id: 'a1', question: 'Penang?', answer: 'Klang Valley only.' }],
@@ -62,30 +66,14 @@ describe('the agent’s settings', () => {
   })
 })
 
-describe('the Data Center’s files', () => {
-  it('say where they stand', () => {
-    expect(fileStatus(file(), today)).toEqual({ label: 'No end date', tone: 'green', usable: true })
-    expect(fileStatus(file({ validUntil: '2026-10-30' }), today)).toEqual({ label: 'Ends in 7 days', tone: 'amber', usable: true })
-    expect(fileStatus(file({ validUntil: '2026-10-01' }), today).label).toBe('Expired')
-    expect(fileStatus(file({ status: 'paused' }), today).usable).toBe(false)
-  })
-  it('know what the agent can read itself', () => {
-    expect(readable(file())).toBe('pdf')
-    expect(readable(file({ mime: 'image/png', name: 'a.png' }))).toBe('image')
-    expect(readable(file({ mime: 'application/vnd.ms-excel', name: 'Price list.xlsx' }))).toBeNull()
-    expect(readable(file({ kind: 'link', path: null, url: 'https://x', mime: '' }))).toBe('link')
-  })
-  it('sum up what an agent reads', () => {
-    const s = sourcesSummary([{ fileId: 'f1', paused: false, file: file({ validUntil: '2026-10-01' }) }, { fileId: 'f2', paused: false, file: file({ id: 'f2', validUntil: '2026-10-25' }) }, { fileId: 'f3', paused: true, file: file({ id: 'f3' }) }], '2990s', today)
-    expect(s).toEqual({ main: 'Reads 2 sources from the 2990s and Shared folders', warn: '1 expired · 1 ending soon' })
-  })
-  it('become cards the agent may cite, with General info of its brand only and in use', () => {
+describe('what the agent may cite', () => {
+  it('is General info of its brand, in use, and the fixed answers', () => {
     const info = { cats: [], cards: [
       { id: 'i1', catId: 'c', brandId: 'b1', name: 'KL showroom', code: 'kl', status: 'on' as const, validFrom: null, validUntil: null, note: '', fields: [{ key: 'address' as const, label: 'Address', value: 'Jalan Klang Lama' }], uses: [] },
       { id: 'i2', catId: 'c', brandId: 'b2', name: 'Puchong', code: 'pu', status: 'on' as const, validFrom: null, validUntil: null, note: '', fields: [{ key: 'address' as const, label: 'Address', value: 'x' }], uses: [] },
     ] }
-    const cards = agentCards([], info, 'b1', today, [{ id: 'a1', question: 'Penang?', answer: 'No.' }], [file()])
-    expect(cards.map(c => c.id)).toEqual(['info-i1', 'answer-a1', 'file-f1'])
+    const cards = agentCards([], info, 'b1', today, [{ id: 'a1', question: 'Penang?', answer: 'No.' }])
+    expect(cards.map(c => c.id)).toEqual(['info-i1', 'answer-a1'])
     expect(cards[0].body).toBe('Address: Jalan Klang Lama')
   })
 })

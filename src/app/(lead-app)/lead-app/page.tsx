@@ -7,7 +7,7 @@ import { actionsOnPage, opensPage } from '@/lib/page-tabs'
 import { opensLeadAppOnPhone } from '@/lib/one-app'
 import { DEFAULT_HOURS, DEFAULT_INFO } from '@/lib/leads/info'
 import {
-  loadCampaigns, loadHours, loadInbox, loadInboxTotals, loadInfo, loadLabels, loadLeadConfig, loadLeave, loadOutlets, loadQuickReplies, loadThread, loadUnreadMarks,
+  loadCampaigns, loadHours, loadInbox, loadInboxTotals, loadInfo, loadLabels, loadLeadConfig, loadLeave, loadOutlets, loadThread, loadUnreadMarks,
 } from '@/lib/leads/server'
 import { readsWithoutSeeing, withMetaUnread } from '@/lib/leads/inbox'
 import { metaUnread } from '@/lib/leads/meta-sync'
@@ -38,9 +38,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   // Me on Profile (2026-11-28): a login of one's own only — never while viewing as somebody (askPersonalLogin says no then).
   // Part ③'s reads are the desktop pages' own and small, beside the Inbox's (Insight's figures are read when its tab opens).
   const none = Promise.resolve(null)
-  const [config, inbox, labels, marks, outlets, personal, quick, info, hours, leave, campaigns, totals] = await Promise.all([
+  const [config, inbox, labels, marks, outlets, personal, info, hours, leave, campaigns, totals] = await Promise.all([
     loadLeadConfig(), loadInbox(), loadLabels(), loadUnreadMarks(), loadOutlets(), user.viewingAs ? Promise.resolve(false) : loginIsPersonal(),
-    open.inbox ? loadQuickReplies() : none, open.info ? loadInfo() : none, open.hours ? loadHours() : none, open.hours ? loadLeave() : none,
+    open.info ? loadInfo() : none, open.hours ? loadHours() : none, open.hours ? loadLeave() : none,
     open.campaigns ? loadCampaigns() : none, loadInboxTotals(),
   ])
   const contacts = inbox.ok ? inbox.data : []
@@ -72,7 +72,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       now={new Date().toISOString()}
       problem={!config.ok ? config.reason : !inbox.ok ? inbox.reason : null}
       personal={personal && !user.viewingAs}
-      quick={quick?.ok ? quick.data : []}
       info={info?.ok ? info.data : open.info ? DEFAULT_INFO : null}
       hours={hours?.ok ? hours.data : open.hours ? DEFAULT_HOURS : null}
       leave={leave?.ok ? leave.data : null}

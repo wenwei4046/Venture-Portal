@@ -111,7 +111,6 @@ export const PAGE_TABS = {
   '/leads/rules': ['lead.rules'],
   '/leads/library': ['lead.library'],
   '/leads/ai': ['lead.ai'],
-  '/leads/knowledge': ['lead.knowledge'],
   '/leads/corrections': ['lead.corrections'],
   '/leads/info': ['lead.info'],
   '/leads/hours': ['lead.hours'],

@@ -148,10 +148,10 @@ describe('a photo that came with the message', () => {
 })
 
 describe('the brand’s own switches', () => {
-  it('a look-up that is off answers nothing, and a General info card that is off is not told', async () => {
+  it('a look-up that is off answers nothing', async () => {
     const c = claude([{ look: [['get_promotions', { product: '' }], ['drop_table', {}], ['get_store_info', { about: 'showrooms' }]] }, { reply: 'Hi' }])
-    const r = await run(c, said('promo?'), { rules: rules({ toolsOff: ['get_promotions'], infoOff: ['k1'] }) })
+    const r = await run(c, said('promo?'), { rules: rules({ toolsOff: ['get_promotions'] }) })
     const [promo, none, shops] = (c.seen[1].at(-1)!.content as Array<{ content: string; is_error?: boolean }>)
-    expect([promo.is_error, none.is_error, shops.content.includes('Pop up'), shops.content.includes('Main showroom'), r.looks.length]).toEqual([true, true, true, false, 1])
+    expect([promo.is_error, none.is_error, shops.content.includes('Pop up'), shops.content.includes('Main showroom'), r.looks.length]).toEqual([true, true, true, true, 1])
   })
 })

@@ -1,7 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
-import type { KnowledgeCard, Persona } from './ai'
+import type { Persona } from './ai'
 import type { LeadAd } from './ads'
 import type { Campaign, ConsentRow } from './campaign'
 import type { InsightMore } from './insight'
@@ -9,9 +9,7 @@ import type { LeadFlow } from './flow'
 import type { BusinessHours, LeadInfo } from './info'
 import type { FollowUpSetting } from './follow-up'
 import type { LibraryItem, ReplyRules } from './template'
-import type { AgentMore, Correction, DataFile } from './agent'
-import type { DataFolder } from './data-center'
-import type { QuickReply } from './quick'
+import type { AgentMore, Correction } from './agent'
 import type { LeadPage, StaffLeave } from './pages'
 import type { InboxTotals } from './inbox-totals'
 import type { LeadOutlet } from './outlets'
@@ -133,29 +131,14 @@ export function loadLibrary(): Promise<Read<LibraryItem[]>> {
   return rpc<LibraryItem[]>('lead_library', undefined, 'The step library')
 }
 
-/** A brand's agent beyond its soul: settings, fixed answers, playbook, sources (mig 20261023200000). */
+/** A brand's agent beyond its soul: settings, fixed answers, playbook, memory (mig 20261023200000). */
 export function loadAiMore(brandId: string): Promise<Read<AgentMore>> {
   return rpc<AgentMore>('lead_ai_more', { p_brand: brandId }, 'The AI agent')
-}
-
-/** The Data Center's files and links. */
-export function loadDataFiles(): Promise<Read<DataFile[]>> {
-  return rpc<DataFile[]>('lead_data_files', undefined, 'The Data Center')
-}
-
-/** The Data Center's folders (mig 20261102140000). */
-export function loadDataFolders(): Promise<Read<DataFolder[]>> {
-  return rpc<DataFolder[]>('lead_data_folders', undefined, 'The Data Center’s folders')
 }
 
 /** Customer Service's labels (mig 20261027190000). */
 export function loadLabels(): Promise<Read<LeadLabel[]>> {
   return rpc<LeadLabel[]>('lead_labels', undefined, 'The labels')
-}
-
-/** The Data Center's quick replies (mig 20261023300000). */
-export function loadQuickReplies(): Promise<Read<QuickReply[]>> {
-  return rpc<QuickReply[]>('lead_quick_replies', undefined, 'The quick replies')
 }
 
 /** A brand's AI corrections, the last `days` days (null = all). */
@@ -173,11 +156,6 @@ export interface AutoCategory { id: string; name: string; tone: 'ink' | 'clay' |
 /** The categories Customer Service made for their automations. */
 export function loadAutoCategories(): Promise<Read<AutoCategory[]>> {
   return rpc<AutoCategory[]>('lead_auto_categories', undefined, 'The categories')
-}
-
-/** The Data Center's cards, every brand's. */
-export function loadKnowledge(): Promise<Read<KnowledgeCard[]>> {
-  return rpc<KnowledgeCard[]>('lead_knowledge', undefined, 'The Data Center')
 }
 
 /** Every brand's AI agent, with its last 30 days of drafts. */

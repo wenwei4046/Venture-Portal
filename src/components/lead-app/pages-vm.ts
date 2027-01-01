@@ -2,12 +2,11 @@ import type { Campaign } from '@/lib/leads/campaign'
 import { DAY_NAMES, isLive, type BusinessHours, type InfoField, type LeadInfo } from '@/lib/leads/info'
 import type { PhoneInsight } from '@/lib/leads/insight'
 import type { StaffLeave } from '@/lib/leads/pages'
-import type { QuickReply } from '@/lib/leads/quick'
 import { officeDay } from '@/lib/office-time'
 
 /**
  * Lead View on a phone, part ③ (2026-11-28, the handoff docs/design_handoff_lead_view_phone › 5 and 6): Insight's
- * funnel and brand rows, Campaigns' cards, and Profile › Lead View's three read-only pages — Quick replies, General info,
+ * funnel and brand rows, Campaigns' cards, and Profile › Lead View's two read-only pages — General info,
  * Working hours — in the words the screens draw. Pure; the reads are the desktop pages' own.
  */
 
@@ -63,23 +62,6 @@ export function campaignCards(list: Campaign[], brandName: (id: string) => strin
     }
     return { ...base, status: 'Draft', dot: 'disabled', line: 'Not scheduled' }
   })
-}
-
-// ── Quick replies ──
-
-export interface QuickRow {
-  id: string
-  shortcut: string
-  brand: string
-  body: string
-  used: number
-}
-
-/** The list as the reply box offers it: the most used first. */
-export function quickRows(list: QuickReply[], brandName: (id: string) => string): QuickRow[] {
-  return [...list]
-    .sort((a, b) => b.used - a.used || a.shortcut.localeCompare(b.shortcut))
-    .map(r => ({ id: r.id, shortcut: r.shortcut, brand: r.brandId ? brandName(r.brandId) : 'All brands', body: r.body, used: r.used }))
 }
 
 // ── General info ──

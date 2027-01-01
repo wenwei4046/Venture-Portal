@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { LeadIcon } from '@/components/layout/lead-icons'
 import { tryAgent } from '@/lib/leads/actions'
-import type { AgentOverride } from '@/lib/leads/agent-read'
 import type { AgentSettings, FixedAnswer, PlaySituation } from '@/lib/leads/agent'
-import type { FileQuestion, MemoryLine } from '@/lib/leads/agent-memory'
+import type { MemoryLine } from '@/lib/leads/agent-memory'
 import type { Persona } from '@/lib/leads/ai'
 import { tryTurn, type Tried } from '@/lib/leads/turn-actions'
 import { usd, type Spend } from '@/lib/leads/turn/lists'
@@ -20,10 +19,10 @@ import t from './test-chat.module.css'
 /**
  * Lead View › AI Agent › Test (2026-10-16; its own file since 2027-01-02): a pretend customer asks, the page's rules answer as they stand, saved or
  * not, and nothing reaches anybody. With Tools › Replies on, the AI looks things up and every reply is checked (lib/leads/turn): under each is what
- * it cost and “Why this reply”. Off, it answers as it did before, from the files. A photo may be put in as the customer's: it is made small here,
+ * it cost and “Why this reply”. Off, it answers as it did before, from General info. A photo may be put in as the customer's: it is made small here,
  * looked at once, and kept nowhere; what the AI saw stands under it.
  */
-export interface TestDraft { settings: AgentSettings; answers: FixedAnswer[]; playbook: PlaySituation[]; knowledge: AgentOverride['knowledge']; memory: MemoryLine[]; fileQs: FileQuestion[] }
+export interface TestDraft { settings: AgentSettings; answers: FixedAnswer[]; playbook: PlaySituation[]; memory: MemoryLine[] }
 type Line = { who: 'customer' | 'us'; text: string; meta?: string; turn?: Tried; photo?: string; seen?: Seen[] }
 
 export const SAMPLES: Record<string, string[]> = {
@@ -53,7 +52,7 @@ export default function TestChat({ brandId, brandName, persona, draft, spend, co
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [chat.length, thinking])
   const can = connected && canManage && !!persona, looksUp = draft.settings.lookUp
 
-  /** One message, as the page's switch has it: with the look-ups, or from the files as before. */
+  /** One message, as the page's switch has it: with the look-ups, or as before. */
   const answer = async (turns: SeenTurn[], p: Persona, pic?: string): Promise<Line> => {
     if (looksUp) {
       const r = await tryTurn(brandId, turns, { settings: draft.settings, answers: draft.answers, playbook: draft.playbook, memory: draft.memory }, pic?.split(',')[1])
@@ -61,7 +60,7 @@ export default function TestChat({ brandId, brandName, persona, draft, spend, co
       return r.ok ? { who: 'us', text: r.data.reply, turn: r.data } : { who: 'us', text: r.reason, meta: 'Not an answer' }
     }
     const r = await tryAgent(brandId, { agentName: p.agentName, personality: p.personality, tone: p.tone, goal: draft.settings.goal, dos: p.dos, donts: p.donts, examples: p.examples, mode: p.mode }, turns,
-      { settings: draft.settings, answers: draft.answers, playbook: draft.playbook, knowledge: draft.knowledge, memory: draft.memory, fileQs: draft.fileQs })
+      { settings: draft.settings, answers: draft.answers, playbook: draft.playbook, memory: draft.memory })
     if (!r.ok) return { who: 'us', text: r.reason, meta: 'Not an answer' }
     return { who: 'us', text: r.data.reply, meta: [r.data.handoff ? `Hands to a person${r.data.note ? ` · ${r.data.note}` : ''}` : '', r.data.used.length ? `Used: ${r.data.used.map(u => u.title).join(', ')}` : ''].filter(Boolean).join(' · ') || undefined }
   }

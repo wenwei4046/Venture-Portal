@@ -4,22 +4,17 @@ import { revalidatePath } from 'next/cache'
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { requireActionOn } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { conversationPrompt, readDraft, systemPrompt, turnsOf, type AgentDraft, type DraftOutcome, type KnowledgeCard, type KnowledgeKind, type Persona, type PersonaFields, type Turn } from './ai'
+import { conversationPrompt, readDraft, systemPrompt, turnsOf, type AgentDraft, type DraftOutcome, type KnowledgeCard, type Persona, type PersonaFields, type Turn } from './ai'
 import { askModel } from './ai-model'
-import { agentMore as readAgent, type AgentChat, type AgentOverride } from './agent-read'
+import { agentMore as readAgent, type AgentOverride } from './agent-read'
 import { answerLeads } from './ai-answer'
 import type { FollowUpStep } from './follow-up'
 import type { RuleOf } from './rule-of'
-import type { FileQuestion, MemoryLine } from './agent-memory'
-import { settingsOf, tooLong, type DataFile, type FixedAnswer, type KnowledgePick, type PlaySituation } from './agent'
+import type { MemoryLine } from './agent-memory'
+import { settingsOf, tooLong, type FixedAnswer, type PlaySituation } from './agent'
 import { fetchMetaAds } from './ads-server'
 import { managedPages, subscribePage } from './pages-server'
 import type { ManagedPage, PageChannel, StaffLeave } from './pages'
-import { quickProblem, type QuickReply } from './quick'
-import { NOTE_MAX, type FolderColor } from './data-center'
-import { readLink } from './link-read'
-import { textFresh } from './file-text'
-import { readAndKeep } from './file-text-server'
 import { COMMENT_FILES, deliver, deliverFile, deliverToComment, sendReaction } from './messenger'
 import { pageToken, profileName } from '@/lib/messenger/send'
 import { markSeen } from './meta-sync'
@@ -515,14 +510,13 @@ export async function removeLibraryItem(itemId: string) {
 }
 
 /**
- * AI Agent's Save for one brand (also AI corrections' "Save as fixed answer"): settings, fixed answers, playbook and —
- * from AI Agent only — Knowledge (mig 20261102140000); a save without it leaves Knowledge as it is. A box that holds too much
- * is refused, never cut.
+ * AI Agent's Save for one brand (also AI corrections' "Save as fixed answer"): settings, fixed answers and playbook. A box
+ * that holds too much is refused, never cut.
  */
 export async function saveAgent(brandId: string, data: {
-  settings: unknown; answers: FixedAnswer[]; playbook: PlaySituation[]; knowledge?: KnowledgePick[]
+  settings: unknown; answers: FixedAnswer[]; playbook: PlaySituation[]
   /** v3 § 5 (mig 20261110230000) — each only when sent; a save without them leaves them as they are. */
-  memory?: MemoryLine[]; fileQs?: FileQuestion[]; suggestions?: Array<{ id: string; status: 'used' | 'dismissed' }>
+  memory?: MemoryLine[]; suggestions?: Array<{ id: string; status: 'used' | 'dismissed' }>
 }) {
   await requireActionOn(['/leads/ai', '/leads/corrections'], 'leads', 'manage')
   const long = tooLong({ ...data, settings: settingsOf(data.settings) })
@@ -533,98 +527,10 @@ export async function saveAgent(brandId: string, data: {
       settings: data.settings,
       answers: data.answers.map(a => ({ id: a.id.startsWith('new-') ? '' : a.id, question: a.question, answer: a.answer, draftId: a.draftId ?? null })),
       playbook: data.playbook.map(p => ({ ...p, id: p.id.startsWith('new-') ? '' : p.id })),
-      ...(data.knowledge ? { knowledge: data.knowledge.map(k => ({ kind: k.kind, ref: k.ref, paused: k.paused })) } : {}),
-      ...(data.memory ? { memory: data.memory.map(m => ({ id: m.id.startsWith('new-') ? '' : m.id, kind: m.kind, outletId: m.outletId, body: m.body, status: m.status, dir: m.dir })) } : {}),
-      ...(data.fileQs ? { fileQs: data.fileQs } : {}),
+      ...(data.memory ? { memory: data.memory.map(m => ({ id: m.id.startsWith('new-') ? '' : m.id, kind: m.kind, body: m.body, status: m.status, dir: m.dir })) } : {}),
       ...(data.suggestions ? { suggestions: data.suggestions } : {}),
     },
   }, 'The AI agent was not saved.')
-}
-
-/** The Data Center: a file (uploaded first, by the browser, under files/<uuid>/) or a link, new or changed. Returns its id. */
-export async function saveDataFile(fileId: string | null, data: Partial<DataFile> & { kind: 'file' | 'link'; name: string }) {
-  await requireActionOn('/leads/knowledge', 'leads', 'manage')
-  return call<string>('lead_save_data_file', { p_id: fileId, p_data: data }, 'The file was not saved.')
-}
-
-/** The Data Center: a file or link gone, and from every agent. */
-export async function removeDataFile(fileId: string) {
-  await requireActionOn('/leads/knowledge', 'leads', 'manage')
-  return call<null>('lead_remove_data_file', { p_id: fileId }, 'The file was not removed.')
-}
-
-/** The Data Center: a folder added (id null), renamed, coloured or moved. Returns its id. */
-export async function saveDataFolder(folderId: string | null, data: { brandId: string | null; parentId: string | null; name: string; color: FolderColor | null }) {
-  await requireActionOn('/leads/knowledge', 'leads', 'manage')
-  return call<string>('lead_save_data_folder', { p_id: folderId, p_data: data }, 'The folder was not saved.')
-}
-
-/** The Data Center: a folder gone, with its folders and their files. */
-export async function removeDataFolder(folderId: string) {
-  await requireActionOn('/leads/knowledge', 'leads', 'manage')
-  return call<null>('lead_remove_data_folder', { p_id: folderId }, 'The folder was not deleted.')
-}
-
-/** A file's end date — the Data Center, or AI Agent › Knowledge › History's Restore (it also turns the file back on). */
-export async function setDataFileUntil(fileId: string, until: string | null) {
-  await requireActionOn(['/leads/knowledge', '/leads/ai'], 'leads', 'manage')
-  return call<null>('lead_data_file_until', { p_id: fileId, p_until: until }, 'The end date was not saved.')
-}
-
-/**
- * AI Agent › Knowledge › Add links: a web address the Data Center does not have yet — kept there, read by this brand
- * and checked every day — so the agent can pick it. Returns its id.
- */
-export async function addAgentLink(brandId: string, url: string) {
-  await requireActionOn('/leads/ai', 'leads', 'manage')
-  const u = url.trim()
-  const name = u.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 160)
-  return call<string>('lead_save_data_file', { p_id: null, p_data: { kind: 'link', name, url: u, brandId, checkEvery: 'day', category: '', status: 'active' } }, 'The link was not added.')
-}
-
-/** Web links › Check now: the page read by the server and what it said kept for the agent (or why it could not be). */
-export async function checkLink(fileId: string): Promise<LeadOutcome<{ error: string }>> {
-  await requireActionOn('/leads/knowledge', 'leads', 'manage')
-  const supabase = (await createClient()) as unknown as SupabaseClient
-  const { data, error } = await supabase.rpc('lead_link_text', { p_ids: [fileId] })
-  if (error) return { ok: false, reason: refusal(error, 'The link could not be read.') }
-  const url = (data as Array<{ url: string }> | null)?.[0]?.url
-  if (!url) return { ok: false, reason: 'That link is gone.' }
-  const read = await readLink(url)
-  const kept = await call<null>('lead_link_checked', { p_id: fileId, p_content: 'text' in read ? read.text : '', p_pages: 1, p_error: 'error' in read ? read.error : '' }, 'What the page said was not kept.')
-  return kept.ok ? { ok: true, data: { error: 'error' in read ? read.error : '' } } : kept
-}
-
-/**
- * The Data Center: read these files' words now and keep them for the AI (mig 20261211130000) — after an upload or a
- * replace, and for files not read yet when the page opens. Ten at a time; a file already read for its version is left.
- */
-export async function readDataFiles(ids: string[]): Promise<LeadOutcome<{ read: number }>> {
-  await requireActionOn('/leads/knowledge', 'leads', 'manage')
-  const supabase = (await createClient()) as unknown as SupabaseClient
-  const { data, error } = await supabase.rpc('lead_file_texts', { p_ids: ids.slice(0, 10) })
-  if (error) return { ok: false, reason: refusal(error, 'The files could not be read.') }
-  const rows = (data ?? []) as Array<{ id: string; ver: number; textVer: number | null; path: string | null; name: string; mime: string }>
-  let read = 0
-  for (const r of rows) {
-    if (textFresh(r)) continue
-    if (await readAndKeep(supabase, { id: r.id, ver: r.ver, path: r.path, name: r.name, mime: r.mime, kind: 'file' })) read++
-  }
-  return { ok: true, data: { read } }
-}
-
-/** The Data Center: the outlets a folder or a file is for (none = every outlet of its brand). */
-export async function setDataOutlets(kind: 'folder' | 'file', id: string, outletIds: string[]) {
-  await requireActionOn('/leads/knowledge', 'leads', 'manage')
-  return call<null>('lead_set_data_outlets', { p_kind: kind, p_id: id, p_outlets: outletIds }, 'The outlets were not saved.')
-}
-
-/** The Data Center's Quick replies tab: the whole list as it stands. */
-export async function saveQuickReplies(rows: Array<Pick<QuickReply, 'id' | 'brandId' | 'shortcut' | 'body'>>) {
-  await requireActionOn('/leads/knowledge', 'leads', 'manage')
-  const problem = quickProblem(rows)
-  if (problem) return { ok: false as const, reason: problem }
-  return call<null>('lead_save_quick_replies', { p_rows: rows }, 'The quick replies were not saved.')
 }
 
 /**
@@ -640,31 +546,6 @@ export async function readPhoneInsight(period: PhonePeriod): Promise<LeadOutcome
   const list = await loadLeadList(range.from, range.listTo)
   if (!list.ok) return { ok: false, reason: list.reason }
   return { ok: true, data: phoneInsight(list.data, config.data.brands) }
-}
-
-/** The Inbox: CS put a quick reply in the reply box — counted (quietly: a reply never waits on it). */
-export async function quickReplyUsed(id: string) {
-  await requireActionOn('/leads', 'leads', 'create')
-  return quiet<null>('lead_quick_reply_used', { p_id: id }, '')
-}
-
-/** The Data Center: a short-lived link to open a file (the session's own storage access). */
-export async function openDataFile(path: string): Promise<LeadOutcome<string>> {
-  await requireActionOn(['/leads/ai', '/leads/knowledge'], 'leads', 'view')
-  if (!/^files\/[0-9a-f-]{36}\//.test(path)) return { ok: false, reason: 'That file is not in the Data Center.' }
-  const supabase = (await createClient()) as unknown as SupabaseClient
-  const { data, error } = await supabase.storage.from('lead-data').createSignedUrl(path, 120)
-  return error || !data ? { ok: false, reason: 'The file could not be opened.' } : { ok: true, data: data.signedUrl }
-}
-
-/** Data Center › a note's words, to edit it (improvement pack C, 2026-11-19): read with the session's own storage access. */
-export async function readDataNote(path: string): Promise<LeadOutcome<string>> {
-  await requireActionOn('/leads/knowledge', 'leads', 'view')
-  if (!/^files\/[0-9a-f-]{36}\//.test(path)) return { ok: false, reason: 'That note is not in the Data Center.' }
-  const supabase = (await createClient()) as unknown as SupabaseClient
-  const { data, error } = await supabase.storage.from('lead-data').download(path)
-  if (error || !data) return { ok: false, reason: 'The note could not be read.' }
-  return { ok: true, data: (await data.text()).slice(0, NOTE_MAX) }
 }
 
 // ── Settings ────────────────────────────────────────────────────────────────
@@ -839,24 +720,6 @@ async function quiet<T>(fn: string, args: Record<string, unknown>, fallback: str
   return { ok: true, data: data as T }
 }
 
-export async function saveKnowledgeCard(cardId: string | null, data: {
-  brandId: string | null
-  kind: KnowledgeKind
-  title: string
-  body: string
-  startsOn: string | null
-  endsOn: string | null
-  active: boolean
-}) {
-  await requireActionOn('/leads/knowledge', 'leads', 'manage')
-  return call<string>('lead_save_knowledge', { p_id: cardId, p_data: data }, 'The card was not saved.')
-}
-
-export async function removeKnowledgeCard(cardId: string) {
-  await requireActionOn('/leads/knowledge', 'leads', 'manage')
-  return call<null>('lead_remove_knowledge', { p_id: cardId }, 'The card was not removed.')
-}
-
 export async function saveAgentPersona(brandId: string, data: PersonaFields) {
   await requireActionOn('/leads/ai', 'leads', 'manage')
   return call<null>('lead_save_persona', { p_brand: brandId, p_data: data }, 'The AI agent was not saved.')
@@ -876,11 +739,11 @@ export async function draftLeadReply(contactId: string): Promise<LeadOutcome<Dra
   }>('lead_ai_context', { p_contact: contactId }, 'The conversation could not be read for a draft.')
   if (!ctx.ok) return ctx
   const { persona, knowledge, contact, messages, today } = ctx.data
-  // AI Agent v2 (mig 20261023200000): the settings, fixed answers, playbook, General info and files — when there.
-  // v3 § 5: this chat's earlier conversations and its outlet's lines too.
-  const more = await agentMore(contact.brandId, today, undefined, { contactId, outletId: contact.outletId ?? null })
+  // AI Agent v2 (mig 20261023200000): the settings, fixed answers, playbook and General info — when there.
+  // v3 § 5: this customer's earlier conversations too.
+  const more = await agentMore(contact.brandId, today, undefined, contactId)
   const cards = more ? more.cards(knowledge) : knowledge
-  const answer = await askModel(systemPrompt(persona, cards, today), conversationPrompt(contact, turnsOf(messages), more?.factsOff), more?.ask)
+  const answer = await askModel(systemPrompt(persona, cards, today), conversationPrompt(contact, turnsOf(messages), more?.factsOff), more?.system)
   if (!answer.ok) return answer
   const draft = readDraft(answer.text, cards)
   if (!draft) return { ok: false, reason: 'The AI agent’s answer was not usable — please try again.' }
@@ -903,8 +766,8 @@ export async function setDraftOutcome(draftId: number, outcome: DraftOutcome, se
 }
 
 /** The agent's reading (lib/leads/agent-read.ts), under the caller's own session. */
-async function agentMore(brandId: string, today: string, override?: AgentOverride, chat?: AgentChat) {
-  return readAgent((await createClient()) as unknown as SupabaseClient, brandId, today, override, chat)
+async function agentMore(brandId: string, today: string, override?: AgentOverride, contactId?: string) {
+  return readAgent((await createClient()) as unknown as SupabaseClient, brandId, today, override, contactId)
 }
 
 /**
@@ -921,7 +784,7 @@ export async function tryAgent(brandId: string, fields: PersonaFields, turns: Tu
   // AI Agent v2: the page's settings, answers and playbook as they stand (saved or not).
   const more = await agentMore(brandId, today, v2)
   const cards = more ? more.cards(knowledge) : knowledge
-  const answer = await askModel(systemPrompt({ ...persona, ...fields }, cards, today), conversationPrompt(null, clean), more?.ask)
+  const answer = await askModel(systemPrompt({ ...persona, ...fields }, cards, today), conversationPrompt(null, clean), more?.system)
   if (!answer.ok) return answer
   const draft = readDraft(answer.text, cards)
   return draft ? { ok: true, data: draft } : { ok: false, reason: 'The AI agent’s answer was not usable — please try again.' }

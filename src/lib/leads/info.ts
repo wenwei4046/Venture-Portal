@@ -3,7 +3,7 @@
 // status, its message (a saved reply since 2026-12-14), what the Inbox's menu offers, and the hours' choices. Pure,
 // tested in info.test.ts.
 
-import type { QuickReply } from './quick'
+import type { Shortcut } from './quick'
 import type { StepFile } from './template'
 
 export interface InfoCat {
@@ -145,9 +145,9 @@ export function infoEntries(info: LeadInfo, brandId: string | null, today: strin
     .filter(e => e.message || e.files.length > 0)
 }
 
-/** The same cards as the reply box's shortcuts (/code), beside the quick replies; `info:` marks one of these. */
-export function infoShortcuts(entries: InfoEntry[]): QuickReply[] {
-  return entries.filter(e => e.card.code).map(e => ({ id: `info:${e.card.id}`, brandId: null, shortcut: `/${e.card.code}`, body: e.message || e.card.name, used: 0 }))
+/** The same cards as the reply box's shortcuts (/code). */
+export function infoShortcuts(entries: InfoEntry[]): Shortcut[] {
+  return entries.filter(e => e.card.code).map(e => ({ id: e.card.id, shortcut: `/${e.card.code}`, body: e.message || e.card.name }))
 }
 
 // ── Business hours ──

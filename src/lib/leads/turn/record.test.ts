@@ -13,7 +13,7 @@ import { scrub } from './words'
 
 const cat = catalogueOf(LIST_2990)!
 const persona = { brandId: 'b1', brandName: '2990s', agentName: '', personality: '', tone: 'warm', goal: 'g', dos: '', donts: '', examples: '', mode: 'copilot', saved: true, updatedByName: 'Mei', updatedAt: '2027-01-01' } as Persona
-const line = (id: string, kind: MemoryLine['kind'], more = {}): MemoryLine => ({ id, kind, outletId: null, body: `line ${id}`, status: 'on', dir: null, source: '', cases: 0, addedByName: 'Mei', createdAt: '2027-01-01', chats: 3, reached: 1, ...more })
+const line = (id: string, kind: MemoryLine['kind'], more = {}): MemoryLine => ({ id, kind, body: `line ${id}`, status: 'on', dir: null, source: '', cases: 0, addedByName: 'Mei', createdAt: '2027-01-01', chats: 3, reached: 1, ...more })
 const rules = (more: Partial<Rules> = {}): Rules => ({ persona, settings: { ...DEFAULT_SETTINGS, goal: 'Come and try it' }, answers: [{ id: 'a1', question: 'Q', answer: 'A' }], playbook: [], memory: [line('m1', 'fixed'), line('m2', 'collected'), line('m3', 'collected', { status: 'review' })], ...more })
 const turn = (more: Partial<Answered> = {}): Answered => ({ reply: 'Hi', buttons: [], media: [], photos: [], handed: null, note: '', looks: [], stopped: [], traced: [], used: [], missing: [], tokens: { fresh: 1, kept5: 0, kept60: 0, read: 0, out: 1 }, cost: 0.0412345678, asked: 1, model: 'claude-test', ms: 1234.6, words: '', ...more })
 const did = (tool: Parameters<typeof look>[1], input: Record<string, unknown>) => ({ tool, input, answer: look(cat, tool, input), ms: 1 })
@@ -64,8 +64,8 @@ describe('versions', () => {
     const b = broughtBack(now, 'rules', old, () => `new-${++n}`)
     expect([b.settings.goal, b.settings.internalName, b.settings.toolsOff, b.settings.spend.day, b.other]).toEqual(['Come and try it', 'Nino', ['get_campaigns'], 5, 7])
     expect([b.answers, b.memory.map(m => [m.id, m.kind, m.body])]).toEqual([[{ id: 'a1', question: 'Q', answer: 'old', source: 'Mei' }, { id: 'new-1', question: 'Gone', answer: 'G' }], [['m1', 'fixed', 'was'], ['new-2', 'fixed', 'line m0'], ['m2', 'collected', 'line m2']]])
-    expect(broughtBack(now, 'tools', { on: ['get_product'], infoOff: ['k1'], told: '' }, () => '').settings).toMatchObject({ infoOff: ['k1'], toolsOff: ['search_products', 'get_product_media', 'get_promotions', 'get_campaigns', 'get_store_info'] })
-    expect([false, undefined].map(photos => broughtBack(now, 'tools', { on: [], infoOff: [], photos, told: '' }, () => '').settings.photos)).toEqual([false, true])
+    expect(broughtBack(now, 'tools', { on: ['get_product'], told: '' }, () => '').settings).toMatchObject({ toolsOff: ['search_products', 'get_product_media', 'get_promotions', 'get_campaigns', 'get_store_info'] })
+    expect([false, undefined].map(photos => broughtBack(now, 'tools', { on: [], photos, told: '' }, () => '').settings.photos)).toEqual([false, true])
     expect(broughtBack(now, 'model', {}, () => '')).toBe(now)
   })
 })

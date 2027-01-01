@@ -317,9 +317,8 @@ export const PERMISSION_TABS: readonly PermissionTab[] = [
   // Reply rules and the Step library (redesign v2 step 4, mig 20261023100010): set up as Settings is (Manage, with its Edit).
   tab('lead', 'rules', 'Reply rules', LEADS_KEYS, { view: ['leads.view'], edit: ['leads.manage'] }),
   tab('lead', 'library', 'Step library', LEADS_KEYS, { view: ['leads.view'], edit: ['leads.manage'] }),
-  // AI Agent and its Data Center (mig 20261016330000): the soul and the cards it may quote, set up as Settings is.
+  // AI Agent (mig 20261016330000), set up as Settings is. Its Data Center went on 2027-01-02 (mig 20270102231500).
   tab('lead', 'ai', 'AI Agent', LEADS_KEYS, { view: ['leads.view'], edit: ['leads.manage'] }),
-  tab('lead', 'knowledge', 'Data Center', LEADS_KEYS, { view: ['leads.view'], edit: ['leads.manage'] }),
   // AI corrections (redesign v2 step 5, mig 20261023200000): the drafts CS changed; a fixed answer saved with Manage.
   tab('lead', 'corrections', 'AI corrections', LEADS_KEYS, { view: ['leads.view'], edit: ['leads.manage'] }),
   // General info and Business hours (redesign v2 step 3, mig 20261022230000): set up as Settings is (Manage, with its Edit).

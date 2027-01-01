@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_ORDER, learnOf, linesFor, memoryMeta, moveSource, orderedPrompt, questionNotes, rateOf, readEntries, type MemoryLine } from './agent-memory'
+import { DEFAULT_ORDER, learnOf, linesFor, memoryMeta, moveSource, orderedPrompt, rateOf, readEntries, type MemoryLine } from './agent-memory'
 
-const line = (p: Partial<MemoryLine>): MemoryLine => ({ id: 'x', kind: 'fixed', outletId: null, body: 'Rule', status: 'on', dir: null, source: '', cases: 0,
+const line = (p: Partial<MemoryLine>): MemoryLine => ({ id: 'x', kind: 'fixed', body: 'Rule', status: 'on', dir: null, source: '', cases: 0,
   addedByName: 'Mei Ling', createdAt: '2026-10-02T03:00:00Z', chats: 0, reached: 0, ...p })
 
 // Lead View v3 § 5: Memory, the reading order, and what the AI is given in it.
@@ -38,27 +38,22 @@ describe('the figures', () => {
 })
 
 describe('what the AI is given', () => {
-  const mem = [line({ id: 'f', body: 'Never discount' }), line({ id: 'g', kind: 'goal', body: 'Answer first' }), line({ id: 'o1', kind: 'outlet', outletId: 'kj', body: 'Free parking' }),
-    line({ id: 'o2', kind: 'outlet', outletId: 'pj', body: 'Closed Mondays' }), line({ id: 'c1', kind: 'collected', status: 'on', dir: 'up', body: 'Ask seats first' }),
+  const mem = [line({ id: 'f', body: 'Never discount' }), line({ id: 'g', kind: 'goal', body: 'Answer first' }), line({ id: 'c1', kind: 'collected', status: 'on', dir: 'up', body: 'Ask seats first' }),
     line({ id: 'c2', kind: 'collected', status: 'review', body: 'Not yet' })]
-  it('this chat’s outlet only; collected lessons in use only', () => {
-    expect(linesFor(mem, 'kj').map(m => m.id)).toEqual(['f', 'g', 'o1', 'c1'])
-    expect(linesFor(mem, null).map(m => m.id)).toEqual(['f', 'g', 'c1'])
+  it('collected lessons in use only', () => {
+    expect(linesFor(mem).map(m => m.id)).toEqual(['f', 'g', 'c1'])
   })
   it('every source in the brand’s order, numbered, one switched off left out, the higher one winning', () => {
     const l = learnOf({ order: ['how', 'fixed'], off: { col: true } })
-    const p = orderedPrompt(l, { howGoal: 'Get the phone after two messages.', memory: mem, outletId: 'kj', outletName: 'Kelana Jaya', answers: '# Fixed answers\n…' })
+    const p = orderedPrompt(l, { howGoal: 'Get the phone after two messages.', memory: mem, answers: '# Fixed answers\n…' })
     expect(p.indexOf('## 1. How to reach the goal')).toBeLessThan(p.indexOf('## 2. Fixed memory'))
     expect(p).toContain('when two disagree, the one higher in this list wins')
-    expect(p).toContain('<rule id="mem-o1">Free parking</rule>')
-    expect(p).not.toContain('Closed Mondays')
+    expect(p).toContain('<rule id="mem-f">Never discount</rule>')
     expect(p).not.toContain('Ask seats first')
     expect(p).not.toContain('Earlier chats')
   })
-  it('a file’s question instructions, its folders’ too', () => {
-    const qs = [{ kind: 'file' as const, ref: 'a', question: 'In stock?', instruction: 'Say Kelana Jaya has it.', custom: false },
-      { kind: 'folder' as const, ref: 'sofa', question: 'Warranty?', instruction: '5 years on the frame.', custom: true },
-      { kind: 'file' as const, ref: 'b', question: 'Other', instruction: 'x', custom: false }]
-    expect(questionNotes(qs, ['a', 'sofa'])).toEqual(['When asked "In stock?": Say Kelana Jaya has it.', 'When asked "Warranty?": 5 years on the frame.'])
+  // Files, links and an outlet's own lines went with Knowledge (2027-01-02); an order saved before is read without them.
+  it('knows the nine sources there are, whatever was saved', () => {
+    expect(learnOf({ order: ['know', 'faq', 'outlet'], off: { know: true, gen: true } })).toMatchObject({ order: ['faq', 'fixed', 'how', 'cust', 'hist', 'play', 'gen', 'promo', 'col'], off: { gen: true } })
   })
 })

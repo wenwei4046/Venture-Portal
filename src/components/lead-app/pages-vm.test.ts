@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { phoneInsight } from '@/lib/leads/insight'
 import type { LeadContact } from '@/lib/leads/types'
-import { brandRateRows, campaignCards, funnelRows, hoursNow, infoSections, leaveRows, quickRows, specialRows, weekRows } from './pages-vm'
+import { brandRateRows, campaignCards, funnelRows, hoursNow, infoSections, leaveRows, specialRows, weekRows } from './pages-vm'
 import { pagesSample } from './pages-sample'
 
 const S = pagesSample()
@@ -45,11 +45,6 @@ describe('Campaigns on a phone', () => {
 })
 
 describe("Profile › Lead View's pages", () => {
-  it('quick replies, the most used first, with the brand each is for', () => {
-    const rows = quickRows(S.quick, brandName)
-    expect(rows.slice(0, 3).map(r => [r.shortcut, r.brand, r.used])).toEqual([['/price', '2990s', 64], ['/phone', 'All brands', 57], ['/instal', 'All brands', 41]])
-    expect(rows).toHaveLength(14)
-  })
   it('general info: each category’s cards in use today, their filled fields and note; links open', () => {
     const s = infoSections(S.info, '2026-11-27', brandName)
     expect(s.map(x => [x.label, x.cards.map(c => c.name)])).toEqual([

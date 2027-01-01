@@ -1,21 +1,15 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, useTransition, type ComponentProps, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useTransition, type ComponentProps, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
-import { addAgentLink, openDataFile, saveAgent, saveAgentPersona, setDataFileUntil } from '@/lib/leads/actions'
+import { saveAgent, saveAgentPersona } from '@/lib/leads/actions'
 import type { Persona } from '@/lib/leads/ai'
 import {
   APPROACHES, AVOIDS, BLOCK_PRESETS, BOX_MAX, GOALS, INSTRUCTIONS, LENGTHS, PHONE_WORDS, SALES_HABITS, TONES, settingsOf, tooLong,
-  type AgentMore, type AgentSettings, type DataFile, type FixedAnswer, type KnowledgePick, type PlaySituation,
+  type AgentMore, type AgentSettings, type FixedAnswer, type PlaySituation,
 } from '@/lib/leads/agent'
-import { FAQ_CATS, PLAY_CATS, brandRowState, endsWarn, faqCat, knowledgeLog, pbCat, type LogRow } from '@/lib/leads/agent-page'
-import { autoReads, dayMon, dcState, dcTree, extOf, folderPath, hostOf, placeOf, type AutoRead, type DataFolder, type Place } from '@/lib/leads/data-center'
-import { textLabel } from '@/lib/leads/file-text'
-import { DEFAULT_LEARN, memoryMeta, moveSource, rateOf, readEntries, type FileQuestion, type LearnSettings, type MemoryLine, type MemorySuggestion } from '@/lib/leads/agent-memory'
-import type { LeadOutlet } from '@/lib/leads/outlets'
-import { INFO_KIND_LABEL, forBrand, infoKind, type LeadInfo } from '@/lib/leads/info'
-import type { AuditChange } from '@/lib/audit/changes'
+import { FAQ_CATS, PLAY_CATS, faqCat, pbCat } from '@/lib/leads/agent-page'
+import { DEFAULT_LEARN, memoryMeta, moveSource, rateOf, readEntries, type LearnSettings, type MemoryLine, type MemorySuggestion } from '@/lib/leads/agent-memory'
 import { TOOLS, type Source, type ToolId } from '@/lib/leads/lookups/list'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
 import { broughtBack } from '@/lib/leads/turn/versions'
@@ -26,12 +20,10 @@ import ToolsTab from './ToolsTab'
 import a from './agent.module.css'
 
 /**
- * Lead View v2 › AI Agent (2026-11-02, the v2 handoff §7.12 — mig 20261102140000). One brand at a time (the dropdown),
- * five tabs, Copy from another brand, Discard, Save; the Test chat folds to a rail on the right.
+ * Lead View v2 › AI Agent (2026-11-02, the v2 handoff §7.12). One brand at a time (the dropdown), its tabs, Copy from
+ * another brand, Discard, Save; the Test chat folds to a rail on the right. Knowledge, with the Data Center's files, went
+ * on 2027-01-02: what the AI has to know it looks up (Tools).
  * - **How it replies**: How it talks (goal, tone, rules, sales habits, reply length) · What it avoids · When to hand over.
- * - **Knowledge**: Files (Data Center folders and files picked for this brand; a folder brings everything in it),
- *   Web links (the brand's and Shared's, or a new address — kept in the Data Center), General info (each card on or off
- *   for this agent), History (the picks' audit, and files that ended — Restore gives a new end date).
  * - **Fixed answers** and **Sales playbook**, each by the drawn three lists. **Memory**: To review · In use · Settings —
  *   learning itself is not built, so the lists stay empty; the two switches are kept. **Tools** (2027-01-02): ToolsTab.
  * The Test chat is TestChat.tsx.
@@ -40,41 +32,29 @@ import a from './agent.module.css'
  */
 
 type Draft = {
-  settings: AgentSettings; answers: FixedAnswer[]; playbook: PlaySituation[]; knowledge: KnowledgePick[]
-  /** v3 § 5 (mig 20261110230000): Memory's lines (Knowledge › Outlets' too), the files' questions, the suggestions decided. */
-  memory: MemoryLine[]; fileQs: FileQuestion[]; sugg: Record<string, 'used' | 'dismissed'>
+  settings: AgentSettings; answers: FixedAnswer[]; playbook: PlaySituation[]
+  /** v3 § 5 (mig 20261110230000): Memory's lines, the suggestions decided. */
+  memory: MemoryLine[]; sugg: Record<string, 'used' | 'dismissed'>
 }
-type Tab = 'how' | 'know' | 'answers' | 'play' | 'mem' | 'tools'
-type KnowCat = 'files' | 'links' | 'info' | 'outlets' | 'log'
-const TAB_OF: Record<string, Tab> = { how: 'how', behaviour: 'how', know: 'know', knowledge: 'know', answers: 'answers', ans: 'answers', playbook: 'play', play: 'play', memory: 'mem', mem: 'mem', tools: 'tools' }
-const draftOf = (m: AgentMore | undefined, p: Persona | undefined, files: DataFile[], brandId: string): Draft => ({
+type Tab = 'how' | 'answers' | 'play' | 'mem' | 'tools'
+const TAB_OF: Record<string, Tab> = { how: 'how', behaviour: 'how', answers: 'answers', ans: 'answers', playbook: 'play', play: 'play', memory: 'mem', mem: 'mem', tools: 'tools' }
+const draftOf = (m: AgentMore | undefined, p: Persona | undefined): Draft => ({
   settings: settingsOf(m?.settings, p?.goal ?? ''),
   answers: m?.answers ?? [],
   playbook: m?.playbook ?? [],
-  // Before mig 20261102140000 there are no picks: show what the agent reads (its folder and Shared) as files picked.
-  knowledge: m?.knowledge ?? [],
   memory: m?.memory ?? [],
-  fileQs: m?.fileQs ?? [],
   sugg: {},
 })
 let seq = 0
 const newId = () => `new-${Date.now().toString(36)}${(seq++).toString(36)}`
 
-export default function AgentView({ personas, more, files, folders, foldersReady, info, history, today, connected, ready, canManage, initialBrand, initialTab, outlets = [], toolReads = {}, books = {} }: {
-  /** Every brand's outlets (Knowledge › Outlets, From goal results' outlet suggestions). */
-  outlets?: LeadOutlet[]
+export default function AgentView({ personas, more, connected, ready, canManage, initialBrand, initialTab, toolReads = {}, books = {} }: {
   /** Tools: where each look-up reads, by brand; null where it could not be read. */
   toolReads?: Record<string, Record<ToolId, Source[]> | null>
   /** Tools › Replies: what the AI's replies left behind, by brand (mig 20270102150000); null where it could not be read. */
   books?: Record<string, Book | null>
   personas: Persona[]
   more: Record<string, AgentMore>
-  files: DataFile[]
-  folders: DataFolder[]
-  foldersReady: boolean
-  info: LeadInfo | null
-  history: AuditChange[]
-  today: string
   connected: boolean
   ready: boolean
   canManage: boolean
@@ -87,9 +67,9 @@ export default function AgentView({ personas, more, files, folders, foldersReady
   const added = useRef(false)
   const [brandId, setBrandId] = useState(personas.some(p => p.brandId === initialBrand) ? initialBrand! : personas[0]?.brandId ?? '')
   const persona = personas.find(p => p.brandId === brandId)
-  const [saved, setSaved] = useState<Record<string, Draft>>(() => Object.fromEntries(personas.map(p => [p.brandId, draftOf(more[p.brandId], p, files, p.brandId)])))
+  const [saved, setSaved] = useState<Record<string, Draft>>(() => Object.fromEntries(personas.map(p => [p.brandId, draftOf(more[p.brandId], p)])))
   const [drafts, setDrafts] = useState(saved)
-  const d = drafts[brandId] ?? draftOf(undefined, persona, files, brandId)
+  const d = drafts[brandId] ?? draftOf(undefined, persona)
   const dirty = JSON.stringify(d) !== JSON.stringify(saved[brandId])
   const [tab, setTab] = useState<Tab>(TAB_OF[initialTab ?? ''] ?? 'how')
   const [brandOpen, setBrandOpen] = useState(false)
@@ -99,9 +79,8 @@ export default function AgentView({ personas, more, files, folders, foldersReady
   const [error, setError] = useState('')
   const [busy, start] = useTransition()
   const dis = !canManage
-  // v3 § 5: Memory and Knowledge's questions save once mig 20261110230000 is in (lead_ai_more carries them).
+  // v3 § 5: Memory saves once mig 20261110230000 is in (lead_ai_more carries it).
   const memoryReady = personas.length > 0 && personas.every(p => Array.isArray(more[p.brandId]?.memory))
-  const brandOutlets = outlets.filter(o => o.brandId === brandId)
   useEffect(() => {
     const anyDirty = Object.keys(drafts).some(k => JSON.stringify(drafts[k]) !== JSON.stringify(saved[k]))
     if (!anyDirty) return
@@ -117,7 +96,7 @@ export default function AgentView({ personas, more, files, folders, foldersReady
   const moreKey = JSON.stringify(more)
   useEffect(() => {
     const { drafts: dr, saved: sv } = latest.current
-    const next: Record<string, Draft> = Object.fromEntries(personas.map(p => [p.brandId, draftOf(more[p.brandId], p, files, p.brandId)]))
+    const next: Record<string, Draft> = Object.fromEntries(personas.map(p => [p.brandId, draftOf(more[p.brandId], p)]))
     setSaved(next)
     setDrafts(Object.fromEntries(Object.keys(next).map(k => [k, !dr[k] || JSON.stringify(dr[k]) === JSON.stringify(sv[k]) ? next[k] : dr[k]])))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- moreKey stands for more
@@ -137,10 +116,10 @@ export default function AgentView({ personas, more, files, folders, foldersReady
     const long = tooLong(d)
     if (long) { setError(long); return }
     const r = await saveAgent(brandId, {
-      settings: d.settings, answers: d.answers, playbook: d.playbook, ...(foldersReady ? { knowledge: d.knowledge } : {}),
+      settings: d.settings, answers: d.answers, playbook: d.playbook,
       // v3 § 5: only once the memory's migration is in (the brand's agent reads it back).
       ...(memoryReady ? {
-        memory: d.memory, fileQs: d.fileQs.filter(q => q.custom || q.instruction.trim()),
+        memory: d.memory,
         suggestions: Object.entries(d.sugg).map(([id, status]) => ({ id, status })),
       } : {}),
     })
@@ -159,16 +138,8 @@ export default function AgentView({ personas, more, files, folders, foldersReady
   const tryText = (text: string) => { setTestOpen(true); setTimeout(() => window.dispatchEvent(new CustomEvent('lead-agent-try', { detail: text })), 0) }
   const review = d.memory.filter(m => m.kind === 'collected' && m.status === 'review').length
   const b = books[brandId], book = b ? { ...b, spend: spent[brandId] ?? b.spend } : null
-  const t = useMemo(() => dcTree(personas.map(p => ({ id: p.brandId, name: p.brandName })), folders, files), [personas, folders, files])
-  const fileOf = (id: string) => files.find(f => f.id === id)
-  const liveFile = (k: KnowledgePick) => { const f = k.kind === 'file' ? fileOf(k.ref) : null; return !f || !dcState(f, today).expired }
-  const knownFiles = d.knowledge.filter(k => (k.kind === 'file' && fileOf(k.ref)) || (k.kind === 'folder' && t.get(k.ref)))
-  const knownLinks = d.knowledge.filter(k => k.kind === 'link' && fileOf(k.ref))
-  const infoCards = (info?.cards ?? []).filter(c => forBrand(c, brandId))
-  const infoOnCount = infoCards.filter(c => !d.settings.infoOff.includes(c.id) && infoKind(c, today).kind !== 'expired').length
   const tabs: Array<{ id: Tab; label: string; count: string; rust?: boolean }> = [
     { id: 'how', label: 'How it replies', count: '' },
-    { id: 'know', label: 'Knowledge', count: String(knownFiles.filter(k => liveFile(k) && !k.paused).length + knownLinks.filter(k => !k.paused).length) },
     { id: 'answers', label: 'Fixed answers', count: String(d.answers.length) },
     { id: 'play', label: 'Sales playbook', count: String(d.playbook.filter(p => p.active).length) },
     { id: 'mem', label: 'Memory', count: review ? `${review} new` : '', rust: review > 0 },
@@ -223,14 +194,9 @@ export default function AgentView({ personas, more, files, folders, foldersReady
           {error ? <div className={a.error} role="alert">{error}</div> : null}
           {!ready ? <div className={a.error} style={{ color: 'rgb(var(--lv-fg-3))' }}>Waiting for the database update — you can try the page, but nothing is saved yet.</div> : null}
           {tab === 'how' ? <HowTab d={d} dis={dis} setS={setS} setPhone={setPhone} onTry={() => tryText((SAMPLES[(persona?.brandName ?? '').toLowerCase()] ?? SAMPLES.default)[0])} /> : null}
-          {tab === 'know' ? (
-            <KnowTab key={brandId} brandId={brandId} brandName={persona?.brandName ?? ''} d={d} set={set} dis={dis} t={t} files={files} folders={folders} foldersReady={foldersReady}
-              info={info} infoCards={infoCards} infoOnCount={infoOnCount} history={history} today={today} personas={personas} setS={setS} setError={setError}
-              outlets={brandOutlets} asked={more[brandId]?.asked ?? {}} memoryReady={memoryReady} minChats={d.settings.learn.min} />
-          ) : null}
           {tab === 'answers' ? <AnswersTab key={brandId} d={d} set={set} dis={dis} /> : null}
           {tab === 'play' ? <PlayTab key={brandId} d={d} set={set} dis={dis} onTry={tryText} /> : null}
-          {tab === 'mem' ? <MemTab key={brandId} d={d} set={set} setS={setS} dis={dis} outlets={brandOutlets} memoryReady={memoryReady} suggestions={more[brandId]?.suggestions ?? []} /> : null}
+          {tab === 'mem' ? <MemTab key={brandId} d={d} set={set} setS={setS} dis={dis} memoryReady={memoryReady} suggestions={more[brandId]?.suggestions ?? []} /> : null}
           {tab === 'tools' ? (
             <ToolsTab brandId={brandId} brandName={persona?.brandName ?? ''} reads={toolReads[brandId] ?? null} book={book} settings={d.settings} canManage={canManage}
               onSettings={setS} onBring={(part, body) => set(x => broughtBack(x, part, body, newId))} onOpen={() => { if (added.current) { added.current = false; router.refresh() } }} />
@@ -396,7 +362,6 @@ function HowTab({ d, dis, setS, setPhone, onTry }: { d: Draft; dis: boolean; set
                     <NumBox value={ph.after} disabled={dis} label="Agent replies" onChange={after => setPhone({ after })} />
                     <span>agent replies</span>
                   </div>
-                  {ph.afterOn ? <Area rows={2} value={ph.ask} max={BOX_MAX.ask} disabled={dis} aria-label="How it asks" onText={ask => setPhone({ ask })} /> : null}
                   <div className={a.togLine}><Tog on={ph.wordsOn} disabled={dis} label="When the customer mentions" onChange={wordsOn => setPhone({ wordsOn })} /><span>When the customer mentions</span></div>
                   {ph.wordsOn ? (
                     <>
@@ -409,6 +374,8 @@ function HowTab({ d, dis, setS, setPhone, onTry }: { d: Draft; dis: boolean; set
                       <Area rows={2} value={ph.wordsAsk} max={BOX_MAX.ask} disabled={dis} aria-label="How it asks then" onText={wordsAsk => setPhone({ wordsAsk })} />
                     </>
                   ) : null}
+                  {/* With neither on, it asks when the customer shows interest, in these words too. */}
+                  <Area rows={2} value={ph.ask} max={BOX_MAX.ask} disabled={dis} aria-label="How it asks" onText={ask => setPhone({ ask })} />
                 </div>
               ) : null}
             </Field>
@@ -435,284 +402,7 @@ function HowTab({ d, dis, setS, setPhone, onTry }: { d: Draft; dis: boolean; set
   )
 }
 
-// ── Knowledge ──
-
-function KnowTab({ brandId, brandName, d, set, dis, t, files, folders, foldersReady, info, infoCards, infoOnCount, history, today, personas, setS, setError, outlets, asked, memoryReady, minChats }: {
-  brandId: string
-  /** v3 § 5: this brand's outlets (Knowledge › Outlets), what customers asked per file, and whether memory saves yet. */
-  outlets: LeadOutlet[]
-  asked: Record<string, string[]>
-  memoryReady: boolean
-  minChats: number
-  brandName: string
-  d: Draft
-  set: (fn: (x: Draft) => Draft) => void
-  dis: boolean
-  t: ReturnType<typeof dcTree>
-  files: DataFile[]
-  folders: DataFolder[]
-  foldersReady: boolean
-  info: LeadInfo | null
-  infoCards: LeadInfo['cards']
-  infoOnCount: number
-  history: AuditChange[]
-  today: string
-  personas: Persona[]
-  setS: (o: Partial<AgentSettings>) => void
-  setError: (e: string) => void
-}) {
-  const router = useRouter()
-  const [cat, setCat] = useState<KnowCat>('files')
-  const [sel, setSel] = useState<string | null>(null)
-  const [hSel, setHSel] = useState<string | null>(null)
-  const [picker, setPicker] = useState(false)
-  const [busy, start] = useTransition()
-  const fileOf = (id: string) => files.find(f => f.id === id)
-  const brandFor = (id: string | null) => (id ? personas.find(p => p.brandId === id)?.brandName ?? '—' : 'Shared')
-  const pickKey = (k: { kind: string; ref: string }) => `${k.kind}:${k.ref}`
-  const expired = (f: DataFile) => dcState(f, today).expired
-  // Since 2026-12-11 (mig 20261211130000) the agent reads every file and link of its brand's folder and Shared without
-  // picking; Knowledge lists them, with how each was read and the outlets it is for, and switches one off (a paused pick).
-  const autos = useMemo(() => autoReads(brandId, files, folders, d.knowledge), [brandId, files, folders, d.knowledge])
-  const fileRows = autos.filter(r => r.file.kind === 'file' && !expired(r.file))
-  const linkRows = autos.filter(r => r.file.kind === 'link')
-  const ended = autos.filter(r => r.file.kind === 'file' && expired(r.file)).map(r => r.file)
-  const log = useMemo(() => knowledgeLog(history, brandId, ended.map(f => ({ id: f.id, validUntil: f.validUntil! }))), [history, brandId, ended])
-  const nameOf = (r: Pick<LogRow, 'kind' | 'ref'>) => (r.kind === 'folder' ? t.get(r.ref)?.name : fileOf(r.ref)?.kind === 'link' ? hostOf(fileOf(r.ref)?.url ?? '') : fileOf(r.ref)?.name) ?? 'Removed from the Data Center'
-  /** Switch a file or link off for this brand's agent, or back on (its own pick, over a folder's). */
-  const toggle = (r: AutoRead) => set(x => ({ ...x, knowledge: [...x.knowledge.filter(y => !(y.ref === r.file.id && y.kind === r.file.kind)), { kind: r.file.kind === 'link' ? 'link' : 'file', ref: r.file.id, paused: !r.off }] }))
-  const cur = fileRows.find(r => r.file.id === sel) ?? fileRows[0] ?? null
-  const outletNames = (ids: string[]) => (ids.length ? ids.map(id => outlets.find(o => o.id === id)?.name ?? 'Another outlet').join(', ') : 'All outlets')
-  const openFile = (f: DataFile) => {
-    if (!f.path) return
-    const w = window.open('', '_blank')
-    start(async () => {
-      const r = await openDataFile(f.path!)
-      if (!r.ok) { w?.close(); setError(r.reason); return }
-      if (w) w.location.href = r.data
-    })
-  }
-  const CATS: Array<{ k: KnowCat; l: string; icon: LeadIconName; n: string }> = [
-    { k: 'files', l: 'Files', icon: 'file-text', n: String(fileRows.length) }, { k: 'links', l: 'Web links', icon: 'link', n: String(linkRows.length) },
-    { k: 'info', l: 'General info', icon: 'store', n: String(infoOnCount) },
-    // v3 § 5: Outlets — the number of outlets with lines (none counted shows nothing, as drawn).
-    { k: 'outlets', l: 'Outlets', icon: 'map-pin', n: String(new Set(d.memory.filter(m => m.kind === 'outlet').map(m => m.outletId)).size || '') },
-    { k: 'log', l: 'History', icon: 'history', n: '' },
-  ]
-  const title = CATS.find(c => c.k === cat)!.l
-  const stOf = (r: AutoRead) => (r.off ? { l: 'Off', t: 'paused' } : r.file.status === 'paused' ? { l: 'Paused', t: 'paused' } : { l: 'In use', t: 'on' })
-  const readN = fileRows.filter(r => !r.off && r.file.status !== 'paused').length
-  const notRead = fileRows.filter(r => !r.off && r.file.status !== 'paused' && !textLabel(r.file).ok)
-
-  return (
-    <div className={a.split}>
-      <Nav items={CATS} cur={cat} onPick={k => { setCat(k); setPicker(false) }} />
-      <div className={a.col} data-gap="">
-        <div className={a.headGrid}>
-          <Head icon="book-open" title={title}>
-            {cat === 'links' && !dis ? <button type="button" className={a.addBtn} disabled={!foldersReady} title={foldersReady ? undefined : 'Waiting for the database update'} onClick={() => setPicker(true)}><LeadIcon name="plus" size={14} />{cat === 'links' ? 'Add links' : 'Add files'}</button> : null}
-          </Head>
-        </div>
-        {picker ? (
-          <Picker links={cat === 'links'} brandId={brandId} brandName={brandName} d={d} t={t} files={files} folders={folders} busy={busy}
-            onClose={() => setPicker(false)}
-            onAdd={picks => { set(x => ({ ...x, knowledge: [...x.knowledge, ...picks.filter(p => !x.knowledge.some(y => pickKey(y) === pickKey(p)))] })); setPicker(false) }}
-            onAddUrl={url => start(async () => {
-              const r = await addAgentLink(brandId, url)
-              if (!r.ok) { setError(r.reason); return }
-              set(x => ({ ...x, knowledge: [...x.knowledge, { kind: 'link', ref: r.data, paused: false }] }))
-              setPicker(false)
-              router.refresh()
-            })} />
-        ) : null}
-
-        {cat === 'files' ? (
-          <div className={a.listGrid}>
-            <div className={a.listCol}>
-              <div className={a.readNote} role="note" data-ok={notRead.length ? undefined : ''}>
-                <LeadIcon name={notRead.length ? 'triangle-alert' : 'info'} size={14} />
-                <span>The AI reads every file in {brandName}’s Data Center folder and Shared — {readN} {readN === 1 ? 'file' : 'files'} now. Upload a file there and the AI reads it; switch one off here.{notRead.length ? ` ${notRead.length} ${notRead.length === 1 ? 'is' : 'are'} not read — each is marked below.` : ''}</span>
-              </div>
-              <div className={a.th}><span>File</span><span>Outlets</span><span>Ends</span><span>Status</span></div>
-              {fileRows.map(r => {
-                const f = r.file, st = stOf(r), lb = textLabel(f), path = folderPath(f, folders)
-                return (
-                  <div key={f.id} className={a.kRow} role="option" aria-selected={cur ? cur.file.id === f.id : false} onClick={() => setSel(f.id)}>
-                    <span className={a.kName}><span className={a.ext}>{extOf(f.name, f.mime).ext}</span>
-                      <span className={a.kNames}><span className={a.kTitle}>{f.name}</span><span className={a.kTrail}>{path || brandName}</span>
-                        {!r.off && lb.label ? <span className={a.kTrail} data-unread={lb.ok ? undefined : ''}>{lb.label}</span> : null}</span></span>
-                    <span className={a.dim}>{outletNames(r.outlets)}</span>
-                    <span className={a.dim} data-mid={f.validUntil ? '' : undefined} data-none={f.validUntil ? undefined : ''}>{f.validUntil ? dayMon(f.validUntil) : '—'}</span>
-                    <span className={a.st} data-t={st.t}>{st.l}</span>
-                  </div>
-                )
-              })}
-              {!fileRows.length ? <div className={a.empty}>No files yet — upload them in the Data Center, in {brandName}’s folder or Shared.</div> : null}
-            </div>
-            {cur ? (() => {
-              const f = cur.file, st = stOf(cur), warn = endsWarn(f.validUntil, today), lb = textLabel(f)
-              const vers = f.versions ?? []
-              return (
-                <div className={a.side}>
-                  <div className={a.sTop}>
-                    <div className={a.sHead}>
-                      <span className={a.bigExt}>{extOf(f.name, f.mime).ext}</span>
-                      <div className={a.sTitles}><span className={a.sName}>{f.name}</span><span className={a.st} data-t={st.t}>{st.l}</span></div>
-                    </div>
-                    {warn ? <div className={a.warn} data-ended={warn.ended || undefined}><LeadIcon name="clock" size={13} />{warn.text}</div> : null}
-                    <div className={a.sBtns}>
-                      <button type="button" className={a.dark} title="Open file" disabled={busy} onClick={() => openFile(f)}><LeadIcon name="external-link" size={14} />Open</button>
-                      <button type="button" className={a.light} disabled={dis} onClick={() => toggle(cur)}>{cur.off ? 'Switch on' : 'Switch off'}</button>
-                      <Link className={a.sq} href="/leads/knowledge" title="Edit in the Data Center" aria-label="Edit in the Data Center"><LeadIcon name="folder" size={15} /></Link>
-                    </div>
-                  </div>
-                  <div className={a.sBody}>
-                    <div className={a.sSect} data-tight="">
-                      <span className={a.kicker} data-pb="">WHAT THE AI READS</span>
-                      <div className={a.kv}><span>Read</span><span style={lb.ok ? undefined : { color: 'rgb(var(--lv-accent))' }}>{cur.off ? 'Switched off for this agent' : f.status === 'paused' ? 'Paused in the Data Center' : lb.label || 'As it is'}</span></div>
-                      <div className={a.kv}><span>Outlets</span><span>{cur.outlets.length ? `Only in chats of ${outletNames(cur.outlets)}` : 'Every chat of the brand'}</span></div>
-                    </div>
-                    <AskedAbout key={f.id} pick={{ kind: 'file', ref: f.id, paused: cur.off }} d={d} set={set} dis={dis || !memoryReady} asked={asked[f.id] ?? []} />
-                    <div className={a.sSect} data-tight="">
-                      <span className={a.kicker} data-pb="">DETAILS</span>
-                      <div className={a.kv}><span>Uploaded</span><span>{vers.length ? `${dayMon(vers[vers.length - 1].at)} · ${vers[vers.length - 1].byName || '—'}` : `${dayMon(f.updatedAt)} · ${f.updatedByName || '—'}`}</span></div>
-                      <div className={a.kv}><span>Ends</span><span>{f.validUntil ? dayMon(f.validUntil) : 'No end date'}</span></div>
-                      <div className={a.kv}><span>Folder</span><span>{t.pathOf(placeOf(f))}</span></div>
-                      <div className={a.kv}><span>Version</span><span>v{f.ver}</span></div>
-                    </div>
-                  </div>
-                </div>
-              )
-            })() : null}
-          </div>
-        ) : null}
-
-        {cat === 'links' ? (
-          <div className={a.listCol} style={{ maxWidth: 'none' }}>
-            {linkRows.map(r => {
-              const f = r.file, st = stOf(r)
-              return (
-                <div key={f.id} className={a.uRow}>
-                  <span>{f.url}</span>
-                  <span className={a.dim} style={{ color: 'rgb(var(--lv-fg-4))' }}>{brandFor(f.brandId)}</span>
-                  <span className={a.kCell} style={{ color: st.t === 'on' ? 'rgb(var(--lv-pos))' : 'rgb(var(--lv-warn))' }}>{st.l}</span>
-                  <span className={a.uAct}><button type="button" className={a.textBtn} disabled={dis} onClick={() => toggle(r)}>{r.off ? 'Switch on' : 'Switch off'}</button></span>
-                </div>
-              )
-            })}
-            {!linkRows.length ? <div className={a.empty}>No web links yet.</div> : null}
-          </div>
-        ) : null}
-
-        {cat === 'info' ? (
-          <div className={a.listCol}>
-            {infoCards.map(c => {
-              const k = infoKind(c, today), off = d.settings.infoOff.includes(c.id), exp = k.kind === 'expired', on = !off && !exp
-              const catLabel = info?.cats.find(x => x.id === c.catId)?.label ?? ''
-              const first = c.fields[0]
-              const tone = k.kind === 'live' ? 'on' : k.kind === 'soon' ? 'soon' : k.kind === 'scheduled' ? 'sched' : k.kind === 'expired' ? 'expired' : 'off'
-              return (
-                <div key={c.id} className={a.giRow} role="checkbox" aria-checked={on} aria-disabled={exp || dis} tabIndex={0}
-                  onClick={() => { if (exp || dis) return; setS({ infoOff: off ? d.settings.infoOff.filter(x => x !== c.id) : [...d.settings.infoOff, c.id] }) }}>
-                  <span className={a.box} data-on={on || undefined}>{on ? <LeadIcon name="check" size={12} /> : null}</span>
-                  <span className={a.giText}><span>{c.name}</span><span>{[catLabel, first?.value].filter(Boolean).join(' · ')}</span></span>
-                  <span className={`${a.st} ${a.giSt}`} data-t={tone}>{INFO_KIND_LABEL[k.kind]}</span>
-                </div>
-              )
-            })}
-            {!infoCards.length ? <div className={a.empty}>No General info for this brand yet.</div> : null}
-            <Link className={a.goLink} href="/leads/info">Edit in General info<LeadIcon name="arrow-up-right" size={13} /></Link>
-          </div>
-        ) : null}
-
-        {cat === 'outlets' ? <OutletLines d={d} set={set} dis={dis || !memoryReady} outlets={outlets} minChats={minChats} /> : null}
-
-        {cat === 'log' ? (
-          <div className={a.listGrid}>
-            <div className={a.listCol}>
-              {log.map(r => (
-                <div key={r.key} className={a.lRow} role="option" aria-selected={(hSel ?? log[0]?.key) === r.key} onClick={() => setHSel(r.key)}>
-                  <span className={a.act} data-a={r.act}>{r.act}</span>
-                  <span className={a.lWhat}>{nameOf(r)}</span>
-                  <span className={a.lWhen}><span>{dayMon(r.at)}</span><span>{r.by}</span></span>
-                </div>
-              ))}
-              {!log.length ? <div className={a.empty}>Nothing has changed yet.</div> : null}
-            </div>
-            {(() => {
-              const h = log.find(r => r.key === (hSel ?? log[0]?.key))
-              if (!h) return null
-              return <HistoryCard key={h.key} h={h} f={h.kind !== 'folder' ? fileOf(h.ref) ?? null : null} name={nameOf(h)} t={t} today={today} dis={dis}
-                onRestore={(f, until) => start(async () => {
-                  const r = await setDataFileUntil(f.id, until)
-                  if (!r.ok) { setError(r.reason); return }
-                  setCat('files'); setSel(`file:${f.id}`); setHSel(null)
-                  router.refresh()
-                })} />
-            })()}
-          </div>
-        ) : null}
-      </div>
-    </div>
-  )
-}
-
-/**
- * ASKED ABOUT (v3 § 5): what customers asked when the AI used this file (the last 30 days), and questions people add —
- * each with how the AI should answer it, which goes to the AI with the file.
- */
-function AskedAbout({ pick, d, set, dis, asked }: { pick: KnowledgePick; d: Draft; set: (fn: (x: Draft) => Draft) => void; dis: boolean; asked: string[] }) {
-  const [editing, setEditing] = useState<string | null>(null)
-  const [nq, setNq] = useState('')
-  const kind = pick.kind === 'folder' ? 'folder' : 'file'
-  const mine = d.fileQs.filter(q => q.kind === kind && q.ref === pick.ref)
-  const rows = [...asked.filter(q => !mine.some(m => m.question === q)).map(q => ({ question: q, instruction: '', custom: false })), ...mine]
-    .sort((x, y) => Number(x.custom) - Number(y.custom))
-  const put = (question: string, patch: Partial<FileQuestion> | null, custom = false) => set(x => {
-    const rest = x.fileQs.filter(q => !(q.kind === kind && q.ref === pick.ref && q.question === question))
-    if (!patch) return { ...x, fileQs: rest }
-    const had = x.fileQs.find(q => q.kind === kind && q.ref === pick.ref && q.question === question)
-    return { ...x, fileQs: [...rest, { kind, ref: pick.ref, question, instruction: '', custom, ...had, ...patch }] }
-  })
-  const add = (e: FormEvent) => {
-    e.preventDefault()
-    const q = nq.trim().slice(0, 300)
-    if (!q || rows.some(r => r.question === q)) return
-    put(q, { custom: true }, true); setNq(''); setEditing(q)
-  }
-  return (
-    <div className={a.sSect} data-asked="">
-      <span className={a.kicker}>ASKED ABOUT</span>
-      <span className={a.askHelp}>Tell the AI how to answer when this comes up.</span>
-      <div className={a.askList}>
-        {rows.map(r => (
-          <div key={r.question} className={a.askRow}>
-            <div className={a.askQ}><span className={a.askBubble}>{r.question}</span>
-              {r.custom && !dis ? <button type="button" className={a.askX} title="Remove question" aria-label="Remove question" onClick={() => put(r.question, null)}><LeadIcon name="x" size={12} /></button> : null}</div>
-            {editing === r.question ? (
-              <div className={a.askEdit}><LeadIcon name="corner-down-right" size={13} className={a.askArrow} />
-                <Area className={a.askArea} rows={2} value={r.instruction} max={BOX_MAX.line} autoFocus disabled={dis} aria-label={`How to answer: ${r.question}`}
-                  placeholder="e.g. Say it’s in stock at Kelana Jaya, then ask if they want to come try it"
-                  onText={instruction => put(r.question, { instruction }, r.custom)} onBlur={() => setEditing(null)} /></div>
-            ) : r.instruction ? (
-              <button type="button" className={a.askShow} disabled={dis} onClick={() => setEditing(r.question)}><LeadIcon name="corner-down-right" size={13} className={a.askArrow} /><span>{r.instruction}</span></button>
-            ) : !dis ? (
-              <button type="button" className={a.askAdd} onClick={() => setEditing(r.question)}><LeadIcon name="plus" size={12} />Add instruction</button>
-            ) : null}
-          </div>
-        ))}
-        {!dis ? (
-          <form className={a.askForm} onSubmit={add}>
-            <input className={a.askIn} value={nq} maxLength={300} placeholder="Add a question customers ask" aria-label="Add a question customers ask" onChange={e => setNq(e.target.value)} />
-            <button type="submit" className={a.askPlus} data-on={nq.trim() ? '' : undefined} title="Add" aria-label="Add"><LeadIcon name="plus" size={14} /></button>
-          </form>
-        ) : null}
-      </div>
-    </div>
-  )
-}
-
-/** Numbered memory lines, edited in place (Knowledge › Outlets and From goal results); each with its figure. */
+/** From goal results' numbered lines, edited in place; each with its figure. */
 function Lines({ rows, dis, onText, onDel, rate }: { rows: MemoryLine[]; dis: boolean; onText: (id: string, t: string) => void; onDel: (id: string) => void; rate?: (m: MemoryLine) => { text: string; tone: string } }) {
   return (
     <>
@@ -731,209 +421,9 @@ function Lines({ rows, dis, onText, onDel, rate }: { rows: MemoryLine[]; dis: bo
   )
 }
 
-const blankLine = (kind: MemoryLine['kind'], outletId: string | null = null): MemoryLine => ({
-  id: newId(), kind, outletId, body: '', status: 'on', dir: null, source: '', cases: 0, addedByName: '', createdAt: new Date().toISOString(), chats: 0, reached: 0,
+const blankLine = (kind: MemoryLine['kind']): MemoryLine => ({
+  id: newId(), kind, body: '', status: 'on', dir: null, source: '', cases: 0, addedByName: '', createdAt: new Date().toISOString(), chats: 0, reached: 0,
 })
-
-/** Knowledge › Outlets (v3 § 5): facts and rules for one outlet, used only in that outlet's chats. */
-function OutletLines({ d, set, dis, outlets }: { d: Draft; set: (fn: (x: Draft) => Draft) => void; dis: boolean; outlets: LeadOutlet[]; minChats: number }) {
-  const [menu, setMenu] = useState(false)
-  const [picked, setPicked] = useState<string | null>(null)
-  const lines = (id: string) => d.memory.filter(m => m.kind === 'outlet' && m.outletId === id)
-  const shown = outlets.filter(o => lines(o.id).length || picked === o.id)
-  const free = outlets.filter(o => !lines(o.id).length)
-  const text = (id: string, t: string) => set(x => ({ ...x, memory: x.memory.map(m => (m.id === id ? { ...m, body: t } : m)) }))
-  const del = (id: string) => set(x => ({ ...x, memory: x.memory.filter(m => m.id !== id) }))
-  const add = (outletId: string) => set(x => ({ ...x, memory: [...x.memory, blankLine('outlet', outletId)] }))
-  return (
-    <div className={a.outs}>
-      <span className={a.outsHelp}>Facts and rules for one outlet, like parking or opening days. The AI uses them only in chats from that outlet.</span>
-      {shown.map(o => (
-        <div key={o.id} className={a.outBlock}>
-          <span className={a.outName}><LeadIcon name="map-pin" size={14} />{o.name}</span>
-          <Lines rows={lines(o.id)} dis={dis} onText={text} onDel={del} />
-          {!dis ? <button type="button" className={a.lineAdd} onClick={() => add(o.id)}><LeadIcon name="plus" size={14} />Add line</button> : null}
-        </div>
-      ))}
-      {!dis && free.length ? (
-        <div className={a.outAddWrap}>
-          <button type="button" className={a.outAdd} onClick={() => setMenu(m => !m)}><LeadIcon name="plus" size={14} />Add for an outlet</button>
-          {menu ? (
-            <>
-              <div className={a.catch} onClick={() => setMenu(false)} aria-hidden="true" />
-              <div className={a.outMenu} role="menu">
-                {free.map(o => <button key={o.id} type="button" role="menuitem" className={a.outItem} onClick={() => { add(o.id); setPicked(o.id); setMenu(false) }}>{o.name}</button>)}
-              </div>
-            </>
-          ) : null}
-        </div>
-      ) : null}
-      {!outlets.length ? <div className={a.empty}>This brand has no outlets yet — add them in Settings › Brands.</div> : null}
-    </div>
-  )
-}
-
-function HistoryCard({ h, f, name, t, today, dis, onRestore }: { h: LogRow; f: DataFile | null; name: string; t: ReturnType<typeof dcTree>; today: string; dis: boolean; onRestore: (f: DataFile, until: string) => void }) {
-  const [date, setDate] = useState('')
-  const ext = f ? (f.kind === 'link' ? 'LINK' : extOf(f.name, f.mime).ext) : h.kind === 'folder' ? 'DIR' : 'FILE'
-  const vers = f?.versions ?? []
-  const canRestore = h.act === 'Expired' && !!f && !dis
-  return (
-    <div className={a.side} data-pad="">
-      <div className={a.sHead}>
-        <span className={a.bigExt}>{ext}</span>
-        <div className={a.sTitles}><span className={a.sName}>{name}</span><span className={a.sWhen} style={{ color: h.act === 'Expired' ? 'rgb(var(--lv-accent))' : 'rgb(var(--lv-fg-2))' }}>{h.act} · <span>{dayMon(h.at)} · {h.by}</span></span></div>
-      </div>
-      <div className={a.sSect} data-tight="">
-        <span className={a.kicker} data-pb="">DETAILS</span>
-        <div className={a.kv}><span>Uploaded</span><span>{f && vers.length ? `${dayMon(vers[vers.length - 1].at)} · ${vers[vers.length - 1].byName || '—'}` : '—'}</span></div>
-        <div className={a.kv}><span>Ended</span><span>{f?.validUntil && f.validUntil < today ? dayMon(f.validUntil) : '—'}</span></div>
-        <div className={a.kv}><span>Folder</span><span>{f && f.kind === 'file' ? t.pathOf(placeOf(f)) : '—'}</span></div>
-        <div className={a.kv}><span>Version</span><span>{f && f.kind === 'file' ? `v${f.ver}` : '—'}</span></div>
-        <div className={a.kv}><span>Replies</span><span>—</span></div>
-      </div>
-      {canRestore ? (
-        <div className={a.restore}>
-          <span className={a.kicker}>RESTORE UNTIL</span>
-          <div className={a.restoreRow}>
-            <input type="date" value={date} min={today} aria-label="Restore until" onChange={e => setDate(e.target.value)} />
-            <button type="button" className={a.green} disabled={!date} onClick={() => onRestore(f!, date)}>Restore</button>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-function Picker({ links, brandId, brandName, d, t, files, folders, busy, onClose, onAdd, onAddUrl }: {
-  links: boolean
-  brandId: string
-  brandName: string
-  d: Draft
-  t: ReturnType<typeof dcTree>
-  files: DataFile[]
-  folders: DataFolder[]
-  busy: boolean
-  onClose: () => void
-  onAdd: (picks: KnowledgePick[]) => void
-  onAddUrl: (url: string) => void
-}) {
-  const [pick, setPick] = useState<string[]>([])
-  const [shut, setShut] = useState<Record<string, boolean>>({})
-  const [paste, setPaste] = useState('')
-  const [pasteErr, setPasteErr] = useState(false)
-  const have = new Set(d.knowledge.map(k => `${k.kind}:${k.ref}`))
-  const roots: Place[] = [`B:${brandId}`, 'B:shared']
-  void folders
-  // Files: the brand's folder and Shared, each folder with its folders and files; a folder already picked (or picked
-  // now) takes what is in it, so those rows are ticked and locked.
-  type Row = { key: string; kind: 'folder' | 'file'; ref: string; name: string; depth: number; meta: string; place: Place; anc: Place[]; isDir: boolean; has: boolean }
-  const rows: Row[] = []
-  const walk = (p: Place, depth: number) => {
-    const n = t.get(p)
-    if (!n) return
-    const anc = t.chain(n.parent).map(c => c.place)
-    const nf = t.count(p)
-    rows.push({ key: `folder:${p}`, kind: 'folder', ref: p, name: n.name, depth, meta: `${nf} ${nf === 1 ? 'file' : 'files'}`, place: p, anc, isDir: true, has: t.kids(p).length + t.filesIn(p).length > 0 })
-    if (shut[p]) return
-    for (const k of t.kids(p)) walk(k.place, depth + 1)
-    for (const f of t.filesIn(p)) rows.push({ key: `file:${f.id}`, kind: 'file', ref: f.id, name: f.name, depth: depth + 1, meta: extOf(f.name, f.mime).ext, place: p, anc: [...anc, p], isDir: false, has: false })
-  }
-  if (!links) roots.forEach(r => walk(r, 0))
-  // A brand's own folder or Shared is no folder row: picking it picks each of its folders and files.
-  const realKey = (r: Row) => (r.isDir && r.ref.startsWith('B:') ? null : r.key)
-  const pickedDirs = pick.filter(k => k.startsWith('folder:')).map(k => k.slice(7))
-  const haveDir = (p: Place) => have.has(`folder:${p}`)
-  // A brand's own folder (or Shared) is picked through what sits right in it (brandRowState).
-  const rootInner = (p: Place) => [...t.kids(p).map(k => `folder:${k.place}`), ...t.filesIn(p).map(f => `file:${f.id}`)]
-  const rowState = (r: Row) => {
-    if (r.isDir && r.ref.startsWith('B:')) return brandRowState(rootInner(r.ref), have, pick)
-    const added = realKey(r) ? have.has(r.key) : false
-    const inDir = r.anc.some(x => pickedDirs.includes(x) || haveDir(x))
-    return { added, lock: added || inDir, on: pick.includes(r.key) }
-  }
-  const linkList = files.filter(f => f.kind === 'link' && (f.brandId === null || f.brandId === brandId) && !have.has(`link:${f.id}`))
-  const toggleRow = (r: Row) => {
-    if (r.isDir && r.ref.startsWith('B:')) {
-      // The brand's folder: tick each of its folders and files at the top (nothing when all are added already).
-      if (rowState(r).lock) return
-      const inner = rootInner(r.ref).filter(k => !have.has(k))
-      const all = inner.every(k => pick.includes(k))
-      setPick(p => (all ? p.filter(k => !inner.includes(k)) : [...new Set([...p, ...inner])]))
-      return
-    }
-    if (rowState(r).lock) return
-    setPick(p => (p.includes(r.key) ? p.filter(k => k !== r.key) : [...p, r.key]))
-  }
-  const addPaste = () => {
-    const v = paste.trim().replace(/\/$/, '')
-    if (!v) return
-    const dirHit = [...t.nodes.values()].find(n => t.linkOf(n.place) === v)
-    const fileHit = files.find(f => f.kind === 'file' && t.linkOf(placeOf(f), f.name) === v && (f.brandId === null || f.brandId === brandId))
-    if (fileHit) { onAdd([{ kind: 'file', ref: fileHit.id, paused: false }]); return }
-    if (dirHit?.folder && (dirHit.brandId === null || dirHit.brandId === brandId)) { onAdd([{ kind: 'folder', ref: dirHit.place, paused: false }]); return }
-    setPasteErr(true)
-  }
-  const urlOk = /^https:\/\/\S+\.\S+/.test(paste.trim())
-  const count = pick.length
-  const empty = links ? !linkList.length : !rows.some(r => !rowState(r).lock)
-  return (
-    <div className={a.pkBack} onClick={onClose}>
-      <div className={a.pk} role="dialog" aria-modal="true" aria-label={links ? 'Add links' : 'Add files'} onClick={e => e.stopPropagation()}>
-        <div className={a.pkTitle}>{links ? 'Add links' : 'Add files'}</div>
-        {!links ? (
-          <>
-            <div className={a.pkPaste} data-tint="">
-              <LeadIcon name="link" size={14} />
-              <input className={a.pkIn} value={paste} placeholder="Paste a Data center link" aria-label="Paste a Data center link" onChange={e => { setPaste(e.target.value); setPasteErr(false) }} onKeyDown={e => { if (e.key === 'Enter') addPaste() }} />
-              <button type="button" className={a.pkGo} disabled={!paste.trim()} onClick={addPaste}>Add</button>
-            </div>
-            {pasteErr ? <span className={a.pkErr}>Link not found in Data center</span> : null}
-          </>
-        ) : null}
-        <div className={a.pkList}>
-          {links ? linkList.map(f => {
-            const on = pick.includes(`link:${f.id}`)
-            return (
-              <div key={f.id} className={a.pkRow} role="checkbox" aria-checked={on} style={{ paddingLeft: 14 }} onClick={() => setPick(p => (on ? p.filter(k => k !== `link:${f.id}`) : [...p, `link:${f.id}`]))}>
-                <span className={a.pkBox}>{on ? '✓' : ''}</span>
-                <span className={a.pkName}>{f.url}</span><span className={a.pkMeta}>{f.brandId === null ? 'Shared' : brandName}</span>
-              </div>
-            )
-          }) : rows.map(r => {
-            const st = rowState(r)
-            return (
-              <div key={r.key} className={a.pkRow} role="checkbox" aria-checked={st.on || st.lock} aria-disabled={st.lock || undefined} data-lock={st.lock && !st.on ? '' : undefined} style={{ paddingLeft: 10 + r.depth * 18 }} onClick={() => toggleRow(r)}>
-                <button type="button" className={a.pkChev} data-off={r.has ? undefined : ''} aria-expanded={!shut[r.ref]} aria-label="Fold"
-                  onClick={e => { e.stopPropagation(); if (r.isDir) setShut(x => ({ ...x, [r.ref]: !x[r.ref] })) }}><LeadIcon name="chevron-right" size={13} /></button>
-                <span className={a.pkBox}>{st.on || st.lock ? '✓' : ''}</span>
-                {r.isDir ? <LeadIcon name="folder" size={15} /> : null}
-                <span className={a.pkName} data-dir={r.isDir || undefined}>{r.name}</span>
-                <span className={a.pkMeta}>{st.added ? 'Added' : r.meta}</span>
-              </div>
-            )
-          })}
-        </div>
-        {empty ? <div className={a.pkEmpty}>{links ? 'Every Data Center link for this brand is already added.' : 'Everything in these folders is already added.'}</div> : null}
-        {links ? (
-          <>
-            <div className={a.pkPaste}>
-              <LeadIcon name="link" size={14} />
-              <input className={a.pkIn} value={paste} placeholder="Or paste a web address, e.g. https://…" aria-label="Paste a web address" onChange={e => { setPaste(e.target.value); setPasteErr(false) }}
-                onKeyDown={e => { if (e.key === 'Enter') { if (urlOk) onAddUrl(paste.trim()); else setPasteErr(true) } }} />
-              <button type="button" className={a.pkGo} disabled={!urlOk || busy} onClick={() => onAddUrl(paste.trim())}>Add</button>
-            </div>
-            {pasteErr ? <span className={a.pkErr} style={{ paddingTop: 0 }}>Enter a full web address starting with https://</span> : null}
-          </>
-        ) : null}
-        <div className={a.pkFoot}>
-          <button type="button" className={a.pkCancel} onClick={onClose}>Cancel</button>
-          <button type="button" className={a.pkAdd} disabled={!count} onClick={() => onAdd(pick.map(k => { const i = k.indexOf(':'); return { kind: k.slice(0, i) as KnowledgePick['kind'], ref: k.slice(i + 1), paused: false } }))}>{count ? `Add ${count}` : 'Add'}</button>
-        </div>
-      </div>
-    </div>
-  )
-}
 
 // ── Fixed answers ──
 
@@ -1074,18 +564,17 @@ function PlayTab({ d, set, dis, onTry }: { d: Draft; set: (fn: (x: Draft) => Dra
  *   In use (👍 More like this / 👎 Less like this, Edit, Turn off, Make fixed). Lessons come from the learning run, which
  *   is not built yet — the lists stay empty until it is.
  * - **From goal results**: the lines that reach the goal, each with how often it does ("58% reached · 212 chats"), and
- *   the learning run's suggestions (Change line N / Add a line / Add for an outlet).
+ *   the learning run's suggestions (Change line N / Add a line).
  * - **How it learns**: the reading order (higher wins), each source on or off, the brand's own sources, and the
  *   learning settings.
  */
-function MemTab({ d, set, setS, dis, outlets, memoryReady, suggestions }: {
+function MemTab({ d, set, setS, dis, memoryReady, suggestions }: {
   d: Draft
   /** From goal results' open suggestions (the learning run's; none until it is built). */
   suggestions: MemorySuggestion[]
   set: (fn: (x: Draft) => Draft) => void
   setS: (o: Partial<AgentSettings>) => void
   dis: boolean
-  outlets: LeadOutlet[]
   memoryReady: boolean
 }) {
   const [cat, setCat] = useState<'fix' | 'col' | 'goal' | 'set'>('fix')
@@ -1104,7 +593,7 @@ function MemTab({ d, set, setS, dis, outlets, memoryReady, suggestions }: {
   const review = d.memory.filter(m => m.kind === 'collected' && m.status === 'review')
   const inUse = d.memory.filter(m => m.kind === 'collected' && m.status === 'on')
   const goal = d.memory.filter(m => m.kind === 'goal')
-  const sugg = suggestions.filter(g => !d.sugg[g.id] && (g.kind !== 'edit' || goal.some(l => l.id === g.memoryId)) && (g.kind !== 'outlet' || outlets.some(o => o.id === g.outletId)))
+  const sugg = suggestions.filter(g => !d.sugg[g.id] && (g.kind !== 'edit' || goal.some(l => l.id === g.memoryId)))
   const rate = (m: MemoryLine) => rateOf(m, L.min)
   const title = { fix: 'Fixed memory', col: 'Collected', goal: 'From goal results', set: 'How it learns' }[cat]
   const chipAdd = (key: 'dirMore' | 'dirLess', v: string, clear: () => void) => {
@@ -1114,7 +603,7 @@ function MemTab({ d, set, setS, dis, outlets, memoryReady, suggestions }: {
   }
   const accept = (g: MemorySuggestion) => {
     setMem(ms => g.kind === 'edit' ? ms.map(m => (m.id === g.memoryId ? { ...blankLine('goal'), body: g.body } : m))
-      : [...ms, { ...blankLine(g.kind === 'outlet' ? 'outlet' : 'goal', g.kind === 'outlet' ? g.outletId : null), body: g.body }])
+      : [...ms, { ...blankLine('goal'), body: g.body }])
     set(x => ({ ...x, sugg: { ...x.sugg, [g.id]: 'used' } }))
   }
   const entries = readEntries(L)
@@ -1233,7 +722,7 @@ function MemTab({ d, set, setS, dis, outlets, memoryReady, suggestions }: {
                   const li = goal.findIndex(l => l.id === g.memoryId)
                   return (
                     <div key={g.id} className={a.sugg}>
-                      <span className={a.suggKind}>{g.kind === 'edit' ? `Change line ${li + 1}` : g.kind === 'outlet' ? `Add for ${outlets.find(o => o.id === g.outletId)?.name ?? 'an outlet'}` : 'Add a line'}</span>
+                      <span className={a.suggKind}>{g.kind === 'edit' ? `Change line ${li + 1}` : 'Add a line'}</span>
                       {g.kind === 'edit' && li >= 0 ? <span className={a.suggOld}>{goal[li].body}</span> : null}
                       <span className={a.suggText}>{g.body}</span>
                       <span className={a.suggWhy}>{g.why} Based on {g.chats} chats.</span>

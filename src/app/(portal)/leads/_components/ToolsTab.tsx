@@ -61,14 +61,14 @@ export default function ToolsTab({ brandId, brandName, reads, book, settings, ca
             : at === 'spend' ? <SpendPane max={settings.spend} disabled={!canManage} book={book} onMax={spend => onSettings({ spend })} />
               : at === 'gaps' ? <GapsPane key={brandId} brandId={brandId} brandName={brandName} disabled={!canManage} book={book} />
                 : at === 'versions' ? <VersionsPane key={brandId} brandId={brandId} disabled={!canManage} book={book} onBring={onBring} />
-                  : <LookUp key={at} id={at} brandId={brandId} brandName={brandName} reads={reads} on={!toolsOff.includes(at)} infoOff={settings.infoOff} canManage={canManage} onSwitch={on => onSettings({ toolsOff: on ? toolsOff.filter(x => x !== at) : [...toolsOff, at] })} />}
+                  : <LookUp key={at} id={at} brandId={brandId} brandName={brandName} reads={reads} on={!toolsOff.includes(at)} canManage={canManage} onSwitch={on => onSettings({ toolsOff: on ? toolsOff.filter(x => x !== at) : [...toolsOff, at] })} />}
       </div>
     </div>
   )
 }
 
 /** One of the six. */
-function LookUp({ id, brandId, brandName, reads, on, infoOff, canManage, onSwitch }: { id: ToolId; brandId: string; brandName: string; reads: Record<ToolId, Source[]> | null; on: boolean; infoOff: string[]; canManage: boolean; onSwitch: (on: boolean) => void }) {
+function LookUp({ id, brandId, brandName, reads, on, canManage, onSwitch }: { id: ToolId; brandId: string; brandName: string; reads: Record<ToolId, Source[]> | null; on: boolean; canManage: boolean; onSwitch: (on: boolean) => void }) {
   const t = TOOLS.find(x => x.id === id)!
   return (
     <>
@@ -82,13 +82,13 @@ function LookUp({ id, brandId, brandName, reads, on, infoOff, canManage, onSwitc
           {reads[id].map(r => <div key={r.from} className={s.read}><span>{r.from}</span><span>{r.has}</span><span>{r.at ? `Changed ${when(r.at)}` : ''}</span></div>)}
         </div>
       ) : <p className={s.none}>What it reads could not be opened. It needs Lead View · Create or Manage.</p>}
-      <Look key={`${brandId} ${id}`} id={id} brandId={brandId} infoOff={infoOff} can={canManage && !!reads} />
+      <Look key={`${brandId} ${id}`} id={id} brandId={brandId} can={canManage && !!reads} />
     </>
   )
 }
 
 /** The same look-up by hand. */
-function Look({ id, brandId, infoOff, can }: { id: ToolId; brandId: string; infoOff: string[]; can: boolean }) {
+function Look({ id, brandId, can }: { id: ToolId; brandId: string; can: boolean }) {
   const fields = Object.entries(TOOLS.find(t => t.id === id)!.fields)
   const [given, setGiven] = useState<Given>({})
   const [got, setGot] = useState<{ answer: Answer; ms: number } | null>(null)
@@ -96,7 +96,7 @@ function Look({ id, brandId, infoOff, can }: { id: ToolId; brandId: string; info
   const [busy, start] = useTransition()
   const go = () => start(async () => {
     const input = Object.fromEntries(fields.map(([k, f]) => [k, f.type === 'integer' ? Number(given[k] || 0) : given[k] ?? ('enum' in f && f.enum ? f.enum[0] : '')]))
-    const r = await tryTool(brandId, id, input, infoOff)
+    const r = await tryTool(brandId, id, input)
     setWhy(r.ok ? '' : r.reason)
     setGot(r.ok ? r.data : null)
   })

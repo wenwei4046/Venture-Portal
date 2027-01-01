@@ -530,43 +530,36 @@ export const LEADS: readonly PortalTool[] = [
     name: 'lead_ai_agent',
     title: 'AI Agent & corrections',
     area: 'Lead View',
-    about: 'Each brand\'s Lead View AI agent: whether it is on, how it was told to reply, its fixed answers, sales playbook and memory, the files it reads, and what became of its drafts in the last 30 days — and the AI corrections, the drafts Customer Service changed before sending in the last 90 days.',
+    about: 'Each brand\'s Lead View AI agent: whether it is on, how it was told to reply, its fixed answers, sales playbook and memory, and what became of its drafts in the last 30 days — and the AI corrections, the drafts Customer Service changed before sending in the last 90 days.',
     also: 'chatbot soul prompt persona instructions fixed answers faq playbook knowledge memory training drafts edited wrong answers',
     pages: ['/leads/ai', '/leads/corrections'],
     may: opens,
     input: { brand: text('One brand. Every brand when left out.') },
     async run(a, ctx) {
       const [
-        { loadAiMore, loadCorrections, loadDataFiles, loadDataFolders, loadDismissed, loadPersonas }, { fileStatus, settingsOf, settingsPrompt, topicOf }, { adoptionRate },
-        { memoryOf, rateOf }, { autoReads, hostOf },
-      ] = await Promise.all([
-        import('@/lib/leads/server'), import('@/lib/leads/agent'), import('@/lib/leads/ai'), import('@/lib/leads/agent-memory'), import('@/lib/leads/data-center'),
-      ])
+        { loadAiMore, loadCorrections, loadDismissed, loadPersonas }, { settingsOf, settingsPrompt, topicOf }, { adoptionRate }, { memoryOf, rateOf },
+      ] = await Promise.all([import('@/lib/leads/server'), import('@/lib/leads/agent'), import('@/lib/leads/ai'), import('@/lib/leads/agent-memory')])
       const onAgent = shows(ctx, '/leads/ai'), onCorrections = shows(ctx, '/leads/corrections'), { places } = await readPlaces(), brandId = brandOf(places, a.brand)
       const brands = places.brands.filter(b => !brandId || b.id === brandId)
-      const [personas, files, folders, more, corrections, dismissed] = await Promise.all([
-        onAgent ? loadPersonas() : null, onAgent ? loadDataFiles() : null, onAgent ? loadDataFolders() : null, Promise.all(brands.map(b => loadAiMore(b.id))),
+      const [personas, more, corrections, dismissed] = await Promise.all([
+        onAgent ? loadPersonas() : null, Promise.all(brands.map(b => loadAiMore(b.id))),
         onCorrections ? Promise.all(brands.map(b => loadCorrections(b.id, 90))) : null, onCorrections ? loadDismissed() : null,
       ])
-      const allFiles = files ? orNone(files, []) : [], allFolders = folders ? orNone(folders, []) : [], gone = new Set(dismissed ? orNone(dismissed, []) : [])
+      const gone = new Set(dismissed ? orNone(dismissed, []) : [])
       const agentOf = (b: (typeof brands)[number], i: number) => {
         const p = got(personas!).find(x => x.brandId === b.id), m = orNone(more[i], null)
         if (!p?.saved && !m?.answers.length) return { brand: b.name, agent: 'Not set up' }
-        const settings = settingsOf(m?.settings, p?.goal ?? ''), { memory, fileQs, suggestions } = memoryOf(m)
-        const reads = autoReads(b.id, allFiles, allFolders, m?.knowledge ?? []), nameOf = (f: (typeof allFiles)[number]) => (f.kind === 'link' ? hostOf(f.url ?? '') : f.name)
-        const used = reads.filter(r => !r.off && fileStatus(r.file, ctx.today).usable)
+        const settings = settingsOf(m?.settings, p?.goal ?? ''), { memory, suggestions } = memoryOf(m)
         return said({
           brand: b.name, agent: p?.mode === 'copilot' ? 'On' : 'Off', name: p?.agentName, saved: p?.updatedAt ? `${dayOf(p.updatedAt)} by ${p.updatedByName}` : null,
           goal: settings.goal, how_to_reach_it: settings.howGoal, personality: p?.personality, does: p?.dos, does_not: p?.donts, instructions: settingsPrompt(settings),
           fixed_answers: m?.answers.map(x => ({ asks: cut(x.question, 200), answer: cut(x.answer, 500) })),
           playbook: m?.playbook.map(x => said({ situation: x.name, on: x.active, customer_says: x.words, how: x.approaches, reply: cut(x.reply, 400) })),
-          about_files: fileQs.map(q => ({ of: [...allFolders, ...allFiles].find(f => f.id === q.ref)?.name ?? 'Gone', asks: q.question, answer: cut(q.instruction, 300) })),
           memory: memory.map(x => said({
-            kind: { fixed: 'Fixed', collected: 'Collected', goal: 'From goal results', outlet: 'Outlet' }[x.kind], outlet: places.outlet(x.outletId), says: cut(x.body, 300),
+            kind: { fixed: 'Fixed', collected: 'Collected', goal: 'From goal results' }[x.kind], says: cut(x.body, 300),
             status: x.kind === 'collected' ? { review: 'To review', on: 'In use', off: 'Off' }[x.status] : null, result: x.chats ? rateOf(x, settings.learn.min).text : null,
           })),
           suggestions_to_decide: suggestions.length || null,
-          reads: used.map(r => nameOf(r.file)), does_not_read: reads.filter(r => !used.includes(r)).map(r => nameOf(r.file)),
           drafts_last_30_days: p?.drafts?.total ? said({ ...p.drafts, sent_or_edited_percent: adoptionRate(p.drafts) }) : null,
         })
       }
@@ -584,46 +577,6 @@ export const LEADS: readonly PortalTool[] = [
         } : null,
         ...onPortal(ctx, onAgent ? '/leads/ai' : '/leads/corrections'),
       })
-    },
-  }),
-  listTool({
-    name: 'lead_data_center',
-    title: 'Data Center',
-    area: 'Lead View',
-    about: 'Lead View\'s Data Center: the price lists, catalogues, warranties, photos and web links the AI agent answers from, each with its brand, folder, outlets, dates and whether it is in use, paused or expired — and Customer Service\'s quick replies. With file: the words of that one file as well.',
-    also: 'price list catalogue warranty brochure documents files knowledge base quick replies shortcuts expired promotion what does the price list say',
-    pages: ['/leads/knowledge'],
-    may: opens,
-    input: { brand: text('One brand\'s, with what every brand shares.'), search: text('Words in the name, the folder or the category.'), file: text('One file by name: its words as well.') },
-    async run(a, ctx) {
-      const [{ loadDataFiles, loadDataFolders, loadQuickReplies }, { checkedLabel, dcState, folderPath, hostOf, outletsOf }] = await Promise.all([import('@/lib/leads/server'), import('@/lib/leads/data-center')])
-      const [{ places }, read, folderRead, quick] = await Promise.all([readPlaces(), loadDataFiles(), loadDataFolders(), loadQuickReplies()])
-      const asked = brandOf(places, a.brand), folders = orNone(folderRead, []), ours = (brandId: string | null) => !asked || !brandId || brandId === asked
-      const files = got(read).filter(f => ours(f.brandId) && finds(a.search, f.name, f.url, f.category, folderPath(f, folders)))
-      let words: Record<string, unknown> | null = null
-      if (a.file) {
-        const found = files.filter(f => f.kind === 'file' && finds(a.file, f.name))
-        if (found.length !== 1) throw new ToolProblem(found.length ? `Which file: ${found.map(f => f.name).join(', ')}?` : `No file is called ${a.file}. lead_data_center lists them.`)
-        const { data, error } = await ctx.db.rpc('lead_file_texts', { p_ids: [found[0].id] })
-        if (error) throw new Error(error.message)
-        const text = (data as Array<{ content: string | null }>)[0]?.content?.trim() ?? ''
-        words = { file: found[0].name, words: text ? cut(text, 24_000) : 'A picture, or not read yet: it has no words to give.', ...(text.length > 24_000 ? { characters_in_all: text.length } : {}) }
-      }
-      const stateOf = (f: (typeof files)[number]) => dcState(f, ctx.today).label
-      return {
-        files: files.length, in_use: files.filter(f => /^(In use|Ends)/.test(stateOf(f))).length, expired: files.filter(f => stateOf(f) === 'Expired').length,
-        ...(words ? { words_of: words } : {}),
-        rows: (words ? [] : files).map(f => said({
-          name: f.kind === 'link' ? f.name || hostOf(f.url ?? '') : f.name, kind: f.kind === 'link' ? 'Web link' : 'File', address: f.kind === 'link' ? f.url : null,
-          brand: f.brandId ? places.brand(f.brandId) : 'Shared', folder: folderPath(f, folders), category: f.category,
-          outlets: f.kind === 'file' ? outletsOf(f, folders).map(id => places.outlet(id)) : null, state: stateOf(f), from: f.validFrom, until: f.validUntil, version: f.ver > 1 ? f.ver : null,
-          checked: f.kind === 'link' ? checkedLabel(f.checkedAt ?? null, Date.now()) : null, problem: f.checkError, updated: `${dayOf(f.updatedAt)}${f.updatedByName ? ` by ${f.updatedByName}` : ''}`,
-        })),
-        quick_replies: orNone(quick, []).filter(q => ours(q.brandId) && finds(a.search, q.shortcut, q.body)).map(q => ({
-          shortcut: q.shortcut, brand: q.brandId ? places.brand(q.brandId) : 'Every brand', says: cut(q.body, 300), used: q.used,
-        })),
-        ...onPortal(ctx, '/leads/knowledge'),
-      }
     },
   }),
   tool({
@@ -697,7 +650,7 @@ export const LEADS: readonly PortalTool[] = [
     name: 'lead_history',
     title: 'Audit log',
     area: 'Lead View',
-    about: 'Who changed Lead View\'s set-up, when and what: General info, Reply rules, Reply templates, the Step library, AI Agent, Data Center, Working hours, Campaigns and Settings, the newest first. It reaches back over the newest 500 changes. What happened in a chat is in lead_conversation.',
+    about: 'Who changed Lead View\'s set-up, when and what: General info, Reply rules, Reply templates, the Step library, AI Agent, Working hours, Campaigns and Settings, the newest first. It reaches back over the newest 500 changes. What happened in a chat is in lead_conversation.',
     also: 'audit log changes edited deleted added paused who changed the reply rule template history',
     pages: ['/leads/audit'],
     may: opens,

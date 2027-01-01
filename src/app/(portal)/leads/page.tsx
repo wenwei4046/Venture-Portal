@@ -1,7 +1,7 @@
 import { requirePage, requirePermission } from '@/lib/auth'
 import { canDo } from '@/lib/permission-actions'
 import { HvPage, PageHead } from '@/components/hrv/kit'
-import { loadInbox, loadInboxTotals, loadInfo, loadLabels, loadLeadConfig, loadOutlets, loadPersonas, loadQuickReplies, loadTeam, loadThread, loadUnreadMarks } from '@/lib/leads/server'
+import { loadInbox, loadInboxTotals, loadInfo, loadLabels, loadLeadConfig, loadOutlets, loadPersonas, loadTeam, loadThread, loadUnreadMarks } from '@/lib/leads/server'
 import { readsWithoutSeeing, withMetaUnread } from '@/lib/leads/inbox'
 import { metaUnread } from '@/lib/leads/meta-sync'
 import InboxView from './_components/InboxView'
@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const user = await requirePermission('leads')
   const { c, q } = await searchParams
   const canManage = canDo(user, 'leads', 'manage')
-  const [config, inbox, personas, info, quick, labels, marks, outlets, totals, team] = await Promise.all([loadLeadConfig(), loadInbox(), loadPersonas(), loadInfo(), loadQuickReplies(), loadLabels(), loadUnreadMarks(), loadOutlets(), loadInboxTotals(),
+  const [config, inbox, personas, info, labels, marks, outlets, totals, team] = await Promise.all([loadLeadConfig(), loadInbox(), loadPersonas(), loadInfo(), loadLabels(), loadUnreadMarks(), loadOutlets(), loadInboxTotals(),
     canManage ? loadTeam() : Promise.resolve(null)])
   if (!config.ok || !inbox.ok) {
     return (
@@ -50,8 +50,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       aiConnected={!!process.env.ANTHROPIC_API_KEY}
       // General info for the composer's menu (null before its migration).
       info={info.ok ? info.data : null}
-      // The Data Center's quick replies: "/shortcut" in the reply box (none before their migration).
-      quick={quick.ok ? quick.data : []}
       outlets={outlets.ok ? outlets.data : []}
       // Settings › Team, for Preview as (Lead View · Manage; none before mig 20261110220100).
       team={team?.ok ? team.data : null}
