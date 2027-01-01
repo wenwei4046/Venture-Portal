@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { GridEmpty, GridHead, GridRow, GridTable, SectHead } from '@/components/hrv/kit'
 import type { Reading } from '@/lib/system-health/reading'
-import { day, downNow, names, placesOf, span, stamp, versionsByDay, versionsSince, WATCH_BEGAN } from '@/lib/system-health/words'
+import { day, downNow, knownTo, names, placesOf, span, stamp, versionsByDay, versionsSince, WATCH_BEGAN } from '@/lib/system-health/words'
 import StopDrawer from './StopDrawer'
 import s from './system-health.module.css'
 
@@ -11,12 +11,13 @@ const STOPS = '190px minmax(140px, 1fr) 160px minmax(220px, 2fr)'
 const VERSIONS = '190px 120px minmax(240px, 1fr)'
 
 /** What stopped before, how long and why, and when new versions went live. */
-export default function HistoryTab({ reading }: { reading: Reading }) {
+export default function HistoryTab({ reading, today }: { reading: Reading; today: number }) {
   const [open, setOpen] = useState<number | null>(null)
   const { at } = reading
   const said = reading.state === 'said' ? reading.said : null
   // All of it back and only being made sure of, it is over as far as anybody can tell.
   const stops = said?.problems.filter(p => p.over || !downNow(p)) ?? []
+  const to = said ? knownTo(said, at) : at
   const days = versionsByDay(said?.releases ?? [])
   const shown = stops.find(p => p.id === open)
   return (
@@ -24,11 +25,11 @@ export default function HistoryTab({ reading }: { reading: Reading }) {
       <SectHead title="Stopped" count={said ? `SINCE ${day(WATCH_BEGAN).toUpperCase()}` : undefined} />
       <GridTable label="Stopped" style={{ minWidth: 720 }}>
         <GridHead cols={STOPS} cells={['When', 'What', 'How long', 'Why']} />
-        {stops.length === 0 ? <GridEmpty>{said ? 'Nothing has stopped' : 'No reading'}</GridEmpty> : stops.map((p, i) => (
+        {stops.length === 0 ? <GridEmpty>{!said ? 'No reading' : said.problems.length ? 'Nothing else has stopped' : 'Nothing has stopped'}</GridEmpty> : stops.map((p, i) => (
           <GridRow key={p.id} cols={STOPS} zebra={i % 2 === 1} onClick={() => setOpen(p.id)}>
-            <span role="cell" className={`${s.cell} ${s.figure}`}>{stamp(p.from, at)}</span>
+            <span role="cell" className={`${s.cell} ${s.figure}`}>{stamp(p.from, today)}</span>
             <span role="cell" className={`${s.cell} ${s.part}`}>{names(placesOf(p))}</span>
-            <span role="cell" className={s.cell}>{span((p.to ?? at) - p.from)}</span>
+            <span role="cell" className={s.cell}>{span((p.to ?? to) - p.from)}</span>
             <span role="cell" className={s.cell}>{p.causes.map(c => c.words).join('. ')}</span>
           </GridRow>
         ))}
@@ -48,7 +49,7 @@ export default function HistoryTab({ reading }: { reading: Reading }) {
           ))}
         </GridTable>
       </div>
-      {shown ? <StopDrawer problem={shown} at={at} onClose={() => setOpen(null)} /> : null}
+      {shown ? <StopDrawer problem={shown} to={shown.to ?? to} today={today} onClose={() => setOpen(null)} /> : null}
     </>
   )
 }
