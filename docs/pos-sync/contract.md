@@ -1,4 +1,4 @@
-# The 2990 POS and the Venture Portal: products (2026-12-24, 2026-12-27)
+# The 2990 POS and the Venture Portal: products (2026-12-24, 2026-12-27; real homes, 2027-01-01)
 
 What is said of 2990's products is written in Marketing View › Product, and the POS shows it. What they cost, and which sizes, modules,
 legs, fabrics and combos are sold, is the POS's (Modular). The user, 27 December: *"Marketing View 送去 2990 POS 的不只是 story，spec 等产品资料（spec、
@@ -11,7 +11,7 @@ The portal never writes to the POS: the POS's own database asks it, twice a minu
 |---|---|---|
 | Address | `GET https://<portal-host>/api/pos/v1/products` | `POST https://<portal-host>/api/pos/v1/product-stories` |
 | POS's side | `vp_feed.pull_portal_products()` under pg_cron, every 30 seconds | `vp_feed.push_product_stories()` under pg_cron, once a minute, only when something changed |
-| Portal's side | `src/lib/pos-sync/read.ts` → `pos_products_read` | `src/lib/pos-sync/stories.ts` → `pos_feed_heard` |
+| Portal's side | `src/lib/pos-sync/read.ts` → `pos_products_asked` | `src/lib/pos-sync/stories.ts` → `pos_feed_heard` |
 | Key | `x-sync-secret`, for both the same: made inside the POS database's Vault (`vp_product_stories_key`) and never shown; the portal keeps its SHA-256 in `pos_feed_state` | |
 
 The POS's SQL is its migration `0241_products_from_marketing_view.sql` (`0240` until 1 January 2027: the POS used that number for another); the same file stands in `2990s-side/`, where the portal's suite runs both halves
@@ -23,6 +23,7 @@ together (`tests/member-sql/validate-marketing-products-to-the-pos.mjs`). `2990s
 |---|---|
 | `If-None-Match: "<version>"` | **"I have put this version in."** Sent only once that answer is in the POS's tables: the portal says *On the tablets* by it, and the first one turns the switch |
 | `?not=<modelId,modelId>` | the products of it that could not be put in |
+| `?homes=1` | "I can show a product by its homes alone." The POS's own switch (`vp_feed.portal_products_state.homes`); the portal has no second one. Without it such products are not told, and those that were are `gone` |
 | 200 | `{ version, mediaBase, series, products, gone }` |
 | 304 | nothing newer |
 | 401 / 503 / 500 | wrong key / no key set, or held off by the portal / a fault: keep everything as it is, ask again later |
@@ -35,13 +36,23 @@ together (`tests/member-sql/validate-marketing-products-to-the-pos.mjs`). `2990s
   - `spec`: `[{ name, text }]`, in its order; `[]` for none. A *Warranty* nobody wrote of the product itself is the one written once for its kind (31 December 2026): changed there, every
     product that goes by it has another `stamp`.
   - `story`: `{ hero, items, sections, homesOn, homes }` in the POS's own shape (its `contentSchema`), or `null`: no story page.
+  - `homes`, in the order customers see them, each put in use by somebody at Marketing (*Use*): `{ id, no, photo: { key, kind, small }, area, lay, say, ok: true, facts }`.
+    - `facts`: `{ layout, shape, seatSize, fabricCode, colour, leg, homeType, town, deliveredMonth, parts }`. Each may be missing, and so may all of it. `shape` is `L-shape`, `2-seater`,
+      `3-seater` or `Corner`; `seatSize` is words (*28*, *Flat*, *24/28*); `deliveredMonth` is `2026-12`; `parts` are the compartments from left to right, each with its hand
+      (`["2A(LHF)", "L(RHF)"]`), as Houzs sends them. With facts, `area` is the town and `lay` the layout, for whoever knows no facts.
+    - `photo.small`: the same photo, 640 px at the most, a copy of its own that comes and goes with the large one. Missing for a home that came from the POS.
+    - **On a customer's link and the PDF neither the town nor the month**, only condo or landed: they are open to anybody, and nobody is asked any more (the owner, 1 January 2027). The iPad shows both.
+  - **A product told by its homes alone** (`?homes=1`): nothing of it is published, or its spec alone, and a home of it is in use. Its story is then
+    `{ hero: null, items: [], sections: null, homesOn: true, homes: [...] }`. Nothing else of it comes along: no word of a draft, no photo of its own, no warranty; `series` only where
+    somebody picked one. Before the switch it is never told in the place of a story the POS has of that product.
   - `stamp` changes when anything of the product changes: put in only those.
 - `gone`: every product a word of which was given once and that is told no more, in every answer from then on: taking one off that is not there is nothing to do.
 - **What is in neither list stays as it is**: words being typed, a story whose photos are still being copied.
 - **No price, ever**: not a series', not a design's own; nor a combo, a size, a compartment, a leg, a fabric. The portal's suite looks at every key of an answer.
-- Nobody's name, no draft, no customer's home without their consent.
+- Nobody's name, no draft, no home nobody put in use; of a delivery neither its order's number nor the photo as the driver took it: a home's is the version made for customers, with
+  a printed address, a map and GPS covered.
 - Photos: `product-stories/<uuid>.<ext>`, as the POS names its own. What came from the POS stays in its bucket; the portal's are at `mediaBase` + `/<uuid>.<ext>`, and the
-  POS's `GET /product-stories/media/:file` passes them through (`max-age=300`: one taken back is gone within minutes).
+  POS's `GET /product-stories/media/:file` passes them through, with the `max-age=60` they say: one taken down can be fetched by its address for a minute at the most.
 - **The first question has the photos copied.** Until the POS asked for the first time no photo of the portal's is public. So the first answer comes without the products that show
   one: they are in neither list, and stay on the tablets as they are. The POS puts that answer in and confirms it as any other, the switch turns by it, and they come with a later
   answer, within minutes, once their copies are there. A photo that cannot be copied holds its story back for ten minutes at most; it then comes without it.
@@ -95,7 +106,9 @@ waits for *Publish* there. A home whose yes was taken back, in the POS or in Mar
 |---|---|---|
 | Changed, once published | within two minutes | shows the change |
 | Published with a spec alone | its specifications; no story page | – |
-| Back to draft, or the product is off the ERP's list | gone within two minutes; the series stays | "This link is no longer open" |
+| Back to draft, or the product is off the ERP's list | gone within two minutes; the series stays. Homes in use stay by themselves | "This link is no longer open" |
+| *Use* on a home | there within two minutes, in its place among the others; of a product with no story, its homes alone | there, without town and month |
+| *Take down*, or *Show to customers* turned off | gone within two minutes, its photo too; a product that had nothing else goes with its last home | gone as well |
 | Published again | back, the same row | the same links open again |
 | Put in another series, published | with the next Publish, with the price the POS has for it | the same |
 | The product is turned off in Modular | as the POS treats it | still opens |

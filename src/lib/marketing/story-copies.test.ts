@@ -36,7 +36,7 @@ describe('the public copies of a story’s photos', () => {
   it('made as they are asked for, gone within minutes once they are taken away; said once they are there', async () => {
     plan = { make: [{ name: 'n1.jpg', from: 'product/a/a.jpg' }], drop: ['old.webp'] }
     expect(await syncProductPhotos(db, 'm-1')).toEqual({ made: 1, gone: 1 })
-    expect(did).toEqual(['marketing/product/a/a.jpg → product-stories/n1.jpg (public, max-age=300)', 'product-stories − old.webp'])
+    expect(did).toEqual(['marketing/product/a/a.jpg → product-stories/n1.jpg (public, max-age=60)', 'product-stories − old.webp'])
     expect(asked).toEqual([{ p_key: 'm-1', p_done: [] }, { p_key: 'm-1', p_done: ['n1.jpg'] }])
   })
   it('one that could not be copied is not said to be there', async () => {

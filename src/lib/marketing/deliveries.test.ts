@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bookFromRow, factsOfSofa, homeWith, keysOf, knownOfHome, moved, nextAfter, NO_DESK, placeWords, pressed, rowsOn, shapeOf, sofaWords, tabOf, withBook, withFact, withPhoto,
+  bookFromRow, factsOfSofa, homeWith, keysOf, moved, nextAfter, NO_DESK, pressed, rowsOn, shapeOf, tabOf, withBook, withFact, withPhoto,
   type Delivery, type DeliveryPhoto, type Desk,
 } from './deliveries'
 import { productFields, productPatch, productClashes, rebaseProduct, type ProductFields } from './story-edit'
-import { homeFacts, homesOf, productFromRow, type Home } from './stories'
+import { homeFacts, homesOf, knownOfHome, placeWords, productFromRow, sofaWords, type Home } from './stories'
 
 // 2027-01-01 — Marketing › Product › From deliveries: what a sofa is out of its parts, which photos stand where, what a press makes of one — as the database has it
 // (tests/member-sql/validate-marketing-delivery-review.mjs) —, and what is known of a home, kept and put together. Every delivery here is made up.

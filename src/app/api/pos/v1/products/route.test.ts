@@ -30,7 +30,7 @@ beforeEach(() => {
   db.rpc.mockReset().mockImplementation(async (name: string) => (name === 'pos_feed_key_hash' ? hash : read))
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
-const asked = () => db.rpc.mock.calls.filter(c => c[0] === 'pos_products_read').map(c => c[1])
+const asked = () => db.rpc.mock.calls.filter(c => c[0] === 'pos_products_asked').map(c => c[1])
 
 describe('GET /api/pos/v1/products', () => {
   it('nobody without the feed’s key — none, another, a short one, one in the address — reads anything', async () => {
@@ -48,7 +48,11 @@ describe('GET /api/pos/v1/products', () => {
     const r = await ask({ 'x-sync-secret': KEY, 'if-none-match': `"${'c'.repeat(32)}"` }, '?not=m-9')
     expect([r.status, r.headers.get('etag'), r.headers.get('cache-control')]).toEqual([200, `"${V}"`, 'no-store'])
     expect(await r.json()).toEqual({ ...ANSWER, mediaBase: 'https://cdn.houzsventure.com/product-stories' })
-    expect(asked()).toEqual([{ p_have: 'c'.repeat(32), p_not: ['m-9'] }])
+    expect(asked()).toEqual([{ p_have: 'c'.repeat(32), p_not: ['m-9'], p_homes: false }])
+  })
+  it('a POS that can show a product by its homes alone says so', async () => {
+    await ask(undefined, '?not=m-9&homes=1')
+    expect(asked()).toEqual([{ p_have: null, p_not: ['m-9'], p_homes: true }])
   })
   it('nothing newer: 304 and not a word; held off here: 503, the POS keeps what it has', async () => {
     read = { data: { version: V, same: true }, error: null }

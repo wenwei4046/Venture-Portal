@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { factsOfSofa, homeWith, knownOfHome, placeWords, rowsOn, sofaWords, unlike, withFact, type DeliveryPhoto, type DeliveryRow } from '@/lib/marketing/deliveries'
-import type { Home, ProductDoc } from '@/lib/marketing/stories'
+import { factsOfSofa, homeWith, rowsOn, unlike, withFact, type DeliveryPhoto, type DeliveryRow } from '@/lib/marketing/deliveries'
+import { knownOfHome, placeWords, sofaWords, type Home, type ProductDoc } from '@/lib/marketing/stories'
 import { fileRoute } from '@/lib/storage/browser'
 import type { Tell } from '../campaign/useTell'
 import Facts from '../deliveries/Facts'

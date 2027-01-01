@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  DELIVERY_TABS, factsOfSofa, nextAfter, rowsOn, sofaWords, tabOf, unlike, withFact, type DeliveryPhoto, type DeliveryRow, type DeliveryTab, type FactField,
+  DELIVERY_TABS, factsOfSofa, nextAfter, rowsOn, tabOf, unlike, withFact, type DeliveryPhoto, type DeliveryRow, type DeliveryTab, type FactField,
 } from '@/lib/marketing/deliveries'
-import type { HomeFacts, ProductRow } from '@/lib/marketing/stories'
+import { sofaWords, type HomeFacts, type ProductRow } from '@/lib/marketing/stories'
 import { officeDay, officeTime } from '@/lib/office-time'
 import { fileRoute } from '@/lib/storage/browser'
 import type { Tell } from '../campaign/useTell'
