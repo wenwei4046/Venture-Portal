@@ -53,6 +53,8 @@ export interface Showroom {
   days: number
   address: string
   mapUrl: string
+  /** Lead View's outlets that are this showroom (Kelana Jaya is two), and the brands they are of. */
+  outletIds: string[]
   brandIds: string[]
   /** How many are booked at each start from today on, by "2027-01-09T14:00". */
   taken: Record<string, number>
@@ -156,6 +158,11 @@ export function figuresOf(list: readonly Booking[], now: number): Figures {
 export const roomsFor = (all: readonly Showroom[], brandId: string | null): Showroom[] => {
   const own = all.filter(s => brandId !== null && s.brandIds.includes(brandId))
   return (own.length || brandId === null ? (brandId === null ? [...all] : own) : [...all]).filter(s => s.taking)
+}
+/** The one a window opens on: where the chat's own outlet is, else the first. */
+export const roomFor = (all: readonly Showroom[], brandId: string | null, outletId?: string | null): string => {
+  const rooms = roomsFor(all, brandId)
+  return (rooms.find(s => !!outletId && s.outletIds.includes(outletId)) ?? rooms[0])?.id ?? ''
 }
 export const blankDraft = (shop: string, name = ''): BookingDraft => ({ shop, day: '', time: '', name, phone: '', people: '', kinds: [], products: '', note: '' })
 export const draftOf = (b: Booking): BookingDraft =>

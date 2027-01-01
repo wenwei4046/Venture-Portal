@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import { bookVisit, changeVisit, readShowrooms } from '@/lib/bookings/actions'
-import { KINDS, addDays, blankDraft, dayOf, dayWords, draftOf, draftProblem, hourOf, placesOn, roomsFor, weekOf, type Booking, type BookingDraft, type Kind, type Showroom } from '@/lib/bookings/model'
+import { KINDS, addDays, blankDraft, dayOf, dayWords, draftOf, draftProblem, hourOf, placesOn, roomFor, roomsFor, weekOf, type Booking, type BookingDraft, type Kind, type Showroom } from '@/lib/bookings/model'
 import { timeLabel } from '@/lib/leads/follow-up'
 import { formatPhone } from '@/lib/leads/phone'
 import type { LeadContact } from '@/lib/leads/types'
@@ -12,14 +12,14 @@ import u from './ui/ui.module.css'
 import s from './calendar.module.css'
 
 /** Whose visit it is, where the window is opened from a chat or a lead. */
-export type Visitor = Pick<LeadContact, 'id' | 'brandId' | 'name' | 'phone' | 'interest'>
+export type Visitor = Pick<LeadContact, 'id' | 'brandId' | 'outletId' | 'name' | 'phone' | 'interest'>
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 /** Where the visit being changed stands at a showroom: it takes nothing from itself. */
 const ownOf = (b: Booking | null, shop: string) => (b && b.shop === shop ? `${dayOf(b.start)}T${hourOf(b.start)}` : undefined)
 
 /**
  * A visit booked or changed (2027-01-02): the day, the time with what is left of it, what they come to see, who, and a line for the showroom.
- * The one window of the Calendar, the Inbox, Leads and the phone. What is free is read as it opens, and again when the database says no: the
+ * The one window of the Calendar, the Inbox and Leads. What is free is read as it opens, and again when the database says no: the
  * last word on a full hour is the database's.
  */
 export default function BookingForm({ visitor, booking = null, at, onClose, onSaved }: {
@@ -45,7 +45,7 @@ export default function BookingForm({ visitor, booking = null, at, onClose, onSa
     setShops(r.data)
     setNow(at)
     setD(x => {
-      const shop = x.shop || (roomsFor(r.data, brandId)[0]?.id ?? ''), room = r.data.find(s => s.id === shop)
+      const shop = x.shop || roomFor(r.data, brandId, visitor?.outletId), room = r.data.find(s => s.id === shop)
       // An hour that filled up meanwhile is chosen no more.
       const open = !!room && placesOn(room, x.day, at, ownOf(booking, shop)).some(t => t.time === x.time && t.left > 0)
       return { ...x, shop, time: x.day && open ? x.time : '' }

@@ -292,7 +292,7 @@ BEGIN
   PERFORM lead_need(ARRAY['leads.view'], 'Lead View needs Lead View · View.');
   v_scope := lead_my_outlets();
   RETURN coalesce((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'taking', r.taking, 'week', r.week, 'specials', r.specials, 'minutes', r.minutes, 'places', r.places, 'days', r.days,
-      'address', r.address, 'mapUrl', r.map_url,
+      'address', r.address, 'mapUrl', r.map_url, 'outletIds', to_jsonb(s.outlet_ids),
       'brandIds', (SELECT coalesce(jsonb_agg(DISTINCT o.brand_id), '[]'::jsonb) FROM lead_outlets o WHERE o.id = ANY (s.outlet_ids) AND o.deleted_at IS NULL),
       'taken', (SELECT coalesce(jsonb_object_agg(t.k, t.n), '{}'::jsonb) FROM (
          SELECT to_char(b.starts_at AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD"T"HH24:MI') k, count(*) n FROM lead_bookings b

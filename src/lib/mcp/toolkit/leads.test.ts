@@ -181,7 +181,7 @@ describe('the showrooms’ visits', () => {
 
 describe('the Calendar', () => {
   const week = [1, 2, 3, 4, 5, 6, 7].map(day => ({ day, on: day !== 1, from: '11:00', to: '21:00' }))
-  const shop = (id: string, name: string) => ({ id, name, taking: true, week, specials: [], minutes: 60, places: 5, days: 14, address: '51, Jln Utara', mapUrl: '', brandIds: ['b1'], taken: {} })
+  const shop = (id: string, name: string) => ({ id, name, taking: true, week, specials: [], minutes: 60, places: 5, days: 14, address: '51, Jln Utara', mapUrl: '', outletIds: ['o2'], brandIds: ['b1'], taken: {} })
   const visit = (id: string, start: string, over: object = {}) => ({ id, shop: 'PJ', shopName: '2990s PJ', start, minutes: 60, contactId: 'c1', brandId: 'b1', name: 'Mdm Lee', phone: '0123384721', people: 3, kinds: ['Sofa'], products: 'Sellat', note: 'cats', by: 'ai', byName: '', state: 'booked', log: [], createdAt: '2026-12-24T02:00:00Z', ...over })
 
   it('counts who came, who did not and who nobody has spoken of, and says who booked them', async () => {

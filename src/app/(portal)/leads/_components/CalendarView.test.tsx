@@ -15,7 +15,7 @@ import LeadsView from './LeadsView'
 
 const NOW = Date.parse('2027-01-09T13:30:00+08:00')
 const week = Array.from({ length: 7 }, (_, i) => ({ day: i + 1, on: i !== 2, from: '11:00', to: '21:00' })) // closed on Wednesdays
-const pj: Showroom = { id: 'PJ', name: '2990s PJ', taking: true, week, specials: [], minutes: 60, places: 2, days: 14, address: '', mapUrl: '', brandIds: ['b'], taken: { '2027-01-09T15:00': 2, '2027-01-09T16:00': 1 } }
+const pj: Showroom = { id: 'PJ', name: '2990s PJ', taking: true, week, specials: [], minutes: 60, places: 2, days: 14, address: '', mapUrl: '', outletIds: [], brandIds: ['b'], taken: { '2027-01-09T15:00': 2, '2027-01-09T16:00': 1 } }
 const visit = (id: string, start: string, o: Partial<Booking> = {}): Booking => ({ id, shop: 'PJ', shopName: '2990s PJ', start: `${start}:00+08:00`, minutes: 60, contactId: 'c1', brandId: 'b', name: `Visitor ${id}`, phone: '', people: 2, kinds: ['Sofa'], products: 'Sellat', note: '', by: 'cs', byName: 'Wei Lam', state: 'booked', log: [], createdAt: '2027-01-05T01:12:00Z', ...o })
 const list = [visit('1', '2027-01-09T15:00'), visit('2', '2027-01-09T15:00', { by: 'ai', byName: '', state: 'confirmed', note: 'A cat at home' }), visit('3', '2027-01-09T16:00'), visit('4', '2027-01-08T19:00'), visit('5', '2027-01-08T12:00', { state: 'came' }), visit('6', '2027-01-08T12:00', { state: 'cancelled' })]
 const draw = (o: Partial<Parameters<typeof CalendarView>[0]> = {}) => render(<CalendarView shops={[pj]} bookings={list} view="week" day="2027-01-09" shopId="PJ" today="2027-01-09" now={NOW} canEdit canSet={false} {...o} />)

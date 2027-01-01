@@ -3228,6 +3228,7 @@ await db.exec(`
   // ── A showroom's own hours ──
   await as(CS_USER, ALL)
   const places = async () => (await q('select public.lead_booking_places() p'))[0].p
+  check((await places()).map(s => [s.outletIds, s.brandIds]), [[[ours[0].id], [home]], [[theirs[0].id], [other]]], 'each with its outlets and their brands')
   check((await places()).map(s => [s.id, s.taking, s.minutes, s.places, s.days, s.week.length, s.week.every(d => d.on && d.from === '11:00' && d.to === '21:00'), s.address.slice(0, 13)]),
     [['PJ', false, 60, 5, 14, 7, true, '51, Jln Utara'], ['CKJ', false, 60, 5, 14, 7, true, 'Lot 109, Grou']], 'the two: 11 to 9 every day, five an hour, two weeks ahead, and closed to bookings until somebody opens them')
   await q(`insert into public.showroom_log_shops values ('S-new', '2990s Puchong', $1, '{}', 3)`, [home])

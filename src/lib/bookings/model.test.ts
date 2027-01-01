@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, blankDraft, canSay, confirmText, dayOf, draftOf, draftPayload, draftProblem, figuresOf, monthOf, placesOn, rangeOf, rangeWords, roomsFor, slotsOn, stepped, timesOver, weekOf, whenWords, withTelling, writesChinese, type Booking, type Showroom } from './model'
+import { addDays, blankDraft, canSay, confirmText, dayOf, draftOf, draftPayload, draftProblem, figuresOf, monthOf, placesOn, rangeOf, rangeWords, roomFor, roomsFor, slotsOn, stepped, timesOver, weekOf, whenWords, withTelling, writesChinese, type Booking, type Showroom } from './model'
 
 const week = Array.from({ length: 7 }, (_, i) => ({ day: i + 1, on: true, from: '11:00', to: '21:00' }))
-const pj: Showroom = { id: 'PJ', name: '2990s PJ', taking: true, week, specials: [], minutes: 60, places: 5, days: 14, address: '51, Jln Utara', mapUrl: 'https://maps.app.goo.gl/x', brandIds: ['home'], taken: { '2027-01-09T14:00': 2, '2027-01-09T15:00': 5 } }
+const pj: Showroom = { id: 'PJ', name: '2990s PJ', taking: true, week, specials: [], minutes: 60, places: 5, days: 14, address: '51, Jln Utara', mapUrl: 'https://maps.app.goo.gl/x', outletIds: ['pj'], brandIds: ['home'], taken: { '2027-01-09T14:00': 2, '2027-01-09T15:00': 5 } }
 const booking = (o: Partial<Booking> = {}): Booking => ({ id: 'b', shop: 'PJ', shopName: '2990s PJ', start: '2027-01-09T06:00:00+00:00', minutes: 60, contactId: 'c', brandId: 'home', name: 'Mdm Lee', phone: '', people: 3, kinds: ['Sofa', 'Dining'], products: 'Sellat L-shape', note: 'cats', by: 'cs', byName: 'Wei Lam', state: 'booked', log: [], createdAt: '', ...o })
 const now = Date.parse('2027-01-09T13:30:00+08:00')
 
@@ -64,6 +64,10 @@ describe('the form', () => {
   it('offers a brand its own showrooms that take bookings; one with none, any', () => {
     const kj = { ...pj, id: 'CKJ', brandIds: ['carres'] }, all = [pj, kj, { ...pj, id: 'X', taking: false }]
     expect([roomsFor(all, 'home'), roomsFor(all, 'mini'), roomsFor(all, null)].map(l => l.map(s => s.id))).toEqual([['PJ'], ['PJ', 'CKJ'], ['PJ', 'CKJ']])
+  })
+  it('opens on the showroom the chat is of', () => {
+    const kj = { ...pj, id: 'CKJ', brandIds: ['home', 'carres'], outletIds: ['kj', 'kj-carres'] }, all = [kj, pj]
+    expect([roomFor(all, 'home', 'pj'), roomFor(all, 'home', 'kj'), roomFor(all, 'home', null), roomFor(all, 'carres', 'pj'), roomFor([], 'home', 'pj')]).toEqual(['PJ', 'CKJ', 'CKJ', 'CKJ', ''])
   })
   it('asks what they come to see, a day, a time and a name', () => {
     const d = blankDraft('PJ')

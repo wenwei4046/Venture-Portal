@@ -77,7 +77,7 @@ it('books a visit beside the chat, puts what to tell them in the reply box, and 
   const day = officeTime().add(2, 'day').format('YYYY-MM-DD'), words = officeTime(`${day}T12:00:00+08:00`).format('ddd D MMM')
   const week = [1, 2, 3, 4, 5, 6, 7].map(d => ({ day: d, on: true, from: '11:00', to: '21:00' }))
   const visit = { id: 'v', shop: 'PJ', shopName: '2990s PJ', start: `${day}T14:00:00+08:00`, minutes: 60, contactId: open.id, brandId: open.brandId, name: open.name, phone: '', people: null, kinds: ['Sofa'], products: '', note: '', by: 'cs', byName: 'Kai Yee', state: 'booked', log: [], createdAt: '2027-01-02T00:00:00Z' }
-  visits.readShowrooms.mockResolvedValue({ ok: true, data: [{ id: 'PJ', name: '2990s PJ', taking: true, week, specials: [], minutes: 60, places: 5, days: 14, address: '51, Jln Utara', mapUrl: '', brandIds: [open.brandId], taken: {} }] })
+  visits.readShowrooms.mockResolvedValue({ ok: true, data: [{ id: 'PJ', name: '2990s PJ', taking: true, week, specials: [], minutes: 60, places: 5, days: 14, address: '51, Jln Utara', mapUrl: '', outletIds: [], brandIds: [open.brandId], taken: {} }] })
   visits.bookVisit.mockResolvedValue({ ok: true, data: visit })
   visits.sayVisit.mockResolvedValue({ ok: true, data: { ...visit, state: 'cancelled' } })
   vi.mocked(readThread).mockResolvedValue({ ok: true, data: { ...thread, booking: visit } as never })
