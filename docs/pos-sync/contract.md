@@ -14,14 +14,15 @@ The portal never writes to the POS: the POS's own database asks it, twice a minu
 | Portal's side | `src/lib/pos-sync/read.ts` → `pos_products_asked` | `src/lib/pos-sync/stories.ts` → `pos_feed_heard` |
 | Key | `x-sync-secret`, for both the same: made inside the POS database's Vault (`vp_product_stories_key`) and never shown; the portal keeps its SHA-256 in `pos_feed_state` | |
 
-The POS's SQL is its migration `0241_products_from_marketing_view.sql` (`0240` until 1 January 2027: the POS used that number for another); the same file stands in `2990s-side/`, where the portal's suite runs both halves
+The POS's SQL is its migrations `0241_products_from_marketing_view.sql` and, after it, `0242_the_pos_says_what_it_has.sql`; the same files stand in `2990s-side/`, where the portal's suite runs both halves
 together (`tests/member-sql/validate-marketing-products-to-the-pos.mjs`). `2990s-side/01_product_stories_push.sql` is the first push, of 24 December, as it was applied.
 
 ## What the POS reads
 
 | | |
 |---|---|
-| `If-None-Match: "<version>"` | **"I have put this version in."** Sent only once that answer is in the POS's tables: the portal says *On the tablets* by it, and the first one turns the switch |
+| `?have=<version>` | **"I have put this version in."** Sent only once that answer is in the POS's tables: the portal says *On the tablets* by it, and the first one turns the switch |
+| `If-None-Match: "<version>"` | The same, for the door alone. Vercel answers 304 there by itself where the answer has that tag, and **the portal's program never sees the header**: nothing may hang on it (found 2 January 2027, when the switch turned on the POS's side and not on the portal's) |
 | `?not=<modelId,modelId>` | the products of it that could not be put in |
 | `?homes=1` | "I can show a product by its homes alone." The POS's own switch (`vp_feed.portal_products_state.homes`); the portal has no second one. Without it such products are not told, and those that were are `gone` |
 | 200 | `{ version, mediaBase, series, products, gone }` |
@@ -88,6 +89,7 @@ Each step is safe if the next one comes a week later.
    Marketing View now."), and its pages show where it is written.
    Look a minute or two later: `SELECT version, heard_at, last_status, last_error FROM vp_feed.portal_products_state;` (304, no error) and
    `SELECT model_id, put_at, gone, error FROM vp_feed.portal_products;` (no error).
+   Then the portal's side, on its database: `SELECT reads_since FROM public.pos_feed_state WHERE feed = 'product-stories';` (a time). Done on 2 January 2027, at 01:32.
 
 **Before step 3:**
 

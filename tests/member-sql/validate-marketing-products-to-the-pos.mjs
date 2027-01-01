@@ -643,7 +643,8 @@ await pos.exec(`
 `)
 const side = async name => (await readFile(new URL('../../docs/pos-sync/2990s-side/' + name, import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
 await pos.exec(await side('01_product_stories_push.sql'))
-const NEW = '0241_products_from_marketing_view.sql'
+const FIRST = '0241_products_from_marketing_view.sql'
+const NEW = async () => { for (const f of [FIRST, '0242_the_pos_says_what_it_has.sql']) await pos.exec(await side(f)) }
 
 // AS THE TWO ARE TODAY (27 December): the POS has one story, the 2392's, in Beyond; its other products stand in no series; nobody wrote a word of
 // 2990's here. The POS's words of its series are ours but for the look of an apostrophe.
@@ -661,15 +662,17 @@ const received = c => ({ hero: media(c.hero), items: c.items.filter(x => x.name.
   homes: c.homes.filter(h => h.ok && h.photo).map(h => ({ area: h.area, lay: h.lay, say: h.say, photo: media(h.photo) })) })
 let down = false
 const pushed = []
-/** The portal's two addresses: every question of the POS's that waits, answered. */
+/** The portal's two addresses: every question of the POS's that waits, answered. They stand behind Vercel's door: where the tag of a question is
+ * the answer's, the door says 304, and no tag gets past it (found on production, 2 January 2027). */
 const serve = async () => {
   for (const a of await pq('SELECT * FROM net.asked ORDER BY id')) {
     let out
     if (down) out = [500, '{"error":"a database fault"}']
     else if (createHash('sha256').update(a.headers['x-sync-secret']).digest('hex') !== (await feed()).key_sha256) out = [401, '{"error":"Unauthorized"}']
     else if (a.method === 'GET') {
-      const x = await ask(a.headers['If-None-Match']?.replaceAll('"', '') ?? null, (new URL(a.url).searchParams.get('not') ?? '').split(',').filter(Boolean))
-      out = x.off ? [503, '{"error":"held off"}'] : x.same ? [304, null] : [200, JSON.stringify({ ...x, mediaBase: 'https://cdn.houzsventure.com/product-stories' })]
+      const q = new URL(a.url).searchParams
+      const x = await ask(q.get('have'), (q.get('not') ?? '').split(',').filter(Boolean))
+      out = x.off ? [503, '{"error":"held off"}'] : x.same || a.headers['If-None-Match'] === `"${x.version}"` ? [304, null] : [200, JSON.stringify({ ...x, mediaBase: 'https://cdn.houzsventure.com/product-stories' })]
     } else {
       pushed.push(Object.keys(a.body).sort())
       await as(null, [], 'service_role')
@@ -712,8 +715,8 @@ await pq('UPDATE vp_feed.product_stories_state SET enabled = true')
 await pushes()
 check((await list()).rows.filter(x => x.live).map(x => x.name), ['2392'], 'as today: the POS of today pushes its one story')
 
-await pos.exec(await side(NEW))
-await pos.exec(await side(NEW))
+await NEW()
+await NEW()
 check((await pq('SELECT jobname, schedule FROM cron.job ORDER BY jobname')), [{ jobname: 'vp_portal_products_pull', schedule: '30 seconds' }, { jobname: 'vp_product_stories_push', schedule: '* * * * *' }], 'its new version runs, twice over')
 /** All a tablet, a link, the PDF or a card of the Catalog reads. */
 const tablets = async () => ({ stories: await pq('SELECT * FROM product_stories ORDER BY id'), series: await pq('SELECT * FROM product_series ORDER BY series'), placed: await pq('SELECT * FROM product_series_models ORDER BY model_id'),
@@ -796,10 +799,12 @@ check(await givenHome(homeOf({ layout: '2A + L', colour: 'Rosewood' })), [{ layo
 check(await givenHome(homeOf({ layout: '2A + L', colour: 'Rosewood' }, SMALL)), [{ layout: '2A + L', colour: 'Rosewood' }, SMALL, null, 0], 'its small picture alone: too')
 check(await givenHome(homeOf(null)), [null, null, null, 0], 'and neither any more')
 const asking = async set => { await pq('DELETE FROM net.asked'); await pq(`UPDATE vp_feed.portal_products_state SET request_id = NULL, failed_at = NULL, ${set}`); await pq('SELECT vp_feed.pull_portal_products()'); return new URL((await pq('SELECT url FROM net.asked'))[0].url).search }
-check([await asking('homes = false'), await asking('homes = true')], ['', '?homes=1'], 'the POS asks for such products once it is switched on there, and not before')
+const HAS = `?have=${await p1('SELECT version FROM vp_feed.portal_products_state')}`
+check([await asking('homes = false'), await asking('homes = true'), await asking('homes = false, version = NULL')], [HAS, `${HAS}&homes=1`, ''], 'the POS says which answer it has, and asks for such products once it is switched on there, not before')
+await pq('UPDATE vp_feed.portal_products_state SET version = $1', [HAS.slice(6)])
 await pq("UPDATE vp_feed.portal_products SET error = 'not yet' WHERE model_id = $1", [HOME])
 await pq("UPDATE vp_feed.portal_products SET product = product - 'modelName' WHERE model_id = $1", [HOME])
-check(await asking('homes = true'), `?not=${HOME}&homes=1`, 'beside the ones it could not put in')
+check(await asking('homes = true'), `${HAS}&not=${HOME}&homes=1`, 'beside the ones it could not put in')
 await pq('ROLLBACK')
 
 await now(K.sofa, { items: [{ ...(await read(K.sofa)).items[0], t: 'From Selat, told here' }, ...(await read(K.sofa)).items.slice(1)], homes: [] })
@@ -862,7 +867,7 @@ check([await tick(), await tick(), await p1('SELECT last_status FROM vp_feed.por
 const contract = (await readFile(new URL('../../docs/pos-sync/contract.md', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
 const wayBack = which => contract.match(new RegExp(`<!-- ${which} -->\\s*\`\`\`sql\\n([\\s\\S]*?)\`\`\``))[1]
 await pq("INSERT INTO product_own_prices (model_id, model_name, price) VALUES ($1, '2392', 7490)", [K.sofa])
-await pos.exec(await side(NEW))
+await NEW()
 await pos.exec(wayBack('back, the POS'))
 check([await ownPrice(K.sofa), await ownPrice(K.aria), (await live(K.sofa)).content.price], [7490, 6990, 7490], '9: the way back keeps the prices typed since, and they stand in the editor again')
 await typePrice(K.sofa, null)
@@ -888,7 +893,13 @@ check([await tick(), (await feed()).reads_since], ['telling', null], 'something 
 check([await tick(), await tick(), (await feed()).reads_since], ['telling', 'asked', null], 'its answer is in: then it asks')
 await pq("UPDATE product_stories SET content = jsonb_set(content, '{items,0,t}', '\"Written there, and changed while it asked\"'), updated_at = now() WHERE id = $1", [stMakoto])
 check([await tick(), await p1('SELECT since FROM products_from_marketing')], ['telling', null], 'changed since: that answer is not put in, it is told first')
+// As it went on 2 January 2027, with 0241 alone: the POS had turned, and the portal never heard of it. With 0242 it does.
+await pos.exec(await side(FIRST))
 await switched()
+check([await p1('SELECT since IS NOT NULL FROM products_from_marketing'), await p1('SELECT last_status FROM vp_feed.portal_products_state'), (await feed()).reads_since], [true, 304, null], 'a version said in the tag alone is heard by nobody behind that door')
+await NEW()
+await switched()
+check((await feed()).reads_since !== null, true, 'said in the address, it turns the switch here too')
 check([(await live(K.makoto)).content.items[0].t, (await read(K.makoto)).items[0].t, (await read(K.makoto)).live, await state(K.makoto)], ['Written there, and changed while it asked', 'Written there, and changed while it asked', true, 'on'], 'and nothing of it is lost: it is ours')
 check([(await live(K.sofa)).content.items[0].t, await state(K.sofa)], ['From Selat, told here', 'on'], 'what was published here is what the tablets have')
 
