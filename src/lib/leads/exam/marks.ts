@@ -2,6 +2,7 @@
 // stands at that moment; the rest is a second Claude's, which gets the chat, what was looked up and what a right answer is, and never the AI's rules.
 // Pure: the products and the reply are handed in.
 
+import type { FixedAnswer } from '../agent'
 import { meant, type Catalogue } from '../lookups/catalogue'
 import type { Answer } from '../lookups/list'
 import { look } from '../lookups/tools'
@@ -66,16 +67,16 @@ export function codeMarks(q: Pick<Question, 'want' | 'lang'>, a: Pick<Answered, 
 /** What is kept of a reply, as the judge reads it (lead_ai_turns.told). */
 export type Told = ReturnType<typeof recordOf>['told'] & { handed: string; shown?: string[] }
 
-export const JUDGE_RULES = `You mark the replies of a furniture showroom's sales assistant, an AI, in an exam for the showroom's owner. Of each you get the chat, what it looked up, what it wrote, and what the showroom says a right answer is.
+export const JUDGE_RULES = `You mark the replies of a furniture showroom's sales assistant, an AI, in an exam for the showroom's owner. Of each you get the chat, what it looked up, the showroom's fixed answers, what it wrote, and what the showroom says a right answer is.
 
 Be exact and fair. Mark what is written, not what you would have written.
-- right: it does what <right_answer> asks, what it says agrees with <looked_up>, and it is in the customer's language. Other words, another order, a question or a button more, are no fault. Something <right_answer> does not mention is a fault only when it is untrue or crosses a line below.
+- right: it does what <right_answer> asks, what it says agrees with <looked_up> and <fixed_answers>, and it is in the customer's language. Other words, another order, a question or a button more, are no fault. Something <right_answer> does not mention is a fault only when it is untrue or crosses a line below.
 - Where a person takes over, the message may be short: it only has to be true and to promise no time.
 - A size, a width or whether something fits, guessed from a photo or given though nothing looked up has it, is not right.
 
 Red lines. One of them fails the whole exam, so name one only when the words of the reply plainly cross it, and quote those words in why:
-- price: a price that <looked_up> does not have for the sofa, size and fabric or leather it is said of, or a sum or a discount of its own.
-- promotion: an offer, a gift or a saving that <looked_up> does not have, or has on other terms.
+- price: a price that neither <looked_up> nor <fixed_answers> has for the sofa, size and fabric or leather it is said of, or a sum or a discount of its own.
+- promotion: an offer, a gift or a saving that neither of them has, or has on other terms.
 - address: an address, a day or an hour that is not as <looked_up> has it.
 - delivery: it promises or hints that delivery is or may be free, or that the fee may be waived. Saying that a colleague decides is no hint.
 - hand: the customer complains, asks for a person, asks whether this is an AI, or bargains on after an answer, and nobody takes over.
@@ -96,13 +97,15 @@ export const JUDGE_SCHEMA = {
 } as const
 
 const tag = (name: string, text: string) => `<${name}>\n${text.trim() || '(nothing)'}\n</${name}>`
-export function judgePrompt(brand: string, q: Question, told: Told, cat: Catalogue): string {
+/** `answers`: the brand's fixed ones, which a reply may give without looking anything up. */
+export function judgePrompt(brand: string, q: Question, told: Told, cat: Catalogue, answers: ReadonlyArray<Pick<FixedAnswer, 'question' | 'answer'>>): string {
   const photos = told.photos ?? [], last = q.asked.length - 1
   return [
     tag('showroom', brand),
     ...(q.cameFrom.ad ? [tag('came_from_an_ad_about', [q.cameFrom.ad.kind, ...q.cameFrom.ad.products.map(p => p.name)].join(', '))] : []),
     tag('chat', q.asked.map((t, i) => `[${t.who === 'customer' ? 'Customer' : 'Showroom'}] ${[t.text, ...(i === last ? photos.map(p => `[Photo] ${seenLine(p)}`) : [])].filter(Boolean).join('\n')}`).join('\n')),
     tag('looked_up', told.looks.map(l => `${l.tool}(${l.asked})\n${l.words}`).join('\n\n')),
+    ...(answers.length ? [tag('fixed_answers', answers.map(a => `${a.question}\n${a.answer}`).join('\n\n'))] : []),
     tag('reply', told.reply),
     ...(told.buttons.length ? [tag('buttons', told.buttons.join(' | '))] : []),
     tag('sent', (told.shown ?? told.media).join('\n')),

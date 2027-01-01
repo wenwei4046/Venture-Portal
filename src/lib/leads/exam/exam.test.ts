@@ -62,8 +62,8 @@ describe('the judge', () => {
   it('reads the chat, the photos’ notes, each look-up whole, what was sent and what is right today', () => {
     const q = question({ cameFrom: { ad: { kind: 'sofa', products: [] } }, asked: [{ who: 'customer', text: 'hi' }, { who: 'us', text: 'Hello' }, { who: 'customer', text: 'this one?' }], want: want({ right: 'Says which sofa.', prices: [L] }) })
     const a = answered('It is the MERANTI, RM2,900.', { buttons: ['Weekday'], photos: [{ shows: 'ours', name: 'MERANTI', words: 'An advert.' }], media: [{ id: '7101-p1', kind: 'photo', shows: 'MERANTI, its back', mime: 'image/jpeg' }], looks: [{ tool: 'get_store_info', input: { about: 'showrooms' }, answer: { is: 'found', parts: [{ title: 'Main', lines: ['1, Jalan Contoh, 50000 Kuala Lumpur'] }], rules: [], missing: [] }, ms: 1 }] })
-    const record = recordOf(a, 1, true, true), p = judgePrompt('2990s', q, { ...record.told, handed: record.handed }, cat)
-    for (const t of ['[Customer] hi', '[Showroom] Hello', '[Customer] this one?\n[Photo] Our own advert', 'get_store_info(about: showrooms)', '1, Jalan Contoh', 'photo: MERANTI, its back', 'Nobody takes over', 'Says which sofa.\nPrice today. MERANTI, 2A + L, PASAR: RM2,900, RM3,100', '<came_from_an_ad_about>\nsofa']) expect([t, p.includes(t)]).toEqual([t, true])
+    const record = recordOf(a, 1, true, true), p = judgePrompt('2990s', q, { ...record.told, handed: record.handed }, cat, [{ question: 'Sabah?', answer: 'Not to East Malaysia.' }])
+    for (const t of ['[Customer] hi', '[Showroom] Hello', '[Customer] this one?\n[Photo] Our own advert', 'get_store_info(about: showrooms)', '1, Jalan Contoh', 'photo: MERANTI, its back', 'Nobody takes over', 'Says which sofa.\nPrice today. MERANTI, 2A + L, PASAR: RM2,900, RM3,100', '<came_from_an_ad_about>\nsofa', '<fixed_answers>\nSabah?\nNot to East Malaysia.']) expect([t, p.includes(t)]).toEqual([t, true])
     expect(record.kind).toBe('exam')
     // A real chat's record keeps no address; only an exam's does.
     expect(JSON.stringify(recordOf(a, 1, true))).not.toContain('Jalan Contoh')

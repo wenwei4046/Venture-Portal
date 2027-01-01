@@ -140,7 +140,7 @@ export async function stepExam(brandId: string, id: number, first: boolean): Pro
   const mark = async (q: Question, said: Told): Promise<{ judge?: Result['judge']; took: number }> => {
     const left = ENDS - (Date.now() - from)
     if (Date.now() - from > MARK_BY) return { took: 0 }
-    const j = await judge(judgePrompt(persona.brandName, q, said, worldOf(cat, q).cat), left)
+    const j = await judge(judgePrompt(persona.brandName, q, said, worldOf(cat, q).cat, rules.answers), left)
     if (!j.ok) { down = j.words || 'It took too long.'; return { took: 0 } }
     return { judge: readJudged(wordsIn(j)) ?? undefined, took: j.cost }
   }
