@@ -6,10 +6,10 @@
 
 import { fold } from '@/lib/marketing/stories'
 import type { FixedAnswer } from '../agent'
-import type { Turn } from '../ai'
 import { LEVELS, type Catalogue, type Product } from '../lookups/catalogue'
 import type { Answer, Media, ToolId } from '../lookups/list'
 import { KIND_NAME, wordsOf } from '../lookups/tools'
+import type { SeenTurn } from './see'
 import { whyHanded, type CheckId, type Hand } from './why'
 import { customerWords, lastWords, mustHand } from './words'
 
@@ -19,7 +19,7 @@ export interface Look { tool: ToolId; input: Record<string, unknown>; answer: An
 export interface Reply { reply: string; buttons: string[]; media: string[]; handoff: Hand | null; note: string; used: string[]; missing: Gap[] }
 /** Something the customer wanted to know that the system does not have. */
 export interface Gap { what: string; about: string }
-export interface Against { cat: Catalogue; looks: Look[]; answers: FixedAnswer[]; turns: Turn[]; internalName: string }
+export interface Against { cat: Catalogue; looks: Look[]; answers: FixedAnswer[]; turns: SeenTurn[]; internalName: string }
 
 /** `why`: told to the AI, and shown to whoever opens “Why this reply”. */
 export interface Fault { check: CheckId; why: string }
@@ -241,6 +241,10 @@ const sameTime = (a: { min: number; half: boolean }, b: { min: number; half: boo
 const STREET = /\b(?:jalan|jln|lorong|lrg|lebuh(?:raya)?|persiaran|taman|lot|unit|no)\b\.?\s*[\w/-]+(?:[ ,]+[\w/-]+){0,3}/gi
 const LINK = /\b(?:https?:\/\/|www\.)[^\s)，。]+|\b[a-z0-9-]+\.(?:com|my|app|net|gl|ly)(?:\/[^\s)，。]*)?/gi
 
+/** What makes the number before it a measure. */
+const MEASURE = /^\s*-?\s*(?:″|"|”|inch|英寸|寸|吋|inci\b|cm\b|厘米|公分|mm\b|m\b|met(?:re|er)s?\b|米|ft\b|feet|foot\b|尺|呎|kaki\b|kg\b|公斤)/i
+const measured = (s: string) => [...s.matchAll(/\d+(?:\.\d+)?/g)].filter(m => MEASURE.test(s.slice(m.index + m[0].length, m.index + m[0].length + 9))).map(m => String(Number(m[0])))
+
 function factsOf(text: string, a: Against): Fault[] {
   const faults: Fault[] = [], bad = (why: string) => faults.push({ check: 'facts', why })
   const sheets = [...a.looks.map(l => wordsOf(l.answer)), ...a.answers.map(x => x.answer)].join('\n'), heard = customerWords(a.turns).join('\n')
@@ -250,11 +254,12 @@ function factsOf(text: string, a: Against): Fault[] {
   for (const s of spansIn(text)) if (!spans.has(s)) bad(`“${s}” is in no look-up and no fixed answer`)
   // A measure of any size, and any other number of three digits or more: a code, a postcode, a width.
   const bare = text.replace(LINK, ' ').replace(new RegExp(`(?<![A-Za-z0-9])${plain(a.cat.brand.name.replace(/[’']?s$/i, ''))}(?![0-9])`, 'gi'), ' '), money = moneyIn(bare), digits = (s: string) => new Set([...s.matchAll(/\d+(?:\.\d+)?/g)].map(m => String(Number(m[0]))))
-  const known = digits(`${sheets.replace(/(\d),(?=\d{3})/g, '$1')}\n${heard}`)
+  // A measure stands there as one, or the customer said it: “12 ft” is not known from “12 months”.
+  const known = digits(`${sheets.replace(/(\d),(?=\d{3})/g, '$1')}\n${heard}`), sizes = new Set([...measured(sheets), ...digits(heard)])
   for (const m of bare.matchAll(/\d+(?:\.\d+)?/g)) {
     if (money.some(f => m.index >= f.at && m.index < f.end)) continue
-    const measure = /^\s*(?:″|"|”|inch|英寸|寸|吋|inci\b|cm\b|厘米|公分|mm\b|ft\b|feet|尺|呎|kaki\b|kg\b|公斤)/i.test(bare.slice(m.index + m[0].length, m.index + m[0].length + 8))
-    if ((measure || Number(m[0]) >= 100) && !known.has(String(Number(m[0])))) bad(`“${bare.slice(m.index, m.index + m[0].length + 6).trim()}” is in no look-up and no fixed answer`)
+    const measure = MEASURE.test(bare.slice(m.index + m[0].length, m.index + m[0].length + 9))
+    if (measure ? !sizes.has(String(Number(m[0]))) : Number(m[0]) >= 100 && !known.has(String(Number(m[0])))) bad(`“${bare.slice(m.index, m.index + m[0].length + 6).trim()}” is in no look-up and no fixed answer`)
   }
   const flat = fold(sheets)
   for (const m of text.matchAll(LINK)) if (!sheets.includes(m[0].replace(/[.,]$/, ''))) bad(`the link ${m[0]} was not looked up`)
@@ -269,6 +274,9 @@ const sentences = (s: string) => s.split(/(?<=[.!?。！？\n])\s*|(?<=\p{Extend
 /** The first sentence that says it and does not deny it. */
 const saying = (text: string, re: RegExp, unless?: RegExp) => sentences(text).find(s => re.test(s) && !(unless && unless.test(s)))?.trim() ?? null
 const NOT = /\b(not|no|never|isn'?t|aren'?t|can'?t|cannot|don'?t|unable|without)\b|没有|沒有|不是|不能|无法|無法|没办法|沒辦法|暂时没|\b(bukan|tidak|tak|tiada|belum)\b/i
+/** That ours and another are one and the same. */
+const SAME = /\b(the\s+)?(very|exact(ly)?\s+)?(the\s+)?same\s+(sofa|one|model|design|style|product|piece|item|mattress|bed|thing|as\s+(yours|the\s+(photo|picture)|in))\b|\bidentical\b|\bexactly\s+(like|as|this|that)\b|一模一样|一模一樣|同(一)?(个|個)?款|一样的(沙发|款|床|设计|型号)|一樣的(沙發|款|床|設計|型號)|(款式|设计|設計|样子|樣子|外形)[^。！？\n]{0,4}一(样|樣)|\b(sama\s+(je|sahaja|macam|dengan|model|design|reka)|sebiji\s+sama|serupa\s+sebiji)\b/i
+const NOT_SAME = /\bnot\b|n'?t\b|\bnever\b|不是|不会|不會|没有|沒有|不完全|不同|不一|未必|\b(bukan|tidak|tak)\b/i
 const COLLEAGUE_DECIDES = /showroom|colleague|门市|門市|同事|rakan/i
 
 const FREE_DELIVERY = new RegExp([
@@ -359,6 +367,11 @@ export function checkReply(r: Reply, a: Against): { faults: Fault[]; traced: Tra
       const other = namedIn(a.cat.products, s).find(n => !n.products.some(p => named.has(p)))
       if (other) bad('discount', `${other.products[0].name} is in no promotion looked up`)
     }
+  }
+
+  if (a.turns.some(x => x.photos?.some(p => p.shows === 'furniture'))) {
+    const same = said(SAME, NOT_SAME)
+    if (same) bad('photo', `“${same}” says ours is the very one in the customer’s photo: say it is close to it`)
   }
 
   const must = mustHand(lastWords(a.turns))

@@ -3,8 +3,9 @@
 
 import { answersPrompt, settingsPrompt, type AgentSettings, type FixedAnswer, type PlaySituation } from '../agent'
 import { linesFor, orderedPrompt, type MemoryLine } from '../agent-memory'
-import { conversationPrompt, type CustomerFacts, type Persona, type Turn } from '../ai'
+import { conversationPrompt, type CustomerFacts, type Persona } from '../ai'
 import type { Gap, Reply } from './check'
+import { withNotes, type SeenTurn } from './see'
 import { HANDS, type Hand } from './why'
 
 /** A brand's rules as the AI Agent page holds them, saved or not. */
@@ -37,6 +38,13 @@ const houseRules = (brand: string) => `You are on the ${brand} showroom team in 
 - "Too expensive", said once: answer it once, with what the product is, or a size or a product that costs less. Said again, or asking for less than the list: that is haggling.
 - Whether it fits a room: no width is in the system. Ask for the room's size and say a colleague will check.
 
+# A photo the customer sent
+What it shows stands after [Photo], noted by somebody who saw it. You have not seen it yourself.
+- Our own advert or price tag: look the product up by the name on it. The price in the picture may be an old one, so only the look-up's counts. Without a name, look for what it looks like and say which product you mean.
+- Furniture that is not ours: find our nearest with search_products, by its kind, its shape and its seats. Say it is close to theirs, never that it is the same one, and nothing bad about the other.
+- A room: speak of its colours and its style, and suggest what suits them. No size can be told from a photo: ask for the room's measurements.
+- Not clear: ask for another photo. Do not guess.
+
 # When a person takes over
 Set handoff to the reason, and tell the customer a colleague will help them here, without saying when:
 ${Object.entries(HANDS).map(([k, v]) => `- ${k}: ${v[0].toLowerCase()}${v.slice(1)}`).join('\n')}
@@ -68,9 +76,9 @@ export const rulesUsed = (r: Rules, ids: string[]) => [
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 /** The day and the time in Malaysia, the customer, and the chat. */
-export function turnPrompt(customer: CustomerFacts | null, turns: Turn[], now: Date): string {
+export function turnPrompt(customer: CustomerFacts | null, turns: SeenTurn[], now: Date): string {
   const d = new Date(now.getTime() + 8 * 3600_000)
-  return `<now>${WEEKDAYS[d.getUTCDay()]} ${d.toISOString().slice(0, 10)}, ${d.toISOString().slice(11, 16)} in Malaysia</now>\n\n${conversationPrompt(customer, turns)}`
+  return `<now>${WEEKDAYS[d.getUTCDay()]} ${d.toISOString().slice(0, 10)}, ${d.toISOString().slice(11, 16)} in Malaysia</now>\n\n${conversationPrompt(customer, withNotes(turns))}`
 }
 
 // ── What it hands in ─────────────────────────────────────────────────────────

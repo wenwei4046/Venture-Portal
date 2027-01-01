@@ -3,13 +3,14 @@
 // products are handed in, so every ending can be tried (loop.test.ts). Nothing here reads the database or sends a message.
 
 import type Anthropic from '@anthropic-ai/sdk'
-import type { CustomerFacts, Turn } from '../ai'
+import type { CustomerFacts } from '../ai'
 import type { Catalogue } from '../lookups/catalogue'
 import { TOOLS, toolOf, type Media } from '../lookups/list'
 import { look, wordsOf } from '../lookups/tools'
-import { checkReply, filesOf, type Fault, type Gap, type Look, type Reply, type Traced } from './check'
+import { checkReply, filesOf, namedIn, type Fault, type Gap, type Look, type Reply, type Traced } from './check'
 import { LOOKS_MAX, readReply, turnPrompt, type Rules } from './rules'
-import type { Hand, Stop } from './why'
+import { readSeen, type Seen, type SeenTurn } from './see'
+import { SHOWS, type Hand, type Stop } from './why'
 import { HANDED, asksIfAi, langOf, lastWords, mustHand } from './words'
 
 export type Message = Anthropic.Beta.Messages.BetaMessageParam
@@ -24,7 +25,9 @@ export interface TurnIn {
   cat: Catalogue
   rules: Rules
   customer: CustomerFacts | null
-  turns: Turn[]
+  turns: SeenTurn[]
+  /** The photos of the customer's last message, not looked at yet: how many, and the call that looks at them. */
+  photos?: { count: number; see: (left: number) => Promise<Said> } | null
   /** The spending limit already reached: Claude is not asked. */
   spent: 'day' | 'month' | null
   ask: Ask
@@ -35,6 +38,8 @@ export interface Answered {
   reply: string
   buttons: string[]
   media: Media[]
+  /** What the customer's new photos show. */
+  photos: Seen[]
   /** Why a person takes over; null: nobody needs to. */
   handed: Hand | Stop | null
   /** For the colleague. */
@@ -67,7 +72,7 @@ export async function answerTurn(t: TurnIn): Promise<Answered> {
   const now = t.now ?? Date.now, from = now(), until = from + LIMIT_MS, s = t.rules.settings
   const off = new Set(s.infoOff), cat = { ...t.cat, info: { ...t.cat.info, cards: t.cat.info.cards.filter(c => !off.has(c.id)) } }
   const open = new Set<string>(TOOLS.filter(x => !s.toolsOff.includes(x.id)).map(x => x.id))
-  const out: Answered = { reply: '', buttons: [], media: [], handed: null, note: '', looks: [], stopped: [], traced: [], used: [], missing: [], tokens: { fresh: 0, kept5: 0, kept60: 0, read: 0, out: 0 }, cost: 0, asked: 0, model: '', ms: 0, words: '' }
+  const out: Answered = { reply: '', buttons: [], media: [], photos: [], handed: null, note: '', looks: [], stopped: [], traced: [], used: [], missing: [], tokens: { fresh: 0, kept5: 0, kept60: 0, read: 0, out: 0 }, cost: 0, asked: 0, model: '', ms: 0, words: '' }
   const done = (more: Partial<Answered>): Answered => ({ ...out, ...more, ms: now() - from })
   /** To a person, in code's own words. */
   const hand = (why: Hand | Stop, more: Partial<Answered> = {}) => done({ reply: HANDED[langOf(t.turns)], handed: why, ...more })
@@ -77,17 +82,40 @@ export async function answerTurn(t: TurnIn): Promise<Answered> {
   if (must === 'asks_if_ai' || must === 'wants_person') return hand(must)
   if (t.spent) return hand(t.spent)
 
-  const messages: Message[] = [{ role: 'user', content: turnPrompt(t.customer, t.turns, new Date(from)) }]
+  /** What a call took, added to the turn's. */
+  const count = (said: Said & { ok: true }) => {
+    out.model = said.model
+    out.cost += said.cost
+    for (const k of Object.keys(out.tokens) as Array<keyof Tokens>) out.tokens[k] += said.tokens[k]
+  }
+  const wordsIn = (content: Block[]) => content.flatMap(b => (b.type === 'text' ? [b.text] : [])).at(-1) ?? ''
+
+  // A photo is looked at first, by itself: what it is decides whether the AI answers at all.
+  let turns = t.turns
+  if (t.photos) {
+    const said = await t.photos.see(until - now())
+    out.asked++
+    if (!said.ok) return hand(said.why, { words: said.words })
+    count(said)
+    if (said.stop === 'refusal') return hand('declined')
+    const seen = said.stop === 'end_turn' ? readSeen(wordsIn(said.content), t.photos.count) : null
+    if (!seen) return hand('format')
+    // Our own design in a picture that does not say whose it is, is ours by its name.
+    out.photos = seen.map(p => (p.shows === 'furniture' && namedIn(cat.products, p.name).length ? { ...p, shows: 'ours' } : p))
+    const one = out.photos.find(p => SHOWS[p.shows].person)
+    if (one) return hand('photo', { note: `The customer’s photo: ${SHOWS[one.shows].name.replace(/^./, c => c.toLowerCase())}.` })
+    turns = t.turns.map((x, i) => (i === t.turns.length - 1 ? { ...x, photos: out.photos } : x))
+  }
+
+  const messages: Message[] = [{ role: 'user', content: turnPrompt(t.customer, turns, new Date(from)) }]
   let kept: Reply | null = null
-  while (out.asked < ASKS_MAX) {
+  for (let n = 0; n < ASKS_MAX; n++) {
     const left = until - now()
     if (left < LEAST_MS) return hand(kept?.handoff ?? 'slow')
     const said = await t.ask(messages, left)
     out.asked++
     if (!said.ok) return hand(kept?.handoff ?? said.why, { words: said.words })
-    out.model = said.model
-    out.cost += said.cost
-    for (const k of Object.keys(out.tokens) as Array<keyof Tokens>) out.tokens[k] += said.tokens[k]
+    count(said)
     if (said.stop === 'refusal') return hand('declined')
 
     if (said.stop === 'tool_use') {
@@ -106,9 +134,9 @@ export async function answerTurn(t: TurnIn): Promise<Answered> {
       continue
     }
 
-    const text = said.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).at(-1) ?? ''
+    const text = wordsIn(said.content)
     const draft = said.stop === 'end_turn' ? readReply(text) : null
-    const { faults, traced } = draft ? checkReply(draft, { cat, looks: out.looks, answers: t.rules.answers, turns: t.turns, internalName: s.internalName }) : { faults: [{ check: 'shape' as const, why: 'the answer was not in the fixed shape' }], traced: [] }
+    const { faults, traced } = draft ? checkReply(draft, { cat, looks: out.looks, answers: t.rules.answers, turns, internalName: s.internalName }) : { faults: [{ check: 'shape' as const, why: 'the answer was not in the fixed shape' }], traced: [] }
     if (draft && !faults.length) {
       const rest = { note: draft.note, used: draft.used, missing: draft.missing }
       // Asked whether it is an AI, the words are code's: nothing the AI writes here is as safe.

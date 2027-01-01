@@ -5,6 +5,7 @@
 import { fold, homesOf, isFilm, rowsSeen, shortSeries, told, type Home, type ProductDoc, type Shot } from '@/lib/marketing/stories'
 import { infoBody, isLive, type InfoCard } from '../info'
 import { LEVELS, meant, nameless, type About, type Catalogue, type Product, type Promotion } from './catalogue'
+import { fileOf } from './files'
 import { KINDS, SIZE_OF, toolOf, type Answer, type Media, type Missing, type Part, type Source, type Table, type ToolId } from './list'
 import { findModule } from './pos-pricing.mjs'
 import {
@@ -308,18 +309,9 @@ function flatParts(p: Product, missing: Missing[]): { parts: Part[]; rules: stri
 
 // ── 3 · Photos and a video ───────────────────────────────────────────────────
 
-/** What Messenger and Instagram both take (checked with Meta, 2027-01-01). */
-const PHOTO_MAX = 8_000_000, FILM_MAX = 25_000_000
 /** What a home says to anybody who asks: the sofa in it, and condo or landed. Never the town, the month or whose it is. */
 type HomeSaid = Home & { facts?: { homeType?: string; colour?: string } }
 const homeShows = (h: HomeSaid) => ['In a customer’s home', h.facts?.homeType?.trim().toLowerCase(), written(h.lay), written(h.facts?.colour ?? '')].filter(Boolean).join(', ')
-/** One of its files, as small as it must be to arrive; null where it would not. */
-function fileOf(f: Shot): Pick<Media, 'path' | 'url' | 'mime' | 'small'> | null {
-  const small = f.preview ? { small: f.preview } : {}
-  if (isFilm(f)) return f.size && f.size <= FILM_MAX ? { mime: f.mime, ...(f.path ? { path: f.path } : { url: f.url }), ...small } : null
-  if (f.path) return (f.size ?? 0) <= PHOTO_MAX ? { mime: f.mime, path: f.path, ...small } : f.preview ? { mime: 'image/jpeg', path: f.preview, ...small } : null
-  return f.url ? { mime: f.mime, url: f.url } : null
-}
 function shotsOf(p: Product): Array<{ f: Shot; shows: string }> {
   const d: ProductDoc | null = p.doc
   if (!d) return []

@@ -7,14 +7,15 @@ import { createClient } from '@/lib/supabase/server'
 import type { LeadOutcome } from './actions'
 import { settingsOf, type FixedAnswer, type PlaySituation } from './agent'
 import { memoryOf, type MemoryLine } from './agent-memory'
-import type { Turn } from './ai'
 import { AI_MODEL } from './ai-model'
 import { keep, openAgent, sameVersion, versionsSent } from './turn/book'
 import type { Spend } from './turn/lists'
 import { answerTurn, type Answered } from './turn/loop'
-import { EFFORT, askClaude } from './turn/model'
+import { EFFORT, askClaude, lookAt } from './turn/model'
+import { pictureOf } from './turn/picture'
 import { gapsOf, partsOf, recordOf } from './turn/record'
 import { rulesPrompt, rulesUsed, type Rules } from './turn/rules'
+import { seenOf, type SeenTurn } from './turn/see'
 import type { Part } from './turn/versions'
 
 /**
@@ -37,8 +38,11 @@ export type Tried = Omit<Answered, 'used'> & {
   kept: boolean
 }
 
-export async function tryTurn(brandId: string, turns: Turn[], page: { settings: unknown; answers: FixedAnswer[]; playbook: PlaySituation[]; memory: MemoryLine[] }): Promise<LeadOutcome<Tried>> {
+/** `photo`: one that came with the last message, in base64. It is shown to Claude once and not kept; what it shows is. */
+export async function tryTurn(brandId: string, turns: SeenTurn[], page: { settings: unknown; answers: FixedAnswer[]; playbook: PlaySituation[]; memory: MemoryLine[] }, photo?: string | null): Promise<LeadOutcome<Tried>> {
   await requireActionOn('/leads/ai', 'leads', 'manage')
+  const picture = photo ? pictureOf(photo) : null
+  if (photo && !picture) return { ok: false, reason: 'That photo cannot be looked at. Please use a JPEG or a PNG.' }
   const db = (await createClient()) as unknown as SupabaseClient
   const o = await openAgent(db, brandId)
   if (!o.ok) return { ok: false, reason: unread(o.code) }
@@ -46,8 +50,14 @@ export async function tryTurn(brandId: string, turns: Turn[], page: { settings: 
   if (!cat) return { ok: false, reason: 'The products could not be read. Please try again.' }
 
   const rules: Rules = { persona, settings: settingsOf(page.settings, persona.goal), answers: page.answers, playbook: page.playbook, memory: page.memory }
-  const clean = turns.filter(t => t.text.trim()).slice(-30).map((t): Turn => ({ who: t.who, ...(t.who === 'us' ? { by: 'the team' } : {}), text: t.text.slice(0, 2000) }))
-  const a = await answerTurn({ cat, rules, customer: null, turns: clean, spent: spend.stop, ask: askClaude(rulesPrompt(rules), rules.settings.toolsOff) })
+  if (picture && !rules.settings.photos) return { ok: false, reason: 'Customers’ photos are off for this brand: Tools › Customers’ photos.' }
+  const clean = turns.filter((t, i) => t.text.trim() || t.photos?.length || (picture && i === turns.length - 1)).slice(-30).map((t): SeenTurn => {
+    const photos = (t.photos ?? []).map(seenOf).filter(p => p !== null)
+    return { who: t.who, ...(t.who === 'us' ? { by: 'the team' } : {}), text: t.text.slice(0, 2000), ...(photos.length ? { photos } : {}) }
+  })
+  const a = await answerTurn({
+    cat, rules, customer: null, turns: clean, photos: picture && { count: 1, see: lookAt(persona.brandName, [picture]) }, spent: spend.stop, ask: askClaude(rulesPrompt(rules), rules.settings.toolsOff),
+  })
 
   // What is on the page and not saved is no version: it is tried, and said to be.
   const parts = partsOf(rules, AI_MODEL, EFFORT), held = partsOf({ persona, settings: settingsOf(more.settings, persona.goal), answers: more.answers, playbook: more.playbook, memory: memoryOf(more).memory }, AI_MODEL, EFFORT)

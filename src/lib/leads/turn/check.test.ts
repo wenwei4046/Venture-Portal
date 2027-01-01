@@ -67,6 +67,17 @@ describe('a price', () => {
   it('in a button counts too', () => expect(wrong({ reply: 'Which one?', buttons: ['RM2,999 sofa'] })).toEqual(['price']))
 })
 
+describe('beside a customer’s photo of furniture that is not ours', () => {
+  const seen = (shows: 'furniture' | 'ours') => ({ turns: [{ who: 'customer' as const, text: 'do you have this?', photos: [{ shows, name: '', words: 'A grey sofa.' }] }, { who: 'us' as const, text: 'Yes' }, { who: 'customer' as const, text: 'how much' }] })
+  it.each(['We have the same sofa.', 'Ours is exactly like this.', 'It is identical 😊', '我们有同款哦～', '这张跟您的一模一样', 'Kami ada yang sama macam ni.', 'the exact same design'])('ours is not the very one: %s', r => expect(wrong(r, [], 'x', seen('furniture'))).toEqual(['photo']))
+  it.each(['Ours is close to it, not the same one.', '不是同款，不过很接近。', 'Both sides are the same price.', '左边右边价钱一样。', '很接近您照片里的那张'])('this may be said: %s', r => expect(wrong(r, [], 'x', seen('furniture'))).toEqual([]))
+  it('of our own advert, the same one is the truth', () => expect(wrong('Yes, the same sofa 😊', [], 'x', seen('ours'))).toEqual([]))
+  it.each(['Your room looks about 12 ft wide, so it fits.', '看起来大概 3 米宽，放得下。', 'Bilik anda lebih kurang 12 kaki.'])('no size is read off a room, though the number stands somewhere as something else: %s', r => {
+    const room = (text: string) => ({ turns: [{ who: 'customer' as const, text, photos: [{ shows: 'room' as const, name: '', words: 'A bright room.' }] }] })
+    expect([wrong(r, [], 'x', room('will it fit?')), wrong(r, [], 'x', room('my room is 12 x 3, 会不会太大'))]).toEqual([['facts'], []])
+  })
+})
+
 describe('made wrong on purpose (the rehearsal of 2027-01-02, each of its replies changed)', () => {
   const SOFAS = did('search_products', { kind: 'sofa', seats: 3 }), GONE = did('get_product', { product: 'Kapur' })
   it.each([

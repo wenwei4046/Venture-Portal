@@ -10,6 +10,8 @@ vi.mock('@/lib/leads/actions', () => ({ ...act, addAgentLink: vi.fn(), openDataF
 const turns = vi.hoisted(() => ({ tryTurn: vi.fn(), readVersion: vi.fn(), tickGap: vi.fn() }))
 vi.mock('@/lib/leads/turn-actions', () => turns)
 
+const pic = vi.hoisted(() => ({ shrink: vi.fn() }))
+vi.mock('@/lib/leads/turn/shrink', () => pic)
 const tool = vi.hoisted(() => ({ tryTool: vi.fn() }))
 vi.mock('@/lib/leads/tool-actions', () => tool)
 
@@ -160,7 +162,7 @@ const page = (settings: unknown = {}, b: Book | null = book(), over = {}) => ren
   <AgentView personas={[persona('b1', '2990s')]} more={{ b1: more(settings, over) }} files={[]} folders={[]} foldersReady info={null} history={[]} today="2027-01-02" connected ready canManage toolReads={{ b1: null }} books={{ b1: b }} initialTab="tools" />)
 const cat2990 = catalogueOf(LIST_2990)!
 const tried = (o: Partial<Tried> = {}): Tried => ({
-  reply: 'The MERANTI L-shape for 3 is RM2,900.', buttons: ['Weekday', 'Weekend'], media: [], handed: null, note: '', stopped: [], traced: [{ rm: 2900, from: 'MERANTI, 24″' }], used: [], missing: [], asked: 2, model: 'claude-opus-5-5', ms: 8123, words: '', cost: 0.0412,
+  reply: 'The MERANTI L-shape for 3 is RM2,900.', buttons: ['Weekday', 'Weekend'], media: [], photos: [], handed: null, note: '', stopped: [], traced: [{ rm: 2900, from: 'MERANTI, 24″' }], used: [], missing: [], asked: 2, model: 'claude-opus-5-5', ms: 8123, words: '', cost: 0.0412,
   looks: [{ tool: 'get_product', input: { product: 'MERANTI', layout: 'L-shape', size: '', fabric: '' }, answer: look(cat2990, 'get_product', { product: 'MERANTI', layout: 'L-shape' }), ms: 1 }],
   tokens: { fresh: 1400, kept5: 0, kept60: 0, read: 5200, out: 320 }, reads: 2, spend: { ...spend, day: 0.46 }, versions: { rules: 4, lessons: 1, tools: 2, model: 1 }, saved: true, kept: true, ...o,
 })
@@ -217,7 +219,51 @@ describe('AI Agent › Test, with the look-ups', () => {
     page({ lookUp: false })
     say('hi')
     expect(await chat().findByText('From the files')).toBeTruthy()
-    expect([turns.tryTurn.mock.calls.length, chat().queryByText(/used today/)]).toEqual([0, null])
+    expect([turns.tryTurn.mock.calls.length, chat().queryByText(/used today/), chat().queryByLabelText('Send a photo as the customer')]).toEqual([0, null, null])
+  })
+})
+
+describe('AI Agent › Test, with a photo', () => {
+  const put = async (made: string | null) => { pic.shrink.mockResolvedValueOnce(made); fireEvent.click(screen.getByRole('button', { name: 'Test' })); fireEvent.change(screen.getByLabelText('Send a photo as the customer'), { target: { files: [new File(['x'], 'sofa.jpg', { type: 'image/jpeg' })] } }) }
+  const send = () => screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement
+  const room = { shows: 'room' as const, name: '', words: 'A bright room in beige.' }
+  it('sends it alone, shows it and what the AI saw, and the next message goes with the note, not the photo', async () => {
+    turns.tryTurn.mockResolvedValueOnce({ ok: true, data: tried({ photos: [room], buttons: ['L-shape', '3-seater'] }) }).mockResolvedValueOnce({ ok: true, data: tried() })
+    page()
+    await put('data:image/jpeg;base64,AAAA')
+    await waitFor(() => expect(send().disabled).toBe(false))
+    fireEvent.click(send())
+    expect((await chat().findByText(/What the AI saw/)).textContent).toBe('What the AI saw: A room or a floor plan. A bright room in beige.')
+    expect([chat().getByAltText('The customer’s photo').getAttribute('src'), chat().queryByAltText('Photo to send')]).toEqual(['data:image/jpeg;base64,AAAA', null])
+    fireEvent.click(chat().getByRole('button', { name: 'L-shape' }))
+    await waitFor(() => expect(turns.tryTurn).toHaveBeenCalledTimes(2))
+    expect(turns.tryTurn.mock.calls.map(c => [c[1], c[3]])).toEqual([
+      [[{ who: 'customer', text: '' }], 'AAAA'],
+      [[{ who: 'customer', text: '', photos: [room] }, { who: 'us', text: 'The MERANTI L-shape for 3 is RM2,900.' }, { who: 'customer', text: 'L-shape' }], undefined],
+    ])
+    fireEvent.click(chat().getAllByRole('button', { name: 'Why this reply' })[0])
+    expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'The customer’s photo' }).parentElement!.textContent).toBe('The customer’s photoA room or a floor plan. A bright room in beige.')
+  })
+  it('can be taken off again; one this browser cannot open is said so', async () => {
+    page()
+    await put('data:image/jpeg;base64,AAAA')
+    fireEvent.click(await chat().findByRole('button', { name: 'Take the photo off' }))
+    expect([chat().queryByAltText('Photo to send'), send().disabled]).toEqual([null, true])
+    pic.shrink.mockResolvedValueOnce(null)
+    fireEvent.change(screen.getByLabelText('Send a photo as the customer'), { target: { files: [new File(['x'], 'IMG_1.heic', { type: 'image/heic' })] } })
+    expect((await chat().findByRole('alert')).textContent).toBe('That photo cannot be opened here. Please use a JPEG or a PNG.')
+  })
+  it('has a switch of its own: off, none can be put in', async () => {
+    page()
+    fireEvent.click(screen.getByRole('button', { name: /^Customers’ photos/ }))
+    for (const t of ['Our own advert, post or price tag', 'A payment slip, a receipt or a page of a bank']) expect(screen.getByText(t)).toBeTruthy()
+    fireEvent.click(screen.getByRole('switch', { name: 'Look at customers’ photos' }))
+    expect(screen.getByRole('button', { name: /^Customers’ photos/ }).textContent).toBe('Customers’ photosOff')
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect((screen.getByLabelText('Send a photo as the customer') as HTMLInputElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(act.saveAgent).toHaveBeenCalledTimes(1))
+    expect((act.saveAgent.mock.calls[0] as unknown as [string, { settings: { photos: boolean } }])[1].settings.photos).toBe(false)
   })
 })
 
