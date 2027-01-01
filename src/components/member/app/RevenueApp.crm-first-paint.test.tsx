@@ -20,7 +20,7 @@ vi.mock("../crm/CrmApp", async () => {
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => {
     const channel = { on: () => channel, subscribe: () => channel };
-    return { realtime: { setAuth: async () => {} }, channel: () => channel, removeChannel: async () => "ok" };
+    return { realtime: { setAuth: async () => {} }, getChannels: () => [], channel: () => channel, removeChannel: async () => "ok" };
   },
 }));
 vi.mock("next/navigation", () => ({
