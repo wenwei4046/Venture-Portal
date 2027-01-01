@@ -1149,8 +1149,8 @@ Seven parts more. **Every one is optional, and nothing sent before changes**: 29
 - **Add-ons**: `none`, `A` or `B`; the amounts stay in `fabric`, where `PRICE_2` means A and `PRICE_3` means B (there the code is the add-on, not the
   level). With a CNR the `sofa with` amount replaces the normal one; it is not added to it. So does a product's own
   (`on: "model"`); of the special amounts that apply the highest counts. A special amount of **0** ("free for this product") comes as a row with
-  `priceSen: 0` from the ERP's next release on; nobody has set one yet, and **the receiver does not keep it yet**: it will, apart from what 2990 Sales
-  shows, together with the AI's reader.
+  `priceSen: 0` from the ERP's next release on; nobody has set one yet. The receiver keeps it (mig `20270102100000`) in `addons.free`, apart from the
+  amounts 2990 Sales shows, and only where it names a product or a piece.
 - **Promotions**: any one entry of `buy` counts, and any one of `get`. An entry without a model is its whole category; one may name a set instead
   (`comboId`, `baseModel`, `modules`). `pwp` = at its PWP price, none without one; `promo` = at its PWP price, **free** when it has none; `free_gift`
   and `free_item` = free (a gift's `get` is `{ code, name }`; a `free_item` has an empty `buy`: the salesperson gives it). `qty` is for each one
@@ -1169,7 +1169,7 @@ what it sent: a 0 for something sent is no delivery (an older receiver) and goes
 Left out, and so not counted: a level that is none of the six, or without a price; a fabric without a code; a promotion of another type; a delivery rule
 about nothing that can be read or that changes neither fee, and every rule without `baseSen`; an add-on without a name or a price.
 
-Nobody reads these parts yet: Lead View's AI Agent will, through a function of its own (`.claude/rules/leads/lead-view.md`).
+Lead View's AI Agent reads these parts, through a function of its own: `lead_ai_catalogue`, mig `20270102100000` (`.claude/rules/leads/lead-view.md`).
 
 ### 15.2 What is read from it
 

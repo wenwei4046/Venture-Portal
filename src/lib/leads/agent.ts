@@ -66,6 +66,8 @@ export interface AgentSettings {
   maxReplies: number
   /** Knowledge › General info: the cards this brand's agent does not read (v2, 2026-11-02). */
   infoOff: string[]
+  /** Tools: the look-ups this brand's agent may not use (2027-01-02). */
+  toolsOff: string[]
   /** Memory › Settings, as drawn (learning itself is not built). */
   autoLearn: boolean
   learnOthers: boolean
@@ -84,7 +86,7 @@ export const DEFAULT_SETTINGS: AgentSettings = {
   internalName: '', goal: GOALS[0][1], tone: 'Friendly', toneNote: '', rules: ['Customer’s language', 'One question at a time'], instr: '',
   habits: [], sellNote: '', avoid: ['No stock promises'], avoidNote: '', blocked: [], length: 'Short',
   phone: { on: true, afterOn: true, after: 2, ask: 'May I have your mobile number? Our salesperson will WhatsApp you the details.', wordsOn: false, words: [], wordsAsk: '' },
-  unsure: true, upset: true, maxOn: false, maxReplies: 6, infoOff: [], autoLearn: true, learnOthers: false,
+  unsure: true, upset: true, maxOn: false, maxReplies: 6, infoOff: [], toolsOff: [], autoLearn: true, learnOthers: false,
   howGoal: '', handNote: '', dirMore: [], dirLess: [], learn: DEFAULT_LEARN,
 }
 
@@ -122,7 +124,7 @@ export function settingsOf(raw: unknown, soulGoal = ''): AgentSettings {
       ask: str(p.ask, d.phone.ask), wordsOn: bool(p.wordsOn, false), words: list(p.words, 20), wordsAsk: str(p.wordsAsk),
     },
     unsure: bool(r.unsure, d.unsure), upset: bool(r.upset, d.upset), maxOn: bool(r.maxOn, false), maxReplies: num(r.maxReplies, 1, 999, d.maxReplies),
-    infoOff: list(r.infoOff, 300), autoLearn: bool(r.autoLearn, d.autoLearn), learnOthers: bool(r.learnOthers, d.learnOthers),
+    infoOff: list(r.infoOff, 300), toolsOff: list(r.toolsOff, 30), autoLearn: bool(r.autoLearn, d.autoLearn), learnOthers: bool(r.learnOthers, d.learnOthers),
     howGoal: str(r.howGoal), handNote: str(r.handNote), dirMore: list(r.dirMore, 30), dirLess: list(r.dirLess, 30),
     learn: learnOf(r.learn),
   }

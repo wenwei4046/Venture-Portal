@@ -16,7 +16,9 @@ import { DEFAULT_LEARN, memoryMeta, moveSource, rateOf, readEntries, type FileQu
 import type { LeadOutlet } from '@/lib/leads/outlets'
 import { INFO_KIND_LABEL, forBrand, infoKind, type LeadInfo } from '@/lib/leads/info'
 import type { AuditChange } from '@/lib/audit/changes'
+import { TOOLS, type Source, type ToolId } from '@/lib/leads/lookups/list'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
+import ToolsTab from './ToolsTab'
 import a from './agent.module.css'
 
 /**
@@ -27,7 +29,7 @@ import a from './agent.module.css'
  *   Web links (the brand's and Shared's, or a new address — kept in the Data Center), General info (each card on or off
  *   for this agent), History (the picks' audit, and files that ended — Restore gives a new end date).
  * - **Fixed answers** and **Sales playbook**, each by the drawn three lists. **Memory**: To review · In use · Settings —
- *   learning itself is not built, so the lists stay empty; the two switches are kept.
+ *   learning itself is not built, so the lists stay empty; the two switches are kept. **Tools** (2027-01-02): ToolsTab.
  * Everything saves together (lead_save_ai), and a brand whose agent is saved drafts in the Inbox (copilot). Kept from
  * before though not drawn: a figure the portal has no source for reads "—" (uses, share, replied after).
  */
@@ -37,9 +39,9 @@ type Draft = {
   /** v3 § 5 (mig 20261110230000): Memory's lines (Knowledge › Outlets' too), the files' questions, the suggestions decided. */
   memory: MemoryLine[]; fileQs: FileQuestion[]; sugg: Record<string, 'used' | 'dismissed'>
 }
-type Tab = 'how' | 'know' | 'answers' | 'play' | 'mem'
+type Tab = 'how' | 'know' | 'answers' | 'play' | 'mem' | 'tools'
 type KnowCat = 'files' | 'links' | 'info' | 'outlets' | 'log'
-const TAB_OF: Record<string, Tab> = { how: 'how', behaviour: 'how', know: 'know', knowledge: 'know', answers: 'answers', ans: 'answers', playbook: 'play', play: 'play', memory: 'mem', mem: 'mem' }
+const TAB_OF: Record<string, Tab> = { how: 'how', behaviour: 'how', know: 'know', knowledge: 'know', answers: 'answers', ans: 'answers', playbook: 'play', play: 'play', memory: 'mem', mem: 'mem', tools: 'tools' }
 const draftOf = (m: AgentMore | undefined, p: Persona | undefined, files: DataFile[], brandId: string): Draft => ({
   settings: settingsOf(m?.settings, p?.goal ?? ''),
   answers: m?.answers ?? [],
@@ -57,9 +59,11 @@ const SAMPLES: Record<string, string[]> = {
   default: ['L 型沙發多少錢?', 'Can I pay by instalments?', 'Too expensive lah', 'Where is your showroom?'],
 }
 
-export default function AgentView({ personas, more, files, folders, foldersReady, info, history, today, connected, ready, canManage, initialBrand, initialTab, outlets = [] }: {
+export default function AgentView({ personas, more, files, folders, foldersReady, info, history, today, connected, ready, canManage, initialBrand, initialTab, outlets = [], toolReads = {} }: {
   /** Every brand's outlets (Knowledge › Outlets, From goal results' outlet suggestions). */
   outlets?: LeadOutlet[]
+  /** Tools: where each look-up reads, by brand; null where it could not be read. */
+  toolReads?: Record<string, Record<ToolId, Source[]> | null>
   personas: Persona[]
   more: Record<string, AgentMore>
   files: DataFile[]
@@ -161,6 +165,7 @@ export default function AgentView({ personas, more, files, folders, foldersReady
     { id: 'answers', label: 'Fixed answers', count: String(d.answers.length) },
     { id: 'play', label: 'Sales playbook', count: String(d.playbook.filter(p => p.active).length) },
     { id: 'mem', label: 'Memory', count: review ? `${review} new` : '', rust: review > 0 },
+    { id: 'tools', label: 'Tools', count: String(TOOLS.filter(t => !d.settings.toolsOff.includes(t.id)).length) },
   ]
 
   return (
@@ -219,6 +224,10 @@ export default function AgentView({ personas, more, files, folders, foldersReady
           {tab === 'answers' ? <AnswersTab key={brandId} d={d} set={set} dis={dis} /> : null}
           {tab === 'play' ? <PlayTab key={brandId} d={d} set={set} dis={dis} onTry={tryText} /> : null}
           {tab === 'mem' ? <MemTab key={brandId} d={d} set={set} setS={setS} dis={dis} outlets={brandOutlets} memoryReady={memoryReady} suggestions={more[brandId]?.suggestions ?? []} /> : null}
+          {tab === 'tools' ? (
+            <ToolsTab brandId={brandId} brandName={persona?.brandName ?? ''} reads={toolReads[brandId] ?? null} toolsOff={d.settings.toolsOff} infoOff={d.settings.infoOff} canManage={canManage}
+              onSwitch={(id, on) => setS({ toolsOff: on ? d.settings.toolsOff.filter(x => x !== id) : [...d.settings.toolsOff, id] })} />
+          ) : null}
         </div>
       </section>
       {testOpen ? (

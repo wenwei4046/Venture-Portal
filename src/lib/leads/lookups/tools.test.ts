@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest'
+import { LIST_2990, LIST_CARRES } from '@/test/lead-catalogue'
+import { catalogueOf } from './catalogue'
+import { TOOLS, schemaOf, type Answer, type ToolId } from './list'
+import { look, readsOf, wordsOf, written } from './tools'
+
+const cat = catalogueOf(LIST_2990)!, carres = catalogueOf(LIST_CARRES)!, none = catalogueOf({ v: 'n', brand: { id: 'b3', name: 'New brand' }, list: null, today: '2027-01-02' })!
+const ask = (id: ToolId, input: unknown = {}, c = cat) => look(c, id, input)
+const one = (product: string, more = {}) => ask('get_product', { product, layout: '', size: '', fabric: '', ...more })
+const part = (a: Answer, title: RegExp) => a.parts.find(p => title.test(p.title))
+const rows = (a: Answer, title: RegExp) => part(a, title)?.table?.rows
+/** Everything any of them can say of this list. */
+const EVERY = [
+  ask('search_products'), ask('search_products', { budget: 9000 }), ask('search_products', { words: 'JATI' }), ...['MERANTI', 'Kapur', 'JATI', 'CENGAL', 'TENUN-FIRM', 'RUSA', 'BANTAL PILLOW', 'tenun', 'merantti'].map(p => one(p)), one('MERANTI', { fabric: 'pasar' }), one('MERANTI', { layout: 'pieces' }),
+  ask('get_product_media', { product: 'MERANTI', show: 'photos' }), ask('get_product_media', { product: 'MERANTI', show: 'video' }), ask('get_promotions'), ask('get_campaigns'), ...['showrooms', 'instalments', 'delivery'].map(about => ask('get_store_info', { about })),
+]
+
+describe('the six', () => {
+  it('are told to the AI as the API takes them: every part required, none beside them, the page’s own words left out', () => {
+    expect(TOOLS.map(t => t.id)).toEqual(['search_products', 'get_product', 'get_product_media', 'get_promotions', 'get_campaigns', 'get_store_info'])
+    for (const t of TOOLS) {
+      const s = schemaOf(t)
+      expect([s.type, s.additionalProperties, s.required]).toEqual(['object', false, Object.keys(t.fields)])
+      for (const f of Object.values(s.properties)) expect([Object.keys(f).filter(k => !['type', 'description', 'enum'].includes(k)), f.description.length > 5]).toEqual([[], true])
+      expect([t.about.length > 80, t.does.length > 20, t.name.length < 40]).toEqual([true, true, true])
+    }
+  })
+  it('take whatever comes for an argument, and answer', () => {
+    for (const t of TOOLS) for (const input of [null, 7, 'x', [], {}, { product: { a: 1 }, words: ['x'], seats: 'many', budget: -5, kind: 'boat', about: 9 }, { product: 'x'.repeat(5000), words: '<script>', seats: 1e99 }]) {
+      const a = ask(t.id, input)
+      expect([a.parts.length > 0, wordsOf(a).length < 9000]).toEqual([true, true])
+    }
+  })
+  it('never say a supplier’s code, a customer’s town, or a price somebody wrote in a story', () => {
+    const all = EVERY.map(wordsOf).join('\n')
+    for (const word of ['PS-01', 'SK-01', 'KL-01', 'RF-01', 'Ipoh', 'Muar', 'XXX', 'testing', 'RM2,990', 'stays the same', 'empty']) expect([word, all.includes(word)]).toEqual([word, false])
+  })
+})
+
+describe('1 · find a product', () => {
+  const found = (input: object) => { const a = ask('search_products', input); return [a.is, a.parts[0].title, a.parts[0].table?.rows.map(r => r.slice(0, 4))] }
+  it('by seats and shape, the cheapest first, with what the price is for', () => {
+    expect(found({ kind: 'sofa', seats: 3, shape: 'L-shape' })).toEqual(['found', 'Products', [['MERANTI (7101)', 'sofa', 'RM2,900', 'L-shape for 3 (2-seater and a chaise), seat 24″, ordinary fabric']]])
+    expect(found({ kind: 'bed frame', size: 'king' })).toEqual(['found', 'Products', [['GAJAH', 'bed frame', 'RM1,000', 'King, 6 ft'], ['RUSA', 'bed frame', 'RM1,400', 'King, 6 ft']]])
+    expect(found({ material: 'leather' })).toEqual(['found', 'Products', [['MERANTI (7101)', 'sofa', 'RM1,500', '1-seater, seat 24″, half leather']]])
+  })
+  it('over the budget is said, with the nearest; nothing like it is said', () => {
+    expect(found({ kind: 'mattress', size: 'king', budget: 1500 })).toEqual(['found', 'Nothing within RM1,500; the nearest', [['TENUN-FIRM', 'mattress', 'RM2,300', 'King, 6 ft'], ['TENUN-SOFT', 'mattress', 'RM2,300', 'King, 6 ft']]])
+    expect(found({ kind: 'sofa', seats: 8 })).toEqual(['none', 'Products', undefined])
+  })
+  it('one without a price is said to be sold without one, when it is asked for by name', () => {
+    const a = ask('search_products', { words: '7200' })
+    expect([a.is, part(a, /without a price/)?.lines, a.missing]).toEqual(['found', ['JATI (7200), sofa'], ['Price of JATI (7200)']])
+  })
+  it('“3 seater sofa” is no name, and is not looked for as one', () => expect(found({ words: '3 seater sofa', seats: 3, kind: 'sofa' })[0]).toBe('found'))
+  it('five at most, and how many more there are', () => {
+    const a = ask('search_products', { budget: 9000 })
+    expect([a.parts[0].table!.rows.length, part(a, /More/)?.lines?.[0]]).toEqual([5, '3 more fit. Ask one thing to narrow it: how many seats, which shape, the budget.'])
+  })
+  it('“what do you sell?” is told by kind', () => {
+    expect(ask('search_products').parts[0].table).toEqual({ head: ['Kind', 'How many', 'From'], rows: [['sofa', '3', 'RM1,100'], ['mattress', '2', 'RM2,000'], ['bed frame', '2', 'RM1,000'], ['accessory', '2', 'RM90']] })
+    expect(ask('search_products', {}, carres).parts[0].table).toEqual({ head: ['Kind', 'How many'], rows: [['mattress', '1']] })
+  })
+  it('no width is made up', () => expect(ask('search_products', { kind: 'sofa' }).rules.join()).toContain('No width or length is in the system'))
+})
+
+describe('2 · one product', () => {
+  it('a sofa: every fabric that costs the same under one letter, its add-on in the price already, what is not sold as “-”', () => {
+    const a = one('7101', { layout: 'L-shape', size: '24' })
+    expect(part(a, /Fabrics/)?.lines).toEqual([
+      'A: Price 2, ordinary fabric: PASAR (2 colours)', 'B: Price 2, ordinary fabric with a fabric add-on of RM100 (RM150 on a corner sofa): SONGKET', 'C: Price 2, ordinary fabric with a fabric add-on of RM200 (RM400 on a corner sofa): BATIK',
+      'D: Price 3, half leather: KULIT', 'E: Price 5, full leather: KULIT',
+    ])
+    expect(rows(a, /whole sofa/)![0]).toEqual(['L-shape for 3 (2-seater and a chaise)', '2A + L, either side', '24″', '2,900', '3,000', '3,100', '3,900', '-'])
+    expect(part(a, /whole sofa/)!.table!.rm).toBe(3)
+  })
+  it('a sofa sold one way round alone is never promised the other', () => {
+    const a = one('7101', { layout: 'L-shape', size: '24', fabric: 'pasar' })
+    expect(rows(a, /whole sofa/)!.map(r => [r[1], r[3]])).toEqual([['2A + L, either side', '2,900'], ['1A + 1NA + L, either side', '3,300'], ['2A + 1NA + L, this way round only', '3,500'], ['L + 1NA + 2A, this way round only', '3,700'], ['2A + 2NA + L, either side', '4,400']])
+    expect([a.rules.some(r => r.startsWith('Pieces stand left to right')), one('7101', { layout: '3-seater' }).rules.some(r => r.startsWith('Pieces stand'))]).toEqual([true, false])
+  })
+  it('sizes that cost the same share a line', () => {
+    const same = structuredClone(LIST_2990)
+    for (const s of same.pos.skus) if (s.c === '7101-1S') s.l = [{ h: '24', t: 'PRICE_2', p: 1100 }, { h: '30', t: 'PRICE_2', p: 1100 }] as never
+    expect(rows(look(catalogueOf(same)!, 'get_product', { product: '7101', layout: '1S', fabric: 'pasar' }), /whole sofa/)).toEqual([['1-seater', '1S', '24″, 30″', '1,100']])
+  })
+  it('just what was asked for: a layout, a size, a fabric by its series, its colour or its kind', () => {
+    expect(rows(one('meranti', { layout: '3-seater', size: '30', fabric: 'gold' }), /whole sofa/)).toEqual([['3-seater', '1A + 2A', '30″', '2,800'], ['3-seater', '1A + 1NA + 1A', '30″', '3,200'], ['3-seater, 2 power seats', '1A(P) + 1NA + 1A(P)', '30″', '4,400']])
+    expect(rows(one('meranti', { layout: '2A + 2A', size: '24', fabric: 'half leather' }), /whole sofa/)).toEqual([['4-seater', '2A + 2A', '24″', '4,400']])
+    expect(part(one('meranti', { fabric: 'pasar' }), /Fabrics/)?.lines).toEqual(['A: Price 2, ordinary fabric: PASAR in Pearl'])
+  })
+  it('asked for what it is not sold in, it says so and gives what there is', () => {
+    const a = one('meranti', { layout: '9-seater', size: '28', fabric: 'linen' })
+    expect([/That fabric/, /That sofa/, /That seat size/].map(t => part(a, t)?.lines?.[0])).toEqual(['MERANTI does not come in linen. These are the fabrics it comes in.', 'MERANTI is not sold as 9-seater at a price in the system. These are the sofas it is sold as.', 'MERANTI does not come with a 28″ seat. It comes in 24″, 30″.'])
+    expect(rows(a, /whole sofa/)!.length).toBeGreaterThan(10)
+  })
+  it('single pieces, its left and its right once, and that a sofa is not always their sum', () => {
+    const a = one('meranti', { layout: 'pieces', size: '24', fabric: 'fabric' })
+    expect(rows(a, /Single pieces/)!.slice(0, 3)).toEqual([['1A', '24″', '1,000'], ['2A', '24″', '1,700'], ['L', '24″', '1,500']])
+    expect(a.rules[0]).toMatch(/not always the sum/)
+  })
+  it('extras it may have, a special one where there is a corner', () => expect(part(one('meranti'), /Extras/)?.lines).toEqual(['Latex Seat: RM300 (RM600 on a corner sofa)', 'Headboard Cover: RM80']))
+  it('no longer sold: no price, no story, what goes by that name and what is like it', () => {
+    const a = one('Kapur')
+    expect([a.is, a.parts.map(p => p.title), a.rules[0]]).toEqual(['off', ['Kapur (7055)', 'Still sold under that name', 'The nearest still sold'], 'Say Kapur is no longer sold. Do not describe it, price it or send a photo of it. Offer the nearest one by what the customer needs.'])
+    expect(part(a, /Still sold/)?.lines).toEqual(['KAPUR LOUNGE CHAIR (KPR CHAIR), accessory, from RM700'])
+    expect(part(a, /nearest/)?.lines?.[0]).toBe('MERANTI (7101), sofa, from RM1,100 (1-seater, seat 24″, ordinary fabric)')
+  })
+  it('sold, with no price: said, and listed as missing', () => {
+    const a = one('JATI')
+    expect([a.is, part(a, /^Price$/)?.lines, a.missing[0]]).toEqual(['found', ['No price is in the system for what was asked. Say a colleague will give the price.'], 'Price of JATI (7200)'])
+    expect(wordsOf(a)).not.toMatch(/RM\d/)
+  })
+  it('a fabric it comes in without a price is listed as missing too', () => expect(one('MERANTI').missing).toContain('Price of MERANTI (7101) in Price 5, full leather'))
+  it('a mattress and a bed frame by their sizes', () => {
+    expect([rows(one('tenun firm', { size: 'King' }), /Price in RM/), part(one('tenun firm'), /Thickness/)?.lines]).toEqual([[['King, 6 ft', '2,300']], ['28 cm']])
+    const a = one('rusa')
+    expect([rows(a, /Price in RM/), part(a, /Extras/)?.lines]).toEqual([[['Queen, 5 ft', '1,200'], ['King, 6 ft', '1,400']], ['Base height 8″: no extra', 'Base height 10″: RM120', 'Headboard Cover: RM80']])
+    expect(part(one('rusa', { size: 'single' }), /That size/)?.lines).toEqual(['RUSA is not sold in single.'])
+  })
+  it('a name several share, one that only looks like one, one that is nothing', () => {
+    expect([one('tenun'), one('Merantti'), one('wardrobe'), one('')].map(a => [a.is, a.parts[0].title, a.rules[0]])).toEqual([
+      ['none', 'More than one goes by tenun', 'Ask the customer which one.'], ['none', 'Nothing is called Merantti', 'These only look like it. Ask the customer whether one of them is meant.'],
+      ['none', 'wardrobe', 'Ask for the name on the ad or a photo of it, or look for one like it with search_products.'], ['none', 'No product was named', 'Ask for the name on the ad or a photo of it, or look for one like it with search_products.'],
+    ])
+  })
+})
+
+describe('what Marketing published of it', () => {
+  it('its story without a heading nobody wrote and without what it says of money; its series the same', () => {
+    expect(part(one('meranti'), /What it is like/)?.lines).toEqual(['About: It is low and wide.', 'Headrest: Lean back. It tilts by hand. Made with a steel hinge.', 'Pasir series: Calm lines. Made to last.'])
+    expect(part(one('meranti'), /Details/)?.lines).toEqual(['Material: Solid wood'])
+  })
+  it('nothing published is said, and listed as missing', () => {
+    const a = one('TENUN-SOFT')
+    expect([part(a, /What it is like/)?.lines?.[0].startsWith('Nothing is published'), a.missing]).toEqual([true, ['Story of TENUN-SOFT', 'Warranty of TENUN-SOFT']])
+  })
+  const withWarranty = (v: string, live = true) => { const l = structuredClone(LIST_2990); l.docs[0].rows[2].v = v; l.docs[0].live = live; return look(catalogueOf(l)!, 'get_product', { product: '7101' }) }
+  it('a sofa’s frame is covered for life, the frame alone; the rest as the card has it', () => {
+    expect(part(one('meranti'), /Warranty/)?.lines).toEqual(['Frame: lifetime warranty. That is the frame alone.', 'Foam, fabric, leather and moving parts: not written. Say a colleague will check.'])
+    expect(part(withWarranty('2 years on foam'), /Warranty/)?.lines).toEqual(['Frame: lifetime warranty. That is the frame alone.', 'Warranty: 2 years on foam'])
+    expect(part(one('TENUN-FIRM'), /Warranty/)?.lines).toEqual(['Not written. Say a colleague will check.'])
+  })
+  it('a card that gives the frame another time makes two answers: neither is said', () => {
+    const a = withWarranty('10 years on the frame, 2 on foam')
+    expect([part(a, /Warranty/)?.lines, a.missing.includes('Warranty of MERANTI (7101)')]).toEqual([['Two answers are written for its frame: say a colleague will check.', 'Not written. Say a colleague will check.'], true])
+    expect(wordsOf(a)).not.toMatch(/10 years|lifetime/)
+  })
+  it('a draft is as good as nothing', () => expect(wordsOf(withWarranty('2 years on foam', false))).not.toMatch(/2 years|low and wide|Solid wood|Pasir/))
+  it('what counts as written', () => {
+    expect(['XXX', ' test ', 'Testing 2', 'TBC', 'n/a', '---', 'asdasd', 'empty', ''].map(written)).toEqual(['', '', '', '', '', '', '', '', ''])
+    expect(['Tested for 10 years.', 'None', 'Soft. Priced at RM3,990, reflecting it. Deep.', '好坐。价钱一样。不塌陷。', 'Test it at home'].map(written)).toEqual(['Tested for 10 years.', 'None', 'Soft. Deep.', '好坐。 不塌陷。', 'Test it at home'])
+  })
+})
+
+describe('3 · photos and a video', () => {
+  const media = (show: string, of = '') => ask('get_product_media', { product: '7101', show, of })
+  const files = (a: Answer) => a.parts.flatMap(p => p.media ?? []).map(m => [m.id, m.shows, m.path])
+  it('three at most, the main one first, each with what it shows; one too large goes as its small copy, or not at all', () => {
+    expect(files(media('photos'))).toEqual([['7101-p1', 'About', 'product/p1/file'], ['7101-p3', 'Headrest: Lean back', 'product/p2/small.jpg'], ['7101-p4', 'In a customer’s home, 2A + L', 'product/h1/file']])
+  })
+  it('what was asked to be seen comes first', () => expect(files(media('photos', 'the headrest please'))[0][1]).toBe('Headrest: Lean back'))
+  it('one video, and only one that arrives', () => expect(files(media('video'))).toEqual([['7101-v2', 'The MERANTI, another picture', 'product/v2/file']]))
+  it('a home nobody uses, and one of a draft’s photos, are never there; a home in use is, published or not', () => {
+    const l = structuredClone(LIST_2990)
+    l.docs[0].live = false
+    expect(files(look(catalogueOf(l)!, 'get_product_media', { product: '7101', show: 'photos' }))).toEqual([['7101-p1', 'In a customer’s home, 2A + L', 'product/h1/file']])
+    l.docs[0].homes[0].ok = false
+    expect(look(catalogueOf(l)!, 'get_product_media', { product: '7101', show: 'photos' }).is).toBe('none')
+  })
+  it('a home says condo or landed and its colour where they are known, never its town', () => {
+    const l = structuredClone(LIST_2990)
+    Object.assign(l.docs[0].homes[0], { facts: { homeType: 'Condo', colour: 'Pearl', town: 'Ipoh', deliveredMonth: '2026-12' } })
+    const c = catalogueOf(l)!
+    Object.assign(c.products[0].doc!.homes[0], { facts: { homeType: 'Condo', colour: 'Pearl', town: 'Ipoh', deliveredMonth: '2026-12' } })
+    expect(files(look(c, 'get_product_media', { product: '7101', show: 'photos' }))[2][1]).toBe('In a customer’s home, condo, 2A + L, Pearl')
+  })
+  it('none: said, listed, and another product’s is never sent in its place', () => {
+    const a = ask('get_product_media', { product: 'rusa', show: 'photos' })
+    expect([a.is, a.missing, a.rules[0]]).toEqual(['none', ['Photos of RUSA'], 'Say there is no photo to send. Never send another product’s in its place. Invite the customer to see it in the showroom.'])
+    const l = structuredClone(LIST_2990)
+    l.docs[0].photos = l.docs[0].photos.filter(p => p.id === 'v1')
+    expect(look(catalogueOf(l)!, 'get_product_media', { product: '7101', show: 'video' }).missing).toEqual(['A smaller video (25 MB or less) of MERANTI (7101)'])
+  })
+})
+
+describe('4 · promotions', () => {
+  it('what to buy and what is got: at its special price only where that is less, free where a promo has none, and nothing of a product that stopped', () => {
+    expect(ask('get_promotions').parts[0].lines).toEqual([
+      'Buy any one of TENUN-FIRM, TENUN-SOFT: for each, get RUSA at RM900', 'Buy TENUN-SOFT: for each, get TENUN-SOFT free', 'Buy TENUN-FIRM (King): free with each, 2 × BANTAL PILLOW',
+    ])
+  })
+  it('of one product: what it earns, and what it is got with', () => {
+    expect(ask('get_promotions', { product: 'tenun firm' }).parts[0].lines).toEqual(['Buy TENUN-FIRM: for each, get RUSA at RM900', 'Buy TENUN-FIRM (King): free with each, 2 × BANTAL PILLOW'])
+    expect(ask('get_promotions', { product: 'rusa' }).parts[0].lines).toEqual(['Buy any one of TENUN-FIRM, TENUN-SOFT: for each, get RUSA at RM900'])
+    expect([ask('get_promotions', { product: 'meranti' }).is, ask('get_promotions', { product: 'kapur' }).is]).toEqual(['none', 'off'])
+  })
+})
+
+describe('5 · campaigns', () => it('none until Marketing opens one to customers', () => expect([ask('get_campaigns').is, ask('get_campaigns').rules]).toEqual(['none', ['Do not name a campaign or an event. For what is on, use get_promotions.']])))
+
+describe('6 · showrooms, instalments, delivery', () => {
+  const store = (about: string) => ask('get_store_info', { about })
+  it('a showroom as its card has it; hours nobody wrote are said and listed; one that ended is not there', () => {
+    const a = store('showrooms')
+    expect(a.parts.map(p => p.title)).toEqual(['Main showroom', 'Pop up'])
+    expect(a.parts[0].lines).toEqual(['📍 1, Jalan Contoh, 50000 Kuala Lumpur', '11AM-9PM daily', 'https://maps.example/main'])
+    expect([a.parts[1].lines?.at(-1), a.missing]).toEqual(['Opening hours: not written. Say a colleague will confirm them.', ['Opening hours of Pop up']])
+  })
+  it('bold letters out of the maths alphabet are read; nothing else is touched', () => {
+    const l = structuredClone(LIST_2990)
+    l.info.cards[0].note = '𝐌𝐚𝐢𝐧 (𝟏𝟏.𝟎𝟎𝐚𝐦 - 𝟖.𝟑𝟎𝐩𝐦)，营业'
+    expect(look(catalogueOf(l)!, 'get_store_info', { about: 'showrooms' }).parts[0].lines).toEqual(['Main (11.00am - 8.30pm)，营业'])
+  })
+  it('instalments', () => expect(store('instalments').parts[0]).toEqual({ title: 'Installment', lines: ['12 months at 0% with Bank Contoh'] }))
+  it('the delivery fee, what changes it, what may be added — and never free', () => {
+    const a = store('delivery')
+    expect(a.parts.map(p => p.lines)).toEqual([
+      ['RM200 for an order.', 'A sofa does not come together with a mattress or a bed frame: the second delivery is RM100.', 'MERANTI (with a corner piece): RM400, and RM200 as the second delivery.'],
+      ['Old sofa taken away: RM60 each', 'Carried upstairs: RM50 for each item and each floor above floor 2'],
+    ])
+    expect(a.rules[0]).toMatch(/Only when the customer asks about delivery.*Never offer, promise or hint at free delivery/)
+  })
+})
+
+describe('each brand its own', () => {
+  it('Carres has its products and no price: none is said, whichever way it is asked', () => {
+    const asked = [ask('search_products', { kind: 'mattress' }, carres), ask('get_product', { product: 'nilam' }, carres), ask('get_promotions', {}, carres), ask('get_store_info', { about: 'delivery' }, carres)]
+    expect(asked.map(a => a.is)).toEqual(['found', 'found', 'unknown', 'unknown'])
+    for (const a of asked) expect(wordsOf(a)).not.toMatch(/RM\s?\d|MERANTI/)
+    expect(asked[0].parts[0].lines).toEqual(['NILAM, mattress'])
+    expect(asked[1].missing).toContain('Prices of Carres')
+    expect(ask('get_product', { product: 'delima' }, carres).is).toBe('off')
+    expect(ask('get_product', { product: 'meranti' }, carres).is).toBe('none')
+  })
+  it('a brand without a list says so', () => expect([ask('search_products', {}, none).is, ask('get_product', { product: 'meranti' }, none).is, ask('get_store_info', { about: 'showrooms' }, none).is]).toEqual(['unknown', 'unknown', 'unknown']))
+})
+
+describe('where each reads', () => {
+  it('what is there, and when it last changed', () => {
+    expect(readsOf(cat, 'search_products')).toEqual([{ from: '2990 POS, Modular', has: '9 products sold, 1 no longer', at: '2026-12-31T20:26:00Z' }, { from: '2990 POS, price list', has: '8 with a price, 1 without', at: '2027-01-01T12:50:00Z' }])
+    expect(readsOf(cat, 'get_product').at(-1)).toEqual({ from: 'Marketing, products', has: '1 story published of 9', at: '2026-12-28T10:46:00Z' })
+    expect(readsOf(cat, 'get_product_media').map(r => r.has)).toEqual(['3 photos, 2 videos', '1 photo'])
+    expect(readsOf(cat, 'get_store_info').map(r => r.has)).toEqual(['2 showrooms', '1 card', 'RM200 an order'])
+    expect([readsOf(carres, 'get_product')[1].has, readsOf(carres, 'get_promotions')[0].has, readsOf(none, 'get_product')]).toEqual(['None in the system', 'None in the system', [{ from: 'Products', has: 'None in the system', at: null }]])
+  })
+})
