@@ -1112,7 +1112,7 @@ names each selling column it sends, the receiver keeps only the names below, and
 | Receiver | `POST https://<portal-host>/api/erp/v1/retail-prices` — the `/sales-orders` sibling, same key. At most 4 MB (413); a real list is about 0.4 MB |
 | Cadence | the ERP's `*/5` cron, when the list's digest moved; always the whole list |
 | Writes | `ingest_erp_retail_prices` (mig `20261224120000`, whole again in `20270101193000`): `erp_retail_prices`, `erp_retail_combos`, `erp_retail_deliveries`; RM, a zero is no price, what the list leaves out is deleted. An empty list or another company is refused; an older one answers `stale` |
-| ERP side | `scm.vp_build_retail` (`20261224T0100_scm_vp_retail_prices.sql`, `20270101T2100_scm_vp_retail_levels.sql`), `venture-portal-retail.ts` |
+| ERP side | `scm.vp_build_retail` (`20261224T0100_scm_vp_retail_prices.sql`, then `…_scm_vp_retail_levels.sql` for §15.1), `venture-portal-retail.ts` |
 | Read | `report_products_read()` — whoever may read the 2990 orders (`report_scope`) — → 2990 Sales › **Products**: price, units sold, orders, sales, story |
 
 ### 15.1 Every price level, fabrics, promotions, fees (2027-01-01)
@@ -1127,12 +1127,12 @@ Seven parts more. **Every one is optional, and nothing sent before changes**: 29
                                       { "priceSen": 299000 } ] } ],                                        // a mattress, an accessory: no level
   "combos":   [ { …, "levelPricesSen": { "PRICE_2": { "24": 328000 } }, "levelPwpPricesSen": { "PRICE_2": { "24": 298000 } },
                   "pickOrder": 1, "includes": [ { "modelId": "…", "model": "SQUARE PILLOW", "qty": 2 } ] } ],
-  "fabrics":  [ { "series": "EMBRACE", "code": "EM-01", "name": "Sand", "active": true, "sofaLevel": "PRICE_2", "bedframeLevel": "PRICE_2",
+  "fabrics":  [ { "series": "SERIES A", "code": "SA-01", "name": "Sand", "active": true, "sofaLevel": "PRICE_2", "bedframeLevel": "PRICE_2",
                   "sofaAddOn": "A", "bedframeAddOn": "none" } ],
   "promotions": [ { "id": "…", "name": "PWP 1", "type": "pwp", "active": true, "qty": 1,
                     "buy": [ { "category": "MATTRESS", "modelId": "…", "model": "DEWCOOL", "sizes": ["Q"] } ],
                     "get": [ { "category": "BEDFRAME", "modelId": "…", "model": "CODY" } ] } ],
-  "delivery": { "baseSen": 25000, "crossCategorySen": 12500, "rules": [ { "label": "…", "on": [ { "modelId": "…", "model": "KETTA-SOFT" } ], "feeSen": 50000 } ] },
+  "delivery": { "baseSen": 10000, "crossCategorySen": 5000, "rules": [ { "label": "…", "on": [ { "modelId": "…", "model": "MODEL B" } ], "feeSen": 20000 } ] },
   "orderAddOns": [ { "id": "…", "name": "Old mattress taken away", "about": "…", "priceSen": 10000, "per": "piece" } ] }
 ```
 
@@ -1143,12 +1143,18 @@ Seven parts more. **Every one is optional, and nothing sent before changes**: 29
 - **Two sets that fit**: `pickOrder` is the POS's whole order (most cushions, newest start day, newest row), 1 first, within one `baseModel`. Of the
   sets that fit and have a price at that level and size the smallest is taken; every other module is at its own `levelPrices`. The POS writes some
   layouts another way before it prices them (1A + 2NA + L as 2A + 1NA + L): the reader does the same, the feed says nothing of it.
-- **`includes`**: the cushions the set's price covers **and needs** — a sofa without them does not get the set.
+- **`includes`**: the cushions the set's price covers **and needs** — a sofa without them does not get the set. `modelId` is always there, `model` not when
+  that product was deleted.
+- **`fabrics`** holds the switched-off ones too (`active: false`): never offer one.
 - **Add-ons**: `none`, `A` or `B`; the amounts stay in `fabric`, where `PRICE_2` means A and `PRICE_3` means B (there the code is the add-on, not the
-  level). With a CNR the `sofa with` amount replaces the normal one; it is not added to it.
+  level). With a CNR the `sofa with` amount replaces the normal one; it is not added to it. So does a product's own
+  (`on: "model"`); of the special amounts that apply the highest counts. A special amount of **0** ("free for this product") comes as a row with
+  `priceSen: 0` from the ERP's next release on; nobody has set one yet, and **the receiver does not keep it yet**: it will, apart from what 2990 Sales
+  shows, together with the AI's reader.
 - **Promotions**: any one entry of `buy` counts, and any one of `get`. An entry without a model is its whole category; one may name a set instead
   (`comboId`, `baseModel`, `modules`). `pwp` = at its PWP price, none without one; `promo` = at its PWP price, **free** when it has none; `free_gift`
-  and `free_item` = free (a gift's `get` is `{ code, name }`; a `free_item` has an empty `buy`: the salesperson gives it). `qty` is for each one bought.
+  and `free_item` = free (a gift's `get` is `{ code, name }`; a `free_item` has an empty `buy`: the salesperson gives it). `qty` is for each one
+  bought; of a `free_item`, the most pieces of one item. What is got under a `promo` earns no other.
 - **Delivery**: a rule's fee replaces the normal one, the highest wins; a fee a rule leaves out is the normal one. `crossCategorySen` is the second
   order's, for a sofa and a mattress or bed frame cannot share one.
 - **Order add-ons**: `per` is `piece`, `order` or `floor_item` (stairs: floors above `freeFloors` × items × price).

@@ -51,7 +51,7 @@ try {
     Object.assign(b.combos[0], { pickOrder: 2, levelPricesSen: { PRICE_2: { 24: 328000, 30: 368000 }, PRICE_3: { 24: 358000, 30: 0 }, cost: { 24: 777 } }, levelPwpPricesSen: { PRICE_2: { 24: 298000 } } })
     Object.assign(b.combos[1], { pickOrder: 1, levelPricesSen: { PRICE_2: { 24: 338000 } }, includes: [{ modelId: 'm-pillow', model: 'SQUARE PILLOW', qty: 2, costSen: 777 }, { modelId: 'm-odd', qty: 'two' }] })
     b.fabrics = [
-      { series: 'EMBRACE', code: 'EM-01', name: 'Sand', active: true, sofaLevel: 'PRICE_2', bedframeLevel: 'PRICE_2', sofaAddOn: 'A', bedframeAddOn: 'none', priceSen: 777, supplier: 'Mill 777' },
+      { series: 'SERIES A', code: 'SA-01', name: 'Sand', active: true, sofaLevel: 'PRICE_2', bedframeLevel: 'PRICE_2', sofaAddOn: 'A', bedframeAddOn: 'none', priceSen: 777, supplier: 'Mill 777' },
       { series: 'MONZA LEATHER', code: 'ML-09', name: 'Tan', active: false, sofaLevel: 'PRICE_HTL', bedframeLevel: 'PRICE_X', sofaAddOn: 'C', bedframeAddOn: 'none' },
       { series: 'NO CODE' },
     ]
@@ -99,7 +99,7 @@ try {
   check([set.level_prices, set.level_pwp, set.pick_order, set.includes], [{ PRICE_2: { 24: 3280, 30: 3680 }, PRICE_3: { 24: 3580 } }, { PRICE_2: { 24: 2980 } }, 2, []], 'a set at each level')
   check([pillows.pick_order, pillows.includes], [1, [{ modelId: 'm-pillow', model: 'SQUARE PILLOW', qty: 2 }, { modelId: 'm-odd' }]], 'what it needs, also where the quantity cannot be read')
   const held = await row('erp_retail_deliveries', 'company_id = 2')
-  check(held.fabrics, [{ series: 'EMBRACE', code: 'EM-01', name: 'Sand', active: true, sofaLevel: 'PRICE_2', bedframeLevel: 'PRICE_2', sofaAddOn: 'A', bedframeAddOn: 'none' },
+  check(held.fabrics, [{ series: 'SERIES A', code: 'SA-01', name: 'Sand', active: true, sofaLevel: 'PRICE_2', bedframeLevel: 'PRICE_2', sofaAddOn: 'A', bedframeAddOn: 'none' },
     { series: 'MONZA LEATHER', code: 'ML-09', name: 'Tan', active: false, sofaLevel: 'PRICE_HTL', bedframeAddOn: 'none' }], 'fabrics: what is not one of ours is not said')
   check(held.promotions, [
     { id: 'p1', name: 'PWP 1', type: 'pwp', active: true, qty: 1, buy: [{ category: 'MATTRESS', modelId: 'm-dew', model: 'DEWCOOL', sizes: ['Q'] }, { category: 'SOFA', comboId: 'k1', baseModel: '2392', modules: [['1A(LHF)'], ['2A(RHF)']] }], get: [{ category: 'BEDFRAME', model: 'CODY' }] },

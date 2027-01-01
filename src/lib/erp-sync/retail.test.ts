@@ -36,7 +36,7 @@ describe('the newer parts of a price list', () => {
   const parts = {
     combos: [{ id: 'c1', baseModel: '2392', modules: [['1A(LHF)']], pricesSen: { 24: 328000 }, pickOrder: 2, includes: [{ modelId: 'm1', model: 'PILLOW', qty: 2, ...COST }],
       levelPricesSen: { PRICE_2: { 24: 328000 }, PRICE_3: { 24: 358000, 30: null }, cost: { 24: 777 }, PRICE_9: { 24: 777 } }, levelPwpPricesSen: { PRICE_2: { 24: 298000 } }, ...COST }],
-    fabrics: [{ series: 'EMBRACE', code: 'EM-01', name: 'Sand', active: true, sofaLevel: 'PRICE_2', bedframeLevel: 'PRICE_2', sofaAddOn: 'A', bedframeAddOn: 'none', priceSen: 777, ...COST }],
+    fabrics: [{ series: 'SERIES A', code: 'SA-01', name: 'Sand', active: true, sofaLevel: 'PRICE_2', bedframeLevel: 'PRICE_2', sofaAddOn: 'A', bedframeAddOn: 'none', priceSen: 777, ...COST }],
     promotions: [{ id: 'p1', name: 'PWP 1', type: 'pwp', active: true, qty: 1, ...COST,
       buy: [{ category: 'MATTRESS', model: 'DEWCOOL', sizes: ['Q', { ...COST }], ...COST }, { category: 'SOFA', comboId: 'c1', baseModel: '2392', modules: [['1A(LHF)', { ...COST }]] }], get: [{ code: 'PILLOW', name: 'Pillow', ...COST }] }],
     delivery: { baseSen: 25000, crossCategorySen: 12500, ...COST, rules: [{ label: 'KETTA', on: [{ modelId: 'm2', model: 'KETTA', compartments: ['CNR'], ...COST }], feeSen: 50000, ...COST }] },
@@ -49,7 +49,7 @@ describe('the newer parts of a price list', () => {
     expect(JSON.stringify(r)).not.toMatch(/777|888|999|cost|supplier|margin|PRICE_9/i)
     expect(r.delivery.products[0].levelPrices).toEqual([{ height: '24', level: 'PRICE_3', priceSen: 139000, pwpPriceSen: 99000 }])
     expect(r.delivery.combos[0]).toMatchObject({ pickOrder: 2, includes: [{ modelId: 'm1', model: 'PILLOW', qty: 2 }], levelPricesSen: { PRICE_2: { 24: 328000 }, PRICE_3: { 24: 358000 } }, levelPwpPricesSen: { PRICE_2: { 24: 298000 } } })
-    expect(r.delivery.fabrics).toEqual([{ series: 'EMBRACE', code: 'EM-01', name: 'Sand', active: true, sofaLevel: 'PRICE_2', bedframeLevel: 'PRICE_2', sofaAddOn: 'A', bedframeAddOn: 'none' }])
+    expect(r.delivery.fabrics).toEqual([{ series: 'SERIES A', code: 'SA-01', name: 'Sand', active: true, sofaLevel: 'PRICE_2', bedframeLevel: 'PRICE_2', sofaAddOn: 'A', bedframeAddOn: 'none' }])
     expect(r.delivery.promotions).toEqual([{ id: 'p1', name: 'PWP 1', type: 'pwp', active: true, qty: 1,
       buy: [{ category: 'MATTRESS', model: 'DEWCOOL', sizes: ['Q'] }, { category: 'SOFA', comboId: 'c1', baseModel: '2392', modules: [['1A(LHF)']] }], get: [{ code: 'PILLOW', name: 'Pillow' }] }])
     expect(r.delivery.delivery).toEqual({ baseSen: 25000, crossCategorySen: 12500, rules: [{ label: 'KETTA', feeSen: 50000, on: [{ modelId: 'm2', model: 'KETTA', compartments: ['CNR'] }] }] })
