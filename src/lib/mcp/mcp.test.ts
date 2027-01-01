@@ -50,10 +50,19 @@ const CATALOGUE: Catalogue = {
 type Sent = { method: string; url: URL; headers: Headers; body: string | null }
 let sent: Sent[] = []
 let answers: Record<string, { body: unknown; status?: number; range?: string }> = {}
+/** me_snapshot() (mig 20270101230000): the account's row and what its readers say, together. */
+const snapshot = () => {
+  const said = (fn: string) => answers[`rpc/${fn}`]?.body ?? null
+  return {
+    user: (answers.users?.body as unknown[] | undefined)?.[0] ?? null, permissions: said('current_permissions'), actions: said('current_actions'),
+    sensitive: said('current_sensitive_fields'), tabs: said('current_tabs'), reach: said('my_sub_department_reach'),
+  }
+}
 const network = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : String(input))
   sent.push({ method: init?.method ?? 'GET', url, headers: new Headers(init?.headers), body: (init?.body as string) ?? null })
-  const a = answers[url.pathname.replace('/rest/v1/', '')] ?? { body: null }
+  const asked = url.pathname.replace('/rest/v1/', '')
+  const a = answers[asked] ?? { body: asked === 'rpc/me_snapshot' ? snapshot() : null }
   return new Response(JSON.stringify(a.body), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json', ...(a.range ? { 'Content-Range': a.range } : {}) } })
 })
 
@@ -100,12 +109,21 @@ describe('who gets in', () => {
     expect((await post({ jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(401)
   })
 
+  it('asks who it is in one question, beside what the Principal decided — and only reads', async () => {
+    expect((await post({ jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(200)
+    expect(sent.map(s => `${s.method} ${s.url.pathname.replace('/rest/v1/', '')}`).sort()).toEqual(['GET rpc/ai_connector_mine', 'GET rpc/me_snapshot'])
+  })
+
   it('refuses a blocked account, one the answer did not come for, and a closed one, on its next call', async () => {
     const ping = async () => (await post({ jsonrpc: '2.0', id: 1, method: 'ping' })).status
     answers['rpc/ai_connector_mine'] = { body: { allowed: false, connected: false } }
     expect(await ping()).toBe(403)
     answers['rpc/ai_connector_mine'] = { status: 500, body: { message: 'down' } }
     expect(await ping()).toBe(403)
+    answers['rpc/ai_connector_mine'] = { body: { allowed: true, connected: true } }
+    answers['rpc/me_snapshot'] = { status: 500, body: { code: '57014', message: 'canceling statement due to statement timeout' } }
+    expect(await ping()).toBe(403)
+    delete answers['rpc/me_snapshot']
     // Disconnected: sign in again.
     answers['rpc/ai_connector_mine'] = { body: { allowed: true, connected: false } }
     expect(await ping()).toBe(401)

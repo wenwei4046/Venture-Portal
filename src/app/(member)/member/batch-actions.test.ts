@@ -6,7 +6,7 @@ import type { User } from "@/types";
 import { readMemberBatch, type MemberRead, type MemberReadSlot } from "./batch-actions";
 
 /**
- * A batch recognises its caller once (2027-01-01, lib/caller-once.ts). The actions, the loaders and lib/auth.ts here are
+ * A batch recognises its caller once (2027-01-01, lib/caller-once.ts), in one question (lib/me-snapshot.ts). The actions, the loaders and lib/auth.ts here are
  * the real ones; only the database is a stand-in, which writes down every question and who asked it. Who is signed in
  * goes by the request, as cookies do. React's cache() joins nothing in these tests, exactly as in a Server Action.
  */
@@ -15,8 +15,9 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined })
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => agentSession()?.db ?? sessionOf(signedIn.getStore()!) }));
 vi.mock("@/lib/supabase/admin", () => ({ adminClient: () => { throw new Error("No read here needs the service role."); } }));
 
-const THE_SIX = ["users", "current_permissions", "current_actions", "current_sensitive_fields", "current_tabs", "my_sub_department_reach"];
-const ONCE_EACH = Object.fromEntries(THE_SIX.map(question => [question, 1]));
+/** Every question there is about the caller: the one, and the six it stands for. */
+const WHO = ["me_snapshot", "users", "current_permissions", "current_actions", "current_sensitive_fields", "current_tabs", "my_sub_department_reach"];
+const ONCE = { me_snapshot: 1 };
 const MEMBER = ["member_portal", "member_insight", "member_request", "member_crm"];
 const DEPT = "11111111-1111-4111-8111-111111111111";
 
@@ -50,13 +51,13 @@ function sessionOf(who: string): SupabaseClient {
   };
   return {
     auth: { getClaims: async () => ({ data: { claims: { sub: who } }, error: null }) },
-    from: (table: string) => ({ select: () => ({ eq: () => ({ single: () => answer(table, personOf(who)) }) }) }),
     rpc: (name: string) => answer(name,
-      name === "current_permissions" ? people[who].permissions
+      name === "me_snapshot" ? {
+        user: personOf(who), permissions: people[who].permissions, actions: { "crm.view": "own" }, sensitive: [], reach: null,
+        tabs: people[who].ticks ? { ticks: people[who].ticks, boxes: [], cells: false } : null,
+      }
         : name === "notifications_mine" ? { unread: people[who].unread, items: [] }
         : name === "crm_my_unread" ? 7
-        : name === "current_actions" ? { "crm.view": "own" }
-        : name === "current_tabs" && people[who].ticks ? { ticks: people[who].ticks, boxes: [], cells: false }
         : null),
   } as unknown as SupabaseClient;
 }
@@ -65,7 +66,7 @@ function sessionOf(who: string): SupabaseClient {
 const batch = (who: string, reads: MemberRead[] = SIXTEEN) => signedIn.run(who, () => readMemberBatch(reads));
 /** How often each question about the caller was asked, under `who`'s session or anybody's. */
 const aboutTheCaller = (who?: string) => asked.reduce<Record<string, number>>((times, a) =>
-  THE_SIX.includes(a.question) && (!who || a.who === who) ? { ...times, [a.question]: (times[a.question] ?? 0) + 1 } : times, {});
+  WHO.includes(a.question) && (!who || a.who === who) ? { ...times, [a.question]: (times[a.question] ?? 0) + 1 } : times, {});
 const answerTo = (slots: MemberReadSlot[], kind: MemberRead["kind"], reads = SIXTEEN) => {
   const slot = slots[reads.findIndex(r => r.kind === kind)];
   return "value" in slot ? (slot.value as { ok: boolean; data?: unknown; error?: string }) : { ok: false, error: slot.thrown };
@@ -83,26 +84,26 @@ beforeEach(() => {
 });
 
 describe("a batch recognises its caller once", () => {
-  it("sixteen reads ask each of the six questions about the caller once", async () => {
+  it("sixteen reads ask who the caller is once, in one question", async () => {
     const slots = await batch("SELLER");
     expect(slots).toHaveLength(16);
-    expect(aboutTheCaller()).toEqual(ONCE_EACH);
+    expect(aboutTheCaller()).toEqual(ONCE);
     // …and the reads went on to their own questions under that answer.
     expect(answerTo(slots, "notices")).toEqual({ ok: true, data: { unread: 3, items: [] } });
     // Each of the sixteen does ask who the caller is: sent one by one, that is sixteen times.
     asked = [];
     for (const read of SIXTEEN) await batch("SELLER", [read]);
-    expect(aboutTheCaller()).toEqual(Object.fromEntries(THE_SIX.map(question => [question, 16])));
+    expect(aboutTheCaller()).toEqual({ me_snapshot: 16 });
   });
 
   it("two people asking at the same moment each get their own", async () => {
     const [boss, seller] = await Promise.all([batch("BOSS"), batch("SELLER")]);
     expect(answerTo(boss, "notices")).toEqual({ ok: true, data: { unread: 0, items: [] } });
     expect(answerTo(seller, "notices")).toEqual({ ok: true, data: { unread: 3, items: [] } });
-    expect(aboutTheCaller("BOSS")).toEqual(ONCE_EACH);
-    expect(aboutTheCaller("SELLER")).toEqual(ONCE_EACH);
+    expect(aboutTheCaller("BOSS")).toEqual(ONCE);
+    expect(aboutTheCaller("SELLER")).toEqual(ONCE);
     // They did cross: both had asked who they are before either was told.
-    expect(new Set(asked.slice(0, 2 * THE_SIX.length).map(a => a.who)).size).toBe(2);
+    expect(new Set(asked.slice(0, 2).map(a => a.who)).size).toBe(2);
   });
 
   it("an account switched off after one batch is refused in the next", async () => {
@@ -126,20 +127,23 @@ describe("a batch recognises its caller once", () => {
   it("one lost answer refuses nobody, and opens no page that was closed", async () => {
     const reads: MemberRead[] = [{ kind: "documents" }, { kind: "rooms", from: "2026-12-01", to: "2026-12-31" }, { kind: "notices" }];
     people.SELLER.ticks = ["rev.today.view"]; // Documentation and Book a room unticked
-    for (const question of THE_SIX) {
-      lost = [question];
-      const slots = await batch("SELLER", reads);
-      expect(answerTo(slots, "notices", reads)).toEqual({ ok: true, data: { unread: 3, items: [] } });
-      expect(answerTo(slots, "documents", reads).error).toBe("Documentation is not open to your account.");
-      expect(answerTo(slots, "rooms", reads).error).toBe("Book a room is not open to your account.");
-    }
+    lost = ["me_snapshot"];
+    const slots = await batch("SELLER", reads);
+    expect(answerTo(slots, "notices", reads)).toEqual({ ok: true, data: { unread: 3, items: [] } });
+    expect(answerTo(slots, "documents", reads).error).toBe("Documentation is not open to your account.");
+    expect(answerTo(slots, "rooms", reads).error).toBe("Book a room is not open to your account.");
+    expect(aboutTheCaller()).toEqual({ me_snapshot: 2 });
+    // Lost twice, everybody is refused: nothing opens for want of knowing what is closed.
+    lost = ["me_snapshot", "me_snapshot"];
+    const none = await batch("SELLER", reads);
+    expect(reads.filter(r => answerTo(none, r.kind, reads).ok)).toEqual([]);
   });
 
   it("the CRM's badge asks for the account beside the member: once for each, never one for the other", async () => {
     const reads: MemberRead[] = [{ kind: "crmUnread" }, { kind: "notices" }, { kind: "documents" }, { kind: "crmUnread" }];
     const slots = await batch("SELLER", reads);
     expect(answerTo(slots, "crmUnread", reads)).toEqual({ ok: true, data: 7 });
-    expect(aboutTheCaller()).toEqual(Object.fromEntries(THE_SIX.map(question => [question, 2])));
+    expect(aboutTheCaller()).toEqual({ me_snapshot: 2 });
   });
 
   it("an AI's question is its person's: nobody is asked about, whoever the browser belongs to", async () => {
