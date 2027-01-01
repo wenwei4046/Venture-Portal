@@ -1,8 +1,10 @@
 import { cache } from 'react'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { agentSession } from '@/lib/mcp/session'
 import { forgetCaller, rememberedCaller } from '@/lib/caller-once'
+import { readCaller } from '@/lib/current-caller'
 import { redirect } from 'next/navigation'
 import type { User, UserRole } from '@/types'
 import { VIEW_AS_COOKIE, VIEW_AS_PERSON_COOKIE, honouredViewAs, viewAsPersonId, type ViewSurface } from '@/lib/view-as'
@@ -16,7 +18,7 @@ import { actionsOnPage, actionsOnPages, closedBoxes, opensPage, storedTabsFrom, 
 import { reachFromJson } from '@/lib/sub-department-reach'
 
 // Per-request dedup. React.cache() collapses the Supabase calls (JWT
-// verification + users row + permissions) into one set for a page being drawn:
+// verification + who they are) into one set for a page being drawn:
 // its layout, the page, whatever they draw. Inside a Server Action it joins
 // nothing — every getUser() asks anew — so an action that runs several reads
 // runs them in `recogniseOnce` (lib/caller-once.ts, 2027-01-01).
@@ -53,26 +55,9 @@ const loadUser = cache(async (surface: ViewSurface): Promise<User | null> => {
   // the function refuses an account that may not switch views.
   const person = surface === 'portal' ? viewAsPersonId(jar.get(VIEW_AS_PERSON_COOKIE)?.value) : null
 
-  const answers = await Promise.all([
-    supabase.from('users').select('*').eq('id', authUserId).single(),
-    // Resolved in the database because that is where the answer lives: an
-    // explicit per-person row, then the holder's title, then their role's
-    // defaults. RLS derives its scopes from the same set, so the page and its
-    // queries cannot disagree.
-    supabase.rpc('current_permissions'),
-    // What they may DO and how far (2026-10-08, PR2): their template's cells,
-    // or their keys as actions — lib/permission-actions.ts. postdates
-    // database.types.ts.
-    (supabase as unknown as { rpc: (fn: string) => PromiseLike<{ data: unknown }> }).rpc('current_actions'),
-    // Which of salary amounts, NRIC / IC and bank accounts they may see
-    // (2026-10-09, PR4) — the same answer the database's readers give.
-    (supabase as unknown as { rpc: (fn: string) => PromiseLike<{ data: unknown }> }).rpc('current_sensitive_fields'),
-    // Which tabs their template ticks, and their own boxes (2026-10-11, 8b) —
-    // null without a template: then their cells and keys give their tabs.
-    (supabase as unknown as { rpc: (fn: string) => PromiseLike<{ data: unknown }> }).rpc('current_tabs'),
-    // Which of the Revenue Department's sub-departments they reach, area by area (2026-10-16) —
-    // what they handle, every one when they handle none, their own ticks over it; the CRM asks the same.
-    (supabase as unknown as { rpc: (fn: string) => PromiseLike<{ data: unknown }> }).rpc('my_sub_department_reach'),
+  const [me, masked, viewed] = await Promise.all([
+    // Their row, keys, actions, sensitive fields, tabs and sub-department reach, in one question (lib/current-caller.ts).
+    readCaller(supabase as unknown as SupabaseClient, authUserId),
     // Only the member app's Revenue View still borrows a role's keys; HR's and
     // Finance's views are lenses over the account's own (below).
     viewAs === 'revenue_member'
@@ -85,23 +70,19 @@ const loadUser = cache(async (surface: ViewSurface): Promise<User | null> => {
           .rpc('view_as_person', { p_user: person })
       : null,
   ])
-  const [{ data }, { data: perms }, { data: acts }, { data: fields }, { data: stored }, { data: reached }, masked, viewed] = answers
   // supabase-js answers a failed read, it does not throw it: a batch asks again rather than share it (lib/caller-once.ts).
-  if (answers.some(a => a && 'error' in a && a.error)) forgetCaller(surface)
-
-  const row = data as (Omit<User, 'permissions'> | null)
-  if (!row || !row.is_active) return null
+  if (!me?.whole || masked?.error || viewed?.error) forgetCaller(surface)
+  if (!me?.row?.is_active) return null
 
   const user: User = {
-    ...row,
-    permissions: (perms as string[] | null) ?? [],
-    actions: actionsFromJson(acts),
-    sensitive: (Array.isArray(fields) ? fields : []).filter(isSensitiveField),
-    // Not read (an error) → no sub-department at all: fail closed.
-    reach: reachFromJson(reached),
+    ...me.row,
+    permissions: (me.permissions as string[] | null) ?? [],
+    actions: actionsFromJson(me.actions),
+    sensitive: (Array.isArray(me.sensitive) ? me.sensitive : []).filter(isSensitiveField),
+    reach: reachFromJson(me.reach),
   }
-  user.tabs = userTabs(storedTabsFrom(stored), user.actions, user.permissions)
-  user.closed = closedBoxes(storedTabsFrom(stored))
+  user.tabs = userTabs(storedTabsFrom(me.tabs), user.actions, user.permissions)
+  user.closed = closedBoxes(storedTabsFrom(me.tabs))
   // Switching views is its own permission since 2026-10-08: Ultimate full
   // access has it, Full access is everything else without it. Read off the
   // REAL account's keys — a masked session keeps it, so it can switch back.

@@ -60,7 +60,8 @@ export interface LearnSettings {
   off: Record<string, boolean>
   custom: CustomSource[]
   from: 'goal' | 'all'
-  newL: 'ask' | 'auto' | 'off'
+  /** A new lesson waits for a person's yes, or is not collected. None is ever used by itself (2027-01-01). */
+  newL: 'ask' | 'off'
   min: number
   forget: 'never' | '30' | '90'
   share: boolean
@@ -89,7 +90,7 @@ export function learnOf(raw: unknown): LearnSettings {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const custom: CustomSource[] = Array.isArray(r.custom)
     ? r.custom.filter((c): c is Record<string, unknown> => !!c && typeof c === 'object' && typeof (c as { id?: unknown }).id === 'string')
-      .slice(0, 20).map(c => ({ id: String(c.id).slice(0, 40), name: typeof c.name === 'string' ? c.name.slice(0, 80) : '', text: typeof c.text === 'string' ? c.text.slice(0, 2000) : '' }))
+      .slice(0, 20).map(c => ({ id: String(c.id).slice(0, 40), name: typeof c.name === 'string' ? c.name.slice(0, 80) : '', text: typeof c.text === 'string' ? c.text : '' }))
     : []
   const known = new Set([...DEFAULT_ORDER, ...custom.map(c => c.id)])
   const saved = Array.isArray(r.order) ? [...new Set(r.order.filter((x): x is string => typeof x === 'string' && known.has(x)))] : []
@@ -100,7 +101,7 @@ export function learnOf(raw: unknown): LearnSettings {
   return {
     order, off, custom,
     from: r.from === 'all' ? 'all' : 'goal',
-    newL: r.newL === 'auto' || r.newL === 'off' ? r.newL : 'ask',
+    newL: r.newL === 'off' ? 'off' : 'ask',
     min,
     forget: r.forget === '30' || r.forget === '90' ? r.forget : 'never',
     share: r.share !== false,

@@ -24,6 +24,7 @@ import { decidesEverything, overviewFor, raisesForSignOff } from '@/lib/surfaces
 import { lensOverview } from '@/lib/view-as'
 import { redirect } from 'next/navigation'
 import { isMarketingView } from '@/lib/marketing-view'
+import { opensPage } from '@/lib/page-tabs'
 import { canDo } from '@/lib/permission-actions'
 import { bookWindow, loadRepaymentBook, type BookDeal } from '@/lib/repayment-book'
 import { fetchAllRows } from '@/lib/paginate'
@@ -156,8 +157,9 @@ type DashboardSummary = {
 
 export default async function DashboardPage() {
   const user = await requireAuth()
+  // Somebody is sent on only to a page that opens for them: refused there they land here again, and round it goes (2027-01-01).
   // Marketing's view opens on My Space (2026-10-23, the handoff's first page).
-  if (isMarketingView(user)) redirect('/marketing')
+  if (isMarketingView(user) && opensPage(user.tabs, '/marketing')) redirect('/marketing')
   const supabase = await createClient()
 
   // Which Overview, read off the viewer's own cells (2026-10-09, Q7 — it was
@@ -170,7 +172,7 @@ export default async function DashboardPage() {
   // the view picks the Overview, never the account's cells.
   const overview = lensOverview(user) ?? overviewFor(user)
   // Customer Service (2026-10-16): a title that opens no Overview but Lead View lands on its Inbox.
-  if (overview === 'none' && canAccessLeads(user)) redirect('/leads')
+  if (overview === 'none' && canAccessLeads(user) && opensPage(user.tabs, '/leads')) redirect('/leads')
 
   // Finance's view opens on its own Overview (2026-10-14, the Finance revamp
   // v2 — D01): the greeting, what waits, the quick actions, the categories.

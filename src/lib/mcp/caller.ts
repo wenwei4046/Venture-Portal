@@ -1,6 +1,7 @@
 import 'server-only'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { User } from '@/types'
+import { readCaller } from '@/lib/current-caller'
 import { arrayLiteral } from './catalogue'
 import { changeDesk, type ChangeDesk } from './filed'
 import type { Level } from './level'
@@ -123,22 +124,14 @@ export async function agentCaller(request: Pick<Request, 'headers' | 'url'>): Pr
 /** The person behind a session, read fresh on every call, as lib/auth.ts does: a closed account, a block, a page taken off counts at once. */
 export async function callerOf(session: SupabaseClient, { uid, clientId, origin, writes }: { uid: string; clientId: string; origin: string; writes: () => SupabaseClient }): Promise<AgentCaller | 'refused' | null> {
   const db = getsOnly(session)
-  const [{ data: row }, { data: keys }, { data: actions }, { data: tabs }, { data: fields }, { data: reach }, { data: decided }] = await Promise.all([
-    db.from('users').select('*').eq('id', uid).maybeSingle(),
-    db.rpc('current_permissions'),
-    db.rpc('current_actions'),
-    db.rpc('current_tabs'),
-    db.rpc('current_sensitive_fields'),
-    db.rpc('my_sub_department_reach'),
-    db.rpc('ai_connector_mine'),
-  ])
+  const [me, { data: decided }] = await Promise.all([readCaller(db, uid), db.rpc('ai_connector_mine')])
   const mine = mineFrom(decided)
-  if (!row?.is_active || !mine.allowed) return 'refused'
+  if (!me?.row?.is_active || !mine.allowed) return 'refused'
   if (!mine.connected) return null
 
-  const { scope, user } = readerOf(row as Omit<User, 'permissions'>, { mine: decided, permissions: keys, actions, tabs, sensitive: fields, reach })
+  const { scope, user } = readerOf(me.row, { ...me, mine: decided })
   return {
-    id: user.id, name: user.name, kind: String(row.role), permissions: user.permissions, user, clientId, scope, off: new Set(mine.toolsOff), levels: mine.changesOn ? mine.changes : {}, desk: changeDesk(session), origin, db, writes,
+    id: user.id, name: user.name, kind: String(me.row.role), permissions: user.permissions, user, clientId, scope, off: new Set(mine.toolsOff), levels: mine.changesOn ? mine.changes : {}, desk: changeDesk(session), origin, db, writes,
     asked: async (tool, subject, args) => {
       const { data, error } = await session.rpc('ai_connector_asked', { p_tool: tool.slice(0, 60), p_subject: subject.slice(0, 300), p_args: args.slice(0, 1000) })
       if (error?.code === 'PT429') return 'busy'
