@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { MadeHome } from '@/lib/marketing/delivery-actions'
 import { createClient } from '@/lib/supabase/client'
+import { jpgOf, pictureOf, sheet } from './picture'
 
 // The version of a photo customers see (2027-01-01 — Loo): made once, in the browser, as *Use* is pressed — and of a photo Marketing brings itself, as it comes in. At most
 // 2000 px, nothing of what a phone hides in a photo (where it was taken, for one), the 2990s logo at its foot. What can be seen on it is Marketing's to see to: no program looks
@@ -11,29 +12,20 @@ export type Made = { ok: true; home: MadeHome } | { ok: false; why: string }
 
 /** Our own logo, white: an address on this page. Not here yet (TODOS.md): until it is, the versions are made without. */
 const LOGO: string | null = null
-/** The longest side of what customers see, and of its small picture. */
-const MOST = 2000
+/** The longest side of its small picture. */
 const SMALL = 640
 
 const UNREAD = 'this browser cannot open it'
 const UNSENT = 'it could not be saved. Please try again'
 
 const bucket = () => (createClient() as unknown as SupabaseClient).storage.from('marketing')
-/** A sheet for a picture of this size, no side longer than `most`. */
-const sheet = (w: number, h: number, most: number) => {
-  const k = Math.min(1, most / Math.max(w, h))
-  const c = document.createElement('canvas')
-  c.width = Math.max(1, Math.round(w * k))
-  c.height = Math.max(1, Math.round(h * k))
-  const g = c.getContext('2d')
-  if (g) g.imageSmoothingQuality = 'high'
-  return [c, g] as const
-}
-const jpgOf = (c: HTMLCanvasElement, quality: number) => new Promise<Blob | null>(done => c.toBlob(done, 'image/jpeg', quality))
+const put = (path: string, jpg: Blob) => bucket().upload(path, jpg, { contentType: 'image/jpeg' }).catch(() => ({ error: { message: '' } }))
 
 /** The logo at the foot of the right side, a tenth of the photo wide, on a light shadow. */
-async function sign(g: CanvasRenderingContext2D, w: number, h: number) {
-  if (!LOGO) return
+async function sign(c: HTMLCanvasElement) {
+  const g = LOGO ? c.getContext('2d') : null
+  if (!LOGO || !g) return
+  const [w, h] = [c.width, c.height]
   const img = new Image()
   img.src = LOGO
   await img.decode()
@@ -49,16 +41,9 @@ async function sign(g: CanvasRenderingContext2D, w: number, h: number) {
 /** `name`: what its file was called, where somebody gave it a name. */
 export async function makeHome(from: Blob, name?: string): Promise<Made> {
   const no = (why: string): Made => ({ ok: false, why })
-  const pic = await createImageBitmap(from, { imageOrientation: 'from-image' }).catch(() => null)
-  if (!pic || !pic.width || !pic.height) return no(UNREAD)
-  const [c, g] = sheet(pic.width, pic.height, MOST)
-  if (!g) return no(UNREAD)
-  g.fillStyle = 'white'
-  g.fillRect(0, 0, c.width, c.height)
-  g.drawImage(pic, 0, 0, c.width, c.height)
-  pic.close()
-  await sign(g, c.width, c.height)
-
+  const c = await pictureOf(from)
+  if (!c) return no(UNREAD)
+  await sign(c)
   const jpg = await jpgOf(c, 0.88)
   if (!jpg) return no(UNREAD)
   const [little, l] = sheet(c.width, c.height, SMALL)
@@ -66,10 +51,17 @@ export async function makeHome(from: Blob, name?: string): Promise<Made> {
   const small = l ? await jpgOf(little, 0.82) : null
 
   const id = crypto.randomUUID(), path = `product/${id}/home.jpg`, preview = `product/${id}/small.jpg`
-  const put = await bucket().upload(path, jpg, { contentType: 'image/jpeg' }).catch(() => ({ error: { message: '' } }))
-  if (put.error) return no(put.error.message || UNSENT)
-  const kept = small && !(await bucket().upload(preview, small, { contentType: 'image/jpeg' }).catch(() => ({ error: true }))).error
+  const sent = await put(path, jpg)
+  if (sent.error) return no(sent.error.message || UNSENT)
+  const kept = small && !(await put(preview, small)).error
   return { ok: true, home: { id, path, ...(kept ? { preview } : {}), ...(name ? { name } : {}) } }
 }
 /** One that was made for nothing: taken out of the bucket again. */
 export const takeBack = (h: MadeHome) => bucket().remove([h.path, ...(h.preview ? [h.preview] : [])]).then(() => undefined, () => undefined)
+/** A driver's photo as somebody changed it by hand (EditPhoto.tsx), put into the bucket: *Use* makes the version customers see out of it. */
+export async function keepEdit(c: HTMLCanvasElement): Promise<{ ok: true; path: string } | { ok: false; why: string }> {
+  const jpg = await jpgOf(c, 0.94)
+  const path = `product/${crypto.randomUUID()}/edit.jpg`
+  const sent = jpg ? await put(path, jpg) : null
+  return !sent ? { ok: false, why: UNREAD } : sent.error ? { ok: false, why: sent.error.message || UNSENT } : { ok: true, path }
+}

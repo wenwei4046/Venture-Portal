@@ -9,11 +9,21 @@ import { sampleBook, sampleDeliveries, sampleHomes, SOFAS } from '@/test/mkt-sam
 // version is made, make.test.ts. Every delivery here is made up.
 
 type Row = Record<string, unknown>
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), press: vi.fn(), make: vi.fn(), back: vi.fn(async () => undefined) }))
-vi.mock('@/lib/marketing/delivery-actions', () => ({ pressMktDelivery: mocks.press }))
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), press: vi.fn(), make: vi.fn(), back: vi.fn(async () => undefined), edit: vi.fn(), keep: vi.fn() }))
+vi.mock('@/lib/marketing/delivery-actions', () => ({ pressMktDelivery: mocks.press, editMktDelivery: mocks.edit }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: mocks.rpc }) }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
-vi.mock('./make', () => ({ makeHome: mocks.make, takeBack: mocks.back }))
+vi.mock('./make', () => ({ makeHome: mocks.make, takeBack: mocks.back, keepEdit: mocks.keep }))
+// The editor itself: EditPhoto.test.tsx. Here, what it was opened with, and what becomes of what it hands over.
+vi.mock('./EditPhoto', () => ({
+  default: ({ now, own, name, left, onDone, onClose }: Parameters<typeof import('./EditPhoto').default>[0]) => (
+    <div role="dialog" aria-label={`Edit ${name}`} data-now={now} data-own={own} data-left={left?.steps.length}>
+      <button type="button" onClick={() => void onDone({} as HTMLCanvasElement).then(no => { if (no) window.dispatchEvent(new CustomEvent('no', { detail: no })) })}>Keep</button>
+      <button type="button" onClick={() => void onDone(null)}>Own again</button>
+      <button type="button" onClick={() => onClose({ own: false, steps: [{ do: 'turn' }] })}>Leave</button>
+    </div>
+  ),
+}))
 
 import { DropHost } from '../frame/Drop'
 import { useSay } from '../frame/Say'
@@ -68,6 +78,14 @@ beforeEach(() => {
   makes = []
   mocks.rpc.mockImplementation(async (_: string, a: { p_tab: 'new'; p_key: string | null }) => ({ data: structuredClone(sampleBook(a.p_tab, a.p_key, all, homes)), error: null }))
   mocks.press.mockImplementation(database)
+  let edits = 0
+  mocks.keep.mockImplementation(async () => ({ ok: true, path: `product/e${++edits}/edit.jpg` }))
+  mocks.edit.mockImplementation(async (id: string, path: string | null, was: string | null) => {
+    const { p } = find(id)
+    if ((p.edit ?? null) !== was) return { ok: false, reason: 'Somebody worked on that photo meanwhile. Look at it again.', stale: true }
+    p.edit = path
+    return { ok: true }
+  })
   mocks.make.mockImplementation(() => new Promise(done => {
     const n = makes.length + 1
     makes.push({ done: async (ok = true) => { await act(async () => { done(ok ? { ok: true, home: { id: `m${n}`, path: `product/m${n}/home.jpg` } } : { ok: false, why: 'this browser cannot open it' }); await vi.advanceTimersByTimeAsync(0) }) } })
@@ -118,7 +136,7 @@ describe('pressed through', () => {
     // Nothing is in use yet, and nobody waits for it.
     expect([shown(), tabs(), said(), sent().length]).toEqual(['Photo 3 of 4, KABBIN', ['New6', 'In use3', 'Not used2'], '1 photo in useUndo', 1])
     await makes[0].done()
-    expect(mocks.press).toHaveBeenLastCalledWith('photo-0002', 'use', SOFAS.kabbin, { id: 'm1', path: 'product/m1/home.jpg', facts: { layout: '2A + L', seatSize: '28', fabricCode: 'EZ-002', colour: 'Sand', leg: '6"', homeType: 'Condo', town: 'Subang Jaya', shape: 'L-shape', deliveredMonth: '2026-12', parts: ['2A(LHF)', 'L(RHF)'] } }, 'new')
+    expect(mocks.press).toHaveBeenLastCalledWith('photo-0002', 'use', SOFAS.kabbin, { id: 'm1', path: 'product/m1/home.jpg', facts: { layout: '2A + L', seatSize: '28', fabricCode: 'EZ-002', colour: 'Sand', leg: '6"', homeType: 'Condo', town: 'Subang Jaya', shape: 'L-shape', deliveredMonth: '2026-12', parts: ['2A(LHF)', 'L(RHF)'] }, edit: null }, 'new')
     expect([tabs(), count.mock.calls.map(c => (c[0] as CustomEvent).detail)]).toEqual([['New6', 'In use3', 'Not used2'], [7, 6]])
     window.removeEventListener('mkt:new-photos', count)
   })
@@ -282,6 +300,70 @@ describe('what is known of the home, put right', () => {
     cleanup()
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     expect(mocks.press.mock.calls.map(c => c[1])).toEqual(['facts', 'facts'])
+  })
+})
+
+// 2027-01-02 — Loo: "给 marketing 他们自己手动按 use 之前，他们可以按 edit 那个照片，这样就不需要 AI 那边确认".
+describe('changed by hand before it is used', () => {
+  const window2 = () => screen.queryByRole('dialog')
+  const photo = () => screen.getByRole('button', { name: /^Photo \d of \d, / })
+  it('kept: it stands in the photo’s place, and the version customers see is made out of it', async () => {
+    await draw()
+    await press(button('Edit'))
+    expect([window2()!.getAttribute('aria-label'), window2()!.dataset.now, window2()!.dataset.own]).toEqual(['Edit KABBIN, photo 1', '/files/marketing/delivery/photo-0001/photo.webp', undefined])
+    // ← and → press nothing while it is open.
+    await key('ArrowRight')
+    await press(button('Keep'))
+    expect([window2(), mocks.edit.mock.calls, said(), shown()]).toEqual([null, [['photo-0001', 'product/e1/edit.jpg', null]], 'The photo is changedUndo', 'Photo 1 of 4, KABBIN'])
+    expect([photo().querySelector('img')!.getAttribute('src'), photo().textContent]).toEqual(['/files/marketing/product/e1/edit.jpg', 'Edited'])
+    await press(button('Use'))
+    expect([vi.mocked(fetch).mock.calls.at(-1)![0], makes.length]).toEqual(['/files/marketing/product/e1/edit.jpg', 1])
+    await makes[0].done()
+    expect(mocks.press.mock.calls[0][3]).toMatchObject({ path: 'product/m1/home.jpg', edit: 'product/e1/edit.jpg' })
+  })
+  it('Undo, and the driver’s own again', async () => {
+    await draw()
+    await press(button('Edit'))
+    await press(button('Keep'))
+    await press(button('Undo'))
+    expect([mocks.edit.mock.calls.at(-1), photo().textContent]).toEqual([['photo-0001', null, 'product/e1/edit.jpg'], ''])
+    await press(button('Edit'))
+    await press(button('Keep'))
+    await press(button('Edit'))
+    expect([window2()!.dataset.now, window2()!.dataset.own]).toEqual(['/files/marketing/product/e2/edit.jpg', '/files/marketing/delivery/photo-0001/photo.webp'])
+    await press(button('Own again'))
+    expect([mocks.edit.mock.calls.at(-1), said(), mocks.keep.mock.calls.length]).toEqual([['photo-0001', null, 'product/e2/edit.jpg'], 'As the driver took itUndo', 2])
+  })
+  it('it cannot be kept, or somebody else was at it meanwhile: why is said in its window, which stays', async () => {
+    const no = vi.fn()
+    window.addEventListener('no', e => no((e as CustomEvent).detail))
+    mocks.keep.mockResolvedValueOnce({ ok: false, why: 'it could not be saved. Please try again' })
+    await draw()
+    await press(button('Edit'))
+    await press(button('Keep'))
+    find('photo-0001').p.edit = 'product/other/edit.jpg'
+    await press(button('Keep'))
+    expect([no.mock.calls, window2() !== null]).toEqual([[['The photo is not changed: it could not be saved. Please try again'], ['Somebody worked on that photo meanwhile. Look at it again.']], true])
+    // Read again: what they made of it stands there.
+    expect(photo().querySelector('img')!.getAttribute('src')).toBe('/files/marketing/product/other/edit.jpg')
+  })
+  it('left with something not kept: said, and gone on from', async () => {
+    await draw()
+    await press(button('Edit'))
+    await press(button('Leave'))
+    expect([window2(), said()]).toEqual([null, 'The photo is not changedGo on'])
+    await press(button('Go on'))
+    expect([window2()!.getAttribute('aria-label'), window2()!.dataset.left]).toEqual(['Edit KABBIN, photo 1', '1'])
+  })
+  it('not in use alone: one in use is taken down first; whoever looks alone has none', async () => {
+    await draw()
+    await press(button(/^Not used/))
+    expect(button('Edit')).toBeInTheDocument()
+    await press(button(/^In use/))
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    cleanup()
+    await draw(false)
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
   })
 })
 

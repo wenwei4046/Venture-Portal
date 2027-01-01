@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { factsOfSofa, homeWith, knownOfHome, placeWords, rowsOn, sofaWords, unlike, withFact, type DeliveryPhoto, type DeliveryRow } from '@/lib/marketing/deliveries'
-import type { Home, ProductDoc } from '@/lib/marketing/stories'
+import { factsOfSofa, homeWith, rowsOn, unlike, withFact, type DeliveryPhoto, type DeliveryRow } from '@/lib/marketing/deliveries'
+import { knownOfHome, placeWords, sofaWords, type Home, type ProductDoc } from '@/lib/marketing/stories'
 import { fileRoute } from '@/lib/storage/browser'
 import type { Tell } from '../campaign/useTell'
 import Facts from '../deliveries/Facts'
 import { whichSofa } from '../deliveries/lists'
-import { useDeliveries } from '../deliveries/useDeliveries'
+import { standsAs, useDeliveries } from '../deliveries/useDeliveries'
+import { useEditing } from '../deliveries/useEditing'
 import { useDrop, useMenu, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
@@ -102,7 +103,8 @@ export default function HomesTab({ d, can, put, cut, tell, onFiles, onLibrary, b
 /** The photos drivers took of this sofa that nobody pressed on yet. */
 function FromDeliveries({ d, can, tell, onAgain }: { d: ProductDoc; can: boolean; tell: Tell; onAgain: () => void }) {
   const { choose } = useDrop()
-  const { desk, busy, load, putInUse, notInUse } = useDeliveries(tell, { only: d.key, onProduct: onAgain })
+  const { desk, busy, load, putInUse, notInUse, edit } = useDeliveries(tell, { only: d.key, onProduct: onAgain })
+  const editing = useEditing(edit, tell)
   const [all, setAll] = useState(false)
   const fresh = rowsOn(desk, 'new', d.key).flatMap(row => row.photos.map(photo => ({ row, photo })))
   // Read as it opens; pressed through, the next ones come by themselves.
@@ -112,24 +114,25 @@ function FromDeliveries({ d, can, tell, onAgain }: { d: ProductDoc; can: boolean
   const coming = desk.deliveries.flatMap(x => x.photos).filter(p => busy.has(p.id)).length
   if (!fresh.length && !coming) return null
   const facts = (row: DeliveryRow, i: number) => factsOfSofa(row.d, unlike(row)[i])
-  const pic = (p: DeliveryPhoto) => (p.path ? fileRoute('marketing', p.path) : undefined)
+  const pic = (p: DeliveryPhoto) => fileRoute('marketing', standsAs(p) ?? '')
   const more = read?.more
   return (
     <section className={s.fresh} aria-label="New from deliveries">
       <h3>New from deliveries<small>{fresh.length}{more ? '+' : ''}</small>{coming ? <span><Icon name="repeat" />{coming} on the way</span> : null}</h3>
       <div>
-        {(all ? fresh : fresh.slice(0, FIRST)).map(({ row, photo }) => (
+        {(all ? fresh : fresh.slice(0, FIRST)).map(({ row, photo }, i) => (
           <figure key={photo.id}>
             <a href={pic(photo)} target="_blank" rel="noreferrer" title="Open large">
               {/* eslint-disable-next-line @next/next/no-img-element -- a driver's photo, signed as it is read */}
               <img src={pic(photo)} alt={sofaWords(facts(row, 0)) || d.name} loading="lazy" draggable={false} />
             </a>
+            {can ? <button type="button" className={s.change} title="Edit: cover, crop or turn it" aria-label={`Edit photo ${i + 1}`} onClick={() => editing.open(photo, `${d.name}, photo ${i + 1}`)}><Icon name="pencil" /></button> : null}
             {can ? (
               <figcaption>
                 <button type="button" onClick={() => notInUse(row, photo)}>Don’t use</button>
                 <button
                   type="button" data-yes="" aria-haspopup={unlike(row).length > 1 ? 'listbox' : undefined}
-                  onClick={e => (unlike(row).length > 1 ? choose(e, whichSofa(unlike(row), i => putInUse(row, photo, d, facts(row, i)))) : putInUse(row, photo, d, facts(row, 0)))}
+                  onClick={e => (unlike(row).length > 1 ? choose(e, whichSofa(unlike(row), k => putInUse(row, photo, d, facts(row, k)))) : putInUse(row, photo, d, facts(row, 0)))}
                 >Use</button>
               </figcaption>
             ) : null}
@@ -137,6 +140,7 @@ function FromDeliveries({ d, can, tell, onAgain }: { d: ProductDoc; can: boolean
         ))}
       </div>
       {!all && fresh.length > FIRST ? <button type="button" className={s.addLine} onClick={() => setAll(true)}>All {fresh.length}{more ? '+' : ''}</button> : null}
+      {editing.window}
     </section>
   )
 }

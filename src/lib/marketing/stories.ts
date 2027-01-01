@@ -3,6 +3,7 @@
 // card an AI reads. A product of 2990 is a model of its POS; one of Carres is typed here. Only what customers may see is on the
 // card: no cost, no margin, no fact hidden from them, no home nobody pressed *Use* on. Pure.
 
+import dayjs from 'dayjs'
 import { rowsOf } from './board'
 import { calledName } from './called'
 import { sayKind } from './campaigns'
@@ -336,14 +337,22 @@ const shows = (p: Pick<ProductRow, 'asks'>, at: Pick<Shown, 'series' | 'story'>,
 
 /** What stands beside Publish of the tablets, in two short lines: what they will show, before it is pressed; where it stands, once the
  * POS reads from here — never that it is on its way while the POS does not ask. null: nothing is to be said. `when`: a time as the page
- * writes one. */
+ * writes one. Of a product that is not published they have at most the homes it stands in, which wait for no *Publish*. */
 export function tabletWords(d: ProductDoc, all: readonly Series[], when: (at: string) => string): [string, string] | null {
   if (d.typed) return null
   const asked = d.tablet?.quiet ? `The POS last asked ${when(d.tablet.at)}` : ''
   if (d.tablet?.is === 'leaving') return asked ? ['Still on the tablets', asked] : ['Leaving', 'the tablets']
-  if (!d.story && !d.rows.some(r => r.name.trim() && r.v.trim())) return null
+  if (!d.story && !d.rows.some(r => r.name.trim() && r.v.trim())) {
+    switch (d.live ? null : d.tablet?.is) {
+      case 'on': return ['Its homes on the tablets', d.tablet!.at ? when(d.tablet!.at) : '']
+      case 'way': return asked ? ['Its homes not on the tablets yet', asked] : ['Its homes on their way', 'to the tablets']
+      case 'other': return ['Its homes not on the tablets', '']
+      case 'off': return ['Off in the POS', '']
+      default: return null
+    }
+  }
   const to = shows(d, d, all)
-  if (!d.live) return ['The tablets will show', to]
+  if (!d.live) return ['The tablets will show', d.tablet?.is === 'on' ? `${to}, now its homes` : to]
   if (waits(d, all)) {
     const now = shows(d, { series: d.shown!.series, story: d.shown!.story && d.story }, all)
     if (d.shown!.held && posNo(d.series, all) === posNo(d.shown!.series, all)) return ['Its spec', 'waits for Publish']
@@ -393,7 +402,16 @@ export function rowsSeen(d: Pick<ProductDoc, 'rows' | 'warranty'>): (SpecRow & {
 export const specsOf = (d: ProductDoc): Fact[] => [...factsOf(d).filter(f => !d.off.includes(f.id)), ...rowsSeen(d).filter(r => has(r.name) && has(r.v))]
 /** The homes they see: only those in use. */
 export const homesOf = (d: Pick<ProductDoc, 'homes' | 'homesOn'>) => (d.homesOn ? d.homes.filter(h => h.ok) : [])
-export const homeWords = (h: Pick<Home, 'area' | 'lay'>) => [h.area.trim(), h.lay.trim()].filter(Boolean).join(', ') || 'A customer’s home'
+/** What is known of a home, one of before among them: what its area and layout say. */
+export const knownOfHome = (h: Pick<Home, 'area' | 'lay' | 'facts'>): HomeFacts => h.facts ?? homeFacts({ town: h.area, layout: h.lay }) ?? {}
+export const sofaWords = (s: Pick<HomeFacts, 'layout' | 'colour'>) => [s.layout, s.colour].map(x => x?.trim()).filter(Boolean).join(' · ')
+export const placeWords = (f: Pick<HomeFacts, 'homeType' | 'town'>) => [f.homeType, f.town].map(x => x?.trim()).filter(Boolean).join(', ')
+/** What a customer reads of a home: its sofa, and where it stands since when. `open`: on a link, which anybody may open — condo or landed alone, neither the town nor the
+ * month (Loo, 2027-01-01; nobody is asked any more whether we may). */
+export function homeWords(h: Pick<Home, 'area' | 'lay' | 'facts'>, open = false): [sofa: string, place: string] {
+  const { deliveredMonth: month, ...f } = knownOfHome(h)
+  return [sofaWords(f) || 'A customer’s home', open ? f.homeType?.trim() ?? '' : [placeWords(f), month ? dayjs(`${month}-01`).format('MMM YYYY') : ''].filter(Boolean).join(' · ')]
+}
 
 /** The long page's sections: laid out by hand, with every newer item after them; else words and pictures by themselves — a
  * picture of its own takes a side, left and right in turn, words alone are tinted every other time. */
@@ -454,7 +472,7 @@ export function knownOf(d: ProductDoc, series: Series | null, b: Brand): Knowled
     { name: 'Spec', list: rowsSeen(d).filter(r => has(r.name)).map(r => either(has(r.v), r.name.trim(), r.v.trim(), { to: 'row', id: r.id })) },
     { name: 'Story', list: d.items.length ? d.items.map(x => either(filled(x), x.name.trim() || 'No name yet', '', { to: 'item', id: x.id })) : ['About', 'Featured'].map(name => ({ name, gap: true as const, goal: { to: 'start', name } })) },
     { name: 'Photos', list: d.photos.length ? d.photos.map((f, i) => ({ name: `${isFilm(f) ? 'Video' : 'Photo'} ${i + 1}`, shot: f, goal: { to: 'photos' } as const })) : [{ name: 'Photo', gap: true, goal: { to: 'photos' } }] },
-    { name: 'Homes', list: good.length ? good.map((h, i) => ({ name: `Home ${i + 1}`, shot: h, goal: { to: 'homes' } as const })) : [{ name: 'Customer’s home', gap: true, goal: { to: 'homes' } }] },
+    { name: 'Homes', list: good.length ? good.map((h, i) => ({ name: [`Home ${i + 1}`, sofaWords(knownOfHome(h))].filter(Boolean).join(', '), shot: h, goal: { to: 'homes' } as const })) : [{ name: 'Customer’s home', gap: true, goal: { to: 'homes' } }] },
   ].filter(p => p.list.length) as KnownPart[]
   const all = parts.flatMap(p => p.list.map(k => ({ ...k, part: p.name }))).filter(k => !k.off)
   const gaps = all.filter(k => k.gap)
@@ -465,6 +483,12 @@ export function knownOf(d: ProductDoc, series: Series | null, b: Brand): Knowled
 /** Turned on and off in its POS; one typed here, on sale or not. */
 export const onWords = (p: Pick<ProductRow, 'on' | 'typed'>) => `${p.on ? 'On' : 'Off'} ${p.typed ? 'sale' : 'in POS'}`
 
+/** A home as an AI reads it, without what nobody knows of it. `photo`: which one it is — the id of the home, whose file is the version customers see. */
+function homeCard(h: Home) {
+  const f = knownOfHome(h)
+  const all = { layout: f.layout, shape: f.shape, seat_size: f.seatSize, colour: f.colour, fabric_code: f.fabricCode, legs: f.leg, home: f.homeType, town: f.town, delivered: f.deliveredMonth, said: h.say }
+  return { photo: h.id, ...(Object.fromEntries(Object.entries(all).flatMap(([k, v]) => (v?.trim() ? [[k, v.trim()]] : []))) as Partial<Record<keyof typeof all, string>>) }
+}
 /** The card itself, as an agent reads it and as it is copied: the same for every product of every brand. */
 export function aiCard(d: ProductDoc, series: Series | null, b: Brand) {
   const line = (s: string) => s.trim() || null
@@ -477,9 +501,14 @@ export function aiCard(d: ProductDoc, series: Series | null, b: Brand) {
     spec: Object.fromEntries(rowsSeen(d).filter(r => has(r.name)).map(r => [r.name.trim(), line(r.v)])),
     story: told(d).map(x => ({ item: x.name.trim(), heading: line(x.h), text: x.t.trim(), read_more: line(x.f), ...(x.two ? { positions: [x.b1.trim() || 'Position 1', x.b2.trim() || 'Position 2'] } : {}), photo: no(x.m) })),
     photos: d.photos.map((f, i) => ({ photo: i + 1, main: f.id === d.face?.id, video: isFilm(f), shows: told(d).filter(x => x.m === f.id || (x.two && x.p1 === f.id)).map(x => x.name.trim()) })),
-    homes: homesOf(d).map(h => ({ area: line(h.area), layout: line(h.lay), said: line(h.say) })),
+    homes: homesOf(d).map(homeCard),
     missing: knownOf(d, series, b).missing,
-    rules: ['Say only what is on this card.', 'If it is under missing, say we will check. Never guess a size, a material, a warranty or a price.', 'Only when for_customers is true may a customer be told the story.'],
+    rules: [
+      'Say only what is on this card.', 'If it is under missing, say we will check. Never guess a size, a material, a warranty or a price.', 'Only when for_customers is true may a customer be told the story.',
+      'The homes are real ones this product was delivered to. Each was put in use by Marketing and may be shown to a customer, also when for_customers is false. No other photo of a home may.',
+      'Say the layout and the colour of a home as they are written here. When the customer asked for another, say that this one is different, and how.',
+      'To a customer say condo or landed at most: never the town, the month, a name, an address or an order number.',
+    ],
   }
 }
 export type AiCard = ReturnType<typeof aiCard>

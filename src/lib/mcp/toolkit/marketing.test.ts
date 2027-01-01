@@ -703,10 +703,10 @@ describe('its products, as a customer may be told of them', () => {
 
   it('answers whether the 2392’s cover is washable with its spec’s own words, and says what nobody wrote', async () => {
     const card = await ask('marketing_product_story', { product: '2392' })
-    expect(card).toMatchObject({ product: '2392', for_customers: true, story_stands: 'Published', price: 'RM 3,990', spec: { Cover: 'Comes off, washable at 30°', Care: null }, options: { 'Seat size': '24″, 30″', Modules: '20' }, homes: [{ area: 'Kajang' }] })
+    expect(card).toMatchObject({ product: '2392', for_customers: true, story_stands: 'Published', price: 'RM 3,990', spec: { Cover: 'Comes off, washable at 30°', Care: null }, options: { 'Seat size': '24″, 30″', Modules: '20' }, homes: [{ town: 'Kajang' }] })
     expect(card.missing).toContain('Spec: Care')
     expect(card.rules).toContain('Say only what is on this card.')
-    // Kept from customers, or without the owner's yes: not on it. Nor what it costs, nor where a photo is.
+    // Kept from customers, or a home nobody put in use: not on it. Nor what it costs, nor where a photo is.
     expect(JSON.stringify(card)).not.toMatch(/Fabric|Not for anybody|cost|margin|product\//i)
     expect(card.open_in_portal).toBe('https://portal.test/marketing/product?brand=2990&model=2392')
   })

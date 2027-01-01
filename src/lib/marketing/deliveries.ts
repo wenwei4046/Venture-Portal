@@ -18,15 +18,15 @@ export type Counts = Record<DeliveryTab, number>
 
 /** A sofa of a delivery. `key`: which product it is (the ERP's model, `ProductRow.key`), '' where the ERP says none. */
 export interface DeliveredSofa { key: string; code: string; layout: string; parts: string[]; seatSize: string; fabricCode: string; colour: string; leg: string }
-/** `off`: the ERP took it back. `passed`: the products of its delivery it was not used for, while another of them was still to be asked. */
-export interface DeliveryPhoto { id: string; n: number; path: string | null; stands: 'use' | 'no' | null; key: string | null; by: string; at: string; off: boolean; passed: string[] }
+/** `edit`: the file it was changed to by hand, which stands for it from then on. `off`: the ERP took it back. `passed`: the products of its delivery it was not used for, while another of them was still to be asked. */
+export interface DeliveryPhoto { id: string; n: number; path: string | null; edit: string | null; stands: 'use' | 'no' | null; key: string | null; by: string; at: string; off: boolean; passed: string[] }
 export interface Delivery { id: string; no: string; on: string; town: string; home: string; sofas: DeliveredSofa[]; photos: DeliveryPhoto[] }
 /** As `mkt_delivery_book` answers. */
 export interface DeliveryBook { n: Counts; ids: string[]; more: boolean; deliveries: Delivery[]; homes: Record<string, Home> }
 
 const counts = (v: unknown): Counts => { const n = isObj(v) ? v : {}; return { new: num(n.new), use: num(n.use), no: num(n.no) } }
 const photoOf = (p: Row): DeliveryPhoto => ({
-  id: str(p.id), n: num(p.n), path: str(p.path) || null, stands: p.stands === 'use' || p.stands === 'no' ? p.stands : null, key: str(p.key) || null, by: calledName(str(p.by)), at: str(p.at), off: p.off === true, passed: strings(p.passed),
+  id: str(p.id), n: num(p.n), path: str(p.path) || null, edit: str(p.edit) || null, stands: p.stands === 'use' || p.stands === 'no' ? p.stands : null, key: str(p.key) || null, by: calledName(str(p.by)), at: str(p.at), off: p.off === true, passed: strings(p.passed),
 })
 const sofaOf = (s: Row): DeliveredSofa => ({
   key: str(s.modelId), code: str(s.modelCode), layout: str(s.layout), parts: strings(s.parts), seatSize: str(s.seatSize), fabricCode: str(s.fabricCode), colour: str(s.colour), leg: str(s.leg),
@@ -64,10 +64,6 @@ export function withFact(f: HomeFacts, k: FactField, v: string): HomeFacts {
 }
 /** A home with these: its area and its layout are what they say, as the database has it. */
 export const homeWith = <H extends Pick<Home, 'area' | 'lay' | 'facts'>>(h: H, facts: HomeFacts): H => ({ ...h, facts, area: facts.town ?? '', lay: facts.layout ?? '' })
-/** What is known of a home, one of before among them: what its area and layout say. */
-export const knownOfHome = (h: Pick<Home, 'area' | 'lay' | 'facts'>): HomeFacts => h.facts ?? homeFacts({ town: h.area, layout: h.lay }) ?? {}
-export const sofaWords = (s: Pick<HomeFacts, 'layout' | 'colour'>) => [s.layout, s.colour].map(x => x?.trim()).filter(Boolean).join(' · ')
-export const placeWords = (f: Pick<HomeFacts, 'homeType' | 'town'>) => [f.homeType, f.town].map(x => x?.trim()).filter(Boolean).join(', ')
 
 // ── What is on the page ─────────────────────────────────────────────────────
 

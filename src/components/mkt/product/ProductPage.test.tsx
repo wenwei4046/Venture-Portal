@@ -19,8 +19,8 @@ vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `
 vi.mock('../campaign/photo', () => ({ smallPicture: async () => new Blob(['s'], { type: 'image/jpeg' }) }))
 // The version of a photo customers see, and what a press on a driver's photo does: each has tests of its own (deliveries/make.test.ts, Deliveries.test.tsx).
 const made = vi.hoisted(() => ({ makeHome: vi.fn(), takeBack: vi.fn(async () => undefined), press: vi.fn() }))
-vi.mock('../deliveries/make', () => ({ makeHome: made.makeHome, takeBack: made.takeBack }))
-vi.mock('@/lib/marketing/delivery-actions', () => ({ pressMktDelivery: made.press }))
+vi.mock('../deliveries/make', () => ({ makeHome: made.makeHome, takeBack: made.takeBack, keepEdit: vi.fn() }))
+vi.mock('@/lib/marketing/delivery-actions', () => ({ pressMktDelivery: made.press, editMktDelivery: vi.fn() }))
 vi.mock('./fonts', () => ({ STORY_FACES: 'faces' }))
 // The Library's window has a test of its own (library/Pick.test.tsx): here, what it gives back.
 const library = vi.hoisted(() => ({ asked: null as null | { co: string | null; kinds?: readonly string[]; several?: boolean; taken?: readonly string[]; onDone: (add: LibFile[], off: string[], late: string[]) => void } }))
@@ -908,6 +908,16 @@ describe('its spec and its homes', () => {
     await pass(0)
     expect([docOf('2392').homes[0].ok, docOf('2392').homesOn]).toEqual([true, false])
   })
+  it('the iPad says where a home is; a link anybody may open says condo or landed alone', async () => {
+    change('2392', { telling: 't1', homes: [{ ...HOME, ok: true }] })
+    await draw('?brand=2990&model=2392')
+    await tab('Homes')
+    expect(within(seen()).getByText('Condo, Kajang').closest('figure')!.textContent).toBe('3S · SandCondo, Kajang')
+    for (const view of ['Full story', 'Phone']) {
+      await see(view)
+      expect(within(seen()).getByText('Condo').closest('figure')!.textContent, view).toBe('3S · SandCondoWe love it')
+    }
+  })
   it('the first is what customers see first: moved up, moved down, shown first', async () => {
     change('2392', { telling: 't1', homes: ['Sand', 'Oat', 'Stone'].map((colour, i) => ({ ...HOME, id: `h${i}`, ok: true, facts: { ...HOME.facts, colour } })) })
     await draw('?brand=2990&model=2392')
@@ -944,6 +954,8 @@ describe('its spec and its homes', () => {
     await tab('Homes')
     const box = () => within(screen.getByRole('region', { name: 'New from deliveries' }))
     expect([db.rpc.mock.calls.filter(c => c[0] === 'mkt_delivery_book').map(c => c[1]), box().getAllByRole('figure').length, box().getByRole('button', { name: 'All 5' })]).toEqual([[{ p_tab: 'new', p_key: key, p_from: 0 }], 4, expect.anything()])
+    // Each can be changed by hand before it is used.
+    expect(box().getAllByRole('button', { name: /^Edit photo \d$/ }).length).toBe(4)
     await press(box().getAllByRole('button', { name: 'Use' })[0])
     expect([made.press.mock.lastCall?.slice(0, 3), said()]).toEqual([['photo-0001', 'use', key], '1 photo in useUndo'])
     // What stands on it changed: it is read again.
