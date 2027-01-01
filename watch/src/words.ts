@@ -98,15 +98,22 @@ export function evidence(problem: Problem, now: number, also: readonly Part[] = 
   ]
 }
 
+/** How it stood at the watch's last look: the prompt may be pasted hours later, and then what was down is to be asked again first. */
+function stood(problem: Problem, now: number, looked: number): string {
+  if (problem.closedAt !== null) return `现在：${stamp(problem.endedAt ?? problem.closedAt, now)} 好了，停了 ${lasted(problem, now)}`
+  const down = stillDown(problem)
+  return `到 ${day(looked)} ${clock(looked)} 为止：${down.length ? `${names(down)}还没好` : '都恢复了，还在确认'}。先查现在好了没有。`
+}
+
 /** What Copy prompt copies: for the terminal, where Claude Code opens the repo. */
-export function promptOf(problem: Problem, causes: readonly Cause[], now: number, also: readonly Part[] = []): string {
+export function promptOf(problem: Problem, causes: readonly Cause[], now: number, looked: number, also: readonly Part[] = []): string {
   const facts = evidence(problem, now, also).map((e) => `- ${e.what}：${e.words}`)
   const asked = placesOf(problem).map((p) => `- ${NAME[p]} = GET ${PATH[p]}`)
   return [
     `Venture 停机：${names(placesOf(problem))}`,
     '',
     `开始：${day(problem.startedAt)} ${clock(problem.startedAt)}（马来西亚时间）`,
-    `现在：${problem.closedAt === null ? `${names(stillDown(problem))}还没好` : `${stamp(problem.endedAt ?? problem.closedAt, now)} 好了，停了 ${lasted(problem, now)}`}`,
+    stood(problem, now, looked),
     '',
     '证据（看守每分钟问一次，只记时间、状态码和错误码）：',
     ...facts,
