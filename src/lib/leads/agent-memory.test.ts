@@ -14,6 +14,9 @@ describe('How it learns', () => {
     expect(e.find(x => x.id === 'faq')!.on).toBe(false)
     expect(e.at(-1)).toMatchObject({ id: 'cx1', title: 'Stock', mine: true, on: true })
   })
+  it('a new lesson waits for a person, also where “Use right away” was kept from before', () => {
+    expect([learnOf({ newL: 'auto' }).newL, learnOf({ newL: 'ask' }).newL, learnOf({ newL: 'off' }).newL]).toEqual(['ask', 'ask', 'off'])
+  })
   it('moves a source one place, not past either end', () => {
     const l = learnOf({})
     expect(moveSource(l, 'how', -1).order.slice(0, 2)).toEqual(['how', 'fixed'])
