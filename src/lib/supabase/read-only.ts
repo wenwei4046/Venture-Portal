@@ -125,6 +125,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_work_marks_of',
   // Marketing's products (mig 20261227110000): a company's list with its series, one product whole — STABLE.
   'mkt_product_list', 'mkt_product',
+  // The photos drivers took of them (mig 20270101210000): a tab of them, sixty at a time — STABLE.
+  'mkt_delivery_book',
   // Marketing's Performance › Products (mig 20261227120000): what the showrooms' visit logs say was bought, never by whom — STABLE.
   'mkt_perf_goods',
   // The showroom log's set-up (mig 20261231090000) — STABLE.

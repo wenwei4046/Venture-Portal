@@ -8,6 +8,7 @@ import {
 import { NEW_SERIES, newSeries, type ProductPatch } from '@/lib/marketing/story-edit'
 import { dropMktProduct, dropMktSeries, nameMktItem, putMktProducts, saveMktProduct, saveMktSeries, type StoryDone } from '@/lib/marketing/story-actions'
 import { useEscape } from '@/components/hrv/overlay'
+import Deliveries from '../deliveries/Deliveries'
 import { useFrame } from '../frame/Bar'
 import CoMark from '../frame/CoMark'
 import type { DropItem, DropList } from '../frame/Drop'
@@ -48,7 +49,8 @@ export default function ProductPage({ shops, first, can }: {
   can: boolean
 }) {
   const { at, go, turn, back } = useProductAt()
-  const { say, said } = useSay()
+  const [foot, setFoot] = useState<number>()
+  const { say, said } = useSay(foot)
   const [read, setRead] = useState(shops)
   const [data, setData] = useState(() => merged(shops))
   if (read !== shops) {
@@ -104,9 +106,10 @@ export default function ProductPage({ shops, first, can }: {
     const was = where.current
     where.current = at
     const same = was.brand === at.brand
-    if (same && was.model === at.model) return
-    if (scroller.current) scroller.current.scrollTop = at.model || !same ? 0 : left.current
-    if ((same ? at.model && !was.model : at.brand && !was.brand) && !calm()) sheet.current?.animate?.([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' })
+    const deeper = (x: ProductAt) => !!x.model || !!x.deliveries
+    if (same && was.model === at.model && was.deliveries === at.deliveries) return
+    if (scroller.current) scroller.current.scrollTop = deeper(at) || !same ? 0 : left.current
+    if ((same ? deeper(at) && !deeper(was) : at.brand && !was.brand) && !calm()) sheet.current?.animate?.([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' })
   }, [at])
   const openBrand = (b: BrandId) => {
     setLooks(was => ({ ...was, [b]: { ...SHOP_LOOK, view: was[b].view } }))
@@ -121,7 +124,7 @@ export default function ProductPage({ shops, first, can }: {
     onLook({ series: to, is: '', kind: '' })
   }
   // In the app a series opened is a layer: the phone's Back closes it before it leaves the list.
-  const { app } = useFrame()
+  const { app, photos } = useFrame()
   useEscape(!!app && !!series && !model, () => openSeries(null))
 
   // ── Series ──
@@ -242,18 +245,24 @@ export default function ProductPage({ shops, first, can }: {
   const [adding, setAdding] = useState(false)
   /** What each kind is covered for: open, at one of them or at none. */
   const [covering, setCovering] = useState<string | null>(null)
-  const up = (says: string, to: ProductAt) => ({
-    href: productHref(to.brand), label: says, says,
-    go: (e: MouseEvent<HTMLElement>) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); back(to) },
-  })
+  const plain = (e: MouseEvent<HTMLElement>, to: () => void) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); to() }
+  const up = (says: string, to: ProductAt) => ({ href: productHref(to.brand), label: says, says, go: (e: MouseEvent<HTMLElement>) => plain(e, () => back(to)) })
+  const looking = !!at.deliveries
+  /** The photos drivers took of 2990's, all of them: from its list, and from where one picks whose products. */
+  const toPhotos = (
+    <a href={productHref('2990', { deliveries: true })} className={`${f.btn} ${s.toCover}`} aria-label={`From deliveries${photos ? `, ${photos} new photos` : ''}`} onClick={e => plain(e, () => go({ brand: '2990', model: '', deliveries: true }))}>
+      <Icon name="camera" />From deliveries{photos ? <b>{photos > 99 ? '99+' : photos}</b> : null}
+    </a>
+  )
   return (
     <MvPage
-      title="Product" still={!!model} scroller={scroller} over={said}
-      onScroll={() => { if (brand && !model && scroller.current) left.current = scroller.current.scrollTop }}
-      back={!brand ? undefined : model ? up('All products', { brand: brand.id, model: '' }) : up('All brands', { brand: null, model: '' })}
+      title="Product" still={!!model || looking} scroller={scroller} over={said}
+      onScroll={() => { if (brand && !model && !looking && scroller.current) left.current = scroller.current.scrollTop }}
+      back={!brand ? undefined : model || looking ? up('All products', { brand: brand.id, model: '' }) : up('All brands', { brand: null, model: '' })}
       head={<span className={s.head}><span>Product</span>{brand ? <CoMark co={{ code: brand.code, name: brand.name }} className={s.logo} /> : null}</span>}
-      tools={brand && !model ? (
+      tools={!brand ? toPhotos : !model && !looking ? (
         <>
+          {id === '2990' ? <span className={s.photosBar}>{toPhotos}</span> : null}
           <Search q={look.q} onQ={q => onLook({ q })} />
           <div className={f.seg} role="group" aria-label="View">
             <i className={f.thumb} style={{ transform: `translateX(${look.view === 'list' ? 40 : 0}px)` }} aria-hidden="true" />
@@ -263,8 +272,10 @@ export default function ProductPage({ shops, first, can }: {
         </>
       ) : undefined}
     >
-      <div className={`${STORY_FACES}${model ? ` ${s.whole}` : ''}`} ref={sheet}>
-        {!brand ? <Brands counts={{ 2990: data['2990'].rows.length, carres: data.carres.rows.length }} onOpen={openBrand} /> : model ? (
+      <div className={`${STORY_FACES}${model || looking ? ` ${s.whole}` : ''}`} ref={sheet}>
+        {!brand ? <Brands counts={{ 2990: data['2990'].rows.length, carres: data.carres.rows.length }} onOpen={openBrand} /> : looking ? (
+          <Deliveries products={shop.rows} can={can} say={say} onOpen={open} onFoot={setFoot} />
+        ) : model ? (
           <Opened
             key={`${brand.id}:${model.key}`} brand={brand} co={shop.co} row={model} first={first} rows={shop.rows} series={shop.series} names={shop.names} warranty={shop.warranty} can={can} say={say} onWarranty={setCovering}
             onOpen={r => turn({ brand: brand.id, model: wordFor(shop.rows, r) })} onRow={onRow} onName={(kind, word, on) => void setName(kind, word, on)}
@@ -275,6 +286,7 @@ export default function ProductPage({ shops, first, can }: {
           <Shop
             brand={brand} shop={list} look={look} onLook={onLook} can={can} onOpen={open} onPoint={r => warmDoc(brand.id, r.key)} onSeries={to => openSeries(to)}
             onPut={(keys, to) => void put(keys, to)} onNewSeries={beginSeries} onAddTo={() => setAdding(true)} onNew={can && !shop.feed ? () => setNaming('new') : null} onWarranty={() => setCovering('')} menu={menu}
+            deliveries={id === '2990' ? toPhotos : null}
             band={series ? (
               <SeriesBand
                 key={series.id} brand={brand} series={series} can={can} begin={begin} say={say} onSaved={x => onSeries(brand.id, x)} onAdd={() => setAdding(true)}

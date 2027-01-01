@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import type { LibFile } from '@/lib/marketing/library'
 import type { SeriesPatch, ProductPatch } from '@/lib/marketing/story-edit'
 import { productFromRow, rowOf, shopFromRow, storyOf, type BrandId, type ProductDoc, type Series, type Shop as ShopData, type Shot, type Warranties } from '@/lib/marketing/stories'
+import { sampleBook, SOFAS } from '@/test/mkt-sample-deliveries'
 import { productKey, sampleProduct, sampleShop, SERIES_IDS, type Row } from '@/test/mkt-sample-products'
 
 // 2026-12-27 — Marketing's Product page (Marketing View v2, note 15), drawn with the handoff's own products: whose, all of them,
@@ -16,6 +17,10 @@ const db = vi.hoisted(() => ({ rpc: vi.fn(), upload: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc, storage: { from: () => ({ upload: db.upload }) } }) }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
 vi.mock('../campaign/photo', () => ({ smallPicture: async () => new Blob(['s'], { type: 'image/jpeg' }) }))
+// The version of a photo customers see, and what a press on a driver's photo does: each has tests of its own (deliveries/make.test.ts, Deliveries.test.tsx).
+const made = vi.hoisted(() => ({ makeHome: vi.fn(), takeBack: vi.fn(async () => undefined), press: vi.fn() }))
+vi.mock('../deliveries/make', () => ({ makeHome: made.makeHome, takeBack: made.takeBack }))
+vi.mock('@/lib/marketing/delivery-actions', () => ({ pressMktDelivery: made.press }))
 vi.mock('./fonts', () => ({ STORY_FACES: 'faces' }))
 // The Library's window has a test of its own (library/Pick.test.tsx): here, what it gives back.
 const library = vi.hoisted(() => ({ asked: null as null | { co: string | null; kinds?: readonly string[]; several?: boolean; taken?: readonly string[]; onDone: (add: LibFile[], off: string[], late: string[]) => void } }))
@@ -131,13 +136,16 @@ beforeEach(() => {
   acts.dropMktProduct.mockResolvedValue({ ok: true })
   db.rpc.mockImplementation(async (_: string, q: { p_brand: string; p_key: string }) => ({ data: raw(docs[q.p_brand === 'CAR' ? 'carres' : '2990'].get(q.p_key)), error: null }))
   db.upload.mockResolvedValue({ data: {}, error: null })
+  made.makeHome.mockImplementation(async (_: Blob, name?: string) => { const n = made.makeHome.mock.calls.length; return { ok: true, home: { id: `m${n}`, path: `product/m${n}/home.jpg`, name } } })
+  // A photo that is in the bucket already.
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['x'], { type: 'image/jpeg' }))))
   stack = [HOME]
   move(0)
   vi.spyOn(window.history, 'pushState').mockImplementation((_, __, url) => { stack = [...stack.slice(0, on + 1), String(url)]; move(on + 1) })
   vi.spyOn(window.history, 'replaceState').mockImplementation((_, __, url) => { stack[on] = String(url); move(on) })
   vi.spyOn(window.history, 'go').mockImplementation(n => { move(on + (n ?? 0)); window.dispatchEvent(new PopStateEvent('popstate')) })
 })
-afterEach(async () => { cleanup(); await act(async () => { await vi.runAllTimersAsync() }); vi.useRealTimers(); vi.restoreAllMocks() })
+afterEach(async () => { cleanup(); await act(async () => { await vi.runAllTimersAsync() }); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 /** As mkt_product() writes it. */
 const raw = (d: ProductDoc | undefined): Row | null => (d ? { ...clone(d) } as unknown as Row : null)
 
@@ -170,9 +178,25 @@ const see = (name: string | RegExp) => press(within(group('What customers see'))
 const tablets = () => within(seen()).queryByRole('status')?.textContent ?? null
 
 describe('whose products, and which', () => {
+  it('the photos drivers took of 2990’s have an address of their own, from either place; Carres has none', async () => {
+    // On a phone it stands under the search, else in the bar.
+    const photos = () => screen.getAllByRole('link', { name: 'From deliveries' })[0]
+    await draw()
+    expect(photos()).toHaveAttribute('href', '/marketing/product?brand=2990&deliveries=1')
+    await press(photos())
+    expect([window.location.search, stack.length, screen.getByRole('group', { name: 'Photos from deliveries' })]).toEqual(['?brand=2990&deliveries=1', 2, expect.anything()])
+    // ‹ leads to 2990's list, and from there again.
+    await press(screen.getByRole('link', { name: 'All products' }))
+    expect([window.location.search, cards().length]).toEqual(['?brand=2990', 5])
+    await press(photos())
+    expect(window.location.search).toBe('?brand=2990&deliveries=1')
+    cleanup()
+    await draw('?brand=carres')
+    expect(screen.queryByRole('link', { name: 'From deliveries' })).toBeNull()
+  })
   it('asks whose first, then lists them; one opened has an address of its own and the browser’s back steps back', async () => {
     await draw()
-    expect(screen.getAllByRole('link').filter(a => a.getAttribute('href')?.includes('brand=')).map(a => a.getAttribute('aria-label'))).toEqual(['2990 Home, 5 products', 'Carres, 3 products'])
+    expect(screen.getAllByRole('link').filter(a => a.getAttribute('href')?.includes('brand=')).map(a => a.getAttribute('aria-label'))).toEqual(['From deliveries', '2990 Home, 5 products', 'Carres, 3 products'])
     await press(screen.getByRole('link', { name: /^2990 Home/ }))
     expect([window.location.search, stack.length]).toEqual(['?brand=2990', 2])
     // The ones with the most to show first.
@@ -814,11 +838,17 @@ describe('its photos', () => {
     expect([d.photos.map(p => p.lib), d.items[0].m, d.items[0].p1, d.hero === d.photos[0].id]).toEqual([['side'], null, null, true])
     expect(said()).toBe('The tablets cannot show IMG_2.HEIC: JPG, PNG, WebP, MP4, MOV or WebM')
   })
-  it('a customer’s home out of the Library waits for its yes as any other', async () => {
+  it('a home out of the Library, or from this computer: the version customers see is made of it, and it waits for Use', async () => {
     await draw('?brand=2990&model=Annsa')
     await tab('Homes')
-    expect((await fromLibrary('Add photos from customers’ homes', [lib('kajang')])).kinds).toEqual(['photo'])
-    expect(docOf('Annsa').homes.map(h => [h.lib, h.ok, h.area])).toEqual([['kajang', false, '']])
+    expect(await fromLibrary('Add photos from customers’ homes', [lib('kajang')])).toMatchObject({ kinds: ['photo'], taken: undefined })
+    await add('Upload photos from customers’ homes', [file('ipoh.jpg', 'image/jpeg')])
+    expect(made.makeHome.mock.calls.map(c => c[1])).toEqual(['kajang.jpg', 'ipoh.jpg'])
+    expect(docOf('Annsa').homes.map(h => [h.lib, h.path, h.ok, h.area])).toEqual([1, 2].map(n => [undefined, `product/m${n}/home.jpg`, false, '']))
+    // One that cannot be covered is not there at all.
+    made.makeHome.mockResolvedValueOnce({ ok: false, why: 'an address or a map on it could not be covered' })
+    await add('Upload photos from customers’ homes', [file('klang.jpg', 'image/jpeg')])
+    expect([said(), docOf('Annsa').homes.length]).toEqual(['klang.jpg is not added: an address or a map on it could not be covered', 2])
   })
   it('a file no tablet shows is said, and nothing goes; Carres has no tablets: only what no browser draws', async () => {
     await draw('?brand=2990&model=2392')
@@ -862,25 +892,91 @@ describe('its spec and its homes', () => {
     await pass(900)
     expect(docOf('2392').off).toEqual(['modules'])
   })
-  it('a customer’s home is shown only with a yes', async () => {
-    change('2392', { telling: 't1', homes: [{ id: 'h1', path: 'product/h1/a.jpg', mime: 'image/jpeg', area: 'Kajang', lay: '', say: 'We love it', ok: false }] })
+  const HOME = { id: 'h1', path: 'product/h1/home.jpg', mime: 'image/jpeg', area: 'Kajang', lay: '3S', say: 'We love it', ok: false, facts: { layout: '3S', colour: 'Sand', homeType: 'Condo', town: 'Kajang' } }
+  /** The homes in their order, and which of them are in use. */
+  const homes = () => [...document.querySelectorAll('[data-home]')].map(x => [x.querySelector('button')!.textContent, x.querySelector('[role=img]')!.getAttribute('aria-label')])
+  it('a home is shown to customers once it is in use', async () => {
+    change('2392', { telling: 't1', homes: [HOME] })
     await draw('?brand=2990&model=2392')
     await tab('Homes')
-    expect(within(seen()).queryByText('In real homes')).toBeNull()
-    await press(screen.getByRole('checkbox', { name: 'Customer agreed' }))
-    expect(within(seen()).getByRole('button', { name: 'In real homes' })).toBeInTheDocument()
+    expect([homes(), within(seen()).queryByText('In real homes')]).toEqual([[['3S · SandCondo, Kajang', 'Not in use']], null])
+    await press(button('3S · Sand Condo, Kajang'))
+    await press(button('Use'))
+    expect([homes()[0][1], within(seen()).getByRole('button', { name: 'In real homes' })]).toEqual(['In use', expect.anything()])
     await press(screen.getByRole('switch', { name: 'Show to customers' }))
     expect(within(seen()).queryByText('In real homes')).toBeNull()
     await pass(0)
     expect([docOf('2392').homes[0].ok, docOf('2392').homesOn]).toEqual([true, false])
   })
+  it('the first is what customers see first: moved up, moved down, shown first', async () => {
+    change('2392', { telling: 't1', homes: ['Sand', 'Oat', 'Stone'].map((colour, i) => ({ ...HOME, id: `h${i}`, ok: true, facts: { ...HOME.facts, colour } })) })
+    await draw('?brand=2990&model=2392')
+    await tab('Homes')
+    const does = async (home: string, what: string) => { await press(button(`More, 3S · ${home}`)); await press(screen.getByRole('menuitem', { name: what })); return homes().map(x => x[0]!.slice(5, 8)) }
+    expect([await does('Stone', 'Move up'), await does('Sand', 'Move down'), await does('Sand', 'Show first'), await does('Oat', 'Show first')]).toEqual([['San', 'Sto', 'Oat'], ['Sto', 'San', 'Oat'], ['San', 'Sto', 'Oat'], ['Oat', 'San', 'Sto']])
+    await pass(0)
+    expect(docOf('2392').homes.map(h => h.facts?.colour)).toEqual(['Oat', 'Sand', 'Stone'])
+  })
+  it('what is known of it is put right where it stands; taken down, a driver’s photo leaves it, Marketing’s own stays out of sight', async () => {
+    change('2392', { telling: 't1', homes: [{ ...HOME, ok: true, from: 'photo-0001' }, { ...HOME, id: 'h2', ok: true, facts: { colour: 'Oat' } }] })
+    await draw('?brand=2990&model=2392')
+    await tab('Homes')
+    await press(button('3S · Sand Condo, Kajang'))
+    type(screen.getByRole('textbox', { name: 'Colour' }), 'Linen')
+    await pass(900)
+    expect([docOf('2392').homes[0].facts?.colour, acts.saveMktProduct.mock.lastCall?.[3].homes?.[0]]).toEqual(['Linen', expect.not.objectContaining({ from: expect.anything() })])
+    await press(button('Take down'))
+    expect([homes().length, said()]).toEqual([1, 'Taken downUndo'])
+    await press(button('Undo'))
+    expect(homes().map(x => x[1])).toEqual(['In use', 'In use'])
+    await press(button('More, Oat'))
+    await press(screen.getByRole('menuitem', { name: 'Take down' }))
+    expect(homes().map(x => x[1])).toEqual(['In use', 'Not in use'])
+  })
+  it('the photos drivers took of it stand on top, and go on it with Use', async () => {
+    const row = sampleBook('new', SOFAS.kabbin)
+    const reads = db.rpc.getMockImplementation()!
+    change('Annsa', { kind: 'SOFA' })
+    const { key } = docOf('Annsa')
+    db.rpc.mockImplementation(async (name: string, a: object) => (name === 'mkt_delivery_book' ? { data: JSON.parse(JSON.stringify(row).replaceAll(SOFAS.kabbin, key)), error: null } : reads(name, a)))
+    made.press.mockResolvedValue({ ok: true, n: { new: 3, use: 1, no: 0 }, stands: 'use', home: { ...HOME, from: 'photo-0001' }, was: null })
+    await draw('?brand=2990&model=Annsa')
+    await tab('Homes')
+    const box = () => within(screen.getByRole('region', { name: 'New from deliveries' }))
+    expect([db.rpc.mock.calls.filter(c => c[0] === 'mkt_delivery_book').map(c => c[1]), box().getAllByRole('figure').length, box().getByRole('button', { name: 'All 5' })]).toEqual([[{ p_tab: 'new', p_key: key, p_from: 0 }], 4, expect.anything()])
+    await press(box().getAllByRole('button', { name: 'Use' })[0])
+    expect([made.press.mock.lastCall?.slice(0, 3), said()]).toEqual([['photo-0001', 'use', key], '1 photo in useUndo'])
+    // What stands on it changed: it is read again.
+    expect(db.rpc.mock.calls.filter(c => c[0] === 'mkt_product').length).toBeGreaterThan(1)
+  })
+  it('…and once the last of those that are here is pressed on, the next ones come by themselves', async () => {
+    change('Annsa', { kind: 'SOFA' })
+    const { key } = docOf('Annsa')
+    const book = (id: string, more: boolean) => ({
+      n: { new: 2, use: 0, no: 0 }, photos: [id], more, homes: {},
+      deliveries: [{ id: `d-${id}`, no: '2990-DO-TEST-9', on: '2026-12-31', town: 'Klang', home: 'Condo', sofas: [{ modelId: key, layout: '3S', parts: ['3S'] }], photos: [{ id, n: 1, path: `delivery/${id}/photo.webp`, stands: null, key: null, by: null, at: null, off: false, passed: [] }] }],
+    })
+    const reads = db.rpc.getMockImplementation()!
+    const books = [book('photo-0001', true), book('photo-0002', false)]
+    db.rpc.mockImplementation(async (name: string, a: object) => (name === 'mkt_delivery_book' ? { data: books.shift(), error: null } : reads(name, a)))
+    made.press.mockResolvedValue({ ok: true, n: { new: 1, use: 0, no: 1 }, stands: 'no', home: null, was: null })
+    await draw('?brand=2990&model=Annsa')
+    await tab('Homes')
+    const box = () => within(screen.getByRole('region', { name: 'New from deliveries' }))
+    expect(box().getByRole('heading').textContent).toBe('New from deliveries1+')
+    await press(box().getByRole('button', { name: 'Don’t use' }))
+    await pass(0)
+    expect([box().getByRole('img').getAttribute('src'), box().getByRole('heading').textContent, books.length]).toEqual([expect.stringContaining('photo-0002'), 'New from deliveries1', 0])
+  })
   // The review, 2026-12-27: a yes its owner took back in the POS stayed here.
-  it('a home of the POS’s that the POS has no more is shown to nobody, and no tick here brings it back', async () => {
+  it('a home of the POS’s that the POS has no more is shown to nobody, and nothing here brings it back', async () => {
     change('2392', { telling: 't1', homes: [{ id: 'h1', pos: 'product-stories/h1.jpg', url: 'https://pos.test/h1.jpg', mime: 'image/jpeg', area: 'Kajang', lay: '', say: 'We love it', ok: false, lost: true }] })
     await draw('?brand=2990&model=2392')
     await tab('Homes')
-    const yes = screen.getByRole('checkbox', { name: 'Taken back in the POS' })
-    expect([yes, yes.getAttribute('aria-checked'), within(seen()).queryByText('In real homes')]).toEqual([expect.objectContaining({ disabled: true }), 'false', null])
+    await press(button('Kajang'))
+    expect([screen.getByText('Taken back in the POS').tagName, screen.queryByRole('button', { name: 'Use' }), homes()[0][1], within(seen()).queryByText('In real homes')]).toEqual(['P', null, 'Not in use', null])
+    await press(button('More, Kajang'))
+    expect(screen.queryByRole('menuitem', { name: 'Use' })).toBeNull()
   })
 })
 

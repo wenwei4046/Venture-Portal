@@ -32,6 +32,12 @@ export function useMktShell(pathname: string): MktShellData | null {
     window.addEventListener('mkt:shell-reload', wrote)
     return () => window.removeEventListener('mkt:shell-reload', wrote)
   }, [])
+  useEffect(() => {
+    // How many photos from deliveries are new still: said with the answer to each press on one (deliveries/useDeliveries.ts), so nobody asks for it again.
+    const photos = (e: Event) => { const n: unknown = (e as CustomEvent).detail; if (typeof n === 'number') setData(was => was && { ...was, counts: { ...was.counts, product: n } }) }
+    window.addEventListener('mkt:new-photos', photos)
+    return () => window.removeEventListener('mkt:new-photos', photos)
+  }, [])
   return data
 }
 /** A line of the bell or a comment was read here: what counts them asks again. */
