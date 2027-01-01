@@ -10,20 +10,24 @@ import { readsOf } from './tools'
  */
 const kept = new Map<string, Catalogue>()
 
-export type CatalogueRead = { ok: true; cat: Catalogue } | { ok: false; code: string }
-export async function catalogueFor(client: SupabaseClient, brandId: string): Promise<CatalogueRead> {
+/** The version kept of a brand: what the database is asked to compare with. */
+export const knownOf = (brandId: string): string | null => kept.get(brandId)?.v ?? null
+/** What the database answered, taken in: the one kept where nothing changed, else the new one. null: it cannot be read. */
+export function takeIn(brandId: string, raw: unknown): Catalogue | null {
   const had = kept.get(brandId)
-  const { data, error } = await client.rpc('lead_ai_catalogue', { p_brand: brandId, p_known: had?.v ?? null })
-  if (error) return { ok: false, code: error.code ?? '' }
-  if (had && (data as { same?: boolean } | null)?.same) return { ok: true, cat: had }
-  const cat = catalogueOf(data)
-  if (!cat) return { ok: false, code: '' }
-  kept.set(brandId, cat)
-  return { ok: true, cat }
+  if (had && (raw as { same?: boolean } | null)?.same) return had
+  const cat = catalogueOf(raw)
+  if (cat) kept.set(brandId, cat)
+  return cat
 }
 
-/** Where each tool reads for a brand, and how new that is — for AI Agent › Tools. null: it could not be read, or not by this person. */
-export async function toolReads(client: SupabaseClient, brandId: string): Promise<Record<ToolId, Source[]> | null> {
-  const r = await catalogueFor(client, brandId)
-  return r.ok ? (Object.fromEntries(TOOLS.map(t => [t.id, readsOf(r.cat, t.id)])) as Record<ToolId, Source[]>) : null
+export type CatalogueRead = { ok: true; cat: Catalogue } | { ok: false; code: string }
+export async function catalogueFor(client: SupabaseClient, brandId: string): Promise<CatalogueRead> {
+  const { data, error } = await client.rpc('lead_ai_catalogue', { p_brand: brandId, p_known: knownOf(brandId) })
+  if (error) return { ok: false, code: error.code ?? '' }
+  const cat = takeIn(brandId, data)
+  return cat ? { ok: true, cat } : { ok: false, code: '' }
 }
+
+/** Where each tool reads for a brand, and how new that is — for AI Agent › Tools. */
+export const sourcesOf = (cat: Catalogue) => Object.fromEntries(TOOLS.map(t => [t.id, readsOf(cat, t.id)])) as Record<ToolId, Source[]>

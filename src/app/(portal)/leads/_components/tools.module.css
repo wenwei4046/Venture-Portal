@@ -46,3 +46,42 @@
 @media (max-width: 760px) {
   .read { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
+
+/* ── Replies (2027-01-02, PR 4): how one is made, what it costs, what is missing, the versions ── */
+.group { padding: 10px 10px 4px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: rgb(var(--lv-fg-4)); }
+.group:first-child { padding-top: 0; }
+.line { margin: 0; font-size: 13px; line-height: 1.5; color: rgb(var(--lv-fg-3)); }
+.ok { margin: 0; padding: 12px 0; font-size: 13px; line-height: 1.5; color: rgb(var(--lv-pos)); }
+.rules, .count { margin: 0; display: flex; flex-direction: column; font-size: 13px; line-height: 1.5; }
+.rules > div { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px; padding: 8px 0; border-top: 1px solid rgb(var(--lv-line-2)); }
+.rules > div:first-child, .count > div:first-child { border-top: none; }
+.rules dt { color: rgb(var(--lv-fg)); }
+.rules dd, .count dd { margin: 0; color: rgb(var(--lv-fg-3)); }
+.hands { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px 24px; font-size: 13px; line-height: 1.5; color: rgb(var(--lv-fg-2)); }
+.count { max-width: 520px; }
+.count > div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid rgb(var(--lv-line-2)); color: rgb(var(--lv-fg-2)); }
+.count dd { font-variant-numeric: tabular-nums; }
+
+.spend { max-width: 560px; display: flex; flex-direction: column; }
+.cost { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 64px; align-items: center; gap: 8px; padding: 16px 0; border-top: 1px solid rgb(var(--lv-line-2)); font-size: 14px; color: rgb(var(--lv-fg)); }
+.cost > b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cost > span:nth-of-type(2) { font-size: 13px; color: rgb(var(--lv-fg-4)); }
+.cost[data-over] > b { color: rgb(var(--lv-accent)); }
+.limit { width: 64px; height: 32px; padding: 0 8px; text-align: right; font-variant-numeric: tabular-nums; }
+.bar { grid-column: 1 / -1; height: 4px; border-radius: 999px; background: rgb(var(--lv-line-2)); overflow: hidden; }
+.bar > i { display: block; height: 100%; border-radius: 999px; background: rgb(var(--lv-pos)); }
+.cost[data-over] .bar > i { background: rgb(var(--lv-accent)); }
+
+.gaps td:nth-child(1), .gaps td:nth-child(4), .gaps td:nth-child(5) { white-space: nowrap; }
+.gaps td:nth-child(3) { font-variant-numeric: tabular-nums; }
+.gaps tr[data-done] td { color: rgb(var(--lv-fg-4)); text-decoration: line-through; }
+.gaps input { cursor: pointer; width: 16px; height: 16px; margin: 0; accent-color: rgb(var(--lv-pos)); }
+.versions { display: flex; flex-direction: column; margin-top: 12px; }
+.version { display: grid; grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1.2fr) 100px; align-items: center; gap: 16px; min-height: 52px; border-top: 1px solid rgb(var(--lv-line-2)); font-size: 13px; color: rgb(var(--lv-fg-3)); }
+.version > b { font-weight: 500; color: rgb(var(--lv-fg)); }
+.version > button { justify-self: end; }
+
+@media (max-width: 760px) {
+  .rules > div, .version { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 10px 0; }
+  .version > button { justify-self: start; margin-top: 6px; }
+}

@@ -25,7 +25,6 @@ export const INSTRUCTIONS: ReadonlyArray<[string, string]> = [
   ['One question at a time', 'Ask only one question per message.'],
   ['End with a question', 'End each reply with a short question to keep the chat going.'],
   ['No emoji', 'Do not use emoji.'],
-  ['Say it’s an assistant', 'If asked, say you are the brand’s automated assistant and a person can take over any time.'],
 ]
 export const SALES_HABITS: ReadonlyArray<[string, string]> = [
   ['Suggest a visit', 'When the customer is interested, suggest visiting the nearest showroom.'],
@@ -68,6 +67,10 @@ export interface AgentSettings {
   infoOff: string[]
   /** Tools: the look-ups this brand's agent may not use (2027-01-02). */
   toolsOff: string[]
+  /** Tools › Replies: the Test chat answers with the look-ups, every reply checked (lib/leads/turn). Off: as it did before. */
+  lookUp: boolean
+  /** Tools › Spending, US$: what answering customers may cost in a day and a month, and learning in a month. The database stops it there. */
+  spend: { day: number; month: number; learn: number }
   /** Memory › Settings, as drawn (learning itself is not built). */
   autoLearn: boolean
   learnOthers: boolean
@@ -86,7 +89,7 @@ export const DEFAULT_SETTINGS: AgentSettings = {
   internalName: '', goal: GOALS[0][1], tone: 'Friendly', toneNote: '', rules: ['Customer’s language', 'One question at a time'], instr: '',
   habits: [], sellNote: '', avoid: ['No stock promises'], avoidNote: '', blocked: [], length: 'Short',
   phone: { on: true, afterOn: true, after: 2, ask: 'May I have your mobile number? Our salesperson will WhatsApp you the details.', wordsOn: false, words: [], wordsAsk: '' },
-  unsure: true, upset: true, maxOn: false, maxReplies: 6, infoOff: [], toolsOff: [], autoLearn: true, learnOthers: false,
+  unsure: true, upset: true, maxOn: false, maxReplies: 6, infoOff: [], toolsOff: [], lookUp: true, spend: { day: 20, month: 600, learn: 150 }, autoLearn: true, learnOthers: false,
   howGoal: '', handNote: '', dirMore: [], dirLess: [], learn: DEFAULT_LEARN,
 }
 
@@ -105,6 +108,7 @@ const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fa
 export function settingsOf(raw: unknown, soulGoal = ''): AgentSettings {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const p = r.phone && typeof r.phone === 'object' ? (r.phone as Record<string, unknown>) : {}
+  const m = r.spend && typeof r.spend === 'object' ? (r.spend as Record<string, unknown>) : {}
   const d = DEFAULT_SETTINGS
   return {
     internalName: str(r.internalName),
@@ -124,7 +128,8 @@ export function settingsOf(raw: unknown, soulGoal = ''): AgentSettings {
       ask: str(p.ask, d.phone.ask), wordsOn: bool(p.wordsOn, false), words: list(p.words, 20), wordsAsk: str(p.wordsAsk),
     },
     unsure: bool(r.unsure, d.unsure), upset: bool(r.upset, d.upset), maxOn: bool(r.maxOn, false), maxReplies: num(r.maxReplies, 1, 999, d.maxReplies),
-    infoOff: list(r.infoOff, 300), toolsOff: list(r.toolsOff, 30), autoLearn: bool(r.autoLearn, d.autoLearn), learnOthers: bool(r.learnOthers, d.learnOthers),
+    infoOff: list(r.infoOff, 300), toolsOff: list(r.toolsOff, 30), lookUp: bool(r.lookUp, d.lookUp),
+    spend: { day: num(m.day, 0, 9999, d.spend.day), month: num(m.month, 0, 9999, d.spend.month), learn: num(m.learn, 0, 9999, d.spend.learn) }, autoLearn: bool(r.autoLearn, d.autoLearn), learnOthers: bool(r.learnOthers, d.learnOthers),
     howGoal: str(r.howGoal), handNote: str(r.handNote), dirMore: list(r.dirMore, 30), dirLess: list(r.dirLess, 30),
     learn: learnOf(r.learn),
   }
@@ -250,8 +255,8 @@ export function sourcesSummary(sources: AgentSource[], brandName: string, today:
 
 const pick = (table: ReadonlyArray<[string, string]>, chosen: string[]) => chosen.map(c => table.find(t => t[0] === c)?.[1]).filter(Boolean) as string[]
 
-/** What the settings add to the agent's instructions — the second block of its system prompt. */
-export function settingsPrompt(s: AgentSettings): string {
+/** What the settings add to the agent's instructions — the second block of its system prompt. `hand`: how the AI says that a person takes over. */
+export function settingsPrompt(s: AgentSettings, hand = 'set handoff to true'): string {
   const lines: string[] = []
   const tone = TONES.find(t => t[0] === s.tone)?.[1]
   lines.push(`# How you reply\nTone: ${s.tone}${tone ? ` — ${tone}` : ''}${s.toneNote.trim() ? ` ${s.toneNote.trim()}` : ''}`)
@@ -262,7 +267,7 @@ export function settingsPrompt(s: AgentSettings): string {
   if (sell.length) lines.push(`# Sales approach\n${sell.map(r => `- ${r}`).join('\n')}`)
   const avoid = [...pick(AVOIDS, s.avoid), ...(s.avoidNote.trim() ? [s.avoidNote.trim()] : [])]
   if (avoid.length) lines.push(`# What you avoid\n${avoid.map(r => `- ${r}`).join('\n')}`)
-  if (s.blocked.length) lines.push(`# Do not answer — set handoff to true and say a colleague will help\n${s.blocked.map(b => `- ${b}`).join('\n')}`)
+  if (s.blocked.length) lines.push(`# Do not answer — ${hand} and say a colleague will help\n${s.blocked.map(b => `- ${b}`).join('\n')}`)
   if (s.phone.on) {
     const when = [s.phone.afterOn ? `after ${s.phone.after} of your replies` : '', s.phone.wordsOn && s.phone.words.length ? `straight away when the customer mentions ${s.phone.words.join(', ')}` : ''].filter(Boolean)
     lines.push(`# The mobile number\nAsk for it ${when.join(', or ') || 'when the customer shows interest'}${s.phone.ask.trim() ? `, for example: "${s.phone.ask.trim()}"` : ''}. Never ask again once we have it.`)
@@ -270,7 +275,7 @@ export function settingsPrompt(s: AgentSettings): string {
     lines.push('# The mobile number\nDo not ask for it.')
   }
   const limits = [s.unsure ? 'when you are unsure of the answer' : '', s.upset ? 'when the customer is upset or complains' : '', s.maxOn ? `after ${s.maxReplies} of your replies in one conversation` : '', s.handNote.trim()].filter(Boolean)
-  if (limits.length) lines.push(`# When to hand to a person (set handoff to true)\n${limits.map(l => `- ${l}`).join('\n')}`)
+  if (limits.length) lines.push(`# When to hand to a person (${hand})\n${limits.map(l => `- ${l}`).join('\n')}`)
   return lines.join('\n\n')
 }
 
