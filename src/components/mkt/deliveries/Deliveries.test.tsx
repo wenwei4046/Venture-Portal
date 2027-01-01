@@ -9,10 +9,11 @@ import { sampleBook, sampleDeliveries, sampleHomes, SOFAS } from '@/test/mkt-sam
 // version is made, make.test.ts. Every delivery here is made up.
 
 type Row = Record<string, unknown>
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), press: vi.fn(), make: vi.fn(), back: vi.fn(async () => undefined), edit: vi.fn(), keep: vi.fn() }))
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), press: vi.fn(), make: vi.fn(), back: vi.fn(async () => undefined), edit: vi.fn(), keep: vi.fn(), open: vi.fn(async () => 'a picture'), save: vi.fn(async () => true) }))
 vi.mock('@/lib/marketing/delivery-actions', () => ({ pressMktDelivery: mocks.press, editMktDelivery: mocks.edit }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: mocks.rpc }) }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
+vi.mock('./picture', () => ({ opened: mocks.open, download: mocks.save }))
 vi.mock('./make', () => ({ makeHome: mocks.make, takeBack: mocks.back, keepEdit: mocks.keep }))
 // The editor itself: EditPhoto.test.tsx. Here, what it was opened with, and what becomes of what it hands over.
 vi.mock('./EditPhoto', () => ({
@@ -41,11 +42,16 @@ const database = async (id: string, what: string, key: string, home: HomePress |
   const { d, p } = find(id)
   if (seen !== (p.stands ?? 'new')) return { ok: false, reason: 'Somebody pressed on that photo meanwhile. Look at it again.', stale: true }
   const was = homes[id]
+  if (what === 'pin') { homes[id] = { ...was, pin: home?.pin || undefined }; return { ok: true, n: numbers(), stands: 'use', home: homes[id] as never, was: null } }
+  if (what === 'gone' || what === 'back') { p.off = what === 'gone'; return { ok: true, n: numbers(), stands: p.stands as 'no' | null, home: null, was: null } }
   if (what === 'facts') { homes[id] = { ...was, facts: home?.facts }; return { ok: true, n: numbers(), stands: 'use', home: homes[id] as never, was: null } }
   delete homes[id]
   if (what === 'use') { Object.assign(p, { stands: 'use', key, at: '2026-12-31T09:00:00Z' }); homes[id] = { id: home!.id, path: home!.path, mime: 'image/jpeg', from: id, area: '', lay: '', say: '', ok: true, facts: home!.facts } }
   if (what === 'new') Object.assign(p, { stands: null, key: null, passed: (p.passed as string[]).filter(k => k !== key) })
-  if (what === 'no' && p.stands === 'use') Object.assign(p, { stands: 'no' })
+  if (what === 'no' && p.stands === 'use') {
+    const passed = (p.passed as string[]).filter(k => k !== p.key)
+    Object.assign(p, { stands: null, key: null, passed: (d.sofas as Row[]).every(s => passed.includes(s.modelId as string)) ? [] : passed })
+  }
   else if (what === 'no') {
     p.passed = [...(p.passed as string[]), key]
     if ((d.sofas as Row[]).every(s => (p.passed as string[]).includes(s.modelId as string))) Object.assign(p, { stands: 'no', key })
@@ -215,10 +221,56 @@ describe('Undo', () => {
     await draw()
     await press(button(/^In use/))
     await press(button('Take down'))
-    expect([said(), tabs()]).toEqual(['Taken downUndo', ['New8', 'In use1', 'Not used2']])
+    // Loo, 2 January: "when press take down, i want it back to the original place , so that can reselect again".
+    expect([said(), tabs()]).toEqual(['Taken down: it is new againUndo', ['New9', 'In use1', 'Not used1']])
     await press(button('Undo'))
-    expect(mocks.press).toHaveBeenLastCalledWith('photo-0009', 'use', SOFAS.kabbin, expect.objectContaining({ id: 'h9', path: 'product/h9/home.jpg', place: 0 }), 'no')
+    expect(mocks.press).toHaveBeenLastCalledWith('photo-0009', 'use', SOFAS.kabbin, expect.objectContaining({ id: 'h9', path: 'product/h9/home.jpg', place: 0 }), 'new')
     expect([makes.length, tabs()]).toEqual([0, ['New8', 'In use2', 'Not used1']])
+  })
+})
+
+// 2027-01-02 — Loo, after the first photos: "can press delete right click, then will remove"; "add one pin action … will send this prefer photo first".
+describe('a right click on a photo', () => {
+  const list = async (el: HTMLElement) => { await act(async () => { fireEvent.contextMenu(el, { button: 2, clientX: 5, clientY: 5 }); await vi.advanceTimersByTimeAsync(0) }); return screen.queryAllByRole('menuitem').map(x => x.textContent) }
+  const photo = () => screen.getByRole('button', { name: /^Photo \d of \d, / })
+  const pick = async (name: string) => press(screen.getByRole('menuitem', { name }))
+  it('Delete: it is gone, the next one stands there; Undo brings it back', async () => {
+    await draw()
+    expect(await list(photo())).toEqual(['Edit', 'Download', 'Delete'])
+    await pick('Delete')
+    expect([mocks.press.mock.lastCall, said(), tabs(), shown()]).toEqual([['photo-0001', 'gone', SOFAS.kabbin, null, 'new'], 'DeletedUndo', ['New7', 'In use2', 'Not used1'], 'Photo 1 of 3, KABBIN'])
+    await press(button('Undo'))
+    expect([mocks.press.mock.lastCall, tabs()]).toEqual([['photo-0001', 'back', SOFAS.kabbin, null, 'new'], ['New8', 'In use2', 'Not used1']])
+  })
+  it('another of its delivery, from its small picture, and one that was not used', async () => {
+    await draw()
+    await list(button('Photo 3'))
+    await pick('Delete')
+    expect([mocks.press.mock.lastCall?.slice(0, 2), shown()]).toEqual([['photo-0003', 'gone'], 'Photo 1 of 3, KABBIN'])
+    await press(button(/^Not used/))
+    expect(await list(photo())).toEqual(['Edit', 'Download', 'Delete'])
+  })
+  it('of one in use: Pin and Take down, no Delete; whoever looks alone may save it', async () => {
+    await draw()
+    await press(button(/^In use/))
+    expect(await list(photo())).toEqual(['Pin', 'Download', 'Take down'])
+    await pick('Pin')
+    expect([mocks.press.mock.lastCall, said(), photo().textContent, button('Pinned').getAttribute('aria-pressed')]).toEqual([[expect.any(String), 'pin', '', { pin: true }, 'use'], 'Pinned: shown and sent firstUndo', 'Pinned', 'true'])
+    await press(button('Pinned'))
+    expect([mocks.press.mock.lastCall?.[3], said(), photo().textContent]).toEqual([{ pin: false }, 'Not pinned any moreUndo', ''])
+    cleanup()
+    await draw(false)
+    expect(await list(photo())).toEqual(['Download'])
+  })
+  it('Download: the photo as it stands, under its product’s name', async () => {
+    await draw()
+    await list(photo())
+    await pick('Download')
+    expect([mocks.open.mock.lastCall, mocks.save.mock.lastCall]).toEqual([['/files/marketing/delivery/photo-0001/photo.webp'], ['a picture', 'KABBIN, photo 1']])
+    mocks.save.mockResolvedValueOnce(false)
+    await list(photo())
+    await pick('Download')
+    expect(said()).toBe('The photo could not be saved')
   })
 })
 
@@ -400,7 +452,19 @@ describe('in use, and not used', () => {
     expect([sent(), tabs()]).toEqual([[`photo-0011 use ${SOFAS.kabbin}`], ['New8', 'In use3', 'Not used']])
     // Undone, it lies among those not used again.
     await press(button('Undo'))
-    expect([sent()[1], tabs()]).toEqual([`photo-0011 no ${SOFAS.kabbin}`, ['New8', 'In use2', 'Not used1']])
+    expect([sent().slice(1), tabs(), rows().length]).toEqual([[`photo-0011 new ${SOFAS.kabbin}`, `photo-0011 no ${SOFAS.kabbin}`], ['New8', 'In use2', 'Not used1'], 1])
+  })
+  it('found back, used, and taken down later: it is new under its product, not only in the number', async () => {
+    await draw()
+    await press(button(/^Not used/))
+    await press(button('Use'))
+    await makes[0].done()
+    await press(button(/^In use/))
+    await press(button('Photo 3'))
+    await press(button('Take down'))
+    expect([sent().at(-1), tabs()]).toEqual([`photo-0011 no ${SOFAS.kabbin}`, ['New9', 'In use2', 'Not used']])
+    await press(button(/^New/))
+    expect(rows().at(-1)).toBe('KABBIN2A + L · Sand1')
   })
   it('the others of a delivery say where they are, and lead there', async () => {
     await draw()
@@ -413,6 +477,10 @@ describe('in use, and not used', () => {
     await draw()
     await press(button(/^In use/))
     expect(screen.getByText('Taken back in the ERP')).toBeInTheDocument()
+    // Taken down, it stands nowhere any more: there is no way back to promise.
+    await press(screen.getByRole('button', { name: 'Photo 1' }))
+    await press(button('Take down'))
+    expect([said(), tabs()]).toEqual(['Taken down', ['New8', 'In use1', 'Not used1']])
   })
   /** One delivery to begin with, the next one after it. */
   const inTwo = () => mocks.rpc.mockImplementation(async (_: string, a: { p_from: number }) => ({

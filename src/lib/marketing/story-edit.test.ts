@@ -127,6 +127,19 @@ describe('two at once', () => {
   })
 })
 
+// 2027-01-02 — Loo: "add one pin action … will send this prefer photo first".
+describe('a home’s pin', () => {
+  const home = (more = {}) => ({ id: 'h1', area: 'Klang', lay: '', say: '', ok: true, path: 'product/h1/a.jpg', ...more }) as ProductFields['homes'][number]
+  const sent = (homes: ProductFields['homes'], was = [home()]) => productPatch({ ...fields(), homes: was }, { ...fields(), homes }).homes?.map(h => h.pin)
+  it('is sent, and so is that it has none any more; one nobody uses has none', () => {
+    expect([sent([home({ pin: true })]), sent([home({ say: 'x' })], [home({ pin: true })]), sent([home({ ok: false, pin: true })])]).toEqual([[true], [false], [false]])
+  })
+  it('pinned by one while another wrote on it: both stand', () => {
+    const was = { ...fields(), homes: [home()] }
+    expect(rebaseProduct({ ...was, homes: [home({ say: 'So bright' })] }, was, { ...was, homes: [home({ pin: true })] }).homes).toEqual([home({ say: 'So bright', pin: true })])
+  })
+})
+
 // The second look at #1380. A yes is somebody's to a photo of their own home: taken back by whoever else, it comes back with a new tick alone.
 describe('a home’s yes', () => {
   const home = (more = {}) => ({ id: 'h1', area: 'Klang', lay: '', say: '', ok: true, path: 'product/h1/a.jpg', ...more }) as ProductFields['homes'][number]

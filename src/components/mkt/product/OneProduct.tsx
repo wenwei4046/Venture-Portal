@@ -332,7 +332,7 @@ export default function OneProduct({ brand, co, doc: read, rows, series: all, na
           {v.tab === 'story' ? <StoryTab d={d} can={can} v={v} go={go} put={put} cut={cut} names={names[d.kind] ?? []} onName={(name, on) => onName(d.kind, name, on)} onAdd={addItem} onFiles={toItem} onLibrary={x => setPicking({ item: x.id, side: x.two && v.side === 1 ? 'p1' : 'm' })} busy={!!busy} />
             : v.tab === 'spec' ? <SpecTab d={d} can={can} put={put} cut={cut} onWarranty={() => onWarranty(d.kind)} />
               : v.tab === 'photos' ? <PhotosTab d={d} can={can} put={put} cut={cut} onFiles={toPhotos} onLibrary={() => setPicking('photos')} busy={!!busy} />
-                : <HomesTab d={d} can={can} put={put} cut={cut} tell={edit.tell} onFiles={toHomes} onLibrary={() => setPicking('homes')} busy={!!busy} onAgain={onAgain} />}
+                : <HomesTab d={d} used={doc.homes.flatMap(h => h.from ?? []).join(' ')} can={can} put={put} cut={cut} tell={edit.tell} onFiles={toHomes} onLibrary={() => setPicking('homes')} busy={!!busy} onAgain={onAgain} />}
         </div>
       </section>
       <section className={s.right} aria-label="What customers see">

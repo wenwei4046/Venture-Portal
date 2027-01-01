@@ -151,8 +151,10 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .homeName { display: grid; line-height: 20px; }
 .homeName > small { overflow: hidden; text-overflow: ellipsis; font-size: var(--mv-s); font-weight: 400; color: rgb(var(--mv-grey)); }
 .itemRow > .done > svg { width: 15px; height: 15px; }
-.body > .use { justify-self: start; }
-.body > .use > svg { width: 16px; height: 16px; }
+.pair { display: flex; flex-wrap: wrap; gap: 8px; }
+.body .use { justify-self: start; }
+.body .use > svg { width: 16px; height: 16px; }
+.body .use[aria-pressed='true'] { color: var(--mv-pro); background: color-mix(in srgb, var(--mv-pro) 14%, transparent); }
 .body > .use[data-yes] { color: rgb(var(--mv-white)); background: var(--mv-pro); }
 .body > .use[data-yes]:hover { background: color-mix(in srgb, var(--mv-pro) 86%, rgb(var(--mv-black))); }
 .item[data-on] .body dd > input { background: rgb(var(--mv-sheet)); }
@@ -261,7 +263,7 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
   .spec :is(th, td) > span { min-height: 44px; padding-block: 12px; }
   .spec td > .given { top: 10px; }
   .spec td > .given::before { content: ''; position: absolute; inset: -10px -6px; }
-  .body > .use, .fresh figcaption > button { height: 44px; }
+  .body .use, .fresh figcaption > button { height: 44px; }
   .switch::before { content: ''; position: absolute; inset: -9px -6px; }
   .right > .paneHead { gap: 4px; }
   .looks > button:nth-child(2), .wide { display: none; }

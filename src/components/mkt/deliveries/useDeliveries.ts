@@ -73,8 +73,12 @@ export interface Deliveries {
   load: (tab: DeliveryTab, more?: boolean) => void
   /** Put in use for this product, with what is known of the home. */
   putInUse: (row: DeliveryRow, photo: DeliveryPhoto, product: { key: string; name: string }, facts: HomeFacts) => void
-  /** Not for the product its row is of; or, of one in use, taken down. */
+  /** Not for the product its row is of; or, of one in use, taken down: it is new again. */
   notInUse: (row: DeliveryRow, photo: DeliveryPhoto) => void
+  /** Deleted, of one that is not in use. */
+  remove: (row: DeliveryRow, photo: DeliveryPhoto) => void
+  /** One in use: it stands first wherever homes are shown, and an AI sends it first — or not any more. */
+  pin: (photo: DeliveryPhoto, on: boolean) => void
   /** What is known of these homes in use, put right. */
   fix: (photos: readonly string[], facts: HomeFacts) => void
   /** One that is not in use, as somebody changed it by hand — null: the driver's own again. Answers why it could not be kept. */
@@ -90,12 +94,17 @@ export function useDeliveries(say: Tell, { only, onProduct }: { only?: string; o
   const now = useSyncExternalStore(watch, () => going, () => going)
   // ── What is known of a home in use: kept a moment after the typing stops ──
   const [fixing, setFixing] = useState<Readonly<Record<string, HomeFacts>>>({})
+  /** Pinned, or not any more, and not answered yet. */
+  const [pins, setPins] = useState<Readonly<Record<string, boolean>>>({})
   // What is on its way stands over what was read.
   const shown = useMemo<Desk>(() => {
     const over = now.reduce((d, g) => withPhoto(d, g.photo, () => g.as), desk)
-    const homes = Object.fromEntries(Object.entries(over.homes).map(([id, h]) => [id, fixing[id] ? homeWith(h, fixing[id]) : h]))
+    const homes = Object.fromEntries(Object.entries(over.homes).map(([id, h]) => {
+      const as = fixing[id] ? homeWith(h, fixing[id]) : h
+      return [id, id in pins ? { ...as, pin: pins[id] || undefined } : as]
+    }))
     return { ...over, homes }
-  }, [desk, now, fixing])
+  }, [desk, now, fixing, pins])
   const live = useRef({ desk, shown, onProduct })
   live.current = { desk, shown, onProduct }
 
@@ -167,7 +176,14 @@ export function useDeliveries(say: Tell, { only, onProduct }: { only?: string; o
       stop.now = true
       const mine = going.find(g => g.photo === photo.id)
       if (mine) setGoing(going.filter(g => g !== mine))
-      void done.then(x => { if (x) void send(row, x.as, photo.stands === 'no' ? 'no' : 'new', key, seen => pressMktDelivery(photo.id, photo.stands === 'no' ? 'no' : 'new', row.key, null, seen)) })
+      // New again; found back among those not used, it lies there again — not for any product it was not for.
+      const not = photo.stands === 'no' ? [...photo.passed.filter(k => k !== row.key), row.key] : []
+      void done.then(x => {
+        if (x) [['new', row.key] as const, ...not.map(k => ['no', k] as const)].reduce((p, [what, k]) => {
+          void send({ ...row, key: k }, p, what, key, seen => pressMktDelivery(photo.id, what, k, null, seen))
+          return pressed(p, row.d, what, k, { name: '', at: '' })
+        }, x.as)
+      })
     })
   }, [send, tell])
 
@@ -175,7 +191,9 @@ export function useDeliveries(say: Tell, { only, onProduct }: { only?: string; o
     const down = photo.stands === 'use'
     const key = photo.key ?? row.key
     const done = send(row, photo, 'no', key, seen => pressMktDelivery(photo.id, 'no', row.key, null, seen))
-    tell(down ? 'Taken down' : 'Not used', () => void done.then(x => {
+    // One the ERP took back stands nowhere then, and is not put in use again.
+    if (down && photo.off) return tell('Taken down')
+    tell(down ? 'Taken down: it is new again' : 'Not used', () => void done.then(x => {
       if (!x) return
       const { was } = x.r
       // The very version that was there, in the place it had.
@@ -183,6 +201,23 @@ export function useDeliveries(say: Tell, { only, onProduct }: { only?: string; o
       else void send(row, x.as, 'new', key, seen => pressMktDelivery(photo.id, 'new', row.key, null, seen))
     }))
   }, [send, tell, putInUse])
+
+  const remove = useCallback((row: DeliveryRow, photo: DeliveryPhoto) => {
+    const key = photo.key ?? row.key
+    const done = send(row, photo, 'gone', key, seen => pressMktDelivery(photo.id, 'gone', row.key, null, seen))
+    tell('Deleted', () => void done.then(x => { if (x) void send(row, x.as, 'back', key, seen => pressMktDelivery(photo.id, 'back', row.key, null, seen)) }))
+  }, [send, tell])
+
+  const pin = useCallback((photo: DeliveryPhoto, on: boolean) => {
+    setPins(was => ({ ...was, [photo.id]: on }))
+    void inLine([photo.id], () => pressMktDelivery(photo.id, 'pin', '', { pin: on }, 'use')).catch(lost).then(r => {
+      if (r.ok && r.home) { const { home } = r; setDesk(was => ({ ...was, homes: { ...was.homes, [photo.id]: home } })) }
+      setPins(was => (was[photo.id] === on ? Object.fromEntries(Object.entries(was).filter(([id]) => id !== photo.id)) : was))
+      if (!r.ok) return tell(r.reason)
+      if (photo.key) { forget('2990', photo.key); live.current.onProduct?.(photo.key) }
+    })
+    tell(on ? 'Pinned: shown and sent first' : 'Not pinned any more', () => pin(photo, !on))
+  }, [tell])
 
   const unsaved = useRef<Record<string, HomeFacts>>({})
   const timer = useRef(0)
@@ -233,7 +268,7 @@ export function useDeliveries(say: Tell, { only, onProduct }: { only?: string; o
 
   const n = useMemo(() => now.reduce((c, g) => moved(c, g.from, g.to), desk.n), [desk.n, now])
   const busy = useMemo(() => new Set(now.flatMap(g => (g.to === 'use' ? [g.photo] : []))), [now])
-  return { desk: shown, n, reading, failed, busy, load: useCallback((t: DeliveryTab, more?: boolean) => void load(t, more), [load]), putInUse, notInUse, fix, edit }
+  return { desk: shown, n, reading, failed, busy, load: useCallback((t: DeliveryTab, more?: boolean) => void load(t, more), [load]), putInUse, notInUse, remove, pin, fix, edit }
 }
 /** The file that stands for a photo: as somebody changed it by hand, else as the driver took it. */
 export const standsAs = (p: DeliveryPhoto) => p.edit ?? p.path

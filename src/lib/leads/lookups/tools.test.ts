@@ -170,6 +170,14 @@ describe('3 · photos and a video', () => {
     l.docs[0].homes[0].ok = false
     expect(look(catalogueOf(l)!, 'get_product_media', { product: '7101', show: 'photos' }).is).toBe('none')
   })
+  // 2027-01-02 — Loo: "so that ai if want to send to customer, or sales person want to show customer, then will send this prefer photo first. wont randomly pick to send".
+  it('a home Marketing pinned goes before every other picture; what the customer asked for is still looked for first', () => {
+    const c = catalogueOf(structuredClone(LIST_2990))!
+    const [home] = c.products[0].doc!.homes
+    c.products[0].doc!.homes = [{ ...home, id: 'h8', path: 'product/h8/file' }, { ...home, id: 'h9', path: 'product/h9/file', pin: true }]
+    const sent = (more = {}) => files(look(c, 'get_product_media', { product: '7101', show: 'photos', ...more })).map(f => f[2])
+    expect([sent(), sent({ of: 'the headrest' })]).toEqual([['product/h9/file', 'product/p1/file', 'product/p2/small.jpg'], ['product/p2/small.jpg', 'product/h9/file', 'product/p1/file']])
+  })
   it('a home says condo or landed and its colour where they are known, never its town', () => {
     const l = structuredClone(LIST_2990)
     Object.assign(l.docs[0].homes[0], { facts: { homeType: 'Condo', colour: 'Pearl', town: 'Ipoh', deliveredMonth: '2026-12' } })

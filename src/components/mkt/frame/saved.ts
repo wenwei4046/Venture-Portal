@@ -16,3 +16,17 @@ export function saveFile(file: string, name: string) {
   a.download = name
   a.click()
 }
+/** A picture the page made itself, saved under this name: on a phone through its share sheet, which is the way into its photos; on a computer downloaded. */
+export async function savePicture(jpg: Blob, name: string) {
+  const file = new File([jpg], name, { type: jpg.type })
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    // Closed without a choice: nothing is saved, and nothing was wrong. Refused, for the press was too long ago by then: downloaded after all.
+    const over = await navigator.share({ files: [file] }).then(() => true, e => (e as Error)?.name === 'AbortError')
+    if (over) return
+  }
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(file)
+  a.download = name
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+}

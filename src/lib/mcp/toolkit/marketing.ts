@@ -963,7 +963,7 @@ const PRODUCTS: readonly PortalTool[] = [
     name: 'marketing_product_story',
     title: 'Product story',
     area: 'Marketing',
-    about: 'One furniture product as a customer may be told of it: its kind and series, its price, the sizes, modules, heights and fabrics there are, its spec (material, foam, legs, care, warranty …), its story in Marketing\'s words, its photos, the real homes it was delivered to, each with its layout and colour — and what nobody has written yet. No cost and no margin.',
+    about: 'One furniture product as a customer may be told of it: its kind and series, its price, the sizes, modules, heights and fabrics there are, its spec (material, foam, legs, care, warranty …), its story in Marketing\'s words, its photos, the real homes it was delivered to, each with its layout and colour, those Marketing likes best first — and what nobody has written yet. No cost and no margin.',
     also: 'read product 2392 sofa mattress bedframe material leather foam frame legs cover washable care warranty size seat height dimensions fabric colours recliner what is it made of customer question',
     pages: ['/marketing/product'],
     may: reads,
