@@ -68,7 +68,7 @@ describe('Overview’s outlets agree with the report’s showroom page, on the s
     expect(kj.parts!.length).toBeGreaterThan(1)
     expect(new Set(kj.parts!.map(p => p.name)).size).toBe(kj.parts!.length)
     const [all, sum] = [pathOf([kj], ALL), kj.parts!.map(p => pathOf([p], ALL))]
-    for (const k of ['spend', 'lead', 'inq', 'asked', 'visits', 'orders', 'sales', 'blank'] as const) expect(sum.reduce((n, p) => n + p[k], 0), k).toBeCloseTo(all[k], 1)
+    for (const k of ['spend', 'lead', 'inq', 'asked', 'visits', 'ads', 'organic', 'came', 'meta', 'orders', 'sales', 'blank'] as const) expect(sum.reduce((n, p) => n + p[k], 0), k).toBeCloseTo(all[k], 1)
     expect(kj.parts!.map(p => p.name)).toContain('Carres')
     expect(pj.parts).toBeUndefined()
   })
@@ -114,7 +114,7 @@ describe('the inquiries of a showroom', () => {
 describe('a rate over inquiries, one outlet’s missing', () => {
   const [NOV, DEC] = [{ from: '2026-11-01', to: '2026-11-20' }, { from: '2026-12-01', to: TODAY }]
   const shop = (id: string, inq: number, visits: number, unsaid: Outlet['unsaid'] = [], unspent: Outlet['unspent'] = []): Outlet =>
-    ({ id, name: id, brand: { code: id, name: id }, also: [], unsaid, unspent, late: null, days: [NOV, DEC].map(d => [d.from, 1000, 1000, inq, inq, visits, 0, 0, 0]) })
+    ({ id, name: id, brand: { code: id, name: id }, also: [], unsaid, unspent, late: null, days: [NOV, DEC].map(d => [d.from, 1000, 1000, inq, inq, visits, 0, 0, 0, inq, visits, 0]) })
   const moves = (l: Outlet[]) => (['inq', 'cpl', 'vr'] as const).map(k => movedOf(k, pathOf(l, DEC), 20, pathOf(l, NOV), 20))
   it('is of the others alone: it neither rises nor falls, and says whose part it is without', () => {
     // The same money, inquiries and visits in both: it said CPL ↑ 450% and visit rate ↑ 40.9 pts.
@@ -130,6 +130,52 @@ describe('a rate over inquiries, one outlet’s missing', () => {
     expect(lessOf('cpl', [shop('IR', 10, 5, [], [DEC]), shop('PJ', 100, 5, [DEC], [day])], DEC, TODAY)).toBe('without IR and PJ')
     expect(lessOf('cpl', [shop('PJ', 100, 5, [{ from: '2026-12-08', to: '2026-12-08' }], [day])], DEC, TODAY)).toBe(`without ${sayDays({ from: '2026-12-05', to: '2026-12-08' }, TODAY)}`)
     expect(lessOf('vr', [shop('PJ', 100, 5, [], [DEC])], DEC, TODAY)).toBe('without ')
+  })
+})
+// 1 Jan 2027, the owner: "visit rate = 广告来的 visit ÷ 广告的 inquiries；closing rate = 成交 ÷ 全部到店的 visit". Facebook and Instagram are
+// ads; XHS, Google and WhatsApp are not, for nobody counts their inquiries.
+describe('the visit rate is of the ads alone', () => {
+  const DEC = { from: '2026-12-01', to: TODAY }
+  const chat = (id: string, channel: string, ad = '', over: object = {}) => ({ id, channel, brandId: null, ad, name: 'Somebody', phone: null, phoneState: null, createdAt: '2026-12-02T02:00:00Z', outletId: 'o2', agent: '', repAt: null, repBy: '', crAt: null, appt: null, apptAt: null, shown: null, cameAt: null, closedAt: null, sale: null, lostAt: null, ...over })
+  const visit = (i: number, source: string, over: object = {}) => ({ id: `v${i}`, outletId: 'o2', visitOn: '2026-12-05', name: 'Somebody', phone: null, salesPerson: null, brand: null, source, products: null, status: 'follow_up', purchaseOn: null, orderNo: null, sales: null, contactId: null, updatedAt: null, ...over })
+  const read = (over: object) => {
+    const raw = { ...RAW, crm: [], lv: [], spend: [], visits: [], sheetInq: [{ b: 'PJ', day: '2026-12-04', n: 20 }], ...over }
+    const data = toReportData(raw, NOW)
+    const v = buildView(data, { ...DEFAULT_STATE, screen: 'branch', branch: 'PJ', period: 'custom', cFrom: DEC.from, cTo: DEC.to }, viewerFrom(RAW.scope, { name: '', title: '' }, true))
+    return { path: (id: string) => pathOf(outletsOf(data, RAW.branches, { ...ALL, gaps: [] }).filter(o => o.id === id), DEC), report: new Map(v.kpis.map(k => [k.label, k])) }
+  }
+  const SOURCES = ['facebook', 'facebook', 'facebook', 'instagram', 'organic', 'organic', 'xhs', 'google', 'whatsapp', 'referral']
+  it('everybody who came is counted, and only who an ad brought is in the rate', () => {
+    const { path, report } = read({ visits: SOURCES.map((x, i) => visit(i, x, i < 5 ? { status: 'close_sales', purchaseOn: '2026-12-05', sales: 100 } : {})) })
+    const p = path('PJ')
+    expect([p.visits, p.ads, p.organic, FIGURES.visits.how!(p, 20)]).toEqual([10, 4, 2, 'Ads 4 · Organic 2 · Other 4'])
+    expect([FIGURES.vr.of(p, 20), FIGURES.vr.how!(p, 20)]).toEqual([4 / 20, '4 visits from ads ÷ 20 inquiries from ads'])
+    // What closed is of everybody who came, as before.
+    expect(FIGURES.cv.of(p, 20)).toBe(5 / 10)
+    // The report says the same.
+    expect([report.get('Visits')!.value, report.get('Visit rate')!.value, report.get('Visit rate')!.help]).toEqual(['10', '20.0%', expect.stringContaining('4 visits from ads ÷ 20 inquiries from ads = 20.0%')])
+    expect(report.get('Visits')!.help).toContain('10 = 4 from Facebook / Instagram + 6 from elsewhere')
+  })
+  it('a visit goes by the Source that was written, never by the chat its number is found in', () => {
+    const lv = [chat('a', 'messenger', 'ad1'), chat('b', 'whatsapp'), chat('c', 'messenger', 'ad1', { cameAt: '2026-12-06T02:00:00Z' })]
+    const { path, report } = read({ lv, visits: [visit(1, 'organic', { contactId: 'a' }), visit(2, 'facebook', { contactId: 'b' })] })
+    // The third has no line in the log: Customer Service marked that they came, and its chat is all there is to go by.
+    const p = path('PJ')
+    expect([p.visits, p.ads, p.organic]).toEqual([3, 2, 1])
+    expect(report.get('Visits')!.help).toContain('3 = 2 from Facebook / Instagram + 1 from elsewhere')
+  })
+  it('a month nobody counted for it goes by its own chats, those of Facebook and Instagram', () => {
+    const { path, report } = read({ sheetInq: [], lv: [chat('a', 'messenger'), chat('b', 'instagram'), chat('c', 'whatsapp')], visits: [visit(1, 'facebook'), visit(2, 'xhs')] })
+    const p = path('PJ')
+    // Who walked in from XHS is an inquiry too, as before, and none of an ad's.
+    expect([p.inq, p.meta, FIGURES.vr.of(p, 20)]).toEqual([4, 2, 1 / 2])
+    expect(report.get('Visit rate')!.value).toBe('50.0%')
+  })
+  it('a team’s: who kept an appointment, by how they first wrote — an ad, a form or Messenger, or WhatsApp with none', () => {
+    const asked = (i: number, channel: string, ad: string, kept: boolean) => ({ id: `c${i}`, brand: 'dc', channel, ad, form: '', name: 'Somebody', phone: null, status: 'new', amount: null, agent: '', createdAt: '2026-12-02T02:00:00Z', repAt: null, repBy: '', crAt: null, wonAt: null, apAt: kept ? '2026-12-06T02:00:00Z' : null, apState: kept ? 'attended' : null })
+    const { path } = read({ crm: [asked(1, 'whatsapp', 'x', true), asked(2, 'whatsapp', 'x', false), asked(3, 'messenger', '', false), asked(4, 'whatsapp', 'x', false), asked(5, 'whatsapp', '', true), asked(6, 'whatsapp', '', false)] })
+    const p = path('DC')
+    expect([p.inq, p.meta, p.visits, FIGURES.visits.how!(p, 20), FIGURES.vr.of(p, 20)]).toEqual([6, 4, 2, 'Ads 1 · Other 1', 1 / 4])
   })
 })
 describe('the ad spend of a team', () => {
@@ -201,7 +247,7 @@ describe('an outlet', () => {
     expect(brandOf({ id: 'X1', name: 'Somewhere Else', crmBrand: null })).toEqual({ code: 'X1', name: 'Somewhere Else' })
   })
   it('that did nothing in these days has no row; the most sold stands first', () => {
-    const quiet: Outlet = { ...outlets[0], id: 'Q', days: [['2026-10-01', 5, 5, 0, 0, 0, 0, 0, 0]] }
+    const quiet: Outlet = { ...outlets[0], id: 'Q', days: [['2026-10-01', 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0]] }
     const rows = outletRows([quiet, ...outlets], { from: '2026-12-01', to: '2026-12-20' })
     expect(rows.map(r => r.outlet.id)).not.toContain('Q')
     expect(rows.map(r => r.path.sales)).toEqual([...rows.map(r => r.path.sales)].sort((a, b) => b - a))
