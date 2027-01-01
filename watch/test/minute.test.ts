@@ -148,10 +148,19 @@ describe('two missed answers and it is down; three good ones and it is back', ()
     expect([...(await open()), ...(await closed())]).toEqual([])
   })
 
-  it('two misses in a row are two as they were asked: a cron that comes seldom still rings', async () => {
+  // "停了 5 小时 2 分钟", of two hiccups with the watch standing still between them.
+  it('a miss before the watch itself stood still and one after it are not yet an outage; one more is, and began there', async () => {
     w.answers.db = late
     await w.work(T0)
-    await w.work(T0 + 7 * MIN)
+    await w.work(T0 + 300 * MIN)
+    expect(w.rang).toEqual([])
+    await w.work(T0 + 301 * MIN)
+    expect(w.rang.map((r) => r.message)).toMatchObject([{ title: 'Venture 资料库停了', body: expect.stringMatching(/^15:43 开始。/) as string }])
+  })
+
+  it('but a cron that only comes seldom still rings, one look later', async () => {
+    w.answers.db = late
+    for (const i of [0, 7, 14]) await w.work(T0 + i * MIN)
     expect(w.titles()).toEqual(['Venture 资料库停了'])
   })
 
@@ -261,6 +270,7 @@ describe('the same thing is not said twice', () => {
     w.answers.db = lost
     await w.minutes(2)
     expect(w.titles()).toEqual(['Venture 登入、资料库停了', 'Venture 资料库停了'])
+    const stoppedFor = async () => w.rang.at(-1)!.message.body
     // The sign-in is silent too, in the other problem: the whole machine is the likelier cause.
     expect(w.rang[1]!.message.body).toBe('15:45 开始。可能是整台 Supabase 机器停了，像 12 Dec 2026 那次。')
     const all = await open()
@@ -271,6 +281,25 @@ describe('the same thing is not said twice', () => {
     w.answers.auth = WELL.auth
     await w.minutes(3)
     expect(w.rang[2]!.message).toMatchObject({ title: 'Venture 登入恢复了', body: expect.stringMatching(/资料库还停着。$/) as string })
+    // The sign-in's own time, from its first miss to its first good answer.
+    expect(await stoppedFor()).toBe('停了 5 小时 4 分钟（10:43–15:47）。资料库还停着。')
+  })
+
+  it('恢复了 of only some of a problem’s places tells their time, not the problem’s', async () => {
+    w.answers.db = late
+    await w.minutes(4)
+    w.answers.auth = late
+    await w.minutes(2)
+    w.answers.auth = WELL.auth
+    await w.minutes(30)
+    w.push.reply = () => new Response(null, { status: 503 })
+    w.answers.db = WELL.db
+    await w.minutes(3)
+    w.answers.db = late
+    await w.minutes(3)
+    w.push.reply = () => new Response(null, { status: 201 })
+    await w.minutes(2)
+    expect(w.rang.map((r) => r.message).find((m) => m.title === 'Venture 登入恢复了')!.body).toBe('停了 2 分钟（10:47–10:49）。资料库还停着。')
   })
 })
 
@@ -405,6 +434,9 @@ describe('the phone', () => {
     expect(w.rang.map((r) => [r.phone, r.at - T0])).toEqual([['iPhone', MIN], ['Android', 4 * MIN]])
     const { results } = await w.env.DB.prepare('SELECT phone, tries, ok FROM sends ORDER BY phone').all()
     expect(results).toEqual([{ phone: 'Android', tries: 4, ok: 1 }, { phone: 'iPhone', tries: 1, ok: 1 }])
+    // The quarter of an hour counts from the first phone that rang.
+    await w.minutes(10)
+    expect(w.rang.slice(2).map((r) => [r.message.title, r.at - T0])).toEqual([['还没好：Venture 资料库', 16 * MIN], ['还没好：Venture 资料库', 16 * MIN]])
   })
 
   it('a phone its push service no longer knows is not tried again', async () => {
@@ -464,7 +496,6 @@ describe('the phone', () => {
     await w.env.DB.prepare('UPDATE phones SET joined_at = ?').bind(w.now).run()
     await w.minutes(3)
     expect(w.rang).toEqual([])
-    expect(await w.env.DB.prepare('SELECT count(*) AS n FROM notices WHERE done_at IS NULL').first('n')).toBe(0)
   })
 
   it('what is down goes first, however much there is to say of what is back', async () => {
@@ -479,11 +510,75 @@ describe('the phone', () => {
     await w.minutes(2)
     w.push.reply = () => new Response(null, { status: 201 })
     await w.minutes(1)
-    expect(w.titles()).toHaveLength(5)
-    expect(w.titles()).toContain('Venture 资料库停了')
-    await w.minutes(1)
+    expect(w.titles()).toHaveLength(3)
+    expect(w.titles()[0]).toBe('Venture 资料库停了')
+    await w.minutes(2)
     expect(w.titles().filter((t) => t === 'Venture 网页恢复了')).toHaveLength(7)
   })
+
+  // Six connections at once is what Cloudflare gives a run. Two phones on a push service that hangs, each owed two 恢复了, had them all,
+  // and the third phone's 停了 died in the queue behind them, minute after minute.
+  it('a push service that hangs cannot keep what is down from a phone on another', async () => {
+    for (const name of ['iPad', 'Mac']) await w.accepted(await makePhone(name))
+    await w.env.DB.prepare(`UPDATE phones SET name = 'well' WHERE id = 1`).run()
+    const well = phone.endpoint
+    w.push.reply = () => new Response(null, { status: 503 })
+    for (const place of ['auth', 'db'] as const) {
+      w.answers[place] = lost
+      await w.minutes(2)
+      w.answers[place] = WELL[place]
+      await w.minutes(3)
+    }
+    w.answers.web = lost
+    await w.minutes(1)
+    w.push.reply = () => new Response(null, { status: 201 })
+    let [open, most] = [0, 0]
+    await minute(w.env, w.now, (async (input: RequestInfo, init?: RequestInit) => {
+      const href = String(input)
+      if (!w.phones.some((p) => p.endpoint === href)) return w.fetcher(input, init)
+      most = Math.max(most, ++open)
+      try {
+        // Beyond six it would wait for one of them to end.
+        if (most > 6) throw new DOMException('queued till its time was up', 'TimeoutError')
+        await new Promise((done) => setTimeout(done, 5))
+        if (href !== well) throw new DOMException('no answer', 'TimeoutError')
+        return await w.fetcher(input, init)
+      } finally {
+        open--
+      }
+    }) as typeof fetch, w.now)
+    expect(w.titles()).toContain('Venture 网页停了')
+    // One each; and only the phone that took its first is sent the rest.
+    expect(most).toBe(3)
+  })
+
+  it('a phone that comes while something is down is told of it, though the others were told long ago', async () => {
+    w.answers.db = late
+    await w.minutes(5)
+    await w.accepted(await makePhone('Android', 'fcm.googleapis.com'))
+    await w.minutes(1)
+    expect(w.rang.map((r) => [r.phone, r.message.title])).toEqual([['iPhone', 'Venture 资料库停了'], ['Android', 'Venture 资料库停了']])
+    // Not once somebody has answered.
+    await w.press()
+    await w.accepted(await makePhone('iPad'))
+    await w.minutes(5)
+    expect(w.rang).toHaveLength(2)
+  })
+
+  it('a phone that is gone for good, or refused for hours, does not keep the others from what they are owed', async () => {
+    const busy = await w.accepted(await makePhone('Android', 'fcm.googleapis.com'))
+    await w.env.DB.prepare(`INSERT INTO phones (name, key_hash, endpoint, p256dh, auth, joined_at, heard_at, gone_at) VALUES ('iPad', 'x', 'https://web.push.apple.com/x', 'p', 'a', 0, 0, 1)`).run()
+    w.push.reply = () => new Response(null, { status: 503 })
+    for (let i = 0; i < 25; i++) {
+      w.answers.web = lost
+      await w.minutes(2)
+      w.answers.web = WELL.web
+      await w.minutes(3)
+    }
+    w.push.reply = (p) => new Response(null, { status: p === busy ? 503 : 201 })
+    await w.minutes(10)
+    expect(w.rang.map((r) => r.phone)).toEqual(Array.from({ length: 25 }, () => 'iPhone'))
+  }, 20_000)
 
   it('a push service that hangs holds up no other phone', async () => {
     await w.accepted(await makePhone('Android', 'fcm.googleapis.com'))
@@ -542,12 +637,6 @@ describe('the phone', () => {
     expect(w.titles()).toEqual(['Venture 资料库恢复了'])
   })
 
-  it('a test is the page’s button’s to send: the cron leaves it alone', async () => {
-    await w.env.DB.prepare(`INSERT INTO notices (phone_id, kind, places, made_at) SELECT id, 'test', '', ? FROM phones`).bind(T0).run()
-    await w.minutes(3)
-    expect(w.rang).toEqual([])
-  })
-
   it('with no push keys set the record is kept all the same', async () => {
     w.env.WATCH_VAPID_PRIVATE_KEY = undefined
     w.answers.db = late
@@ -572,6 +661,21 @@ describe('the record', () => {
       place: 'db', startedAt: T0 + 3 * MIN, lastOk: T0 + 2 * MIN,
       saw: [{ at: T0 + 3 * MIN, why: 'timeout' }, { at: T0 + 7 * MIN, why: 'status', status: 504, code: 'PGRST003' }],
     }])
+  })
+
+  // Half an hour of 500s was not in the evidence, and Vercel was blamed for it: the same answer had been seen before it came back.
+  it('keeps what a place answers once it has fallen again, though it had answered so before', async () => {
+    w.answers.auth = late
+    w.answers.web = says(500)
+    await w.minutes(2)
+    w.answers.web = WELL.web
+    await w.minutes(3)
+    w.answers.web = late
+    await w.minutes(2)
+    w.answers.web = says(500)
+    await w.minutes(3)
+    const web = (await open())[0]!.parts.find((p) => p.place === 'web')!
+    expect(web.saw.map((s) => [(s.at - T0) / MIN, s.status ?? s.why])).toEqual([[0, 500], [5, 'timeout'], [7, 500]])
   })
 
   it('remembers a build that went live just before', async () => {

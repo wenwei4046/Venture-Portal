@@ -10,10 +10,14 @@ export const REMIND_AFTER = 15 * 60_000
 /** What stops within this long of a problem's start is the same problem: a database's machine takes the sign-in with it. */
 export const SAME_PROBLEM = 10 * 60_000
 
+/** Nothing asked for longer than this: the watch itself stood still. */
+const STILL = 5 * 60_000
+
 /** How a place stands after its last answer. */
 export interface Standing {
   place: Place
   down: boolean
+  askedAt: number | null
   fails: number
   oks: number
   firstFail: number | null
@@ -28,19 +32,23 @@ export interface Standing {
 
 /** A place nobody has asked yet is taken to be up. */
 export const unasked = (place: Place): Standing => ({
-  place, down: false, fails: 0, oks: 0, firstFail: null, firstOk: null, lastOk: null, lastOkMs: null, answer: null, build: null, buildAt: null,
+  place, down: false, askedAt: null, fails: 0, oks: 0, firstFail: null, firstOk: null, lastOk: null, lastOkMs: null, answer: null, build: null, buildAt: null,
 })
 
-/** How a place stands after one more answer. In a row means as it was asked: a watch that looks seldom must still ring. */
+/**
+ * How a place stands after one more answer. A miss before the watch stood still and one after it may be two hiccups hours apart: the
+ * second counts half, and the time begins again with it. Not for nothing, though: a watch that only looks seldom must still ring.
+ */
 export function step(was: Standing, answer: Answer, at: number): Standing {
   if (!answer.ok) {
-    const fails = was.fails + 1
-    return { ...was, answer, down: was.down || fails >= FAILS_TO_DOWN, fails, firstFail: was.fails ? was.firstFail : at, oks: 0, firstOk: null }
+    const goesOn = was.fails > 0 && at - (was.askedAt ?? at) <= STILL
+    const fails = was.fails + (goesOn || !was.fails ? 1 : 0.5)
+    return { ...was, answer, askedAt: at, down: was.down || fails >= FAILS_TO_DOWN, fails, firstFail: goesOn ? was.firstFail : at, oks: 0, firstOk: null }
   }
   const oks = was.oks + 1
   const newBuild = answer.build !== undefined && answer.build !== was.build
   return {
-    ...was, answer, down: was.down && oks < OKS_TO_UP, oks, firstOk: was.oks ? was.firstOk : at, fails: 0, firstFail: null, lastOk: at, lastOkMs: answer.ms,
+    ...was, answer, askedAt: at, down: was.down && oks < OKS_TO_UP, oks, firstOk: was.oks ? was.firstOk : at, fails: 0, firstFail: null, lastOk: at, lastOkMs: answer.ms,
     ...(newBuild ? { build: answer.build!, buildAt: was.build === null ? null : at } : {}),
   }
 }

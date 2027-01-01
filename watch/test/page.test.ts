@@ -242,11 +242,13 @@ describe('the phones', () => {
     const phone = await w.accepted(await makePhone())
     w.push.reply = () => new Response('no', { status: 403 })
     await press('/status/phone', { id: (await taken())[0]!.id, do: 'test' })
-    expect(await html()).toContain('测试没有送到（HTTP 403）')
+    expect(await html()).toMatch(/上次没有送到<.*测试没有送到（HTTP 403）/)
     w.push.reply = () => new Response(null, { status: 201 })
     await w.minutes(3)
     expect(w.rang).toEqual([])
     expect(w.calls.filter((c) => c.url.href === phone.endpoint)).toHaveLength(1)
+    await press('/status/phone', { id: (await taken())[0]!.id, do: 'test' })
+    expect(await html()).not.toContain('上次没有送到')
   })
 
   it('the same phone taken in again — under its key, or a new one — does not ring twice', async () => {
@@ -259,8 +261,10 @@ describe('the phones', () => {
     await w.env.DB.prepare('DELETE FROM phones').run()
     const { join } = await ask(moved)
     await w.accepted(phone)
+    const [{ id }] = (await taken()) as [{ id: number; endpoint: string }]
     await press('/status/phone', { join, do: 'accept' })
-    expect(await taken()).toMatchObject([{ endpoint: moved.endpoint }])
+    // And it stays the phone it was, with what it has been told.
+    expect(await taken()).toEqual([{ id, endpoint: moved.endpoint }])
   })
 
   it('移除 on a page left open takes off that phone, never one that came since', async () => {

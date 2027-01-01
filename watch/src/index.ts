@@ -22,7 +22,7 @@ async function act(request: Request, env: Env, path: string, at: number): Promis
   const id = Number(form.get('id'))
   const to = (location: string) => new Response(null, { status: 303, headers: { Location: location } })
   const test = async (phone: number) => {
-    const made = await db.prepare(`INSERT INTO notices (phone_id, kind, places, made_at) SELECT id, 'test', '', ? FROM phones WHERE id = ? RETURNING id`).bind(at, phone).first<number>('id')
+    const made = await db.prepare(`INSERT INTO notices (phone_id, kind, places, made_at, done_at) SELECT id, 'test', '', ?1, ?1 FROM phones WHERE id = ?2 RETURNING id`).bind(at, phone).first<number>('id')
     if (made !== null) await deliver(env, at, fetch, made)
   }
   if (doing === 'accept') {
@@ -30,10 +30,12 @@ async function act(request: Request, env: Env, path: string, at: number): Promis
     const asking = await unseal(String(form.get('join')), env, at)
     if (!asking) return to('/status?join=')
     const [, made] = await db.batch<{ id: number }>([
-      // The same phone, taken in before — under this key, or under one it has since lost: it would ring twice.
-      db.prepare('DELETE FROM phones WHERE key_hash = ? OR endpoint = ?').bind(asking.key, asking.endpoint),
-      db.prepare('INSERT INTO phones (name, key_hash, endpoint, p256dh, auth, joined_at, heard_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id')
-        .bind(asking.name, asking.key, asking.endpoint, asking.p256dh, asking.auth, at, at),
+      // The same phone under a key it has since lost: it would ring twice.
+      db.prepare('DELETE FROM phones WHERE endpoint = ? AND key_hash <> ?').bind(asking.endpoint, asking.key),
+      // Under the same key it is the phone it was, with what it has been told.
+      db.prepare(`INSERT INTO phones (name, key_hash, endpoint, p256dh, auth, joined_at, heard_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+                  ON CONFLICT (key_hash) DO UPDATE SET name = ?1, endpoint = ?3, p256dh = ?4, auth = ?5, heard_at = ?6, proved_at = NULL, gone_at = NULL RETURNING id`)
+        .bind(asking.name, asking.key, asking.endpoint, asking.p256dh, asking.auth, at),
     ])
     await test(made!.results[0]!.id)
     return to('/status')

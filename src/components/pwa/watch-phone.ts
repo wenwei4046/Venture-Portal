@@ -125,8 +125,15 @@ async function forget(): Promise<void> {
   }
 }
 
-/** How this phone stands. A phone that was signed up says hello on the way. */
-export async function watchPhone(): Promise<WatchPhone> {
+let looking: Promise<WatchPhone> | null = null
+
+/** How this phone stands. A phone that was signed up says hello on the way — once, whoever asks meanwhile: two would each renew it. */
+export function watchPhone(): Promise<WatchPhone> {
+  looking ??= look().finally(() => { looking = null })
+  return looking
+}
+
+async function look(): Promise<WatchPhone> {
   const may = askable()
   if (may !== 'ask') return { state: may }
   const had = mark()

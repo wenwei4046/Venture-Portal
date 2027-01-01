@@ -15,7 +15,7 @@ import { late, lost, makePhone, makeWorld, MIN, says, WELL, type Phone } from '.
 interface Day { what: string; phones: number; d1?: number; refuses?: number; dies?: number; misses?: number; bunch?: number }
 const DAYS: Day[] = [
   { what: 'nothing but outages', phones: 1 },
-  { what: 'push services that refuse for hours', phones: 2, refuses: 0.02 },
+  { what: 'push services that refuse, or hang, for hours', phones: 3, refuses: 0.02 },
   { what: 'addresses that die', phones: 2, dies: 0.012 },
   { what: 'a cron that is late, bunched, or does not come', phones: 1, misses: 0.05, bunch: 0.12 },
   { what: 'a D1 that fails', phones: 1, d1: 0.12 },
@@ -72,11 +72,12 @@ describe('any day', () => {
       const work = (at: number, by: number) => w.work(at, by, { DB }).catch((e: Error) => { if (!e.message.startsWith('D1,')) throw e })
 
       // Each phone: the address it has now; whether that is dead, which it does not know; and since when it can be reached.
-      const phones = await Promise.all(Array.from({ length: day.phones }, async (_, i) => ({ now: await w.accepted(await makePhone(i ? 'Android' : 'iPhone')), dead: false, refuses: false, since: w.now })))
+      const phones = await Promise.all(Array.from({ length: day.phones }, async (_, i) => ({ now: await w.accepted(await makePhone(['iPhone', 'Android', 'iPad'][i])), dead: false, refuses: false, since: w.now })))
       w.push.reply = (p) => {
         const owner = phones.find((x) => x.now === p)
         const status = !owner || owner.dead ? 410 : owner.refuses ? 503 : 201
         note(`push to ${p.name}${owner ? '' : '’s old address'}: ${status}`)
+        if (status === 503 && roll() < 0.5) throw new DOMException('no answer', 'TimeoutError')
         return new Response(null, { status })
       }
       const opens = async (p: (typeof phones)[number]) => {

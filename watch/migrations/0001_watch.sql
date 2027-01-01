@@ -6,7 +6,8 @@
 CREATE TABLE places (
   place      TEXT PRIMARY KEY CHECK (place IN ('web', 'auth', 'db')),
   down       INTEGER NOT NULL DEFAULT 0 CHECK (down IN (0, 1)),
-  fails      INTEGER NOT NULL DEFAULT 0, -- missed answers in a row
+  asked_at   INTEGER NOT NULL,
+  fails      REAL NOT NULL DEFAULT 0,    -- missed answers in a row; one after the watch itself stood still counts half
   oks        INTEGER NOT NULL DEFAULT 0, -- good answers in a row
   first_fail INTEGER,                    -- where this run of missed answers began
   first_ok   INTEGER,                    -- where this run of good answers began
@@ -49,7 +50,7 @@ CREATE TABLE notices (
   places      TEXT NOT NULL,             -- what it was about: 'auth,db'
   made_at     INTEGER NOT NULL,
   sent_at     INTEGER,                   -- the first phone took it
-  done_at     INTEGER,                   -- nothing more to send
+  done_at     INTEGER,                   -- nobody is told of it any more
   seen_at     INTEGER,                   -- somebody pressed 收到 on it
   UNIQUE (incident_id, made_at)          -- one word a minute about one problem
 );

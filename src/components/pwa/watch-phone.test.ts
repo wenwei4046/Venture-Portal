@@ -170,6 +170,17 @@ describe('the app opens', () => {
     expect(said(1).endpoint).not.toBe(dead.endpoint)
   })
 
+  it('asked twice at once — by the app as it opens, and by its row — it says hello once', async () => {
+    const p = phone({ permission: 'granted', alerts: KEY })
+    mark()
+    const dead = (await p.alerts()!.pushManager.getSubscription())!
+    watch.mockImplementation(async (_url, init) => Response.json({ state: String(init.body).includes(dead.endpoint) ? 'renew' : 'on' }))
+    expect(await Promise.all([watchPhone(), watchPhone()])).toMatchObject([{ state: 'on' }, { state: 'on' }])
+    expect(watch).toHaveBeenCalledTimes(2)
+    expect(await watchPhone()).toMatchObject({ state: 'on' })
+    expect(watch).toHaveBeenCalledTimes(3)
+  })
+
   it('made anew and still dropped, it says so and does not go on for ever', async () => {
     phone({ permission: 'granted', alerts: KEY })
     mark()

@@ -8,6 +8,7 @@ import type { Standing } from './state'
 interface PlaceRow {
   place: Place
   down: number
+  asked_at: number
   fails: number
   oks: number
   first_fail: number | null
@@ -22,15 +23,15 @@ interface PlaceRow {
 export async function readStandings(db: D1Database): Promise<Map<Place, Standing>> {
   const { results } = await db.prepare('SELECT * FROM places').all<PlaceRow>()
   return new Map(results.map((r) => [r.place, {
-    place: r.place, down: r.down === 1, fails: r.fails, oks: r.oks, firstFail: r.first_fail, firstOk: r.first_ok, lastOk: r.last_ok, lastOkMs: r.last_ok_ms,
+    place: r.place, down: r.down === 1, askedAt: r.asked_at, fails: r.fails, oks: r.oks, firstFail: r.first_fail, firstOk: r.first_ok, lastOk: r.last_ok, lastOkMs: r.last_ok_ms,
     answer: r.answer ? (JSON.parse(r.answer) as Answer) : null, build: r.build, buildAt: r.build_at,
   }]))
 }
 
 export const writeStanding = (db: D1Database, s: Standing) =>
-  db.prepare(`INSERT OR REPLACE INTO places (place, down, fails, oks, first_fail, first_ok, last_ok, last_ok_ms, answer, build, build_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(s.place, s.down ? 1 : 0, s.fails, s.oks, s.firstFail, s.firstOk, s.lastOk, s.lastOkMs, JSON.stringify(s.answer), s.build, s.buildAt)
+  db.prepare(`INSERT OR REPLACE INTO places (place, down, asked_at, fails, oks, first_fail, first_ok, last_ok, last_ok_ms, answer, build, build_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(s.place, s.down ? 1 : 0, s.askedAt, s.fails, s.oks, s.firstFail, s.firstOk, s.lastOk, s.lastOkMs, JSON.stringify(s.answer), s.build, s.buildAt)
 
 interface IncidentRow {
   id: number

@@ -155,13 +155,27 @@ describe('a phone the owner has taken in', () => {
     for (const minute of [0, 1]) await w.work(T0 + 13 * 1440 * MIN + minute * MIN)
     await hello(phone)
     expect(pushes(phone)).toBe(2)
-    // Gone, or refused for good: either way a new address is the only cure. Busy, or no answer: not the phone's fault.
-    for (const [status, state] of [[503, 'on'], [429, 'on'], [410, 'renew'], [403, 'renew']] as const) {
+    // Refused, a new address is the cure; only one that is gone is not tried any more. Busy, or no answer: not the phone's fault.
+    for (const [status, state, gone] of [[503, 'on', false], [429, 'on', false], [410, 'renew', true], [403, 'renew', false]] as const) {
       await w.env.DB.prepare('UPDATE phones SET gone_at = NULL, proved_at = 0').run()
       w.push.reply = () => new Response(null, { status })
       expect((await hello(phone)).body).toEqual({ state })
-      expect((await rows())[0]!.gone_at !== null).toBe(state === 'renew')
+      expect((await rows())[0]!.gone_at !== null).toBe(gone)
     }
+  })
+
+  // It was marked gone, with its new address, for a refusal that had passed a minute later: ten hours of outage and not one push.
+  it('with a push service that refuses everything for a moment, is still rung afterwards', async () => {
+    await w.env.DB.prepare('UPDATE phones SET proved_at = 0').run()
+    w.push.reply = () => new Response(null, { status: 403 })
+    expect((await hello(phone)).body).toEqual({ state: 'renew' })
+    const renewed = { ...(await makePhone()), key: phone.key }
+    w.phones.push(renewed)
+    expect((await hello(renewed)).body).toEqual({ state: 'renew' })
+    w.push.reply = () => new Response(null, { status: 201 })
+    w.answers.db = late
+    await w.minutes(2)
+    expect(w.titles()).toEqual(['Venture 资料库停了'])
   })
 
   it('with an address that is refused, though not gone, is asked about it at its next hello', async () => {

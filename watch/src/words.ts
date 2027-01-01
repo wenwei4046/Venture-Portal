@@ -56,11 +56,16 @@ export const againWords = (problem: Problem, at: number): Words => ({
 /** What is back; and what, in another problem, is not. Null while all of it is down again: then nothing is, and it waits. */
 export function upWords(problem: Problem, open: readonly Problem[], at: number): Words | null {
   const down = open.flatMap(stillDown)
-  const back = placesOf(problem).filter((p) => !down.includes(p))
-  return back.length ? {
-    title: `Venture ${names(back)}恢复了`,
-    body: `停了 ${lasted(problem, at)}（${stamp(problem.startedAt, at)}–${stamp(problem.endedAt ?? at, at)}）。${down.length ? `${names(down)}还停着。` : ''}`,
-  } : null
+  const back = problem.parts.filter((p) => !down.includes(p.place))
+  if (!back.length) return null
+  // The whole problem's time; or, where one of its places is down again, the time of those that are back.
+  const whole = back.length === problem.parts.length
+  const from = whole ? problem.startedAt : Math.min(...back.map((p) => p.startedAt))
+  const to = Math.max(...back.map((p) => p.endedAt ?? at))
+  return {
+    title: `Venture ${names(back.map((p) => p.place))}恢复了`,
+    body: `停了 ${span(to - from)}（${stamp(from, at)}–${stamp(to, at)}）。${down.length ? `${names(down)}还停着。` : ''}`,
+  }
 }
 
 export const TEST_WORDS: Words = { title: 'Venture 看守 · 测试', body: '这支手机收得到停机通知。' }

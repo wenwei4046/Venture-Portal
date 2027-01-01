@@ -14,10 +14,10 @@ const OLD = 24 * 3_600_000
 /** The kinds of wrong answer kept for one place: enough to see a 522 become a 503, never a list that grows all night. */
 const KINDS = 8
 
-/** One more wrong answer, kept if the place has not answered so before — or had come back, and this is where it `fell` again. */
-function see(saw: Saw[], miss: Miss, at: number, fell = false): Saw[] {
-  const known = saw.some((s) => s.why === miss.why && s.status === miss.status && s.code === miss.code)
-  if (!fell && (known || saw.length >= KINDS)) return saw
+/** One more wrong answer, kept if the place has not answered so `since` it stopped: what it said before it came back is not this. */
+function see(saw: Saw[], miss: Miss, at: number, since: number): Saw[] {
+  const now = saw.filter((s) => s.at >= since)
+  if (now.length >= KINDS || now.some((s) => s.why === miss.why && s.status === miss.status && s.code === miss.code)) return saw
   const { why, status, code } = miss
   return [...saw, { at, why, ...(status === undefined ? {} : { status }), ...(code === undefined ? {} : { code }) }]
 }
@@ -65,7 +65,7 @@ async function record(db: D1Database, answers: readonly (readonly [Place, Answer
     const going = open.find((o) => mine(o)?.endedAt === null)
     if (going) {
       const part = mine(going)!
-      const saw = see(part.saw, answer, at)
+      const saw = see(part.saw, answer, at, part.startedAt)
       if (saw !== part.saw) keep(going, Object.assign(part, { saw }))
       continue
     }
@@ -80,8 +80,8 @@ async function record(db: D1Database, answers: readonly (readonly [Place, Answer
       writes.push(db.prepare('INSERT INTO incidents (id, started_at, opened_at, build, build_at) VALUES (?, ?, ?, ?, ?)').bind(home.id, since, at, home.build, home.buildAt))
     }
     let saw = mine(home)?.saw ?? []
-    if (before && !before.ok && since < at) saw = see(saw, before, since, true)
-    const part: Part = { place, startedAt: since, endedAt: null, saw: see(saw, answer, at, since === at), lastOk: now.lastOk, lastOkMs: now.lastOkMs }
+    if (before && !before.ok && since < at) saw = see(saw, before, since, since)
+    const part: Part = { place, startedAt: since, endedAt: null, saw: see(saw, answer, at, since), lastOk: now.lastOk, lastOkMs: now.lastOkMs }
     home.parts = [...home.parts.filter((p) => p.place !== place), part]
     keep(home, part)
     fell.add(home)

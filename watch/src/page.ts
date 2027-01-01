@@ -112,7 +112,7 @@ function details(problem: Problem, all: Problem[], sends: SendRow[], env: Env, n
 function phoneRow(phone: PhoneRow, test: Tested | undefined, now: number): Html {
   const tested = !test || test.ok === null ? '' : test.ok ? ` · 测试 ${stamp(test.made_at, now)} 送到${test.seen_at === null ? '' : `，${stamp(test.seen_at, now)} 收到`}` : ` · 测试没有送到（${test.status ? `HTTP ${test.status}` : '连不上'}）`
   return html`<div class="card row">
-  <div><b>${phone.name}</b> ${phone.gone_at === null ? '' : html`<span class="chip bad">收不到了</span>`}<br><small>${stamp(phone.joined_at, now)} 加入${tested}</small></div>
+  <div><b>${phone.name}</b> ${phone.gone_at !== null ? html`<span class="chip bad">收不到了</span>` : phone.proved_at === null ? html`<span class="chip wait">上次没有送到</span>` : ''}<br><small>${stamp(phone.joined_at, now)} 加入${tested}</small></div>
   <div class="acts tight">${phone.gone_at === null ? button('phone', { id: phone.id, do: 'test' }, '测试') : ''}${button('phone', { id: phone.id, do: 'remove' }, '移除')}</div>
 </div>`
 }
