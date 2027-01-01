@@ -55,3 +55,11 @@ export const HANDED: Record<Lang, string> = {
   zh: '这个我请同事来帮您，同事会在这里回复您。',
   ms: 'Saya minta rakan sekerja saya bantu anda. Mereka akan balas di sini.',
 }
+
+// ── No phone, no address ─────────────────────────────────────────────────────
+
+const PRIVATE: ReadonlyArray<[RegExp, string]> = [
+  [/[\w.+-]+@[\w-]+\.[\w.]+/g, '(email)'], [/\b\d{6}-?\d{2}-?\d{4}\b/g, '(IC)'], [/(?<![\d,.])(?:\+?6[\s-]?)?0[\s-]?\d{1,2}[\s-]?\d{3,4}[\s-]?\d{3,4}(?![\d,])/g, '(phone)'],
+  [/\b(?:no\.?\s*\d+[a-z]?\s*,|lot\s+\d|unit\s+[\w-]*\d|(?:jalan|jln|lorong|lrg|lebuh(?:raya)?|persiaran|taman|tmn|kampung|kg|apartment|condo(?:minium)?|residensi)\b\.?\s+\S)[^\n。！？]*/gi, '(address)'], [/\b\d{5}\s+[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)*/g, '(address)'],
+]
+export const scrub = (s: string) => PRIVATE.reduce((t, [re, to]) => t.replace(re, to), s)

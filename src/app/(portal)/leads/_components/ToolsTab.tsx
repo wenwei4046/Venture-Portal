@@ -7,7 +7,7 @@ import { tryTool } from '@/lib/leads/tool-actions'
 import { TOOLS, type Answer, type Field, type Media, type Source, type Table, type ToolId } from '@/lib/leads/lookups/list'
 import type { AgentSettings } from '@/lib/leads/agent'
 import type { Part } from '@/lib/leads/turn/versions'
-import { ChecksPane, GapsPane, PaneHead, SpendPane, VersionsPane, when, type Book } from './RepliesPanes'
+import { ChecksPane, GapsPane, PaneHead, PhotosPane, SpendPane, VersionsPane, when, type Book } from './RepliesPanes'
 import a from './agent.module.css'
 import s from './tools.module.css'
 
@@ -19,7 +19,7 @@ import s from './tools.module.css'
 
 const ICON: Record<ToolId, LeadIconName> = { search_products: 'search', get_product: 'sofa', get_product_media: 'image', get_promotions: 'gift', get_campaigns: 'megaphone', get_store_info: 'store' }
 type Given = Record<string, string>
-const PANES = [{ id: 'checks', name: 'Checks', icon: 'shield-check' }, { id: 'spend', name: 'Spending', icon: 'wallet' }, { id: 'gaps', name: 'Missing info', icon: 'list-checks' }, { id: 'versions', name: 'Versions', icon: 'history' }] as const
+const PANES = [{ id: 'checks', name: 'Checks', icon: 'shield-check' }, { id: 'photos', name: 'Customers’ photos', icon: 'camera' }, { id: 'spend', name: 'Spending', icon: 'wallet' }, { id: 'gaps', name: 'Missing info', icon: 'list-checks' }, { id: 'versions', name: 'Versions', icon: 'history' }] as const
 type Pane = (typeof PANES)[number]['id']
 
 export default function ToolsTab({ brandId, brandName, reads, book, settings, canManage, onSettings, onBring, onOpen }: {
@@ -51,16 +51,17 @@ export default function ToolsTab({ brandId, brandName, reads, book, settings, ca
         {PANES.map(x => (
           <button key={x.id} type="button" className={a.navBtn} aria-current={x.id === at} onClick={() => { setAt(x.id); onOpen() }}>
             <LeadIcon name={x.icon} size={15} /><span className={a.navL}>{x.name}</span>
-            {x.id === 'checks' && !settings.lookUp ? <span className={a.navN}>Off</span> : x.id === 'spend' && over ? <span className={a.navN} data-rust="">Stopped</span> : x.id === 'gaps' && book?.lists.gaps.length ? <span className={a.navN}>{book.lists.gaps.length}</span> : null}
+            {(x.id === 'checks' && !settings.lookUp) || (x.id === 'photos' && !settings.photos) ? <span className={a.navN}>Off</span> : x.id === 'spend' && over ? <span className={a.navN} data-rust="">Stopped</span> : x.id === 'gaps' && book?.lists.gaps.length ? <span className={a.navN}>{book.lists.gaps.length}</span> : null}
           </button>
         ))}
       </div>
       <div className={`${a.col} ${s.col}`}>
         {at === 'checks' ? <ChecksPane on={settings.lookUp} disabled={!canManage} book={book} onSwitch={lookUp => onSettings({ lookUp })} />
-          : at === 'spend' ? <SpendPane max={settings.spend} disabled={!canManage} book={book} onMax={spend => onSettings({ spend })} />
-            : at === 'gaps' ? <GapsPane key={brandId} brandId={brandId} brandName={brandName} disabled={!canManage} book={book} />
-              : at === 'versions' ? <VersionsPane key={brandId} brandId={brandId} disabled={!canManage} book={book} onBring={onBring} />
-                : <LookUp key={at} id={at} brandId={brandId} brandName={brandName} reads={reads} on={!toolsOff.includes(at)} infoOff={settings.infoOff} canManage={canManage} onSwitch={on => onSettings({ toolsOff: on ? toolsOff.filter(x => x !== at) : [...toolsOff, at] })} />}
+          : at === 'photos' ? <PhotosPane on={settings.photos} disabled={!canManage} onSwitch={photos => onSettings({ photos })} />
+            : at === 'spend' ? <SpendPane max={settings.spend} disabled={!canManage} book={book} onMax={spend => onSettings({ spend })} />
+              : at === 'gaps' ? <GapsPane key={brandId} brandId={brandId} brandName={brandName} disabled={!canManage} book={book} />
+                : at === 'versions' ? <VersionsPane key={brandId} brandId={brandId} disabled={!canManage} book={book} onBring={onBring} />
+                  : <LookUp key={at} id={at} brandId={brandId} brandName={brandName} reads={reads} on={!toolsOff.includes(at)} infoOff={settings.infoOff} canManage={canManage} onSwitch={on => onSettings({ toolsOff: on ? toolsOff.filter(x => x !== at) : [...toolsOff, at] })} />}
       </div>
     </div>
   )

@@ -9,6 +9,8 @@ import type { FileQuestion, MemoryLine } from '@/lib/leads/agent-memory'
 import type { Persona } from '@/lib/leads/ai'
 import { tryTurn, type Tried } from '@/lib/leads/turn-actions'
 import { usd, type Spend } from '@/lib/leads/turn/lists'
+import { seenLine, type Seen, type SeenTurn } from '@/lib/leads/turn/see'
+import { shrink } from '@/lib/leads/turn/shrink'
 import { whyHanded } from '@/lib/leads/turn/why'
 import { Shot } from './ToolsTab'
 import WhyReply, { seconds } from './WhyReply'
@@ -18,10 +20,11 @@ import t from './test-chat.module.css'
 /**
  * Lead View › AI Agent › Test (2026-10-16; its own file since 2027-01-02): a pretend customer asks, the page's rules answer as they stand, saved or
  * not, and nothing reaches anybody. With Tools › Replies on, the AI looks things up and every reply is checked (lib/leads/turn): under each is what
- * it cost and “Why this reply”. Off, it answers as it did before, from the files.
+ * it cost and “Why this reply”. Off, it answers as it did before, from the files. A photo may be put in as the customer's: it is made small here,
+ * looked at once, and kept nowhere; what the AI saw stands under it.
  */
 export interface TestDraft { settings: AgentSettings; answers: FixedAnswer[]; playbook: PlaySituation[]; knowledge: AgentOverride['knowledge']; memory: MemoryLine[]; fileQs: FileQuestion[] }
-type Line = { who: 'customer' | 'us'; text: string; meta?: string; turn?: Tried }
+type Line = { who: 'customer' | 'us'; text: string; meta?: string; turn?: Tried; photo?: string; seen?: Seen[] }
 
 export const SAMPLES: Record<string, string[]> = {
   carress: ['Which mattress is good for back pain?', 'What is the 100-night trial?', 'Too expensive', 'Can I try it in the showroom?'],
@@ -42,6 +45,8 @@ export default function TestChat({ brandId, brandName, persona, draft, spend, co
 }) {
   const [chat, setChat] = useState<Line[]>([])
   const [typed, setTyped] = useState('')
+  const [photo, setPhoto] = useState<string | null>(null)
+  const [cannot, setCannot] = useState(false)
   const [why, setWhy] = useState<Tried | null>(null)
   const [thinking, start] = useTransition()
   const end = useRef<HTMLDivElement>(null)
@@ -49,9 +54,9 @@ export default function TestChat({ brandId, brandName, persona, draft, spend, co
   const can = connected && canManage && !!persona, looksUp = draft.settings.lookUp
 
   /** One message, as the page's switch has it: with the look-ups, or from the files as before. */
-  const answer = async (turns: Array<{ who: 'customer' | 'us'; text: string }>, p: Persona): Promise<Line> => {
+  const answer = async (turns: SeenTurn[], p: Persona, pic?: string): Promise<Line> => {
     if (looksUp) {
-      const r = await tryTurn(brandId, turns, { settings: draft.settings, answers: draft.answers, playbook: draft.playbook, memory: draft.memory })
+      const r = await tryTurn(brandId, turns, { settings: draft.settings, answers: draft.answers, playbook: draft.playbook, memory: draft.memory }, pic?.split(',')[1])
       if (r.ok) onTurn(r.data.spend)
       return r.ok ? { who: 'us', text: r.data.reply, turn: r.data } : { who: 'us', text: r.reason, meta: 'Not an answer' }
     }
@@ -60,16 +65,23 @@ export default function TestChat({ brandId, brandName, persona, draft, spend, co
     if (!r.ok) return { who: 'us', text: r.reason, meta: 'Not an answer' }
     return { who: 'us', text: r.data.reply, meta: [r.data.handoff ? `Hands to a person${r.data.note ? ` · ${r.data.note}` : ''}` : '', r.data.used.length ? `Used: ${r.data.used.map(u => u.title).join(', ')}` : ''].filter(Boolean).join(' · ') || undefined }
   }
-  const ask = (text: string) => {
+  const ask = (text: string, pic?: string | null) => {
     const tx = text.trim()
-    if (!tx || !persona || thinking || !can) return
-    const next: Line[] = [...chat, { who: 'customer', text: tx }]
+    if ((!tx && !pic) || !persona || thinking || !can) return
+    const next: Line[] = [...chat, { who: 'customer', text: tx, ...(pic ? { photo: pic } : {}) }]
     setChat(next)
     setTyped('')
     start(async () => {
-      const line = await answer(next.map(l => ({ who: l.who, text: l.text })), persona).catch((): Line => ({ who: 'us', text: 'The Test chat could not answer. Please try again.', meta: 'Not an answer' }))
-      setChat(c => [...c, line])
+      const line = await answer(next.map(l => ({ who: l.who, text: l.text, ...(l.seen ? { photos: l.seen } : {}) })), persona, pic ?? undefined).catch((): Line => ({ who: 'us', text: 'The Test chat could not answer. Please try again.', meta: 'Not an answer' }))
+      // What it saw stays with the message: the replies after this one read it there.
+      setChat(c => [...c.map((l, i) => (i === next.length - 1 && line.turn?.photos.length ? { ...l, seen: line.turn.photos } : l)), line])
     })
+  }
+  const pick = async (file: File | undefined) => {
+    if (!file) return
+    const small = await shrink(file)
+    setPhoto(small)
+    setCannot(!small)
   }
   useEffect(() => {
     const onTry = (e: Event) => ask(String((e as CustomEvent).detail ?? ''))
@@ -82,7 +94,7 @@ export default function TestChat({ brandId, brandName, persona, draft, spend, co
     <section className={a.test} aria-label="Test">
       <div className={a.testHead}>
         <span>Test{draft.settings.internalName.trim() ? ` · ${draft.settings.internalName.trim()}` : ''}</span>
-        <button type="button" className={a.clear} onClick={() => setChat([])}>Clear</button>
+        <button type="button" className={a.clear} onClick={() => { setChat([]); setPhoto(null); setCannot(false) }}>Clear</button>
         <button type="button" className={a.fold} title="Collapse" aria-label="Collapse" onClick={onClose}><LeadIcon name="chevrons-right" size={16} /></button>
       </div>
       <div className={a.chat}>
@@ -95,7 +107,10 @@ export default function TestChat({ brandId, brandName, persona, draft, spend, co
         ) : null}
         {chat.map((l, i) => (
           <div key={i} className={a.msg} data-ai={l.who === 'us' || undefined}>
-            <div className={a.bubble}>{l.text}</div>
+            {/* eslint-disable-next-line @next/next/no-img-element -- a picture of this page's own, never uploaded */}
+            {l.photo ? <img className={t.photo} src={l.photo} alt="The customer’s photo" /> : null}
+            {l.text ? <div className={a.bubble}>{l.text}</div> : null}
+            {l.seen?.map((p, n) => <span key={n} className={t.saw}><LeadIcon name="eye" size={12} />What the AI saw: {seenLine(p)}</span>)}
             {l.meta ? <span className={a.meta}>{l.meta}</span> : null}
             {l.turn ? <After turn={l.turn} last={i === chat.length - 1 && !thinking} onPick={ask} onWhy={() => setWhy(l.turn!)} /> : null}
           </div>
@@ -104,9 +119,23 @@ export default function TestChat({ brandId, brandName, persona, draft, spend, co
         <div ref={end} />
       </div>
       <div className={a.chatFoot}>
-        <form className={a.pill} onSubmit={e => { e.preventDefault(); ask(typed) }}>
+        {cannot ? <p className={t.cannot} role="alert">That photo cannot be opened here. Please use a JPEG or a PNG.</p> : null}
+        {photo ? (
+          <div className={t.picked}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
+            <img src={photo} alt="Photo to send" />
+            <button type="button" title="Take the photo off" aria-label="Take the photo off" onClick={() => setPhoto(null)}><LeadIcon name="x" size={12} /></button>
+          </div>
+        ) : null}
+        <form className={a.pill} onSubmit={e => { e.preventDefault(); ask(typed, photo); setPhoto(null); setCannot(false) }}>
+          {looksUp ? (
+            <label className={t.add} title={draft.settings.photos ? 'Send a photo as the customer' : 'Customers’ photos are off: Tools › Customers’ photos'}>
+              <LeadIcon name="image-plus" size={17} />
+              <input type="file" accept="image/*" aria-label="Send a photo as the customer" disabled={!can || !draft.settings.photos || thinking} onChange={e => { void pick(e.target.files?.[0]); e.target.value = '' }} />
+            </label>
+          ) : null}
           <input value={typed} onChange={e => setTyped(e.target.value)} placeholder="Ask as a customer…" aria-label="Ask as a customer" disabled={!can} />
-          <button type="submit" className={a.send} title="Send" aria-label="Send" disabled={!can || !typed.trim() || thinking}><LeadIcon name="arrow-up" size={16} /></button>
+          <button type="submit" className={a.send} title="Send" aria-label="Send" disabled={!can || (!typed.trim() && !photo) || thinking}><LeadIcon name="arrow-up" size={16} /></button>
         </form>
         {looksUp && spend ? <p className={t.used}>{usd(spend.day)} of {usd(spend.max.day)} used today</p> : null}
       </div>

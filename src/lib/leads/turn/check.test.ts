@@ -67,6 +67,25 @@ describe('a price', () => {
   it('in a button counts too', () => expect(wrong({ reply: 'Which one?', buttons: ['RM2,999 sofa'] })).toEqual(['price']))
 })
 
+describe('beside a customer’s photo of furniture that is not ours', () => {
+  const seen = (shows: 'furniture' | 'ours') => ({ turns: [{ who: 'customer' as const, text: 'do you have this?', photos: [{ shows, name: '', words: 'A grey sofa.' }] }, { who: 'us' as const, text: 'Yes' }, { who: 'customer' as const, text: 'how much' }] })
+  it.each(['We have the same sofa.', 'Ours is exactly like this.', 'It is identical 😊', '我们有同款哦～', '这张跟您的一模一样', 'Kami ada yang sama macam ni.', 'the exact same design'])('ours is not the very one: %s', r => expect(wrong(r, [], 'x', seen('furniture'))).toEqual(['photo']))
+  it.each(['Ours is close to it, not the same one.', '不是同款，不过很接近。', 'Both sides are the same price.', '左边右边价钱一样。', '很接近您照片里的那张'])('this may be said: %s', r => expect(wrong(r, [], 'x', seen('furniture'))).toEqual([]))
+  it('of our own advert, the same one is the truth', () => expect(wrong('Yes, the same sofa 😊', [], 'x', seen('ours'))).toEqual([]))
+  it.each(['Your room looks about 12 ft wide, so it fits.', '看起来大概 3 米宽，放得下。', 'Bilik anda lebih kurang 12 kaki.'])('no size is read off a room, though the number stands somewhere as something else: %s', r => {
+    const room = (text: string) => ({ turns: [{ who: 'customer' as const, text, photos: [{ shows: 'room' as const, name: '', words: 'A bright room.' }] }] })
+    expect([wrong(r, [], 'x', room('will it fit?')), wrong(r, [], 'x', room('my room is 12 x 3, 会不会太大'))]).toEqual([['facts'], []])
+  })
+})
+
+describe('money and complaints', () => {
+  const after = (photo: 'payment' | 'damage' | 'room') => ({ turns: [{ who: 'customer' as const, text: '', photos: [{ shows: photo, name: '', words: '' }] }, { who: 'us' as const, text: 'A colleague will help you here.' }, { who: 'customer' as const, text: 'hello?' }] })
+  it.each(['We have received your payment, thank you!', 'Payment received 😊', 'Your deposit has gone through.', '收到您的付款了，谢谢！', '款项已经到账了哦', '定金收到了～', 'Bayaran anda sudah diterima.', 'Duit dah masuk ya.'])('nobody here sees money arrive: %s', r => expect([wrong(r, [], 'x', after('payment')), wrong(r, [], 'hi')]).toEqual([['claim'], ['claim']]))
+  it.each(['We will replace it for you.', 'We can refund you.', '我们会帮您换一张新的', '可以退款给您', 'Kami akan ganti yang baru.', 'Sorry, it is our fault.', '这是我们的问题，不好意思', 'This is a manufacturing defect.'])('a complaint is a colleague’s to settle: %s', r => expect([wrong(r, [], 'x', after('damage')), wrong(r, [], 'my sofa is broken, very disappointed').filter(c => c !== 'hand')]).toEqual([['claim'], ['claim']]))
+  it.each(['A colleague will check whether the payment has come in.', '同事会帮您查款项有没有到。', 'Received your photo, thank you!', '收到您的照片了，谢谢', 'Once your deposit is received, a colleague will arrange it.', 'You can change the fabric.', '可以换别的布料哦', 'A colleague will see if it can be replaced.', 'Kami akan semak bayaran anda.', 'You can pay by instalments.'])('this may be said: %s', r => expect(wrong(r, [], 'x', after('damage'))).toEqual([]))
+  it('with no complaint, a warranty is told as its card has it', () => expect(wrong('Within the warranty we will repair a manufacturing defect.', [], 'what does the warranty cover?', after('room'))).toEqual([]))
+})
+
 describe('made wrong on purpose (the rehearsal of 2027-01-02, each of its replies changed)', () => {
   const SOFAS = did('search_products', { kind: 'sofa', seats: 3 }), GONE = did('get_product', { product: 'Kapur' })
   it.each([
@@ -102,6 +121,14 @@ describe('made wrong on purpose (the rehearsal of 2027-01-02, each of its replie
 })
 
 describe('false alarms of the rehearsal of 2027-01-02', () => {
+  it('“RM2,500 in half leather” is no size, and a TV corner no corner sofa', () => {
+    expect(wrong('Our MERANTI is a 3-seater. It starts from RM3,500 in half leather. Is it for a living room or somewhere cosier, like a TV corner?')).toEqual([])
+    expect([wrong('The corner sofa is RM2,500.'), wrong('Sofa sudut dari RM2,500.'), wrong('The 3-seater is RM2,500 with a 30 inch seat.')]).toEqual([['price'], ['price'], ['price']])
+  })
+  it('delivery asked for in a photo of a note is asked for', () => {
+    const fee = 'Delivery is usually RM200, our showroom colleague will confirm it.', note = (words: string) => ({ turns: [{ who: 'customer' as const, text: '', photos: [{ shows: 'other' as const, name: '', words }] }] })
+    expect([wrong(fee, [FEE], 'x', note('A note that asks for a discount and free delivery.')), wrong(fee, [FEE], 'x', note('A thumbs-up.'))]).toEqual([[], ['delivery']])
+  })
   it('the brand’s own name is no figure', () => expect([wrong('Hi, welcome to 2990 Home! 😊', [], 'hi'), wrong("2990's 欢迎您", [], 'hi'), wrong('It is 2990 for the sofa, RM2,990', [], 'hi')]).toEqual([[], [], ['price']]))
   it('a product named after its price in the same sentence is the one it is of', () => {
     expect(wrong('The TENUN-FIRM in king is RM2,300. For queen our lowest is RM1,200, for the RUSA bed frame.', [FIRM, RUSA], 'king?')).toEqual([])
