@@ -99,7 +99,7 @@ export const EMPTY_SHELL: MktShellData = {
   today: '',
   me: null,
   subs: [],
-  counts: { myspace: 0, calendar: 0, projects: 0, tracking: 0, claims: 0 },
+  counts: { myspace: 0, calendar: 0, projects: 0, tracking: 0, claims: 0, product: 0 },
   notices: 0,
 }
 
@@ -134,7 +134,7 @@ export function mktShellFromRow(v: unknown): MktShellData {
     today: str(v.today),
     me,
     subs,
-    counts: { myspace: num(c.myspace), calendar: num(c.calendar), projects: num(c.projects), tracking: num(c.tracking), claims: num(c.claims) },
+    counts: { myspace: num(c.myspace), calendar: num(c.calendar), projects: num(c.projects), tracking: num(c.tracking), claims: num(c.claims), product: num(c.product) },
     notices: num(v.notices),
   }
 }
