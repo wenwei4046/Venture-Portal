@@ -17,9 +17,9 @@ export const statusLabel = (s: string) => VISIT_STATUSES.find(([k]) => k === s)?
 
 /** Why, of one status (2027-01-01, mig 20270101120000): what was pressed on the showroom's link, and what was written. `on`: the day, of a status
  *  the visit stands at no more. Lead View is handed the picks by their names of today; the link and its set-up as they are kept (`inWords`).
- *  `voice`: it was said aloud too (mig 20270102180000), so many seconds — heard on Marketing › Showroom Link › Customers alone. `heard`: what an
- *  AI made of it, never mixed with what somebody typed. */
-export interface VisitWhy { status: VisitStatus; on?: string; picks: string[]; said: string; voice?: number; heard?: string }
+ *  `voice`: it was said aloud too (mig 20270102180000), so many seconds; `path`: where it lies, told to Lead View and never to the link
+ *  (mig 20270102210000). `heard`: what an AI made of it, never mixed with what somebody typed. */
+export interface VisitWhy { status: VisitStatus; on?: string; picks: string[]; said: string; voice?: number; path?: string; heard?: string }
 export const WHY_LABEL: Readonly<Record<VisitStatus, string>> = { follow_up: 'Why not yet', close_sales: 'Why they bought', not_buying: 'Why they did not buy' }
 /** What was written of a status when the visit last stood at it: words written for one are not said of another. */
 export const whySaid = (whys: readonly VisitWhy[], status: VisitStatus): string => whys.find(w => w.status === status)?.said ?? ''
