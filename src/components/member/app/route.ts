@@ -42,6 +42,19 @@ export interface Route {
 
 const STAFF_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * Which of Profile's pages show the sub-department's own figures: its bills, Insight, the Arena (2027-01-02). A new page says
+ * which it is: what it does not show is not read behind it.
+ */
+const FIGURES: Record<ProfileView, boolean> = {
+  income: true, incOrders: true, honours: true, team: true, requests: true, brandWeeks: true,
+  track: false, rooms: false, docs: false, tests: false, library: false, crm: false, memos: false, it: false, itdesk: false,
+};
+/** The screens that show them: they are read as one of these is opened, never behind the CRM, a quote or the Product List. */
+export function showsFigures({ screen, pf }: Pick<Route, "screen" | "pf">): boolean {
+  return screen === "account" ? pf !== null && FIGURES[pf] : screen === "today" || screen === "insight" || screen === "arena";
+}
+
 /** The app's screens an address can name, and Profile's pages — every one has a box in People › Permissions or a reason not to (permission-tabs-coverage.test). */
 export const SCREENS: Screen[] = ["today", "quote", "calc", "insight", "arena", "account"];
 export const PROFILE_VIEWS: ProfileView[] = ["income", "incOrders", "honours", "team", "requests", "track", "rooms", "docs", "tests", "library", "crm", "memos", "brandWeeks", "it", "itdesk"];
