@@ -12,6 +12,8 @@ test/     npm run check = types + tests inside workerd + the bundle (nothing is 
 
 **No merge deploys it.** After one that touches `watch/`, from main: `cd watch && npm ci && npm run check && npx wrangler deploy` (with a new file in `migrations/`, `npx wrangler d1 migrations apply venture-watch --remote` first).
 
+**To hear a real alarm**, with Venture untouched: `npx wrangler deploy --var PORTAL_URL:https://venture-watch-rehearsal.invalid`; once it has rung, `npx wrangler deploy`, and three good minutes later 恢复了. Done on 2027-01-02 on the owner's Android: the ring within a minute of the deploy. Then take it off the record, or the hourly reading reports it: that problem's `sends`, `notices`, `incident_places` and `incidents`, in that order.
+
 How it was put up, and how to do it again. Every step changes something outside this repository: the owner says yes first. In this order — the watch rings at once for whatever is not there.
 
 1. **The database**: migration `20270101171500_health_ping.sql` on production. Check: `GET /rest/v1/rpc/health_ping` with the publishable key answers a time.
