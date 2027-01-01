@@ -530,7 +530,10 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
     const bonuses = allocateCommissionAmount(kpiBonus, rows.map(row => ladderBases.get(row.key) ?? 0))
     // An old bill topped up is in no margin (2026-11-07): none of the month's incentive rides on it. Nor is a bill of
     // a brand with its own scheme (2026-11-11).
+    // Nor is a bill of a brand with no incentive tier (2027-01-01): it earned none of it.
+    const noTiers = new Set((statement?.marginByBrand ?? []).flatMap(b => (b.noTiers && b.brandCode ? [b.brandCode] : [])))
     const inMargin = (row: CommissionOrderRow) => row.status === 'eligible' && !row.commissionOnly && !row.ownBrand
+      && !(row.brands.length === 1 && noTiers.has(row.brands[0]))
     // A no-commission bill (2026-11-14) counts in the month's margin and pays nobody: none of the incentive is shown
     // on it — unless the month's margin bills are all such bills, when the incentive still has to sit somewhere.
     const marginWeight = (row: CommissionOrderRow, withNoComm: boolean) =>

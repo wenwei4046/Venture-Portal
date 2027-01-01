@@ -174,8 +174,7 @@ export const ARENA_UNBRANDED = "UNCLASSIFIED";
 
 export type ArenaIncentiveBlock =
   | { reason: "no_brand" }
-  | { reason: "no_cost"; brand: string }
-  | { reason: "no_ladder"; brand: string };
+  | { reason: "no_cost"; brand: string };
 
 export interface ArenaBrandStanding {
   brand: string; revenue: number; marginPct: number | null; blindOrders: number;
@@ -220,9 +219,10 @@ function brandMargin(score: ArenaScore): number | null {
  * brand sold has to clear a tier for it to count, so the tiers earned are the
  * intersection of what each brand clears and the money stacks up that
  * intersection. Anything that makes one brand unjudgeable — a bill with no
- * brand, a bill with no cost, a brand with no ladder — blocks the whole
- * incentive and says which, rather than quietly paying on the rest. A brand
- * given away and never sold (2026-10-30) is judged, not held: below every
+ * brand, a bill with no cost — blocks the whole incentive and says which,
+ * rather than quietly paying on the rest. A brand with no incentive tier has
+ * not started (Zanotti, 2027-01-01): it is passed over, and no row here. A
+ * brand given away and never sold (2026-10-30) is judged, not held: below every
  * tier, so nothing is earned.
  *
  * Kept as a pure function beside the ranking because the board's one promise
@@ -234,7 +234,7 @@ export function arenaIncentive(person: ArenaPerson, tiers: readonly ArenaTier[])
   // or not, or a gift's cost with no sales — the same test the engine makes
   // before it tallies a bill.
   const active = Object.entries(person.brands)
-    .filter(([, score]) => inMargin(score))
+    .filter(([brand, score]) => inMargin(score) && (brand === ARENA_UNBRANDED || tiers.some(tier => tier.brand === brand)))
     .sort(([a], [b]) => a.localeCompare(b));
 
   const brands: ArenaBrandStanding[] = active.map(([brand, score]) => {
@@ -254,10 +254,8 @@ export function arenaIncentive(person: ArenaPerson, tiers: readonly ArenaTier[])
   const unbranded = brands.some(brand => brand.brand === ARENA_UNBRANDED);
   if (!unbranded && brands.some(brand => brand.noSales)) return { brands, blocked: null, earned: [], amount: 0 };
   const blind = brands.find(brand => brand.marginPct === null);
-  const bare = brands.find(brand => !tiers.some(tier => tier.brand === brand.brand));
   const blocked: ArenaIncentiveBlock | null = unbranded ? { reason: "no_brand" }
-    : blind ? { reason: "no_cost", brand: blind.brand }
-    : bare ? { reason: "no_ladder", brand: bare.brand } : null;
+    : blind ? { reason: "no_cost", brand: blind.brand } : null;
   if (blocked) return { brands, blocked, earned: [], amount: 0 };
 
   let keys = new Set(brands[0].cleared);
