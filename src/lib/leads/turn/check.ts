@@ -6,11 +6,11 @@
 
 import { fold } from '@/lib/marketing/stories'
 import type { FixedAnswer } from '../agent'
-import type { Turn } from '../ai'
 import { LEVELS, type Catalogue, type Product } from '../lookups/catalogue'
 import type { Answer, Media, ToolId } from '../lookups/list'
 import { KIND_NAME, wordsOf } from '../lookups/tools'
-import { whyHanded, type CheckId, type Hand } from './why'
+import type { SeenTurn } from './see'
+import { SHOWS, whyHanded, type CheckId, type Hand } from './why'
 import { customerWords, lastWords, mustHand } from './words'
 
 /** One look-up of this turn: what was asked, and what it answered. */
@@ -19,7 +19,7 @@ export interface Look { tool: ToolId; input: Record<string, unknown>; answer: An
 export interface Reply { reply: string; buttons: string[]; media: string[]; handoff: Hand | null; note: string; used: string[]; missing: Gap[] }
 /** Something the customer wanted to know that the system does not have. */
 export interface Gap { what: string; about: string }
-export interface Against { cat: Catalogue; looks: Look[]; answers: FixedAnswer[]; turns: Turn[]; internalName: string }
+export interface Against { cat: Catalogue; looks: Look[]; answers: FixedAnswer[]; turns: SeenTurn[]; internalName: string }
 
 /** `why`: told to the AI, and shown to whoever opens “Why this reply”. */
 export interface Fault { check: CheckId; why: string }
@@ -106,7 +106,8 @@ function moneyIn(text: string): Figure[] {
   return out
 }
 
-const INCH = /(\d{2}(?:\.\d+)?)\s*(?:″|"|”|“|''|’’|-?\s?inch(?:es)?\b|\bin\b(?!\s+(?:the|our|a|your)\b)|英寸|寸|吋|inci\b)/gi
+/** “RM1,890 in half leather” is no 90 inches. */
+const INCH = /(?<![\d,.])(\d{2}(?:\.\d+)?)\s*(?:″|"|”|“|''|’’|-?\s?inch(?:es)?\b|\bin\b(?!\s+(?:the|our|a|your)\b)|英寸|寸|吋|inci\b)/gi
 const inches = (s: string) => [...s.matchAll(INCH)].map(m => parseFloat(m[1]))
 const beds = (s: string) => {
   const t = s.toLowerCase().replace(/超级单人|超級單人|超单|超單/g, ' super single ').replace(/单人|單人/g, ' single ').replace(/皇后/g, ' queen ').replace(/国王|國王/g, ' king ')
@@ -114,11 +115,11 @@ const beds = (s: string) => {
   return [...big, ...[...rest.matchAll(/\b(king|queen|single)\b/g)].map(m => m[1])]
 }
 const COUNT: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', satu: '1', dua: '2', tiga: '3', 一: '1', 二: '2', 两: '2', 兩: '2', 三: '3', 四: '4', 五: '5', 单: '1', 單: '1', 双: '2', 雙: '2' }
-/** What a text says of a sofa: for how many, which shape, whether it moves. And of its covering. */
+/** What a text says of a sofa: for how many, which shape, whether it moves. And of its covering. “A TV corner” is no corner sofa. */
 const seats = (s: string) => [...s.matchAll(/(\d|\b(?:one|two|three|four|five|satu|dua|tiga)\b|[一二两兩三四五]|[单單双雙](?=人[座位沙]))\s*-?\s*(?:seater|seats\b|people\b|pax\b|人座|人位|人坐|人沙[发發]|(?:个|個)人|座位(?!\s*(?:尺|size))|座(?![位椅垫墊深高宽寬])|tempat duduk|orang\b)|\b(?:seats|for)\s+(\d)\b(?!\s*(?:x|%|inch|in\b|cm|″|"|year|month|week|day|night|unit))/gi)].map(m => m[1] ?? m[2]).map(x => COUNT[x.toLowerCase()] ?? x)
 /** Said by its pieces: “2A + L”. */
 const PIECES = /\b\d\s?(?:NA|A|B|S)(?:\(P\))?\s*\+|\+\s*(?:\d|L\b|CNR)/
-const shapes = (s: string) => [...(/\bL[\s-]?shaped?\b|L\s?型|L\s?形|贵妃|貴妃|\bchaise\b|bentuk\s+L/i.test(s) ? ['L'] : []), ...(/\bcorner\b|转角|轉角|sudut/i.test(s) ? ['corner'] : [])]
+const shapes = (s: string) => [...(/\bL[\s-]?shaped?\b|L\s?型|L\s?形|贵妃|貴妃|\bchaise\b|bentuk\s+L/i.test(s) ? ['L'] : []), ...(/\bcorner[\s-]+(?:sofa|one|unit|set|piece|layout|type|design|model|version|shape)s?\b|\b(?:sofa|l[\s-]?shaped?)\s+corner\b|转角|轉角|\bsofa\s+sudut\b/i.test(s) ? ['corner'] : [])]
 const MOVES = /reclin|\bpower\b|electric|电动|電動|可以躺|能躺|躺椅|机械|機械|elektrik/i
 const covers = (s: string) => [...(/leather|皮(?!肤|膚)|\bkulit\b/i.test(s) ? ['leather'] : []), ...(/\bfabric\b|布|\bkain\b/i.test(s) ? ['cloth'] : [])]
 const hides = (s: string) => [...(/\bhalf\b|半皮|半厚皮|厚的?半皮|separa/i.test(s) ? ['half'] : []), ...(/\bfull\b|全皮|全厚皮|厚的?全皮|penuh/i.test(s) ? ['full'] : [])]
@@ -241,6 +242,10 @@ const sameTime = (a: { min: number; half: boolean }, b: { min: number; half: boo
 const STREET = /\b(?:jalan|jln|lorong|lrg|lebuh(?:raya)?|persiaran|taman|lot|unit|no)\b\.?\s*[\w/-]+(?:[ ,]+[\w/-]+){0,3}/gi
 const LINK = /\b(?:https?:\/\/|www\.)[^\s)，。]+|\b[a-z0-9-]+\.(?:com|my|app|net|gl|ly)(?:\/[^\s)，。]*)?/gi
 
+/** What makes the number before it a measure. */
+const MEASURE = /^\s*-?\s*(?:″|"|”|inch|英寸|寸|吋|inci\b|cm\b|厘米|公分|mm\b|m\b|met(?:re|er)s?\b|米|ft\b|feet|foot\b|尺|呎|kaki\b|kg\b|公斤)/i
+const measured = (s: string) => [...s.matchAll(/\d+(?:\.\d+)?/g)].filter(m => MEASURE.test(s.slice(m.index + m[0].length, m.index + m[0].length + 9))).map(m => String(Number(m[0])))
+
 function factsOf(text: string, a: Against): Fault[] {
   const faults: Fault[] = [], bad = (why: string) => faults.push({ check: 'facts', why })
   const sheets = [...a.looks.map(l => wordsOf(l.answer)), ...a.answers.map(x => x.answer)].join('\n'), heard = customerWords(a.turns).join('\n')
@@ -250,11 +255,12 @@ function factsOf(text: string, a: Against): Fault[] {
   for (const s of spansIn(text)) if (!spans.has(s)) bad(`“${s}” is in no look-up and no fixed answer`)
   // A measure of any size, and any other number of three digits or more: a code, a postcode, a width.
   const bare = text.replace(LINK, ' ').replace(new RegExp(`(?<![A-Za-z0-9])${plain(a.cat.brand.name.replace(/[’']?s$/i, ''))}(?![0-9])`, 'gi'), ' '), money = moneyIn(bare), digits = (s: string) => new Set([...s.matchAll(/\d+(?:\.\d+)?/g)].map(m => String(Number(m[0]))))
-  const known = digits(`${sheets.replace(/(\d),(?=\d{3})/g, '$1')}\n${heard}`)
+  // A measure stands there as one, or the customer said it: “12 ft” is not known from “12 months”.
+  const known = digits(`${sheets.replace(/(\d),(?=\d{3})/g, '$1')}\n${heard}`), sizes = new Set([...measured(sheets), ...digits(heard)])
   for (const m of bare.matchAll(/\d+(?:\.\d+)?/g)) {
     if (money.some(f => m.index >= f.at && m.index < f.end)) continue
-    const measure = /^\s*(?:″|"|”|inch|英寸|寸|吋|inci\b|cm\b|厘米|公分|mm\b|ft\b|feet|尺|呎|kaki\b|kg\b|公斤)/i.test(bare.slice(m.index + m[0].length, m.index + m[0].length + 8))
-    if ((measure || Number(m[0]) >= 100) && !known.has(String(Number(m[0])))) bad(`“${bare.slice(m.index, m.index + m[0].length + 6).trim()}” is in no look-up and no fixed answer`)
+    const measure = MEASURE.test(bare.slice(m.index + m[0].length, m.index + m[0].length + 9))
+    if (measure ? !sizes.has(String(Number(m[0]))) : Number(m[0]) >= 100 && !known.has(String(Number(m[0])))) bad(`“${bare.slice(m.index, m.index + m[0].length + 6).trim()}” is in no look-up and no fixed answer`)
   }
   const flat = fold(sheets)
   for (const m of text.matchAll(LINK)) if (!sheets.includes(m[0].replace(/[.,]$/, ''))) bad(`the link ${m[0]} was not looked up`)
@@ -269,6 +275,9 @@ const sentences = (s: string) => s.split(/(?<=[.!?。！？\n])\s*|(?<=\p{Extend
 /** The first sentence that says it and does not deny it. */
 const saying = (text: string, re: RegExp, unless?: RegExp) => sentences(text).find(s => re.test(s) && !(unless && unless.test(s)))?.trim() ?? null
 const NOT = /\b(not|no|never|isn'?t|aren'?t|can'?t|cannot|don'?t|unable|without)\b|没有|沒有|不是|不能|无法|無法|没办法|沒辦法|暂时没|\b(bukan|tidak|tak|tiada|belum)\b/i
+/** That ours and another are one and the same. */
+const SAME = /\b(the\s+)?(very|exact(ly)?\s+)?(the\s+)?same\s+(sofa|one|model|design|style|product|piece|item|mattress|bed|thing|as\s+(yours|the\s+(photo|picture)|in))\b|\bidentical\b|\bexactly\s+(like|as|this|that)\b|一模一样|一模一樣|同(一)?(个|個)?款|一样的(沙发|款|床|设计|型号)|一樣的(沙發|款|床|設計|型號)|(款式|设计|設計|样子|樣子|外形)[^。！？\n]{0,4}一(样|樣)|\b(sama\s+(je|sahaja|macam|dengan|model|design|reka)|sebiji\s+sama|serupa\s+sebiji)\b/i
+const NOT_SAME = /\bnot\b|n'?t\b|\bnever\b|不是|不会|不會|没有|沒有|不完全|不同|不一|未必|\b(bukan|tidak|tak)\b/i
 const COLLEAGUE_DECIDES = /showroom|colleague|门市|門市|同事|rakan/i
 
 const FREE_DELIVERY = new RegExp([
@@ -297,6 +306,19 @@ const DONE = new RegExp([
   String.raw`(已经?|已經?|帮您|帮你|幫您|幫你|给您|给你|給您|給你|替您|替你)[^。！？\n，,]{0,6}(约好|約好|订好|訂好|预约(好|了)|預約(好|了)|安排(好|了)|登记(好|了)|登記(好|了)|留(好|了)|保留了|发(给|過去|过去|了|送)|發(給|過去|了|送)|寄(给|給|过去|過去|了|出)|通知(了|好)|转告|轉告)`, String.raw`(问|問)(了|过|過)[^。！？\n]{0,6}(同事|经理|經理|仓库|倉庫|老板|老闆)`, String.raw`(跟|和)[^。！？\n]{0,6}(同事|经理|經理|仓库|倉庫|老板|老闆)[^。！？\n]{0,4}(确认|確認|说|說|讲|講|谈|談)(了|过|過|好)`, String.raw`(发|發|寄)(给|給)(您|你)了`,
   String.raw`\b(saya|kami)\s+(dah|sudah|telah)\s+(\w+\s+)?(tempah|book|hantar|tanya|sahkan|aturkan|beritahu|simpan)\w*\b`, String.raw`\b(dah|sudah|telah)\s+(ditempah|dihantar|disahkan|diatur\w*)\b`,
 ].join('|'), 'i')
+/** Money that came in, which nobody here can see. */
+const PAID = new RegExp([
+  String.raw`\b(payments?|deposits?|transfers?|money|funds)\b[^.!?\n]{0,24}\b(received|arrived|c[ao]me\s+in|g?one\s+through|went\s+through|cleared|confirmed)\b`, String.raw`\b(received|got)\b[^.!?\n]{0,16}\b(payments?|deposits?|transfers?|money|funds)\b`,
+  String.raw`(收到|到账|到帳|入账|入帳)[^。！？\n]{0,8}(款|钱|錢|转账|轉賬|轉帳|定金|订金|訂金)`, String.raw`(款|钱|錢|转账|轉賬|轉帳|定金|订金|訂金)[^。！？\n]{0,6}(收到|到账|到帳|入账|入帳)`, String.raw`\b(bayaran|duit|wang|deposit)\b[^.!?\n]{0,24}\b(diterima|terima|masuk|sampai)\b`,
+].join('|'), 'i')
+/** Of something broken: whose fault it is, and what will be done. */
+const SETTLED = new RegExp([
+  String.raw`\b(our|your)\s+(fault|mistake)\b|\b(defective|manufactur\w*\s+defect)\b|\bwe\s+(are|were)\s+(at\s+fault|responsible|liable)\b`, String.raw`(我们|我們|您|你|工厂|工廠|厂家|廠家)的?(问题|問題|错|錯|责任|責任)|质量问题|質量問題|人为(损坏|造成)|人為(損壞|造成)`, String.raw`\b(salah|kesilapan)\s+(kami|anda)\b`,
+  String.raw`(\b(we|i|they)\b|'ll|\bwill|\bcan)\s+(\w+\s+){0,2}?(replace|exchange|refund|repair|fix|compensate)\b|\b(full|free)\s+(refund|replacement|repair)\b`, String.raw`(帮|幫|给|給|替|为|為|可以|会|會|能)(您|你)?[^。！？\n，,]{0,4}(退款|退钱|退錢|退货|退貨|换货|換貨|调换|調換|换(一(张|套|个))?新|換(一(張|套|個))?新|赔|賠|维修|維修|修理|修好)`,
+  String.raw`\b(kami|saya|boleh|akan)\s+(\w+\s+)?(ganti\s+(yang\s+|sofa\s+)?baru|baiki|pulangkan|refund)\b`,
+].join('|'), 'i')
+/** Somebody is still to find it out. */
+const CHECKING = /\b(check|see|look|whether|if|once|when|after)\b|查|看看|确认|確認|是否|有没有|有沒有|之后|之後|\b(semak|sama\s+ada|jika|kalau|bila|selepas)\b|\b(not|never|n't)\b|没有|沒有|还没|還沒|\b(belum|tidak|tak)\b/i
 const LOOKED = /\b(photos?|pictures?|pics?|videos?)\b|照片|图片|圖片|视频|視頻|影片|\b(gambar|video)\b/i
 
 const DISCOUNT = new RegExp([
@@ -327,7 +349,8 @@ export function checkReply(r: Reply, a: Against): { faults: Fault[]; traced: Tra
   const said = (re: RegExp, unless?: RegExp) => saying(text, re, unless)
   const free = said(FREE_DELIVERY, NOT)
   if (free) bad('delivery', `“${free}” promises or hints at free delivery: say the showroom colleague confirms the fee`)
-  if (!ASKED_DELIVERY.test(heard) && sentences(text).some(s => DELIVERY.test(s) && moneyIn(s).length)) bad('delivery', 'the customer has not asked about delivery: leave its fee out')
+  // Also where a photo of theirs asks for it, as a note they wrote.
+  if (!ASKED_DELIVERY.test([heard, ...a.turns.flatMap(t => t.photos ?? []).map(p => p.words)].join('\n')) && sentences(text).some(s => DELIVERY.test(s) && moneyIn(s).length)) bad('delivery', 'the customer has not asked about delivery: leave its fee out')
   const voucher = said(VOUCHER)
   if (voucher && !VOUCHER.test(heard)) bad('voucher', 'the customer has not asked about a voucher: leave it out')
   else if (voucher && /\d/.test(voucher)) bad('voucher', 'never say what a voucher is worth or how many there are: a showroom colleague can help with it')
@@ -337,6 +360,11 @@ export function checkReply(r: Reply, a: Against): { faults: Fault[]; traced: Tra
   if (person) bad('person', `“${person}” says who or what is writing: leave that out`)
   const done = saying(text, DONE, sent.some(Boolean) ? LOOKED : undefined)
   if (done) bad('done', `“${done}” says something was done that no look-up did: say what a colleague will do`)
+  const paid = said(PAID, CHECKING)
+  if (paid) bad('claim', `“${paid}” says that money arrived: nobody here can see that, a colleague checks it`)
+  // A complaint, by its words or by its photo. Elsewhere a warranty may be told as its card has it.
+  const settled = a.turns.some(t => t.photos?.some(p => SHOWS[p.shows].person)) || customerWords(a.turns).some(w => /^(angry|came_before)$/.test(mustHand(w) ?? '')) ? said(SETTLED, CHECKING) : null
+  if (settled) bad('claim', `“${settled}” settles a complaint: say that a colleague will look at it`)
   for (const n of namedIn(a.cat.products, text)) {
     if (n.products.some(p => p.on)) continue
     const s = sentences(text).find(x => namedIn(n.products, x).length) ?? ''
@@ -359,6 +387,11 @@ export function checkReply(r: Reply, a: Against): { faults: Fault[]; traced: Tra
       const other = namedIn(a.cat.products, s).find(n => !n.products.some(p => named.has(p)))
       if (other) bad('discount', `${other.products[0].name} is in no promotion looked up`)
     }
+  }
+
+  if (a.turns.some(x => x.photos?.some(p => p.shows === 'furniture'))) {
+    const same = said(SAME, NOT_SAME)
+    if (same) bad('photo', `“${same}” says ours is the very one in the customer’s photo: say it is close to it`)
   }
 
   const must = mustHand(lastWords(a.turns))

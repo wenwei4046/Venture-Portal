@@ -7,7 +7,7 @@ import { copyText } from '@/lib/leads/clipboard'
 import { readVersion, tickGap } from '@/lib/leads/turn-actions'
 import { usd, type GapRow, type Lists, type Spend, type VersionRow } from '@/lib/leads/turn/lists'
 import { filledBy, type Part } from '@/lib/leads/turn/versions'
-import { CHECKS, HANDS, STOPS, whyHanded, type Hand, type Stop } from '@/lib/leads/turn/why'
+import { CHECKS, HANDS, SHOWS, STOPS, whyHanded, type Hand, type Stop } from '@/lib/leads/turn/why'
 import Segmented from './ui/Segmented'
 import { useCopied } from './ui/bits'
 import a from './agent.module.css'
@@ -57,6 +57,23 @@ export function ChecksPane({ on, disabled, book, onSwitch }: { on: boolean; disa
           {handed.length ? <dl className={s.count}>{handed.map(([k, n]) => <div key={k}><dt>{whyHanded(k as Hand | Stop) ?? k}</dt><dd>{n}</dd></div>)}</dl> : null}
         </div>
       ) : null}
+    </>
+  )
+}
+
+// ── A customer's photo ───────────────────────────────────────────────────────
+
+export function PhotosPane({ on, disabled, onSwitch }: { on: boolean; disabled: boolean; onSwitch: (on: boolean) => void }) {
+  const kinds = Object.values(SHOWS)
+  return (
+    <>
+      <PaneHead icon="camera" title="Customers’ photos">
+        <span className={s.wait} title="In the Inbox the AI does not look at photos yet: it only knows that there is one.">Test chat only</span>
+        <button type="button" role="switch" aria-checked={on} aria-label="Look at customers’ photos" className={a.tog} disabled={disabled} onClick={() => onSwitch(!on)} />
+      </PaneHead>
+      <p className={s.does}>Claude looks at a photo once and notes what it shows; every reply after that reads the note, so a photo is paid for once, about one or two US cents. No price, no size and nothing private is taken from a photo. One put into the Test chat is not kept.</p>
+      <div className={a.field}><span className={a.label}>The AI answers</span><dl className={s.rules}>{kinds.filter(k => !k.person).map(k => <div key={k.name}><dt>{k.name}</dt><dd>{k.then}</dd></div>)}</dl></div>
+      <div className={a.field}><span className={a.label}>A person takes over, and only what kind of photo it was is kept</span><ul className={s.hands}>{kinds.filter(k => k.person).map(k => <li key={k.name}>{k.name}</li>)}</ul></div>
     </>
   )
 }

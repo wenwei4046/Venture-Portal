@@ -6,16 +6,10 @@ import { wordsOf } from '../lookups/tools'
 import type { Gap } from './check'
 import type { Answered } from './loop'
 import { REPLY_SCHEMA, rulesPrompt, type Rules } from './rules'
+import { SEEN_SCHEMA, seePrompt } from './see'
 import { APART, lineOf, type Part, type RulesBody, type Spoken, type ToolsBody } from './versions'
 import { CHECKS } from './why'
-
-// ── No phone, no address ─────────────────────────────────────────────────────
-
-const PRIVATE: ReadonlyArray<[RegExp, string]> = [
-  [/[\w.+-]+@[\w-]+\.[\w.]+/g, '(email)'], [/\b\d{6}-?\d{2}-?\d{4}\b/g, '(IC)'], [/(?<![\d,.])(?:\+?6[\s-]?)?0[\s-]?\d{1,2}[\s-]?\d{3,4}[\s-]?\d{3,4}(?![\d,])/g, '(phone)'],
-  [/\b(?:no\.?\s*\d+[a-z]?\s*,|lot\s+\d|unit\s+[\w-]*\d|(?:jalan|jln|lorong|lrg|lebuh(?:raya)?|persiaran|taman|tmn|kampung|kg|apartment|condo(?:minium)?|residensi)\b\.?\s+\S)[^\n。！？]*/gi, '(address)'], [/\b\d{5}\s+[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)*/g, '(address)'],
-]
-export const scrub = (s: string) => PRIVATE.reduce((t, [re, to]) => t.replace(re, to), s)
+import { scrub } from './words'
 
 // ── What is kept ─────────────────────────────────────────────────────────────
 
@@ -25,7 +19,7 @@ export function recordOf(a: Answered, reads: number, saved: boolean) {
   return {
     kind: 'test', handed: a.handed ?? '', cost: Number(a.cost.toFixed(6)), ms: Math.round(a.ms), reads,
     told: {
-      reply: scrub(a.reply), buttons: a.buttons, media: a.media.map(m => m.id), note: scrub(a.note), used: a.used, missing: a.missing, prices: a.traced,
+      reply: scrub(a.reply), buttons: a.buttons, media: a.media.map(m => m.id), note: scrub(a.note), used: a.used, missing: a.missing, prices: a.traced, ...(a.photos.length ? { photos: a.photos } : {}),
       looks: a.looks.map(l => ({ tool: l.tool, asked: scrub(asked(l.input)), is: l.answer.is, words: scrub(wordsOf(l.answer)).slice(0, SHEET_LETTERS) })),
       stopped: a.stopped.map(x => ({ reply: scrub(x.reply), checks: x.faults.map(f => f.check), why: x.faults.map(f => scrub(f.why)) })),
       tokens: a.tokens, asked: a.asked, model: a.model, saved, ...(a.words ? { words: a.words } : {}),
@@ -52,7 +46,7 @@ export function partsOf(r: Rules, model: string, effort: string): Record<Part, o
     } satisfies RulesBody,
     lessons: { lines: r.memory.filter(m => m.kind === 'goal' || (m.kind === 'collected' && m.status === 'on')).map(lineOf), more: r.settings.dirMore, less: r.settings.dirLess },
     // What the house tells it, the look-ups as they are described and the shape of an answer are code's: a change of those is a version too.
-    tools: { on: TOOLS.filter(t => !r.settings.toolsOff.includes(t.id)).map(t => t.id), infoOff: r.settings.infoOff, told: JSON.stringify([rulesPrompt({ ...r, persona: p })[0], TOOLS, REPLY_SCHEMA, Object.keys(CHECKS)]) } satisfies ToolsBody,
+    tools: { on: TOOLS.filter(t => !r.settings.toolsOff.includes(t.id)).map(t => t.id), infoOff: r.settings.infoOff, photos: r.settings.photos, told: JSON.stringify([rulesPrompt({ ...r, persona: p })[0], TOOLS, REPLY_SCHEMA, Object.keys(CHECKS), seePrompt(''), SEEN_SCHEMA]) } satisfies ToolsBody,
     model: { model, effort },
   }
 }
