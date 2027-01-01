@@ -3,7 +3,7 @@
 A Cloudflare Worker. Every minute it asks the portal, Supabase Auth and the database whether they answer; when one stops it rings the owner's phone by Web Push, and keeps the record at `/status`. It repairs nothing. The decisions and the reasons: `.claude/rules/portal-wide/watch.md`.
 
 ```
-src/      index (fetch + cron) · minute (ask → record → send) · check · state · cause · words · push · phone (/phone/*) · access · page (/status) · store
+src/      index (fetch + cron) · minute (ask → record → send) · check · state · problem · cause · words · push · phone (/phone/*) · access · page (/status) · store
 migrations/   its own D1
 test/     npm run check = types + tests inside workerd + the bundle (nothing is deployed)
 ```
@@ -20,7 +20,7 @@ Not done yet. Every step below changes something outside this repository: the ow
 4. **Access** (Zero Trust; the free plan covers 50 people, and asks for a card it does not charge):
    - Login method: One-time PIN (Integrations › Identity providers). New organisations do not have it by default.
    - Application 1, self-hosted, `watch.houzsventure.com`, no path: policy *Allow*, the owner's email alone. Session: 1 month.
-   - Application 2, self-hosted, `watch.houzsventure.com/phone`: policy *Bypass*, Everyone. What the phone's app says; the Worker checks it. Open to the internet, so worth one of the zone's rate-limiting rules (Security): a flood there uses up the account's free requests.
+   - Application 2, self-hosted, `watch.houzsventure.com/phone`: policy *Bypass*, Everyone. What the phone's app says; the Worker checks it. Open to the internet, so worth the zone's rate-limiting rule (Security › WAF; a free zone has one: path starts with `/phone`, by IP, over 10 seconds): a flood there uses up the account's 100,000 free requests of the day, and Cloudflare does not say that a cron goes on without them.
 5. **The secrets** — names here, values never in a file:
 
    | Name | What it is |
@@ -39,7 +39,7 @@ To stop it: `npx wrangler delete`. The portal notices nothing.
 
 ## What it costs
 
-Nothing, on the free plan, by what was measured on 2027-01-01: a push costs about 0.4 ms of CPU and the page 0.5 ms (the limit is 10 ms a run), 1,440 runs a day (100,000 requests), and D1, were every minute the worst one, about 52,000 rows read a day (of 5,000,000) and 29,000 written (of 100,000; `test/free-plan.test.ts`). The limits are the ACCOUNT's, shared with the Houzs ERP's Workers; if they are used up, Workers Paid is US$5 a month for the account.
+Nothing, on the free plan, by what was measured on 2027-01-01: a push costs about 0.4 ms of CPU and the page 0.5 ms (the limit is 10 ms a run), 1,440 runs a day (100,000 requests), and D1, were every minute the worst one, about 63,000 rows read a day (of 5,000,000; `/status` left open all day adds 470,000) and 39,000 written (of 100,000; `test/free-plan.test.ts`). The limits are the ACCOUNT's, shared with the Houzs ERP's Workers; if they are used up, Workers Paid is US$5 a month for the account.
 
 ## For Claude, every hour — proposed, not built
 

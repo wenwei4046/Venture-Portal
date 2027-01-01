@@ -2,7 +2,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Env } from '../src/env'
 import worker from '../src/index'
-import { late, makePhone, makeWorld, MIN, says, WELL, type World } from './world'
+import { late, makePhone, makeWorld, MIN, says, WELL, type Phone, type World } from './world'
 
 // /status, as Cloudflare Access lets it through: the Worker checks Access's token again by itself.
 
@@ -38,8 +38,8 @@ const press = (path: string, fields: Record<string, string | number>, origin = w
   visit(path, { method: 'POST', body: new URLSearchParams(Object.entries(fields).map(([k, v]) => [k, String(v)])), headers: origin ? { origin } : {} })
 const html = async () => (await visit()).text()
 const at = (now: number) => vi.spyOn(Date, 'now').mockReturnValue(now)
-/** The number a button of the page sends. */
-const idOn = (page: string, action: string, more = '') => Number(new RegExp(`action="/status/${action}"><input type="hidden" name="id" value="(\\d+)">${more}`).exec(page)![1])
+/** What a button of the page sends. */
+const sends = (page: string, action: string, name: string) => new RegExp(`action="/status/${action}"><input type="hidden" name="${name}" value="([^"]+)">`).exec(page)![1]!
 
 describe('the door', () => {
   it('opens to the owner', async () => {
@@ -101,7 +101,7 @@ describe('a problem on the page', () => {
     w.answers.db = late
     await w.minutes(3)
     at(w.now)
-    const res = await press('/status/seen', { id: idOn(await html(), 'seen') })
+    const res = await press('/status/seen', { id: sends(await html(), 'seen', 'id') })
     expect([res.status, res.headers.get('location')]).toEqual([303, '/status'])
     const page = await html()
     expect(page).toContain('10:44 资料库停了：iPhone；10:46 收到')
@@ -114,13 +114,29 @@ describe('a problem on the page', () => {
     await w.accepted(await makePhone())
     w.answers.db = late
     await w.minutes(3)
-    await press('/status/seen', { id: idOn(await html(), 'seen') })
+    await press('/status/seen', { id: sends(await html(), 'seen', 'id') })
     w.answers.web = says(500)
     await w.minutes(2)
     at(w.now)
     const page = await html()
     expect(page).toContain('10:47 网页、资料库停了：iPhone')
     expect(page).toContain('>收到<')
+  })
+
+  // The portal alone was down, and the page said to restart a database that had been well for an hour.
+  it('asks why, and where to press, only of what is down now; what is back stands in the evidence', async () => {
+    w.answers.db = says(504, '{"code":"PGRST003"}')
+    await w.minutes(3)
+    w.answers.web = says(500)
+    w.answers.db = WELL.db
+    await w.minutes(20)
+    at(w.now)
+    const page = await html()
+    expect(page).toContain('<h1>网页停了</h1>')
+    expect(page).toContain('<h2>网页</h2><span class="chip bad">停了 20 分钟</span>')
+    expect(page).not.toMatch(/连线全被占住|Restart project/)
+    expect(page).toMatch(/<li>资料库：10:43 HTTP 504 PGRST003；.*；10:46 恢复<\/li>/)
+    expect(page).toContain('现在：网页还没好')
   })
 
   it('two at once: each says of the other that it is down, never that it did not stop', async () => {
@@ -161,79 +177,105 @@ describe('the watch itself', () => {
     at(w.now + 5 * MIN)
     const page = await html()
     expect(page).toContain('<h1>看守自己停了</h1>')
-    expect(page).not.toContain('都正常')
+    // Nor of any one place: it does not know.
+    expect(page).not.toMatch(/都正常|>正常</)
+    expect(page.match(/>不知道</g)).toHaveLength(3)
   })
 })
 
 describe('the phones', () => {
-  const ask = async () => {
-    const phone = await makePhone()
-    await worker.fetch(new Request(`${w.env.WATCH_URL}/phone/hello`, { method: 'POST', headers: { origin: w.env.PORTAL_URL }, body: JSON.stringify({ ...phone, ask: true }) }) as Parameters<typeof worker.fetch>[0], w.env)
-    w.phones.push(phone)
-    return phone
+  /** A phone that asks, and the page it opens: its own link. */
+  const ask = async (phone: Phone, key = phone.key) => {
+    const res = await worker.fetch(new Request(`${w.env.WATCH_URL}/phone/hello`, { method: 'POST', headers: { origin: w.env.PORTAL_URL }, body: JSON.stringify({ ...phone, key, ask: true }) }) as Parameters<typeof worker.fetch>[0], w.env)
+    return (await res.json()) as { code: string; join: string }
   }
-  const idOf = async () => (await w.env.DB.prepare('SELECT max(id) AS id FROM phones').first<number>('id'))!
+  const taken = async () => (await w.env.DB.prepare('SELECT id, endpoint FROM phones').all<{ id: number; endpoint: string }>()).results
 
   it('says so when nobody would be told', async () => {
     at(w.now)
     expect(await html()).toContain('没有手机会收到通知')
   })
 
-  it('one that asks shows its code; accepted, it rings at once to prove it, and its 收到 comes back', async () => {
+  it('one that asks shows its code on the page it opens; taken in, it rings at once to prove it, and its 收到 comes back', async () => {
     at(w.now)
-    await ask()
-    expect(await html()).toMatch(/要加入<br><span class="code">\d{4}<\/span>/)
-    await press('/status/phone', { id: await idOf(), do: 'accept' })
+    const phone = await makePhone()
+    w.phones.push(phone)
+    const { code, join } = await ask(phone)
+    expect(await html()).not.toContain('要加入')
+    const page = await (await visit(`/status?join=${join}`)).text()
+    expect(page).toContain(`<b>iPhone</b> 要加入<br><span class="code">${code}</span>`)
+    const res = await press('/status/phone', { join: sends(page, 'phone', 'join'), do: 'accept' })
+    expect(res.headers.get('location')).toBe('/status')
     expect(w.titles()).toEqual(['Venture 看守 · 测试'])
     const { notice, seen } = w.rang[0]!.message.watch
     at(w.now + MIN)
     await worker.fetch(new Request(`${w.env.WATCH_URL}/phone/seen`, { method: 'POST', headers: { origin: w.env.PORTAL_URL }, body: JSON.stringify({ notice, seen }) }) as Parameters<typeof worker.fetch>[0], w.env)
-    const page = await html()
-    expect(page).toContain('测试 10:43 送到，10:44 收到')
-    expect(page).not.toContain('没有手机会收到通知')
+    const after = await html()
+    expect(after).toContain('测试 10:43 送到，10:44 收到')
+    expect(after).not.toContain('没有手机会收到通知')
+    // The page it came by, opened again, asks for nothing more.
+    expect(await (await visit(`/status?join=${join}`)).text()).not.toMatch(/要加入|过期/)
   })
 
-  // The page was left open; by the time 是我的 was pressed, the next phone had been given the same number.
-  it('是我的 takes in the phone the page showed, while it waits, and no other', async () => {
+  it('what it carries too long, or what nobody here sealed, takes nobody in', async () => {
     at(w.now)
-    await ask()
-    const page = await html()
-    const id = idOn(page, 'phone', '<input type="hidden" name="do" value="accept">')
-    at(w.now + 31 * MIN)
-    await press('/status/phone', { id, do: 'accept' })
-    expect(await w.env.DB.prepare('SELECT count(*) AS n FROM phones WHERE accepted_at IS NOT NULL').first('n')).toBe(0)
-    await w.env.DB.prepare('DELETE FROM phones').run()
-    await ask()
-    await press('/status/phone', { id, do: 'accept' })
-    expect(await w.env.DB.prepare('SELECT count(*) AS n FROM phones WHERE accepted_at IS NOT NULL').first('n')).toBe(0)
+    const { join } = await ask(await makePhone())
+    at(w.now + 30 * MIN)
+    for (const old of [join, 'nonsense', '']) {
+      expect(await (await visit(`/status?join=${old}`)).text()).toContain('过期了，在手机上再按一次')
+      expect((await press('/status/phone', { join: old, do: 'accept' })).headers.get('location')).toBe('/status?join=')
+    }
+    expect(await taken()).toEqual([])
     expect(w.rang).toEqual([])
-    await press('/status/phone', { id: await idOf(), do: 'accept' })
-    expect(w.titles()).toEqual(['Venture 看守 · 测试'])
+  })
+
+  it('only the owner takes one in', async () => {
+    const { join } = await ask(await makePhone())
+    const form = { method: 'POST', body: new URLSearchParams({ join, do: 'accept' }), headers: { origin: w.env.WATCH_URL } }
+    expect((await visit('/status/phone', { ...form, jwt: null })).status).toBe(403)
+    expect((await press('/status/phone', { join, do: 'accept' }, 'https://evil.example')).status).toBe(403)
+    expect(await taken()).toEqual([])
   })
 
   it('a test that fails says why, and the cron never sends it again', async () => {
     at(w.now)
-    await ask()
+    const phone = await w.accepted(await makePhone())
     w.push.reply = () => new Response('no', { status: 403 })
-    await press('/status/phone', { id: await idOf(), do: 'accept' })
+    await press('/status/phone', { id: (await taken())[0]!.id, do: 'test' })
     expect(await html()).toContain('测试没有送到（HTTP 403）')
     w.push.reply = () => new Response(null, { status: 201 })
     await w.minutes(3)
     expect(w.rang).toEqual([])
+    expect(w.calls.filter((c) => c.url.href === phone.endpoint)).toHaveLength(1)
   })
 
-  it('the same phone under a new key does not ring twice', async () => {
+  it('the same phone taken in again — under its key, or a new one — does not ring twice', async () => {
     at(w.now)
-    const old = await w.accepted(await makePhone())
-    await worker.fetch(new Request(`${w.env.WATCH_URL}/phone/hello`, { method: 'POST', headers: { origin: w.env.PORTAL_URL }, body: JSON.stringify({ ...old, key: (await makePhone()).key, ask: true }) }) as Parameters<typeof worker.fetch>[0], w.env)
-    await press('/status/phone', { id: await idOf(), do: 'accept' })
-    expect(await w.env.DB.prepare('SELECT count(*) AS n FROM phones').first('n')).toBe(1)
+    const phone = await w.accepted(await makePhone())
+    const moved = { ...(await makePhone()), key: phone.key }
+    w.phones.push(moved)
+    await press('/status/phone', { join: (await ask(phone, (await makePhone()).key)).join, do: 'accept' })
+    expect(await taken()).toMatchObject([{ endpoint: phone.endpoint }])
+    await w.env.DB.prepare('DELETE FROM phones').run()
+    const { join } = await ask(moved)
+    await w.accepted(phone)
+    await press('/status/phone', { join, do: 'accept' })
+    expect(await taken()).toMatchObject([{ endpoint: moved.endpoint }])
+  })
+
+  it('移除 on a page left open takes off that phone, never one that came since', async () => {
+    await w.accepted(await makePhone())
+    const { id } = (await taken())[0]!
+    await press('/status/phone', { id, do: 'remove' })
+    await w.accepted(await makePhone())
+    await press('/status/phone', { id, do: 'remove' })
+    expect(await taken()).toHaveLength(1)
   })
 
   it('taken off, it hears nothing more', async () => {
     at(w.now)
     await w.accepted(await makePhone())
-    await press('/status/phone', { id: await idOf(), do: 'remove' })
+    await press('/status/phone', { id: (await taken())[0]!.id, do: 'remove' })
     w.answers.db = late
     await w.minutes(3)
     expect(w.rang).toEqual([])

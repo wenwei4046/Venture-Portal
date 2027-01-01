@@ -1,6 +1,6 @@
 import { causeWords, newBuildBefore, type Cause } from './cause'
-import { NAME, PATH, PLACES, names, type Place } from './places'
-import { placesOf, stillDown, type Part, type Problem, type Saw } from './problem'
+import { NAME, PATH, PLACES, names } from './places'
+import { partsDown, placesOf, stillDown, type Part, type Problem, type Saw } from './problem'
 
 // The office's clock (UTC+8, no daylight saving): the Worker's own is UTC. A month is three letters, as the portal writes it.
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -34,36 +34,38 @@ export interface Words {
   title: string
   body: string
 }
-/** A place that has just stopped: since when, and whether it had been down in this problem before. */
-export interface Fall {
-  place: Place
-  since: number
-  again: boolean
+/** 10:43 开始 — or, where they did not stop together: 登入 10:47，资料库 10:43 开始. */
+function since(problem: Problem, at: number): string {
+  const down = partsDown(problem).sort((a, b) => PLACES.indexOf(a.place) - PLACES.indexOf(b.place))
+  const together = down.every((p) => p.startedAt === down[0]!.startedAt)
+  return `${together ? stamp(down[0]!.startedAt, at) : down.map((p) => `${NAME[p.place]} ${stamp(p.startedAt, at)}`).join('，')} 开始`
 }
 
-/** Above, all of the problem that is down now — it takes the last notice's place on the phone. Below, what is new, and why. */
-export function downWords(problem: Problem, falls: readonly Fall[], causes: readonly Cause[]): Words {
-  const news = problem.notices.length
-    ? falls.map((f) => `${NAME[f.place]} ${clock(f.since)} ${f.again ? '又' : '也'}停了`).join('，')
-    : `${clock(problem.startedAt)} 开始`
-  return { title: `Venture ${names(stillDown(problem))}停了`, body: `${news}。${causes.map(causeWords).join('；')}。` }
-}
+// Each is made as it is sent, of how things stand then: a phone may be told hours late, and must not be told what has changed.
+
+export const downWords = (problem: Problem, causes: readonly Cause[], at: number): Words => ({
+  title: `Venture ${names(stillDown(problem))}停了`,
+  body: `${since(problem, at)}。${causes.map(causeWords).join('；')}。`,
+})
 
 export const againWords = (problem: Problem, at: number): Words => ({
   title: `还没好：Venture ${names(stillDown(problem))}`,
-  body: `${stamp(problem.startedAt, at)} 停到现在，还没有人按「收到」。`,
+  body: `${since(problem, at)}，还没有人按「收到」。`,
 })
 
-/** A place of this problem that has since stopped in another is not back; and what else is still down is said too. */
-export function upWords(problem: Problem, open: readonly Problem[], at: number): Words {
+/** What is back; and what, in another problem, is not. Null while all of it is down again: then nothing is, and it waits. */
+export function upWords(problem: Problem, open: readonly Problem[], at: number): Words | null {
   const down = open.flatMap(stillDown)
-  return {
-    title: `Venture ${names(placesOf(problem).filter((p) => !down.includes(p)))}恢复了`,
+  const back = placesOf(problem).filter((p) => !down.includes(p))
+  return back.length ? {
+    title: `Venture ${names(back)}恢复了`,
     body: `停了 ${lasted(problem, at)}（${stamp(problem.startedAt, at)}–${stamp(problem.endedAt ?? at, at)}）。${down.length ? `${names(down)}还停着。` : ''}`,
-  }
+  } : null
 }
 
 export const TEST_WORDS: Words = { title: 'Venture 看守 · 测试', body: '这支手机收得到停机通知。' }
+/** Seen for a blink, if at all (public/watch-sw.js). */
+export const CHECK_WORDS: Words = { title: 'Venture 看守', body: '还在看着。' }
 
 // ── What the page and the prompt say ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -99,7 +101,7 @@ export function promptOf(problem: Problem, causes: readonly Cause[], now: number
     `Venture 停机：${names(placesOf(problem))}`,
     '',
     `开始：${day(problem.startedAt)} ${clock(problem.startedAt)}（马来西亚时间）`,
-    `现在：${problem.closedAt === null ? '还没好' : `${stamp(problem.endedAt ?? problem.closedAt, now)} 好了，停了 ${lasted(problem, now)}`}`,
+    `现在：${problem.closedAt === null ? `${names(stillDown(problem))}还没好` : `${stamp(problem.endedAt ?? problem.closedAt, now)} 好了，停了 ${lasted(problem, now)}`}`,
     '',
     '证据（看守每分钟问一次，只记时间、状态码和错误码）：',
     ...facts,

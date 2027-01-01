@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from '../src/index'
 import { minute } from '../src/minute'
-import { codeOf, sha256 } from '../src/phone'
+import { codeOf, sha256, unseal } from '../src/phone'
 import { seenToken } from '../src/push'
 import { late, makePhone, makeWorld, MIN, T0, type Phone, type World } from './world'
 
@@ -12,6 +12,7 @@ beforeEach(async () => {
   vi.spyOn(Date, 'now').mockImplementation(() => w.now)
   w = await makeWorld()
   phone = await makePhone()
+  vi.stubGlobal('fetch', (input: RequestInfo, init?: RequestInit) => w.fetcher(input, init))
 })
 
 const PORTAL = 'https://erp.houzsventure.com'
@@ -22,117 +23,155 @@ const post = async (path: string, body: unknown, origin: string | null = PORTAL)
   return { status: res.status, body: res.headers.get('content-type')?.includes('json') ? await res.json() : null, cors: res.headers.get('access-control-allow-origin') }
 }
 const hello = (p: Phone, more: object = {}) => post('hello', { key: p.key, name: p.name, endpoint: p.endpoint, p256dh: p.p256dh, auth: p.auth, ...more })
-const rows = async () => (await w.env.DB.prepare('SELECT name, endpoint, accepted_at, gone_at FROM phones ORDER BY id').all()).results
-const accept = () => w.env.DB.prepare('UPDATE phones SET accepted_at = ?').bind(w.now).run()
+const rows = async () => (await w.env.DB.prepare('SELECT name, endpoint, gone_at FROM phones ORDER BY id').all()).results
+/** What the phone carries to /status in its link. */
+const ask = async (p: Phone) => (await hello(p, { ask: true })).body as { state: string; code: string; join: string }
+const pushes = (p: Phone) => w.calls.filter((c) => c.url.href === p.endpoint).length
 
 describe('a phone asks', () => {
-  it('and waits, with the code both screens show — it is sent nothing yet', async () => {
-    expect(await hello(phone, { ask: true })).toMatchObject({ status: 200, body: { state: 'waiting', code: codeOf(await sha256(phone.key)) }, cors: PORTAL })
-    expect(await rows()).toEqual([{ name: 'iPhone', endpoint: phone.endpoint, accepted_at: null, gone_at: null }])
+  it('and is given its code and itself, sealed, to carry to the owner’s page — the watch keeps nothing of it', async () => {
+    const answer = await hello(phone, { ask: true })
+    expect(answer).toMatchObject({ status: 200, cors: PORTAL, body: { state: 'waiting', code: codeOf(await sha256(phone.key)), join: expect.stringMatching(/^[\w-]{300,}$/) as string } })
+    const { join } = answer.body as { join: string }
+    expect(await unseal(join, w.env, w.now)).toEqual({ name: 'iPhone', key: await sha256(phone.key), endpoint: phone.endpoint, p256dh: phone.p256dh, auth: phone.auth, at: w.now })
+    // Sealed: a log that kept the address of the page would not have the phone's.
+    expect(atob(join.replace(/-/g, '+').replace(/_/g, '/'))).not.toMatch(/apple|iPhone/)
+    expect(await rows()).toEqual([])
     w.phones.push(phone)
     w.answers.db = late
     await w.minutes(3)
     expect(w.rang).toEqual([])
   })
 
-  it('is on once the owner accepted it, and rings', async () => {
-    await hello(phone, { ask: true })
-    await accept()
-    expect((await hello(phone)).body).toEqual({ state: 'on' })
-    w.phones.push(phone)
-    w.answers.db = late
-    await w.minutes(2)
-    expect(w.titles()).toEqual(['Venture 资料库停了'])
+  it('what it carries is good for half an hour, here alone, and not if a letter of it is changed', async () => {
+    const { join } = await ask(phone)
+    expect(await unseal(join, w.env, w.now + 29 * MIN)).not.toBeNull()
+    expect(await unseal(join, w.env, w.now + 30 * MIN)).toBeNull()
+    const elsewhere = await makeWorld()
+    expect(await unseal(join, elsewhere.env, w.now)).toBeNull()
+    for (const bad of ['', 'x', join.slice(1), `${join.slice(0, 40)}${join[40] === 'A' ? 'B' : 'A'}${join.slice(41)}`, 'é', '%%%']) expect(await unseal(bad, w.env, w.now)).toBeNull()
   })
 
   it('only opening the app asks for nothing: a phone taken off stays off', async () => {
     expect((await hello(phone)).body).toEqual({ state: 'off' })
-    expect(await rows()).toEqual([])
   })
 
-  it('not accepted within half an hour, it asks again', async () => {
-    await hello(phone, { ask: true })
-    await w.env.DB.prepare('UPDATE phones SET asked_at = ?').bind(T0 - 31 * MIN).run()
-    expect((await hello(phone)).body).toEqual({ state: 'off' })
-    expect((await hello(phone, { ask: true })).body).toMatchObject({ state: 'waiting' })
-    expect(await rows()).toHaveLength(1)
-  })
-
-  it('a crowd of strangers does not keep the owner’s out: the five newest wait', async () => {
-    for (let i = 0; i < 9; i++) expect((await hello(await makePhone('Android'), { ask: true })).status).toBe(200)
-    expect((await hello(phone, { ask: true })).body).toMatchObject({ state: 'waiting' })
-    expect((await rows()).map((p) => p.name)).toEqual(['Android', 'Android', 'Android', 'Android', 'iPhone'])
-    // Nor do they push out one that was accepted.
-    await accept()
-    for (let i = 0; i < 9; i++) await hello(await makePhone(), { ask: true })
-    expect((await hello(phone)).body).toEqual({ state: 'on' })
+  // D1's free plan writes 100,000 rows a day, and past that answers nothing: 21,400 hellos would have stopped the watch for the day.
+  it('a stranger has the watch write nothing, however often it speaks', async () => {
+    const written = { n: 0 }
+    const counting = (s: D1PreparedStatement): D1PreparedStatement => new Proxy(s, {
+      get: (real, k) => k === 'bind' ? (...v: unknown[]) => counting(real.bind(...v))
+        : k === 'run' || k === 'all' ? async () => { const r = await real.all(); written.n += r.meta.rows_written; return r }
+          : k === 'first' ? async () => { const r = await real.all(); written.n += r.meta.rows_written; return r.results[0] ?? null }
+            : undefined,
+    })
+    const real = w.env.DB
+    w.env.DB = new Proxy(real, { get: (db, k) => k === 'prepare' ? (sql: string) => counting(db.prepare(sql)) : (() => { throw new Error('A stranger reached ' + String(k)) }) })
+    for (let i = 0; i < 3; i++) {
+      const stranger = await makePhone()
+      expect((await hello(stranger, { ask: true })).status).toBe(200)
+      expect((await hello(stranger)).status).toBe(200)
+      expect((await post('off', { key: stranger.key })).status).toBe(200)
+      expect((await post('seen', { notice: 1, seen: stranger.key })).status).toBe(403)
+    }
+    expect(written.n).toBe(0)
+    w.env.DB = real
   })
 })
 
-describe('the phone’s push address changes', () => {
-  it('the same phone, a new address: taken at once, no second asking — and the next alarm goes there', async () => {
-    await hello(phone, { ask: true })
-    await accept()
-    const renewed = { ...(await makePhone()), key: phone.key }
-    expect((await hello(renewed)).body).toEqual({ state: 'on' })
-    expect(await rows()).toMatchObject([{ endpoint: renewed.endpoint }])
-    w.phones.push(renewed)
+describe('a phone the owner has taken in', () => {
+  beforeEach(async () => void (await w.accepted(phone)))
+
+  it('is on, and rings', async () => {
+    expect((await hello(phone)).body).toEqual({ state: 'on' })
     w.answers.db = late
     await w.minutes(2)
-    expect(w.rang).toHaveLength(1)
-  })
-
-  // Until 2027-01-01 the same dead address was taken back at each open: both screens said "on", and no outage ever rang.
-  it('a dead address is not taken back: the phone is told to make a new one — and is rung with it, hours into the outage', async () => {
-    await hello(phone, { ask: true })
-    await accept()
-    w.phones.push(phone)
-    w.push.reply = (p) => new Response(null, { status: p === phone ? 410 : 201 })
-    w.answers.db = late
-    await w.minutes(3)
-    expect(await rows()).toMatchObject([{ gone_at: T0 + MIN }])
-    for (const ask of [false, true]) expect((await hello(phone, { ask })).body).toEqual({ state: 'renew' })
-    expect(await rows()).toMatchObject([{ gone_at: T0 + MIN }])
-    await w.minutes(180)
-    expect(w.rang).toEqual([])
-
-    const renewed = { ...(await makePhone()), key: phone.key }
-    w.phones.push(renewed)
-    expect((await hello(renewed)).body).toEqual({ state: 'on' })
-    expect(await rows()).toMatchObject([{ endpoint: renewed.endpoint, gone_at: null }])
-    await w.minutes(1)
     expect(w.titles()).toEqual(['Venture 资料库停了'])
   })
 
-  it('a new address that arrives while the old one is being refused stays good', async () => {
-    await hello(phone, { ask: true })
-    await accept()
+  it('with a new address: taken at once, no second asking — and the next alarm goes there', async () => {
+    const renewed = { ...(await makePhone()), key: phone.key }
+    w.phones.push(renewed)
+    expect((await hello(renewed)).body).toEqual({ state: 'on' })
+    expect(await rows()).toMatchObject([{ endpoint: renewed.endpoint }])
+    w.answers.db = late
+    await w.minutes(2)
+    expect(w.rang.at(-1)!.message.title).toBe('Venture 资料库停了')
+    expect(pushes(phone)).toBe(0)
+  })
+
+  // Until 2027-01-01 the same dead address was taken back at each open: both screens said "on", and no outage ever rang.
+  it('with a dead address is told to make a new one — and is rung with it, hours into the outage, though another phone was told', async () => {
+    await w.accepted(await makePhone('Android', 'fcm.googleapis.com'))
+    w.push.reply = (p) => new Response(null, { status: p === phone ? 410 : 201 })
+    w.answers.db = late
+    await w.minutes(3)
+    expect(await rows()).toMatchObject([{ gone_at: T0 + MIN }, { gone_at: null }])
+    for (const ask of [false, true]) expect((await hello(phone, { ask })).body).toEqual({ state: 'renew' })
+    await w.minutes(180)
+    expect(pushes(phone)).toBe(1)
+    expect(w.rang.map((r) => r.phone)).toEqual(['Android', 'Android'])
+
+    const renewed = { ...(await makePhone()), key: phone.key }
+    w.phones.push(renewed)
+    expect((await hello(renewed)).body).toEqual({ state: 'on' })
+    await w.minutes(1)
+    expect(w.rang.filter((r) => r.phone === 'iPhone' && !r.message.watch.check).map((r) => r.message.title)).toEqual(['还没好：Venture 资料库'])
+  })
+
+  it('with an address that arrives while the old one is being refused keeps the new', async () => {
     const renewed = { ...(await makePhone()), key: phone.key }
     w.phones.push(renewed)
     w.answers.db = late
-    await minute(w.env, T0, w.fetcher)
+    await w.work(T0)
     const refusedLate = (async (input: RequestInfo, init?: RequestInit) => {
       if (String(input) !== phone.endpoint) return w.fetcher(input, init)
       await hello(renewed)
       return new Response(null, { status: 410 })
     }) as typeof fetch
-    await minute(w.env, T0 + MIN, refusedLate)
+    await minute(w.env, T0 + MIN, refusedLate, T0 + MIN)
     expect(await rows()).toMatchObject([{ endpoint: renewed.endpoint, gone_at: null }])
-    await minute(w.env, T0 + 2 * MIN, w.fetcher)
-    expect(w.titles()).toEqual(['Venture 资料库停了'])
+    await w.work(T0 + 2 * MIN)
+    expect(w.rang.filter((r) => !r.message.watch.check).map((r) => r.message.title)).toEqual(['Venture 资料库停了'])
+  })
+
+  // An address dies in a quiet week, and its push service tells nobody until something is sent: the first to know was an alarm.
+  it('has its address tried once a week, and learns in time that it is dead', async () => {
+    const days = (n: number) => vi.spyOn(Date, 'now').mockReturnValue(T0 + n * 1440 * MIN)
+    for (const day of [1, 6]) { days(day); await hello(phone) }
+    expect(pushes(phone)).toBe(0)
+    days(7)
+    expect((await hello(phone)).body).toEqual({ state: 'on' })
+    expect(w.rang.map((r) => r.message)).toMatchObject([{ tag: 'watch-check', watch: { check: true } }])
+    expect(w.calls.at(-1)!.init.headers).toMatchObject({ Topic: 'watch-check' })
+    days(13)
+    await hello(phone)
+    expect(pushes(phone)).toBe(1)
+    // Gone, or refused for good: either way a new address is the only cure. Busy, or no answer: not the phone's fault.
+    for (const [status, state] of [[503, 'on'], [429, 'on'], [410, 'renew'], [403, 'renew']] as const) {
+      await w.env.DB.prepare('UPDATE phones SET gone_at = NULL, proved_at = 0').run()
+      w.push.reply = () => new Response(null, { status })
+      expect((await hello(phone)).body).toEqual({ state })
+      expect((await rows())[0]!.gone_at !== null).toBe(state === 'renew')
+    }
+  })
+
+  it('with an address that is refused, though not gone, is asked about it at its next hello', async () => {
+    w.push.reply = () => new Response(null, { status: 403 })
+    w.answers.db = late
+    await w.minutes(5)
+    expect(pushes(phone)).toBe(4)
+    expect(await rows()).toMatchObject([{ gone_at: null }])
+    expect((await hello(phone)).body).toEqual({ state: 'renew' })
   })
 
   it('nobody can move it without the phone’s own key', async () => {
-    await hello(phone, { ask: true })
-    await accept()
     const stranger = await makePhone()
     expect((await hello(stranger)).body).toEqual({ state: 'off' })
     expect(await rows()).toMatchObject([{ endpoint: phone.endpoint }])
   })
 
   it('turned off on the phone, it is forgotten', async () => {
-    await hello(phone, { ask: true })
-    await accept()
     expect((await post('off', { key: phone.key })).status).toBe(200)
     expect(await rows()).toEqual([])
   })
@@ -182,8 +221,8 @@ describe('who may speak here', () => {
   })
 
   it('a device’s name is one of ours, never the sender’s words', async () => {
-    await hello(phone, { ask: true, name: '<img src=x onerror=alert(1)>' })
-    expect(await rows()).toMatchObject([{ name: '其他' }])
+    const { join } = (await hello(phone, { ask: true, name: '<img src=x onerror=alert(1)>' })).body as { join: string }
+    expect(await unseal(join, w.env, w.now)).toMatchObject({ name: '其他' })
   })
 
   it('nothing is answered to a GET, or anywhere else under /phone/', async () => {

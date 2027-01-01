@@ -2,10 +2,9 @@ import { isOwner } from './access'
 import type { Env } from './env'
 import { minute } from './minute'
 import { statusPage } from './page'
-import { phone } from './phone'
+import { phone, unseal } from './phone'
 import { deliver } from './push'
-import { markSeen, WAITS } from './store'
-import { TEST_WORDS } from './words'
+import { markSeen } from './store'
 
 /**
  * The watch that stands outside Venture (.claude/rules/portal-wide/watch.md). Once a minute it asks the portal, Supabase Auth and
@@ -18,38 +17,38 @@ async function act(request: Request, env: Env, path: string, at: number): Promis
   // Access's cookie comes along with a form on anybody's site; the Origin says whose form it was.
   if (request.headers.get('origin') !== new URL(request.url).origin) return new Response(null, { status: 403 })
   const form = await request.formData()
-  const id = Number(form.get('id'))
-  if (!Number.isSafeInteger(id) || id <= 0) return new Response(null, { status: 400 })
   const db = env.DB
-  const test = async () => {
-    const made = await db.prepare(`INSERT INTO notices (phone_id, kind, title, body, made_at) SELECT id, 'test', ?, ?, ? FROM phones WHERE id = ? AND accepted_at IS NOT NULL RETURNING id`)
-      .bind(TEST_WORDS.title, TEST_WORDS.body, at, id).first<number>('id')
+  const doing = path === '/status/seen' ? 'seen' : path === '/status/phone' ? form.get('do') : null
+  const id = Number(form.get('id'))
+  const to = (location: string) => new Response(null, { status: 303, headers: { Location: location } })
+  const test = async (phone: number) => {
+    const made = await db.prepare(`INSERT INTO notices (phone_id, kind, places, made_at) SELECT id, 'test', '', ? FROM phones WHERE id = ? RETURNING id`).bind(at, phone).first<number>('id')
     if (made !== null) await deliver(env, at, fetch, made)
   }
-  const doing = path === '/status/seen' ? 'seen' : path === '/status/phone' ? form.get('do') : null
-  if (doing === 'seen') {
-    await markSeen(db, id, at)
-  } else if (doing === 'accept') {
-    await db.batch([
-      // While it still waits, as the page shows it: one that asked longer ago asks again.
-      db.prepare('UPDATE phones SET accepted_at = ?1 WHERE id = ?2 AND accepted_at IS NULL AND asked_at >= ?3').bind(at, id, at - WAITS),
-      // The same phone under a key it has since lost: it would ring twice.
-      db.prepare('DELETE FROM phones WHERE id <> ?1 AND endpoint = (SELECT endpoint FROM phones WHERE id = ?1 AND accepted_at IS NOT NULL)').bind(id),
+  if (doing === 'accept') {
+    // What the phone in the owner's hand carried here. Carried too long, the page says so.
+    const asking = await unseal(String(form.get('join')), env, at)
+    if (!asking) return to('/status?join=')
+    const [, made] = await db.batch<{ id: number }>([
+      // The same phone, taken in before — under this key, or under one it has since lost: it would ring twice.
+      db.prepare('DELETE FROM phones WHERE key_hash = ? OR endpoint = ?').bind(asking.key, asking.endpoint),
+      db.prepare('INSERT INTO phones (name, key_hash, endpoint, p256dh, auth, joined_at, heard_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id')
+        .bind(asking.name, asking.key, asking.endpoint, asking.p256dh, asking.auth, at, at),
     ])
-    await test()
-  } else if (doing === 'test') {
-    await test()
-  } else if (doing === 'remove') {
-    await db.prepare('DELETE FROM phones WHERE id = ?').bind(id).run()
-  } else {
-    return new Response(null, { status: 404 })
+    await test(made!.results[0]!.id)
+    return to('/status')
   }
-  return new Response(null, { status: 303, headers: { Location: '/status' } })
+  if (!Number.isSafeInteger(id) || id <= 0) return new Response(null, { status: 400 })
+  if (doing === 'seen') await markSeen(db, id, at)
+  else if (doing === 'test') await test(id)
+  else if (doing === 'remove') await db.prepare('DELETE FROM phones WHERE id = ?').bind(id).run()
+  else return new Response(null, { status: 404 })
+  return to('/status')
 }
 
 export default {
   async fetch(request, env): Promise<Response> {
-    const { pathname } = new URL(request.url)
+    const { pathname, searchParams } = new URL(request.url)
     const at = Date.now()
     if (pathname.startsWith('/phone/')) return phone(request, env, at)
 
@@ -60,7 +59,7 @@ export default {
     if (request.method === 'POST') return act(request, env, pathname, at)
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 })
     if (pathname === '/') return new Response(null, { status: 302, headers: { Location: '/status' } })
-    return pathname === '/status' ? statusPage(env, at) : new Response(null, { status: 404 })
+    return pathname === '/status' ? statusPage(env, at, searchParams.get('join')) : new Response(null, { status: 404 })
   },
 
   async scheduled(controller, env): Promise<void> {

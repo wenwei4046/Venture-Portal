@@ -7,16 +7,18 @@ import { askable, type PushState } from './push-client'
  * phone signs up with the watch itself — its own service worker (public/watch-sw.js), its own push key, in the same installed app.
  *
  * The phone says hello to the watch directly, and the watch keeps the address: with Venture down nothing here is asked. A phone
- * that asks only WAITS there (`code`, four digits both screens show) until the owner accepts it on the watch's page, behind
- * Cloudflare Access. From then on every open of the app says hello again, so an address the push service changed is known.
+ * that asks only WAITS: it is given a link (`join`) to the watch's page, behind Cloudflare Access, that carries the phone itself,
+ * sealed; the owner opens it here and takes the phone in (`code`: four digits both screens show). Until then the watch keeps
+ * nothing of it. From then on every open of the app says hello again, so an address the push service changed is known.
  *
  * Nothing of the portal waits on any of it: no Server Action, no cookie, nothing in the database, and every failure stays here.
  */
 export type WatchState = PushState | 'waiting'
 export interface WatchPhone {
   state: WatchState
-  /** Waiting: what the watch's page shows beside this phone. */
+  /** Waiting: what the watch's page shows beside this phone, and what carries the phone there. */
   code?: string
+  join?: string
   reason?: string
 }
 
@@ -25,7 +27,12 @@ interface Mark {
   key: string
   state: 'on' | 'waiting'
   code?: string
+  join?: string
+  /** When it asked. */
+  at: number
 }
+/** How long what it carries is good for (watch/src/phone.ts › WAITS). */
+const WAITS = 30 * 60_000
 const UNREACHED = 'The watch could not be reached. Please try again.'
 const DEAD = 'Alerts cannot reach this phone. Please try again.'
 
@@ -90,18 +97,21 @@ async function hello(key: string, sub: PushSubscription, ask: boolean, renewed =
   const { keys } = sub.toJSON()
   const res = await tell('hello', { key, name: device(), endpoint: sub.endpoint, p256dh: keys?.p256dh, auth: keys?.auth, ask })
   if (!res.ok) throw new Error(`The watch answered ${res.status}`)
-  const { state, code } = (await res.json()) as { state: 'on' | 'waiting' | 'off' | 'renew'; code?: string }
+  const { state, code, join } = (await res.json()) as { state: 'on' | 'waiting' | 'off' | 'renew'; code?: string; join?: string }
   if (state === 'renew') {
     if (renewed) return { state: 'off', reason: DEAD }
     await sub.unsubscribe()
     return hello(key, await signedUp(), ask, true)
   }
   if (state === 'off') {
+    // The watch knows nothing of a phone before the owner has taken it in: that it asked, only the phone remembers.
+    const had = mark()
+    if (had?.state === 'waiting' && Date.now() - had.at < WAITS) return { state: 'waiting', code: had.code, join: had.join }
     await forget()
     return { state }
   }
-  window.localStorage.setItem(WATCH_MARK, JSON.stringify({ key, state, code } satisfies Mark))
-  return { state, code }
+  window.localStorage.setItem(WATCH_MARK, JSON.stringify({ key, state, code, join, at: Date.now() } satisfies Mark))
+  return { state, code, join }
 }
 
 async function forget(): Promise<void> {
@@ -124,7 +134,7 @@ export async function watchPhone(): Promise<WatchPhone> {
   try {
     return await hello(had.key, await signedUp(), false)
   } catch {
-    return { state: had.state, code: had.code, reason: UNREACHED }
+    return { state: had.state, code: had.code, join: had.join, reason: UNREACHED }
   }
 }
 

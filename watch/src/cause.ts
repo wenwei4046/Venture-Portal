@@ -103,14 +103,28 @@ function portal(web: Part, problem: Problem, at: Addresses): Cause {
   if (coded(web, /^1016$/) || answered(web, 530)) {
     return { sure: false, text: 'houzsventure.com 的 DNS 或 domain 出了问题', press: [{ text: 'Cloudflare → houzsventure.com → DNS，看 erp 那一行', href: 'https://dash.cloudflare.com' }], look: '查 erp.houzsventure.com 的 DNS 记录和 domain 到期日。' }
   }
-  return { sure: false, text: 'Vercel 停了或很慢', press: [{ text: '看 Vercel 有没有公布故障', href: 'https://www.vercel-status.com' }, ...(fresh ? [rollback] : [])], look: SERVER }
+  if (answered(web, 401) || answered(web, 403)) {
+    return { sure: false, text: 'Vercel 的 Deployment Protection 或 Firewall 挡住了', press: [{ text: '用手机打开 Venture 看看', href: at.PORTAL_URL }, { text: 'Vercel → venture-portal → Settings → Deployment Protection，再看 Firewall', href: vercel }], look: '查 Deployment Protection 和 Firewall 最近有没有改过。' }
+  }
+  const build: Press = fresh ? rollback : ifNew
+  if (web.saw.some((s) => s.why === 'body')) {
+    return { sure: false, text: '刚上线的 build 坏了，或 domain 指去了别处', press: [build], look: SERVER }
+  }
+  return { sure: false, text: 'Vercel 停了或很慢，或刚上线的 build 坏了', press: [{ text: '看 Vercel 有没有公布故障', href: 'https://www.vercel-status.com' }, build], look: SERVER }
 }
 
-/** The problem's causes: Supabase's, the portal's, or one for the lot. `also`: what was down beside it (problem.ts › beside). */
+/**
+ * The problem's causes: Supabase's, the portal's, or one for the lot. `also`: what was down beside it (problem.ts › beside).
+ * While it goes on, only of what is down now, by what it has answered this time: what is back has no cause, and nothing to press.
+ */
 export function causesOf(problem: Problem, at: Addresses, also: readonly Part[] = []): Cause[] {
-  const part = (place: Part['place']) => problem.parts.find((p) => p.place === place)
+  const over = problem.closedAt !== null
+  const asked = (parts: readonly Part[]) =>
+    parts.filter((p) => over || p.endedAt === null).map((p) => (over ? p : { ...p, saw: p.saw.filter((s) => s.at >= p.startedAt) }))
+  const parts = asked(problem.parts)
+  const part = (place: Part['place']) => parts.find((p) => p.place === place)
   const [web, auth, db] = [part('web'), part('auth'), part('db')]
-  if (web && auth && db && problem.parts.every((p) => p.saw.every(silent))) {
+  if (web && auth && db && parts.every((p) => p.saw.every(silent))) {
     return [{
       sure: false,
       text: '看守这边的网路断了，或 Vercel 和 Supabase 同时出事',
@@ -119,7 +133,7 @@ export function causesOf(problem: Problem, at: Addresses, also: readonly Part[] 
     }]
   }
   // Of the other problem's place only that it was silent too: a reason of its own is that problem's.
-  const beside = (place: Part['place']) => also.some((p) => p.place === place && p.saw.every(silent))
+  const beside = (place: Part['place']) => asked(also).some((p) => p.place === place && p.saw.every(silent))
   const both = (auth !== undefined || beside('auth')) && (db !== undefined || beside('db'))
   return [...(auth || db ? [supabase(auth, db, both, at)] : []), ...(web ? [portal(web, problem, at)] : [])]
 }

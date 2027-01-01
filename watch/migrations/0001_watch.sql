@@ -32,22 +32,21 @@ CREATE INDEX incidents_open ON incidents (id) WHERE closed_at IS NULL;
 CREATE TABLE incident_places (
   incident_id INTEGER NOT NULL REFERENCES incidents (id),
   place       TEXT NOT NULL CHECK (place IN ('web', 'auth', 'db')),
-  started_at  INTEGER NOT NULL,
+  started_at  INTEGER NOT NULL,          -- this time, where it came back and fell again
   ended_at    INTEGER,
   saw         TEXT NOT NULL,             -- the evidence: each new kind of answer, with the minute it first came
-  last_ok     INTEGER,
+  last_ok     INTEGER,                   -- the last good answer before it stopped
   last_ok_ms  INTEGER,
   PRIMARY KEY (incident_id, place)
 );
 
--- What the phones were told, in the words of that minute.
+-- Each time there was something to tell the phones. The words are made as it is sent, so that they are true then (words.ts).
 CREATE TABLE notices (
   id          INTEGER PRIMARY KEY,
   incident_id INTEGER REFERENCES incidents (id),
   phone_id    INTEGER,                   -- a test's: that phone alone
   kind        TEXT NOT NULL CHECK (kind IN ('down', 'again', 'up', 'test')),
-  title       TEXT NOT NULL,
-  body        TEXT NOT NULL,
+  places      TEXT NOT NULL,             -- what it was about: 'auth,db'
   made_at     INTEGER NOT NULL,
   sent_at     INTEGER,                   -- the first phone took it
   done_at     INTEGER,                   -- nothing more to send
@@ -69,25 +68,24 @@ CREATE TABLE sends (
   PRIMARY KEY (notice_id, phone_id)
 );
 
--- The owner's phones. One that asked is sent nothing until it is accepted on /status, behind Cloudflare Access.
+-- The owner's phones, each put here by 是我的 on /status, behind Cloudflare Access. Of one that only asks nothing is kept.
 CREATE TABLE phones (
-  -- Never given twice: 是我的 on a page left open must not take in whoever asked next.
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  name        TEXT NOT NULL,             -- the kind of device (phone.ts › DEVICES), never a person
-  key_hash    TEXT NOT NULL UNIQUE,      -- SHA-256 of the key the phone made for itself
-  endpoint    TEXT NOT NULL,
-  p256dh      TEXT NOT NULL,
-  auth        TEXT NOT NULL,
-  asked_at    INTEGER NOT NULL,
-  accepted_at INTEGER,
-  heard_at    INTEGER NOT NULL,          -- when it last said it is still itself
-  gone_at     INTEGER                    -- its push service no longer knows this address
+  -- Never given twice: 移除 on a page left open must not take off another.
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  name      TEXT NOT NULL,               -- the kind of device (phone.ts › DEVICES), never a person
+  key_hash  TEXT NOT NULL UNIQUE,        -- SHA-256 of the key the phone made for itself
+  endpoint  TEXT NOT NULL,
+  p256dh    TEXT NOT NULL,
+  auth      TEXT NOT NULL,
+  joined_at INTEGER NOT NULL,
+  heard_at  INTEGER NOT NULL,            -- when it last said it is still itself
+  proved_at INTEGER,                     -- when its push service last took something for this address
+  gone_at   INTEGER                      -- its push service will take nothing for this address any more
 );
 
 -- One row a minute, two weeks of them: the key is the cron's own minute, so one delivered twice is worked once.
 CREATE TABLE runs (
   minute  INTEGER PRIMARY KEY,
-  until   INTEGER,                       -- it has its turn until then, by the clock; NULL: it has finished
+  until   INTEGER NOT NULL,              -- it has its turn until then, by the clock
   answers TEXT                           -- NULL: it never got as far as its answers
 ) WITHOUT ROWID;
-CREATE INDEX runs_going ON runs (until) WHERE until IS NOT NULL;

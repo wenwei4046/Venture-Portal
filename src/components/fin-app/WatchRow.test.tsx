@@ -15,13 +15,13 @@ afterEach(() => {
 const row = () => screen.findByRole('button', { name: /Outage alerts/ })
 
 describe('Outage alerts', () => {
-  it('turned on, the phone waits: its code, and the way to the watch’s page to accept it', async () => {
-    watch.turnWatchOn.mockResolvedValue({ state: 'waiting', code: '4821' })
+  it('turned on, the phone waits: its code, and the way to the watch’s page, which carries it there', async () => {
+    watch.turnWatchOn.mockResolvedValue({ state: 'waiting', code: '4821', join: 'sealed-1' })
     render(<WatchRow />)
     expect(await row()).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(await row())
     const link = await screen.findByRole('link', { name: /Accept this phone · 4821/ })
-    expect(link).toHaveAttribute('href', 'https://watch.example/status')
+    expect(link).toHaveAttribute('href', 'https://watch.example/status?join=sealed-1')
     expect(link).toHaveAttribute('target', '_blank')
     expect(await row()).toHaveTextContent('Waiting to be accepted')
   })
@@ -31,7 +31,7 @@ describe('Outage alerts', () => {
     render(<WatchRow />)
     await screen.findByRole('link', { name: /Accept this phone/ })
     act(() => void document.dispatchEvent(new Event('visibilitychange')))
-    expect(await screen.findByRole('link', { name: /Open the watch/ })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /Open the watch/ })).toHaveAttribute('href', 'https://watch.example/status')
   })
 
   it('on, a press turns them off', async () => {

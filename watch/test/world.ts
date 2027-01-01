@@ -98,14 +98,16 @@ export async function makeWorld() {
     /** A phone the owner has already accepted. */
     async accepted(phone: Phone) {
       phones.push(phone)
-      await e.DB.prepare('INSERT INTO phones (name, key_hash, endpoint, p256dh, auth, asked_at, accepted_at, heard_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      await e.DB.prepare('INSERT INTO phones (name, key_hash, endpoint, p256dh, auth, joined_at, heard_at, proved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(phone.name, await sha256(phone.key), phone.endpoint, phone.p256dh, phone.auth, T0, T0, T0).run()
       return phone
     },
-    /** So many more minutes of the cron. */
+    /** One minute of the cron — handed over when it is due, or at another time by the clock. */
+    work: (at: number, clock = at, over: Partial<Env> = {}) => minute({ ...e, ...over }, at, fetcher, clock),
+    /** So many more minutes of it. */
     async minutes(n: number) {
       for (let i = 0; i < n; i++) {
-        await minute(e, now, fetcher)
+        await minute(e, now, fetcher, now)
         now += MIN
       }
     },

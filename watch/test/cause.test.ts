@@ -39,7 +39,10 @@ describe('the cause', () => {
       [problem({ web: [miss('status', 404)] }), '现在的 build 里没有 /api/health/live'],
       [problem({ web: [miss('status', 500, 'FUNCTION_INVOCATION_FAILED')] }), '可能是 portal 的 server 出错（code 或 env），或刚上线的 build 坏了'],
       [problem({ web: [miss('status', 530, '1016')] }), '可能是 houzsventure.com 的 DNS 或 domain 出了问题'],
-      [problem({ web: [late] }), '可能是 Vercel 停了或很慢'],
+      [problem({ web: [miss('status', 401)] }), '可能是 Vercel 的 Deployment Protection 或 Firewall 挡住了'],
+      [problem({ web: [miss('status', 403)] }), '可能是 Vercel 的 Deployment Protection 或 Firewall 挡住了'],
+      [problem({ web: [miss('body', 200)] }), '可能是刚上线的 build 坏了，或 domain 指去了别处'],
+      [problem({ web: [late] }), '可能是 Vercel 停了或很慢，或刚上线的 build 坏了'],
     ]
     for (const [p, said] of cases) expect(words(p)).toEqual([said])
   })
@@ -60,8 +63,35 @@ describe('the cause', () => {
   })
 
   // A build broken from its first minute never answers, so the watch never hears its name.
-  it('a build that never answered once: Vercel’s own list is where to look', () => {
-    expect(steps(problem({ web: [miss('status', 500)] }))).toBe('Vercel → venture-portal → Deployments：停之前刚有新的上线，就按 Instant Rollback')
+  it('a build that never answered once, or only hangs: Vercel’s own list is where to look', () => {
+    for (const saw of [miss('status', 500), miss('body', 200), late]) expect(steps(problem({ web: [saw] }))).toContain('Deployments：停之前刚有新的上线，就按 Instant Rollback')
+  })
+})
+
+describe('while it goes on', () => {
+  const held = miss('status', 504, 'PGRST003')
+
+  it('the cause is of what is down now: what is back has none, and nothing to press', () => {
+    const p = problem({ db: [held], web: [miss('status', 500)] })
+    p.parts.find((x) => x.place === 'db')!.endedAt = T0 + 5 * MIN
+    expect(words(p)).toEqual(['可能是 portal 的 server 出错（code 或 env），或刚上线的 build 坏了'])
+    expect(steps(p)).not.toContain('Restart')
+    // Once it is over, of all that it was.
+    expect(words({ ...p, closedAt: T0 + 9 * MIN })).toHaveLength(2)
+  })
+
+  it('and of this time: what it answered before it came back and fell again is not why', () => {
+    const p = problem({ db: [held, { ...late, at: T0 + 20 * MIN }] })
+    Object.assign(p.parts[0]!, { startedAt: T0 + 20 * MIN })
+    expect(words(p)).toEqual(['可能是连线全被占住，像 8 Dec 2026 那次，或资料库太忙'])
+  })
+
+  it('what is back beside it does not make it the whole machine', () => {
+    const auth = problem({ auth: [late] }, { id: 2 })
+    const db = problem({ db: [late] }, { id: 1 })
+    expect(causesOf(auth, env, beside(auth, [auth, db])).map(causeWords)).toEqual(['可能是整台 Supabase 机器停了，像 12 Dec 2026 那次'])
+    db.parts[0]!.endedAt = T0 + 5 * MIN
+    expect(causesOf(auth, env, beside(auth, [auth, db])).map(causeWords)).toEqual(['可能是 Supabase Auth 自己停了'])
   })
 })
 
@@ -131,7 +161,7 @@ describe('Copy prompt', () => {
     expect(text).toBe(`Venture 停机：登入、资料库
 
 开始：1 Jan 2027 10:43（马来西亚时间）
-现在：还没好
+现在：登入、资料库还没好
 
 证据（看守每分钟问一次，只记时间、状态码和错误码）：
 - 登入：10:43 5 秒没有回答；停之前最后一次正常 10:42（132 ms）

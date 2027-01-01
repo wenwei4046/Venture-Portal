@@ -44,15 +44,15 @@ it('a day of it fits the free plan many times over', async () => {
   await w.env.DB.batch(old.flatMap((id) => [
     w.env.DB.prepare('INSERT INTO incidents (id, started_at, opened_at, ended_at, closed_at) VALUES (?1, ?1, ?1, ?1, ?1)').bind(id),
     w.env.DB.prepare(`INSERT INTO incident_places (incident_id, place, started_at, ended_at, saw) VALUES (?1, 'db', ?1, ?1, '[]')`).bind(id),
-    w.env.DB.prepare(`INSERT INTO notices (incident_id, kind, title, body, made_at, sent_at, done_at) VALUES (?1, 'down', 't', 'b', ?1, ?1, ?1)`).bind(id),
+    w.env.DB.prepare(`INSERT INTO notices (incident_id, kind, places, made_at, sent_at, done_at) VALUES (?1, 'down', 'db', ?1, ?1, ?1)`).bind(id),
   ]))
-  await w.env.DB.prepare(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 14 * 1440) INSERT INTO runs (minute, answers) SELECT ? - i, '{}' FROM n`).bind(w.now / MIN).run()
+  await w.env.DB.prepare(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 14 * 1440) INSERT INTO runs (minute, until, answers) SELECT ? - i, 0, '{}' FROM n`).bind(w.now / MIN).run()
   const { sum, db } = counted(w.env.DB)
   const worst = { read: 0, written: 0 }
   for (let i = 0; i < 40; i++) {
     w.answers.db = i >= 5 && i < 30 ? late : WELL.db
     const was = { ...sum }
-    await minute({ ...w.env, DB: db }, w.now + i * MIN, w.fetcher)
+    await minute({ ...w.env, DB: db }, w.now + i * MIN, w.fetcher, w.now + i * MIN)
     worst.read = Math.max(worst.read, sum.read - was.read)
     worst.written = Math.max(worst.written, sum.written - was.written)
   }

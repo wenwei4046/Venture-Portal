@@ -16,7 +16,7 @@ const MESSAGE = {
   url: '/outage-alerts/?n=7',
   tag: 'watch-30000043',
   id: '7',
-  watch: { home: HOME, notice: 7, seen: 'a-token' },
+  watch: { home: HOME, notice: 7, made: 1767235440000, seen: 'a-token' },
 }
 
 type Event = Record<string, unknown>
@@ -107,15 +107,28 @@ describe('a push', () => {
   })
 
   // The watch sends a notice again when it never heard that the first was taken (2027-01-01).
-  it('the very same one twice is shown twice and rings once; the next word of it rings', async () => {
+  it('the same one twice is shown twice and rings once — in the words of now; the next one rings', async () => {
     const w = worker()
     await w.push(MESSAGE)
-    await w.push(MESSAGE)
+    await w.push({ ...MESSAGE, title: 'Venture 登入、资料库停了' })
     await w.push({ ...MESSAGE, id: '8', title: '还没好：Venture 资料库' })
     expect(w.shown.map((n) => [n.options.silent, n.options.renotify])).toEqual([[false, true], [true, false], [false, true]])
-    // A watch begun afresh counts its notices from one again: another word under a number the phone has kept is no repeat.
-    await w.push({ ...MESSAGE, body: '23:10 开始。' })
+    expect(w.shown[1].title).toBe('Venture 登入、资料库停了')
+    // A watch begun afresh counts its notices from one again: another under a number the phone has kept is no repeat.
+    await w.push({ ...MESSAGE, watch: { ...MESSAGE.watch, made: 1767300000000 } })
     expect(w.shown.at(-1)!.options.silent).toBe(false)
+  })
+
+  // Once a week, so that a dead address is found before an alarm finds it (watch/src/push.ts › works).
+  it('a check is shown, as every push must be, without a sound — and is gone at once', async () => {
+    for (const tags of [true, false]) {
+      const w = worker(undefined, { tags })
+      await w.push(MESSAGE)
+      await w.push({ title: 'Venture 看守', body: '还在看着。', url: '/outage-alerts/', tag: 'watch-check', id: 'check', watch: { home: HOME, notice: 0, made: 1, check: true } })
+      expect(w.shown.at(-1)).toMatchObject({ title: 'Venture 看守', options: { silent: true, tag: 'watch-check' } })
+      expect(w.tray()).toEqual([MESSAGE.title])
+      expect(w.store.size).toBe(1)
+    }
   })
 
   it('takes the last one’s place — on an iPhone too, which knows no tags', async () => {

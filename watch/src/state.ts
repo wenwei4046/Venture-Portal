@@ -9,8 +9,6 @@ export const OKS_TO_UP = 3
 export const REMIND_AFTER = 15 * 60_000
 /** What stops within this long of a problem's start is the same problem: a database's machine takes the sign-in with it. */
 export const SAME_PROBLEM = 10 * 60_000
-/** One missed answer, then nothing asked for longer than this — the watch itself stood still —, and the next is a first again. */
-const IN_A_ROW = 5 * 60_000
 
 /** How a place stands after its last answer. */
 export interface Standing {
@@ -33,12 +31,11 @@ export const unasked = (place: Place): Standing => ({
   place, down: false, fails: 0, oks: 0, firstFail: null, firstOk: null, lastOk: null, lastOkMs: null, answer: null, build: null, buildAt: null,
 })
 
-/** How a place stands after one more answer. */
+/** How a place stands after one more answer. In a row means as it was asked: a watch that looks seldom must still ring. */
 export function step(was: Standing, answer: Answer, at: number): Standing {
   if (!answer.ok) {
-    const first = was.fails === 0 || was.firstFail === null || (!was.down && at - was.firstFail > IN_A_ROW)
-    const fails = first ? 1 : was.fails + 1
-    return { ...was, answer, down: was.down || fails >= FAILS_TO_DOWN, fails, firstFail: first ? at : was.firstFail, oks: 0, firstOk: null }
+    const fails = was.fails + 1
+    return { ...was, answer, down: was.down || fails >= FAILS_TO_DOWN, fails, firstFail: was.fails ? was.firstFail : at, oks: 0, firstOk: null }
   }
   const oks = was.oks + 1
   const newBuild = answer.build !== undefined && answer.build !== was.build

@@ -12,6 +12,7 @@ export interface Saw {
 
 export interface Part {
   place: Place
+  /** This time: a place that came back and fell again within its problem starts afresh, and `saw` keeps what was before. */
   startedAt: number
   endedAt: number | null
   saw: Saw[]
@@ -34,7 +35,8 @@ export interface Problem {
 }
 
 export const placesOf = (problem: Problem): Place[] => problem.parts.map((p) => p.place)
-export const stillDown = (problem: Problem): Place[] => problem.parts.filter((p) => p.endedAt === null).map((p) => p.place)
+export const partsDown = (problem: Problem): Part[] => problem.parts.filter((p) => p.endedAt === null)
+export const stillDown = (problem: Problem): Place[] => partsDown(problem).map((p) => p.place)
 
 /** The last time the phone rang because something had stopped. */
 export const lastRing = (problem: Problem): NoticeRow | undefined => problem.notices.filter((n) => n.kind === 'down').at(-1)

@@ -60,6 +60,12 @@ async function ring(msg) {
   const watch = msg.watch && typeof msg.watch === 'object' ? msg.watch : {}
   const url = placeOf(msg.url)
   const tag = text(msg.tag) || 'watch'
+  if (watch.check === true) {
+    // Sent only to learn whether this phone can still be reached: shown, as every push must be, and taken away at once.
+    await self.registration.showNotification(text(msg.title) || 'Venture 看守', { body: text(msg.body), icon: ICON, badge: BADGE, tag, silent: true, data: { url, watch } })
+    await tryTo(async () => (await self.registration.getNotifications({ tag })).forEach((n) => n.close()))
+    return
+  }
   const again = await Promise.race([isKept(msg), after(1000)])
   const shown = crypto.randomUUID()
   await self.registration.showNotification(text(msg.title) || 'Venture 看守', {
@@ -93,12 +99,14 @@ const tryTo = async (work) => {
 }
 
 /**
- * The very same notice once more: the watch never heard that the first was taken, so it sent it again. It is shown, as every
- * push must be, but does not ring twice. Whatever cannot be told at once rings.
+ * The same notice once more: the watch never heard that the first was taken, so it sent it again. It is shown, as every push must
+ * be, but does not ring twice. `made` is asked too: a watch begun afresh counts its notices from one again. Whatever cannot be
+ * told at once rings.
  */
 const isKept = (msg) => tryTo(async () => {
   const kept = await (await caches.open(KEPT)).match(keptAt(msg.id))
-  return !!kept && (await kept.text()) === JSON.stringify(msg)
+  const made = kept && (await kept.json()).watch?.made
+  return typeof made === 'number' && made === msg.watch.made
 })
 
 const keptAt = (id) => new URL(`${HERE}notice/${encodeURIComponent(text(id))}`, self.location.origin).href

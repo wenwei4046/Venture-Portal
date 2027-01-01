@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PATH } from '../src/places'
-import { readProblems } from '../src/store'
 import { minute } from '../src/minute'
+import { readProblems } from '../src/store'
 import { seenToken } from '../src/push'
 import { beside } from '../src/problem'
 import { evidence } from '../src/words'
@@ -39,54 +39,89 @@ describe('every minute', () => {
 
   it('works a minute Cloudflare delivers twice only once', async () => {
     w.answers.db = late
-    await Promise.all([minute(w.env, T0, w.fetcher), minute(w.env, T0 + 20_000, w.fetcher)])
+    await Promise.all([w.work(T0), w.work(T0 + 20_000, T0)])
     expect(w.calls).toHaveLength(3)
-    await minute(w.env, T0 + MIN, w.fetcher)
-    await minute(w.env, T0 + MIN, w.fetcher)
+    await w.work(T0 + MIN)
+    await w.work(T0 + MIN)
     expect(w.titles()).toEqual(['Venture 资料库停了'])
   })
 
   it('works several handed over together one at a time, and never goes back to an earlier one', async () => {
     w.answers.db = late
-    await minute(w.env, T0, w.fetcher)
-    await Promise.all([1, 2, 3].map((i) => minute(w.env, T0 + i * MIN, w.fetcher)))
-    await minute(w.env, T0 + 9 * MIN, w.fetcher)
-    await minute(w.env, T0 + 8 * MIN, w.fetcher)
+    await w.work(T0)
+    await Promise.all([1, 2, 3].map((i) => w.work(T0 + i * MIN, T0 + 3 * MIN)))
+    await w.work(T0 + 9 * MIN)
+    await w.work(T0 + 8 * MIN, T0 + 10 * MIN)
     expect(w.calls.filter((c) => c.url.pathname === PATH.db)).toHaveLength(3)
     expect(await worked()).toEqual([0, 1, 9])
     expect(w.titles()).toEqual(['Venture 资料库停了'])
     w.answers.db = WELL.db
-    for (let i = 10; i < 14; i++) await minute(w.env, T0 + i * MIN, w.fetcher)
+    for (let i = 10; i < 14; i++) await w.work(T0 + i * MIN)
     expect(w.titles()).toEqual(['Venture 资料库停了', 'Venture 资料库恢复了'])
     expect(await open()).toEqual([])
   })
 
-  it('gives a minute that died in the middle fifty seconds, then goes on without it', async () => {
-    const died = (ago: number) => w.env.DB.prepare('INSERT OR REPLACE INTO runs (minute, until) VALUES (?, ?)').bind(T0 / MIN, Date.now() + 50_000 - ago).run()
-    await died(5_000)
-    await minute(w.env, T0 + MIN, w.fetcher)
-    expect(w.calls).toEqual([])
-    await died(60_000)
-    await minute(w.env, T0 + MIN, w.fetcher)
+  // One late minute and the next on time would make two misses of one hiccup.
+  it('never checks twice within seconds: a minute handed over late is the next one’s too', async () => {
+    w.answers.db = late
+    await w.work(T0, T0 + 50_000)
+    await w.work(T0 + MIN, T0 + MIN + 2_000)
     expect(w.calls).toHaveLength(3)
+    await w.work(T0 + 2 * MIN)
+    expect(w.calls.filter((c) => c.url.pathname === PATH.db)).toHaveLength(2)
+  })
+
+  it('goes on without a minute that died in the middle — and whatever a run left behind, the next has its turn', async () => {
+    const left = (minute: number, until: number) => w.env.DB.prepare('INSERT OR REPLACE INTO runs (minute, until) VALUES (?, ?)').bind(minute / MIN, until).run()
+    await left(T0, T0 + 40_000)
+    await w.work(T0 + MIN)
+    expect(w.calls).toHaveLength(3)
+    // An end no turn can have.
+    await left(T0 + MIN, T0 + 900 * MIN)
+    await w.work(T0 + 2 * MIN)
+    expect(w.calls).toHaveLength(6)
+    // A minute that has not come yet is not worked, or none before it would be.
+    await w.work(T0 + 500 * MIN, T0 + 3 * MIN)
+    await w.work(T0 + 3 * MIN)
+    expect(await worked()).toEqual([2, 3])
   })
 
   it('a minute so slow that the next has had its turn writes nothing, and rings nobody', async () => {
     w.answers.db = late
-    await minute(w.env, T0, w.fetcher)
+    await w.work(T0)
     let go!: () => void
     const held = new Promise<void>((done) => { go = done })
     const slow = db({ batch: async <T,>(list: D1PreparedStatement[]) => { if (list.length > 3) await held; return w.env.DB.batch<T>(list) } })
-    const first = minute({ ...w.env, DB: slow }, T0 + MIN, w.fetcher)
+    const first = w.work(T0 + MIN, T0 + MIN, { DB: slow })
     await vi.waitFor(() => expect(w.calls).toHaveLength(6))
-    await w.env.DB.prepare('UPDATE runs SET until = 0').run()
     w.answers.db = WELL.db
-    await minute(w.env, T0 + 2 * MIN, w.fetcher)
+    await w.work(T0 + 2 * MIN)
     go()
     await expect(first).rejects.toThrow(/UNIQUE|constraint/i)
     expect(await worked()).toEqual([0, 2])
     expect(w.rang).toEqual([])
     expect(await open()).toEqual([])
+  })
+
+  it('nor does one so slow to send wake what later ones have finished', async () => {
+    w.answers.db = late
+    await w.work(T0)
+    let go!: () => void
+    const held = new Promise<void>((done) => { go = done })
+    const slow = minute(w.env, T0 + MIN, (async (input: RequestInfo, init?: RequestInit) => {
+      if (String(input) === phone.endpoint) await held
+      return w.fetcher(input, init)
+    }) as typeof fetch, T0 + MIN)
+    await vi.waitFor(async () => expect(await open()).toHaveLength(1))
+    w.push.reply = () => new Response(null, { status: 503 })
+    w.answers.db = WELL.db
+    for (let i = 2; i < 5; i++) await w.work(T0 + i * MIN)
+    go()
+    await slow
+    w.push.reply = () => new Response(null, { status: 201 })
+    for (let i = 5; i < 9; i++) await w.work(T0 + i * MIN)
+    expect(w.titles()).toEqual(['Venture 资料库恢复了'])
+    expect(await w.env.DB.prepare('SELECT count(*) AS n FROM notices WHERE done_at IS NULL').first('n')).toBe(0)
   })
 
   it('says nothing while all is well', async () => {
@@ -110,13 +145,11 @@ describe('two missed answers and it is down; three good ones and it is back', ()
     expect([...(await open()), ...(await closed())]).toEqual([])
   })
 
-  it('a miss before the watch itself stood still and one after it are not two in a row', async () => {
+  it('two misses in a row are two as they were asked: a cron that comes seldom still rings', async () => {
     w.answers.db = late
-    await minute(w.env, T0, w.fetcher)
-    await minute(w.env, T0 + 300 * MIN, w.fetcher)
-    expect(w.rang).toEqual([])
-    await minute(w.env, T0 + 301 * MIN, w.fetcher)
-    expect(await open()).toMatchObject([{ startedAt: T0 + 300 * MIN }])
+    await w.work(T0)
+    await w.work(T0 + 7 * MIN)
+    expect(w.titles()).toEqual(['Venture 资料库停了'])
   })
 
   it('rings once at the second, and once when it is back', async () => {
@@ -169,7 +202,7 @@ describe('the same thing is not said twice', () => {
     w.answers.auth = late
     await w.minutes(6)
     expect(w.titles()).toEqual(['Venture 资料库停了', 'Venture 登入、资料库停了'])
-    expect(w.rang[1]).toMatchObject({ at: T0 + 5 * MIN, message: { body: '登入 10:47 也停了。可能是整台 Supabase 机器停了，像 12 Dec 2026 那次。', tag: w.rang[0]!.message.tag } })
+    expect(w.rang[1]).toMatchObject({ at: T0 + 5 * MIN, message: { body: '登入 10:47，资料库 10:43 开始。可能是整台 Supabase 机器停了，像 12 Dec 2026 那次。', tag: w.rang[0]!.message.tag } })
     expect((await open()).map((p) => p.parts.map((x) => x.place))).toEqual([['db', 'auth']])
     // It is over when all of it is.
     w.answers.db = WELL.db
@@ -208,9 +241,11 @@ describe('the same thing is not said twice', () => {
     w.answers.auth = late
     await w.minutes(3)
     expect(w.rang.map((r) => r.message.title)).toEqual(['Venture 登入、资料库停了', 'Venture 登入、资料库停了'])
-    expect(w.rang[1]!.message.body).toMatch(/^登入 10:48 又停了。/)
+    expect(w.rang[1]!.message.body).toMatch(/^登入 10:48，资料库 10:43 开始。/)
     const [problem] = await open()
-    expect(problem!.parts.find((p) => p.place === 'auth')).toMatchObject({ startedAt: T0, endedAt: null, saw: [{ at: T0, why: 'timeout' }, { at: T0 + 5 * MIN, why: 'timeout' }] })
+    expect(problem!.parts.find((p) => p.place === 'auth')).toMatchObject({
+      startedAt: T0 + 5 * MIN, endedAt: null, lastOk: T0 + 4 * MIN, saw: [{ at: T0, why: 'timeout' }, { at: T0 + 5 * MIN, why: 'timeout' }],
+    })
   })
 
   // Silent for ever until 2027-01-01: it fell back into a problem somebody had pressed 收到 on.
@@ -246,17 +281,20 @@ describe('收到', () => {
     await w.minutes(1)
     expect(w.titles()).toEqual(['Venture 资料库停了', '还没好：Venture 资料库'])
     expect(w.rang[1]!.at - first).toBe(15 * MIN)
-    expect(w.rang[1]!.message.body).toBe('10:43 停到现在，还没有人按「收到」。')
+    expect(w.rang[1]!.message.body).toBe('10:43 开始，还没有人按「收到」。')
     await w.minutes(60)
     expect(w.rang).toHaveLength(2)
   })
 
-  it('the second ring names what is still down, not what has come back', async () => {
-    w.answers.auth = w.answers.db = late
+  it('the second ring names what is still down, not what has come back — and since when that is', async () => {
+    w.answers.db = late
     await w.minutes(3)
-    w.answers.auth = WELL.auth
+    w.answers.auth = late
+    await w.minutes(2)
+    w.answers.db = WELL.db
     await w.minutes(15)
-    expect(w.titles()).toEqual(['Venture 登入、资料库停了', '还没好：Venture 资料库'])
+    expect(w.titles()).toEqual(['Venture 资料库停了', 'Venture 登入、资料库停了', '还没好：Venture 登入'])
+    expect(w.rang[2]!.message.body).toBe('10:46 开始，还没有人按「收到」。')
   })
 
   // The first ring said the database, and was answered. The portal stopped five minutes later, and nobody was ever told.
@@ -308,6 +346,19 @@ describe('收到', () => {
     expect(w.titles()).toEqual(['Venture 资料库停了'])
   })
 
+  it('pressed on the page before the first ring could get through: it does not come late either', async () => {
+    w.push.reply = () => new Response(null, { status: 503 })
+    w.answers.db = late
+    await w.minutes(3)
+    await w.env.DB.prepare('UPDATE notices SET seen_at = ?').bind(w.now).run()
+    w.push.reply = () => new Response(null, { status: 201 })
+    await w.minutes(30)
+    expect(w.rang).toEqual([])
+    w.answers.db = WELL.db
+    await w.minutes(3)
+    expect(w.titles()).toEqual(['Venture 资料库恢复了'])
+  })
+
   it('back before the fifteen minutes: no second ring', async () => {
     w.answers.db = late
     await w.minutes(3)
@@ -328,7 +379,7 @@ describe('the phone', () => {
       url: `/outage-alerts/?n=${notice}`,
       tag: `watch-${(T0 + MIN) / MIN}`,
       id: String(notice),
-      watch: { home: w.env.WATCH_URL, notice, seen: await seenToken(w.env, notice) },
+      watch: { home: w.env.WATCH_URL, notice, made: T0 + MIN, seen: await seenToken(w.env, notice) },
     })
     // Urgent: a phone asleep is woken. By topic: one that was off all night hears the last word of each problem, not all of them.
     expect(w.calls.at(-1)!.init.headers).toMatchObject({ Urgency: 'high', Topic: w.rang[0]!.message.tag })
@@ -340,14 +391,6 @@ describe('the phone', () => {
     expect(w.rang).toHaveLength(2)
     const asked = new Set(w.calls.map((c) => c.url.host === new URL(phone.endpoint).host ? 'the push service' : c.url.pathname))
     expect([...asked].sort()).toEqual([PATH.web, PATH.auth, PATH.db, 'the push service'].sort())
-  })
-
-  it('a phone that only asked hears nothing', async () => {
-    await w.env.DB.prepare('UPDATE phones SET accepted_at = NULL').run()
-    w.answers.db = late
-    await w.minutes(20)
-    expect(w.rang).toEqual([])
-    expect(w.calls.every((c) => c.url.host !== new URL(phone.endpoint).host)).toBe(true)
   })
 
   it('two phones each hear it once, however often one of them is refused', async () => {
@@ -369,17 +412,75 @@ describe('the phone', () => {
     expect(await w.env.DB.prepare('SELECT gone_at FROM phones').first('gone_at')).toBe(T0 + MIN)
   })
 
-  it('a push that is refused is tried each minute for an hour, then each quarter of an hour — while it is down it is news', async () => {
+  it('a push that is refused is tried each minute: while it is down it is news', async () => {
     w.push.reply = () => new Response('{"reason":"BadJwtToken"}', { status: 403 })
     w.answers.db = late
     await w.minutes(90)
-    const tries = () => w.calls.filter((c) => c.url.href === phone.endpoint).length
-    // 10:44 to 11:43; 11:45, 12:00.
-    expect(tries()).toBe(62)
-    expect(await w.env.DB.prepare('SELECT status, reason, tries FROM sends').first()).toEqual({ status: 403, reason: '{"reason":"BadJwtToken"}', tries: 62 })
+    expect(await w.env.DB.prepare('SELECT status, reason, tries FROM sends').first()).toEqual({ status: 403, reason: '{"reason":"BadJwtToken"}', tries: 89 })
     w.push.reply = () => new Response(null, { status: 201 })
-    await w.minutes(15)
+    await w.minutes(1)
     expect(w.titles()).toEqual(['Venture 资料库停了'])
+  })
+
+  it('told late, it is told how things stand now: what is back by then is not named, and another day says its date', async () => {
+    w.push.reply = () => new Response(null, { status: 503 })
+    w.answers.auth = w.answers.db = late
+    await w.minutes(4)
+    w.answers.auth = WELL.auth
+    for (let hour = 1; hour <= 15; hour++) await w.work(T0 + hour * 60 * MIN)
+    w.push.reply = () => new Response(null, { status: 201 })
+    await w.work(T0 + 16 * 60 * MIN)
+    expect(w.rang.map((r) => r.message)).toMatchObject([{ title: 'Venture 资料库停了', body: expect.stringMatching(/^1 Jan 10:43 开始。/) as string }])
+  })
+
+  // 12:03 停了, 12:15 恢复了 — of the time before. It stood there for ten hours while the database was down.
+  it('恢复了 waits while the place is down again, and comes when it is true', async () => {
+    w.answers.db = late
+    await w.minutes(3)
+    w.push.reply = () => new Response(null, { status: 503 })
+    w.answers.db = WELL.db
+    await w.minutes(10)
+    w.answers.db = late
+    await w.minutes(3)
+    w.push.reply = () => new Response(null, { status: 201 })
+    await w.minutes(5)
+    expect(w.titles()).toEqual(['Venture 资料库停了', 'Venture 资料库停了'])
+    w.answers.db = WELL.db
+    await w.minutes(3)
+    expect(w.titles().slice(2)).toEqual(['Venture 资料库恢复了', 'Venture 资料库恢复了'])
+    expect(new Set(w.rang.slice(2).map((r) => r.message.tag))).toEqual(new Set(w.rang.slice(0, 2).map((r) => r.message.tag)))
+  })
+
+  it('a phone is not told of what was over before it came', async () => {
+    await w.env.DB.prepare('DELETE FROM phones').run()
+    w.answers.db = late
+    await w.minutes(3)
+    w.answers.db = WELL.db
+    await w.minutes(4)
+    await w.accepted(await makePhone())
+    await w.env.DB.prepare('UPDATE phones SET joined_at = ?').bind(w.now).run()
+    await w.minutes(3)
+    expect(w.rang).toEqual([])
+    expect(await w.env.DB.prepare('SELECT count(*) AS n FROM notices WHERE done_at IS NULL').first('n')).toBe(0)
+  })
+
+  it('a push service that hangs holds up no other phone', async () => {
+    await w.accepted(await makePhone('Android', 'fcm.googleapis.com'))
+    w.answers.db = late
+    await w.work(T0)
+    const began: string[] = []
+    let go!: () => void
+    const held = new Promise<void>((done) => { go = done })
+    const run = minute(w.env, T0 + MIN, (async (input: RequestInfo, init?: RequestInit) => {
+      const host = new URL(String(input)).host
+      if (/push|fcm/.test(host)) began.push(host)
+      if (host === new URL(phone.endpoint).host) await held
+      return w.fetcher(input, init)
+    }) as typeof fetch, T0 + MIN)
+    await vi.waitFor(() => expect(w.rang.map((r) => r.phone)).toEqual(['Android']))
+    expect(began).toHaveLength(2)
+    go()
+    await run
   })
 
   it('that it is back is no news a day later: it is not sent then', async () => {
@@ -395,13 +496,13 @@ describe('the phone', () => {
     expect(await w.env.DB.prepare('SELECT count(*) AS n FROM notices WHERE done_at IS NULL').first('n')).toBe(0)
   })
 
-  // Shown once more and not rung twice: public/watch-sw.js knows it by being the very same.
-  it('one that was taken, but never written down as taken, goes out once more — word for word', async () => {
+  // Shown once more and not rung twice: public/watch-sw.js knows it by its number and the minute it was made.
+  it('one that was taken, but never written down as taken, goes out once more as the same', async () => {
     w.answers.db = late
-    await minute(w.env, T0, w.fetcher)
+    await w.work(T0)
     const lossy = db({ batch: async <T,>(list: D1PreparedStatement[]) => { if (w.rang.length) throw new Error('D1_ERROR: Network connection lost.'); return w.env.DB.batch<T>(list) } })
-    await expect(minute({ ...w.env, DB: lossy }, T0 + MIN, w.fetcher)).rejects.toThrow('Network connection lost')
-    for (let i = 2; i < 6; i++) await minute(w.env, T0 + i * MIN, w.fetcher)
+    await expect(w.work(T0 + MIN, T0 + MIN, { DB: lossy })).rejects.toThrow('Network connection lost')
+    for (let i = 2; i < 6; i++) await w.work(T0 + i * MIN)
     expect(w.rang).toHaveLength(2)
     expect(w.rang[1]!.message).toEqual(w.rang[0]!.message)
   })
@@ -418,7 +519,7 @@ describe('the phone', () => {
   })
 
   it('a test is the page’s button’s to send: the cron leaves it alone', async () => {
-    await w.env.DB.prepare(`INSERT INTO notices (phone_id, kind, title, body, made_at) SELECT id, 'test', 't', 'b', ? FROM phones`).bind(T0).run()
+    await w.env.DB.prepare(`INSERT INTO notices (phone_id, kind, places, made_at) SELECT id, 'test', '', ? FROM phones`).bind(T0).run()
     await w.minutes(3)
     expect(w.rang).toEqual([])
   })
@@ -470,15 +571,11 @@ describe('the record', () => {
     for (const word of [secret, 'Aminah', '3456789', w.env.SUPABASE_ANON_KEY!, w.env.WATCH_VAPID_PRIVATE_KEY!, w.env.OWNER_EMAIL!]) expect(kept).not.toContain(word)
   })
 
-  it('is tidied on the hour: two weeks of minutes, and no phone that only asked', async () => {
+  it('is tidied on the hour: two weeks of minutes', async () => {
     const hour = Math.ceil(T0 / 3_600_000) * 3_600_000
-    await w.env.DB.batch([
-      w.env.DB.prepare('INSERT INTO runs (minute, answers) VALUES (?, ?)').bind(hour / MIN - 14 * 1440 - 1, '{}'),
-      w.env.DB.prepare('INSERT INTO runs (minute, answers) VALUES (?, ?)').bind(hour / MIN - 14 * 1440, '{}'),
-      w.env.DB.prepare(`INSERT INTO phones (name, key_hash, endpoint, p256dh, auth, asked_at, heard_at) VALUES ('iPhone', 'x', 'e', 'p', 'a', ?, 0)`).bind(hour - 31 * MIN),
-    ])
-    await minute(w.env, hour, w.fetcher)
+    const kept = (minute: number) => w.env.DB.prepare('INSERT INTO runs (minute, until, answers) VALUES (?, 0, ?)').bind(minute, '{}')
+    await w.env.DB.batch([kept(hour / MIN - 14 * 1440 - 1), kept(hour / MIN - 14 * 1440)])
+    await w.work(hour)
     expect((await w.env.DB.prepare('SELECT minute FROM runs ORDER BY minute').all()).results).toEqual([{ minute: hour / MIN - 14 * 1440 }, { minute: hour / MIN }])
-    expect(await w.env.DB.prepare('SELECT count(*) AS n FROM phones').first('n')).toBe(1)
   })
 })

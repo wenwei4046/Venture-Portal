@@ -12,7 +12,8 @@ const WORDS: Readonly<Record<WatchState, string>> = { ...PUSH_WORDS, on: 'On', w
 /**
  * Profile › *This phone* › *Outage alerts* (2027-01-01): this phone rings when Venture or its database stops. They come from the
  * watch outside Venture (watch/), so the switch signs the phone up with the watch itself (components/pwa/watch-phone.ts). Turned
- * on, the phone waits: the second row opens the watch's page, behind Cloudflare Access, where the same four digits stand beside it.
+ * on, the phone waits: the second row opens the watch's page, behind Cloudflare Access, and carries the phone there to be taken in
+ * — the same four digits stand on both.
  */
 export default function WatchRow() {
   const [phone, setPhone] = useState<WatchPhone | null>(null)
@@ -30,7 +31,7 @@ export default function WatchRow() {
     }
   }, [])
   if (phone === null || phone.state === 'unsupported') return null
-  const { state, code, reason } = phone
+  const { state, code, join, reason } = phone
   const on = state === 'on' || state === 'waiting'
   const press = () => {
     setBusy(true)
@@ -55,7 +56,7 @@ export default function WatchRow() {
         </p>
       ) : null}
       {on ? (
-        <a className={s.menuRow} href={`${WATCH_URL}/status`} target="_blank" rel="noopener noreferrer">
+        <a className={s.menuRow} href={`${WATCH_URL}/status${state === 'waiting' && join ? `?join=${join}` : ''}`} target="_blank" rel="noopener noreferrer">
           <span className={`${s.menuIcon} ${s.walnut}`}>
             <HrIcon name="eye" size={16} />
           </span>

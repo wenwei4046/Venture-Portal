@@ -52,16 +52,18 @@ interface PartRow {
 }
 
 /**
- * The open problems, or the latest closed ones — newest first.
+ * The open problems, the latest closed ones, or these — newest first.
  *
  * CROSS JOIN, here and in the other queries of every minute, is SQLite's way to be told which table comes first: the few rows still
  * open, and what belongs to them by key. Left to itself it reads through the whole record (test/free-plan.test.ts).
  */
-export async function readProblems(db: D1Database, which: 'open' | 'closed', limit = 50): Promise<Problem[]> {
-  const some = `SELECT * FROM incidents WHERE closed_at IS ${which === 'open' ? 'NULL' : 'NOT NULL'} ORDER BY id DESC LIMIT ?`
+export async function readProblems(db: D1Database, which: 'open' | 'closed' | readonly number[], limit = 50): Promise<Problem[]> {
+  const ids = typeof which === 'string' ? [] : which
+  const where = which === 'open' ? 'closed_at IS NULL' : which === 'closed' ? 'closed_at IS NOT NULL' : `id IN (${ids.map(() => '?').join()})`
+  const some = `SELECT * FROM incidents WHERE ${where} ORDER BY id DESC LIMIT ?`
   const of = (table: string, order: string) =>
-    db.prepare(`SELECT x.* FROM (${some}) i CROSS JOIN ${table} x ON x.incident_id = i.id ORDER BY ${order}`).bind(limit)
-  const [incidents, parts, notices] = await db.batch([db.prepare(some).bind(limit), of('incident_places', 'x.started_at, x.place'), of('notices', 'x.id')])
+    db.prepare(`SELECT x.* FROM (${some}) i CROSS JOIN ${table} x ON x.incident_id = i.id ORDER BY ${order}`).bind(...ids, limit)
+  const [incidents, parts, notices] = await db.batch([db.prepare(some).bind(...ids, limit), of('incident_places', 'x.started_at, x.place'), of('notices', 'x.id')])
   return (incidents!.results as unknown as IncidentRow[]).map((i) => ({
     id: i.id, startedAt: i.started_at, openedAt: i.opened_at, endedAt: i.ended_at, closedAt: i.closed_at, build: i.build, buildAt: i.build_at,
     parts: (parts!.results as unknown as PartRow[]).filter((p) => p.incident_id === i.id).map((p): Part => ({
@@ -77,8 +79,8 @@ export interface NoticeRow {
   incident_id: number | null
   phone_id: number | null
   kind: NoticeKind
-  title: string
-  body: string
+  /** What it was about: 'auth,db'. */
+  places: string
   made_at: number
   sent_at: number | null
   done_at: number | null
@@ -107,21 +109,16 @@ export interface PhoneRow {
   endpoint: string
   p256dh: string
   auth: string
-  asked_at: number
-  accepted_at: number | null
+  joined_at: number
   heard_at: number
-  /** Its push service no longer knows this address. */
+  /** When its push service last took something for this address. */
+  proved_at: number | null
+  /** Its push service will take nothing for this address any more. */
   gone_at: number | null
 }
 
-/** A phone that asked and was not accepted within this long asks again. */
-export const WAITS = 30 * 60_000
 /** How long the minute-by-minute answers are kept. The problems are kept for good. */
 const KEPT = 14 * 24 * 60
 
 /** Once an hour: what nobody needs any more. */
-export const tidy = (db: D1Database, at: number) =>
-  db.batch([
-    db.prepare('DELETE FROM runs WHERE minute < ?').bind(at / 60_000 - KEPT),
-    db.prepare('DELETE FROM phones WHERE accepted_at IS NULL AND asked_at < ?').bind(at - WAITS),
-  ])
+export const tidy = (db: D1Database, at: number) => db.prepare('DELETE FROM runs WHERE minute < ?').bind(at / 60_000 - KEPT).run()

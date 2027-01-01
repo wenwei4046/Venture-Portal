@@ -16,7 +16,7 @@ import { turnWatchOff, turnWatchOn, watchPhone } from './watch-phone'
 
 const ORIGIN = 'https://erp.example'
 const MARK = 'vp-watch-phone'
-const kept = () => JSON.parse(window.localStorage.getItem(MARK) ?? 'null') as { key: string; state: string; code?: string } | null
+const kept = () => JSON.parse(window.localStorage.getItem(MARK) ?? 'null') as { key: string; state: string; code?: string; join?: string; at: number } | null
 
 function makeReg(scope: string, subscribedWith?: string) {
   let n = 0
@@ -74,13 +74,13 @@ afterEach(() => {
 describe('turning the outage alerts on', () => {
   it('signs the phone up with the watch’s key, says hello to the watch alone, and waits with its code', async () => {
     const p = phone()
-    watch.mockResolvedValue(Response.json({ state: 'waiting', code: '4821' }))
-    expect(await turnWatchOn()).toEqual({ state: 'waiting', code: '4821' })
+    watch.mockResolvedValue(Response.json({ state: 'waiting', code: '4821', join: 'sealed' }))
+    expect(await turnWatchOn()).toEqual({ state: 'waiting', code: '4821', join: 'sealed' })
     expect(p.serviceWorker.register).toHaveBeenCalledWith('/watch-sw.js', { scope: '/outage-alerts/' })
     expect(watch.mock.calls.map((c) => c[0])).toEqual(['https://watch.example/phone/hello'])
     expect(said()).toMatchObject({ ask: true, p256dh: 'BPa1', auth: 'xyz2', endpoint: 'https://fcm.googleapis.com/fcm/send/outage-alerts/1' })
     expect(said().key).toMatch(/^[\w-]{43}$/)
-    expect(kept()).toEqual({ key: said().key, state: 'waiting', code: '4821' })
+    expect(kept()).toEqual({ key: said().key, state: 'waiting', code: '4821', join: 'sealed', at: expect.any(Number) as number })
     // The portal's own sign-up is as it was.
     expect(p.portal.pushManager.subscribe).not.toHaveBeenCalled()
     expect((await p.portal.pushManager.getSubscription())?.unsubscribe).not.toHaveBeenCalled()
@@ -115,7 +115,7 @@ describe('turning the outage alerts on', () => {
 })
 
 describe('the app opens', () => {
-  const mark = (state = 'on') => window.localStorage.setItem(MARK, JSON.stringify({ key: 'k'.repeat(43), state }))
+  const mark = (state = 'on', more: object = {}) => window.localStorage.setItem(MARK, JSON.stringify({ key: 'k'.repeat(43), state, at: 0, ...more }))
 
   it('a phone that never asked says nothing to anybody', async () => {
     phone({ permission: 'granted' })
@@ -127,7 +127,7 @@ describe('the app opens', () => {
     phone({ permission: 'granted', alerts: KEY })
     mark('waiting')
     watch.mockResolvedValue(Response.json({ state: 'on' }))
-    expect(await watchPhone()).toEqual({ state: 'on', code: undefined })
+    expect(await watchPhone()).toMatchObject({ state: 'on' })
     expect(said()).toMatchObject({ key: 'k'.repeat(43), ask: false })
     expect(kept()).toMatchObject({ state: 'on' })
   })
@@ -196,6 +196,18 @@ describe('the app opens', () => {
     expect(await watchPhone()).toMatchObject({ state: 'on', reason: expect.stringContaining('could not be reached') as string })
     expect(kept()).toMatchObject({ state: 'on' })
     expect(p.alerts()!.unregister).not.toHaveBeenCalled()
+  })
+
+  // The watch keeps nothing of a phone that only asks, so it answers "off" to one that waits.
+  it('waits half an hour for the owner, by its own memory; then it lets go', async () => {
+    const p = phone({ permission: 'granted', alerts: KEY })
+    watch.mockImplementation(async () => Response.json({ state: 'off' }))
+    mark('waiting', { code: '4821', join: 'sealed', at: Date.now() - 29 * 60_000 })
+    expect(await watchPhone()).toEqual({ state: 'waiting', code: '4821', join: 'sealed' })
+    expect(p.alerts()!.unregister).not.toHaveBeenCalled()
+    mark('waiting', { code: '4821', join: 'sealed', at: Date.now() - 31 * 60_000 })
+    expect(await watchPhone()).toEqual({ state: 'off' })
+    expect(kept()).toBeNull()
   })
 
   it('taken off on the watch’s page, it lets go', async () => {

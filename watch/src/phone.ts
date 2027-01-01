@@ -1,18 +1,19 @@
+import { b64url, fromB64url } from '../../src/lib/push/webpush'
 import type { Env } from './env'
-import { seenToken } from './push'
-import { markSeen, WAITS, type PhoneRow } from './store'
+import { secretFor, seenToken, works } from './push'
+import { markSeen, type PhoneRow } from './store'
 
 /**
  * What the phone itself says, from the portal's app: /phone/hello, /phone/off and /phone/seen. It carries no Access cookie, so
- * these three stand outside Access — and none of them gives anything away or makes the watch ring anybody new: a phone that
- * says hello only WAITS, until the owner accepts it on /status.
+ * these three stand outside Access — and none of them gives anything away, makes the watch ring anybody new, or has it write a
+ * word for anybody it does not know.
  */
 
 /** The kinds of device a phone may call itself. Anything else is 其他: the page shows no words a stranger wrote. */
 const DEVICES = ['iPhone', 'iPad', 'Android', 'Mac', 'Windows']
-/** Phones that may wait at once: the newest. Whoever fills the queue cannot keep the owner's phone out of it. */
-const ASKING = 5
 const BODY = 4_096
+/** An address nothing was sent to for this long is tried, or the first to find it dead would be an alarm. */
+const TRIED = 7 * 24 * 3_600_000
 
 const KEY = /^[\w-]{43}$/
 const PUSH_KEYS = { p256dh: /^[\w-]{80,100}$/, auth: /^[\w-]{16,30}$/ }
@@ -42,13 +43,54 @@ const same = (a: string, b: string) => {
   return differ === 0
 }
 
+/**
+ * A phone that asks, as 是我的 on /status takes it in. The phone carries it there itself, sealed, in the link it opens: until the
+ * owner presses, the watch keeps nothing of it — so strangers have no queue to fill, and no row to make it write.
+ */
+export interface Asking {
+  name: string
+  key: string
+  endpoint: string
+  p256dh: string
+  auth: string
+  at: number
+}
+/** How long its link is good for. components/pwa/watch-phone.ts waits as long. */
+const WAITS = 30 * 60_000
+const IV = 12
+
+async function sealer(env: Env): Promise<CryptoKey | null> {
+  const secret = await secretFor(env, 'join')
+  return secret && crypto.subtle.importKey('raw', secret, 'AES-GCM', false, ['encrypt', 'decrypt'])
+}
+
+async function seal(asking: Asking, key: CryptoKey): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(IV))
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(asking))))
+  return b64url(new Uint8Array([...iv, ...sealed]))
+}
+
+/** Null: not sealed here, changed on the way, or too old. */
+export async function unseal(join: string, env: Env, at: number): Promise<Asking | null> {
+  const key = await sealer(env)
+  if (!key) return null
+  try {
+    const bytes = fromB64url(join)
+    const text = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, IV) }, key, bytes.subarray(IV))
+    const asking = JSON.parse(new TextDecoder().decode(text)) as Asking
+    return asking.at > at - WAITS ? asking : null
+  } catch {
+    return null
+  }
+}
+
 type Said = Record<string, unknown>
 
 /**
  * Hello: a phone the watch knows is taken with the address it has now — a push service gives a new one when it likes, and the
- * phone says so the next time the app opens. One whose push service no longer knows its address is told to make a new one
- * (`renew`): the phone cannot tell by itself, and would call itself on for ever. One the watch does not know waits if somebody
- * pressed (`ask`), else is told it is off.
+ * phone says so the next time the app opens. One whose push service takes nothing for its address any more is told to make a new
+ * one (`renew`): the phone cannot tell by itself, and would call itself on for ever. One the watch does not know is off — or,
+ * if somebody pressed (`ask`), is given the link to where the owner takes it in.
  */
 async function hello(said: Said, env: Env, at: number): Promise<[number, object]> {
   const { key, endpoint, p256dh, auth, name, ask } = said
@@ -56,25 +98,22 @@ async function hello(said: Said, env: Env, at: number): Promise<[number, object]
     || typeof p256dh !== 'string' || !PUSH_KEYS.p256dh.test(p256dh) || typeof auth !== 'string' || !PUSH_KEYS.auth.test(auth)) {
     return [400, { error: 'not a phone' }]
   }
-  const db = env.DB
   const hash = await sha256(key)
-  const code = codeOf(hash)
   const device = DEVICES.find((d) => d === name) ?? '其他'
-  const known = await db.prepare('SELECT * FROM phones WHERE key_hash = ?').bind(hash).first<PhoneRow>()
-  const asking = known !== null && known.accepted_at === null
-  if (known && !(asking && known.asked_at < at - WAITS && !ask)) {
-    if (known.gone_at !== null && known.endpoint === endpoint) return [200, { state: 'renew' }]
-    await db.prepare('UPDATE phones SET endpoint = ?, p256dh = ?, auth = ?, name = ?, heard_at = ?, asked_at = ?, gone_at = NULL WHERE id = ?')
-      .bind(endpoint, p256dh, auth, device, at, asking && ask ? at : known.asked_at, known.id).run()
-    return [200, asking ? { state: 'waiting', code } : { state: 'on' }]
+  const known = await env.DB.prepare('SELECT * FROM phones WHERE key_hash = ?').bind(hash).first<PhoneRow>()
+  if (!known) {
+    if (!ask) return [200, { state: 'off' }]
+    const sealing = await sealer(env)
+    if (!sealing) return [503, { error: 'not set up' }]
+    return [200, { state: 'waiting', code: codeOf(hash), join: await seal({ name: device, key: hash, endpoint, p256dh, auth, at }, sealing) }]
   }
-  if (!ask) return [200, { state: 'off' }]
-  await db.batch([
-    db.prepare('INSERT INTO phones (name, key_hash, endpoint, p256dh, auth, asked_at, heard_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .bind(device, hash, endpoint, p256dh, auth, at, at),
-    db.prepare('DELETE FROM phones WHERE accepted_at IS NULL AND id NOT IN (SELECT id FROM phones WHERE accepted_at IS NULL ORDER BY asked_at DESC, id DESC LIMIT ?)').bind(ASKING),
-  ])
-  return [200, { state: 'waiting', code }]
+  const moved = known.endpoint !== endpoint
+  if (known.gone_at !== null && !moved) return [200, { state: 'renew' }]
+  const phone: PhoneRow = { ...known, name: device, endpoint, p256dh, auth, heard_at: at, proved_at: moved ? null : known.proved_at, gone_at: null }
+  await env.DB.prepare('UPDATE phones SET name = ?, endpoint = ?, p256dh = ?, auth = ?, heard_at = ?, proved_at = ?, gone_at = NULL WHERE id = ?')
+    .bind(device, endpoint, p256dh, auth, at, phone.proved_at, known.id).run()
+  const tried = phone.proved_at !== null && phone.proved_at > at - TRIED
+  return [200, { state: tried || (await works(env, phone, at)) ? 'on' : 'renew' }]
 }
 
 /** Notifications were turned off on the phone: forget it. */
@@ -96,7 +135,7 @@ async function seen(said: Said, env: Env, at: number): Promise<[number, object]>
 
 export async function phone(request: Request, env: Env, at: number): Promise<Response> {
   const origin = request.headers.get('origin') ?? ''
-  // Only the portal's own pages speak here. (A program can claim to be one; it gains a place in the queue, no more.)
+  // Only the portal's own pages speak here. (A program can claim to be one; it gets its own words back, sealed, and no more.)
   if (!env.PORTAL_ORIGINS.split(',').includes(origin)) return new Response(null, { status: 403 })
   const headers = { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Cache-Control': 'no-store' }
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, Allow: 'POST' } })
