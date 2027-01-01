@@ -14,15 +14,14 @@ import { isCompatibleGift, productImageUrl, quoteLineKey } from "./catalog";
 import { catalogueModelsOf, pricedCatalogueOf } from "./priced-catalogue";
 import { principalReadContext } from "./read-access";
 import { readDepartmentInsight, readInsightRange, readOrderBook, type DepartmentInsight, type MemberInsightRange, type MemberOrderBook } from "./order-book";
-import { closedIncome, liveIncome, type DepartmentIncome, type IncomeMonth, type IncomePast, type IncomePayLine, type MemberIncome, type OverrideFacts } from "./income";
+import { earnedInMonth, liveWorkbench } from "./commission-month";
+import { closedIncome, type DepartmentIncome, type IncomeMonth, type IncomePast, type IncomePayLine, type MemberIncome, type OverrideFacts } from "./income";
 import { memberPay, salaryFromRow, salaryFromSchedule, taxModeOf, type PayrollRowFacts, type PaySalary } from "./income-pay";
 import { parseCloseSummary } from "@/lib/commission/closes";
 import { closedParts, type PayoutCloseRow } from "@/lib/commission/payout-steps";
-import { buildCommissionWorkbench, workbenchStaffIds } from "@/lib/commission/workbench";
 import type { StatementDto } from "@/lib/commission/run-payload";
 import { fetchByKeys } from "@/lib/paginate";
 import { startRead } from "@/lib/start-read";
-import { loadCommissionInput } from "@/app/(portal)/revenue/_lib/commission-input";
 import { previewWageWindow, scheduleStatutory, statutoryLookup } from "@/app/(portal)/revenue/_lib/pay-preview-before-run";
 import { kpiCountedIn, monthFinishes, type HonourBoard, type KpiItemWindow } from "./honours";
 import { formFromRow, type WaitingForm } from "@/lib/commission/waiting-form";
@@ -631,10 +630,9 @@ export async function loadMemberIncome(
     }
 
     // Still open (or paid by hand): the engine's figure now, exactly as Comm Cal shows it.
-    const board = await liveWorkbench(admin, subDepartmentId, first, staffId);
-    if (!board) return { month: await withPay(empty("none", "No bills have arrived for this month yet.")), past, cutover: firstPaid };
-    const person = board.people.find(p => p.staffId === staffId) ?? null;
-    const month = liveIncome(person, { ...extra, asOf: new Date().toISOString(), switches });
+    const earned = await earnedInMonth(admin, subDepartmentId, first, staffId);
+    if (!earned) return { month: await withPay(empty("none", "No bills have arrived for this month yet.")), past, cutover: firstPaid };
+    const month: IncomeMonth = { ...extra, asOf: new Date().toISOString(), switches, ...earned };
     return { month: await withPay(byHand ? { ...month, state: "manual" } : month), past, cutover: firstPaid };
   });
 }
@@ -667,10 +665,7 @@ async function commissionElsewhere(admin: SupabaseClient, staffId: string, subDe
   }
   const schemeSubs = (rows: unknown[] | null) => (rows ?? []).map(r => (r as { comm_schemes: { sub_department_id: string } }).comm_schemes.sub_department_id);
   const open = [...new Set([...schemeSubs(seats.data), ...schemeSubs(directs.data)])].filter(id => id !== subDepartmentId && !closed.has(id));
-  const live = await Promise.all(open.map(async id => {
-    const board = await liveWorkbench(admin, id, first, staffId);
-    return [id, board?.people.find(p => p.staffId === staffId)?.totalCommission ?? 0] as const;
-  }));
+  const live = await Promise.all(open.map(async id => [id, (await earnedInMonth(admin, id, first, staffId))?.commission ?? 0] as const));
   const earned = [...closed.entries(), ...live].filter(([, amount]) => amount !== 0);
   if (!earned.length) return { amount: 0, names: [] };
   const { data: subs, error } = await admin.from("comm_sub_departments").select("id, name").in("id", earned.map(([id]) => id));
@@ -680,30 +675,6 @@ async function commissionElsewhere(admin: SupabaseClient, staffId: string, subDe
     amount: Math.round(earned.reduce((a, [, amount]) => a + amount, 0) * 100) / 100,
     names: earned.map(([id]) => name.get(id) ?? "Another department"),
   };
-}
-
-/**
- * A month as Comm Cal's engine works it out now, for the whole sub-department
- * — null when nothing has been imported for it yet. It carries what Comm Cal
- * carries (lib/commission/carry.ts): a bill of an earlier month only once that
- * month is closed for its salesperson, so the live month never counts the one
- * still being closed a second time.
- */
-async function liveWorkbench(client: SupabaseClient, subDepartmentId: string, first: string, alsoStaffId?: string) {
-  const run = await client.from("comm_runs").select("id").eq("sub_department_id", subDepartmentId).eq("period_month", first).maybeSingle();
-  if (run.error) throw new Error(run.error.message);
-  let loaded: Awaited<ReturnType<typeof loadCommissionInput>>;
-  try {
-    loaded = await loadCommissionInput(first, subDepartmentId, client, { replayRunId: (run.data as { id: string } | null)?.id });
-  } catch (error) {
-    if (/Nothing has been imported/i.test(error instanceof Error ? error.message : "")) return null;
-    throw error;
-  }
-  const { input } = loaded;
-  const ids = [...new Set([...workbenchStaffIds(input), ...(alsoStaffId ? [alsoStaffId] : [])])];
-  const people = await fetchByKeys<{ id: string; employee_name: string }, string>(ids, keys =>
-    client.from("hr_staff_costs").select("id, employee_name").in("id", keys));
-  return buildCommissionWorkbench(input, { people: people.map(p => ({ staffId: p.id, name: p.employee_name })) });
 }
 
 /**

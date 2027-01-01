@@ -19,7 +19,7 @@ import { recordingSupabase } from '@/test/recording-supabase'
  * falls is written down too, or the next change takes the room.
  */
 const BUDGET = {
-  'the Revenue app, on Today': [57, 'the month’s commission alone is worked out from 38; the rest is the snapshot, the bills of two months, the KPI, the board, the bell, and the Quote’s catalogue on a phone that keeps none'],
+  'the Revenue app, on Today': [31, 'the snapshot, the bills of two months, the KPI, the board, the bell, what payroll has of the month, and the Quote’s catalogue on a phone that keeps none; the month’s commission is one of them while nothing of it changed, and 27 more when somebody is the first to ask after a change'],
   'the CRM': [19, 'the CRM is five of them (crm-open-asks.test.ts), the app around it the rest'],
   'Lead View': [15, 'the inbox, the chat it opens on, and seven lists beside them, each a question of its own'],
   "Finance's home": [9, 'the vouchers, invoices and allocations it counts, and the number beside Payment request'],
@@ -148,7 +148,7 @@ const revenue = { page: () => import('./(member)/member/(app)/page'), layout: ()
 function asMember() {
   const snapshot = JSON.stringify({ ...memberDemo(), demo: false, refreshedAt: new Date().toISOString(), memos: [], requests: [], incomes: [] })
     .replaceAll('"fair-scheme"', `"${SCHEME}"`).replaceAll('"fair"', `"${FAIR}"`).replaceAll('"jia"', `"${ME}"`)
-  signIn(MEMBER, { member_data_snapshot: JSON.parse(snapshot), member_income_context: ME, crm_my_unread: 0, crm_pulse: STAMPS, crm_rest: NO_CRM },
+  signIn(MEMBER, { member_data_snapshot: JSON.parse(snapshot), member_income_context: ME, commission_month_kept: { kept: { one: null } }, crm_my_unread: 0, crm_pulse: STAMPS, crm_rest: NO_CRM },
     { comm_schemes: { id: SCHEME, sub_department_id: FAIR }, sales_import_batches: { id: 'batch' } })
 }
 
