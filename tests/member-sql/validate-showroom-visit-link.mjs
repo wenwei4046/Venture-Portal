@@ -32,7 +32,7 @@ await db.exec(`
   CREATE FUNCTION public.push_outbox_ok(p text) RETURNS boolean LANGUAGE sql AS $$ SELECT p = 'cron' $$;
   CREATE FUNCTION public.lead_need(p text[], w text) RETURNS void LANGUAGE sql AS $$ SELECT $$;
   CREATE FUNCTION public.lead_actor_name() RETURNS text LANGUAGE sql AS $$ SELECT 'CS'::text $$;
-  CREATE FUNCTION public.lead_outlet_mine(p uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
+  CREATE FUNCTION public.lead_outlet_mine(p uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('test.outlet', true), '')::uuid = p, true) $$;
   CREATE FUNCTION public.lead_my_outlets() RETURNS uuid[] LANGUAGE sql AS $$ SELECT NULL::uuid[] $$;
   CREATE FUNCTION public.audit_register(p_table text, p_label text, p_area text, p_read text[], p_mode text DEFAULT 'all', p_keys text[] DEFAULT '{}', p_labels text[] DEFAULT '{}', p_ignore text[] DEFAULT '{}',
     p_omit text[] DEFAULT '{}', p_reason text DEFAULT '') RETURNS text LANGUAGE sql AS $$ SELECT p_mode $$;
@@ -89,6 +89,9 @@ const saveWas = await saveIs()
 const VOICE = '20270102180000_showroom_voice.sql'
 await db.exec(await file(VOICE))
 await db.exec(await file(VOICE))
+const HEARD = '20270102210000_recordings_in_lead_view.sql'
+await db.exec(await file(HEARD))
+await db.exec(await file(HEARD))
 check(await saveIs(), saveWas, 'a recording goes after the visit: saving one is what it was')
 
 const as = async (role, can, sql, params = [], pages = '') => {
@@ -408,19 +411,25 @@ check(admin.shops[0].staff.filter(x => x.active).map(x => x.name), ['Dexon', 'Hu
   await q("UPDATE lead_visit_voices SET asked_at = now() - interval '16 minutes' WHERE path = $1", [slow])
   await refuses(send(slow), /row-level security/, 'a quarter of an hour to send it')
   // Who may listen: whoever opens Showroom Link.
-  const hears = async (can, tabs = '') => { await db.exec(`SET test.tabs = '${tabs}'`); try { return (await as('authenticated', can, "SELECT name FROM file_objects WHERE bucket_id = 'showroom-voice'")).length } finally { await db.exec("SET test.tabs = ''") } }
-  const box = on => JSON.stringify({ cells: false, ticks: null, boxes: [{ tab: 'mkt.tracking', action: 'view', granted: on }] })
+  const heard = async (can, tabs = '', outlet = '') => { await db.exec(`SET test.tabs = '${tabs}'; SET test.outlet = '${outlet}'`); try { return (await as('authenticated', can, "SELECT name FROM file_objects WHERE bucket_id = 'showroom-voice'")).map(x => x.name).sort() } finally { await db.exec("SET test.tabs = ''; SET test.outlet = ''") } }
+  const hears = async (...who) => (await heard(...who)).length
+  const box = (on, tab = 'mkt.tracking') => JSON.stringify({ cells: false, ticks: null, boxes: [{ tab, action: 'view', granted: on }] })
   check([await hears('marketing.manage'), await hears('marketing.view'), await hears('leads.edit'), await hears('marketing.manage', box(false)), await hears('marketing.manage', box(true))], [3, 0, 0, 0, 3], 'the managers of Marketing whose page is open, and nobody else')
-  await refuses(as('authenticated', 'marketing.manage', 'INSERT INTO file_objects (bucket_id, name, metadata) VALUES ($1, $2, $3)', ['showroom-voice', slow, '{"size":9,"mimetype":"audio/mp4"}']), /row-level security/, 'they listen, they put nothing there')
+  // …and whoever is shown the visit in Lead View (20270102210000): what is kept of a visit that is there, and of their own outlets alone.
+  const keptNow = (await q('SELECT path FROM lead_visit_voices WHERE kept_at IS NOT NULL ORDER BY path')).map(x => x.path), pj = (await q('SELECT outlet_id o FROM lead_visits WHERE id = $1', [id(801)]))[0].o
+  check([await heard('leads.view'), await heard('leads.view', box(false)), await heard('leads.view', '', pj)], [keptNow, keptNow, keptNow], 'Lead View hears what its visits have')
+  check([await hears('leads.view', box(false, 'lead.leads')), await hears('leads.view', '', id(999))], [0, 0], '…with the page open to them, and of no outlet but theirs')
+  for (const can of ['marketing.manage', 'leads.view']) await refuses(as('authenticated', can, 'INSERT INTO file_objects (bucket_id, name, metadata) VALUES ($1, $2, $3)', ['showroom-voice', slow, '{"size":9,"mimetype":"audio/mp4"}']), /row-level security/, 'they listen, they put nothing there')
   const table = await boss("SELECT showroom_log_customers('PJ')"), seen = n => table.find(x => x.id === id(n))
   check([seen(801).voices, seen(803).voices], [{ follow_up: { path }, close_sales: { path: two } }, {}], 'the managers’ table knows where each lies')
   for (const role of ['anon', 'authenticated']) await refuses(as(role, 'marketing.manage', 'SELECT * FROM lead_visit_voices'), /permission denied/, `${role} reads none of it straight`)
-  await refuses(as('anon', '', 'SELECT showroom_voice_may_hear()'), /permission denied/, 'not the link’s to ask')
-  // Lead View and an AI: that there is one. What an AI makes of it, once there is something, apart from what was typed.
+  await refuses(as('anon', '', 'SELECT showroom_voice_may_hear($1)', [path]), /permission denied/, 'not the link’s to ask')
+  check((await q("SELECT count(*)::int n FROM pg_proc WHERE proname = 'showroom_voice_may_hear'"))[0].n, 1, 'one question, one answer')
+  // Lead View: where it lies too, as the link never says. What an AI makes of it, once there is something, apart from what was typed.
   const lead = async () => (await q('SELECT lead_visit_json(v) j FROM lead_visits v WHERE id = $1', [id(801)]))[0].j
-  check([(await lead()).whys.map(w => [w.status, w.voice, w.heard]), JSON.stringify(await lead()).includes(path)], [[['close_sales', 60, undefined], ['follow_up', 18, undefined]], false], 'Lead View: that there is one, not where')
+  check([(await lead()).whys.map(w => [w.status, w.voice, w.path]), /\.(m4a|aac|ogg|webm)/.test(JSON.stringify(await home2()))], [[['close_sales', 60, two], ['follow_up', 18, path]], false], 'Lead View plays each; the link knows none')
   await q("UPDATE lead_visit_voices SET heard = '他说要量位' WHERE path = $1", [path])
-  check([(await lead()).whys[1], (await boss("SELECT showroom_log_customers('PJ')")).find(x => x.id === id(801)).voices.follow_up.heard, JSON.stringify(await home2()).includes('量位')], [{ status: 'follow_up', on: today, said: '', picks: ['价钱'], voice: 18, heard: '他说要量位' }, '他说要量位', false], 'its place is there, beside the words and not in them')
+  check([(await lead()).whys[1], (await boss("SELECT showroom_log_customers('PJ')")).find(x => x.id === id(801)).voices.follow_up.heard, JSON.stringify(await home2()).includes('量位')], [{ status: 'follow_up', on: today, said: '', picks: ['价钱'], voice: 18, path, heard: '他说要量位' }, '他说要量位', false], 'its place is there, beside the words and not in them')
   // Switched off: no more, and what there is stays.
   await boss("SELECT showroom_log_voice_set('PJ', false)")
   check([(await home2()).voice, said((await ask(801)).visit).length, await hears('marketing.manage')], [false, 2, 3], 'off at once')
@@ -452,7 +461,7 @@ check(admin.shops[0].staff.filter(x => x.active).map(x => x.name), ['Dexon', 'Hu
   await q("DELETE FROM lead_visit_voices WHERE kept_at IS NULL")
   check(await rows(), [3, 3], 'three recordings of two customers')
   await as('authenticated', 'leads.edit', 'SELECT lead_delete_visit($1)', [id(801)])
-  check([await rows(), await hears('marketing.manage'), (await q('SELECT path FROM lead_visit_voices'))[0].path], [[1, 1], 1, three], 'a visit deleted takes its own along')
+  check([await rows(), await heard('marketing.manage'), await heard('leads.view')], [[1, 1], [three], [three]], 'a visit deleted takes its own along')
   await refuses(kept(path), /did not arrive/, 'and none is brought back')
   await q('DELETE FROM lead_visits WHERE id = ANY ($1)', [[801, 802, 803, 804, 805].map(id)])
   check(await rows(), [0, 0], 'gone for good: all of it')

@@ -69,9 +69,18 @@
 .tag[data-k='follow_up'] { background: rgb(var(--lv-warn-tint)); color: rgb(var(--lv-fg)); }
 .chat { margin-left: 6px; font-size: 11px; color: rgb(var(--lv-accent)); text-decoration: none; }
 .chat:hover { text-decoration: underline; }
+/* What was said aloud, played where it stands. */
+.hears { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: -3px 0; }
+.hear { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border: none; border-radius: 999px; background: rgb(var(--lv-accent-tint)); color: rgb(var(--lv-accent)); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.hear svg { width: 12px; height: 12px; fill: currentColor; }
+.hear b { font-weight: 500; }
+.note .hear { margin-left: 8px; }
+@media (pointer: coarse) { .hear { height: 44px; } }
 
 /* The form */
 .form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; max-height: 64vh; overflow-y: auto; padding: 2px; }
+/* The fields are shut together where somebody may only look; the grid takes each as its own. */
+.fields { display: contents; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: rgb(var(--lv-fg-3)); }
 .field[data-wide] { grid-column: 1 / -1; }
 .form > .note { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
