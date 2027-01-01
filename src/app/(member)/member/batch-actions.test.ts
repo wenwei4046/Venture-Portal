@@ -31,9 +31,11 @@ const SIXTEEN: MemberRead[] = [
 ];
 
 const signedIn = new AsyncLocalStorage<string>();
-let people: Record<string, { role: User["role"]; permissions: string[]; active: boolean; unread: number }>;
+let people: Record<string, { role: User["role"]; permissions: string[]; active: boolean; unread: number; ticks?: string[] }>;
 let asked: { who: string; question: string }[];
 let turn: number;
+/** Questions the database does not answer, once each: supabase-js says so in `error`, it does not throw. */
+let lost: string[];
 
 const personOf = (who: string) => ({ id: who, name: who, email: "", role: people[who].role, is_active: people[who].active, created_at: "", updated_at: "" });
 
@@ -42,7 +44,9 @@ function sessionOf(who: string): SupabaseClient {
   const answer = async (question: string, data: unknown) => {
     asked.push({ who, question });
     await new Promise(done => setTimeout(done, (turn++ * 3) % 7));
-    return { data, error: null };
+    if (!lost.includes(question)) return { data, error: null };
+    lost.splice(lost.indexOf(question), 1);
+    return { data: null, error: { message: "canceling statement due to statement timeout" } };
   };
   return {
     auth: { getClaims: async () => ({ data: { claims: { sub: who } }, error: null }) },
@@ -52,6 +56,7 @@ function sessionOf(who: string): SupabaseClient {
         : name === "notifications_mine" ? { unread: people[who].unread, items: [] }
         : name === "crm_my_unread" ? 7
         : name === "current_actions" ? { "crm.view": "own" }
+        : name === "current_tabs" && people[who].ticks ? { ticks: people[who].ticks, boxes: [], cells: false }
         : null),
   } as unknown as SupabaseClient;
 }
@@ -69,6 +74,7 @@ const answerTo = (slots: MemberReadSlot[], kind: MemberRead["kind"], reads = SIX
 beforeEach(() => {
   asked = [];
   turn = 0;
+  lost = [];
   people = {
     // A Principal's bell is always empty here; a salesperson's says what is theirs.
     BOSS: { role: "principal", permissions: ["dashboard", "view_switch", ...MEMBER], active: true, unread: 9 },
@@ -115,6 +121,18 @@ describe("a batch recognises its caller once", () => {
     expect(answerTo(await batch("SELLER", reads), "documents", reads).error).toBe(refusal);
     people.SELLER.permissions = MEMBER;
     expect(answerTo(await batch("SELLER", reads), "documents", reads).error).not.toBe(refusal);
+  });
+
+  it("one lost answer refuses nobody, and opens no page that was closed", async () => {
+    const reads: MemberRead[] = [{ kind: "documents" }, { kind: "rooms", from: "2026-12-01", to: "2026-12-31" }, { kind: "notices" }];
+    people.SELLER.ticks = ["rev.today.view"]; // Documentation and Book a room unticked
+    for (const question of THE_SIX) {
+      lost = [question];
+      const slots = await batch("SELLER", reads);
+      expect(answerTo(slots, "notices", reads)).toEqual({ ok: true, data: { unread: 3, items: [] } });
+      expect(answerTo(slots, "documents", reads).error).toBe("Documentation is not open to your account.");
+      expect(answerTo(slots, "rooms", reads).error).toBe("Book a room is not open to your account.");
+    }
   });
 
   it("the CRM's badge asks for the account beside the member: once for each, never one for the other", async () => {

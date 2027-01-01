@@ -86,7 +86,7 @@ const loadUser = cache(async (surface: ViewSurface): Promise<User | null> => {
       : null,
   ])
   const [{ data }, { data: perms }, { data: acts }, { data: fields }, { data: stored }, { data: reached }, masked, viewed] = answers
-  // supabase-js answers a failed read, it does not throw: what was not read counts as not held, and is not kept.
+  // supabase-js answers a failed read, it does not throw it: a batch asks again rather than share it (lib/caller-once.ts).
   if (answers.some(a => a && 'error' in a && a.error)) forgetCaller(surface)
 
   const row = data as (Omit<User, 'permissions'> | null)

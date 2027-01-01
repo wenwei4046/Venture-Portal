@@ -3,6 +3,7 @@ import type { User } from '@/types'
 import { redirect } from 'next/navigation'
 import { getAccountUser, getMemberUser, getUser, requireActionOn, requirePage, requirePayrollPayouts } from './auth'
 import { recogniseOnce } from './caller-once'
+import { asAgent, type AgentSession } from './mcp/session'
 
 const mocks = vi.hoisted(() => ({
   subject: 'signed-in-id' as string | null,
@@ -12,20 +13,29 @@ const mocks = vi.hoisted(() => ({
   row: null as Omit<User, 'permissions'> | null,
   maskLookup: vi.fn(),
   rpc: vi.fn(),
+  rounds: 0,
+  lost: [] as string[],
 }))
+/** The database does not answer `question` this once: supabase-js says so in `error`, it does not throw. */
+const lose = (question: string) => mocks.lost.includes(question)
+  ? (mocks.lost.splice(mocks.lost.indexOf(question), 1), { data: null, error: { message: 'canceling statement due to statement timeout' } })
+  : null
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: (name: string) => ({ value: name === 'vp-view-as-person' ? mocks.person : mocks.cookie }) }),
   headers: async () => ({ get: (name: string) => mocks.header[name] ?? null }),
 }))
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }))
 vi.mock('@/lib/supabase/server', () => ({
-  createClient: async () => ({
-    auth: { getClaims: async () => ({ data: mocks.subject ? { claims: { sub: mocks.subject } } : null }) },
-    rpc: mocks.rpc,
-    from: (table: string) => table === 'users'
-      ? { select: () => ({ eq: () => ({ single: async () => ({ data: mocks.row }) }) }) }
-      : { select: () => ({ eq: mocks.maskLookup }) },
-  }),
+  createClient: async () => {
+    mocks.rounds++
+    return {
+      auth: { getClaims: async () => lose('the sign-in') ?? ({ data: mocks.subject ? { claims: { sub: mocks.subject } } : null }) },
+      rpc: (fn: string, ...args: unknown[]) => lose(fn) ?? mocks.rpc(fn, ...args),
+      from: (table: string) => table === 'users'
+        ? { select: () => ({ eq: () => ({ single: async () => lose('users') ?? ({ data: mocks.row }) }) }) }
+        : { select: () => ({ eq: mocks.maskLookup }) },
+    }
+  },
 }))
 
 beforeEach(() => {
@@ -34,6 +44,8 @@ beforeEach(() => {
   mocks.cookie = ''
   mocks.person = ''
   mocks.header = {}
+  mocks.rounds = 0
+  mocks.lost = []
   mocks.row = {
     id: 'signed-in-id', name: 'Principal', email: 'principal@example.com',
     role: 'principal', is_active: true, created_at: '', updated_at: '',
@@ -290,8 +302,6 @@ describe('a page’s writes follow its own tabs’ boxes', () => {
 
 // One batch, one look at who is asking (2027-01-01, lib/caller-once.ts). The batch itself: batch-actions.test.ts.
 describe('the caller inside recogniseOnce', () => {
-  const rounds = () => mocks.rpc.mock.calls.filter(([fn]) => fn === 'current_permissions').length
-
   it('is asked for once a surface, and the surfaces never answer for one another', async () => {
     mocks.cookie = 'revenue_member'
     await recogniseOnce(async () => {
@@ -303,35 +313,73 @@ describe('the caller inside recogniseOnce', () => {
       expect(account?.permissions).toContain('view_switch')
       expect((await getMemberUser())?.role).toBe('revenue_member')
     })
-    expect(rounds()).toBe(2)
+    expect(mocks.rounds).toBe(2)
   })
 
   it('is not kept once the call is over, and never outside one', async () => {
     await recogniseOnce(getUser)
     mocks.row!.is_active = false
     expect(await recogniseOnce(getUser)).toBeNull()
-    expect(rounds()).toBe(2)
+    expect(mocks.rounds).toBe(2)
     await getUser()
     await getUser()
-    expect(rounds()).toBe(4)
+    expect(mocks.rounds).toBe(4)
   })
 
-  it('a read the database did not answer is refused, as ever, and the next to ask asks again', async () => {
-    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'canceling statement due to statement timeout' } })
+  it('is wiped as the call ends: work it left running asks for itself', async () => {
+    let after!: () => void
+    const over = new Promise<void>(done => { after = done })
+    let later!: Promise<User | null>
+    await recogniseOnce(async () => {
+      expect(await getUser()).not.toBeNull()
+      later = over.then(getUser)
+    })
+    mocks.row!.is_active = false
+    after()
+    expect(await later).toBeNull()
+  })
+
+  it.each(['the sign-in', 'users', 'current_permissions', 'current_actions', 'current_sensitive_fields', 'current_tabs', 'my_sub_department_reach'])(
+    'with %s not answered is asked for once more, between the reads: nobody gets what was made of it', async question => {
+      const whole = await getUser()
+      mocks.rounds = 0
+      mocks.lost = [question]
+      await recogniseOnce(async () => {
+        expect(await Promise.all([getUser(), getUser(), getUser()])).toEqual([whole, whole, whole])
+        expect(await getUser()).toEqual(whole)
+      })
+      expect(mocks.rounds).toBe(2)
+    })
+
+  it('not answered twice is refused, as ever, and the next to ask asks again', async () => {
+    mocks.lost = ['current_permissions', 'current_permissions']
     await recogniseOnce(async () => {
       const waiting = await Promise.all([getUser(), getUser()])
       expect(waiting.map(user => user?.permissions)).toEqual([[], []])
-      expect(rounds()).toBe(1)
+      expect(mocks.rounds).toBe(2)
       expect((await getUser())?.permissions).toContain('view_switch')
-      expect(rounds()).toBe(2)
+      expect(mocks.rounds).toBe(3)
     })
   })
 
-  it('nor is one that threw', async () => {
+  it('a question that threw is asked once more too; thrown twice, it is thrown', async () => {
     mocks.rpc.mockRejectedValueOnce(new Error('the connection was lost'))
     await recogniseOnce(async () => {
-      await expect(getUser()).rejects.toThrow('the connection was lost')
       expect((await getUser())?.permissions).toContain('view_switch')
+    })
+    expect(mocks.rounds).toBe(2)
+    mocks.rpc.mockRejectedValue(new Error('the connection was lost'))
+    await recogniseOnce(async () => {
+      await expect(getUser()).rejects.toThrow('the connection was lost')
+    })
+  })
+
+  it('is never an AI’s: a question asked for one in the middle of a batch is still its person’s', async () => {
+    const theirs = { ...mocks.row!, id: 'somebody-else', permissions: [] } as User
+    await recogniseOnce(async () => {
+      expect((await getUser())?.id).toBe('signed-in-id')
+      expect(await asAgent({ db: {} as AgentSession['db'], user: theirs }, getUser)).toBe(theirs)
+      expect((await getUser())?.id).toBe('signed-in-id')
     })
   })
 
@@ -347,6 +395,6 @@ describe('the caller inside recogniseOnce', () => {
       expect((await requirePage('/receipts')).actions?.['treasury.create']).toBeUndefined()
       expect((await requirePage('/payments')).actions?.['treasury.create']).toBe('all')
     })
-    expect(rounds()).toBe(1)
+    expect(mocks.rounds).toBe(1)
   })
 })
