@@ -20,7 +20,7 @@ const lead = (over: object = {}) => ({
 const wrote = (at: string, direction = 'in') => ({ id: 1, direction, sender: 'customer', byName: '', body: 'How much?', delivery: 'recorded', at })
 const VISIT = {
   id: '00000000-0000-4000-8000-0000000000f1', outletId: 'o1', visitOn: '2026-12-20', name: 'Mdm Lee', phone: '0171234567', salesPerson: 'Ben', brand: '2990s', source: 'facebook', products: 'Bed', remarks: '', priceOffered: 3500,
-  status: 'follow_up', purchaseOn: null, orderNo: '', items: '', sales: null, repeat: false, purchaseReason: '', purchaseRemarks: '', contactId: null, createdBy: '', updatedBy: '', updatedAt: '',
+  status: 'follow_up', purchaseOn: null, orderNo: '', items: '', sales: null, repeat: false, purchaseReason: '', purchaseRemarks: '', whys: [] as object[], contactId: null, createdBy: '', updatedBy: '', updatedAt: '',
 }
 
 let asked: Array<[string, Record<string, unknown>]> = []
@@ -175,6 +175,13 @@ describe('the showrooms’ log', () => {
     await run('update_showroom_visit', s)
     expect(wroteTo('lead_save_visit')[0]).toMatchObject({ p_id: VISIT.id, p: { name: 'Mdm Lee', salesPerson: 'Ben', products: 'Bed', priceOffered: '3500', status: 'close_sales', purchaseOn: '2026-12-26', sales: '3300' } })
     await expect(settle('update_showroom_visit', { visit: 'lee', brand: '2990s' })).rejects.toThrow('The visit says that already.')
+    // Why she had not bought is not why she did: it stays with what it was said of, and nobody is asked to agree that it goes.
+    answers = { lead_visits: [{ ...VISIT, purchaseReason: '要问家人', whys: [{ status: 'follow_up', picks: [], said: '要问家人' }] }] }
+    const bought = await card('update_showroom_visit', { visit: 'lee', status: 'close_sales', sales: '3300' })
+    expect([bought.words.includes('Why'), (bought.s as { patch: object }).patch]).toEqual([false, expect.objectContaining({ purchaseReason: '' })])
+    const told = await card('update_showroom_visit', { visit: 'lee', status: 'close_sales', sales: '3300', why: '有优惠' })
+    expect([told.words.split('\n').at(-1), (told.s as { patch: object }).patch]).toEqual(['Why: 有优惠', expect.objectContaining({ purchaseReason: '有优惠' })])
+    expect((await card('update_showroom_visit', { visit: 'lee', why: '等新屋' })).words.split('\n').at(-1)).toBe('Why: 要问家人 → 等新屋')
     const again = { ...VISIT, id: '00000000-0000-4000-8000-0000000000f2', visitOn: '2026-12-24' }
     answers = { lead_visits: [VISIT, again] }
     await expect(settle('update_showroom_visit', { visit: '017-123 4567', brand: 'X' })).rejects.toThrow(`017-123 4567 came 2 times. Give the id of one: Mdm Lee, 2026-12-20 (id ${VISIT.id}); Mdm Lee, 2026-12-24 (id ${again.id})`)
