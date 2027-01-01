@@ -67,6 +67,13 @@ describe('a message’s photo or file, as Messenger shows it', () => {
     expect(mediaKind(null, '[Voice message]')).toBe('audio')
     expect(mediaKind(undefined, '[File]')).toBe('file')
   })
+  // 2027-01-01: Messenger keeps many voice notes as an mp4 with no picture in it; they were drawn as an empty video box.
+  it('takes a voice note kept as an mp4 for a voice note, and a real video for a video', () => {
+    expect(mediaKind('video/mp4', '[Voice message]')).toBe('audio')
+    expect(mediaKind('audio/ogg', '[Voice message]')).toBe('audio')
+    expect(mediaKind('video/mp4', '[Video]')).toBe('video')
+    expect(mediaKind('video/mp4', 'The corner by the window')).toBe('video')
+  })
   it('hides only a label standing for the file, never words written with it', () => {
     expect(isMediaPlaceholder('[Photo]')).toBe(true)
     expect(isMediaPlaceholder('[File] floor plan.pdf')).toBe(true)
