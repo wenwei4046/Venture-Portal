@@ -16,7 +16,7 @@ const NEW_PART = 'part'
 const SIGN: Record<LogKind, IconName> = { text: 'text', long: 'note', number: 'hash', date: 'date', one: 'done', many: 'tick' }
 
 export default function FormSetup(p: Part) {
-  const { shop, acts, busy, run, keep } = p
+  const { shop, acts, busy, run, say, keep } = p
   const [at, setAt] = useState<string | null>(null)
   const open = shop.fields.find(x => x.id === at && !x.gone), part = shop.sections.find(x => at === `part:${x.v}`), into = at?.startsWith('new:') ? at.slice(4) : null
   // What is asked of a sale is asked where the status is, whatever stands around it.
@@ -66,6 +66,9 @@ export default function FormSetup(p: Part) {
                     ))}
                     {/* Why is asked right under the status, each of its own. */}
                     {x.key === 'status' ? shop.fields.filter(w => isWhy(w.key) && !w.gone).map(w => line(w)) : null}
+                    {x.key === 'status' && shop.fields.some(w => isWhy(w.key) && !w.gone && w.active) ? (
+                      <li data-under=""><span className={s.name}><Icon name="mic" /><b>Voice, up to 1 minute</b></span><Switch on={shop.voice} busy={busy} label="Voice" onFlip={() => run(() => acts.setLogVoice(shop.id, !shop.voice), () => say(shop.voice ? 'No recordings from now on' : 'Why can be said aloud now'))} /></li>
+                    ) : null}
                   </Fragment>
                 ))}
               </ul>
