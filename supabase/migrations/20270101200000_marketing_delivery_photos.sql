@@ -9,20 +9,18 @@
 --                                                next one of the three presses, nothing does yet
 --   ingest_erp_delivery_photos(jsonb)      NEW   deliveries, each whole; answers which of their photos are still wanted          the service role's alone
 --   ingest_erp_delivery_photo(text,text)   NEW   is this photo wanted — and, with its file's name: here it is                     the service role's alone
---   mkt_delivery_sweep()                   NEW   the files nobody needs any more go, every hour, with mkt_product_sweep           nobody's to call
 --   mkt_delivery_tell(text,integer)        NEW   a photo in use whose delivery was taken back: Marketing's managers are told      nobody's to call
 --
 -- WHAT THE TWO SIDES AGREED (the contract has all of it): `photos` is a delivery's whole list — one that is not in it any more is taken off; a delivery that is not named is
--- left alone; of two the one read last stands (`snapshotAt`); withdrawn comes with nothing, and what was known of it stays. Taken off, a photo nobody used goes, its file with
--- it. ONE IN USE STAYS until somebody takes it down: Marketing is told.
+-- left alone; of two the one read last stands (`snapshotAt`); withdrawn comes with nothing, and what was known of it stays. Taken off, a photo nobody used goes, its file a
+-- day later; not used for ninety days, its file goes too, and the line stays: who pressed, and when (Loo: agreed 1 Jan 2027). The files themselves are cleared from
+-- 20270102010000 on. ONE IN USE STAYS until somebody takes it down: Marketing is told.
 -- A photo is asked for while its file is not here, it is not off, nobody pressed, and it is no larger than 4 MB. A raw photo never leaves delivery/: what customers see is
 -- another file, made of it as Use is pressed.
--- Not used for ninety days, its file goes for good; the line stays: who pressed, and when (Loo: agreed 1 Jan 2027).
 --
 -- No row policy is made or changed: both tables are functions' alone, and the bucket's own policies hold as they are — Marketing · View reads its files, no session may put one
--- under delivery/. Two live functions change, by one statement each swapped in PRODUCTION's body (md5(prosrc) without its CRs, read 2027-01-01):
+-- under delivery/. One live function changes, by one statement swapped in PRODUCTION's body (md5(prosrc) without its CRs, read 2027-01-01):
 --   mkt_lib_unfiled(text)   0c0a140b6bc5f5de585ac485057f8037   a delivery's photo is filed: nobody takes its file away from under it
---   mkt_product_sweep()     4dcee7b2ea94de41e7bd9282341850cb   the hourly job alone looks after these files too: no save waits for it
 -- Safe to run twice. PGlite: tests/member-sql/validate-marketing-delivery-photos.mjs.
 
 BEGIN;
@@ -132,29 +130,6 @@ BEGIN
 END
 $fn$;
 
--- What nobody needs any more: the file of a photo the ERP took off a day ago and nobody uses — put right the same day, nothing has to be sent again —, of one not used for
--- ninety days, and one that arrived and that no photo names — its receiver stopped half way. R2's own sweep takes the bytes of a row that is gone, once they are a day old: until
--- then nothing could be put there under that name.
-CREATE OR REPLACE FUNCTION public.mkt_delivery_sweep()
-RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = public
-AS $fn$
-BEGIN
-  WITH over AS MATERIALIZED (
-    SELECT p.photo_id, p.path FROM public.mkt_delivery_photos p
-     WHERE p.path IS NOT NULL AND ((p.off_at < now() - interval '1 day' AND p.stands IS DISTINCT FROM 'use') OR (p.stands = 'no' AND p.pressed_at < now() - interval '90 days'))
-     LIMIT 500 FOR UPDATE SKIP LOCKED
-  ), cut AS (
-    UPDATE public.mkt_delivery_photos p SET path = NULL FROM over WHERE p.photo_id = over.photo_id
-  )
-  DELETE FROM public.file_objects o USING over WHERE o.bucket_id = 'marketing' AND o.name = over.path;
-  DELETE FROM public.file_objects o
-   WHERE o.bucket_id = 'marketing' AND o.name LIKE 'delivery/%' AND o.created_at < now() - interval '1 day'
-     AND NOT EXISTS (SELECT 1 FROM public.mkt_delivery_photos p WHERE p.path = o.name);
-END
-$fn$;
-
 -- ── The ERP's two questions ─────────────────────────────────────────────────────────────────────────────────────────
 
 -- { companyId: 2, snapshotAt, deliveries: [{ deliveryId, doNo, state, deliveredOn, town, homeType, photos: [{ photoId, n, mime, bytes }], sofas }] }, as its receiver read it
@@ -252,29 +227,18 @@ BEGIN
 END
 $fn$;
 
--- ── The two functions that were there ───────────────────────────────────────────────────────────────────────────────
+-- ── A function that was there ───────────────────────────────────────────────────────────────────────────────────────
 
 SELECT pg_temp.swap_check('public.mkt_lib_unfiled(text)',
   $q$RETURN NOT public.mkt_minutes_hold(p_name)$q$,
   $q$RETURN NOT public.mkt_minutes_hold(p_name)
      AND NOT EXISTS (SELECT 1 FROM public.mkt_delivery_photos dp WHERE dp.path = p_name)$q$);
 
-SELECT pg_temp.swap_check('public.mkt_product_sweep()',
-  $q$FOR r IN SELECT s.id, s.gone FROM public.mkt_product_stories s$q$,
-  $q$-- The photos from deliveries: the hourly job's alone, no save waits for them.
-  IF auth.uid() IS NULL THEN
-    PERFORM public.mkt_delivery_sweep();
-  END IF;
-  FOR r IN
-    SELECT s.id, s.gone FROM public.mkt_product_stories s$q$);
-
 -- ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 REVOKE ALL ON FUNCTION public.mkt_delivery_tell(text, integer) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.mkt_delivery_sweep() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.ingest_erp_delivery_photos(jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.ingest_erp_delivery_photo(text, text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.mkt_delivery_tell(text, integer), public.mkt_delivery_sweep(), public.ingest_erp_delivery_photos(jsonb),
-  public.ingest_erp_delivery_photo(text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.mkt_delivery_tell(text, integer), public.ingest_erp_delivery_photos(jsonb), public.ingest_erp_delivery_photo(text, text) TO service_role;
 
 NOTIFY pgrst, 'reload schema';
 

@@ -147,3 +147,17 @@ describe("Fair's Dunlopillo and Zanotti ladder, read to the hundredth (2026-12-0
     [24.94, "Below margin Tier 3"], [10, "Below margin Tier 3"],
   ])("%s%% reads as %s", (m, label) => expect(rowFor(m, ladder)?.label).toBe(label));
 });
+
+describe("a brand whose margin has not started (Zanotti, 2027-01-01)", () => {
+  const ONLY_STANDARD = [band("ZANOTTI", "Standard Margin", "reference", 30)];
+  it("is one row that takes every margin, cuts nothing and has no tier to reach", () => {
+    const l = brandLadder(ONLY_STANDARD);
+    expect(l.rows.map(r => [r.label, r.range, r.effect, r.tone])).toEqual([["Standard Margin", "Any margin", "Normal commission", "neutral"]]);
+    expect(l.incentives).toEqual([]);
+    for (const margin of [-24.2, 21.4, 30, 60]) expect(rowFor(margin, l)?.multiplier).toBe(1);
+  });
+  it("with its incentives still on, reads below the first of them", () => {
+    const l = brandLadder([...ONLY_STANDARD, band("ZANOTTI", "Incentive Tier 1", "incentive", 33, 1, 1000)]);
+    expect(l.rows.map(r => r.range)).toEqual(["33% +", "Below 33%"]);
+  });
+});

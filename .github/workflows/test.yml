@@ -10,7 +10,7 @@ on:
     branches: [main]
     paths-ignore: ['**/*.md', 'docs/**', '.design/**']
 
-# FOUR JOBS SIDE BY SIDE (2026-10-06). The old single job ran install → unit
+# JOBS SIDE BY SIDE (2026-10-06; five since 2027-01-01, the watch's). The old single job ran install → unit
 # tests (5m14s) → the SQL checks (53s) → next build (3m34s) one after another,
 # ~10.5 min on every PR. Side by side the wait is the slowest job (~5 min); the
 # runner minutes stay about the same: each job installs on its own (34s, npm's
@@ -127,6 +127,28 @@ jobs:
           # Vercel builds. 2026-12-27: the type check alone holds 4.1 GB by now
           # (both builds of PR #1364 fell at 4 GB, main passed by a few MB): 5 GB.
           NODE_OPTIONS: --max-old-space-size=5120
+
+  watch:
+    # The watch outside Venture (watch/, 2027-01-01): a Worker of its own, with its own install — types, its tests inside
+    # Cloudflare's runtime over a real D1, and the bundle that would be deployed (--dry-run: nothing is).
+    name: The watch (Cloudflare Worker)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: watch/package-lock.json
+
+      - name: Types, tests and bundle
+        run: |
+          npm ci --prefix watch
+          npm run check --prefix watch
 
   worker:
     name: Cloudflare worker build + PDF smoke

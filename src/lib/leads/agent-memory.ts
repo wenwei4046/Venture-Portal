@@ -175,7 +175,10 @@ export interface PromptParts {
   knowledge?: string
   earlier?: string
   promotions?: string
-  /** General info and This customer are elsewhere (the cards, the conversation); these say whether they are read. */
+  /** Where General info is read: in the cards, unless the AI looks it up itself (turn/rules.ts). This customer is in the conversation. */
+  general?: string
+  /** Where a reply names the lines it follows. */
+  usedIn?: string
 }
 
 /**
@@ -195,7 +198,7 @@ export function orderedPrompt(l: LearnSettings, p: PromptParts): string {
     outlet: of('outlet').length ? `${p.outletName ? `This chat is from ${p.outletName}. ` : ''}Use these only for this outlet:\n${of('outlet').map(rule).join('\n')}` : '',
     play: p.playbook ?? '',
     know: p.knowledge ?? '',
-    gen: 'The General info cards are in "What you know" above.',
+    gen: p.general ?? 'The General info cards are in "What you know" above.',
     promo: p.promotions ?? '',
     col: of('collected').length
       ? `Lessons from earlier chats (a guide; anything above wins):\n${of('collected').map(m => `${rule(m)}${m.dir === 'up' ? ' (works well — lean on it)' : m.dir === 'down' ? ' (use sparingly)' : ''}`).join('\n')}`
@@ -207,7 +210,7 @@ export function orderedPrompt(l: LearnSettings, p: PromptParts): string {
   return [
     `# What you read before each reply, in order — when two disagree, the one higher in this list wins\n${on.map((e, i) => `${i + 1}. ${e.title}`).join('\n')}`,
     ...on.map((e, i) => `## ${i + 1}. ${e.title}\n${body[e.id].trim()}`),
-    lines.length ? 'When your reply follows one of the <rule> lines, add its id (mem-…) to usedCardIds.' : '',
+    lines.length ? `When your reply follows one of the <rule> lines, add its id (mem-…) to ${p.usedIn ?? 'usedCardIds'}.` : '',
   ].filter(Boolean).join('\n\n')
 }
 

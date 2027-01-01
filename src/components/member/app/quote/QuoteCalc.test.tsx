@@ -86,6 +86,15 @@ describe("step 2's card keeps one size", () => {
     }
   });
 
+  // 2027-01-02 (HC11877: RM 450 of options never collected, and the bill fell below margin).
+  it("says to collect the full total whenever something rides on top — the same words at every price", () => {
+    const note = (vm: CalcVM) => draw(vm).container.querySelector('[class*="payNote"]')?.textContent ?? null;
+    const on = (price: string) => note(calcVM({ price, items: 1, bands: BANDS, result: null, error: null, options: 450 }));
+    expect(on("3750")).toMatch(/Collect this full total/);
+    expect(on("")).toBe(on("3750"));
+    expect(note(STATES[0][1])).toBeNull();
+  });
+
   it("offers one Use price, the real one", () => {
     const { getAllByRole } = draw(STATES[0][1]);
     expect(getAllByRole("button", { name: "Use price" })).toHaveLength(1);

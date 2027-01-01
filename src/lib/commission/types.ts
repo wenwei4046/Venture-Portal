@@ -617,6 +617,11 @@ export interface BrandMargin {
    * margin to read — below every tier. Left out when false.
    */
   noSales?: true
+  /**
+   * The scheme gives the brand no incentive tier (2027-01-01 — Zanotti's margin has not started): it stands outside the
+   * month's margin incentive, which the other brands are judged for alone. Left out when false.
+   */
+  noTiers?: true
 }
 
 /** An order held back because its deposit has not reached the threshold. */

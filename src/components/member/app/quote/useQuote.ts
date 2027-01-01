@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MemberBand, QuoteInput, QuoteResult } from "@/lib/member/types";
 import type { Outcome } from "../source";
-import { calcVM, press as pressKey, quoteCart, quoteInput, type CalcVM } from "./calc-model";
+import { calcVM, optionsOnTop, press as pressKey, quoteCart, quoteInput, type CalcVM } from "./calc-model";
 import { EMPTY_BOOK, NOT_REACHED, confirmedAnswer, nextAsk, recordAnswer, shownAnswer, type QuoteBook } from "./quote-book";
 import { cartKey, firstTier } from "./reprice";
 import {
@@ -254,8 +254,11 @@ export function useQuote(args: UseQuoteArgs) {
   // What the options are charged (2026-10-05; every option since 2026-10-06): the server's
   // figure for the cart on screen, else the catalogue's own — the same charges: each bed
   // frame's, and the sofas' once per sofa.
+  // An option that is a KPI item too (HB Straight, RM 200) comes back among the server's add-ons, not
+  // its option charges (2026-12-13): a charge on top all the same. It was on neither line here, and
+  // Customer pays read RM 200 short (HC11877, 2027-01-02).
   const optionCharge = shown.result?.optionCharge !== undefined
-    ? shown.result.optionCharge
+    ? optionsOnTop(shown.result, kpiAmount)
     : cart.reduce((a, l) => a + (l.charge ?? 0) * l.qty, 0) + sofaCartCharge(catalog, cart, sentBuild);
   const vm: CalcVM = useMemo(() => calcVM({
     price, items, bands: brandBands, fee,

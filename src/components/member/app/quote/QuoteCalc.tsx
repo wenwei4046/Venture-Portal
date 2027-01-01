@@ -103,6 +103,8 @@ export default function QuoteCalc({ vm, brandName, cart, fee, kpiEach, onPress, 
             {vm.kpi && <div className={s.kpiLine}><span><strong>{vm.kpi.label}</strong> · fixed, not in margin</span><span className={s.kpiAmt}>+ {vm.kpi.total}</span></div>}
             {vm.options && <div className={s.kpiLine}><span><strong>Option charges</strong> · not in margin</span><span className={s.kpiAmt}>+ {vm.options.total}</span></div>}
             <div className={s.payLine}><span>Customer pays</span><span className={s.payAmt}>{vm.pay}</span></div>
+            {/* No figure in it: words that never change never wrap differently, so the keypad stays put. */}
+            <p className={s.payNote}>The charges above are extra. Collect this full total, or the bill&apos;s margin will drop.</p>
           </div>
         )}
       </section>

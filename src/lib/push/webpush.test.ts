@@ -85,6 +85,16 @@ describe('sending', () => {
     expect(JSON.parse(await decrypt(init.body as Uint8Array, RFC.uaPrivate, RFC.uaPublic, RFC.auth))).toEqual({ title: 'Meeting booked', body: 'Room 1', url: '/member' })
   })
 
+  it('names a topic when it is given one, and only then', async () => {
+    const fetcher = vi.fn(async () => new Response(null, { status: 201 }))
+    const message = { title: 't', body: 'b', url: '/' }
+    await sendPush(sub, message, keys, 's', { fetcher, topic: 'watch-30000043' })
+    await sendPush(sub, message, keys, 's', { fetcher })
+    const headers = (fetcher.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => init.headers as Record<string, string>)
+    expect(headers[0]).toMatchObject({ Topic: 'watch-30000043' })
+    expect(headers[1]).not.toHaveProperty('Topic')
+  })
+
   it('says a subscription is gone on 404 and 410, and only then', async () => {
     for (const [status, gone] of [[410, true], [404, true], [429, false], [500, false]] as const) {
       const fetcher = vi.fn(async () => new Response(null, { status }))
