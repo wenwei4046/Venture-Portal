@@ -3,7 +3,8 @@
 import type { Part } from './versions'
 
 /** US$ used today and this month, by Malaysia's clock, and where it stops. `stop`: the limit already reached. */
-export interface Spend { day: number; month: number; learn: number; max: { day: number; month: number; learn: number }; stop: 'day' | 'month' | null }
+/** `exam`: what exams cost in all, of every brand; it stops them and nothing else. */
+export interface Spend { day: number; month: number; learn: number; exam?: number; max: { day: number; month: number; learn: number; exam?: number }; stop: 'day' | 'month' | null }
 /** What customers asked and the system does not have. */
 export interface GapRow { id: number; what: string; about: string; times: number; firstAt: string; lastAt: string }
 /** One state of the rules, the lessons, the look-ups or the model, with how its replies ended in the last 90 days. */
